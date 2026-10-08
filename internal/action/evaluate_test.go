@@ -11,6 +11,38 @@ func readerInput() Input {
 	stamp := observation.Stamp{Head: "4", Run: 4, Writer: 2, Interaction: 3}
 	return Input{ControllerMatches: true, Checked: true, Freshness: Fresh, Run: RunFacts{Lifecycle: Idle, Variant: DedicatedReader, Control: Direct, Lane: Dedicated, Thread: Present, ActiveTurn: Missing, Access: Read, Verification: Verified, Authority: Unowned, Reconciliation: NoReconciliation, Requested: BestEffort, Achieved: BestEffort, Background: Absent, Server: ServerReady, Recovery: NoRecovery, RecoveryAction: NoRecoveryAction, Lineage: NoLineage, Stamp: stamp}, Writer: WriterProjection{Authority: Unowned, Access: UnknownAccess, Verification: Unverified, Owner: NoOwner, Reconciliation: NoReconciliation, Revision: 2, Stamp: observation.Stamp{Writer: 2}}, Profile: ProfileFacts{Compatibility: Compatible, Transition: Supported, BackgroundControl: Supported, MaximumAssurance: ProcessContained, SupportsLane: true}, Capabilities: Capabilities{Checked: true, Submit: true, Acquire: true, Release: true, Interrupt: true, Resolve: true, Recover: true, Reconcile: true, VerifyController: true, Pause: true, Resume: true, Close: true, ReaderWriter: true, DedicatedWriter: true, DurableWriter: true, FirstWriteViaSubmit: true, Transition: Supported}, InteractionStamp: stamp, TimelineHead: "4", Aggregate: Aggregate{Directive: NoAggregateAction, Freshness: Fresh, Revision: 91, Lifecycle: SessionActive, CloseProgress: NoClose, Recovery: AggregateReady, CloseIntent: NoCloseIntent, NonretiredMembers: 1}, Local: LocalState{Ownership: OwnedSession, Credential: Healthy, Operation: NoOperation}, Request: Request{Intent: IntentRead, CloseIntent: CompleteSession}}
 }
+func TestSharedServerObservationRetainsAdmissionGuards(t *testing.T) {
+	shared := readerInput()
+	shared.Run.Lane, shared.Run.Variant = Shared, SharedReadonly
+	shared.Run.Server, shared.Run.Background = ServerUnverified, NotApplicable
+	shared.Run.Thread = Missing
+	if got := Evaluate(shared); !got.Flags.CanSubmitRead || got.Flags.CanSubmitWrite || got.Flags.CanAcquireWriter || got.Flags.CanReleaseWriter || got.Blocker != NoBlocker {
+		t.Fatal("shared read-only admission", got)
+	}
+	for name, change := range map[string]func(*Input){
+		"dedicated identity":    func(in *Input) { in.Run.Lane, in.Run.Variant = Dedicated, DedicatedUnstarted },
+		"unknown identity":      func(in *Input) { in.Run.Server = 0 },
+		"failed server":         func(in *Input) { in.Run.Server = ServerFailed },
+		"starting server":       func(in *Input) { in.Run.Server = ServerStarting },
+		"unavailable profile":   func(in *Input) { in.Profile.Compatibility = CompatibilityUnavailable },
+		"unsupported lane":      func(in *Input) { in.Profile.SupportsLane = false },
+		"stale snapshot":        func(in *Input) { in.Freshness = Stale },
+		"missing controller":    func(in *Input) { in.Local.Credential = CredentialMissing },
+		"unknown outcome":       func(in *Input) { in.Local.Operation = OperationUnknown },
+		"unverified background": func(in *Input) { in.Run.Background = BackgroundUnverified },
+		"active turn":           func(in *Input) { in.Run.ActiveTurn, in.Run.ActiveTurnID = Present, "turn" },
+		"recovery":              func(in *Input) { in.Run.Recovery = RecoveryRequired },
+	} {
+		t.Run(name, func(t *testing.T) {
+			in := shared
+			change(&in)
+			if got := Evaluate(in); got.Flags.CanSubmitRead || got.Flags.CanSubmitWrite || got.Flags.CanAcquireWriter || got.Flags.CanReleaseWriter {
+				t.Fatal(got)
+			}
+		})
+	}
+}
+
 func writerInput() Input {
 	in := readerInput()
 	in.Run.Variant = DedicatedActive

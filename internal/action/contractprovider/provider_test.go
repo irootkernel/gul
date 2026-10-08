@@ -129,6 +129,40 @@ func TestWireActionReadsPreserveOwnerlessAndAggregateDomains(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+func TestPinnedSharedReadonlyServerObservationAllowsReadSubmission(t *testing.T) {
+	for _, threadless := range []bool{true, false} {
+		f, b := fixture()
+		f.run.ExecutionLane = pb.ExecutionLane_EXECUTION_LANE_SHARED_READONLY
+		f.run.StateVariant = pb.RunStateVariant_RUN_STATE_VARIANT_SHARED_READONLY
+		f.run.ServerLane.Kind = pb.ExecutionLane_EXECUTION_LANE_SHARED_READONLY
+		f.run.ServerLane.State = pb.ServerLaneState_SERVER_LANE_STATE_UNVERIFIED
+		f.run.BackgroundExecution.State = pb.BackgroundExecutionState_BACKGROUND_EXECUTION_STATE_NOT_APPLICABLE
+		f.run.EffectivePolicy.Access = pb.EffectiveAccess_EFFECTIVE_ACCESS_UNKNOWN
+		f.run.EffectivePolicy.Verification = pb.PolicyVerification_POLICY_VERIFICATION_UNVERIFIED
+		f.profile.SupportedExecutionLanes = []pb.ExecutionLane{pb.ExecutionLane_EXECUTION_LANE_SHARED_READONLY}
+		f.profile.MaximumAssurance = pb.AssuranceLevel_ASSURANCE_LEVEL_BEST_EFFORT_PERSONAL_ALPHA
+		f.profile.AccessPolicyTransition = pb.SupportState_SUPPORT_STATE_UNVERIFIED
+		f.profile.BackgroundExecution.Support = pb.SupportState_SUPPORT_STATE_UNVERIFIED
+		if threadless {
+			f.run.Thread = nil
+		}
+		p, err := New(f, f.caps)
+		if err != nil {
+			t.Fatal(err)
+		}
+		in, err := p.Read(t.Context(), b)
+		if err != nil || in.Run.Server != action.ServerUnverified || in.Run.Access != action.UnknownAccess || in.Run.Verification != action.Unverified {
+			t.Fatal("shared observation must retain unverified provider facts", in, err)
+		}
+		in.Local = action.LocalState{Credential: action.Healthy, Ownership: action.OwnedSession, Operation: action.NoOperation}
+		in.Request = action.Request{Intent: action.IntentRead, CloseIntent: action.CompleteSession}
+		got := action.Evaluate(in)
+		if !got.Flags.CanSubmitRead || got.Flags.CanSubmitWrite || got.Flags.CanAcquireWriter || got.Flags.CanReleaseWriter || got.Blocker != action.NoBlocker {
+			t.Fatal("shared readonly submission", threadless, got)
+		}
+	}
+}
+
 func TestWireMissingCredentialKeepsWriterVisibleWithoutSensitiveReads(t *testing.T) {
 	for _, mismatch := range []bool{false, true} {
 		f, b := fixture()

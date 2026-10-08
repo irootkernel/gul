@@ -93,7 +93,11 @@ func Evaluate(in Input) Evaluation {
 		out.Blocker = ProviderIncompatible
 		return out
 	}
-	if r.Server == ServerUnverified {
+	// The pinned provider does not attest a shared Profile server's identity
+	// through an individual Run observation. A checked compatible Profile and
+	// the remaining fresh Run/aggregate facts govern its read-only admission.
+	sharedServerObservation := r.Lane == Shared && r.Variant == SharedReadonly && r.Server == ServerUnverified
+	if r.Server == ServerUnverified && !sharedServerObservation {
 		f.BlockedByProviderCompatibility = true
 		out.Blocker = ProviderIncompatible
 		return out
@@ -121,7 +125,7 @@ func Evaluate(in Input) Evaluation {
 	// The pinned release admits explicit requests with a declared unverified
 	// best-effort policy. That admission does not verify effective access.
 	unverifiedPolicy := r.Access == UnknownAccess && r.Verification == Unverified && r.Requested == BestEffort && r.Achieved == BestEffort && (w.Owner != ThisSession || w.Requested == BestEffort && w.Achieved == BestEffort)
-	quiescent := !transitionBusy && (r.Server == ServerReady || r.Server == ServerAbsent) && !active && r.Pending == 0 && backgroundSafe && !w.BackgroundBlocked && !w.RecoveryBlocked
+	quiescent := !transitionBusy && (r.Server == ServerReady || r.Server == ServerAbsent || sharedServerObservation) && !active && r.Pending == 0 && backgroundSafe && !w.BackgroundBlocked && !w.RecoveryBlocked
 	f.CanPausePrimary = c.Pause && quiescent && r.Lifecycle == Idle
 	f.CanResumePrimary = c.Resume && quiescent && r.Lifecycle == Paused
 	transition := p.Transition == Supported
