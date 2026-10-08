@@ -18,6 +18,10 @@ const SubmitMemoryAge = 10 * time.Minute
 
 var ErrSubmitPersistence = errors.New("submit rejection could not be persisted")
 
+// ErrSubmitRejected means this dispatch was refused before Turn acceptance.
+// It cannot resolve a possible effect from an earlier unknown dispatch.
+var ErrSubmitRejected = errors.New("submit rejected before acceptance")
+
 type SubmitRequest struct {
 	OperationID, SubjectID, RunID, BindingID, ControllerID, IdempotencyKey string
 	Canonical                                                              []byte // normalized provider request, including prompt and images
@@ -144,6 +148,14 @@ func (s *SubmitService) dispatchSubmit(ctx context.Context, a operation.Mutation
 	callCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	turnID, err := s.Provider.SubmitTurn(callCtx, request)
 	cancel()
+	if errors.Is(err, ErrSubmitRejected) && a.State == "pending" {
+		if persistErr := s.Attempts.ResolveMutation(context.WithoutCancel(ctx), a.OperationID, "rejected"); persistErr != nil {
+			return a, errors.Join(ErrSubmitPersistence, persistErr)
+		}
+		s.forget(a.OperationID)
+		a.State, a.OutcomeRef = "resolved", "rejected"
+		return a, ErrBlocked
+	}
 	if err != nil || turnID == "" {
 		if markErr := s.markSubmitUnknown(ctx, a.OperationID); markErr != nil {
 			return a, markErr

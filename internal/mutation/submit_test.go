@@ -15,6 +15,7 @@ type submitProvider struct {
 	calls, effects int
 	lostResponse   bool
 	proof          SubmitEvidence
+	rejection      error
 }
 
 type failSubmitResolveOnce struct {
@@ -32,6 +33,9 @@ func (a *failSubmitResolveOnce) ResolveMutation(ctx context.Context, id, ref str
 
 func (p *submitProvider) SubmitTurn(_ context.Context, request SubmitRequest) (string, error) {
 	p.calls++
+	if p.rejection != nil {
+		return "", p.rejection
+	}
 	if request.IdempotencyKey != "stable-submit-key" || string(request.Canonical) != "prompt-secret-and-image-secret" {
 		return "", ErrBlocked
 	}
@@ -43,6 +47,59 @@ func (p *submitProvider) SubmitTurn(_ context.Context, request SubmitRequest) (s
 		return "", context.DeadlineExceeded
 	}
 	return "turn-1", nil
+}
+
+func TestSubmitConfirmedRejectionDoesNotFenceNextAttempt(t *testing.T) {
+	db, _, _ := startStore(t)
+	p := &submitProvider{rejection: ErrSubmitRejected}
+	s := SubmitService{Attempts: db.Attempts(), Provider: p, Gate: func(context.Context, string, string) bool { return true }}
+	defer s.DropProcessMemory()
+	request := submitFixture()
+	a, err := s.Submit(t.Context(), request)
+	if !errors.Is(err, ErrBlocked) || a.State != "resolved" || a.OutcomeRef != "rejected" || p.effects != 0 {
+		t.Fatalf("confirmed refusal = %+v, %v, effects=%d", a, err, p.effects)
+	}
+	stored, err := db.Attempts().Mutation(t.Context(), request.OperationID)
+	if err != nil || stored.State != "resolved" || stored.OutcomeRef != "rejected" || len(s.live) != 0 {
+		t.Fatalf("refusal retained uncertainty or prompt: %+v, %v", stored, err)
+	}
+	p.rejection = nil
+	request.OperationID = "submit_2"
+	a, err = s.Submit(t.Context(), request)
+	if err != nil || a.OutcomeRef != "turn-1" || p.calls != 2 || p.effects != 1 {
+		t.Fatalf("next attempt remained fenced = %+v, %v", a, err)
+	}
+}
+
+func TestSubmitReplayRejectionCannotEraseEarlierUnknownEffect(t *testing.T) {
+	db, _, _ := startStore(t)
+	p := &submitProvider{lostResponse: true, proof: SubmitEvidence{Status: "unknown"}}
+	s := SubmitService{Attempts: db.Attempts(), Provider: p, Gate: func(context.Context, string, string) bool { return true }}
+	defer s.DropProcessMemory()
+	request := submitFixture()
+	if _, err := s.Submit(t.Context(), request); !errors.Is(err, ErrUnknown) {
+		t.Fatal(err)
+	}
+	p.rejection = ErrSubmitRejected
+	a, err := s.RecoverTurn(t.Context(), request.OperationID)
+	if !errors.Is(err, ErrUnknown) || a.State != "outcome_unknown" || a.OutcomeRef != "" || p.effects != 1 {
+		t.Fatalf("later refusal erased possible acceptance = %+v, %v", a, err)
+	}
+}
+
+func TestSubmitRejectionPersistenceFailureRemainsBlocked(t *testing.T) {
+	db, _, _ := startStore(t)
+	p := &submitProvider{rejection: ErrSubmitRejected}
+	s := SubmitService{Attempts: &failSubmitResolveOnce{SubmitAttempts: db.Attempts()}, Provider: p, Gate: func(context.Context, string, string) bool { return true }}
+	defer s.DropProcessMemory()
+	request := submitFixture()
+	if _, err := s.Submit(t.Context(), request); !errors.Is(err, ErrSubmitPersistence) {
+		t.Fatal(err)
+	}
+	request.OperationID = "submit_2"
+	if _, err := s.Submit(t.Context(), request); err == nil || p.calls != 1 {
+		t.Fatalf("failed refusal persistence allowed another dispatch: %v, calls=%d", err, p.calls)
+	}
 }
 func (p *submitProvider) ReconcileTurn(_ context.Context, _ SubmitReference) (SubmitEvidence, error) {
 	return p.proof, nil

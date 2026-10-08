@@ -2,8 +2,12 @@ package contractprovider
 
 import (
 	"context"
+	"errors"
+	"log/slog"
 
+	"connectrpc.com/connect"
 	publicv1 "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v1"
+	"github.com/rootkernel/gul/contract/port"
 	"github.com/rootkernel/gul/internal/mutation"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -46,6 +50,11 @@ func (p SubmitProvider) SubmitTurn(ctx context.Context, request mutation.SubmitR
 	message.Controller.AbsoluteFilePath = carrier
 	response, err := p.Port.SubmitTurn(ctx, &message)
 	if err != nil {
+		if submitRevisionRejected(err, request.RunID) {
+			return "", mutation.ErrSubmitRejected
+		}
+		safe := port.MapProviderError(err)
+		slog.WarnContext(ctx, "SubmitTurn outcome unresolved", "code", safe.Code, "action", safe.Action)
 		return "", err
 	}
 	if response == nil || response.GetIdempotencyKey() != request.IdempotencyKey || response.GetAcceptedTurn().GetRunId() != request.RunID ||
@@ -54,6 +63,22 @@ func (p SubmitProvider) SubmitTurn(ctx context.Context, request mutation.SubmitR
 		return "", ErrInvalidProjection
 	}
 	return response.GetAcceptedTurn().GetTurnId(), nil
+}
+
+// The pinned provider refuses RUN_STATE_CONFLICT before accepting a fresh
+// SubmitTurn. Require its complete published disposition, never status text.
+func submitRevisionRejected(err error, runID string) bool {
+	var rpc *connect.Error
+	if !errors.As(err, &rpc) || rpc.Code() != connect.CodeAborted || len(rpc.Details()) != 1 {
+		return false
+	}
+	value, err := rpc.Details()[0].Value()
+	detail, ok := value.(*publicv1.DolgoraeErrorDetail)
+	return err == nil && ok && !hasUnknown(detail.ProtoReflect()) && detail.GetDetailVersion() == 1 &&
+		detail.GetRunId() == runID && detail.GetDolgoraeErrorCode() == "RUN_STATE_CONFLICT" &&
+		detail.GetAction() == publicv1.RequiredClientAction_REQUIRED_CLIENT_ACTION_REFRESH_SNAPSHOT &&
+		detail.GetRetryClassification() == publicv1.RetryClassification_RETRY_CLASSIFICATION_FORBIDDEN &&
+		detail.GetRecoveryClassification() == publicv1.RecoveryClassification_RECOVERY_CLASSIFICATION_SNAPSHOT_REQUIRED
 }
 
 func (p SubmitProvider) ReconcileTurn(ctx context.Context, ref mutation.SubmitReference) (mutation.SubmitEvidence, error) {
