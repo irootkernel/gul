@@ -19,6 +19,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -49,6 +50,50 @@ func nativeTestCertificate(t *testing.T) tls.Certificate {
 }
 
 const nativeHelperMarker = "GUL_NATIVE_WAILS_HELPER"
+
+func nativeTestApplication(t *testing.T, root string) string {
+	t.Helper()
+	contents := filepath.Join(root, "Gul.app", "Contents")
+	macos := filepath.Join(contents, "MacOS")
+	if err := os.MkdirAll(macos, 0700); err != nil {
+		t.Fatal(err)
+	}
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	binary := filepath.Join(macos, "gul-native-test")
+	if err := os.Link(executable, binary); err != nil {
+		source, err := os.Open(executable)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer source.Close()
+		destination, err := os.OpenFile(binary, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0700)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, copyErr := io.Copy(destination, source)
+		if err := destination.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if copyErr != nil {
+			t.Fatal(copyErr)
+		}
+	}
+	const info = `<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>gul-native-test</string>
+<key>CFBundleIdentifier</key><string>xyz.rootkernel.gul.native-regression</string>
+<key>CFBundleName</key><string>Gul native test</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>LSMinimumSystemVersion</key><string>14.0</string>
+</dict></plist>`
+	if err := os.WriteFile(filepath.Join(contents, "Info.plist"), []byte(info), 0600); err != nil {
+		t.Fatal(err)
+	}
+	return binary
+}
 
 // TestMain keeps AppKit's event loop on the process main thread. The parent
 // test owns the isolated HTTPS fixture and terminates this child through stdin.
@@ -135,76 +180,82 @@ fetch('/next-probe', {method:'POST', body: window.__GUL_NATIVE_BOOTSTRAP__?.setu
 		t.Fatal("HTTPS fixture has no loopback leaf")
 	}
 	root := t.TempDir()
-	cmd := exec.Command(os.Args[0])
-	cmd.Env = append(os.Environ(), nativeHelperMarker+"=1", "GUL_NATIVE_TEST_URL="+server.URL,
-		"GUL_NATIVE_TEST_DER="+base64.StdEncoding.EncodeToString(leaf.Raw),
-		"GUL_NATIVE_TEST_CREDENTIAL="+auth.NewSecret(), "HOME="+root,
-		"CFFIXED_USER_HOME="+root, "TMPDIR="+root)
-	stdin, err := cmd.StdinPipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	var output strings.Builder
-	cmd.Stdout, cmd.Stderr = &output, &output
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	wait := make(chan error, 1)
-	go func() { wait <- cmd.Wait() }()
-	finished := false
-	defer func() {
-		_ = stdin.Close()
-		if !finished {
-			_ = cmd.Process.Kill()
-			<-wait
-		}
-	}()
-	deadline := time.NewTimer(20 * time.Second)
-	defer deadline.Stop()
-	seenGet, seenProbe, seenNextGet, seenNextProbe := false, false, false, false
-	for !seenGet || !seenProbe || !seenNextGet || !seenNextProbe {
-		select {
-		case err := <-wait:
-			finished = true
-			t.Fatalf("native WebKit child exited before HTTPS probe: %v: %s", err, output.String())
-		case event := <-requests:
-			switch event {
-			case "get":
-				seenGet = true
-			case "present":
-				seenProbe = true
-			case "next-get":
-				seenNextGet = true
-			case "next-present":
-				seenNextProbe = true
-			default:
-				t.Fatalf("WebKit bootstrap probe failed: %q", event)
+	binary := nativeTestApplication(t, root)
+	// Reuse the bundle identity and WebKit home across process restarts.
+	for restart := 0; restart < 2; restart++ {
+		t.Run(fmt.Sprintf("restart-%d", restart), func(t *testing.T) {
+			cmd := exec.Command(binary)
+			cmd.Env = append(os.Environ(), nativeHelperMarker+"=1", "GUL_NATIVE_TEST_URL="+server.URL,
+				"GUL_NATIVE_TEST_DER="+base64.StdEncoding.EncodeToString(leaf.Raw),
+				"GUL_NATIVE_TEST_CREDENTIAL="+auth.NewSecret(), "HOME="+root,
+				"CFFIXED_USER_HOME="+root, "TMPDIR="+root)
+			stdin, err := cmd.StdinPipe()
+			if err != nil {
+				t.Fatal(err)
 			}
-		case <-deadline.C:
-			_ = cmd.Process.Kill()
-			<-wait
-			finished = true
-			t.Fatalf("native WebKit navigation timed out (initial GET %t, probe %t, next GET %t, next probe %t): %s",
-				seenGet, seenProbe, seenNextGet, seenNextProbe, output.String())
-		}
-	}
-	if popupRequests.Load() != 0 {
-		t.Fatal("native popup escaped the single-window boundary")
-	}
-	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
-		t.Fatal(err)
-	}
-	select {
-	case err := <-wait:
-		finished = true
-		if err != nil {
-			t.Fatal(fmt.Errorf("native WebKit child: %w: %s", err, output.String()))
-		}
-	case <-time.After(5 * time.Second):
-		_ = cmd.Process.Kill()
-		<-wait
-		finished = true
-		t.Fatal("native WebKit window did not close")
+			var output strings.Builder
+			cmd.Stdout, cmd.Stderr = &output, &output
+			if err := cmd.Start(); err != nil {
+				t.Fatal(err)
+			}
+			wait := make(chan error, 1)
+			go func() { wait <- cmd.Wait() }()
+			finished := false
+			defer func() {
+				_ = stdin.Close()
+				if !finished {
+					_ = cmd.Process.Kill()
+					<-wait
+				}
+			}()
+			deadline := time.NewTimer(20 * time.Second)
+			defer deadline.Stop()
+			seenGet, seenProbe, seenNextGet, seenNextProbe := false, false, false, false
+			for !seenGet || !seenProbe || !seenNextGet || !seenNextProbe {
+				select {
+				case err := <-wait:
+					finished = true
+					t.Fatalf("native WebKit child exited before HTTPS probe: %v: %s", err, output.String())
+				case event := <-requests:
+					switch event {
+					case "get":
+						seenGet = true
+					case "present":
+						seenProbe = true
+					case "next-get":
+						seenNextGet = true
+					case "next-present":
+						seenNextProbe = true
+					default:
+						t.Fatalf("WebKit bootstrap probe failed: %q", event)
+					}
+				case <-deadline.C:
+					_ = cmd.Process.Kill()
+					<-wait
+					finished = true
+					t.Fatalf("native WebKit navigation timed out (initial GET %t, probe %t, next GET %t, next probe %t): %s",
+						seenGet, seenProbe, seenNextGet, seenNextProbe, output.String())
+				}
+			}
+			if popupRequests.Load() != 0 {
+				t.Fatal("native popup escaped the single-window boundary")
+			}
+			if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case err := <-wait:
+				finished = true
+				if err != nil {
+					t.Fatal(fmt.Errorf("native WebKit child: %w: %s", err, output.String()))
+				}
+			case <-time.After(5 * time.Second):
+				_ = cmd.Process.Kill()
+				<-wait
+				finished = true
+				t.Fatal("native WebKit window did not close")
+			}
+		})
 	}
 }
 

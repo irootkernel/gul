@@ -15,18 +15,53 @@
 @property (nonatomic, strong) id<WKUIDelegate> originalUI;
 @property (nonatomic, strong) NSURL *origin;
 @property (nonatomic) BOOL pinnedForNavigation;
+@property (nonatomic, strong) WKNavigation *currentNavigation;
+@property (nonatomic, strong) WKNavigation *approvedNavigation;
+@property (nonatomic, strong) WKNavigation *committedNavigation;
+@property (nonatomic, strong) NSURL *approvedResponseURL;
 @property (nonatomic) int64_t validFrom;
 @property (nonatomic) int64_t validUntil;
 @end
 
 @interface GulForwardProbe : NSObject <WKNavigationDelegate>
 @property (nonatomic) BOOL called;
+@property (nonatomic) BOOL committed;
+@property (nonatomic) BOOL cancelResponse;
 @end
 
 @implementation GulForwardProbe
+- (void)webView:(WKWebView *)webView didStartProvisionalNavigation:(WKNavigation *)navigation {
+    self.called = YES;
+}
+- (void)webView:(WKWebView *)webView didCommitNavigation:(WKNavigation *)navigation {
+    self.committed = YES;
+}
 - (void)webView:(WKWebView *)webView didFinishNavigation:(WKNavigation *)navigation {
     self.called = YES;
 }
+- (void)webView:(WKWebView *)webView decidePolicyForNavigationResponse:(WKNavigationResponse *)response
+    decisionHandler:(void (^)(WKNavigationResponsePolicy))decisionHandler {
+    decisionHandler(self.cancelResponse ? WKNavigationResponsePolicyCancel : WKNavigationResponsePolicyAllow);
+}
+- (void)webView:(WKWebView *)webView didFailNavigation:(WKNavigation *)navigation withError:(NSError *)error {}
+- (void)webView:(WKWebView *)webView didFailProvisionalNavigation:(WKNavigation *)navigation withError:(NSError *)error {}
+@end
+
+@interface GulNavigationWebViewProbe : NSObject
+@property (nonatomic, strong) NSURL *URL;
+@property (nonatomic) SecTrustRef serverTrust;
+@property (nonatomic) BOOL stopped;
+- (void)stopLoading;
+@end
+@implementation GulNavigationWebViewProbe
+- (void)stopLoading { self.stopped = YES; }
+@end
+
+@interface GulNavigationResponseProbe : NSObject
+@property (nonatomic, strong) NSURLResponse *response;
+@property (nonatomic, getter=isForMainFrame) BOOL forMainFrame;
+@end
+@implementation GulNavigationResponseProbe
 @end
 
 @implementation GulPinnedDelegate
@@ -87,28 +122,89 @@
 - (void)webView:(WKWebView *)webView decidePolicyForNavigationResponse:(WKNavigationResponse *)response
     decisionHandler:(void (^)(WKNavigationResponsePolicy))decisionHandler {
     BOOL originAllowed = [self allowsURL:response.response.URL];
-    BOOL trustMatched = self.pinnedForNavigation || [self matchesTrust:webView.serverTrust];
+    BOOL trustMatched = webView.serverTrust ? [self matchesTrust:webView.serverTrust] : self.pinnedForNavigation;
     self.pinnedForNavigation = NO;
+    WKNavigation *navigation = self.currentNavigation;
+    if (response.isForMainFrame) {
+        self.approvedNavigation = nil;
+        self.approvedResponseURL = nil;
+    }
     if (!originAllowed || !trustMatched) {
         decisionHandler(WKNavigationResponsePolicyCancel);
         return;
     }
+    void (^checkedDecision)(WKNavigationResponsePolicy) = ^(WKNavigationResponsePolicy policy) {
+        if (response.isForMainFrame && navigation && navigation == self.currentNavigation &&
+            policy == WKNavigationResponsePolicyAllow) {
+            self.approvedNavigation = navigation;
+            self.approvedResponseURL = response.response.URL;
+        }
+        decisionHandler(policy);
+    };
     if ([self.originalNavigation respondsToSelector:_cmd]) {
-        [self.originalNavigation webView:webView decidePolicyForNavigationResponse:response decisionHandler:decisionHandler];
+        [self.originalNavigation webView:webView decidePolicyForNavigationResponse:response decisionHandler:checkedDecision];
     } else {
-        decisionHandler(WKNavigationResponsePolicyAllow);
+        checkedDecision(WKNavigationResponsePolicyAllow);
     }
 }
 
+- (void)webView:(WKWebView *)webView didStartProvisionalNavigation:(WKNavigation *)navigation {
+    self.currentNavigation = navigation;
+    self.approvedNavigation = nil;
+    self.committedNavigation = nil;
+    self.approvedResponseURL = nil;
+    // The TLS challenge may precede this callback; its proof is consumed at response policy.
+    if ([self.originalNavigation respondsToSelector:_cmd]) {
+        [self.originalNavigation webView:webView didStartProvisionalNavigation:navigation];
+    }
+}
+
+- (void)clearNavigation {
+    self.currentNavigation = nil;
+    self.approvedNavigation = nil;
+    self.committedNavigation = nil;
+    self.approvedResponseURL = nil;
+    self.pinnedForNavigation = NO;
+}
+
 - (void)webView:(WKWebView *)webView didCommitNavigation:(WKNavigation *)navigation {
-    if (![self matchesTrust:webView.serverTrust]) {
+    NSTimeInterval now = [NSDate date].timeIntervalSince1970;
+    BOOL responseApproved = navigation && navigation == self.currentNavigation &&
+        navigation == self.approvedNavigation && [self allowsURL:webView.URL] &&
+        [webView.URL isEqual:self.approvedResponseURL] && now >= self.validFrom && now <= self.validUntil;
+    // WebKit may omit serverTrust at commit after a pin-validated response.
+    // Only this exact navigation and response can supply the missing proof.
+    if (!responseApproved || (webView.serverTrust && ![self matchesTrust:webView.serverTrust])) {
+        if (navigation == self.currentNavigation) [self clearNavigation];
         [webView stopLoading];
-        // Challenge and response policy deny unpinned documents before commit.
-        // Stop here without initiating a blank load our URL policy would deny.
         return;
     }
+    self.committedNavigation = navigation;
+    self.approvedNavigation = nil;
     if ([self.originalNavigation respondsToSelector:_cmd]) {
         [self.originalNavigation webView:webView didCommitNavigation:navigation];
+    }
+}
+
+- (void)webView:(WKWebView *)webView didFinishNavigation:(WKNavigation *)navigation {
+    if (!navigation || navigation != self.currentNavigation || navigation != self.committedNavigation) return;
+    [self clearNavigation];
+    if ([self.originalNavigation respondsToSelector:_cmd]) {
+        [self.originalNavigation webView:webView didFinishNavigation:navigation];
+    }
+}
+
+- (void)webView:(WKWebView *)webView didFailProvisionalNavigation:(WKNavigation *)navigation withError:(NSError *)error {
+    if (navigation == self.currentNavigation) [self clearNavigation];
+    if ([self.originalNavigation respondsToSelector:_cmd]) {
+        [self.originalNavigation webView:webView didFailProvisionalNavigation:navigation withError:error];
+    }
+}
+
+- (void)webView:(WKWebView *)webView didFailNavigation:(WKNavigation *)navigation withError:(NSError *)error {
+    if (navigation == self.currentNavigation) [self clearNavigation];
+    if ([self.originalNavigation respondsToSelector:_cmd]) {
+        [self.originalNavigation webView:webView didFailNavigation:navigation withError:error];
     }
 }
 
@@ -211,9 +307,94 @@ bool gulProbeDelegateForwarding(void) {
     GulForwardProbe *original = [GulForwardProbe new];
     GulPinnedDelegate *wrapper = [GulPinnedDelegate new];
     wrapper.originalNavigation = original;
-    SEL selector = @selector(webView:didFinishNavigation:);
+    SEL selector = @selector(webView:didStartProvisionalNavigation:);
     if (![wrapper respondsToSelector:selector]) return false;
     WKWebView *webView = (WKWebView *)[NSObject new];
-    [(id<WKNavigationDelegate>)wrapper webView:webView didFinishNavigation:nil];
+    [(id<WKNavigationDelegate>)wrapper webView:webView didStartProvisionalNavigation:nil];
     return original.called;
+}
+
+uint32_t gulProbeNativeNavigation(const char *originString, const uint8_t *pin,
+                                 const uint8_t *derBytes, int derLength,
+                                 const uint8_t *otherBytes, int otherLength,
+                                 int64_t validFrom, int64_t validUntil, int scenario) {
+    GulPinnedDelegate *delegate = [GulPinnedDelegate new];
+    delegate.origin = [NSURL URLWithString:[NSString stringWithUTF8String:originString]];
+    delegate.validFrom = validFrom;
+    delegate.validUntil = validUntil;
+    memcpy(delegate->pin, pin, CC_SHA256_DIGEST_LENGTH);
+    GulForwardProbe *original = [GulForwardProbe new];
+    delegate.originalNavigation = original;
+    GulNavigationWebViewProbe *view = [GulNavigationWebViewProbe new];
+    view.URL = [delegate.origin URLByAppendingPathComponent:@""];
+    WKWebView *webView = (WKWebView *)view;
+    WKNavigation *navigation = (WKNavigation *)[NSObject new];
+    [delegate webView:webView didStartProvisionalNavigation:navigation];
+    original.called = NO;
+
+    CFDataRef data = CFDataCreate(kCFAllocatorDefault, derBytes, derLength);
+    SecCertificateRef certificate = SecCertificateCreateWithData(kCFAllocatorDefault, data);
+    CFRelease(data);
+    SecTrustRef trust = nil;
+    SecPolicyRef policy = SecPolicyCreateBasicX509();
+    SecTrustCreateWithCertificates(certificate, policy, &trust);
+    CFRelease(policy);
+    CFRelease(certificate);
+    __block uint32_t result = 0;
+    if (scenario != 1 && scenario != 12) {
+        // Supply the challenge's verified leaf before driving the response and commit callbacks.
+        if ([delegate matchesTrust:trust]) {
+            delegate.pinnedForNavigation = YES;
+            result |= 1;
+        }
+    }
+    GulNavigationResponseProbe *response = [GulNavigationResponseProbe new];
+    NSURL *responseURL = scenario == 2 ? [NSURL URLWithString:@"https://localhost:43121/"] : view.URL;
+    response.response = [[NSURLResponse alloc] initWithURL:responseURL MIMEType:@"text/html"
+        expectedContentLength:0 textEncodingName:@"utf-8"];
+    response.forMainFrame = scenario != 9;
+    original.cancelResponse = scenario == 7;
+    if (scenario == 12) view.serverTrust = trust;
+    [delegate webView:webView decidePolicyForNavigationResponse:(WKNavigationResponse *)response
+        decisionHandler:^(WKNavigationResponsePolicy value) { if (value == WKNavigationResponsePolicyAllow) result |= 2; }];
+    if (scenario == 3) {
+        navigation = (WKNavigation *)[NSObject new];
+        [delegate webView:webView didStartProvisionalNavigation:navigation];
+        original.called = NO;
+    } else if (scenario == 4) {
+        [delegate webView:webView didFailNavigation:navigation withError:[NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorCancelled userInfo:nil]];
+    } else if (scenario == 5) {
+        delegate.validUntil = (int64_t)[NSDate date].timeIntervalSince1970 - 1;
+    } else if (scenario == 10) {
+        [delegate webView:webView didFailProvisionalNavigation:navigation withError:[NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorCancelled userInfo:nil]];
+    } else if (scenario == 11) {
+        view.URL = [delegate.origin URLByAppendingPathComponent:@"different"];
+    }
+    SecTrustRef otherTrust = nil;
+    if (scenario == 6) {
+        data = CFDataCreate(kCFAllocatorDefault, otherBytes, otherLength);
+        certificate = SecCertificateCreateWithData(kCFAllocatorDefault, data);
+        CFRelease(data);
+        policy = SecPolicyCreateBasicX509();
+        SecTrustCreateWithCertificates(certificate, policy, &otherTrust);
+        CFRelease(policy);
+        CFRelease(certificate);
+        view.serverTrust = otherTrust;
+    }
+    [delegate webView:webView didCommitNavigation:navigation];
+    if (view.stopped) result |= 4;
+    if (original.committed) result |= 8;
+    if (!view.stopped) [delegate webView:webView didFinishNavigation:navigation];
+    if (original.called) result |= 16;
+    if (scenario == 8) {
+        navigation = (WKNavigation *)[NSObject new];
+        [delegate webView:webView didStartProvisionalNavigation:navigation];
+        original.called = NO;
+        original.committed = NO;
+        [delegate webView:webView didCommitNavigation:navigation];
+        if (view.stopped) result |= 4;
+    }
+    if (otherTrust) CFRelease(otherTrust);
+    if (trust) CFRelease(trust);
+    return result;
 }

@@ -122,3 +122,34 @@ func TestWailsHostHasNoEmbeddedAssetServer(t *testing.T) {
 		t.Fatal("desktop shell must use the shared HTTPS host")
 	}
 }
+
+func TestNativeNavigationRetainsOnlyCurrentVerifiedResponse(t *testing.T) {
+	leaf := testLeaf(t, net.IPv4(127, 0, 0, 1), false)
+	other := testLeaf(t, net.IPv4(127, 0, 0, 1), false)
+	const verified, allowed, stopped, committed, finished = 1, 2, 4, 8, 16
+	for _, tc := range []struct {
+		name     string
+		scenario int
+		want     uint32
+	}{
+		{"verified response with nil commit trust", 0, verified | allowed | committed | finished},
+		{"nil trust without pin proof", 1, stopped},
+		{"foreign response origin", 2, verified | stopped},
+		{"replacement navigation", 3, verified | allowed | stopped},
+		{"failed navigation", 4, verified | allowed | stopped},
+		{"certificate expired after response", 5, verified | allowed | stopped},
+		{"different certificate at commit", 6, verified | allowed | stopped},
+		{"original delegate cancels response", 7, verified | stopped},
+		{"finished proof cannot authorize another navigation", 8, verified | allowed | committed | finished | stopped},
+		{"subframe response cannot authorize main frame", 9, verified | allowed | stopped},
+		{"provisional navigation failed", 10, verified | allowed | stopped},
+		{"commit URL differs from verified response", 11, verified | allowed | stopped},
+		{"cached matching trust without a new challenge", 12, allowed | committed | finished},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := probeNativeNavigation("https://127.0.0.1:43121", sha256.Sum256(leaf), leaf, other, tc.scenario); got != tc.want {
+				t.Fatalf("native navigation outcome = %d, want %d", got, tc.want)
+			}
+		})
+	}
+}

@@ -50,4 +50,17 @@ func probeNativeHTTPS(origin, candidate string, pin [32]byte, der []byte) bool {
 
 func probeDelegateForwarding() bool { return bool(C.gulProbeDelegateForwarding()) }
 
+func probeNativeNavigation(origin string, pin [32]byte, der, other []byte, scenario int) uint32 {
+	cert, err := x509.ParseCertificate(der)
+	if err != nil || len(other) == 0 {
+		return 0
+	}
+	cOrigin := C.CString(origin)
+	defer C.free(unsafe.Pointer(cOrigin))
+	return uint32(C.gulProbeNativeNavigation(cOrigin, (*C.uint8_t)(unsafe.Pointer(&pin[0])),
+		(*C.uint8_t)(unsafe.Pointer(&der[0])), C.int(len(der)),
+		(*C.uint8_t)(unsafe.Pointer(&other[0])), C.int(len(other)),
+		C.int64_t(cert.NotBefore.Unix()), C.int64_t(cert.NotAfter.Unix()), C.int(scenario)))
+}
+
 func stopNativeApplication() { C.gulStopNativeApplication() }
