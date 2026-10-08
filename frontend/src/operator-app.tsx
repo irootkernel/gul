@@ -5,6 +5,7 @@ import {externalActionRequired, operatorError} from "./domain-errors";
 import {RuntimeChoices, type RuntimeClient, type CreationClient} from "./runtime-choices";
 import {ProviderDiagnostics, type DiagnosticsClient} from "./provider-diagnostics";
 import {SessionDetail, type SessionActivity, type SessionDetailClient} from "./session-detail";
+import {WorkspaceRegistration, type WorkspaceRegistrationClient} from "./workspace-registration";
 
 type WorkspaceClient = {
   listWorkspaces(request: object): Promise<{workspaces: WorkspaceEntry[]}>;
@@ -16,7 +17,7 @@ type SessionClient = CreationClient & {
   listDirectSessions(request: {workspaceId: string}): Promise<{sessions: DirectSessionPresentation[]; pendingCreationAttemptIds?: string[]}>;
 };
 
-export type OperatorClients = {workspace: WorkspaceClient; sessions: SessionClient; files: FileClient; details?: SessionDetailClient; runtime?: RuntimeClient; diagnostics?: DiagnosticsClient};
+export type OperatorClients = {workspace: WorkspaceClient; sessions: SessionClient; files: FileClient; details?: SessionDetailClient; runtime?: RuntimeClient; diagnostics?: DiagnosticsClient; registration?: WorkspaceRegistrationClient};
 
 type OperatorTab = "sessions" | "chat" | "files";
 const tabStorageKey = "gul.presentation.tab";
@@ -138,11 +139,13 @@ export function OperatorApp({clients, writerActive = false}: {clients: OperatorC
       <aside className="operator__pane operator__sessions" aria-label="Workspaces and sessions">
         <h2>Sessions</h2>
         {clients.diagnostics && <ProviderDiagnostics client={clients.diagnostics} />}
+        {clients.registration && <WorkspaceRegistration client={clients.registration} onRegistered={async id => {await chooseWorkspace(id); setWorkspaceReload(value => value + 1);}} />}
         {clients.runtime && <RuntimeChoices key={workspaceId} client={clients.runtime} creator={clients.sessions} workspaceId={workspaceId} pendingAttempts={pendingCreations} onCreated={id => {setSessionsReload(value => value+1); void chooseSession(id);}} />}
         <label>Workspace <select aria-label="Workspace" value={workspaceId} disabled={navigationBusy} onChange={event => void chooseWorkspace(event.currentTarget.value)}>
           {!workspaceId && <option value="">Choose a workspace</option>}
           {workspaces.map(entry => <option key={entry.workspaceId} value={entry.workspaceId}>{entry.displayName}</option>)}
         </select></label>
+        {!workspaces.length && !workspaceError && <p>No workspaces registered. Use Add workspace to select an allowed location.</p>}
         {workspaceId && <ul>{sessions.map(entry => <li key={entry.sessionId}><button type="button" disabled={navigationBusy}
           aria-current={sessionId === entry.sessionId ? "true" : undefined}
           onClick={() => void chooseSession(entry.sessionId)}>{entry.displayName}</button>

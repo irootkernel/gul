@@ -46,6 +46,7 @@ export function SharedReadOnlyNotice({warning}: {warning: string}) {
 export function ProfileCapabilities({profile}: {profile: RuntimeProfileChoice}) {
   return <section aria-label="Profile capabilities">
     <p>Compatibility: {RuntimeProfileCompatibility[profile.compatibility]}</p>
+    {profile.compatibility === RuntimeProfileCompatibility.UNAVAILABLE && <p role="alert">Profile is unavailable. Check its server and configuration outside Gul, then refresh launch options.</p>}
     <p>Runtime version: {profile.runtimeVersion || "unavailable"}</p>
     <p>Maximum assurance: {LaunchAssurance[profile.maximumAssurance]}</p>
     <p>Supported lanes: {profile.supportedLanes.map(lane => lane === LaunchExecutionLane.SHARED_READONLY ? "Shared read-only" : "Dedicated").join(", ")}</p>

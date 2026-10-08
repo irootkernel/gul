@@ -45,6 +45,44 @@ func candidateProfile() *publicv1.ProfileProjection {
 		BackgroundExecution: &publicv1.BackgroundExecutionCapabilities{Support: publicv1.SupportState_SUPPORT_STATE_UNAVAILABLE}}
 }
 
+type profileCatalog struct {
+	profilePort
+	items []*publicv1.ProfileProjection
+}
+
+func (p profileCatalog) ListProfiles(context.Context, *publicv1.ListProfilesRequest) (*publicv1.ListProfilesResponse, error) {
+	return &publicv1.ListProfilesResponse{Items: p.items}, nil
+}
+
+func TestStoppedProfileDoesNotBlockReadyProfileCatalog(t *testing.T) {
+	stopped := candidateProfile()
+	stopped.Name = "stopped"
+	stopped.Models = nil
+	stopped.Blockers = []*publicv1.CapabilityBlocker{{Code: publicv1.CapabilityBlockerCode_CAPABILITY_BLOCKER_CODE_PROFILE_SERVER_UNAVAILABLE}}
+	ready := candidateProfile()
+	provider := contractprovider.Provider{Port: profileCatalog{profilePort: profilePort{profile: stopped}, items: []*publicv1.ProfileProjection{stopped, ready}}}
+	profiles, err := provider.ListProfiles(t.Context())
+	if err != nil || len(profiles) != 2 || profiles[0].Compatibility != "unavailable" || profiles[1].Compatibility != "compatible" {
+		t.Fatalf("stopped and ready catalog = %+v, %v", profiles, err)
+	}
+	svc := launch.NewService(provider, []string{"preprovisioned"})
+	selected := choice()
+	selected.ProfileName = "stopped"
+	if _, err := svc.Check(t.Context(), selected); !errors.Is(err, launch.ErrUnsupported) {
+		t.Fatalf("stopped profile admitted = %v", err)
+	}
+	stopped.Blockers = nil
+	if _, err := provider.ListProfiles(t.Context()); !errors.Is(err, launch.ErrInvalidProjection) {
+		t.Fatalf("missing models without server blocker admitted = %v", err)
+	}
+	for _, code := range []publicv1.CapabilityBlockerCode{0, 999} {
+		stopped.Blockers = []*publicv1.CapabilityBlocker{{Code: code}}
+		if _, err := provider.ListProfiles(t.Context()); !errors.Is(err, launch.ErrInvalidProjection) {
+			t.Fatalf("invalid blocker %v admitted = %v", code, err)
+		}
+	}
+}
+
 func choice() launch.Choice {
 	return launch.Choice{ProfileName: "profile", ModelID: "model", Effort: "medium", Lane: "dedicated",
 		RequiredAssurance: "best_effort_personal_alpha", PolicyName: "preprovisioned"}

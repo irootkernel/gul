@@ -92,6 +92,17 @@ func translate(source *publicv1.ProfileProjection) (launch.Profile, error) {
 	default:
 		return launch.Profile{}, launch.ErrInvalidProjection
 	}
+	for _, blocker := range source.GetBlockers() {
+		if blocker == nil || blocker.GetCode() == publicv1.CapabilityBlockerCode_CAPABILITY_BLOCKER_CODE_UNSPECIFIED {
+			return launch.Profile{}, launch.ErrInvalidProjection
+		}
+		if _, known := publicv1.CapabilityBlockerCode_name[int32(blocker.GetCode())]; !known {
+			return launch.Profile{}, launch.ErrInvalidProjection
+		}
+		if blocker.GetCode() == publicv1.CapabilityBlockerCode_CAPABILITY_BLOCKER_CODE_PROFILE_SERVER_UNAVAILABLE {
+			compatibility = "unavailable"
+		}
+	}
 	profile := launch.Profile{Name: source.GetName(), Compatibility: compatibility, RuntimeVersion: source.GetRuntimeVersion(),
 		FeatureFlags: append([]string(nil), source.GetFeatureFlags()...), NativeSubagentsEnabled: source.GetNativeSubagents().GetEnabled()}
 	seenModels := make(map[string]bool)

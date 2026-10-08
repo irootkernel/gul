@@ -117,7 +117,7 @@ with tempfile.TemporaryDirectory(prefix="gul-e7-activity-") as directory:
             ("WORKSPACE_NOT_PROVISIONED", "Provision it in Dolgorae"),
             ("PROFILE_MISSING", "Configure a supported provider profile"),
             ("CONTROLLER_MISMATCH", "Verify or reset the Controller"),
-            ("PROVIDER_BLOCKED", "Review provider permissions"),
+            ("PROVIDER_BLOCKED", "Check its configuration"),
             ("PROTOCOL_INCOMPATIBLE", "Upgrade or migrate the provider"),
             ("PROFILE_SERVER_UNAVAILABLE", "Restore and verify the profile server"),
         ]:
@@ -391,7 +391,7 @@ with tempfile.TemporaryDirectory(prefix="gul-e7-activity-") as directory:
         cli(directory, "goto", f"http://127.0.0.1:{server.server_port}/?integrated&pending-typed")
         cli(directory, "run-code", """async page => {
           await page.getByRole('button', {name:'Chat', exact:true}).click();
-          await page.getByText('Review provider permissions outside Gul.', {exact:false}).waitFor();
+          await page.getByText('Check its configuration outside Gul.', {exact:false}).waitFor();
           if (await page.getByRole('button', {name:'Refresh current state'}).count() ||
               !(await page.locator('.operator__header-status').innerText()).includes('Requests Unavailable')) throw Error('Typed pending blocker exposed retry or count');
         }""")

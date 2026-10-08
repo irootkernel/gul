@@ -8,7 +8,7 @@ test("typed blockers give distinct safe external actions without leaking provide
     [ErrorCode.WORKSPACE_NOT_PROVISIONED, "Provision it in Dolgorae"],
     [ErrorCode.PROFILE_MISSING, "Configure a supported provider profile"],
     [ErrorCode.CONTROLLER_MISMATCH, "Verify or reset the Controller"],
-    [ErrorCode.PROVIDER_BLOCKED, "Review provider permissions"],
+    [ErrorCode.PROVIDER_BLOCKED, "Check its configuration"],
     [ErrorCode.PROTOCOL_INCOMPATIBLE, "Upgrade or migrate the provider"],
     [ErrorCode.PROFILE_SERVER_UNAVAILABLE, "Restore and verify the profile server"],
     [ErrorCode.OUTCOME_UNKNOWN, "Outcome unresolved"],

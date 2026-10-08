@@ -5,29 +5,42 @@ import {
   FileGitState, FileNodeKind, FilePreviewKind, GetGitStatusResponseSchema,
   ListDirectSessionsResponseSchema, ListDirectoryResponseSchema,
   ListWorkspacesResponseSchema, NavigationResponseSchema, ReadPreviewResponseSchema,
-  WorkspaceEntrySchema,
+  WorkspaceEntrySchema, RegistrableRootSchema, RegistrableDirectorySchema,
 } from "../../api/generated/ts/gul/v1/gul_pb";
 import {OperatorApp, type OperatorClients} from "../src/operator-app";
 import "../src/styles.css";
 
-let navigation = {workspaceId: "alpha", sessionId: "one"};
-const calls = {navigation: 0, directory: 0, preview: 0, compare: 0, refresh: 0};
+const registrationTest = new URL(location.href).searchParams.has("registration");
+let registered = !registrationTest;
+let navigation = {workspaceId: registrationTest ? "" : "alpha", sessionId: registrationTest ? "" : "one"};
+const calls = {registration: 0, registrationPath: "", navigation: 0, directory: 0, preview: 0, compare: 0, refresh: 0};
 const faults = {workspaceLoad: new URL(location.href).searchParams.has("workspace-fault") ? 1 : 0,
-  sessions: 0, directory: 0, more: 0, preview: 0, compare: 0, refresh: 0, navigation: 0,
+  registration: new URL(location.href).searchParams.has("registration-fault") ? 1 : 0, registrationDelayMs: new URL(location.href).searchParams.has("registration-delay") ? 1000 : 0, sessions: 0, directory: 0, more: 0, preview: 0, compare: 0, refresh: 0, navigation: 0,
   echoCurrentWorkspace: 0, overlappingPage: 0, overlappingDirectory: 0, navigationDelayMs: 0, moreDelayMs: 0, compareDelayMs: 0, refreshDelayMs: 0};
 Object.assign(window, {fixture: Object.assign(calls, {faults})});
 
-function fails(key: Exclude<keyof typeof faults, "navigationDelayMs" | "moreDelayMs" | "compareDelayMs" | "refreshDelayMs">) {
+function fails(key: Exclude<keyof typeof faults, "registrationDelayMs" | "navigationDelayMs" | "moreDelayMs" | "compareDelayMs" | "refreshDelayMs">) {
   if (!faults[key]) return false;
   faults[key]--;
   return true;
 }
 
 const clients: OperatorClients = {
+  ...(registrationTest ? {registration: {
+    listRegistrableRoots: async () => ({roots: [create(RegistrableRootSchema, {rootId: "root-1", label: "Allowed"})]}),
+    browseRegistrableRoot: async ({relativePath}: {rootId: string; relativePath: string}) => ({directories: relativePath === "." ? [create(RegistrableDirectorySchema, {name: "project", relativePath: "project"})] : []}),
+    registerFromAllowlistPath: async ({rootId, relativePath}: {rootId: string; relativePath: string}) => {
+      calls.registration++; calls.registrationPath = `${rootId}:${relativePath}`;
+      if (faults.registrationDelayMs) await new Promise(resolve => setTimeout(resolve, faults.registrationDelayMs));
+      if (fails("registration")) throw new Error("private registration error");
+      registered = true;
+      return {workspace: create(WorkspaceEntrySchema, {workspaceId: "alpha", displayName: "Alpha"})};
+    },
+  }} : {}),
   workspace: {
     listWorkspaces: async () => {
       if (fails("workspaceLoad")) throw new Error("Workspace unavailable");
-      return create(ListWorkspacesResponseSchema, {workspaces: [
+      return create(ListWorkspacesResponseSchema, {workspaces: !registered ? [] : [
         create(WorkspaceEntrySchema, {workspaceId: "alpha", displayName: "Alpha"}),
         create(WorkspaceEntrySchema, {workspaceId: "beta", displayName: "Beta"}),
         create(WorkspaceEntrySchema, {workspaceId: "gamma", displayName: "Gamma"}),

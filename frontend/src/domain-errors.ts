@@ -6,7 +6,7 @@ const errorLabels: Partial<Record<ErrorCode, string>> = {
   [ErrorCode.PROFILE_MISSING]: "Profile is missing. Configure a supported provider profile outside Gul.",
   [ErrorCode.CONTROLLER_MISMATCH]: "Controller ownership was lost. Verify or reset the Controller in Dolgorae.",
   [ErrorCode.CONTROLLER_CARRIER_INVALID]: "Controller credentials are invalid. Reset the Controller in Dolgorae.",
-  [ErrorCode.PROVIDER_BLOCKED]: "Provider root is denied. Review provider permissions outside Gul.",
+  [ErrorCode.PROVIDER_BLOCKED]: "Provider state cannot be used. Check its configuration outside Gul.",
   [ErrorCode.PROTOCOL_INCOMPATIBLE]: "Provider is incompatible. Upgrade or migrate the provider outside Gul.",
   [ErrorCode.PROFILE_SERVER_UNAVAILABLE]: "Provider server is unavailable. Restore and verify the profile server outside Gul.",
   [ErrorCode.OPERATOR_ACTION_REQUIRED]: "Operator action is required in Dolgorae before continuing.",

@@ -16,6 +16,7 @@ export type CreationClient = {
 export function RuntimeChoices({client, creator, workspaceId, pendingAttempts = [], onCreated}: {client: RuntimeClient; creator?: CreationClient; workspaceId?: string; pendingAttempts?: string[]; onCreated?: (sessionId: string) => void}) {
   const [profiles, setProfiles] = useState<ListRuntimeProfilesResponse>();
   const [message, setMessage] = useState("");
+  const [reload, setReload] = useState(0);
   const request = useRef(0);
   const [creating, setCreating] = useState(false);
   const [unresolved, setUnresolved] = useState(false);
@@ -54,11 +55,14 @@ export function RuntimeChoices({client, creator, workspaceId, pendingAttempts = 
   }
   useEffect(() => {
     let current = true;
+    setProfiles(undefined);
+    setMessage("");
     void client.listRuntimeProfiles({}).then(value => {if (current) setProfiles(value);})
       .catch(reason => {if (current) setMessage(operatorError(reason));});
     return () => {current = false; request.current++;};
-  }, [client]);
+  }, [client, reload]);
   return <details><summary>Launch compatibility</summary>
+    <button type="button" disabled={creating || unresolved || pendingAttempts.length > 0} onClick={() => setReload(value => value + 1)}>Refresh launch options</button>
     {profiles && <LaunchSelection profiles={profiles.profiles} policyNames={profiles.preprovisionedPolicyNames} sharedReadOnlyWarning={profiles.sharedReadonlyWarning}
       {...(creator?.createSession && workspaceId ? {onCreate: (choice: CheckCompatibilityRequest) => void create(choice)} : {})} creating={creating || unresolved || pendingAttempts.length > 0}
       onCheck={choice => {const current = ++request.current; setMessage("");

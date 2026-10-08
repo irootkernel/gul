@@ -19,7 +19,7 @@ export function createOperatorClients(transport: Transport): OperatorClients {
   const events = createClient(ClientEventService, transport);
   return {
     runtime, diagnostics,
-    workspace,
+    workspace, registration: workspace,
     sessions,
     files: {
       listDirectory: request => files.listDirectory({...request, relativePath: request.relativePath || "."}),

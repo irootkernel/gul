@@ -227,6 +227,25 @@ with tempfile.TemporaryDirectory(prefix="gul-e7-files-") as directory:
         cli(directory, "click", ref(snap, 'button "Retry workspace load"'))
         snap = snapshot(directory)
         assert "First session" in snap and "Workspace navigation is unavailable" not in snap, snap
+        cli(directory, "goto", f"http://127.0.0.1:{server.server_port}/?registration&registration-fault&registration-delay")
+        cli(directory, "run-code", """async page => {
+          await page.getByText('No workspaces registered.', {exact:false}).waitFor();
+          await page.getByText('Add workspace', {exact:true}).click();
+          await page.getByRole('combobox', {name:'Allowed location'}).selectOption('root-1');
+          await page.getByRole('button', {name:'Open project'}).click();
+          await page.getByRole('button', {name:'Parent directory'}).click();
+          await page.getByRole('button', {name:'Add selected workspace'}).click();
+          if (!await page.getByRole('combobox', {name:'Allowed location'}).isDisabled()) throw Error('Registration did not lock selection');
+          await page.getByText('Workspace registration could not be confirmed.', {exact:false}).waitFor();
+          if ((await page.locator('body').innerText()).includes('private registration error') || await page.getByRole('button', {name:'First session'}).count()) throw Error('Failed registration leaked error or selected a workspace');
+          await page.getByRole('button', {name:'Refresh workspace choices'}).click();
+          await page.getByRole('combobox', {name:'Allowed location'}).selectOption('root-1');
+          await page.getByRole('button', {name:'Open project'}).click();
+          await page.getByRole('button', {name:'Add selected workspace'}).click();
+          await page.getByRole('button', {name:'First session'}).waitFor();
+          if (await page.getByRole('combobox', {name:'Workspace'}).inputValue() !== 'alpha' || await page.evaluate(() => window.fixture.registrationPath) !== 'root-1:project') throw Error('Registration did not preserve bounded path and select registered workspace');
+          if (await page.evaluate(() => window.fixture.registration) !== 2) throw Error('Unexpected registration count');
+        }""")
         print("PASS real Chrome: desktop panes, mobile navigation, file preview/review, denied node, context preservation, explicit refresh")
         cli(directory, "goto", f"http://127.0.0.1:{server.server_port}/")
         cli(directory, "run-code", """async page => {
