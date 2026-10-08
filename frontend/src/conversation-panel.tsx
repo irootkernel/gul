@@ -119,7 +119,7 @@ export function ConversationPanel({sessionId, client, refreshRevision, focusEntr
     {focusError && <p role="alert" ref={linkedError} tabIndex={-1}>{focusError.message}</p>}
     {focused && <p role="status" ref={linkedStatus} tabIndex={-1}>Linked Turn: {focused.preview}{!entries.some(entry => entry.entryId === focused.entryId) && " (outside the loaded conversation page)"}</p>}
     {!loading && !entries.length && !error && <p>No conversation entries yet.</p>}
-    <ol>{entries.map((entry, index) => <li key={entry.entryId} id={`conversation-${entry.entryId}`} aria-current={focused?.entryId === entry.entryId ? "true" : undefined}>
+    <ol>{entries.map((entry, index) => entry.kind === ConversationKind.TURN_TERMINAL && entry.status === ConversationStatus.COMPLETED ? null : <li key={entry.entryId} id={`conversation-${entry.entryId}`} aria-current={focused?.entryId === entry.entryId ? "true" : undefined}>
       <strong>{label(entry)}</strong>
       {entry.status === ConversationStatus.OUTCOME_UNKNOWN && <p role="alert">Outcome unresolved. Refresh current state before acting.</p>}
       {entry.kind === ConversationKind.HUMAN || entry.kind === ConversationKind.ASSISTANT

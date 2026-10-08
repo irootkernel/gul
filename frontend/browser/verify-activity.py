@@ -484,7 +484,20 @@ with tempfile.TemporaryDirectory(prefix="gul-e7-activity-") as directory:
           await page.getByText('Approval confirmed.').waitFor();
           if (await page.evaluate(() => window.fixture.resolve) !== 1) throw Error('SessionDetail did not route actionable card');
         }""")
-        print("PASS real Chrome: mobile status/action priority, chronological conversation, original prompts and Turn, close ambiguity")
+        cli(directory, "goto", f"http://127.0.0.1:{server.server_port}/?terminal-items")
+        cli(directory, "run-code", """async page => {
+          const timeline = page.getByRole('region', {name:'Conversation timeline'});
+          await timeline.getByText('FAILED', {exact:true}).waitFor();
+          if (await timeline.getByText('COMPLETED', {exact:true}).count() ||
+              await timeline.getByText('Turn finished', {exact:true}).count() !== 3 ||
+              !await timeline.getByText('INTERRUPTED', {exact:true}).count() ||
+              !await timeline.getByText('Outcome unresolved. Refresh current state before acting.', {exact:true}).count()) throw Error('Terminal presentation lost actionable outcomes');
+          await timeline.getByRole('button', {name:'More conversation', exact:true}).click();
+          await timeline.locator('#conversation-entry-3').waitFor();
+          await timeline.getByRole('button', {name:'View full response'}).click();
+          await timeline.getByText('Complete final answer', {exact:true}).waitFor();
+        }""")
+        print("PASS real Chrome: mobile status/action priority, chronological conversation, original prompts and Turn, close ambiguity, terminal presentation")
     finally:
         try:
             cli(directory, "close")

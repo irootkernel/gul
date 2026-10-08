@@ -41,6 +41,9 @@ const opened = create(ConversationEntrySchema, {entryId: "entry-opened", kind: C
   status: ConversationStatus.OPENED, title: "Approval opened", interactionRef: "approval-1"});
 const second = create(ConversationEntrySchema, {entryId: "entry-3", kind: ConversationKind.HUMAN,
   status: ConversationStatus.ACCEPTED, preview: "repeat", hasOriginal: true});
+const terminalEntries = params.has("terminal-items") ? [ConversationStatus.COMPLETED, ConversationStatus.FAILED,
+  ConversationStatus.INTERRUPTED, ConversationStatus.OUTCOME_UNKNOWN].map(status => create(ConversationEntrySchema,
+    {entryId: `terminal-${status}`, kind: ConversationKind.TURN_TERMINAL, status})) : [];
 const prompts = [create(PromptHistoryItemSchema, {promptItemId: "prompt-1", ordinal: 1n, acceptedAt: params.has("invalid-time")
   ? {...timestampFromDate(new Date("2026-09-29T12:00:00Z")), seconds: 9223372036854775807n}
   : params.has("invalid-nanos") ? {...timestampFromDate(new Date("2026-09-29T12:00:00Z")), nanos: 1_000_000_000}
@@ -65,7 +68,7 @@ const clients: SessionDetailClient = {
       : request.pageToken ? {snapshotId: params.has("conversation-snapshot-change") ? "conversation-2" : "conversation-1",
       items: params.has("conversation-overlap") ? [answer, second] : [second], traversalComplete: true}
       : {snapshotId: "conversation-1", items: params.has("original-race") ? [first, answer, otherAnswer]
-        : params.has("entry-interaction") ? [first, opened, answer] : [first, answer], nextPageToken: "more", traversalComplete: params.has("invalid-page")});},
+        : params.has("entry-interaction") ? [first, opened, answer] : [first, answer, ...terminalEntries], nextPageToken: "more", traversalComplete: params.has("invalid-page")});},
   getConversationEntry: async ({entryId}) => {calls.entry++;
     if (entryId === answer.entryId && params.has("original-race") && ++originalReads === 1) {
       await new Promise(resolve => setTimeout(resolve, 500));
