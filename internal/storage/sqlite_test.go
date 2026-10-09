@@ -66,7 +66,7 @@ func TestOpenMigratesAndRejectsDrift(t *testing.T) {
 		}
 		count++
 	}
-	if err := rows.Err(); err != nil || count != len(schemaStatements)+len(attachmentStatements)+len(presentationStatements)+len(sessionStatements)+len(observationStatements)+len(closeStatements)+len(mutationStatements)+len(writerReconciliationStatements)+len(passwordAccountStatements)+len(controllerStoreStatements)+len(creationStatements)+len(interruptStatements) {
+	if err := rows.Err(); err != nil || count != len(schemaStatements)+len(attachmentStatements)+len(presentationStatements)+len(sessionStatements)+len(observationStatements)+len(closeStatements)+len(mutationStatements)+len(writerReconciliationStatements)+len(passwordAccountStatements)+len(controllerStoreStatements)+len(creationStatements)+len(interruptStatements)+len(engineStatements) {
 		t.Fatalf("schema inventory = %d, %v", count, err)
 	}
 	rows.Close()
@@ -196,7 +196,7 @@ func TestFailedSecondMigrationPreservesVersionOne(t *testing.T) {
 	if err := db.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Open(t.Context(), filename); err == nil || !strings.Contains(err.Error(), "Gul migration 2") {
+	if _, err := Open(t.Context(), filename); !errors.Is(err, ErrSchemaDrift) {
 		t.Fatalf("conflicting second migration = %v", err)
 	}
 	db, err := sql.Open("sqlite", databaseURL(filename, false))
@@ -224,7 +224,7 @@ func TestFailedThirdMigrationPreservesVersionTwo(t *testing.T) {
 	if err := db.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Open(t.Context(), filename); err == nil || !strings.Contains(err.Error(), "Gul migration 3") {
+	if _, err := Open(t.Context(), filename); !errors.Is(err, ErrSchemaDrift) {
 		t.Fatalf("conflicting third migration = %v", err)
 	}
 	db, err := sql.Open("sqlite", databaseURL(filename, false))
@@ -273,7 +273,7 @@ func TestFailedFourthMigrationPreservesVersionThree(t *testing.T) {
 	if err := db.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Open(t.Context(), filename); err == nil || !strings.Contains(err.Error(), "Gul migration 4") {
+	if _, err := Open(t.Context(), filename); !errors.Is(err, ErrSchemaDrift) {
 		t.Fatalf("conflicting fourth migration = %v", err)
 	}
 	db, err = sql.Open("sqlite", databaseURL(filename, false))

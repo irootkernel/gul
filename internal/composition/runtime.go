@@ -15,6 +15,7 @@ import (
 	"github.com/rootkernel/gul/internal/app"
 	"github.com/rootkernel/gul/internal/controller"
 	"github.com/rootkernel/gul/internal/delivery/api"
+	"github.com/rootkernel/gul/internal/engine"
 	"github.com/rootkernel/gul/internal/files"
 	"github.com/rootkernel/gul/internal/history"
 	historyprovider "github.com/rootkernel/gul/internal/history/contractprovider"
@@ -28,6 +29,7 @@ import (
 	"github.com/rootkernel/gul/internal/observation"
 	observationprovider "github.com/rootkernel/gul/internal/observation/contractprovider"
 	"github.com/rootkernel/gul/internal/presentation"
+	"github.com/rootkernel/gul/internal/provider"
 	"github.com/rootkernel/gul/internal/reconnect"
 	reconnectprovider "github.com/rootkernel/gul/internal/reconnect/contractprovider"
 	"github.com/rootkernel/gul/internal/replay"
@@ -64,6 +66,7 @@ type Config struct {
 
 type Runtime struct {
 	store                *storage.Store
+	Reads                *engine.Engine
 	config               Config
 	Workspaces           *workspace.Service
 	Sessions             *session.Service
@@ -149,7 +152,7 @@ func NewQualified(store *storage.Store, c Config, caps *publicv1.GetCapabilities
 	r.refresh = &sessionclose.AggregateRefresher{Cache: store.CloseRefresh(), Sessions: r.Sessions, Writer: raw, Interactions: ip, History: hp}
 	r.observer = &interaction.Observer{Live: observation.NewManager(store.Observation(), observationprovider.Provider{Port: c.Port}, r)}
 	r.reconnect = &reconnect.Service{Compatibility: probe, Snapshots: raw, Invalidator: store, Notifier: store, Converger: store.Actions(providerID), Refresher: r.refresh}
-	r.actions = &action.Service{Repository: store.Actions(providerID), Workspaces: r.Workspaces, Carriers: c.Carriers, Provider: raw, Attempts: store.WriterAttempts(), Gate: r.reconnect.Ready}
+	r.actions = &action.Service{Repository: store.Actions(providerID), Workspaces: r.Workspaces, Carriers: c.Carriers, Provider: retainedActionProvider{Provider: raw, runtime: r}, Attempts: store.WriterAttempts(), Gate: r.readReady}
 	r.history = history.New(local, r.Workspaces, c.Carriers, hp)
 	r.interactions = &interaction.Service{Actions: r.actions, Repository: local, Workspaces: r.Workspaces, Carriers: c.Carriers, Provider: ip, Attempts: store.InteractionAttempts()}
 	r.observer.Poll = &interaction.Poller{Service: r.interactions, Notify: store.Observation()}
@@ -158,17 +161,23 @@ func NewQualified(store *storage.Store, c Config, caps *publicv1.GetCapabilities
 	r.inputImages = &files.SubmitImages{Root: c.InputRoot, Files: files.NewService(local)}
 	r.submissions = &submit.Service{Actions: r.actions, Dispatcher: mutationprovider.TextDispatcher{Service: r.mutations, Images: r.inputImages, Port: c.Port, Profiles: launchprovider.Provider{Port: c.Port}}}
 	r.interrupts = &interrupt.Service{Actions: r.actions, Repository: store.InterruptAttempts(), Provider: raw, Timeline: hp}
+	readProvider, err := provider.New(c.Port, caps)
+	if err != nil {
+		return nil, err
+	}
+	r.Reads = engine.New(store.Engine(), readProvider, readAuthority{r}, r.Ready)
 	return r, nil
 }
 
 func (r *Runtime) Features(core *app.Core) api.FeatureHandlers {
 	metadata := presentation.NewService(r.store.Presentation())
 	return api.FeatureHandlers{
+		Reads:     &api.ReadHandler{Core: core, Engine: r.Reads},
 		Runtime:   &api.RuntimeHandler{Core: core, Launch: r.launch},
 		Workspace: &api.WorkspaceHandler{Core: core, Workspaces: r.Workspaces, Presentation: metadata},
-		Direct:    &api.DirectPresentationHandler{Core: core, Presentation: metadata, Sessions: r.Sessions, History: r.history, Close: r.close, Submissions: r.submissions, Interrupts: r.interrupts, Creator: r},
+		Direct:    &api.DirectPresentationHandler{Core: core, Presentation: metadata, Sessions: r.Sessions, History: r.history, Close: r.close, Submissions: r.submissions, Interrupts: r.interrupts, Creator: r, WakeReads: r.Reads.Wake},
 		Artifact:  &api.ArtifactHandler{Core: core, History: r.history}, Interaction: &api.InteractionHandler{Core: core, Interactions: r.interactions}, Writer: &api.WriterHandler{Core: core, Actions: r.actions},
-		Files: &api.FileHandler{Core: core, Files: files.NewService(r.store.Presentation())}, Events: &api.ClientEventHandler{Core: core, Events: r.store.Observation()}, Diagnostics: &api.DiagnosticsHandler{Core: core},
+		Files: &api.FileHandler{Core: core, Files: files.NewService(r.store.Presentation())}, Events: &api.ClientEventHandler{Core: core, Events: r.store.Observation(), FocusReads: r.Reads.Focus}, Diagnostics: &api.DiagnosticsHandler{Core: core},
 	}
 }
 func (r *Runtime) Ready(ctx context.Context) error {
@@ -202,9 +211,14 @@ func (r *Runtime) Start(ctx context.Context) error {
 			return err
 		}
 	}
+	if r.Reads != nil {
+		if err := r.Reads.Start(ctx); err != nil {
+			return err
+		}
+	}
 	r.lifetime, r.cancel = context.WithCancel(context.Background())
 	r.done = make(chan struct{})
-	r.reconnect.Observer = reconnect.ManagerObserver{Observer: r.observer, ProviderID: providerID, Lifetime: r.lifetime}
+	r.reconnect.Observer = readObserver{r.Reads}
 	go r.run(r.lifetime, r.done)
 	return nil
 }
@@ -216,6 +230,11 @@ func (r *Runtime) Stop(ctx context.Context) error {
 		return nil
 	}
 	cancel()
+	if r.Reads != nil {
+		if err := r.Reads.Stop(ctx); err != nil {
+			return err
+		}
+	}
 	select {
 	case <-done:
 	case <-ctx.Done():
@@ -244,7 +263,6 @@ func (r *Runtime) run(ctx context.Context, done chan struct{}) {
 				nextPurge = time.Now().Add(time.Minute)
 			}
 		}
-		_ = r.Synchronize(ctx)
 		select {
 		case <-ctx.Done():
 			return
@@ -284,7 +302,6 @@ func (r *Runtime) Synchronize(ctx context.Context) error {
 	r.mu.Lock()
 	r.providerReady = true
 	r.mu.Unlock()
-	var watched []observation.WatchedRun
 	var needsRecovery bool
 	for _, b := range bounds {
 		if _, err = r.Workspaces.Revalidate(ctx, b.Binding.SubjectID, b.Binding.WorkspaceID); err != nil {
@@ -327,13 +344,11 @@ func (r *Runtime) Synchronize(ctx context.Context) error {
 		if input.Run.ActiveTurn == action.Missing && input.Run.Lifecycle == action.Idle {
 			r.inputImages.ReleaseRun(b.Binding.RunID, false, observedAfter)
 		}
-		watched = append(watched, observation.WatchedRun{Candidate: observation.Candidate{RunID: b.Binding.RunID, PendingInteraction: input.Run.Pending > 0, Recovery: input.Run.Recovery != action.NoRecovery, ActiveTurn: input.Run.ActiveTurn == action.Present}, Binding: observation.Binding{SubjectID: b.Binding.SubjectID, SessionID: b.Binding.ID, ProviderID: providerID, RunID: b.Binding.RunID, WorkspaceID: b.Workspace.ProviderID, AbsoluteRoot: b.Workspace.CanonicalRoot}})
 	}
 	if needsRecovery {
 		return r.reconnect.Recover(ctx, bounds)
 	}
-	_, err = r.observer.Update(r.lifetime, time.Now(), watched)
-	return err
+	return nil
 }
 
 // Disconnect once per loss; a failed durable invalidation is retried.
@@ -389,7 +404,7 @@ func (r *Runtime) bound(ctx context.Context, subject, id string) (action.Bound, 
 }
 func (r *Runtime) runReady(ctx context.Context, subject, run string) bool {
 	b, err := r.store.Presentation().BindingByRun(ctx, subject, run)
-	return err == nil && r.reconnect.Ready(subject, b.ID)
+	return err == nil && r.readReady(subject, b.ID)
 }
 func (r *Runtime) Resolve(ctx context.Context, subject, run, binding, controller string) (string, string, string, uint64, error) {
 	b, err := r.store.Presentation().BindingByRun(ctx, subject, run)
@@ -410,5 +425,8 @@ func (r *Runtime) Resolve(ctx context.Context, subject, run, binding, controller
 }
 
 func (r *Runtime) ReconnectState(subject, id string) reconnect.Status {
+	if r.readReady(subject, id) {
+		return reconnect.Status{Connection: "connected", Ready: true}
+	}
 	return r.reconnect.State(subject, id)
 }

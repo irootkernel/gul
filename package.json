@@ -6,14 +6,19 @@
     "build": "make generate-frontend",
     "check:bundle": "make frontend-check",
     "test": "bun test frontend api",
-    "typecheck": "tsc -p frontend/tsconfig.json --noEmit && tsc -p frontend/tsconfig.test.json --noEmit && tsc -p api/tsconfig.json --noEmit"
+    "typecheck": "tsc -p frontend/tsconfig.json --noEmit && tsc -p frontend/tsconfig.test.json --noEmit && tsc -p api/tsconfig.json --noEmit",
+    "dev": "bun frontend/scripts/dev.mjs"
   },
   "dependencies": {
     "@bufbuild/protobuf": "2.14.0",
     "@connectrpc/connect": "2.1.2",
     "@connectrpc/connect-web": "2.1.2",
     "react": "19.2.7",
-    "react-dom": "19.2.7"
+    "react-dom": "19.2.7",
+    "@tanstack/react-query": "5.104.1",
+    "marked": "18.1.0",
+    "lowlight": "3.3.0",
+    "highlight.js": "11.11.1"
   },
   "devDependencies": {
     "@types/bun": "1.4.2",

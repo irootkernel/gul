@@ -102,7 +102,7 @@ function goSourceFiles(directory) {
 }
 
 const boundaries = [
-  ["frontend", frontend, [/\bfetch\s*\(/, /\bWebSocket\b/, /\bXMLHttpRequest\b/, /\bEventSource\b/, /\bsendBeacon\s*\(/, /\bpostMessage\s*\(/, /\bimport\s*\(/, /\blocalStorage\b/, /\bindexedDB\b/, /contract\/generated/, /from ["'][^"']*wails/i]],
+  ["frontend", frontend, [/\bfetch\s*\(/, /\bWebSocket\b/, /\bXMLHttpRequest\b/, /\bEventSource\b/, /\bsendBeacon\s*\(/, /\bpostMessage\s*\(/, /\bimport\s*\(/, /\blocalStorage\b/, /\bsessionStorage\b/, /\binnerHTML\b/, /\bdangerouslySetInnerHTML\b/, /\bindexedDB\b/, /contract\/generated/, /from ["'][^"']*wails/i]],
   ["frontend HTML", html, [/\bon[a-z]+\s*=/i, /\b(?:src|href)\s*=\s*["'](?:https?:)?\/\//i, /<script\b[^>]*>[^<]*\S[^<]*<\/script>/i]],
   ["delivery", delivery, [/\bListenAndServe\b/, /"database\/sql"/, /"github\.com\/wailsapp/, scenarioImport]],
   ["desktop", desktop, [/\bListenAndServe\b/, /"database\/sql"/, /"github\.com\/rootkernel\/gul\/contract\//, /"github\.com\/rootkernel\/gul\/internal\/storage"/, /\bNewService\s*\(/, scenarioImport]],

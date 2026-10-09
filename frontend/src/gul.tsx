@@ -9,6 +9,8 @@ import {createOperatorClients} from "./operator-clients";
 import {consumeNativeBootstrap} from "./native-bootstrap";
 export {createBrowserAuth} from "./auth-client";
 import "./styles.css";
+import {ReadApp} from "./read-app";
+import {createReadClients} from "./read-clients";
 
 let mountedRoot: Root | undefined;
 let mountedElement: HTMLElement | undefined;
@@ -40,7 +42,7 @@ export function mountAuthenticated(root: HTMLElement | null, auth: AuthClient, c
 export function startBrowser(root: HTMLElement | null) {
   try {
     const auth = createBrowserAuth(consumeNativeBootstrap());
-    mountAuthenticated(root, auth, createOperatorClients(auth.transport));
+    applicationRoot(root).render(<StrictMode><AuthenticatedApp client={auth} locale="ko"><ReadApp clients={createReadClients(auth.transport)} /></AuthenticatedApp></StrictMode>);
   } catch {
     mountFoundation(root);
   }

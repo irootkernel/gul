@@ -310,3 +310,49 @@ remains unverified.
 These opt-in checks supplement `make test` and do not qualify live Codex
 or devices. Agent scratch uses the mounted writable RootKernel volume when
 available, otherwise the system temporary directory.
+
+## E15-T4 read slice
+
+`go test -race ./internal/provider ./internal/engine ./internal/storage ./internal/delivery/api ./internal/controller ./internal/host ./internal/composition ./internal/delivery/web`
+is the focused read-slice check. The mandatory `make test` includes these
+packages, the frontend reducer/router/Markdown/page tests, typechecking and API
+and bundle reproducibility.
+
+The version-12 golden SQLite fixture is synthetic and contains no user data.
+Migration checks preserve its session and controller identities, retain a
+private version-12 rollback image and map unknown SubmitTurn records to manual
+resolution without a replay key or digest. Repository tests cover numeric
+newest-first cursors, foreign-subject refusal, late transaction rollback,
+conversation/storage canaries and separate activity/closed retention.
+
+Actor fixtures check sibling failure isolation, GetRun/timeline/cards/aggregate
+resync order, no publish before commit, unchanged-stamp commits, bounded large
+histories and heartbeat gaps without skipped events, original integrity and
+cache isolation/clearing, six provider
+streams with ten-second overflow polling, zero closed-session provider calls,
+subject-scoped resume and ring overflow. Corrected fixtures also check idle
+stream release, deadline-based overflow polls, explicit closed-cache rereads and
+absence of duplicate legacy background reads. Provider checks cover all fifteen
+variants, unknown fields/enums, typed classification and operational projection
+fallback, including real generated-gRPC first-Receive refusal. A large admitted
+workspace event must commit under the storage projection budget and advance its
+durable checkpoint. Retained v1 checks cover
+sessions bound before and after engine startup, checked action eligibility,
+provider loss/recovery, transactional event notification and foreign-subject
+refusal. Delayed overflow failures must meet the same polling deadline as
+successful reads. A retained v1-only client must observe accepted idle-to-active
+Submit, completion and approval without v2 Focus. Unknown Submit wakes
+observation without another provider mutation. Authenticated v1 stream leases
+must be refused before authentication and released on revocation.
+Authenticated original-read failures distinguish source
+corruption from invalid caller bounds. Authenticated v2 fixtures check the
+unchanged auth wire messages,
+Origin/CSRF, bounded pages, unread marks, originals and idle-stream revocation.
+
+`python3 frontend/browser/verify-read.py` is an additional offline Chrome
+fixture using the existing `playwright-cli`. It checks 390x844 and 1440x900
+navigation, inert Markdown, latest anchoring, older-page scroll preservation,
+detached entry navigation, production base CSS, history retained during new
+conversation events and 44px controls. It owns a unique browser session
+and temporary directory; no real provider, credential, installed app or iPhone
+is used. T7 owns the broader scripted multi-client UI gate.

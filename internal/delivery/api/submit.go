@@ -34,6 +34,9 @@ func (h *DirectPresentationHandler) Submit(ctx context.Context, q *connect.Reque
 		options.Images = append(options.Images, files.ImageReference{WorkspaceID: image.WorkspaceId, RelativePath: image.RelativePath, Detail: image.Detail})
 	}
 	state, err := h.Submissions.SendInput(ctx, subject, q.Msg.SessionId, q.Msg.AttemptId, q.Msg.Text, intent, options)
+	if h.WakeReads != nil && (err == nil || errors.Is(err, action.ErrOutcomeUnknown)) {
+		h.WakeReads(subject, q.Msg.SessionId)
+	}
 	outcome := gulv1.SubmitOutcome_SUBMIT_OUTCOME_ACCEPTED
 	switch {
 	case errors.Is(err, action.ErrOutcomeUnknown):

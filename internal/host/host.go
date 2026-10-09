@@ -23,6 +23,7 @@ import (
 	"github.com/rootkernel/gul/internal/app"
 	"github.com/rootkernel/gul/internal/auth"
 	"github.com/rootkernel/gul/internal/composition"
+	"github.com/rootkernel/gul/internal/controller"
 	"github.com/rootkernel/gul/internal/delivery/api"
 	"github.com/rootkernel/gul/internal/delivery/web"
 	"github.com/rootkernel/gul/internal/gateway"
@@ -203,6 +204,11 @@ func (h *Host) Start(ctx context.Context) (err error) {
 		return fmt.Errorf("bind Gul loopback HTTPS listener: %w", e)
 	}
 	h.record = ownerRecord{Version: 1, PID: os.Getpid(), Origin: "https://" + h.listener.Addr().String(), Instance: auth.NewSecret(), Capability: auth.NewSecret()}
+	if h.config.Assemble == nil && h.config.Provider == nil && h.config.Lifecycle == nil {
+		if e = controller.RefuseFreshDatabase(filepath.Join(root, "gul.sqlite"), h.config.ProviderHome); e != nil {
+			return e
+		}
+	}
 	h.store, e = storage.Open(ctx, filepath.Join(root, "gul.sqlite"))
 	if e != nil {
 		return e
@@ -265,7 +271,7 @@ func (h *Host) Start(ctx context.Context) (err error) {
 
 	// All RPCs share the same boundary; unmatched service names fail closed.
 	mux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "/gul.v1.") {
+		if strings.HasPrefix(r.URL.Path, "/gul.v1.") || strings.HasPrefix(r.URL.Path, "/gul.v2.") {
 			routes.ServeHTTP(w, r)
 			return
 		}

@@ -1,0 +1,150 @@
+syntax = "proto3";
+
+package gul.v2;
+
+option go_package = "github.com/rootkernel/gul/api/generated/go/gul/v2;gulv2";
+
+import "google/protobuf/timestamp.proto";
+import "gul/v1/gul.proto";
+
+// The authentication wire messages and host boundary remain unchanged.
+service AuthService {
+  rpc FirstRunSetup(gul.v1.FirstRunSetupRequest) returns (gul.v1.FirstRunSetupResponse);
+  rpc Login(gul.v1.LoginRequest) returns (gul.v1.LoginResponse);
+  rpc Logout(gul.v1.LogoutRequest) returns (gul.v1.LogoutResponse);
+  rpc GetSession(gul.v1.GetSessionRequest) returns (gul.v1.GetSessionResponse);
+}
+
+service SessionService {
+  rpc ListSessions(ListSessionsRequest) returns (ListSessionsResponse);
+  rpc GetSession(GetSessionRequest) returns (GetSessionResponse);
+}
+service ConversationService {
+  rpc ListConversation(ListConversationRequest) returns (ListConversationResponse);
+  rpc ReadOriginal(ReadOriginalRequest) returns (ReadOriginalResponse);
+}
+service EventsService {
+  rpc Watch(WatchRequest) returns (stream WatchResponse);
+  rpc Focus(FocusRequest) returns (FocusResponse);
+}
+
+enum SessionMode {
+  SESSION_MODE_UNSPECIFIED = 0;
+  SESSION_MODE_ASK_ON_FIRST_SEND = 1;
+  SESSION_MODE_READ_ONLY = 2;
+  SESSION_MODE_CAN_EDIT = 3;
+}
+enum SessionState {
+  SESSION_STATE_UNSPECIFIED = 0;
+  SESSION_STATE_IDLE = 1;
+  SESSION_STATE_ACTIVE = 2;
+  SESSION_STATE_NEEDS_ATTENTION = 3;
+  SESSION_STATE_CLOSED = 4;
+}
+enum Health {
+  HEALTH_UNSPECIFIED = 0;
+  HEALTH_READY = 1;
+  HEALTH_OFFLINE = 2;
+  HEALTH_UNAVAILABLE = 3;
+}
+enum ConversationKind {
+  CONVERSATION_KIND_UNSPECIFIED = 0;
+  CONVERSATION_KIND_USER = 1;
+  CONVERSATION_KIND_ASSISTANT = 2;
+}
+enum DeltaKind {
+  DELTA_KIND_UNSPECIFIED = 0;
+  DELTA_KIND_SUMMARY = 1;
+  DELTA_KIND_STATE = 2;
+  DELTA_KIND_CONVERSATION = 3;
+  DELTA_KIND_ACTIVITY = 4;
+  DELTA_KIND_INTERACTION = 5;
+  DELTA_KIND_ATTEMPT = 6;
+  DELTA_KIND_HEALTH = 7;
+  DELTA_KIND_RESYNC = 8;
+  DELTA_KIND_HEARTBEAT = 9;
+}
+
+message SessionSummary {
+  string session_id = 1;
+  string workspace_id = 2;
+  string name = 3;
+  SessionMode mode = 4;
+  SessionState state = 5;
+  Health health = 6;
+  google.protobuf.Timestamp last_activity = 7;
+  uint32 pending_approvals = 8;
+  string preview = 9;
+  bool unread = 10;
+  bool favorite = 11;
+  bool archived = 12;
+  bool manual_resolution = 13;
+  uint64 state_revision = 14;
+}
+message ListSessionsRequest {
+  string before_session_id = 1;
+  uint32 limit = 2;
+}
+message ListSessionsResponse {
+  repeated SessionSummary sessions = 1;
+  string next_before_session_id = 2;
+}
+message GetSessionRequest { string session_id = 1; }
+message GetSessionResponse {
+  SessionSummary session = 1;
+  repeated InteractionCard cards = 2;
+  // This additive read slice has no mounted mutation handlers.
+  bool send_eligible = 3;
+}
+message InteractionCard {
+  string interaction_id = 1;
+  string kind = 2;
+  bool protected_input = 3;
+}
+message ConversationItem {
+  string cursor = 1;
+  string turn_id = 2;
+  ConversationKind kind = 3;
+  string text = 4;
+  bool has_original = 5;
+  uint64 original_length = 6;
+  string original_sha256 = 7;
+  google.protobuf.Timestamp occurred_at = 8;
+}
+message ListConversationRequest {
+  string session_id = 1;
+  string before = 2;
+  string after = 3;
+  uint32 limit = 4;
+}
+message ListConversationResponse {
+  repeated ConversationItem items = 1;
+  string before = 2;
+  string after = 3;
+}
+message ReadOriginalRequest {
+  string session_id = 1;
+  string cursor = 2;
+}
+message ReadOriginalResponse {
+  bytes data = 1;
+  uint64 byte_length = 2;
+  string sha256 = 3;
+}
+message WatchRequest {
+  string stream_id = 1;
+  uint64 after_seq = 2;
+}
+message WatchResponse {
+  uint64 sequence = 1;
+  uint64 entity_version = 2;
+  string session_id = 3;
+  DeltaKind kind = 4;
+  google.protobuf.Timestamp emitted_at = 5;
+}
+message FocusRequest {
+  string stream_id = 1;
+  repeated string session_ids = 2;
+  bool visible = 3;
+}
+message FocusResponse {}

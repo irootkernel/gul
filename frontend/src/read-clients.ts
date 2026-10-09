@@ -1,0 +1,32 @@
+import {createClient, type Client, type Transport} from "@connectrpc/connect";
+import {ConversationService, EventsService, SessionService, type ListConversationResponse, type SessionSummary} from "../../api/generated/ts/gul/v2/gul_pb";
+import {conversationCopy, healthCopy, modeCopy, stateCopy} from "./i18n/ko";
+
+export interface ReadClients {sessions: Client<typeof SessionService>;conversation: Client<typeof ConversationService>;events: Client<typeof EventsService>}
+export function createReadClients(transport: Transport): ReadClients {
+  return {sessions: createClient(SessionService, transport), conversation: createClient(ConversationService, transport), events: createClient(EventsService, transport)};
+}
+export function validateSummary(s: SessionSummary): SessionSummary {
+  if (!s.sessionId || s.sessionId.length > 256 || !s.workspaceId || !s.name || s.name.length > 256 ||
+      !(s.mode in modeCopy) || !(s.state in stateCopy) || !(s.health in healthCopy) ||
+      s.mode === 0 || s.state === 0 || s.health === 0 || Array.from(s.preview).length > 200 || s.pendingApprovals > 256) throw new Error("invalid session summary");
+  return s;
+}
+export function validateConversation(page: ListConversationResponse): ListConversationResponse {
+  if (page.items.length > 100 || page.before && !/^\d{1,20}$/.test(page.before) || page.after && !/^\d{1,20}$/.test(page.after)) throw new Error("invalid conversation page");
+  let previous: bigint | undefined;
+  for (const item of page.items) {
+    if (!/^\d{1,20}$/.test(item.cursor) || !(item.kind in conversationCopy) || item.kind === 0 || !item.occurredAt ||
+        new TextEncoder().encode(item.text).length > 256 * 1024 || item.hasOriginal && (!/^[a-f0-9]{64}$/.test(item.originalSha256) || item.originalLength > 64n * 1024n * 1024n) ||
+        previous !== undefined && BigInt(item.cursor) >= previous) throw new Error("invalid conversation item");
+    previous = BigInt(item.cursor);
+  }
+  return page;
+}
+export async function verifiedOriginal(clients: ReadClients, sessionId: string, cursor: string): Promise<string> {
+  const v = await clients.conversation.readOriginal({sessionId, cursor});
+  if (v.byteLength !== BigInt(v.data.length) || v.byteLength > 64n * 1024n * 1024n || !/^[a-f0-9]{64}$/.test(v.sha256)) throw new Error("invalid original length");
+  const sum = new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array(v.data)));
+  if (Array.from(sum, byte => byte.toString(16).padStart(2, "0")).join("") !== v.sha256) throw new Error("invalid original digest");
+  return new TextDecoder("utf-8", {fatal: true}).decode(v.data);
+}

@@ -17,7 +17,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const schemaVersion = 12
+const schemaVersion = 13
 
 var ErrSchemaDrift = errors.New("Gul SQLite schema drift")
 
@@ -47,7 +47,7 @@ func Open(ctx context.Context, filename string) (*Store, error) {
 		writer.Close()
 		return nil, err
 	}
-	if err := migrate(ctx, writer); err != nil {
+	if err := migrate(ctx, writer, path); err != nil {
 		writer.Close()
 		return nil, err
 	}
@@ -155,64 +155,97 @@ func (s *Store) Close() error {
 	return err
 }
 
-func migrate(ctx context.Context, db *sql.DB) error {
-	conn, err := db.Conn(ctx)
-	if err != nil {
-		return err
-	}
-	defer conn.Close()
-	if _, err := conn.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
-		return err
-	}
-	defer conn.ExecContext(context.Background(), "ROLLBACK")
+func migrate(ctx context.Context, db *sql.DB, path string) error {
 	var version int
-	if err := conn.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
+	if err := db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
 		return err
 	}
 	if version < 0 || version > schemaVersion {
 		return fmt.Errorf("%w: unsupported version %d", ErrSchemaDrift, version)
 	}
+	if err := verifyDatabaseVersion(ctx, db, version); err != nil {
+		return err
+	}
 	for next := version + 1; next <= schemaVersion; next++ {
-		statements := migrationStatements(next)
-		if len(statements) == 0 {
-			return fmt.Errorf("%w: unregistered migration %d", ErrSchemaDrift, next)
+		// Each committed upgrade has its own consistent, no-overwrite rollback image.
+		destination := filepath.Join(filepath.Dir(path), fmt.Sprintf(".gul-migration-v%d-%d.sqlite", next-1, time.Now().UnixNano()))
+		if err := (&Store{writer: db, path: path}).Backup(ctx, destination); err != nil {
+			return fmt.Errorf("Gul migration backup: %w", err)
 		}
-		for _, statement := range statements {
-			if _, err := conn.ExecContext(ctx, statement); err != nil {
-				return fmt.Errorf("Gul migration %d: %w", next, err)
-			}
-		}
-		if _, err := conn.ExecContext(ctx, "INSERT INTO schema_migrations(version, digest, applied_at) VALUES (?, ?, ?)", next, digestStatements(statements), time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
+		if err := applyMigration(ctx, db, next); err != nil {
 			return err
 		}
-		if next == 1 {
-			if _, err := conn.ExecContext(ctx, "INSERT INTO client_delivery_counter(id, next_sequence) VALUES (1, 0)"); err != nil {
+	}
+	return verifyDatabaseVersion(ctx, db, schemaVersion)
+}
+
+func applyMigration(ctx context.Context, db *sql.DB, next int) error {
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	if _, err = conn.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
+		return err
+	}
+	defer conn.ExecContext(context.Background(), "ROLLBACK")
+	var current int
+	if err = conn.QueryRowContext(ctx, "PRAGMA user_version").Scan(&current); err != nil {
+		return err
+	}
+	if current != next-1 {
+		return ErrSchemaDrift
+	}
+	statements := migrationStatements(next)
+	if len(statements) == 0 {
+		return ErrSchemaDrift
+	}
+	for _, statement := range statements {
+		if _, err = conn.ExecContext(ctx, statement); err != nil {
+			return fmt.Errorf("Gul migration %d: %w", next, err)
+		}
+	}
+	if _, err = conn.ExecContext(ctx, "INSERT INTO schema_migrations(version,digest,applied_at) VALUES (?,?,?)", next, digestStatements(statements), timestamp(time.Now())); err != nil {
+		return err
+	}
+	if next == 1 {
+		if _, err = conn.ExecContext(ctx, "INSERT INTO client_delivery_counter(id,next_sequence) VALUES (1,0)"); err != nil {
+			return err
+		}
+	}
+	if next == 13 {
+		for _, statement := range engineMigrationData {
+			if _, err = conn.ExecContext(ctx, statement); err != nil {
 				return err
 			}
 		}
-		if _, err := conn.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", next)); err != nil {
-			return err
-		}
 	}
-	for migration := 1; migration <= schemaVersion; migration++ {
-		statements := migrationStatements(migration)
-		if len(statements) == 0 {
-			return fmt.Errorf("%w: unregistered migration %d", ErrSchemaDrift, migration)
-		}
-		var digest string
-		if err := conn.QueryRowContext(ctx, "SELECT digest FROM schema_migrations WHERE version = ?", migration).Scan(&digest); err != nil || digest != digestStatements(statements) {
-			return ErrSchemaDrift
-		}
-	}
-	var count int
-	if err := conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM schema_migrations").Scan(&count); err != nil || count != schemaVersion {
-		return ErrSchemaDrift
-	}
-	if err := verifySchema(ctx, conn); err != nil {
+	if _, err = conn.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", next)); err != nil {
 		return err
 	}
 	_, err = conn.ExecContext(ctx, "COMMIT")
 	return err
+}
+
+func verifyDatabaseVersion(ctx context.Context, db *sql.DB, version int) error {
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	if version > 0 {
+		for migration := 1; migration <= version; migration++ {
+			var digest string
+			if err = conn.QueryRowContext(ctx, "SELECT digest FROM schema_migrations WHERE version=?", migration).Scan(&digest); err != nil || digest != digestStatements(migrationStatements(migration)) {
+				return ErrSchemaDrift
+			}
+		}
+		var count int
+		if err = conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM schema_migrations").Scan(&count); err != nil || count != version {
+			return ErrSchemaDrift
+		}
+	}
+	return verifySchemaAt(ctx, conn, version)
 }
 
 func digestStatements(statements []string) string {
@@ -246,19 +279,21 @@ func migrationStatements(version int) []string {
 		return creationStatements
 	case 12:
 		return interruptStatements
+	case 13:
+		return engineStatements
 	default:
 		return nil
 	}
 }
 
-func verifySchema(ctx context.Context, conn *sql.Conn) error {
+func verifySchemaAt(ctx context.Context, conn *sql.Conn, versionLimit int) error {
 	rows, err := conn.QueryContext(ctx, "SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'")
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	expected := make(map[string]string)
-	for version := 1; version <= schemaVersion; version++ {
+	for version := 1; version <= versionLimit; version++ {
 		for _, statement := range migrationStatements(version) {
 			name := strings.Fields(statement)[2]
 			expected[name] = statement

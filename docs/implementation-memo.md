@@ -2974,3 +2974,203 @@ resolved. Matching endpoint checks bind the review to the staged candidate
 without claiming immutable capture. The completed lifecycle and record projection
 is accepted under the Epic delegation; release notes are not enrolled.
 No real provider, installation, Serve or device qualification is claimed.
+
+
+## E15-T4 candidate: engine reads, schema 13 and minimal UI
+
+E15-T3's completion commit is the committed predecessor. E15-T4 is In Review
+under the approved sequential Epic envelope and Independent Review route.
+
+The candidate adds `internal/provider` and `internal/engine`, retaining the
+checked timeline/artifact validators during additive delivery. The adapter
+validates all fifteen event variants and unknown values before retaining
+bounded redacted activity; reasoning is a count, and provider diagnostics and
+commands do not carry text into storage. Typed errors distinguish definitive
+rejection, unknown outcome, exact-key retry classification and transport loss
+without parsing status text or retrying a mutation.
+
+One actor owns each session's resync, provider stream or scheduled poll. Reads
+follow GetRun, forward timeline, cards and aggregate before watch. The six-stream
+limit has independent ten-second overflow polling; idle sessions wait ten
+minutes and closed sessions make no provider calls. Browser delivery follows
+SQLite commit and uses a subject-scoped 1,000-event memory ring. A gap requests
+resync while keeping displayed content. The authenticated read engine mounts
+before the handshake and receives qualified ports after recovery.
+
+Schema 13 adds read checkpoints/modes, content and redacted activity, metadata-only
+submit attempts and a separate draft table. Each version upgrade first publishes
+its own private consistent SQLite backup. A synthetic v12 golden fixture
+preserves the original logical session/controller bindings and converts legacy
+unknown submits to manual-only records. Conversation pages use numeric cursor
+order, max 100 items and before/after bounds; originals are verified by length
+and digest with a 64 MiB process cache. Closed retention is separate from the
+last thirty turns of activity. Production startup refuses a fresh database
+beside retained Gul carrier directories.
+
+Generated v2 session, conversation and event reads share the existing account,
+Origin, CSRF, expiry, revocation and finite request/stream budgets; v1 stays
+mounted. The Korean read UI adds typed navigation, query state with retry zero,
+newest-first paging, manual scroll anchoring, detached entry views, inert raw
+HTML and allowlisted Markdown rendering with tree-based code highlighting.
+Legacy tab persistence is removed under the first-UI browser-storage ban.
+Checked assets retain CSP and use manifest ETags/precomputed gzip within the
+200 KiB JS and 20 KiB CSS budgets. No external fonts or browser content storage
+are used.
+
+Initial focused checks found an omitted host import and outdated schema-conflict
+fixture expectations; both are corrected. The initial full serial gate passed
+with child exit 0 and degraded extraction. The refreshed mandatory gate includes
+the bounded-history, read-mark, original-integrity and asset failure paths and
+passes with child exit 0 (97,007 ms); extraction remains degraded. Focused race
+checks also pass. Large histories commit in bounded batches while retaining the
+event checkpoint for replay; a heartbeat gap reconnects without skipping events.
+The original reader verifies length, digest and UTF-8 before caching, denies a
+foreign subject and clears retained bytes. Carrier-refusal fixtures leave their
+marker unchanged; asset checks cover gzip refusal, representation-specific ETags,
+conditional requests and HEAD.
+
+The storage code from the committed schema-12 predecessor refuses the actual
+synthetic upgraded schema-13 image and reopens the preserved v12 fixture with its
+original binding. This does not launch or qualify the preserved legacy app.
+An isolated HTTPS development proxy serves the UI, forwards an authorized
+loopback request with verified upstream TLS and refuses a foreign Origin.
+Real-browser fixture checks pass at phone and desktop sizes after correcting
+the automation's socket-directory and role selectors. iPhone, live provider,
+installation, Serve and cutover acceptance remain later work. Independent Review
+and delegated Task acceptance are pending. Release notes are not enrolled.
+
+
+### E15-T4 first Independent Review and corrections
+
+All three fresh static reviewers completed the first work-unit assessment.
+Deduplicated findings established nine current Task defects: shared-engine route
+binding, first-Receive projection fallback, idle stream release, polling cadence,
+activity projection size, legacy CSS precedence, history-window replacement,
+duplicate legacy background reads and expired closed conversation reads. The
+coordinator verified each against the original authority; C1 through C6 were
+unmet despite the passing initial checks. No finding was deferred.
+
+The actual host regression also exposed a direct integration defect: its root
+dispatcher admitted only v1 RPCs. The v2 prefix correction exposed the original
+unstarted-engine defect as a second failure. Shared-engine binding now precedes
+route construction. The generated-gRPC fixture reproduces typed refusal at the
+first Receive and verifies one MINIMAL fallback with the same committed cursor,
+while status text causes none. These tests pass after correction.
+
+An idle stream releases its slot after focus removal or expiry, and overflow
+polls schedule from the previous start deadline, including read time. Both
+regressions fail on the preceding implementation and pass after correction.
+Safe changed-path metadata now has an aggregate JSON budget and a count; a large
+admitted event commits its checkpoint instead of poisoning replay. The legacy
+global synchronization loop is removed from background execution; retained v1
+recovery consumes committed engine observations without opening another observer.
+A composed closed-session fixture detects the old duplicate reads and passes
+with the engine as the sole background owner. The second review found that the
+retained v1 readiness path still needed a production connection; the correction
+below supplies it.
+
+Expired closed content is read explicitly from the verified provider authority,
+using bounded forward paging, without background polling or reinserting it into
+SQLite. Closed conversation/original paging and foreign-subject refusal pass.
+Foundation heading CSS is scoped, and the browser fixture includes the production
+base stylesheet. New conversation deltas merge entries after the displayed head;
+existing pages remain in place. Older-page insertion uses a visible-entry anchor
+and an atomic cache merge. Phone/desktop fixtures now preserve the oldest loaded
+message and its position when a new event arrives, including an older-page read
+that overlaps the update. The corrected mandatory serial gate passes with child
+exit 0 (59,660 ms) and degraded extraction. The earlier broad race check caught
+an idle heartbeat fixture that no longer qualified for a stream; the fixture now
+marks the session active, and the mandatory gate includes that correction. Its
+failed result remains part of the execution history. The second whole-unit
+Independent Review and delegated acceptance are pending.
+
+### E15-T4 second Independent Review and corrections
+
+All three fresh static reviewers completed the second whole-unit assessment.
+The coordinator confirmed three distinct defects: retained v1 readiness stayed
+at startup, overflow resync failures added read time to their polling interval,
+and valid original reads reported source corruption as invalid caller input.
+C2, C4 and C6 remained unmet. The earlier F4 and F8 corrections covered only
+part of their required behavior; none of these findings was deferred.
+
+Retained v1 readiness now derives from committed engine health and the cached
+gateway handshake. An explicit v1 action read refreshes its existing dependent
+projections and reads them again before the unchanged admission checks. No
+legacy provider observer or global background synchronization is restored.
+Engine commits publish a payload-free retained v1 notification in their SQLite
+transaction. The composed fixture covers sessions bound before and after
+startup, checked v1 action eligibility, immediate provider-loss refusal,
+readiness after recovery, event delivery and foreign-subject refusal. The
+closed-session fixture still requires zero background carrier reads.
+
+Overflow resync errors use the same iteration-start deadline as successful
+polls. Its delayed-error regression fails on the preceding implementation and
+passes after correction. Malformed provider projections and original
+length/digest/UTF-8 failures now remain source failures, while request bounds
+still report invalid input. An authenticated generated-client original-read
+regression reproduces the wrong wire/domain classification and verifies the
+corrected source error. Refused bytes remain uncached. Focused race checks pass,
+and the refreshed mandatory serial gate passes with child exit 0 (99,272 ms)
+and degraded extraction. The first notification integration failed to compile
+because its helper requires an explicit SQLite connection; the engine now uses
+the existing BEGIN IMMEDIATE pattern. That failed gate and the corrected fixture
+setup attempts remain in the execution history. The third whole-unit Independent
+Review and delegated acceptance are pending.
+
+### E15-T4 third review and frozen correction
+
+The third whole-unit Independent Review confirmed all preceding corrections.
+One reviewer established a remaining retained-v1 observation defect: an idle
+session watched or submitted through v1 could wait ten minutes because those
+paths did not supply engine focus or wake. The coordinator confirmed the
+original authority and kept C2, C4 and C6 unmet despite two clean reports.
+Only this correction and its direct regression surface enter the fourth,
+confirmation-only assessment; the whole-unit count remains three.
+
+Each authenticated v1 event stream now owns a random process-only focus lease,
+renews it every thirty seconds and releases it on stream exit or revocation.
+An accepted or unknown v1 Submit wakes the same session actor. Wake schedules
+observation and never repeats a mutation. Neither path creates a legacy
+background provider reader. The composed fixture reproduces the idle-to-active
+delay before correction, then verifies accepted Submit without v2 Focus,
+v1-only observation of completion and approval, and continuing v1 notifications.
+An accepted call with a lost response remains unknown and causes one provider
+Submit call while the engine observes its progress. Authenticated stream
+fixtures deny unauthenticated lease acquisition and release the same owner's
+lease after revocation. Focused race checks pass, and the mandatory serial gate
+passes with child exit 0 (37,352 ms) and degraded extraction. An earlier gate
+failed to compile because the fixture Submit counter returned the wrong response
+type; that failure is retained, and the corrected fixture passes. The restricted
+fourth confirmation and delegated acceptance remain pending.
+
+
+### E15-T4 restricted confirmation and authorized boundary correction
+
+All three fresh reviewers completed the fourth, confirmation-only assessment.
+They independently identified the same remaining Medium defect in the frozen
+v1 observation correction: when the last viewed lease ended, an accepted or
+unknown Submit wake could be consumed by the still-open provider Watch. Its
+cached idle snapshot then selected a ten-minute wait without resync. The
+coordinator confirmed the control flow; C2, C4 and C6 remained unmet. The
+initial four-assessment budget was exhausted, and Master authorized one bounded
+correction and fifth confirmation, followed by the T4 completion commit and a
+stop before T5.
+
+A wake now ends the current Watch with a refresh request, and the actor resyncs
+immediately from its committed cursors. It neither marks that request as a
+provider failure nor retries a mutation. Any events not yet committed remain
+eligible for replay from the unchanged event checkpoint. A controlled fixture
+holds the first idle Watch while the last lease is removed or expires, changes
+the provider state and queues a wake before releasing the stream. Both cases
+fail before the correction and pass afterward. Existing idle stream release,
+closed zero-background-read, heartbeat checkpoint and retained v1 integration
+race checks also pass. The refreshed mandatory serial gate passes with child
+exit 0 (68,319 ms) and degraded extraction. All three fresh static reviewers
+complete the restricted fifth confirmation with no findings: C2, C4 and C6 are
+met on the corrected scope, and C1, C3 and C5 retain their unchanged third-review
+basis. Matching before/after inspection binds the mutable staged target without
+claiming immutable capture. The exact five-document completion projection is
+accepted under the Epic delegation after SOT and whitespace checks. Release notes
+are not enrolled, and no promoted evidence or hardening deferral applies. Master
+stopped execution after the ordinary T4 completion commit; T5..T20 remain Planned.
+Live provider, actual devices and production cutover remain unqualified.

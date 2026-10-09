@@ -13,6 +13,7 @@ import (
 	"connectrpc.com/connect"
 	gulv1 "github.com/rootkernel/gul/api/generated/go/gul/v1"
 	"github.com/rootkernel/gul/api/generated/go/gul/v1/gulv1connect"
+	"github.com/rootkernel/gul/api/generated/go/gul/v2/gulv2connect"
 	"github.com/rootkernel/gul/internal/app"
 	"github.com/rootkernel/gul/internal/auth"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -141,10 +142,10 @@ func (b *BrowserBoundary) Protect(next http.Handler) http.Handler {
 		state := &authRequest{owner: b, token: token}
 		ctx := context.WithValue(r.Context(), authRequestKey{}, state)
 		switch r.URL.Path {
-		case gulv1connect.AuthServiceLoginProcedure, gulv1connect.AuthServiceFirstRunSetupProcedure:
+		case gulv1connect.AuthServiceLoginProcedure, gulv1connect.AuthServiceFirstRunSetupProcedure, gulv2connect.AuthServiceLoginProcedure, gulv2connect.AuthServiceFirstRunSetupProcedure:
 			b.mu.Lock()
 			allowed := b.loginAllowed(b.now())
-			if r.URL.Path == gulv1connect.AuthServiceFirstRunSetupProcedure {
+			if r.URL.Path == gulv1connect.AuthServiceFirstRunSetupProcedure || r.URL.Path == gulv2connect.AuthServiceFirstRunSetupProcedure {
 				allowed = b.setupWindow.allow(b.now(), 5)
 			}
 			b.mu.Unlock()
@@ -152,7 +153,7 @@ func (b *BrowserBoundary) Protect(next http.Handler) http.Handler {
 				deny(connect.NewError(connect.CodeResourceExhausted, errors.New("authentication rate limit; retry later")))
 				return
 			}
-			if r.URL.Path == gulv1connect.AuthServiceFirstRunSetupProcedure {
+			if r.URL.Path == gulv1connect.AuthServiceFirstRunSetupProcedure || r.URL.Path == gulv2connect.AuthServiceFirstRunSetupProcedure {
 				secret := r.Header.Get(SetupHeader)
 				b.mu.Lock()
 				if origins[0] == b.localOrigin && auth.ValidSecret(secret) && b.setupGrant != nil && subtle.ConstantTimeCompare([]byte(auth.SecretDigest(secret)), []byte(b.setupDigest)) == 1 {
@@ -165,7 +166,7 @@ func (b *BrowserBoundary) Protect(next http.Handler) http.Handler {
 					return
 				}
 			}
-		case gulv1connect.AuthServiceGetSessionProcedure:
+		case gulv1connect.AuthServiceGetSessionProcedure, gulv2connect.AuthServiceGetSessionProcedure:
 			// Same-origin custom-header POST protects even the anonymous state read.
 			b.mu.Lock()
 			allowed := b.controlWindow.allow(b.now(), 120)
@@ -174,7 +175,7 @@ func (b *BrowserBoundary) Protect(next http.Handler) http.Handler {
 				deny(connect.NewError(connect.CodeResourceExhausted, errors.New("request rate limit; retry later")))
 				return
 			}
-		case gulv1connect.AuthServiceLogoutProcedure:
+		case gulv1connect.AuthServiceLogoutProcedure, gulv2connect.AuthServiceLogoutProcedure:
 			b.mu.Lock()
 			allowed := b.controlWindow.allow(b.now(), 120)
 			b.mu.Unlock()
@@ -195,7 +196,7 @@ func (b *BrowserBoundary) Protect(next http.Handler) http.Handler {
 				deny(accessError(connect.CodePermissionDenied, "browser request denied"))
 				return
 			}
-			stream := r.URL.Path == gulv1connect.ClientEventServiceWatchClientEventsProcedure || r.URL.Path == gulv1connect.FileServiceWatchFileChangesProcedure
+			stream := r.URL.Path == gulv2connect.EventsServiceWatchProcedure || r.URL.Path == gulv1connect.ClientEventServiceWatchClientEventsProcedure || r.URL.Path == gulv1connect.FileServiceWatchFileChangesProcedure
 			bound, release, err := b.Sessions.Bind(ctx, token, stream)
 			if err != nil {
 				deny(authError(err))

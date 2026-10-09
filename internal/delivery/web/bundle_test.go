@@ -189,7 +189,7 @@ func TestBrowserDeliveryHeadersAndHead(t *testing.T) {
 
 func assertSafetyHeaders(t *testing.T, response *httptest.ResponseRecorder) {
 	t.Helper()
-	if response.Header().Get("Cache-Control") != "no-store" || response.Header().Get("X-Content-Type-Options") != "nosniff" || response.Header().Get("Content-Security-Policy") != "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" {
+	if response.Header().Get("Cache-Control") != "no-cache" || response.Header().Get("X-Content-Type-Options") != "nosniff" || response.Header().Get("Content-Security-Policy") != "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" {
 		t.Fatalf("response missing browser safety headers: %v", response.Header())
 	}
 }
@@ -210,4 +210,55 @@ func inventory(t *testing.T, bundle fs.FS) []string {
 	}
 	slices.Sort(paths)
 	return paths
+}
+
+func TestCompressedAssetsAndConditionalRequests(t *testing.T) {
+	handler := BrowserHandler()
+	var plainTag, gzipTag string
+	for _, encoding := range []string{"", "gzip", "gzip;q=0.00", "gzip;q=0.5", "gzip;q=invalid"} {
+		request := httptest.NewRequest(http.MethodGet, "/assets/gul.js", nil)
+		request.Header.Set("Accept-Encoding", encoding)
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		compressed := encoding == "gzip" || encoding == "gzip;q=0.5"
+		name := "assets/gul.js"
+		if compressed {
+			name += ".gz"
+		}
+		expected, err := fs.ReadFile(Assets(), name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if response.Code != 200 || !bytes.Equal(response.Body.Bytes(), expected) {
+			t.Fatal("wrong representation", encoding, response.Code)
+		}
+		if (response.Header().Get("Content-Encoding") == "gzip") != compressed || response.Header().Get("Vary") != "Accept-Encoding" {
+			t.Fatal("representation headers", response.Header())
+		}
+		tag := response.Header().Get("ETag")
+		if tag != `"`+assetDigests[name]+`"` {
+			t.Fatal("wrong digest ETag", tag)
+		}
+		if compressed {
+			gzipTag = tag
+		} else {
+			plainTag = tag
+		}
+		request.Header.Set("If-None-Match", tag)
+		conditional := httptest.NewRecorder()
+		handler.ServeHTTP(conditional, request)
+		if conditional.Code != 304 || conditional.Body.Len() != 0 {
+			t.Fatal("conditional request", conditional.Code)
+		}
+		request.Method = http.MethodHead
+		request.Header.Del("If-None-Match")
+		head := httptest.NewRecorder()
+		handler.ServeHTTP(head, request)
+		if head.Code != 200 || head.Body.Len() != 0 || head.Header().Get("Content-Length") != response.Header().Get("Content-Length") {
+			t.Fatal("compressed HEAD", head.Header())
+		}
+	}
+	if plainTag == gzipTag {
+		t.Fatal("compressed ETag reused identity digest")
+	}
 }

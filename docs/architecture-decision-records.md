@@ -795,6 +795,11 @@ current Serve or released-artifact admission rules before confirmation.
 and minimal UI together, prove S7/S9 before cutover, check the iPhone and real
 binary, rehearse rollback, obtain live cutover approval, then expand features.
 Migration 13 is additive; migration 14 removes legacy storage only later.
+The T4 read candidate keeps v1 routes mounted while adding v2 reads to the
+checked bundle. Each version upgrade first publishes a private no-overwrite
+VACUUM INTO backup. Legacy unknown submits have no reconstructable replay
+identity and enter manual resolution. Carrier/socket paths remain memory-only;
+accepted conversation content and redacted activity have separate tables.
 Rollback restores Gul-owned data only, leaves provider state in place and
 requires pre-cutover carriers to retain their digest, owner and permissions.
 Tags, commits, installation, Serve, real-gateway use and live cutover retain

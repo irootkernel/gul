@@ -12,6 +12,7 @@ import (
 	"github.com/rootkernel/gul/internal/composition"
 	"github.com/rootkernel/gul/internal/controller"
 	"github.com/rootkernel/gul/internal/delivery/api"
+	"github.com/rootkernel/gul/internal/engine"
 	"github.com/rootkernel/gul/internal/gateway"
 	"github.com/rootkernel/gul/internal/storage"
 )
@@ -23,6 +24,7 @@ type productionLifecycle struct {
 	startGateway bool
 	mu           sync.Mutex
 	runtime      *composition.Runtime
+	reads        *engine.Engine
 	cancel       context.CancelFunc
 	done         chan struct{}
 	boundary     *api.BrowserBoundary
@@ -55,12 +57,15 @@ func (p *productionLifecycle) Features(core *app.Core) api.FeatureHandlers {
 	if r := p.currentRuntime(); r != nil {
 		return r.Features(core)
 	}
-	return defaultFeatures(core, p.store)
+	f := defaultFeatures(core, p.store)
+	f.Reads = &api.ReadHandler{Core: core, Engine: p.reads}
+	return f
 }
 func (p *productionLifecycle) Routes(boundary *api.BrowserBoundary, core *app.Core) (http.Handler, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	features := defaultFeatures(core, p.store)
+	features.Reads = &api.ReadHandler{Core: core, Engine: p.reads}
 	if p.runtime != nil {
 		features = p.runtime.Features(core)
 	}
@@ -85,6 +90,12 @@ func (p *productionLifecycle) Start(ctx context.Context) error {
 	if p.cancel != nil {
 		return nil
 	}
+	if p.reads == nil {
+		p.reads = engine.New(p.store.Engine(), nil, nil, p.gateway.Ready)
+	}
+	if err := p.reads.Start(ctx); err != nil {
+		return err
+	}
 	if p.startGateway {
 		if err := p.gateway.Start(ctx); err != nil {
 			return err
@@ -103,6 +114,8 @@ func (p *productionLifecycle) assemble(ctx context.Context, done chan struct{}) 
 		if caps := p.gateway.NegotiatedCapabilities(); caps != nil && p.gateway.Ready(ctx) == nil {
 			if r, err := p.buildRuntime(ctx); err == nil {
 				p.mu.Lock()
+				p.reads.Attach(r.Reads.Provider, r.Reads.Authority)
+				r.Reads = p.reads
 				var routes http.Handler
 				if p.boundary != nil {
 					routes, err = api.NewAuthenticatedRoutes(p.boundary, r.Features(p.core))
@@ -161,6 +174,11 @@ func (p *productionLifecycle) Stop(ctx context.Context) error {
 		}
 	}
 	var err error
+	if p.reads != nil {
+		if err = p.reads.Stop(ctx); err != nil {
+			return err
+		}
+	}
 	if r := p.currentRuntime(); r != nil {
 		err = r.Stop(ctx)
 	}
@@ -197,7 +215,7 @@ func productionAssembly(ctx context.Context, store *storage.Store, config Config
 }
 
 func assembleGateway(store *storage.Store, config Config, g *gateway.Gateway) (Assembly, error) {
-	lifetime := &productionLifecycle{gateway: g, store: store, config: config}
+	lifetime := &productionLifecycle{gateway: g, store: store, config: config, reads: engine.New(store.Engine(), nil, nil, g.Ready)}
 	return Assembly{Provider: lifetime, Lifecycle: lifetime, Features: lifetime.Features, production: lifetime, gateway: g}, nil
 }
 

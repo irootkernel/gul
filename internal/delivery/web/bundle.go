@@ -1,10 +1,15 @@
 package web
 
 import (
+	"bytes"
+	"crypto/sha256"
 	"embed"
+	"encoding/hex"
+	"encoding/json"
 	"io/fs"
 	"net/http"
 	"path"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -13,6 +18,48 @@ import (
 var embedded embed.FS
 
 var assets = mustSub(embedded, "dist")
+
+var assetDigests = bundleDigests()
+
+func bundleDigests() map[string]string {
+	data, err := fs.ReadFile(assets, "bundle-manifest.json")
+	if err != nil {
+		panic(err)
+	}
+	var manifest struct {
+		Files []struct{ Path, SHA256 string }
+	}
+	if err = json.Unmarshal(data, &manifest); err != nil {
+		panic(err)
+	}
+	digests := map[string]string{}
+	for _, f := range manifest.Files {
+		digests[f.Path] = f.SHA256
+	}
+	sum := sha256.Sum256(data)
+	digests["bundle-manifest.json"] = hex.EncodeToString(sum[:])
+	return digests
+}
+
+func acceptsGzip(header string) bool {
+	for _, entry := range strings.Split(header, ",") {
+		parts := strings.Split(strings.TrimSpace(entry), ";")
+		if parts[0] != "gzip" {
+			continue
+		}
+		allowed := true
+		for _, p := range parts[1:] {
+			if q, ok := strings.CutPrefix(strings.TrimSpace(p), "q="); ok {
+				weight, err := strconv.ParseFloat(q, 64)
+				allowed = err == nil && weight > 0 && weight <= 1
+			}
+		}
+		if allowed {
+			return true
+		}
+	}
+	return false
+}
 
 const contentSecurityPolicy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
@@ -25,7 +72,7 @@ func Assets() fs.FS {
 // every RPC; these files contain no user state.
 func BrowserHandler() http.Handler {
 	return http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
-		response.Header().Set("Cache-Control", "no-store")
+		response.Header().Set("Cache-Control", "no-cache")
 		response.Header().Set("Content-Security-Policy", contentSecurityPolicy)
 		response.Header().Set("X-Content-Type-Options", "nosniff")
 		if request.Method != http.MethodGet && request.Method != http.MethodHead {
@@ -49,7 +96,20 @@ func BrowserHandler() http.Handler {
 		}
 
 		response.Header().Set("Content-Type", contentType(name))
-		http.ServeContent(response, request, name, time.Time{}, strings.NewReader(string(content)))
+		variant := name
+		if _, ok := assetDigests[name+".gz"]; ok {
+			response.Header().Set("Vary", "Accept-Encoding")
+			if acceptsGzip(request.Header.Get("Accept-Encoding")) {
+				compressed, e := fs.ReadFile(assets, name+".gz")
+				if e == nil {
+					content = compressed
+					variant = name + ".gz"
+					response.Header().Set("Content-Encoding", "gzip")
+				}
+			}
+		}
+		response.Header().Set("ETag", `"`+assetDigests[variant]+`"`)
+		http.ServeContent(response, request, name, time.Time{}, bytes.NewReader(content))
 	})
 }
 

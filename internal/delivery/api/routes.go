@@ -7,6 +7,7 @@ import (
 	"connectrpc.com/connect"
 	gulv1 "github.com/rootkernel/gul/api/generated/go/gul/v1"
 	"github.com/rootkernel/gul/api/generated/go/gul/v1/gulv1connect"
+	"github.com/rootkernel/gul/api/generated/go/gul/v2/gulv2connect"
 )
 
 // FeatureHandlers are completed components supplied by the host. Missing
@@ -22,6 +23,7 @@ type FeatureHandlers struct {
 	Files       *FileHandler
 	Events      *ClientEventHandler
 	Diagnostics *DiagnosticsHandler
+	Reads       *ReadHandler
 }
 
 func NewAuthenticatedRoutes(boundary *BrowserBoundary, features FeatureHandlers) (http.Handler, error) {
@@ -31,8 +33,21 @@ func NewAuthenticatedRoutes(boundary *BrowserBoundary, features FeatureHandlers)
 	mux := http.NewServeMux()
 	path, handler := gulv1connect.NewAuthServiceHandler(&AuthHandler{Boundary: boundary}, connect.WithReadMaxBytes(4096))
 	mux.Handle(path, handler)
+	path, handler = gulv2connect.NewAuthServiceHandler(&AuthHandler{Boundary: boundary}, connect.WithReadMaxBytes(4096))
+	mux.Handle(path, handler)
 	budget := connect.WithInterceptors(productBudget{boundary: boundary})
 	opts := []connect.HandlerOption{connect.WithReadMaxBytes(256 * 1024), budget}
+	if features.Reads != nil {
+		h := *features.Reads
+		h.Principal = boundary.Principal
+		h.Boundary = boundary
+		path, handler = gulv2connect.NewSessionServiceHandler(&h, opts...)
+		mux.Handle(path, handler)
+		path, handler = gulv2connect.NewConversationServiceHandler(&h, opts...)
+		mux.Handle(path, handler)
+		path, handler = gulv2connect.NewEventsServiceHandler(&h, opts...)
+		mux.Handle(path, handler)
+	}
 	if features.Runtime != nil {
 		h := *features.Runtime
 		h.Principal = boundary.Principal

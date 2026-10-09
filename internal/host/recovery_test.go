@@ -13,6 +13,8 @@ import (
 	"connectrpc.com/connect"
 	gulv1 "github.com/rootkernel/gul/api/generated/go/gul/v1"
 	"github.com/rootkernel/gul/api/generated/go/gul/v1/gulv1connect"
+	gulv2 "github.com/rootkernel/gul/api/generated/go/gul/v2"
+	"github.com/rootkernel/gul/api/generated/go/gul/v2/gulv2connect"
 	publicv1 "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v1"
 	"github.com/rootkernel/gul/contract/scenario"
 	"github.com/rootkernel/gul/internal/app"
@@ -136,6 +138,26 @@ func TestRuntimeAndAuthenticatedRoutesRecoverAfterInitialAbsence(t *testing.T) {
 	if roots := lifetime.currentRuntime().Workspaces.ListRegistrableRoots(); len(roots) != 0 {
 		t.Fatal("missing root available", roots)
 	}
+	account, err := h.store.Auth().PasswordAccount(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	lifetime.reads.Hub.Publish(account.SubjectID, "fixture-session", "state")
+	watchCtx, cancelWatch := context.WithTimeout(t.Context(), time.Second)
+	defer cancelWatch()
+	watch := connect.NewRequest(&gulv2.WatchRequest{StreamId: "recovered-tab"})
+	watch.Header().Set("Origin", h.Origin())
+	watch.Header().Set(api.BrowserHeader, "1")
+	watch.Header().Set("Cookie", cookie)
+	watch.Header().Set(api.CSRFHeader, loggedIn.Msg.Session.CsrfToken)
+	stream, err := gulv2connect.NewEventsServiceClient(httpClient, h.Origin()).Watch(watchCtx, watch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !stream.Receive() || stream.Msg().SessionId != "fixture-session" {
+		t.Fatal("recovered routes lost the running engine hub", stream.Err())
+	}
+	_ = stream.Close()
 	if err := h.Stop(t.Context()); err != nil {
 		t.Fatal(err)
 	}

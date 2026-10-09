@@ -128,6 +128,7 @@ type DirectPresentationHandler struct {
 	Interrupts   *interrupt.Service
 	Creator      SessionCreator
 	Principal    PrincipalResolver
+	WakeReads    func(string, string)
 }
 
 type SessionCreator interface {

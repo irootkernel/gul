@@ -8,17 +8,11 @@ afterEach(() => {
   else Reflect.deleteProperty(globalThis, "sessionStorage");
 });
 
-test("only admitted presentation tabs survive an initial render", () => {
-  for (const [value, expected] of [["chat", "Chat"], ["files", "Files"], ["sessions", "Sessions"], ["untrusted", "Sessions"], [null, "Sessions"]]) {
-    Object.defineProperty(globalThis, "sessionStorage", {configurable: true, value: {getItem: () => value}});
-    const html = renderToStaticMarkup(<OperatorApp clients={{} as OperatorClients} />);
-    expect(html).toContain(`aria-current="page">${expected}</button>`);
-    expect(html).toContain("Loading workspaces");
-  }
-});
-
-test("unavailable presentation storage falls back to Sessions", () => {
-  Object.defineProperty(globalThis, "sessionStorage", {configurable: true, get() {throw new Error("storage unavailable");}});
+test("presentation tabs never read browser persistent storage", () => {
+  let reads = 0;
+  Object.defineProperty(globalThis, "sessionStorage", {configurable: true, get() {reads++; throw new Error("persistent storage denied");}});
   const html = renderToStaticMarkup(<OperatorApp clients={{} as OperatorClients} />);
   expect(html).toContain('aria-current="page">Sessions</button>');
+  expect(html).toContain("Loading workspaces");
+  expect(reads).toBe(0);
 });

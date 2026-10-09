@@ -3,9 +3,9 @@
 | Field | Value |
 | --- | --- |
 | Role | Implementation dossier for registered roadmap Epic E15 |
-| Status | Approved by Master on 2026-10-09; Epic execution authorized. E15-T1 is Completed after M0.2..M0.4 verification and corrected-target Independent Review. E15-T2 is Completed after correcting and verifying the first M0.5 findings and the second Independent Review. E15-T3 is Completed after M1.1 verification, all three review corrections and the third Independent Review. |
+| Status | Approved by Master on 2026-10-09; Epic execution authorized. E15-T1 is Completed after M0.2..M0.4 verification and corrected-target Independent Review. E15-T2 is Completed after correcting and verifying the first M0.5 findings and the second Independent Review. E15-T3 is Completed after M1.1 verification, all three review corrections and the third Independent Review. E15-T4 is Completed after read-engine, migration and UI verification, all corrections and the final restricted Independent Review. Master stopped execution after the T4 completion commit. |
 | Authority | Design and acceptance reference under ADR-0055 and the Required Specifications bridge. The roadmap owns IDs, order, status and activation. Current lifecycle authorities remain through final E15 audit/closeout. |
-| Next task | E15-T4, as recorded in [the roadmap](../roadmap.md#e15-rebuild-gul-for-everyday-remote-use) |
+| Active task | None; E15-T5 remains Planned, as recorded in [the roadmap](../roadmap.md#e15-rebuild-gul-for-everyday-remote-use) |
 
 At diagnosis, every first-release Epic except E9 was marked Completed. Master
 then approved moving E9 qualification into E15; E9 is now Retired. Hands-on
@@ -924,7 +924,7 @@ fixture host.
   - per-session rate limits;
   - a missing workspace root no longer blocking startup;
   - orphaned gateway handling.
-- [ ] M1.2 Add `internal/provider` and the engine core:
+- [x] M1.2 Add `internal/provider` and the engine core:
   - actors and resync;
   - event ingestion (`OPERATIONAL`, with `MINIMAL` as fallback);
   - the newest-first conversation cache;
@@ -951,11 +951,16 @@ fixture host.
     card, composer with the IME rules, unknown-outcome card, and the Stop
     and Close ConfirmSheet;
   - new session.
+
+E15-T4 completes the M1.4 read services, Watch, Focus and ReadOriginal, and the
+M1.5 read shell, inbox, sessions and anchored Markdown timeline. M1.4 and M1.5
+remain unchecked until their mutation and remaining UI owners complete.
+
 - [ ] M1.6 Extend the fixture with scripted turns that produce final answers,
   approvals and lost submit responses, and with at least ten sessions. Add e2e
   at 390×844 and 1440×900 for S2, S3 without activity cards, S4 without push,
   S5, S7, S8, S9 with three clients, and S10.
-- [ ] M1.7 Add migration 13: additive, with an automatic `VACUUM INTO` backup
+- [x] M1.7 Add migration 13: additive, with an automatic `VACUUM INTO` backup
   and a v12 golden test. Legacy unknown attempts become manual-resolution
   items.
 
@@ -1305,3 +1310,12 @@ Deferred:
 | 2026-10-09 | E15-T3 review readiness (M1.1) | Completed the reliability implementation against the approved detailed budgets and ownership boundary | Focused race checks cover gateway, host, composition, workspace, auth budgets and native orphan fixtures; domain acceptance requests are paced within mutation limits. The required serial gate passes with child exit 0 and degraded extraction. Three fresh static reviewers are pending; no live gateway or orphan-repair operation is approved. | E15-T3 In Review |
 
 | 2026-10-09 | E15-T3 completion (M1.1) | Accepted the exact corrected Task candidate and lifecycle records under the Epic delegation | Concurrent-login, early owned-child exit and actual Gateway.Stop recovery regressions pass red-to-green; focused race suites and the mandatory serial gate pass, with degraded extraction. Three fresh static reviewers confirm all five criteria, all prior corrections and no findings. Matching endpoints preserve the static-review limit. No real gateway, live orphan repair or device qualification is claimed. | E15-T3 Completed; next E15-T4 |
+
+| 2026-10-09 | E15-T4 candidate (M1.2/M1.7; reads of M1.4/M1.5) | Added isolated actors, typed reads/events, additive backup-backed schema 13 and the Korean read UI | Focused race checks, synthetic v12 migration/old-reader refusal, isolated TLS proxy and offline phone/desktop browser checks pass. The refreshed mandatory serial gate passes with child exit 0 and degraded extraction. Live installation, actual provider and devices remain unqualified. | E15-T4 In Review; Independent Review and delegated acceptance pending |
+| 2026-10-09 | E15-T4 first review corrections | Corrected nine independently reviewed defects and the directly reproduced v2 host-dispatch defect; retained the original review and execution failures | Host and first-Receive gRPC regressions, idle stream release, polling deadlines, large-event commits, sole background ownership and explicit expired closed-content reads pass. Phone/desktop browser fixtures preserve history and its visible anchor through concurrent page reads and stream updates. The corrected mandatory serial gate passes with child exit 0 and degraded extraction. No live qualification is claimed. | E15-T4 In Review; second whole-unit Independent Review pending |
+| 2026-10-09 | E15-T4 second review corrections | Connected retained v1 readiness and transactional events, applied polling deadlines to resync failures, and distinguished original source failures from caller bounds | Three static reports established three current defects. Composed v1 startup/new-binding/recovery, closed zero-background-read, delayed-error polling and authenticated original error regressions pass. The refreshed mandatory serial gate passes with child exit 0 and degraded extraction; the earlier compile failure is retained. | E15-T4 In Review; third whole-unit Independent Review pending |
+| 2026-10-09 | E15-T4 third review and frozen correction | Confirmed preceding fixes and connected retained v1 watched/accepted operations to sole-engine eligibility and wake | One static report established the idle-to-active observation gap; two clean reports do not erase it. The correction is limited to that finding, affected C2/C4/C6 and direct lifecycle/auth regressions. No v2 mutation or legacy background observer is added. | E15-T4 In Review; restricted fourth confirmation pending |
+
+| 2026-10-09 | E15-T4 restricted confirmation correction | Master authorized one correction and fifth confirmation for the remaining v1 wake-loss boundary, then T4 commit and stop | All three static reviewers identified the same frozen-scope defect. Controlled lease removal and expiry regressions fail before correction and pass afterward; focused race checks and the refreshed mandatory serial gate pass. | E15-T4 In Review; fifth confirmation pending; T5 remains Planned |
+
+| 2026-10-09 | E15-T4 completion | Accepted the exact corrected read-engine, additive schema 13 and minimal read-UI candidate with lifecycle records under the Epic delegation | The mandatory serial gate and focused regressions pass. Three final static reports confirm the frozen wake-loss correction and all applicable criteria, carrying unchanged criteria from the third whole-unit assessment. No findings remain. Live provider and actual devices remain unqualified. | E15-T4 Completed; execution stopped by Master; T5..T20 remain Planned |

@@ -260,3 +260,30 @@ the provider passes admission. E2 qualifies this assembly with the published
 Dolgorae release and permitted native fakes. E14 does not install a provider,
 create a live Controller, load launchd, expose Tailscale or qualify a supported
 device. Live, device, fault/security and deployment qualification remain E9-owned.
+
+## Rebuild read candidate and schema 13
+
+E15-T4 adds authenticated v2 session/conversation reads and Watch/Focus beside
+v1. The checked source bundle opens the Korean read screen; no installed app
+or live provider state is changed by building it. Sending and session actions
+are later slices.
+
+Before every database version upgrade, Gul writes a private 0600 SQLite image
+named `.gul-migration-v<previous-version>-<unique-value>.sqlite` beside the
+0700 database. Existing images are never replaced. A failed backup prevents the
+upgrade. Preserve these images for rollback; a legacy binary requires its
+older database image. Gul restores its data only and leaves provider state and
+carriers in place. A fresh production database is refused while Gul carrier
+directories remain; restore the matching Gul backup before startup.
+
+Closed-session conversation retention is 30 days; configurable settings are
+owned by T13. After pruning, an explicit conversation or original read can
+read the retained Run through Dolgorae without repopulating the expired SQLite
+cache. Closed sessions have no background provider reads. Reasoning text, protected answers and credentials are never added
+to the new cache or activity tables. Large originals are verified by length and
+SHA-256 before entering the bounded process-memory cache.
+
+`bun run dev` serves the development UI on loopback HTTPS port 17425 with HMR
+and proxies typed RPCs to Gul-dev at 17424. Supply explicit `GUL_DEV_CERT`,
+`GUL_DEV_KEY` and `GUL_DEV_CA` files. The proxy verifies TLS; it starts no host
+or provider and cannot target the production port.

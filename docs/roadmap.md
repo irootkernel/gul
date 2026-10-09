@@ -3,9 +3,9 @@
 | Field | Value |
 | --- | --- |
 | Role | Sole authority for task identity, order, status, dependencies, and phase |
-| Revision | 2026-10-09 E15-T3 completion |
+| Revision | 2026-10-09 E15-T4 completion |
 | Active Task | None |
-| Next | Begin E15-T4 engine reads/events, migration and minimal read UI |
+| Next | Execution stopped after E15-T4 by Master; E15-T5 remains Planned |
 | Required provider | Released Dolgorae v0.1.3 implementing `dolgorae.gul-consumer/v1` |
 
 E14 is Completed. The published v0.1.3 artifact and immutable release source
@@ -15,7 +15,7 @@ have been qualified by E2-T0, including the release contract and admission matri
 
 Allowed executable states are `Planned`, `In Progress`, `In Review`, `Completed`,
 `Blocked`, and `Deferred`. `Retired` preserves a historical non-executable ID.
-At most one Task is In Progress or In Review globally. No Task is active; E15-T4 is next.
+At most one Task is In Progress or In Review globally. No Task is active; execution stopped after E15-T4 by Master. E15-T5..T20 remain Planned.
 E2-T0/T1/T2/T3 are Completed at their accepted completion checkpoints.
 E14-T1 and E14 are Completed for the assembled fake-provider scope.
 A Task completes only after its scoped outputs, verification, documentation,
@@ -362,8 +362,8 @@ establish usability or live acceptance of the rebuild.
 M0..M7 checklists, scenario budgets, storage rules and rollback procedure.
 ADR-0055 and the Required Specifications bridge govern approved amendments.
 The roadmap owns execution order and lifecycle. M0.1 is registration work,
-not a completed product Task. E15-T1..T3 are Completed; subsequent members
-remain Planned.
+not a completed product Task. E15-T1..T4 are Completed; subsequent members
+remain Planned. Master stopped execution after the T4 completion commit.
 
 Tags, app installation, Serve changes, real-gateway use and live cutover
 require the dossier's separate approval at the time of the operation.
@@ -382,7 +382,7 @@ confirmed for E15-T8 and E15-T14 respectively.
 | E15-T1 | Post-release | Completed | E2-T3 | Preserve legacy app and launch identity; add backup with carrier manifest and scratch restore drill (M0.2..M0.4); no provider-state restoration during rollback |
 | E15-T2 | Post-release | Completed | E15-T1 | Isolated Gul-dev data/port guard and bounded redacted logging (M0.5); refuse production data and preserve live processes |
 | E15-T3 | Post-release | Completed | E15-T2 | Gateway retry/cooldown, assembly after failed handshake, bounded probes and per-session rate limits; missing-root and orphan handling (M1.1) |
-| E15-T4 | Post-release | Planned | E15-T3 | Per-session engine reads/events, newest-first cache, migration 13 with backup and v12 golden fixture, generated v2 reads/watch/originals and minimal read UI (M1.2, M1.7; read portions of M1.4/M1.5) |
+| E15-T4 | Post-release | Completed | E15-T3 | Per-session engine reads/events, newest-first cache, migration 13 with backup and v12 golden fixture, generated v2 reads/watch/originals and minimal read UI (M1.2, M1.7; read portions of M1.4/M1.5) |
 | E15-T5 | Post-release | Planned | E15-T4 | Explicit-mode create/recover, submit, server drafts and unknown-outcome UI/API; user-initiated digest-checked same-key replay (creation/submit portions of M1.3..M1.5) |
 | E15-T6 | Post-release | Planned | E15-T5 | Stable Interaction cards, protected resolution, consented interrupt and whole-session close including pending/lost response/SETTLING (remaining M1.3..M1.5) |
 | E15-T7 | Post-release | Planned | E15-T6 | Scripted fixture and make test-ui; S2, S3 without activity, S4 without push, S5, S7..S10 at phone/desktop sizes, ten sessions and three clients (M1.6 and M1 exits) |

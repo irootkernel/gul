@@ -1187,7 +1187,8 @@ The serial command facade is `toolchain-check`, `generate-contract`, `contract-c
 ## 19. Current snapshot
 
 **E15 execution (2026-10-09):** E15 is `In Progress`; E15-T1 is `Completed`,
-E15-T2/T3 are `Completed`; no Task is active, and E15-T4..T20 remain Planned.
+E15-T2..T4 are `Completed`; no Task is active, and E15-T5..T20 remain Planned.
+Master stopped execution after the T4 completion commit.
 E9 is Retired. M0.1 registers the
 rebuild and synchronizes authorities. T1 adds paired backup and Gul-only scratch
 restoration; legacy preservation and the provider-disabled installed-data drill
@@ -1205,9 +1206,29 @@ and verified orphan settlement. Focused race checks support the fixture scope;
 the mandatory serial gate passes with degraded extraction. Three fresh static
 reviewers confirm all five T3 criteria and the login, early-exit and Stop recovery
 corrections, with no remaining findings. The completed Task projection is accepted
-under the Epic delegation. The rebuild engine,
-UI and migrations have not been implemented. Earlier records below
-remain scoped evidence for the legacy application.
+under the Epic delegation. T4 adds a typed provider adapter,
+per-session actors, a newest-first conversation cache, an in-memory event hub,
+additive schema 13 and a Korean read UI. It mounts v2 reads beside the retained
+v1 routes; the engine is present before provider negotiation and receives
+qualified ports before recovered route construction. The engine owns background
+reads. Retained v1 readiness uses the committed engine health and the cached
+gateway handshake; explicit v1 action reads still refresh and validate their
+dependent legacy projections. Engine commits also notify the retained v1 event
+surface in the same transaction. A v1 event stream renews its bounded viewed
+lease and releases it on exit; an accepted or unknown v1 Submit wakes the sole
+actor without replaying the mutation. Expired closed
+content can be reread explicitly without reinsertion into SQLite. Each migration has a private VACUUM INTO
+rollback image. The v12 golden fixture preserves session/controller identities
+and makes legacy unknown submits manual-only. Content stays in the conversation
+cache; activity retains redacted metadata and reasoning counts. Originals are
+length/digest-verified with a 64 MiB memory cache. Browser assets use manifest
+ETags and checked gzip within the JS/CSS budgets. The mandatory serial gate
+and focused checks pass. Three-reviewer confirmation resolves the final wake-loss
+boundary after last-view removal or expiry; all six criteria are met, including
+unchanged criteria carried from the third whole-unit review. The exact Task
+completion projection is accepted under the Epic delegation. Mutations, full
+cards, live installation and provider or device qualification remain later E15 work. Earlier records below remain
+scoped evidence for the legacy application.
 
 
 **Snapshot date:** 2026-10-04 (E2 epic closeout)

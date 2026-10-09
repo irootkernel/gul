@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/google/uuid"
 	gulv1 "github.com/rootkernel/gul/api/generated/go/gul/v1"
 	"github.com/rootkernel/gul/api/generated/go/gul/v1/gulv1connect"
 	"github.com/rootkernel/gul/internal/action"
@@ -17,9 +18,10 @@ import (
 
 // ClientEventHandler is unmounted until authenticated product assembly.
 type ClientEventHandler struct {
-	Core      *app.Core
-	Principal PrincipalResolver
-	Events    observation.DeliveryReader
+	Core       *app.Core
+	Principal  PrincipalResolver
+	Events     observation.DeliveryReader
+	FocusReads func(context.Context, string, string, []string, bool) error
 }
 
 func (h *ClientEventHandler) access(ctx context.Context) (string, error) {
@@ -38,6 +40,19 @@ func (h *ClientEventHandler) WatchClientEvents(ctx context.Context, request *con
 		return connect.NewError(connect.CodeInvalidArgument, errors.New("invalid event request"))
 	}
 	after := observation.Sequence(request.Msg.GetAfterDeliverySequence())
+	owner := ""
+	if h.FocusReads != nil {
+		id, err := uuid.NewRandom()
+		if err != nil {
+			return readError(err)
+		}
+		owner = "v1:" + id.String()
+		if err := h.FocusReads(ctx, subject, owner, []string{sessionID}, true); err != nil {
+			return readError(err)
+		}
+		defer h.FocusReads(context.Background(), subject, owner, nil, false)
+	}
+	nextFocus := time.Now().Add(30 * time.Second)
 	initial := after == 0
 	timer := time.NewTicker(observation.CoalesceInterval)
 	defer timer.Stop()
@@ -48,6 +63,12 @@ func (h *ClientEventHandler) WatchClientEvents(ctx context.Context, request *con
 		}
 		if current != subject {
 			return accessError(connect.CodePermissionDenied, "event principal changed")
+		}
+		if owner != "" && !time.Now().Before(nextFocus) {
+			if err := h.FocusReads(ctx, subject, owner, []string{sessionID}, true); err != nil {
+				return readError(err)
+			}
+			nextFocus = time.Now().Add(30 * time.Second)
 		}
 		batch, err := h.Events.ReadDelivery(ctx, subject, sessionID, after)
 		if err != nil {

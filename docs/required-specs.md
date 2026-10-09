@@ -662,6 +662,14 @@ The ledger records REQ-AUTH-003/004 and transport-scoped REQ-AUTH-002 within tha
 E8-T3 accepts native bootstrap and HTTPS host mounting; E14 and E2/E15 retain
 assembled-product and live-provider acceptance.
 
+Completed E15-T4 implements the read portions of ADR-0055 M1.2/M1.4/M1.5
+and additive M1.7: isolated session actors, committed newest-first conversation
+reads, typed resumable v2 events, verified originals, private migration backups
+and a Korean read screen. The accepted Task keeps the shared authentication
+and provider authority boundaries. Focused offline checks, the mandatory serial
+gate and corrected-target Independent Review support this bounded Current State.
+Mutation and live/device requirements remain with their later Task owners.
+
 | Requirement | Accepted Current State | Evidence |
 |---|---|---|
 | REQ-HOST-001 | Authenticated delivery-independent core, shared TLS listener and SQLite run without Wails or a real provider | E14-T1; isolated assembled host, Chrome and serial checks; explicit stateful fake provenance |

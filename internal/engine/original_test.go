@@ -1,0 +1,81 @@
+package engine
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"testing"
+
+	"github.com/rootkernel/gul/internal/provider"
+)
+
+type originalRepo struct {
+	*testRepo
+	artifact provider.Artifact
+}
+
+func (r *originalRepo) Conversation(ctx context.Context, subject, id, before, after string, limit int) (Page, error) {
+	if _, err := r.Binding(ctx, subject, id); err != nil {
+		return Page{}, err
+	}
+	return Page{Items: []provider.Item{{Cursor: "1", Kind: "assistant", Artifact: &r.artifact}}}, nil
+}
+
+type originalProvider struct {
+	testProvider
+	data  []byte
+	reads int
+}
+
+func (p *originalProvider) ReadOriginal(context.Context, provider.Bound, provider.Artifact) ([]byte, error) {
+	p.reads++
+	return append([]byte(nil), p.data...), nil
+}
+func TestOriginalVerifiesLengthDigestAndUTF8BeforeMemoryCache(t *testing.T) {
+	valid := []byte("검증된 원문")
+	sum := sha256.Sum256(valid)
+	artifact := provider.Artifact{ID: "fixture", Length: uint64(len(valid)), SHA256: hex.EncodeToString(sum[:])}
+	for _, scenario := range []string{"length", "digest", "utf8", "valid"} {
+		t.Run(scenario, func(t *testing.T) {
+			r := &originalRepo{testRepo: repo("one"), artifact: artifact}
+			p := &originalProvider{data: valid}
+			switch scenario {
+			case "length":
+				r.artifact.Length++
+			case "digest":
+				p.data = []byte("wrong content")
+			case "utf8":
+				p.data = []byte{0xff}
+				r.artifact.Length = 1
+				s := sha256.Sum256(p.data)
+				r.artifact.SHA256 = hex.EncodeToString(s[:])
+			}
+			e := New(r, p, testAuthority{}, nil)
+			data, err := e.Original(t.Context(), "owner", "one", "1")
+			if scenario != "valid" {
+				if err == nil || len(e.originals.entries) != 0 {
+					t.Fatal("invalid original retained", err)
+				}
+				return
+			}
+			if err != nil || string(data) != string(valid) {
+				t.Fatal("valid original failed", err)
+			}
+			data[0] = 0
+			again, err := e.Original(t.Context(), "owner", "one", "1")
+			if err != nil || string(again) != string(valid) || p.reads != 1 {
+				t.Fatal("cache aliases caller or refetches", err, p.reads)
+			}
+			if _, err = e.Original(t.Context(), "foreign", "one", "1"); err == nil {
+				t.Fatal("cache bypassed subject boundary")
+			}
+			retained := e.originals.entries[0].data
+			e.originals.clear()
+			for _, v := range retained {
+				if v != 0 {
+					t.Fatal("clear retained original bytes")
+				}
+			}
+		})
+	}
+}

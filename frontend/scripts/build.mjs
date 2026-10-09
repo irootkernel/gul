@@ -1,4 +1,5 @@
 import {createHash, randomUUID} from "node:crypto";
+import {gzipSync} from "node:zlib";
 import fs from "node:fs";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
@@ -36,6 +37,14 @@ export async function buildFrontend({
     if (!result.success) {
       for (const log of result.logs) console.error(log);
       throw new Error("frontend build failed");
+    }
+
+    for (const [name, bytes] of readTree(stagingOutput)) {
+      if (!/\.(js|css)$/.test(name)) continue;
+      const compressed = gzipSync(bytes, {level: 9});
+      const maximum = name.endsWith(".js") ? 200 * 1024 : 20 * 1024;
+      if (compressed.length > maximum) throw new Error(`frontend gzip budget exceeded: ${name}`);
+      fs.writeFileSync(path.join(stagingOutput, `${name}.gz`), compressed);
     }
 
     fs.copyFileSync(path.join(repositoryRoot, "frontend/index.html"), path.join(stagingOutput, "index.html"));

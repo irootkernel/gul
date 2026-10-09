@@ -20,23 +20,14 @@ type SessionClient = CreationClient & {
 export type OperatorClients = {workspace: WorkspaceClient; sessions: SessionClient; files: FileClient; details?: SessionDetailClient; runtime?: RuntimeClient; diagnostics?: DiagnosticsClient; registration?: WorkspaceRegistrationClient};
 
 type OperatorTab = "sessions" | "chat" | "files";
-const tabStorageKey = "gul.presentation.tab";
-function savedTab(): OperatorTab {
-  try {
-    const value = sessionStorage.getItem(tabStorageKey);
-    return value === "chat" || value === "files" ? value : "sessions";
-  } catch { return "sessions"; }
-}
-
-// The caller supplies clients built from the authenticated transport. Saved
-// presentation tab state never replaces fresh server navigation or runtime reads.
+// The authenticated application keeps presentation tabs in process memory.
 export function OperatorApp({clients, writerActive = false}: {clients: OperatorClients; writerActive?: boolean}) {
   const [workspaces, setWorkspaces] = useState<WorkspaceEntry[]>([]);
   const [sessions, setSessions] = useState<DirectSessionPresentation[]>([]);
   const [pendingCreations, setPendingCreations] = useState<string[]>([]);
   const [workspaceId, setWorkspaceId] = useState("");
   const [sessionId, setSessionId] = useState("");
-  const [tab, setTab] = useState<OperatorTab>(savedTab);
+  const [tab, setTab] = useState<OperatorTab>("sessions");
   const [fileLocations, setFileLocations] = useState<Record<string, FileLocation>>({});
   const [workspaceError, setWorkspaceError] = useState("");
   const [workspaceExternal, setWorkspaceExternal] = useState(false);
@@ -52,8 +43,6 @@ export function OperatorApp({clients, writerActive = false}: {clients: OperatorC
   const onActivity = useCallback((value: SessionActivity | undefined) => setActivity(value), []);
   const navigationPending = useRef(false);
   const chatHeading = useRef<HTMLHeadingElement>(null);
-
-  useEffect(() => { try { sessionStorage.setItem(tabStorageKey, tab); } catch { /* Storage can be unavailable. */ } }, [tab]);
 
   useEffect(() => {
     let current = true;
