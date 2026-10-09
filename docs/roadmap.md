@@ -3,9 +3,9 @@
 | Field | Value |
 | --- | --- |
 | Role | Sole authority for task identity, order, status, dependencies, and phase |
-| Revision | 2026-10-09 E15 rebuild registration |
+| Revision | 2026-10-09 E15-T1 completion |
 | Active Task | None |
-| Next | E15-T1 after rebuild registration |
+| Next | E15-T2: isolated development guard and bounded redacted logging |
 | Required provider | Released Dolgorae v0.1.3 implementing `dolgorae.gul-consumer/v1` |
 
 E14 is Completed. The published v0.1.3 artifact and immutable release source
@@ -15,7 +15,7 @@ have been qualified by E2-T0, including the release contract and admission matri
 
 Allowed executable states are `Planned`, `In Progress`, `In Review`, `Completed`,
 `Blocked`, and `Deferred`. `Retired` preserves a historical non-executable ID.
-At most one Task is In Progress or In Review globally. No Task is active;
+At most one Task is In Progress or In Review globally. E15-T1 is Completed;
 E2-T0/T1/T2/T3 are Completed at their accepted completion checkpoints.
 E14-T1 and E14 are Completed for the assembled fake-provider scope.
 A Task completes only after its scoped outputs, verification, documentation,
@@ -143,7 +143,7 @@ the roadmap owns membership, order and status.
 | E14 | Completed | Assembled pre-release application acceptance and live handoff; E14-T1 | [Roadmap](#e14-accept-the-assembled-pre-release-application); [Memo](implementation-memo.md#e14-epic-closeout-2026-10-01) |
 | E2 | Completed | Released provider qualification and real integration | [Roadmap](#e2-integrate-the-released-provider); [Memo](implementation-memo.md#e2-epic-closeout-2026-10-04) |
 | E9 | Retired | Historical qualification allocation; transferred to E15-T18..T20 | None |
-| E15 | Planned | Phone-first rebuild, safe cutover and actual-provider/release qualification; E15-T1..T20 | [Rebuild](todo/GUL-REBUILD.md) |
+| E15 | In Progress | Phone-first rebuild, safe cutover and actual-provider/release qualification; E15-T1..T20 | [Rebuild](todo/GUL-REBUILD.md) |
 | Deferred-Gorae | Deferred | Separate future managed provider, not Dolgorae orchestration | None |
 | Deferred-Podway | Deferred | Read-only FSM graph/execution visualization after v0.1.3 | None |
 | Deferred-Handoff | Deferred | Atomic writer handoff; no implicit current scope | None |
@@ -362,18 +362,23 @@ establish usability or live acceptance of the rebuild.
 M0..M7 checklists, scenario budgets, storage rules and rollback procedure.
 ADR-0055 and the Required Specifications bridge govern approved amendments.
 The roadmap owns execution order and lifecycle. M0.1 is registration work,
-not a completed product Task. All members start Planned, with no active Task.
+not a completed product Task. E15-T1 is Completed; subsequent members remain Planned.
 
-Tags, commits, app installation, Serve changes, real-gateway use and live
-cutover require the dossier's separate approval at the time of the operation.
-E15-T1 may prepare scripts and isolated fixtures before those approvals;
-its live preservation and backup outputs remain incomplete until authorized.
+Tags, app installation, Serve changes, real-gateway use and live cutover
+require the dossier's separate approval at the time of the operation.
+The approved Epic envelope delegates normal Task and owned correction commits;
+final closeout and its documentation transition retain Master's final acceptance.
+Master separately approved E15-T1's legacy tag, app preservation, paired
+backup and provider-disabled scratch drill. Those scoped outputs are verified;
+Independent Review confirmed the corrected candidate with all applicable criteria
+met and no remaining findings. The ordinary T1 completion commit records this
+checkpoint; the live drill establishes data restoration only.
 Section 3.3's network and executable-admission amendments remain pending until
 confirmed for E15-T8 and E15-T14 respectively.
 
 | Task | Phase | Status | Predecessors | Owned result and verification |
 | --- | --- | --- | --- | --- |
-| E15-T1 | Post-release | Planned | E2-T3 | Preserve legacy app and launch identity; add backup with carrier manifest and scratch restore drill (M0.2..M0.4); no provider-state restoration during rollback |
+| E15-T1 | Post-release | Completed | E2-T3 | Preserve legacy app and launch identity; add backup with carrier manifest and scratch restore drill (M0.2..M0.4); no provider-state restoration during rollback |
 | E15-T2 | Post-release | Planned | E15-T1 | Isolated Gul-dev data/port guard and bounded redacted logging (M0.5); refuse production data and preserve live processes |
 | E15-T3 | Post-release | Planned | E15-T2 | Gateway retry/cooldown, assembly after failed handshake, bounded probes and per-session rate limits; missing-root and orphan handling (M1.1) |
 | E15-T4 | Post-release | Planned | E15-T3 | Per-session engine reads/events, newest-first cache, migration 13 with backup and v12 golden fixture, generated v2 reads/watch/originals and minimal read UI (M1.2, M1.7; read portions of M1.4/M1.5) |

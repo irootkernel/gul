@@ -133,6 +133,76 @@ so it pins the new leaf; refresh browser connections and requalify any deploymen
 certificate configuration separately. This procedure does not install system
 trust or alter Tailscale configuration.
 
+## Paired backup and scratch data restoration
+
+Obtain approval for the exact live sources and destination before running a
+backup. Keep Gul and the provider idle for the whole copy. Create a private
+`~/Backups/gul` directory with mode `0700`, then use explicit absolute paths:
+
+```sh
+scripts/backup-gul.sh backup \
+  --data-directory "$HOME/Library/Application Support/Gul" \
+  --provider-home "$HOME" \
+  --workspace-root /absolute/path/to/workspace \
+  --destination "$HOME/Backups/gul"
+```
+
+Repeat `--workspace-root` for every workspace represented by the installation.
+The command prints its new timestamped package path. Provider and workspace
+source directories must belong to the current user and must not be writable
+by another user; `0755` sources are copied without changing their permissions.
+The Gul source, backup parent and scratch parent require `0700`.
+Every source carrier must belong to the current user with mode `0600`; the
+helper rejects unsafe carriers before copying and never repairs their permissions.
+The helper requires Python 3.10 or newer and native `/usr/bin/sqlite3`.
+All output directories are `0700` and
+files are `0600`. It copies SQLite files and WAL into private temporary files
+before running `.backup`; the live databases never pass through Gul's `Open`
+or a SQLite connection. SQLite subprocesses use a private HOME/configuration
+environment and an empty initialization file, so user startup SQL cannot open
+another database. An idle-window content/identity check spans all sources,
+including the contents of every regular file and SQLite SHM files.
+Changed sources, unsafe entries or failed integrity checks reject and remove
+only the package created by that invocation. Sockets, SQLite sidecars and Gul's
+`core.json`/`core.lock` are omitted from the finished package.
+Every SQLite-format file in Gul, provider or workspace data becomes a standalone
+logical snapshot. Its journal mode and byte layout can differ from the source.
+The Gul source and a verified package must contain a regular `gul.sqlite` with
+the SQLite header. A missing or damaged header fails backup, verification and
+restoration; the required database always passes through the snapshot integrity
+check during backup and restoration.
+The snapshot uses a fixed private filename, then copies to the original leaf
+name. It has no fixed time limit; interrupting it removes its owned partial output.
+
+The package contains Gul data, the provider HOME's `.dolgorae/` subtree and each
+workspace's `.dolgorae/` subtree, a carrier ID/hash/mode/owner manifest, a
+regular-file manifest and its checksum. Empty directories are copied but their
+membership is not sealed by the file manifest.
+Provider copies are for disaster recovery only. Treat the entire package as
+secret data. Its checksums detect accidental changes; they cannot authenticate
+a package replaced by someone with access to it.
+Keep package ownership and modes intact during transport, and verify it as the
+original user. Cross-user or mode-stripping transfers are not supported by this
+helper. Run the repository script directly; file-symlink invocation is refused.
+
+```sh
+scripts/backup-gul.sh verify --backup /absolute/path/to/package
+scripts/backup-gul.sh restore-data \
+  --backup /absolute/path/to/package \
+  --destination /absolute/path/to/private-scratch/restored-gul
+```
+
+The scratch parent must exist with mode `0700`. Restoration creates a new
+directory, refuses existing or overlapping destinations and restores only Gul
+data. It revalidates the package after copying before reporting success; failure
+removes only its newly created restoration directory. It never restores provider
+HOME, workspace state or carriers. Run the
+preserved legacy build with an explicit scratch data directory, separate port
+and nonexistent absolute `--dolgorae-executable` path to disable the provider.
+Verify both original sessions through that build and compare the carrier
+manifest without launching the real gateway. Fixture checks alone do not
+complete this installed-data drill.
+
 ## Isolated assembled verification
 
 The E14 acceptance driver is a development fixture. Run the commands in

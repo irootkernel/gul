@@ -21,7 +21,7 @@ fi
 # shellcheck disable=SC1090
 . "$manifest"
 
-required_keys='GUL_GO_VERSION GUL_WAILS_MIN_VERSION GUL_WAILS_GO_VERSION GUL_NODE_MIN_VERSION GUL_BUN_MIN_VERSION GUL_TYPESCRIPT_VERSION GUL_REACT_VERSION GUL_REACT_DOM_VERSION GUL_REACT_TYPES_VERSION GUL_REACT_DOM_TYPES_VERSION GUL_BUN_TYPES_VERSION GUL_BUF_MIN_VERSION GUL_PROTOC_MIN_VERSION GUL_PROTOC_GEN_GO_VERSION GUL_PROTOC_GEN_CONNECT_GO_VERSION GUL_PROTOBUF_GO_VERSION GUL_CONNECT_GO_VERSION GUL_CONNECT_ES_VERSION GUL_CONNECT_WEB_VERSION GUL_PROTOBUF_ES_VERSION GUL_PROTOC_GEN_ES_VERSION GUL_MODERNC_SQLITE_VERSION GUL_GIT_MIN_VERSION GUL_MACOS_MIN_VERSION GUL_TARGET_ARCH'
+required_keys='GUL_PYTHON_MIN_VERSION GUL_GO_VERSION GUL_WAILS_MIN_VERSION GUL_WAILS_GO_VERSION GUL_NODE_MIN_VERSION GUL_BUN_MIN_VERSION GUL_TYPESCRIPT_VERSION GUL_REACT_VERSION GUL_REACT_DOM_VERSION GUL_REACT_TYPES_VERSION GUL_REACT_DOM_TYPES_VERSION GUL_BUN_TYPES_VERSION GUL_BUF_MIN_VERSION GUL_PROTOC_MIN_VERSION GUL_PROTOC_GEN_GO_VERSION GUL_PROTOC_GEN_CONNECT_GO_VERSION GUL_PROTOBUF_GO_VERSION GUL_CONNECT_GO_VERSION GUL_CONNECT_ES_VERSION GUL_CONNECT_WEB_VERSION GUL_PROTOBUF_ES_VERSION GUL_PROTOC_GEN_ES_VERSION GUL_MODERNC_SQLITE_VERSION GUL_GIT_MIN_VERSION GUL_MACOS_MIN_VERSION GUL_TARGET_ARCH'
 for key in $required_keys; do
   eval "value=\${$key-}"
   if [ -z "$value" ]; then
@@ -34,8 +34,8 @@ if [ "${1-}" = "--manifest-only" ]; then
   printf 'OK manifest: %s\n' "$manifest"
   exit 0
 fi
-if [ "${1-}" != "" ] && [ "${1-}" != "--go-only" ] && [ "${1-}" != "--bun-only" ] && [ "${1-}" != "--api-only" ] && [ "${1-}" != "--version-at-least" ]; then
-  printf 'usage: %s [--manifest-only|--go-only|--bun-only|--api-only|--version-at-least <actual> <minimum>]\n' "$0" >&2
+if [ "${1-}" != "" ] && [ "${1-}" != "--go-only" ] && [ "${1-}" != "--bun-only" ] && [ "${1-}" != "--api-only" ] && [ "${1-}" != "--backup-only" ] && [ "${1-}" != "--version-at-least" ]; then
+  printf 'usage: %s [--manifest-only|--go-only|--bun-only|--api-only|--backup-only|--version-at-least <actual> <minimum>]\n' "$0" >&2
   exit 2
 fi
 
@@ -183,6 +183,24 @@ check_exact() {
   fi
 }
 
+check_backup() {
+  check_minimum Python "$GUL_PYTHON_MIN_VERSION" python3 --version
+  if [ -x /usr/bin/sqlite3 ]; then
+    pass "native /usr/bin/sqlite3 available"
+  else
+    fail "backup: native /usr/bin/sqlite3 is required"
+  fi
+}
+
+if [ "${1-}" = "--backup-only" ]; then
+  check_backup
+  if [ "$failures" -ne 0 ]; then
+    printf 'toolchain check failed: %s issue(s)\n' "$failures" >&2
+    exit 1
+  fi
+  exit 0
+fi
+
 if [ "${1-}" = "--go-only" ]; then
   check_exact Go "$GUL_GO_VERSION" go version
   if [ "$failures" -ne 0 ]; then
@@ -248,6 +266,7 @@ check_minimum Node "$GUL_NODE_MIN_VERSION" node --version
 check_minimum Bun "$GUL_BUN_MIN_VERSION" bun --version
 check_minimum Buf "$GUL_BUF_MIN_VERSION" buf --version
 check_minimum protoc "$GUL_PROTOC_MIN_VERSION" protoc --version
+check_backup
 
 git_line=$(command_output git --version)
 if [ $? -ne 0 ]; then

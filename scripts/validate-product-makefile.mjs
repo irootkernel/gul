@@ -37,6 +37,8 @@ export function validateProductMakefile(source) {
     }
   }
   const testUnit = readRecipe(source, "test-unit");
+  if (!testUnit.includes("@python3 scripts/test-backup-gul.py")) throw new Error("test-unit must retain paired backup safety checks");
+  if (!testUnit.includes("@./scripts/toolchain-check.sh --backup-only")) throw new Error("test-unit must retain backup prerequisites");
   if (!testUnit.includes("@bun run typecheck")) throw new Error("test-unit must retain frontend typechecking");
   if (!testUnit.includes("@bun run test")) throw new Error("test-unit must use the package-owned frontend test command");
   if (!testUnit.includes("@GOTOOLCHAIN=local go test -race ./...")) throw new Error("test-unit must retain race-enabled product Go tests");

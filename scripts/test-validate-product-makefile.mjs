@@ -10,6 +10,8 @@ const contractCheck = fs.readFileSync(path.join(sourceRoot, "contract/check.sh")
 
 assert.doesNotThrow(() => validateProductMakefile(current));
 for (const [name, mutate, pattern] of [
+  ["test-unit drops backup safety", source => source.replace("\t@python3 scripts/test-backup-gul.py\n", ""), /paired backup safety checks/],
+  ["test-unit drops backup prerequisites", source => source.replaceAll("\t@./scripts/toolchain-check.sh --backup-only\n", ""), /backup prerequisites/],
   ["generation skips package validation", source => source.replace("\t@node scripts/validate-product-package.mjs\n", ""), /generate-frontend recipe drifted/],
   ["drift check skips the builder", source => source.replace("\t@bun frontend\/scripts\/check-bundle.mjs", "\t@true"), /frontend-check recipe drifted/],
   ["test-unit bypasses the package command", source => source.replace("\t@bun run test", "\t@bun test frontend"), /package-owned frontend test/],

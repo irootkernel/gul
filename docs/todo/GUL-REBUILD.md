@@ -3,9 +3,9 @@
 | Field | Value |
 | --- | --- |
 | Role | Implementation dossier for registered roadmap Epic E15 |
-| Status | Approved by Master on 2026-10-09; E15-T1..T20 registered. M0.1 is complete; product implementation has not started. |
+| Status | Approved by Master on 2026-10-09; Epic execution authorized. E15-T1 is Completed after M0.2..M0.4 verification and corrected-target Independent Review; the ordinary completion commit records this checkpoint. |
 | Authority | Design and acceptance reference under ADR-0055 and the Required Specifications bridge. The roadmap owns IDs, order, status and activation. Current lifecycle authorities remain through final E15 audit/closeout. |
-| Next task | E15-T1, as recorded in [the roadmap](../roadmap.md#e15-rebuild-gul-for-everyday-remote-use) |
+| Next task | E15-T2, as recorded in [the roadmap](../roadmap.md#e15-rebuild-gul-for-everyday-remote-use) |
 
 At diagnosis, every first-release Epic except E9 was marked Completed. Master
 then approved moving E9 qualification into E15; E9 is now Retired. Hands-on
@@ -30,9 +30,23 @@ Every implementation session follows the same loop:
    and source-of-truth evidence before claiming Task completion, and report
    the result and any skipped checks to Master.
 
-Commits, tags, app installation, Tailscale Serve changes, use of the real
-Dolgorae gateway and the live-installation cutover each need Master's explicit
-approval at the time they happen.
+Master selected three-reviewer `independent-review` in place of Mulgae for the
+remaining E15 checkpoints. Preserve existing assessments, findings and budgets;
+the route change grants no waiver and does not reset an assessment ordinal.
+
+The approved Epic execution envelope delegates acceptance and one completion
+commit per Task, plus one commit per verified owned correction group within
+the workflow's remediation budget. These grants override the original
+operation-time approval requirement for those commits only. Final Epic
+acceptance remains Master's decision. After the closeout commit and verified
+Podway terminal disposition, one additional documentation/tool-authority
+transition commit is allowed for the exact preverified candidate accepted by
+Master at final closeout. Current authorities remain until then.
+
+Tags, app installation, Tailscale Serve changes, use of the real Dolgorae
+gateway and the live-installation cutover each still need Master's explicit
+approval at the time they happen. Live-data backup and restoration also
+retain the approval boundary below.
 
 Protect the live installation:
 
@@ -875,13 +889,16 @@ or early cutover does not complete the Epic or authorize publication.
 - [x] M0.1 Add the minimal source-of-truth bridge (Section 5.4): the note in
   `required-specs.md`, the ADR and the roadmap changes. `bash
   scripts/check-sot.sh` and `node scripts/test-sot.mjs` pass.
-- [ ] M0.2 Preserve the legacy app.
+- [x] M0.2 Preserve the legacy app.
   - Tag `legacy/pre-rebuild`.
   - Copy the running bundle to `~/Applications/Gul-legacy.app`.
   - Record its sha256 and launch flags.
-- [ ] M0.3 Add `scripts/backup-gul.sh` with the carrier manifest (Section 7)
+  - At preservation no original process was running. The observed installed
+    bundle was copied; launch inputs were reconstructed from saved metadata,
+    with that provenance recorded rather than claimed as an observed argv.
+- [x] M0.3 Add `scripts/backup-gul.sh` with the carrier manifest (Section 7)
   and take the first backup.
-- [ ] M0.4 Run a restore drill on a scratch copy with the legacy build and the
+- [x] M0.4 Run a restore drill on a scratch copy with the legacy build and the
   provider disabled. Both sessions must be listed and the carrier manifest
   must match. This drill proves data restoration only.
 - [ ] M0.5 Add the development guard (`Gul-dev`, port 17424, production
@@ -1094,13 +1111,18 @@ Exit criteria:
 `scripts/backup-gul.sh` runs with `umask 077` and writes to
 `~/Backups/gul/<timestamp>/`. It captures:
 
-- Gul's database, taken with `sqlite3 ".backup"`. It never goes through Gul's
-  `Open`, which rewrites attempt states.
+- Gul's database, taken with native `sqlite3 ".backup"` from a private raw
+  copy of the DB and WAL. SQLite opens only that copy, so it cannot create
+  sidecars in the live source. It never goes through Gul's `Open`, which
+  rewrites attempt states. All paired sources must remain idle throughout
+  copying; any detected content or identity change rejects the package.
 - The rest of the data directory, without `core.json` and `core.lock`.
 - Gul's carrier directory, `~/.dolgorae/controller-carriers/gul/`.
 - A carrier manifest listing each carrier's ID, SHA-256, mode and owner.
 - Each workspace's `.dolgorae/`.
-- A full copy of `~/.dolgorae`, kept for disaster recovery only.
+- A copy of all `~/.dolgorae` data, kept for disaster recovery only. SQLite
+  files are consolidated logical snapshots; sockets and their SQLite sidecars
+  are omitted, as in the Gul data snapshot.
 - A SHA-256 manifest of the backup.
 
 ### Carrier rule
@@ -1232,7 +1254,7 @@ scenario suite. M7 consolidates the checks into the targets below.
 - The cutover and rollback rehearsal (M3.2) runs under an isolated HOME with
   the real Dolgorae binary before the live cutover.
 - Device checks on Master's iPhone and desktop at M2, M3, M6 and M7.
-- Mulgae review at the M1, M3, M6 and M7 exits, and for diffs touching
+- Independent Review at the M1, M3, M6 and M7 exits, and for diffs touching
   auth, controller, files, gateway, host, deployment or push.
 
 ## 9. Risks and deferrals
@@ -1249,7 +1271,7 @@ scenario suite. M7 consolidates the checks into the targets below.
 | Relaxed version pins | The contract gates stay; strict-hash mode stays available |
 | Provider stuck in SETTLING (E2-FB-013) | Show the state honestly |
 | One-way engine switch per data directory | Backup, the isolated real-provider rehearsal, and a rollback that restores only Gul-owned data |
-| Safety lost during the rewrite | Every kept invariant names a guard test; Mulgae security review in M1 |
+| Safety lost during the rewrite | Every kept invariant names a guard test; Independent Review covers security in M1 |
 
 Deferred:
 
@@ -1271,3 +1293,6 @@ Deferred:
 | 2026-10-09 | Review revision | Applied the external review: same-key replay instead of text correlation; storage classes; a minimal source-of-truth bridge, with consolidation moved to M7; rollback limited to Gul-owned data with a carrier manifest; vertical-slice milestone order | Facts checked in Dolgorae `src/turn.rs`, `scripts/check-sot.mjs` and `internal/controller/store.go`; source-of-truth checks pass | M0.1 |
 | 2026-10-09 | Review revision 2 | Extended the M0.1 bridge to the invariant changes and to every conflicting requirement (REQ-REC-007, 011; REQ-DATA-004; REQ-PROJ-005, 009; REQ-DIRECT-004, 006, 011; REQ-WRITER-001, 002, 008; REQ-RUNTIME-018; REQ-API-009..011; REQ-QA-003, 006; pending REQ-RUNTIME-003, 008 and REQ-CONSUMER-003). Moved Close, S7 and S9 into M1; scheduled Controller adoption (M5.6); fixed the deletion timing, migration and draft-retention contradictions; aligned idle polling with REQ-PROJ-013 | Active requirements swept from `required-specs.md`; the schema refusal checked in `internal/storage/sqlite.go`; source-of-truth checks pass | M0.1 |
 | 2026-10-09 | E15 registration (M0.1) | Registered E15-T1..T20 and their permanent IDs; retired E9 and moved its qualification owners to T18/T19/T20; added ADR-0055 and the five-document bridge; mapped M0..M7 and S1..S10; retained workflow authorities through final audit/closeout | SOT structure and immutable identity checks pass; validator Git/first-adoption/source-export fixtures and 48 negative cases pass. Registration only; no product or live-data changes. | E15-T1 |
+| 2026-10-09 | E15-T1 preparation (M0.2..M0.4) | Started approved Epic execution; added paired backup, private carrier/file manifests and Gul-only scratch restoration; recorded delegated Task/correction commits and the final transition exception | Ten isolated behavioral checks and serial `make test` pass. Live preservation, first backup, original-session restore drill and Mulgae review remain pending; no completion commit. | E15-T1 remains In Progress |
+| 2026-10-09 | E15-T1 preservation and drill (M0.2..M0.4) | Master separately approved the live operations; preserved the exact legacy bundle and tagged the source baseline; took a paired backup and restored only Gul data into scratch with provider disabled | Eleven isolated checks pass. Native legacy screenshot and accessibility tree show both original sessions. Four carrier records match; all original source signatures remain unchanged. Legacy source build passes. Review and completion commit remain pending. | E15-T1 In Review |
+| 2026-10-09 | E15-T1 completion (M0.2..M0.4) | Corrected backup failure paths and synchronized the approved review-route amendment; accepted the exact Task candidate under the Epic delegation | 27 isolated behavioral checks and mandatory serial `make test` pass. Three-reviewer remediation confirmation resolves the frozen findings; all scoped criteria met. Current-helper data restoration preserves both original IDs and schema 12; preceding native presentation proof is retained for the unchanged successful copy path. No real provider Turn or cutover qualification. | E15-T1 Completed; next E15-T2 |

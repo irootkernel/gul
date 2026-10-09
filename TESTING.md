@@ -1,5 +1,22 @@
 # Testing and developer commands
 
+`python3 scripts/test-backup-gul.py`, included in `make test-unit`, checks
+E15-T1 backup and scratch restoration with isolated synthetic SQLite/provider
+fixtures. It covers open and closed WAL databases, WAL without SHM, source
+preservation, pending-attempt preservation, carrier manifests, private modes,
+corruption, symlinks, sockets, source changes, control-character database names,
+private-directory refusal, SQLite startup-file isolation, ordinary `*-shm`
+file changes, package changes during restoration, a missing or damaged required
+Gul database, missing fixture-parent preparation and failure cleanup. These checks
+do not establish restoration of the installed app's two original sessions.
+The backup helper requires Python 3.10 or newer and native `/usr/bin/sqlite3`.
+`toolchain/versions.env` owns the Python minimum; `toolchain-check.sh --backup-only`
+checks both prerequisites before `test-prepare` and `test-unit`.
+Backup fixtures use a unique directory under `/Volumes/RootKernel/tmp` when
+that volume is mounted and writable, otherwise the system temporary directory.
+They create the mounted volume's `tmp` parent if it is missing and retain it.
+They remove only their own fixtures.
+
 The E2-T0 opt-in release gate is
 `GUL_E2_DOLGORAE_ARCHIVE=/absolute/path/to/published/archive.tar.gz GUL_E2_DOLGORAE_EXECUTABLE=/absolute/path/to/published/dolgorae GOTOOLCHAIN=local go test -race -count=1 -v ./test/provider`.
 It requires the published archive and pinned darwin/arm64 executable digests,

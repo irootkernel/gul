@@ -85,6 +85,7 @@ write_command bun "$GUL_BUN_MIN_VERSION"
 write_command buf 1.69.0
 write_command protoc "libprotoc $GUL_PROTOC_MIN_VERSION"
 write_command git "git version $GUL_GIT_MIN_VERSION"
+write_command python3 "Python $GUL_PYTHON_MIN_VERSION"
 
 write_unavailable_command go
 if PATH="$fixture_dir:/usr/bin:/bin" "$checker" >"$fixture_dir/out" 2>"$fixture_dir/err"; then
@@ -170,6 +171,7 @@ write_command node "v$GUL_NODE_MIN_VERSION"
 write_command buf 1.69.0
 write_command protoc "libprotoc $GUL_PROTOC_MIN_VERSION"
 write_command git "git version $GUL_GIT_MIN_VERSION"
+write_command python3 "Python $GUL_PYTHON_MIN_VERSION"
 
 write_command git 'git version 2.38.9'
 if PATH="$fixture_dir:/usr/bin:/bin" "$checker" >"$fixture_dir/out" 2>"$fixture_dir/err"; then
@@ -192,6 +194,7 @@ if ! grep -q "missing command 'git'" "$fixture_dir/err"; then
   exit 1
 fi
 write_command git "git version $GUL_GIT_MIN_VERSION"
+write_command python3 "Python $GUL_PYTHON_MIN_VERSION"
 
 write_command bun 99.0.0
 PATH="$fixture_dir:/usr/bin:/bin" "$checker" >/dev/null
@@ -650,5 +653,18 @@ if ! grep -q "missing command 'wails3'" "$fixture_dir/err"; then
   cat "$fixture_dir/err" >&2
   exit 1
 fi
+
+write_unavailable_command python3
+if PATH="$fixture_dir:/usr/bin:/bin" "$checker" --backup-only >"$fixture_dir/out" 2>"$fixture_dir/err"; then
+  printf 'ERROR backup accepted missing Python\n' >&2
+  exit 1
+fi
+write_command python3 "Python 3.9.9"
+if PATH="$fixture_dir:/usr/bin:/bin" "$checker" --backup-only >"$fixture_dir/out" 2>"$fixture_dir/err"; then
+  printf 'ERROR backup accepted unsupported Python\n' >&2
+  exit 1
+fi
+write_command python3 "Python $GUL_PYTHON_MIN_VERSION"
+PATH="$fixture_dir:/usr/bin:/bin" "$checker" --backup-only >/dev/null
 
 printf 'toolchain checker fixtures passed\n'

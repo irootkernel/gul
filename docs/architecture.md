@@ -1174,10 +1174,13 @@ The serial command facade is `toolchain-check`, `generate-contract`, `contract-c
 
 ## 19. Current snapshot
 
-**E15 registration (2026-10-09):** E15 is `Planned`; E15-T1..T20 are Planned,
-E9 is Retired, no Task is active and E15-T1 is next. M0.1 registers the rebuild
-and synchronizes authorities only. The rebuild engine, UI, migrations and
-new test suite have not been implemented. Earlier completion records below
+**E15 execution (2026-10-09):** E15 is `In Progress`; E15-T1 is `Completed`,
+and E15-T2..T20 remain Planned. E9 is Retired. M0.1 registers the
+rebuild and synchronizes authorities. T1 adds paired backup and Gul-only scratch
+restoration; legacy preservation and the provider-disabled installed-data drill
+have coordinator evidence. Independent Review confirmed the corrected backup
+candidate with every scoped criterion met; the completion commit records T1.
+The rebuild engine, UI and migrations have not been implemented. Earlier records below
 remain scoped evidence for the legacy application.
 
 

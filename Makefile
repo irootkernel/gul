@@ -34,6 +34,7 @@ api-check:
 	@node contract/port/generate-errors.mjs check
 
 test-prepare:
+	@./scripts/toolchain-check.sh --backup-only
 	@./scripts/toolchain-check.sh --manifest-only
 	@./scripts/toolchain-check.sh --go-only
 	@./scripts/toolchain-check.sh --bun-only
@@ -51,7 +52,9 @@ test-prepare:
 	@cd contract && bun install --frozen-lockfile --ignore-scripts
 
 test-unit:
+	@./scripts/toolchain-check.sh --backup-only
 	@./scripts/toolchain-check.sh --go-only
+	@python3 scripts/test-backup-gul.py
 	@node contract/scripts/test-release-policy.mjs
 	@node scripts/test-validate-product-go-manifest.mjs
 	@node scripts/test-validate-product-package.mjs

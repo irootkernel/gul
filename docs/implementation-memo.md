@@ -2713,3 +2713,152 @@ the shared dossier is removed; the dossier remains for E9. Release notes are not
 enrolled. No promoted evidence, Low settlement or hardening deferral applies.
 This closeout changes documentation and lifecycle records only. Installation,
 push, release and live execution require their own authority.
+
+### E15-T1 preservation preparation (2026-10-09)
+
+Master approved execution of the E15 Epic plan from baseline
+`9478b4bcbf25ceebf710f0e62d9e4fcb398a31fc`. The envelope delegates acceptance
+and one completion commit per Task, and one commit per verified owned
+correction group within the workflow's remediation budget. Final Epic
+acceptance remains with Master. One additional, preverified documentation/tool
+transition commit follows the accepted closeout commit and verified Podway
+terminal disposition. Tagging, live data, app installation, real gateway,
+Serve and cutover retain their separate approval boundaries. The dossier
+records these exceptions; no Task completion grant has been consumed.
+
+E15-T1 is In Progress. `scripts/backup-gul.sh` provides paired backup,
+manifest verification and Gul-only restoration into a new scratch directory.
+The helper copies raw SQLite DB/WAL files before invoking native `.backup`
+on the private copy. It never opens live data through Gul storage or SQLite.
+The resulting standalone databases preserve pending attempts. Copies of the
+provider HOME's `.dolgorae/` and each workspace's `.dolgorae/` subtrees are
+disaster-recovery material; `restore-data`
+does not restore them. Private modes, carrier ID/hash/mode/owner records,
+exclusive destinations and an idle-window check protect the backup boundary.
+
+Ten isolated behavioral fixtures pass, including open WAL, closed WAL and
+WAL without SHM; source bytes remain unchanged. They also exercise corruption,
+unsafe paths, sockets, source changes, cleanup of owned partial output and
+the CLI with quoted paths and redacted failures.
+Serial `make test` passes through Gaori with process exit 0; failure extraction
+is degraded. Focused SOT checks, the 48 negative SOT cases, Makefile fixtures,
+shell syntax and whitespace checks pass. These are synthetic backup checks,
+not evidence that the installed app's original sessions have been restored.
+
+At that preparation checkpoint, live preservation, the first paired backup
+and the provider-disabled legacy restore drill awaited operation-specific
+approval. No legacy tag,
+preserved installation, live/provider operation, staging, review or commit
+has been performed for T1. The task cannot complete before these outputs
+and its planned Mulgae review pass. Subsequent E15 Tasks remain Planned.
+
+### E15-T1 verified preservation and restore drill (2026-10-09)
+
+Master separately approved the exact tag, legacy-app copy, paired live backup
+and provider-disabled scratch drill. `legacy/pre-rebuild` points to source
+baseline `9478b4bcbf25ceebf710f0e62d9e4fcb398a31fc`. The preserved
+`~/Applications/Gul-legacy.app` matches the source bundle's files and modes.
+Its executable SHA-256 is
+`d0c8ea830c6f11e488ef12c6d23de54541aaf51bcb6d2fb061e4b54c727fc338`.
+The binary advertises source revision `c62705d` with modified sources; its
+exact reproducible source mapping is not claimed. The source baseline builds
+successfully with Go 1.27.1, and the preserved binary runs unchanged.
+
+No original Gul process was running at the preservation checkpoint. The
+recorded launch configuration uses the saved `terminal-conf` workspace root,
+saved creation policy `gul-trial` and last local owner origin
+`https://127.0.0.1:17423`. These inputs came from persisted metadata, not an
+observed running argv. The scratch invocation explicitly selected a new data
+directory, port `17425` and a nonexistent absolute provider executable.
+
+The first paired package under `~/Backups/gul/` verifies against manifest
+SHA-256 `7d0960b4c4ac192d5b286e6ee38fe7cbf439241b5b633bdc2a082719fb03a072`.
+It contains schema-12 Gul data, the provider HOME's `.dolgorae/` subtree and
+the saved workspace's `.dolgorae/` state and four matching private carrier records. The backup preserves one
+`outcome_unknown` and three resolved attempts. That unknown attempt remains
+unchanged; T1 does not reconcile it. The helper accepts current-user-owned
+`0755` provider/workspace sources while producing private output, and rejects
+other-user-writable sources without changing their modes. Eleven isolated
+behavioral checks cover this boundary and the earlier backup failure cases.
+Serial `make test` passes again on the preservation candidate with process
+exit 0 and degraded failure extraction. The final Python version guard passes
+the focused backup suite; SOT and whitespace checks also pass.
+
+The coordinator observed the restored native legacy window and accessibility
+tree at port `17425`: both `Session` and `Chat (recovered)` were listed with
+the expected session identities. Provider-dependent surfaces were unavailable.
+No password or authentication credential was entered or changed. Only Gul
+data was restored; provider state and carriers were not restored. The original
+paired source signatures remain identical, and the backup still verifies.
+The owned scratch window and host were stopped after observation.
+
+This is firsthand coordinator evidence for data restoration and local legacy
+presentation, not real-provider, Turn, device or cutover qualification.
+E15-T1 is In Review; its completion review and commit remain pending.
+
+The backup helper now keeps SQLite dot commands independent of source filenames.
+It snapshots under a fixed private name, checks that SQLite produced a database,
+then copies to the original leaf name. Control-character filenames preserve their
+tables and values in both backup and restoration. Carrier permissions are checked
+before copying. Python's minimum version is part of the toolchain authority,
+and the Makefile drift guard requires the backup suite and its prerequisites.
+
+Twenty-one isolated checks and serial `make test` pass on this correction, with
+process exit 0 and degraded failure extraction. A fresh paired package verifies
+against manifest SHA-256
+`31a764d81f45f416c0dd63d6a78dfebb904a6c75df70657618c9bea4bc05ae68`.
+Its Gul-only restoration retains schema 12, both exact original session IDs,
+one `outcome_unknown` attempt and three resolved attempts. The four carrier
+records, original source signatures and preserved executable remain unchanged.
+The native window observation above predates this correction; the repeated
+restoration was checked through its owned SQLite copy. Native UI tooling was
+unavailable for a second window observation.
+
+The first static Mulgae assessment completed, but its reviewers could not read
+the private live artifacts and left preservation and installed-data restoration
+unverified. At that checkpoint, corrected-target assessment and an authorized
+resolution of that evidence limit were still required; tests alone did not
+resolve it.
+
+Master selected Independent Review for the remaining E15 checkpoints. Its first
+three-reviewer assessment accepted the supplied coordinator evidence for the
+scoped preservation, restoration and pre-closeout checks, and identified three
+backup safety gaps. SQLite now runs with a private HOME/configuration and an empty
+initialization file. Every regular source file, including SHM, has a content
+signature. Restoration revalidates its package before reporting success.
+All three failures were reproduced with isolated fixtures before correction;
+the expanded 24-check suite passes afterward.
+
+A fresh paired package verifies against manifest SHA-256
+`109be6214bcdb2f008de6ebacf8b9b9d6bcc4b320dc8053b76acc7d263bb6532`.
+The coordinator repeated the provider-disabled native drill on that package's
+Gul-only restoration and observed both `Session` and `Chat (recovered)` in the
+window and accessibility tree. No credentials were entered or changed. The owned
+window and host were stopped. All source contents and identities, including SHM,
+remained unchanged through this new backup/drill window, as did the preserved
+binary and four carrier records. Corrected-target Independent Review remains
+pending; T1 remains In Review with no completion commit.
+
+The next three-reviewer assessment identified two additional gaps: a missing or
+header-damaged `gul.sqlite` could bypass the snapshot check, and fixture setup
+failed when a mounted volume had no `tmp` parent. The helper now requires the
+Gul database in both its source and verified package. Fixture setup prepares the
+selected mounted-volume parent and removes only its unique child directory.
+Both failures were reproduced before correction; the 27-check suite passes
+afterward, including sealed-package rejection and preservation of neighboring
+scratch data. The last authorized assessment is restricted to confirming these
+corrections and their affected criteria. T1 remains In Review.
+The mandatory serial `make test` also passes with the corrections. The current
+helper verifies the latest paired package and restores a new Gul-only scratch
+copy with the same two original session IDs, schema 12 and attempt state counts.
+Original content/identity signatures, including SHM, and the preserved executable
+remain unchanged. Native presentation evidence is retained from the preceding
+drill; these added validation checks leave successful snapshot copying unchanged.
+
+The final authorized three-reviewer remediation confirmation resolves both
+frozen findings, reports no actionable correction regression and assesses every
+scoped criterion as met. The coordinator accepts the exact T1 candidate under
+Master's Epic delegation. The roadmap marks E15-T1 Completed at its ordinary
+completion commit and selects E15-T2 next. There is no deferred finding or
+release-note enrollment. This checkpoint establishes preservation and data
+restoration, not live-provider, device, cutover or whole-Epic acceptance.
