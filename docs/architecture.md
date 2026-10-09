@@ -5,14 +5,30 @@
 | Role | Target and Current Architecture source of truth |
 | Product | Gul |
 | Version | 0.1-dolgorae-consumer-v1 |
-| Status | Approved target rebaseline; E8 completed for authenticated host/delivery; E14 completed for assembled fake-provider acceptance; E2 completed for released-provider integration with permitted native fakes; E9 retains live/device/fault/security/deployment qualification |
-| Last updated | 2026-10-04 |
+| Status | Approved target rebaseline; E8 completed for authenticated host/delivery; E14 completed for assembled fake-provider acceptance; E2 completed for released-provider integration with permitted native fakes; E15 retains live/device/fault/security/deployment qualification |
+| Last updated | 2026-10-09 |
 
 ## 1. Purpose and change control
 
 This document translates `required-specs.md` and accepted ADRs into component, trust, data, API, event, recovery, and deployment boundaries. Required architecture is not implementation evidence. Part B remains the only Current Architecture statement.
 
 The canonical producer contract is Dolgorae `docs/specs/gul-consumer-v1.md`, ID `dolgorae.gul-consumer/v1`. E12-T1 pins immutable TASK-053 commit `21aefe5b2a8dc6fb18a58338090348b23d2f0a4a`. Its first-release profile requires 27 methods, including full timeline and two read-only aggregate queries, from a 36-method descriptor; nine descriptor methods remain unavailable to first-release Gul actions. The pre-release Go 1.27.1 toolchain rebaseline used dependency-lock SHA-256 `8f52ae66e126f37013d7842b2113fc509d21af4e4fc465cecdbeef7e21619f01` and generated-lock SHA-256 `96da1b0a5caeffac1bc9d387c4c4e4ee4159daf47e3877ed748d291be9bb5bc0`. E2-T0's current released consumer pin is recorded in Section 6.2. E12-T1's original generated-lock digest was `6284064e720e2220d6960c42faef6a4c13292ce1327f44e00388dc52b2e17d4a`. This is contract/tooling evidence only, not product runtime or live-provider acceptance. Continuation and Delete remain optional future functions.
+
+### 1.1 Approved rebuild target
+
+ADR-0055 and the Required Specifications bridge accept E15's target design in
+[GUL-REBUILD.md](todo/GUL-REBUILD.md) Sections 5.1..5.4: a Korean phone-first
+frontend, per-session actors, versioned v2 session/conversation APIs, typed
+incremental delivery and separate user-content/attempt storage. Keep the
+protected auth, Controller, FileService, host and generated provider boundaries.
+Provider revisions and idempotency remain authoritative. The two Section 3.3
+admission changes remain pending until separately confirmed.
+
+These targets supersede the listed legacy architecture decisions for E15 work.
+Part B still describes the implemented legacy application. Additive migration
+13 and the minimal read UI precede mutations and fixture acceptance. Only the
+approved cutover switches delivery; migration 14 and code removal follow later.
+The current lifecycle and workflow tools remain through E15 audit/closeout.
 
 # Part A. Target Architecture
 
@@ -937,7 +953,7 @@ loss without accepted evidence is OUTCOME_UNKNOWN. No automatic tokenless retry
 or repeated child commands follow either case. Read GetOrchestratedSession via
 the adapter, then required Run/Writer/Interaction projections; use authorized
 root recovery only when indicated. E5-T2/T3 test reconnect and fault behavior,
-E7-T2 integrates the UI, and E2/E9 supply actual released-provider proof.
+E7-T2 integrates the UI, and E2/E15 supply actual released-provider proof.
 
 ## 10. Event and reconnect architecture
 
@@ -1097,7 +1113,7 @@ against explicit fakes, then records the unverified live boundaries. E12-T2/T3
 are retained as Retired identities, replaced by E13-T1/E14-T1. Tests exercise
 actual application code, not screenshots or universal-success stubs. Fakes are
 unavailable to production dependency fallback. E2-T0 then pins the released
-v0.1.3 artifact; E2/E9 qualify real gateway, carrier, RPC, production headless
+v0.1.3 artifact; E2/E15 qualify real gateway, carrier, RPC, production headless
 assembly, multi-browser and restart/close boundaries through the same ports.
 A foundation Task never claims complete authenticated or live assembly evidence.
 
@@ -1115,9 +1131,9 @@ absence never blocks existing session, history, approval, or close flows.
 
 ## 16. Test architecture
 
-The first-release integration matrix covers the 27-method consumer profile: protocol-zero handshake; workspace bootstrap and global Profile reads; authoritative Run and Session observations; exact StartRun replay; process-local SubmitTurn retry without history-based resend; complete Timeline and original prompt history; public result discovery then verified artifact reads; sequential input and current Interaction replies; whole-session close and retained-intent recovery; independent revisions, event cursors, reconnect and slow consumers; typed secret-safe errors; and no production fake/CLI fallback. E13-T1 verifies the provider scenario harness independently; E14-T1 executes assembled authenticated core/browser flows with those explicit fakes. E2/E9 verify the real released provider. Delete, continuation and same-principal successor tests are deferred, not hidden first-release gates. Historical 2026-08-19 cases apply only when consistent with this scope.
+The first-release integration matrix covers the 27-method consumer profile: protocol-zero handshake; workspace bootstrap and global Profile reads; authoritative Run and Session observations; exact StartRun replay; process-local SubmitTurn retry without history-based resend; complete Timeline and original prompt history; public result discovery then verified artifact reads; sequential input and current Interaction replies; whole-session close and retained-intent recovery; independent revisions, event cursors, reconnect and slow consumers; typed secret-safe errors; and no production fake/CLI fallback. E13-T1 verifies the provider scenario harness independently; E14-T1 executes assembled authenticated core/browser flows with those explicit fakes. E2/E15 verify the real released provider. Delete, continuation and same-principal successor tests are deferred, not hidden first-release gates. Historical 2026-08-19 cases apply only when consistent with this scope.
 
-Supporting suites include deterministic domain/action-matrix/error-mapping/serialization tests; SQLite migration, operation-attempt, checkpoint, timeline-cache, and delivery replay tests; generated fake gRPC server fixtures; exact closed-schema Machine CLI conformance; socket ownership/symlink/collision/process tests; compatibility and optional-field policy fixtures; Controller and protected-input canaries; and manual Wails/macOS/Tailscale/launchd qualification. Real Dolgorae smoke tests remain opt-in. E2-T0 pins the compatible published release; E2 qualifies its released-provider integration with permitted native fakes, while E9 owns live runtime, fault/security, device and deployment qualification.
+Supporting suites include deterministic domain/action-matrix/error-mapping/serialization tests; SQLite migration, operation-attempt, checkpoint, timeline-cache, and delivery replay tests; generated fake gRPC server fixtures; exact closed-schema Machine CLI conformance; socket ownership/symlink/collision/process tests; compatibility and optional-field policy fixtures; Controller and protected-input canaries; and manual Wails/macOS/Tailscale/launchd qualification. Real Dolgorae smoke tests remain opt-in. E2-T0 pins the compatible published release; E2 qualifies its released-provider integration with permitted native fakes, while E15 owns live runtime, fault/security, device and deployment qualification.
 
 No test requires Gul to parse raw App Server events or own runtime state.
 
@@ -1158,11 +1174,18 @@ The serial command facade is `toolchain-check`, `generate-contract`, `contract-c
 
 ## 19. Current snapshot
 
+**E15 registration (2026-10-09):** E15 is `Planned`; E15-T1..T20 are Planned,
+E9 is Retired, no Task is active and E15-T1 is next. M0.1 registers the rebuild
+and synchronizes authorities only. The rebuild engine, UI, migrations and
+new test suite have not been implemented. Earlier completion records below
+remain scoped evidence for the legacy application.
+
+
 **Snapshot date:** 2026-10-04 (E2 epic closeout)
 
-**Roadmap point:** E0 is `Completed`, E12 is `Completed`, E1 is `Completed`, and E13 is `Completed`; E1-T1 is `Completed` and E1-T2/T3/T4/T5 are `Completed`. E3 and E3-T1/T2/T3/T4 are `Completed`. E4 and E4-T1/T2/T3/T5 are `Completed`. E4-T4 remains Deferred outside its epic. E5 and E5-T1/T2/T3 are `Completed`. E6 and E6-T1/T2/T3 are `Completed`. E7 and E7-T1/T2/T3 are `Completed`. E8 is `Completed`; E8-T1/T2/T3 are `Completed`. Former E12-T2/T3 remain Retired. E14-T1 and E14 are Completed for the assembled fake-provider scope. E2-T0 is Completed for released contract qualification; E2-T1 is Completed after lifecycle-boundary and host-loss local-list correction verification and independent review; E2-T2 is Completed for protected carriers and verified adoption; E2-T3 is Completed for published v0.1.3 admission and ordinary authenticated host acceptance with permitted native fakes. E2 is Completed after the audit of the committed E2 target and independent native review. Live execution, broader provider/Worker faults and device/deployment qualification remain E9-owned.
+**Roadmap point:** E0 is `Completed`, E12 is `Completed`, E1 is `Completed`, and E13 is `Completed`; E1-T1 is `Completed` and E1-T2/T3/T4/T5 are `Completed`. E3 and E3-T1/T2/T3/T4 are `Completed`. E4 and E4-T1/T2/T3/T5 are `Completed`. E4-T4 remains Deferred outside its epic. E5 and E5-T1/T2/T3 are `Completed`. E6 and E6-T1/T2/T3 are `Completed`. E7 and E7-T1/T2/T3 are `Completed`. E8 is `Completed`; E8-T1/T2/T3 are `Completed`. Former E12-T2/T3 remain Retired. E14-T1 and E14 are Completed for the assembled fake-provider scope. E2-T0 is Completed for released contract qualification; E2-T1 is Completed after lifecycle-boundary and host-loss local-list correction verification and independent review; E2-T2 is Completed for protected carriers and verified adoption; E2-T3 is Completed for published v0.1.3 admission and ordinary authenticated host acceptance with permitted native fakes. E2 is Completed after the audit of the committed E2 target and independent native review. Live execution, broader provider/Worker faults and device/deployment qualification remain E15-owned.
 
-**Maturity:** delivery-independent Go core, shared React bundle, authenticated Gul API mounted by the E8-T3 host, typed provider ports and explicit scenario harness, host-opened Gul SQLite repositories with fake-scoped runtime attachment, local presentation and passive session reads, and a Wails shell foundation. E4 adds typed observation, Interaction cards, action eligibility and bounded history/result/artifact reads. E5 adds whole-session close, reconnect convergence and operation-specific recovery against fakes. E6 adds verified-root local FileService inspection, bounded previews, refresh, watcher and Git review through component-tested typed APIs mounted by E8-T3. E7-T1 adds three responsive panes, workspace/session navigation and read-only FileService presentation through injected typed clients. E7-T2 adds provider-projected activity, prioritized Interaction cards, conversation and accepted-user Prompt History, and guarded whole-session close to that injected-client view. E7-T3 adds composition-safe input and keyboard focus behavior to the same component scope. E8-T1 adds isolated local account setup, bounded password hashing and the injected first-run form. E8-T2 adds protected session routes and the checked auth entry within isolated delivery scope. E8-T3 accepts the shared authenticated host, verified native attachment, isolated deployment fixtures and installed PWA delivery. E14-T1 adds checked adapter assembly and real authenticated browser/native acceptance with explicit fakes. E2-T1 supplies published gateway/ordinary-host transport qualification. E2-T2 implements protected local Controller files, public-only SQLite credential metadata, per-call generated-RPC validation and provider-verified atomic adoption with checked dependent projections. E2-T3 accepts ordinary authenticated host session actions against the same published provider with permitted native fakes, including separate Primary Interrupt and retained reads after confirmed Close and host restart. E9 retains live/device/fault/security/deployment qualification.
+**Maturity:** delivery-independent Go core, shared React bundle, authenticated Gul API mounted by the E8-T3 host, typed provider ports and explicit scenario harness, host-opened Gul SQLite repositories with fake-scoped runtime attachment, local presentation and passive session reads, and a Wails shell foundation. E4 adds typed observation, Interaction cards, action eligibility and bounded history/result/artifact reads. E5 adds whole-session close, reconnect convergence and operation-specific recovery against fakes. E6 adds verified-root local FileService inspection, bounded previews, refresh, watcher and Git review through component-tested typed APIs mounted by E8-T3. E7-T1 adds three responsive panes, workspace/session navigation and read-only FileService presentation through injected typed clients. E7-T2 adds provider-projected activity, prioritized Interaction cards, conversation and accepted-user Prompt History, and guarded whole-session close to that injected-client view. E7-T3 adds composition-safe input and keyboard focus behavior to the same component scope. E8-T1 adds isolated local account setup, bounded password hashing and the injected first-run form. E8-T2 adds protected session routes and the checked auth entry within isolated delivery scope. E8-T3 accepts the shared authenticated host, verified native attachment, isolated deployment fixtures and installed PWA delivery. E14-T1 adds checked adapter assembly and real authenticated browser/native acceptance with explicit fakes. E2-T1 supplies published gateway/ordinary-host transport qualification. E2-T2 implements protected local Controller files, public-only SQLite credential metadata, per-call generated-RPC validation and provider-verified atomic adoption with checked dependent projections. E2-T3 accepts ordinary authenticated host session actions against the same published provider with permitted native fakes, including separate Primary Interrupt and retained reads after confirmed Close and host restart. E15 retains live/device/fault/security/deployment qualification.
 
 Component entries below retain the implementation and verification scope accepted when each task completed. The roadmap point and current production boundaries in Sections 19.3–19.5 describe the latest accepted state; earlier E2 qualification limits do not describe pending work after E2 closeout.
 
@@ -1329,7 +1352,7 @@ policy; only an explicit write intent sets the upstream write flag. The writer
 status component renders the backend mode in `SessionDetail`'s injected-client
 presentation. These paths are tested against explicit fakes; the ClientEvent
 handler is mounted behind shared authentication. E14-T1 accepts full
-authenticated assembly against fakes; live event-source qualification remains E2/E9.
+authenticated assembly against fakes; live event-source qualification remains E2/E15.
 E5 owns reconnect coordination and fresh aggregate convergence.
 
 `internal/interaction` provides observer summaries, Controller-authorized typed
@@ -1369,7 +1392,7 @@ through the existing Gul journal without moving provider event checkpoints.
 Read failures invalidate the visible projection rather than enabling actions.
 The shared host mounts the generated InteractionPresentation handler behind
 authentication. E7 supplies the React cards in the operator view; E14 retains
-full application acceptance, and E2/E9 own live transport qualification.
+full application acceptance, and E2/E15 own live transport qualification.
 
 `internal/history` supplies Controller-authorized conversation, prompt and public
 Specialist-result reads through the checked contract adapter. Page tokens bind
@@ -1442,7 +1465,7 @@ component displays health and snapshot freshness without deriving actions.
 `internal/recovery.Supervisor` uses an injected gateway lifecycle, clock and
 random source for the bounded restart policy. The shared E8-T3 host mounts
 product routes; provider process startup and live-provider evidence remain
-with E2/E9.
+with E2/E15.
 
 E5-T2 adds `internal/reconnect` with a checked compatibility
 probe, a process-local action gate, independent per-Run refresh and convergence,
@@ -1490,7 +1513,7 @@ Database reopen also turns unfinished Close and other pending attempts into
 observable uncertainty. The shared E8 host mounts the completed handlers with
 runtime ports unavailable by default. E8 owns
 authenticated product routes and startup assembly, E14 owns assembled application
-acceptance, and E2/E9 own live provider evidence.
+acceptance, and E2/E15 own live provider evidence.
 
 The production `internal/desktop` Wails view opens the shared HTTPS host after
 verifying its protected owner and local leaf. It serves no separate asset handler
@@ -1536,7 +1559,7 @@ Historical E0-T7 facts remain scoped to their original digests. E8-T3 supplies
 authenticated attachment and mounted product routes against one SQLite lifecycle.
 E14-T1 accepts explicit checked-port application assembly against fakes. E2
 accepts the configured released-provider assembly with permitted native fakes;
-E9 retains live, device, fault/security and deployment qualification.
+E15 retains live, device, fault/security and deployment qualification.
 
 ### 19.4 Current topology and data
 
@@ -1546,7 +1569,7 @@ One checked React bundle and shared browser/shell asset delivery exist.
 The Wails shell uses the shared authenticated HTTPS host and verified attachment; live-provider qualification remains pending.
 ConnectRPC services are declared, generated and mounted behind the shared authentication boundary; E2 accepts the configured released-provider assembly with permitted native fakes.
 Gul-only SQLite repositories are opened by the shared authenticated host; E2 released-provider acceptance with permitted native fakes is complete.
-Production commands assemble the released-provider gateway, Controller store, timeline and Artifact adapters when the configured provider passes admission. Runtime gates remain unavailable without an admitted provider. E14 uses separate explicit test injection; E9 retains live, device, fault/security and deployment qualification.
+Production commands assemble the released-provider gateway, Controller store, timeline and Artifact adapters when the configured provider passes admission. Runtime gates remain unavailable without an admitted provider. E14 uses separate explicit test injection; E15 retains live, device, fault/security and deployment qualification.
 ```
 
 ### 19.5 Security posture
@@ -1556,7 +1579,7 @@ host mounts completed feature handlers behind the shared HTTPS boundary.
 Runtime ports are unavailable by default; a configured, admitted released
 provider supplies the E2-qualified production runtime. E14-T1 accepts assembled
 fake-provider behavior, and E2 accepts released-provider behavior with permitted
-native fakes. E9 retains live, device, fault/security and deployment qualification.
+native fakes. E15 retains live, device, fault/security and deployment qualification.
 No service is installed or exposed automatically by building the repository.
 
 ## 20. Promotion format
@@ -1591,7 +1614,7 @@ remain online-only. Refresh restores only the presentation tab, then reads
 current authentication and navigation from the server.
 
 Missing runtime dependencies stay unavailable; no fake or diagnostic CLI is
-selected by production composition. E14-T1 supplies explicit checked-port assembly; released provider and actual deployment qualification remain E2/E9.
+selected by production composition. E14-T1 supplies explicit checked-port assembly; released provider and actual deployment qualification remain E2/E15.
 
 The [host operations guide](operations.md) describes commands, protected logs,
 certificate recovery and the read-only Tailscale gate. It is subordinate to the
@@ -1629,7 +1652,7 @@ control over stdin only. Browser and native checks use isolated data directories
 TLS certificates and client state. Production commands neither import these
 fixtures nor select them when dependencies fail. These checks qualify the fake
 assembly; real UDS, carrier issuance, live execution, deployment and supported
-devices remain E2/E9 boundaries.
+devices remain E2/E15 boundaries.
 
 ### E2-T3 published-provider session acceptance
 
@@ -1676,5 +1699,5 @@ the complete original T3 scope and all three corrections, with no remaining
 finding or unmet/unverified criterion. T3 Current State is accepted for this
 published-provider/native-fake scope. The audit of the committed E2 target and
 independent review also confirm the gateway/carrier/action integration seams.
-E9 retains live Codex, broader provider/Worker faults, security, devices and
+E15 retains live Codex, broader provider/Worker faults, security, devices and
 deployment qualification.

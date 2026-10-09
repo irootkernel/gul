@@ -179,12 +179,51 @@ expectFailure('next header misses first eligible task', root => {
     .replace(/^\| Next \|[^\n]+$/m, '| Next | E0-T1 |'));
 }, /Next header must identify first eligible Task E[0-9]+-T[0-9]+/);
 
-expectFailure('pending Epic loses shared dossier', root => {
+expectFailure('pending rebuild Epic loses dossier', root => {
   write(root, 'docs/roadmap.md', text => text.replace(
-    /^(\| E[0-9]+ \| (?:Planned|In Progress|In Review) \|[^\n]+\|) \[Shared\]\(todo\/GUL-CONSUMER-REBASELINE\.md\) \|$/m,
+    /^(\| E15 \| (?:Planned|In Progress|In Review) \|[^\n]+\|) \[Rebuild\]\(todo\/GUL-REBUILD\.md\) \|$/m,
     '$1 None |',
   ));
-}, /Pending Epic E[0-9]+ must retain the shared implementation dossier link/);
+}, /Pending Epic E15 must retain its implementation dossier link/);
+
+expectFailure('rebuild cannot use the former shared dossier', root => {
+  write(root, 'docs/roadmap.md', text => text.replace(
+    '[Rebuild](todo/GUL-REBUILD.md)', '[Shared](todo/GUL-CONSUMER-REBASELINE.md)',
+  ));
+}, /Pending Epic E15 must retain its implementation dossier link/);
+
+{
+  const root = fixture();
+  try {
+    write(root, 'docs/roadmap.md', text => text.replace(
+      /^\| E1 \| Completed \|([^|]+)\|[^\n]+$/m,
+      '| E1 | Planned |$1| [Shared](todo/GUL-CONSUMER-REBASELINE.md) |',
+    ));
+    write(root, 'docs/architecture.md', text => text.replace('E1 is `Completed`', 'E1 is `Planned`'));
+    assert.deepEqual(run(root).errors, []);
+    write(root, 'docs/roadmap.md', text => text.replace(
+      /^(\| E1 \| Planned \|[^\n]+\|) \[Shared\]\(todo\/GUL-CONSUMER-REBASELINE\.md\) \|$/m,
+      '$1 [Rebuild](todo/GUL-REBUILD.md) |',
+    ));
+    assert(run(root).errors.some(error => /Pending Epic E1 must retain its implementation dossier link/.test(error)));
+    negativeCases += 1;
+  } finally {
+    fs.rmSync(root, {recursive: true, force: true});
+  }
+}
+
+expectFailure('rebuild qualification cannot retain retired E9 owner', root => {
+  write(root, 'docs/required-specs.md', text => text.replace(
+    /^(\| REQ-QA-010 \|.*)\| E15-T18 \|$/m, '$1| E9-T1 |',
+  ));
+}, /Active requirement REQ-QA-010 has non-release owner E9-T1/);
+
+expectFailure('rebuild cannot depend on retired qualification', root => {
+  write(root, 'docs/roadmap.md', text => text.replace(
+    '| E15-T18 | Post-release | Planned | E15-T17 |',
+    '| E15-T18 | Post-release | Planned | E9-T1 |',
+  ));
+}, /E15-T18 depends on retired E9-T1/);
 
 expectFailure('architecture retains stale E12 lifecycle', root => {
   write(root, 'docs/architecture.md', text => text.replace(

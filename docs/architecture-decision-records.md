@@ -5,7 +5,7 @@
 | Role | Durable architecture decisions and supersession history |
 | Product | Gul |
 | Version | 0.1-dolgorae-consumer-v1 |
-| Last updated | 2026-10-04 |
+| Last updated | 2026-10-09 |
 
 ## 1. Status model
 
@@ -17,6 +17,10 @@
 An ADR records product architecture, not Current State. Requirement promotion remains governed by ADR-0015.
 
 ADR-0050 explicitly amends the product/child-presentation scope in ADR-0021/0022/0024/0032, the first-release continuation obligation in ADR-0033/0036/0044/0047/0049, the contract-ready gate in ADR-0037/0043, and the all-Tasks release denominator in ADR-0041. Those earlier texts remain historical rationale where superseded; unchanged authority/safety rules remain binding. ADR-0045 full timeline and ADR-0048 convergence are retained, not weakened.
+
+ADR-0055 amends the listed rebuild targets while retaining the accepted legacy
+implementation evidence. E15 inherits the former E9 qualification scope.
+Section 3.3 confirmations in the rebuild dossier remain pending.
 
 ## 2. Index
 
@@ -76,6 +80,7 @@ ADR-0050 explicitly amends the product/child-presentation scope in ADR-0021/0022
 | ADR-0052 | Execute complete Epics without cross-Epic interleaving | Accepted | None |
 | ADR-0053 | Use a compatible system Buf for contract linting | Accepted, modified | ADR-0054 |
 | ADR-0054 | Pin Go and separate other host minimums from project pins | Accepted, modified | None |
+| ADR-0055 | Rebuild Gul around operator scenarios and per-session state | Accepted; two admission changes pending | None |
 
 ## 3. Retained decisions
 
@@ -741,6 +746,62 @@ project output without making a developer install an older compatible host tool.
 
 This decision amends ADR-0001 and ADR-0053. Historical completed-run evidence and
 the exact versions recorded for those runs remain unchanged.
+
+### ADR-0055: Rebuild Gul around operator scenarios and per-session state
+
+**Status:** Accepted on 2026-10-09; network and executable-admission relaxations
+remain pending the separate confirmations in dossier Section 3.3.
+
+**Context:** Master's hands-on use and the revised rebuild dossier identify
+unusable flows despite legacy component/fake acceptance. Existing completion
+evidence retains its original scope. It does not qualify the rebuilt product.
+
+**Decision:** Register one E15 with twenty sequential members and use
+[GUL-REBUILD.md](todo/GUL-REBUILD.md) as its implementation dossier. The roadmap
+owns identities, dependencies, status and the active slot; M checklists record
+technical progress. Retire E9 without declaring it complete. Its integration,
+security and device/release requirement owners move to E15-T18/T19/T20.
+
+Rewrite the frontend for Korean phone-first use and replace the global session
+reconciler with per-session actors and typed incremental v2 delivery. Preserve
+authentication, protected Controller carriers, FileService containment, host
+and generated public-gRPC provider boundaries. Dolgorae v0.1.3 remains unchanged.
+The provider's revisions, capability checks and same-key request identity fence
+mutations; failures block the affected action/session. OPERATIONAL events may
+supply allowlisted commands/changes/usage, with MINIMAL fallback and no reasoning.
+
+Persist user drafts and bounded conversation content under the storage classes
+in dossier Section 5.1. Attempt records retain non-secret identity/digest only.
+Unknown Submit recovery after restart is user-initiated, uses the original key
+and digest-checked material, and never matches prompt text to timeline entries.
+A manual resolution is the user's decision, not provider-confirmed acceptance.
+Protected Interaction input is never stored or automatically replayed. StartRun
+keeps its bounded owner-only replay store and expiry policy.
+
+**Supersession:** Required Specifications Section 1.1 adopts dossier Section
+5.4's complete invariant and requirement amendment lists for E15. This amends
+the relevant presentation/storage/event/recovery targets in ADR-0013/0014/0019,
+ADR-0025, ADR-0044, ADR-0048 and ADR-0049, including per-session rate limits,
+checkpoint identities and advisory eligibility. Unchanged security/provider
+constraints remain binding. Pending network/binary changes do not relax the
+current Serve or released-artifact admission rules before confirmation.
+
+**Delivery and acceptance:** Preserve/restore and isolate first, grow engine
+and minimal UI together, prove S7/S9 before cutover, check the iPhone and real
+binary, rehearse rollback, obtain live cutover approval, then expand features.
+Migration 13 is additive; migration 14 removes legacy storage only later.
+Rollback restores Gul-owned data only, leaves provider state in place and
+requires pre-cutover carriers to retain their digest, owner and permissions.
+Tags, commits, installation, Serve, real-gateway use and live cutover retain
+the dossier's approval boundaries.
+
+Prepare consolidated documents/tests in E15-T17. Retain the five SOT documents,
+registry, deferred-feedback owner, checks and Podway Procedures until the final
+whole-Epic audit, Master acceptance and closeout record are complete. Then
+promote the replacement authorities with retained history and feedback before
+removing obsolete management files. Qualification and release declaration remain
+separate; release guards include E15 completion without making T20 require its
+own Epic's prior closeout. Unchanged Deferred work stays outside the denominator.
 
 ## 6. SVG preview decision
 

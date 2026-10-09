@@ -5,11 +5,54 @@
 | Role | Non-normative implementation observations, dependencies, risks, and handoff |
 | Product | Gul |
 | Version | 0.1-dolgorae-consumer-v1 |
-| Last updated | 2026-10-04 |
+| Last updated | 2026-10-09 |
 
 ## 1. Boundary
 
 This memo records current investigation and execution context. It does not override Required Specifications, accepted ADRs, Architecture, or Roadmap. An observation here is not Current State and does not freeze an external protocol.
+
+## E15 registration and development handoff, 2026-10-09
+
+Master approved registering the rebuild as E15 with twenty sequential Tasks
+and integrating the former E9 qualification scope. The roadmap and permanent
+registry now contain E15-T1..T20, all Post-release Planned, with Active Task
+None and Next E15-T1. E9 and E9-T1/T2/T3 are Retired without completion; their IDs and
+original scope remain recorded. Required qualification owners moved to
+E15-T18/T19/T20. Earlier dated entries retain their historical ownership.
+
+ADR-0055 and Required Specifications Section 1.1 accept the design and scoped
+amendments in [GUL-REBUILD.md](todo/GUL-REBUILD.md); its Section 6.1 maps Tasks
+to the M checklist and S scenarios. M0.1 is registration work only. No rebuild
+engine, UI, migration, backup or runtime isolation guard has been implemented.
+Legacy evidence retains its accepted scope.
+
+E15-T1 starts with legacy preservation, the backup script and a scratch restore
+drill (M0.2..M0.4). Its external preconditions are:
+
+- Observe the current live bundle path, launch flags and data identity before
+  preservation; do not infer them from previous inspection.
+- Obtain the dossier's approval at the time of tags, commits, installation,
+  live data access/backup, real-gateway use or process control. Draft scripts
+  and isolated fixtures may proceed within an authorized Task beforehand.
+- Use explicit isolated data directory and port until T2 installs its guard.
+  Restore only Gul-owned data for rollback; never rewind provider state.
+- Admit the applicable repository-local Aquarium/Podway workflow and verify
+  its tool/service readiness when execution is requested. Registration does
+  not start a managed session or establish runtime readiness.
+
+Section 3.3 item 1 remains pending for T8, and item 2 for T14. T17 prepares the
+new document/test system while current lifecycle authorities and Procedures
+remain through final audit, Master acceptance and closeout. The final authority
+transition must retain evidence, feedback and the completed Task dispositions.
+Commit, installation, live use and release are separate from this registration.
+
+Registration verification: `bash scripts/check-sot.sh` passes with 55 required
+Tasks, one Deferred Task, no active Task, 195 active requirements, 55 ADRs and
+84 permanent Task IDs. `node scripts/test-sot.mjs` passes Git-baseline,
+first-adoption and source-export fixtures plus 48 negative cases, including
+incorrect E15/legacy dossier, retired qualification owner and retired dependency
+rejection. These checks establish planning structure only. Product/runtime/device
+checks are reserved for the owning E15 Tasks; no live readiness is claimed.
 
 ## 1.1 Approved consumer rebaseline, 2026-09-20
 

@@ -232,9 +232,12 @@ export function validateRepository(root, options = {}) {
   for (const [, epic, state, , dossier] of epicSummaries) {
     if (!states.has(state.trim())) errors.push(`Invalid Epic summary status: ${epic}: ${state.trim()}`);
     if (![...tasks.keys()].some(id => id.startsWith(`${epic}-`))) errors.push(`Epic summary ${epic} has no Task rows`);
+    const expectedDossier = epic === 'E15'
+      ? '[Rebuild](todo/GUL-REBUILD.md)'
+      : '[Shared](todo/GUL-CONSUMER-REBASELINE.md)';
     if (['Planned', 'In Progress', 'In Review'].includes(state.trim())
-        && dossier.trim() !== '[Shared](todo/GUL-CONSUMER-REBASELINE.md)') {
-      errors.push(`Pending Epic ${epic} must retain the shared implementation dossier link`);
+        && dossier.trim() !== expectedDossier) {
+      errors.push(`Pending Epic ${epic} must retain its implementation dossier link: ${expectedDossier}`);
     }
   }
   const releaseSummaryOrder = summaryIds.filter(epic => epicBlocks.includes(epic));
