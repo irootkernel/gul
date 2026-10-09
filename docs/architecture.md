@@ -180,9 +180,9 @@ Startup has a 15-second overall deadline containing a 5-second readiness handsha
 
 After handshake Gul establishes one reusable channel, restores Direct Session bindings, refreshes Run, Writer, Interaction, Recovery, and timeline state, resumes event streams, then enables mutations. A replaced binary does not invalidate the already verified running child, but every later child start re-verifies the new file before execution.
 
-On crash, restart delay is 1, 2, 4, 8, then 16 seconds with ±20 percent jitter and a 30-second cap. At most five starts are allowed per rolling 60 seconds; five stable minutes reset the budget. Protocol incompatibility and restart exhaustion stop retry. Runs remain durable upstream. Projections become stale and in-flight mutations become outcome-unknown until reconciliation.
+On crash, restart delay is 1, 2, 4, 8, then 16 seconds with ±20 percent jitter and a 30-second cap. At most five starts are allowed per rolling 60 seconds; five stable minutes reset the budget. Protocol, identity, ownership and socket incompatibility stop retry. Initial transient failures use the same supervisor; exhaustion waits through a five-minute cooldown before another bounded attempt. Runs remain durable upstream. Projections become stale and in-flight mutations become outcome-unknown until reconciliation.
 
-Shutdown stops accepting mutations, cancels Run streams, drains unary operations for at most five seconds, closes the channel, requests graceful termination of the owned RPC child, and uses the remainder of the 10-second total budget before terminating that exact PID. Dolgorae performs socket cleanup; Gul only verifies post-exit state and reports an unsafe or stale result without unlinking it.
+Shutdown stops accepting mutations, cancels Run streams, drains unary operations for at most five seconds, closes the channel, requests graceful termination of the owned RPC child, and uses the remainder of the 10-second total budget before terminating that exact PID. Dolgorae performs socket cleanup; Gul verifies post-exit state and reports an unsafe or stale result without unlinking it. E15-T3 writes a private `owner.json` for each owned gateway. On later startup it verifies the former host generation, child PID/start generation/UID, pinned executable digest and exact serve argv before sending SIGTERM and, after grace, SIGKILL. A live host or unverified identity fails closed; no socket is unlinked.
 
 E2-T1 implements this lifecycle in `internal/gateway` and the ordinary
 `internal/host` assembly shared by desktop and `gul serve`. The host accepts
@@ -196,13 +196,25 @@ of that contract without another network startup gate. Provider loss during
 construction keeps the local host running; live probes still close runtime gates.
 Transient restart transport or readiness failures continue the same bounded
 backoff sequence. Identity, socket, collision and semantic incompatibility
-failures stop automatic restart, as does exhaustion of the rolling start budget.
+failures stop automatic restart. E15-T3 keeps supervision after the first transient failure and waits through a five-minute cooldown when the rolling start budget is exhausted. A one-second host initializer constructs the runtime from accepted capabilities once available, then replaces the checked authenticated routes while preserving the browser boundary. Missing Workspace selections are skipped; invalid or private roots still disable registration browsing.
 
-The generated transport has four read workers, a maximum of 16 read starts per
-second, a 250ms per-key refresh floor and at most 256 concurrent read keys.
+The generated transport has eight read workers, four mutation slots and six
+logical stream slots. The 16/s window and 250 ms per-key floor are removed;
+identical concurrent reads still share one operation, with at most 256 pending
+keys and no retained result cache. Product and creation gates read cached
+provider health. The supervisor probes every three seconds with a one-second
+deadline; background synchronization retains its bounded compatibility checks.
+A missing executable is retried every 60 seconds.
+
+Authenticated feature budgets are per browser auth session: reads refill at
+30/s with a burst of 90, mutations at 2/s with a burst of two, and streams are
+limited to three per auth session and twelve across the host. Only hashed auth
+session keys are retained, with at most 256 budgets; inactive budgets expire
+after one minute. Unary and initial server-stream reads share the read budget.
+Login counts five failed credentials per minute; successful logins do not consume
+that window. Setup and anonymous/control limits retain their separate guards.
 Concurrent callers share a read and receive isolated protobuf copies; results
-are not cached. Reads have a five-second deadline. Eight mutation slots and
-eight logical stream slots are separate from the read workers. Unary operation
+are not cached. Reads have a five-second deadline. Mutation and stream slots are separate from the read workers. Unary operation
 deadlines remain those in §6.3. Each restart creates one shared channel for the
 new server instance and accepts no response from the preceding instance.
 Messages are bounded to 8 MiB; domain adapters apply smaller negotiated artifact,
@@ -666,7 +678,7 @@ these Gul flags and typed blockers. They do not mount a runtime route.
 4. Gul verifies the returned root and identity, stores WorkspaceEntry metadata, and supplies the stored canonical path plus expected Runtime Workspace ID on every later revalidation. Every later workspace-scoped call uses a `WorkspaceRef` built from that attachment. It returns typed `workspace_not_provisioned`, `profile_missing`, or identity-mismatch blockers as applicable. Gul never invokes `init`, provisions a profile, or trusts a browser-supplied provider path or workspace ID.
 5. FileService uses that verified snapshot for subsequent relative-path access.
 
-Remote clients cannot supply an absolute path. Registration browsing never resolves or reveals anything outside the allowlist: outside-root, traversal, and symlink-escape probes return one indistinguishable typed error. Case-variant provider-private paths stay denied; in-root case aliases resolve under REQ-WS-010. An empty or unresolvable allowlist disables server-side browsing while leaving the host picker available.
+Remote clients cannot supply an absolute path. Registration browsing never resolves or reveals anything outside the allowlist: outside-root, traversal, and symlink-escape probes return one indistinguishable typed error. Case-variant provider-private paths stay denied; in-root case aliases resolve under REQ-WS-010. An empty allowlist or one containing only missing selections disables server-side browsing while leaving the host picker available. Missing selections do not block valid roots or startup; invalid, unsafe and provider-private roots still disable the entire registration allowlist.
 
 ### 8.2 Submit
 
@@ -1175,7 +1187,7 @@ The serial command facade is `toolchain-check`, `generate-contract`, `contract-c
 ## 19. Current snapshot
 
 **E15 execution (2026-10-09):** E15 is `In Progress`; E15-T1 is `Completed`,
-E15-T2 is `Completed`, and E15-T3..T20 remain Planned.
+E15-T2/T3 are `Completed`; no Task is active, and E15-T4..T20 remain Planned.
 E9 is Retired. M0.1 registers the
 rebuild and synchronizes authorities. T1 adds paired backup and Gul-only scratch
 restoration; legacy preservation and the provider-disabled installed-data drill
@@ -1187,7 +1199,14 @@ and host-owned bounded diagnostic logging. Private logs retain fixed events;
 provider stderr text is discarded line by line. Focused race checks and the
 mandatory serial gate pass. Three-reviewer Independent Review confirms every
 T2 criterion; the ordinary completion commit records its accepted candidate.
-The rebuild engine, UI and migrations have not been implemented. Earlier records below
+T3 implements initial retry/cooldown, recovery-time runtime assembly, cached
+request gates, the approved auth-session/provider budgets, missing-root tolerance
+and verified orphan settlement. Focused race checks support the fixture scope;
+the mandatory serial gate passes with degraded extraction. Three fresh static
+reviewers confirm all five T3 criteria and the login, early-exit and Stop recovery
+corrections, with no remaining findings. The completed Task projection is accepted
+under the Epic delegation. The rebuild engine,
+UI and migrations have not been implemented. Earlier records below
 remain scoped evidence for the legacy application.
 
 

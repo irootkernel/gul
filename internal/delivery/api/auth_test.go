@@ -230,20 +230,20 @@ func TestAuthOriginAndBruteForceBeforePasswordWork(t *testing.T) {
 	loginFixture(t, f, "")
 }
 
-func TestSetupAndLoginShareTheAttemptWindow(t *testing.T) {
+func TestSetupBudgetIsSeparateFromLoginFailures(t *testing.T) {
 	f := newAuthFixture(t, false)
-	for range 3 {
+	for range 5 {
 		_, err := f.client.FirstRunSetup(t.Context(), authHeaders(f, &gulv1.FirstRunSetupRequest{}, "", ""))
 		if connect.CodeOf(err) != connect.CodePermissionDenied {
 			t.Fatal("setup attempt not denied", err)
 		}
 	}
-	for range 2 {
-		_, _ = f.client.Login(t.Context(), authHeaders(f, &gulv1.LoginRequest{Password: []byte("incorrect password")}, "", ""))
-	}
 	_, err := f.client.FirstRunSetup(t.Context(), authHeaders(f, &gulv1.FirstRunSetupRequest{}, "", ""))
 	if connect.CodeOf(err) != connect.CodeResourceExhausted {
-		t.Fatal("setup bypassed shared login budget", err)
+		t.Fatal("setup window bypassed", err)
+	}
+	if f.boundary.loginWindow.count != 0 {
+		t.Fatal("setup counted as login failure")
 	}
 }
 
@@ -596,21 +596,17 @@ func TestSetupCredentialIsLocalBoundAndSupersedesPriorSecret(t *testing.T) {
 	}
 }
 
-func TestProductAndAnonymousStateRateLimitsAreBounded(t *testing.T) {
+func TestAnonymousStateRateLimitIsBounded(t *testing.T) {
 	f := newAuthFixture(t, true)
-	token, csrf := loginFixture(t, f, "")
 	spy := f.boundary.Protect(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) }))
-	for _, path := range []string{gulv1connect.WorkspacePresentationServiceSetNavigationProcedure, gulv1connect.AuthServiceGetSessionProcedure} {
+	for _, path := range []string{gulv1connect.AuthServiceGetSessionProcedure} {
 		for i := 0; i < 121; i++ {
 			r := httptest.NewRequest(http.MethodPost, f.server.URL+path, nil)
 			r.Header.Set("Origin", f.server.URL)
 			r.Header.Set(BrowserHeader, "1")
 			r.Header.Set("Content-Type", "application/json")
 			r.Header.Set("Connect-Protocol-Version", "1")
-			if path != gulv1connect.AuthServiceGetSessionProcedure {
-				r.Header.Set("Cookie", SessionCookie+"="+token)
-				r.Header.Set(CSRFHeader, csrf)
-			}
+
 			w := httptest.NewRecorder()
 			spy.ServeHTTP(w, r)
 			want := http.StatusNoContent

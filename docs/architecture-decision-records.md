@@ -155,10 +155,15 @@ calls and logout also require a session-bound, domain-separated CSRF token.
 No CORS allowance or forwarded-header identity is accepted. Host bootstrap
 credentials authorize setup only on the verified loopback-IP origin.
 
-One shared boundary limits setup/login to five attempts per minute across the
-single account, authenticated feature calls to 120 per minute, and session
-state/logout calls to 120 per minute. These fixed process-local windows use no
-IP or browser-supplied bucket key. Password hashing retains T1's single-worker
+One shared boundary limits setup to five attempts per minute and login to five
+failed credentials per minute. Successful logins do not consume the failure
+window. E15-T3 implements ADR-0055 M1.1 with per-auth-session feature budgets:
+reads refill at 30/s with a burst of 90, mutations at 2/s with a burst of two,
+and three streams per auth session with twelve across the host. At most 256
+hashed session budgets are retained; inactive budgets expire after one minute.
+Anonymous state/logout calls retain their separate 120-per-minute control guard.
+These fixed process-local budgets use no IP or browser-supplied identity key.
+Password hashing retains T1's single-worker
 bound. Auth request bodies are limited to 4 KiB before decoding; completed
 feature requests are limited to 256 KiB. At most 128 authenticated calls are
 bound concurrently. Active calls expire with their saved session; idle streams
@@ -472,7 +477,7 @@ Gul supervises one process conceptually equivalent to `dolgorae serve --socket <
 
 The socket pathname lives below `~/Library/Caches/Gul/runtime/` in `0700` current-user-owned non-symlink directories outside every Workspace. Gul creates and validates the parent and chooses an unused absolute pathname. Dolgorae owns its gateway singleton record/lock, bind and `0600` chmod, stale proof and unlink, and graceful cleanup. Gul verifies the resulting socket but never creates, chmods, or unlinks the node. An active gateway without an accepted attach contract fails as `RpcServerAlreadyRunning`; Gul never takes over or silently attaches. The path is never stored in ordinary SQLite or exposed through ConnectRPC or Tailscale Serve.
 
-Startup has a 15-second total budget and a 5-second readiness budget. Shutdown has a 10-second total budget with at most five seconds of unary drain. Crash restart uses 1/2/4/8/16-second exponential delay, a 30-second cap, ±20% jitter, and at most five starts per rolling 60 seconds; five stable minutes reset the budget. Protocol incompatibility or restart exhaustion stops retry. Restarting the RPC gateway does not destroy Runs; Gul re-handshakes, refreshes authoritative state, resumes streams, and marks in-flight mutations outcome-unknown.
+Startup has a 15-second total budget and a 5-second readiness budget. Shutdown has a 10-second total budget with at most five seconds of unary drain. Crash restart uses 1/2/4/8/16-second exponential delay, a 30-second cap, ±20% jitter, and at most five starts per rolling 60 seconds; five stable minutes reset the budget. Protocol, identity, socket or ownership incompatibility stops retry. ADR-0055 M1.1, implemented by E15-T3, also supervises initial transient failure and waits through a five-minute cooldown before resuming restarts. Restarting the RPC gateway does not destroy Runs; Gul re-handshakes, refreshes authoritative state, resumes streams, and marks in-flight mutations outcome-unknown.
 
 The Machine CLI remains available through an explicit diagnostic/conformance adapter only. Its supported schema is validated as a closed exact contract. It is not registered as a production Runtime Provider and is never invoked automatically after gRPC failure.
 

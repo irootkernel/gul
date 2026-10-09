@@ -182,5 +182,5 @@ func (r *Runtime) startReady(subject, workspace string) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	owner, err := r.store.Presentation().AccountSubject(ctx)
-	return err == nil && owner == subject && r.probe.Check(ctx) == nil
+	return err == nil && owner == subject && r.Ready(ctx) == nil
 }

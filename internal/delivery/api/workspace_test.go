@@ -161,8 +161,10 @@ func TestWorkspaceHandlerRequiresTrustedPrincipalAndKeepsProviderIdentityPrivate
 	}
 	handler.Core = core
 	handler.Workspaces = workspace.NewService(contractprovider.ContractProvider{Port: scenario.New(time.Now())}, store.Presentation(), nil, []string{filepath.Join(root, "missing")})
-	_, err = handler.ListRegistrableRoots(t.Context(), connect.NewRequest(&gulv1.ListRegistrableRootsRequest{}))
-	assertWorkspaceError(t, err, connect.CodeUnavailable, gulv1.ErrorCode_ERROR_CODE_WORKSPACE_SELECTION_UNAVAILABLE, gulv1.ActionClass_ACTION_CLASS_OPERATOR_REPAIR)
+	roots, err := handler.ListRegistrableRoots(t.Context(), connect.NewRequest(&gulv1.ListRegistrableRootsRequest{}))
+	if err != nil || len(roots.Msg.Roots) != 0 {
+		t.Fatal("missing root blocked available host", roots, err)
+	}
 	handler.Workspaces = workspace.NewService(contractprovider.ContractProvider{Port: scenario.New(time.Now())}, store.Presentation(), nil, nil)
 	_, err = handler.RegisterFromHostSelection(t.Context(), connect.NewRequest(&gulv1.RegisterFromHostSelectionRequest{}))
 	assertWorkspaceError(t, err, connect.CodeUnavailable, gulv1.ErrorCode_ERROR_CODE_WORKSPACE_SELECTION_UNAVAILABLE, gulv1.ActionClass_ACTION_CLASS_OPERATOR_REPAIR)

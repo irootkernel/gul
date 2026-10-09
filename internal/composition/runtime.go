@@ -42,6 +42,17 @@ import (
 
 const providerID = "dolgorae"
 
+// QualifiedGateway exposes host lifecycle and accepted transport capabilities.
+// The host does not import the generated provider contract directly.
+type QualifiedGateway interface {
+	port.PublicContractPort
+	app.ProviderPort
+	app.ProviderDiagnostics
+	app.LifecyclePort
+	NegotiatedCapabilities() *publicv1.GetCapabilitiesResponse
+	SetCarrierValidator(func(context.Context, string, *publicv1.ControllerCarrierRef, *publicv1.StartRunRequest) error)
+}
+
 type Config struct {
 	Port       port.PublicContractPort
 	Carriers   session.CarrierResolver
@@ -79,6 +90,7 @@ type Runtime struct {
 	cancel               context.CancelFunc
 	done                 chan struct{}
 	lifetime             context.Context
+	providerReady        bool
 }
 
 func New(ctx context.Context, store *storage.Store, c Config) (*Runtime, error) {
@@ -122,7 +134,7 @@ func NewQualified(store *storage.Store, c Config, caps *publicv1.GetCapabilities
 	if err != nil {
 		return nil, err
 	}
-	r := &Runtime{store: store, config: c, raw: raw, probe: probe}
+	r := &Runtime{store: store, config: c, raw: raw, probe: probe, providerReady: true}
 	r.Controllers, _ = c.Carriers.(*controller.Store)
 	r.launch = launch.NewService(launchprovider.Provider{Port: c.Port}, c.Policies)
 	if r.Controllers != nil && c.ReplayRoot != "" {
@@ -159,7 +171,20 @@ func (r *Runtime) Features(core *app.Core) api.FeatureHandlers {
 		Files: &api.FileHandler{Core: core, Files: files.NewService(r.store.Presentation())}, Events: &api.ClientEventHandler{Core: core, Events: r.store.Observation()}, Diagnostics: &api.DiagnosticsHandler{Core: core},
 	}
 }
-func (r *Runtime) Ready(ctx context.Context) error { return r.probe.Check(ctx) }
+func (r *Runtime) Ready(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if provider, ok := r.config.Port.(app.ProviderPort); ok {
+		return provider.Ready(ctx)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !r.providerReady {
+		return reconnect.ErrUnavailable
+	}
+	return nil
+}
 
 // Start scopes every stream, poller and retry to the host rather than a request.
 // Provider loss leaves the authenticated local host running with closed gates.
@@ -251,8 +276,14 @@ func (r *Runtime) Synchronize(ctx context.Context) error {
 		bounds = append(bounds, action.Bound{Binding: binding, Workspace: w, Carrier: carrier})
 	}
 	if err = r.probe.Check(ctx); err != nil {
+		r.mu.Lock()
+		r.providerReady = false
+		r.mu.Unlock()
 		return errors.Join(err, r.disconnect(ctx, bounds))
 	}
+	r.mu.Lock()
+	r.providerReady = true
+	r.mu.Unlock()
 	var watched []observation.WatchedRun
 	var needsRecovery bool
 	for _, b := range bounds {

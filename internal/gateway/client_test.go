@@ -246,7 +246,7 @@ func TestObserverArtifactReadsPreserveProviderAndCarrierGuards(t *testing.T) {
 func TestUnreadStreamsRespectLimitAndDoNotDelayUnaryMutation(t *testing.T) {
 	g, _, run := transportFixture(t)
 	var streams []port.EventStream
-	for i := 0; i < 8; i++ {
+	for i := 0; i < 6; i++ {
 		stream, err := g.WatchRunEvents(t.Context(), &publicv1.WatchRunEventsRequest{AfterCursor: fmt.Sprint(i)})
 		if err != nil {
 			t.Fatal(err)
@@ -259,7 +259,7 @@ func TestUnreadStreamsRespectLimitAndDoNotDelayUnaryMutation(t *testing.T) {
 		}
 	}()
 	if _, err := g.WatchRunEvents(t.Context(), &publicv1.WatchRunEventsRequest{}); !errors.Is(err, ErrReadBudget) {
-		t.Fatal("ninth stream admitted", err)
+		t.Fatal("seventh stream admitted", err)
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
@@ -344,7 +344,7 @@ func TestReadBudgetAndCancellation(t *testing.T) {
 	if _, err := g.ListProfiles(ctx, &publicv1.ListProfilesRequest{}); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
-	// Different request keys remain bounded by the provider's four workers.
+	// Different request keys remain bounded by the provider's eight workers.
 	var wait sync.WaitGroup
 	for i := 0; i < 20; i++ {
 		wait.Add(1)
@@ -356,7 +356,7 @@ func TestReadBudgetAndCancellation(t *testing.T) {
 		}(i)
 	}
 	wait.Wait()
-	if r.peak.Load() > 4 || r.peak.Load() == 0 {
+	if r.peak.Load() > 8 || r.peak.Load() == 0 {
 		t.Fatal("provider read concurrency exceeded its worker bound", r.peak.Load())
 	}
 }

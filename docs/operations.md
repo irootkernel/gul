@@ -125,15 +125,22 @@ only restrict routing and never grant identity. A failed or unverified snapshot 
 without stopping local HTTPS. Forwarded identity is never used for authorization.
 
 If the provider fails its initial start, Gul keeps local presentation and files
-available with runtime actions blocked and zero automatic restart attempts.
-Check the selected qualified executable, private runtime directories and approved
-Workspace roots. After repair, stop and restart the verified Gul host owner to
-retry; closing an attached desktop window does not stop a headless owner. An
-installed launchd agent must be unloaded before stopping its owner, then loaded
-again after repair. A provider that has already started uses the bounded crash
-restart policy; after its restart budget is exhausted, use the same owner restart
-procedure. Inspect a reported socket collision or unsafe cleanup separately;
-never delete another process's socket to force admission.
+available with runtime actions blocked. Transient transport failure uses the same bounded supervisor as a later crash;
+a missing executable is retried every 60 seconds. After five starts within one
+minute, a five-minute cooldown precedes another backoff attempt.
+An accepted handshake later assembles runtime services without restarting Gul.
+Missing Workspace roots remain unavailable selections and do not block startup.
+
+Identity, protocol, socket and ownership rejection stop automatic retry. Check
+the qualified executable, protected runtime directories and approved roots before
+restarting the verified Gul owner. Closing an attached desktop window does not
+stop a headless owner. An installed launchd agent must be unloaded before
+stopping its owner, then loaded again after repair. A reported collision or stale
+socket requires ownership inspection. Gul scans only its protected gateway
+directories and verifies their `owner.json`, former host generation, child UID
+and start generation, pinned image digest and exact serve arguments. It sends
+SIGTERM and then SIGKILL only to a verified orphan; an active owner or unverifiable
+identity remains untouched. Leftover sockets are reported without unlinking them.
 
 `gul diagnose --data-directory <directory> --tailnet-host <node.ts.net:443>`
 verifies the private local owner with a fresh nonce and certificate pin, then

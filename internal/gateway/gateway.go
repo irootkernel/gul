@@ -28,6 +28,8 @@ import (
 )
 
 var ErrUnavailable = errors.New("qualified provider unavailable")
+var errExecutableMissing = errors.Join(ErrUnavailable, errors.New("provider executable missing"))
+var errChildExited = errors.Join(ErrUnavailable, errors.New("owned child exited before owner capture"))
 var ErrIdentity = errors.New("provider executable identity rejected")
 var ErrSocket = errors.New("provider socket ownership rejected")
 var ErrAlreadyRunning = errors.New("RpcServerAlreadyRunning")
@@ -56,6 +58,8 @@ type Gateway struct {
 	starts          []time.Time
 	failures        int
 	status          app.ProviderStatus
+	launch          func(context.Context) error
+	waitRetry       func(context.Context, time.Duration) error
 	validateCarrier func(context.Context, string, *publicv1.ControllerCarrierRef, *publicv1.StartRunRequest) error
 }
 
@@ -77,7 +81,9 @@ func (g *Gateway) validate(ctx context.Context, method string, ref *publicv1.Con
 }
 
 func New(c Config) *Gateway {
-	return &Gateway{config: c, err: ErrUnavailable, status: app.ProviderStatus{Health: "unavailable", RestartsRemaining: 5}}
+	g := &Gateway{config: c, err: ErrUnavailable, status: app.ProviderStatus{Health: "unavailable", RestartsRemaining: 5}, waitRetry: waitContext}
+	g.launch = g.startChild
+	return g
 }
 func (g *Gateway) client() (*client, error) {
 	g.mu.Lock()
@@ -103,8 +109,18 @@ func (g *Gateway) NegotiatedCapabilities() *publicv1.GetCapabilitiesResponse {
 	return proto.Clone(g.negotiated).(*publicv1.GetCapabilitiesResponse)
 }
 func (g *Gateway) Ready(ctx context.Context) error {
-	_, err := g.GetCapabilities(ctx, &publicv1.GetCapabilitiesRequest{MinimumProtocolVersion: 1, MaximumProtocolVersion: 1})
-	return err
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.err != nil {
+		return g.err
+	}
+	if g.channel == nil || !g.status.ChannelReady {
+		return ErrUnavailable
+	}
+	return nil
 }
 func (g *Gateway) GetCapabilities(ctx context.Context, request *publicv1.GetCapabilitiesRequest) (*publicv1.GetCapabilitiesResponse, error) {
 	c, err := g.client()
@@ -121,11 +137,15 @@ func (g *Gateway) GetCapabilities(ctx context.Context, request *publicv1.GetCapa
 		}
 		g.mu.Lock()
 		g.status.ChannelReady = false
+		if !terminalFailure(err) {
+			g.status.Health = "unavailable"
+		}
 		g.mu.Unlock()
 		return nil, err
 	}
 	g.mu.Lock()
 	g.status.ChannelReady = true
+	g.status.Health = "ready"
 	g.mu.Unlock()
 	return caps, nil
 }
@@ -148,20 +168,20 @@ func (g *Gateway) Start(ctx context.Context) error {
 		close(g.done)
 		return err
 	}
-	err := g.startChild(ctx)
+	err := g.launch(ctx)
 	if err != nil {
 		g.setFailure(err)
-		g.mu.Lock()
-		// Initial failure has no monitor to spend the restart budget.
-		g.status.RestartsRemaining = 0
-		g.mu.Unlock()
-		close(g.done)
+		if terminalFailure(err) {
+			g.mu.Lock()
+			g.status.RestartsRemaining = 0
+			g.mu.Unlock()
+		}
 		if ctx.Err() != nil {
+			close(g.done)
 			return ctx.Err()
 		}
-		return nil
 	}
-	go g.monitor()
+	go g.monitor(err)
 	return nil
 }
 func (g *Gateway) setFailure(err error) {
@@ -178,6 +198,9 @@ func (g *Gateway) setFailure(err error) {
 	}
 	if errors.Is(err, ErrRestartBudget) {
 		g.status.Health = "restart_exhausted"
+	}
+	if terminalFailure(err) {
+		g.status.RestartsRemaining = 0
 	}
 }
 
@@ -230,14 +253,23 @@ func (g *Gateway) startChild(ctx context.Context) error {
 		var err error
 		executable, err = exec.LookPath("dolgorae")
 		if err != nil {
-			return ErrUnavailable
+			return errExecutableMissing
 		}
 	}
 	if _, err := os.Lstat(executable); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return errExecutableMissing
+		}
 		return ErrUnavailable
 	}
 	root := filepath.Join(home, "Library", "Caches", "Gul", "runtime")
 	if err := privateParents(home, root); err != nil {
+		return err
+	}
+	if !outsideWorkspaces(filepath.Join(root, "rpc.sock"), g.config.WorkspaceRoots) {
+		return ErrSocket
+	}
+	if err := settleOrphans(ctx, root); err != nil {
 		return err
 	}
 	parent, err := os.MkdirTemp(root, "g-")
@@ -291,6 +323,9 @@ func (g *Gateway) startChild(ctx context.Context) error {
 	g.mu.Lock()
 	g.child, g.exited, g.parent, g.socket = cmd, exited, parent, socket
 	g.mu.Unlock()
+	if err := g.recordOwner(ctx, parent, cmd.Process.Pid, exited); err != nil {
+		return err
+	}
 	// Keep a reap interval inside the overall startup deadline.
 	deadline, _ := ctx.Deadline()
 	readinessCtx, readinessCancel := context.WithDeadline(ctx, deadline.Add(-250*time.Millisecond))
@@ -359,17 +394,39 @@ func (g *Gateway) startChild(ctx context.Context) error {
 	return nil
 }
 
-func (g *Gateway) monitor() {
+func (g *Gateway) monitor(initial error) {
 	defer close(g.done)
+	if initial != nil {
+		if terminalFailure(initial) {
+			return
+		}
+		if err := g.restart(g.lifetime, g.launch); err != nil {
+			if g.lifetime.Err() == nil {
+				g.setFailure(err)
+			}
+			return
+		}
+	}
+	ticker := time.NewTicker(3 * time.Second)
+	defer ticker.Stop()
+	started := time.Now()
 	for {
 		g.mu.Lock()
 		exited := g.exited
 		g.mu.Unlock()
-		started := time.Now()
 		select {
 		case <-g.lifetime.Done():
 			return
 		case <-exited:
+		case <-ticker.C:
+			probe, cancel := context.WithTimeout(g.lifetime, time.Second)
+			_, err := g.GetCapabilities(probe, &publicv1.GetCapabilitiesRequest{MinimumProtocolVersion: 1, MaximumProtocolVersion: 1})
+			cancel()
+			if err != nil && terminalFailure(err) {
+				g.setFailure(err)
+				return
+			}
+			continue
 		}
 		g.mu.Lock()
 		incompatible := errors.Is(g.err, recovery.ErrIncompatible)
@@ -391,12 +448,13 @@ func (g *Gateway) monitor() {
 			return
 		}
 		g.resetAfterStable(started, time.Now())
-		if err := g.restart(g.lifetime, g.startChild); err != nil {
+		if err := g.restart(g.lifetime, g.launch); err != nil {
 			if g.lifetime.Err() == nil {
 				g.setFailure(err)
 			}
 			return
 		}
+		started = time.Now()
 	}
 }
 
@@ -429,13 +487,14 @@ func (g *Gateway) restart(ctx context.Context, start func(context.Context) error
 		g.failures++
 		g.mu.Lock()
 		g.status.Health = "restarting"
+		missing := errors.Is(g.err, errExecutableMissing)
 		g.mu.Unlock()
-		timer := time.NewTimer(restartDelay(g.failures))
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return ctx.Err()
-		case <-timer.C:
+		delay := restartDelay(g.failures)
+		if missing {
+			delay = time.Minute
+		}
+		if err := g.waitRetry(ctx, delay); err != nil {
+			return err
 		}
 		if err := ctx.Err(); err != nil {
 			return err
@@ -448,9 +507,33 @@ func (g *Gateway) restart(ctx context.Context, start func(context.Context) error
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if errors.Is(err, recovery.ErrIncompatible) || errors.Is(err, ErrIdentity) || errors.Is(err, ErrSocket) || errors.Is(err, ErrAlreadyRunning) || errors.Is(err, ErrRestartBudget) {
+		if errors.Is(err, ErrRestartBudget) {
+			g.mu.Lock()
+			g.status.Health = "cooldown"
+			g.mu.Unlock()
+			if err := g.waitRetry(ctx, 5*time.Minute); err != nil {
+				return err
+			}
+			continue
+		}
+		if terminalFailure(err) {
 			return err
 		}
+	}
+}
+
+func terminalFailure(err error) bool {
+	return errors.Is(err, recovery.ErrIncompatible) || errors.Is(err, ErrIdentity) || errors.Is(err, ErrSocket) || errors.Is(err, ErrAlreadyRunning)
+}
+
+func waitContext(ctx context.Context, delay time.Duration) error {
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
 	}
 }
 
@@ -502,12 +585,36 @@ func (g *Gateway) Stop(ctx context.Context) error {
 	if remaining != nil && remaining != c {
 		remaining.close(ctx)
 	}
-	err := g.terminate(ctx)
+	if err := g.terminate(ctx); err != nil {
+		return err
+	}
 	g.mu.Lock()
 	g.cancel = nil
 	g.mu.Unlock()
-	return err
+	return nil
 }
+
+// Only a reaped, safely cleaned owned child can turn an owner-capture failure
+// into a transient startup failure. Live identity and private-record failures stay terminal.
+func (g *Gateway) recordOwner(ctx context.Context, parent string, pid int, exited <-chan struct{}) error {
+	err := writeOwner(parent, pid)
+	if err == nil {
+		return nil
+	}
+	if errors.Is(err, errChildExited) {
+		select {
+		case <-exited:
+			if stopErr := g.terminate(ctx); stopErr != nil {
+				return errors.Join(ErrSocket, stopErr)
+			}
+			return ErrUnavailable
+		case <-ctx.Done():
+			return errors.Join(ErrSocket, ctx.Err(), g.terminate(ctx))
+		}
+	}
+	return errors.Join(ErrSocket, err, g.terminate(ctx))
+}
+
 func (g *Gateway) terminate(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
@@ -515,7 +622,7 @@ func (g *Gateway) terminate(ctx context.Context) error {
 	cmd, exited := g.child, g.exited
 	g.mu.Unlock()
 	if cmd == nil {
-		return nil
+		return g.cleanup()
 	}
 	select {
 	case <-exited:
@@ -552,6 +659,7 @@ func (g *Gateway) cleanup() error {
 	// Dolgorae owns all socket unlinking. Retain an unsafe/stale socket untouched.
 	_, err := os.Lstat(socket)
 	_ = os.Remove(filepath.Join(parent, "dolgorae"))
+	_ = os.Remove(filepath.Join(parent, "owner.json"))
 	if !errors.Is(err, os.ErrNotExist) {
 		g.mu.Lock()
 		g.status.SocketCleanupUnsafe = true
@@ -605,6 +713,9 @@ func outsideWorkspaces(socket string, roots []string) bool {
 		}
 		resolved, err := filepath.EvalSymlinks(root)
 		if err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
 			return false
 		}
 		rel, err := filepath.Rel(resolved, socket)

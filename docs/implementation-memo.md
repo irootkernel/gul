@@ -2328,12 +2328,12 @@ Startup, shutdown and restart limits follow §6.1. Transient restart readiness o
 transport failure retries within the same backoff and rolling budget. Semantic,
 identity, socket and collision rejection remains terminal. An earlier failed
 startup must settle its owned child before the next attempt.
-Initial startup failure leaves no restart monitor and reports zero automatic
+Before E15-T3, initial startup failure left no restart monitor and reported zero automatic
 restart attempts. After checking the qualified executable and protected runtime
 directories, the operator restarts the Gul host to retry. The diagnostic view
 also gives this recovery step when the restart budget is exhausted.
 Coalesced reads have four
-workers, 16 starts per second and a 250ms per-key floor; mutations and streams
+workers, 16 starts per second and a 250ms per-key floor in the E2-T1 implementation; mutations and streams
 have independent eight-slot bounds. The transport retains no read-result cache.
 
 Ordinary headless/native host startup assembles the completed services without
@@ -2906,3 +2906,71 @@ including the checked lifecycle-only record delta and unenrolled release-note
 decision. The ordinary completion commit records T2 as Completed and selects T3
 next. No Low-only delta, hardening deferral or promoted evidence applies. There
 is no real provider, production process, installation or Serve mutation evidence.
+
+
+## E15-T3: Supervised recovery and auth-session budgets
+
+M1.1 supervises initial transient failure, retries a missing executable every
+60 seconds, and waits through a five-minute cooldown after exhausting the
+rolling five-start window. Identity, protocol, socket and active-owner failures
+remain terminal. The host initializer assembles checked runtime services after
+accepted capabilities become available and publishes authenticated handlers
+through the same browser boundary. Startup failure explicitly settles the
+production lifecycle even when Core has already moved to Stopped; failed
+settlement retains the host lock, persistence and logger for another stop.
+
+Product readiness and creation gates read cached provider health. Supervisor
+probes run every three seconds with a one-second deadline; existing background
+synchronization retains bounded checks. Provider reads retain single-flight and
+256 pending keys, use eight workers, and have neither the 16/s window nor the
+250 ms floor. Mutations have four slots and streams six. Authenticated feature
+budgets use auth session identity: reads refill at 30/s with burst 90, mutations
+at 2/s with burst two, and streams are capped at three per auth session/twelve
+total. Up to 256 hashed budgets expire after a minute without activity, except
+active stream reservations. Login counts failed credentials only; authentication,
+Origin, CSRF, revocation and concurrent-call guards remain in place.
+
+Missing configured roots are skipped without renumbering surviving root IDs;
+private, malformed and unsafe roots still fail closed. Each launched gateway
+has a 0600 `owner.json`. Orphan settlement verifies the former host generation,
+child UID/PID/start generation, pinned private image and exact serve arguments
+before SIGTERM and any post-grace SIGKILL. An active owner or unverifiable record
+is not displaced, and no provider socket is unlinked. Native subprocess fixtures
+exercise this path with a test-only image digest; production always requires the
+published digest. They do not qualify a real provider or live orphan operation.
+
+Focused checks cover retry/cooldown, cached readiness and creation gates,
+authenticated absence-to-runtime recovery, provider concurrency and immediate
+sequential reads, auth-session read/mutation budgets, stream limits, failed-only
+login counting, missing roots and orphan ownership. Earlier checks exposed
+superseded probe/root/budget assertions, a host foundation-import violation and
+a permissive fixture directory; those checks are retained and the corrections
+are verified. The earlier complete serial gate passes. A refreshed gate found domain
+acceptance fixtures sending mutations faster than the approved 2/s budget; their
+explicit requests are now paced within that budget without automatic replay.
+The refreshed mandatory serial gate passes with child exit 0 and degraded
+extraction. The first three-agent Independent Review found a concurrent-login
+failure-budget bypass and an early owned-child exit classified as terminal.
+Login now serializes cancellable admission, the current failure-budget check,
+password verification and failure accounting. A queued-login regression fails
+on the previous code (24 checks) and passes with only five failed checks. An
+owner-capture ESRCH becomes transient only after the owned child is reaped and
+its directory safely cleaned; unsafe cleanup remains terminal. Native fixtures
+cover both cases without unlinking a provider node. An injected host fixture
+also verifies failed Core.Start, failed production settlement, retained ownership
+and successful subsequent Stop. Focused race checks and the refreshed mandatory
+serial gate pass; the gate returns child exit 0 with degraded extraction. The
+second whole-unit Independent Review confirms those corrections and finds one
+further ownership defect: Gateway.Stop discarded its retry state when child
+settlement failed. Stop now retains that state through failed reap or cleanup.
+Subsequent stops recheck the owned child and any retained provider node; Gul
+does not unlink it. Two native Gateway.Stop regressions fail before the fix
+and pass afterwards, covering cancelled settlement and unsafe cleanup. Gateway
+and host race suites pass. The refreshed mandatory serial gate returns child
+exit 0 with degraded extraction. The third whole-unit Independent Review
+completes with three fresh static reports: all five criteria met and no findings.
+All three prior defects and the failure-path verification gap are confirmed
+resolved. Matching endpoint checks bind the review to the staged candidate
+without claiming immutable capture. The completed lifecycle and record projection
+is accepted under the Epic delegation; release notes are not enrolled.
+No real provider, installation, Serve or device qualification is claimed.

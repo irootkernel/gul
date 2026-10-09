@@ -1,0 +1,150 @@
+package api
+
+import (
+	"context"
+	"crypto/sha256"
+	"errors"
+	"strings"
+	"time"
+
+	"connectrpc.com/connect"
+	"github.com/rootkernel/gul/api/generated/go/gul/v1/gulv1connect"
+)
+
+type sessionBudget struct {
+	last             time.Time
+	reads, mutations float64
+	streams          int
+}
+
+func (b *BrowserBoundary) loginAllowed(now time.Time) bool {
+	if b.loginWindow.start.IsZero() || !now.Before(b.loginWindow.start.Add(time.Minute)) {
+		b.loginWindow.start, b.loginWindow.count = now, 0
+	}
+	return b.loginWindow.count < 5
+}
+func (b *BrowserBoundary) productKey(ctx context.Context) ([32]byte, error) {
+	if _, err := b.Principal(ctx); err != nil {
+		return [32]byte{}, authError(err)
+	}
+	state := ctx.Value(authRequestKey{}).(*authRequest)
+	return sha256.Sum256([]byte(state.token)), nil
+}
+
+// Caller holds the boundary mutex. Inactive budgets expire; active streams keep
+// their reservation until their authenticated handler exits.
+func (b *BrowserBoundary) budget(key [32]byte, now time.Time) (*sessionBudget, error) {
+	for key, window := range b.productWindows {
+		if window.streams == 0 && !now.Before(window.last.Add(time.Minute)) {
+			delete(b.productWindows, key)
+		}
+	}
+	if b.productWindows == nil {
+		b.productWindows = make(map[[32]byte]*sessionBudget)
+	}
+	window := b.productWindows[key]
+	if window == nil {
+		if len(b.productWindows) >= 256 {
+			return nil, connect.NewError(connect.CodeResourceExhausted, errors.New("session budget capacity; retry later"))
+		}
+		window = &sessionBudget{last: now, reads: 90, mutations: 2}
+		b.productWindows[key] = window
+	}
+	elapsed := max(now.Sub(window.last).Seconds(), 0)
+	window.reads = min(90, window.reads+30*elapsed)
+	window.mutations = min(2, window.mutations+2*elapsed)
+	window.last = now
+	return window, nil
+}
+func (b *BrowserBoundary) allowProduct(ctx context.Context, procedure string) error {
+	key, err := b.productKey(ctx)
+	if err != nil {
+		return err
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	window, err := b.budget(key, b.now())
+	if err != nil {
+		return err
+	}
+	method := procedure[strings.LastIndex(procedure, "/")+1:]
+	tokens := &window.mutations
+	read := strings.HasPrefix(method, "Get") || strings.HasPrefix(method, "List") || strings.HasPrefix(method, "Read") || strings.HasPrefix(method, "Watch")
+	switch procedure {
+	case gulv1connect.RuntimeServiceCheckCompatibilityProcedure,
+		gulv1connect.WorkspacePresentationServiceBrowseRegistrableRootProcedure,
+		gulv1connect.WorkspacePresentationServiceRevalidateWorkspaceProcedure,
+		gulv1connect.FileServiceInspectPathProcedure,
+		gulv1connect.FileServiceCompareFixedRevisionsProcedure,
+		gulv1connect.FileServiceRefreshFilesProcedure:
+		read = true
+	}
+	if read {
+		tokens = &window.reads
+	}
+	if *tokens < 1 {
+		return connect.NewError(connect.CodeResourceExhausted, errors.New("session request rate limit; retry later"))
+	}
+	*tokens -= 1
+	return nil
+}
+func (b *BrowserBoundary) reserveStream(ctx context.Context) (func(), error) {
+	key, err := b.productKey(ctx)
+	if err != nil {
+		return nil, err
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	window, err := b.budget(key, b.now())
+	if err != nil {
+		return nil, err
+	}
+	if window.streams >= 3 || b.streamCount >= 12 {
+		return nil, connect.NewError(connect.CodeResourceExhausted, errors.New("stream limit; retry later"))
+	}
+	window.streams++
+	b.streamCount++
+	return func() { b.mu.Lock(); defer b.mu.Unlock(); window.streams--; b.streamCount-- }, nil
+}
+
+type productBudget struct{ boundary *BrowserBoundary }
+
+func (p productBudget) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
+	return func(ctx context.Context, request connect.AnyRequest) (connect.AnyResponse, error) {
+		if err := p.boundary.allowProduct(ctx, request.Spec().Procedure); err != nil {
+			return nil, err
+		}
+		return next(ctx, request)
+	}
+}
+func (p productBudget) WrapStreamingClient(next connect.StreamingClientFunc) connect.StreamingClientFunc {
+	return next
+}
+func (p productBudget) WrapStreamingHandler(next connect.StreamingHandlerFunc) connect.StreamingHandlerFunc {
+	return func(ctx context.Context, connection connect.StreamingHandlerConn) error {
+		release, err := p.boundary.reserveStream(ctx)
+		if err != nil {
+			return err
+		}
+		defer release()
+		return next(ctx, &budgetConnection{StreamingHandlerConn: connection, boundary: p.boundary, ctx: ctx})
+	}
+}
+
+type budgetConnection struct {
+	connect.StreamingHandlerConn
+	boundary *BrowserBoundary
+	ctx      context.Context
+	charged  bool
+}
+
+func (c *budgetConnection) Receive(message any) error {
+	if err := c.StreamingHandlerConn.Receive(message); err != nil {
+		return err
+	}
+	if !c.charged {
+		c.charged = true
+		return c.boundary.allowProduct(c.ctx, c.Spec().Procedure)
+	}
+	return nil
+}

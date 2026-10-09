@@ -143,8 +143,11 @@ func TestMissingAndWrongExecutableRemainUnavailable(t *testing.T) {
 		if g.Ready(t.Context()) == nil {
 			t.Fatal("unqualified executable admitted")
 		}
-		if g.Status().RestartsRemaining != 0 {
-			t.Fatal("initial failure advertised automatic restarts without a monitor")
+		if name == "wrong" && g.Status().RestartsRemaining != 0 {
+			t.Fatal("terminal identity failure advertised restarts")
+		}
+		if name == "missing" && g.Status().RestartsRemaining == 0 {
+			t.Fatal("transient initial absence has no retry budget")
 		}
 		if err := g.Stop(t.Context()); err != nil {
 			t.Fatal(err)
@@ -320,6 +323,7 @@ func TestPublishedGatewayLifecycleRestartAndReplacement(t *testing.T) {
 func TestTransientRestartRetriesAndCancellationAndBudgetRemainBounded(t *testing.T) {
 	t.Run("readiness failure then success", func(t *testing.T) {
 		g := New(Config{})
+		g.waitRetry = func(ctx context.Context, _ time.Duration) error { return ctx.Err() }
 		calls := 0
 		err := g.restart(t.Context(), func(ctx context.Context) error {
 			calls++
@@ -335,23 +339,46 @@ func TestTransientRestartRetriesAndCancellationAndBudgetRemainBounded(t *testing
 			t.Fatal(err, calls, g.Status())
 		}
 	})
-	t.Run("rolling budget exhausted after transient failure", func(t *testing.T) {
+	t.Run("rolling budget cooldown is cancellable", func(t *testing.T) {
 		g := New(Config{})
-		for i := 0; i < 4; i++ {
-			if err := g.admitStart(time.Now()); err != nil {
-				t.Fatal(err)
+		for i := 0; i < 5; i++ {
+			_ = g.admitStart(time.Now())
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		g.waitRetry = func(ctx context.Context, delay time.Duration) error {
+			if g.Status().Health == "cooldown" {
+				if delay != 5*time.Minute {
+					t.Fatal("unbounded cooldown", delay)
+				}
+				cancel()
 			}
+			return ctx.Err()
 		}
 		calls := 0
-		err := g.restart(t.Context(), func(ctx context.Context) error {
-			calls++
-			if err := g.admitStart(time.Now()); err != nil {
-				return err
-			}
-			return ErrUnavailable
-		})
-		if !errors.Is(err, ErrRestartBudget) || calls != 2 || g.Status().Health != "restart_exhausted" {
+		err := g.restart(ctx, func(context.Context) error { calls++; return g.admitStart(time.Now()) })
+		if !errors.Is(err, context.Canceled) || calls != 1 || g.Status().Health != "cooldown" {
 			t.Fatal(err, calls, g.Status())
+		}
+	})
+	t.Run("rolling budget cooldown recovers", func(t *testing.T) {
+		g := New(Config{})
+		for i := 0; i < 5; i++ {
+			_ = g.admitStart(time.Now())
+		}
+		waits := 0
+		g.waitRetry = func(ctx context.Context, _ time.Duration) error {
+			waits++
+			if g.Status().Health == "cooldown" {
+				for i := range g.starts {
+					g.starts[i] = time.Now().Add(-time.Minute)
+				}
+			}
+			return ctx.Err()
+		}
+		calls := 0
+		if err := g.restart(t.Context(), func(context.Context) error { calls++; return g.admitStart(time.Now()) }); err != nil || calls != 2 || waits != 3 {
+			t.Fatal(err, calls, waits)
 		}
 	})
 	t.Run("cancel during backoff", func(t *testing.T) {

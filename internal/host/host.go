@@ -41,11 +41,12 @@ const DefaultPort = 17423
 
 // Assembly binds explicit application services to the host-owned store and lifetime.
 type Assembly struct {
-	gateway   *gateway.Gateway
-	runtime   *composition.Runtime
-	Provider  app.ProviderPort
-	Lifecycle app.LifecyclePort
-	Features  func(*app.Core) api.FeatureHandlers
+	gateway    *gateway.Gateway
+	runtime    *composition.Runtime
+	production *productionLifecycle
+	Provider   app.ProviderPort
+	Lifecycle  app.LifecyclePort
+	Features   func(*app.Core) api.FeatureHandlers
 }
 
 type Config struct {
@@ -77,22 +78,23 @@ type ownerRecord struct {
 	Capability string `json:"capability"`
 }
 type Host struct {
-	operation sync.Mutex
-	mu        sync.Mutex
-	config    Config
-	lock      *os.File
-	store     *storage.Store
-	Core      *app.Core
-	gateway   *gateway.Gateway
-	runtime   *composition.Runtime
-	Boundary  *api.BrowserBoundary
-	listener  net.Listener
-	server    *http.Server
-	cancel    context.CancelFunc
-	record    ownerRecord
-	cert      tls.Certificate
-	done      chan struct{}
-	serveErr  error
+	operation  sync.Mutex
+	mu         sync.Mutex
+	config     Config
+	lock       *os.File
+	store      *storage.Store
+	Core       *app.Core
+	gateway    *gateway.Gateway
+	runtime    *composition.Runtime
+	production *productionLifecycle
+	Boundary   *api.BrowserBoundary
+	listener   net.Listener
+	server     *http.Server
+	cancel     context.CancelFunc
+	record     ownerRecord
+	cert       tls.Certificate
+	done       chan struct{}
+	serveErr   error
 }
 
 func DefaultDirectory() (string, error) {
@@ -154,6 +156,16 @@ func (h *Host) Start(ctx context.Context) (err error) {
 				}
 			}
 			if h.store != nil {
+				if h.production != nil {
+					stop, c := context.WithTimeout(context.Background(), 10*time.Second)
+					stopErr := h.production.Stop(stop)
+					c()
+					if stopErr != nil {
+						err = errors.Join(err, stopErr)
+						return
+					}
+					h.production = nil
+				}
 				h.store.Close()
 				h.store = nil
 			}
@@ -228,6 +240,7 @@ func (h *Host) Start(ctx context.Context) (err error) {
 	}
 	h.gateway = assembled.gateway
 	h.runtime = assembled.runtime
+	h.production = assembled.production
 	h.Core = app.NewCore(app.Dependencies{Authorization: h.Boundary, Persistence: h.store, Provider: provider, Lifecycle: lifecycle})
 	if e = h.Core.Start(ctx); e != nil {
 		return e
@@ -239,7 +252,12 @@ func (h *Host) Start(ctx context.Context) (err error) {
 	if assembled.Features != nil {
 		features = assembled.Features(h.Core)
 	}
-	routes, e := api.NewAuthenticatedRoutes(h.Boundary, features)
+	var routes http.Handler
+	if h.production != nil {
+		routes, e = h.production.Routes(h.Boundary, h.Core)
+	} else {
+		routes, e = api.NewAuthenticatedRoutes(h.Boundary, features)
+	}
 	if e != nil {
 		return e
 	}
@@ -371,6 +389,12 @@ func (h *Host) Stop(ctx context.Context) error {
 		}
 	}
 	if h.store != nil {
+		if h.production != nil {
+			if stopErr := h.production.Stop(ctx); stopErr != nil {
+				return errors.Join(err, stopErr)
+			}
+			h.production = nil
+		}
 		err = errors.Join(err, h.store.Close())
 	}
 	if h.config.logger != nil {
@@ -394,6 +418,9 @@ func (h *Host) AdoptController(ctx context.Context, sessionID, key string) error
 	defer h.operation.Unlock()
 	h.mu.Lock()
 	r, store := h.runtime, h.store
+	if h.production != nil {
+		r = h.production.currentRuntime()
+	}
 	h.mu.Unlock()
 	if r == nil || store == nil {
 		return session.ErrCarrierUnavailable

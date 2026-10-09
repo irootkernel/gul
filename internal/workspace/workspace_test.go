@@ -420,11 +420,11 @@ func TestProviderMismatchAndUnavailableAllowlist(t *testing.T) {
 	if len(blocked.ListRegistrableRoots()) != 0 {
 		t.Fatal("unresolvable allowlist remained available")
 	}
-	if _, err := blocked.RegisterFromAllowlistPath(t.Context(), "owner", "root-1", "."); !errors.Is(err, workspace.ErrHostSelectionUnavailable) {
+	if _, err := blocked.RegisterFromAllowlistPath(t.Context(), "owner", "root-1", "."); !errors.Is(err, workspace.ErrSelectionUnavailable) {
 		t.Fatalf("disabled browse = %v", err)
 	}
-	if !errors.Is(blocked.RootConfigurationError(), workspace.ErrHostSelectionUnavailable) {
-		t.Fatal("missing host allowlist diagnostic")
+	if blocked.RootConfigurationError() != nil {
+		t.Fatal("missing root blocked startup")
 	}
 	if _, err := blocked.RegisterFromHostSelection(t.Context(), "owner"); !errors.Is(err, workspace.ErrWorkspaceBlocked) {
 		t.Fatalf("host picker provider blocker = %v", err)
@@ -464,5 +464,22 @@ func TestProviderBlockersRemainTyped(t *testing.T) {
 				t.Fatalf("blocker = %v, want %v", err, test.want)
 			}
 		})
+	}
+}
+
+func TestMissingRootKeepsOtherConfiguredSelections(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := testRepository(t)
+	service := workspace.NewService(fixedProvider{}, repo, nil, []string{filepath.Join(root, "absent"), root})
+	options := service.ListRegistrableRoots()
+	if service.RootConfigurationError() != nil || len(options) != 1 || options[0].ID != "root-2" {
+		t.Fatal("missing root removed valid selection", options, service.RootConfigurationError())
+	}
+	private := workspace.NewService(fixedProvider{}, repo, nil, []string{root, filepath.Join(root, ".dolgorae", "absent")})
+	if private.RootConfigurationError() == nil || len(private.ListRegistrableRoots()) != 0 {
+		t.Fatal("missing private root bypassed denial")
 	}
 }

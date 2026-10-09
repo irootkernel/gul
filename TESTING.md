@@ -27,6 +27,26 @@ that volume is mounted and writable, otherwise the system temporary directory.
 They create the mounted volume's `tmp` parent if it is missing and retain it.
 They remove only their own fixtures.
 
+E15-T3 offline checks cover initial supervision, a 60-second missing-executable
+retry, five-minute cooldown, cached gates, authenticated runtime assembly after
+recovery, eight/four/six provider concurrency limits, and immediate sequential
+reads. Browser boundary fixtures check auth-session reads at 30/s with burst 90,
+mutations at 2/s, three streams per auth session/twelve total, budget expiry,
+failed-only login counting under concurrent queued requests, cancellable login
+admission, and unchanged Origin/CSRF/revocation guards. Host fixtures verify that
+failed Core.Start and failed production settlement retain ownership until a
+subsequent Stop succeeds. Domain
+acceptance scenarios pace explicit mutations within that budget, without retrying
+HTTP requests. Native orphan fixtures use an explicitly supplied test-image
+digest; the production entry always selects the published digest. They exercise
+private owner records, kernel process generations, exact image/argv checks,
+graceful and post-grace termination, and preservation of unverified processes
+and provider socket nodes. An early reaped child is transient only after safe
+cleanup; a leftover provider node remains terminal and untouched. Actual
+Gateway.Stop fixtures verify repeated failed settlement and cleanup, followed
+by recovery only after the owned child and provider node are settled. These checks
+do not authorize live orphan repair.
+
 The E2-T0 opt-in release gate is
 `GUL_E2_DOLGORAE_ARCHIVE=/absolute/path/to/published/archive.tar.gz GUL_E2_DOLGORAE_EXECUTABLE=/absolute/path/to/published/dolgorae GOTOOLCHAIN=local go test -race -count=1 -v ./test/provider`.
 It requires the published archive and pinned darwin/arm64 executable digests,

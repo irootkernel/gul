@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -29,7 +30,23 @@ import (
 	"github.com/rootkernel/gul/internal/submit"
 )
 
-type credentials struct{ cookie, csrf string }
+type credentials struct {
+	cookie, csrf string
+	mutations    *mutationPacer
+}
+type mutationPacer struct {
+	mu   sync.Mutex
+	next time.Time
+}
+
+func (p *mutationPacer) wait() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if delay := time.Until(p.next); delay > 0 {
+		time.Sleep(delay)
+	}
+	p.next = time.Now().Add(510 * time.Millisecond)
+}
 
 func login(t *testing.T, f *Fixture) credentials {
 	t.Helper()
@@ -41,9 +58,17 @@ func login(t *testing.T, f *Fixture) credentials {
 		t.Fatal(err)
 	}
 	cookie := strings.Split(r.Header().Get("Set-Cookie"), ";")[0]
-	return credentials{cookie, r.Msg.Session.CsrfToken}
+	return credentials{cookie: cookie, csrf: r.Msg.Session.CsrfToken, mutations: &mutationPacer{}}
 }
 func authorize[T any](f *Fixture, c credentials, q *connect.Request[T]) *connect.Request[T] {
+	// These scenarios exercise domain behavior within the browser mutation budget.
+	// Rate-limit refusal is covered by the boundary fixtures; no request is replayed.
+	switch any(q.Msg).(type) {
+	case *gulv1.SubmitRequest, *gulv1.ResolveRequest, *gulv1.InterruptPrimaryRequest,
+		*gulv1.CloseRuntimeRequest, *gulv1.AcquireWriterRequest, *gulv1.ReleaseWriterRequest,
+		*gulv1.CreateSessionRequest, *gulv1.RecoverCreationRequest:
+		c.mutations.wait()
+	}
 	q.Header().Set("Origin", f.Host.Origin())
 	q.Header().Set(api.BrowserHeader, "1")
 	q.Header().Set("Cookie", c.cookie)

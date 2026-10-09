@@ -31,7 +31,8 @@ func NewAuthenticatedRoutes(boundary *BrowserBoundary, features FeatureHandlers)
 	mux := http.NewServeMux()
 	path, handler := gulv1connect.NewAuthServiceHandler(&AuthHandler{Boundary: boundary}, connect.WithReadMaxBytes(4096))
 	mux.Handle(path, handler)
-	opts := []connect.HandlerOption{connect.WithReadMaxBytes(256 * 1024)}
+	budget := connect.WithInterceptors(productBudget{boundary: boundary})
+	opts := []connect.HandlerOption{connect.WithReadMaxBytes(256 * 1024), budget}
 	if features.Runtime != nil {
 		h := *features.Runtime
 		h.Principal = boundary.Principal
@@ -48,7 +49,7 @@ func NewAuthenticatedRoutes(boundary *BrowserBoundary, features FeatureHandlers)
 		h := *features.Direct
 		h.Principal = boundary.Principal
 		// Each UTF-8 text byte can require six JSON bytes (\u00XX); allow a 4 KiB envelope.
-		path, handler = gulv1connect.NewDirectSessionServiceHandler(&h, connect.WithReadMaxBytes(6*gulv1.MaximumSubmitTextBytes+4096))
+		path, handler = gulv1connect.NewDirectSessionServiceHandler(&h, connect.WithReadMaxBytes(6*gulv1.MaximumSubmitTextBytes+4096), budget)
 		mux.Handle(path, handler)
 	}
 	if features.Artifact != nil {

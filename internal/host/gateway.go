@@ -2,37 +2,178 @@ package host
 
 import (
 	"context"
-	"errors"
 	"io"
+	"net/http"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/rootkernel/gul/internal/app"
 	"github.com/rootkernel/gul/internal/composition"
 	"github.com/rootkernel/gul/internal/controller"
+	"github.com/rootkernel/gul/internal/delivery/api"
 	"github.com/rootkernel/gul/internal/gateway"
 	"github.com/rootkernel/gul/internal/storage"
 )
 
 type productionLifecycle struct {
-	gateway *gateway.Gateway
-	runtime *composition.Runtime
+	gateway      composition.QualifiedGateway
+	store        *storage.Store
+	config       Config
+	startGateway bool
+	mu           sync.Mutex
+	runtime      *composition.Runtime
+	cancel       context.CancelFunc
+	done         chan struct{}
+	boundary     *api.BrowserBoundary
+	core         *app.Core
+	routes       http.Handler
 }
 
-func (p *productionLifecycle) Start(ctx context.Context) error {
-	if p.runtime != nil {
-		return p.runtime.Start(ctx)
+func (p *productionLifecycle) currentRuntime() *composition.Runtime {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.runtime
+}
+func (p *productionLifecycle) Ready(ctx context.Context) error {
+	if err := p.gateway.Ready(ctx); err != nil {
+		return err
 	}
-	return nil // Gateway startup already ran under the host singleton lock.
+	if p.currentRuntime() == nil {
+		return gateway.ErrUnavailable
+	}
+	return nil
+}
+func (p *productionLifecycle) Status() app.ProviderStatus {
+	status := p.gateway.Status()
+	if p.currentRuntime() == nil {
+		status.ChannelReady = false
+	}
+	return status
+}
+func (p *productionLifecycle) Features(core *app.Core) api.FeatureHandlers {
+	if r := p.currentRuntime(); r != nil {
+		return r.Features(core)
+	}
+	return defaultFeatures(core, p.store)
+}
+func (p *productionLifecycle) Routes(boundary *api.BrowserBoundary, core *app.Core) (http.Handler, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	features := defaultFeatures(core, p.store)
+	if p.runtime != nil {
+		features = p.runtime.Features(core)
+	}
+	routes, err := api.NewAuthenticatedRoutes(boundary, features)
+	if err != nil {
+		return nil, err
+	}
+	p.boundary, p.core, p.routes = boundary, core, routes
+	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		p.mu.Lock()
+		current := p.routes
+		p.mu.Unlock()
+		current.ServeHTTP(w, req)
+	}), nil
+}
+func (p *productionLifecycle) Start(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.cancel != nil {
+		return nil
+	}
+	if p.startGateway {
+		if err := p.gateway.Start(ctx); err != nil {
+			return err
+		}
+	}
+	lifetime, cancel := context.WithCancel(context.Background())
+	p.cancel, p.done = cancel, make(chan struct{})
+	go p.assemble(lifetime, p.done)
+	return nil
+}
+func (p *productionLifecycle) assemble(ctx context.Context, done chan struct{}) {
+	defer close(done)
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	for {
+		if caps := p.gateway.NegotiatedCapabilities(); caps != nil && p.gateway.Ready(ctx) == nil {
+			if r, err := p.buildRuntime(ctx); err == nil {
+				p.mu.Lock()
+				var routes http.Handler
+				if p.boundary != nil {
+					routes, err = api.NewAuthenticatedRoutes(p.boundary, r.Features(p.core))
+				}
+				if err == nil {
+					err = r.Start(ctx)
+				}
+				if err == nil {
+					p.runtime = r
+					if routes != nil {
+						p.routes = routes
+					}
+				}
+				p.mu.Unlock()
+				if err == nil {
+					return
+				}
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+func (p *productionLifecycle) buildRuntime(ctx context.Context) (*composition.Runtime, error) {
+	caps := p.gateway.NegotiatedCapabilities()
+	replayRoot := filepath.Join(p.config.DataDirectory, "replay")
+	inputRoot := filepath.Join(p.config.DataDirectory, "inputs")
+	if err := privateDirectory(replayRoot); err != nil {
+		return nil, err
+	}
+	if err := privateDirectory(inputRoot); err != nil {
+		return nil, err
+	}
+	carriers, err := controller.New(ctx, p.store, p.config.ProviderHome, p.config.WorkspaceRoots, caps)
+	if err != nil {
+		return nil, err
+	}
+	p.gateway.SetCarrierValidator(carriers.ValidateRPC)
+	return composition.NewQualified(p.store, composition.Config{Port: p.gateway, Carriers: carriers, Roots: p.config.WorkspaceRoots, Policies: p.config.Policies, ReplayRoot: replayRoot, InputRoot: inputRoot}, caps)
 }
 func (p *productionLifecycle) Stop(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	var err error
-	if p.runtime != nil {
-		err = p.runtime.Stop(ctx)
+	p.mu.Lock()
+	stop, done := p.cancel, p.done
+	p.mu.Unlock()
+	if stop != nil {
+		stop()
+		select {
+		case <-done:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
 	}
-	return errors.Join(err, p.gateway.Stop(ctx))
+	var err error
+	if r := p.currentRuntime(); r != nil {
+		err = r.Stop(ctx)
+	}
+	if err != nil {
+		return err
+	}
+	if err = p.gateway.Stop(ctx); err != nil {
+		return err
+	}
+	p.mu.Lock()
+	p.cancel, p.runtime = nil, nil
+	p.mu.Unlock()
+	return nil
 }
 
 // productionAssembly is shared by ordinary desktop and headless startup. The
@@ -48,46 +189,17 @@ func productionAssembly(ctx context.Context, store *storage.Store, config Config
 		stderr = config.logger.Stderr
 	}
 	g := gateway.New(gateway.Config{Executable: config.DolgoraeExecutable, Home: config.ProviderHome, WorkspaceRoots: roots, Stderr: stderr})
-	if err = g.Start(ctx); err != nil {
-		return Assembly{}, err
+	assembled, err := assembleGateway(store, config, g)
+	if err == nil {
+		assembled.production.startGateway = true
 	}
-	return assembleGateway(store, config, g)
+	return assembled, err
 }
 
 func assembleGateway(store *storage.Store, config Config, g *gateway.Gateway) (Assembly, error) {
-	lifetime := &productionLifecycle{gateway: g}
-	assembled := Assembly{Provider: g, Lifecycle: lifetime, gateway: g}
-	if caps := g.NegotiatedCapabilities(); caps != nil {
-		replayRoot := filepath.Join(config.DataDirectory, "replay")
-		inputRoot := filepath.Join(config.DataDirectory, "inputs")
-		if err := privateDirectory(replayRoot); err != nil {
-			stop, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			defer cancel()
-			return Assembly{}, errors.Join(err, g.Stop(stop))
-		}
-		if err := privateDirectory(inputRoot); err != nil {
-			stop, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			defer cancel()
-			return Assembly{}, errors.Join(err, g.Stop(stop))
-		}
-		carriers, err := controller.New(context.Background(), store, config.ProviderHome, config.WorkspaceRoots, caps)
-		if err != nil {
-			stop, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			defer cancel()
-			return Assembly{}, errors.Join(err, g.Stop(stop))
-		}
-		g.SetCarrierValidator(carriers.ValidateRPC)
-		r, err := composition.NewQualified(store, composition.Config{Port: g, Carriers: carriers, Roots: config.WorkspaceRoots, Policies: config.Policies, ReplayRoot: replayRoot, InputRoot: inputRoot}, caps)
-		if err != nil {
-			stop, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			defer cancel()
-			return Assembly{}, errors.Join(err, g.Stop(stop))
-		}
-		lifetime.runtime = r
-		assembled.runtime = r
-		assembled.Features = r.Features
-	}
-	return assembled, nil
+	lifetime := &productionLifecycle{gateway: g, store: store, config: config}
+	return Assembly{Provider: lifetime, Lifecycle: lifetime, Features: lifetime.Features, production: lifetime, gateway: g}, nil
 }
 
 var _ app.LifecyclePort = (*productionLifecycle)(nil)
+var _ app.ProviderPort = (*productionLifecycle)(nil)

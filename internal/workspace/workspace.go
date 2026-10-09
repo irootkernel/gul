@@ -109,6 +109,9 @@ func NewService(provider Provider, repo Repository, picker Picker, configuredRoo
 	s := &Service{provider: provider, repo: repo, picker: picker}
 	for index, configured := range configuredRoots {
 		root, err := openDirectory(configured)
+		if errors.Is(err, os.ErrNotExist) && !isPrivatePath(configured) {
+			continue // An unavailable selection does not block other configured roots.
+		}
 		if err != nil || isPrivatePath(root.path) {
 			if root.file != nil {
 				root.file.Close()
@@ -408,6 +411,9 @@ func openDirectory(value string) (directory, error) {
 		return directory{}, ErrSelectionUnavailable
 	}
 	resolved, err := filepath.EvalSymlinks(value)
+	if errors.Is(err, os.ErrNotExist) {
+		return directory{}, errors.Join(ErrSelectionUnavailable, os.ErrNotExist)
+	}
 	if err != nil || !filepath.IsAbs(resolved) {
 		return directory{}, ErrSelectionUnavailable
 	}

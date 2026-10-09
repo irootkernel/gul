@@ -51,24 +51,27 @@ func (w *requestWindow) allow(now time.Time, limit int) bool {
 // Forwarded headers, loopback source addresses and browser subjects grant no
 // authority. T3 owns the listener and protected native credential delivery.
 type BrowserBoundary struct {
-	Accounts      *auth.Service
-	Sessions      *auth.Sessions
-	localOrigin   string
-	origins       map[string]bool
-	now           func() time.Time
-	mu            sync.Mutex
-	setupDigest   string
-	setupGrant    *auth.LocalSetupGrant
-	loginWindow   requestWindow
-	productWindow requestWindow
-	controlWindow requestWindow
+	Accounts       *auth.Service
+	Sessions       *auth.Sessions
+	localOrigin    string
+	origins        map[string]bool
+	now            func() time.Time
+	mu             sync.Mutex
+	setupDigest    string
+	setupGrant     *auth.LocalSetupGrant
+	loginWindow    requestWindow
+	loginGate      chan struct{}
+	productWindows map[[32]byte]*sessionBudget
+	streamCount    int
+	setupWindow    requestWindow
+	controlWindow  requestWindow
 }
 
 func NewBrowserBoundary(accounts *auth.Service, sessions *auth.Sessions, localOrigin string, remoteOrigins ...string) (*BrowserBoundary, error) {
 	if accounts == nil || sessions == nil {
 		return nil, errors.New("authentication dependencies unavailable")
 	}
-	b := &BrowserBoundary{Accounts: accounts, Sessions: sessions, localOrigin: localOrigin, origins: make(map[string]bool), now: time.Now}
+	b := &BrowserBoundary{Accounts: accounts, Sessions: sessions, localOrigin: localOrigin, origins: make(map[string]bool), now: time.Now, loginGate: make(chan struct{}, 1)}
 	for _, origin := range append([]string{localOrigin}, remoteOrigins...) {
 		u, err := url.Parse(origin)
 		if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.Opaque != "" || u.String() != origin {
@@ -140,7 +143,10 @@ func (b *BrowserBoundary) Protect(next http.Handler) http.Handler {
 		switch r.URL.Path {
 		case gulv1connect.AuthServiceLoginProcedure, gulv1connect.AuthServiceFirstRunSetupProcedure:
 			b.mu.Lock()
-			allowed := b.loginWindow.allow(b.now(), 5)
+			allowed := b.loginAllowed(b.now())
+			if r.URL.Path == gulv1connect.AuthServiceFirstRunSetupProcedure {
+				allowed = b.setupWindow.allow(b.now(), 5)
+			}
 			b.mu.Unlock()
 			if !allowed {
 				deny(connect.NewError(connect.CodeResourceExhausted, errors.New("authentication rate limit; retry later")))
@@ -187,13 +193,6 @@ func (b *BrowserBoundary) Protect(next http.Handler) http.Handler {
 			}
 			if !matchesCSRF(r, token) {
 				deny(accessError(connect.CodePermissionDenied, "browser request denied"))
-				return
-			}
-			b.mu.Lock()
-			allowed := b.productWindow.allow(b.now(), 120)
-			b.mu.Unlock()
-			if !allowed {
-				deny(connect.NewError(connect.CodeResourceExhausted, errors.New("request rate limit; retry later")))
 				return
 			}
 			stream := r.URL.Path == gulv1connect.ClientEventServiceWatchClientEventsProcedure || r.URL.Path == gulv1connect.FileServiceWatchFileChangesProcedure
@@ -269,8 +268,29 @@ func (h *AuthHandler) Login(ctx context.Context, r *connect.Request[gulv1.LoginR
 	if err != nil {
 		return nil, err
 	}
+	// Recheck after cancellable admission: queued requests cannot use an old budget.
+	select {
+	case h.Boundary.loginGate <- struct{}{}:
+		defer func() { <-h.Boundary.loginGate }()
+	case <-ctx.Done():
+		return nil, authError(ctx.Err())
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, authError(err)
+	}
+	h.Boundary.mu.Lock()
+	allowed := h.Boundary.loginAllowed(h.Boundary.now())
+	h.Boundary.mu.Unlock()
+	if !allowed {
+		return nil, connect.NewError(connect.CodeResourceExhausted, errors.New("authentication rate limit; retry later"))
+	}
 	subject, err := h.Boundary.Accounts.VerifyPassword(ctx, r.Msg.Password)
 	if err != nil {
+		if errors.Is(err, auth.ErrInvalidCredentials) {
+			h.Boundary.mu.Lock()
+			h.Boundary.loginWindow.allow(h.Boundary.now(), 5)
+			h.Boundary.mu.Unlock()
+		}
 		return nil, authError(err)
 	}
 	if state.token != "" {

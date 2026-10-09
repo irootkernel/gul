@@ -3,9 +3,9 @@
 | Field | Value |
 | --- | --- |
 | Role | Implementation dossier for registered roadmap Epic E15 |
-| Status | Approved by Master on 2026-10-09; Epic execution authorized. E15-T1 is Completed after M0.2..M0.4 verification and corrected-target Independent Review. E15-T2 is Completed after correcting and verifying the first M0.5 findings and the second Independent Review. |
+| Status | Approved by Master on 2026-10-09; Epic execution authorized. E15-T1 is Completed after M0.2..M0.4 verification and corrected-target Independent Review. E15-T2 is Completed after correcting and verifying the first M0.5 findings and the second Independent Review. E15-T3 is Completed after M1.1 verification, all three review corrections and the third Independent Review. |
 | Authority | Design and acceptance reference under ADR-0055 and the Required Specifications bridge. The roadmap owns IDs, order, status and activation. Current lifecycle authorities remain through final E15 audit/closeout. |
-| Next task | E15-T3, as recorded in [the roadmap](../roadmap.md#e15-rebuild-gul-for-everyday-remote-use) |
+| Next task | E15-T4, as recorded in [the roadmap](../roadmap.md#e15-rebuild-gul-for-everyday-remote-use) |
 
 At diagnosis, every first-release Epic except E9 was marked Completed. Master
 then approved moving E9 qualification into E15; E9 is now Retired. Hands-on
@@ -917,7 +917,7 @@ Goal: create a session, send a prompt, approve a request and send the next
 instruction, end to end, with the new engine and a minimal UI against the
 fixture host.
 
-- [ ] M1.1 Make the reliability fixes the slice depends on:
+- [x] M1.1 Make the reliability fixes the slice depends on:
   - gateway supervisor retry, including the initial start;
   - runtime assembly regardless of the first handshake;
   - removal of the per-request capability probe and the 250 ms per-key floor;
@@ -1300,3 +1300,8 @@ Deferred:
 | 2026-10-09 | E15-T2 verification (M0.5) | Added release-selection coverage to the mandatory serial facade with a deletion-mutation guard; synchronized current behavior and operations | Focused race checks and full `make test` pass, including both build selections. The fixture production owner remains running through rejected commands; stderr canaries and rotation/cleanup checks pass. Actual-provider logging and deployment qualification remain later Tasks. | E15-T2 In Review; Independent Review and commit pending |
 | 2026-10-09 | E15-T2 review corrections (M0.5) | Restored build-selected plist rendering with a separate development agent label; record startup failure even when cleanup fails while retaining unsettled ownership | Both regression fixtures fail on the preceding implementation and pass after correction. Focused race checks and both command selections pass. The first refreshed full gate hit an existing offline-host login timeout; two isolated repeats and the complete serial rerun pass, with the earlier failure retained and its cause unestablished. No actual provider, installation or Serve operation. | E15-T2 In Review; second Independent Review and commit pending |
 | 2026-10-09 | E15-T2 completion (M0.5) | Accepted the exact corrected Task candidate and lifecycle records under the Epic delegation | Both regressions and focused race checks pass; mandatory serial gate passes for development and release selections. Three fresh static reviewers confirm all four criteria and no findings; matching endpoint target checks preserve the static-review limit. The earlier offline-host timeout remains recorded with cause unestablished. Actual-provider/device/deployment qualification remains later work. | E15-T2 Completed; next E15-T3 |
+| 2026-10-09 | E15-T3 activation (M1.1) | Selected the next dependency-ready Task after verified T2 completion and session handoff | Approved scope covers fixture-qualified initial retry/cooldown, assembly after handshake recovery, bounded probes and per-session limits, missing roots and orphan safety. Implementation and required verification remain pending; no real gateway window is approved. | E15-T3 In Progress |
+
+| 2026-10-09 | E15-T3 review readiness (M1.1) | Completed the reliability implementation against the approved detailed budgets and ownership boundary | Focused race checks cover gateway, host, composition, workspace, auth budgets and native orphan fixtures; domain acceptance requests are paced within mutation limits. The required serial gate passes with child exit 0 and degraded extraction. Three fresh static reviewers are pending; no live gateway or orphan-repair operation is approved. | E15-T3 In Review |
+
+| 2026-10-09 | E15-T3 completion (M1.1) | Accepted the exact corrected Task candidate and lifecycle records under the Epic delegation | Concurrent-login, early owned-child exit and actual Gateway.Stop recovery regressions pass red-to-green; focused race suites and the mandatory serial gate pass, with degraded extraction. Three fresh static reviewers confirm all five criteria, all prior corrections and no findings. Matching endpoints preserve the static-review limit. No real gateway, live orphan repair or device qualification is claimed. | E15-T3 Completed; next E15-T4 |

@@ -29,6 +29,7 @@ type pendingRead struct {
 	result proto.Message
 	err    error
 }
+
 type client struct {
 	transport       *http.Transport
 	runtime         dolgoraev1connect.RuntimeServiceClient
@@ -49,9 +50,6 @@ type client struct {
 	streams         chan struct{}
 	mu              sync.Mutex
 	pending         map[string]*pendingRead
-	last            map[string]time.Time
-	window          time.Time
-	started         int
 	closing         bool
 	active          sync.WaitGroup
 	validateCarrier func(context.Context, string, *publicv1.ControllerCarrierRef, *publicv1.StartRunRequest) error
@@ -95,8 +93,8 @@ func newClient(socket string) *client {
 		controller:    dolgoraev1connect.NewControllerServiceClient(h, "http://localhost", options...),
 		artifact:      dolgoraev1connect.NewArtifactServiceClient(h, "http://localhost", options...),
 		orchestration: dolgoraev1connect.NewOrchestrationServiceClient(h, "http://localhost", options...),
-		instance:      uuid.NewString(), lifetime: ctx, cancel: cancel, reads: make(chan struct{}, 4), mutations: make(chan struct{}, 8), streams: make(chan struct{}, 8),
-		pending: map[string]*pendingRead{}, last: map[string]time.Time{}}
+		instance:      uuid.NewString(), lifetime: ctx, cancel: cancel, reads: make(chan struct{}, 8), mutations: make(chan struct{}, 4), streams: make(chan struct{}, 6),
+		pending: map[string]*pendingRead{}}
 }
 
 func socketParents(socket string) error {
@@ -249,7 +247,7 @@ func call[T, R any](ctx context.Context, c *client, method string, request *T, m
 			defer c.active.Done()
 			readCtx, readCancel := context.WithTimeout(c.lifetime, timeout)
 			defer readCancel()
-			err := c.readBudget(readCtx, key)
+			err := readCtx.Err()
 			if err == nil {
 				pending.result, err = perform(readCtx)
 			}
@@ -269,42 +267,6 @@ func call[T, R any](ctx context.Context, c *client, method string, request *T, m
 			return nil, pending.err
 		}
 		return any(proto.Clone(pending.result)).(*R), nil
-	}
-}
-
-// Reads use four workers, at most 16 starts per second, and a 250ms per-key floor.
-// Only concurrent reads share results; protected reads are never retained in a cache.
-func (c *client) readBudget(ctx context.Context, key string) error {
-	for {
-		now := time.Now()
-		c.mu.Lock()
-		for k, t := range c.last {
-			if now.Sub(t) >= time.Second {
-				delete(c.last, k)
-			}
-		}
-		if now.Sub(c.window) >= time.Second {
-			c.window = now
-			c.started = 0
-		}
-		delay := time.Until(c.last[key].Add(250 * time.Millisecond))
-		if c.started >= 16 {
-			delay = max(delay, time.Until(c.window.Add(time.Second)))
-		}
-		if delay <= 0 {
-			c.last[key] = now
-			c.started++
-			c.mu.Unlock()
-			return nil
-		}
-		c.mu.Unlock()
-		timer := time.NewTimer(delay)
-		select {
-		case <-timer.C:
-		case <-ctx.Done():
-			timer.Stop()
-			return ctx.Err()
-		}
 	}
 }
 

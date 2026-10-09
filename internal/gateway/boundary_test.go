@@ -23,61 +23,45 @@ type boundaryAccess struct{}
 func (boundaryAccess) Authorize(context.Context, app.Principal) error { return nil }
 func (boundaryAccess) Ready(context.Context) error                    { return nil }
 
-func TestDelayedReadinessDoesNotDispatchProductMutation(t *testing.T) {
-	for _, timeout := range []bool{false, true} {
-		t.Run(fmt.Sprint("timeout=", timeout), func(t *testing.T) {
-			g, runtime, run := transportFixture(t)
-			release := make(chan struct{})
-			runtime.capabilityBlock = release
-			core := app.NewCore(app.Dependencies{Provider: g, Persistence: boundaryAccess{}, Authorization: boundaryAccess{}})
-			if err := core.Start(t.Context()); err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { _ = core.Stop(context.Background()) })
-			result := make(chan error, 1)
-			started := time.Now()
-			go func() {
-				err := core.RequireProductAccess(t.Context(), app.Principal{Subject: "test-owner"})
-				if err == nil {
-					_, err = g.SubmitTurn(t.Context(), &publicv1.SubmitTurnRequest{})
-				}
-				result <- err
-			}()
-			select {
-			case request := <-runtime.requests:
-				if request.ProtocolVersion != 0 {
-					t.Fatal("readiness did not use protocol zero")
-				}
-			case <-time.After(time.Second):
-				t.Fatal("readiness handshake did not reach the public socket")
-			}
-			select {
-			case err := <-result:
-				t.Fatal("product call settled before readiness", err)
-			case <-time.After(250 * time.Millisecond):
-			}
-			if run.calls.Load() != 0 || g.Status().ChannelReady {
-				t.Fatal("mutation dispatched while readiness was pending")
-			}
-			if !timeout {
-				close(release)
-			}
-			select {
-			case err := <-result:
-				if timeout {
-					if !errors.Is(err, app.ErrProviderUnavailable) || run.calls.Load() != 0 || g.Status().ChannelReady {
-						t.Fatal("readiness timeout admitted mutation", err)
-					}
-					if elapsed := time.Since(started); elapsed < 4750*time.Millisecond || elapsed > 6*time.Second {
-						t.Fatal("readiness did not expire at its five-second budget", elapsed)
-					}
-				} else if run.calls.Load() != 1 || !g.Status().ChannelReady || connect.CodeOf(err) != connect.CodeFailedPrecondition {
-					t.Fatal("ready product call did not reach the provider exactly once", err)
-				}
-			case <-time.After(6 * time.Second):
-				t.Fatal("readiness exceeded its budget")
-			}
-		})
+func TestPendingBackgroundReadinessKeepsProductMutationClosed(t *testing.T) {
+	g, runtime, run := transportFixture(t)
+	release := make(chan struct{})
+	runtime.capabilityBlock = release
+	core := app.NewCore(app.Dependencies{Provider: g, Persistence: boundaryAccess{}, Authorization: boundaryAccess{}})
+	if err := core.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = core.Stop(context.Background()) })
+	result := make(chan error, 1)
+	go func() {
+		_, err := g.GetCapabilities(t.Context(), &publicv1.GetCapabilitiesRequest{MinimumProtocolVersion: 1, MaximumProtocolVersion: 1})
+		result <- err
+	}()
+	select {
+	case request := <-runtime.requests:
+		if request.ProtocolVersion != 0 {
+			t.Fatal("readiness protocol", request)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("background probe did not start")
+	}
+	if err := core.RequireProductAccess(t.Context(), app.Principal{Subject: "test-owner"}); !errors.Is(err, app.ErrProviderUnavailable) {
+		t.Fatal("pending readiness admitted product", err)
+	}
+	if run.calls.Load() != 0 || g.Status().ChannelReady {
+		t.Fatal("mutation before readiness")
+	}
+	close(release)
+	if err := <-result; err != nil {
+		t.Fatal(err)
+	}
+	if err := core.RequireProductAccess(t.Context(), app.Principal{Subject: "test-owner"}); err != nil {
+		t.Fatal("accepted cached readiness", err)
+	}
+	select {
+	case <-runtime.requests:
+		t.Fatal("request initiated another readiness probe")
+	default:
 	}
 }
 
