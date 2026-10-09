@@ -5,7 +5,7 @@
 | Role | Non-normative implementation observations, dependencies, risks, and handoff |
 | Product | Gul |
 | Version | 0.1-dolgorae-consumer-v1 |
-| Last updated | 2026-10-09 |
+| Last updated | 2026-10-10 |
 
 ## 1. Boundary
 
@@ -3174,3 +3174,151 @@ accepted under the Epic delegation after SOT and whitespace checks. Release note
 are not enrolled, and no promoted evidence or hardening deferral applies. Master
 stopped execution after the ordinary T4 completion commit; T5..T20 remain Planned.
 Live provider, actual devices and production cutover remain unqualified.
+
+## E15 joint-release alignment registration, 2026-10-10
+
+Master approved the documentation amendment following Dolgorae's alignment
+request prepared on 2026-10-10. Provider baseline:
+`c1edeb17b9046a75bd8d31f67e9de934d89ed05a`; committed Gul T4 baseline:
+`2db9c4f12f88d5ee36810377248efcaf9bf4110c`. ADR-0056 and the amended rebuild
+bridge target Dolgorae v0.1.4 public v2 / Gul v0.1.0 with contract agreement,
+independent implementation, early native smoke and the same final joint RC
+campaign before either release. TASK-068 publication and TASK-069 agreement
+remain pending; the current v1 lock/generated clients/runtime stay unchanged.
+
+The roadmap/append-only registry add E15-T21 between completed T4 and planned
+T5 for checked package adoption and G4-1..7 corrections. Revalidation identifies
+heartbeat, mode, history, refresh, limits and recovery-classification work;
+unknown/internal/missing-detail protections and `[redacted]` command storage
+retain their existing protections; the correction scope distinguishes those
+from missing recovery classification and safe-command presentation. T7 owns the
+planned actual-Gul native harness; T14 owns production admission. T10 retains
+isolated deployment/use, with production cutover after T20, Epic closeout and
+Gate D under separate authority. Source-of-truth and dossier histories retain
+T1..T4's original scope; all pending work stays Required State.
+
+`bash scripts/check-sot.sh` passes with 56 required first-release Tasks, zero
+active Tasks, 56 ADRs and 85 permanent Task IDs. `node scripts/test-sot.mjs`
+passes Git-baseline, first-adoption, source-export and 48 negative fixtures;
+`git diff --check` passes. Direct preservation checks confirm unchanged
+Completed Task rows, original ADR-0055, prior progress/implementation evidence
+and the append-only T21 entry. The final humanizer prose pass preserves facts,
+identifiers, numbers, inline code and link targets. Runtime/full product gates
+were not run for this documentation-only change.
+
+No Task is active or resumed; T5..T21 remain Planned. This amendment supplies no candidate, native/account/device QA,
+production operation, publication or installation evidence.
+
+## E15 planning corrections, 2026-10-10
+
+Master approved amendments after the independent planning feedback. ADR-0056,
+the Required Specifications bridge, Architecture, Roadmap, rebuild dossier and
+TESTING.md now distinguish the added Required State from completed T1..T4.
+No source, generated API/provider client, contract lock or task identity changes
+are part of this correction; execution remains stopped and no Task is active.
+
+Observed implementation patterns support the requested scope: the drafts table
+has content/timestamp but no revision; provider watches share a six-slot pool
+without foreground reclamation; `EngineRepository.Get` calls subject-wide List,
+which retrieves full preview content before truncation; and SQLite verifies
+applied migration digests and actual schema through migration 13. The query
+pattern has not established a measured latency failure. New draft API behavior
+and foreground scheduling remain unimplemented targets.
+
+T5 owns draft revision/CAS, explicit conflicts, consumed-version binding,
+separate immutable material, conditional acceptance cleanup and attachment
+ownership, with five delayed-acceptance/restart/concurrent-save/lookup/attachment
+regressions. T21 owns foreground allocation and direct per-session/query-bounded
+preview reads. T7 owns browser and saturation/accumulated-history fixtures;
+T8 measures native behavior, T12 retains attachment ownership, and T18 repeats
+assembled faults. The ten-minute warm measurement window uses three clients,
+ten sessions and at most six viewed sessions: public availability to visible
+answer/approval within 1 s, command start/completion within 2 s, plus bounded
+background observation. Excess foreground demand has explicit degraded freshness.
+
+Applied migrations remain append-only. Features append additive changes;
+T16 assigns destructive cleanup after them instead of reserving version 14.
+V12/v13 upgrades and Gul-only restore must preserve backups, accepted identities,
+unresolved attempts and carriers. T9 runs early isolated rehearsal; T20 repeats
+on the final pair after TASK-087, jointly with TASK-088, and provides inputs to
+TASK-089. TASK-089 completion is not a T20 entry prerequisite.
+
+T20 requires a separately authorized short real-account create/work/approval/
+result/follow-up/normal-close flow on final artifacts/contract. Keep its evidence
+separate from actual-device usability and deterministic fault/24 h soak through
+actual Gul, actual Dolgorae and pinned native Codex with loopback Responses.
+No 24 h paid-model run is required. TASK-069 timing origin/clock correlation and
+watch cancellation/resume qualification, plus TASK-088/TASK-089 account-evidence
+coordination, remain pending provider agreement. Gul-local draft revisions,
+query changes and migrations add no provider wire fields. Planning approval
+authorizes no native/account/device run, installation or publication.
+
+`bash scripts/check-sot.sh` passes with 56 required first-release Tasks, zero
+active Tasks, 56 ADRs and 85 permanent Task IDs. `node scripts/test-sot.mjs`
+passes Git-baseline, first-adoption, source-export and 48 negative fixtures.
+Runtime behavior checks remain assigned to the implementation owners; this
+documentation amendment does not establish implemented v2 support.
+
+## Five-phase whole-Epic planning amendment, 2026-10-10
+
+Master approved the split after the Dolgorae handoff feedback. ADR-0057 and the
+synchronized roadmap/specification/architecture/dossier/TESTING.md adopt five
+sequential phases with four normal repository handoffs. E15 retains completed
+T1..T4, Planned T21 and foundation closeout. Original E15-T5..T20 remain required
+Historical/Retired records; the registry appends E16-T1..T16, with exact original
+scope/predecessor mapping in dossier Section 6.1. The active Task remains None;
+no product execution is resumed. E15's Epic status records its existing foundation
+history, not a new active Task. E16 remains Planned.
+
+Phase 1 closes Dolgorae EPIC-018 with TASK-067/068. Phase 2 completes E15's exact
+package pin, generated gRPC surfaces/fixtures, G4 corrections, foreground stream
+allocation/fairness, bounded direct queries, additive-migration rules, scenario
+ownership and scoped foundation acceptance/closeout. Its Phase 2 package is a
+completed-Epic acknowledgement for later TASK-069, with fixture/runtime limits
+explicit; E15 does not wait for TASK-069 or provider implementation. Draft CAS/
+consumed-version cleanup, immutable replay and both attachment reference classes
+remain assigned to E16-T1/T3/T8/T14 without dropping any regression.
+
+Phase 3 starts TASK-069 in EPIC-019, then closes EPIC-019, EPIC-020, EPIC-009
+and EPIC-021 and supplies Gate A plus a fixed runnable v0.1.4 candidate with all
+required capabilities. Only that complete handoff admits E16. E16-T3 performs
+early native Gate B within the product phase; E16-T5 retains early packaging/
+recovery rehearsal, followed by later features, integration/fault, security and
+E16-T16 final qualification in the original order.
+
+Phase 4 builds intended Gul v0.1.0 before final QA and retains tested bytes.
+E16-T16 executes the full Gul campaign: actual Gul, actual Dolgorae and pinned
+actual Codex app-server backed by scripted loopback Responses; deterministic
+faults/24 h soak, separately authorized bounded real-account flow and separate
+required device/network/reconnect/recovery/performance evidence. Scripted
+Responses do not make the app-server fake; a paid-model 24 h run is unnecessary.
+The Task publishes campaign evidence; Epic closeout adds audit/disposition and
+provides the Phase 4 package with exact revisions/artifact checksums/contract/
+runtime/harness pins, outcomes, conditions and inspectable provider observations.
+Neither member completion nor E16 closeout waits for TASK-088/089 or Gates C/D.
+
+Phase 5 EPIC-022 independently verifies the completed Gul artifact/evidence via
+TASK-088, then TASK-089 performs final release handoff. Gate C remains pending
+until that independent acceptance. Gate D additionally requires provider/core QA,
+release-scoped Aquarium/Podway compatibility/acceptance and both products' final
+QA/artifact checks; these later release conditions do not gate E16 acceptance.
+No Aquarium judgment, Podway progression or Podway UI is added to Gul.
+Candidate changes require explicit impact/corrective work and requalification;
+acceptance blockers require an amended sequence, not silent Epic interleaving.
+
+Dossier Section 0.2 defines the two durable promoted-evidence handoffs. E15
+closeout retains the shared dossier/lifecycle authorities for E16; the prepared
+M7 transition moves to final E16 audit/Master acceptance/closeout, preserving
+history, feedback and both packages. AGENTS.md reflects the new ownership.
+The SOT checker accepts both rebuild Epic links and protects retired original
+product allocations; fixture coverage rejects missing/wrong dossier links,
+superseded owners, retired dependencies and identity reactivation.
+
+`bash scripts/check-sot.sh` passes: 56 required first-release Tasks, zero active,
+57 ADRs and 101 permanent Task IDs. `node scripts/test-sot.mjs` passes Git-baseline,
+first-adoption, source-export and 53 negative cases. Product/native/account/device
+checks are not run for this planning/validator amendment. The matching Dolgorae
+membership/sequential-verification amendment, qualified Phase 1 package and fixed
+Phase 3 candidate remain external prerequisites; Gul does not claim their adoption
+or execution. Historical implementation evidence remains unchanged and this
+amendment establishes no implemented public-v2 support or release readiness.

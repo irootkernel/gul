@@ -4,8 +4,8 @@
 |---|---|
 | Role | Durable architecture decisions and supersession history |
 | Product | Gul |
-| Version | 0.1-dolgorae-consumer-v1 |
-| Last updated | 2026-10-09 |
+| Version | 0.1.0-dolgorae-consumer-v2-target |
+| Last updated | 2026-10-10 |
 
 ## 1. Status model
 
@@ -20,7 +20,14 @@ ADR-0050 explicitly amends the product/child-presentation scope in ADR-0021/0022
 
 ADR-0055 amends the listed rebuild targets while retaining the accepted legacy
 implementation evidence. E15 inherits the former E9 qualification scope.
-Section 3.3 confirmations in the rebuild dossier remain pending.
+ADR-0056 changes its provider, recovery, observation and release-order targets.
+The dossier's network confirmation remains pending; the version-range admission
+proposal is withdrawn. Historical decisions and accepted evidence keep their
+original scope.
+
+ADR-0057 supersedes the partial acknowledgement, concurrent campaign and single
+rebuild-Epic allocation in ADR-0056. The original decisions and completed
+execution evidence remain historical; the current sequence has four handoffs.
 
 ## 2. Index
 
@@ -80,7 +87,9 @@ Section 3.3 confirmations in the rebuild dossier remain pending.
 | ADR-0052 | Execute complete Epics without cross-Epic interleaving | Accepted | None |
 | ADR-0053 | Use a compatible system Buf for contract linting | Accepted, modified | ADR-0054 |
 | ADR-0054 | Pin Go and separate other host minimums from project pins | Accepted, modified | None |
-| ADR-0055 | Rebuild Gul around operator scenarios and per-session state | Accepted; two admission changes pending | None |
+| ADR-0055 | Rebuild Gul around operator scenarios and per-session state | Accepted, modified; network confirmation pending | ADR-0056 |
+| ADR-0056 | Adopt public v2 and qualify the joint release before cutover | Accepted, modified | ADR-0057 |
+| ADR-0057 | Complete whole Epics through five sequential repository phases | Accepted | None |
 
 ## 3. Retained decisions
 
@@ -812,6 +821,179 @@ promote the replacement authorities with retained history and feedback before
 removing obsolete management files. Qualification and release declaration remain
 separate; release guards include E15 completion without making T20 require its
 own Epic's prior closeout. Unchanged Deferred work stays outside the denominator.
+
+### ADR-0056: Adopt public v2 and qualify the joint release before cutover
+
+**Status:** Accepted on 2026-10-10 by Master for the documentation amendment;
+Task execution remains stopped after E15-T4.
+
+**Context:** Dolgorae's 2026-10-10 alignment request targets v0.1.4 with Gul
+v0.1.0. Its provider baseline is `c1edeb17b9046a75bd8d31f67e9de934d89ed05a`;
+Gul's committed T4 baseline is `2db9c4f12f88d5ee36810377248efcaf9bf4110c`.
+TASK-068 has not published the successor package. This approval establishes
+required behavior and ownership. The checked contract, runtime support and
+joint QA remain pending.
+
+**Decision:** Consume modern caller-workspace Runs/Sessions, Markdown Role and
+policy provisioning through generated public v2. Keep provider `public.v2`
+separate from browser `gul.v2`. TASK-068 owns exact schemas, clients, policies,
+effect/error tables, limits, fixtures and lock digests; TASK-069 owns agreement.
+Preserve frozen v1 artifacts and supported accepted legacy records. No CLI or
+private-registry production fallback is allowed.
+
+Store creation choice separately from observed access. Persist immutable
+creation/submit intent before effects; use authorized original-key operation
+lookup before replay dependent on current files. A replay receipt proves
+acceptance, not completion. Per-method and attempt-context effect classification
+distinguishes Rejected, RetrySameKey, Unknown and RecoveryNeeded. User decisions,
+changed payloads and identity conflicts cannot resolve an earlier uncertainty.
+Legacy annotations remain non-authoritative where no supported lookup exists.
+
+The follow-up planning review binds submission cleanup to a non-reused draft
+revision. T5 owns `expected_revision` CAS saves, explicit conflict UX, atomic
+consumed-version binding, separate immutable replay material and acceptance
+cleanup only if that version is still current. Newer drafts and attachments
+referenced by current drafts or unresolved attempts survive delayed acceptance,
+lookup and restart. Edits cannot resolve provider uncertainty or authorize a new
+key. T5/T7/T18 verify the five draft regressions in dossier Section 5.1.
+
+Heartbeat heads are advisory. Preserve refresh masks, commit each timeline page
+under an independent bounded budget and retain snapshots/cards/aggregate during
+history degradation. Use checked opaque latest/forward cursors and byte bounds.
+Persist safe activity only after canaries; keep protected answers out of storage,
+replay and push. Results require complete length/digest and provenance/gap checks.
+Close observes one retained operation and follows named recovery. Interrupt is
+an acknowledgement; non-progress creates attention without invented completion.
+
+Register E15-T21 after T4 and before T5 for package adoption and owned G4
+corrections, foreground watch allocation and bounded local storage queries.
+Viewed sessions preempt background watches within the six-stream cap; background
+priority/fairness retains bounded observation under sustained foreground use.
+T7 tests full-pool focus changes and T8/T20 measure ten minutes after warm-up:
+public-event availability to visible paint within 1 s for foreground answers/
+approvals and 2 s for command start/completion, with three clients, ten sessions
+and at most six distinct viewed sessions. Excess demand has explicit degraded
+freshness. TASK-069 must agree event timing origin/clock correlation and qualified
+watch cancellation/resume. Direct subject-scoped Get and query-bounded previews
+also require accumulated closed-history measurements; current query structure
+is an observation, not a measured latency failure.
+
+Applied migrations, including migration 13, keep their statements and digests.
+Feature owners append additive changes; T16 assigns destructive cleanup after
+them, without reserving version 14. Upgrade/restore checks cover v12 and v13,
+preserving backups, accepted identities, unresolved attempts and carriers.
+T4 remains Completed. T10 retains isolated deployment/use checks;
+production cutover moves to a separately approved release handoff after T20,
+Epic audit/closeout and Gate D. The active slot remains empty. Existing
+Post-release labels refer to the v0.1.3 predecessor, not a v0.1.4 release gate.
+
+Production admission requires the exact released version/contract and retains
+strict executable-hash mode. Early native tests use a distinct checksum-bound
+isolated RC profile. T7 owns the actual-Gul native harness; T14 owns production
+admission. After contract agreement, both teams develop independently. Early
+smoke follows TASK-079; TASK-088 runs the complete pair; TASK-089 and Gul's
+release owner bind final artifacts, contract/runtime/harness pins and QA.
+Both owners confirm readiness before either publication. Changed source,
+configuration, contract or artifact bytes invalidate affected evidence.
+
+T9 performs early isolated packaging/recovery rehearsal. T20 requires TASK-087
+and the exact final candidate, requalifies that rehearsal and jointly qualifies
+with TASK-088, providing results to TASK-089. TASK-089 completion is not a T20
+entry prerequisite. Final T20 acceptance includes a separately approved bounded
+real-account creation/work/approval/result/follow-up/normal-close flow using the
+exact final artifacts and contract. TASK-088/TASK-089 coordinate its evidence;
+account, deterministic native fault/24 h soak and device usability remain separate.
+The actual-Gul/actual-Dolgorae/pinned-native-Codex loopback Responses harness is
+retained, and a 24 h paid-model run is unnecessary. Agreement on provider timing,
+watch behavior and final account-evidence handoff remains pending; Gul draft CAS,
+query shape and migrations add no provider wire fields.
+
+**Supersession:** Amend ADR-0055's v0.1.3 retention, creation/replay, draft
+ownership, migration numbering, observation, twenty-member order and pre-expansion
+cutover decisions, and the provider-first release targets in ADR-0041/0043/0050.
+Keep completed history and unchanged
+authority, secrecy, containment and review requirements. The amended dossier
+and Required Specifications bridge govern E15 Required State. Network, native
+execution, account, device, installation and publication approvals remain
+separate. Gul-owned restore never restores provider state or promises provider
+downgrade or old-binary readability of successor state.
+
+### ADR-0057: Complete whole Epics through five sequential repository phases
+
+**Status:** Accepted on 2026-10-10 by Master for planning/documentation only;
+Task execution remains stopped after E15-T4.
+
+**Context:** E15 combines completed foundations, T21 adoption/corrections and
+future product qualification. Partial T21 acknowledgement and concurrent T20/
+TASK-088 execution prevent a whole-Epic handoff. ADR-0052's complete-Epic rule
+requires distinct locally completable scopes and immutable identity allocation.
+
+**Decision:** Retain E15 with completed T1..T4 and Planned T21. Preserve every
+registry entry and required original row. Retire unstarted E15-T5..T20 as
+Historical records, explicitly map their unchanged scope/predecessor allocation
+and append E16-T1..T16 for the complete product. E15 retains foundation audit/
+acceptance/closeout; E16 owns all product, integration/security, recovery,
+performance, device and soak obligations. No ID is renamed or reused.
+
+Execute five phases with four repository handoffs: Dolgorae EPIC-018 closes
+TASK-067/068; Gul E15 adopts/pins/generated-gRPC/fixtures/corrections and closes;
+Dolgorae EPIC-019 starts TASK-069 from E15's completed package, then EPIC-020,
+EPIC-009 and EPIC-021 close with a fixed runnable candidate; Gul E16 implements
+and completes its campaign/closeout; Dolgorae EPIC-022 independently verifies
+through TASK-088 and completes release handoff through TASK-089. E15 does not
+wait for TASK-069, runtime implementation or final campaign. E16 enters only
+after E15 closeout, Gate A and the complete Phase 3 candidate/capabilities.
+Gate B is early native validation inside E16-T3, with no repository switch.
+
+Preserve G4-1..7, draft revision/CAS and conditional consumption/cleanup,
+immutable replay and original-key lookup, both attachment reference classes,
+foreground preemption/fairness within six streams, direct bounded queries and
+append-only migrations including unchanged migration 13 and v12/v13 upgrades.
+E15 proves its corrections against qualified fixtures; E16 supplies actual-runtime
+proof. Completion never advertises a capability exercised only by a fixture.
+
+Build intended Gul v0.1.0 before E16-T16, retain the exact tested bytes and run
+all Gul-owned final QA against the fixed Phase 3 provider. Use actual Gul,
+actual Dolgorae and pinned actual Codex app-server backed by scripted loopback
+Responses, separately authorized bounded real-account create/work/approval/
+result/follow-up/normal-close, and separate device/network/reconnect/recovery/
+performance/24 h soak evidence. Scripted Responses do not make Codex fake;
+a full paid-model soak is unnecessary. E16-T16 and E16 close without waiting
+for TASK-088/089 or Gates C/D.
+
+The completed Phase 2 handoff binds exact package/source/generated-client/
+fixture digests, scoped tests/reviews and scenario owners for TASK-069. Phase 4
+binds exact provider/Gul source revisions and artifact/package checksums,
+contract/runtime/harness pins, scenario/final QA results, execution conditions
+and independently inspectable redacted provider observations for TASK-088.
+Dossier Section 0.2 owns both manifests and tracked promoted-evidence retention.
+No partial receipt or active Gul Task substitutes for these completed outputs.
+
+Gate C remains pending until Phase 5 TASK-088 accepts independent exact-pair
+verification. Gate D requires TASK-089 and both release owners, Dolgorae
+core/provider QA, release-scoped Aquarium and Podway compatibility/acceptance,
+the pair campaign and remaining final QA/artifact checks. Unresolved later
+release gates do not block E16 campaign entry or closeout. Gul gains no Aquarium
+orchestration/judgment, Podway progression authority or Podway UI.
+
+Changed provider candidates require explicit impact assessment and affected
+integration requalification. Gul changes require recorded corrective work, new
+candidate identity and requalification. Explicitly amend a defect's corrective
+sequence; never mark unmet work complete or silently interleave Epics. Phase 5
+normally reuses the completed Gul artifact without reopening its final Task.
+E15 closeout keeps the shared dossier and lifecycle authorities for E16; the
+prepared M7 transition occurs only after final E16 audit/Master acceptance/
+closeout, retaining history and both handoff packages. Isolated deployment and
+post-closeout/Gate-D production cutover remain separate approved operations.
+
+**Supersession:** Amend ADR-0056's partial-acknowledgement/concurrent-campaign
+schedule and single E15 allocation, retaining its functionality, corrections,
+verification and identity safeguards and ADR-0052's whole-Epic principle.
+The matching Dolgorae membership/sequential-verification amendment and qualified
+package/candidate remain external prerequisites, not evidence supplied by this
+Gul plan. Existing execution/review history is unchanged; the active slot is None.
+This amendment authorizes no product execution, commit, native/account/device
+run, installation, release or publication.
 
 ## 6. SVG preview decision
 

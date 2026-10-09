@@ -86,6 +86,23 @@
     { "id": "E15-T17", "roadmapPresence": "required" },
     { "id": "E15-T18", "roadmapPresence": "required" },
     { "id": "E15-T19", "roadmapPresence": "required" },
-    { "id": "E15-T20", "roadmapPresence": "required" }
+    { "id": "E15-T20", "roadmapPresence": "required" },
+    { "id": "E15-T21", "roadmapPresence": "required" },
+    { "id": "E16-T1", "roadmapPresence": "required" },
+    { "id": "E16-T2", "roadmapPresence": "required" },
+    { "id": "E16-T3", "roadmapPresence": "required" },
+    { "id": "E16-T4", "roadmapPresence": "required" },
+    { "id": "E16-T5", "roadmapPresence": "required" },
+    { "id": "E16-T6", "roadmapPresence": "required" },
+    { "id": "E16-T7", "roadmapPresence": "required" },
+    { "id": "E16-T8", "roadmapPresence": "required" },
+    { "id": "E16-T9", "roadmapPresence": "required" },
+    { "id": "E16-T10", "roadmapPresence": "required" },
+    { "id": "E16-T11", "roadmapPresence": "required" },
+    { "id": "E16-T12", "roadmapPresence": "required" },
+    { "id": "E16-T13", "roadmapPresence": "required" },
+    { "id": "E16-T14", "roadmapPresence": "required" },
+    { "id": "E16-T15", "roadmapPresence": "required" },
+    { "id": "E16-T16", "roadmapPresence": "required" }
   ]
 }

@@ -4,9 +4,9 @@
 |---|---|
 | Role | Target and Current Architecture source of truth |
 | Product | Gul |
-| Version | 0.1-dolgorae-consumer-v1 |
-| Status | Approved target rebaseline; E8 completed for authenticated host/delivery; E14 completed for assembled fake-provider acceptance; E2 completed for released-provider integration with permitted native fakes; E15 retains live/device/fault/security/deployment qualification |
-| Last updated | 2026-10-09 |
+| Version | 0.1.0-dolgorae-consumer-v2-target |
+| Status | Approved target rebaseline; E8 completed for authenticated host/delivery; E14 completed for assembled fake-provider acceptance; E2 completed for released-provider integration with permitted native fakes; E16 retains live/device/fault/security/deployment qualification |
+| Last updated | 2026-10-10 |
 
 ## 1. Purpose and change control
 
@@ -14,21 +14,107 @@ This document translates `required-specs.md` and accepted ADRs into component, t
 
 The canonical producer contract is Dolgorae `docs/specs/gul-consumer-v1.md`, ID `dolgorae.gul-consumer/v1`. E12-T1 pins immutable TASK-053 commit `21aefe5b2a8dc6fb18a58338090348b23d2f0a4a`. Its first-release profile requires 27 methods, including full timeline and two read-only aggregate queries, from a 36-method descriptor; nine descriptor methods remain unavailable to first-release Gul actions. The pre-release Go 1.27.1 toolchain rebaseline used dependency-lock SHA-256 `8f52ae66e126f37013d7842b2113fc509d21af4e4fc465cecdbeef7e21619f01` and generated-lock SHA-256 `96da1b0a5caeffac1bc9d387c4c4e4ee4159daf47e3877ed748d291be9bb5bc0`. E2-T0's current released consumer pin is recorded in Section 6.2. E12-T1's original generated-lock digest was `6284064e720e2220d6960c42faef6a4c13292ce1327f44e00388dc52b2e17d4a`. This is contract/tooling evidence only, not product runtime or live-provider acceptance. Continuation and Delete remain optional future functions.
 
+The opening v1 inventory records E12/E2's accepted package. ADR-0056 targets
+Dolgorae v0.1.4 public v2 and Gul consumer v2 for the rebuilt v0.1.0 product.
+TASK-068 publishes the exact package; TASK-069 records agreement. Its descriptor,
+lock and runtime support are still unpublished. Keep the v1 pin and accepted
+records version-qualified until supported migration/compatibility is verified.
+
 ### 1.1 Approved rebuild target
 
-ADR-0055 and the Required Specifications bridge accept E15's target design in
+ADR-0055, amended by ADR-0056/0057, and the Required Specifications bridge accept
+E15/E16's target design in
 [GUL-REBUILD.md](todo/GUL-REBUILD.md) Sections 5.1..5.4: a Korean phone-first
 frontend, per-session actors, versioned v2 session/conversation APIs, typed
 incremental delivery and separate user-content/attempt storage. Keep the
 protected auth, Controller, FileService, host and generated provider boundaries.
-Provider revisions and idempotency remain authoritative. The two Section 3.3
-admission changes remain pending until separately confirmed.
+Provider revisions and idempotency remain authoritative. The Section 3.3
+network change remains pending. Exact production version/contract admission
+and an isolated checksum-bound RC profile replace the proposed version range.
 
-These targets supersede the listed legacy architecture decisions for E15 work.
-Part B still describes the implemented legacy application. Additive migration
-13 and the minimal read UI precede mutations and fixture acceptance. Only the
-approved cutover switches delivery; migration 14 and code removal follow later.
-The current lifecycle and workflow tools remain through E15 audit/closeout.
+These targets supersede the listed legacy architecture decisions for E15/E16 work.
+Part B retains accepted implementation evidence. E15-T21 precedes mutations and
+adopts the checked v2 package while correcting committed-T4 observation.
+Persist creation mode separately from requested/effective access and writer
+state. Operation lookup precedes file-dependent exact-key replay; classify
+effects per method and attempt context. Close observes its retained operation
+and follows typed recovery. Snapshots/cards/aggregate commit independently of
+history, with refresh masks, advisory heartbeat heads and bounded opaque
+latest/forward paging. Safe activity requires canaries; individual/group/merged
+results require complete length/SHA-256 and provenance/gap verification.
+
+E16-T3 owns an actual-Gul native harness and isolated candidate admission. E16-T10
+owns production admission. Final joint QA uses unpublished candidate artifacts
+and exact contract/runtime/harness pins. E16-T6 retains isolated deployment/use;
+production cutover follows E16-T16, Epic closeout and Gate D under separate approval.
+The final destructive migration and legacy code removal are rehearsed on isolated
+data before production installation; retained v1 provider data remains supported
+as agreed. The current lifecycle and workflow tools remain through final E16 audit/closeout;
+E15 contract closeout retains them and the shared dossier.
+
+These approved corrections remain target architecture. Part B and T1..T4
+evidence keep their accepted scope.
+
+- E16-T1 stores one revisioned editable draft per session. `SaveDraft` uses
+  `expected_revision` CAS and explicit conflict handling. Submit transactionally
+  verifies the consumed version/content binding and freezes separate immutable
+  material with the attempt identity. Dispatch/replay use that material.
+  Acceptance, including original-key lookup after restart, clears only the
+  consumed version if still current. Saves and clears never reuse revisions;
+  attachment reclamation respects both current-draft and unresolved-attempt
+  references. Conflict UX retains edits and requires explicit reconciliation.
+- E15-T21 allocates at most six provider watches with viewed sessions first,
+  reclaiming background slots on focus changes. Approval-needing, active and
+  other unresolved background work follow in that order, with deterministic
+  fairness and ten-second overflow observation. Dossier Section 5.1 defines
+  foreground leases, excess demand and timing: public availability to browser
+  paint within 1 s for answers/approvals and 2 s for commands, measured for ten
+  minutes after warm-up in the three-client/ten-session workload with at most
+  six viewed sessions. E16-T3 owns regressions; E16-T4/E16-T16 qualify native behavior.
+- E15-T21 replaces all-session `Get` work with a subject-scoped direct query and
+  limits preview projection at the query boundary. E16-T3/E16-T4/E16-T16 measure repeated
+  actor reads against accumulated closed history and ten active sessions;
+  provider polling counters alone cannot establish bounded storage cost.
+- Applied migration statements/digests remain append-only, including migration
+  13. Feature owners append additive migrations; E16-T12 assigns final destructive
+  cleanup after them. Isolated v12/v13 upgrades and restore retain backups,
+  accepted identities, unresolved attempts and carrier invariants.
+- E16-T5 owns early isolated rehearsal against the complete Phase 3 candidate;
+  E16-T16 requalifies the final Gul pair, produces inspectable evidence and
+  completes without TASK-088/089 or Gates C/D. Phase 5 TASK-088 independently
+  verifies that finished artifact and evidence, then TASK-089 completes release
+  handoff. E16-T16 adds a separately approved bounded real-account flow using
+  final artifacts/contract: create, work/approval, result, follow-up and close.
+  Its evidence stays separate from deterministic fault/24 h soak and device use.
+
+Provider agreement remains pending on event timing origin/clock correlation,
+watch cancellation/resume qualification and the TASK-088/TASK-089 sequential
+account-evidence handoff. Gul draft revisions, storage queries and migrations add no provider wire
+fields. The actual-Gul/actual-Dolgorae/pinned-native-Codex loopback Responses
+harness remains the deterministic authority; a paid-model 24 h run is unnecessary.
+
+ADR-0057 separates the contract/foundation Epic E15 (retained completed T1..T4
+and T21) from the product Epic E16 (new T1..T16 replacing retired E15-T5..T20).
+Phase 1 EPIC-018 closes with TASK-067/068; Phase 2 E15 adopts the package,
+finishes fixture-qualified corrections and foundation closeout, then supplies
+the completed acknowledgement to TASK-069. E15 never waits for TASK-069 or later
+runtime behavior. Phase 3 starts TASK-069 in EPIC-019 and closes EPIC-019,
+EPIC-020, EPIC-009 and EPIC-021 with Gate A and a fixed runnable candidate.
+Only that complete handoff admits E16; early Gate B remains inside E16-T3.
+
+E16 builds intended v0.1.0 bytes before final campaign and closes with all
+Gul-owned obligations and the Phase 4 package satisfied. The shared Gate C
+remains pending until Phase 5 TASK-088 independent verification; Gate D includes
+TASK-089, core/provider QA and Aquarium/Podway release-scoped obligations before
+either publication. No Gul Task remains active across the four normal repository
+handoffs. Dossier Section 0.2 specifies exact package identities, generated
+contract evidence, scenario ownership, runtime/harness pins, inspectable provider
+observations and execution conditions. Preserve evidence across consolidation.
+Changed candidates require explicit impact/corrective work and requalification;
+no silent Epic interleaving or reopening completed Tasks for artifact reuse.
+Part B's E15 qualification references retain historical allocation; current
+product qualification ownership is E16. This split changes no runtime authority
+and grants no execution, installation or publication permission.
 
 # Part A. Target Architecture
 
@@ -1186,9 +1272,12 @@ The serial command facade is `toolchain-check`, `generate-contract`, `contract-c
 
 ## 19. Current snapshot
 
-**E15 execution (2026-10-09):** E15 is `In Progress`; E15-T1 is `Completed`,
-E15-T2..T4 are `Completed`; no Task is active, and E15-T5..T20 remain Planned.
+**E15 execution (amended 2026-10-10):** E15 is `In Progress`; E15-T1 is `Completed`,
+E15-T2..T4 are `Completed`; no Task is active, and E15-T5..T21 remain Planned.
 Master stopped execution after the T4 completion commit.
+The approved documentation amendment registers T21 before T5 and changes the
+required provider/release target only. The checked package, corrections and
+native harness are not implemented by this amendment.
 E9 is Retired. M0.1 registers the
 rebuild and synchronizes authorities. T1 adds paired backup and Gul-only scratch
 restoration; legacy preservation and the provider-disabled installed-data drill

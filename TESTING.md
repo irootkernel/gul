@@ -355,4 +355,126 @@ navigation, inert Markdown, latest anchoring, older-page scroll preservation,
 detached entry navigation, production base CSS, history retained during new
 conversation events and 44px controls. It owns a unique browser session
 and temporary directory; no real provider, credential, installed app or iPhone
-is used. T7 owns the broader scripted multi-client UI gate.
+is used. E16-T3 owns the broader scripted multi-client UI gate.
+
+## Planned E15 contract and E16 actual-runtime qualification
+
+ADR-0057 assigns `make test-live` as E16-T3 work; the current Makefile does
+not implement it. TASK-069 agreement must freeze the opt-in command/environment,
+isolated HOME/CODEX_HOME/workspace/Gul data, exact candidate artifacts and
+checksums, contract/runtime/harness revision, scenario selection and output
+schema. Run actual Gul and Dolgorae through their supported public interfaces
+with the pinned actual Codex app-server backed by scripted loopback Responses.
+Scripted Responses do not make this actual runtime a fake app-server.
+A provider client alone cannot establish Gul acceptance.
+
+Keep native execution, account-backed execution and device evidence separately
+authorized and labelled; deterministic native runs use no account credentials.
+Normal `make test` remains deterministic. E15 finishes contract/foundation
+fixture acceptance and closeout before TASK-069; E16 enters only after Gate A
+and the completed Phase 3 fixed runnable provider handoff. Gate B is early
+native smoke inside E16-T3. E16-T16 executes the full Gul-owned campaign and
+E16 closes before Phase 5 TASK-088 independently verifies its completed artifact/
+evidence; TASK-089/Gul release owner bind Gate D before either publication.
+Gates C/D and TASK-088/089 are not E16 completion prerequisites. E2's commands above
+retain their historical v0.1.3 scope and cannot substitute for this campaign.
+
+### Planned regression and measurement ownership
+
+These are Required State checks; the completed T4 read-slice evidence above
+does not establish draft CAS, foreground allocation or v2 runtime support.
+
+- E16-T1 verifies non-reused draft revisions, `expected_revision` CAS, explicit
+  conflict UX, consumed-version binding and separate immutable replay material.
+  Required cases are submit A/save B/late acceptance, the same sequence across
+  restart, two clients saving from the same base revision, acceptance discovered
+  through original-key operation lookup, and cleanup with attachments referenced
+  by B. A conflict has no write effect; acceptance never deletes a newer draft.
+  Edits cannot resolve an unknown operation or authorize a new-key resend.
+  E16-T3 tests browser behavior; E16-T8 preserves ownership in expanded attachment UI;
+  E16-T14 repeats the assembled loss/restart/lookup cases.
+- E15-T21 implements foreground watch reclamation within the six-stream cap,
+  deterministic priority/fairness and bounded polling. E16-T3 covers six active
+  background watches plus a seventh foreground session, three clients viewing
+  distinct sessions with a full pool, focus changes followed by answer/approval
+  events, and background observation under sustained foreground use. Verify the
+  cap during cancellation/reassignment, including more-than-six viewed demand
+  and focus lease expiry. E16-T4 measures native behavior; E16-T14/E16-T16 repeat applicable
+  faults and final-pair measurements.
+- Use a ten-minute window after warm-up in the declared three-client/ten-session
+  workload, including focus transitions and at most six distinct viewed sessions.
+  Measure public event availability to visible paint: foreground answers and
+  approval cards within 1 s, command start/completion within 2 s. Record event
+  origin/clock correlation, Gul commit/delivery and browser paint timing;
+  TASK-069 must agree the observable origin and watch cancellation/resume with
+  TASK-075/079. Excess foreground demand has explicit degraded freshness and
+  fair allocation; disconnected/unsupported observations cannot count as a pass
+  for healthy supported latency. Background sessions outside the allocation
+  complete an observation attempt within 10 s even under sustained foreground.
+- E15-T21 verifies direct subject-scoped per-session Get and query-bounded Unicode
+  previews. E16-T3 runs repeated actor-read fixtures with ten active sessions plus
+  accumulated closed historical sessions; E16-T4/E16-T16 report dataset sizes, query
+  counts, rows/bytes read and latency, alongside foreground timings. Zero provider
+  calls for closed sessions cannot prove bounded local query cost. The current
+  all-session Get pattern has not established a measured latency failure.
+- Applied migration statements/digests, including migration 13, stay immutable.
+  Persisted feature changes use additive migrations. E16-T12 numbers final destructive
+  cleanup after those additions; version 14 is not reserved. Verify both v12 and
+  already-created v13 upgrade paths, actual schema/prior digests, backups, accepted
+  identities, unresolved attempts, attachments and unchanged carriers, with
+  Gul-owned restore drills. E16-T5 owns early rehearsal against the fixed Phase 3 candidate;
+  E16-T16 requalifies the final Gul pair against the fixed Phase 3 candidate,
+  completing without TASK-088/089; the Phase 4 package feeds their later checks.
+
+### Planned final real-account acceptance
+
+E16-T16 executes a short, separately authorized actual-account run
+on the exact final artifacts and contract: create a session, perform bounded
+actual work with an approval, display the result, send a follow-up instruction
+and close normally. Obtain Master's approval before credentials, paid work or
+the real gateway are used; this planning amendment grants none of those actions.
+Retain redacted scenario outcomes and exact artifact/contract/runtime identities
+in the completed Phase 4 package for subsequent TASK-088 verification and
+TASK-089/Gate D handoff.
+
+Keep deterministic fault/24-hour soak through actual Gul, actual Dolgorae and
+pinned native Codex with scripted loopback Responses, actual-account behavior,
+and iPhone/iPad/desktop usability as separate evidence. All remain required in
+their assigned scope. A full 24-hour paid-model run is unnecessary. E16-T6 stays
+isolated; production cutover follows E16-T16, Epic closeout and Gate D under separate
+approval.
+
+### Planned whole-Epic handoff checks
+
+E15 entry requires completed Phase 1 EPIC-018 (TASK-067/068). E15-T21 verifies
+exact package/source/descriptor/client/fixture digests, generated gRPC surface
+reproducibility, G4 corrections, foreground/fairness and bounded direct-query
+fixtures, additive migrations and explicit consumer scenario ownership. Complete
+foundation audit/acceptance/closeout and the Phase 2 acknowledgement before
+TASK-069 in EPIC-019. No provider implementation or TASK-069 completion is an
+E15 acceptance condition. Record fixture scope and unexercised runtime boundaries.
+
+Phase 3 must close EPIC-019, EPIC-020, EPIC-009 and EPIC-021 with Gate A and
+all required provider capabilities before E16 entry. Early native slice,
+later features, packaging/recovery rehearsal, integration/fault, security and
+final qualification run consecutively inside E16. Build intended Gul v0.1.0
+before final qualification and retain the exact tested bytes; an earlier
+packaging pass cannot qualify different Gul bytes.
+
+Dossier Section 0.2 defines the Phase 2/4 manifests. Phase 4 includes exact
+provider/Gul source revisions and artifact/package checksums, contract digests,
+Codex runtime/harness pins, scenario/final QA outcomes, execution conditions
+and redacted independently inspectable provider observations. E16-T16 and Epic
+closeout satisfy all Gul-owned acceptance before publishing that package. Phase 5
+normally reuses the completed artifact; no active or reopened Gul Task is needed.
+Gate C remains pending until TASK-088 independent acceptance, Gate D until
+TASK-089 and both release owners accept core/provider, Aquarium, Podway, exact-pair
+and remaining final QA. Aquarium/Podway release obligations never gate E16 entry
+or completion and add no Gul orchestration, progression or UI scope.
+
+Changed provider bytes require impact assessment and affected integration reruns.
+Gul changes require recorded corrective work, new candidate identity and
+requalification. Explicitly amend the sequence when a defect blocks acceptance;
+never silently interleave Epics or mark unmet work complete. Keep durable packages
+under the tracked promoted-evidence policy and preserve them across consolidation.
+This amendment runs none of the planned runtime checks or release operations.

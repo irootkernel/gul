@@ -2,10 +2,13 @@
 
 | Field | Value |
 | --- | --- |
-| Role | Implementation dossier for registered roadmap Epic E15 |
+| Role | Shared implementation dossier for roadmap Epics E15 (contract/foundation) and E16 (product) |
 | Status | Approved by Master on 2026-10-09; Epic execution authorized. E15-T1 is Completed after M0.2..M0.4 verification and corrected-target Independent Review. E15-T2 is Completed after correcting and verifying the first M0.5 findings and the second Independent Review. E15-T3 is Completed after M1.1 verification, all three review corrections and the third Independent Review. E15-T4 is Completed after read-engine, migration and UI verification, all corrections and the final restricted Independent Review. Master stopped execution after the T4 completion commit. |
-| Authority | Design and acceptance reference under ADR-0055 and the Required Specifications bridge. The roadmap owns IDs, order, status and activation. Current lifecycle authorities remain through final E15 audit/closeout. |
-| Active task | None; E15-T5 remains Planned, as recorded in [the roadmap](../roadmap.md#e15-rebuild-gul-for-everyday-remote-use) |
+| Authority | Design and acceptance reference under ADR-0055, amended by ADR-0056/0057 and the Required Specifications bridge. The roadmap owns IDs, order, status and activation. Current lifecycle authorities remain through final E16 audit/closeout. |
+| Alignment | Approved by Master on 2026-10-10 for Dolgorae v0.1.4 / Gul v0.1.0; documentation and E15-T21 registration only; execution remains stopped |
+| Planning corrections | Approved by Master on 2026-10-10; draft-version ownership, foreground allocation, rendezvous order, append-only migrations, local query cost and final real-account acceptance are Required State |
+| Contract | Target public v2 and Gul consumer v2; TASK-068 package and TASK-069 agreement pending; no descriptor/digest/runtime support claim |
+| Active task | None; E15-T21 is Planned after the completed Phase 1 package; E16-T1..T16 are Planned after E15 closeout, Gate A and Phase 3 |
 
 At diagnosis, every first-release Epic except E9 was marked Completed. Master
 then approved moving E9 qualification into E15; E9 is now Retired. Hands-on
@@ -18,27 +21,29 @@ sessions can carry out one task group at a time.
 Every implementation session follows the same loop:
 
 1. Read the canonical roadmap and this progress log. Select the next registered
-   E15 Task using its predecessors and the single active-task rule. Section 6.1
+   E15/E16 Task using its predecessors and the single active-task rule. Section 6.1
    maps each Task to the technical M checklists; an unchecked M item does not
    allocate a new Task or override roadmap order.
 2. Confirm the Task's preconditions, including any pending confirmation in
    Section 3.3 and the operation-specific approvals below.
 3. Implement and verify the Task's owned outputs, milestone exit criteria and
    relevant Section 4 scenarios. Use the current Aquarium workflow through
-   final E15 audit/closeout.
+   final E16 audit/closeout.
 4. Record technical checklist progress and a log row. Synchronize the roadmap
    and source-of-truth evidence before claiming Task completion, and report
    the result and any skipped checks to Master.
 
 Master selected three-reviewer `independent-review` in place of Mulgae for the
-remaining E15 checkpoints. Preserve existing assessments, findings and budgets;
+remaining rebuild checkpoints. Preserve existing assessments, findings and budgets;
 the route change grants no waiver and does not reset an assessment ordinal.
 
-The approved Epic execution envelope delegates acceptance and one completion
+The previously approved E15 execution envelope delegates acceptance and one completion
 commit per Task, plus one commit per verified owned correction group within
 the workflow's remediation budget. These grants override the original
 operation-time approval requirement for those commits only. Final Epic
-acceptance remains Master's decision. After the closeout commit and verified
+acceptance remains Master's decision. The final transition exception moves to
+the product closeout, without activating the stopped execution envelope. After
+the final E16 closeout commit and verified
 Podway terminal disposition, one additional documentation/tool-authority
 transition commit is allowed for the exact preverified candidate accepted by
 Master at final closeout. Current authorities remain until then.
@@ -60,7 +65,111 @@ Protect the live installation:
 - Only one real Dolgorae gateway runs per HOME. Test against the real gateway
   only in an approved window, or under an isolated HOME.
 
+### 0.1 Joint-release alignment, 2026-10-10
+
+The provider request uses Dolgorae baseline
+`c1edeb17b9046a75bd8d31f67e9de934d89ed05a` and Gul committed-T4 baseline
+`2db9c4f12f88d5ee36810377248efcaf9bf4110c`. Provider sources are
+`docs/roadmap/README.md`, `docs/todo/TODO-DOLGORAE-V014-RELEASE-ALIGNMENT.md`,
+its specifications/ADRs and checked `docs/protocol/` artifacts. The request
+defines required work. TASK-068 publishes the implementation contract and
+TASK-069 records agreement. A sibling worktree or this dossier cannot replace that pin.
+
+ADR-0057 replaces the earlier partial-acknowledgement/concurrent-campaign
+schedule with the five-phase sequence below. T1..T4 keep their completed scope;
+E15-T21 corrects the foundation against checked fixtures. The product scopes
+formerly T5..T20 now belong to E16-T1..T16. Draft CAS, conditional cleanup,
+immutable replay, attachment references, stream fairness, bounded reads,
+append-only migrations and all prior scenarios remain required. Documentation
+approval starts no Task, managed session, runtime operation or release.
+
+### 0.2 Whole-Epic sequence, acceptance and handoffs
+
+| Phase | Execution and external entry | Acceptance and closeout |
+| --- | --- | --- |
+| 1 | Dolgorae EPIC-018 contains TASK-067/068; TASK-069 moves to EPIC-019 | Qualified immutable contract package and checked fixtures; provider contract Epic closes before Gul entry |
+| 2 | Gul E15, after completed Phase 1 and E2; retained completed T1..T4 plus T21 | Exact pin/generation/fixtures, G4-1..7, foreground allocation/fairness, direct bounded queries and migration rules with scoped tests; scenario ownership and Phase 2 package; foundation audit, Master acceptance and Epic closeout; no TASK-069/runtime/campaign wait |
+| 3 | Dolgorae EPIC-019 starts with TASK-069 consuming completed E15; then EPIC-020, EPIC-009, EPIC-021 | Gate A and fixed runnable v0.1.4 candidate with every required capability; all four Epics close before Gul product entry |
+| 4 | Gul E16 after E15 closeout, Gate A and completed Phase 3 handoff | E16-T1..T16 implement and verify all product obligations; early native slice in E16-T3; final Gul-owned campaign/evidence in E16-T16; product audit, Master acceptance and closeout without TASK-088/089 or Gates C/D |
+| 5 | Dolgorae EPIC-022 after completed E16 Phase 4 output | TASK-088 independently verifies exact-pair evidence; TASK-089 completes the core/provider, Aquarium, Podway and Gul release handoff; Gates C/D and separate publication workflows |
+
+The normal schedule has four repository handoffs. No Gul Task stays active
+while Phase 3 or Phase 5 executes. E15 closeout retains this shared dossier and
+all lifecycle authorities for E16. Only final E16 audit/acceptance/closeout may
+promote the prepared M7 document/tool transition; retain permanent history and
+handoff evidence for the later consumer. Existing E15 execution grants retain
+their scope; E16 binds its workflow envelope when execution is separately
+resumed. This amendment grants no member execution, commit or release authority.
+
+#### Phase 2 package: completed contract/foundation acknowledgement
+
+E15 closeout produces one durable handoff for TASK-069. It identifies:
+
+- Completed E15/T21 and retained T1..T4 scope, source/closeout revisions and
+  scoped review disposition; no partial-Task receipt substitutes for completion.
+- Immutable TASK-068 revision and contract/descriptor/client/credential/policy/
+  limit/error/effect/fixture digests, reproducible generated gRPC surfaces and
+  retained version-qualified v1 authorities.
+- G4 correction, foreground/fairness, bounded query and additive-migration test
+  results, including fixture assumptions and unexercised runtime boundaries.
+- Every consumer scenario and regression owner in Section 6.1, harness command/
+  environment/output requirements, timing origin/clock correlation and watch
+  cancellation/resume expectations for TASK-069 agreement.
+
+Use the repository's reviewed tracked `aquarium.promoted-evidence/v1` package
+under `evidence/aquarium/` when retaining downstream evidence, with a digest-bound
+manifest and bounded redacted attachments. Runtime `.mulgae/`, `.gaori/runs/`
+and `.podway/runtime/` paths are not durable handoff identities. The package is
+planned output; this documentation amendment does not create or qualify it.
+E15's fixture acceptance does not advertise unexercised provider capabilities.
+TASK-069 consumes the finished package only after E15 closes.
+
+#### Phase 4 package: tested product and inspectable campaign
+
+Build the intended Gul v0.1.0 artifact before E16-T16 final qualification and
+retain its exact tested bytes alongside the fixed Phase 3 Dolgorae candidate.
+E16-T16 records and publishes its campaign evidence; E16 closeout adds audit and
+disposition to the durable handoff. Member Tasks do not wait for their own Epic
+closeout. The completed handoff identifies:
+
+- Exact provider/Gul source revisions, binary/app/package checksums, contract
+  lock/descriptor digests, Codex app-server runtime and harness revisions/pins.
+- Scenario results, own final QA/checks, review/closeout evidence and execution
+  conditions: hardware, OS/browser/device/network, workload/dataset, isolated
+  roots, timing origin and authorization scope; no credentials/protected answers.
+- Independently inspectable redacted provider observations linked to scenario
+  actions, receipts/operation identities and result/digest checks, sufficient
+  for TASK-088 verification without relying on an active Gul Task.
+- Separate actual-runtime deterministic integration/fault and 24 h soak evidence,
+  separately authorized bounded real-account flow, and required iPhone/iPad/
+  desktop/Wails/headless, network/reconnect/recovery/performance evidence.
+
+Retain the package through the final handoff under the same tracked evidence
+policy. TASK-088 normally verifies the completed artifact and observations;
+TASK-089 consumes its accepted results. Neither blocks E16 completion. Shared
+Gate C stays pending until TASK-088 accepts the independently verified campaign;
+Gate D/publication stay pending until final release handoff.
+
+Dolgorae owns core/provider QA and coordinates release-scoped Aquarium and
+Podway acceptance with their owners. Unresolved gates block Gate D even after
+E16 is complete; they are not Phase 4 entry conditions. Gul gains no Aquarium
+orchestration/judgment, Podway progression authority or Podway UI.
+
+A provider candidate change requires explicit impact assessment and refreshed
+affected integration evidence. A Gul implementation change requires recorded
+corrective work, new candidate identity and requalification. Record acceptance
+blockers and explicitly amend the corrective sequence; do not mark incomplete
+work complete, keep completed Tasks active or silently interleave Epics. A
+later independent QA reuse does not reopen the completed historical Task.
+
 ## 1. Summary of findings
+
+The pre-rebuild diagnosis retains its original scope. T1..T4's accepted
+changes have their own progress and evidence; Section 2.4 records current
+correction findings. Provider behavior defects, adopted successor capabilities
+and unmeasured cost hypotheses have separate owners. Safe operational activity
+is a future TASK-079 producer, and warm performance targets require TASK-075
+measurement under the scope agreed at TASK-067.
 
 Despite its Completed statuses, Gul is still a prototype: its safety and
 authority boundaries were verified against fakes, and nobody validated an
@@ -73,8 +182,9 @@ end-to-end workflow. Five structural causes explain why real use failed:
    - No requirement measures usability.
    - 80 of the 141 Current State rows are fake- or component-scoped.
 2. Agent activity is invisible.
-   - Dolgorae emits command, workspace-change and usage events, but
-     REQ-OUT-004 and REQ-PROJ-011 discard them by design.
+   - The checked event inventory includes command, workspace-change and usage
+     variants, but real safe activity production belongs to TASK-079.
+     REQ-OUT-004 and REQ-PROJ-011 previously discarded their presentation.
    - The conversation shows only prompts, final answers, approval markers and
      turn ends.
 3. The session-state layer (about 8.8k lines) is a global fail-closed
@@ -199,8 +309,25 @@ at 1440×900 and 390×844.
   - The native folder picker is unwired.
   - Unlisted policies are refused (`internal/launch/launch.go:111`), although
     Dolgorae itself validates policies.
-- Not a blocker. Dolgorae resolves permission and MCP requests itself as
-  `unsupported_request`, so they are display-only.
+- Permission/MCP. Existing resolved `unsupported_request` history can fail
+  baseline decoding; it is not safely display-only in every path. TASK-079
+  adds supported typed decisions and readable historical records.
+- Dedicated write trap. The earlier blanket refusal is Gul's eligibility
+  rule; provider same-thread transition depends on qualified support. Fixed
+  read-only pooling never gains write authority.
+
+Committed-T4 revalidation found the following bounded correction work. These
+findings allocate E15-T21; they do not reopen or rewrite T4's completion history.
+
+| Finding | Current code and required correction |
+| --- | --- |
+| G4-1 | `internal/engine/engine.go` reconnects when heartbeat head exceeds the event cursor, and its test requires that reconnect. Use advisory liveness only; retain real gap/end/resume checks. |
+| G4-2 | `internal/provider/reader.go` derives Mode from Thread/writer observations; `internal/storage/engine.go` overwrites session_modes on snapshot commit. Persist creation choice separately from observed access. |
+| G4-3 | Classify has no method/attempt context or RecoveryNeeded case; recognized recovery errors can fall through to Rejected. INTERNAL_ERROR, missing details and unknown codes already take conservative paths; preserve those protections and add checked effect/context tests before E16-T1 uses the classifier. |
+| G4-4 | Timeline error exits resync before fresh snapshot/cards/aggregate commit. Degrade history independently while authoritative reads/actions remain available. |
+| G4-5 | Decode reduces refresh masks to a bool and Watch resyncs all reads. Intermediate pages commit only at 1000 items/8 MiB under one five-second budget. Preserve masks and commit every page under separate bounded history work. |
+| G4-6 | Transport receives 8 MiB while history validation permits up to 65 MiB; align checked encoded pages/receive bounds. SETTLING alone counts as active and can retain a stream without progress. Add attention and slow bounded observation; qualify six streams on the real provider. |
+| G4-7 | Decode currently stores `[redacted]`, not raw command arguments. Safe command/status/timing display is still missing; replace the placeholder only with the checked projection and producer/consumer canaries. |
 
 ### 2.5 Specification and process
 
@@ -223,7 +350,7 @@ at 1440×900 and 390×844.
 | Scope | Rewrite the frontend presentation layer and add the backend APIs the screens need. |
 | State layer | Redesign the session-state, sync and retry layer. Keep gateway, controller (carriers), auth, files, host, workspace, deployment, desktop, launch (with changes), the delivery boundary and the storage core. |
 | Process | Lightweight rebaseline: safety invariants plus user scenarios, with usability scenarios as acceptance criteria. |
-| Dolgorae | Keep v0.1.3 unchanged for phase 1. Build the activity view from events it already emits; token-level text streaming is a later Dolgorae follow-up. |
+| Dolgorae | ADR-0056 retains the v0.1.4 public-v2 target; ADR-0057 uses five whole-Epic phases with contract/foundation closeout, a fixed provider candidate, Gul product campaign/closeout and subsequent independent provider verification before either release. Assistant token streaming remains a separate future capability. |
 | Devices | Phone (iPhone) first; tablet and desktop are adaptive expansions. |
 | Language | Korean UI by default, with all copy in one message catalog. |
 | Notifications | PWA Web Push for "approval needed" and "turn finished or failed", with a minimal encrypted payload. |
@@ -233,11 +360,14 @@ at 1440×900 and 390×844.
 - Server-side drafts.
   - Drafts live in a per-session `drafts` table, so a draft survives iOS
     evicting the backgrounded PWA.
-  - The submit path never reads this table. An accepted send deletes the draft,
-    and logs redact it.
+  - Saving uses a draft revision and compare-and-set. Submit binds the consumed
+    version and freezes separate replay material before dispatch; dispatch and
+    replay never reread the editable draft. Acceptance clears only that version
+    if it is still current. Newer drafts and their attachments survive.
+  - Logs redact draft and replay content.
   - Browser storage stays forbidden.
 - No "send when idle" or "interrupt then send".
-  - The Dolgorae consumer contract (Section 4 of `gul-consumer-v1.md`) forbids
+  - The retained consumer rule, carried into the agreed successor, forbids
     automatic sending or interrupting on state change, so invariant 47 stays.
   - Instead, the composer is always editable, Send enables the moment it is
     allowed, and a push notification marks turn completion.
@@ -246,15 +376,15 @@ at 1440×900 and 390×844.
 - Development instance. Non-release builds use
   `~/Library/Application Support/Gul-dev` on port 17424 and refuse the
   production directory. Rehearsals use a separate data copy on port 17425.
-- Live cutover in M3. It follows a thin end-to-end slice (M1), a device and
-  real-provider check (M2), and a cutover rehearsal under an isolated HOME
-  with the real Dolgorae binary. Real use then shapes M4 onward. Final
-  qualification is M7.
+- M3 packages/rehearses and checks use in isolated test mode. Later Tasks
+  retain that environment. Production cutover follows E16-T16, Epic closeout
+  and Gate D under separate approval; no feature depends on an early live switch.
 - Vertical slices. The new engine and a minimal UI grow together in small
   end-to-end steps. M1 delivers create, send, approve and the next
   instruction before any area is broadened, so direction errors show up early.
-- Unknown submit outcomes resolve through the provider. Same-key replay is the
-  central path; text matching never resolves an attempt (Section 5.1).
+- Unknown creation/submit outcomes use authoritative original-key operation
+  lookup before file-dependent exact replay. Named recovery addresses provider
+  execution uncertainty; text matching never resolves an attempt (Section 5.1).
 - Storage classes. The conversation cache and drafts may be stored; protected
   interaction answers, credentials and reasoning never are (Section 5.1).
 - Minimal bridge first. M0.1 links the current source-of-truth documents to
@@ -264,31 +394,25 @@ at 1440×900 and 390×844.
   state, and the new app never modifies carriers that existed before the
   cutover (Section 7).
 
-### 3.3 Pending confirmations
+### 3.3 Network confirmation and approved admission target
 
-These two relaxations are security-relevant. Master confirms each before
-implementation. Item 1 is needed before the first iPhone check over Serve
-(M2.0); item 2 is needed before Gul admits a Dolgorae binary other than the
-pinned one (M5.4).
+The network amendment still needs Master's confirmation before implementation
+at E16-T4/M2.0. Gul's own Serve endpoint must refuse Funnel and return 403 for
+`Tailscale-Funnel-Request`; other projects may use Funnel on other ports.
+Require Tailscale at least 1.102.4 with matching CLI/daemon versions.
 
-1. Narrow the Funnel ban to Gul's own endpoint.
-   - Gul stays non-public: its own Serve port must not allow Funnel, and any
-     request carrying `Tailscale-Funnel-Request` gets 403.
-   - Other projects may keep Funnel on other ports.
-   - Tailscale must be at least 1.102.4, with matching CLI and daemon versions,
-     instead of an exact build pin.
-2. Replace the exact Dolgorae binary hash pin and the 14 MB per-start copy.
-   - The new admission checks are:
-     - ownership and permission checks on the executable and its parent
-       directories;
-     - a version in [0.1.3, 0.2.0);
-     - a descriptor SHA from the contract-lock set;
-     - protocol 1;
-     - the credential-schema digest;
-     - the 27-method profile.
-   - A strict-hash mode remains as a desktop-only option.
-   - Rationale: the hash pin only stops a same-user attacker who could alter
-     Gul as easily, and it blocks Dolgorae bug-fix releases.
+ADR-0056 withdraws the earlier [0.1.3, 0.2.0) provider-version proposal and
+adopts exact released version/contract admission. Check executable ownership
+and permissions, protocol/credential/policy identities, runtime features,
+bounds and the agreed required method subset by server instance. Extra optional
+methods do not invalidate that subset; descriptor presence is not runtime support.
+Retain strict executable-hash mode. E16-T10 implements production admission.
+
+E16-T3's native harness uses a separate isolated RC profile tied to exact candidate
+checksums and the agreed contract. It does not alter production admission.
+The exact v2 method inventory and identities come from TASK-068, with no v1
+placeholder digest. Real-gateway, native Codex, account, device, Serve,
+installation and publication operations retain their separate approvals.
 
 ## 4. Target scenarios (acceptance criteria)
 
@@ -297,16 +421,16 @@ Measure each scenario on a real iPhone (393×852 class) and a desktop
 
 | ID | Scenario | Criterion |
 | --- | --- | --- |
-| S1 | First run. On the Mac, a wizard sets the password, detects the Dolgorae path, picks a folder with the native picker, chooses the default Profile and Policy, and shows how to connect a phone (address and QR). | No CLI flags; under 5 minutes |
-| S2 | New session. Home, then New session, then workspace (last used preselected), then mode (can edit files by default), then prompt, then start. Advanced options are collapsed with defaults filled in. | 3 taps plus typing |
-| S3 | Watch progress. The newest message shows at the bottom. An activity card ("running `go test ./...` · 3 files changed") updates live. | Updates within 1 s; no refresh button |
-| S4 | Approve. Push "approval needed", tap, card, "allow once". | 2 taps from the notification; median round trip 3 s |
+| S1 | First run. The Mac wizard sets the password, detects the exact provider, picks a native folder, provisions/selects modern Markdown Role/policy and compatible Profile defaults, then shows phone connection guidance. | No CLI flags; under 5 minutes |
+| S2 | New session. Home, New session, workspace (last used preselected), can-edit/default mode, prompt and start with modern access/lane choices. Advanced options are collapsed with defaults filled in. Preserve creation mode and recover lost creation acknowledgement through the original key. | 3 taps plus typing |
+| S3 | Watch progress. Newest answer at the bottom; checked safe command/start/completion/status/timing and workspace-change activity from TASK-079, with explicit source availability. | Foreground answer/approval updates within 1 s; command start/completion within 2 s (M4); Section 5.1 defines the measurement window; no refresh button |
+| S4 | Approve. Minimal encrypted push, tap and a current typed command/file/permission/MCP/protected card. Preserve decision-specific choices and keep protected answers out of storage/replay/push. | 2 taps from the notification; median round trip 3 s |
 | S5 | Next instruction. A draft can be written while a turn runs. Send enables as soon as the turn ends, and nothing is sent automatically. | 1 tap after completion |
 | S6 | Review changes. Changes, file list, colored unified diff. | 2 taps; a 500-line diff paints in 1 s |
-| S7 | Stop and close. Stop uses one confirmation sheet; Close lives in the menu. | 2 taps; no status text contradicts the state |
-| S8 | Outages. The conversation stays visible under a banner. An unknown outcome offers "check again", which re-sends with the same key and cannot duplicate. | No permanent blocks; no lost data |
+| S7 | Stop and close. Consent sheet and menu Close; observe one aggregate-close operation and follow named recovery after lost responses, killed worker, orphaned admission or restart. Interrupt acknowledgement is not terminal proof. | 2 taps; no status text contradicts the state |
+| S8 | Outages. Keep conversation/draft and an unresolved attempt; Check again looks up the original operation before permitted exact replay, including path loss/conflict and definitive refusal across restart. | No permanent blocks; no lost data or new-key duplicates |
 | S9 | Many sessions. Ten sessions and three clients for five minutes; one session's failure does not affect the others. | No 429 responses; lists in 1.5 s p95 |
-| S10 | Long conversations. A session with 30+ turns opens on its newest answer, with Markdown and code highlighting. | Cold open in 2 s |
+| S10 | Long conversations. A 30+ turn/500-item session opens on its newest answer with Markdown/code highlighting; checked latest/forward opaque paging, byte bounds and complete oversized artifacts continue during history-only degradation. | Cold open in 2 s |
 
 ## 5. Design
 
@@ -314,27 +438,34 @@ Measure each scenario on a real iPhone (393×852 class) and a desktop
 
 #### New packages
 
-- `internal/provider` (about 1.5k lines) is the only typed adapter over
-  `contract/port`.
-  - It decodes all 15 event variants, and unknown enums fail closed.
-  - `Classify(err)` returns `Rejected`, `Unknown`, `RetrySameKey` or
-    `Transport`, driven by
-    `contract/upstream/dolgorae-grpc-error-mapping-v1.json`.
-- `internal/engine` (about 3.2k lines) runs one actor per viewed, active or
-  attention-needing session.
-  - There is no global gate. Only gateway loss is global (`OFFLINE`); any other
-    failure marks just that session `UNAVAILABLE`.
-  - Resync order: `GetRun`, timeline from the stored cursor, cards, aggregate,
-    then `WatchRunEvents(after, OPERATIONAL)`. `MINIMAL` is the fallback.
-  - Commits are batched every 100 ms, and deltas are published only after
-    commit.
-  - The stamp-equality gate is removed. Every mutation is fenced by the
-    provider's `expected_state_revision` or an idempotency key.
+- `internal/provider` is the sole typed adapter over `contract/port`.
+  - Decode the checked v2 inventory, including safe activity and supported
+    typed decisions. Unsupported variants remain visibly rejected; historical
+    resolved unsupported records remain readable.
+  - Classification uses the checked per-method error/effect table and attempt
+    context: `Rejected`, `RetrySameKey`, `Unknown`, `RecoveryNeeded`. Transport
+    loss, deadlines and cancellation cannot prove non-acceptance.
+- `internal/engine` runs one actor per viewed, active or attention-needing session.
+  - Gateway loss is global (`OFFLINE`); other failures stay scoped to the
+    affected action/session. History degradation does not disable actions
+    supported by fresh authoritative state.
+  - Commit snapshot, cards and aggregate independently of timeline failure.
+    History has its own bounded ingestion budget/backoff; commit every page
+    before continuing, so an expired snapshot budget cannot erase progress.
+  - Use checked latest/forward retrieval for first paint and catch-up. Cursors
+    are opaque; never subtract from the captured head to obtain a cursor.
+  - Heartbeat `durable_head_cursor` is advisory. Update liveness without
+    advancing checkpoints, inventing a gap or reconnecting because it is ahead.
+  - Preserve event refresh masks: lifecycle/writer changes refresh Run state,
+    interactions refresh cards/relevant state, final answers refresh conversation;
+    usage alone does not cause a full resync. Aggregate reads have their own cadence.
+  - Publish deltas after commit; event coalescing may use the existing 100 ms
+    batch. Mutations remain fenced by provider revisions/idempotency.
 
 #### New tables
 
 - `activity_events`
-  - Holds commands (bounded, redacted argv plus exit status), changed paths
+  - Holds checked safe commands (never raw argv, with exit status/timing), changed paths
     (relative, excluding `.dolgorae/**`), usage and errors.
   - Reasoning is kept as a count only.
   - The key is (session, cursor). Retention is 30 turns per session.
@@ -346,8 +477,9 @@ Measure each scenario on a real iPhone (393×852 class) and a desktop
 | Data | Allowed at rest | Never stored in |
 | --- | --- | --- |
 | Accepted prompts and final answers | `conversation_items` in the SQLite file inside the 0700 data directory | logs, push payloads, attempt tables, browser persistent storage |
-| Drafts and staged attachments | the `drafts` table and the private staging directory, until the prompt is accepted or the user discards it | logs, push payloads, browser persistent storage |
-| Submit attempts | key, request digest, pre-dispatch head, revision and state | prompt text |
+| Editable drafts and staged attachments | one current draft per session with a non-reused revision and attachment references; private staging directory | logs, push payloads, browser persistent storage |
+| Immutable submit replay material | separate private storage under the 0700 data directory, bound to the attempt and retained through unresolved effects | attempt metadata tables, logs, push payloads, browser persistent storage |
+| Submit attempts | key, request digest, consumed draft revision, pre-dispatch head, provider revision and state | prompt text |
 | Protected interaction answers | nowhere; they exist only in the single `ResolveInteraction` request body | SQLite, logs, caches, journals, browser storage |
 | Controller credentials | carrier files only | SQLite fields, logs, browser, argv, environment |
 | Carrier and socket absolute paths | memory only; SQLite keeps logical references | logs, browser |
@@ -355,91 +487,123 @@ Measure each scenario on a real iPhone (393×852 class) and a desktop
 | Reasoning text | nowhere | everywhere |
 | Push payload content | kind and opaque session ID only | any prompt, command, path or answer |
 
-Retention: conversation items of a closed session are pruned after 30 days and
-can be read again from Dolgorae while the Run exists. A draft is deleted when
-its prompt is accepted (directly, by same-key replay, or by the user's manual
-"it was accepted"), when the user discards it, when the session closes, or
-after 30 idle days. A rejection or a manual "it was not sent" returns the
-draft to the composer. Both retention periods are configurable. Tests use
-canaries per class: prompt and answer canaries
-may appear only in the allowed tables, while protected-answer and credential
-canaries must appear nowhere.
+Retention: closed-session conversation items use the existing configurable
+30-day retention and can be fetched while the provider retains the source.
+A missing result/source has explicit availability; it is not empty content.
+Editable drafts may be discarded or expire after 30 idle days. Acceptance
+clears the current draft only when its revision still equals the attempt's
+consumed revision. Resolving an unknown attempt never overwrites or deletes a
+newer draft. Immutable material referenced by an open attempt is exempt from
+TTL, close and ordinary discard cleanup. Retain staged bytes and their stable
+replay path while either an unresolved attempt or the current draft references
+them; resolving an attempt releases only that attempt's ownership. Cleanup
+checks both references transactionally. Protected answers and credentials must
+pass absence canaries.
+
+#### Draft version contract (E16-T1)
+
+- `GetDraft` returns the current content, attachment references and revision,
+  including an empty-draft revision. `SaveDraft(expected_revision, ...)` commits
+  only if that revision is current. Each save or clear advances to a non-reused
+  revision, preventing a delayed save from matching a deleted/recreated draft.
+- A conflict has no write effect and returns an explicit draft-conflict outcome
+  with the current revision. The browser retains unsaved edits, fetches the
+  current draft and asks the operator to reconcile; it never silently overwrites
+  or automatically retries against the newer revision.
+- Submit identifies the saved draft revision it consumes. In one transaction,
+  verify that version and its content/attachment binding, record the attempt's
+  consumed revision and digest, and freeze immutable replay material. A stale
+  submission conflicts before provider dispatch. Provider requests use the
+  frozen material, including after restart; editable draft changes are separate.
+- Accepted receipt handling, including acceptance discovered by original-key
+  lookup after restart, resolves the attempt and conditionally clears only its
+  consumed current version. A newer current draft remains intact. Draft editing
+  cannot resolve provider uncertainty or authorize a new-key resend.
+
+E16-T1 owns storage, generated browser API and conflict UX, plus regressions for
+submit A/save B/late acceptance, the same sequence across Gul restart, two
+clients saving from the same base revision, acceptance discovered through
+operation lookup, and attachments still referenced by B after A resolves.
+E16-T3 covers the browser flows, E16-T8 retains these attachment rules in its expanded
+UI, and E16-T14 repeats the loss/restart cases through the assembled integration.
 
 #### Submit
 
-1. The browser sends an `attempt_id`, and the idempotency key is
-   `sha256(subject‖attempt)`.
-2. Before dispatch, Gul records a `pending` attempt: the key, the pre-dispatch
-   head and revision, and a digest of the identity Dolgorae uses for
-   SubmitTurn replay. That identity is the canonical form of `message`,
-   `write`, `images`, `model` and the resolved `effort` (`request_digest` in
-   Dolgorae `src/turn.rs`). The attempt table holds no prompt text. Each
-   session has at most one open attempt, and its composer stays blocked until
-   the attempt resolves.
-3. The result is classified:
-   - a typed rejection is recorded as rejected, and the draft is kept;
-   - `RUN_STATE_CONFLICT` is rejected as `STATE_CHANGED` with fresh state, the
-     draft is kept and nothing is resent;
-   - a provider `OUTCOME_UNKNOWN`, a timeout or a transport loss is unknown.
+1. Before effects, store creation/submit intent with its original idempotency
+   identity, requested/resolved configuration and checked payload digest.
+   Keep attempt metadata separate from prompt-bearing drafts/replay material.
+   Bind the consumed draft revision using the transaction above; later edits
+   do not change the frozen request or acceptance-cleanup ownership.
+   Each session has at most one open submission attempt; the composer stays
+   editable, but cannot dispatch another operation until resolution.
+2. Derive write intent from the user's creation mode, never cached effective
+   access. Freeze model/effort and attachments for that attempt. A later prompt
+   with identical text is a distinct request only after the earlier attempt resolves.
+3. Classify the method, effect and attempt context using TASK-068's table.
+   `Rejected` proves this call had no effect; retain the editable draft without
+   overwriting a newer version. A rejection on replay does not resolve an earlier
+   ambiguous call.
+   `RetrySameKey` follows the checked lookup/retry rule; `Unknown` preserves
+   intent; `RecoveryNeeded` follows the named action and refreshes authority.
+   Unknown codes, missing details, internal/post-effect projection failures and
+   RPC deadline/cancellation cannot default to definitive rejection.
 
 #### Unknown outcomes
 
-Dolgorae journals every accepted SubmitTurn idempotency record and restores
-the records after a restart; accepted records are never pruned
-(`IdempotencyRecord` and `restore_turn_receipt_maps` in Dolgorae
-`src/turn.rs`). Replaying the same key with the same request returns the
-original receipt, or the terminal result when the turn has finished. A key
-that was never accepted admits the request once. Resolution therefore goes
-through the provider.
-
-- Check again. The user starts a same-key replay with one tap; it never
-  happens automatically. Gul rebuilds the request from the retained draft and
-  staged attachments, recomputes the digest, and refuses the replay when it
-  differs, for example after a draft edit or an expired image. The draft and
-  the staged attachments are kept until the attempt resolves. Only an accepted
-  outcome deletes them; any other outcome returns the draft to the composer.
-- Provider still unsure. If Dolgorae reports `OUTCOME_UNKNOWN` for the key
-  itself, Gul says that Dolgorae is still resolving it, and offers
-  `ReconcileRun` only when the provider names it as the required action.
-- Manual resolution. Without a usable request (the draft is gone or an image
-  expired), the user decides after reviewing the conversation: "it was
-  accepted" or "it was not sent".
-- Retired keys. A dismissed or manually resolved attempt retires its key. Gul
-  never reuses that key and never attributes a later conversation item to the
-  retired attempt, so a later identical prompt cannot be taken as proof that
-  the earlier one succeeded.
-- No text matching. Gul never resolves an attempt by comparing conversation
-  text.
-- Scope. An unknown outcome blocks only that session's composer; closing stays
-  available with consent.
-- Legacy attempts. Unknown attempts migrated from schema v12 have no digest
-  and no retained text, so they resolve manually.
+- Check again uses authorized operation lookup in the checked operation and
+  Controller scope. It reads accepted identity/receipt, definitive refusal,
+  unresolved effect or authoritative absence without reconstructing a request
+  from history or rereading current attachment paths.
+- An accepted replay returns the original acceptance receipt. Observe completion
+  through supported Run/timeline/event/result surfaces; a receipt is not a final answer.
+- Explicit replay, when permitted, retains the original key and immutable request
+  digest/material. Changed defaults, edited drafts, expired/missing paths or a
+  changed Controller never retire an unknown attempt or justify a new key.
+  `IDEMPOTENCY_CONFLICT` describes the current identity conflict; inspect the
+  authoritative original-operation linkage rather than inferring failure.
+- A durable definitive refusal can permit an original-key retry to admit once,
+  including across worker/gateway restarts, under the checked provider rule.
+  No automatic sending or prompt-text matching is allowed.
+- Modern user annotations cannot replace authoritative resolution. Legacy
+  schema-v12 attempts without a supported lookup identity keep explicitly
+  non-authoritative manual review; it does not prove provider acceptance or
+  authorize replay of uncertain work. Preserve unresolved identities.
+- Unknown outcome blocks only the affected submission. Close is offered only
+  when the provider's owned-outcome/recovery and consent rules permit it.
 
 #### Close and interrupt
 
-- Consent. Active work requires interrupt consent.
-- In progress. On `SESSION_CLOSE_IN_PROGRESS`, Gul polls the aggregate
-  every 5 s while the session is viewed and every 2 minutes otherwise, and
-  never resubmits.
-- Lost response. Gul reads `close_intent`.
-- Stuck in SETTLING. If the session stays SETTLING for more than 10 minutes
-  with required action NONE (E2-FB-013), Gul shows "needs attention" and may
-  hide it locally. It never claims closure.
-- Interrupt. Interrupt is tokenless and revision-fenced.
+- Close the owned aggregate with one retained operation identity and explicit
+  interrupt consent for active work. Never repeat `CloseRun` to drive settlement.
+- Observe aggregate/operation after pending or lost responses. SETTLING denotes
+  an advancing live owner; a stopped/blocked owner exposes durable cause and
+  named Recover/Reconcile action. Gateway replacement resumes the same operation.
+- Recover/Reconcile address orphaned Primary admission, process or unknown
+  outcome before settlement continues. `ReconcileRun` is not arbitrary submit-key lookup.
+- Unchanged settlement progress gets attention after the existing 10-minute
+  threshold and slower bounded observation; it never creates terminal proof
+  or an indefinitely held stream slot merely from SETTLING.
+- Interrupt acknowledgement is not terminal proof. Refresh authoritative state
+  after an ambiguous response and retain its uncertainty without blind replay.
+- Build replacement expects a typed busy blocker and a safe authorized idle
+  handoff. Ordinary mutation requires exact build identity; same version text
+  does not grant control over an old worker.
 
 #### Write mode chosen at creation (`session_modes`)
 
-The per-prompt Read/Write choice goes away. This rests on these v0.1.3 facts:
-`first_write_via_submit_turn=true`, `threadless_acquire_write=false`, access
-transition unverified, and no writer on the shared lane.
+The per-prompt Read/Write choice goes away. `session_modes` retains the user's
+creation choice; requested/effective access, verification, writer state,
+instruction identity and aggregate binding are separate provider observations.
+A dedicated threadless snapshot must not overwrite can-edit with unknown/read-only.
 
 | Mode | Behavior |
 | --- | --- |
-| Can edit | Dedicated lane. The first turn is a threadless `SubmitTurn(WRITE)`, and later turns stay WRITE. `WRITER_BUSY` is a definitive rejection that names the session holding the writer. |
-| Read-only | READ, on a dedicated lane by default. The shared lane is an advanced option. |
+| Can edit | Modern creation selects a dedicated lane and requested write access under the checked configuration; send derives WRITE from creation intent. A typed WRITER_BUSY carries the safe holder identity; refresh through supported writer status when needed. |
+| Read-only | Requested read access on a dedicated lane by default. Fixed read-only pooling cannot acquire write authority. A dedicated read-only Run transitions only through qualified same-thread support and explicit user action. |
 
-Migration of existing sessions: shared or reader sessions become read-only; an
-active writer becomes can-edit; a threadless session asks once, on first send.
+Retain supported accepted v1 records in mixed-manifest workspaces. TASK-068
+specifies old/new listing and projections; existing mode migration remains
+version-qualified and cannot infer effective authority from creation intent.
 
 #### Host and gateway
 
@@ -476,14 +640,73 @@ active writer becomes can-edit; a threadless session asks once, on first send.
 - Gul to Dolgorae.
   - The per-key floor, the 16/s window and the per-request capability probe
     are removed. Single-flight for identical reads stays.
-  - Concurrency: 8 reads, 4 mutations, at most 6 streams.
+  - Concurrency ceilings: 8 reads, 4 mutations, at most 6 streams. Six-stream
+    operation requires provider performance qualification; legacy cost controls
+    remain version-qualified test measures, not v2 semantics.
+    E15 verifies allocation against checked fixtures; actual-runtime cap/timing
+    qualification belongs to Phase 3 provider work and Phase 4 Gul verification.
+  - Use a normal 4 MiB encoded timeline-page budget with compatible receive
+    limits and checked one-large-item/artifact-backed behavior. Preserve complete
+    content and page-by-page progress.
+  - Negotiate by server instance and use warm configuration/profile caches.
+    Avoid hot ListRuns, full resync on usage and repeated idle Git/ledger work.
+    TASK-067 freezes measurement scope; warm GetRun/Profile p95 is at most
+    50 ms and aggregate p95 at most 100 ms, with fresh proof at mutations.
+- Provider stream allocation (E15-T21 implementation; E16-T3 regression gate).
+  - Visible clients' viewed sessions have first priority. A focus change
+    cancels and releases enough background watches before assigning their
+    slots; the six-stream limit also holds during handoff. Do not wait for a
+    background Turn to finish. Focus admission and events arriving immediately
+    after it are included in foreground latency checks.
+  - The remaining order is approval-needing sessions, active work, then other
+    unresolved/manual-resolution background sessions. Fully idle unseen sessions
+    use scheduled polling.
+    Keep foreground slots while their leases remain valid and they fit the cap.
+    Among waiting peers of equal priority, allocate to the least recently
+    observed session, with stable session-ID tie breaking; background leases
+    rotate within 10 s when equal-priority peers wait. Lower-priority sessions
+    retain the polling deadline even under sustained foreground use.
+  - If more than six distinct viewed sessions compete, rotate foreground slots
+    fairly and retain bounded overflow polling. The one-second acceptance scope
+    is the supported three-client/ten-session workload with at most six distinct
+    viewed sessions; excess foreground demand is explicitly capacity-degraded,
+    with visible freshness. Raising the cap requires measurements and renewed
+    provider agreement, not a silent limit change.
 - Polling.
-  - Viewed sessions and sessions with work in progress (an active turn, a
-    pending interaction, or active or unsettled aggregate members) are
-    event-driven. Beyond the stream cap they are polled at least every 10 s
-    (REQ-PROJ-013).
+  - Sessions outside the stream allocation that are viewed or have work in
+    progress (an active turn, pending interaction, or active/unsettled aggregate
+    members) complete an observation attempt at least every 10 s (REQ-PROJ-013).
+    Slow/failing reads must not reset that deadline or block another session.
   - Fully idle sessions are polled every 10 minutes.
-  - Closed sessions are never polled.
+  - Closed sessions have no background provider polling.
+
+Foreground latency is measured for ten minutes after warm-up on the declared
+hardware/network/runtime: from an event becoming observable at the provider's
+checked public interface to its visible browser paint. Record provider, Gul
+commit/delivery and browser timing separately. Answers and approval cards must
+appear within 1 s, including immediately after focus changes; command start and
+completion cards use M4's 2 s bound. Connection loss, unsupported source events
+and more-than-six foreground demand are labelled separately and cannot be used
+to pass the healthy supported workload. TASK-069 must agree an observable event
+origin/clock correlation and TASK-075/079 must qualify the provider timing and
+watch cancellation/resume behavior; no unpublished wire timestamp is assumed.
+
+E16-T3 checks six long-running background sessions plus a seventh foreground,
+three clients viewing different sessions with a full pool, focus changes
+followed by answer/approval events, and background progress observed within the
+polling bound throughout sustained foreground use. E16-T4 measures the native
+slice; E16-T14/E16-T16 repeat the applicable faults and exact final-pair workload.
+
+Local storage work is measured separately from provider calls. E15-T21 replaces
+`EngineRepository.Get`'s subject-wide `List` with a subject-scoped direct
+per-session query and bounds preview content at the query boundary while
+preserving Unicode and presentation order. E15-T21 tests subject isolation and
+bounded projections; E16-T3 owns repeated actor-read fixtures with ten active
+sessions plus accumulated closed history. E16-T4/E16-T16 record dataset sizes, query
+counts, rows/bytes read and latency alongside the foreground measurements.
+Closed-session provider silence alone cannot prove bounded local query cost.
+The current all-session read pattern is observed; no latency failure has been
+measured yet.
 
 #### Package plan
 
@@ -492,39 +715,48 @@ active writer becomes can-edit; a threadless session asks once, on first send.
 | Keep | auth, controller, files (plus changed files), workspace (live roots), deployment, desktop (picker bridge), app, delivery/web, domain, contract/port |
 | Modify | gateway (+700 lines), host (+300), launch (+120), delivery/api (boundary kept; v2 handlers about 2k; limits), storage (+1.1k/−1.8k), cmd/gul |
 | Add | provider, engine, push (about 600), config (about 350), logging (about 300) |
-| Delete in M7.3 (unmounted at the cutover) | composition, reconnect, observation, action, mutation, replay, sessionclose, session (types move to controller), history, interaction (card parsing moves to provider), interrupt, recovery, submit, operation, presentation. About 8.9k source and 9k test lines. |
+| Delete in M7.3 (isolated delivery switch before production cutover) | composition, reconnect, observation, action, mutation, replay, sessionclose, session (types move to controller), history, interaction (card parsing moves to provider), interrupt, recovery, submit, operation, presentation. About 8.9k source and 9k test lines; retain any adapter/validator needed for supported provider-v1 records. |
 
 ### 5.2 API: new `gul.v2` package (`api/proto/gul/v2/`)
 
-Most RPCs change meaning, and the bundle and server ship together with no
-outside clients, so the cutover (M3) stops serving v1 and M7.3 deletes it.
-`AuthService` is copied
-unchanged, which keeps the cookie, CSRF and Origin boundary intact.
+Provider `dolgorae.public.v2` and browser `gul.v2` are separate contracts.
+The bundle/server ship together; E16-T12 rehearses removal of browser v1 and replaced
+packages on isolated data. Production receives that tested bundle only at the
+post-Gate-D cutover. Retain provider-v1 artifacts needed for supported accepted
+records. `AuthService` keeps its cookie, CSRF and Origin boundary.
 
-| Service | RPCs |
+| Service | RPCs and required behavior |
 | --- | --- |
-| Session | `ListSessions` (state, attention reasons, last activity, pending approvals, preview of at most 200 characters, mode, unread); `GetSession` (send eligibility and blocker, cards, actions, close-consent need, writer holder); `CreateSession` (workspace, mode, `attempt_id`, optional first prompt, overrides); `RecoverCreation`; `Submit`; `ResolveUnknownSubmit`; `Interrupt`; `CloseSession`; `Reconcile`/`Recover`; `ReleaseWriter`; `UpdateSession`; `SaveDraft`/`GetDraft` |
-| Conversation | `ListConversation` (before/after cursors, newest-first, at most 100); `ListActivity`; `ListResults`; `ReadOriginal`/`ReadResultChunk` (length- and SHA-verified, 64 MiB cache) |
-| Interaction | `GetInteraction`; `ResolveInteraction` (protected answers are never stored or replayed) |
-| Events | `Watch(stream_id, after_seq)` streams typed deltas: summary, state, conversation, activity, interaction, attempt, health, resync and heartbeat. `Focus` reports the viewed sessions and their visibility. An in-memory hub with a 1k ring buffer replaces 50 ms SQLite polling. |
-| Workspace | list, browse, register; `RegisterFromNativePicker` (NSOpenPanel; no path reaches the browser) |
-| Settings, Health | `Get`, `Update(patch, revision)`, `ListProfiles`; `GetHealth` (codes only; copy lives in the frontend catalog); `RetryProvider` |
-| Files | existing calls plus `ListChangedFiles` (Git status plus the session's workspace changes), bounded diff, `.git` excluded; `StageAttachment`/`DiscardAttachment` (at most 4 MiB, sha256, TTL); `SubmitImage` is a workspace path or an attachment ID |
-| Push | `GetVapidKey`, `Subscribe`, `Unsubscribe`, `SendTest` |
+| Session | `ListSessions`, `GetSession`, `CreateSession`, `RecoverCreation`, `Submit`, `ResolveUnknownSubmit`, `Interrupt`, `CloseSession`, `Reconcile`/`Recover`, `ReleaseWriter`, `UpdateSession`, `SaveDraft`/`GetDraft`. Draft reads/saves carry revisions and `expected_revision` CAS with explicit conflict; Submit binds its consumed draft revision and acceptance cleanup is conditional (Section 5.1). Expose stable creation mode separately from requested/effective access, safe holder, typed required action and history degradation. Creation/unknown recovery uses operation lookup before exact-key replay. UpdateSession is Gul-local. |
+| Conversation | `ListConversation` uses newest-first browser paging, at most 100 items, backed by checked opaque provider latest/forward pages; `ListActivity`, `ListResults`, `ReadOriginal`/`ReadResultChunk` verify complete length/SHA-256 with the existing 64 MiB cache. Result projection includes media type, availability, source identities, conflicts, coverage and gaps. |
+| Interaction | `GetInteraction`/`ResolveInteraction` render only current supported command/file/permission/MCP/protected decision schemas, checked against Controller/Run/Turn/generation. Protected answers are never stored or replayed. |
+| Events | `Watch(stream_id, after_seq)` emits typed deltas after commit; `Focus` retains viewed-session suppression. The existing in-memory 1k ring replaces SQLite polling. |
+| Workspace | List/browse/register and `RegisterFromNativePicker`; no native absolute path reaches the browser. |
+| Settings, Health | `Get`, `Update(patch, revision)`, `ListProfiles`, `GetHealth`, `RetryProvider`; compatible cached defaults, coded health and desktop-only provider/root edits. |
+| Files | Existing calls plus `ListChangedFiles`/contained diff; `StageAttachment`/`DiscardAttachment` retain the 4 MiB staging cap/SHA-256 and protect both current-draft and open-attempt references from cleanup. `SubmitImage` uses a contained workspace path or staging attachment ID. |
+| Push | `GetVapidKey`, `Subscribe`, `Unsubscribe`, `SendTest`; minimal encrypted payload and newly qualified interaction triggers, without prompt/command/path/answer content. |
+
+Exact browser types are owned by their implementation Tasks; exact upstream
+RPCs/fields come only from TASK-068. The Gul draft revision is local bookkeeping
+and adds no provider wire field. This amendment changes planned browser contracts
+without editing generated outputs.
 
 #### Create-session defaults
 
 | Setting | Default |
 | --- | --- |
-| Profile | the saved setting, else the only compatible profile |
-| Model | the saved setting, else `is_default` |
-| Effort | the saved setting, else medium |
-| Policy | the saved setting |
+| Profile | Saved compatible profile, else the only compatible profile |
+| Model | Saved setting, else provider-advertised default |
+| Effort | Saved setting, else medium when compatible |
+| Role/policy | Saved modern Markdown Role and policy selection provisioned through the documented host path |
+| Access/lane | Can edit selects dedicated requested write; read-only selects the compatible read lane |
 
-- The unlisted-policy check at `internal/launch/launch.go:111` is removed,
-  because Dolgorae validates the policy at StartRun.
-- Typed StartRun rejections are reported as rejections. Only ambiguous results
-  become unknown.
+Capture requested/resolved choices in the creation attempt. Modern setup may
+use approved Gul UX or documented host prerequisites without lowering S1's
+no-launch-flags/under-five-minute criterion. No private registry reads, CLI
+mutation fallback, legacy JSON Role rewriting or low-level Run creation after
+Session-start failure is allowed. Typed creation effects use the checked table
+and original-key lookup; a replay conflict cannot resolve prior uncertainty.
 
 #### Push
 
@@ -600,17 +832,20 @@ inspector. URLs are the same at every size.
   and blocker maps to Korean catalog copy.
 - Unknown outcomes.
   - Never show "sent", "closed" or "stopped" for an unconfirmed result.
-  - Show an amber "needs checking" state with three actions: check again
-    (the same request with the same key), resolve manually after reviewing
-    the conversation, and restore to draft. Nothing is resent automatically.
+  - Show amber "needs checking" with original-key lookup, permitted exact
+    replay and provider-named recovery. Draft editing cannot resolve or retire
+    the attempt. Legacy records without lookup identity may record a clearly
+    non-authoritative manual annotation; no uncertain work is resent as new.
 - Stop and close.
   - Both use a single ConfirmSheet. Closing during a running turn requires a
     "stop running work and close" switch.
   - Status text is tied to the state version, so no stale alerts survive.
-  - The writer concept is never shown.
+  - Show safe holder/current access in details and blockers, using plain Korean.
+    Keep the creation-mode chip separate from provider-owned writer authority.
 - Approval cards.
-  - Show the command as a quoted shell string (`$ git push origin main`), the
-    location, an expiry countdown and a colored diff.
+  - Render only the current checked decision schema: bounded allowed command/
+    file projection, permission/MCP choices or protected input. Validate current
+    Controller/Run/Turn/generation; preserve explicit decline and stale rejection.
   - Cards are keyed by ID, so updates never remount them or lose typed answers.
 - iOS notifications. Explain Add to Home Screen, request permission inside
   the tap handler, then offer a test notification. This is hidden in Wails.
@@ -687,19 +922,21 @@ product works, so reducing line counts never delays product work.
 #### Minimal bridge (M0.1, registered)
 
 - Required Specifications Section 1.1 and ADR-0055 adopt the invariant changes
-  and requirement amendments below for E15 work. Pending amendments take
-  effect only after the corresponding Section 3.3 confirmation. Unchanged
+  and requirement amendments below for E15/E16 work. Pending amendments take
+  effect only after the corresponding Section 3.3 network confirmation. Unchanged
   requirements remain authoritative. The old tables preserve accepted scope;
-  E9 qualification owners alone move to E15-T18/T19/T20.
-- The roadmap registers E15-T1..T20, appends their permanent identities and
-  retires E9-T1..T3 without completing them. Next is E15-T1; Active Task is None.
+  E9 qualification owners alone move to E16-T14/E16-T15/E16-T16.
+- The original roadmap registered E15-T1..T20, appended their permanent identities
+  and retired E9-T1..T3 without completing them. That registration remains historical.
+  ADR-0056 added E15-T21. ADR-0057 keeps it in E15, retires the unstarted
+  product allocations and appends E16-T1..T16; Active Task remains None.
 - Architecture, implementation memo and AGENTS distinguish the approved
   rebuild target from the implemented legacy application.
-- The SOT checker accepts E15's rebuild dossier while retaining the existing
+- The SOT checker accepts E15/E16's shared rebuild dossier while retaining the existing
   shared-dossier policy for other pending Epics, ID/owner/order checks and
   negative fixtures.
 - Current lifecycle authorities, checks and Podway Procedures stay in place
-  until final E15 audit, Master acceptance and closeout. M7.4 prepares the
+  until final E16 audit, Master acceptance and closeout. M7.4 prepares the
   replacement system; removal happens only after those gates.
 - `bash scripts/check-sot.sh` and `node scripts/test-sot.mjs` verify registration.
 
@@ -716,9 +953,9 @@ product works, so reducing line counts never delays product work.
 | `TESTING.md` | ~60 lines | |
 | `AGENTS.md` | ~45 lines | |
 
-#### Archive and removal (after final E15 audit/closeout)
+#### Archive and removal (after final E16 audit/closeout)
 
-- E15-T17 prepares the replacement files and checks. Complete the final audit,
+- E16-T13 prepares the replacement files and checks. Complete the final audit,
   Master acceptance and lifecycle closeout under the current authorities first.
   Promote retained evidence, Task dispositions and feedback into the new set
   before removing their previous owners. The ~1.3k-line budget applies to the
@@ -743,7 +980,9 @@ product works, so reducing line counts never delays product work.
     automatically, and a same-key resend is user-initiated and
     digest-checked.
   - 27: fail closed per action and session, never globally.
-  - 29: a pending approval becomes visible within 10 s.
+  - 29: a foreground pending approval becomes visible within 1 s under the
+    Section 5.1 supported workload; overflow background observation stays bounded
+    at 10 s. Disconnected/capacity-degraded visibility is explicit.
   - 33: the slow-consumer clause moves to the architecture.
 - Drop (13):
   - 3 and 4: duplicates.
@@ -759,16 +998,18 @@ product works, so reducing line counts never delays product work.
 | Requirement | Amendment |
 | --- | --- |
 | REQ-OUT-004 | Show `safe_command`, exit status, changed paths and FileService diffs. Reasoning stays out. |
-| REQ-PROJ-011 | Use the `OPERATIONAL` projection when v0.1.3 provides it (checked against the real binary in M2.3). |
+| REQ-PROJ-011 | Use the checked v2 OPERATIONAL inventory produced by TASK-079; MINIMAL has its own qualified inventory and explicit availability. |
 | REQ-UI-001..004, 009, 010 | Replace with scenarios. Keep 006..008 as scenarios. |
 | REQ-DIRECT-009 | Use remembered defaults; details go under "advanced". |
 | REQ-PROMPT-001 | Becomes a filter inside the conversation. REQ-PROMPT-004 stays. |
-| REQ-NET-004 | Pending Section 3.3 item 1: scope the Funnel check to Gul's endpoint and require a minimum Tailscale version. |
+| REQ-NET-004 | Pending Section 3.3 network confirmation: scope the Funnel check to Gul's endpoint and require a minimum Tailscale version. |
 | REQ-AUTH-004 and ADR-0013 | Per-session buckets instead of global windows; the login limiter counts failures only. |
 | REQ-PROJ-012, 018, 019; REQ-REC-005, 006, 009; REQ-RUNTIME-015 | Replace global gates and stamp convergence with per-session isolation; blocking stays scoped to the affected session. |
-| REQ-REC-007 | An outcome stays unresolved until the provider resolves it (same-key replay or a snapshot) or the user records a manual resolution. The UI labels a manual resolution as the user's decision, never as provider confirmation. |
-| REQ-REC-011 | StartRun keeps its bounded replay store. For SubmitTurn the attempt keeps only the key and the request digest. The server-side draft is user content; a same-key resend after a restart is user-initiated and digest-checked, and nothing is replayed automatically. |
-| REQ-DATA-004 | Follow the storage classes (Section 5.1). The conversation cache and drafts get configurable retention, 30 days by default. The replay-store limits (owner-only, 72 hours, purge at startup and every six hours) keep applying to StartRun replay material. |
+| REQ-PROJ-013 | Six provider streams with foreground preemption, priority/fairness and bounded overflow observation; Section 5.1 defines supported foreground latency, background progress and local storage measurements. |
+| REQ-REC-007 | Modern uncertainty resolves through authoritative original-key lookup/checked replay or named recovery, never text matching, edited material or a user annotation. Unsupported legacy lookup identities retain non-authoritative manual review without new-key resend authority. |
+| REQ-REC-011 | Persist immutable creation/submit intent before effects; keep attempts prompt-free and capture requested/resolved configuration. Look up stored operation facts before file-dependent replay; replay is explicit and uses the original key/digest. |
+| REQ-DATA-004 | Keep storage classes and configurable 30-day draft/conversation retention. CAS saves use non-reused revisions; attempts bind consumed versions, immutable replay material is separate, and acceptance only clears that current version. Attachment cleanup preserves both current-draft and open-attempt references. Open-attempt material/stable paths are exempt from TTL/close/discard cleanup until authoritative resolution. Legacy StartRun replay expiry stays version-qualified and cannot resolve modern uncertainty. |
+| REQ-DATA-002 | Applied migration statements/digests remain immutable, including migration 13. Features append additive migrations; final destructive cleanup is numbered after them. Verify v12/v13 upgrades, backups, accepted identities, unresolved attempts and carriers. |
 | REQ-PROJ-005 | Gul SQLite may also own drafts, session modes, the activity and conversation caches, push subscriptions and the VAPID key. |
 | REQ-PROJ-009 | Resume cursors stay in one checkpoint store; cached activity and conversation rows may carry their cursor as identity. |
 | REQ-DIRECT-004 | The browser's Submit carries no intent. Gul derives the explicit `write_intent` it sends to Dolgorae from the mode chosen at creation. |
@@ -778,9 +1019,19 @@ product works, so reducing line counts never delays product work.
 | REQ-RUNTIME-018 | Initial start failures are retried too. Budget exhaustion starts a 5-minute cooldown; protocol incompatibility still stops restarts. |
 | REQ-API-009, 010, 011 | Replaced by the `gul.v2` Session and Conversation services (Section 5.2). |
 | REQ-QA-003, 006 | Browser coverage comes from the scenario suite (Section 4). Release acceptance is redefined in M7. |
-| REQ-RUNTIME-003, 008; REQ-CONSUMER-003 | Pending Section 3.3 item 2: admit the binary by ownership, version range, descriptor SHA and contract checks instead of the exact artifact. |
+| REQ-RUNTIME-003, 008; REQ-CONSUMER-003 | Exact production release/version/contract admission with strict-hash mode retained; separate isolated checksum-bound RC profile. Descriptor declaration is not runtime support; extra optional methods do not invalidate the required subset. |
 
-#### `AGENTS.md` (replacement prepared at T17, promoted after closeout)
+The ADR-0056 bridge also assigns successor contract inventory/pin generation
+and checks (REQ-CONSUMER-001/002, REQ-RUNTIME-001/014/021/022) to E15-T21,
+modern creation/operation lookup (REQ-DIRECT-020) to E16-T1, typed interactions and
+retained close (REQ-SESSION-002) to E16-T2, and complete result provenance/gaps
+(REQ-SESSION-004) to E16-T8. Keep their historical Current State rows intact.
+Generate successors from published authorities through `make generate-contract`
+and verify reproducibility through `make contract-check`; never edit generated
+outputs or reinterpret frozen v1 fields. Consumer and provider canaries and
+real runtime qualification keep their separate owners.
+
+#### `AGENTS.md` (replacement prepared at E16-T13, promoted after closeout)
 
 - Keep:
   - Korean polite speech and the "Master" address;
@@ -828,61 +1079,97 @@ The order follows vertical slices:
 2. Build one thin end-to-end loop, with the new engine and a minimal UI
    growing together.
 3. Check that loop on the iPhone and against the real provider.
-4. Cut over.
-5. Expand.
+4. Package, rehearse and use the isolated test-mode slice.
+5. Expand, qualify the complete pair, then seek separate production cutover approval.
 
 Each milestone ends with a demonstration to Master on a device.
 
 ### 6.1 Registered Task and scenario ownership
 
-The [canonical E15 table](../roadmap.md#e15-rebuild-gul-for-everyday-remote-use)
-owns lifecycle and dependencies. All Tasks are Post-release Planned at
-registration, in T1..T20 order; each depends on its predecessor and T1 depends
-on completed E2-T3. Post-release phase grants no real-provider authorization.
+The [canonical roadmap](../roadmap.md#e15-adopt-the-contract-and-correct-the-rebuild-foundation)
+owns lifecycle and dependencies. T1..T4 remain Completed in E15; E15-T21 and
+E16-T1..T16 remain Planned and no Task is active. Original E15-T5..T20 rows stay
+Historical/Retired with unchanged registry presence. The scope mapping below
+retains their previous allocations. Post-release labels refer to v0.1.3 and do
+not require v0.1.4 publication before candidate qualification.
 
-| Roadmap Task | Technical checklist ownership |
-| --- | --- |
-| E15-T1 | M0.2..M0.4; preservation, backup and scratch data restore |
-| E15-T2 | M0.5; development isolation and logging |
-| E15-T3 | M1.1; reliability, assembly and rate limits |
-| E15-T4 | M1.2/M1.7; read portions of M1.4/M1.5, including Watch and ReadOriginal |
-| E15-T5 | Create/recover/submit/drafts/unknown portions of M1.3..M1.5 |
-| E15-T6 | Interaction/interrupt/close portions of M1.3..M1.5 |
-| E15-T7 | M1.6 and all M1 exit criteria |
-| E15-T8 | M2.0..M2.4, including Section 3.3 item 1 confirmation |
-| E15-T9 | M3.1/M3.2; app packaging and isolated real-binary rollback rehearsal |
-| E15-T10 | M3.3/M3.4; approved live cutover and iPhone use |
-| E15-T11 | M4.1..M4.3; activity, changes and files |
-| E15-T12 | M4.4/M4.5; results and attachments |
-| E15-T13 | M5.1..M5.3/M5.5, excluding UpdateSession/ReleaseWriter |
-| E15-T14 | M5.4/M5.6 and M5.2 session mutations; Section 3.3 item 2 confirmation |
-| E15-T15 | M6.1..M6.4 and M6 exits |
-| E15-T16 | M7.1..M7.3; operations, migration 14 and legacy code removal |
-| E15-T17 | M7.4 preparation; current authorities remain until final closeout |
-| E15-T18 | M7.5 integration/fault checks and inherited E9-T1 requirements |
-| E15-T19 | M7.5 security/canary checks and inherited E9-T2 requirements |
-| E15-T20 | M7.5 device/soak/rollback/release readiness and inherited E9-T3 requirements |
+TASK-068's completed Phase 1 package is E15's external entry. E15-T21 and
+foundation closeout produce the finished Phase 2 acknowledgement; TASK-069 then
+runs in Phase 3. E16 waits for E15 closeout, Gate A and the complete fixed provider
+candidate, including TASK-087. Provider references below identify scenario/
+capability authorities already supplied by that handoff, not routine future
+waits. Gate B is internal early validation; Gates C/D never gate E16 completion.
+
+| Roadmap Task | Technical checklist ownership | Package/candidate authority |
+| --- | --- | --- |
+| E15-T1 | M0.2..M0.4; preservation, backup and scratch data restore | Historical accepted scope |
+| E15-T2 | M0.5; development isolation and logging | Historical accepted scope |
+| E15-T3 | M1.1; reliability, assembly and rate limits | Historical accepted scope |
+| E15-T4 | M1.2/M1.7; read portions of M1.4/M1.5 | Historical accepted scope |
+| E15-T21 | Checked v2 package pin/agreement evidence, G4-1..7 corrections, foreground stream allocator and bounded local queries before E16-T1; additive migrations as needed | Completed Phase 1 TASK-068; scoped fixture proof; actual-runtime proof belongs to E16 |
+| E16-T1 | M1.3..M1.5 modern creation/submit, revision/CAS draft API and conflict UX, conditional cleanup, immutable attempts/material and lookup; five draft regressions | TASK-068/070/076/078 |
+| E16-T2 | M1.3..M1.5 typed interaction, interrupt, retained close and recovery | TASK-071/079 |
+| E16-T3 | M1.6/M1 exits, v2 fake/UI, draft and foreground/background regressions, accumulated-history actor reads and actual-Gul native harness; Gate B | TASK-069/070/071/078/079 |
+| E16-T4 | M2 devices/network confirmation, candidate faults and performance | TASK-075/079 and exact RC |
+| E16-T5 | M3.1/M3.2 early packaging and isolated migration/recovery rehearsal; final-pair requalification belongs to E16-T16 | Fixed Phase 3 candidate; final Gul-pair requalification at E16-T16 |
+| E16-T6 | M3.3/M3.4 isolated test-mode deployment/use retained for later Tasks | Gate B slice; production handoff separately needs TASK-088/089 |
+| E16-T7 | M4.1..M4.3 safe activity, timing, changes/files/diff | TASK-079 |
+| E16-T8 | M4.4/M4.5 individual/group/merged results and attachments | TASK-084/085 |
+| E16-T9 | M5.1..M5.3/M5.5 modern setup/defaults/first run | TASK-075/076/078 |
+| E16-T10 | M5.4/M5.6 exact production admission, adoption/local UpdateSession/ReleaseWriter | TASK-068/078/087 |
+| E16-T11 | M6 encrypted minimal push and qualified decision kinds | TASK-079 |
+| E16-T12 | M7.1..M7.3 v2 operations and final destructive migration after additive migrations, isolated v12/v13 upgrade/restore and legacy Gul cleanup | Agreed package and relevant implemented Tasks |
+| E16-T13 | M7.4 documentation/test preparation; authorities remain through closeout | Agreed package and retained ownership |
+| E16-T14 | M7.5 integration/fault checks; inherited E9-T1 | Relevant provider Tasks through TASK-087 |
+| E16-T15 | M7.5 security/canaries; inherited E9-T2 | Relevant implemented Tasks and exact candidate |
+| E16-T16 | M7.5 complete Gul-owned campaign, own final QA/devices/faults/soak, final-pair rehearsal and bounded real-account flow; Phase 4 package; inherited E9-T3 scope | Fixed Phase 3 provider candidate; later TASK-088/089 consume the completed output and are not entry/completion gates |
+
+#### Superseded product allocations
+
+These rows preserve the original required scope and predecessor allocation;
+current dependencies and owners are the E16 rows above and the roadmap. Every
+original registry entry remains unchanged; no original ID was renamed or reused.
+
+| Retained Historical/Retired ID | Newly allocated owner | Original predecessors | Original required scope |
+| --- | --- | --- | --- |
+| E15-T5 | E16-T1 | E15-T21; A: Contract agreed | Modern create/recover/submit; revision/CAS drafts and conflict UX, consumed-version binding, conditional cleanup and separate immutable material with shared attachment protection; five late-acceptance/restart/CAS/lookup/attachment regressions; original-key lookup/explicit replay cannot retire unknown identity (M1.3..M1.5); TASK-070/076/078 |
+| E15-T6 | E16-T2 | E15-T5 | Typed permission/MCP/command/file/protected cards; ambiguous interrupt refresh; one retained close operation with named recovery and non-progress attention (M1.3..M1.5); runtime dependencies TASK-071/079 |
+| E15-T7 | E16-T3 | E15-T6; TASK-079 runnable for native acceptance | Checked v2 fixture/make test-ui; S2/S3 conversation/S4 approval/S5/S7..S10 plus draft-version, saturated-pool focus/background fairness and accumulated-history actor-read regressions; opt-in make test-live actual-Gul harness with checksum-bound RC admission and agreed command/environment/output/native smoke (M1.6); TASK-070/071/078/079 |
+| E15-T8 | E16-T4 | E15-T7 | Confirm network amendment; approved Serve/iPhone IME/layout and isolated unpublished-RC M2.3; worker/admission/build replacement, mixed workspace and large history; measure saturated-pool foreground latency/background progress and local actor reads with accumulated closed history; slice corrections; TASK-075/079 and exact candidate |
+| E15-T9 | E16-T5 | E15-T8 | Early packaging and isolated candidate-pair/contract migration/recovery rehearsal; verify versions/checksums and Gul-owned backup/restore without provider downgrade promises (M3.1/M3.2); no TASK-087 entry dependency; T20 requalifies the final pair after TASK-087 |
+| E15-T10 | E16-T6 | E15-T9 | Isolated deployment and approved iPhone use against test-mode candidates; retain rehearsal for later Tasks (M3.3/M3.4); production cutover is a separate release handoff after T20, Epic closeout and Gate D |
+| E15-T11 | E16-T7 | E15-T10 | Checked TASK-079 activity/safe-command events, status/timing and availability; changes/diff/read-only files with S3/S6 and path/reasoning canaries (M4.1..M4.3) |
+| E15-T12 | E16-T8 | E15-T11 | Individual/group/merged artifacts with full length/SHA-256, source identities/conflicts/coverage/gaps; immutable unresolved attachments with resize/paste/camera/discard rules (M4.4/M4.5); TASK-084/085 |
+| E15-T13 | E16-T9 | E15-T12 | Modern policy/Markdown Role setup, compatible cached Profile/default discovery, path/version checks, settings/workspaces/native-picker S1 and phone workspace-add (M5.1..M5.3/M5.5); TASK-075/076/078 |
+| E15-T14 | E16-T10 | E15-T13 | Exact release/contract admission with strict-hash mode and required-subset negotiation; safe writer holder/current access separate from stable creation mode; host-only adoption, Gul-local UpdateSession and guarded ReleaseWriter (M5.4/M5.6); TASK-068/078/087 |
+| E15-T15 | E16-T11 | E15-T14 | Minimal encrypted PWA/Push for TASK-079-qualified interaction kinds, viewed-session suppression, protected-payload absence, onboarding/mobile and full S4/offline budgets (M6) |
+| E15-T16 | E16-T12 | E15-T15 | V2 operations/rotation/diagnostics/Serve; final destructive migration numbered after feature additions, immutable applied digests and isolated v12/v13 upgrade/restore checks preserving backups/identities/unresolved attempts/carriers; legacy Gul API cleanup and supported provider-v1 data; archtest (M7.1..M7.3) |
+| E15-T17 | E16-T13 | E15-T16 | Prepare v2 consolidated documents/test facade with retained history/feedback; preserve current lifecycle authorities and Procedures through audit/closeout (M7.4) |
+| E15-T18 | E16-T14 | E15-T17 | Inherit E9-T1 on agreed v2/implemented provider Tasks: actual-Gul loss/deadline/lookup/recovery, newer-draft/shared-attachment preservation across restart, stream priority/fairness/history/results, build changes and candidate provenance (M7.5 integration) |
+| E15-T19 | E16-T15 | E15-T18 | Inherit E9-T2 on v2: credential/path/secret/diagnostic/multi-client checks; safe activity, protected answers, Push/storage/carrier canaries and exact candidate admission (M7.5 security) |
+| E15-T20 | E16-T16 | E15-T19; TASK-087 complete and exact candidate available for joint acceptance | Inherit E9-T3: S1..S10/devices/Wails/headless; deterministic native 24-hour three-client fault/soak, final-pair v12/v13 recovery rehearsal, foreground/local-query measurements and separately authorized bounded real-account create/work/approval/result/follow-up/close; joint qualification with TASK-088, inputs to TASK-089/Gate D; TASK-089 completion is not an entry prerequisite (M7.5) |
 
 Tick a split M item only when every owning Task's portion is verified. M0.1 is
 registration work outside the product Task list; it completes no E15 member.
 
 | Scenario | Initial coverage and completion owner | Final qualification |
 | --- | --- | --- |
-| S1 | E15-T13; first run and phone workspace addition | E15-T20 |
-| S2 | E15-T7; new-session fixture, real-binary check at T8 | E15-T18/T20 |
-| S3 | E15-T7 conversation only; E15-T11 completes activity and timing | E15-T18/T20 |
-| S4 | E15-T7 approval only; E15-T15 completes Push and notification budgets | E15-T19/T20 |
-| S5 | E15-T7; busy draft and explicit next send | E15-T18/T20 |
-| S6 | E15-T11; bounded changes/diff timing | E15-T18/T20 |
-| S7 | E15-T7; consented interrupt/close and authoritative pending settlement | E15-T18/T20 |
-| S8 | E15-T7; outage/unknown UI, real-binary same-key recovery at T8 | E15-T18/T20 |
-| S9 | E15-T7; ten sessions, three clients, five minutes with no 429 | E15-T18/T20 |
-| S10 | E15-T7; newest-first 30+ turns and cold-open budget | E15-T18/T20 |
+| S1 | E16-T9; first run and phone workspace addition | E16-T16 |
+| S2 | E16-T3; new-session fixture, real-binary check at E16-T4 | E16-T14/E16-T16 |
+| S3 | E16-T3 conversation only; E16-T7 completes activity and timing | E16-T14/E16-T16 |
+| S4 | E16-T3 approval only; E16-T11 completes Push and notification budgets | E16-T15/E16-T16 |
+| S5 | E16-T3; busy draft and explicit next send | E16-T14/E16-T16 |
+| S6 | E16-T7; bounded changes/diff timing | E16-T14/E16-T16 |
+| S7 | E16-T3; consented interrupt/close and authoritative pending settlement | E16-T14/E16-T16 |
+| S8 | E16-T3; outage/unknown UI, real-binary same-key recovery at E16-T4 | E16-T14/E16-T16 |
+| S9 | E16-T3; ten sessions, three clients, five minutes with no 429 | E16-T14/E16-T16 |
+| S10 | E16-T3; newest-first 30+ turns and cold-open budget | E16-T14/E16-T16 |
 
-E15-T19 qualifies security across all applicable scenarios. E15-T20 includes
+E16-T15 qualifies security across all applicable scenarios. E16-T16 includes
 actual iPhone, iPad, desktop, Wails and headless checks, a 24-hour three-client
 soak with sleep/wake and gateway kill, plus rollback. A device demonstration
-or early cutover does not complete the Epic or authorize publication.
+does not complete the Epic or authorize publication. Production cutover follows
+E16-T16, Epic closeout and Gate D under separate release/installation authority.
 
 ### M0: Preserve, isolate and bridge
 
@@ -913,9 +1200,23 @@ Exit criteria:
 
 ### M1: Thin vertical slice on the fixture
 
-Goal: create a session, send a prompt, approve a request and send the next
-instruction, end to end, with the new engine and a minimal UI against the
-fixture host.
+Goal: in Phase 4, create a modern session, send a prompt, resolve a typed approval
+and send the next instruction through actual Gul. Use the agreed v2 fixture and
+the opt-in native harness against the complete Phase 3 candidate. Gate B is
+early validation after these mutations exist, without a repository switch.
+
+- [ ] M1 alignment (E15-T21): validate/pin TASK-068 artifacts, prepare exact
+  acknowledgement evidence for E15 closeout and later TASK-069, and correct G4-1..7 with focused
+  regressions, including advisory heartbeat, separate mode/access, error/effect
+  contexts, independent history/page progress, refresh masks and byte limits.
+  Keep historical-defect fixtures version-qualified; the target fake models
+  v2 acceptance/replay/refusal/lookup/recovery, typed decisions, safe activity,
+  slow-consumer resume and result gaps. Current [redacted] storage is not raw argv.
+  Consumer canaries use checked fixtures; actual producer qualification follows
+  at Gate B/E16-T7. E15-T21 completion requires its correction scope, not provider release.
+  Add foreground preemption/fairness and direct per-session/bounded preview
+  queries with focused regressions. Append migrations for new persisted fields;
+  preserve migration 13's statements and digests.
 
 - [x] M1.1 Make the reliability fixes the slice depends on:
   - gateway supervisor retry, including the initial start;
@@ -931,12 +1232,14 @@ fixture host.
   - the storage classes.
 - [ ] M1.3 Add the loop's mutations:
   - create with defaults and session modes;
-  - submit with attempts, same-key replay and manual resolution;
+  - modern creation/submit with immutable attempts, original-key lookup,
+    permitted exact replay, named recovery and version-qualified legacy review;
   - interaction resolution;
   - interrupt;
   - close, including consent, the in-progress and lost-response cases, and
     SETTLING;
-  - server drafts.
+  - revisioned server drafts with CAS conflict UX, consumed-version binding,
+    separate immutable replay material and conditional draft/attachment cleanup.
 - [ ] M1.4 Add the minimal `gul.v2` surface and its generated TypeScript
   client (`make generate-api`, `make api-check`):
   - `ListSessions`, `GetSession`, `ListConversation`, `Watch`;
@@ -960,6 +1263,8 @@ remain unchecked until their mutation and remaining UI owners complete.
   approvals and lost submit responses, and with at least ten sessions. Add e2e
   at 390×844 and 1440×900 for S2, S3 without activity cards, S4 without push,
   S5, S7, S8, S9 with three clients, and S10.
+  Include all five draft-version cases in Section 5.1 and the full-pool focus/
+  fairness cases, plus repeated actor reads with accumulated closed history.
 - [x] M1.7 Add migration 13: additive, with an automatic `VACUUM INTO` backup
   and a v12 golden test. Legacy unknown attempts become manual-resolution
   items.
@@ -971,24 +1276,38 @@ Exit criteria:
   text remains afterwards (S7).
 - Ten sessions and three clients run for five minutes with no 429, and one
   broken session leaves the others usable (S9).
-- A dropped submit response, recovered by same-key replay, yields exactly one
-  Turn.
-- Prompt and answer canaries appear only in `conversation_items` and
-  `drafts`. Protected-answer and credential canaries appear nowhere.
+- Lost creation/submit responses resolve by original-key lookup/permitted
+  exact replay with exactly one accepted operation/Turn. Definitive refusal
+  permits the checked original-key retry once; changed payload cannot retire
+  earlier uncertainty. Acceptance receipts remain distinct from completion.
+- Saving B after submitting A survives A's delayed acceptance and lookup, across
+  restart; stale CAS saves have no effect. Attachment cleanup preserves B's
+  references and cannot mutate A's frozen material.
+- Foreground and background timing meet Section 5.1 under stream saturation;
+  six background sessions cannot force a newly viewed seventh into 10 s polling.
+- Prompt and answer canaries appear only in their Section 5.1 content stores;
+  attempt metadata stays prompt-free. Protected-answer and credential canaries
+  appear nowhere.
 
 ### M2: Devices and the real provider
 
-- [ ] M2.0 Get Master's confirmation of Section 3.3 item 1.
+- [ ] M2.0 Get Master's confirmation of the Section 3.3 network amendment.
 - [ ] M2.1 Implement the Funnel scope, the Tailscale minimum-version check and
   the background Serve inspection.
 - [ ] M2.2 Check the slice on the iPhone against the fixture host, through
   Serve on a free port such as 8448. The Serve change needs Master's approval.
   Cover layout, Korean IME, touch targets and the keyboard inset.
 - [ ] M2.3 Run the slice against the real Dolgorae binary under an isolated
-  HOME, with the native fake app server:
+  HOME, with the pinned actual Codex app-server backed by scripted loopback
+  Responses:
   - the first WRITE;
   - an approval;
-  - a gateway kill mid-submit, then recovery by same-key replay.
+  - a gateway kill mid-submit, then original-key lookup/permitted replay;
+  - killed worker/orphaned admission, build replacement and mixed legacy/modern
+    workspace; large timeline/partial degradation and latency/stream counters.
+  Measure foreground focus handoffs and background progress with a full pool,
+  and local actor reads with ten active sessions plus accumulated closed history.
+  Use unpublished checksum-bound candidates, with TASK-075/079 support.
 - [ ] M2.4 Fix what M2.2 and M2.3 reveal before expanding.
 
 Exit criteria:
@@ -996,20 +1315,25 @@ Exit criteria:
 - The iPhone check passes.
 - The real-binary recovery test passes.
 
-### M3: Cutover
+### M3: Packaging and isolated deployment/use
 
 - [ ] M3.1 Add `scripts/package-app.sh` and `make app`.
-- [ ] M3.2 Rehearse the cutover and the rollback under an isolated HOME with
-  the real Dolgorae binary (Section 7).
-- [ ] M3.3 Cut over the live installation with Master's approval
-  (Section 7).
-- [ ] M3.4 Use the live installation from the iPhone.
+- [ ] M3.2 Rehearse migration and Gul-owned recovery early with the exact
+  compatible isolated candidate pair/contract (Section 7); verify intended
+  versions/hashes against the complete Phase 3 candidate. E16-T16 repeats
+  qualification on the final Gul artifact paired with that provider candidate.
+- [ ] M3.3 Deploy only the isolated test-mode instance. Preserve production
+  processes/data/carriers and retain the rehearsal for subsequent Tasks.
+- [ ] M3.4 Check approved iPhone use against that instance with existing-session
+  reads, new modern creation/lookup and smoke scenarios.
 
 Exit criteria:
 
-- The rehearsal passes, including the rollback.
-- The live smoke test passes.
-- The rollback remains available.
+- Packaging and isolated rehearsal/use pass; Gul-owned restore stays available.
+- Final TASK-087/provider/Gul packaging changes invalidate affected evidence;
+  repeat on the final pair at E16-T16/Gates C/D as needed.
+- Production cutover is outside E16-T6 and requires E16-T16, Epic closeout, Gate D
+  and separate approval. It cannot be a prerequisite of feature development.
 
 ### M4: Activity and changes
 
@@ -1019,14 +1343,19 @@ Exit criteria:
   highlights, and side by side at 1024 px and wider.
 - [ ] M4.3 Files browser: `.git` hidden, one status badge, and highlighted,
   Markdown and image previews.
-- [ ] M4.4 Specialist results reader with verified reads.
+- [ ] M4.4 Individual/group/merged Specialist result reader with complete
+  length/SHA-256, media type/availability, source identities, conflicts,
+  coverage and failed/expired/unknown-source gaps. Gul displays provider results;
+  deterministic merge/synthesis remains a provider/Primary operation.
 - [ ] M4.5 Attachments: `StageAttachment` and `DiscardAttachment`,
   client-side resize, paste and camera.
 
 Exit criteria:
 
 - S3 and S6 pass.
-- A command's start and finish are visible within 2 s.
+- A command's start and finish are visible within 2 s of public availability,
+  using Section 5.1's measurement window. Foreground answers and approvals keep
+  their separate 1 s bound; provider execution duration is not display latency.
 - No `.dolgorae/**` path or reasoning text is shown.
 
 ### M5: Settings, workspaces and first run
@@ -1035,16 +1364,17 @@ Exit criteria:
   Workspace roots and the Dolgorae path stay desktop-only.
 - [ ] M5.2 Settings: defaults, workspaces (browse allowed roots, native picker
   on the Mac, rename, hide, remove), health in plain Korean, and sign out.
-  Session management covers renaming (`UpdateSession`) and becoming read-only
-  (`ReleaseWriter`).
+  Session management covers Gul-local renaming (`UpdateSession`) and guarded
+  writer release (`ReleaseWriter`); creation choice and observed access remain distinct.
 - [ ] M5.3 First-run wizard on the Mac:
   - password;
   - Dolgorae path detection;
   - folder pick;
-  - default Profile and Policy;
+  - compatible cached default Profile and modern Markdown Role/policy host setup;
   - phone connection guidance with the tailnet address and a QR code.
-- [ ] M5.4 Get Master's confirmation of Section 3.3 item 2, then implement the
-  Dolgorae admission change.
+- [ ] M5.4 Implement the approved exact production version/contract admission,
+  strict-hash mode and instance-scoped required-subset negotiation. Candidate
+  admission remains isolated in the E16-T3 harness.
 - [ ] M5.5 E2E for S1 and for adding a workspace from the phone in 4 taps.
 - [ ] M5.6 Controller adoption on the Mac (REQ-CTRL-009): host-controlled
   selection, local validation, a side-effect-free `VerifyController`, then
@@ -1053,7 +1383,8 @@ Exit criteria:
 Exit criteria:
 
 - S1 passes.
-- StartRun is called exactly once.
+- Original-key creation recovery admits one creation, even if lookup or checked
+  same-key RPC replay is needed after a lost acknowledgement.
 - Carrier files are mode 0600 and their directories 0700.
 
 ### M6: PWA and push
@@ -1062,7 +1393,8 @@ Exit criteria:
   - VAPID keys;
   - RFC 8291/8292 encryption;
   - allowlisted endpoints;
-  - triggers, suppressed while the session is being viewed;
+  - TASK-079-qualified interaction-open/completion triggers, suppressed while
+    the session is being viewed; protected answers never enter replay/history/push;
   - pruning on 410.
 - [ ] M6.2 Service worker `push` and `notificationclick` handlers and the
   offline page. The manifest gets `lang: "ko"`, an `id`, a new-session
@@ -1086,24 +1418,40 @@ Exit criteria:
   keeps sessions alive.
 - [ ] M7.2 Serve readiness on Master's node, coexisting with another project's
   Funnel. The misroute and socket-target fixtures still block.
-- [ ] M7.3 Migration 14 drops the old tables. In the same change, delete
+- [ ] M7.3 Assign and rehearse the final destructive migration after all
+  feature-owned additive migrations. Preserve migration 13 and every applied
+  migration's statements/digests. Verify isolated upgrades from v12 and v13,
+  backups, accepted identities, unresolved attempts and carrier invariants.
+  Preserve supported accepted provider-v1 records/compatibility. Delete
   `gul.v1` and the replaced packages, and replace
   `scripts/test-foundation-boundaries.mjs` with `internal/archtest`.
-- [ ] M7.4 Prepare the consolidated documentation and tooling (E15-T17;
+- [ ] M7.4 Prepare the consolidated documentation and tooling (E16-T13;
   Section 5.4). Keep the current lifecycle authorities and this dossier through
   final audit/closeout, then promote the prepared set and retained records.
 - [ ] M7.5 Run the final checks:
   - the full flow with the real Dolgorae on the iPhone, the iPad and the
     desktop;
-  - a 24 h soak with three clients, one sleep and wake, and one gateway kill;
-  - a rollback drill;
+  - a deterministic 24 h soak with three clients, one sleep and wake, and one
+    gateway kill through the actual-Gul/actual-Dolgorae/pinned-native-Codex
+    loopback Responses harness; no paid-model 24 h run is required;
+  - a separately authorized bounded real-account flow on the exact final
+    artifacts/contract: create, actual work with an approval, result display,
+    follow-up instruction and normal closure; retain evidence for subsequent
+    TASK-088 verification and TASK-089 handoff;
+  - final-pair v12/v13 upgrade and Gul-owned rollback drills against the fixed
+    Phase 3 provider candidate;
   - a canary scan;
-  - an `lsof` check that Gul listens only on loopback.
+  - an `lsof` check that Gul listens only on loopback;
+  - Gul complete gates/final QA and completed campaign, using
+    final artifact/contract/runtime/harness provenance for TASK-089/Gate D.
+    TASK-088/089 completion and Gates C/D are not prerequisites for E16-T16
+    qualification or product Epic closeout.
 
 Exit criteria:
 
 - The median approval round trip is 3 s.
-- No session stays stuck; each is ready within 60 s.
+- Restorable connection/projection outages recover within 60 s. A durable
+  provider blocker remains explicit with its named action; Gul cannot invent readiness.
 - No duplicates and no 429.
 - No canary appears outside its allowed storage class.
 - The new active document set totals at most 1.3k lines after final authority
@@ -1148,54 +1496,82 @@ caller. The rebuild keeps both properties and tests them.
 
 ### Schema
 
-- Every migration first takes an automatic `VACUUM INTO` backup.
-- Migration 13 (M1.7) is additive. Migration 14 (M7.3) is the only
-  destructive one: it drops the legacy tables after the cutover.
+- Every migration first takes an automatic no-overwrite `VACUUM INTO` backup.
+- Migration 13 (M1.7) is already implemented. Applied migration statements and
+  digests are append-only: `internal/storage/sqlite.go` checks prior digests and
+  actual schema. Never change migration 13 to add revisions, immutable material
+  or other new fields. E15-T21/E16-T1 and later feature owners append additive migrations
+  with upgrade checks for their persisted changes.
+- E16-T12/M7.3 assigns the final destructive migration's version after those
+  additions; version 14 is not reserved for cleanup. Rehearse replaced-table
+  removal on isolated data before production cutover. Preserve backups, accepted
+  identities, unresolved attempts, supported provider-v1 data and carriers.
 - A legacy binary refuses a newer database, so a rollback restores the backup.
 - Gul refuses a fresh database while carrier directories exist.
-- A golden test runs against a v12 fixture.
+- Golden upgrade tests cover both legacy v12 and already-created v13 data,
+  including stored migration digests and actual schemas. Every later upgrade
+  and restore must retain the required identities and unresolved intent.
 
 ### Rehearsal (M3.2)
 
-A provider-disabled data copy proves only migration and login. It cannot prove
-that an unknown submit recovers. The rehearsal therefore runs the real Dolgorae
-binary under an isolated HOME, with the native fake app server:
+A provider-disabled Gul data copy proves migration/login/read preservation only.
+The native rehearsal uses the exact isolated candidate pair and agreed contract
+with the pinned Codex app-server backed by scripted loopback Responses.
 
-1. The legacy build creates two sessions. A gateway kill mid-submit leaves one
-   submit unknown.
-2. The new build migrates the data and creates a third session. Because legacy
-   attempts carry no digest, the rehearsal also leaves one new-build submit
-   unknown by a second gateway kill, and recovers it by same-key replay.
-3. The rollback below runs. The legacy build then opens the first two sessions,
-   with their controllers verified.
+1. Preserve accepted legacy records and carrier manifests in a mixed workspace.
+   Do not rewrite frozen v1 identities. Verify the checked old/new listing,
+   controller and writer-holder behavior.
+2. Upgrade isolated v12 and v13 Gul copies and create modern sessions. Drop creation/submit
+   acknowledgements, retain key/configuration/attachments and recover by stored
+   lookup before permitted replay. Exercise path loss/conflict, definitive
+   refusal, close/restart and typed recovery without duplicate work. Submit A,
+   save B, then discover A's acceptance after restart/lookup; retain B and shared
+   attachment references. Preserve every previously applied migration digest.
+3. Restore only Gul-owned data from backup in scratch, initially with provider
+   disabled. Verify original session IDs and carrier digests/owner/permissions.
+   Online recovery must pass the package's compatibility matrix for the retained
+   provider state; do not assume v0.1.3 reads successor state or downgrade provider.
 
-### Cutover (M3.3, with approval)
+E16-T5 runs the early rehearsal against the complete Phase 3 provider candidate.
+E16-T16 requalifies it on the exact final Gul artifacts paired with that provider,
+retaining evidence for later TASK-088 verification and TASK-089. Neither provider
+Task nor Gate C/D is a completion prerequisite. An earlier candidate pass cannot
+cover a different checksum.
 
-1. Confirm that the sessions are idle, and record the carrier manifest.
-2. Send SIGTERM to the legacy app and wait for its gateway to exit.
-3. Take a fresh backup.
-4. Install the build from `make app` and start it with the same flags.
-5. Resolve the legacy unknown attempt manually after checking the
-   conversation.
-6. Smoke test: log in, open both sessions, and send one prompt in an existing
-   session.
+### Production cutover (release handoff after Gate D, with approval)
 
-### Rollback (rehearsed in M3.2)
+E16-T6 does not own production cutover. The release owner performs it only after
+E16-T16, E16 audit/Master acceptance/closeout and joint Gate D, using the verified
+compatible provider/Gul pair and their separate publication/install authorities.
 
-1. In the new app, close the sessions created after the cutover, or record
-   their run IDs so they can be handled through Dolgorae.
-2. Quit the new app and confirm that its gateway has exited.
-3. Compare the carrier manifest. Every pre-cutover carrier must be unchanged.
-   If one differs, stop and report.
-4. Restore Gul's data directory from the pre-cutover backup, removing stale
-   `-wal` and `-shm` files.
-5. Leave `~/.dolgorae` in place.
-   - A rollback never restores Dolgorae's own state.
-   - Carriers created after the cutover remain as unregistered files.
-6. Launch `Gul-legacy.app` with the recorded flags. Confirm that both original
-   sessions open, with their controllers verified.
+1. Confirm supported idle/recovery state, compatible retained records and exact
+   final artifact/contract identities; record the protected carrier manifest.
+2. With approval, stop only the owned legacy app/gateway and take a fresh paired
+   backup before modifying production data or installing tested artifacts.
+3. Install the approved exact pair and migrate Gul data through the rehearsed
+   path. Provider upgrade/recovery follows its owner; Gul never restores its state.
+4. Preserve legacy unresolved attempts for supported lookup or explicitly
+   non-authoritative review. A conversation inspection cannot authorize a
+   new-key retry of an uncertain operation.
+5. Perform approved login/existing-session/new-modern-session smoke and iPhone
+   use. Retain backup and tested Gul recovery, with typed blockers visible.
 
-Keep the legacy app and the tag until 14 days after the M7 soak.
+### Gul-owned recovery
+
+1. Record unresolved/accepted operations and modern Run IDs before changing
+   installation. Close only when supported recovery/consent permits it.
+2. Stop only the owned Gul/gateway under approval; compare preserved carrier
+   digests/owner/permissions. If they differ unexpectedly, stop and report.
+3. Restore Gul-owned data from the paired backup and remove stale Gul WAL/SHM.
+   Leave provider state and new carriers in place; preserve their identifiers
+   for supported provider recovery.
+4. Verify restored data with provider disabled first. Online reuse requires an
+   explicitly qualified compatible adapter/provider pair. The legacy Gul bundle
+   may inspect backed-up data offline; no provider downgrade or old-binary
+   successor-state readability is promised.
+
+Keep the legacy app/tag until 14 days after the M7 soak and until the separately
+approved recovery/installation handoff no longer needs them.
 
 ## 8. Verification
 
@@ -1212,21 +1588,33 @@ scenario suite. M7 consolidates the checks into the targets below.
   - the scenario-ID map.
 - `make test-unit` runs `go test -race` on both modules and `bun test`.
   - Backend tests:
-    - the error classification table;
-    - decoding of all 15 events, plus unknown enums;
+    - checked per-method error/effect tables for first attempts, replay-after-
+      unknown and RecoveryNeeded, including internal/missing/unknown details;
+    - checked v2 event/decision decoding, unsupported variants and old history;
     - session isolation;
     - a restart that does not flip attempts;
-    - heartbeat gaps and slow consumers;
-    - submit faults before and after commit, recovered by same-key replay;
-    - a later identical prompt never resolving a retired attempt;
+    - advisory filtered heartbeat heads without reconnect/cursor advance,
+      real gaps/slow-consumer ends/resume and deadline/unknown handling;
+    - immutable creation/submit faults before/after acceptance, lookup and
+      exact-key refusal retry/replay without duplicate dispatch;
+    - later identical text, payload conflicts and user annotations never
+      resolving an earlier unknown attempt;
+    - the five draft-version regressions in Section 5.1: delayed acceptance,
+      restart, two-client CAS conflict, operation lookup and shared attachments;
     - mode-derived intent;
-    - every close variant;
-    - storage-class canaries: prompt and answer canaries only in
-      `conversation_items` and `drafts`; protected-answer and credential
+    - retained close/interrupt/recovery variants and non-progress attention;
+    - independent snapshot/card/aggregate commits, per-page history progress,
+      refresh masks, latest/forward byte bounds and large-result provenance/gaps;
+    - storage-class canaries: content only in the Section 5.1 allowed content
+      stores, with prompt-free attempt metadata; protected-answer and credential
       canaries nowhere in SQLite, logs, browser storage or push payloads;
     - the carrier rule: pre-cutover carriers unchanged after every flow;
     - per-method call counters, with zero calls for closed sessions;
-    - the v12 migration golden test;
+    - v12/v13 migration golden tests, immutable prior digests, backups and restore;
+    - direct subject-scoped Get, query-bounded previews and repeated actor reads
+      with ten active sessions and accumulated closed historical sessions;
+    - foreground reclamation with six background watches, three-client focus
+      changes and bounded background observation under sustained foreground use;
     - stream resume and revocation;
     - the RFC 8291 vector;
     - redaction, orphan handling and the Funnel deny.
@@ -1249,46 +1637,106 @@ scenario suite. M7 consolidates the checks into the targets below.
     - the composer is visible in the first viewport;
     - touch targets of at least 44 px;
     - inputs of at least 16 px.
-- `make test-live` is gated by environment variables and not part of
-  `make test`.
-  - It uses an isolated HOME, workspace and data directory with the native
-    fake app server.
-  - It covers the first WRITE, activity, approval, a gateway kill mid-submit
-    followed by same-key replay recovery, and a consented close.
-  - A live Codex run needs Master's approval for each run.
+- E16-T3 implements opt-in `make test-live`, outside normal `make test`, as the
+  actual-Gul/Dolgorae native harness with the pinned Codex app-server backed by
+  scripted loopback Responses. Isolate HOME, CODEX_HOME, workspace and Gul data;
+  bind exact artifacts/contract/harness/runtime inputs and public-interface outputs.
+  Account-backed runs retain separate approval and credentials.
 - The cutover and rollback rehearsal (M3.2) runs under an isolated HOME with
   the real Dolgorae binary before the live cutover.
-- Device checks on Master's iPhone and desktop at M2, M3, M6 and M7.
+- Approved device checks at M2, isolated M3, M6 and M7; M7 also retains iPad,
+  Wails/headless and 24-hour three-client sleep/wake/gateway-kill obligations.
 - Independent Review at the M1, M3, M6 and M7 exits, and for diffs touching
   auth, controller, files, gateway, host, deployment or push.
+
+### 8.1 Gates and sequential candidate verification
+
+| Gate | Required evidence and owner |
+| --- | --- |
+| A | Phase 1 TASK-067/068 completes qualified checked shapes; Phase 2 E15 closes with exact pin, corrections, fixtures and scenario ownership; Phase 3 TASK-069 accepts the completed acknowledgement before provider implementation. E15 never waits for A. |
+| B | E16-T3 early actual-Gul create/send/approve/close smoke against the complete Phase 3 candidate: first WRITE, typed decisions, definitive refusal/original-key lookup/retry, consented close, gateway restart and event reconnect with pinned actual Codex app-server/scripted loopback Responses. No repository switch or final-release claim. |
+| C | Phase 4 E16-T16 completes the full Gul-owned campaign and E16 closes; Phase 5 TASK-088 independently verifies the exact completed pair and inspectable evidence. C remains pending through E16 closeout and cannot block it. |
+| D | TASK-089 and separate release owners bind retained tested artifacts, exact revisions/checksums/contract/runtime/harness, both final QA and Dolgorae core/provider, release-scoped Aquarium/Podway, pair/account/device/soak results. Unresolved release gates block publication, not the completed Gul campaign. |
+
+Section 0.2 defines the exact Phase 2/4 packages. E15 nominates the adopted pin,
+consumer ownership and harness interface requirements; TASK-069 freezes agreement
+in Phase 3. E16-T3 implements the opt-in `make test-live` command/environment,
+isolated HOME/CODEX_HOME/workspace/data, artifact inputs, scenario selection and
+output schema against that agreement. It is planned and absent from the current
+Makefile. Normal `make test` stays deterministic with offline v2 fixtures; candidate
+checks use isolated roots and separate native/account/device authorization.
+Scripted Responses do not make the actual Codex app-server a fake app-server.
+
+E16-T16 runs separately authorized bounded real-account acceptance on the exact
+final pair: create, actual work with approval, result display, follow-up and
+normal closure. Record approval, artifact/contract/runtime identities and redacted
+outcomes separately from deterministic faults/24 h soak and device usability.
+No paid-model 24 h run is required. TASK-088 subsequently checks this evidence
+and provider observations; TASK-089 consumes the verified output. Neither requires
+an active Gul Task during Phase 5.
+
+Timing origin/clock correlation, watch cancellation/resume and limits must be
+specified by the qualified Phase 1 package, acknowledged at Phase 2 and agreed by
+TASK-069 in Phase 3; TASK-075/079 supplies runtime qualification before Phase 4.
+Draft revisions, queries and additive Gul migrations add no provider wire fields.
+Missing qualified contracts/candidates block their respective entry gates; the
+provider owner must adopt the corresponding TASK-069 membership and sequential
+verification amendment. Do not fabricate its completion from this Gul plan.
+
+Both owners retain publication/install authority. A changed source/config/contract/
+artifact invalidates affected evidence; assess impact and explicitly amend the
+corrective sequence before requalification. Normal Phase 5 reuses the tested
+Gul bytes and does not reopen its historical final Task. Partial publication
+follows owner recovery without silently substituting a candidate.
+
+| Joint case | Acceptance | Initial consumer/provider owners |
+| --- | --- | --- |
+| Fresh setup/create; mixed workspace | Modern Role/policy/Profile, stable mode versus requested/effective access, original-key creation recovery; readable legacy records and modern writer holder | E16-T1/E16-T9/E16-T10; TASK-067/068/070/076/078 |
+| Submit/refusal/unknown; attachments | First WRITE, accepted receipt/exact replay, complete original history; original-key refusal retry once across restart, lookup/named recovery without new-key duplicates; revision/CAS conflicts, submit A/save B/late lookup acceptance across restart and shared-attachment preservation; stable unresolved bytes/path and changed-payload conflict | E16-T1/E16-T3/E16-T8/E16-T14; TASK-068/070 |
+| Interactions | Command/file, permission/MCP, protected input, old unsupported history and ownerless delegated termination; current generation/decision and absent protected payloads | E16-T2/E16-T11/E16-T15; TASK-079 |
+| Close/restart/build replacement | Idle thread-bearing and active consented close, killed worker/orphaned admission, gateway replacement resumes one operation; busy build blocker, safe idle handoff and retained receipts/results | E16-T2/E16-T4/E16-T14; TASK-070/071 |
+| Timeline | 500 items/30+ turns, latest/forward opaque paging, large content/artifacts, checked byte limits and partial history degradation with page progress | E15-T21/E16-T4/E16-T14; TASK-068/075 |
+| Streams/performance | Section 5.1's ten-minute saturated-pool foreground handoffs, three-client focus, answer/approval <=1 s and command <=2 s, fair background observation and six-stream cap; filtered head/end/resume; warm GetRun/Profile p95 <=50 ms, aggregate <=100 ms, completion wake <=1 s; direct actor queries and query-bounded previews measured with ten active plus accumulated closed sessions, declared hardware/runtime/dataset/counters | E15-T21/E16-T3/E16-T4/E16-T14/E16-T16; TASK-067/069/075/079 |
+| Specialists/findings/results | Provider queue/reuse/activation, internal lateral/wait safety and redelivery; complete individual/group/merge/synthesis identities, conflicts/coverage/gaps and verified chunks through actual Gul reads | E16-T8/E16-T14/E16-T16; TASK-076/077/080..087 |
+| Admission/privacy/devices | Exact candidate version/contract/capability admission; no credential/protected/raw-private payload leakage; Gul gates/final QA and device/24-hour soak obligations; later provider/release gates remain separate | E16-T10/E16-T15/E16-T16 execute; TASK-088/089 subsequently verify/consume |
+| Final real-account use | Separately authorized exact-final-pair creation, bounded actual work and approval, result, follow-up and normal closure; account, deterministic fault/soak and device evidence remain separate | E16-T16 executes; TASK-088 independently verifies in Phase 5; TASK-089 consumes |
+
+E16-T14 owns fault/integration, E16-T15 owns security/privacy and E16-T16 owns the
+final Gul campaign/device/soak evidence across every applicable case. Phase 5
+independently verifies the completed output; shared release readiness remains pending.
+Specialist execution, merge and synthesis are provider/Primary responsibilities;
+Gul reads supported result listings/chunks and presents accepted facts. Aquarium
+Primary/Judge retains semantic acceptance; Podway retains structural receipts.
+A group is not automatically a Podway Action and this work adds no Podway UI.
 
 ## 9. Risks and deferrals
 
 | Risk | Mitigation |
 | --- | --- |
-| Volume and content of `OPERATIONAL` events on the real v0.1.3 | The M2.3 real-binary check; fall back to `MINIMAL` plus summary polling |
-| A later identical prompt mistaken for an earlier unknown one | No text-based resolution; resolved and dismissed attempts retire their keys |
-| Replay identity includes `model` and the resolved `effort` | If a default changes before the replay, Dolgorae reports an identity conflict; resolve manually |
-| Staged images expire before an attempt resolves | Keep staged attachments until resolution; otherwise resolve manually |
-| Stream cap | Sessions beyond the cap catch up by polling |
-| SQLite write load | 100 ms batches and 30-turn retention |
-| iOS push prerequisites | Needs Home Screen install, a user gesture and outbound access to Apple |
-| Relaxed version pins | The contract gates stay; strict-hash mode stays available |
-| Provider stuck in SETTLING (E2-FB-013) | Show the state honestly |
-| One-way engine switch per data directory | Backup, the isolated real-provider rehearsal, and a rollback that restores only Gul-owned data |
-| Safety lost during the rewrite | Every kept invariant names a guard test; Independent Review covers security in M1 |
+| Contract not published or drift after agreement | TASK-068 checked package and TASK-069 exact acknowledgement; republish/re-agree changed semantics, fields, effects or limits |
+| Safe activity not produced/qualified | TASK-079 and E16-T7 producer/consumer canaries; explicit source availability and no raw argv |
+| Unknown effect confused with definitive refusal | Per-method/attempt error/effect table, original-key lookup and typed recovery; retain uncertain intent |
+| Changed model/effort/payload or Controller on replay | Capture immutable requested/resolved identity; conflict cannot retire the earlier unknown operation |
+| Staged image path loss or TTL | Keep unresolved bytes/stable paths; stored lookup before file-dependent replay |
+| Timeline cost/partial failure | Opaque latest/forward bounded pages, per-page commit and separate history degradation |
+| Slow consumer or stream capacity | Foreground preemption/fairness, measured focus handoffs, bounded background observation and checked end/resume; cap stays six pending qualification |
+| Delayed acceptance or stale draft save | CAS revision, attempt-owned immutable material, conditional current-version cleanup and shared attachment references |
+| Local cost grows with closed history | Direct per-session reads, query-bounded previews and accumulated-history actor measurements |
+| Close owner stopped/blocked or provider build replaced | Durable cause/named recovery, retained operation, typed busy blocker and safe quiescent handoff |
+| Result source absent/incomplete/unknown | Preserve media type/availability, provenance, coverage/gaps and complete length/SHA-256 |
+| Candidate checksum changed after QA | Invalidate affected evidence and test the replacement pair; no silent substitution |
+| Gul recovery against successor provider state | Fresh paired backup, Gul-only restore and checked compatibility; no downgrade promise |
+| iOS push prerequisites | Home Screen install, user gesture and outbound Apple access; minimal encrypted payload and viewed-session suppression |
+| Safety lost during rewrite | Guard tests per retained invariant; fault/privacy/device/soak checks and Independent Review |
 
 Deferred:
 
-- Dolgorae text streaming, which needs a contract extension.
-- Podway visualization.
-- Gorae.
+- Assistant token streaming.
+- Podway UI/visualization and Gorae.
 - Write continuation and Delete (REQ-DIRECT-010/017, REQ-CTRL-013).
-- Atomic writer handoff.
-- Passkeys.
-- An English locale.
-- A server-side prompt queue, including "send when idle", which the contract
-  forbids.
+- Atomic writer handoff, passkeys and an English locale.
+- Automatic human prompt queues, including send-when-idle.
+- Parallel writable agents, code merging and a Claude executor.
 
 ## 10. Progress log
 
@@ -1319,3 +1767,9 @@ Deferred:
 | 2026-10-09 | E15-T4 restricted confirmation correction | Master authorized one correction and fifth confirmation for the remaining v1 wake-loss boundary, then T4 commit and stop | All three static reviewers identified the same frozen-scope defect. Controlled lease removal and expiry regressions fail before correction and pass afterward; focused race checks and the refreshed mandatory serial gate pass. | E15-T4 In Review; fifth confirmation pending; T5 remains Planned |
 
 | 2026-10-09 | E15-T4 completion | Accepted the exact corrected read-engine, additive schema 13 and minimal read-UI candidate with lifecycle records under the Epic delegation | The mandatory serial gate and focused regressions pass. Three final static reports confirm the frozen wake-loss correction and all applicable criteria, carrying unchanged criteria from the third whole-unit assessment. No findings remain. Live provider and actual devices remain unqualified. | E15-T4 Completed; execution stopped by Master; T5..T20 remain Planned |
+
+| 2026-10-10 | Joint-release alignment adoption (documentation only) | Master approved ADR-0056, Dolgorae v0.1.4 / Gul v0.1.0 gates, modern v2 requirements and committed-T4 G4 ownership. Registered Planned T21 before T5; T7 owns the absent native harness; T10 retains isolated use while production cutover moves after T20/Epic closeout/Gate D. | SOT/identity/DAG checks, Git/first-adoption/source-export fixtures and 48 negative cases pass; whitespace and completed-history preservation checks pass. Humanizer prose validation preserves identifiers, numbers and links. No contract/generated/runtime changes or joint/native/device proof; TASK-068/069 package/agreement remain pending. T1..T4 evidence is preserved. | Active Task None; execution stopped; T21 and T5..T20 Planned |
+
+| 2026-10-10 | Planning corrections (documentation only) | Master approved revision/CAS draft ownership and five regressions, foreground stream allocation and latency windows, corrected T9/T20 rendezvous, append-only migrations, local query checks and bounded final real-account acceptance; synchronized owners and ADR-0056. | SOT/identity/DAG checks and validator fixtures pass; completed history, Current State and registry preservation verified. Final humanizer prose pass retains facts and protected literals. No source/generated changes or account execution; provider timing/watch/evidence agreement remains pending. | Active Task None; execution stopped; T21 and T5..T20 Planned |
+
+| 2026-10-10 | Five-phase whole-Epic split (planning only) | Master approved ADR-0057: E15 retains completed T1..T4 and T21/foundation closeout; original T5..T20 remain Historical/Retired with scope mapping, new E16-T1..T16 own unchanged product acceptance. Four handoffs replace partial acknowledgements and concurrent campaigns; Phase 2/4 packages, independent Phase 5 verification, three-consumer release gates and final-product authority transition are defined. | SOT/identity/DAG checks and validator Git/first-adoption/source-export fixtures pass with 53 negative cases. Completed/history/registry preservation and final prose checks retain prior evidence. No product/runtime/generated changes, native/account/device run, commit or release; provider membership/package/candidate handoffs remain pending. | Active Task None; execution stopped; E15-T21 and E16-T1..T16 Planned |

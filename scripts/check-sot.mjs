@@ -216,6 +216,16 @@ export function validateRepository(root, options = {}) {
     }
   }
 
+  // The split preserves the original unstarted product allocations as history.
+  // New product work uses E16 identities; retired IDs are never reactivated.
+  for (let ordinal = 5; ordinal <= 20; ordinal += 1) {
+    const id = `E15-T${ordinal}`;
+    const task = tasks.get(id);
+    if (task?.phase !== 'Historical' || task?.state !== 'Retired') {
+      errors.push(`${id} must remain Historical and Retired after the E16 scope transfer`);
+    }
+  }
+
   // A topological Task order can still require leaving and re-entering an Epic.
   // Retired and deferred identities are not members of first-release execution.
   const epicBlocks = [];
@@ -232,7 +242,7 @@ export function validateRepository(root, options = {}) {
   for (const [, epic, state, , dossier] of epicSummaries) {
     if (!states.has(state.trim())) errors.push(`Invalid Epic summary status: ${epic}: ${state.trim()}`);
     if (![...tasks.keys()].some(id => id.startsWith(`${epic}-`))) errors.push(`Epic summary ${epic} has no Task rows`);
-    const expectedDossier = epic === 'E15'
+    const expectedDossier = ['E15', 'E16'].includes(epic)
       ? '[Rebuild](todo/GUL-REBUILD.md)'
       : '[Shared](todo/GUL-CONSUMER-REBASELINE.md)';
     if (['Planned', 'In Progress', 'In Review'].includes(state.trim())

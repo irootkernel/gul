@@ -3,10 +3,10 @@
 | Field | Value |
 | --- | --- |
 | Role | Sole authority for task identity, order, status, dependencies, and phase |
-| Revision | 2026-10-09 E15-T4 completion |
+| Revision | 2026-10-10 five-phase whole-Epic amendment |
 | Active Task | None |
-| Next | Execution stopped after E15-T4 by Master; E15-T5 remains Planned |
-| Required provider | Released Dolgorae v0.1.3 implementing `dolgorae.gul-consumer/v1` |
+| Next | Execution stopped after E15-T4 by Master; E15-T21 is Planned and awaits the completed Phase 1 contract package |
+| Required provider | Dolgorae v0.1.4 public v2 and agreed consumer v2; isolated joint RCs before either release |
 
 E14 is Completed. The published v0.1.3 artifact and immutable release source
 have been qualified by E2-T0, including the release contract and admission matrix.
@@ -15,7 +15,7 @@ have been qualified by E2-T0, including the release contract and admission matri
 
 Allowed executable states are `Planned`, `In Progress`, `In Review`, `Completed`,
 `Blocked`, and `Deferred`. `Retired` preserves a historical non-executable ID.
-At most one Task is In Progress or In Review globally. No Task is active; execution stopped after E15-T4 by Master. E15-T5..T20 remain Planned.
+At most one Task is In Progress or In Review globally. No Task is active; execution stopped after E15-T4 by Master. E15-T21 and E16-T1..T16 remain Planned; original E15-T5..T20 are Retired.
 E2-T0/T1/T2/T3 are Completed at their accepted completion checkpoints.
 E14-T1 and E14 are Completed for the assembled fake-provider scope.
 A Task completes only after its scoped outputs, verification, documentation,
@@ -24,14 +24,14 @@ credentials, staging, commit, publication, or installation authorization.
 
 Required State and Current State remain separate. A pre-release Task can complete
 with explicit fake-provider evidence only for its designated scope. It cannot
-claim the corresponding live boundary passed. E15 owns the rebuild and
-assembled actual-provider acceptance; earlier Tasks must not defer correctness within their own scope.
+claim the corresponding live boundary passed. E15 owns contract adoption/foundation corrections; E16 owns product implementation
+and assembled actual-provider acceptance; earlier Tasks must not defer correctness within their own scope.
 
 ### 1.1 Whole-Epic execution contract
 
 Execute one complete Epic at a time in Section 3 order. The required sequence is:
 
-`E0 (Completed) -> E12 -> E1 -> E13 -> E3 -> E4 -> E5 -> E6 -> E7 -> E8 -> E14 -> E2 -> E15`
+`E0 (Completed) -> E12 -> E1 -> E13 -> E3 -> E4 -> E5 -> E6 -> E7 -> E8 -> E14 -> E2 -> E15 -> E16`
 
 Epic numbers are permanent identities, not priority numbers. Section 4 groups
 all first-release member Tasks by Epic in that same order. Within an Epic, use
@@ -85,7 +85,9 @@ checks is not evidence that a product Task or an external gate is complete.
 
 ## 2. External gates and phases
 
-The canonical contract is Dolgorae `docs/specs/gul-consumer-v1.md`, contract ID
+The following v0.1.3 gate history retains E12/E2's accepted scope. ADR-0057
+replaces the former E15 release ordering with the v0.1.4 / Gul v0.1.0 gates below.
+The historical canonical contract is Dolgorae `docs/specs/gul-consumer-v1.md`, contract ID
 `dolgorae.gul-consumer/v1`. It is a producer authority, not a second Gul SOT.
 E12-T1 imports its approved immutable lock revision into the consumer inventory.
 Never use a floating sibling checkout or copied model prose as the contract pin.
@@ -95,9 +97,9 @@ Never use a floating sibling checkout or copied model prose as the contract pin.
 | Contract ready | **Satisfied:** Dolgorae TASK-053 completed at `21aefe5b2a8dc6fb18a58338090348b23d2f0a4a` with checked additive wire, 27 required methods, exact descriptor/credential/policy hashes, clients, and fixtures | E12 and implementation based on the new provider contract |
 | Pre-release Gul ready | E14-T1: all required mock/core/UI/auth/files/history flows pass with explicit fake provenance; E14 closes | E2 and live integration sequence |
 | Provider released | Exact published Dolgorae v0.1.3 artifact and matching consumer lock after TASK-026 plus separate RC QA | E2; not pre-release Epics |
-| Actual Gul accepted | E15-T18..T20 against the released artifact and rebuilt Gul core/browser | Gul first-release qualification and actual-Gul BH1 only |
+| Actual Gul accepted (former allocation) | Superseded for E15 by the joint RC gate below; retain E2's published-provider evidence | No current v0.1.4 gate |
 
-The producer sequence is fixed and MUST NOT be reordered: TASK-025 was Completed
+The historical v0.1.3 producer sequence was fixed: TASK-025 was Completed
 at `57e6be8`; TASK-053 was then Completed at immutable commit
 `21aefe5b2a8dc6fb18a58338090348b23d2f0a4a`. The remaining producer sequence is
 TASK-047, TASK-048, TASK-049, TASK-050, TASK-051, TASK-054, TASK-055, TASK-052,
@@ -108,9 +110,42 @@ old-client compatibility, and TASK-026 performs final provider acceptance.
 Separate RC QA precedes release. E12 must pin the immutable TASK-053 commit, not
 the current mutable producer worktree; later external gates require fresh evidence.
 
-Dolgorae release does not wait for Gul. Gul does not use an unreleased checkout
-as a production integration substitute. Contract stubs may exist before the
-provider implements them; neither stubs nor fakes advertise live readiness.
+The v0.1.3 release did not wait for Gul. The v0.1.4 / Gul v0.1.0 pair requires
+both owners' readiness before either publication. An unreleased checkout is
+never a production substitute; isolated candidate admission binds exact hashes.
+Descriptors and fakes alone do not advertise runtime support.
+
+| Current gate | Authority and required evidence | Blocks |
+| --- | --- | --- |
+| P1: Contract package ready | Pending completed Dolgorae EPIC-018 (TASK-067/068): qualified immutable source/descriptor/clients, credential/error/effect/policy/limits, schemas, fixtures and lock | E15 entry/T21; no TASK-069 dependency |
+| A: Contract agreed | TASK-069 at the start of EPIC-019 consumes the completed E15 Phase 2 revision/digest acknowledgement and acceptance ownership | Provider implementation and, together with Phase 3, E16 entry; not E15 closeout |
+| P3: Provider candidate ready | EPIC-019, EPIC-020, EPIC-009 and EPIC-021 closed in order; fixed runnable v0.1.4 artifact/contract/runtime pins and required capabilities | E16 entry; no later planned provider capability wait |
+| B: Early native smoke | E16-T3 actual-Gul create/send/approve/close slice against the Phase 3 candidate and pinned actual Codex app-server with loopback Responses, isolated roots | Early product validation inside Phase 4; no repository switch |
+| C: Joint RC accepted | E16 closed with complete Phase 4 campaign/evidence; TASK-088 in Phase 5 independently verifies the exact pair and applicable consumer evidence | Shared release readiness; not E16 Task/Epic completion |
+| D: Final pair ready | TASK-089 and separate release owners bind exact tested artifacts, both final QA, Dolgorae core/provider QA, release-scoped Aquarium and Podway compatibility/acceptance, pair campaign and account/device/soak evidence | Either publication and production cutover; not Phase 4 campaign entry or E16 closeout |
+
+### 2.1 Five-phase execution and four handoffs
+
+| Phase | Whole-Epic execution | Completed output |
+| --- | --- | --- |
+| 1 | Dolgorae EPIC-018: TASK-067/068; TASK-069 moves to EPIC-019 | Qualified immutable contract package to Gul |
+| 2 | Gul E15: retained T1..T4, T21 corrections and foundation closeout | Phase 2 package to Dolgorae TASK-069; no active Gul Task remains |
+| 3 | Dolgorae EPIC-019 (TASK-069 first), EPIC-020, EPIC-009, EPIC-021 | Fixed runnable provider candidate and Gate A to Gul |
+| 4 | Gul E16: E16-T1..T16 and product closeout | Phase 4 tested Gul artifact and inspectable campaign package to Dolgorae |
+| 5 | Dolgorae EPIC-022: TASK-088 independently verifies, TASK-089 completes release handoff | Gates C/D and separate publication workflows |
+
+The dossier defines both Gul handoff packages. Normal scheduling has four
+repository handoffs and no partial acknowledgements or concurrent cross-repository
+Tasks. Dolgorae coordinates Aquarium/Podway obligations with their owners; these
+later release gates do not gate Gul's campaign entry/completion. Gul gains no
+Aquarium judgment, Podway progression or Podway UI scope.
+
+Changed provider candidates require explicit impact assessment and refreshed
+affected evidence. Gul source changes require recorded corrective work, a new
+candidate and requalification. A defect or incomplete package stops acceptance;
+record it and amend the corrective sequence explicitly. Never mark unmet work
+complete or silently interleave Epics. The provider's matching membership and
+handoff amendment remains an external prerequisite until its owner adopts it.
 
 Phases:
 
@@ -118,8 +153,9 @@ Phases:
 - Pre-release: E12, E1, E13, E3, E4, E5, E6, E7, E8, E14, in that order, using
   the new pin and explicit test dependencies; no real Dolgorae lifecycle or
   Controller operations.
-- Post-release: E2 and E15; E15 begins with isolated rebuild work. This phase
-  identifies the released provider boundary and grants no live-operation approval.
+- Post-release: E2, E15 and E16 retain this label relative to released v0.1.3.
+  The rebuild uses unpublished v0.1.4/Gul candidates through Gates A..D;
+  the label neither requires v0.1.4 publication first nor grants live approval.
 - Deferred: write continuation, separate Gorae integration, and read-only Podway.
 
 ## 3. Epic summary in execution order
@@ -142,8 +178,9 @@ the roadmap owns membership, order and status.
 | E8 | Completed | Authentication, browser protection and headless/PWA/tailnet packaging together | [Roadmap](#e8-complete-authentication-and-deployment-packaging); [Memo](implementation-memo.md#e8-epic-closeout-2026-10-01) |
 | E14 | Completed | Assembled pre-release application acceptance and live handoff; E14-T1 | [Roadmap](#e14-accept-the-assembled-pre-release-application); [Memo](implementation-memo.md#e14-epic-closeout-2026-10-01) |
 | E2 | Completed | Released provider qualification and real integration | [Roadmap](#e2-integrate-the-released-provider); [Memo](implementation-memo.md#e2-epic-closeout-2026-10-04) |
-| E9 | Retired | Historical qualification allocation; transferred to E15-T18..T20 | None |
-| E15 | In Progress | Phone-first rebuild, safe cutover and actual-provider/release qualification; E15-T1..T20 | [Rebuild](todo/GUL-REBUILD.md) |
+| E9 | Retired | Historical qualification allocation; originally E15-T18..T20, now E16-T14..T16 | None |
+| E15 | In Progress | Contract adoption and foundation correction/closeout; retained completed T1..T4 and Planned T21; product allocations preserved Retired | [Rebuild](todo/GUL-REBUILD.md) |
+| E16 | Planned | Complete phone-first product and Gul-owned candidate campaign; E16-T1..T16; Phase 4 closeout precedes provider final verification | [Rebuild](todo/GUL-REBUILD.md) |
 | Deferred-Gorae | Deferred | Separate future managed provider, not Dolgorae orchestration | None |
 | Deferred-Podway | Deferred | Read-only FSM graph/execution visualization after v0.1.3 | None |
 | Deferred-Handoff | Deferred | Atomic writer handoff; no implicit current scope | None |
@@ -284,7 +321,7 @@ application, with shell/headless singleton, verified attachment, PWA and tailnet
 packaging tests. No remote-ready claim is made before those protections pass.
 Deployment tests use isolated fixtures. The opt-in installed-PWA check requires
 separate approval for temporary macOS app registration and removal; launchd
-installation and live Tailscale changes remain excluded. Actual-provider deployment qualification belongs to E15-T20.
+installation and live Tailscale changes remain excluded. Actual-provider deployment qualification belongs to E16-T16.
 
 | Task | Phase | Status | Predecessors | Owned result and verification |
 | --- | --- | --- | --- | --- |
@@ -297,7 +334,7 @@ installation and live Tailscale changes remain excluded. Actual-provider deploym
 Entry: E8 Completed. Completion: actual Gul core, shell/browser delivery and all
 first-release feature routes pass together with explicit fakes, authentication,
 files and restart behavior. This is application integration acceptance, not just
-fake-harness tests or screenshots. List every remaining live boundary for E2/E15.
+fake-harness tests or screenshots. List every remaining live boundary for E2/E16.
 This replaces retired E12-T3 and does not require a released provider to complete.
 
 | Task | Phase | Status | Predecessors | Owned result and verification |
@@ -325,7 +362,7 @@ unverified reader-to-writer transition remains unavailable. E2-T3 acceptance
 and corrected-target review pass against the unchanged published artifact with
 permitted native fakes. All four member completion commits and the owning T1
 correction are present. The complete audit and second independent native review
-confirm the committed E2 scope. E2 is Completed; E15 retains live execution, broader provider/Worker
+confirm the committed E2 scope. E2 is Completed; E16 retains live execution, broader provider/Worker
 faults, security, devices and deployment qualification.
 
 | Task | Phase | Status | Predecessors | Owned result and verification |
@@ -342,7 +379,9 @@ T3 retain their identities; their work was not completed. Their original
 predecessors were E2-T3/E5-T3/E6-T3/E8-T3 for T1, T1 for T2, and T2/E7-T3
 for T3. Retired rows have no executable dependencies. E15-T18, T19 and T20
 respectively inherit integration, security and device/release responsibilities
-and requirement ownership.
+and requirement ownership. ADR-0057 preserves that original transfer and assigns
+its current scope to E16-T14/T15/T16; the retired rows below retain the historical
+allocation.
 
 | Task | Phase | Status | Predecessors | Owned result and verification |
 | --- | --- | --- | --- | --- |
@@ -350,32 +389,30 @@ and requirement ownership.
 | E9-T2 | Historical | Retired | None | Security qualification transferred to E15-T19 |
 | E9-T3 | Historical | Retired | None | Device and release qualification transferred to E15-T20 |
 
-### E15: Rebuild Gul for everyday remote use
+### E15: Adopt the contract and correct the rebuild foundation
 
-Entry: E2 Completed and this approved registration. Completion: all twenty
-members, S1..S10, required safety tests, actual-provider qualification, device
-checks and whole-Epic audit/closeout pass with explicit provenance. Prior fake
-or native-fake completion remains scoped historical evidence; it does not
-establish usability or live acceptance of the rebuild.
+Entry: E2 Completed and Phase 1 Dolgorae EPIC-018 closed with the qualified,
+immutable TASK-067/068 package. TASK-069, provider implementation and later
+campaigns are not entry or completion prerequisites. E15 retains completed
+T1..T4 and their accepted history; T21 is its only unfinished current member.
+The former product allocations T5..T20 remain required historical Retired rows.
 
-[Rebuild dossier](todo/GUL-REBUILD.md) Sections 3..8 supply the approved design,
-M0..M7 checklists, scenario budgets, storage rules and rollback procedure.
-ADR-0055 and the Required Specifications bridge govern approved amendments.
-The roadmap owns execution order and lifecycle. M0.1 is registration work,
-not a completed product Task. E15-T1..T4 are Completed; subsequent members
-remain Planned. Master stopped execution after the T4 completion commit.
+Acceptance: validate/pin the exact revision/digests; reproduce generated public
+gRPC surfaces and checked fixtures; complete G4-1..7, foreground allocation/
+fairness, bounded direct reads and additive-migration corrections with scoped
+tests; record consumer scenario owners and the Phase 2 handoff package. Fixture
+passes establish no unexercised actual-runtime behavior. Audit the retained
+foundation and corrections under the current workflow, preserve existing review
+history, obtain Master acceptance and complete E15 closeout. No partial-Task
+acknowledgement substitutes for this completed Epic handoff.
 
-Tags, app installation, Serve changes, real-gateway use and live cutover
-require the dossier's separate approval at the time of the operation.
-The approved Epic envelope delegates normal Task and owned correction commits;
-final closeout and its documentation transition retain Master's final acceptance.
-Master separately approved E15-T1's legacy tag, app preservation, paired
-backup and provider-disabled scratch drill. Those scoped outputs are verified;
-Independent Review confirmed the corrected candidate with all applicable criteria
-met and no remaining findings. The ordinary T1 completion commit records this
-checkpoint; the live drill establishes data restoration only.
-Section 3.3's network and executable-admission amendments remain pending until
-confirmed for E15-T8 and E15-T14 respectively.
+ADR-0057 and the [shared rebuild dossier](todo/GUL-REBUILD.md) govern the split.
+E15 closeout removes only its dossier link. Keep the dossier, current lifecycle
+sources and Procedures for E16; no document-authority transition occurs here.
+Execution remains stopped after T4; this amendment starts no Task or managed
+session. Existing completed backup/preservation approvals retain their scope.
+E15's In Progress Epic label reflects its retained completed foundation work;
+the active Task slot is empty and T21's new entry still awaits Phase 1.
 
 | Task | Phase | Status | Predecessors | Owned result and verification |
 | --- | --- | --- | --- | --- |
@@ -383,29 +420,81 @@ confirmed for E15-T8 and E15-T14 respectively.
 | E15-T2 | Post-release | Completed | E15-T1 | Isolated Gul-dev data/port guard and bounded redacted logging (M0.5); refuse production data and preserve live processes |
 | E15-T3 | Post-release | Completed | E15-T2 | Gateway retry/cooldown, assembly after failed handshake, bounded probes and per-session rate limits; missing-root and orphan handling (M1.1) |
 | E15-T4 | Post-release | Completed | E15-T3 | Per-session engine reads/events, newest-first cache, migration 13 with backup and v12 golden fixture, generated v2 reads/watch/originals and minimal read UI (M1.2, M1.7; read portions of M1.4/M1.5) |
-| E15-T5 | Post-release | Planned | E15-T4 | Explicit-mode create/recover, submit, server drafts and unknown-outcome UI/API; user-initiated digest-checked same-key replay (creation/submit portions of M1.3..M1.5) |
-| E15-T6 | Post-release | Planned | E15-T5 | Stable Interaction cards, protected resolution, consented interrupt and whole-session close including pending/lost response/SETTLING (remaining M1.3..M1.5) |
-| E15-T7 | Post-release | Planned | E15-T6 | Scripted fixture and make test-ui; S2, S3 without activity, S4 without push, S5, S7..S10 at phone/desktop sizes, ten sessions and three clients (M1.6 and M1 exits) |
-| E15-T8 | Post-release | Planned | E15-T7 | Confirm network amendment, Serve/iPhone IME/layout check and isolated released-binary first WRITE, approval and lost-submit recovery; fix discovered slice faults (M2) |
-| E15-T9 | Post-release | Planned | E15-T8 | Reproducible app packaging and isolated real-binary cutover/rollback rehearsal preserving pre-cutover carriers and provider state (M3.1/M3.2) |
-| E15-T10 | Post-release | Planned | E15-T9 | Approved live cutover and iPhone use with fresh backup, manual legacy-unknown resolution, existing-session smoke and rollback available (M3.3/M3.4) |
-| E15-T11 | Post-release | Planned | E15-T10 | Activity cards, changed files, bounded unified/side-by-side diff and read-only file browser; S3/S6 timing and path/reasoning guards (M4.1..M4.3) |
-| E15-T12 | Post-release | Planned | E15-T11 | Verified Specialist results and staged attachments with resize, paste, camera, discard and retention rules (M4.4/M4.5) |
-| E15-T13 | Post-release | Planned | E15-T12 | Configuration/defaults, settings/workspaces, native-picker first-run wizard and S1 plus phone workspace-add flow (M5.1..M5.3/M5.5; session mutations excluded) |
-| E15-T14 | Post-release | Planned | E15-T13 | Confirm and implement executable admission; host-only Controller adoption, UpdateSession and ReleaseWriter with provider guards (M5.4/M5.6; session management from M5.2) |
-| E15-T15 | Post-release | Planned | E15-T14 | PWA/Push encryption, subscriptions, onboarding and mobile polish; full S4 and notification/offline budgets (M6) |
-| E15-T16 | Post-release | Planned | E15-T15 | Operations, rotation/diagnostics, Serve readiness, migration 14 and legacy code/API removal with archtest replacing package-list checks (M7.1..M7.3) |
-| E15-T17 | Post-release | Planned | E15-T16 | Prepare consolidated documents and test facade with retained history/feedback; keep current lifecycle authorities and Procedures through final audit/closeout (M7.4 preparation) |
-| E15-T18 | Post-release | Planned | E15-T17 | Inherit E9-T1 integration/conformance/fault matrix; real Gul/generated-client restart, loss, streams/history/artifacts and all session scenarios (M7.5 integration) |
-| E15-T19 | Post-release | Planned | E15-T18 | Inherit E9-T2 security/credential/path/secret/diagnostic and multi-client authorization qualification; storage-class, Push and carrier canaries (M7.5 security) |
-| E15-T20 | Post-release | Planned | E15-T19 | Inherit E9-T3: S1..S10, actual iPhone/iPad/desktop/Wails/headless, 24-hour three-client soak with sleep/wake, gateway kill and rollback; release-readiness guards (M7.5 device/release) |
+| E15-T21 | Post-release | Planned | E15-T4; P1: Contract package ready | Validate/pin TASK-068 package and retain v1 support; prepare Phase 2 evidence for E15 closeout and later TASK-069; correct G4-1..7, foreground preemption/fairness within six streams and subject-scoped direct Get/query-bounded previews with focused regressions; append migrations as needed, preserving migration 13 |
 
-E15-T17 prepares the replacement documentation system. Only after E15's final
-whole-Epic audit, Master acceptance and lifecycle closeout may the approved
-M7 authority transition archive or remove the current roadmap, registry,
-implementation memo, dossier, deferred-feedback owner, SOT checks and Podway
-configuration/Procedures. Retain their history and final disposition in the
-replacement documents. Release, installation and publication remain separate.
+| Task | Phase | Status | Predecessors | Owned result and verification |
+| --- | --- | --- | --- | --- |
+| E15-T5 | Historical | Retired | None | Unstarted original allocation retained; scope superseded by E16-T1. Original scope and predecessor allocation remain in the dossier mapping and permanent history. |
+| E15-T6 | Historical | Retired | None | Unstarted original allocation retained; scope superseded by E16-T2. Original scope and predecessor allocation remain in the dossier mapping and permanent history. |
+| E15-T7 | Historical | Retired | None | Unstarted original allocation retained; scope superseded by E16-T3. Original scope and predecessor allocation remain in the dossier mapping and permanent history. |
+| E15-T8 | Historical | Retired | None | Unstarted original allocation retained; scope superseded by E16-T4. Original scope and predecessor allocation remain in the dossier mapping and permanent history. |
+| E15-T9 | Historical | Retired | None | Unstarted original allocation retained; scope superseded by E16-T5. Original scope and predecessor allocation remain in the dossier mapping and permanent history. |
+| E15-T10 | Historical | Retired | None | Unstarted original allocation retained; scope superseded by E16-T6. Original scope and predecessor allocation remain in the dossier mapping and permanent history. |
+| E15-T11 | Historical | Retired | None | Unstarted original allocation retained; scope superseded by E16-T7. Original scope and predecessor allocation remain in the dossier mapping and permanent history. |
+| E15-T12 | Historical | Retired | None | Unstarted original allocation retained; scope superseded by E16-T8. Original scope and predecessor allocation remain in the dossier mapping and permanent history. |
+| E15-T13 | Historical | Retired | None | Unstarted original allocation retained; scope superseded by E16-T9. Original scope and predecessor allocation remain in the dossier mapping and permanent history. |
+| E15-T14 | Historical | Retired | None | Unstarted original allocation retained; scope superseded by E16-T10. Original scope and predecessor allocation remain in the dossier mapping and permanent history. |
+| E15-T15 | Historical | Retired | None | Unstarted original allocation retained; scope superseded by E16-T11. Original scope and predecessor allocation remain in the dossier mapping and permanent history. |
+| E15-T16 | Historical | Retired | None | Unstarted original allocation retained; scope superseded by E16-T12. Original scope and predecessor allocation remain in the dossier mapping and permanent history. |
+| E15-T17 | Historical | Retired | None | Unstarted original allocation retained; scope superseded by E16-T13. Original scope and predecessor allocation remain in the dossier mapping and permanent history. |
+| E15-T18 | Historical | Retired | None | Unstarted original allocation retained; scope superseded by E16-T14. Original scope and predecessor allocation remain in the dossier mapping and permanent history. |
+| E15-T19 | Historical | Retired | None | Unstarted original allocation retained; scope superseded by E16-T15. Original scope and predecessor allocation remain in the dossier mapping and permanent history. |
+| E15-T20 | Historical | Retired | None | Unstarted original allocation retained; scope superseded by E16-T16. Original scope and predecessor allocation remain in the dossier mapping and permanent history. |
+
+### E16: Implement and qualify the complete Gul product
+
+Entry: E15 Completed including its Epic closeout; Gate A agreed; Phase 3 provider
+EPIC-019, EPIC-020, EPIC-009 and EPIC-021 closed in order, with the fixed runnable
+v0.1.4 candidate. All required provider capabilities are available at entry.
+E16-T1..T16 explicitly replace retired E15-T5..T20;
+the registry preserves every original identity and appends the new allocations.
+
+Acceptance: implement the unchanged M1..M7 product scope and S1..S10, all safety,
+integration/fault, recovery, security, performance, device/network and soak
+requirements. Gate B is early native verification inside E16-T3, after create/
+send/approve/close exist. E16-T5's packaging/recovery rehearsal is early evidence;
+E16-T16 repeats affected checks on the intended final Gul artifact and the fixed
+provider candidate. Use actual Gul, actual Dolgorae and pinned actual Codex
+app-server with scripted loopback Responses, and separately authorized bounded
+real-account and device checks. No paid-model 24-hour run is required.
+
+E16-T16 completes and publishes its campaign evidence without waiting for TASK-088,
+TASK-089 or shared Gates C/D. E16 closeout adds Epic audit/disposition to the final
+Phase 4 package. Member Task completion does not wait for Epic closeout.
+Audit the entire product, obtain Master acceptance
+and close E16 with its complete Gul-owned campaign obligations satisfied. Gate C
+remains pending until Phase 5 independent verification; Gate D/publication remain
+pending until the three-consumer release handoff. Release readiness is not an
+Epic completion prerequisite. Subsequent QA reuses tested bytes; corrections
+require explicit owned work, a new candidate identity and affected requalification.
+
+E16-T13 prepares the document/tool transition. Only final E16 audit, Master
+acceptance and closeout permit promotion/removal of the old lifecycle authorities.
+Retain permanent history, feedback and Phase 2/4 evidence for Phase 5 consumers.
+The split grants no execution or commit authority; bind the applicable workflow
+envelope when execution is separately resumed. Real gateway/account/device,
+Serve, tags, installation and release boundaries remain separate. Production
+cutover follows E16 closeout and Gate D under separate approval; E16-T6 retains
+isolated deployment/use. The network amendment is still pending at E16-T4.
+
+| Task | Phase | Status | Predecessors | Owned result and verification |
+| --- | --- | --- | --- | --- |
+| E16-T1 | Post-release | Planned | E15-T21; A: Contract agreed; P3: Provider candidate ready | Modern create/recover/submit; revision/CAS drafts and conflict UX, consumed-version binding, conditional cleanup and separate immutable material with shared attachment protection; five late-acceptance/restart/CAS/lookup/attachment regressions; original-key lookup/explicit replay cannot retire unknown identity (M1.3..M1.5); TASK-070/076/078 |
+| E16-T2 | Post-release | Planned | E16-T1 | Typed permission/MCP/command/file/protected cards; ambiguous interrupt refresh; one retained close operation with named recovery and non-progress attention (M1.3..M1.5); runtime dependencies TASK-071/079 |
+| E16-T3 | Post-release | Planned | E16-T2 | Checked v2 fixture/make test-ui; S2/S3 conversation/S4 approval/S5/S7..S10 plus draft-version, saturated-pool focus/background fairness and accumulated-history actor-read regressions; opt-in make test-live actual-Gul harness with checksum-bound RC admission and agreed command/environment/output/native smoke (M1.6); TASK-070/071/078/079 |
+| E16-T4 | Post-release | Planned | E16-T3 | Confirm network amendment; approved Serve/iPhone IME/layout and isolated unpublished-RC M2.3; worker/admission/build replacement, mixed workspace and large history; measure saturated-pool foreground latency/background progress and local actor reads with accumulated closed history; slice corrections; TASK-075/079 and exact candidate |
+| E16-T5 | Post-release | Planned | E16-T4 | Early packaging and isolated candidate-pair/contract migration/recovery rehearsal; verify versions/checksums and Gul-owned backup/restore without provider downgrade promises (M3.1/M3.2); the fixed Phase 3 candidate; E16-T16 requalifies the final Gul pair |
+| E16-T6 | Post-release | Planned | E16-T5 | Isolated deployment and approved iPhone use against test-mode candidates; retain rehearsal for later Tasks (M3.3/M3.4); production cutover is a separate release handoff after E16-T16, E16 closeout and Gate D |
+| E16-T7 | Post-release | Planned | E16-T6 | Checked TASK-079 activity/safe-command events, status/timing and availability; changes/diff/read-only files with S3/S6 and path/reasoning canaries (M4.1..M4.3) |
+| E16-T8 | Post-release | Planned | E16-T7 | Individual/group/merged artifacts with full length/SHA-256, source identities/conflicts/coverage/gaps; immutable unresolved attachments with resize/paste/camera/discard rules (M4.4/M4.5); TASK-084/085 |
+| E16-T9 | Post-release | Planned | E16-T8 | Modern policy/Markdown Role setup, compatible cached Profile/default discovery, path/version checks, settings/workspaces/native-picker S1 and phone workspace-add (M5.1..M5.3/M5.5); TASK-075/076/078 |
+| E16-T10 | Post-release | Planned | E16-T9 | Exact release/contract admission with strict-hash mode and required-subset negotiation; safe writer holder/current access separate from stable creation mode; host-only adoption, Gul-local UpdateSession and guarded ReleaseWriter (M5.4/M5.6); TASK-068/078/087 |
+| E16-T11 | Post-release | Planned | E16-T10 | Minimal encrypted PWA/Push for TASK-079-qualified interaction kinds, viewed-session suppression, protected-payload absence, onboarding/mobile and full S4/offline budgets (M6) |
+| E16-T12 | Post-release | Planned | E16-T11 | V2 operations/rotation/diagnostics/Serve; final destructive migration numbered after feature additions, immutable applied digests and isolated v12/v13 upgrade/restore checks preserving backups/identities/unresolved attempts/carriers; legacy Gul API cleanup and supported provider-v1 data; archtest (M7.1..M7.3) |
+| E16-T13 | Post-release | Planned | E16-T12 | Prepare v2 consolidated documents/test facade with retained history/feedback; preserve current lifecycle authorities and Procedures through audit/closeout (M7.4) |
+| E16-T14 | Post-release | Planned | E16-T13 | Inherit E9-T1 on agreed v2/implemented provider Tasks: actual-Gul loss/deadline/lookup/recovery, newer-draft/shared-attachment preservation across restart, stream priority/fairness/history/results, build changes and candidate provenance (M7.5 integration) |
+| E16-T15 | Post-release | Planned | E16-T14 | Inherit E9-T2 on v2: credential/path/secret/diagnostic/multi-client checks; safe activity, protected answers, Push/storage/carrier canaries and exact candidate admission (M7.5 security) |
+| E16-T16 | Post-release | Planned | E16-T15 | S1..S10/devices/Wails/headless; actual-runtime deterministic 24-hour three-client fault/soak, final-pair v12/v13 recovery rehearsal, foreground/local-query measurements and separately authorized bounded real-account create/work/approval/result/follow-up/close; build intended Gul v0.1.0 first, retain tested bytes and publish the Phase 4 evidence package; completes without TASK-088/089 or Gates C/D (M7.5) |
 
 ## 5. Task acceptance details
 
@@ -447,7 +536,7 @@ the shared action evaluator. E4-T5 implements paginated history, original-conten
 and result reads. E5-T1 then completes REQ-SESSION-002 and enables CloseRuntime
 with typed pending/confirmed/unknown outcomes. Required post-close reads already
 exist. No earlier Task provides an unsafe temporary close path. E7-T2 integrates
-the UI; E2/E15 retain all actual-provider proof.
+the UI; E2/E16 retain all actual-provider proof.
 
 ### E14-T1: Prove the pre-release application
 
@@ -460,7 +549,7 @@ children, and retains history. Missing provider permits authenticated
 presentation/file work where safe but blocks runtime mutations. Prove real
 account/session protection on every assembled API and verify test-only injection
 is absent from production fallback. Inventory remaining live boundaries for
-E2/E15 and do not label them passed by inference.
+E2/E16 and do not label them passed by inference.
 
 ### E2-T0: Qualify the release and resolve consumer drift
 
@@ -557,14 +646,15 @@ direct generated-client calls alone cannot complete acceptance.
 Run isolated permitted upstream fakes through the actual Dolgorae executable
 and real UDS/carriers, and label that provenance. Live Codex execution requires
 separate explicit authorization and distinct evidence; any unverified live
-requirement remains open. Required session behavior cannot be deferred to E15.
+requirement remains open. Required session behavior cannot be deferred to the rebuild.
 
-### E15-T18..T20: Qualify faults, security and deployment
+### E16-T14..T16: Qualify faults, security and deployment
 
 These members inherit the broader gateway/Worker/Gul/browser restart and mutation-loss
 campaign, bounded streams/artifacts/history, aggregate-close races, credential
 and secret canaries, supported devices and deployed headless/native behavior.
-Use E2's qualified artifact and production assembly. Neither a producer-only
+Use the agreed v2 package, actual Gul assembly and exact isolated candidate pair.
+E2's v0.1.3 evidence remains historical. Neither a producer-only
 campaign nor source-build diagnostics completes actual Gul release acceptance.
 
 ## 6. Historical evidence and Task migration
@@ -635,9 +725,16 @@ WriteContinuation retains E4-T4 and cannot silently become a release prerequisit
 ## 8. Release qualification
 
 The first Gul release requires all non-Deferred, non-Retired executable rows
-above and their Epics to be Completed with phase-appropriate evidence and E15's
+above and their Epics to be Completed with phase-appropriate evidence and E16's
 actual-provider acceptance. Every Release-tier requirement must pass; Recommended
 items retain explicit accepted-incomplete treatment. Deferred and Retired Tasks
 are excluded from the completion denominator. No Task remains active in the
 released scope. Actual Gul evidence is identified separately from historical
 fixtures, pre-release mock evidence, Dolgorae provider acceptance and publication.
+For v0.1.0, Gates C/D bind the same Dolgorae v0.1.4 / Gul candidate pair after
+both complete gates and required QA. Both owners confirm readiness before
+either release. Publication is separate from qualification and is not an atomic
+cross-repository transaction. E16 completion is independent of Phase 5 release
+verification; Gate D includes Dolgorae core/provider and Aquarium/Podway release
+obligations as well as Gul. Production cutover needs E16 closeout, Gate D,
+the verified compatible pair and Master's installation/backup approval.

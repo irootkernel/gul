@@ -6,9 +6,9 @@
 | Authority | Product requirements source of truth |
 | Product | Gul (굴) |
 | Subtitle | Remote operator interface for local development runtimes |
-| Version | 0.1-dolgorae-consumer-v1 |
-| Status | Approved Required State; E1-T1 through E1-T5 foundations, E14-T1 assembled fake-provider acceptance and E2 released-provider/native-fake integration completed; live/fault/device/deployment qualification remains E15-owned |
-| Last updated | 2026-10-09 |
+| Version | 0.1.0-dolgorae-consumer-v2-target |
+| Status | Approved Required State; E1-T1 through E1-T5 foundations, E14-T1 assembled fake-provider acceptance and E2 released-provider/native-fake integration completed; live/fault/device/deployment qualification remains E16-owned |
+| Last updated | 2026-10-10 |
 | Target | macOS host; modern desktop, iPad, and iPhone browsers |
 
 ## 1. Purpose, authority, and lifecycle
@@ -23,7 +23,7 @@ under the closed evaluator without claiming verified access. Published-artifact
 Go and full Chrome qualification and corrected-target independent review pass.
 The scoped Current State ledger below records that acceptance. E2 whole-Epic
 audit and independent review confirm all 29 E2-owned requirements and their
-integration seams. E15 retains live execution, broader provider/Worker faults,
+integration seams. E16 retains live execution, broader provider/Worker faults,
 security and device/deployment qualification.
 
 The source-of-truth order is:
@@ -38,36 +38,110 @@ A requirement ID is permanent and MUST NOT be reused for another meaning. IDs in
 
 A Required State requirement moves to Current State only after its owning task reaches `Completed`, every acceptance criterion passes, Current Architecture and ADRs agree, and evidence is recorded in the implementation memo. Partial work remains Required State. At most one Roadmap task may be `In Progress` or `In Review` globally; zero is valid.
 
-### 1.1 E15 rebuild bridge, 2026-10-09
+### 1.1 E15/E16 rebuild bridge, amended 2026-10-10
 
-ADR-0055 accepts the [Gul rebuild dossier](todo/GUL-REBUILD.md). For E15 work,
+ADR-0055 accepts the [Gul rebuild dossier](todo/GUL-REBUILD.md). For E15/E16 work,
 the invariant keep/rewrite/drop list and requirement amendments in its Section
 5.4 supersede the corresponding earlier target text. All unchanged requirements,
 provider authority, Controller/protected-input secrecy and file containment
-remain binding. Section 3.3's network and executable-admission amendments take
-effect only after their respective confirmations; registration grants neither.
+remain binding. ADR-0056 adopts the Dolgorae v0.1.4 / Gul v0.1.0 alignment,
+including modern public-v2 behavior, operation lookup, typed effects/recovery,
+bounded observation and joint unpublished-candidate qualification. These targets
+supersede earlier v0.1.3-only E15 and first-release requirements, including
+REQ-CONSUMER-003 and Section 10. The network confirmation in Section 3.3
+remains pending; its version-range admission proposal is withdrawn.
 
 The older tables and Current State entries retain their accepted scope and
 implementation evidence. An amended target remains Required State until its
-E15 owner verifies it and promotes its evidence. In particular, memory-only
+current E15/E16 owner verifies it and promotes its evidence. In particular, memory-only
 Submit replay and prompt-free SQLite tests describe the legacy implementation;
 the rebuild uses Section 5.1 storage classes and user-initiated, digest-checked
-same-key replay. No prompt-text matching proves acceptance. Manual resolution
-records the user's decision and never claims provider confirmation.
+same-key replay after authoritative operation lookup. No prompt-text matching
+proves acceptance. User annotations cannot resolve a modern uncertain operation
+or authorize a new-key resend. Legacy manual decisions retain their historical,
+non-authoritative meaning where no supported lookup identity exists.
 
-The roadmap maps the dossier's M items and S1..S10 to E15-T1..T20. E9-T1/T2/T3
-are Retired; their unchanged qualification requirements now belong to
-E15-T18/T19/T20. Pending binary admission does not weaken the released-artifact
-gate. M7.4 prepares a replacement document set; current lifecycle authorities
-remain until the final whole-Epic audit and closeout.
+Master approved these planning corrections as Required State. E16-T1 MUST
+provide non-reused draft revisions, `expected_revision` CAS saves with explicit
+conflicts, consumed-version binding on submission, separate immutable replay
+material and acceptance cleanup conditional on that version still being current.
+Resolution MUST preserve newer drafts and attachments referenced by either the
+current draft or an unresolved attempt. Section 5.1 of the dossier owns the five
+required late-acceptance/restart/concurrent-save/lookup/attachment regressions.
+
+E15-T21 MUST prioritize viewed sessions within the six-provider-stream cap, reclaim
+background slots on focus changes and provide deterministic priority/fairness
+with bounded overflow observation. E16-T3 tests saturation and sustained foreground
+use; E16-T4/E16-T16 measure the declared three-client/ten-session workload for ten minutes
+after warm-up, with at most six distinct viewed sessions. Foreground answers and
+approvals MUST appear within 1 s of checked public availability; M4 command
+start/completion has a separate 2 s bound. Excess foreground demand and unavailable
+sources remain explicit. TASK-069 agreement on timing origin/clock correlation
+and watch cancellation/resume remains pending. E15-T21 also owns direct subject-scoped
+per-session storage reads and query-bounded previews; E16-T3/E16-T4/E16-T16 verify repeated
+actor reads with accumulated closed history as well as ten active sessions.
+
+REQ-DATA-002 retains its upgrade requirements and adds append-only statements
+and digests for applied migrations. Migration 13 MUST remain unchanged; features
+append additive migrations, and E16-T12 assigns final destructive cleanup after
+those additions, without reserving version 14. Upgrade/restore checks MUST cover
+legacy v12 and already-created v13, preserving backups, accepted identities,
+unresolved attempts and carrier invariants.
+
+ADR-0057 adopts the five-phase whole-Epic sequence in dossier Section 0.2.
+Phase 1 Dolgorae EPIC-018 MUST close with TASK-067/068 before E15 entry. E15
+retains completed T1..T4 and MUST complete T21's pin, generated public gRPC
+surfaces, fixtures, corrections, scoped acceptance ownership and foundation
+closeout without waiting for TASK-069 or provider runtime. Its completed Phase 2
+package supplies TASK-069 at the beginning of EPIC-019. Phase 3 then completes
+EPIC-019, EPIC-020, EPIC-009 and EPIC-021 and supplies the fixed provider candidate.
+
+E16 MUST enter only after E15 closeout, Gate A and the complete Phase 3 handoff.
+The registry retains every E15 ID; original unstarted E15-T5..T20 are Historical/
+Retired and E16-T1..T16 explicitly own their unchanged product scope. E9's retired
+qualification transfers now map to E16-T14/T15/T16. Section 6.1 preserves the
+scope/predecessor mapping. E16-T3 owns early native Gate B. E16-T5 rehearses early
+packaging/recovery; E16-T16 requalifies the exact final pair after security work.
+
+E16-T16 MUST build intended Gul v0.1.0 before final QA, retain tested bytes and
+execute its complete campaign without TASK-088/089 or Gates C/D as completion
+conditions. Include actual Gul, actual Dolgorae and pinned actual Codex app-server
+with scripted loopback Responses, deterministic faults/24 h soak, separately
+authorized bounded real-account creation/work/approval/result/follow-up/close,
+and required device/network/reconnect/recovery/performance evidence. Scripted
+Responses do not make the actual app-server fake; no paid-model 24 h run is
+required. E16 completes its own audit/acceptance/closeout and publishes the Phase 4
+package with exact revisions/artifact checksums/contract/runtime/harness pins,
+scenario outcomes, execution conditions and inspectable provider observations.
+
+TASK-088 independently verifies that completed output in Phase 5; Gate C remains
+pending until it accepts the pair campaign. TASK-089/Gate D also require Dolgorae
+core/provider QA, release-scoped Aquarium and Podway compatibility/acceptance
+and both products' final QA/artifact checks. Those release obligations MUST NOT
+be entry/completion gates for E16. Gul gains no Aquarium orchestration/judgment,
+Podway progression or Podway UI. A changed provider candidate requires explicit
+impact assessment and refreshed affected evidence; Gul changes require recorded
+corrective work, a new candidate and requalification. Acceptance blockers require
+an explicit sequence amendment, never incomplete completion or silent interleaving.
+
+These targets amend REQ-QA-003/006 without promoting Current State or granting
+execution approval. Original E15 allocations and evidence retain their historical
+meaning; current qualification ownership is E16. The matching Dolgorae membership
+and sequential-verification amendment remains its owner's prerequisite.
+
+Production admission requires the exact released version and
+contract, with strict executable-hash mode retained. A separate isolated RC
+profile binds candidate checksums. M7.4 prepares a replacement document set;
+current lifecycle authorities remain until final E16 audit and closeout; E15
+contract closeout alone does not authorize their removal.
 
 ## 2. Product definition and identity
 
 Gul is a single-user, LLM-free remote operator interface that runs on a macOS host and provides secure browser access to trusted local software-development runtimes over a Tailscale tailnet.
 
-For v0.1, the sole execution provider is the **Dolgorae Runtime Provider** implementing `dolgorae.gul-consumer/v1` in released Dolgorae v0.1.3. A Gul Orchestrated Session has one Primary Run and provider-owned optional Specialist Runs. The retained internal term Direct Session denotes its one-to-one Primary Run binding, not the whole hierarchy. Explicit Orchestration Launch Intent creates the aggregate; control_mode alone does not. Dolgorae owns Codex App Server, execution, Broker membership, policy, writer, recovery, accepted history, and whole-session closure.
+For Gul v0.1.0, the sole execution provider is the **Dolgorae Runtime Provider**, targeting Dolgorae v0.1.4, `dolgorae.public.v2` and the agreed Gul consumer contract v2. A Gul Orchestrated Session has one Primary Run and provider-owned optional Specialist Runs. The retained internal term Direct Session denotes its one-to-one Primary Run binding, not the whole hierarchy. Explicit Orchestration Launch Intent creates the aggregate; control_mode alone does not. Dolgorae owns Codex App Server, execution, Broker membership, policy, writer, recovery, accepted history, and whole-session closure.
 
-Dolgorae `docs/specs/gul-consumer-v1.md` is the shared consumer authority. E12-T1 pins its TASK-053 immutable checked revision before implementation; Gul never edits a second copy independently. That pin is accepted contract/tooling Current State, not product runtime or live-provider evidence. Pre-release Tasks use explicit contract-derived fakes. E2/E15 alone qualify the real adapter against the released artifact. Actual Gul does not gate the provider release.
+Dolgorae TASK-068 publishes the checked successor consumer authority; TASK-069 records agreement on its exact revision and digests. Public-v2 fields and runtime support remain unpublished at this amendment. E12/E2's accepted v1 package and released v0.1.3 evidence remain historical Current State, and supported accepted records retain their qualified read/recovery paths. Gul never edits an independent contract copy. E16 qualifies actual Gul against isolated unpublished candidates; both products require their own gates, the same joint E2E campaign and final owner sign-off before either release.
 
 Gul owns remote UI, authentication, Runtime Provider integration, presentation metadata, browser event delivery, and a runtime-independent read-only FileService. Gul does not contain an LLM and never starts, connects to, supervises, or interprets Codex App Server directly.
 
@@ -205,7 +279,7 @@ presentation hiding and provider deletion remain distinct.
 
 Owner IDs identify responsibility, while the roadmap's phase determines whether
 completion evidence is mock-scoped or live. Pre-release completion cannot claim
-real credentials, gateway, or provider acceptance; E2/E15 qualify those boundaries.
+real credentials, gateway, or provider acceptance; E2/E16 qualify those boundaries.
 Historical E0 evidence is retained only for its old pin. New contract pinning,
 provider scenario fakes, and assembled pre-release readiness belong to E12-T1,
 E13-T1, and E14-T1, respectively. Former E12-T2/T3 are Retired, not incomplete
@@ -234,7 +308,7 @@ injections, never production bypasses. E13-T1 proves provider scenario behavior
 without requiring Gul feature implementations; E14-T1 proves those completed
 features together. This splits evidence ownership, not product safety or release
 scope. E2 qualifies the released-provider integration with permitted native
-fakes; E15 retains live, device, fault/security and deployment proof.
+fakes; E16 retains live, device, fault/security and deployment proof.
 
 ### 5.1 Host, authentication, and network
 
@@ -248,7 +322,7 @@ fakes; E15 retains live, device, fault/security and deployment proof.
 | REQ-HOST-010 | Headless packaging MUST include user `launchd` operation, graceful upgrade/restart, host sleep/wake recovery, owned-process and protected-log locations, and actionable port-collision behavior. | Login, upgrade, sleep/wake, collision, and log-permission drills pass. | E8-T3 |
 | REQ-HOST-003 | Gul APIs MUST use Protobuf-defined ConnectRPC services. | Generated Go and TypeScript clients compile without handwritten feature REST APIs. | E1-T3 |
 | REQ-HOST-005 | Gul MUST pin Go, project dependencies, and active generators exactly; enforce minimum versions without upper bounds for other host executables; and report target Runtime Provider compatibility. | `toolchain/versions.env` is the single bootstrap authority; `make toolchain-check` enforces the exact Go version and minimum versions for other host executables while project manifests pin dependencies and active generators exactly. Missing and incompatible host fixtures, project-pin validation, and generated-output drift checks pass without installing or rewriting tools. | E0-T8 |
-| REQ-HOST-006 | Runtime diagnostics MUST fail closed or display a blocker for unsupported or unverifiable dependencies. | Missing, changed, and incompatible dependency fixtures never enable runtime mutations. | E15-T19 |
+| REQ-HOST-006 | Runtime diagnostics MUST fail closed or display a blocker for unsupported or unverifiable dependencies. | Missing, changed, and incompatible dependency fixtures never enable runtime mutations. | E16-T15 |
 | REQ-AUTH-001 | Gul MUST support exactly one local password-authenticated account. | Host-authorized local first-run setup atomically retains or creates one stable subject; remote, expired, foreign and reused setup grants are denied. No username, team, or second-account creation surface exists. | E8-T1 |
 | REQ-AUTH-002 | Password material MUST use an approved salted password hash and never be persisted or logged in plaintext. | ADR-0013 pins bounded Argon2id costs and exact UTF-8 password policy. Independent salts, malformed-record refusal, rollback, reopen/backup, password clearing and sanitized-error tests pass with source review. | E8-T1 |
 | REQ-AUTH-003 | Login MUST create a revocable server-side session represented by a `Secure`, `HttpOnly`, `SameSite=Strict` cookie. | Cookie, expiry, logout, and revocation tests pass. | E8-T2 |
@@ -280,7 +354,7 @@ fakes; E15 retains live, device, fault/security and deployment proof.
 | REQ-RUNTIME-017 | Startup MUST complete within 15 seconds, including a 5-second readiness handshake; graceful shutdown MUST complete within 10 seconds and drain unary operations for at most 5 seconds. | Boundary-time fixtures prove mutation remains disabled before readiness and only the owned child can be terminated after grace expiry. | E2-T1 |
 | REQ-RUNTIME-018 | Crash restart MUST use jittered exponential backoff of 1, 2, 4, 8, and 16 seconds, capped at 30 seconds and five starts per rolling 60 seconds; five stable minutes reset the budget. Protocol, identity, socket and ownership incompatibility MUST stop automatic restart. Under approved ADR-0055 M1.1, initial transient failures MUST remain supervised and budget exhaustion MUST wait through a five-minute cooldown before retry. | Restart fixtures verify rate, jitter bounds, reset, initial retry, cooldown cancellation/recovery, and terminal blockers; E15-T3 implements the approved M1.1 change. | E5-T1 |
 | REQ-RUNTIME-019 | A public RPC server restart MUST NOT mark a durable Dolgorae Run failed. Gul MUST re-handshake, refresh snapshots and timeline, and resume Run streams; mutations in flight at disconnect become unresolved until reconciled. | Gateway-restart fixtures preserve Run identity and recover projections without duplicate mutations. | E5-T2 |
-| REQ-RUNTIME-020 | Production dependency injection MUST register only the gRPC provider. The Machine CLI adapter MAY be used only by explicit diagnostics, operator procedures, development fixtures, emergency inspection, and CLI-versus-gRPC conformance tests. | Removing or breaking gRPC produces a compatibility blocker and never invokes a CLI mutation or event follower. | E15-T18 |
+| REQ-RUNTIME-020 | Production dependency injection MUST register only the gRPC provider. The Machine CLI adapter MAY be used only by explicit diagnostics, operator procedures, development fixtures, emergency inspection, and CLI-versus-gRPC conformance tests. | Removing or breaking gRPC produces a compatibility blocker and never invokes a CLI mutation or event follower. | E16-T14 |
 | REQ-RUNTIME-021 | gRPC status messages MUST NOT be parsed. gRPC status codes plus accepted typed Dolgorae error details MUST map exhaustively into Gul domain errors, and missing or malformed details MUST fail closed. | Mapping coverage includes transport, deadline, protocol, Controller, writer, threadless, interaction, recovery, outcome, slow-consumer, artifact, path, Run-conflict, and operator-action cases. | E1-T3 |
 | REQ-RUNTIME-022 | The accepted Dolgorae contract's typed Run, Turn, writer, policy, assurance, recovery, lineage, profile, configuration, Interaction, and event projections MUST remain independent decision inputs and MUST NOT be inferred from another aggregate or free-form field. E0-T7 owns only the historical typed-state contract and fixture invariant at its original pin. New producer-contract publication, repinning and regenerated evidence are owned exclusively by REQ-CONSUMER-001/E12-T1; this historical requirement does not certify the new contract. | Contract fixtures reject each missing, unknown, stale, stamp-incompatible, or string-only decisive field independently and prove that `effective_access`, `writer_state`, `recovery_status`, `writer_policy_confirmation`, `compatibility`, and `action` strings are never parsed for semantics. | E0-T7 |
 | REQ-RUNTIME-023 | Gul v0.1 MUST NOT call or expose `ListProfileDiagnostics`, `SetDefaultEffort`, `ForkRun`, `VerifyRun`, or the Prepare/Commit/Cancel WriterHandoff RPCs. Their presence in the public descriptor MUST NOT block compatibility; future use requires a separate ADR and typed provider-port extension. | API and provider inventories contain no generic passthrough and no route to any intentionally unsupported RPC. | E1-T3 |
@@ -330,10 +404,10 @@ fakes; E15 retains live, device, fault/security and deployment proof.
 | REQ-CTRL-001 | Every Direct Session MUST reference exactly one backend-only Controller Binding to its Run; its capability material MAY be in a typed unhealthy state. | Browser contracts contain health and references, never capability bytes. | E2-T2 |
 | REQ-CTRL-002 | Gul-owned Controller capabilities MUST be stored as create-exclusive owner-only files below the capability-advertised `~/.dolgorae/controller-carriers/gul/<installation-id>/`, outside ordinary plaintext SQLite and every Workspace/FileService path. Parent directories MUST be `0700`, files `0600`, and every relevant component non-symlinked and current-user-owned. | Exclusive-create, wrong-mode/owner/type, symlink, containment, fsync, and replacement-race fixtures fail closed; loss produces a typed blocker and reset remains provider-external. | E2-T2 |
 | REQ-CTRL-003 | Controller capability bytes MUST reach Dolgorae only through the accepted protected capability file carrier in an authorized RPC request. Credentials MUST NOT appear in gRPC metadata; the carrier path is backend-only and revalidated immediately before every authorized call. | Bytes and carrier paths never appear in browser payloads, metadata, argv, environment, or stdin; owner, mode, type, symlink, and containment checks precede each call. | E2-T2 |
-| REQ-CTRL-004 | Logs, errors, diagnostics, events, prompts, workspaces, cookies, URLs, and browser storage MUST exclude capability bytes and digests. | Redaction and canary-secret tests pass. | E15-T19 |
+| REQ-CTRL-004 | Logs, errors, diagnostics, events, prompts, workspaces, cookies, URLs, and browser storage MUST exclude capability bytes and digests. | Redaction and canary-secret tests pass. | E16-T15 |
 | REQ-CTRL-005 | Before StartRun, Gul MUST locally create and validate a new credential carrier through `DolgoraeControllerCredentialStore`, then supply its derived carrier reference for Dolgorae verification and binding. `CreateControllerCredential` MUST NOT exist in the Runtime Provider port. | Provider inventory contains only `VerifyController`; local-store and provider fakes prove that Dolgorae neither creates nor implicitly invents a Gul credential and the source credential cannot authorize the destination. | E2-T2 |
 | REQ-CTRL-006 | Controller credential storage MUST be outside every Workspace root and every path FileService can resolve. | Startup refuses an unsafe store location and path-replacement tests fail closed. | E2-T2 |
-| REQ-CTRL-007 | Gul MUST never create, read, store, present, or use Dolgorae Operator capability material or invoke an operator-gated operation. | API, process, storage, and diagnostics inventories contain no Operator carrier or operation. | E15-T19 |
+| REQ-CTRL-007 | Gul MUST never create, read, store, present, or use Dolgorae Operator capability material or invoke an operator-gated operation. | API, process, storage, and diagnostics inventories contain no Operator carrier or operation. | E16-T15 |
 | REQ-CTRL-008 | A missing or invalid Controller capability MUST be a typed blocker that persists until an externally provisioned capability is adopted under REQ-CTRL-009. | No in-product reset is claimed; affected mutations fail closed before verified adoption. | E5-T1 |
 | REQ-CTRL-009 | Gul MUST support adopting an externally provisioned Controller capability for an existing Direct Session only through host-controlled selection, local path/owner/mode/type validation, side-effect-free `VerifyController`, and atomic binding replacement followed by a fresh Run including recovery/configuration, Writer status, pending/Controller Interactions, and timeline as needed. | Adoption succeeds for a matching Run and fails closed for arbitrary browser paths, mismatched Runs, malformed carriers, symlinks, and ambiguous verification without an Operator capability. | E2-T2 |
 | REQ-CTRL-010 | Gul security policy MUST bind one distinct Controller capability to each Direct Session/Run pair and MUST NOT reuse it across Direct Sessions. | Storage and StartRun fixtures prove distinct bindings; continuation-specific checks remain deferred with E4-T4. The documentation does not claim this as a universal Dolgorae invariant. | E2-T2 |
@@ -384,7 +458,7 @@ fakes; E15 retains live, device, fault/security and deployment proof.
 | REQ-PROJ-018 | Every event variant, heartbeat, and stream-end form MUST implement the accepted Dolgorae aggregate semantics exactly. The provider's invalidation and required-refresh set is a mandatory minimum; Gul MAY add local presentation refreshes but MUST NOT omit an upstream-required Run, Writer, Interaction, or timeline refresh. A partial event MUST NOT enable mutation while another required projection is stale or stamp-incompatible. | Descriptor/client-policy-driven coverage fails on an unclassified or weakened variant; every Dolgorae matrix row is reproduced exactly and Gul-only FileService/profile effects are proven additive. | E4-T1 |
 | REQ-PROJ-019 | Gul MUST retain the complete `ProjectionStamp` separately for Run, Writer, and Interaction caches plus `captured_head_cursor` for timeline, record event invalidation floors, and converge all aggregates before action enablement. A later stamp supersedes an earlier invalidation, equal complete stamps are compatible, and continuously advancing state keeps the action disabled. | Persistence, restart, race, and fault fixtures prove no action combines incompatible revisions; stale aggregate and timeline metadata survive long enough to force refresh and never become authority. | E5-T2 |
 | REQ-DATA-002 | Database migrations MUST be ordered, transactional where possible, and tested from empty state and every retained version. | Migration-up, failure-recovery, and schema-drift tests pass. | E1-T4 |
-| REQ-DATA-004 | Sensitive and cached content retention MUST be minimized and configurable. Provider replay material MUST be bounded, owner-only, excluded from ordinary SQLite/logging/browser surfaces, deleted immediately after terminal resolution, and retained unresolved for at most 72 hours in v0.1 with configuration permitted only to shorten that limit. `PurgeExpired` MUST run at startup and at least every six hours. Expiry MUST mark replay unavailable without coercing the operation to success or failure. | Startup and periodic-purge tests remove resolved and expired replay files, preserve the non-secret unresolved attempt as `OutcomeUnknown`, and prove that credentials, absolute carrier paths, protected input, SubmitTurn prompts/images, and hidden reasoning are absent. | E15-T19 |
+| REQ-DATA-004 | Sensitive and cached content retention MUST be minimized and configurable. Provider replay material MUST be bounded, owner-only, excluded from ordinary SQLite/logging/browser surfaces, deleted immediately after terminal resolution, and retained unresolved for at most 72 hours in v0.1 with configuration permitted only to shorten that limit. `PurgeExpired` MUST run at startup and at least every six hours. Expiry MUST mark replay unavailable without coercing the operation to success or failure. | Startup and periodic-purge tests remove resolved and expired replay files, preserve the non-secret unresolved attempt as `OutcomeUnknown`, and prove that credentials, absolute carrier paths, protected input, SubmitTurn prompts/images, and hidden reasoning are absent. | E16-T15 |
 | REQ-REC-002 | Browser reconnect MUST recover presentation and fresh provider projections without duplicate runtime operations. | Network interruption tests show no duplicate submit or resolution. | E5-T2 |
 | REQ-REC-003 | macOS sleep/wake and temporary tailnet loss MUST not corrupt Gul-owned state. | Reconnection tests distinguish transient, stale, and terminal conditions. | E5-T2 |
 | REQ-REC-005 | Gul MUST fail closed when provider compatibility, identity or credential binding is uncertain, or decision-critical policy/state facts are missing, malformed or unrecognized. Declared UNKNOWN/UNVERIFIED values permit only the bounded actions in REQ-WRITER-002 and REQ-SESSION-002. | Unsafe operations remain blocked until provider-authoritative recovery or external remediation succeeds. Request admission never invents verified policy or settled outcomes. | E5-T1 |
@@ -401,10 +475,10 @@ fakes; E15 retains live, device, fault/security and deployment proof.
 |---|---|---|---|
 | REQ-OUT-001 | The UI MUST show execution progress based on provider projection. | Spinner never claims locally inferred execution. | E7-T2 |
 | REQ-OUT-002 | Gul MUST deliver and safely cache final assistant responses from provider projections. | A completed response renders after refresh without becoming authoritative local runtime state. | E7-T2 |
-| REQ-OUT-003 | Reasoning, thinking, hidden chain-of-thought, and reasoning summaries MUST NOT be delivered, persisted, or logged. | Provider fixtures and Gul allowlists reject these fields. | E15-T19 |
+| REQ-OUT-003 | Reasoning, thinking, hidden chain-of-thought, and reasoning summaries MUST NOT be delivered, persisted, or logged. | Provider fixtures and Gul allowlists reject these fields. | E16-T15 |
 | REQ-OUT-004 | Normal conversation MUST omit command streams and raw diffs except fields needed for an interaction. | File review remains available only through FileService. | E7-T2 |
-| REQ-OUT-005 | Errors MUST be bounded, redacted, and free of unrestricted paths or runtime secrets. | Security fixtures pass. | E15-T19 |
-| REQ-OUT-006 | Prompt input MUST be Korean IME-safe. | E7-T3 browser fixtures pass Korean composition tests at macOS, iPad, and iPhone layout sizes; E15-T20 verifies native composition on actual supported devices. | E7-T3 |
+| REQ-OUT-005 | Errors MUST be bounded, redacted, and free of unrestricted paths or runtime secrets. | Security fixtures pass. | E16-T15 |
+| REQ-OUT-006 | Prompt input MUST be Korean IME-safe. | E7-T3 browser fixtures pass Korean composition tests at macOS, iPad, and iPhone layout sizes; E16-T16 verifies native composition on actual supported devices. | E7-T3 |
 | REQ-OUT-007 | Browser-visible prompts and final responses MUST appear in chronological provider order. | Snapshot/reconnect tests preserve order without duplication. | E7-T2 |
 | REQ-OUT-008 | ArtifactCapability MUST be a required v0.1 capability for oversized final responses, large approval diffs, Controller-only review material, and replay. | Missing capability is a compatibility blocker rather than a truncated-success presentation. | E4-T5 |
 | REQ-OUT-009 | Artifact reads MUST use unary chunks bounded by both the provider maximum and Gul's preferred 256 KiB size, enforce `min(provider maximum artifact size, Gul's 64 MiB cap)`, and validate metadata, authorization, exact byte length, and SHA-256. The 256 KiB inline threshold is Gul browser presentation policy, not a provider wire limit; a larger provider-inline response MAY be converted to a bounded presentation object. | Provider/Gul bound combinations, 300 KiB inline input, truncation, digest mismatch, oversize, cancellation, stale reference, and authorization fixtures produce the specified behavior. | E4-T5 |
@@ -439,26 +513,26 @@ fakes; E15 retains live, device, fault/security and deployment proof.
 
 | ID | Requirement | Acceptance | Owner |
 |---|---|---|---|
-| REQ-API-001 | Application services MUST be declared in Protobuf and implemented with ConnectRPC. | Auth, Runtime, WorkspacePresentation, DirectSession, ArtifactPresentation, InteractionPresentation, WriterAction, File, ClientEvent, and Diagnostics clients are generated and versioned. E1-T3 proves the declarations and transport contracts; E14 verifies first-release service wiring across completed features with fake-provider diagnostics, while E15-T19 owns actual-provider diagnostic/security qualification. | E14-T1 |
-| REQ-API-002 | Retryable state-changing operations MUST use unary RPCs with typed provider-aware concurrency semantics. | Browser retry fault tests prove no duplicate provider effect using the E1-T3 contract and completed attempt/replay implementation. E2 adds released-provider proof with permitted native fakes; E15 retains live and broader fault qualification. | E5-T3 |
+| REQ-API-001 | Application services MUST be declared in Protobuf and implemented with ConnectRPC. | Auth, Runtime, WorkspacePresentation, DirectSession, ArtifactPresentation, InteractionPresentation, WriterAction, File, ClientEvent, and Diagnostics clients are generated and versioned. E1-T3 proves the declarations and transport contracts; E14 verifies first-release service wiring across completed features with fake-provider diagnostics, while E16-T15 owns actual-provider diagnostic/security qualification. | E14-T1 |
+| REQ-API-002 | Retryable state-changing operations MUST use unary RPCs with typed provider-aware concurrency semantics. | Browser retry fault tests prove no duplicate provider effect using the E1-T3 contract and completed attempt/replay implementation. E2 adds released-provider proof with permitted native fakes; E16 retains live and broader fault qualification. | E5-T3 |
 | REQ-API-003 | Client updates MUST use server-streaming RPCs with a Gul delivery sequence distinct from upstream cursors. | Replay and snapshot fallback converge in order. | E4-T1 |
 | REQ-API-004 | Unknown, expired, stale, unauthorized, conflict, unavailable, and recovery-required conditions MUST have stable Gul error codes. | Clients never parse human text or raw provider errors. | E1-T3 |
 | REQ-API-005 | Public APIs MUST NOT expose raw provider envelopes, capability material, unrestricted absolute paths, unvalidated or unauthorized artifact content, or arbitrary Git revisions. | Contract scans and negative serialization tests pass. | E1-T3 |
 | REQ-API-006 | Every provider outcome MUST map to a stable Gul error code plus a closed provider action class; an unmapped provider error code or required-action enum MUST fail closed as a typed blocker rather than a generic failure. | The mapping is generated from the accepted upstream error/action contract, coverage fixtures fail on an unmapped value, and clients never parse provider message or action text. | E1-T3 |
 | REQ-API-007 | The public domain error set MUST distinguish `TransportUnavailable`, `DeadlineExceeded`, `ProtocolIncompatible`, `ControllerMismatch`, `ControllerCarrierInvalid`, `WriteContinuationControllerInvalid`, `WriterConflict`, `ThreadlessRequiresWriteTurn`, `InteractionStale`, `InteractionAlreadyResolved`, `RecoveryRequired`, `OutcomeUnknown`, `SlowConsumer`, `ArtifactUnavailable`, `UnsupportedPathEncoding`, `RunStateConflict`, `RpcServerAlreadyRunning`, `OperatorActionRequired`, `InvalidPageToken`, and `PageTokenExpired`. | Generated ConnectRPC contracts and mapping tests cover every value and expose no human-message or action-string parsing. | E1-T3 |
 | REQ-API-008 | Browser contracts MUST expose neither Dolgorae socket/carrier paths nor private worker IDs, raw Controller credentials, App Server transport details, raw upstream events, or generated upstream messages. | Descriptor inspection and negative serialization fixtures prove absence. | E1-T3 |
-| REQ-OBS-001 | Structured logs MUST use Gul/provider/runtime-reference/correlation fields and exclude secrets and hidden content. | Canary-secret and bounded-output tests pass. | E15-T19 |
-| REQ-OBS-002 | Diagnostic output MUST be bounded and redacted. | Oversized provider output, secret canaries, prompts, and local sensitive paths remain absent. | E15-T19 |
-| REQ-OBS-003 | The user MUST be able to view a diagnostic summary reporting Gul/toolchain/database/Tailscale/provider version, compatibility, capabilities, reachability, checkpoint state, safe errors, and Controller binding health. | No App Server process ownership, capability material, or Operator-gated diagnostic operation is present. | E15-T19 |
-| REQ-QA-001 | Core presentation, path, projection, cursor, and adapter behavior MUST have deterministic unit tests. | Tests require no real LLM. | E15-T18 |
-| REQ-QA-003 | Browser E2E MUST cover auth, inspection, Direct Session, read/write submit, final response, interaction, writer actions, unsupported-continuation rejection, reconnect, and files. | The first-release flow matrix passes; actual successor creation remains Deferred with E4-T4. | E15-T20 |
-| REQ-QA-004 | Manual checks MUST cover Wails, macOS browser, iPhone Safari/PWA, and iPad Safari/PWA. | Results and suspension limitations are recorded. | E15-T20 |
-| REQ-QA-005 | Release docs MUST cover installation, Dolgorae compatibility, Tailscale Serve, backup, fail-closed Controller loss, external terminal reset followed by verified adoption, and the prohibition on hard links into `.dolgorae`. | Clean-host and credential-loss documentation dry runs succeed without claiming in-product reset and deployment guidance covers the hard-link residual. | E15-T20 |
-| REQ-QA-006 | Release acceptance MUST require every Release-tier requirement to be in Current State with evidence, every Recommended-tier requirement to be promoted or explicitly recorded as accepted-incomplete, and every first-release Roadmap Task and Epic to be `Completed`. | E15-T20 verifies guards that reject an unpromoted Release-tier item, an undispositioned Recommended-tier item or an incomplete required Task/Epic. Deferred and Retired Tasks are excluded, not marked passed. The final release declaration follows E15 closeout; E15-T20 does not require its own Epic to have closed before it can test these guards. | E15-T20 |
-| REQ-QA-007 | Dolgorae integration MUST have a fake public gRPC server plus opt-in smoke tests against an accepted compatible executable, and a separate exact-schema Machine CLI conformance harness. | Private interfaces are never used; production DI contains no CLI fallback; live smoke tests remain blocked until E2-T0 completes. | E15-T18 |
-| REQ-QA-008 | Provider conformance MUST map every port/API operation, required identifier, enum, error/action detail, projection, event form, and carrier schema to the accepted public contract. | Checked inventories and positive/negative fixtures cover every mapping and are regenerated from the accepted descriptor/schema digests. | E15-T18 |
-| REQ-QA-009 | Security tests MUST cover `.dolgorae/**` across every surface, Controller-capability and protected-interaction-input canaries across process/browser/storage paths, and Controller-loss recovery without Operator possession. | All escape and recovery drills fail closed. | E15-T19 |
-| REQ-QA-010 | Integration qualification MUST cover the canonical first-release local-gRPC matrix, including local credential ownership/schema, Workspace bootstrap, socket ownership, typed projection blocking, protected-input recovery, event schema modes, error additions, whole-session closure, complete Prompt History, aggregate/result reads, and no CLI fallback. Historical continuation cases remain traceable to deferred E4-T4 and are excluded from first-release acceptance. | Every applicable scenario is individually traceable to an automated or explicitly manual owner and recorded evidence; deferred cases are named rather than silently treated as passed. | E15-T18 |
+| REQ-OBS-001 | Structured logs MUST use Gul/provider/runtime-reference/correlation fields and exclude secrets and hidden content. | Canary-secret and bounded-output tests pass. | E16-T15 |
+| REQ-OBS-002 | Diagnostic output MUST be bounded and redacted. | Oversized provider output, secret canaries, prompts, and local sensitive paths remain absent. | E16-T15 |
+| REQ-OBS-003 | The user MUST be able to view a diagnostic summary reporting Gul/toolchain/database/Tailscale/provider version, compatibility, capabilities, reachability, checkpoint state, safe errors, and Controller binding health. | No App Server process ownership, capability material, or Operator-gated diagnostic operation is present. | E16-T15 |
+| REQ-QA-001 | Core presentation, path, projection, cursor, and adapter behavior MUST have deterministic unit tests. | Tests require no real LLM. | E16-T14 |
+| REQ-QA-003 | Browser E2E MUST cover auth, inspection, Direct Session, read/write submit, final response, interaction, writer actions, unsupported-continuation rejection, reconnect, and files. | The first-release flow matrix passes; actual successor creation remains Deferred with E4-T4. | E16-T16 |
+| REQ-QA-004 | Manual checks MUST cover Wails, macOS browser, iPhone Safari/PWA, and iPad Safari/PWA. | Results and suspension limitations are recorded. | E16-T16 |
+| REQ-QA-005 | Release docs MUST cover installation, Dolgorae compatibility, Tailscale Serve, backup, fail-closed Controller loss, external terminal reset followed by verified adoption, and the prohibition on hard links into `.dolgorae`. | Clean-host and credential-loss documentation dry runs succeed without claiming in-product reset and deployment guidance covers the hard-link residual. | E16-T16 |
+| REQ-QA-006 | Release acceptance MUST require every Release-tier requirement to be in Current State with evidence, every Recommended-tier requirement to be promoted or explicitly recorded as accepted-incomplete, and every first-release Roadmap Task and Epic to be `Completed`. | E16-T16 verifies guards that reject an unpromoted Release-tier item, an undispositioned Recommended-tier item or an incomplete required Task/Epic. Deferred and Retired Tasks are excluded, not marked passed. Final release declaration follows E16 closeout and Gates C/D; E16-T16 tests these guards without waiting for its own Epic closeout or later shared release verification. | E16-T16 |
+| REQ-QA-007 | Dolgorae integration MUST have a fake public gRPC server plus opt-in smoke tests against an accepted compatible executable, and a separate exact-schema Machine CLI conformance harness. | Private interfaces are never used; production DI contains no CLI fallback; live smoke tests remain blocked until E2-T0 completes. | E16-T14 |
+| REQ-QA-008 | Provider conformance MUST map every port/API operation, required identifier, enum, error/action detail, projection, event form, and carrier schema to the accepted public contract. | Checked inventories and positive/negative fixtures cover every mapping and are regenerated from the accepted descriptor/schema digests. | E16-T14 |
+| REQ-QA-009 | Security tests MUST cover `.dolgorae/**` across every surface, Controller-capability and protected-interaction-input canaries across process/browser/storage paths, and Controller-loss recovery without Operator possession. | All escape and recovery drills fail closed. | E16-T15 |
+| REQ-QA-010 | Integration qualification MUST cover the canonical first-release local-gRPC matrix, including local credential ownership/schema, Workspace bootstrap, socket ownership, typed projection blocking, protected-input recovery, event schema modes, error additions, whole-session closure, complete Prompt History, aggregate/result reads, and no CLI fallback. Historical continuation cases remain traceable to deferred E4-T4 and are excluded from first-release acceptance. | Every applicable scenario is individually traceable to an automated or explicitly manual owner and recorded evidence; deferred cases are named rather than silently treated as passed. | E16-T14 |
 
 ### 5.10 Accepted prompt and session requirements
 
@@ -467,21 +541,21 @@ schema-level fixtures; E3-T3 implements execution-state reads, E4-T5 implements
 history/result reads, E4-T3 provides the action evaluator, and E5-T1 owns the
 safe close coordinator. A declared route may remain explicitly unavailable until
 its owner and predecessors complete. It must never use placeholder mutation
-success. Pre-release acceptance is fake-scoped; E2/E15 own real-provider proof.
+success. Pre-release acceptance is fake-scoped; E2/E16 own real-provider proof.
 
 | ID | Requirement | Acceptance | Owner |
 |---|---|---|---|
 | REQ-CONSUMER-001 | Pin TASK-053's immutable producer contract before new contract-based implementation, including exact wire, credential-schema digest, 27 required methods, error and close-outcome mappings, client/mutation policies, bounds, field-sourceability fixtures and independent typed-state inputs. | Regenerated consumer artifacts reproduce the new lock and required fixtures; old E0 evidence is not new pinning or implementation acceptance. | E12-T1 |
 | REQ-CONSUMER-002 | Pre-release implementation MUST use explicit stateful contract-derived fakes and MUST never enable a fake as production failure fallback. | Deterministic scenario drivers prove the 27-method provider behavior, failure/recovery boundaries and explicit injection over frozen ports without depending on future Gul features. REQ-CONSUMER-004 owns assembled application acceptance. | E13-T1 |
 | REQ-CONSUMER-003 | Actual adapter qualification MUST use the exact released Dolgorae v0.1.3 artifact and matching consumer lock. | E2-T0 records released build identity, hashes, capabilities, and real gateway evidence; no unreleased substitution. | E2-T0 |
-| REQ-CONSUMER-004 | Before released-provider integration, the actual Gul core/browser MUST pass the assembled first-release scenarios against the explicit stateful fake, with real Gul account/session protection and no production fake fallback. | Authentication, workspace/session flows, history/originals, approvals, results, close, files and restart/reconnect pass together. Remaining real-provider, credential, UDS and deployment evidence is listed for E2/E15, not inferred passed. | E14-T1 |
+| REQ-CONSUMER-004 | Before released-provider integration, the actual Gul core/browser MUST pass the assembled first-release scenarios against the explicit stateful fake, with real Gul account/session protection and no production fake fallback. | Authentication, workspace/session flows, history/originals, approvals, results, close, files and restart/reconnect pass together. Remaining real-provider, credential, UDS and deployment evidence is listed for E2/E16, not inferred passed. | E14-T1 |
 | REQ-PROMPT-001 | Each session MUST expose a separate user-only Prompt History section from accepted Primary timeline items. | UI displays ordered original previews, ordinal, provider time, expandable full original, and linked Turn/chat; AI/internal Specialist prompts are excluded. | E7-T2 |
 | REQ-PROMPT-002 | Original accepted prompt history MUST survive pagination, browser/Gul/provider restart and session closure. | Complete timeline and long-input artifact fixtures reconstruct exact Unicode/line endings without text-based deduplication. | E4-T5 |
 | REQ-PROMPT-003 | Distinct accepted submissions with identical text MUST remain distinct; exact replay/reconnect MUST not duplicate one submission. | Identity/cursor tests, multi-client races, failed/interrupted Turn history retention, and append-during-pagination tests pass. | E4-T5 |
 | REQ-PROMPT-004 | Fresh ordinary prompts during an active Turn MUST remain drafts or receive a typed pre-acceptance rejection, with no queue/steering/auto-send/auto-interrupt. | Explicit send only after terminal evidence and fresh eligibility; exact accepted replay and current Interaction answers remain distinct. | E4-T3 |
 | REQ-PROMPT-005 | Pending/rejected/unknown attempts MUST be distinct from accepted history; history is never automatic replay authority. | Loss and crash tests do not infer non-acceptance from one missing page or match an attempt by prompt text alone. | E5-T3 |
 | REQ-SESSION-001 | Creation MUST use an interactive-client carrier with explicit orchestration_launch and named Policy, plus parentless direct_interactive StartRun and explicit settings. | Missing/invalid launch intent never silently falls back to an unrelated low-level Run. | E2-T3 |
-| REQ-SESSION-002 | Session Close MUST coordinate whole-aggregate closure through root CloseRun using the completed E4-T3 evaluator, explicit interrupt confirmation and E3-T3 aggregate reads. Typed UNVERIFIED background requires interrupt consent rather than blanket refusal; unknown owned-task or mutation outcomes and required recovery remain blocking. Map SESSION_CLOSE_IN_PROGRESS to pending, correlate retained provider operation identity through Gul-owned references, and never retry an ambiguous tokenless close automatically. | Fake-backed pending/closing/confirmed/unknown/recovery cases preserve all owned-effect distinctions, history and unrelated execution without child calls. E3-T3 builds passive session/read models only; E5-T1 enables the complete safe coordinator. E7-T2 integrates UI and E2/E15 supply actual-provider proof. | E5-T1 |
+| REQ-SESSION-002 | Session Close MUST coordinate whole-aggregate closure through root CloseRun using the completed E4-T3 evaluator, explicit interrupt confirmation and E3-T3 aggregate reads. Typed UNVERIFIED background requires interrupt consent rather than blanket refusal; unknown owned-task or mutation outcomes and required recovery remain blocking. Map SESSION_CLOSE_IN_PROGRESS to pending, correlate retained provider operation identity through Gul-owned references, and never retry an ambiguous tokenless close automatically. | Fake-backed pending/closing/confirmed/unknown/recovery cases preserve all owned-effect distinctions, history and unrelated execution without child calls. E3-T3 builds passive session/read models only; E5-T1 enables the complete safe coordinator. E7-T2 integrates UI and E2/E16 supply actual-provider proof. | E5-T1 |
 | REQ-SESSION-003 | GetOrchestratedSession MUST be the authority for aggregate status/revision/policy/counts/recovery, not reconstructed Run links. | Wrong Controller and non-session roots fail; absent/stale evidence never becomes a fabricated empty or completed session. | E3-T3 |
 | REQ-SESSION-004 | Specialist results MUST be discovered through ListOrchestratedSessionResults before metadata/chunk reads under its explicit Primary owner. | Stable bounded pages survive restart and close; no private ID injection, child credential, model-text parsing, or fabricated Primary response. | E4-T5 |
 | REQ-API-009 | DirectSessionService MUST declare typed ListPromptHistory and GetPromptHistoryItem operations over Gul session/item IDs, bounded pages and Gul-owned opaque tokens. Preserve accepted-input identity/order and lossless full content or a validated ArtifactPresentation reference. | Contract fixtures define empty-but-continuable pages, snapshot scope, explicit expiration, duplicate/new-same-text inputs, ordinal coverage, long input and authorization. E4-T5 implements reads and E7-T2 presents them. | E1-T3 |
@@ -951,4 +1025,4 @@ Draft-only IDs `REQ-RUNTIME-010`, `REQ-PROJ-006..008`, and `REQ-PROJ-010` are in
 
 ## 10. Global acceptance
 
-v0.1 qualifies only when all non-deferred first-release Tasks and Release-tier requirements pass with phase-appropriate evidence, Recommended exceptions are explicit, and Deferred work is excluded from the completion denominator. All five SOT documents must agree. E2/E15 must verify actual Gul against the released Dolgorae v0.1.3 artifact and matching consumer contract: authentication, Workspace inspection, global Profile/Policy selection, gateway/carrier safety, explicit Orchestrated Session creation, sequential read and threadless write submission, Interaction round trip, ordered original Prompt History over pages/restarts/close, public aggregate/result discovery, verified large artifacts, writer safety, whole-session-close reconciliation, browser/provider restart, headless operation, and contained read-only browsing. No fake-only or producer-only campaign establishes actual Gul acceptance. Missing WriteContinuation/Delete/Podway functionality does not block this release; missing prompt history or required session semantics does.
+Gul v0.1.0 qualifies only when all non-deferred first-release Tasks, including E15-T21, and Release-tier requirements pass with phase-appropriate evidence, Recommended exceptions are explicit, and Deferred work is excluded from the completion denominator. All five SOT documents must agree. E16-T14..T16 verify actual Gul against the exact unpublished Dolgorae v0.1.4 / Gul v0.1.0 candidate pair and agreed consumer-v2 package: modern setup/creation, requested/effective access and mixed legacy records, original-key operation lookup/replay, typed interactions, authoritative aggregate close/recovery, bounded latest/forward history and streams, complete verified results with provenance/gaps, authentication/privacy, restart, headless operation and read-only files. Both repositories' complete gates, joint E2E, final QA and Gul's required device/soak obligations must pass before either release. Final Epic acceptance, publication and production installation retain separate authority. No fake-only or producer-only campaign establishes actual Gul acceptance. Missing WriteContinuation/Delete/Podway functionality does not block this release; missing prompt history or required session semantics does.
