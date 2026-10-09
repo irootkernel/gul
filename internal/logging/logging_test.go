@@ -1,0 +1,350 @@
+package logging
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+)
+
+func logDirectory(t *testing.T) string {
+	t.Helper()
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Join(base, "logs")
+}
+
+func readLogs(t *testing.T, directory string) string {
+	t.Helper()
+	var result strings.Builder
+	paths, err := filepath.Glob(filepath.Join(directory, "gul.log*"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range paths {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		result.Write(data)
+	}
+	return result.String()
+}
+
+func TestStderrRedactsAllPayloadAndFlushesPartialLines(t *testing.T) {
+	directory := logDirectory(t)
+	log, err := Open(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writer := log.Stderr()
+	for _, chunk := range []string{"token=canary-token\n/home/carriers/", "private.json /home/socket\n", "prompt canary-prompt\nanswer canary-answer"} {
+		if n, err := writer.Write([]byte(chunk)); err != nil || n != len(chunk) {
+			t.Fatal(n, err)
+		}
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := log.Close(); err != nil {
+		t.Fatal(err)
+	}
+	text := readLogs(t, directory)
+	if strings.Count(text, string(ProviderStderr)) != 4 {
+		t.Fatal("line boundaries or final partial lost")
+	}
+	for _, secret := range []string{"canary", "/home", "private.json", "prompt", "answer", "token="} {
+		if strings.Contains(text, secret) {
+			t.Fatal("provider payload leaked")
+		}
+	}
+}
+
+func TestStderrChild(t *testing.T) {
+	if os.Getenv("GUL_LOGGING_CHILD") != "1" {
+		return
+	}
+	fmt.Fprint(os.Stderr, "capability=child-secret /private/socket\nprompt child-prompt")
+}
+
+func TestProcessStderrCaptureIsRedacted(t *testing.T) {
+	directory := logDirectory(t)
+	log, err := Open(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writer := log.Stderr()
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(executable, "-test.run=^TestStderrChild$")
+	cmd.Env = append(os.Environ(), "GUL_LOGGING_CHILD=1")
+	cmd.Stderr, cmd.Stdout = writer, io.Discard
+	if err := cmd.Run(); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := log.Close(); err != nil {
+		t.Fatal(err)
+	}
+	text := readLogs(t, directory)
+	if strings.Count(text, string(ProviderStderr)) != 2 || strings.Contains(text, "child-") || strings.Contains(text, "/private") {
+		t.Fatal("child stderr was lost or exposed")
+	}
+}
+
+func TestRotationStaysBoundedWithConcurrentWriters(t *testing.T) {
+	directory := logDirectory(t)
+	log, err := Open(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	log.limit = 256
+	var workers sync.WaitGroup
+	for range 4 {
+		workers.Go(func() {
+			writer := log.Stderr()
+			defer writer.Close()
+			if _, err := writer.Write(bytes.Repeat([]byte("secret\n"), 100)); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	workers.Wait()
+	if err := log.Close(); err != nil {
+		t.Fatal(err)
+	}
+	paths, err := filepath.Glob(filepath.Join(directory, "gul.log*"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(paths) != fileCount {
+		t.Fatal("rotation did not retain five files")
+	}
+	for _, path := range paths {
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.Size() > log.limit || info.Mode().Perm() != 0600 {
+			t.Fatal("unbounded or exposed rotated log")
+		}
+	}
+	if strings.Contains(readLogs(t, directory), "secret") {
+		t.Fatal("rotation exposed payload")
+	}
+}
+
+func TestHugeUnterminatedLineRetainsNoPayload(t *testing.T) {
+	directory := logDirectory(t)
+	log, err := Open(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writer := log.Stderr()
+	payload := bytes.Repeat([]byte("secret"), 2*1024*1024)
+	if n, err := writer.Write(payload); err != nil || n != len(payload) {
+		t.Fatal(n, err)
+	}
+	if text := readLogs(t, directory); text != "" {
+		t.Fatal("partial text written")
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := log.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if text := readLogs(t, directory); strings.Contains(text, "secret") || strings.Count(text, string(ProviderStderr)) != 1 {
+		t.Fatal("huge partial payload exposed")
+	}
+}
+
+func TestUnsafeLogsAndOwnershipContentionAreRefused(t *testing.T) {
+	for _, kind := range []string{"symlink", "hardlink", "permissions", "rotated", "lock"} {
+		t.Run(kind, func(t *testing.T) {
+			directory := logDirectory(t)
+			if err := os.Mkdir(directory, 0700); err != nil {
+				t.Fatal(err)
+			}
+			outside := filepath.Join(filepath.Dir(directory), "neighbor")
+			if err := os.WriteFile(outside, []byte("untouched"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(directory, "gul.log")
+			switch kind {
+			case "symlink":
+				if err := os.Symlink(outside, path); err != nil {
+					t.Fatal(err)
+				}
+			case "hardlink":
+				if err := os.Link(outside, path); err != nil {
+					t.Fatal(err)
+				}
+			case "permissions":
+				if err := os.WriteFile(path, nil, 0644); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Chmod(path, 0644); err != nil {
+					t.Fatal(err)
+				}
+			case "rotated":
+				if err := os.Symlink(outside, path+".4"); err != nil {
+					t.Fatal(err)
+				}
+			case "lock":
+				if err := os.Symlink(outside, filepath.Join(directory, ".gul-log.lock")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if log, err := Open(directory); !errors.Is(err, ErrUnsafe) {
+				if log != nil {
+					log.Close()
+				}
+				t.Fatal("unsafe file admitted", err)
+			}
+			data, err := os.ReadFile(outside)
+			if err != nil || string(data) != "untouched" {
+				t.Fatal("neighbor changed")
+			}
+		})
+	}
+	directory := logDirectory(t)
+	first, err := Open(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second, err := Open(directory); !errors.Is(err, ErrBusy) {
+		if second != nil {
+			second.Close()
+		}
+		t.Fatal("two log owners admitted", err)
+	}
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
+	second, err := Open(directory)
+	if err != nil {
+		t.Fatal("log lock retained", err)
+	}
+	second.Close()
+}
+
+func TestUnknownEventsCannotWriteArbitraryText(t *testing.T) {
+	directory := logDirectory(t)
+	log, err := Open(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := log.Record(Event("secret /private/carrier")); err == nil {
+		t.Fatal("free text accepted")
+	}
+	if err := log.Record(HostStarted); err != nil {
+		t.Fatal(err)
+	}
+	if err := log.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if text := readLogs(t, directory); strings.Contains(text, "secret") || !strings.Contains(text, string(HostStarted)) {
+		t.Fatal("event validation failed")
+	}
+}
+
+func TestOversizedExistingLogIsPreserved(t *testing.T) {
+	directory := logDirectory(t)
+	if err := os.Mkdir(directory, 0700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(directory, "gul.log")
+	before := bytes.Repeat([]byte("x"), maxBytes+1)
+	if err := os.WriteFile(path, before, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if log, err := Open(directory); !errors.Is(err, ErrTooLarge) {
+		if log != nil {
+			log.Close()
+		}
+		t.Fatal("oversized log admitted", err)
+	}
+	after, err := os.ReadFile(path)
+	if err != nil || !bytes.Equal(before, after) {
+		t.Fatal("oversized source log changed")
+	}
+}
+
+func TestUnsafeDirectoryAndParentSymlinkAreRefused(t *testing.T) {
+	directory := logDirectory(t)
+	if err := os.Mkdir(directory, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(directory, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if log, err := Open(directory); !errors.Is(err, ErrUnsafe) {
+		if log != nil {
+			log.Close()
+		}
+		t.Fatal("unprotected directory admitted", err)
+	}
+	alias := filepath.Join(filepath.Dir(directory), "alias")
+	if err := os.Symlink(directory, alias); err != nil {
+		t.Fatal(err)
+	}
+	if log, err := Open(filepath.Join(alias, "new")); !errors.Is(err, ErrUnsafe) {
+		if log != nil {
+			log.Close()
+		}
+		t.Fatal("symlink ancestor admitted", err)
+	}
+	if _, err := os.Stat(filepath.Join(directory, "new")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("symlink target changed")
+	}
+}
+
+func TestRotationFailureStopsWritesAndReleasesOwner(t *testing.T) {
+	directory := logDirectory(t)
+	log, err := Open(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	log.limit = 128
+	path := filepath.Join(directory, "gul.log.4")
+	if err := os.WriteFile(path, []byte("preserve"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0644); err != nil {
+		t.Fatal(err)
+	}
+	for range 4 {
+		err = log.Record(HostStarted)
+		if err != nil {
+			break
+		}
+	}
+	if !errors.Is(err, ErrUnsafe) || !errors.Is(log.Close(), ErrUnsafe) {
+		t.Fatal("unsafe rotation did not fail closed", err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil || string(data) != "preserve" {
+		t.Fatal("unsafe archive replaced")
+	}
+	if err := os.Chmod(path, 0600); err != nil {
+		t.Fatal(err)
+	}
+	next, err := Open(directory)
+	if err != nil {
+		t.Fatal("failed logger retained lock", err)
+	}
+	next.Close()
+}

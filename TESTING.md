@@ -1,5 +1,15 @@
 # Testing and developer commands
 
+`go test -race ./cmd/gul ./internal/logging ./internal/host ./internal/gateway ./internal/deployment`
+is the focused E15-T2 check; the same packages are covered by `make test-unit`.
+Fixtures verify non-release defaults, production directory aliases and
+descendants, reserved and invalid ports, refusal before an existing owner is
+touched, private log ownership, rotation and failure cleanup. Stderr canaries
+include tokens, paths, prompts and answers; a subprocess fixture also checks
+line boundaries and the final partial line. Tests start no real provider.
+`make test-unit` also runs `go test -race -tags release ./cmd/gul` to check the
+release build selection under isolated fixtures. It installs no release.
+
 `python3 scripts/test-backup-gul.py`, included in `make test-unit`, checks
 E15-T1 backup and scratch restoration with isolated synthetic SQLite/provider
 fixtures. It covers open and closed WAL databases, WAL without SHM, source

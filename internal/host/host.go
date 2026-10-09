@@ -26,6 +26,7 @@ import (
 	"github.com/rootkernel/gul/internal/delivery/api"
 	"github.com/rootkernel/gul/internal/delivery/web"
 	"github.com/rootkernel/gul/internal/gateway"
+	"github.com/rootkernel/gul/internal/logging"
 	"github.com/rootkernel/gul/internal/session"
 	"github.com/rootkernel/gul/internal/storage"
 	"golang.org/x/sys/unix"
@@ -58,6 +59,8 @@ type Config struct {
 	ProviderHome       string
 	WorkspaceRoots     []string
 	Policies           []string
+	LogDirectory       string
+	logger             *logging.Logger
 	Provider           app.ProviderPort
 	Lifecycle          app.LifecyclePort
 	// Features supplies handlers after startup. Assemble.Features takes precedence.
@@ -135,6 +138,9 @@ func (h *Host) Start(ctx context.Context) (err error) {
 	h.lock = lock
 	defer func() {
 		if err != nil {
+			if h.config.logger != nil {
+				err = errors.Join(err, h.config.logger.Record(logging.HostFailed))
+			}
 			if h.listener != nil {
 				h.listener.Close()
 				h.listener = nil
@@ -151,11 +157,21 @@ func (h *Host) Start(ctx context.Context) (err error) {
 				h.store.Close()
 				h.store = nil
 			}
+			if h.config.logger != nil {
+				err = errors.Join(err, h.config.logger.Close())
+				h.config.logger = nil
+			}
 			unix.Flock(int(lock.Fd()), unix.LOCK_UN)
 			lock.Close()
 			h.lock = nil
 		}
 	}()
+	if h.config.LogDirectory != "" {
+		h.config.logger, e = logging.Open(h.config.LogDirectory)
+		if e != nil {
+			return e
+		}
+	}
 	h.cert, e = certificate(root)
 	if e != nil {
 		return e
@@ -260,6 +276,11 @@ func (h *Host) Start(ctx context.Context) (err error) {
 	})
 	// Publish ownership before admitting handlers. A publication failure can
 	// then close persistence without racing a request against that store.
+	if h.config.logger != nil {
+		if e := h.config.logger.Record(logging.HostStarted); e != nil {
+			return e
+		}
+	}
 	data, _ := json.Marshal(h.record)
 	if e = writePrivate(filepath.Join(root, "core.json"), data); e != nil {
 		return e
@@ -351,6 +372,10 @@ func (h *Host) Stop(ctx context.Context) error {
 	}
 	if h.store != nil {
 		err = errors.Join(err, h.store.Close())
+	}
+	if h.config.logger != nil {
+		err = errors.Join(err, h.config.logger.Record(logging.HostStopped), h.config.logger.Close())
+		h.config.logger = nil
 	}
 	// Keep the stable lock inode and private record. A successor rewrites only
 	// after acquiring this lock; attach always performs a fresh nonce exchange.

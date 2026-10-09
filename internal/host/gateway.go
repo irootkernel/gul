@@ -3,6 +3,7 @@ package host
 import (
 	"context"
 	"errors"
+	"io"
 	"path/filepath"
 	"time"
 
@@ -42,7 +43,11 @@ func productionAssembly(ctx context.Context, store *storage.Store, config Config
 		return Assembly{}, err
 	}
 	roots = append(roots, config.WorkspaceRoots...)
-	g := gateway.New(gateway.Config{Executable: config.DolgoraeExecutable, Home: config.ProviderHome, WorkspaceRoots: roots})
+	var stderr func() io.WriteCloser
+	if config.logger != nil {
+		stderr = config.logger.Stderr
+	}
+	g := gateway.New(gateway.Config{Executable: config.DolgoraeExecutable, Home: config.ProviderHome, WorkspaceRoots: roots, Stderr: stderr})
 	if err = g.Start(ctx); err != nil {
 		return Assembly{}, err
 	}

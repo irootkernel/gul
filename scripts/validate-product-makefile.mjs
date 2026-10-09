@@ -42,6 +42,7 @@ export function validateProductMakefile(source) {
   if (!testUnit.includes("@bun run typecheck")) throw new Error("test-unit must retain frontend typechecking");
   if (!testUnit.includes("@bun run test")) throw new Error("test-unit must use the package-owned frontend test command");
   if (!testUnit.includes("@GOTOOLCHAIN=local go test -race ./...")) throw new Error("test-unit must retain race-enabled product Go tests");
+  if (!testUnit.includes("@GOTOOLCHAIN=local go test -race -tags release ./cmd/gul")) throw new Error("test-unit must retain release command selection checks");
   if (!testUnit.includes("@cd contract && GOTOOLCHAIN=local go test -race ./...")) throw new Error("test-unit must retain race-enabled contract Go tests");
   const testIntegration = readRecipe(source, "test-int");
   if (!testIntegration.includes("@$(MAKE) --no-print-directory frontend-check")) {

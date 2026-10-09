@@ -1175,11 +1175,18 @@ The serial command facade is `toolchain-check`, `generate-contract`, `contract-c
 ## 19. Current snapshot
 
 **E15 execution (2026-10-09):** E15 is `In Progress`; E15-T1 is `Completed`,
-and E15-T2..T20 remain Planned. E9 is Retired. M0.1 registers the
+E15-T2 is `Completed`, and E15-T3..T20 remain Planned.
+E9 is Retired. M0.1 registers the
 rebuild and synchronizes authorities. T1 adds paired backup and Gul-only scratch
 restoration; legacy preservation and the provider-disabled installed-data drill
 have coordinator evidence. Independent Review confirmed the corrected backup
 candidate with every scoped criterion met; the completion commit records T1.
+T2 implements non-release CLI defaults for `Gul-dev` and port 17424, refusal of
+production data aliases/descendants and the production port before state access,
+and host-owned bounded diagnostic logging. Private logs retain fixed events;
+provider stderr text is discarded line by line. Focused race checks and the
+mandatory serial gate pass. Three-reviewer Independent Review confirms every
+T2 criterion; the ordinary completion commit records its accepted candidate.
 The rebuild engine, UI and migrations have not been implemented. Earlier records below
 remain scoped evidence for the legacy application.
 

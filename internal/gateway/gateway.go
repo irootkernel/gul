@@ -37,6 +37,7 @@ var ErrRestartBudget = errors.New("provider restart budget exhausted")
 type Config struct {
 	Executable, Home string
 	WorkspaceRoots   []string
+	Stderr           func() io.WriteCloser
 }
 type Gateway struct {
 	config          Config
@@ -267,12 +268,26 @@ func (g *Gateway) startChild(ctx context.Context) error {
 		cleanup()
 		return err
 	}
+	var stderr io.WriteCloser
+	if g.config.Stderr != nil {
+		stderr = g.config.Stderr()
+		cmd.Stderr = stderr
+	}
 	if err = cmd.Start(); err != nil {
+		if stderr != nil {
+			_ = stderr.Close()
+		}
 		cleanup()
 		return ErrUnavailable
 	}
 	exited := make(chan struct{})
-	go func() { _ = cmd.Wait(); close(exited) }()
+	go func() {
+		_ = cmd.Wait()
+		if stderr != nil {
+			_ = stderr.Close()
+		}
+		close(exited)
+	}()
 	g.mu.Lock()
 	g.child, g.exited, g.parent, g.socket = cmd, exited, parent, socket
 	g.mu.Unlock()

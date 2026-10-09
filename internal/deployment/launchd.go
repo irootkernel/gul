@@ -27,6 +27,8 @@ type LaunchdConfig struct {
 	DolgoraeExecutable string
 	WorkspaceRoots     []string
 	Policies           []string
+	LogDirectory       string
+	Development        bool
 }
 
 // RenderLaunchdPlist renders a launchd user agent without installing it.
@@ -42,10 +44,23 @@ func RenderLaunchdPlist(config LaunchdConfig) ([]byte, error) {
 	if err := absoluteClean(config.DataRoot); err != nil {
 		return nil, fmt.Errorf("data root: %w", err)
 	}
-	if config.DataRoot != filepath.Join(config.Home, "Library", "Application Support", "Gul") {
-		return nil, errors.New("data root must be the Gul Application Support directory")
+	name, label := "Gul", LaunchdLabel
+	if config.Development {
+		name, label = "Gul-dev", LaunchdLabel+".dev"
+		if config.Port == 0 || config.Port == 17423 {
+			return nil, errors.New("development agent requires an isolated port")
+		}
 	}
-	logDir := filepath.Join(config.Home, "Library", "Logs", "Gul")
+	if config.DataRoot != filepath.Join(config.Home, "Library", "Application Support", name) {
+		return nil, fmt.Errorf("data root must be the %s Application Support directory", name)
+	}
+	logDir := filepath.Join(config.Home, "Library", "Logs", name)
+	if config.LogDirectory != "" {
+		if err := absoluteClean(config.LogDirectory); err != nil {
+			return nil, err
+		}
+		logDir = config.LogDirectory
+	}
 	stdout := filepath.Join(logDir, "stdout.log")
 	stderr := filepath.Join(logDir, "stderr.log")
 	for _, dir := range []string{config.Home, filepath.Join(config.Home, "Library"), filepath.Join(config.Home, "Library", "Logs")} {
@@ -115,7 +130,7 @@ func RenderLaunchdPlist(config LaunchdConfig) ([]byte, error) {
 <key>StandardOutPath</key><string>%s</string>
 <key>StandardErrorPath</key><string>%s</string>
 </dict></plist>
-`, LaunchdLabel, programArguments.String(), values[len(arguments)], values[len(arguments)+1])
+`, label, programArguments.String(), values[len(arguments)], values[len(arguments)+1])
 	return plist.Bytes(), nil
 }
 

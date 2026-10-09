@@ -65,6 +65,7 @@ test-unit:
 	@bun run typecheck
 	@bun run test
 	@GOTOOLCHAIN=local go test -race ./...
+	@GOTOOLCHAIN=local go test -race -tags release ./cmd/gul
 	@cd contract && GOTOOLCHAIN=local go test -race ./...
 	@./contract/test-breaking-check.sh
 	@./scripts/test-contract-command.sh

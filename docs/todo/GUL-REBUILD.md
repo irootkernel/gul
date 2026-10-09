@@ -3,9 +3,9 @@
 | Field | Value |
 | --- | --- |
 | Role | Implementation dossier for registered roadmap Epic E15 |
-| Status | Approved by Master on 2026-10-09; Epic execution authorized. E15-T1 is Completed after M0.2..M0.4 verification and corrected-target Independent Review; the ordinary completion commit records this checkpoint. |
+| Status | Approved by Master on 2026-10-09; Epic execution authorized. E15-T1 is Completed after M0.2..M0.4 verification and corrected-target Independent Review. E15-T2 is Completed after correcting and verifying the first M0.5 findings and the second Independent Review. |
 | Authority | Design and acceptance reference under ADR-0055 and the Required Specifications bridge. The roadmap owns IDs, order, status and activation. Current lifecycle authorities remain through final E15 audit/closeout. |
-| Next task | E15-T2, as recorded in [the roadmap](../roadmap.md#e15-rebuild-gul-for-everyday-remote-use) |
+| Next task | E15-T3, as recorded in [the roadmap](../roadmap.md#e15-rebuild-gul-for-everyday-remote-use) |
 
 At diagnosis, every first-release Epic except E9 was marked Completed. Master
 then approved moving E9 qualification into E15; E9 is now Retired. Hands-on
@@ -901,7 +901,7 @@ or early cutover does not complete the Epic or authorize publication.
 - [x] M0.4 Run a restore drill on a scratch copy with the legacy build and the
   provider disabled. Both sessions must be listed and the carrier manifest
   must match. This drill proves data restoration only.
-- [ ] M0.5 Add the development guard (`Gul-dev`, port 17424, production
+- [x] M0.5 Add the development guard (`Gul-dev`, port 17424, production
   directory refused) and `internal/logging`.
 
 Exit criteria:
@@ -1296,3 +1296,7 @@ Deferred:
 | 2026-10-09 | E15-T1 preparation (M0.2..M0.4) | Started approved Epic execution; added paired backup, private carrier/file manifests and Gul-only scratch restoration; recorded delegated Task/correction commits and the final transition exception | Ten isolated behavioral checks and serial `make test` pass. Live preservation, first backup, original-session restore drill and Mulgae review remain pending; no completion commit. | E15-T1 remains In Progress |
 | 2026-10-09 | E15-T1 preservation and drill (M0.2..M0.4) | Master separately approved the live operations; preserved the exact legacy bundle and tagged the source baseline; took a paired backup and restored only Gul data into scratch with provider disabled | Eleven isolated checks pass. Native legacy screenshot and accessibility tree show both original sessions. Four carrier records match; all original source signatures remain unchanged. Legacy source build passes. Review and completion commit remain pending. | E15-T1 In Review |
 | 2026-10-09 | E15-T1 completion (M0.2..M0.4) | Corrected backup failure paths and synchronized the approved review-route amendment; accepted the exact Task candidate under the Epic delegation | 27 isolated behavioral checks and mandatory serial `make test` pass. Three-reviewer remediation confirmation resolves the frozen findings; all scoped criteria met. Current-helper data restoration preserves both original IDs and schema 12; preceding native presentation proof is retained for the unchanged successful copy path. No real provider Turn or cutover qualification. | E15-T1 Completed; next E15-T2 |
+| 2026-10-09 | E15-T2 implementation (M0.5) | Added compile-time release selection, non-release data/port guards and private bounded event logging with linewise provider-stderr redaction | Focused race checks cover guard refusal before a fixture production owner is touched, private modes, process stderr, concurrency, five-file rotation, failure cleanup and lock release. Full serial gate and Independent Review remain pending. No actual provider or installation operation. | E15-T2 In Progress |
+| 2026-10-09 | E15-T2 verification (M0.5) | Added release-selection coverage to the mandatory serial facade with a deletion-mutation guard; synchronized current behavior and operations | Focused race checks and full `make test` pass, including both build selections. The fixture production owner remains running through rejected commands; stderr canaries and rotation/cleanup checks pass. Actual-provider logging and deployment qualification remain later Tasks. | E15-T2 In Review; Independent Review and commit pending |
+| 2026-10-09 | E15-T2 review corrections (M0.5) | Restored build-selected plist rendering with a separate development agent label; record startup failure even when cleanup fails while retaining unsettled ownership | Both regression fixtures fail on the preceding implementation and pass after correction. Focused race checks and both command selections pass. The first refreshed full gate hit an existing offline-host login timeout; two isolated repeats and the complete serial rerun pass, with the earlier failure retained and its cause unestablished. No actual provider, installation or Serve operation. | E15-T2 In Review; second Independent Review and commit pending |
+| 2026-10-09 | E15-T2 completion (M0.5) | Accepted the exact corrected Task candidate and lifecycle records under the Epic delegation | Both regressions and focused race checks pass; mandatory serial gate passes for development and release selections. Three fresh static reviewers confirm all four criteria and no findings; matching endpoint target checks preserve the static-review limit. The earlier offline-host timeout remains recorded with cause unestablished. Actual-provider/device/deployment qualification remains later work. | E15-T2 Completed; next E15-T3 |

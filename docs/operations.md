@@ -1,5 +1,43 @@
 # Gul host operations
 
+## Development isolation and logs
+
+Current source builds without the `release` tag use
+`~/Library/Application Support/Gul-dev` and loopback port 17424. They refuse the
+production Gul directory, its aliases and descendants, and port 17423 before
+opening state for desktop, serve, diagnose or plist rendering. Port 0 and invalid
+ports are refused too. Explicit scratch directories and isolated ports remain
+available. These guards apply to newly built binaries; the preserved legacy app
+is unchanged. `go build -tags release ./cmd/gul` selects the production defaults;
+building it grants no installation, provider or cutover authority.
+
+The core owner opens `gul.log` under `~/Library/Logs/Gul-dev` for the default
+development directory or `~/Library/Logs/Gul` for the default release directory.
+An explicit alternate data directory uses its own `logs` subdirectory. The log
+directory is 0700; files and the stable writer lock are 0600. Five log files,
+including the active file, each stay within 10 MiB. Unsafe symlinks, hardlinks,
+permissions and oversized existing logs are refused without replacing them.
+Only the core owner opens the writer; an attached desktop leaves its log owner
+in place. A startup failure records its fixed failure event even if runtime
+cleanup fails. The core and log locks remain held until that runtime settles;
+successful cleanup and shutdown release the writer lock.
+
+`launchd-plist` renders the build-selected default Application Support directory
+and its protected stdout/stderr paths. A development agent uses the separate
+`xyz.rootkernel.gul.serve.dev` label and an isolated port; release rendering keeps
+the production label. Prepare the selected 0700 log directory and both 0600 log
+files before rendering. Arbitrary scratch data roots are supported by desktop,
+serve and diagnose, but the plist renderer accepts only the selected default
+directory. Rendering creates no owner data and does not load an agent.
+
+Logs contain timestamped fixed lifecycle events and one redacted marker per
+provider stderr line, including a final partial line. Free-form provider text is
+discarded without buffering it, so tokens, carrier/socket paths, prompts and
+answers cannot enter the log. This conservative policy omits the provider's
+message wording. Diagnostic-copy and certificate-rotation work remains T16;
+live-provider logging qualification remains T18/T19. Real gateway use still
+requires the rebuild dossier's operation-specific approval.
+
 E8-T3 provides a deployment validator and a launchd plist renderer in
 `internal/deployment`. They have no installation or Tailscale mutation side
 effects. The shared host assembles the authenticated HTTPS listener and checks

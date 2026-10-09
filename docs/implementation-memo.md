@@ -2862,3 +2862,47 @@ Master's Epic delegation. The roadmap marks E15-T1 Completed at its ordinary
 completion commit and selects E15-T2 next. There is no deferred finding or
 release-note enrollment. This checkpoint establishes preservation and data
 restoration, not live-provider, device, cutover or whole-Epic acceptance.
+
+## E15-T2: Development isolation and bounded logging
+
+Non-release commands now default to `Gul-dev` and port 17424. A compile-time
+`release` build tag selects the previous production defaults. Before any state
+access, development commands refuse the production directory, case/symlink
+aliases, descendants and port 17423, including the port-0 defaulting path.
+Isolated fixtures verify that all four command modes refuse a production
+directory while its existing owner and private record remain intact. Plist
+rendering selects the corresponding default data root, protected log paths and
+agent label; the development label is separate from the production agent.
+
+`internal/logging` owns five private 10 MiB files with a stable exclusive writer
+lock. The host opens it only after acquiring its core lock. An attached desktop
+does not reopen it; successful shutdown and startup failure close it after the
+owned runtime settles. Startup failure is recorded before cleanup; a failed
+cleanup retains both owners until a successful stop. Provider children receive a
+linewise stderr writer that stores only fixed redacted events and flushes a final partial line at exit.
+It retains no provider text, even for an arbitrarily long line. Logs therefore
+omit the provider's message wording as well as tokens, paths, prompts and answers.
+
+Focused race checks pass for defaults and guard aliases/ports, protected modes,
+subprocess stderr canaries, concurrent rotation, large partial lines, unsafe and
+oversized preexisting files, failure cleanup and host/log owner release. The
+existing command path-error classification is retained. Task refinement and the
+final English prose pass retain the scoped code and draft. The mandatory serial
+`make test` passes, including both development and release command selections;
+its extraction is degraded, so child exit status establishes execution success.
+The release check has a Makefile deletion-mutation guard. The first Independent
+Review found two integration gaps: unreachable development plist rendering and
+failure-event omission when startup cleanup fails. Both are corrected, with
+regression fixtures that fail on the preceding implementation and pass on the
+correction. The first refreshed serial gate hit a timeout in an existing offline-host
+login fixture. Two isolated repeats and the complete serial rerun pass.
+The timeout is retained as an earlier failed check; its cause is not established.
+The refreshed gate includes both command selections and reports child exit 0
+with degraded extraction. The second Independent Review completes with three
+fresh static reports, no findings and all C1..C4 criteria met. The target matches
+before and after review; these endpoint checks do not establish immutable capture.
+The coordinator accepts the exact T2 candidate under Master's Epic delegation,
+including the checked lifecycle-only record delta and unenrolled release-note
+decision. The ordinary completion commit records T2 as Completed and selects T3
+next. No Low-only delta, hardening deferral or promoted evidence applies. There
+is no real provider, production process, installation or Serve mutation evidence.

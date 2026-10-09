@@ -1,0 +1,265 @@
+// Package logging records bounded diagnostic events without provider text.
+package logging
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"golang.org/x/sys/unix"
+)
+
+const maxBytes = 10 * 1024 * 1024
+const fileCount = 5
+
+var ErrUnsafe = errors.New("Gul log directory or files are not protected")
+var ErrWrite = errors.New("Gul diagnostic log could not be written")
+var ErrBusy = errors.New("Gul diagnostic log already has an owner")
+var ErrTooLarge = errors.New("existing Gul diagnostic log exceeds the rotation limit")
+
+type Event string
+
+const (
+	HostStarted    Event = "host.started"
+	HostStopped    Event = "host.stopped"
+	HostFailed     Event = "host.failed"
+	ProviderStderr Event = "provider.stderr [redacted]"
+)
+
+type Logger struct {
+	mu        sync.Mutex
+	directory string
+	file      *os.File
+	lock      *os.File
+	size      int64
+	limit     int64
+	err       error
+}
+
+func Open(directory string) (*Logger, error) {
+	if err := prepareDirectory(directory); err != nil {
+		return nil, ErrUnsafe
+	}
+	l := &Logger{directory: directory, limit: maxBytes}
+	lockPath := filepath.Join(directory, ".gul-log.lock")
+	if err := checkFile(lockPath); err != nil {
+		return nil, err
+	}
+	var err error
+	l.lock, _, err = protectedOpen(lockPath)
+	if err != nil {
+		return nil, err
+	}
+	if err = unix.Flock(int(l.lock.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
+		l.lock.Close()
+		return nil, ErrBusy
+	}
+	opened := false
+	defer func() {
+		if !opened {
+			l.Close()
+		}
+	}()
+	for i := 0; i < fileCount; i++ {
+		if err := checkFile(l.path(i)); err != nil {
+			return nil, err
+		}
+	}
+	if err := l.open(); err != nil {
+		return nil, err
+	}
+	if l.size > l.limit {
+		return nil, ErrTooLarge
+	}
+	opened = true
+	return l, nil
+}
+
+func prepareDirectory(directory string) error {
+	if !filepath.IsAbs(directory) || filepath.Clean(directory) != directory {
+		return ErrUnsafe
+	}
+	var missing []string
+	for p := directory; ; p = filepath.Dir(p) {
+		info, err := os.Lstat(p)
+		if errors.Is(err, os.ErrNotExist) {
+			missing = append(missing, p)
+		} else if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+			return ErrUnsafe
+		}
+		if p == filepath.Dir(p) {
+			break
+		}
+	}
+	for i := len(missing) - 1; i >= 0; i-- {
+		if err := os.Mkdir(missing[i], 0700); err != nil {
+			return ErrUnsafe
+		}
+	}
+	info, err := os.Lstat(directory)
+	if err != nil || !info.IsDir() || info.Mode().Perm() != 0700 {
+		return ErrUnsafe
+	}
+	var st unix.Stat_t
+	if unix.Lstat(directory, &st) != nil || int(st.Uid) != os.Getuid() {
+		return ErrUnsafe
+	}
+	return nil
+}
+
+func checkFile(path string) error {
+	var st unix.Stat_t
+	err := unix.Lstat(path, &st)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil || st.Mode&unix.S_IFMT != unix.S_IFREG || st.Mode&0777 != 0600 || int(st.Uid) != os.Getuid() || st.Nlink != 1 {
+		return ErrUnsafe
+	}
+	if st.Size > maxBytes {
+		return ErrTooLarge
+	}
+	return nil
+}
+
+func (l *Logger) path(index int) string {
+	name := "gul.log"
+	if index > 0 {
+		name += fmt.Sprintf(".%d", index)
+	}
+	return filepath.Join(l.directory, name)
+}
+
+func (l *Logger) open() error {
+	var err error
+	l.file, l.size, err = protectedOpen(l.path(0))
+	return err
+}
+
+func protectedOpen(path string) (*os.File, int64, error) {
+	fd, err := unix.Open(path, unix.O_WRONLY|unix.O_APPEND|unix.O_CREAT|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
+	if err != nil {
+		return nil, 0, ErrUnsafe
+	}
+	var st unix.Stat_t
+	if unix.Fstat(fd, &st) != nil || st.Mode&unix.S_IFMT != unix.S_IFREG || st.Mode&0777 != 0600 || int(st.Uid) != os.Getuid() || st.Nlink != 1 {
+		unix.Close(fd)
+		return nil, 0, ErrUnsafe
+	}
+	return os.NewFile(uintptr(fd), path), st.Size, nil
+}
+
+func (l *Logger) rotate() error {
+	for i := 0; i < fileCount; i++ {
+		if err := checkFile(l.path(i)); err != nil {
+			return err
+		}
+	}
+	if err := l.file.Close(); err != nil {
+		return ErrWrite
+	}
+	l.file = nil
+	if err := os.Remove(l.path(fileCount - 1)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return ErrWrite
+	}
+	for i := fileCount - 2; i >= 0; i-- {
+		if err := os.Rename(l.path(i), l.path(i+1)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return ErrWrite
+		}
+	}
+	return l.open()
+}
+
+func (l *Logger) Record(event Event) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	switch event {
+	case HostStarted, HostStopped, HostFailed, ProviderStderr:
+	default:
+		return errors.New("unsupported Gul diagnostic event")
+	}
+	if l.err != nil {
+		return l.err
+	}
+	if l.file == nil {
+		return ErrWrite
+	}
+	line := time.Now().UTC().Format(time.RFC3339Nano) + " " + string(event) + "\n"
+	if l.size+int64(len(line)) > l.limit {
+		if err := l.rotate(); err != nil {
+			l.err = err
+			return err
+		}
+	}
+	n, err := l.file.WriteString(line)
+	l.size += int64(n)
+	if err != nil || n != len(line) {
+		l.err = ErrWrite
+		return l.err
+	}
+	return nil
+}
+
+func (l *Logger) Close() error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.file != nil {
+		if err := errors.Join(l.file.Sync(), l.file.Close()); err != nil {
+			l.err = ErrWrite
+		}
+		l.file = nil
+	}
+	if l.lock != nil {
+		if err := errors.Join(unix.Flock(int(l.lock.Fd()), unix.LOCK_UN), l.lock.Close()); err != nil {
+			l.err = ErrWrite
+		}
+		l.lock = nil
+	}
+	return l.err
+}
+
+func (l *Logger) Stderr() io.WriteCloser { return &stderrWriter{logger: l} }
+
+type stderrWriter struct {
+	mu      sync.Mutex
+	logger  *Logger
+	pending bool
+	closed  bool
+}
+
+func (s *stderrWriter) Write(data []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return 0, io.ErrClosedPipe
+	}
+	// Retain no bytes, including unterminated or arbitrarily long provider lines.
+	for i, value := range data {
+		if value == '\n' {
+			s.pending = false
+			if err := s.logger.Record(ProviderStderr); err != nil {
+				return i + 1, err
+			}
+		} else {
+			s.pending = true
+		}
+	}
+	return len(data), nil
+}
+
+func (s *stderrWriter) Close() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return nil
+	}
+	s.closed = true
+	if s.pending {
+		return s.logger.Record(ProviderStderr)
+	}
+	return nil
+}
