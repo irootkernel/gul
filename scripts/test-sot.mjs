@@ -182,17 +182,29 @@ expectFailure('next header misses first eligible task', root => {
 for (const epic of ['E15', 'E16']) {
   expectFailure(`pending rebuild Epic ${epic} loses dossier`, root => {
     write(root, 'docs/roadmap.md', text => text.replace(
-      new RegExp(`^(\\| ${epic} \\| (?:Planned|In Progress|In Review) \\|[^\\n]+\\|) \\[Rebuild\\]\\(todo/GUL-REBUILD\\.md\\) \\|$`, 'm'),
-      '$1 None |',
+      new RegExp(`^(\\| ${epic} \\|)[^|]+(\\|[^|]+\\|)[^\\n]+$`, 'm'),
+      '$1 Planned $2 None |',
     ));
   }, new RegExp(`Pending Epic ${epic} must retain its implementation dossier link`));
 
   expectFailure(`rebuild Epic ${epic} cannot use the former shared dossier`, root => {
     write(root, 'docs/roadmap.md', text => text.replace(
-      new RegExp(`^(\\| ${epic} \\|[^\\n]+)\\[Rebuild\\]\\(todo/GUL-REBUILD\\.md\\)`, 'm'),
-      '$1[Shared](todo/GUL-CONSUMER-REBASELINE.md)',
+      new RegExp(`^(\\| ${epic} \\|)[^|]+(\\|[^|]+\\|)[^\\n]+$`, 'm'),
+      '$1 Planned $2 [Shared](todo/GUL-CONSUMER-REBASELINE.md) |',
     ));
   }, new RegExp(`Pending Epic ${epic} must retain its implementation dossier link`));
+}
+
+{
+  const root = fixture();
+  try {
+    write(root, 'docs/roadmap.md', text => text
+      .replace(/^(\| E15 \|)[^|]+(\|[^|]+\|)[^\n]+$/m, '$1 Completed $2 None |')
+      .replace(/^\| Next \|[^\n]+$/m, '| Next | E16-T1 pending Gate A and Phase 3 |'));
+    assert.deepEqual(run(root).errors, []);
+  } finally {
+    fs.rmSync(root, {recursive: true, force: true});
+  }
 }
 
 {

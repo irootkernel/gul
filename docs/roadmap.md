@@ -5,7 +5,7 @@
 | Role | Sole authority for task identity, order, status, dependencies, and phase |
 | Revision | 2026-10-10 five-phase whole-Epic amendment |
 | Active Task | None |
-| Next | Audit completed E15 members and prepare H2 for final Master acceptance and E15 closeout |
+| Next | Audit completed E15 members and prepare H2 for final Master acceptance and E15 closeout; E16-T1 remains Planned pending Gate A and Phase 3 |
 | Required provider | Dolgorae v0.1.4 public v2 and agreed consumer v2; isolated joint RCs before either release |
 
 E14 is Completed. The published v0.1.3 artifact and immutable release source
