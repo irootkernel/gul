@@ -1,0 +1,28 @@
+{
+  "schema": "gul.h2-foundation-export/v1",
+  "target": {
+    "git_head": "a0a6ac54037342610f06d7ac40d4f434e5c4cb8e",
+    "capture_kind": "head",
+    "content_sha256": "sha256:04901fc9cbac18661eb471c8edb204aa71056a38c923ffe590f52a0811a79db7"
+  },
+  "target_encoding": "git archive --format=tar HEAD",
+  "h1": {
+    "schema": "gul.h1-pin/v1",
+    "source_commit": "55ba623fce231192226d29ba718153e18b6644a3",
+    "lock_path": "docs/protocol/dolgorae-gul-consumer-v2.lock.json",
+    "lock_sha256": "4af0ff5ee310d25564541004a4a45ffd600e4a1ca1c0bacfa986ba8cac80f049",
+    "entry_path": "docs/specs/dolgorae-v014-h1-package.md",
+    "entry_sha256": "61e366357906118acbc2bb9bcd052ce78dc216ef7ae90419a9b97737a20f3e60",
+    "qualification": "contract-and-fixtures-only",
+    "production_runtime_available": false
+  },
+  "verified_artifacts": 154,
+  "verified_frozen_v1_artifacts": 23,
+  "generation_lock_sha256": "sha256:69e6264aa8d2443a4714b22c934aaf1aa3fbe0c3334277b59226f1914f248ffd",
+  "contract_handoff": "docs/handoffs/E15-H2.md",
+  "contract_handoff_sha256": "sha256:578bb92309d38103b29d7e53c6f30328497ff8ea108b69ac5f81b6deada9dbdb",
+  "scenario_authority": "contract/h1/source/docs/specs/dolgorae-consumer-acceptance-v014.md",
+  "scenario_authority_sha256": "sha256:0fda2f9a22a49639bf439ed2af11b17faae77d9e470041b626ff5e754778116e",
+  "qualification": "contract-and-foundation-fixtures",
+  "production_runtime_available": false
+}
