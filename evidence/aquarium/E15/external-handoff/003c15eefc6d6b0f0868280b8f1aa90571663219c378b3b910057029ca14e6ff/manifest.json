@@ -1,0 +1,23 @@
+{
+  "schema": "aquarium.promoted-evidence/v1",
+  "work_unit": {
+    "kind": "epic",
+    "id": "E15"
+  },
+  "purpose": "external-handoff",
+  "target": {
+    "git_head": "33a0910e85ca547a136fd6158600c45bf0298b92",
+    "capture_kind": "head",
+    "content_sha256": "sha256:003c15eefc6d6b0f0868280b8f1aa90571663219c378b3b910057029ca14e6ff"
+  },
+  "source": {
+    "tool": "gul-h2-export"
+  },
+  "payloads": [
+    {
+      "path": "evidence/aquarium/E15/external-handoff/003c15eefc6d6b0f0868280b8f1aa90571663219c378b3b910057029ca14e6ff/foundation.json",
+      "media_type": "application/json",
+      "sha256": "sha256:0e9c468069b9160ca1bd1cfec9e401c89d1ab64f53ac7f49e0af00c4b5eea552"
+    }
+  ]
+}

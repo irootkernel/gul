@@ -3358,8 +3358,9 @@ semantic projections and original-key loss/lookup effects. The mandatory serial 
 reproducibility, root/contract race tests, frontend/API drift and SOT/toolchain
 fixtures. Gaori extraction is degraded by inherited macOS linker warnings; the
 child exit status remains authoritative. Corrected-target Independent Review confirms the completed contract/foundation
-scope under delegated task acceptance. Whole-Epic audit, final Master acceptance
-and E15 closeout remain pending; E16 stays Planned. H1 contract availability does not
+scope under delegated task acceptance. The whole-Epic audit and Independent
+Review cover retained T1..T4, T21 and their seams. E15 closes after Master
+accepts that result and this closeout; E16 stays Planned. H1 contract availability does not
 establish actual-runtime support, Gate A or production v2 admission.
 
 The T21 correction preserves observation completion deadlines across variable

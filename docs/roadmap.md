@@ -3,9 +3,9 @@
 | Field | Value |
 | --- | --- |
 | Role | Sole authority for task identity, order, status, dependencies, and phase |
-| Revision | 2026-10-10 five-phase whole-Epic amendment |
+| Revision | 2026-10-12 E15 contract/foundation closeout |
 | Active Task | None |
-| Next | Audit completed E15 members and prepare H2 for final Master acceptance and E15 closeout; E16-T1 remains Planned pending Gate A and Phase 3 |
+| Next | E16-T1 remains Planned; first return H2 to Dolgorae for TASK-069 acceptance, Gate A and the Phase 3 candidate |
 | Required provider | Dolgorae v0.1.4 public v2 and agreed consumer v2; isolated joint RCs before either release |
 
 E14 is Completed. The published v0.1.3 artifact and immutable release source
@@ -15,7 +15,7 @@ have been qualified by E2-T0, including the release contract and admission matri
 
 Allowed executable states are `Planned`, `In Progress`, `In Review`, `Completed`,
 `Blocked`, and `Deferred`. `Retired` preserves a historical non-executable ID.
-At most one Task is In Progress or In Review globally. E15-T21 is Completed under Master's delegated task-acceptance envelope; E15 whole-Epic and final acceptance remain pending. E16-T1..T16 remain Planned; original E15-T5..T20 are Retired.
+At most one Task is In Progress or In Review globally. E15 and its retained T1..T4 and T21 are Completed after whole-Epic validation and Master's final acceptance. E16-T1..T16 remain Planned; original E15-T5..T20 are Retired.
 E2-T0/T1/T2/T3 are Completed at their accepted completion checkpoints.
 E14-T1 and E14 are Completed for the assembled fake-provider scope.
 A Task completes only after its scoped outputs, verification, documentation,
@@ -179,7 +179,7 @@ the roadmap owns membership, order and status.
 | E14 | Completed | Assembled pre-release application acceptance and live handoff; E14-T1 | [Roadmap](#e14-accept-the-assembled-pre-release-application); [Memo](implementation-memo.md#e14-epic-closeout-2026-10-01) |
 | E2 | Completed | Released provider qualification and real integration | [Roadmap](#e2-integrate-the-released-provider); [Memo](implementation-memo.md#e2-epic-closeout-2026-10-04) |
 | E9 | Retired | Historical qualification allocation; originally E15-T18..T20, now E16-T14..T16 | None |
-| E15 | In Progress | Contract adoption and foundation correction/closeout; retained completed T1..T4 and T21; product allocations preserved Retired | [Rebuild](todo/GUL-REBUILD.md) |
+| E15 | Completed | Contract adoption and foundation closeout; retained completed T1..T4 and T21; product allocations preserved Retired | None |
 | E16 | Planned | Complete phone-first product and Gul-owned candidate campaign; E16-T1..T16; Phase 4 closeout precedes provider final verification | [Rebuild](todo/GUL-REBUILD.md) |
 | Deferred-Gorae | Deferred | Separate future managed provider, not Dolgorae orchestration | None |
 | Deferred-Podway | Deferred | Read-only FSM graph/execution visualization after v0.1.3 | None |
@@ -394,7 +394,7 @@ allocation.
 Entry: E2 Completed and Phase 1 Dolgorae EPIC-018 closed with the qualified,
 immutable TASK-067/068 package. TASK-069, provider implementation and later
 campaigns are not entry or completion prerequisites. E15 retains completed
-T1..T4 and their accepted history; T21 is its only unfinished current member.
+T1..T4 and T21 with their accepted history.
 The former product allocations T5..T20 remain required historical Retired rows.
 
 Acceptance: validate/pin the exact revision/digests; reproduce generated public
@@ -406,9 +406,10 @@ foundation and corrections under the current workflow, preserve existing review
 history, obtain Master acceptance and complete E15 closeout. No partial-Task
 acknowledgement substitutes for this completed Epic handoff.
 
-ADR-0057 and the [shared rebuild dossier](todo/GUL-REBUILD.md) govern the split.
-E15 closeout removes only its dossier link. Keep the dossier, current lifecycle
-sources and Procedures for E16; no document-authority transition occurs here.
+ADR-0057 governs the completed split. The [H2 handoff](handoffs/E15-H2.md)
+returns the contract/foundation result to Dolgorae TASK-069. E15 closeout removes
+only its dossier links. E16 retains the shared dossier, current lifecycle sources
+and Procedures; no document-authority transition occurs here.
 Master approved E15 execution on 2026-10-12 against H1 source
 `55ba623fce231192226d29ba718153e18b6644a3`. E15-T21 is Completed; retained
 backup/preservation approvals keep their scope. Runtime qualification remains E16-owned.
