@@ -34,8 +34,8 @@ Logs contain timestamped fixed lifecycle events and one redacted marker per
 provider stderr line, including a final partial line. Free-form provider text is
 discarded without buffering it, so tokens, carrier/socket paths, prompts and
 answers cannot enter the log. This conservative policy omits the provider's
-message wording. Diagnostic-copy and certificate-rotation work remains T16;
-live-provider logging qualification remains T18/T19. Real gateway use still
+message wording. Diagnostic-copy and certificate-rotation work belongs to E16-T12;
+live-provider logging qualification belongs to E16-T14/T15. Real gateway use still
 requires the rebuild dossier's operation-specific approval.
 
 E8-T3 provides a deployment validator and a launchd plist renderer in
@@ -85,7 +85,7 @@ login, restarts after exit with a 30-second throttle, and uses a `077` umask.
 The shared host owns the singleton lock, reports port collisions, and drains on
 SIGINT/SIGTERM. After wake or reconnect, refresh the browser to read current
 authentication and navigation. Verify the replacement binary before loading the
-agent; live provider wake/recovery remains E9-owned. Verify that the agent
+agent; E16-T14..T16 own live provider wake/recovery qualification. Verify that the agent
 can resolve the qualified `tailscale` executable in its own environment. Select
 the qualified Dolgorae executable with an absolute `--dolgorae-executable` path,
 or verify its lookup in the agent environment; launchd does not inherit an
@@ -152,7 +152,7 @@ SIGINT or SIGTERM closes the desktop and drains a core owned by that process,
 or drains a headless host. A failed owned
 lifecycle stop retains its lock for retry. After wake or connection loss, browser refresh performs fresh
 session and navigation reads; production provider
-wake/recovery qualification remains E9-owned. An attached Gul.app window does not
+wake/recovery qualification belongs to E16-T14..T16. An attached Gul.app window does not
 stop the headless owner when it closes.
 
 The [Tailscale 1.102.4 proxy source](https://github.com/tailscale/tailscale/blob/v1.102.4/ipn/ipnlocal/serve.go)
@@ -259,7 +259,7 @@ gateway and protected Controller store. Runtime gates remain unavailable until
 the provider passes admission. E2 qualifies this assembly with the published
 Dolgorae release and permitted native fakes. E14 does not install a provider,
 create a live Controller, load launchd, expose Tailscale or qualify a supported
-device. Live, device, fault/security and deployment qualification remain E9-owned.
+device. E16-T14..T16 own live, device, fault/security and deployment qualification.
 
 ## Rebuild read candidate and schema 13
 
@@ -277,7 +277,7 @@ carriers in place. A fresh production database is refused while Gul carrier
 directories remain; restore the matching Gul backup before startup.
 
 Closed-session conversation retention is 30 days; configurable settings are
-owned by T13. After pruning, an explicit conversation or original read can
+owned by E16-T9. After pruning, an explicit conversation or original read can
 read the retained Run through Dolgorae without repopulating the expired SQLite
 cache. Closed sessions have no background provider reads. Reasoning text, protected answers and credentials are never added
 to the new cache or activity tables. Large originals are verified by length and

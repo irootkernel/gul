@@ -584,6 +584,13 @@ REQ-WRITER-004 retains its original ID and meaning and is deferred, not supersed
 
 ## 7. Current State ledger
 
+E15 and retained T1..T4/T21 are Completed for the contract/foundation scope.
+The [H2 handoff](handoffs/E15-H2.md) records the accepted package and its limits.
+Under ADR-0057, E16 owns the remaining product and live/device/fault/security/
+deployment qualification. Earlier component entries retain their accepted
+verification scope and historical E15 allocations; the bridge in Section 1.1
+and the canonical roadmap govern current ownership.
+
 E2-T0 pins the qualified published v0.1.3 artifact and matching immutable
 consumer inputs in `contract/dependency-lock.json`. Its isolated gateway check,
 regenerated release drift and admission policy establish Current State for

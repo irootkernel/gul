@@ -1087,16 +1087,16 @@ Each milestone ends with a demonstration to Master on a device.
 ### 6.1 Registered Task and scenario ownership
 
 The [canonical roadmap](../roadmap.md#e15-adopt-the-contract-and-correct-the-rebuild-foundation)
-owns lifecycle and dependencies. T1..T4 remain Completed in E15; E15-T21 and
-E16-T1..T16 remain Planned and no Task is active. Original E15-T5..T20 rows stay
-Historical/Retired with unchanged registry presence. The scope mapping below
+owns lifecycle and dependencies. E15 and its retained T1..T4 and T21 are
+Completed; E16-T1..T16 remain Planned and no Task is active. Original E15-T5..T20
+rows stay Historical/Retired with unchanged registry presence. The scope mapping below
 retains their previous allocations. Post-release labels refer to v0.1.3 and do
 not require v0.1.4 publication before candidate qualification.
 
 TASK-068's completed Phase 1 package is E15's external entry. E15-T21 and
-foundation closeout produce the finished Phase 2 acknowledgement; TASK-069 then
-runs in Phase 3. E16 waits for E15 closeout, Gate A and the complete fixed provider
-candidate, including TASK-087. Provider references below identify scenario/
+foundation closeout provide the completed [Phase 2 acknowledgement](../handoffs/E15-H2.md);
+TASK-069 consumes it in Phase 3. E16 waits for E15 closeout, Gate A and the
+complete fixed provider candidate, including TASK-087. Provider references below identify scenario/
 capability authorities already supplied by that handoff, not routine future
 waits. Gate B is internal early validation; Gates C/D never gate E16 completion.
 

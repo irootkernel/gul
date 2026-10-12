@@ -1273,12 +1273,13 @@ The serial command facade is `toolchain-check`, `generate-contract`, `contract-c
 
 ## 19. Current snapshot
 
-**E15 execution (amended 2026-10-10):** E15 is `In Progress`; E15-T1 is `Completed`,
-E15-T2..T4 are `Completed`; no Task is active, and E15-T5..T21 remain Planned.
-Master stopped execution after the T4 completion commit.
-The approved documentation amendment registers T21 before T5 and changes the
-required provider/release target only. The checked package, corrections and
-native harness are not implemented by this amendment.
+**E15 execution (closed 2026-10-12):** E15 and its retained Tasks T1..T4 and
+T21 are `Completed`; no Task is active. Original E15-T5..T20 are Historical/Retired
+and map to Planned E16-T1..T16. T21 adopts the checked H1 package and corrects
+the foundation with scoped fixture evidence. The [H2 handoff](handoffs/E15-H2.md)
+returns the accepted result to TASK-069; Gate A and the complete Phase 3 provider
+candidate remain E16 entry requirements. The shared dossier and lifecycle
+authorities remain in place for E16.
 E9 is Retired. M0.1 registers the
 rebuild and synchronizes authorities. T1 adds paired backup and Gul-only scratch
 restoration; legacy preservation and the provider-disabled installed-data drill
@@ -1317,7 +1318,7 @@ and focused checks pass. Three-reviewer confirmation resolves the final wake-los
 boundary after last-view removal or expiry; all six criteria are met, including
 unchanged criteria carried from the third whole-unit review. The exact Task
 completion projection is accepted under the Epic delegation. Mutations, full
-cards, live installation and provider or device qualification remain later E15 work. Earlier records below remain
+cards, live installation and provider or device qualification belong to E16. Earlier records below remain
 scoped evidence for the legacy application.
 
 
@@ -1327,7 +1328,11 @@ scoped evidence for the legacy application.
 
 **Maturity:** delivery-independent Go core, shared React bundle, authenticated Gul API mounted by the E8-T3 host, typed provider ports and explicit scenario harness, host-opened Gul SQLite repositories with fake-scoped runtime attachment, local presentation and passive session reads, and a Wails shell foundation. E4 adds typed observation, Interaction cards, action eligibility and bounded history/result/artifact reads. E5 adds whole-session close, reconnect convergence and operation-specific recovery against fakes. E6 adds verified-root local FileService inspection, bounded previews, refresh, watcher and Git review through component-tested typed APIs mounted by E8-T3. E7-T1 adds three responsive panes, workspace/session navigation and read-only FileService presentation through injected typed clients. E7-T2 adds provider-projected activity, prioritized Interaction cards, conversation and accepted-user Prompt History, and guarded whole-session close to that injected-client view. E7-T3 adds composition-safe input and keyboard focus behavior to the same component scope. E8-T1 adds isolated local account setup, bounded password hashing and the injected first-run form. E8-T2 adds protected session routes and the checked auth entry within isolated delivery scope. E8-T3 accepts the shared authenticated host, verified native attachment, isolated deployment fixtures and installed PWA delivery. E14-T1 adds checked adapter assembly and real authenticated browser/native acceptance with explicit fakes. E2-T1 supplies published gateway/ordinary-host transport qualification. E2-T2 implements protected local Controller files, public-only SQLite credential metadata, per-call generated-RPC validation and provider-verified atomic adoption with checked dependent projections. E2-T3 accepts ordinary authenticated host session actions against the same published provider with permitted native fakes, including separate Primary Interrupt and retained reads after confirmed Close and host restart. E15 retains live/device/fault/security/deployment qualification.
 
-Component entries below retain the implementation and verification scope accepted when each task completed. The roadmap point and current production boundaries in Sections 19.3–19.5 describe the latest accepted state; earlier E2 qualification limits do not describe pending work after E2 closeout.
+The E2 snapshot and component entries below retain the implementation and
+verification scope accepted when each task completed. Their E15 qualification
+allocations are historical; ADR-0057 assigns current product qualification to
+E16. Sections 19.3–19.5 describe the accepted production boundaries. Earlier E2
+qualification limits do not describe pending work after E2 closeout.
 
 ### 19.1 Implemented components
 
