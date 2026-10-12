@@ -56,6 +56,8 @@ with tempfile.TemporaryDirectory(prefix="gul-t4-read-", dir=temporary_root()) as
               await page.getByRole('searchbox', {name:'세션 검색'}).fill('한글');
               await page.getByRole('link', {name:/한글 읽기 세션/}).click();
               await page.getByText('검증된 답변', {exact:true}).waitFor();
+              await page.getByText('모드 확인 필요', {exact:true}).waitFor();
+              if (await page.getByText('첫 메시지에서 선택', {exact:true}).count()) throw Error('Unknown creation mode changed meaning');
               if (await page.getByRole('heading', {name:'한글 읽기 세션', exact:true}).evaluate(node => getComputedStyle(node).fontSize) !== '24px') throw Error('Production CSS overrides read title');
               const timeline = page.locator('#read-timeline');
               if (!await timeline.evaluate(node => node.scrollHeight-node.scrollTop-node.clientHeight < 100)) throw Error('Timeline did not anchor to latest');

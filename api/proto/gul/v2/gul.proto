@@ -33,6 +33,8 @@ enum SessionMode {
   SESSION_MODE_ASK_ON_FIRST_SEND = 1;
   SESSION_MODE_READ_ONLY = 2;
   SESSION_MODE_CAN_EDIT = 3;
+  // The immutable creation choice has no trusted provenance.
+  SESSION_MODE_UNKNOWN = 4;
 }
 enum SessionState {
   SESSION_STATE_UNSPECIFIED = 0;

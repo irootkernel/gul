@@ -5,7 +5,7 @@ import "../src/styles.css";
 import {ReadApp} from "../src/read-app";
 import type {ReadClients} from "../src/read-clients";
 
-const session = create(SessionSummarySchema, {sessionId: "session-one", workspaceId: "workspace", name: "한글 읽기 세션", mode: SessionMode.READ_ONLY, state: SessionState.NEEDS_ATTENTION, health: Health.READY, preview: "대화와 이전 메시지를 확인해 주세요", pendingApprovals: 1});
+const session = create(SessionSummarySchema, {sessionId: "session-one", workspaceId: "workspace", name: "한글 읽기 세션", mode: SessionMode.UNKNOWN, state: SessionState.NEEDS_ATTENTION, health: Health.READY, preview: "대화와 이전 메시지를 확인해 주세요", pendingApprovals: 1});
 const messages = Array.from({length: 150}, (_, index) => ({cursor: String(index + 1), turnId: `turn-${index}`, kind: index % 2 ? ConversationKind.ASSISTANT : ConversationKind.USER, text: index === 149 ? '# 검증된 답변\n\n<script>window.readPwned=1</script>\n\n[unsafe](javascript:alert(1))\n\n```js\nconst answer = 42;\n```' : `메시지 ${index + 1}\n한글 대화입니다.\n스크롤 위치를 보존합니다.`, occurredAt: {seconds: BigInt(index + 1)}}));
 let sequence = 0n;
 let emit: (() => void) | undefined;

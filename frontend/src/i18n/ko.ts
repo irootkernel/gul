@@ -5,6 +5,7 @@ export const modeCopy = {
   [SessionMode.ASK_ON_FIRST_SEND]: "첫 메시지에서 선택",
   [SessionMode.READ_ONLY]: "읽기 전용",
   [SessionMode.CAN_EDIT]: "파일 수정 가능",
+  [SessionMode.UNKNOWN]: "모드 확인 필요",
 } satisfies Record<SessionMode, string>;
 export const stateCopy = {
   [SessionState.UNSPECIFIED]: "상태 확인 필요",

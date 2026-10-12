@@ -50,7 +50,7 @@ func readError(err error) error {
 	return out
 }
 func summary(s engine.Summary) *gulv2.SessionSummary {
-	mode := gulv2.SessionMode_SESSION_MODE_ASK_ON_FIRST_SEND
+	mode := gulv2.SessionMode_SESSION_MODE_UNKNOWN
 	switch s.Mode {
 	case "read_only":
 		mode = gulv2.SessionMode_SESSION_MODE_READ_ONLY

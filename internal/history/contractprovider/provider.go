@@ -8,6 +8,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"connectrpc.com/connect"
+
 	publicv1 "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v1"
 	"github.com/rootkernel/gul/internal/history"
 	"github.com/rootkernel/gul/internal/observation"
@@ -197,12 +199,31 @@ func (p *Provider) Timeline(ctx context.Context, b history.Bound, after string, 
 	if err := ctx.Err(); err != nil {
 		return history.Timeline{}, err
 	}
-	v, err := p.port.ListRunTimelineItems(ctx, &publicv1.ListRunTimelineItemsRequest{Run: ref(b), Controller: carrier(b), AfterCursor: after, Limit: limit, TimelineVersion: 1})
-	if err != nil {
-		return history.Timeline{}, failure(ctx)
-	}
-	if v == nil || !known(v.ProtoReflect()) || len(v.Items) > int(limit) || proto.Size(v) > 4<<20 || !stamp(v.Stamp).Valid() || v.CapturedHeadCursor != v.Stamp.CapturedHeadCursor {
-		return history.Timeline{}, history.ErrBlocked
+	var v *publicv1.ListRunTimelineItemsResponse
+	for {
+		if err := ctx.Err(); err != nil {
+			return history.Timeline{}, err
+		}
+		var err error
+		v, err = p.port.ListRunTimelineItems(ctx, &publicv1.ListRunTimelineItemsRequest{Run: ref(b), Controller: carrier(b), AfterCursor: after, Limit: limit, TimelineVersion: 1})
+		if err != nil {
+			if connect.CodeOf(err) != connect.CodeResourceExhausted || limit == 1 {
+				return history.Timeline{}, failure(ctx)
+			}
+		} else {
+			if v == nil || !known(v.ProtoReflect()) || len(v.Items) > int(limit) || !stamp(v.Stamp).Valid() || v.CapturedHeadCursor != v.Stamp.CapturedHeadCursor {
+				return history.Timeline{}, history.ErrBlocked
+			}
+			if proto.Size(v) <= 4<<20 {
+				break
+			}
+			if limit == 1 {
+				return history.Timeline{}, history.ErrLimit
+			}
+		}
+		// Frozen v1 pages have only an item limit, not a producer byte budget.
+		// Retry the same cursor within the caller's deadline, down to one item.
+		limit = max(1, limit/2)
 	}
 	out := history.Timeline{Head: v.CapturedHeadCursor, Next: v.GetNextAfterCursor(), Stamp: stamp(v.Stamp)}
 	last := observation.Cursor(after)

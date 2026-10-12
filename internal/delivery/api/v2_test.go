@@ -82,6 +82,37 @@ func TestV2ReadsUseAuthenticatedSubjectAndCSRFAndBoundedPages(t *testing.T) {
 		t.Fatal(original, err)
 	}
 }
+
+func TestV2ReadsKeepCreationChoiceIndependentOfObservedAccess(t *testing.T) {
+	for _, creation := range []struct {
+		mode string
+		want gulv2.SessionMode
+	}{{"unknown", gulv2.SessionMode_SESSION_MODE_UNKNOWN}, {"read_only", gulv2.SessionMode_SESSION_MODE_READ_ONLY}, {"can_edit", gulv2.SessionMode_SESSION_MODE_CAN_EDIT}} {
+		t.Run(creation.mode, func(t *testing.T) {
+			f, _ := readFixture(t)
+			if creation.mode != "unknown" {
+				if err := f.store.Engine().RecordCreationMode(t.Context(), "owner", "v2-session", creation.mode); err != nil {
+					t.Fatal(err)
+				}
+			}
+			token, csrf := loginFixture(t, f, "")
+			client := gulv2connect.NewSessionServiceClient(f.server.Client(), f.server.URL)
+			for _, observed := range []string{"can_edit", "read_only", "unknown"} {
+				if err := f.store.Engine().Commit(t.Context(), "owner", "v2-session", engine.Batch{Snapshot: provider.Snapshot{Mode: observed, EffectiveAccess: observed, At: time.Now().UTC()}, Health: "READY", TimelineCursor: "2", EventCursor: "2"}); err != nil {
+					t.Fatal(err)
+				}
+				listed, err := client.ListSessions(t.Context(), authHeaders(f, &gulv2.ListSessionsRequest{}, token, csrf))
+				if err != nil || len(listed.Msg.Sessions) != 1 || listed.Msg.Sessions[0].Mode != creation.want || listed.Msg.Sessions[0].EffectiveAccess != observed {
+					t.Fatal("list changed immutable creation choice", listed, err)
+				}
+				opened, err := client.GetSession(t.Context(), authHeaders(f, &gulv2.GetSessionRequest{SessionId: "v2-session"}, token, csrf))
+				if err != nil || opened.Msg.Session.Mode != creation.want || opened.Msg.Session.EffectiveAccess != observed {
+					t.Fatal("get changed immutable creation choice", opened, err)
+				}
+			}
+		})
+	}
+}
 func TestV2AuthAliasAndRevocationCancelIdleWatch(t *testing.T) {
 	f, e := readFixture(t)
 	authClient := gulv2connect.NewAuthServiceClient(f.server.Client(), f.server.URL)

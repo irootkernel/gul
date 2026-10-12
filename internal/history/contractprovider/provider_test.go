@@ -5,9 +5,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"connectrpc.com/connect"
 
 	publicv1 "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v1"
 	"github.com/rootkernel/gul/internal/history"
@@ -112,6 +116,100 @@ func TestRequiredCapabilityAndProviderLocalBounds(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
+	}
+}
+
+type largeTimelinePort struct {
+	*wirePort
+	limits []uint32
+	cancel context.CancelFunc
+}
+
+func (p *largeTimelinePort) ListRunTimelineItems(_ context.Context, r *publicv1.ListRunTimelineItemsRequest) (*publicv1.ListRunTimelineItemsResponse, error) {
+	p.limits = append(p.limits, r.Limit)
+	v := proto.Clone(p.timeline).(*publicv1.ListRunTimelineItemsResponse)
+	v.Items = nil
+	after, _ := strconv.ParseUint(r.AfterCursor, 10, 64)
+	for _, item := range p.timeline.Items {
+		cursor, _ := strconv.ParseUint(item.Cursor, 10, 64)
+		if cursor <= after {
+			continue
+		}
+		if len(v.Items) == int(r.Limit) {
+			v.NextAfterCursor = ptr(v.Items[len(v.Items)-1].Cursor)
+			break
+		}
+		v.Items = append(v.Items, item)
+	}
+	if p.cancel != nil {
+		p.cancel()
+	}
+	if proto.Size(v) > 8<<20 {
+		return nil, connect.NewError(connect.CodeResourceExhausted, errors.New("receive ceiling"))
+	}
+	return v, nil
+}
+
+func TestFrozenV1LargeTimelineMakesBoundedCompleteProgress(t *testing.T) {
+	for _, count := range []int{5, 12} {
+		t.Run(strconv.Itoa(count), func(t *testing.T) {
+			p, w, b := fixture(t)
+			body := strings.Repeat("x", 1<<20)
+			w.timeline.Items = nil
+			w.timeline.CapturedHeadCursor = strconv.Itoa(count + 1)
+			w.timeline.Stamp.CapturedHeadCursor = w.timeline.CapturedHeadCursor
+			w.timeline.Stamp.RunStateRevision = uint64(count + 1)
+			for n := 1; n <= count; n++ {
+				w.timeline.Items = append(w.timeline.Items, &publicv1.TimelineItem{RunId: b.Binding.RunID, TurnId: fmt.Sprintf("turn-%d", n), Cursor: strconv.Itoa(n + 1), Type: publicv1.TimelineItemType_TIMELINE_ITEM_TYPE_ASSISTANT_RESPONSE_FINAL, Status: ptr(publicv1.TimelineItemStatus_TIMELINE_ITEM_STATUS_FINAL), OccurredAt: timestamppb.New(time.Unix(int64(n), 0)), Content: &publicv1.TimelineItem_InlineText{InlineText: body}})
+			}
+			wire := &largeTimelinePort{wirePort: w}
+			p.port = wire
+			after := "0"
+			seen := 0
+			for pages := 0; ; pages++ {
+				if pages > count {
+					t.Fatal("timeline failed to progress")
+				}
+				start := len(wire.limits)
+				page, err := p.Timeline(t.Context(), b, after, 100)
+				if err != nil || len(wire.limits)-start > 7 {
+					t.Fatal("unbounded or failed page", wire.limits, err)
+				}
+				for _, item := range page.Items {
+					seen++
+					if item.Cursor != strconv.Itoa(seen+1) || item.Content.Inline == nil || *item.Content.Inline != body {
+						t.Fatal("history was skipped, truncated or duplicated", item.Cursor)
+					}
+				}
+				if page.Next == "" {
+					break
+				}
+				if page.Next == after {
+					t.Fatal("checkpoint did not advance")
+				}
+				after = page.Next
+			}
+			if seen != count || wire.limits[0] != 100 || len(wire.limits) <= 1 {
+				t.Fatal("incomplete adaptive paging", seen, wire.limits)
+			}
+		})
+	}
+}
+
+func TestFrozenV1PageReductionRetainsDeadlineAndSingleItemBound(t *testing.T) {
+	p, w, b := fixture(t)
+	w.timeline.Items[0].Content = &publicv1.TimelineItem_InlineText{InlineText: strings.Repeat("x", 5<<20)}
+	wire := &largeTimelinePort{wirePort: w}
+	p.port = wire
+	if _, err := p.Timeline(t.Context(), b, "0", 100); !errors.Is(err, history.ErrLimit) || len(wire.limits) != 7 || wire.limits[6] != 1 {
+		t.Fatal("single oversized item bypassed bound", wire.limits, err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	wire.limits = nil
+	wire.cancel = cancel
+	if _, err := p.Timeline(ctx, b, "0", 100); !errors.Is(err, context.Canceled) || len(wire.limits) != 1 {
+		t.Fatal("reduction outlived caller", wire.limits, err)
 	}
 }
 func TestVerifiedArtifactChunksAndCorruptionNeverExposePartialBytes(t *testing.T) {

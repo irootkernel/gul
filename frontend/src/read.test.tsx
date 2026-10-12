@@ -1,11 +1,20 @@
 import {expect, test} from "bun:test";
 import {create} from "@bufbuild/protobuf";
 import {renderToStaticMarkup} from "react-dom/server";
-import {ConversationKind, DeltaKind, ListConversationResponseSchema, WatchResponseSchema} from "../../api/generated/ts/gul/v2/gul_pb";
+import {ConversationKind, DeltaKind, Health, ListConversationResponseSchema, SessionMode, SessionState, SessionSummarySchema, WatchResponseSchema} from "../../api/generated/ts/gul/v2/gul_pb";
 import {ReadMarkdown} from "./read-markdown";
 import {readRoute} from "./read-router";
 import {reduceDelta, type StreamState} from "./read-stream";
-import {validateConversation} from "./read-clients";
+import {validateConversation, validateSummary} from "./read-clients";
+import {modeCopy} from "./i18n/ko";
+
+test("unknown creation choice stays readable without accepting invalid modes", () => {
+  const session = create(SessionSummarySchema, {sessionId: "legacy", workspaceId: "workspace", name: "기존 세션", mode: SessionMode.UNKNOWN, state: SessionState.IDLE, health: Health.READY});
+  expect(validateSummary(session)).toBe(session);
+  expect(modeCopy[session.mode]).toBe("모드 확인 필요");
+  for (const mode of [SessionMode.READ_ONLY, SessionMode.CAN_EDIT, SessionMode.ASK_ON_FIRST_SEND]) expect(validateSummary({...session, mode}).mode).toBe(mode);
+  for (const mode of [SessionMode.UNSPECIFIED, 99 as SessionMode]) expect(() => validateSummary({...session, mode})).toThrow();
+});
 
 test("Markdown keeps raw HTML, images and unsafe links inert", () => {
   const html = renderToStaticMarkup(<ReadMarkdown text={'# 한글\n\n<script>window.secret=1</script>\n\n![private](https://invalid/image)\n\n[unsafe](javascript:alert(1))\n\n```js\nconst value = "safe";\n```'} />);

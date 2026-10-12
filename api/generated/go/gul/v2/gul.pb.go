@@ -30,6 +30,8 @@ const (
 	SessionMode_SESSION_MODE_ASK_ON_FIRST_SEND SessionMode = 1
 	SessionMode_SESSION_MODE_READ_ONLY         SessionMode = 2
 	SessionMode_SESSION_MODE_CAN_EDIT          SessionMode = 3
+	// The immutable creation choice has no trusted provenance.
+	SessionMode_SESSION_MODE_UNKNOWN SessionMode = 4
 )
 
 // Enum value maps for SessionMode.
@@ -39,12 +41,14 @@ var (
 		1: "SESSION_MODE_ASK_ON_FIRST_SEND",
 		2: "SESSION_MODE_READ_ONLY",
 		3: "SESSION_MODE_CAN_EDIT",
+		4: "SESSION_MODE_UNKNOWN",
 	}
 	SessionMode_value = map[string]int32{
 		"SESSION_MODE_UNSPECIFIED":       0,
 		"SESSION_MODE_ASK_ON_FIRST_SEND": 1,
 		"SESSION_MODE_READ_ONLY":         2,
 		"SESSION_MODE_CAN_EDIT":          3,
+		"SESSION_MODE_UNKNOWN":           4,
 	}
 )
 
@@ -1505,12 +1509,13 @@ const file_gul_v2_gul_proto_rawDesc = "" +
 	"\vsession_ids\x18\x02 \x03(\tR\n" +
 	"sessionIds\x12\x18\n" +
 	"\avisible\x18\x03 \x01(\bR\avisible\"\x0f\n" +
-	"\rFocusResponse*\x86\x01\n" +
+	"\rFocusResponse*\xa0\x01\n" +
 	"\vSessionMode\x12\x1c\n" +
 	"\x18SESSION_MODE_UNSPECIFIED\x10\x00\x12\"\n" +
 	"\x1eSESSION_MODE_ASK_ON_FIRST_SEND\x10\x01\x12\x1a\n" +
 	"\x16SESSION_MODE_READ_ONLY\x10\x02\x12\x19\n" +
-	"\x15SESSION_MODE_CAN_EDIT\x10\x03*\x9c\x01\n" +
+	"\x15SESSION_MODE_CAN_EDIT\x10\x03\x12\x18\n" +
+	"\x14SESSION_MODE_UNKNOWN\x10\x04*\x9c\x01\n" +
 	"\fSessionState\x12\x1d\n" +
 	"\x19SESSION_STATE_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12SESSION_STATE_IDLE\x10\x01\x12\x18\n" +

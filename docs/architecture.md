@@ -1861,6 +1861,9 @@ Run/cards/history resync. Aggregate refresh has a ten-second cadence. History
 uses separate five-second page budgets and ten-second retry spacing, with one
 atomic page/checkpoint commit and an opaque token separate from delivered events.
 History-only commits cannot overwrite snapshot authority or the event cursor.
+Frozen v1 history reads reduce the requested item count at the same cursor when
+the encoded page exceeds 4 MiB or the receive ceiling, within the caller's original
+deadline. A single oversized item remains unavailable.
 
 The qualified v1 read adapter settles staged image inputs from checked Run
 snapshots. Idle releases only inputs accepted before the observation began;
@@ -1869,7 +1872,8 @@ host. Unknown submissions remain staged while idle.
 
 Migration 14 appends `session_foundation` and indexed latest-content/activity
 lookups without rewriting migration 13. Immutable creation choice remains unknown
-without trusted provenance; requested/effective access and SETTLING attention are
+without trusted provenance. The browser read API preserves this state as `UNKNOWN`,
+displayed as "모드 확인 필요". Requested/effective access and SETTLING attention are
 observations. Direct Get binds subject and session in SQL; previews are bounded
 there to 200 Unicode code points. The stream allocator uses six joined watch
 leases with foreground preemption, peer rotation and visible overflow freshness.
