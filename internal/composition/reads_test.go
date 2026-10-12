@@ -1,6 +1,7 @@
 package composition
 
 import (
+	"bytes"
 	"connectrpc.com/connect"
 	"context"
 	"errors"
@@ -8,6 +9,8 @@ import (
 	gulv1 "github.com/rootkernel/gul/api/generated/go/gul/v1"
 	"github.com/rootkernel/gul/api/generated/go/gul/v1/gulv1connect"
 	"github.com/rootkernel/gul/internal/app"
+	"image"
+	"image/png"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -132,8 +135,8 @@ func TestRetainedV1CheckedActionsFollowCommittedEngineLifecycle(t *testing.T) {
 	if err = os.Chmod(root, 0700); err != nil {
 		t.Fatal(err)
 	}
-	home, work := filepath.Join(root, "home"), filepath.Join(root, "workspace")
-	for _, dir := range []string{home, work} {
+	home, work, inputs := filepath.Join(root, "home"), filepath.Join(root, "workspace"), filepath.Join(root, "inputs")
+	for _, dir := range []string{home, work, inputs} {
 		if err = os.Mkdir(dir, 0700); err != nil {
 			t.Fatal(err)
 		}
@@ -169,7 +172,8 @@ func TestRetainedV1CheckedActionsFollowCommittedEngineLifecycle(t *testing.T) {
 	if err = source.RegisterController(scenario.ControllerSpec{ID: carrier.ControllerID, Generation: 1, CarrierPath: carrier.AbsolutePath, OrchestrationLaunch: true, PolicyName: "preprovisioned"}); err != nil {
 		t.Fatal(err)
 	}
-	r, err := NewQualified(store, Config{Port: source, Carriers: carriers, Roots: []string{work}}, caps)
+	config := Config{Port: source, Carriers: carriers, Roots: []string{work}, InputRoot: inputs}
+	r, err := NewQualified(store, config, caps)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -335,12 +339,46 @@ func TestRetainedV1CheckedActionsFollowCommittedEngineLifecycle(t *testing.T) {
 	if err = r.Reads.Focus(t.Context(), subject, "fixture-tab", nil, false); err != nil {
 		t.Fatal(err)
 	}
+	var picture bytes.Buffer
+	if err = png.Encode(&picture, image.NewRGBA(image.Rect(0, 0, 2, 2))); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(work, "picture.png"), picture.Bytes(), 0600); err != nil {
+		t.Fatal(err)
+	}
+	images := []*gulv1.SubmitImage{{WorkspaceId: w.ID, RelativePath: "picture.png", Detail: "auto"}}
+	waitInputs := func(count int) {
+		t.Helper()
+		deadline := time.Now().Add(3 * time.Second)
+		for time.Now().Before(deadline) {
+			entries, e := os.ReadDir(inputs)
+			if e == nil && len(entries) == count {
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		t.Fatalf("input staging directories never settled to %d", count)
+	}
+	// Exercise more than the global staging capacity through the running host.
+	for n := 0; n < 17; n++ {
+		out, e := features.Direct.Submit(t.Context(), connect.NewRequest(&gulv1.SubmitRequest{SessionId: first.ID, AttemptId: uuid.NewString(), Text: "image fixture", WriteIntent: gulv1.ActionWriteIntent_ACTION_WRITE_INTENT_READ, Images: images}))
+		if e != nil || out.Msg.Outcome != gulv1.SubmitOutcome_SUBMIT_OUTCOME_ACCEPTED {
+			t.Fatal("image submit", n, out, e)
+		}
+		waitState(true, 0)
+		waitInputs(1)
+		if err = source.CompleteTurn(first.RunID, publicv1.TurnStatus_TURN_STATUS_COMPLETED); err != nil {
+			t.Fatal(err)
+		}
+		waitState(false, 0)
+		waitInputs(0)
+	}
 	time.Sleep(300 * time.Millisecond)
 	beforeSubmits := source.submits.Load()
 	if err = source.FaultNext("SubmitTurn", scenario.AfterCommit, connect.NewError(connect.CodeUnavailable, errors.New("fixture lost response"))); err != nil {
 		t.Fatal(err)
 	}
-	unknown, err := features.Direct.Submit(t.Context(), connect.NewRequest(&gulv1.SubmitRequest{SessionId: first.ID, AttemptId: uuid.NewString(), Text: "retained unknown fixture", WriteIntent: gulv1.ActionWriteIntent_ACTION_WRITE_INTENT_READ}))
+	unknown, err := features.Direct.Submit(t.Context(), connect.NewRequest(&gulv1.SubmitRequest{SessionId: first.ID, AttemptId: uuid.NewString(), Text: "retained unknown fixture", WriteIntent: gulv1.ActionWriteIntent_ACTION_WRITE_INTENT_READ, Images: images}))
 	if err != nil || unknown.Msg.Outcome != gulv1.SubmitOutcome_SUBMIT_OUTCOME_UNKNOWN {
 		t.Fatal("fixture unknown submit", unknown, err)
 	}
@@ -348,4 +386,32 @@ func TestRetainedV1CheckedActionsFollowCommittedEngineLifecycle(t *testing.T) {
 	if source.submits.Load() != beforeSubmits+1 {
 		t.Fatal("observation wake replayed a mutation")
 	}
+	if err = source.CompleteTurn(first.RunID, publicv1.TurnStatus_TURN_STATUS_COMPLETED); err != nil {
+		t.Fatal(err)
+	}
+	waitState(false, 0)
+	waitInputs(1) // Idle cannot settle an unknown Submit outcome.
+	if err = r.Stop(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	ref := &publicv1.RunRef{Workspace: &publicv1.WorkspaceRef{AbsolutePath: work, ExpectedWorkspaceId: w.ProviderID}, RunId: first.RunID}
+	current, err := source.GetRun(t.Context(), &publicv1.GetRunRequest{Run: ref})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = source.CloseRun(t.Context(), &publicv1.CloseRunRequest{Run: ref, Controller: &publicv1.ControllerCarrierRef{AbsoluteFilePath: carrier.AbsolutePath, ExpectedControllerId: carrier.ControllerID, ExpectedControllerGeneration: 1}, ExpectedStateRevision: current.Run.StateRevision})
+	if connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Fatal("expected pending close", err)
+	}
+	if err = source.SetCloseProgress(first.RunID, publicv1.SessionCloseProgress_SESSION_CLOSE_PROGRESS_COMPLETED); err != nil {
+		t.Fatal(err)
+	}
+	r, err = NewQualified(store, config, caps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = r.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	waitInputs(0) // Checked closure also settles the prior host's files.
 }

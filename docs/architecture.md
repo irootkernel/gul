@@ -1862,6 +1862,11 @@ uses separate five-second page budgets and ten-second retry spacing, with one
 atomic page/checkpoint commit and an opaque token separate from delivered events.
 History-only commits cannot overwrite snapshot authority or the event cursor.
 
+The qualified v1 read adapter settles staged image inputs from checked Run
+snapshots. Idle releases only inputs accepted before the observation began;
+confirmed closure or start failure also clears inputs retained by an earlier
+host. Unknown submissions remain staged while idle.
+
 Migration 14 appends `session_foundation` and indexed latest-content/activity
 lookups without rewriting migration 13. Immutable creation choice remains unknown
 without trusted provenance; requested/effective access and SETTLING attention are

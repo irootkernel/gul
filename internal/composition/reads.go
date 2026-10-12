@@ -7,12 +7,33 @@ import (
 	"github.com/rootkernel/gul/internal/action"
 	actionprovider "github.com/rootkernel/gul/internal/action/contractprovider"
 	"github.com/rootkernel/gul/internal/engine"
+	"github.com/rootkernel/gul/internal/files"
 	"github.com/rootkernel/gul/internal/provider"
 	"github.com/rootkernel/gul/internal/reconnect"
 	"github.com/rootkernel/gul/internal/session"
 )
 
 type readAuthority struct{ runtime *Runtime }
+
+// Keep retained input cleanup on the single engine's checked observations.
+type retainedReadProvider struct {
+	*provider.Adapter
+	images *files.SubmitImages
+}
+
+func (p retainedReadProvider) Snapshot(ctx context.Context, b provider.Bound) (provider.Snapshot, error) {
+	observedAfter := time.Now()
+	s, err := p.Adapter.Snapshot(ctx, b)
+	if err != nil {
+		return s, err
+	}
+	if s.Closed || s.Lifecycle == "RUN_LIFECYCLE_START_FAILED" {
+		p.images.ReleaseRun(b.Binding.RunID, true, observedAfter)
+	} else if s.Lifecycle == "RUN_LIFECYCLE_IDLE" && !s.Active {
+		p.images.ReleaseRun(b.Binding.RunID, false, observedAfter)
+	}
+	return s, nil
+}
 
 func (a readAuthority) Resolve(ctx context.Context, b session.Binding) (provider.Bound, error) {
 	// Revalidate local filesystem ownership and resolve the carrier in memory.

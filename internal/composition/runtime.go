@@ -165,7 +165,7 @@ func NewQualified(store *storage.Store, c Config, caps *publicv1.GetCapabilities
 	if err != nil {
 		return nil, err
 	}
-	r.Reads = engine.New(store.Engine(), readProvider, readAuthority{r}, r.Ready)
+	r.Reads = engine.New(store.Engine(), retainedReadProvider{readProvider, r.inputImages}, readAuthority{r}, r.Ready)
 	return r, nil
 }
 
