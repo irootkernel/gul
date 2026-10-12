@@ -478,3 +478,31 @@ requalification. Explicitly amend the sequence when a defect blocks acceptance;
 never silently interleave Epics or mark unmet work complete. Keep durable packages
 under the tracked promoted-evidence policy and preserve them across consolidation.
 This amendment runs none of the planned runtime checks or release operations.
+
+## E15-T21 H1 and foundation correction checks
+
+`make generate-contract` and `make contract-check` validate all 154 pinned H1
+artifacts and 23 frozen v1 artifacts, reproduce local Go/gRPC/Connect/TypeScript
+outputs and check producer digest vectors. Contract Go tests decode and round-trip
+the 94 positive wire fixtures, five refusal fixtures and all 28 new-method
+request/response/material-error cases, together with original-key lookup and
+typed effect helpers. H1 is contract-only evidence.
+
+Focused foundation verification uses:
+
+```sh
+go test -race ./internal/provider ./internal/engine ./internal/storage ./internal/history/contractprovider ./internal/delivery/api ./internal/controller ./internal/host ./internal/composition ./internal/delivery/web
+```
+
+This includes advisory heartbeats, independent history degradation/page commits,
+selective usage refresh, mutation method/attempt effects, full-pool preemption,
+fair lease rotation, direct subject-bounded Unicode previews, safe activity and
+v12/v13 upgrades with unchanged migration-13 digests and Gul-only rollback images.
+Run the required serial `make test` after generation. These checks use fixtures,
+not real gateway/account/device or soak qualification. E16-T3 still owns opt-in
+`make test-live`; E16-T14/T15/T16 and the H3/H4 gates retain actual-runtime scope.
+
+After the validated E15 commit, `python3 scripts/export-e15-h2.py --output <path>`
+exports a bounded native identity. `--verify <path>` recomputes the exact committed
+Git archive SHA-256, H1 inputs and handoff/generation checksums. The exporter does
+not infer review approval, user acceptance or production runtime availability.

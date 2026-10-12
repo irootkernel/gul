@@ -17,7 +17,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const schemaVersion = 13
+const schemaVersion = 14
 
 var ErrSchemaDrift = errors.New("Gul SQLite schema drift")
 
@@ -281,6 +281,8 @@ func migrationStatements(version int) []string {
 		return interruptStatements
 	case 13:
 		return engineStatements
+	case 14:
+		return foundationStatements
 	default:
 		return nil
 	}
@@ -305,7 +307,7 @@ func verifySchemaAt(ctx context.Context, conn *sql.Conn, versionLimit int) error
 		if err := rows.Scan(&kind, &name, &statement); err != nil {
 			return err
 		}
-		if kind != "table" || expected[name] != statement {
+		if (kind != "table" && kind != "index") || expected[name] != statement {
 			return fmt.Errorf("%w: schema object %s", ErrSchemaDrift, name)
 		}
 		count++

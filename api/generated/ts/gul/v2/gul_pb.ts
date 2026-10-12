@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file gul/v2/gul.proto.
  */
 export const file_gul_v2_gul: GenFile = /*@__PURE__*/
-  fileDesc("ChBndWwvdjIvZ3VsLnByb3RvEgZndWwudjIi9gIKDlNlc3Npb25TdW1tYXJ5EhIKCnNlc3Npb25faWQYASABKAkSFAoMd29ya3NwYWNlX2lkGAIgASgJEgwKBG5hbWUYAyABKAkSIQoEbW9kZRgEIAEoDjITLmd1bC52Mi5TZXNzaW9uTW9kZRIjCgVzdGF0ZRgFIAEoDjIULmd1bC52Mi5TZXNzaW9uU3RhdGUSHgoGaGVhbHRoGAYgASgOMg4uZ3VsLnYyLkhlYWx0aBIxCg1sYXN0X2FjdGl2aXR5GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIZChFwZW5kaW5nX2FwcHJvdmFscxgIIAEoDRIPCgdwcmV2aWV3GAkgASgJEg4KBnVucmVhZBgKIAEoCBIQCghmYXZvcml0ZRgLIAEoCBIQCghhcmNoaXZlZBgMIAEoCBIZChFtYW51YWxfcmVzb2x1dGlvbhgNIAEoCBIWCg5zdGF0ZV9yZXZpc2lvbhgOIAEoBCI/ChNMaXN0U2Vzc2lvbnNSZXF1ZXN0EhkKEWJlZm9yZV9zZXNzaW9uX2lkGAEgASgJEg0KBWxpbWl0GAIgASgNImAKFExpc3RTZXNzaW9uc1Jlc3BvbnNlEigKCHNlc3Npb25zGAEgAygLMhYuZ3VsLnYyLlNlc3Npb25TdW1tYXJ5Eh4KFm5leHRfYmVmb3JlX3Nlc3Npb25faWQYAiABKAkiJwoRR2V0U2Vzc2lvblJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCSJ8ChJHZXRTZXNzaW9uUmVzcG9uc2USJwoHc2Vzc2lvbhgBIAEoCzIWLmd1bC52Mi5TZXNzaW9uU3VtbWFyeRImCgVjYXJkcxgCIAMoCzIXLmd1bC52Mi5JbnRlcmFjdGlvbkNhcmQSFQoNc2VuZF9lbGlnaWJsZRgDIAEoCCJQCg9JbnRlcmFjdGlvbkNhcmQSFgoOaW50ZXJhY3Rpb25faWQYASABKAkSDAoEa2luZBgCIAEoCRIXCg9wcm90ZWN0ZWRfaW5wdXQYAyABKAgi4gEKEENvbnZlcnNhdGlvbkl0ZW0SDgoGY3Vyc29yGAEgASgJEg8KB3R1cm5faWQYAiABKAkSJgoEa2luZBgDIAEoDjIYLmd1bC52Mi5Db252ZXJzYXRpb25LaW5kEgwKBHRleHQYBCABKAkSFAoMaGFzX29yaWdpbmFsGAUgASgIEhcKD29yaWdpbmFsX2xlbmd0aBgGIAEoBBIXCg9vcmlnaW5hbF9zaGEyNTYYByABKAkSLwoLb2NjdXJyZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIlsKF0xpc3RDb252ZXJzYXRpb25SZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSDgoGYmVmb3JlGAIgASgJEg0KBWFmdGVyGAMgASgJEg0KBWxpbWl0GAQgASgNImIKGExpc3RDb252ZXJzYXRpb25SZXNwb25zZRInCgVpdGVtcxgBIAMoCzIYLmd1bC52Mi5Db252ZXJzYXRpb25JdGVtEg4KBmJlZm9yZRgCIAEoCRINCgVhZnRlchgDIAEoCSI5ChNSZWFkT3JpZ2luYWxSZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSDgoGY3Vyc29yGAIgASgJIkkKFFJlYWRPcmlnaW5hbFJlc3BvbnNlEgwKBGRhdGEYASABKAwSEwoLYnl0ZV9sZW5ndGgYAiABKAQSDgoGc2hhMjU2GAMgASgJIjQKDFdhdGNoUmVxdWVzdBIRCglzdHJlYW1faWQYASABKAkSEQoJYWZ0ZXJfc2VxGAIgASgEIp4BCg1XYXRjaFJlc3BvbnNlEhAKCHNlcXVlbmNlGAEgASgEEhYKDmVudGl0eV92ZXJzaW9uGAIgASgEEhIKCnNlc3Npb25faWQYAyABKAkSHwoEa2luZBgEIAEoDjIRLmd1bC52Mi5EZWx0YUtpbmQSLgoKZW1pdHRlZF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiRwoMRm9jdXNSZXF1ZXN0EhEKCXN0cmVhbV9pZBgBIAEoCRITCgtzZXNzaW9uX2lkcxgCIAMoCRIPCgd2aXNpYmxlGAMgASgIIg8KDUZvY3VzUmVzcG9uc2UqhgEKC1Nlc3Npb25Nb2RlEhwKGFNFU1NJT05fTU9ERV9VTlNQRUNJRklFRBAAEiIKHlNFU1NJT05fTU9ERV9BU0tfT05fRklSU1RfU0VORBABEhoKFlNFU1NJT05fTU9ERV9SRUFEX09OTFkQAhIZChVTRVNTSU9OX01PREVfQ0FOX0VESVQQAyqcAQoMU2Vzc2lvblN0YXRlEh0KGVNFU1NJT05fU1RBVEVfVU5TUEVDSUZJRUQQABIWChJTRVNTSU9OX1NUQVRFX0lETEUQARIYChRTRVNTSU9OX1NUQVRFX0FDVElWRRACEiEKHVNFU1NJT05fU1RBVEVfTkVFRFNfQVRURU5USU9OEAMSGAoUU0VTU0lPTl9TVEFURV9DTE9TRUQQBCpeCgZIZWFsdGgSFgoSSEVBTFRIX1VOU1BFQ0lGSUVEEAASEAoMSEVBTFRIX1JFQURZEAESEgoOSEVBTFRIX09GRkxJTkUQAhIWChJIRUFMVEhfVU5BVkFJTEFCTEUQAypyChBDb252ZXJzYXRpb25LaW5kEiEKHUNPTlZFUlNBVElPTl9LSU5EX1VOU1BFQ0lGSUVEEAASGgoWQ09OVkVSU0FUSU9OX0tJTkRfVVNFUhABEh8KG0NPTlZFUlNBVElPTl9LSU5EX0FTU0lTVEFOVBACKocCCglEZWx0YUtpbmQSGgoWREVMVEFfS0lORF9VTlNQRUNJRklFRBAAEhYKEkRFTFRBX0tJTkRfU1VNTUFSWRABEhQKEERFTFRBX0tJTkRfU1RBVEUQAhIbChdERUxUQV9LSU5EX0NPTlZFUlNBVElPThADEhcKE0RFTFRBX0tJTkRfQUNUSVZJVFkQBBIaChZERUxUQV9LSU5EX0lOVEVSQUNUSU9OEAUSFgoSREVMVEFfS0lORF9BVFRFTVBUEAYSFQoRREVMVEFfS0lORF9IRUFMVEgQBxIVChFERUxUQV9LSU5EX1JFU1lOQxAIEhgKFERFTFRBX0tJTkRfSEVBUlRCRUFUEAkyjwIKC0F1dGhTZXJ2aWNlEkwKDUZpcnN0UnVuU2V0dXASHC5ndWwudjEuRmlyc3RSdW5TZXR1cFJlcXVlc3QaHS5ndWwudjEuRmlyc3RSdW5TZXR1cFJlc3BvbnNlEjQKBUxvZ2luEhQuZ3VsLnYxLkxvZ2luUmVxdWVzdBoVLmd1bC52MS5Mb2dpblJlc3BvbnNlEjcKBkxvZ291dBIVLmd1bC52MS5Mb2dvdXRSZXF1ZXN0GhYuZ3VsLnYxLkxvZ291dFJlc3BvbnNlEkMKCkdldFNlc3Npb24SGS5ndWwudjEuR2V0U2Vzc2lvblJlcXVlc3QaGi5ndWwudjEuR2V0U2Vzc2lvblJlc3BvbnNlMqABCg5TZXNzaW9uU2VydmljZRJJCgxMaXN0U2Vzc2lvbnMSGy5ndWwudjIuTGlzdFNlc3Npb25zUmVxdWVzdBocLmd1bC52Mi5MaXN0U2Vzc2lvbnNSZXNwb25zZRJDCgpHZXRTZXNzaW9uEhkuZ3VsLnYyLkdldFNlc3Npb25SZXF1ZXN0GhouZ3VsLnYyLkdldFNlc3Npb25SZXNwb25zZTK3AQoTQ29udmVyc2F0aW9uU2VydmljZRJVChBMaXN0Q29udmVyc2F0aW9uEh8uZ3VsLnYyLkxpc3RDb252ZXJzYXRpb25SZXF1ZXN0GiAuZ3VsLnYyLkxpc3RDb252ZXJzYXRpb25SZXNwb25zZRJJCgxSZWFkT3JpZ2luYWwSGy5ndWwudjIuUmVhZE9yaWdpbmFsUmVxdWVzdBocLmd1bC52Mi5SZWFkT3JpZ2luYWxSZXNwb25zZTJ9Cg1FdmVudHNTZXJ2aWNlEjYKBVdhdGNoEhQuZ3VsLnYyLldhdGNoUmVxdWVzdBoVLmd1bC52Mi5XYXRjaFJlc3BvbnNlMAESNAoFRm9jdXMSFC5ndWwudjIuRm9jdXNSZXF1ZXN0GhUuZ3VsLnYyLkZvY3VzUmVzcG9uc2VCOVo3Z2l0aHViLmNvbS9yb290a2VybmVsL2d1bC9hcGkvZ2VuZXJhdGVkL2dvL2d1bC92MjtndWx2MmIGcHJvdG8z", [file_google_protobuf_timestamp, file_gul_v1_gul]);
+  fileDesc("ChBndWwvdjIvZ3VsLnByb3RvEgZndWwudjIi6AMKDlNlc3Npb25TdW1tYXJ5EhIKCnNlc3Npb25faWQYASABKAkSFAoMd29ya3NwYWNlX2lkGAIgASgJEgwKBG5hbWUYAyABKAkSIQoEbW9kZRgEIAEoDjITLmd1bC52Mi5TZXNzaW9uTW9kZRIjCgVzdGF0ZRgFIAEoDjIULmd1bC52Mi5TZXNzaW9uU3RhdGUSHgoGaGVhbHRoGAYgASgOMg4uZ3VsLnYyLkhlYWx0aBIxCg1sYXN0X2FjdGl2aXR5GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIZChFwZW5kaW5nX2FwcHJvdmFscxgIIAEoDRIPCgdwcmV2aWV3GAkgASgJEg4KBnVucmVhZBgKIAEoCBIQCghmYXZvcml0ZRgLIAEoCBIQCghhcmNoaXZlZBgMIAEoCBIZChFtYW51YWxfcmVzb2x1dGlvbhgNIAEoCBIWCg5zdGF0ZV9yZXZpc2lvbhgOIAEoBBIYChByZXF1ZXN0ZWRfYWNjZXNzGA8gASgJEhgKEGVmZmVjdGl2ZV9hY2Nlc3MYECABKAkSFgoOaGlzdG9yeV9zdGF0dXMYESABKAkSEQoJZnJlc2huZXNzGBIgASgJEhEKCWF0dGVudGlvbhgTIAEoCCI/ChNMaXN0U2Vzc2lvbnNSZXF1ZXN0EhkKEWJlZm9yZV9zZXNzaW9uX2lkGAEgASgJEg0KBWxpbWl0GAIgASgNImAKFExpc3RTZXNzaW9uc1Jlc3BvbnNlEigKCHNlc3Npb25zGAEgAygLMhYuZ3VsLnYyLlNlc3Npb25TdW1tYXJ5Eh4KFm5leHRfYmVmb3JlX3Nlc3Npb25faWQYAiABKAkiJwoRR2V0U2Vzc2lvblJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCSKkAQoSR2V0U2Vzc2lvblJlc3BvbnNlEicKB3Nlc3Npb24YASABKAsyFi5ndWwudjIuU2Vzc2lvblN1bW1hcnkSJgoFY2FyZHMYAiADKAsyFy5ndWwudjIuSW50ZXJhY3Rpb25DYXJkEhUKDXNlbmRfZWxpZ2libGUYAyABKAgSJgoIYWN0aXZpdHkYBCADKAsyFC5ndWwudjIuU2FmZUFjdGl2aXR5Ip0BCgxTYWZlQWN0aXZpdHkSDgoGY3Vyc29yGAEgASgJEgwKBGtpbmQYAiABKAkSFAoMc2FmZV9jb21tYW5kGAMgAygJEhgKC2V4aXRfc3RhdHVzGAQgASgFSACIAQESLwoLb2NjdXJyZWRfYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wQg4KDF9leGl0X3N0YXR1cyJQCg9JbnRlcmFjdGlvbkNhcmQSFgoOaW50ZXJhY3Rpb25faWQYASABKAkSDAoEa2luZBgCIAEoCRIXCg9wcm90ZWN0ZWRfaW5wdXQYAyABKAgi4gEKEENvbnZlcnNhdGlvbkl0ZW0SDgoGY3Vyc29yGAEgASgJEg8KB3R1cm5faWQYAiABKAkSJgoEa2luZBgDIAEoDjIYLmd1bC52Mi5Db252ZXJzYXRpb25LaW5kEgwKBHRleHQYBCABKAkSFAoMaGFzX29yaWdpbmFsGAUgASgIEhcKD29yaWdpbmFsX2xlbmd0aBgGIAEoBBIXCg9vcmlnaW5hbF9zaGEyNTYYByABKAkSLwoLb2NjdXJyZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIlsKF0xpc3RDb252ZXJzYXRpb25SZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSDgoGYmVmb3JlGAIgASgJEg0KBWFmdGVyGAMgASgJEg0KBWxpbWl0GAQgASgNImIKGExpc3RDb252ZXJzYXRpb25SZXNwb25zZRInCgVpdGVtcxgBIAMoCzIYLmd1bC52Mi5Db252ZXJzYXRpb25JdGVtEg4KBmJlZm9yZRgCIAEoCRINCgVhZnRlchgDIAEoCSI5ChNSZWFkT3JpZ2luYWxSZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSDgoGY3Vyc29yGAIgASgJIkkKFFJlYWRPcmlnaW5hbFJlc3BvbnNlEgwKBGRhdGEYASABKAwSEwoLYnl0ZV9sZW5ndGgYAiABKAQSDgoGc2hhMjU2GAMgASgJIjQKDFdhdGNoUmVxdWVzdBIRCglzdHJlYW1faWQYASABKAkSEQoJYWZ0ZXJfc2VxGAIgASgEIp4BCg1XYXRjaFJlc3BvbnNlEhAKCHNlcXVlbmNlGAEgASgEEhYKDmVudGl0eV92ZXJzaW9uGAIgASgEEhIKCnNlc3Npb25faWQYAyABKAkSHwoEa2luZBgEIAEoDjIRLmd1bC52Mi5EZWx0YUtpbmQSLgoKZW1pdHRlZF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiRwoMRm9jdXNSZXF1ZXN0EhEKCXN0cmVhbV9pZBgBIAEoCRITCgtzZXNzaW9uX2lkcxgCIAMoCRIPCgd2aXNpYmxlGAMgASgIIg8KDUZvY3VzUmVzcG9uc2UqhgEKC1Nlc3Npb25Nb2RlEhwKGFNFU1NJT05fTU9ERV9VTlNQRUNJRklFRBAAEiIKHlNFU1NJT05fTU9ERV9BU0tfT05fRklSU1RfU0VORBABEhoKFlNFU1NJT05fTU9ERV9SRUFEX09OTFkQAhIZChVTRVNTSU9OX01PREVfQ0FOX0VESVQQAyqcAQoMU2Vzc2lvblN0YXRlEh0KGVNFU1NJT05fU1RBVEVfVU5TUEVDSUZJRUQQABIWChJTRVNTSU9OX1NUQVRFX0lETEUQARIYChRTRVNTSU9OX1NUQVRFX0FDVElWRRACEiEKHVNFU1NJT05fU1RBVEVfTkVFRFNfQVRURU5USU9OEAMSGAoUU0VTU0lPTl9TVEFURV9DTE9TRUQQBCpeCgZIZWFsdGgSFgoSSEVBTFRIX1VOU1BFQ0lGSUVEEAASEAoMSEVBTFRIX1JFQURZEAESEgoOSEVBTFRIX09GRkxJTkUQAhIWChJIRUFMVEhfVU5BVkFJTEFCTEUQAypyChBDb252ZXJzYXRpb25LaW5kEiEKHUNPTlZFUlNBVElPTl9LSU5EX1VOU1BFQ0lGSUVEEAASGgoWQ09OVkVSU0FUSU9OX0tJTkRfVVNFUhABEh8KG0NPTlZFUlNBVElPTl9LSU5EX0FTU0lTVEFOVBACKocCCglEZWx0YUtpbmQSGgoWREVMVEFfS0lORF9VTlNQRUNJRklFRBAAEhYKEkRFTFRBX0tJTkRfU1VNTUFSWRABEhQKEERFTFRBX0tJTkRfU1RBVEUQAhIbChdERUxUQV9LSU5EX0NPTlZFUlNBVElPThADEhcKE0RFTFRBX0tJTkRfQUNUSVZJVFkQBBIaChZERUxUQV9LSU5EX0lOVEVSQUNUSU9OEAUSFgoSREVMVEFfS0lORF9BVFRFTVBUEAYSFQoRREVMVEFfS0lORF9IRUFMVEgQBxIVChFERUxUQV9LSU5EX1JFU1lOQxAIEhgKFERFTFRBX0tJTkRfSEVBUlRCRUFUEAkyjwIKC0F1dGhTZXJ2aWNlEkwKDUZpcnN0UnVuU2V0dXASHC5ndWwudjEuRmlyc3RSdW5TZXR1cFJlcXVlc3QaHS5ndWwudjEuRmlyc3RSdW5TZXR1cFJlc3BvbnNlEjQKBUxvZ2luEhQuZ3VsLnYxLkxvZ2luUmVxdWVzdBoVLmd1bC52MS5Mb2dpblJlc3BvbnNlEjcKBkxvZ291dBIVLmd1bC52MS5Mb2dvdXRSZXF1ZXN0GhYuZ3VsLnYxLkxvZ291dFJlc3BvbnNlEkMKCkdldFNlc3Npb24SGS5ndWwudjEuR2V0U2Vzc2lvblJlcXVlc3QaGi5ndWwudjEuR2V0U2Vzc2lvblJlc3BvbnNlMqABCg5TZXNzaW9uU2VydmljZRJJCgxMaXN0U2Vzc2lvbnMSGy5ndWwudjIuTGlzdFNlc3Npb25zUmVxdWVzdBocLmd1bC52Mi5MaXN0U2Vzc2lvbnNSZXNwb25zZRJDCgpHZXRTZXNzaW9uEhkuZ3VsLnYyLkdldFNlc3Npb25SZXF1ZXN0GhouZ3VsLnYyLkdldFNlc3Npb25SZXNwb25zZTK3AQoTQ29udmVyc2F0aW9uU2VydmljZRJVChBMaXN0Q29udmVyc2F0aW9uEh8uZ3VsLnYyLkxpc3RDb252ZXJzYXRpb25SZXF1ZXN0GiAuZ3VsLnYyLkxpc3RDb252ZXJzYXRpb25SZXNwb25zZRJJCgxSZWFkT3JpZ2luYWwSGy5ndWwudjIuUmVhZE9yaWdpbmFsUmVxdWVzdBocLmd1bC52Mi5SZWFkT3JpZ2luYWxSZXNwb25zZTJ9Cg1FdmVudHNTZXJ2aWNlEjYKBVdhdGNoEhQuZ3VsLnYyLldhdGNoUmVxdWVzdBoVLmd1bC52Mi5XYXRjaFJlc3BvbnNlMAESNAoFRm9jdXMSFC5ndWwudjIuRm9jdXNSZXF1ZXN0GhUuZ3VsLnYyLkZvY3VzUmVzcG9uc2VCOVo3Z2l0aHViLmNvbS9yb290a2VybmVsL2d1bC9hcGkvZ2VuZXJhdGVkL2dvL2d1bC92MjtndWx2MmIGcHJvdG8z", [file_google_protobuf_timestamp, file_gul_v1_gul]);
 
 /**
  * @generated from message gul.v2.SessionSummary
@@ -89,6 +89,31 @@ export type SessionSummary = Message<"gul.v2.SessionSummary"> & {
    * @generated from field: uint64 state_revision = 14;
    */
   stateRevision: bigint;
+
+  /**
+   * @generated from field: string requested_access = 15;
+   */
+  requestedAccess: string;
+
+  /**
+   * @generated from field: string effective_access = 16;
+   */
+  effectiveAccess: string;
+
+  /**
+   * @generated from field: string history_status = 17;
+   */
+  historyStatus: string;
+
+  /**
+   * @generated from field: string freshness = 18;
+   */
+  freshness: string;
+
+  /**
+   * @generated from field: bool attention = 19;
+   */
+  attention: boolean;
 };
 
 /**
@@ -179,6 +204,11 @@ export type GetSessionResponse = Message<"gul.v2.GetSessionResponse"> & {
    * @generated from field: bool send_eligible = 3;
    */
   sendEligible: boolean;
+
+  /**
+   * @generated from field: repeated gul.v2.SafeActivity activity = 4;
+   */
+  activity: SafeActivity[];
 };
 
 /**
@@ -187,6 +217,43 @@ export type GetSessionResponse = Message<"gul.v2.GetSessionResponse"> & {
  */
 export const GetSessionResponseSchema: GenMessage<GetSessionResponse> = /*@__PURE__*/
   messageDesc(file_gul_v2_gul, 4);
+
+/**
+ * @generated from message gul.v2.SafeActivity
+ */
+export type SafeActivity = Message<"gul.v2.SafeActivity"> & {
+  /**
+   * @generated from field: string cursor = 1;
+   */
+  cursor: string;
+
+  /**
+   * @generated from field: string kind = 2;
+   */
+  kind: string;
+
+  /**
+   * @generated from field: repeated string safe_command = 3;
+   */
+  safeCommand: string[];
+
+  /**
+   * @generated from field: optional int32 exit_status = 4;
+   */
+  exitStatus?: number | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp occurred_at = 5;
+   */
+  occurredAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message gul.v2.SafeActivity.
+ * Use `create(SafeActivitySchema)` to create a new message.
+ */
+export const SafeActivitySchema: GenMessage<SafeActivity> = /*@__PURE__*/
+  messageDesc(file_gul_v2_gul, 5);
 
 /**
  * @generated from message gul.v2.InteractionCard
@@ -213,7 +280,7 @@ export type InteractionCard = Message<"gul.v2.InteractionCard"> & {
  * Use `create(InteractionCardSchema)` to create a new message.
  */
 export const InteractionCardSchema: GenMessage<InteractionCard> = /*@__PURE__*/
-  messageDesc(file_gul_v2_gul, 5);
+  messageDesc(file_gul_v2_gul, 6);
 
 /**
  * @generated from message gul.v2.ConversationItem
@@ -265,7 +332,7 @@ export type ConversationItem = Message<"gul.v2.ConversationItem"> & {
  * Use `create(ConversationItemSchema)` to create a new message.
  */
 export const ConversationItemSchema: GenMessage<ConversationItem> = /*@__PURE__*/
-  messageDesc(file_gul_v2_gul, 6);
+  messageDesc(file_gul_v2_gul, 7);
 
 /**
  * @generated from message gul.v2.ListConversationRequest
@@ -297,7 +364,7 @@ export type ListConversationRequest = Message<"gul.v2.ListConversationRequest"> 
  * Use `create(ListConversationRequestSchema)` to create a new message.
  */
 export const ListConversationRequestSchema: GenMessage<ListConversationRequest> = /*@__PURE__*/
-  messageDesc(file_gul_v2_gul, 7);
+  messageDesc(file_gul_v2_gul, 8);
 
 /**
  * @generated from message gul.v2.ListConversationResponse
@@ -324,7 +391,7 @@ export type ListConversationResponse = Message<"gul.v2.ListConversationResponse"
  * Use `create(ListConversationResponseSchema)` to create a new message.
  */
 export const ListConversationResponseSchema: GenMessage<ListConversationResponse> = /*@__PURE__*/
-  messageDesc(file_gul_v2_gul, 8);
+  messageDesc(file_gul_v2_gul, 9);
 
 /**
  * @generated from message gul.v2.ReadOriginalRequest
@@ -346,7 +413,7 @@ export type ReadOriginalRequest = Message<"gul.v2.ReadOriginalRequest"> & {
  * Use `create(ReadOriginalRequestSchema)` to create a new message.
  */
 export const ReadOriginalRequestSchema: GenMessage<ReadOriginalRequest> = /*@__PURE__*/
-  messageDesc(file_gul_v2_gul, 9);
+  messageDesc(file_gul_v2_gul, 10);
 
 /**
  * @generated from message gul.v2.ReadOriginalResponse
@@ -373,7 +440,7 @@ export type ReadOriginalResponse = Message<"gul.v2.ReadOriginalResponse"> & {
  * Use `create(ReadOriginalResponseSchema)` to create a new message.
  */
 export const ReadOriginalResponseSchema: GenMessage<ReadOriginalResponse> = /*@__PURE__*/
-  messageDesc(file_gul_v2_gul, 10);
+  messageDesc(file_gul_v2_gul, 11);
 
 /**
  * @generated from message gul.v2.WatchRequest
@@ -395,7 +462,7 @@ export type WatchRequest = Message<"gul.v2.WatchRequest"> & {
  * Use `create(WatchRequestSchema)` to create a new message.
  */
 export const WatchRequestSchema: GenMessage<WatchRequest> = /*@__PURE__*/
-  messageDesc(file_gul_v2_gul, 11);
+  messageDesc(file_gul_v2_gul, 12);
 
 /**
  * @generated from message gul.v2.WatchResponse
@@ -432,7 +499,7 @@ export type WatchResponse = Message<"gul.v2.WatchResponse"> & {
  * Use `create(WatchResponseSchema)` to create a new message.
  */
 export const WatchResponseSchema: GenMessage<WatchResponse> = /*@__PURE__*/
-  messageDesc(file_gul_v2_gul, 12);
+  messageDesc(file_gul_v2_gul, 13);
 
 /**
  * @generated from message gul.v2.FocusRequest
@@ -459,7 +526,7 @@ export type FocusRequest = Message<"gul.v2.FocusRequest"> & {
  * Use `create(FocusRequestSchema)` to create a new message.
  */
 export const FocusRequestSchema: GenMessage<FocusRequest> = /*@__PURE__*/
-  messageDesc(file_gul_v2_gul, 13);
+  messageDesc(file_gul_v2_gul, 14);
 
 /**
  * @generated from message gul.v2.FocusResponse
@@ -472,7 +539,7 @@ export type FocusResponse = Message<"gul.v2.FocusResponse"> & {
  * Use `create(FocusResponseSchema)` to create a new message.
  */
 export const FocusResponseSchema: GenMessage<FocusResponse> = /*@__PURE__*/
-  messageDesc(file_gul_v2_gul, 14);
+  messageDesc(file_gul_v2_gul, 15);
 
 /**
  * @generated from enum gul.v2.SessionMode

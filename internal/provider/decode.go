@@ -110,19 +110,16 @@ func decodeInvalidation(message *publicv1.RunEventEnvelope, b observation.Bindin
 				return bad()
 			}
 			result.Kind = "UsageReported"
-			result.Refresh = observation.Timeline
 		case *publicv1.DurableRunEvent_DiagnosticReported:
 			if v.DiagnosticReported == nil {
 				return bad()
 			}
 			result.Kind = "DiagnosticReported"
-			result.Refresh = observation.Timeline
 		case *publicv1.DurableRunEvent_ReasoningSuppressed:
 			if v.ReasoningSuppressed == nil {
 				return bad()
 			}
 			result.Kind = "ReasoningSuppressed"
-			result.Refresh = observation.Timeline
 		default:
 			return bad()
 		}
@@ -196,13 +193,19 @@ func Decode(message *publicv1.RunEventEnvelope, b Bound) (Event, error) {
 		return Event{Head: string(validated.Head), Heartbeat: !validated.Heartbeat.IsZero(), End: validated.End}, nil
 	}
 	e := message.GetDurableEvent()
-	out := Event{Cursor: e.Cursor, Head: e.Cursor, Kind: validated.Event.Kind, Refresh: validated.Event.Refresh != 0}
+	out := Event{Cursor: e.Cursor, Head: e.Cursor, Kind: validated.Event.Kind, Refresh: validated.Event.Refresh}
 	a := Activity{Cursor: e.Cursor, TurnID: e.GetTurnId(), Kind: out.Kind, At: e.OccurredAt.AsTime()}
 	switch v := e.Event.(type) {
 	case *publicv1.DurableRunEvent_CommandStarted:
-		a.Command = []string{"[redacted]"}
+		a.Command, err = safeCommand(v.CommandStarted.GetSafeCommand())
+		if err != nil {
+			return Event{}, err
+		}
 	case *publicv1.DurableRunEvent_CommandCompleted:
-		a.Command = []string{"[redacted]"}
+		a.Command, err = safeCommand(v.CommandCompleted.GetSafeCommand())
+		if err != nil {
+			return Event{}, err
+		}
 		a.ExitStatus = v.CommandCompleted.ExitStatus
 	case *publicv1.DurableRunEvent_WorkspaceChanges:
 		if len(v.WorkspaceChanges.Paths) > 1000 {

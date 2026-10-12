@@ -25,16 +25,16 @@ func TestAllFifteenVariantsKeepOnlyAdmittedStorageClasses(t *testing.T) {
 	masks := map[string]observation.Refresh{
 		"RunStateChanged":        observation.Run | observation.Writer,
 		"TurnStateChanged":       observation.Run | observation.Timeline,
-		"FinalResponseAvailable": observation.Run | observation.Timeline,
+		"FinalResponseAvailable": observation.Run | observation.Timeline | observation.Artifacts,
 		"InteractionOpened":      observation.Run | observation.Interaction,
 		"InteractionResolved":    observation.Run | observation.Interaction | observation.Timeline,
 		"WriterStateChanged":     observation.Run | observation.Writer,
 		"RecoveryRequired":       observation.Run | observation.Writer,
 		"RuntimeErrorOccurred":   observation.Run,
-		"GenerationChanged":      observation.Run | observation.Writer | observation.Interaction,
-		"WorkspaceChanges":       observation.Timeline, "CommandStarted": observation.Timeline,
-		"CommandCompleted": observation.Timeline, "UsageReported": observation.Timeline,
-		"DiagnosticReported": observation.Timeline, "ReasoningSuppressed": observation.Timeline,
+		"GenerationChanged":      observation.Run | observation.Writer | observation.Interaction | observation.Profile,
+		"WorkspaceChanges":       observation.Timeline | observation.Files, "CommandStarted": observation.Timeline,
+		"CommandCompleted": observation.Timeline, "UsageReported": 0,
+		"DiagnosticReported": 0, "ReasoningSuppressed": 0,
 	}
 	data, err := os.ReadFile("../../contract/generated/event-invalidation-map.v1.json")
 	if err != nil {
@@ -110,8 +110,8 @@ func TestAllFifteenVariantsKeepOnlyAdmittedStorageClasses(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", field.Name(), err)
 		}
-		_, ok := masks[got.Kind]
-		if !ok || !got.Refresh {
+		mask, ok := masks[got.Kind]
+		if !ok || got.Refresh != mask {
 			t.Fatalf("weakened %s: %+v", field.Name(), got)
 		}
 		encoded, _ := json.Marshal(got)

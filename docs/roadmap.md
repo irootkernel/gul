@@ -5,7 +5,7 @@
 | Role | Sole authority for task identity, order, status, dependencies, and phase |
 | Revision | 2026-10-10 five-phase whole-Epic amendment |
 | Active Task | None |
-| Next | Execution stopped after E15-T4 by Master; E15-T21 is Planned and awaits the completed Phase 1 contract package |
+| Next | Audit completed E15 members and prepare H2 for final Master acceptance and E15 closeout |
 | Required provider | Dolgorae v0.1.4 public v2 and agreed consumer v2; isolated joint RCs before either release |
 
 E14 is Completed. The published v0.1.3 artifact and immutable release source
@@ -15,7 +15,7 @@ have been qualified by E2-T0, including the release contract and admission matri
 
 Allowed executable states are `Planned`, `In Progress`, `In Review`, `Completed`,
 `Blocked`, and `Deferred`. `Retired` preserves a historical non-executable ID.
-At most one Task is In Progress or In Review globally. No Task is active; execution stopped after E15-T4 by Master. E15-T21 and E16-T1..T16 remain Planned; original E15-T5..T20 are Retired.
+At most one Task is In Progress or In Review globally. E15-T21 is Completed under Master's delegated task-acceptance envelope; E15 whole-Epic and final acceptance remain pending. E16-T1..T16 remain Planned; original E15-T5..T20 are Retired.
 E2-T0/T1/T2/T3 are Completed at their accepted completion checkpoints.
 E14-T1 and E14 are Completed for the assembled fake-provider scope.
 A Task completes only after its scoped outputs, verification, documentation,
@@ -117,7 +117,7 @@ Descriptors and fakes alone do not advertise runtime support.
 
 | Current gate | Authority and required evidence | Blocks |
 | --- | --- | --- |
-| P1: Contract package ready | Pending completed Dolgorae EPIC-018 (TASK-067/068): qualified immutable source/descriptor/clients, credential/error/effect/policy/limits, schemas, fixtures and lock | E15 entry/T21; no TASK-069 dependency |
+| P1: Contract package ready | Satisfied: completed Dolgorae EPIC-018 (TASK-067/068), H1 source `55ba623fce231192226d29ba718153e18b6644a3` and exact consumer lock pinned by E15-T21; checked contract availability only | E15 entry/T21; no TASK-069 dependency |
 | A: Contract agreed | TASK-069 at the start of EPIC-019 consumes the completed E15 Phase 2 revision/digest acknowledgement and acceptance ownership | Provider implementation and, together with Phase 3, E16 entry; not E15 closeout |
 | P3: Provider candidate ready | EPIC-019, EPIC-020, EPIC-009 and EPIC-021 closed in order; fixed runnable v0.1.4 artifact/contract/runtime pins and required capabilities | E16 entry; no later planned provider capability wait |
 | B: Early native smoke | E16-T3 actual-Gul create/send/approve/close slice against the Phase 3 candidate and pinned actual Codex app-server with loopback Responses, isolated roots | Early product validation inside Phase 4; no repository switch |
@@ -179,7 +179,7 @@ the roadmap owns membership, order and status.
 | E14 | Completed | Assembled pre-release application acceptance and live handoff; E14-T1 | [Roadmap](#e14-accept-the-assembled-pre-release-application); [Memo](implementation-memo.md#e14-epic-closeout-2026-10-01) |
 | E2 | Completed | Released provider qualification and real integration | [Roadmap](#e2-integrate-the-released-provider); [Memo](implementation-memo.md#e2-epic-closeout-2026-10-04) |
 | E9 | Retired | Historical qualification allocation; originally E15-T18..T20, now E16-T14..T16 | None |
-| E15 | In Progress | Contract adoption and foundation correction/closeout; retained completed T1..T4 and Planned T21; product allocations preserved Retired | [Rebuild](todo/GUL-REBUILD.md) |
+| E15 | In Progress | Contract adoption and foundation correction/closeout; retained completed T1..T4 and T21; product allocations preserved Retired | [Rebuild](todo/GUL-REBUILD.md) |
 | E16 | Planned | Complete phone-first product and Gul-owned candidate campaign; E16-T1..T16; Phase 4 closeout precedes provider final verification | [Rebuild](todo/GUL-REBUILD.md) |
 | Deferred-Gorae | Deferred | Separate future managed provider, not Dolgorae orchestration | None |
 | Deferred-Podway | Deferred | Read-only FSM graph/execution visualization after v0.1.3 | None |
@@ -409,10 +409,9 @@ acknowledgement substitutes for this completed Epic handoff.
 ADR-0057 and the [shared rebuild dossier](todo/GUL-REBUILD.md) govern the split.
 E15 closeout removes only its dossier link. Keep the dossier, current lifecycle
 sources and Procedures for E16; no document-authority transition occurs here.
-Execution remains stopped after T4; this amendment starts no Task or managed
-session. Existing completed backup/preservation approvals retain their scope.
-E15's In Progress Epic label reflects its retained completed foundation work;
-the active Task slot is empty and T21's new entry still awaits Phase 1.
+Master approved E15 execution on 2026-10-12 against H1 source
+`55ba623fce231192226d29ba718153e18b6644a3`. E15-T21 is Completed; retained
+backup/preservation approvals keep their scope. Runtime qualification remains E16-owned.
 
 | Task | Phase | Status | Predecessors | Owned result and verification |
 | --- | --- | --- | --- | --- |
@@ -420,7 +419,7 @@ the active Task slot is empty and T21's new entry still awaits Phase 1.
 | E15-T2 | Post-release | Completed | E15-T1 | Isolated Gul-dev data/port guard and bounded redacted logging (M0.5); refuse production data and preserve live processes |
 | E15-T3 | Post-release | Completed | E15-T2 | Gateway retry/cooldown, assembly after failed handshake, bounded probes and per-session rate limits; missing-root and orphan handling (M1.1) |
 | E15-T4 | Post-release | Completed | E15-T3 | Per-session engine reads/events, newest-first cache, migration 13 with backup and v12 golden fixture, generated v2 reads/watch/originals and minimal read UI (M1.2, M1.7; read portions of M1.4/M1.5) |
-| E15-T21 | Post-release | Planned | E15-T4; P1: Contract package ready | Validate/pin TASK-068 package and retain v1 support; prepare Phase 2 evidence for E15 closeout and later TASK-069; correct G4-1..7, foreground preemption/fairness within six streams and subject-scoped direct Get/query-bounded previews with focused regressions; append migrations as needed, preserving migration 13 |
+| E15-T21 | Post-release | Completed | E15-T4; P1: Contract package ready | Validate/pin TASK-068 package and retain v1 support; prepare Phase 2 evidence for E15 closeout and later TASK-069; correct G4-1..7, foreground preemption/fairness within six streams and subject-scoped direct Get/query-bounded previews with focused regressions; append migrations as needed, preserving migration 13 |
 
 | Task | Phase | Status | Predecessors | Owned result and verification |
 | --- | --- | --- | --- | --- |
@@ -738,3 +737,9 @@ cross-repository transaction. E16 completion is independent of Phase 5 release
 verification; Gate D includes Dolgorae core/provider and Aquarium/Podway release
 obligations as well as Gul. Production cutover needs E16 closeout, Gate D,
 the verified compatible pair and Master's installation/backup approval.
+
+E15-T21 retains the v1 dependency-lock SHA-256
+`223d2a72d7bd281dba0abdc8b1e966d792492546c3be63a67e593c94eed0c05a`.
+The combined v1/H1 generated-lock SHA-256 is
+`69e6264aa8d2443a4714b22c934aaf1aa3fbe0c3334277b59226f1914f248ffd`; this adds checked v2 clients without changing
+the historical v1 source pin or qualifying a v2 runtime.

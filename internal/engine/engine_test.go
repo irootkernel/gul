@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rootkernel/gul/internal/observation"
 	"github.com/rootkernel/gul/internal/provider"
 	"github.com/rootkernel/gul/internal/session"
 )
@@ -70,14 +69,27 @@ func (r *testRepo) Commit(_ context.Context, subject, id string, b Batch) error 
 		return errors.New("commit failed")
 	}
 	s := r.states[id]
-	s.Snapshot = b.Snapshot
-	s.Health = b.Health
-	s.TimelineCursor = b.TimelineCursor
-	s.EventCursor = b.EventCursor
+	if b.HistoryOnly {
+		s.TimelineCursor = b.TimelineCursor
+		s.TimelineHead = b.TimelineHead
+		s.HistoryStatus = b.HistoryStatus
+		if s.Snapshot.Closed && s.HistoryStatus == "ready" {
+			s.HistoryStatus = "pending"
+		}
+	} else {
+		s.Snapshot = b.Snapshot
+		s.Health = b.Health
+		s.EventCursor = b.EventCursor
+		if b.HistoryStatus != "" {
+			s.HistoryStatus = b.HistoryStatus
+		}
+	}
 	r.states[id] = s
 	r.commits++
 	r.maxBatch = max(r.maxBatch, len(b.Items))
-	r.eventCursors = append(r.eventCursors, b.EventCursor)
+	if !b.HistoryOnly {
+		r.eventCursors = append(r.eventCursors, b.EventCursor)
+	}
 	return nil
 }
 func (r *testRepo) Conversation(context.Context, string, string, string, string, int) (Page, error) {
@@ -198,11 +210,14 @@ func TestBrokenSessionDoesNotGateSiblingAndResyncOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer stopEngine(t, e)
-	eventually(t, time.Second, func() bool { s, _ := r.Get(t.Context(), "owner", "good"); return s.Health == "READY" })
+	eventually(t, time.Second, func() bool {
+		s, _ := r.Get(t.Context(), "owner", "good")
+		return s.Health == "READY" && s.HistoryStatus == "ready"
+	})
 	p.mu.Lock()
 	trace := append([]string(nil), p.trace["good"]...)
 	p.mu.Unlock()
-	want := []string{"run", "timeline:0", "cards", "aggregate"}
+	want := []string{"run", "cards", "aggregate", "timeline:0"}
 	if len(trace) < len(want) {
 		t.Fatal(trace)
 	}
@@ -337,11 +352,17 @@ func TestLargeTimelineCommitsBoundedProgressWithoutAdvancingEventCheckpoint(t *t
 	p := &pagedProvider{}
 	e := New(r, p, testAuthority{}, nil)
 	a := &actor{binding: session.Binding{SubjectID: "owner", ID: "one"}}
-	fresh, _, err := e.resync(t.Context(), a, nil, "")
+	_, b, err := e.resync(t.Context(), a, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.commits != 2 || r.maxBatch > 1000 || fresh.TimelineCursor != "1200" || fresh.EventCursor != "7" {
+	for i := 0; i < 3; i++ {
+		if _, err = e.historyPages(t.Context(), a, b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fresh, _ := r.Get(t.Context(), "owner", "one")
+	if r.commits != 13 || r.maxBatch > 100 || fresh.TimelineCursor != "1200" || fresh.EventCursor != "7" {
 		t.Fatal("unbounded history or lost checkpoint", r.commits, r.maxBatch, fresh)
 	}
 	for _, cursor := range r.eventCursors {
@@ -365,7 +386,7 @@ func (*heartbeatStream) Close() error { return nil }
 func (*heartbeatProvider) Watch(context.Context, provider.Bound, string) (provider.Stream, error) {
 	return &heartbeatStream{}, nil
 }
-func TestHeartbeatAheadOfCheckpointRefreshesWithoutSkippingEvents(t *testing.T) {
+func TestHeartbeatAheadOfCheckpointIsAdvisoryAndDoesNotReconnect(t *testing.T) {
 	r := repo("one")
 	state := r.states["one"]
 	state.EventCursor = "1"
@@ -374,12 +395,12 @@ func TestHeartbeatAheadOfCheckpointRefreshesWithoutSkippingEvents(t *testing.T) 
 	p := &heartbeatProvider{testProvider: testProvider{active: true}}
 	e := New(r, p, testAuthority{}, nil)
 	a := &actor{binding: session.Binding{SubjectID: "owner", ID: "one"}}
-	err := e.watch(t.Context(), a, provider.Bound{Binding: a.binding}, "1")
-	if !errors.Is(err, observation.ErrRefresh) {
-		t.Fatal("heartbeat gap did not reconnect", err)
+	err := e.watch(t.Context(), a, provider.Bound{Binding: a.binding}, state)
+	if !errors.Is(err, io.EOF) {
+		t.Fatal("heartbeat changed stream completion", err)
 	}
 	fresh, _ := r.Get(t.Context(), "owner", "one")
-	if fresh.EventCursor != "1" || r.commits != 1 {
+	if fresh.EventCursor != "1" || r.commits != 0 {
 		t.Fatal("heartbeat skipped unobserved activity", fresh, r.commits)
 	}
 }

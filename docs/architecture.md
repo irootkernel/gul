@@ -16,8 +16,9 @@ The canonical producer contract is Dolgorae `docs/specs/gul-consumer-v1.md`, ID 
 
 The opening v1 inventory records E12/E2's accepted package. ADR-0056 targets
 Dolgorae v0.1.4 public v2 and Gul consumer v2 for the rebuilt v0.1.0 product.
-TASK-068 publishes the exact package; TASK-069 records agreement. Its descriptor,
-lock and runtime support are still unpublished. Keep the v1 pin and accepted
+TASK-068 publishes the exact package; TASK-069 records agreement. Its descriptor and
+lock are published by completed EPIC-018 at
+`55ba623fce231192226d29ba718153e18b6644a3`; production runtime support remains unavailable. Keep the v1 pin and accepted
 records version-qualified until supported migration/compatibility is verified.
 
 ### 1.1 Approved rebuild target
@@ -1840,3 +1841,33 @@ published-provider/native-fake scope. The audit of the committed E2 target and
 independent review also confirm the gateway/carrier/action integration seams.
 E15 retains live Codex, broader provider/Worker faults, security, devices and
 deployment qualification.
+
+### E15-T21 contract and foundation correction
+
+The [H2 handoff](handoffs/E15-H2.md) binds the exact H1 source, artifact inventory,
+version-qualified generation and consumer/runtime boundaries. `contract/h1/`
+preserves producer bytes; `generated/go/clientv2` retains conservative typed
+admission/lookup/effect helpers. Product composition still attaches only qualified
+ports and does not infer public-v2 runtime support from H1 availability.
+
+The read engine uses separate authority and history workers per session.
+Decoded masks select authoritative reads; usage-only activity does not trigger
+Run/cards/history resync. Aggregate refresh has a ten-second cadence. History
+uses separate five-second page budgets and ten-second retry spacing, with one
+atomic page/checkpoint commit and an opaque token separate from delivered events.
+History-only commits cannot overwrite snapshot authority or the event cursor.
+
+Migration 14 appends `session_foundation` and indexed latest-content/activity
+lookups without rewriting migration 13. Immutable creation choice remains unknown
+without trusted provenance; requested/effective access and SETTLING attention are
+observations. Direct Get binds subject and session in SQL; previews are bounded
+there to 200 Unicode code points. The stream allocator uses six joined watch
+leases with foreground preemption, peer rotation and visible overflow freshness.
+Safe command/status/occurrence time crosses the checked decoder, storage and
+additive authenticated v2 read UI. Full product/runtime qualification remains E16.
+
+E15-T21 retains the v1 dependency-lock SHA-256
+`223d2a72d7bd281dba0abdc8b1e966d792492546c3be63a67e593c94eed0c05a`.
+The combined v1/H1 generated-lock SHA-256 is
+`69e6264aa8d2443a4714b22c934aaf1aa3fbe0c3334277b59226f1914f248ffd`; this adds checked v2 clients without changing
+the historical v1 source pin or qualifying a v2 runtime.

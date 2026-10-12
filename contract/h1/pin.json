@@ -1,0 +1,10 @@
+{
+  "schema": "gul.h1-pin/v1",
+  "source_commit": "55ba623fce231192226d29ba718153e18b6644a3",
+  "lock_path": "docs/protocol/dolgorae-gul-consumer-v2.lock.json",
+  "lock_sha256": "4af0ff5ee310d25564541004a4a45ffd600e4a1ca1c0bacfa986ba8cac80f049",
+  "entry_path": "docs/specs/dolgorae-v014-h1-package.md",
+  "entry_sha256": "61e366357906118acbc2bb9bcd052ce78dc216ef7ae90419a9b97737a20f3e60",
+  "qualification": "contract-and-fixtures-only",
+  "production_runtime_available": false
+}

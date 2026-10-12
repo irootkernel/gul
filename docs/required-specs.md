@@ -1026,3 +1026,15 @@ Draft-only IDs `REQ-RUNTIME-010`, `REQ-PROJ-006..008`, and `REQ-PROJ-010` are in
 ## 10. Global acceptance
 
 Gul v0.1.0 qualifies only when all non-deferred first-release Tasks, including E15-T21, and Release-tier requirements pass with phase-appropriate evidence, Recommended exceptions are explicit, and Deferred work is excluded from the completion denominator. All five SOT documents must agree. E16-T14..T16 verify actual Gul against the exact unpublished Dolgorae v0.1.4 / Gul v0.1.0 candidate pair and agreed consumer-v2 package: modern setup/creation, requested/effective access and mixed legacy records, original-key operation lookup/replay, typed interactions, authoritative aggregate close/recovery, bounded latest/forward history and streams, complete verified results with provenance/gaps, authentication/privacy, restart, headless operation and read-only files. Both repositories' complete gates, joint E2E, final QA and Gul's required device/soak obligations must pass before either release. Final Epic acceptance, publication and production installation retain separate authority. No fake-only or producer-only campaign establishes actual Gul acceptance. Missing WriteContinuation/Delete/Podway functionality does not block this release; missing prompt history or required session semantics does.
+
+### E15-T21 scoped foundation evidence
+
+The [H2 contract/foundation handoff](handoffs/E15-H2.md) records adoption of H1
+source `55ba623fce231192226d29ba718153e18b6644a3` and raw lock SHA-256
+`4af0ff5ee310d25564541004a4a45ffd600e4a1ca1c0bacfa986ba8cac80f049`.
+The implemented correction scope covers G4-1..7, six-stream allocation/fairness,
+direct bounded storage reads and additive migration 14. Its fixture evidence
+promotes only those foundation behaviors. Every mandatory Aquarium, Podway and
+Gul scenario and the later E16 actual-runtime obligations remain Required State
+until their assigned owner supplies accepted evidence. H1 descriptor publication
+is independent of production runtime availability and TASK-069 Gate A acceptance.

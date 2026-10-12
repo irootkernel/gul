@@ -3,12 +3,12 @@
 | Field | Value |
 | --- | --- |
 | Role | Shared implementation dossier for roadmap Epics E15 (contract/foundation) and E16 (product) |
-| Status | Approved by Master on 2026-10-09; Epic execution authorized. E15-T1 is Completed after M0.2..M0.4 verification and corrected-target Independent Review. E15-T2 is Completed after correcting and verifying the first M0.5 findings and the second Independent Review. E15-T3 is Completed after M1.1 verification, all three review corrections and the third Independent Review. E15-T4 is Completed after read-engine, migration and UI verification, all corrections and the final restricted Independent Review. Master stopped execution after the T4 completion commit. |
+| Status | Approved by Master on 2026-10-09; Epic execution authorized. E15-T1 is Completed after M0.2..M0.4 verification and corrected-target Independent Review. E15-T2 is Completed after correcting and verifying the first M0.5 findings and the second Independent Review. E15-T3 is Completed after M1.1 verification, all three review corrections and the third Independent Review. E15-T4 is Completed after read-engine, migration and UI verification, all corrections and the final restricted Independent Review. Master stopped execution after the T4 completion commit and approved E15 continuation on 2026-10-12 against the completed H1 package. E15-T21 is Completed after contract/foundation checks and corrected-target Independent Review under delegated task acceptance; whole-Epic validation and final Master acceptance remain pending. |
 | Authority | Design and acceptance reference under ADR-0055, amended by ADR-0056/0057 and the Required Specifications bridge. The roadmap owns IDs, order, status and activation. Current lifecycle authorities remain through final E16 audit/closeout. |
-| Alignment | Approved by Master on 2026-10-10 for Dolgorae v0.1.4 / Gul v0.1.0; documentation and E15-T21 registration only; execution remains stopped |
+| Alignment | Approved by Master on 2026-10-10 for Dolgorae v0.1.4 / Gul v0.1.0; E15 execution resumed on 2026-10-12 under the approved contract/foundation plan |
 | Planning corrections | Approved by Master on 2026-10-10; draft-version ownership, foreground allocation, rendezvous order, append-only migrations, local query cost and final real-account acceptance are Required State |
-| Contract | Target public v2 and Gul consumer v2; TASK-068 package and TASK-069 agreement pending; no descriptor/digest/runtime support claim |
-| Active task | None; E15-T21 is Planned after the completed Phase 1 package; E16-T1..T16 are Planned after E15 closeout, Gate A and Phase 3 |
+| Contract | H1 public v2 and Gul consumer v2 pinned at 55ba623fce231192226d29ba718153e18b6644a3; TASK-069/Gate A and runtime support remain pending |
+| Active task | None; E15-T21 is Completed. E15 whole-Epic audit/closeout is next; E16-T1..T16 remain Planned after E15 closeout, Gate A and Phase 3 |
 
 At diagnosis, every first-release Epic except E9 was marked Completed. Master
 then approved moving E9 qualification into E15; E9 is now Retired. Hands-on
@@ -42,7 +42,7 @@ commit per Task, plus one commit per verified owned correction group within
 the workflow's remediation budget. These grants override the original
 operation-time approval requirement for those commits only. Final Epic
 acceptance remains Master's decision. The final transition exception moves to
-the product closeout, without activating the stopped execution envelope. After
+the product closeout, without moving the final document-authority transition into E15. The 2026-10-12 plan approval reactivates bounded E15 execution. After
 the final E16 closeout commit and verified
 Podway terminal disposition, one additional documentation/tool-authority
 transition commit is allowed for the exact preverified candidate accepted by
@@ -1205,7 +1205,7 @@ and send the next instruction through actual Gul. Use the agreed v2 fixture and
 the opt-in native harness against the complete Phase 3 candidate. Gate B is
 early validation after these mutations exist, without a repository switch.
 
-- [ ] M1 alignment (E15-T21): validate/pin TASK-068 artifacts, prepare exact
+- [x] M1 alignment (E15-T21): validate/pin TASK-068 artifacts, prepare exact
   acknowledgement evidence for E15 closeout and later TASK-069, and correct G4-1..7 with focused
   regressions, including advisory heartbeat, separate mode/access, error/effect
   contexts, independent history/page progress, refresh masks and byte limits.
@@ -1773,3 +1773,9 @@ Deferred:
 | 2026-10-10 | Planning corrections (documentation only) | Master approved revision/CAS draft ownership and five regressions, foreground stream allocation and latency windows, corrected T9/T20 rendezvous, append-only migrations, local query checks and bounded final real-account acceptance; synchronized owners and ADR-0056. | SOT/identity/DAG checks and validator fixtures pass; completed history, Current State and registry preservation verified. Final humanizer prose pass retains facts and protected literals. No source/generated changes or account execution; provider timing/watch/evidence agreement remains pending. | Active Task None; execution stopped; T21 and T5..T20 Planned |
 
 | 2026-10-10 | Five-phase whole-Epic split (planning only) | Master approved ADR-0057: E15 retains completed T1..T4 and T21/foundation closeout; original T5..T20 remain Historical/Retired with scope mapping, new E16-T1..T16 own unchanged product acceptance. Four handoffs replace partial acknowledgements and concurrent campaigns; Phase 2/4 packages, independent Phase 5 verification, three-consumer release gates and final-product authority transition are defined. | SOT/identity/DAG checks and validator Git/first-adoption/source-export fixtures pass with 53 negative cases. Completed/history/registry preservation and final prose checks retain prior evidence. No product/runtime/generated changes, native/account/device run, commit or release; provider membership/package/candidate handoffs remain pending. | Active Task None; execution stopped; E15-T21 and E16-T1..T16 Planned |
+
+E15-T21 implementation handoff: [E15-H2](../handoffs/E15-H2.md) binds the exact
+H1 commit/lock and correction boundaries. Migration 14 is now allocated to the
+additive foundation table and query indexes; migration 13 is preserved. Runtime
+scenario ownership, pending TASK-069 timing/cancellation agreement and E16 final
+qualification remain as specified above. Retain this shared dossier through E16.

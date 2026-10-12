@@ -68,7 +68,7 @@ func summary(s engine.Summary) *gulv2.SessionSummary {
 	if s.Snapshot.Active {
 		state = gulv2.SessionState_SESSION_STATE_ACTIVE
 	}
-	if s.Snapshot.Pending > 0 || s.ManualResolution || s.Health != "READY" {
+	if s.Snapshot.Pending > 0 || s.ManualResolution || s.Snapshot.Attention || s.Health != "READY" {
 		state = gulv2.SessionState_SESSION_STATE_NEEDS_ATTENTION
 	}
 	switch s.Snapshot.Lifecycle {
@@ -79,6 +79,11 @@ func summary(s engine.Summary) *gulv2.SessionSummary {
 		state = gulv2.SessionState_SESSION_STATE_CLOSED
 	}
 	out := &gulv2.SessionSummary{SessionId: s.ID, WorkspaceId: s.WorkspaceID, Name: s.Name, Mode: mode, State: state, Health: health, PendingApprovals: s.Snapshot.Pending, Preview: s.Preview, Unread: s.Unread, Favorite: s.Favorite, Archived: s.Archived, ManualResolution: s.ManualResolution, StateRevision: s.Snapshot.Revision}
+	out.RequestedAccess = s.Snapshot.RequestedAccess
+	out.EffectiveAccess = s.Snapshot.EffectiveAccess
+	out.HistoryStatus = s.HistoryStatus
+	out.Freshness = s.Freshness
+	out.Attention = s.Snapshot.Attention
 	if !s.LastActivity.IsZero() {
 		out.LastActivity = timestamppb.New(s.LastActivity)
 	}
@@ -133,6 +138,16 @@ func (h *ReadHandler) GetSession(ctx context.Context, r *connect.Request[gulv2.G
 		return nil, readError(err)
 	}
 	out := &gulv2.GetSessionResponse{Session: summary(s)}
+	activities, err := h.Engine.Activity(ctx, subject, r.Msg.SessionId)
+	if err != nil {
+		return nil, readError(err)
+	}
+	for _, a := range activities {
+		if a.Kind == "CommandStarted" || a.Kind == "CommandCompleted" {
+			out.Activity = append(out.Activity, &gulv2.SafeActivity{Cursor: a.Cursor, Kind: a.Kind, SafeCommand: a.Command, ExitStatus: a.ExitStatus, OccurredAt: timestamppb.New(a.At)})
+		}
+	}
+
 	for _, c := range s.Snapshot.Cards {
 		out.Cards = append(out.Cards, &gulv2.InteractionCard{InteractionId: c.ID, Kind: c.Kind, ProtectedInput: c.Protected})
 	}

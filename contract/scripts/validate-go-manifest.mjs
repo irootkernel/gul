@@ -1,9 +1,11 @@
 const directModules = [
+  ["google.golang.org/grpc", "GUL_GRPC_GO_VERSION"],
   ["connectrpc.com/connect", "GUL_CONNECT_GO_VERSION"],
   ["google.golang.org/protobuf", "GUL_PROTOBUF_GO_VERSION"],
 ];
 
 const toolModules = [
+  "google.golang.org/grpc/cmd/protoc-gen-go-grpc",
   "connectrpc.com/connect/cmd/protoc-gen-connect-go",
   "google.golang.org/protobuf/cmd/protoc-gen-go",
 ];

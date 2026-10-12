@@ -6,6 +6,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/rootkernel/gul/internal/observation"
 	"github.com/rootkernel/gul/internal/session"
 	"github.com/rootkernel/gul/internal/workspace"
 )
@@ -14,6 +15,8 @@ var ErrInvalid = errors.New("invalid provider projection")
 
 const MaximumInline = 256 << 10
 const MaximumOriginal = 64 << 20
+const MaximumPage = 4 << 20
+const MaximumReceive = 8 << 20
 
 type Bound struct {
 	Binding   session.Binding
@@ -45,12 +48,18 @@ type Card struct {
 	Protected bool
 }
 type Snapshot struct {
-	Lifecycle, Mode, Head string
-	Revision              uint64
-	Pending               uint32
-	Active, Closed        bool
-	Cards                 []Card
-	At                    time.Time
+	Lifecycle, Mode, Head            string
+	RequestedAccess, EffectiveAccess string
+	Attention                        bool
+	Revision                         uint64
+	Pending                          uint32
+	Active, Closed                   bool
+	Cards                            []Card
+	At                               time.Time
+}
+type AggregateState struct {
+	Active, Attention bool
+	Pending           uint32
 }
 type Timeline struct {
 	Items      []Item
@@ -60,7 +69,7 @@ type Event struct {
 	Cursor, Head, Kind, End string
 	Activity                *Activity
 	Heartbeat               bool
-	Refresh                 bool
+	Refresh                 observation.Refresh
 }
 type Stream interface {
 	Receive() (Event, error)

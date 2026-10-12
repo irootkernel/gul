@@ -5,6 +5,7 @@ import {fileURLToPath} from "node:url";
 import { validateGoManifest } from "./validate-go-manifest.mjs";
 
 const versions = {
+  GUL_GRPC_GO_VERSION: "1.80.0",
   GUL_GO_VERSION: "1.27.1",
   GUL_CONNECT_GO_VERSION: "1.20.0",
   GUL_PROTOBUF_GO_VERSION: "1.36.12",
@@ -16,11 +17,13 @@ go 1.27.0
 toolchain go1.27.1
 
 require (
+  google.golang.org/grpc v1.80.0
   connectrpc.com/connect v1.20.0
   google.golang.org/protobuf v1.36.12
 )
 
 tool (
+  google.golang.org/grpc/cmd/protoc-gen-go-grpc
   connectrpc.com/connect/cmd/protoc-gen-connect-go
   google.golang.org/protobuf/cmd/protoc-gen-go
 )

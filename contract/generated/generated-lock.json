@@ -19,12 +19,40 @@
       "sha256": "36ed04a414920e4dfbf57b54592f00bc687a563ad0812202ea1e5107473f0c17"
     },
     {
+      "path": "go/clientv2/contract.go",
+      "sha256": "48cab4046546c156fb85423786941f71f280a83ba8cb5a392a493557c6cfdf1f"
+    },
+    {
+      "path": "go/clientv2/contract_test.go",
+      "sha256": "b1924add7ff8c8a0684d9e492cee77414b1a899353fa45fc52f1167963794206"
+    },
+    {
+      "path": "go/clientv2/known_error_codes.go",
+      "sha256": "91bc46e68be45e63fda07d85040df607da0db40f40f7da89941a0a82871be80e"
+    },
+    {
+      "path": "go/clientv2/mutation_policy.go",
+      "sha256": "1a0df014f863ee7cdadd4101c2cce2d001992a8265de664a8f852eb7361c3b4d"
+    },
+    {
       "path": "go/dolgorae/public/v1/dolgorae.pb.go",
       "sha256": "b1c42842e6441f3db99da4a1927b34e3c1d6877d045509095a6afa72c19d70a6"
     },
     {
       "path": "go/dolgorae/public/v1/dolgoraev1connect/dolgorae.connect.go",
       "sha256": "8fa1ad76ae75d1466a85c246d3f396aa8ce98e75bc4505c92b8b92508b221f20"
+    },
+    {
+      "path": "go/dolgorae/public/v2/dolgorae.pb.go",
+      "sha256": "55c03910af3592d774e6306cfe17d56f21df743a9c1d61b1370cd4576baad44f"
+    },
+    {
+      "path": "go/dolgorae/public/v2/dolgorae_grpc.pb.go",
+      "sha256": "19217f4b590dba79cfcdd4e4bf3f5d6fab6e4fb360365b16c274960106eb7927"
+    },
+    {
+      "path": "go/dolgorae/public/v2/dolgoraev2connect/dolgorae.connect.go",
+      "sha256": "10c96171bff949ab9148fe59da51587b70f929234b936367222904292d42761a"
     },
     {
       "path": "go/fake/server.go",
@@ -51,6 +79,10 @@
       "sha256": "65c4e8e9b5393c8192825e45d59e582d69902601df3dd97b6f70767c78339f7d"
     },
     {
+      "path": "policy/h1-source.json",
+      "sha256": "c74890f4ff1e7536910f8014b845c477bbc5c7ad31a87d49e544c13add495dbf"
+    },
+    {
       "path": "policy/identifier-enum-map.v1.json",
       "sha256": "8bc6909c6d21aec954cb0ab679f664f8cc0720727f3d98b3d8cedd41cbea0504"
     },
@@ -69,6 +101,10 @@
     {
       "path": "ts/dolgorae/public/v1/dolgorae_pb.ts",
       "sha256": "bfdf1e052d15f6fc46a6bda22e8a51051a2d4e1455828f58a6ff770719038ba3"
+    },
+    {
+      "path": "ts/dolgorae/public/v2/dolgorae_pb.ts",
+      "sha256": "6e6e265fc21b7f30c290761742f815b8c144882aa150f63c97cd4982ab8d2d0b"
     }
   ]
 }

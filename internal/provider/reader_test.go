@@ -42,7 +42,7 @@ func TestClassificationUsesTypedMappingAndNeverStatusText(t *testing.T) {
 		{connect.NewError(connect.CodeAborted, errors.New("OUTCOME_UNKNOWN")), Unknown},
 		{typedError(t, "UNKNOWN_FUTURE_CODE", forbidden, none, publicv1.RequiredClientAction_REQUIRED_CLIENT_ACTION_ABORT), Unknown},
 	} {
-		if got := Classify(row.err); got != row.want {
+		if got := classifyRead(row.err); got != row.want {
 			t.Fatalf("class %v want %v", got, row.want)
 		}
 	}
@@ -164,5 +164,34 @@ func TestOperationalFallbackHandlesActualGRPCFirstReceiveRefusal(t *testing.T) {
 				t.Fatal("status text caused fallback", err, len(fixture.calls))
 			}
 		})
+	}
+}
+
+type aggregatePort struct {
+	port.PublicContractPort
+	session *publicv1.OrchestratedSessionProjection
+}
+
+func (p *aggregatePort) GetOrchestratedSession(context.Context, *publicv1.GetOrchestratedSessionRequest) (*publicv1.GetOrchestratedSessionResponse, error) {
+	return &publicv1.GetOrchestratedSessionResponse{Session: p.session}, nil
+}
+
+func TestSettlingWithoutWorkIsAttentionRatherThanActive(t *testing.T) {
+	b := eventBinding()
+	b.Binding.ProviderSessionID = "aggregate"
+	p := &aggregatePort{session: &publicv1.OrchestratedSessionProjection{
+		SessionId: "aggregate", PrimaryRun: &publicv1.RunRef{RunId: "run"}, AggregateRevision: 1,
+		Lifecycle:     publicv1.OrchestratedSessionLifecycle_ORCHESTRATED_SESSION_LIFECYCLE_COMPLETING,
+		CloseProgress: publicv1.SessionCloseProgress_SESSION_CLOSE_PROGRESS_SETTLING,
+	}}
+	a := &Adapter{Port: p}
+	s, err := a.AggregateState(t.Context(), b)
+	if err != nil || s.Active || !s.Attention {
+		t.Fatal("settling retained an active watch", s, err)
+	}
+	p.session.AcceptedUnfinishedTaskCount = 1
+	s, err = a.AggregateState(t.Context(), b)
+	if err != nil || !s.Active || !s.Attention {
+		t.Fatal("real unfinished work disappeared", s, err)
 	}
 }

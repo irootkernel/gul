@@ -369,6 +369,13 @@ elif [ "\${1-}" = tool ] && [ "\${2-}" = protoc-gen-connect-go ] && [ "\${3-}" =
     exit 127
   fi
   printf '%s\n' "\${FIXTURE_PROTOC_GEN_CONNECT_GO_VERSION:-$GUL_PROTOC_GEN_CONNECT_GO_VERSION}"
+elif [ "\${1-}" = tool ] && [ "\${2-}" = protoc-gen-go-grpc ] && [ "\${3-}" = --version ]; then
+  if [ "\${FIXTURE_PROTOC_GEN_GO_GRPC_UNAVAILABLE:-0}" = 1 ]; then
+    exit 127
+  fi
+  printf '%s\n' "\${FIXTURE_PROTOC_GEN_GO_GRPC_VERSION:-protoc-gen-go-grpc $GUL_PROTOC_GEN_GO_GRPC_VERSION}"
+elif [ "\${1-}" = tool ] && [ "\${2-}" = protoc-gen-go-grpc ]; then
+  printf '%s\n' protoc-gen-go-grpc >> '$hermetic_root/project-generator-invocations'
 elif [ "\${1-}" = tool ] && [ "\${2-}" = protoc-gen-go ]; then
   printf '%s\n' protoc-gen-go >> '$hermetic_root/project-generator-invocations'
 elif [ "\${1-}" = tool ] && [ "\${2-}" = protoc-gen-connect-go ]; then
@@ -393,6 +400,9 @@ for argument in "\$@"; do
 done
 protoc-gen-go </dev/null
 protoc-gen-connect-go </dev/null
+case " \$* " in
+  *--go-grpc_out=*) protoc-gen-go-grpc </dev/null ;;
+esac
 protoc-gen-es </dev/null
 mkdir -p "\$go_output" "\$es_output"
 printf 'package fixture\n' > "\$go_output/fixture.pb.go"
@@ -443,7 +453,7 @@ cat > "$hermetic_contract/breaking-check.sh" <<'EOF'
 #!/bin/sh
 exit 0
 EOF
-for generator in protoc-gen-go protoc-gen-connect-go protoc-gen-es; do
+for generator in protoc-gen-go protoc-gen-connect-go protoc-gen-go-grpc protoc-gen-es; do
   cat > "$hermetic_bin/$generator" <<EOF
 #!/bin/sh
 printf '%s\n' invoked >> '$hermetic_root/path-generator-invocations'
@@ -493,6 +503,10 @@ expect_generator_rejection FIXTURE_PROTOC_GEN_CONNECT_GO_VERSION '1.19.9' \
   protoc-gen-connect-go "$GUL_PROTOC_GEN_CONNECT_GO_VERSION"
 expect_generator_rejection FIXTURE_PROTOC_GEN_CONNECT_GO_VERSION '1.20.1' \
   protoc-gen-connect-go "$GUL_PROTOC_GEN_CONNECT_GO_VERSION"
+expect_generator_rejection FIXTURE_PROTOC_GEN_GO_GRPC_VERSION 'protoc-gen-go-grpc 1.6.0' \
+  protoc-gen-go-grpc "$GUL_PROTOC_GEN_GO_GRPC_VERSION"
+expect_generator_rejection FIXTURE_PROTOC_GEN_GO_GRPC_VERSION 'protoc-gen-go-grpc 1.6.2' \
+  protoc-gen-go-grpc "$GUL_PROTOC_GEN_GO_GRPC_VERSION"
 expect_generator_rejection FIXTURE_PROTOC_GEN_ES_VERSION 'protoc-gen-es v2.13.9' \
   protoc-gen-es "$GUL_PROTOC_GEN_ES_VERSION"
 expect_generator_rejection FIXTURE_PROTOC_GEN_ES_VERSION 'protoc-gen-es v2.14.1' \
@@ -518,6 +532,8 @@ expect_generator_unavailable FIXTURE_PROTOC_GEN_GO_UNAVAILABLE \
   protoc-gen-go "$GUL_PROTOC_GEN_GO_VERSION"
 expect_generator_unavailable FIXTURE_PROTOC_GEN_CONNECT_GO_UNAVAILABLE \
   protoc-gen-connect-go "$GUL_PROTOC_GEN_CONNECT_GO_VERSION"
+expect_generator_unavailable FIXTURE_PROTOC_GEN_GO_GRPC_UNAVAILABLE \
+  protoc-gen-go-grpc "$GUL_PROTOC_GEN_GO_GRPC_VERSION"
 expect_generator_unavailable FIXTURE_PROTOC_GEN_ES_UNAVAILABLE \
   protoc-gen-es "$GUL_PROTOC_GEN_ES_VERSION"
 
@@ -573,7 +589,7 @@ rm -f "$hermetic_root/project-generator-invocations" \
   "$hermetic_root/path-generator-invocations"
 PATH="$hermetic_bin:/usr/bin:/bin" "$hermetic_contract/generate.sh" \
   "$hermetic_root/generated" >"$fixture_dir/out" 2>"$fixture_dir/err"
-for generator in protoc-gen-go protoc-gen-connect-go protoc-gen-es; do
+for generator in protoc-gen-go protoc-gen-connect-go protoc-gen-go-grpc protoc-gen-es; do
   if ! grep -qx "$generator" "$hermetic_root/project-generator-invocations"; then
     printf 'ERROR successful generation did not invoke project-owned %s\n' "$generator" >&2
     exit 1

@@ -19,12 +19,15 @@ type Summary struct {
 	Snapshot                                                provider.Snapshot
 	LastActivity                                            time.Time
 	TimelineCursor, EventCursor                             string
+	TimelineHead, HistoryStatus, Freshness                  string
 }
 type Batch struct {
 	Snapshot                            provider.Snapshot
 	TimelineCursor, EventCursor, Health string
 	Items                               []provider.Item
 	Activities                          []provider.Activity
+	TimelineHead, HistoryStatus         string
+	HistoryOnly                         bool
 }
 type Page struct {
 	Items         []provider.Item

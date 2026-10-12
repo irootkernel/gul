@@ -80,6 +80,11 @@ message SessionSummary {
   bool archived = 12;
   bool manual_resolution = 13;
   uint64 state_revision = 14;
+  string requested_access = 15;
+  string effective_access = 16;
+  string history_status = 17;
+  string freshness = 18;
+  bool attention = 19;
 }
 message ListSessionsRequest {
   string before_session_id = 1;
@@ -95,6 +100,14 @@ message GetSessionResponse {
   repeated InteractionCard cards = 2;
   // This additive read slice has no mounted mutation handlers.
   bool send_eligible = 3;
+  repeated SafeActivity activity = 4;
+}
+message SafeActivity {
+  string cursor = 1;
+  string kind = 2;
+  repeated string safe_command = 3;
+  optional int32 exit_status = 4;
+  google.protobuf.Timestamp occurred_at = 5;
 }
 message InteractionCard {
   string interaction_id = 1;

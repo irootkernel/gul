@@ -1082,3 +1082,17 @@ at this correction checkpoint; the implementation memo records its scope.
 The owning correction is committed as `dc090a3`. Complete whole-Epic re-audit
 and second independent review confirm all E2 requirements and seams; E2 is
 Completed after its separately authorized documentation closeout.
+
+E15-T21 implementation note under ADR-0056/0057: completed EPIC-018 supplies
+H1 source `55ba623fce231192226d29ba718153e18b6644a3` and lock SHA-256
+`4af0ff5ee310d25564541004a4a45ffd600e4a1ca1c0bacfa986ba8cac80f049`.
+The [H2 handoff](handoffs/E15-H2.md) preserves frozen v1 contracts and all
+three-consumer acceptance owners. Append migration 14 for foundation state and
+query indexes; preserve migration 13 bytes/digests. Contract availability grants
+no runtime support; TASK-069/Gate A, H3 and the E16 runtime campaign remain separate.
+
+E15-T21 retains the v1 dependency-lock SHA-256
+`223d2a72d7bd281dba0abdc8b1e966d792492546c3be63a67e593c94eed0c05a`.
+The combined v1/H1 generated-lock SHA-256 is
+`69e6264aa8d2443a4714b22c934aaf1aa3fbe0c3334277b59226f1914f248ffd`; this adds checked v2 clients without changing
+the historical v1 source pin or qualifying a v2 runtime.

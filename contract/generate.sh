@@ -34,6 +34,7 @@ require_manifest_line "connectrpc.com/connect v$GUL_CONNECT_GO_VERSION"
 require_manifest_line "google.golang.org/protobuf v$GUL_PROTOBUF_GO_VERSION"
 require_manifest_line 'connectrpc.com/connect/cmd/protoc-gen-connect-go'
 require_manifest_line 'google.golang.org/protobuf/cmd/protoc-gen-go'
+require_manifest_line 'google.golang.org/grpc/cmd/protoc-gen-go-grpc'
 
 if ! go_line=$(go version 2>/dev/null); then
   printf 'ERROR contract generation requires Go exactly %s on darwin/%s; found unavailable\n' \
@@ -99,7 +100,17 @@ if [ "$protoc_gen_es_version" != "protoc-gen-es v$GUL_PROTOC_GEN_ES_VERSION" ]; 
     "$GUL_PROTOC_GEN_ES_VERSION" "$protoc_gen_es_version" >&2
   exit 2
 fi
+if ! protoc_gen_go_grpc_version=$(go tool protoc-gen-go-grpc --version 2>/dev/null); then
+  protoc_gen_go_grpc_version=unavailable
+fi
+if [ "$protoc_gen_go_grpc_version" != "protoc-gen-go-grpc $GUL_PROTOC_GEN_GO_GRPC_VERSION" ]; then
+  printf 'ERROR contract generation requires protoc-gen-go-grpc %s; found %s\n' \
+    "$GUL_PROTOC_GEN_GO_GRPC_VERSION" "$protoc_gen_go_grpc_version" >&2
+  exit 2
+fi
+require_manifest_line "google.golang.org/grpc v$GUL_GRPC_GO_VERSION"
 bun scripts/build-contract.mjs "$output_root"
+bun scripts/h1.mjs "$output_root"
 (cd upstream && buf lint dolgorae/public/v1/dolgorae.proto)
 
 buf build upstream --as-file-descriptor-set -o "$descriptor_path"
@@ -118,6 +129,8 @@ fi
 mkdir -p "$wrapper_dir/bin" "$output_root/go" "$output_root/ts"
 printf '#!/bin/sh\nexec go tool protoc-gen-go "$@"\n' > "$wrapper_dir/bin/protoc-gen-go"
 printf '#!/bin/sh\nexec go tool protoc-gen-connect-go "$@"\n' > "$wrapper_dir/bin/protoc-gen-connect-go"
+printf '#!/bin/sh\nexec go tool protoc-gen-go-grpc "$@"\n' > "$wrapper_dir/bin/protoc-gen-go-grpc"
+chmod +x "$wrapper_dir/bin/protoc-gen-go-grpc"
 chmod +x "$wrapper_dir/bin/protoc-gen-go" "$wrapper_dir/bin/protoc-gen-connect-go"
 
 NODE_NO_WARNINGS=1 PATH="$wrapper_dir/bin:$contract_root/node_modules/.bin:$PATH" protoc -I upstream \
@@ -131,6 +144,18 @@ NODE_NO_WARNINGS=1 PATH="$wrapper_dir/bin:$contract_root/node_modules/.bin:$PATH
   --es_out="$output_root/ts" \
   --es_opt=target=ts,import_extension=none \
   upstream/dolgorae/public/v1/dolgorae.proto
+
+v2_source=h1/source/docs/protocol
+NODE_NO_WARNINGS=1 PATH="$wrapper_dir/bin:$contract_root/node_modules/.bin:$PATH" protoc -I "$v2_source" \
+  --descriptor_set_in="$v2_source/dolgorae-public-v2.descriptor.pb" \
+  --go_out="$output_root/go" --go_opt=paths=source_relative \
+  --go_opt=Mdolgorae/public/v2/dolgorae.proto=github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v2 \
+  --go-grpc_out="$output_root/go" --go-grpc_opt=paths=source_relative \
+  --go-grpc_opt=Mdolgorae/public/v2/dolgorae.proto=github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v2 \
+  --connect-go_out="$output_root/go" --connect-go_opt=paths=source_relative \
+  --connect-go_opt=Mdolgorae/public/v2/dolgorae.proto=github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v2 \
+  --es_out="$output_root/ts" --es_opt=target=ts,import_extension=none \
+  dolgorae/public/v2/dolgorae.proto
 
 find "$output_root/ts" -type f -name '*.ts' -exec perl -0pi -e 's/\n+\z/\n/' {} +
 gofmt -w "$output_root/go"

@@ -51,7 +51,7 @@ function ReadShell({clients}: {clients: ReadClients}) {
         for (const [key] of query.getQueriesData({queryKey: ["conversation"]})) if (typeof key[1] === "string" && key[2] === "") void refresh(key[1]);
       }
       for (const [id, kinds] of changes) {
-        if ([DeltaKind.STATE, DeltaKind.INTERACTION, DeltaKind.ATTEMPT, DeltaKind.HEALTH].some(kind => kinds.has(kind))) void query.invalidateQueries({queryKey: ["session", id]});
+        if ([DeltaKind.STATE, DeltaKind.INTERACTION, DeltaKind.ATTEMPT, DeltaKind.HEALTH, DeltaKind.ACTIVITY, DeltaKind.CONVERSATION].some(kind => kinds.has(kind))) void query.invalidateQueries({queryKey: ["session", id]});
         if (kinds.has(DeltaKind.CONVERSATION)) void refresh(id);
       }
     }, setConnected);
@@ -155,6 +155,10 @@ function SessionView({id, entry, clients, navigate, updateError, refresh}: {id: 
   return <section className="read-detail">
     <header><a href="/sessions" onClick={navigate}>{ko.back}</a><h1>{s?.name ?? ko.loading}</h1>{s && <div><span className="read-pill">{modeCopy[s.mode]}</span><span className="read-pill">{stateCopy[s.state]}</span></div>}</header>
     {s?.health !== undefined && s.health !== Health.READY && <p className="read-banner">{ko.offline}</p>}
+    {s?.historyStatus === "degraded" && <p className="read-banner" role="status">{ko.historyDegraded}</p>}
+    {s?.freshness === "capacity_degraded" && <p className="read-banner" role="status">{ko.capacityDegraded}</p>}
+    {s?.attention && <p className="read-banner" role="status">{ko.settling}</p>}
+    {session.data?.activity.map(activity => <article className="read-activity" key={activity.cursor}><h2>{activity.kind === "CommandCompleted" ? ko.commandCompleted : ko.commandStarted}</h2><code>{activity.safeCommand.join(" ")}</code>{activity.exitStatus !== undefined && <span> {ko.exitStatus} {activity.exitStatus}</span>}<time>{activity.occurredAt ? new Date(Number(activity.occurredAt.seconds) * 1000).toLocaleTimeString("ko-KR") : ""}</time></article>)}
     {s?.manualResolution && <p className="read-banner">{ko.manual}</p>}
     {session.isError && <InlineError retry={() => void session.refetch()} />}
     <div role="tablist" aria-label="세션 내용"><button role="tab" aria-selected="true" aria-controls="read-timeline">{ko.conversation}</button></div>

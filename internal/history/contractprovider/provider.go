@@ -201,7 +201,7 @@ func (p *Provider) Timeline(ctx context.Context, b history.Bound, after string, 
 	if err != nil {
 		return history.Timeline{}, failure(ctx)
 	}
-	if v == nil || !known(v.ProtoReflect()) || len(v.Items) > int(limit) || proto.Size(v) > history.MaximumArtifactBytes+1<<20 || !stamp(v.Stamp).Valid() || v.CapturedHeadCursor != v.Stamp.CapturedHeadCursor {
+	if v == nil || !known(v.ProtoReflect()) || len(v.Items) > int(limit) || proto.Size(v) > 4<<20 || !stamp(v.Stamp).Valid() || v.CapturedHeadCursor != v.Stamp.CapturedHeadCursor {
 		return history.Timeline{}, history.ErrBlocked
 	}
 	out := history.Timeline{Head: v.CapturedHeadCursor, Next: v.GetNextAfterCursor(), Stamp: stamp(v.Stamp)}

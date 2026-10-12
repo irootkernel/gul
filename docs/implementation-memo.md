@@ -3322,3 +3322,66 @@ membership/sequential-verification amendment, qualified Phase 1 package and fixe
 Phase 3 candidate remain external prerequisites; Gul does not claim their adoption
 or execution. Historical implementation evidence remains unchanged and this
 amendment establishes no implemented public-v2 support or release readiness.
+
+### E15-T21: H1 contract and foundation corrections (2026-10-12)
+
+The [H2 handoff](handoffs/E15-H2.md) binds Dolgorae source
+`55ba623fce231192226d29ba718153e18b6644a3` and raw consumer lock SHA-256
+`4af0ff5ee310d25564541004a4a45ffd600e4a1ca1c0bacfa986ba8cac80f049`.
+`contract/h1/source/` retains exact committed inputs: all 154 H1 artifact entries,
+23 frozen v1 entries, the entry point and lock. Generation verifies exhaustive
+checksums, JCS digest vectors and source qualification before producing v2 Go,
+gRPC, Connect and TypeScript clients and the producer's semantic fixture tests.
+The v1 dependency-lock stays at SHA-256
+`223d2a72d7bd281dba0abdc8b1e966d792492546c3be63a67e593c94eed0c05a`;
+the combined generated-lock SHA-256 is
+`69e6264aa8d2443a4714b22c934aaf1aa3fbe0c3334277b59226f1914f248ffd`.
+
+G4-1..7 now preserve advisory heartbeat semantics, immutable creation mode
+separate from observed access, method/original-operation/effect-aware mutation
+classification, independent history degradation and page checkpoints, exact
+refresh masks and bounded page work, SETTLING attention and checked safe command
+projection/status/time. The allocator preempts background watches for viewed
+sessions while cancellation/Close/receive join precede slot reuse; overflow
+retains bounded polling and visible degraded freshness. Subject/session Get is
+direct, and indexed SQL bounds Unicode previews to 200 code points.
+
+Migration 14 appends the foundation table and query indexes. Migration 13 is
+unchanged. Golden v12 and synthesized v13 upgrades retain identities and manual
+unresolved attempts; derived old modes remain unknown. Rollback verifies a
+Gul-only v13 backup and never restores provider state or carrier files.
+
+Scoped race checks cover provider, engine, storage, history adapter, API,
+controller, host, composition and web delivery. Contract tests cover 94 positive
+wire fixtures, five negative cases, 28 new-method request/response/error triples,
+semantic projections and original-key loss/lookup effects. The mandatory serial `make test` gate passes with exit 0, including generation
+reproducibility, root/contract race tests, frontend/API drift and SOT/toolchain
+fixtures. Gaori extraction is degraded by inherited macOS linker warnings; the
+child exit status remains authoritative. Corrected-target Independent Review confirms the completed contract/foundation
+scope under delegated task acceptance. Whole-Epic audit, final Master acceptance
+and E15 closeout remain pending; E16 stays Planned. H1 contract availability does not
+establish actual-runtime support, Gate A or production v2 admission.
+
+The T21 correction preserves observation completion deadlines across variable
+read durations and stream revocation, and quiet expired leases yield to waiting
+equal-priority peers. Successful history invalidations do not incur retry
+backoff. Closure marks history pending; an in-flight pre-close page cannot
+certify final completeness, and an explicit read can recover the final response
+from a partially populated cache without closed-session background polling.
+The classifier refuses empty or method-incompatible original aggregate scopes
+and unspecified credential kinds. Focused regressions cover these boundaries.
+
+The classifier also derives exact-key replay permission from the pinned H1
+method policy: class S mutations cannot gain keyed replay authority from an
+inconsistent error detail. Observation and failure bookkeeping have separate
+bounds; failure handling uses the original readiness error instead of calling
+readiness again. Initial local reads share the five-second observation budget,
+stream setup is bounded and failure records have a one-second budget. Blocking
+readiness and failure-read regressions exercise completion deadlines. New UI
+copy uses the existing Korean message catalog.
+A watch that becomes settlement-only returns to bounded polling instead of
+the fully idle ten-minute schedule, releasing its stream without declaring
+terminal settlement. The regression covers this scheduling boundary.
+The required launchd command fixture captures output in a temporary file,
+avoiding a blocked synchronous pipe write when task-owned temporary paths
+make the plist exceed the pipe buffer. This changes only verification capture.

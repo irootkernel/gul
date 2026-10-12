@@ -54,17 +54,14 @@ func (p *Adapter) Snapshot(ctx context.Context, b Bound) (Snapshot, error) {
 	if r.RunId != b.Binding.RunID || r.WorkspaceId != b.Workspace.ProviderID || r.Lifecycle == 0 || !stamp.Valid() || r.StateRevision != stamp.Run || r.EventCursor != string(stamp.Head) || r.Controller == nil || r.Controller.ControllerId != b.Carrier.ControllerID || r.Controller.Generation != b.Carrier.Generation || r.ControlMode != publicv1.ControlMode_CONTROL_MODE_DIRECT_INTERACTIVE || r.Configuration == nil || r.Configuration.Parent != nil {
 		return Snapshot{}, ErrInvalid
 	}
-	mode := "unknown"
-	if r.ExecutionLane == publicv1.ExecutionLane_EXECUTION_LANE_SHARED_READONLY {
-		mode = "read_only"
-	} else if r.Thread != nil {
-		mode = "read_only"
-		if r.GetWriterAuthority().GetState() == publicv1.WriterAuthorityState_WRITER_AUTHORITY_STATE_ACTIVE {
-			mode = "can_edit"
-		}
+	// v1 has no immutable creation choice. A Thread/writer is observation,
+	// never proof that the session was created writable.
+	access := "unverified"
+	if r.GetWriterAuthority().GetState() == publicv1.WriterAuthorityState_WRITER_AUTHORITY_STATE_ACTIVE {
+		access = "writer_verified"
 	}
 	closed := r.Lifecycle == publicv1.RunLifecycle_RUN_LIFECYCLE_CLOSED
-	return Snapshot{Lifecycle: r.Lifecycle.String(), Mode: mode, Head: r.EventCursor, Revision: r.StateRevision, Pending: r.PendingInteractionCount, Active: r.ActiveTurn != nil, Closed: closed, At: time.Now().UTC()}, nil
+	return Snapshot{Lifecycle: r.Lifecycle.String(), Mode: "unknown", EffectiveAccess: access, Head: r.EventCursor, Revision: r.StateRevision, Pending: r.PendingInteractionCount, Active: r.ActiveTurn != nil, Closed: closed, At: time.Now().UTC()}, nil
 }
 func (p *Adapter) Timeline(ctx context.Context, b Bound, after string) (Timeline, error) {
 	v, err := p.history.Timeline(ctx, bound(b), after, 100)
@@ -116,19 +113,23 @@ func (p *Adapter) Cards(ctx context.Context, b Bound) ([]Card, error) {
 	return out, nil
 }
 func (p *Adapter) Aggregate(ctx context.Context, b Bound) (bool, uint32, error) {
+	s, err := p.AggregateState(ctx, b)
+	return s.Active, s.Pending, err
+}
+func (p *Adapter) AggregateState(ctx context.Context, b Bound) (AggregateState, error) {
 	v, err := p.Port.GetOrchestratedSession(ctx, &publicv1.GetOrchestratedSessionRequest{RootRun: ref(b), Controller: carrier(b)})
 	if err != nil {
-		return false, 0, err
+		return AggregateState{}, err
 	}
 	if v == nil || v.Session == nil || !known(v.ProtoReflect()) {
-		return false, 0, ErrInvalid
+		return AggregateState{}, ErrInvalid
 	}
 	s := v.Session
 	if s.SessionId != b.Binding.ProviderSessionID || s.GetPrimaryRun().GetRunId() != b.Binding.RunID || s.AggregateRevision == 0 || s.Lifecycle == 0 || s.PendingApprovalCount > 256 {
-		return false, 0, ErrInvalid
+		return AggregateState{}, ErrInvalid
 	}
-	active := s.NonterminalSpawnCount > 0 || s.AcceptedUnfinishedTaskCount > 0 || s.UnknownOutcomeTaskCount > 0 || s.CloseProgress == publicv1.SessionCloseProgress_SESSION_CLOSE_PROGRESS_SETTLING
-	return active, uint32(s.PendingApprovalCount), nil
+	active := s.NonterminalSpawnCount > 0 || s.AcceptedUnfinishedTaskCount > 0 || s.UnknownOutcomeTaskCount > 0
+	return AggregateState{Active: active, Pending: uint32(s.PendingApprovalCount), Attention: s.CloseProgress == publicv1.SessionCloseProgress_SESSION_CLOSE_PROGRESS_SETTLING}, nil
 }
 func (p *Adapter) Watch(ctx context.Context, b Bound, after string) (Stream, error) {
 	if !observation.Cursor(after).Valid() {
@@ -260,11 +261,12 @@ const (
 	Unknown
 	RetrySameKey
 	Transport
+	RecoveryNeeded
 )
 
 // Classify consumes typed retry/recovery fields from the pinned error mapping.
 // It never parses provider status text or authorizes an automatic mutation retry.
-func Classify(err error) Classification {
+func classifyRead(err error) Classification {
 	if err == nil {
 		return Rejected
 	}

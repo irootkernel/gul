@@ -45,12 +45,13 @@ func TestLaunchdCommandUsesBuildSelectedDefaultsWithoutCreatingOwner(t *testing.
 			t.Fatal(err)
 		}
 	}
-	read, write, err := os.Pipe()
+	write, err := os.CreateTemp(t.TempDir(), "launchd-stdout")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer read.Close()
+	defer write.Close()
 	original := os.Stdout
+	defer func() { os.Stdout = original }()
 	os.Stdout = write
 	err = runCommand(t.Context(), []string{"launchd-plist"}, noDesktop)
 	os.Stdout = original
@@ -58,7 +59,7 @@ func TestLaunchdCommandUsesBuildSelectedDefaultsWithoutCreatingOwner(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	plist, err := io.ReadAll(read)
+	plist, err := os.ReadFile(write.Name())
 	if err != nil {
 		t.Fatal(err)
 	}

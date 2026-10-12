@@ -13,10 +13,14 @@ import (
 )
 
 type actor struct {
-	binding session.Binding
-	wake    chan struct{}
-	mu      sync.Mutex
-	cards   []provider.Card
+	binding     session.Binding
+	wake        chan struct{}
+	mu          sync.Mutex
+	cards       []provider.Card
+	historyWake chan provider.Bound
+	aggregateAt time.Time
+	observedAt  time.Time
+	aggregate   provider.AggregateState
 }
 type focus struct {
 	subject string
@@ -25,22 +29,26 @@ type focus struct {
 }
 
 var errIdle = errors.New("session no longer needs a stream")
+var errNotReady = errors.New("read provider unavailable")
 
 type Engine struct {
-	Repo      Repository
-	Provider  provider.Reader
-	Authority Authority
-	Ready     func(context.Context) error
-	Hub       *Hub
-	mu        sync.Mutex
-	portsMu   sync.RWMutex
-	actors    map[string]*actor
-	focus     map[string]focus
-	cancel    context.CancelFunc
-	ctx       context.Context
-	wg        sync.WaitGroup
-	streams   chan struct{}
-	originals originalCache
+	Repo       Repository
+	Provider   provider.Reader
+	Authority  Authority
+	Ready      func(context.Context) error
+	Hub        *Hub
+	mu         sync.Mutex
+	portsMu    sync.RWMutex
+	actors     map[string]*actor
+	focus      map[string]focus
+	cancel     context.CancelFunc
+	ctx        context.Context
+	wg         sync.WaitGroup
+	streams    chan struct{}
+	candidates map[string]candidate
+	leases     map[string]*watchLease
+	desired    map[string]bool
+	originals  originalCache
 }
 
 // Attach publishes qualified ports without replacing the already mounted read
@@ -78,7 +86,7 @@ func (e *Engine) Wake(subject, id string) {
 }
 
 func New(repo Repository, p provider.Reader, a Authority, ready func(context.Context) error) *Engine {
-	return &Engine{Repo: repo, Provider: p, Authority: a, Ready: ready, Hub: NewHub(), actors: map[string]*actor{}, focus: map[string]focus{}, streams: make(chan struct{}, 6)}
+	return &Engine{Repo: repo, Provider: p, Authority: a, Ready: ready, Hub: NewHub(), actors: map[string]*actor{}, focus: map[string]focus{}, streams: make(chan struct{}, 6), candidates: map[string]candidate{}, leases: map[string]*watchLease{}, desired: map[string]bool{}}
 }
 func key(subject, id string) string { return subject + "\x00" + id }
 func (e *Engine) Start(ctx context.Context) error {
@@ -107,10 +115,12 @@ func (e *Engine) add(b session.Binding) {
 	if e.actors[k] != nil {
 		return
 	}
-	a := &actor{binding: b, wake: make(chan struct{}, 1)}
+	a := &actor{binding: b, wake: make(chan struct{}, 1), historyWake: make(chan provider.Bound, 1)}
 	e.actors[k] = a
 	e.wg.Add(1)
 	go func() { defer e.wg.Done(); e.run(e.ctx, a) }()
+	e.wg.Add(1)
+	go func() { defer e.wg.Done(); e.historyLoop(e.ctx, a) }()
 }
 func (e *Engine) maintain(ctx context.Context) {
 	defer e.wg.Done()
@@ -132,6 +142,9 @@ func (e *Engine) maintain(ctx context.Context) {
 			}
 			e.mu.Unlock()
 		}
+		e.mu.Lock()
+		e.rebalance(time.Now())
+		e.mu.Unlock()
 		if time.Now().After(nextPrune) {
 			_ = e.Repo.Prune(ctx, time.Now().UTC(), 30*24*time.Hour)
 			nextPrune = time.Now().Add(time.Hour)
@@ -157,6 +170,9 @@ func (e *Engine) Stop(ctx context.Context) error {
 	e.cancel = nil
 	e.actors = map[string]*actor{}
 	e.focus = map[string]focus{}
+	e.candidates = map[string]candidate{}
+	e.leases = map[string]*watchLease{}
+	e.desired = map[string]bool{}
 	e.originals.clear()
 	e.mu.Unlock()
 	return nil
@@ -173,7 +189,7 @@ func (e *Engine) Focus(ctx context.Context, subject, owner string, ids []string,
 		selected[id] = true
 	}
 	e.mu.Lock()
-	defer e.mu.Unlock()
+
 	now := time.Now()
 	for k, f := range e.focus {
 		if now.After(f.expires) {
@@ -185,17 +201,27 @@ func (e *Engine) Focus(ctx context.Context, subject, owner string, ids []string,
 	} else {
 		if len(e.focus) >= 256 {
 			if _, ok := e.focus[key(subject, owner)]; !ok {
+				e.mu.Unlock()
 				return ErrInvalid
 			}
 		}
 		e.focus[key(subject, owner)] = focus{subject: subject, ids: selected, expires: now.Add(time.Minute)}
 	}
 	for id := range selected {
-		if a := e.actors[key(subject, id)]; a != nil {
+		if a := e.actors[key(subject, id)]; a != nil && e.leases[key(subject, id)] == nil {
 			select {
 			case a.wake <- struct{}{}:
 			default:
 			}
+		}
+	}
+	wait := e.rebalance(now)
+	e.mu.Unlock()
+	for _, done := range wait {
+		select {
+		case <-done:
+		case <-ctx.Done():
+			return ctx.Err()
 		}
 	}
 	return nil
@@ -203,16 +229,15 @@ func (e *Engine) Focus(ctx context.Context, subject, owner string, ids []string,
 func (e *Engine) viewed(subject, id string) bool {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	now := time.Now()
-	for _, f := range e.focus {
-		if f.subject == subject && now.Before(f.expires) && f.ids[id] {
-			return true
-		}
-	}
-	return false
+	return e.viewedLocked(subject, id, time.Now())
 }
+
 func (e *Engine) List(ctx context.Context, subject string) ([]Summary, error) {
-	return e.Repo.List(ctx, subject)
+	rows, err := e.Repo.List(ctx, subject)
+	for i := range rows {
+		rows[i].Freshness = e.Freshness(subject, rows[i].ID)
+	}
+	return rows, err
 }
 func (e *Engine) Get(ctx context.Context, subject, id string) (Summary, error) {
 	s, err := e.Repo.Get(ctx, subject, id)
@@ -224,6 +249,7 @@ func (e *Engine) Get(ctx context.Context, subject, id string) (Summary, error) {
 		return s, err
 	}
 	s.Unread = false
+	s.Freshness = e.Freshness(subject, id)
 	if changed {
 		e.Hub.Publish(subject, id, "summary")
 	}
@@ -239,12 +265,18 @@ func (e *Engine) Get(ctx context.Context, subject, id string) (Summary, error) {
 }
 func (e *Engine) Conversation(ctx context.Context, subject, id, before, after string, limit int) (Page, error) {
 	page, err := e.Repo.Conversation(ctx, subject, id, before, after, limit)
-	if err != nil || len(page.Items) > 0 {
+	if err != nil {
 		return page, err
 	}
 	s, err := e.Repo.Get(ctx, subject, id)
 	if err != nil || !s.Snapshot.Closed {
 		return page, err
+	}
+	if s.HistoryStatus != "ready" {
+		return e.closedConversation(ctx, subject, id, before, after, limit)
+	}
+	if len(page.Items) > 0 {
+		return page, nil
 	}
 	// An empty older page is not a cache miss when retained content exists.
 	if before != "" || after != "" {
@@ -257,32 +289,85 @@ func (e *Engine) Conversation(ctx context.Context, subject, id, before, after st
 }
 
 func (e *Engine) resync(ctx context.Context, a *actor, activities []provider.Activity, cursor string) (Summary, provider.Bound, error) {
+	return e.resyncScope(ctx, a, activities, cursor, observation.AllAggregates|observation.Session|observation.Profile)
+}
+func (e *Engine) resyncScope(ctx context.Context, a *actor, activities []provider.Activity, cursor string, mask observation.Refresh) (Summary, provider.Bound, error) {
+	parent := ctx
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
+	defer func() {
+		if parent.Err() == nil {
+			a.mu.Lock()
+			a.observedAt = time.Now()
+			a.mu.Unlock()
+		}
+	}()
 	old, err := e.Repo.Get(ctx, a.binding.SubjectID, a.binding.ID)
 	if err != nil {
 		return old, provider.Bound{}, err
 	}
+	if old.Snapshot.Closed {
+		return old, provider.Bound{}, nil
+	}
 	if e.Ready != nil {
 		if err = e.Ready(ctx); err != nil {
-			return old, provider.Bound{}, err
+			return old, provider.Bound{}, errors.Join(errNotReady, err)
 		}
 	}
 	p, authority := e.ports()
 	if p == nil || authority == nil {
-		return old, provider.Bound{}, errors.New("read provider unavailable")
+		return old, provider.Bound{}, errNotReady
 	}
 	b, err := authority.Resolve(ctx, a.binding)
 	if err != nil {
 		return old, b, err
 	}
-	snapshot, err := p.Snapshot(ctx, b)
-	if err != nil {
-		return old, b, err
+	snapshot := old.Snapshot
+	if mask&(observation.Run|observation.Writer|observation.Profile) != 0 || snapshot.At.IsZero() {
+		snapshot, err = p.Snapshot(ctx, b)
+		if err != nil {
+			return old, b, err
+		}
 	}
+	a.mu.Lock()
+	cards := append([]provider.Card(nil), a.cards...)
+	aggregateDue := time.Since(a.aggregateAt) >= 10*time.Second
+	aggregate := a.aggregate
+	a.mu.Unlock()
+	if mask&observation.Interaction != 0 {
+		cards, err = p.Cards(ctx, b)
+		if err != nil {
+			return old, b, err
+		}
+	}
+	if mask&observation.Session != 0 || aggregateDue {
+		var active bool
+		var pending uint32
+		var readErr error
+		if extended, ok := p.(interface {
+			AggregateState(context.Context, provider.Bound) (provider.AggregateState, error)
+		}); ok {
+			state, stateErr := extended.AggregateState(ctx, b)
+			active, pending, readErr = state.Active, state.Pending, stateErr
+			snapshot.Attention = state.Attention
+		} else {
+			active, pending, readErr = p.Aggregate(ctx, b)
+		}
+		if readErr != nil {
+			return old, b, readErr
+		}
+		aggregate = provider.AggregateState{Active: active, Pending: pending, Attention: snapshot.Attention}
+		a.mu.Lock()
+		a.aggregateAt = time.Now()
+		a.aggregate = aggregate
+		a.mu.Unlock()
+	}
+	snapshot.Active = snapshot.Active || aggregate.Active
+	snapshot.Pending = max(snapshot.Pending, aggregate.Pending)
+	snapshot.Attention = snapshot.Attention || aggregate.Attention
 	batch := Batch{Snapshot: snapshot, Health: "READY", TimelineCursor: old.TimelineCursor, EventCursor: old.EventCursor, Activities: activities}
-	if batch.TimelineCursor == "" {
-		batch.TimelineCursor = "0"
+	if mask&observation.Timeline != 0 || snapshot.Closed && !old.Snapshot.Closed {
+		batch.HistoryStatus = "pending"
 	}
 	if batch.EventCursor == "" {
 		batch.EventCursor = "0"
@@ -290,78 +375,34 @@ func (e *Engine) resync(ctx context.Context, a *actor, activities []provider.Act
 	if cursor != "" {
 		batch.EventCursor = cursor
 	}
-	// A captured head may advance during paging. Progress is only a validated
-	// provider cursor, and no DB transaction spans any of these reads.
-	batchBytes := 0
-	for {
-		page, err := p.Timeline(ctx, b, batch.TimelineCursor)
-		if err != nil {
-			return old, b, err
-		}
-		batch.Items = append(batch.Items, page.Items...)
-		for _, item := range page.Items {
-			batchBytes += len(item.Text)
-		}
-		if !observation.Cursor(page.Head).Valid() || observation.Cursor(page.Head).Compare(observation.Cursor(batch.TimelineCursor)) < 0 {
-			return old, b, ErrInvalid
-		}
-		if page.Next == "" {
-			batch.TimelineCursor = page.Head
-			break
-		}
-		if !observation.Cursor(page.Next).Valid() || observation.Cursor(page.Next).Compare(observation.Cursor(batch.TimelineCursor)) <= 0 {
-			return old, b, ErrInvalid
-		}
-		batch.TimelineCursor = page.Next
-		if len(batch.Items) >= 1000 || batchBytes >= 8<<20 {
-			// Retain forward progress through large histories without accumulating
-			// them in memory or advancing the event checkpoint before its activity.
-			previous := old.Snapshot
-			if previous.At.IsZero() {
-				previous.At = time.Now().UTC()
-			}
-			if err = e.Repo.Commit(ctx, a.binding.SubjectID, a.binding.ID, Batch{Snapshot: previous, Health: old.Health, TimelineCursor: batch.TimelineCursor, EventCursor: old.EventCursor, Items: batch.Items}); err != nil {
-				return old, b, err
-			}
-			e.Hub.Publish(a.binding.SubjectID, a.binding.ID, "conversation")
-			batch.Items = nil
-			batchBytes = 0
-		}
-	}
-	cards, err := p.Cards(ctx, b)
-	if err != nil {
-		return old, b, err
-	}
-	active, pending, err := p.Aggregate(ctx, b)
-	if err != nil {
-		return old, b, err
-	}
-	batch.Snapshot.Active = batch.Snapshot.Active || active
-	batch.Snapshot.Pending = max(batch.Snapshot.Pending, pending)
 	if err = e.Repo.Commit(ctx, a.binding.SubjectID, a.binding.ID, batch); err != nil {
 		return old, b, err
 	}
 	a.mu.Lock()
-	a.cards = append([]provider.Card(nil), cards...)
+	a.cards = cards
 	a.mu.Unlock()
-	// The browser never observes new data until the durable batch committed.
 	e.Hub.Publish(a.binding.SubjectID, a.binding.ID, "state")
-	if len(batch.Items) > 0 {
-		e.Hub.Publish(a.binding.SubjectID, a.binding.ID, "conversation")
-	}
 	if len(activities) > 0 {
 		e.Hub.Publish(a.binding.SubjectID, a.binding.ID, "activity")
 	}
+	if mask&observation.Timeline != 0 {
+		e.scheduleHistory(a, b)
+	}
 	fresh, err := e.Repo.Get(ctx, a.binding.SubjectID, a.binding.ID)
+	if err == nil {
+		e.observeCandidate(a, fresh)
+	}
 	return fresh, b, err
 }
-func (e *Engine) failure(ctx context.Context, a *actor) {
+func (e *Engine) failure(ctx context.Context, a *actor, cause error) {
+	ctx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
 	s, err := e.Repo.Get(ctx, a.binding.SubjectID, a.binding.ID)
-	if err != nil {
+	if err != nil || s.Snapshot.Closed {
 		return
 	}
 	health := "UNAVAILABLE"
-	if e.Ready != nil && e.Ready(ctx) != nil {
+	if errors.Is(cause, errNotReady) {
 		health = "OFFLINE"
 	}
 	if s.Snapshot.At.IsZero() {
@@ -373,34 +414,33 @@ func (e *Engine) failure(ctx context.Context, a *actor) {
 }
 func (e *Engine) run(ctx context.Context, a *actor) {
 	for {
-		pollStarted := time.Now()
 		if ctx.Err() != nil {
 			return
 		}
-		old, err := e.Repo.Get(ctx, a.binding.SubjectID, a.binding.ID)
-		if err == nil && old.Snapshot.Closed {
-			e.wait(ctx, a, 10*time.Minute)
-			continue
-		}
 		s, b, err := e.resync(ctx, a, nil, "")
 		if err != nil {
-			e.failure(ctx, a)
-			e.wait(ctx, a, time.Until(pollStarted.Add(10*time.Second)))
+			e.failure(ctx, a, err)
+			e.wait(ctx, a, e.pollDelay(a))
 			continue
 		}
 		if s.Snapshot.Closed {
+			e.observeCandidate(a, s)
+			e.wait(ctx, a, 10*time.Minute)
 			continue
 		}
-		active := e.viewed(a.binding.SubjectID, a.binding.ID) || s.Snapshot.Active || s.Snapshot.Pending > 0 || s.ManualResolution
+		e.observeCandidate(a, s)
+		active := s.Snapshot.Attention || e.viewed(a.binding.SubjectID, a.binding.ID) || s.Snapshot.Active || s.Snapshot.Pending > 0 || s.ManualResolution
 		if active {
-			streamed := false
-			select {
-			case e.streams <- struct{}{}:
-				streamed = true
-				err = e.watch(ctx, a, b, s.EventCursor)
-				<-e.streams
-			default:
+			if leaseCtx, release, ok := e.acquire(ctx, a); ok {
+				// Consume allocation wakeups before opening the watch.
+				select {
+				case <-a.wake:
+				default:
+				}
+				err = e.watch(leaseCtx, a, b, s)
+				release()
 			}
+
 			if errors.Is(err, observation.ErrRefresh) {
 				continue
 			}
@@ -408,21 +448,22 @@ func (e *Engine) run(ctx context.Context, a *actor) {
 				e.wait(ctx, a, 10*time.Minute)
 				continue
 			}
-			if fresh, readErr := e.Repo.Get(ctx, a.binding.SubjectID, a.binding.ID); readErr == nil && fresh.Snapshot.Closed {
-				continue
+			if err != nil && ctx.Err() == nil && !errors.Is(err, context.Canceled) {
+				e.failure(ctx, a, err)
 			}
-			if err != nil && ctx.Err() == nil {
-				e.failure(ctx, a)
-			}
-			if streamed {
-				e.wait(ctx, a, 10*time.Second)
-			} else {
-				e.wait(ctx, a, time.Until(pollStarted.Add(10*time.Second)))
-			}
+			e.wait(ctx, a, e.pollDelay(a))
 		} else {
 			e.wait(ctx, a, 10*time.Minute)
 		}
 	}
+}
+
+// Reserve the complete five-second observation budget before the ten-second
+// completion deadline, including when an existing stream was just revoked.
+func (e *Engine) pollDelay(a *actor) time.Duration {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return time.Until(a.observedAt.Add(5 * time.Second))
 }
 func (e *Engine) wait(ctx context.Context, a *actor, d time.Duration) {
 	timer := time.NewTimer(d)
@@ -433,21 +474,33 @@ func (e *Engine) wait(ctx context.Context, a *actor, d time.Duration) {
 	case <-timer.C:
 	}
 }
-func (e *Engine) watch(ctx context.Context, a *actor, b provider.Bound, after string) error {
+func (e *Engine) watch(ctx context.Context, a *actor, b provider.Bound, current Summary) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	p, _ := e.ports()
 	if p == nil {
 		return ErrInvalid
 	}
-	current, err := e.Repo.Get(ctx, a.binding.SubjectID, a.binding.ID)
-	if err != nil {
-		return err
-	}
 	needed := func() bool {
 		return e.viewed(a.binding.SubjectID, a.binding.ID) || current.Snapshot.Active || current.Snapshot.Pending > 0 || current.ManualResolution
 	}
-	stream, err := p.Watch(ctx, b, after)
+	noStream := func() error {
+		if current.Snapshot.Attention {
+			return observation.ErrRefresh // Keep settlement on bounded polling.
+		}
+		return errIdle
+	}
+	// Opening a stream shares the five seconds reserved before the next bounded
+	// observation: four seconds for setup and one for failure bookkeeping.
+	opening := time.AfterFunc(4*time.Second, cancel)
+	stream, err := p.Watch(ctx, b, current.EventCursor)
+	if !opening.Stop() {
+		cancel()
+		if stream != nil {
+			_ = stream.Close()
+		}
+		return context.DeadlineExceeded
+	}
 	if err != nil {
 		return err
 	}
@@ -477,25 +530,27 @@ func (e *Engine) watch(ctx context.Context, a *actor, b provider.Bound, after st
 	defer ticker.Stop()
 	watchdog := time.NewTimer(45 * time.Second)
 	defer watchdog.Stop()
-	cursor := after
+	cursor := current.EventCursor
 	var activities []provider.Activity
 	dirty := false
+	var mask observation.Refresh
 	flush := func() error {
 		if !dirty {
 			return nil
 		}
-		s, _, err := e.resync(ctx, a, activities, cursor)
+		s, _, err := e.resyncScope(ctx, a, activities, cursor, mask)
 		if err != nil {
 			return err
 		}
 		activities = nil
 		dirty = false
+		mask = 0
 		current = s
 		if s.Snapshot.Closed {
 			return io.EOF
 		}
 		if !needed() {
-			return errIdle
+			return noStream()
 		}
 		return nil
 	}
@@ -506,11 +561,18 @@ func (e *Engine) watch(ctx context.Context, a *actor, b provider.Bound, after st
 		case <-watchdog.C:
 			return errors.New("provider heartbeat expired")
 		case <-ticker.C:
+			a.mu.Lock()
+			aggregateDue := time.Since(a.aggregateAt) >= 10*time.Second
+			a.mu.Unlock()
+			if aggregateDue {
+				mask |= observation.Run | observation.Session
+				dirty = true
+			}
 			if err = flush(); err != nil {
 				return err
 			}
 			if !needed() {
-				return errIdle
+				return noStream()
 			}
 		case <-a.wake:
 			// A mutation may have changed provider state since this snapshot.
@@ -531,16 +593,13 @@ func (e *Engine) watch(ctx context.Context, a *actor, b provider.Bound, after st
 			watchdog.Reset(45 * time.Second)
 			v := r.event
 			if v.Heartbeat {
-				if observation.Cursor(v.Head).Compare(observation.Cursor(cursor)) > 0 {
-					dirty = true
-					if err = flush(); err != nil {
-						return err
-					}
-					return observation.ErrRefresh
-				}
+				// A filtered durable head is advisory. Only delivered events advance
+				// the checkpoint; liveness was already refreshed above.
 				continue
 			}
+
 			if v.End != "" {
+				mask |= observation.AllAggregates | observation.Session
 				dirty = true
 				if err = flush(); err != nil {
 					return err
@@ -554,6 +613,7 @@ func (e *Engine) watch(ctx context.Context, a *actor, b provider.Bound, after st
 				continue
 			}
 			cursor = v.Cursor
+			mask |= v.Refresh
 			dirty = true
 			if v.Activity != nil {
 				activities = append(activities, *v.Activity)
@@ -565,4 +625,16 @@ func (e *Engine) watch(ctx context.Context, a *actor, b provider.Bound, after st
 			}
 		}
 	}
+}
+
+func (e *Engine) Activity(ctx context.Context, subject, id string) ([]provider.Activity, error) {
+	if _, err := e.Repo.Binding(ctx, subject, id); err != nil {
+		return nil, ErrNotFound
+	}
+	if repo, ok := e.Repo.(interface {
+		Activity(context.Context, string, string) ([]provider.Activity, error)
+	}); ok {
+		return repo.Activity(ctx, subject, id)
+	}
+	return []provider.Activity{}, nil
 }

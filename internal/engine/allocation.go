@@ -1,0 +1,153 @@
+package engine
+
+import (
+	"context"
+	"sort"
+	"time"
+)
+
+type candidate struct {
+	summary  Summary
+	observed time.Time
+}
+type watchLease struct {
+	cancel context.CancelFunc
+	done   chan struct{}
+	since  time.Time
+}
+
+func (e *Engine) viewedLocked(subject, id string, now time.Time) bool {
+	for _, f := range e.focus {
+		if f.subject == subject && now.Before(f.expires) && f.ids[id] {
+			return true
+		}
+	}
+	return false
+}
+func (e *Engine) priority(s Summary, now time.Time) int {
+	if s.Snapshot.Closed {
+		return 0
+	}
+	if e.viewedLocked(s.SubjectID, s.ID, now) {
+		return 4
+	}
+	if s.Snapshot.Pending > 0 {
+		return 3
+	}
+	if s.Snapshot.Active {
+		return 2
+	}
+	if s.ManualResolution {
+		return 1
+	}
+	return 0
+}
+
+// rebalance runs under e.mu. Revoked leases retain their semaphore slots until
+// watch has cancelled, closed and joined its receive goroutine.
+func (e *Engine) rebalance(now time.Time) []chan struct{} {
+	keys := []string{}
+	foreground := 0
+	for k, c := range e.candidates {
+		p := e.priority(c.summary, now)
+		if p > 0 {
+			keys = append(keys, k)
+		}
+		if p == 4 {
+			foreground++
+		}
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		a, b := e.candidates[keys[i]], e.candidates[keys[j]]
+		pa, pb := e.priority(a.summary, now), e.priority(b.summary, now)
+		if pa != pb {
+			return pa > pb
+		}
+		pinned := func(k string, p int) bool {
+			l := e.leases[k]
+			return l != nil && (p == 4 && foreground <= 6 || now.Sub(l.since) < 9*time.Second)
+		}
+		ia, ib := pinned(keys[i], pa), pinned(keys[j], pb)
+		if ia != ib {
+			return ia
+		}
+		// Expired equal-priority leases yield to waiting peers even when a
+		// quiet stream has delivered no durable event since admission.
+		la, lb := e.leases[keys[i]], e.leases[keys[j]]
+		if (la == nil) != (lb == nil) {
+			return la == nil
+		}
+		if !a.observed.Equal(b.observed) {
+			return a.observed.Before(b.observed)
+		}
+		return keys[i] < keys[j]
+	})
+	e.desired = map[string]bool{}
+	for i, k := range keys {
+		if i < 6 {
+			e.desired[k] = true
+		}
+	}
+	wait := []chan struct{}{}
+	for k, l := range e.leases {
+		if !e.desired[k] {
+			l.cancel()
+			wait = append(wait, l.done)
+		}
+	}
+	for k := range e.desired {
+		if e.leases[k] == nil {
+			if a := e.actors[k]; a != nil {
+				select {
+				case a.wake <- struct{}{}:
+				default:
+				}
+			}
+		}
+	}
+	return wait
+}
+func (e *Engine) observeCandidate(a *actor, s Summary) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.candidates[key(a.binding.SubjectID, a.binding.ID)] = candidate{s, time.Now()}
+	e.rebalance(time.Now())
+}
+func (e *Engine) acquire(ctx context.Context, a *actor) (context.Context, func(), bool) {
+	k := key(a.binding.SubjectID, a.binding.ID)
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if !e.desired[k] || e.leases[k] != nil {
+		return nil, nil, false
+	}
+	select {
+	case e.streams <- struct{}{}:
+	default:
+		return nil, nil, false
+	}
+	leaseCtx, cancel := context.WithCancel(ctx)
+	l := &watchLease{cancel: cancel, done: make(chan struct{}), since: time.Now()}
+	e.leases[k] = l
+	return leaseCtx, func() {
+		cancel()
+		e.mu.Lock()
+		delete(e.leases, k)
+		<-e.streams
+		close(l.done)
+		e.rebalance(time.Now())
+		e.mu.Unlock()
+	}, true
+}
+
+func (e *Engine) Freshness(subject, id string) string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	k := key(subject, id)
+	if e.leases[k] != nil && e.desired[k] {
+		return "streaming"
+	}
+	if e.viewedLocked(subject, id, time.Now()) {
+		return "capacity_degraded"
+	}
+	return "polling"
+}

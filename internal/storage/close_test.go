@@ -397,6 +397,9 @@ func TestExplicitReconcileCanInspectControllerWithUnknownSubmitAttempt(t *testin
 func TestCloseMigrationFromVersionFivePreservesBinding(t *testing.T) {
 	s, filename := openTestStore(t)
 	b := closeBound(t, s)
+	if _, err := s.writer.ExecContext(t.Context(), "DROP TABLE session_foundation"); err != nil {
+		t.Fatal(err)
+	}
 	for _, statement := range engineStatements {
 		name := strings.Fields(statement)[2]
 		if _, err := s.writer.ExecContext(t.Context(), "DROP TABLE "+name); err != nil {

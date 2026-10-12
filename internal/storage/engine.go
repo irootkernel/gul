@@ -26,17 +26,28 @@ func (r EngineRepository) Binding(ctx context.Context, subject, id string) (sess
 	return r.store.Presentation().Binding(ctx, subject, id)
 }
 func (r EngineRepository) List(ctx context.Context, subject string) ([]engine.Summary, error) {
-	rows, err := r.store.reader.QueryContext(ctx, `SELECT p.session_id,p.workspace_id,p.display_name,p.hidden,
+	return r.summaries(ctx, subject, "")
+}
+func (r EngineRepository) summaries(ctx context.Context, subject, id string) ([]engine.Summary, error) {
+	query := `SELECT p.session_id,p.workspace_id,p.display_name,p.hidden,
 EXISTS(SELECT 1 FROM direct_session_favorites f WHERE f.subject_id=p.subject_id AND f.session_id=p.session_id),
-COALESCE(m.mode,'unknown'),COALESCE(e.lifecycle,''),COALESCE(e.health,'OFFLINE'),COALESCE(e.revision,'0'),
+COALESCE(f.creation_mode,'unknown'),COALESCE(e.lifecycle,''),COALESCE(e.health,'OFFLINE'),COALESCE(e.revision,'0'),
 COALESCE(e.timeline_cursor,'0'),COALESCE(e.event_cursor,'0'),COALESCE(e.pending_approvals,0),COALESCE(e.active,0),COALESCE(e.closed_at,''),COALESCE(e.observed_at,''),
-COALESCE((SELECT content FROM conversation_items c WHERE c.subject_id=p.subject_id AND c.session_id=p.session_id ORDER BY length(c.cursor) DESC,c.cursor DESC LIMIT 1),''),
+COALESCE((SELECT substr(content,1,200) FROM conversation_items c WHERE c.subject_id=p.subject_id AND c.session_id=p.session_id ORDER BY length(c.cursor) DESC,c.cursor DESC LIMIT 1),''),
 EXISTS(SELECT 1 FROM submit_attempts a WHERE a.subject_id=p.subject_id AND a.session_id=p.session_id AND a.state='manual'),
 EXISTS(SELECT 1 FROM conversation_items c WHERE c.subject_id=p.subject_id AND c.session_id=p.session_id AND (length(c.cursor)>length(COALESCE((SELECT cursor FROM session_read_marks rm WHERE rm.subject_id=p.subject_id AND rm.session_id=p.session_id),'0')) OR (length(c.cursor)=length(COALESCE((SELECT cursor FROM session_read_marks rm WHERE rm.subject_id=p.subject_id AND rm.session_id=p.session_id),'0')) AND c.cursor>COALESCE((SELECT cursor FROM session_read_marks rm WHERE rm.subject_id=p.subject_id AND rm.session_id=p.session_id),'0')))),
-COALESCE((SELECT MAX(occurred_at) FROM conversation_items c WHERE c.subject_id=p.subject_id AND c.session_id=p.session_id),'')
+COALESCE((SELECT occurred_at FROM conversation_items c WHERE c.subject_id=p.subject_id AND c.session_id=p.session_id ORDER BY occurred_at DESC LIMIT 1),''),
+COALESCE(f.requested_access,''),COALESCE(f.effective_access,''),COALESCE(f.attention,0),COALESCE(f.history_status,'pending'),COALESCE(f.timeline_head,'')
 FROM direct_session_presentations p JOIN primary_session_bindings b USING(subject_id,session_id)
-LEFT JOIN session_modes m USING(subject_id,session_id) LEFT JOIN engine_snapshots e USING(subject_id,session_id)
-WHERE p.subject_id=? ORDER BY e.observed_at DESC,p.session_id`, subject)
+LEFT JOIN session_foundation f USING(subject_id,session_id) LEFT JOIN engine_snapshots e USING(subject_id,session_id)
+WHERE p.subject_id=?`
+	args := []any{subject}
+	if id != "" {
+		query += ` AND p.session_id=?`
+		args = append(args, id)
+	}
+	query += ` ORDER BY e.observed_at DESC,p.session_id`
+	rows, err := r.store.reader.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -45,7 +56,7 @@ WHERE p.subject_id=? ORDER BY e.observed_at DESC,p.session_id`, subject)
 	for rows.Next() {
 		s := engine.Summary{SubjectID: subject}
 		var revision, closed, at, lastActivity string
-		if err = rows.Scan(&s.ID, &s.WorkspaceID, &s.Name, &s.Archived, &s.Favorite, &s.Mode, &s.Snapshot.Lifecycle, &s.Health, &revision, &s.TimelineCursor, &s.EventCursor, &s.Snapshot.Pending, &s.Snapshot.Active, &closed, &at, &s.Preview, &s.ManualResolution, &s.Unread, &lastActivity); err != nil {
+		if err = rows.Scan(&s.ID, &s.WorkspaceID, &s.Name, &s.Archived, &s.Favorite, &s.Mode, &s.Snapshot.Lifecycle, &s.Health, &revision, &s.TimelineCursor, &s.EventCursor, &s.Snapshot.Pending, &s.Snapshot.Active, &closed, &at, &s.Preview, &s.ManualResolution, &s.Unread, &lastActivity, &s.Snapshot.RequestedAccess, &s.Snapshot.EffectiveAccess, &s.Snapshot.Attention, &s.HistoryStatus, &s.TimelineHead); err != nil {
 			return nil, err
 		}
 		s.Snapshot.Revision, err = strconv.ParseUint(revision, 10, 64)
@@ -67,30 +78,27 @@ WHERE p.subject_id=? ORDER BY e.observed_at DESC,p.session_id`, subject)
 				return nil, err
 			}
 		}
-		chars := []rune(s.Preview)
-		if len(chars) > 200 {
-			s.Preview = string(chars[:200])
-		}
 		out = append(out, s)
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].LastActivity.After(out[j].LastActivity) })
 	return out, rows.Err()
 }
 func (r EngineRepository) Get(ctx context.Context, subject, id string) (engine.Summary, error) {
-	all, err := r.List(ctx, subject)
+	if id == "" {
+		return engine.Summary{}, engine.ErrNotFound
+	}
+	rows, err := r.summaries(ctx, subject, id)
 	if err != nil {
 		return engine.Summary{}, err
 	}
-	for _, s := range all {
-		if s.ID == id {
-			return s, nil
-		}
+	if len(rows) != 1 {
+		return engine.Summary{}, engine.ErrNotFound
 	}
-	return engine.Summary{}, engine.ErrNotFound
+	return rows[0], nil
 }
 
 func (r EngineRepository) Commit(ctx context.Context, subject, id string, b engine.Batch) error {
-	if !observation.Cursor(b.TimelineCursor).Valid() || !observation.Cursor(b.EventCursor).Valid() || b.Snapshot.At.IsZero() {
+	if len(b.TimelineCursor) > 2048 || !utf8.ValidString(b.TimelineCursor) || (!b.HistoryOnly && (!observation.Cursor(b.EventCursor).Valid() || b.Snapshot.At.IsZero())) {
 		return engine.ErrInvalid
 	}
 	tx, err := r.store.writer.Conn(ctx)
@@ -134,17 +142,31 @@ func (r EngineRepository) Commit(ctx context.Context, subject, id string, b engi
 			return err
 		}
 	}
+	if b.HistoryOnly {
+		if _, err = tx.ExecContext(ctx, `UPDATE engine_snapshots SET timeline_cursor=? WHERE subject_id=? AND session_id=?`, b.TimelineCursor, subject, id); err != nil {
+			return err
+		}
+		if _, err = tx.ExecContext(ctx, `INSERT INTO session_foundation(subject_id,session_id,history_status,timeline_head) VALUES (?,?,?,?) ON CONFLICT(subject_id,session_id) DO UPDATE SET history_status=CASE WHEN excluded.history_status='ready' AND EXISTS(SELECT 1 FROM engine_snapshots e WHERE e.subject_id=? AND e.session_id=? AND e.closed_at IS NOT NULL) THEN 'pending' ELSE excluded.history_status END,timeline_head=excluded.timeline_head`, subject, id, b.HistoryStatus, b.TimelineHead, subject, id); err != nil {
+			return err
+		}
+		if _, err = allocateNotification(ctx, tx, subject, id, "engine", time.Now().UTC()); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, "COMMIT")
+		return err
+	}
 	var closed any
 	if b.Snapshot.Closed {
 		closed = timestamp(b.Snapshot.At)
 	}
-	if _, err = tx.ExecContext(ctx, `INSERT INTO engine_snapshots VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(subject_id,session_id) DO UPDATE SET lifecycle=excluded.lifecycle,health=excluded.health,revision=excluded.revision,timeline_cursor=excluded.timeline_cursor,event_cursor=excluded.event_cursor,pending_approvals=excluded.pending_approvals,active=excluded.active,closed_at=COALESCE(engine_snapshots.closed_at,excluded.closed_at),observed_at=excluded.observed_at`, subject, id, b.Snapshot.Lifecycle, b.Health, strconv.FormatUint(b.Snapshot.Revision, 10), b.TimelineCursor, b.EventCursor, b.Snapshot.Pending, b.Snapshot.Active, closed, timestamp(b.Snapshot.At)); err != nil {
+	if _, err = tx.ExecContext(ctx, `INSERT INTO engine_snapshots VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(subject_id,session_id) DO UPDATE SET lifecycle=excluded.lifecycle,health=excluded.health,revision=excluded.revision,event_cursor=excluded.event_cursor,pending_approvals=excluded.pending_approvals,active=excluded.active,closed_at=COALESCE(engine_snapshots.closed_at,excluded.closed_at),observed_at=excluded.observed_at`, subject, id, b.Snapshot.Lifecycle, b.Health, strconv.FormatUint(b.Snapshot.Revision, 10), b.TimelineCursor, b.EventCursor, b.Snapshot.Pending, b.Snapshot.Active, closed, timestamp(b.Snapshot.At)); err != nil {
 		return err
 	}
-	if b.Snapshot.Mode != "" {
-		if _, err = tx.ExecContext(ctx, `INSERT INTO session_modes VALUES (?,?,?) ON CONFLICT(subject_id,session_id) DO UPDATE SET mode=excluded.mode`, subject, id, b.Snapshot.Mode); err != nil {
-			return err
-		}
+	// Creation mode can be installed only by RecordCreationMode with trusted
+	// immutable provenance. Snapshot refreshes update observed access only.
+	if _, err = tx.ExecContext(ctx, `INSERT INTO session_foundation(subject_id,session_id,requested_access,effective_access,attention,history_status,timeline_head) VALUES (?,?,?,?,?,COALESCE(NULLIF(?,''),'pending'),?)
+ ON CONFLICT(subject_id,session_id) DO UPDATE SET requested_access=excluded.requested_access,effective_access=excluded.effective_access,attention=excluded.attention,history_status=CASE WHEN ?='' THEN session_foundation.history_status ELSE excluded.history_status END,timeline_head=CASE WHEN ?='' THEN session_foundation.timeline_head ELSE excluded.timeline_head END`, subject, id, b.Snapshot.RequestedAccess, b.Snapshot.EffectiveAccess, b.Snapshot.Attention, b.HistoryStatus, b.TimelineHead, b.HistoryStatus, b.TimelineHead); err != nil {
+		return err
 	}
 	// Keep the most recent 30 turns' activity; conversation retention is separate.
 	if _, err = tx.ExecContext(ctx, `DELETE FROM activity_events WHERE subject_id=? AND session_id=? AND turn_id NOT IN (SELECT turn_id FROM activity_events WHERE subject_id=? AND session_id=? GROUP BY turn_id ORDER BY MAX(occurred_at) DESC LIMIT 30)`, subject, id, subject, id); err != nil {
@@ -231,4 +253,46 @@ func (r EngineRepository) MarkRead(ctx context.Context, subject, id string) (boo
 	}
 	n, err := result.RowsAffected()
 	return n > 0, err
+}
+
+// RecordCreationMode accepts only the immutable choice at the trusted creation
+// boundary. Observations cannot change it, including on repeated calls.
+func (r EngineRepository) RecordCreationMode(ctx context.Context, subject, id, mode string) error {
+	if mode != "read_only" && mode != "can_edit" {
+		return engine.ErrInvalid
+	}
+	result, err := r.store.writer.ExecContext(ctx, `INSERT INTO session_foundation(subject_id,session_id,creation_mode) VALUES (?,?,?) ON CONFLICT(subject_id,session_id) DO UPDATE SET creation_mode=excluded.creation_mode WHERE session_foundation.creation_mode IN ('unknown',excluded.creation_mode)`, subject, id, mode)
+	if err != nil {
+		return err
+	}
+	n, err := result.RowsAffected()
+	if err == nil && n != 1 {
+		return engine.ErrInvalid
+	}
+	return err
+}
+
+// Activity returns only the previously validated, bounded safe projection.
+func (r EngineRepository) Activity(ctx context.Context, subject, id string) ([]provider.Activity, error) {
+	if _, err := r.Binding(ctx, subject, id); err != nil {
+		return nil, engine.ErrNotFound
+	}
+	rows, err := r.store.reader.QueryContext(ctx, `SELECT data_json FROM activity_events WHERE subject_id=? AND session_id=? ORDER BY length(cursor) DESC,cursor DESC LIMIT 100`, subject, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []provider.Activity{}
+	for rows.Next() {
+		var data string
+		var a provider.Activity
+		if err = rows.Scan(&data); err != nil {
+			return nil, err
+		}
+		if err = json.Unmarshal([]byte(data), &a); err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
 }
