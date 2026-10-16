@@ -8,7 +8,7 @@
 | Subtitle | Remote operator interface for local development runtimes |
 | Version | 0.1.0-dolgorae-consumer-v2-target |
 | Status | Approved Required State; E1-T1 through E1-T5 foundations, E14-T1 assembled fake-provider acceptance and E2 released-provider/native-fake integration completed; live/fault/device/deployment qualification remains E16-owned |
-| Last updated | 2026-10-10 |
+| Last updated | 2026-10-16 |
 | Target | macOS host; modern desktop, iPad, and iPhone browsers |
 
 ## 1. Purpose, authority, and lifecycle
@@ -76,9 +76,11 @@ use; E16-T4/E16-T16 measure the declared three-client/ten-session workload for t
 after warm-up, with at most six distinct viewed sessions. Foreground answers and
 approvals MUST appear within 1 s of checked public availability; M4 command
 start/completion has a separate 2 s bound. Excess foreground demand and unavailable
-sources remain explicit. TASK-069 agreement on timing origin/clock correlation
-and watch cancellation/resume remains pending. E15-T21 also owns direct subject-scoped
-per-session storage reads and query-bounded previews; E16-T3/E16-T4/E16-T16 verify repeated
+sources remain explicit. TASK-069 records the original H2 agreement on timing
+origin/clock correlation and watch cancellation/resume; acceptance of later
+foundation or contract changes requires its own evidence. E15-T21 also owns direct
+subject-scoped per-session storage reads and query-bounded previews;
+E16-T3/E16-T4/E16-T16 verify repeated
 actor reads with accumulated closed history as well as ten active sessions.
 
 REQ-DATA-002 retains its upgrade requirements and adds append-only statements
@@ -95,6 +97,30 @@ surfaces, fixtures, corrections, scoped acceptance ownership and foundation
 closeout without waiting for TASK-069 or provider runtime. Its completed Phase 2
 package supplies TASK-069 at the beginning of EPIC-019. Phase 3 then completes
 EPIC-019, EPIC-020, EPIC-009 and EPIC-021 and supplies the fixed provider candidate.
+
+The approved 2026-10-16 H1 correction plan adds an explicit contract handoff
+within Phase 3: Dolgorae delivers corrected H1; Gul selects and verifies that
+exact package and returns delta H2; Dolgorae independently accepts the Gate A
+delta before resuming EPIC-020 and completing H3. E16 then implements against
+the completed H3. The corrected JSON release branch MUST use Dolgorae's settled
+member-release proof, preserving S lifecycle semantics and existing K receipts.
+Dolgorae owns proof validation and projection; this correction requires no Gul
+RPC or UI change. Dossier Section 0.2 defines the affected contract checks.
+Before any repin, the owner-authorized execution envelope MUST select the exact
+commit/checksum and register the Gul correction work unit, its owning Epic/Task,
+verification and commit attribution. Keep completed E15 history and E16's entry
+gate; finish the bounded Gul exchange before waiting for Dolgorae's delta result.
+Package adoption MUST compare original and corrected locked artifacts and local
+generated outputs, including descriptor admission and mutation/digest policies.
+Unexpected changes require impact assessment and an amended execution scope.
+Gul MUST evaluate the release-branch JSON fixtures with a contract-only Python
+JSON Schema check using locked dependencies, integrated into `make contract-check`.
+Checksums alone do not establish fixture validity. Dossier Section 0.2 specifies
+the required branches and evidence; dynamic proof validity remains Dolgorae-owned.
+Keep the current pin until corrected H1 is delivered and explicitly selected;
+retain E15 completion and Planned E16 state at this planning checkpoint.
+Original Gate A accepts the original H2 only; neither the later foundation nor
+corrected H1 inherits that acceptance. This amendment changes planning only.
 
 E16 MUST enter only after E15 closeout, Gate A and the complete Phase 3 handoff.
 The registry retains every E15 ID; original unstarted E15-T5..T20 are Historical/

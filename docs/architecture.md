@@ -6,7 +6,7 @@
 | Product | Gul |
 | Version | 0.1.0-dolgorae-consumer-v2-target |
 | Status | Approved target rebaseline; E8 completed for authenticated host/delivery; E14 completed for assembled fake-provider acceptance; E2 completed for released-provider integration with permitted native fakes; E16 retains live/device/fault/security/deployment qualification |
-| Last updated | 2026-10-10 |
+| Last updated | 2026-10-16 |
 
 ## 1. Purpose and change control
 
@@ -88,9 +88,10 @@ evidence keep their accepted scope.
   final artifacts/contract: create, work/approval, result, follow-up and close.
   Its evidence stays separate from deterministic fault/24 h soak and device use.
 
-Provider agreement remains pending on event timing origin/clock correlation,
-watch cancellation/resume qualification and the TASK-088/TASK-089 sequential
-account-evidence handoff. Gul draft revisions, storage queries and migrations add no provider wire
+Original TASK-069 acceptance records event timing origin/clock correlation and
+watch cancellation/resume agreement. Actual runtime qualification and the
+TASK-088/TASK-089 account-evidence handoff remain downstream obligations.
+Gul draft revisions, storage queries and migrations add no provider wire
 fields. The actual-Gul/actual-Dolgorae/pinned-native-Codex loopback Responses
 harness remains the deterministic authority; a paid-model 24 h run is unnecessary.
 
@@ -102,6 +103,29 @@ the completed acknowledgement to TASK-069. E15 never waits for TASK-069 or later
 runtime behavior. Phase 3 starts TASK-069 in EPIC-019 and closes EPIC-019,
 EPIC-020, EPIC-009 and EPIC-021 with Gate A and a fixed runnable candidate.
 Only that complete handoff admits E16; early Gate B remains inside E16-T3.
+
+The 2026-10-16 correction plan adds a contract handoff within Phase 3:
+corrected H1 delivery, Gul package selection/checks and delta H2, then independent
+Gate A delta acceptance before Dolgorae resumes EPIC-020 and completes H3.
+Gul then develops E16 against the delivered provider. Dolgorae owns the new
+settled member-release proof and projects the existing public-v2 disposition.
+Gul adds no product/runtime JSON proof reader, RPC field or UI for this correction.
+A separate contract-only Python JSON Schema check with locked dependencies must
+evaluate the supplied release fixtures under `make contract-check` during adoption.
+It validates shapes and declared branches; Dolgorae still validates dynamic proof
+bindings and settled runtime facts.
+
+Before any repin, authorize the exact package and register the bounded Gul
+correction work unit, its owning Epic/Task, checks and commit attribution.
+Compare the original and corrected lock inventories and local generated outputs;
+confirm public-v2 proto/descriptor/manifest identity, `H1Descriptor` admission,
+keyed-method policy, S releases, digest domains and outer envelopes remain as
+agreed. A descriptor can change with source comments as well as wire fields;
+unexpected changes require impact assessment before changing admission constants
+or adopting new bytes. The current pin remains selected until delivery and
+explicit selection. Original Gate A covers the original H2;
+acceptance of the later foundation and corrected contract remains separate.
+See dossier Section 0.2 for package adoption and affected verification.
 
 E16 builds intended v0.1.0 bytes before final campaign and closes with all
 Gul-owned obligations and the Phase 4 package satisfied. The shared Gate C

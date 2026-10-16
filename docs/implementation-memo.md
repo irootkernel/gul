@@ -5,11 +5,55 @@
 | Role | Non-normative implementation observations, dependencies, risks, and handoff |
 | Product | Gul |
 | Version | 0.1-dolgorae-consumer-v1 |
-| Last updated | 2026-10-10 |
+| Last updated | 2026-10-16 |
 
 ## 1. Boundary
 
 This memo records current investigation and execution context. It does not override Required Specifications, accepted ADRs, Architecture, or Roadmap. An observation here is not Current State and does not freeze an external protocol.
+
+## H1 release-proof correction planning, 2026-10-16
+
+Master approved a documentation amendment following Dolgorae's coordination
+notice. Current H1 requires a keyed operation receipt for released disposition,
+while both successor release methods are S operations without a key. The
+approved direction uses Dolgorae's settled member-release proof and preserves
+existing K receipts and public-v2/Gul RPC and UI shapes.
+
+The plan now waits for corrected H1, then schedules Gul package selection,
+affected contract/foundation checks and delta H2. Dolgorae independently accepts
+the Gate A delta before resuming EPIC-020 and completing H3; Gul then develops
+E16 against the delivered provider. The dossier lists mirror/pin/validator,
+generation and delta-export work for that later delivery. No corrected package
+identity is available at this checkpoint.
+
+Master approved three review follow-ups to the plan: register the later Gul
+correction work unit and execution envelope before repinning; add an executable,
+contract-only Python JSON Schema fixture check with locked dependencies to the
+future adoption pipeline; and compare original/corrected package and generated
+inventories, including the hard-coded descriptor admission identity, before
+accepting the correction. The dossier specifies positive/refusal cases and delta
+H2 evidence. Product/runtime proof readers and dynamic settled-release validation
+remain outside the Gul contract check. No validator or dependency is installed
+or implemented by this documentation update.
+
+Dolgorae's Gate A authority at source `923142a2799989e7dafb409d79d6c6e94ba18912`
+accepts Gul foundation `33a0910` and closeout `ce50468`. Gul's current H2 selects
+later foundation `a0a6ac5`; its acceptance must be recorded explicitly and
+accounted for by the correction delta. The H2 document retains the exact
+identities. Existing H1/H2 and promoted evidence keep their original scope.
+
+This amendment changes documents only. The current pin and code are unchanged,
+E15 remains Completed, E16 remains Planned and no Task is active. It performs
+no broker, provider runtime, installation, commit or publication operation.
+
+Verification for the three planning follow-ups: `bash scripts/check-sot.sh`
+passes with zero active Tasks and 101 permanent Task IDs;
+`node scripts/test-sot.mjs` passes Git-baseline, first-adoption, source-export and
+53 negative fixtures. `git diff --check` and the existing H1 integrity check
+(`bun contract/scripts/h1.mjs`, 154 H1 and 23 frozen-v1 artifacts) pass. Code,
+contract inputs/generated outputs and the identity registry are unchanged.
+Product/runtime checks were not run for this documentation-only change; the
+new JSON fixture runner and corrected-package qualification remain future work.
 
 ## E15 registration and development handoff, 2026-10-09
 

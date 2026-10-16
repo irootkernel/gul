@@ -7,8 +7,8 @@
 | Authority | Design and acceptance reference under ADR-0055, amended by ADR-0056/0057 and the Required Specifications bridge. The roadmap owns IDs, order, status and activation. Current lifecycle authorities remain through final E16 audit/closeout. |
 | Alignment | Approved by Master on 2026-10-10 for Dolgorae v0.1.4 / Gul v0.1.0; E15 execution resumed on 2026-10-12 under the approved contract/foundation plan |
 | Planning corrections | Approved by Master on 2026-10-10; draft-version ownership, foreground allocation, rendezvous order, append-only migrations, local query cost and final real-account acceptance are Required State |
-| Contract | H1 public v2 and Gul consumer v2 pinned at 55ba623fce231192226d29ba718153e18b6644a3; TASK-069/Gate A and runtime support remain pending |
-| Active task | None; E15 is Completed. H2 is ready for Dolgorae TASK-069 acceptance and Gate A; E16-T1..T16 remain Planned pending Gate A and Phase 3 |
+| Contract | Original H1 remains pinned at 55ba623fce231192226d29ba718153e18b6644a3; original Gate A accepts foundation 33a0910; latest foundation a0a6ac5 and corrected H1 require separate acceptance; runtime support remains pending |
+| Active task | None; E15 is Completed. Await corrected H1, Gul delta H2 and independent Gate A delta, then complete H3 before E16-T1..T16 development |
 
 At diagnosis, every first-release Epic except E9 was marked Completed. Master
 then approved moving E9 qualification into E15; E9 is now Retired. Hands-on
@@ -93,13 +93,91 @@ approval starts no Task, managed session, runtime operation or release.
 | 4 | Gul E16 after E15 closeout, Gate A and completed Phase 3 handoff | E16-T1..T16 implement and verify all product obligations; early native slice in E16-T3; final Gul-owned campaign/evidence in E16-T16; product audit, Master acceptance and closeout without TASK-088/089 or Gates C/D |
 | 5 | Dolgorae EPIC-022 after completed E16 Phase 4 output | TASK-088 independently verifies exact-pair evidence; TASK-089 completes the core/provider, Aquarium, Podway and Gul release handoff; Gates C/D and separate publication workflows |
 
-The normal schedule has four repository handoffs. No Gul Task stays active
-while Phase 3 or Phase 5 executes. E15 closeout retains this shared dossier and
-all lifecycle authorities for E16. Only final E16 audit/acceptance/closeout may
-promote the prepared M7 document/tool transition; retain permanent history and
+The normal schedule has four repository handoffs. Except for the separately
+registered bounded correction exchange below, no Gul Task stays active while
+Phase 3 executes; none stays active during Phase 5. E15 closeout retains this
+shared dossier and all lifecycle authorities for E16. Only final E16
+audit/acceptance/closeout may promote the prepared M7 document/tool transition;
+retain permanent history and
 handoff evidence for the later consumer. Existing E15 execution grants retain
 their scope; E16 binds its workflow envelope when execution is separately
 resumed. This amendment grants no member execution, commit or release authority.
+
+#### H1 release-proof correction, approved 2026-10-16
+
+Master approved planning for later Gul adoption and development after Dolgorae
+delivers the corrected contract and provider. The 2026-10-16 coordination notice
+announces no replacement H1 commit or checksum. The current pin and completed
+E15 remain unchanged; E16 stays Planned. The roadmap's Section 2.2 records this exception to
+the normal four handoffs. Dolgorae owns its correction Epic/Task registration.
+
+The required order is corrected H1 delivery, Gul package adoption and delta H2,
+independent Dolgorae Gate A delta acceptance, resumed EPIC-020 and complete H3,
+then Gul E16 development. These steps run sequentially; no Gul Task remains
+active while waiting for Dolgorae.
+
+Release remains an S lifecycle operation. Dolgorae supplies
+`dolgorae.member-release-proof/v1` in the changed JSON
+`disposition_proof.release_receipt` branch and owns its durable state, migration,
+validation and public projection. Keep existing K receipts and eight digest
+domains. This correction requires no Gul RPC, Protobuf or UI change. A schema
+label alone cannot authorize a changed package.
+
+Once corrected H1 arrives, Gul must:
+
+- Before any repin, bind the exact producer commit and raw lock checksum to an
+  owner-authorized execution envelope. Register the bounded Gul correction work
+  unit in the canonical roadmap/identity registry, with its owning Epic/Task,
+  checks, acceptance and commit attribution. Preserve completed E15 and Planned
+  E16. Complete Gul-owned work before waiting for the producer's delta acceptance;
+  delta H2 transmission uses explicitly authorized broker scope. No ID or active
+  unit is created by this planning amendment.
+- Compare the original and corrected lock inventories before replacing the
+  mirror, retaining the original commit/checksum as the baseline. Classify every
+  changed artifact and compare the local generated-lock/output inventory after
+  generation. The JSON proof/schema/fixture/validator changes and corresponding
+  package metadata are the expected correction. Confirm the public-v2 proto,
+  descriptor and manifest digests against the original H2, agreement with
+  `internal/provider/h1.go`'s `H1Descriptor`, unchanged wire/binding bytes where
+  inputs are unchanged, the 14-method keyed set, both releases remaining S with
+  no keyed lookup, all eight digest domains and their accepted vectors, and the
+  existing outer Machine/facade generations. Source comments can change descriptor identity.
+  Unexplained differences or changes outside this agreed correction stop adoption
+  until their impact and revised execution scope are explicitly accepted; do not
+  patch the admission constant merely to make the check pass.
+- Update the H1 source mirror, pin, fixed identity checks and affected generated
+  inventories through the existing pipeline. Include the delta H2 export path:
+  the current `scripts/export-e15-h2.py` accepts only the original H1 identity.
+- Add a Gul contract-only Python JSON Schema check to `make contract-check`,
+  also reached by the existing `make test-int`/`make test` pipeline. Use the selected
+  corrected H1's schemas and bounded positive/negative fixture inventory, with
+  `jsonschema` and `referencing` versions locked in Gul's check dependencies from
+  that package's qualified validation requirements. Use Gul's pinned Python
+  prerequisite and an isolated dependency environment; no ad hoc unpinned install
+  or mutable producer checkout is an acceptance input. Reuse applicable producer
+  schema-validation logic; adapt only the fixture selection and local paths.
+  Missing required cases, an invalid positive or an accepted negative fail the
+  check. Checksum and digest-vector success alone cannot count as fixture execution.
+- For both external and managed mappings, validate idle/null and settled released
+  positives, plus released/null, idle/non-null, K-receipt substitution, malformed
+  proof and schema-level scope/release-kind mismatch refusals. Retain unchanged
+  K-receipt regressions. Dynamic subject/authority bindings, result-observation
+  freshness, unsettled-work refusal, response loss/restart and recovery remain
+  provider runtime qualification; static schema results cannot certify them.
+  Run affected foundation regressions and the required serial `make test`.
+- Return delta H2 bound to the selected H1 and validated Gul candidate, with
+  the artifact-change classification, exact check commands, tool/dependency
+  versions, schema/fixture identities, case results, limits and explicit disposition
+  of the latest foundation changes. Distinguish locally executed contract checks
+  from external provider evidence and unexercised runtime behavior.
+  Preserve original H2/evidence and require independent Gate A delta acceptance
+  before dependent implementation uses the corrected selection. H3 must bind
+  that accepted contract selection.
+
+Original Gate A names foundation `33a0910`; the current H2 names `a0a6ac5`.
+Their exact identities and acceptance boundaries are recorded in
+[E15-H2](../handoffs/E15-H2.md). The correction delta must explicitly account for
+these later foundation changes.
 
 #### Phase 2 package: completed contract/foundation acknowledgement
 

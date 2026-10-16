@@ -5,7 +5,7 @@
 | Role | Durable architecture decisions and supersession history |
 | Product | Gul |
 | Version | 0.1.0-dolgorae-consumer-v2-target |
-| Last updated | 2026-10-10 |
+| Last updated | 2026-10-16 |
 
 ## 1. Status model
 
@@ -27,7 +27,8 @@ original scope.
 
 ADR-0057 supersedes the partial acknowledgement, concurrent campaign and single
 rebuild-Epic allocation in ADR-0056. The original decisions and completed
-execution evidence remain historical; the current sequence has four handoffs.
+execution evidence remain historical; the normal sequence has four handoffs.
+The 2026-10-16 H1 correction amendment below adds a contract handoff within Phase 3.
 
 ## 2. Index
 
@@ -994,6 +995,36 @@ package/candidate remain external prerequisites, not evidence supplied by this
 Gul plan. Existing execution/review history is unchanged; the active slot is None.
 This amendment authorizes no product execution, commit, native/account/device
 run, installation, release or publication.
+
+#### 2026-10-16 H1 correction amendment
+
+Master approved planning for Dolgorae's separate release-proof correction.
+Within Phase 3, corrected H1 delivery precedes Gul's exact package selection,
+affected contract/foundation checks and delta H2. Dolgorae independently accepts
+the Gate A delta before returning to EPIC-020 and completing H3. Gul starts E16
+development after that complete provider handoff. The correction is an explicit
+exception to the four normal handoffs and requires no concurrent active Tasks.
+
+Before repinning, bind the exact package and a registered Gul correction unit
+with its owning Epic/Task, verification and commit attribution to an authorized
+execution envelope. This plans later registration; it allocates no ID now and
+does not reopen E15 or bypass E16's entry gate. Complete the bounded Gul work
+before waiting for the producer; delta H2 transmission needs explicit broker scope.
+
+Keep release as S and use Dolgorae's settled member-release proof for the changed
+JSON branch. Public-v2 RPC/wire shapes and Gul UI remain unchanged by this
+correction; Dolgorae owns durable release state and proof validation/projection.
+Confirm that premise by comparing original/corrected lock inventories and local
+generated outputs, including descriptor admission, keyed-method policy and digest
+domains. Unexpected changes require impact assessment before adopting them.
+Evaluate JSON fixtures with a Gul contract-only Python JSON Schema check and
+locked dependencies under `make contract-check`; no product/runtime proof reader
+is introduced. Dossier Section 0.2 owns its branch coverage and result evidence.
+Retain the original H1/H2 and completed E15 history. Keep the current pin until
+corrected H1 is delivered and selected. Original Gate A and acceptance of later
+foundation or contract bytes remain distinct. Dossier Section 0.2 owns the
+delivery checklist.
+This approval changes documents only; corrected package bytes remain pending.
 
 ## 6. SVG preview decision
 

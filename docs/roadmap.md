@@ -3,9 +3,9 @@
 | Field | Value |
 | --- | --- |
 | Role | Sole authority for task identity, order, status, dependencies, and phase |
-| Revision | 2026-10-12 E15 contract/foundation closeout |
+| Revision | 2026-10-16 H1 correction planning amendment |
 | Active Task | None |
-| Next | E16-T1 remains Planned; first return H2 to Dolgorae for TASK-069 acceptance, Gate A and the Phase 3 candidate |
+| Next | Await corrected H1; adopt/check it and return delta H2 for independent Gate A delta acceptance, then await complete H3 before E16-T1 |
 | Required provider | Dolgorae v0.1.4 public v2 and agreed consumer v2; isolated joint RCs before either release |
 
 E14 is Completed. The published v0.1.3 artifact and immutable release source
@@ -118,7 +118,7 @@ Descriptors and fakes alone do not advertise runtime support.
 | Current gate | Authority and required evidence | Blocks |
 | --- | --- | --- |
 | P1: Contract package ready | Satisfied: completed Dolgorae EPIC-018 (TASK-067/068), H1 source `55ba623fce231192226d29ba718153e18b6644a3` and exact consumer lock pinned by E15-T21; checked contract availability only | E15 entry/T21; no TASK-069 dependency |
-| A: Contract agreed | TASK-069 at the start of EPIC-019 consumes the completed E15 Phase 2 revision/digest acknowledgement and acceptance ownership | Provider implementation and, together with Phase 3, E16 entry; not E15 closeout |
+| A: Contract agreed | Original TASK-069/Gate A accepts Gul foundation `33a0910` at the original H1; later foundation `a0a6ac5` and corrected H1 require explicit acceptance, including delta H2/Gate A for the correction | Dependent implementation using the corrected package and return to EPIC-020; with complete Phase 3, E16 entry; not historical E15 closeout |
 | P3: Provider candidate ready | EPIC-019, EPIC-020, EPIC-009 and EPIC-021 closed in order; fixed runnable v0.1.4 artifact/contract/runtime pins and required capabilities | E16 entry; no later planned provider capability wait |
 | B: Early native smoke | E16-T3 actual-Gul create/send/approve/close slice against the Phase 3 candidate and pinned actual Codex app-server with loopback Responses, isolated roots | Early product validation inside Phase 4; no repository switch |
 | C: Joint RC accepted | E16 closed with complete Phase 4 campaign/evidence; TASK-088 in Phase 5 independently verifies the exact pair and applicable consumer evidence | Shared release readiness; not E16 Task/Epic completion |
@@ -146,6 +146,37 @@ candidate and requalification. A defect or incomplete package stops acceptance;
 record it and amend the corrective sequence explicitly. Never mark unmet work
 complete or silently interleave Epics. The provider's matching membership and
 handoff amendment remains an external prerequisite until its owner adopts it.
+
+### 2.2 H1 release-proof correction, approved 2026-10-16
+
+This amendment adds a contract handoff within Phase 3:
+
+1. Dolgorae delivers a qualified corrected H1 with an exact source commit and
+   lock checksum. Its correction Epic/Task allocation remains producer-owned.
+2. Before repinning, bind the exact commit/checksum and a separately registered
+   Gul correction work unit to an owner-authorized execution envelope. Record its
+   owning Epic/Task, checks, acceptance, commit attribution and delta H2 delivery
+   scope without reopening E15 or bypassing E16's entry gate. In that unit, compare
+   original/corrected package inventories, update the mirror/pin/checks and affected
+   generated outputs, and evaluate the JSON release fixtures with the dossier's
+   locked contract-only validator. Complete Gul-owned work before handing back
+   control; explicit broker scope governs delta H2 transmission.
+3. Dolgorae independently accepts the Gate A delta before resuming EPIC-020 and
+   completing the fixed runnable H3 and remaining Phase 3 obligations.
+4. Gul receives complete H3, then starts E16 development and runtime qualification.
+
+Current work is documentation only: no Task activation or new Task ID, repin,
+product change or broker action. E15 remains Completed, E16 remains Planned and
+the Active Task remains None. Preserve original H1/H2 evidence. The original
+Gate A acceptance and latest foundation handoff are distinguished in
+[E15-H2](handoffs/E15-H2.md); neither accepts undelivered corrected bytes.
+The later correction unit is the bounded exception to Phase 3's normal absence
+of active Gul Tasks. No Gul Task stays active while awaiting the producer.
+The adoption delta must classify locked-artifact and generated-output changes,
+check descriptor admission and mutation/digest policy against the original, and
+record actual schema-fixture commands/results. Checksums do not replace fixture
+evaluation. Unexpected public contract or policy changes require an explicit
+impact assessment and amended execution scope before adoption.
 
 Phases:
 
@@ -446,6 +477,8 @@ backup/preservation approvals keep their scope. Runtime qualification remains E1
 Entry: E15 Completed including its Epic closeout; Gate A agreed; Phase 3 provider
 EPIC-019, EPIC-020, EPIC-009 and EPIC-021 closed in order, with the fixed runnable
 v0.1.4 candidate. All required provider capabilities are available at entry.
+For the corrected release-proof package, Section 2.2's delta H2/Gate A must also
+be complete and H3 must identify that accepted selection.
 E16-T1..T16 explicitly replace retired E15-T5..T20;
 the registry preserves every original identity and appends the new allocations.
 
