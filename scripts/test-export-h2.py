@@ -33,7 +33,8 @@ class ExportTests(unittest.TestCase):
     @classmethod
     def commit(cls):
         cls.git("add", "contract/h1", "contract/generated/generated-lock.json", "docs/handoffs/E17-H2.md", "scripts/export-e15-h2.py")
-        cls.git("-c", "user.name=Gul fixture", "-c", "user.email=fixture@example.invalid", "commit", "--no-gpg-sign", "-qm", "H2 fixture")
+        if cls.git("diff", "--cached", "--name-only"):
+            cls.git("-c", "user.name=Gul fixture", "-c", "user.email=fixture@example.invalid", "commit", "--no-gpg-sign", "-qm", "H2 fixture")
 
     def export(self, *args):
         return subprocess.run([sys.executable, "-I", "-B", str(EXPORTER), *args], cwd=self.root, capture_output=True, text=True)
