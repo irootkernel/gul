@@ -50,11 +50,14 @@ test-prepare:
 	@bun install --frozen-lockfile --ignore-scripts
 	@cd contract && GOTOOLCHAIN=local go mod download
 	@cd contract && bun install --frozen-lockfile --ignore-scripts
+	@./scripts/h1-schema-check.sh prepare
 
 test-unit:
 	@./scripts/toolchain-check.sh --backup-only
 	@./scripts/toolchain-check.sh --go-only
 	@python3 scripts/test-backup-gul.py
+	@./scripts/h1-schema-check.sh test
+	@python3 -B scripts/test-export-h2.py
 	@node contract/scripts/test-release-policy.mjs
 	@node scripts/test-validate-product-go-manifest.mjs
 	@node scripts/test-validate-product-package.mjs

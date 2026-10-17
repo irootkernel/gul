@@ -179,7 +179,7 @@ expectFailure('next header misses first eligible task', root => {
     .replace(/^\| Next \|[^\n]+$/m, '| Next | E0-T1 |'));
 }, /Next header must identify first eligible Task E[0-9]+-T[0-9]+/);
 
-for (const epic of ['E15', 'E16']) {
+for (const epic of ['E15', 'E17', 'E16']) {
   expectFailure(`pending rebuild Epic ${epic} loses dossier`, root => {
     write(root, 'docs/roadmap.md', text => text.replace(
       new RegExp(`^(\\| ${epic} \\|)[^|]+(\\|[^|]+\\|)[^\\n]+$`, 'm'),

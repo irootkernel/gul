@@ -3,9 +3,9 @@
 | Field | Value |
 | --- | --- |
 | Role | Sole authority for task identity, order, status, dependencies, and phase |
-| Revision | 2026-10-16 H1 correction planning amendment |
+| Revision | 2026-10-17 corrected H1 adoption |
 | Active Task | None |
-| Next | Await corrected H1; adopt/check it and return delta H2 for independent Gate A delta acceptance, then await complete H3 before E16-T1 |
+| Next | Await Dolgorae TASK-092 Gate A delta acceptance and complete H3 before E16-T1 |
 | Required provider | Dolgorae v0.1.4 public v2 and agreed consumer v2; isolated joint RCs before either release |
 
 E14 is Completed. The published v0.1.3 artifact and immutable release source
@@ -31,7 +31,7 @@ and assembled actual-provider acceptance; earlier Tasks must not defer correctne
 
 Execute one complete Epic at a time in Section 3 order. The required sequence is:
 
-`E0 (Completed) -> E12 -> E1 -> E13 -> E3 -> E4 -> E5 -> E6 -> E7 -> E8 -> E14 -> E2 -> E15 -> E16`
+`E0 (Completed) -> E12 -> E1 -> E13 -> E3 -> E4 -> E5 -> E6 -> E7 -> E8 -> E14 -> E2 -> E15 -> E17 -> E16`
 
 Epic numbers are permanent identities, not priority numbers. Section 4 groups
 all first-release member Tasks by Epic in that same order. Within an Epic, use
@@ -165,9 +165,14 @@ This amendment adds a contract handoff within Phase 3:
    completing the fixed runnable H3 and remaining Phase 3 obligations.
 4. Gul receives complete H3, then starts E16 development and runtime qualification.
 
-Current work is documentation only: no Task activation or new Task ID, repin,
-product change or broker action. E15 remains Completed, E16 remains Planned and
-the Active Task remains None. Preserve original H1/H2 evidence. The original
+Master authorized E17-T1 implementation, checks and three-reviewer Independent
+Review on 2026-10-17, explicitly excluding Podway. The selected producer commit
+is `0927cbf87b0a3ba37c8509016c99f14c3f9f3c29`, with raw lock SHA-256
+`5900393481ed200c6ef4eadab96b034d679f3e4cc6b0d42b764c4211c94a862a`.
+Master accepted the tests, documentation and implementation and authorized the
+E17/E17-T1 completion commit and Sorage delivery. Dolgorae delta acceptance
+remains pending.
+E15 remains Completed and E16 remains Planned. Preserve original H1/H2 evidence. The original
 Gate A acceptance and latest foundation handoff are distinguished in
 [E15-H2](handoffs/E15-H2.md); neither accepts undelivered corrected bytes.
 The later correction unit is the bounded exception to Phase 3's normal absence
@@ -184,7 +189,7 @@ Phases:
 - Pre-release: E12, E1, E13, E3, E4, E5, E6, E7, E8, E14, in that order, using
   the new pin and explicit test dependencies; no real Dolgorae lifecycle or
   Controller operations.
-- Post-release: E2, E15 and E16 retain this label relative to released v0.1.3.
+- Post-release: E2, E15, E17 and E16 retain this label relative to released v0.1.3.
   The rebuild uses unpublished v0.1.4/Gul candidates through Gates A..D;
   the label neither requires v0.1.4 publication first nor grants live approval.
 - Deferred: write continuation, separate Gorae integration, and read-only Podway.
@@ -211,6 +216,7 @@ the roadmap owns membership, order and status.
 | E2 | Completed | Released provider qualification and real integration | [Roadmap](#e2-integrate-the-released-provider); [Memo](implementation-memo.md#e2-epic-closeout-2026-10-04) |
 | E9 | Retired | Historical qualification allocation; originally E15-T18..T20, now E16-T14..T16 | None |
 | E15 | Completed | Contract adoption and foundation closeout; retained completed T1..T4 and T21; product allocations preserved Retired | None |
+| E17 | Completed | Corrected H1 contract adoption and Gul delta H2; bounded Phase 3 correction | None |
 | E16 | Planned | Complete phone-first product and Gul-owned candidate campaign; E16-T1..T16; Phase 4 closeout precedes provider final verification | [Rebuild](todo/GUL-REBUILD.md) |
 | Deferred-Gorae | Deferred | Separate future managed provider, not Dolgorae orchestration | None |
 | Deferred-Podway | Deferred | Read-only FSM graph/execution visualization after v0.1.3 | None |
@@ -472,6 +478,34 @@ backup/preservation approvals keep their scope. Runtime qualification remains E1
 | E15-T19 | Historical | Retired | None | Unstarted original allocation retained; scope superseded by E16-T15. Original scope and predecessor allocation remain in the dossier mapping and permanent history. |
 | E15-T20 | Historical | Retired | None | Unstarted original allocation retained; scope superseded by E16-T16. Original scope and predecessor allocation remain in the dossier mapping and permanent history. |
 
+### E17: Adopt corrected H1 and prepare delta H2
+
+Detailed SOT: [Rebuild](todo/GUL-REBUILD.md), Section 0.2's H1 correction.
+This is the approved bounded exception within Phase 3, after completed E15 and
+before E16. It does not reopen E15 or qualify provider runtime behavior.
+
+Entry: completed Dolgorae TASK-091 and its exact committed package at
+`0927cbf87b0a3ba37c8509016c99f14c3f9f3c29`. Master confirms the producer's
+`make test` success; Gul runs its own checks against the selected package.
+
+The candidate retains dependency-lock SHA-256
+`223d2a72d7bd281dba0abdc8b1e966d792492546c3be63a67e593c94eed0c05a`;
+its combined generated-lock SHA-256 is
+`bcba384b932488c4bac6b59ba090d06d2606b319c42b15596956bc7b036cb625`.
+
+Acceptance: compare original/corrected artifact and generated inventories;
+adopt the exact source and lock; execute the pinned JSON Schema positive/refusal
+cases through contract-check; preserve wire, descriptor, K/S and digest contracts;
+verify affected foundation behavior and serial make test; complete three-reviewer
+Independent Review; prepare a reproducible delta H2 for Dolgorae TASK-092.
+Master accepted the complete E17 result after the required checks and three
+clean independent reviews, and authorized completion and Sorage delivery.
+No Gul Task remains active while awaiting TASK-092 and H3.
+
+| Task | Phase | Status | Predecessors | Owned result and verification |
+| --- | --- | --- | --- | --- |
+| E17-T1 | Post-release | Completed | E15-T21 | Corrected H1 mirror/pin, generated identities, locked contract-only JSON fixture checks, affected foundation regressions, serial make test, Independent Review and delta H2 including post-33a0910 foundation changes; no RPC/UI/runtime activation |
+
 ### E16: Implement and qualify the complete Gul product
 
 Entry: E15 Completed including its Epic closeout; Gate A agreed; Phase 3 provider
@@ -512,7 +546,7 @@ isolated deployment/use. The network amendment is still pending at E16-T4.
 
 | Task | Phase | Status | Predecessors | Owned result and verification |
 | --- | --- | --- | --- | --- |
-| E16-T1 | Post-release | Planned | E15-T21; A: Contract agreed; P3: Provider candidate ready | Modern create/recover/submit; revision/CAS drafts and conflict UX, consumed-version binding, conditional cleanup and separate immutable material with shared attachment protection; five late-acceptance/restart/CAS/lookup/attachment regressions; original-key lookup/explicit replay cannot retire unknown identity (M1.3..M1.5); TASK-070/076/078 |
+| E16-T1 | Post-release | Planned | E15-T21; E17-T1; A: Contract agreed; P3: Provider candidate ready | Modern create/recover/submit; revision/CAS drafts and conflict UX, consumed-version binding, conditional cleanup and separate immutable material with shared attachment protection; five late-acceptance/restart/CAS/lookup/attachment regressions; original-key lookup/explicit replay cannot retire unknown identity (M1.3..M1.5); TASK-070/076/078 |
 | E16-T2 | Post-release | Planned | E16-T1 | Typed permission/MCP/command/file/protected cards; ambiguous interrupt refresh; one retained close operation with named recovery and non-progress attention (M1.3..M1.5); runtime dependencies TASK-071/079 |
 | E16-T3 | Post-release | Planned | E16-T2 | Checked v2 fixture/make test-ui; S2/S3 conversation/S4 approval/S5/S7..S10 plus draft-version, saturated-pool focus/background fairness and accumulated-history actor-read regressions; opt-in make test-live actual-Gul harness with checksum-bound RC admission and agreed command/environment/output/native smoke (M1.6); TASK-070/071/078/079 |
 | E16-T4 | Post-release | Planned | E16-T3 | Confirm network amendment; approved Serve/iPhone IME/layout and isolated unpublished-RC M2.3; worker/admission/build replacement, mixed workspace and large history; measure saturated-pool foreground latency/background progress and local actor reads with accumulated closed history; slice corrections; TASK-075/079 and exact candidate |

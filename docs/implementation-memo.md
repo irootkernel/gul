@@ -5,11 +5,47 @@
 | Role | Non-normative implementation observations, dependencies, risks, and handoff |
 | Product | Gul |
 | Version | 0.1-dolgorae-consumer-v1 |
-| Last updated | 2026-10-16 |
+| Last updated | 2026-10-17 |
 
 ## 1. Boundary
 
 This memo records current investigation and execution context. It does not override Required Specifications, accepted ADRs, Architecture, or Roadmap. An observation here is not Current State and does not freeze an external protocol.
+
+## E17-T1 corrected H1 adoption, 2026-10-17
+
+Master authorized the bounded correction against source
+`0927cbf87b0a3ba37c8509016c99f14c3f9f3c29` with three-reviewer Independent
+Review and no Podway. After the required checks and three clean independent
+reviews, Master accepted the tests, documentation and implementation and
+authorized the E17/E17-T1 completion commit and Sorage delivery. The roadmap
+marks E17 and E17-T1 Completed; E15 remains Completed and E16 remains Planned.
+The [delta handoff](handoffs/E17-H2.md) is for Dolgorae TASK-092 and must be
+paired with the native export from the actual accepted Gul commit.
+
+The mirror/pin now selects raw lock SHA-256
+`5900393481ed200c6ef4eadab96b034d679f3e4cc6b0d42b764c4211c94a862a`.
+The original 154-artifact inventory becomes 271 entries: 117 added, 17 changed,
+none removed and 137 unchanged. Frozen v1, external pins and native feasibility
+inputs are unchanged. The public wire, descriptor, keyed set, digest vectors and
+local wire/client outputs retain their identities. Generated changes are limited
+to H1 source-policy metadata and the combined lock. Dependency-lock SHA-256 is
+`223d2a72d7bd281dba0abdc8b1e966d792492546c3be63a67e593c94eed0c05a`;
+combined generated-lock SHA-256 is
+`bcba384b932488c4bac6b59ba090d06d2606b319c42b15596956bc7b036cb625`.
+
+Preparation installs the selected validator requirements in an ignored isolated
+environment. Contract-check verifies those versions and executes 112 fixed
+release schema cases with local-only resource resolution. Five Gul integration
+tests exercise valid selected inputs and refusal of rebound missing cases,
+invalid positives, accepted negatives and unbound bytes. Four exporter tests
+cover corrected/historical committed selection, mutable-worktree independence
+and changed native-target refusal. These checks passed before the full gate.
+The focused nine-package foundation race check and serial make test passed.
+The contract gate passed after synchronizing the combined generated-lock hash
+in its four canonical owners. Gaori's full-gate extraction was degraded, while
+the child command exited 0. Master confirms Dolgorae's make test success; Gul's
+own verification remains separate. Dynamic release settlement, actual hosts/accounts/devices and H3 are
+outside this contract-only correction.
 
 ## H1 release-proof correction planning, 2026-10-16
 

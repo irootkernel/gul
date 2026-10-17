@@ -13,6 +13,7 @@ if ! diff -ru "$contract_root/generated" "$fixture_dir/generated"; then
 fi
 
 cd "$contract_root"
+"$contract_root/../scripts/h1-schema-check.sh" check
 GOTOOLCHAIN=local go test -race ./...
 bun run typecheck
 bun scripts/validate-contract.mjs

@@ -2,13 +2,13 @@
 
 | Field | Value |
 | --- | --- |
-| Role | Shared implementation dossier for roadmap Epics E15 (contract/foundation) and E16 (product) |
+| Role | Shared implementation dossier for roadmap Epics E15 (original foundation), E17 (corrected H1) and E16 (product) |
 | Status | Approved by Master on 2026-10-09; Epic execution authorized. E15-T1 is Completed after M0.2..M0.4 verification and corrected-target Independent Review. E15-T2 is Completed after correcting and verifying the first M0.5 findings and the second Independent Review. E15-T3 is Completed after M1.1 verification, all three review corrections and the third Independent Review. E15-T4 is Completed after read-engine, migration and UI verification, all corrections and the final restricted Independent Review. Master stopped execution after the T4 completion commit and approved E15 continuation on 2026-10-12 against the completed H1 package. E15-T21 is Completed after contract/foundation checks and corrected-target Independent Review under delegated task acceptance. E15 is Completed after the retained-member whole-Epic audit, Independent Review and final Master acceptance; H2 returns the accepted contract/foundation scope to Dolgorae. |
 | Authority | Design and acceptance reference under ADR-0055, amended by ADR-0056/0057 and the Required Specifications bridge. The roadmap owns IDs, order, status and activation. Current lifecycle authorities remain through final E16 audit/closeout. |
 | Alignment | Approved by Master on 2026-10-10 for Dolgorae v0.1.4 / Gul v0.1.0; E15 execution resumed on 2026-10-12 under the approved contract/foundation plan |
 | Planning corrections | Approved by Master on 2026-10-10; draft-version ownership, foreground allocation, rendezvous order, append-only migrations, local query cost and final real-account acceptance are Required State |
-| Contract | Original H1 remains pinned at 55ba623fce231192226d29ba718153e18b6644a3; original Gate A accepts foundation 33a0910; latest foundation a0a6ac5 and corrected H1 require separate acceptance; runtime support remains pending |
-| Active task | None; E15 is Completed. Await corrected H1, Gul delta H2 and independent Gate A delta, then complete H3 before E16-T1..T16 development |
+| Contract | E17-T1 selects corrected H1 at 0927cbf87b0a3ba37c8509016c99f14c3f9f3c29; original H1/H2 and Gate A remain historical. Latest foundation a0a6ac5 and corrected H1 require independent delta acceptance; runtime support remains pending |
+| Active task | None; E17/E17-T1 are Completed after Master acceptance. E15 remains Completed and E16 Planned. Await independent Gate A delta and complete H3 before E16-T1 |
 
 At diagnosis, every first-release Epic except E9 was marked Completed. Master
 then approved moving E9 qualification into E15; E9 is now Retired. Hands-on
@@ -21,9 +21,9 @@ sessions can carry out one task group at a time.
 Every implementation session follows the same loop:
 
 1. Read the canonical roadmap and this progress log. Select the next registered
-   E15/E16 Task using its predecessors and the single active-task rule. Section 6.1
-   maps each Task to the technical M checklists; an unchecked M item does not
-   allocate a new Task or override roadmap order.
+   E15/E17/E16 Task using its predecessors and the single active-task rule. Section 6.1
+   maps E15/E16 Tasks to the technical M checklists; E17 follows Section 0.2.
+   An unchecked M item does not allocate a Task or override roadmap order.
 2. Confirm the Task's preconditions, including any pending confirmation in
    Section 3.3 and the operation-specific approvals below.
 3. Implement and verify the Task's owned outputs, milestone exit criteria and
@@ -105,10 +105,20 @@ resumed. This amendment grants no member execution, commit or release authority.
 
 #### H1 release-proof correction, approved 2026-10-16
 
-Master approved planning for later Gul adoption and development after Dolgorae
-delivers the corrected contract and provider. The 2026-10-16 coordination notice
-announces no replacement H1 commit or checksum. The current pin and completed
-E15 remain unchanged; E16 stays Planned. The roadmap's Section 2.2 records this exception to
+Master approved E17-T1 execution on 2026-10-17 against Dolgorae
+`0927cbf87b0a3ba37c8509016c99f14c3f9f3c29` and raw lock SHA-256
+`5900393481ed200c6ef4eadab96b034d679f3e4cc6b0d42b764c4211c94a862a`.
+Use three-reviewer Independent Review without Podway. Implementation, checks and
+delta H2 preparation were authorized. After the required checks and three clean
+independent reviews, Master accepted E17/E17-T1 and authorized completion and
+Sorage delivery. Independent provider delta acceptance remains separate.
+Master confirms the producer make test passed; that is user-run
+evidence, not an agent rerun. The planning notice below retains its original scope.
+
+Master approved planning on 2026-10-16 for later Gul adoption and development.
+That coordination notice supplied no replacement commit or checksum and changed
+no pin or completed E15 evidence. The E17 execution selection above supersedes
+that delivery wait; E16 stays Planned. The roadmap's Section 2.2 records this exception to
 the normal four handoffs. Dolgorae owns its correction Epic/Task registration.
 
 The required order is corrected H1 delivery, Gul package adoption and delta H2,

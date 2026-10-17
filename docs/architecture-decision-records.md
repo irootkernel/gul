@@ -5,7 +5,7 @@
 | Role | Durable architecture decisions and supersession history |
 | Product | Gul |
 | Version | 0.1.0-dolgorae-consumer-v2-target |
-| Last updated | 2026-10-16 |
+| Last updated | 2026-10-17 |
 
 ## 1. Status model
 
@@ -29,6 +29,13 @@ ADR-0057 supersedes the partial acknowledgement, concurrent campaign and single
 rebuild-Epic allocation in ADR-0056. The original decisions and completed
 execution evidence remain historical; the normal sequence has four handoffs.
 The 2026-10-16 H1 correction amendment below adds a contract handoff within Phase 3.
+
+The E17-T1 candidate retains dependency-lock SHA-256
+`223d2a72d7bd281dba0abdc8b1e966d792492546c3be63a67e593c94eed0c05a`.
+Its combined generated-lock SHA-256 is
+`bcba384b932488c4bac6b59ba090d06d2606b319c42b15596956bc7b036cb625`;
+only corrected H1 source-policy metadata changes. Historical hashes below keep
+their original selections.
 
 ## 2. Index
 
@@ -1025,6 +1032,15 @@ corrected H1 is delivered and selected. Original Gate A and acceptance of later
 foundation or contract bytes remain distinct. Dossier Section 0.2 owns the
 delivery checklist.
 This approval changes documents only; corrected package bytes remain pending.
+
+The 2026-10-17 execution approval registers E17-T1 for the separately delivered
+corrected source `0927cbf87b0a3ba37c8509016c99f14c3f9f3c29` and lock
+`5900393481ed200c6ef4eadab96b034d679f3e4cc6b0d42b764c4211c94a862a`.
+This applies the correction amendment without reopening E15. It authorizes Gul
+adoption, checks, Independent Review and delta H2 preparation without Podway;
+Master subsequently accepted the tests, documentation and implementation and
+authorized completion and broker transmission. No product wire or UI change is
+introduced. TASK-092 and complete H3 still precede E16.
 
 ## 6. SVG preview decision
 

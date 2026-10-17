@@ -5,9 +5,9 @@ import { resolve, join, relative } from "node:path";
 const root = resolve(import.meta.dir, "..");
 const digest = (data) => createHash("sha256").update(data).digest("hex");
 const pin = JSON.parse(await readFile(join(root, "h1/pin.json")));
-if (pin.source_commit !== "55ba623fce231192226d29ba718153e18b6644a3" ||
-    pin.lock_sha256 !== "4af0ff5ee310d25564541004a4a45ffd600e4a1ca1c0bacfa986ba8cac80f049" ||
-    pin.production_runtime_available !== false || pin.entry_sha256 !== "61e366357906118acbc2bb9bcd052ce78dc216ef7ae90419a9b97737a20f3e60") throw new Error("H1 pin changed");
+if (pin.source_commit !== "0927cbf87b0a3ba37c8509016c99f14c3f9f3c29" ||
+    pin.lock_sha256 !== "5900393481ed200c6ef4eadab96b034d679f3e4cc6b0d42b764c4211c94a862a" ||
+    pin.production_runtime_available !== false || pin.entry_sha256 !== "abdff6070f49ed729f191816b727802b76029e26449863297de7f852a4233a5d") throw new Error("H1 pin changed");
 const source = join(root, "h1/source");
 const raw = await readFile(join(source, pin.lock_path));
 if (digest(raw) !== pin.lock_sha256) throw new Error("H1 lock checksum mismatch");

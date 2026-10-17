@@ -242,7 +242,7 @@ export function validateRepository(root, options = {}) {
   for (const [, epic, state, , dossier] of epicSummaries) {
     if (!states.has(state.trim())) errors.push(`Invalid Epic summary status: ${epic}: ${state.trim()}`);
     if (![...tasks.keys()].some(id => id.startsWith(`${epic}-`))) errors.push(`Epic summary ${epic} has no Task rows`);
-    const expectedDossier = ['E15', 'E16'].includes(epic)
+    const expectedDossier = ['E15', 'E17', 'E16'].includes(epic)
       ? '[Rebuild](todo/GUL-REBUILD.md)'
       : '[Shared](todo/GUL-CONSUMER-REBASELINE.md)';
     if (['Planned', 'In Progress', 'In Review'].includes(state.trim())

@@ -95,3 +95,16 @@ keeps runtime-pending cases outside contract evidence.
 The Machine CLI schema remains a separate diagnostic/comparison oracle.
 Production dependency injection must use the public local-gRPC adapter only and
 must never fall back to CLI after a gRPC failure.
+
+E17-T1 selects corrected H1 source `0927cbf87b0a3ba37c8509016c99f14c3f9f3c29`.
+`h1/pin.json` and its mirrored lock bind the selection. The original H1 and E15
+handoff retain their historical identities; the corrected selection requires its
+own delta H2 and independent Dolgorae TASK-092 acceptance.
+
+Root `make test-prepare` installs the selected Python validator dependencies in
+the ignored `contract/.venv-h1` environment. `make contract-check` verifies their
+versions and runs the package's local-only JSON Schema validator in addition to
+generation drift, typed wire and policy checks. See
+[TESTING.md](../TESTING.md#e17-t1-corrected-h1-adoption) and
+[E17-H2](../docs/handoffs/E17-H2.md) for the checks and downstream handoff.
+No runtime capability becomes available through package adoption.

@@ -8,7 +8,7 @@
 | Subtitle | Remote operator interface for local development runtimes |
 | Version | 0.1.0-dolgorae-consumer-v2-target |
 | Status | Approved Required State; E1-T1 through E1-T5 foundations, E14-T1 assembled fake-provider acceptance and E2 released-provider/native-fake integration completed; live/fault/device/deployment qualification remains E16-owned |
-| Last updated | 2026-10-16 |
+| Last updated | 2026-10-17 |
 | Target | macOS host; modern desktop, iPad, and iPhone browsers |
 
 ## 1. Purpose, authority, and lifecycle
@@ -117,7 +117,10 @@ Gul MUST evaluate the release-branch JSON fixtures with a contract-only Python
 JSON Schema check using locked dependencies, integrated into `make contract-check`.
 Checksums alone do not establish fixture validity. Dossier Section 0.2 specifies
 the required branches and evidence; dynamic proof validity remains Dolgorae-owned.
-Keep the current pin until corrected H1 is delivered and explicitly selected;
+E17-T1 selects corrected H1 `0927cbf87b0a3ba37c8509016c99f14c3f9f3c29`
+under Master's 2026-10-17 execution approval. The correction remains contract-only;
+its acceptance and commit do not substitute for the independent Gate A delta.
+Preserve the original pin in its historical evidence;
 retain E15 completion and Planned E16 state at this planning checkpoint.
 Original Gate A accepts the original H2 only; neither the later foundation nor
 corrected H1 inherits that acceptance. This amendment changes planning only.

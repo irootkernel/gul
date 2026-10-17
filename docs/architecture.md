@@ -6,7 +6,7 @@
 | Product | Gul |
 | Version | 0.1.0-dolgorae-consumer-v2-target |
 | Status | Approved target rebaseline; E8 completed for authenticated host/delivery; E14 completed for assembled fake-provider acceptance; E2 completed for released-provider integration with permitted native fakes; E16 retains live/device/fault/security/deployment qualification |
-| Last updated | 2026-10-16 |
+| Last updated | 2026-10-17 |
 
 ## 1. Purpose and change control
 
@@ -122,10 +122,20 @@ confirm public-v2 proto/descriptor/manifest identity, `H1Descriptor` admission,
 keyed-method policy, S releases, digest domains and outer envelopes remain as
 agreed. A descriptor can change with source comments as well as wire fields;
 unexpected changes require impact assessment before changing admission constants
-or adopting new bytes. The current pin remains selected until delivery and
-explicit selection. Original Gate A covers the original H2;
+or adopting new bytes. E17-T1 selects corrected source
+`0927cbf87b0a3ba37c8509016c99f14c3f9f3c29` under Master's 2026-10-17
+execution approval. Its source-policy metadata changes while checked wire and
+binding bytes retain their identities. Original Gate A covers the original H2;
 acceptance of the later foundation and corrected contract remains separate.
 See dossier Section 0.2 for package adoption and affected verification.
+
+The E17-T1 candidate retains dependency-lock SHA-256
+`223d2a72d7bd281dba0abdc8b1e966d792492546c3be63a67e593c94eed0c05a`.
+Its combined generated-lock SHA-256 is
+`bcba384b932488c4bac6b59ba090d06d2606b319c42b15596956bc7b036cb625`.
+Only H1 source-policy metadata changes; original generation hashes remain
+historical evidence. The isolated Python validator is verification tooling and
+does not enter the Gul application or runtime adapter.
 
 E16 builds intended v0.1.0 bytes before final campaign and closes with all
 Gul-owned obligations and the Phase 4 package satisfied. The shared Gate C

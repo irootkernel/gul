@@ -19,6 +19,7 @@
 prompt.md
 
 contract/node_modules/
+contract/.venv-h1/
 node_modules/
 
 /.sorage/

@@ -80,7 +80,7 @@
     },
     {
       "path": "policy/h1-source.json",
-      "sha256": "c74890f4ff1e7536910f8014b845c477bbc5c7ad31a87d49e544c13add495dbf"
+      "sha256": "0a2eda3e4fb54a5cc83ee7acfdf73650446f98d65b7c281c59f1798453453210"
     },
     {
       "path": "policy/identifier-enum-map.v1.json",

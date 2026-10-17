@@ -481,6 +481,9 @@ This amendment runs none of the planned runtime checks or release operations.
 
 ## E15-T21 H1 and foundation correction checks
 
+This section records the original H1 selection. E17-T1 below owns the corrected
+selection; historical E15 evidence retains its original scope.
+
 `make generate-contract` and `make contract-check` validate all 154 pinned H1
 artifacts and 23 frozen v1 artifacts, reproduce local Go/gRPC/Connect/TypeScript
 outputs and check producer digest vectors. Contract Go tests decode and round-trip
@@ -506,3 +509,40 @@ After the validated E15 commit, `python3 scripts/export-e15-h2.py --output <path
 exports a bounded native identity. `--verify <path>` recomputes the exact committed
 Git archive SHA-256, H1 inputs and handoff/generation checksums. The exporter does
 not infer review approval, user acceptance or production runtime availability.
+
+## E17-T1 corrected H1 adoption
+
+`make test-prepare` creates the ignored `contract/.venv-h1` environment using
+Gul's Python prerequisite and the selected H1 `tools/validation/requirements.txt`:
+jsonschema 4.26.0, referencing 0.37.0 and protobuf 6.31.1. `make contract-check`
+requires those exact installed versions and executes the mirrored portable
+validator with Python isolation and bytecode writes disabled. The validator
+resolves schema references from verified local inputs without a network resolver.
+Dependency installation belongs to preparation, not contract checking.
+
+The corrected selection has 271 artifact entries and 23 frozen v1 entries.
+The schema check exercises 112 fixed release cases, including external and
+managed idle/null and released/proof examples, malformed/wrong-kind/wrong-scope
+proofs, K-receipt substitution, unsettled counters and retained-operation states.
+It checks intended repairs as well as negative outcomes. Dynamic settlement,
+authority/result joins, response loss and restart remain provider-runtime work.
+
+`make test-unit` also checks the Gul integration's refusal boundaries in isolated
+copies: changed bytes, missing required cases, invalid positives and accepted
+negatives. Export tests check corrected and historical committed selections,
+worktree independence and refusal of a changed native target. Fixture Git commits
+are test inputs, not the accepted Gul candidate.
+
+Run the focused foundation command above, `make generate-contract`,
+`make contract-check`, `bash scripts/check-sot.sh`, `node scripts/test-sot.mjs`
+and the required serial `make test`. The full gate reaches the schema validator
+through `test-int`'s existing contract-check delegation. Code-generation changes
+must be limited to H1 source-policy metadata and the generated lock; unchanged
+Proto/descriptor inputs must preserve checked wire and client bytes.
+
+[E17-H2](docs/handoffs/E17-H2.md) is the correction handoff to Dolgorae TASK-092.
+After its accepted commit, the existing exporter emits
+`gul.h2-correction-export/v1`; `--revision <Gul-commit>` selects an immutable
+historical or corrected candidate, and `--verify <path>` checks the entire export.
+The export binds committed bytes only and cannot establish tests, review or
+Gate A acceptance by itself.
