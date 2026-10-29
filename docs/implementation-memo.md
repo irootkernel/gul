@@ -5,11 +5,20 @@
 | Role | Non-normative implementation observations, dependencies, risks, and handoff |
 | Product | Gul |
 | Version | 0.1-dolgorae-consumer-v1 |
-| Last updated | 2026-10-17 |
+| Last updated | 2026-10-29 |
 
 ## 1. Boundary
 
 This memo records current investigation and execution context. It does not override Required Specifications, accepted ADRs, Architecture, or Roadmap. An observation here is not Current State and does not freeze an external protocol.
+
+## Current provider handoff
+
+On 2026-10-29, Master reported that Dolgorae accepted TASK-092 and would notify
+Gul when H3 was ready. H3 has not been delivered. The roadmap now distinguishes
+the reported contract acceptance from the remaining provider-candidate handoff;
+E16 remains Planned and no Gul Task is active. This update uses Master's report,
+without inspecting a broker or upstream acceptance artifact. Match H3 to the
+exact accepted selection before starting E16-T1.
 
 ## E17-T1 corrected H1 adoption, 2026-10-17
 

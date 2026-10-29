@@ -3,9 +3,9 @@
 | Field | Value |
 | --- | --- |
 | Role | Sole authority for task identity, order, status, dependencies, and phase |
-| Revision | 2026-10-17 corrected H1 adoption |
+| Revision | 2026-10-29 TASK-092 acceptance reported |
 | Active Task | None |
-| Next | Await Dolgorae TASK-092 Gate A delta acceptance and complete H3 before E16-T1 |
+| Next | TASK-092 accepted per Master; await complete H3 before E16-T1 |
 | Required provider | Dolgorae v0.1.4 public v2 and agreed consumer v2; isolated joint RCs before either release |
 
 E14 is Completed. The published v0.1.3 artifact and immutable release source
@@ -118,7 +118,7 @@ Descriptors and fakes alone do not advertise runtime support.
 | Current gate | Authority and required evidence | Blocks |
 | --- | --- | --- |
 | P1: Contract package ready | Satisfied: completed Dolgorae EPIC-018 (TASK-067/068), H1 source `55ba623fce231192226d29ba718153e18b6644a3` and exact consumer lock pinned by E15-T21; checked contract availability only | E15 entry/T21; no TASK-069 dependency |
-| A: Contract agreed | Original TASK-069/Gate A accepts Gul foundation `33a0910` at the original H1; later foundation `a0a6ac5` and corrected H1 require explicit acceptance, including delta H2/Gate A for the correction | Dependent implementation using the corrected package and return to EPIC-020; with complete Phase 3, E16 entry; not historical E15 closeout |
+| A: Contract agreed | Original TASK-069/Gate A accepts Gul foundation `33a0910` at the original H1. On 2026-10-29, Master reported TASK-092 accepted the correction delta; confirm the exact accepted selection against H3 at entry | Contract acceptance reported satisfied; complete Phase 3 and H3 still gate E16 entry; not historical E15 closeout |
 | P3: Provider candidate ready | EPIC-019, EPIC-020, EPIC-009 and EPIC-021 closed in order; fixed runnable v0.1.4 artifact/contract/runtime pins and required capabilities | E16 entry; no later planned provider capability wait |
 | B: Early native smoke | E16-T3 actual-Gul create/send/approve/close slice against the Phase 3 candidate and pinned actual Codex app-server with loopback Responses, isolated roots | Early product validation inside Phase 4; no repository switch |
 | C: Joint RC accepted | E16 closed with complete Phase 4 campaign/evidence; TASK-088 in Phase 5 independently verifies the exact pair and applicable consumer evidence | Shared release readiness; not E16 Task/Epic completion |
@@ -170,8 +170,11 @@ Review on 2026-10-17, explicitly excluding Podway. The selected producer commit
 is `0927cbf87b0a3ba37c8509016c99f14c3f9f3c29`, with raw lock SHA-256
 `5900393481ed200c6ef4eadab96b034d679f3e4cc6b0d42b764c4211c94a862a`.
 Master accepted the tests, documentation and implementation and authorized the
-E17/E17-T1 completion commit and Sorage delivery. Dolgorae delta acceptance
-remains pending.
+E17/E17-T1 completion commit and Sorage delivery. On 2026-10-29, Master
+reported that Dolgorae accepted TASK-092 and H3 was not yet available. This is
+Master-supplied coordination evidence; the upstream acceptance artifact has not
+been independently checked in this update. Confirm the exact accepted selection
+against the delivered H3 before E16 entry.
 E15 remains Completed and E16 remains Planned. Preserve original H1/H2 evidence. The original
 Gate A acceptance and latest foundation handoff are distinguished in
 [E15-H2](handoffs/E15-H2.md); neither accepts undelivered corrected bytes.
@@ -500,7 +503,7 @@ verify affected foundation behavior and serial make test; complete three-reviewe
 Independent Review; prepare a reproducible delta H2 for Dolgorae TASK-092.
 Master accepted the complete E17 result after the required checks and three
 clean independent reviews, and authorized completion and Sorage delivery.
-No Gul Task remains active while awaiting TASK-092 and H3.
+Master reports TASK-092 accepted; no Gul Task remains active while awaiting H3.
 
 | Task | Phase | Status | Predecessors | Owned result and verification |
 | --- | --- | --- | --- | --- |

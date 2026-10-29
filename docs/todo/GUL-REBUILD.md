@@ -7,8 +7,8 @@
 | Authority | Design and acceptance reference under ADR-0055, amended by ADR-0056/0057 and the Required Specifications bridge. The roadmap owns IDs, order, status and activation. Current lifecycle authorities remain through final E16 audit/closeout. |
 | Alignment | Approved by Master on 2026-10-10 for Dolgorae v0.1.4 / Gul v0.1.0; E15 execution resumed on 2026-10-12 under the approved contract/foundation plan |
 | Planning corrections | Approved by Master on 2026-10-10; draft-version ownership, foreground allocation, rendezvous order, append-only migrations, local query cost and final real-account acceptance are Required State |
-| Contract | E17-T1 selects corrected H1 at 0927cbf87b0a3ba37c8509016c99f14c3f9f3c29; original H1/H2 and Gate A remain historical. Latest foundation a0a6ac5 and corrected H1 require independent delta acceptance; runtime support remains pending |
-| Active task | None; E17/E17-T1 are Completed after Master acceptance. E15 remains Completed and E16 Planned. Await independent Gate A delta and complete H3 before E16-T1 |
+| Contract | E17-T1 selects corrected H1 at 0927cbf87b0a3ba37c8509016c99f14c3f9f3c29; original H1/H2 and Gate A remain historical. On 2026-10-29, Master reported TASK-092 accepted; confirm the accepted selection against H3. Runtime support remains pending |
+| Active task | None; E17/E17-T1 are Completed after Master acceptance. E15 remains Completed and E16 Planned. TASK-092 acceptance is reported by Master; await complete H3 before E16-T1 |
 
 At diagnosis, every first-release Epic except E9 was marked Completed. Master
 then approved moving E9 qualification into E15; E9 is now Retired. Hands-on
@@ -111,7 +111,9 @@ Master approved E17-T1 execution on 2026-10-17 against Dolgorae
 Use three-reviewer Independent Review without Podway. Implementation, checks and
 delta H2 preparation were authorized. After the required checks and three clean
 independent reviews, Master accepted E17/E17-T1 and authorized completion and
-Sorage delivery. Independent provider delta acceptance remains separate.
+Sorage delivery. On 2026-10-29, Master reported that Dolgorae accepted TASK-092;
+the upstream acceptance artifact has not been independently checked in this
+update. H3 remains pending and must identify the accepted selection at E16 entry.
 Master confirms the producer make test passed; that is user-run
 evidence, not an agent rerun. The planning notice below retains its original scope.
 
