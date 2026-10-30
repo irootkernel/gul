@@ -638,3 +638,44 @@ func (e *Engine) Activity(ctx context.Context, subject, id string) ([]provider.A
 	}
 	return []provider.Activity{}, nil
 }
+
+func (e *Engine) GetDraft(ctx context.Context, subject, id string) (Draft, error) {
+	if _, err := e.Repo.Binding(ctx, subject, id); err != nil {
+		return Draft{}, ErrNotFound
+	}
+	if repo, ok := e.Repo.(interface {
+		GetDraft(context.Context, string, string) (Draft, error)
+	}); ok {
+		return repo.GetDraft(ctx, subject, id)
+	}
+	return Draft{}, nil
+}
+
+func (e *Engine) SaveDraft(ctx context.Context, subject, id string, expected uint64, content string) (Draft, error) {
+	if repo, ok := e.Repo.(interface {
+		SaveDraft(context.Context, string, string, uint64, string) (Draft, error)
+	}); ok {
+		return repo.SaveDraft(ctx, subject, id, expected, content)
+	}
+	if _, err := e.Repo.Binding(ctx, subject, id); err != nil {
+		return Draft{}, ErrNotFound
+	}
+	return Draft{}, ErrInvalid
+}
+
+func (e *Engine) UpdateSession(ctx context.Context, subject, id string, patch SessionPatch) (Summary, error) {
+	if repo, ok := e.Repo.(interface {
+		UpdateSession(context.Context, string, string, SessionPatch) (Summary, error)
+	}); ok {
+		s, err := repo.UpdateSession(ctx, subject, id, patch)
+		if err == nil {
+			s.Freshness = e.Freshness(subject, id)
+			e.Hub.Publish(subject, id, "summary")
+		}
+		return s, err
+	}
+	if _, err := e.Repo.Binding(ctx, subject, id); err != nil {
+		return Summary{}, ErrNotFound
+	}
+	return Summary{}, ErrInvalid
+}

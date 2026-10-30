@@ -169,3 +169,44 @@ func TestSafeActivityPersistenceAndSubjectIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestDraftCASNonReusedRevisionsAndUpdateSessionIsolation(t *testing.T) {
+	s, _ := openTestStore(t)
+	b := observationBinding(t, s)
+	r := s.Engine()
+	empty, err := r.GetDraft(t.Context(), b.SubjectID, b.SessionID)
+	if err != nil || empty.Revision != 0 || empty.Content != "" {
+		t.Fatal("initial empty draft", empty, err)
+	}
+	if _, err = r.GetDraft(t.Context(), "foreign", b.SessionID); err != engine.ErrNotFound {
+		t.Fatal("cross-subject draft read", err)
+	}
+	saved1, err := r.SaveDraft(t.Context(), b.SubjectID, b.SessionID, 0, "초안 A")
+	if err != nil || saved1.Conflict || saved1.Revision != 1 || saved1.Content != "초안 A" {
+		t.Fatal("first save", saved1, err)
+	}
+	// Stale base revision conflicts without overwriting current content.
+	conflict, err := r.SaveDraft(t.Context(), b.SubjectID, b.SessionID, 0, "오래된 클라이언트")
+	if err != nil || !conflict.Conflict || conflict.Revision != 1 || conflict.Content != "초안 A" {
+		t.Fatal("expected CAS conflict", conflict, err)
+	}
+	// Clearing advances to a non-reused revision so a delayed save at rev 0 or 1 cannot match.
+	cleared, err := r.SaveDraft(t.Context(), b.SubjectID, b.SessionID, 1, "")
+	if err != nil || cleared.Conflict || cleared.Revision != 2 || cleared.Content != "" {
+		t.Fatal("clear draft", cleared, err)
+	}
+	delayed, err := r.SaveDraft(t.Context(), b.SubjectID, b.SessionID, 0, "지연된 재작성")
+	if err != nil || !delayed.Conflict || delayed.Revision != 2 || delayed.Content != "" {
+		t.Fatal("delayed save matched cleared draft", delayed, err)
+	}
+	fav := true
+	arch := true
+	name := "개편된 자율 세션"
+	updated, err := r.UpdateSession(t.Context(), b.SubjectID, b.SessionID, engine.SessionPatch{Name: &name, Favorite: &fav, Archived: &arch})
+	if err != nil || updated.Name != name || !updated.Favorite || !updated.Archived {
+		t.Fatal("update session", updated, err)
+	}
+	if _, err = r.UpdateSession(t.Context(), "foreign", b.SessionID, engine.SessionPatch{Favorite: &fav}); err != engine.ErrNotFound {
+		t.Fatal("cross-subject update", err)
+	}
+}

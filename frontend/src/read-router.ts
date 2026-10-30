@@ -1,6 +1,8 @@
-export type ReadRoute = {kind: "inbox"} | {kind: "sessions"} | {kind: "session"; id: string; entry: string};
+export type ReadRoute = {kind: "inbox"} | {kind: "sessions"} | {kind: "new"} | {kind: "settings"} | {kind: "session"; id: string; entry: string};
 export function readRoute(location: Pick<Location, "pathname" | "search">): ReadRoute {
   if (location.pathname === "/sessions") return {kind: "sessions"};
+  if (location.pathname === "/new") return {kind: "new"};
+  if (location.pathname === "/settings") return {kind: "settings"};
   const match = /^\/s\/([^/]+)$/.exec(location.pathname);
   if (match?.[1]) {
     try {

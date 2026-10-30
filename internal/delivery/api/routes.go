@@ -41,7 +41,7 @@ func NewAuthenticatedRoutes(boundary *BrowserBoundary, features FeatureHandlers)
 		h := *features.Reads
 		h.Principal = boundary.Principal
 		h.Boundary = boundary
-		path, handler = gulv2connect.NewSessionServiceHandler(&h, opts...)
+		path, handler = gulv2connect.NewSessionServiceHandler(&h, connect.WithReadMaxBytes(6*gulv1.MaximumSubmitTextBytes+4096), budget)
 		mux.Handle(path, handler)
 		path, handler = gulv2connect.NewConversationServiceHandler(&h, opts...)
 		mux.Handle(path, handler)

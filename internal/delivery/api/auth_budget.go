@@ -9,6 +9,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/rootkernel/gul/api/generated/go/gul/v1/gulv1connect"
+	"github.com/rootkernel/gul/api/generated/go/gul/v2/gulv2connect"
 )
 
 type sessionBudget struct {
@@ -76,7 +77,8 @@ func (b *BrowserBoundary) allowProduct(ctx context.Context, procedure string) er
 		gulv1connect.WorkspacePresentationServiceRevalidateWorkspaceProcedure,
 		gulv1connect.FileServiceInspectPathProcedure,
 		gulv1connect.FileServiceCompareFixedRevisionsProcedure,
-		gulv1connect.FileServiceRefreshFilesProcedure:
+		gulv1connect.FileServiceRefreshFilesProcedure,
+		gulv2connect.EventsServiceFocusProcedure:
 		read = true
 	}
 	if read {

@@ -83,7 +83,25 @@ with tempfile.TemporaryDirectory(prefix="gul-t4-read-", dir=temporary_root()) as
               await timeline.locator('[data-cursor="1"]').waitFor();
               const concurrent = await retained.boundingBox();
               if (!concurrent || Math.abs(position.y-concurrent.y)>4) throw Error('Concurrent older page and delta changed history anchor');
+              await page.evaluate(() => window.dispatchEvent(new Event('fixture-seed-activities')));
+              await timeline.getByText('echo step-1', {exact:true}).waitFor();
+              await timeline.evaluate(node => {
+                const target = node.querySelector('[data-cursor="10"]');
+                if (target) node.scrollTop += target.getBoundingClientRect().top - node.getBoundingClientRect().top - 24;
+              });
+              const msg10 = timeline.locator('[data-cursor="10"]');
+              const beforeSlide = await msg10.boundingBox();
+              await page.evaluate(() => window.dispatchEvent(new Event('fixture-slide-activity')));
+              await timeline.getByText('echo step-101', {exact:true}).waitFor();
+              if (await timeline.getByText('echo step-1', {exact:true}).count() !== 0) throw Error('Oldest activity was not dropped from 100-item window');
+              const afterSlide = await msg10.boundingBox();
+              if (!beforeSlide || !afterSlide || Math.abs(beforeSlide.y - afterSlide.y) > 4) throw Error('Activity window update changed reading position');
+              if (!await page.getByRole('button', {name:'새 메시지', exact:true}).isVisible()) throw Error('Missing update indicator after activity slide');
               await timeline.evaluate(node => {node.scrollTop=node.scrollHeight;});
+              await page.evaluate(() => window.dispatchEvent(new Event('fixture-slide-activity')));
+              await timeline.getByText('echo step-102', {exact:true}).waitFor();
+              if (!await timeline.evaluate(node => node.scrollHeight-node.scrollTop-node.clientHeight < 100)) throw Error('Timeline did not follow latest activity');
+              await page.evaluate(() => window.dispatchEvent(new Event('fixture-clear-activities')));
               if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth+1)) throw Error('Horizontal page overflow');
               if (await page.getByRole('tab', {name:'대화'}).evaluate(node => node.getBoundingClientRect().height < 44)) throw Error('Touch target below 44px');
             }""")

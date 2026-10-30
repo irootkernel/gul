@@ -1,7 +1,8 @@
-import {useEffect, useLayoutEffect, useRef, useState, type MouseEvent} from "react";
+import {Fragment, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent} from "react";
 import {QueryClient, QueryClientProvider, useInfiniteQuery, useQuery, useQueryClient, type InfiniteData} from "@tanstack/react-query";
-import {ConversationKind, DeltaKind, Health, SessionState, type ConversationItem, type ListConversationResponse, type SessionSummary} from "../../api/generated/ts/gul/v2/gul_pb";
-import {conversationCopy, healthCopy, ko, modeCopy, stateCopy} from "./i18n/ko";
+import {ConversationKind, DeltaKind, Health, SessionMode, SessionState, type ConversationItem, type ListConversationResponse, type SafeActivity, type SessionSummary} from "../../api/generated/ts/gul/v2/gul_pb";
+import {conversationCopy, formatObservedAccess, hasVerifiedAutonomousAccess, healthCopy, ko, modeCopy, stateCopy} from "./i18n/ko";
+import {useImeSubmitGuard} from "./ime-submit";
 import {validateConversation, validateSummary, verifiedOriginal, type ReadClients} from "./read-clients";
 import {readRoute, type ReadRoute} from "./read-router";
 import {ReadMarkdown} from "./read-markdown";
@@ -9,15 +10,136 @@ import {refreshConversation} from "./read-cache";
 import {StreamController} from "./read-stream";
 import "./read-styles.css";
 
+export function sortActivitiesChronologically(items: readonly SafeActivity[]): SafeActivity[] {
+  return [...items].sort((a, b) => /^\d+$/.test(a.cursor) && /^\d+$/.test(b.cursor) ? (BigInt(a.cursor) < BigInt(b.cursor) ? -1 : BigInt(a.cursor) > BigInt(b.cursor) ? 1 : 0) : a.cursor.localeCompare(b.cursor));
+}
+
+export function groupActivitiesByTurn(items: readonly ConversationItem[], activities: readonly SafeActivity[]): {byTurn: Map<string, SafeActivity[]>; unmatched: SafeActivity[]} {
+  const sorted = sortActivitiesChronologically(activities);
+  const loadedTurns = new Set(items.map(item => item.turnId).filter(Boolean));
+  const byTurn = new Map<string, SafeActivity[]>();
+  const unmatched: SafeActivity[] = [];
+  for (const activity of sorted) {
+    if (activity.turnId && loadedTurns.has(activity.turnId)) {
+      const group = byTurn.get(activity.turnId) ?? [];
+      group.push(activity);
+      byTurn.set(activity.turnId, group);
+    } else {
+      unmatched.push(activity);
+    }
+  }
+  return {byTurn, unmatched};
+}
+
+export type DraftSaveStatus = "idle" | "dirty" | "saving" | "saved" | "error" | "conflict";
+
+export function createDraftSaveMachine(saveRpc: (req: {expectedRevision: bigint; content: string}) => Promise<{content: string; revision: bigint; conflict: boolean}>) {
+  let text = "";
+  let revision = 0n;
+  let editSeq = 0;
+  let savedSeq = 0;
+  let status: DraftSaveStatus = "idle";
+  let conflict: {content: string; revision: bigint} | undefined;
+  let inFlight = false;
+  let queued: {expected: bigint | undefined} | undefined;
+  const listeners = new Set<() => void>();
+  const notify = () => listeners.forEach(fn => fn());
+
+  async function flush(expectedOverride?: bigint): Promise<boolean> {
+    if (inFlight) {
+      queued = {expected: expectedOverride};
+      return false;
+    }
+    inFlight = true;
+    const targetText = text;
+    const targetSeq = editSeq;
+    const targetRev = expectedOverride ?? revision;
+    status = "saving";
+    notify();
+    try {
+      const res = await saveRpc({expectedRevision: targetRev, content: targetText});
+      if (res.conflict) {
+        conflict = {content: res.content, revision: res.revision};
+        status = "conflict";
+        queued = undefined;
+        notify();
+        return false;
+      }
+      revision = res.revision;
+      conflict = undefined;
+      savedSeq = Math.max(savedSeq, targetSeq);
+      if (editSeq === targetSeq && text === targetText) {
+        status = "saved";
+      } else {
+        status = "dirty";
+      }
+      notify();
+      return status === "saved";
+    } catch {
+      status = "error";
+      queued = undefined;
+      notify();
+      return false;
+    } finally {
+      inFlight = false;
+      if (queued) {
+        const next = queued;
+        queued = undefined;
+        if (next.expected !== undefined || editSeq > savedSeq) {
+          void flush(next.expected);
+        }
+      }
+    }
+  }
+
+  return {
+    getSnapshot() { return {text, revision, status, conflict, dirty: editSeq > savedSeq}; },
+    subscribe(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; },
+    hydrateFromServer(serverText: string, serverRevision: bigint) {
+      if (editSeq === 0 && !inFlight) {
+        text = serverText;
+        revision = serverRevision;
+        status = "idle";
+        notify();
+      }
+    },
+    edit(nextText: string) {
+      text = nextText;
+      editSeq += 1;
+      if (status !== "conflict") status = "dirty";
+      notify();
+    },
+    acceptServerConflict() {
+      if (!conflict) return;
+      text = conflict.content;
+      revision = conflict.revision;
+      conflict = undefined;
+      editSeq += 1;
+      savedSeq = editSeq;
+      status = "saved";
+      notify();
+    },
+    keepLocalOverConflict() {
+      if (!conflict) return Promise.resolve(false);
+      const serverRev = conflict.revision;
+      conflict = undefined;
+      return flush(serverRev);
+    },
+    save(expectedOverride?: bigint) { return flush(expectedOverride); },
+  };
+}
+
 export function ReadApp({clients}: {clients: ReadClients}) {
   const [queries] = useState(() => new QueryClient({defaultOptions: {queries: {retry: 0, staleTime: 30000, refetchOnWindowFocus: false}, mutations: {retry: 0}}}));
   useEffect(() => () => queries.clear(), [queries]);
   return <QueryClientProvider client={queries}><ReadShell clients={clients} /></QueryClientProvider>;
 }
+
 function ReadShell({clients}: {clients: ReadClients}) {
   const query = useQueryClient();
   const [route, setRoute] = useState<ReadRoute>(() => readRoute(window.location));
   const [connected, setConnected] = useState(false);
+  const [enterToSend, setEnterToSend] = useState(true);
   const controller = useRef<StreamController | undefined>(undefined);
   const updates = useRef(new Map<string, boolean>());
   const [updateErrors, setUpdateErrors] = useState<ReadonlySet<string>>(new Set());
@@ -51,7 +173,7 @@ function ReadShell({clients}: {clients: ReadClients}) {
         for (const [key] of query.getQueriesData({queryKey: ["conversation"]})) if (typeof key[1] === "string" && key[2] === "") void refresh(key[1]);
       }
       for (const [id, kinds] of changes) {
-        if ([DeltaKind.STATE, DeltaKind.INTERACTION, DeltaKind.ATTEMPT, DeltaKind.HEALTH, DeltaKind.ACTIVITY, DeltaKind.CONVERSATION].some(kind => kinds.has(kind))) void query.invalidateQueries({queryKey: ["session", id]});
+        if ([DeltaKind.SUMMARY, DeltaKind.STATE, DeltaKind.INTERACTION, DeltaKind.ATTEMPT, DeltaKind.HEALTH, DeltaKind.ACTIVITY, DeltaKind.CONVERSATION].some(kind => kinds.has(kind))) void query.invalidateQueries({queryKey: ["session", id]});
         if (kinds.has(DeltaKind.CONVERSATION)) void refresh(id);
       }
     }, setConnected);
@@ -70,66 +192,274 @@ function ReadShell({clients}: {clients: ReadClients}) {
     const url = new URL(event.currentTarget.href); if (url.origin !== window.location.origin) return;
     event.preventDefault(); window.history.pushState(null, "", url.pathname + url.search); setRoute(readRoute(window.location));
   }
-  const links = <><a href="/" aria-current={route.kind === "inbox" ? "page" : undefined} onClick={navigate}>{ko.inbox}</a><a href="/sessions" aria-current={route.kind === "sessions" ? "page" : undefined} onClick={navigate}>{ko.sessions}</a></>;
+  const links = <>
+    <a href="/" aria-current={route.kind === "inbox" ? "page" : undefined} onClick={navigate}>{ko.inbox}</a>
+    <a href="/sessions" aria-current={route.kind === "sessions" ? "page" : undefined} onClick={navigate}>{ko.sessions}</a>
+    <a href="/new" aria-current={route.kind === "new" ? "page" : undefined} onClick={navigate}>{ko.newSession}</a>
+    <a href="/settings" aria-current={route.kind === "settings" ? "page" : undefined} onClick={navigate}>{ko.settings}</a>
+  </>;
   return <div className="read-app" lang="ko">
     <aside className="read-rail"><a className="read-brand" href="/" onClick={navigate}>Gul</a><nav aria-label="메뉴">{links}</nav></aside>
     <main className="read-main">
       <div className="read-connection" role="status" aria-live="polite">{connected ? ko.connected : ko.connecting}</div>
-      {route.kind === "session" ? <SessionView key={route.id} id={route.id} entry={route.entry} clients={clients} navigate={navigate} updateError={updateErrors.has(route.id)} refresh={() => void refresh(route.id)} /> : <SessionList inbox={route.kind === "inbox"} clients={clients} navigate={navigate} />}
+      {route.kind === "session" ? <SessionView key={route.id} id={route.id} entry={route.entry} clients={clients} navigate={navigate} enterToSend={enterToSend} updateError={updateErrors.has(route.id)} refresh={() => void refresh(route.id)} /> :
+       route.kind === "new" ? <NewSessionView /> :
+       route.kind === "settings" ? <SettingsView connected={connected} enterToSend={enterToSend} setEnterToSend={setEnterToSend} /> :
+       <SessionList inbox={route.kind === "inbox"} clients={clients} navigate={navigate} />}
     </main>
     <nav className="read-bottom" aria-label="메뉴">{links}</nav>
   </div>;
 }
-function InlineError({retry}: {retry: () => void}) {return <div className="read-error" role="alert"><p>{ko.readError}</p><button onClick={retry}>{ko.retry}</button></div>;}
-function SessionLink({s, navigate}: {s: SessionSummary; navigate: (event: MouseEvent<HTMLAnchorElement>) => void}) {
+
+function InlineError({message = ko.readError, retry}: {message?: string; retry: () => void}) {
+  return <div className="read-error" role="alert"><p>{message}</p><button type="button" onClick={retry}>{ko.retry}</button></div>;
+}
+
+export function SessionLink({s, navigate}: {s: SessionSummary; navigate: (event: MouseEvent<HTMLAnchorElement>) => void}) {
+  const verifiedAuto = hasVerifiedAutonomousAccess(s);
   return <a className="read-session-row" href={`/s/${encodeURIComponent(s.sessionId)}`} onClick={navigate}>
-    <div><strong>{s.name}</strong><span className="read-pill">{stateCopy[s.state]}</span></div>
+    <div>
+      <strong>{s.name}</strong>
+      <div className="read-pill-group">
+        {verifiedAuto && <span className="read-pill read-pill-auto">{ko.requestedAutonomy}</span>}
+        <span className="read-pill">{modeCopy[s.mode]}</span>
+        <span className="read-pill">{stateCopy[s.state]}</span>
+        {s.unread && <span className="read-pill">{ko.unreadBadge}</span>}
+      </div>
+    </div>
     <p>{s.preview || modeCopy[s.mode]}</p>
-    <small>{s.pendingApprovals ? `${ko.approval} ${s.pendingApprovals}` : healthCopy[s.health]}</small>
+    <div className="read-session-meta">
+      <small>{s.pendingApprovals ? `${ko.approval} ${s.pendingApprovals}` : healthCopy[s.health]}</small>
+      <div className="read-pill-group">
+        <small className="read-access-tag">{formatObservedAccess(s.effectiveAccess)}</small>
+        {s.lastActivity && <small>{new Date(Number(s.lastActivity.seconds) * 1000).toLocaleTimeString("ko-KR")}</small>}
+      </div>
+    </div>
   </a>;
 }
+
 function SessionList({inbox, clients, navigate}: {inbox: boolean; clients: ReadClients; navigate: (event: MouseEvent<HTMLAnchorElement>) => void}) {
   const [search, setSearch] = useState(""); const [filter, setFilter] = useState<"all" | "favorites" | "archived">("all");
   const result = useInfiniteQuery({queryKey: ["sessions"], initialPageParam: "", queryFn: async ({pageParam, signal}) => {
     const page = await clients.sessions.listSessions({beforeSessionId: pageParam, limit: 100}, {signal});
     if (page.sessions.length > 100) throw new Error("invalid session page"); page.sessions.forEach(validateSummary); return page;
   }, getNextPageParam: page => page.nextBeforeSessionId || undefined});
-  const sessions = result.data?.pages.flatMap(page => page.sessions).filter(s => s.name.toLocaleLowerCase().includes(search.toLocaleLowerCase()) && (filter === "favorites" ? s.favorite && !s.archived : filter === "archived" ? s.archived : !s.archived)) ?? [];
-  const attention = sessions.filter(s => s.state === SessionState.NEEDS_ATTENTION || s.unread);
-  return <section className="read-list"><h1>{inbox ? ko.inbox : ko.sessions}</h1>
-    {!inbox && <><label className="read-search">{ko.search}<input type="search" value={search} onChange={event => setSearch(event.target.value)} /></label><div className="read-filters">{(["all", "favorites", "archived"] as const).map(f => <button key={f} aria-pressed={filter === f} onClick={() => setFilter(f)}>{ko[f]}</button>)}</div></>}
+  const allLoaded = result.data?.pages.flatMap(page => page.sessions) ?? [];
+  const sessions = allLoaded.filter(s => s.name.toLocaleLowerCase().includes(search.toLocaleLowerCase()) && (filter === "favorites" ? s.favorite && !s.archived : filter === "archived" ? s.archived : !s.archived));
+  const actionRequired = sessions.filter(s => s.state === SessionState.NEEDS_ATTENTION);
+  const unreadUpdates = sessions.filter(s => s.unread && s.state !== SessionState.NEEDS_ATTENTION);
+  const recent = inbox ? sessions.filter(s => s.state !== SessionState.NEEDS_ATTENTION && !s.unread) : sessions;
+  const activeCount = sessions.filter(s => s.state === SessionState.ACTIVE).length;
+  const emptyMessage = search.trim() ? ko.emptySearch : filter === "favorites" ? ko.emptyFavorites : filter === "archived" ? ko.emptyArchived : ko.empty;
+  return <section className="read-list">
+    <div className="read-list-head"><h1>{inbox ? ko.inbox : ko.sessions}</h1><a className="read-new-btn" href="/new" onClick={navigate}>+ {ko.newSession}</a></div>
+    {inbox && <p className="read-subtitle">{ko.missionSubtitle}</p>}
+    {inbox && <div className="read-kpi-grid">
+      <div className="read-kpi-card"><small>{ko.kpiAutonomous}</small><strong>{activeCount}</strong></div>
+      <div className="read-kpi-card"><small>{ko.kpiAttention}</small><strong>{actionRequired.length}</strong></div>
+      <div className="read-kpi-card"><small>{ko.kpiTotal}</small><strong>{sessions.length}{result.hasNextPage ? "+" : ""}</strong></div>
+    </div>}
+    {!inbox && <><label className="read-search">{ko.search}<input type="search" value={search} onChange={event => setSearch(event.target.value)} /></label><div className="read-filters">{(["all", "favorites", "archived"] as const).map(f => <button type="button" key={f} aria-pressed={filter === f} onClick={() => setFilter(f)}>{ko[f]}</button>)}</div></>}
     {result.isPending && <p role="status">{ko.loading}</p>}
     {result.isError && <InlineError retry={() => void result.refetch()} />}
-    {inbox && attention.length > 0 && <section><h2>{ko.needsYou}</h2>{attention.map(s => <SessionLink key={s.sessionId} s={s} navigate={navigate} />)}</section>}
-    {inbox && <h2>{ko.recent}</h2>}
-    {!result.isPending && !sessions.length && <p>{ko.empty}</p>}
-    {sessions.map(s => <SessionLink key={s.sessionId} s={s} navigate={navigate} />)}
-    {result.hasNextPage && <button disabled={result.isFetchingNextPage} onClick={() => void result.fetchNextPage()}>{ko.older}</button>}
+    {inbox && actionRequired.length > 0 && <section><h2>{ko.needsYou}</h2>{actionRequired.map(s => <SessionLink key={s.sessionId} s={s} navigate={navigate} />)}</section>}
+    {inbox && unreadUpdates.length > 0 && <section><h2>{ko.unreadSection}</h2>{unreadUpdates.map(s => <SessionLink key={s.sessionId} s={s} navigate={navigate} />)}</section>}
+    {inbox && recent.length > 0 && <h2>{ko.recent}</h2>}
+    {!result.isPending && !sessions.length && <p>{emptyMessage}</p>}
+    {recent.map(s => <SessionLink key={s.sessionId} s={s} navigate={navigate} />)}
+    {result.hasNextPage && <button type="button" disabled={result.isFetchingNextPage} onClick={() => void result.fetchNextPage()}>{ko.older}</button>}
   </section>;
 }
+
+export function NewSessionView() {
+  const [name, setName] = useState("");
+  const [mode, setMode] = useState<SessionMode>(SessionMode.CAN_EDIT);
+  const [prompt, setPrompt] = useState("");
+  const [preview, setPreview] = useState<{name: string; mode: SessionMode; prompt: string} | undefined>();
+  const ime = useImeSubmitGuard();
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (ime.blocksSubmit()) return;
+    setPreview({name: name.trim() || ko.newSession, mode, prompt});
+  }
+  return <section className="read-list">
+    <h1>{ko.newSession}</h1>
+    <p className="read-subtitle">{ko.newSessionDesc}</p>
+    <form className="read-form-card" onSubmit={submit}>
+      <div className="read-field">
+        <span>{ko.workspaceLabel}</span>
+        <p className="read-muted-text" role="status">{ko.workspacePendingNotice}</p>
+      </div>
+      <label className="read-field">{ko.sessionNameLabel}
+        <input type="text" value={name} onChange={event => setName(event.target.value)} placeholder="예: 결제 모듈 리팩터링 및 테스트" />
+      </label>
+      <fieldset className="read-fieldset">
+        <legend>{ko.modeSelectLabel}</legend>
+        <label className={`read-mode-card ${mode === SessionMode.CAN_EDIT ? "read-mode-selected" : ""}`}>
+          <input type="radio" name="mode" checked={mode === SessionMode.CAN_EDIT} onChange={() => setMode(SessionMode.CAN_EDIT)} />
+          <div><strong>{ko.fullPermission} — {modeCopy[SessionMode.CAN_EDIT]}</strong><p>{ko.modeCanEditDesc}</p></div>
+        </label>
+        <label className={`read-mode-card ${mode === SessionMode.READ_ONLY ? "read-mode-selected" : ""}`}>
+          <input type="radio" name="mode" checked={mode === SessionMode.READ_ONLY} onChange={() => setMode(SessionMode.READ_ONLY)} />
+          <div><strong>{modeCopy[SessionMode.READ_ONLY]}</strong><p>{ko.modeReadOnlyDesc}</p></div>
+        </label>
+        <label className={`read-mode-card ${mode === SessionMode.ASK_ON_FIRST_SEND ? "read-mode-selected" : ""}`}>
+          <input type="radio" name="mode" checked={mode === SessionMode.ASK_ON_FIRST_SEND} onChange={() => setMode(SessionMode.ASK_ON_FIRST_SEND)} />
+          <div><strong>{modeCopy[SessionMode.ASK_ON_FIRST_SEND]}</strong><p>{ko.modeAskDesc}</p></div>
+        </label>
+      </fieldset>
+      <label className="read-field">{ko.initialPromptLabel}
+        <textarea rows={3} value={prompt} onChange={event => setPrompt(event.target.value)} onCompositionStart={ime.onCompositionStart} onCompositionEnd={ime.onCompositionEnd} onBlur={ime.onInputBlur} onKeyDown={ime.onKeyDown} onKeyUp={ime.onKeyUp} placeholder={ko.initialPromptPlaceholder} />
+      </label>
+      <details className="read-advanced"><summary>{ko.advancedSettings}</summary><p className="read-muted-text">{ko.policyDesc}</p></details>
+      <button type="submit" className="read-primary-btn" onKeyDown={ime.onSubmitButtonKeyDown} onClick={() => ime.explicitSubmit()}>{ko.startSession}</button>
+    </form>
+    {preview && <section className="read-banner" role="status" aria-live="polite">
+      <h2>{ko.newPreviewTitle}</h2>
+      <p>{ko.newRuntimeUnavailable}</p>
+      <dl className="read-inspector-dl">
+        <dt>{ko.sessionNameLabel}</dt><dd>{preview.name}</dd>
+        <dt>{ko.creationModeLabel}</dt><dd>{modeCopy[preview.mode]}</dd>
+        <dt>{ko.initialPromptLabel}</dt><dd>{preview.prompt ? `${preview.prompt.length}자 입력됨` : "없음"}</dd>
+      </dl>
+    </section>}
+  </section>;
+}
+
+export function SettingsView({connected, enterToSend, setEnterToSend}: {connected: boolean; enterToSend: boolean; setEnterToSend: (value: boolean) => void}) {
+  return <section className="read-list">
+    <h1>{ko.settings}</h1>
+    <p className="read-subtitle">{ko.settingsDesc}</p>
+    <div className="read-inspector">
+      <section className="read-inspector-card">
+        <h2>{ko.policyTitle}</h2>
+        <p>{ko.policyDesc}</p>
+      </section>
+      <section className="read-inspector-card">
+        <h2>{ko.inspectorTitle}</h2>
+        <dl className="read-inspector-dl">
+          <dt>런타임 상태</dt><dd>{connected ? ko.connected : ko.connecting}</dd>
+          <dt>새 세션 기본 요청 모드</dt><dd>{modeCopy[SessionMode.CAN_EDIT]} ({ko.fullPermission})</dd>
+        </dl>
+      </section>
+      <section className="read-inspector-card">
+        <label className="read-checkbox">
+          <input type="checkbox" checked={enterToSend} onChange={event => setEnterToSend(event.target.checked)} />
+          <span>{ko.enterToSendLabel}</span>
+        </label>
+        <p>{ko.enterToSendScopeNote}</p>
+      </section>
+    </div>
+  </section>;
+}
+
+export function ChronoStepCard({activity, index}: {activity: SafeActivity; index: number}) {
+  const [openDiff, setOpenDiff] = useState(false);
+  const paths = activity.changedPaths ?? [];
+  const count = activity.pathCount || BigInt(paths.length);
+  const title = activity.kind === "CommandCompleted" ? ko.commandCompleted :
+                activity.kind === "CommandStarted" ? ko.commandStarted :
+                activity.kind === "WorkspaceChanges" ? `${ko.workspaceChanged} (${String(count)})` :
+                activity.kind === "RuntimeErrorOccurred" ? ko.runtimeError : activity.kind;
+  return <article className="read-activity read-chrono-step" data-activity-cursor={activity.cursor}>
+    <div className="read-chrono-head">
+      <span className="read-step-badge">{ko.chronoStep} {index + 1}</span>
+      <h2>{title}</h2>
+      {activity.exitStatus !== undefined && <span className="read-exit-badge"> {ko.exitStatus} {activity.exitStatus}</span>}
+      {activity.errorCode && <span className="read-exit-badge">{activity.errorCode}</span>}
+      <time>{activity.occurredAt ? new Date(Number(activity.occurredAt.seconds) * 1000).toLocaleTimeString("ko-KR") : ""}</time>
+    </div>
+    {activity.safeCommand.length > 0 && <code>{activity.safeCommand.join(" ")}</code>}
+    {paths.length > 0 && <div className="read-changed-files">
+      <div className="read-pill-group">{paths.map(path => <span className="read-access-tag" key={path}>{path}</span>)}</div>
+      <button type="button" className="read-diff-btn" onClick={() => setOpenDiff(v => !v)}>{openDiff ? ko.hideDiff : ko.viewDiff}</button>
+      {openDiff && <pre className="read-diff-drawer">{`${ko.diffPathNote}\n${paths.map(path => `• ${path}`).join("\n")}`}</pre>}
+    </div>}
+  </article>;
+}
+
 function Original({item, id, clients}: {item: ConversationItem; id: string; clients: ReadClients}) {
   const [text, setText] = useState<string | undefined>(); const [busy, setBusy] = useState(false); const [error, setError] = useState(false);
   async function read() {if (busy) return; setBusy(true); setError(false); try {setText(await verifiedOriginal(clients, id, item.cursor));} catch {setError(true);} finally {setBusy(false);}}
-  return <>{text === undefined ? <button disabled={busy} onClick={() => void read()}>{busy ? ko.loading : ko.original}</button> : <pre className="read-original">{text}</pre>}{error && <InlineError retry={() => void read()} />}</>;
+  return <>{text === undefined ? <button type="button" disabled={busy} onClick={() => void read()}>{busy ? ko.loading : ko.original}</button> : <pre className="read-original">{text}</pre>}{error && <InlineError retry={() => void read()} />}</>;
 }
-function SessionView({id, entry, clients, navigate, updateError, refresh}: {id: string; entry: string; clients: ReadClients; navigate: (event: MouseEvent<HTMLAnchorElement>) => void; updateError: boolean; refresh: () => void}) {
+
+const TAB_ORDER = ["conversation", "files", "stream"] as const;
+type SessionTab = (typeof TAB_ORDER)[number];
+
+function captureViewportAnchor(node: HTMLElement): {cursor: string; offset: number} | undefined {
+  const top = node.getBoundingClientRect().top;
+  const entry = [...node.querySelectorAll<HTMLElement>("[data-cursor]")].find(item => item.getBoundingClientRect().bottom > top);
+  return entry?.dataset.cursor ? {cursor: entry.dataset.cursor, offset: entry.getBoundingClientRect().top - top} : undefined;
+}
+
+function SessionView({id, entry, clients, navigate, enterToSend, updateError, refresh}: {id: string; entry: string; clients: ReadClients; navigate: (event: MouseEvent<HTMLAnchorElement>) => void; enterToSend: boolean; updateError: boolean; refresh: () => void}) {
   const query = useQueryClient();
-  const scroll = useRef<HTMLDivElement>(null); const anchor = useRef<{cursor: string; offset: number} | undefined>(undefined); const nearBottom = useRef(true);
+  const scroll = useRef<HTMLDivElement>(null); const anchor = useRef<{cursor: string; offset: number} | undefined>(undefined);
+  const readingAnchor = useRef<{cursor: string; offset: number} | undefined>(undefined);
+  const prevTimelineSig = useRef<string | undefined>(undefined);
+  const nearBottom = useRef(true);
+  const tabRefs = useRef<Record<SessionTab, HTMLButtonElement | null>>({conversation: null, files: null, stream: null});
+  const submittingDraft = useRef(false);
   const [olderBusy, setOlderBusy] = useState(false); const [olderError, setOlderError] = useState(false);
   const [jump, setJump] = useState(false); const [detached, setDetached] = useState(Boolean(entry));
-  const session = useQuery({queryKey: ["session", id], queryFn: async ({signal}) => {const result = await clients.sessions.getSession({sessionId: id}, {signal}); if (!result.session) throw new Error("session missing"); validateSummary(result.session); return result;}});
+  const [activeTab, setActiveTab] = useState<SessionTab>("conversation");
+  const [metaBusy, setMetaBusy] = useState(false);
+  const [metaRetry, setMetaRetry] = useState<(() => void) | undefined>();
+  const ime = useImeSubmitGuard();
+
+  const [draftMachine] = useState(() => createDraftSaveMachine(async ({expectedRevision, content}) => {
+    if (!clients.sessions.saveDraft) return {content, revision: expectedRevision + 1n, conflict: false};
+    return clients.sessions.saveDraft({sessionId: id, expectedRevision, content});
+  }));
+  const [draftSnap, setDraftSnap] = useState(() => draftMachine.getSnapshot());
+  useEffect(() => draftMachine.subscribe(() => setDraftSnap(draftMachine.getSnapshot())), [draftMachine]);
+
+  const session = useQuery({queryKey: ["session", id], queryFn: async ({signal}) => {
+    if (scroll.current && activeTab === "conversation") {
+      nearBottom.current = scroll.current.scrollHeight - scroll.current.scrollTop - scroll.current.clientHeight < 80;
+      readingAnchor.current = captureViewportAnchor(scroll.current);
+    }
+    const result = await clients.sessions.getSession({sessionId: id}, {signal});
+    if (!result.session) throw new Error("session missing");
+    validateSummary(result.session);
+    return result;
+  }});
   const conversation = useInfiniteQuery({queryKey: ["conversation", id, detached ? entry : ""], refetchOnMount: false, staleTime: Infinity, initialPageParam: detached && entry ? (BigInt(entry) + 1n).toString() : "", queryFn: async ({pageParam, signal}) => validateConversation(await clients.conversation.listConversation({sessionId: id, before: pageParam, limit: 50}, {signal})), getNextPageParam: page => page.before || undefined});
+  useEffect(() => {
+    let cancelled = false;
+    void clients.sessions.getDraft?.({sessionId: id}).then(res => {
+      if (!cancelled && res) draftMachine.hydrateFromServer(res.content, res.revision);
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [clients, id, draftMachine]);
+
   const seen = new Set<string>(); const items = (conversation.data?.pages.flatMap(page => page.items) ?? []).filter(item => {if (seen.has(item.cursor)) return false; seen.add(item.cursor); return true;}).sort((a, b) => BigInt(a.cursor) < BigInt(b.cursor) ? -1 : 1);
+  const activities = sortActivitiesChronologically(session.data?.activity ?? []);
+  const {byTurn, unmatched} = groupActivitiesByTurn(items, activities);
+  const activitySignature = activities.map(a => `${a.cursor}:${a.kind}:${a.exitStatus ?? ""}`).join("|");
+  const timelineSig = `${conversation.data?.pages.length ?? 0}:${items[0]?.cursor ?? ""}:${items[items.length - 1]?.cursor ?? ""}:${activitySignature}`;
+
   useLayoutEffect(() => {
-    const node = scroll.current; if (!node) return;
+    const node = scroll.current; if (!node || activeTab !== "conversation") return;
+    const dataChanged = prevTimelineSig.current !== undefined && prevTimelineSig.current !== timelineSig;
+    prevTimelineSig.current = timelineSig;
     if (anchor.current) {
       const entry = node.querySelector<HTMLElement>(`[data-cursor="${anchor.current.cursor}"]`);
       if (entry) node.scrollTop += entry.getBoundingClientRect().top - node.getBoundingClientRect().top - anchor.current.offset;
       anchor.current = undefined;
+    } else if (!detached && nearBottom.current) {
+      node.scrollTop = node.scrollHeight;
+    } else {
+      if (readingAnchor.current) {
+        const entry = node.querySelector<HTMLElement>(`[data-cursor="${readingAnchor.current.cursor}"]`);
+        if (entry) node.scrollTop += entry.getBoundingClientRect().top - node.getBoundingClientRect().top - readingAnchor.current.offset;
+      }
+      if ((items.length || activities.length) && dataChanged) setJump(true);
     }
-    else if (!detached && nearBottom.current) node.scrollTop = node.scrollHeight;
-    else if (items.length) setJump(true);
-  }, [conversation.data, detached]);
+    readingAnchor.current = captureViewportAnchor(node);
+  }, [conversation.data, activitySignature, timelineSig, detached, activeTab]);
+
   function latest() {refresh(); setDetached(false); nearBottom.current = true; setJump(false); const node = scroll.current; if (node) node.scrollTop = node.scrollHeight;}
   async function older() {
     const before = conversation.data?.pages[conversation.data.pages.length - 1]?.before;
@@ -139,11 +469,7 @@ function SessionView({id, entry, clients, navigate, updateError, refresh}: {id: 
     try {
       const page = await query.fetchQuery({queryKey: key, queryFn: async ({signal}) => validateConversation(await clients.conversation.listConversation({sessionId: id, before, limit: 50}, {signal})), retry: 0});
       const node = scroll.current;
-      if (node) {
-        const top = node.getBoundingClientRect().top;
-        const entry = [...node.querySelectorAll<HTMLElement>("[data-cursor]")].find(item => item.getBoundingClientRect().bottom >= top);
-        if (entry?.dataset.cursor) anchor.current = {cursor: entry.dataset.cursor, offset: entry.getBoundingClientRect().top - top};
-      }
+      if (node) anchor.current = captureViewportAnchor(node);
       query.setQueryData<InfiniteData<ListConversationResponse, string>>(["conversation", id, detached ? entry : ""], data => {
         if (!data || data.pages[data.pages.length - 1]?.before !== before) return data;
         return {pages: [...data.pages, page], pageParams: [...data.pageParams, before]};
@@ -151,25 +477,131 @@ function SessionView({id, entry, clients, navigate, updateError, refresh}: {id: 
     } catch {anchor.current = undefined; setOlderError(true);}
     finally {setOlderBusy(false); query.removeQueries({queryKey: key, exact: true});}
   }
+  async function submitDraftForm(event: FormEvent) {
+    event.preventDefault();
+    submittingDraft.current = true;
+    try {
+      if (ime.blocksSubmit()) return;
+      await draftMachine.save();
+    } finally { submittingDraft.current = false; }
+  }
+  async function updateMeta(patch: {favorite?: boolean; archived?: boolean}) {
+    if (!clients.sessions.updateSession || metaBusy) return;
+    setMetaBusy(true);
+    setMetaRetry(undefined);
+    try {
+      await clients.sessions.updateSession({sessionId: id, ...patch});
+      void query.invalidateQueries({queryKey: ["session", id]});
+      void query.invalidateQueries({queryKey: ["sessions"]});
+    } catch {
+      setMetaRetry(() => () => void updateMeta(patch));
+    } finally {
+      setMetaBusy(false);
+    }
+  }
+  function onTabKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    const idx = TAB_ORDER.indexOf(activeTab);
+    let nextIdx = -1;
+    if (event.key === "ArrowRight") nextIdx = (idx + 1) % TAB_ORDER.length;
+    else if (event.key === "ArrowLeft") nextIdx = (idx - 1 + TAB_ORDER.length) % TAB_ORDER.length;
+    else if (event.key === "Home") nextIdx = 0;
+    else if (event.key === "End") nextIdx = TAB_ORDER.length - 1;
+    if (nextIdx >= 0) {
+      event.preventDefault();
+      const nextTab = TAB_ORDER[nextIdx]!;
+      setActiveTab(nextTab);
+      tabRefs.current[nextTab]?.focus();
+    }
+  }
+
   const s = session.data?.session;
-  return <section className="read-detail">
-    <header><a href="/sessions" onClick={navigate}>{ko.back}</a><h1>{s?.name ?? ko.loading}</h1>{s && <div><span className="read-pill">{modeCopy[s.mode]}</span><span className="read-pill">{stateCopy[s.state]}</span></div>}</header>
+  const verifiedAuto = s ? hasVerifiedAutonomousAccess(s) : false;
+  const changedFiles = Array.from(new Set(activities.flatMap(a => a.changedPaths ?? [])));
+  return <section className="read-detail"><div className="read-detail-grid"><div className="read-detail-center">
+    <header><a href="/sessions" onClick={navigate}>{ko.back}</a><h1>{s?.name ?? ko.loading}</h1>{s && <div className="read-pill-group"><span className="read-pill">{modeCopy[s.mode]}</span><span className="read-pill">{stateCopy[s.state]}</span>{verifiedAuto && <span className="read-pill read-pill-auto">{ko.requestedAutonomy}</span>}{s.effectiveAccess && <span className="read-access-tag">{formatObservedAccess(s.effectiveAccess)}</span>}</div>}</header>
     {s?.health !== undefined && s.health !== Health.READY && <p className="read-banner">{ko.offline}</p>}
     {s?.historyStatus === "degraded" && <p className="read-banner" role="status">{ko.historyDegraded}</p>}
     {s?.freshness === "capacity_degraded" && <p className="read-banner" role="status">{ko.capacityDegraded}</p>}
     {s?.attention && <p className="read-banner" role="status">{ko.settling}</p>}
-    {session.data?.activity.map(activity => <article className="read-activity" key={activity.cursor}><h2>{activity.kind === "CommandCompleted" ? ko.commandCompleted : ko.commandStarted}</h2><code>{activity.safeCommand.join(" ")}</code>{activity.exitStatus !== undefined && <span> {ko.exitStatus} {activity.exitStatus}</span>}<time>{activity.occurredAt ? new Date(Number(activity.occurredAt.seconds) * 1000).toLocaleTimeString("ko-KR") : ""}</time></article>)}
     {s?.manualResolution && <p className="read-banner">{ko.manual}</p>}
     {session.isError && <InlineError retry={() => void session.refetch()} />}
-    <div role="tablist" aria-label="세션 내용"><button role="tab" aria-selected="true" aria-controls="read-timeline">{ko.conversation}</button></div>
-    <div id="read-timeline" role="tabpanel" className="read-timeline" ref={scroll} onScroll={() => {const node = scroll.current; if (node) nearBottom.current = node.scrollHeight - node.scrollTop - node.clientHeight < 80;}}>
-      {conversation.hasNextPage && <button disabled={olderBusy} onClick={() => void older()}>{ko.older}</button>}
+    <div role="tablist" aria-label="세션 내용" className="read-tablist" onKeyDown={onTabKeyDown}>
+      <button ref={el => {tabRefs.current.conversation = el;}} type="button" role="tab" tabIndex={activeTab === "conversation" ? 0 : -1} aria-selected={activeTab === "conversation"} aria-controls="read-timeline" onClick={() => setActiveTab("conversation")}>{ko.conversation}</button>
+      <button ref={el => {tabRefs.current.files = el;}} type="button" role="tab" tabIndex={activeTab === "files" ? 0 : -1} aria-selected={activeTab === "files"} aria-controls="read-files-panel" onClick={() => setActiveTab("files")}>{ko.tabFiles}{changedFiles.length > 0 ? ` (${changedFiles.length})` : ""}</button>
+      <button ref={el => {tabRefs.current.stream = el;}} type="button" role="tab" tabIndex={activeTab === "stream" ? 0 : -1} aria-selected={activeTab === "stream"} aria-controls="read-stream-panel" onClick={() => setActiveTab("stream")}>{ko.tabStream}{activities.length > 0 ? ` (${activities.length})` : ""}</button>
+    </div>
+    <div id="read-timeline" role="tabpanel" hidden={activeTab !== "conversation"} className="read-timeline" ref={scroll} onScroll={() => {const node = scroll.current; if (node) {nearBottom.current = node.scrollHeight - node.scrollTop - node.clientHeight < 80; readingAnchor.current = captureViewportAnchor(node);}}}>
+      {conversation.hasNextPage && <button type="button" disabled={olderBusy} onClick={() => void older()}>{ko.older}</button>}
       {conversation.isPending && <p role="status">{ko.loading}</p>}
       {(conversation.isError || updateError || olderError) && <InlineError retry={olderError ? () => void older() : conversation.data ? refresh : () => void conversation.refetch()} />}
       {!conversation.isPending && !items.length && <p>{ko.noConversation}</p>}
-      {items.map(item => <article className={`read-message ${item.kind === ConversationKind.USER ? "read-user" : "read-answer"}`} key={item.cursor} data-cursor={item.cursor}><h2>{conversationCopy[item.kind]}</h2>{item.kind === ConversationKind.ASSISTANT ? <ReadMarkdown text={item.text} /> : <p className="read-text">{item.text}</p>}{item.hasOriginal && <Original item={item} id={id} clients={clients} />}</article>)}
+      {items.map((item, idx) => {
+        const isLastOfTurn = Boolean(item.turnId) && items[idx + 1]?.turnId !== item.turnId;
+        const turnActivities = isLastOfTurn && item.turnId ? byTurn.get(item.turnId) : undefined;
+        return <Fragment key={item.cursor}>
+          <article className={`read-message ${item.kind === ConversationKind.USER ? "read-user" : "read-answer"}`} data-cursor={item.cursor}>
+            <h2>{conversationCopy[item.kind]}</h2>
+            {item.kind === ConversationKind.ASSISTANT ? <ReadMarkdown text={item.text} /> : <p className="read-text">{item.text}</p>}
+            {item.hasOriginal && <Original item={item} id={id} clients={clients} />}
+          </article>
+          {turnActivities && <div className="read-turn-activities" aria-label={ko.turnActivityTitle}>
+            <p className="read-turn-label">{ko.turnActivityTitle}</p>
+            {turnActivities.map((activity, stepIdx) => <ChronoStepCard key={activity.cursor} activity={activity} index={stepIdx} />)}
+          </div>}
+        </Fragment>;
+      })}
+      {unmatched.length > 0 && <div className="read-chrono-rail" aria-label={ko.unmatchedActivityTitle}>
+        <p className="read-turn-label">{ko.unmatchedActivityTitle}</p>
+        {unmatched.map((activity, idx) => <ChronoStepCard key={activity.cursor} activity={activity} index={idx} />)}
+      </div>}
       {session.data?.cards.map(card => <article className="read-approval" key={card.interactionId}><h2>{ko.approval}</h2><p>{card.protectedInput ? ko.protected : ko.needsYou}</p></article>)}
     </div>
-    {(jump || detached) && <button className="read-jump" onClick={latest}>{detached ? ko.latest : ko.newMessages}</button>}
-  </section>;
+    <div id="read-files-panel" role="tabpanel" hidden={activeTab !== "files"} className="read-tab-panel">
+      <p className="read-muted-text">{ko.recentFilesScope}</p>
+      {changedFiles.length === 0 ? <p className="read-muted-text">{ko.noChangedFiles}</p> : changedFiles.map(path => <article className="read-chrono-step" key={path}><strong>{path}</strong><pre className="read-diff-drawer">{`${ko.diffPathNote}\n• ${path}`}</pre></article>)}
+    </div>
+    <div id="read-stream-panel" role="tabpanel" hidden={activeTab !== "stream"} className="read-tab-panel">
+      {activities.length === 0 ? <p className="read-muted-text">{ko.chronoEmpty}</p> : <div className="read-chrono-rail" aria-label={ko.chronoStream}>{activities.map((activity, idx) => <ChronoStepCard key={activity.cursor} activity={activity} index={idx} />)}</div>}
+    </div>
+    {activeTab === "conversation" && (jump || detached) && <button type="button" className="read-jump" onClick={latest}>{detached ? ko.latest : ko.newMessages}</button>}
+    {draftSnap.conflict && <div className="read-banner" role="alert"><p>{ko.draftConflict}</p><div className="read-approval-actions"><button type="button" onMouseDown={() => {submittingDraft.current = true;}} onClick={() => {submittingDraft.current = false; draftMachine.acceptServerConflict();}}>{ko.loadServerDraft}</button><button type="button" onMouseDown={() => {submittingDraft.current = true;}} onClick={() => {submittingDraft.current = false; void draftMachine.keepLocalOverConflict();}}>{ko.keepLocalDraft}</button></div></div>}
+    {draftSnap.status === "error" && <InlineError message={ko.draftSaveError} retry={() => void draftMachine.save()} />}
+    {metaRetry && <InlineError message={ko.metaUpdateError} retry={metaRetry} />}
+    <form className="read-composer" onSubmit={event => void submitDraftForm(event)}>
+      <label className="read-field">{ko.composerLabel}
+        <textarea rows={2} value={draftSnap.text} placeholder={enterToSend ? ko.composerPlaceholder : ko.composerPlaceholderButtonOnly} onChange={event => draftMachine.edit(event.target.value)} onCompositionStart={ime.onCompositionStart} onCompositionEnd={ime.onCompositionEnd} onBlur={() => {ime.onInputBlur(); if (draftSnap.conflict || submittingDraft.current) {submittingDraft.current = false; return;} if (draftSnap.dirty) void draftMachine.save();}} onKeyDown={event => {ime.onKeyDown(event); if (enterToSend && event.key === "Enter" && !event.shiftKey && !ime.blocksSubmit()) {event.preventDefault(); void submitDraftForm(event);}}} onKeyUp={ime.onKeyUp} />
+      </label>
+      <div className="read-composer-bar">
+        <div className="read-pill-group">
+          {s && <button type="button" disabled={metaBusy} aria-pressed={s.favorite} onClick={() => void updateMeta({favorite: !s.favorite})}>{ko.favoriteToggle}</button>}
+          {s && <button type="button" disabled={metaBusy} aria-pressed={s.archived} onClick={() => void updateMeta({archived: !s.archived})}>{ko.archiveToggle}</button>}
+          {draftSnap.status === "saving" && <small className="read-muted-text" role="status">{ko.draftSaving}</small>}
+          {draftSnap.status === "dirty" && <small className="read-muted-text" role="status">{ko.draftUnsaved}</small>}
+          {draftSnap.status === "saved" && <small className="read-muted-text" role="status">{ko.draftSaved} (r{String(draftSnap.revision)})</small>}
+        </div>
+        <button type="submit" className="read-primary-btn" disabled={draftSnap.status === "saving"} onMouseDown={() => {submittingDraft.current = true;}} onKeyDown={ime.onSubmitButtonKeyDown} onClick={() => ime.explicitSubmit()}>{ko.saveDraftAction}</button>
+      </div>
+    </form>
+  </div>
+  <aside className="read-inspector" aria-label={ko.inspectorTitle}>
+    <section className="read-inspector-card">
+      <h2>{ko.inspectorTitle}</h2>
+      <dl className="read-inspector-dl">
+        <dt>{ko.effectiveAccessLabel}</dt><dd>{formatObservedAccess(s?.effectiveAccess ?? "")}</dd>
+        <dt>{ko.approval}</dt><dd>{s?.pendingApprovals ? `${s.pendingApprovals}건` : "없음"}</dd>
+      </dl>
+    </section>
+    <section className="read-inspector-card">
+      <h2>{ko.tabFiles} ({ko.recentFilesScope})</h2>
+      {changedFiles.length === 0 ? <p className="read-muted-text">{ko.noChangedFiles}</p> : <div className="read-pill-group">{changedFiles.map(path => <span className="read-access-tag" key={path}>{path}</span>)}</div>}
+    </section>
+    <details className="read-inspector-details">
+      <summary>{ko.policyTitle}</summary>
+      <p>{verifiedAuto ? ko.policyDesc : ko.policyPendingDesc}</p>
+      <dl className="read-inspector-dl">
+        <dt>{ko.stateRevisionLabel}</dt><dd>r{String(s?.stateRevision ?? 0n)}</dd>
+        <dt>{ko.chronoStream}</dt><dd>{activities.length === 0 ? "0" : `${ko.chronoStep} 1..${activities.length}`}</dd>
+      </dl>
+    </details>
+  </aside></div></section>;
 }

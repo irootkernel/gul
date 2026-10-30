@@ -897,14 +897,14 @@ and original-key lookup; a replay conflict cannot resolve prior uncertainty.
   M6 adds `push` and `notificationclick` handlers and a synthesized offline
   page.
 
-#### Screens and routes (phone-first)
+#### Screens and routes (phone-first, autonomous-execution mission control)
 
 | Route | Content |
 | --- | --- |
-| `/` Inbox | "Needs you" items with inline allow and deny, failures, unknown outcomes and unseen completions; recent sessions with a state pill, relative time and two-line preview |
+| `/` Inbox (Live Mission Control) | Live KPI summary strip (autonomous running count, attention/exception count, total connected sessions); priority triage section ("Needs you" items with inline allow/deny, failures, unknown outcomes with original-key lookup, and unseen completions); live session overview cards showing creation-mode vs observed-access chips, relative time, and a mini chronological execution feed of recent commands/file edits |
 | `/sessions` | Filters, search, grouping by workspace, favorites and archive |
-| `/s/:id` | App bar (name, mode chip, state, menu) and tabs (conversation, changes, files). Bottom-anchored timeline: prompt, activity group (collapsed after the turn), inline approval cards, Markdown answer, then a footer such as "done · 2 min · 3 files". "New messages" and "approval waiting" pills. Sticky composer with attachment, auto-growing textarea and send/stop; photos, camera and paste are resized to a 2048 px JPEG on the client. |
-| `/new` | Workspace, mode cards, first prompt, collapsed advanced settings with plain labels and server defaults |
+| `/s/:id` | App bar (name, immutable creation-mode chip, observed access/writer badge, state, menu) and tabs (conversation, changes, files). Chronological live execution stream and bottom-anchored timeline: user prompt, vertical step-by-step execution rail (`CommandStarted` / `CommandCompleted` with exit status, elapsed duration and timestamp; `WorkspaceChanges` with inline unified diff drawer; Specialist verification status) that stays chronologically inspectable rather than hiding behind a collapsed post-turn summary, exception/protected-input approval cards, Markdown answer, and turn completion summary. "New messages" and "approval waiting" pills. Sticky composer with attachment, auto-growing textarea and send/stop; photos, camera and paste are resized to a 2048 px JPEG on the client. |
+| `/new` | Workspace, mode cards (`CAN_EDIT` / full-permission autonomous mode preselected by default), first prompt, collapsed advanced settings with plain labels and server defaults |
 | `/s/:id/changes`, `/s/:id/files`, `/w/:wid/files` | Changed files with +/−, diffs, browser; `.git` hidden; one status badge |
 | `/s/:id/history`, `/s/:id/results/:rid` | Sent prompts; Specialist results |
 | `/settings/*` | Health in plain Korean, workspaces (Finder picker on the Mac), defaults (Enter-to-send, theme), notifications, sign out |
@@ -912,11 +912,26 @@ and original-key lookup; a replay conflict cannot resolve prior uncertainty.
 
 Layouts: the phone uses bottom tabs (inbox, sessions, settings); a tablet uses
 a rail, list and detail; the desktop (1024 px and up, including the Wails
-window) uses a 280 px sidebar, a timeline of at most 760 px and a 400 px
-inspector. URLs are the same at every size.
+window) uses a 280 px sidebar, a center chronological execution and conversation
+column of at most 760 px and a 360–400 px live context inspector (changed files,
+runtime authority provenance, and chronological execution summary). URLs are the
+same at every size.
 
 #### Interaction rules
 
+- Full-permission autonomous operation by default.
+  - Sessions created in `CAN_EDIT` mode request autonomous full-permission
+    operation (`CREATION_MODE_WRITABLE` with `workspaceWrite` and delegated policy
+    under the checked host configuration). When the provider confirms writable
+    effective access under that policy, routine commands and workspace edits
+    stream into the chronological execution rail in real time without stopping
+    the turn for manual permission prompts; creation mode and observed effective
+    access remain separate displayed facts so read-only or unverified runtime
+    states never claim active write authority.
+  - Interactive PTY/Web Terminal emulation remains out of scope (`REQ-OUT-004`);
+    instead, chronological execution steps (`CommandStarted`, `CommandCompleted`,
+    `WorkspaceChanges`) and Gul-local file diffs provide real-time step-by-step
+    operational visibility without any extra `gul`–`dolgorae` wire fields.
 - Errors. Show one inline error per region, with a retry or "check on the
   Mac". Never stack alerts or remove content already shown. Every typed error
   and blocker maps to Korean catalog copy.
@@ -932,10 +947,12 @@ inspector. URLs are the same at every size.
   - Status text is tied to the state version, so no stale alerts survive.
   - Show safe holder/current access in details and blockers, using plain Korean.
     Keep the creation-mode chip separate from provider-owned writer authority.
-- Approval cards.
+- Approval cards (exception-only under full permission).
   - Render only the current checked decision schema: bounded allowed command/
-    file projection, permission/MCP choices or protected input. Validate current
-    Controller/Run/Turn/generation; preserve explicit decline and stale rejection.
+    file projection, permission/MCP choices or protected input when a turn
+    encounters an out-of-policy boundary or explicitly protected prompt. Validate
+    current Controller/Run/Turn/generation; preserve explicit decline and stale
+    rejection.
   - Cards are keyed by ID, so updates never remount them or lose typed answers.
 - iOS notifications. Explain Add to Home Screen, request permission inside
   the tap handler, then offer a test notification. This is hidden in Wails.
@@ -964,8 +981,8 @@ inspector. URLs are the same at every size.
   region.
 - Components: AppShell, Button, Tabs, Sheet, ConfirmSheet, StatusPill, Banner,
   InlineError, EmptyState, Skeleton, Toast, Markdown, CodeBlock, DiffView,
-  Composer, ActivityGroup, InteractionCard, UnknownOutcomeCard, JumpPill,
-  ConnectionBanner and NotificationOnboarding.
+  Composer, ChronoExecutionRail, ActivityGroup, ContextInspector, InteractionCard,
+  UnknownOutcomeCard, JumpPill, ConnectionBanner and NotificationOnboarding.
 
 #### Data layer
 

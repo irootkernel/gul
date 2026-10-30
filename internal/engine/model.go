@@ -51,3 +51,13 @@ type Delta struct {
 	SessionID, Kind   string
 	At                time.Time
 }
+type Draft struct {
+	Content  string
+	Revision uint64
+	Conflict bool
+}
+type SessionPatch struct {
+	Name     *string
+	Favorite *bool
+	Archived *bool
+}

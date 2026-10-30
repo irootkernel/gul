@@ -54,6 +54,16 @@ func TestV2ReadsUseAuthenticatedSubjectAndCSRFAndBoundedPages(t *testing.T) {
 		if _, err = client.ListSessions(t.Context(), authHeaders(f, &gulv2.ListSessionsRequest{}, credentials[0], credentials[1])); err == nil {
 			t.Fatal("v2 auth/CSRF bypass")
 		}
+		if _, err = client.GetDraft(t.Context(), authHeaders(f, &gulv2.GetDraftRequest{SessionId: "v2-session"}, credentials[0], credentials[1])); err == nil {
+			t.Fatal("v2 GetDraft auth/CSRF bypass")
+		}
+		if _, err = client.SaveDraft(t.Context(), authHeaders(f, &gulv2.SaveDraftRequest{SessionId: "v2-session", Content: "x"}, credentials[0], credentials[1])); err == nil {
+			t.Fatal("v2 SaveDraft auth/CSRF bypass")
+		}
+		fav := true
+		if _, err = client.UpdateSession(t.Context(), authHeaders(f, &gulv2.UpdateSessionRequest{SessionId: "v2-session", Favorite: &fav}, credentials[0], credentials[1])); err == nil {
+			t.Fatal("v2 UpdateSession auth/CSRF bypass")
+		}
 	}
 	if _, err = client.GetSession(t.Context(), authHeaders(f, &gulv2.GetSessionRequest{SessionId: "foreign"}, token, csrf)); connect.CodeOf(err) != connect.CodeNotFound {
 		t.Fatal("foreign session", err)
@@ -285,5 +295,52 @@ func TestRetainedV1WatchLeaseUsesAuthenticatedSubjectAndReleasesOnRevocation(t *
 	defer mu.Unlock()
 	if len(calls) != 2 || calls[1].visible || calls[1].subject != calls[0].subject || calls[1].owner != calls[0].owner {
 		t.Fatal("lease not released exactly for its stream", calls)
+	}
+}
+
+func TestV2DraftCASUpdateSessionAndChronologicalActivity(t *testing.T) {
+	f, _ := readFixture(t)
+	token, csrf := loginFixture(t, f, "")
+	now := time.Now().UTC()
+	status := int32(0)
+	if err := f.store.Engine().Commit(t.Context(), "owner", "v2-session", engine.Batch{
+		Snapshot:    provider.Snapshot{Lifecycle: "RUN_LIFECYCLE_IDLE", Mode: "can_edit", EffectiveAccess: "writer_verified", Revision: 3, At: now},
+		Health:      "READY",
+		EventCursor: "10",
+		Activities: []provider.Activity{
+			{Cursor: "8", TurnID: "turn-1", Kind: "CommandCompleted", Command: []string{"go", "test", "./..."}, ExitStatus: &status, At: now},
+			{Cursor: "9", TurnID: "turn-1", Kind: "WorkspaceChanges", Paths: []string{"internal/engine/engine.go"}, PathCount: 1, At: now},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	client := gulv2connect.NewSessionServiceClient(f.server.Client(), f.server.URL)
+	got, err := client.GetSession(t.Context(), authHeaders(f, &gulv2.GetSessionRequest{SessionId: "v2-session"}, token, csrf))
+	if err != nil || len(got.Msg.Activity) != 2 || got.Msg.Activity[0].Kind != "CommandCompleted" || got.Msg.Activity[1].Kind != "WorkspaceChanges" || len(got.Msg.Activity[1].ChangedPaths) != 1 {
+		t.Fatal("chronological activity projection", got, err)
+	}
+	draft0, err := client.GetDraft(t.Context(), authHeaders(f, &gulv2.GetDraftRequest{SessionId: "v2-session"}, token, csrf))
+	if err != nil || draft0.Msg.Revision != 0 || draft0.Msg.Content != "" {
+		t.Fatal("initial draft", draft0, err)
+	}
+	saved, err := client.SaveDraft(t.Context(), authHeaders(f, &gulv2.SaveDraftRequest{SessionId: "v2-session", ExpectedRevision: 0, Content: "새 지시 초안"}, token, csrf))
+	if err != nil || saved.Msg.Conflict || saved.Msg.Revision != 1 || saved.Msg.Content != "새 지시 초안" {
+		t.Fatal("save draft", saved, err)
+	}
+	conflict, err := client.SaveDraft(t.Context(), authHeaders(f, &gulv2.SaveDraftRequest{SessionId: "v2-session", ExpectedRevision: 0, Content: "충돌 초안"}, token, csrf))
+	if err != nil || !conflict.Msg.Conflict || conflict.Msg.Revision != 1 || conflict.Msg.Content != "새 지시 초안" {
+		t.Fatal("draft conflict", conflict, err)
+	}
+	fav := true
+	name := "자율 실행 세션"
+	if _, err = client.UpdateSession(t.Context(), authHeaders(f, &gulv2.UpdateSessionRequest{SessionId: "v2-session", Name: &name, Favorite: &fav}, token, csrf)); connect.CodeOf(err) != connect.CodeResourceExhausted {
+		t.Fatal("expected mutation rate limit on 3rd burst mutation", err)
+	}
+	f.boundary.mu.Lock()
+	f.boundary.now = func() time.Time { return now.Add(2 * time.Second) }
+	f.boundary.mu.Unlock()
+	updated, err := client.UpdateSession(t.Context(), authHeaders(f, &gulv2.UpdateSessionRequest{SessionId: "v2-session", Name: &name, Favorite: &fav}, token, csrf))
+	if err != nil || updated.Msg.Session.Name != name || !updated.Msg.Session.Favorite {
+		t.Fatal("update session", updated, err)
 	}
 }

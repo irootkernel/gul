@@ -7,11 +7,13 @@ import (
 	"errors"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/rootkernel/gul/internal/engine"
 	"github.com/rootkernel/gul/internal/observation"
+	"github.com/rootkernel/gul/internal/presentation"
 	"github.com/rootkernel/gul/internal/provider"
 	"github.com/rootkernel/gul/internal/session"
 )
@@ -295,4 +297,140 @@ func (r EngineRepository) Activity(ctx context.Context, subject, id string) ([]p
 		out = append(out, a)
 	}
 	return out, rows.Err()
+}
+
+func parseDraftRevision(updatedAt string) uint64 {
+	if idx := strings.IndexByte(updatedAt, '|'); idx > 0 {
+		if rev, err := strconv.ParseUint(updatedAt[:idx], 10, 64); err == nil {
+			return rev
+		}
+	}
+	if updatedAt != "" {
+		return 1
+	}
+	return 0
+}
+
+func (r EngineRepository) GetDraft(ctx context.Context, subject, id string) (engine.Draft, error) {
+	if _, err := r.Binding(ctx, subject, id); err != nil {
+		return engine.Draft{}, engine.ErrNotFound
+	}
+	var content, updatedAt string
+	err := r.store.reader.QueryRowContext(ctx, `SELECT content,updated_at FROM drafts WHERE subject_id=? AND session_id=?`, subject, id).Scan(&content, &updatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return engine.Draft{Content: "", Revision: 0}, nil
+	}
+	if err != nil {
+		return engine.Draft{}, err
+	}
+	return engine.Draft{Content: content, Revision: parseDraftRevision(updatedAt)}, nil
+}
+
+func (r EngineRepository) SaveDraft(ctx context.Context, subject, id string, expected uint64, content string) (engine.Draft, error) {
+	if !utf8.ValidString(content) || len(content) > provider.MaximumInline {
+		return engine.Draft{}, engine.ErrInvalid
+	}
+	tx, err := r.store.writer.Conn(ctx)
+	if err != nil {
+		return engine.Draft{}, err
+	}
+	defer tx.Close()
+	if _, err = tx.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
+		return engine.Draft{}, err
+	}
+	defer tx.ExecContext(context.Background(), "ROLLBACK")
+	var exists int
+	if err = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM primary_session_bindings WHERE subject_id=? AND session_id=?`, subject, id).Scan(&exists); err != nil {
+		return engine.Draft{}, err
+	}
+	if exists != 1 {
+		return engine.Draft{}, engine.ErrNotFound
+	}
+	var currentContent, updatedAt string
+	var currentRev uint64
+	err = tx.QueryRowContext(ctx, `SELECT content,updated_at FROM drafts WHERE subject_id=? AND session_id=?`, subject, id).Scan(&currentContent, &updatedAt)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return engine.Draft{}, err
+	}
+	if err == nil {
+		currentRev = parseDraftRevision(updatedAt)
+	}
+	if currentRev != expected {
+		return engine.Draft{Content: currentContent, Revision: currentRev, Conflict: true}, nil
+	}
+	nextRev := currentRev + 1
+	stamped := strconv.FormatUint(nextRev, 10) + "|" + timestamp(time.Now().UTC())
+	if _, err = tx.ExecContext(ctx, `INSERT INTO drafts(subject_id,session_id,content,updated_at) VALUES (?,?,?,?) ON CONFLICT(subject_id,session_id) DO UPDATE SET content=excluded.content,updated_at=excluded.updated_at`, subject, id, content, stamped); err != nil {
+		return engine.Draft{}, err
+	}
+	if _, err = tx.ExecContext(ctx, "COMMIT"); err != nil {
+		return engine.Draft{}, err
+	}
+	return engine.Draft{Content: content, Revision: nextRev, Conflict: false}, nil
+}
+
+func (r EngineRepository) UpdateSession(ctx context.Context, subject, id string, patch engine.SessionPatch) (engine.Summary, error) {
+	if patch.Name == nil && patch.Favorite == nil && patch.Archived == nil {
+		return engine.Summary{}, engine.ErrInvalid
+	}
+	var cleanedName string
+	if patch.Name != nil {
+		if !presentation.ValidName(*patch.Name) {
+			return engine.Summary{}, engine.ErrInvalid
+		}
+		cleanedName = *patch.Name
+	}
+	tx, err := r.store.writer.Conn(ctx)
+	if err != nil {
+		return engine.Summary{}, err
+	}
+	defer tx.Close()
+	if _, err = tx.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
+		return engine.Summary{}, err
+	}
+	defer tx.ExecContext(context.Background(), "ROLLBACK")
+	var exists int
+	if err = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM primary_session_bindings WHERE subject_id=? AND session_id=?`, subject, id).Scan(&exists); err != nil {
+		return engine.Summary{}, err
+	}
+	if exists != 1 {
+		return engine.Summary{}, engine.ErrNotFound
+	}
+	if patch.Name != nil {
+		if _, err = tx.ExecContext(ctx, `UPDATE direct_session_presentations SET display_name=? WHERE subject_id=? AND session_id=?`, cleanedName, subject, id); err != nil {
+			return engine.Summary{}, err
+		}
+	}
+	if patch.Archived != nil {
+		hidden := 0
+		if *patch.Archived {
+			hidden = 1
+		}
+		if _, err = tx.ExecContext(ctx, `UPDATE direct_session_presentations SET hidden=? WHERE subject_id=? AND session_id=?`, hidden, subject, id); err != nil {
+			return engine.Summary{}, err
+		}
+		if *patch.Archived {
+			if _, err = tx.ExecContext(ctx, `UPDATE navigation_state SET session_id=NULL WHERE subject_id=? AND session_id=?`, subject, id); err != nil {
+				return engine.Summary{}, err
+			}
+		}
+	}
+	if patch.Favorite != nil {
+		if *patch.Favorite {
+			if _, err = tx.ExecContext(ctx, `INSERT INTO direct_session_favorites(subject_id,session_id) VALUES (?,?) ON CONFLICT(subject_id,session_id) DO NOTHING`, subject, id); err != nil {
+				return engine.Summary{}, err
+			}
+		} else {
+			if _, err = tx.ExecContext(ctx, `DELETE FROM direct_session_favorites WHERE subject_id=? AND session_id=?`, subject, id); err != nil {
+				return engine.Summary{}, err
+			}
+		}
+	}
+	if _, err = allocateNotification(ctx, tx, subject, id, "engine", time.Now().UTC()); err != nil {
+		return engine.Summary{}, err
+	}
+	if _, err = tx.ExecContext(ctx, "COMMIT"); err != nil {
+		return engine.Summary{}, err
+	}
+	return r.Get(ctx, subject, id)
 }

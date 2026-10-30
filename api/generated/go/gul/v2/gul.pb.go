@@ -717,6 +717,10 @@ type SafeActivity struct {
 	SafeCommand   []string               `protobuf:"bytes,3,rep,name=safe_command,json=safeCommand,proto3" json:"safe_command,omitempty"`
 	ExitStatus    *int32                 `protobuf:"varint,4,opt,name=exit_status,json=exitStatus,proto3,oneof" json:"exit_status,omitempty"`
 	OccurredAt    *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=occurred_at,json=occurredAt,proto3" json:"occurred_at,omitempty"`
+	TurnId        string                 `protobuf:"bytes,6,opt,name=turn_id,json=turnId,proto3" json:"turn_id,omitempty"`
+	ChangedPaths  []string               `protobuf:"bytes,7,rep,name=changed_paths,json=changedPaths,proto3" json:"changed_paths,omitempty"`
+	PathCount     uint64                 `protobuf:"varint,8,opt,name=path_count,json=pathCount,proto3" json:"path_count,omitempty"`
+	ErrorCode     string                 `protobuf:"bytes,9,opt,name=error_code,json=errorCode,proto3" json:"error_code,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -786,6 +790,362 @@ func (x *SafeActivity) GetOccurredAt() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *SafeActivity) GetTurnId() string {
+	if x != nil {
+		return x.TurnId
+	}
+	return ""
+}
+
+func (x *SafeActivity) GetChangedPaths() []string {
+	if x != nil {
+		return x.ChangedPaths
+	}
+	return nil
+}
+
+func (x *SafeActivity) GetPathCount() uint64 {
+	if x != nil {
+		return x.PathCount
+	}
+	return 0
+}
+
+func (x *SafeActivity) GetErrorCode() string {
+	if x != nil {
+		return x.ErrorCode
+	}
+	return ""
+}
+
+type GetDraftRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetDraftRequest) Reset() {
+	*x = GetDraftRequest{}
+	mi := &file_gul_v2_gul_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetDraftRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetDraftRequest) ProtoMessage() {}
+
+func (x *GetDraftRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_gul_v2_gul_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetDraftRequest.ProtoReflect.Descriptor instead.
+func (*GetDraftRequest) Descriptor() ([]byte, []int) {
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *GetDraftRequest) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+type GetDraftResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Content       string                 `protobuf:"bytes,1,opt,name=content,proto3" json:"content,omitempty"`
+	Revision      uint64                 `protobuf:"varint,2,opt,name=revision,proto3" json:"revision,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetDraftResponse) Reset() {
+	*x = GetDraftResponse{}
+	mi := &file_gul_v2_gul_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetDraftResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetDraftResponse) ProtoMessage() {}
+
+func (x *GetDraftResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_gul_v2_gul_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetDraftResponse.ProtoReflect.Descriptor instead.
+func (*GetDraftResponse) Descriptor() ([]byte, []int) {
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *GetDraftResponse) GetContent() string {
+	if x != nil {
+		return x.Content
+	}
+	return ""
+}
+
+func (x *GetDraftResponse) GetRevision() uint64 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
+type SaveDraftRequest struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	SessionId        string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	ExpectedRevision uint64                 `protobuf:"varint,2,opt,name=expected_revision,json=expectedRevision,proto3" json:"expected_revision,omitempty"`
+	Content          string                 `protobuf:"bytes,3,opt,name=content,proto3" json:"content,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *SaveDraftRequest) Reset() {
+	*x = SaveDraftRequest{}
+	mi := &file_gul_v2_gul_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SaveDraftRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SaveDraftRequest) ProtoMessage() {}
+
+func (x *SaveDraftRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_gul_v2_gul_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SaveDraftRequest.ProtoReflect.Descriptor instead.
+func (*SaveDraftRequest) Descriptor() ([]byte, []int) {
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *SaveDraftRequest) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *SaveDraftRequest) GetExpectedRevision() uint64 {
+	if x != nil {
+		return x.ExpectedRevision
+	}
+	return 0
+}
+
+func (x *SaveDraftRequest) GetContent() string {
+	if x != nil {
+		return x.Content
+	}
+	return ""
+}
+
+type SaveDraftResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Content       string                 `protobuf:"bytes,1,opt,name=content,proto3" json:"content,omitempty"`
+	Revision      uint64                 `protobuf:"varint,2,opt,name=revision,proto3" json:"revision,omitempty"`
+	Conflict      bool                   `protobuf:"varint,3,opt,name=conflict,proto3" json:"conflict,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SaveDraftResponse) Reset() {
+	*x = SaveDraftResponse{}
+	mi := &file_gul_v2_gul_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SaveDraftResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SaveDraftResponse) ProtoMessage() {}
+
+func (x *SaveDraftResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_gul_v2_gul_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SaveDraftResponse.ProtoReflect.Descriptor instead.
+func (*SaveDraftResponse) Descriptor() ([]byte, []int) {
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *SaveDraftResponse) GetContent() string {
+	if x != nil {
+		return x.Content
+	}
+	return ""
+}
+
+func (x *SaveDraftResponse) GetRevision() uint64 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
+func (x *SaveDraftResponse) GetConflict() bool {
+	if x != nil {
+		return x.Conflict
+	}
+	return false
+}
+
+type UpdateSessionRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	Name          *string                `protobuf:"bytes,2,opt,name=name,proto3,oneof" json:"name,omitempty"`
+	Favorite      *bool                  `protobuf:"varint,3,opt,name=favorite,proto3,oneof" json:"favorite,omitempty"`
+	Archived      *bool                  `protobuf:"varint,4,opt,name=archived,proto3,oneof" json:"archived,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateSessionRequest) Reset() {
+	*x = UpdateSessionRequest{}
+	mi := &file_gul_v2_gul_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateSessionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateSessionRequest) ProtoMessage() {}
+
+func (x *UpdateSessionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_gul_v2_gul_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateSessionRequest.ProtoReflect.Descriptor instead.
+func (*UpdateSessionRequest) Descriptor() ([]byte, []int) {
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *UpdateSessionRequest) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *UpdateSessionRequest) GetName() string {
+	if x != nil && x.Name != nil {
+		return *x.Name
+	}
+	return ""
+}
+
+func (x *UpdateSessionRequest) GetFavorite() bool {
+	if x != nil && x.Favorite != nil {
+		return *x.Favorite
+	}
+	return false
+}
+
+func (x *UpdateSessionRequest) GetArchived() bool {
+	if x != nil && x.Archived != nil {
+		return *x.Archived
+	}
+	return false
+}
+
+type UpdateSessionResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Session       *SessionSummary        `protobuf:"bytes,1,opt,name=session,proto3" json:"session,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateSessionResponse) Reset() {
+	*x = UpdateSessionResponse{}
+	mi := &file_gul_v2_gul_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateSessionResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateSessionResponse) ProtoMessage() {}
+
+func (x *UpdateSessionResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_gul_v2_gul_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateSessionResponse.ProtoReflect.Descriptor instead.
+func (*UpdateSessionResponse) Descriptor() ([]byte, []int) {
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *UpdateSessionResponse) GetSession() *SessionSummary {
+	if x != nil {
+		return x.Session
+	}
+	return nil
+}
+
 type InteractionCard struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	InteractionId  string                 `protobuf:"bytes,1,opt,name=interaction_id,json=interactionId,proto3" json:"interaction_id,omitempty"`
@@ -797,7 +1157,7 @@ type InteractionCard struct {
 
 func (x *InteractionCard) Reset() {
 	*x = InteractionCard{}
-	mi := &file_gul_v2_gul_proto_msgTypes[6]
+	mi := &file_gul_v2_gul_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -809,7 +1169,7 @@ func (x *InteractionCard) String() string {
 func (*InteractionCard) ProtoMessage() {}
 
 func (x *InteractionCard) ProtoReflect() protoreflect.Message {
-	mi := &file_gul_v2_gul_proto_msgTypes[6]
+	mi := &file_gul_v2_gul_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -822,7 +1182,7 @@ func (x *InteractionCard) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InteractionCard.ProtoReflect.Descriptor instead.
 func (*InteractionCard) Descriptor() ([]byte, []int) {
-	return file_gul_v2_gul_proto_rawDescGZIP(), []int{6}
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *InteractionCard) GetInteractionId() string {
@@ -862,7 +1222,7 @@ type ConversationItem struct {
 
 func (x *ConversationItem) Reset() {
 	*x = ConversationItem{}
-	mi := &file_gul_v2_gul_proto_msgTypes[7]
+	mi := &file_gul_v2_gul_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -874,7 +1234,7 @@ func (x *ConversationItem) String() string {
 func (*ConversationItem) ProtoMessage() {}
 
 func (x *ConversationItem) ProtoReflect() protoreflect.Message {
-	mi := &file_gul_v2_gul_proto_msgTypes[7]
+	mi := &file_gul_v2_gul_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -887,7 +1247,7 @@ func (x *ConversationItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConversationItem.ProtoReflect.Descriptor instead.
 func (*ConversationItem) Descriptor() ([]byte, []int) {
-	return file_gul_v2_gul_proto_rawDescGZIP(), []int{7}
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *ConversationItem) GetCursor() string {
@@ -958,7 +1318,7 @@ type ListConversationRequest struct {
 
 func (x *ListConversationRequest) Reset() {
 	*x = ListConversationRequest{}
-	mi := &file_gul_v2_gul_proto_msgTypes[8]
+	mi := &file_gul_v2_gul_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -970,7 +1330,7 @@ func (x *ListConversationRequest) String() string {
 func (*ListConversationRequest) ProtoMessage() {}
 
 func (x *ListConversationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gul_v2_gul_proto_msgTypes[8]
+	mi := &file_gul_v2_gul_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -983,7 +1343,7 @@ func (x *ListConversationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListConversationRequest.ProtoReflect.Descriptor instead.
 func (*ListConversationRequest) Descriptor() ([]byte, []int) {
-	return file_gul_v2_gul_proto_rawDescGZIP(), []int{8}
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *ListConversationRequest) GetSessionId() string {
@@ -1025,7 +1385,7 @@ type ListConversationResponse struct {
 
 func (x *ListConversationResponse) Reset() {
 	*x = ListConversationResponse{}
-	mi := &file_gul_v2_gul_proto_msgTypes[9]
+	mi := &file_gul_v2_gul_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1037,7 +1397,7 @@ func (x *ListConversationResponse) String() string {
 func (*ListConversationResponse) ProtoMessage() {}
 
 func (x *ListConversationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_gul_v2_gul_proto_msgTypes[9]
+	mi := &file_gul_v2_gul_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1050,7 +1410,7 @@ func (x *ListConversationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListConversationResponse.ProtoReflect.Descriptor instead.
 func (*ListConversationResponse) Descriptor() ([]byte, []int) {
-	return file_gul_v2_gul_proto_rawDescGZIP(), []int{9}
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ListConversationResponse) GetItems() []*ConversationItem {
@@ -1084,7 +1444,7 @@ type ReadOriginalRequest struct {
 
 func (x *ReadOriginalRequest) Reset() {
 	*x = ReadOriginalRequest{}
-	mi := &file_gul_v2_gul_proto_msgTypes[10]
+	mi := &file_gul_v2_gul_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1096,7 +1456,7 @@ func (x *ReadOriginalRequest) String() string {
 func (*ReadOriginalRequest) ProtoMessage() {}
 
 func (x *ReadOriginalRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gul_v2_gul_proto_msgTypes[10]
+	mi := &file_gul_v2_gul_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1109,7 +1469,7 @@ func (x *ReadOriginalRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadOriginalRequest.ProtoReflect.Descriptor instead.
 func (*ReadOriginalRequest) Descriptor() ([]byte, []int) {
-	return file_gul_v2_gul_proto_rawDescGZIP(), []int{10}
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ReadOriginalRequest) GetSessionId() string {
@@ -1137,7 +1497,7 @@ type ReadOriginalResponse struct {
 
 func (x *ReadOriginalResponse) Reset() {
 	*x = ReadOriginalResponse{}
-	mi := &file_gul_v2_gul_proto_msgTypes[11]
+	mi := &file_gul_v2_gul_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1149,7 +1509,7 @@ func (x *ReadOriginalResponse) String() string {
 func (*ReadOriginalResponse) ProtoMessage() {}
 
 func (x *ReadOriginalResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_gul_v2_gul_proto_msgTypes[11]
+	mi := &file_gul_v2_gul_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1162,7 +1522,7 @@ func (x *ReadOriginalResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadOriginalResponse.ProtoReflect.Descriptor instead.
 func (*ReadOriginalResponse) Descriptor() ([]byte, []int) {
-	return file_gul_v2_gul_proto_rawDescGZIP(), []int{11}
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *ReadOriginalResponse) GetData() []byte {
@@ -1196,7 +1556,7 @@ type WatchRequest struct {
 
 func (x *WatchRequest) Reset() {
 	*x = WatchRequest{}
-	mi := &file_gul_v2_gul_proto_msgTypes[12]
+	mi := &file_gul_v2_gul_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1208,7 +1568,7 @@ func (x *WatchRequest) String() string {
 func (*WatchRequest) ProtoMessage() {}
 
 func (x *WatchRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gul_v2_gul_proto_msgTypes[12]
+	mi := &file_gul_v2_gul_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1221,7 +1581,7 @@ func (x *WatchRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchRequest.ProtoReflect.Descriptor instead.
 func (*WatchRequest) Descriptor() ([]byte, []int) {
-	return file_gul_v2_gul_proto_rawDescGZIP(), []int{12}
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *WatchRequest) GetStreamId() string {
@@ -1251,7 +1611,7 @@ type WatchResponse struct {
 
 func (x *WatchResponse) Reset() {
 	*x = WatchResponse{}
-	mi := &file_gul_v2_gul_proto_msgTypes[13]
+	mi := &file_gul_v2_gul_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1263,7 +1623,7 @@ func (x *WatchResponse) String() string {
 func (*WatchResponse) ProtoMessage() {}
 
 func (x *WatchResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_gul_v2_gul_proto_msgTypes[13]
+	mi := &file_gul_v2_gul_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1276,7 +1636,7 @@ func (x *WatchResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchResponse.ProtoReflect.Descriptor instead.
 func (*WatchResponse) Descriptor() ([]byte, []int) {
-	return file_gul_v2_gul_proto_rawDescGZIP(), []int{13}
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *WatchResponse) GetSequence() uint64 {
@@ -1325,7 +1685,7 @@ type FocusRequest struct {
 
 func (x *FocusRequest) Reset() {
 	*x = FocusRequest{}
-	mi := &file_gul_v2_gul_proto_msgTypes[14]
+	mi := &file_gul_v2_gul_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1337,7 +1697,7 @@ func (x *FocusRequest) String() string {
 func (*FocusRequest) ProtoMessage() {}
 
 func (x *FocusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gul_v2_gul_proto_msgTypes[14]
+	mi := &file_gul_v2_gul_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1350,7 +1710,7 @@ func (x *FocusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FocusRequest.ProtoReflect.Descriptor instead.
 func (*FocusRequest) Descriptor() ([]byte, []int) {
-	return file_gul_v2_gul_proto_rawDescGZIP(), []int{14}
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *FocusRequest) GetStreamId() string {
@@ -1382,7 +1742,7 @@ type FocusResponse struct {
 
 func (x *FocusResponse) Reset() {
 	*x = FocusResponse{}
-	mi := &file_gul_v2_gul_proto_msgTypes[15]
+	mi := &file_gul_v2_gul_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1394,7 +1754,7 @@ func (x *FocusResponse) String() string {
 func (*FocusResponse) ProtoMessage() {}
 
 func (x *FocusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_gul_v2_gul_proto_msgTypes[15]
+	mi := &file_gul_v2_gul_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1407,7 +1767,7 @@ func (x *FocusResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FocusResponse.ProtoReflect.Descriptor instead.
 func (*FocusResponse) Descriptor() ([]byte, []int) {
-	return file_gul_v2_gul_proto_rawDescGZIP(), []int{15}
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{21}
 }
 
 var File_gul_v2_gul_proto protoreflect.FileDescriptor
@@ -1450,7 +1810,7 @@ const file_gul_v2_gul_proto_rawDesc = "" +
 	"\asession\x18\x01 \x01(\v2\x16.gul.v2.SessionSummaryR\asession\x12-\n" +
 	"\x05cards\x18\x02 \x03(\v2\x17.gul.v2.InteractionCardR\x05cards\x12#\n" +
 	"\rsend_eligible\x18\x03 \x01(\bR\fsendEligible\x120\n" +
-	"\bactivity\x18\x04 \x03(\v2\x14.gul.v2.SafeActivityR\bactivity\"\xd0\x01\n" +
+	"\bactivity\x18\x04 \x03(\v2\x14.gul.v2.SafeActivityR\bactivity\"\xcc\x02\n" +
 	"\fSafeActivity\x12\x16\n" +
 	"\x06cursor\x18\x01 \x01(\tR\x06cursor\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12!\n" +
@@ -1458,8 +1818,40 @@ const file_gul_v2_gul_proto_rawDesc = "" +
 	"\vexit_status\x18\x04 \x01(\x05H\x00R\n" +
 	"exitStatus\x88\x01\x01\x12;\n" +
 	"\voccurred_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"occurredAtB\x0e\n" +
-	"\f_exit_status\"u\n" +
+	"occurredAt\x12\x17\n" +
+	"\aturn_id\x18\x06 \x01(\tR\x06turnId\x12#\n" +
+	"\rchanged_paths\x18\a \x03(\tR\fchangedPaths\x12\x1d\n" +
+	"\n" +
+	"path_count\x18\b \x01(\x04R\tpathCount\x12\x1d\n" +
+	"\n" +
+	"error_code\x18\t \x01(\tR\terrorCodeB\x0e\n" +
+	"\f_exit_status\"0\n" +
+	"\x0fGetDraftRequest\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\"H\n" +
+	"\x10GetDraftResponse\x12\x18\n" +
+	"\acontent\x18\x01 \x01(\tR\acontent\x12\x1a\n" +
+	"\brevision\x18\x02 \x01(\x04R\brevision\"x\n" +
+	"\x10SaveDraftRequest\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\x12+\n" +
+	"\x11expected_revision\x18\x02 \x01(\x04R\x10expectedRevision\x12\x18\n" +
+	"\acontent\x18\x03 \x01(\tR\acontent\"e\n" +
+	"\x11SaveDraftResponse\x12\x18\n" +
+	"\acontent\x18\x01 \x01(\tR\acontent\x12\x1a\n" +
+	"\brevision\x18\x02 \x01(\x04R\brevision\x12\x1a\n" +
+	"\bconflict\x18\x03 \x01(\bR\bconflict\"\xb3\x01\n" +
+	"\x14UpdateSessionRequest\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x17\n" +
+	"\x04name\x18\x02 \x01(\tH\x00R\x04name\x88\x01\x01\x12\x1f\n" +
+	"\bfavorite\x18\x03 \x01(\bH\x01R\bfavorite\x88\x01\x01\x12\x1f\n" +
+	"\barchived\x18\x04 \x01(\bH\x02R\barchived\x88\x01\x01B\a\n" +
+	"\x05_nameB\v\n" +
+	"\t_favoriteB\v\n" +
+	"\t_archived\"I\n" +
+	"\x15UpdateSessionResponse\x120\n" +
+	"\asession\x18\x01 \x01(\v2\x16.gul.v2.SessionSummaryR\asession\"u\n" +
 	"\x0fInteractionCard\x12%\n" +
 	"\x0einteraction_id\x18\x01 \x01(\tR\rinteractionId\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12'\n" +
@@ -1547,11 +1939,14 @@ const file_gul_v2_gul_proto_rawDesc = "" +
 	"\x05Login\x12\x14.gul.v1.LoginRequest\x1a\x15.gul.v1.LoginResponse\x127\n" +
 	"\x06Logout\x12\x15.gul.v1.LogoutRequest\x1a\x16.gul.v1.LogoutResponse\x12C\n" +
 	"\n" +
-	"GetSession\x12\x19.gul.v1.GetSessionRequest\x1a\x1a.gul.v1.GetSessionResponse2\xa0\x01\n" +
+	"GetSession\x12\x19.gul.v1.GetSessionRequest\x1a\x1a.gul.v1.GetSessionResponse2\xef\x02\n" +
 	"\x0eSessionService\x12I\n" +
 	"\fListSessions\x12\x1b.gul.v2.ListSessionsRequest\x1a\x1c.gul.v2.ListSessionsResponse\x12C\n" +
 	"\n" +
-	"GetSession\x12\x19.gul.v2.GetSessionRequest\x1a\x1a.gul.v2.GetSessionResponse2\xb7\x01\n" +
+	"GetSession\x12\x19.gul.v2.GetSessionRequest\x1a\x1a.gul.v2.GetSessionResponse\x12=\n" +
+	"\bGetDraft\x12\x17.gul.v2.GetDraftRequest\x1a\x18.gul.v2.GetDraftResponse\x12@\n" +
+	"\tSaveDraft\x12\x18.gul.v2.SaveDraftRequest\x1a\x19.gul.v2.SaveDraftResponse\x12L\n" +
+	"\rUpdateSession\x12\x1c.gul.v2.UpdateSessionRequest\x1a\x1d.gul.v2.UpdateSessionResponse2\xb7\x01\n" +
 	"\x13ConversationService\x12U\n" +
 	"\x10ListConversation\x12\x1f.gul.v2.ListConversationRequest\x1a .gul.v2.ListConversationResponse\x12I\n" +
 	"\fReadOriginal\x12\x1b.gul.v2.ReadOriginalRequest\x1a\x1c.gul.v2.ReadOriginalResponse2}\n" +
@@ -1572,7 +1967,7 @@ func file_gul_v2_gul_proto_rawDescGZIP() []byte {
 }
 
 var file_gul_v2_gul_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_gul_v2_gul_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
+var file_gul_v2_gul_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
 var file_gul_v2_gul_proto_goTypes = []any{
 	(SessionMode)(0),                 // 0: gul.v2.SessionMode
 	(SessionState)(0),                // 1: gul.v2.SessionState
@@ -1585,66 +1980,79 @@ var file_gul_v2_gul_proto_goTypes = []any{
 	(*GetSessionRequest)(nil),        // 8: gul.v2.GetSessionRequest
 	(*GetSessionResponse)(nil),       // 9: gul.v2.GetSessionResponse
 	(*SafeActivity)(nil),             // 10: gul.v2.SafeActivity
-	(*InteractionCard)(nil),          // 11: gul.v2.InteractionCard
-	(*ConversationItem)(nil),         // 12: gul.v2.ConversationItem
-	(*ListConversationRequest)(nil),  // 13: gul.v2.ListConversationRequest
-	(*ListConversationResponse)(nil), // 14: gul.v2.ListConversationResponse
-	(*ReadOriginalRequest)(nil),      // 15: gul.v2.ReadOriginalRequest
-	(*ReadOriginalResponse)(nil),     // 16: gul.v2.ReadOriginalResponse
-	(*WatchRequest)(nil),             // 17: gul.v2.WatchRequest
-	(*WatchResponse)(nil),            // 18: gul.v2.WatchResponse
-	(*FocusRequest)(nil),             // 19: gul.v2.FocusRequest
-	(*FocusResponse)(nil),            // 20: gul.v2.FocusResponse
-	(*timestamppb.Timestamp)(nil),    // 21: google.protobuf.Timestamp
-	(*v1.FirstRunSetupRequest)(nil),  // 22: gul.v1.FirstRunSetupRequest
-	(*v1.LoginRequest)(nil),          // 23: gul.v1.LoginRequest
-	(*v1.LogoutRequest)(nil),         // 24: gul.v1.LogoutRequest
-	(*v1.GetSessionRequest)(nil),     // 25: gul.v1.GetSessionRequest
-	(*v1.FirstRunSetupResponse)(nil), // 26: gul.v1.FirstRunSetupResponse
-	(*v1.LoginResponse)(nil),         // 27: gul.v1.LoginResponse
-	(*v1.LogoutResponse)(nil),        // 28: gul.v1.LogoutResponse
-	(*v1.GetSessionResponse)(nil),    // 29: gul.v1.GetSessionResponse
+	(*GetDraftRequest)(nil),          // 11: gul.v2.GetDraftRequest
+	(*GetDraftResponse)(nil),         // 12: gul.v2.GetDraftResponse
+	(*SaveDraftRequest)(nil),         // 13: gul.v2.SaveDraftRequest
+	(*SaveDraftResponse)(nil),        // 14: gul.v2.SaveDraftResponse
+	(*UpdateSessionRequest)(nil),     // 15: gul.v2.UpdateSessionRequest
+	(*UpdateSessionResponse)(nil),    // 16: gul.v2.UpdateSessionResponse
+	(*InteractionCard)(nil),          // 17: gul.v2.InteractionCard
+	(*ConversationItem)(nil),         // 18: gul.v2.ConversationItem
+	(*ListConversationRequest)(nil),  // 19: gul.v2.ListConversationRequest
+	(*ListConversationResponse)(nil), // 20: gul.v2.ListConversationResponse
+	(*ReadOriginalRequest)(nil),      // 21: gul.v2.ReadOriginalRequest
+	(*ReadOriginalResponse)(nil),     // 22: gul.v2.ReadOriginalResponse
+	(*WatchRequest)(nil),             // 23: gul.v2.WatchRequest
+	(*WatchResponse)(nil),            // 24: gul.v2.WatchResponse
+	(*FocusRequest)(nil),             // 25: gul.v2.FocusRequest
+	(*FocusResponse)(nil),            // 26: gul.v2.FocusResponse
+	(*timestamppb.Timestamp)(nil),    // 27: google.protobuf.Timestamp
+	(*v1.FirstRunSetupRequest)(nil),  // 28: gul.v1.FirstRunSetupRequest
+	(*v1.LoginRequest)(nil),          // 29: gul.v1.LoginRequest
+	(*v1.LogoutRequest)(nil),         // 30: gul.v1.LogoutRequest
+	(*v1.GetSessionRequest)(nil),     // 31: gul.v1.GetSessionRequest
+	(*v1.FirstRunSetupResponse)(nil), // 32: gul.v1.FirstRunSetupResponse
+	(*v1.LoginResponse)(nil),         // 33: gul.v1.LoginResponse
+	(*v1.LogoutResponse)(nil),        // 34: gul.v1.LogoutResponse
+	(*v1.GetSessionResponse)(nil),    // 35: gul.v1.GetSessionResponse
 }
 var file_gul_v2_gul_proto_depIdxs = []int32{
 	0,  // 0: gul.v2.SessionSummary.mode:type_name -> gul.v2.SessionMode
 	1,  // 1: gul.v2.SessionSummary.state:type_name -> gul.v2.SessionState
 	2,  // 2: gul.v2.SessionSummary.health:type_name -> gul.v2.Health
-	21, // 3: gul.v2.SessionSummary.last_activity:type_name -> google.protobuf.Timestamp
+	27, // 3: gul.v2.SessionSummary.last_activity:type_name -> google.protobuf.Timestamp
 	5,  // 4: gul.v2.ListSessionsResponse.sessions:type_name -> gul.v2.SessionSummary
 	5,  // 5: gul.v2.GetSessionResponse.session:type_name -> gul.v2.SessionSummary
-	11, // 6: gul.v2.GetSessionResponse.cards:type_name -> gul.v2.InteractionCard
+	17, // 6: gul.v2.GetSessionResponse.cards:type_name -> gul.v2.InteractionCard
 	10, // 7: gul.v2.GetSessionResponse.activity:type_name -> gul.v2.SafeActivity
-	21, // 8: gul.v2.SafeActivity.occurred_at:type_name -> google.protobuf.Timestamp
-	3,  // 9: gul.v2.ConversationItem.kind:type_name -> gul.v2.ConversationKind
-	21, // 10: gul.v2.ConversationItem.occurred_at:type_name -> google.protobuf.Timestamp
-	12, // 11: gul.v2.ListConversationResponse.items:type_name -> gul.v2.ConversationItem
-	4,  // 12: gul.v2.WatchResponse.kind:type_name -> gul.v2.DeltaKind
-	21, // 13: gul.v2.WatchResponse.emitted_at:type_name -> google.protobuf.Timestamp
-	22, // 14: gul.v2.AuthService.FirstRunSetup:input_type -> gul.v1.FirstRunSetupRequest
-	23, // 15: gul.v2.AuthService.Login:input_type -> gul.v1.LoginRequest
-	24, // 16: gul.v2.AuthService.Logout:input_type -> gul.v1.LogoutRequest
-	25, // 17: gul.v2.AuthService.GetSession:input_type -> gul.v1.GetSessionRequest
-	6,  // 18: gul.v2.SessionService.ListSessions:input_type -> gul.v2.ListSessionsRequest
-	8,  // 19: gul.v2.SessionService.GetSession:input_type -> gul.v2.GetSessionRequest
-	13, // 20: gul.v2.ConversationService.ListConversation:input_type -> gul.v2.ListConversationRequest
-	15, // 21: gul.v2.ConversationService.ReadOriginal:input_type -> gul.v2.ReadOriginalRequest
-	17, // 22: gul.v2.EventsService.Watch:input_type -> gul.v2.WatchRequest
-	19, // 23: gul.v2.EventsService.Focus:input_type -> gul.v2.FocusRequest
-	26, // 24: gul.v2.AuthService.FirstRunSetup:output_type -> gul.v1.FirstRunSetupResponse
-	27, // 25: gul.v2.AuthService.Login:output_type -> gul.v1.LoginResponse
-	28, // 26: gul.v2.AuthService.Logout:output_type -> gul.v1.LogoutResponse
-	29, // 27: gul.v2.AuthService.GetSession:output_type -> gul.v1.GetSessionResponse
-	7,  // 28: gul.v2.SessionService.ListSessions:output_type -> gul.v2.ListSessionsResponse
-	9,  // 29: gul.v2.SessionService.GetSession:output_type -> gul.v2.GetSessionResponse
-	14, // 30: gul.v2.ConversationService.ListConversation:output_type -> gul.v2.ListConversationResponse
-	16, // 31: gul.v2.ConversationService.ReadOriginal:output_type -> gul.v2.ReadOriginalResponse
-	18, // 32: gul.v2.EventsService.Watch:output_type -> gul.v2.WatchResponse
-	20, // 33: gul.v2.EventsService.Focus:output_type -> gul.v2.FocusResponse
-	24, // [24:34] is the sub-list for method output_type
-	14, // [14:24] is the sub-list for method input_type
-	14, // [14:14] is the sub-list for extension type_name
-	14, // [14:14] is the sub-list for extension extendee
-	0,  // [0:14] is the sub-list for field type_name
+	27, // 8: gul.v2.SafeActivity.occurred_at:type_name -> google.protobuf.Timestamp
+	5,  // 9: gul.v2.UpdateSessionResponse.session:type_name -> gul.v2.SessionSummary
+	3,  // 10: gul.v2.ConversationItem.kind:type_name -> gul.v2.ConversationKind
+	27, // 11: gul.v2.ConversationItem.occurred_at:type_name -> google.protobuf.Timestamp
+	18, // 12: gul.v2.ListConversationResponse.items:type_name -> gul.v2.ConversationItem
+	4,  // 13: gul.v2.WatchResponse.kind:type_name -> gul.v2.DeltaKind
+	27, // 14: gul.v2.WatchResponse.emitted_at:type_name -> google.protobuf.Timestamp
+	28, // 15: gul.v2.AuthService.FirstRunSetup:input_type -> gul.v1.FirstRunSetupRequest
+	29, // 16: gul.v2.AuthService.Login:input_type -> gul.v1.LoginRequest
+	30, // 17: gul.v2.AuthService.Logout:input_type -> gul.v1.LogoutRequest
+	31, // 18: gul.v2.AuthService.GetSession:input_type -> gul.v1.GetSessionRequest
+	6,  // 19: gul.v2.SessionService.ListSessions:input_type -> gul.v2.ListSessionsRequest
+	8,  // 20: gul.v2.SessionService.GetSession:input_type -> gul.v2.GetSessionRequest
+	11, // 21: gul.v2.SessionService.GetDraft:input_type -> gul.v2.GetDraftRequest
+	13, // 22: gul.v2.SessionService.SaveDraft:input_type -> gul.v2.SaveDraftRequest
+	15, // 23: gul.v2.SessionService.UpdateSession:input_type -> gul.v2.UpdateSessionRequest
+	19, // 24: gul.v2.ConversationService.ListConversation:input_type -> gul.v2.ListConversationRequest
+	21, // 25: gul.v2.ConversationService.ReadOriginal:input_type -> gul.v2.ReadOriginalRequest
+	23, // 26: gul.v2.EventsService.Watch:input_type -> gul.v2.WatchRequest
+	25, // 27: gul.v2.EventsService.Focus:input_type -> gul.v2.FocusRequest
+	32, // 28: gul.v2.AuthService.FirstRunSetup:output_type -> gul.v1.FirstRunSetupResponse
+	33, // 29: gul.v2.AuthService.Login:output_type -> gul.v1.LoginResponse
+	34, // 30: gul.v2.AuthService.Logout:output_type -> gul.v1.LogoutResponse
+	35, // 31: gul.v2.AuthService.GetSession:output_type -> gul.v1.GetSessionResponse
+	7,  // 32: gul.v2.SessionService.ListSessions:output_type -> gul.v2.ListSessionsResponse
+	9,  // 33: gul.v2.SessionService.GetSession:output_type -> gul.v2.GetSessionResponse
+	12, // 34: gul.v2.SessionService.GetDraft:output_type -> gul.v2.GetDraftResponse
+	14, // 35: gul.v2.SessionService.SaveDraft:output_type -> gul.v2.SaveDraftResponse
+	16, // 36: gul.v2.SessionService.UpdateSession:output_type -> gul.v2.UpdateSessionResponse
+	20, // 37: gul.v2.ConversationService.ListConversation:output_type -> gul.v2.ListConversationResponse
+	22, // 38: gul.v2.ConversationService.ReadOriginal:output_type -> gul.v2.ReadOriginalResponse
+	24, // 39: gul.v2.EventsService.Watch:output_type -> gul.v2.WatchResponse
+	26, // 40: gul.v2.EventsService.Focus:output_type -> gul.v2.FocusResponse
+	28, // [28:41] is the sub-list for method output_type
+	15, // [15:28] is the sub-list for method input_type
+	15, // [15:15] is the sub-list for extension type_name
+	15, // [15:15] is the sub-list for extension extendee
+	0,  // [0:15] is the sub-list for field type_name
 }
 
 func init() { file_gul_v2_gul_proto_init() }
@@ -1653,13 +2061,14 @@ func file_gul_v2_gul_proto_init() {
 		return
 	}
 	file_gul_v2_gul_proto_msgTypes[5].OneofWrappers = []any{}
+	file_gul_v2_gul_proto_msgTypes[10].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_gul_v2_gul_proto_rawDesc), len(file_gul_v2_gul_proto_rawDesc)),
 			NumEnums:      5,
-			NumMessages:   16,
+			NumMessages:   22,
 			NumExtensions: 0,
 			NumServices:   4,
 		},

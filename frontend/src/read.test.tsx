@@ -1,17 +1,21 @@
 import {expect, test} from "bun:test";
 import {create} from "@bufbuild/protobuf";
 import {renderToStaticMarkup} from "react-dom/server";
-import {ConversationKind, DeltaKind, Health, ListConversationResponseSchema, SessionMode, SessionState, SessionSummarySchema, WatchResponseSchema} from "../../api/generated/ts/gul/v2/gul_pb";
+import {ConversationItemSchema, ConversationKind, DeltaKind, Health, ListConversationResponseSchema, SafeActivitySchema, SessionMode, SessionState, SessionSummarySchema, WatchResponseSchema} from "../../api/generated/ts/gul/v2/gul_pb";
+import {ChronoStepCard, createDraftSaveMachine, groupActivitiesByTurn, NewSessionView, SessionLink, SettingsView, sortActivitiesChronologically} from "./read-app";
 import {ReadMarkdown} from "./read-markdown";
 import {readRoute} from "./read-router";
 import {reduceDelta, type StreamState} from "./read-stream";
 import {validateConversation, validateSummary} from "./read-clients";
-import {modeCopy} from "./i18n/ko";
+import {formatObservedAccess, hasVerifiedAutonomousAccess, ko, modeCopy} from "./i18n/ko";
 
 test("unknown creation choice stays readable without accepting invalid modes", () => {
   const session = create(SessionSummarySchema, {sessionId: "legacy", workspaceId: "workspace", name: "기존 세션", mode: SessionMode.UNKNOWN, state: SessionState.IDLE, health: Health.READY});
   expect(validateSummary(session)).toBe(session);
   expect(modeCopy[session.mode]).toBe("모드 확인 필요");
+  expect(modeCopy[SessionMode.CAN_EDIT]).toBe("파일 수정 가능");
+  expect(ko.fullPermission).toBe("자율 실행 (Full Permission)");
+  expect(ko.chronoStream).toBe("시간순 실행 파이프라인");
   for (const mode of [SessionMode.READ_ONLY, SessionMode.CAN_EDIT, SessionMode.ASK_ON_FIRST_SEND]) expect(validateSummary({...session, mode}).mode).toBe(mode);
   for (const mode of [SessionMode.UNSPECIFIED, 99 as SessionMode]) expect(() => validateSummary({...session, mode})).toThrow();
 });
@@ -21,12 +25,16 @@ test("Markdown keeps raw HTML, images and unsafe links inert", () => {
   expect(html).toContain("한글"); expect(html).toContain("&lt;script&gt;"); expect(html).toContain("hljs-keyword");
   expect(html).not.toMatch(/<(script|img|iframe|object|embed)\b/); expect(html).not.toContain('href="javascript:');
 });
+
 test("typed read routes retain detached cursor and reject malformed identities", () => {
   expect(readRoute({pathname: "/s/한글", search: "?entry=42"})).toEqual({kind: "session", id: "한글", entry: "42"});
   expect(readRoute({pathname: "/sessions", search: ""})).toEqual({kind: "sessions"});
+  expect(readRoute({pathname: "/new", search: ""})).toEqual({kind: "new"});
+  expect(readRoute({pathname: "/settings", search: ""})).toEqual({kind: "settings"});
   expect(readRoute({pathname: "/s/%00", search: ""})).toEqual({kind: "inbox"});
   expect(readRoute({pathname: "/s/%ZZ", search: ""})).toEqual({kind: "inbox"});
 });
+
 test("pure delta reducer rejects old versions, gaps resync without removing data", () => {
   let state: StreamState = {sequence: 0n, versions: new Map()};
   const event = create(WatchResponseSchema, {sequence: 1n, entityVersion: 3n, sessionId: "one", kind: DeltaKind.CONVERSATION});
@@ -37,6 +45,7 @@ test("pure delta reducer rejects old versions, gaps resync without removing data
   expect(reduceDelta(gap.state, {...event, kind: DeltaKind.HEARTBEAT}).state).toBe(gap.state);
   expect(() => reduceDelta(state, {...event, kind: 99 as DeltaKind})).toThrow();
 });
+
 test("conversation validation enforces newest-first bounded pages and integrity metadata", () => {
   const item = {cursor: "10", kind: ConversationKind.ASSISTANT, text: "답변", occurredAt: {seconds: 1n}};
   const page = create(ListConversationResponseSchema, {items: [item, {...item, cursor: "9"}]});
@@ -44,4 +53,121 @@ test("conversation validation enforces newest-first bounded pages and integrity 
   expect(() => validateConversation({...page, items: [...page.items].reverse()})).toThrow();
   expect(() => validateConversation(create(ListConversationResponseSchema, {items: [{...item, text: "x".repeat(256 * 1024 + 1)}]}))).toThrow();
   expect(() => validateConversation(create(ListConversationResponseSchema, {items: [{...item, hasOriginal: true, originalLength: 1n, originalSha256: "bad"}]}))).toThrow();
+});
+
+test("F1: delayed save acknowledgement for A never marks subsequently edited AB as saved", async () => {
+  let resolveFirst!: (res: {content: string; revision: bigint; conflict: boolean}) => void;
+  const calls: Array<{expectedRevision: bigint; content: string}> = [];
+  const machine = createDraftSaveMachine(req => {
+    calls.push(req);
+    return new Promise(resolve => { resolveFirst = resolve; });
+  });
+  machine.edit("A");
+  expect(machine.getSnapshot().status).toBe("dirty");
+  const savePromise = machine.save();
+  expect(machine.getSnapshot().status).toBe("saving");
+  // User edits A -> AB while save for A is still in flight
+  machine.edit("AB");
+  resolveFirst({content: "A", revision: 1n, conflict: false});
+  const markedSaved = await savePromise;
+  expect(markedSaved).toBe(false);
+  expect(machine.getSnapshot().text).toBe("AB");
+  expect(machine.getSnapshot().revision).toBe(1n);
+  expect(machine.getSnapshot().dirty).toBe(true);
+  expect(machine.getSnapshot().status).toBe("dirty");
+  expect(calls).toEqual([{expectedRevision: 0n, content: "A"}]);
+});
+
+test("F1: failed save retains input, exposes error status, and succeeds on retry; conflict preserves local text", async () => {
+  let shouldFail = true;
+  let shouldConflict = false;
+  const machine = createDraftSaveMachine(async req => {
+    if (shouldFail) throw new Error("network error");
+    if (shouldConflict) return {content: "서버 초안", revision: 5n, conflict: true};
+    return {content: req.content, revision: req.expectedRevision + 1n, conflict: false};
+  });
+  machine.edit("내 초안");
+  expect(await machine.save()).toBe(false);
+  expect(machine.getSnapshot().status).toBe("error");
+  expect(machine.getSnapshot().text).toBe("내 초안");
+  expect(machine.getSnapshot().dirty).toBe(true);
+
+  shouldFail = false;
+  expect(await machine.save()).toBe(true);
+  expect(machine.getSnapshot().status).toBe("saved");
+  expect(machine.getSnapshot().revision).toBe(1n);
+  expect(machine.getSnapshot().dirty).toBe(false);
+
+  // Concurrent conflict preserves local text until resolved
+  machine.edit("충돌 로컬 수정본");
+  shouldConflict = true;
+  expect(await machine.save()).toBe(false);
+  expect(machine.getSnapshot().status).toBe("conflict");
+  expect(machine.getSnapshot().text).toBe("충돌 로컬 수정본");
+  expect(machine.getSnapshot().conflict).toEqual({content: "서버 초안", revision: 5n});
+
+  shouldConflict = false;
+  expect(await machine.keepLocalOverConflict()).toBe(true);
+  expect(machine.getSnapshot().status).toBe("saved");
+  expect(machine.getSnapshot().revision).toBe(6n);
+  expect(machine.getSnapshot().text).toBe("충돌 로컬 수정본");
+});
+
+test("F2 & C1: CAN_EDIT creation mode is separated from observed read_only or unknown access and distinguishes requested autonomy from writer_verified", () => {
+  const readOnlyObserved = create(SessionSummarySchema, {
+    sessionId: "s-ro", workspaceId: "w", name: "읽기 관측 세션",
+    mode: SessionMode.CAN_EDIT, effectiveAccess: "read_only", state: SessionState.ACTIVE, health: Health.READY,
+  });
+  expect(hasVerifiedAutonomousAccess(readOnlyObserved)).toBe(false);
+  const roHtml = renderToStaticMarkup(<SessionLink s={readOnlyObserved} navigate={() => {}} />);
+  expect(roHtml).toContain("파일 수정 가능");
+  expect(roHtml).toContain("실효 권한: 읽기 전용");
+  expect(roHtml).not.toContain(ko.requestedAutonomy);
+
+  const verifiedWrite = create(SessionSummarySchema, {
+    sessionId: "s-rw", workspaceId: "w", name: "쓰기 검증 세션",
+    mode: SessionMode.CAN_EDIT, effectiveAccess: "writer_verified", state: SessionState.ACTIVE, health: Health.READY,
+  });
+  expect(hasVerifiedAutonomousAccess(verifiedWrite)).toBe(true);
+  const rwHtml = renderToStaticMarkup(<SessionLink s={verifiedWrite} navigate={() => {}} />);
+  expect(rwHtml).toContain(ko.requestedAutonomy);
+  expect(rwHtml).toContain("실효 권한: 쓰기 권한 활성 (정책 미확인)");
+  expect(formatObservedAccess("write")).toBe("실효 권한: 쓰기 확인됨");
+  expect(formatObservedAccess("can_edit")).toBe("실효 권한: 쓰기 요청됨 (미확인)");
+  expect(formatObservedAccess("")).toBe("실효 권한: 미확인");
+});
+
+test("F3 & F4 & F5 & R2: turn-associated activity grouping, chronologically sorted steps, bounded labels, and /new placeholder & preview", () => {
+  const items = [
+    create(ConversationItemSchema, {cursor: "1", turnId: "turn-1", kind: ConversationKind.USER, text: "테스트 실행해줘", occurredAt: {seconds: 1n}}),
+    create(ConversationItemSchema, {cursor: "2", turnId: "turn-1", kind: ConversationKind.ASSISTANT, text: "실행 결과입니다", occurredAt: {seconds: 2n}}),
+  ];
+  const newerMatched = create(SafeActivitySchema, {cursor: "12", turnId: "turn-1", kind: "WorkspaceChanges", changedPaths: ["internal/engine/engine.go"], pathCount: 1n});
+  const olderMatched = create(SafeActivitySchema, {cursor: "8", turnId: "turn-1", kind: "CommandCompleted", safeCommand: ["go", "test", "./..."], exitStatus: 0});
+  const unmatchedAct = create(SafeActivitySchema, {cursor: "15", turnId: "turn-older", kind: "CommandStarted", safeCommand: ["git", "status"]});
+
+  const grouped = groupActivitiesByTurn(items, [newerMatched, unmatchedAct, olderMatched]);
+  expect(grouped.byTurn.get("turn-1")?.map(a => a.cursor)).toEqual(["8", "12"]);
+  expect(grouped.unmatched.map(a => a.cursor)).toEqual(["15"]);
+
+  const sorted = sortActivitiesChronologically([newerMatched, olderMatched]);
+  const step1 = renderToStaticMarkup(<ChronoStepCard activity={sorted[0]!} index={0} />);
+  const step2 = renderToStaticMarkup(<ChronoStepCard activity={sorted[1]!} index={1} />);
+  expect(step1).toContain("STEP 1");
+  expect(step1).toContain("go test ./...");
+  expect(step2).toContain("STEP 2");
+  expect(step2).toContain("internal/engine/engine.go");
+  expect(step2).toContain(ko.viewDiff);
+
+  const newHtml = renderToStaticMarkup(<NewSessionView />);
+  expect(newHtml).toContain("read-mode-selected");
+  expect(newHtml).toContain(ko.fullPermission);
+  expect(newHtml).toContain(ko.workspacePendingNotice);
+  expect(newHtml).toContain(ko.initialPromptPlaceholder);
+  expect(newHtml).not.toContain(ko.composerPlaceholder);
+  expect(ko.noChangedFiles).toContain("최대 100건");
+
+  const settingsHtml = renderToStaticMarkup(<SettingsView connected={true} enterToSend={true} setEnterToSend={() => {}} />);
+  expect(settingsHtml).toContain(ko.policyTitle);
+  expect(settingsHtml).toContain(ko.enterToSendScopeNote);
 });

@@ -55,6 +55,14 @@ const (
 	// SessionServiceGetSessionProcedure is the fully-qualified name of the SessionService's GetSession
 	// RPC.
 	SessionServiceGetSessionProcedure = "/gul.v2.SessionService/GetSession"
+	// SessionServiceGetDraftProcedure is the fully-qualified name of the SessionService's GetDraft RPC.
+	SessionServiceGetDraftProcedure = "/gul.v2.SessionService/GetDraft"
+	// SessionServiceSaveDraftProcedure is the fully-qualified name of the SessionService's SaveDraft
+	// RPC.
+	SessionServiceSaveDraftProcedure = "/gul.v2.SessionService/SaveDraft"
+	// SessionServiceUpdateSessionProcedure is the fully-qualified name of the SessionService's
+	// UpdateSession RPC.
+	SessionServiceUpdateSessionProcedure = "/gul.v2.SessionService/UpdateSession"
 	// ConversationServiceListConversationProcedure is the fully-qualified name of the
 	// ConversationService's ListConversation RPC.
 	ConversationServiceListConversationProcedure = "/gul.v2.ConversationService/ListConversation"
@@ -219,6 +227,9 @@ func (UnimplementedAuthServiceHandler) GetSession(context.Context, *connect.Requ
 type SessionServiceClient interface {
 	ListSessions(context.Context, *connect.Request[v2.ListSessionsRequest]) (*connect.Response[v2.ListSessionsResponse], error)
 	GetSession(context.Context, *connect.Request[v2.GetSessionRequest]) (*connect.Response[v2.GetSessionResponse], error)
+	GetDraft(context.Context, *connect.Request[v2.GetDraftRequest]) (*connect.Response[v2.GetDraftResponse], error)
+	SaveDraft(context.Context, *connect.Request[v2.SaveDraftRequest]) (*connect.Response[v2.SaveDraftResponse], error)
+	UpdateSession(context.Context, *connect.Request[v2.UpdateSessionRequest]) (*connect.Response[v2.UpdateSessionResponse], error)
 }
 
 // NewSessionServiceClient constructs a client for the gul.v2.SessionService service. By default, it
@@ -244,13 +255,34 @@ func NewSessionServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(sessionServiceMethods.ByName("GetSession")),
 			connect.WithClientOptions(opts...),
 		),
+		getDraft: connect.NewClient[v2.GetDraftRequest, v2.GetDraftResponse](
+			httpClient,
+			baseURL+SessionServiceGetDraftProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("GetDraft")),
+			connect.WithClientOptions(opts...),
+		),
+		saveDraft: connect.NewClient[v2.SaveDraftRequest, v2.SaveDraftResponse](
+			httpClient,
+			baseURL+SessionServiceSaveDraftProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("SaveDraft")),
+			connect.WithClientOptions(opts...),
+		),
+		updateSession: connect.NewClient[v2.UpdateSessionRequest, v2.UpdateSessionResponse](
+			httpClient,
+			baseURL+SessionServiceUpdateSessionProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("UpdateSession")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // sessionServiceClient implements SessionServiceClient.
 type sessionServiceClient struct {
-	listSessions *connect.Client[v2.ListSessionsRequest, v2.ListSessionsResponse]
-	getSession   *connect.Client[v2.GetSessionRequest, v2.GetSessionResponse]
+	listSessions  *connect.Client[v2.ListSessionsRequest, v2.ListSessionsResponse]
+	getSession    *connect.Client[v2.GetSessionRequest, v2.GetSessionResponse]
+	getDraft      *connect.Client[v2.GetDraftRequest, v2.GetDraftResponse]
+	saveDraft     *connect.Client[v2.SaveDraftRequest, v2.SaveDraftResponse]
+	updateSession *connect.Client[v2.UpdateSessionRequest, v2.UpdateSessionResponse]
 }
 
 // ListSessions calls gul.v2.SessionService.ListSessions.
@@ -263,10 +295,28 @@ func (c *sessionServiceClient) GetSession(ctx context.Context, req *connect.Requ
 	return c.getSession.CallUnary(ctx, req)
 }
 
+// GetDraft calls gul.v2.SessionService.GetDraft.
+func (c *sessionServiceClient) GetDraft(ctx context.Context, req *connect.Request[v2.GetDraftRequest]) (*connect.Response[v2.GetDraftResponse], error) {
+	return c.getDraft.CallUnary(ctx, req)
+}
+
+// SaveDraft calls gul.v2.SessionService.SaveDraft.
+func (c *sessionServiceClient) SaveDraft(ctx context.Context, req *connect.Request[v2.SaveDraftRequest]) (*connect.Response[v2.SaveDraftResponse], error) {
+	return c.saveDraft.CallUnary(ctx, req)
+}
+
+// UpdateSession calls gul.v2.SessionService.UpdateSession.
+func (c *sessionServiceClient) UpdateSession(ctx context.Context, req *connect.Request[v2.UpdateSessionRequest]) (*connect.Response[v2.UpdateSessionResponse], error) {
+	return c.updateSession.CallUnary(ctx, req)
+}
+
 // SessionServiceHandler is an implementation of the gul.v2.SessionService service.
 type SessionServiceHandler interface {
 	ListSessions(context.Context, *connect.Request[v2.ListSessionsRequest]) (*connect.Response[v2.ListSessionsResponse], error)
 	GetSession(context.Context, *connect.Request[v2.GetSessionRequest]) (*connect.Response[v2.GetSessionResponse], error)
+	GetDraft(context.Context, *connect.Request[v2.GetDraftRequest]) (*connect.Response[v2.GetDraftResponse], error)
+	SaveDraft(context.Context, *connect.Request[v2.SaveDraftRequest]) (*connect.Response[v2.SaveDraftResponse], error)
+	UpdateSession(context.Context, *connect.Request[v2.UpdateSessionRequest]) (*connect.Response[v2.UpdateSessionResponse], error)
 }
 
 // NewSessionServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -288,12 +338,36 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 		connect.WithSchema(sessionServiceMethods.ByName("GetSession")),
 		connect.WithHandlerOptions(opts...),
 	)
+	sessionServiceGetDraftHandler := connect.NewUnaryHandler(
+		SessionServiceGetDraftProcedure,
+		svc.GetDraft,
+		connect.WithSchema(sessionServiceMethods.ByName("GetDraft")),
+		connect.WithHandlerOptions(opts...),
+	)
+	sessionServiceSaveDraftHandler := connect.NewUnaryHandler(
+		SessionServiceSaveDraftProcedure,
+		svc.SaveDraft,
+		connect.WithSchema(sessionServiceMethods.ByName("SaveDraft")),
+		connect.WithHandlerOptions(opts...),
+	)
+	sessionServiceUpdateSessionHandler := connect.NewUnaryHandler(
+		SessionServiceUpdateSessionProcedure,
+		svc.UpdateSession,
+		connect.WithSchema(sessionServiceMethods.ByName("UpdateSession")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/gul.v2.SessionService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case SessionServiceListSessionsProcedure:
 			sessionServiceListSessionsHandler.ServeHTTP(w, r)
 		case SessionServiceGetSessionProcedure:
 			sessionServiceGetSessionHandler.ServeHTTP(w, r)
+		case SessionServiceGetDraftProcedure:
+			sessionServiceGetDraftHandler.ServeHTTP(w, r)
+		case SessionServiceSaveDraftProcedure:
+			sessionServiceSaveDraftHandler.ServeHTTP(w, r)
+		case SessionServiceUpdateSessionProcedure:
+			sessionServiceUpdateSessionHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -309,6 +383,18 @@ func (UnimplementedSessionServiceHandler) ListSessions(context.Context, *connect
 
 func (UnimplementedSessionServiceHandler) GetSession(context.Context, *connect.Request[v2.GetSessionRequest]) (*connect.Response[v2.GetSessionResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.SessionService.GetSession is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) GetDraft(context.Context, *connect.Request[v2.GetDraftRequest]) (*connect.Response[v2.GetDraftResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.SessionService.GetDraft is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) SaveDraft(context.Context, *connect.Request[v2.SaveDraftRequest]) (*connect.Response[v2.SaveDraftResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.SessionService.SaveDraft is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) UpdateSession(context.Context, *connect.Request[v2.UpdateSessionRequest]) (*connect.Response[v2.UpdateSessionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.SessionService.UpdateSession is not implemented"))
 }
 
 // ConversationServiceClient is a client for the gul.v2.ConversationService service.

@@ -142,9 +142,21 @@ func (h *ReadHandler) GetSession(ctx context.Context, r *connect.Request[gulv2.G
 	if err != nil {
 		return nil, readError(err)
 	}
-	for _, a := range activities {
-		if a.Kind == "CommandStarted" || a.Kind == "CommandCompleted" {
-			out.Activity = append(out.Activity, &gulv2.SafeActivity{Cursor: a.Cursor, Kind: a.Kind, SafeCommand: a.Command, ExitStatus: a.ExitStatus, OccurredAt: timestamppb.New(a.At)})
+	for i := len(activities) - 1; i >= 0; i-- {
+		a := activities[i]
+		switch a.Kind {
+		case "CommandStarted", "CommandCompleted", "WorkspaceChanges", "RuntimeErrorOccurred":
+			out.Activity = append(out.Activity, &gulv2.SafeActivity{
+				Cursor:       a.Cursor,
+				Kind:         a.Kind,
+				SafeCommand:  a.Command,
+				ExitStatus:   a.ExitStatus,
+				OccurredAt:   timestamppb.New(a.At),
+				TurnId:       a.TurnID,
+				ChangedPaths: a.Paths,
+				PathCount:    a.PathCount,
+				ErrorCode:    a.Code,
+			})
 		}
 	}
 
@@ -152,6 +164,52 @@ func (h *ReadHandler) GetSession(ctx context.Context, r *connect.Request[gulv2.G
 		out.Cards = append(out.Cards, &gulv2.InteractionCard{InteractionId: c.ID, Kind: c.Kind, ProtectedInput: c.Protected})
 	}
 	return connect.NewResponse(out), nil
+}
+func (h *ReadHandler) GetDraft(ctx context.Context, r *connect.Request[gulv2.GetDraftRequest]) (*connect.Response[gulv2.GetDraftResponse], error) {
+	subject, err := h.access(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if r.Msg.SessionId == "" || len(r.Msg.SessionId) > 256 {
+		return nil, readError(engine.ErrInvalid)
+	}
+	d, err := h.Engine.GetDraft(ctx, subject, r.Msg.SessionId)
+	if err != nil {
+		return nil, readError(err)
+	}
+	return connect.NewResponse(&gulv2.GetDraftResponse{Content: d.Content, Revision: d.Revision}), nil
+}
+func (h *ReadHandler) SaveDraft(ctx context.Context, r *connect.Request[gulv2.SaveDraftRequest]) (*connect.Response[gulv2.SaveDraftResponse], error) {
+	subject, err := h.access(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if r.Msg.SessionId == "" || len(r.Msg.SessionId) > 256 || len(r.Msg.Content) > gulv1.MaximumSubmitTextBytes {
+		return nil, readError(engine.ErrInvalid)
+	}
+	d, err := h.Engine.SaveDraft(ctx, subject, r.Msg.SessionId, r.Msg.ExpectedRevision, r.Msg.Content)
+	if err != nil {
+		return nil, readError(err)
+	}
+	return connect.NewResponse(&gulv2.SaveDraftResponse{Content: d.Content, Revision: d.Revision, Conflict: d.Conflict}), nil
+}
+func (h *ReadHandler) UpdateSession(ctx context.Context, r *connect.Request[gulv2.UpdateSessionRequest]) (*connect.Response[gulv2.UpdateSessionResponse], error) {
+	subject, err := h.access(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if r.Msg.SessionId == "" || len(r.Msg.SessionId) > 256 || (r.Msg.Name == nil && r.Msg.Favorite == nil && r.Msg.Archived == nil) {
+		return nil, readError(engine.ErrInvalid)
+	}
+	s, err := h.Engine.UpdateSession(ctx, subject, r.Msg.SessionId, engine.SessionPatch{
+		Name:     r.Msg.Name,
+		Favorite: r.Msg.Favorite,
+		Archived: r.Msg.Archived,
+	})
+	if err != nil {
+		return nil, readError(err)
+	}
+	return connect.NewResponse(&gulv2.UpdateSessionResponse{Session: summary(s)}), nil
 }
 func (h *ReadHandler) ListConversation(ctx context.Context, r *connect.Request[gulv2.ListConversationRequest]) (*connect.Response[gulv2.ListConversationResponse], error) {
 	subject, err := h.access(ctx)

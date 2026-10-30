@@ -18,6 +18,9 @@ service AuthService {
 service SessionService {
   rpc ListSessions(ListSessionsRequest) returns (ListSessionsResponse);
   rpc GetSession(GetSessionRequest) returns (GetSessionResponse);
+  rpc GetDraft(GetDraftRequest) returns (GetDraftResponse);
+  rpc SaveDraft(SaveDraftRequest) returns (SaveDraftResponse);
+  rpc UpdateSession(UpdateSessionRequest) returns (UpdateSessionResponse);
 }
 service ConversationService {
   rpc ListConversation(ListConversationRequest) returns (ListConversationResponse);
@@ -110,6 +113,36 @@ message SafeActivity {
   repeated string safe_command = 3;
   optional int32 exit_status = 4;
   google.protobuf.Timestamp occurred_at = 5;
+  string turn_id = 6;
+  repeated string changed_paths = 7;
+  uint64 path_count = 8;
+  string error_code = 9;
+}
+message GetDraftRequest {
+  string session_id = 1;
+}
+message GetDraftResponse {
+  string content = 1;
+  uint64 revision = 2;
+}
+message SaveDraftRequest {
+  string session_id = 1;
+  uint64 expected_revision = 2;
+  string content = 3;
+}
+message SaveDraftResponse {
+  string content = 1;
+  uint64 revision = 2;
+  bool conflict = 3;
+}
+message UpdateSessionRequest {
+  string session_id = 1;
+  optional string name = 2;
+  optional bool favorite = 3;
+  optional bool archived = 4;
+}
+message UpdateSessionResponse {
+  SessionSummary session = 1;
 }
 message InteractionCard {
   string interaction_id = 1;
