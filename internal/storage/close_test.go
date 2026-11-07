@@ -397,6 +397,12 @@ func TestExplicitReconcileCanInspectControllerWithUnknownSubmitAttempt(t *testin
 func TestCloseMigrationFromVersionFivePreservesBinding(t *testing.T) {
 	s, filename := openTestStore(t)
 	b := closeBound(t, s)
+	for i := len(v2ActionStatements) - 1; i >= 0; i-- {
+		name := strings.Fields(v2ActionStatements[i])[2]
+		if _, err := s.writer.ExecContext(t.Context(), "DROP TABLE "+name); err != nil {
+			t.Fatal(err)
+		}
+	}
 	for i := len(v2WriteStatements) - 1; i >= 0; i-- {
 		name := strings.Fields(v2WriteStatements[i])[2]
 		if _, err := s.writer.ExecContext(t.Context(), "DROP TABLE "+name); err != nil {
@@ -436,14 +442,28 @@ func TestClosePendingObservationCap(t *testing.T) {
 	s, _ := openTestStore(t)
 	defer s.Close()
 	b := closeBound(t, s)
-	for index := range 257 {
-		a, dispatch, err := s.SessionClose().Begin(t.Context(), b, closeAttempt(fmt.Sprint(index), sessionclose.Recover))
-		if err != nil || !dispatch {
-			t.Fatal(a, dispatch, err)
+	a, dispatch, err := s.SessionClose().Begin(t.Context(), b, closeAttempt("0", sessionclose.Recover))
+	if err != nil || !dispatch {
+		t.Fatal(a, dispatch, err)
+	}
+	a.DispatchFinished = true
+	a.Outcome.Status = sessionclose.OutcomeUnknown
+	if err := s.SessionClose().Save(t.Context(), a); err != nil {
+		t.Fatal(err)
+	}
+	// Historical stores may contain more unknown recoveries than current
+	// admission permits. Seed those retained rows without weakening admission.
+	for index := 1; index < 257; index++ {
+		id := "historical-" + fmt.Sprint(index)
+		for _, statement := range []string{
+			`INSERT INTO provider_operation_attempts SELECT ?,subject_id,operation_kind,request_sha256,replay_key,replay_available,controller_references,state,created_at FROM provider_operation_attempts WHERE operation_id=?`,
+			`INSERT INTO mutation_attempt_details SELECT ?,target_ref,deadline_at,reconciliation_route,outcome_ref FROM mutation_attempt_details WHERE operation_id=?`,
+		} {
+			if _, err := s.writer.Exec(statement, id, a.ID); err != nil {
+				t.Fatal(err)
+			}
 		}
-		a.DispatchFinished = true
-		a.Outcome.Status = sessionclose.OutcomeUnknown
-		if err := s.SessionClose().Save(t.Context(), a); err != nil {
+		if _, err := s.writer.Exec(`INSERT INTO session_close_attempts SELECT ?,subject_id,session_id,?,request_sha256,operation_kind,interrupt,created_at,dispatch_finished,outcome_status,operation_ref,code,next_action FROM session_close_attempts WHERE attempt_id=?`, id, id, a.ID); err != nil {
 			t.Fatal(err)
 		}
 		if index == 255 {

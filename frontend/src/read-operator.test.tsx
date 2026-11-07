@@ -1,0 +1,77 @@
+import {expect, test} from "bun:test";
+import {Code, ConnectError} from "@connectrpc/connect";
+import {ActionClass, DomainErrorSchema, ErrorCode} from "../../api/generated/ts/gul/v1/gul_pb";
+import {create, toBinary} from "@bufbuild/protobuf";
+import {QueryClient, QueryClientProvider} from "@tanstack/react-query";
+import {renderToStaticMarkup} from "react-dom/server";
+import {AttemptStatus, InteractionAttemptSchema, InteractionDecision, InteractionKind, InteractionState, OperatorCardSchema} from "../../api/generated/ts/gul/v2/gul_pb";
+import {OperatorCardView, validateOperatorCard, isInteractionInputRejected} from "./read-operator";
+import type {ReadClients} from "./read-clients";
+
+const states: [InteractionState, string][] = [
+  [InteractionState.UNSPECIFIED, "상태를 확인해 주세요"],
+  [InteractionState.PENDING, "응답 대기"], [InteractionState.APPROVED, "승인했습니다"],
+  [InteractionState.DENIED, "거절했습니다"], [InteractionState.ANSWERED, "답변했습니다"],
+  [InteractionState.EXPIRED, "응답 기한이 지났습니다"], [InteractionState.CANCELLED, "취소했습니다"],
+  [InteractionState.PROVIDER_FAILED, "제공자가 응답을 처리하지 못했습니다"],
+  [InteractionState.RESOLVED_ELSEWHERE, "다른 화면에서 처리됐습니다"],
+  [InteractionState.ACKNOWLEDGED, "응답이 접수됐습니다"],
+  [InteractionState.STALE, "변경된 요청입니다. 현재 상태를 확인해 주세요"],
+  [InteractionState.UNSUPPORTED, "이 요청은 여기서 처리할 수 없습니다. 로컬 런타임에서 확인해 주세요"],
+];
+for (const [state, copy] of states) test("v2 operator card renders and fences state " + state, () => {
+  const card = create(OperatorCardSchema, {
+    interactionId: "a".repeat(64), kind: InteractionKind.COMMAND, state, supported: state === InteractionState.PENDING,
+    interactionRevision: 1n, runRevision: 1n, threadGeneration: 1n, turnRef: "b".repeat(64),
+    maximumResponseBytes: 65536, decisions: [InteractionDecision.ACCEPT_ONCE],
+    detail: {case: "command", value: {title: "Command", message: "Review", reason: "", relativeWorkingDirectory: ".", command: ["git", "status"]}},
+  });
+  const query = new QueryClient({defaultOptions: {queries: {retry: false, staleTime: Infinity}}});
+  query.setQueryData(["operator-card", "session", card.interactionId], validateOperatorCard(card));
+  let calls = 0;
+  const clients = {operator: {getInteraction: () => {calls++; throw Error("unexpected SSR request");}}} as unknown as ReadClients;
+  const html = renderToStaticMarkup(<QueryClientProvider client={query}><OperatorCardView clients={clients} sessionId="session" interactionId={card.interactionId} attempt={undefined} allowed changed={() => {}} /></QueryClientProvider>);
+  expect(html).toContain(copy);
+  expect(html).toContain("git status");
+  expect(/<button[^>]*disabled/.test(html)).toBe(state !== InteractionState.PENDING);
+  expect(calls).toBe(0);
+  query.clear();
+});
+test("v2 actionable card rejects unknown state, kind and decision before rendering controls", () => {
+  for (const fields of [{state: 999}, {kind: 999}, {decisions: [999]}]) {
+    const card = create(OperatorCardSchema, {interactionId: "a".repeat(64), kind: InteractionKind.UNSUPPORTED, state: InteractionState.UNSUPPORTED, ...fields});
+    expect(() => validateOperatorCard(card)).toThrow();
+  }
+});
+
+test("interaction correction requires the typed pre-dispatch validation class", () => {
+  const invalid = new ConnectError("invalid", Code.InvalidArgument);
+  invalid.details.push({type: DomainErrorSchema.typeName, value: toBinary(DomainErrorSchema, create(DomainErrorSchema, {code: ErrorCode.INVALID_REQUEST, action: ActionClass.FIX_REQUEST}))});
+  expect(isInteractionInputRejected(invalid)).toBe(true);
+  expect(isInteractionInputRejected(new ConnectError("invalid", Code.InvalidArgument))).toBe(false);
+  expect(isInteractionInputRejected(new Error("HTTP 400"))).toBe(false);
+  const unavailable = new ConnectError("unavailable", Code.Unavailable);
+  unavailable.details = invalid.details;
+  expect(isInteractionInputRejected(unavailable)).toBe(false);
+  const conflict = new ConnectError("conflict", Code.FailedPrecondition);
+  conflict.details.push({type: DomainErrorSchema.typeName, value: toBinary(DomainErrorSchema, create(DomainErrorSchema, {code: ErrorCode.RUN_STATE_CONFLICT, action: ActionClass.REFRESH_SNAPSHOT}))});
+  expect(isInteractionInputRejected(conflict)).toBe(false);
+});
+
+for (const status of [AttemptStatus.ACCEPTED, AttemptStatus.REJECTED]) test("cached pending card respects known attempt " + status, () => {
+  const card = create(OperatorCardSchema, {
+    interactionId: "a".repeat(64), kind: InteractionKind.COMMAND, state: InteractionState.PENDING, supported: true,
+    interactionRevision: 1n, runRevision: 1n, threadGeneration: 1n, turnRef: "b".repeat(64),
+    maximumResponseBytes: 65536, decisions: [InteractionDecision.ACCEPT_ONCE],
+    detail: {case: "command", value: {title: "Command", command: ["git", "status"]}},
+  });
+  const attempt = create(InteractionAttemptSchema, {attemptId: "known", interactionId: card.interactionId, status, resolution: status === AttemptStatus.ACCEPTED ? InteractionState.ACKNOWLEDGED : InteractionState.UNSPECIFIED});
+  const query = new QueryClient({defaultOptions: {queries: {retry: false, staleTime: Infinity}}});
+  query.setQueryData(["operator-card", "session", card.interactionId], card);
+  const clients = {operator: {getInteraction: () => {throw Error("unexpected SSR request");}}} as unknown as ReadClients;
+  const html = renderToStaticMarkup(<QueryClientProvider client={query}><OperatorCardView clients={clients} sessionId="session" interactionId={card.interactionId} attempt={attempt} allowed changed={() => {}} /></QueryClientProvider>);
+  expect(html).toContain(status === AttemptStatus.ACCEPTED ? "응답이 접수됐습니다" : "응답 대기");
+  expect(/<button[^>]*disabled/.test(html)).toBe(status === AttemptStatus.ACCEPTED);
+  expect(/<fieldset[^>]*disabled/.test(html)).toBe(status === AttemptStatus.ACCEPTED);
+  query.clear();
+});

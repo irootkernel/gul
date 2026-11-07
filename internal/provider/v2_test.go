@@ -185,3 +185,117 @@ func TestV2OriginalChecksCompleteChunksAndReportsMissingSource(t *testing.T) {
 		})
 	}
 }
+
+type v2WriterPort struct {
+	PublicV2Port
+	writer *pb.WriterState
+	err    error
+}
+
+func (p *v2WriterPort) GetWorkspaceWriterStatus(_ context.Context, r *pb.GetWorkspaceWriterStatusRequest) (*pb.GetWorkspaceWriterStatusResponse, error) {
+	if p.err != nil {
+		return nil, p.err
+	}
+	if r.GetWorkspace().GetAbsolutePath() == "" || r.GetWorkspace().GetExpectedWorkspaceId() == "" {
+		return nil, ErrInvalid
+	}
+	return &pb.GetWorkspaceWriterStatusResponse{Writer: p.writer}, nil
+}
+
+func TestV2WriterStatusAndResolveOperationRef(t *testing.T) {
+	if len(RequiredT2MethodsV2()) != len(RequiredT1MethodsV2())+len(RequiredOperatorMethodsV2()) {
+		t.Fatal("unexpected RequiredT2MethodsV2 count")
+	}
+	opRef := ResolveInteractionOperationRef("sha256:abc", "ws-1", "run-1", "key-1", 3)
+	if opRef.GetOperationKind() != pb.OperationKind_OPERATION_KIND_RESOLVE_INTERACTION ||
+		opRef.GetIdempotencyKey() != "key-1" ||
+		opRef.GetCallerScope().GetRunId() != "run-1" ||
+		opRef.GetCallerScope().GetWorkspaceId() != "ws-1" ||
+		opRef.GetCallerScope().GetControllerGeneration() != 3 {
+		t.Fatal("unexpected ResolveInteractionOperationRef", opRef)
+	}
+	owner := "run"
+	validWriter := &pb.WriterState{
+		WorkspaceId:        "workspace",
+		AuthorityState:     pb.WriterAuthorityState_WRITER_AUTHORITY_STATE_ACTIVE,
+		OwnerRunId:         &owner,
+		WriterGeneration:   2,
+		EffectiveAccess:    pb.EffectiveAccess_EFFECTIVE_ACCESS_WRITE,
+		PolicyVerification: pb.PolicyVerification_POLICY_VERIFICATION_VERIFIED,
+		StateRevision:      5,
+		Stamp: &pb.ProjectionStamp{
+			CapturedHeadCursor:       "4",
+			RunStateRevision:         4,
+			WriterStateRevision:      5,
+			InteractionStateRevision: 1,
+		},
+	}
+	a, err := NewV2(&v2WriterPort{writer: validWriter}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ws, err := a.WriterStatus(t.Context(), eventBinding())
+	if err != nil || ws.WorkspaceID != "workspace" || ws.OwnerRunID != "run" || ws.StateRevision != 5 || !ws.PolicyVerified {
+		t.Fatal("valid WriterStatus rejected", ws, err)
+	}
+	badRev := proto.Clone(validWriter).(*pb.WriterState)
+	badRev.StateRevision = 99
+	aBad, _ := NewV2(&v2WriterPort{writer: badRev}, nil)
+	if _, err := aBad.WriterStatus(t.Context(), eventBinding()); !errors.Is(err, ErrInvalid) {
+		t.Fatal("mismatched writer stamp revision admitted", err)
+	}
+
+	// Fixed-H3 src/gateway_projection_v2.rs:622-663 ownerless_writer_state shape:
+	// authority NONE, owner_run_id None, effective_access UNKNOWN, policy UNVERIFIED,
+	// empty captured_head_cursor, run_state_revision 0, interaction_state_revision 0,
+	// independent writer_state_revision == authority_revision.
+	for _, writerRev := range []uint64{0, 7} {
+		ownerless := &pb.WriterState{
+			WorkspaceId:        "workspace",
+			AuthorityState:     pb.WriterAuthorityState_WRITER_AUTHORITY_STATE_NONE,
+			WriterGeneration:   writerRev,
+			EffectiveAccess:    pb.EffectiveAccess_EFFECTIVE_ACCESS_UNKNOWN,
+			PolicyVerification: pb.PolicyVerification_POLICY_VERIFICATION_UNVERIFIED,
+			StateRevision:      writerRev,
+			Stamp: &pb.ProjectionStamp{
+				CapturedHeadCursor:       "",
+				RunStateRevision:         0,
+				WriterStateRevision:      writerRev,
+				InteractionStateRevision: 0,
+			},
+		}
+		aOwnerless, err := NewV2(&v2WriterPort{writer: ownerless}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := aOwnerless.WriterStatus(t.Context(), eventBinding())
+		if err != nil || got.WorkspaceID != "workspace" || got.OwnerRunID != "" ||
+			got.AuthorityState != pb.WriterAuthorityState_WRITER_AUTHORITY_STATE_NONE.String() ||
+			got.EffectiveAccess != pb.EffectiveAccess_EFFECTIVE_ACCESS_UNKNOWN.String() ||
+			got.PolicyVerified || got.StateRevision != writerRev || got.Stamp.Writer != writerRev ||
+			got.Stamp.Run != 0 || got.Stamp.Head != "" {
+			t.Fatalf("H3 ownerless writer state rejected or invented authority (rev=%d): %+v err=%v", writerRev, got, err)
+		}
+	}
+
+	// Malformed ownerless shapes and malformed owned shapes must still refuse.
+	ownerlessWithOwner := &pb.WriterState{
+		WorkspaceId:        "workspace",
+		AuthorityState:     pb.WriterAuthorityState_WRITER_AUTHORITY_STATE_NONE,
+		OwnerRunId:         &owner,
+		EffectiveAccess:    pb.EffectiveAccess_EFFECTIVE_ACCESS_UNKNOWN,
+		PolicyVerification: pb.PolicyVerification_POLICY_VERIFICATION_UNVERIFIED,
+		StateRevision:      2,
+		Stamp:              &pb.ProjectionStamp{WriterStateRevision: 2},
+	}
+	aBadOwnerless, _ := NewV2(&v2WriterPort{writer: ownerlessWithOwner}, nil)
+	if _, err := aBadOwnerless.WriterStatus(t.Context(), eventBinding()); !errors.Is(err, ErrInvalid) {
+		t.Fatal("ownerless writer state with owner_run_id admitted", err)
+	}
+	activeWithoutOwner := proto.Clone(validWriter).(*pb.WriterState)
+	activeWithoutOwner.OwnerRunId = nil
+	aBadActive, _ := NewV2(&v2WriterPort{writer: activeWithoutOwner}, nil)
+	if _, err := aBadActive.WriterStatus(t.Context(), eventBinding()); !errors.Is(err, ErrInvalid) {
+		t.Fatal("active writer state without owner_run_id admitted", err)
+	}
+}

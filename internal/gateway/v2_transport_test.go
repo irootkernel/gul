@@ -32,14 +32,99 @@ func (s *transportV2Runtime) GetCapabilities(_ context.Context, q *connect.Reque
 	if s.bad.Load() {
 		version = 99
 	}
-	return connect.NewResponse(&pb.GetCapabilitiesResponse{Context: &pb.ResponseContext{ProtocolVersion: version, ServerInstanceId: "v2-fixture-server"}, DolgoraeVersion: "0.1.4", DescriptorSha256: provider.H1Descriptor, SupportedMethods: provider.RequiredT1MethodsV2(), Features: &pb.RuntimeFeatureCapabilities{}}), nil
+	return connect.NewResponse(&pb.GetCapabilitiesResponse{Context: &pb.ResponseContext{ProtocolVersion: version, ServerInstanceId: "v2-fixture-server"}, DolgoraeVersion: "0.1.4", DescriptorSha256: provider.H1Descriptor, SupportedMethods: provider.RequiredT2MethodsV2(), Features: &pb.RuntimeFeatureCapabilities{}}), nil
+}
+
+type transportV2Interaction struct {
+	rpc.UnimplementedInteractionServiceHandler
+	t        *testing.T
+	gets     atomic.Int32
+	resolves atomic.Int32
+}
+
+func (s *transportV2Interaction) GetControllerInteraction(_ context.Context, q *connect.Request[pb.GetControllerInteractionRequest]) (*connect.Response[pb.GetControllerInteractionResponse], error) {
+	s.gets.Add(1)
+	if q.Msg.GetContext().GetProtocolVersion() != 2 || q.Msg.GetContext().GetClientRequestId() == "" || q.Msg.GetController().GetExpectedControllerId() == "" {
+		s.t.Error("invalid GetControllerInteraction request context or controller")
+	}
+	return connect.NewResponse(&pb.GetControllerInteractionResponse{
+		Context: &pb.ResponseContext{ProtocolVersion: 2, ServerInstanceId: "v2-fixture-server"},
+	}), nil
+}
+
+func (s *transportV2Interaction) ResolveInteraction(_ context.Context, q *connect.Request[pb.ResolveInteractionRequest]) (*connect.Response[pb.ResolveInteractionResponse], error) {
+	s.resolves.Add(1)
+	if q.Msg.GetContext().GetProtocolVersion() != 2 || q.Msg.GetContext().GetClientRequestId() == "" || q.Msg.GetAnswer().GetProtectedInput() != nil {
+		s.t.Error("invalid ResolveInteraction request context or forbidden protected_input ref")
+	}
+	return nil, connect.NewError(connect.CodeUnavailable, errors.New("lost interaction mutation response"))
+}
+
+type transportV2Writer struct {
+	rpc.UnimplementedWriterServiceHandler
+	t    *testing.T
+	gets atomic.Int32
+}
+
+func (s *transportV2Writer) GetWorkspaceWriterStatus(_ context.Context, q *connect.Request[pb.GetWorkspaceWriterStatusRequest]) (*connect.Response[pb.GetWorkspaceWriterStatusResponse], error) {
+	s.gets.Add(1)
+	if q.Msg.GetContext().GetProtocolVersion() != 2 || q.Msg.GetContext().GetClientRequestId() == "" {
+		s.t.Error("invalid GetWorkspaceWriterStatus request context")
+	}
+	server := "v2-fixture-server"
+	if q.Msg.GetWorkspace().GetExpectedWorkspaceId() == "changed-server" {
+		server = "different-server"
+	}
+	ctx := &pb.ResponseContext{ProtocolVersion: 2, ServerInstanceId: server}
+	if q.Msg.GetWorkspace().GetExpectedWorkspaceId() == "missing-context" {
+		ctx = nil
+	}
+	if q.Msg.GetWorkspace().GetExpectedWorkspaceId() == "ownerless" {
+		return connect.NewResponse(&pb.GetWorkspaceWriterStatusResponse{
+			Writer: &pb.WriterState{
+				Context:            ctx,
+				WorkspaceId:        "ownerless",
+				AuthorityState:     pb.WriterAuthorityState_WRITER_AUTHORITY_STATE_NONE,
+				EffectiveAccess:    pb.EffectiveAccess_EFFECTIVE_ACCESS_UNKNOWN,
+				PolicyVerification: pb.PolicyVerification_POLICY_VERIFICATION_UNVERIFIED,
+				StateRevision:      4,
+				Stamp: &pb.ProjectionStamp{
+					CapturedHeadCursor:       "",
+					RunStateRevision:         0,
+					WriterStateRevision:      4,
+					InteractionStateRevision: 0,
+				},
+			},
+		}), nil
+	}
+	owner := "run-1"
+	return connect.NewResponse(&pb.GetWorkspaceWriterStatusResponse{
+		Writer: &pb.WriterState{
+			Context:          ctx,
+			WorkspaceId:      q.Msg.GetWorkspace().GetExpectedWorkspaceId(),
+			AuthorityState:   pb.WriterAuthorityState_WRITER_AUTHORITY_STATE_ACTIVE,
+			OwnerRunId:       &owner,
+			WriterGeneration: 1,
+			StateRevision:    3,
+			Stamp: &pb.ProjectionStamp{
+				CapturedHeadCursor:       "2",
+				RunStateRevision:         2,
+				WriterStateRevision:      3,
+				InteractionStateRevision: 1,
+			},
+		},
+	}), nil
 }
 
 type transportV2Run struct {
 	rpc.UnimplementedRunServiceHandler
-	t       *testing.T
-	submits atomic.Int32
-	gets    atomic.Int32
+	t          *testing.T
+	submits    atomic.Int32
+	gets       atomic.Int32
+	interrupts atomic.Int32
+	closes     atomic.Int32
+	recovers   atomic.Int32
+	reconciles atomic.Int32
 }
 
 func (s *transportV2Run) GetRun(_ context.Context, q *connect.Request[pb.GetRunRequest]) (*connect.Response[pb.GetRunResponse], error) {
@@ -64,6 +149,34 @@ func (s *transportV2Run) SubmitTurn(_ context.Context, q *connect.Request[pb.Sub
 	}
 	return nil, connect.NewError(connect.CodeUnavailable, errors.New("lost mutation response"))
 }
+func (s *transportV2Run) InterruptTurn(_ context.Context, q *connect.Request[pb.InterruptTurnRequest]) (*connect.Response[pb.RunMutationResponse], error) {
+	s.interrupts.Add(1)
+	if q.Msg.GetContext().GetProtocolVersion() != 2 || q.Msg.GetContext().GetClientRequestId() == "" {
+		s.t.Error("invalid InterruptTurn context")
+	}
+	return nil, connect.NewError(connect.CodeUnavailable, errors.New("lost interrupt response"))
+}
+func (s *transportV2Run) CloseRun(_ context.Context, q *connect.Request[pb.CloseRunRequest]) (*connect.Response[pb.RunMutationResponse], error) {
+	s.closes.Add(1)
+	if q.Msg.GetContext().GetProtocolVersion() != 2 || q.Msg.GetContext().GetClientRequestId() == "" {
+		s.t.Error("invalid CloseRun context")
+	}
+	return nil, connect.NewError(connect.CodeUnavailable, errors.New("lost close response"))
+}
+func (s *transportV2Run) RecoverRun(_ context.Context, q *connect.Request[pb.RecoverRunRequest]) (*connect.Response[pb.RunMutationResponse], error) {
+	s.recovers.Add(1)
+	if q.Msg.GetContext().GetProtocolVersion() != 2 || q.Msg.GetContext().GetClientRequestId() == "" {
+		s.t.Error("invalid RecoverRun context")
+	}
+	return nil, connect.NewError(connect.CodeUnavailable, errors.New("lost recover response"))
+}
+func (s *transportV2Run) ReconcileRun(_ context.Context, q *connect.Request[pb.ReconcileRunRequest]) (*connect.Response[pb.RunMutationResponse], error) {
+	s.reconciles.Add(1)
+	if q.Msg.GetContext().GetProtocolVersion() != 2 || q.Msg.GetContext().GetClientRequestId() == "" {
+		s.t.Error("invalid ReconcileRun context")
+	}
+	return nil, connect.NewError(connect.CodeUnavailable, errors.New("lost reconcile response"))
+}
 
 func TestV2ProductionTransportNegotiationContextCarrierAndNoReplay(t *testing.T) {
 	root, err := os.MkdirTemp("/tmp", "gul-v2-rpc-")
@@ -86,9 +199,13 @@ func TestV2ProductionTransportNegotiationContextCarrierAndNoReplay(t *testing.T)
 	}
 	runtime := &transportV2Runtime{t: t}
 	run := &transportV2Run{t: t}
+	interaction := &transportV2Interaction{t: t}
+	writer := &transportV2Writer{t: t}
 	mux := http.NewServeMux()
 	mux.Handle(rpc.NewRuntimeServiceHandler(runtime))
 	mux.Handle(rpc.NewRunServiceHandler(run))
+	mux.Handle(rpc.NewInteractionServiceHandler(interaction))
+	mux.Handle(rpc.NewWriterServiceHandler(writer))
 	protocols := new(http.Protocols)
 	protocols.SetUnencryptedHTTP2(true)
 	server := &http.Server{Handler: mux, Protocols: protocols}
@@ -158,5 +275,64 @@ func TestV2ProductionTransportNegotiationContextCarrierAndNoReplay(t *testing.T)
 	_, err = g.V2().SubmitTurn(canceled, q)
 	if !errors.Is(err, context.Canceled) || run.submits.Load() != 1 {
 		t.Fatal("canceled mutation dispatched", err)
+	}
+
+	ctrl := &pb.ControllerCarrierRef{AbsoluteFilePath: "/private/controller-fixture", ExpectedControllerId: "controller", ExpectedControllerGeneration: 7}
+	c.validateCarrier = func(_ context.Context, method string, ref *v1.ControllerCarrierRef, _ *v1.StartRunRequest) error {
+		validations.Add(1)
+		if ref.GetExpectedControllerId() != "controller" || ref.GetExpectedControllerGeneration() != 7 {
+			t.Errorf("carrier mismatch on %s", method)
+		}
+		return nil
+	}
+	if _, err := g.V2().GetControllerInteraction(t.Context(), &pb.GetControllerInteractionRequest{
+		Run:           &pb.RunRef{RunId: "run-1"},
+		Controller:    ctrl,
+		InteractionId: "ix-1",
+	}); err != nil || interaction.gets.Load() != 1 {
+		t.Fatal("GetControllerInteraction failed", err)
+	}
+	if _, err := g.V2().ResolveInteraction(t.Context(), &pb.ResolveInteractionRequest{
+		Run:            &pb.RunRef{RunId: "run-1"},
+		Controller:     ctrl,
+		InteractionId:  "ix-1",
+		IdempotencyKey: "k-1",
+		Answer:         &pb.InteractionAnswer{ProtectedInput: &pb.ProtectedInputRef{AbsoluteFilePath: "/tmp/forbidden"}},
+	}); !errors.Is(err, recovery.ErrIncompatible) || interaction.resolves.Load() != 0 {
+		t.Fatal("ProtectedInputRef was not rejected before transport", err)
+	}
+	if _, err := g.V2().ResolveInteraction(t.Context(), &pb.ResolveInteractionRequest{
+		Run:            &pb.RunRef{RunId: "run-1"},
+		Controller:     ctrl,
+		InteractionId:  "ix-1",
+		IdempotencyKey: "k-1",
+		Answer:         &pb.InteractionAnswer{Decision: pb.InteractionDecision_INTERACTION_DECISION_ACCEPT_ONCE},
+	}); connect.CodeOf(err) != connect.CodeUnavailable || interaction.resolves.Load() != 1 {
+		t.Fatal("ResolveInteraction replayed or failed unexpectedly", err)
+	}
+	if _, err := g.V2().InterruptTurn(t.Context(), &pb.InterruptTurnRequest{Run: &pb.RunRef{RunId: "run-1"}, Controller: ctrl, ExpectedStateRevision: 2}); connect.CodeOf(err) != connect.CodeUnavailable || run.interrupts.Load() != 1 {
+		t.Fatal("InterruptTurn replayed or failed unexpectedly", err)
+	}
+	if _, err := g.V2().CloseRun(t.Context(), &pb.CloseRunRequest{Run: &pb.RunRef{RunId: "run-1"}, Controller: ctrl, ExpectedStateRevision: 2}); connect.CodeOf(err) != connect.CodeUnavailable || run.closes.Load() != 1 {
+		t.Fatal("CloseRun replayed or failed unexpectedly", err)
+	}
+	if _, err := g.V2().RecoverRun(t.Context(), &pb.RecoverRunRequest{Run: &pb.RunRef{RunId: "run-1"}, Controller: ctrl, ExpectedStateRevision: 2}); connect.CodeOf(err) != connect.CodeUnavailable || run.recovers.Load() != 1 {
+		t.Fatal("RecoverRun replayed or failed unexpectedly", err)
+	}
+	if _, err := g.V2().ReconcileRun(t.Context(), &pb.ReconcileRunRequest{Run: &pb.RunRef{RunId: "run-1"}, Controller: ctrl, ExpectedStateRevision: 2}); connect.CodeOf(err) != connect.CodeUnavailable || run.reconciles.Load() != 1 {
+		t.Fatal("ReconcileRun replayed or failed unexpectedly", err)
+	}
+	for _, wsID := range []string{"normal", "ownerless", "changed-server", "missing-context"} {
+		resp, err := g.V2().GetWorkspaceWriterStatus(t.Context(), &pb.GetWorkspaceWriterStatusRequest{
+			Workspace: &pb.WorkspaceRef{AbsolutePath: root, ExpectedWorkspaceId: wsID},
+		})
+		if ((wsID == "normal" || wsID == "ownerless") && err != nil) || (wsID != "normal" && wsID != "ownerless" && !errors.Is(err, recovery.ErrIncompatible)) {
+			t.Fatal("GetWorkspaceWriterStatus response context validation failed", wsID, err)
+		}
+		if wsID == "normal" || wsID == "ownerless" {
+			if _, err := provider.ValidateWriterStateV2(resp.GetWriter(), wsID); err != nil {
+				t.Fatal("ValidateWriterStateV2 failed on transport fixture", wsID, err)
+			}
+		}
 	}
 }

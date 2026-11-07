@@ -779,10 +779,11 @@ WHERE b.subject_id=? AND b.session_id=?`, s.SubjectID, s.SessionID).Scan(&bindRu
 	if err = tx.QueryRowContext(ctx, `SELECT
 (SELECT COUNT(*) FROM session_submit_locks WHERE subject_id=? AND session_id=?) +
 (SELECT COUNT(*) FROM submit_attempts WHERE subject_id=? AND session_id=? AND state IN ('pending','unknown')) +
-(SELECT COUNT(*) FROM session_close_attempts WHERE subject_id=? AND session_id=? AND (dispatch_finished=0 OR outcome_status IN ('settling','recovery_required','outcome_unknown'))) +
+(SELECT COUNT(*) FROM session_close_attempts WHERE subject_id=? AND session_id=? AND (dispatch_finished=0 OR outcome_status IN ('in_progress','recovery_required','outcome_unknown'))) +
 (SELECT COUNT(*) FROM provider_operation_attempts a WHERE a.subject_id=? AND a.state IN ('pending','outcome_unknown') AND (
 	EXISTS (SELECT 1 FROM mutation_attempt_details m WHERE m.operation_id=a.operation_id AND (m.target_ref=? OR m.target_ref=?))
 	OR NOT json_valid(a.controller_references)
+	OR json_array_length(CASE WHEN json_valid(a.controller_references) THEN a.controller_references ELSE '[]' END)=0
 	OR EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(a.controller_references) THEN a.controller_references ELSE '[]' END) j
 		WHERE json_extract(j.value,'$.ExpectedControllerID')=? OR json_extract(j.value,'$.BindingID')=?)
 ))`,

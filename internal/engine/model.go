@@ -153,3 +153,65 @@ type SubmitAttempt struct {
 	CreatedAt                  time.Time
 	UpdatedAt                  time.Time
 }
+
+type QuestionAnswerInput struct {
+	QuestionID string
+	Answers    []string
+}
+
+type ResolveInteractionInput struct {
+	ClientAttemptID             string
+	InteractionID               string
+	ExpectedInteractionRevision uint64
+	ExpectedRunRevision         uint64
+	ExpectedTurnID              string
+	ExpectedThreadGeneration    uint64
+	Decision                    string
+	Answers                     []QuestionAnswerInput
+	GrantedPermissions          []string
+}
+
+type InteractionAttempt struct {
+	AttemptID              string
+	ClientAttemptID        string
+	SubjectID              string
+	SessionID              string
+	WorkspaceID            string
+	ProviderWorkspaceID    string
+	RunID                  string
+	InteractionID          string
+	InteractionKind        string
+	State                  string
+	Substate               string
+	HadUnknown             bool
+	IdempotencyKey         string
+	CredentialID           string
+	ControllerID           string
+	ControllerGen          uint64
+	PrincipalRef           string
+	ExpectedInteractionRev uint64
+	ExpectedRunRev         uint64
+	ExpectedTurnID         string
+	ExpectedThreadGen      uint64
+	ContainsProtectedInput bool
+	RetryUsed              bool
+	LookupProof            string
+	ReceiptID              string
+	ResolvedInteractionRev uint64
+	ResolutionReason       string
+	RefusalCode            string
+	RefusalAction          string
+	HolderRunID            string
+	HolderProfile          string
+	MemoryAnswerAvailable  bool
+	RetryAllowed           bool
+	ReentryRequired        bool
+	DismissAllowed         bool
+	CreatedAt              time.Time
+	UpdatedAt              time.Time
+}
+
+type ResolveInteractionResult struct {
+	Attempt InteractionAttempt
+	Card    provider.CardDetail
+}

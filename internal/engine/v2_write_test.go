@@ -177,6 +177,27 @@ func (s *stubV2Port) ListRunTimelineItems(context.Context, *publicv2.ListRunTime
 func (s *stubV2Port) ListPendingInteractions(context.Context, *publicv2.ListPendingInteractionsRequest) (*publicv2.ListPendingInteractionsResponse, error) {
 	return nil, errors.New("unimplemented")
 }
+func (s *stubV2Port) GetControllerInteraction(context.Context, *publicv2.GetControllerInteractionRequest) (*publicv2.GetControllerInteractionResponse, error) {
+	return nil, errors.New("unimplemented")
+}
+func (s *stubV2Port) ResolveInteraction(context.Context, *publicv2.ResolveInteractionRequest) (*publicv2.ResolveInteractionResponse, error) {
+	return nil, errors.New("unimplemented")
+}
+func (s *stubV2Port) InterruptTurn(context.Context, *publicv2.InterruptTurnRequest) (*publicv2.RunMutationResponse, error) {
+	return nil, errors.New("unimplemented")
+}
+func (s *stubV2Port) CloseRun(context.Context, *publicv2.CloseRunRequest) (*publicv2.RunMutationResponse, error) {
+	return nil, errors.New("unimplemented")
+}
+func (s *stubV2Port) RecoverRun(context.Context, *publicv2.RecoverRunRequest) (*publicv2.RunMutationResponse, error) {
+	return nil, errors.New("unimplemented")
+}
+func (s *stubV2Port) ReconcileRun(context.Context, *publicv2.ReconcileRunRequest) (*publicv2.RunMutationResponse, error) {
+	return nil, errors.New("unimplemented")
+}
+func (s *stubV2Port) GetWorkspaceWriterStatus(context.Context, *publicv2.GetWorkspaceWriterStatusRequest) (*publicv2.GetWorkspaceWriterStatusResponse, error) {
+	return nil, errors.New("unimplemented")
+}
 func (s *stubV2Port) GetOrchestratedSession(context.Context, *publicv2.GetOrchestratedSessionRequest) (*publicv2.GetOrchestratedSessionResponse, error) {
 	return nil, errors.New("unimplemented")
 }

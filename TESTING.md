@@ -404,7 +404,8 @@ Gate B or live provider, account, device or release qualification:
 - `go test -race -run TestV2UpgradeRestores ./internal/storage` uses the actual
   v12 golden database and its applied v13 schema. It invokes the existing backup
   and Gul-only restore CLI on synthetic private roots, then upgrades the restored
-  copy to schema 15. It compares old table SQL/digests, accepted Run and resolved
+  copy to schema 15 at T1 acceptance. The maintained T2 campaign also includes
+  v15 and upgrades to schema 16. It compares old table SQL/digests, accepted Run and resolved
   operation identities, unresolved attempts, drafts, runtime/workspace/carrier
   bindings and legacy attachment bytes. Original databases, backups and
   synthetic carrier files remain unchanged. This is not the later provider-pair
@@ -446,6 +447,75 @@ Epic contribution required correction; affected product confirmations and the
 Coordinator's procedural checks resolved the current T1 gaps. The Coordinator
 accepted this member under Master's delegation. Focused evidence remains usable
 only while its inputs and coverage apply; later native qualification is separate.
+
+### E16-T2 source/fixture completion checks
+
+The Coordinator accepted T2 after independent correction confirmations and the
+required source/fixture checks. No live provider, account, device or
+installed-host run is implied.
+
+- `go test -race ./internal/provider ./internal/gateway ./internal/composition ./internal/storage ./internal/engine ./internal/delivery/api`
+  passed for the assembled core candidate. Later affected changes receive
+  focused checks and the final serial facade before result freeze.
+- `TestV2Interaction*` checks typed schemas and bounds, current authority
+  fences, original-key admission/recovery, restart without ordinary answer
+  material, protected explicit reentry, SQLite/backup canary absence, duplicate
+  handling and preservation of the current draft. A known receipt resolves an
+  Interaction attempt and does not prove the final Run result. New cases keep
+  defensive failed/expired/cancelled outcomes distinct from neutral acceptance.
+  Fixed-H3 accepted receipts with unknown current outcome release only their
+  answer lock, allowing a second Interaction in the same nonterminal Turn.
+  Contradictory absence, changed receipts and lookup failure cannot undo known
+  acceptance or authorize retry or protected reentry. Receipt subjects from a
+  different captured Turn are rejected. Pre-dispatch answer validation creates
+  no attempt; post-dispatch storage errors never become correctable validation.
+  The browser checks blank-answer correction and preserves the uncertainty lock
+  for untyped transport failures. A held card refetch verifies that a known
+  accepted answer is acknowledged and disabled immediately, while a different
+  Interaction remains available. A definitive refusal remains correctable.
+- `TestV2Tokenless*` checks confirmation and active/unverified consent,
+  wrong-build refusal, unknown owned tasks, one Stop/Close/named recovery call,
+  restart observation, matching close correlation, and whole-aggregate terminal
+  evidence. A closed Run alone does not confirm the whole session.
+- `TestV2CloseProgress*` checks persisted meaningful progress through revision
+  noise and restart, the ten-minute threshold and subsequent progress.
+  `TestV2StalledCloseReleasesStreamAndDiscoversNewInteraction` exercises the
+  real store and running engine with an injected clock: stale settlement releases
+  the stream, then a newly opened Interaction must appear through unary polling
+  within ten seconds without an event or explicit wake.
+- `TestV2UpgradeRestoresActualV12V13V15SchemaDataAndPrivateCarrierBackup`
+  uses the actual v12 golden database with applied historical v13/v15 schemas.
+  It checks unchanged original SQL/digests and records, accepted/unresolved T1
+  attempts and shared attachment references, private carrier/attachment bytes,
+  the existing backup/Gul-only restore CLI, and upgraded VACUUM INTO restoration.
+- `TestV2Operator*` checks the mounted v2 Operator service's account/session,
+  CSRF, nested unknown-field refusal and owned input clearing. A deadline-exhausting
+  history fixture verifies that ordinary controls and the terminal Close commit
+  perform no history/original download. Closing and named-recovery states fence
+  the answer endpoint as well as the button.
+- Local-cap fixtures advertise provider limits above Gul's own caps, exercise
+  valid encoded payloads below/at/above 8 MiB, and submit native answers
+  below/at/above 64 KiB. Lower provider bounds remain independently covered.
+- `bun test frontend/src/read-operator.test.tsx` covers every named card state,
+  disabled terminal/stale controls and closed-enum rejection.
+- `python3 -B frontend/browser/verify-operator.py` passed at 390x844 and
+  1440x900 against the shared ReadApp and generated v2 fixture. It checks ordinary
+  answer preservation during updates, Stop/Close confirmation, initially
+  unchecked consent, unknown versus terminal messages, distinct answer/denial/
+  cancellation/elsewhere states, approval, expiry, provider failure, stale and
+  unsupported cards, protected clearing/reentry, settlement attention
+  and external repair without an in-product mutation. Production CSP, empty
+  web storage/CacheStorage, no external requests/private paths/raw enums,
+  horizontal overflow, 44 px buttons and 16 px inputs are asserted.
+  The original polling-boundary and mutable-fixture failures remain recorded;
+  every mock response now models an independent wire snapshot.
+- Required final commands are one serial `make test`, the operator campaign
+  and the existing `verify-read.py`/`verify-write.py` campaigns on the final
+  applicable source. API/frontend outputs must be regenerated before that gate.
+  Typed decision/question/permission and native JSON response boundaries,
+  two-client first-provider acceptance, completion persistence failure/restart,
+  authority-instance mismatch and stale Turn/thread/revision cases have focused
+  coverage. Final result assessment must still reconcile every due clause.
 
 ### Planned regression and measurement ownership
 

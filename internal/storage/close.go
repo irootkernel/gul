@@ -90,14 +90,25 @@ func (r CloseRepository) Begin(ctx context.Context, b action.Bound, a sessionclo
 		}
 		return old, false, nil
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT p.controller_references,p.state,COALESCE(c.session_id,'') FROM provider_operation_attempts p LEFT JOIN session_close_attempts c ON c.attempt_id=p.operation_id AND c.subject_id=p.subject_id WHERE p.subject_id=? AND p.state IN ('pending','outcome_unknown')`, a.SubjectID)
+	var modern int
+	query := `SELECT (SELECT COUNT(*) FROM submit_attempts WHERE subject_id=? AND session_id=? AND state='pending') + (SELECT COUNT(*) FROM creation_attempt_details d JOIN creation_attempts a USING(subject_id,client_attempt_id) WHERE d.subject_id=? AND d.controller_id=? AND a.state='pending')`
+	if a.Kind == sessionclose.Close {
+		query = `SELECT (SELECT COUNT(*) FROM submit_attempts WHERE subject_id=? AND session_id=? AND state IN ('pending','unknown','manual')) + (SELECT COUNT(*) FROM creation_attempt_details d JOIN creation_attempts a USING(subject_id,client_attempt_id) WHERE d.subject_id=? AND d.controller_id=? AND (a.state IN ('pending','unknown') OR d.substate IN ('retry_same_key','not_accepted_retryable','recovery_needed')))`
+	}
+	if err = tx.QueryRowContext(ctx, query, a.SubjectID, a.SessionID, a.SubjectID, b.Carrier.ControllerID).Scan(&modern); err != nil {
+		return sessionclose.Attempt{}, false, err
+	}
+	if modern > 0 {
+		return sessionclose.Attempt{}, false, sessionclose.ErrConflict
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT p.controller_references,p.state,COALESCE(c.session_id,''),COALESCE(c.operation_kind,'') FROM provider_operation_attempts p LEFT JOIN session_close_attempts c ON c.attempt_id=p.operation_id AND c.subject_id=p.subject_id WHERE p.subject_id=? AND p.state IN ('pending','outcome_unknown')`, a.SubjectID)
 	if err != nil {
 		return sessionclose.Attempt{}, false, err
 	}
 	blocked := false
 	for rows.Next() {
-		var encoded, state, closeSession string
-		if err = rows.Scan(&encoded, &state, &closeSession); err != nil {
+		var encoded, state, closeSession, priorKind string
+		if err = rows.Scan(&encoded, &state, &closeSession, &priorKind); err != nil {
 			rows.Close()
 			return sessionclose.Attempt{}, false, err
 		}
@@ -113,7 +124,7 @@ func (r CloseRepository) Begin(ctx context.Context, b action.Bound, a sessionclo
 		// Explicit recovery may inspect the same Controller even while an older
 		// mutation outcome is unknown. A pending call, an unscoped legacy row,
 		// or an ordinary Close still owns the overlap lock.
-		recoverable := state == "outcome_unknown" && a.Kind != sessionclose.Close &&
+		recoverable := state == "outcome_unknown" && a.Kind != sessionclose.Close && priorKind != string(a.Kind) &&
 			(closeSession == a.SessionID || closeSession == "" && len(refs) == 1 &&
 				refs[0].BindingID == b.Binding.ControllerBindingID && refs[0].ExpectedControllerID == b.Carrier.ControllerID)
 		if matches && !recoverable {

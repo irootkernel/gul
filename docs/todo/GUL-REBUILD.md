@@ -439,6 +439,32 @@ Parent M1.3..M1.5 checkboxes remain open for T2. These notes record only the
 accepted T1 source and fixture scope; later Task ownership is unchanged and
 live H3/Gul qualification remains unverified.
 
+#### E16-T2 source/fixture completion
+
+E16-T2 is Completed under the Coordinator's delegated member acceptance.
+Together with T1 and the completed read foundation, it closes M1.3..M1.5 for
+the source/fixture scope. The result adds typed public-v2 interactions, original-key answer
+recovery without persisted values, tokenless interruption, one retained whole
+Close and explicit named recovery. `gul.v2.OperatorService.Close` supplies the
+original minimal CloseSession behavior. The shared Korean UI uses one
+ConfirmSheet for Stop and every Close, with additional unchecked active-work
+consent. Migration 16 adds only missing non-secret coordination/progress data.
+
+Focused core and browser checks have passed for their recorded inputs. The
+actual v12/v13/v15 upgrade/backup/Gul-only restore campaign preserves migration
+SQL/digests, accepted and unresolved identities, attachments and carriers.
+Original failures are retained. The corrected full serial gate and expanded
+operator browser campaign passed. The first-result negatives led to separate
+request identities for fresh work, independent history/control budgets, endpoint
+guard alignment and complete outcome/local-cap fixtures. Further corrections
+separate fixed-H3 answer acceptance from Turn finality, distinguish proven
+pre-dispatch input errors from uncertainty, and acknowledge an accepted answer
+before a delayed card refetch. TE, two non-author TOs and the scoped EE confirmed
+the corrected contribution and current applicability. The Coordinator resolved
+the remaining procedural records and exact composition with no mandatory gap.
+This completion does not close E16 or Phase 4 or establish native H3
+qualification; T3 owns the next fixture/native slice.
+
 #### Next-session request (historical preparation)
 
 Supply the retained H3 handoff locator with this request:
@@ -1543,7 +1569,7 @@ early validation after these mutations exist, without a repository switch.
   - event ingestion (`OPERATIONAL`, with `MINIMAL` as fallback);
   - the newest-first conversation cache;
   - the storage classes.
-- [ ] M1.3 Add the loop's mutations:
+- [x] M1.3 Add the loop's mutations:
   - create with defaults and session modes;
   - modern creation/submit with immutable attempts, original-key lookup,
     permitted exact replay, named recovery and version-qualified legacy review;
@@ -1553,13 +1579,13 @@ early validation after these mutations exist, without a repository switch.
     SETTLING;
   - revisioned server drafts with CAS conflict UX, consumed-version binding,
     separate immutable replay material and conditional draft/attachment cleanup.
-- [ ] M1.4 Add the minimal `gul.v2` surface and its generated TypeScript
+- [x] M1.4 Add the minimal `gul.v2` surface and its generated TypeScript
   client (`make generate-api`, `make api-check`):
   - `ListSessions`, `GetSession`, `ListConversation`, `Watch`;
   - `CreateSession`, `RecoverCreation`, `Submit`, `ResolveUnknownSubmit`;
   - `ResolveInteraction`, `Interrupt`, `CloseSession`;
   - `ReadOriginal`, `SaveDraft`, `GetDraft`.
-- [ ] M1.5 Build the minimal UI:
+- [x] M1.5 Build the minimal UI:
   - tokens, app shell, router, query layer, and the Korean catalog for the
     slice;
   - the inbox and the sessions list;
@@ -1569,8 +1595,9 @@ early validation after these mutations exist, without a repository switch.
   - new session.
 
 E15-T4 completes the M1.4 read services, Watch, Focus and ReadOriginal, and the
-M1.5 read shell, inbox, sessions and anchored Markdown timeline. M1.4 and M1.5
-remain unchecked until their mutation and remaining UI owners complete.
+M1.5 read shell, inbox, sessions and anchored Markdown timeline. T1 and T2
+complete the remaining mutations and minimal UI for the source/fixture scope.
+M1.6 and the native M1 exit remain open for T3.
 
 - [ ] M1.6 Extend the fixture with scripted turns that produce final answers,
   approvals and lost submit responses, and with at least ten sessions. Add e2e

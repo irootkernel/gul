@@ -1,0 +1,465 @@
+package provider
+
+import (
+	"context"
+	"encoding/hex"
+	"path/filepath"
+	"strings"
+	"unicode/utf8"
+
+	pb "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v2"
+	"google.golang.org/protobuf/proto"
+)
+
+const MaximumInteractionResponse = 64 << 10
+
+func interactionPath(p *pb.PathProjection, root string) (string, error) {
+	value, ok := p.GetValue().(*pb.PathProjection_Utf8Path)
+	if !ok || value.Utf8Path == "" || len(value.Utf8Path) > 4096 || !utf8.ValidString(value.Utf8Path) || strings.ContainsAny(value.Utf8Path, "\x00\\") {
+		return "", ErrInvalid
+	}
+	name := value.Utf8Path
+	if filepath.IsAbs(name) {
+		var err error
+		name, err = filepath.Rel(root, name)
+		if err != nil {
+			return "", ErrInvalid
+		}
+	}
+	name = filepath.Clean(name)
+	if name == ".." || strings.HasPrefix(name, "../") {
+		return "", ErrInvalid
+	}
+	return filepath.ToSlash(name), nil
+}
+
+func cardText(s, root string, limit int) (string, error) {
+	if len(s) > limit || !utf8.ValidString(s) || strings.IndexByte(s, 0) >= 0 {
+		return "", ErrInvalid
+	}
+	if root != "" {
+		s = strings.ReplaceAll(s, root, "[workspace]")
+	}
+	for _, token := range strings.FieldsFunc(s, func(r rune) bool { return strings.ContainsRune(" \n\t\"'=()", r) }) {
+		if strings.HasPrefix(token, "/") || strings.HasPrefix(token, "~/") {
+			return "", ErrInvalid
+		}
+	}
+	return s, nil
+}
+
+func cardQuestions(qs []*pb.InteractionQuestion, root string) ([]InteractionQuestionCard, bool, error) {
+	if len(qs) == 0 || len(qs) > 64 {
+		return nil, false, ErrInvalid
+	}
+	out := make([]InteractionQuestionCard, 0, len(qs))
+	seen := map[string]bool{}
+	secret := false
+	for _, q := range qs {
+		if q == nil || q.Id == "" || len(q.Id) > 256 || seen[q.Id] || q.Question == "" || len(q.GetOptions().GetItems()) > 256 {
+			return nil, false, ErrInvalid
+		}
+		seen[q.Id] = true
+		header, err := cardText(q.Header, root, 512)
+		if err != nil {
+			return nil, false, err
+		}
+		question, err := cardText(q.Question, root, 4096)
+		if err != nil {
+			return nil, false, err
+		}
+		c := InteractionQuestionCard{ID: q.Id, Header: header, Question: question, AllowsOther: q.AllowsOther, IsSecret: q.IsSecret}
+		labels := map[string]bool{}
+		for _, o := range q.GetOptions().GetItems() {
+			if o == nil || o.Label == "" || labels[o.Label] {
+				return nil, false, ErrInvalid
+			}
+			label, err := cardText(o.Label, root, 4096)
+			if err != nil || label != o.Label {
+				return nil, false, ErrInvalid
+			}
+			description, err := cardText(o.Description, root, 4096)
+			if err != nil {
+				return nil, false, err
+			}
+			labels[label] = true
+			c.Options = append(c.Options, InteractionOptionCard{Label: label, Description: description})
+		}
+		out = append(out, c)
+		secret = secret || q.IsSecret
+	}
+	return out, secret, nil
+}
+
+func interactionBounds(caps *pb.GetCapabilitiesResponse) (int, int, error) {
+	c := caps.GetInteractions()
+	if c == nil || !known(c.ProtoReflect()) || c.MaximumResponseBytes == 0 || c.MaximumSafePayloadBytes == 0 {
+		return 0, 0, ErrInvalid
+	}
+	return min(int(c.MaximumSafePayloadBytes), MaximumReceive), min(int(c.MaximumResponseBytes), MaximumInteractionResponse), nil
+}
+
+func DecodeCardDetailV2(b Bound, run *pb.RunProjection, raw *pb.ControllerInteraction, caps *pb.GetCapabilitiesResponse) (CardDetail, error) {
+	inputLimit, responseLimit, err := interactionBounds(caps)
+	if err != nil || raw == nil || proto.Size(raw) > inputLimit || !known(raw.ProtoReflect()) {
+		return CardDetail{}, ErrInvalid
+	}
+	snap, err := ProjectionFromRunV2(run, b)
+	if err != nil {
+		return CardDetail{}, err
+	}
+	s := raw.Summary
+	if s == nil || s.InteractionId == "" || len(s.InteractionId) > 256 || s.RunId != b.Binding.RunID || s.StateRevision == 0 || s.ControllerKind != pb.ControllerKind_CONTROLLER_KIND_INTERACTIVE_CLIENT ||
+		raw.Stamp == nil || !proto.Equal(raw.Stamp, run.GetStamp()) || raw.Stamp.RunStateRevision != snap.Revision || raw.Stamp.CapturedHeadCursor != snap.Head || raw.Stamp.InteractionStateRevision < s.StateRevision ||
+		s.CreatedAt == nil || s.CreatedAt.CheckValid() != nil {
+		return CardDetail{}, ErrInvalid
+	}
+	title, err := cardText(s.SafeTitle, b.Workspace.CanonicalRoot, 512)
+	if err != nil {
+		return CardDetail{}, err
+	}
+	out := CardDetail{InteractionID: s.InteractionId, RunID: s.RunId, Title: title, ControllerKind: "interactive_client", RequiresUserEscalation: s.RequiresUserEscalation,
+		ContainsProtectedInput: s.ContainsProtectedInput, CreatedAt: s.CreatedAt.AsTime(), InteractionRevision: raw.Stamp.InteractionStateRevision, ResponseSchemaID: raw.ResponseSchemaId,
+		RunRevision: snap.Revision, WriterRevision: raw.Stamp.WriterStateRevision, HeadCursor: snap.Head, TurnID: snap.TurnID, ThreadGeneration: snap.ThreadGeneration,
+		ControllerID: snap.ControllerID, ControllerGeneration: snap.ControllerGeneration, RecordCompatibility: snap.RecordCompatibility, MaximumResponseBytes: responseLimit}
+	if s.ExpiresAt != nil {
+		if s.ExpiresAt.CheckValid() != nil {
+			return CardDetail{}, ErrInvalid
+		}
+		t := s.ExpiresAt.AsTime()
+		out.ExpiresAt = &t
+	}
+	if s.ResolvedAt != nil {
+		if s.ResolvedAt.CheckValid() != nil {
+			return CardDetail{}, ErrInvalid
+		}
+		t := s.ResolvedAt.AsTime()
+		out.ResolvedAt = &t
+	}
+	switch s.Status {
+	case pb.InteractionStatus_INTERACTION_STATUS_PENDING:
+		out.Status = "pending"
+	case pb.InteractionStatus_INTERACTION_STATUS_RESOLVED:
+		out.Status = "resolved"
+		out.ResolutionState = "resolved_elsewhere"
+	case pb.InteractionStatus_INTERACTION_STATUS_STALE:
+		out.Status = "stale"
+	default:
+		return CardDetail{}, ErrInvalid
+	}
+	switch s.Kind {
+	case pb.InteractionKind_INTERACTION_KIND_COMMAND_EXECUTION_APPROVAL:
+		out.Kind = "command"
+	case pb.InteractionKind_INTERACTION_KIND_FILE_CHANGE_APPROVAL:
+		out.Kind = "file"
+	case pb.InteractionKind_INTERACTION_KIND_USER_INPUT:
+		out.Kind = "input"
+	case pb.InteractionKind_INTERACTION_KIND_PERMISSION_REQUEST:
+		out.Kind = "permission"
+	case pb.InteractionKind_INTERACTION_KIND_MCP_ELICITATION:
+		out.Kind = "mcp"
+	case pb.InteractionKind_INTERACTION_KIND_CONNECTOR_APPROVAL:
+		out.Kind = "connector"
+	case pb.InteractionKind_INTERACTION_KIND_UNSUPPORTED_REQUEST:
+		out.Kind = "unsupported"
+	default:
+		return CardDetail{}, ErrInvalid
+	}
+	if s.ContainsProtectedInput && out.Kind != "input" && out.Kind != "mcp" {
+		return CardDetail{}, ErrInvalid
+	}
+	supported := false
+	for _, item := range caps.GetInteractions().GetItems() {
+		if item.GetKind() == s.Kind {
+			supported = item.GetSupport() == pb.InteractionSupport_INTERACTION_SUPPORT_SUPPORTED
+		}
+	}
+	if u := raw.GetUnsupported(); u != nil {
+		if len(raw.Decisions) != 0 || raw.ResponseSchemaId != "dolgorae.interaction.unsupported/v1" {
+			return CardDetail{}, ErrInvalid
+		}
+		out.Unsupported = &UnsupportedInteractionCard{OriginalKind: out.Kind, Reason: "unsupported"}
+		return out, nil
+	}
+	// Connector is recognized by the pin; the fixed H3 normalized handler does not
+	// accept it. A declaration alone must not create an approval capability.
+	if out.Kind == "connector" {
+		out.Unsupported = &UnsupportedInteractionCard{OriginalKind: out.Kind, Reason: "unsupported"}
+		return out, nil
+	}
+	expectedSchema := ""
+	switch v := raw.Payload.(type) {
+	case *pb.ControllerInteraction_CommandApproval:
+		if out.Kind != "command" || v.CommandApproval == nil {
+			return CardDetail{}, ErrInvalid
+		}
+		expectedSchema = "dolgorae.interaction.command-approval/v1"
+		c := v.CommandApproval
+		if c.Title == "" || c.Message == "" || len(c.Command) == 0 || len(c.Command) > 256 {
+			return CardDetail{}, ErrInvalid
+		}
+		cwd, err := interactionPath(c.Cwd, b.Workspace.CanonicalRoot)
+		if err != nil {
+			return CardDetail{}, err
+		}
+		title, err := cardText(c.Title, b.Workspace.CanonicalRoot, 512)
+		if err != nil {
+			return CardDetail{}, err
+		}
+		message, err := cardText(c.Message, b.Workspace.CanonicalRoot, 4096)
+		if err != nil {
+			return CardDetail{}, err
+		}
+		reason, err := cardText(c.GetReason(), b.Workspace.CanonicalRoot, 4096)
+		if err != nil {
+			return CardDetail{}, err
+		}
+		command := make([]string, len(c.Command))
+		for i, arg := range c.Command {
+			command[i], err = cardText(arg, b.Workspace.CanonicalRoot, 4096)
+			if err != nil {
+				return CardDetail{}, err
+			}
+		}
+		out.CommandApproval = &CommandApprovalCard{Title: title, Message: message, Reason: reason, WorkingDirectory: cwd, Command: command}
+	case *pb.ControllerInteraction_FileChangeApproval:
+		if out.Kind != "file" || v.FileChangeApproval == nil {
+			return CardDetail{}, ErrInvalid
+		}
+		expectedSchema = "dolgorae.interaction.file-change-approval/v1"
+		f := v.FileChangeApproval
+		digest, e := hex.DecodeString(f.SnapshotSha256)
+		if e != nil || len(digest) != 32 || f.SnapshotSha256 != strings.ToLower(f.SnapshotSha256) {
+			return CardDetail{}, ErrInvalid
+		}
+		title, e := cardText(f.Title, b.Workspace.CanonicalRoot, 512)
+		if e != nil || title == "" {
+			return CardDetail{}, ErrInvalid
+		}
+		message, e := cardText(f.Message, b.Workspace.CanonicalRoot, 4096)
+		if e != nil || message == "" {
+			return CardDetail{}, ErrInvalid
+		}
+		reason, e := cardText(f.GetReason(), b.Workspace.CanonicalRoot, 4096)
+		if e != nil {
+			return CardDetail{}, e
+		}
+		c := &FileChangeApprovalCard{Title: title, Message: message, Reason: reason, SnapshotSHA256: f.SnapshotSha256, SnapshotRevision: f.SnapshotRevision}
+		switch representation := f.Representation.(type) {
+		case *pb.FileChangeApprovalInteraction_InlineChanges:
+			changes := representation.InlineChanges.GetItems()
+			if len(changes) == 0 || len(changes) > 4096 {
+				return CardDetail{}, ErrInvalid
+			}
+			total := 0
+			for _, change := range changes {
+				if change == nil {
+					return CardDetail{}, ErrInvalid
+				}
+				name, e := interactionPath(change.Path, b.Workspace.CanonicalRoot)
+				if e != nil || name == "." {
+					return CardDetail{}, ErrInvalid
+				}
+				kind := ""
+				switch change.Kind {
+				case pb.FileChangeKind_FILE_CHANGE_KIND_ADD:
+					kind = "add"
+				case pb.FileChangeKind_FILE_CHANGE_KIND_UPDATE:
+					kind = "update"
+				case pb.FileChangeKind_FILE_CHANGE_KIND_DELETE:
+					kind = "delete"
+				default:
+					return CardDetail{}, ErrInvalid
+				}
+				move := ""
+				if change.MovePath != nil {
+					if kind != "update" {
+						return CardDetail{}, ErrInvalid
+					}
+					move, e = interactionPath(change.MovePath, b.Workspace.CanonicalRoot)
+					if e != nil {
+						return CardDetail{}, e
+					}
+				}
+				total += len(change.UnifiedDiff)
+				if total > 65536 {
+					return CardDetail{}, ErrInvalid
+				}
+				diff, e := cardText(change.UnifiedDiff, b.Workspace.CanonicalRoot, 65536)
+				if e != nil {
+					return CardDetail{}, e
+				}
+				c.InlineChanges = append(c.InlineChanges, FileChangeItem{Path: name, MovePath: move, Kind: kind, UnifiedDiff: diff})
+			}
+		case *pb.FileChangeApprovalInteraction_ChangeArtifact:
+			a := representation.ChangeArtifact
+			if a == nil || a.Kind != pb.ArtifactKind_ARTIFACT_KIND_FILE_CHANGE_DIFF || a.Visibility != pb.ArtifactVisibility_ARTIFACT_VISIBILITY_CONTROLLER_ONLY ||
+				a.MediaType != "text/x-diff" || a.ByteLength == 0 || a.ByteLength > MaximumOriginal || len(a.Sha256) != 64 {
+				return CardDetail{}, ErrInvalid
+			}
+			c.ChangeArtifact = &Artifact{ID: a.ArtifactId, Kind: int32(a.Kind), Visibility: int32(a.Visibility), MediaType: a.MediaType, Length: a.ByteLength, SHA256: a.Sha256}
+		default:
+			return CardDetail{}, ErrInvalid
+		}
+		out.FileChangeApproval = c
+	case *pb.ControllerInteraction_Permission:
+		if out.Kind != "permission" || v.Permission == nil {
+			return CardDetail{}, ErrInvalid
+		}
+		expectedSchema = "dolgorae.interaction.permission/v2"
+		p := v.Permission
+		title, e := cardText(p.Title, b.Workspace.CanonicalRoot, 512)
+		if e != nil || title == "" {
+			return CardDetail{}, ErrInvalid
+		}
+		reason, e := cardText(p.Reason, b.Workspace.CanonicalRoot, 4096)
+		if e != nil {
+			return CardDetail{}, e
+		}
+		if len(p.RequestedPermissions) == 0 || len(p.RequestedPermissions) > 256 {
+			return CardDetail{}, ErrInvalid
+		}
+		seen := map[string]bool{}
+		for _, permission := range p.RequestedPermissions {
+			display, e := cardText(permission, b.Workspace.CanonicalRoot, 4096)
+			if e != nil || display != permission || display == "" || seen[permission] {
+				return CardDetail{}, ErrInvalid
+			}
+			seen[permission] = true
+		}
+		out.Permission = &PermissionCard{Title: title, Reason: reason, RequestedPermissions: append([]string(nil), p.RequestedPermissions...)}
+	case *pb.ControllerInteraction_UserInput:
+		if out.Kind != "input" || v.UserInput == nil {
+			return CardDetail{}, ErrInvalid
+		}
+		expectedSchema = "dolgorae.interaction.user-input/v1"
+		questions, secret, e := cardQuestions(v.UserInput.Questions, b.Workspace.CanonicalRoot)
+		if e != nil {
+			return CardDetail{}, e
+		}
+		if secret != s.ContainsProtectedInput {
+			return CardDetail{}, ErrInvalid
+		}
+		out.UserInput = &UserInputCard{IsBlocking: v.UserInput.IsBlocking, Questions: questions}
+	case *pb.ControllerInteraction_McpElicitation:
+		if out.Kind != "mcp" || v.McpElicitation == nil {
+			return CardDetail{}, ErrInvalid
+		}
+		expectedSchema = "dolgorae.interaction.mcp-elicitation/v2"
+		m := v.McpElicitation
+		title, e := cardText(m.Title, b.Workspace.CanonicalRoot, 512)
+		if e != nil || title == "" {
+			return CardDetail{}, ErrInvalid
+		}
+		server, e := cardText(m.ServerName, b.Workspace.CanonicalRoot, 256)
+		if e != nil || server == "" {
+			return CardDetail{}, ErrInvalid
+		}
+		var questions []InteractionQuestionCard
+		secret := false
+		if len(m.Questions) > 0 {
+			questions, secret, e = cardQuestions(m.Questions, b.Workspace.CanonicalRoot)
+			if e != nil {
+				return CardDetail{}, e
+			}
+		}
+		if secret != s.ContainsProtectedInput {
+			return CardDetail{}, ErrInvalid
+		}
+		out.McpElicitation = &McpElicitationCard{Title: title, ServerName: server, PolicyOnly: len(m.Questions) == 0, Questions: questions}
+	default:
+		return CardDetail{}, ErrInvalid
+	}
+	if raw.ResponseSchemaId != expectedSchema {
+		return CardDetail{}, ErrInvalid
+	}
+	seen := map[string]bool{}
+	for _, decision := range raw.Decisions {
+		name := ""
+		switch decision {
+		case pb.InteractionDecision_INTERACTION_DECISION_ACCEPT_ONCE:
+			name = "accept_once"
+		case pb.InteractionDecision_INTERACTION_DECISION_DECLINE:
+			name = "decline"
+		case pb.InteractionDecision_INTERACTION_DECISION_CANCEL:
+			name = "cancel"
+		default:
+			return CardDetail{}, ErrInvalid
+		}
+		if seen[name] || out.Kind == "input" || (out.McpElicitation != nil && out.McpElicitation.PolicyOnly && name == "accept_once") {
+			return CardDetail{}, ErrInvalid
+		}
+		seen[name] = true
+		out.Decisions = append(out.Decisions, name)
+	}
+	if out.Kind != "input" && len(out.Decisions) == 0 {
+		return CardDetail{}, ErrInvalid
+	}
+	out.Supported = supported && out.Status == "pending" && !snap.Closed && run.RecordCompatibility == pb.RecordCompatibility_RECORD_COMPATIBILITY_MODERN
+	if !out.Supported {
+		out.Decisions = nil
+	}
+	return out, nil
+}
+
+func (p *V2Adapter) CardDetail(ctx context.Context, b Bound, id string) (CardDetail, error) {
+	caps, err := p.Port.GetCapabilities(ctx, &pb.GetCapabilitiesRequest{MinimumProtocolVersion: 2, MaximumProtocolVersion: 2})
+	if err != nil {
+		return CardDetail{}, err
+	}
+	run, err := p.Port.GetRun(ctx, &pb.GetRunRequest{Run: refV2(b)})
+	if err != nil {
+		return CardDetail{}, err
+	}
+	if run == nil || run.Run == nil || run.Run.Lifecycle == pb.RunLifecycle_RUN_LIFECYCLE_CLOSED {
+		return CardDetail{}, ErrInvalid
+	}
+	pending, err := p.Port.ListPendingInteractions(ctx, &pb.ListPendingInteractionsRequest{Run: refV2(b)})
+	if err != nil {
+		return CardDetail{}, err
+	}
+	if pending == nil || !known(pending.ProtoReflect()) || len(pending.Items) > 256 || !proto.Equal(pending.Stamp, run.Run.Stamp) {
+		return CardDetail{}, ErrInvalid
+	}
+	response, err := p.Port.GetControllerInteraction(ctx, &pb.GetControllerInteractionRequest{Run: refV2(b), Controller: carrierV2(b), InteractionId: id})
+	if err != nil {
+		return CardDetail{}, err
+	}
+	if response == nil || response.Interaction == nil || response.Interaction.Summary.GetInteractionId() != id {
+		return CardDetail{}, ErrInvalid
+	}
+	found := false
+	seen := map[string]bool{}
+	for _, item := range pending.Items {
+		if item == nil || item.RunId != b.Binding.RunID || item.Status != pb.InteractionStatus_INTERACTION_STATUS_PENDING || seen[item.InteractionId] {
+			return CardDetail{}, ErrInvalid
+		}
+		seen[item.InteractionId] = true
+		if item.InteractionId == id {
+			if !proto.Equal(item, response.Interaction.Summary) {
+				return CardDetail{}, ErrInvalid
+			}
+			found = true
+		}
+	}
+	if found != (response.Interaction.Summary.GetStatus() == pb.InteractionStatus_INTERACTION_STATUS_PENDING) {
+		return CardDetail{}, ErrInvalid
+	}
+	out, err := DecodeCardDetailV2(b, run.Run, response.Interaction, caps)
+	if err != nil {
+		return CardDetail{}, err
+	}
+	if out.FileChangeApproval != nil && out.FileChangeApproval.ChangeArtifact != nil {
+		a := *out.FileChangeApproval.ChangeArtifact
+		data, err := p.ReadOriginal(ctx, b, a)
+		if err != nil {
+			return CardDetail{}, err
+		}
+		defer clear(data)
+		out.FileChangeApproval.VerifiedDiff, err = cardText(string(data), b.Workspace.CanonicalRoot, MaximumOriginal)
+		if err != nil {
+			return CardDetail{}, err
+		}
+	}
+	return out, nil
+}

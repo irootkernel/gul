@@ -26,6 +26,8 @@ const (
 	AuthServiceName = "gul.v2.AuthService"
 	// SessionServiceName is the fully-qualified name of the SessionService service.
 	SessionServiceName = "gul.v2.SessionService"
+	// OperatorServiceName is the fully-qualified name of the OperatorService service.
+	OperatorServiceName = "gul.v2.OperatorService"
 	// ConversationServiceName is the fully-qualified name of the ConversationService service.
 	ConversationServiceName = "gul.v2.ConversationService"
 	// EventsServiceName is the fully-qualified name of the EventsService service.
@@ -74,6 +76,32 @@ const (
 	// SessionServiceResolveUnknownSubmitProcedure is the fully-qualified name of the SessionService's
 	// ResolveUnknownSubmit RPC.
 	SessionServiceResolveUnknownSubmitProcedure = "/gul.v2.SessionService/ResolveUnknownSubmit"
+	// OperatorServiceListInteractionsProcedure is the fully-qualified name of the OperatorService's
+	// ListInteractions RPC.
+	OperatorServiceListInteractionsProcedure = "/gul.v2.OperatorService/ListInteractions"
+	// OperatorServiceGetInteractionProcedure is the fully-qualified name of the OperatorService's
+	// GetInteraction RPC.
+	OperatorServiceGetInteractionProcedure = "/gul.v2.OperatorService/GetInteraction"
+	// OperatorServiceResolveInteractionProcedure is the fully-qualified name of the OperatorService's
+	// ResolveInteraction RPC.
+	OperatorServiceResolveInteractionProcedure = "/gul.v2.OperatorService/ResolveInteraction"
+	// OperatorServiceRecoverInteractionProcedure is the fully-qualified name of the OperatorService's
+	// RecoverInteraction RPC.
+	OperatorServiceRecoverInteractionProcedure = "/gul.v2.OperatorService/RecoverInteraction"
+	// OperatorServiceGetOperatorStateProcedure is the fully-qualified name of the OperatorService's
+	// GetOperatorState RPC.
+	OperatorServiceGetOperatorStateProcedure = "/gul.v2.OperatorService/GetOperatorState"
+	// OperatorServiceInterruptProcedure is the fully-qualified name of the OperatorService's Interrupt
+	// RPC.
+	OperatorServiceInterruptProcedure = "/gul.v2.OperatorService/Interrupt"
+	// OperatorServiceCloseProcedure is the fully-qualified name of the OperatorService's Close RPC.
+	OperatorServiceCloseProcedure = "/gul.v2.OperatorService/Close"
+	// OperatorServiceRecoverRunProcedure is the fully-qualified name of the OperatorService's
+	// RecoverRun RPC.
+	OperatorServiceRecoverRunProcedure = "/gul.v2.OperatorService/RecoverRun"
+	// OperatorServiceReconcileRunProcedure is the fully-qualified name of the OperatorService's
+	// ReconcileRun RPC.
+	OperatorServiceReconcileRunProcedure = "/gul.v2.OperatorService/ReconcileRun"
 	// ConversationServiceListConversationProcedure is the fully-qualified name of the
 	// ConversationService's ListConversation RPC.
 	ConversationServiceListConversationProcedure = "/gul.v2.ConversationService/ListConversation"
@@ -510,6 +538,284 @@ func (UnimplementedSessionServiceHandler) Submit(context.Context, *connect.Reque
 
 func (UnimplementedSessionServiceHandler) ResolveUnknownSubmit(context.Context, *connect.Request[v2.ResolveUnknownSubmitRequest]) (*connect.Response[v2.ResolveUnknownSubmitResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.SessionService.ResolveUnknownSubmit is not implemented"))
+}
+
+// OperatorServiceClient is a client for the gul.v2.OperatorService service.
+type OperatorServiceClient interface {
+	ListInteractions(context.Context, *connect.Request[v2.ListInteractionsRequest]) (*connect.Response[v2.ListInteractionsResponse], error)
+	GetInteraction(context.Context, *connect.Request[v2.GetInteractionRequest]) (*connect.Response[v2.GetInteractionResponse], error)
+	ResolveInteraction(context.Context, *connect.Request[v2.ResolveInteractionRequest]) (*connect.Response[v2.ResolveInteractionResponse], error)
+	RecoverInteraction(context.Context, *connect.Request[v2.RecoverInteractionRequest]) (*connect.Response[v2.ResolveInteractionResponse], error)
+	GetOperatorState(context.Context, *connect.Request[v2.GetOperatorStateRequest]) (*connect.Response[v2.GetOperatorStateResponse], error)
+	Interrupt(context.Context, *connect.Request[v2.InterruptRequest]) (*connect.Response[v2.RunActionResponse], error)
+	Close(context.Context, *connect.Request[v2.CloseRequest]) (*connect.Response[v2.RunActionResponse], error)
+	RecoverRun(context.Context, *connect.Request[v2.RecoverRunRequest]) (*connect.Response[v2.RunActionResponse], error)
+	ReconcileRun(context.Context, *connect.Request[v2.ReconcileRunRequest]) (*connect.Response[v2.RunActionResponse], error)
+}
+
+// NewOperatorServiceClient constructs a client for the gul.v2.OperatorService service. By default,
+// it uses the Connect protocol with the binary Protobuf Codec, asks for gzipped responses, and
+// sends uncompressed requests. To use the gRPC or gRPC-Web protocols, supply the connect.WithGRPC()
+// or connect.WithGRPCWeb() options.
+//
+// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
+// http://api.acme.com or https://acme.com/grpc).
+func NewOperatorServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) OperatorServiceClient {
+	baseURL = strings.TrimRight(baseURL, "/")
+	operatorServiceMethods := v2.File_gul_v2_gul_proto.Services().ByName("OperatorService").Methods()
+	return &operatorServiceClient{
+		listInteractions: connect.NewClient[v2.ListInteractionsRequest, v2.ListInteractionsResponse](
+			httpClient,
+			baseURL+OperatorServiceListInteractionsProcedure,
+			connect.WithSchema(operatorServiceMethods.ByName("ListInteractions")),
+			connect.WithClientOptions(opts...),
+		),
+		getInteraction: connect.NewClient[v2.GetInteractionRequest, v2.GetInteractionResponse](
+			httpClient,
+			baseURL+OperatorServiceGetInteractionProcedure,
+			connect.WithSchema(operatorServiceMethods.ByName("GetInteraction")),
+			connect.WithClientOptions(opts...),
+		),
+		resolveInteraction: connect.NewClient[v2.ResolveInteractionRequest, v2.ResolveInteractionResponse](
+			httpClient,
+			baseURL+OperatorServiceResolveInteractionProcedure,
+			connect.WithSchema(operatorServiceMethods.ByName("ResolveInteraction")),
+			connect.WithClientOptions(opts...),
+		),
+		recoverInteraction: connect.NewClient[v2.RecoverInteractionRequest, v2.ResolveInteractionResponse](
+			httpClient,
+			baseURL+OperatorServiceRecoverInteractionProcedure,
+			connect.WithSchema(operatorServiceMethods.ByName("RecoverInteraction")),
+			connect.WithClientOptions(opts...),
+		),
+		getOperatorState: connect.NewClient[v2.GetOperatorStateRequest, v2.GetOperatorStateResponse](
+			httpClient,
+			baseURL+OperatorServiceGetOperatorStateProcedure,
+			connect.WithSchema(operatorServiceMethods.ByName("GetOperatorState")),
+			connect.WithClientOptions(opts...),
+		),
+		interrupt: connect.NewClient[v2.InterruptRequest, v2.RunActionResponse](
+			httpClient,
+			baseURL+OperatorServiceInterruptProcedure,
+			connect.WithSchema(operatorServiceMethods.ByName("Interrupt")),
+			connect.WithClientOptions(opts...),
+		),
+		close: connect.NewClient[v2.CloseRequest, v2.RunActionResponse](
+			httpClient,
+			baseURL+OperatorServiceCloseProcedure,
+			connect.WithSchema(operatorServiceMethods.ByName("Close")),
+			connect.WithClientOptions(opts...),
+		),
+		recoverRun: connect.NewClient[v2.RecoverRunRequest, v2.RunActionResponse](
+			httpClient,
+			baseURL+OperatorServiceRecoverRunProcedure,
+			connect.WithSchema(operatorServiceMethods.ByName("RecoverRun")),
+			connect.WithClientOptions(opts...),
+		),
+		reconcileRun: connect.NewClient[v2.ReconcileRunRequest, v2.RunActionResponse](
+			httpClient,
+			baseURL+OperatorServiceReconcileRunProcedure,
+			connect.WithSchema(operatorServiceMethods.ByName("ReconcileRun")),
+			connect.WithClientOptions(opts...),
+		),
+	}
+}
+
+// operatorServiceClient implements OperatorServiceClient.
+type operatorServiceClient struct {
+	listInteractions   *connect.Client[v2.ListInteractionsRequest, v2.ListInteractionsResponse]
+	getInteraction     *connect.Client[v2.GetInteractionRequest, v2.GetInteractionResponse]
+	resolveInteraction *connect.Client[v2.ResolveInteractionRequest, v2.ResolveInteractionResponse]
+	recoverInteraction *connect.Client[v2.RecoverInteractionRequest, v2.ResolveInteractionResponse]
+	getOperatorState   *connect.Client[v2.GetOperatorStateRequest, v2.GetOperatorStateResponse]
+	interrupt          *connect.Client[v2.InterruptRequest, v2.RunActionResponse]
+	close              *connect.Client[v2.CloseRequest, v2.RunActionResponse]
+	recoverRun         *connect.Client[v2.RecoverRunRequest, v2.RunActionResponse]
+	reconcileRun       *connect.Client[v2.ReconcileRunRequest, v2.RunActionResponse]
+}
+
+// ListInteractions calls gul.v2.OperatorService.ListInteractions.
+func (c *operatorServiceClient) ListInteractions(ctx context.Context, req *connect.Request[v2.ListInteractionsRequest]) (*connect.Response[v2.ListInteractionsResponse], error) {
+	return c.listInteractions.CallUnary(ctx, req)
+}
+
+// GetInteraction calls gul.v2.OperatorService.GetInteraction.
+func (c *operatorServiceClient) GetInteraction(ctx context.Context, req *connect.Request[v2.GetInteractionRequest]) (*connect.Response[v2.GetInteractionResponse], error) {
+	return c.getInteraction.CallUnary(ctx, req)
+}
+
+// ResolveInteraction calls gul.v2.OperatorService.ResolveInteraction.
+func (c *operatorServiceClient) ResolveInteraction(ctx context.Context, req *connect.Request[v2.ResolveInteractionRequest]) (*connect.Response[v2.ResolveInteractionResponse], error) {
+	return c.resolveInteraction.CallUnary(ctx, req)
+}
+
+// RecoverInteraction calls gul.v2.OperatorService.RecoverInteraction.
+func (c *operatorServiceClient) RecoverInteraction(ctx context.Context, req *connect.Request[v2.RecoverInteractionRequest]) (*connect.Response[v2.ResolveInteractionResponse], error) {
+	return c.recoverInteraction.CallUnary(ctx, req)
+}
+
+// GetOperatorState calls gul.v2.OperatorService.GetOperatorState.
+func (c *operatorServiceClient) GetOperatorState(ctx context.Context, req *connect.Request[v2.GetOperatorStateRequest]) (*connect.Response[v2.GetOperatorStateResponse], error) {
+	return c.getOperatorState.CallUnary(ctx, req)
+}
+
+// Interrupt calls gul.v2.OperatorService.Interrupt.
+func (c *operatorServiceClient) Interrupt(ctx context.Context, req *connect.Request[v2.InterruptRequest]) (*connect.Response[v2.RunActionResponse], error) {
+	return c.interrupt.CallUnary(ctx, req)
+}
+
+// Close calls gul.v2.OperatorService.Close.
+func (c *operatorServiceClient) Close(ctx context.Context, req *connect.Request[v2.CloseRequest]) (*connect.Response[v2.RunActionResponse], error) {
+	return c.close.CallUnary(ctx, req)
+}
+
+// RecoverRun calls gul.v2.OperatorService.RecoverRun.
+func (c *operatorServiceClient) RecoverRun(ctx context.Context, req *connect.Request[v2.RecoverRunRequest]) (*connect.Response[v2.RunActionResponse], error) {
+	return c.recoverRun.CallUnary(ctx, req)
+}
+
+// ReconcileRun calls gul.v2.OperatorService.ReconcileRun.
+func (c *operatorServiceClient) ReconcileRun(ctx context.Context, req *connect.Request[v2.ReconcileRunRequest]) (*connect.Response[v2.RunActionResponse], error) {
+	return c.reconcileRun.CallUnary(ctx, req)
+}
+
+// OperatorServiceHandler is an implementation of the gul.v2.OperatorService service.
+type OperatorServiceHandler interface {
+	ListInteractions(context.Context, *connect.Request[v2.ListInteractionsRequest]) (*connect.Response[v2.ListInteractionsResponse], error)
+	GetInteraction(context.Context, *connect.Request[v2.GetInteractionRequest]) (*connect.Response[v2.GetInteractionResponse], error)
+	ResolveInteraction(context.Context, *connect.Request[v2.ResolveInteractionRequest]) (*connect.Response[v2.ResolveInteractionResponse], error)
+	RecoverInteraction(context.Context, *connect.Request[v2.RecoverInteractionRequest]) (*connect.Response[v2.ResolveInteractionResponse], error)
+	GetOperatorState(context.Context, *connect.Request[v2.GetOperatorStateRequest]) (*connect.Response[v2.GetOperatorStateResponse], error)
+	Interrupt(context.Context, *connect.Request[v2.InterruptRequest]) (*connect.Response[v2.RunActionResponse], error)
+	Close(context.Context, *connect.Request[v2.CloseRequest]) (*connect.Response[v2.RunActionResponse], error)
+	RecoverRun(context.Context, *connect.Request[v2.RecoverRunRequest]) (*connect.Response[v2.RunActionResponse], error)
+	ReconcileRun(context.Context, *connect.Request[v2.ReconcileRunRequest]) (*connect.Response[v2.RunActionResponse], error)
+}
+
+// NewOperatorServiceHandler builds an HTTP handler from the service implementation. It returns the
+// path on which to mount the handler and the handler itself.
+//
+// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
+// and JSON codecs. They also support gzip compression.
+func NewOperatorServiceHandler(svc OperatorServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
+	operatorServiceMethods := v2.File_gul_v2_gul_proto.Services().ByName("OperatorService").Methods()
+	operatorServiceListInteractionsHandler := connect.NewUnaryHandler(
+		OperatorServiceListInteractionsProcedure,
+		svc.ListInteractions,
+		connect.WithSchema(operatorServiceMethods.ByName("ListInteractions")),
+		connect.WithHandlerOptions(opts...),
+	)
+	operatorServiceGetInteractionHandler := connect.NewUnaryHandler(
+		OperatorServiceGetInteractionProcedure,
+		svc.GetInteraction,
+		connect.WithSchema(operatorServiceMethods.ByName("GetInteraction")),
+		connect.WithHandlerOptions(opts...),
+	)
+	operatorServiceResolveInteractionHandler := connect.NewUnaryHandler(
+		OperatorServiceResolveInteractionProcedure,
+		svc.ResolveInteraction,
+		connect.WithSchema(operatorServiceMethods.ByName("ResolveInteraction")),
+		connect.WithHandlerOptions(opts...),
+	)
+	operatorServiceRecoverInteractionHandler := connect.NewUnaryHandler(
+		OperatorServiceRecoverInteractionProcedure,
+		svc.RecoverInteraction,
+		connect.WithSchema(operatorServiceMethods.ByName("RecoverInteraction")),
+		connect.WithHandlerOptions(opts...),
+	)
+	operatorServiceGetOperatorStateHandler := connect.NewUnaryHandler(
+		OperatorServiceGetOperatorStateProcedure,
+		svc.GetOperatorState,
+		connect.WithSchema(operatorServiceMethods.ByName("GetOperatorState")),
+		connect.WithHandlerOptions(opts...),
+	)
+	operatorServiceInterruptHandler := connect.NewUnaryHandler(
+		OperatorServiceInterruptProcedure,
+		svc.Interrupt,
+		connect.WithSchema(operatorServiceMethods.ByName("Interrupt")),
+		connect.WithHandlerOptions(opts...),
+	)
+	operatorServiceCloseHandler := connect.NewUnaryHandler(
+		OperatorServiceCloseProcedure,
+		svc.Close,
+		connect.WithSchema(operatorServiceMethods.ByName("Close")),
+		connect.WithHandlerOptions(opts...),
+	)
+	operatorServiceRecoverRunHandler := connect.NewUnaryHandler(
+		OperatorServiceRecoverRunProcedure,
+		svc.RecoverRun,
+		connect.WithSchema(operatorServiceMethods.ByName("RecoverRun")),
+		connect.WithHandlerOptions(opts...),
+	)
+	operatorServiceReconcileRunHandler := connect.NewUnaryHandler(
+		OperatorServiceReconcileRunProcedure,
+		svc.ReconcileRun,
+		connect.WithSchema(operatorServiceMethods.ByName("ReconcileRun")),
+		connect.WithHandlerOptions(opts...),
+	)
+	return "/gul.v2.OperatorService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case OperatorServiceListInteractionsProcedure:
+			operatorServiceListInteractionsHandler.ServeHTTP(w, r)
+		case OperatorServiceGetInteractionProcedure:
+			operatorServiceGetInteractionHandler.ServeHTTP(w, r)
+		case OperatorServiceResolveInteractionProcedure:
+			operatorServiceResolveInteractionHandler.ServeHTTP(w, r)
+		case OperatorServiceRecoverInteractionProcedure:
+			operatorServiceRecoverInteractionHandler.ServeHTTP(w, r)
+		case OperatorServiceGetOperatorStateProcedure:
+			operatorServiceGetOperatorStateHandler.ServeHTTP(w, r)
+		case OperatorServiceInterruptProcedure:
+			operatorServiceInterruptHandler.ServeHTTP(w, r)
+		case OperatorServiceCloseProcedure:
+			operatorServiceCloseHandler.ServeHTTP(w, r)
+		case OperatorServiceRecoverRunProcedure:
+			operatorServiceRecoverRunHandler.ServeHTTP(w, r)
+		case OperatorServiceReconcileRunProcedure:
+			operatorServiceReconcileRunHandler.ServeHTTP(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+}
+
+// UnimplementedOperatorServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedOperatorServiceHandler struct{}
+
+func (UnimplementedOperatorServiceHandler) ListInteractions(context.Context, *connect.Request[v2.ListInteractionsRequest]) (*connect.Response[v2.ListInteractionsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.OperatorService.ListInteractions is not implemented"))
+}
+
+func (UnimplementedOperatorServiceHandler) GetInteraction(context.Context, *connect.Request[v2.GetInteractionRequest]) (*connect.Response[v2.GetInteractionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.OperatorService.GetInteraction is not implemented"))
+}
+
+func (UnimplementedOperatorServiceHandler) ResolveInteraction(context.Context, *connect.Request[v2.ResolveInteractionRequest]) (*connect.Response[v2.ResolveInteractionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.OperatorService.ResolveInteraction is not implemented"))
+}
+
+func (UnimplementedOperatorServiceHandler) RecoverInteraction(context.Context, *connect.Request[v2.RecoverInteractionRequest]) (*connect.Response[v2.ResolveInteractionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.OperatorService.RecoverInteraction is not implemented"))
+}
+
+func (UnimplementedOperatorServiceHandler) GetOperatorState(context.Context, *connect.Request[v2.GetOperatorStateRequest]) (*connect.Response[v2.GetOperatorStateResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.OperatorService.GetOperatorState is not implemented"))
+}
+
+func (UnimplementedOperatorServiceHandler) Interrupt(context.Context, *connect.Request[v2.InterruptRequest]) (*connect.Response[v2.RunActionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.OperatorService.Interrupt is not implemented"))
+}
+
+func (UnimplementedOperatorServiceHandler) Close(context.Context, *connect.Request[v2.CloseRequest]) (*connect.Response[v2.RunActionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.OperatorService.Close is not implemented"))
+}
+
+func (UnimplementedOperatorServiceHandler) RecoverRun(context.Context, *connect.Request[v2.RecoverRunRequest]) (*connect.Response[v2.RunActionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.OperatorService.RecoverRun is not implemented"))
+}
+
+func (UnimplementedOperatorServiceHandler) ReconcileRun(context.Context, *connect.Request[v2.ReconcileRunRequest]) (*connect.Response[v2.RunActionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.OperatorService.ReconcileRun is not implemented"))
 }
 
 // ConversationServiceClient is a client for the gul.v2.ConversationService service.

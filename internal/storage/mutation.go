@@ -160,7 +160,13 @@ func (r AttemptRepository) BeginMutation(ctx context.Context, candidate Mutation
 	}
 	if !conflict {
 		var openModern int
-		if err := conn.QueryRowContext(ctx, `SELECT COUNT(*) FROM session_submit_locks l JOIN submit_attempt_details d USING(subject_id,session_id,attempt_id) JOIN primary_session_bindings b USING(subject_id,session_id) WHERE l.subject_id=? AND (l.session_id=? OR b.run_id=? OR d.run_id=?)`, candidate.SubjectID, candidate.TargetRef, candidate.TargetRef, candidate.TargetRef).Scan(&openModern); err != nil {
+		if err := conn.QueryRowContext(ctx, `SELECT
+(SELECT COUNT(*) FROM session_submit_locks l JOIN submit_attempt_details d USING(subject_id,session_id,attempt_id) JOIN primary_session_bindings b USING(subject_id,session_id) WHERE l.subject_id=? AND (l.session_id=? OR b.run_id=? OR d.run_id=?)) +
+(SELECT COUNT(*) FROM submit_attempts a JOIN submit_attempt_details d USING(subject_id,session_id,attempt_id) WHERE a.subject_id=? AND (a.state IN ('pending','unknown','manual') OR d.substate IN ('retry_same_key','not_accepted_retryable','recovery_needed')) AND (a.session_id=? OR d.run_id=?)) +
+(SELECT COUNT(*) FROM session_close_attempts c LEFT JOIN primary_session_bindings b USING(subject_id,session_id) WHERE c.subject_id=? AND (c.dispatch_finished=0 OR c.outcome_status IN ('in_progress','recovery_required','outcome_unknown')) AND (c.session_id=? OR b.run_id=?))`,
+			candidate.SubjectID, candidate.TargetRef, candidate.TargetRef, candidate.TargetRef,
+			candidate.SubjectID, candidate.TargetRef, candidate.TargetRef,
+			candidate.SubjectID, candidate.TargetRef, candidate.TargetRef).Scan(&openModern); err != nil {
 			return MutationAttempt{}, false, err
 		}
 		if openModern > 0 {
@@ -171,12 +177,19 @@ func (r AttemptRepository) BeginMutation(ctx context.Context, candidate Mutation
 		for _, proposed := range candidate.ControllerReferences {
 			var openCtrl int
 			if err := conn.QueryRowContext(ctx, `SELECT
-(SELECT COUNT(*) FROM submit_attempt_details d JOIN session_submit_locks l USING(subject_id,session_id,attempt_id)
-WHERE d.subject_id=? AND (d.controller_id=? OR (? <> '' AND d.credential_id=?))) +
+(SELECT COUNT(*) FROM submit_attempt_details d JOIN submit_attempts a USING(subject_id,session_id,attempt_id)
+WHERE d.subject_id=? AND (a.state IN ('pending','unknown','manual') OR d.substate IN ('retry_same_key','not_accepted_retryable','recovery_needed') OR EXISTS (SELECT 1 FROM session_submit_locks l WHERE l.subject_id=d.subject_id AND l.session_id=d.session_id AND l.attempt_id=d.attempt_id)) AND (d.controller_id=? OR (? <> '' AND d.credential_id=?))) +
 (SELECT COUNT(*) FROM creation_attempt_details d JOIN creation_attempts a USING(subject_id,client_attempt_id)
-WHERE d.subject_id=? AND a.state IN ('pending','unknown') AND (d.controller_id=? OR (? <> '' AND d.credential_id=?)))`,
+WHERE d.subject_id=? AND (a.state IN ('pending','unknown') OR d.substate IN ('retry_same_key','not_accepted_retryable','recovery_needed')) AND (d.controller_id=? OR (? <> '' AND d.credential_id=?))) +
+(SELECT COUNT(*) FROM session_close_attempts c LEFT JOIN primary_session_bindings b USING(subject_id,session_id) LEFT JOIN session_close_operations o USING(subject_id,session_id) LEFT JOIN provider_operation_attempts p ON p.operation_id=c.attempt_id
+WHERE c.subject_id=? AND (c.dispatch_finished=0 OR c.outcome_status IN ('in_progress','recovery_required','outcome_unknown')) AND (
+	(? <> '' AND (b.controller_binding_id=? OR o.controller_binding_id=?))
+	OR EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(p.controller_references) THEN p.controller_references ELSE '[]' END) j
+		WHERE json_extract(j.value,'$.ExpectedControllerID')=? OR (? <> '' AND json_extract(j.value,'$.BindingID')=?))
+))`,
 				candidate.SubjectID, proposed.ExpectedControllerID, proposed.BindingID, proposed.BindingID,
-				candidate.SubjectID, proposed.ExpectedControllerID, proposed.BindingID, proposed.BindingID).Scan(&openCtrl); err != nil {
+				candidate.SubjectID, proposed.ExpectedControllerID, proposed.BindingID, proposed.BindingID,
+				candidate.SubjectID, proposed.BindingID, proposed.BindingID, proposed.BindingID, proposed.ExpectedControllerID, proposed.BindingID, proposed.BindingID).Scan(&openCtrl); err != nil {
 				return MutationAttempt{}, false, err
 			}
 			if openCtrl > 0 {

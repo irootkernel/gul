@@ -53,6 +53,11 @@ export function formatObservedAccess(access: string): string {
 }
 
 export const ko = {
+  operatorStop: "작업 중단", operatorClose: "세션 닫기", operatorConfirm: "확인 후 요청",
+  operatorClosing: "전체 세션의 종료 진행을 확인하고 있습니다.",
+  operatorStalled: "종료 진행이 오래 바뀌지 않았습니다. 현재 상태와 필요한 조치를 확인해 주세요.",
+  operatorExternal: "이 기기에서는 복구할 수 없습니다. 로컬 런타임에서 제공자 연결과 Controller 설정을 확인·복구해 주세요.",
+  operatorContinuation: "새 쓰기 세션으로의 이어하기는 아직 지원하지 않습니다. 로컬 런타임에서 작업을 확인해 주세요.",
   inbox: "받은함", sessions: "세션", settings: "설정", needsYou: "확인해 주세요", unreadSection: "읽지 않은 업데이트", recent: "최근 세션",
   empty: "아직 세션이 없습니다", emptySearch: "검색어와 일치하는 세션이 없습니다",
   emptyFavorites: "즐겨찾기한 세션이 없습니다", emptyArchived: "보관된 세션이 없습니다",

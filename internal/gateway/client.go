@@ -47,6 +47,7 @@ type client struct {
 	operationV2     dolgoraev2connect.OperationServiceClient
 	observationV2   dolgoraev2connect.ObservationServiceClient
 	interactionV2   dolgoraev2connect.InteractionServiceClient
+	writerV2        dolgoraev2connect.WriterServiceClient
 	orchestrationV2 dolgoraev2connect.OrchestrationServiceClient
 	artifactV2      dolgoraev2connect.ArtifactServiceClient
 	controllerV2    dolgoraev2connect.ControllerServiceClient
@@ -96,11 +97,11 @@ func newClient(socket string) *client {
 	options := []connect.ClientOption{connect.WithGRPC(), connect.WithReadMaxBytes(8 << 20), connect.WithSendMaxBytes(8 << 20)}
 	ctx, cancel := context.WithCancel(context.Background())
 	return &client{transport: t, runtime: dolgoraev1connect.NewRuntimeServiceClient(h, "http://localhost", options...),
-		run:           dolgoraev1connect.NewRunServiceClient(h, "http://localhost", options...),
-		observation:   dolgoraev1connect.NewObservationServiceClient(h, "http://localhost", options...),
-		interaction:   dolgoraev1connect.NewInteractionServiceClient(h, "http://localhost", options...),
-		writer:        dolgoraev1connect.NewWriterServiceClient(h, "http://localhost", options...),
-		controller:    dolgoraev1connect.NewControllerServiceClient(h, "http://localhost", options...),
+		run:             dolgoraev1connect.NewRunServiceClient(h, "http://localhost", options...),
+		observation:     dolgoraev1connect.NewObservationServiceClient(h, "http://localhost", options...),
+		interaction:     dolgoraev1connect.NewInteractionServiceClient(h, "http://localhost", options...),
+		writer:          dolgoraev1connect.NewWriterServiceClient(h, "http://localhost", options...),
+		controller:      dolgoraev1connect.NewControllerServiceClient(h, "http://localhost", options...),
 		artifact:        dolgoraev1connect.NewArtifactServiceClient(h, "http://localhost", options...),
 		orchestration:   dolgoraev1connect.NewOrchestrationServiceClient(h, "http://localhost", options...),
 		runtimeV2:       dolgoraev2connect.NewRuntimeServiceClient(h, "http://localhost", options...),
@@ -109,6 +110,7 @@ func newClient(socket string) *client {
 		operationV2:     dolgoraev2connect.NewOperationServiceClient(h, "http://localhost", options...),
 		observationV2:   dolgoraev2connect.NewObservationServiceClient(h, "http://localhost", options...),
 		interactionV2:   dolgoraev2connect.NewInteractionServiceClient(h, "http://localhost", options...),
+		writerV2:        dolgoraev2connect.NewWriterServiceClient(h, "http://localhost", options...),
 		orchestrationV2: dolgoraev2connect.NewOrchestrationServiceClient(h, "http://localhost", options...),
 		artifactV2:      dolgoraev2connect.NewArtifactServiceClient(h, "http://localhost", options...),
 		controllerV2:    dolgoraev2connect.NewControllerServiceClient(h, "http://localhost", options...),

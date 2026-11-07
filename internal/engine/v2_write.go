@@ -196,7 +196,7 @@ func (e *Engine) populateSubmitSummary(s *SubmitAttempt) {
 }
 
 func (e *Engine) SendEligible(s Summary, open *SubmitAttempt) bool {
-	if s.Health != "READY" || s.Snapshot.Closed || s.Snapshot.Active || s.Snapshot.Pending > 0 || s.Snapshot.Attention || s.ManualResolution {
+	if s.Health != "READY" || s.Snapshot.Closed || s.Snapshot.Closing || s.Snapshot.Active || s.Snapshot.Pending > 0 || s.Snapshot.Attention || s.ManualResolution {
 		return false
 	}
 	if s.Mode != "can_edit" && s.Mode != "read_only" {

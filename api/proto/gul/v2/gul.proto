@@ -26,6 +26,17 @@ service SessionService {
   rpc Submit(SubmitRequest) returns (SubmitResponse);
   rpc ResolveUnknownSubmit(ResolveUnknownSubmitRequest) returns (ResolveUnknownSubmitResponse);
 }
+service OperatorService {
+  rpc ListInteractions(ListInteractionsRequest) returns (ListInteractionsResponse);
+  rpc GetInteraction(GetInteractionRequest) returns (GetInteractionResponse);
+  rpc ResolveInteraction(ResolveInteractionRequest) returns (ResolveInteractionResponse);
+  rpc RecoverInteraction(RecoverInteractionRequest) returns (ResolveInteractionResponse);
+  rpc GetOperatorState(GetOperatorStateRequest) returns (GetOperatorStateResponse);
+  rpc Interrupt(InterruptRequest) returns (RunActionResponse);
+  rpc Close(CloseRequest) returns (RunActionResponse);
+  rpc RecoverRun(RecoverRunRequest) returns (RunActionResponse);
+  rpc ReconcileRun(ReconcileRunRequest) returns (RunActionResponse);
+}
 service ConversationService {
   rpc ListConversation(ListConversationRequest) returns (ListConversationResponse);
   rpc ReadOriginal(ReadOriginalRequest) returns (ReadOriginalResponse);
@@ -35,6 +46,165 @@ service EventsService {
   rpc Focus(FocusRequest) returns (FocusResponse);
 }
 
+enum InteractionKind {
+  INTERACTION_KIND_UNSPECIFIED = 0;
+  INTERACTION_KIND_COMMAND = 1;
+  INTERACTION_KIND_FILE = 2;
+  INTERACTION_KIND_INPUT = 3;
+  INTERACTION_KIND_PERMISSION = 4;
+  INTERACTION_KIND_MCP = 5;
+  INTERACTION_KIND_UNSUPPORTED = 6;
+}
+enum InteractionState {
+  INTERACTION_STATE_UNSPECIFIED = 0;
+  INTERACTION_STATE_PENDING = 1;
+  INTERACTION_STATE_APPROVED = 2;
+  INTERACTION_STATE_DENIED = 3;
+  INTERACTION_STATE_ANSWERED = 4;
+  INTERACTION_STATE_EXPIRED = 5;
+  INTERACTION_STATE_CANCELLED = 6;
+  INTERACTION_STATE_PROVIDER_FAILED = 7;
+  INTERACTION_STATE_RESOLVED_ELSEWHERE = 8;
+  INTERACTION_STATE_STALE = 9;
+  INTERACTION_STATE_UNSUPPORTED = 10;
+  INTERACTION_STATE_ACKNOWLEDGED = 11;
+}
+enum InteractionDecision {
+  INTERACTION_DECISION_UNSPECIFIED = 0;
+  INTERACTION_DECISION_ACCEPT_ONCE = 1;
+  INTERACTION_DECISION_DECLINE = 2;
+  INTERACTION_DECISION_CANCEL = 3;
+  INTERACTION_DECISION_ANSWER = 4;
+}
+enum InteractionRecoveryAction {
+  INTERACTION_RECOVERY_ACTION_UNSPECIFIED = 0;
+  INTERACTION_RECOVERY_ACTION_CHECK_STATUS = 1;
+  INTERACTION_RECOVERY_ACTION_RETRY_SAME_KEY = 2;
+  INTERACTION_RECOVERY_ACTION_REENTER = 3;
+}
+enum OperatorAction {
+  OPERATOR_ACTION_UNSPECIFIED = 0;
+  OPERATOR_ACTION_NONE = 1;
+  OPERATOR_ACTION_REFRESH = 2;
+  OPERATOR_ACTION_WAIT = 3;
+  OPERATOR_ACTION_RECOVER = 4;
+  OPERATOR_ACTION_RECONCILE = 5;
+  OPERATOR_ACTION_EXTERNAL_REPAIR = 6;
+  OPERATOR_ACTION_UNSUPPORTED_CONTINUATION = 7;
+}
+enum RunActionStatus {
+  RUN_ACTION_STATUS_UNSPECIFIED = 0;
+  RUN_ACTION_STATUS_PENDING = 1;
+  RUN_ACTION_STATUS_UNKNOWN = 2;
+  RUN_ACTION_STATUS_REQUESTED = 3;
+  RUN_ACTION_STATUS_STATE_OBSERVED = 4;
+  RUN_ACTION_STATUS_CONFIRMED = 5;
+  RUN_ACTION_STATUS_REJECTED = 6;
+  RUN_ACTION_STATUS_RECOVERY_REQUIRED = 7;
+}
+message ListInteractionsRequest { string session_id = 1; }
+message GetOperatorStateRequest { string session_id = 1; }
+message PermissionCard { string title = 1; string reason = 2; repeated string requested_permissions = 3; }
+message McpCard { string title = 1; string server_name = 2; bool policy_only = 3; repeated gul.v1.InteractionQuestionCard questions = 4; }
+message OperatorCard {
+  string interaction_id = 1;
+  InteractionKind kind = 2;
+  InteractionState state = 3;
+  string title = 4;
+  bool contains_protected_input = 5;
+  bool supported = 6;
+  uint64 interaction_revision = 7;
+  uint64 run_revision = 8;
+  uint64 thread_generation = 9;
+  string turn_ref = 10;
+  repeated InteractionDecision decisions = 11;
+  uint32 maximum_response_bytes = 12;
+  google.protobuf.Timestamp expires_at = 13;
+  oneof detail {
+    gul.v1.CommandApprovalCard command = 14;
+    gul.v1.FileApprovalCard file = 15;
+    gul.v1.UserInputCard input = 16;
+    PermissionCard permission = 17;
+    McpCard mcp = 18;
+  }
+}
+message InteractionAttempt {
+  string attempt_id = 1;
+  string interaction_id = 2;
+  AttemptStatus status = 3;
+  InteractionState resolution = 4;
+  bool retry_allowed = 5;
+  bool reentry_required = 6;
+  OperatorAction action = 7;
+}
+message ListInteractionsResponse { repeated OperatorCard cards = 1; repeated InteractionAttempt attempts = 2; }
+message GetInteractionRequest { string session_id = 1; string interaction_id = 2; }
+message GetInteractionResponse { OperatorCard card = 1; }
+message InteractionAnswer { string question_id = 1; repeated string values = 2; }
+message ResolveInteractionRequest {
+  string session_id = 1;
+  string interaction_id = 2;
+  string client_attempt_id = 3;
+  uint64 interaction_revision = 4;
+  uint64 run_revision = 5;
+  uint64 thread_generation = 6;
+  string turn_ref = 7;
+  InteractionDecision decision = 8;
+  repeated InteractionAnswer answers = 9;
+  repeated string granted_permissions = 10;
+}
+message RecoverInteractionRequest {
+  string session_id = 1;
+  string attempt_id = 2;
+  InteractionRecoveryAction action = 3;
+  InteractionDecision decision = 4;
+  repeated InteractionAnswer answers = 5;
+  repeated string granted_permissions = 6;
+}
+message ResolveInteractionResponse { InteractionAttempt attempt = 1; OperatorCard card = 2; }
+message GetOperatorStateResponse {
+  bool can_interrupt = 1;
+  bool can_close = 2;
+  bool requires_interrupt_consent = 3;
+  bool can_recover = 4;
+  bool can_reconcile = 5;
+  bool closing = 6;
+  bool attention = 7;
+  OperatorAction action = 8;
+  bool can_resolve = 9;
+  bool outcome_unknown = 10;
+  string turn_ref = 11;
+}
+message InterruptRequest {
+  string session_id = 1;
+  string client_request_id = 2;
+  bool confirmed = 3;
+  bool interrupt_consent = 4;
+}
+message CloseRequest {
+  string session_id = 1;
+  string client_request_id = 2;
+  bool confirmed = 3;
+  bool interrupt_consent = 4;
+}
+message RecoverRunRequest {
+  string session_id = 1;
+  string client_request_id = 2;
+  bool confirmed = 3;
+  bool interrupt_consent = 4;
+}
+message ReconcileRunRequest {
+  string session_id = 1;
+  string client_request_id = 2;
+  bool confirmed = 3;
+  bool interrupt_consent = 4;
+}
+message RunActionResponse {
+  string attempt_id = 1;
+  RunActionStatus status = 2;
+  OperatorAction action = 3;
+  string operation_ref = 4;
+}
 enum SessionMode {
   SESSION_MODE_UNSPECIFIED = 0;
   SESSION_MODE_ASK_ON_FIRST_SEND = 1;
@@ -95,6 +265,7 @@ message SessionSummary {
   string freshness = 18;
   bool attention = 19;
   bool initial_input_unavailable = 20;
+  bool closing = 21;
 }
 message WorkspaceOption {
   string workspace_id = 1;

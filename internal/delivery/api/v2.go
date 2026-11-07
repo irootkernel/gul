@@ -210,6 +210,7 @@ func summary(s engine.Summary) *gulv2.SessionSummary {
 	out.HistoryStatus = s.HistoryStatus
 	out.Freshness = s.Freshness
 	out.Attention = s.Snapshot.Attention
+	out.Closing = s.Snapshot.Closing
 	out.InitialInputUnavailable = s.InitialInputUnavailable
 	if !s.LastActivity.IsZero() {
 		out.LastActivity = timestamppb.New(s.LastActivity)
@@ -317,7 +318,7 @@ func (h *ReadHandler) GetSession(ctx context.Context, r *connect.Request[gulv2.G
 	}
 
 	for _, c := range s.Snapshot.Cards {
-		out.Cards = append(out.Cards, &gulv2.InteractionCard{InteractionId: c.ID, Kind: c.Kind, ProtectedInput: c.Protected})
+		out.Cards = append(out.Cards, &gulv2.InteractionCard{InteractionId: localOperatorRef(subject, r.Msg.SessionId, "interaction", c.ID), Kind: c.Kind, ProtectedInput: c.Protected})
 	}
 	return connect.NewResponse(out), nil
 }

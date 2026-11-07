@@ -105,6 +105,12 @@ func (c *client) responseV2(message proto.Message, expectedProtocol uint32) erro
 	m := message.ProtoReflect()
 	f := m.Descriptor().Fields().ByName("context")
 	if f == nil {
+		if ws, ok := message.(*publicv2.GetWorkspaceWriterStatusResponse); ok {
+			r := ws.GetWriter().GetContext()
+			if r == nil || r.ProtocolVersion != expectedProtocol || (c.server != "" && r.ServerInstanceId != c.server) || r.ServerInstanceId == "" {
+				return recovery.ErrIncompatible
+			}
+		}
 		return nil
 	}
 	if !m.Has(f) {
@@ -274,7 +280,7 @@ func negotiateV2(ctx context.Context, c *client) (*publicv2.GetCapabilitiesRespo
 		}
 	}
 	if err = sanitizeResponse(response.Msg.ProtoReflect()); err == nil {
-		err = provider.ValidateCapabilitiesV2(response.Msg, provider.RequiredT1MethodsV2()...)
+		err = provider.ValidateCapabilitiesV2(response.Msg, provider.RequiredT2MethodsV2()...)
 	}
 	if err != nil {
 		return nil, errors.Join(recovery.ErrIncompatible, err)
@@ -289,7 +295,7 @@ func (p v2Port) GetCapabilities(ctx context.Context, request *publicv2.GetCapabi
 	}
 	caps, err := callV2(ctx, c, "RuntimeService.GetCapabilities", request, false, 5*time.Second, c.runtimeV2.GetCapabilities)
 	if err == nil {
-		err = provider.ValidateCapabilitiesV2(caps, provider.RequiredT1MethodsV2()...)
+		err = provider.ValidateCapabilitiesV2(caps, provider.RequiredT2MethodsV2()...)
 	}
 	if err != nil {
 		if errors.Is(err, recovery.ErrIncompatible) {
@@ -396,6 +402,65 @@ func (p v2Port) ListPendingInteractions(ctx context.Context, request *publicv2.L
 		return nil, err
 	}
 	return callV2(ctx, c, "InteractionService.ListPendingInteractions", request, false, 5*time.Second, c.interactionV2.ListPendingInteractions)
+}
+
+func (p v2Port) GetControllerInteraction(ctx context.Context, request *publicv2.GetControllerInteractionRequest) (*publicv2.GetControllerInteractionResponse, error) {
+	c, err := p.g.client()
+	if err != nil {
+		return nil, err
+	}
+	return callV2(ctx, c, "InteractionService.GetControllerInteraction", request, false, 5*time.Second, c.interactionV2.GetControllerInteraction)
+}
+
+func (p v2Port) ResolveInteraction(ctx context.Context, request *publicv2.ResolveInteractionRequest) (*publicv2.ResolveInteractionResponse, error) {
+	if request != nil && request.GetAnswer().GetProtectedInput() != nil {
+		return nil, recovery.ErrIncompatible
+	}
+	c, err := p.g.client()
+	if err != nil {
+		return nil, err
+	}
+	return callV2(ctx, c, "InteractionService.ResolveInteraction", request, true, 15*time.Second, c.interactionV2.ResolveInteraction)
+}
+
+func (p v2Port) InterruptTurn(ctx context.Context, request *publicv2.InterruptTurnRequest) (*publicv2.RunMutationResponse, error) {
+	c, err := p.g.client()
+	if err != nil {
+		return nil, err
+	}
+	return callV2(ctx, c, "RunService.InterruptTurn", request, true, 15*time.Second, c.runV2.InterruptTurn)
+}
+
+func (p v2Port) CloseRun(ctx context.Context, request *publicv2.CloseRunRequest) (*publicv2.RunMutationResponse, error) {
+	c, err := p.g.client()
+	if err != nil {
+		return nil, err
+	}
+	return callV2(ctx, c, "RunService.CloseRun", request, true, 15*time.Second, c.runV2.CloseRun)
+}
+
+func (p v2Port) RecoverRun(ctx context.Context, request *publicv2.RecoverRunRequest) (*publicv2.RunMutationResponse, error) {
+	c, err := p.g.client()
+	if err != nil {
+		return nil, err
+	}
+	return callV2(ctx, c, "RunService.RecoverRun", request, true, 15*time.Second, c.runV2.RecoverRun)
+}
+
+func (p v2Port) ReconcileRun(ctx context.Context, request *publicv2.ReconcileRunRequest) (*publicv2.RunMutationResponse, error) {
+	c, err := p.g.client()
+	if err != nil {
+		return nil, err
+	}
+	return callV2(ctx, c, "RunService.ReconcileRun", request, true, 15*time.Second, c.runV2.ReconcileRun)
+}
+
+func (p v2Port) GetWorkspaceWriterStatus(ctx context.Context, request *publicv2.GetWorkspaceWriterStatusRequest) (*publicv2.GetWorkspaceWriterStatusResponse, error) {
+	c, err := p.g.client()
+	if err != nil {
+		return nil, err
+	}
+	return callV2(ctx, c, "WriterService.GetWorkspaceWriterStatus", request, false, 5*time.Second, c.writerV2.GetWorkspaceWriterStatus)
 }
 
 func (p v2Port) GetOrchestratedSession(ctx context.Context, request *publicv2.GetOrchestratedSessionRequest) (*publicv2.GetOrchestratedSessionResponse, error) {

@@ -3,6 +3,7 @@ import {createRoot} from "react-dom/client";
 import {AttemptStatus, AttemptSubstate, CreationRecoveryAction, CreationAttemptSummarySchema, CreateSessionResponseSchema, RecoverCreationResponseSchema, SubmitRecoveryAction, SubmitAttemptSummarySchema, SubmitResponseSchema, ResolveUnknownSubmitResponseSchema, type CreationAttemptSummary, type SubmitAttemptSummary, ConversationKind, FocusResponseSchema, GetDraftResponseSchema, GetSessionResponseSchema, Health, ListConversationResponseSchema, ListSessionsResponseSchema, ReadOriginalResponseSchema, SaveDraftResponseSchema, SessionMode, SessionState, SessionSummarySchema, UpdateSessionResponseSchema, WatchResponseSchema, DeltaKind} from "../../api/generated/ts/gul/v2/gul_pb";
 import "../src/styles.css";
 import {ReadApp} from "../src/read-app";
+import {operatorFixture} from "./operator-fixture";
 import type {ReadClients} from "../src/read-clients";
 
 const session = create(SessionSummarySchema, {sessionId: "session-one", workspaceId: "workspace", name: "한글 읽기 세션", mode: SessionMode.UNKNOWN, state: SessionState.NEEDS_ATTENTION, health: Health.READY, preview: "대화와 이전 메시지를 확인해 주세요", pendingApprovals: 1});
@@ -78,6 +79,7 @@ window.addEventListener("fixture-refuse-submit", () => {
 });
 window.addEventListener("fixture-draft-conflict", () => {draftContent = "다른 화면의 초안"; draftRevision++;});
 const clients: ReadClients = {
+  operator: operatorFixture,
   sessions: {
     async listSessions() {return create(ListSessionsResponseSchema, {sessions: createdSession ? [createdSession] : new URLSearchParams(location.search).has("empty") ? [] : [session], workspaces: [{workspaceId: "workspace", displayName: "검증 작업 폴더"}], openCreations: creation && creation.status !== AttemptStatus.ACCEPTED ? [creation] : []});},
     async getSession(request) {

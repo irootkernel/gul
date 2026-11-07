@@ -1311,7 +1311,7 @@ The serial command facade is `toolchain-check`, `generate-contract`, `contract-c
 ## 19. Current snapshot
 
 **E16-T1 completed, 2026-11-08:** E16-T1 is accepted under the delegated member
-authority; E16-T2..T16 remain Planned. Its source implementation adds public-v2
+authority. E16-T2 is the active implementation candidate; E16-T3..T16 remain Planned. Its source implementation adds public-v2
 creation,
 original-key recovery and stored-revision submission through the existing
 authenticated `gul.v2` host. Migration 15 adds draft/attachment/attempt sidecars
@@ -1324,6 +1324,47 @@ These are accepted T1 source and fixture facts. Actual-runtime qualification
 and later T2..T16 product outputs remain unverified. Host prerequisites are in
 [operations](operations.md#session-creation-and-recovery); fixture coverage and
 remaining gates are in [TESTING.md](../TESTING.md#e16-t1-candidate-checks).
+
+**E16-T2 source/fixture completion, 2026-11-08:** The shared `gul.v2.OperatorService`
+connects typed command/file/input/permission/MCP cards, tokenless Interrupt and
+one retained root Close with explicit named recovery. Provider identities and
+Controller carriers stay behind subject/session-scoped Gul references. Every
+answer uses a fresh full card and matching Run/pending stamps; unsupported
+schemas and decisions remain disabled.
+
+Migration 16 adds non-secret interaction identity and close-progress sidecars.
+Interaction response values remain in bounded process memory. Only a checked
+original-operation proof permits an explicit same-key retry from retained
+ordinary values; restart discards those values. Protected input requires fresh
+explicit reentry for a still-pending original request. Lost tokenless calls are
+observed without retransmission. Acknowledgement does not prove a stopped Turn
+or completed aggregate. A matching original-key receipt settles answer acceptance
+and maps to neutral acknowledgement without persisting or reconstructing its
+response decision. In fixed H3, the receipt's current outcome remains unknown
+until the enclosing Turn terminates; it does not block later Interactions in
+that Turn. Fresh authority and independent mutation locks still apply.
+Accepted receipts cannot become retry proofs after contradictory absence or a
+failed lookup. Only explicitly classified pre-dispatch input validation returns
+a correctable error; repository failures preserve outcome uncertainty.
+
+Close observations retain their first upstream correlation, independently read
+Run/aggregate/Controller/Writer/Interaction authority, and confirm
+only whole-session terminal facts. Meaningful phase/counter/action changes reset
+the ten-minute attention threshold; observation revisions and heartbeats do not.
+History ingestion keeps its own worker and deadline; operator polling and Close
+observation fetch no timeline or original artifacts. Closing and required-recovery
+states fence both answer buttons and the answer endpoint. The operator API exposes
+a scoped opaque Turn reference so a later Turn gets a separate explicit Stop
+identity while unresolved requests retain their original identity.
+Closing eligibility stays separate from attention. A stalled session releases
+its live stream while bounded unary snapshots and pending-card discovery
+continue within ten seconds. Drafts and unresolved T1 ownership remain intact.
+
+The Coordinator accepted this source and isolated-fixture result under Master's
+delegation after independent correction confirmations and the required checks.
+Original negatives remain retained. Fixed-H3 lookup semantics were checked
+against the pinned source; actual runtime qualification, installation, accounts
+and devices remain separate.
 
 **E15 execution (closed 2026-10-12):** E15 and its retained Tasks T1..T4 and
 T21 are `Completed`; no Task is active. Original E15-T5..T20 are Historical/Retired

@@ -26,7 +26,7 @@ The initial documentation-only preparation is historical. Master subsequently
 authorized E16 Epic Squad execution with delegated member acceptance and scoped
 commits, retaining the explicit Podway opt-out. E16-T1 was the sole active
 Task during implementation. This completion commit records T1 as Completed
-under delegated member acceptance; T2 is next and later Tasks remain Planned.
+under delegated member acceptance. T2 is now the sole In Progress Task; later Tasks remain Planned.
 No installation or publication is included.
 
 Gul starts from `27ebc86b9e63f62db61d5e12576e4e231c735a6e`. Its v2 UI and local
@@ -35,6 +35,94 @@ assess the remaining Task outputs against original requirements. Master also
 confirmed the network target and selected Herdr/Claude technical review.
 The current Squad uses the supplied Herdr profiles and the approved execution
 envelope; the earlier preparation did not itself authorize implementation.
+
+## E16-T2 source/fixture completion, 2026-11-08
+
+T2 plan readiness was established in the Task and Epic scopes after the first
+independent corrections. The original negatives remain retained. CO resumed
+source ownership after settling the prior Writer and its native commands.
+The Coordinator accepted the corrected source/fixture result under Master's
+member delegation. This completion commit records T2; T3 is next. E16 remains
+In Progress.
+
+The candidate connects the checked public-v2 operator methods, typed full cards,
+memory-only answers, original-key lookup, tokenless Stop/Close and named recovery
+through the existing authenticated host and shared UI. Migration 16 is additive.
+No migration 1..15 SQL is rewritten. Close progress tracks phase/counters/action,
+separately from observation revision and heartbeat, and keeps closing eligibility
+blocked even before attention becomes necessary.
+
+The changed core/transport/storage/API race campaign passed. Focused answer loss,
+restart, duplicate admission and backup canaries passed. Actual v12/v13/v15
+schema upgrade, Gul-only restore, immutable table/digest comparisons and
+VACUUM INTO backup/restore preservation passed. The offline shared-UI campaign
+passed at 390x844 and 1440x900. Its initial failures remain retained: one
+five-second polling assertion raced the cadence, and the fixture returned shared
+mutable protobuf objects instead of independent wire snapshots. The fixture
+now clones each response; the product assertion was preserved.
+
+The browser read/write regressions and the added boundary/concurrency/progress
+cases passed. The first full serial facade failed in a historical pending-record
+capacity fixture after admission began refusing a second unknown recovery of
+the same kind. Its capacity assertion is unchanged; setup now inserts historical
+rows directly. The focused correction passed, including a valid empty JSON
+scope that must still block new Submit. Task-owned cleanup and the English prose
+pass are complete. The first corrected full serial facade passed with degraded
+log extraction. The first TE/EE result assessments required changes to request
+identity and history/control budget isolation, plus missing outcome and local-cap
+verification. Original findings and both TO reports remain retained; unsupported
+TO metadata and invented source identifiers are excluded from verified evidence.
+
+The correction keeps original tokenless identities while allowing a distinct
+Stop for a fresh Turn and a new intent after a definitive refusal. Operator
+reads and Close persistence no longer download history or artifacts. Fresh
+closing/recovery guards cover the answer endpoint and explicit original-key
+reentry. Receipt subjects must match the captured Turn. New checks exercise
+all UI outcomes, both local byte caps with larger provider advertisements,
+independent deadline-exhausting history and repeated same-kind operator intents.
+A first correction run failed on incomplete receipt/Run-stamp fixtures; the
+fixtures now carry their actual required Turn/head fields. The corrected focused
+race run, expanded two-viewport operator browser campaign and corrected full
+serial facade passed. Whole-gate extraction remains degraded. Subsequent
+record-only documentation edits use SOT/integration checks; product inputs and
+coverage remain unchanged. Original failures remain retained. Independent correction confirmation and exact result
+composition precede acceptance. CO retains exact
+member acceptance and commit discretion. Whole-Epic acceptance, live H3/provider,
+native harness, accounts, devices, deployment, final soak and H4 remain separate.
+
+A later CO source observation and same-TE confirmation found T2-R7: accepted
+original-key receipts were labelled as another screen's resolution, including
+nonterminal outcomes. Both the preceding C2b pass and the subsequent rework
+remain retained. Its initial correction incorrectly held acceptance uncertainty
+until the receipt outcome became terminal. Exact fixed-H3 source inspection
+showed that this outcome stays unknown until the enclosing Turn ends. A failing
+same-Turn regression and independent TE/EE judgments rejected that correction.
+The current correction confirms answer acceptance from matching original receipt
+subjects, shows neutral acknowledgement, and permits later Interactions after
+fresh authority checks. It stores no response decision and never replays known
+acceptance. Defensive failed/expired/cancelled outcomes remain distinct.
+A separate TE finding identified input validation that left the UI permanently
+uncertain without an attempt. Only explicitly marked pre-dispatch answer
+validation now permits correction; storage errors cannot use that classification.
+Backend/API and shared-UI regressions cover both boundaries. TE, two distinct
+non-author TOs and the scoped EE confirmed the corrected contribution. A later
+P3 UI observation found that a cached pending card stayed actionable until its
+accepted receipt was refreshed. The client now acknowledges and disables that
+card immediately; definitive refusals remain editable and other Interactions
+stay available. A held-refetch browser regression and component/reproducer
+checks pass. All four original producers confirmed preserved applicability.
+
+The final full serial facade and two-viewport operator campaign pass. Full-gate
+log extraction remains degraded, separately from command exit 0. Unchanged
+read/write browser coverage is reused only for its operator-empty fixture.
+Original H3-boundary, UI, fixture and interrupted-run negatives remain retained.
+Unsupported TO metadata, counts and stale anchors were explicitly withdrawn;
+the original producer confirmed its valid canonical coverage and current source
+delta. The Coordinator resolved the remaining procedural records and exact
+composition with no mandatory gap. Task-owned cleanup and the English prose
+pass are complete. Release notes are not enrolled. No native H3 execution,
+installed-host, account, device, deployment, final soak or whole-Epic acceptance
+is implied.
 
 ## E16-T1 completion, 2026-11-08
 

@@ -41,9 +41,11 @@ EXISTS(SELECT 1 FROM submit_attempts a WHERE a.subject_id=p.subject_id AND a.ses
 EXISTS(SELECT 1 FROM conversation_items c WHERE c.subject_id=p.subject_id AND c.session_id=p.session_id AND (length(c.cursor)>length(COALESCE((SELECT cursor FROM session_read_marks rm WHERE rm.subject_id=p.subject_id AND rm.session_id=p.session_id),'0')) OR (length(c.cursor)=length(COALESCE((SELECT cursor FROM session_read_marks rm WHERE rm.subject_id=p.subject_id AND rm.session_id=p.session_id),'0')) AND c.cursor>COALESCE((SELECT cursor FROM session_read_marks rm WHERE rm.subject_id=p.subject_id AND rm.session_id=p.session_id),'0')))),
 COALESCE((SELECT occurred_at FROM conversation_items c WHERE c.subject_id=p.subject_id AND c.session_id=p.session_id ORDER BY occurred_at DESC LIMIT 1),''),
 COALESCE(f.requested_access,''),COALESCE(f.effective_access,''),COALESCE(f.attention,0),COALESCE(f.history_status,'pending'),COALESCE(f.timeline_head,''),
-EXISTS(SELECT 1 FROM creation_attempt_details d WHERE d.subject_id=p.subject_id AND d.session_id=p.session_id AND d.initial_input_unavailable=1)
+EXISTS(SELECT 1 FROM creation_attempt_details d WHERE d.subject_id=p.subject_id AND d.session_id=p.session_id AND d.initial_input_unavailable=1),
+COALESCE(o.closing,0),COALESCE(o.signature,''),COALESCE(o.progress_at,''),COALESCE(o.attention,0)
 FROM direct_session_presentations p JOIN primary_session_bindings b USING(subject_id,session_id)
 LEFT JOIN session_foundation f USING(subject_id,session_id) LEFT JOIN engine_snapshots e USING(subject_id,session_id)
+LEFT JOIN v2_close_observations o USING(subject_id,session_id)
 WHERE p.subject_id=?`
 	args := []any{subject}
 	if id != "" {
@@ -59,13 +61,21 @@ WHERE p.subject_id=?`
 	out := []engine.Summary{}
 	for rows.Next() {
 		s := engine.Summary{SubjectID: subject}
-		var revision, closed, at, lastActivity string
-		if err = rows.Scan(&s.ID, &s.WorkspaceID, &s.Name, &s.Archived, &s.Favorite, &s.Mode, &s.Snapshot.Lifecycle, &s.Health, &revision, &s.TimelineCursor, &s.EventCursor, &s.Snapshot.Pending, &s.Snapshot.Active, &closed, &at, &s.Preview, &s.ManualResolution, &s.Unread, &lastActivity, &s.Snapshot.RequestedAccess, &s.Snapshot.EffectiveAccess, &s.Snapshot.Attention, &s.HistoryStatus, &s.TimelineHead, &s.InitialInputUnavailable); err != nil {
+		var revision, closed, at, lastActivity, progressAt string
+		var closeAttention bool
+		if err = rows.Scan(&s.ID, &s.WorkspaceID, &s.Name, &s.Archived, &s.Favorite, &s.Mode, &s.Snapshot.Lifecycle, &s.Health, &revision, &s.TimelineCursor, &s.EventCursor, &s.Snapshot.Pending, &s.Snapshot.Active, &closed, &at, &s.Preview, &s.ManualResolution, &s.Unread, &lastActivity, &s.Snapshot.RequestedAccess, &s.Snapshot.EffectiveAccess, &s.Snapshot.Attention, &s.HistoryStatus, &s.TimelineHead, &s.InitialInputUnavailable, &s.Snapshot.Closing, &s.Snapshot.CloseProgressSignature, &progressAt, &closeAttention); err != nil {
 			return nil, err
 		}
 		s.Snapshot.Revision, err = strconv.ParseUint(revision, 10, 64)
 		if err != nil {
 			return nil, err
+		}
+		s.Snapshot.Attention = s.Snapshot.Attention || closeAttention
+		if progressAt != "" {
+			s.Snapshot.CloseProgressAt, err = time.Parse(time.RFC3339Nano, progressAt)
+			if err != nil {
+				return nil, err
+			}
 		}
 		s.Snapshot.Closed = closed != ""
 		s.Snapshot.Mode = s.Mode
@@ -158,6 +168,27 @@ func (r EngineRepository) Commit(ctx context.Context, subject, id string, b engi
 		}
 		_, err = tx.ExecContext(ctx, "COMMIT")
 		return err
+	}
+	if b.Snapshot.CloseProgressSignature != "" {
+		if len(b.Snapshot.CloseProgressSignature) > 4096 {
+			return engine.ErrInvalid
+		}
+		var signature, progressRaw string
+		err := tx.QueryRowContext(ctx, "SELECT signature,progress_at FROM v2_close_observations WHERE subject_id=? AND session_id=?", subject, id).Scan(&signature, &progressRaw)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		progressAt := b.Snapshot.At
+		if err == nil && signature == b.Snapshot.CloseProgressSignature {
+			progressAt, err = time.Parse(time.RFC3339Nano, progressRaw)
+			if err != nil {
+				return err
+			}
+		}
+		attention := b.Snapshot.Closing && b.Snapshot.At.Sub(progressAt) >= 10*time.Minute
+		if _, err = tx.ExecContext(ctx, `INSERT INTO v2_close_observations VALUES(?,?,?,?,?,?) ON CONFLICT(subject_id,session_id) DO UPDATE SET signature=excluded.signature,progress_at=excluded.progress_at,closing=excluded.closing,attention=excluded.attention`, subject, id, b.Snapshot.CloseProgressSignature, timestamp(progressAt), b.Snapshot.Closing, attention); err != nil {
+			return err
+		}
 	}
 	var closed any
 	if b.Snapshot.Closed {

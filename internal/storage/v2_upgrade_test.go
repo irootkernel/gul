@@ -46,8 +46,8 @@ func legacyRows(t *testing.T, db *sql.DB, query string) [][]any {
 	return out
 }
 
-func TestV2UpgradeRestoresActualV12V13SchemaDataAndPrivateCarrierBackup(t *testing.T) {
-	for _, version := range []int{12, 13} {
+func TestV2UpgradeRestoresActualV12V13V15SchemaDataAndPrivateCarrierBackup(t *testing.T) {
+	for _, version := range []int{12, 13, 15} {
 		t.Run(fmt.Sprint(version), func(t *testing.T) {
 			temporary, err := os.MkdirTemp("/tmp", "gul-t1-upgrade-")
 			if err != nil {
@@ -59,7 +59,7 @@ func TestV2UpgradeRestoresActualV12V13SchemaDataAndPrivateCarrierBackup(t *testi
 				t.Fatal(err)
 			}
 			defer os.RemoveAll(root)
-			for _, dir := range []string{"data/legacy-attachments", "home/.dolgorae/controller-carriers/gul/installation", "workspace/.dolgorae", "backups", "scratch"} {
+			for _, dir := range []string{"data/legacy-attachments", "data/v2-writes/attachments", "data/v2-writes/replay", "home/.dolgorae/controller-carriers/gul/installation", "workspace/.dolgorae", "backups", "scratch"} {
 				if err := os.MkdirAll(filepath.Join(root, dir), 0700); err != nil {
 					t.Fatal(err)
 				}
@@ -76,12 +76,19 @@ func TestV2UpgradeRestoresActualV12V13SchemaDataAndPrivateCarrierBackup(t *testi
 			if err != nil {
 				t.Fatal(err)
 			}
-			if version == 13 {
+			if version >= 13 {
 				if err := applyMigration(t.Context(), db, 13); err != nil {
 					t.Fatal(err)
 				}
 				if _, err := db.Exec("INSERT INTO drafts VALUES('golden-subject','golden-session','legacy editable draft','7|2026-11-07T00:00:00Z')"); err != nil {
 					t.Fatal(err)
+				}
+			}
+			if version == 15 {
+				for _, v := range []int{14, 15} {
+					if err := applyMigration(t.Context(), db, v); err != nil {
+						t.Fatal(err)
+					}
 				}
 			}
 			for _, statement := range []string{
@@ -95,11 +102,39 @@ func TestV2UpgradeRestoresActualV12V13SchemaDataAndPrivateCarrierBackup(t *testi
 					t.Fatal(err)
 				}
 			}
+			if version == 15 {
+				for _, state := range []string{"accepted", "unknown"} {
+					id := "t1-" + state
+					if _, err := db.Exec("INSERT INTO submit_attempts VALUES(?, 'golden-subject','golden-session',?,'original-digest','1','1',?,'2026-11-07T00:00:00Z')", id, "key-"+id, state); err != nil {
+						t.Fatal(err)
+					}
+					if _, err := db.Exec(`INSERT INTO submit_attempt_details(subject_id,session_id,attempt_id,client_attempt_id,consumed_draft_revision,provider_workspace_id,run_id,had_unknown,write_intent,expected_state_revision,head_before,idempotency_key,credential_id,controller_id,controller_generation,principal_ref,replay_relpath,replay_sha256,updated_at)
+VALUES('golden-subject','golden-session',?,?,1,'provider-workspace','golden-run',1,'write',1,'1',?,'golden-binding','controller',1,'original-principal','replay/t1-submit.pb',?,'2026-11-07T00:00:00Z')`, id, "client-"+id, "key-"+id, strings.Repeat("a", 64)); err != nil {
+						t.Fatal(err)
+					}
+				}
+				for _, q := range []string{
+					"INSERT INTO session_attachments VALUES('golden-subject','golden-session','shared-image','image/png',11,'" + strings.Repeat("b", 64) + "','auto','image.png',0,'2026-11-07T00:00:00Z')",
+					"INSERT INTO draft_attachment_refs VALUES('golden-subject','golden-session',0,'shared-image')",
+					"INSERT INTO submit_attempt_attachments VALUES('golden-subject','golden-session','t1-unknown',0,'shared-image')",
+					"INSERT INTO session_submit_locks VALUES('golden-subject','golden-session','t1-unknown')",
+				} {
+					if _, err := db.Exec(q); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
 			schemas := legacyRows(t, db, "SELECT name,sql FROM sqlite_master WHERE type='table' ORDER BY name")
 			digests := legacyRows(t, db, "SELECT version,digest FROM schema_migrations ORDER BY version")
 			tables := []string{"primary_session_bindings", "controller_binding_references", "controller_credential_metadata", "workspace_attachments", "runtime_attachments", "runtime_timeline_cache", "provider_operation_attempts"}
-			if version == 13 {
+			if version >= 13 {
 				tables = append(tables, "drafts", "submit_attempts")
+			}
+			if version == 15 {
+				for _, statement := range v2WriteStatements {
+					tables = append(tables, strings.Fields(statement)[2])
+				}
+				tables = append(tables, "session_foundation")
 			}
 			before := make(map[string][][]any)
 			for _, table := range tables {
@@ -109,6 +144,8 @@ func TestV2UpgradeRestoresActualV12V13SchemaDataAndPrivateCarrierBackup(t *testi
 				t.Fatal(err)
 			}
 			files := map[string][]byte{
+				"data/v2-writes/attachments/image.png":                                []byte("image-bytes"),
+				"data/v2-writes/replay/t1-submit.pb":                                  []byte("immutable submitted material"),
 				"data/legacy-attachments/image.png":                                   []byte("legacy-attachment-bytes"),
 				"home/.dolgorae/controller-carriers/gul/installation/controller.json": []byte("{\"capability\":\"synthetic-fixture-only\"}"),
 				"workspace/.dolgorae/state.json":                                      []byte("{\"fixture\":true}"),
@@ -184,8 +221,24 @@ func TestV2UpgradeRestoresActualV12V13SchemaDataAndPrivateCarrierBackup(t *testi
 				}
 			}
 			var currentVersion int
-			if err := store.reader.QueryRow("PRAGMA user_version").Scan(&currentVersion); err != nil || currentVersion != 15 {
+			if err := store.reader.QueryRow("PRAGMA user_version").Scan(&currentVersion); err != nil || currentVersion != schemaVersion {
 				t.Fatal(currentVersion, err)
+			}
+			currentBackup := filepath.Join(root, "scratch", "upgraded.sqlite")
+			if err := store.Backup(t.Context(), currentBackup); err != nil {
+				t.Fatal(err)
+			}
+			reopened, err := Open(t.Context(), currentBackup)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, table := range tables {
+				if got := legacyRows(t, reopened.reader, "SELECT * FROM "+table+" ORDER BY 1,2"); !reflect.DeepEqual(got, before[table]) {
+					t.Fatal("upgraded VACUUM INTO restore lost records", table)
+				}
+			}
+			if err := reopened.Close(); err != nil {
+				t.Fatal(err)
 			}
 			if err := store.Close(); err != nil {
 				t.Fatal(err)

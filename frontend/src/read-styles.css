@@ -4,6 +4,11 @@
   @media (prefers-color-scheme:dark) { :root { --read-bg:#0d131a; --read-surface:#151f29; --read-elevated:#1c2936; --read-text:#eef3f7; --read-muted:#9fb0c2; --read-line:#2a3a4a; --read-accent:#5eead4; --read-attention:#fbbf24; } }
 }
 @layer read {
+  .read-confirm-backdrop { position:fixed; inset:0; z-index:20; display:grid; place-items:center; padding:16px; background:#0008; }
+  .read-confirm-sheet { width:min(100%,560px); max-height:85dvh; overflow:auto; padding:20px; background:var(--read-surface); color:var(--read-text); border:1px solid var(--read-line); border-radius:12px; }
+  .read-operator-question { border:1px solid var(--read-line); border-radius:8px; margin:8px 0; padding:10px; min-width:0; }
+  .read-approval fieldset { min-width:0; }
+  .read-approval .read-checkbox { display:flex; align-items:center; gap:8px; min-height:44px; overflow-wrap:anywhere; }
   .read-app { font-family:-apple-system,"Apple SD Gothic Neo","Pretendard",system-ui,sans-serif; word-break:keep-all; color:var(--read-text); background:var(--read-bg); min-height:100dvh; display:flex; padding-bottom:calc(64px + env(safe-area-inset-bottom)); }
   .read-app * { box-sizing:border-box; }
   .read-app [hidden] { display:none!important; }

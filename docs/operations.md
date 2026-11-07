@@ -43,6 +43,58 @@ E8-T3 provides a deployment validator and a launchd plist renderer in
 effects. The shared host assembles the authenticated HTTPS listener and checks
 its protected local certificate before applying the remote readiness gate.
 
+## Interaction and lifecycle candidate
+
+E16-T2 is in progress. The candidate shared browser/shell interface presents
+typed interaction cards and explicit Stop/Close confirmation. Ordinary errors,
+unknown outcomes and external operator action have separate Korean messages.
+An external-action state names local provider/Controller repair and offers no
+in-product recovery mutation. Writer acquisition, continuation, native execution
+and installed-host qualification retain their later Task boundaries.
+
+All Close intents require confirmation. Active work and unverified background
+execution additionally require unchecked-by-default interruption consent.
+Close is one whole-session request; polling never sends another Close to advance
+settlement. RecoverRun and ReconcileRun are explicit named actions. A lost Stop,
+Close or recovery response remains uncertain until current authoritative reads
+settle the captured request or Turn. A Stop acknowledgement means requested.
+A matching answer receipt confirms acceptance, separately from Turn or Run
+completion. It shows neutral acknowledgement when the decision is unavailable;
+it does not claim approval, denial or action by another screen. Fixed H3 keeps
+the receipt's current outcome unknown until the Turn ends. Later Interactions
+may proceed after fresh authority checks; the accepted answer cannot be replayed
+or reentered. Proven pre-dispatch input errors allow correction; transport and
+persistence uncertainty keep the original request locked.
+A later Turn gets a new explicit
+request identity; a rejected Close can be followed by a separate confirmed
+intent. An unresolved intent keeps its original identity.
+
+Interaction answers are never written to SQLite, replay files, logs or browser
+storage. Ordinary exact values are eligible for retry for five minutes, with
+a capacity of 64 attempts. Expired entries are cleared on the next cache access;
+engine shutdown clears all retained entries. Only a checked original-key absence or
+retry-permitted refusal plus a current supported card permits explicit retry.
+After restart or eviction, use original-key lookup; ordinary values cannot be
+reconstructed. Protected values lose their owned references after transmission or failure and
+are not retained for retry. A still-current pending protected request can offer
+explicit value reentry under the same original key after authoritative lookup.
+
+Migration 16 preserves applied migrations 1..15. Its sidecars contain only
+authority/key/outcome metadata and meaningful close-progress observations.
+Operator-state and Close observation never download history or original
+artifacts. History has its own bounded worker and explicit read budget.
+An aggregate Close never retires an unresolved Submit or removes material held
+by it. A confirmed closed session performs no background or action-card reads.
+Explicit authorized cache-miss/degraded conversation and original-artifact reads
+remain available while their provider source exists.
+
+Advancing settlement does not immediately require attention. Ten minutes with
+the same phase, counters and owner action does; heartbeat and revision changes
+alone do not reset this threshold. The stalled session releases its live stream.
+Finite unary Run and pending-Interaction reads continue within ten seconds;
+failed reads preserve unavailable/unknown state. New ordinary work remains
+blocked throughout closure, including when counters are zero.
+
 ## Session creation and recovery
 
 E16-T1's source implementation is complete and fixture-verified. This does not

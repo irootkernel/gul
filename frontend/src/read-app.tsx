@@ -9,6 +9,7 @@ import {ReadMarkdown} from "./read-markdown";
 import {refreshConversation} from "./read-cache";
 import {StreamController} from "./read-stream";
 import {NewSessionView, SubmitRecovery, writeErrorMessage} from "./read-write";
+import {OperatorPanel} from "./read-operator";
 import "./read-styles.css";
 
 export function sortActivitiesChronologically(items: readonly SafeActivity[]): SafeActivity[] {
@@ -545,7 +546,7 @@ function SessionView({id, entry, clients, navigate, enterToSend, updateError, re
     {s?.health !== undefined && s.health !== Health.READY && <p className="read-banner">{ko.offline}</p>}
     {s?.historyStatus === "degraded" && <p className="read-banner" role="status">{ko.historyDegraded}</p>}
     {s?.freshness === "capacity_degraded" && <p className="read-banner" role="status">{ko.capacityDegraded}</p>}
-    {s?.attention && <p className="read-banner" role="status">{ko.settling}</p>}
+    {s?.attention && !s.closing && <p className="read-banner" role="status">{ko.needsYou}</p>}
     {s?.manualResolution && <p className="read-banner">{ko.manual}</p>}
     {session.isError && <InlineError retry={() => void session.refetch()} />}
     <div role="tablist" aria-label="세션 내용" className="read-tablist" onKeyDown={onTabKeyDown}>
@@ -577,7 +578,7 @@ function SessionView({id, entry, clients, navigate, enterToSend, updateError, re
         <p className="read-turn-label">{ko.unmatchedActivityTitle}</p>
         {unmatched.map((activity, idx) => <ChronoStepCard key={activity.cursor} activity={activity} index={idx} />)}
       </div>}
-      {session.data?.cards.map(card => <article className="read-approval" key={card.interactionId}><h2>{ko.approval}</h2><p>{card.protectedInput ? ko.protected : ko.needsYou}</p></article>)}
+      <OperatorPanel clients={clients} sessionId={id} version={session.dataUpdatedAt} closed={s?.state === SessionState.CLOSED} changed={() => {void session.refetch(); void query.invalidateQueries({queryKey: ["sessions"]});}} />
     </div>
     <div id="read-files-panel" role="tabpanel" hidden={activeTab !== "files"} className="read-tab-panel">
       <p className="read-muted-text">{ko.recentFilesScope}</p>

@@ -182,6 +182,10 @@ func ValidateTimelineV2(page *pb.ListRunTimelineItemsResponse, run, after string
 			if _, err := hex.DecodeString(a.Sha256); err != nil {
 				return ErrInvalid
 			}
+		case nil:
+			if item.Type != pb.TimelineItemType_TIMELINE_ITEM_TYPE_TURN_TERMINAL || item.TurnId == "" || (item.GetStatus() != pb.TimelineItemStatus_TIMELINE_ITEM_STATUS_COMPLETED && item.GetStatus() != pb.TimelineItemStatus_TIMELINE_ITEM_STATUS_FAILED && item.GetStatus() != pb.TimelineItemStatus_TIMELINE_ITEM_STATUS_INTERRUPTED) {
+				return ErrInvalid
+			}
 		default:
 			return ErrInvalid
 		}

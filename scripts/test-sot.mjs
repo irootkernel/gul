@@ -258,8 +258,8 @@ expectFailure('product requirement cannot retain superseded E15 owner', root => 
 
 expectFailure('product cannot depend on retired original allocation', root => {
   write(root, 'docs/roadmap.md', text => text.replace(
-    '| E16-T2 | Post-release | Planned | E16-T1 |',
-    '| E16-T2 | Post-release | Planned | E15-T5 |',
+    /(\| E16-T2 \| Post-release \| [^|]+ \| )E16-T1( \|)/,
+    '$1E15-T5$2',
   ));
 }, /E16-T2 depends on retired E15-T5/);
 

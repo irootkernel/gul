@@ -25,7 +25,7 @@ func (e *Engine) viewedLocked(subject, id string, now time.Time) bool {
 	return false
 }
 func (e *Engine) priority(s Summary, now time.Time) int {
-	if s.Snapshot.Closed {
+	if s.Snapshot.Closed || s.Snapshot.Closing && s.Snapshot.Attention {
 		return 0
 	}
 	if e.viewedLocked(s.SubjectID, s.ID, now) {

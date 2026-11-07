@@ -42,6 +42,13 @@ type PublicV2Port interface {
 	WatchRunEvents(ctx context.Context, request *publicv2.WatchRunEventsRequest) (EventStreamV2, error)
 	ListRunTimelineItems(ctx context.Context, request *publicv2.ListRunTimelineItemsRequest) (*publicv2.ListRunTimelineItemsResponse, error)
 	ListPendingInteractions(ctx context.Context, request *publicv2.ListPendingInteractionsRequest) (*publicv2.ListPendingInteractionsResponse, error)
+	GetControllerInteraction(ctx context.Context, request *publicv2.GetControllerInteractionRequest) (*publicv2.GetControllerInteractionResponse, error)
+	ResolveInteraction(ctx context.Context, request *publicv2.ResolveInteractionRequest) (*publicv2.ResolveInteractionResponse, error)
+	InterruptTurn(ctx context.Context, request *publicv2.InterruptTurnRequest) (*publicv2.RunMutationResponse, error)
+	CloseRun(ctx context.Context, request *publicv2.CloseRunRequest) (*publicv2.RunMutationResponse, error)
+	RecoverRun(ctx context.Context, request *publicv2.RecoverRunRequest) (*publicv2.RunMutationResponse, error)
+	ReconcileRun(ctx context.Context, request *publicv2.ReconcileRunRequest) (*publicv2.RunMutationResponse, error)
+	GetWorkspaceWriterStatus(ctx context.Context, request *publicv2.GetWorkspaceWriterStatusRequest) (*publicv2.GetWorkspaceWriterStatusResponse, error)
 	GetOrchestratedSession(ctx context.Context, request *publicv2.GetOrchestratedSessionRequest) (*publicv2.GetOrchestratedSessionResponse, error)
 	GetArtifact(ctx context.Context, request *publicv2.GetArtifactRequest) (*publicv2.GetArtifactResponse, error)
 	ReadArtifactChunk(ctx context.Context, request *publicv2.ReadArtifactChunkRequest) (*publicv2.ReadArtifactChunkResponse, error)
@@ -81,6 +88,22 @@ func RequiredT1MethodsV2() []string {
 		"ArtifactService.ReadArtifactChunk",
 		"ControllerService.VerifyController",
 	}
+}
+
+func RequiredOperatorMethodsV2() []string {
+	return []string{
+		"InteractionService.GetControllerInteraction",
+		"InteractionService.ResolveInteraction",
+		"RunService.InterruptTurn",
+		"RunService.CloseRun",
+		"RunService.RecoverRun",
+		"RunService.ReconcileRun",
+		"WriterService.GetWorkspaceWriterStatus",
+	}
+}
+
+func RequiredT2MethodsV2() []string {
+	return append(RequiredT1MethodsV2(), RequiredOperatorMethodsV2()...)
 }
 
 func ValidateCapabilitiesV2(caps *publicv2.GetCapabilitiesResponse, required ...string) error {
@@ -172,6 +195,65 @@ func SubmitTurnOperationRef(principalRef, workspaceID, runID, idempotencyKey str
 		OperationKind:  publicv2.OperationKind_OPERATION_KIND_SUBMIT_TURN,
 		IdempotencyKey: idempotencyKey,
 	}
+}
+
+func ResolveInteractionOperationRef(principalRef, workspaceID, runID, idempotencyKey string, generation uint64) *publicv2.OperationRef {
+	return &publicv2.OperationRef{
+		CallerScope: &publicv2.CallerScope{
+			ControllerKind:       publicv2.ControllerKind_CONTROLLER_KIND_INTERACTIVE_CLIENT,
+			PrincipalRef:         principalRef,
+			ControllerGeneration: generation,
+			WorkspaceId:          workspaceID,
+			Aggregate:            &publicv2.CallerScope_RunId{RunId: runID},
+		},
+		OperationKind:  publicv2.OperationKind_OPERATION_KIND_RESOLVE_INTERACTION,
+		IdempotencyKey: idempotencyKey,
+	}
+}
+
+type WriterStatusV2 struct {
+	WorkspaceID      string
+	OwnerRunID       string
+	AuthorityState   string
+	WriterGeneration uint64
+	StateRevision    uint64
+	EffectiveAccess  string
+	PolicyVerified   bool
+	Stamp            observation.Stamp
+}
+
+func ValidateWriterStateV2(w *publicv2.WriterState, expectedWorkspaceID string) (WriterStatusV2, error) {
+	if w == nil || !known(w.ProtoReflect()) || w.WorkspaceId == "" ||
+		(expectedWorkspaceID != "" && w.WorkspaceId != expectedWorkspaceID) ||
+		w.AuthorityState == 0 || w.Stamp == nil ||
+		w.StateRevision != w.Stamp.WriterStateRevision {
+		return WriterStatusV2{}, ErrInvalid
+	}
+	stamp := observation.Stamp{
+		Head:        observation.Cursor(w.Stamp.CapturedHeadCursor),
+		Run:         w.Stamp.RunStateRevision,
+		Writer:      w.Stamp.WriterStateRevision,
+		Interaction: w.Stamp.InteractionStateRevision,
+	}
+	if w.AuthorityState == publicv2.WriterAuthorityState_WRITER_AUTHORITY_STATE_NONE {
+		if w.OwnerRunId != nil || w.Stamp.CapturedHeadCursor != "" || w.Stamp.RunStateRevision != 0 || w.Stamp.InteractionStateRevision != 0 {
+			return WriterStatusV2{}, ErrInvalid
+		}
+	} else {
+		if w.GetOwnerRunId() == "" || w.StateRevision == 0 || w.WriterGeneration == 0 || !stamp.Valid() {
+			return WriterStatusV2{}, ErrInvalid
+		}
+	}
+	return WriterStatusV2{
+		WorkspaceID:      w.WorkspaceId,
+		OwnerRunID:       w.GetOwnerRunId(),
+		AuthorityState:   w.AuthorityState.String(),
+		WriterGeneration: w.WriterGeneration,
+		StateRevision:    w.StateRevision,
+		EffectiveAccess:  w.EffectiveAccess.String(),
+		PolicyVerified:   w.AuthorityState == publicv2.WriterAuthorityState_WRITER_AUTHORITY_STATE_ACTIVE && w.PolicyVerification == publicv2.PolicyVerification_POLICY_VERIFICATION_VERIFIED,
+		Stamp:            stamp,
+	}, nil
 }
 
 type V2Adapter struct {
@@ -278,17 +360,22 @@ func ProjectionFromRunV2(r *publicv2.RunProjection, b Bound) (Snapshot, error) {
 		r.GetRecovery().GetState() == publicv2.RecoveryState_RECOVERY_STATE_RECONCILIATION_REQUIRED ||
 		r.GetRecovery().GetState() == publicv2.RecoveryState_RECOVERY_STATE_OUTCOME_UNKNOWN
 	return Snapshot{
-		Lifecycle:       r.Lifecycle.String(),
-		Mode:            mode,
-		RequestedAccess: reqAccess,
-		EffectiveAccess: access,
-		Attention:       attention,
-		Head:            r.EventCursor,
-		Revision:        r.StateRevision,
-		Pending:         r.PendingInteractionCount,
-		Active:          r.ActiveTurn != nil,
-		Closed:          closed,
-		At:              time.Now().UTC(),
+		Lifecycle:            r.Lifecycle.String(),
+		Mode:                 mode,
+		RequestedAccess:      reqAccess,
+		EffectiveAccess:      access,
+		Attention:            attention,
+		Head:                 r.EventCursor,
+		Revision:             r.StateRevision,
+		Pending:              r.PendingInteractionCount,
+		Active:               r.ActiveTurn != nil,
+		Closed:               closed,
+		TurnID:               r.GetActiveTurn().GetTurnId(),
+		ThreadGeneration:     r.GetThread().GetThreadGeneration(),
+		ControllerID:         r.GetController().GetControllerId(),
+		ControllerGeneration: r.GetController().GetGeneration(),
+		RecordCompatibility:  r.RecordCompatibility.String(),
+		At:                   time.Now().UTC(),
 	}, nil
 }
 
@@ -301,6 +388,22 @@ func (p *V2Adapter) Snapshot(ctx context.Context, b Bound) (Snapshot, error) {
 		return Snapshot{}, ErrInvalid
 	}
 	return ProjectionFromRunV2(v.Run, b)
+}
+
+func (p *V2Adapter) WriterStatus(ctx context.Context, b Bound) (WriterStatusV2, error) {
+	v, err := p.Port.GetWorkspaceWriterStatus(ctx, &publicv2.GetWorkspaceWriterStatusRequest{
+		Workspace: &publicv2.WorkspaceRef{
+			AbsolutePath:        b.Workspace.CanonicalRoot,
+			ExpectedWorkspaceId: b.Workspace.ProviderID,
+		},
+	})
+	if err != nil {
+		return WriterStatusV2{}, err
+	}
+	if v == nil || v.Writer == nil || !known(v.ProtoReflect()) {
+		return WriterStatusV2{}, ErrInvalid
+	}
+	return ValidateWriterStateV2(v.Writer, b.Workspace.ProviderID)
 }
 
 func (p *V2Adapter) Timeline(ctx context.Context, b Bound, after string) (Timeline, error) {
@@ -350,6 +453,20 @@ func (p *V2Adapter) timelinePage(ctx context.Context, b Bound, after string, dir
 			return Timeline{}, ErrInvalid
 		}
 		lastCursor = cNum
+		if e.Type == publicv2.TimelineItemType_TIMELINE_ITEM_TYPE_TURN_TERMINAL {
+			status := ""
+			switch e.GetStatus() {
+			case publicv2.TimelineItemStatus_TIMELINE_ITEM_STATUS_COMPLETED:
+				status = "completed"
+			case publicv2.TimelineItemStatus_TIMELINE_ITEM_STATUS_FAILED:
+				status = "failed"
+			case publicv2.TimelineItemStatus_TIMELINE_ITEM_STATUS_INTERRUPTED:
+				status = "interrupted"
+			}
+			if status != "" && e.TurnId != "" {
+				out.Terminals = append(out.Terminals, TurnTerminal{TurnID: e.TurnId, Status: status, Cursor: e.Cursor})
+			}
+		}
 		if e.Type != publicv2.TimelineItemType_TIMELINE_ITEM_TYPE_USER_INPUT_ACCEPTED &&
 			e.Type != publicv2.TimelineItemType_TIMELINE_ITEM_TYPE_ASSISTANT_RESPONSE_FINAL {
 			continue
@@ -428,10 +545,23 @@ func (p *V2Adapter) AggregateState(ctx context.Context, b Bound) (AggregateState
 		return AggregateState{}, ErrInvalid
 	}
 	active := s.NonterminalSpawnCount > 0 || s.AcceptedUnfinishedTaskCount > 0 || s.UnknownOutcomeTaskCount > 0
+	closing := s.CloseProgress == publicv2.SessionCloseProgress_SESSION_CLOSE_PROGRESS_SETTLING ||
+		s.Lifecycle == publicv2.OrchestratedSessionLifecycle_ORCHESTRATED_SESSION_LIFECYCLE_COMPLETING ||
+		s.Lifecycle == publicv2.OrchestratedSessionLifecycle_ORCHESTRATED_SESSION_LIFECYCLE_ABORTING ||
+		(s.CloseIntent != publicv2.SessionCloseIntent_SESSION_CLOSE_INTENT_UNSPECIFIED &&
+			s.CloseIntent != publicv2.SessionCloseIntent_SESSION_CLOSE_INTENT_NONE &&
+			s.CloseProgress != publicv2.SessionCloseProgress_SESSION_CLOSE_PROGRESS_COMPLETED &&
+			s.CloseProgress != publicv2.SessionCloseProgress_SESSION_CLOSE_PROGRESS_ABORTED)
 	return AggregateState{
-		Active:    active,
-		Pending:   uint32(s.PendingApprovalCount),
-		Attention: s.CloseProgress == publicv2.SessionCloseProgress_SESSION_CLOSE_PROGRESS_SETTLING,
+		ProgressSignature:      closeProgressSignature(s),
+		Active:                 active,
+		Pending:                uint32(s.PendingApprovalCount),
+		Attention:              s.CloseProgress == publicv2.SessionCloseProgress_SESSION_CLOSE_PROGRESS_RECOVERY_REQUIRED || s.CloseProgress == publicv2.SessionCloseProgress_SESSION_CLOSE_PROGRESS_OUTCOME_UNKNOWN,
+		Closing:                closing,
+		CloseProgress:          s.CloseProgress.String(),
+		CloseOperationID:       s.GetCloseOperationId(),
+		RequiredAction:         s.RequiredAction.String(),
+		RecoveryClassification: s.RecoveryClassification.String(),
 	}, nil
 }
 
@@ -614,7 +744,7 @@ func (p *V2Adapter) ReadOriginal(ctx context.Context, b Bound, a Artifact) ([]by
 	if meta == nil || meta.Artifact == nil || !known(meta.ProtoReflect()) ||
 		meta.Artifact.ArtifactId != a.ID || int32(meta.Artifact.Kind) != a.Kind ||
 		int32(meta.Artifact.Visibility) != a.Visibility || meta.Artifact.ByteLength != a.Length ||
-		meta.Artifact.Sha256 != a.SHA256 || meta.MaximumChunkSize == 0 {
+		meta.Artifact.Sha256 != a.SHA256 || (a.MediaType != "" && meta.Artifact.MediaType != a.MediaType) || meta.MaximumChunkSize == 0 {
 		return nil, ErrInvalid
 	}
 	chunkSize := meta.MaximumChunkSize

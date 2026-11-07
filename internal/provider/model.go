@@ -19,9 +19,10 @@ const MaximumPage = 4 << 20
 const MaximumReceive = 8 << 20
 
 type Bound struct {
-	Binding   session.Binding
-	Workspace workspace.Attachment
-	Carrier   session.Carrier
+	PrincipalRef string
+	Binding      session.Binding
+	Workspace    workspace.Attachment
+	Carrier      session.Carrier
 }
 type Artifact struct {
 	ID, SHA256, MediaType string
@@ -47,6 +48,112 @@ type Card struct {
 	ID, Kind  string
 	Protected bool
 }
+
+type CommandApprovalCard struct {
+	Title            string
+	Message          string
+	Reason           string
+	WorkingDirectory string
+	Command          []string
+}
+
+type FileChangeItem struct {
+	Path        string
+	MovePath    string
+	Kind        string
+	UnifiedDiff string
+}
+
+type FileChangeApprovalCard struct {
+	Title            string
+	Message          string
+	Reason           string
+	SnapshotSHA256   string
+	SnapshotRevision uint64
+	InlineChanges    []FileChangeItem
+	ChangeArtifact   *Artifact
+	VerifiedDiff     string
+}
+
+type PermissionCard struct {
+	Title                string
+	Reason               string
+	RequestedPermissions []string
+}
+
+type InteractionOptionCard struct {
+	Label       string
+	Description string
+}
+
+type InteractionQuestionCard struct {
+	ID          string
+	Header      string
+	Question    string
+	AllowsOther bool
+	IsSecret    bool
+	Options     []InteractionOptionCard
+}
+
+type UserInputCard struct {
+	IsBlocking bool
+	Questions  []InteractionQuestionCard
+}
+
+type McpElicitationCard struct {
+	Title      string
+	ServerName string
+	PolicyOnly bool
+	Questions  []InteractionQuestionCard
+}
+
+type ConnectorApprovalCard struct {
+	Title           string
+	ConnectorName   string
+	RequestedScopes []string
+}
+
+type UnsupportedInteractionCard struct {
+	OriginalKind string
+	Reason       string
+	Message      string
+}
+
+type CardDetail struct {
+	InteractionID          string
+	RunID                  string
+	Kind                   string
+	Status                 string
+	ResolutionState        string
+	Title                  string
+	ControllerKind         string
+	RequiresUserEscalation bool
+	ContainsProtectedInput bool
+	CreatedAt              time.Time
+	ExpiresAt              *time.Time
+	ResolvedAt             *time.Time
+	InteractionRevision    uint64
+	ResponseSchemaID       string
+	RunRevision            uint64
+	WriterRevision         uint64
+	HeadCursor             string
+	TurnID                 string
+	ThreadGeneration       uint64
+	ControllerID           string
+	ControllerGeneration   uint64
+	RecordCompatibility    string
+	Decisions              []string
+	MaximumResponseBytes   int
+	Supported              bool
+	CommandApproval        *CommandApprovalCard
+	FileChangeApproval     *FileChangeApprovalCard
+	Permission             *PermissionCard
+	UserInput              *UserInputCard
+	McpElicitation         *McpElicitationCard
+	ConnectorApproval      *ConnectorApprovalCard
+	Unsupported            *UnsupportedInteractionCard
+}
+
 type Snapshot struct {
 	Lifecycle, Mode, Head            string
 	RequestedAccess, EffectiveAccess string
@@ -54,14 +161,29 @@ type Snapshot struct {
 	Revision                         uint64
 	Pending                          uint32
 	Active, Closed                   bool
+	Closing                          bool
+	CloseProgressSignature           string
+	CloseProgressAt                  time.Time
+	TurnID                           string
+	ThreadGeneration                 uint64
+	ControllerID                     string
+	ControllerGeneration             uint64
+	RecordCompatibility              string
 	Cards                            []Card
 	At                               time.Time
 }
 type AggregateState struct {
-	Active, Attention bool
-	Pending           uint32
+	Active, Attention, Closing bool
+	Pending                    uint32
+	CloseProgress              string
+	ProgressSignature          string
+	CloseOperationID           string
+	RequiredAction             string
+	RecoveryClassification     string
 }
+type TurnTerminal struct{ TurnID, Status, Cursor string }
 type Timeline struct {
+	Terminals  []TurnTerminal
 	Items      []Item
 	Next, Head string
 }

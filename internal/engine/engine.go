@@ -32,31 +32,34 @@ var errIdle = errors.New("session no longer needs a stream")
 var errNotReady = errors.New("read provider unavailable")
 
 type Engine struct {
-	Repo             Repository
-	Provider         provider.Reader
-	Authority        Authority
-	Ready            func(context.Context) error
-	Hub              *Hub
-	V2Port           provider.PublicV2Port
-	V2Store          V2WriteStore
-	Provisioning     ProvisioningSelector
-	ProvisioningFile string
-	Workspaces       WorkspaceRevalidator
-	Controllers      V2ControllerStore
-	mu               sync.Mutex
-	portsMu          sync.RWMutex
-	attemptMu        sync.Mutex
-	attemptLocks     map[string]*sync.Mutex
-	actors           map[string]*actor
-	focus            map[string]focus
-	cancel           context.CancelFunc
-	ctx              context.Context
-	wg               sync.WaitGroup
-	streams          chan struct{}
-	candidates       map[string]candidate
-	leases           map[string]*watchLease
-	desired          map[string]bool
-	originals        originalCache
+	Repo               Repository
+	Provider           provider.Reader
+	Authority          Authority
+	Ready              func(context.Context) error
+	Hub                *Hub
+	V2Port             provider.PublicV2Port
+	V2Store            V2WriteStore
+	Provisioning       ProvisioningSelector
+	ProvisioningFile   string
+	Workspaces         WorkspaceRevalidator
+	Controllers        V2ControllerStore
+	mu                 sync.Mutex
+	portsMu            sync.RWMutex
+	attemptMu          sync.Mutex
+	attemptLocks       map[string]*sync.Mutex
+	actors             map[string]*actor
+	focus              map[string]focus
+	cancel             context.CancelFunc
+	ctx                context.Context
+	wg                 sync.WaitGroup
+	streams            chan struct{}
+	candidates         map[string]candidate
+	leases             map[string]*watchLease
+	desired            map[string]bool
+	originals          originalCache
+	interactionMu      sync.Mutex
+	interactionAnswers map[string]retainedInteractionAnswer
+	Now                func() time.Time
 }
 
 // Attach publishes qualified ports without replacing the already mounted read
@@ -205,6 +208,7 @@ func (e *Engine) maintain(ctx context.Context) {
 	}
 }
 func (e *Engine) Stop(ctx context.Context) error {
+	defer e.ClearInteractionMemory()
 	e.mu.Lock()
 	cancel := e.cancel
 	e.mu.Unlock()
@@ -400,16 +404,14 @@ func (e *Engine) resyncScope(ctx context.Context, a *actor, activities []provide
 		if extended, ok := p.(interface {
 			AggregateState(context.Context, provider.Bound) (provider.AggregateState, error)
 		}); ok {
-			state, stateErr := extended.AggregateState(ctx, b)
-			active, pending, readErr = state.Active, state.Pending, stateErr
-			snapshot.Attention = state.Attention
+			aggregate, readErr = extended.AggregateState(ctx, b)
 		} else {
 			active, pending, readErr = p.Aggregate(ctx, b)
+			aggregate = provider.AggregateState{Active: active, Pending: pending}
 		}
 		if readErr != nil {
 			return old, b, readErr
 		}
-		aggregate = provider.AggregateState{Active: active, Pending: pending, Attention: snapshot.Attention}
 		a.mu.Lock()
 		a.aggregateAt = time.Now()
 		a.aggregate = aggregate
@@ -418,6 +420,34 @@ func (e *Engine) resyncScope(ctx context.Context, a *actor, activities []provide
 	snapshot.Active = snapshot.Active || aggregate.Active
 	snapshot.Pending = max(snapshot.Pending, aggregate.Pending)
 	snapshot.Attention = snapshot.Attention || aggregate.Attention
+	if snapshot.Closed {
+		if checked, ok := p.(interface {
+			ConfirmedClosure(context.Context, provider.Bound) (bool, error)
+		}); ok {
+			snapshot.Closed, err = checked.ConfirmedClosure(ctx, b)
+			if err != nil {
+				return old, b, err
+			}
+		}
+	}
+	if repo, ok := e.Repo.(operatorRepository); ok {
+		pending, readErr := repo.PendingCloses(ctx, a.binding.SubjectID, a.binding.ID)
+		if readErr != nil {
+			return old, b, readErr
+		}
+		if len(pending) > 0 {
+			if adapter, ok := p.(*provider.V2Adapter); ok {
+				for _, attempt := range pending {
+					if _, err := e.observeClose(ctx, repo, adapter, b, attempt); err != nil {
+						return old, b, err
+					}
+				}
+			}
+		}
+	}
+	snapshot.Closing = aggregate.Closing && !snapshot.Closed
+	snapshot.CloseProgressSignature = aggregate.ProgressSignature
+	snapshot.At = e.now().UTC()
 	batch := Batch{Snapshot: snapshot, Health: "READY", TimelineCursor: old.TimelineCursor, EventCursor: old.EventCursor, Activities: activities}
 	if mask&observation.Timeline != 0 || snapshot.Closed && !old.Snapshot.Closed {
 		batch.HistoryStatus = "pending"
@@ -498,7 +528,7 @@ func (e *Engine) run(ctx context.Context, a *actor) {
 				continue
 			}
 			if errors.Is(err, errIdle) {
-				e.wait(ctx, a, 10*time.Minute)
+				e.wait(ctx, a, e.pollDelay(a))
 				continue
 			}
 			if err != nil && ctx.Err() == nil && !errors.Is(err, context.Canceled) {
@@ -506,7 +536,7 @@ func (e *Engine) run(ctx context.Context, a *actor) {
 			}
 			e.wait(ctx, a, e.pollDelay(a))
 		} else {
-			e.wait(ctx, a, 10*time.Minute)
+			e.wait(ctx, a, e.pollDelay(a))
 		}
 	}
 }
@@ -535,10 +565,13 @@ func (e *Engine) watch(ctx context.Context, a *actor, b provider.Bound, current 
 		return ErrInvalid
 	}
 	needed := func() bool {
+		if current.Snapshot.Closing && current.Snapshot.Attention {
+			return false
+		}
 		return e.viewed(a.binding.SubjectID, a.binding.ID) || current.Snapshot.Active || current.Snapshot.Pending > 0 || current.ManualResolution
 	}
 	noStream := func() error {
-		if current.Snapshot.Attention {
+		if current.Snapshot.Attention && !current.Snapshot.Closing {
 			return observation.ErrRefresh // Keep settlement on bounded polling.
 		}
 		return errIdle
@@ -615,10 +648,10 @@ func (e *Engine) watch(ctx context.Context, a *actor, b provider.Bound, current 
 			return errors.New("provider heartbeat expired")
 		case <-ticker.C:
 			a.mu.Lock()
-			aggregateDue := time.Since(a.aggregateAt) >= 10*time.Second
+			aggregateDue := time.Since(a.aggregateAt) >= 5*time.Second
 			a.mu.Unlock()
 			if aggregateDue {
-				mask |= observation.Run | observation.Session
+				mask |= observation.Run | observation.Session | observation.Interaction
 				dirty = true
 			}
 			if err = flush(); err != nil {

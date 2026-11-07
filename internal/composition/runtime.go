@@ -201,6 +201,9 @@ func NewQualifiedV2(store *storage.Store, c Config, caps *publicv2.GetCapabiliti
 	if err != nil {
 		return nil, err
 	}
+	if c.V2Caps == nil && caps != nil {
+		c.V2Caps = caps
+	}
 	r := &Runtime{store: store, config: c, providerReady: true}
 	r.Controllers, _ = c.Carriers.(*controller.Store)
 	local := store.Presentation()
