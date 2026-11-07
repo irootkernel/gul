@@ -3,9 +3,9 @@
 | Field | Value |
 | --- | --- |
 | Role | Sole authority for task identity, order, status, dependencies, and phase |
-| Revision | 2026-10-29 TASK-092 acceptance reported |
+| Revision | 2026-11-07 H3 received; Squad execution preparation |
 | Active Task | None |
-| Next | TASK-092 accepted per Master; await complete H3 before E16-T1 |
+| Next | E16-T1 in a new Epic Squad session after fresh input checks and execution-envelope approval |
 | Required provider | Dolgorae v0.1.4 public v2 and agreed consumer v2; isolated joint RCs before either release |
 
 E14 is Completed. The published v0.1.3 artifact and immutable release source
@@ -118,8 +118,8 @@ Descriptors and fakes alone do not advertise runtime support.
 | Current gate | Authority and required evidence | Blocks |
 | --- | --- | --- |
 | P1: Contract package ready | Satisfied: completed Dolgorae EPIC-018 (TASK-067/068), H1 source `55ba623fce231192226d29ba718153e18b6644a3` and exact consumer lock pinned by E15-T21; checked contract availability only | E15 entry/T21; no TASK-069 dependency |
-| A: Contract agreed | Original TASK-069/Gate A accepts Gul foundation `33a0910` at the original H1. On 2026-10-29, Master reported TASK-092 accepted the correction delta; confirm the exact accepted selection against H3 at entry | Contract acceptance reported satisfied; complete Phase 3 and H3 still gate E16 entry; not historical E15 closeout |
-| P3: Provider candidate ready | EPIC-019, EPIC-020, EPIC-009 and EPIC-021 closed in order; fixed runnable v0.1.4 artifact/contract/runtime pins and required capabilities | E16 entry; no later planned provider capability wait |
+| A: Contract agreed | Original TASK-069/Gate A retains its original foundation scope; the checked TASK-092 Gate A addendum accepts Gul `bf6f4e7` and corrected H1 `0927cbf8`. H3 selects that same corrected H1 and exact lock in dossier Section 0.3 | Satisfied for the selected contract/foundation; not actual Gul runtime qualification |
+| P3: Provider candidate ready | Completed Phase 3 Epics and the fixed runnable H3 are confirmed; exact input pins and reuse limits are in dossier Section 0.3 | E16 entry prerequisite satisfied for that selection; recheck retained inputs before execution |
 | B: Early native smoke | E16-T3 actual-Gul create/send/approve/close slice against the Phase 3 candidate and pinned actual Codex app-server with loopback Responses, isolated roots | Early product validation inside Phase 4; no repository switch |
 | C: Joint RC accepted | E16 closed with complete Phase 4 campaign/evidence; TASK-088 in Phase 5 independently verifies the exact pair and applicable consumer evidence | Shared release readiness; not E16 Task/Epic completion |
 | D: Final pair ready | TASK-089 and separate release owners bind exact tested artifacts, both final QA, Dolgorae core/provider QA, release-scoped Aquarium and Podway compatibility/acceptance, pair campaign and account/device/soak evidence | Either publication and production cutover; not Phase 4 campaign entry or E16 closeout |
@@ -174,7 +174,9 @@ E17/E17-T1 completion commit and Sorage delivery. On 2026-10-29, Master
 reported that Dolgorae accepted TASK-092 and H3 was not yet available. This is
 Master-supplied coordination evidence; the upstream acceptance artifact has not
 been independently checked in this update. Confirm the exact accepted selection
-against the delivered H3 before E16 entry.
+against the delivered H3 before E16 entry. On 2026-11-07 the supplied H3 and
+TASK-092 acceptance authority were checked and matched; Section 0.3 of the
+dossier records the selected inputs and next-session execution boundaries.
 E15 remains Completed and E16 remains Planned. Preserve original H1/H2 evidence. The original
 Gate A acceptance and latest foundation handoff are distinguished in
 [E15-H2](handoffs/E15-H2.md); neither accepts undelivered corrected bytes.
@@ -545,14 +547,17 @@ The split grants no execution or commit authority; bind the applicable workflow
 envelope when execution is separately resumed. Real gateway/account/device,
 Serve, tags, installation and release boundaries remain separate. Production
 cutover follows E16 closeout and Gate D under separate approval; E16-T6 retains
-isolated deployment/use. The network amendment is still pending at E16-T4.
+isolated deployment/use. Master confirmed the network requirement on 2026-11-07;
+actual Serve changes and device use still require operation-time approval.
+Dossier Section 0.3 owns the next-session Epic Squad brief. E16 and all its
+members remain Planned; this document preparation activates no Task.
 
 | Task | Phase | Status | Predecessors | Owned result and verification |
 | --- | --- | --- | --- | --- |
 | E16-T1 | Post-release | Planned | E15-T21; E17-T1; A: Contract agreed; P3: Provider candidate ready | Modern create/recover/submit; revision/CAS drafts and conflict UX, consumed-version binding, conditional cleanup and separate immutable material with shared attachment protection; five late-acceptance/restart/CAS/lookup/attachment regressions; original-key lookup/explicit replay cannot retire unknown identity (M1.3..M1.5); TASK-070/076/078 |
 | E16-T2 | Post-release | Planned | E16-T1 | Typed permission/MCP/command/file/protected cards; ambiguous interrupt refresh; one retained close operation with named recovery and non-progress attention (M1.3..M1.5); runtime dependencies TASK-071/079 |
 | E16-T3 | Post-release | Planned | E16-T2 | Checked v2 fixture/make test-ui; S2/S3 conversation/S4 approval/S5/S7..S10 plus draft-version, saturated-pool focus/background fairness and accumulated-history actor-read regressions; opt-in make test-live actual-Gul harness with checksum-bound RC admission and agreed command/environment/output/native smoke (M1.6); TASK-070/071/078/079 |
-| E16-T4 | Post-release | Planned | E16-T3 | Confirm network amendment; approved Serve/iPhone IME/layout and isolated unpublished-RC M2.3; worker/admission/build replacement, mixed workspace and large history; measure saturated-pool foreground latency/background progress and local actor reads with accumulated closed history; slice corrections; TASK-075/079 and exact candidate |
+| E16-T4 | Post-release | Planned | E16-T3 | Implement confirmed network amendment; approved Serve/iPhone IME/layout and isolated unpublished-RC M2.3; worker/admission/build replacement, mixed workspace and large history; measure saturated-pool foreground latency/background progress and local actor reads with accumulated closed history; slice corrections; TASK-075/079 and exact candidate |
 | E16-T5 | Post-release | Planned | E16-T4 | Early packaging and isolated candidate-pair/contract migration/recovery rehearsal; verify versions/checksums and Gul-owned backup/restore without provider downgrade promises (M3.1/M3.2); the fixed Phase 3 candidate; E16-T16 requalifies the final Gul pair |
 | E16-T6 | Post-release | Planned | E16-T5 | Isolated deployment and approved iPhone use against test-mode candidates; retain rehearsal for later Tasks (M3.3/M3.4); production cutover is a separate release handoff after E16-T16, E16 closeout and Gate D |
 | E16-T7 | Post-release | Planned | E16-T6 | Checked TASK-079 activity/safe-command events, status/timing and availability; changes/diff/read-only files with S3/S6 and path/reasoning canaries (M4.1..M4.3) |

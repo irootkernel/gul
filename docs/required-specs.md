@@ -8,7 +8,7 @@
 | Subtitle | Remote operator interface for local development runtimes |
 | Version | 0.1.0-dolgorae-consumer-v2-target |
 | Status | Approved Required State; E1-T1 through E1-T5 foundations, E14-T1 assembled fake-provider acceptance and E2 released-provider/native-fake integration completed; live/fault/device/deployment qualification remains E16-owned |
-| Last updated | 2026-10-17 |
+| Last updated | 2026-11-07 |
 | Target | macOS host; modern desktop, iPad, and iPhone browsers |
 
 ## 1. Purpose, authority, and lifecycle
@@ -48,8 +48,13 @@ remain binding. ADR-0056 adopts the Dolgorae v0.1.4 / Gul v0.1.0 alignment,
 including modern public-v2 behavior, operation lookup, typed effects/recovery,
 bounded observation and joint unpublished-candidate qualification. These targets
 supersede earlier v0.1.3-only E15 and first-release requirements, including
-REQ-CONSUMER-003 and Section 10. The network confirmation in Section 3.3
-remains pending; its version-range admission proposal is withdrawn.
+REQ-CONSUMER-003 and Section 10. Master confirmed Section 3.3's network amendment
+on 2026-11-07: REQ-NET-004 scopes Funnel refusal to Gul's Serve endpoint,
+returns 403 for `Tailscale-Funnel-Request`, and requires Tailscale 1.102.4 or
+newer with matching CLI/daemon versions. Other projects may use Funnel on other
+ports. E16-T4 owns implementation and verification; actual Serve configuration
+changes retain separate approval. The version-range admission proposal remains
+withdrawn.
 
 The older tables and Current State entries retain their accepted scope and
 implementation evidence. An amended target remains Required State until its

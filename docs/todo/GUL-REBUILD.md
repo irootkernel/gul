@@ -7,8 +7,8 @@
 | Authority | Design and acceptance reference under ADR-0055, amended by ADR-0056/0057 and the Required Specifications bridge. The roadmap owns IDs, order, status and activation. Current lifecycle authorities remain through final E16 audit/closeout. |
 | Alignment | Approved by Master on 2026-10-10 for Dolgorae v0.1.4 / Gul v0.1.0; E15 execution resumed on 2026-10-12 under the approved contract/foundation plan |
 | Planning corrections | Approved by Master on 2026-10-10; draft-version ownership, foreground allocation, rendezvous order, append-only migrations, local query cost and final real-account acceptance are Required State |
-| Contract | E17-T1 selects corrected H1 at 0927cbf87b0a3ba37c8509016c99f14c3f9f3c29; original H1/H2 and Gate A remain historical. On 2026-10-29, Master reported TASK-092 accepted; confirm the accepted selection against H3. Runtime support remains pending |
-| Active task | None; E17/E17-T1 are Completed after Master acceptance. E15 remains Completed and E16 Planned. TASK-092 acceptance is reported by Master; await complete H3 before E16-T1 |
+| Contract | E17-T1 selects corrected H1 at 0927cbf87b0a3ba37c8509016c99f14c3f9f3c29; original H1/H2 and Gate A remain historical. TASK-092 Gate A delta and the matching fixed H3 are confirmed; Section 0.3 binds the selected inputs. Actual Gul runtime qualification remains pending |
+| Active task | None; E15 and E17 remain Completed. E16 and T1..T16 remain Planned; Section 0.3 prepares next-session Epic Squad execution against received H3 |
 
 At diagnosis, every first-release Epic except E9 was marked Completed. Master
 then approved moving E9 qualification into E15; E9 is now Retired. Hands-on
@@ -33,9 +33,12 @@ Every implementation session follows the same loop:
    and source-of-truth evidence before claiming Task completion, and report
    the result and any skipped checks to Master.
 
-Master selected three-reviewer `independent-review` in place of Mulgae for the
-remaining rebuild checkpoints. Preserve existing assessments, findings and budgets;
-the route change grants no waiver and does not reset an assessment ordinal.
+Earlier rebuild checkpoints used three-reviewer `independent-review` in place
+of Mulgae. Preserve their reports, findings and consumed budgets under those
+historical identities. On 2026-11-07, Master selected Herdr/Claude for future
+technical reviews and requested next-session Epic Squad execution. Section 0.3
+separates that review route from Squad's TE/EE and independent TO assessments;
+no historical report is relabelled and no budget is reset.
 
 The previously approved E15 execution envelope delegates acceptance and one completion
 commit per Task, plus one commit per verified owned correction group within
@@ -251,6 +254,176 @@ corrective work, new candidate identity and requalification. Record acceptance
 blockers and explicitly amend the corrective sequence; do not mark incomplete
 work complete, keep completed Tasks active or silently interleave Epics. A
 later independent QA reuse does not reopen the completed historical Task.
+
+### 0.3 E16 Epic Squad execution brief, 2026-11-07
+
+Master approved this documentation preparation and next-session Squad delivery.
+Reuse E16 and E16-T1..T16; allocate no duplicate Epic or Task. All remain Planned,
+with Active Task None. This preparation starts no agent, managed session or
+product runtime and authorizes no staging, commit or publication.
+
+#### Fixed provider and starting product
+
+Gul's starting commit is `27ebc86b9e63f62db61d5e12576e4e231c735a6e`.
+Preserve its v2 mission-control UI, local GetDraft/SaveDraft/UpdateSession RPCs
+and checked outputs. They are preparation, not accepted E16 implementation.
+E15 and E17 remain Completed; historical E15-T5..T20 remain Retired.
+
+The inspected Dolgorae roadmap at
+`3c7cc394b2d24711010090003a16daa266cf3042` records Phase 3 complete and
+EPIC-022 Planned. Its TASK-092 Gate A addendum accepts Gul
+`bf6f4e7657d3094a0d007ff34ea7a8fcecb928a7` and corrected H1 below.
+The H3 handoff's older whole-Epic-pending state is historical; its fixed artifact
+is unchanged by the later lifecycle closeout.
+
+| Input | Fixed selection |
+| --- | --- |
+| H3 handoff bytes | SHA-256 `a5e7f87e16b83aaa9277418064ef8726313d7073d431c934eb6632e3eca8d7ba` |
+| Product source | Dolgorae `465ec4e40276334607f1c1b7489f3a426638b491` |
+| Runnable artifact | v0.1.4, aarch64-apple-darwin, mode 0500; SHA-256 `29bf1d2ac6e8943ba3054fa84362b1278b65f8ec1bc101e07cb3e910747ad205` |
+| Distribution archive | SHA-256 `e702a55bac12707c4baf1dbc11c757d95595cb17a99af85db4f204556937484f`; 83 members, same binary and admitted skill bytes |
+| Skill inventory | 81 files; SHA-256 `802bbc4a0f03546d98b61e7cd1536d5bc78c02f3dfdb6dafdde75ccf8bb4b215` over compact UTF-8 JSON with sorted object keys and no final newline |
+| H1 source | `0927cbf87b0a3ba37c8509016c99f14c3f9f3c29`, matching Gul's existing pin |
+| H1 lock / archive | SHA-256 `5900393481ed200c6ef4eadab96b034d679f3e4cc6b0d42b764c4211c94a862a` / `9b8427b6958b6ef9323dfcea1a512ee3ba070a9e594076613abfc98849012e3c` |
+| Codex runtime | 0.164.0; binary SHA-256 `d8990e3ee7acfbc26f91265b12a1a83f0fee40d0e0f8f1f40a37d4ec21f499cf`; companion `416721e33af8822041dc650793512b3e58d43e0be4f3a5c6187eb4dfaad3148a` |
+| Claude runtime | 2.1.310; SHA-256 `ffb64331bc0ee1b69efb7c2c428bd3ab516bc31b75bf60886b356c97c1c25ffd` |
+| Qualified Podway consumer | 0.2.15, contract generation 1; binary SHA-256 `dece7fecd90eaf6130b330e2cb70e98532f3e6b73950227cc2ff935a8be8e5ae`; archive `05e596335ce891192b181ed89dce4fa9ca5dbbe19f4cc5745ea324439e4d2598` |
+| Aquarium consumer | source `db132845624c24bb4d0a889503b35a2a59b2571d`; archive SHA-256 `542a7836dee2d412b06f6c78e16712124cce8f89c14413d943c1bd3fab5454e9` |
+
+Execution must obtain the retained handoff and referenced artifacts from Master,
+then recheck their bytes and accessibility before starting E16-T1. Temporary
+locators are supplied in the execution conversation, not durable evidence IDs.
+The source commit is an external unchanged-build-input binding: the archive
+retains its actual build-time tree, with no rebuild at the completion commit.
+Do not rebuild H3, select a PATH substitute, repin H1 or treat the current
+producer checkout as the selected artifact. Changed inputs require explicit
+impact assessment and affected requalification.
+
+#### Configuration and evidence applicability
+
+H3 qualifies actual orchestration with accountless scripted loopback
+`gpt-5.6-luna` / `claude-sonnet-4-6`; it does not qualify model cognition,
+real-account behavior or actual Gul. Each run uses isolated HOME, configuration,
+cache, workspace, Profile and Controller carriers with explicit native inputs,
+original input/result/receipt comparisons and process/image observations.
+
+The producer's setup authority is `docs/implementation-tips/README.md` at the
+selected source. H3 names ordinary-host, managed, caller and Aquarium runners.
+Use original launch arguments, minimal environment and independently pinned
+read-only helpers when interpreting those results. Helpers are not production
+fallbacks. Normal cases use no fault library; gap cases use the separately
+selected non-shipped syscall fault library. Keep those configurations distinct.
+
+Native g3/g4 positives used the older harness; the corrected g5 Claude gap run
+and the explicit harness-applicability supplement qualify only their stated
+scope. Preserve original negative cases. The provider's default gate is resumed
+ordered-layer evidence, with the original whole `make test` exit 2 retained;
+it is not one successful whole invocation. No hosted CI, Gul campaign, release,
+global installation or dormant-backend activation follows from H3.
+
+E16-T3 implements Gul's own opt-in `make test-live` against the agreed contract,
+using actual Gul, fixed H3 and pinned actual Codex app-server with loopback
+Responses. Isolate HOME, CODEX_HOME, workspace and Gul data; bind command,
+environment, harness revision, artifacts and original public-interface outputs.
+Do not rerun all producer consumer campaigns as a substitute for actual Gul.
+
+#### Squad delivery and independent assessment
+
+Use `aquarium:epic-squad`, not the earlier Handler delivery proposal.
+Preserve the E16 Podway opt-out: no session discovery, start or mutation.
+Do not create a Codex goal without a separate explicit request.
+
+| Responsibility | Assignment |
+| --- | --- |
+| Coordinator | Own scope, product review, exact Writer transfers, decisions, delegated acceptance and authorized commit handoffs |
+| Epic Evaluator | One continuous independent Epic context across Tasks, contribution assessments, integration and closeout |
+| Task Evaluator | Separate Task-scoped instance assessing detailed plans and results |
+| Task Operators | Task-scoped planning/implementation/check work and separate non-authoring independent assessments |
+| Support | Optional bounded facts/checks only; cannot replace required evaluators or reviewers |
+| Technical review | Master selected Herdr with a fresh Claude main reviewer and native children, including UI expertise when relevant; separate from TE/EE assessments |
+
+Only one Writer may modify project files at a time. Retain the earlier single
+Cursor writer / AGY evaluation preference as context, but it supplies no complete
+Squad CLI/model profile. Resolve required profiles with Master at entry; never
+guess model IDs or silently replace an explicit profile with a native default.
+Omitted whole profiles otherwise follow the installed Squad native defaults.
+CLI/model profiles select Herdr; technical-review selection does not configure
+the Squad roles.
+
+Keep one active Task, in T1..T16 dependency order from Section 6.1. For each
+Task, satisfy both Task-plan and scoped Epic-plan assessments before Writer
+delivery. Freeze the implementation, tests and affected documents after
+self-verification. Obtain independent first views before sharing peer verdicts:
+TE plus one non-authoring TO for standard risk, or TE plus two for elevated
+risk; EE separately evaluates the Task's Epic contribution. Persistence,
+authorization, concurrency, recovery and other high-consequence changes require
+elevated coverage. Authors of the plan or implementation cannot supply its
+independent result assessment.
+
+Classify the complete issue set and retain original findings and priorities.
+Use verified local closure for eligible fixes; seek affected independent judgment
+when required. Do not recall the whole panel just because a hash changed.
+Final integration requires EE and at least two fresh non-authoring TOs plus
+Coordinator product review. Schedule review waves within actual concurrency
+limits without reducing coverage. Retire Task participants only after their
+results, configuration and pending effects are accounted for.
+
+The next session must bind a fresh E16 execution envelope covering bounded
+implementation/checks, selected reviews, eligible evidence promotion, scoped
+staging, delegated exact member/correction acceptance, separate member and
+correction commit grants, internal integration and a conditional closeout commit
+after Master's actual overall acceptance. E15 grants and this documentation
+approval do not authorize E16 commits. Use the actual `aquarium:epic-squad`
+origin; never reinterpret old Handler or independent-review evidence.
+
+#### Final campaign and H4 delivery
+
+T1..T13 build the product and prepare operations/documentation; T14/T15 qualify
+integration and security; T16 completes Section 8 and S1..S10 on retained intended
+Gul v0.1.0 bytes. Required evidence includes actual-runtime deterministic faults,
+24-hour three-client soak with sleep/wake and gateway kill, required
+iPhone/iPad/desktop/Wails/headless flows, final-pair v12/v13 upgrade/restore,
+foreground/background and accumulated-history query measurements, and the
+separately authorized bounded real-account flow.
+
+The network requirement is confirmed; actual gateway/native, account, device,
+Serve, live backup/restore, installation and publication effects retain their
+existing operation-specific authority. Preserve production data/processes.
+Missing approval or required device/account evidence remains a completion gap.
+
+T16 produces the tested product/campaign package in Section 0.2; closeout adds
+the whole-Epic audit and disposition. Provide a durable H4 index identifying
+exact sources, retained artifact checksums, contract/runtime/harness inputs,
+reproduction commands, conditions, scenario results and redacted provider
+observations correlated with original actions/operations and verified results.
+Separate deterministic, account and device evidence. Promote only eligible
+reviewed bounded projections under the existing tracked evidence policy; keep
+required originals and tested artifacts available until the Phase 5 consumer
+has read them. Record actual delivery and unavailable readback separately.
+
+Master's final acceptance and E16 closeout precede H4 completion. TASK-088/089,
+Gates C/D and publication remain Phase 5/release work, not E16 completion
+prerequisites. Prepare the M7 authority transition at T13, retain current
+authorities through final audit/closeout, then use its separately accepted exact
+transition candidate. Do not mark current functionality accepted from this brief.
+
+#### Next-session request
+
+Supply the retained H3 handoff locator with this request:
+
+```text
+Use aquarium:epic-squad for Gul E16.
+Repository: /Volumes/RootKernel/RootKernel/aquarium-tools/gul
+Canonical roadmap: docs/roadmap.md
+Mode: execute
+Read docs/todo/GUL-REBUILD.md Section 0.3 and all original Task authorities.
+Preserve the E16 Podway opt-out and the single-Writer rule.
+Technical review: Herdr / Claude.
+Resolve Squad role profiles from the recorded preferences with Master first.
+Recheck the fixed H3 and current Git state; obtain the E16 execution envelope.
+Execute E16-T1..T16 sequentially, then integration, final acceptance and H4.
+Do not start implementation in the documentation-preparation session.
+```
 
 ## 1. Summary of findings
 
@@ -486,8 +659,9 @@ findings allocate E15-T21; they do not reopen or rewrite T4's completion history
 
 ### 3.3 Network confirmation and approved admission target
 
-The network amendment still needs Master's confirmation before implementation
-at E16-T4/M2.0. Gul's own Serve endpoint must refuse Funnel and return 403 for
+Master confirmed this network requirement on 2026-11-07 (M2.0). E16-T4 owns
+implementation and verification; actual Serve configuration changes still need
+operation-time approval. Gul's own Serve endpoint must refuse Funnel and return 403 for
 `Tailscale-Funnel-Request`; other projects may use Funnel on other ports.
 Require Tailscale at least 1.102.4 with matching CLI/daemon versions.
 
@@ -1029,9 +1203,9 @@ product works, so reducing line counts never delays product work.
 #### Minimal bridge (M0.1, registered)
 
 - Required Specifications Section 1.1 and ADR-0055 adopt the invariant changes
-  and requirement amendments below for E15/E16 work. Pending amendments take
-  effect only after the corresponding Section 3.3 network confirmation. Unchanged
-  requirements remain authoritative. The old tables preserve accepted scope;
+  and requirement amendments below for E15/E16 work. Master confirmed the
+  Section 3.3 network amendment on 2026-11-07; E16-T4 implementation remains
+  due. Unchanged requirements remain authoritative. The old tables preserve accepted scope;
   E9 qualification owners alone move to E16-T14/E16-T15/E16-T16.
 - The original roadmap registered E15-T1..T20, appended their permanent identities
   and retired E9-T1..T3 without completing them. That registration remains historical.
@@ -1109,7 +1283,7 @@ product works, so reducing line counts never delays product work.
 | REQ-UI-001..004, 009, 010 | Replace with scenarios. Keep 006..008 as scenarios. |
 | REQ-DIRECT-009 | Use remembered defaults; details go under "advanced". |
 | REQ-PROMPT-001 | Becomes a filter inside the conversation. REQ-PROMPT-004 stays. |
-| REQ-NET-004 | Pending Section 3.3 network confirmation: scope the Funnel check to Gul's endpoint and require a minimum Tailscale version. |
+| REQ-NET-004 | Confirmed 2026-11-07: scope Funnel refusal to Gul's endpoint, return 403 for Tailscale-Funnel-Request, and require matching Tailscale CLI/daemon versions at least 1.102.4; E16-T4 implementation remains due. |
 | REQ-AUTH-004 and ADR-0013 | Per-session buckets instead of global windows; the login limiter counts failures only. |
 | REQ-PROJ-012, 018, 019; REQ-REC-005, 006, 009; REQ-RUNTIME-015 | Replace global gates and stamp convergence with per-session isolation; blocking stays scoped to the affected session. |
 | REQ-PROJ-013 | Six provider streams with foreground preemption, priority/fairness and bounded overflow observation; Section 5.1 defines supported foreground latency, background progress and local storage measurements. |
@@ -1398,7 +1572,8 @@ Exit criteria:
 
 ### M2: Devices and the real provider
 
-- [ ] M2.0 Get Master's confirmation of the Section 3.3 network amendment.
+- [x] M2.0 Master confirmed the Section 3.3 network requirement on 2026-11-07.
+  Implementation remains due; obtain separate approval before actual Serve changes.
 - [ ] M2.1 Implement the Funnel scope, the Tailscale minimum-version check and
   the background Serve inspection.
 - [ ] M2.2 Check the slice on the iPhone against the fixture host, through

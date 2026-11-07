@@ -5,7 +5,7 @@
 | Role | Non-normative implementation observations, dependencies, risks, and handoff |
 | Product | Gul |
 | Version | 0.1-dolgorae-consumer-v1 |
-| Last updated | 2026-10-29 |
+| Last updated | 2026-11-07 |
 
 ## 1. Boundary
 
@@ -13,12 +13,25 @@ This memo records current investigation and execution context. It does not overr
 
 ## Current provider handoff
 
-On 2026-10-29, Master reported that Dolgorae accepted TASK-092 and would notify
-Gul when H3 was ready. H3 has not been delivered. The roadmap now distinguishes
-the reported contract acceptance from the remaining provider-candidate handoff;
-E16 remains Planned and no Gul Task is active. This update uses Master's report,
-without inspecting a broker or upstream acceptance artifact. Match H3 to the
-exact accepted selection before starting E16-T1.
+H3 has been received and its selected corrected H1 matches Gul's pin. The
+producer roadmap at `3c7cc394b2d24711010090003a16daa266cf3042` confirms the
+Phase 3 Epics complete and EPIC-022 Planned. TASK-092's Gate A addendum accepts
+Gul `bf6f4e7657d3094a0d007ff34ea7a8fcecb928a7` with that corrected selection.
+The fixed binary, package and runtime inputs are recorded in
+[dossier Section 0.3](todo/GUL-REBUILD.md#03-e16-epic-squad-execution-brief-2026-11-07).
+H3's own Task-time state predates whole-Epic acceptance; the later roadmap
+establishes lifecycle completion without changing the artifact identity.
+
+Master approved documentation preparation only, followed by Epic Squad execution
+in a new session. E16 and E16-T1..T16 remain Planned; Active Task remains None.
+No Squad or managed session was started, and no product/runtime check, staging,
+commit, installation or publication is part of this preparation.
+
+Gul starts from `27ebc86b9e63f62db61d5e12576e4e231c735a6e`. Its v2 UI and local
+draft RPC preparation is committed context, not E16 completion. Preserve it and
+assess the remaining Task outputs against original requirements. Master also
+confirmed the network target and selected Herdr/Claude technical review;
+Squad role profiles and the execution envelope remain to be resolved at entry.
 
 ## E17-T1 corrected H1 adoption, 2026-10-17
 

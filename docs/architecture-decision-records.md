@@ -5,7 +5,7 @@
 | Role | Durable architecture decisions and supersession history |
 | Product | Gul |
 | Version | 0.1.0-dolgorae-consumer-v2-target |
-| Last updated | 2026-10-17 |
+| Last updated | 2026-11-07 |
 
 ## 1. Status model
 
@@ -21,9 +21,14 @@ ADR-0050 explicitly amends the product/child-presentation scope in ADR-0021/0022
 ADR-0055 amends the listed rebuild targets while retaining the accepted legacy
 implementation evidence. E15 inherits the former E9 qualification scope.
 ADR-0056 changes its provider, recovery, observation and release-order targets.
-The dossier's network confirmation remains pending; the version-range admission
-proposal is withdrawn. Historical decisions and accepted evidence keep their
-original scope.
+Master confirmed the dossier's Section 3.3 network amendment on 2026-11-07:
+Gul's Serve endpoint refuses Funnel and returns 403 for
+`Tailscale-Funnel-Request`; other projects' ports are outside that refusal.
+Tailscale must be at least 1.102.4 with matching CLI/daemon versions. This
+resolves ADR-0055's pending network choice as Required State, with E16-T4
+implementation and operation-time Serve approval still due. The version-range
+admission proposal remains withdrawn. Historical decisions and accepted
+evidence keep their original scope.
 
 ADR-0057 supersedes the partial acknowledgement, concurrent campaign and single
 rebuild-Epic allocation in ADR-0056. The original decisions and completed
@@ -95,7 +100,7 @@ their original selections.
 | ADR-0052 | Execute complete Epics without cross-Epic interleaving | Accepted | None |
 | ADR-0053 | Use a compatible system Buf for contract linting | Accepted, modified | ADR-0054 |
 | ADR-0054 | Pin Go and separate other host minimums from project pins | Accepted, modified | None |
-| ADR-0055 | Rebuild Gul around operator scenarios and per-session state | Accepted, modified; network confirmation pending | ADR-0056 |
+| ADR-0055 | Rebuild Gul around operator scenarios and per-session state | Accepted, modified; network target confirmed 2026-11-07 | ADR-0056 |
 | ADR-0056 | Adopt public v2 and qualify the joint release before cutover | Accepted, modified | ADR-0057 |
 | ADR-0057 | Complete whole Epics through five sequential repository phases | Accepted | None |
 

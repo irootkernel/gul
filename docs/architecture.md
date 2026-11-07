@@ -6,7 +6,7 @@
 | Product | Gul |
 | Version | 0.1.0-dolgorae-consumer-v2-target |
 | Status | Approved target rebaseline; E8 completed for authenticated host/delivery; E14 completed for assembled fake-provider acceptance; E2 completed for released-provider integration with permitted native fakes; E16 retains live/device/fault/security/deployment qualification |
-| Last updated | 2026-10-17 |
+| Last updated | 2026-11-07 |
 
 ## 1. Purpose and change control
 
@@ -29,8 +29,11 @@ E15/E16's target design in
 frontend, per-session actors, versioned v2 session/conversation APIs, typed
 incremental delivery and separate user-content/attempt storage. Keep the
 protected auth, Controller, FileService, host and generated provider boundaries.
-Provider revisions and idempotency remain authoritative. The Section 3.3
-network change remains pending. Exact production version/contract admission
+Provider revisions and idempotency remain authoritative. Master confirmed
+Section 3.3's network target on 2026-11-07: deny Funnel only on Gul's Serve
+endpoint, return 403 for `Tailscale-Funnel-Request`, and require matching
+Tailscale CLI/daemon versions at least 1.102.4. E16-T4 implementation and
+operation-time Serve approval remain due. Exact production version/contract admission
 and an isolated checksum-bound RC profile replace the proposed version range.
 
 These targets supersede the listed legacy architecture decisions for E15/E16 work.
