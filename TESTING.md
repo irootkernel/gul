@@ -379,6 +379,74 @@ evidence; TASK-089/Gul release owner bind Gate D before either publication.
 Gates C/D and TASK-088/089 are not E16 completion prerequisites. E2's commands above
 retain their historical v0.1.3 scope and cannot substitute for this campaign.
 
+### E16-T1 candidate checks
+
+The create/recover/submit implementation is accepted for the T1 source and
+fixture scope. Its focused commands use isolated fixtures and do not establish
+Gate B or live provider, account, device or release qualification:
+
+- `go test -race ./internal/engine/... ./internal/delivery/api/...` checks both
+  creation modes, original-key recovery, refusal/retry, draft CAS and API wiring.
+  `TestEngineRegressionsR2RestartR3CASR5AttachmentsAndExhaustion` closes and
+  reopens the real store, checks lookup acceptance against newer draft B,
+  preserves attachment bytes across restart/concurrent cleanup, and rejects
+  exhausted revisions before dispatch.
+- `go test -race -run 'TestV2|TestLatestHistory' ./internal/provider ./internal/engine`
+  checks the fixed-H3 principal identity, v2 refresh masks and private-content
+  boundary, opaque forward tokens, latest-first paint, bounded pages and
+  retained page progress after history failure. The composition regression
+  `TestRetainedReaderPreservesLatestPageCapability` checks that the retained-input
+  wrapper preserves latest-page support without adding it to legacy readers.
+  Artifact tests verify complete
+  chunk length/digest and explicit failure for missing, corrupted or truncated
+  originals. Existing engine tests cover independent authority refresh,
+  aggregate cadence and global versus session-scoped failure.
+- `go test -race -run TestV2UpgradeRestores ./internal/storage` uses the actual
+  v12 golden database and its applied v13 schema. It invokes the existing backup
+  and Gul-only restore CLI on synthetic private roots, then upgrades the restored
+  copy to schema 15. It compares old table SQL/digests, accepted Run and resolved
+  operation identities, unresolved attempts, drafts, runtime/workspace/carrier
+  bindings and legacy attachment bytes. Original databases, backups and
+  synthetic carrier files remain unchanged. This is not the later provider-pair
+  restore campaign.
+- `go test -race -run 'TestEngineMutationFailure|TestEngineLookupRefusal|TestEngineExactReplay|TestEngineSendEligibility|TestEngineWriteCanaries|TestEngineAcceptedCreation|TestEngineSafeWriterHolder|TestEngineLegacyManual|TestEngineLateV2Attachment' ./internal/engine`
+  exercises creation and submit failure classes, exact retry exhaustion, permitted
+  and forbidden refusal recovery, the send matrix, metadata/log canaries,
+  accepted-Run identity checks, persisted safe holder fields, and legacy manual
+  review that preserves identity without provider calls and admits only separately
+  submitted new work. It also checks cleanup after attaching v2 material to an
+  already-running engine.
+  Draft content is allowed in the draft store; these canaries check its absence
+  from attempt metadata and captured logs, not from all physical database bytes.
+- `go test -race -run 'TestV2ProductionTransport|TestQualifiedV2Uses' ./internal/gateway ./internal/composition`
+  runs generated v2 Connect traffic over an isolated Unix socket. It checks
+  protocol/server/context admission, carrier revalidation after capacity,
+  cancellation, no automatic mutation retry and v2 workspace routing when a
+  legacy lifecycle port is also present. It starts no Dolgorae executable.
+- `bun test frontend/src/read.test.tsx frontend/src/read-write.test.tsx frontend/src/read-recovery.test.tsx frontend/src/ime-submit.test.ts`
+  covers delayed save/acceptance, retained local edits, explicit conflict
+  resolution, attachment metadata and unsupported recovery values.
+- `python3 -B frontend/browser/verify-write.py` reuses the offline read fixture at
+  390x844 and 1440x900. It checks zero-session workspace selection, two creation
+  modes, stored-revision Submit, A/B late acceptance, conditional clear and
+  creation recovery without auto-send. It also checks lost responses, creation
+  intent retention, named recovery, bounded writer-holder display, explicit CAS
+  reconciliation, a fresh send after settlement, missing-initial-input notices,
+  and explicit non-authoritative legacy review followed by separate new work.
+  It applies the production CSP and checks
+  external-request absence, empty web storage/CacheStorage, native-path/raw-enum
+  absence, overflow, first-viewport composer placement, 44 px targets and 16 px
+  inputs. `python3 -B frontend/browser/verify-read.py` retains the existing
+  paging/anchoring/Markdown regressions. Both use owned canonical `/tmp` roots
+  and close their browser sessions and servers.
+
+Changed API/frontend outputs were regenerated. The final full serial facade and
+both offline browser campaigns passed. The first independent result panel and
+Epic contribution required correction; affected product confirmations and the
+Coordinator's procedural checks resolved the current T1 gaps. The Coordinator
+accepted this member under Master's delegation. Focused evidence remains usable
+only while its inputs and coverage apply; later native qualification is separate.
+
 ### Planned regression and measurement ownership
 
 These are Required State checks; the completed T4 read-slice evidence above

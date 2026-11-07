@@ -9,6 +9,7 @@ import (
 	"time"
 
 	publicv1 "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v1"
+	publicv2 "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v2"
 	"github.com/rootkernel/gul/contract/port"
 	"github.com/rootkernel/gul/internal/action"
 	actionprovider "github.com/rootkernel/gul/internal/action/contractprovider"
@@ -55,13 +56,24 @@ type QualifiedGateway interface {
 	SetCarrierValidator(func(context.Context, string, *publicv1.ControllerCarrierRef, *publicv1.StartRunRequest) error)
 }
 
+// QualifiedGatewayV2 exposes public.v2 transport capabilities when negotiated.
+type QualifiedGatewayV2 interface {
+	NegotiatedCapabilitiesV2() *publicv2.GetCapabilitiesResponse
+	V2() provider.PublicV2Port
+}
+
 type Config struct {
-	Port       port.PublicContractPort
-	Carriers   session.CarrierResolver
-	Roots      []string
-	Policies   []string
-	ReplayRoot string
-	InputRoot  string
+	Port             port.PublicContractPort
+	V2Port           provider.PublicV2Port
+	V2Caps           *publicv2.GetCapabilitiesResponse
+	V2WriteRoot      string
+	Provisioning     engine.ProvisioningSelector
+	ProvisioningFile string
+	Carriers         session.CarrierResolver
+	Roots            []string
+	Policies         []string
+	ReplayRoot       string
+	InputRoot        string
 }
 
 type Runtime struct {
@@ -165,7 +177,40 @@ func NewQualified(store *storage.Store, c Config, caps *publicv1.GetCapabilities
 	if err != nil {
 		return nil, err
 	}
-	r.Reads = engine.New(store.Engine(), retainedReadProvider{readProvider, r.inputImages}, readAuthority{r}, r.Ready)
+	var reader provider.Reader = readProvider
+	if c.V2Port != nil && c.V2Caps != nil {
+		v2Reader, err := provider.NewV2(c.V2Port, c.V2Caps)
+		if err != nil {
+			return nil, err
+		}
+		reader = v2Reader
+	}
+	r.Reads = engine.New(store.Engine(), retainReadProvider(reader, r.inputImages), readAuthority{r}, r.Ready)
+	if c.V2Port != nil {
+		r.Reads.AttachV2(c.V2Port, engine.V2WriteStore{Root: c.V2WriteRoot}, r.Workspaces, v2ControllerAdapter{store: store, controllers: r.Controllers, carriers: c.Carriers}, c.Provisioning, c.ProvisioningFile)
+	}
+	return r, nil
+}
+
+// NewQualifiedV2 assembles the public.v2 runtime from an accepted v2 handshake.
+func NewQualifiedV2(store *storage.Store, c Config, caps *publicv2.GetCapabilitiesResponse) (*Runtime, error) {
+	if store == nil || c.V2Port == nil || c.Carriers == nil {
+		return nil, reconnect.ErrUnavailable
+	}
+	v2Reader, err := provider.NewV2(c.V2Port, caps)
+	if err != nil {
+		return nil, err
+	}
+	r := &Runtime{store: store, config: c, providerReady: true}
+	r.Controllers, _ = c.Carriers.(*controller.Store)
+	local := store.Presentation()
+	r.Workspaces = workspace.NewService(v2WorkspaceProvider{Port: c.V2Port}, local, nil, c.Roots)
+	if err = r.Workspaces.RootConfigurationError(); err != nil {
+		return nil, err
+	}
+	r.inputImages = &files.SubmitImages{Root: c.InputRoot, Files: files.NewService(local)}
+	r.Reads = engine.New(store.Engine(), retainReadProvider(v2Reader, r.inputImages), readAuthority{r}, r.Ready)
+	r.Reads.AttachV2(c.V2Port, engine.V2WriteStore{Root: c.V2WriteRoot}, r.Workspaces, v2ControllerAdapter{store: store, controllers: r.Controllers, carriers: c.Carriers}, c.Provisioning, c.ProvisioningFile)
 	return r, nil
 }
 
@@ -218,7 +263,9 @@ func (r *Runtime) Start(ctx context.Context) error {
 	}
 	r.lifetime, r.cancel = context.WithCancel(context.Background())
 	r.done = make(chan struct{})
-	r.reconnect.Observer = readObserver{r.Reads}
+	if r.reconnect != nil {
+		r.reconnect.Observer = readObserver{r.Reads}
+	}
 	go r.run(r.lifetime, r.done)
 	return nil
 }
@@ -247,8 +294,12 @@ func (r *Runtime) Stop(ctx context.Context) error {
 }
 func (r *Runtime) run(ctx context.Context, done chan struct{}) {
 	defer close(done)
-	defer r.mutations.DropProcessMemory()
-	defer r.observer.Close()
+	if r.mutations != nil {
+		defer r.mutations.DropProcessMemory()
+	}
+	if r.observer != nil {
+		defer r.observer.Close()
+	}
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	nextPurge := time.Now().Add(mutation.PurgeInterval)

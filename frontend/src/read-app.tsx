@@ -1,6 +1,6 @@
 import {Fragment, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent} from "react";
 import {QueryClient, QueryClientProvider, useInfiniteQuery, useQuery, useQueryClient, type InfiniteData} from "@tanstack/react-query";
-import {ConversationKind, DeltaKind, Health, SessionMode, SessionState, type ConversationItem, type ListConversationResponse, type SafeActivity, type SessionSummary} from "../../api/generated/ts/gul/v2/gul_pb";
+import {ConversationKind, DeltaKind, Health, SessionMode, SessionState, AttemptStatus, SubmitRecoveryAction, type ConversationItem, type DraftAttachment, type ListConversationResponse, type SafeActivity, type SessionSummary} from "../../api/generated/ts/gul/v2/gul_pb";
 import {conversationCopy, formatObservedAccess, hasVerifiedAutonomousAccess, healthCopy, ko, modeCopy, stateCopy} from "./i18n/ko";
 import {useImeSubmitGuard} from "./ime-submit";
 import {validateConversation, validateSummary, verifiedOriginal, type ReadClients} from "./read-clients";
@@ -8,6 +8,7 @@ import {readRoute, type ReadRoute} from "./read-router";
 import {ReadMarkdown} from "./read-markdown";
 import {refreshConversation} from "./read-cache";
 import {StreamController} from "./read-stream";
+import {NewSessionView, SubmitRecovery, writeErrorMessage} from "./read-write";
 import "./read-styles.css";
 
 export function sortActivitiesChronologically(items: readonly SafeActivity[]): SafeActivity[] {
@@ -33,19 +34,43 @@ export function groupActivitiesByTurn(items: readonly ConversationItem[], activi
 
 export type DraftSaveStatus = "idle" | "dirty" | "saving" | "saved" | "error" | "conflict";
 
-export function createDraftSaveMachine(saveRpc: (req: {expectedRevision: bigint; content: string}) => Promise<{content: string; revision: bigint; conflict: boolean}>) {
+type ServerDraft = {content: string; revision: bigint; attachments?: DraftAttachment[]};
+
+export function createDraftSaveMachine(saveRpc: (req: {expectedRevision: bigint; content: string}) => Promise<ServerDraft & {conflict: boolean}>) {
   let text = "";
   let revision = 0n;
   let editSeq = 0;
   let savedSeq = 0;
   let status: DraftSaveStatus = "idle";
-  let conflict: {content: string; revision: bigint} | undefined;
+  let attachments: DraftAttachment[] = [];
+  let conflict: ServerDraft | undefined;
+  let pendingServer: ServerDraft | undefined;
   let inFlight = false;
   let queued: {expected: bigint | undefined} | undefined;
   const listeners = new Set<() => void>();
   const notify = () => listeners.forEach(fn => fn());
 
+  function reconcile(server: ServerDraft) {
+    if (server.revision < revision) return;
+    if (inFlight) {
+      if (!pendingServer || server.revision >= pendingServer.revision) pendingServer = server;
+      return;
+    }
+    if (server.revision === revision && editSeq > 0) return;
+    if (editSeq > savedSeq) {
+      conflict = server;
+      status = "conflict";
+    } else {
+      text = server.content;
+      revision = server.revision;
+      attachments = server.attachments ?? [];
+      status = "saved";
+    }
+    notify();
+  }
+
   async function flush(expectedOverride?: bigint): Promise<boolean> {
+    if (conflict && expectedOverride === undefined) return false;
     if (inFlight) {
       queued = {expected: expectedOverride};
       return false;
@@ -59,13 +84,14 @@ export function createDraftSaveMachine(saveRpc: (req: {expectedRevision: bigint;
     try {
       const res = await saveRpc({expectedRevision: targetRev, content: targetText});
       if (res.conflict) {
-        conflict = {content: res.content, revision: res.revision};
+        conflict = {content: res.content, revision: res.revision, attachments: res.attachments ?? []};
         status = "conflict";
         queued = undefined;
         notify();
         return false;
       }
       revision = res.revision;
+      attachments = res.attachments ?? [];
       conflict = undefined;
       savedSeq = Math.max(savedSeq, targetSeq);
       if (editSeq === targetSeq && text === targetText) {
@@ -82,6 +108,12 @@ export function createDraftSaveMachine(saveRpc: (req: {expectedRevision: bigint;
       return false;
     } finally {
       inFlight = false;
+      if (pendingServer) {
+        const server = pendingServer;
+        pendingServer = undefined;
+        reconcile(server);
+      }
+      if (conflict) queued = undefined;
       if (queued) {
         const next = queued;
         queued = undefined;
@@ -93,15 +125,10 @@ export function createDraftSaveMachine(saveRpc: (req: {expectedRevision: bigint;
   }
 
   return {
-    getSnapshot() { return {text, revision, status, conflict, dirty: editSeq > savedSeq}; },
+    getSnapshot() { return {text, revision, attachments, status, conflict, dirty: editSeq > savedSeq}; },
     subscribe(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; },
-    hydrateFromServer(serverText: string, serverRevision: bigint) {
-      if (editSeq === 0 && !inFlight) {
-        text = serverText;
-        revision = serverRevision;
-        status = "idle";
-        notify();
-      }
+    hydrateFromServer(serverText: string, serverRevision: bigint, serverAttachments: DraftAttachment[] = []) {
+      reconcile({content: serverText, revision: serverRevision, attachments: serverAttachments});
     },
     edit(nextText: string) {
       text = nextText;
@@ -113,6 +140,7 @@ export function createDraftSaveMachine(saveRpc: (req: {expectedRevision: bigint;
       if (!conflict) return;
       text = conflict.content;
       revision = conflict.revision;
+      attachments = conflict.attachments ?? [];
       conflict = undefined;
       editSeq += 1;
       savedSeq = editSeq;
@@ -125,7 +153,7 @@ export function createDraftSaveMachine(saveRpc: (req: {expectedRevision: bigint;
       conflict = undefined;
       return flush(serverRev);
     },
-    save(expectedOverride?: bigint) { return flush(expectedOverride); },
+    async save(expectedOverride?: bigint) {const saved = await flush(expectedOverride); return saved && !conflict && editSeq === savedSeq;},
   };
 }
 
@@ -203,7 +231,7 @@ function ReadShell({clients}: {clients: ReadClients}) {
     <main className="read-main">
       <div className="read-connection" role="status" aria-live="polite">{connected ? ko.connected : ko.connecting}</div>
       {route.kind === "session" ? <SessionView key={route.id} id={route.id} entry={route.entry} clients={clients} navigate={navigate} enterToSend={enterToSend} updateError={updateErrors.has(route.id)} refresh={() => void refresh(route.id)} /> :
-       route.kind === "new" ? <NewSessionView /> :
+       route.kind === "new" ? <NewSessionView clients={clients} onCreated={id => {void query.invalidateQueries({queryKey: ["sessions"]}); window.history.pushState(null, "", `/s/${encodeURIComponent(id)}`); setRoute(readRoute(window.location));}} /> :
        route.kind === "settings" ? <SettingsView connected={connected} enterToSend={enterToSend} setEnterToSend={setEnterToSend} /> :
        <SessionList inbox={route.kind === "inbox"} clients={clients} navigate={navigate} />}
     </main>
@@ -271,60 +299,7 @@ function SessionList({inbox, clients, navigate}: {inbox: boolean; clients: ReadC
   </section>;
 }
 
-export function NewSessionView() {
-  const [name, setName] = useState("");
-  const [mode, setMode] = useState<SessionMode>(SessionMode.CAN_EDIT);
-  const [prompt, setPrompt] = useState("");
-  const [preview, setPreview] = useState<{name: string; mode: SessionMode; prompt: string} | undefined>();
-  const ime = useImeSubmitGuard();
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    if (ime.blocksSubmit()) return;
-    setPreview({name: name.trim() || ko.newSession, mode, prompt});
-  }
-  return <section className="read-list">
-    <h1>{ko.newSession}</h1>
-    <p className="read-subtitle">{ko.newSessionDesc}</p>
-    <form className="read-form-card" onSubmit={submit}>
-      <div className="read-field">
-        <span>{ko.workspaceLabel}</span>
-        <p className="read-muted-text" role="status">{ko.workspacePendingNotice}</p>
-      </div>
-      <label className="read-field">{ko.sessionNameLabel}
-        <input type="text" value={name} onChange={event => setName(event.target.value)} placeholder="예: 결제 모듈 리팩터링 및 테스트" />
-      </label>
-      <fieldset className="read-fieldset">
-        <legend>{ko.modeSelectLabel}</legend>
-        <label className={`read-mode-card ${mode === SessionMode.CAN_EDIT ? "read-mode-selected" : ""}`}>
-          <input type="radio" name="mode" checked={mode === SessionMode.CAN_EDIT} onChange={() => setMode(SessionMode.CAN_EDIT)} />
-          <div><strong>{ko.fullPermission} — {modeCopy[SessionMode.CAN_EDIT]}</strong><p>{ko.modeCanEditDesc}</p></div>
-        </label>
-        <label className={`read-mode-card ${mode === SessionMode.READ_ONLY ? "read-mode-selected" : ""}`}>
-          <input type="radio" name="mode" checked={mode === SessionMode.READ_ONLY} onChange={() => setMode(SessionMode.READ_ONLY)} />
-          <div><strong>{modeCopy[SessionMode.READ_ONLY]}</strong><p>{ko.modeReadOnlyDesc}</p></div>
-        </label>
-        <label className={`read-mode-card ${mode === SessionMode.ASK_ON_FIRST_SEND ? "read-mode-selected" : ""}`}>
-          <input type="radio" name="mode" checked={mode === SessionMode.ASK_ON_FIRST_SEND} onChange={() => setMode(SessionMode.ASK_ON_FIRST_SEND)} />
-          <div><strong>{modeCopy[SessionMode.ASK_ON_FIRST_SEND]}</strong><p>{ko.modeAskDesc}</p></div>
-        </label>
-      </fieldset>
-      <label className="read-field">{ko.initialPromptLabel}
-        <textarea rows={3} value={prompt} onChange={event => setPrompt(event.target.value)} onCompositionStart={ime.onCompositionStart} onCompositionEnd={ime.onCompositionEnd} onBlur={ime.onInputBlur} onKeyDown={ime.onKeyDown} onKeyUp={ime.onKeyUp} placeholder={ko.initialPromptPlaceholder} />
-      </label>
-      <details className="read-advanced"><summary>{ko.advancedSettings}</summary><p className="read-muted-text">{ko.policyDesc}</p></details>
-      <button type="submit" className="read-primary-btn" onKeyDown={ime.onSubmitButtonKeyDown} onClick={() => ime.explicitSubmit()}>{ko.startSession}</button>
-    </form>
-    {preview && <section className="read-banner" role="status" aria-live="polite">
-      <h2>{ko.newPreviewTitle}</h2>
-      <p>{ko.newRuntimeUnavailable}</p>
-      <dl className="read-inspector-dl">
-        <dt>{ko.sessionNameLabel}</dt><dd>{preview.name}</dd>
-        <dt>{ko.creationModeLabel}</dt><dd>{modeCopy[preview.mode]}</dd>
-        <dt>{ko.initialPromptLabel}</dt><dd>{preview.prompt ? `${preview.prompt.length}자 입력됨` : "없음"}</dd>
-      </dl>
-    </section>}
-  </section>;
-}
+export {NewSessionView} from "./read-write";
 
 export function SettingsView({connected, enterToSend, setEnterToSend}: {connected: boolean; enterToSend: boolean; setEnterToSend: (value: boolean) => void}) {
   return <section className="read-list">
@@ -406,10 +381,16 @@ function SessionView({id, entry, clients, navigate, enterToSend, updateError, re
   const [activeTab, setActiveTab] = useState<SessionTab>("conversation");
   const [metaBusy, setMetaBusy] = useState(false);
   const [metaRetry, setMetaRetry] = useState<(() => void) | undefined>();
+  const [writeBusy, setWriteBusy] = useState(false);
+  const [writeError, setWriteError] = useState("");
+  const [writeNotice, setWriteNotice] = useState("");
+  const [draftLoad, setDraftLoad] = useState<"loading" | "ready" | "error">("loading");
+  const [uncertainSubmit, setUncertainSubmit] = useState(false);
+  const submitIntent = useRef<{sessionId: string; consumedDraftRevision: bigint; clientAttemptId: string} | undefined>(undefined);
+  const activeWrite = useRef(false);
   const ime = useImeSubmitGuard();
 
   const [draftMachine] = useState(() => createDraftSaveMachine(async ({expectedRevision, content}) => {
-    if (!clients.sessions.saveDraft) return {content, revision: expectedRevision + 1n, conflict: false};
     return clients.sessions.saveDraft({sessionId: id, expectedRevision, content});
   }));
   const [draftSnap, setDraftSnap] = useState(() => draftMachine.getSnapshot());
@@ -426,13 +407,22 @@ function SessionView({id, entry, clients, navigate, enterToSend, updateError, re
     return result;
   }});
   const conversation = useInfiniteQuery({queryKey: ["conversation", id, detached ? entry : ""], refetchOnMount: false, staleTime: Infinity, initialPageParam: detached && entry ? (BigInt(entry) + 1n).toString() : "", queryFn: async ({pageParam, signal}) => validateConversation(await clients.conversation.listConversation({sessionId: id, before: pageParam, limit: 50}, {signal})), getNextPageParam: page => page.before || undefined});
+  async function loadDraft(signal?: AbortSignal) {
+    try {
+      const draft = await clients.sessions.getDraft({sessionId: id}, signal ? {signal} : {});
+      if (signal?.aborted) return;
+      draftMachine.hydrateFromServer(draft.content, draft.revision, draft.attachments);
+      setDraftLoad("ready");
+    } catch {if (!signal?.aborted) setDraftLoad("error");}
+  }
   useEffect(() => {
-    let cancelled = false;
-    void clients.sessions.getDraft?.({sessionId: id}).then(res => {
-      if (!cancelled && res) draftMachine.hydrateFromServer(res.content, res.revision);
-    }).catch(() => {});
-    return () => { cancelled = true; };
+    const abort = new AbortController();
+    void loadDraft(abort.signal);
+    return () => abort.abort();
   }, [clients, id, draftMachine]);
+  useEffect(() => {
+    if (session.dataUpdatedAt) void loadDraft();
+  }, [session.data?.openSubmit?.attemptId, session.data?.openSubmit?.status]);
 
   const seen = new Set<string>(); const items = (conversation.data?.pages.flatMap(page => page.items) ?? []).filter(item => {if (seen.has(item.cursor)) return false; seen.add(item.cursor); return true;}).sort((a, b) => BigInt(a.cursor) < BigInt(b.cursor) ? -1 : 1);
   const activities = sortActivitiesChronologically(session.data?.activity ?? []);
@@ -477,13 +467,46 @@ function SessionView({id, entry, clients, navigate, enterToSend, updateError, re
     } catch {anchor.current = undefined; setOlderError(true);}
     finally {setOlderBusy(false); query.removeQueries({queryKey: key, exact: true});}
   }
-  async function submitDraftForm(event: FormEvent) {
-    event.preventDefault();
-    submittingDraft.current = true;
+  async function submitDraftForm(event?: FormEvent, reuse = false) {
+    event?.preventDefault();
+    if (activeWrite.current || ime.blocksSubmit()) return;
+    activeWrite.current = true; submittingDraft.current = true; setWriteBusy(true); setWriteError(""); setWriteNotice("");
     try {
-      if (ime.blocksSubmit()) return;
-      await draftMachine.save();
-    } finally { submittingDraft.current = false; }
+      if (!reuse) {
+        if (draftLoad !== "ready" || !session.data?.sendEligible || submitIntent.current) return;
+        const before = draftMachine.getSnapshot();
+        if (before.conflict || before.status === "saving" || !before.text.trim()) return;
+        if (before.dirty && !await draftMachine.save()) return;
+        const saved = draftMachine.getSnapshot();
+        if (saved.dirty || saved.conflict || !saved.text.trim()) return;
+        submitIntent.current = {sessionId: id, consumedDraftRevision: saved.revision, clientAttemptId: crypto.randomUUID()};
+      }
+      if (!submitIntent.current) return;
+      const result = await clients.sessions.submit(submitIntent.current);
+      if (result.attempt) {submitIntent.current = undefined; setUncertainSubmit(false); setWriteNotice(result.attempt.status === AttemptStatus.ACCEPTED ? ko.requestAccepted : "");}
+      else {setWriteError(ko.writeUnknown); setUncertainSubmit(true);}
+      if (result.draft) draftMachine.hydrateFromServer(result.draft.content, result.draft.revision, result.draft.attachments);
+      await session.refetch();
+      void query.invalidateQueries({queryKey: ["sessions"]});
+    } catch (error) {setWriteError(writeErrorMessage(error)); setUncertainSubmit(Boolean(submitIntent.current));}
+    finally {activeWrite.current = false; submittingDraft.current = false; setWriteBusy(false);}
+  }
+  async function recoverSubmit(action: SubmitRecoveryAction) {
+    const attempt = session.data?.openSubmit;
+    if (!attempt || activeWrite.current) return;
+    activeWrite.current = true; setWriteBusy(true); setWriteError(""); setWriteNotice("");
+    try {
+      const result = await clients.sessions.resolveUnknownSubmit({sessionId: id, attemptId: attempt.attemptId, action});
+      if (result.attempt?.clientAttemptId === submitIntent.current?.clientAttemptId && result.attempt) {
+        submitIntent.current = undefined;
+        setUncertainSubmit(false);
+      }
+      setWriteNotice(result.attempt?.status === AttemptStatus.ACCEPTED ? ko.requestAccepted : result.attempt?.status === AttemptStatus.RETIRED ? ko.requestDismissed : "");
+      if (result.draft) draftMachine.hydrateFromServer(result.draft.content, result.draft.revision, result.draft.attachments);
+      await session.refetch();
+      void query.invalidateQueries({queryKey: ["sessions"]});
+    } catch (error) {setWriteError(writeErrorMessage(error));}
+    finally {activeWrite.current = false; setWriteBusy(false);}
   }
   async function updateMeta(patch: {favorite?: boolean; archived?: boolean}) {
     if (!clients.sessions.updateSession || metaBusy) return;
@@ -564,10 +587,18 @@ function SessionView({id, entry, clients, navigate, enterToSend, updateError, re
       {activities.length === 0 ? <p className="read-muted-text">{ko.chronoEmpty}</p> : <div className="read-chrono-rail" aria-label={ko.chronoStream}>{activities.map((activity, idx) => <ChronoStepCard key={activity.cursor} activity={activity} index={idx} />)}</div>}
     </div>
     {activeTab === "conversation" && (jump || detached) && <button type="button" className="read-jump" onClick={latest}>{detached ? ko.latest : ko.newMessages}</button>}
+    {s?.initialInputUnavailable && <p className="read-banner" role="status">{ko.initialInputUnavailable}</p>}
+    {session.data?.openSubmit && <SubmitRecovery attempt={session.data.openSubmit} busy={writeBusy} recover={action => void recoverSubmit(action)} />}
+    {writeBusy && <p role="status" aria-live="polite">{ko.sending}</p>}
+    {writeNotice && <p role="status" aria-live="polite">{writeNotice}</p>}
+    {writeError && draftLoad !== "error" && !draftSnap.conflict && <p className="read-error" role="alert">{writeError}</p>}
+    {uncertainSubmit && <button type="button" disabled={writeBusy} onClick={() => void submitDraftForm(undefined, true)}>{ko.retryOriginal}</button>}
+    {draftLoad === "error" && <InlineError message={ko.draftLoadingError} retry={() => void loadDraft()} />}
     {draftSnap.conflict && <div className="read-banner" role="alert"><p>{ko.draftConflict}</p><div className="read-approval-actions"><button type="button" onMouseDown={() => {submittingDraft.current = true;}} onClick={() => {submittingDraft.current = false; draftMachine.acceptServerConflict();}}>{ko.loadServerDraft}</button><button type="button" onMouseDown={() => {submittingDraft.current = true;}} onClick={() => {submittingDraft.current = false; void draftMachine.keepLocalOverConflict();}}>{ko.keepLocalDraft}</button></div></div>}
-    {draftSnap.status === "error" && <InlineError message={ko.draftSaveError} retry={() => void draftMachine.save()} />}
+    {draftSnap.status === "error" && !writeError && draftLoad !== "error" && <InlineError message={ko.draftSaveError} retry={() => void draftMachine.save()} />}
     {metaRetry && <InlineError message={ko.metaUpdateError} retry={metaRetry} />}
     <form className="read-composer" onSubmit={event => void submitDraftForm(event)}>
+      {draftSnap.attachments.length > 0 && <small>{ko.retainedAttachments}: {draftSnap.attachments.length}</small>}
       <label className="read-field">{ko.composerLabel}
         <textarea rows={2} value={draftSnap.text} placeholder={enterToSend ? ko.composerPlaceholder : ko.composerPlaceholderButtonOnly} onChange={event => draftMachine.edit(event.target.value)} onCompositionStart={ime.onCompositionStart} onCompositionEnd={ime.onCompositionEnd} onBlur={() => {ime.onInputBlur(); if (draftSnap.conflict || submittingDraft.current) {submittingDraft.current = false; return;} if (draftSnap.dirty) void draftMachine.save();}} onKeyDown={event => {ime.onKeyDown(event); if (enterToSend && event.key === "Enter" && !event.shiftKey && !ime.blocksSubmit()) {event.preventDefault(); void submitDraftForm(event);}}} onKeyUp={ime.onKeyUp} />
       </label>
@@ -579,7 +610,10 @@ function SessionView({id, entry, clients, navigate, enterToSend, updateError, re
           {draftSnap.status === "dirty" && <small className="read-muted-text" role="status">{ko.draftUnsaved}</small>}
           {draftSnap.status === "saved" && <small className="read-muted-text" role="status">{ko.draftSaved} (r{String(draftSnap.revision)})</small>}
         </div>
-        <button type="submit" className="read-primary-btn" disabled={draftSnap.status === "saving"} onMouseDown={() => {submittingDraft.current = true;}} onKeyDown={ime.onSubmitButtonKeyDown} onClick={() => ime.explicitSubmit()}>{ko.saveDraftAction}</button>
+        <div className="read-approval-actions">
+          <button type="button" disabled={draftLoad !== "ready" || draftSnap.status === "saving" || Boolean(draftSnap.conflict)} onMouseDown={() => {submittingDraft.current = true;}} onClick={() => {submittingDraft.current = false; void draftMachine.save();}}>{ko.saveDraftAction}</button>
+          <button type="submit" className="read-primary-btn" disabled={writeBusy || uncertainSubmit || draftLoad !== "ready" || !session.data?.sendEligible || !draftSnap.text.trim() || draftSnap.status === "saving" || Boolean(draftSnap.conflict)} onMouseDown={() => {submittingDraft.current = true;}} onKeyDown={ime.onSubmitButtonKeyDown} onClick={() => ime.explicitSubmit()}>{ko.sendAction}</button>
+        </div>
       </div>
     </form>
   </div>

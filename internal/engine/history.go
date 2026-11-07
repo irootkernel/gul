@@ -61,16 +61,39 @@ func (e *Engine) historyPages(ctx context.Context, a *actor, b provider.Bound) (
 			cancel()
 			return false, nil
 		}
+		if n == 0 && old.TimelineCursor == "0" {
+			if latest, ok := p.(interface {
+				LatestTimeline(context.Context, provider.Bound) (provider.Timeline, error)
+			}); ok {
+				cached, readErr := e.Repo.Conversation(pageCtx, a.binding.SubjectID, a.binding.ID, "", "", 1)
+				if readErr != nil {
+					cancel()
+					return false, readErr
+				}
+				if len(cached.Items) == 0 {
+					page, latestErr := latest.LatestTimeline(pageCtx, b)
+					if latestErr == nil && (page.Head == "" || !token(page.Head)) {
+						latestErr = provider.ErrInvalid
+					}
+					if latestErr == nil {
+						latestErr = e.Repo.Commit(pageCtx, a.binding.SubjectID, a.binding.ID, Batch{HistoryOnly: true, HistoryStatus: "pending", TimelineHead: page.Head, TimelineCursor: old.TimelineCursor, Items: page.Items})
+					}
+					if latestErr != nil {
+						cancel()
+						e.markHistoryDegraded(ctx, a, old)
+						return false, latestErr
+					}
+					e.Hub.Publish(a.binding.SubjectID, a.binding.ID, "conversation")
+				}
+			}
+		}
 		page, err := p.Timeline(pageCtx, b, old.TimelineCursor)
 		if err == nil && (!token(page.Head) || page.Head == "" || !token(page.Next) || page.Next != "" && page.Next == old.TimelineCursor) {
 			err = provider.ErrInvalid
 		}
 		if err != nil {
 			cancel()
-			statusCtx, stop := context.WithTimeout(ctx, time.Second)
-			_ = e.Repo.Commit(statusCtx, a.binding.SubjectID, a.binding.ID, Batch{HistoryOnly: true, HistoryStatus: "degraded", TimelineCursor: old.TimelineCursor, TimelineHead: old.TimelineHead})
-			stop()
-			e.Hub.Publish(a.binding.SubjectID, a.binding.ID, "conversation")
+			e.markHistoryDegraded(ctx, a, old)
 			return false, err
 		}
 		after := page.Next
@@ -93,4 +116,11 @@ func (e *Engine) historyPages(ctx context.Context, a *actor, b provider.Bound) (
 	}
 	return true, nil
 }
+func (e *Engine) markHistoryDegraded(ctx context.Context, a *actor, old Summary) {
+	statusCtx, stop := context.WithTimeout(ctx, time.Second)
+	defer stop()
+	_ = e.Repo.Commit(statusCtx, a.binding.SubjectID, a.binding.ID, Batch{HistoryOnly: true, HistoryStatus: "degraded", TimelineCursor: old.TimelineCursor, TimelineHead: old.TimelineHead})
+	e.Hub.Publish(a.binding.SubjectID, a.binding.ID, "conversation")
+}
+
 func token(value string) bool { return len(value) <= 2048 && utf8.ValidString(value) }

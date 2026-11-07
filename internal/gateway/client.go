@@ -18,6 +18,7 @@ import (
 	"github.com/google/uuid"
 	publicv1 "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v1"
 	"github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v1/dolgoraev1connect"
+	"github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v2/dolgoraev2connect"
 	"github.com/rootkernel/gul/contract/port"
 	"github.com/rootkernel/gul/internal/recovery"
 	"google.golang.org/protobuf/proto"
@@ -40,6 +41,15 @@ type client struct {
 	controller      dolgoraev1connect.ControllerServiceClient
 	artifact        dolgoraev1connect.ArtifactServiceClient
 	orchestration   dolgoraev1connect.OrchestrationServiceClient
+	runtimeV2       dolgoraev2connect.RuntimeServiceClient
+	provisioningV2  dolgoraev2connect.ProvisioningServiceClient
+	runV2           dolgoraev2connect.RunServiceClient
+	operationV2     dolgoraev2connect.OperationServiceClient
+	observationV2   dolgoraev2connect.ObservationServiceClient
+	interactionV2   dolgoraev2connect.InteractionServiceClient
+	orchestrationV2 dolgoraev2connect.OrchestrationServiceClient
+	artifactV2      dolgoraev2connect.ArtifactServiceClient
+	controllerV2    dolgoraev2connect.ControllerServiceClient
 	instance        string
 	server          string
 	protocol        uint32
@@ -91,9 +101,18 @@ func newClient(socket string) *client {
 		interaction:   dolgoraev1connect.NewInteractionServiceClient(h, "http://localhost", options...),
 		writer:        dolgoraev1connect.NewWriterServiceClient(h, "http://localhost", options...),
 		controller:    dolgoraev1connect.NewControllerServiceClient(h, "http://localhost", options...),
-		artifact:      dolgoraev1connect.NewArtifactServiceClient(h, "http://localhost", options...),
-		orchestration: dolgoraev1connect.NewOrchestrationServiceClient(h, "http://localhost", options...),
-		instance:      uuid.NewString(), lifetime: ctx, cancel: cancel, reads: make(chan struct{}, 8), mutations: make(chan struct{}, 4), streams: make(chan struct{}, 6),
+		artifact:        dolgoraev1connect.NewArtifactServiceClient(h, "http://localhost", options...),
+		orchestration:   dolgoraev1connect.NewOrchestrationServiceClient(h, "http://localhost", options...),
+		runtimeV2:       dolgoraev2connect.NewRuntimeServiceClient(h, "http://localhost", options...),
+		provisioningV2:  dolgoraev2connect.NewProvisioningServiceClient(h, "http://localhost", options...),
+		runV2:           dolgoraev2connect.NewRunServiceClient(h, "http://localhost", options...),
+		operationV2:     dolgoraev2connect.NewOperationServiceClient(h, "http://localhost", options...),
+		observationV2:   dolgoraev2connect.NewObservationServiceClient(h, "http://localhost", options...),
+		interactionV2:   dolgoraev2connect.NewInteractionServiceClient(h, "http://localhost", options...),
+		orchestrationV2: dolgoraev2connect.NewOrchestrationServiceClient(h, "http://localhost", options...),
+		artifactV2:      dolgoraev2connect.NewArtifactServiceClient(h, "http://localhost", options...),
+		controllerV2:    dolgoraev2connect.NewControllerServiceClient(h, "http://localhost", options...),
+		instance:        uuid.NewString(), lifetime: ctx, cancel: cancel, reads: make(chan struct{}, 8), mutations: make(chan struct{}, 4), streams: make(chan struct{}, 6),
 		pending: map[string]*pendingRead{}}
 }
 

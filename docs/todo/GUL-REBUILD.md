@@ -407,7 +407,39 @@ prerequisites. Prepare the M7 authority transition at T13, retain current
 authorities through final audit/closeout, then use its separately accepted exact
 transition candidate. Do not mark current functionality accepted from this brief.
 
-#### Next-session request
+#### E16-T1 execution checkpoint
+
+Master has authorized the Epic Squad execution envelope and supplied the Herdr
+role profiles. E16-T1 is Completed under delegated member acceptance. Its
+create/recover/submit, CAS draft,
+immutable material and shared-attachment implementation is verified for the
+T1 source and fixture scope.
+Focused engine/API race, v2 Reader/artifact, isolated v12/v13 upgrade/backup/
+Gul-only restore, frontend unit/type and offline browser checks have passed.
+The exact test sources and commands are indexed in
+[TESTING.md](../../TESTING.md#e16-t1-candidate-checks). Initial failed attempts
+remain part of the execution evidence; no focused result is a full-gate pass.
+
+The Coordinator retains the single Writer and final acceptance/commit decisions.
+The first independent result panel, EE contribution and Coordinator review
+required correction. Focused checks passed for the corrected retry/recovery,
+accepted-creation identity, policy/holder presentation, page-token handling,
+v2 transport/factory and browser intent paths. Original negatives remain
+retained. The corrected full serial gate passed with command exit 0; its log
+extraction was degraded. The subsequent lifecycle/evidence prose update is
+checked separately. The affected assessment found a later legacy-review
+regression: rejecting manual acknowledgement permanently blocked new work.
+The bounded correction restores local, non-authoritative review and separately
+admitted new work without replaying the old request. Its focused backend,
+expanded browser and final full serial checks pass. TE, two non-author TOs and
+the scoped EE confirmed the current product; the Coordinator resolved the
+remaining procedural records and accepted the member. This completion commit
+records T1; T2 is next. E16 and later qualification remain incomplete.
+Parent M1.3..M1.5 checkboxes remain open for T2. These notes record only the
+accepted T1 source and fixture scope; later Task ownership is unchanged and
+live H3/Gul qualification remains unverified.
+
+#### Next-session request (historical preparation)
 
 Supply the retained H3 handoff locator with this request:
 

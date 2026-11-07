@@ -3,8 +3,10 @@ package api
 import (
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
-	"github.com/rootkernel/gul/api/generated/go/gul/v1/gulv1connect"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -12,12 +14,15 @@ import (
 
 	"connectrpc.com/connect"
 	gulv1 "github.com/rootkernel/gul/api/generated/go/gul/v1"
+	"github.com/rootkernel/gul/api/generated/go/gul/v1/gulv1connect"
 	gulv2 "github.com/rootkernel/gul/api/generated/go/gul/v2"
 	"github.com/rootkernel/gul/api/generated/go/gul/v2/gulv2connect"
+	publicv2 "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v2"
 	"github.com/rootkernel/gul/internal/app"
 	"github.com/rootkernel/gul/internal/engine"
 	"github.com/rootkernel/gul/internal/provider"
 	"github.com/rootkernel/gul/internal/session"
+	"github.com/rootkernel/gul/internal/storage"
 	"github.com/rootkernel/gul/internal/workspace"
 )
 
@@ -342,5 +347,299 @@ func TestV2DraftCASUpdateSessionAndChronologicalActivity(t *testing.T) {
 	updated, err := client.UpdateSession(t.Context(), authHeaders(f, &gulv2.UpdateSessionRequest{SessionId: "v2-session", Name: &name, Favorite: &fav}, token, csrf))
 	if err != nil || updated.Msg.Session.Name != name || !updated.Msg.Session.Favorite {
 		t.Fatal("update session", updated, err)
+	}
+}
+
+type apiV2Revalidator struct {
+	entry workspace.Attachment
+}
+
+func (r apiV2Revalidator) Revalidate(_ context.Context, subjectID, workspaceID string) (workspace.Attachment, error) {
+	if subjectID != r.entry.SubjectID || workspaceID != r.entry.ID {
+		return workspace.Attachment{}, engine.ErrNotFound
+	}
+	return r.entry, nil
+}
+
+type apiV2ControllerStore struct {
+	mu       sync.Mutex
+	seq      int
+	store    *storage.Store
+	bindings map[string]engine.AllocatedCredential
+}
+
+func (c *apiV2ControllerStore) Allocate(ctx context.Context, subject string) (engine.AllocatedCredential, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.bindings == nil {
+		c.bindings = make(map[string]engine.AllocatedCredential)
+	}
+	c.seq++
+	id := fmt.Sprintf("api-cred-%d", c.seq)
+	if err := c.store.Presentation().RegisterCredential(ctx, storage.ControllerCredential{
+		BindingReference: storage.BindingReference{
+			BindingID:            id,
+			SubjectID:            subject,
+			CredentialKey:        "controllers/" + id,
+			ExpectedControllerID: "ctrl-" + id,
+			Health:               "healthy",
+		},
+		Generation:   1,
+		InstanceID:   "inst-1",
+		FileIdentity: storage.FileIdentity{Device: 1, Inode: uint64(100 + c.seq), Size: 64, Modified: 1},
+	}); err != nil {
+		return engine.AllocatedCredential{}, err
+	}
+	cred := engine.AllocatedCredential{
+		BindingID:    id,
+		ControllerID: "ctrl-" + id,
+		Generation:   1,
+		InstanceID:   "inst-1",
+		Carrier: session.Carrier{
+			AbsolutePath: "/private/carrier/" + id + ".json",
+			ControllerID: "ctrl-" + id,
+			Generation:   1,
+		},
+	}
+	c.bindings[subject+"\x00"+id] = cred
+	return cred, nil
+}
+
+func (c *apiV2ControllerStore) Resolve(_ context.Context, subject, bindingID string) (session.Carrier, string, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	cred, ok := c.bindings[subject+"\x00"+bindingID]
+	if !ok {
+		return session.Carrier{}, "", errors.New("carrier not found")
+	}
+	return cred.Carrier, cred.InstanceID, nil
+}
+
+type apiV2StubPort struct {
+	provider.PublicV2Port
+	mu           sync.Mutex
+	startRunFn   func(context.Context, *publicv2.StartRunRequest) (*publicv2.StartRunResponse, error)
+	getRunFn     func(context.Context, *publicv2.GetRunRequest) (*publicv2.GetRunResponse, error)
+	submitTurnFn func(context.Context, *publicv2.SubmitTurnRequest) (*publicv2.SubmitTurnAccepted, error)
+	lookupOpFn   func(context.Context, *publicv2.LookupOperationRequest) (*publicv2.LookupOperationResponse, error)
+}
+
+func (s *apiV2StubPort) ValidateProvisioning(_ context.Context, req *publicv2.ValidateProvisioningRequest) (*publicv2.ValidateProvisioningResponse, error) {
+	return &publicv2.ValidateProvisioningResponse{Captured: req.GetInput()}, nil
+}
+func (s *apiV2StubPort) StartRun(ctx context.Context, req *publicv2.StartRunRequest) (*publicv2.StartRunResponse, error) {
+	s.mu.Lock()
+	fn := s.startRunFn
+	s.mu.Unlock()
+	return fn(ctx, req)
+}
+func (s *apiV2StubPort) GetRun(ctx context.Context, req *publicv2.GetRunRequest) (*publicv2.GetRunResponse, error) {
+	s.mu.Lock()
+	fn := s.getRunFn
+	s.mu.Unlock()
+	return fn(ctx, req)
+}
+func (s *apiV2StubPort) SubmitTurn(ctx context.Context, req *publicv2.SubmitTurnRequest) (*publicv2.SubmitTurnAccepted, error) {
+	s.mu.Lock()
+	fn := s.submitTurnFn
+	s.mu.Unlock()
+	return fn(ctx, req)
+}
+func (s *apiV2StubPort) LookupOperation(ctx context.Context, req *publicv2.LookupOperationRequest) (*publicv2.LookupOperationResponse, error) {
+	s.mu.Lock()
+	fn := s.lookupOpFn
+	s.mu.Unlock()
+	return fn(ctx, req)
+}
+
+func apiV2RunProjection(runID, controllerID string, rev uint64) *publicv2.RunProjection {
+	cursor := fmt.Sprint(rev)
+	return &publicv2.RunProjection{
+		RunId:         runID,
+		WorkspaceId:   "v2-provider",
+		Lifecycle:     publicv2.RunLifecycle_RUN_LIFECYCLE_IDLE,
+		StateRevision: rev,
+		EventCursor:   cursor,
+		Stamp: &publicv2.ProjectionStamp{
+			CapturedHeadCursor:       cursor,
+			RunStateRevision:         rev,
+			WriterStateRevision:      1,
+			InteractionStateRevision: 1,
+		},
+		ControlMode:   publicv2.ControlMode_CONTROL_MODE_DIRECT_INTERACTIVE,
+		RequestedMode: publicv2.CreationMode_CREATION_MODE_WRITABLE,
+		Controller: &publicv2.ControllerProjection{
+			ControllerId: controllerID,
+			Kind:         publicv2.ControllerKind_CONTROLLER_KIND_INTERACTIVE_CLIENT,
+			Generation:   1,
+		},
+		WriterAuthority: &publicv2.WriterAuthorityProjection{
+			State: publicv2.WriterAuthorityState_WRITER_AUTHORITY_STATE_ACTIVE,
+		},
+		EffectivePolicy: &publicv2.EffectivePolicyProjection{
+			Access: publicv2.EffectiveAccess_EFFECTIVE_ACCESS_WRITE,
+		},
+		Configuration: &publicv2.RunConfigurationProjection{
+			ProfileName: "default",
+		},
+	}
+}
+
+func TestV2CreateSessionSubmitAndRecoveryRPCs(t *testing.T) {
+	f, e := readFixture(t)
+	if err := os.Chmod(f.fileRoot, 0700); err != nil {
+		t.Fatal(err)
+	}
+	port := &apiV2StubPort{}
+	ctrlStore := &apiV2ControllerStore{store: f.store}
+	writeStore := engine.V2WriteStore{Root: filepath.Join(f.fileRoot, "v2-replay")}
+	revalidator := apiV2Revalidator{entry: workspace.Attachment{
+		SubjectID:     "owner",
+		ID:            "v2-workspace",
+		DisplayName:   "Fixture",
+		CanonicalRoot: f.fileRoot,
+		ProviderID:    "v2-provider",
+		FileDevice:    "1",
+		FileInode:     "2",
+	}}
+	prov := func(_ context.Context, wsID, root, mode, model, effort string) (*publicv2.ProvisioningInput, error) {
+		cm := publicv2.CreationMode_CREATION_MODE_WRITABLE
+		if mode == "read_only" {
+			cm = publicv2.CreationMode_CREATION_MODE_READ_ONLY
+		}
+		if model == "" {
+			model = "gpt-5"
+		}
+		if effort == "" {
+			effort = "medium"
+		}
+		return &publicv2.ProvisioningInput{
+			Workspace: &publicv2.WorkspaceRef{
+				AbsolutePath:        root,
+				ExpectedWorkspaceId: wsID,
+			},
+			Selection: &publicv2.ProvisioningSelection{
+				ProfileName:          "default",
+				RoleName:             "general",
+				PolicyName:           "default",
+				PolicySnapshotDigest: "sha256:" + strings.Repeat("3", 64),
+				Configuration: &publicv2.AdmittedConfiguration{
+					ExecutionLane:             publicv2.ExecutionLane_EXECUTION_LANE_DEDICATED,
+					PurposeKind:               publicv2.PurposeKind_PURPOSE_KIND_INTERACTIVE,
+					RequestedAccess:           cm,
+					Model:                     model,
+					Effort:                    effort,
+					InstructionIdentityDigest: "sha256:" + strings.Repeat("2", 64),
+				},
+				AgentConfigurationDigest: "sha256:" + strings.Repeat("1", 64),
+			},
+			Instructions: &publicv2.CapturedInstructions{
+				RoleName:                  "general",
+				RoleSnapshotDigest:        "sha256:" + strings.Repeat("4", 64),
+				InstructionIdentityDigest: "sha256:" + strings.Repeat("2", 64),
+			},
+		}, nil
+	}
+	e.AttachV2(port, writeStore, revalidator, ctrlStore, prov, "")
+
+	token, csrf := loginFixture(t, f, "")
+	client := gulv2connect.NewSessionServiceClient(f.server.Client(), f.server.URL)
+
+	advanceClock := func(sec int) {
+		f.boundary.mu.Lock()
+		base := f.boundary.now()
+		f.boundary.now = func() time.Time { return base.Add(time.Duration(sec) * time.Second) }
+		f.boundary.mu.Unlock()
+	}
+
+	listed, err := client.ListSessions(t.Context(), authHeaders(f, &gulv2.ListSessionsRequest{}, token, csrf))
+	if err != nil || len(listed.Msg.Workspaces) != 1 || listed.Msg.Workspaces[0].WorkspaceId != "v2-workspace" {
+		t.Fatalf("expected workspaces in ListSessions, got %+v err=%v", listed, err)
+	}
+
+	// Reject invalid mode (SESSION_MODE_UNKNOWN).
+	if _, err := client.CreateSession(t.Context(), authHeaders(f, &gulv2.CreateSessionRequest{
+		WorkspaceId:     "v2-workspace",
+		Mode:            gulv2.SessionMode_SESSION_MODE_UNKNOWN,
+		ClientAttemptId: "bad-mode-1",
+	}, token, csrf)); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("expected InvalidArgument on unknown mode, got %v", err)
+	}
+
+	advanceClock(2)
+	var activeCtrlID string
+	port.startRunFn = func(_ context.Context, req *publicv2.StartRunRequest) (*publicv2.StartRunResponse, error) {
+		activeCtrlID = req.GetController().GetExpectedControllerId()
+		return &publicv2.StartRunResponse{
+			Run:            apiV2RunProjection("run-api-1", activeCtrlID, 1),
+			IdempotencyKey: req.GetIdempotencyKey(),
+		}, nil
+	}
+	port.getRunFn = func(_ context.Context, _ *publicv2.GetRunRequest) (*publicv2.GetRunResponse, error) {
+		return &publicv2.GetRunResponse{
+			Run: apiV2RunProjection("run-api-1", activeCtrlID, 1),
+		}, nil
+	}
+	// Make auto-submit of initialPrompt return DeadlineExceeded so we observe both accepted session creation and an unknown initial submit!
+	port.submitTurnFn = func(_ context.Context, _ *publicv2.SubmitTurnRequest) (*publicv2.SubmitTurnAccepted, error) {
+		return nil, connect.NewError(connect.CodeDeadlineExceeded, errors.New("timeout"))
+	}
+	port.lookupOpFn = func(_ context.Context, req *publicv2.LookupOperationRequest) (*publicv2.LookupOperationResponse, error) {
+		runID := "run-api-1"
+		subj := &publicv2.SubjectIdentities{RunId: &runID}
+		if req.GetOperation().GetOperationKind() == publicv2.OperationKind_OPERATION_KIND_SUBMIT_TURN {
+			turnID := "turn-api-1"
+			subj.TurnId = &turnID
+		}
+		return &publicv2.LookupOperationResponse{
+			Result: &publicv2.LookupOperationResponse_Accepted{
+				Accepted: &publicv2.AcceptedOperation{
+					Receipt: &publicv2.OperationReceipt{
+						Operation:           req.GetOperation(),
+						AcceptedInputDigest: "sha256:" + strings.Repeat("a", 64),
+						ReceiptId:           "rcpt-api-1",
+						Subjects:            subj,
+						Effect:              publicv2.EffectState_EFFECT_STATE_ACCEPTED,
+					},
+					CurrentOutcome: publicv2.OperationOutcome_OPERATION_OUTCOME_COMPLETED,
+				},
+			},
+		}, nil
+	}
+
+	created, err := client.CreateSession(t.Context(), authHeaders(f, &gulv2.CreateSessionRequest{
+		WorkspaceId:     "v2-workspace",
+		Name:            "새 세션",
+		Mode:            gulv2.SessionMode_SESSION_MODE_CAN_EDIT,
+		InitialPrompt:   "초기 프롬프트",
+		ClientAttemptId: "ca-create-1",
+	}, token, csrf))
+	if err != nil {
+		t.Fatalf("CreateSession failed: %v", err)
+	}
+	if created.Msg.Creation.GetStatus() != gulv2.AttemptStatus_ATTEMPT_STATUS_ACCEPTED || created.Msg.Session == nil || created.Msg.Draft.GetRevision() != 1 {
+		t.Fatalf("unexpected CreateSession response: %+v", created.Msg)
+	}
+	if created.Msg.InitialSubmit == nil || created.Msg.InitialSubmit.GetStatus() != gulv2.AttemptStatus_ATTEMPT_STATUS_UNKNOWN {
+		t.Fatalf("expected InitialSubmit unknown, got %+v", created.Msg.InitialSubmit)
+	}
+	sessionID := created.Msg.Session.SessionId
+
+	gotSess, err := client.GetSession(t.Context(), authHeaders(f, &gulv2.GetSessionRequest{SessionId: sessionID}, token, csrf))
+	if err != nil || gotSess.Msg.SendEligible || gotSess.Msg.OpenSubmit == nil {
+		t.Fatalf("expected SendEligible=false and OpenSubmit present, got %+v err=%v", gotSess, err)
+	}
+
+	advanceClock(2)
+	resolved, err := client.ResolveUnknownSubmit(t.Context(), authHeaders(f, &gulv2.ResolveUnknownSubmitRequest{
+		SessionId: sessionID,
+		AttemptId: created.Msg.InitialSubmit.GetAttemptId(),
+		Action:    gulv2.SubmitRecoveryAction_SUBMIT_RECOVERY_ACTION_CHECK_STATUS,
+	}, token, csrf))
+	if err != nil {
+		t.Fatalf("ResolveUnknownSubmit failed: %v", err)
+	}
+	if resolved.Msg.Attempt.GetStatus() != gulv2.AttemptStatus_ATTEMPT_STATUS_ACCEPTED || resolved.Msg.Draft.GetContent() != "" || resolved.Msg.Draft.GetRevision() != 2 {
+		t.Fatalf("unexpected ResolveUnknownSubmit response: %+v", resolved.Msg)
 	}
 }

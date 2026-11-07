@@ -20,6 +20,7 @@ import (
 	"connectrpc.com/connect"
 	contract "github.com/rootkernel/gul/contract"
 	publicv1 "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v1"
+	publicv2 "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v2"
 	"github.com/rootkernel/gul/internal/app"
 	"github.com/rootkernel/gul/internal/reconnect/contractprovider"
 	"github.com/rootkernel/gul/internal/recovery"
@@ -47,6 +48,7 @@ type Gateway struct {
 	mu              sync.Mutex
 	channel         *client
 	negotiated      *publicv1.GetCapabilitiesResponse
+	negotiatedV2    *publicv2.GetCapabilitiesResponse
 	child           *exec.Cmd
 	exited          chan struct{}
 	parent          string
@@ -354,12 +356,23 @@ func (g *Gateway) startChild(ctx context.Context) error {
 	}
 	c := newClient(socket)
 	c.validateCarrier = g.validate
-	caps, err := negotiate(readinessCtx, c)
+	capsV2, errV2 := negotiateV2(readinessCtx, c)
+	var caps *publicv1.GetCapabilitiesResponse
+	err = nil
+	if errV2 == nil {
+		c.protocol, c.server = capsV2.Context.ProtocolVersion, capsV2.Context.ServerInstanceId
+	} else if connect.CodeOf(errV2) == connect.CodeUnimplemented {
+		caps, err = negotiate(readinessCtx, c)
+		if err == nil {
+			c.protocol, c.server = caps.Context.ProtocolVersion, caps.Context.ServerInstanceId
+		}
+	} else {
+		err = errV2
+	}
 	if err != nil {
 		c.close(ctx)
 		return failure(err)
 	}
-	c.protocol, c.server = caps.Context.ProtocolVersion, caps.Context.ServerInstanceId
 	if err := ctx.Err(); err != nil {
 		c.close(ctx)
 		return failure(err)
@@ -378,16 +391,31 @@ func (g *Gateway) startChild(ctx context.Context) error {
 	g.mu.Lock()
 	g.status.SocketCleanupUnsafe = unsafePrevious
 	g.channel, g.err = c, nil
-	g.negotiated = proto.Clone(caps).(*publicv1.GetCapabilitiesResponse)
-	f := caps.Features
-	g.status.PersistentRuns, g.status.EventReplay, g.status.ControllerBinding, g.status.Artifacts = f.PersistentRuns, f.EventReplay, f.ControllerBinding, f.ArtifactRetrieval
-	g.status.ReaderWriter, g.status.DurableWriter, g.status.FirstWriteViaSubmit = f.ReaderWriterAccess, f.DurableWriterAuthority, f.FirstWriteViaSubmitTurn
-	for _, lane := range caps.GetLanes().GetItems() {
-		if lane.GetLane() == publicv1.ExecutionLane_EXECUTION_LANE_DEDICATED {
-			g.status.DedicatedWriter = lane.GetWriterSupport()
+	if capsV2 != nil {
+		g.negotiatedV2 = proto.Clone(capsV2).(*publicv2.GetCapabilitiesResponse)
+		g.negotiated = nil
+		f := capsV2.Features
+		g.status.PersistentRuns, g.status.EventReplay, g.status.ControllerBinding, g.status.Artifacts = f.PersistentRuns, f.EventReplay, f.ControllerBinding, f.ArtifactRetrieval
+		g.status.ReaderWriter, g.status.DurableWriter, g.status.FirstWriteViaSubmit = f.ReaderWriterAccess, f.DurableWriterAuthority, f.FirstWriteViaSubmitTurn
+		for _, lane := range capsV2.GetLanes().GetItems() {
+			if lane.GetLane() == publicv2.ExecutionLane_EXECUTION_LANE_DEDICATED {
+				g.status.DedicatedWriter = lane.GetWriterSupport()
+			}
 		}
+		g.status.Version = strings.TrimPrefix(capsV2.DolgoraeVersion, "v")
+	} else {
+		g.negotiated = proto.Clone(caps).(*publicv1.GetCapabilitiesResponse)
+		g.negotiatedV2 = nil
+		f := caps.Features
+		g.status.PersistentRuns, g.status.EventReplay, g.status.ControllerBinding, g.status.Artifacts = f.PersistentRuns, f.EventReplay, f.ControllerBinding, f.ArtifactRetrieval
+		g.status.ReaderWriter, g.status.DurableWriter, g.status.FirstWriteViaSubmit = f.ReaderWriterAccess, f.DurableWriterAuthority, f.FirstWriteViaSubmitTurn
+		for _, lane := range caps.GetLanes().GetItems() {
+			if lane.GetLane() == publicv1.ExecutionLane_EXECUTION_LANE_DEDICATED {
+				g.status.DedicatedWriter = lane.GetWriterSupport()
+			}
+		}
+		g.status.Version = contract.QualifiedRelease().Version
 	}
-	g.status.Version = contract.QualifiedRelease().Version
 	g.status.Protocol = c.protocol
 	g.status.Health, g.status.ChannelReady = "ready", true
 	g.mu.Unlock()
@@ -413,6 +441,7 @@ func (g *Gateway) monitor(initial error) {
 	for {
 		g.mu.Lock()
 		exited := g.exited
+		isV2 := g.negotiatedV2 != nil
 		g.mu.Unlock()
 		select {
 		case <-g.lifetime.Done():
@@ -420,7 +449,12 @@ func (g *Gateway) monitor(initial error) {
 		case <-exited:
 		case <-ticker.C:
 			probe, cancel := context.WithTimeout(g.lifetime, time.Second)
-			_, err := g.GetCapabilities(probe, &publicv1.GetCapabilitiesRequest{MinimumProtocolVersion: 1, MaximumProtocolVersion: 1})
+			var err error
+			if isV2 {
+				_, err = g.V2().GetCapabilities(probe, &publicv2.GetCapabilitiesRequest{MinimumProtocolVersion: 2, MaximumProtocolVersion: 2})
+			} else {
+				_, err = g.GetCapabilities(probe, &publicv1.GetCapabilitiesRequest{MinimumProtocolVersion: 1, MaximumProtocolVersion: 1})
+			}
 			cancel()
 			if err != nil && terminalFailure(err) {
 				g.setFailure(err)

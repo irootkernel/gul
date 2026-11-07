@@ -1,12 +1,13 @@
 import {expect, test} from "bun:test";
 import {create} from "@bufbuild/protobuf";
 import {renderToStaticMarkup} from "react-dom/server";
+import {QueryClient, QueryClientProvider} from "@tanstack/react-query";
 import {ConversationItemSchema, ConversationKind, DeltaKind, Health, ListConversationResponseSchema, SafeActivitySchema, SessionMode, SessionState, SessionSummarySchema, WatchResponseSchema} from "../../api/generated/ts/gul/v2/gul_pb";
 import {ChronoStepCard, createDraftSaveMachine, groupActivitiesByTurn, NewSessionView, SessionLink, SettingsView, sortActivitiesChronologically} from "./read-app";
 import {ReadMarkdown} from "./read-markdown";
 import {readRoute} from "./read-router";
 import {reduceDelta, type StreamState} from "./read-stream";
-import {validateConversation, validateSummary} from "./read-clients";
+import {createReadClients, validateConversation, validateSummary} from "./read-clients";
 import {formatObservedAccess, hasVerifiedAutonomousAccess, ko, modeCopy} from "./i18n/ko";
 
 test("unknown creation choice stays readable without accepting invalid modes", () => {
@@ -104,7 +105,7 @@ test("F1: failed save retains input, exposes error status, and succeeds on retry
   expect(await machine.save()).toBe(false);
   expect(machine.getSnapshot().status).toBe("conflict");
   expect(machine.getSnapshot().text).toBe("충돌 로컬 수정본");
-  expect(machine.getSnapshot().conflict).toEqual({content: "서버 초안", revision: 5n});
+  expect(machine.getSnapshot().conflict).toEqual({content: "서버 초안", revision: 5n, attachments: []});
 
   shouldConflict = false;
   expect(await machine.keepLocalOverConflict()).toBe(true);
@@ -137,7 +138,7 @@ test("F2 & C1: CAN_EDIT creation mode is separated from observed read_only or un
   expect(formatObservedAccess("")).toBe("실효 권한: 미확인");
 });
 
-test("F3 & F4 & F5 & R2: turn-associated activity grouping, chronologically sorted steps, bounded labels, and /new placeholder & preview", () => {
+test("turn-associated activity grouping, bounded labels, and the two-mode session form", () => {
   const items = [
     create(ConversationItemSchema, {cursor: "1", turnId: "turn-1", kind: ConversationKind.USER, text: "테스트 실행해줘", occurredAt: {seconds: 1n}}),
     create(ConversationItemSchema, {cursor: "2", turnId: "turn-1", kind: ConversationKind.ASSISTANT, text: "실행 결과입니다", occurredAt: {seconds: 2n}}),
@@ -159,10 +160,13 @@ test("F3 & F4 & F5 & R2: turn-associated activity grouping, chronologically sort
   expect(step2).toContain("internal/engine/engine.go");
   expect(step2).toContain(ko.viewDiff);
 
-  const newHtml = renderToStaticMarkup(<NewSessionView />);
+  const clients = createReadClients({unary: async () => {throw new Error("unexpected RPC");}, stream: async () => {throw new Error("unexpected stream");}});
+  const newHtml = renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}><NewSessionView clients={clients} onCreated={() => {}} /></QueryClientProvider>);
   expect(newHtml).toContain("read-mode-selected");
   expect(newHtml).toContain(ko.fullPermission);
-  expect(newHtml).toContain(ko.workspacePendingNotice);
+  expect(newHtml).toContain(ko.workspaceLabel);
+  expect(newHtml).not.toContain(modeCopy[SessionMode.ASK_ON_FIRST_SEND]);
+  expect(newHtml).toContain(ko.startSession);
   expect(newHtml).toContain(ko.initialPromptPlaceholder);
   expect(newHtml).not.toContain(ko.composerPlaceholder);
   expect(ko.noChangedFiles).toContain("최대 100건");

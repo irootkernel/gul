@@ -21,6 +21,7 @@ import (
 	"github.com/google/uuid"
 	contract "github.com/rootkernel/gul/contract"
 	pb "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v1"
+	publicv2 "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v2"
 	"github.com/rootkernel/gul/contract/port"
 	"github.com/rootkernel/gul/internal/session"
 	"github.com/rootkernel/gul/internal/storage"
@@ -63,6 +64,22 @@ func New(ctx context.Context, db *storage.Store, home string, roots []string, ca
 		!slices.Contains(c.GetAcceptedControllerKinds(), pb.ControllerKind_CONTROLLER_KIND_INTERACTIVE_CLIENT) {
 		return nil, session.ErrCarrierUnavailable
 	}
+	return newStore(ctx, db, home, roots)
+}
+
+// NewV2 derives the fixed provider-home root from a public.v2 capability handshake.
+func NewV2(ctx context.Context, db *storage.Store, home string, roots []string, caps *publicv2.GetCapabilitiesResponse) (*Store, error) {
+	c := caps.GetControllerCarrier()
+	if db == nil || c == nil || c.GetSchemaVersion() != 1 || c.GetSchemaId() != contract.Admission().CredentialSchemaID || c.GetSchemaSha256() != port.ControllerCredentialSchemaSHA256 || c.GetCarrierRootPolicy() != publicv2.ControllerCarrierRootPolicy_CONTROLLER_CARRIER_ROOT_POLICY_DOLGORAE_OWNED_HOME ||
+		c.GetCarrierRootLocator() != "home/.dolgorae/controller-carriers" || c.GetClientDescendantPattern() != "<client>/<installation-id>/" || !c.GetSameUidRequired() || !c.GetRegularFileRequired() || !c.GetSymlinksForbidden() || !c.GetCreateExclusiveRequired() ||
+		c.GetCapabilityByteLength() != 32 || c.GetCapabilityEncoding() != publicv2.ControllerCapabilityEncoding_CONTROLLER_CAPABILITY_ENCODING_BASE64URL_NO_PADDING || c.GetNormalizedPrincipalRule() != publicv2.ControllerPrincipalRule_CONTROLLER_PRINCIPAL_RULE_KIND_SUBJECT_ID_ELSE_KIND_INSTANCE_ID || c.GetParentDirectoryMode() != 0700 || c.GetCredentialFileMode() != 0600 || c.GetMaximumFileBytes() != maximumCredentialBytes || c.GetInitialGeneration() != 1 ||
+		!slices.Contains(c.GetAcceptedControllerKinds(), publicv2.ControllerKind_CONTROLLER_KIND_INTERACTIVE_CLIENT) {
+		return nil, session.ErrCarrierUnavailable
+	}
+	return newStore(ctx, db, home, roots)
+}
+
+func newStore(ctx context.Context, db *storage.Store, home string, roots []string) (*Store, error) {
 	if home == "" {
 		var err error
 		home, err = os.UserHomeDir()

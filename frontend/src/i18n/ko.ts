@@ -42,6 +42,10 @@ export function hasVerifiedAutonomousAccess(s: Pick<SessionSummary, "mode" | "ef
 export function formatObservedAccess(access: string): string {
   if (access === "write") return "실효 권한: 쓰기 확인됨";
   if (access === "writer_verified") return "실효 권한: 쓰기 권한 활성 (정책 미확인)";
+  if (access === "writer_read_only") return "실효 정책: 읽기 전용 (정책 검증됨, 쓰기 담당 활성)";
+  if (access === "write_policy_verified") return "실효 정책: 쓰기 허용 (정책 검증됨, 점유 비활성)";
+  if (access === "write_policy_unverified") return "실효 정책: 쓰기 허용 (정책 미확인, 점유 비활성)";
+  if (access === "read_only_unverified") return "실효 정책: 읽기 전용 (정책 미확인)";
   if (access === "can_edit") return "실효 권한: 쓰기 요청됨 (미확인)";
   if (access === "read_only" || access === "read") return "실효 권한: 읽기 전용";
   if (!access || access === "unknown" || access === "unverified") return "실효 권한: 미확인";
@@ -56,7 +60,7 @@ export const ko = {
   conversation: "대화", loading: "불러오는 중…", retry: "다시 확인", readError: "정보를 불러오지 못했습니다. 연결을 확인하고 다시 시도해 주세요.",
   older: "이전 메시지", latest: "최신 메시지로", newMessages: "새 메시지", original: "원문 보기", back: "세션 목록",
   noConversation: "아직 대화가 없습니다", approval: "승인 대기", protected: "보호된 입력이 필요합니다",
-  manual: "이전 요청의 결과를 대화에서 확인해 주세요", offline: "연결이 끊겼습니다. 마지막으로 확인한 정보를 표시합니다.",
+  manual: "이전 요청의 결과는 확인되지 않았습니다. 대화에서 직접 확인한 뒤 수동 확인을 기록할 수 있습니다. 이전 요청을 다시 보내는 동작이 아닙니다.", recordManual: "수동 확인 기록", offline: "연결이 끊겼습니다. 마지막으로 확인한 정보를 표시합니다.",
   historyDegraded: "대화 기록을 갱신하지 못했습니다. 최신 세션 상태와 승인 요청은 계속 표시됩니다.",
   capacityDegraded: "동시에 보는 세션이 많아 갱신이 늦어질 수 있습니다.", settling: "세션 정리를 확인하고 있습니다.",
   commandCompleted: "명령 완료", commandStarted: "명령 시작", exitStatus: "종료 상태",
@@ -77,18 +81,15 @@ export const ko = {
   policyTitle: "자율 위임 정책 (Autonomous)",
   policyDesc: "자율 실행(Full Permission) 프리셋이 요청된 세션입니다. 현재 파운데이션에서는 관측된 쓰기 권한 슬롯 활성 여부를 표시하며, 호스트 위임 정책의 런타임 검증은 프로바이더 통합 단계(E16)에서 연결됩니다.",
   policyPendingDesc: "현재 세션의 쓰기 권한이 아직 확인되지 않았거나 승인 대기 중입니다.",
-  newSession: "새 세션", newSessionDesc: "권한 모드와 첫 지시사항을 구성합니다. 런타임 실행기 연결 후 실제 세션이 생성됩니다.",
-  workspaceLabel: "작업 폴더", workspacePendingNotice: "작업 폴더 목록은 런타임 실행기가 연결된 후 불러옵니다 (현재 연결 대기 중).",
+  newSession: "새 세션", newSessionDesc: "작업 폴더와 생성 모드를 선택해 세션을 시작합니다.",
+  workspaceLabel: "작업 폴더",
   sessionNameLabel: "세션 이름", modeSelectLabel: "생성 시 요청할 권한 모드",
   modeCanEditDesc: "권장 — 호스트 위임 정책이 확인되면 일반 명령 실행과 파일 수정을 자율 수행하고 시간순 스트림에 기록합니다.",
   modeReadOnlyDesc: "파일을 수정하지 않고 코드 탐색과 분석만 요청합니다.",
-  modeAskDesc: "첫 메시지를 보낼 때 권한 모드를 결정합니다.",
-  initialPromptLabel: "첫 지시사항", initialPromptPlaceholder: "첫 지시사항을 입력하세요.", advancedSettings: "고급 설정 및 위임 안내", startSession: "설정 미리보기 확인",
-  newPreviewTitle: "새 세션 설정 미리보기 (런타임 연결 대기 중)",
-  newRuntimeUnavailable: "런타임 실행기가 아직 연결되지 않아 세션을 즉시 시작할 수 없습니다. 입력하신 설정은 아래에 유지됩니다.",
+  initialPromptLabel: "첫 지시사항", initialPromptPlaceholder: "첫 지시사항을 입력하세요.", startSession: "세션 시작",
   composerLabel: "지시사항 초안",
-  composerPlaceholder: "지시사항 초안을 입력하세요 (Enter로 초안 저장, Shift+Enter 줄바꿈)…",
-  composerPlaceholderButtonOnly: "지시사항 초안을 입력하세요 (초안 저장 버튼으로 저장)…",
+  composerPlaceholder: "지시사항을 입력하세요 (Enter로 전송, Shift+Enter 줄바꿈)…",
+  composerPlaceholderButtonOnly: "지시사항을 입력하고 전송 버튼을 눌러 주세요…",
   saveDraftAction: "초안 저장", draftSaving: "초안 저장 중…", draftUnsaved: "저장되지 않은 변경사항 있음",
   draftSaved: "초안 저장됨", draftSaveError: "초안을 저장하지 못했습니다. 다시 시도해 주세요.",
   draftConflict: "다른 화면에서 수정된 초안이 있습니다.",
@@ -96,8 +97,21 @@ export const ko = {
   favoriteToggle: "즐겨찾기", archiveToggle: "보관",
   metaUpdateError: "세션 표시 설정을 변경하지 못했습니다. 다시 시도해 주세요.",
   settingsDesc: "런타임 연결, 권한 표시 기준 및 입력 옵션을 관리합니다.",
-  enterToSendLabel: "Enter 키로 초안 즉시 저장 (한글 IME 조합 중 자동 보호)",
+  enterToSendLabel: "Enter 키로 전송 (한글 IME 조합 중 자동 보호)",
   enterToSendScopeNote: "이 입력 설정은 현재 열려 있는 화면에서 즉시 적용됩니다.",
+  reconcileOperation: "호스트에서 원래 작업의 상태 조정이 필요합니다.", reconcileRun: "호스트에서 세션의 상태 조정이 필요합니다.",
+  recoverRun: "호스트에서 세션 복구가 필요합니다.", restoreState: "호스트에서 저장 상태 복원이 필요합니다.", resumeMaintenance: "호스트에서 중단된 유지보수를 계속해야 합니다.",
+  writerHolder: "현재 쓰기 점유자", initialInputUnavailable: "세션 생성은 확인됐지만 보존된 첫 지시사항을 불러올 수 없습니다. 필요한 내용을 새 초안에 직접 입력해 주세요.",
+  sendAction: "전송", sending: "요청을 보내는 중…", requestAccepted: "요청이 수락됐습니다. 실행 결과는 대화에서 확인해 주세요.",
+  requestRejected: "요청이 거부됐습니다. 초안은 유지됩니다.", outcomeUnknown: "요청 결과를 아직 확인하지 못했습니다. 기존 요청의 결과를 확인해 주세요.",
+  recoveryNeeded: "런타임 복구가 필요합니다. 호스트에서 복구한 뒤 기존 요청의 결과를 확인해 주세요.",
+  requestDismissed: "요청 확인 기록을 정리했습니다. 실제 처리 결과는 바뀌지 않습니다.", checkOutcome: "결과 확인", retryOriginal: "동일 요청 다시 확인", dismissRefused: "거부된 요청 정리",
+  discardCreation: "초안으로 가져오기", retainedPrompt: "보존된 첫 지시사항", noWorkspace: "등록된 작업 폴더가 없습니다",
+  setupRequired: "이 생성 모드의 호스트 설정이 필요합니다. 호스트 설정을 확인한 뒤 다시 시도해 주세요.",
+  writeConflict: "초안이나 세션 상태가 변경됐습니다. 최신 상태를 확인해 주세요.", writeInvalid: "요청을 처리하지 못했습니다. 입력과 최신 상태를 확인해 주세요.",
+  providerBlocked: "런타임 설정을 확인해야 합니다. 호스트에서 확인한 뒤 결과를 다시 확인해 주세요.",
+  writeUnknown: "응답을 확인하지 못했습니다. 새 요청을 보내기 전에 동일 요청의 결과를 확인해 주세요.",
+  writerBusy: "이 작업 폴더의 쓰기 권한을 다른 세션에서 사용하고 있습니다.", retainedAttachments: "초안에 보존된 첨부", draftLoadingError: "초안을 불러오지 못했습니다. 전송 전에 다시 확인해 주세요.",
   connecting: "다시 연결하는 중…", connected: "연결됨", authLoading: "로그인을 확인하는 중…", logout: "로그아웃",
   authError: "로그인을 확인할 수 없습니다", login: "Gul에 로그인", password: "비밀번호", signingIn: "로그인하는 중…",
   badPassword: "비밀번호를 확인해 주세요", rateLimit: "로그인 시도가 많습니다. 1분 후 다시 시도해 주세요.",

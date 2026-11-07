@@ -5,7 +5,7 @@
 | Role | Non-normative implementation observations, dependencies, risks, and handoff |
 | Product | Gul |
 | Version | 0.1-dolgorae-consumer-v1 |
-| Last updated | 2026-11-07 |
+| Last updated | 2026-11-08 |
 
 ## 1. Boundary
 
@@ -22,16 +22,110 @@ The fixed binary, package and runtime inputs are recorded in
 H3's own Task-time state predates whole-Epic acceptance; the later roadmap
 establishes lifecycle completion without changing the artifact identity.
 
-Master approved documentation preparation only, followed by Epic Squad execution
-in a new session. E16 and E16-T1..T16 remain Planned; Active Task remains None.
-No Squad or managed session was started, and no product/runtime check, staging,
-commit, installation or publication is part of this preparation.
+The initial documentation-only preparation is historical. Master subsequently
+authorized E16 Epic Squad execution with delegated member acceptance and scoped
+commits, retaining the explicit Podway opt-out. E16-T1 was the sole active
+Task during implementation. This completion commit records T1 as Completed
+under delegated member acceptance; T2 is next and later Tasks remain Planned.
+No installation or publication is included.
 
 Gul starts from `27ebc86b9e63f62db61d5e12576e4e231c735a6e`. Its v2 UI and local
 draft RPC preparation is committed context, not E16 completion. Preserve it and
 assess the remaining Task outputs against original requirements. Master also
-confirmed the network target and selected Herdr/Claude technical review;
-Squad role profiles and the execution envelope remain to be resolved at entry.
+confirmed the network target and selected Herdr/Claude technical review.
+The current Squad uses the supplied Herdr profiles and the approved execution
+envelope; the earlier preparation did not itself authorize implementation.
+
+## E16-T1 completion, 2026-11-08
+
+The Coordinator accepted the exact T1 source and fixture result under Master's
+Epic delegation. Create/recover/submit, revision/CAS drafts, immutable replay,
+conditional cleanup and shared attachment ownership are implemented. The v2
+transport, minimum Reader and unchanged host provisioning inputs are connected
+through the production composition; checked outputs are regenerated.
+
+Original plan and first-result rework assessments remain retained. The affected
+TE, two independent non-author TOs and scoped EE confirmations support the
+corrected product. The Coordinator verified the remaining panel, classification
+and review-route records. Both independent plan bases and the result composition
+have zero unresolved due obligations. Whole-Epic acceptance remains pending.
+
+The final full serial `make test` and both offline browser campaigns passed.
+Gaori log extraction was degraded for the full gate; command exit 0 is recorded
+separately. Earlier compile, fixture and browser failures are retained. The last
+browser failure exposed missing post-review feedback; the product was corrected
+without weakening the assertion. Completion-only document edits receive separate
+SOT/integration checks, with unchanged product evidence reused.
+
+The legacy-review correction preserves the original identity and unknown
+provider outcome, sends nothing on acknowledgement and admits only a separate
+explicit new task. Modern unknown work still requires authoritative resolution.
+The verified READ-policy label is distinct from write authority. Optional older
+inline-original scan optimization remains E16-FB-001 in the canonical feedback
+owner. T2 retains interactions/interrupt/close, and T3 retains actual-Gul native
+smoke. Live H3/provider, account/device, deployment, final soak and Phase 4/H4
+qualification remain with their later owners.
+
+## E16-T1 implementation checkpoint, 2026-11-07
+
+This dated checkpoint is historical; completion is recorded above.
+
+The backend and browser candidate implements create/recover/submit, saved-draft
+CAS, conditional cleanup and original-key lookup/replay. Pending requests become
+unknown after restart; no startup recovery sends automatically. Dedicated
+writable/read-only provisioning uses unchanged host snapshots. Independent
+creations in one workspace keep separate identities; an unresolved creation
+does not impose a Gul-wide workspace lock.
+
+Focused engine/API race checks passed after the compile and fixture failures
+were repaired; the original failed results remain retained. Additional checks
+cover actual restart and attachment bytes,
+revision exhaustion before RPC, missing initial-draft preservation, unchanged
+provisioning responses, opaque v2 tokens, latest-first paint and independent
+forward progress, complete artifact reads, and actual v12/v13 backup/restore
+fixtures. Frontend type/unit and offline browser checks passed for the new
+surfaces; existing read/scroll/Markdown checks passed too. The commands and
+coverage are listed in [TESTING.md](../TESTING.md#e16-t1-candidate-checks).
+These results do not replace the final serial gates or independent result panel.
+
+The original plan's negative assessments remain retained. The source inventory
+and Task scope map were first declared during implementation, not retroactively
+registered. Current source-qualified judgments supplied the previously missing
+coverage. TE's additional P2 verification-naming finding was addressed in the
+bounded plan clarification; its required behavior checks remain due at result
+assessment. No scoped plan pass establishes product acceptance.
+
+The first elevated TE/two-independent-TO result panel, EE contribution and
+Coordinator product review required correction. The candidate now guards
+provider retry permission, preserves initial admission metadata during replay,
+validates accepted creation identities, binds accepted Runs when initial input
+is unavailable, preserves safe writer-holder information, and separates verified
+policy from active writer authority. Inline originals follow checked provider
+page tokens; no cursor arithmetic constructs a request. Browser recovery retains
+the original creation intent and releases a settled submit intent explicitly.
+Focused race checks cover failure classification, lookup/refusal branches,
+retry exhaustion, the send-eligibility matrix, metadata/log canaries, late runtime
+cleanup, actual v2 Unix-socket transport and the production workspace factory.
+The expanded offline browser campaign passed after a harness button label was
+corrected. Original negative assessments and failed checks remain retained.
+
+Changed API/frontend outputs were regenerated, and the corrected full serial
+`make test` passed with exit 0. Gaori log extraction was degraded; the command
+result remains authoritative. Existing read-browser checks also passed. The
+subsequent In Review lifecycle/evidence prose delta receives separate SOT checks;
+product inputs were unchanged for that composition. The C2 affected assessment
+then found that the legacy-manual fence correction removed permitted review and
+permanently blocked new work. The bounded correction restores explicit local
+review without provider calls or acceptance claims, retains the original row/key,
+and requires a separate explicit Submit for new work. It also distinguishes an
+active writer under a verified read-only policy. Focused backend tests pass; the
+expanded browser test first exposed missing post-review feedback, which was
+corrected. Final affected checks, independent confirmation and Coordinator
+product acceptance remain due before T1 completion. The older-inline-original
+scan optimization is retained as E16-FB-001 in the canonical feedback owner. T2 retains interactions/interrupt/close; T3 retains actual-Gul
+native smoke. Full provider-pair, device, account, soak and Phase 4/H4 evidence
+remain with their original later owners. The current work has started no real
+provider/account/device or deployment operation.
 
 ## E17-T1 corrected H1 adoption, 2026-10-17
 

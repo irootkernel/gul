@@ -23,6 +23,7 @@ function clearActiveTask(text) {
 function fixture() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gul-sot-'));
   fs.cpSync(path.join(sourceRoot, 'docs'), path.join(root, 'docs'), {recursive: true});
+  fs.copyFileSync(path.join(sourceRoot, 'TESTING.md'), path.join(root, 'TESTING.md'));
   return root;
 }
 
@@ -200,6 +201,9 @@ for (const epic of ['E15', 'E17', 'E16']) {
   try {
     write(root, 'docs/roadmap.md', text => text
       .replace(/^(\| E15 \|)[^|]+(\|[^|]+\|)[^\n]+$/m, '$1 Completed $2 None |')
+      // This fixture models entry before any E16 member has started.
+      .replace(/^(\| E16-T\d+ \|[^|]+\|)[^|]+/gm, '$1 Planned ')
+      .replace(/^\| Active Task \|[^\n]+$/m, '| Active Task | None |')
       .replace(/^\| Next \|[^\n]+$/m, '| Next | E16-T1 pending Gate A and Phase 3 |'));
     assert.deepEqual(run(root).errors, []);
   } finally {

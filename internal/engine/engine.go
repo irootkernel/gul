@@ -32,23 +32,31 @@ var errIdle = errors.New("session no longer needs a stream")
 var errNotReady = errors.New("read provider unavailable")
 
 type Engine struct {
-	Repo       Repository
-	Provider   provider.Reader
-	Authority  Authority
-	Ready      func(context.Context) error
-	Hub        *Hub
-	mu         sync.Mutex
-	portsMu    sync.RWMutex
-	actors     map[string]*actor
-	focus      map[string]focus
-	cancel     context.CancelFunc
-	ctx        context.Context
-	wg         sync.WaitGroup
-	streams    chan struct{}
-	candidates map[string]candidate
-	leases     map[string]*watchLease
-	desired    map[string]bool
-	originals  originalCache
+	Repo             Repository
+	Provider         provider.Reader
+	Authority        Authority
+	Ready            func(context.Context) error
+	Hub              *Hub
+	V2Port           provider.PublicV2Port
+	V2Store          V2WriteStore
+	Provisioning     ProvisioningSelector
+	ProvisioningFile string
+	Workspaces       WorkspaceRevalidator
+	Controllers      V2ControllerStore
+	mu               sync.Mutex
+	portsMu          sync.RWMutex
+	attemptMu        sync.Mutex
+	attemptLocks     map[string]*sync.Mutex
+	actors           map[string]*actor
+	focus            map[string]focus
+	cancel           context.CancelFunc
+	ctx              context.Context
+	wg               sync.WaitGroup
+	streams          chan struct{}
+	candidates       map[string]candidate
+	leases           map[string]*watchLease
+	desired          map[string]bool
+	originals        originalCache
 }
 
 // Attach publishes qualified ports without replacing the already mounted read
@@ -66,6 +74,21 @@ func (e *Engine) Attach(p provider.Reader, a Authority) {
 		default:
 		}
 	}
+}
+
+func (e *Engine) AttachV2(port provider.PublicV2Port, store V2WriteStore, ws WorkspaceRevalidator, ctrl V2ControllerStore, prov ProvisioningSelector, provFile string) {
+	e.portsMu.Lock()
+	e.V2Port = port
+	e.V2Store = store
+	e.Workspaces = ws
+	e.Controllers = ctrl
+	if prov != nil {
+		e.Provisioning = prov
+	}
+	if provFile != "" {
+		e.ProvisioningFile = provFile
+	}
+	e.portsMu.Unlock()
 }
 func (e *Engine) ports() (provider.Reader, Authority) {
 	e.portsMu.RLock()
@@ -89,6 +112,33 @@ func New(repo Repository, p provider.Reader, a Authority, ready func(context.Con
 	return &Engine{Repo: repo, Provider: p, Authority: a, Ready: ready, Hub: NewHub(), actors: map[string]*actor{}, focus: map[string]focus{}, streams: make(chan struct{}, 6), candidates: map[string]candidate{}, leases: map[string]*watchLease{}, desired: map[string]bool{}}
 }
 func key(subject, id string) string { return subject + "\x00" + id }
+
+// RecoverV2Material reclaims only files excluded by the durable ownership map.
+// The production host also calls it before attaching v2 to its running read engine.
+func (e *Engine) RecoverV2Material(ctx context.Context) error {
+	repo, ok := e.Repo.(interface {
+		ListTombstonedAttachments(context.Context) ([]string, error)
+		ListRetainedV2WriteRelpaths(context.Context) (map[string]bool, error)
+	})
+	e.portsMu.RLock()
+	store := e.V2Store
+	e.portsMu.RUnlock()
+	if !ok || store.Root == "" {
+		return nil
+	}
+	tomb, err := repo.ListTombstonedAttachments(ctx)
+	if err != nil {
+		return err
+	}
+	retained, err := repo.ListRetainedV2WriteRelpaths(ctx)
+	if err != nil {
+		return err
+	}
+	store.RemoveAttachments(tomb)
+	store.SweepOrphans(retained)
+	return nil
+}
+
 func (e *Engine) Start(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -100,6 +150,9 @@ func (e *Engine) Start(ctx context.Context) error {
 	}
 	bindings, err := e.Repo.Bindings(ctx)
 	if err != nil {
+		return err
+	}
+	if err := e.RecoverV2Material(ctx); err != nil {
 		return err
 	}
 	e.ctx, e.cancel = context.WithCancel(context.Background())

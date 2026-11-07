@@ -158,6 +158,33 @@ func (r AttemptRepository) BeginMutation(ctx context.Context, candidate Mutation
 	if err != nil {
 		return MutationAttempt{}, false, err
 	}
+	if !conflict {
+		var openModern int
+		if err := conn.QueryRowContext(ctx, `SELECT COUNT(*) FROM session_submit_locks l JOIN submit_attempt_details d USING(subject_id,session_id,attempt_id) JOIN primary_session_bindings b USING(subject_id,session_id) WHERE l.subject_id=? AND (l.session_id=? OR b.run_id=? OR d.run_id=?)`, candidate.SubjectID, candidate.TargetRef, candidate.TargetRef, candidate.TargetRef).Scan(&openModern); err != nil {
+			return MutationAttempt{}, false, err
+		}
+		if openModern > 0 {
+			conflict = true
+		}
+	}
+	if !conflict {
+		for _, proposed := range candidate.ControllerReferences {
+			var openCtrl int
+			if err := conn.QueryRowContext(ctx, `SELECT
+(SELECT COUNT(*) FROM submit_attempt_details d JOIN session_submit_locks l USING(subject_id,session_id,attempt_id)
+WHERE d.subject_id=? AND (d.controller_id=? OR (? <> '' AND d.credential_id=?))) +
+(SELECT COUNT(*) FROM creation_attempt_details d JOIN creation_attempts a USING(subject_id,client_attempt_id)
+WHERE d.subject_id=? AND a.state IN ('pending','unknown') AND (d.controller_id=? OR (? <> '' AND d.credential_id=?)))`,
+				candidate.SubjectID, proposed.ExpectedControllerID, proposed.BindingID, proposed.BindingID,
+				candidate.SubjectID, proposed.ExpectedControllerID, proposed.BindingID, proposed.BindingID).Scan(&openCtrl); err != nil {
+				return MutationAttempt{}, false, err
+			}
+			if openCtrl > 0 {
+				conflict = true
+				break
+			}
+		}
+	}
 	if conflict {
 		return MutationAttempt{}, false, ErrMutationConflict
 	}

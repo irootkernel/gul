@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file gul/v2/gul.proto.
  */
 export const file_gul_v2_gul: GenFile = /*@__PURE__*/
-  fileDesc("ChBndWwvdjIvZ3VsLnByb3RvEgZndWwudjIi6AMKDlNlc3Npb25TdW1tYXJ5EhIKCnNlc3Npb25faWQYASABKAkSFAoMd29ya3NwYWNlX2lkGAIgASgJEgwKBG5hbWUYAyABKAkSIQoEbW9kZRgEIAEoDjITLmd1bC52Mi5TZXNzaW9uTW9kZRIjCgVzdGF0ZRgFIAEoDjIULmd1bC52Mi5TZXNzaW9uU3RhdGUSHgoGaGVhbHRoGAYgASgOMg4uZ3VsLnYyLkhlYWx0aBIxCg1sYXN0X2FjdGl2aXR5GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIZChFwZW5kaW5nX2FwcHJvdmFscxgIIAEoDRIPCgdwcmV2aWV3GAkgASgJEg4KBnVucmVhZBgKIAEoCBIQCghmYXZvcml0ZRgLIAEoCBIQCghhcmNoaXZlZBgMIAEoCBIZChFtYW51YWxfcmVzb2x1dGlvbhgNIAEoCBIWCg5zdGF0ZV9yZXZpc2lvbhgOIAEoBBIYChByZXF1ZXN0ZWRfYWNjZXNzGA8gASgJEhgKEGVmZmVjdGl2ZV9hY2Nlc3MYECABKAkSFgoOaGlzdG9yeV9zdGF0dXMYESABKAkSEQoJZnJlc2huZXNzGBIgASgJEhEKCWF0dGVudGlvbhgTIAEoCCI/ChNMaXN0U2Vzc2lvbnNSZXF1ZXN0EhkKEWJlZm9yZV9zZXNzaW9uX2lkGAEgASgJEg0KBWxpbWl0GAIgASgNImAKFExpc3RTZXNzaW9uc1Jlc3BvbnNlEigKCHNlc3Npb25zGAEgAygLMhYuZ3VsLnYyLlNlc3Npb25TdW1tYXJ5Eh4KFm5leHRfYmVmb3JlX3Nlc3Npb25faWQYAiABKAkiJwoRR2V0U2Vzc2lvblJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCSKkAQoSR2V0U2Vzc2lvblJlc3BvbnNlEicKB3Nlc3Npb24YASABKAsyFi5ndWwudjIuU2Vzc2lvblN1bW1hcnkSJgoFY2FyZHMYAiADKAsyFy5ndWwudjIuSW50ZXJhY3Rpb25DYXJkEhUKDXNlbmRfZWxpZ2libGUYAyABKAgSJgoIYWN0aXZpdHkYBCADKAsyFC5ndWwudjIuU2FmZUFjdGl2aXR5Iu0BCgxTYWZlQWN0aXZpdHkSDgoGY3Vyc29yGAEgASgJEgwKBGtpbmQYAiABKAkSFAoMc2FmZV9jb21tYW5kGAMgAygJEhgKC2V4aXRfc3RhdHVzGAQgASgFSACIAQESLwoLb2NjdXJyZWRfYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg8KB3R1cm5faWQYBiABKAkSFQoNY2hhbmdlZF9wYXRocxgHIAMoCRISCgpwYXRoX2NvdW50GAggASgEEhIKCmVycm9yX2NvZGUYCSABKAlCDgoMX2V4aXRfc3RhdHVzIiUKD0dldERyYWZ0UmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJIjUKEEdldERyYWZ0UmVzcG9uc2USDwoHY29udGVudBgBIAEoCRIQCghyZXZpc2lvbhgCIAEoBCJSChBTYXZlRHJhZnRSZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSGQoRZXhwZWN0ZWRfcmV2aXNpb24YAiABKAQSDwoHY29udGVudBgDIAEoCSJIChFTYXZlRHJhZnRSZXNwb25zZRIPCgdjb250ZW50GAEgASgJEhAKCHJldmlzaW9uGAIgASgEEhAKCGNvbmZsaWN0GAMgASgIIo4BChRVcGRhdGVTZXNzaW9uUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEhEKBG5hbWUYAiABKAlIAIgBARIVCghmYXZvcml0ZRgDIAEoCEgBiAEBEhUKCGFyY2hpdmVkGAQgASgISAKIAQFCBwoFX25hbWVCCwoJX2Zhdm9yaXRlQgsKCV9hcmNoaXZlZCJAChVVcGRhdGVTZXNzaW9uUmVzcG9uc2USJwoHc2Vzc2lvbhgBIAEoCzIWLmd1bC52Mi5TZXNzaW9uU3VtbWFyeSJQCg9JbnRlcmFjdGlvbkNhcmQSFgoOaW50ZXJhY3Rpb25faWQYASABKAkSDAoEa2luZBgCIAEoCRIXCg9wcm90ZWN0ZWRfaW5wdXQYAyABKAgi4gEKEENvbnZlcnNhdGlvbkl0ZW0SDgoGY3Vyc29yGAEgASgJEg8KB3R1cm5faWQYAiABKAkSJgoEa2luZBgDIAEoDjIYLmd1bC52Mi5Db252ZXJzYXRpb25LaW5kEgwKBHRleHQYBCABKAkSFAoMaGFzX29yaWdpbmFsGAUgASgIEhcKD29yaWdpbmFsX2xlbmd0aBgGIAEoBBIXCg9vcmlnaW5hbF9zaGEyNTYYByABKAkSLwoLb2NjdXJyZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIlsKF0xpc3RDb252ZXJzYXRpb25SZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSDgoGYmVmb3JlGAIgASgJEg0KBWFmdGVyGAMgASgJEg0KBWxpbWl0GAQgASgNImIKGExpc3RDb252ZXJzYXRpb25SZXNwb25zZRInCgVpdGVtcxgBIAMoCzIYLmd1bC52Mi5Db252ZXJzYXRpb25JdGVtEg4KBmJlZm9yZRgCIAEoCRINCgVhZnRlchgDIAEoCSI5ChNSZWFkT3JpZ2luYWxSZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSDgoGY3Vyc29yGAIgASgJIkkKFFJlYWRPcmlnaW5hbFJlc3BvbnNlEgwKBGRhdGEYASABKAwSEwoLYnl0ZV9sZW5ndGgYAiABKAQSDgoGc2hhMjU2GAMgASgJIjQKDFdhdGNoUmVxdWVzdBIRCglzdHJlYW1faWQYASABKAkSEQoJYWZ0ZXJfc2VxGAIgASgEIp4BCg1XYXRjaFJlc3BvbnNlEhAKCHNlcXVlbmNlGAEgASgEEhYKDmVudGl0eV92ZXJzaW9uGAIgASgEEhIKCnNlc3Npb25faWQYAyABKAkSHwoEa2luZBgEIAEoDjIRLmd1bC52Mi5EZWx0YUtpbmQSLgoKZW1pdHRlZF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiRwoMRm9jdXNSZXF1ZXN0EhEKCXN0cmVhbV9pZBgBIAEoCRITCgtzZXNzaW9uX2lkcxgCIAMoCRIPCgd2aXNpYmxlGAMgASgIIg8KDUZvY3VzUmVzcG9uc2UqoAEKC1Nlc3Npb25Nb2RlEhwKGFNFU1NJT05fTU9ERV9VTlNQRUNJRklFRBAAEiIKHlNFU1NJT05fTU9ERV9BU0tfT05fRklSU1RfU0VORBABEhoKFlNFU1NJT05fTU9ERV9SRUFEX09OTFkQAhIZChVTRVNTSU9OX01PREVfQ0FOX0VESVQQAxIYChRTRVNTSU9OX01PREVfVU5LTk9XThAEKpwBCgxTZXNzaW9uU3RhdGUSHQoZU0VTU0lPTl9TVEFURV9VTlNQRUNJRklFRBAAEhYKElNFU1NJT05fU1RBVEVfSURMRRABEhgKFFNFU1NJT05fU1RBVEVfQUNUSVZFEAISIQodU0VTU0lPTl9TVEFURV9ORUVEU19BVFRFTlRJT04QAxIYChRTRVNTSU9OX1NUQVRFX0NMT1NFRBAEKl4KBkhlYWx0aBIWChJIRUFMVEhfVU5TUEVDSUZJRUQQABIQCgxIRUFMVEhfUkVBRFkQARISCg5IRUFMVEhfT0ZGTElORRACEhYKEkhFQUxUSF9VTkFWQUlMQUJMRRADKnIKEENvbnZlcnNhdGlvbktpbmQSIQodQ09OVkVSU0FUSU9OX0tJTkRfVU5TUEVDSUZJRUQQABIaChZDT05WRVJTQVRJT05fS0lORF9VU0VSEAESHwobQ09OVkVSU0FUSU9OX0tJTkRfQVNTSVNUQU5UEAIqhwIKCURlbHRhS2luZBIaChZERUxUQV9LSU5EX1VOU1BFQ0lGSUVEEAASFgoSREVMVEFfS0lORF9TVU1NQVJZEAESFAoQREVMVEFfS0lORF9TVEFURRACEhsKF0RFTFRBX0tJTkRfQ09OVkVSU0FUSU9OEAMSFwoTREVMVEFfS0lORF9BQ1RJVklUWRAEEhoKFkRFTFRBX0tJTkRfSU5URVJBQ1RJT04QBRIWChJERUxUQV9LSU5EX0FUVEVNUFQQBhIVChFERUxUQV9LSU5EX0hFQUxUSBAHEhUKEURFTFRBX0tJTkRfUkVTWU5DEAgSGAoUREVMVEFfS0lORF9IRUFSVEJFQVQQCTKPAgoLQXV0aFNlcnZpY2USTAoNRmlyc3RSdW5TZXR1cBIcLmd1bC52MS5GaXJzdFJ1blNldHVwUmVxdWVzdBodLmd1bC52MS5GaXJzdFJ1blNldHVwUmVzcG9uc2USNAoFTG9naW4SFC5ndWwudjEuTG9naW5SZXF1ZXN0GhUuZ3VsLnYxLkxvZ2luUmVzcG9uc2USNwoGTG9nb3V0EhUuZ3VsLnYxLkxvZ291dFJlcXVlc3QaFi5ndWwudjEuTG9nb3V0UmVzcG9uc2USQwoKR2V0U2Vzc2lvbhIZLmd1bC52MS5HZXRTZXNzaW9uUmVxdWVzdBoaLmd1bC52MS5HZXRTZXNzaW9uUmVzcG9uc2Uy7wIKDlNlc3Npb25TZXJ2aWNlEkkKDExpc3RTZXNzaW9ucxIbLmd1bC52Mi5MaXN0U2Vzc2lvbnNSZXF1ZXN0GhwuZ3VsLnYyLkxpc3RTZXNzaW9uc1Jlc3BvbnNlEkMKCkdldFNlc3Npb24SGS5ndWwudjIuR2V0U2Vzc2lvblJlcXVlc3QaGi5ndWwudjIuR2V0U2Vzc2lvblJlc3BvbnNlEj0KCEdldERyYWZ0EhcuZ3VsLnYyLkdldERyYWZ0UmVxdWVzdBoYLmd1bC52Mi5HZXREcmFmdFJlc3BvbnNlEkAKCVNhdmVEcmFmdBIYLmd1bC52Mi5TYXZlRHJhZnRSZXF1ZXN0GhkuZ3VsLnYyLlNhdmVEcmFmdFJlc3BvbnNlEkwKDVVwZGF0ZVNlc3Npb24SHC5ndWwudjIuVXBkYXRlU2Vzc2lvblJlcXVlc3QaHS5ndWwudjIuVXBkYXRlU2Vzc2lvblJlc3BvbnNlMrcBChNDb252ZXJzYXRpb25TZXJ2aWNlElUKEExpc3RDb252ZXJzYXRpb24SHy5ndWwudjIuTGlzdENvbnZlcnNhdGlvblJlcXVlc3QaIC5ndWwudjIuTGlzdENvbnZlcnNhdGlvblJlc3BvbnNlEkkKDFJlYWRPcmlnaW5hbBIbLmd1bC52Mi5SZWFkT3JpZ2luYWxSZXF1ZXN0GhwuZ3VsLnYyLlJlYWRPcmlnaW5hbFJlc3BvbnNlMn0KDUV2ZW50c1NlcnZpY2USNgoFV2F0Y2gSFC5ndWwudjIuV2F0Y2hSZXF1ZXN0GhUuZ3VsLnYyLldhdGNoUmVzcG9uc2UwARI0CgVGb2N1cxIULmd1bC52Mi5Gb2N1c1JlcXVlc3QaFS5ndWwudjIuRm9jdXNSZXNwb25zZUI5WjdnaXRodWIuY29tL3Jvb3RrZXJuZWwvZ3VsL2FwaS9nZW5lcmF0ZWQvZ28vZ3VsL3YyO2d1bHYyYgZwcm90bzM", [file_google_protobuf_timestamp, file_gul_v1_gul]);
+  fileDesc("ChBndWwvdjIvZ3VsLnByb3RvEgZndWwudjIiiwQKDlNlc3Npb25TdW1tYXJ5EhIKCnNlc3Npb25faWQYASABKAkSFAoMd29ya3NwYWNlX2lkGAIgASgJEgwKBG5hbWUYAyABKAkSIQoEbW9kZRgEIAEoDjITLmd1bC52Mi5TZXNzaW9uTW9kZRIjCgVzdGF0ZRgFIAEoDjIULmd1bC52Mi5TZXNzaW9uU3RhdGUSHgoGaGVhbHRoGAYgASgOMg4uZ3VsLnYyLkhlYWx0aBIxCg1sYXN0X2FjdGl2aXR5GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIZChFwZW5kaW5nX2FwcHJvdmFscxgIIAEoDRIPCgdwcmV2aWV3GAkgASgJEg4KBnVucmVhZBgKIAEoCBIQCghmYXZvcml0ZRgLIAEoCBIQCghhcmNoaXZlZBgMIAEoCBIZChFtYW51YWxfcmVzb2x1dGlvbhgNIAEoCBIWCg5zdGF0ZV9yZXZpc2lvbhgOIAEoBBIYChByZXF1ZXN0ZWRfYWNjZXNzGA8gASgJEhgKEGVmZmVjdGl2ZV9hY2Nlc3MYECABKAkSFgoOaGlzdG9yeV9zdGF0dXMYESABKAkSEQoJZnJlc2huZXNzGBIgASgJEhEKCWF0dGVudGlvbhgTIAEoCBIhChlpbml0aWFsX2lucHV0X3VuYXZhaWxhYmxlGBQgASgIIk8KD1dvcmtzcGFjZU9wdGlvbhIUCgx3b3Jrc3BhY2VfaWQYASABKAkSFAoMZGlzcGxheV9uYW1lGAIgASgJEhAKCGZhdm9yaXRlGAMgASgIInEKD0RyYWZ0QXR0YWNobWVudBIVCg1hdHRhY2htZW50X2lkGAEgASgJEhIKCm1lZGlhX3R5cGUYAiABKAkSEwoLYnl0ZV9sZW5ndGgYAyABKAQSDgoGc2hhMjU2GAQgASgJEg4KBmRldGFpbBgFIAEoCSKLBAoWQ3JlYXRpb25BdHRlbXB0U3VtbWFyeRIZChFjbGllbnRfYXR0ZW1wdF9pZBgBIAEoCRISCgphdHRlbXB0X2lkGAIgASgJEhQKDHdvcmtzcGFjZV9pZBgDIAEoCRISCgpzZXNzaW9uX2lkGAQgASgJEgwKBG5hbWUYBSABKAkSIQoEbW9kZRgGIAEoDjITLmd1bC52Mi5TZXNzaW9uTW9kZRINCgVtb2RlbBgHIAEoCRIOCgZlZmZvcnQYCCABKAkSJQoGc3RhdHVzGAkgASgOMhUuZ3VsLnYyLkF0dGVtcHRTdGF0dXMSKQoIc3Vic3RhdGUYCiABKA4yFy5ndWwudjIuQXR0ZW1wdFN1YnN0YXRlEhUKDXJldHJ5X2FsbG93ZWQYCyABKAgSFwoPZGlzY2FyZF9hbGxvd2VkGAwgASgIEhQKDHJlZnVzYWxfY29kZRgNIAEoCRIWCg5yZWZ1c2FsX2FjdGlvbhgOIAEoCRIWCg5pbml0aWFsX3Byb21wdBgPIAEoCRIuCgp1cGRhdGVkX2F0GBAgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIhChlpbml0aWFsX2lucHV0X3VuYXZhaWxhYmxlGBEgASgIEhUKDWhvbGRlcl9ydW5faWQYEiABKAkSFgoOaG9sZGVyX3Byb2ZpbGUYEyABKAki4gMKFFN1Ym1pdEF0dGVtcHRTdW1tYXJ5EhIKCmF0dGVtcHRfaWQYASABKAkSGQoRY2xpZW50X2F0dGVtcHRfaWQYAiABKAkSEgoKc2Vzc2lvbl9pZBgDIAEoCRIfChdjb25zdW1lZF9kcmFmdF9yZXZpc2lvbhgEIAEoBBIlCgZzdGF0dXMYBSABKA4yFS5ndWwudjIuQXR0ZW1wdFN0YXR1cxIpCghzdWJzdGF0ZRgGIAEoDjIXLmd1bC52Mi5BdHRlbXB0U3Vic3RhdGUSDgoGbG9ja2VkGAcgASgIEhYKDnJlcGxheV9hbGxvd2VkGAggASgIEhcKD2Rpc21pc3NfYWxsb3dlZBgJIAEoCBIUCgxyZWZ1c2FsX2NvZGUYCiABKAkSFgoOcmVmdXNhbF9hY3Rpb24YCyABKAkSGAoQYWNjZXB0ZWRfdHVybl9pZBgMIAEoCRIsCgthdHRhY2htZW50cxgNIAMoCzIXLmd1bC52Mi5EcmFmdEF0dGFjaG1lbnQSLgoKdXBkYXRlZF9hdBgOIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFQoNaG9sZGVyX3J1bl9pZBgPIAEoCRIWCg5ob2xkZXJfcHJvZmlsZRgQIAEoCSI/ChNMaXN0U2Vzc2lvbnNSZXF1ZXN0EhkKEWJlZm9yZV9zZXNzaW9uX2lkGAEgASgJEg0KBWxpbWl0GAIgASgNIsUBChRMaXN0U2Vzc2lvbnNSZXNwb25zZRIoCghzZXNzaW9ucxgBIAMoCzIWLmd1bC52Mi5TZXNzaW9uU3VtbWFyeRIeChZuZXh0X2JlZm9yZV9zZXNzaW9uX2lkGAIgASgJEisKCndvcmtzcGFjZXMYAyADKAsyFy5ndWwudjIuV29ya3NwYWNlT3B0aW9uEjYKDm9wZW5fY3JlYXRpb25zGAQgAygLMh4uZ3VsLnYyLkNyZWF0aW9uQXR0ZW1wdFN1bW1hcnkiJwoRR2V0U2Vzc2lvblJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCSKOAgoSR2V0U2Vzc2lvblJlc3BvbnNlEicKB3Nlc3Npb24YASABKAsyFi5ndWwudjIuU2Vzc2lvblN1bW1hcnkSJgoFY2FyZHMYAiADKAsyFy5ndWwudjIuSW50ZXJhY3Rpb25DYXJkEhUKDXNlbmRfZWxpZ2libGUYAyABKAgSJgoIYWN0aXZpdHkYBCADKAsyFC5ndWwudjIuU2FmZUFjdGl2aXR5EjEKC29wZW5fc3VibWl0GAUgASgLMhwuZ3VsLnYyLlN1Ym1pdEF0dGVtcHRTdW1tYXJ5EjUKD3N1Ym1pdF9hdHRlbXB0cxgGIAMoCzIcLmd1bC52Mi5TdWJtaXRBdHRlbXB0U3VtbWFyeSLtAQoMU2FmZUFjdGl2aXR5Eg4KBmN1cnNvchgBIAEoCRIMCgRraW5kGAIgASgJEhQKDHNhZmVfY29tbWFuZBgDIAMoCRIYCgtleGl0X3N0YXR1cxgEIAEoBUgAiAEBEi8KC29jY3VycmVkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIPCgd0dXJuX2lkGAYgASgJEhUKDWNoYW5nZWRfcGF0aHMYByADKAkSEgoKcGF0aF9jb3VudBgIIAEoBBISCgplcnJvcl9jb2RlGAkgASgJQg4KDF9leGl0X3N0YXR1cyIlCg9HZXREcmFmdFJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCSJjChBHZXREcmFmdFJlc3BvbnNlEg8KB2NvbnRlbnQYASABKAkSEAoIcmV2aXNpb24YAiABKAQSLAoLYXR0YWNobWVudHMYAyADKAsyFy5ndWwudjIuRHJhZnRBdHRhY2htZW50IocBChBTYXZlRHJhZnRSZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSGQoRZXhwZWN0ZWRfcmV2aXNpb24YAiABKAQSDwoHY29udGVudBgDIAEoCRIWCg5hdHRhY2htZW50X2lkcxgEIAMoCRIbChNyZXBsYWNlX2F0dGFjaG1lbnRzGAUgASgIInYKEVNhdmVEcmFmdFJlc3BvbnNlEg8KB2NvbnRlbnQYASABKAkSEAoIcmV2aXNpb24YAiABKAQSEAoIY29uZmxpY3QYAyABKAgSLAoLYXR0YWNobWVudHMYBCADKAsyFy5ndWwudjIuRHJhZnRBdHRhY2htZW50Iq8BChRDcmVhdGVTZXNzaW9uUmVxdWVzdBIUCgx3b3Jrc3BhY2VfaWQYASABKAkSDAoEbmFtZRgCIAEoCRIhCgRtb2RlGAMgASgOMhMuZ3VsLnYyLlNlc3Npb25Nb2RlEg0KBW1vZGVsGAQgASgJEg4KBmVmZm9ydBgFIAEoCRIWCg5pbml0aWFsX3Byb21wdBgGIAEoCRIZChFjbGllbnRfYXR0ZW1wdF9pZBgHIAEoCSLRAQoVQ3JlYXRlU2Vzc2lvblJlc3BvbnNlEicKB3Nlc3Npb24YASABKAsyFi5ndWwudjIuU2Vzc2lvblN1bW1hcnkSMAoIY3JlYXRpb24YAiABKAsyHi5ndWwudjIuQ3JlYXRpb25BdHRlbXB0U3VtbWFyeRInCgVkcmFmdBgDIAEoCzIYLmd1bC52Mi5HZXREcmFmdFJlc3BvbnNlEjQKDmluaXRpYWxfc3VibWl0GAQgASgLMhwuZ3VsLnYyLlN1Ym1pdEF0dGVtcHRTdW1tYXJ5ImMKFlJlY292ZXJDcmVhdGlvblJlcXVlc3QSGQoRY2xpZW50X2F0dGVtcHRfaWQYASABKAkSLgoGYWN0aW9uGAIgASgOMh4uZ3VsLnYyLkNyZWF0aW9uUmVjb3ZlcnlBY3Rpb24inQEKF1JlY292ZXJDcmVhdGlvblJlc3BvbnNlEicKB3Nlc3Npb24YASABKAsyFi5ndWwudjIuU2Vzc2lvblN1bW1hcnkSMAoIY3JlYXRpb24YAiABKAsyHi5ndWwudjIuQ3JlYXRpb25BdHRlbXB0U3VtbWFyeRInCgVkcmFmdBgDIAEoCzIYLmd1bC52Mi5HZXREcmFmdFJlc3BvbnNlIm8KDVN1Ym1pdFJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIfChdjb25zdW1lZF9kcmFmdF9yZXZpc2lvbhgCIAEoBBIZChFjbGllbnRfYXR0ZW1wdF9pZBgDIAEoCRIOCgZlZmZvcnQYBCABKAkikQEKDlN1Ym1pdFJlc3BvbnNlEi0KB2F0dGVtcHQYASABKAsyHC5ndWwudjIuU3VibWl0QXR0ZW1wdFN1bW1hcnkSJwoFZHJhZnQYAiABKAsyGC5ndWwudjIuR2V0RHJhZnRSZXNwb25zZRInCgdzZXNzaW9uGAMgASgLMhYuZ3VsLnYyLlNlc3Npb25TdW1tYXJ5InMKG1Jlc29sdmVVbmtub3duU3VibWl0UmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEhIKCmF0dGVtcHRfaWQYAiABKAkSLAoGYWN0aW9uGAMgASgOMhwuZ3VsLnYyLlN1Ym1pdFJlY292ZXJ5QWN0aW9uIp8BChxSZXNvbHZlVW5rbm93blN1Ym1pdFJlc3BvbnNlEi0KB2F0dGVtcHQYASABKAsyHC5ndWwudjIuU3VibWl0QXR0ZW1wdFN1bW1hcnkSJwoFZHJhZnQYAiABKAsyGC5ndWwudjIuR2V0RHJhZnRSZXNwb25zZRInCgdzZXNzaW9uGAMgASgLMhYuZ3VsLnYyLlNlc3Npb25TdW1tYXJ5Io4BChRVcGRhdGVTZXNzaW9uUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEhEKBG5hbWUYAiABKAlIAIgBARIVCghmYXZvcml0ZRgDIAEoCEgBiAEBEhUKCGFyY2hpdmVkGAQgASgISAKIAQFCBwoFX25hbWVCCwoJX2Zhdm9yaXRlQgsKCV9hcmNoaXZlZCJAChVVcGRhdGVTZXNzaW9uUmVzcG9uc2USJwoHc2Vzc2lvbhgBIAEoCzIWLmd1bC52Mi5TZXNzaW9uU3VtbWFyeSJQCg9JbnRlcmFjdGlvbkNhcmQSFgoOaW50ZXJhY3Rpb25faWQYASABKAkSDAoEa2luZBgCIAEoCRIXCg9wcm90ZWN0ZWRfaW5wdXQYAyABKAgi4gEKEENvbnZlcnNhdGlvbkl0ZW0SDgoGY3Vyc29yGAEgASgJEg8KB3R1cm5faWQYAiABKAkSJgoEa2luZBgDIAEoDjIYLmd1bC52Mi5Db252ZXJzYXRpb25LaW5kEgwKBHRleHQYBCABKAkSFAoMaGFzX29yaWdpbmFsGAUgASgIEhcKD29yaWdpbmFsX2xlbmd0aBgGIAEoBBIXCg9vcmlnaW5hbF9zaGEyNTYYByABKAkSLwoLb2NjdXJyZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIlsKF0xpc3RDb252ZXJzYXRpb25SZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSDgoGYmVmb3JlGAIgASgJEg0KBWFmdGVyGAMgASgJEg0KBWxpbWl0GAQgASgNImIKGExpc3RDb252ZXJzYXRpb25SZXNwb25zZRInCgVpdGVtcxgBIAMoCzIYLmd1bC52Mi5Db252ZXJzYXRpb25JdGVtEg4KBmJlZm9yZRgCIAEoCRINCgVhZnRlchgDIAEoCSI5ChNSZWFkT3JpZ2luYWxSZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSDgoGY3Vyc29yGAIgASgJIkkKFFJlYWRPcmlnaW5hbFJlc3BvbnNlEgwKBGRhdGEYASABKAwSEwoLYnl0ZV9sZW5ndGgYAiABKAQSDgoGc2hhMjU2GAMgASgJIjQKDFdhdGNoUmVxdWVzdBIRCglzdHJlYW1faWQYASABKAkSEQoJYWZ0ZXJfc2VxGAIgASgEIp4BCg1XYXRjaFJlc3BvbnNlEhAKCHNlcXVlbmNlGAEgASgEEhYKDmVudGl0eV92ZXJzaW9uGAIgASgEEhIKCnNlc3Npb25faWQYAyABKAkSHwoEa2luZBgEIAEoDjIRLmd1bC52Mi5EZWx0YUtpbmQSLgoKZW1pdHRlZF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiRwoMRm9jdXNSZXF1ZXN0EhEKCXN0cmVhbV9pZBgBIAEoCRITCgtzZXNzaW9uX2lkcxgCIAMoCRIPCgd2aXNpYmxlGAMgASgIIg8KDUZvY3VzUmVzcG9uc2UqoAEKC1Nlc3Npb25Nb2RlEhwKGFNFU1NJT05fTU9ERV9VTlNQRUNJRklFRBAAEiIKHlNFU1NJT05fTU9ERV9BU0tfT05fRklSU1RfU0VORBABEhoKFlNFU1NJT05fTU9ERV9SRUFEX09OTFkQAhIZChVTRVNTSU9OX01PREVfQ0FOX0VESVQQAxIYChRTRVNTSU9OX01PREVfVU5LTk9XThAEKpwBCgxTZXNzaW9uU3RhdGUSHQoZU0VTU0lPTl9TVEFURV9VTlNQRUNJRklFRBAAEhYKElNFU1NJT05fU1RBVEVfSURMRRABEhgKFFNFU1NJT05fU1RBVEVfQUNUSVZFEAISIQodU0VTU0lPTl9TVEFURV9ORUVEU19BVFRFTlRJT04QAxIYChRTRVNTSU9OX1NUQVRFX0NMT1NFRBAEKl4KBkhlYWx0aBIWChJIRUFMVEhfVU5TUEVDSUZJRUQQABIQCgxIRUFMVEhfUkVBRFkQARISCg5IRUFMVEhfT0ZGTElORRACEhYKEkhFQUxUSF9VTkFWQUlMQUJMRRADKnIKEENvbnZlcnNhdGlvbktpbmQSIQodQ09OVkVSU0FUSU9OX0tJTkRfVU5TUEVDSUZJRUQQABIaChZDT05WRVJTQVRJT05fS0lORF9VU0VSEAESHwobQ09OVkVSU0FUSU9OX0tJTkRfQVNTSVNUQU5UEAIqhwIKCURlbHRhS2luZBIaChZERUxUQV9LSU5EX1VOU1BFQ0lGSUVEEAASFgoSREVMVEFfS0lORF9TVU1NQVJZEAESFAoQREVMVEFfS0lORF9TVEFURRACEhsKF0RFTFRBX0tJTkRfQ09OVkVSU0FUSU9OEAMSFwoTREVMVEFfS0lORF9BQ1RJVklUWRAEEhoKFkRFTFRBX0tJTkRfSU5URVJBQ1RJT04QBRIWChJERUxUQV9LSU5EX0FUVEVNUFQQBhIVChFERUxUQV9LSU5EX0hFQUxUSBAHEhUKEURFTFRBX0tJTkRfUkVTWU5DEAgSGAoUREVMVEFfS0lORF9IRUFSVEJFQVQQCSrYAQoNQXR0ZW1wdFN0YXR1cxIeChpBVFRFTVBUX1NUQVRVU19VTlNQRUNJRklFRBAAEhoKFkFUVEVNUFRfU1RBVFVTX1BFTkRJTkcQARIaChZBVFRFTVBUX1NUQVRVU19VTktOT1dOEAISGwoXQVRURU1QVF9TVEFUVVNfQUNDRVBURUQQAxIbChdBVFRFTVBUX1NUQVRVU19SRUpFQ1RFRBAEEhoKFkFUVEVNUFRfU1RBVFVTX1JFVElSRUQQBRIZChVBVFRFTVBUX1NUQVRVU19NQU5VQUwQBirGAQoPQXR0ZW1wdFN1YnN0YXRlEiAKHEFUVEVNUFRfU1VCU1RBVEVfVU5TUEVDSUZJRUQQABIZChVBVFRFTVBUX1NVQlNUQVRFX05PTkUQARIjCh9BVFRFTVBUX1NVQlNUQVRFX1JFVFJZX1NBTUVfS0VZEAISJAogQVRURU1QVF9TVUJTVEFURV9SRUNPVkVSWV9ORUVERUQQAxIrCidBVFRFTVBUX1NVQlNUQVRFX05PVF9BQ0NFUFRFRF9SRVRSWUFCTEUQBCrIAQoWQ3JlYXRpb25SZWNvdmVyeUFjdGlvbhIoCiRDUkVBVElPTl9SRUNPVkVSWV9BQ1RJT05fVU5TUEVDSUZJRUQQABIpCiVDUkVBVElPTl9SRUNPVkVSWV9BQ1RJT05fQ0hFQ0tfU1RBVFVTEAESKwonQ1JFQVRJT05fUkVDT1ZFUllfQUNUSU9OX1JFVFJZX1NBTUVfS0VZEAISLAooQ1JFQVRJT05fUkVDT1ZFUllfQUNUSU9OX0RJU0NBUkRfUkVGVVNFRBADKrwBChRTdWJtaXRSZWNvdmVyeUFjdGlvbhImCiJTVUJNSVRfUkVDT1ZFUllfQUNUSU9OX1VOU1BFQ0lGSUVEEAASJwojU1VCTUlUX1JFQ09WRVJZX0FDVElPTl9DSEVDS19TVEFUVVMQARInCiNTVUJNSVRfUkVDT1ZFUllfQUNUSU9OX1JFUExBWV9FWEFDVBACEioKJlNVQk1JVF9SRUNPVkVSWV9BQ1RJT05fRElTTUlTU19SRUZVU0VEEAMyjwIKC0F1dGhTZXJ2aWNlEkwKDUZpcnN0UnVuU2V0dXASHC5ndWwudjEuRmlyc3RSdW5TZXR1cFJlcXVlc3QaHS5ndWwudjEuRmlyc3RSdW5TZXR1cFJlc3BvbnNlEjQKBUxvZ2luEhQuZ3VsLnYxLkxvZ2luUmVxdWVzdBoVLmd1bC52MS5Mb2dpblJlc3BvbnNlEjcKBkxvZ291dBIVLmd1bC52MS5Mb2dvdXRSZXF1ZXN0GhYuZ3VsLnYxLkxvZ291dFJlc3BvbnNlEkMKCkdldFNlc3Npb24SGS5ndWwudjEuR2V0U2Vzc2lvblJlcXVlc3QaGi5ndWwudjEuR2V0U2Vzc2lvblJlc3BvbnNlMq0FCg5TZXNzaW9uU2VydmljZRJJCgxMaXN0U2Vzc2lvbnMSGy5ndWwudjIuTGlzdFNlc3Npb25zUmVxdWVzdBocLmd1bC52Mi5MaXN0U2Vzc2lvbnNSZXNwb25zZRJDCgpHZXRTZXNzaW9uEhkuZ3VsLnYyLkdldFNlc3Npb25SZXF1ZXN0GhouZ3VsLnYyLkdldFNlc3Npb25SZXNwb25zZRI9CghHZXREcmFmdBIXLmd1bC52Mi5HZXREcmFmdFJlcXVlc3QaGC5ndWwudjIuR2V0RHJhZnRSZXNwb25zZRJACglTYXZlRHJhZnQSGC5ndWwudjIuU2F2ZURyYWZ0UmVxdWVzdBoZLmd1bC52Mi5TYXZlRHJhZnRSZXNwb25zZRJMCg1VcGRhdGVTZXNzaW9uEhwuZ3VsLnYyLlVwZGF0ZVNlc3Npb25SZXF1ZXN0Gh0uZ3VsLnYyLlVwZGF0ZVNlc3Npb25SZXNwb25zZRJMCg1DcmVhdGVTZXNzaW9uEhwuZ3VsLnYyLkNyZWF0ZVNlc3Npb25SZXF1ZXN0Gh0uZ3VsLnYyLkNyZWF0ZVNlc3Npb25SZXNwb25zZRJSCg9SZWNvdmVyQ3JlYXRpb24SHi5ndWwudjIuUmVjb3ZlckNyZWF0aW9uUmVxdWVzdBofLmd1bC52Mi5SZWNvdmVyQ3JlYXRpb25SZXNwb25zZRI3CgZTdWJtaXQSFS5ndWwudjIuU3VibWl0UmVxdWVzdBoWLmd1bC52Mi5TdWJtaXRSZXNwb25zZRJhChRSZXNvbHZlVW5rbm93blN1Ym1pdBIjLmd1bC52Mi5SZXNvbHZlVW5rbm93blN1Ym1pdFJlcXVlc3QaJC5ndWwudjIuUmVzb2x2ZVVua25vd25TdWJtaXRSZXNwb25zZTK3AQoTQ29udmVyc2F0aW9uU2VydmljZRJVChBMaXN0Q29udmVyc2F0aW9uEh8uZ3VsLnYyLkxpc3RDb252ZXJzYXRpb25SZXF1ZXN0GiAuZ3VsLnYyLkxpc3RDb252ZXJzYXRpb25SZXNwb25zZRJJCgxSZWFkT3JpZ2luYWwSGy5ndWwudjIuUmVhZE9yaWdpbmFsUmVxdWVzdBocLmd1bC52Mi5SZWFkT3JpZ2luYWxSZXNwb25zZTJ9Cg1FdmVudHNTZXJ2aWNlEjYKBVdhdGNoEhQuZ3VsLnYyLldhdGNoUmVxdWVzdBoVLmd1bC52Mi5XYXRjaFJlc3BvbnNlMAESNAoFRm9jdXMSFC5ndWwudjIuRm9jdXNSZXF1ZXN0GhUuZ3VsLnYyLkZvY3VzUmVzcG9uc2VCOVo3Z2l0aHViLmNvbS9yb290a2VybmVsL2d1bC9hcGkvZ2VuZXJhdGVkL2dvL2d1bC92MjtndWx2MmIGcHJvdG8z", [file_google_protobuf_timestamp, file_gul_v1_gul]);
 
 /**
  * @generated from message gul.v2.SessionSummary
@@ -114,6 +114,11 @@ export type SessionSummary = Message<"gul.v2.SessionSummary"> & {
    * @generated from field: bool attention = 19;
    */
   attention: boolean;
+
+  /**
+   * @generated from field: bool initial_input_unavailable = 20;
+   */
+  initialInputUnavailable: boolean;
 };
 
 /**
@@ -122,6 +127,269 @@ export type SessionSummary = Message<"gul.v2.SessionSummary"> & {
  */
 export const SessionSummarySchema: GenMessage<SessionSummary> = /*@__PURE__*/
   messageDesc(file_gul_v2_gul, 0);
+
+/**
+ * @generated from message gul.v2.WorkspaceOption
+ */
+export type WorkspaceOption = Message<"gul.v2.WorkspaceOption"> & {
+  /**
+   * @generated from field: string workspace_id = 1;
+   */
+  workspaceId: string;
+
+  /**
+   * @generated from field: string display_name = 2;
+   */
+  displayName: string;
+
+  /**
+   * @generated from field: bool favorite = 3;
+   */
+  favorite: boolean;
+};
+
+/**
+ * Describes the message gul.v2.WorkspaceOption.
+ * Use `create(WorkspaceOptionSchema)` to create a new message.
+ */
+export const WorkspaceOptionSchema: GenMessage<WorkspaceOption> = /*@__PURE__*/
+  messageDesc(file_gul_v2_gul, 1);
+
+/**
+ * @generated from message gul.v2.DraftAttachment
+ */
+export type DraftAttachment = Message<"gul.v2.DraftAttachment"> & {
+  /**
+   * @generated from field: string attachment_id = 1;
+   */
+  attachmentId: string;
+
+  /**
+   * @generated from field: string media_type = 2;
+   */
+  mediaType: string;
+
+  /**
+   * @generated from field: uint64 byte_length = 3;
+   */
+  byteLength: bigint;
+
+  /**
+   * @generated from field: string sha256 = 4;
+   */
+  sha256: string;
+
+  /**
+   * @generated from field: string detail = 5;
+   */
+  detail: string;
+};
+
+/**
+ * Describes the message gul.v2.DraftAttachment.
+ * Use `create(DraftAttachmentSchema)` to create a new message.
+ */
+export const DraftAttachmentSchema: GenMessage<DraftAttachment> = /*@__PURE__*/
+  messageDesc(file_gul_v2_gul, 2);
+
+/**
+ * @generated from message gul.v2.CreationAttemptSummary
+ */
+export type CreationAttemptSummary = Message<"gul.v2.CreationAttemptSummary"> & {
+  /**
+   * @generated from field: string client_attempt_id = 1;
+   */
+  clientAttemptId: string;
+
+  /**
+   * @generated from field: string attempt_id = 2;
+   */
+  attemptId: string;
+
+  /**
+   * @generated from field: string workspace_id = 3;
+   */
+  workspaceId: string;
+
+  /**
+   * @generated from field: string session_id = 4;
+   */
+  sessionId: string;
+
+  /**
+   * @generated from field: string name = 5;
+   */
+  name: string;
+
+  /**
+   * @generated from field: gul.v2.SessionMode mode = 6;
+   */
+  mode: SessionMode;
+
+  /**
+   * @generated from field: string model = 7;
+   */
+  model: string;
+
+  /**
+   * @generated from field: string effort = 8;
+   */
+  effort: string;
+
+  /**
+   * @generated from field: gul.v2.AttemptStatus status = 9;
+   */
+  status: AttemptStatus;
+
+  /**
+   * @generated from field: gul.v2.AttemptSubstate substate = 10;
+   */
+  substate: AttemptSubstate;
+
+  /**
+   * @generated from field: bool retry_allowed = 11;
+   */
+  retryAllowed: boolean;
+
+  /**
+   * @generated from field: bool discard_allowed = 12;
+   */
+  discardAllowed: boolean;
+
+  /**
+   * @generated from field: string refusal_code = 13;
+   */
+  refusalCode: string;
+
+  /**
+   * @generated from field: string refusal_action = 14;
+   */
+  refusalAction: string;
+
+  /**
+   * @generated from field: string initial_prompt = 15;
+   */
+  initialPrompt: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp updated_at = 16;
+   */
+  updatedAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: bool initial_input_unavailable = 17;
+   */
+  initialInputUnavailable: boolean;
+
+  /**
+   * @generated from field: string holder_run_id = 18;
+   */
+  holderRunId: string;
+
+  /**
+   * @generated from field: string holder_profile = 19;
+   */
+  holderProfile: string;
+};
+
+/**
+ * Describes the message gul.v2.CreationAttemptSummary.
+ * Use `create(CreationAttemptSummarySchema)` to create a new message.
+ */
+export const CreationAttemptSummarySchema: GenMessage<CreationAttemptSummary> = /*@__PURE__*/
+  messageDesc(file_gul_v2_gul, 3);
+
+/**
+ * @generated from message gul.v2.SubmitAttemptSummary
+ */
+export type SubmitAttemptSummary = Message<"gul.v2.SubmitAttemptSummary"> & {
+  /**
+   * @generated from field: string attempt_id = 1;
+   */
+  attemptId: string;
+
+  /**
+   * @generated from field: string client_attempt_id = 2;
+   */
+  clientAttemptId: string;
+
+  /**
+   * @generated from field: string session_id = 3;
+   */
+  sessionId: string;
+
+  /**
+   * @generated from field: uint64 consumed_draft_revision = 4;
+   */
+  consumedDraftRevision: bigint;
+
+  /**
+   * @generated from field: gul.v2.AttemptStatus status = 5;
+   */
+  status: AttemptStatus;
+
+  /**
+   * @generated from field: gul.v2.AttemptSubstate substate = 6;
+   */
+  substate: AttemptSubstate;
+
+  /**
+   * @generated from field: bool locked = 7;
+   */
+  locked: boolean;
+
+  /**
+   * @generated from field: bool replay_allowed = 8;
+   */
+  replayAllowed: boolean;
+
+  /**
+   * @generated from field: bool dismiss_allowed = 9;
+   */
+  dismissAllowed: boolean;
+
+  /**
+   * @generated from field: string refusal_code = 10;
+   */
+  refusalCode: string;
+
+  /**
+   * @generated from field: string refusal_action = 11;
+   */
+  refusalAction: string;
+
+  /**
+   * @generated from field: string accepted_turn_id = 12;
+   */
+  acceptedTurnId: string;
+
+  /**
+   * @generated from field: repeated gul.v2.DraftAttachment attachments = 13;
+   */
+  attachments: DraftAttachment[];
+
+  /**
+   * @generated from field: google.protobuf.Timestamp updated_at = 14;
+   */
+  updatedAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: string holder_run_id = 15;
+   */
+  holderRunId: string;
+
+  /**
+   * @generated from field: string holder_profile = 16;
+   */
+  holderProfile: string;
+};
+
+/**
+ * Describes the message gul.v2.SubmitAttemptSummary.
+ * Use `create(SubmitAttemptSummarySchema)` to create a new message.
+ */
+export const SubmitAttemptSummarySchema: GenMessage<SubmitAttemptSummary> = /*@__PURE__*/
+  messageDesc(file_gul_v2_gul, 4);
 
 /**
  * @generated from message gul.v2.ListSessionsRequest
@@ -143,7 +411,7 @@ export type ListSessionsRequest = Message<"gul.v2.ListSessionsRequest"> & {
  * Use `create(ListSessionsRequestSchema)` to create a new message.
  */
 export const ListSessionsRequestSchema: GenMessage<ListSessionsRequest> = /*@__PURE__*/
-  messageDesc(file_gul_v2_gul, 1);
+  messageDesc(file_gul_v2_gul, 5);
 
 /**
  * @generated from message gul.v2.ListSessionsResponse
@@ -158,6 +426,16 @@ export type ListSessionsResponse = Message<"gul.v2.ListSessionsResponse"> & {
    * @generated from field: string next_before_session_id = 2;
    */
   nextBeforeSessionId: string;
+
+  /**
+   * @generated from field: repeated gul.v2.WorkspaceOption workspaces = 3;
+   */
+  workspaces: WorkspaceOption[];
+
+  /**
+   * @generated from field: repeated gul.v2.CreationAttemptSummary open_creations = 4;
+   */
+  openCreations: CreationAttemptSummary[];
 };
 
 /**
@@ -165,7 +443,7 @@ export type ListSessionsResponse = Message<"gul.v2.ListSessionsResponse"> & {
  * Use `create(ListSessionsResponseSchema)` to create a new message.
  */
 export const ListSessionsResponseSchema: GenMessage<ListSessionsResponse> = /*@__PURE__*/
-  messageDesc(file_gul_v2_gul, 2);
+  messageDesc(file_gul_v2_gul, 6);
 
 /**
  * @generated from message gul.v2.GetSessionRequest
@@ -182,7 +460,7 @@ export type GetSessionRequest = Message<"gul.v2.GetSessionRequest"> & {
  * Use `create(GetSessionRequestSchema)` to create a new message.
  */
 export const GetSessionRequestSchema: GenMessage<GetSessionRequest> = /*@__PURE__*/
-  messageDesc(file_gul_v2_gul, 3);
+  messageDesc(file_gul_v2_gul, 7);
 
 /**
  * @generated from message gul.v2.GetSessionResponse
@@ -199,8 +477,6 @@ export type GetSessionResponse = Message<"gul.v2.GetSessionResponse"> & {
   cards: InteractionCard[];
 
   /**
-   * This additive read slice has no mounted mutation handlers.
-   *
    * @generated from field: bool send_eligible = 3;
    */
   sendEligible: boolean;
@@ -209,6 +485,16 @@ export type GetSessionResponse = Message<"gul.v2.GetSessionResponse"> & {
    * @generated from field: repeated gul.v2.SafeActivity activity = 4;
    */
   activity: SafeActivity[];
+
+  /**
+   * @generated from field: gul.v2.SubmitAttemptSummary open_submit = 5;
+   */
+  openSubmit?: SubmitAttemptSummary | undefined;
+
+  /**
+   * @generated from field: repeated gul.v2.SubmitAttemptSummary submit_attempts = 6;
+   */
+  submitAttempts: SubmitAttemptSummary[];
 };
 
 /**
@@ -216,7 +502,7 @@ export type GetSessionResponse = Message<"gul.v2.GetSessionResponse"> & {
  * Use `create(GetSessionResponseSchema)` to create a new message.
  */
 export const GetSessionResponseSchema: GenMessage<GetSessionResponse> = /*@__PURE__*/
-  messageDesc(file_gul_v2_gul, 4);
+  messageDesc(file_gul_v2_gul, 8);
 
 /**
  * @generated from message gul.v2.SafeActivity
@@ -273,7 +559,7 @@ export type SafeActivity = Message<"gul.v2.SafeActivity"> & {
  * Use `create(SafeActivitySchema)` to create a new message.
  */
 export const SafeActivitySchema: GenMessage<SafeActivity> = /*@__PURE__*/
-  messageDesc(file_gul_v2_gul, 5);
+  messageDesc(file_gul_v2_gul, 9);
 
 /**
  * @generated from message gul.v2.GetDraftRequest
@@ -290,7 +576,7 @@ export type GetDraftRequest = Message<"gul.v2.GetDraftRequest"> & {
  * Use `create(GetDraftRequestSchema)` to create a new message.
  */
 export const GetDraftRequestSchema: GenMessage<GetDraftRequest> = /*@__PURE__*/
-  messageDesc(file_gul_v2_gul, 6);
+  messageDesc(file_gul_v2_gul, 10);
 
 /**
  * @generated from message gul.v2.GetDraftResponse
@@ -305,6 +591,11 @@ export type GetDraftResponse = Message<"gul.v2.GetDraftResponse"> & {
    * @generated from field: uint64 revision = 2;
    */
   revision: bigint;
+
+  /**
+   * @generated from field: repeated gul.v2.DraftAttachment attachments = 3;
+   */
+  attachments: DraftAttachment[];
 };
 
 /**
@@ -312,7 +603,7 @@ export type GetDraftResponse = Message<"gul.v2.GetDraftResponse"> & {
  * Use `create(GetDraftResponseSchema)` to create a new message.
  */
 export const GetDraftResponseSchema: GenMessage<GetDraftResponse> = /*@__PURE__*/
-  messageDesc(file_gul_v2_gul, 7);
+  messageDesc(file_gul_v2_gul, 11);
 
 /**
  * @generated from message gul.v2.SaveDraftRequest
@@ -332,6 +623,16 @@ export type SaveDraftRequest = Message<"gul.v2.SaveDraftRequest"> & {
    * @generated from field: string content = 3;
    */
   content: string;
+
+  /**
+   * @generated from field: repeated string attachment_ids = 4;
+   */
+  attachmentIds: string[];
+
+  /**
+   * @generated from field: bool replace_attachments = 5;
+   */
+  replaceAttachments: boolean;
 };
 
 /**
@@ -339,7 +640,7 @@ export type SaveDraftRequest = Message<"gul.v2.SaveDraftRequest"> & {
  * Use `create(SaveDraftRequestSchema)` to create a new message.
  */
 export const SaveDraftRequestSchema: GenMessage<SaveDraftRequest> = /*@__PURE__*/
-  messageDesc(file_gul_v2_gul, 8);
+  messageDesc(file_gul_v2_gul, 12);
 
 /**
  * @generated from message gul.v2.SaveDraftResponse
@@ -359,6 +660,11 @@ export type SaveDraftResponse = Message<"gul.v2.SaveDraftResponse"> & {
    * @generated from field: bool conflict = 3;
    */
   conflict: boolean;
+
+  /**
+   * @generated from field: repeated gul.v2.DraftAttachment attachments = 4;
+   */
+  attachments: DraftAttachment[];
 };
 
 /**
@@ -366,7 +672,248 @@ export type SaveDraftResponse = Message<"gul.v2.SaveDraftResponse"> & {
  * Use `create(SaveDraftResponseSchema)` to create a new message.
  */
 export const SaveDraftResponseSchema: GenMessage<SaveDraftResponse> = /*@__PURE__*/
-  messageDesc(file_gul_v2_gul, 9);
+  messageDesc(file_gul_v2_gul, 13);
+
+/**
+ * @generated from message gul.v2.CreateSessionRequest
+ */
+export type CreateSessionRequest = Message<"gul.v2.CreateSessionRequest"> & {
+  /**
+   * @generated from field: string workspace_id = 1;
+   */
+  workspaceId: string;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * @generated from field: gul.v2.SessionMode mode = 3;
+   */
+  mode: SessionMode;
+
+  /**
+   * @generated from field: string model = 4;
+   */
+  model: string;
+
+  /**
+   * @generated from field: string effort = 5;
+   */
+  effort: string;
+
+  /**
+   * @generated from field: string initial_prompt = 6;
+   */
+  initialPrompt: string;
+
+  /**
+   * @generated from field: string client_attempt_id = 7;
+   */
+  clientAttemptId: string;
+};
+
+/**
+ * Describes the message gul.v2.CreateSessionRequest.
+ * Use `create(CreateSessionRequestSchema)` to create a new message.
+ */
+export const CreateSessionRequestSchema: GenMessage<CreateSessionRequest> = /*@__PURE__*/
+  messageDesc(file_gul_v2_gul, 14);
+
+/**
+ * @generated from message gul.v2.CreateSessionResponse
+ */
+export type CreateSessionResponse = Message<"gul.v2.CreateSessionResponse"> & {
+  /**
+   * @generated from field: gul.v2.SessionSummary session = 1;
+   */
+  session?: SessionSummary | undefined;
+
+  /**
+   * @generated from field: gul.v2.CreationAttemptSummary creation = 2;
+   */
+  creation?: CreationAttemptSummary | undefined;
+
+  /**
+   * @generated from field: gul.v2.GetDraftResponse draft = 3;
+   */
+  draft?: GetDraftResponse | undefined;
+
+  /**
+   * @generated from field: gul.v2.SubmitAttemptSummary initial_submit = 4;
+   */
+  initialSubmit?: SubmitAttemptSummary | undefined;
+};
+
+/**
+ * Describes the message gul.v2.CreateSessionResponse.
+ * Use `create(CreateSessionResponseSchema)` to create a new message.
+ */
+export const CreateSessionResponseSchema: GenMessage<CreateSessionResponse> = /*@__PURE__*/
+  messageDesc(file_gul_v2_gul, 15);
+
+/**
+ * @generated from message gul.v2.RecoverCreationRequest
+ */
+export type RecoverCreationRequest = Message<"gul.v2.RecoverCreationRequest"> & {
+  /**
+   * @generated from field: string client_attempt_id = 1;
+   */
+  clientAttemptId: string;
+
+  /**
+   * @generated from field: gul.v2.CreationRecoveryAction action = 2;
+   */
+  action: CreationRecoveryAction;
+};
+
+/**
+ * Describes the message gul.v2.RecoverCreationRequest.
+ * Use `create(RecoverCreationRequestSchema)` to create a new message.
+ */
+export const RecoverCreationRequestSchema: GenMessage<RecoverCreationRequest> = /*@__PURE__*/
+  messageDesc(file_gul_v2_gul, 16);
+
+/**
+ * @generated from message gul.v2.RecoverCreationResponse
+ */
+export type RecoverCreationResponse = Message<"gul.v2.RecoverCreationResponse"> & {
+  /**
+   * @generated from field: gul.v2.SessionSummary session = 1;
+   */
+  session?: SessionSummary | undefined;
+
+  /**
+   * @generated from field: gul.v2.CreationAttemptSummary creation = 2;
+   */
+  creation?: CreationAttemptSummary | undefined;
+
+  /**
+   * @generated from field: gul.v2.GetDraftResponse draft = 3;
+   */
+  draft?: GetDraftResponse | undefined;
+};
+
+/**
+ * Describes the message gul.v2.RecoverCreationResponse.
+ * Use `create(RecoverCreationResponseSchema)` to create a new message.
+ */
+export const RecoverCreationResponseSchema: GenMessage<RecoverCreationResponse> = /*@__PURE__*/
+  messageDesc(file_gul_v2_gul, 17);
+
+/**
+ * @generated from message gul.v2.SubmitRequest
+ */
+export type SubmitRequest = Message<"gul.v2.SubmitRequest"> & {
+  /**
+   * @generated from field: string session_id = 1;
+   */
+  sessionId: string;
+
+  /**
+   * @generated from field: uint64 consumed_draft_revision = 2;
+   */
+  consumedDraftRevision: bigint;
+
+  /**
+   * @generated from field: string client_attempt_id = 3;
+   */
+  clientAttemptId: string;
+
+  /**
+   * @generated from field: string effort = 4;
+   */
+  effort: string;
+};
+
+/**
+ * Describes the message gul.v2.SubmitRequest.
+ * Use `create(SubmitRequestSchema)` to create a new message.
+ */
+export const SubmitRequestSchema: GenMessage<SubmitRequest> = /*@__PURE__*/
+  messageDesc(file_gul_v2_gul, 18);
+
+/**
+ * @generated from message gul.v2.SubmitResponse
+ */
+export type SubmitResponse = Message<"gul.v2.SubmitResponse"> & {
+  /**
+   * @generated from field: gul.v2.SubmitAttemptSummary attempt = 1;
+   */
+  attempt?: SubmitAttemptSummary | undefined;
+
+  /**
+   * @generated from field: gul.v2.GetDraftResponse draft = 2;
+   */
+  draft?: GetDraftResponse | undefined;
+
+  /**
+   * @generated from field: gul.v2.SessionSummary session = 3;
+   */
+  session?: SessionSummary | undefined;
+};
+
+/**
+ * Describes the message gul.v2.SubmitResponse.
+ * Use `create(SubmitResponseSchema)` to create a new message.
+ */
+export const SubmitResponseSchema: GenMessage<SubmitResponse> = /*@__PURE__*/
+  messageDesc(file_gul_v2_gul, 19);
+
+/**
+ * @generated from message gul.v2.ResolveUnknownSubmitRequest
+ */
+export type ResolveUnknownSubmitRequest = Message<"gul.v2.ResolveUnknownSubmitRequest"> & {
+  /**
+   * @generated from field: string session_id = 1;
+   */
+  sessionId: string;
+
+  /**
+   * @generated from field: string attempt_id = 2;
+   */
+  attemptId: string;
+
+  /**
+   * @generated from field: gul.v2.SubmitRecoveryAction action = 3;
+   */
+  action: SubmitRecoveryAction;
+};
+
+/**
+ * Describes the message gul.v2.ResolveUnknownSubmitRequest.
+ * Use `create(ResolveUnknownSubmitRequestSchema)` to create a new message.
+ */
+export const ResolveUnknownSubmitRequestSchema: GenMessage<ResolveUnknownSubmitRequest> = /*@__PURE__*/
+  messageDesc(file_gul_v2_gul, 20);
+
+/**
+ * @generated from message gul.v2.ResolveUnknownSubmitResponse
+ */
+export type ResolveUnknownSubmitResponse = Message<"gul.v2.ResolveUnknownSubmitResponse"> & {
+  /**
+   * @generated from field: gul.v2.SubmitAttemptSummary attempt = 1;
+   */
+  attempt?: SubmitAttemptSummary | undefined;
+
+  /**
+   * @generated from field: gul.v2.GetDraftResponse draft = 2;
+   */
+  draft?: GetDraftResponse | undefined;
+
+  /**
+   * @generated from field: gul.v2.SessionSummary session = 3;
+   */
+  session?: SessionSummary | undefined;
+};
+
+/**
+ * Describes the message gul.v2.ResolveUnknownSubmitResponse.
+ * Use `create(ResolveUnknownSubmitResponseSchema)` to create a new message.
+ */
+export const ResolveUnknownSubmitResponseSchema: GenMessage<ResolveUnknownSubmitResponse> = /*@__PURE__*/
+  messageDesc(file_gul_v2_gul, 21);
 
 /**
  * @generated from message gul.v2.UpdateSessionRequest
@@ -398,7 +945,7 @@ export type UpdateSessionRequest = Message<"gul.v2.UpdateSessionRequest"> & {
  * Use `create(UpdateSessionRequestSchema)` to create a new message.
  */
 export const UpdateSessionRequestSchema: GenMessage<UpdateSessionRequest> = /*@__PURE__*/
-  messageDesc(file_gul_v2_gul, 10);
+  messageDesc(file_gul_v2_gul, 22);
 
 /**
  * @generated from message gul.v2.UpdateSessionResponse
@@ -415,7 +962,7 @@ export type UpdateSessionResponse = Message<"gul.v2.UpdateSessionResponse"> & {
  * Use `create(UpdateSessionResponseSchema)` to create a new message.
  */
 export const UpdateSessionResponseSchema: GenMessage<UpdateSessionResponse> = /*@__PURE__*/
-  messageDesc(file_gul_v2_gul, 11);
+  messageDesc(file_gul_v2_gul, 23);
 
 /**
  * @generated from message gul.v2.InteractionCard
@@ -442,7 +989,7 @@ export type InteractionCard = Message<"gul.v2.InteractionCard"> & {
  * Use `create(InteractionCardSchema)` to create a new message.
  */
 export const InteractionCardSchema: GenMessage<InteractionCard> = /*@__PURE__*/
-  messageDesc(file_gul_v2_gul, 12);
+  messageDesc(file_gul_v2_gul, 24);
 
 /**
  * @generated from message gul.v2.ConversationItem
@@ -494,7 +1041,7 @@ export type ConversationItem = Message<"gul.v2.ConversationItem"> & {
  * Use `create(ConversationItemSchema)` to create a new message.
  */
 export const ConversationItemSchema: GenMessage<ConversationItem> = /*@__PURE__*/
-  messageDesc(file_gul_v2_gul, 13);
+  messageDesc(file_gul_v2_gul, 25);
 
 /**
  * @generated from message gul.v2.ListConversationRequest
@@ -526,7 +1073,7 @@ export type ListConversationRequest = Message<"gul.v2.ListConversationRequest"> 
  * Use `create(ListConversationRequestSchema)` to create a new message.
  */
 export const ListConversationRequestSchema: GenMessage<ListConversationRequest> = /*@__PURE__*/
-  messageDesc(file_gul_v2_gul, 14);
+  messageDesc(file_gul_v2_gul, 26);
 
 /**
  * @generated from message gul.v2.ListConversationResponse
@@ -553,7 +1100,7 @@ export type ListConversationResponse = Message<"gul.v2.ListConversationResponse"
  * Use `create(ListConversationResponseSchema)` to create a new message.
  */
 export const ListConversationResponseSchema: GenMessage<ListConversationResponse> = /*@__PURE__*/
-  messageDesc(file_gul_v2_gul, 15);
+  messageDesc(file_gul_v2_gul, 27);
 
 /**
  * @generated from message gul.v2.ReadOriginalRequest
@@ -575,7 +1122,7 @@ export type ReadOriginalRequest = Message<"gul.v2.ReadOriginalRequest"> & {
  * Use `create(ReadOriginalRequestSchema)` to create a new message.
  */
 export const ReadOriginalRequestSchema: GenMessage<ReadOriginalRequest> = /*@__PURE__*/
-  messageDesc(file_gul_v2_gul, 16);
+  messageDesc(file_gul_v2_gul, 28);
 
 /**
  * @generated from message gul.v2.ReadOriginalResponse
@@ -602,7 +1149,7 @@ export type ReadOriginalResponse = Message<"gul.v2.ReadOriginalResponse"> & {
  * Use `create(ReadOriginalResponseSchema)` to create a new message.
  */
 export const ReadOriginalResponseSchema: GenMessage<ReadOriginalResponse> = /*@__PURE__*/
-  messageDesc(file_gul_v2_gul, 17);
+  messageDesc(file_gul_v2_gul, 29);
 
 /**
  * @generated from message gul.v2.WatchRequest
@@ -624,7 +1171,7 @@ export type WatchRequest = Message<"gul.v2.WatchRequest"> & {
  * Use `create(WatchRequestSchema)` to create a new message.
  */
 export const WatchRequestSchema: GenMessage<WatchRequest> = /*@__PURE__*/
-  messageDesc(file_gul_v2_gul, 18);
+  messageDesc(file_gul_v2_gul, 30);
 
 /**
  * @generated from message gul.v2.WatchResponse
@@ -661,7 +1208,7 @@ export type WatchResponse = Message<"gul.v2.WatchResponse"> & {
  * Use `create(WatchResponseSchema)` to create a new message.
  */
 export const WatchResponseSchema: GenMessage<WatchResponse> = /*@__PURE__*/
-  messageDesc(file_gul_v2_gul, 19);
+  messageDesc(file_gul_v2_gul, 31);
 
 /**
  * @generated from message gul.v2.FocusRequest
@@ -688,7 +1235,7 @@ export type FocusRequest = Message<"gul.v2.FocusRequest"> & {
  * Use `create(FocusRequestSchema)` to create a new message.
  */
 export const FocusRequestSchema: GenMessage<FocusRequest> = /*@__PURE__*/
-  messageDesc(file_gul_v2_gul, 20);
+  messageDesc(file_gul_v2_gul, 32);
 
 /**
  * @generated from message gul.v2.FocusResponse
@@ -701,7 +1248,7 @@ export type FocusResponse = Message<"gul.v2.FocusResponse"> & {
  * Use `create(FocusResponseSchema)` to create a new message.
  */
 export const FocusResponseSchema: GenMessage<FocusResponse> = /*@__PURE__*/
-  messageDesc(file_gul_v2_gul, 21);
+  messageDesc(file_gul_v2_gul, 33);
 
 /**
  * @generated from enum gul.v2.SessionMode
@@ -896,6 +1443,150 @@ export const DeltaKindSchema: GenEnum<DeltaKind> = /*@__PURE__*/
   enumDesc(file_gul_v2_gul, 4);
 
 /**
+ * @generated from enum gul.v2.AttemptStatus
+ */
+export enum AttemptStatus {
+  /**
+   * @generated from enum value: ATTEMPT_STATUS_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: ATTEMPT_STATUS_PENDING = 1;
+   */
+  PENDING = 1,
+
+  /**
+   * @generated from enum value: ATTEMPT_STATUS_UNKNOWN = 2;
+   */
+  UNKNOWN = 2,
+
+  /**
+   * @generated from enum value: ATTEMPT_STATUS_ACCEPTED = 3;
+   */
+  ACCEPTED = 3,
+
+  /**
+   * @generated from enum value: ATTEMPT_STATUS_REJECTED = 4;
+   */
+  REJECTED = 4,
+
+  /**
+   * @generated from enum value: ATTEMPT_STATUS_RETIRED = 5;
+   */
+  RETIRED = 5,
+
+  /**
+   * @generated from enum value: ATTEMPT_STATUS_MANUAL = 6;
+   */
+  MANUAL = 6,
+}
+
+/**
+ * Describes the enum gul.v2.AttemptStatus.
+ */
+export const AttemptStatusSchema: GenEnum<AttemptStatus> = /*@__PURE__*/
+  enumDesc(file_gul_v2_gul, 5);
+
+/**
+ * @generated from enum gul.v2.AttemptSubstate
+ */
+export enum AttemptSubstate {
+  /**
+   * @generated from enum value: ATTEMPT_SUBSTATE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: ATTEMPT_SUBSTATE_NONE = 1;
+   */
+  NONE = 1,
+
+  /**
+   * @generated from enum value: ATTEMPT_SUBSTATE_RETRY_SAME_KEY = 2;
+   */
+  RETRY_SAME_KEY = 2,
+
+  /**
+   * @generated from enum value: ATTEMPT_SUBSTATE_RECOVERY_NEEDED = 3;
+   */
+  RECOVERY_NEEDED = 3,
+
+  /**
+   * @generated from enum value: ATTEMPT_SUBSTATE_NOT_ACCEPTED_RETRYABLE = 4;
+   */
+  NOT_ACCEPTED_RETRYABLE = 4,
+}
+
+/**
+ * Describes the enum gul.v2.AttemptSubstate.
+ */
+export const AttemptSubstateSchema: GenEnum<AttemptSubstate> = /*@__PURE__*/
+  enumDesc(file_gul_v2_gul, 6);
+
+/**
+ * @generated from enum gul.v2.CreationRecoveryAction
+ */
+export enum CreationRecoveryAction {
+  /**
+   * @generated from enum value: CREATION_RECOVERY_ACTION_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: CREATION_RECOVERY_ACTION_CHECK_STATUS = 1;
+   */
+  CHECK_STATUS = 1,
+
+  /**
+   * @generated from enum value: CREATION_RECOVERY_ACTION_RETRY_SAME_KEY = 2;
+   */
+  RETRY_SAME_KEY = 2,
+
+  /**
+   * @generated from enum value: CREATION_RECOVERY_ACTION_DISCARD_REFUSED = 3;
+   */
+  DISCARD_REFUSED = 3,
+}
+
+/**
+ * Describes the enum gul.v2.CreationRecoveryAction.
+ */
+export const CreationRecoveryActionSchema: GenEnum<CreationRecoveryAction> = /*@__PURE__*/
+  enumDesc(file_gul_v2_gul, 7);
+
+/**
+ * @generated from enum gul.v2.SubmitRecoveryAction
+ */
+export enum SubmitRecoveryAction {
+  /**
+   * @generated from enum value: SUBMIT_RECOVERY_ACTION_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: SUBMIT_RECOVERY_ACTION_CHECK_STATUS = 1;
+   */
+  CHECK_STATUS = 1,
+
+  /**
+   * @generated from enum value: SUBMIT_RECOVERY_ACTION_REPLAY_EXACT = 2;
+   */
+  REPLAY_EXACT = 2,
+
+  /**
+   * @generated from enum value: SUBMIT_RECOVERY_ACTION_DISMISS_REFUSED = 3;
+   */
+  DISMISS_REFUSED = 3,
+}
+
+/**
+ * Describes the enum gul.v2.SubmitRecoveryAction.
+ */
+export const SubmitRecoveryActionSchema: GenEnum<SubmitRecoveryAction> = /*@__PURE__*/
+  enumDesc(file_gul_v2_gul, 8);
+
+/**
  * The authentication wire messages and host boundary remain unchanged.
  *
  * @generated from service gul.v2.AuthService
@@ -979,6 +1670,38 @@ export const SessionService: GenService<{
     methodKind: "unary";
     input: typeof UpdateSessionRequestSchema;
     output: typeof UpdateSessionResponseSchema;
+  },
+  /**
+   * @generated from rpc gul.v2.SessionService.CreateSession
+   */
+  createSession: {
+    methodKind: "unary";
+    input: typeof CreateSessionRequestSchema;
+    output: typeof CreateSessionResponseSchema;
+  },
+  /**
+   * @generated from rpc gul.v2.SessionService.RecoverCreation
+   */
+  recoverCreation: {
+    methodKind: "unary";
+    input: typeof RecoverCreationRequestSchema;
+    output: typeof RecoverCreationResponseSchema;
+  },
+  /**
+   * @generated from rpc gul.v2.SessionService.Submit
+   */
+  submit: {
+    methodKind: "unary";
+    input: typeof SubmitRequestSchema;
+    output: typeof SubmitResponseSchema;
+  },
+  /**
+   * @generated from rpc gul.v2.SessionService.ResolveUnknownSubmit
+   */
+  resolveUnknownSubmit: {
+    methodKind: "unary";
+    input: typeof ResolveUnknownSubmitRequestSchema;
+    output: typeof ResolveUnknownSubmitResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_gul_v2_gul, 1);

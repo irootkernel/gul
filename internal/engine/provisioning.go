@@ -1,0 +1,168 @@
+package engine
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"os"
+	"path/filepath"
+	"syscall"
+	"unicode/utf8"
+
+	clientv2 "github.com/rootkernel/gul/contract/generated/go/clientv2"
+	publicv2 "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v2"
+	"github.com/rootkernel/gul/internal/provider"
+	"google.golang.org/protobuf/proto"
+)
+
+const maxProvisioningFileBytes = 1 << 20
+
+// ProvisioningSelector selects an admitted H1 ProvisioningInput snapshot for
+// the requested workspace, creation mode ("can_edit" or "read_only"), model, and effort.
+type ProvisioningSelector func(ctx context.Context, providerWorkspaceID, canonicalRoot, mode, model, effort string) (*publicv2.ProvisioningInput, error)
+
+// LoadProvisioningFromFile reads an owner-only private provisioning-input.json
+// containing a bounded list of exact H1 ProvisioningInput snapshots and selects
+// the single matching snapshot for the requested workspace, mode, model, and effort.
+func LoadProvisioningFromFile(filePath, providerWorkspaceID, canonicalRoot, mode, model, effort string) (*publicv2.ProvisioningInput, error) {
+	if filePath == "" || !filepath.IsAbs(filePath) || filepath.Clean(filePath) != filePath {
+		return nil, ErrSetupRequired
+	}
+	if err := validatePrivateDir(filepath.Dir(filePath)); err != nil {
+		return nil, ErrSetupRequired
+	}
+	info, err := os.Lstat(filePath)
+	if err != nil {
+		return nil, ErrSetupRequired
+	}
+	st, ok := info.Sys().(*syscall.Stat_t)
+	if !ok || int(st.Uid) != os.Getuid() || !info.Mode().IsRegular() || info.Mode().Perm() != 0600 || info.Mode()&os.ModeSymlink != 0 {
+		return nil, ErrSetupRequired
+	}
+	if info.Size() <= 0 || info.Size() > maxProvisioningFileBytes {
+		return nil, ErrSetupRequired
+	}
+	fd, err := syscall.Open(filePath, syscall.O_RDONLY|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		return nil, ErrSetupRequired
+	}
+	f := os.NewFile(uintptr(fd), filePath)
+	defer f.Close()
+	opened, err := f.Stat()
+	if err != nil || !opened.Mode().IsRegular() || opened.Mode().Perm() != 0600 || !os.SameFile(info, opened) {
+		return nil, ErrSetupRequired
+	}
+	raw, err := io.ReadAll(io.LimitReader(f, maxProvisioningFileBytes+1))
+	if err != nil || len(raw) == 0 || len(raw) > maxProvisioningFileBytes || !utf8.Valid(raw) {
+		return nil, ErrSetupRequired
+	}
+	rawItems, err := parseProvisioningContainer(raw)
+	if err != nil || len(rawItems) == 0 || len(rawItems) > 64 {
+		return nil, ErrSetupRequired
+	}
+	var candidates []*publicv2.ProvisioningInput
+	for _, rawItem := range rawItems {
+		var item publicv2.ProvisioningInput
+		if err := clientv2.Decode(rawItem, &item); err != nil {
+			return nil, ErrSetupRequired
+		}
+		candidates = append(candidates, &item)
+	}
+	return SelectProvisioningInput(candidates, providerWorkspaceID, canonicalRoot, mode, model, effort)
+}
+
+func parseProvisioningContainer(raw []byte) ([]json.RawMessage, error) {
+	var container struct {
+		Schema string            `json:"schema"`
+		Inputs []json.RawMessage `json:"inputs"`
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&container); err != nil || container.Schema != "gul.v2.provisioning-inputs/v1" {
+		return nil, ErrSetupRequired
+	}
+	if _, err := decoder.Token(); err != io.EOF {
+		return nil, ErrSetupRequired
+	}
+	return container.Inputs, nil
+}
+
+// SelectProvisioningInput matches an unchanged H1 ProvisioningInput entry for
+// the inspected workspace, requested creation mode, model, and effort.
+func SelectProvisioningInput(items []*publicv2.ProvisioningInput, providerWorkspaceID, canonicalRoot, mode, model, effort string) (*publicv2.ProvisioningInput, error) {
+	wantAccess, ok := creationModeEnum(mode)
+	if !ok || providerWorkspaceID == "" || canonicalRoot == "" {
+		return nil, ErrSetupRequired
+	}
+	var matched []*publicv2.ProvisioningInput
+	for _, item := range items {
+		if !matchesProvisioningCandidate(item, providerWorkspaceID, canonicalRoot, wantAccess, model, effort) {
+			continue
+		}
+		matched = append(matched, item)
+	}
+	if len(matched) != 1 {
+		return nil, ErrSetupRequired
+	}
+	return proto.Clone(matched[0]).(*publicv2.ProvisioningInput), nil
+}
+
+func creationModeEnum(mode string) (publicv2.CreationMode, bool) {
+	switch mode {
+	case "can_edit":
+		return publicv2.CreationMode_CREATION_MODE_WRITABLE, true
+	case "read_only":
+		return publicv2.CreationMode_CREATION_MODE_READ_ONLY, true
+	default:
+		return publicv2.CreationMode_CREATION_MODE_UNSPECIFIED, false
+	}
+}
+
+func matchesProvisioningCandidate(item *publicv2.ProvisioningInput, providerWorkspaceID, canonicalRoot string, wantAccess publicv2.CreationMode, model, effort string) bool {
+	if item == nil || item.GetWorkspace() == nil || item.GetSelection() == nil || item.GetSelection().GetConfiguration() == nil || item.GetInstructions() == nil {
+		return false
+	}
+	ws := item.GetWorkspace()
+	if ws.GetExpectedWorkspaceId() != providerWorkspaceID {
+		return false
+	}
+	if ws.GetAbsolutePath() != canonicalRoot {
+		return false
+	}
+	cfg := item.GetSelection().GetConfiguration()
+	if cfg.GetRequestedAccess() != wantAccess ||
+		cfg.GetExecutionLane() != publicv2.ExecutionLane_EXECUTION_LANE_DEDICATED ||
+		cfg.GetPurposeKind() != publicv2.PurposeKind_PURPOSE_KIND_INTERACTIVE {
+		return false
+	}
+	if model != "" && cfg.GetModel() != model {
+		return false
+	}
+	if effort != "" && cfg.GetEffort() != effort {
+		return false
+	}
+	return true
+}
+
+func validateProvisioningWithProvider(ctx context.Context, port provider.PublicV2Port, input *publicv2.ProvisioningInput, providerWorkspaceID, canonicalRoot, mode, model, effort string) (*publicv2.ProvisioningInput, error) {
+	wantAccess, ok := creationModeEnum(mode)
+	if !ok || port == nil || !matchesProvisioningCandidate(input, providerWorkspaceID, canonicalRoot, wantAccess, model, effort) {
+		return nil, ErrSetupRequired
+	}
+	prepared := proto.Clone(input).(*publicv2.ProvisioningInput)
+	resp, err := port.ValidateProvisioning(ctx, &publicv2.ValidateProvisioningRequest{
+		Input: prepared,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if resp == nil || len(resp.GetBlockers()) > 0 || resp.GetCaptured() == nil || resp.GetCaptured().GetSelection() == nil {
+		return nil, ErrSetupRequired
+	}
+	captured := resp.GetCaptured()
+	if !proto.Equal(captured, prepared) {
+		return nil, ErrSetupRequired
+	}
+	return proto.Clone(captured).(*publicv2.ProvisioningInput), nil
+}

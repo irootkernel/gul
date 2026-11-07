@@ -1310,6 +1310,21 @@ The serial command facade is `toolchain-check`, `generate-contract`, `contract-c
 
 ## 19. Current snapshot
 
+**E16-T1 completed, 2026-11-08:** E16-T1 is accepted under the delegated member
+authority; E16-T2..T16 remain Planned. Its source implementation adds public-v2
+creation,
+original-key recovery and stored-revision submission through the existing
+authenticated `gul.v2` host. Migration 15 adds draft/attachment/attempt sidecars
+without rewriting migrations 1..14. The engine retains immutable replay material,
+conditional draft cleanup and separate attachment ownership. Its v2 Reader paints
+a checked latest page before independent forward backfill; a history failure
+retains committed pages and fresh authority. The shared browser/shell UI connects
+two creation modes, CAS reconciliation and unresolved-request controls.
+These are accepted T1 source and fixture facts. Actual-runtime qualification
+and later T2..T16 product outputs remain unverified. Host prerequisites are in
+[operations](operations.md#session-creation-and-recovery); fixture coverage and
+remaining gates are in [TESTING.md](../TESTING.md#e16-t1-candidate-checks).
+
 **E15 execution (closed 2026-10-12):** E15 and its retained Tasks T1..T4 and
 T21 are `Completed`; no Task is active. Original E15-T5..T20 are Historical/Retired
 and map to Planned E16-T1..T16. T21 adopts the checked H1 package and corrects

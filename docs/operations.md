@@ -43,6 +43,65 @@ E8-T3 provides a deployment validator and a launchd plist renderer in
 effects. The shared host assembles the authenticated HTTPS listener and checks
 its protected local certificate before applying the remote readiness gate.
 
+## Session creation and recovery
+
+E16-T1's source implementation is complete and fixture-verified. This does not
+qualify an installed host or authorize an account, provider or deployment run.
+
+A trusted host supplies `<DataRoot>/provisioning-input.json` before creation.
+Its parent must be a canonical, current-user-owned 0700 directory; the file must
+be a regular, current-user-owned 0600 file without symlinks. The whole file is
+limited to 1 MiB. Its only top-level fields are `schema`, with value
+`gul.v2.provisioning-inputs/v1`, and `inputs`, an array of 1..64 exact H1
+`ProvisioningInput` messages. Unknown fields, invalid enums or encoding,
+missing input and ambiguous matches return setup-required before intent
+persistence or provider mutation.
+
+Provide separate admitted snapshots for writable and read-only creation.
+Each contains the expected provider workspace ID, its canonical absolute path,
+the admitted selection and captured instructions for a dedicated interactive
+Run. Gul selects the unique workspace/mode/model/effort match and calls
+`ValidateProvisioning`; the returned captured input must equal the selected
+snapshot. Omitted model/effort use that unique snapshot's values. Gul does not
+rewrite its policy, Role, configuration digest or instructions. Trusted host
+code may supply the same selection through the existing host hook. E16-T9 owns
+configuration authoring and its setup UI.
+
+The browser chooses an authorized workspace and either file-editing or
+read-only creation. It submits the saved draft revision, with a fresh browser
+attempt identity, rather than a second prompt or attachment payload. A CAS
+conflict preserves local edits until explicit reconciliation. The composer
+remains editable while an earlier submission is unresolved; overlapping sends
+stay blocked for that session. Initial creation may send its saved first draft.
+Recovering creation restores that draft and never sends it automatically. If
+its saved material is missing or corrupt, Gul still binds a valid accepted Run
+and displays a persistent initial-input-unavailable notice. It neither invents
+the original text nor replaces a newer draft.
+
+Use the visible result-check action for an unresolved request. Exact replay
+first checks the original operation, retains its key and frozen content, and
+refreshes only the current Run revision precondition after authoritative
+non-acceptance. Active Runs wait without consuming the retry budget. A closed
+or incompatible Run releases the lock only with original non-admission proof.
+Editing a draft does not settle uncertainty or authorize a new-key resend.
+Startup converts interrupted pending attempts to unknown and sends nothing.
+Unsupported legacy requests offer a clearly non-authoritative manual review.
+Recording that review changes only local bookkeeping and preserves the original
+identity; it neither proves acceptance nor dispatches or retries the old request.
+After review, a separate new task may be saved and explicitly submitted through
+normal admission. Modern unknown requests cannot use this dismissal path.
+A definitive refusal permits exact replay only when the provider explicitly
+allows it, and the one-retry budget survives restart. Recovery-required results
+show the named safe action without offering replay or dismissal. Writer-busy
+results may show bounded holder Run and Profile identifiers; private paths and
+raw diagnostics are never used as display text.
+
+Replay and initial-draft files use private 0700 directories and exclusive 0600
+files. Attempt tables contain logical references and checksums, not prompts,
+capabilities or absolute carrier/socket paths. Current drafts and unresolved
+attempts both retain their attachments. Reclamation marks unreferenced files
+inside the reference transaction and unlinks them after commit.
+
 ## Remote readiness
 
 The host first reads `tailscale version --daemon --json`. Remote admission is

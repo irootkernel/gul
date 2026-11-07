@@ -111,10 +111,15 @@ func (p *productionLifecycle) assemble(ctx context.Context, done chan struct{}) 
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	for {
-		if caps := p.gateway.NegotiatedCapabilities(); caps != nil && p.gateway.Ready(ctx) == nil {
-			if r, err := p.buildRuntime(ctx); err == nil {
+		var hasV2 bool
+		if g2, ok := p.gateway.(composition.QualifiedGatewayV2); ok && g2.NegotiatedCapabilitiesV2() != nil {
+			hasV2 = true
+		}
+		if (hasV2 || p.gateway.NegotiatedCapabilities() != nil) && p.gateway.Ready(ctx) == nil {
+			if r, err := p.buildRuntime(ctx); err == nil && r.Reads.RecoverV2Material(ctx) == nil {
 				p.mu.Lock()
 				p.reads.Attach(r.Reads.Provider, r.Reads.Authority)
+				p.reads.AttachV2(r.Reads.V2Port, r.Reads.V2Store, r.Reads.Workspaces, r.Reads.Controllers, r.Reads.Provisioning, r.Reads.ProvisioningFile)
 				r.Reads = p.reads
 				var routes http.Handler
 				if p.boundary != nil {
@@ -146,18 +151,58 @@ func (p *productionLifecycle) buildRuntime(ctx context.Context) (*composition.Ru
 	caps := p.gateway.NegotiatedCapabilities()
 	replayRoot := filepath.Join(p.config.DataDirectory, "replay")
 	inputRoot := filepath.Join(p.config.DataDirectory, "inputs")
+	v2WriteRoot := filepath.Join(p.config.DataDirectory, "v2-writes")
+	provFile := filepath.Join(p.config.DataDirectory, "provisioning-input.json")
 	if err := privateDirectory(replayRoot); err != nil {
 		return nil, err
 	}
 	if err := privateDirectory(inputRoot); err != nil {
 		return nil, err
 	}
+	if err := privateDirectory(v2WriteRoot); err != nil {
+		return nil, err
+	}
+	g2, _ := p.gateway.(composition.QualifiedGatewayV2)
+	if g2 != nil && g2.NegotiatedCapabilitiesV2() != nil && caps == nil {
+		capsV2 := g2.NegotiatedCapabilitiesV2()
+		carriers, err := controller.NewV2(ctx, p.store, p.config.ProviderHome, p.config.WorkspaceRoots, capsV2)
+		if err != nil {
+			return nil, err
+		}
+		p.gateway.SetCarrierValidator(carriers.ValidateRPC)
+		return composition.NewQualifiedV2(p.store, composition.Config{
+			Port:             p.gateway,
+			V2Port:           g2.V2(),
+			V2Caps:           capsV2,
+			V2WriteRoot:      v2WriteRoot,
+			ProvisioningFile: provFile,
+			Carriers:         carriers,
+			Roots:            p.config.WorkspaceRoots,
+			Policies:         p.config.Policies,
+			ReplayRoot:       replayRoot,
+			InputRoot:        inputRoot,
+		}, capsV2)
+	}
 	carriers, err := controller.New(ctx, p.store, p.config.ProviderHome, p.config.WorkspaceRoots, caps)
 	if err != nil {
 		return nil, err
 	}
 	p.gateway.SetCarrierValidator(carriers.ValidateRPC)
-	return composition.NewQualified(p.store, composition.Config{Port: p.gateway, Carriers: carriers, Roots: p.config.WorkspaceRoots, Policies: p.config.Policies, ReplayRoot: replayRoot, InputRoot: inputRoot}, caps)
+	cfg := composition.Config{
+		Port:             p.gateway,
+		V2WriteRoot:      v2WriteRoot,
+		ProvisioningFile: provFile,
+		Carriers:         carriers,
+		Roots:            p.config.WorkspaceRoots,
+		Policies:         p.config.Policies,
+		ReplayRoot:       replayRoot,
+		InputRoot:        inputRoot,
+	}
+	if g2 != nil {
+		cfg.V2Port = g2.V2()
+		cfg.V2Caps = g2.NegotiatedCapabilitiesV2()
+	}
+	return composition.NewQualified(p.store, cfg, caps)
 }
 func (p *productionLifecycle) Stop(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)

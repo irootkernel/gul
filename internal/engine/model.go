@@ -12,10 +12,15 @@ import (
 
 var ErrNotFound = errors.New("engine session not found")
 var ErrInvalid = errors.New("invalid engine request")
+var ErrConflict = errors.New("engine state conflict")
+var ErrAttemptLocked = errors.New("session attempt locked")
+var ErrSetupRequired = errors.New("provisioning setup required")
+var ErrProviderBlocked = errors.New("provider blocked")
 
 type Summary struct {
 	SubjectID, ID, WorkspaceID, Name, Preview, Health, Mode string
 	Favorite, Archived, Unread, ManualResolution            bool
+	InitialInputUnavailable                                 bool
 	Snapshot                                                provider.Snapshot
 	LastActivity                                            time.Time
 	TimelineCursor, EventCursor                             string
@@ -51,13 +56,100 @@ type Delta struct {
 	SessionID, Kind   string
 	At                time.Time
 }
+type Attachment struct {
+	ID           string
+	MediaType    string
+	ByteLength   uint64
+	SHA256       string
+	Detail       string
+	RelativeName string
+}
 type Draft struct {
-	Content  string
-	Revision uint64
-	Conflict bool
+	Content     string
+	Revision    uint64
+	Conflict    bool
+	Attachments []Attachment
 }
 type SessionPatch struct {
 	Name     *string
 	Favorite *bool
 	Archived *bool
+}
+type CreationAttempt struct {
+	SubjectID                  string
+	ClientAttemptID            string
+	AttemptID                  string
+	State                      string
+	Substate                   string
+	HadUnknown                 bool
+	WorkspaceID                string
+	ProviderWorkspaceID        string
+	SessionID                  string
+	SessionName                string
+	RequestedMode              string
+	ModelID                    string
+	Effort                     string
+	IdempotencyKey             string
+	CredentialID               string
+	ControllerID               string
+	ControllerGen              uint64
+	PrincipalRef               string
+	ReplayRelpath              string
+	ReplaySHA256               string
+	HasInitialDraft            bool
+	InitialInputUnavailable    bool
+	HolderRunID, HolderProfile string
+	InitialDraftRelpath        string
+	InitialDraftSHA256         string
+	RetryUsed                  bool
+	LookupProof                string
+	RetainedFence              string
+	ReceiptID                  string
+	AcceptedInputDigest        string
+	AllocatedRunID             string
+	RefusalCode                string
+	RefusalAction              string
+	RetryAllowed               bool
+	DiscardAllowed             bool
+	InitialPrompt              string
+	CreatedAt                  time.Time
+	UpdatedAt                  time.Time
+}
+type SubmitAttempt struct {
+	SubjectID                  string
+	SessionID                  string
+	AttemptID                  string
+	ClientAttemptID            string
+	State                      string
+	Substate                   string
+	HadUnknown                 bool
+	Locked                     bool
+	ConsumedDraftRevision      uint64
+	ProviderWorkspaceID        string
+	RunID                      string
+	WriteIntent                string
+	Effort                     string
+	ExpectedStateRevision      uint64
+	HeadBefore                 string
+	IdempotencyKey             string
+	CredentialID               string
+	ControllerID               string
+	ControllerGen              uint64
+	PrincipalRef               string
+	ReplayRelpath              string
+	ReplaySHA256               string
+	RetryUsed                  bool
+	LookupProof                string
+	RetainedFence              string
+	ReceiptID                  string
+	AcceptedInputDigest        string
+	AcceptedTurnID             string
+	RefusalCode                string
+	RefusalAction              string
+	HolderRunID, HolderProfile string
+	ReplayAllowed              bool
+	DismissAllowed             bool
+	Attachments                []Attachment
+	CreatedAt                  time.Time
+	UpdatedAt                  time.Time
 }

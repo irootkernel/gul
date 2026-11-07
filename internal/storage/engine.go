@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -39,7 +40,8 @@ COALESCE((SELECT substr(content,1,200) FROM conversation_items c WHERE c.subject
 EXISTS(SELECT 1 FROM submit_attempts a WHERE a.subject_id=p.subject_id AND a.session_id=p.session_id AND a.state='manual'),
 EXISTS(SELECT 1 FROM conversation_items c WHERE c.subject_id=p.subject_id AND c.session_id=p.session_id AND (length(c.cursor)>length(COALESCE((SELECT cursor FROM session_read_marks rm WHERE rm.subject_id=p.subject_id AND rm.session_id=p.session_id),'0')) OR (length(c.cursor)=length(COALESCE((SELECT cursor FROM session_read_marks rm WHERE rm.subject_id=p.subject_id AND rm.session_id=p.session_id),'0')) AND c.cursor>COALESCE((SELECT cursor FROM session_read_marks rm WHERE rm.subject_id=p.subject_id AND rm.session_id=p.session_id),'0')))),
 COALESCE((SELECT occurred_at FROM conversation_items c WHERE c.subject_id=p.subject_id AND c.session_id=p.session_id ORDER BY occurred_at DESC LIMIT 1),''),
-COALESCE(f.requested_access,''),COALESCE(f.effective_access,''),COALESCE(f.attention,0),COALESCE(f.history_status,'pending'),COALESCE(f.timeline_head,'')
+COALESCE(f.requested_access,''),COALESCE(f.effective_access,''),COALESCE(f.attention,0),COALESCE(f.history_status,'pending'),COALESCE(f.timeline_head,''),
+EXISTS(SELECT 1 FROM creation_attempt_details d WHERE d.subject_id=p.subject_id AND d.session_id=p.session_id AND d.initial_input_unavailable=1)
 FROM direct_session_presentations p JOIN primary_session_bindings b USING(subject_id,session_id)
 LEFT JOIN session_foundation f USING(subject_id,session_id) LEFT JOIN engine_snapshots e USING(subject_id,session_id)
 WHERE p.subject_id=?`
@@ -58,7 +60,7 @@ WHERE p.subject_id=?`
 	for rows.Next() {
 		s := engine.Summary{SubjectID: subject}
 		var revision, closed, at, lastActivity string
-		if err = rows.Scan(&s.ID, &s.WorkspaceID, &s.Name, &s.Archived, &s.Favorite, &s.Mode, &s.Snapshot.Lifecycle, &s.Health, &revision, &s.TimelineCursor, &s.EventCursor, &s.Snapshot.Pending, &s.Snapshot.Active, &closed, &at, &s.Preview, &s.ManualResolution, &s.Unread, &lastActivity, &s.Snapshot.RequestedAccess, &s.Snapshot.EffectiveAccess, &s.Snapshot.Attention, &s.HistoryStatus, &s.TimelineHead); err != nil {
+		if err = rows.Scan(&s.ID, &s.WorkspaceID, &s.Name, &s.Archived, &s.Favorite, &s.Mode, &s.Snapshot.Lifecycle, &s.Health, &revision, &s.TimelineCursor, &s.EventCursor, &s.Snapshot.Pending, &s.Snapshot.Active, &closed, &at, &s.Preview, &s.ManualResolution, &s.Unread, &lastActivity, &s.Snapshot.RequestedAccess, &s.Snapshot.EffectiveAccess, &s.Snapshot.Attention, &s.HistoryStatus, &s.TimelineHead, &s.InitialInputUnavailable); err != nil {
 			return nil, err
 		}
 		s.Snapshot.Revision, err = strconv.ParseUint(revision, 10, 64)
@@ -312,33 +314,11 @@ func parseDraftRevision(updatedAt string) uint64 {
 }
 
 func (r EngineRepository) GetDraft(ctx context.Context, subject, id string) (engine.Draft, error) {
-	if _, err := r.Binding(ctx, subject, id); err != nil {
-		return engine.Draft{}, engine.ErrNotFound
-	}
-	var content, updatedAt string
-	err := r.store.reader.QueryRowContext(ctx, `SELECT content,updated_at FROM drafts WHERE subject_id=? AND session_id=?`, subject, id).Scan(&content, &updatedAt)
-	if errors.Is(err, sql.ErrNoRows) {
-		return engine.Draft{Content: "", Revision: 0}, nil
-	}
+	tx, err := r.store.reader.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return engine.Draft{}, err
 	}
-	return engine.Draft{Content: content, Revision: parseDraftRevision(updatedAt)}, nil
-}
-
-func (r EngineRepository) SaveDraft(ctx context.Context, subject, id string, expected uint64, content string) (engine.Draft, error) {
-	if !utf8.ValidString(content) || len(content) > provider.MaximumInline {
-		return engine.Draft{}, engine.ErrInvalid
-	}
-	tx, err := r.store.writer.Conn(ctx)
-	if err != nil {
-		return engine.Draft{}, err
-	}
-	defer tx.Close()
-	if _, err = tx.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
-		return engine.Draft{}, err
-	}
-	defer tx.ExecContext(context.Background(), "ROLLBACK")
+	defer tx.Rollback()
 	var exists int
 	if err = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM primary_session_bindings WHERE subject_id=? AND session_id=?`, subject, id).Scan(&exists); err != nil {
 		return engine.Draft{}, err
@@ -346,27 +326,84 @@ func (r EngineRepository) SaveDraft(ctx context.Context, subject, id string, exp
 	if exists != 1 {
 		return engine.Draft{}, engine.ErrNotFound
 	}
-	var currentContent, updatedAt string
-	var currentRev uint64
-	err = tx.QueryRowContext(ctx, `SELECT content,updated_at FROM drafts WHERE subject_id=? AND session_id=?`, subject, id).Scan(&currentContent, &updatedAt)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+	content, currentRev, _, err := readDraftStateTx(ctx, tx, subject, id)
+	if err != nil {
 		return engine.Draft{}, err
 	}
-	if err == nil {
-		currentRev = parseDraftRevision(updatedAt)
+	atts, err := readDraftAttachmentsTx(ctx, tx, subject, id)
+	if err != nil {
+		return engine.Draft{}, err
+	}
+	return engine.Draft{Content: content, Revision: currentRev, Attachments: atts}, nil
+}
+
+func (r EngineRepository) SaveDraft(ctx context.Context, subject, id string, expected uint64, content string) (engine.Draft, error) {
+	d, _, err := r.SaveDraftWithAttachments(ctx, subject, id, expected, content, nil, content == "")
+	return d, err
+}
+
+func (r EngineRepository) SaveDraftWithAttachments(ctx context.Context, subject, id string, expected uint64, content string, attachmentIDs []string, replaceAttachments bool) (engine.Draft, []string, error) {
+	if !utf8.ValidString(content) || len(content) > provider.MaximumInline || len(attachmentIDs) > 8 || expected > uint64(math.MaxInt64) {
+		return engine.Draft{}, nil, engine.ErrInvalid
+	}
+	tx, err := r.store.writer.Conn(ctx)
+	if err != nil {
+		return engine.Draft{}, nil, err
+	}
+	defer tx.Close()
+	if _, err = tx.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
+		return engine.Draft{}, nil, err
+	}
+	defer tx.ExecContext(context.Background(), "ROLLBACK")
+	var exists int
+	if err = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM primary_session_bindings WHERE subject_id=? AND session_id=?`, subject, id).Scan(&exists); err != nil {
+		return engine.Draft{}, nil, err
+	}
+	if exists != 1 {
+		return engine.Draft{}, nil, engine.ErrNotFound
+	}
+	currentContent, currentRev, highWater, err := readDraftStateTx(ctx, tx, subject, id)
+	if err != nil {
+		return engine.Draft{}, nil, err
+	}
+	currentAtts, err := readDraftAttachmentsTx(ctx, tx, subject, id)
+	if err != nil {
+		return engine.Draft{}, nil, err
 	}
 	if currentRev != expected {
-		return engine.Draft{Content: currentContent, Revision: currentRev, Conflict: true}, nil
+		return engine.Draft{Content: currentContent, Revision: currentRev, Conflict: true, Attachments: currentAtts}, nil, nil
 	}
-	nextRev := currentRev + 1
-	stamped := strconv.FormatUint(nextRev, 10) + "|" + timestamp(time.Now().UTC())
+	if max(currentRev, highWater) >= uint64(math.MaxInt64) {
+		return engine.Draft{}, nil, engine.ErrInvalid
+	}
+	nextRev := max(currentRev, highWater) + 1
+	now := timestamp(time.Now().UTC())
+	stamped := strconv.FormatUint(nextRev, 10) + "|" + now
 	if _, err = tx.ExecContext(ctx, `INSERT INTO drafts(subject_id,session_id,content,updated_at) VALUES (?,?,?,?) ON CONFLICT(subject_id,session_id) DO UPDATE SET content=excluded.content,updated_at=excluded.updated_at`, subject, id, content, stamped); err != nil {
-		return engine.Draft{}, err
+		return engine.Draft{}, nil, err
+	}
+	if _, err = tx.ExecContext(ctx, `INSERT INTO draft_revisions(subject_id,session_id,current_revision,high_water_revision,updated_at) VALUES (?,?,?,?,?) ON CONFLICT(subject_id,session_id) DO UPDATE SET current_revision=excluded.current_revision,high_water_revision=excluded.high_water_revision,updated_at=excluded.updated_at`, subject, id, nextRev, nextRev, now); err != nil {
+		return engine.Draft{}, nil, err
+	}
+	finalAtts := currentAtts
+	var tombstoned []string
+	if replaceAttachments {
+		if err = replaceDraftAttachmentsTx(ctx, tx, subject, id, attachmentIDs); err != nil {
+			return engine.Draft{}, nil, err
+		}
+		finalAtts, err = readDraftAttachmentsTx(ctx, tx, subject, id)
+		if err != nil {
+			return engine.Draft{}, nil, err
+		}
+		tombstoned, err = sweepUnreferencedAttachmentsTx(ctx, tx, subject, id)
+		if err != nil {
+			return engine.Draft{}, nil, err
+		}
 	}
 	if _, err = tx.ExecContext(ctx, "COMMIT"); err != nil {
-		return engine.Draft{}, err
+		return engine.Draft{}, nil, err
 	}
-	return engine.Draft{Content: content, Revision: nextRev, Conflict: false}, nil
+	return engine.Draft{Content: content, Revision: nextRev, Conflict: false, Attachments: finalAtts}, tombstoned, nil
 }
 
 func (r EngineRepository) UpdateSession(ctx context.Context, subject, id string, patch engine.SessionPatch) (engine.Summary, error) {

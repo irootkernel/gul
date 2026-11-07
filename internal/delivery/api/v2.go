@@ -30,6 +30,7 @@ func (h *ReadHandler) access(ctx context.Context) (string, error) {
 func readError(err error) error {
 	code := connect.CodeUnavailable
 	kind := gulv1.ErrorCode_ERROR_CODE_SOURCE_UNAVAILABLE
+	action := gulv1.ActionClass_ACTION_CLASS_REFRESH_SNAPSHOT
 	if errors.Is(err, context.Canceled) {
 		return connect.NewError(connect.CodeCanceled, errors.New("session read canceled"))
 	}
@@ -42,10 +43,135 @@ func readError(err error) error {
 	if errors.Is(err, engine.ErrInvalid) {
 		code = connect.CodeInvalidArgument
 		kind = gulv1.ErrorCode_ERROR_CODE_INVALID_REQUEST
+		action = gulv1.ActionClass_ACTION_CLASS_FIX_REQUEST
 	}
-	out := connect.NewError(code, errors.New("session read unavailable"))
-	if detail, e := connect.NewErrorDetail(&gulv1.DomainError{Code: kind, Action: gulv1.ActionClass_ACTION_CLASS_REFRESH_SNAPSHOT}); e == nil {
+	if errors.Is(err, engine.ErrConflict) || errors.Is(err, engine.ErrAttemptLocked) {
+		code = connect.CodeFailedPrecondition
+		kind = gulv1.ErrorCode_ERROR_CODE_RUN_STATE_CONFLICT
+		action = gulv1.ActionClass_ACTION_CLASS_REFRESH_SNAPSHOT
+	}
+	if errors.Is(err, engine.ErrSetupRequired) {
+		code = connect.CodeFailedPrecondition
+		kind = gulv1.ErrorCode_ERROR_CODE_WORKSPACE_NOT_PROVISIONED
+		action = gulv1.ActionClass_ACTION_CLASS_OPERATOR_REPAIR
+	}
+	if errors.Is(err, engine.ErrProviderBlocked) {
+		code = connect.CodeFailedPrecondition
+		kind = gulv1.ErrorCode_ERROR_CODE_PROVIDER_BLOCKED
+		action = gulv1.ActionClass_ACTION_CLASS_OPERATOR_REPAIR
+	}
+	out := connect.NewError(code, errors.New("session operation unavailable"))
+	if detail, e := connect.NewErrorDetail(&gulv1.DomainError{Code: kind, Action: action}); e == nil {
 		out.AddDetail(detail)
+	}
+	return out
+}
+
+func draftAttachmentsProto(atts []engine.Attachment) []*gulv2.DraftAttachment {
+	if len(atts) == 0 {
+		return nil
+	}
+	out := make([]*gulv2.DraftAttachment, len(atts))
+	for i, a := range atts {
+		out[i] = &gulv2.DraftAttachment{
+			AttachmentId: a.ID,
+			MediaType:    a.MediaType,
+			ByteLength:   a.ByteLength,
+			Sha256:       a.SHA256,
+			Detail:       a.Detail,
+		}
+	}
+	return out
+}
+
+func attemptStatusProto(state string) gulv2.AttemptStatus {
+	switch state {
+	case "pending":
+		return gulv2.AttemptStatus_ATTEMPT_STATUS_PENDING
+	case "unknown":
+		return gulv2.AttemptStatus_ATTEMPT_STATUS_UNKNOWN
+	case "accepted":
+		return gulv2.AttemptStatus_ATTEMPT_STATUS_ACCEPTED
+	case "rejected":
+		return gulv2.AttemptStatus_ATTEMPT_STATUS_REJECTED
+	case "retired":
+		return gulv2.AttemptStatus_ATTEMPT_STATUS_RETIRED
+	case "manual":
+		return gulv2.AttemptStatus_ATTEMPT_STATUS_MANUAL
+	default:
+		return gulv2.AttemptStatus_ATTEMPT_STATUS_UNSPECIFIED
+	}
+}
+
+func attemptSubstateProto(sub string) gulv2.AttemptSubstate {
+	switch sub {
+	case "none", "":
+		return gulv2.AttemptSubstate_ATTEMPT_SUBSTATE_NONE
+	case "retry_same_key":
+		return gulv2.AttemptSubstate_ATTEMPT_SUBSTATE_RETRY_SAME_KEY
+	case "recovery_needed":
+		return gulv2.AttemptSubstate_ATTEMPT_SUBSTATE_RECOVERY_NEEDED
+	case "not_accepted_retryable":
+		return gulv2.AttemptSubstate_ATTEMPT_SUBSTATE_NOT_ACCEPTED_RETRYABLE
+	default:
+		return gulv2.AttemptSubstate_ATTEMPT_SUBSTATE_UNSPECIFIED
+	}
+}
+
+func creationSummaryProto(c engine.CreationAttempt) *gulv2.CreationAttemptSummary {
+	mode := gulv2.SessionMode_SESSION_MODE_UNKNOWN
+	switch c.RequestedMode {
+	case "read_only":
+		mode = gulv2.SessionMode_SESSION_MODE_READ_ONLY
+	case "can_edit":
+		mode = gulv2.SessionMode_SESSION_MODE_CAN_EDIT
+	}
+	out := &gulv2.CreationAttemptSummary{
+		ClientAttemptId:         c.ClientAttemptID,
+		AttemptId:               c.AttemptID,
+		WorkspaceId:             c.WorkspaceID,
+		SessionId:               c.SessionID,
+		Name:                    c.SessionName,
+		Mode:                    mode,
+		Model:                   c.ModelID,
+		Effort:                  c.Effort,
+		Status:                  attemptStatusProto(c.State),
+		Substate:                attemptSubstateProto(c.Substate),
+		RetryAllowed:            c.RetryAllowed,
+		DiscardAllowed:          c.DiscardAllowed,
+		RefusalCode:             c.RefusalCode,
+		RefusalAction:           c.RefusalAction,
+		InitialPrompt:           c.InitialPrompt,
+		InitialInputUnavailable: c.InitialInputUnavailable,
+		HolderRunId:             c.HolderRunID,
+		HolderProfile:           c.HolderProfile,
+	}
+	if !c.UpdatedAt.IsZero() {
+		out.UpdatedAt = timestamppb.New(c.UpdatedAt)
+	}
+	return out
+}
+
+func submitSummaryProto(s engine.SubmitAttempt) *gulv2.SubmitAttemptSummary {
+	out := &gulv2.SubmitAttemptSummary{
+		AttemptId:             s.AttemptID,
+		ClientAttemptId:       s.ClientAttemptID,
+		SessionId:             s.SessionID,
+		ConsumedDraftRevision: s.ConsumedDraftRevision,
+		Status:                attemptStatusProto(s.State),
+		Substate:              attemptSubstateProto(s.Substate),
+		Locked:                s.Locked,
+		ReplayAllowed:         s.ReplayAllowed,
+		DismissAllowed:        s.DismissAllowed,
+		RefusalCode:           s.RefusalCode,
+		RefusalAction:         s.RefusalAction,
+		AcceptedTurnId:        s.AcceptedTurnID,
+		HolderRunId:           s.HolderRunID,
+		HolderProfile:         s.HolderProfile,
+		Attachments:           draftAttachmentsProto(s.Attachments),
+	}
+	if !s.UpdatedAt.IsZero() {
+		out.UpdatedAt = timestamppb.New(s.UpdatedAt)
 	}
 	return out
 }
@@ -84,6 +210,7 @@ func summary(s engine.Summary) *gulv2.SessionSummary {
 	out.HistoryStatus = s.HistoryStatus
 	out.Freshness = s.Freshness
 	out.Attention = s.Snapshot.Attention
+	out.InitialInputUnavailable = s.InitialInputUnavailable
 	if !s.LastActivity.IsZero() {
 		out.LastActivity = timestamppb.New(s.LastActivity)
 	}
@@ -123,6 +250,22 @@ func (h *ReadHandler) ListSessions(ctx context.Context, r *connect.Request[gulv2
 	if !started {
 		return nil, readError(engine.ErrInvalid)
 	}
+	if r.Msg.BeforeSessionId == "" {
+		if workspaces, err := h.Engine.ListWorkspaces(ctx, subject); err == nil {
+			for _, w := range workspaces {
+				out.Workspaces = append(out.Workspaces, &gulv2.WorkspaceOption{
+					WorkspaceId: w.ID,
+					DisplayName: w.DisplayName,
+					Favorite:    w.Favorite,
+				})
+			}
+		}
+		if creations, err := h.Engine.ListOpenCreations(ctx, subject); err == nil {
+			for _, c := range creations {
+				out.OpenCreations = append(out.OpenCreations, creationSummaryProto(c))
+			}
+		}
+	}
 	return connect.NewResponse(out), nil
 }
 func (h *ReadHandler) GetSession(ctx context.Context, r *connect.Request[gulv2.GetSessionRequest]) (*connect.Response[gulv2.GetSessionResponse], error) {
@@ -137,7 +280,20 @@ func (h *ReadHandler) GetSession(ctx context.Context, r *connect.Request[gulv2.G
 	if err != nil {
 		return nil, readError(err)
 	}
-	out := &gulv2.GetSessionResponse{Session: summary(s)}
+	attempts, openSubmit, err := h.Engine.ListSessionSubmitAttempts(ctx, subject, r.Msg.SessionId)
+	if err != nil {
+		return nil, readError(err)
+	}
+	out := &gulv2.GetSessionResponse{
+		Session:      summary(s),
+		SendEligible: h.Engine.SendEligible(s, openSubmit),
+	}
+	if openSubmit != nil {
+		out.OpenSubmit = submitSummaryProto(*openSubmit)
+	}
+	for _, a := range attempts {
+		out.SubmitAttempts = append(out.SubmitAttempts, submitSummaryProto(a))
+	}
 	activities, err := h.Engine.Activity(ctx, subject, r.Msg.SessionId)
 	if err != nil {
 		return nil, readError(err)
@@ -177,21 +333,163 @@ func (h *ReadHandler) GetDraft(ctx context.Context, r *connect.Request[gulv2.Get
 	if err != nil {
 		return nil, readError(err)
 	}
-	return connect.NewResponse(&gulv2.GetDraftResponse{Content: d.Content, Revision: d.Revision}), nil
+	return connect.NewResponse(&gulv2.GetDraftResponse{
+		Content:     d.Content,
+		Revision:    d.Revision,
+		Attachments: draftAttachmentsProto(d.Attachments),
+	}), nil
 }
 func (h *ReadHandler) SaveDraft(ctx context.Context, r *connect.Request[gulv2.SaveDraftRequest]) (*connect.Response[gulv2.SaveDraftResponse], error) {
 	subject, err := h.access(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if r.Msg.SessionId == "" || len(r.Msg.SessionId) > 256 || len(r.Msg.Content) > gulv1.MaximumSubmitTextBytes {
+	if r.Msg.SessionId == "" || len(r.Msg.SessionId) > 256 || len(r.Msg.Content) > gulv1.MaximumSubmitTextBytes || len(r.Msg.AttachmentIds) > 8 {
 		return nil, readError(engine.ErrInvalid)
 	}
-	d, err := h.Engine.SaveDraft(ctx, subject, r.Msg.SessionId, r.Msg.ExpectedRevision, r.Msg.Content)
+	replaceAtts := r.Msg.ReplaceAttachments || (r.Msg.Content == "" && len(r.Msg.AttachmentIds) == 0)
+	d, err := h.Engine.SaveDraftWithAttachments(ctx, subject, r.Msg.SessionId, r.Msg.ExpectedRevision, r.Msg.Content, r.Msg.AttachmentIds, replaceAtts)
 	if err != nil {
 		return nil, readError(err)
 	}
-	return connect.NewResponse(&gulv2.SaveDraftResponse{Content: d.Content, Revision: d.Revision, Conflict: d.Conflict}), nil
+	return connect.NewResponse(&gulv2.SaveDraftResponse{
+		Content:     d.Content,
+		Revision:    d.Revision,
+		Conflict:    d.Conflict,
+		Attachments: draftAttachmentsProto(d.Attachments),
+	}), nil
+}
+
+func (h *ReadHandler) CreateSession(ctx context.Context, r *connect.Request[gulv2.CreateSessionRequest]) (*connect.Response[gulv2.CreateSessionResponse], error) {
+	subject, err := h.access(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var mode string
+	switch r.Msg.Mode {
+	case gulv2.SessionMode_SESSION_MODE_CAN_EDIT:
+		mode = "can_edit"
+	case gulv2.SessionMode_SESSION_MODE_READ_ONLY:
+		mode = "read_only"
+	default:
+		return nil, readError(engine.ErrInvalid)
+	}
+	res, err := h.Engine.CreateSession(ctx, subject, engine.CreateSessionInput{
+		WorkspaceID:     r.Msg.WorkspaceId,
+		Name:            r.Msg.Name,
+		Mode:            mode,
+		Model:           r.Msg.Model,
+		Effort:          r.Msg.Effort,
+		InitialPrompt:   r.Msg.InitialPrompt,
+		ClientAttemptID: r.Msg.ClientAttemptId,
+	})
+	if err != nil {
+		return nil, readError(err)
+	}
+	out := &gulv2.CreateSessionResponse{
+		Creation: creationSummaryProto(res.Creation),
+	}
+	if res.Session != nil {
+		out.Session = summary(*res.Session)
+	}
+	if res.Draft != nil {
+		out.Draft = &gulv2.GetDraftResponse{
+			Content:     res.Draft.Content,
+			Revision:    res.Draft.Revision,
+			Attachments: draftAttachmentsProto(res.Draft.Attachments),
+		}
+	}
+	if res.InitialSubmit != nil {
+		out.InitialSubmit = submitSummaryProto(*res.InitialSubmit)
+	}
+	return connect.NewResponse(out), nil
+}
+
+func (h *ReadHandler) RecoverCreation(ctx context.Context, r *connect.Request[gulv2.RecoverCreationRequest]) (*connect.Response[gulv2.RecoverCreationResponse], error) {
+	subject, err := h.access(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var action string
+	switch r.Msg.Action {
+	case gulv2.CreationRecoveryAction_CREATION_RECOVERY_ACTION_CHECK_STATUS:
+		action = "CHECK_STATUS"
+	case gulv2.CreationRecoveryAction_CREATION_RECOVERY_ACTION_RETRY_SAME_KEY:
+		action = "RETRY_SAME_KEY"
+	case gulv2.CreationRecoveryAction_CREATION_RECOVERY_ACTION_DISCARD_REFUSED:
+		action = "DISCARD_REFUSED"
+	default:
+		return nil, readError(engine.ErrInvalid)
+	}
+	res, err := h.Engine.RecoverCreation(ctx, subject, r.Msg.ClientAttemptId, action)
+	if err != nil {
+		return nil, readError(err)
+	}
+	out := &gulv2.RecoverCreationResponse{
+		Creation: creationSummaryProto(res.Creation),
+	}
+	if res.Session != nil {
+		out.Session = summary(*res.Session)
+	}
+	if res.Draft != nil {
+		out.Draft = &gulv2.GetDraftResponse{
+			Content:     res.Draft.Content,
+			Revision:    res.Draft.Revision,
+			Attachments: draftAttachmentsProto(res.Draft.Attachments),
+		}
+	}
+	return connect.NewResponse(out), nil
+}
+
+func (h *ReadHandler) Submit(ctx context.Context, r *connect.Request[gulv2.SubmitRequest]) (*connect.Response[gulv2.SubmitResponse], error) {
+	subject, err := h.access(ctx)
+	if err != nil {
+		return nil, err
+	}
+	res, err := h.Engine.Submit(ctx, subject, r.Msg.SessionId, r.Msg.ConsumedDraftRevision, r.Msg.ClientAttemptId, r.Msg.Effort)
+	if err != nil {
+		return nil, readError(err)
+	}
+	return connect.NewResponse(&gulv2.SubmitResponse{
+		Attempt: submitSummaryProto(res.Attempt),
+		Draft: &gulv2.GetDraftResponse{
+			Content:     res.Draft.Content,
+			Revision:    res.Draft.Revision,
+			Attachments: draftAttachmentsProto(res.Draft.Attachments),
+		},
+		Session: summary(res.Session),
+	}), nil
+}
+
+func (h *ReadHandler) ResolveUnknownSubmit(ctx context.Context, r *connect.Request[gulv2.ResolveUnknownSubmitRequest]) (*connect.Response[gulv2.ResolveUnknownSubmitResponse], error) {
+	subject, err := h.access(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var action string
+	switch r.Msg.Action {
+	case gulv2.SubmitRecoveryAction_SUBMIT_RECOVERY_ACTION_CHECK_STATUS:
+		action = "CHECK_STATUS"
+	case gulv2.SubmitRecoveryAction_SUBMIT_RECOVERY_ACTION_REPLAY_EXACT:
+		action = "REPLAY_EXACT"
+	case gulv2.SubmitRecoveryAction_SUBMIT_RECOVERY_ACTION_DISMISS_REFUSED:
+		action = "DISMISS_REFUSED"
+	default:
+		return nil, readError(engine.ErrInvalid)
+	}
+	res, err := h.Engine.ResolveUnknownSubmit(ctx, subject, r.Msg.SessionId, r.Msg.AttemptId, action)
+	if err != nil {
+		return nil, readError(err)
+	}
+	return connect.NewResponse(&gulv2.ResolveUnknownSubmitResponse{
+		Attempt: submitSummaryProto(res.Attempt),
+		Draft: &gulv2.GetDraftResponse{
+			Content:     res.Draft.Content,
+			Revision:    res.Draft.Revision,
+			Attachments: draftAttachmentsProto(res.Draft.Attachments),
+		},
+		Session: summary(res.Session),
+	}), nil
 }
 func (h *ReadHandler) UpdateSession(ctx context.Context, r *connect.Request[gulv2.UpdateSessionRequest]) (*connect.Response[gulv2.UpdateSessionResponse], error) {
 	subject, err := h.access(ctx)

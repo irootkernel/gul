@@ -37,7 +37,11 @@
   .read-pill-auto { border-color:var(--read-accent); color:var(--read-accent); font-weight:600; }
   .read-detail { max-width:1200px; margin:auto; }
   .read-detail-grid { display:grid; grid-template-columns:minmax(0,1fr); gap:16px; align-items:start; }
-  .read-detail-center { max-width:760px; width:100%; margin:auto; position:relative; min-width:0; }
+  .read-detail-center { max-width:760px; width:100%; margin:auto; position:relative; min-width:0; height:calc(100dvh - 136px - var(--read-keyboard)); display:flex; flex-direction:column; }
+  .read-detail-center>.read-banner { max-height:25dvh; overflow:auto; flex-shrink:0; }
+  .read-detail-center>.read-composer { flex-shrink:0; }
+  .read-detail-center>.read-tab-panel { flex:1; min-height:0; overflow:auto; }
+  .read-detail-center>header,.read-detail-center>.read-tablist { flex-shrink:0; }
   .read-detail-center>header { padding:8px 0; } .read-detail-center>header>a { display:inline-block; min-height:44px; padding:8px 0; }
   .read-chrono-rail,.read-turn-activities { position:relative; margin:8px 0 12px; padding-left:18px; border-left:2px solid var(--read-accent); display:grid; gap:8px; }
   .read-turn-label { font-size:12px; font-weight:600; color:var(--read-muted); margin:0; }
@@ -48,7 +52,7 @@
   .read-exit-badge { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:11px; padding:2px 6px; border-radius:6px; background:var(--read-elevated); }
   .read-chrono-step code,.read-diff-drawer { display:block; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12px; padding:8px; border-radius:6px; background:var(--read-bg); overflow-x:auto; white-space:pre-wrap; overflow-wrap:anywhere; margin:0; }
   .read-changed-files { display:grid; gap:6px; } .read-diff-btn { justify-self:start; font-size:13px; padding:4px 10px; }
-  .read-timeline { height:calc(100dvh - 260px - var(--read-keyboard)); min-height:200px; overflow-y:auto; overflow-anchor:none; padding:12px 0 64px; scroll-behavior:auto; }
+  .read-timeline { flex:1; min-height:0; overflow-y:auto; overflow-anchor:none; padding:12px 0 64px; scroll-behavior:auto; }
   .read-tab-panel { padding:12px 0; display:grid; gap:10px; }
   .read-message { margin:16px 0; padding:16px; background:var(--read-surface); border-radius:14px; border:1px solid var(--read-line); overflow-wrap:anywhere; } .read-message h2 { font-size:12px; color:var(--read-muted); }
   .read-user { margin-left:24px; } .read-text,.read-original { white-space:pre-wrap; } .read-original { max-height:60dvh; overflow:auto; }
@@ -69,7 +73,7 @@
   .read-inspector-card p,.read-inspector-details p { font-size:13px; color:var(--read-muted); margin:6px 0 0; line-height:1.5; }
   .read-inspector-dl { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px 12px; margin:0; font-size:13px; }
   .read-inspector-dl dt { color:var(--read-muted); } .read-inspector-dl dd { margin:0; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; }
-  @media (min-width:768px) { .read-app { padding-bottom:0; } .read-bottom { display:none; } .read-rail { display:block; width:96px; flex-shrink:0; padding:20px 12px; border-right:1px solid var(--read-line); } .read-rail nav { display:grid; gap:12px; } .read-rail a { display:block; padding:12px 0; } .read-brand { font-size:24px; font-weight:700; } }
+  @media (min-width:768px) { .read-detail-center { height:calc(100dvh - 72px - var(--read-keyboard)); } .read-app { padding-bottom:0; } .read-bottom { display:none; } .read-rail { display:block; width:96px; flex-shrink:0; padding:20px 12px; border-right:1px solid var(--read-line); } .read-rail nav { display:grid; gap:12px; } .read-rail a { display:block; padding:12px 0; } .read-brand { font-size:24px; font-weight:700; } }
   @media (min-width:1024px) { .read-rail { width:280px; padding:24px; } .read-main { padding:24px; } .read-detail-grid { grid-template-columns:minmax(0,1fr) minmax(360px,400px); justify-content:center; } }
   @media (prefers-reduced-motion:no-preference) { .read-app button,.read-session-row { transition:background-color 120ms,border-color 200ms; } }
 }

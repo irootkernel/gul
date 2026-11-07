@@ -21,6 +21,10 @@ service SessionService {
   rpc GetDraft(GetDraftRequest) returns (GetDraftResponse);
   rpc SaveDraft(SaveDraftRequest) returns (SaveDraftResponse);
   rpc UpdateSession(UpdateSessionRequest) returns (UpdateSessionResponse);
+  rpc CreateSession(CreateSessionRequest) returns (CreateSessionResponse);
+  rpc RecoverCreation(RecoverCreationRequest) returns (RecoverCreationResponse);
+  rpc Submit(SubmitRequest) returns (SubmitResponse);
+  rpc ResolveUnknownSubmit(ResolveUnknownSubmitRequest) returns (ResolveUnknownSubmitResponse);
 }
 service ConversationService {
   rpc ListConversation(ListConversationRequest) returns (ListConversationResponse);
@@ -90,6 +94,86 @@ message SessionSummary {
   string history_status = 17;
   string freshness = 18;
   bool attention = 19;
+  bool initial_input_unavailable = 20;
+}
+message WorkspaceOption {
+  string workspace_id = 1;
+  string display_name = 2;
+  bool favorite = 3;
+}
+enum AttemptStatus {
+  ATTEMPT_STATUS_UNSPECIFIED = 0;
+  ATTEMPT_STATUS_PENDING = 1;
+  ATTEMPT_STATUS_UNKNOWN = 2;
+  ATTEMPT_STATUS_ACCEPTED = 3;
+  ATTEMPT_STATUS_REJECTED = 4;
+  ATTEMPT_STATUS_RETIRED = 5;
+  ATTEMPT_STATUS_MANUAL = 6;
+}
+enum AttemptSubstate {
+  ATTEMPT_SUBSTATE_UNSPECIFIED = 0;
+  ATTEMPT_SUBSTATE_NONE = 1;
+  ATTEMPT_SUBSTATE_RETRY_SAME_KEY = 2;
+  ATTEMPT_SUBSTATE_RECOVERY_NEEDED = 3;
+  ATTEMPT_SUBSTATE_NOT_ACCEPTED_RETRYABLE = 4;
+}
+enum CreationRecoveryAction {
+  CREATION_RECOVERY_ACTION_UNSPECIFIED = 0;
+  CREATION_RECOVERY_ACTION_CHECK_STATUS = 1;
+  CREATION_RECOVERY_ACTION_RETRY_SAME_KEY = 2;
+  CREATION_RECOVERY_ACTION_DISCARD_REFUSED = 3;
+}
+enum SubmitRecoveryAction {
+  SUBMIT_RECOVERY_ACTION_UNSPECIFIED = 0;
+  SUBMIT_RECOVERY_ACTION_CHECK_STATUS = 1;
+  SUBMIT_RECOVERY_ACTION_REPLAY_EXACT = 2;
+  SUBMIT_RECOVERY_ACTION_DISMISS_REFUSED = 3;
+}
+message DraftAttachment {
+  string attachment_id = 1;
+  string media_type = 2;
+  uint64 byte_length = 3;
+  string sha256 = 4;
+  string detail = 5;
+}
+message CreationAttemptSummary {
+  string client_attempt_id = 1;
+  string attempt_id = 2;
+  string workspace_id = 3;
+  string session_id = 4;
+  string name = 5;
+  SessionMode mode = 6;
+  string model = 7;
+  string effort = 8;
+  AttemptStatus status = 9;
+  AttemptSubstate substate = 10;
+  bool retry_allowed = 11;
+  bool discard_allowed = 12;
+  string refusal_code = 13;
+  string refusal_action = 14;
+  string initial_prompt = 15;
+  google.protobuf.Timestamp updated_at = 16;
+  bool initial_input_unavailable = 17;
+  string holder_run_id = 18;
+  string holder_profile = 19;
+}
+message SubmitAttemptSummary {
+  string attempt_id = 1;
+  string client_attempt_id = 2;
+  string session_id = 3;
+  uint64 consumed_draft_revision = 4;
+  AttemptStatus status = 5;
+  AttemptSubstate substate = 6;
+  bool locked = 7;
+  bool replay_allowed = 8;
+  bool dismiss_allowed = 9;
+  string refusal_code = 10;
+  string refusal_action = 11;
+  string accepted_turn_id = 12;
+  repeated DraftAttachment attachments = 13;
+  google.protobuf.Timestamp updated_at = 14;
+  string holder_run_id = 15;
+  string holder_profile = 16;
 }
 message ListSessionsRequest {
   string before_session_id = 1;
@@ -98,14 +182,17 @@ message ListSessionsRequest {
 message ListSessionsResponse {
   repeated SessionSummary sessions = 1;
   string next_before_session_id = 2;
+  repeated WorkspaceOption workspaces = 3;
+  repeated CreationAttemptSummary open_creations = 4;
 }
 message GetSessionRequest { string session_id = 1; }
 message GetSessionResponse {
   SessionSummary session = 1;
   repeated InteractionCard cards = 2;
-  // This additive read slice has no mounted mutation handlers.
   bool send_eligible = 3;
   repeated SafeActivity activity = 4;
+  SubmitAttemptSummary open_submit = 5;
+  repeated SubmitAttemptSummary submit_attempts = 6;
 }
 message SafeActivity {
   string cursor = 1;
@@ -124,16 +211,65 @@ message GetDraftRequest {
 message GetDraftResponse {
   string content = 1;
   uint64 revision = 2;
+  repeated DraftAttachment attachments = 3;
 }
 message SaveDraftRequest {
   string session_id = 1;
   uint64 expected_revision = 2;
   string content = 3;
+  repeated string attachment_ids = 4;
+  bool replace_attachments = 5;
 }
 message SaveDraftResponse {
   string content = 1;
   uint64 revision = 2;
   bool conflict = 3;
+  repeated DraftAttachment attachments = 4;
+}
+message CreateSessionRequest {
+  string workspace_id = 1;
+  string name = 2;
+  SessionMode mode = 3;
+  string model = 4;
+  string effort = 5;
+  string initial_prompt = 6;
+  string client_attempt_id = 7;
+}
+message CreateSessionResponse {
+  SessionSummary session = 1;
+  CreationAttemptSummary creation = 2;
+  GetDraftResponse draft = 3;
+  SubmitAttemptSummary initial_submit = 4;
+}
+message RecoverCreationRequest {
+  string client_attempt_id = 1;
+  CreationRecoveryAction action = 2;
+}
+message RecoverCreationResponse {
+  SessionSummary session = 1;
+  CreationAttemptSummary creation = 2;
+  GetDraftResponse draft = 3;
+}
+message SubmitRequest {
+  string session_id = 1;
+  uint64 consumed_draft_revision = 2;
+  string client_attempt_id = 3;
+  string effort = 4;
+}
+message SubmitResponse {
+  SubmitAttemptSummary attempt = 1;
+  GetDraftResponse draft = 2;
+  SessionSummary session = 3;
+}
+message ResolveUnknownSubmitRequest {
+  string session_id = 1;
+  string attempt_id = 2;
+  SubmitRecoveryAction action = 3;
+}
+message ResolveUnknownSubmitResponse {
+  SubmitAttemptSummary attempt = 1;
+  GetDraftResponse draft = 2;
+  SessionSummary session = 3;
 }
 message UpdateSessionRequest {
   string session_id = 1;

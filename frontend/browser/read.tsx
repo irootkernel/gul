@@ -1,6 +1,6 @@
 import {create} from "@bufbuild/protobuf";
 import {createRoot} from "react-dom/client";
-import {ConversationKind, FocusResponseSchema, GetDraftResponseSchema, GetSessionResponseSchema, Health, ListConversationResponseSchema, ListSessionsResponseSchema, ReadOriginalResponseSchema, SaveDraftResponseSchema, SessionMode, SessionState, SessionSummarySchema, UpdateSessionResponseSchema, WatchResponseSchema, DeltaKind} from "../../api/generated/ts/gul/v2/gul_pb";
+import {AttemptStatus, AttemptSubstate, CreationRecoveryAction, CreationAttemptSummarySchema, CreateSessionResponseSchema, RecoverCreationResponseSchema, SubmitRecoveryAction, SubmitAttemptSummarySchema, SubmitResponseSchema, ResolveUnknownSubmitResponseSchema, type CreationAttemptSummary, type SubmitAttemptSummary, ConversationKind, FocusResponseSchema, GetDraftResponseSchema, GetSessionResponseSchema, Health, ListConversationResponseSchema, ListSessionsResponseSchema, ReadOriginalResponseSchema, SaveDraftResponseSchema, SessionMode, SessionState, SessionSummarySchema, UpdateSessionResponseSchema, WatchResponseSchema, DeltaKind} from "../../api/generated/ts/gul/v2/gul_pb";
 import "../src/styles.css";
 import {ReadApp} from "../src/read-app";
 import type {ReadClients} from "../src/read-clients";
@@ -8,6 +8,32 @@ import type {ReadClients} from "../src/read-clients";
 const session = create(SessionSummarySchema, {sessionId: "session-one", workspaceId: "workspace", name: "한글 읽기 세션", mode: SessionMode.UNKNOWN, state: SessionState.NEEDS_ATTENTION, health: Health.READY, preview: "대화와 이전 메시지를 확인해 주세요", pendingApprovals: 1});
 let draftContent = "";
 let draftRevision = 0n;
+let createdSession: typeof session | undefined;
+let creation: CreationAttemptSummary | undefined;
+let openSubmit: SubmitAttemptSummary | undefined;
+let creationUnknown = new URLSearchParams(location.search).has("creation-unknown");
+let acceptOriginal = false;
+let transportLoss = new URLSearchParams(location.search).has("submit-transport-loss");
+const submits = new Map<string, SubmitAttemptSummary>();
+const writes = {createCalls: 0, submitCalls: 0, submitFields: [] as string[], recoveredSends: 0};
+Object.assign(window, {fixtureWrites: writes});
+window.addEventListener("fixture-accept-submit", () => {acceptOriginal = true;});
+function acceptSubmit(attempt: SubmitAttemptSummary) {
+  attempt.status = AttemptStatus.ACCEPTED; attempt.locked = false; attempt.replayAllowed = false;
+  if (draftRevision === attempt.consumedDraftRevision) {draftContent = ""; draftRevision++;}
+  openSubmit = undefined;
+}
+function bindCreation() {
+  createdSession = create(SessionSummarySchema, {sessionId: "session-created", workspaceId: "workspace", name: creation!.name, mode: creation!.mode, state: SessionState.IDLE, health: Health.READY, effectiveAccess: creation!.mode === SessionMode.CAN_EDIT ? "write" : "read", stateRevision: 1n});
+  creation!.status = AttemptStatus.ACCEPTED; creation!.sessionId = createdSession.sessionId;
+  if (new URLSearchParams(location.search).has("legacy-manual")) {
+    openSubmit = create(SubmitAttemptSummarySchema, {attemptId: "legacy-manual", clientAttemptId: "legacy-manual", status: AttemptStatus.MANUAL, substate: AttemptSubstate.NONE, dismissAllowed: true});
+    submits.set(openSubmit.attemptId, openSubmit); createdSession.manualResolution = true;
+  }
+  if (new URLSearchParams(location.search).has("missing-initial")) {
+    creation!.initialInputUnavailable = true; createdSession.initialInputUnavailable = true;
+  } else if (creation!.initialPrompt && draftRevision === 0n) {draftContent = creation!.initialPrompt; draftRevision = 1n;}
+}
 const messages = Array.from({length: 150}, (_, index) => ({cursor: String(index + 1), turnId: `turn-${index}`, kind: index % 2 ? ConversationKind.ASSISTANT : ConversationKind.USER, text: index === 149 ? '# 검증된 답변\n\n<script>window.readPwned=1</script>\n\n[unsafe](javascript:alert(1))\n\n```js\nconst answer = 42;\n```' : `메시지 ${index + 1}\n한글 대화입니다.\n스크롤 위치를 보존합니다.`, occurredAt: {seconds: BigInt(index + 1)}}));
 let activities: {cursor: string; turnId: string; kind: string; safeCommand: string[]; exitStatus?: number; occurredAt: {seconds: bigint}}[] = [];
 let sequence = 0n;
@@ -44,10 +70,59 @@ window.addEventListener("fixture-clear-activities", () => {
   activities = [];
   nextKind = DeltaKind.ACTIVITY; sequence++; emit?.();
 });
+window.addEventListener("fixture-recovery-needed", () => {
+  if (openSubmit) {openSubmit.substate = AttemptSubstate.RECOVERY_NEEDED; openSubmit.refusalAction = "REQUIRED_CLIENT_ACTION_RESTORE_STATE"; openSubmit.replayAllowed = false;}
+});
+window.addEventListener("fixture-refuse-submit", () => {
+  if (openSubmit) {openSubmit.status = AttemptStatus.REJECTED; openSubmit.substate = AttemptSubstate.NONE; openSubmit.locked = false; openSubmit.replayAllowed = false; openSubmit.dismissAllowed = true; openSubmit.refusalCode = "WRITER_BUSY"; openSubmit.holderRunId = "busy-run"; openSubmit.holderProfile = "public-profile";}
+});
+window.addEventListener("fixture-draft-conflict", () => {draftContent = "다른 화면의 초안"; draftRevision++;});
 const clients: ReadClients = {
   sessions: {
-    async listSessions() {return create(ListSessionsResponseSchema, {sessions: [session]});},
-    async getSession() {return create(GetSessionResponseSchema, {session, activity: activities, cards: [{interactionId: "approval", kind: "command", protectedInput: false}]});},
+    async listSessions() {return create(ListSessionsResponseSchema, {sessions: createdSession ? [createdSession] : new URLSearchParams(location.search).has("empty") ? [] : [session], workspaces: [{workspaceId: "workspace", displayName: "검증 작업 폴더"}], openCreations: creation && creation.status !== AttemptStatus.ACCEPTED ? [creation] : []});},
+    async getSession(request) {
+      if (request.sessionId === "session-created" && createdSession) return create(GetSessionResponseSchema, {session: createdSession, sendEligible: !openSubmit?.locked && !createdSession.manualResolution, ...(openSubmit ? {openSubmit} : {}), submitAttempts: [...submits.values()]});
+      return create(GetSessionResponseSchema, {session, activity: activities, cards: [{interactionId: "approval", kind: "command", protectedInput: false}]});
+    },
+    async createSession(request) {
+      if (!request.clientAttemptId || request.workspaceId !== "workspace" || (request.mode !== SessionMode.CAN_EDIT && request.mode !== SessionMode.READ_ONLY)) throw new Error("invalid creation");
+      if (!creation || creation.clientAttemptId !== request.clientAttemptId) {
+        writes.createCalls++;
+        creation = create(CreationAttemptSummarySchema, {clientAttemptId: request.clientAttemptId, attemptId: "creation-one", workspaceId: request.workspaceId, name: request.name ?? "새 세션", mode: request.mode, initialPrompt: request.initialPrompt ?? "", status: AttemptStatus.UNKNOWN, substate: AttemptSubstate.NONE, retryAllowed: true});
+        if (!creationUnknown) bindCreation();
+      }
+      return create(CreateSessionResponseSchema, {creation, ...(createdSession ? {session: createdSession} : {}), draft: {content: draftContent, revision: draftRevision}});
+    },
+    async recoverCreation(request) {
+      if (!creation || request.clientAttemptId !== creation.clientAttemptId) throw new Error("unknown creation");
+      if (request.action === CreationRecoveryAction.DISCARD_REFUSED) throw new Error("not refused");
+      creationUnknown = false; bindCreation();
+      return create(RecoverCreationResponseSchema, {creation, session: createdSession!, draft: {content: draftContent, revision: draftRevision}});
+    },
+    async submit(request) {
+      const clientId = request.clientAttemptId ?? "";
+      let attempt = submits.get(clientId);
+      if (!attempt) {
+        if (request.consumedDraftRevision !== draftRevision || !draftContent.trim() || openSubmit?.locked) throw new Error("conflicting submit");
+        writes.submitCalls++; writes.submitFields = Object.keys(request);
+        attempt = create(SubmitAttemptSummarySchema, {attemptId: "submit-" + writes.submitCalls, clientAttemptId: clientId, sessionId: request.sessionId ?? "", consumedDraftRevision: draftRevision, status: AttemptStatus.UNKNOWN, substate: AttemptSubstate.NONE, locked: true, replayAllowed: true});
+        submits.set(clientId, attempt); openSubmit = attempt;
+        if (transportLoss) {
+          transportLoss = false; nextKind = DeltaKind.ATTEMPT; sequence++; emit?.();
+          throw new Error("response lost after durable admission");
+        }
+      }
+      return create(SubmitResponseSchema, {attempt, draft: {content: draftContent, revision: draftRevision}, session: createdSession!});
+    },
+    async resolveUnknownSubmit(request) {
+      const attempt = [...submits.values()].find(a => a.attemptId === request.attemptId);
+      if (!attempt) throw new Error("unknown submit");
+      if (attempt.status === AttemptStatus.MANUAL && request.action === SubmitRecoveryAction.DISMISS_REFUSED) {
+        attempt.status = AttemptStatus.RETIRED; attempt.dismissAllowed = false;
+        openSubmit = undefined; createdSession!.manualResolution = false;
+      } else if (acceptOriginal) acceptSubmit(attempt);
+      return create(ResolveUnknownSubmitResponseSchema, {attempt, draft: {content: draftContent, revision: draftRevision}, session: createdSession!});
+    },
     async getDraft() {return create(GetDraftResponseSchema, {content: draftContent, revision: draftRevision});},
     async saveDraft(request) {
       if ((request.expectedRevision ?? 0n) !== draftRevision) return create(SaveDraftResponseSchema, {content: draftContent, revision: draftRevision, conflict: true});
@@ -72,7 +147,7 @@ const clients: ReadClients = {
       while (!options?.signal?.aborted) {
         await new Promise<void>(resolve => {emit = resolve; options?.signal?.addEventListener("abort", () => resolve(), {once: true});});
         if (options?.signal?.aborted) break;
-        yield create(WatchResponseSchema, {kind: nextKind, sequence, entityVersion: sequence, sessionId: "session-one"});
+        yield create(WatchResponseSchema, {kind: nextKind, sequence, entityVersion: sequence, sessionId: createdSession?.sessionId ?? "session-one"});
       }
     },
   },

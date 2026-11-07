@@ -63,6 +63,17 @@ const (
 	// SessionServiceUpdateSessionProcedure is the fully-qualified name of the SessionService's
 	// UpdateSession RPC.
 	SessionServiceUpdateSessionProcedure = "/gul.v2.SessionService/UpdateSession"
+	// SessionServiceCreateSessionProcedure is the fully-qualified name of the SessionService's
+	// CreateSession RPC.
+	SessionServiceCreateSessionProcedure = "/gul.v2.SessionService/CreateSession"
+	// SessionServiceRecoverCreationProcedure is the fully-qualified name of the SessionService's
+	// RecoverCreation RPC.
+	SessionServiceRecoverCreationProcedure = "/gul.v2.SessionService/RecoverCreation"
+	// SessionServiceSubmitProcedure is the fully-qualified name of the SessionService's Submit RPC.
+	SessionServiceSubmitProcedure = "/gul.v2.SessionService/Submit"
+	// SessionServiceResolveUnknownSubmitProcedure is the fully-qualified name of the SessionService's
+	// ResolveUnknownSubmit RPC.
+	SessionServiceResolveUnknownSubmitProcedure = "/gul.v2.SessionService/ResolveUnknownSubmit"
 	// ConversationServiceListConversationProcedure is the fully-qualified name of the
 	// ConversationService's ListConversation RPC.
 	ConversationServiceListConversationProcedure = "/gul.v2.ConversationService/ListConversation"
@@ -230,6 +241,10 @@ type SessionServiceClient interface {
 	GetDraft(context.Context, *connect.Request[v2.GetDraftRequest]) (*connect.Response[v2.GetDraftResponse], error)
 	SaveDraft(context.Context, *connect.Request[v2.SaveDraftRequest]) (*connect.Response[v2.SaveDraftResponse], error)
 	UpdateSession(context.Context, *connect.Request[v2.UpdateSessionRequest]) (*connect.Response[v2.UpdateSessionResponse], error)
+	CreateSession(context.Context, *connect.Request[v2.CreateSessionRequest]) (*connect.Response[v2.CreateSessionResponse], error)
+	RecoverCreation(context.Context, *connect.Request[v2.RecoverCreationRequest]) (*connect.Response[v2.RecoverCreationResponse], error)
+	Submit(context.Context, *connect.Request[v2.SubmitRequest]) (*connect.Response[v2.SubmitResponse], error)
+	ResolveUnknownSubmit(context.Context, *connect.Request[v2.ResolveUnknownSubmitRequest]) (*connect.Response[v2.ResolveUnknownSubmitResponse], error)
 }
 
 // NewSessionServiceClient constructs a client for the gul.v2.SessionService service. By default, it
@@ -273,16 +288,44 @@ func NewSessionServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(sessionServiceMethods.ByName("UpdateSession")),
 			connect.WithClientOptions(opts...),
 		),
+		createSession: connect.NewClient[v2.CreateSessionRequest, v2.CreateSessionResponse](
+			httpClient,
+			baseURL+SessionServiceCreateSessionProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("CreateSession")),
+			connect.WithClientOptions(opts...),
+		),
+		recoverCreation: connect.NewClient[v2.RecoverCreationRequest, v2.RecoverCreationResponse](
+			httpClient,
+			baseURL+SessionServiceRecoverCreationProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("RecoverCreation")),
+			connect.WithClientOptions(opts...),
+		),
+		submit: connect.NewClient[v2.SubmitRequest, v2.SubmitResponse](
+			httpClient,
+			baseURL+SessionServiceSubmitProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("Submit")),
+			connect.WithClientOptions(opts...),
+		),
+		resolveUnknownSubmit: connect.NewClient[v2.ResolveUnknownSubmitRequest, v2.ResolveUnknownSubmitResponse](
+			httpClient,
+			baseURL+SessionServiceResolveUnknownSubmitProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("ResolveUnknownSubmit")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // sessionServiceClient implements SessionServiceClient.
 type sessionServiceClient struct {
-	listSessions  *connect.Client[v2.ListSessionsRequest, v2.ListSessionsResponse]
-	getSession    *connect.Client[v2.GetSessionRequest, v2.GetSessionResponse]
-	getDraft      *connect.Client[v2.GetDraftRequest, v2.GetDraftResponse]
-	saveDraft     *connect.Client[v2.SaveDraftRequest, v2.SaveDraftResponse]
-	updateSession *connect.Client[v2.UpdateSessionRequest, v2.UpdateSessionResponse]
+	listSessions         *connect.Client[v2.ListSessionsRequest, v2.ListSessionsResponse]
+	getSession           *connect.Client[v2.GetSessionRequest, v2.GetSessionResponse]
+	getDraft             *connect.Client[v2.GetDraftRequest, v2.GetDraftResponse]
+	saveDraft            *connect.Client[v2.SaveDraftRequest, v2.SaveDraftResponse]
+	updateSession        *connect.Client[v2.UpdateSessionRequest, v2.UpdateSessionResponse]
+	createSession        *connect.Client[v2.CreateSessionRequest, v2.CreateSessionResponse]
+	recoverCreation      *connect.Client[v2.RecoverCreationRequest, v2.RecoverCreationResponse]
+	submit               *connect.Client[v2.SubmitRequest, v2.SubmitResponse]
+	resolveUnknownSubmit *connect.Client[v2.ResolveUnknownSubmitRequest, v2.ResolveUnknownSubmitResponse]
 }
 
 // ListSessions calls gul.v2.SessionService.ListSessions.
@@ -310,6 +353,26 @@ func (c *sessionServiceClient) UpdateSession(ctx context.Context, req *connect.R
 	return c.updateSession.CallUnary(ctx, req)
 }
 
+// CreateSession calls gul.v2.SessionService.CreateSession.
+func (c *sessionServiceClient) CreateSession(ctx context.Context, req *connect.Request[v2.CreateSessionRequest]) (*connect.Response[v2.CreateSessionResponse], error) {
+	return c.createSession.CallUnary(ctx, req)
+}
+
+// RecoverCreation calls gul.v2.SessionService.RecoverCreation.
+func (c *sessionServiceClient) RecoverCreation(ctx context.Context, req *connect.Request[v2.RecoverCreationRequest]) (*connect.Response[v2.RecoverCreationResponse], error) {
+	return c.recoverCreation.CallUnary(ctx, req)
+}
+
+// Submit calls gul.v2.SessionService.Submit.
+func (c *sessionServiceClient) Submit(ctx context.Context, req *connect.Request[v2.SubmitRequest]) (*connect.Response[v2.SubmitResponse], error) {
+	return c.submit.CallUnary(ctx, req)
+}
+
+// ResolveUnknownSubmit calls gul.v2.SessionService.ResolveUnknownSubmit.
+func (c *sessionServiceClient) ResolveUnknownSubmit(ctx context.Context, req *connect.Request[v2.ResolveUnknownSubmitRequest]) (*connect.Response[v2.ResolveUnknownSubmitResponse], error) {
+	return c.resolveUnknownSubmit.CallUnary(ctx, req)
+}
+
 // SessionServiceHandler is an implementation of the gul.v2.SessionService service.
 type SessionServiceHandler interface {
 	ListSessions(context.Context, *connect.Request[v2.ListSessionsRequest]) (*connect.Response[v2.ListSessionsResponse], error)
@@ -317,6 +380,10 @@ type SessionServiceHandler interface {
 	GetDraft(context.Context, *connect.Request[v2.GetDraftRequest]) (*connect.Response[v2.GetDraftResponse], error)
 	SaveDraft(context.Context, *connect.Request[v2.SaveDraftRequest]) (*connect.Response[v2.SaveDraftResponse], error)
 	UpdateSession(context.Context, *connect.Request[v2.UpdateSessionRequest]) (*connect.Response[v2.UpdateSessionResponse], error)
+	CreateSession(context.Context, *connect.Request[v2.CreateSessionRequest]) (*connect.Response[v2.CreateSessionResponse], error)
+	RecoverCreation(context.Context, *connect.Request[v2.RecoverCreationRequest]) (*connect.Response[v2.RecoverCreationResponse], error)
+	Submit(context.Context, *connect.Request[v2.SubmitRequest]) (*connect.Response[v2.SubmitResponse], error)
+	ResolveUnknownSubmit(context.Context, *connect.Request[v2.ResolveUnknownSubmitRequest]) (*connect.Response[v2.ResolveUnknownSubmitResponse], error)
 }
 
 // NewSessionServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -356,6 +423,30 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 		connect.WithSchema(sessionServiceMethods.ByName("UpdateSession")),
 		connect.WithHandlerOptions(opts...),
 	)
+	sessionServiceCreateSessionHandler := connect.NewUnaryHandler(
+		SessionServiceCreateSessionProcedure,
+		svc.CreateSession,
+		connect.WithSchema(sessionServiceMethods.ByName("CreateSession")),
+		connect.WithHandlerOptions(opts...),
+	)
+	sessionServiceRecoverCreationHandler := connect.NewUnaryHandler(
+		SessionServiceRecoverCreationProcedure,
+		svc.RecoverCreation,
+		connect.WithSchema(sessionServiceMethods.ByName("RecoverCreation")),
+		connect.WithHandlerOptions(opts...),
+	)
+	sessionServiceSubmitHandler := connect.NewUnaryHandler(
+		SessionServiceSubmitProcedure,
+		svc.Submit,
+		connect.WithSchema(sessionServiceMethods.ByName("Submit")),
+		connect.WithHandlerOptions(opts...),
+	)
+	sessionServiceResolveUnknownSubmitHandler := connect.NewUnaryHandler(
+		SessionServiceResolveUnknownSubmitProcedure,
+		svc.ResolveUnknownSubmit,
+		connect.WithSchema(sessionServiceMethods.ByName("ResolveUnknownSubmit")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/gul.v2.SessionService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case SessionServiceListSessionsProcedure:
@@ -368,6 +459,14 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 			sessionServiceSaveDraftHandler.ServeHTTP(w, r)
 		case SessionServiceUpdateSessionProcedure:
 			sessionServiceUpdateSessionHandler.ServeHTTP(w, r)
+		case SessionServiceCreateSessionProcedure:
+			sessionServiceCreateSessionHandler.ServeHTTP(w, r)
+		case SessionServiceRecoverCreationProcedure:
+			sessionServiceRecoverCreationHandler.ServeHTTP(w, r)
+		case SessionServiceSubmitProcedure:
+			sessionServiceSubmitHandler.ServeHTTP(w, r)
+		case SessionServiceResolveUnknownSubmitProcedure:
+			sessionServiceResolveUnknownSubmitHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -395,6 +494,22 @@ func (UnimplementedSessionServiceHandler) SaveDraft(context.Context, *connect.Re
 
 func (UnimplementedSessionServiceHandler) UpdateSession(context.Context, *connect.Request[v2.UpdateSessionRequest]) (*connect.Response[v2.UpdateSessionResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.SessionService.UpdateSession is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) CreateSession(context.Context, *connect.Request[v2.CreateSessionRequest]) (*connect.Response[v2.CreateSessionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.SessionService.CreateSession is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) RecoverCreation(context.Context, *connect.Request[v2.RecoverCreationRequest]) (*connect.Response[v2.RecoverCreationResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.SessionService.RecoverCreation is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) Submit(context.Context, *connect.Request[v2.SubmitRequest]) (*connect.Response[v2.SubmitResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.SessionService.Submit is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) ResolveUnknownSubmit(context.Context, *connect.Request[v2.ResolveUnknownSubmitRequest]) (*connect.Response[v2.ResolveUnknownSubmitResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.SessionService.ResolveUnknownSubmit is not implemented"))
 }
 
 // ConversationServiceClient is a client for the gul.v2.ConversationService service.

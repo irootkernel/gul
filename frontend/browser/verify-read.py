@@ -13,14 +13,7 @@ SESSION = "gt4-" + uuid.uuid4().hex[:6]
 
 
 def temporary_root():
-    volume = pathlib.Path("/Volumes/RootKernel")
-    mounted = " on /Volumes/RootKernel (" in subprocess.check_output(["/sbin/mount"], text=True)
-    if mounted and os.access(volume, os.W_OK):
-        root = volume / "tmp"
-        root.mkdir(exist_ok=True)
-        return root
-    return pathlib.Path(tempfile.gettempdir())
-
+    return pathlib.Path("/tmp").resolve()
 
 def cli(directory, *args):
     result = subprocess.run(["playwright-cli", f"-s={SESSION}", *args], cwd=directory, env={**os.environ, "TMPDIR": directory}, text=True, capture_output=True)

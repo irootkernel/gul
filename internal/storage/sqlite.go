@@ -17,7 +17,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const schemaVersion = 14
+const schemaVersion = 15
 
 var ErrSchemaDrift = errors.New("Gul SQLite schema drift")
 
@@ -67,6 +67,10 @@ outcome_status='outcome_unknown',code='OUTCOME_UNKNOWN',next_action='RECONCILE_R
 		return nil, err
 	}
 	if _, err := writer.ExecContext(ctx, "UPDATE interrupt_attempt_details SET dispatch_finished=1 WHERE dispatch_finished=0"); err != nil {
+		writer.Close()
+		return nil, err
+	}
+	if err := recoverInterruptedV2Writes(ctx, writer); err != nil {
 		writer.Close()
 		return nil, err
 	}
@@ -220,6 +224,13 @@ func applyMigration(ctx context.Context, db *sql.DB, next int) error {
 			}
 		}
 	}
+	if next == 15 {
+		for _, statement := range v2WriteMigrationData {
+			if _, err = conn.ExecContext(ctx, statement); err != nil {
+				return err
+			}
+		}
+	}
 	if _, err = conn.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", next)); err != nil {
 		return err
 	}
@@ -283,6 +294,8 @@ func migrationStatements(version int) []string {
 		return engineStatements
 	case 14:
 		return foundationStatements
+	case 15:
+		return v2WriteStatements
 	default:
 		return nil
 	}
