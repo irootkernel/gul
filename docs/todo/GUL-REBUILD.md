@@ -8,7 +8,7 @@
 | Alignment | Approved by Master on 2026-10-10 for Dolgorae v0.1.4 / Gul v0.1.0; E15 execution resumed on 2026-10-12 under the approved contract/foundation plan |
 | Planning corrections | Approved by Master on 2026-10-10; draft-version ownership, foreground allocation, rendezvous order, append-only migrations, local query cost and final real-account acceptance are Required State |
 | Contract | E17-T1 selects corrected H1 at 0927cbf87b0a3ba37c8509016c99f14c3f9f3c29; original H1/H2 and Gate A remain historical. TASK-092 Gate A delta and the matching fixed H3 are confirmed; Section 0.3 binds the selected inputs. Actual Gul runtime qualification remains pending |
-| Active task | None; E15 and E17 remain Completed. E16 and T1..T16 remain Planned; Section 0.3 prepares next-session Epic Squad execution against received H3 |
+| Active task | None; E15 and E17 remain Completed. E16 is In Progress, T1..T3 are Completed, and T4..T16 remain Planned. Section 0.3 owns execution against received H3 |
 
 At diagnosis, every first-release Epic except E9 was marked Completed. Master
 then approved moving E9 qualification into E15; E9 is now Retired. Hands-on
@@ -53,7 +53,13 @@ Master at final closeout. Current authorities remain until then.
 
 Tags, app installation, Tailscale Serve changes, use of the real Dolgorae
 gateway and the live-installation cutover each still need Master's explicit
-approval at the time they happen. Live-data backup and restoration also
+approval at the time they happen. On 2026-11-08, Master approved the prepared
+T3 accountless native Gate B and delegated its harness corrections and retries
+to CO within the same isolation, effects and cleanup. CO records and checks each
+attempt's concrete packet; unknown accepted operations are recovered, and
+unsettled owned cleanup blocks another attempt. This bounded T3 delegation does
+not authorize paid providers, personal live state, installation, trust/Tailscale
+changes, account/VM creation, publication or H4 delivery. Live-data backup and restoration also
 retain the approval boundary below.
 
 Protect the live installation:
@@ -276,7 +282,10 @@ EPIC-022 Planned. Its TASK-092 Gate A addendum accepts Gul
 The H3 handoff's older whole-Epic-pending state is historical; its fixed artifact
 is unchanged by the later lifecycle closeout.
 
-| Input | Fixed selection |
+The following table records the original H3 selection, superseded for current
+T3 execution by the TASK-093 selection below.
+
+| Input | Original H3 selection |
 | --- | --- |
 | H3 handoff bytes | SHA-256 `a5e7f87e16b83aaa9277418064ef8726313d7073d431c934eb6632e3eca8d7ba` |
 | Product source | Dolgorae `465ec4e40276334607f1c1b7489f3a426638b491` |
@@ -298,6 +307,81 @@ retains its actual build-time tree, with no rebuild at the completion commit.
 Do not rebuild H3, select a PATH substitute, repin H1 or treat the current
 producer checkout as the selected artifact. Changed inputs require explicit
 impact assessment and affected requalification.
+
+#### Historical TASK-093 replacement
+
+Master selected a corrected H3 on 2026-11-08 for continued E16-T3 execution.
+This selection supersedes only the current H3 identity in the original
+`squad-brief:whole` clause. The original clause, table, artifacts and failed
+attempts remain historical evidence. The released provider pin and adopted H1
+are unchanged.
+
+| Input | Current selection |
+| --- | --- |
+| H3 delivery | Sorage Handoff `1252ccb8-6ffe-407e-a7a5-dda24c86602e`, Revision 2; body SHA-256 `0f31b685b9591140cad9d3c6743c9a2359ba09b9760eaca1d70f496c3e3e8535` |
+| Product source | `9c9b9de96624c31b74f77f91d5843c2227c85da5`; final delivery `b7dd4c8e443086e26bb8d76dae6d8713cee30a03` changes roadmap prose only |
+| Runnable artifact | v0.1.4, aarch64-apple-darwin, mode 0500; SHA-256 `e4a760cbb0bddd198a00ef8541b651a985b0b8c1c615c357c841847ce278c061` |
+| Distribution archive | SHA-256 `7e01734fa9ee93fe501b0b96e8a544acbe82123e056f2321e12b17c15abb5e94`; 83 members |
+| Package inventory | 82 content files; SHA-256 `794885d1cd2bda8b7e6436b103b209ee7c8cdf2fe33a44c04e2a84bc7dac0f69` over compact UTF-8 JSON with sorted object keys and no final newline; separate from the original skill inventory |
+| Skill closure | Package admission record SHA-256 `20008885e4ac5b688d767a343139f9a1734f89ba81d83c4a92ceea5dc1a670e4`; exact skill contents are bound by package manifest SHA-256 `8402b66f135657343dffc1583ab80063e265d50c6dc167df54d8f028d45d79e8` |
+| H1 | Unchanged source, delivered lock and archive from the original table; public-v2 descriptor SHA-256 `89610f4d3434bed95626ee7d495e0c3a8712f7354d3e385598e121a485e0e8f8` |
+| Provider checked lock | `55bd409f67c37ea68f046ff1e0ffc04c893cb08ea95b7df9ca237f1d974d65f0`; a separate domain from the unchanged delivered H1 lock |
+| Codex, Claude, Podway, Aquarium | Versions, source and binary/companion/archive pins unchanged from the original table |
+
+The replacement advertises and registers both required public-v2 Observation
+methods. Its frozen endpoint and captured-page checks satisfy the reported
+producer availability gap. They do not establish actual Gul Gate B or producer
+overall acceptance. The read-only provisioning capture helper is linked to the
+replacement's exact qualified library; fresh private Profile and provisioning
+inputs replaced the retired attempts' inputs. This selection and its failed
+attempts remain historical; the TASK-094 table below owns the current selection.
+Master's same-scope execution and correction delegation continues. Actual Gul
+Gate B, affected result reconciliation and member acceptance remain due.
+
+#### Current TASK-094 replacement
+
+On 2026-11-09, Master directed continued execution after verification of the
+TASK-094 correction reply. This supersedes only the current H3 image selection;
+the published provider pin, adopted H1 and pinned native executable pair remain
+unchanged. The TASK-093 input and native failures retain their original identity.
+
+| Input | Current selection |
+| --- | --- |
+| H3 delivery | Dolgorae recipient comment on Sorage Handoff `75c79481-498f-4f65-9418-33cf82e60c2f`, target Revision 1, observed Row Version 2 |
+| Product source/tree | `c64e614906184f19681181c0fe3824030b008bee` / `8f3e9d0885fc7913c7b359e12d862f489bd01e5f` |
+| Runnable artifact | v0.1.4, ordinary aarch64-apple-darwin; SHA-256 `2874da9c6e1125554742bbd16c84f42ae9c2e031e21dbca5959d4020c9e57044` |
+| Distribution archive | SHA-256 `f117a15c79c9961f0621cd791dd2c804b121d53ddd13d67ef3cbebb145cbeb14` |
+| Qualified handoff manifest | SHA-256 `fcfc1a4b6f14ad172230abc7d1637df52835cc40292145a8542da35b93653958` |
+| H1 and native inputs | Delivered H1 source/lock/archive, public-v2 descriptor, Codex 0.164.0 and companion pins unchanged from the preceding selections |
+
+CO compared 615 compiled inputs and 22 accepted files with the committed source,
+and verified the image, archive, manifest and its 12 evidence references. The
+producer's original native and consumer records cover sequential WRITE, typed
+permission/MCP interaction, background refusal, schema-4 Close/Recover, writer
+release, original identity and gateway replacement. They qualify the producer
+scope; actual Gul Gate B remains a separate consumer obligation. Intermediate
+producer records retain their original pending statements and are interpreted
+with the final native and full-gate receipts.
+
+CO adopts the replacement's retained-Close cleanup authority from
+Dolgorae `docs/specs/dolgorae-v014-close-recovery.md` at source commit
+`c64e614906184f19681181c0fe3824030b008bee`, file SHA-256
+`906dca5da49262c39ed31c86c301e6812369c4aa6609e647ab9543cbf0376355`.
+It supplements the unchanged H1 wire pin: a generation-3/4 Primary Close becomes
+terminal only after exact owned-generation absence and original Profile
+membership retirement are proved. A fresh authenticated original-close-correlated
+terminal modern aggregate, Closed root, empty work counters, no recovery and released
+Writer therefore proves settlement even when the live post-close background
+census is UNVERIFIED. That value is preserved; it is never relabelled as verified
+absence. ACTIVE, unspecified/unknown background, nonterminal aggregate, pending
+work, recovery and retained Writer still block terminal confirmation.
+
+Current pins are owned by `internal/gateway/development_candidate.go`,
+`test/native/live.py` and `test/native/README.md`, with this table as their
+selection authority. The read-only provisioning helper must bind the replacement
+library and fresh private inputs. Master continued the same bounded correction,
+execution and cleanup grant. No old fixture is reused and no old failure is
+converted into a replacement pass.
 
 #### Configuration and evidence applicability
 
@@ -464,6 +548,172 @@ the corrected contribution and current applicability. The Coordinator resolved
 the remaining procedural records and exact composition with no mandatory gap.
 This completion does not close E16 or Phase 4 or establish native H3
 qualification; T3 owns the next fixture/native slice.
+
+#### E16-T3 candidate checkpoint
+
+T3 is In Progress and has no member acceptance or commit. Its explicit v2
+fixture uses the actual protected host/core/SQLite and checked React bundle,
+with controls confined to a separate private stdin channel. The separate UI
+facade covers the two selected browser sizes and a real five-minute,
+ten-session, three-authenticated-browser workload. Legacy v1 fixtures remain.
+
+The real-engine saturated-pool regression exposed and corrected unstable
+selection between actor refresh and stream acquisition. Bounded pending
+reservations preserve admission without increasing the six-stream cap.
+Repeated direct actor reads measure SQL queries and returned rows/values
+with ten active and 500 closed sessions; physical disk I/O is not inferred.
+
+The current Close entry captures explicit stop-and-close consent on switch-on,
+opens one confirmation, and dispatches only on final confirmation. It retains
+cancellation/reset and changed-context invalidation. The first M1 Independent
+Review requested harness corrections; the corrected candidate and its actual
+native evidence still need final reconciliation. Native Gate B, result
+assessments and Task acceptance remain due.
+Master approved current-account execution with private per-run state on
+2026-11-08, superseding the Coordinator's earlier separate-account prerequisite.
+Driver/Dolgorae HOME and CODEX_HOME stay private; fixed-H3 native account HOME
+and platform TMPDIR are disclosed and must be captured at native execution.
+Unsafe inputs fail before start. No bypass flag or native sandbox weakening is admitted. A VM remains
+the fallback if state cannot remain bounded. Master subsequently approved the
+prepared Gate B and delegated same-scope harness corrections and retries; every
+attempt still has a concrete packet and mandatory owned settlement.
+
+The early attempts reached Gul startup/authentication but no native session.
+The consumer's initial v2 request context is corrected from protocol 0 to 2.
+The selected fixed H3 still omits both public-v2 Observation methods required
+by the current Gul slice. Direct non-allocating public-v2 calls to both returned
+Unimplemented, and the independent EE confirmed the producer availability gap.
+This blocked the original attempts; VM provisioning does not resolve that
+protocol availability gap. Master subsequently selected the corrected TASK-093
+H3 above. Its adoption resumes affected checks and actual Gul Gate B; the old
+image's failure remains unchanged. The final local `make test` passed with exit 0
+and degraded log extraction. Unchanged browser/load evidence is reused. Owned
+older settled runtime roots were removed; older execution images were compressed
+and digest-verified. Current failed cases and their evidence remain preserved. Borrowed inputs and shared platform temporary entries were
+left untouched. Native Gate B and T3 acceptance remain due.
+
+The replacement's actual attempt accepted a session but did not complete its
+first WRITE. Gul now preserves admitted purpose labels and accepted provider
+configuration, and both initial and later v2 capability requests carry protocol
+2. The original session's cleanup remains unresolved: native Close returned
+TRANSPORT_FAILURE with uncertain acceptance, followed by same-Run snapshot
+conflicts. That abandoned isolated case no longer blocks fresh retries: Dolgorae
+explicitly stopped its four processes and CO confirmed PID/group absence. The
+original failed state and carrier remain preserved and are never reused. This
+operator stop proves no normal Close or writer release.
+
+Later native cases accepted a first WRITE and provider final but failed the
+environment parser and then aggregate projection. Gul now stops env parsing at
+the macOS envp terminator, retains its cached provider image across gateway stop,
+and passes the single approved Policy into authenticated Session launch. The
+strict fixture no longer manufactures an aggregate for a plain Caller Run.
+The latest required `make test` passed with exit 0 in 104650 ms; extraction was
+degraded. Unchanged browser/load evidence remains applicable.
+
+The next native creation returned unknown `INTERNAL_ERROR` before any Responses
+request. Public Run listing was empty and writer state was `none`; acceptance
+absence is not inferred. Source review identifies a matching conflict between
+caller-qualified and successor contracts on the same CODEX_HOME. The native
+harness now isolates its disabled Policy observer into a second private Profile
+and CODEX_HOME; focused offline checks pass. Its corrected execution is not yet
+qualified. The selected CLI still rejects the Primary successor Profile key after public
+Run Close. CO withdrew ordinary Profile retirement as an additional Gate B
+prerequisite and selected explicit OS teardown of this isolated test
+infrastructure under the existing delegated cleanup authority. All public Runs
+must be closed and writer authority none before one SIGTERM to the exact
+registered private Primary Profile server; fresh kernel identity, pinned image
+and argv checks precede it, and bounded PID/group absence follows. This is
+recorded separately from normal Profile stop, with durable state preserved and
+unreused. No hidden lifecycle API or signal escalation is used. Native Gate B,
+T3 member acceptance, completion commit and H4 remain due.
+
+Native follow-up exposed a consumer cursor defect: fresh Run head 18 was compared
+with consumed Watch cursor 13, rejecting Submit before persistence. The corrected
+storage guard retains Run revision, active/closed, binding, draft and lock checks
+while treating those cursor coordinates separately. Snapshot-only refreshes
+preserve the consumed cursor atomically; storage/engine race checks and the
+required serial `make test` pass with exit 0 (full-gate extraction degraded).
+Fresh native execution passes first WRITE, final conversation, accepted Policy
+and environment capture. Next Submit now reaches the fixed H3 provider, which
+rejects it with `RUN_BUSY` / `FIX_REQUEST`. The preserved native diagnostic
+locates the refusal at `loaded_root_after_status` / `process_quiescence`:
+`dedicated_scope` proof rejects the pinned Codex code-mode companion's process
+group. Frozen-source tracing also identifies schema-4 Primary Close routing
+through a legacy-only adapter. An earlier admission refusal remains possible
+because the original public detail omits its capability name. That negative is retained, with owned fixture PID/group absence checked five
+times after explicit failed-case termination. A separate direct public-v2 CloseRun on the idle fixed-H3 Run returned definitive
+`CAPABILITY_UNSUPPORTED` with no effect. That native product refusal remains
+unresolved and is not replaced by fixture process termination.
+
+The consumer correction retains explicit provider refresh but maps permanent
+no-effect lifecycle refusals to the existing repair action, without raw provider
+codes crossing the persistence allowlist. Original-key replay retains that
+disposition and the mapped Gul-owned code. An additive v2 rejection field carries
+that existing DomainError to the browser, which suppresses repeat lifecycle
+requests for external repair. Close snapshot commits preserve the current Watch checkpoint and
+history metadata. Confirmation follows the local snapshot commit; a newer actor
+revision leaves the original request pending for a fresh observation, with no
+additional mutation. The reviewed C14 base passes the required serial
+`make test` (degraded extraction) and focused Chromium v2 acceptance. The final
+bounded Interrupt refresh correction passes its actual-call/duplicate and API
+race regressions; unchanged files retain the base evidence. Fixed-H3
+qualification remains due.
+
+The 2026-11-09 TASK-094 continuation corrects the consumer's mutation deadlines,
+protected permission/MCP handling, private grant mapping, root-versus-spawn
+approval scopes and metadata-only Interaction history. That production/fixture
+candidate passed serial `make test` and `make test-ui`, including the five-minute
+load. The latest
+native attempt completed first WRITE, permission approval, protected MCP input,
+explicit next send and final conversation reads. It stopped at a WRITER_BUSY
+refusal that does not permit retry; the exact original public lookup remained
+UNRESOLVED. Its cleanup Close also remains unresolved before a permitted named
+recovery could be dispatched. The supported retry scenario and remaining native
+qualification are open. All failed native attempts retain their original
+outcomes; separate owned-process disposal supplies no logical Close success.
+The later driver correction re-observes transient public operator-read failures
+within the original 120-second Close bound and records their transport codes.
+Fresh public permission remains required for named recovery; denied access
+stops without a recovery call. Focused driver regressions pass, but this
+correction reached first local Closed and the independent restart/draft/event
+checks in native20, whose overall result remains failed. A second Close exposed
+a read-order race; the driver now rechecks Closed before treating a no-action
+view as persistent. A storage transaction guard also prevents a late nonclosed
+authority batch from restoring closing/attention after closed_at is durable,
+while preserving independent history and observed recovery confirmation.
+Focused storage/engine/driver regressions pass. These final corrections still
+need native qualification and the serial gate. Earlier full/UI evidence retains
+only its unchanged scope.
+
+On 2026-11-09, native23 completed the composed Gate B campaign against the fixed
+TASK-094 H3 and pinned actual Codex with scripted loopback Responses/MCP. Normal
+first-Session Close preceded fault arming. The separate Submit-loss case observed
+actual complete original-key absence and fence, then explicit same-key replay
+and one accepted identity. Restart, retained draft, event reconnect and both
+authoritative Session closures passed. Three WRITE files each contained exactly
+one `write-once`; protected canary checks passed. Driver and campaign exited 0,
+with no protocol/cleanup errors or remaining owned processes. The idle Primary
+fixture server was stopped only through the separately planned identity-checked
+SIGTERM and five absence samples; ordinary Profile-stop qualification is not
+claimed. Unattributed platform temporary additions were left untouched. Earlier
+failed attempts remain negative. This is early native test-build evidence;
+current serial checks, affected result assessments and technical review still
+precede T3 acceptance and commit. Both Closes temporarily projected external
+repair while Closing and settled without repair dispatch. The first returned
+UNKNOWN at the ten-second CloseRun budget and the second PENDING; each had one
+transient FAILED_PRECONDITION operator read. Those observations, including the
+UI's temporary external-repair presentation, remain disclosed.
+Native24 requalified migration 17 and the retained lifecycle-authority fence
+against the same fixed H3/Codex inputs. Both public Sessions closed, all three
+WRITE files were exact, and no owned process or unattributed temporary addition
+remained. The separately planned idle fixture SIGTERM and five absence samples
+retain their limited meaning. Later typed-admission and mounted-UI corrections
+passed focused races, the real-HTTPS regression, browser checks and the required
+serial gate; unchanged native/load coverage is reused only within its exercised
+scope. Independent results, technical-review dispositions and CO product review
+support delegated T3 acceptance. Migrations 1..16 and frozen public-v1 remain
+unchanged. E16-T3 is Completed; no Task is active and E16-T4..T16 remain Planned.
+E16 remains In Progress. Native/account/device/final-pair/H4 boundaries remain.
 
 #### Next-session request (historical preparation)
 
@@ -1597,9 +1847,11 @@ early validation after these mutations exist, without a repository switch.
 E15-T4 completes the M1.4 read services, Watch, Focus and ReadOriginal, and the
 M1.5 read shell, inbox, sessions and anchored Markdown timeline. T1 and T2
 complete the remaining mutations and minimal UI for the source/fixture scope.
-M1.6 and the native M1 exit remain open for T3.
+T3 completes M1.6 and the early native M1 exit within the declared fixture and
+accountless fixed-H3 smoke scope. Final device/account/soak qualification stays
+with its later owners.
 
-- [ ] M1.6 Extend the fixture with scripted turns that produce final answers,
+- [x] M1.6 Extend the fixture with scripted turns that produce final answers,
   approvals and lost submit responses, and with at least ten sessions. Add e2e
   at 390×844 and 1440×900 for S2, S3 without activity cards, S4 without push,
   S5, S7, S8, S9 with three clients, and S10.
@@ -1999,12 +2251,28 @@ scenario suite. M7 consolidates the checks into the targets below.
 | C | Phase 4 E16-T16 completes the full Gul-owned campaign and E16 closes; Phase 5 TASK-088 independently verifies the exact completed pair and inspectable evidence. C remains pending through E16 closeout and cannot block it. |
 | D | TASK-089 and separate release owners bind retained tested artifacts, exact revisions/checksums/contract/runtime/harness, both final QA and Dolgorae core/provider, release-scoped Aquarium/Podway, pair/account/device/soak results. Unresolved release gates block publication, not the completed Gul campaign. |
 
+For the fixed TASK-094 candidate, CO separates Gate B's refusal and permitted
+replay cases. A competing StartRun proves typed definitive refusal with no
+original-key retry; it is never reclassified. A separate Submit uses a macOS
+native_gate_b test build to induce one pre-forward transport loss. Actual H3
+must then prove complete original-key absence before Gul explicitly replays the
+same immutable operation and observes one native Turn/WRITE. The normal and
+release images contain no fault. This composition preserves the provider-aware
+replay rule and the fixture's refusal/replay cases; it proves neither a lost
+accepted acknowledgement nor a native retryable provider refusal. Native23
+completed this composed campaign and native24 requalified the persistence
+correction, including logical/physical cleanup, on 2026-11-09. Section 0.3 and
+the implementation memo record the accepted T3 scope and later qualification
+obligations.
+
 Section 0.2 defines the exact Phase 2/4 packages. E15 nominates the adopted pin,
 consumer ownership and harness interface requirements; TASK-069 freezes agreement
 in Phase 3. E16-T3 implements the opt-in `make test-live` command/environment,
 isolated HOME/CODEX_HOME/workspace/data, artifact inputs, scenario selection and
-output schema against that agreement. It is planned and absent from the current
-Makefile. Normal `make test` stays deterministic with offline v2 fixtures; candidate
+output schema against that agreement. Completed T3 adds the separate
+Makefile target and read-only preflight/native execution path. The approved
+private-state native23/native24 campaigns completed the early Gate B slice; it is not final
+runtime/account/device qualification. Normal `make test` stays deterministic with offline v2 fixtures; candidate
 checks use isolated roots and separate native/account/device authorization.
 Scripted Responses do not make the actual Codex app-server a fake app-server.
 

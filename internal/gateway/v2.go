@@ -134,11 +134,7 @@ func callV2[T, R any](ctx context.Context, c *client, method string, request *T,
 		return nil, err
 	}
 	perform := func(ctx context.Context) (proto.Message, error) {
-		protocol := uint32(2)
-		if method == "RuntimeService.GetCapabilities" {
-			protocol = 0
-		}
-		copy, err := requestCopyV2(c, request, protocol)
+		copy, err := requestCopyV2(c, request, 2)
 		if err != nil {
 			return nil, err
 		}
@@ -269,7 +265,7 @@ func callV2[T, R any](ctx context.Context, c *client, method string, request *T,
 func negotiateV2(ctx context.Context, c *client) (*publicv2.GetCapabilitiesResponse, error) {
 	handshake, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	request, _ := requestCopyV2(c, &publicv2.GetCapabilitiesRequest{MinimumProtocolVersion: 2, MaximumProtocolVersion: 2}, 0)
+	request, _ := requestCopyV2(c, &publicv2.GetCapabilitiesRequest{MinimumProtocolVersion: 2, MaximumProtocolVersion: 2}, 2)
 	response, err := c.runtimeV2.GetCapabilities(handshake, connect.NewRequest(request))
 	if err != nil {
 		switch connect.CodeOf(err) {
@@ -353,7 +349,7 @@ func (p v2Port) StartRun(ctx context.Context, request *publicv2.StartRunRequest)
 	if err != nil {
 		return nil, err
 	}
-	return callV2(ctx, c, "RunService.StartRun", request, true, 15*time.Second, c.runV2.StartRun)
+	return callV2(ctx, c, "RunService.StartRun", request, true, 30*time.Second, c.runV2.StartRun)
 }
 
 func (p v2Port) ListRuns(ctx context.Context, request *publicv2.ListRunsRequest) (*publicv2.ListRunsResponse, error) {
@@ -377,7 +373,12 @@ func (p v2Port) SubmitTurn(ctx context.Context, request *publicv2.SubmitTurnRequ
 	if err != nil {
 		return nil, err
 	}
-	return callV2(ctx, c, "RunService.SubmitTurn", request, true, 15*time.Second, c.runV2.SubmitTurn)
+	return callV2(ctx, c, "RunService.SubmitTurn", request, true, 20*time.Second, func(ctx context.Context, q *connect.Request[publicv2.SubmitTurnRequest]) (*connect.Response[publicv2.SubmitTurnAccepted], error) {
+		if err := p.g.nativeReplayBeforeSend(q.Msg); err != nil {
+			return nil, err
+		}
+		return c.runV2.SubmitTurn(ctx, q)
+	})
 }
 
 func (p v2Port) LookupOperation(ctx context.Context, request *publicv2.LookupOperationRequest) (*publicv2.LookupOperationResponse, error) {
@@ -385,7 +386,11 @@ func (p v2Port) LookupOperation(ctx context.Context, request *publicv2.LookupOpe
 	if err != nil {
 		return nil, err
 	}
-	return callV2(ctx, c, "OperationService.LookupOperation", request, false, 5*time.Second, c.operationV2.LookupOperation)
+	response, err := callV2(ctx, c, "OperationService.LookupOperation", request, false, 5*time.Second, c.operationV2.LookupOperation)
+	if err == nil {
+		err = p.g.nativeReplayObserveLookup(request, response)
+	}
+	return response, err
 }
 
 func (p v2Port) ListRunTimelineItems(ctx context.Context, request *publicv2.ListRunTimelineItemsRequest) (*publicv2.ListRunTimelineItemsResponse, error) {
@@ -420,7 +425,7 @@ func (p v2Port) ResolveInteraction(ctx context.Context, request *publicv2.Resolv
 	if err != nil {
 		return nil, err
 	}
-	return callV2(ctx, c, "InteractionService.ResolveInteraction", request, true, 15*time.Second, c.interactionV2.ResolveInteraction)
+	return callV2(ctx, c, "InteractionService.ResolveInteraction", request, true, 20*time.Second, c.interactionV2.ResolveInteraction)
 }
 
 func (p v2Port) InterruptTurn(ctx context.Context, request *publicv2.InterruptTurnRequest) (*publicv2.RunMutationResponse, error) {
@@ -428,7 +433,7 @@ func (p v2Port) InterruptTurn(ctx context.Context, request *publicv2.InterruptTu
 	if err != nil {
 		return nil, err
 	}
-	return callV2(ctx, c, "RunService.InterruptTurn", request, true, 15*time.Second, c.runV2.InterruptTurn)
+	return callV2(ctx, c, "RunService.InterruptTurn", request, true, 10*time.Second, c.runV2.InterruptTurn)
 }
 
 func (p v2Port) CloseRun(ctx context.Context, request *publicv2.CloseRunRequest) (*publicv2.RunMutationResponse, error) {
@@ -436,7 +441,7 @@ func (p v2Port) CloseRun(ctx context.Context, request *publicv2.CloseRunRequest)
 	if err != nil {
 		return nil, err
 	}
-	return callV2(ctx, c, "RunService.CloseRun", request, true, 15*time.Second, c.runV2.CloseRun)
+	return callV2(ctx, c, "RunService.CloseRun", request, true, 10*time.Second, c.runV2.CloseRun)
 }
 
 func (p v2Port) RecoverRun(ctx context.Context, request *publicv2.RecoverRunRequest) (*publicv2.RunMutationResponse, error) {
@@ -444,7 +449,7 @@ func (p v2Port) RecoverRun(ctx context.Context, request *publicv2.RecoverRunRequ
 	if err != nil {
 		return nil, err
 	}
-	return callV2(ctx, c, "RunService.RecoverRun", request, true, 15*time.Second, c.runV2.RecoverRun)
+	return callV2(ctx, c, "RunService.RecoverRun", request, true, 60*time.Second, c.runV2.RecoverRun)
 }
 
 func (p v2Port) ReconcileRun(ctx context.Context, request *publicv2.ReconcileRunRequest) (*publicv2.RunMutationResponse, error) {
@@ -452,7 +457,7 @@ func (p v2Port) ReconcileRun(ctx context.Context, request *publicv2.ReconcileRun
 	if err != nil {
 		return nil, err
 	}
-	return callV2(ctx, c, "RunService.ReconcileRun", request, true, 15*time.Second, c.runV2.ReconcileRun)
+	return callV2(ctx, c, "RunService.ReconcileRun", request, true, 60*time.Second, c.runV2.ReconcileRun)
 }
 
 func (p v2Port) GetWorkspaceWriterStatus(ctx context.Context, request *publicv2.GetWorkspaceWriterStatusRequest) (*publicv2.GetWorkspaceWriterStatusResponse, error) {

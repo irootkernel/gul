@@ -49,6 +49,8 @@ func runCommand(ctx context.Context, args []string, openDesktop func(host.Attach
 	port := flags.Int("port", defaultPort, "fixed loopback HTTPS port")
 	tailnet := flags.String("tailnet-host", "", "expected tailnet DNS name and HTTPS port")
 	executable := flags.String("dolgorae-executable", "", "qualified Dolgorae executable (defaults to PATH)")
+	candidate := flags.String("development-provider-candidate", "", "explicit fixed development-only provider candidate")
+	providerHome := flags.String("provider-home", "", "isolated provider HOME for the development candidate")
 	var roots, policies repeatedStrings
 	flags.Var(&roots, "workspace-root", "approved absolute Workspace root; may repeat")
 	flags.Var(&policies, "policy", "approved launch policy; may repeat")
@@ -60,6 +62,9 @@ func runCommand(ctx context.Context, args []string, openDesktop func(host.Attach
 	}
 	if !filepath.IsAbs(*data) || filepath.Clean(*data) != *data {
 		return errors.New("Gul data directory must be absolute and clean")
+	}
+	if e := guardCandidateCommand(mode, releaseBuild, *candidate, *providerHome, *executable, *data, root, *tailnet); e != nil {
+		return e
 	}
 	if e := guardDevelopment(home, *data, *port, releaseBuild); e != nil {
 		return e
@@ -99,7 +104,7 @@ func runCommand(ctx context.Context, args []string, openDesktop func(host.Attach
 		fmt.Fprintln(os.Stdout, "Gul local HTTPS owner verified; remote access not selected")
 		return nil
 	}
-	h := host.New(host.Config{DataDirectory: *data, Port: *port, TailnetHost: *tailnet, DolgoraeExecutable: *executable, WorkspaceRoots: roots, Policies: policies, ServeInspector: host.TailscaleInspector{HostPort: *tailnet}, LogDirectory: logDirectory})
+	h := host.New(host.Config{DataDirectory: *data, Port: *port, TailnetHost: *tailnet, DolgoraeExecutable: *executable, DevelopmentCandidate: *candidate, ProviderHome: *providerHome, WorkspaceRoots: roots, Policies: policies, ServeInspector: host.TailscaleInspector{HostPort: *tailnet}, LogDirectory: logDirectory})
 	e = h.Start(ctx)
 	owned := e == nil
 	if e != nil && (mode == "serve" || !errors.Is(e, host.ErrAlreadyRunning)) {

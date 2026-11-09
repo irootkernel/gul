@@ -1,4 +1,4 @@
-.PHONY: toolchain-check generate-contract contract-check generate-frontend frontend-check generate-api api-check test-prepare test-unit test-int test-e2e test
+.PHONY: toolchain-check generate-contract contract-check generate-frontend frontend-check generate-api api-check test-prepare test-unit test-int test-e2e test test-ui test-live
 
 toolchain-check:
 	@./scripts/toolchain-check.sh
@@ -58,6 +58,8 @@ test-unit:
 	@python3 scripts/test-backup-gul.py
 	@./scripts/h1-schema-check.sh test
 	@python3 -B scripts/test-export-h2.py
+	@python3 -B test/native/test_preflight.py
+	@python3 -B test/native/test_cleanup.py
 	@node contract/scripts/test-release-policy.mjs
 	@node scripts/test-validate-product-go-manifest.mjs
 	@node scripts/test-validate-product-package.mjs
@@ -69,6 +71,8 @@ test-unit:
 	@bun run test
 	@GOTOOLCHAIN=local go test -race ./...
 	@GOTOOLCHAIN=local go test -race -tags release ./cmd/gul
+	@GOTOOLCHAIN=local go test -race -tags native_gate_b ./internal/gateway -run TestNativeReplay
+	@GOTOOLCHAIN=local go test -race -tags release,native_gate_b ./internal/gateway -run TestNativeReplay
 	@cd contract && GOTOOLCHAIN=local go test -race ./...
 	@./contract/test-breaking-check.sh
 	@./scripts/test-contract-command.sh
@@ -86,6 +90,16 @@ test-int:
 
 test-e2e:
 	@./scripts/test-toolchain-check.sh
+
+test-ui:
+	@./scripts/toolchain-check.sh --go-only
+	@$(MAKE) --no-print-directory frontend-check
+	@python3 -B frontend/browser/verify-operator.py
+	@python3 -B frontend/browser/verify-v2-acceptance.py
+	@python3 -B frontend/browser/verify-v2-load.py
+
+test-live:
+	@python3 -B test/native/live.py
 
 test:
 	@$(MAKE) --no-print-directory test-prepare

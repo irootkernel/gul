@@ -31,6 +31,9 @@ func (r EngineRepository) FindClose(ctx context.Context, subject, id, request st
 func (r EngineRepository) BeginClose(ctx context.Context, b provider.Bound, a sessionclose.Attempt) (sessionclose.Attempt, bool, error) {
 	return r.store.SessionClose().Begin(ctx, operatorActionBound(b), a)
 }
+func (r EngineRepository) LatestClose(ctx context.Context, subject, id string) (sessionclose.Attempt, bool, error) {
+	return r.store.SessionClose().Latest(ctx, subject, id)
+}
 func (r EngineRepository) SaveClose(ctx context.Context, a sessionclose.Attempt) error {
 	return r.store.SessionClose().Save(ctx, a)
 }

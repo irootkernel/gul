@@ -13,6 +13,7 @@ import (
 var ErrNotFound = errors.New("engine session not found")
 var ErrInvalid = errors.New("invalid engine request")
 var ErrConflict = errors.New("engine state conflict")
+var ErrClosedSnapshot = errors.New("terminal engine snapshot is already durable")
 var ErrAttemptLocked = errors.New("session attempt locked")
 var ErrSetupRequired = errors.New("provisioning setup required")
 var ErrProviderBlocked = errors.New("provider blocked")
@@ -33,6 +34,8 @@ type Batch struct {
 	Activities                          []provider.Activity
 	TimelineHead, HistoryStatus         string
 	HistoryOnly                         bool
+	// Snapshot-only refreshes must not advance or rewind the consumed Watch cursor.
+	PreserveEventCursor bool
 }
 type Page struct {
 	Items         []provider.Item

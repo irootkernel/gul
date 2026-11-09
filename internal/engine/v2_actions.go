@@ -19,6 +19,7 @@ type operatorRepository interface {
 	FinishInterrupt(context.Context, string, string) error
 	PendingInterrupts(context.Context, provider.Bound) ([]interrupt.Attempt, error)
 	FindClose(context.Context, string, string, string) (sessionclose.Attempt, bool, error)
+	LatestClose(context.Context, string, string) (sessionclose.Attempt, bool, error)
 	BeginClose(context.Context, provider.Bound, sessionclose.Attempt) (sessionclose.Attempt, bool, error)
 	SaveClose(context.Context, sessionclose.Attempt) error
 	PendingCloses(context.Context, string, string) ([]sessionclose.Attempt, error)
@@ -28,6 +29,7 @@ type RunActionResult struct {
 	AttemptID    string
 	Status       string
 	Action       string
+	Code         string
 	OperationRef string
 }
 type OperatorState struct {
@@ -70,6 +72,16 @@ func (e *Engine) OperatorState(ctx context.Context, subject, id string) (Operato
 		return OperatorState{}, ErrProviderBlocked
 	}
 	out := stateFromOperator(v)
+	if repo, ok := e.Repo.(operatorRepository); ok {
+		blocked, err := retainedLifecycleRepair(ctx, repo, subject, id, v)
+		if err != nil {
+			return OperatorState{}, err
+		}
+		if blocked {
+			out.CanClose, out.CanInterrupt, out.CanRecover, out.CanReconcile = false, false, false, false
+			out.Action, out.Attention = "OPERATOR_REPAIR", true
+		}
+	}
 	out.Attention = out.Attention || local.Snapshot.Closing && local.Snapshot.Attention
 	// Durable uncertainty blocks ordinary actions; named recovery keeps its own
 	// authority guard and never releases another operation's original identity.
@@ -129,7 +141,11 @@ func interruptResult(a interrupt.Attempt) RunActionResult {
 			status = "state_observed"
 		}
 	}
-	return RunActionResult{AttemptID: a.ID, Status: status, Action: "REFRESH_SNAPSHOT"}
+	code := ""
+	if status == "rejected" {
+		code = "PROVIDER_BLOCKED"
+	}
+	return RunActionResult{AttemptID: a.ID, Status: status, Code: code, Action: "REFRESH_SNAPSHOT"}
 }
 func (e *Engine) Interrupt(ctx context.Context, subject, id, request string, confirmed bool) (RunActionResult, error) {
 	if !safeFileKey.MatchString(request) || !confirmed {
@@ -163,6 +179,13 @@ func (e *Engine) Interrupt(ctx context.Context, subject, id, request string, con
 	if err != nil {
 		return RunActionResult{}, ErrProviderBlocked
 	}
+	blocked, err := retainedLifecycleRepair(ctx, repo, subject, id, v)
+	if err != nil {
+		return RunActionResult{}, err
+	}
+	if blocked {
+		return lifecycleRepairRejection(), nil
+	}
 	if !stateFromOperator(v).CanInterrupt {
 		return RunActionResult{}, ErrConflict
 	}
@@ -174,7 +197,7 @@ func (e *Engine) Interrupt(ctx context.Context, subject, id, request string, con
 		return interruptResult(a), nil
 	}
 	run, carrier := operatorRefs(b)
-	call, cancel := context.WithTimeout(ctx, 15*time.Second)
+	call, cancel := context.WithTimeout(ctx, 10*time.Second)
 	response, rpcErr := p.InterruptTurn(call, &pb.InterruptTurnRequest{Run: run, Controller: carrier, ExpectedStateRevision: a.Revision})
 	cancel()
 	outcome := ""

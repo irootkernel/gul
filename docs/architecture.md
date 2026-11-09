@@ -6,7 +6,7 @@
 | Product | Gul |
 | Version | 0.1.0-dolgorae-consumer-v2-target |
 | Status | Approved target rebaseline; E8 completed for authenticated host/delivery; E14 completed for assembled fake-provider acceptance; E2 completed for released-provider integration with permitted native fakes; E16 retains live/device/fault/security/deployment qualification |
-| Last updated | 2026-11-07 |
+| Last updated | 2026-11-09 |
 
 ## 1. Purpose and change control
 
@@ -497,7 +497,7 @@ Dolgorae's event invalidation contract is a mandatory minimum. Gul may add local
 
 Run, Writer, and Interaction compatibility is established by the complete provider `ProjectionStamp`; timeline compatibility is established by `captured_head_cursor`. A snapshot with a later stamp supersedes an earlier invalidation. Equal stamps are mutually compatible. If state continues to advance while Gul is refreshing, the relevant action remains disabled rather than combining revisions. No partial event enables a mutation while any required aggregate is stale or incompatible.
 
-The capability handshake starts with `GetCapabilities.context.protocol_version = 0` plus Gul's minimum and maximum protocol versions. It validates Dolgorae and protocol versions, descriptor and credential-schema digests, supported methods, required features, event projection version, Interaction payload contract, client policy, and artifact/Interaction bounds. Every later `RequestContext.protocol_version` equals the negotiated version. A missing or incompatible required field fails closed.
+The frozen-public-v1 capability handshake starts with `GetCapabilities.context.protocol_version = 0` plus Gul's minimum and maximum protocol versions. Under accepted ADR-0056, public-v2 uses protocol 2 from the initial capability query with minimum and maximum both 2. The operation inventory above retains its historical E12/frozen-v1 meaning. It validates Dolgorae and protocol versions, descriptor and credential-schema digests, supported methods, required features, event projection version, Interaction payload contract, client policy, and artifact/Interaction bounds. Every later `RequestContext.protocol_version` equals the negotiated version. A missing or incompatible required field fails closed.
 
 The public descriptor also contains `RuntimeService.ListProfileDiagnostics`, `RunService.SetDefaultEffort`, `RunService.ForkRun`, `RunService.VerifyRun`, and `WriterService.PrepareWriterHandoff`, `CommitWriterHandoff`, and `CancelWriterHandoff`. Gul v0.1 intentionally calls none of them. Their presence does not block compatibility, they are never exposed through a generic passthrough, and future use requires a separate Gul ADR and typed provider-port extension.
 
@@ -1076,16 +1076,32 @@ and typed next-observation/recovery information. REJECTED must additionally carr
 a Gul-owned rejection object with the existing stable domain error code and
 closed action classification, distinguishing authorization, stale revision, busy
 and invalid-target outcomes without exposing provider text or private reasons.
-Requests rejected before Gul authentication or session authorization use the
-existing typed ConnectRPC error and disclose no close attempt or session state.
+The v2 RunActionResponse carries this closed DomainError in its rejection
+field only for REJECTED. The code is mapped once before persistence; duplicate
+and reopened attempts retain it. The response action derives from the same
+closed rejection action. Permanent or unsupported lifecycle actions require
+external repair rather than a new-key refresh. Requests rejected before Gul
+authentication or session authorization use the existing typed ConnectRPC error
+and disclose no close attempt or session state.
 The reference maps to the
 provider operation_id only in the backend; a local attempt ID is not proof of
 provider acceptance. GetExecutionState exposes the same Gul close operation
 reference after it is discovered through the root query, including response loss.
 
 SESSION_CLOSE_IN_PROGRESS maps to IN_PROGRESS, not a generic error or CONFIRMED.
-Only provider-confirmed whole-session settlement permits CONFIRMED. Transport
-loss without accepted evidence is OUTCOME_UNKNOWN. No automatic tokenless retry
+Only provider-confirmed whole-session settlement permits CONFIRMED. A fresh,
+authenticated, correctly scoped modern aggregate with the original close identity,
+matching terminal intent/progress, Closed root, zero active/pending/unknown work,
+no recovery obligation and no retained Writer is authoritative settlement.
+Under the adopted TASK-094 Close contract (dossier Section 0.2), post-close
+background UNVERIFIED is an unavailable census rather than that proof; it does
+not invalidate the independent terminal settlement. ACTIVE or missing/unknown
+background state remains blocking. Gul never relabels UNVERIFIED as verified
+absence. Local confirmation follows the corresponding snapshot commit. If a concurrent actor
+has stored a newer revision, the original request remains pending for fresh
+observation; no additional lifecycle RPC follows that conflict. Snapshot-only
+close commits preserve the consumed Watch checkpoint and existing history
+metadata. Transport loss without accepted evidence is OUTCOME_UNKNOWN. No automatic tokenless retry
 or repeated child commands follow either case. Read GetOrchestratedSession via
 the adapter, then required Run/Writer/Interaction projections; use authorized
 root recovery only when indicated. E5-T2/T3 test reconnect and fault behavior,
@@ -1226,7 +1242,7 @@ RPC gateway exit marks every provider aggregate stale/disconnected but does not 
 
 Two failure classes are presented distinctly from ordinary errors:
 
-- **Unresolved outcome.** When the provider reports an unknown turn outcome, writer authority blocked as unknown, a required recovery, or unverified background execution, Gul shows an unresolved state until an authoritative snapshot resolves it. It never renders success, failure, or writer release for an unresolved outcome, and dependent mutations stay blocked.
+- **Unresolved outcome.** When the provider reports an unknown turn outcome, writer authority blocked as unknown, a required recovery, or unverified background execution, Gul shows an unresolved state until an authoritative snapshot resolves it. It never renders success, failure, or writer release for an unresolved outcome, and dependent mutations stay blocked. An already Closed root with independently confirmed whole-session terminal settlement follows the post-close rule above: an unavailable census is not the closure proof and is not presented as verified absence.
 - **Operator action required.** Provider-side migration, an unavailable or unverifiable provider server, and Controller reset are operator-gated upstream. Gul cannot perform them, so it names the documented external procedure and offers no in-product retry.
 
 ## 15.1 Pre-release and actual-provider development
@@ -1310,8 +1326,56 @@ The serial command facade is `toolchain-check`, `generate-contract`, `contract-c
 
 ## 19. Current snapshot
 
+**E16-T3 candidate, 2026-11-08:** The explicit generated-v2 fixture composes the
+protected host, real engine/SQLite and shared checked bundle. It is test-only;
+private stdin controls are never product routes or production fallback.
+The six-stream allocator keeps bounded pending selections stable across actor
+refresh, preventing over-capacity foreground admission livelock.
+
+The development-only CLI candidate selects the one compiled fixed H3 digest.
+It preserves the published image, owner, copy, UDS and capability checks and is
+unavailable in release builds and installation delivery. The opt-in native
+harness checks private per-run roots under the current OS account. Master
+approved this execution choice on 2026-11-08. Driver and Dolgorae HOME stay
+private; native Codex retains the actual account HOME and platform TMPDIR,
+which are captured separately from its mandatory private CODEX_HOME. Closed
+shell/config controls avoid user login startup files. Unsafe roots or inherited
+credentials fail before process start; a VM is the fallback for unbounded state. `make test-live` is preflight by default and needs
+separate operation-time approval for actual execution. These are candidate
+source boundaries, not Task acceptance or native qualification.
+
+Gateway socket/cwd/TMPDIR directories remain private and per-start. Executable
+images live separately at `runtime/i-<digest-prefix>/dolgorae`, where the prefix
+is ten hex characters and every admission checks the full SHA-256. Each start
+validates the selected source and the cached image; cache admission requires a
+physical private parent and a regular 0700 current-user single-link file.
+A verified, synced temporary copy is published with Darwin's atomic no-replace
+rename. An existing image is checked and reused, never overwritten or repaired.
+Gateway Stop retains its path and inode for persistent Run/Profile workers.
+
+Gul removes the gateway owner only after the provider-owned socket is absent.
+A stale socket preserves the owner and image and reports unsafe cleanup,
+including after orphan settlement. Existing owner records recognize only their
+exact legacy image path or the derived stable image path, with the same digest,
+PID-birth and four-argument checks. There is one image directory per admitted
+digest; the existing 128-entry runtime-root limit includes image and gateway
+directories and fails closed. Interrupted copies and provider temporary entries
+are never collected by guessing ownership. Retirement requires verified
+settlement of their persistent consumers; the native gate still owes complete
+cleanup of its owned private root. This prospective fix cannot restore a
+previously unlinked image.
+
+The v2 creation adapter requires one explicit approved host launch policy and
+passes that name into Controller creation, preserving the required
+`orchestration_launch` use case. Missing or ambiguous host selection fails before
+credential or Run creation. The acceptance fixture checks the actual carrier
+launch intent before creating an aggregate. Native evidence checks the accepted
+aggregate Policy and Primary binding separately from Gul's functional HTTPS
+flow. The earlier empty-policy path incorrectly created plain Runs and remains
+a recorded integration failure; mandatory aggregate reads are retained.
+
 **E16-T1 completed, 2026-11-08:** E16-T1 is accepted under the delegated member
-authority. E16-T2 is the active implementation candidate; E16-T3..T16 remain Planned. Its source implementation adds public-v2
+authority. E16-T2 and E16-T3 are Completed; no Task is active and E16-T4..T16 remain Planned. T1 added public-v2
 creation,
 original-key recovery and stored-revision submission through the existing
 authenticated `gul.v2` host. Migration 15 adds draft/attachment/attempt sidecars
@@ -1321,7 +1385,7 @@ a checked latest page before independent forward backfill; a history failure
 retains committed pages and fresh authority. The shared browser/shell UI connects
 two creation modes, CAS reconciliation and unresolved-request controls.
 These are accepted T1 source and fixture facts. Actual-runtime qualification
-and later T2..T16 product outputs remain unverified. Host prerequisites are in
+and the remaining T3..T16 product outputs remain unverified. Host prerequisites are in
 [operations](operations.md#session-creation-and-recovery); fixture coverage and
 remaining gates are in [TESTING.md](../TESTING.md#e16-t1-candidate-checks).
 
@@ -1333,6 +1397,14 @@ answer uses a fresh full card and matching Run/pending stamps; unsupported
 schemas and decisions remain disabled.
 
 Migration 16 adds non-secret interaction identity and close-progress sidecars.
+Migration 17 adds a lifecycle-attempt authority digest without changing applied
+migrations 1..16 or inventing context for old attempts. A permanent no-effect
+lifecycle rejection is retained for the same checked Run/writer/Interaction and
+close-action context. New-key admission checks that digest atomically before
+persistence or dispatch; reload, another client and capture-only heartbeat
+changes cannot clear it. Fresh provider authority permits re-evaluation, while
+an original-key duplicate keeps its recorded result. This lifecycle guard does
+not replace the independent permission for an Interaction response.
 Interaction response values remain in bounded process memory. Only a checked
 original-operation proof permits an explicit same-key retry from retained
 ordinary values; restart discards those values. Protected input requires fresh
@@ -1954,6 +2026,10 @@ Run/cards/history resync. Aggregate refresh has a ten-second cadence. History
 uses separate five-second page budgets and ten-second retry spacing, with one
 atomic page/checkpoint commit and an opaque token separate from delivered events.
 History-only commits cannot overwrite snapshot authority or the event cursor.
+A fresh Run snapshot head and the consumed Watch checkpoint are independent
+coordinates. Submit records the captured head without requiring checkpoint
+equality. Snapshot-only refreshes preserve the latest stored Watch checkpoint
+inside the writer transaction and reject older Run revisions.
 Frozen v1 history reads reduce the requested item count at the same cursor when
 the encoded page exceeds 4 MiB or the receive ceiling, within the caller's original
 deadline. A single oversized item remains unavailable.

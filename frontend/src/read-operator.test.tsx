@@ -4,9 +4,25 @@ import {ActionClass, DomainErrorSchema, ErrorCode} from "../../api/generated/ts/
 import {create, toBinary} from "@bufbuild/protobuf";
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query";
 import {renderToStaticMarkup} from "react-dom/server";
-import {AttemptStatus, InteractionAttemptSchema, InteractionDecision, InteractionKind, InteractionState, OperatorCardSchema} from "../../api/generated/ts/gul/v2/gul_pb";
-import {OperatorCardView, validateOperatorCard, isInteractionInputRejected} from "./read-operator";
+import {AttemptStatus, InteractionAttemptSchema, InteractionDecision, InteractionKind, InteractionState, OperatorCardSchema, OperatorAction, RunActionStatus, RunActionResponseSchema} from "../../api/generated/ts/gul/v2/gul_pb";
+import {OperatorCardView, validateOperatorCard, isInteractionInputRejected, RunActionRejection, runActionRequiresRepair} from "./read-operator";
 import type {ReadClients} from "./read-clients";
+
+test("lifecycle rejection distinguishes repair from a stale snapshot", () => {
+  const permanent = create(RunActionResponseSchema, {status: RunActionStatus.REJECTED, action: OperatorAction.EXTERNAL_REPAIR, rejection: {code: ErrorCode.PROVIDER_BLOCKED, action: ActionClass.OPERATOR_REPAIR}});
+  const stale = create(RunActionResponseSchema, {status: RunActionStatus.REJECTED, action: OperatorAction.REFRESH, rejection: {code: ErrorCode.RUN_STATE_CONFLICT, action: ActionClass.REFRESH_SNAPSHOT}});
+  expect(runActionRequiresRepair(permanent)).toBe(true);
+  expect(runActionRequiresRepair(stale)).toBe(false);
+  expect(renderToStaticMarkup(<RunActionRejection response={permanent} />)).toBe('<p role="status">요청이 거절됐습니다.</p>');
+  for (const code of [ErrorCode.RUN_STATE_CONFLICT, ErrorCode.INVALID_REQUEST, ErrorCode.WRITER_CONFLICT]) {
+    permanent.rejection!.code = code;
+    expect(renderToStaticMarkup(<RunActionRejection response={permanent} />)).toBe('<p role="status">요청이 거절됐습니다.</p>');
+  }
+  expect(renderToStaticMarkup(<RunActionRejection response={stale} />)).toContain("최신 상태");
+  permanent.status = RunActionStatus.UNKNOWN;
+  expect(runActionRequiresRepair(permanent)).toBe(false);
+  expect(renderToStaticMarkup(<RunActionRejection response={permanent} />)).toBe("");
+});
 
 const states: [InteractionState, string][] = [
   [InteractionState.UNSPECIFIED, "상태를 확인해 주세요"],

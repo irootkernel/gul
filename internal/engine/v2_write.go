@@ -302,7 +302,6 @@ func (e *Engine) CreateSession(ctx context.Context, subject string, in CreateSes
 	attemptID := uuid.NewString()
 	sessionID := uuid.NewString()
 	idemKey := "start-" + attemptID
-	purposeLabel := name
 	startReq := &publicv2.StartRunRequest{
 		IdempotencyKey: idemKey,
 		Workspace: &publicv2.WorkspaceRef{
@@ -314,7 +313,7 @@ func (e *Engine) CreateSession(ctx context.Context, subject string, in CreateSes
 		RequestedMode:        cfg.GetRequestedAccess(),
 		ExecutionLane:        cfg.GetExecutionLane(),
 		Purpose:              cfg.GetPurposeKind(),
-		PurposeLabel:         &purposeLabel,
+		PurposeLabel:         cfg.PurposeLabel,
 		RequiredAssurance:    cfg.GetRequiredAssurance(),
 		RequiredCapabilities: append([]string(nil), cfg.GetRequiredCapabilities()...),
 		Instructions:         validatedProv.GetInstructions(),
@@ -448,12 +447,20 @@ func (e *Engine) finalizeAcceptedCreation(ctx context.Context, repo v2Repository
 			initialPrompt = text
 		}
 	}
+	configuration := run.GetConfiguration()
 	cfgBytes, err := json.Marshal(session.Configuration{
-		ProfileName:   run.GetConfiguration().GetProfileName(),
-		Purpose:       "interactive",
-		PurposeLabel:  attempt.SessionName,
-		ModelID:       attempt.ModelID,
-		DefaultEffort: attempt.Effort,
+		ProfileName:           configuration.GetProfileName(),
+		Purpose:               configuration.GetPurpose().String(),
+		PurposeLabel:          configuration.GetPurposeLabel(),
+		ModelID:               configuration.GetModelId(),
+		DefaultEffort:         configuration.GetDefaultEffort(),
+		RequiredCapabilities:  append([]string(nil), configuration.GetRequiredCapabilities()...),
+		InstructionSchema:     configuration.GetInstructionContract().GetSchemaId(),
+		CommonPrefixVersion:   configuration.GetInstructionContract().GetCommonPrefixVersion(),
+		ModePrefixVersion:     configuration.GetInstructionContract().GetModePrefixVersion(),
+		PurposePrefixVersion:  configuration.GetInstructionContract().GetPurposePrefixVersion(),
+		InstructionByteLength: configuration.GetControllerInstructionsByteLength(),
+		InstructionSHA256:     configuration.GetControllerInstructionsSha256(),
 	})
 	if err != nil {
 		return CreateSessionResult{}, err
@@ -730,13 +737,15 @@ func (e *Engine) Submit(ctx context.Context, subject, sessionID string, consumed
 	if err != nil {
 		return SubmitResult{}, err
 	}
-	if currentSummary.Snapshot.Revision != snap.Revision || currentSummary.Snapshot.Head != snap.Head || currentSummary.Snapshot.Active != snap.Active {
-		_ = e.Repo.Commit(ctx, subject, sessionID, Batch{
-			Snapshot:       snap,
-			Health:         "READY",
-			TimelineCursor: currentSummary.TimelineCursor,
-			EventCursor:    snap.Head,
-		})
+	if currentSummary.Snapshot.Revision != snap.Revision || currentSummary.Snapshot.Active != snap.Active {
+		if err := e.Repo.Commit(ctx, subject, sessionID, Batch{
+			Snapshot:            snap,
+			Health:              "READY",
+			TimelineCursor:      currentSummary.TimelineCursor,
+			PreserveEventCursor: true,
+		}); err != nil {
+			return SubmitResult{}, err
+		}
 	}
 	var writeIntent string
 	var writeIntentEnum publicv2.WriteIntent

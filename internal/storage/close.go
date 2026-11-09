@@ -29,7 +29,7 @@ type closeQuerier interface {
 func findClose(ctx context.Context, q closeQuerier, subject, id, request string) (sessionclose.Attempt, bool, error) {
 	var a sessionclose.Attempt
 	var at string
-	err := q.QueryRowContext(ctx, `SELECT attempt_id,request_sha256,operation_kind,interrupt,created_at,dispatch_finished,outcome_status,operation_ref,code,next_action FROM session_close_attempts WHERE subject_id=? AND session_id=? AND request_id=?`, subject, id, request).Scan(&a.ID, &a.RequestSHA256, &a.Kind, &a.Interrupt, &at, &a.DispatchFinished, &a.Outcome.Status, &a.Outcome.OperationRef, &a.Outcome.Code, &a.Outcome.NextAction)
+	err := q.QueryRowContext(ctx, `SELECT c.attempt_id,c.request_sha256,c.operation_kind,c.interrupt,c.created_at,c.dispatch_finished,c.outcome_status,c.operation_ref,c.code,c.next_action,COALESCE(v.authority_sha256,'') FROM session_close_attempts c LEFT JOIN v2_lifecycle_attempt_context v ON v.attempt_id=c.attempt_id WHERE c.subject_id=? AND c.session_id=? AND c.request_id=?`, subject, id, request).Scan(&a.ID, &a.RequestSHA256, &a.Kind, &a.Interrupt, &at, &a.DispatchFinished, &a.Outcome.Status, &a.Outcome.OperationRef, &a.Outcome.Code, &a.Outcome.NextAction, &a.AuthoritySHA256)
 	if errors.Is(err, sql.ErrNoRows) {
 		return a, false, nil
 	}
@@ -43,6 +43,22 @@ func findClose(ctx context.Context, q closeQuerier, subject, id, request string)
 }
 func (r CloseRepository) Find(ctx context.Context, subject, id, request string) (sessionclose.Attempt, bool, error) {
 	return findClose(ctx, r.store.reader, subject, id, request)
+}
+
+func (r CloseRepository) Latest(ctx context.Context, subject, id string) (sessionclose.Attempt, bool, error) {
+	return latestClose(ctx, r.store.reader, subject, id)
+}
+
+func latestClose(ctx context.Context, q closeQuerier, subject, id string) (sessionclose.Attempt, bool, error) {
+	var request string
+	err := q.QueryRowContext(ctx, `SELECT request_id FROM session_close_attempts WHERE subject_id=? AND session_id=? ORDER BY created_at DESC,rowid DESC LIMIT 1`, subject, id).Scan(&request)
+	if errors.Is(err, sql.ErrNoRows) {
+		return sessionclose.Attempt{}, false, nil
+	}
+	if err != nil {
+		return sessionclose.Attempt{}, false, err
+	}
+	return findClose(ctx, q, subject, id, request)
 }
 
 func checkCloseBinding(ctx context.Context, q closeQuerier, b session.Binding) error {
@@ -65,6 +81,9 @@ func closePersistenceError(err error) error {
 }
 
 func (r CloseRepository) Begin(ctx context.Context, b action.Bound, a sessionclose.Attempt) (sessionclose.Attempt, bool, error) {
+	if a.AuthoritySHA256 != "" && !sha256Hex.MatchString(a.AuthoritySHA256) {
+		return sessionclose.Attempt{}, false, sessionclose.ErrInvalid
+	}
 	if a.ID == "" || a.RequestID == "" || a.SubjectID != b.Binding.SubjectID || a.SessionID != b.Binding.ID || a.CreatedAt.IsZero() || !sha256Hex.MatchString(a.RequestSHA256) || !closeKind(a.Kind) || b.Carrier.ControllerID == "" {
 		return sessionclose.Attempt{}, false, sessionclose.ErrInvalid
 	}
@@ -89,6 +108,15 @@ func (r CloseRepository) Begin(ctx context.Context, b action.Bound, a sessionclo
 			return sessionclose.Attempt{}, false, sessionclose.ErrConflict
 		}
 		return old, false, nil
+	}
+	if a.AuthoritySHA256 != "" {
+		latest, found, err := latestClose(ctx, tx, a.SubjectID, a.SessionID)
+		if err != nil {
+			return sessionclose.Attempt{}, false, err
+		}
+		if found && latest.DispatchFinished && latest.Outcome.Status == sessionclose.Rejected && latest.Outcome.NextAction == "OPERATOR_REPAIR" && latest.AuthoritySHA256 == a.AuthoritySHA256 {
+			return sessionclose.Attempt{}, false, sessionclose.ErrRepairRequired
+		}
 	}
 	var modern int
 	query := `SELECT (SELECT COUNT(*) FROM submit_attempts WHERE subject_id=? AND session_id=? AND state='pending') + (SELECT COUNT(*) FROM creation_attempt_details d JOIN creation_attempts a USING(subject_id,client_attempt_id) WHERE d.subject_id=? AND d.controller_id=? AND a.state='pending')`
@@ -158,6 +186,11 @@ func (r CloseRepository) Begin(ctx context.Context, b action.Bound, a sessionclo
 	_, err = tx.ExecContext(ctx, `INSERT INTO session_close_attempts(attempt_id,subject_id,session_id,request_id,request_sha256,operation_kind,interrupt,created_at,dispatch_finished,outcome_status,operation_ref,code,next_action) VALUES (?,?,?,?,?,?,?,?,0,?,'','','WAIT')`, a.ID, a.SubjectID, a.SessionID, a.RequestID, a.RequestSHA256, a.Kind, a.Interrupt, timestamp(a.CreatedAt), a.Outcome.Status)
 	if err != nil {
 		return sessionclose.Attempt{}, false, err
+	}
+	if a.AuthoritySHA256 != "" {
+		if _, err = tx.ExecContext(ctx, `INSERT INTO v2_lifecycle_attempt_context(attempt_id,authority_sha256) VALUES (?,?)`, a.ID, a.AuthoritySHA256); err != nil {
+			return sessionclose.Attempt{}, false, err
+		}
 	}
 	_, err = tx.ExecContext(ctx, "COMMIT")
 	return a, err == nil, err

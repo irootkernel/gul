@@ -2293,6 +2293,7 @@ type RunActionResponse struct {
 	Status        RunActionStatus        `protobuf:"varint,2,opt,name=status,proto3,enum=gul.v2.RunActionStatus" json:"status,omitempty"`
 	Action        OperatorAction         `protobuf:"varint,3,opt,name=action,proto3,enum=gul.v2.OperatorAction" json:"action,omitempty"`
 	OperationRef  string                 `protobuf:"bytes,4,opt,name=operation_ref,json=operationRef,proto3" json:"operation_ref,omitempty"`
+	Rejection     *v1.DomainError        `protobuf:"bytes,5,opt,name=rejection,proto3" json:"rejection,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2353,6 +2354,13 @@ func (x *RunActionResponse) GetOperationRef() string {
 		return x.OperationRef
 	}
 	return ""
+}
+
+func (x *RunActionResponse) GetRejection() *v1.DomainError {
+	if x != nil {
+		return x.Rejection
+	}
+	return nil
 }
 
 type SessionSummary struct {
@@ -5040,13 +5048,14 @@ const file_gul_v2_gul_proto_rawDesc = "" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12*\n" +
 	"\x11client_request_id\x18\x02 \x01(\tR\x0fclientRequestId\x12\x1c\n" +
 	"\tconfirmed\x18\x03 \x01(\bR\tconfirmed\x12+\n" +
-	"\x11interrupt_consent\x18\x04 \x01(\bR\x10interruptConsent\"\xb8\x01\n" +
+	"\x11interrupt_consent\x18\x04 \x01(\bR\x10interruptConsent\"\xeb\x01\n" +
 	"\x11RunActionResponse\x12\x1d\n" +
 	"\n" +
 	"attempt_id\x18\x01 \x01(\tR\tattemptId\x12/\n" +
 	"\x06status\x18\x02 \x01(\x0e2\x17.gul.v2.RunActionStatusR\x06status\x12.\n" +
 	"\x06action\x18\x03 \x01(\x0e2\x16.gul.v2.OperatorActionR\x06action\x12#\n" +
-	"\roperation_ref\x18\x04 \x01(\tR\foperationRef\"\x9e\x06\n" +
+	"\roperation_ref\x18\x04 \x01(\tR\foperationRef\x121\n" +
+	"\trejection\x18\x05 \x01(\v2\x13.gul.v1.DomainErrorR\trejection\"\x9e\x06\n" +
 	"\x0eSessionSummary\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12!\n" +
@@ -5514,14 +5523,15 @@ var file_gul_v2_gul_proto_goTypes = []any{
 	(*v1.CommandApprovalCard)(nil),       // 70: gul.v1.CommandApprovalCard
 	(*v1.FileApprovalCard)(nil),          // 71: gul.v1.FileApprovalCard
 	(*v1.UserInputCard)(nil),             // 72: gul.v1.UserInputCard
-	(*v1.FirstRunSetupRequest)(nil),      // 73: gul.v1.FirstRunSetupRequest
-	(*v1.LoginRequest)(nil),              // 74: gul.v1.LoginRequest
-	(*v1.LogoutRequest)(nil),             // 75: gul.v1.LogoutRequest
-	(*v1.GetSessionRequest)(nil),         // 76: gul.v1.GetSessionRequest
-	(*v1.FirstRunSetupResponse)(nil),     // 77: gul.v1.FirstRunSetupResponse
-	(*v1.LoginResponse)(nil),             // 78: gul.v1.LoginResponse
-	(*v1.LogoutResponse)(nil),            // 79: gul.v1.LogoutResponse
-	(*v1.GetSessionResponse)(nil),        // 80: gul.v1.GetSessionResponse
+	(*v1.DomainError)(nil),               // 73: gul.v1.DomainError
+	(*v1.FirstRunSetupRequest)(nil),      // 74: gul.v1.FirstRunSetupRequest
+	(*v1.LoginRequest)(nil),              // 75: gul.v1.LoginRequest
+	(*v1.LogoutRequest)(nil),             // 76: gul.v1.LogoutRequest
+	(*v1.GetSessionRequest)(nil),         // 77: gul.v1.GetSessionRequest
+	(*v1.FirstRunSetupResponse)(nil),     // 78: gul.v1.FirstRunSetupResponse
+	(*v1.LoginResponse)(nil),             // 79: gul.v1.LoginResponse
+	(*v1.LogoutResponse)(nil),            // 80: gul.v1.LogoutResponse
+	(*v1.GetSessionResponse)(nil),        // 81: gul.v1.GetSessionResponse
 }
 var file_gul_v2_gul_proto_depIdxs = []int32{
 	68, // 0: gul.v2.McpCard.questions:type_name -> gul.v1.InteractionQuestionCard
@@ -5550,108 +5560,109 @@ var file_gul_v2_gul_proto_depIdxs = []int32{
 	4,  // 23: gul.v2.GetOperatorStateResponse.action:type_name -> gul.v2.OperatorAction
 	5,  // 24: gul.v2.RunActionResponse.status:type_name -> gul.v2.RunActionStatus
 	4,  // 25: gul.v2.RunActionResponse.action:type_name -> gul.v2.OperatorAction
-	6,  // 26: gul.v2.SessionSummary.mode:type_name -> gul.v2.SessionMode
-	7,  // 27: gul.v2.SessionSummary.state:type_name -> gul.v2.SessionState
-	8,  // 28: gul.v2.SessionSummary.health:type_name -> gul.v2.Health
-	69, // 29: gul.v2.SessionSummary.last_activity:type_name -> google.protobuf.Timestamp
-	6,  // 30: gul.v2.CreationAttemptSummary.mode:type_name -> gul.v2.SessionMode
-	11, // 31: gul.v2.CreationAttemptSummary.status:type_name -> gul.v2.AttemptStatus
-	12, // 32: gul.v2.CreationAttemptSummary.substate:type_name -> gul.v2.AttemptSubstate
-	69, // 33: gul.v2.CreationAttemptSummary.updated_at:type_name -> google.protobuf.Timestamp
-	11, // 34: gul.v2.SubmitAttemptSummary.status:type_name -> gul.v2.AttemptStatus
-	12, // 35: gul.v2.SubmitAttemptSummary.substate:type_name -> gul.v2.AttemptSubstate
-	36, // 36: gul.v2.SubmitAttemptSummary.attachments:type_name -> gul.v2.DraftAttachment
-	69, // 37: gul.v2.SubmitAttemptSummary.updated_at:type_name -> google.protobuf.Timestamp
-	34, // 38: gul.v2.ListSessionsResponse.sessions:type_name -> gul.v2.SessionSummary
-	35, // 39: gul.v2.ListSessionsResponse.workspaces:type_name -> gul.v2.WorkspaceOption
-	37, // 40: gul.v2.ListSessionsResponse.open_creations:type_name -> gul.v2.CreationAttemptSummary
-	34, // 41: gul.v2.GetSessionResponse.session:type_name -> gul.v2.SessionSummary
-	58, // 42: gul.v2.GetSessionResponse.cards:type_name -> gul.v2.InteractionCard
-	43, // 43: gul.v2.GetSessionResponse.activity:type_name -> gul.v2.SafeActivity
-	38, // 44: gul.v2.GetSessionResponse.open_submit:type_name -> gul.v2.SubmitAttemptSummary
-	38, // 45: gul.v2.GetSessionResponse.submit_attempts:type_name -> gul.v2.SubmitAttemptSummary
-	69, // 46: gul.v2.SafeActivity.occurred_at:type_name -> google.protobuf.Timestamp
-	36, // 47: gul.v2.GetDraftResponse.attachments:type_name -> gul.v2.DraftAttachment
-	36, // 48: gul.v2.SaveDraftResponse.attachments:type_name -> gul.v2.DraftAttachment
-	6,  // 49: gul.v2.CreateSessionRequest.mode:type_name -> gul.v2.SessionMode
-	34, // 50: gul.v2.CreateSessionResponse.session:type_name -> gul.v2.SessionSummary
-	37, // 51: gul.v2.CreateSessionResponse.creation:type_name -> gul.v2.CreationAttemptSummary
-	45, // 52: gul.v2.CreateSessionResponse.draft:type_name -> gul.v2.GetDraftResponse
-	38, // 53: gul.v2.CreateSessionResponse.initial_submit:type_name -> gul.v2.SubmitAttemptSummary
-	13, // 54: gul.v2.RecoverCreationRequest.action:type_name -> gul.v2.CreationRecoveryAction
-	34, // 55: gul.v2.RecoverCreationResponse.session:type_name -> gul.v2.SessionSummary
-	37, // 56: gul.v2.RecoverCreationResponse.creation:type_name -> gul.v2.CreationAttemptSummary
-	45, // 57: gul.v2.RecoverCreationResponse.draft:type_name -> gul.v2.GetDraftResponse
-	38, // 58: gul.v2.SubmitResponse.attempt:type_name -> gul.v2.SubmitAttemptSummary
-	45, // 59: gul.v2.SubmitResponse.draft:type_name -> gul.v2.GetDraftResponse
-	34, // 60: gul.v2.SubmitResponse.session:type_name -> gul.v2.SessionSummary
-	14, // 61: gul.v2.ResolveUnknownSubmitRequest.action:type_name -> gul.v2.SubmitRecoveryAction
-	38, // 62: gul.v2.ResolveUnknownSubmitResponse.attempt:type_name -> gul.v2.SubmitAttemptSummary
-	45, // 63: gul.v2.ResolveUnknownSubmitResponse.draft:type_name -> gul.v2.GetDraftResponse
-	34, // 64: gul.v2.ResolveUnknownSubmitResponse.session:type_name -> gul.v2.SessionSummary
-	34, // 65: gul.v2.UpdateSessionResponse.session:type_name -> gul.v2.SessionSummary
-	9,  // 66: gul.v2.ConversationItem.kind:type_name -> gul.v2.ConversationKind
-	69, // 67: gul.v2.ConversationItem.occurred_at:type_name -> google.protobuf.Timestamp
-	59, // 68: gul.v2.ListConversationResponse.items:type_name -> gul.v2.ConversationItem
-	10, // 69: gul.v2.WatchResponse.kind:type_name -> gul.v2.DeltaKind
-	69, // 70: gul.v2.WatchResponse.emitted_at:type_name -> google.protobuf.Timestamp
-	73, // 71: gul.v2.AuthService.FirstRunSetup:input_type -> gul.v1.FirstRunSetupRequest
-	74, // 72: gul.v2.AuthService.Login:input_type -> gul.v1.LoginRequest
-	75, // 73: gul.v2.AuthService.Logout:input_type -> gul.v1.LogoutRequest
-	76, // 74: gul.v2.AuthService.GetSession:input_type -> gul.v1.GetSessionRequest
-	39, // 75: gul.v2.SessionService.ListSessions:input_type -> gul.v2.ListSessionsRequest
-	41, // 76: gul.v2.SessionService.GetSession:input_type -> gul.v2.GetSessionRequest
-	44, // 77: gul.v2.SessionService.GetDraft:input_type -> gul.v2.GetDraftRequest
-	46, // 78: gul.v2.SessionService.SaveDraft:input_type -> gul.v2.SaveDraftRequest
-	56, // 79: gul.v2.SessionService.UpdateSession:input_type -> gul.v2.UpdateSessionRequest
-	48, // 80: gul.v2.SessionService.CreateSession:input_type -> gul.v2.CreateSessionRequest
-	50, // 81: gul.v2.SessionService.RecoverCreation:input_type -> gul.v2.RecoverCreationRequest
-	52, // 82: gul.v2.SessionService.Submit:input_type -> gul.v2.SubmitRequest
-	54, // 83: gul.v2.SessionService.ResolveUnknownSubmit:input_type -> gul.v2.ResolveUnknownSubmitRequest
-	15, // 84: gul.v2.OperatorService.ListInteractions:input_type -> gul.v2.ListInteractionsRequest
-	22, // 85: gul.v2.OperatorService.GetInteraction:input_type -> gul.v2.GetInteractionRequest
-	25, // 86: gul.v2.OperatorService.ResolveInteraction:input_type -> gul.v2.ResolveInteractionRequest
-	26, // 87: gul.v2.OperatorService.RecoverInteraction:input_type -> gul.v2.RecoverInteractionRequest
-	16, // 88: gul.v2.OperatorService.GetOperatorState:input_type -> gul.v2.GetOperatorStateRequest
-	29, // 89: gul.v2.OperatorService.Interrupt:input_type -> gul.v2.InterruptRequest
-	30, // 90: gul.v2.OperatorService.Close:input_type -> gul.v2.CloseRequest
-	31, // 91: gul.v2.OperatorService.RecoverRun:input_type -> gul.v2.RecoverRunRequest
-	32, // 92: gul.v2.OperatorService.ReconcileRun:input_type -> gul.v2.ReconcileRunRequest
-	60, // 93: gul.v2.ConversationService.ListConversation:input_type -> gul.v2.ListConversationRequest
-	62, // 94: gul.v2.ConversationService.ReadOriginal:input_type -> gul.v2.ReadOriginalRequest
-	64, // 95: gul.v2.EventsService.Watch:input_type -> gul.v2.WatchRequest
-	66, // 96: gul.v2.EventsService.Focus:input_type -> gul.v2.FocusRequest
-	77, // 97: gul.v2.AuthService.FirstRunSetup:output_type -> gul.v1.FirstRunSetupResponse
-	78, // 98: gul.v2.AuthService.Login:output_type -> gul.v1.LoginResponse
-	79, // 99: gul.v2.AuthService.Logout:output_type -> gul.v1.LogoutResponse
-	80, // 100: gul.v2.AuthService.GetSession:output_type -> gul.v1.GetSessionResponse
-	40, // 101: gul.v2.SessionService.ListSessions:output_type -> gul.v2.ListSessionsResponse
-	42, // 102: gul.v2.SessionService.GetSession:output_type -> gul.v2.GetSessionResponse
-	45, // 103: gul.v2.SessionService.GetDraft:output_type -> gul.v2.GetDraftResponse
-	47, // 104: gul.v2.SessionService.SaveDraft:output_type -> gul.v2.SaveDraftResponse
-	57, // 105: gul.v2.SessionService.UpdateSession:output_type -> gul.v2.UpdateSessionResponse
-	49, // 106: gul.v2.SessionService.CreateSession:output_type -> gul.v2.CreateSessionResponse
-	51, // 107: gul.v2.SessionService.RecoverCreation:output_type -> gul.v2.RecoverCreationResponse
-	53, // 108: gul.v2.SessionService.Submit:output_type -> gul.v2.SubmitResponse
-	55, // 109: gul.v2.SessionService.ResolveUnknownSubmit:output_type -> gul.v2.ResolveUnknownSubmitResponse
-	21, // 110: gul.v2.OperatorService.ListInteractions:output_type -> gul.v2.ListInteractionsResponse
-	23, // 111: gul.v2.OperatorService.GetInteraction:output_type -> gul.v2.GetInteractionResponse
-	27, // 112: gul.v2.OperatorService.ResolveInteraction:output_type -> gul.v2.ResolveInteractionResponse
-	27, // 113: gul.v2.OperatorService.RecoverInteraction:output_type -> gul.v2.ResolveInteractionResponse
-	28, // 114: gul.v2.OperatorService.GetOperatorState:output_type -> gul.v2.GetOperatorStateResponse
-	33, // 115: gul.v2.OperatorService.Interrupt:output_type -> gul.v2.RunActionResponse
-	33, // 116: gul.v2.OperatorService.Close:output_type -> gul.v2.RunActionResponse
-	33, // 117: gul.v2.OperatorService.RecoverRun:output_type -> gul.v2.RunActionResponse
-	33, // 118: gul.v2.OperatorService.ReconcileRun:output_type -> gul.v2.RunActionResponse
-	61, // 119: gul.v2.ConversationService.ListConversation:output_type -> gul.v2.ListConversationResponse
-	63, // 120: gul.v2.ConversationService.ReadOriginal:output_type -> gul.v2.ReadOriginalResponse
-	65, // 121: gul.v2.EventsService.Watch:output_type -> gul.v2.WatchResponse
-	67, // 122: gul.v2.EventsService.Focus:output_type -> gul.v2.FocusResponse
-	97, // [97:123] is the sub-list for method output_type
-	71, // [71:97] is the sub-list for method input_type
-	71, // [71:71] is the sub-list for extension type_name
-	71, // [71:71] is the sub-list for extension extendee
-	0,  // [0:71] is the sub-list for field type_name
+	73, // 26: gul.v2.RunActionResponse.rejection:type_name -> gul.v1.DomainError
+	6,  // 27: gul.v2.SessionSummary.mode:type_name -> gul.v2.SessionMode
+	7,  // 28: gul.v2.SessionSummary.state:type_name -> gul.v2.SessionState
+	8,  // 29: gul.v2.SessionSummary.health:type_name -> gul.v2.Health
+	69, // 30: gul.v2.SessionSummary.last_activity:type_name -> google.protobuf.Timestamp
+	6,  // 31: gul.v2.CreationAttemptSummary.mode:type_name -> gul.v2.SessionMode
+	11, // 32: gul.v2.CreationAttemptSummary.status:type_name -> gul.v2.AttemptStatus
+	12, // 33: gul.v2.CreationAttemptSummary.substate:type_name -> gul.v2.AttemptSubstate
+	69, // 34: gul.v2.CreationAttemptSummary.updated_at:type_name -> google.protobuf.Timestamp
+	11, // 35: gul.v2.SubmitAttemptSummary.status:type_name -> gul.v2.AttemptStatus
+	12, // 36: gul.v2.SubmitAttemptSummary.substate:type_name -> gul.v2.AttemptSubstate
+	36, // 37: gul.v2.SubmitAttemptSummary.attachments:type_name -> gul.v2.DraftAttachment
+	69, // 38: gul.v2.SubmitAttemptSummary.updated_at:type_name -> google.protobuf.Timestamp
+	34, // 39: gul.v2.ListSessionsResponse.sessions:type_name -> gul.v2.SessionSummary
+	35, // 40: gul.v2.ListSessionsResponse.workspaces:type_name -> gul.v2.WorkspaceOption
+	37, // 41: gul.v2.ListSessionsResponse.open_creations:type_name -> gul.v2.CreationAttemptSummary
+	34, // 42: gul.v2.GetSessionResponse.session:type_name -> gul.v2.SessionSummary
+	58, // 43: gul.v2.GetSessionResponse.cards:type_name -> gul.v2.InteractionCard
+	43, // 44: gul.v2.GetSessionResponse.activity:type_name -> gul.v2.SafeActivity
+	38, // 45: gul.v2.GetSessionResponse.open_submit:type_name -> gul.v2.SubmitAttemptSummary
+	38, // 46: gul.v2.GetSessionResponse.submit_attempts:type_name -> gul.v2.SubmitAttemptSummary
+	69, // 47: gul.v2.SafeActivity.occurred_at:type_name -> google.protobuf.Timestamp
+	36, // 48: gul.v2.GetDraftResponse.attachments:type_name -> gul.v2.DraftAttachment
+	36, // 49: gul.v2.SaveDraftResponse.attachments:type_name -> gul.v2.DraftAttachment
+	6,  // 50: gul.v2.CreateSessionRequest.mode:type_name -> gul.v2.SessionMode
+	34, // 51: gul.v2.CreateSessionResponse.session:type_name -> gul.v2.SessionSummary
+	37, // 52: gul.v2.CreateSessionResponse.creation:type_name -> gul.v2.CreationAttemptSummary
+	45, // 53: gul.v2.CreateSessionResponse.draft:type_name -> gul.v2.GetDraftResponse
+	38, // 54: gul.v2.CreateSessionResponse.initial_submit:type_name -> gul.v2.SubmitAttemptSummary
+	13, // 55: gul.v2.RecoverCreationRequest.action:type_name -> gul.v2.CreationRecoveryAction
+	34, // 56: gul.v2.RecoverCreationResponse.session:type_name -> gul.v2.SessionSummary
+	37, // 57: gul.v2.RecoverCreationResponse.creation:type_name -> gul.v2.CreationAttemptSummary
+	45, // 58: gul.v2.RecoverCreationResponse.draft:type_name -> gul.v2.GetDraftResponse
+	38, // 59: gul.v2.SubmitResponse.attempt:type_name -> gul.v2.SubmitAttemptSummary
+	45, // 60: gul.v2.SubmitResponse.draft:type_name -> gul.v2.GetDraftResponse
+	34, // 61: gul.v2.SubmitResponse.session:type_name -> gul.v2.SessionSummary
+	14, // 62: gul.v2.ResolveUnknownSubmitRequest.action:type_name -> gul.v2.SubmitRecoveryAction
+	38, // 63: gul.v2.ResolveUnknownSubmitResponse.attempt:type_name -> gul.v2.SubmitAttemptSummary
+	45, // 64: gul.v2.ResolveUnknownSubmitResponse.draft:type_name -> gul.v2.GetDraftResponse
+	34, // 65: gul.v2.ResolveUnknownSubmitResponse.session:type_name -> gul.v2.SessionSummary
+	34, // 66: gul.v2.UpdateSessionResponse.session:type_name -> gul.v2.SessionSummary
+	9,  // 67: gul.v2.ConversationItem.kind:type_name -> gul.v2.ConversationKind
+	69, // 68: gul.v2.ConversationItem.occurred_at:type_name -> google.protobuf.Timestamp
+	59, // 69: gul.v2.ListConversationResponse.items:type_name -> gul.v2.ConversationItem
+	10, // 70: gul.v2.WatchResponse.kind:type_name -> gul.v2.DeltaKind
+	69, // 71: gul.v2.WatchResponse.emitted_at:type_name -> google.protobuf.Timestamp
+	74, // 72: gul.v2.AuthService.FirstRunSetup:input_type -> gul.v1.FirstRunSetupRequest
+	75, // 73: gul.v2.AuthService.Login:input_type -> gul.v1.LoginRequest
+	76, // 74: gul.v2.AuthService.Logout:input_type -> gul.v1.LogoutRequest
+	77, // 75: gul.v2.AuthService.GetSession:input_type -> gul.v1.GetSessionRequest
+	39, // 76: gul.v2.SessionService.ListSessions:input_type -> gul.v2.ListSessionsRequest
+	41, // 77: gul.v2.SessionService.GetSession:input_type -> gul.v2.GetSessionRequest
+	44, // 78: gul.v2.SessionService.GetDraft:input_type -> gul.v2.GetDraftRequest
+	46, // 79: gul.v2.SessionService.SaveDraft:input_type -> gul.v2.SaveDraftRequest
+	56, // 80: gul.v2.SessionService.UpdateSession:input_type -> gul.v2.UpdateSessionRequest
+	48, // 81: gul.v2.SessionService.CreateSession:input_type -> gul.v2.CreateSessionRequest
+	50, // 82: gul.v2.SessionService.RecoverCreation:input_type -> gul.v2.RecoverCreationRequest
+	52, // 83: gul.v2.SessionService.Submit:input_type -> gul.v2.SubmitRequest
+	54, // 84: gul.v2.SessionService.ResolveUnknownSubmit:input_type -> gul.v2.ResolveUnknownSubmitRequest
+	15, // 85: gul.v2.OperatorService.ListInteractions:input_type -> gul.v2.ListInteractionsRequest
+	22, // 86: gul.v2.OperatorService.GetInteraction:input_type -> gul.v2.GetInteractionRequest
+	25, // 87: gul.v2.OperatorService.ResolveInteraction:input_type -> gul.v2.ResolveInteractionRequest
+	26, // 88: gul.v2.OperatorService.RecoverInteraction:input_type -> gul.v2.RecoverInteractionRequest
+	16, // 89: gul.v2.OperatorService.GetOperatorState:input_type -> gul.v2.GetOperatorStateRequest
+	29, // 90: gul.v2.OperatorService.Interrupt:input_type -> gul.v2.InterruptRequest
+	30, // 91: gul.v2.OperatorService.Close:input_type -> gul.v2.CloseRequest
+	31, // 92: gul.v2.OperatorService.RecoverRun:input_type -> gul.v2.RecoverRunRequest
+	32, // 93: gul.v2.OperatorService.ReconcileRun:input_type -> gul.v2.ReconcileRunRequest
+	60, // 94: gul.v2.ConversationService.ListConversation:input_type -> gul.v2.ListConversationRequest
+	62, // 95: gul.v2.ConversationService.ReadOriginal:input_type -> gul.v2.ReadOriginalRequest
+	64, // 96: gul.v2.EventsService.Watch:input_type -> gul.v2.WatchRequest
+	66, // 97: gul.v2.EventsService.Focus:input_type -> gul.v2.FocusRequest
+	78, // 98: gul.v2.AuthService.FirstRunSetup:output_type -> gul.v1.FirstRunSetupResponse
+	79, // 99: gul.v2.AuthService.Login:output_type -> gul.v1.LoginResponse
+	80, // 100: gul.v2.AuthService.Logout:output_type -> gul.v1.LogoutResponse
+	81, // 101: gul.v2.AuthService.GetSession:output_type -> gul.v1.GetSessionResponse
+	40, // 102: gul.v2.SessionService.ListSessions:output_type -> gul.v2.ListSessionsResponse
+	42, // 103: gul.v2.SessionService.GetSession:output_type -> gul.v2.GetSessionResponse
+	45, // 104: gul.v2.SessionService.GetDraft:output_type -> gul.v2.GetDraftResponse
+	47, // 105: gul.v2.SessionService.SaveDraft:output_type -> gul.v2.SaveDraftResponse
+	57, // 106: gul.v2.SessionService.UpdateSession:output_type -> gul.v2.UpdateSessionResponse
+	49, // 107: gul.v2.SessionService.CreateSession:output_type -> gul.v2.CreateSessionResponse
+	51, // 108: gul.v2.SessionService.RecoverCreation:output_type -> gul.v2.RecoverCreationResponse
+	53, // 109: gul.v2.SessionService.Submit:output_type -> gul.v2.SubmitResponse
+	55, // 110: gul.v2.SessionService.ResolveUnknownSubmit:output_type -> gul.v2.ResolveUnknownSubmitResponse
+	21, // 111: gul.v2.OperatorService.ListInteractions:output_type -> gul.v2.ListInteractionsResponse
+	23, // 112: gul.v2.OperatorService.GetInteraction:output_type -> gul.v2.GetInteractionResponse
+	27, // 113: gul.v2.OperatorService.ResolveInteraction:output_type -> gul.v2.ResolveInteractionResponse
+	27, // 114: gul.v2.OperatorService.RecoverInteraction:output_type -> gul.v2.ResolveInteractionResponse
+	28, // 115: gul.v2.OperatorService.GetOperatorState:output_type -> gul.v2.GetOperatorStateResponse
+	33, // 116: gul.v2.OperatorService.Interrupt:output_type -> gul.v2.RunActionResponse
+	33, // 117: gul.v2.OperatorService.Close:output_type -> gul.v2.RunActionResponse
+	33, // 118: gul.v2.OperatorService.RecoverRun:output_type -> gul.v2.RunActionResponse
+	33, // 119: gul.v2.OperatorService.ReconcileRun:output_type -> gul.v2.RunActionResponse
+	61, // 120: gul.v2.ConversationService.ListConversation:output_type -> gul.v2.ListConversationResponse
+	63, // 121: gul.v2.ConversationService.ReadOriginal:output_type -> gul.v2.ReadOriginalResponse
+	65, // 122: gul.v2.EventsService.Watch:output_type -> gul.v2.WatchResponse
+	67, // 123: gul.v2.EventsService.Focus:output_type -> gul.v2.FocusResponse
+	98, // [98:124] is the sub-list for method output_type
+	72, // [72:98] is the sub-list for method input_type
+	72, // [72:72] is the sub-list for extension type_name
+	72, // [72:72] is the sub-list for extension extendee
+	0,  // [0:72] is the sub-list for field type_name
 }
 
 func init() { file_gul_v2_gul_proto_init() }

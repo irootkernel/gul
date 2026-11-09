@@ -5,7 +5,7 @@
 | Role | Non-normative implementation observations, dependencies, risks, and handoff |
 | Product | Gul |
 | Version | 0.1-dolgorae-consumer-v1 |
-| Last updated | 2026-11-08 |
+| Last updated | 2026-11-09 |
 
 ## 1. Boundary
 
@@ -25,8 +25,8 @@ establishes lifecycle completion without changing the artifact identity.
 The initial documentation-only preparation is historical. Master subsequently
 authorized E16 Epic Squad execution with delegated member acceptance and scoped
 commits, retaining the explicit Podway opt-out. E16-T1 was the sole active
-Task during implementation. This completion commit records T1 as Completed
-under delegated member acceptance. T2 is now the sole In Progress Task; later Tasks remain Planned.
+Task during its implementation. Its completion commit recorded T1 as Completed
+under delegated member acceptance. T1..T3 are now Completed under that delegation. No Task is active; T4..T16 remain Planned.
 No installation or publication is included.
 
 Gul starts from `27ebc86b9e63f62db61d5e12576e4e231c735a6e`. Its v2 UI and local
@@ -35,6 +35,505 @@ assess the remaining Task outputs against original requirements. Master also
 confirmed the network target and selected Herdr/Claude technical review.
 The current Squad uses the supplied Herdr profiles and the approved execution
 envelope; the earlier preparation did not itself authorize implementation.
+
+## E16-T3 source/fixture and early native completion, 2026-11-09
+
+CO accepted T3 under the delegated member authority. The checked generated-v2
+fixture, protected HTTPS/core/SQLite integration and browser scenarios cover
+M1.6 at both declared viewports. The five-minute ten-session/three-client load
+campaign and accumulated-history actor-read checks retain their scoped evidence.
+
+The required serial gate passed after the final code corrections. Focused races,
+the real-HTTPS retained-repair regression, mounted/remount browser recovery and
+generated bundle checks passed. Technical review resolved its original eleven
+findings; three finite local corrections then passed their direct checks with
+independent Evaluator confirmation. They preserve supported legacy closure,
+return a typed no-effect rejection when retained repair denies admission, and
+let an open panel follow fresh authoritative eligibility. The original reviews,
+severities, failed attempts and narrower verification limits remain retained.
+
+Migration 17 adds a non-secret authority-digest sidecar without changing
+migrations 1..16. Identical-context permanent rejection survives core reopen,
+client remount and new keys; the serialized admission guard creates no attempt
+and dispatches no provider call. Original duplicates retain their receipt.
+Capture-only metadata cannot clear the fence. Genuine checked authority
+progress permits reevaluation; unresolved operations are never cleared by UI
+refresh.
+
+The current-backend early native campaign passed against fixed TASK-094 H3
+source `c64e614906184f19681181c0fe3824030b008bee` and pinned actual Codex with
+scripted loopback Responses/MCP. The uninjected first Session closed before
+the separate pre-forward Submit-loss case. Actual complete original-key absence
+and fence, explicit immutable replay, duplicate accepted identity, restart,
+retained draft, event reconnect and both authoritative closures passed. Three
+WRITE files each contained one `write-once`; protected canaries were absent.
+Driver and campaign exited 0 with no protocol/cleanup errors, no owned physical
+remainder and no unattributed platform temporary addition. Planned exact idle
+Primary fixture SIGTERM was identity-checked and followed by five absence
+samples; ordinary Profile-stop qualification remains unclaimed.
+
+Later finite admission-result/UI corrections reuse that native result only for
+its unchanged exercised paths, with fresh focused races, real-HTTPS and browser
+evidence for affected behavior. This is early `native_gate_b` test-build evidence,
+not loss of an accepted acknowledgement, native retryable provider refusal,
+real-account, device, soak, final-pair or release qualification. The temporary
+external-repair presentation while native Close was still Closing remains an
+observed limitation. E16 stays In Progress; T4..T16 remain Planned and H4 is not
+delivered.
+
+### Historical T3 implementation checkpoints, 2026-11-08–09
+
+The following checkpoints preserve their original candidate and pending-state
+observations; the completion decision above records their current disposition.
+
+T3 is an unaccepted implementation candidate. It adds an explicit server-owned
+generated-public-v2 fixture behind the actual protected HTTPS host, core, SQLite
+and checked React bundle. Controls use private stdin, outside product routes.
+The legacy v1 fixture remains separate.
+
+Focused real-HTTP checks cover first WRITE, shared draft CAS, five typed cards,
+protected reply loss/original-key lookup, consented close, bounded history and
+full original reads. Browser checks run the checked bundle at 390x844 and
+1440x900. The separate five-minute campaign uses three independent authenticated
+browser contexts and ten active sessions; results are fixture evidence, not
+native/device qualification.
+
+The saturated real-engine fixture exposed allocation livelock when a selected
+waiting actor refreshed its observation before acquiring a stream. Bounded
+pending reservations preserve that choice for up to nine seconds, while higher
+priority foreground work can still preempt. The corrected race-enabled fixture
+checks the seventh foreground handoff, strict six-stream peak, degraded peer
+rotation and background observation within ten seconds. Direct SQLite actor
+reads use ten active and 500 closed sessions, measuring actual queries and
+returned rows/values rather than inferring physical disk I/O.
+
+The active Close entry is an initially-off, explicitly labelled stop-and-close
+switch. Switch-on opens confirmation; only the second explicit confirmation
+dispatches. Cancellation and changed Turn/consent context reset consent.
+The assembled browser also found and corrected small logout/summary targets and
+an unstable composer label after a saved draft was loaded. Long-history checks
+also exposed a jump button over Send and missing authenticated-header space;
+the corrected layout reserves that space, keeps the jump control in flow,
+and scrolls conversation/status content separately from the composer.
+
+Development builds admit only the compiled fixed H3 checksum under explicit
+isolated CLI selection. Released-provider admission remains unchanged; release
+builds refuse the option. A private disposable-account attestation is needed
+when the candidate provider HOME is the actual OS account HOME. The native
+harness uses private per-run roots on the current account, as Master approved
+on 2026-11-08. It captures native account HOME/platform TMPDIR and private
+CODEX_HOME independently, and runs scripted WRITE with non-login `/bin/sh`.
+The earlier separate-account prerequisite was a Coordinator choice and is
+superseded; its original assessments and failures remain retained.
+Preflight and driver builds are offline checks. Master approved the prepared
+Gate B and delegated same-scope harness corrections and retries on 2026-11-08;
+each attempt retains its exact packet and mandatory owned cleanup.
+The actual attempts reached Gul startup and authentication but stopped before
+native session creation. They exposed and corrected a consumer handshake error:
+v2 capability requests must carry protocol 2, including the initial query.
+The transport regression now rejects protocol 0.
+
+The selected fixed H3 still omits `ObservationService.WatchRunEvents` and
+`ObservationService.ListRunTimelineItems` from its public-v2 supported methods.
+Both are in Gul's current required subset. Direct non-allocating calls to both
+public-v2 endpoints returned Unimplemented; the fixed producer registers only
+the v1 Observation service. The independent EE confirmed this availability gap.
+Admission to that original image remains closed; no fallback or reduced subset
+is adopted. Master selected the corrected TASK-093 H3 on 2026-11-08: software
+source `9c9b9de96624c31b74f77f91d5843c2227c85da5`, image SHA-256
+`e4a760cbb0bddd198a00ef8541b651a985b0b8c1c615c357c841847ce278c061`.
+At that checkpoint the isolated development and native request pins selected
+only that image.
+The producer's endpoint/current-validator evidence applies to the unchanged Gul
+consumer source; actual Gul Gate B and affected result assessment remain due.
+Original H3 failures and producer acceptance limits remain separate.
+
+On 2026-11-09, Master selected the TASK-094 correction after CO verified the
+Dolgorae reply, immutable artifact and source binding. The current H3 source is
+`c64e614906184f19681181c0fe3824030b008bee`, image SHA-256
+`2874da9c6e1125554742bbd16c84f42ae9c2e031e21dbca5959d4020c9e57044`.
+The development and native request pins select that image while the released
+provider, H1 and Codex/companion inputs remain unchanged. The producer supplied
+native sequential-Turn and schema-4 lifecycle evidence; Gul requalifies its own
+fresh private execution. Old TASK-093 failures below retain their original scope.
+
+The first attempt on the replacement passed provider admission but exposed a
+consumer startup mismatch: Gul copied the display name into the immutable
+admitted purpose label. Creation now preserves the captured label, including
+its absence, while retaining the independent session name. The focused
+regression failed before the correction for both absent and present labels.
+The replacement admitted a real session, but first-WRITE qualification did not
+complete. Recovery exposed a second capability path still sending protocol 0;
+all v2 requests now use protocol 2, with a failing-before and passing-after
+post-handshake regression. Accepted local configuration also now comes from the
+provider projection rather than display-name or requested-value defaults.
+
+The original session's public Gul Close remained blocked after that transport
+correction. A cleanup-only Close through the exact H3 and original Controller
+returned nonretryable TRANSPORT_FAILURE with uncertain acceptance; subsequent
+same-Run status reads returned RUN_STATE_CONFLICT during snapshot capture.
+These errors do not establish a producer root cause or completed cleanup.
+The original Run, carrier and private runtime state remain retained under
+Coordinator custody. At that checkpoint, CO required both logical and physical
+cleanup before another attempt. That overbroad retry prerequisite was later
+withdrawn for the abandoned isolated case, as recorded below. Generic Profile status for another server key does not
+settle the qualified Run. Gateway cleanup had also unlinked its copied
+executable while persistent Run/Profile workers could still reference it.
+The process observation showed those H3 paths while their cache directory no
+longer existed. This is a Gul defect; its causal relationship to the native
+Close correlation failure is not established.
+
+The candidate now separates a stable per-digest executable image from each
+gateway's socket/cwd/TMPDIR directory. Every start validates the selected source
+and strict private cache attributes and reuses the complete image's path and
+inode. New images use a verified, synced temporary copy and Darwin atomic
+no-replace publication. Stop retains the image; a stale socket also retains its
+owner record and reports unsafe cleanup before any new launch. This includes a
+reaped child under a still-live host and a settled orphan with a retained socket.
+The 128-entry runtime-root cap remains fail-closed. Provider temporary entries
+and interrupted copy directories have no implicit collection policy. Owned
+native runtime state still requires complete cleanup after its consumers settle.
+
+Dolgorae's reply identifies same-Run recovery for a pending writer release.
+Review of the selected source narrows its applicability here: public orphan
+cleanup skips `owned` candidates, and the original transaction is still
+`prepared`. Advancing that phase requires the original worker and dedicated
+server identity matches before capturing a retirement scope. The missing
+recorded executable prevents that worker proof. Orphan inventory ownership is
+not a substitute, and process absence alone cannot supply the missing prepared
+scope. No cleanup or recover mutation was dispatched on this proposed route.
+That same-Run recovery limitation remains historical. Dolgorae subsequently
+reported an explicit operator stop of the four original test processes. CO
+confirmed their PID/group absence, preserved the failed private state and
+withdrew the overly broad requirement to logically repair a discarded isolated
+test before a fresh retry. This is physical termination, not normal Close or
+writer release. The image fix is prospective and cannot
+restore the already unlinked inode. Fresh isolated retries retain that history.
+No native pass or T3 completion follows from the old-case disposition.
+
+The next native retry accepted a first WRITE and produced its provider final
+response. Its environment check misread trailing Apple launch metadata as envp.
+The parser now stops at the empty environment terminator before checking private
+CODEX_HOME and forbidden real environment variables. Focused race regressions
+cover trailer spoofing and preserve rejection of real credential/instrumentation
+variables. The following retry passed environment capture but timed out waiting
+for Gul's final projection. Both cases were closed through the public provider
+and their known processes were stopped; all targeted PID/groups were confirmed
+absent. These remain failed cases, including their nonstandard Profile cleanup.
+
+Source inspection found the integration defect: v2 credential allocation passed
+an empty policy, producing a plain Caller Run without a Session aggregate.
+Required aggregate reads therefore failed and prevented observation commits.
+The adapter now passes the one explicit approved host policy into the existing
+Controller launch schema and rejects missing or ambiguous selection before
+allocation. The fake acceptance fixture validates that launch intent instead of
+manufacturing an aggregate for an unqualified carrier. Focused composition,
+fixture and driver race checks pass. The corrected native harness declares its
+bounded Markdown Policy source and performs compilation only inside approved
+execution after private Profile startup. A separate read-only native oracle
+checks the real accepted aggregate Policy and Primary binding. Required aggregate
+checks are preserved; this work does not turn a plain Run into a Gul session.
+
+After the policy correction, the required serial `make test` passed with exit 0
+in 104650 ms; extraction was degraded. Qualified Profile start and Markdown
+Policy validate/add/show also passed in a native attempt, but StartRun returned
+`INTERNAL_ERROR` with an unknown outcome before any Responses request. Public
+Run listing was empty and writer state was `none`; these observations do not
+prove acceptance absence. Original operation identity and private state remain
+preserved. A subsequent read-only Policy preparation succeeded and its diagnostic
+Profile was stopped through the ordinary confirmed-key/operator CLI.
+
+Source review identifies a matching pre-allocation collision: the harness held
+a caller-qualified Profile on the Primary CODEX_HOME, while provisioning starts
+a different successor launch contract on that same home. The producer rejects
+such coexistence; its public-v2 error map omits `PROFILE_LAUNCH_CONFLICT`, which
+can surface as `INTERNAL_ERROR`. The original private error is unavailable, so
+this is a source-supported cause candidate rather than a proven original code.
+The harness now separates the disabled Policy observer into its own private
+Profile and CODEX_HOME, binds both configurations, rejects overlap and observer
+credentials, and includes both roots in owned-process cleanup. This correction
+has offline checks only; no new native attempt establishes its outcome.
+
+The selected public CLI cannot stop the accepted Primary successor Profile;
+prior public Run Close released the writer but left that server. CO initially
+made ordinary Profile retirement a prerequisite for further native tests. That
+condition exceeded Gate B, which requires product Session Close and permits
+separate fixture teardown. Under the existing delegated test-cleanup authority,
+CO selected explicit OS termination of the isolated idle Primary Profile after
+all public Runs are closed and writer authority is none. Public registration,
+private root/Profile key, kernel UID/PID/group/birth and exact pinned argv/image
+are checked before one SIGTERM; bounded PID/group absence is checked separately.
+The receipt records normal Profile stop as false and preserves unreused durable
+state. No hidden lifecycle API, signal escalation or substitute for product
+Close is used. Offline cleanup regressions pass; actual Gate B remains due.
+
+A later native run confirmed first WRITE, its Gul final conversation and the
+accepted Session Policy. The next instruction was rejected locally before any
+Submit attempt was stored. Public GetRun reported idle revision 18 and captured
+head 18, while Gul had consumed Watch cursor 13. BeginSubmitAttempt incorrectly
+required those independent positions to match. The regression reproduces that
+failure. It now keeps the fresh captured head in the immutable attempt, retains
+revision/active/closed and all binding/draft/lock guards, and leaves the consumed
+cursor unchanged. Snapshot-only refreshes preserve the stored cursor within the
+writer transaction, so concurrent actor progress cannot be skipped or rewound.
+The storage and engine race suites pass after the correction. The required
+serial `make test` also passes with exit 0; its extractor is degraded. A fresh
+native execution confirms that Submit now passes the local persistence guard
+and reaches the fixed H3 provider. First WRITE, final conversation, accepted
+Session Policy and native environment capture pass. The next Submit is instead
+rejected by the provider with `RUN_BUSY` / `FIX_REQUEST`, despite the current
+public Session projection being idle and ready. No additional model request is
+made. The preserved native diagnostic identifies `loaded_root_after_status`,
+`process_quiescence` and a failed `dedicated_scope` process proof, mapped from
+`TurnBusy` to `RUN_BUSY`. The observed process is the pinned Codex code-mode
+companion created after the first Turn, in a separate process group within the
+same session. Source correlation gives high confidence in the next-Submit
+refusal site, although the single diagnostic has no operation ID or timestamp
+binding it to that invocation. It does not prove the cause of the separate
+CloseRun refusal. The public v2 refusal also discards
+the internal retryability and process-proof detail, so Gul does not retry it.
+The failure remains preserved, and the exact owned fixture processes were explicitly stopped
+with five PID/group absence observations. This does not establish public Close,
+writer release or native Gate B acceptance.
+
+The same failed case produced a separate direct public-v2 CloseRun refusal:
+`CAPABILITY_UNSUPPORTED`, `FAILURE_CLASSIFICATION_REJECTED`, `EFFECT_STATE_NONE`.
+Its current fixed-H3 Run was idle with no active Turn or pending Interaction and
+no recovery requirement. That refusal is distinct from fixture process teardown
+and remains a native product gap. Frozen-source tracing subsequently found that
+Orchestrated Primary Close routes schema 4 through the legacy-only control
+adapter, whose manifest gate accepts only schemas 1 and 2. Recovery takes the
+same unsupported branch. A schema-4 Primary therefore cannot finish public
+Close through that route. The original public refusal omits the capability
+name, so an earlier admission error cannot be excluded from that record alone.
+Old failed cases retain their negative results and unreused state.
+
+The consumer also mapped every definitive no-effect lifecycle rejection to
+refresh. It now preserves explicit snapshot refresh and supported lifecycle
+actions while mapping permanent or unsupported-for-lifecycle actions to the
+existing external-repair disposition. The stable Gul-owned error code remains
+within the persistence allowlist; provider text and raw diagnostics are not
+stored there. The existing error-code mapping supplies the stable Gul code.
+An additive rejection field in the v2 RunActionResponse carries the existing
+DomainError only for a rejected result, with one shared action mapping.
+Duplicate requests retain their recorded code and action across reopen. The
+operator view renders the typed rejection and suppresses repeated lifecycle
+requests when the response requires external repair.
+
+Close observation now preserves the consumed Watch checkpoint atomically and
+leaves history metadata to its own worker. A terminal proof remains pending
+until the matching local snapshot commits; only then is the attempt confirmed.
+A newer actor revision leaves the original request pending for fresh observation
+without another CloseRun call, rather than persisting confirmation without the
+local Closed marker. These consumer corrections do not repair the fixed H3
+routing or native process-proof failures.
+
+The 2026-11-09 TASK-094 continuation found that the public-v2 transport
+had shortened the canonical mutation deadlines. StartRun now uses 30 seconds,
+SubmitTurn and ResolveInteraction 20, Interrupt/Close 10, and Recover/Reconcile
+60. Engine wrappers preserve those dispatch budgets; interaction recovery keeps
+its bounded preflight separate. Transport and engine regressions inspect actual
+callee deadlines and retain one-dispatch behavior on lost responses. The native
+driver gives compound mutation requests a 90-second HTTP budget and checks an
+UNKNOWN creation using its original identity, allowing one exact-key retry only
+when the public result permits it.
+
+The first TASK-094 attempt timed out during startup and remained recovery-needed
+after a same-root public status check; its Writer reservation and the producer's
+replay/snapshot limitation remain negative evidence. Exact failed-fixture OS
+disposition verified absence without editing runtime state. The next attempt
+completed first WRITE and next Submit, but its permission request named a path
+outside the accepted workspace and was declined before an Interaction existed.
+Public schema-4 Close and owned physical cleanup succeeded. The fixture now
+requests only workspace read permission, matching the producer's native case;
+a framing regression checks that scope. Neither failed attempt is a Gate B pass.
+The required serial gate on the deadline-corrected base passed with exit 0 and
+degraded extraction; the later harness-only correction requires its own checks.
+
+The subsequent native attempt reached a real pending permission Interaction but
+Gul rejected its protected classification and native filesystem grant key.
+Permission cards now preserve the provider's protection flag and expose only
+workspace-relative grant labels. Answer construction resolves selected labels
+through a fresh private map to the exact native keys, checks the native response
+size, and clears the map before returning. Protected grants use the existing
+no-retention and explicit reentry policy. MCP cards also preserve stricter
+provider protection when their questions are not marked secret. Decoder and
+engine regressions cover contained and rejected paths, exact grant dispatch,
+lost-response/duplicate handling, private-map cleanup and protected MCP forms.
+The failed native attempt and its explicit owned-process disposition remain
+negative evidence; fresh qualification is required.
+
+Native17 displayed the protected permission card, then exposed an unrelated
+consumer observation error: the root Run had one pending tool Interaction while
+the orchestrated aggregate had zero pending spawn approvals. Those counters
+describe separate scopes. Operator reads now compare root cards only with the
+root Run's pending Interaction count; aggregate spawn counters retain their
+independent action and terminal guards. The no-spawn interaction fixture now
+reports zero aggregate approvals, so answer and lost-response regressions cover
+that real combination. Native17 remains failed, with its original public reads
+and exact failed-fixture process disposition retained.
+
+Native18 completed the actual permission decision, but history stalled at the
+preceding Turn. The producer's page contained valid content-less Interaction
+opened/resolved records before the later final response. The timeline validator
+now admits those bounded metadata records and outcome-unknown terminals while
+continuing to reject missing user/final bodies and malformed Interaction
+metadata. Forward/latest regressions and the acceptance fixture use the producer
+shapes; the fixture also supplies protected workspace permission and MCP cards.
+
+Its cleanup Close returned UNKNOWN after the canonical 10-second call; public
+reads retained ABORTING/SETTLING with a named Recover action. The native driver
+now follows only the public permitted Recover/Reconcile action with stable IDs
+derived from that original Close, preserving consent and stopping on repair,
+rejection or a bounded unresolved outcome. A recovery receipt alone cannot pass
+closure: the driver still requires public local Closed, and the existing
+teardown checks require terminal aggregate, released writer and process absence.
+Native18 and its original unresolved Close remain failed evidence. Its final
+owned Profile processes were explicitly disposed after recording the state.
+
+The latest TASK-094 native attempt completed first WRITE, the permission
+decision, protected MCP input, explicit next send and all corresponding final
+conversation reads. It stopped at the fixture's second-creation assumption:
+the actual WRITER_BUSY response is terminal REJECTED/FIX_REQUEST with retry
+disabled, and a separate public lookup of that exact original operation is
+UNRESOLVED. No original-key retry was dispatched. This candidate therefore has
+no Gate B pass; a supported native retryable-refusal scenario is still unestablished.
+Its cleanup Close also remained unresolved before a named recovery action could
+be dispatched. Original public observations and explicit owned-process
+disposition are retained separately. The production/fixture candidate passed
+serial make test and test-ui, including the five-minute load; those results do
+not establish native qualification, Task completion or H4 delivery.
+
+The driver had also abandoned Close recovery after one failed public operator
+read. It now re-observes transient unavailable, deadline, precondition and rate
+limit responses within the original 120-second Close bound, without dispatching
+recovery until a fresh public view permits it. Authentication and authorization
+failures still stop immediately. Failed reads and cleanup failures retain their
+transport codes without raw error prose. Focused driver regressions pass for a
+transient read followed by permitted recovery and for denied access with no
+recovery. This later driver correction ran in native20: first Close reached local Closed, and a distinct
+Session completed its WRITE, Gul/gateway restart, retained draft and event
+reconnect. Native20 remains failed: permitted original-key retry is unmet, and
+the second Close hit a read-order race before teardown found a retiring worker.
+Its original failure and separate identity-checked process disposition remain.
+
+The driver now re-reads GetSession after a non-closing no-action operator view
+and requires two persistent no-action rounds before failing. This handles local
+Closed being committed between the two public reads without dispatching another
+mutation. The transient-read, closed-between-reads and persistent-no-action
+regressions pass.
+
+A late preterminal authority batch could preserve closed_at while overwriting
+closing and attention after closure, even at the same Run revision. The storage
+writer transaction now rejects that batch; independent history writes remain
+allowed. A distinct terminal-conflict marker lets an already-observed Confirmed
+Recover/Reconcile retain its result after local Closed without replacing the
+terminal snapshot. Ordinary revision conflicts still leave confirmation pending.
+Storage rollback/reopen and ordered Close/Recover regressions pass. These later
+storage/driver corrections passed their focused regressions and a serial gate;
+earlier UI evidence retains only its unchanged scope.
+
+Native21 establishes the test-build pre-forward Submit loss, actual H3 complete
+absence and fence, explicit original-key replay acceptance, duplicate accepted
+identity, native WRITE and final response. It still fails whole Gate B: first
+Close projects external repair, while physical fixture cleanup completes with
+no remaining owned process. The retained public diagnostic shows a Closed root,
+Writer NONE, profile_membership_cleanup_required and an ABORTING/SETTLING
+aggregate. This does not yet establish whether normal uninjected Close settles.
+
+The assembled retained-reader wrapper hid ConfirmedClosure and the actor's
+concrete-adapter test skipped pending Close observation. The wrapper now preserves
+that optional capability, including with latest-page support, while legacy
+capabilities remain unchanged. The actor uses its attached checked v2 port for
+wrapped pending-close reads. Regressions reject raw Run Closed while the aggregate
+settles, then confirm the original Close after terminal proof, without another
+mutation. The next native case closes the uninjected first Session before the
+replay case. Known external repair while Closing is only observed within the
+same retained 120-second deadline; no repair mutation is inferred. A persistent
+repair remains a failed result, and a non-closing repair stops immediately.
+
+Native22 closes the first Session before the fault spec is created. Its live
+public originals show Closed root, ABORTED aggregate and close progress, original
+close identity, no recovery or pending work, released Writer and retired Profile
+membership. The unchanged background census is UNVERIFIED after runtime
+teardown. The attempt timed out because Gul required a new live census even
+after independently confirmed terminal settlement. CO clarified the adopted
+TASK-094 cleanup authority in the dossier and architecture. Terminal evaluation
+now accepts that qualified post-close combination while preserving the raw
+UNVERIFIED value; ACTIVE/unknown background and every other pending, scope,
+recovery, Writer and terminal-identity guard remain blocking. Direct negative
+cases and the wrapped actor regression cover this distinction. Native22 remains
+failed, with its physical cleanup and unrelated platform additions retained as
+separate observations. Fresh native qualification remained due at that checkpoint.
+
+Native23 completed the composed Gate B campaign on 2026-11-09 with the fixed
+TASK-094 H3, pinned actual Codex and scripted loopback Responses/MCP. The first
+uninjected Session closed before the replay fault was armed. The second Session
+proved actual H3 complete original-key absence and fence, explicit immutable
+Submit replay, duplicate accepted identity, restart with retained draft and
+provider event reconnect. Both Sessions reached authoritative local Closed;
+three isolated WRITE files each contained exactly one `write-once`. Protected
+canary checks passed. Driver and campaign exited 0 with no protocol or cleanup
+errors and no remaining owned process. The idle Primary fixture server required
+the separately planned identity-checked SIGTERM, followed by five PID/group
+absence samples; this is not ordinary Profile-stop qualification. Unattributed
+platform temporary additions were reported and left untouched.
+
+The native result applies to the macOS `native_gate_b` test image and its exact
+approved inputs. Normal and release builds keep the fault inert. It proves
+neither loss of an accepted acknowledgement nor a native retryable provider
+refusal, real-account behavior, device qualification or whole-Epic completion.
+Native14..22 remain failed historical evidence. Current serial verification,
+affected independent result judgments and technical review remain due before
+T3 acceptance and its separately authorized commit. Both Closes temporarily
+reported external repair while still Closing, then cleared without a repair
+mutation. The first Close returned UNKNOWN at its canonical ten-second RPC
+budget; the second returned PENDING. Each Close had one transient
+FAILED_PRECONDITION operator read, re-observed within the original bound.
+The UI's temporary external-repair presentation remains an observed limitation.
+
+The later technical correction retains permanent lifecycle rejection across
+browser reload, another client and core reopen. Migration 17 adds one non-secret
+authority-digest sidecar without changing migrations 1..16 or assigning authority
+to legacy rows. New-key admission checks that digest inside the serialized writer
+transaction. Capture-only aggregate revisions do not clear the block; genuine
+Run, writer, Interaction or close-action progress permits fresh evaluation.
+Original-key duplicates retain the original rejection. Independent Interaction
+responses remain governed by their own checked permission. Focused core/storage/
+gateway/fixture races and the v16 preservation drill pass. The browser rejection
+copy no longer gives conflicting refresh advice or repeats the repair message.
+Offline cleanup and native/release replay variant tests now belong to test-unit.
+Current browser/native requalification and the final required gate remain due.
+
+The C14 core/API race checks, component regressions, generated API/frontend
+checks and focused Chromium v2 acceptance pass. The required serial
+`make test` passes with exit 0 and degraded extraction on the reviewed C14 base.
+The final three-file Interrupt correction retains the prior refresh disposition
+with a safe generic code; its actual Interrupt/duplicate and API race regressions
+also pass. All files outside that bounded delta retain the checked base bytes.
+The unchanged load campaign is reused; no new native pass is claimed.
+
+The image-lifetime correction passed its focused race regressions and the
+required serial `make test` gate, both with exit 0. The focused extractor returned
+`no_match`; full-gate extraction was degraded. The opt-in published-artifact
+qualification was not selected, and native Gate B remains blocked. Unchanged
+browser/load evidence is reused. The owned
+older settled runtime roots were removed, and older execution images were
+compressed and verified against their original digests. Current failed-case roots
+and their evidence remain preserved. Shared platform temporary entries
+and borrowed producer inputs were left untouched. No native pass, Task acceptance,
+installation, publication or H4 delivery is recorded here.
+
+The first independent change review requested harness corrections. The corrected
+source measures approval clicks/round trips and explicit next-send behavior,
+checks waiting peers against their current stream baseline, and rejects replayed
+or unrelated reconnect events. Offline regressions also cover copied gateway
+process detection, approval-environment filtering, and NUL-delimited native HOME
+capture. Actual native observations and result assessments remain pending.
+
+`make test-ui` is separate from the existing default serial facade.
+`make test-live` defaults to read-only preflight and remains outside both.
+The native harness guide owns its inputs, effect packet and cleanup contract.
 
 ## E16-T2 source/fixture completion, 2026-11-08
 

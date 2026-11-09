@@ -3,9 +3,7 @@ package gateway
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"encoding/binary"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -29,6 +27,10 @@ type gatewayOwner struct {
 	Host    processIdentity `json:"host"`
 	Child   processIdentity `json:"child"`
 	SHA256  string          `json:"executable_sha256"`
+}
+
+func publishRuntimeImage(source, destination string) error {
+	return unix.RenamexNp(source, destination, unix.RENAME_EXCL)
 }
 
 func identity(pid int) (processIdentity, error) {
@@ -55,6 +57,10 @@ func identity(pid int) (processIdentity, error) {
 	return processIdentity{pid, info.Proc.P_starttime.Sec, info.Proc.P_starttime.Usec}, nil
 }
 func writeOwner(parent string, pid int) error {
+	return writeOwnerForDigest(parent, pid, releasedExecutableDigest())
+}
+
+func writeOwnerForDigest(parent string, pid int, digest string) error {
 	host, err := identity(os.Getpid())
 	if err != nil {
 		return ErrSocket
@@ -66,7 +72,7 @@ func writeOwner(parent string, pid int) error {
 	if err != nil {
 		return ErrSocket
 	}
-	data, err := json.Marshal(gatewayOwner{Version: 1, Host: host, Child: child, SHA256: contract.QualifiedRelease().Executable.SHA256})
+	data, err := json.Marshal(gatewayOwner{Version: 1, Host: host, Child: child, SHA256: digest})
 	if err != nil {
 		return ErrSocket
 	}
@@ -112,23 +118,7 @@ func readOwner(parent, expectedDigest string) (gatewayOwner, error) {
 	return owner, nil
 }
 func matchesExecutable(parent string, pid int, digest string) bool {
-	path := filepath.Join(parent, "dolgorae")
-	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
-	if err != nil {
-		return false
-	}
-	file := os.NewFile(uintptr(fd), "gateway executable")
-	defer file.Close()
-	info, err := file.Stat()
-	if err != nil {
-		return false
-	}
-	stat, ok := info.Sys().(*syscall.Stat_t)
-	if !ok || !info.Mode().IsRegular() || info.Mode().Perm() != 0700 || stat.Uid != uint32(os.Getuid()) || stat.Nlink != 1 || info.Size() > 256<<20 {
-		return false
-	}
-	hash := sha256.New()
-	if _, err = io.Copy(hash, file); err != nil || hex.EncodeToString(hash.Sum(nil)) != digest {
+	if len(digest) != 64 {
 		return false
 	}
 	args, err := unix.SysctlRaw("kern.procargs2", pid)
@@ -141,7 +131,16 @@ func matchesExecutable(parent string, pid int, digest string) bool {
 	}
 	raw := args[4:]
 	end := bytes.IndexByte(raw, 0)
-	if end < 0 || string(raw[:end]) != path {
+	if end < 0 {
+		return false
+	}
+	path := string(raw[:end])
+	// Preserve recorded legacy gateway generations while admitting only the
+	// exact stable-image layout for new gateways, never an arbitrary argv path.
+	if path != filepath.Join(parent, "dolgorae") && path != runtimeImagePath(filepath.Dir(parent), digest) {
+		return false
+	}
+	if err := verifyExecutable(context.Background(), path, digest, true); err != nil {
 		return false
 	}
 	raw = bytes.TrimLeft(raw[end:], "\x00")
@@ -156,7 +155,11 @@ func matchesExecutable(parent string, pid int, digest string) bool {
 	return true
 }
 func settleOrphans(ctx context.Context, root string) error {
-	return settleOwnedRoot(ctx, root, contract.QualifiedRelease().Executable.SHA256)
+	return settleSelectedOrphans(ctx, root, contract.QualifiedRelease().Executable.SHA256)
+}
+
+func settleSelectedOrphans(ctx context.Context, root, digest string) error {
+	return settleOwnedRoot(ctx, root, digest)
 }
 func settleOwnedRoot(ctx context.Context, root, expectedDigest string) error {
 	entries, err := os.ReadDir(root)
@@ -174,15 +177,25 @@ func settleOwnedRoot(ctx context.Context, root, expectedDigest string) error {
 		owner, err := readOwner(parent, expectedDigest)
 		if errors.Is(err, os.ErrNotExist) {
 			if _, socketErr := os.Lstat(filepath.Join(parent, "rpc.sock")); !errors.Is(socketErr, os.ErrNotExist) {
-				return ErrSocket
+				return errStaleSocket
 			}
 			continue
 		}
 		if err != nil {
 			return ErrSocket
 		}
+		// A reaped child may leave its provider-owned socket behind even while
+		// this host is alive. Report unsafe cleanup before the host collision.
+		if _, err := identity(owner.Child.PID); errors.Is(err, unix.ESRCH) {
+			if _, err := os.Lstat(filepath.Join(parent, "rpc.sock")); !errors.Is(err, os.ErrNotExist) {
+				return errStaleSocket
+			}
+		}
 		if err := settleOrphan(ctx, parent, owner); err != nil {
 			return err
+		}
+		if _, err := os.Lstat(filepath.Join(parent, "rpc.sock")); !errors.Is(err, os.ErrNotExist) {
+			return errStaleSocket
 		}
 	}
 	return nil

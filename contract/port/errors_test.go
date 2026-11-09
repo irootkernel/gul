@@ -67,7 +67,7 @@ func TestAcceptedPolicyCatalogAndBrowserMapping(t *testing.T) {
 		if _, ok := acceptedErrorCodes[code]; !ok {
 			t.Fatalf("unmapped upstream code %s", code)
 		}
-		if mapped := mapErrorCode(code); mapped == "" {
+		if mapped := MapErrorCode(code); mapped == "" {
 			t.Fatalf("empty Gul code for %s", code)
 		}
 	}
@@ -96,7 +96,7 @@ func TestSpecificAcceptedErrorFamiliesStayDistinct(t *testing.T) {
 		"INVALID_REQUEST":                       {"INVALID_ARGUMENT", "CONTROL_MODE_REQUIRED", "PURPOSE_REQUIRED", "EXECUTION_LANE_REQUIRED", "ARTIFACT_RANGE_INVALID", "EVENT_CURSOR_INVALID", "INTERACTION_RESPONSE_INVALID"},
 	} {
 		for _, code := range codes {
-			if got := mapErrorCode(code); got != want {
+			if got := MapErrorCode(code); got != want {
 				t.Errorf("%s mapped to %s, want %s", code, got, want)
 			}
 		}

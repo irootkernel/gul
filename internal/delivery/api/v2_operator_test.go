@@ -11,6 +11,34 @@ import (
 	"testing"
 )
 
+func TestV2RunActionRejectionCarriesOnlyClosedDomainFields(t *testing.T) {
+	for _, input := range []struct {
+		code, action string
+		wantCode     v1.ErrorCode
+		wantAction   v1.ActionClass
+		wantOperator v2.OperatorAction
+	}{
+		{"PROVIDER_BLOCKED", "REFRESH_SNAPSHOT", v1.ErrorCode_ERROR_CODE_PROVIDER_BLOCKED, v1.ActionClass_ACTION_CLASS_REFRESH_SNAPSHOT, v2.OperatorAction_OPERATOR_ACTION_REFRESH},
+		{"RUN_STATE_CONFLICT", "REFRESH_SNAPSHOT", v1.ErrorCode_ERROR_CODE_RUN_STATE_CONFLICT, v1.ActionClass_ACTION_CLASS_REFRESH_SNAPSHOT, v2.OperatorAction_OPERATOR_ACTION_REFRESH},
+		{"CONTROLLER_MISMATCH", "OPERATOR_REPAIR", v1.ErrorCode_ERROR_CODE_CONTROLLER_MISMATCH, v1.ActionClass_ACTION_CLASS_OPERATOR_REPAIR, v2.OperatorAction_OPERATOR_ACTION_EXTERNAL_REPAIR},
+		{"INVALID_REQUEST", "OPERATOR_REPAIR", v1.ErrorCode_ERROR_CODE_INVALID_REQUEST, v1.ActionClass_ACTION_CLASS_OPERATOR_REPAIR, v2.OperatorAction_OPERATOR_ACTION_EXTERNAL_REPAIR},
+		{"private-provider-code", "private-provider-action", v1.ErrorCode_ERROR_CODE_PROVIDER_BLOCKED, v1.ActionClass_ACTION_CLASS_OPERATOR_REPAIR, v2.OperatorAction_OPERATOR_ACTION_EXTERNAL_REPAIR},
+	} {
+		out := operatorRunActionResponse(engine.RunActionResult{AttemptID: "local-attempt", Status: "rejected", Code: input.code, Action: input.action})
+		if out.Rejection == nil || out.Rejection.Code != input.wantCode || out.Rejection.Action != input.wantAction || out.Action != input.wantOperator {
+			t.Fatalf("rejection code/action diverged: %+v", out)
+		}
+		if strings.Contains(out.String(), "private-provider") {
+			t.Fatal("provider payload crossed response boundary")
+		}
+	}
+	for _, status := range []string{"in_progress", "requested", "confirmed", "unknown", "recovery_required", "state_observed"} {
+		if out := operatorRunActionResponse(engine.RunActionResult{Status: status, Code: "INVALID_REQUEST", Action: "REFRESH_SNAPSHOT"}); out.Rejection != nil {
+			t.Fatalf("non-rejected status %s acquired rejection", status)
+		}
+	}
+}
+
 func TestV2OperatorBoundaryRequiresOwnSessionAndCSRF(t *testing.T) {
 	f, _ := readFixture(t)
 	token, csrf := loginFixture(t, f, "")

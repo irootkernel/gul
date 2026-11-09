@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 	v1 "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v1"
@@ -18,21 +19,41 @@ import (
 	"github.com/rootkernel/gul/internal/recovery"
 )
 
+func assertV2Deadline(t *testing.T, ctx context.Context, want time.Duration) {
+	t.Helper()
+	deadline, ok := ctx.Deadline()
+	remaining := time.Until(deadline)
+	if !ok || remaining < want-2*time.Second || remaining > want {
+		t.Errorf("RPC deadline = %v, present = %v, want %v", remaining, ok, want)
+	}
+}
+
 type transportV2Runtime struct {
 	rpc.UnimplementedRuntimeServiceHandler
-	t   *testing.T
-	bad atomic.Bool
+	t               *testing.T
+	bad             atomic.Bool
+	omitObservation atomic.Bool
 }
 
 func (s *transportV2Runtime) GetCapabilities(_ context.Context, q *connect.Request[pb.GetCapabilitiesRequest]) (*connect.Response[pb.GetCapabilitiesResponse], error) {
-	if q.Msg.GetContext().GetProtocolVersion() != 0 || q.Msg.GetContext().GetClientRequestId() == "" || q.Msg.GetContext().GetClientInstanceId() == "" {
-		s.t.Error("invalid bootstrap request context")
+	// Fixed H3 checks the v2 context before handling capability negotiation.
+	if q.Msg.GetContext().GetProtocolVersion() != 2 || q.Msg.GetContext().GetClientRequestId() == "" || q.Msg.GetContext().GetClientInstanceId() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("public-v2 context is required"))
 	}
 	version := uint32(2)
 	if s.bad.Load() {
 		version = 99
 	}
-	return connect.NewResponse(&pb.GetCapabilitiesResponse{Context: &pb.ResponseContext{ProtocolVersion: version, ServerInstanceId: "v2-fixture-server"}, DolgoraeVersion: "0.1.4", DescriptorSha256: provider.H1Descriptor, SupportedMethods: provider.RequiredT2MethodsV2(), Features: &pb.RuntimeFeatureCapabilities{}}), nil
+	methods := provider.RequiredT2MethodsV2()
+	if s.omitObservation.Load() {
+		methods = nil
+		for _, method := range provider.RequiredT2MethodsV2() {
+			if method != "ObservationService.WatchRunEvents" && method != "ObservationService.ListRunTimelineItems" {
+				methods = append(methods, method)
+			}
+		}
+	}
+	return connect.NewResponse(&pb.GetCapabilitiesResponse{Context: &pb.ResponseContext{ProtocolVersion: version, ServerInstanceId: "v2-fixture-server"}, DolgoraeVersion: "0.1.4", DescriptorSha256: provider.H1Descriptor, SupportedMethods: methods, Features: &pb.RuntimeFeatureCapabilities{}}), nil
 }
 
 type transportV2Interaction struct {
@@ -52,8 +73,9 @@ func (s *transportV2Interaction) GetControllerInteraction(_ context.Context, q *
 	}), nil
 }
 
-func (s *transportV2Interaction) ResolveInteraction(_ context.Context, q *connect.Request[pb.ResolveInteractionRequest]) (*connect.Response[pb.ResolveInteractionResponse], error) {
+func (s *transportV2Interaction) ResolveInteraction(ctx context.Context, q *connect.Request[pb.ResolveInteractionRequest]) (*connect.Response[pb.ResolveInteractionResponse], error) {
 	s.resolves.Add(1)
+	assertV2Deadline(s.t, ctx, 20*time.Second)
 	if q.Msg.GetContext().GetProtocolVersion() != 2 || q.Msg.GetContext().GetClientRequestId() == "" || q.Msg.GetAnswer().GetProtectedInput() != nil {
 		s.t.Error("invalid ResolveInteraction request context or forbidden protected_input ref")
 	}
@@ -119,6 +141,7 @@ func (s *transportV2Writer) GetWorkspaceWriterStatus(_ context.Context, q *conne
 type transportV2Run struct {
 	rpc.UnimplementedRunServiceHandler
 	t          *testing.T
+	starts     atomic.Int32
 	submits    atomic.Int32
 	gets       atomic.Int32
 	interrupts atomic.Int32
@@ -127,6 +150,18 @@ type transportV2Run struct {
 	reconciles atomic.Int32
 }
 
+func (s *transportV2Run) StartRun(ctx context.Context, q *connect.Request[pb.StartRunRequest]) (*connect.Response[pb.StartRunResponse], error) {
+	s.starts.Add(1)
+	deadline, ok := ctx.Deadline()
+	remaining := time.Until(deadline)
+	if !ok || remaining < 28*time.Second || remaining > 30*time.Second {
+		s.t.Errorf("StartRun deadline = %v, present = %v", remaining, ok)
+	}
+	if q.Msg.GetIdempotencyKey() != "original-start" {
+		s.t.Error("StartRun identity changed")
+	}
+	return nil, connect.NewError(connect.CodeUnavailable, errors.New("lost startup response"))
+}
 func (s *transportV2Run) GetRun(_ context.Context, q *connect.Request[pb.GetRunRequest]) (*connect.Response[pb.GetRunResponse], error) {
 	s.gets.Add(1)
 	if q.Msg.GetContext().GetProtocolVersion() != 2 || q.Msg.GetContext().GetClientRequestId() == "" || q.Msg.GetContext().GetClientInstanceId() == "" {
@@ -142,36 +177,41 @@ func (s *transportV2Run) GetRun(_ context.Context, q *connect.Request[pb.GetRunR
 	}
 	return connect.NewResponse(&pb.GetRunResponse{Context: context}), nil
 }
-func (s *transportV2Run) SubmitTurn(_ context.Context, q *connect.Request[pb.SubmitTurnRequest]) (*connect.Response[pb.SubmitTurnAccepted], error) {
+func (s *transportV2Run) SubmitTurn(ctx context.Context, q *connect.Request[pb.SubmitTurnRequest]) (*connect.Response[pb.SubmitTurnAccepted], error) {
 	s.submits.Add(1)
+	assertV2Deadline(s.t, ctx, 20*time.Second)
 	if q.Msg.GetContext().GetProtocolVersion() != 2 || q.Msg.GetContext().GetClientRequestId() == "" {
 		s.t.Error("invalid mutation context")
 	}
 	return nil, connect.NewError(connect.CodeUnavailable, errors.New("lost mutation response"))
 }
-func (s *transportV2Run) InterruptTurn(_ context.Context, q *connect.Request[pb.InterruptTurnRequest]) (*connect.Response[pb.RunMutationResponse], error) {
+func (s *transportV2Run) InterruptTurn(ctx context.Context, q *connect.Request[pb.InterruptTurnRequest]) (*connect.Response[pb.RunMutationResponse], error) {
 	s.interrupts.Add(1)
+	assertV2Deadline(s.t, ctx, 10*time.Second)
 	if q.Msg.GetContext().GetProtocolVersion() != 2 || q.Msg.GetContext().GetClientRequestId() == "" {
 		s.t.Error("invalid InterruptTurn context")
 	}
 	return nil, connect.NewError(connect.CodeUnavailable, errors.New("lost interrupt response"))
 }
-func (s *transportV2Run) CloseRun(_ context.Context, q *connect.Request[pb.CloseRunRequest]) (*connect.Response[pb.RunMutationResponse], error) {
+func (s *transportV2Run) CloseRun(ctx context.Context, q *connect.Request[pb.CloseRunRequest]) (*connect.Response[pb.RunMutationResponse], error) {
 	s.closes.Add(1)
+	assertV2Deadline(s.t, ctx, 10*time.Second)
 	if q.Msg.GetContext().GetProtocolVersion() != 2 || q.Msg.GetContext().GetClientRequestId() == "" {
 		s.t.Error("invalid CloseRun context")
 	}
 	return nil, connect.NewError(connect.CodeUnavailable, errors.New("lost close response"))
 }
-func (s *transportV2Run) RecoverRun(_ context.Context, q *connect.Request[pb.RecoverRunRequest]) (*connect.Response[pb.RunMutationResponse], error) {
+func (s *transportV2Run) RecoverRun(ctx context.Context, q *connect.Request[pb.RecoverRunRequest]) (*connect.Response[pb.RunMutationResponse], error) {
 	s.recovers.Add(1)
+	assertV2Deadline(s.t, ctx, 60*time.Second)
 	if q.Msg.GetContext().GetProtocolVersion() != 2 || q.Msg.GetContext().GetClientRequestId() == "" {
 		s.t.Error("invalid RecoverRun context")
 	}
 	return nil, connect.NewError(connect.CodeUnavailable, errors.New("lost recover response"))
 }
-func (s *transportV2Run) ReconcileRun(_ context.Context, q *connect.Request[pb.ReconcileRunRequest]) (*connect.Response[pb.RunMutationResponse], error) {
+func (s *transportV2Run) ReconcileRun(ctx context.Context, q *connect.Request[pb.ReconcileRunRequest]) (*connect.Response[pb.RunMutationResponse], error) {
 	s.reconciles.Add(1)
+	assertV2Deadline(s.t, ctx, 60*time.Second)
 	if q.Msg.GetContext().GetProtocolVersion() != 2 || q.Msg.GetContext().GetClientRequestId() == "" {
 		s.t.Error("invalid ReconcileRun context")
 	}
@@ -213,6 +253,11 @@ func TestV2ProductionTransportNegotiationContextCarrierAndNoReplay(t *testing.T)
 	t.Cleanup(func() { _ = server.Close() })
 
 	g := New(Config{})
+	runtime.omitObservation.Store(true)
+	if err = g.AttachSocketV2(t.Context(), socket); !errors.Is(err, recovery.ErrIncompatible) || g.NegotiatedCapabilitiesV2() != nil {
+		t.Fatal("missing required observation methods admitted", err)
+	}
+	runtime.omitObservation.Store(false)
 	runtime.bad.Store(true)
 	if err = g.AttachSocketV2(t.Context(), socket); !errors.Is(err, recovery.ErrIncompatible) {
 		t.Fatal("bad v2 negotiation admitted", err)
@@ -225,6 +270,16 @@ func TestV2ProductionTransportNegotiationContextCarrierAndNoReplay(t *testing.T)
 	t.Cleanup(func() { c.close(context.Background()) })
 	if c.protocol != 2 || c.server != "v2-fixture-server" || g.NegotiatedCapabilitiesV2() == nil || g.NegotiatedCapabilities() != nil {
 		t.Fatal("v2 handshake state incorrect")
+	}
+	// Health probes and operator reads query capabilities after negotiation too.
+	for i := 0; i < 2; i++ {
+		request := &pb.GetCapabilitiesRequest{MinimumProtocolVersion: 2, MaximumProtocolVersion: 2}
+		if _, err := g.V2().GetCapabilities(t.Context(), request); err != nil {
+			t.Fatal("post-handshake v2 capability query failed", err)
+		}
+		if request.Context != nil {
+			t.Fatal("transport mutated capability request")
+		}
 	}
 	for _, id := range []string{"normal", "changed-server", "missing-context"} {
 		q := &pb.GetRunRequest{Run: &pb.RunRef{RunId: id}}
@@ -284,6 +339,9 @@ func TestV2ProductionTransportNegotiationContextCarrierAndNoReplay(t *testing.T)
 			t.Errorf("carrier mismatch on %s", method)
 		}
 		return nil
+	}
+	if _, err := g.V2().StartRun(t.Context(), &pb.StartRunRequest{Controller: ctrl, IdempotencyKey: "original-start"}); connect.CodeOf(err) != connect.CodeUnavailable || run.starts.Load() != 1 {
+		t.Fatal("StartRun lost response replayed or deadline failed", err)
 	}
 	if _, err := g.V2().GetControllerInteraction(t.Context(), &pb.GetControllerInteractionRequest{
 		Run:           &pb.RunRef{RunId: "run-1"},

@@ -11,9 +11,10 @@ import (
 )
 
 var (
-	ErrInvalid     = errors.New("invalid close request")
-	ErrConflict    = errors.New("conflicting session operation")
-	ErrUnavailable = errors.New("session operation unavailable")
+	ErrInvalid        = errors.New("invalid close request")
+	ErrConflict       = errors.New("conflicting session operation")
+	ErrUnavailable    = errors.New("session operation unavailable")
+	ErrRepairRequired = errors.New("retained lifecycle rejection requires repair")
 )
 
 type Status string
@@ -51,6 +52,7 @@ type Outcome struct {
 type Attempt struct {
 	ID, SubjectID, SessionID, RequestID, RequestSHA256 string
 	Kind                                               Kind
+	AuthoritySHA256                                    string
 	Interrupt                                          bool
 	DispatchFinished                                   bool
 	CreatedAt                                          time.Time

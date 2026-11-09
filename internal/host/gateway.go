@@ -251,7 +251,7 @@ func productionAssembly(ctx context.Context, store *storage.Store, config Config
 	if config.logger != nil {
 		stderr = config.logger.Stderr
 	}
-	g := gateway.New(gateway.Config{Executable: config.DolgoraeExecutable, Home: config.ProviderHome, WorkspaceRoots: roots, Stderr: stderr})
+	g := gateway.New(gateway.Config{Executable: config.DolgoraeExecutable, Home: config.ProviderHome, DevelopmentCandidate: config.DevelopmentCandidate, WorkspaceRoots: roots, Stderr: stderr})
 	assembled, err := assembleGateway(store, config, g)
 	if err == nil {
 		assembled.production.startGateway = true

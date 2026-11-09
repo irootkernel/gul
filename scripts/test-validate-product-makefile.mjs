@@ -10,6 +10,13 @@ const contractCheck = fs.readFileSync(path.join(sourceRoot, "contract/check.sh")
 
 assert.doesNotThrow(() => validateProductMakefile(current));
 for (const [name, mutate, pattern] of [
+  ["test-unit drops native admission", source => source.replace("\t@python3 -B test/native/test_preflight.py\n", ""), /offline native admission checks/],
+  ["test-unit drops native cleanup", source => source.replace("\t@python3 -B test/native/test_cleanup.py\n", ""), /offline native cleanup checks/],
+  ["test-unit drops native replay variant", source => source.replace("\t@GOTOOLCHAIN=local go test -race -tags native_gate_b ./internal/gateway -run TestNativeReplay\n", ""), /native replay variant checks/],
+  ["test-unit drops release replay isolation", source => source.replace("\t@GOTOOLCHAIN=local go test -race -tags release,native_gate_b ./internal/gateway -run TestNativeReplay\n", ""), /release replay isolation checks/],
+  ["test-ui drops real browser load", source => source.replace("\t@python3 -B frontend/browser/verify-v2-load.py\n", ""), /test-ui recipe drifted/],
+  ["default test pulls in UI", source => source.replace("test:\n", "test:\n\t@$(MAKE) --no-print-directory test-ui\n"), /test recipe drifted/],
+  ["test-live becomes default", source => source.replace("test-e2e:\n", "test-e2e:\n\t@$(MAKE) --no-print-directory test-live\n"), /test-e2e recipe drifted/],
   ["test-unit drops backup safety", source => source.replace("\t@python3 scripts/test-backup-gul.py\n", ""), /paired backup safety checks/],
   ["test-unit drops backup prerequisites", source => source.replaceAll("\t@./scripts/toolchain-check.sh --backup-only\n", ""), /backup prerequisites/],
   ["generation skips package validation", source => source.replace("\t@node scripts/validate-product-package.mjs\n", ""), /generate-frontend recipe drifted/],

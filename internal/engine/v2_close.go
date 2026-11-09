@@ -4,17 +4,20 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
 	clientv2 "github.com/rootkernel/gul/contract/generated/go/clientv2"
 	pb "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v2"
+	"github.com/rootkernel/gul/contract/port"
 	"github.com/rootkernel/gul/internal/provider"
 	"github.com/rootkernel/gul/internal/sessionclose"
 )
 
 func closeResult(a sessionclose.Attempt) RunActionResult {
-	return RunActionResult{AttemptID: a.ID, Status: string(a.Outcome.Status), Action: a.Outcome.NextAction, OperationRef: a.Outcome.OperationRef}
+	return RunActionResult{AttemptID: a.ID, Status: string(a.Outcome.Status), Action: a.Outcome.NextAction, Code: a.Outcome.Code, OperationRef: a.Outcome.OperationRef}
 }
 func (e *Engine) Close(ctx context.Context, subject, id, request string, confirmed, interrupt bool) (RunActionResult, error) {
 	return e.runLifecycleAction(ctx, subject, id, request, sessionclose.Close, confirmed, interrupt)
@@ -67,6 +70,13 @@ func (e *Engine) runLifecycleAction(ctx context.Context, subject, id, request st
 	if err != nil {
 		return RunActionResult{}, ErrProviderBlocked
 	}
+	blocked, err := retainedLifecycleRepair(ctx, repo, subject, id, v)
+	if err != nil {
+		return RunActionResult{}, err
+	}
+	if blocked {
+		return lifecycleRepairRejection(), nil
+	}
 	switch kind {
 	case sessionclose.Close:
 		if !v.CloseAllowed(interrupt) {
@@ -83,8 +93,11 @@ func (e *Engine) runLifecycleAction(ctx context.Context, subject, id, request st
 	default:
 		return RunActionResult{}, ErrInvalid
 	}
-	a := sessionclose.Attempt{ID: uuid.NewString(), SubjectID: subject, SessionID: id, RequestID: request, RequestSHA256: digest, Kind: kind, Interrupt: interrupt, CreatedAt: e.now().UTC()}
+	a := sessionclose.Attempt{ID: uuid.NewString(), SubjectID: subject, SessionID: id, RequestID: request, RequestSHA256: digest, Kind: kind, Interrupt: interrupt, CreatedAt: e.now().UTC(), AuthoritySHA256: lifecycleAuthoritySHA256(v)}
 	a, dispatch, err := repo.BeginClose(ctx, b, a)
+	if errors.Is(err, sessionclose.ErrRepairRequired) {
+		return lifecycleRepairRejection(), nil
+	}
 	if err != nil {
 		return RunActionResult{}, ErrAttemptLocked
 	}
@@ -92,7 +105,7 @@ func (e *Engine) runLifecycleAction(ctx context.Context, subject, id, request st
 		return closeResult(a), nil
 	}
 	run, carrier := operatorRefs(b)
-	budget := 15 * time.Second
+	budget := 60 * time.Second
 	if kind == sessionclose.Close {
 		budget = 10 * time.Second
 	}
@@ -122,8 +135,8 @@ func (e *Engine) runLifecycleAction(ctx context.Context, subject, id, request st
 			a.Outcome.NextAction = "WAIT"
 		} else if clientv2.MutationClassification(d) == pb.FailureClassification_FAILURE_CLASSIFICATION_REJECTED && d.Effect == pb.EffectState_EFFECT_STATE_NONE {
 			a.Outcome.Status = sessionclose.Rejected
-			a.Outcome.Code = "PROVIDER_BLOCKED"
-			a.Outcome.NextAction = "REFRESH_SNAPSHOT"
+			a.Outcome.Code = port.MapErrorCode(d.GetDolgoraeErrorCode())
+			a.Outcome.NextAction = lifecycleRejectionAction(d.GetAction())
 		}
 	}
 	save, finish := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
@@ -137,6 +150,43 @@ func (e *Engine) runLifecycleAction(ctx context.Context, subject, id, request st
 		return closeResult(a), nil
 	}
 	return e.observeClose(save, repo, adapter, b, a)
+}
+
+// Bind rejection eligibility to stable checked authority, excluding capture
+// timestamps, heartbeats and consumed event cursors. A genuine authority change
+// permits re-evaluation; reloading a client alone cannot create that change.
+func lifecycleAuthoritySHA256(v provider.OperatorView) string {
+	raw, _ := json.Marshal([]any{v.Snapshot.Revision, v.Snapshot.TurnID, v.Run.GetStamp().GetWriterStateRevision(), v.Run.GetStamp().GetInteractionStateRevision(), v.Run.GetController().GetControllerId(), v.Run.GetController().GetGeneration(), v.Run.GetRecordCompatibility(), v.Run.GetBackgroundExecution().GetState(), v.ProgressSignature()})
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
+}
+
+func retainedLifecycleRepair(ctx context.Context, repo operatorRepository, subject, id string, v provider.OperatorView) (bool, error) {
+	a, found, err := repo.LatestClose(ctx, subject, id)
+	if err != nil {
+		return false, err
+	}
+	return found && a.DispatchFinished && a.Outcome.Status == sessionclose.Rejected && a.Outcome.NextAction == "OPERATOR_REPAIR" && a.AuthoritySHA256 != "" && a.AuthoritySHA256 == lifecycleAuthoritySHA256(v), nil
+}
+
+// A retained no-effect rejection denies admission without creating an attempt.
+func lifecycleRepairRejection() RunActionResult {
+	return RunActionResult{Status: string(sessionclose.Rejected), Code: "PROVIDER_BLOCKED", Action: "OPERATOR_REPAIR"}
+}
+
+func lifecycleRejectionAction(action pb.RequiredClientAction) string {
+	switch action {
+	case pb.RequiredClientAction_REQUIRED_CLIENT_ACTION_REFRESH_SNAPSHOT:
+		return "REFRESH_SNAPSHOT"
+	case pb.RequiredClientAction_REQUIRED_CLIENT_ACTION_WAIT:
+		return "WAIT"
+	case pb.RequiredClientAction_REQUIRED_CLIENT_ACTION_RECOVER_RUN:
+		return "RECOVER_RUN"
+	case pb.RequiredClientAction_REQUIRED_CLIENT_ACTION_RECONCILE_RUN:
+		return "RECONCILE_RUN"
+	default:
+		return "OPERATOR_REPAIR"
+	}
 }
 func lifecycleOperationKind(kind sessionclose.Kind) pb.OperationKind {
 	switch kind {
@@ -193,8 +243,15 @@ func (e *Engine) observeClose(ctx context.Context, repo operatorRepository, adap
 		a.Outcome.Status = sessionclose.OutcomeUnknown
 		a.Outcome.NextAction = "REFRESH_SNAPSHOT"
 	}
-	if err = repo.SaveClose(ctx, a); err != nil {
-		return closeResult(a), err
+	// Keep terminal proof pending until its local snapshot is durable. A newer
+	// actor revision may invalidate this observation before the writer commits.
+	pending := a
+	if a.Outcome.Status == sessionclose.Confirmed {
+		pending.Outcome.Status = sessionclose.InProgress
+		pending.Outcome.NextAction = "REFRESH_SNAPSHOT"
+	}
+	if err = repo.SaveClose(ctx, pending); err != nil {
+		return closeResult(pending), err
 	}
 	// Final local closure comes only from all independent terminal projections.
 	// This never resolves Submit/Interaction attempts or removes their material.
@@ -204,18 +261,29 @@ func (e *Engine) observeClose(ctx context.Context, repo operatorRepository, adap
 	snapshot.CloseProgressSignature = v.ProgressSignature()
 	snapshot.At = e.now().UTC()
 	snapshot.Attention = action != "NONE"
-	local, err := e.Repo.Get(ctx, b.Binding.SubjectID, b.Binding.ID)
-	if err != nil {
-		return closeResult(a), err
-	}
-	batch := Batch{Snapshot: snapshot, Health: "READY", TimelineCursor: local.TimelineCursor, EventCursor: local.EventCursor, HistoryStatus: local.HistoryStatus, TimelineHead: local.TimelineHead}
-	if batch.EventCursor == "" {
-		batch.EventCursor = "0"
-	}
+	batch := Batch{Snapshot: snapshot, Health: "READY", PreserveEventCursor: true}
 	// Authority commits retain the independently ingested history state. Neither
 	// history paging nor original downloads share this observation deadline.
 	if err = e.Repo.Commit(ctx, b.Binding.SubjectID, b.Binding.ID, batch); err != nil {
-		return closeResult(a), err
+		if errors.Is(err, ErrClosedSnapshot) && a.Kind != sessionclose.Close && a.Outcome.Status == sessionclose.Confirmed {
+			// Another terminal observation already committed local Closed.
+			// Confirm this observed recovery without replacing that snapshot.
+			if err = repo.SaveClose(ctx, a); err != nil {
+				return closeResult(pending), err
+			}
+			e.Hub.Publish(b.Binding.SubjectID, b.Binding.ID, "action")
+			return closeResult(a), nil
+		}
+		if errors.Is(err, ErrConflict) {
+			// The original key remains pending for a fresh read, never a new RPC.
+			return closeResult(pending), nil
+		}
+		return closeResult(pending), err
+	}
+	if a.Outcome.Status == sessionclose.Confirmed {
+		if err = repo.SaveClose(ctx, a); err != nil {
+			return closeResult(pending), err
+		}
 	}
 	e.Hub.Publish(b.Binding.SubjectID, b.Binding.ID, "action")
 	e.mu.Lock()

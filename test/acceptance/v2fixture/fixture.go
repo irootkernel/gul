@@ -1,0 +1,132 @@
+package v2fixture
+
+import (
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"errors"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"time"
+
+	"connectrpc.com/connect"
+	gulv1 "github.com/rootkernel/gul/api/generated/go/gul/v1"
+	"github.com/rootkernel/gul/api/generated/go/gul/v1/gulv1connect"
+	"github.com/rootkernel/gul/internal/composition"
+	"github.com/rootkernel/gul/internal/controller"
+	"github.com/rootkernel/gul/internal/delivery/api"
+	"github.com/rootkernel/gul/internal/host"
+	"github.com/rootkernel/gul/internal/storage"
+	"github.com/rootkernel/gul/internal/workspace"
+)
+
+const Password = "isolated v2 acceptance password 2026"
+
+type Fixture struct {
+	Data, Workspace, Home string
+	Host                  *host.Host
+	Provider              *Provider
+	Runtime               *composition.Runtime
+	Store                 *storage.Store
+	HTTP                  *http.Client
+	transport             *http.Transport
+	port                  int
+}
+
+func New(data, workspaceRoot, providerHome string, port int) (*Fixture, error) {
+	for _, path := range []string{data, workspaceRoot, providerHome} {
+		if !filepath.IsAbs(path) || filepath.Clean(path) != path {
+			return nil, errors.New("private canonical absolute fixture roots required")
+		}
+	}
+	for _, path := range []string{workspaceRoot, providerHome} {
+		if err := os.MkdirAll(path, 0700); err != nil {
+			return nil, err
+		}
+		resolved, err := filepath.EvalSymlinks(path)
+		if err != nil || resolved != path {
+			return nil, errors.New("fixture root alias refused")
+		}
+	}
+	if port == 0 {
+		listener, err := net.Listen("tcp4", "127.0.0.1:0")
+		if err != nil {
+			return nil, err
+		}
+		port = listener.Addr().(*net.TCPAddr).Port
+		listener.Close()
+	}
+	return &Fixture{Data: data, Workspace: workspaceRoot, Home: providerHome, port: port, Provider: NewProvider(workspaceRoot, providerHome)}, nil
+}
+func (f *Fixture) Start(ctx context.Context) error {
+	f.Host = host.New(host.Config{DataDirectory: f.Data, Port: f.port, Assemble: func(store *storage.Store) (host.Assembly, error) {
+		caps := capabilities()
+		carriers, err := controller.NewV2(ctx, store, f.Home, []string{f.Workspace}, caps)
+		if err != nil {
+			return host.Assembly{}, err
+		}
+		runtime, err := composition.NewQualifiedV2(store, composition.Config{
+			V2Port: f.Provider, Carriers: carriers, Roots: []string{f.Workspace}, Policies: []string{"fixture"},
+			V2WriteRoot: filepath.Join(f.Data, "v2-writes"), InputRoot: filepath.Join(f.Data, "input-images"), Provisioning: provisioning,
+		}, caps)
+		if err != nil {
+			return host.Assembly{}, err
+		}
+		f.Runtime = runtime
+		f.Store = store
+		return host.Assembly{Provider: runtime, Lifecycle: runtime, Features: runtime.Features}, nil
+	}})
+	if err := f.Host.Start(ctx); err != nil {
+		return err
+	}
+	cert, err := x509.ParseCertificate(f.Host.CertificateDER())
+	if err != nil {
+		return err
+	}
+	pool := x509.NewCertPool()
+	pool.AddCert(cert)
+	f.transport = &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: pool}}
+	f.HTTP = &http.Client{Transport: f.transport, Timeout: 20 * time.Second}
+	return nil
+}
+func (f *Fixture) Initialize(ctx context.Context) (workspace.Attachment, error) {
+	configured, err := f.Host.Boundary.Accounts.AccountConfigured(ctx)
+	if err != nil {
+		return workspace.Attachment{}, err
+	}
+	if !configured {
+		attachment, err := host.Attach(ctx, f.Data)
+		if err != nil {
+			return workspace.Attachment{}, err
+		}
+		request := connect.NewRequest(&gulv1.FirstRunSetupRequest{Password: []byte(Password)})
+		request.Header().Set("Origin", attachment.Origin)
+		request.Header().Set(api.BrowserHeader, "1")
+		request.Header().Set(api.SetupHeader, attachment.SetupCredential)
+		if _, err = gulv1connect.NewAuthServiceClient(f.HTTP, attachment.Origin).FirstRunSetup(ctx, request); err != nil {
+			return workspace.Attachment{}, err
+		}
+	}
+	account, err := f.Store.Auth().PasswordAccount(ctx)
+	if err != nil {
+		return workspace.Attachment{}, err
+	}
+	return f.Runtime.Workspaces.RegisterFromAllowlistPath(ctx, account.SubjectID, "root-1", ".")
+}
+func (f *Fixture) Stop(ctx context.Context) error {
+	if f.transport != nil {
+		f.transport.CloseIdleConnections()
+	}
+	if f.Host == nil {
+		return nil
+	}
+	return f.Host.Stop(ctx)
+}
+func (f *Fixture) Restart(ctx context.Context) error {
+	if err := f.Stop(ctx); err != nil {
+		return err
+	}
+	return f.Start(ctx)
+}

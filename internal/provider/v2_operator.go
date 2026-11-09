@@ -77,7 +77,8 @@ func (p *V2Adapter) OperatorView(ctx context.Context, b Bound) (OperatorView, er
 	if err != nil {
 		return out, err
 	}
-	if uint64(len(out.Cards)) != uint64(out.Run.PendingInteractionCount) || s.PendingApprovalCount < uint64(len(out.Cards)) {
+	// Root runtime Interactions and pending brokered spawn approvals are separate scopes.
+	if uint64(len(out.Cards)) != uint64(out.Run.PendingInteractionCount) {
 		return out, ErrInvalid
 	}
 	return out, nil
@@ -150,14 +151,25 @@ func (v OperatorView) CloseAllowed(consent bool) bool {
 	return !active || consent
 }
 func (v OperatorView) Terminal(interrupt bool) bool {
-	if v.Run == nil || v.Aggregate == nil || !v.Snapshot.Closed || v.Run.ActiveTurn != nil || len(v.Cards) != 0 || v.Run.PendingInteractionCount != 0 ||
+	if v.Run == nil || v.Aggregate == nil || v.Aggregate.GetCloseOperationId() == "" || !v.Snapshot.Closed || v.Run.ActiveTurn != nil || len(v.Cards) != 0 || v.Run.PendingInteractionCount != 0 ||
 		v.Aggregate.NonterminalSpawnCount != 0 || v.Aggregate.PendingApprovalCount != 0 || v.Aggregate.AcceptedUnfinishedTaskCount != 0 || v.Aggregate.UnknownOutcomeTaskCount != 0 ||
 		v.Action() != "NONE" || v.Aggregate.RecoveryClassification != pb.RecoveryClassification_RECOVERY_CLASSIFICATION_NONE || v.Run.GetRecovery().GetState() != pb.RecoveryState_RECOVERY_STATE_NOT_REQUIRED ||
 		v.Run.GetWriterAuthority().GetState() != pb.WriterAuthorityState_WRITER_AUTHORITY_STATE_NONE || v.Writer.OwnerRunID == v.Run.RunId {
 		return false
 	}
 	bg := v.Run.GetBackgroundExecution().GetState()
-	if bg != pb.BackgroundExecutionState_BACKGROUND_EXECUTION_STATE_VERIFIED_ABSENT && bg != pb.BackgroundExecutionState_BACKGROUND_EXECUTION_STATE_NOT_APPLICABLE {
+	// A terminal owned aggregate proves settled generation cleanup. Its live
+	// census may be unavailable after teardown; never relabel that as absence.
+	switch bg {
+	case pb.BackgroundExecutionState_BACKGROUND_EXECUTION_STATE_VERIFIED_ABSENT,
+		pb.BackgroundExecutionState_BACKGROUND_EXECUTION_STATE_NOT_APPLICABLE:
+	case pb.BackgroundExecutionState_BACKGROUND_EXECUTION_STATE_UNVERIFIED:
+		// Gul's modern caller-workspace roots use the adopted generation 3/4
+		// cleanup contract; legacy records cannot supply this terminal proof.
+		if v.Run.RecordCompatibility != pb.RecordCompatibility_RECORD_COMPATIBILITY_MODERN {
+			return false
+		}
+	default:
 		return false
 	}
 	if interrupt {

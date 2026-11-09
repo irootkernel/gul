@@ -187,7 +187,7 @@ func NewQualified(store *storage.Store, c Config, caps *publicv1.GetCapabilities
 	}
 	r.Reads = engine.New(store.Engine(), retainReadProvider(reader, r.inputImages), readAuthority{r}, r.Ready)
 	if c.V2Port != nil {
-		r.Reads.AttachV2(c.V2Port, engine.V2WriteStore{Root: c.V2WriteRoot}, r.Workspaces, v2ControllerAdapter{store: store, controllers: r.Controllers, carriers: c.Carriers}, c.Provisioning, c.ProvisioningFile)
+		r.Reads.AttachV2(c.V2Port, engine.V2WriteStore{Root: c.V2WriteRoot}, r.Workspaces, v2ControllerAdapter{store: store, controllers: r.Controllers, carriers: c.Carriers, policies: c.Policies}, c.Provisioning, c.ProvisioningFile)
 	}
 	return r, nil
 }
@@ -213,7 +213,7 @@ func NewQualifiedV2(store *storage.Store, c Config, caps *publicv2.GetCapabiliti
 	}
 	r.inputImages = &files.SubmitImages{Root: c.InputRoot, Files: files.NewService(local)}
 	r.Reads = engine.New(store.Engine(), retainReadProvider(v2Reader, r.inputImages), readAuthority{r}, r.Ready)
-	r.Reads.AttachV2(c.V2Port, engine.V2WriteStore{Root: c.V2WriteRoot}, r.Workspaces, v2ControllerAdapter{store: store, controllers: r.Controllers, carriers: c.Carriers}, c.Provisioning, c.ProvisioningFile)
+	r.Reads.AttachV2(c.V2Port, engine.V2WriteStore{Root: c.V2WriteRoot}, r.Workspaces, v2ControllerAdapter{store: store, controllers: r.Controllers, carriers: c.Carriers, policies: c.Policies}, c.Provisioning, c.ProvisioningFile)
 	return r, nil
 }
 

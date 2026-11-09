@@ -22,6 +22,7 @@ import (
 )
 
 type interactionPort struct {
+	t *testing.T
 	*stubV2Port
 	guard         sync.Mutex
 	run           *pb.RunProjection
@@ -37,7 +38,7 @@ func (p *interactionPort) GetCapabilities(context.Context, *pb.GetCapabilitiesRe
 	if limit == 0 {
 		limit = 65536
 	}
-	return &pb.GetCapabilitiesResponse{Context: &pb.ResponseContext{ProtocolVersion: 2, ServerInstanceId: "fixture-instance"}, DolgoraeVersion: "0.1.4", DescriptorSha256: provider.H1Descriptor, SupportedMethods: provider.RequiredT2MethodsV2(), Features: &pb.RuntimeFeatureCapabilities{}, Interactions: &pb.InteractionCapabilities{KnownKinds: []pb.InteractionKind{pb.InteractionKind_INTERACTION_KIND_USER_INPUT}, Items: []*pb.InteractionCapability{{Kind: pb.InteractionKind_INTERACTION_KIND_USER_INPUT, Support: pb.InteractionSupport_INTERACTION_SUPPORT_SUPPORTED}}, MaximumResponseBytes: limit, MaximumSafePayloadBytes: 16 << 20}}, nil
+	return &pb.GetCapabilitiesResponse{Context: &pb.ResponseContext{ProtocolVersion: 2, ServerInstanceId: "fixture-instance"}, DolgoraeVersion: "0.1.4", DescriptorSha256: provider.H1Descriptor, SupportedMethods: provider.RequiredT2MethodsV2(), Features: &pb.RuntimeFeatureCapabilities{}, Interactions: &pb.InteractionCapabilities{KnownKinds: []pb.InteractionKind{pb.InteractionKind_INTERACTION_KIND_USER_INPUT, pb.InteractionKind_INTERACTION_KIND_PERMISSION_REQUEST}, Items: []*pb.InteractionCapability{{Kind: pb.InteractionKind_INTERACTION_KIND_USER_INPUT, Support: pb.InteractionSupport_INTERACTION_SUPPORT_SUPPORTED}, {Kind: pb.InteractionKind_INTERACTION_KIND_PERMISSION_REQUEST, Support: pb.InteractionSupport_INTERACTION_SUPPORT_SUPPORTED}}, MaximumResponseBytes: limit, MaximumSafePayloadBytes: 16 << 20}}, nil
 }
 func (p *interactionPort) GetRun(context.Context, *pb.GetRunRequest) (*pb.GetRunResponse, error) {
 	p.guard.Lock()
@@ -65,9 +66,10 @@ func (p *interactionPort) VerifyController(context.Context, *pb.VerifyController
 	defer p.guard.Unlock()
 	return &pb.VerifyControllerResponse{RunId: p.run.RunId, Controller: proto.Clone(p.run.Controller).(*pb.ControllerProjection), VerifiedAt: timestamppb.Now()}, nil
 }
-func (p *interactionPort) ResolveInteraction(_ context.Context, q *pb.ResolveInteractionRequest) (*pb.ResolveInteractionResponse, error) {
+func (p *interactionPort) ResolveInteraction(ctx context.Context, q *pb.ResolveInteractionRequest) (*pb.ResolveInteractionResponse, error) {
 	p.guard.Lock()
 	defer p.guard.Unlock()
+	assertEngineDeadline(p.t, ctx, 20*time.Second)
 	p.requests = append(p.requests, proto.Clone(q).(*pb.ResolveInteractionRequest))
 	return p.resolve(q)
 }
@@ -75,7 +77,7 @@ func (p *interactionPort) ResolveInteraction(_ context.Context, q *pb.ResolveInt
 func (p *interactionPort) GetOrchestratedSession(context.Context, *pb.GetOrchestratedSessionRequest) (*pb.GetOrchestratedSessionResponse, error) {
 	p.guard.Lock()
 	defer p.guard.Unlock()
-	return &pb.GetOrchestratedSessionResponse{Session: &pb.OrchestratedSessionProjection{SessionId: "edge-run", PrimaryRun: &pb.RunRef{RunId: "edge-run", Workspace: &pb.WorkspaceRef{ExpectedWorkspaceId: "ws-prov-1"}}, AggregateRevision: 1, SourceRevision: 1, CapturedAt: timestamppb.Now(), Lifecycle: pb.OrchestratedSessionLifecycle_ORCHESTRATED_SESSION_LIFECYCLE_ACTIVE, CloseIntent: pb.SessionCloseIntent_SESSION_CLOSE_INTENT_NONE, CloseProgress: pb.SessionCloseProgress_SESSION_CLOSE_PROGRESS_NONE, RequiredAction: pb.RequiredClientAction_REQUIRED_CLIENT_ACTION_NONE, RecoveryClassification: pb.RecoveryClassification_RECOVERY_CLASSIFICATION_NONE, Availability: pb.OrchestratedSessionAvailability_ORCHESTRATED_SESSION_AVAILABILITY_AVAILABLE, PendingApprovalCount: uint64(p.run.PendingInteractionCount)}}, nil
+	return &pb.GetOrchestratedSessionResponse{Session: &pb.OrchestratedSessionProjection{SessionId: "edge-run", PrimaryRun: &pb.RunRef{RunId: "edge-run", Workspace: &pb.WorkspaceRef{ExpectedWorkspaceId: "ws-prov-1"}}, AggregateRevision: 1, SourceRevision: 1, CapturedAt: timestamppb.Now(), Lifecycle: pb.OrchestratedSessionLifecycle_ORCHESTRATED_SESSION_LIFECYCLE_ACTIVE, CloseIntent: pb.SessionCloseIntent_SESSION_CLOSE_INTENT_NONE, CloseProgress: pb.SessionCloseProgress_SESSION_CLOSE_PROGRESS_NONE, RequiredAction: pb.RequiredClientAction_REQUIRED_CLIENT_ACTION_NONE, RecoveryClassification: pb.RecoveryClassification_RECOVERY_CLASSIFICATION_NONE, Availability: pb.OrchestratedSessionAvailability_ORCHESTRATED_SESSION_AVAILABILITY_AVAILABLE}}, nil
 }
 func (p *interactionPort) GetWorkspaceWriterStatus(context.Context, *pb.GetWorkspaceWriterStatusRequest) (*pb.GetWorkspaceWriterStatusResponse, error) {
 	return &pb.GetWorkspaceWriterStatusResponse{Writer: &pb.WriterState{WorkspaceId: "ws-prov-1", AuthorityState: pb.WriterAuthorityState_WRITER_AUTHORITY_STATE_NONE, Stamp: &pb.ProjectionStamp{}}}, nil
@@ -94,7 +96,7 @@ func interactionFixture(t *testing.T, secret bool) (*storage.Store, *engine.Engi
 	run.Recovery = &pb.RecoveryProjection{State: pb.RecoveryState_RECOVERY_STATE_NOT_REQUIRED, RequiredAction: pb.RecoveryAction_RECOVERY_ACTION_NONE}
 	run.Stamp.InteractionStateRevision = 4
 	card := &pb.ControllerInteraction{Summary: &pb.InteractionSummary{InteractionId: "input-1", RunId: "edge-run", Kind: pb.InteractionKind_INTERACTION_KIND_USER_INPUT, Status: pb.InteractionStatus_INTERACTION_STATUS_PENDING, SafeTitle: "Question", ControllerKind: pb.ControllerKind_CONTROLLER_KIND_INTERACTIVE_CLIENT, ContainsProtectedInput: secret, CreatedAt: timestamppb.Now(), StateRevision: 3}, Stamp: proto.Clone(run.Stamp).(*pb.ProjectionStamp), ResponseSchemaId: "dolgorae.interaction.user-input/v1", Payload: &pb.ControllerInteraction_UserInput{UserInput: &pb.UserInputInteraction{IsBlocking: true, Questions: []*pb.InteractionQuestion{{Id: "q", Question: "Enter a value", IsSecret: secret}}}}}
-	p := &interactionPort{stubV2Port: base, run: run, card: card}
+	p := &interactionPort{t: t, stubV2Port: base, run: run, card: card}
 	p.resolve = func(q *pb.ResolveInteractionRequest) (*pb.ResolveInteractionResponse, error) {
 		return &pb.ResolveInteractionResponse{InteractionId: q.InteractionId, Status: pb.InteractionStatus_INTERACTION_STATUS_RESOLVED, ResolutionReceipt: "receipt-answer"}, nil
 	}
@@ -105,6 +107,52 @@ func interactionFixture(t *testing.T, secret bool) (*storage.Store, *engine.Engi
 	in := engine.ResolveInteractionInput{ClientAttemptID: "answer-client", InteractionID: "input-1", ExpectedInteractionRevision: 4, ExpectedRunRevision: 7, ExpectedTurnID: "turn-active", ExpectedThreadGeneration: 2, Decision: "answer", Answers: []engine.QuestionAnswerInput{{QuestionID: "q", Answers: []string{"answer-canary-unique"}}}}
 	return store, e, p, created.Session.ID, root, in
 }
+func TestNativeProtectedPermissionDispatchUsesFreshNativeKeyWithoutReplay(t *testing.T) {
+	_, e, p, id, _, in := interactionFixture(t, true)
+	binding, err := e.Repo.Binding(t.Context(), "sub-1", id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ws, err := e.Workspaces.Revalidate(t.Context(), "sub-1", binding.WorkspaceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	native := "filesystem_read:" + ws.CanonicalRoot
+	p.card.Summary.Kind = pb.InteractionKind_INTERACTION_KIND_PERMISSION_REQUEST
+	p.card.ResponseSchemaId = "dolgorae.interaction.permission/v2"
+	p.card.Decisions = []pb.InteractionDecision{pb.InteractionDecision_INTERACTION_DECISION_ACCEPT_ONCE, pb.InteractionDecision_INTERACTION_DECISION_DECLINE}
+	p.card.Payload = &pb.ControllerInteraction_Permission{Permission: &pb.PermissionInteraction{Title: "Permission", Reason: "Review", RequestedPermissions: []string{native}}}
+	card, err := e.InteractionCard(t.Context(), "sub-1", id, "input-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !card.Supported || !card.ContainsProtectedInput || len(card.Permission.RequestedPermissions) != 1 || card.Permission.RequestedPermissions[0] != "filesystem_read:[workspace]" {
+		t.Fatal("public permission not safe", card.Permission)
+	}
+	in.Decision = "accept_once"
+	in.Answers = nil
+	in.GrantedPermissions = append([]string(nil), card.Permission.RequestedPermissions...)
+	p.resolve = func(q *pb.ResolveInteractionRequest) (*pb.ResolveInteractionResponse, error) {
+		if len(q.Answer.GrantedPermissions) != 1 || q.Answer.GrantedPermissions[0] != native {
+			t.Fatal("native grant changed")
+		}
+		return nil, errors.New("lost protected permission response")
+	}
+	out, err := e.ResolveInteraction(t.Context(), "sub-1", id, in)
+	if err != nil || out.Attempt.State != "unknown" || !out.Attempt.ContainsProtectedInput || out.Attempt.RetryAllowed || out.Attempt.MemoryAnswerAvailable || len(p.requests) != 1 {
+		t.Fatal("protected permission retained or rejected", out.Attempt, err)
+	}
+	if _, ok := out.Card.Permission.ResolveGrants(in.GrantedPermissions); ok {
+		t.Fatal("native keys retained in returned card")
+	}
+	if _, err = e.ResolveInteraction(t.Context(), "sub-1", id, in); err != nil || len(p.requests) != 1 {
+		t.Fatal("duplicate permission replayed", err)
+	}
+	if _, err = e.RecoverInteraction(t.Context(), "sub-1", id, out.Attempt.AttemptID, "RETRY_SAME_KEY", engine.ResolveInteractionInput{}); err == nil || len(p.requests) != 1 {
+		t.Fatal("protected permission replay allowed", err)
+	}
+}
+
 func TestV2InteractionAnswerAndDuplicateKeepDraft(t *testing.T) {
 	_, e, p, id, _, in := interactionFixture(t, false)
 	draft, err := e.SaveDraft(t.Context(), "sub-1", id, 0, "draft remains")

@@ -70,7 +70,7 @@ func MapProviderError(err error) ProviderError {
 	if !ok {
 		return blocked()
 	}
-	return ProviderError{Code: mapErrorCode(detail.GetDolgoraeErrorCode()), Action: action}
+	return ProviderError{Code: MapErrorCode(detail.GetDolgoraeErrorCode()), Action: action}
 }
 
 func mapRequiredAction(action publicv1.RequiredClientAction) (string, bool) {
@@ -119,7 +119,9 @@ func mapRequiredAction(action publicv1.RequiredClientAction) (string, bool) {
 	}
 }
 
-func mapErrorCode(code string) string {
+// MapErrorCode maps an accepted provider code to a closed Gul-owned code.
+// Callers validate typed provider evidence before applying this mapping.
+func MapErrorCode(code string) string {
 	switch code {
 	case "PROTOCOL_VERSION_UNSUPPORTED", "UNSUPPORTED_SCHEMA_VERSION", "COMPATIBILITY_REJECTED":
 		return "PROTOCOL_INCOMPATIBLE"
@@ -176,7 +178,7 @@ func MappedErrorCodes() []string {
 		"PROVIDER_BLOCKED":      {},
 	}
 	for code := range acceptedErrorCodes {
-		codes[mapErrorCode(code)] = struct{}{}
+		codes[MapErrorCode(code)] = struct{}{}
 	}
 	result := make([]string, 0, len(codes))
 	for code := range codes {

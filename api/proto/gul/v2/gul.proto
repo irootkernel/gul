@@ -204,6 +204,7 @@ message RunActionResponse {
   RunActionStatus status = 2;
   OperatorAction action = 3;
   string operation_ref = 4;
+  gul.v1.DomainError rejection = 5;
 }
 enum SessionMode {
   SESSION_MODE_UNSPECIFIED = 0;

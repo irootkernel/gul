@@ -34,7 +34,7 @@ func TestMain(m *testing.M) {
 	}
 	os.Exit(m.Run())
 }
-func ownedFixtureChild(t *testing.T, parent string, stubborn bool) (*exec.Cmd, processIdentity, string) {
+func ownedFixtureChild(t *testing.T, parent string, stubborn bool, stable ...bool) (*exec.Cmd, processIdentity, string) {
 	t.Helper()
 	source, err := os.Executable()
 	if err != nil {
@@ -44,11 +44,17 @@ func ownedFixtureChild(t *testing.T, parent string, stubborn bool) (*exec.Cmd, p
 	if err != nil {
 		t.Fatal(err)
 	}
+	digest := sha256.Sum256(data)
 	executable := filepath.Join(parent, "dolgorae")
+	if len(stable) != 0 && stable[0] {
+		executable = runtimeImagePath(filepath.Dir(parent), hex.EncodeToString(digest[:]))
+		if err := os.Mkdir(filepath.Dir(executable), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := os.WriteFile(executable, data, 0700); err != nil {
 		t.Fatal(err)
 	}
-	digest := sha256.Sum256(data)
 	socket := filepath.Join(parent, "rpc.sock")
 	cmd := exec.Command(executable, "serve", "--socket", socket)
 	cmd.Env = []string{"GUL_OWNER_FIXTURE=1", "PATH=/usr/bin:/bin", "HOME=" + parent, "TMPDIR=" + parent}
@@ -124,8 +130,13 @@ func TestVerifiedOrphanSettlementAndUnknownOwnership(t *testing.T) {
 				t.Fatal(err)
 			}
 			started := time.Now()
-			if err := settleOwnedRoot(t.Context(), root, digest); err != nil {
-				t.Fatal("qualified fixture orphan", err)
+			if err := settleOwnedRoot(t.Context(), root, digest); !errors.Is(err, errStaleSocket) {
+				t.Fatal("settled orphan retained a provider socket", err)
+			}
+			for _, path := range []string{"owner.json", "dolgorae"} {
+				if _, err := os.Lstat(filepath.Join(parent, path)); err != nil {
+					t.Fatal("unsafe orphan cleanup removed ownership evidence", path, err)
+				}
 			}
 			if stubborn && time.Since(started) < 700*time.Millisecond {
 				t.Fatal("kill skipped grace")
@@ -270,6 +281,64 @@ func TestUnknownSocketAndLinkedOwnerArePreserved(t *testing.T) {
 	data, err = os.ReadFile(target)
 	if err != nil || string(data) != "preserve" {
 		t.Fatal("linked target changed", err)
+	}
+}
+
+func TestStableRuntimeImageKeepsExactGatewayOwnership(t *testing.T) {
+	root, parent := ownerFixtureRoot(t)
+	child, id, digest := ownedFixtureChild(t, parent, false, true)
+	if !matchesExecutable(parent, child.Process.Pid, digest) {
+		t.Fatal("stable image and exact socket argv not recognized")
+	}
+	if matchesExecutable(filepath.Join(root, "g-another"), child.Process.Pid, digest) {
+		t.Fatal("different socket parent admitted")
+	}
+	host, err := identity(os.Getpid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	host.Seconds--
+	saveFixtureOwner(t, parent, gatewayOwner{Version: 1, Host: host, Child: id, SHA256: digest})
+	if err := settleOwnedRoot(t.Context(), root, digest); err != nil {
+		t.Fatal("stable-image orphan did not settle", err)
+	}
+	if _, err := identity(child.Process.Pid); !errors.Is(err, unix.ESRCH) {
+		t.Fatal("stable-image orphan remains live", err)
+	}
+	if _, err := os.Lstat(runtimeImagePath(root, digest)); err != nil {
+		t.Fatal("orphan settlement removed persistent image", err)
+	}
+}
+
+func TestReapedChildWithStaleSocketIsUnsafeBeforeLiveHostCollision(t *testing.T) {
+	_, parent := ownerFixtureRoot(t)
+	child, id, digest := ownedFixtureChild(t, parent, false)
+	host, err := identity(os.Getpid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	saveFixtureOwner(t, parent, gatewayOwner{Version: 1, Host: host, Child: id, SHA256: digest})
+	if err := child.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	_ = child.Wait()
+	socket := filepath.Join(parent, "rpc.sock")
+	if err := os.WriteFile(socket, []byte("provider-owned node"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	err = settleOwnedRoot(t.Context(), filepath.Dir(parent), digest)
+	if !errors.Is(err, errStaleSocket) || errors.Is(err, ErrAlreadyRunning) {
+		t.Fatal("stale socket mislabeled as active host collision", err)
+	}
+	g := New(Config{})
+	g.setFailure(err)
+	if !g.Status().SocketCleanupUnsafe || g.Status().Health == "collision" {
+		t.Fatal("stale socket diagnostic missing", g.Status())
+	}
+	for _, path := range []string{"owner.json", "rpc.sock", "dolgorae"} {
+		if _, err := os.Lstat(filepath.Join(parent, path)); err != nil {
+			t.Fatal("stale ownership evidence removed", path, err)
+		}
 	}
 }
 

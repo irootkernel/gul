@@ -56,6 +56,7 @@ type Engine struct {
 	candidates         map[string]candidate
 	leases             map[string]*watchLease
 	desired            map[string]bool
+	pendingSince       map[string]time.Time
 	originals          originalCache
 	interactionMu      sync.Mutex
 	interactionAnswers map[string]retainedInteractionAnswer
@@ -230,6 +231,7 @@ func (e *Engine) Stop(ctx context.Context) error {
 	e.candidates = map[string]candidate{}
 	e.leases = map[string]*watchLease{}
 	e.desired = map[string]bool{}
+	e.pendingSince = nil
 	e.originals.clear()
 	e.mu.Unlock()
 	return nil
@@ -436,7 +438,19 @@ func (e *Engine) resyncScope(ctx context.Context, a *actor, activities []provide
 			return old, b, readErr
 		}
 		if len(pending) > 0 {
-			if adapter, ok := p.(*provider.V2Adapter); ok {
+			adapter, ok := p.(*provider.V2Adapter)
+			if !ok {
+				// Composition may wrap the Reader to retain images/latest pages.
+				// Operator observations use the separately attached checked v2 port.
+				e.portsMu.RLock()
+				port := e.V2Port
+				e.portsMu.RUnlock()
+				if port != nil {
+					adapter, _ = provider.NewV2(port, nil)
+					ok = true
+				}
+			}
+			if ok {
 				for _, attempt := range pending {
 					if _, err := e.observeClose(ctx, repo, adapter, b, attempt); err != nil {
 						return old, b, err

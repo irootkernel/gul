@@ -53,6 +53,66 @@ func (p *progressReader) Watch(ctx context.Context, _ provider.Bound, _ string) 
 	p.live.Add(1)
 	return &progressStream{ctx: ctx, done: make(chan struct{}), owner: p}, nil
 }
+func TestWrappedV2ReaderRequiresAggregateClosureAndObservesPendingClose(t *testing.T) {
+	store, e, base, id, _ := lifecycleFixture(t)
+	p := retainedCloseRecoveryPort{base}
+	e.AttachV2(p, e.V2Store, e.Workspaces, e.Controllers, nil, e.ProvisioningFile)
+	if _, err := e.Close(t.Context(), "sub-1", id, "wrapped-close", true, true); err != nil {
+		t.Fatal(err)
+	}
+	base.run.Lifecycle = pb.RunLifecycle_RUN_LIFECYCLE_CLOSED
+	base.run.WriterAuthority.State = pb.WriterAuthorityState_WRITER_AUTHORITY_STATE_NONE
+	base.run.Recovery.State = pb.RecoveryState_RECOVERY_STATE_NOT_REQUIRED
+	base.run.Recovery.RequiredAction = pb.RecoveryAction_RECOVERY_ACTION_NONE
+	adapter, _ := provider.NewV2(p, nil)
+	base.run.BackgroundExecution.State = pb.BackgroundExecutionState_BACKGROUND_EXECUTION_STATE_UNVERIFIED
+	// This wrapper preserves capabilities but is not a concrete *V2Adapter.
+	reader := &progressReader{V2Adapter: adapter}
+	e.Attach(reader, fixtureOperatorAuthority{e})
+	if err := e.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		if err := e.Stop(ctx); err != nil {
+			t.Error(err)
+		}
+	}()
+	wait := func(check func() bool) {
+		t.Helper()
+		until := time.Now().Add(5 * time.Second)
+		for time.Now().Before(until) {
+			if check() {
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		t.Fatal("wrapped actor did not converge")
+	}
+	wait(func() bool {
+		s, err := store.Engine().Get(t.Context(), "sub-1", id)
+		return err == nil && s.Snapshot.Lifecycle == "RUN_LIFECYCLE_CLOSED" && s.Snapshot.Closing
+	})
+	s, err := store.Engine().Get(t.Context(), "sub-1", id)
+	if err != nil || s.Snapshot.Closed {
+		t.Fatal("raw Closed bypassed settling aggregate", s, err)
+	}
+	base.guard.Lock()
+	base.aggregate.Lifecycle = pb.OrchestratedSessionLifecycle_ORCHESTRATED_SESSION_LIFECYCLE_ABORTED
+	base.aggregate.CloseProgress = pb.SessionCloseProgress_SESSION_CLOSE_PROGRESS_ABORTED
+	base.guard.Unlock()
+	e.Wake("sub-1", id)
+	wait(func() bool {
+		a, found, err := store.SessionClose().Find(t.Context(), "sub-1", id, "wrapped-close")
+		return err == nil && found && string(a.Outcome.Status) == "confirmed"
+	})
+	s, err = store.Engine().Get(t.Context(), "sub-1", id)
+	if err != nil || !s.Snapshot.Closed || s.Snapshot.Closing || base.closeCalls != 1 || base.recoverCalls != 0 {
+		t.Fatal("wrapped actor did not preserve observed closure", s, err)
+	}
+}
+
 func TestV2StalledCloseReleasesStreamAndDiscoversNewInteraction(t *testing.T) {
 	store, e, p, id, _ := lifecycleFixture(t)
 	p.aggregate.CloseProgress = pb.SessionCloseProgress_SESSION_CLOSE_PROGRESS_SETTLING

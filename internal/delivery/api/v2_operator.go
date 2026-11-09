@@ -3,10 +3,13 @@ package api
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"connectrpc.com/connect"
 	v1 "github.com/rootkernel/gul/api/generated/go/gul/v1"
 	v2 "github.com/rootkernel/gul/api/generated/go/gul/v2"
+	"github.com/rootkernel/gul/contract/port"
+	"github.com/rootkernel/gul/internal/domain"
 	"github.com/rootkernel/gul/internal/engine"
 	"github.com/rootkernel/gul/internal/provider"
 	"google.golang.org/protobuf/proto"
@@ -95,7 +98,7 @@ func operatorAction(action string) v2.OperatorAction {
 		return v2.OperatorAction_OPERATOR_ACTION_RECONCILE
 	case "UNSUPPORTED_CONTINUATION":
 		return v2.OperatorAction_OPERATOR_ACTION_UNSUPPORTED_CONTINUATION
-	case "OPERATOR_REPAIR", "REQUIRED_CLIENT_ACTION_OPERATOR_REPAIR", "REQUIRED_CLIENT_ACTION_VERIFY_CONTROLLER", "REQUIRED_CLIENT_ACTION_USE_NEW_SAME_PRINCIPAL_CONTROLLER", "REQUIRED_CLIENT_ACTION_USE_COMPATIBLE_CONTROLLER", "REQUIRED_CLIENT_ACTION_RESTART_GATEWAY":
+	case "FIX_REQUEST", "OPERATOR_REPAIR", "REQUIRED_CLIENT_ACTION_OPERATOR_REPAIR", "REQUIRED_CLIENT_ACTION_VERIFY_CONTROLLER", "REQUIRED_CLIENT_ACTION_USE_NEW_SAME_PRINCIPAL_CONTROLLER", "REQUIRED_CLIENT_ACTION_USE_COMPATIBLE_CONTROLLER", "REQUIRED_CLIENT_ACTION_RESTART_GATEWAY":
 		return v2.OperatorAction_OPERATOR_ACTION_EXTERNAL_REPAIR
 	}
 	return v2.OperatorAction_OPERATOR_ACTION_REFRESH
@@ -421,6 +424,9 @@ func (h *ReadHandler) runAction(ctx context.Context, q runActionRequest, kind st
 	if err != nil {
 		return nil, readError(err)
 	}
+	return connect.NewResponse(operatorRunActionResponse(out)), nil
+}
+func operatorRunActionResponse(out engine.RunActionResult) *v2.RunActionResponse {
 	status := v2.RunActionStatus_RUN_ACTION_STATUS_UNKNOWN
 	switch out.Status {
 	case "in_progress":
@@ -436,7 +442,12 @@ func (h *ReadHandler) runAction(ctx context.Context, q runActionRequest, kind st
 	case "recovery_required":
 		status = v2.RunActionStatus_RUN_ACTION_STATUS_RECOVERY_REQUIRED
 	}
-	return connect.NewResponse(&v2.RunActionResponse{AttemptId: out.AttemptID, Status: status, Action: operatorAction(out.Action), OperationRef: out.OperationRef}), nil
+	response := &v2.RunActionResponse{AttemptId: out.AttemptID, Status: status, Action: operatorAction(out.Action), OperationRef: out.OperationRef}
+	if status == v2.RunActionStatus_RUN_ACTION_STATUS_REJECTED {
+		response.Rejection = domain.BrowserDomainError(port.ProviderError{Code: out.Code, Action: out.Action})
+		response.Action = operatorAction(strings.TrimPrefix(response.Rejection.Action.String(), "ACTION_CLASS_"))
+	}
+	return response
 }
 func (h *ReadHandler) Interrupt(ctx context.Context, q *connect.Request[v2.InterruptRequest]) (*connect.Response[v2.RunActionResponse], error) {
 	return h.runAction(ctx, q.Msg, "interrupt")

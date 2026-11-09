@@ -30,6 +30,28 @@ type latestTimelineReader interface {
 	LatestTimeline(context.Context, provider.Bound) (provider.Timeline, error)
 }
 
+type confirmedClosureReader interface {
+	ConfirmedClosure(context.Context, provider.Bound) (bool, error)
+}
+
+type retainedClosedReadProvider struct {
+	retainedReadProvider
+	closure confirmedClosureReader
+}
+
+func (p retainedClosedReadProvider) ConfirmedClosure(ctx context.Context, b provider.Bound) (bool, error) {
+	return p.closure.ConfirmedClosure(ctx, b)
+}
+
+type retainedLatestClosedReadProvider struct {
+	retainedLatestReadProvider
+	closure confirmedClosureReader
+}
+
+func (p retainedLatestClosedReadProvider) ConfirmedClosure(ctx context.Context, b provider.Bound) (bool, error) {
+	return p.closure.ConfirmedClosure(ctx, b)
+}
+
 type retainedLatestReadProvider struct {
 	retainedReadProvider
 	latest latestTimelineReader
@@ -37,8 +59,16 @@ type retainedLatestReadProvider struct {
 
 func retainReadProvider(reader provider.Reader, images *files.SubmitImages) provider.Reader {
 	retained := retainedReadProvider{Reader: reader, images: images}
+	closure, hasClosure := reader.(confirmedClosureReader)
 	if latest, ok := reader.(latestTimelineReader); ok {
-		return retainedLatestReadProvider{retainedReadProvider: retained, latest: latest}
+		withLatest := retainedLatestReadProvider{retainedReadProvider: retained, latest: latest}
+		if hasClosure {
+			return retainedLatestClosedReadProvider{retainedLatestReadProvider: withLatest, closure: closure}
+		}
+		return withLatest
+	}
+	if hasClosure {
+		return retainedClosedReadProvider{retainedReadProvider: retained, closure: closure}
 	}
 	return retained
 }
@@ -77,13 +107,17 @@ type v2ControllerAdapter struct {
 	store       *storage.Store
 	controllers *controller.Store
 	carriers    session.CarrierResolver
+	policies    []string
 }
 
 func (a v2ControllerAdapter) Allocate(ctx context.Context, subject string) (engine.AllocatedCredential, error) {
 	if a.controllers == nil {
 		return engine.AllocatedCredential{}, session.ErrCarrierUnavailable
 	}
-	meta, err := a.controllers.Create(ctx, subject, "")
+	if len(a.policies) != 1 || a.policies[0] == "" {
+		return engine.AllocatedCredential{}, engine.ErrSetupRequired
+	}
+	meta, err := a.controllers.Create(ctx, subject, a.policies[0])
 	if err != nil {
 		return engine.AllocatedCredential{}, err
 	}

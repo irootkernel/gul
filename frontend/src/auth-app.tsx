@@ -33,7 +33,7 @@ export function AuthenticatedApp({client, children, locale}: {client: AuthClient
     await client.setup(password); setState("login");
   }} />;
   if (state === "login") return <><LoginForm {...(locale ? {locale} : {})} onLogin={password => client.login(password)} />{logoutError && <p role="alert">Sign-out could not be confirmed. Retry sign-out to revoke the saved session.</p>}{logoutError && <button onClick={() => void logout()} disabled={loggingOut}>Retry sign-out</button>}</>;
-  return <><button onClick={() => void logout()} disabled={loggingOut}>{locale === "ko" ? ko.logout : loggingOut ? "Signing out…" : "Sign out"}</button>{children}</>;
+  return <><button className="read-auth-logout" onClick={() => void logout()} disabled={loggingOut}>{locale === "ko" ? ko.logout : loggingOut ? "Signing out…" : "Sign out"}</button>{children}</>;
 }
 
 export function LoginForm({onLogin, locale}: {onLogin: (password: string) => Promise<void>; locale?: "ko"}) {

@@ -79,6 +79,26 @@ type PermissionCard struct {
 	Title                string
 	Reason               string
 	RequestedPermissions []string
+	nativeGrants         map[string]string
+}
+
+// ClearNativeGrants releases provider-only keys after answer construction.
+func (p *PermissionCard) ClearNativeGrants() { clear(p.nativeGrants) }
+
+// ResolveGrants resolves selections against this fresh card only.
+func (p *PermissionCard) ResolveGrants(labels []string) ([]string, bool) {
+	grants := make([]string, 0, len(labels))
+	seen := map[string]bool{}
+	for _, label := range labels {
+		value, ok := p.nativeGrants[label]
+		if !ok || seen[label] {
+			clear(grants)
+			return nil, false
+		}
+		seen[label] = true
+		grants = append(grants, value)
+	}
+	return grants, true
 }
 
 type InteractionOptionCard struct {

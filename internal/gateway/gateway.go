@@ -33,14 +33,16 @@ var errExecutableMissing = errors.Join(ErrUnavailable, errors.New("provider exec
 var errChildExited = errors.Join(ErrUnavailable, errors.New("owned child exited before owner capture"))
 var ErrIdentity = errors.New("provider executable identity rejected")
 var ErrSocket = errors.New("provider socket ownership rejected")
+var errStaleSocket = errors.Join(ErrSocket, errors.New("provider socket remains after owned settlement"))
 var ErrAlreadyRunning = errors.New("RpcServerAlreadyRunning")
 var ErrReadBudget = errors.New("provider read budget exhausted")
 var ErrRestartBudget = errors.New("provider restart budget exhausted")
 
 type Config struct {
-	Executable, Home string
-	WorkspaceRoots   []string
-	Stderr           func() io.WriteCloser
+	Executable, Home     string
+	DevelopmentCandidate string
+	WorkspaceRoots       []string
+	Stderr               func() io.WriteCloser
 }
 type Gateway struct {
 	config          Config
@@ -198,6 +200,9 @@ func (g *Gateway) setFailure(err error) {
 	if errors.Is(err, ErrAlreadyRunning) {
 		g.status.Health = "collision"
 	}
+	if errors.Is(err, errStaleSocket) {
+		g.status.SocketCleanupUnsafe = true
+	}
 	if errors.Is(err, ErrRestartBudget) {
 		g.status.Health = "restart_exhausted"
 	}
@@ -250,6 +255,10 @@ func (g *Gateway) startChild(ctx context.Context) error {
 			return ErrSocket
 		}
 	}
+	digest, err := g.executableDigest(home)
+	if err != nil {
+		return err
+	}
 	executable := g.config.Executable
 	if executable == "" {
 		var err error
@@ -271,7 +280,11 @@ func (g *Gateway) startChild(ctx context.Context) error {
 	if !outsideWorkspaces(filepath.Join(root, "rpc.sock"), g.config.WorkspaceRoots) {
 		return ErrSocket
 	}
-	if err := settleOrphans(ctx, root); err != nil {
+	if err := settleSelectedOrphans(ctx, root, digest); err != nil {
+		return err
+	}
+	copy, err := prepareRuntimeImage(ctx, executable, root, digest)
+	if err != nil {
 		return err
 	}
 	parent, err := os.MkdirTemp(root, "g-")
@@ -279,7 +292,7 @@ func (g *Gateway) startChild(ctx context.Context) error {
 		return ErrSocket
 	}
 	socket := filepath.Join(parent, "rpc.sock")
-	cleanup := func() { _ = os.Remove(filepath.Join(parent, "dolgorae")); _ = os.Remove(parent) }
+	cleanup := func() { _ = os.Remove(parent) }
 	if len(socket) >= 104 || !outsideWorkspaces(socket, g.config.WorkspaceRoots) {
 		cleanup()
 		return ErrSocket
@@ -287,11 +300,6 @@ func (g *Gateway) startChild(ctx context.Context) error {
 	if _, err := os.Lstat(socket); !errors.Is(err, os.ErrNotExist) {
 		cleanup()
 		return ErrAlreadyRunning
-	}
-	copy := filepath.Join(parent, "dolgorae")
-	if err = copyQualifiedExecutable(ctx, executable, copy); err != nil {
-		cleanup()
-		return err
 	}
 	cmd := exec.Command(copy, "serve", "--socket", socket)
 	cmd.Dir = parent
@@ -631,7 +639,10 @@ func (g *Gateway) Stop(ctx context.Context) error {
 // Only a reaped, safely cleaned owned child can turn an owner-capture failure
 // into a transient startup failure. Live identity and private-record failures stay terminal.
 func (g *Gateway) recordOwner(ctx context.Context, parent string, pid int, exited <-chan struct{}) error {
-	err := writeOwner(parent, pid)
+	digest, err := g.executableDigest(g.config.Home)
+	if err == nil {
+		err = writeOwnerForDigest(parent, pid, digest)
+	}
 	if err == nil {
 		return nil
 	}
@@ -692,14 +703,17 @@ func (g *Gateway) cleanup() error {
 	}
 	// Dolgorae owns all socket unlinking. Retain an unsafe/stale socket untouched.
 	_, err := os.Lstat(socket)
-	_ = os.Remove(filepath.Join(parent, "dolgorae"))
-	_ = os.Remove(filepath.Join(parent, "owner.json"))
 	if !errors.Is(err, os.ErrNotExist) {
 		g.mu.Lock()
 		g.status.SocketCleanupUnsafe = true
 		g.mu.Unlock()
+		return errStaleSocket
+	}
+	if err := os.Remove(filepath.Join(parent, "owner.json")); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return ErrSocket
 	}
+	// Keep both current stable images and legacy per-gateway images: persistent
+	// Run/Profile workers may still depend on their exact path and inode.
 	_ = os.Remove(parent)
 	return nil
 }
@@ -773,7 +787,16 @@ func outsideWorkspaces(socket string, roots []string) bool {
 	}
 	return true
 }
+func releasedExecutableDigest() string { return contract.QualifiedRelease().Executable.SHA256 }
+
 func copyQualifiedExecutable(ctx context.Context, source, destination string) error {
+	return copyExecutable(ctx, source, destination, releasedExecutableDigest())
+}
+
+func copyExecutable(ctx context.Context, source, destination, expectedDigest string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if runtime.GOOS != "darwin" || runtime.GOARCH != "arm64" {
 		return ErrIdentity
 	}
@@ -785,7 +808,7 @@ func copyQualifiedExecutable(ctx context.Context, source, destination string) er
 	if err != nil {
 		return ErrIdentity
 	}
-	fd, err := unix.Open(filepath.Join(resolved, filepath.Base(absolute)), unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	fd, err := unix.Open(filepath.Join(resolved, filepath.Base(absolute)), unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return ErrIdentity
 	}
@@ -799,13 +822,17 @@ func copyQualifiedExecutable(ctx context.Context, source, destination string) er
 	if err != nil {
 		return ErrIdentity
 	}
+	if err := output.Chmod(0700); err != nil {
+		_ = output.Close()
+		return ErrIdentity
+	}
 	hash := sha256.New()
 	_, err = io.Copy(io.MultiWriter(output, hash), io.LimitReader(input, (256<<20)+1))
 	if err == nil {
 		err = output.Sync()
 	}
 	closeErr := output.Close()
-	if err != nil || closeErr != nil || hex.EncodeToString(hash.Sum(nil)) != contract.QualifiedRelease().Executable.SHA256 {
+	if err != nil || closeErr != nil || hex.EncodeToString(hash.Sum(nil)) != expectedDigest {
 		return ErrIdentity
 	}
 	return ctx.Err()

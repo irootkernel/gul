@@ -386,7 +386,7 @@ func makeDolgoraeConnectError(code connect.Code, op *publicv2.OperationRef, kind
 
 func TestEngineCreateSessionModesProvisioningRefusalAndRecovery(t *testing.T) {
 	ctx := context.Background()
-	_, eng, port, _, _, writeStore, base := newV2EngineHarness(t)
+	store, eng, port, _, _, writeStore, base := newV2EngineHarness(t)
 
 	// 1. Missing/mismatched provisioning -> ErrSetupRequired with zero provider StartRun calls.
 	_, err := eng.CreateSession(ctx, "sub-1", engine.CreateSessionInput{
@@ -572,6 +572,14 @@ func TestEngineCreateSessionModesProvisioningRefusalAndRecovery(t *testing.T) {
 	}
 	if directRes.Draft == nil || directRes.Draft.Content != "" || directRes.Draft.Revision != 2 {
 		t.Fatalf("expected initial draft cleared to rev 2 after auto-submit acceptance, got %+v", directRes.Draft)
+	}
+	binding, err := store.Engine().Binding(ctx, "sub-1", directRes.Creation.SessionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	accepted := makeRunProjection("run-direct-1", "ws-prov-1", lastCtrlID, 1, publicv2.CreationMode_CREATION_MODE_WRITABLE, 1, "1", publicv2.RunLifecycle_RUN_LIFECYCLE_IDLE, false).GetConfiguration()
+	if binding.Configuration.Purpose != accepted.GetPurpose().String() || binding.Configuration.PurposeLabel != accepted.GetPurposeLabel() || binding.Configuration.ModelID != accepted.GetModelId() || binding.Configuration.DefaultEffort != accepted.GetDefaultEffort() || directRes.Creation.SessionName != "Direct Session" {
+		t.Fatal("accepted configuration replaced by local creation values", binding.Configuration)
 	}
 }
 

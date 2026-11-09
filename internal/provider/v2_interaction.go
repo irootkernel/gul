@@ -33,6 +33,32 @@ func interactionPath(p *pb.PathProjection, root string) (string, error) {
 	return filepath.ToSlash(name), nil
 }
 
+func permissionLabel(value, root string) (string, error) {
+	for _, prefix := range []string{"filesystem_read:", "filesystem_write:"} {
+		if !strings.HasPrefix(value, prefix) {
+			continue
+		}
+		path := strings.TrimPrefix(value, prefix)
+		if !filepath.IsAbs(path) || filepath.Clean(path) != path {
+			return "", ErrInvalid
+		}
+		relative, err := filepath.Rel(root, path)
+		if err != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+			return "", ErrInvalid
+		}
+		display := prefix + "[workspace]"
+		if relative != "." {
+			display += "/" + filepath.ToSlash(relative)
+		}
+		return cardText(display, "", 4096)
+	}
+	display, err := cardText(value, root, 4096)
+	if err != nil || display != value || strings.ContainsAny(value, "/~") {
+		return "", ErrInvalid
+	}
+	return display, nil
+}
+
 func cardText(s, root string, limit int) (string, error) {
 	if len(s) > limit || !utf8.ValidString(s) || strings.IndexByte(s, 0) >= 0 {
 		return "", ErrInvalid
@@ -165,7 +191,7 @@ func DecodeCardDetailV2(b Bound, run *pb.RunProjection, raw *pb.ControllerIntera
 	default:
 		return CardDetail{}, ErrInvalid
 	}
-	if s.ContainsProtectedInput && out.Kind != "input" && out.Kind != "mcp" {
+	if s.ContainsProtectedInput && out.Kind != "input" && out.Kind != "mcp" && out.Kind != "permission" {
 		return CardDetail{}, ErrInvalid
 	}
 	supported := false
@@ -320,14 +346,18 @@ func DecodeCardDetailV2(b Bound, run *pb.RunProjection, raw *pb.ControllerIntera
 			return CardDetail{}, ErrInvalid
 		}
 		seen := map[string]bool{}
+		labels := []string{}
+		grants := map[string]string{}
 		for _, permission := range p.RequestedPermissions {
-			display, e := cardText(permission, b.Workspace.CanonicalRoot, 4096)
-			if e != nil || display != permission || display == "" || seen[permission] {
+			display, e := permissionLabel(permission, b.Workspace.CanonicalRoot)
+			if e != nil || display == "" || seen[display] {
 				return CardDetail{}, ErrInvalid
 			}
-			seen[permission] = true
+			seen[display] = true
+			labels = append(labels, display)
+			grants[display] = permission
 		}
-		out.Permission = &PermissionCard{Title: title, Reason: reason, RequestedPermissions: append([]string(nil), p.RequestedPermissions...)}
+		out.Permission = &PermissionCard{Title: title, Reason: reason, RequestedPermissions: labels, nativeGrants: grants}
 	case *pb.ControllerInteraction_UserInput:
 		if out.Kind != "input" || v.UserInput == nil {
 			return CardDetail{}, ErrInvalid
@@ -363,7 +393,7 @@ func DecodeCardDetailV2(b Bound, run *pb.RunProjection, raw *pb.ControllerIntera
 				return CardDetail{}, e
 			}
 		}
-		if secret != s.ContainsProtectedInput {
+		if secret && !s.ContainsProtectedInput {
 			return CardDetail{}, ErrInvalid
 		}
 		out.McpElicitation = &McpElicitationCard{Title: title, ServerName: server, PolicyOnly: len(m.Questions) == 0, Questions: questions}

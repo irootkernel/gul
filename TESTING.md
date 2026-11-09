@@ -233,7 +233,7 @@ reconnect, then closes Chrome and the host. It skips actual PWA installation.
 additionally uses a temporary persistent Chrome profile and privileged CDP pipe
 to install, launch and uninstall the PWA. On macOS this can create an app shim
 outside the temporary profile and requires explicit approval for those host
-effects before execution. That installed-PWA gate must pass before T3 is
+effects before execution. That installed-PWA gate must pass before E8-T3 is
 accepted; manifest and service-worker readiness alone do not satisfy it.
 Both checks are separate from `make test`; live Tailscale, launchd installation,
 system trust and actual-provider qualification remain outside these checks.
@@ -357,10 +357,62 @@ conversation events and 44px controls. It owns a unique browser session
 and temporary directory; no real provider, credential, installed app or iPhone
 is used. E16-T3 owns the broader scripted multi-client UI gate.
 
+## E16-T3 candidate fixture and native checks
+
+`make test-ui` checks the existing bundle without regenerating it, runs the
+focused operator regression, drives the checked bundle through the explicit
+stateful v2 HTTPS fixture at 390x844 and 1440x900, and runs ten active sessions
+with three independently authenticated browser contexts for five real minutes.
+The load report includes resolved Chromium version, per-client HTTP status,
+sample count, list p95 and the provider stream peak. It uses the existing
+installed Chromium; it makes no WebKit, iPhone or installation claim.
+
+`go test -race -count=1 ./test/acceptance/v2fixture` exercises real host/core/
+SQLite/generated-client integration, typed decisions, original-key lookup,
+draft conflicts, history/original reads and pool handoff. The optional
+`GUL_RUN_V2_CAMPAIGN=1` Go campaign is an additional HTTP-client workload;
+it does not replace the browser campaign. Private controls stay on stdin.
+`go test -race -count=1 -run TestActorDirectQueriesStayBounded ./internal/storage`
+measures queries and returned rows/values with ten active and 500 closed sessions.
+Those returned byte counts do not measure physical disk I/O.
+
+The browser scenarios apply storage, CSP, external-request, private-path/enum,
+overflow, composer, target-size and input-size checks to the owned states.
+The native driver has offline build/admission/framing checks, included in the
+normal unit facade. Its actual public-interface Gate B uses the approved current
+account with private per-run state and requires the exact effect-packet approval in
+[test/native/README.md](test/native/README.md).
+The unit facade also runs native cleanup safety tests and race-enabled gateway
+replay tests with `native_gate_b` and `release,native_gate_b` separately.
+The lifecycle rejection regressions exercise Close, Recover and Reconcile through
+the core and SQLite, preserve distinct mapped codes/actions across reopen, and
+count mutation calls independently of observations. Interleaved Close tests
+advance both the consumed cursor and Run revision before the snapshot commit;
+confirmation waits for a fresh original-key observation. API and component
+checks cover the closed rejection object and external-repair presentation.
+
+`make test-live` is outside both default and UI suites. No default command
+starts the real H3 gateway or a paid/account-backed task.
+
+Until M7, `make test` and `make test-e2e` retain their existing serial shape.
+The v1 fixture/probes and E8-T3 PWA history retain their original scope.
+The native23 checkpoint completed Gate B; native24 requalified migration 17
+and the permanent-rejection fence. The final serial gate, affected browser and
+real-HTTPS regression passed after finite local corrections. T3 is Completed
+under delegated member acceptance. Unchanged load/native coverage is reused
+with its source and scope limits; E16-T4..T16 and whole-Epic acceptance remain due.
+
 ## Planned E15 contract and E16 actual-runtime qualification
 
-ADR-0057 assigns `make test-live` as E16-T3 work; the current Makefile does
-not implement it. TASK-069 agreement must freeze the opt-in command/environment,
+ADR-0057 assigns `make test-live` as E16-T3 work. Its current candidate implements
+a read-only preflight and separately interlocked native execution path. The
+2026-11-09 private-state campaign completed Gate B against the fixed TASK-094
+H3 and pinned actual Codex with scripted loopback Responses/MCP. Its macOS
+`native_gate_b` image injects only the separate pre-forward Submit-loss case;
+normal and release images keep that fault inert. The result includes both
+Sessions' authoritative Close and separate owned-process absence. It establishes
+no account-backed, device, final-pair or release qualification. TASK-069 agreement
+freezes the opt-in command/environment,
 isolated HOME/CODEX_HOME/workspace/Gul data, exact candidate artifacts and
 checksums, contract/runtime/harness revision, scenario selection and output
 schema. Run actual Gul and Dolgorae through their supported public interfaces
@@ -405,7 +457,7 @@ Gate B or live provider, account, device or release qualification:
   v12 golden database and its applied v13 schema. It invokes the existing backup
   and Gul-only restore CLI on synthetic private roots, then upgrades the restored
   copy to schema 15 at T1 acceptance. The maintained T2 campaign also includes
-  v15 and upgrades to schema 16. It compares old table SQL/digests, accepted Run and resolved
+  v15 and upgrades to the current additive schema. It compares old table SQL/digests, accepted Run and resolved
   operation identities, unresolved attempts, drafts, runtime/workspace/carrier
   bindings and legacy attachment bytes. Original databases, backups and
   synthetic carrier files remain unchanged. This is not the later provider-pair

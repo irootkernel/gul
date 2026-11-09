@@ -112,7 +112,7 @@ func (r EngineRepository) Get(ctx context.Context, subject, id string) (engine.S
 }
 
 func (r EngineRepository) Commit(ctx context.Context, subject, id string, b engine.Batch) error {
-	if len(b.TimelineCursor) > 2048 || !utf8.ValidString(b.TimelineCursor) || (!b.HistoryOnly && (!observation.Cursor(b.EventCursor).Valid() || b.Snapshot.At.IsZero())) {
+	if len(b.TimelineCursor) > 2048 || !utf8.ValidString(b.TimelineCursor) || (!b.HistoryOnly && (!b.PreserveEventCursor && !observation.Cursor(b.EventCursor).Valid() || b.Snapshot.At.IsZero())) {
 		return engine.ErrInvalid
 	}
 	tx, err := r.store.writer.Conn(ctx)
@@ -130,6 +130,31 @@ func (r EngineRepository) Commit(ctx context.Context, subject, id string, b engi
 	}
 	if exists != 1 {
 		return engine.ErrNotFound
+	}
+	if !b.HistoryOnly {
+		// Terminal authority is monotonic. A late preterminal observation may
+		// share the same Run revision, but must not restore closing or attention.
+		var closedAt sql.NullString
+		err := tx.QueryRowContext(ctx, `SELECT closed_at FROM engine_snapshots WHERE subject_id=? AND session_id=?`, subject, id).Scan(&closedAt)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		if closedAt.Valid && !b.Snapshot.Closed {
+			return errors.Join(engine.ErrConflict, engine.ErrClosedSnapshot)
+		}
+	}
+	if b.PreserveEventCursor && !b.HistoryOnly {
+		// Read under the same writer transaction as the snapshot update. A
+		// cursor copied by the caller could rewind a concurrent actor commit.
+		var revision string
+		err := tx.QueryRowContext(ctx, `SELECT revision,event_cursor FROM engine_snapshots WHERE subject_id=? AND session_id=?`, subject, id).Scan(&revision, &b.EventCursor)
+		if errors.Is(err, sql.ErrNoRows) {
+			b.EventCursor = "0"
+		} else if err != nil {
+			return err
+		} else if current, err := strconv.ParseUint(revision, 10, 64); err != nil || current > b.Snapshot.Revision {
+			return engine.ErrConflict
+		}
 	}
 	for _, i := range b.Items {
 		if !observation.Cursor(i.Cursor).Valid() || !utf8.ValidString(i.Text) || len(i.Text) > provider.MaximumInline || i.At.IsZero() || (i.Kind != "user" && i.Kind != "assistant") {

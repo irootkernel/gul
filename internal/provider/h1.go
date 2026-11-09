@@ -183,7 +183,24 @@ func ValidateTimelineV2(page *pb.ListRunTimelineItemsResponse, run, after string
 				return ErrInvalid
 			}
 		case nil:
-			if item.Type != pb.TimelineItemType_TIMELINE_ITEM_TYPE_TURN_TERMINAL || item.TurnId == "" || (item.GetStatus() != pb.TimelineItemStatus_TIMELINE_ITEM_STATUS_COMPLETED && item.GetStatus() != pb.TimelineItemStatus_TIMELINE_ITEM_STATUS_FAILED && item.GetStatus() != pb.TimelineItemStatus_TIMELINE_ITEM_STATUS_INTERRUPTED) {
+			switch item.Type {
+			case pb.TimelineItemType_TIMELINE_ITEM_TYPE_TURN_TERMINAL:
+				if item.TurnId == "" || (item.GetStatus() != pb.TimelineItemStatus_TIMELINE_ITEM_STATUS_COMPLETED && item.GetStatus() != pb.TimelineItemStatus_TIMELINE_ITEM_STATUS_FAILED && item.GetStatus() != pb.TimelineItemStatus_TIMELINE_ITEM_STATUS_INTERRUPTED && item.GetStatus() != pb.TimelineItemStatus_TIMELINE_ITEM_STATUS_OUTCOME_UNKNOWN) {
+					return ErrInvalid
+				}
+			case pb.TimelineItemType_TIMELINE_ITEM_TYPE_INTERACTION_OPENED, pb.TimelineItemType_TIMELINE_ITEM_TYPE_INTERACTION_RESOLVED:
+				_, knownKind := pb.InteractionKind_name[int32(item.GetInteractionKind())]
+				if item.TurnId == "" || item.GetInteractionId() == "" || len(item.GetInteractionId()) > 256 || !utf8.ValidString(item.GetInteractionId()) || strings.IndexByte(item.GetInteractionId(), 0) >= 0 || !knownKind || item.GetInteractionKind() == pb.InteractionKind_INTERACTION_KIND_UNSPECIFIED || item.InteractionSafeTitle == nil || len(item.GetInteractionSafeTitle()) > 512 || !utf8.ValidString(item.GetInteractionSafeTitle()) || strings.IndexByte(item.GetInteractionSafeTitle(), 0) >= 0 {
+					return ErrInvalid
+				}
+				if item.Type == pb.TimelineItemType_TIMELINE_ITEM_TYPE_INTERACTION_OPENED {
+					if item.GetStatus() != pb.TimelineItemStatus_TIMELINE_ITEM_STATUS_OPENED || item.GetInteractionStatus() != pb.InteractionStatus_INTERACTION_STATUS_PENDING {
+						return ErrInvalid
+					}
+				} else if item.GetStatus() != pb.TimelineItemStatus_TIMELINE_ITEM_STATUS_RESOLVED || (item.GetInteractionStatus() != pb.InteractionStatus_INTERACTION_STATUS_RESOLVED && item.GetInteractionStatus() != pb.InteractionStatus_INTERACTION_STATUS_STALE) {
+					return ErrInvalid
+				}
+			default:
 				return ErrInvalid
 			}
 		default:

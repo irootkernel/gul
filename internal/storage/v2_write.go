@@ -796,14 +796,15 @@ WHERE b.subject_id=? AND b.session_id=?`, s.SubjectID, s.SessionID).Scan(&bindRu
 	if lockCount > 0 {
 		return engine.SubmitAttempt{}, false, engine.ErrAttemptLocked
 	}
-	var snapRevStr, snapHead string
+	var snapRevStr string
 	var snapActive int
 	var snapClosed sql.NullString
-	if err = tx.QueryRowContext(ctx, `SELECT revision,event_cursor,active,closed_at FROM engine_snapshots WHERE subject_id=? AND session_id=?`, s.SubjectID, s.SessionID).Scan(&snapRevStr, &snapHead, &snapActive, &snapClosed); err != nil {
+	if err = tx.QueryRowContext(ctx, `SELECT revision,active,closed_at FROM engine_snapshots WHERE subject_id=? AND session_id=?`, s.SubjectID, s.SessionID).Scan(&snapRevStr, &snapActive, &snapClosed); err != nil {
 		return engine.SubmitAttempt{}, false, engine.ErrConflict
 	}
 	snapRev, err := strconv.ParseUint(snapRevStr, 10, 64)
-	if err != nil || snapRev != s.ExpectedStateRevision || snapHead != s.HeadBefore || snapActive != 0 || snapClosed.Valid {
+	// HeadBefore is the provider snapshot head, not the consumed Watch cursor.
+	if err != nil || snapRev != s.ExpectedStateRevision || snapActive != 0 || snapClosed.Valid {
 		return engine.SubmitAttempt{}, false, engine.ErrConflict
 	}
 	currContent, currRev, highWater, err := readDraftStateTx(ctx, tx, s.SubjectID, s.SessionID)

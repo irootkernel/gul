@@ -6,7 +6,25 @@ import (
 
 	pb "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v2"
 	"github.com/rootkernel/gul/internal/provider"
+	"github.com/rootkernel/gul/internal/session"
+	"github.com/rootkernel/gul/internal/workspace"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
+
+func decodedPermission(t *testing.T) provider.CardDetail {
+	t.Helper()
+	b := provider.Bound{Binding: session.Binding{RunID: "run"}, Workspace: workspace.Attachment{ProviderID: "workspace", CanonicalRoot: "/workspace"}}
+	stamp := &pb.ProjectionStamp{CapturedHeadCursor: "7", RunStateRevision: 7, InteractionStateRevision: 4}
+	run := &pb.RunProjection{RunId: "run", WorkspaceId: "workspace", Lifecycle: pb.RunLifecycle_RUN_LIFECYCLE_WAITING_INTERACTION, StateRevision: 7, EventCursor: "7", Stamp: stamp, ControlMode: pb.ControlMode_CONTROL_MODE_DIRECT_INTERACTIVE, Controller: &pb.ControllerProjection{ControllerId: "controller", Generation: 1}, Configuration: &pb.RunConfigurationProjection{}, RecordCompatibility: pb.RecordCompatibility_RECORD_COMPATIBILITY_MODERN, ActiveTurn: &pb.TurnProjection{TurnId: "turn"}, Thread: &pb.ThreadProjection{ThreadGeneration: 2}}
+	raw := &pb.ControllerInteraction{Summary: &pb.InteractionSummary{InteractionId: "interaction", RunId: "run", ControllerKind: pb.ControllerKind_CONTROLLER_KIND_INTERACTIVE_CLIENT, StateRevision: 3, Status: pb.InteractionStatus_INTERACTION_STATUS_PENDING, Kind: pb.InteractionKind_INTERACTION_KIND_PERMISSION_REQUEST, ContainsProtectedInput: true, SafeTitle: "Permission", CreatedAt: timestamppb.Now()}, Stamp: proto.Clone(stamp).(*pb.ProjectionStamp), ResponseSchemaId: "dolgorae.interaction.permission/v2", Decisions: []pb.InteractionDecision{pb.InteractionDecision_INTERACTION_DECISION_ACCEPT_ONCE, pb.InteractionDecision_INTERACTION_DECISION_DECLINE}, Payload: &pb.ControllerInteraction_Permission{Permission: &pb.PermissionInteraction{Title: "Permission", Reason: "Review", RequestedPermissions: []string{"network", "files", "filesystem_read:/workspace"}}}}
+	caps := &pb.GetCapabilitiesResponse{Interactions: &pb.InteractionCapabilities{MaximumResponseBytes: 65536, MaximumSafePayloadBytes: 8 << 20, Items: []*pb.InteractionCapability{{Kind: raw.Summary.Kind, Support: pb.InteractionSupport_INTERACTION_SUPPORT_SUPPORTED}}}}
+	card, err := provider.DecodeCardDetailV2(b, run, raw, caps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return card
+}
 
 func TestV2AnswerDecisionsQuestionsPermissionAndNativeSize(t *testing.T) {
 	base := provider.CardDetail{Supported: true, Status: "pending", MaximumResponseBytes: 65536, Decisions: []string{"accept_once", "decline", "cancel"}}
@@ -20,15 +38,13 @@ func TestV2AnswerDecisionsQuestionsPermissionAndNativeSize(t *testing.T) {
 			}
 		}
 	}
-	permission := base
-	permission.Kind = "permission"
-	permission.Permission = &provider.PermissionCard{RequestedPermissions: []string{"network", "files"}}
+	permission := decodedPermission(t)
 	a, err := answerForCard(permission, ResolveInteractionInput{Decision: "accept_once", GrantedPermissions: []string{"network"}})
 	if err != nil || len(a.GrantedPermissions) != 1 || a.GrantedPermissions[0] != "network" {
 		t.Fatal("permission subset", err)
 	}
 	for _, in := range []ResolveInteractionInput{{Decision: "accept_once", GrantedPermissions: []string{"unknown"}}, {Decision: "accept_once", GrantedPermissions: []string{"network", "network"}}, {Decision: "decline", GrantedPermissions: []string{"network"}}} {
-		if _, err := answerForCard(permission, in); err == nil {
+		if _, err := answerForCard(decodedPermission(t), in); err == nil {
 			t.Fatal("invalid permission response admitted")
 		}
 	}

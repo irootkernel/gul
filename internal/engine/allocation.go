@@ -65,7 +65,14 @@ func (e *Engine) rebalance(now time.Time) []chan struct{} {
 		}
 		pinned := func(k string, p int) bool {
 			l := e.leases[k]
-			return l != nil && (p == 4 && foreground <= 6 || now.Sub(l.since) < 9*time.Second)
+			if l != nil {
+				return p == 4 && foreground <= 6 || now.Sub(l.since) < 9*time.Second
+			}
+			// A selected actor refreshes state before acquiring its slot. Keep
+			// that bounded reservation stable while its observation timestamp
+			// changes; otherwise every ready actor can push itself out of line.
+			since, selected := e.pendingSince[k]
+			return selected && now.Sub(since) < 9*time.Second
 		}
 		ia, ib := pinned(keys[i], pa), pinned(keys[j], pb)
 		if ia != ib {
@@ -86,6 +93,21 @@ func (e *Engine) rebalance(now time.Time) []chan struct{} {
 	for i, k := range keys {
 		if i < 6 {
 			e.desired[k] = true
+		}
+	}
+	if e.pendingSince == nil {
+		e.pendingSince = map[string]time.Time{}
+	}
+	for k := range e.pendingSince {
+		if !e.desired[k] || e.leases[k] != nil {
+			delete(e.pendingSince, k)
+		}
+	}
+	for k := range e.desired {
+		if e.leases[k] == nil {
+			if _, ok := e.pendingSince[k]; !ok {
+				e.pendingSince[k] = now
+			}
 		}
 	}
 	wait := []chan struct{}{}
@@ -128,6 +150,7 @@ func (e *Engine) acquire(ctx context.Context, a *actor) (context.Context, func()
 	leaseCtx, cancel := context.WithCancel(ctx)
 	l := &watchLease{cancel: cancel, done: make(chan struct{}), since: time.Now()}
 	e.leases[k] = l
+	delete(e.pendingSince, k)
 	return leaseCtx, func() {
 		cancel()
 		e.mu.Lock()

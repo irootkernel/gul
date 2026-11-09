@@ -54,6 +54,8 @@ export function formatObservedAccess(access: string): string {
 
 export const ko = {
   operatorStop: "작업 중단", operatorClose: "세션 닫기", operatorConfirm: "확인 후 요청",
+  operatorStopAndClose: "작업을 중단하고 세션 닫기",
+  operatorCloseConsentHint: "켜면 종료 확인창이 열립니다. 확인 후 요청을 눌러야 작업을 중단하고 세션을 닫습니다.",
   operatorClosing: "전체 세션의 종료 진행을 확인하고 있습니다.",
   operatorStalled: "종료 진행이 오래 바뀌지 않았습니다. 현재 상태와 필요한 조치를 확인해 주세요.",
   operatorExternal: "이 기기에서는 복구할 수 없습니다. 로컬 런타임에서 제공자 연결과 Controller 설정을 확인·복구해 주세요.",

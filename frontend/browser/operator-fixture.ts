@@ -11,6 +11,8 @@ const unknown = new URLSearchParams(location.search).has("operator-unknown");
 const counters = {resolveCalls: 0, resolve: 0, interrupt: 0, close: 0, recover: 0, reenter: 0, keys: [] as string[], runKeys: [] as string[]};
 Object.assign(window, {fixtureOperator: counters});
 let closing = false;
+let requiresConsent = !new URLSearchParams(location.search).has("idle-operator");
+window.addEventListener("fixture-operator-running",()=>{requiresConsent=true;turnRef="9".repeat(64);});
 let runUnknown = false;
 let external = false;
 let attention = false;
@@ -74,9 +76,9 @@ export const operatorFixture: ReadClients["operator"] = {
   if(q.action===InteractionRecoveryAction.REENTER){counters.reenter++;attempt.status=AttemptStatus.ACCEPTED;attempt.resolution=InteractionState.ANSWERED;attempt.reentryRequired=false;card.state=InteractionState.ANSWERED;card.supported=false;}
   return create(ResolveInteractionResponseSchema,{card:clone(OperatorCardSchema,card),attempt:clone(InteractionAttemptSchema,attempt)});
  },
- async getOperatorState(){return create(GetOperatorStateResponseSchema,{turnRef,outcomeUnknown:runUnknown,canInterrupt:enabled&&!closing&&!external&&!runUnknown,canClose:enabled&&!closing&&!external&&!runUnknown,canResolve:enabled&&!closing&&!external&&!runUnknown,requiresInterruptConsent:true,closing,attention,action:external?OperatorAction.EXTERNAL_REPAIR:OperatorAction.NONE});},
+ async getOperatorState(){return create(GetOperatorStateResponseSchema,{turnRef,outcomeUnknown:runUnknown,canInterrupt:enabled&&!closing&&!external&&!runUnknown,canClose:enabled&&!closing&&!external&&!runUnknown,canResolve:enabled&&!closing&&!external&&!runUnknown,requiresInterruptConsent:requiresConsent,closing,attention,action:external?OperatorAction.EXTERNAL_REPAIR:OperatorAction.NONE});},
  async interrupt(q){counters.interrupt++;counters.runKeys.push(q.clientRequestId??"");runUnknown=!(stopAck||stopDelay);if(stopDelay&&counters.interrupt===1)await new Promise<void>(resolve=>{finishStop=resolve;});return actionResponse(stopAck||stopDelay?RunActionStatus.REQUESTED:RunActionStatus.UNKNOWN);},
- async close(q){if(!q.confirmed||!q.interruptConsent)throw Error("missing consent");counters.close++;counters.runKeys.push(q.clientRequestId??"");if(rejectClose){rejectClose=false;return actionResponse(RunActionStatus.REJECTED);}closing=true;return actionResponse(RunActionStatus.PENDING);},
+ async close(q){if(!q.confirmed||requiresConsent&&!q.interruptConsent)throw Error("missing consent");counters.close++;counters.runKeys.push(q.clientRequestId??"");if(rejectClose){rejectClose=false;return actionResponse(RunActionStatus.REJECTED);}closing=true;return actionResponse(RunActionStatus.PENDING);},
  async recoverRun(){counters.recover++;return actionResponse(RunActionStatus.UNKNOWN);},
  async reconcileRun(){counters.recover++;return actionResponse(RunActionStatus.UNKNOWN);},
 };

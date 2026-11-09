@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/rootkernel/gul/internal/gateway"
 	"github.com/rootkernel/gul/internal/host"
 )
 
@@ -43,6 +44,21 @@ func guardDevelopment(home, data string, port int, release bool) error {
 		return errDevelopmentState
 	}
 	return nil
+}
+
+// Candidate selection is deliberately absent from launchd/desktop delivery.
+func guardCandidateCommand(mode string, release bool, selection, providerHome, executable, data, defaultData, tailnet string) error {
+	if selection == "" {
+		if providerHome != "" {
+			return gateway.ErrIdentity
+		}
+		return nil
+	}
+	if release || mode != "serve" || data == defaultData || tailnet != "" ||
+		!filepath.IsAbs(executable) || filepath.Clean(executable) != executable {
+		return gateway.ErrIdentity
+	}
+	return gateway.ValidateDevelopmentCandidate(selection, providerHome)
 }
 
 func resolveFutureDirectory(path string) (string, error) {

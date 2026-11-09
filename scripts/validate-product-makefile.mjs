@@ -3,6 +3,21 @@ import path from "node:path";
 import {fileURLToPath} from "node:url";
 
 const expectedRecipes = {
+  "test-ui": [
+    "@./scripts/toolchain-check.sh --go-only",
+    "@$(MAKE) --no-print-directory frontend-check",
+    "@python3 -B frontend/browser/verify-operator.py",
+    "@python3 -B frontend/browser/verify-v2-acceptance.py",
+    "@python3 -B frontend/browser/verify-v2-load.py",
+  ],
+  "test-live": ["@python3 -B test/native/live.py"],
+  "test": [
+    "@$(MAKE) --no-print-directory test-prepare",
+    "@$(MAKE) --no-print-directory test-unit",
+    "@$(MAKE) --no-print-directory test-int",
+    "@$(MAKE) --no-print-directory test-e2e",
+  ],
+  "test-e2e": ["@./scripts/test-toolchain-check.sh"],
   "generate-frontend": [
     "@./scripts/toolchain-check.sh --bun-only",
     "@bun install --frozen-lockfile --ignore-scripts",
@@ -37,6 +52,10 @@ export function validateProductMakefile(source) {
     }
   }
   const testUnit = readRecipe(source, "test-unit");
+  if (!testUnit.includes("@python3 -B test/native/test_preflight.py")) throw new Error("test-unit must retain offline native admission checks");
+  if (!testUnit.includes("@python3 -B test/native/test_cleanup.py")) throw new Error("test-unit must retain offline native cleanup checks");
+  if (!testUnit.includes("@GOTOOLCHAIN=local go test -race -tags native_gate_b ./internal/gateway -run TestNativeReplay")) throw new Error("test-unit must retain native replay variant checks");
+  if (!testUnit.includes("@GOTOOLCHAIN=local go test -race -tags release,native_gate_b ./internal/gateway -run TestNativeReplay")) throw new Error("test-unit must retain release replay isolation checks");
   if (!testUnit.includes("@python3 scripts/test-backup-gul.py")) throw new Error("test-unit must retain paired backup safety checks");
   if (!testUnit.includes("@./scripts/toolchain-check.sh --backup-only")) throw new Error("test-unit must retain backup prerequisites");
   if (!testUnit.includes("@bun run typecheck")) throw new Error("test-unit must retain frontend typechecking");

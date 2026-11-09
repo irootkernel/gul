@@ -17,7 +17,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const schemaVersion = 16
+const schemaVersion = 17
 
 var ErrSchemaDrift = errors.New("Gul SQLite schema drift")
 
@@ -298,6 +298,8 @@ func migrationStatements(version int) []string {
 		return v2WriteStatements
 	case 16:
 		return v2ActionStatements
+	case 17:
+		return lifecycleContextStatements
 	default:
 		return nil
 	}

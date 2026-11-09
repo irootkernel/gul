@@ -1,0 +1,84 @@
+package gateway
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+func TestDevelopmentCandidateRefusesBeforeFilesystemEffects(t *testing.T) {
+	root := t.TempDir()
+	home := filepath.Join(root, "not-created")
+	for _, selection := range []string{"arbitrary-image", FixedH3Candidate} {
+		g := New(Config{Executable: "/does/not/exist", Home: home, DevelopmentCandidate: selection})
+		g.lifetime = t.Context()
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		err := g.startChild(ctx)
+		cancel()
+		if !errors.Is(err, ErrIdentity) {
+			t.Fatalf("selection %q: %v", selection, err)
+		}
+		if _, err := os.Lstat(home); !errors.Is(err, os.ErrNotExist) {
+			t.Fatal("refused selection created provider state")
+		}
+	}
+}
+
+func TestDevelopmentCandidateIsClosedAndDoesNotReplacePublishedPin(t *testing.T) {
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Chmod(home, 0700); err != nil {
+		t.Fatal(err)
+	}
+	g := New(Config{Executable: "/absolute/fixed-h3", Home: home, DevelopmentCandidate: FixedH3Candidate})
+	digest, err := g.executableDigest(home)
+	if developmentCandidates {
+		if err != nil || digest != FixedH3SHA256 {
+			t.Fatalf("explicit candidate: %q %v", digest, err)
+		}
+	} else if !errors.Is(err, ErrIdentity) {
+		t.Fatal("release build accepted a development candidate")
+	}
+	published, err := New(Config{}).executableDigest("")
+	if err != nil || published != releasedExecutableDigest() || published == FixedH3SHA256 {
+		t.Fatal("default released-provider identity changed")
+	}
+	for _, invalid := range []Config{
+		{Executable: "/absolute/image", Home: home, DevelopmentCandidate: "unknown"},
+		{Executable: "dolgorae", Home: home, DevelopmentCandidate: FixedH3Candidate},
+		{Executable: "/absolute/image", DevelopmentCandidate: FixedH3Candidate},
+	} {
+		if _, err := New(invalid).executableDigest(home); !errors.Is(err, ErrIdentity) {
+			t.Fatal("implicit or unqualified candidate admitted")
+		}
+	}
+	if err = os.Chmod(home, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if ValidateDevelopmentCandidate(FixedH3Candidate, home) == nil {
+		t.Fatal("publicly accessible candidate HOME admitted")
+	}
+}
+
+func TestDevelopmentCandidateRejectsHomeAlias(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	home := filepath.Join(root, "home")
+	if err = os.Mkdir(home, 0700); err != nil {
+		t.Fatal(err)
+	}
+	alias := filepath.Join(root, "alias")
+	if err = os.Symlink(home, alias); err != nil {
+		t.Fatal(err)
+	}
+	if ValidateDevelopmentCandidate(FixedH3Candidate, alias) == nil {
+		t.Fatal("symlink candidate HOME admitted")
+	}
+}

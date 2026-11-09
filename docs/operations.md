@@ -184,13 +184,21 @@ reachability, authenticated browser behavior, certificate pinning, or actual
 provider compatibility. Local shell access may continue when remote readiness
 is blocked.
 
+Migration 17 adds a non-secret authority digest for newly dispatched v2
+lifecycle attempts, preserving applied migrations 1..16 and existing outcomes.
+A permanent no-effect lifecycle refusal blocks another request in the same
+checked context across reload and core restart. After local repair changes the
+provider's authoritative state, refresh to evaluate the new context. A browser
+reload alone does not clear that refusal, and original-key requests keep their
+recorded result.
+
 ## User launchd agent
 
 `RenderLaunchdPlist` accepts the current user's verified home, an absolute Gul
 binary path, and the exact data directory
 `~/Library/Application Support/Gul`. It renders `gul serve --data-directory`
 with that path and any selected `--port`, `--tailnet-host`,
-`--dolgorae-executable`, repeated `--workspace-root` and repeated `--policy`,
+`--dolgorae-executable`, repeated `--workspace-root` and the selected `--policy`,
 using the `xyz.rootkernel.gul.serve` label. The agent starts at
 login, restarts after exit with a 30-second throttle, and uses a `077` umask.
 The shared host owns the singleton lock, reports port collisions, and drains on
@@ -222,7 +230,9 @@ bounded to 30 seconds; a failed load exits with an actionable error. Trusted
 `--workspace-root <approved absolute root>` and repeated `--policy <name>`
 select the released provider and its allowed launch inputs for a newly owned
 core. These flags also apply to `serve` and `launchd-plist`; they do not
-reconfigure an attached owner.
+reconfigure an attached owner. New public-v2 sessions require exactly one
+`--policy <name>` value. Omitting it or supplying several values blocks creation
+with setup-required; choose the one approved orchestration Policy before launch.
 
 `gul serve --data-directory <protected absolute directory> --port 17423` starts
 only the shared HTTPS host. With no `--tailnet-host`, remote origins are absent;

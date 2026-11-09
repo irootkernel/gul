@@ -57,14 +57,15 @@ type Config struct {
 	TailnetHost    string
 	ServeInspector ServeInspector
 	// Provider configuration is trusted host input, never a browser selection.
-	DolgoraeExecutable string
-	ProviderHome       string
-	WorkspaceRoots     []string
-	Policies           []string
-	LogDirectory       string
-	logger             *logging.Logger
-	Provider           app.ProviderPort
-	Lifecycle          app.LifecyclePort
+	DolgoraeExecutable   string
+	DevelopmentCandidate string
+	ProviderHome         string
+	WorkspaceRoots       []string
+	Policies             []string
+	LogDirectory         string
+	logger               *logging.Logger
+	Provider             app.ProviderPort
+	Lifecycle            app.LifecyclePort
 	// Features supplies handlers after startup. Assemble.Features takes precedence.
 	// Assemble overrides Provider/Lifecycle before startup; neither selects a fake.
 	Features func(*app.Core, *storage.Store) api.FeatureHandlers

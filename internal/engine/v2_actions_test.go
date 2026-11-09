@@ -5,6 +5,7 @@ import (
 	"errors"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 	pb "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v2"
@@ -15,7 +16,17 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
+func assertEngineDeadline(t *testing.T, ctx context.Context, want time.Duration) {
+	t.Helper()
+	deadline, ok := ctx.Deadline()
+	remaining := time.Until(deadline)
+	if !ok || remaining < want-2*time.Second || remaining > want {
+		t.Errorf("engine RPC deadline=%v, present=%v, want=%v", remaining, ok, want)
+	}
+}
+
 type lifecyclePort struct {
+	t *testing.T
 	*interactionPort
 	aggregate                                                *pb.OrchestratedSessionProjection
 	interruptCalls, closeCalls, recoverCalls, reconcileCalls int
@@ -71,14 +82,16 @@ func (p *lifecyclePort) ListRunTimelineItems(context.Context, *pb.ListRunTimelin
 	}
 	return page, nil
 }
-func (p *lifecyclePort) InterruptTurn(context.Context, *pb.InterruptTurnRequest) (*pb.RunMutationResponse, error) {
+func (p *lifecyclePort) InterruptTurn(ctx context.Context, _ *pb.InterruptTurnRequest) (*pb.RunMutationResponse, error) {
+	assertEngineDeadline(p.t, ctx, 10*time.Second)
 	p.interruptCalls++
 	if p.lose {
 		return nil, errors.New("lost tokenless response")
 	}
 	return &pb.RunMutationResponse{Run: proto.Clone(p.run).(*pb.RunProjection)}, nil
 }
-func (p *lifecyclePort) CloseRun(context.Context, *pb.CloseRunRequest) (*pb.RunMutationResponse, error) {
+func (p *lifecyclePort) CloseRun(ctx context.Context, _ *pb.CloseRunRequest) (*pb.RunMutationResponse, error) {
+	assertEngineDeadline(p.t, ctx, 10*time.Second)
 	p.closeCalls++
 	p.aggregate.CloseOperationId = proto.String("close-operation-1")
 	p.aggregate.CloseProgress = pb.SessionCloseProgress_SESSION_CLOSE_PROGRESS_SETTLING
@@ -95,11 +108,13 @@ func (p *lifecyclePort) CloseRun(context.Context, *pb.CloseRunRequest) (*pb.RunM
 	}
 	return &pb.RunMutationResponse{Run: proto.Clone(p.run).(*pb.RunProjection)}, nil
 }
-func (p *lifecyclePort) RecoverRun(context.Context, *pb.RecoverRunRequest) (*pb.RunMutationResponse, error) {
+func (p *lifecyclePort) RecoverRun(ctx context.Context, _ *pb.RecoverRunRequest) (*pb.RunMutationResponse, error) {
+	assertEngineDeadline(p.t, ctx, 60*time.Second)
 	p.recoverCalls++
 	return nil, errors.New("lost recovery")
 }
-func (p *lifecyclePort) ReconcileRun(context.Context, *pb.ReconcileRunRequest) (*pb.RunMutationResponse, error) {
+func (p *lifecyclePort) ReconcileRun(ctx context.Context, _ *pb.ReconcileRunRequest) (*pb.RunMutationResponse, error) {
+	assertEngineDeadline(p.t, ctx, 60*time.Second)
 	p.reconcileCalls++
 	return nil, errors.New("lost reconciliation")
 }
@@ -109,7 +124,7 @@ func lifecycleFixture(t *testing.T) (*storage.Store, *engine.Engine, *lifecycleP
 	input.run.PendingInteractionCount = 0
 	input.run.BackgroundExecution = &pb.BackgroundExecutionProjection{State: pb.BackgroundExecutionState_BACKGROUND_EXECUTION_STATE_VERIFIED_ABSENT}
 	input.run.Recovery = &pb.RecoveryProjection{State: pb.RecoveryState_RECOVERY_STATE_NOT_REQUIRED, RequiredAction: pb.RecoveryAction_RECOVERY_ACTION_NONE}
-	p := &lifecyclePort{interactionPort: input, aggregate: &pb.OrchestratedSessionProjection{SessionId: "edge-run", PrimaryRun: &pb.RunRef{RunId: "edge-run", Workspace: &pb.WorkspaceRef{ExpectedWorkspaceId: "ws-prov-1"}}, AggregateRevision: 1, SourceRevision: 1, CapturedAt: timestamppb.Now(), Lifecycle: pb.OrchestratedSessionLifecycle_ORCHESTRATED_SESSION_LIFECYCLE_ACTIVE, CloseIntent: pb.SessionCloseIntent_SESSION_CLOSE_INTENT_NONE, CloseProgress: pb.SessionCloseProgress_SESSION_CLOSE_PROGRESS_NONE, RequiredAction: pb.RequiredClientAction_REQUIRED_CLIENT_ACTION_NONE, RecoveryClassification: pb.RecoveryClassification_RECOVERY_CLASSIFICATION_NONE, Availability: pb.OrchestratedSessionAvailability_ORCHESTRATED_SESSION_AVAILABILITY_AVAILABLE}}
+	p := &lifecyclePort{t: t, interactionPort: input, aggregate: &pb.OrchestratedSessionProjection{SessionId: "edge-run", PrimaryRun: &pb.RunRef{RunId: "edge-run", Workspace: &pb.WorkspaceRef{ExpectedWorkspaceId: "ws-prov-1"}}, AggregateRevision: 1, SourceRevision: 1, CapturedAt: timestamppb.Now(), Lifecycle: pb.OrchestratedSessionLifecycle_ORCHESTRATED_SESSION_LIFECYCLE_ACTIVE, CloseIntent: pb.SessionCloseIntent_SESSION_CLOSE_INTENT_NONE, CloseProgress: pb.SessionCloseProgress_SESSION_CLOSE_PROGRESS_NONE, RequiredAction: pb.RequiredClientAction_REQUIRED_CLIENT_ACTION_NONE, RecoveryClassification: pb.RecoveryClassification_RECOVERY_CLASSIFICATION_NONE, Availability: pb.OrchestratedSessionAvailability_ORCHESTRATED_SESSION_AVAILABILITY_AVAILABLE}}
 	e.AttachV2(p, e.V2Store, e.Workspaces, e.Controllers, nil, e.ProvisioningFile)
 	return store, e, p, id, root
 }

@@ -40,6 +40,56 @@ func interactionProjectionFixture(kind string) (Bound, *pb.RunProjection, *pb.Co
 	caps := &pb.GetCapabilitiesResponse{Interactions: &pb.InteractionCapabilities{MaximumResponseBytes: 65536, MaximumSafePayloadBytes: 8 << 20, KnownKinds: []pb.InteractionKind{raw.Summary.Kind}, Items: []*pb.InteractionCapability{{Kind: raw.Summary.Kind, Support: pb.InteractionSupport_INTERACTION_SUPPORT_SUPPORTED}}}}
 	return b, run, raw, caps
 }
+func TestNativeProtectedPermissionLabelsAndMCPClassification(t *testing.T) {
+	for _, path := range []string{"/workspace", "/workspace/src", "/workspace-other", "/Users/private", "/workspace/../outside"} {
+		t.Run(path, func(t *testing.T) {
+			b, run, raw, caps := interactionProjectionFixture("permission")
+			raw.Summary.ContainsProtectedInput = true
+			raw.GetPermission().RequestedPermissions = []string{"filesystem_read:" + path, "network"}
+			card, err := DecodeCardDetailV2(b, run, raw, caps)
+			valid := path == "/workspace" || path == "/workspace/src"
+			if !valid {
+				if err == nil {
+					t.Fatal("outside permission admitted")
+				}
+				return
+			}
+			if err != nil || !card.Supported || !card.ContainsProtectedInput {
+				t.Fatal("protected permission refused", err)
+			}
+			for _, label := range card.Permission.RequestedPermissions {
+				if strings.Contains(label, "/workspace") {
+					t.Fatal("native path leaked")
+				}
+			}
+			native, ok := card.Permission.ResolveGrants(card.Permission.RequestedPermissions)
+			if !ok || len(native) != 2 || native[0] != "filesystem_read:"+path || native[1] != "network" {
+				t.Fatal("native grant identity lost")
+			}
+			card.Permission.ClearNativeGrants()
+			if _, ok := card.Permission.ResolveGrants(card.Permission.RequestedPermissions); ok {
+				t.Fatal("native keys retained")
+			}
+		})
+	}
+	for _, secret := range []bool{false, true} {
+		b, run, raw, caps := interactionProjectionFixture("mcp")
+		raw.Summary.ContainsProtectedInput = true
+		raw.GetMcpElicitation().Questions[0].IsSecret = secret
+		card, err := DecodeCardDetailV2(b, run, raw, caps)
+		if err != nil || !card.ContainsProtectedInput || !card.Supported {
+			t.Fatal("provider-protected MCP refused", err)
+		}
+	}
+	b, run, raw, caps := interactionProjectionFixture("mcp")
+	raw.GetMcpElicitation().Questions = nil
+	raw.Decisions = []pb.InteractionDecision{pb.InteractionDecision_INTERACTION_DECISION_DECLINE, pb.InteractionDecision_INTERACTION_DECISION_CANCEL}
+	raw.Summary.ContainsProtectedInput = true
+	if _, err := DecodeCardDetailV2(b, run, raw, caps); err != nil {
+		t.Fatal("protected policy-only MCP refused", err)
+	}
+}
+
 func TestV2InteractionTypedSchemasBoundsAndFences(t *testing.T) {
 	for _, kind := range []string{"command", "file", "permission", "input", "mcp"} {
 		t.Run(kind, func(t *testing.T) {

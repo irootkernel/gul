@@ -59,6 +59,38 @@ func TestEngineProvisioningCannotReplaceCapturedSelectionOrInstructions(t *testi
 	}
 }
 
+func TestEngineCreationPreservesAdmittedPurposeLabel(t *testing.T) {
+	label := "admitted-purpose"
+	for _, tc := range []struct {
+		name  string
+		label *string
+	}{{name: "absent"}, {name: "captured", label: &label}} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, e, p, revalidator, ctrl, writes, root := newV2EngineHarness(t)
+			entry, err := revalidator.Revalidate(t.Context(), "sub-1", "ws-local-1")
+			if err != nil {
+				t.Fatal(err)
+			}
+			input := makeProvisioningSnapshot(entry.ProviderID, entry.CanonicalRoot, pb.CreationMode_CREATION_MODE_WRITABLE, "gpt-5", "medium")
+			input.Selection.Configuration.PurposeLabel = tc.label
+			file := writeProvisioningFile(t, root, input)
+			e.AttachV2(p, writes, revalidator, ctrl, nil, file)
+			p.startRunFn = func(_ context.Context, req *pb.StartRunRequest) (*pb.StartRunResponse, error) {
+				if (req.PurposeLabel == nil) != (tc.label == nil) || req.GetPurposeLabel() != input.Selection.Configuration.GetPurposeLabel() {
+					t.Fatalf("session name replaced admitted purpose label: got %v, want %v", req.PurposeLabel, tc.label)
+				}
+				return nil, connect.NewError(connect.CodeUnavailable, errors.New("lost response"))
+			}
+			result, err := e.CreateSession(t.Context(), "sub-1", engine.CreateSessionInput{
+				WorkspaceID: "ws-local-1", Mode: "can_edit", Name: "Independent session name", ClientAttemptID: "purpose-" + tc.name,
+			})
+			if err != nil || result.Creation.State != "unknown" || result.Creation.SessionName != "Independent session name" {
+				t.Fatal("creation did not retain independent presentation and admitted selection", result, err)
+			}
+		})
+	}
+}
+
 func TestEngineHostProvisioningUsesOnlyDeclaredContainer(t *testing.T) {
 	_, _, _, revalidator, _, _, root := newV2EngineHarness(t)
 	entry, _ := revalidator.Revalidate(t.Context(), "sub-1", "ws-local-1")

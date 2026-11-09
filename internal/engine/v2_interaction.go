@@ -224,6 +224,9 @@ func (e *Engine) InteractionCard(ctx context.Context, subject, id, interactionID
 		card.Supported = false
 		card.Decisions = nil
 	}
+	if card.Permission != nil {
+		card.Permission.ClearNativeGrants()
+	}
 	return card, err
 }
 func (e *Engine) InteractionAttempts(ctx context.Context, subject, id string) ([]InteractionAttempt, error) {
@@ -242,6 +245,9 @@ func (e *Engine) InteractionAttempts(ctx context.Context, subject, id string) ([
 }
 
 func answerForCard(card provider.CardDetail, in ResolveInteractionInput) (_ *pb.InteractionAnswer, err error) {
+	if card.Permission != nil {
+		defer card.Permission.ClearNativeGrants()
+	}
 	if !card.Supported || card.Status != "pending" || card.MaximumResponseBytes <= 0 {
 		return nil, ErrConflict
 	}
@@ -342,18 +348,11 @@ func answerForCard(card provider.CardDetail, in ResolveInteractionInput) (_ *pb.
 		return nil, ErrInvalid
 	}
 	if card.Permission != nil && a.Decision == pb.InteractionDecision_INTERACTION_DECISION_ACCEPT_ONCE {
-		allowed := map[string]bool{}
-		for _, v := range card.Permission.RequestedPermissions {
-			allowed[v] = true
+		grants, ok := card.Permission.ResolveGrants(in.GrantedPermissions)
+		if !ok {
+			return nil, ErrInvalid
 		}
-		seen := map[string]bool{}
-		for _, v := range in.GrantedPermissions {
-			if !allowed[v] || seen[v] {
-				return nil, ErrInvalid
-			}
-			seen[v] = true
-			a.GrantedPermissions = append(a.GrantedPermissions, v)
-		}
+		a.GrantedPermissions = grants
 	} else if len(in.GrantedPermissions) != 0 {
 		return nil, ErrInvalid
 	}
@@ -365,7 +364,12 @@ func answerForCard(card provider.CardDetail, in ResolveInteractionInput) (_ *pb.
 	return a, nil
 }
 
-func (e *Engine) ResolveInteraction(ctx context.Context, subject, id string, in ResolveInteractionInput) (ResolveInteractionResult, error) {
+func (e *Engine) ResolveInteraction(ctx context.Context, subject, id string, in ResolveInteractionInput) (out ResolveInteractionResult, resultErr error) {
+	defer func() {
+		if out.Card.Permission != nil {
+			out.Card.Permission.ClearNativeGrants()
+		}
+	}()
 	defer func() {
 		for i := range in.Answers {
 			clear(in.Answers[i].Answers)
@@ -445,7 +449,7 @@ func (e *Engine) dispatchInteraction(ctx context.Context, repo interactionReposi
 	original := provider.ResolveInteractionOperationRef(a.PrincipalRef, a.ProviderWorkspaceID, a.RunID, a.IdempotencyKey, a.ControllerGen)
 	request := &pb.ResolveInteractionRequest{Run: run, Controller: carrier, InteractionId: a.InteractionID, IdempotencyKey: a.IdempotencyKey, Answer: answer,
 		ExpectedInteractionRevision: card.InteractionRevision, ExpectedRunRevision: card.RunRevision, ExpectedTurnId: a.ExpectedTurnID, ExpectedThreadGeneration: a.ExpectedThreadGen}
-	rpcCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	rpcCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	response, rpcErr := p.ResolveInteraction(rpcCtx, request)
 	cancel()
 	persistence, finish := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
@@ -593,7 +597,13 @@ func (e *Engine) reconcileInteraction(ctx context.Context, repo interactionRepos
 	return ResolveInteractionResult{Attempt: a, Card: card}, nil
 }
 
-func (e *Engine) RecoverInteraction(ctx context.Context, subject, id, attemptID, action string, in ResolveInteractionInput) (ResolveInteractionResult, error) {
+func (e *Engine) RecoverInteraction(ctx context.Context, subject, id, attemptID, action string, in ResolveInteractionInput) (out ResolveInteractionResult, resultErr error) {
+	defer func() {
+		if out.Card.Permission != nil {
+			out.Card.Permission.ClearNativeGrants()
+		}
+	}()
+	dispatchCtx := ctx
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	defer func() {
@@ -673,7 +683,7 @@ func (e *Engine) RecoverInteraction(ctx context.Context, subject, id, attemptID,
 	if err != nil {
 		return result, err
 	}
-	return e.dispatchInteraction(ctx, repo, p, b, a, card, answer)
+	return e.dispatchInteraction(dispatchCtx, repo, p, b, a, card, answer)
 }
 
 func (e *Engine) ClearInteractionMemory() {
