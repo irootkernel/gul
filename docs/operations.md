@@ -1,5 +1,21 @@
 # Gul host operations
 
+## Build an isolated app package
+
+Run `make app` from the checkout. The command creates a new private directory
+under `/tmp` and prints the app and package-manifest paths. To retain it at a
+chosen new path, use `make app APP_OUTPUT=/absolute/existing-parent/new-output`.
+The output must not already exist. A build failure removes only the output
+created by that invocation. An interrupted invocation may retain a partial
+output for inspection; an output without a package manifest is incomplete.
+
+The package contains the release-tagged Gul desktop executable and its bundle
+metadata. Dolgorae remains external. The manifest distinguishes a dirty working
+candidate from committed source and records file hashes. Building the package
+does not install it, change a running Gul instance or qualify a provider pair.
+Keep the identified package for the owning rehearsal; remove it after its last
+consumer has finished.
+
 ## Development isolation and logs
 
 Current source builds without the `release` tag use
@@ -142,6 +158,10 @@ Recording that review changes only local bookkeeping and preserves the original
 identity; it neither proves acceptance nor dispatches or retries the old request.
 After review, a separate new task may be saved and explicitly submitted through
 normal admission. Modern unknown requests cannot use this dismissal path.
+When migration identifies the owning Session of an old unknown Submit, only
+that Session stays fenced for manual review; independent Sessions can proceed.
+The original provider uncertainty remains unchanged. Requests without a verified
+Session mapping continue to block conservatively.
 A definitive refusal permits exact replay only when the provider explicitly
 allows it, and the one-retry budget survives restart. Recovery-required results
 show the named safe action without offering replay or dismissal. Writer-busy

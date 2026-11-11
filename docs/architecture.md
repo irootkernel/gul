@@ -328,6 +328,9 @@ identical concurrent reads still share one operation, with at most 256 pending
 keys and no retained result cache. Product and creation gates read cached
 provider health. The supervisor probes every three seconds with a one-second
 deadline; background synchronization retains its bounded compatibility checks.
+Caller cancellation and caller-owned timeout errors end that read without
+invalidating accepted provider health. The supervisor's own failed health probe
+still invalidates readiness, including when its one-second deadline expires.
 A missing executable is retried every 60 seconds.
 
 Authenticated feature budgets are per browser auth session: reads refill at
@@ -1245,6 +1248,14 @@ Two failure classes are presented distinctly from ordinary errors:
 - **Unresolved outcome.** When the provider reports an unknown turn outcome, writer authority blocked as unknown, a required recovery, or unverified background execution, Gul shows an unresolved state until an authoritative snapshot resolves it. It never renders success, failure, or writer release for an unresolved outcome, and dependent mutations stay blocked. An already Closed root with independently confirmed whole-session terminal settlement follows the post-close rule above: an unavailable census is not the closure proof and is not presented as verified absence.
 - **Operator action required.** Provider-side migration, an unavailable or unverifiable provider server, and Controller reset are operator-gated upstream. Gul cannot perform them, so it names the documented external procedure and offers no in-product retry.
 
+Migrated legacy unknown Submit attempts use the exact migration-13 mapping
+through the original mutation target, primary Run binding and manual/retired
+Session attempt. Generic guards exclude only those mapped historical rows;
+the owning Session's manual fence remains in Submit, Interaction, Writer,
+action evaluation and Close admission. Local retirement permits distinct new
+work without changing the provider outcome or replaying the old request.
+Unmapped, pending and modern unknown effects retain their existing fences.
+
 ## 15.1 Pre-release and actual-provider development
 
 ADR-0052 organizes development into complete Epics in roadmap order. E12-T1 pins
@@ -1292,6 +1303,15 @@ No test requires Gul to parse raw App Server events or own runtime state.
 ## 17. Packaging
 
 The package identity is `Gul.app`, bundle identifier `xyz.rootkernel.gul`, and helper `gul` with production `gul serve`. Application Support, Logs, and Cache use the `Gul` directories defined in Required Specifications; Controller carriers live below the advertised `~/.dolgorae/controller-carriers/gul/<installation-id>/` root and the socket runtime parent lives under Gul Cache. A user `launchd` agent may own the headless core at login. Gul.app attaches to that verified core or starts the same core in-process while holding the same lock. Graceful upgrade drains the core and supervised child, replaces binaries externally, re-verifies them, and reconstructs state. Dolgorae remains an external dependency and is not silently bundled.
+
+The packaging command is `make app`, implemented by
+`scripts/package-app.sh`. It checks the shared frontend and builds the real
+desktop entry with the release tag. Output is a new private directory under
+`/tmp`, or the new absolute `APP_OUTPUT` directory. Existing outputs are never
+replaced. The bundle contains Gul only; `package-manifest.json` binds its file
+hashes to the source HEAD, working changes, toolchain and checked frontend.
+Packaging neither selects a provider candidate nor installs or publishes an app.
+The native compatible-pair rehearsal remains a separate acceptance boundary.
 
 ### 17.1 Bootstrap toolchain and command contract
 

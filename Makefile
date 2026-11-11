@@ -1,4 +1,7 @@
-.PHONY: toolchain-check generate-contract contract-check generate-frontend frontend-check generate-api api-check test-prepare test-unit test-int test-e2e test test-ui test-live test-live-m2
+.PHONY: app toolchain-check generate-contract contract-check generate-frontend frontend-check generate-api api-check test-prepare test-unit test-int test-e2e test test-ui test-live test-live-m2
+
+app:
+	@bash scripts/package-app.sh "$(APP_OUTPUT)"
 
 toolchain-check:
 	@./scripts/toolchain-check.sh
@@ -56,6 +59,7 @@ test-unit:
 	@./scripts/toolchain-check.sh --backup-only
 	@./scripts/toolchain-check.sh --go-only
 	@python3 scripts/test-backup-gul.py
+	@python3 -B scripts/test-package-app.py
 	@./scripts/h1-schema-check.sh test
 	@python3 -B scripts/test-export-h2.py
 	@python3 -B test/native/test_preflight.py

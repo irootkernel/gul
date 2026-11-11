@@ -10,6 +10,8 @@ const contractCheck = fs.readFileSync(path.join(sourceRoot, "contract/check.sh")
 
 assert.doesNotThrow(() => validateProductMakefile(current));
 for (const [name, mutate, pattern] of [
+  ["app bypasses packaging", source => source.replace('@bash scripts/package-app.sh "$(APP_OUTPUT)"', "@true"), /app recipe drifted/],
+  ["test-unit drops packaging safety", source => source.replace("\t@python3 -B scripts/test-package-app.py\n", ""), /packaging safety checks/],
   ["test-unit drops native admission", source => source.replace("\t@python3 -B test/native/test_preflight.py\n", ""), /offline native admission checks/],
   ["test-unit drops native cleanup", source => source.replace("\t@python3 -B test/native/test_cleanup.py\n", ""), /offline native cleanup checks/],
   ["test-unit drops native replay variant", source => source.replace("\t@GOTOOLCHAIN=local go test -race -tags native_gate_b ./internal/gateway -run TestNativeReplay\n", ""), /native replay variant checks/],

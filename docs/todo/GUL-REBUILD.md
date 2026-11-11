@@ -8,7 +8,7 @@
 | Alignment | Approved by Master on 2026-10-10 for Dolgorae v0.1.4 / Gul v0.1.0; E15 execution resumed on 2026-10-12 under the approved contract/foundation plan |
 | Planning corrections | Approved by Master on 2026-10-10; draft-version ownership, foreground allocation, rendezvous order, append-only migrations, local query cost and final real-account acceptance are Required State |
 | Contract | E17-T1 selects corrected H1 at 0927cbf87b0a3ba37c8509016c99f14c3f9f3c29; original H1/H2 and Gate A remain historical. TASK-092 Gate A delta and the matching fixed H3 are confirmed; Section 0.3 binds the selected inputs. Actual Gul runtime qualification remains pending |
-| Active task | E16-T5 In Progress; E15 and E17 remain Completed. E16 is In Progress, T1..T4 are Completed, and T6..T16 remain Planned. Section 0.3 owns received-H3 execution; independent T5 outputs remain outside the T4 completion candidate |
+| Active task | E16-T6 In Progress; E15 and E17 remain Completed. E16 is In Progress, T1..T5 are Completed, and T7..T16 remain Planned. Section 0.3 owns received-H3 execution; the implementation memo records T5's bounded recovery composition and original failures |
 
 At diagnosis, every first-release Epic except E9 was marked Completed. Master
 then approved moving E9 qualification into E15; E9 is now Retired. Hands-on
@@ -423,8 +423,9 @@ CO accepts that functional criterion. RecoverRun and whole-campaign passage are
 not inferred. Focused build-handoff and mixed-workspace checks subsequently
 completed, including their separate fixture cleanup. The independent T4 member
 assessments and locally verified document/integrity corrections support CO's
-delegated acceptance. E16-T4 is Completed; E16-T5 is In Progress with independent
-outputs retained and exact-pair online rehearsal due.
+delegated acceptance. E16-T4 is Completed. T5 subsequently completed its early
+packaging and bounded recovery rehearsal; its separate evidence is in the
+implementation memo. E16-T6 is In Progress.
 
 #### Configuration and evidence applicability
 
@@ -756,9 +757,8 @@ serial gate; unchanged native/load coverage is reused only within its exercised
 scope. Independent results, technical-review dispositions and CO product review
 support delegated T3 acceptance. Migrations 1..16 and frozen public-v1 remain
 unchanged. E16-T3 is Completed. The corrected H3 has completed the focused
-functional qualification. E16-T4 is Completed; E16-T5 is In Progress, with its
-independent outputs retained outside the T4 completion candidate.
-E16-T6..T16 remain Planned.
+functional qualification. E16-T4 and E16-T5 are Completed under their separate
+member acceptances. E16-T6 is In Progress; E16-T7..T16 remain Planned.
 E16 remains In Progress. Native/account/device/final-pair/H4 boundaries remain.
 
 #### Next-session request (historical preparation)
@@ -1723,8 +1723,8 @@ Each milestone ends with a demonstration to Master on a device.
 
 The [canonical roadmap](../roadmap.md#e15-adopt-the-contract-and-correct-the-rebuild-foundation)
 owns lifecycle and dependencies. E15 and its retained T1..T4 and T21 are
-Completed; E16-T1..T4 are Completed, E16-T5 is In Progress,
-and E16-T6..T16 remain Planned. Original E15-T5..T20
+Completed; E16-T1..T5 are Completed, E16-T6 is In Progress,
+and E16-T7..T16 remain Planned. Original E15-T5..T20
 rows stay Historical/Retired with unchanged registry presence. The scope mapping below
 retains their previous allocations. Post-release labels refer to v0.1.3 and do
 not require v0.1.4 publication before candidate qualification.
@@ -1973,11 +1973,16 @@ Master directs independent Gul work to continue while Dolgorae resolves its
 reported failure. The sequencing exception allowed E16-T5 to implement M3.1
 and offline M3.2 while E16-T4's external qualification was Blocked. The corrected
 H3 is now selected, and T4 is Completed with its accepted functional evidence.
-T5 is In Progress with independent outputs retained and exact-pair online
-rehearsal due. T5 final acceptance remains due.
+T5 is Completed with packaging and the bounded recovery rehearsal verified.
+The implementation memo records the v12 online restore and actual v13 native
+upgrade/offline restore composition, the retained aggregate failure and its
+applicability limits. CO accepted the exact T5 member composition under Master's
+delegation after TE, two independent TOs and EE assessments; T6 is In Progress.
 
-- [ ] M3.1 Add `scripts/package-app.sh` and `make app`.
-- [ ] M3.2 Rehearse migration and Gul-owned recovery early with the exact
+- [x] M3.1 Add `scripts/package-app.sh` and `make app`. The local app bundle,
+  release-tag selection and source/file manifest are verified; installation and
+  provider-pair qualification remain separate.
+- [x] M3.2 Rehearse migration and Gul-owned recovery early with the exact
   compatible isolated candidate pair/contract (Section 7); verify intended
   versions/hashes against the complete Phase 3 candidate. E16-T16 repeats
   qualification on the final Gul artifact paired with that provider candidate.

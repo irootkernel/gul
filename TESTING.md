@@ -1,5 +1,28 @@
 # Testing and developer commands
 
+`make app` checks the pinned Go toolchain and checked frontend, then builds the
+real macOS arm64 desktop entry with the `release` tag. It creates a private,
+unique output directory under `/tmp` and prints the physical app and manifest
+paths. `make app APP_OUTPUT=/absolute/existing-parent/new-output` selects a new
+output directory; existing files, directories and symlinks are refused.
+The command builds `Gul.app` with bundle identifier `xyz.rootkernel.gul`,
+intended version `0.1.0` and minimum macOS `14.0.0`. It does not install the app.
+
+`package-manifest.json` records the source HEAD, working-diff and untracked-file
+digests, dirty state, build tag, toolchain/frontend manifest digests and app-file
+hashes. A source change during the build fails packaging and removes only the
+new output. A dirty package is an identified working candidate, not a committed
+release. Inspect the executable with `go version -m` to check its embedded
+`-tags=release` setting independently of the package manifest.
+
+`python3 -B scripts/test-package-app.py`, included in `make test-unit`, uses
+compiler/frontend CLI stubs to check existing-output and symlink refusal,
+cleared caller build flags and cleanup after a partial failed build. An actual
+`make app` verifies the real build. Packaged command checks use `diagnose` with
+explicit private scratch data/provider paths and a non-default port, keeping
+the actual OS HOME unchanged. They do not open a desktop or start a core.
+
+
 `go test -race ./cmd/gul ./internal/logging ./internal/host ./internal/gateway ./internal/deployment`
 is the focused E15-T2 check; the same packages are covered by `make test-unit`.
 Fixtures verify non-release defaults, production directory aliases and

@@ -86,7 +86,7 @@ func (r ActionRepository) LocalState(ctx context.Context, b action.Bound) (actio
 		!observation.Cursor(timeline).Valid() || observation.Cursor(timeline) != run.Head ||
 		cp.Stamp.Valid() && (!run.Covers(cp.Stamp) || writer.Writer < cp.Stamp.Writer) ||
 		pendingMask&int64(observation.AllAggregates) != 0
-	rows, err := r.store.reader.QueryContext(ctx, `SELECT controller_references,state FROM provider_operation_attempts WHERE subject_id=? AND state IN ('pending','outcome_unknown')`, b.Binding.SubjectID)
+	rows, err := r.store.reader.QueryContext(ctx, `SELECT controller_references,state FROM provider_operation_attempts WHERE subject_id=? AND state IN ('pending','outcome_unknown') AND operation_id NOT IN (`+mappedLegacySubmitOperationsSQL+`)`, b.Binding.SubjectID)
 	if err != nil {
 		return action.LocalState{}, err
 	}
@@ -114,7 +114,18 @@ func (r ActionRepository) LocalState(ctx context.Context, b action.Bound) (actio
 			}
 		}
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return action.LocalState{}, err
+	}
+	rows.Close()
+	var manual int
+	if err := r.store.reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM submit_attempts WHERE subject_id=? AND session_id=? AND state='manual'`, b.Binding.SubjectID, b.Binding.ID).Scan(&manual); err != nil {
+		return action.LocalState{}, err
+	}
+	if manual != 0 && out.Operation != action.OperationPending {
+		out.Operation = action.OperationUnknown
+	}
+	return out, nil
 }
 
 var _ action.Repository = ActionRepository{}

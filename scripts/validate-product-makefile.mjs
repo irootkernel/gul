@@ -3,6 +3,7 @@ import path from "node:path";
 import {fileURLToPath} from "node:url";
 
 const expectedRecipes = {
+  "app": ['@bash scripts/package-app.sh "$(APP_OUTPUT)"'],
   "test-ui": [
     "@./scripts/toolchain-check.sh --go-only",
     "@$(MAKE) --no-print-directory frontend-check",
@@ -58,6 +59,7 @@ export function validateProductMakefile(source) {
   if (!testUnit.includes("@GOTOOLCHAIN=local go test -race -tags native_gate_b ./internal/gateway -run TestNativeReplay")) throw new Error("test-unit must retain native replay variant checks");
   if (!testUnit.includes("@GOTOOLCHAIN=local go test -race -tags release,native_gate_b ./internal/gateway -run TestNativeReplay")) throw new Error("test-unit must retain release replay isolation checks");
   if (!testUnit.includes("@python3 scripts/test-backup-gul.py")) throw new Error("test-unit must retain paired backup safety checks");
+  if (!testUnit.includes("@python3 -B scripts/test-package-app.py")) throw new Error("test-unit must retain packaging safety checks");
   if (!testUnit.includes("@./scripts/toolchain-check.sh --backup-only")) throw new Error("test-unit must retain backup prerequisites");
   if (!testUnit.includes("@bun run typecheck")) throw new Error("test-unit must retain frontend typechecking");
   if (!testUnit.includes("@bun run test")) throw new Error("test-unit must use the package-owned frontend test command");

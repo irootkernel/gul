@@ -148,6 +148,12 @@ func TestEngineLegacyManualAnnotationAllowsOnlyExplicitNewWork(t *testing.T) {
 	if err != nil || !summary.ManualResolution || e.SendEligible(summary, nil) {
 		t.Fatal("legacy review was not required before acknowledgement")
 	}
+	if _, err = db.ExecContext(t.Context(), `INSERT INTO provider_operation_attempts VALUES('legacy-manual','sub-1','SubmitTurn',?,NULL,0,'[]','outcome_unknown','now')`, strings.Repeat("a", 64)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.ExecContext(t.Context(), `INSERT INTO mutation_attempt_details(operation_id,target_ref,deadline_at,reconciliation_route) SELECT 'legacy-manual',run_id,'now','manual' FROM primary_session_bindings WHERE subject_id='sub-1' AND session_id=?`, created.Session.ID); err != nil {
+		t.Fatal(err)
+	}
 	lookups, submits := len(p.lookupRequests), len(p.submitRequests)
 	annotated, err := e.ResolveUnknownSubmit(t.Context(), "sub-1", created.Session.ID, "legacy-manual", "DISMISS_REFUSED")
 	if err != nil || annotated.Attempt.State != "retired" || annotated.Attempt.ReplayAllowed || annotated.Session.ManualResolution {
@@ -162,6 +168,9 @@ func TestEngineLegacyManualAnnotationAllowsOnlyExplicitNewWork(t *testing.T) {
 	}
 	if key != "legacy-key" || digest != "legacy-digest" || state != "retired" {
 		t.Fatal("annotation replaced original identity or invented acceptance")
+	}
+	if err := db.QueryRowContext(t.Context(), "SELECT state FROM provider_operation_attempts WHERE operation_id='legacy-manual'").Scan(&state); err != nil || state != "outcome_unknown" {
+		t.Fatal("local annotation changed the original provider outcome", state, err)
 	}
 	_, open, err := e.ListSessionSubmitAttempts(t.Context(), "sub-1", created.Session.ID)
 	if err != nil || !e.SendEligible(annotated.Session, open) {

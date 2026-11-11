@@ -129,7 +129,8 @@ func (r CloseRepository) Begin(ctx context.Context, b action.Bound, a sessionclo
 	if modern > 0 {
 		return sessionclose.Attempt{}, false, sessionclose.ErrConflict
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT p.controller_references,p.state,COALESCE(c.session_id,''),COALESCE(c.operation_kind,'') FROM provider_operation_attempts p LEFT JOIN session_close_attempts c ON c.attempt_id=p.operation_id AND c.subject_id=p.subject_id WHERE p.subject_id=? AND p.state IN ('pending','outcome_unknown')`, a.SubjectID)
+	rows, err := tx.QueryContext(ctx, `SELECT p.controller_references,p.state,COALESCE(c.session_id,''),COALESCE(c.operation_kind,'') FROM provider_operation_attempts p LEFT JOIN session_close_attempts c ON c.attempt_id=p.operation_id AND c.subject_id=p.subject_id WHERE p.subject_id=? AND p.state IN ('pending','outcome_unknown')
+  AND p.operation_id NOT IN (`+mappedLegacySubmitOperationsSQL+`)`, a.SubjectID)
 	if err != nil {
 		return sessionclose.Attempt{}, false, err
 	}

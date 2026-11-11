@@ -232,7 +232,7 @@ func checkCrossMutationLocksTx(ctx context.Context, tx *sql.Conn, subject, sessi
 	var count int
 	err := tx.QueryRowContext(ctx, `SELECT
  (SELECT COUNT(*) FROM session_submit_locks WHERE subject_id=? AND session_id=?) +
- (SELECT COUNT(*) FROM submit_attempts a JOIN submit_attempt_details d USING(subject_id,session_id,attempt_id)
+ (SELECT COUNT(*) FROM submit_attempts a LEFT JOIN submit_attempt_details d USING(subject_id,session_id,attempt_id)
  WHERE a.subject_id=? AND (a.state IN ('pending','unknown','manual') OR d.substate IN ('retry_same_key','not_accepted_retryable','recovery_needed'))
  AND (a.session_id=? OR d.run_id=? OR d.controller_id=? OR d.credential_id=?)) +
  (SELECT COUNT(*) FROM creation_attempts a JOIN creation_attempt_details d USING(subject_id,client_attempt_id)
@@ -248,7 +248,8 @@ func checkCrossMutationLocksTx(ctx context.Context, tx *sql.Conn, subject, sessi
 		return engine.ErrAttemptLocked
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT a.controller_references,COALESCE(m.target_ref,'') FROM provider_operation_attempts a
- LEFT JOIN mutation_attempt_details m USING(operation_id) WHERE a.subject_id=? AND a.operation_id<>? AND a.state IN ('pending','outcome_unknown')`, subject, excludeAttemptID)
+ LEFT JOIN mutation_attempt_details m USING(operation_id) WHERE a.subject_id=? AND a.operation_id<>? AND a.state IN ('pending','outcome_unknown')
+  AND a.operation_id NOT IN (`+mappedLegacySubmitOperationsSQL+`)`, subject, excludeAttemptID)
 	if err != nil {
 		return err
 	}

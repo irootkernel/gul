@@ -53,6 +53,74 @@ packaging/offline work is preserved outside this member candidate; its online
 rehearsal remains due. This handoff grants no original-incident repair,
 installation, publication, whole-Epic acceptance or H4 completion.
 
+## E16-T5 packaging and early recovery rehearsal, 2026-11-11
+
+M3.1 provides `make app` and `scripts/package-app.sh` for a local macOS arm64
+release-tagged bundle. Its manifest records the source commit, working diff,
+untracked file digests, toolchain/frontend identities and packaged file hashes.
+The plist declares `xyz.rootkernel.gul`, version `0.1.0` and minimum macOS
+`14.0.0`. Packaging refuses existing outputs and removes only its own failed
+output. The actual bundle and embedded build tags were inspected; the three
+failure-path checks and Makefile contract fixtures passed. Packaging grants no
+installation, signing, publication or provider inclusion.
+
+The rehearsal exposed a Gul admission defect in migrated legacy data. Migration
+13 already maps an old unknown SubmitTurn to its owning Session's manual
+attempt, but generic guards also treated the original empty Controller-reference
+list as a subject-wide fence. A separate modern Session could be created while
+its initial Submit and Close were blocked before dispatch. The correction uses
+only that exact existing migration mapping: the owning Session remains blocked
+until local manual review, unrelated Sessions can proceed, and a retired local
+row never changes the original provider outcome. Unmapped, pending, non-Submit
+and modern unknown effects retain their conservative fences. Submit,
+Interaction, action evaluation, Writer and Close guards share this rule.
+No migration statement, digest or provider record is rewritten.
+
+The same regression fails against the preceding committed source and passes
+after the correction. The eight-case storage matrix, engine manual-review
+regression and affected storage/engine/API race tests passed. The final serial
+`make test` command completed with exit zero. Its extractor was degraded; the
+child exit and stage output are the verification authority.
+
+M3.2 combines these bounded results against the selected H3
+`d40303b4df3a95acf3ba2758e54a46d6d2838e40`:
+
+- Actual isolated v12 and v13 copies upgraded to schema 17, retained original
+  rows and migration digests, matched current schema SQL, and completed modern
+  creation, Submit, final response, draft B and authoritative Close.
+- The v12 copy completed actual paired idle backup, Gul-only offline restore
+  and online reopen against the same provider state. Session/Run identity,
+  CLOSED state, draft B, exact carrier inventory and source data were retained.
+- The v13 copy completed actual stopped-data backup, verification and Gul-only
+  offline restore. All restored rows, original legacy identities and drafts,
+  schema/digests, carrier SHA/mode/owner and sidecar exclusion matched. It was
+  not reopened online: the common online path uses the v12 result with the same
+  current schema and exact Gul/H3 images.
+- Both v12 and v13 Closes first returned RecoveryRequired and reached CLOSED
+  through retained Close progress. The v12 operator read returned failed
+  precondition; the v13 recovery call also returned failed precondition. Neither
+  case is direct-Close evidence. The original driver/aggregate failure remains
+  failed. Its early return
+  omitted the planned v13 online restore; canonical Section 7 does not require
+  online restore once per historical source version.
+- Both Runs were publicly CLOSED with Writer NONE before the exact owned
+  Primary fixture termination. Five physical-absence samples passed. This was
+  explicit fixture termination, not ordinary Primary Profile stop; the disposed
+  namespace is retained and never reopened.
+
+Section 7's mixed legacy/modern listing and holder behavior reuses T4's accepted
+Case 5. Original-key lookup, definitive refusal, delayed acceptance, newer draft
+and shared attachments reuse the applicable source regressions and retained
+native evidence. The guard correction changes the Gul image, so earlier native
+cases establish only their original image's execution; the current full gate
+and actual migration rehearsal support the affected-source applicability.
+The original native07 incident is untouched. No full native campaign,
+performance or physical-device pass is claimed. E16-T16 requalifies the final
+Gul/provider artifacts. TE, two independent TOs, EE and CO product review support
+the exact T5 member acceptance under Master's delegation. TE's original record
+REWORK is retained with the verified local clarification that both Closes used
+recovery. E16-T5 is Completed; E16-T6 is In Progress; the Epic remains In Progress.
+
 ## 1. Boundary
 
 This memo records current investigation and execution context. It does not override Required Specifications, accepted ADRs, Architecture, or Roadmap. An observation here is not Current State and does not freeze an external protocol.
