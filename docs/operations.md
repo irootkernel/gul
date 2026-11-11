@@ -137,12 +137,72 @@ Finite unary Run and pending-Interaction reads continue within ten seconds;
 failed reads preserve unavailable/unknown state. New ordinary work remains
 blocked throughout closure, including when counters are zero.
 
+## Settings and first run
+
+Open the Mac app without launch flags for normal first-run setup. Set the
+password, sign in, confirm the detected Dolgorae path, choose a prepared Workspace,
+and select compatible defaults and a host-prepared Markdown Role/policy capture.
+The setup cannot be marked complete until its required inputs are valid. Use
+the session navigation to inspect existing work while setup is incomplete.
+Completed first-run history stays complete after ordinary edits. Saved settings
+and Workspace attachments survive a restart; a missing or mismatched capture
+remains setup-required.
+
+Settings stores `config.json` under the selected data root, mode 0600 in a
+canonical owner-only 0700 directory. Updates carry an expected revision. A
+conflict preserves the browser's edits. The explicit discard-and-reload button
+replaces them with current saved values; edit again before saving. Current flags are imported only when creating the file. Later explicit
+flags override effective values for that process; Settings distinguishes saved
+and effective values and names the overrides. Diagnose and plist rendering do
+not create the config. Generated launchd arguments include only the host flags
+actually supplied, so saved values remain effective after later restarts.
+
+Only a verified native attachment carries the additional in-memory desktop
+credential. A regular browser session, including one on this Mac, cannot edit
+provider paths, roots, Role/policy setup or native selections by forging headers.
+Remote views show defaults and Workspace metadata without native absolute paths.
+A headless host has no native dialog; an attached window does not add one to
+that owner. Use its approved roots, or arrange the normal authorized shutdown
+and reopen the owner in desktop mode when native selection is needed.
+
+A native folder selection authorizes that safe root for later remote browsing.
+The remote browser sends only a root ID and relative path. With one approved
+root, the common child-folder path takes four taps from the inbox: Settings,
+Workspace add, open the child, register. Deeper or multiple-root selections can
+need more steps. Renaming and hiding are local presentation changes. Explicit
+removal never deletes the original directory and refuses live or unresolved work.
+
+Choose a compatible Profile before importing a capture when several Profiles
+are available. The host prerequisite is the producer's admitted modern
+Role/policy/Profile setup and its exact `gul.v2.provisioning-inputs/v1` capture
+for the chosen Workspace, modes, model and effort. The schema below describes
+that input. Gul's native picker imports and validates the prepared file; it
+does not author missing digests, convert legacy JSON Roles, run a provider CLI
+fallback or install provider configuration implicitly. Supply both requested
+modes when both will be used. A new default cannot change an existing pending
+creation or its original-key recovery.
+
+Executable, port and tailnet changes apply after closing and reopening the
+owner. Safe root/default selection changes do not replace a live provider or
+Controller. Copy the Mac's DNS name from Tailscale into the native Settings page
+when no address is configured. A bare name uses HTTPS port 443; an explicit
+supported port is retained. Invalid endpoint values are refused before saving.
+A saved address pending restart is identified separately. The displayed HTTPS
+URL and local QR contain only
+that address. They do not alter Serve/trust or establish reachability. Use
+Settings sign-out to revoke the browser session. If revocation cannot be
+confirmed, use the login page's sign-out retry action.
+
 ## Session creation and recovery
 
 E16-T1's source implementation is complete and fixture-verified. This does not
 qualify an installed host or authorize an account, provider or deployment run.
 
-A trusted host supplies `<DataRoot>/provisioning-input.json` before creation.
+Managed Settings imports a validated private capture copy referenced by
+`config.json`. Until a managed capture or explicit Profile/Role/policy selection
+exists, an explicitly host-prepared `<DataRoot>/provisioning-input.json` remains
+supported for existing isolated hosts and harnesses. Managed selection never
+falls back to that file after its own prerequisites fail.
 Its parent must be a canonical, current-user-owned 0700 directory; the file must
 be a regular, current-user-owned 0600 file without symlinks. The whole file is
 limited to 1 MiB. Its only top-level fields are `schema`, with value
@@ -158,8 +218,8 @@ Run. Gul selects the unique workspace/mode/model/effort match and calls
 `ValidateProvisioning`; the returned captured input must equal the selected
 snapshot. Omitted model/effort use that unique snapshot's values. Gul does not
 rewrite its policy, Role, configuration digest or instructions. Trusted host
-code may supply the same selection through the existing host hook. E16-T9 owns
-configuration authoring and its setup UI.
+code may supply the same selection through the existing host hook. E16-T9's
+Settings uses the same exact-capture selection and validation boundary.
 
 The browser chooses an authorized workspace and either file-editing or
 read-only creation. It submits the saved draft revision, with a fresh browser

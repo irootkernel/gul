@@ -17,6 +17,23 @@ func (r PresentationRepository) RemoveWorkspace(ctx context.Context, subjectID, 
 		return err
 	}
 	defer tx.Rollback()
+	var busy bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (
+ SELECT 1 FROM primary_session_bindings b LEFT JOIN engine_snapshots s USING(subject_id,session_id)
+ WHERE b.subject_id=? AND b.workspace_id=? AND (
+ s.closed_at IS NULL OR EXISTS (SELECT 1 FROM submit_attempts a WHERE a.subject_id=b.subject_id AND a.session_id=b.session_id AND a.state IN ('pending','unknown','manual'))
+ OR EXISTS (SELECT 1 FROM provider_operation_attempts a WHERE a.subject_id=b.subject_id AND a.state IN ('pending','outcome_unknown')
+ AND (NOT json_valid(a.controller_references) OR EXISTS (
+ SELECT 1 FROM json_each(CASE WHEN json_valid(a.controller_references) THEN a.controller_references ELSE '[]' END) j
+ WHERE json_extract(j.value,'$.BindingID')=b.controller_binding_id)))))
+ OR EXISTS (SELECT 1 FROM creation_attempt_details d JOIN creation_attempts a USING(subject_id,client_attempt_id)
+ WHERE d.subject_id=? AND d.workspace_id=? AND a.state NOT IN ('accepted','retired'))`,
+		subjectID, workspaceID, subjectID, workspaceID).Scan(&busy); err != nil {
+		return err
+	}
+	if busy {
+		return presentation.ErrBusy
+	}
 	if _, err := tx.ExecContext(ctx, `UPDATE navigation_state SET workspace_id = NULL, session_id = NULL
 WHERE subject_id = ? AND workspace_id = ?`, subjectID, workspaceID); err != nil {
 		return err

@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"github.com/rootkernel/gul/internal/settings"
 	"net/http"
 
 	"connectrpc.com/connect"
@@ -24,6 +25,7 @@ type FeatureHandlers struct {
 	Events      *ClientEventHandler
 	Diagnostics *DiagnosticsHandler
 	Reads       *ReadHandler
+	Settings    *SettingsHandler
 }
 
 func NewAuthenticatedRoutes(boundary *BrowserBoundary, features FeatureHandlers) (http.Handler, error) {
@@ -37,6 +39,15 @@ func NewAuthenticatedRoutes(boundary *BrowserBoundary, features FeatureHandlers)
 	mux.Handle(path, handler)
 	budget := connect.WithInterceptors(productBudget{boundary: boundary})
 	opts := []connect.HandlerOption{connect.WithReadMaxBytes(256 * 1024), budget}
+	if features.Settings != nil {
+		h := *features.Settings
+		h.Principal, h.Boundary = boundary.Principal, boundary
+		if features.Workspace != nil {
+			h.Workspaces = features.Workspace.Workspaces
+		}
+		path, handler = gulv2connect.NewSettingsServiceHandler(&h, opts...)
+		mux.Handle(path, handler)
+	}
 	if features.Reads != nil {
 		h := *features.Reads
 		h.Principal = boundary.Principal
@@ -62,6 +73,13 @@ func NewAuthenticatedRoutes(boundary *BrowserBoundary, features FeatureHandlers)
 	if features.Workspace != nil {
 		h := *features.Workspace
 		h.Principal = boundary.Principal
+		h.Boundary = boundary
+		var setup *settings.Service
+		if features.Settings != nil {
+			setup = features.Settings.Service
+		}
+		path, handler = gulv2connect.NewWorkspaceServiceHandler(&WorkspaceV2Handler{Local: &h, Settings: setup}, opts...)
+		mux.Handle(path, handler)
 		path, handler = gulv1connect.NewWorkspacePresentationServiceHandler(&h, opts...)
 		mux.Handle(path, handler)
 	}

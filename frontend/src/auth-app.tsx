@@ -4,7 +4,7 @@ import {FirstRunSetup} from "./first-run-setup";
 import {ko} from "./i18n/ko";
 import {useImeSubmitGuard} from "./ime-submit";
 
-export function AuthenticatedApp({client, children, locale}: {client: AuthClient; children: ReactNode; locale?: "ko"}) {
+export function AuthenticatedApp({client, children, locale, logoutInContent = false}: {client: AuthClient; children: ReactNode | ((signOut: () => Promise<void>) => ReactNode); locale?: "ko"; logoutInContent?: boolean}) {
   const [state, setState] = useState<"loading" | "setup" | "login" | "authenticated" | "unavailable">("loading");
   const [reload, setReload] = useState(0);
   const [logoutError, setLogoutError] = useState(false);
@@ -29,11 +29,11 @@ export function AuthenticatedApp({client, children, locale}: {client: AuthClient
   if (state === "loading") return <p role="status">{locale === "ko" ? ko.authLoading : "Checking your Gul session…"}</p>;
   if (loggingOut) return <p role="status">{locale === "ko" ? ko.logout : "Signing out…"}</p>;
   if (state === "unavailable") return <section><p role="alert">{locale === "ko" ? ko.authError : "Gul authentication is unavailable."}</p><button onClick={() => setReload(value => value + 1)}>{locale === "ko" ? ko.retry : "Retry session check"}</button></section>;
-  if (state === "setup") return <FirstRunSetup localSetupAllowed={client.localSetupAllowed} onSetup={async password => {
+  if (state === "setup") return <FirstRunSetup {...(locale ? {locale} : {})} localSetupAllowed={client.localSetupAllowed} onSetup={async password => {
     await client.setup(password); setState("login");
   }} />;
-  if (state === "login") return <><LoginForm {...(locale ? {locale} : {})} onLogin={password => client.login(password)} />{logoutError && <p role="alert">Sign-out could not be confirmed. Retry sign-out to revoke the saved session.</p>}{logoutError && <button onClick={() => void logout()} disabled={loggingOut}>Retry sign-out</button>}</>;
-  return <><button className="read-auth-logout" onClick={() => void logout()} disabled={loggingOut}>{locale === "ko" ? ko.logout : loggingOut ? "Signing out…" : "Sign out"}</button>{children}</>;
+  if (state === "login") return <><LoginForm {...(locale ? {locale} : {})} onLogin={password => client.login(password)} />{logoutError && <p role="alert">{locale === "ko" ? "로그아웃을 확인하지 못했습니다. 다시 시도해 저장된 세션을 해제해 주세요." : "Sign-out could not be confirmed. Retry sign-out to revoke the saved session."}</p>}{logoutError && <button onClick={() => void logout()} disabled={loggingOut}>{locale === "ko" ? "로그아웃 다시 시도" : "Retry sign-out"}</button>}</>;
+  return <>{!logoutInContent && <button className="read-auth-logout" onClick={() => void logout()} disabled={loggingOut}>{locale === "ko" ? ko.logout : loggingOut ? "Signing out…" : "Sign out"}</button>}{typeof children === "function" ? children(logout) : children}</>;
 }
 
 export function LoginForm({onLogin, locale}: {onLogin: (password: string) => Promise<void>; locale?: "ko"}) {

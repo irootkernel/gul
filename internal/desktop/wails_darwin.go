@@ -21,9 +21,10 @@ import (
 // WailsHost opens the shared authenticated listener in the Wails WebView.
 // CertificateDER is the protected on-disk TLS leaf, never browser data.
 type WailsHost struct {
-	URL             string
-	CertificateDER  []byte
-	SetupCredential string
+	URL               string
+	CertificateDER    []byte
+	SetupCredential   string
+	DesktopCredential string
 }
 
 const desktopLoadTimeout = 30 * time.Second
@@ -146,15 +147,19 @@ func (h WailsHost) nativeConfiguration() (string, [sha256.Size]byte, string, err
 	if h.SetupCredential != "" && !auth.ValidSecret(h.SetupCredential) {
 		return "", empty, "", errors.New("desktop setup credential is invalid")
 	}
+	if h.DesktopCredential != "" && !auth.ValidSecret(h.DesktopCredential) {
+		return "", empty, "", errors.New("desktop credential is invalid")
+	}
 	var script string
-	if h.SetupCredential != "" {
+	if h.SetupCredential != "" || h.DesktopCredential != "" {
 		encodedOrigin, _ := json.Marshal(origin)
 		encodedCredential, _ := json.Marshal(h.SetupCredential)
+		encodedDesktop, _ := json.Marshal(h.DesktopCredential)
 		// The script runs in the main frame only and discloses its field
 		// solely to the verified loopback origin.
 		script = "if (location.origin === " + string(encodedOrigin) +
 			") Object.defineProperty(window, '__GUL_NATIVE_BOOTSTRAP__', {value: {setupCredential: " +
-			string(encodedCredential) + "}, configurable: true});"
+			string(encodedCredential) + ", desktopCredential: " + string(encodedDesktop) + "}, configurable: true});"
 	}
 	return origin, sha256.Sum256(cert.Raw), script, nil
 }

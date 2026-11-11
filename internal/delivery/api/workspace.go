@@ -32,6 +32,7 @@ type WorkspaceHandler struct {
 	Workspaces   *workspace.Service
 	Presentation *presentation.Service
 	Principal    PrincipalResolver
+	Boundary     *BrowserBoundary
 }
 
 var _ gulv1connect.WorkspacePresentationServiceHandler = (*WorkspaceHandler)(nil)
@@ -83,6 +84,9 @@ func (h *WorkspaceHandler) BrowseRegistrableRoot(ctx context.Context, request *c
 }
 
 func (h *WorkspaceHandler) RegisterFromHostSelection(ctx context.Context, _ *connect.Request[gulv1.RegisterFromHostSelectionRequest]) (*connect.Response[gulv1.RegisterWorkspaceResponse], error) {
+	if h.Boundary == nil || !h.Boundary.DesktopAllowed(ctx) {
+		return nil, accessError(connect.CodePermissionDenied, "desktop authority required")
+	}
 	subject, err := h.access(ctx)
 	if err != nil {
 		return nil, err

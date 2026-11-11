@@ -78,7 +78,9 @@ func (b *BrowserBoundary) allowProduct(ctx context.Context, procedure string) er
 		gulv1connect.FileServiceInspectPathProcedure,
 		gulv1connect.FileServiceCompareFixedRevisionsProcedure,
 		gulv1connect.FileServiceRefreshFilesProcedure,
-		gulv2connect.EventsServiceFocusProcedure:
+		gulv2connect.EventsServiceFocusProcedure,
+		gulv2connect.WorkspaceServiceBrowseProcedure,
+		gulv2connect.SettingsServiceRetryProviderProcedure:
 		read = true
 	}
 	if read {

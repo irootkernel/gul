@@ -1,10 +1,11 @@
-import {useRef, useState, type FormEvent} from "react";
+import {useRef, useState, type FormEvent, type MouseEvent} from "react";
 import {useQuery} from "@tanstack/react-query";
 import {ConnectError} from "@connectrpc/connect";
 import {DomainErrorSchema, ErrorCode} from "../../api/generated/ts/gul/v1/gul_pb";
 import {AttemptStatus, AttemptSubstate, CreationRecoveryAction, SessionMode, SubmitRecoveryAction, type CreationAttemptSummary, type CreateSessionRequest, type SubmitAttemptSummary} from "../../api/generated/ts/gul/v2/gul_pb";
 import {ko, modeCopy} from "./i18n/ko";
 import {useImeSubmitGuard} from "./ime-submit";
+import {useSettings} from "./settings";
 import type {ReadClients} from "./read-clients";
 
 export function writeErrorMessage(error: unknown): string {
@@ -84,9 +85,10 @@ function CreationRecovery({attempt, busy, recover}: {attempt: CreationAttemptSum
   </article>;
 }
 
-type CreateIntent = Pick<CreateSessionRequest, "workspaceId" | "name" | "mode" | "initialPrompt" | "clientAttemptId">;
+type CreateIntent = Pick<CreateSessionRequest, "workspaceId" | "name" | "mode" | "initialPrompt" | "clientAttemptId" | "model" | "effort">;
 
-export function NewSessionView({clients, onCreated}: {clients: ReadClients; onCreated: (id: string) => void}) {
+export function NewSessionView({clients, onCreated, navigate}: {clients: ReadClients; onCreated: (id: string) => void; navigate?: (event: MouseEvent<HTMLAnchorElement>) => void}) {
+  const defaults = useSettings(clients);
   const [name, setName] = useState("");
   const [mode, setMode] = useState<SessionMode>(SessionMode.CAN_EDIT);
   const [prompt, setPrompt] = useState("");
@@ -107,8 +109,8 @@ export function NewSessionView({clients, onCreated}: {clients: ReadClients; onCr
     event?.preventDefault();
     if (active.current || ime.blocksSubmit()) return;
     if (!intent.current) {
-      if (!workspaceId || (mode !== SessionMode.CAN_EDIT && mode !== SessionMode.READ_ONLY)) return;
-      intent.current = {workspaceId, name: name.trim() || ko.newSession, mode, initialPrompt: prompt, clientAttemptId: crypto.randomUUID()};
+      if (!workspaceId || defaults.isPending || defaults.isError || !defaults.data?.resolvedDefaults?.profile || (mode !== SessionMode.CAN_EDIT && mode !== SessionMode.READ_ONLY)) return;
+      intent.current = {workspaceId, name: name.trim() || ko.newSession, mode, initialPrompt: prompt, clientAttemptId: crypto.randomUUID(), model: defaults.data?.resolvedDefaults?.model ?? "", effort: defaults.data?.resolvedDefaults?.effort ?? ""};
     }
     active.current = true; setBusy(true); setError("");
     try {
@@ -144,6 +146,8 @@ export function NewSessionView({clients, onCreated}: {clients: ReadClients; onCr
   return <section className="read-list">
     <h1>{ko.newSession}</h1><p className="read-subtitle">{ko.newSessionDesc}</p>
     {options.isError && <div className="read-error" role="alert"><p>{ko.readError}</p><button type="button" onClick={() => void options.refetch()}>{ko.retry}</button></div>}
+    <a href="/settings?addWorkspace=1" onClick={navigate}>Workspace 추가·설정</a>
+    <p>새 세션 기본값: {defaults.data?.resolvedDefaults?.profile || "설정에서 선택해 주세요"} · {defaults.data?.resolvedDefaults?.model} · {defaults.data?.resolvedDefaults?.effort}</p>
     <form className="read-form-card" onSubmit={event => void create(event)}>
       <label className="read-field">{ko.workspaceLabel}
         <select value={workspaceId} disabled={busy || frozen || options.isPending} onChange={event => setWorkspace(event.target.value)}>
@@ -163,7 +167,7 @@ export function NewSessionView({clients, onCreated}: {clients: ReadClients; onCr
         <textarea rows={3} value={prompt} disabled={busy || frozen} onChange={event => setPrompt(event.target.value)} onCompositionStart={ime.onCompositionStart} onCompositionEnd={ime.onCompositionEnd} onBlur={ime.onInputBlur} onKeyDown={ime.onKeyDown} onKeyUp={ime.onKeyUp} placeholder={ko.initialPromptPlaceholder} />
       </label>
       {error && <p className="read-error" role="alert">{error}</p>}
-      <button type="submit" className="read-primary-btn" disabled={busy || Boolean(creation && frozen) || !workspaceId || options.isPending || options.isError && !frozen} onKeyDown={ime.onSubmitButtonKeyDown} onClick={() => ime.explicitSubmit()}>{busy ? ko.sending : frozen ? ko.retryOriginal : ko.startSession}</button>
+      <button type="submit" className="read-primary-btn" disabled={busy || Boolean(creation && frozen) || !workspaceId || options.isPending || !frozen && (options.isError || defaults.isPending || defaults.isError || !defaults.data?.resolvedDefaults?.profile)} onKeyDown={ime.onSubmitButtonKeyDown} onClick={() => ime.explicitSubmit()}>{busy ? ko.sending : frozen ? ko.retryOriginal : ko.startSession}</button>
     </form>
     {visibleAttempts.map(attempt => <CreationRecovery key={attempt.clientAttemptId} attempt={attempt} busy={busy} recover={action => void recover(attempt, action)} />)}
   </section>;

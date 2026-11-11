@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -36,7 +35,7 @@ func TestDevelopmentDefaultsAndReleaseBoundary(t *testing.T) {
 func TestLaunchdCommandUsesBuildSelectedDefaultsWithoutCreatingOwner(t *testing.T) {
 	commandConfig(t)
 	home := os.Getenv("HOME")
-	data, port, logs := commandDefaults(home, releaseBuild)
+	data, _, logs := commandDefaults(home, releaseBuild)
 	if err := os.MkdirAll(logs, 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +84,7 @@ func TestLaunchdCommandUsesBuildSelectedDefaultsWithoutCreatingOwner(t *testing.
 	if !releaseBuild {
 		label += ".dev"
 	}
-	for _, want := range []string{label, "serve", data, strconv.Itoa(port), filepath.Join(logs, "stdout.log"), filepath.Join(logs, "stderr.log")} {
+	for _, want := range []string{label, "serve", data, filepath.Join(logs, "stdout.log"), filepath.Join(logs, "stderr.log")} {
 		found := false
 		for _, got := range values {
 			found = found || got == want
@@ -93,6 +92,9 @@ func TestLaunchdCommandUsesBuildSelectedDefaultsWithoutCreatingOwner(t *testing.
 		if !found {
 			t.Fatalf("rendered agent lost build-selected value %q", want)
 		}
+	}
+	if strings.Contains(string(plist), "<string>--port</string>") {
+		t.Fatal("render-only command turned a saved or build default into an explicit port override")
 	}
 	if _, err := os.Lstat(data); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("render-only command created owner data", err)

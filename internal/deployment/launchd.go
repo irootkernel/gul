@@ -29,6 +29,8 @@ type LaunchdConfig struct {
 	Policies           []string
 	LogDirectory       string
 	Development        bool
+	// Nil treats supplied values as explicit; command composition supplies its actual flag set.
+	ExplicitFlags map[string]bool
 }
 
 // RenderLaunchdPlist renders a launchd user agent without installing it.
@@ -103,6 +105,16 @@ func RenderLaunchdPlist(config LaunchdConfig) ([]byte, error) {
 	}
 	for _, policy := range config.Policies {
 		arguments = append(arguments, "--policy", policy)
+	}
+	if config.ExplicitFlags != nil {
+		filtered := arguments[:2:2]
+		for i := 2; i < len(arguments); i += 2 {
+			key := strings.TrimPrefix(arguments[i], "--")
+			if key == "data-directory" || config.ExplicitFlags[key] {
+				filtered = append(filtered, arguments[i], arguments[i+1])
+			}
+		}
+		arguments = filtered
 	}
 	values := append(arguments, stdout, stderr)
 	for i, value := range values {

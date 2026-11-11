@@ -105,6 +105,100 @@ service EventsService {
   rpc Focus(FocusRequest) returns (FocusResponse);
 }
 
+
+service SettingsService {
+  rpc Get(SettingsServiceGetRequest) returns (SettingsSnapshot);
+  rpc Update(SettingsServiceUpdateRequest) returns (SettingsSnapshot);
+  rpc ListProfiles(ListProfilesRequest) returns (ListProfilesResponse);
+  rpc GetHealth(GetHealthRequest) returns (SettingsHealth);
+  rpc RetryProvider(RetryProviderRequest) returns (SettingsHealth);
+  rpc ChooseHostFile(ChooseHostFileRequest) returns (SettingsSnapshot);
+  rpc CompleteSetup(CompleteSetupRequest) returns (SettingsSnapshot);
+}
+service WorkspaceService {
+  rpc List(WorkspaceServiceListRequest) returns (ListWorkspacesResponse);
+  rpc ListRoots(WorkspaceServiceListRootsRequest) returns (ListWorkspaceRootsResponse);
+  rpc Browse(WorkspaceServiceBrowseRequest) returns (BrowseWorkspaceResponse);
+  rpc Register(WorkspaceServiceRegisterRequest) returns (WorkspaceResponse);
+  rpc RegisterFromNativePicker(RegisterFromNativePickerRequest) returns (WorkspaceResponse);
+  rpc Update(WorkspaceServiceUpdateRequest) returns (WorkspaceResponse);
+  rpc Remove(WorkspaceServiceRemoveRequest) returns (RemoveWorkspaceResponse);
+}
+message SettingsServiceGetRequest {}
+message GetHealthRequest {}
+message RetryProviderRequest {}
+message SettingsDefaults {
+  string profile = 1; string model = 2; string effort = 3;
+  string role = 4; string policy = 5; bool enter_to_send = 6;
+}
+message HostSettings {
+  uint32 port = 1; string tailnet_host = 2; string dolgorae_executable = 3;
+  repeated string workspace_roots = 4; repeated string policies = 5;
+}
+message SettingsSnapshot {
+  uint64 revision = 1; SettingsDefaults defaults = 2; SettingsDefaults resolved_defaults = 3;
+  bool desktop = 4; bool setup_complete = 5; bool restart_required = 6;
+  // Native paths are populated only with independently authenticated desktop authority.
+  HostSettings saved_host = 7; HostSettings effective_host = 8;
+  repeated string flag_overrides = 9; SettingsHealth health = 10;
+  bool provisioning_available = 11; string connection_url = 12;
+  bool native_file_picker_available = 13;
+}
+message SettingsServiceUpdateRequest {
+  uint64 expected_revision = 1;
+  optional string profile = 2; optional string model = 3; optional string effort = 4;
+  optional string role = 5; optional string policy = 6; optional bool enter_to_send = 7;
+  optional string tailnet_host = 8; optional uint32 port = 9;
+}
+enum SettingsHealthCode {
+  SETTINGS_HEALTH_CODE_UNSPECIFIED = 0;
+  SETTINGS_HEALTH_CODE_READY = 1;
+  SETTINGS_HEALTH_CODE_OFFLINE = 2;
+  SETTINGS_HEALTH_CODE_SETUP_REQUIRED = 3;
+  SETTINGS_HEALTH_CODE_RESTART_REQUIRED = 4;
+  SETTINGS_HEALTH_CODE_PROVIDER_MISSING = 5;
+  SETTINGS_HEALTH_CODE_INCOMPATIBLE = 6;
+}
+message SettingsHealth {
+  SettingsHealthCode code = 1; string provider_version = 2;
+  bool profiles_stale = 3; bool connection_configured = 4;
+}
+message ProfileModel {
+  string model_id = 1; bool is_default = 2; repeated string efforts = 3;
+}
+message CompatibleProfile {
+  string name = 1; repeated ProfileModel models = 2; string runtime_version = 3;
+}
+message ListProfilesRequest { bool refresh = 1; }
+message ListProfilesResponse { repeated CompatibleProfile profiles = 1; bool stale = 2; }
+enum HostFileKind {
+  HOST_FILE_KIND_UNSPECIFIED = 0;
+  HOST_FILE_KIND_EXECUTABLE = 1;
+  HOST_FILE_KIND_PROVISIONING = 2;
+}
+message ChooseHostFileRequest { HostFileKind kind = 1; uint64 expected_revision = 2; }
+message CompleteSetupRequest { uint64 expected_revision = 1; }
+message WorkspaceDetails {
+  string workspace_id = 1; string display_name = 2; bool hidden = 3; bool favorite = 4;
+}
+message WorkspaceServiceListRequest {}
+message ListWorkspacesResponse { repeated WorkspaceDetails workspaces = 1; bool native_picker_available = 2; }
+message WorkspaceRoot { string root_id = 1; string label = 2; }
+message WorkspaceServiceListRootsRequest {}
+message ListWorkspaceRootsResponse { repeated WorkspaceRoot roots = 1; }
+message WorkspaceDirectory { string name = 1; string relative_path = 2; }
+message WorkspaceServiceBrowseRequest { string root_id = 1; string relative_path = 2; }
+message BrowseWorkspaceResponse { repeated WorkspaceDirectory directories = 1; }
+message WorkspaceServiceRegisterRequest { string root_id = 1; string relative_path = 2; }
+message RegisterFromNativePickerRequest { uint64 expected_revision = 1; }
+message WorkspaceResponse { WorkspaceDetails workspace = 1; bool cancelled = 2; }
+message WorkspaceServiceUpdateRequest {
+  string workspace_id = 1; optional string display_name = 2;
+  optional bool hidden = 3; optional bool favorite = 4;
+}
+message WorkspaceServiceRemoveRequest { string workspace_id = 1; }
+message RemoveWorkspaceResponse {}
+
 enum InteractionKind {
   INTERACTION_KIND_UNSPECIFIED = 0;
   INTERACTION_KIND_COMMAND = 1;

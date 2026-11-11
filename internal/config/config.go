@@ -1,0 +1,372 @@
+// Package config owns Gul's revisioned, host-local settings.
+package config
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"io"
+	"math"
+	"net"
+	"net/url"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"syscall"
+	"unicode/utf8"
+
+	"github.com/rootkernel/gul/internal/deployment"
+	"golang.org/x/sys/unix"
+)
+
+var ErrInvalid = errors.New("Gul settings unavailable")
+var ErrConflict = errors.New("Gul settings changed; reload before saving")
+
+const Schema = "gul.config/v1"
+const maximumBytes = 64 << 10
+
+type Defaults struct {
+	Profile     string `json:"profile"`
+	Model       string `json:"model"`
+	Effort      string `json:"effort"`
+	Role        string `json:"role"`
+	Policy      string `json:"policy"`
+	EnterToSend bool   `json:"enter_to_send"`
+}
+type Record struct {
+	Schema             string   `json:"schema"`
+	Revision           uint64   `json:"revision"`
+	Port               int      `json:"port"`
+	TailnetHost        string   `json:"tailnet_host"`
+	DolgoraeExecutable string   `json:"dolgorae_executable"`
+	WorkspaceRoots     []string `json:"workspace_roots"`
+	Policies           []string `json:"policies"`
+	Defaults           Defaults `json:"defaults"`
+	ProvisioningFile   string   `json:"provisioning_file,omitempty"`
+	SetupComplete      bool     `json:"setup_complete"`
+}
+type Store struct {
+	mu   sync.Mutex
+	root string
+}
+
+func clone(r Record) Record {
+	r.WorkspaceRoots = slices.Clone(r.WorkspaceRoots)
+	r.Policies = slices.Clone(r.Policies)
+	return r
+}
+func ValidName(s string) bool {
+	return len(s) <= 128 && utf8.ValidString(s) && !strings.ContainsAny(s, "/\\") && !strings.ContainsFunc(s, func(r rune) bool { return r < 32 || r == 127 })
+}
+
+// NormalizeTailnetEndpoint uses the same endpoint contract as host startup.
+func NormalizeTailnetEndpoint(value string) (string, error) {
+	if value == "" {
+		return "", nil
+	}
+	u, err := url.Parse("https://" + value)
+	if err != nil || u.Host != value || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || len(value) > 253 {
+		return "", ErrInvalid
+	}
+	endpoint := value
+	if u.Port() == "" {
+		endpoint = net.JoinHostPort(u.Hostname(), "443")
+	}
+	if _, _, err := deployment.ParseTailnetEndpoint(endpoint); err != nil {
+		return "", ErrInvalid
+	}
+	return endpoint, nil
+}
+
+func TailnetURL(endpoint string) string {
+	host, port, err := deployment.ParseTailnetEndpoint(endpoint)
+	if err != nil {
+		return ""
+	}
+	if port == "443" {
+		return "https://" + host + "/"
+	}
+	return "https://" + endpoint + "/"
+}
+
+func Valid(r Record) bool {
+	if r.Schema != Schema || r.Revision == 0 || r.Port < 1 || r.Port > 65535 || len(r.WorkspaceRoots) > 64 || len(r.Policies) > 64 {
+		return false
+	}
+	if r.DolgoraeExecutable != "" && (!filepath.IsAbs(r.DolgoraeExecutable) || filepath.Clean(r.DolgoraeExecutable) != r.DolgoraeExecutable) {
+		return false
+	}
+	if r.TailnetHost != "" {
+		normalized, err := NormalizeTailnetEndpoint(r.TailnetHost)
+		if err != nil || normalized != r.TailnetHost {
+			return false
+		}
+	}
+	for _, root := range r.WorkspaceRoots {
+		if !filepath.IsAbs(root) || filepath.Clean(root) != root || strings.ContainsAny(root, "\x00\r\n") {
+			return false
+		}
+		for _, p := range strings.Split(root, string(filepath.Separator)) {
+			if strings.EqualFold(p, ".dolgorae") {
+				return false
+			}
+		}
+	}
+	for _, s := range append(slices.Clone(r.Policies), r.Defaults.Profile, r.Defaults.Model, r.Defaults.Effort, r.Defaults.Role, r.Defaults.Policy) {
+		if !ValidName(s) {
+			return false
+		}
+	}
+	if r.ProvisioningFile != "" && (filepath.Base(r.ProvisioningFile) != r.ProvisioningFile || !strings.HasPrefix(r.ProvisioningFile, "provisioning-") || !strings.HasSuffix(r.ProvisioningFile, ".json")) {
+		return false
+	}
+	return true
+}
+func privateRoot(root string) error {
+	if !filepath.IsAbs(root) || filepath.Clean(root) != root {
+		return ErrInvalid
+	}
+	info, err := os.Lstat(root)
+	if err != nil {
+		return ErrInvalid
+	}
+	st, ok := info.Sys().(*syscall.Stat_t)
+	if !ok || int(st.Uid) != os.Getuid() || !info.IsDir() || info.Mode().Perm() != 0700 || info.Mode()&os.ModeSymlink != 0 {
+		return ErrInvalid
+	}
+	actual, err := filepath.EvalSymlinks(root)
+	if err != nil || actual != root {
+		return ErrInvalid
+	}
+	return nil
+}
+
+// Load never creates files and is safe for diagnose/plist commands.
+func Load(root string) (Record, error) {
+	if _, err := os.Lstat(root); errors.Is(err, os.ErrNotExist) {
+		return Record{}, os.ErrNotExist
+	}
+	if err := privateRoot(root); err != nil {
+		return Record{}, err
+	}
+	f, err := openPrivate(filepath.Join(root, "config.json"), unix.O_RDONLY)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return Record{}, os.ErrNotExist
+		}
+		return Record{}, ErrInvalid
+	}
+	defer f.Close()
+	body, err := io.ReadAll(io.LimitReader(f, maximumBytes+1))
+	if err != nil || len(body) > maximumBytes {
+		return Record{}, ErrInvalid
+	}
+	var r Record
+	d := json.NewDecoder(bytes.NewReader(body))
+	d.DisallowUnknownFields()
+	if d.Decode(&r) != nil || d.Decode(new(any)) != io.EOF || !Valid(r) {
+		return Record{}, ErrInvalid
+	}
+	// Duplicate keys are not accepted as implicit patches.
+	tokens := json.NewDecoder(bytes.NewReader(body))
+	if err := uniqueJSON(tokens); err != nil {
+		return Record{}, ErrInvalid
+	}
+	return clone(r), nil
+}
+func uniqueJSON(d *json.Decoder) error {
+	t, err := d.Token()
+	if err != nil {
+		return err
+	}
+	switch t {
+	case json.Delim('{'):
+		seen := map[string]bool{}
+		for d.More() {
+			k, e := d.Token()
+			s, ok := k.(string)
+			s = strings.ToLower(s)
+			if e != nil || !ok || seen[s] {
+				return ErrInvalid
+			}
+			seen[s] = true
+			if uniqueJSON(d) != nil {
+				return ErrInvalid
+			}
+		}
+		t, err = d.Token()
+		if err != nil || t != json.Delim('}') {
+			return ErrInvalid
+		}
+	case json.Delim('['):
+		for d.More() {
+			if uniqueJSON(d) != nil {
+				return ErrInvalid
+			}
+		}
+		t, err = d.Token()
+		if err != nil || t != json.Delim(']') {
+			return ErrInvalid
+		}
+	}
+	return nil
+}
+func openPrivate(path string, flags int) (*os.File, error) {
+	fd, err := unix.Open(path, flags|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
+	if err != nil {
+		return nil, err
+	}
+	f := os.NewFile(uintptr(fd), path)
+	info, err := f.Stat()
+	if err != nil {
+		f.Close()
+		return nil, ErrInvalid
+	}
+	st, ok := info.Sys().(*syscall.Stat_t)
+	if !ok || int(st.Uid) != os.Getuid() || !info.Mode().IsRegular() || info.Mode().Perm() != 0600 || st.Nlink != 1 {
+		f.Close()
+		return nil, ErrInvalid
+	}
+	return f, nil
+}
+func Open(root string, initial Record) (*Store, error) {
+	if err := privateRoot(root); err != nil {
+		return nil, err
+	}
+	s := &Store{root: root}
+	err := s.locked(func() error {
+		_, err := Load(root)
+		if err == nil {
+			return nil
+		}
+		if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		initial.Schema = Schema
+		initial.Revision = 1
+		return s.write(initial)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+func (s *Store) locked(fn func() error) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := privateRoot(s.root); err != nil {
+		return err
+	}
+	f, err := openPrivate(filepath.Join(s.root, "config.lock"), unix.O_RDWR|unix.O_CREAT)
+	if err != nil {
+		return ErrInvalid
+	}
+	defer f.Close()
+	if unix.Flock(int(f.Fd()), unix.LOCK_EX) != nil {
+		return ErrInvalid
+	}
+	defer unix.Flock(int(f.Fd()), unix.LOCK_UN)
+	return fn()
+}
+func (s *Store) Get() (Record, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return Load(s.root)
+}
+func (s *Store) Update(expected uint64, change func(*Record) error) (Record, error) {
+	var result Record
+	err := s.locked(func() error {
+		current, err := Load(s.root)
+		if err != nil {
+			return err
+		}
+		result = current
+		if current.Revision != expected {
+			return ErrConflict
+		}
+		next := clone(current)
+		if err := change(&next); err != nil {
+			return err
+		}
+		if current.Revision == math.MaxUint64 {
+			return ErrInvalid
+		}
+		next.Schema = Schema
+		next.Revision = current.Revision + 1
+		if err := s.write(next); err != nil {
+			return err
+		}
+		result = clone(next)
+		return nil
+	})
+	return result, err
+}
+func (s *Store) write(r Record) error {
+	if !Valid(r) {
+		return ErrInvalid
+	}
+	body, err := json.Marshal(r)
+	if err != nil || len(body) > maximumBytes {
+		return ErrInvalid
+	}
+	f, err := os.CreateTemp(s.root, ".config-*")
+	if err != nil {
+		return ErrInvalid
+	}
+	name := f.Name()
+	defer os.Remove(name)
+	if f.Chmod(0600) != nil {
+		f.Close()
+		return ErrInvalid
+	}
+	_, err = f.Write(body)
+	if err == nil {
+		err = f.Sync()
+	}
+	err = errors.Join(err, f.Close())
+	if err != nil {
+		return ErrInvalid
+	}
+	target := filepath.Join(s.root, "config.json")
+	if old, err := openPrivate(target, unix.O_RDONLY); err == nil {
+		old.Close()
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return ErrInvalid
+	}
+	if os.Rename(name, target) != nil {
+		return ErrInvalid
+	}
+	dir, err := os.Open(s.root)
+	if err != nil {
+		return ErrInvalid
+	}
+	defer dir.Close()
+	if dir.Sync() != nil {
+		return ErrInvalid
+	}
+	return nil
+}
+func (s *Store) Root() string { return s.root }
+
+// Effective retains explicit flags for the process lifetime without changing saved state.
+func Effective(saved, flags Record, explicit map[string]bool) Record {
+	r := clone(saved)
+	if explicit["port"] {
+		r.Port = flags.Port
+	}
+	if explicit["tailnet-host"] {
+		r.TailnetHost = flags.TailnetHost
+	}
+	if explicit["dolgorae-executable"] {
+		r.DolgoraeExecutable = flags.DolgoraeExecutable
+	}
+	if explicit["workspace-root"] {
+		r.WorkspaceRoots = slices.Clone(flags.WorkspaceRoots)
+	}
+	if explicit["policy"] {
+		r.Policies = slices.Clone(flags.Policies)
+	}
+	return r
+}

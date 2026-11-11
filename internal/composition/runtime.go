@@ -69,6 +69,8 @@ type Config struct {
 	V2WriteRoot      string
 	Provisioning     engine.ProvisioningSelector
 	ProvisioningFile string
+	Picker           workspace.Picker
+	ApprovedPolicies func() []string
 	Carriers         session.CarrierResolver
 	Roots            []string
 	Policies         []string
@@ -156,7 +158,7 @@ func NewQualified(store *storage.Store, c Config, caps *publicv1.GetCapabilities
 		r.starts = &mutation.StartService{Attempts: store.Attempts(), Replay: replay.Store{Root: c.ReplayRoot}, Resolver: r, Provider: mutationprovider.StartProvider{Port: c.Port}, Gate: r.startReady}
 	}
 	local := store.Presentation()
-	r.Workspaces = workspace.NewService(workspaceprovider.ContractProvider{Port: c.Port}, local, nil, c.Roots)
+	r.Workspaces = workspace.NewService(workspaceprovider.ContractProvider{Port: c.Port}, local, c.Picker, c.Roots)
 	if err = r.Workspaces.RootConfigurationError(); err != nil {
 		return nil, err
 	}
@@ -187,7 +189,7 @@ func NewQualified(store *storage.Store, c Config, caps *publicv1.GetCapabilities
 	}
 	r.Reads = engine.New(store.Engine(), retainReadProvider(reader, r.inputImages), readAuthority{r}, r.Ready)
 	if c.V2Port != nil {
-		r.Reads.AttachV2(c.V2Port, engine.V2WriteStore{Root: c.V2WriteRoot}, r.Workspaces, v2ControllerAdapter{store: store, controllers: r.Controllers, carriers: c.Carriers, policies: c.Policies}, c.Provisioning, c.ProvisioningFile)
+		r.Reads.AttachV2(c.V2Port, engine.V2WriteStore{Root: c.V2WriteRoot}, r.Workspaces, v2ControllerAdapter{store: store, controllers: r.Controllers, carriers: c.Carriers, policies: c.Policies, approvedPolicies: c.ApprovedPolicies}, c.Provisioning, c.ProvisioningFile)
 	}
 	return r, nil
 }
@@ -207,13 +209,13 @@ func NewQualifiedV2(store *storage.Store, c Config, caps *publicv2.GetCapabiliti
 	r := &Runtime{store: store, config: c, providerReady: true}
 	r.Controllers, _ = c.Carriers.(*controller.Store)
 	local := store.Presentation()
-	r.Workspaces = workspace.NewService(v2WorkspaceProvider{Port: c.V2Port}, local, nil, c.Roots)
+	r.Workspaces = workspace.NewService(v2WorkspaceProvider{Port: c.V2Port}, local, c.Picker, c.Roots)
 	if err = r.Workspaces.RootConfigurationError(); err != nil {
 		return nil, err
 	}
 	r.inputImages = &files.SubmitImages{Root: c.InputRoot, Files: files.NewService(local)}
 	r.Reads = engine.New(store.Engine(), retainReadProvider(v2Reader, r.inputImages), readAuthority{r}, r.Ready)
-	r.Reads.AttachV2(c.V2Port, engine.V2WriteStore{Root: c.V2WriteRoot}, r.Workspaces, v2ControllerAdapter{store: store, controllers: r.Controllers, carriers: c.Carriers, policies: c.Policies}, c.Provisioning, c.ProvisioningFile)
+	r.Reads.AttachV2(c.V2Port, engine.V2WriteStore{Root: c.V2WriteRoot}, r.Workspaces, v2ControllerAdapter{store: store, controllers: r.Controllers, carriers: c.Carriers, policies: c.Policies, approvedPolicies: c.ApprovedPolicies}, c.Provisioning, c.ProvisioningFile)
 	return r, nil
 }
 

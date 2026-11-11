@@ -104,10 +104,11 @@ func (p retainedReadProvider) AggregateState(ctx context.Context, b provider.Bou
 }
 
 type v2ControllerAdapter struct {
-	store       *storage.Store
-	controllers *controller.Store
-	carriers    session.CarrierResolver
-	policies    []string
+	store            *storage.Store
+	controllers      *controller.Store
+	carriers         session.CarrierResolver
+	policies         []string
+	approvedPolicies func() []string
 }
 
 func (a v2ControllerAdapter) Allocate(ctx context.Context, subject string) (engine.AllocatedCredential, error) {
@@ -117,7 +118,27 @@ func (a v2ControllerAdapter) Allocate(ctx context.Context, subject string) (engi
 	if len(a.policies) != 1 || a.policies[0] == "" {
 		return engine.AllocatedCredential{}, engine.ErrSetupRequired
 	}
-	meta, err := a.controllers.Create(ctx, subject, a.policies[0])
+	return a.AllocateForPolicy(ctx, subject, a.policies[0])
+}
+
+func (a v2ControllerAdapter) AllocateForPolicy(ctx context.Context, subject, policy string) (engine.AllocatedCredential, error) {
+	if a.controllers == nil {
+		return engine.AllocatedCredential{}, session.ErrCarrierUnavailable
+	}
+	policies := a.policies
+	if a.approvedPolicies != nil {
+		policies = a.approvedPolicies()
+	}
+	approved := false
+	for _, name := range policies {
+		if name != "" && name == policy {
+			approved = true
+		}
+	}
+	if !approved {
+		return engine.AllocatedCredential{}, engine.ErrSetupRequired
+	}
+	meta, err := a.controllers.Create(ctx, subject, policy)
 	if err != nil {
 		return engine.AllocatedCredential{}, err
 	}

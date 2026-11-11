@@ -26,6 +26,16 @@ type ProvisioningSelector func(ctx context.Context, providerWorkspaceID, canonic
 // containing a bounded list of exact H1 ProvisioningInput snapshots and selects
 // the single matching snapshot for the requested workspace, mode, model, and effort.
 func LoadProvisioningFromFile(filePath, providerWorkspaceID, canonicalRoot, mode, model, effort string) (*publicv2.ProvisioningInput, error) {
+	items, err := LoadProvisioningInputs(filePath)
+	if err != nil {
+		return nil, err
+	}
+	return SelectProvisioningInput(items, providerWorkspaceID, canonicalRoot, mode, model, effort)
+}
+
+// LoadProvisioningInputs reads only exact host-prepared captures. It never
+// derives instruction identities or changes an admitted selection.
+func LoadProvisioningInputs(filePath string) ([]*publicv2.ProvisioningInput, error) {
 	if filePath == "" || !filepath.IsAbs(filePath) || filepath.Clean(filePath) != filePath {
 		return nil, ErrSetupRequired
 	}
@@ -69,7 +79,7 @@ func LoadProvisioningFromFile(filePath, providerWorkspaceID, canonicalRoot, mode
 		}
 		candidates = append(candidates, &item)
 	}
-	return SelectProvisioningInput(candidates, providerWorkspaceID, canonicalRoot, mode, model, effort)
+	return candidates, nil
 }
 
 func parseProvisioningContainer(raw []byte) ([]json.RawMessage, error) {
@@ -78,8 +88,31 @@ func parseProvisioningContainer(raw []byte) ([]json.RawMessage, error) {
 		Inputs []json.RawMessage `json:"inputs"`
 	}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&container); err != nil || container.Schema != "gul.v2.provisioning-inputs/v1" {
+	token, err := decoder.Token()
+	if err != nil || token != json.Delim('{') {
+		return nil, ErrSetupRequired
+	}
+	seen := map[string]bool{}
+	for decoder.More() {
+		token, err := decoder.Token()
+		key, ok := token.(string)
+		if err != nil || !ok || seen[key] {
+			return nil, ErrSetupRequired
+		}
+		seen[key] = true
+		switch key {
+		case "schema":
+			err = decoder.Decode(&container.Schema)
+		case "inputs":
+			err = decoder.Decode(&container.Inputs)
+		default:
+			return nil, ErrSetupRequired
+		}
+		if err != nil {
+			return nil, ErrSetupRequired
+		}
+	}
+	if token, err = decoder.Token(); err != nil || token != json.Delim('}') || container.Schema != "gul.v2.provisioning-inputs/v1" {
 		return nil, ErrSetupRequired
 	}
 	if _, err := decoder.Token(); err != io.EOF {

@@ -34,6 +34,10 @@ const (
 	ConversationServiceName = "gul.v2.ConversationService"
 	// EventsServiceName is the fully-qualified name of the EventsService service.
 	EventsServiceName = "gul.v2.EventsService"
+	// SettingsServiceName is the fully-qualified name of the SettingsService service.
+	SettingsServiceName = "gul.v2.SettingsService"
+	// WorkspaceServiceName is the fully-qualified name of the WorkspaceService service.
+	WorkspaceServiceName = "gul.v2.WorkspaceService"
 )
 
 // These constants are the fully-qualified names of the RPCs defined in this package. They're
@@ -135,6 +139,42 @@ const (
 	EventsServiceWatchProcedure = "/gul.v2.EventsService/Watch"
 	// EventsServiceFocusProcedure is the fully-qualified name of the EventsService's Focus RPC.
 	EventsServiceFocusProcedure = "/gul.v2.EventsService/Focus"
+	// SettingsServiceGetProcedure is the fully-qualified name of the SettingsService's Get RPC.
+	SettingsServiceGetProcedure = "/gul.v2.SettingsService/Get"
+	// SettingsServiceUpdateProcedure is the fully-qualified name of the SettingsService's Update RPC.
+	SettingsServiceUpdateProcedure = "/gul.v2.SettingsService/Update"
+	// SettingsServiceListProfilesProcedure is the fully-qualified name of the SettingsService's
+	// ListProfiles RPC.
+	SettingsServiceListProfilesProcedure = "/gul.v2.SettingsService/ListProfiles"
+	// SettingsServiceGetHealthProcedure is the fully-qualified name of the SettingsService's GetHealth
+	// RPC.
+	SettingsServiceGetHealthProcedure = "/gul.v2.SettingsService/GetHealth"
+	// SettingsServiceRetryProviderProcedure is the fully-qualified name of the SettingsService's
+	// RetryProvider RPC.
+	SettingsServiceRetryProviderProcedure = "/gul.v2.SettingsService/RetryProvider"
+	// SettingsServiceChooseHostFileProcedure is the fully-qualified name of the SettingsService's
+	// ChooseHostFile RPC.
+	SettingsServiceChooseHostFileProcedure = "/gul.v2.SettingsService/ChooseHostFile"
+	// SettingsServiceCompleteSetupProcedure is the fully-qualified name of the SettingsService's
+	// CompleteSetup RPC.
+	SettingsServiceCompleteSetupProcedure = "/gul.v2.SettingsService/CompleteSetup"
+	// WorkspaceServiceListProcedure is the fully-qualified name of the WorkspaceService's List RPC.
+	WorkspaceServiceListProcedure = "/gul.v2.WorkspaceService/List"
+	// WorkspaceServiceListRootsProcedure is the fully-qualified name of the WorkspaceService's
+	// ListRoots RPC.
+	WorkspaceServiceListRootsProcedure = "/gul.v2.WorkspaceService/ListRoots"
+	// WorkspaceServiceBrowseProcedure is the fully-qualified name of the WorkspaceService's Browse RPC.
+	WorkspaceServiceBrowseProcedure = "/gul.v2.WorkspaceService/Browse"
+	// WorkspaceServiceRegisterProcedure is the fully-qualified name of the WorkspaceService's Register
+	// RPC.
+	WorkspaceServiceRegisterProcedure = "/gul.v2.WorkspaceService/Register"
+	// WorkspaceServiceRegisterFromNativePickerProcedure is the fully-qualified name of the
+	// WorkspaceService's RegisterFromNativePicker RPC.
+	WorkspaceServiceRegisterFromNativePickerProcedure = "/gul.v2.WorkspaceService/RegisterFromNativePicker"
+	// WorkspaceServiceUpdateProcedure is the fully-qualified name of the WorkspaceService's Update RPC.
+	WorkspaceServiceUpdateProcedure = "/gul.v2.WorkspaceService/Update"
+	// WorkspaceServiceRemoveProcedure is the fully-qualified name of the WorkspaceService's Remove RPC.
+	WorkspaceServiceRemoveProcedure = "/gul.v2.WorkspaceService/Remove"
 )
 
 // AuthServiceClient is a client for the gul.v2.AuthService service.
@@ -1257,4 +1297,456 @@ func (UnimplementedEventsServiceHandler) Watch(context.Context, *connect.Request
 
 func (UnimplementedEventsServiceHandler) Focus(context.Context, *connect.Request[v2.FocusRequest]) (*connect.Response[v2.FocusResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.EventsService.Focus is not implemented"))
+}
+
+// SettingsServiceClient is a client for the gul.v2.SettingsService service.
+type SettingsServiceClient interface {
+	Get(context.Context, *connect.Request[v2.SettingsServiceGetRequest]) (*connect.Response[v2.SettingsSnapshot], error)
+	Update(context.Context, *connect.Request[v2.SettingsServiceUpdateRequest]) (*connect.Response[v2.SettingsSnapshot], error)
+	ListProfiles(context.Context, *connect.Request[v2.ListProfilesRequest]) (*connect.Response[v2.ListProfilesResponse], error)
+	GetHealth(context.Context, *connect.Request[v2.GetHealthRequest]) (*connect.Response[v2.SettingsHealth], error)
+	RetryProvider(context.Context, *connect.Request[v2.RetryProviderRequest]) (*connect.Response[v2.SettingsHealth], error)
+	ChooseHostFile(context.Context, *connect.Request[v2.ChooseHostFileRequest]) (*connect.Response[v2.SettingsSnapshot], error)
+	CompleteSetup(context.Context, *connect.Request[v2.CompleteSetupRequest]) (*connect.Response[v2.SettingsSnapshot], error)
+}
+
+// NewSettingsServiceClient constructs a client for the gul.v2.SettingsService service. By default,
+// it uses the Connect protocol with the binary Protobuf Codec, asks for gzipped responses, and
+// sends uncompressed requests. To use the gRPC or gRPC-Web protocols, supply the connect.WithGRPC()
+// or connect.WithGRPCWeb() options.
+//
+// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
+// http://api.acme.com or https://acme.com/grpc).
+func NewSettingsServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) SettingsServiceClient {
+	baseURL = strings.TrimRight(baseURL, "/")
+	settingsServiceMethods := v2.File_gul_v2_gul_proto.Services().ByName("SettingsService").Methods()
+	return &settingsServiceClient{
+		get: connect.NewClient[v2.SettingsServiceGetRequest, v2.SettingsSnapshot](
+			httpClient,
+			baseURL+SettingsServiceGetProcedure,
+			connect.WithSchema(settingsServiceMethods.ByName("Get")),
+			connect.WithClientOptions(opts...),
+		),
+		update: connect.NewClient[v2.SettingsServiceUpdateRequest, v2.SettingsSnapshot](
+			httpClient,
+			baseURL+SettingsServiceUpdateProcedure,
+			connect.WithSchema(settingsServiceMethods.ByName("Update")),
+			connect.WithClientOptions(opts...),
+		),
+		listProfiles: connect.NewClient[v2.ListProfilesRequest, v2.ListProfilesResponse](
+			httpClient,
+			baseURL+SettingsServiceListProfilesProcedure,
+			connect.WithSchema(settingsServiceMethods.ByName("ListProfiles")),
+			connect.WithClientOptions(opts...),
+		),
+		getHealth: connect.NewClient[v2.GetHealthRequest, v2.SettingsHealth](
+			httpClient,
+			baseURL+SettingsServiceGetHealthProcedure,
+			connect.WithSchema(settingsServiceMethods.ByName("GetHealth")),
+			connect.WithClientOptions(opts...),
+		),
+		retryProvider: connect.NewClient[v2.RetryProviderRequest, v2.SettingsHealth](
+			httpClient,
+			baseURL+SettingsServiceRetryProviderProcedure,
+			connect.WithSchema(settingsServiceMethods.ByName("RetryProvider")),
+			connect.WithClientOptions(opts...),
+		),
+		chooseHostFile: connect.NewClient[v2.ChooseHostFileRequest, v2.SettingsSnapshot](
+			httpClient,
+			baseURL+SettingsServiceChooseHostFileProcedure,
+			connect.WithSchema(settingsServiceMethods.ByName("ChooseHostFile")),
+			connect.WithClientOptions(opts...),
+		),
+		completeSetup: connect.NewClient[v2.CompleteSetupRequest, v2.SettingsSnapshot](
+			httpClient,
+			baseURL+SettingsServiceCompleteSetupProcedure,
+			connect.WithSchema(settingsServiceMethods.ByName("CompleteSetup")),
+			connect.WithClientOptions(opts...),
+		),
+	}
+}
+
+// settingsServiceClient implements SettingsServiceClient.
+type settingsServiceClient struct {
+	get            *connect.Client[v2.SettingsServiceGetRequest, v2.SettingsSnapshot]
+	update         *connect.Client[v2.SettingsServiceUpdateRequest, v2.SettingsSnapshot]
+	listProfiles   *connect.Client[v2.ListProfilesRequest, v2.ListProfilesResponse]
+	getHealth      *connect.Client[v2.GetHealthRequest, v2.SettingsHealth]
+	retryProvider  *connect.Client[v2.RetryProviderRequest, v2.SettingsHealth]
+	chooseHostFile *connect.Client[v2.ChooseHostFileRequest, v2.SettingsSnapshot]
+	completeSetup  *connect.Client[v2.CompleteSetupRequest, v2.SettingsSnapshot]
+}
+
+// Get calls gul.v2.SettingsService.Get.
+func (c *settingsServiceClient) Get(ctx context.Context, req *connect.Request[v2.SettingsServiceGetRequest]) (*connect.Response[v2.SettingsSnapshot], error) {
+	return c.get.CallUnary(ctx, req)
+}
+
+// Update calls gul.v2.SettingsService.Update.
+func (c *settingsServiceClient) Update(ctx context.Context, req *connect.Request[v2.SettingsServiceUpdateRequest]) (*connect.Response[v2.SettingsSnapshot], error) {
+	return c.update.CallUnary(ctx, req)
+}
+
+// ListProfiles calls gul.v2.SettingsService.ListProfiles.
+func (c *settingsServiceClient) ListProfiles(ctx context.Context, req *connect.Request[v2.ListProfilesRequest]) (*connect.Response[v2.ListProfilesResponse], error) {
+	return c.listProfiles.CallUnary(ctx, req)
+}
+
+// GetHealth calls gul.v2.SettingsService.GetHealth.
+func (c *settingsServiceClient) GetHealth(ctx context.Context, req *connect.Request[v2.GetHealthRequest]) (*connect.Response[v2.SettingsHealth], error) {
+	return c.getHealth.CallUnary(ctx, req)
+}
+
+// RetryProvider calls gul.v2.SettingsService.RetryProvider.
+func (c *settingsServiceClient) RetryProvider(ctx context.Context, req *connect.Request[v2.RetryProviderRequest]) (*connect.Response[v2.SettingsHealth], error) {
+	return c.retryProvider.CallUnary(ctx, req)
+}
+
+// ChooseHostFile calls gul.v2.SettingsService.ChooseHostFile.
+func (c *settingsServiceClient) ChooseHostFile(ctx context.Context, req *connect.Request[v2.ChooseHostFileRequest]) (*connect.Response[v2.SettingsSnapshot], error) {
+	return c.chooseHostFile.CallUnary(ctx, req)
+}
+
+// CompleteSetup calls gul.v2.SettingsService.CompleteSetup.
+func (c *settingsServiceClient) CompleteSetup(ctx context.Context, req *connect.Request[v2.CompleteSetupRequest]) (*connect.Response[v2.SettingsSnapshot], error) {
+	return c.completeSetup.CallUnary(ctx, req)
+}
+
+// SettingsServiceHandler is an implementation of the gul.v2.SettingsService service.
+type SettingsServiceHandler interface {
+	Get(context.Context, *connect.Request[v2.SettingsServiceGetRequest]) (*connect.Response[v2.SettingsSnapshot], error)
+	Update(context.Context, *connect.Request[v2.SettingsServiceUpdateRequest]) (*connect.Response[v2.SettingsSnapshot], error)
+	ListProfiles(context.Context, *connect.Request[v2.ListProfilesRequest]) (*connect.Response[v2.ListProfilesResponse], error)
+	GetHealth(context.Context, *connect.Request[v2.GetHealthRequest]) (*connect.Response[v2.SettingsHealth], error)
+	RetryProvider(context.Context, *connect.Request[v2.RetryProviderRequest]) (*connect.Response[v2.SettingsHealth], error)
+	ChooseHostFile(context.Context, *connect.Request[v2.ChooseHostFileRequest]) (*connect.Response[v2.SettingsSnapshot], error)
+	CompleteSetup(context.Context, *connect.Request[v2.CompleteSetupRequest]) (*connect.Response[v2.SettingsSnapshot], error)
+}
+
+// NewSettingsServiceHandler builds an HTTP handler from the service implementation. It returns the
+// path on which to mount the handler and the handler itself.
+//
+// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
+// and JSON codecs. They also support gzip compression.
+func NewSettingsServiceHandler(svc SettingsServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
+	settingsServiceMethods := v2.File_gul_v2_gul_proto.Services().ByName("SettingsService").Methods()
+	settingsServiceGetHandler := connect.NewUnaryHandler(
+		SettingsServiceGetProcedure,
+		svc.Get,
+		connect.WithSchema(settingsServiceMethods.ByName("Get")),
+		connect.WithHandlerOptions(opts...),
+	)
+	settingsServiceUpdateHandler := connect.NewUnaryHandler(
+		SettingsServiceUpdateProcedure,
+		svc.Update,
+		connect.WithSchema(settingsServiceMethods.ByName("Update")),
+		connect.WithHandlerOptions(opts...),
+	)
+	settingsServiceListProfilesHandler := connect.NewUnaryHandler(
+		SettingsServiceListProfilesProcedure,
+		svc.ListProfiles,
+		connect.WithSchema(settingsServiceMethods.ByName("ListProfiles")),
+		connect.WithHandlerOptions(opts...),
+	)
+	settingsServiceGetHealthHandler := connect.NewUnaryHandler(
+		SettingsServiceGetHealthProcedure,
+		svc.GetHealth,
+		connect.WithSchema(settingsServiceMethods.ByName("GetHealth")),
+		connect.WithHandlerOptions(opts...),
+	)
+	settingsServiceRetryProviderHandler := connect.NewUnaryHandler(
+		SettingsServiceRetryProviderProcedure,
+		svc.RetryProvider,
+		connect.WithSchema(settingsServiceMethods.ByName("RetryProvider")),
+		connect.WithHandlerOptions(opts...),
+	)
+	settingsServiceChooseHostFileHandler := connect.NewUnaryHandler(
+		SettingsServiceChooseHostFileProcedure,
+		svc.ChooseHostFile,
+		connect.WithSchema(settingsServiceMethods.ByName("ChooseHostFile")),
+		connect.WithHandlerOptions(opts...),
+	)
+	settingsServiceCompleteSetupHandler := connect.NewUnaryHandler(
+		SettingsServiceCompleteSetupProcedure,
+		svc.CompleteSetup,
+		connect.WithSchema(settingsServiceMethods.ByName("CompleteSetup")),
+		connect.WithHandlerOptions(opts...),
+	)
+	return "/gul.v2.SettingsService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case SettingsServiceGetProcedure:
+			settingsServiceGetHandler.ServeHTTP(w, r)
+		case SettingsServiceUpdateProcedure:
+			settingsServiceUpdateHandler.ServeHTTP(w, r)
+		case SettingsServiceListProfilesProcedure:
+			settingsServiceListProfilesHandler.ServeHTTP(w, r)
+		case SettingsServiceGetHealthProcedure:
+			settingsServiceGetHealthHandler.ServeHTTP(w, r)
+		case SettingsServiceRetryProviderProcedure:
+			settingsServiceRetryProviderHandler.ServeHTTP(w, r)
+		case SettingsServiceChooseHostFileProcedure:
+			settingsServiceChooseHostFileHandler.ServeHTTP(w, r)
+		case SettingsServiceCompleteSetupProcedure:
+			settingsServiceCompleteSetupHandler.ServeHTTP(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+}
+
+// UnimplementedSettingsServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedSettingsServiceHandler struct{}
+
+func (UnimplementedSettingsServiceHandler) Get(context.Context, *connect.Request[v2.SettingsServiceGetRequest]) (*connect.Response[v2.SettingsSnapshot], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.SettingsService.Get is not implemented"))
+}
+
+func (UnimplementedSettingsServiceHandler) Update(context.Context, *connect.Request[v2.SettingsServiceUpdateRequest]) (*connect.Response[v2.SettingsSnapshot], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.SettingsService.Update is not implemented"))
+}
+
+func (UnimplementedSettingsServiceHandler) ListProfiles(context.Context, *connect.Request[v2.ListProfilesRequest]) (*connect.Response[v2.ListProfilesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.SettingsService.ListProfiles is not implemented"))
+}
+
+func (UnimplementedSettingsServiceHandler) GetHealth(context.Context, *connect.Request[v2.GetHealthRequest]) (*connect.Response[v2.SettingsHealth], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.SettingsService.GetHealth is not implemented"))
+}
+
+func (UnimplementedSettingsServiceHandler) RetryProvider(context.Context, *connect.Request[v2.RetryProviderRequest]) (*connect.Response[v2.SettingsHealth], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.SettingsService.RetryProvider is not implemented"))
+}
+
+func (UnimplementedSettingsServiceHandler) ChooseHostFile(context.Context, *connect.Request[v2.ChooseHostFileRequest]) (*connect.Response[v2.SettingsSnapshot], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.SettingsService.ChooseHostFile is not implemented"))
+}
+
+func (UnimplementedSettingsServiceHandler) CompleteSetup(context.Context, *connect.Request[v2.CompleteSetupRequest]) (*connect.Response[v2.SettingsSnapshot], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.SettingsService.CompleteSetup is not implemented"))
+}
+
+// WorkspaceServiceClient is a client for the gul.v2.WorkspaceService service.
+type WorkspaceServiceClient interface {
+	List(context.Context, *connect.Request[v2.WorkspaceServiceListRequest]) (*connect.Response[v2.ListWorkspacesResponse], error)
+	ListRoots(context.Context, *connect.Request[v2.WorkspaceServiceListRootsRequest]) (*connect.Response[v2.ListWorkspaceRootsResponse], error)
+	Browse(context.Context, *connect.Request[v2.WorkspaceServiceBrowseRequest]) (*connect.Response[v2.BrowseWorkspaceResponse], error)
+	Register(context.Context, *connect.Request[v2.WorkspaceServiceRegisterRequest]) (*connect.Response[v2.WorkspaceResponse], error)
+	RegisterFromNativePicker(context.Context, *connect.Request[v2.RegisterFromNativePickerRequest]) (*connect.Response[v2.WorkspaceResponse], error)
+	Update(context.Context, *connect.Request[v2.WorkspaceServiceUpdateRequest]) (*connect.Response[v2.WorkspaceResponse], error)
+	Remove(context.Context, *connect.Request[v2.WorkspaceServiceRemoveRequest]) (*connect.Response[v2.RemoveWorkspaceResponse], error)
+}
+
+// NewWorkspaceServiceClient constructs a client for the gul.v2.WorkspaceService service. By
+// default, it uses the Connect protocol with the binary Protobuf Codec, asks for gzipped responses,
+// and sends uncompressed requests. To use the gRPC or gRPC-Web protocols, supply the
+// connect.WithGRPC() or connect.WithGRPCWeb() options.
+//
+// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
+// http://api.acme.com or https://acme.com/grpc).
+func NewWorkspaceServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) WorkspaceServiceClient {
+	baseURL = strings.TrimRight(baseURL, "/")
+	workspaceServiceMethods := v2.File_gul_v2_gul_proto.Services().ByName("WorkspaceService").Methods()
+	return &workspaceServiceClient{
+		list: connect.NewClient[v2.WorkspaceServiceListRequest, v2.ListWorkspacesResponse](
+			httpClient,
+			baseURL+WorkspaceServiceListProcedure,
+			connect.WithSchema(workspaceServiceMethods.ByName("List")),
+			connect.WithClientOptions(opts...),
+		),
+		listRoots: connect.NewClient[v2.WorkspaceServiceListRootsRequest, v2.ListWorkspaceRootsResponse](
+			httpClient,
+			baseURL+WorkspaceServiceListRootsProcedure,
+			connect.WithSchema(workspaceServiceMethods.ByName("ListRoots")),
+			connect.WithClientOptions(opts...),
+		),
+		browse: connect.NewClient[v2.WorkspaceServiceBrowseRequest, v2.BrowseWorkspaceResponse](
+			httpClient,
+			baseURL+WorkspaceServiceBrowseProcedure,
+			connect.WithSchema(workspaceServiceMethods.ByName("Browse")),
+			connect.WithClientOptions(opts...),
+		),
+		register: connect.NewClient[v2.WorkspaceServiceRegisterRequest, v2.WorkspaceResponse](
+			httpClient,
+			baseURL+WorkspaceServiceRegisterProcedure,
+			connect.WithSchema(workspaceServiceMethods.ByName("Register")),
+			connect.WithClientOptions(opts...),
+		),
+		registerFromNativePicker: connect.NewClient[v2.RegisterFromNativePickerRequest, v2.WorkspaceResponse](
+			httpClient,
+			baseURL+WorkspaceServiceRegisterFromNativePickerProcedure,
+			connect.WithSchema(workspaceServiceMethods.ByName("RegisterFromNativePicker")),
+			connect.WithClientOptions(opts...),
+		),
+		update: connect.NewClient[v2.WorkspaceServiceUpdateRequest, v2.WorkspaceResponse](
+			httpClient,
+			baseURL+WorkspaceServiceUpdateProcedure,
+			connect.WithSchema(workspaceServiceMethods.ByName("Update")),
+			connect.WithClientOptions(opts...),
+		),
+		remove: connect.NewClient[v2.WorkspaceServiceRemoveRequest, v2.RemoveWorkspaceResponse](
+			httpClient,
+			baseURL+WorkspaceServiceRemoveProcedure,
+			connect.WithSchema(workspaceServiceMethods.ByName("Remove")),
+			connect.WithClientOptions(opts...),
+		),
+	}
+}
+
+// workspaceServiceClient implements WorkspaceServiceClient.
+type workspaceServiceClient struct {
+	list                     *connect.Client[v2.WorkspaceServiceListRequest, v2.ListWorkspacesResponse]
+	listRoots                *connect.Client[v2.WorkspaceServiceListRootsRequest, v2.ListWorkspaceRootsResponse]
+	browse                   *connect.Client[v2.WorkspaceServiceBrowseRequest, v2.BrowseWorkspaceResponse]
+	register                 *connect.Client[v2.WorkspaceServiceRegisterRequest, v2.WorkspaceResponse]
+	registerFromNativePicker *connect.Client[v2.RegisterFromNativePickerRequest, v2.WorkspaceResponse]
+	update                   *connect.Client[v2.WorkspaceServiceUpdateRequest, v2.WorkspaceResponse]
+	remove                   *connect.Client[v2.WorkspaceServiceRemoveRequest, v2.RemoveWorkspaceResponse]
+}
+
+// List calls gul.v2.WorkspaceService.List.
+func (c *workspaceServiceClient) List(ctx context.Context, req *connect.Request[v2.WorkspaceServiceListRequest]) (*connect.Response[v2.ListWorkspacesResponse], error) {
+	return c.list.CallUnary(ctx, req)
+}
+
+// ListRoots calls gul.v2.WorkspaceService.ListRoots.
+func (c *workspaceServiceClient) ListRoots(ctx context.Context, req *connect.Request[v2.WorkspaceServiceListRootsRequest]) (*connect.Response[v2.ListWorkspaceRootsResponse], error) {
+	return c.listRoots.CallUnary(ctx, req)
+}
+
+// Browse calls gul.v2.WorkspaceService.Browse.
+func (c *workspaceServiceClient) Browse(ctx context.Context, req *connect.Request[v2.WorkspaceServiceBrowseRequest]) (*connect.Response[v2.BrowseWorkspaceResponse], error) {
+	return c.browse.CallUnary(ctx, req)
+}
+
+// Register calls gul.v2.WorkspaceService.Register.
+func (c *workspaceServiceClient) Register(ctx context.Context, req *connect.Request[v2.WorkspaceServiceRegisterRequest]) (*connect.Response[v2.WorkspaceResponse], error) {
+	return c.register.CallUnary(ctx, req)
+}
+
+// RegisterFromNativePicker calls gul.v2.WorkspaceService.RegisterFromNativePicker.
+func (c *workspaceServiceClient) RegisterFromNativePicker(ctx context.Context, req *connect.Request[v2.RegisterFromNativePickerRequest]) (*connect.Response[v2.WorkspaceResponse], error) {
+	return c.registerFromNativePicker.CallUnary(ctx, req)
+}
+
+// Update calls gul.v2.WorkspaceService.Update.
+func (c *workspaceServiceClient) Update(ctx context.Context, req *connect.Request[v2.WorkspaceServiceUpdateRequest]) (*connect.Response[v2.WorkspaceResponse], error) {
+	return c.update.CallUnary(ctx, req)
+}
+
+// Remove calls gul.v2.WorkspaceService.Remove.
+func (c *workspaceServiceClient) Remove(ctx context.Context, req *connect.Request[v2.WorkspaceServiceRemoveRequest]) (*connect.Response[v2.RemoveWorkspaceResponse], error) {
+	return c.remove.CallUnary(ctx, req)
+}
+
+// WorkspaceServiceHandler is an implementation of the gul.v2.WorkspaceService service.
+type WorkspaceServiceHandler interface {
+	List(context.Context, *connect.Request[v2.WorkspaceServiceListRequest]) (*connect.Response[v2.ListWorkspacesResponse], error)
+	ListRoots(context.Context, *connect.Request[v2.WorkspaceServiceListRootsRequest]) (*connect.Response[v2.ListWorkspaceRootsResponse], error)
+	Browse(context.Context, *connect.Request[v2.WorkspaceServiceBrowseRequest]) (*connect.Response[v2.BrowseWorkspaceResponse], error)
+	Register(context.Context, *connect.Request[v2.WorkspaceServiceRegisterRequest]) (*connect.Response[v2.WorkspaceResponse], error)
+	RegisterFromNativePicker(context.Context, *connect.Request[v2.RegisterFromNativePickerRequest]) (*connect.Response[v2.WorkspaceResponse], error)
+	Update(context.Context, *connect.Request[v2.WorkspaceServiceUpdateRequest]) (*connect.Response[v2.WorkspaceResponse], error)
+	Remove(context.Context, *connect.Request[v2.WorkspaceServiceRemoveRequest]) (*connect.Response[v2.RemoveWorkspaceResponse], error)
+}
+
+// NewWorkspaceServiceHandler builds an HTTP handler from the service implementation. It returns the
+// path on which to mount the handler and the handler itself.
+//
+// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
+// and JSON codecs. They also support gzip compression.
+func NewWorkspaceServiceHandler(svc WorkspaceServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
+	workspaceServiceMethods := v2.File_gul_v2_gul_proto.Services().ByName("WorkspaceService").Methods()
+	workspaceServiceListHandler := connect.NewUnaryHandler(
+		WorkspaceServiceListProcedure,
+		svc.List,
+		connect.WithSchema(workspaceServiceMethods.ByName("List")),
+		connect.WithHandlerOptions(opts...),
+	)
+	workspaceServiceListRootsHandler := connect.NewUnaryHandler(
+		WorkspaceServiceListRootsProcedure,
+		svc.ListRoots,
+		connect.WithSchema(workspaceServiceMethods.ByName("ListRoots")),
+		connect.WithHandlerOptions(opts...),
+	)
+	workspaceServiceBrowseHandler := connect.NewUnaryHandler(
+		WorkspaceServiceBrowseProcedure,
+		svc.Browse,
+		connect.WithSchema(workspaceServiceMethods.ByName("Browse")),
+		connect.WithHandlerOptions(opts...),
+	)
+	workspaceServiceRegisterHandler := connect.NewUnaryHandler(
+		WorkspaceServiceRegisterProcedure,
+		svc.Register,
+		connect.WithSchema(workspaceServiceMethods.ByName("Register")),
+		connect.WithHandlerOptions(opts...),
+	)
+	workspaceServiceRegisterFromNativePickerHandler := connect.NewUnaryHandler(
+		WorkspaceServiceRegisterFromNativePickerProcedure,
+		svc.RegisterFromNativePicker,
+		connect.WithSchema(workspaceServiceMethods.ByName("RegisterFromNativePicker")),
+		connect.WithHandlerOptions(opts...),
+	)
+	workspaceServiceUpdateHandler := connect.NewUnaryHandler(
+		WorkspaceServiceUpdateProcedure,
+		svc.Update,
+		connect.WithSchema(workspaceServiceMethods.ByName("Update")),
+		connect.WithHandlerOptions(opts...),
+	)
+	workspaceServiceRemoveHandler := connect.NewUnaryHandler(
+		WorkspaceServiceRemoveProcedure,
+		svc.Remove,
+		connect.WithSchema(workspaceServiceMethods.ByName("Remove")),
+		connect.WithHandlerOptions(opts...),
+	)
+	return "/gul.v2.WorkspaceService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case WorkspaceServiceListProcedure:
+			workspaceServiceListHandler.ServeHTTP(w, r)
+		case WorkspaceServiceListRootsProcedure:
+			workspaceServiceListRootsHandler.ServeHTTP(w, r)
+		case WorkspaceServiceBrowseProcedure:
+			workspaceServiceBrowseHandler.ServeHTTP(w, r)
+		case WorkspaceServiceRegisterProcedure:
+			workspaceServiceRegisterHandler.ServeHTTP(w, r)
+		case WorkspaceServiceRegisterFromNativePickerProcedure:
+			workspaceServiceRegisterFromNativePickerHandler.ServeHTTP(w, r)
+		case WorkspaceServiceUpdateProcedure:
+			workspaceServiceUpdateHandler.ServeHTTP(w, r)
+		case WorkspaceServiceRemoveProcedure:
+			workspaceServiceRemoveHandler.ServeHTTP(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+}
+
+// UnimplementedWorkspaceServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedWorkspaceServiceHandler struct{}
+
+func (UnimplementedWorkspaceServiceHandler) List(context.Context, *connect.Request[v2.WorkspaceServiceListRequest]) (*connect.Response[v2.ListWorkspacesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.WorkspaceService.List is not implemented"))
+}
+
+func (UnimplementedWorkspaceServiceHandler) ListRoots(context.Context, *connect.Request[v2.WorkspaceServiceListRootsRequest]) (*connect.Response[v2.ListWorkspaceRootsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.WorkspaceService.ListRoots is not implemented"))
+}
+
+func (UnimplementedWorkspaceServiceHandler) Browse(context.Context, *connect.Request[v2.WorkspaceServiceBrowseRequest]) (*connect.Response[v2.BrowseWorkspaceResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.WorkspaceService.Browse is not implemented"))
+}
+
+func (UnimplementedWorkspaceServiceHandler) Register(context.Context, *connect.Request[v2.WorkspaceServiceRegisterRequest]) (*connect.Response[v2.WorkspaceResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.WorkspaceService.Register is not implemented"))
+}
+
+func (UnimplementedWorkspaceServiceHandler) RegisterFromNativePicker(context.Context, *connect.Request[v2.RegisterFromNativePickerRequest]) (*connect.Response[v2.WorkspaceResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.WorkspaceService.RegisterFromNativePicker is not implemented"))
+}
+
+func (UnimplementedWorkspaceServiceHandler) Update(context.Context, *connect.Request[v2.WorkspaceServiceUpdateRequest]) (*connect.Response[v2.WorkspaceResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.WorkspaceService.Update is not implemented"))
+}
+
+func (UnimplementedWorkspaceServiceHandler) Remove(context.Context, *connect.Request[v2.WorkspaceServiceRemoveRequest]) (*connect.Response[v2.RemoveWorkspaceResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.WorkspaceService.Remove is not implemented"))
 }

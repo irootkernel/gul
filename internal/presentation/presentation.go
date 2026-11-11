@@ -12,6 +12,7 @@ import (
 
 var (
 	ErrInvalid     = errors.New("invalid presentation request")
+	ErrBusy        = errors.New("workspace has live or unresolved sessions")
 	ErrNotFound    = errors.New("presentation not found")
 	ErrUnavailable = errors.New("presentation persistence unavailable")
 )
@@ -175,7 +176,7 @@ func ValidName(name string) bool {
 }
 
 func persistenceError(err error) error {
-	if err == nil || errors.Is(err, ErrNotFound) || errors.Is(err, ErrInvalid) {
+	if err == nil || errors.Is(err, ErrNotFound) || errors.Is(err, ErrInvalid) || errors.Is(err, ErrBusy) {
 		return err
 	}
 	return fmt.Errorf("%w: %w", ErrUnavailable, err)

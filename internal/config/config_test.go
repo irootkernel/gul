@@ -1,0 +1,156 @@
+package config
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"sync"
+	"testing"
+)
+
+func configRoot(t *testing.T) string {
+	t.Helper()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Chmod(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	return root
+}
+func initial() Record { return Record{Schema: Schema, Revision: 1, Port: 17423} }
+func TestConfigCASDurableAcrossStoresAndFlagPrecedence(t *testing.T) {
+	root := configRoot(t)
+	a, err := Open(root, initial())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := Open(root, Record{Port: 9})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	success, conflicts := 0, 0
+	for _, s := range []*Store{a, b} {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, err := s.Update(1, func(r *Record) error { r.Defaults.Model = "model"; return nil })
+			mu.Lock()
+			defer mu.Unlock()
+			if err == nil {
+				success++
+			} else if errors.Is(err, ErrConflict) {
+				conflicts++
+			} else {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	if success != 1 || conflicts != 1 {
+		t.Fatalf("success %d conflicts %d", success, conflicts)
+	}
+	r, err := Load(root)
+	if err != nil || r.Revision != 2 || r.Port != 17423 || r.Defaults.Model != "model" {
+		t.Fatal(r, err)
+	}
+	_, err = a.Update(r.Revision, func(r *Record) error { r.Port = 17424; return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved, err := Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	overridden := Effective(saved, Record{Port: 17425}, map[string]bool{"port": true})
+	if overridden.Port != 17425 || saved.Port != 17424 || Effective(saved, Record{}, nil).Port != 17424 {
+		t.Fatal("flag/saved/restart precedence")
+	}
+	for _, name := range []string{"config.json", "config.lock"} {
+		info, err := os.Stat(filepath.Join(root, name))
+		if err != nil || info.Mode().Perm() != 0600 {
+			t.Fatal(info, err)
+		}
+	}
+}
+func TestConfigRejectsUnsafeOrAmbiguousStateWithoutRepair(t *testing.T) {
+	cases := []struct {
+		name    string
+		prepare func(string) error
+	}{
+		{"public file", func(root string) error { return os.WriteFile(filepath.Join(root, "config.json"), []byte("{}"), 0644) }},
+		{"duplicate key", func(root string) error {
+			return os.WriteFile(filepath.Join(root, "config.json"), []byte(`{"schema":"gul.config/v1","revision":1,"port":17423,"port":17424}`), 0600)
+		}},
+		{"case alias duplicate", func(root string) error {
+			return os.WriteFile(filepath.Join(root, "config.json"), []byte(`{"schema":"gul.config/v1","revision":1,"port":17423,"Port":17424}`), 0600)
+		}},
+		{"oversized", func(root string) error {
+			return os.WriteFile(filepath.Join(root, "config.json"), make([]byte, maximumBytes+1), 0600)
+		}},
+		{"root readable by group", func(root string) error {
+			if err := os.WriteFile(filepath.Join(root, "config.json"), []byte(`{"schema":"gul.config/v1","revision":1,"port":17423}`), 0600); err != nil {
+				return err
+			}
+			return os.Chmod(root, 0750)
+		}},
+		{"unknown field", func(root string) error {
+			return os.WriteFile(filepath.Join(root, "config.json"), []byte(`{"schema":"gul.config/v1","revision":1,"port":17423,"secret":"not-allowed"}`), 0600)
+		}},
+		{"symlink", func(root string) error {
+			p := filepath.Join(root, "elsewhere")
+			if err := os.WriteFile(p, []byte("{}"), 0600); err != nil {
+				return err
+			}
+			return os.Symlink(p, filepath.Join(root, "config.json"))
+		}},
+		{"hardlink", func(root string) error {
+			p := filepath.Join(root, "elsewhere")
+			if err := os.WriteFile(p, []byte("{}"), 0600); err != nil {
+				return err
+			}
+			return os.Link(p, filepath.Join(root, "config.json"))
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			root := configRoot(t)
+			if err := tc.prepare(root); err != nil {
+				t.Fatal(err)
+			}
+			before, _ := os.Lstat(filepath.Join(root, "config.json"))
+			if _, err := Open(root, initial()); err == nil {
+				t.Fatal("accepted unsafe state")
+			}
+			after, _ := os.Lstat(filepath.Join(root, "config.json"))
+			if !os.SameFile(before, after) {
+				t.Fatal("replaced rejected input")
+			}
+		})
+	}
+}
+func TestConfigRejectedPatchAndReturnedSlicesDoNotChangeSavedState(t *testing.T) {
+	root := configRoot(t)
+	seed := initial()
+	seed.WorkspaceRoots = []string{root}
+	s, err := Open(root, seed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := s.Get()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.WorkspaceRoots[0] = "/foreign"
+	_, err = s.Update(1, func(r *Record) error { r.WorkspaceRoots = []string{"/a/.dolgorae/private"}; return nil })
+	if !errors.Is(err, ErrInvalid) {
+		t.Fatal(err)
+	}
+	got, err := Load(root)
+	if err != nil || got.Revision != 1 || got.WorkspaceRoots[0] != root {
+		t.Fatal(got, err)
+	}
+}

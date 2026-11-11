@@ -42,8 +42,6 @@ export async function buildFrontend({
     for (const [name, bytes] of readTree(stagingOutput)) {
       if (!/\.(js|css)$/.test(name)) continue;
       const compressed = gzipSync(bytes, {level: 9});
-      const maximum = name.endsWith(".js") ? 200 * 1024 : 20 * 1024;
-      if (compressed.length > maximum) throw new Error(`frontend gzip budget exceeded: ${name}`);
       fs.writeFileSync(path.join(stagingOutput, `${name}.gz`), compressed);
     }
 

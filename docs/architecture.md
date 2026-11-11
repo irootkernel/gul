@@ -1499,7 +1499,8 @@ rollback image. The v12 golden fixture preserves session/controller identities
 and makes legacy unknown submits manual-only. Content stays in the conversation
 cache; activity retains redacted metadata and reasoning counts. Originals are
 length/digest-verified with a 64 MiB memory cache. Browser assets use manifest
-ETags and checked gzip within the JS/CSS budgets. The mandatory serial gate
+ETags and checked gzip with manifest hash/size verification. Master's 2026-11-11
+directive suspends compressed-size performance limits. The mandatory serial gate
 and focused checks pass. Three-reviewer confirmation resolves the final wake-loss
 boundary after last-view removal or expiry; all six criteria are met, including
 unchanged criteria carried from the third whole-unit review. The exact Task
@@ -2140,6 +2141,66 @@ preserving newer local edits. Different stored text remains an explicit conflict
 read started for the current attachment operation can clear that uncertainty;
 older or ordinary background reads cannot unlock another mutation.
 No migration or provider contract change is required.
+
+### E16-T9 settings and host setup
+
+`internal/config` owns a bounded, revisioned `config.json` in the private Gul
+data directory. Reads reject unsafe ownership, modes, links, duplicate keys and
+unknown fields. A private lock serializes writers across Store instances;
+expected-revision updates use a synced temporary file, atomic rename and
+directory sync. First creation imports the selected host flags. Explicit flags
+retain process precedence without rewriting saved settings. Development
+candidate paths, provider HOME and credentials are not saved as browser settings.
+Diagnose verifies native ownership before classifying saved state.
+
+Settings and Workspace services share the existing session, CSRF, Origin and
+request-budget boundary. Settings remain available through local authorization
+when the provider is offline. Desktop authority additionally requires a separate
+per-host memory credential delivered by the challenge-bound, certificate-pinned
+native attachment. Wails injects it only into the exact loopback main frame; the
+browser consumes the bootstrap and keeps the credential in its transport closure.
+No RPC returns it. Origin, Host, source address and a valid remote cookie alone
+cannot grant desktop authority.
+
+Remote settings omit native paths and reject host-only fields. Native file
+selection and capture import require desktop authority on every request. The
+headless owner advertises unavailable native dialogs even when a Mac window is
+attached. Directory selection rejects overlap with Gul data and provider-private
+stores. Allowlisted browse/register uses root IDs and relative paths. A
+request-local allowlist view can admit a newly selected safe root without
+changing a running gateway, Controller or Session. Executable, port and tailnet
+changes remain pending until restart; explicit root/policy flags retain their
+precedence. Rename, hide and removal affect Gul metadata. Removal refuses live
+bindings or unresolved creation/submission material before any cascade.
+
+The settings service caches compatible public-v2 Profile projections by accepted
+server instance and config revision. Failed refreshes remain stale. Creation
+checks the selected Profile again and validates the unchanged admitted capture.
+A saved compatible Profile wins; only a sole compatible Profile may be chosen
+automatically. Model and effort use compatible saved or advertised defaults.
+Role/policy setup imports exact host-prepared Markdown captures through a native
+file picker. It neither reads private registries nor invents instruction,
+configuration or policy digests. A rejected import removes only its new,
+unreferenced copy after authoritative config readback. Each copy has a unique
+hash-prefixed filename and becomes referenced only after complete file sync and
+config CAS, so an interrupted copy cannot poison a later import. Unknown config
+outcomes retain material conservatively.
+
+New Controllers receive the policy from the validated selection, limited by the
+host's approved policies. Defaults affect new intents only. Existing creation
+lookup and recovery use their captured inputs before current default selection.
+The Korean first-run view resumes saved settings, selects a native Workspace and
+prepared Role/policy capture, and shows the configured tailnet URL and a locally
+generated QR. The QR carries no credential; address configuration does not prove
+remote reachability. Completed first-run history survives ordinary settings edits;
+initial guidance leaves session navigation and original-key recovery accessible.
+Settings sign-out uses the existing authentication failure/retry owner. Saved
+Enter-to-send remains shared, with the initial command default set to true.
+Bare Tailnet names normalize to the shared host endpoint contract on save.
+Explicit flags appear as overrides, rather than unresolved restart requests;
+launchd rendering preserves only flags the operator actually supplied.
+M5.4 production admission, adoption, Gul-local UpdateSession and guarded writer release remain E16-T10;
+these source/fixture behaviors do not establish final-pair or native qualification.
 
 ### E15-T21 contract and foundation correction
 

@@ -1,11 +1,18 @@
-type NativeBootstrap = {setupCredential?: string};
+type NativeBootstrap = {setupCredential?: string; desktopCredential?: string};
 declare global { interface Window { __GUL_NATIVE_BOOTSTRAP__?: NativeBootstrap; } }
 
+let desktopCredential: string | undefined;
 export function consumeNativeBootstrap(): string | undefined {
   const bootstrap = window.__GUL_NATIVE_BOOTSTRAP__;
   delete window.__GUL_NATIVE_BOOTSTRAP__;
-  // The host injects only into its pinned local HTTPS document. Reject a
-  // stray field on remote origins; the server independently checks the grant.
-  return location.protocol === "https:" && location.hostname === "127.0.0.1"
-    ? bootstrap?.setupCredential : undefined;
+  const local = location.protocol === "https:" && location.hostname === "127.0.0.1";
+  desktopCredential = local && /^[A-Za-z0-9_-]{43}$/.test(bootstrap?.desktopCredential ?? "")
+    ? bootstrap?.desktopCredential : undefined;
+  return local ? bootstrap?.setupCredential || undefined : undefined;
+}
+
+export function consumeNativeDesktopCredential(): string | undefined {
+  const value = desktopCredential;
+  desktopCredential = undefined;
+  return value;
 }

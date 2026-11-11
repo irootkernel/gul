@@ -19,9 +19,10 @@ export type AuthClient = {
 // The browser shares this transport with every feature client. Cookies are
 // browser-owned and same-origin; CSRF and native setup authority stay in memory.
 // T3 mounts this factory on the verified HTTPS origin after native bootstrap.
-export function createBrowserAuth(nativeSetupSecret?: string): AuthClient & {transport: Transport} {
+export function createBrowserAuth(nativeSetupSecret?: string, nativeDesktopSecret?: string): AuthClient & {transport: Transport} {
   if (location.protocol !== "https:") throw new AuthFailure("unavailable");
   if (nativeSetupSecret !== undefined && !/^[A-Za-z0-9_-]{43}$/.test(nativeSetupSecret)) throw new LocalSetupFailure("denied");
+  if (nativeDesktopSecret !== undefined && (!/^[A-Za-z0-9_-]{43}$/.test(nativeDesktopSecret) || location.hostname !== "127.0.0.1")) throw new AuthFailure("unavailable");
   let setupSecret = nativeSetupSecret;
   let csrf = "";
   let active = new AbortController();
@@ -61,6 +62,7 @@ export function createBrowserAuth(nativeSetupSecret?: string): AuthClient & {tra
   }
   const protection: Interceptor = next => async request => {
     request.header.set("X-Gul-Request", "1");
+    if (nativeDesktopSecret) request.header.set("X-Gul-Desktop", nativeDesktopSecret);
     if (csrf) request.header.set("X-Gul-CSRF", csrf);
     const captured = generation;
     const product = request.service.typeName !== AuthService.typeName;

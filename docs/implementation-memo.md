@@ -5,8 +5,90 @@
 | Role | Non-normative implementation observations, dependencies, risks, and handoff |
 | Product | Gul |
 | Version | 0.1-dolgorae-consumer-v1 |
-| Last updated | 2026-11-11 |
+| Last updated | 2026-11-12 |
 
+
+## E16-T9 settings and first-run completion, 2026-11-12
+
+T9 completes M5.1/M5.3/M5.5 and the Settings portion of M5.2 in source/fixture
+member scope. CO's delegated acceptance follows the original independent
+rework and the Task Evaluator, two non-authoring Task Operators and scoped Epic
+Evaluator's affected confirmation. E16 remains In Progress; T10 is next.
+Final assembled qualification remains pending. T10 retains exact
+production admission, Controller adoption, Gul-local UpdateSession and guarded
+writer release.
+
+Settings persist in a strict, revisioned `gul.config/v1` record. Owner-only
+directories/files, bounded reads, duplicate-key and symlink rejection, atomic
+replacement and cross-process CAS protect configuration. Initial host flags are
+imported once; explicit flags retain effective precedence. The UI shows saved
+and effective values separately and identifies changes requiring restart.
+Diagnose and plist inspection do not create configuration.
+
+The shared React product entry now mounts Korean settings and the first-run
+wizard. Defaults use compatible public-v2 Profiles, their advertised default
+model and medium effort when compatible. Ambiguous choices require selection.
+Instance/config-scoped catalog caching reports stale state after refresh failure.
+New creation captures defaults once; an existing uncertain creation retains its
+original inputs and key after settings change.
+
+Native host controls require a separate random credential delivered through the
+pinned, challenge-bound Wails bootstrap. A local Origin and a remote login cookie
+alone cannot authorize native selection. Remote responses omit native paths and
+reject local-field updates. The credential remains in memory and never appears
+in a URL, QR code, configuration file or public RPC response. Headless attachment
+does not manufacture native file dialogs.
+
+Modern host setup imports a prepared, private provisioning capture and checks
+the exact unchanged public-v2 inputs. It neither authors private provider state
+nor fabricates bindings or instruction digests. A missing host prerequisite
+remains setup-required. Failed or conflicting imports remove only an unreferenced
+copy created by that operation. Existing captures and uncertain config outcomes
+are preserved.
+
+Workspace management uses approved roots, relative browsing and native Mac
+selection. Rename, hide, favorite and removal affect Gul presentation only.
+Removal refuses live bindings and unresolved creation, submit or controller
+operations, including an unknown interaction after a closed projection. It
+preserves recovery identity and never deletes provider directories.
+
+Functional evidence includes config restart/flag/CAS/privacy checks, native versus
+remote route guards, Profile/cache/default tests, exact provisioning refusal,
+import cleanup, original-key lost-acknowledgement recovery and unsafe-removal
+regressions. The mounted product was exercised in Chrome on this Mac at narrow
+and wide widths: first setup, four-tap remote Workspace registration, conflict
+draft retention/reload, changed creation defaults, Workspace management and
+Settings sign-out. A local QR image decoded to the configured HTTPS root.
+The browser fixture injects authenticated native bootstrap, picker, provider and
+auth responses; it does not qualify an OS dialog, actual Wails bootstrap,
+Dolgorae setup or a physical phone. Independent Go route tests cover the changed
+authority boundary.
+
+Original failed generation, compilation, frontend and aggregate race checks are
+retained. The first candidate passed the required serial `make test` gate.
+Independent first result assessments then found the wizard access regression;
+the technical review also found address, prerequisite and precedence defects.
+Their original negative verdicts remain evidence. The finite corrections keep
+completed first-run history, preserve navigation during incomplete setup, route
+sign-out through the existing retry owner, normalize addresses through the shared
+host parser, preserve the explicit prepared-file prerequisite before managed
+selection, and distinguish explicit flag overrides from pending restart.
+Native root CAS approval now precedes attachment persistence. Unique private
+capture copies avoid interrupted-file retry poisoning. Effective policy approval
+is required before setup completes. Focused current race/API checks and the
+repeatable mounted Settings campaign cover these corrections. The original
+owners confirmed their corrected obligations; all original negative reports and
+future whole-Epic states remain retained. A final isolated correction applies
+saved model/effort to omitted fresh inputs on the preserved fixed-file path,
+with a direct race-checked regression. Managed selection still disables that
+fallback. CO accepts the verified member composition; no fresh whole-gate or
+technical-review pass is implied for later hashes. Prior
+T8 evidence remains applicable only to unchanged prerequisite behavior.
+The frontend build no longer enforces the old compressed-size performance
+budget, following Master's current directive. Compression, reproducible generation
+and manifest/hash verification remain intact. No performance campaign,
+personal-state/native07 action, Serve/trust change, installation, publication or
+broker operation was performed.
 
 ## E16-T4 current handoff, 2026-11-11
 

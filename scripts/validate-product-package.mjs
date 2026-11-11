@@ -9,7 +9,7 @@ const expectedScripts = {
   typecheck: "tsc -p frontend/tsconfig.json --noEmit && tsc -p frontend/tsconfig.test.json --noEmit && tsc -p api/tsconfig.json --noEmit",
   dev: "bun frontend/scripts/dev.mjs",
 };
-const expectedDependencies = ["@bufbuild/protobuf", "@connectrpc/connect", "@connectrpc/connect-web", "react", "react-dom", "@tanstack/react-query", "marked", "lowlight", "highlight.js"];
+const expectedDependencies = ["@bufbuild/protobuf", "@connectrpc/connect", "@connectrpc/connect-web", "react", "react-dom", "@tanstack/react-query", "marked", "lowlight", "highlight.js", "qrcode-generator"];
 const expectedDevDependencies = ["@types/bun", "@types/react", "@types/react-dom", "typescript"];
 
 export function validateProductPackage(manifest, versions) {

@@ -4,7 +4,7 @@ import type {Transport} from "@connectrpc/connect";
 import {renderToStaticMarkup} from "react-dom/server";
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query";
 import {ConversationItemSchema, ConversationKind, DeltaKind, Health, ListConversationResponseSchema, SafeActivitySchema, SessionMode, SessionState, SessionSummarySchema, WatchResponseSchema} from "../../api/generated/ts/gul/v2/gul_pb";
-import {ChronoStepCard, createDraftSaveMachine, groupActivitiesByTurn, NewSessionView, SessionLink, SettingsView, sortActivitiesChronologically} from "./read-app";
+import {ChronoStepCard, createDraftSaveMachine, groupActivitiesByTurn, NewSessionView, SessionLink, sortActivitiesChronologically} from "./read-app";
 import {ReadMarkdown} from "./read-markdown";
 import {readRoute} from "./read-router";
 import {reduceDelta, type StreamState} from "./read-stream";
@@ -188,7 +188,4 @@ test("turn-associated activity grouping, bounded labels, and the two-mode sessio
   expect(newHtml).not.toContain(ko.composerPlaceholder);
   expect(ko.noChangedFiles).toContain("최대 100건");
 
-  const settingsHtml = renderToStaticMarkup(<SettingsView connected={true} enterToSend={true} setEnterToSend={() => {}} />);
-  expect(settingsHtml).toContain(ko.policyTitle);
-  expect(settingsHtml).toContain(ko.enterToSendScopeNote);
 });

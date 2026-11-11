@@ -383,12 +383,22 @@ is used. E16-T3 owns the broader scripted multi-client UI gate.
 ## E16-T3 candidate fixture and native checks
 
 `make test-ui` checks the existing bundle without regenerating it, runs the
-focused operator regression, drives the checked bundle through the explicit
-stateful v2 HTTPS fixture at 390x844 and 1440x900, and runs ten active sessions
-with three independently authenticated browser contexts for five real minutes.
-The load report includes resolved Chromium version, per-client HTTP status,
-sample count, list p95 and the provider stream peak. It uses the existing
-installed Chromium; it makes no WebKit, iPhone or installation claim.
+Settings and operator regressions, and drives the checked bundle through the
+explicit stateful v2 HTTPS fixture at 390x844 and 1440x900. Master's current
+development directive suspends the old five-minute load/performance campaign;
+its historical script and evidence remain, but it is no longer a UI gate.
+The current campaign uses installed Chrome and makes no WebKit, iPhone or
+installation claim.
+
+Run `python3 -B frontend/browser/verify-settings.py` for the bounded Settings
+campaign alone. It builds the mounted product fixture in a unique physical
+`/tmp` directory and opens local HTTPS with an ephemeral certificate. It installs
+nothing and changes no trust, Serve or provider state. The checks cover S1,
+four-tap remote Workspace addition, completed-edit history, original-key recovery
+while setup is incomplete, logout failure/retry, CAS draft preservation and
+explicit discard, and narrow/wide layout. Auth, provider and native callbacks
+are typed fixtures; real Go route/provisioning checks remain separate. The
+runner closes its browser/server and removes only its own disposable artifacts.
 
 `go test -race -count=1 ./test/acceptance/v2fixture` exercises real host/core/
 SQLite/generated-client integration, typed decisions, original-key lookup,

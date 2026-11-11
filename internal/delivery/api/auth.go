@@ -23,12 +23,14 @@ const SessionCookie = "__Host-gul-session"
 const CSRFHeader = "X-Gul-CSRF"
 const BrowserHeader = "X-Gul-Request"
 const SetupHeader = "X-Gul-Setup"
+const DesktopHeader = "X-Gul-Desktop"
 
 type authRequestKey struct{}
 type authRequest struct {
-	owner *BrowserBoundary
-	token string
-	grant *auth.LocalSetupGrant
+	owner   *BrowserBoundary
+	token   string
+	grant   *auth.LocalSetupGrant
+	desktop bool
 }
 
 type requestWindow struct {
@@ -55,6 +57,7 @@ type BrowserBoundary struct {
 	Accounts       *auth.Service
 	Sessions       *auth.Sessions
 	localOrigin    string
+	desktopSecret  string
 	origins        map[string]bool
 	now            func() time.Time
 	mu             sync.Mutex
@@ -72,7 +75,7 @@ func NewBrowserBoundary(accounts *auth.Service, sessions *auth.Sessions, localOr
 	if accounts == nil || sessions == nil {
 		return nil, errors.New("authentication dependencies unavailable")
 	}
-	b := &BrowserBoundary{Accounts: accounts, Sessions: sessions, localOrigin: localOrigin, origins: make(map[string]bool), now: time.Now, loginGate: make(chan struct{}, 1)}
+	b := &BrowserBoundary{Accounts: accounts, Sessions: sessions, localOrigin: localOrigin, desktopSecret: auth.NewSecret(), origins: make(map[string]bool), now: time.Now, loginGate: make(chan struct{}, 1)}
 	for _, origin := range append([]string{localOrigin}, remoteOrigins...) {
 		u, err := url.Parse(origin)
 		if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.Opaque != "" || u.String() != origin {
@@ -139,7 +142,11 @@ func (b *BrowserBoundary) Protect(next http.Handler) http.Handler {
 			deny(accessError(connect.CodeUnauthenticated, "session unavailable"))
 			return
 		}
-		state := &authRequest{owner: b, token: token}
+		desktop := r.Header.Values(DesktopHeader)
+		trustedDesktop := origins[0] == b.localOrigin && len(desktop) == 1 &&
+			auth.ValidSecret(desktop[0]) && subtle.ConstantTimeCompare([]byte(desktop[0]), []byte(b.desktopSecret)) == 1
+		r.Header.Del(DesktopHeader)
+		state := &authRequest{owner: b, token: token, desktop: trustedDesktop}
 		ctx := context.WithValue(r.Context(), authRequestKey{}, state)
 		switch r.URL.Path {
 		case gulv1connect.AuthServiceLoginProcedure, gulv1connect.AuthServiceFirstRunSetupProcedure, gulv2connect.AuthServiceLoginProcedure, gulv2connect.AuthServiceFirstRunSetupProcedure:
@@ -212,6 +219,15 @@ func (b *BrowserBoundary) Protect(next http.Handler) http.Handler {
 func matchesCSRF(r *http.Request, token string) bool {
 	values := r.Header.Values(CSRFHeader)
 	return len(values) == 1 && subtle.ConstantTimeCompare([]byte(values[0]), []byte(auth.CSRFToken(token))) == 1
+}
+
+// GrantNativeDesktop is host-only. Only the pinned native attachment may carry
+// this memory credential; no browser RPC exposes or mints it.
+func (b *BrowserBoundary) GrantNativeDesktop() string { return b.desktopSecret }
+
+func (b *BrowserBoundary) DesktopAllowed(ctx context.Context) bool {
+	state, ok := ctx.Value(authRequestKey{}).(*authRequest)
+	return ok && state.owner == b && state.desktop
 }
 
 func (b *BrowserBoundary) Principal(ctx context.Context) (app.Principal, error) {

@@ -23,13 +23,17 @@ import (
 	"github.com/rootkernel/gul/internal/app"
 	"github.com/rootkernel/gul/internal/auth"
 	"github.com/rootkernel/gul/internal/composition"
+	settingsconfig "github.com/rootkernel/gul/internal/config"
 	"github.com/rootkernel/gul/internal/controller"
 	"github.com/rootkernel/gul/internal/delivery/api"
 	"github.com/rootkernel/gul/internal/delivery/web"
 	"github.com/rootkernel/gul/internal/gateway"
 	"github.com/rootkernel/gul/internal/logging"
+	runtimeprovider "github.com/rootkernel/gul/internal/provider"
 	"github.com/rootkernel/gul/internal/session"
+	"github.com/rootkernel/gul/internal/settings"
 	"github.com/rootkernel/gul/internal/storage"
+	"github.com/rootkernel/gul/internal/workspace"
 	"golang.org/x/sys/unix"
 )
 
@@ -51,8 +55,14 @@ type Assembly struct {
 }
 
 type Config struct {
-	DataDirectory string
-	Port          int
+	SettingsInitial   *settingsconfig.Record
+	SettingsEffective settingsconfig.Record
+	FlagOverrides     map[string]bool
+	Settings          *settings.Service
+	DirectoryPicker   workspace.Picker
+	FilePicker        settings.Picker
+	DataDirectory     string
+	Port              int
 	// Remote origins require the host's fresh background Serve proof.
 	TailnetHost    string
 	ServeInspector ServeInspector
@@ -181,11 +191,25 @@ func (h *Host) Start(ctx context.Context) (err error) {
 			h.lock = nil
 		}
 	}()
+	if h.config.SettingsInitial != nil && h.config.Settings == nil {
+		store, err := settingsconfig.Open(root, *h.config.SettingsInitial)
+		if err != nil {
+			return err
+		}
+		h.config.Settings = &settings.Service{Store: store, Effective: h.config.SettingsEffective, Explicit: h.config.FlagOverrides, Picker: h.config.FilePicker}
+	}
 	if h.config.LogDirectory != "" {
 		h.config.logger, e = logging.Open(h.config.LogDirectory)
 		if e != nil {
 			return e
 		}
+	}
+	if h.config.DirectoryPicker != nil {
+		home := h.config.ProviderHome
+		if home == "" {
+			home, _ = os.UserHomeDir()
+		}
+		h.config.DirectoryPicker = protectedDirectoryPicker{picker: h.config.DirectoryPicker, private: []string{root, filepath.Join(home, ".dolgorae"), filepath.Join(home, "Library", "Caches", "Gul", "runtime")}}
 	}
 	h.cert, e = certificate(root)
 	if e != nil {
@@ -247,6 +271,19 @@ func (h *Host) Start(ctx context.Context) (err error) {
 		provider, lifecycle = assembled.Provider, assembled.Lifecycle
 	}
 	h.gateway = assembled.gateway
+	if h.config.Settings != nil && h.gateway != nil {
+		h.config.Settings.Source = func() (runtimeprovider.PublicV2Port, string) {
+			caps := h.gateway.NegotiatedCapabilitiesV2()
+			if caps == nil {
+				return nil, ""
+			}
+			instance := caps.GetContext().GetServerInstanceId()
+			if h.gateway.Ready(context.Background()) != nil {
+				return nil, instance
+			}
+			return h.gateway.V2(), instance
+		}
+	}
 	h.runtime = assembled.runtime
 	h.production = assembled.production
 	h.Core = app.NewCore(app.Dependencies{Authorization: h.Boundary, Persistence: h.store, Provider: provider, Lifecycle: lifecycle})
@@ -259,6 +296,9 @@ func (h *Host) Start(ctx context.Context) (err error) {
 	}
 	if assembled.Features != nil {
 		features = assembled.Features(h.Core)
+	}
+	if h.config.Settings != nil {
+		features.Settings = &api.SettingsHandler{Core: h.Core, Service: h.config.Settings}
 	}
 	var routes http.Handler
 	if h.production != nil {
@@ -355,9 +395,10 @@ func (h *Host) nativeHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := struct {
-		Instance        string `json:"instance"`
-		Challenge       string `json:"challenge"`
-		SetupCredential string `json:"setupCredential,omitempty"`
+		Instance          string `json:"instance"`
+		Challenge         string `json:"challenge"`
+		SetupCredential   string `json:"setupCredential,omitempty"`
+		DesktopCredential string `json:"desktopCredential,omitempty"`
 	}{Instance: h.record.Instance, Challenge: in.Challenge}
 	if r.URL.Path == "/_gul/native-bootstrap" {
 		secret, e := h.Boundary.GrantNativeSetup(r.Context())
@@ -366,6 +407,7 @@ func (h *Host) nativeHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		out.SetupCredential = secret
+		out.DesktopCredential = h.Boundary.GrantNativeDesktop()
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(out)
@@ -463,9 +505,10 @@ func (h *Host) AdoptController(ctx context.Context, sessionID, key string) error
 // Attachment owns no core lifecycle. Closing a desktop window attached to a
 // headless host must never stop the existing owner's runtime.
 type Attachment struct {
-	Origin          string
-	CertificateDER  []byte
-	SetupCredential string
+	Origin            string
+	CertificateDER    []byte
+	SetupCredential   string
+	DesktopCredential string
 }
 
 func Attach(ctx context.Context, root string) (Attachment, error) { return attach(ctx, root, true) }
@@ -544,16 +587,17 @@ func attach(ctx context.Context, root string, bootstrap bool) (Attachment, error
 		return Attachment{}, ErrUnverifiedOwner
 	}
 	var result struct {
-		Instance        string `json:"instance"`
-		Challenge       string `json:"challenge"`
-		SetupCredential string `json:"setupCredential"`
+		Instance          string `json:"instance"`
+		Challenge         string `json:"challenge"`
+		SetupCredential   string `json:"setupCredential"`
+		DesktopCredential string `json:"desktopCredential"`
 	}
 	d = json.NewDecoder(io.LimitReader(response.Body, 4097))
 	d.DisallowUnknownFields()
-	if d.Decode(&result) != nil || d.Decode(new(any)) != io.EOF || result.Instance != rec.Instance || result.Challenge != challenge || (result.SetupCredential != "" && !auth.ValidSecret(result.SetupCredential)) {
+	if d.Decode(&result) != nil || d.Decode(new(any)) != io.EOF || result.Instance != rec.Instance || result.Challenge != challenge || (result.SetupCredential != "" && !auth.ValidSecret(result.SetupCredential)) || (bootstrap && !auth.ValidSecret(result.DesktopCredential)) || (!bootstrap && result.DesktopCredential != "") {
 		return Attachment{}, ErrUnverifiedOwner
 	}
-	return Attachment{Origin: rec.Origin, CertificateDER: append([]byte(nil), pair.Certificate[0]...), SetupCredential: result.SetupCredential}, nil
+	return Attachment{Origin: rec.Origin, CertificateDER: append([]byte(nil), pair.Certificate[0]...), SetupCredential: result.SetupCredential, DesktopCredential: result.DesktopCredential}, nil
 }
 func (h *Host) NativeView(ctx context.Context) (Attachment, error) {
 	return Attach(ctx, h.config.DataDirectory)

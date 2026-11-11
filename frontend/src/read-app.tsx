@@ -1,3 +1,4 @@
+import {SettingsPanel, useSettings} from "./settings";
 import {Fragment, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent} from "react";
 import {QueryClient, QueryClientProvider, useInfiniteQuery, useQuery, useQueryClient, type InfiniteData} from "@tanstack/react-query";
 import {ConversationKind, DeltaKind, Health, SessionMode, SessionState, AttemptStatus, SubmitRecoveryAction, type ConversationItem, type DraftAttachment, type ListConversationResponse, type SafeActivity, type SessionSummary} from "../../api/generated/ts/gul/v2/gul_pb";
@@ -236,17 +237,19 @@ export function createDraftSaveMachine(saveRpc: (req: {expectedRevision: bigint;
   };
 }
 
-export function ReadApp({clients}: {clients: ReadClients}) {
+export function ReadApp({clients, onSignOut}: {clients: ReadClients; onSignOut?: () => Promise<void>}) {
   const [queries] = useState(() => new QueryClient({defaultOptions: {queries: {retry: 0, staleTime: 30000, refetchOnWindowFocus: false}, mutations: {retry: 0}}}));
   useEffect(() => () => queries.clear(), [queries]);
-  return <QueryClientProvider client={queries}><ReadShell clients={clients} /></QueryClientProvider>;
+  return <QueryClientProvider client={queries}><ReadShell clients={clients} {...(onSignOut ? {onSignOut} : {})} /></QueryClientProvider>;
 }
 
-function ReadShell({clients}: {clients: ReadClients}) {
+function ReadShell({clients, onSignOut}: {clients: ReadClients; onSignOut?: () => Promise<void>}) {
   const query = useQueryClient();
   const [route, setRoute] = useState<ReadRoute>(() => readRoute(window.location));
   const [connected, setConnected] = useState(false);
-  const [enterToSend, setEnterToSend] = useState(true);
+  const [setupDismissed, setSetupDismissed] = useState(false);
+  const settings = useSettings(clients);
+  const enterToSend = settings.data?.defaults?.enterToSend ?? false;
   const controller = useRef<StreamController | undefined>(undefined);
   const updates = useRef(new Map<string, boolean>());
   const [updateErrors, setUpdateErrors] = useState<ReadonlySet<string>>(new Set());
@@ -297,7 +300,7 @@ function ReadShell({clients}: {clients: ReadClients}) {
   function navigate(event: MouseEvent<HTMLAnchorElement>) {
     if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const url = new URL(event.currentTarget.href); if (url.origin !== window.location.origin) return;
-    event.preventDefault(); window.history.pushState(null, "", url.pathname + url.search); setRoute(readRoute(window.location));
+    event.preventDefault(); setSetupDismissed(true); window.history.pushState(null, "", url.pathname + url.search); setRoute(readRoute(window.location));
   }
   const links = <>
     <a href="/" aria-current={route.kind === "inbox" ? "page" : undefined} onClick={navigate}>{ko.inbox}</a>
@@ -309,9 +312,9 @@ function ReadShell({clients}: {clients: ReadClients}) {
     <aside className="read-rail"><a className="read-brand" href="/" onClick={navigate}>Gul</a><nav aria-label="메뉴">{links}</nav></aside>
     <main className="read-main">
       <div className="read-connection" role="status" aria-live="polite">{connected ? ko.connected : ko.connecting}</div>
-      {route.kind === "session" ? <SessionView key={route.id} id={route.id} entry={route.entry} clients={clients} navigate={navigate} enterToSend={enterToSend} updateError={updateErrors.has(route.id)} refresh={() => void refresh(route.id)} /> :
-       route.kind === "new" ? <NewSessionView clients={clients} onCreated={id => {void query.invalidateQueries({queryKey: ["sessions"]}); window.history.pushState(null, "", `/s/${encodeURIComponent(id)}`); setRoute(readRoute(window.location));}} /> :
-       route.kind === "settings" ? <SettingsView connected={connected} enterToSend={enterToSend} setEnterToSend={setEnterToSend} /> :
+      {settings.data?.desktop && !settings.data.setupComplete && route.kind === "inbox" && !setupDismissed ? <SettingsPanel clients={clients} wizard {...(onSignOut ? {onSignOut} : {})} /> : route.kind === "session" ? <SessionView key={route.id} id={route.id} entry={route.entry} clients={clients} navigate={navigate} enterToSend={enterToSend} updateError={updateErrors.has(route.id)} refresh={() => void refresh(route.id)} /> :
+       route.kind === "new" ? <NewSessionView clients={clients} navigate={navigate} onCreated={id => {void query.invalidateQueries({queryKey: ["sessions"]}); window.history.pushState(null, "", `/s/${encodeURIComponent(id)}`); setRoute(readRoute(window.location));}} /> :
+       route.kind === "settings" ? <SettingsPanel clients={clients} wizard={Boolean(settings.data?.desktop && !settings.data.setupComplete)} {...(onSignOut ? {onSignOut} : {})} /> :
        <SessionList inbox={route.kind === "inbox"} clients={clients} navigate={navigate} />}
     </main>
     <nav className="read-bottom" aria-label="메뉴">{links}</nav>
@@ -379,33 +382,6 @@ function SessionList({inbox, clients, navigate}: {inbox: boolean; clients: ReadC
 }
 
 export {NewSessionView} from "./read-write";
-
-export function SettingsView({connected, enterToSend, setEnterToSend}: {connected: boolean; enterToSend: boolean; setEnterToSend: (value: boolean) => void}) {
-  return <section className="read-list">
-    <h1>{ko.settings}</h1>
-    <p className="read-subtitle">{ko.settingsDesc}</p>
-    <div className="read-inspector">
-      <section className="read-inspector-card">
-        <h2>{ko.policyTitle}</h2>
-        <p>{ko.policyDesc}</p>
-      </section>
-      <section className="read-inspector-card">
-        <h2>{ko.inspectorTitle}</h2>
-        <dl className="read-inspector-dl">
-          <dt>런타임 상태</dt><dd>{connected ? ko.connected : ko.connecting}</dd>
-          <dt>새 세션 기본 요청 모드</dt><dd>{modeCopy[SessionMode.CAN_EDIT]} ({ko.fullPermission})</dd>
-        </dl>
-      </section>
-      <section className="read-inspector-card">
-        <label className="read-checkbox">
-          <input type="checkbox" checked={enterToSend} onChange={event => setEnterToSend(event.target.checked)} />
-          <span>{ko.enterToSendLabel}</span>
-        </label>
-        <p>{ko.enterToSendScopeNote}</p>
-      </section>
-    </div>
-  </section>;
-}
 
 function Original({item, id, clients}: {item: ConversationItem; id: string; clients: ReadClients}) {
   const [text, setText] = useState<string | undefined>(); const [busy, setBusy] = useState(false); const [error, setError] = useState(false);

@@ -11,7 +11,9 @@ import (
 	"connectrpc.com/connect"
 	gulv1 "github.com/rootkernel/gul/api/generated/go/gul/v1"
 	"github.com/rootkernel/gul/internal/app"
+	"github.com/rootkernel/gul/internal/engine"
 	"github.com/rootkernel/gul/internal/presentation"
+	engineprovider "github.com/rootkernel/gul/internal/provider"
 	"github.com/rootkernel/gul/internal/session"
 	"github.com/rootkernel/gul/internal/storage"
 	"github.com/rootkernel/gul/internal/workspace"
@@ -162,6 +164,16 @@ func TestExecutionStateHandlerKeepsProviderIdentityPrivateAndUnavailableCountsAb
 	}
 	if _, err := store.Presentation().Binding(ctx, "owner", binding.ID); err != nil {
 		t.Fatalf("failed removal changed binding = %v", err)
+	}
+	if _, err := workspaceHandler.RemoveWorkspaceEntry(ctx, connect.NewRequest(&gulv1.RemoveWorkspaceEntryRequest{WorkspaceId: "workspace"})); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Fatalf("live binding removal was not refused: %v", err)
+	}
+	if _, err := store.Presentation().Binding(ctx, "owner", binding.ID); err != nil {
+		t.Fatal("refused removal lost binding", err)
+	}
+	// Commit a terminal fixture snapshot before the explicit local removal.
+	if err := store.Engine().Commit(ctx, "owner", binding.ID, engine.Batch{Snapshot: engineprovider.Snapshot{Lifecycle: "RUN_LIFECYCLE_CLOSED", Mode: "read_only", Closed: true, Revision: 1, At: time.Now().UTC()}, Health: "READY", EventCursor: "1"}); err != nil {
+		t.Fatal(err)
 	}
 	if _, err := workspaceHandler.RemoveWorkspaceEntry(ctx, connect.NewRequest(&gulv1.RemoveWorkspaceEntryRequest{WorkspaceId: "workspace"})); err != nil {
 		t.Fatal(err)

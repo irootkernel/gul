@@ -11,6 +11,7 @@ import (
 	"connectrpc.com/connect"
 	gulv1 "github.com/rootkernel/gul/api/generated/go/gul/v1"
 	"github.com/rootkernel/gul/api/generated/go/gul/v1/gulv1connect"
+	"github.com/rootkernel/gul/api/generated/go/gul/v2/gulv2connect"
 	"github.com/rootkernel/gul/internal/auth"
 )
 
@@ -86,6 +87,27 @@ func TestAuthSessionReadAndMutationBudgetsAndRefill(t *testing.T) {
 		t.Fatal("rejected stream leaked reservation")
 	}
 }
+func TestSettingsWorkspaceBrowseDoesNotConsumeMutationAllowance(t *testing.T) {
+	f := newAuthFixture(t, true)
+	token, _ := loginFixture(t, f, "")
+	ctx := budgetContext(t, f, token)
+	now := time.Now()
+	f.boundary.now = func() time.Time { return now }
+	for _, path := range []string{gulv2connect.WorkspaceServiceListRootsProcedure, gulv2connect.WorkspaceServiceBrowseProcedure, gulv2connect.WorkspaceServiceBrowseProcedure, gulv2connect.SettingsServiceRetryProviderProcedure} {
+		if err := f.boundary.allowProduct(ctx, path); err != nil {
+			t.Fatal("setup read refused", err)
+		}
+	}
+	for i := 0; i < 2; i++ {
+		if err := f.boundary.allowProduct(ctx, gulv2connect.WorkspaceServiceRegisterProcedure); err != nil {
+			t.Fatal("browse consumed mutation allowance", err)
+		}
+	}
+	if err := f.boundary.allowProduct(ctx, gulv2connect.WorkspaceServiceRegisterProcedure); connect.CodeOf(err) != connect.CodeResourceExhausted {
+		t.Fatal("registration bypassed mutation allowance", err)
+	}
+}
+
 func TestStreamReservationsArePerAuthSessionAndGlobal(t *testing.T) {
 	f := newAuthFixture(t, true)
 	var releases []func()

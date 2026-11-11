@@ -3,6 +3,7 @@ import {createRoot} from "react-dom/client";
 import {AttemptStatus, AttemptSubstate, CreationRecoveryAction, CreationAttemptSummarySchema, CreateSessionResponseSchema, RecoverCreationResponseSchema, SubmitRecoveryAction, SubmitAttemptSummarySchema, SubmitResponseSchema, ResolveUnknownSubmitResponseSchema, type CreationAttemptSummary, type SubmitAttemptSummary, ConversationKind, FocusResponseSchema, GetDraftResponseSchema, GetSessionResponseSchema, Health, ListConversationResponseSchema, ListSessionsResponseSchema, ReadOriginalResponseSchema, SaveDraftResponseSchema, SessionMode, SessionState, SessionSummarySchema, UpdateSessionResponseSchema, WatchResponseSchema, DeltaKind} from "../../api/generated/ts/gul/v2/gul_pb";
 import "../src/styles.css";
 import {ReadApp} from "../src/read-app";
+import {createSettingsFixture} from "./settings-fixture";
 import {operatorFixture} from "./operator-fixture";
 import {resultFixture} from "./result-fixture";
 import {DraftAttachmentSchema, type DraftAttachment} from "../../api/generated/ts/gul/v2/gul_pb";
@@ -103,7 +104,10 @@ window.addEventListener("fixture-t7-terminal", () => {
   nextKind = DeltaKind.ACTIVITY; sequence++; emit?.();
 });
 
+const settingsFixture = createSettingsFixture();
 const clients: ReadClients = {
+  settings: settingsFixture.settings,
+  workspaces: settingsFixture.workspaces,
   files: readFilesFixture,
   operator: operatorFixture,
   sessions: {

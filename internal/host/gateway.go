@@ -69,6 +69,9 @@ func (p *productionLifecycle) Routes(boundary *api.BrowserBoundary, core *app.Co
 	if p.runtime != nil {
 		features = p.runtime.Features(core)
 	}
+	if p.config.Settings != nil {
+		features.Settings = &api.SettingsHandler{Core: core, Service: p.config.Settings}
+	}
 	routes, err := api.NewAuthenticatedRoutes(boundary, features)
 	if err != nil {
 		return nil, err
@@ -123,7 +126,11 @@ func (p *productionLifecycle) assemble(ctx context.Context, done chan struct{}) 
 				r.Reads = p.reads
 				var routes http.Handler
 				if p.boundary != nil {
-					routes, err = api.NewAuthenticatedRoutes(p.boundary, r.Features(p.core))
+					features := r.Features(p.core)
+					if p.config.Settings != nil {
+						features.Settings = &api.SettingsHandler{Core: p.core, Service: p.config.Settings}
+					}
+					routes, err = api.NewAuthenticatedRoutes(p.boundary, features)
 				}
 				if err == nil {
 					err = r.Start(ctx)
@@ -170,18 +177,24 @@ func (p *productionLifecycle) buildRuntime(ctx context.Context) (*composition.Ru
 			return nil, err
 		}
 		p.gateway.SetCarrierValidator(carriers.ValidateRPC)
-		return composition.NewQualifiedV2(p.store, composition.Config{
+		cfg := composition.Config{
 			Port:             p.gateway,
 			V2Port:           g2.V2(),
 			V2Caps:           capsV2,
 			V2WriteRoot:      v2WriteRoot,
 			ProvisioningFile: provFile,
+			Picker:           p.config.DirectoryPicker,
 			Carriers:         carriers,
 			Roots:            p.config.WorkspaceRoots,
 			Policies:         p.config.Policies,
 			ReplayRoot:       replayRoot,
 			InputRoot:        inputRoot,
-		}, capsV2)
+		}
+		if p.config.Settings != nil {
+			cfg.Provisioning = p.config.Settings.SelectProvisioning
+			cfg.ApprovedPolicies = p.config.Settings.ApprovedPolicies
+		}
+		return composition.NewQualifiedV2(p.store, cfg, capsV2)
 	}
 	carriers, err := controller.New(ctx, p.store, p.config.ProviderHome, p.config.WorkspaceRoots, caps)
 	if err != nil {
@@ -192,6 +205,7 @@ func (p *productionLifecycle) buildRuntime(ctx context.Context) (*composition.Ru
 		Port:             p.gateway,
 		V2WriteRoot:      v2WriteRoot,
 		ProvisioningFile: provFile,
+		Picker:           p.config.DirectoryPicker,
 		Carriers:         carriers,
 		Roots:            p.config.WorkspaceRoots,
 		Policies:         p.config.Policies,
@@ -201,6 +215,10 @@ func (p *productionLifecycle) buildRuntime(ctx context.Context) (*composition.Ru
 	if g2 != nil {
 		cfg.V2Port = g2.V2()
 		cfg.V2Caps = g2.NegotiatedCapabilitiesV2()
+	}
+	if p.config.Settings != nil {
+		cfg.Provisioning = p.config.Settings.SelectProvisioning
+		cfg.ApprovedPolicies = p.config.Settings.ApprovedPolicies
 	}
 	return composition.NewQualified(p.store, cfg, caps)
 }

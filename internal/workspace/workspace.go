@@ -139,6 +139,17 @@ func (s *Service) RootConfigurationError() error {
 	return nil
 }
 
+func (s *Service) HasNativePicker() bool { return s != nil && s.picker != nil }
+
+// WithRoots creates a request-local view of the host-approved allowlist.
+// Existing session bindings and their provider/controller identity stay unchanged.
+func (s *Service) WithRoots(roots []string) *Service {
+	if s == nil {
+		return nil
+	}
+	return NewService(s.provider, s.repo, s.picker, roots)
+}
+
 func (s *Service) ListRegistrableRoots() []RootOption {
 	counts := make(map[string]int, len(s.roots))
 	for _, root := range s.roots {
@@ -201,6 +212,11 @@ func (s *Service) BrowseRegistrableRoot(rootID, relative string) ([]DirectoryOpt
 }
 
 func (s *Service) RegisterFromHostSelection(ctx context.Context, subjectID string) (Attachment, error) {
+	return s.RegisterApprovedHostSelection(ctx, subjectID, nil)
+}
+
+// RegisterApprovedHostSelection approves the verified canonical root before persisting an attachment.
+func (s *Service) RegisterApprovedHostSelection(ctx context.Context, subjectID string, approve func(string) error) (Attachment, error) {
 	if s.picker == nil {
 		return Attachment{}, ErrHostSelectionUnavailable
 	}
@@ -222,7 +238,7 @@ func (s *Service) RegisterFromHostSelection(ctx context.Context, subjectID strin
 		return Attachment{}, ErrSelectionUnavailable
 	}
 	defer selected.file.Close()
-	return s.register(ctx, subjectID, selected, nil)
+	return s.register(ctx, subjectID, selected, nil, approve)
 }
 
 func (s *Service) RegisterFromAllowlistPath(ctx context.Context, subjectID, rootID, relative string) (Attachment, error) {
@@ -236,13 +252,13 @@ func (s *Service) RegisterFromAllowlistPath(ctx context.Context, subjectID, root
 	defer selected.file.Close()
 	for i := range s.roots {
 		if s.roots[i].id == rootID {
-			return s.register(ctx, subjectID, selected, &s.roots[i])
+			return s.register(ctx, subjectID, selected, &s.roots[i], nil)
 		}
 	}
 	return Attachment{}, ErrSelectionUnavailable
 }
 
-func (s *Service) register(ctx context.Context, subjectID string, selected directory, root *allowedRoot) (Attachment, error) {
+func (s *Service) register(ctx context.Context, subjectID string, selected directory, root *allowedRoot, approve func(string) error) (Attachment, error) {
 	if subjectID == "" || s.provider == nil || s.repo == nil {
 		return Attachment{}, ErrSelectionUnavailable
 	}
@@ -271,6 +287,11 @@ func (s *Service) register(ctx context.Context, subjectID string, selected direc
 	device, inode, ok := fileIdentity(selectedInfo)
 	if !ok {
 		return Attachment{}, ErrIdentityMismatch
+	}
+	if approve != nil {
+		if err := approve(canonical); err != nil {
+			return Attachment{}, err
+		}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()

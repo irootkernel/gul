@@ -14,6 +14,7 @@ import (
 
 	"connectrpc.com/connect"
 	publicv2 "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v2"
+	appconfig "github.com/rootkernel/gul/internal/config"
 	"github.com/rootkernel/gul/internal/engine"
 	"github.com/rootkernel/gul/internal/provider"
 	"github.com/rootkernel/gul/internal/session"
@@ -452,13 +453,24 @@ func TestEngineCreateSessionModesProvisioningRefusalAndRecovery(t *testing.T) {
 	port.startRunFn = func(_ context.Context, _ *publicv2.StartRunRequest) (*publicv2.StartRunResponse, error) {
 		return nil, connect.NewError(connect.CodeUnavailable, errors.New("transport lost"))
 	}
-	lostRes, err := eng.CreateSession(ctx, "sub-1", engine.CreateSessionInput{
+	hostSettings, defaultErr := appconfig.Open(base, appconfig.Record{Schema: appconfig.Schema, Revision: 1, Port: 17423, Defaults: appconfig.Defaults{Model: "gpt-5", Effort: "low"}})
+	if defaultErr != nil {
+		t.Fatal(defaultErr)
+	}
+	savedDefaults, defaultErr := hostSettings.Get()
+	if defaultErr != nil {
+		t.Fatal(defaultErr)
+	}
+	defaultedIntent := engine.CreateSessionInput{
 		WorkspaceID:     "ws-local-1",
 		Name:            "Lost Create",
 		Mode:            "read_only",
 		InitialPrompt:   "Recovered initial draft do not auto-send",
 		ClientAttemptID: "create-lost-1",
-	})
+		Model:           savedDefaults.Defaults.Model,
+		Effort:          savedDefaults.Defaults.Effort,
+	}
+	lostRes, err := eng.CreateSession(ctx, "sub-1", defaultedIntent)
 	if err != nil || lostRes.Creation.State != "unknown" {
 		t.Fatalf("expected unknown creation on transport loss: %+v, err=%v", lostRes, err)
 	}
@@ -470,6 +482,26 @@ func TestEngineCreateSessionModesProvisioningRefusalAndRecovery(t *testing.T) {
 		t.Fatalf("replay file leaked carrier or workspace path")
 	}
 
+	// A settings edit while the default-filled request is unknown must not
+	// rewrite the original attempt, reselect provisioning or create a second Run.
+	if _, err := hostSettings.Update(savedDefaults.Revision, func(r *appconfig.Record) error {
+		r.Defaults.Model = "other-model"
+		r.Defaults.Effort = "high"
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	originalFile := eng.ProvisioningFile
+	selectorCalls := 0
+	eng.AttachV2(port, writeStore, eng.Workspaces, eng.Controllers, func(context.Context, string, string, string, string, string) (*publicv2.ProvisioningInput, error) {
+		selectorCalls++
+		return nil, engine.ErrSetupRequired
+	}, originalFile)
+	startCountBeforeRecovery := len(port.startRequests)
+	again, err := eng.CreateSession(ctx, "sub-1", defaultedIntent)
+	if err != nil || again.Creation.IdempotencyKey != lostRes.Creation.IdempotencyKey || again.Creation.ModelID != "gpt-5" || again.Creation.Effort != "low" || selectorCalls != 0 || len(port.startRequests) != startCountBeforeRecovery {
+		t.Fatalf("defaults changed captured creation: %+v %v", again, err)
+	}
 	port.lookupOpFn = func(_ context.Context, req *publicv2.LookupOperationRequest) (*publicv2.LookupOperationResponse, error) {
 		runID := "run-recovered-1"
 		return &publicv2.LookupOperationResponse{
@@ -508,6 +540,13 @@ func TestEngineCreateSessionModesProvisioningRefusalAndRecovery(t *testing.T) {
 	if len(port.submitRequests) != submitCountBefore {
 		t.Fatalf("RecoverCreation must NOT auto-submit initial draft; submit calls=%d", len(port.submitRequests)-submitCountBefore)
 	}
+
+	if selectorCalls != 0 || len(port.startRequests) != startCountBeforeRecovery {
+		t.Fatal("recovery reselected defaults or dispatched another creation")
+	}
+	eng.AttachV2(port, writeStore, eng.Workspaces, eng.Controllers, func(_ context.Context, workspace, root, mode, model, effort string) (*publicv2.ProvisioningInput, error) {
+		return engine.LoadProvisioningFromFile(originalFile, workspace, root, mode, model, effort)
+	}, originalFile)
 
 	// 4. Ordinary successful creation in can_edit mode with initial prompt binds session, saves draft rev 1, and auto-submits once via SubmitTurn.
 	var lastCtrlID string

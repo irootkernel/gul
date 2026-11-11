@@ -110,17 +110,26 @@ func TestWorkspaceHandlerRequiresTrustedPrincipalAndKeepsProviderIdentityPrivate
 		assertWorkspaceError(t, err, connect.CodeFailedPrecondition, test.code, gulv1.ActionClass_ACTION_CLASS_OPERATOR_REPAIR)
 	}
 	handler.Workspaces = workspace.NewService(contractprovider.ContractProvider{Port: scenario.New(time.Now())}, store.Presentation(), cancelledPicker{}, nil)
-	cancelled, err := handler.RegisterFromHostSelection(t.Context(), connect.NewRequest(&gulv1.RegisterFromHostSelectionRequest{}))
+	if _, err := handler.RegisterFromHostSelection(t.Context(), connect.NewRequest(&gulv1.RegisterFromHostSelectionRequest{})); connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Fatal("native selection accepted without desktop authority", err)
+	}
+	// Unit fixture for an authenticated native context. Real transport delivery
+	// and forged-header rejection are exercised by TestSettingsRealRoutes.
+	nativeBoundary := &BrowserBoundary{}
+	handler.Boundary = nativeBoundary
+	nativeContext := context.WithValue(t.Context(), authRequestKey{}, &authRequest{owner: nativeBoundary, desktop: true})
+
+	cancelled, err := handler.RegisterFromHostSelection(nativeContext, connect.NewRequest(&gulv1.RegisterFromHostSelectionRequest{}))
 	if err != nil || !cancelled.Msg.GetCancelled() || cancelled.Msg.GetWorkspace() != nil {
 		t.Fatalf("cancelled host selection = %+v, %v", cancelled, err)
 	}
 	handler.Workspaces = workspace.NewService(contractprovider.ContractProvider{Port: scenario.New(time.Now())}, store.Presentation(), contextCanceledPicker{}, nil)
-	_, err = handler.RegisterFromHostSelection(t.Context(), connect.NewRequest(&gulv1.RegisterFromHostSelectionRequest{}))
+	_, err = handler.RegisterFromHostSelection(nativeContext, connect.NewRequest(&gulv1.RegisterFromHostSelectionRequest{}))
 	if connect.CodeOf(err) != connect.CodeCanceled {
 		t.Fatalf("request cancellation = %v", err)
 	}
 	handler.Workspaces = workspace.NewService(contractprovider.ContractProvider{Port: scenario.New(time.Now())}, store.Presentation(), deadlinePicker{}, nil)
-	_, err = handler.RegisterFromHostSelection(t.Context(), connect.NewRequest(&gulv1.RegisterFromHostSelectionRequest{}))
+	_, err = handler.RegisterFromHostSelection(nativeContext, connect.NewRequest(&gulv1.RegisterFromHostSelectionRequest{}))
 	if connect.CodeOf(err) != connect.CodeDeadlineExceeded {
 		t.Fatalf("request deadline = %v", err)
 	}
@@ -166,7 +175,7 @@ func TestWorkspaceHandlerRequiresTrustedPrincipalAndKeepsProviderIdentityPrivate
 		t.Fatal("missing root blocked available host", roots, err)
 	}
 	handler.Workspaces = workspace.NewService(contractprovider.ContractProvider{Port: scenario.New(time.Now())}, store.Presentation(), nil, nil)
-	_, err = handler.RegisterFromHostSelection(t.Context(), connect.NewRequest(&gulv1.RegisterFromHostSelectionRequest{}))
+	_, err = handler.RegisterFromHostSelection(nativeContext, connect.NewRequest(&gulv1.RegisterFromHostSelectionRequest{}))
 	assertWorkspaceError(t, err, connect.CodeUnavailable, gulv1.ErrorCode_ERROR_CODE_WORKSPACE_SELECTION_UNAVAILABLE, gulv1.ActionClass_ACTION_CLASS_OPERATOR_REPAIR)
 	if err := store.Close(); err != nil {
 		t.Fatal(err)

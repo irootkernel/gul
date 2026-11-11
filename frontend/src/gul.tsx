@@ -6,7 +6,7 @@ import {AuthenticatedApp} from "./auth-app";
 import type {AuthClient} from "./auth-client";
 import {createBrowserAuth} from "./auth-client";
 import {createOperatorClients} from "./operator-clients";
-import {consumeNativeBootstrap} from "./native-bootstrap";
+import {consumeNativeBootstrap, consumeNativeDesktopCredential} from "./native-bootstrap";
 export {createBrowserAuth} from "./auth-client";
 import "./styles.css";
 import {ReadApp} from "./read-app";
@@ -41,8 +41,10 @@ export function mountAuthenticated(root: HTMLElement | null, auth: AuthClient, c
 
 export function startBrowser(root: HTMLElement | null) {
   try {
-    const auth = createBrowserAuth(consumeNativeBootstrap());
-    applicationRoot(root).render(<StrictMode><AuthenticatedApp client={auth} locale="ko"><ReadApp clients={createReadClients(auth.transport)} /></AuthenticatedApp></StrictMode>);
+    const setup = consumeNativeBootstrap();
+    const auth = createBrowserAuth(setup, consumeNativeDesktopCredential());
+    const clients = createReadClients(auth.transport);
+    applicationRoot(root).render(<StrictMode><AuthenticatedApp client={auth} locale="ko" logoutInContent>{signOut => <ReadApp clients={clients} onSignOut={signOut} />}</AuthenticatedApp></StrictMode>);
   } catch {
     mountFoundation(root);
   }

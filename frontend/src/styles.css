@@ -162,3 +162,14 @@ body {
 .read-app .file-pane__warning { color: var(--read-text); background: var(--read-elevated); border-color: var(--read-attention); }
 .read-app .file-change { color: var(--read-text); }
 .read-app .file-diff__line--equal { color: var(--read-text); }
+
+.read-setup-auth { width: min(100% - 2rem, 30rem); margin: 2rem auto; display: grid; gap: 1rem; }
+.read-setup-auth h1 { font-size: 1.6rem; line-height: 1.3; overflow-wrap: anywhere; }
+.read-setup-auth :is(input, button) { min-height: 2.75rem; font: inherit; }
+.read-setup-auth input { min-width: 0; width: 100%; }
+.read-setup-steps { padding-inline-start: 1.5rem; line-height: 1.7; }
+.read-connection-guide { display: grid; gap: 0.75rem; margin-block: 1.25rem; }
+.read-connection-guide a { overflow-wrap: anywhere; }
+.read-connection-guide svg { display: block; max-width: 100%; height: auto; }
+.read-list .read-form-card > button { margin-block: 0.25rem; margin-inline-end: 0.5rem; }
+.read-list .read-form-card input { min-width: 0; }

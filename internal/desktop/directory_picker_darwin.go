@@ -23,7 +23,7 @@ func (WailsDirectoryPicker) PickDirectory(ctx context.Context) (string, error) {
 		return "", errors.New("host directory picker unavailable")
 	}
 	selected, err := app.Dialog.OpenFile().CanChooseFiles(false).CanChooseDirectories(true).
-		CanCreateDirectories(false).SetTitle("Select an initialized Workspace").PromptForSingleSelection()
+		CanCreateDirectories(false).SetTitle("준비된 Workspace 폴더 선택").PromptForSingleSelection()
 	if err != nil {
 		return "", errors.New("host directory selection unavailable")
 	}

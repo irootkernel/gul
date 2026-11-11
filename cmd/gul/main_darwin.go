@@ -6,11 +6,13 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"syscall"
 	"time"
 
+	appconfig "github.com/rootkernel/gul/internal/config"
 	"github.com/rootkernel/gul/internal/deployment"
 	"github.com/rootkernel/gul/internal/desktop"
 	"github.com/rootkernel/gul/internal/host"
@@ -26,7 +28,7 @@ func run(args []string) error {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	return runCommand(ctx, args, func(view host.Attachment, onClose func()) error {
-		return (desktop.WailsHost{URL: view.Origin, CertificateDER: view.CertificateDER, SetupCredential: view.SetupCredential}).RunContext(ctx, onClose)
+		return (desktop.WailsHost{URL: view.Origin, CertificateDER: view.CertificateDER, SetupCredential: view.SetupCredential, DesktopCredential: view.DesktopCredential}).RunContext(ctx, onClose)
 	})
 }
 
@@ -63,6 +65,42 @@ func runCommand(ctx context.Context, args []string, openDesktop func(host.Attach
 	if !filepath.IsAbs(*data) || filepath.Clean(*data) != *data {
 		return errors.New("Gul data directory must be absolute and clean")
 	}
+	// Validate the explicit command boundary before reading any saved private state.
+	if e := guardCandidateCommand(mode, releaseBuild, *candidate, *providerHome, *executable, *data, root, *tailnet); e != nil {
+		return e
+	}
+	if e := guardDevelopment(home, *data, *port, releaseBuild); e != nil {
+		return e
+	}
+	explicit := map[string]bool{}
+	flags.Visit(func(f *flag.Flag) { explicit[f.Name] = true })
+	initial := appconfig.Record{Schema: appconfig.Schema, Revision: 1, Port: *port, TailnetHost: *tailnet, DolgoraeExecutable: *executable, WorkspaceRoots: roots, Policies: policies, Defaults: appconfig.Defaults{EnterToSend: true}}
+	if initial.DolgoraeExecutable == "" && *candidate == "" {
+		if found, err := exec.LookPath("dolgorae"); err == nil {
+			initial.DolgoraeExecutable, _ = filepath.Abs(found)
+		}
+	}
+	settingsInitial := initial
+	if *candidate != "" {
+		settingsInitial.DolgoraeExecutable = ""
+	}
+	saved, configErr := settingsInitial, error(nil)
+	// Diagnose first verifies native ownership and preserves its unsafe-state classification.
+	if mode != "diagnose" {
+		saved, configErr = appconfig.Load(*data)
+	}
+	if errors.Is(configErr, os.ErrNotExist) {
+		saved = settingsInitial
+	} else if configErr != nil {
+		return configErr
+	}
+	effective := appconfig.Effective(saved, initial, explicit)
+	// An explicitly isolated candidate never inherits a production executable.
+	if *candidate != "" && !explicit["dolgorae-executable"] {
+		effective.DolgoraeExecutable = ""
+	}
+	*port, *tailnet, *executable = effective.Port, effective.TailnetHost, effective.DolgoraeExecutable
+	roots, policies = repeatedStrings(effective.WorkspaceRoots), repeatedStrings(effective.Policies)
 	if e := guardCandidateCommand(mode, releaseBuild, *candidate, *providerHome, *executable, *data, root, *tailnet); e != nil {
 		return e
 	}
@@ -81,7 +119,7 @@ func runCommand(ctx context.Context, args []string, openDesktop func(host.Attach
 		if e != nil {
 			return e
 		}
-		plist, e := deployment.RenderLaunchdPlist(deployment.LaunchdConfig{Home: home, BinaryPath: binary, DataRoot: *data, Port: *port, TailnetHost: *tailnet, DolgoraeExecutable: *executable, WorkspaceRoots: roots, Policies: policies, LogDirectory: logDirectory, Development: !releaseBuild})
+		plist, e := deployment.RenderLaunchdPlist(deployment.LaunchdConfig{Home: home, BinaryPath: binary, DataRoot: *data, Port: *port, TailnetHost: *tailnet, DolgoraeExecutable: *executable, WorkspaceRoots: roots, Policies: policies, LogDirectory: logDirectory, Development: !releaseBuild, ExplicitFlags: explicit})
 		if e != nil {
 			return e
 		}
@@ -104,7 +142,12 @@ func runCommand(ctx context.Context, args []string, openDesktop func(host.Attach
 		fmt.Fprintln(os.Stdout, "Gul local HTTPS owner verified; remote access not selected")
 		return nil
 	}
-	h := host.New(host.Config{DataDirectory: *data, Port: *port, TailnetHost: *tailnet, DolgoraeExecutable: *executable, DevelopmentCandidate: *candidate, ProviderHome: *providerHome, WorkspaceRoots: roots, Policies: policies, ServeInspector: host.TailscaleInspector{HostPort: *tailnet}, LogDirectory: logDirectory})
+	hostConfig := host.Config{SettingsInitial: &saved, SettingsEffective: effective, FlagOverrides: explicit, DataDirectory: *data, Port: *port, TailnetHost: *tailnet, DolgoraeExecutable: *executable, DevelopmentCandidate: *candidate, ProviderHome: *providerHome, WorkspaceRoots: roots, Policies: policies, ServeInspector: host.TailscaleInspector{HostPort: *tailnet}, LogDirectory: logDirectory}
+	if mode == "desktop" {
+		hostConfig.DirectoryPicker = desktop.WailsDirectoryPicker{}
+		hostConfig.FilePicker = desktop.WailsFilePicker{}
+	}
+	h := host.New(hostConfig)
 	e = h.Start(ctx)
 	owned := e == nil
 	if e != nil && (mode == "serve" || !errors.Is(e, host.ErrAlreadyRunning)) {

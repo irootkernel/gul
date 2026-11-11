@@ -281,7 +281,14 @@ func (e *Engine) CreateSession(ctx context.Context, subject string, in CreateSes
 	if err != nil {
 		return CreateSessionResult{}, err
 	}
-	alloc, err := ctrlStore.Allocate(ctx, subject)
+	var alloc AllocatedCredential
+	if selected, ok := ctrlStore.(interface {
+		AllocateForPolicy(context.Context, string, string) (AllocatedCredential, error)
+	}); ok {
+		alloc, err = selected.AllocateForPolicy(ctx, subject, validatedProv.GetSelection().GetPolicyName())
+	} else {
+		alloc, err = ctrlStore.Allocate(ctx, subject)
+	}
 	if err != nil {
 		return CreateSessionResult{}, err
 	}

@@ -212,6 +212,8 @@ func presentationError(err error) error {
 	switch {
 	case errors.Is(err, app.ErrCoreNotRunning):
 		code, message = gulv1.ErrorCode_ERROR_CODE_SOURCE_UNAVAILABLE, "presentation service unavailable"
+	case errors.Is(err, presentation.ErrBusy):
+		code, action, connectCode, message = gulv1.ErrorCode_ERROR_CODE_RUN_STATE_CONFLICT, gulv1.ActionClass_ACTION_CLASS_ABORT, connect.CodeFailedPrecondition, "close or resolve sessions before removing the workspace"
 	case errors.Is(err, presentation.ErrInvalid):
 		code, action, connectCode, message = gulv1.ErrorCode_ERROR_CODE_INVALID_REQUEST, gulv1.ActionClass_ACTION_CLASS_FIX_REQUEST, connect.CodeInvalidArgument, "invalid presentation request"
 	case errors.Is(err, presentation.ErrNotFound):

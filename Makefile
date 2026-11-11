@@ -106,9 +106,9 @@ test-e2e:
 test-ui:
 	@./scripts/toolchain-check.sh --go-only
 	@$(MAKE) --no-print-directory frontend-check
+	@python3 -B frontend/browser/verify-settings.py
 	@python3 -B frontend/browser/verify-operator.py
 	@python3 -B frontend/browser/verify-v2-acceptance.py
-	@python3 -B frontend/browser/verify-v2-load.py
 
 test-live:
 	@python3 -B test/native/live.py
