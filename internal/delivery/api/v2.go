@@ -154,21 +154,22 @@ func creationSummaryProto(c engine.CreationAttempt) *gulv2.CreationAttemptSummar
 
 func submitSummaryProto(s engine.SubmitAttempt) *gulv2.SubmitAttemptSummary {
 	out := &gulv2.SubmitAttemptSummary{
-		AttemptId:             s.AttemptID,
-		ClientAttemptId:       s.ClientAttemptID,
-		SessionId:             s.SessionID,
-		ConsumedDraftRevision: s.ConsumedDraftRevision,
-		Status:                attemptStatusProto(s.State),
-		Substate:              attemptSubstateProto(s.Substate),
-		Locked:                s.Locked,
-		ReplayAllowed:         s.ReplayAllowed,
-		DismissAllowed:        s.DismissAllowed,
-		RefusalCode:           s.RefusalCode,
-		RefusalAction:         s.RefusalAction,
-		AcceptedTurnId:        s.AcceptedTurnID,
-		HolderRunId:           s.HolderRunID,
-		HolderProfile:         s.HolderProfile,
-		Attachments:           draftAttachmentsProto(s.Attachments),
+		AttemptId:                s.AttemptID,
+		ClientAttemptId:          s.ClientAttemptID,
+		SessionId:                s.SessionID,
+		ConsumedDraftRevision:    s.ConsumedDraftRevision,
+		Status:                   attemptStatusProto(s.State),
+		Substate:                 attemptSubstateProto(s.Substate),
+		Locked:                   s.Locked,
+		ReplayAllowed:            s.ReplayAllowed,
+		OriginalScopeUnavailable: s.OriginalScopeUnavailable,
+		DismissAllowed:           s.DismissAllowed,
+		RefusalCode:              s.RefusalCode,
+		RefusalAction:            s.RefusalAction,
+		AcceptedTurnId:           s.AcceptedTurnID,
+		HolderRunId:              s.HolderRunID,
+		HolderProfile:            s.HolderProfile,
+		Attachments:              draftAttachmentsProto(s.Attachments),
 	}
 	if !s.UpdatedAt.IsZero() {
 		out.UpdatedAt = timestamppb.New(s.UpdatedAt)

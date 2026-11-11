@@ -249,7 +249,7 @@ func checkCrossMutationLocksTx(ctx context.Context, tx *sql.Conn, subject, sessi
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT a.controller_references,COALESCE(m.target_ref,'') FROM provider_operation_attempts a
  LEFT JOIN mutation_attempt_details m USING(operation_id) WHERE a.subject_id=? AND a.operation_id<>? AND a.state IN ('pending','outcome_unknown')
-  AND a.operation_id NOT IN (`+mappedLegacySubmitOperationsSQL+`)`, subject, excludeAttemptID)
+  AND a.operation_id NOT IN (`+mappedLegacySubmitOperationsSQL+`) AND a.operation_id NOT IN (`+finishedV2ReleaseIDsSQL+`)`, subject, excludeAttemptID)
 	if err != nil {
 		return err
 	}

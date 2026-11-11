@@ -8,6 +8,121 @@
 | Last updated | 2026-11-12 |
 
 
+## E16-T10 session authority completion, 2026-11-12
+
+T10 completes M5.4/M5.6 and the session-management portion of M5.2 at
+source/fixture member scope. CO accepts the composed result under Master's
+standing delegation after the original independent rework and affected
+Task Evaluator, two Task Operators and scoped Epic Evaluator confirmations.
+T11..T16 and whole-Epic integration remain separate. The accepted plan preserves
+the historical v0.1.3 release ledger, isolated H3 and original native07 boundary.
+
+Production public-v2 admission now requires a matching published v0.1.4 release,
+descriptor/manifest identity, strict executable hash, required method subset and
+compatible protocol, credential, feature and bounds declarations. Admission is
+scoped to the current server instance. The current ledger lacks that released-v2
+identity. A different v2 image fails the strict v1 executable hash first; if
+capability admission is reached, the missing released-v2 identity produces
+release_identity_missing. Positive
+policy tests use constructed inputs and establish no publication or installed
+provider qualification.
+
+The shared session view adds Gul-local renaming, current safe writer ownership
+and guarded release. Creation mode stays stable; unverified or stale effective
+policy cannot claim verified autonomous access. Release persists one local
+attempt before its tokenless RPC, retains every post-send ambiguity and never
+uses keyed lookup, retry or replay. Fresh exact-binding observations can settle
+current release when Run authority is NONE and the Writer revision is newer.
+A generation increase is unnecessary. Foreign ACTIVE ownership is distinct from
+same-Run reacquisition and unresolved cleanup/reconciliation. A finished unknown
+release dispatch blocks another release while independent actions retain their
+own fresh provider and revision guards.
+
+The native host selects an existing file in this installation's private carrier
+root. Trusted account, UID, type, mode, schema, installation and file identity
+checks precede side-effect-free VerifyController. Atomic replacement retains old
+metadata and unresolved effect references, invalidates old projections and
+persists a refresh obligation in schema 18. The engine drains old observation
+workers, serializes affected mutations and rejects old-binding commits.
+Replacement writes stay blocked through failed Profile, Interaction-detail or
+timeline reads and database reopen. Complete fresh dependent reads release only
+that replacement's refresh fence. A refusal before the CAS resumes the unchanged
+binding after both old workers stop. Original unknown effects remain unresolved;
+typed original-scope guidance suppresses checks and replay that the replacement
+Controller cannot authorize.
+
+Focused race tests cover concurrent duplicate release, response loss, unchanged
+generation after release, foreign ownership, same-Run reacquisition, blocked/
+releasing states, dispatch guards and crash reservation. Composition tests close
+and reopen real SQLite for each dependent-read failure, preserve original
+release references across adoption and reject stale read commits. Native-route
+tests separately cover signed-in session/CSRF and desktop credential authority.
+The local Chrome campaign passed at narrow and wide widths for rename, native
+selection presentation, one lost-response release, read-only outcome checking,
+foreign ownership, stable mode, stale policy and remote native-action exclusion.
+The native picker/provider are typed browser fixtures; actual OS dialogs, Wails
+bootstrap, final-pair execution and physical devices are not qualified here.
+
+Original failures remain retained: the first schema change violated the closed
+schema verifier and became append-only tables; migration downgrade/inventory
+fixtures and the old credential-deletion assertion were corrected. An initial
+test used the wrong generated Profile type, and another omitted required history
+status. Browser checks first used an incorrect confirmation label, then exposed
+a real brief release-button re-enable window after response loss; the local
+unknown state now disables it immediately. A later check raced automatic
+ownership refresh and was corrected to await the observed holder. These records
+do not claim an aggregate pass for failed runs. Required serial and current UI
+gates, independent assessments and exact acceptance follow this candidate.
+
+C1 restores the approved boundaries after the first independent rework. A started
+engine test holds both an active watch and history read until cancellation,
+checks that replacement waits for both, and verifies that observation resumes
+after pre-CAS refusal. A competing Submit then uses fresh guards. Real SQLite
+tests preserve an unknown Submit's original replay bytes, key, credential and
+newer draft through adoption; old Submit and Interaction recovery expose typed
+original-scope-unavailable results without new-authority dispatch. Same-file
+retry completes the existing refresh binding; file replacement during
+VerifyController and an untrusted native account are refused.
+
+Focused race tests also cover distinct release request IDs, non-newer revisions,
+concurrent settlement and fresh guarded Submit, Interaction and Close while
+release remains unknown. An actual Engine.Start recovers a crash reservation
+without dispatching either its original or a new request key. Authenticated API
+tests cover the positive release route and opaque holder reference. Constructed
+admission accepts the non-admission reader/writer flag being false, while the
+durable authority, selected method and lane guards remain required.
+
+The C1 full web campaign passed with functional and gesture assertions only.
+The session-controls campaign separately passed neutral picker cancellation,
+rename focus/Escape restoration, old-scope writer guidance and a positive fresh
+access control before stale/unverified checks. Original failed runs remain
+failed, including incomplete new test fixtures corrected before their passing
+runs.
+
+The C1 canonical serial gate passed. A subsequent static review found that the
+new whole pending-list stamp comparison also blocked Stop when output advanced
+between sequential reads. The failure was reproduced before correction. C2
+retains exact pending-stamp checks only for quiescent writer release and restores
+the existing revision-guarded general operator behavior. Its positive mixed-head
+Stop and negative stale-release cases pass. Six additional engine/storage cases
+confirm that unfinished-v2 and legacy release records still block Submit,
+Interaction and Close before provider dispatch. A Go adoption test confirms
+typed old-release scope; repeated settlement preserves its original receipt.
+
+C2 also preserves read-only checking for a separate current request while an
+old-scope release remains unknown, clarifies the old-Submit message and links
+the empty-name hint. Current affected Go races/API/native checks, frontend
+unit/types/drift checks and the mounted narrow/wide session-controls campaign
+passed. The canonical C1 make test and full make test-ui results are reused for
+unaffected obligations; no fresh whole C2 gate is claimed. The original stamp
+reviewer and the same technical main/code child confirmed C2. Both original
+technical rework reports and every failed run remain unchanged. Explicit optional
+advice adds no outstanding assigned work.
+
+Completion includes synchronized lifecycle/M5 records and delegated exact
+member acceptance. T11 is next; the whole Epic, final runtime pair, actual
+Wails/dialog/provider qualification and later release gates remain pending.
+
 ## E16-T9 settings and first-run completion, 2026-11-12
 
 T9 completes M5.1/M5.3/M5.5 and the Settings portion of M5.2 in source/fixture

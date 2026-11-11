@@ -39,6 +39,8 @@ type MutationAttempt struct {
 	OutcomeRef                string
 	WriterRevisionBefore      uint64
 	WriterGenerationBefore    uint64
+	WriterRunRevisionBefore   uint64
+	WriterDispatchFinished    bool
 	InterruptTurnID           string
 	InterruptRevisionBefore   uint64
 	InterruptHeadBefore       string

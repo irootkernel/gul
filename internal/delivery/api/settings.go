@@ -20,11 +20,12 @@ import (
 )
 
 type SettingsHandler struct {
-	Core       *app.Core
-	Service    *settings.Service
-	Workspaces *workspace.Service
-	Boundary   *BrowserBoundary
-	Principal  PrincipalResolver
+	Core              *app.Core
+	Service           *settings.Service
+	Workspaces        *workspace.Service
+	Boundary          *BrowserBoundary
+	Principal         PrincipalResolver
+	ControllerAdopter func(context.Context, string, string) error
 }
 
 var _ gulv2connect.SettingsServiceHandler = (*SettingsHandler)(nil)
@@ -95,7 +96,7 @@ func (h *SettingsHandler) snapshot(ctx context.Context) (*pb.SettingsSnapshot, e
 		health.Code = pb.SettingsHealthCode_SETTINGS_HEALTH_CODE_RESTART_REQUIRED
 	case effective.DolgoraeExecutable != "" && executableMissing(effective.DolgoraeExecutable):
 		health.Code = pb.SettingsHealthCode_SETTINGS_HEALTH_CODE_PROVIDER_MISSING
-	case status.Health == "incompatible":
+	case status.Health == "incompatible" || status.Health == "release_identity_missing":
 		health.Code = pb.SettingsHealthCode_SETTINGS_HEALTH_CODE_INCOMPATIBLE
 	case status.ChannelReady && profileErr == nil && !stale && defaultsReady && matchingDefaults && resolved.Role != "" && resolved.Policy != "":
 		health.Code = pb.SettingsHealthCode_SETTINGS_HEALTH_CODE_READY
@@ -111,6 +112,10 @@ func (h *SettingsHandler) snapshot(ctx context.Context) (*pb.SettingsSnapshot, e
 	}
 	if out.Desktop {
 		out.NativeFilePickerAvailable = h.Service.Picker != nil
+		if h.ControllerAdopter != nil && out.NativeFilePickerAvailable && h.Service.Source != nil {
+			port, instance := h.Service.Source()
+			out.ControllerAdoptionAvailable = port != nil && instance != ""
+		}
 		out.SavedHost = hostMessage(saved)
 		out.EffectiveHost = hostMessage(effective)
 		for _, key := range []string{"port", "tailnet-host", "dolgorae-executable", "workspace-root", "policy"} {

@@ -223,6 +223,9 @@ func (g *Gateway) setFailure(err error) {
 	if errors.Is(err, ErrIdentity) || errors.Is(err, recovery.ErrIncompatible) {
 		g.status.Health = "incompatible"
 	}
+	if errors.Is(err, ErrReleaseIdentityMissing) {
+		g.status.Health = "release_identity_missing"
+	}
 	if errors.Is(err, ErrAlreadyRunning) {
 		g.status.Health = "collision"
 	}
@@ -394,6 +397,10 @@ func (g *Gateway) startChild(ctx context.Context) error {
 	var caps *publicv1.GetCapabilitiesResponse
 	err = nil
 	if errV2 == nil {
+		c.productionV2 = g.config.DevelopmentCandidate == ""
+		if c.productionV2 {
+			err = productionAdmissionV2(capsV2, contract.QualifiedRelease())
+		}
 		c.protocol, c.server = capsV2.Context.ProtocolVersion, capsV2.Context.ServerInstanceId
 	} else if connect.CodeOf(errV2) == connect.CodeUnimplemented {
 		caps, err = negotiate(readinessCtx, c)

@@ -169,8 +169,13 @@ func (e *Engine) ListSessionSubmitAttempts(ctx context.Context, subject, session
 	if err != nil {
 		return nil, nil, err
 	}
+	binding, err := e.Repo.Binding(ctx, subject, sessionID)
+	if err != nil {
+		return nil, nil, err
+	}
 	var open *SubmitAttempt
 	for i := range list {
+		markSubmitScope(&list[i], binding.ControllerBindingID)
 		e.populateSubmitSummary(&list[i])
 		if open == nil && (list[i].Locked || list[i].State == "pending" || list[i].State == "unknown" || list[i].State == "rejected" || list[i].State == "manual") {
 			v := list[i]
@@ -190,12 +195,22 @@ func (e *Engine) populateCreationSummary(c *CreationAttempt, store V2WriteStore)
 	}
 }
 
+func markSubmitScope(s *SubmitAttempt, current string) {
+	s.OriginalScopeUnavailable = s.CredentialID != "" && s.CredentialID != current && (s.Locked || s.State == "unknown" || s.State == "pending")
+}
 func (e *Engine) populateSubmitSummary(s *SubmitAttempt) {
 	s.ReplayAllowed = s.Locked && !s.RetryUsed && (s.State == "unknown" || s.Substate == "retry_same_key" || s.LookupProof == "absent" || s.LookupProof == "not_accepted_retryable") && s.Substate != "recovery_needed"
 	s.DismissAllowed = !s.Locked && s.Substate != "recovery_needed" && (s.State == "rejected" || (s.State == "manual" && s.PrincipalRef == ""))
+	if s.OriginalScopeUnavailable {
+		s.ReplayAllowed = false
+		s.DismissAllowed = false
+	}
 }
 
 func (e *Engine) SendEligible(s Summary, open *SubmitAttempt) bool {
+	if e.controllerPaused(s.SubjectID, s.ID) {
+		return false
+	}
 	if s.Health != "READY" || s.Snapshot.Closed || s.Snapshot.Closing || s.Snapshot.Active || s.Snapshot.Pending > 0 || s.Snapshot.Attention || s.ManualResolution {
 		return false
 	}
@@ -689,6 +704,9 @@ func (e *Engine) Submit(ctx context.Context, subject, sessionID string, consumed
 		}
 		return e.buildSubmitResult(ctx, subject, sessionID, existing)
 	}
+	if e.controllerPaused(subject, sessionID) {
+		return SubmitResult{}, ErrProviderBlocked
+	}
 	if consumedDraftRevision >= uint64(math.MaxInt64) {
 		return SubmitResult{}, ErrInvalid
 	}
@@ -746,6 +764,7 @@ func (e *Engine) Submit(ctx context.Context, subject, sessionID string, consumed
 	}
 	if currentSummary.Snapshot.Revision != snap.Revision || currentSummary.Snapshot.Active != snap.Active {
 		if err := e.Repo.Commit(ctx, subject, sessionID, Batch{
+			BindingID:           binding.ControllerBindingID,
 			Snapshot:            snap,
 			Health:              "READY",
 			TimelineCursor:      currentSummary.TimelineCursor,
@@ -948,8 +967,11 @@ func (e *Engine) ResolveUnknownSubmit(ctx context.Context, subject, sessionID, a
 		}
 	}
 	binding, err := e.Repo.Binding(ctx, subject, sessionID)
-	if err != nil || binding.RunID != attempt.RunID || binding.ControllerBindingID != attempt.CredentialID {
+	if err != nil || binding.RunID != attempt.RunID {
 		return SubmitResult{}, ErrConflict
+	}
+	if binding.ControllerBindingID != attempt.CredentialID {
+		return e.buildSubmitResult(ctx, subject, sessionID, attempt)
 	}
 	ws, err := wsReval.Revalidate(ctx, subject, binding.WorkspaceID)
 	if err != nil || ws.ProviderID != attempt.ProviderWorkspaceID {
@@ -1101,6 +1123,11 @@ func (e *Engine) ResolveUnknownSubmit(ctx context.Context, subject, sessionID, a
 }
 
 func (e *Engine) buildSubmitResult(ctx context.Context, subject, sessionID string, attempt SubmitAttempt) (SubmitResult, error) {
+	binding, err := e.Repo.Binding(ctx, subject, sessionID)
+	if err != nil {
+		return SubmitResult{}, err
+	}
+	markSubmitScope(&attempt, binding.ControllerBindingID)
 	e.populateSubmitSummary(&attempt)
 	d, err := e.GetDraft(ctx, subject, sessionID)
 	if err != nil {

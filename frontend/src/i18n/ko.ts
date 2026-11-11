@@ -36,10 +36,11 @@ export const deltaCopy = {
 export function isWritableAccess(access: string): boolean {
   return access === "writer_verified" || access === "write";
 }
-export function hasVerifiedAutonomousAccess(s: Pick<SessionSummary, "mode" | "effectiveAccess" | "pendingApprovals">): boolean {
-  return s.mode === SessionMode.CAN_EDIT && isWritableAccess(s.effectiveAccess) && s.pendingApprovals === 0;
+export function hasVerifiedAutonomousAccess(s: Pick<SessionSummary, "mode" | "effectiveAccess" | "pendingApprovals"> & Partial<Pick<SessionSummary, "health" | "freshness">>): boolean {
+  return s.mode === SessionMode.CAN_EDIT && s.effectiveAccess === "write" && s.pendingApprovals === 0 && s.health === Health.READY && (s.freshness === "streaming" || s.freshness === "polling");
 }
-export function formatObservedAccess(access: string): string {
+export function formatObservedAccess(access: string, freshness?: string): string {
+  if (freshness !== undefined && freshness !== "streaming" && freshness !== "polling") return "실효 권한: 현재 상태 미확인";
   if (access === "write") return "실효 권한: 쓰기 확인됨";
   if (access === "writer_verified") return "실효 권한: 쓰기 권한 활성 (정책 미확인)";
   if (access === "writer_read_only") return "실효 정책: 읽기 전용 (정책 검증됨, 쓰기 담당 활성)";
@@ -71,6 +72,7 @@ export const ko = {
   diffIncomplete: "완전한 텍스트를 읽을 수 없어 diff와 줄 수를 표시하지 않습니다.",
   diffNoNewline: "줄 끝 개행 없음", diffAdded: "추가", diffRemoved: "삭제",
   diffMore: "다음 줄 보기", diffRows: "줄 표시", rawRevisions: "리비전 원문 미리보기",
+  originalScopeUnavailable: "이전 Controller에 묶인 미확정 요청입니다. 현재 Controller로 확인하거나 재전송할 수 없습니다. 이 Mac의 외부 관리 절차에서 원래 권한과 요청 상태를 확인해 주세요. 기록은 그대로 보존합니다.",
   operatorStop: "작업 중단", operatorClose: "세션 닫기", operatorConfirm: "확인 후 요청",
   operatorStopAndClose: "작업을 중단하고 세션 닫기",
   operatorCloseConsentHint: "켜면 종료 확인창이 열립니다. 확인 후 요청을 눌러야 작업을 중단하고 세션을 닫습니다.",
@@ -125,7 +127,7 @@ export const ko = {
   enterToSendScopeNote: "이 입력 설정은 현재 열려 있는 화면에서 즉시 적용됩니다.",
   reconcileOperation: "호스트에서 원래 작업의 상태 조정이 필요합니다.", reconcileRun: "호스트에서 세션의 상태 조정이 필요합니다.",
   recoverRun: "호스트에서 세션 복구가 필요합니다.", restoreState: "호스트에서 저장 상태 복원이 필요합니다.", resumeMaintenance: "호스트에서 중단된 유지보수를 계속해야 합니다.",
-  writerHolder: "현재 쓰기 점유자", initialInputUnavailable: "세션 생성은 확인됐지만 보존된 첫 지시사항을 불러올 수 없습니다. 필요한 내용을 새 초안에 직접 입력해 주세요.",
+  writerHolder: "요청 당시 쓰기 점유자", initialInputUnavailable: "세션 생성은 확인됐지만 보존된 첫 지시사항을 불러올 수 없습니다. 필요한 내용을 새 초안에 직접 입력해 주세요.",
   sendAction: "전송", sending: "요청을 보내는 중…", requestAccepted: "요청이 수락됐습니다. 실행 결과는 대화에서 확인해 주세요.",
   requestRejected: "요청이 거부됐습니다. 초안은 유지됩니다.", outcomeUnknown: "요청 결과를 아직 확인하지 못했습니다. 기존 요청의 결과를 확인해 주세요.",
   recoveryNeeded: "런타임 복구가 필요합니다. 호스트에서 복구한 뒤 기존 요청의 결과를 확인해 주세요.",
@@ -135,7 +137,7 @@ export const ko = {
   writeConflict: "초안이나 세션 상태가 변경됐습니다. 최신 상태를 확인해 주세요.", writeInvalid: "요청을 처리하지 못했습니다. 입력과 최신 상태를 확인해 주세요.",
   providerBlocked: "런타임 설정을 확인해야 합니다. 호스트에서 확인한 뒤 결과를 다시 확인해 주세요.",
   writeUnknown: "응답을 확인하지 못했습니다. 새 요청을 보내기 전에 동일 요청의 결과를 확인해 주세요.",
-  writerBusy: "이 작업 폴더의 쓰기 권한을 다른 세션에서 사용하고 있습니다.", retainedAttachments: "초안에 보존된 첨부", draftLoadingError: "초안을 불러오지 못했습니다. 전송 전에 다시 확인해 주세요.",
+  writerBusy: "요청 당시 다른 세션이 쓰기 권한을 사용 중이어서 거부됐습니다.", retainedAttachments: "초안에 보존된 첨부", draftLoadingError: "초안을 불러오지 못했습니다. 전송 전에 다시 확인해 주세요.",
   connecting: "다시 연결하는 중…", connected: "연결됨", authLoading: "로그인을 확인하는 중…", logout: "로그아웃",
   authError: "로그인을 확인할 수 없습니다", login: "Gul에 로그인", password: "비밀번호", signingIn: "로그인하는 중…",
   badPassword: "비밀번호를 확인해 주세요", rateLimit: "로그인 시도가 많습니다. 1분 후 다시 시도해 주세요.",

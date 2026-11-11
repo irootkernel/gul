@@ -261,7 +261,7 @@ func (e *Engine) observeClose(ctx context.Context, repo operatorRepository, adap
 	snapshot.CloseProgressSignature = v.ProgressSignature()
 	snapshot.At = e.now().UTC()
 	snapshot.Attention = action != "NONE"
-	batch := Batch{Snapshot: snapshot, Health: "READY", PreserveEventCursor: true}
+	batch := Batch{BindingID: b.Binding.ControllerBindingID, Snapshot: snapshot, Health: "READY", PreserveEventCursor: true}
 	// Authority commits retain the independently ingested history state. Neither
 	// history paging nor original downloads share this observation deadline.
 	if err = e.Repo.Commit(ctx, b.Binding.SubjectID, b.Binding.ID, batch); err != nil {

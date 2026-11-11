@@ -112,9 +112,18 @@ func (e *Engine) interactionFlags(a *InteractionAttempt) {
 	a.ReentryRequired = a.State == "unknown" && a.ContainsProtectedInput && a.Substate == "reentry_required"
 	// An unresolved modern identity is never dismissed by annotation.
 	a.DismissAllowed = a.State == "refused" || a.State == "resolved_elsewhere" || a.State == "accepted"
+	if a.OriginalScopeUnavailable {
+		a.RetryAllowed = false
+		a.ReentryRequired = false
+		a.DismissAllowed = false
+		a.RefusalAction = "OPERATOR_REPAIR"
+	}
 }
 
 func (e *Engine) operatorBound(ctx context.Context, subject, id string, allowClosed bool) (provider.Bound, provider.PublicV2Port, string, error) {
+	if e.controllerPaused(subject, id) {
+		return provider.Bound{}, nil, "", ErrProviderBlocked
+	}
 	if subject == "" || id == "" || len(id) > 256 {
 		return provider.Bound{}, nil, "", ErrInvalid
 	}
@@ -238,7 +247,15 @@ func (e *Engine) InteractionAttempts(ctx context.Context, subject, id string) ([
 		return nil, errNotReady
 	}
 	items, err := repo.ListSessionInteractionAttempts(ctx, subject, id)
+	if err != nil {
+		return nil, err
+	}
+	binding, err := e.Repo.Binding(ctx, subject, id)
+	if err != nil {
+		return nil, err
+	}
 	for i := range items {
+		items[i].OriginalScopeUnavailable = items[i].CredentialID != "" && items[i].CredentialID != binding.ControllerBindingID && (items[i].State == "unknown" || items[i].State == "pending")
 		e.interactionFlags(&items[i])
 	}
 	return items, err
@@ -388,6 +405,11 @@ func (e *Engine) ResolveInteraction(ctx context.Context, subject, id string, in 
 		if existing.InteractionID != in.InteractionID {
 			return ResolveInteractionResult{}, ErrConflict
 		}
+		binding, err := e.Repo.Binding(ctx, subject, id)
+		if err != nil {
+			return ResolveInteractionResult{}, err
+		}
+		existing.OriginalScopeUnavailable = existing.CredentialID != "" && existing.CredentialID != binding.ControllerBindingID && (existing.State == "unknown" || existing.State == "pending")
 		e.interactionFlags(&existing)
 		return ResolveInteractionResult{Attempt: existing}, nil
 	} else if !errors.Is(err, ErrNotFound) {
@@ -632,7 +654,12 @@ func (e *Engine) RecoverInteraction(ctx context.Context, subject, id, attemptID,
 	if err != nil {
 		return ResolveInteractionResult{}, err
 	}
-	if a.RunID != b.Binding.RunID || a.CredentialID != b.Binding.ControllerBindingID || a.ControllerID != b.Carrier.ControllerID || a.ControllerGen != b.Carrier.Generation || a.PrincipalRef != principal {
+	if a.CredentialID != b.Binding.ControllerBindingID {
+		a.OriginalScopeUnavailable = true
+		e.interactionFlags(&a)
+		return ResolveInteractionResult{Attempt: a}, nil
+	}
+	if a.RunID != b.Binding.RunID || a.ControllerID != b.Carrier.ControllerID || a.ControllerGen != b.Carrier.Generation || a.PrincipalRef != principal {
 		return ResolveInteractionResult{}, ErrConflict
 	}
 	result, err := e.reconcileInteraction(ctx, repo, p, b, a)

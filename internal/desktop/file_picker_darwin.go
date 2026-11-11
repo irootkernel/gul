@@ -24,6 +24,8 @@ func (WailsFilePicker) PickFile(ctx context.Context, kind string) (string, error
 	title := "Dolgorae 실행 파일 선택"
 	if kind == "provisioning" {
 		title = "준비된 Markdown Role·정책 캡처 선택"
+	} else if kind == "controller" {
+		title = "Gul 전용 보관함의 준비된 Controller 선택"
 	} else if kind != "executable" {
 		return "", settings.ErrUnavailable
 	}

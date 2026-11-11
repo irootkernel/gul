@@ -383,7 +383,7 @@ is used. E16-T3 owns the broader scripted multi-client UI gate.
 ## E16-T3 candidate fixture and native checks
 
 `make test-ui` checks the existing bundle without regenerating it, runs the
-Settings and operator regressions, and drives the checked bundle through the
+Settings, operator and session-management regressions, and drives the checked bundle through the
 explicit stateful v2 HTTPS fixture at 390x844 and 1440x900. Master's current
 development directive suspends the old five-minute load/performance campaign;
 its historical script and evidence remain, but it is no longer a UI gate.
@@ -399,6 +399,21 @@ while setup is incomplete, logout failure/retry, CAS draft preservation and
 explicit discard, and narrow/wide layout. Auth, provider and native callbacks
 are typed fixtures; real Go route/provisioning checks remain separate. The
 runner closes its browser/server and removes only its own disposable artifacts.
+
+Run `python3 -B frontend/browser/verify-session-management.py` for the T10
+session controls. Local Chrome checks narrow/wide rename and keyboard focus,
+neutral native-selection cancellation, one tokenless writer release after response
+loss, read-only outcome checks, foreign holder display, stable creation mode and
+stale/unverified access, with a positive fresh-authority control.
+Provider and native callbacks are constructed inputs. Real Go tests separately
+cover native credential/CSRF guards, private file validation, atomic replacement,
+retained original request material, old-authority recovery guidance, stale
+read-commit rejection and durable refresh blocking across SQLite close/reopen.
+Started-engine tests drain both watch and history workers and resume a proven
+pre-replacement refusal. Release uncertainty tests retain its original record
+while allowing independently guarded actions. This campaign checks function and
+gesture counts; it does not measure latency or impose performance thresholds. Optional `GUL_UI_EVIDENCE_DIR` retains only
+the campaign's viewport screenshots; browser/server cleanup still runs on failure.
 
 `go test -race -count=1 ./test/acceptance/v2fixture` exercises real host/core/
 SQLite/generated-client integration, typed decisions, original-key lookup,

@@ -36,6 +36,7 @@ service OperatorService {
   rpc Close(CloseRequest) returns (RunActionResponse);
   rpc RecoverRun(RecoverRunRequest) returns (RunActionResponse);
   rpc ReconcileRun(ReconcileRunRequest) returns (RunActionResponse);
+  rpc ReleaseWriter(ReleaseWriterRequest) returns (RunActionResponse);
 }
 service FileService {
   rpc StageAttachment(StageAttachmentRequest) returns (SaveDraftResponse);
@@ -114,6 +115,7 @@ service SettingsService {
   rpc RetryProvider(RetryProviderRequest) returns (SettingsHealth);
   rpc ChooseHostFile(ChooseHostFileRequest) returns (SettingsSnapshot);
   rpc CompleteSetup(CompleteSetupRequest) returns (SettingsSnapshot);
+  rpc AdoptController(AdoptControllerRequest) returns (AdoptControllerResponse);
 }
 service WorkspaceService {
   rpc List(WorkspaceServiceListRequest) returns (ListWorkspacesResponse);
@@ -124,6 +126,8 @@ service WorkspaceService {
   rpc Update(WorkspaceServiceUpdateRequest) returns (WorkspaceResponse);
   rpc Remove(WorkspaceServiceRemoveRequest) returns (RemoveWorkspaceResponse);
 }
+message AdoptControllerRequest { string session_id = 1; bool confirmed = 2; }
+message AdoptControllerResponse {}
 message SettingsServiceGetRequest {}
 message GetHealthRequest {}
 message RetryProviderRequest {}
@@ -143,6 +147,7 @@ message SettingsSnapshot {
   repeated string flag_overrides = 9; SettingsHealth health = 10;
   bool provisioning_available = 11; string connection_url = 12;
   bool native_file_picker_available = 13;
+  bool controller_adoption_available = 14;
 }
 message SettingsServiceUpdateRequest {
   uint64 expected_revision = 1;
@@ -289,6 +294,7 @@ message InteractionAttempt {
   bool retry_allowed = 5;
   bool reentry_required = 6;
   OperatorAction action = 7;
+  bool original_scope_unavailable = 8;
 }
 message ListInteractionsResponse { repeated OperatorCard cards = 1; repeated InteractionAttempt attempts = 2; }
 message GetInteractionRequest { string session_id = 1; string interaction_id = 2; }
@@ -327,6 +333,18 @@ message GetOperatorStateResponse {
   bool can_resolve = 9;
   bool outcome_unknown = 10;
   string turn_ref = 11;
+  bool can_release_writer = 12;
+  string writer_state = 13;
+  string writer_owner_ref = 14;
+  bool writer_owned = 15;
+  bool release_outcome_unknown = 16;
+  bool original_scope_unavailable = 17;
+  bool controller_refresh_pending = 18;
+}
+message ReleaseWriterRequest {
+  string session_id = 1;
+  string client_request_id = 2;
+  bool confirmed = 3;
 }
 message InterruptRequest {
   string session_id = 1;
@@ -499,6 +517,7 @@ message SubmitAttemptSummary {
   google.protobuf.Timestamp updated_at = 14;
   string holder_run_id = 15;
   string holder_profile = 16;
+  bool original_scope_unavailable = 17;
 }
 message ListSessionsRequest {
   string before_session_id = 1;

@@ -47,6 +47,15 @@ test("initial draft load cannot overwrite edits made before the response", () =>
   expect(machine.getSnapshot()).toMatchObject({text: "server input", revision: 7n, dirty: false});
 });
 
+test("old Controller scope keeps the unknown record without unusable recovery controls", () => {
+  const attempt = create(SubmitAttemptSummarySchema, {status: AttemptStatus.UNKNOWN, substate: AttemptSubstate.NONE, replayAllowed: true});
+  const render = () => renderToStaticMarkup(<SubmitRecovery attempt={attempt} busy={false} recover={() => {}} />);
+  expect(render()).toContain("<button");
+  attempt.originalScopeUnavailable = true;
+  expect(render()).not.toContain("<button");
+  expect(render()).toContain(ko.originalScopeUnavailable);
+});
+
 test("recovery controls fail closed on unknown enums and keep manual rows separate", () => {
   const props = {busy: false, recover: () => {}};
   const unknown = create(SubmitAttemptSummarySchema, {status: AttemptStatus.UNKNOWN, substate: 999 as AttemptSubstate, replayAllowed: true, dismissAllowed: true});

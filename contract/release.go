@@ -12,8 +12,11 @@ var dependencyLock []byte
 var admissionPolicy []byte
 
 type ReleaseIdentity struct {
-	Version string `json:"version"`
-	Archive struct {
+	Version                string `json:"version"`
+	ProtocolVersion        uint32 `json:"protocol_version,omitempty"`
+	DescriptorSHA256       string `json:"descriptor_sha256,omitempty"`
+	ContractManifestSHA256 string `json:"contract_manifest_sha256,omitempty"`
+	Archive                struct {
 		SHA256 string `json:"sha256"`
 	} `json:"archive"`
 	Executable struct {

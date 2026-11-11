@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"strconv"
 
 	"github.com/google/uuid"
@@ -75,6 +76,10 @@ func (r PresentationRepository) ControllerCredential(ctx context.Context, subjec
 	return r.controllerCredential(ctx, "b.subject_id=? AND b.binding_id=?", subject, binding)
 }
 func (r PresentationRepository) CredentialByKey(ctx context.Context, subject, key string) (ControllerCredential, error) {
+	current, err := r.controllerCredential(ctx, "b.subject_id=? AND b.credential_key=? AND EXISTS(SELECT 1 FROM primary_session_bindings p WHERE p.subject_id=b.subject_id AND p.controller_binding_id=b.binding_id)", subject, key)
+	if !errors.Is(err, sql.ErrNoRows) {
+		return current, err
+	}
 	return r.controllerCredential(ctx, "b.subject_id=? AND b.credential_key=?", subject, key)
 }
 func (r PresentationRepository) controllerCredential(ctx context.Context, where, subject, value string) (ControllerCredential, error) {
@@ -108,11 +113,14 @@ func validCredential(c ControllerCredential) bool {
 	return c.BindingID != "" && c.SubjectID != "" && validLogicalKey(c.CredentialKey) && c.ExpectedControllerID != "" && c.InstanceID != "" && c.Generation > 0 && c.FileIdentity.Inode > 0 && c.FileIdentity.Size > 0 && (c.Health == "healthy" || c.Health == "unknown")
 }
 func insertCredential(ctx context.Context, tx *sql.Tx, c ControllerCredential) error {
+	return insertCredentialExcept(ctx, tx, c, "")
+}
+func insertCredentialExcept(ctx context.Context, tx *sql.Tx, c ControllerCredential, previous string) error {
 	if !validCredential(c) {
 		return session.ErrCarrierUnavailable
 	}
 	var count int
-	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM controller_binding_references WHERE credential_key=? OR expected_controller_id=?`, c.CredentialKey, c.ExpectedControllerID).Scan(&count); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM controller_binding_references b WHERE (b.credential_key=? OR b.expected_controller_id=?) AND b.binding_id<>? AND NOT(?<>'' AND b.subject_id=? AND NOT EXISTS(SELECT 1 FROM primary_session_bindings p WHERE p.controller_binding_id=b.binding_id) AND b.expected_controller_id=(SELECT expected_controller_id FROM controller_binding_references WHERE binding_id=?))`, c.CredentialKey, c.ExpectedControllerID, previous, previous, c.SubjectID, previous).Scan(&count); err != nil {
 		return err
 	}
 	if count != 0 {
@@ -140,6 +148,12 @@ func (r PresentationRepository) RegisterCredential(ctx context.Context, c Contro
 // AdoptCredential compares the exact prior binding and invalidates dependent
 // projections in the same transaction. No provider or filesystem work occurs here.
 func (r PresentationRepository) AdoptCredential(ctx context.Context, previous session.Binding, c ControllerCredential) (session.Binding, error) {
+	return r.adoptCredential(ctx, previous, c, false)
+}
+func (r PresentationRepository) AdoptCredentialV2(ctx context.Context, previous session.Binding, c ControllerCredential) (session.Binding, error) {
+	return r.adoptCredential(ctx, previous, c, true)
+}
+func (r PresentationRepository) adoptCredential(ctx context.Context, previous session.Binding, c ControllerCredential, v2 bool) (session.Binding, error) {
 	if c.SubjectID != previous.SubjectID {
 		return session.Binding{}, session.ErrCarrierUnavailable
 	}
@@ -162,10 +176,9 @@ func (r PresentationRepository) AdoptCredential(ctx context.Context, previous se
 	if shared != 0 {
 		return session.Binding{}, session.ErrBindingConflict
 	}
-	if _, err = tx.ExecContext(ctx, `DELETE FROM controller_binding_references WHERE subject_id=? AND binding_id=?`, previous.SubjectID, previous.ControllerBindingID); err != nil {
-		return session.Binding{}, err
-	}
-	if err = insertCredential(ctx, tx, c); err != nil {
+	// Previous references remain available to their original unresolved effects.
+	// Only this verified replacement may share its prior key/Controller identity.
+	if err = insertCredentialExcept(ctx, tx, c, previous.ControllerBindingID); err != nil {
 		return session.Binding{}, err
 	}
 	if _, err = tx.ExecContext(ctx, `UPDATE primary_session_bindings SET controller_binding_id=? WHERE subject_id=? AND session_id=?`, c.BindingID, previous.SubjectID, previous.ID); err != nil {
@@ -175,6 +188,17 @@ func (r PresentationRepository) AdoptCredential(ctx context.Context, previous se
 		return session.Binding{}, err
 	}
 	if _, err = tx.ExecContext(ctx, `INSERT INTO observation_refreshes(subject_id,session_id,refresh_mask) VALUES(?,?,?) ON CONFLICT(subject_id,session_id) DO UPDATE SET refresh_mask=refresh_mask|excluded.refresh_mask`, previous.SubjectID, previous.ID, uint16(observation.AllAggregates|observation.Session|observation.Artifacts)); err != nil {
+		return session.Binding{}, err
+	}
+	if v2 {
+		if _, err = tx.ExecContext(ctx, `INSERT INTO controller_adoption_refresh(subject_id,session_id,binding_id,pending) VALUES(?,?,?,1) ON CONFLICT(subject_id,session_id) DO UPDATE SET binding_id=excluded.binding_id,pending=1`, previous.SubjectID, previous.ID, c.BindingID); err != nil {
+			return session.Binding{}, err
+		}
+	}
+	if _, err = tx.ExecContext(ctx, `UPDATE engine_snapshots SET health='OFFLINE' WHERE subject_id=? AND session_id=?`, previous.SubjectID, previous.ID); err != nil {
+		return session.Binding{}, err
+	}
+	if _, err = tx.ExecContext(ctx, `UPDATE session_foundation SET effective_access='unverified' WHERE subject_id=? AND session_id=?`, previous.SubjectID, previous.ID); err != nil {
 		return session.Binding{}, err
 	}
 	if err = tx.Commit(); err != nil {

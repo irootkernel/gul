@@ -193,6 +193,58 @@ that address. They do not alter Serve/trust or establish reachability. Use
 Settings sign-out to revoke the browser session. If revocation cannot be
 confirmed, use the login page's sign-out retry action.
 
+## Session management and Controller adoption
+
+Open a Direct Session's session-management panel to rename it. The name is Gul
+metadata and does not rename a provider Run. The creation choice remains visible
+when observed access or writer ownership changes. Stale observations cannot
+confirm current write access or autonomous execution.
+
+On the Mac, select a prepared Controller file through the native action when a
+qualified public-v2 connection is available. The
+file must already be inside this Gul installation's private carrier directory
+under the configured provider home. Gul does not import or copy an arbitrary
+file from a browser path. Selection requires the separate native desktop
+credential as well as the signed-in session and CSRF protection. Local validation
+checks account, installation, exact file identity, regular-file ownership and
+0600/0700 modes before side-effect-free provider verification. External reset or
+provisioning remains an operator responsibility outside Gul.
+
+Binding replacement drains old observation workers and fences mutations. Old
+credential references and uncertain operations remain bound to their original
+identity. The replacement becomes usable after fresh Run/recovery/configuration,
+Profile, Writer, Interaction summaries/details and timeline reads. A failed
+refresh remains blocked and survives a restart; selecting the same file again
+rechecks it. Restarted observation can complete the same durable refresh after
+the provider reads succeed. Adoption does not settle, retarget or resend an old
+uncertain operation. A refusal before replacement resumes the unchanged binding
+once its old workers have stopped. After replacement, failed dependent reads
+keep the durable refresh fence. Unknown requests from an older Controller show
+that their original authority is unavailable; use the external management
+procedure on this Mac to inspect that authority and request state. Gul preserves
+the records and hides recovery controls that the new Controller cannot use.
+
+Writer release is offered only for the current owned, quiescent modern writer
+with no unresolved operation or cleanup/recovery blocker. Confirmation reserves
+one local attempt before the tokenless RPC. A lost response stays unknown and
+prevents another release. Other actions remain available when their own fresh
+provider observations, revisions and retained-operation guards permit them.
+Use result checking to observe current ownership; Gul never automatically retries
+or looks up this RPC as a keyed operation. A newer Writer revision with this
+Run's authority NONE can establish current release, even without a generation
+increase. Same-Run reacquisition, RELEASING and BLOCKED_UNKNOWN remain unresolved.
+Current-state observation does not prove that the original RPC succeeded.
+
+Production public-v2 admission requires the exact published v0.1.4 executable
+hash and release-bound contract identity, plus instance-scoped required methods,
+features and compatible bounds. The current published dependency ledger remains
+v0.1.3 and cannot qualify public v2. A different v2 executable first fails the
+strict v1 executable hash check as incompatible. If runtime capability admission
+is reached without a matching released-v2 identity, its refusal is
+`release_identity_missing`. Production activation requires the separate matching
+released-identity handoff; strict executable hashing remains in force. The explicitly isolated development
+H3 and historical released-v1 path retain their existing boundaries.
+
 ## Session creation and recovery
 
 E16-T1's source implementation is complete and fixture-verified. This does not

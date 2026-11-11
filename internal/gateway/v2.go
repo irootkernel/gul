@@ -12,6 +12,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
+	contract "github.com/rootkernel/gul/contract"
 	publicv1 "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v1"
 	publicv2 "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v2"
 	"github.com/rootkernel/gul/internal/provider"
@@ -292,6 +293,9 @@ func (p v2Port) GetCapabilities(ctx context.Context, request *publicv2.GetCapabi
 	caps, err := callV2(ctx, c, "RuntimeService.GetCapabilities", request, false, 5*time.Second, c.runtimeV2.GetCapabilities)
 	if err == nil {
 		err = provider.ValidateCapabilitiesV2(caps, provider.RequiredT8MethodsV2()...)
+		if err == nil && c.productionV2 {
+			err = productionAdmissionV2(caps, contract.QualifiedRelease())
+		}
 	}
 	if err != nil {
 		if !callerCanceledRead(ctx, err) {
@@ -479,6 +483,15 @@ func (p v2Port) ReconcileRun(ctx context.Context, request *publicv2.ReconcileRun
 		return nil, err
 	}
 	return callV2(ctx, c, "RunService.ReconcileRun", request, true, 60*time.Second, c.runV2.ReconcileRun)
+}
+
+// ReleaseWriter is tokenless: callV2 sends once and never manufactures replay identity.
+func (p v2Port) ReleaseWriter(ctx context.Context, request *publicv2.ReleaseWriterRequest) (*publicv2.WriterState, error) {
+	c, err := p.g.client()
+	if err != nil {
+		return nil, err
+	}
+	return callV2(ctx, c, "WriterService.ReleaseWriter", request, true, 15*time.Second, c.writerV2.ReleaseWriter)
 }
 
 func (p v2Port) GetWorkspaceWriterStatus(ctx context.Context, request *publicv2.GetWorkspaceWriterStatusRequest) (*publicv2.GetWorkspaceWriterStatusResponse, error) {

@@ -53,6 +53,9 @@ func TestV2OperatorBoundaryRequiresOwnSessionAndCSRF(t *testing.T) {
 		if _, err := client.Interrupt(t.Context(), authHeaders(f, &v2.InterruptRequest{SessionId: "v2-session", Confirmed: true}, credentials[0], credentials[1])); err == nil {
 			t.Fatal("Stop bypassed auth/CSRF")
 		}
+		if _, err := client.ReleaseWriter(t.Context(), authHeaders(f, &v2.ReleaseWriterRequest{SessionId: "v2-session", ClientRequestId: "release", Confirmed: true}, credentials[0], credentials[1])); err == nil {
+			t.Fatal("writer release bypassed auth/CSRF")
+		}
 		if _, err := client.Close(t.Context(), authHeaders(f, &v2.CloseRequest{SessionId: "v2-session", Confirmed: true}, credentials[0], credentials[1])); err == nil {
 			t.Fatal("Close bypassed auth/CSRF")
 		}

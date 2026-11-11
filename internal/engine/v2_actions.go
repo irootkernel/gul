@@ -33,10 +33,14 @@ type RunActionResult struct {
 	OperationRef string
 }
 type OperatorState struct {
-	CanResolve, OutcomeUnknown                       bool
-	CanInterrupt, CanClose, RequiresInterruptConsent bool
-	CanRecover, CanReconcile, Closing, Attention     bool
-	Action, TurnID                                   string
+	CanResolve, OutcomeUnknown                                                bool
+	CanInterrupt, CanClose, RequiresInterruptConsent                          bool
+	CanRecover, CanReconcile, Closing, Attention                              bool
+	Action, TurnID                                                            string
+	CanReleaseWriter                                                          bool
+	WriterState, WriterOwnerRef                                               string
+	WriterOwned                                                               bool
+	ReleaseOutcomeUnknown, OriginalScopeUnavailable, ControllerRefreshPending bool
 }
 
 func stateFromOperator(v provider.OperatorView) OperatorState {
@@ -53,6 +57,11 @@ func stateFromOperator(v provider.OperatorView) OperatorState {
 	return out
 }
 func (e *Engine) OperatorState(ctx context.Context, subject, id string) (OperatorState, error) {
+	if pending, err := e.controllerRefreshPending(ctx, subject, id); err != nil {
+		return OperatorState{}, err
+	} else if pending {
+		return OperatorState{Action: "OPERATOR_REPAIR", Attention: true, ControllerRefreshPending: true}, nil
+	}
 	local, err := e.Repo.Get(ctx, subject, id)
 	if err != nil {
 		return OperatorState{}, ErrNotFound
@@ -72,6 +81,19 @@ func (e *Engine) OperatorState(ctx context.Context, subject, id string) (Operato
 		return OperatorState{}, ErrProviderBlocked
 	}
 	out := stateFromOperator(v)
+	out.CanReleaseWriter = v.ReleaseAllowed()
+	out.WriterState = v.Writer.AuthorityState
+	out.WriterOwnerRef = OperatorReference(subject, id, "writer-holder", v.Writer.OwnerRunID)
+	out.WriterOwned = v.Writer.OwnerRunID != "" && v.Writer.OwnerRunID == b.Binding.RunID
+	blockedRelease, originalScopeUnavailable, releaseErr := e.observeReleases(ctx, b, v)
+	if releaseErr != nil {
+		return OperatorState{}, releaseErr
+	}
+	out.ReleaseOutcomeUnknown = blockedRelease
+	out.OriginalScopeUnavailable = originalScopeUnavailable
+	if blockedRelease {
+		out.CanReleaseWriter = false
+	}
 	if repo, ok := e.Repo.(operatorRepository); ok {
 		blocked, err := retainedLifecycleRepair(ctx, repo, subject, id, v)
 		if err != nil {
@@ -126,6 +148,9 @@ func (e *Engine) OperatorState(ctx context.Context, subject, id string) (Operato
 			out.CanResolve = false
 			out.OutcomeUnknown = len(interrupts) > 0 || !v.Closing()
 		}
+	}
+	if !out.CanResolve || out.OutcomeUnknown || out.Action != "NONE" {
+		out.CanReleaseWriter = false
 	}
 	return out, nil
 }

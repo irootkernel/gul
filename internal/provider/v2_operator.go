@@ -11,11 +11,13 @@ import (
 // never substituted for one of these reads. History runs on its own worker and
 // budget; ordinary controls never fetch history or original artifacts.
 type OperatorView struct {
-	Run       *pb.RunProjection
-	Aggregate *pb.OrchestratedSessionProjection
-	Snapshot  Snapshot
-	Writer    WriterStatusV2
-	Cards     []Card
+	Capabilities *pb.GetCapabilitiesResponse
+	Run          *pb.RunProjection
+	Aggregate    *pb.OrchestratedSessionProjection
+	Snapshot     Snapshot
+	Writer       WriterStatusV2
+	Cards        []Card
+	PendingStamp *pb.ProjectionStamp
 }
 
 func (p *V2Adapter) OperatorView(ctx context.Context, b Bound) (OperatorView, error) {
@@ -27,6 +29,7 @@ func (p *V2Adapter) OperatorView(ctx context.Context, b Bound) (OperatorView, er
 	if err = ValidateCapabilitiesV2(caps, RequiredT2MethodsV2()...); err != nil {
 		return out, err
 	}
+	out.Capabilities = caps
 	run, err := p.Port.GetRun(ctx, &pb.GetRunRequest{Run: refV2(b)})
 	if err != nil {
 		return out, err
@@ -73,7 +76,7 @@ func (p *V2Adapter) OperatorView(ctx context.Context, b Bound) (OperatorView, er
 	if err != nil {
 		return out, err
 	}
-	out.Cards, err = p.Cards(ctx, b)
+	out.Cards, out.PendingStamp, err = p.pendingCards(ctx, b)
 	if err != nil {
 		return out, err
 	}

@@ -133,6 +133,15 @@ func (r EngineRepository) Commit(ctx context.Context, subject, id string, b engi
 	if exists != 1 {
 		return engine.ErrNotFound
 	}
+	if b.BindingID != "" {
+		var current string
+		if err := tx.QueryRowContext(ctx, `SELECT controller_binding_id FROM primary_session_bindings WHERE subject_id=? AND session_id=?`, subject, id).Scan(&current); err != nil {
+			return err
+		}
+		if current != b.BindingID {
+			return engine.ErrConflict
+		}
+	}
 	if !b.HistoryOnly {
 		// Terminal authority is monotonic. A late preterminal observation may
 		// share the same Run revision, but must not restore closing or attention.

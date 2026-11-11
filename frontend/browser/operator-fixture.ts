@@ -8,12 +8,22 @@ import type {ReadClients} from "../src/read-clients";
 const enabled = new URLSearchParams(location.search).has("operator");
 const secret = new URLSearchParams(location.search).has("secret");
 const unknown = new URLSearchParams(location.search).has("operator-unknown");
-const counters = {resolveCalls: 0, resolve: 0, interrupt: 0, close: 0, recover: 0, reenter: 0, keys: [] as string[], runKeys: [] as string[]};
+const counters = {release: 0, releaseKeys: [] as string[], resolveCalls: 0, resolve: 0, interrupt: 0, close: 0, recover: 0, reenter: 0, keys: [] as string[], runKeys: [] as string[]};
 Object.assign(window, {fixtureOperator: counters});
+const writerEnabled = new URLSearchParams(location.search).has("writer");
+let writerOwned = true;
+let writerUnknown = false;
+let originalScopeUnavailable = false;
+window.addEventListener("fixture-original-scope-unavailable", () => {originalScopeUnavailable=true;writerUnknown=true;for(const attempt of attempts){attempt.originalScopeUnavailable=true;attempt.retryAllowed=false;attempt.reentryRequired=false;}});
+let writerState = "WRITER_AUTHORITY_STATE_ACTIVE";
+window.addEventListener("fixture-writer-observed", () => {writerOwned=false;writerUnknown=false;originalScopeUnavailable=false;writerState="WRITER_AUTHORITY_STATE_NONE";});
+window.addEventListener("fixture-writer-foreign", () => {writerOwned=false;writerUnknown=false;originalScopeUnavailable=false;writerState="WRITER_AUTHORITY_STATE_ACTIVE";});
 let closing = false;
 let requiresConsent = !new URLSearchParams(location.search).has("idle-operator");
 window.addEventListener("fixture-operator-running",()=>{requiresConsent=true;turnRef="9".repeat(64);});
 let runUnknown = false;
+window.addEventListener("fixture-current-unknown",()=>{runUnknown=true;});
+window.addEventListener("fixture-current-known",()=>{runUnknown=false;});
 let external = false;
 let attention = false;
 let revision = 1n;
@@ -76,7 +86,8 @@ export const operatorFixture: ReadClients["operator"] = {
   if(q.action===InteractionRecoveryAction.REENTER){counters.reenter++;attempt.status=AttemptStatus.ACCEPTED;attempt.resolution=InteractionState.ANSWERED;attempt.reentryRequired=false;card.state=InteractionState.ANSWERED;card.supported=false;}
   return create(ResolveInteractionResponseSchema,{card:clone(OperatorCardSchema,card),attempt:clone(InteractionAttemptSchema,attempt)});
  },
- async getOperatorState(){return create(GetOperatorStateResponseSchema,{turnRef,outcomeUnknown:runUnknown,canInterrupt:enabled&&!closing&&!external&&!runUnknown,canClose:enabled&&!closing&&!external&&!runUnknown,canResolve:enabled&&!closing&&!external&&!runUnknown,requiresInterruptConsent:requiresConsent,closing,attention,action:external?OperatorAction.EXTERNAL_REPAIR:OperatorAction.NONE});},
+ async getOperatorState(){return create(GetOperatorStateResponseSchema,{canReleaseWriter:writerEnabled&&writerOwned&&!writerUnknown&&!closing&&!external,writerState:writerEnabled?writerState:"",writerOwned:writerEnabled&&writerOwned,writerOwnerRef:writerEnabled&&writerState!=="WRITER_AUTHORITY_STATE_NONE"?(writerOwned?"a":"b").repeat(64):"",turnRef,outcomeUnknown:runUnknown,releaseOutcomeUnknown:writerUnknown,originalScopeUnavailable,canInterrupt:enabled&&!closing&&!external&&!runUnknown,canClose:enabled&&!closing&&!external&&!runUnknown,canResolve:enabled&&!closing&&!external&&!runUnknown,requiresInterruptConsent:requiresConsent,closing,attention,action:external?OperatorAction.EXTERNAL_REPAIR:OperatorAction.NONE});},
+ async releaseWriter(q){if(!writerEnabled||!writerOwned||writerUnknown||!q.confirmed)throw new ConnectError("release unavailable",Code.FailedPrecondition);counters.release++;counters.releaseKeys.push(q.clientRequestId??"");writerUnknown=true;throw new ConnectError("fixture lost tokenless release response",Code.Unavailable);},
  async interrupt(q){counters.interrupt++;counters.runKeys.push(q.clientRequestId??"");runUnknown=!(stopAck||stopDelay);if(stopDelay&&counters.interrupt===1)await new Promise<void>(resolve=>{finishStop=resolve;});return actionResponse(stopAck||stopDelay?RunActionStatus.REQUESTED:RunActionStatus.UNKNOWN);},
  async close(q){if(!q.confirmed||requiresConsent&&!q.interruptConsent)throw Error("missing consent");counters.close++;counters.runKeys.push(q.clientRequestId??"");if(rejectClose){rejectClose=false;return actionResponse(RunActionStatus.REJECTED);}closing=true;return actionResponse(RunActionStatus.PENDING);},
  async recoverRun(){counters.recover++;return actionResponse(RunActionStatus.UNKNOWN);},

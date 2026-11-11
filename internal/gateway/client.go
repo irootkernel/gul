@@ -56,6 +56,7 @@ type client struct {
 	instance        string
 	server          string
 	protocol        uint32
+	productionV2    bool
 	lifetime        context.Context
 	cancel          context.CancelFunc
 	reads           chan struct{}

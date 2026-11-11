@@ -298,7 +298,7 @@ func (h *Host) Start(ctx context.Context) (err error) {
 		features = assembled.Features(h.Core)
 	}
 	if h.config.Settings != nil {
-		features.Settings = &api.SettingsHandler{Core: h.Core, Service: h.config.Settings}
+		features.Settings = &api.SettingsHandler{Core: h.Core, Service: h.config.Settings, ControllerAdopter: controllerAdoption(func() *composition.Runtime { h.mu.Lock(); defer h.mu.Unlock(); return h.runtime }, h.config.FilePicker)}
 	}
 	var routes http.Handler
 	if h.production != nil {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -79,7 +80,14 @@ func TestSettingsRealRoutesNativeAuthorityRemoteRedactionAndCAS(t *testing.T) {
 	directory := &settingsDirectory{path: f.fileRoot}
 	service := &settings.Service{Store: store, Effective: initial, Picker: picker}
 	ws := workspace.NewService(settingsWorkspaceProvider{}, f.store.Presentation(), directory, initial.WorkspaceRoots)
-	routes, err := NewAuthenticatedRoutes(f.boundary, FeatureHandlers{Settings: &SettingsHandler{Core: core, Service: service}, Workspace: &WorkspaceHandler{Core: core, Workspaces: ws, Presentation: presentation.NewService(f.store.Presentation())}})
+	adoptions := 0
+	routes, err := NewAuthenticatedRoutes(f.boundary, FeatureHandlers{Settings: &SettingsHandler{Core: core, Service: service, ControllerAdopter: func(_ context.Context, subject, id string) error {
+		if subject == "" || id != "owned-session" {
+			return errors.New("invalid adoption scope")
+		}
+		adoptions++
+		return nil
+	}}, Workspace: &WorkspaceHandler{Core: core, Workspaces: ws, Presentation: presentation.NewService(f.store.Presentation())}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,6 +148,7 @@ func TestSettingsRealRoutesNativeAuthorityRemoteRedactionAndCAS(t *testing.T) {
 		{gulv2connect.SettingsServiceUpdateProcedure, `{"expectedRevision":"1","port":17424}`},
 		{gulv2connect.SettingsServiceChooseHostFileProcedure, `{"expectedRevision":"1","kind":"HOST_FILE_KIND_EXECUTABLE"}`},
 		{gulv2connect.SettingsServiceChooseHostFileProcedure, `{"expectedRevision":"1","kind":"HOST_FILE_KIND_PROVISIONING"}`},
+		{gulv2connect.SettingsServiceAdoptControllerProcedure, `{"sessionId":"owned-session","confirmed":true}`},
 		{gulv2connect.SettingsServiceCompleteSetupProcedure, `{"expectedRevision":"1"}`},
 		{gulv2connect.WorkspaceServiceRegisterFromNativePickerProcedure, `{"expectedRevision":"1"}`},
 	} {
@@ -151,8 +160,22 @@ func TestSettingsRealRoutesNativeAuthorityRemoteRedactionAndCAS(t *testing.T) {
 			}
 		}
 	}
-	if picker.calls != 0 || directory.calls != 0 {
-		t.Fatal("denied native operation reached picker")
+	if picker.calls != 0 || directory.calls != 0 || adoptions != 0 {
+		t.Fatal("denied native operation reached picker or adopter")
+	}
+	adopt := gulv2connect.SettingsServiceAdoptControllerProcedure
+	for _, credentials := range [][2]string{{"", csrf}, {token, ""}} {
+		if r := call(adopt, `{"sessionId":"owned-session","confirmed":true}`, "", secret, credentials[0], credentials[1]); r.Code == 200 {
+			t.Fatal("native adoption bypassed auth/CSRF")
+		}
+	}
+	for _, body := range []string{`{"sessionId":"owned-session"}`, `{"confirmed":true}`} {
+		if r := call(adopt, body, "", secret, token, csrf); r.Code == 200 {
+			t.Fatal("unconfirmed or unscoped adoption accepted")
+		}
+	}
+	if r := call(adopt, `{"sessionId":"owned-session","confirmed":true}`, "", secret, token, csrf); r.Code != 200 || adoptions != 1 {
+		t.Fatal("authenticated native adoption unavailable", r.Code, adoptions)
 	}
 	r := call(get, "{}", "", secret, token, csrf)
 	if r.Code != 200 || !bytes.Contains(r.Body.Bytes(), []byte(binary)) || bytes.Contains(r.Body.Bytes(), []byte(secret)) {

@@ -98,9 +98,12 @@ func verifyExecutable(ctx context.Context, path, digest string, cached bool) err
 	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0111 == 0 || info.Size() > 256<<20 {
 		return ErrIdentity
 	}
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	if !ok || info.Mode().Perm()&0022 != 0 || stat.Uid != 0 && stat.Uid != uint32(os.Getuid()) {
+		return ErrIdentity
+	}
 	if cached {
-		stat, ok := info.Sys().(*syscall.Stat_t)
-		if !ok || info.Mode().Perm() != 0700 || stat.Uid != uint32(os.Getuid()) || stat.Nlink != 1 {
+		if info.Mode().Perm() != 0700 || stat.Uid != uint32(os.Getuid()) || stat.Nlink != 1 {
 			return ErrIdentity
 		}
 	}

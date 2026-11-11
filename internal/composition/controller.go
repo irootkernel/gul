@@ -14,6 +14,9 @@ import (
 // input. Verification performs no provider mutation and never repairs/reset a
 // Controller; externally provisioned credentials must already authorize this Run.
 func (r *Runtime) AdoptController(ctx context.Context, subject, sessionID, key string) error {
+	if r != nil && r.config.V2Port != nil && r.config.V2Caps != nil {
+		return r.adoptControllerV2(ctx, subject, sessionID, key)
+	}
 	if r == nil || r.Controllers == nil || subject == "" || sessionID == "" {
 		return session.ErrCarrierUnavailable
 	}

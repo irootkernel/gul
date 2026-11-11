@@ -211,14 +211,17 @@ func ResolveInteractionOperationRef(principalRef, workspaceID, runID, idempotenc
 }
 
 type WriterStatusV2 struct {
-	WorkspaceID      string
-	OwnerRunID       string
-	AuthorityState   string
-	WriterGeneration uint64
-	StateRevision    uint64
-	EffectiveAccess  string
-	PolicyVerified   bool
-	Stamp            observation.Stamp
+	WorkspaceID                        string
+	OwnerRunID                         string
+	AuthorityState                     string
+	WriterGeneration                   uint64
+	StateRevision                      uint64
+	EffectiveAccess                    string
+	PolicyVerified                     bool
+	ExecutionLane                      string
+	Reconciliation                     string
+	BackgroundBlocked, RecoveryBlocked bool
+	Stamp                              observation.Stamp
 }
 
 func ValidateWriterStateV2(w *publicv2.WriterState, expectedWorkspaceID string) (WriterStatusV2, error) {
@@ -244,14 +247,18 @@ func ValidateWriterStateV2(w *publicv2.WriterState, expectedWorkspaceID string) 
 		}
 	}
 	return WriterStatusV2{
-		WorkspaceID:      w.WorkspaceId,
-		OwnerRunID:       w.GetOwnerRunId(),
-		AuthorityState:   w.AuthorityState.String(),
-		WriterGeneration: w.WriterGeneration,
-		StateRevision:    w.StateRevision,
-		EffectiveAccess:  w.EffectiveAccess.String(),
-		PolicyVerified:   w.AuthorityState == publicv2.WriterAuthorityState_WRITER_AUTHORITY_STATE_ACTIVE && w.PolicyVerification == publicv2.PolicyVerification_POLICY_VERIFICATION_VERIFIED,
-		Stamp:            stamp,
+		WorkspaceID:       w.WorkspaceId,
+		OwnerRunID:        w.GetOwnerRunId(),
+		AuthorityState:    w.AuthorityState.String(),
+		WriterGeneration:  w.WriterGeneration,
+		StateRevision:     w.StateRevision,
+		EffectiveAccess:   w.EffectiveAccess.String(),
+		PolicyVerified:    w.AuthorityState == publicv2.WriterAuthorityState_WRITER_AUTHORITY_STATE_ACTIVE && w.PolicyVerification == publicv2.PolicyVerification_POLICY_VERIFICATION_VERIFIED,
+		ExecutionLane:     w.ExecutionLane.String(),
+		Reconciliation:    w.ReconciliationAction.String(),
+		BackgroundBlocked: w.GetBackgroundExecutionBlocker() != "",
+		RecoveryBlocked:   w.GetRecoveryBlocker() != "",
+		Stamp:             stamp,
 	}, nil
 }
 
@@ -504,24 +511,29 @@ func (p *V2Adapter) timelinePage(ctx context.Context, b Bound, after string, dir
 }
 
 func (p *V2Adapter) Cards(ctx context.Context, b Bound) ([]Card, error) {
+	cards, _, err := p.pendingCards(ctx, b)
+	return cards, err
+}
+
+func (p *V2Adapter) pendingCards(ctx context.Context, b Bound) ([]Card, *publicv2.ProjectionStamp, error) {
 	v, err := p.Port.ListPendingInteractions(ctx, &publicv2.ListPendingInteractionsRequest{Run: refV2(b)})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if v == nil || !known(v.ProtoReflect()) || len(v.Items) > 256 {
-		return nil, ErrInvalid
+		return nil, nil, ErrInvalid
 	}
 	out := []Card{}
 	seen := map[string]bool{}
 	for _, c := range v.Items {
 		if c == nil || c.RunId != b.Binding.RunID || c.InteractionId == "" || len(c.InteractionId) > 256 ||
 			seen[c.InteractionId] || c.Kind == 0 || c.Status != publicv2.InteractionStatus_INTERACTION_STATUS_PENDING {
-			return nil, ErrInvalid
+			return nil, nil, ErrInvalid
 		}
 		seen[c.InteractionId] = true
 		out = append(out, Card{ID: c.InteractionId, Kind: c.Kind.String(), Protected: c.ContainsProtectedInput})
 	}
-	return out, nil
+	return out, v.Stamp, nil
 }
 
 func (p *V2Adapter) Aggregate(ctx context.Context, b Bound) (bool, uint32, error) {

@@ -108,6 +108,9 @@ const (
 	// OperatorServiceReconcileRunProcedure is the fully-qualified name of the OperatorService's
 	// ReconcileRun RPC.
 	OperatorServiceReconcileRunProcedure = "/gul.v2.OperatorService/ReconcileRun"
+	// OperatorServiceReleaseWriterProcedure is the fully-qualified name of the OperatorService's
+	// ReleaseWriter RPC.
+	OperatorServiceReleaseWriterProcedure = "/gul.v2.OperatorService/ReleaseWriter"
 	// FileServiceStageAttachmentProcedure is the fully-qualified name of the FileService's
 	// StageAttachment RPC.
 	FileServiceStageAttachmentProcedure = "/gul.v2.FileService/StageAttachment"
@@ -158,6 +161,9 @@ const (
 	// SettingsServiceCompleteSetupProcedure is the fully-qualified name of the SettingsService's
 	// CompleteSetup RPC.
 	SettingsServiceCompleteSetupProcedure = "/gul.v2.SettingsService/CompleteSetup"
+	// SettingsServiceAdoptControllerProcedure is the fully-qualified name of the SettingsService's
+	// AdoptController RPC.
+	SettingsServiceAdoptControllerProcedure = "/gul.v2.SettingsService/AdoptController"
 	// WorkspaceServiceListProcedure is the fully-qualified name of the WorkspaceService's List RPC.
 	WorkspaceServiceListProcedure = "/gul.v2.WorkspaceService/List"
 	// WorkspaceServiceListRootsProcedure is the fully-qualified name of the WorkspaceService's
@@ -614,6 +620,7 @@ type OperatorServiceClient interface {
 	Close(context.Context, *connect.Request[v2.CloseRequest]) (*connect.Response[v2.RunActionResponse], error)
 	RecoverRun(context.Context, *connect.Request[v2.RecoverRunRequest]) (*connect.Response[v2.RunActionResponse], error)
 	ReconcileRun(context.Context, *connect.Request[v2.ReconcileRunRequest]) (*connect.Response[v2.RunActionResponse], error)
+	ReleaseWriter(context.Context, *connect.Request[v2.ReleaseWriterRequest]) (*connect.Response[v2.RunActionResponse], error)
 }
 
 // NewOperatorServiceClient constructs a client for the gul.v2.OperatorService service. By default,
@@ -681,6 +688,12 @@ func NewOperatorServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(operatorServiceMethods.ByName("ReconcileRun")),
 			connect.WithClientOptions(opts...),
 		),
+		releaseWriter: connect.NewClient[v2.ReleaseWriterRequest, v2.RunActionResponse](
+			httpClient,
+			baseURL+OperatorServiceReleaseWriterProcedure,
+			connect.WithSchema(operatorServiceMethods.ByName("ReleaseWriter")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -695,6 +708,7 @@ type operatorServiceClient struct {
 	close              *connect.Client[v2.CloseRequest, v2.RunActionResponse]
 	recoverRun         *connect.Client[v2.RecoverRunRequest, v2.RunActionResponse]
 	reconcileRun       *connect.Client[v2.ReconcileRunRequest, v2.RunActionResponse]
+	releaseWriter      *connect.Client[v2.ReleaseWriterRequest, v2.RunActionResponse]
 }
 
 // ListInteractions calls gul.v2.OperatorService.ListInteractions.
@@ -742,6 +756,11 @@ func (c *operatorServiceClient) ReconcileRun(ctx context.Context, req *connect.R
 	return c.reconcileRun.CallUnary(ctx, req)
 }
 
+// ReleaseWriter calls gul.v2.OperatorService.ReleaseWriter.
+func (c *operatorServiceClient) ReleaseWriter(ctx context.Context, req *connect.Request[v2.ReleaseWriterRequest]) (*connect.Response[v2.RunActionResponse], error) {
+	return c.releaseWriter.CallUnary(ctx, req)
+}
+
 // OperatorServiceHandler is an implementation of the gul.v2.OperatorService service.
 type OperatorServiceHandler interface {
 	ListInteractions(context.Context, *connect.Request[v2.ListInteractionsRequest]) (*connect.Response[v2.ListInteractionsResponse], error)
@@ -753,6 +772,7 @@ type OperatorServiceHandler interface {
 	Close(context.Context, *connect.Request[v2.CloseRequest]) (*connect.Response[v2.RunActionResponse], error)
 	RecoverRun(context.Context, *connect.Request[v2.RecoverRunRequest]) (*connect.Response[v2.RunActionResponse], error)
 	ReconcileRun(context.Context, *connect.Request[v2.ReconcileRunRequest]) (*connect.Response[v2.RunActionResponse], error)
+	ReleaseWriter(context.Context, *connect.Request[v2.ReleaseWriterRequest]) (*connect.Response[v2.RunActionResponse], error)
 }
 
 // NewOperatorServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -816,6 +836,12 @@ func NewOperatorServiceHandler(svc OperatorServiceHandler, opts ...connect.Handl
 		connect.WithSchema(operatorServiceMethods.ByName("ReconcileRun")),
 		connect.WithHandlerOptions(opts...),
 	)
+	operatorServiceReleaseWriterHandler := connect.NewUnaryHandler(
+		OperatorServiceReleaseWriterProcedure,
+		svc.ReleaseWriter,
+		connect.WithSchema(operatorServiceMethods.ByName("ReleaseWriter")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/gul.v2.OperatorService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case OperatorServiceListInteractionsProcedure:
@@ -836,6 +862,8 @@ func NewOperatorServiceHandler(svc OperatorServiceHandler, opts ...connect.Handl
 			operatorServiceRecoverRunHandler.ServeHTTP(w, r)
 		case OperatorServiceReconcileRunProcedure:
 			operatorServiceReconcileRunHandler.ServeHTTP(w, r)
+		case OperatorServiceReleaseWriterProcedure:
+			operatorServiceReleaseWriterHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -879,6 +907,10 @@ func (UnimplementedOperatorServiceHandler) RecoverRun(context.Context, *connect.
 
 func (UnimplementedOperatorServiceHandler) ReconcileRun(context.Context, *connect.Request[v2.ReconcileRunRequest]) (*connect.Response[v2.RunActionResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.OperatorService.ReconcileRun is not implemented"))
+}
+
+func (UnimplementedOperatorServiceHandler) ReleaseWriter(context.Context, *connect.Request[v2.ReleaseWriterRequest]) (*connect.Response[v2.RunActionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.OperatorService.ReleaseWriter is not implemented"))
 }
 
 // FileServiceClient is a client for the gul.v2.FileService service.
@@ -1308,6 +1340,7 @@ type SettingsServiceClient interface {
 	RetryProvider(context.Context, *connect.Request[v2.RetryProviderRequest]) (*connect.Response[v2.SettingsHealth], error)
 	ChooseHostFile(context.Context, *connect.Request[v2.ChooseHostFileRequest]) (*connect.Response[v2.SettingsSnapshot], error)
 	CompleteSetup(context.Context, *connect.Request[v2.CompleteSetupRequest]) (*connect.Response[v2.SettingsSnapshot], error)
+	AdoptController(context.Context, *connect.Request[v2.AdoptControllerRequest]) (*connect.Response[v2.AdoptControllerResponse], error)
 }
 
 // NewSettingsServiceClient constructs a client for the gul.v2.SettingsService service. By default,
@@ -1363,18 +1396,25 @@ func NewSettingsServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(settingsServiceMethods.ByName("CompleteSetup")),
 			connect.WithClientOptions(opts...),
 		),
+		adoptController: connect.NewClient[v2.AdoptControllerRequest, v2.AdoptControllerResponse](
+			httpClient,
+			baseURL+SettingsServiceAdoptControllerProcedure,
+			connect.WithSchema(settingsServiceMethods.ByName("AdoptController")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // settingsServiceClient implements SettingsServiceClient.
 type settingsServiceClient struct {
-	get            *connect.Client[v2.SettingsServiceGetRequest, v2.SettingsSnapshot]
-	update         *connect.Client[v2.SettingsServiceUpdateRequest, v2.SettingsSnapshot]
-	listProfiles   *connect.Client[v2.ListProfilesRequest, v2.ListProfilesResponse]
-	getHealth      *connect.Client[v2.GetHealthRequest, v2.SettingsHealth]
-	retryProvider  *connect.Client[v2.RetryProviderRequest, v2.SettingsHealth]
-	chooseHostFile *connect.Client[v2.ChooseHostFileRequest, v2.SettingsSnapshot]
-	completeSetup  *connect.Client[v2.CompleteSetupRequest, v2.SettingsSnapshot]
+	get             *connect.Client[v2.SettingsServiceGetRequest, v2.SettingsSnapshot]
+	update          *connect.Client[v2.SettingsServiceUpdateRequest, v2.SettingsSnapshot]
+	listProfiles    *connect.Client[v2.ListProfilesRequest, v2.ListProfilesResponse]
+	getHealth       *connect.Client[v2.GetHealthRequest, v2.SettingsHealth]
+	retryProvider   *connect.Client[v2.RetryProviderRequest, v2.SettingsHealth]
+	chooseHostFile  *connect.Client[v2.ChooseHostFileRequest, v2.SettingsSnapshot]
+	completeSetup   *connect.Client[v2.CompleteSetupRequest, v2.SettingsSnapshot]
+	adoptController *connect.Client[v2.AdoptControllerRequest, v2.AdoptControllerResponse]
 }
 
 // Get calls gul.v2.SettingsService.Get.
@@ -1412,6 +1452,11 @@ func (c *settingsServiceClient) CompleteSetup(ctx context.Context, req *connect.
 	return c.completeSetup.CallUnary(ctx, req)
 }
 
+// AdoptController calls gul.v2.SettingsService.AdoptController.
+func (c *settingsServiceClient) AdoptController(ctx context.Context, req *connect.Request[v2.AdoptControllerRequest]) (*connect.Response[v2.AdoptControllerResponse], error) {
+	return c.adoptController.CallUnary(ctx, req)
+}
+
 // SettingsServiceHandler is an implementation of the gul.v2.SettingsService service.
 type SettingsServiceHandler interface {
 	Get(context.Context, *connect.Request[v2.SettingsServiceGetRequest]) (*connect.Response[v2.SettingsSnapshot], error)
@@ -1421,6 +1466,7 @@ type SettingsServiceHandler interface {
 	RetryProvider(context.Context, *connect.Request[v2.RetryProviderRequest]) (*connect.Response[v2.SettingsHealth], error)
 	ChooseHostFile(context.Context, *connect.Request[v2.ChooseHostFileRequest]) (*connect.Response[v2.SettingsSnapshot], error)
 	CompleteSetup(context.Context, *connect.Request[v2.CompleteSetupRequest]) (*connect.Response[v2.SettingsSnapshot], error)
+	AdoptController(context.Context, *connect.Request[v2.AdoptControllerRequest]) (*connect.Response[v2.AdoptControllerResponse], error)
 }
 
 // NewSettingsServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -1472,6 +1518,12 @@ func NewSettingsServiceHandler(svc SettingsServiceHandler, opts ...connect.Handl
 		connect.WithSchema(settingsServiceMethods.ByName("CompleteSetup")),
 		connect.WithHandlerOptions(opts...),
 	)
+	settingsServiceAdoptControllerHandler := connect.NewUnaryHandler(
+		SettingsServiceAdoptControllerProcedure,
+		svc.AdoptController,
+		connect.WithSchema(settingsServiceMethods.ByName("AdoptController")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/gul.v2.SettingsService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case SettingsServiceGetProcedure:
@@ -1488,6 +1540,8 @@ func NewSettingsServiceHandler(svc SettingsServiceHandler, opts ...connect.Handl
 			settingsServiceChooseHostFileHandler.ServeHTTP(w, r)
 		case SettingsServiceCompleteSetupProcedure:
 			settingsServiceCompleteSetupHandler.ServeHTTP(w, r)
+		case SettingsServiceAdoptControllerProcedure:
+			settingsServiceAdoptControllerHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -1523,6 +1577,10 @@ func (UnimplementedSettingsServiceHandler) ChooseHostFile(context.Context, *conn
 
 func (UnimplementedSettingsServiceHandler) CompleteSetup(context.Context, *connect.Request[v2.CompleteSetupRequest]) (*connect.Response[v2.SettingsSnapshot], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.SettingsService.CompleteSetup is not implemented"))
+}
+
+func (UnimplementedSettingsServiceHandler) AdoptController(context.Context, *connect.Request[v2.AdoptControllerRequest]) (*connect.Response[v2.AdoptControllerResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.SettingsService.AdoptController is not implemented"))
 }
 
 // WorkspaceServiceClient is a client for the gul.v2.WorkspaceService service.

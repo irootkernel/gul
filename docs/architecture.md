@@ -2199,8 +2199,36 @@ Enter-to-send remains shared, with the initial command default set to true.
 Bare Tailnet names normalize to the shared host endpoint contract on save.
 Explicit flags appear as overrides, rather than unresolved restart requests;
 launchd rendering preserves only flags the operator actually supplied.
-M5.4 production admission, adoption, Gul-local UpdateSession and guarded writer release remain E16-T10;
-these source/fixture behaviors do not establish final-pair or native qualification.
+T10 adds Gul-local session renaming and tokenless writer release.
+Release eligibility uses current modern Run/aggregate/Writer observations and
+retained operation guards, separately from the stable creation choice. One
+durable local attempt precedes the RPC. Unknown outcomes have no keyed retry;
+only fresh exact-binding Run authority NONE and a newer safe Writer projection
+can establish current release. Same-Run reacquisition remains unknown. Finished
+unknown release dispatches prevent another release while separately guarded
+Submit, Interaction and lifecycle actions remain usable.
+
+Native Controller selection accepts only a file already in this installation's
+protected carrier root. Account/installation/file validation and side-effect-free
+VerifyController precede atomic binding replacement. The sole engine drains old
+workers, fences mutations and rejects commits carrying an old binding ID.
+A proven refusal before replacement resumes the unchanged binding after drain.
+Original credentials and unresolved attempts retain their original references.
+Typed original-scope-unavailable projections preserve unknown requests and hide
+recovery actions that the replacement Controller cannot authorize.
+Schema 18 adds separate writer Run-revision context and a durable adoption
+refresh obligation. Fresh Run, Profile, Writer, Interaction details and timeline
+reads must finish before the replacement permits writes, including after restart.
+
+Production-v2 admission checks exact release/contract identity and the current
+instance's required method subset, features, credential security and bounds.
+The unchanged published ledger is v0.1.3. A different v2 image fails its strict
+executable hash first; a capability admission reached without a released-v2
+identity reports release_identity_missing. A matching released identity is
+required for production activation; constructed positive policy tests supply no
+publication proof. Strict hash checks, released-v1 admission and isolated H3
+boundaries remain. Source/fixture results do not establish final-pair or native
+qualification.
 
 ### E15-T21 contract and foundation correction
 

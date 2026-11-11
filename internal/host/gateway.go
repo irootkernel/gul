@@ -70,7 +70,7 @@ func (p *productionLifecycle) Routes(boundary *api.BrowserBoundary, core *app.Co
 		features = p.runtime.Features(core)
 	}
 	if p.config.Settings != nil {
-		features.Settings = &api.SettingsHandler{Core: core, Service: p.config.Settings}
+		features.Settings = &api.SettingsHandler{Core: core, Service: p.config.Settings, ControllerAdopter: controllerAdoption(p.currentRuntime, p.config.FilePicker)}
 	}
 	routes, err := api.NewAuthenticatedRoutes(boundary, features)
 	if err != nil {
@@ -128,7 +128,7 @@ func (p *productionLifecycle) assemble(ctx context.Context, done chan struct{}) 
 				if p.boundary != nil {
 					features := r.Features(p.core)
 					if p.config.Settings != nil {
-						features.Settings = &api.SettingsHandler{Core: p.core, Service: p.config.Settings}
+						features.Settings = &api.SettingsHandler{Core: p.core, Service: p.config.Settings, ControllerAdopter: controllerAdoption(p.currentRuntime, p.config.FilePicker)}
 					}
 					routes, err = api.NewAuthenticatedRoutes(p.boundary, features)
 				}

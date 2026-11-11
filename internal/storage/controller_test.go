@@ -45,8 +45,11 @@ func TestControllerAdoptionIsAtomicAndComparedToPriorBinding(t *testing.T) {
 	if err != nil || adopted.ControllerBindingID != candidate.BindingID {
 		t.Fatal("matching adoption failed", err)
 	}
-	if _, err = r.ControllerCredential(t.Context(), "owner", old.BindingID); err == nil {
-		t.Fatal("prior binding remains authorized")
+	if retained, err := r.ControllerCredential(t.Context(), "owner", old.BindingID); err != nil || retained != old {
+		t.Fatal("adoption dropped original credential metadata", retained, err)
+	}
+	if current, err := r.Binding(t.Context(), "owner", bound.Binding.ID); err != nil || current.ControllerBindingID != candidate.BindingID {
+		t.Fatal("session still authorizes the prior credential", current, err)
 	}
 	if mask := refreshMask(t, s, bound); mask != observation.AllAggregates|observation.Session|observation.Artifacts {
 		t.Fatal("dependent projections were not invalidated", mask)

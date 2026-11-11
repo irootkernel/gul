@@ -76,7 +76,7 @@ func (e *Engine) historyPages(ctx context.Context, a *actor, b provider.Bound) (
 						latestErr = provider.ErrInvalid
 					}
 					if latestErr == nil {
-						latestErr = e.Repo.Commit(pageCtx, a.binding.SubjectID, a.binding.ID, Batch{HistoryOnly: true, HistoryStatus: "pending", TimelineHead: page.Head, TimelineCursor: old.TimelineCursor, Items: page.Items})
+						latestErr = e.Repo.Commit(pageCtx, a.binding.SubjectID, a.binding.ID, Batch{BindingID: a.binding.ControllerBindingID, HistoryOnly: true, HistoryStatus: "pending", TimelineHead: page.Head, TimelineCursor: old.TimelineCursor, Items: page.Items})
 					}
 					if latestErr != nil {
 						cancel()
@@ -104,7 +104,7 @@ func (e *Engine) historyPages(ctx context.Context, a *actor, b provider.Bound) (
 		if page.Next == "" {
 			status = "ready"
 		}
-		err = e.Repo.Commit(pageCtx, a.binding.SubjectID, a.binding.ID, Batch{HistoryOnly: true, HistoryStatus: status, TimelineHead: page.Head, TimelineCursor: after, Items: page.Items})
+		err = e.Repo.Commit(pageCtx, a.binding.SubjectID, a.binding.ID, Batch{BindingID: a.binding.ControllerBindingID, HistoryOnly: true, HistoryStatus: status, TimelineHead: page.Head, TimelineCursor: after, Items: page.Items})
 		cancel()
 		if err != nil {
 			return false, err
@@ -119,7 +119,7 @@ func (e *Engine) historyPages(ctx context.Context, a *actor, b provider.Bound) (
 func (e *Engine) markHistoryDegraded(ctx context.Context, a *actor, old Summary) {
 	statusCtx, stop := context.WithTimeout(ctx, time.Second)
 	defer stop()
-	_ = e.Repo.Commit(statusCtx, a.binding.SubjectID, a.binding.ID, Batch{HistoryOnly: true, HistoryStatus: "degraded", TimelineCursor: old.TimelineCursor, TimelineHead: old.TimelineHead})
+	_ = e.Repo.Commit(statusCtx, a.binding.SubjectID, a.binding.ID, Batch{BindingID: a.binding.ControllerBindingID, HistoryOnly: true, HistoryStatus: "degraded", TimelineCursor: old.TimelineCursor, TimelineHead: old.TimelineHead})
 	e.Hub.Publish(a.binding.SubjectID, a.binding.ID, "conversation")
 }
 

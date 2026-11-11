@@ -104,7 +104,16 @@ window.addEventListener("fixture-t7-terminal", () => {
   nextKind = DeltaKind.ACTIVITY; sequence++; emit?.();
 });
 
-const settingsFixture = createSettingsFixture();
+const settingsFixture = createSettingsFixture({desktop: new URLSearchParams(location.search).has("t10-desktop")});
+Object.assign(window, {fixtureSettings: settingsFixture.state});
+if (new URLSearchParams(location.search).has("t10")) {
+  session.mode = SessionMode.CAN_EDIT; session.effectiveAccess = "write";
+  session.freshness = "polling"; session.state = SessionState.IDLE; session.pendingApprovals = 0;
+}
+window.addEventListener("fixture-writer-foreign", () => {if (new URLSearchParams(location.search).has("t10")) {session.effectiveAccess = "write_policy_verified"; nextKind = DeltaKind.STATE; sequence++; emit?.();}});
+window.addEventListener("fixture-t10-fresh", () => {session.freshness = "polling"; session.effectiveAccess = "write"; nextKind = DeltaKind.STATE; sequence++; emit?.();});
+window.addEventListener("fixture-t10-stale", () => {session.freshness = "stale"; nextKind = DeltaKind.STATE; sequence++; emit?.();});
+window.addEventListener("fixture-t10-unverified", () => {session.freshness = "polling"; session.effectiveAccess = "writer_verified"; nextKind = DeltaKind.STATE; sequence++; emit?.();});
 const clients: ReadClients = {
   settings: settingsFixture.settings,
   workspaces: settingsFixture.workspaces,

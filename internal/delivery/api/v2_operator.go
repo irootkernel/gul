@@ -196,7 +196,7 @@ func operatorAttempt(subject, session string, a engine.InteractionAttempt) *v2.I
 	if a.State == "resolved_elsewhere" {
 		status = v2.AttemptStatus_ATTEMPT_STATUS_ACCEPTED
 	}
-	return &v2.InteractionAttempt{AttemptId: a.AttemptID, InteractionId: localOperatorRef(subject, session, "interaction", a.InteractionID), Status: status, Resolution: interactionState(a.ResolutionReason), RetryAllowed: a.RetryAllowed, ReentryRequired: a.ReentryRequired, Action: operatorAction(a.RefusalAction)}
+	return &v2.InteractionAttempt{AttemptId: a.AttemptID, InteractionId: localOperatorRef(subject, session, "interaction", a.InteractionID), Status: status, Resolution: interactionState(a.ResolutionReason), RetryAllowed: a.RetryAllowed, ReentryRequired: a.ReentryRequired, OriginalScopeUnavailable: a.OriginalScopeUnavailable, Action: operatorAction(a.RefusalAction)}
 }
 func (h *ReadHandler) findInteraction(ctx context.Context, subject, session, ref string) (string, error) {
 	if len(ref) != 64 {
@@ -391,7 +391,7 @@ func (h *ReadHandler) GetOperatorState(ctx context.Context, q *connect.Request[v
 	if err != nil {
 		return nil, readError(err)
 	}
-	return connect.NewResponse(&v2.GetOperatorStateResponse{TurnRef: localOperatorRef(subject, q.Msg.SessionId, "turn", state.TurnID), CanResolve: state.CanResolve, OutcomeUnknown: state.OutcomeUnknown, CanInterrupt: state.CanInterrupt, CanClose: state.CanClose, RequiresInterruptConsent: state.RequiresInterruptConsent, CanRecover: state.CanRecover, CanReconcile: state.CanReconcile, Closing: state.Closing, Attention: state.Attention, Action: operatorAction(state.Action)}), nil
+	return connect.NewResponse(&v2.GetOperatorStateResponse{CanReleaseWriter: state.CanReleaseWriter, ReleaseOutcomeUnknown: state.ReleaseOutcomeUnknown, OriginalScopeUnavailable: state.OriginalScopeUnavailable, ControllerRefreshPending: state.ControllerRefreshPending, WriterState: state.WriterState, WriterOwnerRef: state.WriterOwnerRef, WriterOwned: state.WriterOwned, TurnRef: localOperatorRef(subject, q.Msg.SessionId, "turn", state.TurnID), CanResolve: state.CanResolve, OutcomeUnknown: state.OutcomeUnknown, CanInterrupt: state.CanInterrupt, CanClose: state.CanClose, RequiresInterruptConsent: state.RequiresInterruptConsent, CanRecover: state.CanRecover, CanReconcile: state.CanReconcile, Closing: state.Closing, Attention: state.Attention, Action: operatorAction(state.Action)}), nil
 }
 
 type runActionRequest interface {

@@ -159,6 +159,10 @@ func (a v2ControllerAdapter) Resolve(ctx context.Context, subject, bindingID str
 	if a.carriers == nil || a.store == nil {
 		return session.Carrier{}, "", session.ErrCarrierUnavailable
 	}
+	pending, err := a.store.Presentation().ControllerRefreshPending(ctx, bindingID)
+	if err != nil || pending {
+		return session.Carrier{}, "", session.ErrCarrierUnavailable
+	}
 	carrier, err := a.carriers.Resolve(ctx, subject, bindingID)
 	if err != nil {
 		return session.Carrier{}, "", err
@@ -212,7 +216,19 @@ func (a readAuthority) Resolve(ctx context.Context, b session.Binding) (provider
 	if err != nil {
 		return provider.Bound{}, err
 	}
-	return provider.Bound{Binding: b, Workspace: w, Carrier: c}, nil
+	bound := provider.Bound{Binding: b, Workspace: w, Carrier: c}
+	if a.runtime.config.V2Port != nil {
+		pending, err := a.runtime.store.Presentation().ControllerRefreshPending(ctx, b.ControllerBindingID)
+		if err != nil {
+			return provider.Bound{}, err
+		}
+		if pending {
+			if err := a.runtime.refreshAdoptedControllerV2(ctx, bound, ""); err != nil {
+				return provider.Bound{}, err
+			}
+		}
+	}
+	return bound, nil
 }
 
 // Retained v1 recovery consumes committed engine observations instead of

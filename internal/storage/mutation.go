@@ -24,17 +24,19 @@ type mutationQuerier interface {
 
 func readMutation(ctx context.Context, q mutationQuerier, id string) (MutationAttempt, error) {
 	var a MutationAttempt
-	var replay, writerRevision, writerGeneration, interruptTurn, interruptRevision, interruptHead sql.NullString
+	var replay, writerRevision, writerGeneration, writerRunRevision, interruptTurn, interruptRevision, interruptHead sql.NullString
+	var writerFinished sql.NullBool
 	var interruptFinished sql.NullBool
 	var refs, created, deadline string
 	err := q.QueryRowContext(ctx, `SELECT p.subject_id,p.operation_kind,p.request_sha256,p.replay_key,p.replay_available,
 p.controller_references,p.state,p.created_at,d.target_ref,d.deadline_at,d.reconciliation_route,d.outcome_ref,
-w.writer_revision_before,w.writer_generation_before,i.turn_id,i.run_revision_before,i.head_before,i.dispatch_finished
+w.writer_revision_before,w.writer_generation_before,vw.run_revision_before,w.dispatch_finished,i.turn_id,i.run_revision_before,i.head_before,i.dispatch_finished
 FROM provider_operation_attempts p JOIN mutation_attempt_details d ON d.operation_id=p.operation_id
 LEFT JOIN writer_attempt_details w ON w.operation_id=p.operation_id
+LEFT JOIN v2_writer_attempt_details vw ON vw.operation_id=p.operation_id
 LEFT JOIN interrupt_attempt_details i ON i.operation_id=p.operation_id WHERE p.operation_id=?`, id).
 		Scan(&a.SubjectID, &a.Kind, &a.RequestSHA256, &replay, &a.ReplayAvailable, &refs, &a.State, &created,
-			&a.TargetRef, &deadline, &a.ReconciliationRoute, &a.OutcomeRef, &writerRevision, &writerGeneration,
+			&a.TargetRef, &deadline, &a.ReconciliationRoute, &a.OutcomeRef, &writerRevision, &writerGeneration, &writerRunRevision, &writerFinished,
 			&interruptTurn, &interruptRevision, &interruptHead, &interruptFinished)
 	if err != nil {
 		return MutationAttempt{}, err
@@ -63,6 +65,13 @@ LEFT JOIN interrupt_attempt_details i ON i.operation_id=p.operation_id WHERE p.o
 			return MutationAttempt{}, err
 		}
 	}
+	if writerRunRevision.Valid {
+		a.WriterRunRevisionBefore, err = strconv.ParseUint(writerRunRevision.String, 10, 64)
+		if err != nil {
+			return MutationAttempt{}, err
+		}
+	}
+	a.WriterDispatchFinished = writerFinished.Bool
 	if interruptRevision.Valid {
 		a.InterruptRevisionBefore, err = strconv.ParseUint(interruptRevision.String, 10, 64)
 	}
@@ -87,7 +96,7 @@ func (r AttemptRepository) BeginMutation(ctx context.Context, candidate Mutation
 		return MutationAttempt{}, false, ErrMutationConflict
 	}
 	writerAttempt := candidate.Kind == "AcquireWriter" || candidate.Kind == "ReleaseWriter"
-	if writerAttempt && candidate.WriterRevisionBefore == 0 || !writerAttempt && (candidate.WriterRevisionBefore != 0 || candidate.WriterGenerationBefore != 0) {
+	if writerAttempt && candidate.WriterRevisionBefore == 0 || candidate.WriterDispatchFinished || !writerAttempt && (candidate.WriterRevisionBefore != 0 || candidate.WriterGenerationBefore != 0 || candidate.WriterRunRevisionBefore != 0) {
 		return MutationAttempt{}, false, ErrMutationConflict
 	}
 	interruptAttempt := candidate.Kind == "InterruptTurn"
@@ -113,6 +122,16 @@ func (r AttemptRepository) BeginMutation(ctx context.Context, candidate Mutation
 			return MutationAttempt{}, false, ErrMutationConflict
 		}
 	}
+	if candidate.WriterRunRevisionBefore != 0 {
+		if candidate.Kind != "ReleaseWriter" || len(candidate.ControllerReferences) != 1 {
+			return MutationAttempt{}, false, ErrMutationConflict
+		}
+		var count int
+		ref := candidate.ControllerReferences[0]
+		if err := conn.QueryRowContext(ctx, `SELECT COUNT(*) FROM primary_session_bindings WHERE subject_id=? AND run_id=? AND controller_binding_id=?`, candidate.SubjectID, candidate.TargetRef, ref.BindingID).Scan(&count); err != nil || count != 1 {
+			return MutationAttempt{}, false, ErrMutationConflict
+		}
+	}
 	old, err := readMutation(ctx, conn, candidate.OperationID)
 	if err == nil {
 		if old.SubjectID != candidate.SubjectID || old.Kind != candidate.Kind || old.RequestSHA256 != candidate.RequestSHA256 ||
@@ -124,7 +143,7 @@ func (r AttemptRepository) BeginMutation(ctx context.Context, candidate Mutation
 	if !errors.Is(err, sql.ErrNoRows) {
 		return MutationAttempt{}, false, err
 	}
-	rows, err := conn.QueryContext(ctx, `SELECT controller_references FROM provider_operation_attempts WHERE subject_id=? AND state IN ('pending','outcome_unknown') AND operation_id NOT IN (`+mappedLegacySubmitOperationsSQL+`)`, candidate.SubjectID)
+	rows, err := conn.QueryContext(ctx, `SELECT controller_references FROM provider_operation_attempts WHERE subject_id=? AND state IN ('pending','outcome_unknown') AND operation_id NOT IN (`+mappedLegacySubmitOperationsSQL+`) AND (? OR operation_id NOT IN (`+finishedV2ReleaseIDsSQL+`))`, candidate.SubjectID, writerAttempt)
 	if err != nil {
 		return MutationAttempt{}, false, err
 	}
@@ -223,6 +242,11 @@ VALUES (?,?,?,?,?)`, candidate.OperationID, candidate.TargetRef, timestamp(candi
 		_, err = conn.ExecContext(ctx, `INSERT INTO writer_attempt_details(operation_id,writer_revision_before,writer_generation_before)
 VALUES (?,?,?)`, candidate.OperationID, strconv.FormatUint(candidate.WriterRevisionBefore, 10), strconv.FormatUint(candidate.WriterGenerationBefore, 10))
 		if err != nil {
+			return MutationAttempt{}, false, err
+		}
+	}
+	if candidate.WriterRunRevisionBefore != 0 {
+		if _, err = conn.ExecContext(ctx, `INSERT INTO v2_writer_attempt_details(operation_id,run_revision_before) VALUES (?,?)`, candidate.OperationID, strconv.FormatUint(candidate.WriterRunRevisionBefore, 10)); err != nil {
 			return MutationAttempt{}, false, err
 		}
 	}

@@ -9,6 +9,7 @@ const expectedRecipes = {
     "@$(MAKE) --no-print-directory frontend-check",
     "@python3 -B frontend/browser/verify-settings.py",
     "@python3 -B frontend/browser/verify-operator.py",
+    "@python3 -B frontend/browser/verify-session-management.py",
     "@python3 -B frontend/browser/verify-v2-acceptance.py",
   ],
   "test-live": ["@python3 -B test/native/live.py"],

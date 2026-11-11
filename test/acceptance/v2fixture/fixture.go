@@ -15,9 +15,12 @@ import (
 	gulv1 "github.com/rootkernel/gul/api/generated/go/gul/v1"
 	"github.com/rootkernel/gul/api/generated/go/gul/v1/gulv1connect"
 	"github.com/rootkernel/gul/internal/composition"
+	gulconfig "github.com/rootkernel/gul/internal/config"
 	"github.com/rootkernel/gul/internal/controller"
 	"github.com/rootkernel/gul/internal/delivery/api"
 	"github.com/rootkernel/gul/internal/host"
+	"github.com/rootkernel/gul/internal/provider"
+	"github.com/rootkernel/gul/internal/settings"
 	"github.com/rootkernel/gul/internal/storage"
 	"github.com/rootkernel/gul/internal/workspace"
 )
@@ -63,7 +66,23 @@ func New(data, workspaceRoot, providerHome string, port int) (*Fixture, error) {
 	return &Fixture{Data: data, Workspace: workspaceRoot, Home: providerHome, port: port, Provider: NewProvider(workspaceRoot, providerHome)}, nil
 }
 func (f *Fixture) Start(ctx context.Context) error {
-	config := host.Config{DataDirectory: f.Data, Port: f.port, Assemble: func(store *storage.Store) (host.Assembly, error) {
+	executable, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	initial := gulconfig.Record{Schema: gulconfig.Schema, Revision: 1, Port: f.port,
+		DolgoraeExecutable: executable, WorkspaceRoots: []string{f.Workspace}, Policies: []string{"fixture"},
+		Defaults: gulconfig.Defaults{Profile: "fixture", Model: "fixture-model", Effort: "low", Role: "general", Policy: "fixture", EnterToSend: true}, SetupComplete: true}
+	settingsRoot := filepath.Join(f.Data, "settings")
+	if err := os.MkdirAll(settingsRoot, 0700); err != nil {
+		return err
+	}
+	store, err := gulconfig.Open(settingsRoot, initial)
+	if err != nil {
+		return err
+	}
+	service := &settings.Service{Store: store, Effective: initial, Source: func() (provider.PublicV2Port, string) { return f.Provider, "assembled-v2-fixture" }}
+	config := host.Config{Settings: service, DataDirectory: f.Data, Port: f.port, Assemble: func(store *storage.Store) (host.Assembly, error) {
 		caps := capabilities()
 		carriers, err := controller.NewV2(ctx, store, f.Home, []string{f.Workspace}, caps)
 		if err != nil {

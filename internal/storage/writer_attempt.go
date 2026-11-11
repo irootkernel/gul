@@ -166,6 +166,15 @@ func (r WriterAttemptRepository) FinishWriter(ctx context.Context, id, outcome s
 	if err != nil || a.Kind != "AcquireWriter" && a.Kind != "ReleaseWriter" {
 		return errors.Join(err, ErrMutationConflict)
 	}
+	if a.WriterRunRevisionBefore != 0 && outcome != "" {
+		if len(a.ControllerReferences) != 1 {
+			return ErrMutationConflict
+		}
+		var count int
+		if err := conn.QueryRowContext(ctx, `SELECT COUNT(*) FROM primary_session_bindings WHERE subject_id=? AND run_id=? AND controller_binding_id=?`, a.SubjectID, a.TargetRef, a.ControllerReferences[0].BindingID).Scan(&count); err != nil || count != 1 {
+			return ErrMutationConflict
+		}
+	}
 	state := "outcome_unknown"
 	if outcome != "" {
 		state = "resolved"

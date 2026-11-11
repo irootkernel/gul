@@ -134,7 +134,7 @@ test("F1: failed save retains input, exposes error status, and succeeds on retry
 test("F2 & C1: CAN_EDIT creation mode is separated from observed read_only or unknown access and distinguishes requested autonomy from writer_verified", () => {
   const readOnlyObserved = create(SessionSummarySchema, {
     sessionId: "s-ro", workspaceId: "w", name: "읽기 관측 세션",
-    mode: SessionMode.CAN_EDIT, effectiveAccess: "read_only", state: SessionState.ACTIVE, health: Health.READY,
+    mode: SessionMode.CAN_EDIT, effectiveAccess: "read_only", state: SessionState.ACTIVE, health: Health.READY, freshness: "polling",
   });
   expect(hasVerifiedAutonomousAccess(readOnlyObserved)).toBe(false);
   const roHtml = renderToStaticMarkup(<SessionLink s={readOnlyObserved} navigate={() => {}} />);
@@ -144,12 +144,16 @@ test("F2 & C1: CAN_EDIT creation mode is separated from observed read_only or un
 
   const verifiedWrite = create(SessionSummarySchema, {
     sessionId: "s-rw", workspaceId: "w", name: "쓰기 검증 세션",
-    mode: SessionMode.CAN_EDIT, effectiveAccess: "writer_verified", state: SessionState.ACTIVE, health: Health.READY,
+    mode: SessionMode.CAN_EDIT, effectiveAccess: "write", state: SessionState.ACTIVE, health: Health.READY, freshness: "streaming",
   });
   expect(hasVerifiedAutonomousAccess(verifiedWrite)).toBe(true);
   const rwHtml = renderToStaticMarkup(<SessionLink s={verifiedWrite} navigate={() => {}} />);
   expect(rwHtml).toContain(ko.requestedAutonomy);
-  expect(rwHtml).toContain("실효 권한: 쓰기 권한 활성 (정책 미확인)");
+  expect(rwHtml).toContain("실효 권한: 쓰기 확인됨");
+  expect(hasVerifiedAutonomousAccess({...verifiedWrite, effectiveAccess: "writer_verified"})).toBe(false);
+  expect(hasVerifiedAutonomousAccess({...verifiedWrite, freshness: "stale"})).toBe(false);
+  expect(hasVerifiedAutonomousAccess({...verifiedWrite, health: Health.OFFLINE})).toBe(false);
+  expect(formatObservedAccess("write", "stale")).toBe("실효 권한: 현재 상태 미확인");
   expect(formatObservedAccess("write")).toBe("실효 권한: 쓰기 확인됨");
   expect(formatObservedAccess("can_edit")).toBe("실효 권한: 쓰기 요청됨 (미확인)");
   expect(formatObservedAccess("")).toBe("실효 권한: 미확인");

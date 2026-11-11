@@ -57,10 +57,11 @@ function WriterHolder({attempt}: {attempt: Pick<SubmitAttemptSummary, "status" |
 const knownSubstate = (value: AttemptSubstate) => [AttemptSubstate.NONE, AttemptSubstate.RETRY_SAME_KEY, AttemptSubstate.RECOVERY_NEEDED, AttemptSubstate.NOT_ACCEPTED_RETRYABLE].includes(value);
 
 export function SubmitRecovery({attempt, busy, recover}: {attempt: SubmitAttemptSummary; busy: boolean; recover: (action: SubmitRecoveryAction) => void}) {
-  const known = knownSubstate(attempt.substate) && [AttemptStatus.PENDING, AttemptStatus.UNKNOWN, AttemptStatus.REJECTED, AttemptStatus.MANUAL].includes(attempt.status);
+  const known = !attempt.originalScopeUnavailable && knownSubstate(attempt.substate) && [AttemptStatus.PENDING, AttemptStatus.UNKNOWN, AttemptStatus.REJECTED, AttemptStatus.MANUAL].includes(attempt.status);
   return <article className="read-banner" role="status" aria-live="polite">
-    <p>{attemptMessage(attempt.status, attempt.substate, attempt.refusalCode, attempt.refusalAction)}</p>
+    <p>{attempt.originalScopeUnavailable ? "이전 요청의 결과는 미확인입니다." : attemptMessage(attempt.status, attempt.substate, attempt.refusalCode, attempt.refusalAction)}</p>
     <WriterHolder attempt={attempt} />
+    {attempt.originalScopeUnavailable && <p>{ko.originalScopeUnavailable}</p>}
     <div className="read-approval-actions">
       {known && attempt.status !== AttemptStatus.MANUAL && <button type="button" disabled={busy} onClick={() => recover(SubmitRecoveryAction.CHECK_STATUS)}>{ko.checkOutcome}</button>}
       {known && (attempt.status === AttemptStatus.UNKNOWN || attempt.status === AttemptStatus.REJECTED) && attempt.substate !== AttemptSubstate.RECOVERY_NEEDED && attempt.replayAllowed && <button type="button" disabled={busy} onClick={() => recover(SubmitRecoveryAction.REPLAY_EXACT)}>{ko.retryOriginal}</button>}

@@ -166,6 +166,9 @@ func (e *Engine) Freshness(subject, id string) string {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	k := key(subject, id)
+	if e.paused[k] {
+		return "stale"
+	}
 	if e.leases[k] != nil && e.desired[k] {
 		return "streaming"
 	}

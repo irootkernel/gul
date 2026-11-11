@@ -18,6 +18,9 @@ type actor struct {
 	mu             sync.Mutex
 	cards          []provider.Card
 	historyWake    chan provider.Bound
+	cancel         context.CancelFunc
+	stopped        chan struct{}
+	remaining      int
 	aggregateAt    time.Time
 	observedAt     time.Time
 	aggregate      provider.AggregateState
@@ -49,6 +52,7 @@ type Engine struct {
 	attemptMu          sync.Mutex
 	attemptLocks       map[string]*sync.Mutex
 	actors             map[string]*actor
+	paused             map[string]bool
 	focus              map[string]focus
 	cancel             context.CancelFunc
 	ctx                context.Context
@@ -153,6 +157,11 @@ func (e *Engine) Start(ctx context.Context) error {
 	if e.cancel != nil {
 		return nil
 	}
+	if recovery, ok := e.Repo.(interface{ RecoverV2Releases(context.Context) error }); ok {
+		if err := recovery.RecoverV2Releases(ctx); err != nil {
+			return err
+		}
+	}
 	bindings, err := e.Repo.Bindings(ctx)
 	if err != nil {
 		return err
@@ -170,15 +179,16 @@ func (e *Engine) Start(ctx context.Context) error {
 }
 func (e *Engine) add(b session.Binding) {
 	k := key(b.SubjectID, b.ID)
-	if e.actors[k] != nil {
+	if e.actors[k] != nil || e.paused[k] {
 		return
 	}
-	a := &actor{binding: b, wake: make(chan struct{}, 1), historyWake: make(chan provider.Bound, 1)}
+	ctx, cancel := context.WithCancel(e.ctx)
+	a := &actor{binding: b, wake: make(chan struct{}, 1), historyWake: make(chan provider.Bound, 1), cancel: cancel, stopped: make(chan struct{}), remaining: 2}
 	e.actors[k] = a
 	e.wg.Add(1)
-	go func() { defer e.wg.Done(); e.run(e.ctx, a) }()
+	go func() { defer e.wg.Done(); defer a.finished(); e.run(ctx, a) }()
 	e.wg.Add(1)
-	go func() { defer e.wg.Done(); e.historyLoop(e.ctx, a) }()
+	go func() { defer e.wg.Done(); defer a.finished(); e.historyLoop(ctx, a) }()
 }
 func (e *Engine) maintain(ctx context.Context) {
 	defer e.wg.Done()
@@ -228,6 +238,7 @@ func (e *Engine) Stop(ctx context.Context) error {
 	e.mu.Lock()
 	e.cancel = nil
 	e.actors = map[string]*actor{}
+	e.paused = map[string]bool{}
 	e.focus = map[string]focus{}
 	e.candidates = map[string]candidate{}
 	e.leases = map[string]*watchLease{}
@@ -464,7 +475,7 @@ func (e *Engine) resyncScope(ctx context.Context, a *actor, activities []provide
 	snapshot.CloseProgressSignature = aggregate.ProgressSignature
 	snapshot.Cards = cards
 	snapshot.At = e.now().UTC()
-	batch := Batch{Snapshot: snapshot, Health: "READY", TimelineCursor: old.TimelineCursor, EventCursor: old.EventCursor, Activities: activities}
+	batch := Batch{BindingID: a.binding.ControllerBindingID, Snapshot: snapshot, Health: "READY", TimelineCursor: old.TimelineCursor, EventCursor: old.EventCursor, Activities: activities}
 	if mask&observation.Timeline != 0 || snapshot.Closed && !old.Snapshot.Closed {
 		batch.HistoryStatus = "pending"
 	}
@@ -507,7 +518,7 @@ func (e *Engine) failure(ctx context.Context, a *actor, cause error) {
 	if s.Snapshot.At.IsZero() {
 		s.Snapshot.At = time.Now().UTC()
 	}
-	if err = e.Repo.Commit(ctx, a.binding.SubjectID, a.binding.ID, Batch{Snapshot: s.Snapshot, Health: health, TimelineCursor: s.TimelineCursor, EventCursor: s.EventCursor}); err == nil {
+	if err = e.Repo.Commit(ctx, a.binding.SubjectID, a.binding.ID, Batch{BindingID: a.binding.ControllerBindingID, Snapshot: s.Snapshot, Health: health, TimelineCursor: s.TimelineCursor, EventCursor: s.EventCursor}); err == nil {
 		e.Hub.Publish(a.binding.SubjectID, a.binding.ID, "health")
 	}
 }

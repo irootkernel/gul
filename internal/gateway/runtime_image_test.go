@@ -84,7 +84,7 @@ func TestRuntimeImageSurvivesGatewayCleanupAndReuse(t *testing.T) {
 }
 
 func TestRuntimeImageRefusesChangedSelectionAndUnsafeCache(t *testing.T) {
-	for _, kind := range []string{"bytes", "mode", "symlink", "hardlink", "fifo", "directory", "parent", "source-bytes", "source-symlink"} {
+	for _, kind := range []string{"bytes", "mode", "symlink", "hardlink", "fifo", "directory", "parent", "source-bytes", "source-symlink", "source-writable"} {
 		t.Run(kind, func(t *testing.T) {
 			root, source, digest, _ := runtimeImageFixture(t)
 			image, err := prepareRuntimeImage(t.Context(), source, root, digest)
@@ -112,6 +112,8 @@ func TestRuntimeImageRefusesChangedSelectionAndUnsafeCache(t *testing.T) {
 				err = os.Link(image, filepath.Join(root, "extra-link"))
 			case "parent":
 				err = os.Chmod(filepath.Dir(image), 0755)
+			case "source-writable":
+				err = os.Chmod(source, 0775)
 			case "source-bytes":
 				err = os.WriteFile(source, []byte("changed selection"), 0700)
 			case "source-symlink":

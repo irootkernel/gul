@@ -11,6 +11,7 @@ import {refreshConversation} from "./read-cache";
 import {StreamController} from "./read-stream";
 import {NewSessionView, SubmitRecovery, writeErrorMessage} from "./read-write";
 import {OperatorPanel} from "./read-operator";
+import {SessionManagement} from "./session-management";
 import {ChronoStepCard, TurnActivity} from "./turn-activity";
 export {ChronoStepCard} from "./turn-activity";
 import {ChangesPane} from "./changes-pane";
@@ -341,7 +342,7 @@ export function SessionLink({s, navigate}: {s: SessionSummary; navigate: (event:
     <div className="read-session-meta">
       <small>{s.pendingApprovals ? `${ko.approval} ${s.pendingApprovals}` : healthCopy[s.health]}</small>
       <div className="read-pill-group">
-        <small className="read-access-tag">{formatObservedAccess(s.effectiveAccess)}</small>
+        <small className="read-access-tag">{formatObservedAccess(s.effectiveAccess, s.health === Health.READY ? s.freshness : "stale")}</small>
         {s.lastActivity && <small>{new Date(Number(s.lastActivity.seconds) * 1000).toLocaleTimeString("ko-KR")}</small>}
       </div>
     </div>
@@ -575,7 +576,8 @@ function SessionView({id, entry, clients, navigate, enterToSend, updateError, re
   const verifiedAuto = s ? hasVerifiedAutonomousAccess(s) : false;
   const changedFiles = Array.from(new Set(activities.flatMap(a => a.changedPaths ?? [])));
   return <section className={`read-detail ${activeTab !== "conversation" ? "read-detail--inspect" : ""}`}><div className="read-detail-grid"><div className="read-detail-center">
-    <div className="read-detail-content"><header><a href="/sessions" onClick={navigate}>{ko.back}</a><h1>{s?.name ?? ko.loading}</h1>{s && <div className="read-pill-group"><span className="read-pill">{modeCopy[s.mode]}</span><span className="read-pill">{stateCopy[s.state]}</span>{verifiedAuto && <span className="read-pill read-pill-auto">{ko.requestedAutonomy}</span>}{s.effectiveAccess && <span className="read-access-tag">{formatObservedAccess(s.effectiveAccess)}</span>}</div>}</header>
+    <div className="read-detail-content"><header><a href="/sessions" onClick={navigate}>{ko.back}</a><h1>{s?.name ?? ko.loading}</h1>{s && <div className="read-pill-group"><span className="read-pill">{modeCopy[s.mode]}</span><span className="read-pill">{stateCopy[s.state]}</span>{verifiedAuto && <span className="read-pill read-pill-auto">{ko.requestedAutonomy}</span>}{s.effectiveAccess && <span className="read-access-tag">{formatObservedAccess(s.effectiveAccess, s.health === Health.READY ? s.freshness : "stale")}</span>}</div>}</header>
+    {s && <SessionManagement clients={clients} sessionId={id} name={s.name} changed={() => {void session.refetch(); void query.invalidateQueries({queryKey: ["sessions"]});}} />}
     {s?.health !== undefined && s.health !== Health.READY && <p className="read-banner">{ko.offline}</p>}
     {s?.historyStatus === "degraded" && <p className="read-banner" role="status">{ko.historyDegraded}</p>}
     {s?.freshness === "capacity_degraded" && <p className="read-banner" role="status">{ko.capacityDegraded}</p>}
@@ -661,7 +663,7 @@ function SessionView({id, entry, clients, navigate, enterToSend, updateError, re
     <section className="read-inspector-card">
       <h2>{ko.inspectorTitle}</h2>
       <dl className="read-inspector-dl">
-        <dt>{ko.effectiveAccessLabel}</dt><dd>{formatObservedAccess(s?.effectiveAccess ?? "")}</dd>
+        <dt>{ko.effectiveAccessLabel}</dt><dd>{formatObservedAccess(s?.effectiveAccess ?? "", s?.health === Health.READY ? s.freshness : "stale")}</dd>
         <dt>{ko.approval}</dt><dd>{s?.pendingApprovals ? `${s.pendingApprovals}건` : "없음"}</dd>
       </dl>
     </section>

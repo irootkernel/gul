@@ -2041,12 +2041,19 @@ member scope under delegated acceptance. The implementation memo records
 configuration, native authority, modern setup, recovery and browser evidence,
 including original rework/failures, finite corrections and current applicability.
 M5.2 remains open for its T10 session actions. The actual final-pair S1 repetition
-belongs to T16. T10 retains M5.4/M5.6 and the Gul-local UpdateSession and
-guarded writer-release portions of M5.2; current settings do not claim those capabilities.
+belongs to T16. T10 completes M5.4/M5.6 and the Gul-local UpdateSession and
+guarded writer-release portions of M5.2 at source/fixture member scope under
+delegated acceptance. Its original rework, finite corrections, current check
+applicability and independent confirmations remain in the implementation memo.
+Native adoption preserves original uncertainty and requires a durable full
+dependent refresh.
+Production v2 still requires a matching released identity. A different v2 image
+fails the unchanged historical executable hash first; missing identity is also
+refused at capability admission. Positive policy inputs are fixtures.
 
 - [x] M5.1 Add `internal/config` (`config.json`). Import the current flags.
   Workspace roots and the Dolgorae path stay desktop-only.
-- [ ] M5.2 Settings: defaults, workspaces (browse allowed roots, native picker
+- [x] M5.2 Settings: defaults, workspaces (browse allowed roots, native picker
   on the Mac, rename, hide, remove), health in plain Korean, and sign out.
   Session management covers Gul-local renaming (`UpdateSession`) and guarded
   writer release (`ReleaseWriter`); creation choice and observed access remain distinct.
@@ -2056,11 +2063,11 @@ guarded writer-release portions of M5.2; current settings do not claim those cap
   - folder pick;
   - compatible cached default Profile and modern Markdown Role/policy host setup;
   - phone connection guidance with the tailnet address and a QR code.
-- [ ] M5.4 Implement the approved exact production version/contract admission,
+- [x] M5.4 Implement the approved exact production version/contract admission,
   strict-hash mode and instance-scoped required-subset negotiation. Candidate
   admission remains isolated in the E16-T3 harness.
 - [x] M5.5 E2E for S1 and for adding a workspace from the phone in 4 taps.
-- [ ] M5.6 Controller adoption on the Mac (REQ-CTRL-009): host-controlled
+- [x] M5.6 Controller adoption on the Mac (REQ-CTRL-009): host-controlled
   selection, local validation, a side-effect-free `VerifyController`, then
   binding.
 
