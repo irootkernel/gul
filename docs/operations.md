@@ -416,6 +416,18 @@ Verify both original sessions through that build and compare the carrier
 manifest without launching the real gateway. Fixture checks alone do not
 complete this installed-data drill.
 
+## Retained native browser rehearsal
+
+The current development checkpoint uses this machine's browser against an
+isolated test-mode Gul/H3 instance. Keep its source/image digests, private
+configuration and provisioning, effect packet, browser observations and cleanup
+receipts so later work can reproduce the rehearsal. Retention does not mean
+keeping a runtime alive: close owned Sessions, verify Writer release, stop owned
+processes and confirm physical absence. Never reopen a disposed fixture root.
+Changed source or runtime inputs require the affected checks and new bindings.
+An accountless scripted-loopback result proves the exercised integration path,
+not live model behavior. Production installation and cutover remain separate.
+
 ## Isolated assembled verification
 
 The E14 acceptance driver is a development fixture. Run the commands in

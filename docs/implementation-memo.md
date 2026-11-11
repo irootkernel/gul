@@ -119,7 +119,53 @@ performance or physical-device pass is claimed. E16-T16 requalifies the final
 Gul/provider artifacts. TE, two independent TOs, EE and CO product review support
 the exact T5 member acceptance under Master's delegation. TE's original record
 REWORK is retained with the verified local clarification that both Closes used
-recovery. E16-T5 is Completed; E16-T6 is In Progress; the Epic remains In Progress.
+recovery. E16-T5 and E16-T6 are Completed; E16-T7 is In Progress; the Epic remains In Progress.
+
+## E16-T6 isolated native browser rehearsal, 2026-11-11
+
+The first reuse-only plan was corrected: T4's headed browser used a fixture,
+whereas T5's actual H3 work used an API driver. M3.4 requires a browser against
+the same isolated instance. TE, two independent TOs and EE assessed the bounded
+correction before execution. It added one fresh namespace, not another historical
+migration or full native campaign.
+
+The successful rehearsal used Gul source `54b3a3a1ce94faad046ccd3009ddbe98d4729d8f`,
+the selected fixed H3 and pinned Codex with accountless scripted loopback.
+A dedicated headed Chrome profile used the actual authenticated loopback HTTPS
+service. Browser observations cover existing modern history; mode selection;
+Writer-busy refusal with retained input; original-result lookup and explicit
+draft import; new modern creation; saved draft/reload without automatic Submit;
+explicit next Submit; current permission approval limited to the private
+Workspace; final response; same-Session reload; and Close with Send disabled.
+Both Closes passed through recovery/attention before CLOSED. Reconnect/capacity
+hints were observed; their appearance is not a performance qualification.
+Desktop views at 1280 and 1024 were inspected without horizontal overflow.
+
+The initial private driver omitted the provisioning copy and failed before
+Session creation. Its failed result and successful cleanup remain retained.
+The corrected driver copies the captured file to the canonical private data
+path. A browser-control timeout also closed the first owned Chrome process;
+the same native fixture retained its Close progress, and browser reconnection
+observed CLOSED without another Close dispatch.
+
+The final driver and campaign exited zero. Independent public reads confirmed
+both owned Runs CLOSED with Writer NONE before exact owned fixture termination;
+five physical-absence samples passed. The browser logged out, cleared its own
+cookies and closed. Its temporary profile was removed after separate absence
+checks. Aside's certificate refusal happened before login; its own QA tab was
+closed without changing user trust settings. Other browser tabs and the original
+native07 namespace were untouched.
+
+Executable, frontend, API, host and gateway sources are unchanged from T5.
+Its full serial gate is reused; only current record/integrity checks are due.
+The retained handoff binds images, configuration, provisioning, effect packet,
+UI observations and cleanup for later work. Disposed roots remain closed.
+No phone, Serve, performance, installation, publication or whole-Epic pass is
+claimed. TE, two independent TOs and EE confirmed the current T6 obligations;
+CO accepted the exact member composition under Master's delegated authority.
+One quota-unavailable Argon TO was replaced by a distinct Codex GPT-6.1-Sol/high
+session under Master's explicit approval; the original reports remain retained.
+E16-T6 is Completed, E16-T7 is In Progress, and E16 remains In Progress.
 
 ## 1. Boundary
 

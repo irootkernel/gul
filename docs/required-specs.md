@@ -62,9 +62,11 @@ exception preserved native qualification and the final compatible-pair rehearsal
 On 2026-11-11 Master resumed work after the corrected frozen H3 delivery. Gul
 selected that image and completed the focused worker-loss, cross-build and
 mixed-workspace functional checks. E16-T4 is Completed under delegated member
-acceptance; E16-T5 is In Progress with its independent outputs retained and its
-online rehearsal. This resolution does not settle preserved failed namespaces
-or mark either Task or the Epic complete.
+acceptance. T5 subsequently completed its bounded packaging and recovery
+rehearsal. The implementation memo records the subsequent actual browser check
+against an isolated H3-backed instance. The roadmap owns current member states;
+these observations do not settle preserved failed namespaces or complete the
+Epic.
 
 ### 1.1 E15/E16 rebuild bridge, amended 2026-10-10
 
