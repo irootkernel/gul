@@ -59,6 +59,32 @@ E8-T3 provides a deployment validator and a launchd plist renderer in
 effects. The shared host assembles the authenticated HTTPS listener and checks
 its protected local certificate before applying the remote readiness gate.
 
+## Inspect activity and workspace changes
+
+The session's activity groups show only checked public events. A confirmed Turn
+ending collapses its group; expand it to inspect the commands, exit status, token
+counts and changed paths. Completed, failed and interrupted endings have distinct
+labels. Missing or pruned terminal evidence reopens the group as unconfirmed.
+The recent activity window can omit earlier events, so an empty list does not
+prove that no work occurred. The source label is the last projection observed by
+this process, separate from connectivity and freshness. A basic (MINIMAL) stream
+has no command or usage detail; a new process starts with source unconfirmed.
+
+Open Changes, then select a path to compare current HEAD and Working. Counts and
+word highlights appear only for complete text previews. Wide browser views show
+both sides; narrower views show a unified diff. Unavailable, binary and truncated
+files keep a preview and an explanation instead of complete diff counts.
+Expand revision previews to inspect rendered Markdown or switch between HEAD
+and Working on a narrow screen. A coarse-comparison notice explains nonminimal
+counts; no text difference does not establish byte-identical originals.
+The path list comes from recent activity, not a complete Git-status scan or an
+immutable snapshot of the Turn. Working files may change while work continues.
+
+Open Files to browse the verified Workspace without editing it. The explorer
+hides `.git` and refuses provider-private contents and unsafe aliases. Preview
+supports source text, Markdown and checked images. A single file-status badge
+summarizes the selected path; Git failure leaves ordinary file browsing available.
+
 ## Interaction and lifecycle candidate
 
 E16-T2 is in progress. The candidate shared browser/shell interface presents

@@ -14,7 +14,8 @@ test("Git status exposes a non-color label and staged state", () => {
  });
  const html = renderToStaticMarkup(<FileStatus status={status} />);
  expect(html).toContain("File status: Renamed");
- expect(html).toContain("Contained changes: Mixed changes");
+ expect(html.match(/aria-label="File status:/g)).toHaveLength(1);
+ expect(html).not.toContain("Contained changes:");
  expect(html).toContain("Staged");
  expect(html).toContain("Unstaged");
 });
@@ -30,7 +31,9 @@ test("comparison displays both fixed revisions and missing sides", () => {
  expect(html).toContain("Working revision");
  expect(html).toContain("old");
  expect(html).toContain("File missing in this revision.");
- expect(html).toContain('aria-pressed="true"');
+ expect(html).toContain("+0");
+ expect(html).toContain("−1");
+ expect(html).toContain("Unified diff");
 });
 
 test("Git degradation retains the current preview", () => {
@@ -56,5 +59,7 @@ test("Git degradation explains each typed state", () => {
   const html = renderToStaticMarkup(<FileComparison comparison={comparison} />);
   expect(html).toContain(reason);
   expect(html).toContain("current");
+  expect(html).toContain("Revision preview unavailable.");
+  expect(html).not.toContain("File missing in this revision.");
  }
 });

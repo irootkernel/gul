@@ -2004,11 +2004,11 @@ Exit criteria:
 
 ### M4: Activity and changes
 
-- [ ] M4.1 Activity group cards: commands with exit status, changed files,
+- [x] M4.1 Activity group cards: commands with exit status, changed files,
   usage and errors, collapsed when the turn ends.
-- [ ] M4.2 Changes tab: changed files with +/−, a unified diff with word
+- [x] M4.2 Changes tab: changed files with +/−, a unified diff with word
   highlights, and side by side at 1024 px and wider.
-- [ ] M4.3 Files browser: `.git` hidden, one status badge, and highlighted,
+- [x] M4.3 Files browser: `.git` hidden, one status badge, and highlighted,
   Markdown and image previews.
 - [ ] M4.4 Individual/group/merged Specialist result reader with complete
   length/SHA-256, media type/availability, source identities, conflicts,

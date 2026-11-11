@@ -365,6 +365,8 @@ message GetSessionResponse {
   repeated SafeActivity activity = 4;
   SubmitAttemptSummary open_submit = 5;
   repeated SubmitAttemptSummary submit_attempts = 6;
+  // Last validated stream projection observed by this process, not freshness.
+  string activity_source = 7;
 }
 message SafeActivity {
   string cursor = 1;
@@ -376,6 +378,9 @@ message SafeActivity {
   repeated string changed_paths = 7;
   uint64 path_count = 8;
   string error_code = 9;
+  uint64 input_tokens = 10;
+  uint64 output_tokens = 11;
+  string turn_status = 12;
 }
 message GetDraftRequest {
   string session_id = 1;

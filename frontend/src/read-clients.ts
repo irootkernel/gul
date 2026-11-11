@@ -1,10 +1,19 @@
 import {createClient, type Client, type Transport} from "@connectrpc/connect";
 import {ConversationService, EventsService, SessionService, OperatorService, type ListConversationResponse, type SessionSummary} from "../../api/generated/ts/gul/v2/gul_pb";
 import {conversationCopy, healthCopy, modeCopy, stateCopy} from "./i18n/ko";
+import {FileService} from "../../api/generated/ts/gul/v1/gul_pb";
+import type {FileClient} from "./file-pane";
 
-export interface ReadClients {operator: Client<typeof OperatorService>;sessions: Client<typeof SessionService>;conversation: Client<typeof ConversationService>;events: Client<typeof EventsService>}
+export interface ReadClients {files: FileClient;operator: Client<typeof OperatorService>;sessions: Client<typeof SessionService>;conversation: Client<typeof ConversationService>;events: Client<typeof EventsService>}
 export function createReadClients(transport: Transport): ReadClients {
-  return {operator: createClient(OperatorService, transport), sessions: createClient(SessionService, transport), conversation: createClient(ConversationService, transport), events: createClient(EventsService, transport)};
+  const files = createClient(FileService, transport);
+  return {files: {
+    listDirectory: request => files.listDirectory({...request, relativePath: request.relativePath || "."}),
+    readPreview: request => files.readPreview(request),
+    getGitStatus: request => files.getGitStatus({...request, relativePath: request.relativePath || "."}),
+    compareFixedRevisions: request => files.compareFixedRevisions({...request, relativePath: request.relativePath || "."}),
+    refreshFiles: request => files.refreshFiles(request),
+  }, operator: createClient(OperatorService, transport), sessions: createClient(SessionService, transport), conversation: createClient(ConversationService, transport), events: createClient(EventsService, transport)};
 }
 export function validateSummary(s: SessionSummary): SessionSummary {
   if (!s.sessionId || s.sessionId.length > 256 || !s.workspaceId || !s.name || s.name.length > 256 ||

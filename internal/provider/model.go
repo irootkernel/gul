@@ -42,6 +42,7 @@ type Activity struct {
 	PathCount                                 uint64
 	InputTokens, OutputTokens, ReasoningCount uint64
 	Code                                      string
+	TurnStatus                                string
 	At                                        time.Time
 }
 type Card struct {
@@ -211,6 +212,7 @@ type Event struct {
 	Cursor, Head, Kind, End string
 	Activity                *Activity
 	Heartbeat               bool
+	ActivitySource          string // Last validated stream projection; observational only.
 	Refresh                 observation.Refresh
 }
 type Stream interface {

@@ -286,8 +286,9 @@ func (h *ReadHandler) GetSession(ctx context.Context, r *connect.Request[gulv2.G
 		return nil, readError(err)
 	}
 	out := &gulv2.GetSessionResponse{
-		Session:      summary(s),
-		SendEligible: h.Engine.SendEligible(s, openSubmit),
+		Session:        summary(s),
+		SendEligible:   h.Engine.SendEligible(s, openSubmit),
+		ActivitySource: h.Engine.ActivitySource(subject, r.Msg.SessionId),
 	}
 	if openSubmit != nil {
 		out.OpenSubmit = submitSummaryProto(*openSubmit)
@@ -302,7 +303,7 @@ func (h *ReadHandler) GetSession(ctx context.Context, r *connect.Request[gulv2.G
 	for i := len(activities) - 1; i >= 0; i-- {
 		a := activities[i]
 		switch a.Kind {
-		case "CommandStarted", "CommandCompleted", "WorkspaceChanges", "RuntimeErrorOccurred":
+		case "CommandStarted", "CommandCompleted", "WorkspaceChanges", "RuntimeErrorOccurred", "UsageReported", "TurnStateChanged":
 			out.Activity = append(out.Activity, &gulv2.SafeActivity{
 				Cursor:       a.Cursor,
 				Kind:         a.Kind,
@@ -313,6 +314,9 @@ func (h *ReadHandler) GetSession(ctx context.Context, r *connect.Request[gulv2.G
 				ChangedPaths: a.Paths,
 				PathCount:    a.PathCount,
 				ErrorCode:    a.Code,
+				InputTokens:  a.InputTokens,
+				OutputTokens: a.OutputTokens,
+				TurnStatus:   a.TurnStatus,
 			})
 		}
 	}

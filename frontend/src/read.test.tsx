@@ -1,5 +1,6 @@
 import {expect, test} from "bun:test";
 import {create} from "@bufbuild/protobuf";
+import type {Transport} from "@connectrpc/connect";
 import {renderToStaticMarkup} from "react-dom/server";
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query";
 import {ConversationItemSchema, ConversationKind, DeltaKind, Health, ListConversationResponseSchema, SafeActivitySchema, SessionMode, SessionState, SessionSummarySchema, WatchResponseSchema} from "../../api/generated/ts/gul/v2/gul_pb";
@@ -9,6 +10,22 @@ import {readRoute} from "./read-router";
 import {reduceDelta, type StreamState} from "./read-stream";
 import {createReadClients, validateConversation, validateSummary} from "./read-clients";
 import {formatObservedAccess, hasVerifiedAutonomousAccess, ko, modeCopy} from "./i18n/ko";
+
+test("Files adapter normalizes the root on the actual generated transport", async () => {
+  const seen: {method: string; path?: string}[] = [];
+  const transport: Transport = {
+    async unary(method, _signal, _timeout, _headers, input) {
+      seen.push({method: method.name, ...(typeof (input as {relativePath?: string}).relativePath === "string" ? {path: (input as {relativePath: string}).relativePath} : {})});
+      return {stream: false, service: method.parent, method, header: new Headers(), trailer: new Headers(), message: create(method.output)};
+    },
+    async stream() {throw new Error("unexpected stream");},
+  };
+  const {files} = createReadClients(transport);
+  await files.listDirectory({workspaceId: "workspace", relativePath: "", pageSize: 50, pageToken: ""});
+  await files.getGitStatus({workspaceId: "workspace", relativePath: ""});
+  await files.compareFixedRevisions({workspaceId: "workspace", relativePath: "code.ts"});
+  expect(seen.map(item => item.path)).toEqual([".", ".", "code.ts"]);
+});
 
 test("unknown creation choice stays readable without accepting invalid modes", () => {
   const session = create(SessionSummarySchema, {sessionId: "legacy", workspaceId: "workspace", name: "기존 세션", mode: SessionMode.UNKNOWN, state: SessionState.IDLE, health: Health.READY});
@@ -153,7 +170,7 @@ test("turn-associated activity grouping, bounded labels, and the two-mode sessio
 
   const sorted = sortActivitiesChronologically([newerMatched, olderMatched]);
   const step1 = renderToStaticMarkup(<ChronoStepCard activity={sorted[0]!} index={0} />);
-  const step2 = renderToStaticMarkup(<ChronoStepCard activity={sorted[1]!} index={1} />);
+  const step2 = renderToStaticMarkup(<ChronoStepCard activity={sorted[1]!} index={1} viewChanges={() => {}} />);
   expect(step1).toContain("STEP 1");
   expect(step1).toContain("go test ./...");
   expect(step2).toContain("STEP 2");

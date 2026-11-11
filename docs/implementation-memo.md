@@ -121,6 +121,98 @@ the exact T5 member acceptance under Master's delegation. TE's original record
 REWORK is retained with the verified local clarification that both Closes used
 recovery. E16-T5 and E16-T6 are Completed; E16-T7 is In Progress; the Epic remains In Progress.
 
+## E16-T7 activity and changes completion, 2026-11-11
+
+The candidate connects the mounted v2 interface to usage and typed Turn-state
+activity, real HEAD/Working diffs and the retained read-only Files explorer.
+It adds no migration, provider contract change or production mutation.
+Gul's local v2 adapter retains typed Turn states in the existing activity JSON.
+The first plan assumed that Snapshot.TurnID was persisted; source inspection
+disproved that assumption before implementation. Automatic collapse instead
+requires an exact known terminal event, preserving unknown and pruned history.
+The original plan and negative plan assessments remain retained.
+
+Focused frontend checks cover exact revision reconstruction, 500-line content,
+word highlights, additions/deletions, Unicode and final-newline differences,
+truncated/binary fallback, terminal allowlisting and full uint64 usage.
+Provider fixtures use the pinned generated operational-v2 wire types and the
+production decoder; they are constructed conformance evidence. Go race checks
+cover those fixtures, authenticated v2-Session/local-FileService Workspace
+identity, projection, path/private-alias refusal and bounded directory pages.
+The initial test-type compile failure remains retained; the corrected focused
+Go run passed. No new performance campaign was run.
+
+The retained T6 public responses contain actual H3 command start/completion and
+exit zero. That older API did not project usage; the capture establishes no
+producer absence or fresh T7 native display qualification.
+
+This Mac's browser exercised the mounted ReadApp with typed fixture clients:
+activity start/completion, usage, exact terminal collapse/expand, two-click
+Changes selection, 390 px unified and 1024 px side-by-side diffs, source and
+Markdown previews, one status badge and hidden `.git`. The saved Korean draft
+survived inspection-tab navigation. Screenshots exposed a cramped initial
+layout; inspection tabs now use the available center width and hide the composer
+while retaining its state. Unsafe Markdown links remained inert.
+The fixture's missing heartbeat/rejoin behavior was corrected. Both retained
+first-candidate screenshots still show reconnecting and unknown freshness; they
+do not establish continuous live delivery. QA issued no Create or
+Submit. Its own tab and loopback server were closed; user tabs and native state
+were preserved.
+
+Independent first-result REWORK reports identified the empty Files root,
+terminal-evidence loss and comparison-selection identity defects. Their original
+verdicts remain retained. Corrections normalize root to `.`, reopen groups when
+terminal evidence is lost and bind comparison results to Workspace/path.
+Fixed-revision previews and the narrow revision switch remain available alongside
+the diff. The mounted v2 view uses Korean catalog copy, accessible add/remove
+labels, theme-aware status text and one horizontal scroller per split revision.
+Coarse-diff counts and projected-text/byte-identity limits are explicit.
+
+A small actor-memory observation now exposes the last validated stream projection
+through Gul's own v2 response. Typed v2 refusal triggers MINIMAL fallback; invalid
+or mismatched projection frames cannot update the source. Heartbeat-only changes
+notify the existing Hub without advancing the durable checkpoint. Missing actors
+and fresh processes report unknown; no provider calls or durable storage were
+added. Focused races cover fallback, source notification, isolation and restart;
+the actual generated frontend transport test covers root normalization. Unknown
+future enums remain fail-closed under the preexisting pinned validator.
+
+The first serial gate failed because a reviewer hook created ignored runtime
+files inside the generated contract tree. The two owned hook files were retained
+and removed; no generated source was changed by that cleanup. The failed gate
+remains a failure. The subsequent serial `make test` passed. Its log extraction
+was degraded; command exit zero is the aggregate result, not complete warning
+extraction.
+
+Affected independent assessments and CO local verification settle the original
+current findings without changing their reported priorities or REWORK history.
+The v2 fallback now validates exactly one typed version-2 refusal; it no longer
+consults the v1 error mapper. A later focused race regression rejects
+OPERATIONAL-only events in MINIMAL and accepts its qualified state/heartbeat
+inventory. This literal contract guard adds no new provider policy.
+
+Post-review corrections distinguish unavailable revision previews from confirmed
+missing files, constrain long-line scrolling to the diff, label typed active and
+unknown outcomes separately, and preserve locale and visible line-ending changes.
+A 1200-character line at 390 px kept the 343 px panel bounded while the diff
+scrolled independently, including by keyboard. A controlled CSS experiment
+removed and restored only the two new width rules: the panel overflowed without
+them and remained bounded with them. All three source labels were observed in
+the mounted fixture. The authenticated API test also checks explicit unknown
+source before observation. The final frontend selection passed 20 tests;
+typecheck, affected provider/API races and frontend reproducibility passed.
+The full gate's unaffected stages are reused with these exact local corrections;
+a second full campaign was unnecessary.
+
+TE, two independent replacement TOs, EE and CO product review supply the current
+member composition. Two technical review operations retain their original
+reports and limits; the last operation predates the enumerated local fixes.
+Extra unit-only campaigns and aesthetic changes were not adopted as acceptance
+gates where deterministic browser evidence and the original criteria suffice.
+Current T7 functionality is accepted under Master's delegated member authority.
+M4.4/M4.5 and all later Epic obligations remain due. E16-T7 is Completed,
+E16-T8 is In Progress, and E16 remains In Progress.
+
 ## E16-T6 isolated native browser rehearsal, 2026-11-11
 
 The first reuse-only plan was corrected: T4's headed browser used a fixture,

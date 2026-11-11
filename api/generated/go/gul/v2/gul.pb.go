@@ -3227,6 +3227,8 @@ type GetSessionResponse struct {
 	Activity       []*SafeActivity         `protobuf:"bytes,4,rep,name=activity,proto3" json:"activity,omitempty"`
 	OpenSubmit     *SubmitAttemptSummary   `protobuf:"bytes,5,opt,name=open_submit,json=openSubmit,proto3" json:"open_submit,omitempty"`
 	SubmitAttempts []*SubmitAttemptSummary `protobuf:"bytes,6,rep,name=submit_attempts,json=submitAttempts,proto3" json:"submit_attempts,omitempty"`
+	// Last validated stream projection observed by this process, not freshness.
+	ActivitySource string `protobuf:"bytes,7,opt,name=activity_source,json=activitySource,proto3" json:"activity_source,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -3303,6 +3305,13 @@ func (x *GetSessionResponse) GetSubmitAttempts() []*SubmitAttemptSummary {
 	return nil
 }
 
+func (x *GetSessionResponse) GetActivitySource() string {
+	if x != nil {
+		return x.ActivitySource
+	}
+	return ""
+}
+
 type SafeActivity struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Cursor        string                 `protobuf:"bytes,1,opt,name=cursor,proto3" json:"cursor,omitempty"`
@@ -3314,6 +3323,9 @@ type SafeActivity struct {
 	ChangedPaths  []string               `protobuf:"bytes,7,rep,name=changed_paths,json=changedPaths,proto3" json:"changed_paths,omitempty"`
 	PathCount     uint64                 `protobuf:"varint,8,opt,name=path_count,json=pathCount,proto3" json:"path_count,omitempty"`
 	ErrorCode     string                 `protobuf:"bytes,9,opt,name=error_code,json=errorCode,proto3" json:"error_code,omitempty"`
+	InputTokens   uint64                 `protobuf:"varint,10,opt,name=input_tokens,json=inputTokens,proto3" json:"input_tokens,omitempty"`
+	OutputTokens  uint64                 `protobuf:"varint,11,opt,name=output_tokens,json=outputTokens,proto3" json:"output_tokens,omitempty"`
+	TurnStatus    string                 `protobuf:"bytes,12,opt,name=turn_status,json=turnStatus,proto3" json:"turn_status,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3407,6 +3419,27 @@ func (x *SafeActivity) GetPathCount() uint64 {
 func (x *SafeActivity) GetErrorCode() string {
 	if x != nil {
 		return x.ErrorCode
+	}
+	return ""
+}
+
+func (x *SafeActivity) GetInputTokens() uint64 {
+	if x != nil {
+		return x.InputTokens
+	}
+	return 0
+}
+
+func (x *SafeActivity) GetOutputTokens() uint64 {
+	if x != nil {
+		return x.OutputTokens
+	}
+	return 0
+}
+
+func (x *SafeActivity) GetTurnStatus() string {
+	if x != nil {
+		return x.TurnStatus
 	}
 	return ""
 }
@@ -5149,7 +5182,7 @@ const file_gul_v2_gul_proto_rawDesc = "" +
 	"\x0eopen_creations\x18\x04 \x03(\v2\x1e.gul.v2.CreationAttemptSummaryR\ropenCreations\"2\n" +
 	"\x11GetSessionRequest\x12\x1d\n" +
 	"\n" +
-	"session_id\x18\x01 \x01(\tR\tsessionId\"\xd2\x02\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\"\xfb\x02\n" +
 	"\x12GetSessionResponse\x120\n" +
 	"\asession\x18\x01 \x01(\v2\x16.gul.v2.SessionSummaryR\asession\x12-\n" +
 	"\x05cards\x18\x02 \x03(\v2\x17.gul.v2.InteractionCardR\x05cards\x12#\n" +
@@ -5157,7 +5190,8 @@ const file_gul_v2_gul_proto_rawDesc = "" +
 	"\bactivity\x18\x04 \x03(\v2\x14.gul.v2.SafeActivityR\bactivity\x12=\n" +
 	"\vopen_submit\x18\x05 \x01(\v2\x1c.gul.v2.SubmitAttemptSummaryR\n" +
 	"openSubmit\x12E\n" +
-	"\x0fsubmit_attempts\x18\x06 \x03(\v2\x1c.gul.v2.SubmitAttemptSummaryR\x0esubmitAttempts\"\xcc\x02\n" +
+	"\x0fsubmit_attempts\x18\x06 \x03(\v2\x1c.gul.v2.SubmitAttemptSummaryR\x0esubmitAttempts\x12'\n" +
+	"\x0factivity_source\x18\a \x01(\tR\x0eactivitySource\"\xb5\x03\n" +
 	"\fSafeActivity\x12\x16\n" +
 	"\x06cursor\x18\x01 \x01(\tR\x06cursor\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12!\n" +
@@ -5171,7 +5205,12 @@ const file_gul_v2_gul_proto_rawDesc = "" +
 	"\n" +
 	"path_count\x18\b \x01(\x04R\tpathCount\x12\x1d\n" +
 	"\n" +
-	"error_code\x18\t \x01(\tR\terrorCodeB\x0e\n" +
+	"error_code\x18\t \x01(\tR\terrorCode\x12!\n" +
+	"\finput_tokens\x18\n" +
+	" \x01(\x04R\vinputTokens\x12#\n" +
+	"\routput_tokens\x18\v \x01(\x04R\foutputTokens\x12\x1f\n" +
+	"\vturn_status\x18\f \x01(\tR\n" +
+	"turnStatusB\x0e\n" +
 	"\f_exit_status\"0\n" +
 	"\x0fGetDraftRequest\x12\x1d\n" +
 	"\n" +

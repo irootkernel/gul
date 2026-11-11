@@ -66,6 +66,36 @@ body {
 }
 
 .file-comparison__narrow { display: none; }
+
+.file-diff__counts span:first-child { color: #85d3a0; }
+.file-diff__counts span:last-child { color: #f09494; }
+.file-diff__unified, .file-diff__split { max-width: 100%; overflow: auto; }
+.file-diff__unified pre, .file-diff__split pre { margin: 0; white-space: pre; font-size: 0.85rem; }
+.file-diff__line { display: block; min-height: 1.5em; }
+.file-diff__line--add { background: #123623; color: #b2edc8; }
+.file-diff__line--remove { background: #442226; color: #ffc6cb; }
+.file-diff__line mark { background: #66531e; color: #fff2bf; font-weight: 700; }
+.file-diff__number { display: inline-block; min-width: 4.5rem; padding: 0 0.5rem; color: #abb7c7; user-select: none; }
+.file-diff__no-newline { color: #abb7c7; font-style: italic; }
+.file-diff__split { display: none; }
+.file-diff__split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1px; }
+.file-diff__split > section { min-width: 0; }
+.file-diff__split pre { overflow: auto; }
+.file-diff__split h3 { margin: 0; font-size: 0.9rem; }
+.read-composer[hidden] { display: none; }
+.read-detail--inspect .read-detail-grid { grid-template-columns: minmax(0, 1fr); }
+.read-detail--inspect .read-inspector { display: none; }
+.read-tab-panel { grid-template-columns: minmax(0, 1fr); }
+.read-tab-panel > *, .file-diff__unified { min-width: 0; }
+.read-detail--inspect .read-detail-center { max-width: none; }
+.read-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+.read-change-list { padding-left: 1.25rem; }
+.read-change-list button { overflow-wrap: anywhere; text-align: left; }
+@media (min-width: 1024px) {
+ .file-diff__split { display: grid; }
+ .file-diff__unified { display: none; }
+}
+
 .file-status { display: flex; gap: 0.75rem; flex-wrap: wrap; }
 .file-change { font-weight: 600; }
 .file-change--modified, .file-change--mixed { color: #f2b84b; }
@@ -124,3 +154,11 @@ body {
   .operator__panes--chat .operator__chat,
   .operator__panes--files .operator__files { display: block; }
 }
+
+/* The retained operator shell keeps its dark palette; v2 follows read themes. */
+.read-app .file-diff__counts span:first-child { color: var(--read-accent); }
+.read-app .file-diff__counts span:last-child { color: var(--read-attention); }
+.read-app :is(.file-diff__number, .file-diff__no-newline) { color: inherit; opacity: 0.85; }
+.read-app .file-pane__warning { color: var(--read-text); background: var(--read-elevated); border-color: var(--read-attention); }
+.read-app .file-change { color: var(--read-text); }
+.read-app .file-diff__line--equal { color: var(--read-text); }

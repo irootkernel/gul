@@ -5,6 +5,8 @@ import "../src/styles.css";
 import {ReadApp} from "../src/read-app";
 import {operatorFixture} from "./operator-fixture";
 import type {ReadClients} from "../src/read-clients";
+import {comparisonControl, fileCalls, readFilesFixture} from "./read-files-fixture";
+Object.assign(window, {fixtureFiles: fileCalls, fixtureComparison: comparisonControl});
 
 const session = create(SessionSummarySchema, {sessionId: "session-one", workspaceId: "workspace", name: "한글 읽기 세션", mode: SessionMode.UNKNOWN, state: SessionState.NEEDS_ATTENTION, health: Health.READY, preview: "대화와 이전 메시지를 확인해 주세요", pendingApprovals: 1});
 let draftContent = "";
@@ -36,10 +38,14 @@ function bindCreation() {
   } else if (creation!.initialPrompt && draftRevision === 0n) {draftContent = creation!.initialPrompt; draftRevision = 1n;}
 }
 const messages = Array.from({length: 150}, (_, index) => ({cursor: String(index + 1), turnId: `turn-${index}`, kind: index % 2 ? ConversationKind.ASSISTANT : ConversationKind.USER, text: index === 149 ? '# 검증된 답변\n\n<script>window.readPwned=1</script>\n\n[unsafe](javascript:alert(1))\n\n```js\nconst answer = 42;\n```' : `메시지 ${index + 1}\n한글 대화입니다.\n스크롤 위치를 보존합니다.`, occurredAt: {seconds: BigInt(index + 1)}}));
-let activities: {cursor: string; turnId: string; kind: string; safeCommand: string[]; exitStatus?: number; occurredAt: {seconds: bigint}}[] = [];
+let activities: {cursor: string; turnId: string; kind: string; safeCommand: string[]; exitStatus?: number; changedPaths?: string[]; inputTokens?: bigint; outputTokens?: bigint; turnStatus?: string; occurredAt: {seconds: bigint}}[] = [];
+let activitySource = "unknown";
+window.addEventListener("fixture-t7-source", event => {activitySource = (event as CustomEvent<string>).detail; nextKind = DeltaKind.ACTIVITY; sequence++; emit?.();});
 let sequence = 0n;
 let nextKind: DeltaKind = DeltaKind.CONVERSATION;
 let emit: (() => void) | undefined;
+const streamDiagnostics = {starts: 0, delivered: 0, aborted: 0, sessionReads: 0};
+Object.assign(window, {fixtureActivity: {peek: () => ({...streamDiagnostics, sequence: String(sequence), count: activities.length, kind: nextKind, hasWaiter: Boolean(emit)})}});
 window.addEventListener("fixture-add-message", () => {
   messages.push({...messages[messages.length - 1]!, cursor: String(messages.length + 1), turnId: `turn-${messages.length}`, text: `새 이벤트 답변 ${messages.length + 1}`});
   nextKind = DeltaKind.CONVERSATION; sequence++; emit?.();
@@ -78,13 +84,29 @@ window.addEventListener("fixture-refuse-submit", () => {
   if (openSubmit) {openSubmit.status = AttemptStatus.REJECTED; openSubmit.substate = AttemptSubstate.NONE; openSubmit.locked = false; openSubmit.replayAllowed = false; openSubmit.dismissAllowed = true; openSubmit.refusalCode = "WRITER_BUSY"; openSubmit.holderRunId = "busy-run"; openSubmit.holderProfile = "public-profile";}
 });
 window.addEventListener("fixture-draft-conflict", () => {draftContent = "다른 화면의 초안"; draftRevision++;});
+window.addEventListener("fixture-t7-activities", () => {
+  activities = [
+    {cursor: "201", turnId: "turn-149", kind: "CommandStarted", safeCommand: ["echo", "[redacted]"], occurredAt: {seconds: 201n}},
+    {cursor: "202", turnId: "turn-149", kind: "CommandCompleted", safeCommand: ["echo", "[redacted]"], exitStatus: 0, occurredAt: {seconds: 202n}},
+    {cursor: "203", turnId: "turn-149", kind: "WorkspaceChanges", safeCommand: [], changedPaths: ["code.ts", "docs/README.md"], occurredAt: {seconds: 203n}},
+    {cursor: "204", turnId: "turn-149", kind: "UsageReported", safeCommand: [], inputTokens: 123n, outputTokens: 45n, occurredAt: {seconds: 204n}},
+  ];
+  nextKind = DeltaKind.ACTIVITY; sequence++; emit?.();
+});
+window.addEventListener("fixture-t7-terminal", () => {
+  activities.push({cursor: "205", turnId: "turn-149", kind: "TurnStateChanged", safeCommand: [], turnStatus: "TURN_STATUS_COMPLETED", occurredAt: {seconds: 205n}});
+  nextKind = DeltaKind.ACTIVITY; sequence++; emit?.();
+});
+
 const clients: ReadClients = {
+  files: readFilesFixture,
   operator: operatorFixture,
   sessions: {
     async listSessions() {return create(ListSessionsResponseSchema, {sessions: createdSession ? [createdSession] : new URLSearchParams(location.search).has("empty") ? [] : [session], workspaces: [{workspaceId: "workspace", displayName: "검증 작업 폴더"}], openCreations: creation && creation.status !== AttemptStatus.ACCEPTED ? [creation] : []});},
     async getSession(request) {
+      streamDiagnostics.sessionReads++;
       if (request.sessionId === "session-created" && createdSession) return create(GetSessionResponseSchema, {session: createdSession, sendEligible: !openSubmit?.locked && !createdSession.manualResolution, ...(openSubmit ? {openSubmit} : {}), submitAttempts: [...submits.values()]});
-      return create(GetSessionResponseSchema, {session, activity: activities, cards: [{interactionId: "approval", kind: "command", protectedInput: false}]});
+      return create(GetSessionResponseSchema, {session, activity: activities, activitySource, cards: [{interactionId: "approval", kind: "command", protectedInput: false}]});
     },
     async createSession(request) {
       if (!request.clientAttemptId || request.workspaceId !== "workspace" || (request.mode !== SessionMode.CAN_EDIT && request.mode !== SessionMode.READ_ONLY)) throw new Error("invalid creation");
@@ -144,12 +166,23 @@ const clients: ReadClients = {
   },
   events: {
     async focus() {return create(FocusResponseSchema);},
-    async *watch(_request, options) {
-      yield create(WatchResponseSchema, {kind: DeltaKind.HEARTBEAT});
+    async *watch(request, options) {
+      streamDiagnostics.starts++;
+      let delivered = request.afterSeq ?? 0n;
+      options?.signal?.addEventListener("abort", () => {streamDiagnostics.aborted++;}, {once: true});
+      yield create(WatchResponseSchema, sequence > delivered ? {kind: DeltaKind.RESYNC, sequence, sessionId: createdSession?.sessionId ?? "session-one"} : {kind: DeltaKind.HEARTBEAT});
+      delivered = sequence;
       while (!options?.signal?.aborted) {
-        await new Promise<void>(resolve => {emit = resolve; options?.signal?.addEventListener("abort", () => resolve(), {once: true});});
+        await new Promise<void>(resolve => {
+          const done = () => {clearTimeout(timer); options?.signal?.removeEventListener("abort", done); if (emit === done) emit = undefined; resolve();};
+          const timer = setTimeout(done, 5000);
+          emit = done;
+          options?.signal?.addEventListener("abort", done, {once: true});
+        });
         if (options?.signal?.aborted) break;
-        yield create(WatchResponseSchema, {kind: nextKind, sequence, entityVersion: sequence, sessionId: createdSession?.sessionId ?? "session-one"});
+        streamDiagnostics.delivered++;
+        yield create(WatchResponseSchema, sequence === delivered ? {kind: DeltaKind.HEARTBEAT} : {kind: nextKind, sequence, entityVersion: sequence, sessionId: createdSession?.sessionId ?? "session-one"});
+        delivered = sequence;
       }
     },
   },

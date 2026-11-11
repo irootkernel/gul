@@ -30,6 +30,9 @@ func writePreviewFile(t *testing.T, root, name string, body []byte) {
 
 func TestDirectoryPagesStayBoundedAndHidePrivateAliases(t *testing.T) {
 	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, ".git"), 0700); err != nil {
+		t.Fatal(err)
+	}
 	for i := 0; i < 205; i++ {
 		writePreviewFile(t, root, fmt.Sprintf("file-%03d", i), []byte("ok"))
 	}
@@ -53,7 +56,7 @@ func TestDirectoryPagesStayBoundedAndHidePrivateAliases(t *testing.T) {
 			t.Fatalf("page size %d", len(page.Entries))
 		}
 		for _, entry := range page.Entries {
-			if entry.Name == "private-alias" || entry.Name == "secret" {
+			if entry.Name == "private-alias" || entry.Name == "secret" || entry.Name == ".git" {
 				t.Fatalf("private entry leaked: %+v", entry)
 			}
 			if entry.ProviderManagedDenied {

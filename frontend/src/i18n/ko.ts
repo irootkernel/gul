@@ -53,6 +53,24 @@ export function formatObservedAccess(access: string): string {
 }
 
 export const ko = {
+  usage: "사용량", activity: "활동", turnState: "Turn 상태", turnActivity: "Turn 활동",
+  turnRunning: "진행 중", turnWaiting: "입력 대기", turnInterrupting: "중단 요청 중", turnAccepted: "수락됨", turnReserved: "예약됨", turnOutcomeUnknown: "결과 미확인",
+  turnCompleted: "완료", turnFailed: "실패", turnInterrupted: "중단", turnUnknown: "종료 상태 미확인",
+  inputTokens: "입력", outputTokens: "출력", tokens: "토큰", partialPaths: "경로 일부만 표시합니다",
+  changes: "변경 사항", changeScope: "최근 활동의 일부 경로입니다. 파일을 선택하면 현재 HEAD와 작업 파일을 비교합니다.",
+  noChangePaths: "관측된 변경 경로가 없습니다. 파일 탭에서 현재 작업 폴더를 살펴볼 수 있습니다.",
+  changesLoading: "변경 내용을 읽고 있습니다…", changesError: "변경 내용을 읽을 수 없습니다.", readAgain: "다시 읽기",
+  activityBounds: "활동은 최근 30개 Turn 중 최대 100개 기록입니다. 누락되거나 정리된 활동이 있을 수 있습니다.",
+  observation: "관측", streaming: "업데이트 수신 중", polling: "주기적 관측", freshnessUnknown: "관측 상태 확인 필요",
+  activityOperational: "마지막 관측 출처: 상세 활동 스트림. 현재 연결 상태와 기록의 완전성을 보장하지 않습니다.",
+  activityMinimal: "마지막 관측 출처: 기본 스트림. 명령·사용량 세부는 제공되지 않습니다. 이전에 보존된 활동은 남아 있을 수 있습니다.",
+  activityUnknown: "활동 출처 미확인. 아직 이 프로세스에서 출처를 관측하지 못했으며, 활동이 없다는 뜻은 아닙니다.",
+  activityEmpty: "관측된 활동 기록이 없습니다. 실제 활동이 없었다는 뜻은 아닙니다.",
+  diffCounts: "변경 줄 수", diffNoTextChange: "제공된 텍스트에서 다른 줄이 없습니다. 원본 바이트의 동일성을 뜻하지 않습니다.",
+  diffCoarse: "큰 변경 구간은 블록 단위로 비교했습니다. 줄 수는 최소 편집 수와 다를 수 있습니다.",
+  diffIncomplete: "완전한 텍스트를 읽을 수 없어 diff와 줄 수를 표시하지 않습니다.",
+  diffNoNewline: "줄 끝 개행 없음", diffAdded: "추가", diffRemoved: "삭제",
+  diffMore: "다음 줄 보기", diffRows: "줄 표시", rawRevisions: "리비전 원문 미리보기",
   operatorStop: "작업 중단", operatorClose: "세션 닫기", operatorConfirm: "확인 후 요청",
   operatorStopAndClose: "작업을 중단하고 세션 닫기",
   operatorCloseConsentHint: "켜면 종료 확인창이 열립니다. 확인 후 요청을 눌러야 작업을 중단하고 세션을 닫습니다.",
@@ -72,9 +90,8 @@ export const ko = {
   capacityDegraded: "동시에 보는 세션이 많아 갱신이 늦어질 수 있습니다.", settling: "세션 정리를 확인하고 있습니다.",
   commandCompleted: "명령 완료", commandStarted: "명령 시작", exitStatus: "종료 상태",
   workspaceChanged: "파일 변경", runtimeError: "런타임 오류",
-  viewDiff: "+ 변경 경로 상세 보기", hideDiff: "− 변경 경로 상세 닫기",
-  diffPathNote: "최근 활동에서 변경이 관측된 경로입니다 (상세 내용 비교는 파일 비교 기능이 연결된 후 제공됩니다).",
-  tabFiles: "변경된 파일", tabStream: "실행 스트림",
+  viewDiff: "변경 내용 보기", hideDiff: "변경 내용 닫기",
+  tabFiles: "파일", tabStream: "실행 스트림",
   recentFilesScope: "최근 활동(최대 100건) 관측 경로",
   noChangedFiles: "최근 활동(최대 100건)에서 관측된 파일 변경이 없습니다 (이전 활동이나 전체 작업 공간 비교는 포함되지 않습니다).",
   missionSubtitle: "실시간 세션 실행 현황 및 예외 트리아지",
@@ -123,3 +140,34 @@ export const ko = {
   authError: "로그인을 확인할 수 없습니다", login: "Gul에 로그인", password: "비밀번호", signingIn: "로그인하는 중…",
   badPassword: "비밀번호를 확인해 주세요", rateLimit: "로그인 시도가 많습니다. 1분 후 다시 시도해 주세요.",
 } as const;
+
+// File components are also retained by the earlier English operator shell.
+const fileKo: Record<string, string> = {
+  "Revision preview unavailable.": "이 리비전의 미리보기를 읽을 수 없습니다.",
+  "Removed": ko.diffRemoved, "No newline at end": ko.diffNoNewline, "Line ending": "줄 끝 형식",
+  "Changed line counts": ko.diffCounts,
+  "Large changed blocks use coarse comparison; counts may exceed a minimal edit.": ko.diffCoarse,
+  "No different lines in the supplied text. This does not establish identical original bytes.": ko.diffNoTextChange,
+  " lines shown": ko.diffRows, "Show more lines": ko.diffMore, "Original revision previews": ko.rawRevisions,
+  "Complete text is unavailable; diff and line counts are omitted.": ko.diffIncomplete,
+  "Clean": "변경 없음", "Modified": "수정", "Added": "추가", "Untracked": "미추적", "Deleted": "삭제", "Renamed": "이름 변경", "Conflicted": "충돌", "Mixed changes": "혼합 변경",
+  "Status unavailable": "상태 미확인", "Contained changes": "포함된 변경", "File status": "파일 상태",
+  "This workspace is not a Git repository.": "이 작업 폴더는 Git 저장소가 아닙니다.", "This repository has no HEAD commit yet.": "아직 HEAD 커밋이 없습니다.",
+  "Git review is unavailable.": "Git 비교를 사용할 수 없습니다.", "Git review exceeded the file limit.": "Git 비교 파일 한도를 초과했습니다.",
+  "Git status is unavailable.": "Git 상태를 읽을 수 없습니다.", "Current file browsing remains available.": "현재 파일은 계속 탐색할 수 있습니다.",
+  "Staged": "스테이징됨", "Unstaged": "스테이징되지 않음", "revision": "리비전", "File missing in this revision.": "이 리비전에 파일이 없습니다.",
+  "File comparison": "파일 비교", "Working files may change while a writer is active.": "작업 중에는 작업 파일의 내용이 바뀔 수 있습니다.", "Renamed from": "이전 경로",
+  "HEAD revision": "HEAD 리비전", "Working revision": "작업 파일 리비전", "HEAD": "HEAD", "Working": "작업 파일", "Revision": "리비전",
+  "Unified diff": "통합 비교", "Side by side diff": "나란히 비교", "Git comparison is unavailable.": "Git 비교를 사용할 수 없습니다.", "Current file preview remains available.": "현재 파일 미리보기는 계속 사용할 수 있습니다.",
+  "Preview truncated at the file read limit.": "파일 읽기 한도에서 미리보기가 잘렸습니다.", "File preview": "파일 미리보기", "Workspace image preview": "작업 폴더 이미지 미리보기",
+  "Image preview unavailable.": "이미지를 미리 볼 수 없습니다.", "Preview unavailable for this file type or encoding.": "이 파일 형식이나 인코딩은 미리 볼 수 없습니다.",
+  "Directory is unavailable. Refresh to try again.": "폴더를 읽을 수 없습니다. 새로고침해 주세요.", "File preview is unavailable. Refresh to try again.": "파일 미리보기를 읽을 수 없습니다. 새로고침해 주세요.",
+  "Git status is unavailable. File browsing remains available.": "Git 상태를 읽을 수 없습니다. 파일은 계속 탐색할 수 있습니다.", "More files are unavailable. Try again.": "추가 파일을 읽을 수 없습니다. 다시 시도해 주세요.",
+  "Git review is unavailable. The current preview remains available.": "Git 비교를 사용할 수 없습니다. 현재 미리보기는 유지됩니다.", "File refresh is unavailable. Try again.": "파일을 새로 읽을 수 없습니다. 다시 시도해 주세요.",
+  "Workspace files": "작업 폴더 파일", "Files": "파일", "Refresh files": "파일 새로고침", "A writer is active. Previews may show intermediate file state.": "작업 중입니다. 미리보기에 변경 중인 파일이 표시될 수 있습니다.",
+  "Back to explorer": "파일 목록으로", "Loading preview…": "미리보기를 읽고 있습니다…", "Compare HEAD and Working": "HEAD와 작업 파일 비교", "File path": "파일 경로", "Parent directory": "상위 폴더", "Workspace root": "작업 폴더 루트",
+  "Loading files…": "파일을 읽고 있습니다…", "provider managed, unavailable": "제공자 관리 항목, 접근 불가", "Provider managed": "제공자 관리 항목", "Load more files": "파일 더 보기",
+};
+export function fileCopy(locale?: "ko"): (text: string) => string {
+  return locale === "ko" ? text => fileKo[text] ?? text : text => text;
+}

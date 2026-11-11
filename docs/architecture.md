@@ -2033,6 +2033,54 @@ independent review also confirm the gateway/carrier/action integration seams.
 E15 retains live Codex, broader provider/Worker faults, security, devices and
 deployment qualification.
 
+### E16-T7 safe activity and file inspection
+
+The mounted v2 ReadApp projects checked safe command start/completion, exit
+status, workspace paths, usage counts, fixed runtime-error codes and typed Turn
+states. Each Turn's activity collapses only after its exact COMPLETED, FAILED or
+INTERRUPTED event. Unknown, missing, pruned and older state-less records remain
+open with an unknown-state label; final responses and snapshot attention are
+not terminal proof. Losing that terminal evidence reopens a mounted group;
+manual expansion is preserved while the evidence is unchanged. Unknown enum
+numbers remain rejected by the existing pinned-contract validator.
+The UI discloses the recent-30-Turn/100-event cache limit.
+Reasoning text is excluded; its internal suppression count is not presented.
+
+The actor retains only the last validated stream projection in process memory.
+Typed v2 projection refusal selects MINIMAL; both immediate and first-receive
+fallbacks are checked. Durable events must match that selected projection.
+MINIMAL also rejects event kinds outside its qualified eight-kind inventory.
+A changed source publishes an activity invalidation, including heartbeat-only
+observations, without advancing the durable cursor or changing eligibility.
+The browser labels OPERATIONAL, MINIMAL and unknown separately from Health and
+freshness. Restart or actor removal returns unknown; cached activity remains
+historical evidence, not proof of current availability.
+
+Changes uses the authenticated Gul-owned FileService with the Session's local
+Workspace ID. Selecting an observed path reads fixed HEAD/Working revisions,
+then renders a colored unified diff or side-by-side view at 1024 px and wider,
+with changed words and line counts. The observed path list is partial; comparison
+reads current revisions rather than reconstructing a historical Turn snapshot.
+Binary, unavailable and truncated previews retain their explicit fallback and
+provide no complete diff counts. The text algorithm bounds its comparison table
+and can produce a coarser replacement without omitting either projected text
+revision. A notice explains that coarse counts may exceed a minimal edit count.
+A zero text diff does not assert original-byte identity: the retained binary
+FileService string codec can normalize a leading UTF-8 BOM. Expandable fixed
+revision previews retain rendered Markdown and the narrow-screen revision switch.
+Unavailable revision previews do not imply confirmed file absence. Line-ending
+changes remain visible. Each split revision has one focusable horizontal scroll
+area; narrow panels retain their own bounded width. Inspection uses the available
+center width. Comparison responses are bound to their Workspace and path.
+
+The authenticated Files adapter normalizes the empty UI root to `.`.
+Files mounts the existing bounded, read-only explorer, syntax/Markdown/image
+preview and status handling. Listings hide `.git`; private provider contents and
+aliases retain their existing refusal. One effective status badge replaces the
+previous direct/aggregate pair. The v1 Gul FileService is a retained local API,
+not a fallback to the diagnostic provider CLI. No storage migration or external
+Dolgorae contract change is needed.
+
 ### E15-T21 contract and foundation correction
 
 The [H2 handoff](handoffs/E15-H2.md) binds the exact H1 source, artifact inventory,

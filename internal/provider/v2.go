@@ -17,7 +17,6 @@ import (
 
 	"connectrpc.com/connect"
 	publicv2 "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v2"
-	"github.com/rootkernel/gul/contract/port"
 	"github.com/rootkernel/gul/internal/observation"
 	"github.com/rootkernel/gul/internal/recovery"
 	"google.golang.org/protobuf/proto"
@@ -586,7 +585,7 @@ func (p *V2Adapter) Watch(ctx context.Context, b Bound, after string) (Stream, e
 	if s == nil {
 		return nil, ErrInvalid
 	}
-	out := &streamV2{raw: s, bound: b, ctx: ctx, first: true}
+	out := &streamV2{raw: s, bound: b, ctx: ctx, first: true, projection: r.Projection}
 	if r.Projection == publicv2.ProjectionProfile_PROJECTION_PROFILE_OPERATIONAL {
 		out.fallback = func() (EventStreamV2, error) {
 			copy := *r
@@ -599,7 +598,7 @@ func (p *V2Adapter) Watch(ctx context.Context, b Bound, after string) (Stream, e
 
 func projectionUnsupportedV2(err error) bool {
 	var rpc *connect.Error
-	if !errors.As(err, &rpc) || port.MapProviderError(err).Action != "REFRESH_CAPABILITIES" {
+	if !errors.As(err, &rpc) || len(rpc.Details()) != 1 {
 		return false
 	}
 	for _, d := range rpc.Details() {
@@ -608,7 +607,9 @@ func projectionUnsupportedV2(err error) bool {
 			return false
 		}
 		if detail, ok := v.(*publicv2.DolgoraeErrorDetail); ok {
-			return known(detail.ProtoReflect()) && detail.DolgoraeErrorCode == "PROJECTION_PROFILE_UNSUPPORTED"
+			return known(detail.ProtoReflect()) && detail.DetailVersion == 2 &&
+				detail.Action == publicv2.RequiredClientAction_REQUIRED_CLIENT_ACTION_REFRESH_CAPABILITIES &&
+				detail.DolgoraeErrorCode == "PROJECTION_PROFILE_UNSUPPORTED"
 		}
 	}
 	return false
@@ -621,6 +622,7 @@ type streamV2 struct {
 	ctx           context.Context
 	first, closed bool
 	fallback      func() (EventStreamV2, error)
+	projection    publicv2.ProjectionProfile
 }
 
 func (s *streamV2) Close() error {
@@ -658,6 +660,7 @@ func (s *streamV2) Receive() (Event, error) {
 		closed = s.closed
 		if !closed {
 			s.raw = fresh
+			s.projection = publicv2.ProjectionProfile_PROJECTION_PROFILE_MINIMAL
 		}
 		s.mu.Unlock()
 		if closed {
@@ -669,7 +672,23 @@ func (s *streamV2) Receive() (Event, error) {
 	if err != nil {
 		return Event{}, err
 	}
-	return DecodeV2(v, s.bound)
+	decoded, err := DecodeV2(v, s.bound)
+	if err != nil {
+		return Event{}, err
+	}
+	s.mu.Lock()
+	projection := s.projection
+	s.mu.Unlock()
+	if durable := v.GetDurableEvent(); durable != nil && durable.Projection != projection {
+		return Event{}, ErrInvalid
+	}
+	switch projection {
+	case publicv2.ProjectionProfile_PROJECTION_PROFILE_OPERATIONAL:
+		decoded.ActivitySource = "operational"
+	case publicv2.ProjectionProfile_PROJECTION_PROFILE_MINIMAL:
+		decoded.ActivitySource = "minimal"
+	}
+	return decoded, nil
 }
 
 func (p *V2Adapter) ReadOriginal(ctx context.Context, b Bound, a Artifact) ([]byte, error) {
@@ -799,6 +818,16 @@ func decodeInvalidationV2(message *publicv2.RunEventEnvelope, b observation.Bind
 			(e.Projection != publicv2.ProjectionProfile_PROJECTION_PROFILE_MINIMAL && e.Projection != publicv2.ProjectionProfile_PROJECTION_PROFILE_OPERATIONAL) ||
 			e.ProjectionVersion != 1 || e.OccurredAt == nil || !e.OccurredAt.IsValid() || e.Stamp == nil {
 			return bad()
+		}
+		if e.Projection == publicv2.ProjectionProfile_PROJECTION_PROFILE_MINIMAL {
+			switch e.Event.(type) {
+			case *publicv2.DurableRunEvent_RunStateChanged, *publicv2.DurableRunEvent_TurnStateChanged,
+				*publicv2.DurableRunEvent_FinalResponseAvailable, *publicv2.DurableRunEvent_InteractionOpened,
+				*publicv2.DurableRunEvent_InteractionResolved, *publicv2.DurableRunEvent_RuntimeErrorOccurred,
+				*publicv2.DurableRunEvent_WriterStateChanged, *publicv2.DurableRunEvent_RecoveryRequired:
+			default:
+				return bad()
+			}
 		}
 		stamp := observation.Stamp{
 			Head:        observation.Cursor(e.Stamp.CapturedHeadCursor),
@@ -982,7 +1011,7 @@ func DecodeV2(message *publicv2.RunEventEnvelope, b Bound) (Event, error) {
 			}
 			private := false
 			for _, part := range strings.Split(value, "/") {
-				if part == ".dolgorae" || part == ".git" {
+				if strings.EqualFold(part, ".dolgorae") || strings.EqualFold(part, ".git") {
 					private = true
 				}
 			}
@@ -998,6 +1027,14 @@ func DecodeV2(message *publicv2.RunEventEnvelope, b Bound) (Event, error) {
 	case *publicv2.DurableRunEvent_UsageReported:
 		a.InputTokens = v.UsageReported.InputTokens
 		a.OutputTokens = v.UsageReported.OutputTokens
+	case *publicv2.DurableRunEvent_TurnStateChanged:
+		// Only known typed states cross the safe activity boundary. Unknown
+		// future values remain invalid rather than implying a terminal Turn.
+		status := v.TurnStateChanged.Current
+		if _, ok := publicv2.TurnStatus_name[int32(status)]; !ok {
+			return Event{}, ErrInvalid
+		}
+		a.TurnStatus = status.String()
 	case *publicv2.DurableRunEvent_RuntimeErrorOccurred:
 		a.Code = "RUNTIME_ERROR"
 	case *publicv2.DurableRunEvent_ReasoningSuppressed:

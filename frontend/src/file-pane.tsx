@@ -4,6 +4,7 @@ import {FileNodeKind, type CompareFixedRevisionsResponse, type FileEntry,
 import {defaultPageSize} from "../../api/generated/ts/gul/v1/bounds";
 import {FileComparison, FileStatus} from "./file-comparison";
 import {FilePreview} from "./file-preview";
+import {fileCopy} from "./i18n/ko";
 
 export type FileClient = {
   listDirectory(request: {workspaceId: string; relativePath: string; pageSize: number; pageToken: string}): Promise<{entries: FileEntry[]; nextPageToken: string}>;
@@ -26,17 +27,19 @@ function parentPath(directory: string) {
 
 function mergeEntries(previous: FileEntry[], next: FileEntry[]) {
   const entries = new Map(previous.map(entry => [entry.name, entry]));
-  for (const entry of next) entries.set(entry.name, entry);
+  for (const entry of next) if (entry.name.toLowerCase() !== ".git") entries.set(entry.name, entry);
   return [...entries.values()];
 }
 
-export function FilePane({workspaceId, client, location, onLocation, writerActive}: {
+export function FilePane({workspaceId, client, location, onLocation, writerActive, locale}: {
   workspaceId: string;
   client: FileClient;
   location: FileLocation;
   onLocation: (location: FileLocation) => void;
   writerActive: boolean;
+  locale?: "ko" | undefined;
 }) {
+  const t = fileCopy(locale);
   const [entries, setEntries] = useState<FileEntry[]>([]);
   const [nextPageToken, setNextPageToken] = useState("");
   const [preview, setPreview] = useState<ReadPreviewResponse>();
@@ -76,7 +79,7 @@ export function FilePane({workspaceId, client, location, onLocation, writerActiv
     setDirectoryLoading(true);
     void client.listDirectory({workspaceId, relativePath: location.directory, pageSize: defaultPageSize, pageToken: ""})
       .then(page => { if (current) {setEntries(mergeEntries([], page.entries)); setNextPageToken(page.nextPageToken);} })
-      .catch(() => { if (current) setDirectoryError("Directory is unavailable. Refresh to try again."); })
+      .catch(() => { if (current) setDirectoryError(t("Directory is unavailable. Refresh to try again.")); })
       .finally(() => {if (current) setDirectoryLoading(false);});
     return () => {current = false;};
   }, [client, workspaceId, location.directory, refresh]);
@@ -94,10 +97,10 @@ export function FilePane({workspaceId, client, location, onLocation, writerActiv
     const request = {workspaceId, relativePath: location.selected};
     void client.readPreview(request)
       .then(nextPreview => {if (current) setPreview(nextPreview);})
-      .catch(() => {if (current) setPreviewError("File preview is unavailable. Refresh to try again.");});
+      .catch(() => {if (current) setPreviewError(t("File preview is unavailable. Refresh to try again."));});
     void client.getGitStatus(request)
       .then(nextStatus => {if (current) setStatus(nextStatus);})
-      .catch(() => {if (current) setGitError("Git status is unavailable. File browsing remains available.");});
+      .catch(() => {if (current) setGitError(t("Git status is unavailable. File browsing remains available."));});
     return () => {current = false;};
   }, [client, workspaceId, location.selected, refresh]);
 
@@ -113,7 +116,7 @@ export function FilePane({workspaceId, client, location, onLocation, writerActiv
         setNextPageToken(page.nextPageToken);
         setDirectoryError("");
       }
-    } catch { if (scope.current === requestScope) setDirectoryError("More files are unavailable. Try again."); }
+    } catch { if (scope.current === requestScope) setDirectoryError(t("More files are unavailable. Try again.")); }
     finally {setBusy(false);}
   }
 
@@ -125,7 +128,7 @@ export function FilePane({workspaceId, client, location, onLocation, writerActiv
     try {
       const result = await client.compareFixedRevisions({workspaceId, relativePath: location.selected});
       if (scope.current === requestScope && locationEpoch.current === requestEpoch) {setComparison(result); setActionError("");}
-    } catch { if (scope.current === requestScope && locationEpoch.current === requestEpoch) setActionError("Git review is unavailable. The current preview remains available."); }
+    } catch { if (scope.current === requestScope && locationEpoch.current === requestEpoch) setActionError(t("Git review is unavailable. The current preview remains available.")); }
     finally {setBusy(false);}
   }
 
@@ -140,37 +143,37 @@ export function FilePane({workspaceId, client, location, onLocation, writerActiv
         setRefresh(value => value + 1);
         setActionError("");
       }
-    } catch {if (scope.current === requestScope && locationEpoch.current === requestEpoch) setActionError("File refresh is unavailable. Try again.");}
+    } catch {if (scope.current === requestScope && locationEpoch.current === requestEpoch) setActionError(t("File refresh is unavailable. Try again."));}
     finally {setBusy(false);}
   }
 
   const selectedName = location.selected.split("/").at(-1);
-  return <section className="file-pane" aria-label="Workspace files">
+  return <section className="file-pane" aria-label={t("Workspace files")}>
     <header className="file-pane__header">
-      <h2>Files</h2>
-      <button type="button" disabled={busy} onClick={() => void refreshFiles()}>Refresh files</button>
+      <h2>{t("Files")}</h2>
+      <button type="button" disabled={busy} onClick={() => void refreshFiles()}>{t("Refresh files")}</button>
     </header>
-    {writerActive && <p className="file-pane__warning" role="status">A writer is active. Previews may show intermediate file state.</p>}
+    {writerActive && <p className="file-pane__warning" role="status">{t("A writer is active. Previews may show intermediate file state.")}</p>}
     {actionError && <p role="alert">{actionError}</p>}
     {location.view === "preview" && location.selected ? <>
-      <button type="button" ref={backRef} onClick={() => {focusTarget.current = "selected"; onLocation({...location, view: "explorer"});}}>Back to explorer</button>
+      <button type="button" ref={backRef} onClick={() => {focusTarget.current = "selected"; onLocation({...location, view: "explorer"});}}>{t("Back to explorer")}</button>
       <h3>{selectedName}</h3>
-      {status && <FileStatus status={status} />}
+      {status && <FileStatus status={status} locale={locale} />}
       {gitError && <p role="status">{gitError}</p>}
       {previewError && <p role="alert">{previewError}</p>}
-      {preview ? <FilePreview preview={preview} /> : !previewError && <p role="status">Loading preview…</p>}
-      <button type="button" disabled={busy || !preview} onClick={() => void review()}>Compare HEAD and Working</button>
-      {comparison && <FileComparison comparison={comparison} />}
+      {preview ? <FilePreview preview={preview} locale={locale} /> : !previewError && <p role="status">{t("Loading preview…")}</p>}
+      <button type="button" disabled={busy || !preview} onClick={() => void review()}>{t("Compare HEAD and Working")}</button>
+      {comparison && <FileComparison comparison={comparison} locale={locale} />}
     </> : <>
-      <nav aria-label="File path" className="file-pane__path" ref={pathRef} tabIndex={-1}>
-        {location.directory && <button type="button" onClick={() => {focusTarget.current = "path"; onLocation({directory: parentPath(location.directory), selected: "", view: "explorer"});}}>Parent directory</button>}
-        <span>{location.directory || "Workspace root"}</span>
+      <nav aria-label={t("File path")} className="file-pane__path" ref={pathRef} tabIndex={-1}>
+        {location.directory && <button type="button" onClick={() => {focusTarget.current = "path"; onLocation({directory: parentPath(location.directory), selected: "", view: "explorer"});}}>{t("Parent directory")}</button>}
+        <span>{location.directory || t("Workspace root")}</span>
       </nav>
       {directoryError && <p role="alert">{directoryError}</p>}
-      {directoryLoading && <p role="status">Loading files…</p>}
+      {directoryLoading && <p role="status">{t("Loading files…")}</p>}
       <ul className="file-pane__list">
         {entries.map(entry => <li key={entry.name}>
-          {entry.providerManagedDenied ? <span aria-label={`${entry.name}, provider managed, unavailable`}>{entry.name} · Provider managed</span> :
+          {entry.providerManagedDenied ? <span aria-label={`${entry.name}, ${t("provider managed, unavailable")}`}>{entry.name} · {t("Provider managed")}</span> :
             <button type="button" ref={location.selected === childPath(location.directory, entry.name) ? selectedRef : undefined}
               aria-current={location.selected === childPath(location.directory, entry.name) ? "true" : undefined}
               onClick={() => {focusTarget.current = entry.kind === FileNodeKind.DIRECTORY ? "path" : "back";
@@ -181,7 +184,7 @@ export function FilePane({workspaceId, client, location, onLocation, writerActiv
             </button>}
         </li>)}
       </ul>
-      {nextPageToken && <button type="button" disabled={busy} onClick={() => void loadMore()}>Load more files</button>}
+      {nextPageToken && <button type="button" disabled={busy} onClick={() => void loadMore()}>{t("Load more files")}</button>}
     </>}
   </section>;
 }

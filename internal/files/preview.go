@@ -130,6 +130,9 @@ func (s *Service) ListDirectory(ctx context.Context, subject, workspaceID, relat
 		if !utf8.ValidString(name) {
 			return DirectoryPage{}, ErrUnsupportedPathEncoding
 		}
+		if strings.EqualFold(name, ".git") {
+			continue
+		}
 		if privateComponent(name) {
 			if name == privateDirectoryName {
 				result.Entries = append(result.Entries, Entry{Name: name, ProviderManagedDenied: true})

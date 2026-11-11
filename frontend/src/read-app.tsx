@@ -10,6 +10,10 @@ import {refreshConversation} from "./read-cache";
 import {StreamController} from "./read-stream";
 import {NewSessionView, SubmitRecovery, writeErrorMessage} from "./read-write";
 import {OperatorPanel} from "./read-operator";
+import {ChronoStepCard, TurnActivity} from "./turn-activity";
+export {ChronoStepCard} from "./turn-activity";
+import {ChangesPane} from "./changes-pane";
+import {FilePane, rootFileLocation, type FileLocation} from "./file-pane";
 import "./read-styles.css";
 
 export function sortActivitiesChronologically(items: readonly SafeActivity[]): SafeActivity[] {
@@ -329,38 +333,13 @@ export function SettingsView({connected, enterToSend, setEnterToSend}: {connecte
   </section>;
 }
 
-export function ChronoStepCard({activity, index}: {activity: SafeActivity; index: number}) {
-  const [openDiff, setOpenDiff] = useState(false);
-  const paths = activity.changedPaths ?? [];
-  const count = activity.pathCount || BigInt(paths.length);
-  const title = activity.kind === "CommandCompleted" ? ko.commandCompleted :
-                activity.kind === "CommandStarted" ? ko.commandStarted :
-                activity.kind === "WorkspaceChanges" ? `${ko.workspaceChanged} (${String(count)})` :
-                activity.kind === "RuntimeErrorOccurred" ? ko.runtimeError : activity.kind;
-  return <article className="read-activity read-chrono-step" data-activity-cursor={activity.cursor}>
-    <div className="read-chrono-head">
-      <span className="read-step-badge">{ko.chronoStep} {index + 1}</span>
-      <h2>{title}</h2>
-      {activity.exitStatus !== undefined && <span className="read-exit-badge"> {ko.exitStatus} {activity.exitStatus}</span>}
-      {activity.errorCode && <span className="read-exit-badge">{activity.errorCode}</span>}
-      <time>{activity.occurredAt ? new Date(Number(activity.occurredAt.seconds) * 1000).toLocaleTimeString("ko-KR") : ""}</time>
-    </div>
-    {activity.safeCommand.length > 0 && <code>{activity.safeCommand.join(" ")}</code>}
-    {paths.length > 0 && <div className="read-changed-files">
-      <div className="read-pill-group">{paths.map(path => <span className="read-access-tag" key={path}>{path}</span>)}</div>
-      <button type="button" className="read-diff-btn" onClick={() => setOpenDiff(v => !v)}>{openDiff ? ko.hideDiff : ko.viewDiff}</button>
-      {openDiff && <pre className="read-diff-drawer">{`${ko.diffPathNote}\n${paths.map(path => `• ${path}`).join("\n")}`}</pre>}
-    </div>}
-  </article>;
-}
-
 function Original({item, id, clients}: {item: ConversationItem; id: string; clients: ReadClients}) {
   const [text, setText] = useState<string | undefined>(); const [busy, setBusy] = useState(false); const [error, setError] = useState(false);
   async function read() {if (busy) return; setBusy(true); setError(false); try {setText(await verifiedOriginal(clients, id, item.cursor));} catch {setError(true);} finally {setBusy(false);}}
   return <>{text === undefined ? <button type="button" disabled={busy} onClick={() => void read()}>{busy ? ko.loading : ko.original}</button> : <pre className="read-original">{text}</pre>}{error && <InlineError retry={() => void read()} />}</>;
 }
 
-const TAB_ORDER = ["conversation", "files", "stream"] as const;
+const TAB_ORDER = ["conversation", "changes", "files", "stream"] as const;
 type SessionTab = (typeof TAB_ORDER)[number];
 
 function captureViewportAnchor(node: HTMLElement): {cursor: string; offset: number} | undefined {
@@ -375,11 +354,12 @@ function SessionView({id, entry, clients, navigate, enterToSend, updateError, re
   const readingAnchor = useRef<{cursor: string; offset: number} | undefined>(undefined);
   const prevTimelineSig = useRef<string | undefined>(undefined);
   const nearBottom = useRef(true);
-  const tabRefs = useRef<Record<SessionTab, HTMLButtonElement | null>>({conversation: null, files: null, stream: null});
+  const tabRefs = useRef<Record<SessionTab, HTMLButtonElement | null>>({conversation: null, changes: null, files: null, stream: null});
   const submittingDraft = useRef(false);
   const [olderBusy, setOlderBusy] = useState(false); const [olderError, setOlderError] = useState(false);
   const [jump, setJump] = useState(false); const [detached, setDetached] = useState(Boolean(entry));
   const [activeTab, setActiveTab] = useState<SessionTab>("conversation");
+  const [fileLocation, setFileLocation] = useState<FileLocation>(rootFileLocation);
   const [metaBusy, setMetaBusy] = useState(false);
   const [metaRetry, setMetaRetry] = useState<(() => void) | undefined>();
   const [writeBusy, setWriteBusy] = useState(false);
@@ -541,7 +521,7 @@ function SessionView({id, entry, clients, navigate, enterToSend, updateError, re
   const s = session.data?.session;
   const verifiedAuto = s ? hasVerifiedAutonomousAccess(s) : false;
   const changedFiles = Array.from(new Set(activities.flatMap(a => a.changedPaths ?? [])));
-  return <section className="read-detail"><div className="read-detail-grid"><div className="read-detail-center">
+  return <section className={`read-detail ${activeTab !== "conversation" ? "read-detail--inspect" : ""}`}><div className="read-detail-grid"><div className="read-detail-center">
     <div className="read-detail-content"><header><a href="/sessions" onClick={navigate}>{ko.back}</a><h1>{s?.name ?? ko.loading}</h1>{s && <div className="read-pill-group"><span className="read-pill">{modeCopy[s.mode]}</span><span className="read-pill">{stateCopy[s.state]}</span>{verifiedAuto && <span className="read-pill read-pill-auto">{ko.requestedAutonomy}</span>}{s.effectiveAccess && <span className="read-access-tag">{formatObservedAccess(s.effectiveAccess)}</span>}</div>}</header>
     {s?.health !== undefined && s.health !== Health.READY && <p className="read-banner">{ko.offline}</p>}
     {s?.historyStatus === "degraded" && <p className="read-banner" role="status">{ko.historyDegraded}</p>}
@@ -549,9 +529,12 @@ function SessionView({id, entry, clients, navigate, enterToSend, updateError, re
     {s?.attention && !s.closing && <p className="read-banner" role="status">{ko.needsYou}</p>}
     {s?.manualResolution && <p className="read-banner">{ko.manual}</p>}
     {session.isError && <InlineError retry={() => void session.refetch()} />}
+    <p className="read-muted-text">{ko.activityBounds} {ko.observation}: {s?.freshness === "streaming" ? ko.streaming : s?.freshness === "polling" ? ko.polling : ko.freshnessUnknown}</p>
+    <p className="read-muted-text">{session.data?.activitySource === "operational" ? ko.activityOperational : session.data?.activitySource === "minimal" ? ko.activityMinimal : ko.activityUnknown}</p>
     <div role="tablist" aria-label="세션 내용" className="read-tablist" onKeyDown={onTabKeyDown}>
       <button ref={el => {tabRefs.current.conversation = el;}} type="button" role="tab" tabIndex={activeTab === "conversation" ? 0 : -1} aria-selected={activeTab === "conversation"} aria-controls="read-timeline" onClick={() => setActiveTab("conversation")}>{ko.conversation}</button>
-      <button ref={el => {tabRefs.current.files = el;}} type="button" role="tab" tabIndex={activeTab === "files" ? 0 : -1} aria-selected={activeTab === "files"} aria-controls="read-files-panel" onClick={() => setActiveTab("files")}>{ko.tabFiles}{changedFiles.length > 0 ? ` (${changedFiles.length})` : ""}</button>
+      <button ref={el => {tabRefs.current.changes = el;}} type="button" role="tab" tabIndex={activeTab === "changes" ? 0 : -1} aria-selected={activeTab === "changes"} aria-controls="read-changes-panel" onClick={() => setActiveTab("changes")}>{ko.changes}{changedFiles.length > 0 ? ` (${changedFiles.length})` : ""}</button>
+      <button ref={el => {tabRefs.current.files = el;}} type="button" role="tab" tabIndex={activeTab === "files" ? 0 : -1} aria-selected={activeTab === "files"} aria-controls="read-files-panel" onClick={() => setActiveTab("files")}>{ko.tabFiles}</button>
       <button ref={el => {tabRefs.current.stream = el;}} type="button" role="tab" tabIndex={activeTab === "stream" ? 0 : -1} aria-selected={activeTab === "stream"} aria-controls="read-stream-panel" onClick={() => setActiveTab("stream")}>{ko.tabStream}{activities.length > 0 ? ` (${activities.length})` : ""}</button>
     </div>
     <div id="read-timeline" role="tabpanel" hidden={activeTab !== "conversation"} className="read-timeline" ref={scroll} onScroll={() => {const node = scroll.current; if (node) {nearBottom.current = node.scrollHeight - node.scrollTop - node.clientHeight < 80; readingAnchor.current = captureViewportAnchor(node);}}}>
@@ -568,24 +551,23 @@ function SessionView({id, entry, clients, navigate, enterToSend, updateError, re
             {item.kind === ConversationKind.ASSISTANT ? <ReadMarkdown text={item.text} /> : <p className="read-text">{item.text}</p>}
             {item.hasOriginal && <Original item={item} id={id} clients={clients} />}
           </article>
-          {turnActivities && <div className="read-turn-activities" aria-label={ko.turnActivityTitle}>
-            <p className="read-turn-label">{ko.turnActivityTitle}</p>
-            {turnActivities.map((activity, stepIdx) => <ChronoStepCard key={activity.cursor} activity={activity} index={stepIdx} />)}
-          </div>}
+          {turnActivities && <TurnActivity activities={turnActivities} viewChanges={() => {setActiveTab("changes"); tabRefs.current.changes?.focus();}} />}
         </Fragment>;
       })}
       {unmatched.length > 0 && <div className="read-chrono-rail" aria-label={ko.unmatchedActivityTitle}>
         <p className="read-turn-label">{ko.unmatchedActivityTitle}</p>
-        {unmatched.map((activity, idx) => <ChronoStepCard key={activity.cursor} activity={activity} index={idx} />)}
+        {Array.from(unmatched.reduce((groups, activity) => {const key = activity.turnId || "unmatched"; const group = groups.get(key) ?? []; group.push(activity); groups.set(key, group); return groups;}, new Map<string, SafeActivity[]>())).map(([turn, group]) => <TurnActivity key={turn} activities={group} viewChanges={() => {setActiveTab("changes"); tabRefs.current.changes?.focus();}} />)}
       </div>}
       <OperatorPanel clients={clients} sessionId={id} version={session.dataUpdatedAt} closed={s?.state === SessionState.CLOSED} changed={() => {void session.refetch(); void query.invalidateQueries({queryKey: ["sessions"]});}} />
     </div>
+    <div id="read-changes-panel" role="tabpanel" hidden={activeTab !== "changes"} className="read-tab-panel">
+      {activeTab === "changes" && s && <ChangesPane key={s.workspaceId} workspaceId={s.workspaceId} paths={changedFiles} client={clients.files} />}
+    </div>
     <div id="read-files-panel" role="tabpanel" hidden={activeTab !== "files"} className="read-tab-panel">
-      <p className="read-muted-text">{ko.recentFilesScope}</p>
-      {changedFiles.length === 0 ? <p className="read-muted-text">{ko.noChangedFiles}</p> : changedFiles.map(path => <article className="read-chrono-step" key={path}><strong>{path}</strong><pre className="read-diff-drawer">{`${ko.diffPathNote}\n• ${path}`}</pre></article>)}
+      {activeTab === "files" && s && <FilePane key={s.workspaceId} workspaceId={s.workspaceId} client={clients.files} location={fileLocation} onLocation={setFileLocation} writerActive={s.state === SessionState.ACTIVE} locale="ko" />}
     </div>
     <div id="read-stream-panel" role="tabpanel" hidden={activeTab !== "stream"} className="read-tab-panel">
-      {activities.length === 0 ? <p className="read-muted-text">{ko.chronoEmpty}</p> : <div className="read-chrono-rail" aria-label={ko.chronoStream}>{activities.map((activity, idx) => <ChronoStepCard key={activity.cursor} activity={activity} index={idx} />)}</div>}
+      {activities.length === 0 ? <p className="read-muted-text">{ko.activityEmpty}</p> : <div className="read-chrono-rail" aria-label={ko.chronoStream}>{activities.map((activity, idx) => <ChronoStepCard key={activity.cursor} activity={activity} index={idx} viewChanges={() => {setActiveTab("changes"); tabRefs.current.changes?.focus();}} />)}</div>}
     </div>
     {activeTab === "conversation" && (jump || detached) && <button type="button" className="read-jump" onClick={latest}>{detached ? ko.latest : ko.newMessages}</button>}
     {s?.initialInputUnavailable && <p className="read-banner" role="status">{ko.initialInputUnavailable}</p>}
@@ -598,7 +580,7 @@ function SessionView({id, entry, clients, navigate, enterToSend, updateError, re
     {draftSnap.conflict && <div className="read-banner" role="alert"><p>{ko.draftConflict}</p><div className="read-approval-actions"><button type="button" onMouseDown={() => {submittingDraft.current = true;}} onClick={() => {submittingDraft.current = false; draftMachine.acceptServerConflict();}}>{ko.loadServerDraft}</button><button type="button" onMouseDown={() => {submittingDraft.current = true;}} onClick={() => {submittingDraft.current = false; void draftMachine.keepLocalOverConflict();}}>{ko.keepLocalDraft}</button></div></div>}
     {draftSnap.status === "error" && !writeError && draftLoad !== "error" && <InlineError message={ko.draftSaveError} retry={() => void draftMachine.save()} />}
     {metaRetry && <InlineError message={ko.metaUpdateError} retry={metaRetry} />}
-    </div><form className="read-composer" onSubmit={event => void submitDraftForm(event)}>
+    </div><form className="read-composer" hidden={activeTab !== "conversation"} onSubmit={event => void submitDraftForm(event)}>
       {draftSnap.attachments.length > 0 && <small>{ko.retainedAttachments}: {draftSnap.attachments.length}</small>}
       <label className="read-field">{ko.composerLabel}
         <textarea aria-label={ko.composerLabel} rows={2} value={draftSnap.text} placeholder={enterToSend ? ko.composerPlaceholder : ko.composerPlaceholderButtonOnly} onChange={event => draftMachine.edit(event.target.value)} onCompositionStart={ime.onCompositionStart} onCompositionEnd={ime.onCompositionEnd} onBlur={() => {ime.onInputBlur(); if (draftSnap.conflict || submittingDraft.current) {submittingDraft.current = false; return;} if (draftSnap.dirty) void draftMachine.save();}} onKeyDown={event => {ime.onKeyDown(event); if (enterToSend && event.key === "Enter" && !event.shiftKey && !ime.blocksSubmit()) {event.preventDefault(); void submitDraftForm(event);}}} onKeyUp={ime.onKeyUp} />

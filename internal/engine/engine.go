@@ -13,14 +13,15 @@ import (
 )
 
 type actor struct {
-	binding     session.Binding
-	wake        chan struct{}
-	mu          sync.Mutex
-	cards       []provider.Card
-	historyWake chan provider.Bound
-	aggregateAt time.Time
-	observedAt  time.Time
-	aggregate   provider.AggregateState
+	binding        session.Binding
+	wake           chan struct{}
+	mu             sync.Mutex
+	cards          []provider.Card
+	historyWake    chan provider.Bound
+	aggregateAt    time.Time
+	observedAt     time.Time
+	aggregate      provider.AggregateState
+	activitySource string
 }
 type focus struct {
 	subject string
@@ -693,6 +694,15 @@ func (e *Engine) watch(ctx context.Context, a *actor, b provider.Bound, current 
 			}
 			watchdog.Reset(45 * time.Second)
 			v := r.event
+			if v.ActivitySource == "operational" || v.ActivitySource == "minimal" {
+				a.mu.Lock()
+				changed := a.activitySource != v.ActivitySource
+				a.activitySource = v.ActivitySource
+				a.mu.Unlock()
+				if changed {
+					e.Hub.Publish(a.binding.SubjectID, a.binding.ID, "activity")
+				}
+			}
 			if v.Heartbeat {
 				// A filtered durable head is advisory. Only delivered events advance
 				// the checkpoint; liveness was already refreshed above.
@@ -726,6 +736,23 @@ func (e *Engine) watch(ctx context.Context, a *actor, b provider.Bound, current 
 			}
 		}
 	}
+}
+
+// ActivitySource is the last validated projection seen by this process. It does
+// not establish current connectivity, complete history or mutation authority.
+func (e *Engine) ActivitySource(subject, id string) string {
+	e.mu.Lock()
+	a := e.actors[key(subject, id)]
+	e.mu.Unlock()
+	if a == nil {
+		return "unknown"
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.activitySource == "" {
+		return "unknown"
+	}
+	return a.activitySource
 }
 
 func (e *Engine) Activity(ctx context.Context, subject, id string) ([]provider.Activity, error) {
