@@ -136,15 +136,9 @@ func (g *Gateway) GetCapabilities(ctx context.Context, request *publicv1.GetCapa
 		err = contractprovider.ValidateCapabilities(caps)
 	}
 	if err != nil {
-		if errors.Is(err, recovery.ErrIncompatible) {
-			g.setFailure(err)
+		if !callerCanceledRead(ctx, err) {
+			g.capabilitiesFailed(err)
 		}
-		g.mu.Lock()
-		g.status.ChannelReady = false
-		if !terminalFailure(err) {
-			g.status.Health = "unavailable"
-		}
-		g.mu.Unlock()
 		return nil, err
 	}
 	g.mu.Lock()
@@ -152,6 +146,38 @@ func (g *Gateway) GetCapabilities(ctx context.Context, request *publicv1.GetCapa
 	g.status.Health = "ready"
 	g.mu.Unlock()
 	return caps, nil
+}
+
+// A request's cancellation is not a provider-health observation.
+func callerCanceledRead(ctx context.Context, err error) bool {
+	return ctx.Err() != nil && (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) ||
+		connect.CodeOf(err) == connect.CodeCanceled || connect.CodeOf(err) == connect.CodeDeadlineExceeded)
+}
+
+func (g *Gateway) capabilitiesFailed(err error) {
+	if errors.Is(err, recovery.ErrIncompatible) {
+		g.setFailure(err)
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.status.ChannelReady = false
+	if !terminalFailure(err) {
+		g.status.Health = "unavailable"
+	}
+}
+
+// The supervisor owns this deadline, so its expiry still invalidates health.
+func (g *Gateway) probeHealth(ctx context.Context, isV2 bool) error {
+	var err error
+	if isV2 {
+		_, err = g.V2().GetCapabilities(ctx, &publicv2.GetCapabilitiesRequest{MinimumProtocolVersion: 2, MaximumProtocolVersion: 2})
+	} else {
+		_, err = g.GetCapabilities(ctx, &publicv1.GetCapabilitiesRequest{MinimumProtocolVersion: 1, MaximumProtocolVersion: 1})
+	}
+	if err != nil && callerCanceledRead(ctx, err) {
+		g.capabilitiesFailed(err)
+	}
+	return err
 }
 
 // Start admits the local host even when the provider is absent or incompatible.
@@ -457,12 +483,7 @@ func (g *Gateway) monitor(initial error) {
 		case <-exited:
 		case <-ticker.C:
 			probe, cancel := context.WithTimeout(g.lifetime, time.Second)
-			var err error
-			if isV2 {
-				_, err = g.V2().GetCapabilities(probe, &publicv2.GetCapabilitiesRequest{MinimumProtocolVersion: 2, MaximumProtocolVersion: 2})
-			} else {
-				_, err = g.GetCapabilities(probe, &publicv1.GetCapabilitiesRequest{MinimumProtocolVersion: 1, MaximumProtocolVersion: 1})
-			}
+			err := g.probeHealth(probe, isV2)
 			cancel()
 			if err != nil && terminalFailure(err) {
 				g.setFailure(err)

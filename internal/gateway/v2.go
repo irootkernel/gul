@@ -294,15 +294,9 @@ func (p v2Port) GetCapabilities(ctx context.Context, request *publicv2.GetCapabi
 		err = provider.ValidateCapabilitiesV2(caps, provider.RequiredT2MethodsV2()...)
 	}
 	if err != nil {
-		if errors.Is(err, recovery.ErrIncompatible) {
-			p.g.setFailure(err)
+		if !callerCanceledRead(ctx, err) {
+			p.g.capabilitiesFailed(err)
 		}
-		p.g.mu.Lock()
-		p.g.status.ChannelReady = false
-		if !terminalFailure(err) {
-			p.g.status.Health = "unavailable"
-		}
-		p.g.mu.Unlock()
 		return nil, err
 	}
 	p.g.mu.Lock()
@@ -333,7 +327,10 @@ func (p v2Port) GetProfile(ctx context.Context, request *publicv2.GetProfileRequ
 	if err != nil {
 		return nil, err
 	}
-	return callV2(ctx, c, "RuntimeService.GetProfile", request, false, 5*time.Second, c.runtimeV2.GetProfile)
+	startNS := p.g.nativeM2D4NowNS()
+	response, err := callV2(ctx, c, "RuntimeService.GetProfile", request, false, 5*time.Second, c.runtimeV2.GetProfile)
+	p.g.nativeM2D4ObserveUnary("RuntimeService.GetProfile", "", startNS, p.g.nativeM2D4NowNS(), err)
+	return response, err
 }
 
 func (p v2Port) ValidateProvisioning(ctx context.Context, request *publicv2.ValidateProvisioningRequest) (*publicv2.ValidateProvisioningResponse, error) {
@@ -365,7 +362,10 @@ func (p v2Port) GetRun(ctx context.Context, request *publicv2.GetRunRequest) (*p
 	if err != nil {
 		return nil, err
 	}
-	return callV2(ctx, c, "RunService.GetRun", request, false, 5*time.Second, c.runV2.GetRun)
+	startNS := p.g.nativeM2D4NowNS()
+	response, err := callV2(ctx, c, "RunService.GetRun", request, false, 5*time.Second, c.runV2.GetRun)
+	p.g.nativeM2D4ObserveGetRun(request, response, startNS, p.g.nativeM2D4NowNS(), err)
+	return response, err
 }
 
 func (p v2Port) SubmitTurn(ctx context.Context, request *publicv2.SubmitTurnRequest) (*publicv2.SubmitTurnAccepted, error) {
@@ -377,7 +377,17 @@ func (p v2Port) SubmitTurn(ctx context.Context, request *publicv2.SubmitTurnRequ
 		if err := p.g.nativeReplayBeforeSend(q.Msg); err != nil {
 			return nil, err
 		}
-		return c.runV2.SubmitTurn(ctx, q)
+		if err := p.g.nativeM2BeforeSend(q.Msg); err != nil {
+			return nil, err
+		}
+		response, err := c.runV2.SubmitTurn(ctx, q)
+		if err == nil {
+			err = p.g.nativeM2AfterAccepted(ctx, q.Msg, response.Msg)
+		}
+		if err != nil {
+			return nil, err
+		}
+		return response, nil
 	})
 }
 
@@ -398,7 +408,15 @@ func (p v2Port) ListRunTimelineItems(ctx context.Context, request *publicv2.List
 	if err != nil {
 		return nil, err
 	}
-	return callV2(ctx, c, "ObservationService.ListRunTimelineItems", request, false, 5*time.Second, c.observationV2.ListRunTimelineItems)
+	startNS := p.g.nativeM2D4NowNS()
+	response, err := callV2(ctx, c, "ObservationService.ListRunTimelineItems", request, false, 5*time.Second, func(ctx context.Context, q *connect.Request[publicv2.ListRunTimelineItemsRequest]) (*connect.Response[publicv2.ListRunTimelineItemsResponse], error) {
+		if err := p.g.nativeTimelineBeforeRead(q.Msg); err != nil {
+			return nil, err
+		}
+		return c.observationV2.ListRunTimelineItems(ctx, q)
+	})
+	p.g.nativeM2D4ObserveTimeline(request, response, startNS, p.g.nativeM2D4NowNS(), err)
+	return response, err
 }
 
 func (p v2Port) ListPendingInteractions(ctx context.Context, request *publicv2.ListPendingInteractionsRequest) (*publicv2.ListPendingInteractionsResponse, error) {
@@ -406,7 +424,10 @@ func (p v2Port) ListPendingInteractions(ctx context.Context, request *publicv2.L
 	if err != nil {
 		return nil, err
 	}
-	return callV2(ctx, c, "InteractionService.ListPendingInteractions", request, false, 5*time.Second, c.interactionV2.ListPendingInteractions)
+	startNS := p.g.nativeM2D4NowNS()
+	response, err := callV2(ctx, c, "InteractionService.ListPendingInteractions", request, false, 5*time.Second, c.interactionV2.ListPendingInteractions)
+	p.g.nativeM2D4ObservePendingInteractions(request, response, startNS, p.g.nativeM2D4NowNS(), err)
+	return response, err
 }
 
 func (p v2Port) GetControllerInteraction(ctx context.Context, request *publicv2.GetControllerInteractionRequest) (*publicv2.GetControllerInteractionResponse, error) {
@@ -473,7 +494,10 @@ func (p v2Port) GetOrchestratedSession(ctx context.Context, request *publicv2.Ge
 	if err != nil {
 		return nil, err
 	}
-	return callV2(ctx, c, "OrchestrationService.GetOrchestratedSession", request, false, 5*time.Second, c.orchestrationV2.GetOrchestratedSession)
+	startNS := p.g.nativeM2D4NowNS()
+	response, err := callV2(ctx, c, "OrchestrationService.GetOrchestratedSession", request, false, 5*time.Second, c.orchestrationV2.GetOrchestratedSession)
+	p.g.nativeM2D4ObserveUnary("OrchestrationService.GetOrchestratedSession", request.GetRootRun().GetRunId(), startNS, p.g.nativeM2D4NowNS(), err)
+	return response, err
 }
 
 func (p v2Port) GetArtifact(ctx context.Context, request *publicv2.GetArtifactRequest) (*publicv2.GetArtifactResponse, error) {
@@ -501,6 +525,8 @@ func (p v2Port) VerifyController(ctx context.Context, request *publicv2.VerifyCo
 }
 
 type eventStreamV2 struct {
+	gateway *Gateway
+	runID   string
 	stream  *connect.ServerStreamForClient[publicv2.RunEventEnvelope]
 	client  *client
 	cancel  context.CancelFunc
@@ -515,6 +541,7 @@ func (s *eventStreamV2) Receive() (*publicv2.RunEventEnvelope, error) {
 			_ = s.Close()
 			return nil, err
 		}
+		s.gateway.nativeM2D4StreamEvent(s.runID, message)
 		return message, nil
 	}
 	err := s.stream.Err()
@@ -556,5 +583,7 @@ func (p v2Port) WatchRunEvents(ctx context.Context, request *publicv2.WatchRunEv
 		release()
 		return nil, err
 	}
-	return &eventStreamV2{stream: stream, client: c, cancel: cancel, release: func() { stop(); release() }}, nil
+	runID := request.GetRun().GetRunId()
+	p.g.nativeM2D4StreamOpened(runID)
+	return &eventStreamV2{gateway: p.g, runID: runID, stream: stream, client: c, cancel: cancel, release: func() { p.g.nativeM2D4StreamClosed(runID); stop(); release() }}, nil
 }

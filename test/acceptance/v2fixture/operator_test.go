@@ -123,8 +123,17 @@ func TestPublicTypedCardsProtectedAnswerLostReplyAndConsentedClose(t *testing.T)
 		t.Fatal("unconsented close reached provider")
 	}
 	closed, err := client.Close(t.Context(), authorized(f, c, connect.NewRequest(&v2.CloseRequest{SessionId: id, ClientRequestId: "with-consent", Confirmed: true, InterruptConsent: true}), true))
-	if err != nil || closed.Msg.Status == v2.RunActionStatus_RUN_ACTION_STATUS_REJECTED {
-		t.Fatalf("consented close: %v %v", closed, err)
+	deadline := time.Now().Add(3 * time.Second)
+	for err == nil && closed.Msg.Status != v2.RunActionStatus_RUN_ACTION_STATUS_CONFIRMED && time.Now().Before(deadline) {
+		time.Sleep(30 * time.Millisecond)
+		closed, err = client.Close(t.Context(), authorized(f, c, connect.NewRequest(&v2.CloseRequest{SessionId: id, ClientRequestId: "with-consent", Confirmed: true, InterruptConsent: true}), true))
+	}
+	if err != nil || closed.Msg.Status != v2.RunActionStatus_RUN_ACTION_STATUS_CONFIRMED {
+		t.Fatalf("consented close did not confirm terminal proof: %v %v", closed, err)
+	}
+	session, err := gulv2connect.NewSessionServiceClient(f.HTTP, f.Host.Origin()).GetSession(t.Context(), authorized(f, c, connect.NewRequest(&v2.GetSessionRequest{SessionId: id}), false))
+	if err != nil || session.Msg.Session.State != v2.SessionState_SESSION_STATE_CLOSED {
+		t.Fatalf("confirmed close was not durable: %v %v", session, err)
 	}
 	if f.Provider.Stats().Closes != before+1 {
 		t.Fatal("whole-session close was not dispatched exactly once")

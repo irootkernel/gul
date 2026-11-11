@@ -8,7 +8,7 @@
 | Alignment | Approved by Master on 2026-10-10 for Dolgorae v0.1.4 / Gul v0.1.0; E15 execution resumed on 2026-10-12 under the approved contract/foundation plan |
 | Planning corrections | Approved by Master on 2026-10-10; draft-version ownership, foreground allocation, rendezvous order, append-only migrations, local query cost and final real-account acceptance are Required State |
 | Contract | E17-T1 selects corrected H1 at 0927cbf87b0a3ba37c8509016c99f14c3f9f3c29; original H1/H2 and Gate A remain historical. TASK-092 Gate A delta and the matching fixed H3 are confirmed; Section 0.3 binds the selected inputs. Actual Gul runtime qualification remains pending |
-| Active task | None; E15 and E17 remain Completed. E16 is In Progress, T1..T3 are Completed, and T4..T16 remain Planned. Section 0.3 owns execution against received H3 |
+| Active task | E16-T5 In Progress; E15 and E17 remain Completed. E16 is In Progress, T1..T4 are Completed, and T6..T16 remain Planned. Section 0.3 owns received-H3 execution; independent T5 outputs remain outside the T4 completion candidate |
 
 At diagnosis, every first-release Epic except E9 was marked Completed. Master
 then approved moving E9 qualification into E15; E9 is now Retired. Hands-on
@@ -338,7 +338,7 @@ attempts remain historical; the TASK-094 table below owns the current selection.
 Master's same-scope execution and correction delegation continues. Actual Gul
 Gate B, affected result reconciliation and member acceptance remain due.
 
-#### Current TASK-094 replacement
+#### TASK-094 sequential-Turn replacement (historical selection)
 
 On 2026-11-09, Master directed continued execution after verification of the
 TASK-094 correction reply. This supersedes only the current H3 image selection;
@@ -376,12 +376,55 @@ census is UNVERIFIED. That value is preserved; it is never relabelled as verifie
 absence. ACTIVE, unspecified/unknown background, nonterminal aggregate, pending
 work, recovery and retained Writer still block terminal confirmation.
 
-Current pins are owned by `internal/gateway/development_candidate.go`,
-`test/native/live.py` and `test/native/README.md`, with this table as their
-selection authority. The read-only provisioning helper must bind the replacement
+This table retains the historical selection. Current pins are owned by
+`internal/gateway/development_candidate.go`, `test/native/live.py` and
+`test/native/README.md` under the TASK-094 PID-generation selection below. The read-only provisioning helper must bind the replacement
 library and fresh private inputs. Master continued the same bounded correction,
 execution and cleanup grant. No old fixture is reused and no old failure is
 converted into a replacement pass.
+
+#### Current TASK-094 PID-generation correction
+
+Master resumed execution on 2026-11-11 after the separately delivered correction.
+This replaces only the development H3 image; published admission, H1 and native
+Codex/companion inputs remain unchanged. Earlier failures and source-bound
+results retain their identities.
+
+| Input | Current selection |
+| --- | --- |
+| H3 delivery | Separately delivered frozen TASK-094 correction |
+| Product source/tree | `d40303b4df3a95acf3ba2758e54a46d6d2838e40` / `11c95871b3b9831649b6585238dd5f6a20841267` |
+| Ordinary macOS arm64 binary | SHA-256 `e676dabc8b6ea2703cdf21003bddf572a5d18be48d53a923525df0bd3b1ead1d` |
+| Distribution archive | SHA-256 `7e06a570edd726a57b9b114212b52e8de9ae316365b1554f89a726b830cdd0d3` |
+| Handoff manifest | SHA-256 `58887c5c02f6ecb18ac3d6893126c8673da6b93b60cfda97e27e74ad3d21cea6` |
+| Contract/native inputs | H1, public-v2 descriptor, Codex 0.164.0 and companion unchanged |
+
+CO checked the artifact, archive, manifest and all 107 packaged file hashes.
+Producer records bind caller/session, external Codex, external Claude and managed
+successes to this exact image. They do not replace Gul's functional qualification.
+The correction restricts inventory retirement by generation, owner-root and
+recorded process identity. The original failed Gul and producer namespaces remain
+preserved. The retained-Close authority above is unchanged.
+
+The resumed consumer check targets Worker loss and permitted original-Run
+recovery in fresh private roots. It runs no performance campaign. Unaffected
+history/UI/source evidence remains reusable with its original image binding.
+Selection does not grant a new-key replay, original native07 repair, installation,
+publication or operation on producer-owned failed namespaces.
+
+The scoped check now has direct evidence of exact-worker SIGTERM, five absence
+samples, fresh public Close eligibility and consent, same-Run CLOSED/Writer-none,
+and separate fixture cleanup with five final absence samples. A stale receipt
+hash caused the driver to exit 1; that result remains unchanged. The current Go
+validator accepts the retained actual receipt after replacing its old literal
+with the gateway's selected H3 constant. EE and the independent technical reviewer
+confirmed the bounded settlement evidence without requiring another fault run.
+CO accepts that functional criterion. RecoverRun and whole-campaign passage are
+not inferred. Focused build-handoff and mixed-workspace checks subsequently
+completed, including their separate fixture cleanup. The independent T4 member
+assessments and locally verified document/integrity corrections support CO's
+delegated acceptance. E16-T4 is Completed; E16-T5 is In Progress with independent
+outputs retained and exact-pair online rehearsal due.
 
 #### Configuration and evidence applicability
 
@@ -712,7 +755,10 @@ passed focused races, the real-HTTPS regression, browser checks and the required
 serial gate; unchanged native/load coverage is reused only within its exercised
 scope. Independent results, technical-review dispositions and CO product review
 support delegated T3 acceptance. Migrations 1..16 and frozen public-v1 remain
-unchanged. E16-T3 is Completed; no Task is active and E16-T4..T16 remain Planned.
+unchanged. E16-T3 is Completed. The corrected H3 has completed the focused
+functional qualification. E16-T4 is Completed; E16-T5 is In Progress, with its
+independent outputs retained outside the T4 completion candidate.
+E16-T6..T16 remain Planned.
 E16 remains In Progress. Native/account/device/final-pair/H4 boundaries remain.
 
 #### Next-session request (historical preparation)
@@ -1677,7 +1723,8 @@ Each milestone ends with a demonstration to Master on a device.
 
 The [canonical roadmap](../roadmap.md#e15-adopt-the-contract-and-correct-the-rebuild-foundation)
 owns lifecycle and dependencies. E15 and its retained T1..T4 and T21 are
-Completed; E16-T1..T16 remain Planned and no Task is active. Original E15-T5..T20
+Completed; E16-T1..T4 are Completed, E16-T5 is In Progress,
+and E16-T6..T16 remain Planned. Original E15-T5..T20
 rows stay Historical/Retired with unchanged registry presence. The scope mapping below
 retains their previous allocations. Post-release labels refer to v0.1.3 and do
 not require v0.1.4 publication before candidate qualification.
@@ -1883,32 +1930,51 @@ Exit criteria:
 
 ### M2: Devices and the real provider
 
+Master's 2026-11-11 [current development directive](../required-specs.md#current-development-directive-amended-2026-11-11)
+supersedes this checkpoint's earlier performance and physical-device scope.
+Use this machine's browser for current functional UI verification. Do not run
+latency, throughput, actor-read benchmarks or timed load campaigns, and do not
+block development on their prior results. Retain historical evidence. iPhone
+and Serve operations require a later explicit request; functional lifecycle,
+recovery, paging and session-isolation checks remain due.
+
 - [x] M2.0 Master confirmed the Section 3.3 network requirement on 2026-11-07.
   Implementation remains due; obtain separate approval before actual Serve changes.
-- [ ] M2.1 Implement the Funnel scope, the Tailscale minimum-version check and
+- [x] M2.1 Implement the Funnel scope, the Tailscale minimum-version check and
   the background Serve inspection.
-- [ ] M2.2 Check the slice on the iPhone against the fixture host, through
-  Serve on a free port such as 8448. The Serve change needs Master's approval.
-  Cover layout, Korean IME, touch targets and the keyboard inset.
-- [ ] M2.3 Run the slice against the real Dolgorae binary under an isolated
+- [x] M2.2 Check the slice in a browser on this machine against the fixture
+  host. Verify the actual create, draft, Submit, approval, history and Close UI.
+  Physical iPhone/Serve verification is outside the current checkpoint.
+- [x] M2.3 Run the slice against the real Dolgorae binary under an isolated
   HOME, with the pinned actual Codex app-server backed by scripted loopback
   Responses:
   - the first WRITE;
   - an approval;
   - a gateway kill mid-submit, then original-key lookup/permitted replay;
   - killed worker/orphaned admission, build replacement and mixed legacy/modern
-    workspace; large timeline/partial degradation and latency/stream counters.
-  Measure foreground focus handoffs and background progress with a full pool,
-  and local actor reads with ten active sessions plus accumulated closed history.
+    workspace; large timeline/partial degradation and bounded stream ownership.
+  Check functional foreground focus handoffs, background convergence and
+  session isolation. Do not add performance measurements to these checks.
   Use unpublished checksum-bound candidates, with TASK-075/079 support.
-- [ ] M2.4 Fix what M2.2 and M2.3 reveal before expanding.
+- [x] M2.4 Fix what M2.2 and M2.3 reveal before expanding.
+  The implementation memo distinguishes retained original failures, separately
+  accepted functional criteria and fixture teardown. The completed functional
+  checks, required assessments and verified record corrections support delegated
+  T4 member acceptance. Original failed aggregates remain unchanged.
 
 Exit criteria:
 
-- The iPhone check passes.
+- The local-browser functional check passes.
 - The real-binary recovery test passes.
 
 ### M3: Packaging and isolated deployment/use
+
+Master directs independent Gul work to continue while Dolgorae resolves its
+reported failure. The sequencing exception allowed E16-T5 to implement M3.1
+and offline M3.2 while E16-T4's external qualification was Blocked. The corrected
+H3 is now selected, and T4 is Completed with its accepted functional evidence.
+T5 is In Progress with independent outputs retained and exact-pair online
+rehearsal due. T5 final acceptance remains due.
 
 - [ ] M3.1 Add `scripts/package-app.sh` and `make app`.
 - [ ] M3.2 Rehearse migration and Gul-owned recovery early with the exact

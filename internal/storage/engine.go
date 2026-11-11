@@ -97,7 +97,9 @@ WHERE p.subject_id=?`
 	sort.SliceStable(out, func(i, j int) bool { return out[i].LastActivity.After(out[j].LastActivity) })
 	return out, rows.Err()
 }
-func (r EngineRepository) Get(ctx context.Context, subject, id string) (engine.Summary, error) {
+func (r EngineRepository) Get(ctx context.Context, subject, id string) (result engine.Summary, err error) {
+	started := r.store.nativeM2D4NowNS()
+	defer func() { r.store.nativeM2D4ObserveActorGet(subject, id, started, r.store.nativeM2D4NowNS(), err) }()
 	if id == "" {
 		return engine.Summary{}, engine.ErrNotFound
 	}
@@ -192,6 +194,9 @@ func (r EngineRepository) Commit(ctx context.Context, subject, id string, b engi
 			return err
 		}
 		_, err = tx.ExecContext(ctx, "COMMIT")
+		if err == nil {
+			r.store.nativeM2D4ObserveCommit(subject, id, b)
+		}
 		return err
 	}
 	if b.Snapshot.CloseProgressSignature != "" {
@@ -236,6 +241,9 @@ func (r EngineRepository) Commit(ctx context.Context, subject, id string, b engi
 		return err
 	}
 	_, err = tx.ExecContext(ctx, "COMMIT")
+	if err == nil {
+		r.store.nativeM2D4ObserveCommit(subject, id, b)
+	}
 	return err
 }
 func (r EngineRepository) Conversation(ctx context.Context, subject, id, before, after string, limit int) (engine.Page, error) {

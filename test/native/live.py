@@ -10,8 +10,8 @@ import subprocess
 import sys
 
 SCHEMA="gul.native-gate-b-request/v4"
-H3_COMMIT="c64e614906184f19681181c0fe3824030b008bee"
-H3_SHA="2874da9c6e1125554742bbd16c84f42ae9c2e031e21dbca5959d4020c9e57044"
+H3_COMMIT="d40303b4df3a95acf3ba2758e54a46d6d2838e40"
+H3_SHA="e676dabc8b6ea2703cdf21003bddf572a5d18be48d53a923525df0bd3b1ead1d"
 CODEX_SHA="d8990e3ee7acfbc26f91265b12a1a83f0fee40d0e0f8f1f40a37d4ec21f499cf"
 COMPANION_SHA="416721e33af8822041dc650793512b3e58d43e0be4f3a5c6187eb4dfaad3148a"
 CASES=["create-first-write","typed-decision","protected-input","final-next","refusal-lookup-retry","consented-close","gateway-restart","event-reconnect"]
@@ -183,7 +183,7 @@ def preflight(request):
     pin=checked_json(source_root/"contract/h1/pin.json")
     if pin.get("source_commit")!="0927cbf87b0a3ba37c8509016c99f14c3f9f3c29" or pin.get("lock_sha256")!="5900393481ed200c6ef4eadab96b034d679f3e4cc6b0d42b764c4211c94a862a" or digest(source_root/"contract/h1/source"/pin["lock_path"])!=pin["lock_sha256"]:
         raise ValueError("adopted H1 source/lock differs from fixed H3 handoff")
-    sources=sorted(path for path in (source_root/"test/native").rglob("*") if path.is_file() and path.suffix in {".py",".go",".md",".json"})
+    sources=sorted(path for path in (source_root/"test/native").rglob("*") if path.is_file() and path.suffix in {".py",".go",".md",".json"} and not any(part.startswith(".") for part in path.relative_to(source_root/"test/native").parts))
     harness={str(path.relative_to(source_root)):digest(path) for path in sources}
     packet={"schema":"gul.native-effect-packet/v1","request_sha256":hashlib.sha256(canonical(request)).hexdigest(),"images":request["images"],"gul_revision":request["gul_revision"],"h3_commit":H3_COMMIT,"provisioning_sha256":digest(provision),"policy_sha256":digest(policy),"policy_name":PROFILE,"primary_profile":PROFILE,"observer_profile":OBSERVER_PROFILE,"observer_codex_home":str(roots["observer_codex_home"]),"observer_configuration_sha256":digest(observer_configuration_file),"qualified_profile_server_key":qualified_key,"configuration_sha256":digest(roots["codex_home"]/"config.toml"),"operator_carrier_sha256":digest(operator),"run_root":str(root),"native_account_environment":account_environment,"write_command":{"template":"printf '%s' 'write-once' >> gate-b-once-<16 lowercase hex>.txt","shell":"/bin/sh","login":False,"sandbox_override":False},"contract_pin":pin,"descriptor_sha256":"89610f4d3434bed95626ee7d495e0c3a8712f7354d3e385598e121a485e0e8f8","harness_sources":harness,"gul_revision_basis":"declared build source; exact image SHA256 is verified","driver_runtime":{"python":sys.version,"system":os.uname().sysname,"release":os.uname().release,"machine":os.uname().machine},"argv":argv,"environment":environment,"ports":request["ports"],"cases":CASES,
         "gul_build_variant":"native_gate_b: induced pre-forward transport loss; normal and release images are inert",

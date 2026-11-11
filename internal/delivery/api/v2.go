@@ -585,7 +585,7 @@ func deltaKind(kind string) gulv2.DeltaKind {
 	switch kind {
 	case "summary":
 		return gulv2.DeltaKind_DELTA_KIND_SUMMARY
-	case "state":
+	case "state", "action":
 		return gulv2.DeltaKind_DELTA_KIND_STATE
 	case "conversation":
 		return gulv2.DeltaKind_DELTA_KIND_CONVERSATION

@@ -70,3 +70,65 @@ func TestNativeReplayFaultIsOneShotAndFencesMaterial(t *testing.T) {
 		t.Fatal("unsafe spec admitted", err)
 	}
 }
+
+func TestNativeTimelineFaultIsOneShotAndFencesMaterial(t *testing.T) {
+	root, err := os.MkdirTemp("/tmp", "gul-native-timeline-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err = filepath.EvalSymlinks(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(root) })
+	os.Chmod(root, 0700)
+	spec := nativeTimelineFaultSpec{
+		Schema:      "gul.native-m2-timeline-fault/v1",
+		Approval:    hex.EncodeToString(make([]byte, 32)),
+		H3:          FixedH3SHA256,
+		Workspace:   root,
+		Run:         "run-500",
+		AfterCursor: "opaque-cursor-40",
+	}
+	body, _ := json.Marshal(spec)
+	path := filepath.Join(root, "m2-timeline-fault.json")
+	if err = os.WriteFile(path, body, 0600); err != nil {
+		t.Fatal(err)
+	}
+	g := New(Config{Home: root, DevelopmentCandidate: FixedH3Candidate, WorkspaceRoots: []string{root}})
+	runRef := &pb.RunRef{RunId: "run-500", Workspace: &pb.WorkspaceRef{AbsolutePath: root, ExpectedWorkspaceId: "workspace"}}
+	firstPage := &pb.ListRunTimelineItemsRequest{Run: runRef, AfterCursor: ""}
+	if err = g.nativeTimelineBeforeRead(firstPage); err != nil {
+		t.Fatalf("first page before AfterCursor=%q should pass through: %v", spec.AfterCursor, err)
+	}
+	secondPage := &pb.ListRunTimelineItemsRequest{Run: runRef, AfterCursor: "opaque-cursor-40"}
+	if err = g.nativeTimelineBeforeRead(secondPage); connect.CodeOf(err) != connect.CodeUnavailable {
+		t.Fatalf("expected unavailable on armed page, got %v", err)
+	}
+	var rpc *connect.Error
+	if !errors.As(err, &rpc) || len(rpc.Details()) != 0 {
+		t.Fatal("fabricated provider detail", err)
+	}
+	receiptPath := filepath.Join(root, "m2-timeline-fault-receipt.json")
+	var receipt nativeTimelineFaultReceipt
+	if err = readNativeReplayFile(receiptPath, &receipt); err != nil {
+		t.Fatal(err)
+	}
+	if receipt.Forwarded || receipt.Synthesized || receipt.Run != "run-500" || receipt.AfterCursor != "opaque-cursor-40" {
+		t.Fatalf("unexpected timeline fault receipt: %+v", receipt)
+	}
+	// A receipt must not release the fault while newer Run/Interaction work advances.
+	if err = g.nativeTimelineBeforeRead(secondPage); connect.CodeOf(err) != connect.CodeUnavailable {
+		t.Fatalf("expected fault to remain armed after receipt, got %v", err)
+	}
+	os.Chmod(path, 0644)
+	if err = g.nativeTimelineBeforeRead(secondPage); !errors.Is(err, ErrIdentity) {
+		t.Fatal("unsafe timeline fault spec admitted", err)
+	}
+	if err = os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err = g.nativeTimelineBeforeRead(secondPage); err != nil {
+		t.Fatalf("removed spec did not release fault: %v", err)
+	}
+}

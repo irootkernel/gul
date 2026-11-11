@@ -6,8 +6,9 @@ no gateway, native app-server or child process. Earlier failed attempts include
 provider admission, environment capture and aggregate-launch failures. Their
 original inputs and failures remain retained.
 
-Current qualification is incomplete. The separated observer configuration has
-passed offline checks only. Primary successor Profile stop is unavailable through
+E16-T3 completed its bounded scripted native campaign; its canonical results
+and limits are recorded in the implementation memo. E16-T4's expanded M2 campaign
+is still unqualified. Primary successor Profile stop is unavailable through
 the selected CLI. CO selected explicit OS termination of this isolated test
 infrastructure under the delegated cleanup authority. Public Session Close and
 writer release remain required product evidence. Infrastructure termination is
@@ -52,7 +53,7 @@ Build those two Gul-owned images from the candidate source:
 
 ```sh
 GOTOOLCHAIN=local go build -tags native_gate_b -o /absolute/private/runner/images/gul ./cmd/gul
-GOTOOLCHAIN=local go build -o /absolute/private/runner/images/gate-b-driver ./test/native/driver
+GOTOOLCHAIN=local go build -tags native_gate_b -o /absolute/private/runner/images/gate-b-driver ./test/native/driver
 ```
 
 This native campaign requires the macOS `native_gate_b` image without `release`;
@@ -141,13 +142,13 @@ The closed request contains exactly these fields:
   `path` and `sha256`
 - `ports`: distinct numeric `gul`, `responses` and `mcp` loopback ports
 - `gul_revision`: full declared build-source commit
-- `h3_commit`: `c64e614906184f19681181c0fe3824030b008bee`
+- `h3_commit`: `d40303b4df3a95acf3ba2758e54a46d6d2838e40`
 - `cases`, in order: `create-first-write`, `typed-decision`,
   `protected-input`, `final-next`, `refusal-lookup-retry`,
   `consented-close`, `gateway-restart`, `event-reconnect`
 
 The supplied images must match H3 SHA256
-`2874da9c6e1125554742bbd16c84f42ae9c2e031e21dbca5959d4020c9e57044`,
+`e676dabc8b6ea2703cdf21003bddf572a5d18be48d53a923525df0bd3b1ead1d`,
 Codex SHA256
 `d8990e3ee7acfbc26f91265b12a1a83f0fee40d0e0f8f1f40a37d4ec21f499cf`
 and companion SHA256
@@ -173,7 +174,9 @@ preserved failed case is not authority to reuse that workspace or replay work. R
 selection and effects outside that scope retain their separate approval.
 Master approved the TASK-093 replacement on 2026-11-08, then selected the
 TASK-094 correction above on 2026-11-09 after its reply and immutable inputs
-were verified. The same T3 execution envelope continues. Both earlier H3 images
+were verified. Master selected the d40303b PID-generation correction on 2026-11-11 after
+receiving the separate H3 handoff and resumed the same bounded execution.
+The same T3 execution envelope continues. Earlier H3 images
 and their failures remain historical; producer qualification does not pass
 Gul Gate B.
 
@@ -293,3 +296,207 @@ original writer record remain preserved; this is not a normal Close or logical
 release. A retry uses a new private root and the verified image-lifetime fix. Once consumers
 are settled, this gate still requires cleanup of its entire owned private
 runtime root, including retained images.
+
+## E16-T4 M2 campaign
+
+`make test-live-m2` reads `GUL_M2_LIVE_REQUEST` and prints the
+`gul.native-m2-effect-packet/v1` preflight packet. Execution needs
+`GUL_LIVE_EXECUTE=1` and `GUL_LIVE_APPROVAL_SHA256` matching that
+packet after operation-time approval. Build both Gul-owned executables with
+`native_gate_b`, without `release`.
+
+The closed `gul.native-m2-request/v1` request adds the following inputs to
+the original Gate B boundaries:
+
+- `secondary_handoff` binds TASK-093 source
+  `9c9b9de96624c31b74f77f91d5843c2227c85da5` and binary SHA256
+  `e4a760cbb0bddd198a00ef8541b651a985b0b8c1c615c357c841847ce278c061`
+  to separate private roots. Gul's production admission remains fixed to H3.
+- `legacy_seed` binds the published v0.1.3 source
+  `07dc31331d03aae9ed7c0c862a0cbe8a5184024e`, executable SHA256
+  `8154564ffaa3014bef235aed6a8cc0da017cdc1501267fa9c85aa927227bc824`,
+  prepared-input manifest and seed recipe. Authorized seeding produces the
+  actual Run/controller IDs and an output receipt. Preflight requires no
+  preaccepted Run IDs. The optional release archive has its own pinned digest.
+- `pool_workspaces` supplies ten distinct private directories under
+  `run_root`. Authorized preparation initializes primary and pool roots,
+  captures the primary Profile once and binds each actual Workspace ID.
+  Provisioning contains exactly thirteen writable entries: primary, ten pool,
+  secondary and legacy. Secondary initialization uses TASK-093's image and
+  its own HOME. Legacy capture preserves the v0.1.3 ledger until Case 5.
+  Execution checks those IDs and HOME-specific Profile bindings before launch.
+- `isolated_profile_server_keys` binds primary and observer caller-qualified
+  Profile keys for each secondary/legacy HOME, captured with the same qualified
+  helper as the primary HOME. Policy validation needs its observer server
+  running under that qualified key; the ordinary status key selects a different
+  launch contract. Existing compiled policies are reused only when the policy,
+  role captures and snapshot digest match the approved validation result.
+  Observer cleanup uses the confirmed qualified key. Primary successor cleanup
+  uses public Run closure and the identity-checked fixture termination above,
+  with the exact direct gateway image for secondary/legacy drainers.
+- `browser_runtime` binds Python, Node, Playwright CLI and Chrome by canonical
+  physical path, version and SHA256. Missing identities or digest drift fail
+  preflight. Browser authentication uses three actual sessions and private
+  storage-state files; credentials never enter CLI arguments.
+- `workload` fixes ten active sessions, three authenticated browser contexts,
+  six provider streams, warmup followed by at least 600 measured seconds, and
+  500 synthetic CLOSED Gul-cache rows in the same SQLite database. Those rows
+  create no provider Runs. Warm GetRun/Profile p95 is at most 50 ms and aggregate
+  p95 at most 100 ms. The Profile figure comes from a separate direct
+  public-RPC probe with 20 warmup calls and 200 measured calls over about
+  400 seconds. Its receipt identifies that source separately from Gul's
+  in-process GetRun/aggregate telemetry.
+
+The workload explicitly authors the supported v0.1.4 operator pool configuration
+in the initialized private HOME before admission. Its dedicated-generation cap
+is ten; the default is eight. The effect packet binds the configuration and an
+existing differing operator choice is refused without overwrite. Read-only K
+remains one, the sixth-generation warning remains six, and the default native
+subagent policy remains disabled; explicit qualified Run policy is unchanged.
+
+The cases exercise first-write approval, accepted-response loss and same-key
+lookup, worker loss and permitted recovery, busy/idle build handoff, retained
+v0.1.3 reads beside modern creation, and at least 250 actual turns with 500
+conversation items before a partial-history fault. Each completed Turn projects
+one user and one final assistant item; model output fragments do not add rows.
+The fault is armed before a new Turn so provider reads cannot be bypassed by a
+cached conversation page. The final case measures the active pool,
+browser paint and bounded actor reads. The busy-build check requires a typed
+`RECOVERY_REQUIRED` for the original Run observed busy, followed by successful
+quiescent `RecoverRun` and retained receipts. Public error details omit the
+private refusal reason; the error alone does not prove that reason.
+
+The response-loss seam records the actual outgoing request before forwarding.
+After native Responses handoff, the harness terminates the identity-verified
+owned H3 gateway. If its accepted response arrived first, a test-only shim
+withholds that response until termination. Qualification requires Gul Unknown
+followed by an accepted authoritative lookup for the original Run, key and
+Turn. An Absent lookup followed by replay does not satisfy this case.
+
+The browser receives persisted Gul-to-provider Run bindings. Paint samples use
+double requestAnimationFrame observations and measured monotonic clock brackets
+for the same event; missing or inconclusive stages block passage. Approval
+samples require a new Interaction ID mapped between the public reference and
+provider ID, the accepted raw Turn in the committed snapshot, and a mapped paint
+lower bound after that commit. The DOM token binds the approval to its emitted
+stage. Clock brackets use the anonymous CLI context\'s Node request client and
+browser performance clock inside one command, under the unchanged product CSP. Browser teardown
+closes contexts and the CLI, then checks five physical-absence samples without
+sending signals. Query and
+returned-value counters do not measure physical disk I/O. Desktop emulation
+does not qualify the physical iPhone path.
+
+Write fixtures request an explicit bounded workspace permission before the
+once-only shell command. The permission reason carries the event token.
+Its emission owns the approval timestamp; the subsequent command does not
+replace that timestamp. Worker faults target the cached pinned Dolgorae
+`__worker` process. A missing worker receipt stops later workspace mutations.
+The build-handoff hold uses a read Turn and waits for IDLE with no active Turn
+or Writer before named recovery.
+
+Direct provider Close uses one dispatch, a separate 90-second client over the
+same checked transport, and a 120-second overall bound. A lost acknowledgement
+leads only to GetRun observations. Passage requires the same Run to be CLOSED
+with no active Turn and no Writer.
+
+The explicit `-worker-recovery` mode reuses Case 3 alone with the closed base
+request, `M2Transport` and an identity-bound process registry. Build the driver
+with `-tags native_gate_b`; the mode refuses an untagged driver before runtime
+effects. Its effect packet must select Case 3, bind the exact driver/request,
+include the owned-worker SIGTERM and permitted original-Run settlement, and
+carry the same approval hash to the transport and driver. Start the qualified
+observer through its checked key before policy setup. Use the base single-root
+process census for final absence checks; the full M2 census requires secondary
+and legacy roots. This mode reports functional settlement and cleanup separately
+and never reports full M2 passage.
+
+The `-build-handoff` mode runs existing Case 4 alone with a `native_gate_b`
+driver. It verifies the selected old/current images and uses fresh secondary
+HOME/workspace bindings prepared by the public CLI. Its scoped packet binds
+busy refusal, safe-idle named recovery, retained original operation receipts,
+consented Close and separate owned-process cleanup. It starts neither Gul nor
+the history or pool campaigns. A failed handoff remains evidence-needed and
+keeps its original namespace for supported settlement.
+
+The `-legacy-mixed` mode selects existing Case 5 with fresh main and legacy
+roots. Prepare genuine published-v0.1.3 seed records through the existing seed
+helper before current-image capture; retain their original carriers. The scoped
+packet binds the selected Gul/H3/driver images and separate per-HOME observers
+and Operators. Provider compatibility/listing proof is recorded before later
+Close or Gul checks. The driver then exercises actual Gul create, final response,
+listing and consented Close. Close seeded legacy Runs with the original carrier
+before guarded fixture teardown and separate five-sample physical cleanup.
+
+For Case 4, prepare the secondary configuration as READ_ONLY and load it in that
+mode. The configuration digest must include H1's canonical `read_only` value;
+primary/pool/legacy writable configurations retain `canonical_workspace_write`.
+The driver rejects a writable secondary before StartRun. After a cross-build
+handoff, choose each idle fixture's verified original executable for teardown;
+its drainer may still belong to the old build even though the Run recovered.
+
+The explicit driver mode `-m2-independent` runs only Cases 6 and 7;
+`-m2-independent-history` selects Case 6 and `-m2-independent-pool` selects
+Case 7. `-m2-independent-history-fault` runs only the partial-history fault
+and live-progress checks in a new short Session. It calls the same fault checks
+as full Case 6 and does not establish large-history or same-Session S10 proof.
+Previously verified paging evidence may be reused only with its original image
+identity and an assessment of changed code paths. These modes use
+an empty Gul database and the approved secondary HOME after public closure,
+Writer release and physical cleanup have been verified for that HOME. Retain
+its prior directory by rename before recreating the same path; preserve the
+original primary HOME, database, failed Run and preexisting processes. Rebuild
+qualified captures and pool provisioning, and verify shared portable Workspace
+files remain unchanged. The parent request digest binds the unchanged provider
+images, Workspace allowlist and workload. Corrected Gul and driver images may
+be bound by their actual digests; a changed Gul image must reside in an
+`images-*` directory directly under the approved run root. Foreground measurement
+inputs are retained before clock analysis so analysis can be repeated without
+rerunning the workload. Clock samples retain the three original timestamps;
+derived calibration fields are not passed back into the strict raw validator.
+The causal join may corroborate an earlier pending-RPC Interaction identity
+with a later exact Run/Interaction watch identity. Ambiguous Turn bindings are
+rejected. The RPC keeps its own response-completion timestamp; a recorded exact
+watch receive remains valid. Original telemetry and failed receipts are retained
+when correcting an analysis. The subset result never establishes
+a whole M2 pass or settlement of the original failure. Cleanup owns only the
+subset's new processes and preserves the baseline. Pool permission fixtures bind
+their write scope to the selected pool index. Browser preparation approves only
+the current fixture card's requested permissions and preserves its revision,
+Turn and generation fences. Actual answer and approval UI checks run before
+the long measurement window; they do not count as measured paint samples.
+Foreground checks bring the target tab forward. Approval observation includes
+the button's `disabled` attribute so activation after card insertion is seen.
+The production UI uses binary Connect responses. The harness reads new Turns
+and same-card attempt outcomes through the protected JSON read APIs instead
+of decoding those UI responses as JSON. It excludes prior Turn and attempt IDs;
+Unknown outcomes use only status checks against the original operation, without
+replaying Submit or protected permission answers. API fixture sends refresh
+eligibility after saving the Draft and stop without Submit if the refresh bound
+expires. After a lost Submit response, the harness finds the one persisted
+attempt matching its original client key and Session, then checks that operation's
+status without replay. An error without such a retained identity remains a failure.
+
+The bounded `-m2-resume-history` mode retains an interrupted independent
+history database and Session. It verifies the parent request, recovery-driver
+digest and original event digest, requires a contiguous accepted Turn sequence
+ending in one Unknown Submit, and checks that original operation without replay.
+It continues the remaining Turns and unchanged pagination/fault checks in a new
+exclusive event file. Unknown Submit responses during subsequent scripted Turns
+also use bounded status checks against the original identity before continuing.
+A different operation identity or an unresolved outcome stops the campaign.
+
+The explicit driver mode `-m2-settle` checks the original retained request,
+approval and input images. CO records the recovery driver's exact identity
+within the approved operation window before invocation. It logs in to the
+existing isolated Gul account, checks the original Unknown Submit, skips
+already-closed Sessions and observes or follows permitted recovery for an
+existing Close. It creates no Session or Turn and never replays Submit.
+Its receipt reports settlement; the campaign retains its original failure.
+A blocked provider snapshot leaves logical closure unproven and keeps the
+primary fixture termination guard in force.
+
+Fault signals recheck UID, PID, PGID, birth, full argv and executable SHA256.
+Cleanup records logical settlement, owned infrastructure teardown and five
+consecutive physical-absence samples separately. Private JSON receipts publish
+by replacement after encoding completes. The original failed native attempts
+and their narrower outcomes remain historical evidence.

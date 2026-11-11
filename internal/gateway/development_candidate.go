@@ -10,8 +10,8 @@ import (
 // FixedH3Candidate selects one unpublished image. It never replaces the released
 // provider pin or accepts a caller-supplied digest.
 const FixedH3Candidate = "dolgorae-epic021-h3"
-const FixedH3Commit = "c64e614906184f19681181c0fe3824030b008bee"
-const FixedH3SHA256 = "2874da9c6e1125554742bbd16c84f42ae9c2e031e21dbca5959d4020c9e57044"
+const FixedH3Commit = "d40303b4df3a95acf3ba2758e54a46d6d2838e40"
+const FixedH3SHA256 = "e676dabc8b6ea2703cdf21003bddf572a5d18be48d53a923525df0bd3b1ead1d"
 
 // ValidateDevelopmentCandidate is admission, not permission to execute native
 // work. test-live additionally checks the approved private roots and native HOME.

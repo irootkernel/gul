@@ -19,14 +19,15 @@ func TestInspectorRequiresCompleteSnapshotVersion(t *testing.T) {
 			case "version --daemon --json":
 				return []byte(version), nil
 			case "status --json":
-				return []byte(`{"BackendState":"Running","Self":{"Online":true,"DNSName":"gul.tail123.ts.net."}}`), nil
+				return []byte(`{"BackendState":"Running","Self":{"Online":true,"DNSName":"gul.tail123.ts.net.","TailscaleIPs":["100.64.0.1","fd7a:115c:a1e0::1"]}}`), nil
 			case "serve status --json":
 				return serveSnapshot(18443, false), nil
 			default:
 				return nil, errors.New("unexpected mutation")
 			}
 		}
-		status, proof, err := (TailscaleInspector{HostPort: "gul.tail123.ts.net:443"}).inspect(t.Context(), read)
+		evidence, err := (TailscaleInspector{HostPort: "gul.tail123.ts.net:443"}).inspect(t.Context(), read)
+		status, proof := evidence.Status, evidence.Complete
 		if version == qualifiedVersion {
 			if err != nil || !proof || len(status) == 0 || strings.Join(calls, ";") != "version --daemon --json;status --json;serve status --json" {
 				t.Fatalf("qualified snapshot: %v %v %v", proof, calls, err)

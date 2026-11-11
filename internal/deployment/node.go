@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/netip"
 	"strings"
 )
 
@@ -14,6 +15,7 @@ import (
 // This status does not prove the completeness of Serve or Service routes.
 type NodeInspection struct {
 	DNSName                 string
+	Addresses               []netip.Addr
 	FunnelCapabilityPresent bool
 }
 
@@ -30,9 +32,10 @@ func InspectTailscaleStatus(status []byte, expectedDNSName string) (NodeInspecti
 	var snapshot struct {
 		BackendState string `json:"BackendState"`
 		Self         *struct {
-			DNSName string                     `json:"DNSName"`
-			Online  bool                       `json:"Online"`
-			CapMap  map[string]json.RawMessage `json:"CapMap"`
+			DNSName      string                     `json:"DNSName"`
+			TailscaleIPs []netip.Addr               `json:"TailscaleIPs"`
+			Online       bool                       `json:"Online"`
+			CapMap       map[string]json.RawMessage `json:"CapMap"`
 		} `json:"Self"`
 	}
 	decoder := json.NewDecoder(bytes.NewReader(status))
@@ -47,5 +50,5 @@ func InspectTailscaleStatus(status []byte, expectedDNSName string) (NodeInspecti
 		return NodeInspection{}, errors.New("Tailscale node is offline or has a different DNS name")
 	}
 	_, capable := snapshot.Self.CapMap["funnel"]
-	return NodeInspection{DNSName: expectedDNSName, FunnelCapabilityPresent: capable}, nil
+	return NodeInspection{DNSName: expectedDNSName, Addresses: snapshot.Self.TailscaleIPs, FunnelCapabilityPresent: capable}, nil
 }

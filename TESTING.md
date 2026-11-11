@@ -372,6 +372,13 @@ SQLite/generated-client integration, typed decisions, original-key lookup,
 draft conflicts, history/original reads and pool handoff. The optional
 `GUL_RUN_V2_CAMPAIGN=1` Go campaign is an additional HTTP-client workload;
 it does not replace the browser campaign. Private controls stay on stdin.
+The fixture accepts an optional fifth positional value after its four required
+values: `v2-acceptance DATA WORKSPACE PROVIDER_HOME PORT [TAILNET_HOST]`, with
+`GUL_RUN_V2_ACCEPTANCE=1`. A nonempty `TAILNET_HOST` selects the real read-only
+Tailscale inspector and the shared authenticated HTTPS boundary. Prepare a free
+Serve port and obtain operation-time approval before changing its route; preserve
+other projects' routes and roll back only the owned entry. Initialize locally
+through stdin. Omitting the value preserves the loopback-only browser campaign.
 `go test -race -count=1 -run TestActorDirectQueriesStayBounded ./internal/storage`
 measures queries and returned rows/values with ten active and 500 closed sessions.
 Those returned byte counts do not measure physical disk I/O.
@@ -401,6 +408,20 @@ and the permanent-rejection fence. The final serial gate, affected browser and
 real-HTTPS regression passed after finite local corrections. T3 is Completed
 under delegated member acceptance. Unchanged load/native coverage is reused
 with its source and scope limits; E16-T4..T16 and whole-Epic acceptance remain due.
+
+## E16-T4 M2 native campaign
+
+`make test-live-m2` runs the opt-in `test/native/m2_live.py` entrypoint.
+Its default preflight reads the closed `gul.native-m2-request/v1` request
+and prints a concrete `gul.native-m2-effect-packet/v1` without executing it.
+Execution requires operation-time approval and the matching
+`GUL_LIVE_EXECUTE=1` / `GUL_LIVE_APPROVAL_SHA256` values.
+
+`make test-unit` includes the pure M2 preflight, provisioning, cleanup,
+clock-correlation and receipt checks, plus native-tag fault and telemetry tests. These checks prove
+harness behavior only. Actual H3/Codex execution, the 600-second three-browser
+campaign and physical iPhone verification remain separate evidence. See
+[test/native/README.md](test/native/README.md) for the runtime boundary.
 
 ## Planned E15 contract and E16 actual-runtime qualification
 

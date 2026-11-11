@@ -97,6 +97,45 @@ func TestReadyUsesAcceptedHealthWithoutRequestProbe(t *testing.T) {
 	}
 }
 
+func TestCanceledCapabilityReadPreservesAcceptedHealth(t *testing.T) {
+	for _, deadline := range []bool{false, true} {
+		t.Run(map[bool]string{false: "canceled", true: "deadline"}[deadline], func(t *testing.T) {
+			g, runtime, _ := transportFixture(t)
+			request := &publicv1.GetCapabilitiesRequest{MinimumProtocolVersion: 1, MaximumProtocolVersion: 1}
+			if _, err := g.GetCapabilities(t.Context(), request); err != nil {
+				t.Fatal(err)
+			}
+			<-runtime.requests
+			var ctx context.Context
+			var cancel context.CancelFunc
+			if deadline {
+				ctx, cancel = context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
+			} else {
+				ctx, cancel = context.WithCancel(t.Context())
+				cancel()
+			}
+			defer cancel()
+			if _, err := g.GetCapabilities(ctx, request); err == nil {
+				t.Fatal("canceled read succeeded")
+			}
+			select {
+			case <-runtime.requests:
+				t.Fatal("canceled request reached provider")
+			default:
+			}
+			if err := g.Ready(t.Context()); err != nil {
+				t.Fatalf("caller cancellation invalidated accepted health: %v", err)
+			}
+			if err := g.probeHealth(ctx, false); err == nil || g.Ready(t.Context()) == nil {
+				t.Fatal("supervisor deadline did not invalidate health")
+			}
+			if _, err := g.GetCapabilities(t.Context(), request); err != nil || g.Ready(t.Context()) != nil {
+				t.Fatal("fresh capability observation did not restore readiness", err)
+			}
+		})
+	}
+}
+
 func TestReadConcurrencyLimitsAndNoSequentialFloor(t *testing.T) {
 	g, r, _ := transportFixture(t)
 	if cap(g.channel.reads) != 8 || cap(g.channel.mutations) != 4 || cap(g.channel.streams) != 6 {

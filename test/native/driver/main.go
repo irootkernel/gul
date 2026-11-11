@@ -42,6 +42,7 @@ type request struct {
 	AccountEnvironment map[string]string `json:"account_environment"`
 	Data               string            `json:"data"`
 	Workspace          string            `json:"workspace"`
+	PoolWorkspaces     []string          `json:"pool_workspaces"`
 	ProvisioningFile   string            `json:"provisioning_file"`
 	PolicyFile         string            `json:"policy_file"`
 	Images             map[string]image  `json:"images"`
@@ -95,7 +96,13 @@ func verifyApprovedRequest(body []byte, expected string) error {
 	return nil
 }
 func (r *runner) start() error {
-	args := []string{"serve", "--data-directory", r.input.Data, "--port", fmt.Sprint(r.input.Ports["gul"]), "--workspace-root", r.input.Workspace, "--dolgorae-executable", r.input.Images["h3"].Path, "--development-provider-candidate", "dolgorae-epic021-h3", "--provider-home", r.input.Home, "--policy", "gul-native-gate-b"}
+	args := []string{"serve", "--data-directory", r.input.Data, "--port", fmt.Sprint(r.input.Ports["gul"]), "--workspace-root", r.input.Workspace}
+	for _, ws := range r.input.PoolWorkspaces {
+		if strings.TrimSpace(ws) != "" && ws != r.input.Workspace {
+			args = append(args, "--workspace-root", ws)
+		}
+	}
+	args = append(args, "--dolgorae-executable", r.input.Images["h3"].Path, "--development-provider-candidate", "dolgorae-epic021-h3", "--provider-home", r.input.Home, "--policy", "gul-native-gate-b")
 	r.command = exec.Command(r.input.Images["gul"].Path, args...)
 	r.command.Env = gulEnvironment(os.Environ())
 	r.command.Dir = r.input.Workspace
@@ -286,6 +293,12 @@ func (r *runner) send(id, text, key string) *v2.SubmitAttemptSummary {
 	}
 	must(e)
 	r.record("submit-"+key, response.Msg)
+	if response.Msg.GetAttempt().GetStatus() == v2.AttemptStatus_ATTEMPT_STATUS_UNKNOWN {
+		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+		defer cancel()
+		response.Msg.Attempt, e = r.checkUnknownSubmit(ctx, id, response.Msg.Attempt)
+		must(e)
+	}
 	if response.Msg.Attempt == nil || response.Msg.Attempt.Status != v2.AttemptStatus_ATTEMPT_STATUS_ACCEPTED {
 		panic("actual submit not accepted")
 	}
@@ -598,6 +611,35 @@ func main() {
 	body, e := os.ReadFile(path)
 	must(e)
 	must(verifyApprovedRequest(body, os.Getenv("GUL_NATIVE_APPROVED_REQUEST_SHA256")))
+	if len(os.Args) > 1 && os.Args[1] == "-legacy-mixed" {
+		runLegacyMixedMain(body, approval)
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "-build-handoff" {
+		runBuildHandoffMain(body, approval)
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "-worker-recovery" {
+		runWorkerRecoveryMain(body, approval)
+		return
+	}
+	if len(os.Args) > 1 && (os.Args[1] == "-m2-independent" || os.Args[1] == "-m2-independent-history" || os.Args[1] == "-m2-independent-history-fault" || os.Args[1] == "-m2-independent-pool") {
+		mode := strings.TrimPrefix(os.Args[1], "-m2-independent")
+		runM2IndependentMain(body, approval, mode)
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "-m2-resume-history" {
+		runM2ResumeHistoryMain(body, approval)
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "-m2-settle" {
+		runM2SettlementMain(body, approval)
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "-m2" {
+		runM2Main(body, approval)
+		return
+	}
 	var input request
 	must(json.Unmarshal(body, &input))
 	for _, name := range []string{"gul", "h3", "codex", "companion", "driver"} {

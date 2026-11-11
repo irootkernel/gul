@@ -28,8 +28,8 @@ func main() {
 	if os.Getenv("GUL_RUN_V2_ACCEPTANCE") != "1" {
 		panic("v2 acceptance requires explicit isolated fixture opt-in")
 	}
-	if len(os.Args) != 5 {
-		panic("usage: v2-acceptance DATA WORKSPACE PROVIDER_HOME PORT")
+	if len(os.Args) != 5 && len(os.Args) != 6 {
+		panic("usage: v2-acceptance DATA WORKSPACE PROVIDER_HOME PORT [TAILNET_HOST]")
 	}
 	port, err := strconv.Atoi(os.Args[4])
 	if err != nil {
@@ -38,6 +38,9 @@ func main() {
 	f, err := v2fixture.New(os.Args[1], os.Args[2], os.Args[3], port)
 	if err != nil {
 		panic(err)
+	}
+	if len(os.Args) == 6 {
+		f.TailnetHost = os.Args[5]
 	}
 	ctx := context.Background()
 	if err = f.Start(ctx); err != nil {

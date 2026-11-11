@@ -36,15 +36,27 @@ func TestNativeReplayFaultIsAbsentFromOrdinaryAndReleaseBuilds(t *testing.T) {
 	if err = os.WriteFile(filepath.Join(root, "gate-b-presend-fault.json"), body, 0600); err != nil {
 		t.Fatal(err)
 	}
+	timelineSpec := map[string]any{"schema": "gul.native-m2-timeline-fault/v1", "approval_sha256": hex.EncodeToString(make([]byte, 32)), "h3_sha256": FixedH3SHA256, "workspace": root, "run_id": "run"}
+	timelineBody, err := json.Marshal(timelineSpec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(root, "m2-timeline-fault.json"), timelineBody, 0600); err != nil {
+		t.Fatal(err)
+	}
 	g := New(Config{DevelopmentCandidate: FixedH3Candidate, Home: root, WorkspaceRoots: []string{root}})
-	q := &pb.SubmitTurnRequest{IdempotencyKey: "original", Run: &pb.RunRef{RunId: "run", Workspace: &pb.WorkspaceRef{AbsolutePath: root, ExpectedWorkspaceId: "workspace"}}, Message: message, ExpectedStateRevision: 7}
+	runRef := &pb.RunRef{RunId: "run", Workspace: &pb.WorkspaceRef{AbsolutePath: root, ExpectedWorkspaceId: "workspace"}}
+	q := &pb.SubmitTurnRequest{IdempotencyKey: "original", Run: runRef, Message: message, ExpectedStateRevision: 7}
 	if err = g.nativeReplayBeforeSend(q); err != nil {
+		t.Fatal(err)
+	}
+	if err = g.nativeTimelineBeforeRead(&pb.ListRunTimelineItemsRequest{Run: runRef}); err != nil {
 		t.Fatal(err)
 	}
 	if err = g.nativeReplayObserveLookup(nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"gate-b-presend-receipt.json", "gate-b-presend-lookups.jsonl"} {
+	for _, name := range []string{"gate-b-presend-receipt.json", "gate-b-presend-lookups.jsonl", "m2-timeline-fault-receipt.json", "m2-mid-submit-lookups.jsonl"} {
 		if _, err = os.Stat(filepath.Join(root, name)); !os.IsNotExist(err) {
 			t.Fatal("inert build produced a fault artifact", name, err)
 		}

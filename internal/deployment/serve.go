@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
@@ -21,6 +22,7 @@ import (
 type ServeExpectation struct {
 	HostPort                 string
 	LoopbackPort             uint16
+	NodeAddresses            []netip.Addr
 	Authenticated            bool
 	LocalCertificateVerified bool
 	NoServiceRoutesVerified  bool
@@ -66,13 +68,25 @@ func ValidateServeStatus(status []byte, want ServeExpectation) error {
 	if bytes.Equal(bytes.TrimSpace(status), []byte("null")) {
 		return errors.New("Serve status is null")
 	}
-	for _, enabled := range config.AllowFunnel {
-		if enabled {
-			return errors.New("Funnel is enabled on this node")
-		}
+	if len(config.Services) != 0 {
+		return errors.New("service Serve configuration cannot be qualified")
 	}
-	if len(config.Foreground) != 0 || len(config.Services) != 0 {
-		return errors.New("foreground or service Serve configuration cannot be qualified")
+	if err := validateRoutes(config, want, port, true); err != nil {
+		return err
+	}
+	for _, raw := range config.Foreground {
+		var foreground serveConfig
+		d := json.NewDecoder(bytes.NewReader(raw))
+		d.DisallowUnknownFields()
+		if bytes.Equal(bytes.TrimSpace(raw), []byte("null")) || d.Decode(&foreground) != nil || d.Decode(new(any)) != io.EOF {
+			return errors.New("foreground Serve configuration is malformed")
+		}
+		if len(foreground.Foreground) != 0 || len(foreground.Services) != 0 || len(foreground.TCP) == 0 {
+			return errors.New("foreground Serve configuration is incomplete or nested")
+		}
+		if err := validateRoutes(foreground, want, port, false); err != nil {
+			return err
+		}
 	}
 	tcp := config.TCP[port]
 	if tcp == nil || !tcp.HTTPS || tcp.HTTP || tcp.TCPForward != "" || tcp.TerminateTLS != "" || tcp.ProxyProtocol != 0 {
@@ -90,24 +104,110 @@ func ValidateServeStatus(status []byte, want ServeExpectation) error {
 	if handler.Path != "" || handler.Text != "" || handler.Redirect != "" || len(handler.AcceptAppCaps) != 0 {
 		return errors.New("Serve root handler contains an extra delivery mode")
 	}
-	for address, other := range config.Web {
-		if address == want.HostPort || other == nil {
-			continue
+	return nil
+}
+
+// validateRoutes proves that every foreign route is disjoint from Gul. Gul's
+// own listener is admitted only in the root/background configuration above.
+func validateRoutes(config serveConfig, want ServeExpectation, gulPort string, root bool) error {
+	for address, enabled := range config.AllowFunnel {
+		port, err := routePort(address)
+		if err != nil || (enabled && port == gulPort) {
+			return errors.New("Funnel route is malformed or exposes Gul's port")
 		}
-		for _, candidate := range other.Handlers {
-			if candidate != nil {
-				if strings.HasPrefix(candidate.Proxy, "unix:") || proxyUsesPort(candidate.Proxy, want.LoopbackPort) {
-					return errors.New("another Serve endpoint forwards to a Unix socket or the Gul listener")
-				}
+	}
+	for port, handler := range config.TCP {
+		if !canonicalPort(port) || handler == nil {
+			return errors.New("TCP Serve route is malformed")
+		}
+		if port == gulPort {
+			if !root {
+				return errors.New("foreground Serve configuration claims Gul's port")
+			}
+			continue // The root Gul handler is checked exactly by the caller.
+		}
+		modes := 0
+		if handler.HTTPS {
+			modes++
+		}
+		if handler.HTTP {
+			modes++
+		}
+		if handler.TCPForward != "" {
+			modes++
+		}
+		if modes != 1 || (handler.TCPForward == "" && (handler.TerminateTLS != "" || handler.ProxyProtocol != 0)) || handler.ProxyProtocol < 0 || handler.ProxyProtocol > 2 {
+			return errors.New("TCP Serve handler has an unsupported mode")
+		}
+		if handler.TCPForward != "" {
+			if !validForward(handler.TCPForward) || proxyUsesPort(handler.TCPForward, want.LoopbackPort) || proxyUsesServeEndpoint(handler.TCPForward, want) {
+				return errors.New("another TCP Serve route targets a Unix socket or the Gul listener")
 			}
 		}
 	}
-	for key, other := range config.TCP {
-		if key != port && other != nil && (strings.HasPrefix(other.TCPForward, "unix:") || proxyUsesPort(other.TCPForward, want.LoopbackPort)) {
-			return errors.New("another TCP Serve endpoint forwards to a Unix socket or the Gul listener")
+	for address, server := range config.Web {
+		port, err := routePort(address)
+		if err != nil || server == nil || len(server.Handlers) == 0 {
+			return errors.New("Web Serve route is malformed")
+		}
+		if port == gulPort {
+			if !root || address != want.HostPort {
+				return errors.New("another Web Serve route claims Gul's port")
+			}
+			continue // The root Gul handler is checked exactly by the caller.
+		}
+		tcp := config.TCP[port]
+		if tcp == nil || (!tcp.HTTPS && !tcp.HTTP) || tcp.TCPForward != "" {
+			return errors.New("Web Serve route lacks an HTTP listener")
+		}
+		for mount, handler := range server.Handlers {
+			if !strings.HasPrefix(mount, "/") || handler == nil {
+				return errors.New("Web Serve handler is malformed")
+			}
+			modes := 0
+			for _, value := range []string{handler.Proxy, handler.Path, handler.Text, handler.Redirect} {
+				if value != "" {
+					modes++
+				}
+			}
+			if modes != 1 || len(handler.AcceptAppCaps) != 0 {
+				return errors.New("Web Serve handler has an unsupported mode")
+			}
+			if handler.Proxy != "" && (!validProxy(handler.Proxy) || proxyUsesPort(handler.Proxy, want.LoopbackPort) || proxyUsesServeEndpoint(handler.Proxy, want)) {
+				return errors.New("another Web Serve route targets a Unix socket or the Gul listener")
+			}
 		}
 	}
 	return nil
+}
+
+func canonicalPort(value string) bool {
+	port, err := strconv.ParseUint(value, 10, 16)
+	return err == nil && port > 0 && strconv.FormatUint(port, 10) == value
+}
+
+func routePort(address string) (string, error) {
+	host, port, err := net.SplitHostPort(address)
+	if err != nil || host == "" || host != strings.ToLower(host) || !canonicalPort(port) {
+		return "", errors.New("invalid Serve route address")
+	}
+	return port, nil
+}
+
+func validForward(target string) bool {
+	host, port, err := net.SplitHostPort(target)
+	return err == nil && !strings.HasPrefix(target, "unix:") && host != "" && canonicalPort(port) && !strings.ContainsAny(host, "/\\\\")
+}
+
+func validProxy(target string) bool {
+	parsed, err := url.Parse(target)
+	if err != nil || parsed.Host == "" || parsed.User != nil || parsed.Opaque != "" || parsed.Fragment != "" {
+		return false
+	}
+	if parsed.Scheme != "http" && parsed.Scheme != "https" && parsed.Scheme != "https+insecure" {
+		return false
+	}
+	return parsed.Hostname() != "" && (parsed.Port() == "" || canonicalPort(parsed.Port()))
 }
 
 type serveConfig struct {
@@ -162,4 +262,52 @@ func proxyUsesPort(raw string, port uint16) bool {
 	}
 	number, err := strconv.ParseUint(value, 10, 16)
 	return err == nil && number == uint64(port)
+}
+
+// proxyUsesServeEndpoint refuses a second hop through this node's own Serve
+// listener. A self-dial is a local connection, so the second proxy hop clears
+// the original Funnel marker. Unrelated nodes and external HTTPS services remain
+// permitted; the inspector supplies this node's addresses from the same probe.
+func proxyUsesServeEndpoint(raw string, want ServeExpectation) bool {
+	expectedHost, expectedPort, err := ParseTailnetEndpoint(want.HostPort)
+	if err != nil {
+		return true
+	}
+	var host, port string
+	parsed, err := url.Parse(raw)
+	if err == nil && parsed.Host != "" {
+		host, port = parsed.Hostname(), parsed.Port()
+		if port == "" {
+			switch parsed.Scheme {
+			case "http":
+				port = "80"
+			case "https", "https+insecure":
+				port = "443"
+			}
+		}
+	} else {
+		host, port, err = net.SplitHostPort(raw)
+		if err != nil {
+			return false
+		} // Delivery-shape validation rejects malformed targets.
+	}
+	if port != expectedPort {
+		return false
+	}
+	host = strings.TrimSuffix(strings.ToLower(host), ".")
+	short, _, _ := strings.Cut(expectedHost, ".")
+	if host == expectedHost || host == short {
+		return true
+	}
+	address, err := netip.ParseAddr(host)
+	if err != nil {
+		return false
+	}
+	address = address.WithZone("").Unmap()
+	for _, own := range want.NodeAddresses {
+		if address == own.WithZone("").Unmap() {
+			return true
+		}
+	}
+	return false
 }

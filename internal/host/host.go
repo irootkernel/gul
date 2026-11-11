@@ -53,7 +53,7 @@ type Assembly struct {
 type Config struct {
 	DataDirectory string
 	Port          int
-	// Remote origins are admitted only after the caller's current Serve inspection.
+	// Remote origins require the host's fresh background Serve proof.
 	TailnetHost    string
 	ServeInspector ServeInspector
 	// Provider configuration is trusted host input, never a browser selection.
@@ -93,6 +93,7 @@ type Host struct {
 	listener   net.Listener
 	server     *http.Server
 	cancel     context.CancelFunc
+	remoteDone <-chan struct{}
 	record     ownerRecord
 	cert       tls.Certificate
 	done       chan struct{}
@@ -331,6 +332,7 @@ func (h *Host) Start(ctx context.Context) (err error) {
 		probeCtx, c := context.WithTimeout(ctx, 3*time.Second)
 		_ = remote.verify(probeCtx)
 		c()
+		h.remoteDone = remote.start(serverCtx)
 	}
 	return nil
 }
@@ -380,6 +382,7 @@ func (h *Host) Stop(ctx context.Context) error {
 	if h.cancel != nil {
 		h.cancel()
 	}
+	remoteDone := h.remoteDone
 	h.mu.Unlock()
 	var err error
 	if server != nil {
@@ -389,19 +392,37 @@ func (h *Host) Stop(ctx context.Context) error {
 		}
 	}
 	h.mu.Lock()
-	defer h.mu.Unlock()
 	if h.Core != nil {
 		if stopErr := h.Core.Stop(ctx); stopErr != nil {
+			h.mu.Unlock()
 			return errors.Join(err, stopErr)
 		}
 	}
-	if h.store != nil {
-		if h.production != nil {
-			if stopErr := h.production.Stop(ctx); stopErr != nil {
-				return errors.Join(err, stopErr)
-			}
-			h.production = nil
+	if h.store != nil && h.production != nil {
+		if stopErr := h.production.Stop(ctx); stopErr != nil {
+			h.mu.Unlock()
+			return errors.Join(err, stopErr)
 		}
+		h.production = nil
+	}
+	h.mu.Unlock()
+	// The read-only inspector must not consume the provider's stop budget.
+	// Retain ownership and persistence until both runtime and inspection settle.
+	if remoteDone != nil {
+		select {
+		case <-remoteDone:
+		default:
+			select {
+			case <-remoteDone:
+			case <-ctx.Done():
+				return errors.Join(err, ctx.Err())
+			}
+		}
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.remoteDone = nil
+	if h.store != nil {
 		err = errors.Join(err, h.store.Close())
 	}
 	if h.config.logger != nil {

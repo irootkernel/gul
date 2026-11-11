@@ -11,6 +11,7 @@ const expectedRecipes = {
     "@python3 -B frontend/browser/verify-v2-load.py",
   ],
   "test-live": ["@python3 -B test/native/live.py"],
+  "test-live-m2": ["@python3 -B test/native/m2_live.py"],
   "test": [
     "@$(MAKE) --no-print-directory test-prepare",
     "@$(MAKE) --no-print-directory test-unit",

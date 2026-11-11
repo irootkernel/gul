@@ -5,7 +5,53 @@
 | Role | Non-normative implementation observations, dependencies, risks, and handoff |
 | Product | Gul |
 | Version | 0.1-dolgorae-consumer-v1 |
-| Last updated | 2026-11-09 |
+| Last updated | 2026-11-11 |
+
+
+## E16-T4 current handoff, 2026-11-11
+
+The selected development H3 is source
+`d40303b4df3a95acf3ba2758e54a46d6d2838e40`, binary SHA-256
+`e676dabc8b6ea2703cdf21003bddf572a5d18be48d53a923525df0bd3b1ead1d`.
+The rebuild dossier owns that input selection. Published provider admission,
+H1 and the pinned Codex/companion inputs remain unchanged. Older checkpoint
+sections below retain their original scope and do not supersede this selection.
+
+Remote admission now scopes Funnel and self-Serve refusal to Gul's endpoint,
+requires matching supported CLI/daemon versions and bounds background evidence
+by output size and expiry. It preserves unrelated routes. The local browser
+check covers create, retained drafts, explicit Submit, current approval, live
+responses, Close and reload. Watch action notifications now publish STATE;
+the fixture provides the aggregate-close identity and terminal intent.
+
+Focused native checks cover worker loss followed by permitted same-Run Close,
+busy refusal and safe-idle named cross-build recovery with retained operation
+receipts, and genuine v0.1.3 legacy/modern coexistence. The latter also exercises
+actual Gul create, final response, listing and consented Close. Logical closure,
+Writer release and physical fixture teardown are separate assertions.
+Cross-build teardown must use each actor's verified original executable.
+
+The handoff fixture now requests READ_ONLY before StartRun and hashes that mode
+using H1's canonical `read_only` configuration value. Writable configurations
+retain `canonical_workspace_write`. The driver refuses a wrongly prepared mode.
+Focused driver modes preserve failures and do not claim whole-M2 passage.
+Applicable browser, first-WRITE, original-key recovery, history and stream
+evidence retain their original image bindings. Final-artifact qualification
+remains with the later integration and final-pair work.
+
+Master's current directive suspends performance measurements and performance
+exit gates, and selects this machine's browser instead of phone/Serve work.
+Original failed campaigns remain failed. Preserved native incidents, including
+an incorrectly writable handoff fixture, remain under CO retention pending a
+supported disposition; their logical settlement is unproven. Keep incident
+identities, commands and reports in runtime evidence rather than repository
+authority. Locked H1 source must remain free of tool-hook state.
+
+CO accepts T4's exact member result after independent assessments and verified
+local document/integrity corrections. T4 is Completed. T5's independent
+packaging/offline work is preserved outside this member candidate; its online
+rehearsal remains due. This handoff grants no original-incident repair,
+installation, publication, whole-Epic acceptance or H4 completion.
 
 ## 1. Boundary
 
@@ -26,7 +72,8 @@ The initial documentation-only preparation is historical. Master subsequently
 authorized E16 Epic Squad execution with delegated member acceptance and scoped
 commits, retaining the explicit Podway opt-out. E16-T1 was the sole active
 Task during its implementation. Its completion commit recorded T1 as Completed
-under delegated member acceptance. T1..T3 are now Completed under that delegation. No Task is active; T4..T16 remain Planned.
+under delegated member acceptance. T1..T3 are Completed under that delegation.
+The roadmap owns T4's current review state and its successor ordering.
 No installation or publication is included.
 
 Gul starts from `27ebc86b9e63f62db61d5e12576e4e231c735a6e`. Its v2 UI and local

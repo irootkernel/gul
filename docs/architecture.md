@@ -1193,7 +1193,7 @@ File invalidation uses the ADR-0038 bounded host filesystem watcher scoped to th
 
 ## 13. Authentication and security
 
-Gul has one local account, server-side browser sessions, password hashing, rate limiting, Origin/CSRF protection, loopback HTTPS/ConnectRPC, and Tailscale Serve HTTPS. Funnel is forbidden. The browser never connects directly to Dolgorae and never receives its Unix socket, Controller carrier, private worker identifier, or App Server detail.
+Gul has one local account, server-side browser sessions, password hashing, rate limiting, Origin/CSRF protection, loopback HTTPS/ConnectRPC, and Tailscale Serve HTTPS. Gul's endpoint refuses Funnel; other projects may use it on disjoint ports. Any `Tailscale-Funnel-Request` header receives 403. The host refreshes its closed Serve proof every 30 seconds in an owned background worker. Requests read only the cached result; transient fetch failure may retain last-good proof for less than two minutes, while known unsafe evidence invalidates it immediately. Gul requires a root/background HTTPS route; foreign Foreground routes are allowed only after complete separation proof, with Services and unknown/nested shapes refused. Matching canonical Tailscale CLI/daemon versions must be at least 1.102.4. E16-T4 owns current verification and device/native qualification. The browser never connects directly to Dolgorae and never receives its Unix socket, Controller carrier, private worker identifier, or App Server detail.
 
 ADR-0013 defines host-authorized setup in the local Gul app, bounded Argon2id
 hashing, exact UTF-8 password policy and fixed seven-day sessions. The native
@@ -1375,7 +1375,8 @@ flow. The earlier empty-policy path incorrectly created plain Runs and remains
 a recorded integration failure; mandatory aggregate reads are retained.
 
 **E16-T1 completed, 2026-11-08:** E16-T1 is accepted under the delegated member
-authority. E16-T2 and E16-T3 are Completed; no Task is active and E16-T4..T16 remain Planned. T1 added public-v2
+authority. E16-T2 and E16-T3 are Completed. Current task lifecycle is owned by
+the roadmap. T1 added public-v2
 creation,
 original-key recovery and stored-revision submission through the existing
 authenticated `gul.v2` host. Migration 15 adds draft/attachment/attempt sidecars

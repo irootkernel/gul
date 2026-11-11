@@ -281,6 +281,20 @@ func TestV2ProductionTransportNegotiationContextCarrierAndNoReplay(t *testing.T)
 			t.Fatal("transport mutated capability request")
 		}
 	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := g.V2().GetCapabilities(ctx, &pb.GetCapabilitiesRequest{MinimumProtocolVersion: 2, MaximumProtocolVersion: 2}); err == nil {
+		t.Fatal("canceled v2 capability read succeeded")
+	}
+	if err := g.Ready(t.Context()); err != nil {
+		t.Fatal("canceled v2 caller invalidated accepted health", err)
+	}
+	if err := g.probeHealth(ctx, true); err == nil || g.Ready(t.Context()) == nil {
+		t.Fatal("v2 supervisor deadline did not invalidate health")
+	}
+	if _, err := g.V2().GetCapabilities(t.Context(), &pb.GetCapabilitiesRequest{MinimumProtocolVersion: 2, MaximumProtocolVersion: 2}); err != nil || g.Ready(t.Context()) != nil {
+		t.Fatal("fresh v2 capabilities did not restore readiness", err)
+	}
 	for _, id := range []string{"normal", "changed-server", "missing-context"} {
 		q := &pb.GetRunRequest{Run: &pb.RunRef{RunId: id}}
 		_, err := g.V2().GetRun(t.Context(), q)

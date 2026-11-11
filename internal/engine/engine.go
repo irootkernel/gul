@@ -461,6 +461,7 @@ func (e *Engine) resyncScope(ctx context.Context, a *actor, activities []provide
 	}
 	snapshot.Closing = aggregate.Closing && !snapshot.Closed
 	snapshot.CloseProgressSignature = aggregate.ProgressSignature
+	snapshot.Cards = cards
 	snapshot.At = e.now().UTC()
 	batch := Batch{Snapshot: snapshot, Health: "READY", TimelineCursor: old.TimelineCursor, EventCursor: old.EventCursor, Activities: activities}
 	if mask&observation.Timeline != 0 || snapshot.Closed && !old.Snapshot.Closed {

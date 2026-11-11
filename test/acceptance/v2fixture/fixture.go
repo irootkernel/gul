@@ -26,13 +26,15 @@ const Password = "isolated v2 acceptance password 2026"
 
 type Fixture struct {
 	Data, Workspace, Home string
-	Host                  *host.Host
-	Provider              *Provider
-	Runtime               *composition.Runtime
-	Store                 *storage.Store
-	HTTP                  *http.Client
-	transport             *http.Transport
-	port                  int
+	// TailnetHost is explicit test-host input; fixture controls remain stdin-only.
+	TailnetHost string
+	Host        *host.Host
+	Provider    *Provider
+	Runtime     *composition.Runtime
+	Store       *storage.Store
+	HTTP        *http.Client
+	transport   *http.Transport
+	port        int
 }
 
 func New(data, workspaceRoot, providerHome string, port int) (*Fixture, error) {
@@ -61,7 +63,7 @@ func New(data, workspaceRoot, providerHome string, port int) (*Fixture, error) {
 	return &Fixture{Data: data, Workspace: workspaceRoot, Home: providerHome, port: port, Provider: NewProvider(workspaceRoot, providerHome)}, nil
 }
 func (f *Fixture) Start(ctx context.Context) error {
-	f.Host = host.New(host.Config{DataDirectory: f.Data, Port: f.port, Assemble: func(store *storage.Store) (host.Assembly, error) {
+	config := host.Config{DataDirectory: f.Data, Port: f.port, Assemble: func(store *storage.Store) (host.Assembly, error) {
 		caps := capabilities()
 		carriers, err := controller.NewV2(ctx, store, f.Home, []string{f.Workspace}, caps)
 		if err != nil {
@@ -77,7 +79,12 @@ func (f *Fixture) Start(ctx context.Context) error {
 		f.Runtime = runtime
 		f.Store = store
 		return host.Assembly{Provider: runtime, Lifecycle: runtime, Features: runtime.Features}, nil
-	}})
+	}}
+	if f.TailnetHost != "" {
+		config.TailnetHost = f.TailnetHost
+		config.ServeInspector = host.TailscaleInspector{HostPort: f.TailnetHost}
+	}
+	f.Host = host.New(config)
 	if err := f.Host.Start(ctx); err != nil {
 		return err
 	}

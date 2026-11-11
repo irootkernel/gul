@@ -8,7 +8,7 @@
 | Subtitle | Remote operator interface for local development runtimes |
 | Version | 0.1.0-dolgorae-consumer-v2-target |
 | Status | Approved Required State; E1-T1 through E1-T5 foundations, E14-T1 assembled fake-provider acceptance and E2 released-provider/native-fake integration completed; live/fault/device/deployment qualification remains E16-owned |
-| Last updated | 2026-11-09 |
+| Last updated | 2026-11-11 |
 | Target | macOS host; modern desktop, iPad, and iPhone browsers |
 
 ## 1. Purpose, authority, and lifecycle
@@ -37,6 +37,34 @@ The source-of-truth order is:
 A requirement ID is permanent and MUST NOT be reused for another meaning. IDs inherited from the former baseline retain their historical family and meaning; any superseded ID disappears from the active ledger. New IDs in an existing family MUST be greater than the highest number ever used in that family. `RUNTIME`, `DIRECT`, `CTRL`, `INTERACT`, `WRITER`, `PROJ`, and `GORAE` are rebaseline families with no earlier product meaning.
 
 A Required State requirement moves to Current State only after its owning task reaches `Completed`, every acceptance criterion passes, Current Architecture and ADRs agree, and evidence is recorded in the implementation memo. Partial work remains Required State. At most one Roadmap task may be `In Progress` or `In Review` globally; zero is valid.
+
+### Current development directive, amended 2026-11-11
+
+Master directs EPIC-016 development to prioritize working features. Do not run
+performance benchmarks, latency measurement campaigns, profiling, or quantitative
+performance acceptance checks unless Master separately requests them. Existing
+timing targets remain reference material, not current Task/Epic exit gates;
+retain prior measurements without converting their outcomes to passes.
+Functional coverage still includes creation, drafts, Submit identity/recovery,
+current approvals, close/recovery, history paging, session isolation and bounded
+stream ownership. Do not extend these checks into timed load campaigns.
+
+For the current web verification, open Gul on this machine and check its actual
+browser UI. Physical iPhone testing and Tailscale Serve changes are not required
+for this development checkpoint and must not block its progress. They remain
+separate operations if Master later requests them. This directive supersedes
+conflicting performance and device-checkpoint wording in the rebuild dossier
+and roadmap; it does not mark unverified functionality as complete.
+
+Master also directed Gul-owned packaging and offline migration/restore work to
+continue while Dolgorae resolved its reported failure. That bounded sequencing
+exception preserved native qualification and the final compatible-pair rehearsal.
+On 2026-11-11 Master resumed work after the corrected frozen H3 delivery. Gul
+selected that image and completed the focused worker-loss, cross-build and
+mixed-workspace functional checks. E16-T4 is Completed under delegated member
+acceptance; E16-T5 is In Progress with its independent outputs retained and its
+online rehearsal. This resolution does not settle preserved failed namespaces
+or mark either Task or the Epic complete.
 
 ### 1.1 E15/E16 rebuild bridge, amended 2026-10-10
 
@@ -368,10 +396,10 @@ fakes; E16 retains live, device, fault/security and deployment proof.
 | REQ-AUTH-002 | Password material MUST use an approved salted password hash and never be persisted or logged in plaintext. | ADR-0013 pins bounded Argon2id costs and exact UTF-8 password policy. Independent salts, malformed-record refusal, rollback, reopen/backup, password clearing and sanitized-error tests pass with source review. | E8-T1 |
 | REQ-AUTH-003 | Login MUST create a revocable server-side session represented by a `Secure`, `HttpOnly`, `SameSite=Strict` cookie. | Cookie, expiry, logout, and revocation tests pass. | E8-T2 |
 | REQ-AUTH-004 | Login and mutations MUST resist brute force, CSRF, and cross-origin abuse. | Rate-limit, Origin, CSRF, and negative tests pass. Approved ADR-0055 M1.1 uses per-auth-session reads at 30/s with burst 90, mutations at 2/s, three streams per auth session/twelve total, and five failed logins per minute. | E8-T2 |
-| REQ-NET-001 | Remote access MUST remain tailnet-only through Tailscale Serve; Funnel is prohibited. | Deployment inspection finds no public exposure. | E8-T3 |
+| REQ-NET-001 | Gul remote access MUST remain tailnet-only through Tailscale Serve; Gul's own endpoint MUST refuse Funnel. Other projects may use Funnel on other ports. | No Gul public exposure; any `Tailscale-Funnel-Request` header receives 403. E16-T4 owns implementation and qualification of the accepted amendment. | E8-T3 |
 | REQ-NET-002 | The shared HTTPS/ConnectRPC listener MUST bind to loopback by default. | Tests reject accidental non-loopback binding. | E8-T3 |
 | REQ-NET-003 | Remote browser access MUST use HTTPS. | PWA and ConnectRPC operate without mixed content through Tailscale Serve. | E8-T3 |
-| REQ-NET-004 | Startup and diagnostics MUST verify that Tailscale Serve targets the authenticated loopback listener and that Funnel is disabled; the Dolgorae Unix socket MUST never be a Serve target. | Misrouted Serve and Funnel fixtures block remote-ready status. | E8-T3 |
+| REQ-NET-004 | Startup, background inspection and diagnostics MUST verify that Gul's root/background Serve endpoint targets its authenticated loopback listener and refuses Funnel. Require matching Tailscale CLI/daemon versions at least 1.102.4. Refresh every 30 s; retain last-good proof for less than 2 min after transient fetch failure, invalidating known unsafe proof immediately. The Dolgorae Unix socket MUST never be a Serve target. | Misrouted, overlapping, Funnel and unknown-route fixtures block remote readiness; disjoint foreign Foreground/Funnel routes remain allowed. Request handling invokes no native inspector. E16-T4 owns amendment verification. | E8-T3 |
 
 ### 5.2 Runtime Provider and attachment
 
@@ -804,12 +832,12 @@ Mutation and live/device requirements remain with their later Task owners.
 | REQ-AUTH-003 | Fixed seven-day digest-only server sessions, saved-subject login rotation and host-only Secure/HttpOnly/SameSite=Strict cookie; expiry, logout and revocation remove access and terminate idle streams in isolated authenticated delivery | E8-T2; auth/storage/API race tests, actual TLS stream and reopen fixtures, Bun expiry/logout/stream tests, Chrome component checks, serial `make test` and completion/correction source reviews |
 | REQ-AUTH-004 | Exact HTTPS Origin/Host/custom-header and session-bound CSRF across completed feature routes, native-only setup permission, fixed process-local rate windows and body/concurrency bounds; E8-T3 mounts this boundary in the shared HTTPS host without live deployment qualification | E8-T2/T3; generated-route negative matrix, brute-force/window/body/loopback tests, malformed/duplicate cookie and missing/duplicate CSRF tests, serial `make test` and completion/correction source reviews |
 | REQ-HOST-007 | Authenticated Wails starts the shared core or verifies an existing headless owner through protected state, pinned HTTPS and a fresh challenge; the real native probe adds no domain authority | E8-T3; singleton/attach and CLI lifecycle race fixtures; real Wails/WebKit pin, SIGTERM, trust-failure, initial-load deadline and popup checks; isolated native probe, full application acceptance remains E14 |
-| REQ-HOST-009 | One protected stable lock per data directory, fixed listener port, verified existing owner and retained ownership/persistence until uncertain stop succeeds | E8-T3; contention, spoofed-owner, unsafe-path, failed publication, failed-stop retention and durable restart fixtures; serial `make test` |
+| REQ-HOST-009 | One protected stable lock per data directory, fixed listener port, verified existing owner and retained ownership/persistence until uncertain stop succeeds | E8-T3 historical fixtures; E16-T4 `internal/host/remote_stop_test.go` checks Core stop before inspection join, retained lock/SQLite on timeout and retry; prepare/unit and integration/end-to-end serial stages passed, with their original aggregate outcomes retained |
 | REQ-HOST-010 | Render-only user launchd packaging, protected process/log locations, graceful isolated shutdown/restart, certificate recovery and actionable collision runbooks | E8-T3; launchd/log-permission and host/CLI restart/collision fixtures; `docs/operations.md`; actual login, upgrade and sleep/wake drills remain E15 qualification |
-| REQ-NET-001 | Remote admission requires a current checked Serve snapshot with no Funnel or alternate Gul exposure; local use remains available when remote proof fails | E8-T3; closed deployment/Funnel fixtures, qualified-source proxy spoof fixture and read-only inspector tests; no live tailnet exposure qualification |
+| REQ-NET-001 | Accepted E8-T3 host boundary; E16-T4 candidate scopes Funnel/Foreground proof to Gul and rejects any Funnel header with 403. Local use remains available when remote proof fails | E8-T3 historical fixtures; E16-T4 source checks and local browser functional verification completed under Master's current directive; live Serve/iPhone qualification remains unverified |
 | REQ-NET-002 | Shared fixed-port HTTPS listener binds only IPv4 loopback and refuses collision without fallback | E8-T3; actual TLS host, collision, port and second-owner fixtures |
 | REQ-NET-003 | Same checked browser/PWA bundle and protected Connect clients use HTTPS without mixed-content fallback | E8-T3; isolated actual Chrome HTTPS host and installed standalone PWA checks; live Tailscale/supported-device qualification remains E15 |
-| REQ-NET-004 | Startup and diagnose admit remote readiness only for the verified owner, exact matching CLI/daemon source, exclusive HTTPS proxy to the authenticated selected listener, and disabled Funnel; UDS targets are rejected | E8-T3; valid/misroute/Funnel/UDS/unknown-version/stopped-owner fixtures and proxy-marker tests; no configuration mutation |
+| REQ-NET-004 | E16-T4 candidate admits matching canonical CLI/daemon versions >=1.102.4, validates Gul's root/background proxy and disjoint foreign routes including self-Serve reentry through verified node addresses, and uses 30 s background inspection with transient-only last-good proof <2 min on both monotonic and wall clocks. Inspected 1.102.4/1.104.2 sources serialize complete ServeConfig; closed decoding rejects new shapes, but cannot detect fields omitted by an uninspected future implementation; arbitrary DNS aliases and other applications' forwarding rules are not inspected | E8-T3 historical fixtures retained; E16-T4 source/checks in progress, no live configuration/device qualification yet |
 | REQ-UI-007 | Installed PWA refresh preserves only a safe presentation tab and re-reads authentication and navigation; service worker stores no responses and offline access fails closed | E8-T3; actual Chrome temporary installation, standalone refresh, fresh auth/navigation, logout and uninstall checks; full operator assembly remains E14 |
 | REQ-RUNTIME-011 | Versioned public gRPC inventory, exact semantic-operation ownership, generated clients, descriptor-derived fake server, exhaustive maps, and separate Machine CLI fixture | E0-T7 historical digests recorded in the implementation memo; current live lock paths are E12-T1 evidence; contract validator; fake-server tests |
 | REQ-RUNTIME-022 | Independently typed projection inputs, public enum/event inventory, convergence and fail-closed compatibility fixtures | E0-T7 historical digests recorded in the implementation memo; current live policy maps are E12-T1 evidence; conformance pin |

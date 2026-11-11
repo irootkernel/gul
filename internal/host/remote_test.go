@@ -7,11 +7,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/http/httputil"
+	"net/netip"
 	"net/url"
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"connectrpc.com/connect"
 	gulv1 "github.com/rootkernel/gul/api/generated/go/gul/v1"
@@ -20,17 +20,23 @@ import (
 )
 
 type fixtureServe struct {
-	mu     sync.Mutex
-	status []byte
-	source bool
-	calls  int
+	mu        sync.Mutex
+	status    []byte
+	addresses []netip.Addr
+	source    bool
+	calls     int
+	err       error
 }
 
-func (f *fixtureServe) Inspect(context.Context) ([]byte, bool, error) {
+func (f *fixtureServe) Inspect(context.Context) (ServeEvidence, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls++
-	return append([]byte(nil), f.status...), f.source, nil
+	addresses := f.addresses
+	if addresses == nil {
+		addresses = []netip.Addr{netip.MustParseAddr("100.64.0.1")}
+	}
+	return ServeEvidence{Status: append([]byte(nil), f.status...), Complete: f.source, NodeAddresses: append([]netip.Addr(nil), addresses...)}, f.err
 }
 func serveSnapshot(port int, funnel bool) []byte {
 	return []byte(fmt.Sprintf(`{"TCP":{"443":{"HTTPS":true}},"Web":{"gul.tail123.ts.net:443":{"Handlers":{"/":{"Proxy":"https+insecure://127.0.0.1:%d"}}}},"AllowFunnel":{"gul.tail123.ts.net:443":%t}}`, port, funnel))
@@ -51,16 +57,15 @@ func TestRemoteAdmissionUsesCurrentServeAndExactHost(t *testing.T) {
 	if response.StatusCode != http.StatusOK {
 		t.Fatalf("verified remote %d", response.StatusCode)
 	}
-	f.mu.Lock()
-	f.status = serveSnapshot(c.Port, true)
-	f.mu.Unlock()
-	time.Sleep(time.Second + 10*time.Millisecond)
+	// The background snapshot has not refreshed yet, but Funnel traffic is
+	// forbidden immediately, even while the previous good snapshot is cached.
+	req.Header.Set("Tailscale-Funnel-Request", "?1")
 	response, e = client(t, h).Do(req)
 	if e != nil {
 		t.Fatal(e)
 	}
 	response.Body.Close()
-	if response.StatusCode != http.StatusServiceUnavailable {
+	if response.StatusCode != http.StatusForbidden {
 		t.Fatalf("Funnel accepted %d", response.StatusCode)
 	}
 	local, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, h.Origin()+"/", nil)
@@ -72,6 +77,7 @@ func TestRemoteAdmissionUsesCurrentServeAndExactHost(t *testing.T) {
 	if response.StatusCode != http.StatusOK {
 		t.Fatalf("remote blocker prevented local %d", response.StatusCode)
 	}
+	req.Header.Del("Tailscale-Funnel-Request")
 	req.Host = "forged.example"
 	response, e = client(t, h).Do(req)
 	if e != nil {
@@ -181,11 +187,8 @@ func TestAuthenticatedRPCThroughAdmittedTailnetOrigin(t *testing.T) {
 			if _, err := workspaceClient.GetNavigation(t.Context(), navigation); err != nil {
 				t.Fatalf("tailnet feature: %v", err)
 			}
-			f.mu.Lock()
-			f.status = snapshot(true)
-			f.mu.Unlock()
-			time.Sleep(time.Second + 10*time.Millisecond)
-			if _, err := workspaceClient.GetNavigation(t.Context(), navigation); connect.CodeOf(err) != connect.CodeUnavailable {
+			navigation.Header().Set("Tailscale-Funnel-Request", "?1")
+			if _, err := workspaceClient.GetNavigation(t.Context(), navigation); connect.CodeOf(err) != connect.CodePermissionDenied {
 				t.Fatalf("Funnel allowed authenticated feature: %v", err)
 			}
 		})

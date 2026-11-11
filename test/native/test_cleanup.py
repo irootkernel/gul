@@ -19,6 +19,7 @@ class FixtureStopTests(unittest.TestCase):
         digest=hashlib.sha256(body).hexdigest()
         image=self.home/"Library/Caches/Gul/runtime"/("i-"+digest[:10])/"dolgorae"
         image.parent.mkdir(parents=True);image.write_bytes(body)
+        self.image=image
         self.request={"home":str(self.home),"workspace":str(self.root/"workspace"),
             "images":{"h3":{"path":"/pinned/h3","sha256":digest},"codex":{"path":"/pinned/codex"}}}
         self.packet={"environment":{}}
@@ -28,16 +29,16 @@ class FixtureStopTests(unittest.TestCase):
                 "pid":900001,"process_group_id":900001,"socket":"/private/fixture.sock","run_id":None,"verdict":"owned"},
             {"kind":"profile_log_drainer","profile":cleanup.PROFILE,"owner_root":owner,
                 "pid":900002,"process_group_id":900002,"socket":None,"run_id":None,"verdict":"owned"}]
-        self.runs=[{"profile":cleanup.PROFILE,"state":"closed","writer_authority":{"state":"none"},
+        self.runs=[{"run_id":"closed-run","profile":cleanup.PROFILE,"state":"closed","writer_authority":{"state":"none"},
             "recovery":{"recorded_server_key":self.key}}]
     def observations(self,*_args,**_kwargs):
         return {"ok":True,"data":{"items":self.runs}} if _args[-1][0]=="run" else {"ok":True,"data":{"candidates":self.candidates}}
     def fake_identity(self,pid,pgid,argv):
         return {"uid":os.getuid(),"pid":pid,"pgid":pgid,"birth":"recorded birth","argv":argv}
-    def run_case(self,identity=None,absent=True,clock=None,observations=None,baseline=None):
+    def run_case(self,identity=None,absent=True,clock=None,observations=None,baseline=None,direct_drainer=False):
         with patch.object(cleanup,"public",side_effect=observations or self.observations), patch.object(cleanup,"identity",side_effect=identity or self.fake_identity), patch.object(cleanup,"pid_absent",return_value=absent), patch.object(cleanup,"group_absent",return_value=absent), patch.object(cleanup.os,"kill") as kill, patch.object(cleanup.time,"sleep"), patch.object(cleanup.time,"monotonic",side_effect=clock or [0]*10):
             self.kill=kill
-            return cleanup.stop_primary_fixture(self.request,self.packet,baseline or {})
+            return cleanup.stop_primary_fixture(self.request,self.packet,baseline or {},direct_drainer=direct_drainer)
     def test_closed_runs_allow_only_registered_server_signal_and_require_absence(self):
         result=self.run_case()
         self.kill.assert_called_once_with(900001,cleanup.signal.SIGTERM)
@@ -47,6 +48,21 @@ class FixtureStopTests(unittest.TestCase):
         path=self.home/"gate-b-primary-fixture-stop.json"
         self.assertEqual(path.stat().st_mode&0o777,0o600)
         self.assertEqual(json.loads(path.read_text())["signals"][0]["pid"],900001)
+    def test_mixed_closed_keys_require_a_single_proven_direct_pair(self):
+        self.runs.append({"run_id":"historical-legacy","profile":cleanup.PROFILE,"state":"closed",
+            "writer_authority":{"state":"none"},"recovery":{"recorded_server_key":"b"*64}})
+        with self.assertRaisesRegex(ValueError,"one Primary Profile"):
+            self.run_case()
+        self.kill.assert_not_called()
+        self.request["images"]["h3"]["path"]=str(self.image)
+        result=self.run_case(direct_drainer=True)
+        self.assertTrue(result["physical_absence"])
+        self.assertEqual(result["profile_server_key"],self.key)
+        for candidate in self.candidates:
+            candidate["owner_root"]=str(self.home/".dolgorae/profiles"/("c"*64))
+        with self.assertRaisesRegex(ValueError,"exactly one publicly recorded"):
+            self.run_case(direct_drainer=True)
+        self.kill.assert_not_called()
     def retiring_worker(self):
         self.runs[0]["run_id"]="closed-run"
         return {"kind":"worker","profile":cleanup.PROFILE,"owner_root":str(self.home/".dolgorae"),

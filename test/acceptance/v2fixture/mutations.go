@@ -255,7 +255,10 @@ func (p *Provider) CloseRun(ctx context.Context, q *pb.CloseRunRequest) (*pb.Run
 		p.complete(r, "작업을 중단했습니다", pb.TimelineItemStatus_TIMELINE_ITEM_STATUS_INTERRUPTED)
 	}
 	for _, card := range r.cards {
-		card.Summary.Status = pb.InteractionStatus_INTERACTION_STATUS_STALE
+		if card.Summary.Status == pb.InteractionStatus_INTERACTION_STATUS_PENDING {
+			card.Summary.Status = pb.InteractionStatus_INTERACTION_STATUS_STALE
+			r.run.Stamp.InteractionStateRevision++
+		}
 	}
 	r.run.PendingInteractionCount = 0
 	r.run.Lifecycle = pb.RunLifecycle_RUN_LIFECYCLE_CLOSED
@@ -265,6 +268,12 @@ func (p *Provider) CloseRun(ctx context.Context, q *pb.CloseRunRequest) (*pb.Run
 	r.aggregate.Lifecycle = pb.OrchestratedSessionLifecycle_ORCHESTRATED_SESSION_LIFECYCLE_COMPLETED
 	r.aggregate.CloseIntent = pb.SessionCloseIntent_SESSION_CLOSE_INTENT_COMPLETE
 	r.aggregate.CloseProgress = pb.SessionCloseProgress_SESSION_CLOSE_PROGRESS_COMPLETED
+	r.aggregate.CloseOperationId = proto.String("fixture-close-" + r.run.RunId)
+	if q.Interrupt {
+		r.aggregate.Lifecycle = pb.OrchestratedSessionLifecycle_ORCHESTRATED_SESSION_LIFECYCLE_ABORTED
+		r.aggregate.CloseIntent = pb.SessionCloseIntent_SESSION_CLOSE_INTENT_ABORT
+		r.aggregate.CloseProgress = pb.SessionCloseProgress_SESSION_CLOSE_PROGRESS_ABORTED
+	}
 	p.emit(r, "", func(e *pb.DurableRunEvent) {
 		e.Event = &pb.DurableRunEvent_RunStateChanged{RunStateChanged: &pb.RunStateChanged{Current: r.run.Lifecycle}}
 	})

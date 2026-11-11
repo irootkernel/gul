@@ -10,6 +10,7 @@ import (
 	neturl "net/url"
 	"os/exec"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/rootkernel/gul/internal/deployment"
@@ -19,55 +20,78 @@ import (
 // is the complete native ServeConfig; its Services and Foreground fields are
 // checked by the closed deployment validator, not inferred from capabilities.
 type TailscaleInspector struct{ HostPort string }
+
+var errServeOutputTooLarge = errors.Join(errUnsafeServe, errors.New("Tailscale status exceeds its bound"))
+
 type boundedOutput struct {
-	bytes.Buffer
-	limit int
+	buffer   bytes.Buffer
+	limit    int
+	overflow bool
 }
 
 func (b *boundedOutput) Write(p []byte) (int, error) {
-	if len(p) > b.limit-b.Len() {
-		return 0, errors.New("Tailscale status exceeds its bound")
+	if len(p) > b.limit-b.buffer.Len() {
+		b.overflow = true
+		return 0, errServeOutputTooLarge
 	}
-	return b.Buffer.Write(p)
+	return b.buffer.Write(p)
 }
 func nativeStatus(ctx context.Context, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, "tailscale", args...)
+	cmd.WaitDelay = time.Second
 	output := &boundedOutput{limit: 1 << 20}
 	cmd.Stdout = output
 	cmd.Stderr = io.Discard
 	if cmd.Run() != nil {
+		if output.overflow {
+			return nil, errServeOutputTooLarge
+		}
 		return nil, errors.New("Tailscale read-only inspection is unavailable")
 	}
-	return output.Bytes(), nil
+	return output.buffer.Bytes(), nil
 }
-func (i TailscaleInspector) Inspect(ctx context.Context) ([]byte, bool, error) {
+func (i TailscaleInspector) Inspect(ctx context.Context) (ServeEvidence, error) {
 	return i.inspect(ctx, nativeStatus)
 }
-func (i TailscaleInspector) inspect(ctx context.Context, read func(context.Context, ...string) ([]byte, error)) ([]byte, bool, error) {
+func (i TailscaleInspector) inspect(ctx context.Context, read func(context.Context, ...string) ([]byte, error)) (ServeEvidence, error) {
 	host, _, err := net.SplitHostPort(i.HostPort)
 	if err != nil {
-		return nil, false, err
+		return ServeEvidence{}, err
 	}
 	version, err := read(ctx, "version", "--daemon", "--json")
-	if err != nil || !completeServeVersion(version) {
-		return nil, false, errors.New("Tailscale CLI and daemon Serve snapshot versions are unverified; remote access blocked")
+	if err != nil {
+		return ServeEvidence{}, err
+	}
+	if !completeServeVersion(version) {
+		return ServeEvidence{}, errors.Join(errUnsafeServe, errors.New("Tailscale CLI and daemon Serve snapshot versions are unverified; remote access blocked"))
 	}
 	node, err := read(ctx, "status", "--json")
 	if err != nil {
-		return nil, false, err
+		return ServeEvidence{}, err
 	}
-	if _, err = deployment.InspectTailscaleStatus(node, host); err != nil {
-		return nil, false, errors.New("Tailscale node does not match the configured remote endpoint")
+	identity, err := deployment.InspectTailscaleStatus(node, host)
+	if err != nil {
+		return ServeEvidence{}, errors.Join(errUnsafeServe, errors.New("Tailscale node does not match the configured remote endpoint"))
+	}
+	if len(identity.Addresses) == 0 {
+		return ServeEvidence{}, errors.Join(errUnsafeServe, errors.New("Tailscale node addresses are missing"))
+	}
+	for _, address := range identity.Addresses {
+		if !address.IsValid() || address.IsUnspecified() || address.Zone() != "" {
+			return ServeEvidence{}, errors.Join(errUnsafeServe, errors.New("Tailscale node address is invalid"))
+		}
 	}
 	status, err := read(ctx, "serve", "status", "--json")
 	if err != nil {
-		return nil, false, err
+		return ServeEvidence{}, err
 	}
-	return status, true, nil
+	return ServeEvidence{Status: status, Complete: true, NodeAddresses: identity.Addresses}, nil
 }
 
-// The inspected v1.102.4 source marshals the complete ServeConfig. Unknown
-// versions cannot supply the Service-route completeness proof until qualified.
+// Inspected 1.102.4 and 1.104.2 sources marshal the complete ServeConfig.
+// Admit the required minimum with coherent CLI/daemon identities; closed route
+// decoding rejects unknown shapes. JSON cannot detect fields omitted by a
+// future, uninspected implementation (see REQ-NET-004 Current State).
 func completeServeVersion(data []byte) bool {
 	if len(data) == 0 || len(data) > 1<<20 {
 		return false
@@ -82,7 +106,41 @@ func completeServeVersion(data []byte) bool {
 	if d.Decode(&version) != nil || d.Decode(new(any)) != io.EOF {
 		return false
 	}
-	return version.MajorMinorPatch == "1.102.4" && version.GitCommit == "3caf7d9e7dcaba589cfc58beda596929733e4fea" && version.Long != "" && version.DaemonLong == version.Long
+	parts := strings.Split(version.MajorMinorPatch, ".")
+	if len(parts) != 3 {
+		return false
+	}
+	var numbers [3]uint64
+	for index, part := range parts {
+		number, err := strconv.ParseUint(part, 10, 32)
+		if err != nil || strconv.FormatUint(number, 10) != part {
+			return false
+		}
+		numbers[index] = number
+	}
+	if numbers[0] < 1 || (numbers[0] == 1 && (numbers[1] < 102 || (numbers[1] == 102 && numbers[2] < 4))) {
+		return false
+	}
+	if !lowerHex(version.GitCommit, 40) || version.Long != version.DaemonLong {
+		return false
+	}
+	prefix := version.MajorMinorPatch + "-t" + version.GitCommit[:9] + "-g"
+	if !strings.HasPrefix(version.Long, prefix) {
+		return false
+	}
+	return lowerHex(strings.TrimPrefix(version.Long, prefix), 9)
+}
+
+func lowerHex(value string, length int) bool {
+	if len(value) != length {
+		return false
+	}
+	for _, char := range value {
+		if !(char >= '0' && char <= '9') && !(char >= 'a' && char <= 'f') {
+			return false
+		}
+	}
+	return true
 }
 
 // CheckTailnet refreshes diagnostics independently of the request admission
@@ -105,9 +163,9 @@ func checkTailnet(ctx context.Context, root, hostPort string, inspector ServeIns
 	if err != nil {
 		return err
 	}
-	snapshot, source, err := inspector.Inspect(ctx)
+	evidence, err := inspector.Inspect(ctx)
 	if err != nil {
 		return err
 	}
-	return deployment.ValidateServeStatus(snapshot, deployment.ServeExpectation{HostPort: hostPort, LoopbackPort: uint16(port), Authenticated: true, LocalCertificateVerified: true, NoServiceRoutesVerified: source})
+	return deployment.ValidateServeStatus(evidence.Status, deployment.ServeExpectation{HostPort: hostPort, LoopbackPort: uint16(port), NodeAddresses: evidence.NodeAddresses, Authenticated: true, LocalCertificateVerified: true, NoServiceRoutesVerified: evidence.Complete})
 }

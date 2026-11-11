@@ -128,6 +128,30 @@ func TestV2ReadsKeepCreationChoiceIndependentOfObservedAccess(t *testing.T) {
 		})
 	}
 }
+func TestV2ActionChangesRemainObservable(t *testing.T) {
+	f, e := readFixture(t)
+	token, csrf := loginFixture(t, f, "")
+	events := gulv2connect.NewEventsServiceClient(f.server.Client(), f.server.URL)
+	e.Hub.Publish("owner", "v2-session", "action")
+	e.Hub.Publish("owner", "v2-session", "state")
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	stream, err := events.Watch(ctx, authHeaders(f, &gulv2.WatchRequest{StreamId: "tab"}, token, csrf))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stream.Close()
+	for sequence := uint64(1); sequence <= 2; sequence++ {
+		if !stream.Receive() {
+			t.Fatal("missing state change", stream.Err())
+		}
+		delta := stream.Msg()
+		if delta.Sequence != sequence || delta.SessionId != "v2-session" || delta.Kind != gulv2.DeltaKind_DELTA_KIND_STATE {
+			t.Fatalf("state change became invisible: %v", delta)
+		}
+	}
+}
+
 func TestV2AuthAliasAndRevocationCancelIdleWatch(t *testing.T) {
 	f, e := readFixture(t)
 	authClient := gulv2connect.NewAuthServiceClient(f.server.Client(), f.server.URL)

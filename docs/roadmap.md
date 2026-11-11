@@ -3,9 +3,9 @@
 | Field | Value |
 | --- | --- |
 | Role | Sole authority for task identity, order, status, dependencies, and phase |
-| Revision | 2026-11-09 E16-T3 Completed |
-| Active Task | None |
-| Next | E16-T4 |
+| Revision | 2026-11-11 E16-T4 completion and E16-T5 resumption |
+| Active Task | E16-T5 |
+| Next | Complete the E16-T5 compatible-pair online recovery rehearsal |
 | Required provider | Dolgorae v0.1.4 public v2 and agreed consumer v2; isolated joint RCs before either release |
 
 E14 is Completed. The published v0.1.3 artifact and immutable release source
@@ -15,7 +15,7 @@ have been qualified by E2-T0, including the release contract and admission matri
 
 Allowed executable states are `Planned`, `In Progress`, `In Review`, `Completed`,
 `Blocked`, and `Deferred`. `Retired` preserves a historical non-executable ID.
-At most one Task is In Progress or In Review globally. E15 and its retained T1..T4 and T21 are Completed after whole-Epic validation and Master's final acceptance. E16-T1..T3 are Completed under delegated member acceptance; E16-T4..T16 remain Planned, and E16 remains In Progress. Original E15-T5..T20 are Retired.
+At most one Task is In Progress or In Review globally. E15 and its retained T1..T4 and T21 are Completed after whole-Epic validation and Master's final acceptance. E16-T1..T4 are Completed under delegated member acceptance; E16-T5 is In Progress with its packaging/offline outputs retained and compatible-pair online rehearsal due, E16-T6..T16 remain Planned, and E16 remains In Progress. Original E15-T5..T20 are Retired.
 E2-T0/T1/T2/T3 are Completed at their accepted completion checkpoints.
 E14-T1 and E14 are Completed for the assembled fake-provider scope.
 A Task completes only after its scoped outputs, verification, documentation,
@@ -549,15 +549,25 @@ Serve, tags, installation and release boundaries remain separate. Production
 cutover follows E16 closeout and Gate D under separate approval; E16-T6 retains
 isolated deployment/use. Master confirmed the network requirement on 2026-11-07;
 actual Serve changes and device use still require operation-time approval.
-Dossier Section 0.3 owns the Epic Squad brief. E16-T1..T3 are Completed; E16-T4..T16 remain Planned.
+Master's 2026-11-11 [current development directive](required-specs.md#current-development-directive-amended-2026-11-11)
+replaces the current physical-device checkpoint with local browser functional
+verification and suspends performance measurements and performance exit gates.
+Dossier Section 0.3 owns the Epic Squad brief. E16-T1..T4 are Completed;
+E16-T5 is In Progress, and E16-T6..T16 remain Planned. T4's corrected-H3
+functional evidence, independent member assessments and verified local document
+corrections support delegated acceptance. Original failed campaigns remain failed.
+Master's same-day direction to continue Gul-owned work permits independent
+M3.1 and offline M3.2 before T4's external qualification and completion commit.
+The exact compatible-pair online rehearsal still requires that qualification.
+This exception does not complete T4 or waive T5's remaining acceptance.
 
 | Task | Phase | Status | Predecessors | Owned result and verification |
 | --- | --- | --- | --- | --- |
 | E16-T1 | Post-release | Completed | E15-T21; E17-T1; A: Contract agreed; P3: Provider candidate ready | Modern create/recover/submit; revision/CAS drafts and conflict UX, consumed-version binding, conditional cleanup and separate immutable material with shared attachment protection; five late-acceptance/restart/CAS/lookup/attachment regressions; original-key lookup/explicit replay cannot retire unknown identity (M1.3..M1.5); TASK-070/076/078 |
 | E16-T2 | Post-release | Completed | E16-T1 | Typed permission/MCP/command/file/protected cards; ambiguous interrupt refresh; one retained close operation with named recovery and non-progress attention (M1.3..M1.5); runtime dependencies TASK-071/079 |
 | E16-T3 | Post-release | Completed | E16-T2 | Checked v2 fixture/make test-ui; S2/S3 conversation/S4 approval/S5/S7..S10 plus draft-version, saturated-pool focus/background fairness and accumulated-history actor-read regressions; opt-in make test-live actual-Gul harness with checksum-bound RC admission and agreed command/environment/output/native smoke (M1.6); TASK-070/071/078/079 |
-| E16-T4 | Post-release | Planned | E16-T3 | Implement confirmed network amendment; approved Serve/iPhone IME/layout and isolated unpublished-RC M2.3; worker/admission/build replacement, mixed workspace and large history; measure saturated-pool foreground latency/background progress and local actor reads with accumulated closed history; slice corrections; TASK-075/079 and exact candidate |
-| E16-T5 | Post-release | Planned | E16-T4 | Early packaging and isolated candidate-pair/contract migration/recovery rehearsal; verify versions/checksums and Gul-owned backup/restore without provider downgrade promises (M3.1/M3.2); the fixed Phase 3 candidate; E16-T16 requalifies the final Gul pair |
+| E16-T4 | Post-release | Completed | E16-T3 | Implement confirmed network amendment; local-browser functional UI verification and isolated unpublished-RC M2.3; worker/admission/build replacement, mixed workspace and large-history paging/degradation; functional focus/background convergence, session isolation and bounded stream ownership; slice corrections; TASK-075/079 and exact candidate; performance measurements and physical-device/Serve checkpoint suspended by Master's 2026-11-11 directive |
+| E16-T5 | Post-release | In Progress | E16-T4 | Early packaging and isolated candidate-pair/contract migration/recovery rehearsal; verify versions/checksums and Gul-owned backup/restore without provider downgrade promises (M3.1/M3.2); the fixed Phase 3 candidate; E16-T16 requalifies the final Gul pair |
 | E16-T6 | Post-release | Planned | E16-T5 | Isolated deployment and approved iPhone use against test-mode candidates; retain rehearsal for later Tasks (M3.3/M3.4); production cutover is a separate release handoff after E16-T16, E16 closeout and Gate D |
 | E16-T7 | Post-release | Planned | E16-T6 | Checked TASK-079 activity/safe-command events, status/timing and availability; changes/diff/read-only files with S3/S6 and path/reasoning canaries (M4.1..M4.3) |
 | E16-T8 | Post-release | Planned | E16-T7 | Individual/group/merged artifacts with full length/SHA-256, source identities/conflicts/coverage/gaps; immutable unresolved attachments with resize/paste/camera/discard rules (M4.4/M4.5); TASK-084/085 |

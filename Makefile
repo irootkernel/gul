@@ -1,4 +1,4 @@
-.PHONY: toolchain-check generate-contract contract-check generate-frontend frontend-check generate-api api-check test-prepare test-unit test-int test-e2e test test-ui test-live
+.PHONY: toolchain-check generate-contract contract-check generate-frontend frontend-check generate-api api-check test-prepare test-unit test-int test-e2e test test-ui test-live test-live-m2
 
 toolchain-check:
 	@./scripts/toolchain-check.sh
@@ -60,6 +60,10 @@ test-unit:
 	@python3 -B scripts/test-export-h2.py
 	@python3 -B test/native/test_preflight.py
 	@python3 -B test/native/test_cleanup.py
+	@python3 -B test/native/test_m2_preflight.py
+	@python3 -B test/native/test_m2_provisioning.py
+	@python3 -B test/native/test_m2_cleanup.py
+	@python3 -B test/native/test_m2_browser.py
 	@node contract/scripts/test-release-policy.mjs
 	@node scripts/test-validate-product-go-manifest.mjs
 	@node scripts/test-validate-product-package.mjs
@@ -73,6 +77,10 @@ test-unit:
 	@GOTOOLCHAIN=local go test -race -tags release ./cmd/gul
 	@GOTOOLCHAIN=local go test -race -tags native_gate_b ./internal/gateway -run TestNativeReplay
 	@GOTOOLCHAIN=local go test -race -tags release,native_gate_b ./internal/gateway -run TestNativeReplay
+	@GOTOOLCHAIN=local go test -race -tags native_gate_b ./internal/gateway -run 'TestNativeM2|TestNativeTimeline'
+	@GOTOOLCHAIN=local go test -race -tags release,native_gate_b ./internal/gateway -run 'TestNativeM2|TestNativeTimeline'
+	@GOTOOLCHAIN=local go test -race -tags native_gate_b ./internal/storage -run 'TestNativeM2'
+	@GOTOOLCHAIN=local go test -race -tags native_gate_b ./test/native/driver -run 'TestM2|TestValidateD4'
 	@cd contract && GOTOOLCHAIN=local go test -race ./...
 	@./contract/test-breaking-check.sh
 	@./scripts/test-contract-command.sh
@@ -100,6 +108,9 @@ test-ui:
 
 test-live:
 	@python3 -B test/native/live.py
+
+test-live-m2:
+	@python3 -B test/native/m2_live.py
 
 test:
 	@$(MAKE) --no-print-directory test-prepare

@@ -156,28 +156,55 @@ inside the reference transaction and unlinks them after commit.
 
 ## Remote readiness
 
-The host first reads `tailscale version --daemon --json`. Remote admission is
-limited to CLI 1.102.4 at source revision
-`3caf7d9e7dcaba589cfc58beda596929733e4fea`, with an identical daemon version.
-Unknown versions block remote access until their snapshot contract is checked.
-The host reads `tailscale status --json` and passes those bytes to
-`InspectTailscaleStatus`, with the expected node DNS name. It separately reads
-`tailscale serve status --json` and passes that snapshot to
-`ValidateServeStatus`. The expected endpoint is the node's exact `*.ts.net:port`
-HTTPS address. The accepted root handler is a proxy to
-`https+insecure://127.0.0.1:<Gul HTTPS port>` and requires the verified local
-certificate. Other schemes, addresses, paths, Unix sockets, extra mounts, HTTP
-ingress, and Funnel block remote readiness. The validator also rejects
-foreground or Service configurations it cannot qualify and rejects another
-endpoint targeting Gul's loopback port.
+The host reads `tailscale version --daemon --json`, requiring a canonical
+version at least 1.102.4, a coherent commit/build identity and identical CLI/daemon
+versions. The admitted long identity is `<version>-t<9 commit hex>-g<9 build hex>`;
+custom builds without that identity remain unqualified. It then checks
+`tailscale status --json` against the selected node DNS name and addresses and
+validates `tailscale serve status --json` as a closed ServeConfig.
+Startup makes one bounded probe. An owned worker refreshes every 30 seconds;
+request handlers use only the cached proof. A transient status-fetch failure may
+retain the last good result for less than two minutes. Known invalid version,
+node, route or completeness evidence invalidates it immediately and remains
+blocked until a fresh successful probe. Output over 1 MiB is unsafe evidence,
+including through the process-output copy path. Both monotonic and wall-clock
+age must stay below two minutes, including after system sleep. Shutdown cancels
+and joins that worker.
 
-`ServeExpectation.Authenticated` and `LocalCertificateVerified` are host proofs,
-not conclusions from Tailscale. For the installed Tailscale 1.102.4,
-`serve status --json` marshals the complete `ServeConfig`, including `Services`;
-the host sets `NoServiceRoutesVerified` only after the CLI/daemon version gate
-and both read-only status commands succeed. A `funnel` entry in
-`tailscale status --json` `.Self.CapMap` describes capability and cannot be used
-to decide whether Funnel is enabled. Use Serve's `AllowFunnel` for that check.
+Gul must have a root/background exclusive HTTPS endpoint at the exact
+`*.ts.net:port`, with one root proxy to
+`https+insecure://127.0.0.1:<Gul HTTPS port>` and a verified local certificate.
+Gul's port cannot have another host alias or foreground exposure. Other routes
+must not forward to Gul's listener or any Unix socket. They also cannot proxy
+back to Gul's Serve port using this node's FQDN, short DNS name or verified
+Tailscale IPs: a second local Serve hop clears the original
+Funnel marker. External HTTPS services on other nodes remain allowed. Unrelated Foreground
+routes, including Funnel, are allowed only after complete closed route proof;
+malformed, unknown or nested configurations and Services are refused.
+Inspection compares configured names and the node addresses in the status snapshot.
+It does not resolve arbitrary DNS aliases or inspect another application's
+forwarding rules; the snapshot alone cannot prove absence of every indirect route.
+Other projects may use Funnel on disjoint ports. Any
+`Tailscale-Funnel-Request` header, including an empty value, receives 403 before
+cached readiness is considered. Failed remote proof does not disable local use.
+
+`ServeExpectation.Authenticated` and `LocalCertificateVerified` are host proofs.
+The inspected [1.102.4 ServeConfig source](https://github.com/tailscale/tailscale/blob/3caf7d9e7dcaba589cfc58beda596929733e4fea/ipn/serve.go)
+and [1.104.2 source](https://github.com/tailscale/tailscale/blob/c3430f0d2b8a1d646ad3ae867e3470bac07f1fe0/ipn/serve.go)
+include Foreground and Services; the
+[1.104.2 status command](https://github.com/tailscale/tailscale/blob/c3430f0d2b8a1d646ad3ae867e3470bac07f1fe0/cmd/tailscale/cli/serve_legacy.go)
+serializes the complete config. Closed decoding refuses unknown shapes, but
+cannot detect fields omitted by an uninspected future version. Admission has no maximum host version. `NoServiceRoutesVerified` requires
+the version gate and both status reads. A `funnel` capability in
+`.Self.CapMap` is not enabled exposure; inspect each Serve `AllowFunnel` route.
+
+Actual Serve changes still require the exact operation-time approval. Choose a
+port verified absent from both configuration and listeners; never overwrite an
+existing project's route or reset node Funnel. Record the prior snapshot and
+rollback only Gul's owned entry. Master replaced E16-T4's current Serve/iPhone
+campaign with functional verification in this machine's browser. Focused native
+checks and the local browser flow have completed; live Serve reachability and
+physical-device qualification remain unverified.
 
 These checks inspect configuration snapshots. They do not establish live
 reachability, authenticated browser behavior, certificate pinning, or actual

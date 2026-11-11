@@ -36,7 +36,7 @@ def group_absent(pgid):
     completed=subprocess.run(["/bin/ps","-ww","-axo","pgid="],capture_output=True,text=True,check=True,timeout=10)
     return str(pgid) not in completed.stdout.split()
 
-def stop_primary_fixture(request,packet,baseline):
+def stop_primary_fixture(request,packet,baseline,*,direct_drainer=False):
     receipt={"kind":"planned_operator_fixture_stop","normal_Profile_stop":False,
         "signals":[],"physical_absence":False,"public_observations":[]}
     path=pathlib.Path(request["home"])/"gate-b-primary-fixture-stop.json"
@@ -52,10 +52,11 @@ def stop_primary_fixture(request,packet,baseline):
                run.get("writer_authority",{}).get("state")!="none" for run in runs):
             raise ValueError("public Run closure and writer release required before fixture termination")
         keys={run.get("recovery",{}).get("recorded_server_key") for run in runs}
-        if any(not isinstance(key,str) or len(key)!=64 or any(c not in "0123456789abcdef" for c in key) for key in keys) or len(keys)>1:
+        if any(not isinstance(key,str) or len(key)!=64 or any(c not in "0123456789abcdef" for c in key) for key in keys) or (len(keys)>1 and not direct_drainer):
             raise ValueError("closed Runs do not identify one Primary Profile")
         prefix=pathlib.Path(request["home"])/".dolgorae"
         closed_ids={run.get("run_id") for run in runs if isinstance(run.get("run_id"),str)}
+        recorded_keys={run["run_id"]:run["recovery"]["recorded_server_key"] for run in runs}
         settlement_deadline=None
         while True:
             remaining=30 if settlement_deadline is None else settlement_deadline-time.monotonic()
@@ -71,11 +72,14 @@ def stop_primary_fixture(request,packet,baseline):
                 return receipt
             if not keys:
                 raise ValueError("no accepted closed Run identifies the remaining fixture infrastructure")
-            key=next(iter(keys))
-            owner=str(prefix/"profiles"/key)
             servers=[candidate for candidate in candidates if candidate.get("kind")=="profile_server"]
             drainers=[candidate for candidate in candidates if candidate.get("kind")=="profile_log_drainer"]
             pair=servers+drainers
+            matched_keys=[key for key in keys if pair and all(candidate.get("owner_root")==str(prefix/"profiles"/key) for candidate in pair)]
+            if len(matched_keys)!=1:
+                raise ValueError("owned fixture pair does not match exactly one publicly recorded closed Run key")
+            key=matched_keys[0]
+            owner=str(prefix/"profiles"/key)
             extras=[candidate for candidate in candidates if candidate not in pair]
             if len(servers)!=1 or len(drainers)!=1 or any(
                 candidate.get("profile")!=PROFILE or candidate.get("owner_root")!=owner or
@@ -97,7 +101,7 @@ def stop_primary_fixture(request,packet,baseline):
                     if {run.get("run_id") for run in current}!=closed_ids or any(
                         run.get("profile")!=PROFILE or run.get("state")!="closed" or
                         run.get("writer_authority",{}).get("state")!="none" or
-                        run.get("recovery",{}).get("recorded_server_key")!=key for run in current):
+                        run.get("recovery",{}).get("recorded_server_key")!=recorded_keys.get(run.get("run_id")) for run in current):
                         raise ValueError("public Run closure and writer release changed during settlement")
                 break
             if settlement_deadline is None:
@@ -109,7 +113,8 @@ def stop_primary_fixture(request,packet,baseline):
         drainer=drainers[0]
         if any(type(candidate.get("pid")) is not int for candidate in candidates) or server["pid"]==drainer["pid"]:
             raise ValueError("fixture pair does not have distinct process identities")
-        h3=pathlib.Path(request["home"])/"Library/Caches/Gul/runtime"/("i-"+request["images"]["h3"]["sha256"][:10])/"dolgorae"
+        h3=(pathlib.Path(request["images"]["h3"]["path"]) if direct_drainer else
+            pathlib.Path(request["home"])/"Library/Caches/Gul/runtime"/("i-"+request["images"]["h3"]["sha256"][:10])/"dolgorae")
         if not h3.is_file() or h3.is_symlink() or hashlib.sha256(h3.read_bytes()).hexdigest()!=request["images"]["h3"]["sha256"]:
             raise ValueError("fixture drainer executable differs")
         expected={
