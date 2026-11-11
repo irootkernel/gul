@@ -4,6 +4,8 @@ import {AttemptStatus, AttemptSubstate, CreationRecoveryAction, CreationAttemptS
 import "../src/styles.css";
 import {ReadApp} from "../src/read-app";
 import {operatorFixture} from "./operator-fixture";
+import {resultFixture} from "./result-fixture";
+import {DraftAttachmentSchema, type DraftAttachment} from "../../api/generated/ts/gul/v2/gul_pb";
 import type {ReadClients} from "../src/read-clients";
 import {comparisonControl, fileCalls, readFilesFixture} from "./read-files-fixture";
 Object.assign(window, {fixtureFiles: fileCalls, fixtureComparison: comparisonControl});
@@ -11,6 +13,9 @@ Object.assign(window, {fixtureFiles: fileCalls, fixtureComparison: comparisonCon
 const session = create(SessionSummarySchema, {sessionId: "session-one", workspaceId: "workspace", name: "한글 읽기 세션", mode: SessionMode.UNKNOWN, state: SessionState.NEEDS_ATTENTION, health: Health.READY, preview: "대화와 이전 메시지를 확인해 주세요", pendingApprovals: 1});
 let draftContent = "";
 let draftRevision = 0n;
+let draftAttachments: DraftAttachment[] = [];
+const attachmentCalls = {stage: 0, discard: 0, failMutation: false, failRead: false};
+Object.assign(window, {fixtureAttachments: attachmentCalls});
 let createdSession: typeof session | undefined;
 let creation: CreationAttemptSummary | undefined;
 let openSubmit: SubmitAttemptSummary | undefined;
@@ -23,7 +28,7 @@ Object.assign(window, {fixtureWrites: writes});
 window.addEventListener("fixture-accept-submit", () => {acceptOriginal = true;});
 function acceptSubmit(attempt: SubmitAttemptSummary) {
   attempt.status = AttemptStatus.ACCEPTED; attempt.locked = false; attempt.replayAllowed = false;
-  if (draftRevision === attempt.consumedDraftRevision) {draftContent = ""; draftRevision++;}
+  if (draftRevision === attempt.consumedDraftRevision) {draftContent = ""; draftAttachments = []; draftRevision++;}
   openSubmit = undefined;
 }
 function bindCreation() {
@@ -106,7 +111,7 @@ const clients: ReadClients = {
     async getSession(request) {
       streamDiagnostics.sessionReads++;
       if (request.sessionId === "session-created" && createdSession) return create(GetSessionResponseSchema, {session: createdSession, sendEligible: !openSubmit?.locked && !createdSession.manualResolution, ...(openSubmit ? {openSubmit} : {}), submitAttempts: [...submits.values()]});
-      return create(GetSessionResponseSchema, {session, activity: activities, activitySource, cards: [{interactionId: "approval", kind: "command", protectedInput: false}]});
+      return create(GetSessionResponseSchema, {session, sendEligible: new URLSearchParams(location.search).has("t8-sendable"), activity: activities, activitySource, cards: [{interactionId: "approval", kind: "command", protectedInput: false}]});
     },
     async createSession(request) {
       if (!request.clientAttemptId || request.workspaceId !== "workspace" || (request.mode !== SessionMode.CAN_EDIT && request.mode !== SessionMode.READ_ONLY)) throw new Error("invalid creation");
@@ -147,11 +152,11 @@ const clients: ReadClients = {
       } else if (acceptOriginal) acceptSubmit(attempt);
       return create(ResolveUnknownSubmitResponseSchema, {attempt, draft: {content: draftContent, revision: draftRevision}, session: createdSession!});
     },
-    async getDraft() {return create(GetDraftResponseSchema, {content: draftContent, revision: draftRevision});},
+    async getDraft() {if (attachmentCalls.failRead) throw new Error("injected draft read loss"); return create(GetDraftResponseSchema, {content: draftContent, revision: draftRevision, attachments: draftAttachments});},
     async saveDraft(request) {
-      if ((request.expectedRevision ?? 0n) !== draftRevision) return create(SaveDraftResponseSchema, {content: draftContent, revision: draftRevision, conflict: true});
+      if ((request.expectedRevision ?? 0n) !== draftRevision) return create(SaveDraftResponseSchema, {content: draftContent, revision: draftRevision, attachments: draftAttachments, conflict: true});
       draftContent = request.content ?? ""; draftRevision += 1n;
-      return create(SaveDraftResponseSchema, {content: draftContent, revision: draftRevision, conflict: false});
+      return create(SaveDraftResponseSchema, {content: draftContent, revision: draftRevision, attachments: draftAttachments, conflict: false});
     },
     async updateSession(request) {
       if (request.favorite !== undefined) session.favorite = request.favorite;
@@ -160,7 +165,27 @@ const clients: ReadClients = {
       return create(UpdateSessionResponseSchema, {session});
     },
   },
+  attachments: {
+    async stageAttachment(request) {
+      attachmentCalls.stage++;
+      if (attachmentCalls.failMutation) throw new Error("injected stage response loss");
+      if (request.expectedRevision !== draftRevision) return create(SaveDraftResponseSchema, {content: draftContent, revision: draftRevision, attachments: draftAttachments, conflict: true});
+      const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array(request.jpeg!)));
+      const sha256 = Array.from(bytes, byte => byte.toString(16).padStart(2,"0")).join("");
+      draftAttachments = [...draftAttachments, create(DraftAttachmentSchema, {attachmentId: crypto.randomUUID(), mediaType: "image/jpeg", byteLength: BigInt(request.jpeg!.length), sha256})];
+      draftRevision++;
+      return create(SaveDraftResponseSchema, {content: draftContent, revision: draftRevision, attachments: draftAttachments});
+    },
+    async discardAttachment(request) {
+      attachmentCalls.discard++;
+      if (attachmentCalls.failMutation) throw new Error("injected discard response loss");
+      if (request.expectedRevision !== draftRevision) return create(SaveDraftResponseSchema, {content: draftContent, revision: draftRevision, attachments: draftAttachments, conflict: true});
+      draftAttachments = draftAttachments.filter(attachment => attachment.attachmentId !== request.attachmentId); draftRevision++;
+      return create(SaveDraftResponseSchema, {content: draftContent, revision: draftRevision, attachments: draftAttachments});
+    },
+  },
   conversation: {
+    ...resultFixture,
     async listConversation(request) {if (request.before) await new Promise(resolve => setTimeout(resolve, 250)); const before = request.before ? BigInt(request.before) : BigInt(messages.length + 1); const after = request.after ? BigInt(request.after) : 0n; const all = messages.filter(item => BigInt(item.cursor) < before && BigInt(item.cursor) > after).reverse(); const items = all.slice(0, request.limit ?? 50); return create(ListConversationResponseSchema, {items, before: all.length > items.length ? items[items.length - 1]!.cursor : "", after: items[0]?.cursor ?? ""});},
     async readOriginal() {return create(ReadOriginalResponseSchema);},
   },

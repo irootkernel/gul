@@ -6,7 +6,7 @@
 | Product | Gul |
 | Version | 0.1.0-dolgorae-consumer-v2-target |
 | Status | Approved target rebaseline; E8 completed for authenticated host/delivery; E14 completed for assembled fake-provider acceptance; E2 completed for released-provider integration with permitted native fakes; E16 retains live/device/fault/security/deployment qualification |
-| Last updated | 2026-11-09 |
+| Last updated | 2026-11-12 |
 
 ## 1. Purpose and change control
 
@@ -2080,6 +2080,66 @@ aliases retain their existing refusal. One effective status badge replaces the
 previous direct/aggregate pair. The v1 Gul FileService is a retained local API,
 not a fallback to the diagnostic provider CLI. No storage migration or external
 Dolgorae contract change is needed.
+
+### E16-T8 results and attachments
+
+The v2 ConversationService reads published Specialist metadata, complete
+individual results, existing groups and existing merged artifacts through the
+generated public-v2 gateway. Admission requires the T2 subset plus
+ListOrchestratedSessionResults, CollectSpecialistTask and CollectGroup.
+These are read operations; Gul adds no Assign, Merge or Synthesis call.
+Root Controller and Workspace checks precede reads and cache access. Cache keys
+also retain the artifact owner; a hit cannot bypass its Workspace check. Artifact
+reads retain the provider's returned owner rather than substituting the root Run.
+Inline and chunked bodies bind complete length and SHA-256 before presentation.
+Content uses the existing shared 64 MiB in-memory original cache; it is not
+written to browser persistent storage or added to SQLite.
+
+Complete-result projections retain source/task/configuration identities and
+terminal outcomes. Group pages retain their assignment digest and source
+revision, coverage and failed/expired/unknown/missing sources. Large component
+manifests bind identity chunks and exact component selectors before their
+contents become available. Artifact chunks are bounded by the provider maximum
+and Gul's 256 KiB preference. The browser refuses to splice changed snapshots,
+shows the opened reference IDs and translates source/outcome state labels.
+Unavailable orchestration or content is distinct from an empty available list;
+other failures remain explicit errors. An unqualified Session-root read error
+retains its failure instead of reporting an empty successful list.
+
+Public reads do not enumerate group or merge IDs. The operator can open an
+existing group ID or root-authorized artifact ID provided by the Primary.
+Merged artifacts are recognized only after complete byte verification and strict
+validation of the pinned `dolgorae.merged-findings-output/v1` body. The distinct
+merged semantic identity is not inferred from that body hash. An unrecognized
+artifact remains a generic verified artifact; inline-only Primary responses
+cannot be recovered through artifact lookup. Provenance, conflicts and coverage
+are displayed without recomputing the provider's merge.
+
+The v2 FileService stages a browser-converted JPEG and atomically links it to
+the current draft under its expected revision. Stage and Discard share the
+existing draft revision high-water mark. Stage preserves text, enforces eight
+current attachments and the 4 MiB per-image limit, and validates JPEG pixels and
+dimensions of at most 2048 px. File, composer paste and capture-capable image
+inputs share the same client resize path. No physical-camera use is implied.
+
+Files are written exclusively with the existing private storage checks before
+the database transaction. Known CAS rejection removes only the newly written
+file; an unclassified storage error retains it for authoritative reconciliation
+and startup orphan recovery. Discard removes only a current editable reference;
+a nonmember request leaves the revision unchanged.
+The existing transactional sweep still protects both current-draft and open
+attempt references, including their stable replay paths. Empty text alone no
+longer implies attachment discard; replacement must be explicit. The browser
+serializes attachment mutations with text saves and drains a queued save after
+known completion. Busy or uncertain draft mutations block text saves and new Submit.
+A synchronous form-level fence blocks new Submit from image-processing start,
+including decoding, JPEG conversion and the subsequent CAS preparation;
+existing-attempt recovery keeps its original identity. A current readback with
+the operation's unchanged baseline text adopts attachment revisions while
+preserving newer local edits. Different stored text remains an explicit conflict. Only a
+read started for the current attachment operation can clear that uncertainty;
+older or ordinary background reads cannot unlock another mutation.
+No migration or provider contract change is required.
 
 ### E15-T21 contract and foundation correction
 

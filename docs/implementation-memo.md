@@ -121,6 +121,102 @@ the exact T5 member acceptance under Master's delegation. TE's original record
 REWORK is retained with the verified local clarification that both Closes used
 recovery. E16-T5 and E16-T6 are Completed; E16-T7 is In Progress; the Epic remains In Progress.
 
+## E16-T8 result and attachment completion, 2026-11-12
+
+The mounted interface reads public-v2 individual/group results and existing
+root-authorized merged artifacts. The gateway negotiates the three added read
+methods. Dolgorae and the pinned H1 are unchanged. Group and merged IDs come
+from existing references; the public read surface does not enumerate them.
+Primary inline-only merge responses cannot be recovered through artifact lookup.
+
+Result reads validate source, task, role and configuration links, typed
+availability, component manifests and complete byte length/SHA-256. Artifact
+chunks honor both the provider maximum and Gul's 256 KiB bound. The existing
+64 MiB memory cache validates the owner before lookup and separates owner Runs.
+The browser verifies complete content before display, refuses changed paging
+snapshots and retains explicit failed, expired, unknown and missing sources.
+The checked body is `dolgorae.merged-findings-output/v1`; its semantic merged
+identity and group linkage remain unverified. Opened reference IDs and Korean
+outcome labels accompany coverage and conflicting claims.
+
+Stage and Discard share the draft CAS transaction. Private JPEG files are
+validated before metadata and references are linked atomically. Known CAS,
+invalid-input and missing-session rejection remove only the newly staged file.
+Unclassified storage errors conservatively retain it for existing orphan
+reconciliation. Discard removes only a current-draft reference; unresolved
+attempt references continue to protect their stable bytes and paths.
+Empty-text SaveDraft preserves attachments unless replacement is explicit.
+
+The draft machine preserves text entered during upload, drains an explicitly
+queued save, and blocks text saves and new Submit while attachment state is
+busy or uncertain. A synchronous form-level fence also covers image decoding
+and JPEG conversion before the draft CAS begins. Existing-attempt recovery
+retains its original identity.
+A current authoritative read can reconcile attachment revisions while keeping
+newer local text when the stored text matches the operation's baseline.
+Different stored text remains an explicit conflict; replacing local edits is
+labelled as discarding them. Background or older read tokens cannot clear
+uncertainty. No attachment mutation is automatically replayed.
+
+After reboot, HEAD and all 34 paused WIP files matched the checkpoint.
+The original evidence was restored. The first TE result retained two Low
+findings and pending evidence; TO1 passed, TO2 identified the clean-draft Submit
+bypass, and EE identified the real protobuf coverage-enum display mismatch.
+The separate technical review completed with a fresh main and four native
+code, requirements, verification and UI reviewers. CO adjudicated the complete
+issue set and applied bounded fixes and direct regressions. Existing stale-view
+warnings and non-conflicting browser evidence were retained; speculative future
+states and an automated-unit-only test requirement were not added as gates.
+
+The technical main ran a prohibited git write-tree command, which changed index
+cache metadata. CO verified that the existing binary patch and all 40 reviewed
+blobs still matched the original candidate. Prohibited command results were
+excluded from the verdict; the deviation and all four original reports remain
+retained. No review retry or metadata restoration was used.
+
+The required serial make test passed before these finite corrections. Its first
+two attempts failed at the environment boundary: the default Go was 1.27.4
+instead of 1.27.1, and the local validation environment referenced a removed
+Python executable. The cached Go 1.27.1 and an installed Python 3.14 interpreter
+restored the existing project-local checks without a host installation.
+The failed attempts remain failed. Applicable full-gate evidence is reused
+with current focused races, frontend tests, typechecking and generation/SOT
+checks; no new whole-gate result is inferred from focused checks.
+
+Focused regressions cover owner-bound caching, full bytes and chunk limits,
+nonempty merged conflicts and schema rejection, draft CAS/current-reference
+discard, unresolved attachment retention, text/reconciliation fencing and
+queued saves. Authenticated HTTP checks distinguish missing credentials and
+CSRF denial from input validation, accept a complete 4 MiB image and reject
+larger input, and refuse result bytes when expected length/hash changes.
+Initial compile, fixture, JSX, test-stub and lifecycle-header check failures
+remain in the retained history, followed by their actual corrected checks.
+
+This Mac's headed Chrome supplied the functional evidence with constructed
+typed clients. The original resize/file/capture/paste/discard and paging-fault
+observations remain applicable to unchanged paths. The controlled Submit
+regression produced one call before the fix, zero while uncertain after it,
+and one explicit call after reconciliation. A later focused assessment found
+the pre-CAS conversion interval still open; a held-decode browser regression
+reproduced one call before that correction and zero after it, followed by one
+explicit call after staging. Current production-shaped group
+states rendered Korean labels without raw TaskOutcome enums in the result DOM.
+Eight attachments disabled a ninth input while the composer remained visible
+at 390 px. Opened IDs, merged conflicts and claims were checked at narrow width.
+Owned QA browsers and servers were closed. These are source/fixture checks,
+not fresh H3-native, physical-camera or final-pair qualification.
+
+The first and affected assessments retain their original verdicts and scoped
+applicability. The finite concurrency correction received focused non-authoring
+confirmation. Roles and requested settings were preserved; the Epic Evaluator
+continued through a disclosed conversation fork after the original was locked.
+No omitted role was silently substituted.
+
+CO's delegated member acceptance completes E16-T8 and opens E16-T9.
+E16 remains In Progress. Final native/account/security/pair/soak obligations
+remain with their later owners. Performance and physical-device checkpoints
+remain suspended under Master's current directive.
+
 ## E16-T7 activity and changes completion, 2026-11-11
 
 The candidate connects the mounted v2 interface to usage and typed Turn-state

@@ -3,9 +3,9 @@
 | Field | Value |
 | --- | --- |
 | Role | Sole authority for task identity, order, status, dependencies, and phase |
-| Revision | 2026-11-11 E16-T7 completion and E16-T8 activation |
-| Active Task | E16-T8 |
-| Next | Implement E16-T8 verified results and immutable attachments |
+| Revision | 2026-11-12 E16-T8 completion and E16-T9 activation |
+| Active Task | E16-T9 |
+| Next | Implement E16-T9 settings, workspaces and first-run setup |
 | Required provider | Dolgorae v0.1.4 public v2 and agreed consumer v2; isolated joint RCs before either release |
 
 E14 is Completed. The published v0.1.3 artifact and immutable release source
@@ -552,8 +552,8 @@ actual Serve changes and device use still require operation-time approval.
 Master's 2026-11-11 [current development directive](required-specs.md#current-development-directive-amended-2026-11-11)
 replaces the current physical-device checkpoint with local browser functional
 verification and suspends performance measurements and performance exit gates.
-Dossier Section 0.3 owns the Epic Squad brief. E16-T1..T7 are Completed;
-E16-T8 is In Progress, and E16-T9..T16 remain Planned. T4's corrected-H3
+Dossier Section 0.3 owns the Epic Squad brief. E16-T1..T8 are Completed;
+E16-T9 is In Progress, and E16-T10..T16 remain Planned. T4's corrected-H3
 functional evidence, independent member assessments and verified local document
 corrections support delegated acceptance. Original failed campaigns remain failed.
 Master's same-day direction to continue Gul-owned work permits independent
@@ -571,8 +571,8 @@ negative aggregate. This sequencing exception supplied no completion by itself.
 | E16-T5 | Post-release | Completed | E16-T4 | Early packaging and isolated candidate-pair/contract migration/recovery rehearsal; verify versions/checksums and Gul-owned backup/restore without provider downgrade promises (M3.1/M3.2); the fixed Phase 3 candidate; E16-T16 requalifies the final Gul pair |
 | E16-T6 | Post-release | Completed | E16-T5 | Isolated deployment and local-browser use against test-mode candidates under Master's 2026-11-11 directive; retain rehearsal for later Tasks (M3.3/M3.4); production cutover is a separate release handoff after E16-T16, E16 closeout and Gate D |
 | E16-T7 | Post-release | Completed | E16-T6 | Checked TASK-079 activity/safe-command events, status/timing and availability; changes/diff/read-only files with S3/S6 and path/reasoning canaries (M4.1..M4.3) |
-| E16-T8 | Post-release | In Progress | E16-T7 | Individual/group/merged artifacts with full length/SHA-256, source identities/conflicts/coverage/gaps; immutable unresolved attachments with resize/paste/camera/discard rules (M4.4/M4.5); TASK-084/085 |
-| E16-T9 | Post-release | Planned | E16-T8 | Modern policy/Markdown Role setup, compatible cached Profile/default discovery, path/version checks, settings/workspaces/native-picker S1 and phone workspace-add (M5.1..M5.3/M5.5); TASK-075/076/078 |
+| E16-T8 | Post-release | Completed | E16-T7 | Individual/group/merged artifacts with full length/SHA-256, source identities/conflicts/coverage/gaps; immutable unresolved attachments with resize/paste/camera/discard rules (M4.4/M4.5); TASK-084/085 |
+| E16-T9 | Post-release | In Progress | E16-T8 | Modern policy/Markdown Role setup, compatible cached Profile/default discovery, path/version checks, settings/workspaces/native-picker S1 and phone workspace-add (M5.1..M5.3/M5.5); TASK-075/076/078 |
 | E16-T10 | Post-release | Planned | E16-T9 | Exact release/contract admission with strict-hash mode and required-subset negotiation; safe writer holder/current access separate from stable creation mode; host-only adoption, Gul-local UpdateSession and guarded ReleaseWriter (M5.4/M5.6); TASK-068/078/087 |
 | E16-T11 | Post-release | Planned | E16-T10 | Minimal encrypted PWA/Push for TASK-079-qualified interaction kinds, viewed-session suppression, protected-payload absence, onboarding/mobile and full S4/offline budgets (M6) |
 | E16-T12 | Post-release | Planned | E16-T11 | V2 operations/rotation/diagnostics/Serve; final destructive migration numbered after feature additions, immutable applied digests and isolated v12/v13 upgrade/restore checks preserving backups/identities/unresolved attempts/carriers; legacy Gul API cleanup and supported provider-v1 data; archtest (M7.1..M7.3) |

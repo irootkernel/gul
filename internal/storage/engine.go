@@ -407,6 +407,24 @@ func (r EngineRepository) SaveDraft(ctx context.Context, subject, id string, exp
 }
 
 func (r EngineRepository) SaveDraftWithAttachments(ctx context.Context, subject, id string, expected uint64, content string, attachmentIDs []string, replaceAttachments bool) (engine.Draft, []string, error) {
+	return r.mutateDraft(ctx, subject, id, expected, content, attachmentIDs, replaceAttachments, nil, "")
+}
+
+func (r EngineRepository) StageDraftAttachment(ctx context.Context, subject, id string, expected uint64, a engine.Attachment) (engine.Draft, []string, error) {
+	if !validStagedAttachment(a) {
+		return engine.Draft{}, nil, engine.ErrInvalid
+	}
+	return r.mutateDraft(ctx, subject, id, expected, "", nil, true, &a, "")
+}
+
+func (r EngineRepository) DiscardDraftAttachment(ctx context.Context, subject, id string, expected uint64, attachmentID string) (engine.Draft, []string, error) {
+	if attachmentID == "" || len(attachmentID) > 256 {
+		return engine.Draft{}, nil, engine.ErrInvalid
+	}
+	return r.mutateDraft(ctx, subject, id, expected, "", nil, true, nil, attachmentID)
+}
+
+func (r EngineRepository) mutateDraft(ctx context.Context, subject, id string, expected uint64, content string, attachmentIDs []string, replaceAttachments bool, staged *engine.Attachment, discard string) (engine.Draft, []string, error) {
 	if !utf8.ValidString(content) || len(content) > provider.MaximumInline || len(attachmentIDs) > 8 || expected > uint64(math.MaxInt64) {
 		return engine.Draft{}, nil, engine.ErrInvalid
 	}
@@ -436,6 +454,26 @@ func (r EngineRepository) SaveDraftWithAttachments(ctx context.Context, subject,
 	}
 	if currentRev != expected {
 		return engine.Draft{Content: currentContent, Revision: currentRev, Conflict: true, Attachments: currentAtts}, nil, nil
+	}
+	if staged != nil || discard != "" {
+		content = currentContent
+		for _, a := range currentAtts {
+			if a.ID != discard {
+				attachmentIDs = append(attachmentIDs, a.ID)
+			}
+		}
+		if discard != "" && len(attachmentIDs) == len(currentAtts) {
+			return engine.Draft{}, nil, engine.ErrNotFound
+		}
+		if staged != nil {
+			if len(attachmentIDs) >= 8 {
+				return engine.Draft{}, nil, engine.ErrInvalid
+			}
+			if err := insertAttachmentTx(ctx, tx, subject, id, *staged); err != nil {
+				return engine.Draft{}, nil, err
+			}
+			attachmentIDs = append(attachmentIDs, staged.ID)
+		}
 	}
 	if max(currentRev, highWater) >= uint64(math.MaxInt64) {
 		return engine.Draft{}, nil, engine.ErrInvalid

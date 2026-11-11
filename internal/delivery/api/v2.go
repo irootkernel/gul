@@ -352,7 +352,7 @@ func (h *ReadHandler) SaveDraft(ctx context.Context, r *connect.Request[gulv2.Sa
 	if r.Msg.SessionId == "" || len(r.Msg.SessionId) > 256 || len(r.Msg.Content) > gulv1.MaximumSubmitTextBytes || len(r.Msg.AttachmentIds) > 8 {
 		return nil, readError(engine.ErrInvalid)
 	}
-	replaceAtts := r.Msg.ReplaceAttachments || (r.Msg.Content == "" && len(r.Msg.AttachmentIds) == 0)
+	replaceAtts := r.Msg.ReplaceAttachments
 	d, err := h.Engine.SaveDraftWithAttachments(ctx, subject, r.Msg.SessionId, r.Msg.ExpectedRevision, r.Msg.Content, r.Msg.AttachmentIds, replaceAtts)
 	if err != nil {
 		return nil, readError(err)

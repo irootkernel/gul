@@ -13,6 +13,8 @@ import {OperatorPanel} from "./read-operator";
 import {ChronoStepCard, TurnActivity} from "./turn-activity";
 export {ChronoStepCard} from "./turn-activity";
 import {ChangesPane} from "./changes-pane";
+import {AttachmentControls} from "./attachments";
+import {ResultReader} from "./result-reader";
 import {FilePane, rootFileLocation, type FileLocation} from "./file-pane";
 import "./read-styles.css";
 
@@ -51,6 +53,10 @@ export function createDraftSaveMachine(saveRpc: (req: {expectedRevision: bigint;
   let conflict: ServerDraft | undefined;
   let pendingServer: ServerDraft | undefined;
   let inFlight = false;
+  let attachmentUncertain = false;
+  let attachmentBusy = false;
+  let attachmentBase: {text: string; seq: number} | undefined;
+  let attachmentVersion = 0;
   let queued: {expected: bigint | undefined} | undefined;
   const listeners = new Set<() => void>();
   const notify = () => listeners.forEach(fn => fn());
@@ -74,8 +80,22 @@ export function createDraftSaveMachine(saveRpc: (req: {expectedRevision: bigint;
     notify();
   }
 
+  function reconcileAttachment(server: ServerDraft) {
+    attachmentUncertain = false;
+    if (attachmentBase && server.content === attachmentBase.text) {
+      revision = server.revision;
+      attachments = server.attachments ?? [];
+      conflict = undefined;
+      savedSeq = attachmentBase.seq;
+      status = editSeq === savedSeq ? "saved" : "dirty";
+    } else {
+      reconcile(server);
+    }
+    attachmentBase = undefined;
+  }
+
   async function flush(expectedOverride?: bigint): Promise<boolean> {
-    if (conflict && expectedOverride === undefined) return false;
+    if (attachmentUncertain || conflict && expectedOverride === undefined) return false;
     if (inFlight) {
       queued = {expected: expectedOverride};
       return false;
@@ -130,10 +150,14 @@ export function createDraftSaveMachine(saveRpc: (req: {expectedRevision: bigint;
   }
 
   return {
-    getSnapshot() { return {text, revision, attachments, status, conflict, dirty: editSeq > savedSeq}; },
+    getSnapshot() { return {text, revision, attachments, status, conflict, attachmentUncertain, attachmentBusy, dirty: editSeq > savedSeq}; },
     subscribe(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; },
-    hydrateFromServer(serverText: string, serverRevision: bigint, serverAttachments: DraftAttachment[] = []) {
-      reconcile({content: serverText, revision: serverRevision, attachments: serverAttachments});
+    attachmentReadToken() { return attachmentVersion; },
+    hydrateFromServer(serverText: string, serverRevision: bigint, serverAttachments: DraftAttachment[] = [], reconciliationToken?: number) {
+      const clearsUncertainty = attachmentUncertain && !inFlight && reconciliationToken === attachmentVersion && serverRevision >= revision;
+      const server = {content: serverText, revision: serverRevision, attachments: serverAttachments};
+      if (clearsUncertainty) {reconcileAttachment(server); notify();}
+      else reconcile(server);
     },
     edit(nextText: string) {
       text = nextText;
@@ -153,10 +177,60 @@ export function createDraftSaveMachine(saveRpc: (req: {expectedRevision: bigint;
       notify();
     },
     keepLocalOverConflict() {
-      if (!conflict) return Promise.resolve(false);
+      if (!conflict || attachmentUncertain) return Promise.resolve(false);
       const serverRev = conflict.revision;
       conflict = undefined;
       return flush(serverRev);
+    },
+    async mutateAttachment(operation: (expectedRevision: bigint) => Promise<ServerDraft & {conflict: boolean}>, recover: () => Promise<ServerDraft>) {
+      if (inFlight || conflict || attachmentUncertain) return false;
+      if (editSeq > savedSeq && !await flush()) return false;
+      // No await separates the final check and reservation.
+      if (inFlight || conflict || attachmentUncertain || editSeq > savedSeq) return false;
+      inFlight = true;
+      const targetSeq = editSeq;
+      attachmentBase = {text, seq: targetSeq};
+      attachmentBusy = true;
+      attachmentVersion += 1;
+      status = "saving";
+      notify();
+      try {
+        const result = await operation(revision);
+        if (result.conflict) {
+          conflict = result;
+          status = "conflict";
+          return false;
+        }
+        revision = result.revision;
+        attachments = result.attachments ?? [];
+        savedSeq = targetSeq;
+        status = editSeq === targetSeq ? "saved" : "dirty";
+        return true;
+      } catch {
+        attachmentUncertain = true;
+        status = "error";
+        // Never replay an upload/discard automatically. Read the authoritative
+        // draft before permitting another mutation, preserving newer edits.
+        try {
+          const server = await recover();
+          if (server.revision < revision || pendingServer && server.revision < pendingServer.revision) throw new Error("stale draft read");
+          reconcileAttachment(server);
+        } catch { /* The explicit refresh control remains available. */ }
+        return false;
+      } finally {
+        inFlight = false;
+        attachmentBusy = false;
+        if (!attachmentUncertain) attachmentBase = undefined;
+        if (pendingServer) {
+          const server = pendingServer;
+          pendingServer = undefined;
+          reconcile(server);
+        }
+        const next = queued;
+        queued = undefined;
+        if (next && !attachmentUncertain && !conflict && editSeq > savedSeq) await flush(next.expected);
+        notify();
+      }
     },
     async save(expectedOverride?: bigint) {const saved = await flush(expectedOverride); return saved && !conflict && editSeq === savedSeq;},
   };
@@ -339,7 +413,7 @@ function Original({item, id, clients}: {item: ConversationItem; id: string; clie
   return <>{text === undefined ? <button type="button" disabled={busy} onClick={() => void read()}>{busy ? ko.loading : ko.original}</button> : <pre className="read-original">{text}</pre>}{error && <InlineError retry={() => void read()} />}</>;
 }
 
-const TAB_ORDER = ["conversation", "changes", "files", "stream"] as const;
+const TAB_ORDER = ["conversation", "changes", "files", "results", "stream"] as const;
 type SessionTab = (typeof TAB_ORDER)[number];
 
 function captureViewportAnchor(node: HTMLElement): {cursor: string; offset: number} | undefined {
@@ -354,7 +428,7 @@ function SessionView({id, entry, clients, navigate, enterToSend, updateError, re
   const readingAnchor = useRef<{cursor: string; offset: number} | undefined>(undefined);
   const prevTimelineSig = useRef<string | undefined>(undefined);
   const nearBottom = useRef(true);
-  const tabRefs = useRef<Record<SessionTab, HTMLButtonElement | null>>({conversation: null, changes: null, files: null, stream: null});
+  const tabRefs = useRef<Record<SessionTab, HTMLButtonElement | null>>({conversation: null, changes: null, files: null, results: null, stream: null});
   const submittingDraft = useRef(false);
   const [olderBusy, setOlderBusy] = useState(false); const [olderError, setOlderError] = useState(false);
   const [jump, setJump] = useState(false); const [detached, setDetached] = useState(Boolean(entry));
@@ -369,6 +443,8 @@ function SessionView({id, entry, clients, navigate, enterToSend, updateError, re
   const [uncertainSubmit, setUncertainSubmit] = useState(false);
   const submitIntent = useRef<{sessionId: string; consumedDraftRevision: bigint; clientAttemptId: string} | undefined>(undefined);
   const activeWrite = useRef(false);
+  const attachmentProcessing = useRef(false);
+  const [attachmentProcessingBusy, setAttachmentProcessingBusy] = useState(false);
   const ime = useImeSubmitGuard();
 
   const [draftMachine] = useState(() => createDraftSaveMachine(async ({expectedRevision, content}) => {
@@ -388,11 +464,12 @@ function SessionView({id, entry, clients, navigate, enterToSend, updateError, re
     return result;
   }});
   const conversation = useInfiniteQuery({queryKey: ["conversation", id, detached ? entry : ""], refetchOnMount: false, staleTime: Infinity, initialPageParam: detached && entry ? (BigInt(entry) + 1n).toString() : "", queryFn: async ({pageParam, signal}) => validateConversation(await clients.conversation.listConversation({sessionId: id, before: pageParam, limit: 50}, {signal})), getNextPageParam: page => page.before || undefined});
-  async function loadDraft(signal?: AbortSignal) {
+  async function loadDraft(signal?: AbortSignal, reconcileAttachment = false) {
+    const reconciliationToken = reconcileAttachment ? draftMachine.attachmentReadToken() : undefined;
     try {
       const draft = await clients.sessions.getDraft({sessionId: id}, signal ? {signal} : {});
       if (signal?.aborted) return;
-      draftMachine.hydrateFromServer(draft.content, draft.revision, draft.attachments);
+      draftMachine.hydrateFromServer(draft.content, draft.revision, draft.attachments, reconciliationToken);
       setDraftLoad("ready");
     } catch {if (!signal?.aborted) setDraftLoad("error");}
   }
@@ -456,10 +533,10 @@ function SessionView({id, entry, clients, navigate, enterToSend, updateError, re
       if (!reuse) {
         if (draftLoad !== "ready" || !session.data?.sendEligible || submitIntent.current) return;
         const before = draftMachine.getSnapshot();
-        if (before.conflict || before.status === "saving" || !before.text.trim()) return;
+        if (before.conflict || attachmentProcessing.current || before.attachmentBusy || before.attachmentUncertain || before.status === "saving" || !before.text.trim()) return;
         if (before.dirty && !await draftMachine.save()) return;
         const saved = draftMachine.getSnapshot();
-        if (saved.dirty || saved.conflict || !saved.text.trim()) return;
+        if (saved.dirty || saved.conflict || attachmentProcessing.current || saved.attachmentBusy || saved.attachmentUncertain || !saved.text.trim()) return;
         submitIntent.current = {sessionId: id, consumedDraftRevision: saved.revision, clientAttemptId: crypto.randomUUID()};
       }
       if (!submitIntent.current) return;
@@ -535,6 +612,7 @@ function SessionView({id, entry, clients, navigate, enterToSend, updateError, re
       <button ref={el => {tabRefs.current.conversation = el;}} type="button" role="tab" tabIndex={activeTab === "conversation" ? 0 : -1} aria-selected={activeTab === "conversation"} aria-controls="read-timeline" onClick={() => setActiveTab("conversation")}>{ko.conversation}</button>
       <button ref={el => {tabRefs.current.changes = el;}} type="button" role="tab" tabIndex={activeTab === "changes" ? 0 : -1} aria-selected={activeTab === "changes"} aria-controls="read-changes-panel" onClick={() => setActiveTab("changes")}>{ko.changes}{changedFiles.length > 0 ? ` (${changedFiles.length})` : ""}</button>
       <button ref={el => {tabRefs.current.files = el;}} type="button" role="tab" tabIndex={activeTab === "files" ? 0 : -1} aria-selected={activeTab === "files"} aria-controls="read-files-panel" onClick={() => setActiveTab("files")}>{ko.tabFiles}</button>
+      <button ref={el => {tabRefs.current.results = el;}} type="button" role="tab" tabIndex={activeTab === "results" ? 0 : -1} aria-selected={activeTab === "results"} aria-controls="read-results-panel" onClick={() => setActiveTab("results")}>결과</button>
       <button ref={el => {tabRefs.current.stream = el;}} type="button" role="tab" tabIndex={activeTab === "stream" ? 0 : -1} aria-selected={activeTab === "stream"} aria-controls="read-stream-panel" onClick={() => setActiveTab("stream")}>{ko.tabStream}{activities.length > 0 ? ` (${activities.length})` : ""}</button>
     </div>
     <div id="read-timeline" role="tabpanel" hidden={activeTab !== "conversation"} className="read-timeline" ref={scroll} onScroll={() => {const node = scroll.current; if (node) {nearBottom.current = node.scrollHeight - node.scrollTop - node.clientHeight < 80; readingAnchor.current = captureViewportAnchor(node);}}}>
@@ -566,6 +644,9 @@ function SessionView({id, entry, clients, navigate, enterToSend, updateError, re
     <div id="read-files-panel" role="tabpanel" hidden={activeTab !== "files"} className="read-tab-panel">
       {activeTab === "files" && s && <FilePane key={s.workspaceId} workspaceId={s.workspaceId} client={clients.files} location={fileLocation} onLocation={setFileLocation} writerActive={s.state === SessionState.ACTIVE} locale="ko" />}
     </div>
+    <div id="read-results-panel" role="tabpanel" hidden={activeTab !== "results"} className="read-tab-panel">
+      {activeTab === "results" && <ResultReader key={id} clients={clients} sessionId={id} />}
+    </div>
     <div id="read-stream-panel" role="tabpanel" hidden={activeTab !== "stream"} className="read-tab-panel">
       {activities.length === 0 ? <p className="read-muted-text">{ko.activityEmpty}</p> : <div className="read-chrono-rail" aria-label={ko.chronoStream}>{activities.map((activity, idx) => <ChronoStepCard key={activity.cursor} activity={activity} index={idx} viewChanges={() => {setActiveTab("changes"); tabRefs.current.changes?.focus();}} />)}</div>}
     </div>
@@ -578,10 +659,10 @@ function SessionView({id, entry, clients, navigate, enterToSend, updateError, re
     {uncertainSubmit && <button type="button" disabled={writeBusy} onClick={() => void submitDraftForm(undefined, true)}>{ko.retryOriginal}</button>}
     {draftLoad === "error" && <InlineError message={ko.draftLoadingError} retry={() => void loadDraft()} />}
     {draftSnap.conflict && <div className="read-banner" role="alert"><p>{ko.draftConflict}</p><div className="read-approval-actions"><button type="button" onMouseDown={() => {submittingDraft.current = true;}} onClick={() => {submittingDraft.current = false; draftMachine.acceptServerConflict();}}>{ko.loadServerDraft}</button><button type="button" onMouseDown={() => {submittingDraft.current = true;}} onClick={() => {submittingDraft.current = false; void draftMachine.keepLocalOverConflict();}}>{ko.keepLocalDraft}</button></div></div>}
-    {draftSnap.status === "error" && !writeError && draftLoad !== "error" && <InlineError message={ko.draftSaveError} retry={() => void draftMachine.save()} />}
+    {draftSnap.status === "error" && !draftSnap.attachmentUncertain && !writeError && draftLoad !== "error" && <InlineError message={ko.draftSaveError} retry={() => void draftMachine.save()} />}
     {metaRetry && <InlineError message={ko.metaUpdateError} retry={metaRetry} />}
     </div><form className="read-composer" hidden={activeTab !== "conversation"} onSubmit={event => void submitDraftForm(event)}>
-      {draftSnap.attachments.length > 0 && <small>{ko.retainedAttachments}: {draftSnap.attachments.length}</small>}
+      <AttachmentControls onBusyChange={busy => {attachmentProcessing.current = busy; setAttachmentProcessingBusy(busy);}} clients={clients} sessionId={id} attachments={draftSnap.attachments} disabled={draftLoad !== "ready" || draftSnap.attachmentBusy || draftSnap.status === "saving" || Boolean(draftSnap.conflict)} uncertain={draftSnap.attachmentUncertain} mutate={draftMachine.mutateAttachment} refresh={() => void loadDraft(undefined, true)} />
       <label className="read-field">{ko.composerLabel}
         <textarea aria-label={ko.composerLabel} rows={2} value={draftSnap.text} placeholder={enterToSend ? ko.composerPlaceholder : ko.composerPlaceholderButtonOnly} onChange={event => draftMachine.edit(event.target.value)} onCompositionStart={ime.onCompositionStart} onCompositionEnd={ime.onCompositionEnd} onBlur={() => {ime.onInputBlur(); if (draftSnap.conflict || submittingDraft.current) {submittingDraft.current = false; return;} if (draftSnap.dirty) void draftMachine.save();}} onKeyDown={event => {ime.onKeyDown(event); if (enterToSend && event.key === "Enter" && !event.shiftKey && !ime.blocksSubmit()) {event.preventDefault(); void submitDraftForm(event);}}} onKeyUp={ime.onKeyUp} />
       </label>
@@ -594,8 +675,8 @@ function SessionView({id, entry, clients, navigate, enterToSend, updateError, re
           {draftSnap.status === "saved" && <small className="read-muted-text" role="status">{ko.draftSaved} (r{String(draftSnap.revision)})</small>}
         </div>
         <div className="read-approval-actions">
-          <button type="button" disabled={draftLoad !== "ready" || draftSnap.status === "saving" || Boolean(draftSnap.conflict)} onMouseDown={() => {submittingDraft.current = true;}} onClick={() => {submittingDraft.current = false; void draftMachine.save();}}>{ko.saveDraftAction}</button>
-          <button type="submit" className="read-primary-btn" disabled={writeBusy || uncertainSubmit || draftLoad !== "ready" || !session.data?.sendEligible || !draftSnap.text.trim() || draftSnap.status === "saving" || Boolean(draftSnap.conflict)} onMouseDown={() => {submittingDraft.current = true;}} onKeyDown={ime.onSubmitButtonKeyDown} onClick={() => ime.explicitSubmit()}>{ko.sendAction}</button>
+          <button type="button" disabled={attachmentProcessingBusy || draftLoad !== "ready" || draftSnap.attachmentBusy || draftSnap.attachmentUncertain || draftSnap.status === "saving" || Boolean(draftSnap.conflict)} onMouseDown={() => {submittingDraft.current = true;}} onClick={() => {submittingDraft.current = false; void draftMachine.save();}}>{ko.saveDraftAction}</button>
+          <button type="submit" className="read-primary-btn" disabled={writeBusy || uncertainSubmit || attachmentProcessingBusy || draftSnap.attachmentBusy || draftSnap.attachmentUncertain || draftLoad !== "ready" || !session.data?.sendEligible || !draftSnap.text.trim() || draftSnap.status === "saving" || Boolean(draftSnap.conflict)} onMouseDown={() => {submittingDraft.current = true;}} onKeyDown={ime.onSubmitButtonKeyDown} onClick={() => ime.explicitSubmit()}>{ko.sendAction}</button>
         </div>
       </div>
     </form>

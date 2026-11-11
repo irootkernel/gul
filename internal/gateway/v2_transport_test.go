@@ -44,10 +44,10 @@ func (s *transportV2Runtime) GetCapabilities(_ context.Context, q *connect.Reque
 	if s.bad.Load() {
 		version = 99
 	}
-	methods := provider.RequiredT2MethodsV2()
+	methods := provider.RequiredT8MethodsV2()
 	if s.omitObservation.Load() {
 		methods = nil
-		for _, method := range provider.RequiredT2MethodsV2() {
+		for _, method := range provider.RequiredT8MethodsV2() {
 			if method != "ObservationService.WatchRunEvents" && method != "ObservationService.ListRunTimelineItems" {
 				methods = append(methods, method)
 			}

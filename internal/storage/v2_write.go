@@ -150,13 +150,26 @@ WHERE subject_id=? AND session_id=? AND tombstoned=0
 	return rels, nil
 }
 
-func (r EngineRepository) StageAttachment(ctx context.Context, subject, sessionID string, a engine.Attachment) error {
-	if a.ID == "" || a.MediaType == "" || a.ByteLength == 0 || a.ByteLength > 4194304 || len(a.SHA256) != 64 ||
-		a.SHA256 != strings.ToLower(a.SHA256) || a.RelativeName == "" || strings.Contains(a.RelativeName, "/") || strings.Contains(a.RelativeName, "..") {
-		return engine.ErrInvalid
-	}
+func validStagedAttachment(a engine.Attachment) bool {
+	return a.ID != "" && len(a.ID) <= 256 && a.MediaType != "" && a.ByteLength > 0 && a.ByteLength <= 4194304 && len(a.SHA256) == 64 &&
+		a.SHA256 == strings.ToLower(a.SHA256) && a.RelativeName != "" && !strings.ContainsAny(a.RelativeName, "/\\") && !strings.Contains(a.RelativeName, "..")
+}
+
+func insertAttachmentTx(ctx context.Context, tx *sql.Conn, subject, sessionID string, a engine.Attachment) error {
 	if a.Detail == "" {
 		a.Detail = "auto"
+	}
+	_, err := tx.ExecContext(ctx, `INSERT INTO session_attachments(subject_id,session_id,attachment_id,media_type,byte_length,sha256,detail,relative_name,tombstoned,created_at) VALUES(?,?,?,?,?,?,?,?,0,?)`,
+		subject, sessionID, a.ID, a.MediaType, a.ByteLength, a.SHA256, a.Detail, a.RelativeName, timestamp(time.Now().UTC()))
+	if err != nil {
+		return engine.ErrInvalid
+	}
+	return nil
+}
+
+func (r EngineRepository) StageAttachment(ctx context.Context, subject, sessionID string, a engine.Attachment) error {
+	if !validStagedAttachment(a) {
+		return engine.ErrInvalid
 	}
 	tx, err := r.store.writer.Conn(ctx)
 	if err != nil {
@@ -174,10 +187,8 @@ func (r EngineRepository) StageAttachment(ctx context.Context, subject, sessionI
 	if exists != 1 {
 		return engine.ErrNotFound
 	}
-	now := timestamp(time.Now().UTC())
-	if _, err = tx.ExecContext(ctx, `INSERT INTO session_attachments(subject_id,session_id,attachment_id,media_type,byte_length,sha256,detail,relative_name,tombstoned,created_at) VALUES(?,?,?,?,?,?,?,?,0,?)`,
-		subject, sessionID, a.ID, a.MediaType, a.ByteLength, a.SHA256, a.Detail, a.RelativeName, now); err != nil {
-		return engine.ErrInvalid
+	if err = insertAttachmentTx(ctx, tx, subject, sessionID, a); err != nil {
+		return err
 	}
 	_, err = tx.ExecContext(ctx, "COMMIT")
 	return err

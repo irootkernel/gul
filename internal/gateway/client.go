@@ -49,6 +49,8 @@ type client struct {
 	interactionV2   dolgoraev2connect.InteractionServiceClient
 	writerV2        dolgoraev2connect.WriterServiceClient
 	orchestrationV2 dolgoraev2connect.OrchestrationServiceClient
+	brokerV2        dolgoraev2connect.BrokerServiceClient
+	groupV2         dolgoraev2connect.GroupServiceClient
 	artifactV2      dolgoraev2connect.ArtifactServiceClient
 	controllerV2    dolgoraev2connect.ControllerServiceClient
 	instance        string
@@ -112,6 +114,8 @@ func newClient(socket string) *client {
 		interactionV2:   dolgoraev2connect.NewInteractionServiceClient(h, "http://localhost", options...),
 		writerV2:        dolgoraev2connect.NewWriterServiceClient(h, "http://localhost", options...),
 		orchestrationV2: dolgoraev2connect.NewOrchestrationServiceClient(h, "http://localhost", options...),
+		brokerV2:        dolgoraev2connect.NewBrokerServiceClient(h, "http://localhost", options...),
+		groupV2:         dolgoraev2connect.NewGroupServiceClient(h, "http://localhost", options...),
 		artifactV2:      dolgoraev2connect.NewArtifactServiceClient(h, "http://localhost", options...),
 		controllerV2:    dolgoraev2connect.NewControllerServiceClient(h, "http://localhost", options...),
 		instance:        uuid.NewString(), lifetime: ctx, cancel: cancel, reads: make(chan struct{}, 8), mutations: make(chan struct{}, 4), streams: make(chan struct{}, 6),

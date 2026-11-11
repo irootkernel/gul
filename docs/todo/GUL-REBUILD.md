@@ -8,7 +8,7 @@
 | Alignment | Approved by Master on 2026-10-10 for Dolgorae v0.1.4 / Gul v0.1.0; E15 execution resumed on 2026-10-12 under the approved contract/foundation plan |
 | Planning corrections | Approved by Master on 2026-10-10; draft-version ownership, foreground allocation, rendezvous order, append-only migrations, local query cost and final real-account acceptance are Required State |
 | Contract | E17-T1 selects corrected H1 at 0927cbf87b0a3ba37c8509016c99f14c3f9f3c29; original H1/H2 and Gate A remain historical. TASK-092 Gate A delta and the matching fixed H3 are confirmed; Section 0.3 binds the selected inputs. Actual Gul runtime qualification remains pending |
-| Active task | E16-T7 In Progress; E15 and E17 remain Completed. E16 is In Progress, T1..T6 are Completed, and T8..T16 remain Planned. Section 0.3 owns received-H3 execution; the implementation memo retains T5's bounded recovery composition and T6's actual native/browser rehearsal with original failures |
+| Active task | E16-T9 In Progress; E15 and E17 remain Completed. E16 is In Progress, T1..T8 are Completed, and T10..T16 remain Planned. Section 0.3 owns received-H3 execution; the implementation memo retains T5's bounded recovery composition and T6's actual native/browser rehearsal with original failures |
 
 At diagnosis, every first-release Epic except E9 was marked Completed. Master
 then approved moving E9 qualification into E15; E9 is now Retired. Hands-on
@@ -425,7 +425,7 @@ completed, including their separate fixture cleanup. The independent T4 member
 assessments and locally verified document/integrity corrections support CO's
 delegated acceptance. E16-T4 is Completed. T5 subsequently completed its early
 packaging and bounded recovery rehearsal; its separate evidence is in the
-implementation memo. E16-T6 is Completed; E16-T7 is In Progress.
+implementation memo. E16-T1..T8 are Completed; E16-T9 is In Progress.
 
 #### Configuration and evidence applicability
 
@@ -758,7 +758,7 @@ scope. Independent results, technical-review dispositions and CO product review
 support delegated T3 acceptance. Migrations 1..16 and frozen public-v1 remain
 unchanged. E16-T3 is Completed. The corrected H3 has completed the focused
 functional qualification. E16-T4 and E16-T5 are Completed under their separate
-member acceptances. E16-T6 is Completed; E16-T7 is In Progress and E16-T8..T16 remain Planned.
+member acceptances. E16-T1..T8 are Completed; E16-T9 is In Progress and E16-T10..T16 remain Planned.
 E16 remains In Progress. Native/account/device/final-pair/H4 boundaries remain.
 
 #### Next-session request (historical preparation)
@@ -1723,8 +1723,8 @@ Each milestone ends with a demonstration to Master on a device.
 
 The [canonical roadmap](../roadmap.md#e15-adopt-the-contract-and-correct-the-rebuild-foundation)
 owns lifecycle and dependencies. E15 and its retained T1..T4 and T21 are
-Completed; E16-T1..T6 are Completed, E16-T7 is In Progress,
-and E16-T8..T16 remain Planned. Original E15-T5..T20
+Completed; E16-T1..T8 are Completed, E16-T9 is In Progress,
+and E16-T10..T16 remain Planned. Original E15-T5..T20
 rows stay Historical/Retired with unchanged registry presence. The scope mapping below
 retains their previous allocations. Post-release labels refer to v0.1.3 and do
 not require v0.1.4 publication before candidate qualification.
@@ -1979,7 +1979,7 @@ upgrade/offline restore composition, the retained aggregate failure and its
 applicability limits. CO accepted the exact T5 member composition under Master's
 delegation after TE, two independent TOs and EE assessments. T6 also completed
 the same-instance native/browser rehearsal under delegated member acceptance;
-T7 is In Progress. Original failed attempts and all qualification limits remain.
+T7 and T8 are Completed; T9 is In Progress. Original failed attempts and all qualification limits remain.
 
 - [x] M3.1 Add `scripts/package-app.sh` and `make app`. The local app bundle,
   release-tag selection and source/file manifest are verified; installation and
@@ -2010,12 +2010,21 @@ Exit criteria:
   highlights, and side by side at 1024 px and wider.
 - [x] M4.3 Files browser: `.git` hidden, one status badge, and highlighted,
   Markdown and image previews.
-- [ ] M4.4 Individual/group/merged Specialist result reader with complete
+- [x] M4.4 Individual/group/merged Specialist result reader with complete
   length/SHA-256, media type/availability, source identities, conflicts,
   coverage and failed/expired/unknown-source gaps. Gul displays provider results;
   deterministic merge/synthesis remains a provider/Primary operation.
-- [ ] M4.5 Attachments: `StageAttachment` and `DiscardAttachment`,
+- [x] M4.5 Attachments: `StageAttachment` and `DiscardAttachment`,
   client-side resize, paste and camera.
+
+E16-T8 completes the source/fixture member scope: full-byte and source checks,
+known-reference group/merged reads, Korean outcome/coverage labels, draft CAS
+and immutable unresolved attachments. This Mac's browser verifies resize,
+paste/capture input, discard, uncertain-attachment Submit fencing and the
+8-image boundary. The implementation memo records original assessments, the
+serial-gate basis and verified local corrections. These checks do not establish
+fresh H3-native result display or physical-camera use; final-pair qualification
+remains with T14/T16 under the current development directive.
 
 Exit criteria:
 

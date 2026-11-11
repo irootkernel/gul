@@ -276,7 +276,7 @@ func negotiateV2(ctx context.Context, c *client) (*publicv2.GetCapabilitiesRespo
 		}
 	}
 	if err = sanitizeResponse(response.Msg.ProtoReflect()); err == nil {
-		err = provider.ValidateCapabilitiesV2(response.Msg, provider.RequiredT2MethodsV2()...)
+		err = provider.ValidateCapabilitiesV2(response.Msg, provider.RequiredT8MethodsV2()...)
 	}
 	if err != nil {
 		return nil, errors.Join(recovery.ErrIncompatible, err)
@@ -291,7 +291,7 @@ func (p v2Port) GetCapabilities(ctx context.Context, request *publicv2.GetCapabi
 	}
 	caps, err := callV2(ctx, c, "RuntimeService.GetCapabilities", request, false, 5*time.Second, c.runtimeV2.GetCapabilities)
 	if err == nil {
-		err = provider.ValidateCapabilitiesV2(caps, provider.RequiredT2MethodsV2()...)
+		err = provider.ValidateCapabilitiesV2(caps, provider.RequiredT8MethodsV2()...)
 	}
 	if err != nil {
 		if !callerCanceledRead(ctx, err) {

@@ -1,13 +1,13 @@
 import {createClient, type Client, type Transport} from "@connectrpc/connect";
-import {ConversationService, EventsService, SessionService, OperatorService, type ListConversationResponse, type SessionSummary} from "../../api/generated/ts/gul/v2/gul_pb";
+import {ConversationService, EventsService, SessionService, OperatorService, FileService as AttachmentService, type ListConversationResponse, type SessionSummary} from "../../api/generated/ts/gul/v2/gul_pb";
 import {conversationCopy, healthCopy, modeCopy, stateCopy} from "./i18n/ko";
 import {FileService} from "../../api/generated/ts/gul/v1/gul_pb";
 import type {FileClient} from "./file-pane";
 
-export interface ReadClients {files: FileClient;operator: Client<typeof OperatorService>;sessions: Client<typeof SessionService>;conversation: Client<typeof ConversationService>;events: Client<typeof EventsService>}
+export interface ReadClients {attachments: Client<typeof AttachmentService>;files: FileClient;operator: Client<typeof OperatorService>;sessions: Client<typeof SessionService>;conversation: Client<typeof ConversationService>;events: Client<typeof EventsService>}
 export function createReadClients(transport: Transport): ReadClients {
   const files = createClient(FileService, transport);
-  return {files: {
+  return {attachments: createClient(AttachmentService, transport), files: {
     listDirectory: request => files.listDirectory({...request, relativePath: request.relativePath || "."}),
     readPreview: request => files.readPreview(request),
     getGitStatus: request => files.getGitStatus({...request, relativePath: request.relativePath || "."}),

@@ -28,6 +28,8 @@ const (
 	SessionServiceName = "gul.v2.SessionService"
 	// OperatorServiceName is the fully-qualified name of the OperatorService service.
 	OperatorServiceName = "gul.v2.OperatorService"
+	// FileServiceName is the fully-qualified name of the FileService service.
+	FileServiceName = "gul.v2.FileService"
 	// ConversationServiceName is the fully-qualified name of the ConversationService service.
 	ConversationServiceName = "gul.v2.ConversationService"
 	// EventsServiceName is the fully-qualified name of the EventsService service.
@@ -102,12 +104,33 @@ const (
 	// OperatorServiceReconcileRunProcedure is the fully-qualified name of the OperatorService's
 	// ReconcileRun RPC.
 	OperatorServiceReconcileRunProcedure = "/gul.v2.OperatorService/ReconcileRun"
+	// FileServiceStageAttachmentProcedure is the fully-qualified name of the FileService's
+	// StageAttachment RPC.
+	FileServiceStageAttachmentProcedure = "/gul.v2.FileService/StageAttachment"
+	// FileServiceDiscardAttachmentProcedure is the fully-qualified name of the FileService's
+	// DiscardAttachment RPC.
+	FileServiceDiscardAttachmentProcedure = "/gul.v2.FileService/DiscardAttachment"
 	// ConversationServiceListConversationProcedure is the fully-qualified name of the
 	// ConversationService's ListConversation RPC.
 	ConversationServiceListConversationProcedure = "/gul.v2.ConversationService/ListConversation"
 	// ConversationServiceReadOriginalProcedure is the fully-qualified name of the ConversationService's
 	// ReadOriginal RPC.
 	ConversationServiceReadOriginalProcedure = "/gul.v2.ConversationService/ReadOriginal"
+	// ConversationServiceListResultsProcedure is the fully-qualified name of the ConversationService's
+	// ListResults RPC.
+	ConversationServiceListResultsProcedure = "/gul.v2.ConversationService/ListResults"
+	// ConversationServiceGetResultProcedure is the fully-qualified name of the ConversationService's
+	// GetResult RPC.
+	ConversationServiceGetResultProcedure = "/gul.v2.ConversationService/GetResult"
+	// ConversationServiceGetResultGroupProcedure is the fully-qualified name of the
+	// ConversationService's GetResultGroup RPC.
+	ConversationServiceGetResultGroupProcedure = "/gul.v2.ConversationService/GetResultGroup"
+	// ConversationServiceGetMergedResultProcedure is the fully-qualified name of the
+	// ConversationService's GetMergedResult RPC.
+	ConversationServiceGetMergedResultProcedure = "/gul.v2.ConversationService/GetMergedResult"
+	// ConversationServiceReadResultChunkProcedure is the fully-qualified name of the
+	// ConversationService's ReadResultChunk RPC.
+	ConversationServiceReadResultChunkProcedure = "/gul.v2.ConversationService/ReadResultChunk"
 	// EventsServiceWatchProcedure is the fully-qualified name of the EventsService's Watch RPC.
 	EventsServiceWatchProcedure = "/gul.v2.EventsService/Watch"
 	// EventsServiceFocusProcedure is the fully-qualified name of the EventsService's Focus RPC.
@@ -818,10 +841,111 @@ func (UnimplementedOperatorServiceHandler) ReconcileRun(context.Context, *connec
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.OperatorService.ReconcileRun is not implemented"))
 }
 
+// FileServiceClient is a client for the gul.v2.FileService service.
+type FileServiceClient interface {
+	StageAttachment(context.Context, *connect.Request[v2.StageAttachmentRequest]) (*connect.Response[v2.SaveDraftResponse], error)
+	DiscardAttachment(context.Context, *connect.Request[v2.DiscardAttachmentRequest]) (*connect.Response[v2.SaveDraftResponse], error)
+}
+
+// NewFileServiceClient constructs a client for the gul.v2.FileService service. By default, it uses
+// the Connect protocol with the binary Protobuf Codec, asks for gzipped responses, and sends
+// uncompressed requests. To use the gRPC or gRPC-Web protocols, supply the connect.WithGRPC() or
+// connect.WithGRPCWeb() options.
+//
+// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
+// http://api.acme.com or https://acme.com/grpc).
+func NewFileServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) FileServiceClient {
+	baseURL = strings.TrimRight(baseURL, "/")
+	fileServiceMethods := v2.File_gul_v2_gul_proto.Services().ByName("FileService").Methods()
+	return &fileServiceClient{
+		stageAttachment: connect.NewClient[v2.StageAttachmentRequest, v2.SaveDraftResponse](
+			httpClient,
+			baseURL+FileServiceStageAttachmentProcedure,
+			connect.WithSchema(fileServiceMethods.ByName("StageAttachment")),
+			connect.WithClientOptions(opts...),
+		),
+		discardAttachment: connect.NewClient[v2.DiscardAttachmentRequest, v2.SaveDraftResponse](
+			httpClient,
+			baseURL+FileServiceDiscardAttachmentProcedure,
+			connect.WithSchema(fileServiceMethods.ByName("DiscardAttachment")),
+			connect.WithClientOptions(opts...),
+		),
+	}
+}
+
+// fileServiceClient implements FileServiceClient.
+type fileServiceClient struct {
+	stageAttachment   *connect.Client[v2.StageAttachmentRequest, v2.SaveDraftResponse]
+	discardAttachment *connect.Client[v2.DiscardAttachmentRequest, v2.SaveDraftResponse]
+}
+
+// StageAttachment calls gul.v2.FileService.StageAttachment.
+func (c *fileServiceClient) StageAttachment(ctx context.Context, req *connect.Request[v2.StageAttachmentRequest]) (*connect.Response[v2.SaveDraftResponse], error) {
+	return c.stageAttachment.CallUnary(ctx, req)
+}
+
+// DiscardAttachment calls gul.v2.FileService.DiscardAttachment.
+func (c *fileServiceClient) DiscardAttachment(ctx context.Context, req *connect.Request[v2.DiscardAttachmentRequest]) (*connect.Response[v2.SaveDraftResponse], error) {
+	return c.discardAttachment.CallUnary(ctx, req)
+}
+
+// FileServiceHandler is an implementation of the gul.v2.FileService service.
+type FileServiceHandler interface {
+	StageAttachment(context.Context, *connect.Request[v2.StageAttachmentRequest]) (*connect.Response[v2.SaveDraftResponse], error)
+	DiscardAttachment(context.Context, *connect.Request[v2.DiscardAttachmentRequest]) (*connect.Response[v2.SaveDraftResponse], error)
+}
+
+// NewFileServiceHandler builds an HTTP handler from the service implementation. It returns the path
+// on which to mount the handler and the handler itself.
+//
+// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
+// and JSON codecs. They also support gzip compression.
+func NewFileServiceHandler(svc FileServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
+	fileServiceMethods := v2.File_gul_v2_gul_proto.Services().ByName("FileService").Methods()
+	fileServiceStageAttachmentHandler := connect.NewUnaryHandler(
+		FileServiceStageAttachmentProcedure,
+		svc.StageAttachment,
+		connect.WithSchema(fileServiceMethods.ByName("StageAttachment")),
+		connect.WithHandlerOptions(opts...),
+	)
+	fileServiceDiscardAttachmentHandler := connect.NewUnaryHandler(
+		FileServiceDiscardAttachmentProcedure,
+		svc.DiscardAttachment,
+		connect.WithSchema(fileServiceMethods.ByName("DiscardAttachment")),
+		connect.WithHandlerOptions(opts...),
+	)
+	return "/gul.v2.FileService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case FileServiceStageAttachmentProcedure:
+			fileServiceStageAttachmentHandler.ServeHTTP(w, r)
+		case FileServiceDiscardAttachmentProcedure:
+			fileServiceDiscardAttachmentHandler.ServeHTTP(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+}
+
+// UnimplementedFileServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedFileServiceHandler struct{}
+
+func (UnimplementedFileServiceHandler) StageAttachment(context.Context, *connect.Request[v2.StageAttachmentRequest]) (*connect.Response[v2.SaveDraftResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.FileService.StageAttachment is not implemented"))
+}
+
+func (UnimplementedFileServiceHandler) DiscardAttachment(context.Context, *connect.Request[v2.DiscardAttachmentRequest]) (*connect.Response[v2.SaveDraftResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.FileService.DiscardAttachment is not implemented"))
+}
+
 // ConversationServiceClient is a client for the gul.v2.ConversationService service.
 type ConversationServiceClient interface {
 	ListConversation(context.Context, *connect.Request[v2.ListConversationRequest]) (*connect.Response[v2.ListConversationResponse], error)
 	ReadOriginal(context.Context, *connect.Request[v2.ReadOriginalRequest]) (*connect.Response[v2.ReadOriginalResponse], error)
+	ListResults(context.Context, *connect.Request[v2.ListResultsRequest]) (*connect.Response[v2.ListResultsResponse], error)
+	GetResult(context.Context, *connect.Request[v2.GetResultRequest]) (*connect.Response[v2.ResultDocument], error)
+	GetResultGroup(context.Context, *connect.Request[v2.GetResultGroupRequest]) (*connect.Response[v2.ResultGroupDocument], error)
+	GetMergedResult(context.Context, *connect.Request[v2.GetMergedResultRequest]) (*connect.Response[v2.MergedResultDocument], error)
+	ReadResultChunk(context.Context, *connect.Request[v2.ReadResultChunkRequest]) (*connect.Response[v2.ReadResultChunkResponse], error)
 }
 
 // NewConversationServiceClient constructs a client for the gul.v2.ConversationService service. By
@@ -847,6 +971,36 @@ func NewConversationServiceClient(httpClient connect.HTTPClient, baseURL string,
 			connect.WithSchema(conversationServiceMethods.ByName("ReadOriginal")),
 			connect.WithClientOptions(opts...),
 		),
+		listResults: connect.NewClient[v2.ListResultsRequest, v2.ListResultsResponse](
+			httpClient,
+			baseURL+ConversationServiceListResultsProcedure,
+			connect.WithSchema(conversationServiceMethods.ByName("ListResults")),
+			connect.WithClientOptions(opts...),
+		),
+		getResult: connect.NewClient[v2.GetResultRequest, v2.ResultDocument](
+			httpClient,
+			baseURL+ConversationServiceGetResultProcedure,
+			connect.WithSchema(conversationServiceMethods.ByName("GetResult")),
+			connect.WithClientOptions(opts...),
+		),
+		getResultGroup: connect.NewClient[v2.GetResultGroupRequest, v2.ResultGroupDocument](
+			httpClient,
+			baseURL+ConversationServiceGetResultGroupProcedure,
+			connect.WithSchema(conversationServiceMethods.ByName("GetResultGroup")),
+			connect.WithClientOptions(opts...),
+		),
+		getMergedResult: connect.NewClient[v2.GetMergedResultRequest, v2.MergedResultDocument](
+			httpClient,
+			baseURL+ConversationServiceGetMergedResultProcedure,
+			connect.WithSchema(conversationServiceMethods.ByName("GetMergedResult")),
+			connect.WithClientOptions(opts...),
+		),
+		readResultChunk: connect.NewClient[v2.ReadResultChunkRequest, v2.ReadResultChunkResponse](
+			httpClient,
+			baseURL+ConversationServiceReadResultChunkProcedure,
+			connect.WithSchema(conversationServiceMethods.ByName("ReadResultChunk")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -854,6 +1008,11 @@ func NewConversationServiceClient(httpClient connect.HTTPClient, baseURL string,
 type conversationServiceClient struct {
 	listConversation *connect.Client[v2.ListConversationRequest, v2.ListConversationResponse]
 	readOriginal     *connect.Client[v2.ReadOriginalRequest, v2.ReadOriginalResponse]
+	listResults      *connect.Client[v2.ListResultsRequest, v2.ListResultsResponse]
+	getResult        *connect.Client[v2.GetResultRequest, v2.ResultDocument]
+	getResultGroup   *connect.Client[v2.GetResultGroupRequest, v2.ResultGroupDocument]
+	getMergedResult  *connect.Client[v2.GetMergedResultRequest, v2.MergedResultDocument]
+	readResultChunk  *connect.Client[v2.ReadResultChunkRequest, v2.ReadResultChunkResponse]
 }
 
 // ListConversation calls gul.v2.ConversationService.ListConversation.
@@ -866,10 +1025,40 @@ func (c *conversationServiceClient) ReadOriginal(ctx context.Context, req *conne
 	return c.readOriginal.CallUnary(ctx, req)
 }
 
+// ListResults calls gul.v2.ConversationService.ListResults.
+func (c *conversationServiceClient) ListResults(ctx context.Context, req *connect.Request[v2.ListResultsRequest]) (*connect.Response[v2.ListResultsResponse], error) {
+	return c.listResults.CallUnary(ctx, req)
+}
+
+// GetResult calls gul.v2.ConversationService.GetResult.
+func (c *conversationServiceClient) GetResult(ctx context.Context, req *connect.Request[v2.GetResultRequest]) (*connect.Response[v2.ResultDocument], error) {
+	return c.getResult.CallUnary(ctx, req)
+}
+
+// GetResultGroup calls gul.v2.ConversationService.GetResultGroup.
+func (c *conversationServiceClient) GetResultGroup(ctx context.Context, req *connect.Request[v2.GetResultGroupRequest]) (*connect.Response[v2.ResultGroupDocument], error) {
+	return c.getResultGroup.CallUnary(ctx, req)
+}
+
+// GetMergedResult calls gul.v2.ConversationService.GetMergedResult.
+func (c *conversationServiceClient) GetMergedResult(ctx context.Context, req *connect.Request[v2.GetMergedResultRequest]) (*connect.Response[v2.MergedResultDocument], error) {
+	return c.getMergedResult.CallUnary(ctx, req)
+}
+
+// ReadResultChunk calls gul.v2.ConversationService.ReadResultChunk.
+func (c *conversationServiceClient) ReadResultChunk(ctx context.Context, req *connect.Request[v2.ReadResultChunkRequest]) (*connect.Response[v2.ReadResultChunkResponse], error) {
+	return c.readResultChunk.CallUnary(ctx, req)
+}
+
 // ConversationServiceHandler is an implementation of the gul.v2.ConversationService service.
 type ConversationServiceHandler interface {
 	ListConversation(context.Context, *connect.Request[v2.ListConversationRequest]) (*connect.Response[v2.ListConversationResponse], error)
 	ReadOriginal(context.Context, *connect.Request[v2.ReadOriginalRequest]) (*connect.Response[v2.ReadOriginalResponse], error)
+	ListResults(context.Context, *connect.Request[v2.ListResultsRequest]) (*connect.Response[v2.ListResultsResponse], error)
+	GetResult(context.Context, *connect.Request[v2.GetResultRequest]) (*connect.Response[v2.ResultDocument], error)
+	GetResultGroup(context.Context, *connect.Request[v2.GetResultGroupRequest]) (*connect.Response[v2.ResultGroupDocument], error)
+	GetMergedResult(context.Context, *connect.Request[v2.GetMergedResultRequest]) (*connect.Response[v2.MergedResultDocument], error)
+	ReadResultChunk(context.Context, *connect.Request[v2.ReadResultChunkRequest]) (*connect.Response[v2.ReadResultChunkResponse], error)
 }
 
 // NewConversationServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -891,12 +1080,52 @@ func NewConversationServiceHandler(svc ConversationServiceHandler, opts ...conne
 		connect.WithSchema(conversationServiceMethods.ByName("ReadOriginal")),
 		connect.WithHandlerOptions(opts...),
 	)
+	conversationServiceListResultsHandler := connect.NewUnaryHandler(
+		ConversationServiceListResultsProcedure,
+		svc.ListResults,
+		connect.WithSchema(conversationServiceMethods.ByName("ListResults")),
+		connect.WithHandlerOptions(opts...),
+	)
+	conversationServiceGetResultHandler := connect.NewUnaryHandler(
+		ConversationServiceGetResultProcedure,
+		svc.GetResult,
+		connect.WithSchema(conversationServiceMethods.ByName("GetResult")),
+		connect.WithHandlerOptions(opts...),
+	)
+	conversationServiceGetResultGroupHandler := connect.NewUnaryHandler(
+		ConversationServiceGetResultGroupProcedure,
+		svc.GetResultGroup,
+		connect.WithSchema(conversationServiceMethods.ByName("GetResultGroup")),
+		connect.WithHandlerOptions(opts...),
+	)
+	conversationServiceGetMergedResultHandler := connect.NewUnaryHandler(
+		ConversationServiceGetMergedResultProcedure,
+		svc.GetMergedResult,
+		connect.WithSchema(conversationServiceMethods.ByName("GetMergedResult")),
+		connect.WithHandlerOptions(opts...),
+	)
+	conversationServiceReadResultChunkHandler := connect.NewUnaryHandler(
+		ConversationServiceReadResultChunkProcedure,
+		svc.ReadResultChunk,
+		connect.WithSchema(conversationServiceMethods.ByName("ReadResultChunk")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/gul.v2.ConversationService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case ConversationServiceListConversationProcedure:
 			conversationServiceListConversationHandler.ServeHTTP(w, r)
 		case ConversationServiceReadOriginalProcedure:
 			conversationServiceReadOriginalHandler.ServeHTTP(w, r)
+		case ConversationServiceListResultsProcedure:
+			conversationServiceListResultsHandler.ServeHTTP(w, r)
+		case ConversationServiceGetResultProcedure:
+			conversationServiceGetResultHandler.ServeHTTP(w, r)
+		case ConversationServiceGetResultGroupProcedure:
+			conversationServiceGetResultGroupHandler.ServeHTTP(w, r)
+		case ConversationServiceGetMergedResultProcedure:
+			conversationServiceGetMergedResultHandler.ServeHTTP(w, r)
+		case ConversationServiceReadResultChunkProcedure:
+			conversationServiceReadResultChunkHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -912,6 +1141,26 @@ func (UnimplementedConversationServiceHandler) ListConversation(context.Context,
 
 func (UnimplementedConversationServiceHandler) ReadOriginal(context.Context, *connect.Request[v2.ReadOriginalRequest]) (*connect.Response[v2.ReadOriginalResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.ConversationService.ReadOriginal is not implemented"))
+}
+
+func (UnimplementedConversationServiceHandler) ListResults(context.Context, *connect.Request[v2.ListResultsRequest]) (*connect.Response[v2.ListResultsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.ConversationService.ListResults is not implemented"))
+}
+
+func (UnimplementedConversationServiceHandler) GetResult(context.Context, *connect.Request[v2.GetResultRequest]) (*connect.Response[v2.ResultDocument], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.ConversationService.GetResult is not implemented"))
+}
+
+func (UnimplementedConversationServiceHandler) GetResultGroup(context.Context, *connect.Request[v2.GetResultGroupRequest]) (*connect.Response[v2.ResultGroupDocument], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.ConversationService.GetResultGroup is not implemented"))
+}
+
+func (UnimplementedConversationServiceHandler) GetMergedResult(context.Context, *connect.Request[v2.GetMergedResultRequest]) (*connect.Response[v2.MergedResultDocument], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.ConversationService.GetMergedResult is not implemented"))
+}
+
+func (UnimplementedConversationServiceHandler) ReadResultChunk(context.Context, *connect.Request[v2.ReadResultChunkRequest]) (*connect.Response[v2.ReadResultChunkResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.ConversationService.ReadResultChunk is not implemented"))
 }
 
 // EventsServiceClient is a client for the gul.v2.EventsService service.

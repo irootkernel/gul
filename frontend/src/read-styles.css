@@ -16,6 +16,15 @@
   .read-app [hidden] { display:none!important; }
   .read-app a { color:var(--read-accent); }
   .read-app button,.read-app input,.read-app select,.read-app nav a { min-height:44px; font-size:16px; }
+  .read-results,.read-result,.read-result-content,.read-attachments { min-width:0; overflow-wrap:anywhere; }
+  .read-result { margin:12px 0; padding:12px; border:1px solid var(--read-line); border-radius:8px; }
+  .read-result-content { margin:8px 0; padding:8px; background:var(--read-elevated); border-radius:6px; }
+  .read-results code,.read-attachments code { overflow-wrap:anywhere; word-break:break-all; }
+  .read-results label,.read-attachment-input { display:grid; gap:4px; margin:8px 0; }
+  .read-results input,.read-attachment-input input { min-width:0; max-width:100%; width:100%; }
+  .read-attachments { padding:8px 0; }
+  .read-attachments [role=textbox] { display:inline-flex; align-items:center; padding:8px; border:1px solid var(--read-line); border-radius:6px; min-height:44px; }
+  .read-result-image { max-width:100%; max-height:70dvh; object-fit:contain; }
   .read-app summary { min-height:44px; padding:8px 0; cursor:pointer; }
   .read-app button { color:var(--read-text); border:1px solid var(--read-line); border-radius:6px; background:var(--read-surface); padding:8px 16px; cursor:pointer; }
   .read-app button:disabled { opacity:.6; cursor:default; }
