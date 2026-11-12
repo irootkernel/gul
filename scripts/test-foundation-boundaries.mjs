@@ -6,7 +6,14 @@ import {fileURLToPath} from "node:url";
 
 const sourceRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const frontendRoot = path.join(sourceRoot, "frontend/src");
-const frontend = sourceFiles(frontendRoot).map(name => fs.readFileSync(name, "utf8")).join("\n");
+const frontendSources = sourceFiles(frontendRoot);
+const frontend = frontendSources.map(name => fs.readFileSync(name, "utf8")).join("\n");
+const pushAPIs = /\b(?:PushManager|pushManager|requestPermission|setAppBadge|clearAppBadge)\b/;
+function checkPushBoundary(name, source) {
+  const platform = path.join(frontendRoot, "platform") + path.sep;
+  if (!path.resolve(name).startsWith(platform)) assert.doesNotMatch(source, pushAPIs, "PWA APIs must stay in frontend/src/platform/");
+}
+for (const name of frontendSources) checkPushBoundary(name, fs.readFileSync(name, "utf8"));
 const html = fs.readFileSync(path.join(sourceRoot, "frontend/index.html"), "utf8");
 const delivery = goSourceFiles(path.join(sourceRoot, "internal/delivery")).map(name => fs.readFileSync(name, "utf8")).join("\n");
 const desktop = goSourceFiles(path.join(sourceRoot, "internal/desktop")).map(name => fs.readFileSync(name, "utf8")).join("\n");
@@ -155,6 +162,10 @@ for (const pattern of boundaries.find(([label]) => label === "auth")[2]) assert.
 
 const fixture = fs.mkdtempSync(path.join(os.tmpdir(), "gul-boundary-"));
 try {
+  for (const source of ["new PushManager()", "registration.pushManager.subscribe({})", "Notification.requestPermission()", "navigator.setAppBadge()", "navigator.clearAppBadge()"]) {
+    assert.throws(() => checkPushBoundary(path.join(frontendRoot, "outside.ts"), source), /PWA APIs/);
+    assert.doesNotThrow(() => checkPushBoundary(path.join(frontendRoot, "platform/inside.ts"), source));
+  }
   const added = path.join(fixture, "added.jsx");
   fs.writeFileSync(added, "fetch('/api');\n");
   assert(sourceFiles(fixture).includes(added));

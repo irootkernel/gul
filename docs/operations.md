@@ -1,5 +1,46 @@
 # Gul host operations
 
+## Browser notifications and offline use
+
+On a supported HTTPS browser, open Settings and allow notifications. Enable them
+in a second direct tap, then select one of your sessions for a test notification.
+The test requests a generic session update; its queued result does not establish
+vendor delivery, task completion or approval. On iOS, add Gul to the Home Screen
+and open that app before allowing notifications. Wails hides these controls.
+A denied permission must be changed in the browser's own settings.
+
+A browser whose Push endpoint is outside the server allowlist receives an
+unsupported-service message. Turn off its remaining subscription and use a
+supported browser. Status refresh rereads browser permission, subscription and
+server registration; a failed worker activation produces retry guidance.
+
+Turn notifications off in Gul to remove the current server registration before
+removing the browser subscription. After a 410 vendor response, refresh the
+notification status, turn off the remaining browser subscription and enable it
+again. Signing out revokes the server session and prevents later dispatch for
+that registration. Keys and subscription credentials stay in the protected Gul
+SQLite directory; the browser receives only its opaque registration ID and the
+public VAPID key. Back up that private directory as account-sensitive data.
+
+Notifications contain only a version, a closed update kind and an opaque Gul
+session ID. Open one to fetch the current authenticated session; the notification
+cannot answer an approval. Current visible-session leases suppress dispatch.
+A failed or interrupted vendor request is not automatically retried.
+Deduplication is scoped to the exact Controller binding. A fresh adoption may
+notify a still-pending card again after its dependent reads complete.
+
+VAPID currently omits RFC 8292's optional contact subject (`sub`); no operator
+contact or remote address is invented. Vendor JWT policy, including Apple's
+handling of an omitted subject, remains unverified. The fixture results do not
+establish vendor acceptance or OS display; final qualification must retain this
+limit until those routes are actually exercised.
+
+When a mounted page loses its connection, Gul keeps its current display and
+input and shows an offline banner. A cold offline navigation shows a fixed
+script-free page. Reconnect rechecks the host and never resends a Submit.
+Unsaved input lives only in the open page; explicitly save a draft before
+reloading. Gul stores no user content in service-worker caches or browser stores.
+
 ## Build an isolated app package
 
 Run `make app` from the checkout. The command creates a new private directory

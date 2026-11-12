@@ -3,9 +3,9 @@
 | Field | Value |
 | --- | --- |
 | Role | Sole authority for task identity, order, status, dependencies, and phase |
-| Revision | 2026-11-12 E16-T9 completion and E16-T10 activation |
-| Active Task | E16-T11 |
-| Next | Implement E16-T11 minimal encrypted PWA and Push |
+| Revision | 2026-11-12 E16-T11 member completion |
+| Active Task | E16-T12 |
+| Next | Plan E16-T12 operations, migration and legacy cleanup |
 | Required provider | Dolgorae v0.1.4 public v2 and agreed consumer v2; isolated joint RCs before either release |
 
 E14 is Completed. The published v0.1.3 artifact and immutable release source
@@ -15,7 +15,7 @@ have been qualified by E2-T0, including the release contract and admission matri
 
 Allowed executable states are `Planned`, `In Progress`, `In Review`, `Completed`,
 `Blocked`, and `Deferred`. `Retired` preserves a historical non-executable ID.
-At most one Task is In Progress or In Review globally. E15 and its retained T1..T4 and T21 are Completed after whole-Epic validation and Master's final acceptance. E16-T1..T10 are Completed under delegated member acceptance; E16-T11 is In Progress, E16-T12..T16 remain Planned, and E16 remains In Progress. T5's packaging and bounded migration/recovery evidence retain their original failure and applicability limits. Original E15-T5..T20 are Retired.
+At most one Task is In Progress or In Review globally. E15 and its retained T1..T4 and T21 are Completed after whole-Epic validation and Master's final acceptance. E16-T1..T11 are Completed under delegated member acceptance; E16-T12 is In Progress, E16-T13..T16 remain Planned, and E16 remains In Progress. T5's packaging and bounded migration/recovery evidence retain their original failure and applicability limits. Original E15-T5..T20 are Retired.
 E2-T0/T1/T2/T3 are Completed at their accepted completion checkpoints.
 E14-T1 and E14 are Completed for the assembled fake-provider scope.
 A Task completes only after its scoped outputs, verification, documentation,
@@ -552,8 +552,8 @@ actual Serve changes and device use still require operation-time approval.
 Master's 2026-11-11 [current development directive](required-specs.md#current-development-directive-amended-2026-11-11)
 replaces the current physical-device checkpoint with local browser functional
 verification and suspends performance measurements and performance exit gates.
-Dossier Section 0.3 owns the Epic Squad brief. E16-T1..T10 are Completed;
-E16-T11 is In Progress, and E16-T12..T16 remain Planned. T4's corrected-H3
+Dossier Section 0.3 owns the Epic Squad brief. E16-T1..T11 are Completed;
+E16-T12 is In Progress, and E16-T13..T16 remain Planned. T4's corrected-H3
 functional evidence, independent member assessments and verified local document
 corrections support delegated acceptance. Original failed campaigns remain failed.
 Master's same-day direction to continue Gul-owned work permits independent
@@ -574,8 +574,8 @@ negative aggregate. This sequencing exception supplied no completion by itself.
 | E16-T8 | Post-release | Completed | E16-T7 | Individual/group/merged artifacts with full length/SHA-256, source identities/conflicts/coverage/gaps; immutable unresolved attachments with resize/paste/camera/discard rules (M4.4/M4.5); TASK-084/085 |
 | E16-T9 | Post-release | Completed | E16-T8 | Modern policy/Markdown Role setup, compatible cached Profile/default discovery, path/version checks, settings/workspaces/native-picker S1 and phone workspace-add (M5.1..M5.3/M5.5); TASK-075/076/078 |
 | E16-T10 | Post-release | Completed | E16-T9 | Exact release/contract admission with strict-hash mode and required-subset negotiation; safe writer holder/current access separate from stable creation mode; host-only adoption, Gul-local UpdateSession and guarded ReleaseWriter (M5.4/M5.6); TASK-068/078/087 |
-| E16-T11 | Post-release | In Progress | E16-T10 | Minimal encrypted PWA/Push for TASK-079-qualified interaction kinds, viewed-session suppression, protected-payload absence, onboarding/mobile and full S4/offline budgets (M6) |
-| E16-T12 | Post-release | Planned | E16-T11 | V2 operations/rotation/diagnostics/Serve; final destructive migration numbered after feature additions, immutable applied digests and isolated v12/v13 upgrade/restore checks preserving backups/identities/unresolved attempts/carriers; legacy Gul API cleanup and supported provider-v1 data; archtest (M7.1..M7.3) |
+| E16-T11 | Post-release | Completed | E16-T10 | Minimal encrypted PWA/Push for TASK-079-qualified interaction kinds, viewed-session suppression, protected-payload absence, onboarding/mobile and full S4/offline budgets (M6) |
+| E16-T12 | Post-release | In Progress | E16-T11 | V2 operations/rotation/diagnostics/Serve; final destructive migration numbered after feature additions, immutable applied digests and isolated v12/v13 upgrade/restore checks preserving backups/identities/unresolved attempts/carriers; legacy Gul API cleanup and supported provider-v1 data; archtest (M7.1..M7.3) |
 | E16-T13 | Post-release | Planned | E16-T12 | Prepare v2 consolidated documents/test facade with retained history/feedback; preserve current lifecycle authorities and Procedures through audit/closeout (M7.4) |
 | E16-T14 | Post-release | Planned | E16-T13 | Inherit E9-T1 on agreed v2/implemented provider Tasks: actual-Gul loss/deadline/lookup/recovery, newer-draft/shared-attachment preservation across restart, stream priority/fairness/history/results, build changes and candidate provenance (M7.5 integration) |
 | E16-T15 | Post-release | Planned | E16-T14 | Inherit E9-T2 on v2: credential/path/secret/diagnostic/multi-client checks; safe activity, protected answers, Push/storage/carrier canaries and exact candidate admission (M7.5 security) |

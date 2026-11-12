@@ -33,6 +33,7 @@ type Fixture struct {
 	TailnetHost string
 	Host        *host.Host
 	Provider    *Provider
+	Push        *PushCapture
 	Runtime     *composition.Runtime
 	Store       *storage.Store
 	HTTP        *http.Client
@@ -63,7 +64,7 @@ func New(data, workspaceRoot, providerHome string, port int) (*Fixture, error) {
 		port = listener.Addr().(*net.TCPAddr).Port
 		listener.Close()
 	}
-	return &Fixture{Data: data, Workspace: workspaceRoot, Home: providerHome, port: port, Provider: NewProvider(workspaceRoot, providerHome)}, nil
+	return &Fixture{Data: data, Workspace: workspaceRoot, Home: providerHome, port: port, Provider: NewProvider(workspaceRoot, providerHome), Push: NewPushCapture()}, nil
 }
 func (f *Fixture) Start(ctx context.Context) error {
 	executable, err := os.Executable()
@@ -82,7 +83,7 @@ func (f *Fixture) Start(ctx context.Context) error {
 		return err
 	}
 	service := &settings.Service{Store: store, Effective: initial, Source: func() (provider.PublicV2Port, string) { return f.Provider, "assembled-v2-fixture" }}
-	config := host.Config{Settings: service, DataDirectory: f.Data, Port: f.port, Assemble: func(store *storage.Store) (host.Assembly, error) {
+	config := host.Config{Settings: service, DataDirectory: f.Data, Port: f.port, PushTransport: f.Push, Assemble: func(store *storage.Store) (host.Assembly, error) {
 		caps := capabilities()
 		carriers, err := controller.NewV2(ctx, store, f.Home, []string{f.Workspace}, caps)
 		if err != nil {

@@ -11,6 +11,7 @@ export {createBrowserAuth} from "./auth-client";
 import "./styles.css";
 import {ReadApp} from "./read-app";
 import {createReadClients} from "./read-clients";
+import {registerWorker} from "./platform/pwa";
 
 let mountedRoot: Root | undefined;
 let mountedElement: HTMLElement | undefined;
@@ -52,7 +53,5 @@ export function startBrowser(root: HTMLElement | null) {
 
 if (typeof document !== "undefined") {
   startBrowser(document.getElementById("root"));
-  if ("serviceWorker" in navigator && location.protocol === "https:") {
-    void navigator.serviceWorker.register("/service-worker.js", {scope: "/"}).catch(() => {});
-  }
+  registerWorker();
 }

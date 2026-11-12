@@ -4,6 +4,7 @@ import {AttemptStatus, AttemptSubstate, CreationRecoveryAction, CreationAttemptS
 import "../src/styles.css";
 import {ReadApp} from "../src/read-app";
 import {createSettingsFixture} from "./settings-fixture";
+import {createPushFixture} from "./push-fixture";
 import {operatorFixture} from "./operator-fixture";
 import {resultFixture} from "./result-fixture";
 import {DraftAttachmentSchema, type DraftAttachment} from "../../api/generated/ts/gul/v2/gul_pb";
@@ -114,7 +115,10 @@ window.addEventListener("fixture-writer-foreign", () => {if (new URLSearchParams
 window.addEventListener("fixture-t10-fresh", () => {session.freshness = "polling"; session.effectiveAccess = "write"; nextKind = DeltaKind.STATE; sequence++; emit?.();});
 window.addEventListener("fixture-t10-stale", () => {session.freshness = "stale"; nextKind = DeltaKind.STATE; sequence++; emit?.();});
 window.addEventListener("fixture-t10-unverified", () => {session.freshness = "polling"; session.effectiveAccess = "writer_verified"; nextKind = DeltaKind.STATE; sequence++; emit?.();});
+const pushFixture = createPushFixture();
+Object.assign(window, {fixturePush: pushFixture.state});
 const clients: ReadClients = {
+  push: pushFixture.push,
   settings: settingsFixture.settings,
   workspaces: settingsFixture.workspaces,
   files: readFilesFixture,

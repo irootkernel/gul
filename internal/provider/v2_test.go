@@ -133,6 +133,9 @@ func TestV2EventsPreserveRefreshMasksAndPrivateContentBoundary(t *testing.T) {
 		if strings.Contains(string(encoded), "PRIVATE-CANARY") {
 			t.Fatal("private event text leaked")
 		}
+		if got.Kind != "TurnStateChanged" && got.Kind != "InteractionOpened" && got.PushSignal != nil {
+			t.Fatal("non-trigger event produced Push", got.Kind, got.PushSignal)
+		}
 	}
 }
 

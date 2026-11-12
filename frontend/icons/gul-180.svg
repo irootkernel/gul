@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180" viewBox="0 0 180 180">
+  <rect width="180" height="180" fill="#14243a"/>
+  <defs><clipPath id="round"><circle cx="90" cy="90" r="61.2"/></clipPath></defs>
+  <circle cx="90" cy="90" r="61.2" fill="#f1f5f9"/>
+  <circle cx="90" cy="90" r="32.4" fill="#14243a"/>
+  <path d="M93.6 48.6H180V82.8H93.6Z" fill="#14243a"/>
+  <path d="M88.2 88.2H151.2V106.6H88.2Z" fill="#f1f5f9" clip-path="url(#round)"/>
+</svg>

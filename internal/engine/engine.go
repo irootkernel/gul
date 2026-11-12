@@ -9,6 +9,7 @@ import (
 
 	"github.com/rootkernel/gul/internal/observation"
 	"github.com/rootkernel/gul/internal/provider"
+	"github.com/rootkernel/gul/internal/push"
 	"github.com/rootkernel/gul/internal/session"
 )
 
@@ -362,7 +363,7 @@ func (e *Engine) Conversation(ctx context.Context, subject, id, before, after st
 func (e *Engine) resync(ctx context.Context, a *actor, activities []provider.Activity, cursor string) (Summary, provider.Bound, error) {
 	return e.resyncScope(ctx, a, activities, cursor, observation.AllAggregates|observation.Session|observation.Profile)
 }
-func (e *Engine) resyncScope(ctx context.Context, a *actor, activities []provider.Activity, cursor string, mask observation.Refresh) (Summary, provider.Bound, error) {
+func (e *Engine) resyncScope(ctx context.Context, a *actor, activities []provider.Activity, cursor string, mask observation.Refresh, signals ...push.Signal) (Summary, provider.Bound, error) {
 	parent := ctx
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
@@ -475,7 +476,22 @@ func (e *Engine) resyncScope(ctx context.Context, a *actor, activities []provide
 	snapshot.CloseProgressSignature = aggregate.ProgressSignature
 	snapshot.Cards = cards
 	snapshot.At = e.now().UTC()
-	batch := Batch{BindingID: a.binding.ControllerBindingID, Snapshot: snapshot, Health: "READY", TimelineCursor: old.TimelineCursor, EventCursor: old.EventCursor, Activities: activities}
+	// Only a freshly checked pending list qualifies approvals. Event metadata
+	// alone cannot manufacture a current card; polling uses the same source ID.
+	qualified := make([]push.Signal, 0, len(signals)+len(cards))
+	for _, signal := range signals {
+		if signal.Source == "turn" {
+			qualified = append(qualified, signal)
+		}
+	}
+	if mask&observation.Interaction != 0 {
+		for _, card := range cards {
+			if provider.PushInteractionKind(card.Kind) {
+				qualified = append(qualified, push.Signal{Source: "interaction", ID: card.ID, Kind: "approval"})
+			}
+		}
+	}
+	batch := Batch{BindingID: a.binding.ControllerBindingID, Snapshot: snapshot, Health: "READY", TimelineCursor: old.TimelineCursor, EventCursor: old.EventCursor, Activities: activities, PushSignals: qualified}
 	if mask&observation.Timeline != 0 || snapshot.Closed && !old.Snapshot.Closed {
 		batch.HistoryStatus = "pending"
 	}
@@ -645,17 +661,19 @@ func (e *Engine) watch(ctx context.Context, a *actor, b provider.Bound, current 
 	defer watchdog.Stop()
 	cursor := current.EventCursor
 	var activities []provider.Activity
+	var signals []push.Signal
 	dirty := false
 	var mask observation.Refresh
 	flush := func() error {
 		if !dirty {
 			return nil
 		}
-		s, _, err := e.resyncScope(ctx, a, activities, cursor, mask)
+		s, _, err := e.resyncScope(ctx, a, activities, cursor, mask, signals...)
 		if err != nil {
 			return err
 		}
 		activities = nil
+		signals = nil
 		dirty = false
 		mask = 0
 		current = s
@@ -740,7 +758,10 @@ func (e *Engine) watch(ctx context.Context, a *actor, b provider.Bound, current 
 			if v.Activity != nil {
 				activities = append(activities, *v.Activity)
 			}
-			if len(activities) >= 100 {
+			if v.PushSignal != nil {
+				signals = append(signals, *v.PushSignal)
+			}
+			if len(activities) >= 100 || len(signals) >= 100 {
 				if err = flush(); err != nil {
 					return err
 				}

@@ -16,6 +16,7 @@ for (const [name, mutate, pattern] of [
   ["test-unit drops native cleanup", source => source.replace("\t@python3 -B test/native/test_cleanup.py\n", ""), /offline native cleanup checks/],
   ["test-unit drops native replay variant", source => source.replace("\t@GOTOOLCHAIN=local go test -race -tags native_gate_b ./internal/gateway -run TestNativeReplay\n", ""), /native replay variant checks/],
   ["test-unit drops release replay isolation", source => source.replace("\t@GOTOOLCHAIN=local go test -race -tags release,native_gate_b ./internal/gateway -run TestNativeReplay\n", ""), /release replay isolation checks/],
+  ["test-ui drops push campaign", source => source.replace("\t@python3 -B frontend/browser/verify-push.py\n", ""), /test-ui recipe drifted/],
   ["test-ui drops settings campaign", source => source.replace("\t@python3 -B frontend/browser/verify-settings.py\n", ""), /test-ui recipe drifted/],
   ["default test pulls in UI", source => source.replace("test:\n", "test:\n\t@$(MAKE) --no-print-directory test-ui\n"), /test recipe drifted/],
   ["test-live becomes default", source => source.replace("test-e2e:\n", "test-e2e:\n\t@$(MAKE) --no-print-directory test-live\n"), /test-e2e recipe drifted/],

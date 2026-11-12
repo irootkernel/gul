@@ -32,6 +32,14 @@ func typedCard(kind string, secret bool, root string) (*pb.ControllerInteraction
 		card.Summary.SafeTitle = "외부 도구 입력"
 		card.ResponseSchemaId = "dolgorae.interaction.mcp-elicitation/v2"
 		card.Payload = &pb.ControllerInteraction_McpElicitation{McpElicitation: &pb.McpElicitationInteraction{Title: "외부 도구 입력", ServerName: "fixture-tool", Questions: []*pb.InteractionQuestion{{Id: "q", Question: "값을 입력해 주세요"}}}}
+	case "connector", "unsupported":
+		card.Summary.Kind = pb.InteractionKind_INTERACTION_KIND_CONNECTOR_APPROVAL
+		if kind == "unsupported" {
+			card.Summary.Kind = pb.InteractionKind_INTERACTION_KIND_UNSUPPORTED_REQUEST
+		}
+		card.ResponseSchemaId = "dolgorae.interaction.unsupported/v1"
+		card.Decisions = nil
+		card.Payload = &pb.ControllerInteraction_Unsupported{Unsupported: &pb.UnsupportedInteraction{}}
 	case "input":
 		card.Summary.Kind = pb.InteractionKind_INTERACTION_KIND_USER_INPUT
 		card.Summary.SafeTitle = "실행에 필요한 답변"

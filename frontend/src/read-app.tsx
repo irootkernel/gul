@@ -9,6 +9,7 @@ import {readRoute, type ReadRoute} from "./read-router";
 import {ReadMarkdown} from "./read-markdown";
 import {refreshConversation} from "./read-cache";
 import {StreamController} from "./read-stream";
+import {attentionBadge} from "./platform/pwa";
 import {NewSessionView, SubmitRecovery, writeErrorMessage} from "./read-write";
 import {OperatorPanel} from "./read-operator";
 import {SessionManagement} from "./session-management";
@@ -248,6 +249,7 @@ function ReadShell({clients, onSignOut}: {clients: ReadClients; onSignOut?: () =
   const query = useQueryClient();
   const [route, setRoute] = useState<ReadRoute>(() => readRoute(window.location));
   const [connected, setConnected] = useState(false);
+  const [browserOnline, setBrowserOnline] = useState(() => navigator.onLine);
   const [setupDismissed, setSetupDismissed] = useState(false);
   const settings = useSettings(clients);
   const enterToSend = settings.data?.defaults?.enterToSend ?? false;
@@ -290,13 +292,15 @@ function ReadShell({clients, onSignOut}: {clients: ReadClients; onSignOut?: () =
     }, setConnected);
     controller.current = stream; stream.start();
     const visibility = () => {if (document.visibilityState === "visible") stream.visible();};
+    const network = () => {setBrowserOnline(navigator.onLine);setConnected(false);stream.visible();};
     document.addEventListener("visibilitychange", visibility);
-    return () => {stream.stop(); controller.current = undefined; document.removeEventListener("visibilitychange", visibility);};
+    window.addEventListener("online", network);window.addEventListener("offline", network);
+    return () => {stream.stop(); controller.current = undefined; document.removeEventListener("visibilitychange", visibility);window.removeEventListener("online", network);window.removeEventListener("offline", network);};
   }, [clients, query]);
   useEffect(() => {
     const focus = () => {const stream = controller.current; if (stream) void clients.events.focus({streamId: stream.id, sessionIds: sessionId ? [sessionId] : [], visible: document.visibilityState === "visible"}).catch(() => {});};
-    focus(); const timer = setInterval(focus, 30000); document.addEventListener("visibilitychange", focus);
-    return () => {clearInterval(timer); document.removeEventListener("visibilitychange", focus);};
+    focus(); const timer = setInterval(focus, 30000); document.addEventListener("visibilitychange", focus);window.addEventListener("online", focus);
+    return () => {clearInterval(timer); document.removeEventListener("visibilitychange", focus);window.removeEventListener("online", focus);};
   }, [clients, sessionId]);
   function navigate(event: MouseEvent<HTMLAnchorElement>) {
     if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -312,7 +316,7 @@ function ReadShell({clients, onSignOut}: {clients: ReadClients; onSignOut?: () =
   return <div className="read-app" lang="ko">
     <aside className="read-rail"><a className="read-brand" href="/" onClick={navigate}>Gul</a><nav aria-label="메뉴">{links}</nav></aside>
     <main className="read-main">
-      <div className="read-connection" role="status" aria-live="polite">{connected ? ko.connected : ko.connecting}</div>
+      <div className="read-connection" role="status" aria-live="polite">{!browserOnline ? ko.offline : connected ? ko.connected : ko.connecting}</div>
       {settings.data?.desktop && !settings.data.setupComplete && route.kind === "inbox" && !setupDismissed ? <SettingsPanel clients={clients} wizard {...(onSignOut ? {onSignOut} : {})} /> : route.kind === "session" ? <SessionView key={route.id} id={route.id} entry={route.entry} clients={clients} navigate={navigate} enterToSend={enterToSend} updateError={updateErrors.has(route.id)} refresh={() => void refresh(route.id)} /> :
        route.kind === "new" ? <NewSessionView clients={clients} navigate={navigate} onCreated={id => {void query.invalidateQueries({queryKey: ["sessions"]}); window.history.pushState(null, "", `/s/${encodeURIComponent(id)}`); setRoute(readRoute(window.location));}} /> :
        route.kind === "settings" ? <SettingsPanel clients={clients} wizard={Boolean(settings.data?.desktop && !settings.data.setupComplete)} {...(onSignOut ? {onSignOut} : {})} /> :
@@ -356,6 +360,10 @@ function SessionList({inbox, clients, navigate}: {inbox: boolean; clients: ReadC
     if (page.sessions.length > 100) throw new Error("invalid session page"); page.sessions.forEach(validateSummary); return page;
   }, getNextPageParam: page => page.nextBeforeSessionId || undefined});
   const allLoaded = result.data?.pages.flatMap(page => page.sessions) ?? [];
+  useEffect(() => {
+    if (!result.data || result.isFetching || result.isError) return;
+    void attentionBadge(allLoaded.some(s => s.pendingApprovals > 0 || s.unread || s.state === SessionState.NEEDS_ATTENTION), !result.hasNextPage);
+  }, [result.dataUpdatedAt, result.isFetching, result.hasNextPage]);
   const sessions = allLoaded.filter(s => s.name.toLocaleLowerCase().includes(search.toLocaleLowerCase()) && (filter === "favorites" ? s.favorite && !s.archived : filter === "archived" ? s.archived : !s.archived));
   const actionRequired = sessions.filter(s => s.state === SessionState.NEEDS_ATTENTION);
   const unreadUpdates = sessions.filter(s => s.unread && s.state !== SessionState.NEEDS_ATTENTION);

@@ -39,6 +39,7 @@ export async function buildFrontend({
       throw new Error("frontend build failed");
     }
 
+    fs.copyFileSync(path.join(repositoryRoot, "frontend/src/platform/push-worker.js"), path.join(stagingOutput, "assets/push-worker.js"));
     for (const [name, bytes] of readTree(stagingOutput)) {
       if (!/\.(js|css)$/.test(name)) continue;
       const compressed = gzipSync(bytes, {level: 9});
@@ -49,7 +50,7 @@ export async function buildFrontend({
     fs.copyFileSync(path.join(repositoryRoot, "frontend/manifest.webmanifest"), path.join(stagingOutput, "manifest.webmanifest"));
     fs.copyFileSync(path.join(repositoryRoot, "frontend/service-worker.js"), path.join(stagingOutput, "service-worker.js"));
     fs.mkdirSync(path.join(stagingOutput, "icons"));
-    for (const size of [192, 512]) {
+    for (const size of [180, 192, 512]) {
       fs.copyFileSync(path.join(repositoryRoot, `frontend/icons/gul-${size}.png`), path.join(stagingOutput, `icons/gul-${size}.png`));
     }
 

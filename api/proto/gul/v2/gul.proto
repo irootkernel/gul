@@ -107,6 +107,29 @@ service EventsService {
 }
 
 
+// Push carries browser subscriptions and minimal encrypted notifications only.
+service PushService {
+  rpc GetVapidKey(GetVapidKeyRequest) returns (GetVapidKeyResponse);
+  rpc Subscribe(SubscribeRequest) returns (SubscribeResponse);
+  rpc Unsubscribe(UnsubscribeRequest) returns (UnsubscribeResponse);
+  rpc SendTest(SendTestRequest) returns (SendTestResponse);
+}
+message GetVapidKeyRequest {}
+message GetVapidKeyResponse {
+  bytes public_key = 1;
+  string subscription_id = 2;
+}
+message SubscribeRequest {
+  string endpoint = 1;
+  bytes public_key = 2;
+  bytes auth_secret = 3;
+}
+message SubscribeResponse { string subscription_id = 1; }
+message UnsubscribeRequest { string subscription_id = 1; }
+message UnsubscribeResponse {}
+message SendTestRequest { string subscription_id = 1; string session_id = 2; }
+message SendTestResponse { bool queued = 1; }
+
 service SettingsService {
   rpc Get(SettingsServiceGetRequest) returns (SettingsSnapshot);
   rpc Update(SettingsServiceUpdateRequest) returns (SettingsSnapshot);

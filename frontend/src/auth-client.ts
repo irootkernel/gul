@@ -57,7 +57,13 @@ export function createBrowserAuth(nativeSetupSecret?: string, nativeDesktopSecre
       // saved cookie state before leaving protected content on screen.
       void client.getSession({}, authCall).then(response => {
         if (captured === generation) accept(response.session);
-      }).catch(() => { if (captured === generation) clear(); });
+      }).catch(error => {
+        // A failed network read cannot prove cookie revocation. Keep the last
+        // presentation until confirmed rejection or its existing expiry; every
+        // server operation still requires current cookie/CSRF authorization.
+        const code = ConnectError.from(error).code;
+        if (captured === generation && ![Code.Unknown, Code.Unavailable, Code.Canceled, Code.DeadlineExceeded].includes(code)) clear();
+      });
     }
   }
   const protection: Interceptor = next => async request => {

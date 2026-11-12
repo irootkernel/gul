@@ -192,6 +192,9 @@ func (r EngineRepository) Commit(ctx context.Context, subject, id string, b engi
 			return err
 		}
 	}
+	if err = recordPush(ctx, tx, subject, id, b.BindingID, b.Snapshot.Head, b.PushTimelineBaseline, b.PushSignals); err != nil {
+		return err
+	}
 	if b.HistoryOnly {
 		if _, err = tx.ExecContext(ctx, `UPDATE engine_snapshots SET timeline_cursor=? WHERE subject_id=? AND session_id=?`, b.TimelineCursor, subject, id); err != nil {
 			return err

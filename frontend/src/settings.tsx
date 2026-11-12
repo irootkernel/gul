@@ -4,6 +4,8 @@ import {Code, ConnectError} from "@connectrpc/connect";
 import qrcode from "qrcode-generator";
 import {HostFileKind, SettingsHealthCode, type SettingsSnapshot, type SettingsServiceUpdateRequest, type WorkspaceDetails} from "../../api/generated/ts/gul/v2/gul_pb";
 import type {ReadClients} from "./read-clients";
+import {NotificationSettings} from "./notifications";
+import {attentionBadge} from "./platform/pwa";
 
 export const settingsKey = ["settings"];
 export function useSettings(clients: ReadClients) {
@@ -158,7 +160,7 @@ export function SettingsPanel({clients, wizard = false, onSignOut}: {clients: Re
   async function signOut() {
     if (!onSignOut || pending.current) return;
     pending.current = true; setBusy(true); setError("");
-    try {await onSignOut();}
+    try {await onSignOut();await attentionBadge(false, true);}
     catch (error) {setError(settingsError(error));}
     finally {pending.current = false; setBusy(false);}
   }
@@ -195,6 +197,7 @@ export function SettingsPanel({clients, wizard = false, onSignOut}: {clients: Re
       {workspaces.data && !workspaces.data.workspaces.length && <p>아직 Workspace가 없습니다.</p>}
     </section>
     <DefaultSettings record={record} clients={clients} disabled={busy} save={save} />
+    <NotificationSettings clients={clients} desktop={record.desktop} />
     {record.desktop && <section className="read-form-card"><h2>Markdown Role·정책 준비</h2>
       <p>호환되는 Profile이 여럿이면 기본 설정에서 먼저 선택해 주세요. 문서의 호스트 준비 절차로 만든 현대식 캡처를 선택하세요. Gul은 원래 선택과 지시 내용을 그대로 검증합니다. 비공개 레지스트리를 읽거나 이전 JSON Role을 변환하지 않습니다.</p>
       <p>{record.provisioningAvailable ? "호스트 캡처가 저장되어 있습니다. 새 세션을 만들 때 다시 검증합니다." : "준비된 호스트 캡처가 필요합니다."}</p>

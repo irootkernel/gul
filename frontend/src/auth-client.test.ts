@@ -149,6 +149,42 @@ describe("same-origin browser authentication transport", () => {
     unsubscribe();
   });
 
+  test("offline cancellation retains the last view until confirmed revocation", async () => {
+    origin(); let checks = 0; let revoked = false;
+    globalThis.fetch = (async (url, options) => {
+      if (String(url).endsWith("/Login")) return reply(LoginResponseSchema, {session: session()});
+      if (String(url).endsWith("/GetSession")) { checks++; throw new TypeError("Failed to fetch"); }
+      expect(new Headers(options?.headers).get("X-Gul-CSRF")).toBe(csrf);
+      if (revoked) return denied("unauthenticated");
+      throw new DOMException("Aborted", "AbortError");
+    }) as typeof globalThis.fetch;
+    const client = createBrowserAuth(); const states: boolean[] = [];
+    const unsubscribe = client.subscribe(value => states.push(value));
+    await client.login(" exact 한글 😀 password ");
+    const feature = createClient(WorkspacePresentationService, client.transport);
+    await expect(feature.getNavigation({})).rejects.toThrow(ConnectError);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(checks).toBe(1); expect(states).toEqual([true]);
+    revoked = true;
+    await expect(feature.getNavigation({})).rejects.toThrow(ConnectError);
+    expect(states).toEqual([true, false]); unsubscribe();
+  });
+
+  test("a definitive readback refusal clears the retained presentation", async () => {
+    origin();
+    globalThis.fetch = (async url => {
+      if (String(url).endsWith("/Login")) return reply(LoginResponseSchema, {session: session()});
+      if (String(url).endsWith("/GetSession")) return denied("permission_denied");
+      throw new DOMException("Aborted", "AbortError");
+    }) as typeof globalThis.fetch;
+    const client = createBrowserAuth(); const states: boolean[] = [];
+    const unsubscribe = client.subscribe(value => states.push(value));
+    await client.login(" exact 한글 😀 password ");
+    await createClient(WorkspacePresentationService, client.transport).getNavigation({}).catch(() => {});
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(states).toEqual([true, false]); unsubscribe();
+  });
+
   test("streamed messages pass through and a terminal auth error rechecks before retaining access", async () => {
     origin();
     function envelope(flags: number, bytes: Uint8Array) {

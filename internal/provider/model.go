@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/rootkernel/gul/internal/observation"
+	"github.com/rootkernel/gul/internal/push"
 	"github.com/rootkernel/gul/internal/session"
 	"github.com/rootkernel/gul/internal/workspace"
 )
@@ -204,13 +205,15 @@ type AggregateState struct {
 }
 type TurnTerminal struct{ TurnID, Status, Cursor string }
 type Timeline struct {
-	Terminals  []TurnTerminal
-	Items      []Item
-	Next, Head string
+	Terminals     []TurnTerminal
+	Items         []Item
+	Next, Head    string
+	HighestCursor string // Numeric item sequence, never an opaque page/Watch cursor.
 }
 type Event struct {
 	Cursor, Head, Kind, End string
 	Activity                *Activity
+	PushSignal              *push.Signal
 	Heartbeat               bool
 	ActivitySource          string // Last validated stream projection; observational only.
 	Refresh                 observation.Refresh

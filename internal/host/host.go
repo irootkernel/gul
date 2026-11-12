@@ -27,9 +27,11 @@ import (
 	"github.com/rootkernel/gul/internal/controller"
 	"github.com/rootkernel/gul/internal/delivery/api"
 	"github.com/rootkernel/gul/internal/delivery/web"
+	"github.com/rootkernel/gul/internal/engine"
 	"github.com/rootkernel/gul/internal/gateway"
 	"github.com/rootkernel/gul/internal/logging"
 	runtimeprovider "github.com/rootkernel/gul/internal/provider"
+	"github.com/rootkernel/gul/internal/push"
 	"github.com/rootkernel/gul/internal/session"
 	"github.com/rootkernel/gul/internal/settings"
 	"github.com/rootkernel/gul/internal/storage"
@@ -76,6 +78,8 @@ type Config struct {
 	logger               *logging.Logger
 	Provider             app.ProviderPort
 	Lifecycle            app.LifecyclePort
+	// PushTransport is a trusted typed transport seam; production uses the pinned public HTTPS dialer.
+	PushTransport http.RoundTripper
 	// Features supplies handlers after startup. Assemble.Features takes precedence.
 	// Assemble overrides Provider/Lifecycle before startup; neither selects a fake.
 	Features func(*app.Core, *storage.Store) api.FeatureHandlers
@@ -90,24 +94,26 @@ type ownerRecord struct {
 	Capability string `json:"capability"`
 }
 type Host struct {
-	operation  sync.Mutex
-	mu         sync.Mutex
-	config     Config
-	lock       *os.File
-	store      *storage.Store
-	Core       *app.Core
-	gateway    *gateway.Gateway
-	runtime    *composition.Runtime
-	production *productionLifecycle
-	Boundary   *api.BrowserBoundary
-	listener   net.Listener
-	server     *http.Server
-	cancel     context.CancelFunc
-	remoteDone <-chan struct{}
-	record     ownerRecord
-	cert       tls.Certificate
-	done       chan struct{}
-	serveErr   error
+	operation   sync.Mutex
+	mu          sync.Mutex
+	config      Config
+	lock        *os.File
+	store       *storage.Store
+	Core        *app.Core
+	gateway     *gateway.Gateway
+	runtime     *composition.Runtime
+	production  *productionLifecycle
+	Boundary    *api.BrowserBoundary
+	listener    net.Listener
+	server      *http.Server
+	cancel      context.CancelFunc
+	remoteDone  <-chan struct{}
+	pushService *push.Service
+	pushDone    <-chan struct{}
+	record      ownerRecord
+	cert        tls.Certificate
+	done        chan struct{}
+	serveErr    error
 }
 
 func DefaultDirectory() (string, error) {
@@ -153,6 +159,10 @@ func (h *Host) Start(ctx context.Context) (err error) {
 	h.lock = lock
 	defer func() {
 		if err != nil {
+			if h.pushService != nil {
+				h.pushService.Close()
+				h.pushService = nil
+			}
 			if h.config.logger != nil {
 				err = errors.Join(err, h.config.logger.Record(logging.HostFailed))
 			}
@@ -287,6 +297,15 @@ func (h *Host) Start(ctx context.Context) (err error) {
 	h.runtime = assembled.runtime
 	h.production = assembled.production
 	h.Core = app.NewCore(app.Dependencies{Authorization: h.Boundary, Persistence: h.store, Provider: provider, Lifecycle: lifecycle})
+	var readEngine *engine.Engine
+	h.pushService, e = push.NewService(ctx, h.store.Push(), h.config.PushTransport, func(subject, id string) bool { return readEngine != nil && readEngine.Viewed(subject, id) })
+	if e != nil {
+		return e
+	}
+	pushHandler := &api.PushHandler{Core: h.Core, Service: h.pushService}
+	if h.production != nil {
+		h.production.pushHandler = pushHandler
+	}
 	if e = h.Core.Start(ctx); e != nil {
 		return e
 	}
@@ -299,6 +318,10 @@ func (h *Host) Start(ctx context.Context) (err error) {
 	}
 	if h.config.Settings != nil {
 		features.Settings = &api.SettingsHandler{Core: h.Core, Service: h.config.Settings, ControllerAdopter: controllerAdoption(func() *composition.Runtime { h.mu.Lock(); defer h.mu.Unlock(); return h.runtime }, h.config.FilePicker)}
+	}
+	features.Push = pushHandler
+	if features.Reads != nil {
+		readEngine = features.Reads.Engine
 	}
 	var routes http.Handler
 	if h.production != nil {
@@ -374,6 +397,10 @@ func (h *Host) Start(ctx context.Context) (err error) {
 		c()
 		h.remoteDone = remote.start(serverCtx)
 	}
+	pushDone := make(chan struct{})
+	h.pushDone = pushDone
+	go func() { defer close(pushDone); h.pushService.Run(serverCtx) }()
+	h.pushService.Notify()
 	return nil
 }
 func (h *Host) nativeHandler(w http.ResponseWriter, r *http.Request) {
@@ -425,6 +452,7 @@ func (h *Host) Stop(ctx context.Context) error {
 		h.cancel()
 	}
 	remoteDone := h.remoteDone
+	pushDone := h.pushDone
 	h.mu.Unlock()
 	var err error
 	if server != nil {
@@ -448,6 +476,13 @@ func (h *Host) Stop(ctx context.Context) error {
 		h.production = nil
 	}
 	h.mu.Unlock()
+	if pushDone != nil {
+		select {
+		case <-pushDone:
+		case <-ctx.Done():
+			return errors.Join(err, ctx.Err())
+		}
+	}
 	// The read-only inspector must not consume the provider's stop budget.
 	// Retain ownership and persistence until both runtime and inspection settle.
 	if remoteDone != nil {
@@ -464,6 +499,8 @@ func (h *Host) Stop(ctx context.Context) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.remoteDone = nil
+	h.pushDone = nil
+	h.pushService = nil
 	if h.store != nil {
 		err = errors.Join(err, h.store.Close())
 	}

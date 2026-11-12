@@ -61,6 +61,15 @@ func (e *Engine) historyPages(ctx context.Context, a *actor, b provider.Bound) (
 			cancel()
 			return false, nil
 		}
+		var baselinePage *provider.Timeline
+		if n == 0 {
+			baselinePage, err = e.pushBaseline(pageCtx, a, b)
+			if err != nil {
+				cancel()
+				e.markHistoryDegraded(ctx, a, old)
+				return false, err
+			}
+		}
 		if n == 0 && old.TimelineCursor == "0" {
 			if latest, ok := p.(interface {
 				LatestTimeline(context.Context, provider.Bound) (provider.Timeline, error)
@@ -71,12 +80,18 @@ func (e *Engine) historyPages(ctx context.Context, a *actor, b provider.Bound) (
 					return false, readErr
 				}
 				if len(cached.Items) == 0 {
-					page, latestErr := latest.LatestTimeline(pageCtx, b)
+					var page provider.Timeline
+					var latestErr error
+					if baselinePage != nil {
+						page = *baselinePage
+					} else {
+						page, latestErr = latest.LatestTimeline(pageCtx, b)
+					}
 					if latestErr == nil && (page.Head == "" || !token(page.Head)) {
 						latestErr = provider.ErrInvalid
 					}
 					if latestErr == nil {
-						latestErr = e.Repo.Commit(pageCtx, a.binding.SubjectID, a.binding.ID, Batch{BindingID: a.binding.ControllerBindingID, HistoryOnly: true, HistoryStatus: "pending", TimelineHead: page.Head, TimelineCursor: old.TimelineCursor, Items: page.Items})
+						latestErr = e.Repo.Commit(pageCtx, a.binding.SubjectID, a.binding.ID, Batch{BindingID: a.binding.ControllerBindingID, HistoryOnly: true, HistoryStatus: "pending", TimelineHead: page.Head, TimelineCursor: old.TimelineCursor, Items: page.Items, PushSignals: terminalSignals(page.Terminals)})
 					}
 					if latestErr != nil {
 						cancel()
@@ -104,7 +119,7 @@ func (e *Engine) historyPages(ctx context.Context, a *actor, b provider.Bound) (
 		if page.Next == "" {
 			status = "ready"
 		}
-		err = e.Repo.Commit(pageCtx, a.binding.SubjectID, a.binding.ID, Batch{BindingID: a.binding.ControllerBindingID, HistoryOnly: true, HistoryStatus: status, TimelineHead: page.Head, TimelineCursor: after, Items: page.Items})
+		err = e.Repo.Commit(pageCtx, a.binding.SubjectID, a.binding.ID, Batch{BindingID: a.binding.ControllerBindingID, HistoryOnly: true, HistoryStatus: status, TimelineHead: page.Head, TimelineCursor: after, Items: page.Items, PushSignals: terminalSignals(page.Terminals)})
 		cancel()
 		if err != nil {
 			return false, err

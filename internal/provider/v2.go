@@ -18,6 +18,7 @@ import (
 	"connectrpc.com/connect"
 	publicv2 "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v2"
 	"github.com/rootkernel/gul/internal/observation"
+	"github.com/rootkernel/gul/internal/push"
 	"github.com/rootkernel/gul/internal/recovery"
 	"google.golang.org/protobuf/proto"
 )
@@ -507,6 +508,7 @@ func (p *V2Adapter) timelinePage(ctx context.Context, b Bound, after string, dir
 		}
 		out.Items = append(out.Items, i)
 	}
+	out.HighestCursor = strconv.FormatUint(lastCursor, 10)
 	return out, nil
 }
 
@@ -1047,6 +1049,21 @@ func DecodeV2(message *publicv2.RunEventEnvelope, b Bound) (Event, error) {
 			return Event{}, ErrInvalid
 		}
 		a.TurnStatus = status.String()
+		kind := ""
+		switch status {
+		case publicv2.TurnStatus_TURN_STATUS_COMPLETED:
+			kind = "done"
+		case publicv2.TurnStatus_TURN_STATUS_FAILED:
+			kind = "failed"
+		}
+		if kind != "" {
+			out.PushSignal = &push.Signal{Source: "turn", ID: e.GetTurnId(), Kind: kind, Cursor: e.Cursor, CursorDomain: "watch"}
+		}
+	case *publicv2.DurableRunEvent_InteractionOpened:
+		if PushInteractionKind(v.InteractionOpened.Kind.String()) {
+			out.PushSignal = &push.Signal{Source: "interaction", ID: v.InteractionOpened.InteractionId, Kind: "approval", Cursor: e.Cursor, CursorDomain: "watch"}
+		}
+		return out, nil
 	case *publicv2.DurableRunEvent_RuntimeErrorOccurred:
 		a.Code = "RUNTIME_ERROR"
 	case *publicv2.DurableRunEvent_ReasoningSuppressed:

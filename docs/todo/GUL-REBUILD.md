@@ -8,7 +8,7 @@
 | Alignment | Approved by Master on 2026-10-10 for Dolgorae v0.1.4 / Gul v0.1.0; E15 execution resumed on 2026-10-12 under the approved contract/foundation plan |
 | Planning corrections | Approved by Master on 2026-10-10; draft-version ownership, foreground allocation, rendezvous order, append-only migrations, local query cost and final real-account acceptance are Required State |
 | Contract | E17-T1 selects corrected H1 at 0927cbf87b0a3ba37c8509016c99f14c3f9f3c29; original H1/H2 and Gate A remain historical. TASK-092 Gate A delta and the matching fixed H3 are confirmed; Section 0.3 binds the selected inputs. Actual Gul runtime qualification remains pending |
-| Active task | E16-T10 In Progress; E15 and E17 remain Completed. E16 is In Progress, T1..T9 are Completed, and T11..T16 remain Planned. Section 0.3 owns received-H3 execution; the implementation memo retains T5's bounded recovery composition and T6's actual native/browser rehearsal with original failures |
+| Active task | E16-T12 In Progress; E15 and E17 remain Completed. E16 is In Progress, T1..T11 are Completed, and T13..T16 remain Planned. Section 0.3 owns received-H3 execution; the implementation memo retains T5's bounded recovery composition and T6's actual native/browser rehearsal with original failures |
 
 At diagnosis, every first-release Epic except E9 was marked Completed. Master
 then approved moving E9 qualification into E15; E9 is now Retired. Hands-on
@@ -425,7 +425,7 @@ completed, including their separate fixture cleanup. The independent T4 member
 assessments and locally verified document/integrity corrections support CO's
 delegated acceptance. E16-T4 is Completed. T5 subsequently completed its early
 packaging and bounded recovery rehearsal; its separate evidence is in the
-implementation memo. E16-T1..T9 are Completed; E16-T10 is In Progress.
+implementation memo. E16-T1..T11 are Completed; E16-T12 is In Progress.
 
 #### Configuration and evidence applicability
 
@@ -758,7 +758,7 @@ scope. Independent results, technical-review dispositions and CO product review
 support delegated T3 acceptance. Migrations 1..16 and frozen public-v1 remain
 unchanged. E16-T3 is Completed. The corrected H3 has completed the focused
 functional qualification. E16-T4 and E16-T5 are Completed under their separate
-member acceptances. E16-T1..T9 are Completed; E16-T10 is In Progress and E16-T11..T16 remain Planned.
+member acceptances. E16-T1..T11 are Completed; E16-T12 is In Progress and E16-T13..T16 remain Planned.
 E16 remains In Progress. Native/account/device/final-pair/H4 boundaries remain.
 
 #### Next-session request (historical preparation)
@@ -1723,8 +1723,8 @@ Each milestone ends with a demonstration to Master on a device.
 
 The [canonical roadmap](../roadmap.md#e15-adopt-the-contract-and-correct-the-rebuild-foundation)
 owns lifecycle and dependencies. E15 and its retained T1..T4 and T21 are
-Completed; E16-T1..T9 are Completed, E16-T10 is In Progress,
-and E16-T11..T16 remain Planned. Original E15-T5..T20
+Completed; E16-T1..T11 are Completed, E16-T12 is In Progress,
+and E16-T13..T16 remain Planned. Original E15-T5..T20
 rows stay Historical/Retired with unchanged registry presence. The scope mapping below
 retains their previous allocations. Post-release labels refer to v0.1.3 and do
 not require v0.1.4 publication before candidate qualification.
@@ -1979,7 +1979,7 @@ upgrade/offline restore composition, the retained aggregate failure and its
 applicability limits. CO accepted the exact T5 member composition under Master's
 delegation after TE, two independent TOs and EE assessments. T6 also completed
 the same-instance native/browser rehearsal under delegated member acceptance;
-T7, T8 and T9 are Completed; T10 is In Progress. Original failed attempts and all qualification limits remain.
+T7..T11 are Completed; T12 is In Progress. Original failed attempts and all qualification limits remain.
 
 - [x] M3.1 Add `scripts/package-app.sh` and `make app`. The local app bundle,
   release-tag selection and source/file manifest are verified; installation and
@@ -2080,19 +2080,39 @@ Exit criteria:
 
 ### M6: PWA and push
 
-- [ ] M6.1 Push backend:
+T11 completes M6 at source/fixture member scope under delegated acceptance.
+C0's canonical serial and full UI gates passed. Original independent rework
+remains retained; C1 corrects supported-kind qualification, UI recovery, input
+preservation and missing negative evidence. The original Task Evaluator and both
+independent Task Operators confirmed the finite changes; the same technical main
+and four original child contexts completed their correction reports. Current
+affected checks, final narrow/wide recovery, local copy/assertion corrections and
+record checks pass. The browser campaign uses
+the actual Go host, checked bundle and service worker, with explicit substitutes
+for browser notification/subscription/badge APIs, trusted window creation/focus
+and vendor transport. Narrow/wide checks cover S4 navigation and explicit approval, viewed
+suppression, 410 recovery, permission/onboarding guidance and offline reconnect
+without automatic Submit. Real OS/vendor delivery and physical installation
+remain unverified. Master's current development directive suspends the timing
+and physical-device exit gates below; their original targets remain recorded.
+The installation-plus-permission three-tap criterion is unverified: the current
+browser flow uses separate permission and subscription gestures and makes no
+three-tap installation claim. Actual installed-app qualification remains separate.
+
+- [x] M6.1 Push backend:
   - VAPID keys;
   - RFC 8291/8292 encryption;
   - allowlisted endpoints;
   - TASK-079-qualified interaction-open/completion triggers, suppressed while
     the session is being viewed; protected answers never enter replay/history/push;
   - pruning on 410.
-- [ ] M6.2 Service worker `push` and `notificationclick` handlers and the
+- [x] M6.2 Service worker `push` and `notificationclick` handlers and the
   offline page. The manifest gets `lang: "ko"`, an `id`, a new-session
   shortcut, and 180 px and maskable icons.
-- [ ] M6.3 iOS onboarding: Add to Home Screen guidance, the permission request
+- [x] M6.3 iOS onboarding implementation at source/fixture scope: Add to Home Screen guidance, the permission request
   from the tap handler, a test push, and the badge.
-- [ ] M6.4 A mobile polish pass on the device.
+- [x] M6.4 A narrow/wide polish pass in this machine's actual browser under
+  Master's current development directive. Physical-device use remains unverified.
 
 Exit criteria:
 

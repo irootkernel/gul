@@ -30,6 +30,7 @@ type productionLifecycle struct {
 	boundary     *api.BrowserBoundary
 	core         *app.Core
 	routes       http.Handler
+	pushHandler  *api.PushHandler
 }
 
 func (p *productionLifecycle) currentRuntime() *composition.Runtime {
@@ -72,6 +73,7 @@ func (p *productionLifecycle) Routes(boundary *api.BrowserBoundary, core *app.Co
 	if p.config.Settings != nil {
 		features.Settings = &api.SettingsHandler{Core: core, Service: p.config.Settings, ControllerAdopter: controllerAdoption(p.currentRuntime, p.config.FilePicker)}
 	}
+	features.Push = p.pushHandler
 	routes, err := api.NewAuthenticatedRoutes(boundary, features)
 	if err != nil {
 		return nil, err
@@ -130,6 +132,7 @@ func (p *productionLifecycle) assemble(ctx context.Context, done chan struct{}) 
 					if p.config.Settings != nil {
 						features.Settings = &api.SettingsHandler{Core: p.core, Service: p.config.Settings, ControllerAdopter: controllerAdoption(p.currentRuntime, p.config.FilePicker)}
 					}
+					features.Push = p.pushHandler
 					routes, err = api.NewAuthenticatedRoutes(p.boundary, features)
 				}
 				if err == nil {

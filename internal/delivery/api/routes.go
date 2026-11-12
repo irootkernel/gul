@@ -26,6 +26,7 @@ type FeatureHandlers struct {
 	Diagnostics *DiagnosticsHandler
 	Reads       *ReadHandler
 	Settings    *SettingsHandler
+	Push        *PushHandler
 }
 
 func NewAuthenticatedRoutes(boundary *BrowserBoundary, features FeatureHandlers) (http.Handler, error) {
@@ -39,6 +40,12 @@ func NewAuthenticatedRoutes(boundary *BrowserBoundary, features FeatureHandlers)
 	mux.Handle(path, handler)
 	budget := connect.WithInterceptors(productBudget{boundary: boundary})
 	opts := []connect.HandlerOption{connect.WithReadMaxBytes(256 * 1024), budget}
+	if features.Push != nil {
+		h := *features.Push
+		h.Principal, h.Boundary = boundary.Principal, boundary
+		path, handler = gulv2connect.NewPushServiceHandler(&h, connect.WithReadMaxBytes(8192), budget)
+		mux.Handle(path, handler)
+	}
 	if features.Settings != nil {
 		h := *features.Settings
 		h.Principal, h.Boundary = boundary.Principal, boundary

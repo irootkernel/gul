@@ -8,6 +8,156 @@
 | Last updated | 2026-11-12 |
 
 
+## E16-T11 PWA/Push completion, 2026-11-12
+
+T11 completes M6's minimal encrypted notifications and offline presentation
+at source/fixture member scope under CO's delegated acceptance. The original
+Task Evaluator, two independent Task Operators and scoped Epic Evaluator reports
+remain retained with their original negatives. Finite original-owner C1
+confirmations, complete same-main technical correction reports, current checks
+and verified local corrections compose the accepted result. T12..T16 and
+whole-Epic acceptance remain separate.
+The approved plan separates vendor acceptance from device display, requires
+exact request/header evidence and confines browser Push/permission/badge calls
+to the platform directory. The first plan assessment required those two
+guarantees; the finite clarification also fixes SendTest's owned-session context
+and the offline page's response security. The plan author is separate from the
+Task Evaluator and both independent Task Operators. CO is the sole Writer.
+Both Task and scoped Epic plan compositions were ready before implementation.
+
+Schema 19 appends private VAPID/subscription data, separate Watch and timeline
+baselines, hashed source identities and durable delivery outcomes. The source
+transaction deduplicates qualified events before enqueueing. One host-owned
+worker consumes each claim before HTTP, rechecks auth/binding/refresh/version,
+suppresses visible Focus leases and never automatically resends an unknown
+claim. A 410 removes only its exact registration. No actor or SQLite writer lock
+spans HTTP. Applied migrations and existing provider authority remain unchanged.
+
+The generated PushService shares existing cookie, Origin, CSRF and bounded
+request guards. Its public status returns no endpoint or secret. Subscribe,
+unsubscribe and test are bound to the current login. Tests explicitly select an
+owned session and never claim that a queued update completed provider work.
+Standard-library P-256/HKDF/AES-GCM and ES256 use separate encryption/signing
+keys. The sender allows only exact HTTPS vendor hosts with public-address DNS
+validation, pinned dialing, normal TLS host checks and no proxy/redirect.
+
+The shared browser adds direct permission/subscription gestures, Korean Home
+Screen guidance, denied/unsupported states, status recovery and unsubscribe.
+Wails hides onboarding. Generic worker notifications contain only v/k/s and open
+the same-origin session for fresh reads and an explicit decision. Manifest and
+icon checks cover language, stable identity, shortcut, 180 px delivery and the
+existing opaque 512 px image's maskable safe zone. No image generation or extra
+dependency was needed. Browser content stores and service-worker caches remain
+empty. A cold offline navigation gets fixed script-free, no-store HTML with
+strict CSP; existing API/authorization responses are preserved.
+
+Focused checks pass for the RFC 8291 fixed vector, independent decryption and
+VAPID/header verification, exact hosts/private DNS, protected Push routes and
+ownership/revocation, rollback/deduplication and independent cursor namespaces,
+claimed-unknown restart behavior, viewed suppression and writer availability
+during blocked HTTP. Type checks, platform-boundary positives/negatives, worker
+handler tests and delivered PWA assets pass. The v18-to-v19 upgrade preserves
+applied digests, binding and auth identity, and VAPID survives reopen. The first
+new test used a non-comparable struct and incorrectly expected a future wire
+enum to decode; the corrected fixture compares full values and requires typed
+rejection. The C0 canonical serial make test and full make test-ui gates passed.
+The first serial attempt failed because its strict Makefile validator omitted the
+new Push campaign; the expected recipe and its removal-negative fixture were
+updated before the passing run. That original failure remains failed.
+
+Local headed Chrome passed at 390 and 1440 px with the actual Go host, checked
+bundle and service worker. The in-memory vendor substitute independently
+decrypts actual encrypted requests; Notification, PushManager, badge and trusted
+click focus are explicit fixtures. C1 also substitutes trusted window creation
+with actual navigation in a dedicated read-only test window. Actual WindowClient navigation reads the
+current approval card and one explicit answer. The campaign observes a durable
+suppressed outcome, version-prunes a 410 registration, recovers browser state and
+checks mounted/cold offline recovery without another Submit. Permission denied,
+Home Screen and unsupported guidance pass. Screenshots were visually inspected.
+This supplies no actual vendor/OS display, installed app, physical-device or
+latency result.
+
+Original failures are preserved. The first aggregate race run passed Push,
+provider and engine but failed two obsolete storage fixture schema expectations;
+the corrected focused storage run passed. API generation first used an unpinned
+Go binary, then failed Buf request naming; the pinned corrected generation passed.
+Frontend checks found a response-field mismatch and missing typed fixture client;
+both were corrected. A new API test omitted its required Workspace display name.
+Browser harness fixes distinguish Node/browser contexts, explicitly save drafts
+and fixture activation-gated focus for synthetic notification clicks.
+The actual test exposed a missing select accessible name and an offline auth
+read failure that incorrectly unmounted the current page. Both product defects
+were fixed; confirmed revocation and expiry still clear access. A later 410
+probe collided with the preserved old document's expiring Focus lease after
+cold reload, so the independent 410 case now runs before that navigation.
+No product suppression, assertion or wait bound was weakened.
+
+The first independent result reports retain their original evidence-needed and
+rework states. One Task Operator found connector approval incorrectly counted
+as supported. The technical review also identified weak intermediate baseline
+assertions, missing engine-path negatives and misleading unsupported-service
+recovery. C1 excludes connector and unsupported/future cards while preserving
+five supported kinds. Direct engine checks and an actual host/SQLite/sender
+campaign verify qualification, no enqueue after a committed unsupported
+projection and stable pending-source deduplication after host restart.
+
+C1 tests distinguish timeline sequence 600 from Watch baseline 1000, assert
+no source or job before a baseline, and retain both claimed-unknown and unclaimed
+queued work across reopen. The sender rejects special/translated private
+destinations and mixed public/private DNS answers while retaining public NAT64.
+The stored VAPID key is compared with the signed JWT key. The heartbeat,
+interrupted/unknown terminal, malformed optional terminal metadata and SW
+no-mutation checks are explicit. Oversized optional terminal identifiers are
+ignored for Push without rejecting their otherwise valid history page.
+
+The UI now distinguishes an unsupported notification service, rereads browser
+and server state together, and reports failed worker activation after a bounded
+wait. Authentication readback retains presentation only on transport-class
+failure; definitive server rejection clears it. Notification clicks request the
+checked target through openWindow and never navigate existing WindowClients.
+Worker tests preserve editing windows and assert no fetch or approval. The
+worker uses generic renotification, omits the opaque notification badge image
+and removes misleading cold-offline input copy.
+
+The approved VAPID contact policy remains: optional sub is omitted without a
+supplied valid contact. Vendor policy, particularly Apple's acceptance of that
+omission, is unverified. Deduplication remains exact-binding scoped; a still-
+pending card may notify again after fresh adoption. These are explicit operating
+limits. No invented contact setting, new schema key or provider change was added.
+Protected route fixtures simulate TLS attributes; the actual browser campaign
+covers the TLS handshake. A vacuous API canary assertion was removed rather than
+reported as payload proof; independent receivers verify the exact payload.
+
+Affected Go races, the assembled pending/restart campaign, frontend/API units,
+types, platform boundary and generated-output checks pass. C0's complete serial
+and UI gates remain applicable outside the finite correction; no fresh whole C1
+gate is claimed. C1's actual browser recovery campaign passed at both widths,
+including stored/subscribed VAPID-key identity, page attention/clear, unsupported
+service guidance and live browser/server readback. The original Task Evaluator
+and both independent Task Operators confirmed the finite correction. The same
+technical main and all four original child contexts completed their delta
+reports. Their remaining local items were settled without a new whole review:
+accurate registration-recovery copy, recorded navigation-call negatives, stale
+lifecycle text and a direct Go web-package race check. The final narrow/wide
+Push campaign passes on the corrected bundle. Its first attempt could not start
+because the separate evidence directory was absent; the original failure is
+retained and the retry used the prepared directory. Synthetic click tests first required an explicit window-creation
+substitute, then exposed that the API fixture recreates its subscription on
+reload; the harness now recovers that stale state through the actual UI. Original
+failed runs remain unchanged, including one retry started before its intended
+harness edit applied. No wait bound or behavior assertion was weakened.
+
+CO accepts exactly the five currently supported kinds, restoring the original
+unsupported-exclusion requirement and superseding the plan's mistaken six-kind
+prose. The technical review's extra history-to-delivery test and deprecated
+address-range suggestions were explicitly optional and were not added; current
+required behavior has direct applicable evidence. Final documentation and
+lifecycle checks pass. T11 is Completed; T12 is In Progress. The final runtime
+pair, provider/OS notification qualification and whole Epic remain open.
+The original native07 namespace is untouched. No provider-side correction,
+Sorage operation, installation, Serve change, paid account, performance campaign
+or publication was performed for this Task.
+
 ## E16-T10 session authority completion, 2026-11-12
 
 T10 completes M5.4/M5.6 and the session-management portion of M5.2 at

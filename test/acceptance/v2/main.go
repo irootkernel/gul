@@ -15,13 +15,16 @@ import (
 )
 
 type command struct {
-	Action  string
-	Run     string
-	Kind    string
-	Text    string
-	Secret  bool
-	Enabled bool
-	Turns   int
+	Action     string
+	Run        string
+	Kind       string
+	Text       string
+	Secret     bool
+	Enabled    bool
+	Turns      int
+	PrivateKey []byte
+	Auth       []byte
+	PushStatus int
 }
 
 func main() {
@@ -76,6 +79,20 @@ func main() {
 				f.Provider.LoseNext(q.Kind)
 			case "restart":
 				err = f.Restart(ctx)
+			case "push-outcomes":
+				outcomes, e := f.PushOutcomes(ctx)
+				if e != nil {
+					out.Encode(map[string]any{"ok": false, "error": "fixture push evidence unavailable"})
+				} else {
+					out.Encode(map[string]any{"ok": true, "outcomes": outcomes})
+				}
+				continue
+			case "push-receiver":
+				err = f.Push.Receiver(q.PrivateKey, q.Auth)
+				clear(q.PrivateKey)
+				clear(q.Auth)
+			case "push-status":
+				err = f.Push.SetStatus(q.PushStatus)
 			case "stats":
 			case "stop":
 				return
@@ -86,7 +103,7 @@ func main() {
 		if err != nil {
 			out.Encode(map[string]any{"ok": false, "error": err.Error()})
 		} else {
-			out.Encode(map[string]any{"ok": true, "runs": f.Provider.IDs(), "stats": f.Provider.Stats(), "sourceFinalUnixMillis": f.Provider.LatestFinalTime(q.Run).UnixMilli()})
+			out.Encode(map[string]any{"ok": true, "runs": f.Provider.IDs(), "stats": f.Provider.Stats(), "push": f.Push.State(), "sourceFinalUnixMillis": f.Provider.LatestFinalTime(q.Run).UnixMilli()})
 		}
 	}
 	if err = scanner.Err(); err != nil {

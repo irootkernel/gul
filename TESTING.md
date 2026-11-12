@@ -1,5 +1,27 @@
 # Testing and developer commands
 
+`make test-ui` includes `python3 -B frontend/browser/verify-push.py`. This
+campaign opens the actual Go HTTPS host and checked product bundle in local
+headed Chrome at narrow and wide widths. Its Notification, PushManager, badge,
+activation-gated window creation/focus and vendor transport are explicit fixtures. The Go sender
+encrypts actual requests; an independent receiver decrypts their minimal payload.
+The actual service worker displays generic fixture notifications and validates
+the opening route. Trusted window creation/focus uses a dedicated read-only test
+window, with actual WindowClient navigation and fresh host/card reads. The campaign also checks viewed-session
+suppression, 410 pruning, permission/Home Screen/unsupported guidance, mounted
+and cold offline presentation, empty browser content stores and reconnect
+without a duplicate Submit. It creates and removes only private fixture state.
+This establishes no real vendor subscription, OS notification, installed-PWA,
+device, latency or throughput result.
+
+The default unit gate covers RFC 8291's fixed vector, an independent receiver,
+VAPID signature/audience/expiry, exact request headers, endpoint/DNS restrictions,
+subscription ownership/revocation, atomic enqueue/deduplication, independent
+cursor baselines, consumed-claim restart behavior, schema upgrade/key retention,
+worker shutdown and network isolation from actor/SQLite writers. Existing auth
+tests retain confirmed-revocation and expiry checks; an offline regression
+preserves the current view when the readback fails before either condition.
+
 `make app` checks the pinned Go toolchain and checked frontend, then builds the
 real macOS arm64 desktop entry with the `release` tag. It creates a private,
 unique output directory under `/tmp` and prints the physical app and manifest

@@ -2230,6 +2230,61 @@ publication proof. Strict hash checks, released-v1 admission and isolated H3
 boundaries remain. Source/fixture results do not establish final-pair or native
 qualification.
 
+### E16-T11 candidate: minimal encrypted notifications
+
+T11's M6 candidate adds an authenticated public-v2 PushService to every host
+route assembly. The existing HTTPS Origin, cookie, CSRF and request-budget
+guards bind subscriptions to the current account and login digest. Public
+responses expose the VAPID public key and an opaque registration ID. Schema 19
+appends VAPID, subscription, baseline, source-deduplication and delivery tables;
+migrations 1..18 remain unchanged. Private signing and receiver material stays
+inside the protected Gul database and never enters diagnostics or event payloads.
+
+Approvals come only from freshly fetched pending cards of the five supported
+TASK-079 decision kinds. Event metadata alone cannot qualify an approval;
+connector, unsupported and future kinds produce none. Typed
+completed/failed Turns generate updates; interruption, unknown outcomes, runtime
+errors, heartbeat and safe activity alone do not. The projection transaction
+commits a minimal source identity and delivery together. Initial Watch and
+timeline baselines suppress old history in their separate cursor namespaces;
+a hashed source identity deduplicates later Watch, history and poll observations
+within the exact binding. Adoption creates a new authority scope; a still-pending
+card may notify once again after its required fresh reads. This never replays a
+provider operation or reuses an old binding's delivery.
+
+One host-owned worker durably claims each job before HTTP. It rechecks current
+authentication, subscription version, binding and adoption-refresh fence, then
+suppresses currently viewed sessions using expiring visible Focus leases.
+HTTP never holds the SQLite writer or an actor lock. Claimed unknown deliveries
+are not automatically resent after an error or restart. A 410 response prunes
+only the exact claimed registration, preserving a later replacement.
+
+The standard-library sender encrypts only `{"v":1,"k":"approval|done|failed","s":id}`
+under RFC 8291 and signs VAPID under RFC 8292 with a distinct persistent key.
+HTTPS is restricted to the exact Apple, FCM and Mozilla hosts. Every resolved
+address must be public; the checked address is pinned for dialing while TLS
+validates the original host. Environment proxies and redirects are disabled.
+Bounded requests use TTL, aes128gcm and VAPID headers. Vendor 201 records
+acceptance by the vendor, with device display unverified.
+
+Browser permission, subscription and badge APIs live under
+`frontend/src/platform/`. The Korean Settings view separates permission from
+subscription gestures, supports explicit unsubscribe/status recovery and requires
+an owned session for SendTest. Wails hides these controls. The service worker
+accepts only the minimal schema, displays generic copy and asks the browser to
+open the same-origin session route for fresh authenticated reads. It never
+navigates an existing WindowClient, which could hold unsaved work. It cannot answer a decision.
+Manifest metadata includes Korean language, stable identity, a new-session
+shortcut, a 180 px icon and a checked maskable icon.
+
+The worker caches no responses. Only failed same-origin navigations synthesize
+fixed script-free offline HTML with strict CSP and no-store headers. API
+responses and authorization failures retain their original meaning. Mounted
+pages retain display/input on network loss; a transport-class auth read failure
+does not revoke the last presentation. Definitive server refusals do. Confirmed rejection and the existing expiry still
+clear access. Reconnect wakes observation without automatically sending work.
+Candidate checks and remaining acceptance limits are in the implementation memo.
+
 ### E15-T21 contract and foundation correction
 
 The [H2 handoff](handoffs/E15-H2.md) binds the exact H1 source, artifact inventory,

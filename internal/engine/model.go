@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/rootkernel/gul/internal/provider"
+	"github.com/rootkernel/gul/internal/push"
 	"github.com/rootkernel/gul/internal/session"
 )
 
@@ -34,8 +35,11 @@ type Batch struct {
 	TimelineCursor, EventCursor, Health string
 	Items                               []provider.Item
 	Activities                          []provider.Activity
-	TimelineHead, HistoryStatus         string
-	HistoryOnly                         bool
+	PushSignals                         []push.Signal
+	// Numeric timeline-item sequence is separate from the opaque page token and Watch cursor.
+	PushTimelineBaseline        string
+	TimelineHead, HistoryStatus string
+	HistoryOnly                 bool
 	// Snapshot-only refreshes must not advance or rewind the consumed Watch cursor.
 	PreserveEventCursor bool
 }

@@ -92,6 +92,14 @@ func TestV2SafeActivityWireFixtures(t *testing.T) {
 		if err != nil || got.Activity == nil || got.Activity.TurnStatus != state.String() {
 			t.Fatal(state, got, err)
 		}
+		want := map[pb.TurnStatus]string{pb.TurnStatus_TURN_STATUS_COMPLETED: "done", pb.TurnStatus_TURN_STATUS_FAILED: "failed"}[state]
+		if want == "" {
+			if got.PushSignal != nil {
+				t.Fatal("non-completion triggered Push", state, got.PushSignal)
+			}
+		} else if got.PushSignal == nil || got.PushSignal.Kind != want || got.PushSignal.ID != "turn" || got.PushSignal.CursorDomain != "watch" {
+			t.Fatal("terminal Push identity lost", state, got.PushSignal)
+		}
 	}
 }
 

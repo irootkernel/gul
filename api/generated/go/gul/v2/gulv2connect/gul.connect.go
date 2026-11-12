@@ -34,6 +34,8 @@ const (
 	ConversationServiceName = "gul.v2.ConversationService"
 	// EventsServiceName is the fully-qualified name of the EventsService service.
 	EventsServiceName = "gul.v2.EventsService"
+	// PushServiceName is the fully-qualified name of the PushService service.
+	PushServiceName = "gul.v2.PushService"
 	// SettingsServiceName is the fully-qualified name of the SettingsService service.
 	SettingsServiceName = "gul.v2.SettingsService"
 	// WorkspaceServiceName is the fully-qualified name of the WorkspaceService service.
@@ -142,6 +144,14 @@ const (
 	EventsServiceWatchProcedure = "/gul.v2.EventsService/Watch"
 	// EventsServiceFocusProcedure is the fully-qualified name of the EventsService's Focus RPC.
 	EventsServiceFocusProcedure = "/gul.v2.EventsService/Focus"
+	// PushServiceGetVapidKeyProcedure is the fully-qualified name of the PushService's GetVapidKey RPC.
+	PushServiceGetVapidKeyProcedure = "/gul.v2.PushService/GetVapidKey"
+	// PushServiceSubscribeProcedure is the fully-qualified name of the PushService's Subscribe RPC.
+	PushServiceSubscribeProcedure = "/gul.v2.PushService/Subscribe"
+	// PushServiceUnsubscribeProcedure is the fully-qualified name of the PushService's Unsubscribe RPC.
+	PushServiceUnsubscribeProcedure = "/gul.v2.PushService/Unsubscribe"
+	// PushServiceSendTestProcedure is the fully-qualified name of the PushService's SendTest RPC.
+	PushServiceSendTestProcedure = "/gul.v2.PushService/SendTest"
 	// SettingsServiceGetProcedure is the fully-qualified name of the SettingsService's Get RPC.
 	SettingsServiceGetProcedure = "/gul.v2.SettingsService/Get"
 	// SettingsServiceUpdateProcedure is the fully-qualified name of the SettingsService's Update RPC.
@@ -1329,6 +1339,154 @@ func (UnimplementedEventsServiceHandler) Watch(context.Context, *connect.Request
 
 func (UnimplementedEventsServiceHandler) Focus(context.Context, *connect.Request[v2.FocusRequest]) (*connect.Response[v2.FocusResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.EventsService.Focus is not implemented"))
+}
+
+// PushServiceClient is a client for the gul.v2.PushService service.
+type PushServiceClient interface {
+	GetVapidKey(context.Context, *connect.Request[v2.GetVapidKeyRequest]) (*connect.Response[v2.GetVapidKeyResponse], error)
+	Subscribe(context.Context, *connect.Request[v2.SubscribeRequest]) (*connect.Response[v2.SubscribeResponse], error)
+	Unsubscribe(context.Context, *connect.Request[v2.UnsubscribeRequest]) (*connect.Response[v2.UnsubscribeResponse], error)
+	SendTest(context.Context, *connect.Request[v2.SendTestRequest]) (*connect.Response[v2.SendTestResponse], error)
+}
+
+// NewPushServiceClient constructs a client for the gul.v2.PushService service. By default, it uses
+// the Connect protocol with the binary Protobuf Codec, asks for gzipped responses, and sends
+// uncompressed requests. To use the gRPC or gRPC-Web protocols, supply the connect.WithGRPC() or
+// connect.WithGRPCWeb() options.
+//
+// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
+// http://api.acme.com or https://acme.com/grpc).
+func NewPushServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) PushServiceClient {
+	baseURL = strings.TrimRight(baseURL, "/")
+	pushServiceMethods := v2.File_gul_v2_gul_proto.Services().ByName("PushService").Methods()
+	return &pushServiceClient{
+		getVapidKey: connect.NewClient[v2.GetVapidKeyRequest, v2.GetVapidKeyResponse](
+			httpClient,
+			baseURL+PushServiceGetVapidKeyProcedure,
+			connect.WithSchema(pushServiceMethods.ByName("GetVapidKey")),
+			connect.WithClientOptions(opts...),
+		),
+		subscribe: connect.NewClient[v2.SubscribeRequest, v2.SubscribeResponse](
+			httpClient,
+			baseURL+PushServiceSubscribeProcedure,
+			connect.WithSchema(pushServiceMethods.ByName("Subscribe")),
+			connect.WithClientOptions(opts...),
+		),
+		unsubscribe: connect.NewClient[v2.UnsubscribeRequest, v2.UnsubscribeResponse](
+			httpClient,
+			baseURL+PushServiceUnsubscribeProcedure,
+			connect.WithSchema(pushServiceMethods.ByName("Unsubscribe")),
+			connect.WithClientOptions(opts...),
+		),
+		sendTest: connect.NewClient[v2.SendTestRequest, v2.SendTestResponse](
+			httpClient,
+			baseURL+PushServiceSendTestProcedure,
+			connect.WithSchema(pushServiceMethods.ByName("SendTest")),
+			connect.WithClientOptions(opts...),
+		),
+	}
+}
+
+// pushServiceClient implements PushServiceClient.
+type pushServiceClient struct {
+	getVapidKey *connect.Client[v2.GetVapidKeyRequest, v2.GetVapidKeyResponse]
+	subscribe   *connect.Client[v2.SubscribeRequest, v2.SubscribeResponse]
+	unsubscribe *connect.Client[v2.UnsubscribeRequest, v2.UnsubscribeResponse]
+	sendTest    *connect.Client[v2.SendTestRequest, v2.SendTestResponse]
+}
+
+// GetVapidKey calls gul.v2.PushService.GetVapidKey.
+func (c *pushServiceClient) GetVapidKey(ctx context.Context, req *connect.Request[v2.GetVapidKeyRequest]) (*connect.Response[v2.GetVapidKeyResponse], error) {
+	return c.getVapidKey.CallUnary(ctx, req)
+}
+
+// Subscribe calls gul.v2.PushService.Subscribe.
+func (c *pushServiceClient) Subscribe(ctx context.Context, req *connect.Request[v2.SubscribeRequest]) (*connect.Response[v2.SubscribeResponse], error) {
+	return c.subscribe.CallUnary(ctx, req)
+}
+
+// Unsubscribe calls gul.v2.PushService.Unsubscribe.
+func (c *pushServiceClient) Unsubscribe(ctx context.Context, req *connect.Request[v2.UnsubscribeRequest]) (*connect.Response[v2.UnsubscribeResponse], error) {
+	return c.unsubscribe.CallUnary(ctx, req)
+}
+
+// SendTest calls gul.v2.PushService.SendTest.
+func (c *pushServiceClient) SendTest(ctx context.Context, req *connect.Request[v2.SendTestRequest]) (*connect.Response[v2.SendTestResponse], error) {
+	return c.sendTest.CallUnary(ctx, req)
+}
+
+// PushServiceHandler is an implementation of the gul.v2.PushService service.
+type PushServiceHandler interface {
+	GetVapidKey(context.Context, *connect.Request[v2.GetVapidKeyRequest]) (*connect.Response[v2.GetVapidKeyResponse], error)
+	Subscribe(context.Context, *connect.Request[v2.SubscribeRequest]) (*connect.Response[v2.SubscribeResponse], error)
+	Unsubscribe(context.Context, *connect.Request[v2.UnsubscribeRequest]) (*connect.Response[v2.UnsubscribeResponse], error)
+	SendTest(context.Context, *connect.Request[v2.SendTestRequest]) (*connect.Response[v2.SendTestResponse], error)
+}
+
+// NewPushServiceHandler builds an HTTP handler from the service implementation. It returns the path
+// on which to mount the handler and the handler itself.
+//
+// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
+// and JSON codecs. They also support gzip compression.
+func NewPushServiceHandler(svc PushServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
+	pushServiceMethods := v2.File_gul_v2_gul_proto.Services().ByName("PushService").Methods()
+	pushServiceGetVapidKeyHandler := connect.NewUnaryHandler(
+		PushServiceGetVapidKeyProcedure,
+		svc.GetVapidKey,
+		connect.WithSchema(pushServiceMethods.ByName("GetVapidKey")),
+		connect.WithHandlerOptions(opts...),
+	)
+	pushServiceSubscribeHandler := connect.NewUnaryHandler(
+		PushServiceSubscribeProcedure,
+		svc.Subscribe,
+		connect.WithSchema(pushServiceMethods.ByName("Subscribe")),
+		connect.WithHandlerOptions(opts...),
+	)
+	pushServiceUnsubscribeHandler := connect.NewUnaryHandler(
+		PushServiceUnsubscribeProcedure,
+		svc.Unsubscribe,
+		connect.WithSchema(pushServiceMethods.ByName("Unsubscribe")),
+		connect.WithHandlerOptions(opts...),
+	)
+	pushServiceSendTestHandler := connect.NewUnaryHandler(
+		PushServiceSendTestProcedure,
+		svc.SendTest,
+		connect.WithSchema(pushServiceMethods.ByName("SendTest")),
+		connect.WithHandlerOptions(opts...),
+	)
+	return "/gul.v2.PushService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case PushServiceGetVapidKeyProcedure:
+			pushServiceGetVapidKeyHandler.ServeHTTP(w, r)
+		case PushServiceSubscribeProcedure:
+			pushServiceSubscribeHandler.ServeHTTP(w, r)
+		case PushServiceUnsubscribeProcedure:
+			pushServiceUnsubscribeHandler.ServeHTTP(w, r)
+		case PushServiceSendTestProcedure:
+			pushServiceSendTestHandler.ServeHTTP(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+}
+
+// UnimplementedPushServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedPushServiceHandler struct{}
+
+func (UnimplementedPushServiceHandler) GetVapidKey(context.Context, *connect.Request[v2.GetVapidKeyRequest]) (*connect.Response[v2.GetVapidKeyResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.PushService.GetVapidKey is not implemented"))
+}
+
+func (UnimplementedPushServiceHandler) Subscribe(context.Context, *connect.Request[v2.SubscribeRequest]) (*connect.Response[v2.SubscribeResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.PushService.Subscribe is not implemented"))
+}
+
+func (UnimplementedPushServiceHandler) Unsubscribe(context.Context, *connect.Request[v2.UnsubscribeRequest]) (*connect.Response[v2.UnsubscribeResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.PushService.Unsubscribe is not implemented"))
+}
+
+func (UnimplementedPushServiceHandler) SendTest(context.Context, *connect.Request[v2.SendTestRequest]) (*connect.Response[v2.SendTestResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.PushService.SendTest is not implemented"))
 }
 
 // SettingsServiceClient is a client for the gul.v2.SettingsService service.
