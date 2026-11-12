@@ -82,7 +82,7 @@ def wait_control(process, action, predicate):
 def campaign(binary, work, width, height):
     private = work / str(width)
     private.mkdir(mode=0o700)
-    port = v2.delivery.free_port()
+    port = v2.free_port()
     process = subprocess.Popen([str(binary), str(private/"data"), str(private/"workspace"), str(private/"provider-home"), str(port)],
         cwd=ROOT, env={**os.environ,"GUL_RUN_V2_ACCEPTANCE":"1"},stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
     session = "gpush" + str(port)
@@ -91,7 +91,7 @@ def campaign(binary, work, width, height):
     checks = []
     try:
         origin = v2.receive(process)["origin"]
-        pin = v2.delivery.certificate_spki_pin(port)
+        pin = v2.certificate_spki_pin(port)
         config.write_text(json.dumps({"browser":{"browserName":"chromium","isolated":False,"userDataDir":str(private/"browser"),
             "launchOptions":{"channel":"chrome","headless":False,"args":[f"--ignore-certificate-errors-spki-list={pin}"]}}}))
         v2.control(process,"initialize")

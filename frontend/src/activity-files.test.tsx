@@ -2,7 +2,7 @@ import {expect, test} from "bun:test";
 import {create} from "@bufbuild/protobuf";
 import {renderToStaticMarkup} from "react-dom/server";
 import {SafeActivitySchema} from "../../api/generated/ts/gul/v2/gul_pb";
-import {CompareFixedRevisionsResponseSchema, FileGitState, FilePreviewKind} from "../../api/generated/ts/gul/v1/gul_pb";
+import {CompareFixedRevisionsResponseSchema, FileGitState, FilePreviewKind} from "../../api/generated/ts/gul/v2/gul_pb";
 import {textDiff, pairRows, sequenceDiff} from "./file-diff";
 import {ChronoStepCard, TurnActivity, turnHasEnded} from "./turn-activity";
 import {FileComparison} from "./file-comparison";

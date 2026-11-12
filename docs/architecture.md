@@ -624,7 +624,8 @@ Secret capability bytes reside in create-exclusive files below the capability-ad
 Controller adoption is a Gul application workflow, not a credential-store capability. A host-controlled selector supplies a protected carrier reference; the application calls the store's existing validation/resolution operations, invokes side-effect-free provider `VerifyController` against the session's `runtime_run_id`, atomically replaces the binding, and refreshes the Run including its RecoveryProjection, Writer status, pending Interactions, and timeline as needed. It never accepts capability bytes or an arbitrary absolute path through a browser/API message.
 
 E2-T2 implements this boundary in `internal/controller`,
-`internal/storage/controller.go` and `internal/composition/controller.go`.
+`internal/storage/controller.go` and the historical `internal/composition/controller.go`
+(retired by E16-T12; current assembly is in `internal/host/runtime_controller.go`).
 The accepted carrier locator is `home/.dolgorae/controller-carriers` with
 `<client>/<installation-id>/` descendants; Gul derives its fixed `gul` subtree.
 Directory descriptors reject symlinks. Directory identity comparisons keep
@@ -771,8 +772,9 @@ ActionEvaluationInput
 
 Every field is independently required even when another aggregate appears to imply it. Missing, unknown, string-only, stale, or stamp-incompatible decision input yields `BlockedByProviderCompatibility` or `RequiresFreshSnapshot`; it is never inferred from writer, policy, lifecycle, or diagnostic text. Both UI rendering and every mutation endpoint evaluate this same structure. Aggregate revision has its own domain and is not compared for equality with Run stamps. Session-wide action eligibility requires a fresh authorized aggregate observation; the provider still rechecks actual state at mutation admission.
 
-The E4-T3 implementation uses `internal/action.Input` and the pure `Evaluate`
-function for this contract. The checked adapter reads Run, workspace Writer,
+The historical E4-T3 implementation used `internal/action.Input` and the pure
+`Evaluate` function for this contract; E16-T12 retires that service. Current v2
+eligibility belongs to engine and the checked public contract. The checked adapter reads Run, workspace Writer,
 Profile, pending Interaction, timeline head and authorized root aggregate facts.
 Ownerless workspace-status Writer stamps contain only the workspace Writer revision; another
 owner's Run and Interaction revisions remain in that owner's domain. The local
@@ -926,9 +928,12 @@ Artifact references remain opaque. Dolgorae's inline-final-response and maximum-
 ## 9. Application API
 
 The inventory below is the Required State design target; planned operations are
-not necessarily declared today. `api/proto/gul/v1/gul.proto` owns the implemented
-wire surface, including conversation reads and `WatchClientEvents`. Section 19
-records the current mounted assembly.
+not necessarily declared today. `api/proto/gul/v2/gul.proto` now owns the
+implemented browser wire surface. The checked bundle and server ship together;
+AuthService retains its cookie, Origin and CSRF boundary. FileService owns both
+attachment staging and contained file reads. Browser v1 is unmounted and its
+proto/generated outputs are removed. Frozen provider-v1 contracts remain separate.
+Section 19 retains the historical E14 assembly and later member outcomes.
 
 All browser APIs are Protobuf-defined ConnectRPC. Mutations are unary, authenticated, CSRF/Origin protected, typed, and governed by each operation's accepted concurrency contract. Client events are server streamed.
 
@@ -1130,6 +1135,10 @@ The upstream cursor uses the accepted Protobuf representation and never becomes 
 
 ## 11. Persistence
 
+The global-cache/journal details below retain the earlier implementation history.
+E16-T12 retires those objects; dossier Section 5.1 and the current T12 note own
+per-session storage and migration 20.
+
 The current versioned schema contains these Gul-owned logical tables:
 
 ```text
@@ -1232,6 +1241,10 @@ Gul never stores or uses an Operator capability and never invokes operator-gated
 The credential-storage mechanism is accepted in ADR-0047. Its residual risk is explicit: a capability sits at rest on disk protected by file ownership, file mode, and full-disk encryption rather than by the system keychain, and backup and restore of the credential root are the operator's responsibility.
 
 ## 14. Diagnostics and observability
+
+The earlier diagnostic inventory below is historical. E16-T12 implements the
+bounded REQ-OBS-003 projection described in the current T12 note; omitted private
+host details are not part of the browser or copied summary.
 
 Diagnostics include Gul mode/owner, Wails, Go, frontend, database migration, singleton lock, loopback listener, Tailscale state, supervised RPC child health/restart budget, accepted binary identity, API compatibility, capabilities, channel reachability, per-Run observation mode/checkpoint state, safe errors, and Controller binding health. They do not include socket/carrier paths, App Server process health unless exposed safely, raw stderr, unrestricted paths, capability material, prompts, or reasoning.
 
@@ -1522,6 +1535,10 @@ E16. Sections 19.3–19.5 describe the accepted production boundaries. Earlier E
 qualification limits do not describe pending work after E2 closeout.
 
 ### 19.1 Implemented components
+
+This section preserves the pre-rebuild implementation history. E16-T12 retires
+the replaced service packages and global tables; their descriptions below do
+not describe the current v2 assembly.
 
 `internal/auth` implements the E8-T1 local setup permission, bounded Argon2id
 hashing and saved-subject password verification. SQLite migration 9 adds the
@@ -2229,6 +2246,40 @@ required for production activation; constructed positive policy tests supply no
 publication proof. Strict hash checks, released-v1 admission and isolated H3
 boundaries remain. Source/fixture results do not establish final-pair or native
 qualification.
+
+### E16-T12: operations and legacy retirement
+
+The host assembles one modern engine and retains it across provider absence and
+attachment. Passive binding records live in controller/model; cursor/stamp and
+frozen-v1 read validation live under provider. Workspace metadata remains local.
+The fifteen replaced service packages are removed, without a renamed parallel
+stack. Accepted legacy records remain readable through v2, including checked
+result bytes and named recovery/close, while fresh modern Submit and replay
+require modern record compatibility.
+
+Migration 20 drops only the eleven obsolete global projection, checkpoint,
+journal, delivery-counter, mode-cache, file-explorer and runtime-attachment
+tables. Migrations 1..19 and their data transforms retain their original digests.
+Each upgrade publishes a private no-overwrite backup before its transaction.
+Modern snapshots/cursors, publish-after-commit delivery, authentication, Push,
+controller identities, immutable replay files, unresolved linkage, drafts and
+both attachment-reference classes remain intact. Gul-only restore changes no
+provider runtime state.
+
+Diagnostics uses a bounded v2 projection of held/local facts. Startup certificate
+renewal runs under the singleton lock, renews intact leaves below 30 days for 825
+days, and preserves the old PEM on atomic-save failure. Malformed or unsafe input
+fails closed. Existing auth state survives renewal; native attach pins the new
+exact leaf. Serve checks continue to use cached proof, qualified versions and
+immediate unsafe-proof invalidation without a request-time inspector.
+
+Private replay/image roots may not overlap an allowed Workspace. The current
+candidate composes the passing C3 serial gate with later focused corrections and
+record-integrity checks. The v2 and Push campaigns passed after correction;
+unchanged earlier UI campaigns remain applicable within their original scope.
+This is not a fresh complete final gate on the current candidate. Original failures and unexecuted branches remain recorded. Independent
+result assessments and delegated Task acceptance remain pending. No live provider, actual Serve,
+installed PWA, device or performance qualification is claimed.
 
 ### E16-T11 candidate: minimal encrypted notifications
 

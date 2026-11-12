@@ -22,9 +22,9 @@ import (
 
 	"github.com/rootkernel/gul/internal/app"
 	"github.com/rootkernel/gul/internal/auth"
-	"github.com/rootkernel/gul/internal/composition"
 	settingsconfig "github.com/rootkernel/gul/internal/config"
 	"github.com/rootkernel/gul/internal/controller"
+	bindingmodel "github.com/rootkernel/gul/internal/controller/model"
 	"github.com/rootkernel/gul/internal/delivery/api"
 	"github.com/rootkernel/gul/internal/delivery/web"
 	"github.com/rootkernel/gul/internal/engine"
@@ -32,7 +32,6 @@ import (
 	"github.com/rootkernel/gul/internal/logging"
 	runtimeprovider "github.com/rootkernel/gul/internal/provider"
 	"github.com/rootkernel/gul/internal/push"
-	"github.com/rootkernel/gul/internal/session"
 	"github.com/rootkernel/gul/internal/settings"
 	"github.com/rootkernel/gul/internal/storage"
 	"github.com/rootkernel/gul/internal/workspace"
@@ -49,7 +48,7 @@ const DefaultPort = 17423
 // Assembly binds explicit application services to the host-owned store and lifetime.
 type Assembly struct {
 	gateway    *gateway.Gateway
-	runtime    *composition.Runtime
+	runtime    *Runtime
 	production *productionLifecycle
 	Provider   app.ProviderPort
 	Lifecycle  app.LifecyclePort
@@ -101,7 +100,7 @@ type Host struct {
 	store       *storage.Store
 	Core        *app.Core
 	gateway     *gateway.Gateway
-	runtime     *composition.Runtime
+	runtime     *Runtime
 	production  *productionLifecycle
 	Boundary    *api.BrowserBoundary
 	listener    net.Listener
@@ -297,6 +296,10 @@ func (h *Host) Start(ctx context.Context) (err error) {
 	h.runtime = assembled.runtime
 	h.production = assembled.production
 	h.Core = app.NewCore(app.Dependencies{Authorization: h.Boundary, Persistence: h.store, Provider: provider, Lifecycle: lifecycle})
+	diagnostics := newDiagnostics(h.Core, h.store, h.cert, remote)
+	if h.production != nil {
+		h.production.diagnostics = diagnostics
+	}
 	var readEngine *engine.Engine
 	h.pushService, e = push.NewService(ctx, h.store.Push(), h.config.PushTransport, func(subject, id string) bool { return readEngine != nil && readEngine.Viewed(subject, id) })
 	if e != nil {
@@ -317,9 +320,10 @@ func (h *Host) Start(ctx context.Context) (err error) {
 		features = assembled.Features(h.Core)
 	}
 	if h.config.Settings != nil {
-		features.Settings = &api.SettingsHandler{Core: h.Core, Service: h.config.Settings, ControllerAdopter: controllerAdoption(func() *composition.Runtime { h.mu.Lock(); defer h.mu.Unlock(); return h.runtime }, h.config.FilePicker)}
+		features.Settings = &api.SettingsHandler{Core: h.Core, Service: h.config.Settings, ControllerAdopter: controllerAdoption(func() *Runtime { h.mu.Lock(); defer h.mu.Unlock(); return h.runtime }, h.config.FilePicker)}
 	}
 	features.Push = pushHandler
+	features.Diagnostics = diagnostics
 	if features.Reads != nil {
 		readEngine = features.Reads.Engine
 	}
@@ -336,7 +340,11 @@ func (h *Host) Start(ctx context.Context) (err error) {
 
 	// All RPCs share the same boundary; unmatched service names fail closed.
 	mux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "/gul.v1.") || strings.HasPrefix(r.URL.Path, "/gul.v2.") {
+		if strings.HasPrefix(r.URL.Path, "/gul.v1.") {
+			http.NotFound(w, r)
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/gul.v2.") {
 			routes.ServeHTTP(w, r)
 			return
 		}
@@ -530,11 +538,11 @@ func (h *Host) AdoptController(ctx context.Context, sessionID, key string) error
 	}
 	h.mu.Unlock()
 	if r == nil || store == nil {
-		return session.ErrCarrierUnavailable
+		return bindingmodel.ErrCarrierUnavailable
 	}
 	subject, err := store.Presentation().AccountSubject(ctx)
 	if err != nil {
-		return session.ErrCarrierUnavailable
+		return bindingmodel.ErrCarrierUnavailable
 	}
 	return r.AdoptController(ctx, subject, sessionID, key)
 }

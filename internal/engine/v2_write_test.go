@@ -15,9 +15,9 @@ import (
 	"connectrpc.com/connect"
 	publicv2 "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v2"
 	appconfig "github.com/rootkernel/gul/internal/config"
+	session "github.com/rootkernel/gul/internal/controller/model"
 	"github.com/rootkernel/gul/internal/engine"
 	"github.com/rootkernel/gul/internal/provider"
-	"github.com/rootkernel/gul/internal/session"
 	"github.com/rootkernel/gul/internal/storage"
 	"github.com/rootkernel/gul/internal/workspace"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -231,8 +231,9 @@ func makeRunProjection(runID, wsID, ctrlID string, gen uint64, mode publicv2.Cre
 			WriterStateRevision:      1,
 			InteractionStateRevision: 1,
 		},
-		ControlMode:   publicv2.ControlMode_CONTROL_MODE_DIRECT_INTERACTIVE,
-		RequestedMode: mode,
+		ControlMode:         publicv2.ControlMode_CONTROL_MODE_DIRECT_INTERACTIVE,
+		RequestedMode:       mode,
+		RecordCompatibility: publicv2.RecordCompatibility_RECORD_COMPATIBILITY_MODERN,
 		Controller: &publicv2.ControllerProjection{
 			ControllerId: ctrlID,
 			Kind:         publicv2.ControllerKind_CONTROLLER_KIND_INTERACTIVE_CLIENT,

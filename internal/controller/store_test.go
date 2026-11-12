@@ -17,7 +17,7 @@ import (
 	"github.com/google/uuid"
 	pb "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v1"
 	"github.com/rootkernel/gul/contract/scenario"
-	"github.com/rootkernel/gul/internal/session"
+	session "github.com/rootkernel/gul/internal/controller/model"
 	"github.com/rootkernel/gul/internal/storage"
 	"golang.org/x/sys/unix"
 )

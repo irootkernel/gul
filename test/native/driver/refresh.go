@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-	v1 "github.com/rootkernel/gul/api/generated/go/gul/v1"
 	v2 "github.com/rootkernel/gul/api/generated/go/gul/v2"
 )
 
@@ -27,9 +26,9 @@ func refreshConflict(err error) bool {
 	}
 	for _, detail := range failure.Details() {
 		value, decodeErr := detail.Value()
-		domain, ok := value.(*v1.DomainError)
-		if decodeErr == nil && ok && domain.Code == v1.ErrorCode_ERROR_CODE_RUN_STATE_CONFLICT &&
-			domain.Action == v1.ActionClass_ACTION_CLASS_REFRESH_SNAPSHOT {
+		domain, ok := value.(*v2.DomainError)
+		if decodeErr == nil && ok && domain.Code == v2.ErrorCode_ERROR_CODE_RUN_STATE_CONFLICT &&
+			domain.Action == v2.ActionClass_ACTION_CLASS_REFRESH_SNAPSHOT {
 			return true
 		}
 	}

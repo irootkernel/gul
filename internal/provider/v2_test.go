@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	pb "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v2"
-	"github.com/rootkernel/gul/internal/observation"
+	"github.com/rootkernel/gul/internal/provider/observation"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )

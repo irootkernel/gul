@@ -1,7 +1,7 @@
 import {useEffect, useLayoutEffect, useRef, useState} from "react";
 import {FileNodeKind, type CompareFixedRevisionsResponse, type FileEntry,
-  type GetGitStatusResponse, type ReadPreviewResponse} from "../../api/generated/ts/gul/v1/gul_pb";
-import {defaultPageSize} from "../../api/generated/ts/gul/v1/bounds";
+  type GetGitStatusResponse, type ReadPreviewResponse} from "../../api/generated/ts/gul/v2/gul_pb";
+import {defaultPageSize} from "../../api/generated/ts/gul/v2/bounds";
 import {FileComparison, FileStatus} from "./file-comparison";
 import {FilePreview} from "./file-preview";
 import {fileCopy} from "./i18n/ko";

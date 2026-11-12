@@ -22,8 +22,7 @@ import (
 	publicv1 "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v1"
 	publicv2 "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v2"
 	"github.com/rootkernel/gul/internal/app"
-	"github.com/rootkernel/gul/internal/reconnect/contractprovider"
-	"github.com/rootkernel/gul/internal/recovery"
+	"github.com/rootkernel/gul/internal/provider"
 	"golang.org/x/sys/unix"
 	"google.golang.org/protobuf/proto"
 )
@@ -133,7 +132,7 @@ func (g *Gateway) GetCapabilities(ctx context.Context, request *publicv1.GetCapa
 	}
 	caps, err := call(ctx, c, "RuntimeService.GetCapabilities", request, false, 5*time.Second, c.runtime.GetCapabilities)
 	if err == nil {
-		err = contractprovider.ValidateCapabilities(caps)
+		err = provider.ValidateCapabilitiesV1(caps)
 	}
 	if err != nil {
 		if !callerCanceledRead(ctx, err) {
@@ -155,7 +154,7 @@ func callerCanceledRead(ctx context.Context, err error) bool {
 }
 
 func (g *Gateway) capabilitiesFailed(err error) {
-	if errors.Is(err, recovery.ErrIncompatible) {
+	if errors.Is(err, provider.ErrIncompatible) {
 		g.setFailure(err)
 	}
 	g.mu.Lock()
@@ -220,7 +219,7 @@ func (g *Gateway) setFailure(err error) {
 	g.err = err
 	g.status.ChannelReady = false
 	g.status.Health = "unavailable"
-	if errors.Is(err, ErrIdentity) || errors.Is(err, recovery.ErrIncompatible) {
+	if errors.Is(err, ErrIdentity) || errors.Is(err, provider.ErrIncompatible) {
 		g.status.Health = "incompatible"
 	}
 	if errors.Is(err, ErrReleaseIdentityMissing) {
@@ -499,7 +498,7 @@ func (g *Gateway) monitor(initial error) {
 			continue
 		}
 		g.mu.Lock()
-		incompatible := errors.Is(g.err, recovery.ErrIncompatible)
+		incompatible := errors.Is(g.err, provider.ErrIncompatible)
 		g.mu.Unlock()
 		if !incompatible {
 			g.setFailure(ErrUnavailable)
@@ -538,14 +537,14 @@ func negotiate(ctx context.Context, c *client) (*publicv1.GetCapabilitiesRespons
 		case connect.CodeUnavailable, connect.CodeDeadlineExceeded, connect.CodeCanceled, connect.CodeResourceExhausted:
 			return nil, err
 		default:
-			return nil, errors.Join(recovery.ErrIncompatible, err)
+			return nil, errors.Join(provider.ErrIncompatible, err)
 		}
 	}
 	if err = sanitizeResponse(response.Msg.ProtoReflect()); err == nil {
-		err = contractprovider.ValidateCapabilities(response.Msg)
+		err = provider.ValidateCapabilitiesV1(response.Msg)
 	}
 	if err != nil {
-		return nil, errors.Join(recovery.ErrIncompatible, err)
+		return nil, errors.Join(provider.ErrIncompatible, err)
 	}
 	return response.Msg, nil
 }
@@ -593,7 +592,7 @@ func (g *Gateway) restart(ctx context.Context, start func(context.Context) error
 }
 
 func terminalFailure(err error) bool {
-	return errors.Is(err, recovery.ErrIncompatible) || errors.Is(err, ErrIdentity) || errors.Is(err, ErrSocket) || errors.Is(err, ErrAlreadyRunning)
+	return errors.Is(err, provider.ErrIncompatible) || errors.Is(err, ErrIdentity) || errors.Is(err, ErrSocket) || errors.Is(err, ErrAlreadyRunning)
 }
 
 func waitContext(ctx context.Context, delay time.Duration) error {

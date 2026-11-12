@@ -5,14 +5,13 @@ package gul.v2;
 option go_package = "github.com/rootkernel/gul/api/generated/go/gul/v2;gulv2";
 
 import "google/protobuf/timestamp.proto";
-import "gul/v1/gul.proto";
 
 // The authentication wire messages and host boundary remain unchanged.
 service AuthService {
-  rpc FirstRunSetup(gul.v1.FirstRunSetupRequest) returns (gul.v1.FirstRunSetupResponse);
-  rpc Login(gul.v1.LoginRequest) returns (gul.v1.LoginResponse);
-  rpc Logout(gul.v1.LogoutRequest) returns (gul.v1.LogoutResponse);
-  rpc GetSession(gul.v1.GetSessionRequest) returns (gul.v1.GetSessionResponse);
+  rpc FirstRunSetup(FirstRunSetupRequest) returns (FirstRunSetupResponse);
+  rpc Login(LoginRequest) returns (LoginResponse);
+  rpc Logout(LogoutRequest) returns (LogoutResponse);
+  rpc GetSession(AuthServiceGetSessionRequest) returns (AuthServiceGetSessionResponse);
 }
 
 service SessionService {
@@ -41,6 +40,13 @@ service OperatorService {
 service FileService {
   rpc StageAttachment(StageAttachmentRequest) returns (SaveDraftResponse);
   rpc DiscardAttachment(DiscardAttachmentRequest) returns (SaveDraftResponse);
+  rpc InspectPath(InspectPathRequest) returns (InspectPathResponse);
+  rpc ListDirectory(ListDirectoryRequest) returns (ListDirectoryResponse);
+  rpc ReadPreview(ReadPreviewRequest) returns (ReadPreviewResponse);
+  rpc RefreshFiles(RefreshFilesRequest) returns (RefreshFilesResponse);
+  rpc GetGitStatus(GetGitStatusRequest) returns (GetGitStatusResponse);
+  rpc CompareFixedRevisions(CompareFixedRevisionsRequest) returns (CompareFixedRevisionsResponse);
+  rpc WatchFileChanges(WatchFileChangesRequest) returns (stream FileChange);
 }
 message StageAttachmentRequest {
   string session_id = 1;
@@ -286,7 +292,7 @@ enum RunActionStatus {
 message ListInteractionsRequest { string session_id = 1; }
 message GetOperatorStateRequest { string session_id = 1; }
 message PermissionCard { string title = 1; string reason = 2; repeated string requested_permissions = 3; }
-message McpCard { string title = 1; string server_name = 2; bool policy_only = 3; repeated gul.v1.InteractionQuestionCard questions = 4; }
+message McpCard { string title = 1; string server_name = 2; bool policy_only = 3; repeated InteractionQuestionCard questions = 4; }
 message OperatorCard {
   string interaction_id = 1;
   InteractionKind kind = 2;
@@ -302,9 +308,9 @@ message OperatorCard {
   uint32 maximum_response_bytes = 12;
   google.protobuf.Timestamp expires_at = 13;
   oneof detail {
-    gul.v1.CommandApprovalCard command = 14;
-    gul.v1.FileApprovalCard file = 15;
-    gul.v1.UserInputCard input = 16;
+    CommandApprovalCard command = 14;
+    FileApprovalCard file = 15;
+    UserInputCard input = 16;
     PermissionCard permission = 17;
     McpCard mcp = 18;
   }
@@ -398,7 +404,7 @@ message RunActionResponse {
   RunActionStatus status = 2;
   OperatorAction action = 3;
   string operation_ref = 4;
-  gul.v1.DomainError rejection = 5;
+  DomainError rejection = 5;
 }
 enum SessionMode {
   SESSION_MODE_UNSPECIFIED = 0;
@@ -704,3 +710,305 @@ message FocusRequest {
   bool visible = 3;
 }
 message FocusResponse {}
+
+// These values belong to the authenticated v2 browser boundary. Their field
+// numbers retain the checked shapes while browser-v1 services are removed.
+message FirstRunSetupRequest { bytes password = 1; }
+
+message FirstRunSetupResponse { BrowserSession session = 1; }
+
+message LoginRequest { bytes password = 1; }
+
+message LoginResponse { BrowserSession session = 1; }
+
+message LogoutRequest {}
+
+message LogoutResponse {}
+
+message AuthServiceGetSessionRequest {}
+
+message AuthServiceGetSessionResponse { BrowserSession session = 1; }
+
+message BrowserSession {
+  bool account_configured = 1;
+  bool authenticated = 2;
+  string csrf_token = 3;
+  google.protobuf.Timestamp expires_at = 4;
+}
+
+enum ErrorCode {
+  ERROR_CODE_UNSPECIFIED = 0;
+  ERROR_CODE_TRANSPORT_UNAVAILABLE = 1;
+  ERROR_CODE_DEADLINE_EXCEEDED = 2;
+  ERROR_CODE_PROTOCOL_INCOMPATIBLE = 3;
+  ERROR_CODE_CONTROLLER_MISMATCH = 4;
+  ERROR_CODE_CONTROLLER_CARRIER_INVALID = 5;
+  ERROR_CODE_WRITE_CONTINUATION_CONTROLLER_INVALID = 6;
+  ERROR_CODE_WRITER_CONFLICT = 7;
+  ERROR_CODE_THREADLESS_REQUIRES_WRITE_TURN = 8;
+  ERROR_CODE_INTERACTION_STALE = 9;
+  ERROR_CODE_INTERACTION_ALREADY_RESOLVED = 10;
+  ERROR_CODE_RECOVERY_REQUIRED = 11;
+  ERROR_CODE_OUTCOME_UNKNOWN = 12;
+  ERROR_CODE_SLOW_CONSUMER = 13;
+  ERROR_CODE_ARTIFACT_UNAVAILABLE = 14;
+  ERROR_CODE_UNSUPPORTED_PATH_ENCODING = 15;
+  ERROR_CODE_RUN_STATE_CONFLICT = 16;
+  ERROR_CODE_RPC_SERVER_ALREADY_RUNNING = 17;
+  ERROR_CODE_OPERATOR_ACTION_REQUIRED = 18;
+  ERROR_CODE_INVALID_PAGE_TOKEN = 19;
+  ERROR_CODE_PAGE_TOKEN_EXPIRED = 20;
+  ERROR_CODE_INVALID_REQUEST = 21;
+  ERROR_CODE_UNAUTHORIZED = 22;
+  ERROR_CODE_SOURCE_UNAVAILABLE = 23;
+  ERROR_CODE_LIMIT_EXCEEDED = 24;
+  ERROR_CODE_PROVIDER_BLOCKED = 25;
+  ERROR_CODE_RUNTIME_PATH_UNAVAILABLE = 26;
+  ERROR_CODE_WORKSPACE_SELECTION_UNAVAILABLE = 27;
+  ERROR_CODE_WORKSPACE_NOT_PROVISIONED = 28;
+  ERROR_CODE_PROFILE_MISSING = 29;
+  ERROR_CODE_PROFILE_SERVER_UNAVAILABLE = 30;
+  ERROR_CODE_WORKSPACE_IDENTITY_MISMATCH = 31;
+  ERROR_CODE_PERSISTENCE_UNAVAILABLE = 32;
+}
+
+enum ActionClass {
+  ACTION_CLASS_UNSPECIFIED = 0;
+  ACTION_CLASS_ABORT = 1;
+  ACTION_CLASS_FIX_REQUEST = 2;
+  ACTION_CLASS_REFRESH_CAPABILITIES = 3;
+  ACTION_CLASS_REFRESH_SNAPSHOT = 4;
+  ACTION_CLASS_VERIFY_CONTROLLER = 5;
+  ACTION_CLASS_USE_COMPATIBLE_CONTROLLER = 6;
+  ACTION_CLASS_USE_NEW_SAME_PRINCIPAL_CONTROLLER = 7;
+  ACTION_CLASS_USE_SUPPORTED_PROFILE = 8;
+  ACTION_CLASS_USE_TERMINAL_SOURCE = 9;
+  ACTION_CLASS_SUBMIT_WRITE_TURN = 10;
+  ACTION_CLASS_WAIT = 11;
+  ACTION_CLASS_RETRY_EXACT_IDEMPOTENCY_KEY = 12;
+  ACTION_CLASS_REFETCH_INTERACTION = 13;
+  ACTION_CLASS_RECONCILE_RUN = 14;
+  ACTION_CLASS_RECOVER_RUN = 15;
+  ACTION_CLASS_RECONNECT_FROM_COMMITTED_CURSOR = 16;
+  ACTION_CLASS_RESTART_GATEWAY = 17;
+  ACTION_CLASS_OPERATOR_REPAIR = 18;
+  ACTION_CLASS_FIX_SOCKET_PATH = 19;
+}
+
+message DomainError {
+  ErrorCode code = 1;
+  ActionClass action = 2;
+}
+
+message CommandApprovalCard {
+  string title = 1;
+  string message = 2;
+  string reason = 3;
+  repeated string command = 4;
+  string relative_working_directory = 5;
+}
+
+message FileChangeCard {
+  string relative_path = 1;
+  string kind = 2;
+  string unified_diff = 3;
+  string relative_move_path = 4;
+}
+
+message FileApprovalCard {
+  string title = 1;
+  string message = 2;
+  string reason = 3;
+  repeated FileChangeCard changes = 4;
+  string verified_diff = 5;
+}
+
+message InteractionChoice { string label = 1; string description = 2; }
+
+message InteractionQuestionCard {
+  string question_id = 1;
+  string header = 2;
+  string question = 3;
+  bool allows_other = 4;
+  bool is_secret = 5;
+  repeated InteractionChoice choices = 6;
+}
+
+message UserInputCard { bool is_blocking = 1; repeated InteractionQuestionCard questions = 2; }
+
+message InspectPathRequest {
+  string workspace_id = 1;
+  string relative_path = 2;
+}
+
+enum FileNodeKind {
+  FILE_NODE_KIND_UNSPECIFIED = 0;
+  FILE_NODE_KIND_DIRECTORY = 1;
+  FILE_NODE_KIND_REGULAR_FILE = 2;
+}
+
+message InspectPathResponse {
+  FileNodeKind kind = 1;
+  uint64 byte_length = 2;
+}
+
+message ListDirectoryRequest {
+  string workspace_id = 1;
+  string relative_path = 2;
+  uint32 page_size = 3;
+  string page_token = 4;
+}
+
+message FileEntry {
+  string name = 1;
+  FileNodeKind kind = 2;
+  uint64 byte_length = 3;
+  bool provider_managed_denied = 4;
+}
+
+message ListDirectoryResponse {
+  repeated FileEntry entries = 1;
+  string next_page_token = 2;
+}
+
+message ReadPreviewRequest {
+  string workspace_id = 1;
+  string relative_path = 2;
+}
+
+enum FilePreviewKind {
+  FILE_PREVIEW_KIND_UNSPECIFIED = 0;
+  FILE_PREVIEW_KIND_TEXT = 1;
+  FILE_PREVIEW_KIND_MARKDOWN = 2;
+  FILE_PREVIEW_KIND_RASTER = 3;
+  FILE_PREVIEW_KIND_SVG_SOURCE = 4;
+  FILE_PREVIEW_KIND_UNSUPPORTED = 5;
+}
+
+message MarkdownImage {
+  string reference = 1;
+  string mime_type = 2;
+  bytes data = 3;
+}
+
+message ReadPreviewResponse {
+  FilePreviewKind kind = 1;
+  string text = 2;
+  bytes image = 3;
+  string mime_type = 4;
+  string language = 5;
+  bool truncated = 6;
+  repeated MarkdownImage markdown_images = 7;
+}
+
+message RefreshFilesRequest { string workspace_id = 1; }
+
+message RefreshFilesResponse { uint64 revision = 1; }
+
+enum FileGitState {
+  FILE_GIT_STATE_UNSPECIFIED = 0;
+  FILE_GIT_STATE_AVAILABLE = 1;
+  FILE_GIT_STATE_NOT_REPOSITORY = 2;
+  FILE_GIT_STATE_UNBORN_HEAD = 3;
+  FILE_GIT_STATE_UNAVAILABLE = 4;
+  FILE_GIT_STATE_LIMIT_EXCEEDED = 5;
+}
+
+enum FileChangeKind {
+  FILE_CHANGE_KIND_UNSPECIFIED = 0;
+  FILE_CHANGE_KIND_CLEAN = 1;
+  FILE_CHANGE_KIND_MODIFIED = 2;
+  FILE_CHANGE_KIND_ADDED = 3;
+  FILE_CHANGE_KIND_UNTRACKED = 4;
+  FILE_CHANGE_KIND_DELETED = 5;
+  FILE_CHANGE_KIND_RENAMED = 6;
+  FILE_CHANGE_KIND_CONFLICTED = 7;
+  FILE_CHANGE_KIND_MIXED = 8;
+}
+
+message GetGitStatusRequest {
+  string workspace_id = 1;
+  string relative_path = 2;
+}
+
+message GetGitStatusResponse {
+  FileGitState state = 1;
+  FileChangeKind direct = 2;
+  FileChangeKind aggregate = 3;
+  bool staged = 4;
+  bool unstaged = 5;
+}
+
+message CompareFixedRevisionsRequest {
+  string workspace_id = 1;
+  string relative_path = 2;
+}
+
+message CompareFixedRevisionsResponse {
+  FileGitState state = 1;
+  FileChangeKind change = 2;
+  ReadPreviewResponse head = 3;
+  ReadPreviewResponse working = 4;
+  bool head_missing = 5;
+  bool working_missing = 6;
+  string previous_relative_path = 7;
+}
+
+message WatchFileChangesRequest { string workspace_id = 1; }
+
+message FileChange {
+  uint64 revision = 1;
+  string relative_path = 2;
+}
+
+message GetSummaryRequest {}
+
+message GetSummaryResponse {
+  bool provider_ready = 1;
+  // Successful responses are persistence-gated. Outages fail closed with an
+  // error instead of returning false here.
+  bool persistence_ready = 2;
+  // Safe host facts; no socket, carrier, executable or payload identities.
+  string provider_health = 3;
+  uint32 provider_restarts_remaining = 4;
+  string provider_version = 5;
+  uint32 provider_protocol = 6;
+  bool provider_channel_ready = 7;
+  ProviderCapabilities provider_capabilities = 8;
+  bool provider_socket_cleanup_unsafe = 9;
+  string gul_version = 10;
+  string toolchain_version = 11;
+  uint32 database_version = 12;
+  string tailscale_version = 13;
+  DiagnosticHealth compatibility = 14;
+  DiagnosticHealth reachability = 15;
+  DiagnosticHealth checkpoint_state = 16;
+  DiagnosticHealth controller_binding_health = 17;
+  repeated string safe_errors = 18;
+  DiagnosticHealth certificate_health = 19;
+  DiagnosticHealth serve_health = 20;
+}
+
+message ProviderCapabilities {
+  bool persistent_runs = 1;
+  bool event_replay = 2;
+  bool controller_binding = 3;
+  bool artifact_retrieval = 4;
+  bool reader_writer_access = 5;
+  bool dedicated_writer_support = 6;
+  bool durable_writer_authority = 7;
+  bool first_write_via_submit_turn = 8;
+}
+
+enum DiagnosticHealth {
+  DIAGNOSTIC_HEALTH_UNSPECIFIED = 0;
+  DIAGNOSTIC_HEALTH_READY = 1;
+  DIAGNOSTIC_HEALTH_UNAVAILABLE = 2;
+  DIAGNOSTIC_HEALTH_BLOCKED = 3;
+  DIAGNOSTIC_HEALTH_INCOMPATIBLE = 4;
+  DIAGNOSTIC_HEALTH_STORED = 5;
+  DIAGNOSTIC_HEALTH_NOT_PRESENT = 6;
+}
+service DiagnosticsService {
+  rpc GetSummary(GetSummaryRequest) returns (GetSummaryResponse);
+}

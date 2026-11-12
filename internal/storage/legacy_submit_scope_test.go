@@ -6,10 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rootkernel/gul/internal/action"
-
 	"github.com/rootkernel/gul/internal/engine"
-	"github.com/rootkernel/gul/internal/sessionclose"
 )
 
 func TestMigratedLegacySubmitFencesOnlyItsSession(t *testing.T) {
@@ -65,14 +62,10 @@ FROM primary_session_bindings WHERE subject_id='owner' AND session_id='session'`
 			if tc.allowed && err != nil || !tc.allowed && !errors.Is(err, engine.ErrAttemptLocked) {
 				t.Fatalf("interaction admission = %v, allowed %v", err, tc.allowed)
 			}
-			local, err := s.Actions("dolgorae").LocalState(t.Context(), b)
-			if err != nil || (local.Operation == action.NoOperation) != tc.allowed {
-				t.Fatalf("action admission = %+v/%v, allowed %v", local, err, tc.allowed)
-			}
 			_, dispatch, err := s.Attempts().BeginMutation(t.Context(), MutationAttempt{OperationAttempt: OperationAttempt{
-				OperationID: "new-writer", SubjectID: "owner", Kind: "AcquireWriter", RequestSHA256: strings.Repeat("b", 64),
+				OperationID: "new-writer", SubjectID: "owner", Kind: "ReleaseWriter", RequestSHA256: strings.Repeat("b", 64),
 				State: "pending", CreatedAt: time.Now(), ControllerReferences: []ControllerReference{{Role: "source", BindingID: b.Binding.ControllerBindingID, ExpectedControllerID: b.Carrier.ControllerID}},
-			}, TargetRef: b.Binding.RunID, DeadlineAt: time.Now().Add(time.Minute), ReconciliationRoute: "run_writer", WriterRevisionBefore: 1})
+			}, TargetRef: b.Binding.RunID, DeadlineAt: time.Now().Add(time.Minute), ReconciliationRoute: "v2_run_writer", WriterRevisionBefore: 1, WriterRunRevisionBefore: 1})
 			if tc.allowed && (err != nil || !dispatch) || !tc.allowed && !errors.Is(err, ErrMutationConflict) {
 				t.Fatalf("writer admission = %v/%v, allowed %v", dispatch, err, tc.allowed)
 			}
@@ -81,8 +74,8 @@ FROM primary_session_bindings WHERE subject_id='owner' AND session_id='session'`
 					t.Fatal(err)
 				}
 			}
-			_, dispatched, err := s.SessionClose().Begin(t.Context(), b, closeAttempt("new-close", sessionclose.Close))
-			if tc.allowed && (err != nil || !dispatched) || !tc.allowed && !errors.Is(err, sessionclose.ErrConflict) {
+			_, dispatched, err := s.SessionClose().Begin(t.Context(), b, closeAttempt("new-close", engine.CloseRunKind))
+			if tc.allowed && (err != nil || !dispatched) || !tc.allowed && !errors.Is(err, engine.ErrCloseConflict) {
 				t.Fatalf("close admission = %v/%v, allowed %v", dispatched, err, tc.allowed)
 			}
 			var state, refs string

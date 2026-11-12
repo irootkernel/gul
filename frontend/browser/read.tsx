@@ -9,6 +9,7 @@ import {operatorFixture} from "./operator-fixture";
 import {resultFixture} from "./result-fixture";
 import {DraftAttachmentSchema, type DraftAttachment} from "../../api/generated/ts/gul/v2/gul_pb";
 import type {ReadClients} from "../src/read-clients";
+import {GetSummaryResponseSchema, DiagnosticHealth} from "../../api/generated/ts/gul/v2/gul_pb";
 import {comparisonControl, fileCalls, readFilesFixture} from "./read-files-fixture";
 Object.assign(window, {fixtureFiles: fileCalls, fixtureComparison: comparisonControl});
 
@@ -118,6 +119,7 @@ window.addEventListener("fixture-t10-unverified", () => {session.freshness = "po
 const pushFixture = createPushFixture();
 Object.assign(window, {fixturePush: pushFixture.state});
 const clients: ReadClients = {
+  diagnostics: {async getSummary() {return create(GetSummaryResponseSchema, {gulVersion: "unknown", toolchainVersion: "go1.27.1", databaseVersion: 20, tailscaleVersion: "unknown", providerVersion: "0.1.4", providerProtocol: 2, providerHealth: "ready", providerReady: true, persistenceReady: true, providerChannelReady: true, compatibility: DiagnosticHealth.READY, reachability: DiagnosticHealth.READY, checkpointState: DiagnosticHealth.STORED, controllerBindingHealth: DiagnosticHealth.STORED, certificateHealth: DiagnosticHealth.READY, serveHealth: DiagnosticHealth.NOT_PRESENT});}},
   push: pushFixture.push,
   settings: settingsFixture.settings,
   workspaces: settingsFixture.workspaces,

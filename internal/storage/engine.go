@@ -12,20 +12,20 @@ import (
 	"time"
 	"unicode/utf8"
 
+	bindingmodel "github.com/rootkernel/gul/internal/controller/model"
 	"github.com/rootkernel/gul/internal/engine"
-	"github.com/rootkernel/gul/internal/observation"
-	"github.com/rootkernel/gul/internal/presentation"
 	"github.com/rootkernel/gul/internal/provider"
-	"github.com/rootkernel/gul/internal/session"
+	typedobservation "github.com/rootkernel/gul/internal/provider/observation"
+	"github.com/rootkernel/gul/internal/workspace"
 )
 
 type EngineRepository struct{ store *Store }
 
 func (s *Store) Engine() EngineRepository { return EngineRepository{s} }
-func (r EngineRepository) Bindings(ctx context.Context) ([]session.Binding, error) {
+func (r EngineRepository) Bindings(ctx context.Context) ([]bindingmodel.Binding, error) {
 	return r.store.Presentation().BoundSessions(ctx)
 }
-func (r EngineRepository) Binding(ctx context.Context, subject, id string) (session.Binding, error) {
+func (r EngineRepository) Binding(ctx context.Context, subject, id string) (bindingmodel.Binding, error) {
 	return r.store.Presentation().Binding(ctx, subject, id)
 }
 func (r EngineRepository) List(ctx context.Context, subject string) ([]engine.Summary, error) {
@@ -114,7 +114,7 @@ func (r EngineRepository) Get(ctx context.Context, subject, id string) (result e
 }
 
 func (r EngineRepository) Commit(ctx context.Context, subject, id string, b engine.Batch) error {
-	if len(b.TimelineCursor) > 2048 || !utf8.ValidString(b.TimelineCursor) || (!b.HistoryOnly && (!b.PreserveEventCursor && !observation.Cursor(b.EventCursor).Valid() || b.Snapshot.At.IsZero())) {
+	if len(b.TimelineCursor) > 2048 || !utf8.ValidString(b.TimelineCursor) || (!b.HistoryOnly && (!b.PreserveEventCursor && !typedobservation.Cursor(b.EventCursor).Valid() || b.Snapshot.At.IsZero())) {
 		return engine.ErrInvalid
 	}
 	tx, err := r.store.writer.Conn(ctx)
@@ -168,7 +168,7 @@ func (r EngineRepository) Commit(ctx context.Context, subject, id string, b engi
 		}
 	}
 	for _, i := range b.Items {
-		if !observation.Cursor(i.Cursor).Valid() || !utf8.ValidString(i.Text) || len(i.Text) > provider.MaximumInline || i.At.IsZero() || (i.Kind != "user" && i.Kind != "assistant") {
+		if !typedobservation.Cursor(i.Cursor).Valid() || !utf8.ValidString(i.Text) || len(i.Text) > provider.MaximumInline || i.At.IsZero() || (i.Kind != "user" && i.Kind != "assistant") {
 			return engine.ErrInvalid
 		}
 		var artifact any
@@ -200,9 +200,6 @@ func (r EngineRepository) Commit(ctx context.Context, subject, id string, b engi
 			return err
 		}
 		if _, err = tx.ExecContext(ctx, `INSERT INTO session_foundation(subject_id,session_id,history_status,timeline_head) VALUES (?,?,?,?) ON CONFLICT(subject_id,session_id) DO UPDATE SET history_status=CASE WHEN excluded.history_status='ready' AND EXISTS(SELECT 1 FROM engine_snapshots e WHERE e.subject_id=? AND e.session_id=? AND e.closed_at IS NOT NULL) THEN 'pending' ELSE excluded.history_status END,timeline_head=excluded.timeline_head`, subject, id, b.HistoryStatus, b.TimelineHead, subject, id); err != nil {
-			return err
-		}
-		if _, err = allocateNotification(ctx, tx, subject, id, "engine", time.Now().UTC()); err != nil {
 			return err
 		}
 		_, err = tx.ExecContext(ctx, "COMMIT")
@@ -249,9 +246,6 @@ func (r EngineRepository) Commit(ctx context.Context, subject, id string, b engi
 	if _, err = tx.ExecContext(ctx, `DELETE FROM activity_events WHERE subject_id=? AND session_id=? AND turn_id NOT IN (SELECT turn_id FROM activity_events WHERE subject_id=? AND session_id=? GROUP BY turn_id ORDER BY MAX(occurred_at) DESC LIMIT 30)`, subject, id, subject, id); err != nil {
 		return err
 	}
-	if _, err = allocateNotification(ctx, tx, subject, id, "engine", b.Snapshot.At); err != nil {
-		return err
-	}
 	_, err = tx.ExecContext(ctx, "COMMIT")
 	if err == nil {
 		r.store.nativeM2D4ObserveCommit(subject, id, b)
@@ -259,7 +253,7 @@ func (r EngineRepository) Commit(ctx context.Context, subject, id string, b engi
 	return err
 }
 func (r EngineRepository) Conversation(ctx context.Context, subject, id, before, after string, limit int) (engine.Page, error) {
-	if limit < 1 || limit > 100 || before != "" && !observation.Cursor(before).Valid() || after != "" && !observation.Cursor(after).Valid() || before != "" && after != "" {
+	if limit < 1 || limit > 100 || before != "" && !typedobservation.Cursor(before).Valid() || after != "" && !typedobservation.Cursor(after).Valid() || before != "" && after != "" {
 		return engine.Page{}, engine.ErrInvalid
 	}
 	if _, err := r.Binding(ctx, subject, id); err != nil {
@@ -526,7 +520,7 @@ func (r EngineRepository) UpdateSession(ctx context.Context, subject, id string,
 	}
 	var cleanedName string
 	if patch.Name != nil {
-		if !presentation.ValidName(*patch.Name) {
+		if !workspace.ValidName(*patch.Name) {
 			return engine.Summary{}, engine.ErrInvalid
 		}
 		cleanedName = *patch.Name
@@ -576,9 +570,6 @@ func (r EngineRepository) UpdateSession(ctx context.Context, subject, id string,
 				return engine.Summary{}, err
 			}
 		}
-	}
-	if _, err = allocateNotification(ctx, tx, subject, id, "engine", time.Now().UTC()); err != nil {
-		return engine.Summary{}, err
 	}
 	if _, err = tx.ExecContext(ctx, "COMMIT"); err != nil {
 		return engine.Summary{}, err

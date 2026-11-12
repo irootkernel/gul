@@ -18,7 +18,6 @@ import (
 	"github.com/rootkernel/gul/api/generated/go/gul/v2/gulv2connect"
 	"github.com/rootkernel/gul/internal/app"
 	"github.com/rootkernel/gul/internal/config"
-	"github.com/rootkernel/gul/internal/presentation"
 	"github.com/rootkernel/gul/internal/settings"
 	"github.com/rootkernel/gul/internal/workspace"
 )
@@ -87,7 +86,7 @@ func TestSettingsRealRoutesNativeAuthorityRemoteRedactionAndCAS(t *testing.T) {
 		}
 		adoptions++
 		return nil
-	}}, Workspace: &WorkspaceHandler{Core: core, Workspaces: ws, Presentation: presentation.NewService(f.store.Presentation())}})
+	}}, Workspace: &WorkspaceHandler{Core: core, Workspaces: ws, Metadata: workspace.NewMetadata(f.store.Presentation())}})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,5 +1,21 @@
 import {ConversationKind, DeltaKind, Health, SessionMode, SessionState, type SessionSummary} from "../../../api/generated/ts/gul/v2/gul_pb";
 
+export type DiagnosticHealthToken = "unknown" | "ready" | "unavailable" | "blocked" | "incompatible" | "stored" | "not_present";
+export const diagnosticHealthCopy = {
+  unknown: "확인되지 않음", ready: "정상", unavailable: "연결할 수 없음",
+  blocked: "확인 필요", incompatible: "호환되지 않음", stored: "기록 있음", not_present: "기록 없음",
+} satisfies Record<DiagnosticHealthToken, string>;
+export const diagnosticCapabilityCopy = {
+  persistentRuns: "세션 보존", eventReplay: "이벤트 이어받기", controllerBinding: "제어 권한 연결",
+  artifactRetrieval: "산출물 조회", readerWriterAccess: "읽기·쓰기 권한", dedicatedWriterSupport: "전용 쓰기 담당",
+  durableWriterAuthority: "쓰기 권한 보존", firstWriteViaSubmitTurn: "첫 지시로 작업 시작",
+};
+export const diagnosticErrorCopy: Record<string, string> = {
+  PROVIDER_UNAVAILABLE: "실행 환경에 연결할 수 없습니다", PROVIDER_INCOMPATIBLE: "실행 환경 버전이 호환되지 않습니다",
+  SOCKET_CLEANUP_BLOCKED: "연결 정리를 확인해 주세요", CONTROLLER_BINDING_UNVERIFIED: "제어 권한 연결을 확인해 주세요",
+};
+export function diagnosticVersionCopy(value: string | number) {return value === "unknown" ? "확인되지 않음" : value;}
+
 export const modeCopy = {
   [SessionMode.UNSPECIFIED]: "모드 확인 필요",
   [SessionMode.ASK_ON_FIRST_SEND]: "첫 메시지에서 선택",

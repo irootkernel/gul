@@ -16,6 +16,7 @@ import (
 // ServeEvidence binds a complete Serve snapshot to the node addresses observed
 // in the same read-only probe. Tests supply explicit fixtures.
 type ServeEvidence struct {
+	Version       string
 	Status        []byte
 	Complete      bool
 	NodeAddresses []netip.Addr
@@ -39,6 +40,7 @@ type remoteGate struct {
 	port      uint16
 	inspector ServeInspector
 	lastGood  time.Time
+	version   string
 	err       error
 }
 
@@ -69,11 +71,13 @@ func (g *remoteGate) verify(ctx context.Context) error {
 	g.refreshMu.Lock()
 	defer g.refreshMu.Unlock()
 	var err error
+	var version string
 	if g.inspector == nil {
 		err = errUnsafeServe
 	} else {
 		var evidence ServeEvidence
 		evidence, err = g.inspector.Inspect(ctx)
+		version = evidence.Version
 		if err == nil && len(evidence.NodeAddresses) == 0 {
 			err = errors.Join(errUnsafeServe, errors.New("Tailscale node addresses are missing"))
 		}
@@ -88,8 +92,10 @@ func (g *remoteGate) verify(ctx context.Context) error {
 	g.err = err
 	if err == nil {
 		g.lastGood = time.Now()
+		g.version = version
 	} else if errors.Is(err, errUnsafeServe) {
 		g.lastGood = time.Time{}
+		g.version = ""
 	}
 	return err
 }

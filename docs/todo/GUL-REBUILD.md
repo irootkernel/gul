@@ -8,7 +8,7 @@
 | Alignment | Approved by Master on 2026-10-10 for Dolgorae v0.1.4 / Gul v0.1.0; E15 execution resumed on 2026-10-12 under the approved contract/foundation plan |
 | Planning corrections | Approved by Master on 2026-10-10; draft-version ownership, foreground allocation, rendezvous order, append-only migrations, local query cost and final real-account acceptance are Required State |
 | Contract | E17-T1 selects corrected H1 at 0927cbf87b0a3ba37c8509016c99f14c3f9f3c29; original H1/H2 and Gate A remain historical. TASK-092 Gate A delta and the matching fixed H3 are confirmed; Section 0.3 binds the selected inputs. Actual Gul runtime qualification remains pending |
-| Active task | E16-T12 In Progress; E15 and E17 remain Completed. E16 is In Progress, T1..T11 are Completed, and T13..T16 remain Planned. Section 0.3 owns received-H3 execution; the implementation memo retains T5's bounded recovery composition and T6's actual native/browser rehearsal with original failures |
+| Active task | E16-T13 In Progress; E15 and E17 remain Completed. E16 is In Progress, T1..T12 are Completed, and T14..T16 remain Planned. Section 0.3 owns received-H3 execution; the implementation memo retains T5's bounded recovery composition and T6's actual native/browser rehearsal with original failures |
 
 At diagnosis, every first-release Epic except E9 was marked Completed. Master
 then approved moving E9 qualification into E15; E9 is now Retired. Hands-on
@@ -425,7 +425,7 @@ completed, including their separate fixture cleanup. The independent T4 member
 assessments and locally verified document/integrity corrections support CO's
 delegated acceptance. E16-T4 is Completed. T5 subsequently completed its early
 packaging and bounded recovery rehearsal; its separate evidence is in the
-implementation memo. E16-T1..T11 are Completed; E16-T12 is In Progress.
+implementation memo. E16-T1..T12 are Completed; E16-T13 is In Progress.
 
 #### Configuration and evidence applicability
 
@@ -758,7 +758,7 @@ scope. Independent results, technical-review dispositions and CO product review
 support delegated T3 acceptance. Migrations 1..16 and frozen public-v1 remain
 unchanged. E16-T3 is Completed. The corrected H3 has completed the focused
 functional qualification. E16-T4 and E16-T5 are Completed under their separate
-member acceptances. E16-T1..T11 are Completed; E16-T12 is In Progress and E16-T13..T16 remain Planned.
+member acceptances. E16-T1..T12 are Completed; E16-T13 is In Progress and E16-T14..T16 remain Planned.
 E16 remains In Progress. Native/account/device/final-pair/H4 boundaries remain.
 
 #### Next-session request (historical preparation)
@@ -1723,8 +1723,8 @@ Each milestone ends with a demonstration to Master on a device.
 
 The [canonical roadmap](../roadmap.md#e15-adopt-the-contract-and-correct-the-rebuild-foundation)
 owns lifecycle and dependencies. E15 and its retained T1..T4 and T21 are
-Completed; E16-T1..T11 are Completed, E16-T12 is In Progress,
-and E16-T13..T16 remain Planned. Original E15-T5..T20
+Completed; E16-T1..T12 are Completed, E16-T13 is In Progress,
+and E16-T14..T16 remain Planned. Original E15-T5..T20
 rows stay Historical/Retired with unchanged registry presence. The scope mapping below
 retains their previous allocations. Post-release labels refer to v0.1.3 and do
 not require v0.1.4 publication before candidate qualification.
@@ -1979,7 +1979,7 @@ upgrade/offline restore composition, the retained aggregate failure and its
 applicability limits. CO accepted the exact T5 member composition under Master's
 delegation after TE, two independent TOs and EE assessments. T6 also completed
 the same-instance native/browser rehearsal under delegated member acceptance;
-T7..T11 are Completed; T12 is In Progress. Original failed attempts and all qualification limits remain.
+T7..T12 are Completed; T13 is In Progress. Original failed attempts and all qualification limits remain.
 
 - [x] M3.1 Add `scripts/package-app.sh` and `make app`. The local app bundle,
   release-tag selection and source/file manifest are verified; installation and
@@ -2125,17 +2125,33 @@ Exit criteria:
 
 ### M7: Operations, cleanup and final qualification
 
-- [ ] M7.1 Log rotation and a redacted diagnostics copy. Certificate rotation
+- [x] M7.1 Log rotation and a redacted diagnostics copy. Certificate rotation
   keeps sessions alive.
-- [ ] M7.2 Serve readiness on Master's node, coexisting with another project's
+- [x] M7.2 Serve readiness on Master's node, coexisting with another project's
   Funnel. The misroute and socket-target fixtures still block.
-- [ ] M7.3 Assign and rehearse the final destructive migration after all
+- [x] M7.3 Assign and rehearse the final destructive migration after all
   feature-owned additive migrations. Preserve migration 13 and every applied
   migration's statements/digests. Verify isolated upgrades from v12 and v13,
   backups, accepted identities, unresolved attempts and carrier invariants.
   Preserve supported accepted provider-v1 records/compatibility. Delete
   `gul.v1` and the replaced packages, and replace
   `scripts/test-foundation-boundaries.mjs` with `internal/archtest`.
+E16-T12 member acceptance covers M7.1..M7.3 at the approved source/fixture scope.
+Master-node Serve changes and external readiness remain unexecuted; the checked
+readiness refusals preserve that boundary under the current directive.
+Operations use the existing protected logger,
+bounded v2 diagnostic view/copy, cached Serve facts and startup leaf renewal.
+Migration 20 removes the eleven retired global tables after immutable migrations
+1..19. The browser-v1 contract and fifteen replaced service packages are removed;
+accepted legacy data retains v2 reads/result/recovery/close with no modern write
+authority. The C3 serial gate passed; later corrections have focused checks and
+record-integrity verification. The v2 and Push UI campaigns passed after correction;
+other unchanged UI campaigns retain their original applicability. Original failures
+and the distinction from a fresh complete final gate remain recorded. The original
+TE, two independent TOs and EE assessments, finite original-owner corrections,
+complete selected technical reports and current checks compose CO's delegated
+member acceptance. T13..T16 and whole-Epic acceptance remain separate.
+
 - [ ] M7.4 Prepare the consolidated documentation and tooling (E16-T13;
   Section 5.4). Keep the current lifecycle authorities and this dossier through
   final audit/closeout, then promote the prepared set and retained records.

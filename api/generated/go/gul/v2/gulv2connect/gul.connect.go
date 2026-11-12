@@ -8,7 +8,6 @@ import (
 	connect "connectrpc.com/connect"
 	context "context"
 	errors "errors"
-	v1 "github.com/rootkernel/gul/api/generated/go/gul/v1"
 	v2 "github.com/rootkernel/gul/api/generated/go/gul/v2"
 	http "net/http"
 	strings "strings"
@@ -40,6 +39,8 @@ const (
 	SettingsServiceName = "gul.v2.SettingsService"
 	// WorkspaceServiceName is the fully-qualified name of the WorkspaceService service.
 	WorkspaceServiceName = "gul.v2.WorkspaceService"
+	// DiagnosticsServiceName is the fully-qualified name of the DiagnosticsService service.
+	DiagnosticsServiceName = "gul.v2.DiagnosticsService"
 )
 
 // These constants are the fully-qualified names of the RPCs defined in this package. They're
@@ -119,6 +120,25 @@ const (
 	// FileServiceDiscardAttachmentProcedure is the fully-qualified name of the FileService's
 	// DiscardAttachment RPC.
 	FileServiceDiscardAttachmentProcedure = "/gul.v2.FileService/DiscardAttachment"
+	// FileServiceInspectPathProcedure is the fully-qualified name of the FileService's InspectPath RPC.
+	FileServiceInspectPathProcedure = "/gul.v2.FileService/InspectPath"
+	// FileServiceListDirectoryProcedure is the fully-qualified name of the FileService's ListDirectory
+	// RPC.
+	FileServiceListDirectoryProcedure = "/gul.v2.FileService/ListDirectory"
+	// FileServiceReadPreviewProcedure is the fully-qualified name of the FileService's ReadPreview RPC.
+	FileServiceReadPreviewProcedure = "/gul.v2.FileService/ReadPreview"
+	// FileServiceRefreshFilesProcedure is the fully-qualified name of the FileService's RefreshFiles
+	// RPC.
+	FileServiceRefreshFilesProcedure = "/gul.v2.FileService/RefreshFiles"
+	// FileServiceGetGitStatusProcedure is the fully-qualified name of the FileService's GetGitStatus
+	// RPC.
+	FileServiceGetGitStatusProcedure = "/gul.v2.FileService/GetGitStatus"
+	// FileServiceCompareFixedRevisionsProcedure is the fully-qualified name of the FileService's
+	// CompareFixedRevisions RPC.
+	FileServiceCompareFixedRevisionsProcedure = "/gul.v2.FileService/CompareFixedRevisions"
+	// FileServiceWatchFileChangesProcedure is the fully-qualified name of the FileService's
+	// WatchFileChanges RPC.
+	FileServiceWatchFileChangesProcedure = "/gul.v2.FileService/WatchFileChanges"
 	// ConversationServiceListConversationProcedure is the fully-qualified name of the
 	// ConversationService's ListConversation RPC.
 	ConversationServiceListConversationProcedure = "/gul.v2.ConversationService/ListConversation"
@@ -191,14 +211,17 @@ const (
 	WorkspaceServiceUpdateProcedure = "/gul.v2.WorkspaceService/Update"
 	// WorkspaceServiceRemoveProcedure is the fully-qualified name of the WorkspaceService's Remove RPC.
 	WorkspaceServiceRemoveProcedure = "/gul.v2.WorkspaceService/Remove"
+	// DiagnosticsServiceGetSummaryProcedure is the fully-qualified name of the DiagnosticsService's
+	// GetSummary RPC.
+	DiagnosticsServiceGetSummaryProcedure = "/gul.v2.DiagnosticsService/GetSummary"
 )
 
 // AuthServiceClient is a client for the gul.v2.AuthService service.
 type AuthServiceClient interface {
-	FirstRunSetup(context.Context, *connect.Request[v1.FirstRunSetupRequest]) (*connect.Response[v1.FirstRunSetupResponse], error)
-	Login(context.Context, *connect.Request[v1.LoginRequest]) (*connect.Response[v1.LoginResponse], error)
-	Logout(context.Context, *connect.Request[v1.LogoutRequest]) (*connect.Response[v1.LogoutResponse], error)
-	GetSession(context.Context, *connect.Request[v1.GetSessionRequest]) (*connect.Response[v1.GetSessionResponse], error)
+	FirstRunSetup(context.Context, *connect.Request[v2.FirstRunSetupRequest]) (*connect.Response[v2.FirstRunSetupResponse], error)
+	Login(context.Context, *connect.Request[v2.LoginRequest]) (*connect.Response[v2.LoginResponse], error)
+	Logout(context.Context, *connect.Request[v2.LogoutRequest]) (*connect.Response[v2.LogoutResponse], error)
+	GetSession(context.Context, *connect.Request[v2.AuthServiceGetSessionRequest]) (*connect.Response[v2.AuthServiceGetSessionResponse], error)
 }
 
 // NewAuthServiceClient constructs a client for the gul.v2.AuthService service. By default, it uses
@@ -212,25 +235,25 @@ func NewAuthServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 	baseURL = strings.TrimRight(baseURL, "/")
 	authServiceMethods := v2.File_gul_v2_gul_proto.Services().ByName("AuthService").Methods()
 	return &authServiceClient{
-		firstRunSetup: connect.NewClient[v1.FirstRunSetupRequest, v1.FirstRunSetupResponse](
+		firstRunSetup: connect.NewClient[v2.FirstRunSetupRequest, v2.FirstRunSetupResponse](
 			httpClient,
 			baseURL+AuthServiceFirstRunSetupProcedure,
 			connect.WithSchema(authServiceMethods.ByName("FirstRunSetup")),
 			connect.WithClientOptions(opts...),
 		),
-		login: connect.NewClient[v1.LoginRequest, v1.LoginResponse](
+		login: connect.NewClient[v2.LoginRequest, v2.LoginResponse](
 			httpClient,
 			baseURL+AuthServiceLoginProcedure,
 			connect.WithSchema(authServiceMethods.ByName("Login")),
 			connect.WithClientOptions(opts...),
 		),
-		logout: connect.NewClient[v1.LogoutRequest, v1.LogoutResponse](
+		logout: connect.NewClient[v2.LogoutRequest, v2.LogoutResponse](
 			httpClient,
 			baseURL+AuthServiceLogoutProcedure,
 			connect.WithSchema(authServiceMethods.ByName("Logout")),
 			connect.WithClientOptions(opts...),
 		),
-		getSession: connect.NewClient[v1.GetSessionRequest, v1.GetSessionResponse](
+		getSession: connect.NewClient[v2.AuthServiceGetSessionRequest, v2.AuthServiceGetSessionResponse](
 			httpClient,
 			baseURL+AuthServiceGetSessionProcedure,
 			connect.WithSchema(authServiceMethods.ByName("GetSession")),
@@ -241,38 +264,38 @@ func NewAuthServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 
 // authServiceClient implements AuthServiceClient.
 type authServiceClient struct {
-	firstRunSetup *connect.Client[v1.FirstRunSetupRequest, v1.FirstRunSetupResponse]
-	login         *connect.Client[v1.LoginRequest, v1.LoginResponse]
-	logout        *connect.Client[v1.LogoutRequest, v1.LogoutResponse]
-	getSession    *connect.Client[v1.GetSessionRequest, v1.GetSessionResponse]
+	firstRunSetup *connect.Client[v2.FirstRunSetupRequest, v2.FirstRunSetupResponse]
+	login         *connect.Client[v2.LoginRequest, v2.LoginResponse]
+	logout        *connect.Client[v2.LogoutRequest, v2.LogoutResponse]
+	getSession    *connect.Client[v2.AuthServiceGetSessionRequest, v2.AuthServiceGetSessionResponse]
 }
 
 // FirstRunSetup calls gul.v2.AuthService.FirstRunSetup.
-func (c *authServiceClient) FirstRunSetup(ctx context.Context, req *connect.Request[v1.FirstRunSetupRequest]) (*connect.Response[v1.FirstRunSetupResponse], error) {
+func (c *authServiceClient) FirstRunSetup(ctx context.Context, req *connect.Request[v2.FirstRunSetupRequest]) (*connect.Response[v2.FirstRunSetupResponse], error) {
 	return c.firstRunSetup.CallUnary(ctx, req)
 }
 
 // Login calls gul.v2.AuthService.Login.
-func (c *authServiceClient) Login(ctx context.Context, req *connect.Request[v1.LoginRequest]) (*connect.Response[v1.LoginResponse], error) {
+func (c *authServiceClient) Login(ctx context.Context, req *connect.Request[v2.LoginRequest]) (*connect.Response[v2.LoginResponse], error) {
 	return c.login.CallUnary(ctx, req)
 }
 
 // Logout calls gul.v2.AuthService.Logout.
-func (c *authServiceClient) Logout(ctx context.Context, req *connect.Request[v1.LogoutRequest]) (*connect.Response[v1.LogoutResponse], error) {
+func (c *authServiceClient) Logout(ctx context.Context, req *connect.Request[v2.LogoutRequest]) (*connect.Response[v2.LogoutResponse], error) {
 	return c.logout.CallUnary(ctx, req)
 }
 
 // GetSession calls gul.v2.AuthService.GetSession.
-func (c *authServiceClient) GetSession(ctx context.Context, req *connect.Request[v1.GetSessionRequest]) (*connect.Response[v1.GetSessionResponse], error) {
+func (c *authServiceClient) GetSession(ctx context.Context, req *connect.Request[v2.AuthServiceGetSessionRequest]) (*connect.Response[v2.AuthServiceGetSessionResponse], error) {
 	return c.getSession.CallUnary(ctx, req)
 }
 
 // AuthServiceHandler is an implementation of the gul.v2.AuthService service.
 type AuthServiceHandler interface {
-	FirstRunSetup(context.Context, *connect.Request[v1.FirstRunSetupRequest]) (*connect.Response[v1.FirstRunSetupResponse], error)
-	Login(context.Context, *connect.Request[v1.LoginRequest]) (*connect.Response[v1.LoginResponse], error)
-	Logout(context.Context, *connect.Request[v1.LogoutRequest]) (*connect.Response[v1.LogoutResponse], error)
-	GetSession(context.Context, *connect.Request[v1.GetSessionRequest]) (*connect.Response[v1.GetSessionResponse], error)
+	FirstRunSetup(context.Context, *connect.Request[v2.FirstRunSetupRequest]) (*connect.Response[v2.FirstRunSetupResponse], error)
+	Login(context.Context, *connect.Request[v2.LoginRequest]) (*connect.Response[v2.LoginResponse], error)
+	Logout(context.Context, *connect.Request[v2.LogoutRequest]) (*connect.Response[v2.LogoutResponse], error)
+	GetSession(context.Context, *connect.Request[v2.AuthServiceGetSessionRequest]) (*connect.Response[v2.AuthServiceGetSessionResponse], error)
 }
 
 // NewAuthServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -325,19 +348,19 @@ func NewAuthServiceHandler(svc AuthServiceHandler, opts ...connect.HandlerOption
 // UnimplementedAuthServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedAuthServiceHandler struct{}
 
-func (UnimplementedAuthServiceHandler) FirstRunSetup(context.Context, *connect.Request[v1.FirstRunSetupRequest]) (*connect.Response[v1.FirstRunSetupResponse], error) {
+func (UnimplementedAuthServiceHandler) FirstRunSetup(context.Context, *connect.Request[v2.FirstRunSetupRequest]) (*connect.Response[v2.FirstRunSetupResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.AuthService.FirstRunSetup is not implemented"))
 }
 
-func (UnimplementedAuthServiceHandler) Login(context.Context, *connect.Request[v1.LoginRequest]) (*connect.Response[v1.LoginResponse], error) {
+func (UnimplementedAuthServiceHandler) Login(context.Context, *connect.Request[v2.LoginRequest]) (*connect.Response[v2.LoginResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.AuthService.Login is not implemented"))
 }
 
-func (UnimplementedAuthServiceHandler) Logout(context.Context, *connect.Request[v1.LogoutRequest]) (*connect.Response[v1.LogoutResponse], error) {
+func (UnimplementedAuthServiceHandler) Logout(context.Context, *connect.Request[v2.LogoutRequest]) (*connect.Response[v2.LogoutResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.AuthService.Logout is not implemented"))
 }
 
-func (UnimplementedAuthServiceHandler) GetSession(context.Context, *connect.Request[v1.GetSessionRequest]) (*connect.Response[v1.GetSessionResponse], error) {
+func (UnimplementedAuthServiceHandler) GetSession(context.Context, *connect.Request[v2.AuthServiceGetSessionRequest]) (*connect.Response[v2.AuthServiceGetSessionResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.AuthService.GetSession is not implemented"))
 }
 
@@ -927,6 +950,13 @@ func (UnimplementedOperatorServiceHandler) ReleaseWriter(context.Context, *conne
 type FileServiceClient interface {
 	StageAttachment(context.Context, *connect.Request[v2.StageAttachmentRequest]) (*connect.Response[v2.SaveDraftResponse], error)
 	DiscardAttachment(context.Context, *connect.Request[v2.DiscardAttachmentRequest]) (*connect.Response[v2.SaveDraftResponse], error)
+	InspectPath(context.Context, *connect.Request[v2.InspectPathRequest]) (*connect.Response[v2.InspectPathResponse], error)
+	ListDirectory(context.Context, *connect.Request[v2.ListDirectoryRequest]) (*connect.Response[v2.ListDirectoryResponse], error)
+	ReadPreview(context.Context, *connect.Request[v2.ReadPreviewRequest]) (*connect.Response[v2.ReadPreviewResponse], error)
+	RefreshFiles(context.Context, *connect.Request[v2.RefreshFilesRequest]) (*connect.Response[v2.RefreshFilesResponse], error)
+	GetGitStatus(context.Context, *connect.Request[v2.GetGitStatusRequest]) (*connect.Response[v2.GetGitStatusResponse], error)
+	CompareFixedRevisions(context.Context, *connect.Request[v2.CompareFixedRevisionsRequest]) (*connect.Response[v2.CompareFixedRevisionsResponse], error)
+	WatchFileChanges(context.Context, *connect.Request[v2.WatchFileChangesRequest]) (*connect.ServerStreamForClient[v2.FileChange], error)
 }
 
 // NewFileServiceClient constructs a client for the gul.v2.FileService service. By default, it uses
@@ -952,13 +982,62 @@ func NewFileServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(fileServiceMethods.ByName("DiscardAttachment")),
 			connect.WithClientOptions(opts...),
 		),
+		inspectPath: connect.NewClient[v2.InspectPathRequest, v2.InspectPathResponse](
+			httpClient,
+			baseURL+FileServiceInspectPathProcedure,
+			connect.WithSchema(fileServiceMethods.ByName("InspectPath")),
+			connect.WithClientOptions(opts...),
+		),
+		listDirectory: connect.NewClient[v2.ListDirectoryRequest, v2.ListDirectoryResponse](
+			httpClient,
+			baseURL+FileServiceListDirectoryProcedure,
+			connect.WithSchema(fileServiceMethods.ByName("ListDirectory")),
+			connect.WithClientOptions(opts...),
+		),
+		readPreview: connect.NewClient[v2.ReadPreviewRequest, v2.ReadPreviewResponse](
+			httpClient,
+			baseURL+FileServiceReadPreviewProcedure,
+			connect.WithSchema(fileServiceMethods.ByName("ReadPreview")),
+			connect.WithClientOptions(opts...),
+		),
+		refreshFiles: connect.NewClient[v2.RefreshFilesRequest, v2.RefreshFilesResponse](
+			httpClient,
+			baseURL+FileServiceRefreshFilesProcedure,
+			connect.WithSchema(fileServiceMethods.ByName("RefreshFiles")),
+			connect.WithClientOptions(opts...),
+		),
+		getGitStatus: connect.NewClient[v2.GetGitStatusRequest, v2.GetGitStatusResponse](
+			httpClient,
+			baseURL+FileServiceGetGitStatusProcedure,
+			connect.WithSchema(fileServiceMethods.ByName("GetGitStatus")),
+			connect.WithClientOptions(opts...),
+		),
+		compareFixedRevisions: connect.NewClient[v2.CompareFixedRevisionsRequest, v2.CompareFixedRevisionsResponse](
+			httpClient,
+			baseURL+FileServiceCompareFixedRevisionsProcedure,
+			connect.WithSchema(fileServiceMethods.ByName("CompareFixedRevisions")),
+			connect.WithClientOptions(opts...),
+		),
+		watchFileChanges: connect.NewClient[v2.WatchFileChangesRequest, v2.FileChange](
+			httpClient,
+			baseURL+FileServiceWatchFileChangesProcedure,
+			connect.WithSchema(fileServiceMethods.ByName("WatchFileChanges")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // fileServiceClient implements FileServiceClient.
 type fileServiceClient struct {
-	stageAttachment   *connect.Client[v2.StageAttachmentRequest, v2.SaveDraftResponse]
-	discardAttachment *connect.Client[v2.DiscardAttachmentRequest, v2.SaveDraftResponse]
+	stageAttachment       *connect.Client[v2.StageAttachmentRequest, v2.SaveDraftResponse]
+	discardAttachment     *connect.Client[v2.DiscardAttachmentRequest, v2.SaveDraftResponse]
+	inspectPath           *connect.Client[v2.InspectPathRequest, v2.InspectPathResponse]
+	listDirectory         *connect.Client[v2.ListDirectoryRequest, v2.ListDirectoryResponse]
+	readPreview           *connect.Client[v2.ReadPreviewRequest, v2.ReadPreviewResponse]
+	refreshFiles          *connect.Client[v2.RefreshFilesRequest, v2.RefreshFilesResponse]
+	getGitStatus          *connect.Client[v2.GetGitStatusRequest, v2.GetGitStatusResponse]
+	compareFixedRevisions *connect.Client[v2.CompareFixedRevisionsRequest, v2.CompareFixedRevisionsResponse]
+	watchFileChanges      *connect.Client[v2.WatchFileChangesRequest, v2.FileChange]
 }
 
 // StageAttachment calls gul.v2.FileService.StageAttachment.
@@ -971,10 +1050,52 @@ func (c *fileServiceClient) DiscardAttachment(ctx context.Context, req *connect.
 	return c.discardAttachment.CallUnary(ctx, req)
 }
 
+// InspectPath calls gul.v2.FileService.InspectPath.
+func (c *fileServiceClient) InspectPath(ctx context.Context, req *connect.Request[v2.InspectPathRequest]) (*connect.Response[v2.InspectPathResponse], error) {
+	return c.inspectPath.CallUnary(ctx, req)
+}
+
+// ListDirectory calls gul.v2.FileService.ListDirectory.
+func (c *fileServiceClient) ListDirectory(ctx context.Context, req *connect.Request[v2.ListDirectoryRequest]) (*connect.Response[v2.ListDirectoryResponse], error) {
+	return c.listDirectory.CallUnary(ctx, req)
+}
+
+// ReadPreview calls gul.v2.FileService.ReadPreview.
+func (c *fileServiceClient) ReadPreview(ctx context.Context, req *connect.Request[v2.ReadPreviewRequest]) (*connect.Response[v2.ReadPreviewResponse], error) {
+	return c.readPreview.CallUnary(ctx, req)
+}
+
+// RefreshFiles calls gul.v2.FileService.RefreshFiles.
+func (c *fileServiceClient) RefreshFiles(ctx context.Context, req *connect.Request[v2.RefreshFilesRequest]) (*connect.Response[v2.RefreshFilesResponse], error) {
+	return c.refreshFiles.CallUnary(ctx, req)
+}
+
+// GetGitStatus calls gul.v2.FileService.GetGitStatus.
+func (c *fileServiceClient) GetGitStatus(ctx context.Context, req *connect.Request[v2.GetGitStatusRequest]) (*connect.Response[v2.GetGitStatusResponse], error) {
+	return c.getGitStatus.CallUnary(ctx, req)
+}
+
+// CompareFixedRevisions calls gul.v2.FileService.CompareFixedRevisions.
+func (c *fileServiceClient) CompareFixedRevisions(ctx context.Context, req *connect.Request[v2.CompareFixedRevisionsRequest]) (*connect.Response[v2.CompareFixedRevisionsResponse], error) {
+	return c.compareFixedRevisions.CallUnary(ctx, req)
+}
+
+// WatchFileChanges calls gul.v2.FileService.WatchFileChanges.
+func (c *fileServiceClient) WatchFileChanges(ctx context.Context, req *connect.Request[v2.WatchFileChangesRequest]) (*connect.ServerStreamForClient[v2.FileChange], error) {
+	return c.watchFileChanges.CallServerStream(ctx, req)
+}
+
 // FileServiceHandler is an implementation of the gul.v2.FileService service.
 type FileServiceHandler interface {
 	StageAttachment(context.Context, *connect.Request[v2.StageAttachmentRequest]) (*connect.Response[v2.SaveDraftResponse], error)
 	DiscardAttachment(context.Context, *connect.Request[v2.DiscardAttachmentRequest]) (*connect.Response[v2.SaveDraftResponse], error)
+	InspectPath(context.Context, *connect.Request[v2.InspectPathRequest]) (*connect.Response[v2.InspectPathResponse], error)
+	ListDirectory(context.Context, *connect.Request[v2.ListDirectoryRequest]) (*connect.Response[v2.ListDirectoryResponse], error)
+	ReadPreview(context.Context, *connect.Request[v2.ReadPreviewRequest]) (*connect.Response[v2.ReadPreviewResponse], error)
+	RefreshFiles(context.Context, *connect.Request[v2.RefreshFilesRequest]) (*connect.Response[v2.RefreshFilesResponse], error)
+	GetGitStatus(context.Context, *connect.Request[v2.GetGitStatusRequest]) (*connect.Response[v2.GetGitStatusResponse], error)
+	CompareFixedRevisions(context.Context, *connect.Request[v2.CompareFixedRevisionsRequest]) (*connect.Response[v2.CompareFixedRevisionsResponse], error)
+	WatchFileChanges(context.Context, *connect.Request[v2.WatchFileChangesRequest], *connect.ServerStream[v2.FileChange]) error
 }
 
 // NewFileServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -996,12 +1117,68 @@ func NewFileServiceHandler(svc FileServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(fileServiceMethods.ByName("DiscardAttachment")),
 		connect.WithHandlerOptions(opts...),
 	)
+	fileServiceInspectPathHandler := connect.NewUnaryHandler(
+		FileServiceInspectPathProcedure,
+		svc.InspectPath,
+		connect.WithSchema(fileServiceMethods.ByName("InspectPath")),
+		connect.WithHandlerOptions(opts...),
+	)
+	fileServiceListDirectoryHandler := connect.NewUnaryHandler(
+		FileServiceListDirectoryProcedure,
+		svc.ListDirectory,
+		connect.WithSchema(fileServiceMethods.ByName("ListDirectory")),
+		connect.WithHandlerOptions(opts...),
+	)
+	fileServiceReadPreviewHandler := connect.NewUnaryHandler(
+		FileServiceReadPreviewProcedure,
+		svc.ReadPreview,
+		connect.WithSchema(fileServiceMethods.ByName("ReadPreview")),
+		connect.WithHandlerOptions(opts...),
+	)
+	fileServiceRefreshFilesHandler := connect.NewUnaryHandler(
+		FileServiceRefreshFilesProcedure,
+		svc.RefreshFiles,
+		connect.WithSchema(fileServiceMethods.ByName("RefreshFiles")),
+		connect.WithHandlerOptions(opts...),
+	)
+	fileServiceGetGitStatusHandler := connect.NewUnaryHandler(
+		FileServiceGetGitStatusProcedure,
+		svc.GetGitStatus,
+		connect.WithSchema(fileServiceMethods.ByName("GetGitStatus")),
+		connect.WithHandlerOptions(opts...),
+	)
+	fileServiceCompareFixedRevisionsHandler := connect.NewUnaryHandler(
+		FileServiceCompareFixedRevisionsProcedure,
+		svc.CompareFixedRevisions,
+		connect.WithSchema(fileServiceMethods.ByName("CompareFixedRevisions")),
+		connect.WithHandlerOptions(opts...),
+	)
+	fileServiceWatchFileChangesHandler := connect.NewServerStreamHandler(
+		FileServiceWatchFileChangesProcedure,
+		svc.WatchFileChanges,
+		connect.WithSchema(fileServiceMethods.ByName("WatchFileChanges")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/gul.v2.FileService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case FileServiceStageAttachmentProcedure:
 			fileServiceStageAttachmentHandler.ServeHTTP(w, r)
 		case FileServiceDiscardAttachmentProcedure:
 			fileServiceDiscardAttachmentHandler.ServeHTTP(w, r)
+		case FileServiceInspectPathProcedure:
+			fileServiceInspectPathHandler.ServeHTTP(w, r)
+		case FileServiceListDirectoryProcedure:
+			fileServiceListDirectoryHandler.ServeHTTP(w, r)
+		case FileServiceReadPreviewProcedure:
+			fileServiceReadPreviewHandler.ServeHTTP(w, r)
+		case FileServiceRefreshFilesProcedure:
+			fileServiceRefreshFilesHandler.ServeHTTP(w, r)
+		case FileServiceGetGitStatusProcedure:
+			fileServiceGetGitStatusHandler.ServeHTTP(w, r)
+		case FileServiceCompareFixedRevisionsProcedure:
+			fileServiceCompareFixedRevisionsHandler.ServeHTTP(w, r)
+		case FileServiceWatchFileChangesProcedure:
+			fileServiceWatchFileChangesHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -1017,6 +1194,34 @@ func (UnimplementedFileServiceHandler) StageAttachment(context.Context, *connect
 
 func (UnimplementedFileServiceHandler) DiscardAttachment(context.Context, *connect.Request[v2.DiscardAttachmentRequest]) (*connect.Response[v2.SaveDraftResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.FileService.DiscardAttachment is not implemented"))
+}
+
+func (UnimplementedFileServiceHandler) InspectPath(context.Context, *connect.Request[v2.InspectPathRequest]) (*connect.Response[v2.InspectPathResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.FileService.InspectPath is not implemented"))
+}
+
+func (UnimplementedFileServiceHandler) ListDirectory(context.Context, *connect.Request[v2.ListDirectoryRequest]) (*connect.Response[v2.ListDirectoryResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.FileService.ListDirectory is not implemented"))
+}
+
+func (UnimplementedFileServiceHandler) ReadPreview(context.Context, *connect.Request[v2.ReadPreviewRequest]) (*connect.Response[v2.ReadPreviewResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.FileService.ReadPreview is not implemented"))
+}
+
+func (UnimplementedFileServiceHandler) RefreshFiles(context.Context, *connect.Request[v2.RefreshFilesRequest]) (*connect.Response[v2.RefreshFilesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.FileService.RefreshFiles is not implemented"))
+}
+
+func (UnimplementedFileServiceHandler) GetGitStatus(context.Context, *connect.Request[v2.GetGitStatusRequest]) (*connect.Response[v2.GetGitStatusResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.FileService.GetGitStatus is not implemented"))
+}
+
+func (UnimplementedFileServiceHandler) CompareFixedRevisions(context.Context, *connect.Request[v2.CompareFixedRevisionsRequest]) (*connect.Response[v2.CompareFixedRevisionsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.FileService.CompareFixedRevisions is not implemented"))
+}
+
+func (UnimplementedFileServiceHandler) WatchFileChanges(context.Context, *connect.Request[v2.WatchFileChangesRequest], *connect.ServerStream[v2.FileChange]) error {
+	return connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.FileService.WatchFileChanges is not implemented"))
 }
 
 // ConversationServiceClient is a client for the gul.v2.ConversationService service.
@@ -1965,4 +2170,74 @@ func (UnimplementedWorkspaceServiceHandler) Update(context.Context, *connect.Req
 
 func (UnimplementedWorkspaceServiceHandler) Remove(context.Context, *connect.Request[v2.WorkspaceServiceRemoveRequest]) (*connect.Response[v2.RemoveWorkspaceResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.WorkspaceService.Remove is not implemented"))
+}
+
+// DiagnosticsServiceClient is a client for the gul.v2.DiagnosticsService service.
+type DiagnosticsServiceClient interface {
+	GetSummary(context.Context, *connect.Request[v2.GetSummaryRequest]) (*connect.Response[v2.GetSummaryResponse], error)
+}
+
+// NewDiagnosticsServiceClient constructs a client for the gul.v2.DiagnosticsService service. By
+// default, it uses the Connect protocol with the binary Protobuf Codec, asks for gzipped responses,
+// and sends uncompressed requests. To use the gRPC or gRPC-Web protocols, supply the
+// connect.WithGRPC() or connect.WithGRPCWeb() options.
+//
+// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
+// http://api.acme.com or https://acme.com/grpc).
+func NewDiagnosticsServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) DiagnosticsServiceClient {
+	baseURL = strings.TrimRight(baseURL, "/")
+	diagnosticsServiceMethods := v2.File_gul_v2_gul_proto.Services().ByName("DiagnosticsService").Methods()
+	return &diagnosticsServiceClient{
+		getSummary: connect.NewClient[v2.GetSummaryRequest, v2.GetSummaryResponse](
+			httpClient,
+			baseURL+DiagnosticsServiceGetSummaryProcedure,
+			connect.WithSchema(diagnosticsServiceMethods.ByName("GetSummary")),
+			connect.WithClientOptions(opts...),
+		),
+	}
+}
+
+// diagnosticsServiceClient implements DiagnosticsServiceClient.
+type diagnosticsServiceClient struct {
+	getSummary *connect.Client[v2.GetSummaryRequest, v2.GetSummaryResponse]
+}
+
+// GetSummary calls gul.v2.DiagnosticsService.GetSummary.
+func (c *diagnosticsServiceClient) GetSummary(ctx context.Context, req *connect.Request[v2.GetSummaryRequest]) (*connect.Response[v2.GetSummaryResponse], error) {
+	return c.getSummary.CallUnary(ctx, req)
+}
+
+// DiagnosticsServiceHandler is an implementation of the gul.v2.DiagnosticsService service.
+type DiagnosticsServiceHandler interface {
+	GetSummary(context.Context, *connect.Request[v2.GetSummaryRequest]) (*connect.Response[v2.GetSummaryResponse], error)
+}
+
+// NewDiagnosticsServiceHandler builds an HTTP handler from the service implementation. It returns
+// the path on which to mount the handler and the handler itself.
+//
+// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
+// and JSON codecs. They also support gzip compression.
+func NewDiagnosticsServiceHandler(svc DiagnosticsServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
+	diagnosticsServiceMethods := v2.File_gul_v2_gul_proto.Services().ByName("DiagnosticsService").Methods()
+	diagnosticsServiceGetSummaryHandler := connect.NewUnaryHandler(
+		DiagnosticsServiceGetSummaryProcedure,
+		svc.GetSummary,
+		connect.WithSchema(diagnosticsServiceMethods.ByName("GetSummary")),
+		connect.WithHandlerOptions(opts...),
+	)
+	return "/gul.v2.DiagnosticsService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case DiagnosticsServiceGetSummaryProcedure:
+			diagnosticsServiceGetSummaryHandler.ServeHTTP(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+}
+
+// UnimplementedDiagnosticsServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedDiagnosticsServiceHandler struct{}
+
+func (UnimplementedDiagnosticsServiceHandler) GetSummary(context.Context, *connect.Request[v2.GetSummaryRequest]) (*connect.Response[v2.GetSummaryResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.DiagnosticsService.GetSummary is not implemented"))
 }

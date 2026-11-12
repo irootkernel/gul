@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
+	session "github.com/rootkernel/gul/internal/controller/model"
 	"github.com/rootkernel/gul/internal/provider"
-	"github.com/rootkernel/gul/internal/session"
 )
 
 type activitySourceProvider struct {

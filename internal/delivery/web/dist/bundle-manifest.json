@@ -4,23 +4,23 @@
   "files": [
     {
       "path": "assets/gul.css",
-      "sha256": "6916901ba2c0fd25ed93f20d0e352bb07c8bd671e964d0567c7d6961636cbe3b",
-      "size": 20417
+      "sha256": "8afaab88443a4990e892faa9e3f77e8d7ede88ee0895c14a6fa5168e8420bba2",
+      "size": 17495
     },
     {
       "path": "assets/gul.css.gz",
-      "sha256": "cc8a9610564bb220600e210ffb329902f020b3f18560a9672e9c090581dfd907",
-      "size": 4801
+      "sha256": "e4a8a8c6b866f8e20b90673c6ef8d4b53c41bfca9a796bc8076d7b7e801d8efd",
+      "size": 4218
     },
     {
       "path": "assets/gul.js",
-      "sha256": "6bb3436c823404e3b2995d2cd0eea8f33711c87854ba9846117701758862abfd",
-      "size": 715678
+      "sha256": "320d553377b72ad8f4e334a3ce86525790ec46f1b12b215c4a93dc8914439927",
+      "size": 640457
     },
     {
       "path": "assets/gul.js.gz",
-      "sha256": "42abe547baf0274eaaa625e711b9e5d19195b878fd2dbbaa58b20591e15d3eff",
-      "size": 221857
+      "sha256": "cb62d1767098b2c4c04c787df3ff2801491178c44f56c88059d35b20144af1d9",
+      "size": 199116
     },
     {
       "path": "assets/push-worker.js",

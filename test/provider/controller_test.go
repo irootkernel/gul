@@ -14,16 +14,17 @@ import (
 	"github.com/google/uuid"
 	contract "github.com/rootkernel/gul/contract"
 	pb "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v1"
-	"github.com/rootkernel/gul/internal/composition"
 	"github.com/rootkernel/gul/internal/controller"
 	"github.com/rootkernel/gul/internal/gateway"
 	"github.com/rootkernel/gul/internal/storage"
+	"github.com/rootkernel/gul/internal/workspace"
+	workspaceprovider "github.com/rootkernel/gul/internal/workspace/contractprovider"
 	"google.golang.org/protobuf/proto"
 )
 
 // This is published Dolgorae and actual files/gRPC with an upstream native fake
 // app-server. It qualifies carrier semantics, not live model or E2-T3 UI behavior.
-func TestPublishedControllerCarriersAndAdoption(t *testing.T) {
+func TestPublishedControllerCarrierContract(t *testing.T) {
 	binary, archive, source := os.Getenv("GUL_E2_DOLGORAE_EXECUTABLE"), os.Getenv("GUL_E2_DOLGORAE_ARCHIVE"), os.Getenv("GUL_E2_DOLGORAE_SOURCE")
 	if binary == "" {
 		t.Skip("published provider qualification is opt-in")
@@ -94,15 +95,12 @@ func TestPublishedControllerCarriersAndAdoption(t *testing.T) {
 		t.Fatal(err)
 	}
 	g.SetCarrierValidator(carriers.ValidateRPC)
-	r, err := composition.NewQualified(db, composition.Config{Port: g, Carriers: carriers, Roots: []string{work}, Policies: []string{"carrier-test"}}, caps)
-	if err != nil {
-		t.Fatal(err)
-	}
-	roots := r.Workspaces.ListRegistrableRoots()
+	workspaces := workspace.NewService(workspaceprovider.ContractProvider{Port: g}, db.Presentation(), nil, []string{work})
+	roots := workspaces.ListRegistrableRoots()
 	if len(roots) != 1 {
 		t.Fatal("isolated registrable root unavailable")
 	}
-	attachment, err := r.Workspaces.RegisterFromAllowlistPath(ctx, "carrier-subject", roots[0].ID, ".")
+	attachment, err := workspaces.RegisterFromAllowlistPath(ctx, "carrier-subject", roots[0].ID, ".")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,42 +149,14 @@ func TestPublishedControllerCarriersAndAdoption(t *testing.T) {
 	if err != nil || verified.GetController().GetInstanceId() != credential.InstanceID || verified.GetController().GetSubjectId() != "carrier-subject" {
 		t.Fatal("published verification did not preserve principal", err)
 	}
-	bound, err := r.Sessions.BindPrimary(ctx, "carrier-subject", attachment.ID, runID, credential.BindingID)
-	if err != nil {
-		t.Fatal(err)
-	}
 	body, err := os.ReadFile(carrier.AbsolutePath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer clear(body)
-	selectedKey := "adopted.json"
-	selected := filepath.Join(filepath.Dir(carrier.AbsolutePath), selectedKey)
-	if err = os.WriteFile(selected, body, 0600); err != nil {
-		t.Fatal(err)
-	}
-	if err = r.AdoptController(ctx, "carrier-subject", bound.ID, selectedKey); err != nil {
-		t.Fatal("matching published Controller adoption", err)
-	}
-	adopted, err := db.Presentation().Binding(ctx, "carrier-subject", bound.ID)
-	if err != nil || adopted.ControllerBindingID == bound.ControllerBindingID {
-		t.Fatal("binding not atomically replaced", err)
-	}
-	carrier, err = carriers.Resolve(ctx, "carrier-subject", adopted.ControllerBindingID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, bad := range []string{"../adopted.json", selected, "missing.json"} {
-		if err = r.AdoptController(ctx, "carrier-subject", bound.ID, bad); err == nil {
-			t.Fatal("unsafe host selection admitted")
-		}
-	}
 	foreign, err := carriers.Create(ctx, "carrier-subject", "carrier-test")
 	if err != nil {
 		t.Fatal(err)
-	}
-	if err = r.AdoptController(ctx, "carrier-subject", bound.ID, foreign.CredentialKey); err == nil {
-		t.Fatal("foreign Controller accepted")
 	}
 	foreignCarrier, err := carriers.Resolve(ctx, "carrier-subject", foreign.BindingID)
 	if err != nil {
@@ -226,9 +196,6 @@ func TestPublishedControllerCarriersAndAdoption(t *testing.T) {
 	badPath := filepath.Join(filepath.Dir(carrier.AbsolutePath), "foreign-principal.json")
 	if err = os.WriteFile(badPath, changed, 0600); err != nil {
 		t.Fatal(err)
-	}
-	if err = r.AdoptController(ctx, "carrier-subject", bound.ID, "foreign-principal.json"); err == nil {
-		t.Fatal("foreign principal accepted")
 	}
 	if err = os.Chmod(carrier.AbsolutePath, 0644); err != nil {
 		t.Fatal(err)

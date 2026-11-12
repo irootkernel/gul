@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/rootkernel/gul/internal/observation"
 	"github.com/rootkernel/gul/internal/provider"
+	"github.com/rootkernel/gul/internal/provider/observation"
 )
 
 func (e *Engine) closedSource(ctx context.Context, subject, id string) (provider.Reader, provider.Bound, error) {

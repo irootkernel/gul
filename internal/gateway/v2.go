@@ -16,7 +16,6 @@ import (
 	publicv1 "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v1"
 	publicv2 "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v2"
 	"github.com/rootkernel/gul/internal/provider"
-	"github.com/rootkernel/gul/internal/recovery"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
@@ -83,13 +82,13 @@ func (g *Gateway) AttachSocketV2(ctx context.Context, socket string) error {
 func requestCopyV2[T any](c *client, request *T, protocol uint32) (*T, error) {
 	message, ok := any(request).(proto.Message)
 	if !ok || !message.ProtoReflect().IsValid() {
-		return nil, recovery.ErrIncompatible
+		return nil, provider.ErrIncompatible
 	}
 	copy := proto.Clone(message)
 	m := copy.ProtoReflect()
 	f := m.Descriptor().Fields().ByName("context")
 	if f == nil {
-		return nil, recovery.ErrIncompatible
+		return nil, provider.ErrIncompatible
 	}
 	m.Set(f, protoreflect.ValueOfMessage((&publicv2.RequestContext{
 		ProtocolVersion:  protocol,
@@ -109,17 +108,17 @@ func (c *client) responseV2(message proto.Message, expectedProtocol uint32) erro
 		if ws, ok := message.(*publicv2.GetWorkspaceWriterStatusResponse); ok {
 			r := ws.GetWriter().GetContext()
 			if r == nil || r.ProtocolVersion != expectedProtocol || (c.server != "" && r.ServerInstanceId != c.server) || r.ServerInstanceId == "" {
-				return recovery.ErrIncompatible
+				return provider.ErrIncompatible
 			}
 		}
 		return nil
 	}
 	if !m.Has(f) {
-		return recovery.ErrIncompatible
+		return provider.ErrIncompatible
 	}
 	r, ok := m.Get(f).Message().Interface().(*publicv2.ResponseContext)
 	if !ok || r.ProtocolVersion != expectedProtocol || (c.server != "" && r.ServerInstanceId != c.server) || r.ServerInstanceId == "" {
-		return recovery.ErrIncompatible
+		return provider.ErrIncompatible
 	}
 	return nil
 }
@@ -127,7 +126,7 @@ func (c *client) responseV2(message proto.Message, expectedProtocol uint32) erro
 func callV2[T, R any](ctx context.Context, c *client, method string, request *T, mutation bool, timeout time.Duration,
 	invoke func(context.Context, *connect.Request[T]) (*connect.Response[R], error)) (*R, error) {
 	if request == nil {
-		return nil, recovery.ErrIncompatible
+		return nil, provider.ErrIncompatible
 	}
 	bounded, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -160,7 +159,7 @@ func callV2[T, R any](ctx context.Context, c *client, method string, request *T,
 			if field != nil && m.Has(field) {
 				refV2, ok := m.Get(field).Message().Interface().(*publicv2.ControllerCarrierRef)
 				if !ok {
-					return nil, recovery.ErrIncompatible
+					return nil, provider.ErrIncompatible
 				}
 				refV1 := &publicv1.ControllerCarrierRef{
 					AbsoluteFilePath:             refV2.AbsoluteFilePath,
@@ -273,14 +272,14 @@ func negotiateV2(ctx context.Context, c *client) (*publicv2.GetCapabilitiesRespo
 		case connect.CodeUnavailable, connect.CodeDeadlineExceeded, connect.CodeCanceled, connect.CodeResourceExhausted, connect.CodeUnimplemented:
 			return nil, err
 		default:
-			return nil, errors.Join(recovery.ErrIncompatible, err)
+			return nil, errors.Join(provider.ErrIncompatible, err)
 		}
 	}
 	if err = sanitizeResponse(response.Msg.ProtoReflect()); err == nil {
 		err = provider.ValidateCapabilitiesV2(response.Msg, provider.RequiredT8MethodsV2()...)
 	}
 	if err != nil {
-		return nil, errors.Join(recovery.ErrIncompatible, err)
+		return nil, errors.Join(provider.ErrIncompatible, err)
 	}
 	return response.Msg, nil
 }
@@ -444,7 +443,7 @@ func (p v2Port) GetControllerInteraction(ctx context.Context, request *publicv2.
 
 func (p v2Port) ResolveInteraction(ctx context.Context, request *publicv2.ResolveInteractionRequest) (*publicv2.ResolveInteractionResponse, error) {
 	if request != nil && request.GetAnswer().GetProtectedInput() != nil {
-		return nil, recovery.ErrIncompatible
+		return nil, provider.ErrIncompatible
 	}
 	c, err := p.g.client()
 	if err != nil {

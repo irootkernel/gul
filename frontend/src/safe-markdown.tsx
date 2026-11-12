@@ -1,5 +1,5 @@
 import type {ReactNode} from "react";
-import {maximumFileImageBytes, maximumFileMarkdownImages} from "../../api/generated/ts/gul/v1/bounds";
+import {maximumFileImageBytes, maximumFileMarkdownImages} from "../../api/generated/ts/gul/v2/bounds";
 
 export type SafeImage = {mimeType: string; data: Uint8Array};
 

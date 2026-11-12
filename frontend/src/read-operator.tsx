@@ -1,9 +1,9 @@
 import {useEffect, useId, useRef, useState, type ReactNode} from "react";
 import {Code, ConnectError} from "@connectrpc/connect";
-import {ActionClass, DomainErrorSchema, ErrorCode} from "../../api/generated/ts/gul/v1/gul_pb";
+import {ActionClass, DomainErrorSchema, ErrorCode} from "../../api/generated/ts/gul/v2/gul_pb";
 import {useQuery, useQueryClient} from "@tanstack/react-query";
 import {AttemptStatus, InteractionDecision, InteractionKind, InteractionRecoveryAction, InteractionState, OperatorAction, RunActionStatus, type InteractionAttempt, type OperatorCard, type RunActionResponse} from "../../api/generated/ts/gul/v2/gul_pb";
-import type {InteractionQuestionCard} from "../../api/generated/ts/gul/v1/gul_pb";
+import type {InteractionQuestionCard} from "../../api/generated/ts/gul/v2/gul_pb";
 import type {ReadClients} from "./read-clients";
 import {ko} from "./i18n/ko";
 

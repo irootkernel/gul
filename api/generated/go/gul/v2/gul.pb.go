@@ -7,7 +7,6 @@
 package gulv2
 
 import (
-	v1 "github.com/rootkernel/gul/api/generated/go/gul/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
@@ -1005,6 +1004,538 @@ func (x SubmitRecoveryAction) Number() protoreflect.EnumNumber {
 // Deprecated: Use SubmitRecoveryAction.Descriptor instead.
 func (SubmitRecoveryAction) EnumDescriptor() ([]byte, []int) {
 	return file_gul_v2_gul_proto_rawDescGZIP(), []int{16}
+}
+
+type ErrorCode int32
+
+const (
+	ErrorCode_ERROR_CODE_UNSPECIFIED                           ErrorCode = 0
+	ErrorCode_ERROR_CODE_TRANSPORT_UNAVAILABLE                 ErrorCode = 1
+	ErrorCode_ERROR_CODE_DEADLINE_EXCEEDED                     ErrorCode = 2
+	ErrorCode_ERROR_CODE_PROTOCOL_INCOMPATIBLE                 ErrorCode = 3
+	ErrorCode_ERROR_CODE_CONTROLLER_MISMATCH                   ErrorCode = 4
+	ErrorCode_ERROR_CODE_CONTROLLER_CARRIER_INVALID            ErrorCode = 5
+	ErrorCode_ERROR_CODE_WRITE_CONTINUATION_CONTROLLER_INVALID ErrorCode = 6
+	ErrorCode_ERROR_CODE_WRITER_CONFLICT                       ErrorCode = 7
+	ErrorCode_ERROR_CODE_THREADLESS_REQUIRES_WRITE_TURN        ErrorCode = 8
+	ErrorCode_ERROR_CODE_INTERACTION_STALE                     ErrorCode = 9
+	ErrorCode_ERROR_CODE_INTERACTION_ALREADY_RESOLVED          ErrorCode = 10
+	ErrorCode_ERROR_CODE_RECOVERY_REQUIRED                     ErrorCode = 11
+	ErrorCode_ERROR_CODE_OUTCOME_UNKNOWN                       ErrorCode = 12
+	ErrorCode_ERROR_CODE_SLOW_CONSUMER                         ErrorCode = 13
+	ErrorCode_ERROR_CODE_ARTIFACT_UNAVAILABLE                  ErrorCode = 14
+	ErrorCode_ERROR_CODE_UNSUPPORTED_PATH_ENCODING             ErrorCode = 15
+	ErrorCode_ERROR_CODE_RUN_STATE_CONFLICT                    ErrorCode = 16
+	ErrorCode_ERROR_CODE_RPC_SERVER_ALREADY_RUNNING            ErrorCode = 17
+	ErrorCode_ERROR_CODE_OPERATOR_ACTION_REQUIRED              ErrorCode = 18
+	ErrorCode_ERROR_CODE_INVALID_PAGE_TOKEN                    ErrorCode = 19
+	ErrorCode_ERROR_CODE_PAGE_TOKEN_EXPIRED                    ErrorCode = 20
+	ErrorCode_ERROR_CODE_INVALID_REQUEST                       ErrorCode = 21
+	ErrorCode_ERROR_CODE_UNAUTHORIZED                          ErrorCode = 22
+	ErrorCode_ERROR_CODE_SOURCE_UNAVAILABLE                    ErrorCode = 23
+	ErrorCode_ERROR_CODE_LIMIT_EXCEEDED                        ErrorCode = 24
+	ErrorCode_ERROR_CODE_PROVIDER_BLOCKED                      ErrorCode = 25
+	ErrorCode_ERROR_CODE_RUNTIME_PATH_UNAVAILABLE              ErrorCode = 26
+	ErrorCode_ERROR_CODE_WORKSPACE_SELECTION_UNAVAILABLE       ErrorCode = 27
+	ErrorCode_ERROR_CODE_WORKSPACE_NOT_PROVISIONED             ErrorCode = 28
+	ErrorCode_ERROR_CODE_PROFILE_MISSING                       ErrorCode = 29
+	ErrorCode_ERROR_CODE_PROFILE_SERVER_UNAVAILABLE            ErrorCode = 30
+	ErrorCode_ERROR_CODE_WORKSPACE_IDENTITY_MISMATCH           ErrorCode = 31
+	ErrorCode_ERROR_CODE_PERSISTENCE_UNAVAILABLE               ErrorCode = 32
+)
+
+// Enum value maps for ErrorCode.
+var (
+	ErrorCode_name = map[int32]string{
+		0:  "ERROR_CODE_UNSPECIFIED",
+		1:  "ERROR_CODE_TRANSPORT_UNAVAILABLE",
+		2:  "ERROR_CODE_DEADLINE_EXCEEDED",
+		3:  "ERROR_CODE_PROTOCOL_INCOMPATIBLE",
+		4:  "ERROR_CODE_CONTROLLER_MISMATCH",
+		5:  "ERROR_CODE_CONTROLLER_CARRIER_INVALID",
+		6:  "ERROR_CODE_WRITE_CONTINUATION_CONTROLLER_INVALID",
+		7:  "ERROR_CODE_WRITER_CONFLICT",
+		8:  "ERROR_CODE_THREADLESS_REQUIRES_WRITE_TURN",
+		9:  "ERROR_CODE_INTERACTION_STALE",
+		10: "ERROR_CODE_INTERACTION_ALREADY_RESOLVED",
+		11: "ERROR_CODE_RECOVERY_REQUIRED",
+		12: "ERROR_CODE_OUTCOME_UNKNOWN",
+		13: "ERROR_CODE_SLOW_CONSUMER",
+		14: "ERROR_CODE_ARTIFACT_UNAVAILABLE",
+		15: "ERROR_CODE_UNSUPPORTED_PATH_ENCODING",
+		16: "ERROR_CODE_RUN_STATE_CONFLICT",
+		17: "ERROR_CODE_RPC_SERVER_ALREADY_RUNNING",
+		18: "ERROR_CODE_OPERATOR_ACTION_REQUIRED",
+		19: "ERROR_CODE_INVALID_PAGE_TOKEN",
+		20: "ERROR_CODE_PAGE_TOKEN_EXPIRED",
+		21: "ERROR_CODE_INVALID_REQUEST",
+		22: "ERROR_CODE_UNAUTHORIZED",
+		23: "ERROR_CODE_SOURCE_UNAVAILABLE",
+		24: "ERROR_CODE_LIMIT_EXCEEDED",
+		25: "ERROR_CODE_PROVIDER_BLOCKED",
+		26: "ERROR_CODE_RUNTIME_PATH_UNAVAILABLE",
+		27: "ERROR_CODE_WORKSPACE_SELECTION_UNAVAILABLE",
+		28: "ERROR_CODE_WORKSPACE_NOT_PROVISIONED",
+		29: "ERROR_CODE_PROFILE_MISSING",
+		30: "ERROR_CODE_PROFILE_SERVER_UNAVAILABLE",
+		31: "ERROR_CODE_WORKSPACE_IDENTITY_MISMATCH",
+		32: "ERROR_CODE_PERSISTENCE_UNAVAILABLE",
+	}
+	ErrorCode_value = map[string]int32{
+		"ERROR_CODE_UNSPECIFIED":                           0,
+		"ERROR_CODE_TRANSPORT_UNAVAILABLE":                 1,
+		"ERROR_CODE_DEADLINE_EXCEEDED":                     2,
+		"ERROR_CODE_PROTOCOL_INCOMPATIBLE":                 3,
+		"ERROR_CODE_CONTROLLER_MISMATCH":                   4,
+		"ERROR_CODE_CONTROLLER_CARRIER_INVALID":            5,
+		"ERROR_CODE_WRITE_CONTINUATION_CONTROLLER_INVALID": 6,
+		"ERROR_CODE_WRITER_CONFLICT":                       7,
+		"ERROR_CODE_THREADLESS_REQUIRES_WRITE_TURN":        8,
+		"ERROR_CODE_INTERACTION_STALE":                     9,
+		"ERROR_CODE_INTERACTION_ALREADY_RESOLVED":          10,
+		"ERROR_CODE_RECOVERY_REQUIRED":                     11,
+		"ERROR_CODE_OUTCOME_UNKNOWN":                       12,
+		"ERROR_CODE_SLOW_CONSUMER":                         13,
+		"ERROR_CODE_ARTIFACT_UNAVAILABLE":                  14,
+		"ERROR_CODE_UNSUPPORTED_PATH_ENCODING":             15,
+		"ERROR_CODE_RUN_STATE_CONFLICT":                    16,
+		"ERROR_CODE_RPC_SERVER_ALREADY_RUNNING":            17,
+		"ERROR_CODE_OPERATOR_ACTION_REQUIRED":              18,
+		"ERROR_CODE_INVALID_PAGE_TOKEN":                    19,
+		"ERROR_CODE_PAGE_TOKEN_EXPIRED":                    20,
+		"ERROR_CODE_INVALID_REQUEST":                       21,
+		"ERROR_CODE_UNAUTHORIZED":                          22,
+		"ERROR_CODE_SOURCE_UNAVAILABLE":                    23,
+		"ERROR_CODE_LIMIT_EXCEEDED":                        24,
+		"ERROR_CODE_PROVIDER_BLOCKED":                      25,
+		"ERROR_CODE_RUNTIME_PATH_UNAVAILABLE":              26,
+		"ERROR_CODE_WORKSPACE_SELECTION_UNAVAILABLE":       27,
+		"ERROR_CODE_WORKSPACE_NOT_PROVISIONED":             28,
+		"ERROR_CODE_PROFILE_MISSING":                       29,
+		"ERROR_CODE_PROFILE_SERVER_UNAVAILABLE":            30,
+		"ERROR_CODE_WORKSPACE_IDENTITY_MISMATCH":           31,
+		"ERROR_CODE_PERSISTENCE_UNAVAILABLE":               32,
+	}
+)
+
+func (x ErrorCode) Enum() *ErrorCode {
+	p := new(ErrorCode)
+	*p = x
+	return p
+}
+
+func (x ErrorCode) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ErrorCode) Descriptor() protoreflect.EnumDescriptor {
+	return file_gul_v2_gul_proto_enumTypes[17].Descriptor()
+}
+
+func (ErrorCode) Type() protoreflect.EnumType {
+	return &file_gul_v2_gul_proto_enumTypes[17]
+}
+
+func (x ErrorCode) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ErrorCode.Descriptor instead.
+func (ErrorCode) EnumDescriptor() ([]byte, []int) {
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{17}
+}
+
+type ActionClass int32
+
+const (
+	ActionClass_ACTION_CLASS_UNSPECIFIED                       ActionClass = 0
+	ActionClass_ACTION_CLASS_ABORT                             ActionClass = 1
+	ActionClass_ACTION_CLASS_FIX_REQUEST                       ActionClass = 2
+	ActionClass_ACTION_CLASS_REFRESH_CAPABILITIES              ActionClass = 3
+	ActionClass_ACTION_CLASS_REFRESH_SNAPSHOT                  ActionClass = 4
+	ActionClass_ACTION_CLASS_VERIFY_CONTROLLER                 ActionClass = 5
+	ActionClass_ACTION_CLASS_USE_COMPATIBLE_CONTROLLER         ActionClass = 6
+	ActionClass_ACTION_CLASS_USE_NEW_SAME_PRINCIPAL_CONTROLLER ActionClass = 7
+	ActionClass_ACTION_CLASS_USE_SUPPORTED_PROFILE             ActionClass = 8
+	ActionClass_ACTION_CLASS_USE_TERMINAL_SOURCE               ActionClass = 9
+	ActionClass_ACTION_CLASS_SUBMIT_WRITE_TURN                 ActionClass = 10
+	ActionClass_ACTION_CLASS_WAIT                              ActionClass = 11
+	ActionClass_ACTION_CLASS_RETRY_EXACT_IDEMPOTENCY_KEY       ActionClass = 12
+	ActionClass_ACTION_CLASS_REFETCH_INTERACTION               ActionClass = 13
+	ActionClass_ACTION_CLASS_RECONCILE_RUN                     ActionClass = 14
+	ActionClass_ACTION_CLASS_RECOVER_RUN                       ActionClass = 15
+	ActionClass_ACTION_CLASS_RECONNECT_FROM_COMMITTED_CURSOR   ActionClass = 16
+	ActionClass_ACTION_CLASS_RESTART_GATEWAY                   ActionClass = 17
+	ActionClass_ACTION_CLASS_OPERATOR_REPAIR                   ActionClass = 18
+	ActionClass_ACTION_CLASS_FIX_SOCKET_PATH                   ActionClass = 19
+)
+
+// Enum value maps for ActionClass.
+var (
+	ActionClass_name = map[int32]string{
+		0:  "ACTION_CLASS_UNSPECIFIED",
+		1:  "ACTION_CLASS_ABORT",
+		2:  "ACTION_CLASS_FIX_REQUEST",
+		3:  "ACTION_CLASS_REFRESH_CAPABILITIES",
+		4:  "ACTION_CLASS_REFRESH_SNAPSHOT",
+		5:  "ACTION_CLASS_VERIFY_CONTROLLER",
+		6:  "ACTION_CLASS_USE_COMPATIBLE_CONTROLLER",
+		7:  "ACTION_CLASS_USE_NEW_SAME_PRINCIPAL_CONTROLLER",
+		8:  "ACTION_CLASS_USE_SUPPORTED_PROFILE",
+		9:  "ACTION_CLASS_USE_TERMINAL_SOURCE",
+		10: "ACTION_CLASS_SUBMIT_WRITE_TURN",
+		11: "ACTION_CLASS_WAIT",
+		12: "ACTION_CLASS_RETRY_EXACT_IDEMPOTENCY_KEY",
+		13: "ACTION_CLASS_REFETCH_INTERACTION",
+		14: "ACTION_CLASS_RECONCILE_RUN",
+		15: "ACTION_CLASS_RECOVER_RUN",
+		16: "ACTION_CLASS_RECONNECT_FROM_COMMITTED_CURSOR",
+		17: "ACTION_CLASS_RESTART_GATEWAY",
+		18: "ACTION_CLASS_OPERATOR_REPAIR",
+		19: "ACTION_CLASS_FIX_SOCKET_PATH",
+	}
+	ActionClass_value = map[string]int32{
+		"ACTION_CLASS_UNSPECIFIED":                       0,
+		"ACTION_CLASS_ABORT":                             1,
+		"ACTION_CLASS_FIX_REQUEST":                       2,
+		"ACTION_CLASS_REFRESH_CAPABILITIES":              3,
+		"ACTION_CLASS_REFRESH_SNAPSHOT":                  4,
+		"ACTION_CLASS_VERIFY_CONTROLLER":                 5,
+		"ACTION_CLASS_USE_COMPATIBLE_CONTROLLER":         6,
+		"ACTION_CLASS_USE_NEW_SAME_PRINCIPAL_CONTROLLER": 7,
+		"ACTION_CLASS_USE_SUPPORTED_PROFILE":             8,
+		"ACTION_CLASS_USE_TERMINAL_SOURCE":               9,
+		"ACTION_CLASS_SUBMIT_WRITE_TURN":                 10,
+		"ACTION_CLASS_WAIT":                              11,
+		"ACTION_CLASS_RETRY_EXACT_IDEMPOTENCY_KEY":       12,
+		"ACTION_CLASS_REFETCH_INTERACTION":               13,
+		"ACTION_CLASS_RECONCILE_RUN":                     14,
+		"ACTION_CLASS_RECOVER_RUN":                       15,
+		"ACTION_CLASS_RECONNECT_FROM_COMMITTED_CURSOR":   16,
+		"ACTION_CLASS_RESTART_GATEWAY":                   17,
+		"ACTION_CLASS_OPERATOR_REPAIR":                   18,
+		"ACTION_CLASS_FIX_SOCKET_PATH":                   19,
+	}
+)
+
+func (x ActionClass) Enum() *ActionClass {
+	p := new(ActionClass)
+	*p = x
+	return p
+}
+
+func (x ActionClass) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ActionClass) Descriptor() protoreflect.EnumDescriptor {
+	return file_gul_v2_gul_proto_enumTypes[18].Descriptor()
+}
+
+func (ActionClass) Type() protoreflect.EnumType {
+	return &file_gul_v2_gul_proto_enumTypes[18]
+}
+
+func (x ActionClass) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ActionClass.Descriptor instead.
+func (ActionClass) EnumDescriptor() ([]byte, []int) {
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{18}
+}
+
+type FileNodeKind int32
+
+const (
+	FileNodeKind_FILE_NODE_KIND_UNSPECIFIED  FileNodeKind = 0
+	FileNodeKind_FILE_NODE_KIND_DIRECTORY    FileNodeKind = 1
+	FileNodeKind_FILE_NODE_KIND_REGULAR_FILE FileNodeKind = 2
+)
+
+// Enum value maps for FileNodeKind.
+var (
+	FileNodeKind_name = map[int32]string{
+		0: "FILE_NODE_KIND_UNSPECIFIED",
+		1: "FILE_NODE_KIND_DIRECTORY",
+		2: "FILE_NODE_KIND_REGULAR_FILE",
+	}
+	FileNodeKind_value = map[string]int32{
+		"FILE_NODE_KIND_UNSPECIFIED":  0,
+		"FILE_NODE_KIND_DIRECTORY":    1,
+		"FILE_NODE_KIND_REGULAR_FILE": 2,
+	}
+)
+
+func (x FileNodeKind) Enum() *FileNodeKind {
+	p := new(FileNodeKind)
+	*p = x
+	return p
+}
+
+func (x FileNodeKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (FileNodeKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_gul_v2_gul_proto_enumTypes[19].Descriptor()
+}
+
+func (FileNodeKind) Type() protoreflect.EnumType {
+	return &file_gul_v2_gul_proto_enumTypes[19]
+}
+
+func (x FileNodeKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use FileNodeKind.Descriptor instead.
+func (FileNodeKind) EnumDescriptor() ([]byte, []int) {
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{19}
+}
+
+type FilePreviewKind int32
+
+const (
+	FilePreviewKind_FILE_PREVIEW_KIND_UNSPECIFIED FilePreviewKind = 0
+	FilePreviewKind_FILE_PREVIEW_KIND_TEXT        FilePreviewKind = 1
+	FilePreviewKind_FILE_PREVIEW_KIND_MARKDOWN    FilePreviewKind = 2
+	FilePreviewKind_FILE_PREVIEW_KIND_RASTER      FilePreviewKind = 3
+	FilePreviewKind_FILE_PREVIEW_KIND_SVG_SOURCE  FilePreviewKind = 4
+	FilePreviewKind_FILE_PREVIEW_KIND_UNSUPPORTED FilePreviewKind = 5
+)
+
+// Enum value maps for FilePreviewKind.
+var (
+	FilePreviewKind_name = map[int32]string{
+		0: "FILE_PREVIEW_KIND_UNSPECIFIED",
+		1: "FILE_PREVIEW_KIND_TEXT",
+		2: "FILE_PREVIEW_KIND_MARKDOWN",
+		3: "FILE_PREVIEW_KIND_RASTER",
+		4: "FILE_PREVIEW_KIND_SVG_SOURCE",
+		5: "FILE_PREVIEW_KIND_UNSUPPORTED",
+	}
+	FilePreviewKind_value = map[string]int32{
+		"FILE_PREVIEW_KIND_UNSPECIFIED": 0,
+		"FILE_PREVIEW_KIND_TEXT":        1,
+		"FILE_PREVIEW_KIND_MARKDOWN":    2,
+		"FILE_PREVIEW_KIND_RASTER":      3,
+		"FILE_PREVIEW_KIND_SVG_SOURCE":  4,
+		"FILE_PREVIEW_KIND_UNSUPPORTED": 5,
+	}
+)
+
+func (x FilePreviewKind) Enum() *FilePreviewKind {
+	p := new(FilePreviewKind)
+	*p = x
+	return p
+}
+
+func (x FilePreviewKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (FilePreviewKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_gul_v2_gul_proto_enumTypes[20].Descriptor()
+}
+
+func (FilePreviewKind) Type() protoreflect.EnumType {
+	return &file_gul_v2_gul_proto_enumTypes[20]
+}
+
+func (x FilePreviewKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use FilePreviewKind.Descriptor instead.
+func (FilePreviewKind) EnumDescriptor() ([]byte, []int) {
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{20}
+}
+
+type FileGitState int32
+
+const (
+	FileGitState_FILE_GIT_STATE_UNSPECIFIED    FileGitState = 0
+	FileGitState_FILE_GIT_STATE_AVAILABLE      FileGitState = 1
+	FileGitState_FILE_GIT_STATE_NOT_REPOSITORY FileGitState = 2
+	FileGitState_FILE_GIT_STATE_UNBORN_HEAD    FileGitState = 3
+	FileGitState_FILE_GIT_STATE_UNAVAILABLE    FileGitState = 4
+	FileGitState_FILE_GIT_STATE_LIMIT_EXCEEDED FileGitState = 5
+)
+
+// Enum value maps for FileGitState.
+var (
+	FileGitState_name = map[int32]string{
+		0: "FILE_GIT_STATE_UNSPECIFIED",
+		1: "FILE_GIT_STATE_AVAILABLE",
+		2: "FILE_GIT_STATE_NOT_REPOSITORY",
+		3: "FILE_GIT_STATE_UNBORN_HEAD",
+		4: "FILE_GIT_STATE_UNAVAILABLE",
+		5: "FILE_GIT_STATE_LIMIT_EXCEEDED",
+	}
+	FileGitState_value = map[string]int32{
+		"FILE_GIT_STATE_UNSPECIFIED":    0,
+		"FILE_GIT_STATE_AVAILABLE":      1,
+		"FILE_GIT_STATE_NOT_REPOSITORY": 2,
+		"FILE_GIT_STATE_UNBORN_HEAD":    3,
+		"FILE_GIT_STATE_UNAVAILABLE":    4,
+		"FILE_GIT_STATE_LIMIT_EXCEEDED": 5,
+	}
+)
+
+func (x FileGitState) Enum() *FileGitState {
+	p := new(FileGitState)
+	*p = x
+	return p
+}
+
+func (x FileGitState) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (FileGitState) Descriptor() protoreflect.EnumDescriptor {
+	return file_gul_v2_gul_proto_enumTypes[21].Descriptor()
+}
+
+func (FileGitState) Type() protoreflect.EnumType {
+	return &file_gul_v2_gul_proto_enumTypes[21]
+}
+
+func (x FileGitState) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use FileGitState.Descriptor instead.
+func (FileGitState) EnumDescriptor() ([]byte, []int) {
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{21}
+}
+
+type FileChangeKind int32
+
+const (
+	FileChangeKind_FILE_CHANGE_KIND_UNSPECIFIED FileChangeKind = 0
+	FileChangeKind_FILE_CHANGE_KIND_CLEAN       FileChangeKind = 1
+	FileChangeKind_FILE_CHANGE_KIND_MODIFIED    FileChangeKind = 2
+	FileChangeKind_FILE_CHANGE_KIND_ADDED       FileChangeKind = 3
+	FileChangeKind_FILE_CHANGE_KIND_UNTRACKED   FileChangeKind = 4
+	FileChangeKind_FILE_CHANGE_KIND_DELETED     FileChangeKind = 5
+	FileChangeKind_FILE_CHANGE_KIND_RENAMED     FileChangeKind = 6
+	FileChangeKind_FILE_CHANGE_KIND_CONFLICTED  FileChangeKind = 7
+	FileChangeKind_FILE_CHANGE_KIND_MIXED       FileChangeKind = 8
+)
+
+// Enum value maps for FileChangeKind.
+var (
+	FileChangeKind_name = map[int32]string{
+		0: "FILE_CHANGE_KIND_UNSPECIFIED",
+		1: "FILE_CHANGE_KIND_CLEAN",
+		2: "FILE_CHANGE_KIND_MODIFIED",
+		3: "FILE_CHANGE_KIND_ADDED",
+		4: "FILE_CHANGE_KIND_UNTRACKED",
+		5: "FILE_CHANGE_KIND_DELETED",
+		6: "FILE_CHANGE_KIND_RENAMED",
+		7: "FILE_CHANGE_KIND_CONFLICTED",
+		8: "FILE_CHANGE_KIND_MIXED",
+	}
+	FileChangeKind_value = map[string]int32{
+		"FILE_CHANGE_KIND_UNSPECIFIED": 0,
+		"FILE_CHANGE_KIND_CLEAN":       1,
+		"FILE_CHANGE_KIND_MODIFIED":    2,
+		"FILE_CHANGE_KIND_ADDED":       3,
+		"FILE_CHANGE_KIND_UNTRACKED":   4,
+		"FILE_CHANGE_KIND_DELETED":     5,
+		"FILE_CHANGE_KIND_RENAMED":     6,
+		"FILE_CHANGE_KIND_CONFLICTED":  7,
+		"FILE_CHANGE_KIND_MIXED":       8,
+	}
+)
+
+func (x FileChangeKind) Enum() *FileChangeKind {
+	p := new(FileChangeKind)
+	*p = x
+	return p
+}
+
+func (x FileChangeKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (FileChangeKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_gul_v2_gul_proto_enumTypes[22].Descriptor()
+}
+
+func (FileChangeKind) Type() protoreflect.EnumType {
+	return &file_gul_v2_gul_proto_enumTypes[22]
+}
+
+func (x FileChangeKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use FileChangeKind.Descriptor instead.
+func (FileChangeKind) EnumDescriptor() ([]byte, []int) {
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{22}
+}
+
+type DiagnosticHealth int32
+
+const (
+	DiagnosticHealth_DIAGNOSTIC_HEALTH_UNSPECIFIED  DiagnosticHealth = 0
+	DiagnosticHealth_DIAGNOSTIC_HEALTH_READY        DiagnosticHealth = 1
+	DiagnosticHealth_DIAGNOSTIC_HEALTH_UNAVAILABLE  DiagnosticHealth = 2
+	DiagnosticHealth_DIAGNOSTIC_HEALTH_BLOCKED      DiagnosticHealth = 3
+	DiagnosticHealth_DIAGNOSTIC_HEALTH_INCOMPATIBLE DiagnosticHealth = 4
+	DiagnosticHealth_DIAGNOSTIC_HEALTH_STORED       DiagnosticHealth = 5
+	DiagnosticHealth_DIAGNOSTIC_HEALTH_NOT_PRESENT  DiagnosticHealth = 6
+)
+
+// Enum value maps for DiagnosticHealth.
+var (
+	DiagnosticHealth_name = map[int32]string{
+		0: "DIAGNOSTIC_HEALTH_UNSPECIFIED",
+		1: "DIAGNOSTIC_HEALTH_READY",
+		2: "DIAGNOSTIC_HEALTH_UNAVAILABLE",
+		3: "DIAGNOSTIC_HEALTH_BLOCKED",
+		4: "DIAGNOSTIC_HEALTH_INCOMPATIBLE",
+		5: "DIAGNOSTIC_HEALTH_STORED",
+		6: "DIAGNOSTIC_HEALTH_NOT_PRESENT",
+	}
+	DiagnosticHealth_value = map[string]int32{
+		"DIAGNOSTIC_HEALTH_UNSPECIFIED":  0,
+		"DIAGNOSTIC_HEALTH_READY":        1,
+		"DIAGNOSTIC_HEALTH_UNAVAILABLE":  2,
+		"DIAGNOSTIC_HEALTH_BLOCKED":      3,
+		"DIAGNOSTIC_HEALTH_INCOMPATIBLE": 4,
+		"DIAGNOSTIC_HEALTH_STORED":       5,
+		"DIAGNOSTIC_HEALTH_NOT_PRESENT":  6,
+	}
+)
+
+func (x DiagnosticHealth) Enum() *DiagnosticHealth {
+	p := new(DiagnosticHealth)
+	*p = x
+	return p
+}
+
+func (x DiagnosticHealth) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (DiagnosticHealth) Descriptor() protoreflect.EnumDescriptor {
+	return file_gul_v2_gul_proto_enumTypes[23].Descriptor()
+}
+
+func (DiagnosticHealth) Type() protoreflect.EnumType {
+	return &file_gul_v2_gul_proto_enumTypes[23]
+}
+
+func (x DiagnosticHealth) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use DiagnosticHealth.Descriptor instead.
+func (DiagnosticHealth) EnumDescriptor() ([]byte, []int) {
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{23}
 }
 
 type StageAttachmentRequest struct {
@@ -4313,11 +4844,11 @@ func (x *PermissionCard) GetRequestedPermissions() []string {
 }
 
 type McpCard struct {
-	state         protoimpl.MessageState        `protogen:"open.v1"`
-	Title         string                        `protobuf:"bytes,1,opt,name=title,proto3" json:"title,omitempty"`
-	ServerName    string                        `protobuf:"bytes,2,opt,name=server_name,json=serverName,proto3" json:"server_name,omitempty"`
-	PolicyOnly    bool                          `protobuf:"varint,3,opt,name=policy_only,json=policyOnly,proto3" json:"policy_only,omitempty"`
-	Questions     []*v1.InteractionQuestionCard `protobuf:"bytes,4,rep,name=questions,proto3" json:"questions,omitempty"`
+	state         protoimpl.MessageState     `protogen:"open.v1"`
+	Title         string                     `protobuf:"bytes,1,opt,name=title,proto3" json:"title,omitempty"`
+	ServerName    string                     `protobuf:"bytes,2,opt,name=server_name,json=serverName,proto3" json:"server_name,omitempty"`
+	PolicyOnly    bool                       `protobuf:"varint,3,opt,name=policy_only,json=policyOnly,proto3" json:"policy_only,omitempty"`
+	Questions     []*InteractionQuestionCard `protobuf:"bytes,4,rep,name=questions,proto3" json:"questions,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4373,7 +4904,7 @@ func (x *McpCard) GetPolicyOnly() bool {
 	return false
 }
 
-func (x *McpCard) GetQuestions() []*v1.InteractionQuestionCard {
+func (x *McpCard) GetQuestions() []*InteractionQuestionCard {
 	if x != nil {
 		return x.Questions
 	}
@@ -4535,7 +5066,7 @@ func (x *OperatorCard) GetDetail() isOperatorCard_Detail {
 	return nil
 }
 
-func (x *OperatorCard) GetCommand() *v1.CommandApprovalCard {
+func (x *OperatorCard) GetCommand() *CommandApprovalCard {
 	if x != nil {
 		if x, ok := x.Detail.(*OperatorCard_Command); ok {
 			return x.Command
@@ -4544,7 +5075,7 @@ func (x *OperatorCard) GetCommand() *v1.CommandApprovalCard {
 	return nil
 }
 
-func (x *OperatorCard) GetFile() *v1.FileApprovalCard {
+func (x *OperatorCard) GetFile() *FileApprovalCard {
 	if x != nil {
 		if x, ok := x.Detail.(*OperatorCard_File); ok {
 			return x.File
@@ -4553,7 +5084,7 @@ func (x *OperatorCard) GetFile() *v1.FileApprovalCard {
 	return nil
 }
 
-func (x *OperatorCard) GetInput() *v1.UserInputCard {
+func (x *OperatorCard) GetInput() *UserInputCard {
 	if x != nil {
 		if x, ok := x.Detail.(*OperatorCard_Input); ok {
 			return x.Input
@@ -4585,15 +5116,15 @@ type isOperatorCard_Detail interface {
 }
 
 type OperatorCard_Command struct {
-	Command *v1.CommandApprovalCard `protobuf:"bytes,14,opt,name=command,proto3,oneof"`
+	Command *CommandApprovalCard `protobuf:"bytes,14,opt,name=command,proto3,oneof"`
 }
 
 type OperatorCard_File struct {
-	File *v1.FileApprovalCard `protobuf:"bytes,15,opt,name=file,proto3,oneof"`
+	File *FileApprovalCard `protobuf:"bytes,15,opt,name=file,proto3,oneof"`
 }
 
 type OperatorCard_Input struct {
-	Input *v1.UserInputCard `protobuf:"bytes,16,opt,name=input,proto3,oneof"`
+	Input *UserInputCard `protobuf:"bytes,16,opt,name=input,proto3,oneof"`
 }
 
 type OperatorCard_Permission struct {
@@ -5684,7 +6215,7 @@ type RunActionResponse struct {
 	Status        RunActionStatus        `protobuf:"varint,2,opt,name=status,proto3,enum=gul.v2.RunActionStatus" json:"status,omitempty"`
 	Action        OperatorAction         `protobuf:"varint,3,opt,name=action,proto3,enum=gul.v2.OperatorAction" json:"action,omitempty"`
 	OperationRef  string                 `protobuf:"bytes,4,opt,name=operation_ref,json=operationRef,proto3" json:"operation_ref,omitempty"`
-	Rejection     *v1.DomainError        `protobuf:"bytes,5,opt,name=rejection,proto3" json:"rejection,omitempty"`
+	Rejection     *DomainError           `protobuf:"bytes,5,opt,name=rejection,proto3" json:"rejection,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5747,7 +6278,7 @@ func (x *RunActionResponse) GetOperationRef() string {
 	return ""
 }
 
-func (x *RunActionResponse) GetRejection() *v1.DomainError {
+func (x *RunActionResponse) GetRejection() *DomainError {
 	if x != nil {
 		return x.Rejection
 	}
@@ -8347,11 +8878,2156 @@ func (*FocusResponse) Descriptor() ([]byte, []int) {
 	return file_gul_v2_gul_proto_rawDescGZIP(), []int{106}
 }
 
+// These values belong to the authenticated v2 browser boundary. Their field
+// numbers retain the checked shapes while browser-v1 services are removed.
+type FirstRunSetupRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Password      []byte                 `protobuf:"bytes,1,opt,name=password,proto3" json:"password,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FirstRunSetupRequest) Reset() {
+	*x = FirstRunSetupRequest{}
+	mi := &file_gul_v2_gul_proto_msgTypes[107]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FirstRunSetupRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FirstRunSetupRequest) ProtoMessage() {}
+
+func (x *FirstRunSetupRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_gul_v2_gul_proto_msgTypes[107]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FirstRunSetupRequest.ProtoReflect.Descriptor instead.
+func (*FirstRunSetupRequest) Descriptor() ([]byte, []int) {
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{107}
+}
+
+func (x *FirstRunSetupRequest) GetPassword() []byte {
+	if x != nil {
+		return x.Password
+	}
+	return nil
+}
+
+type FirstRunSetupResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Session       *BrowserSession        `protobuf:"bytes,1,opt,name=session,proto3" json:"session,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FirstRunSetupResponse) Reset() {
+	*x = FirstRunSetupResponse{}
+	mi := &file_gul_v2_gul_proto_msgTypes[108]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FirstRunSetupResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FirstRunSetupResponse) ProtoMessage() {}
+
+func (x *FirstRunSetupResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_gul_v2_gul_proto_msgTypes[108]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FirstRunSetupResponse.ProtoReflect.Descriptor instead.
+func (*FirstRunSetupResponse) Descriptor() ([]byte, []int) {
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{108}
+}
+
+func (x *FirstRunSetupResponse) GetSession() *BrowserSession {
+	if x != nil {
+		return x.Session
+	}
+	return nil
+}
+
+type LoginRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Password      []byte                 `protobuf:"bytes,1,opt,name=password,proto3" json:"password,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LoginRequest) Reset() {
+	*x = LoginRequest{}
+	mi := &file_gul_v2_gul_proto_msgTypes[109]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LoginRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LoginRequest) ProtoMessage() {}
+
+func (x *LoginRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_gul_v2_gul_proto_msgTypes[109]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LoginRequest.ProtoReflect.Descriptor instead.
+func (*LoginRequest) Descriptor() ([]byte, []int) {
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{109}
+}
+
+func (x *LoginRequest) GetPassword() []byte {
+	if x != nil {
+		return x.Password
+	}
+	return nil
+}
+
+type LoginResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Session       *BrowserSession        `protobuf:"bytes,1,opt,name=session,proto3" json:"session,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LoginResponse) Reset() {
+	*x = LoginResponse{}
+	mi := &file_gul_v2_gul_proto_msgTypes[110]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LoginResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LoginResponse) ProtoMessage() {}
+
+func (x *LoginResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_gul_v2_gul_proto_msgTypes[110]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LoginResponse.ProtoReflect.Descriptor instead.
+func (*LoginResponse) Descriptor() ([]byte, []int) {
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{110}
+}
+
+func (x *LoginResponse) GetSession() *BrowserSession {
+	if x != nil {
+		return x.Session
+	}
+	return nil
+}
+
+type LogoutRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LogoutRequest) Reset() {
+	*x = LogoutRequest{}
+	mi := &file_gul_v2_gul_proto_msgTypes[111]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LogoutRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LogoutRequest) ProtoMessage() {}
+
+func (x *LogoutRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_gul_v2_gul_proto_msgTypes[111]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LogoutRequest.ProtoReflect.Descriptor instead.
+func (*LogoutRequest) Descriptor() ([]byte, []int) {
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{111}
+}
+
+type LogoutResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LogoutResponse) Reset() {
+	*x = LogoutResponse{}
+	mi := &file_gul_v2_gul_proto_msgTypes[112]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LogoutResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LogoutResponse) ProtoMessage() {}
+
+func (x *LogoutResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_gul_v2_gul_proto_msgTypes[112]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LogoutResponse.ProtoReflect.Descriptor instead.
+func (*LogoutResponse) Descriptor() ([]byte, []int) {
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{112}
+}
+
+type AuthServiceGetSessionRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AuthServiceGetSessionRequest) Reset() {
+	*x = AuthServiceGetSessionRequest{}
+	mi := &file_gul_v2_gul_proto_msgTypes[113]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AuthServiceGetSessionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AuthServiceGetSessionRequest) ProtoMessage() {}
+
+func (x *AuthServiceGetSessionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_gul_v2_gul_proto_msgTypes[113]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AuthServiceGetSessionRequest.ProtoReflect.Descriptor instead.
+func (*AuthServiceGetSessionRequest) Descriptor() ([]byte, []int) {
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{113}
+}
+
+type AuthServiceGetSessionResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Session       *BrowserSession        `protobuf:"bytes,1,opt,name=session,proto3" json:"session,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AuthServiceGetSessionResponse) Reset() {
+	*x = AuthServiceGetSessionResponse{}
+	mi := &file_gul_v2_gul_proto_msgTypes[114]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AuthServiceGetSessionResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AuthServiceGetSessionResponse) ProtoMessage() {}
+
+func (x *AuthServiceGetSessionResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_gul_v2_gul_proto_msgTypes[114]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AuthServiceGetSessionResponse.ProtoReflect.Descriptor instead.
+func (*AuthServiceGetSessionResponse) Descriptor() ([]byte, []int) {
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{114}
+}
+
+func (x *AuthServiceGetSessionResponse) GetSession() *BrowserSession {
+	if x != nil {
+		return x.Session
+	}
+	return nil
+}
+
+type BrowserSession struct {
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	AccountConfigured bool                   `protobuf:"varint,1,opt,name=account_configured,json=accountConfigured,proto3" json:"account_configured,omitempty"`
+	Authenticated     bool                   `protobuf:"varint,2,opt,name=authenticated,proto3" json:"authenticated,omitempty"`
+	CsrfToken         string                 `protobuf:"bytes,3,opt,name=csrf_token,json=csrfToken,proto3" json:"csrf_token,omitempty"`
+	ExpiresAt         *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *BrowserSession) Reset() {
+	*x = BrowserSession{}
+	mi := &file_gul_v2_gul_proto_msgTypes[115]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BrowserSession) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BrowserSession) ProtoMessage() {}
+
+func (x *BrowserSession) ProtoReflect() protoreflect.Message {
+	mi := &file_gul_v2_gul_proto_msgTypes[115]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BrowserSession.ProtoReflect.Descriptor instead.
+func (*BrowserSession) Descriptor() ([]byte, []int) {
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{115}
+}
+
+func (x *BrowserSession) GetAccountConfigured() bool {
+	if x != nil {
+		return x.AccountConfigured
+	}
+	return false
+}
+
+func (x *BrowserSession) GetAuthenticated() bool {
+	if x != nil {
+		return x.Authenticated
+	}
+	return false
+}
+
+func (x *BrowserSession) GetCsrfToken() string {
+	if x != nil {
+		return x.CsrfToken
+	}
+	return ""
+}
+
+func (x *BrowserSession) GetExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ExpiresAt
+	}
+	return nil
+}
+
+type DomainError struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Code          ErrorCode              `protobuf:"varint,1,opt,name=code,proto3,enum=gul.v2.ErrorCode" json:"code,omitempty"`
+	Action        ActionClass            `protobuf:"varint,2,opt,name=action,proto3,enum=gul.v2.ActionClass" json:"action,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DomainError) Reset() {
+	*x = DomainError{}
+	mi := &file_gul_v2_gul_proto_msgTypes[116]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DomainError) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DomainError) ProtoMessage() {}
+
+func (x *DomainError) ProtoReflect() protoreflect.Message {
+	mi := &file_gul_v2_gul_proto_msgTypes[116]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DomainError.ProtoReflect.Descriptor instead.
+func (*DomainError) Descriptor() ([]byte, []int) {
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{116}
+}
+
+func (x *DomainError) GetCode() ErrorCode {
+	if x != nil {
+		return x.Code
+	}
+	return ErrorCode_ERROR_CODE_UNSPECIFIED
+}
+
+func (x *DomainError) GetAction() ActionClass {
+	if x != nil {
+		return x.Action
+	}
+	return ActionClass_ACTION_CLASS_UNSPECIFIED
+}
+
+type CommandApprovalCard struct {
+	state                    protoimpl.MessageState `protogen:"open.v1"`
+	Title                    string                 `protobuf:"bytes,1,opt,name=title,proto3" json:"title,omitempty"`
+	Message                  string                 `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
+	Reason                   string                 `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	Command                  []string               `protobuf:"bytes,4,rep,name=command,proto3" json:"command,omitempty"`
+	RelativeWorkingDirectory string                 `protobuf:"bytes,5,opt,name=relative_working_directory,json=relativeWorkingDirectory,proto3" json:"relative_working_directory,omitempty"`
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
+}
+
+func (x *CommandApprovalCard) Reset() {
+	*x = CommandApprovalCard{}
+	mi := &file_gul_v2_gul_proto_msgTypes[117]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CommandApprovalCard) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CommandApprovalCard) ProtoMessage() {}
+
+func (x *CommandApprovalCard) ProtoReflect() protoreflect.Message {
+	mi := &file_gul_v2_gul_proto_msgTypes[117]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CommandApprovalCard.ProtoReflect.Descriptor instead.
+func (*CommandApprovalCard) Descriptor() ([]byte, []int) {
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{117}
+}
+
+func (x *CommandApprovalCard) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
+func (x *CommandApprovalCard) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
+func (x *CommandApprovalCard) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *CommandApprovalCard) GetCommand() []string {
+	if x != nil {
+		return x.Command
+	}
+	return nil
+}
+
+func (x *CommandApprovalCard) GetRelativeWorkingDirectory() string {
+	if x != nil {
+		return x.RelativeWorkingDirectory
+	}
+	return ""
+}
+
+type FileChangeCard struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	RelativePath     string                 `protobuf:"bytes,1,opt,name=relative_path,json=relativePath,proto3" json:"relative_path,omitempty"`
+	Kind             string                 `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
+	UnifiedDiff      string                 `protobuf:"bytes,3,opt,name=unified_diff,json=unifiedDiff,proto3" json:"unified_diff,omitempty"`
+	RelativeMovePath string                 `protobuf:"bytes,4,opt,name=relative_move_path,json=relativeMovePath,proto3" json:"relative_move_path,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *FileChangeCard) Reset() {
+	*x = FileChangeCard{}
+	mi := &file_gul_v2_gul_proto_msgTypes[118]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileChangeCard) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileChangeCard) ProtoMessage() {}
+
+func (x *FileChangeCard) ProtoReflect() protoreflect.Message {
+	mi := &file_gul_v2_gul_proto_msgTypes[118]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileChangeCard.ProtoReflect.Descriptor instead.
+func (*FileChangeCard) Descriptor() ([]byte, []int) {
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{118}
+}
+
+func (x *FileChangeCard) GetRelativePath() string {
+	if x != nil {
+		return x.RelativePath
+	}
+	return ""
+}
+
+func (x *FileChangeCard) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *FileChangeCard) GetUnifiedDiff() string {
+	if x != nil {
+		return x.UnifiedDiff
+	}
+	return ""
+}
+
+func (x *FileChangeCard) GetRelativeMovePath() string {
+	if x != nil {
+		return x.RelativeMovePath
+	}
+	return ""
+}
+
+type FileApprovalCard struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Title         string                 `protobuf:"bytes,1,opt,name=title,proto3" json:"title,omitempty"`
+	Message       string                 `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
+	Reason        string                 `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	Changes       []*FileChangeCard      `protobuf:"bytes,4,rep,name=changes,proto3" json:"changes,omitempty"`
+	VerifiedDiff  string                 `protobuf:"bytes,5,opt,name=verified_diff,json=verifiedDiff,proto3" json:"verified_diff,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileApprovalCard) Reset() {
+	*x = FileApprovalCard{}
+	mi := &file_gul_v2_gul_proto_msgTypes[119]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileApprovalCard) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileApprovalCard) ProtoMessage() {}
+
+func (x *FileApprovalCard) ProtoReflect() protoreflect.Message {
+	mi := &file_gul_v2_gul_proto_msgTypes[119]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileApprovalCard.ProtoReflect.Descriptor instead.
+func (*FileApprovalCard) Descriptor() ([]byte, []int) {
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{119}
+}
+
+func (x *FileApprovalCard) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
+func (x *FileApprovalCard) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
+func (x *FileApprovalCard) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *FileApprovalCard) GetChanges() []*FileChangeCard {
+	if x != nil {
+		return x.Changes
+	}
+	return nil
+}
+
+func (x *FileApprovalCard) GetVerifiedDiff() string {
+	if x != nil {
+		return x.VerifiedDiff
+	}
+	return ""
+}
+
+type InteractionChoice struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Label         string                 `protobuf:"bytes,1,opt,name=label,proto3" json:"label,omitempty"`
+	Description   string                 `protobuf:"bytes,2,opt,name=description,proto3" json:"description,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *InteractionChoice) Reset() {
+	*x = InteractionChoice{}
+	mi := &file_gul_v2_gul_proto_msgTypes[120]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *InteractionChoice) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*InteractionChoice) ProtoMessage() {}
+
+func (x *InteractionChoice) ProtoReflect() protoreflect.Message {
+	mi := &file_gul_v2_gul_proto_msgTypes[120]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use InteractionChoice.ProtoReflect.Descriptor instead.
+func (*InteractionChoice) Descriptor() ([]byte, []int) {
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{120}
+}
+
+func (x *InteractionChoice) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
+}
+
+func (x *InteractionChoice) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+type InteractionQuestionCard struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	QuestionId    string                 `protobuf:"bytes,1,opt,name=question_id,json=questionId,proto3" json:"question_id,omitempty"`
+	Header        string                 `protobuf:"bytes,2,opt,name=header,proto3" json:"header,omitempty"`
+	Question      string                 `protobuf:"bytes,3,opt,name=question,proto3" json:"question,omitempty"`
+	AllowsOther   bool                   `protobuf:"varint,4,opt,name=allows_other,json=allowsOther,proto3" json:"allows_other,omitempty"`
+	IsSecret      bool                   `protobuf:"varint,5,opt,name=is_secret,json=isSecret,proto3" json:"is_secret,omitempty"`
+	Choices       []*InteractionChoice   `protobuf:"bytes,6,rep,name=choices,proto3" json:"choices,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *InteractionQuestionCard) Reset() {
+	*x = InteractionQuestionCard{}
+	mi := &file_gul_v2_gul_proto_msgTypes[121]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *InteractionQuestionCard) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*InteractionQuestionCard) ProtoMessage() {}
+
+func (x *InteractionQuestionCard) ProtoReflect() protoreflect.Message {
+	mi := &file_gul_v2_gul_proto_msgTypes[121]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use InteractionQuestionCard.ProtoReflect.Descriptor instead.
+func (*InteractionQuestionCard) Descriptor() ([]byte, []int) {
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{121}
+}
+
+func (x *InteractionQuestionCard) GetQuestionId() string {
+	if x != nil {
+		return x.QuestionId
+	}
+	return ""
+}
+
+func (x *InteractionQuestionCard) GetHeader() string {
+	if x != nil {
+		return x.Header
+	}
+	return ""
+}
+
+func (x *InteractionQuestionCard) GetQuestion() string {
+	if x != nil {
+		return x.Question
+	}
+	return ""
+}
+
+func (x *InteractionQuestionCard) GetAllowsOther() bool {
+	if x != nil {
+		return x.AllowsOther
+	}
+	return false
+}
+
+func (x *InteractionQuestionCard) GetIsSecret() bool {
+	if x != nil {
+		return x.IsSecret
+	}
+	return false
+}
+
+func (x *InteractionQuestionCard) GetChoices() []*InteractionChoice {
+	if x != nil {
+		return x.Choices
+	}
+	return nil
+}
+
+type UserInputCard struct {
+	state         protoimpl.MessageState     `protogen:"open.v1"`
+	IsBlocking    bool                       `protobuf:"varint,1,opt,name=is_blocking,json=isBlocking,proto3" json:"is_blocking,omitempty"`
+	Questions     []*InteractionQuestionCard `protobuf:"bytes,2,rep,name=questions,proto3" json:"questions,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UserInputCard) Reset() {
+	*x = UserInputCard{}
+	mi := &file_gul_v2_gul_proto_msgTypes[122]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UserInputCard) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UserInputCard) ProtoMessage() {}
+
+func (x *UserInputCard) ProtoReflect() protoreflect.Message {
+	mi := &file_gul_v2_gul_proto_msgTypes[122]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UserInputCard.ProtoReflect.Descriptor instead.
+func (*UserInputCard) Descriptor() ([]byte, []int) {
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{122}
+}
+
+func (x *UserInputCard) GetIsBlocking() bool {
+	if x != nil {
+		return x.IsBlocking
+	}
+	return false
+}
+
+func (x *UserInputCard) GetQuestions() []*InteractionQuestionCard {
+	if x != nil {
+		return x.Questions
+	}
+	return nil
+}
+
+type InspectPathRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	WorkspaceId   string                 `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
+	RelativePath  string                 `protobuf:"bytes,2,opt,name=relative_path,json=relativePath,proto3" json:"relative_path,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *InspectPathRequest) Reset() {
+	*x = InspectPathRequest{}
+	mi := &file_gul_v2_gul_proto_msgTypes[123]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *InspectPathRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*InspectPathRequest) ProtoMessage() {}
+
+func (x *InspectPathRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_gul_v2_gul_proto_msgTypes[123]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use InspectPathRequest.ProtoReflect.Descriptor instead.
+func (*InspectPathRequest) Descriptor() ([]byte, []int) {
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{123}
+}
+
+func (x *InspectPathRequest) GetWorkspaceId() string {
+	if x != nil {
+		return x.WorkspaceId
+	}
+	return ""
+}
+
+func (x *InspectPathRequest) GetRelativePath() string {
+	if x != nil {
+		return x.RelativePath
+	}
+	return ""
+}
+
+type InspectPathResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Kind          FileNodeKind           `protobuf:"varint,1,opt,name=kind,proto3,enum=gul.v2.FileNodeKind" json:"kind,omitempty"`
+	ByteLength    uint64                 `protobuf:"varint,2,opt,name=byte_length,json=byteLength,proto3" json:"byte_length,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *InspectPathResponse) Reset() {
+	*x = InspectPathResponse{}
+	mi := &file_gul_v2_gul_proto_msgTypes[124]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *InspectPathResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*InspectPathResponse) ProtoMessage() {}
+
+func (x *InspectPathResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_gul_v2_gul_proto_msgTypes[124]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use InspectPathResponse.ProtoReflect.Descriptor instead.
+func (*InspectPathResponse) Descriptor() ([]byte, []int) {
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{124}
+}
+
+func (x *InspectPathResponse) GetKind() FileNodeKind {
+	if x != nil {
+		return x.Kind
+	}
+	return FileNodeKind_FILE_NODE_KIND_UNSPECIFIED
+}
+
+func (x *InspectPathResponse) GetByteLength() uint64 {
+	if x != nil {
+		return x.ByteLength
+	}
+	return 0
+}
+
+type ListDirectoryRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	WorkspaceId   string                 `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
+	RelativePath  string                 `protobuf:"bytes,2,opt,name=relative_path,json=relativePath,proto3" json:"relative_path,omitempty"`
+	PageSize      uint32                 `protobuf:"varint,3,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	PageToken     string                 `protobuf:"bytes,4,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListDirectoryRequest) Reset() {
+	*x = ListDirectoryRequest{}
+	mi := &file_gul_v2_gul_proto_msgTypes[125]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListDirectoryRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListDirectoryRequest) ProtoMessage() {}
+
+func (x *ListDirectoryRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_gul_v2_gul_proto_msgTypes[125]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListDirectoryRequest.ProtoReflect.Descriptor instead.
+func (*ListDirectoryRequest) Descriptor() ([]byte, []int) {
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{125}
+}
+
+func (x *ListDirectoryRequest) GetWorkspaceId() string {
+	if x != nil {
+		return x.WorkspaceId
+	}
+	return ""
+}
+
+func (x *ListDirectoryRequest) GetRelativePath() string {
+	if x != nil {
+		return x.RelativePath
+	}
+	return ""
+}
+
+func (x *ListDirectoryRequest) GetPageSize() uint32 {
+	if x != nil {
+		return x.PageSize
+	}
+	return 0
+}
+
+func (x *ListDirectoryRequest) GetPageToken() string {
+	if x != nil {
+		return x.PageToken
+	}
+	return ""
+}
+
+type FileEntry struct {
+	state                 protoimpl.MessageState `protogen:"open.v1"`
+	Name                  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Kind                  FileNodeKind           `protobuf:"varint,2,opt,name=kind,proto3,enum=gul.v2.FileNodeKind" json:"kind,omitempty"`
+	ByteLength            uint64                 `protobuf:"varint,3,opt,name=byte_length,json=byteLength,proto3" json:"byte_length,omitempty"`
+	ProviderManagedDenied bool                   `protobuf:"varint,4,opt,name=provider_managed_denied,json=providerManagedDenied,proto3" json:"provider_managed_denied,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
+}
+
+func (x *FileEntry) Reset() {
+	*x = FileEntry{}
+	mi := &file_gul_v2_gul_proto_msgTypes[126]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileEntry) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileEntry) ProtoMessage() {}
+
+func (x *FileEntry) ProtoReflect() protoreflect.Message {
+	mi := &file_gul_v2_gul_proto_msgTypes[126]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileEntry.ProtoReflect.Descriptor instead.
+func (*FileEntry) Descriptor() ([]byte, []int) {
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{126}
+}
+
+func (x *FileEntry) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *FileEntry) GetKind() FileNodeKind {
+	if x != nil {
+		return x.Kind
+	}
+	return FileNodeKind_FILE_NODE_KIND_UNSPECIFIED
+}
+
+func (x *FileEntry) GetByteLength() uint64 {
+	if x != nil {
+		return x.ByteLength
+	}
+	return 0
+}
+
+func (x *FileEntry) GetProviderManagedDenied() bool {
+	if x != nil {
+		return x.ProviderManagedDenied
+	}
+	return false
+}
+
+type ListDirectoryResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Entries       []*FileEntry           `protobuf:"bytes,1,rep,name=entries,proto3" json:"entries,omitempty"`
+	NextPageToken string                 `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListDirectoryResponse) Reset() {
+	*x = ListDirectoryResponse{}
+	mi := &file_gul_v2_gul_proto_msgTypes[127]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListDirectoryResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListDirectoryResponse) ProtoMessage() {}
+
+func (x *ListDirectoryResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_gul_v2_gul_proto_msgTypes[127]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListDirectoryResponse.ProtoReflect.Descriptor instead.
+func (*ListDirectoryResponse) Descriptor() ([]byte, []int) {
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{127}
+}
+
+func (x *ListDirectoryResponse) GetEntries() []*FileEntry {
+	if x != nil {
+		return x.Entries
+	}
+	return nil
+}
+
+func (x *ListDirectoryResponse) GetNextPageToken() string {
+	if x != nil {
+		return x.NextPageToken
+	}
+	return ""
+}
+
+type ReadPreviewRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	WorkspaceId   string                 `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
+	RelativePath  string                 `protobuf:"bytes,2,opt,name=relative_path,json=relativePath,proto3" json:"relative_path,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReadPreviewRequest) Reset() {
+	*x = ReadPreviewRequest{}
+	mi := &file_gul_v2_gul_proto_msgTypes[128]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReadPreviewRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReadPreviewRequest) ProtoMessage() {}
+
+func (x *ReadPreviewRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_gul_v2_gul_proto_msgTypes[128]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReadPreviewRequest.ProtoReflect.Descriptor instead.
+func (*ReadPreviewRequest) Descriptor() ([]byte, []int) {
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{128}
+}
+
+func (x *ReadPreviewRequest) GetWorkspaceId() string {
+	if x != nil {
+		return x.WorkspaceId
+	}
+	return ""
+}
+
+func (x *ReadPreviewRequest) GetRelativePath() string {
+	if x != nil {
+		return x.RelativePath
+	}
+	return ""
+}
+
+type MarkdownImage struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Reference     string                 `protobuf:"bytes,1,opt,name=reference,proto3" json:"reference,omitempty"`
+	MimeType      string                 `protobuf:"bytes,2,opt,name=mime_type,json=mimeType,proto3" json:"mime_type,omitempty"`
+	Data          []byte                 `protobuf:"bytes,3,opt,name=data,proto3" json:"data,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MarkdownImage) Reset() {
+	*x = MarkdownImage{}
+	mi := &file_gul_v2_gul_proto_msgTypes[129]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MarkdownImage) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MarkdownImage) ProtoMessage() {}
+
+func (x *MarkdownImage) ProtoReflect() protoreflect.Message {
+	mi := &file_gul_v2_gul_proto_msgTypes[129]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MarkdownImage.ProtoReflect.Descriptor instead.
+func (*MarkdownImage) Descriptor() ([]byte, []int) {
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{129}
+}
+
+func (x *MarkdownImage) GetReference() string {
+	if x != nil {
+		return x.Reference
+	}
+	return ""
+}
+
+func (x *MarkdownImage) GetMimeType() string {
+	if x != nil {
+		return x.MimeType
+	}
+	return ""
+}
+
+func (x *MarkdownImage) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+type ReadPreviewResponse struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Kind           FilePreviewKind        `protobuf:"varint,1,opt,name=kind,proto3,enum=gul.v2.FilePreviewKind" json:"kind,omitempty"`
+	Text           string                 `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
+	Image          []byte                 `protobuf:"bytes,3,opt,name=image,proto3" json:"image,omitempty"`
+	MimeType       string                 `protobuf:"bytes,4,opt,name=mime_type,json=mimeType,proto3" json:"mime_type,omitempty"`
+	Language       string                 `protobuf:"bytes,5,opt,name=language,proto3" json:"language,omitempty"`
+	Truncated      bool                   `protobuf:"varint,6,opt,name=truncated,proto3" json:"truncated,omitempty"`
+	MarkdownImages []*MarkdownImage       `protobuf:"bytes,7,rep,name=markdown_images,json=markdownImages,proto3" json:"markdown_images,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *ReadPreviewResponse) Reset() {
+	*x = ReadPreviewResponse{}
+	mi := &file_gul_v2_gul_proto_msgTypes[130]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReadPreviewResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReadPreviewResponse) ProtoMessage() {}
+
+func (x *ReadPreviewResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_gul_v2_gul_proto_msgTypes[130]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReadPreviewResponse.ProtoReflect.Descriptor instead.
+func (*ReadPreviewResponse) Descriptor() ([]byte, []int) {
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{130}
+}
+
+func (x *ReadPreviewResponse) GetKind() FilePreviewKind {
+	if x != nil {
+		return x.Kind
+	}
+	return FilePreviewKind_FILE_PREVIEW_KIND_UNSPECIFIED
+}
+
+func (x *ReadPreviewResponse) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *ReadPreviewResponse) GetImage() []byte {
+	if x != nil {
+		return x.Image
+	}
+	return nil
+}
+
+func (x *ReadPreviewResponse) GetMimeType() string {
+	if x != nil {
+		return x.MimeType
+	}
+	return ""
+}
+
+func (x *ReadPreviewResponse) GetLanguage() string {
+	if x != nil {
+		return x.Language
+	}
+	return ""
+}
+
+func (x *ReadPreviewResponse) GetTruncated() bool {
+	if x != nil {
+		return x.Truncated
+	}
+	return false
+}
+
+func (x *ReadPreviewResponse) GetMarkdownImages() []*MarkdownImage {
+	if x != nil {
+		return x.MarkdownImages
+	}
+	return nil
+}
+
+type RefreshFilesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	WorkspaceId   string                 `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RefreshFilesRequest) Reset() {
+	*x = RefreshFilesRequest{}
+	mi := &file_gul_v2_gul_proto_msgTypes[131]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RefreshFilesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RefreshFilesRequest) ProtoMessage() {}
+
+func (x *RefreshFilesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_gul_v2_gul_proto_msgTypes[131]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RefreshFilesRequest.ProtoReflect.Descriptor instead.
+func (*RefreshFilesRequest) Descriptor() ([]byte, []int) {
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{131}
+}
+
+func (x *RefreshFilesRequest) GetWorkspaceId() string {
+	if x != nil {
+		return x.WorkspaceId
+	}
+	return ""
+}
+
+type RefreshFilesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Revision      uint64                 `protobuf:"varint,1,opt,name=revision,proto3" json:"revision,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RefreshFilesResponse) Reset() {
+	*x = RefreshFilesResponse{}
+	mi := &file_gul_v2_gul_proto_msgTypes[132]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RefreshFilesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RefreshFilesResponse) ProtoMessage() {}
+
+func (x *RefreshFilesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_gul_v2_gul_proto_msgTypes[132]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RefreshFilesResponse.ProtoReflect.Descriptor instead.
+func (*RefreshFilesResponse) Descriptor() ([]byte, []int) {
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{132}
+}
+
+func (x *RefreshFilesResponse) GetRevision() uint64 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
+type GetGitStatusRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	WorkspaceId   string                 `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
+	RelativePath  string                 `protobuf:"bytes,2,opt,name=relative_path,json=relativePath,proto3" json:"relative_path,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetGitStatusRequest) Reset() {
+	*x = GetGitStatusRequest{}
+	mi := &file_gul_v2_gul_proto_msgTypes[133]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetGitStatusRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetGitStatusRequest) ProtoMessage() {}
+
+func (x *GetGitStatusRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_gul_v2_gul_proto_msgTypes[133]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetGitStatusRequest.ProtoReflect.Descriptor instead.
+func (*GetGitStatusRequest) Descriptor() ([]byte, []int) {
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{133}
+}
+
+func (x *GetGitStatusRequest) GetWorkspaceId() string {
+	if x != nil {
+		return x.WorkspaceId
+	}
+	return ""
+}
+
+func (x *GetGitStatusRequest) GetRelativePath() string {
+	if x != nil {
+		return x.RelativePath
+	}
+	return ""
+}
+
+type GetGitStatusResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	State         FileGitState           `protobuf:"varint,1,opt,name=state,proto3,enum=gul.v2.FileGitState" json:"state,omitempty"`
+	Direct        FileChangeKind         `protobuf:"varint,2,opt,name=direct,proto3,enum=gul.v2.FileChangeKind" json:"direct,omitempty"`
+	Aggregate     FileChangeKind         `protobuf:"varint,3,opt,name=aggregate,proto3,enum=gul.v2.FileChangeKind" json:"aggregate,omitempty"`
+	Staged        bool                   `protobuf:"varint,4,opt,name=staged,proto3" json:"staged,omitempty"`
+	Unstaged      bool                   `protobuf:"varint,5,opt,name=unstaged,proto3" json:"unstaged,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetGitStatusResponse) Reset() {
+	*x = GetGitStatusResponse{}
+	mi := &file_gul_v2_gul_proto_msgTypes[134]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetGitStatusResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetGitStatusResponse) ProtoMessage() {}
+
+func (x *GetGitStatusResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_gul_v2_gul_proto_msgTypes[134]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetGitStatusResponse.ProtoReflect.Descriptor instead.
+func (*GetGitStatusResponse) Descriptor() ([]byte, []int) {
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{134}
+}
+
+func (x *GetGitStatusResponse) GetState() FileGitState {
+	if x != nil {
+		return x.State
+	}
+	return FileGitState_FILE_GIT_STATE_UNSPECIFIED
+}
+
+func (x *GetGitStatusResponse) GetDirect() FileChangeKind {
+	if x != nil {
+		return x.Direct
+	}
+	return FileChangeKind_FILE_CHANGE_KIND_UNSPECIFIED
+}
+
+func (x *GetGitStatusResponse) GetAggregate() FileChangeKind {
+	if x != nil {
+		return x.Aggregate
+	}
+	return FileChangeKind_FILE_CHANGE_KIND_UNSPECIFIED
+}
+
+func (x *GetGitStatusResponse) GetStaged() bool {
+	if x != nil {
+		return x.Staged
+	}
+	return false
+}
+
+func (x *GetGitStatusResponse) GetUnstaged() bool {
+	if x != nil {
+		return x.Unstaged
+	}
+	return false
+}
+
+type CompareFixedRevisionsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	WorkspaceId   string                 `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
+	RelativePath  string                 `protobuf:"bytes,2,opt,name=relative_path,json=relativePath,proto3" json:"relative_path,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CompareFixedRevisionsRequest) Reset() {
+	*x = CompareFixedRevisionsRequest{}
+	mi := &file_gul_v2_gul_proto_msgTypes[135]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CompareFixedRevisionsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CompareFixedRevisionsRequest) ProtoMessage() {}
+
+func (x *CompareFixedRevisionsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_gul_v2_gul_proto_msgTypes[135]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CompareFixedRevisionsRequest.ProtoReflect.Descriptor instead.
+func (*CompareFixedRevisionsRequest) Descriptor() ([]byte, []int) {
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{135}
+}
+
+func (x *CompareFixedRevisionsRequest) GetWorkspaceId() string {
+	if x != nil {
+		return x.WorkspaceId
+	}
+	return ""
+}
+
+func (x *CompareFixedRevisionsRequest) GetRelativePath() string {
+	if x != nil {
+		return x.RelativePath
+	}
+	return ""
+}
+
+type CompareFixedRevisionsResponse struct {
+	state                protoimpl.MessageState `protogen:"open.v1"`
+	State                FileGitState           `protobuf:"varint,1,opt,name=state,proto3,enum=gul.v2.FileGitState" json:"state,omitempty"`
+	Change               FileChangeKind         `protobuf:"varint,2,opt,name=change,proto3,enum=gul.v2.FileChangeKind" json:"change,omitempty"`
+	Head                 *ReadPreviewResponse   `protobuf:"bytes,3,opt,name=head,proto3" json:"head,omitempty"`
+	Working              *ReadPreviewResponse   `protobuf:"bytes,4,opt,name=working,proto3" json:"working,omitempty"`
+	HeadMissing          bool                   `protobuf:"varint,5,opt,name=head_missing,json=headMissing,proto3" json:"head_missing,omitempty"`
+	WorkingMissing       bool                   `protobuf:"varint,6,opt,name=working_missing,json=workingMissing,proto3" json:"working_missing,omitempty"`
+	PreviousRelativePath string                 `protobuf:"bytes,7,opt,name=previous_relative_path,json=previousRelativePath,proto3" json:"previous_relative_path,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
+}
+
+func (x *CompareFixedRevisionsResponse) Reset() {
+	*x = CompareFixedRevisionsResponse{}
+	mi := &file_gul_v2_gul_proto_msgTypes[136]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CompareFixedRevisionsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CompareFixedRevisionsResponse) ProtoMessage() {}
+
+func (x *CompareFixedRevisionsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_gul_v2_gul_proto_msgTypes[136]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CompareFixedRevisionsResponse.ProtoReflect.Descriptor instead.
+func (*CompareFixedRevisionsResponse) Descriptor() ([]byte, []int) {
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{136}
+}
+
+func (x *CompareFixedRevisionsResponse) GetState() FileGitState {
+	if x != nil {
+		return x.State
+	}
+	return FileGitState_FILE_GIT_STATE_UNSPECIFIED
+}
+
+func (x *CompareFixedRevisionsResponse) GetChange() FileChangeKind {
+	if x != nil {
+		return x.Change
+	}
+	return FileChangeKind_FILE_CHANGE_KIND_UNSPECIFIED
+}
+
+func (x *CompareFixedRevisionsResponse) GetHead() *ReadPreviewResponse {
+	if x != nil {
+		return x.Head
+	}
+	return nil
+}
+
+func (x *CompareFixedRevisionsResponse) GetWorking() *ReadPreviewResponse {
+	if x != nil {
+		return x.Working
+	}
+	return nil
+}
+
+func (x *CompareFixedRevisionsResponse) GetHeadMissing() bool {
+	if x != nil {
+		return x.HeadMissing
+	}
+	return false
+}
+
+func (x *CompareFixedRevisionsResponse) GetWorkingMissing() bool {
+	if x != nil {
+		return x.WorkingMissing
+	}
+	return false
+}
+
+func (x *CompareFixedRevisionsResponse) GetPreviousRelativePath() string {
+	if x != nil {
+		return x.PreviousRelativePath
+	}
+	return ""
+}
+
+type WatchFileChangesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	WorkspaceId   string                 `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WatchFileChangesRequest) Reset() {
+	*x = WatchFileChangesRequest{}
+	mi := &file_gul_v2_gul_proto_msgTypes[137]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WatchFileChangesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WatchFileChangesRequest) ProtoMessage() {}
+
+func (x *WatchFileChangesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_gul_v2_gul_proto_msgTypes[137]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WatchFileChangesRequest.ProtoReflect.Descriptor instead.
+func (*WatchFileChangesRequest) Descriptor() ([]byte, []int) {
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{137}
+}
+
+func (x *WatchFileChangesRequest) GetWorkspaceId() string {
+	if x != nil {
+		return x.WorkspaceId
+	}
+	return ""
+}
+
+type FileChange struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Revision      uint64                 `protobuf:"varint,1,opt,name=revision,proto3" json:"revision,omitempty"`
+	RelativePath  string                 `protobuf:"bytes,2,opt,name=relative_path,json=relativePath,proto3" json:"relative_path,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileChange) Reset() {
+	*x = FileChange{}
+	mi := &file_gul_v2_gul_proto_msgTypes[138]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileChange) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileChange) ProtoMessage() {}
+
+func (x *FileChange) ProtoReflect() protoreflect.Message {
+	mi := &file_gul_v2_gul_proto_msgTypes[138]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileChange.ProtoReflect.Descriptor instead.
+func (*FileChange) Descriptor() ([]byte, []int) {
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{138}
+}
+
+func (x *FileChange) GetRevision() uint64 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
+func (x *FileChange) GetRelativePath() string {
+	if x != nil {
+		return x.RelativePath
+	}
+	return ""
+}
+
+type GetSummaryRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetSummaryRequest) Reset() {
+	*x = GetSummaryRequest{}
+	mi := &file_gul_v2_gul_proto_msgTypes[139]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetSummaryRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetSummaryRequest) ProtoMessage() {}
+
+func (x *GetSummaryRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_gul_v2_gul_proto_msgTypes[139]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetSummaryRequest.ProtoReflect.Descriptor instead.
+func (*GetSummaryRequest) Descriptor() ([]byte, []int) {
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{139}
+}
+
+type GetSummaryResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ProviderReady bool                   `protobuf:"varint,1,opt,name=provider_ready,json=providerReady,proto3" json:"provider_ready,omitempty"`
+	// Successful responses are persistence-gated. Outages fail closed with an
+	// error instead of returning false here.
+	PersistenceReady bool `protobuf:"varint,2,opt,name=persistence_ready,json=persistenceReady,proto3" json:"persistence_ready,omitempty"`
+	// Safe host facts; no socket, carrier, executable or payload identities.
+	ProviderHealth              string                `protobuf:"bytes,3,opt,name=provider_health,json=providerHealth,proto3" json:"provider_health,omitempty"`
+	ProviderRestartsRemaining   uint32                `protobuf:"varint,4,opt,name=provider_restarts_remaining,json=providerRestartsRemaining,proto3" json:"provider_restarts_remaining,omitempty"`
+	ProviderVersion             string                `protobuf:"bytes,5,opt,name=provider_version,json=providerVersion,proto3" json:"provider_version,omitempty"`
+	ProviderProtocol            uint32                `protobuf:"varint,6,opt,name=provider_protocol,json=providerProtocol,proto3" json:"provider_protocol,omitempty"`
+	ProviderChannelReady        bool                  `protobuf:"varint,7,opt,name=provider_channel_ready,json=providerChannelReady,proto3" json:"provider_channel_ready,omitempty"`
+	ProviderCapabilities        *ProviderCapabilities `protobuf:"bytes,8,opt,name=provider_capabilities,json=providerCapabilities,proto3" json:"provider_capabilities,omitempty"`
+	ProviderSocketCleanupUnsafe bool                  `protobuf:"varint,9,opt,name=provider_socket_cleanup_unsafe,json=providerSocketCleanupUnsafe,proto3" json:"provider_socket_cleanup_unsafe,omitempty"`
+	GulVersion                  string                `protobuf:"bytes,10,opt,name=gul_version,json=gulVersion,proto3" json:"gul_version,omitempty"`
+	ToolchainVersion            string                `protobuf:"bytes,11,opt,name=toolchain_version,json=toolchainVersion,proto3" json:"toolchain_version,omitempty"`
+	DatabaseVersion             uint32                `protobuf:"varint,12,opt,name=database_version,json=databaseVersion,proto3" json:"database_version,omitempty"`
+	TailscaleVersion            string                `protobuf:"bytes,13,opt,name=tailscale_version,json=tailscaleVersion,proto3" json:"tailscale_version,omitempty"`
+	Compatibility               DiagnosticHealth      `protobuf:"varint,14,opt,name=compatibility,proto3,enum=gul.v2.DiagnosticHealth" json:"compatibility,omitempty"`
+	Reachability                DiagnosticHealth      `protobuf:"varint,15,opt,name=reachability,proto3,enum=gul.v2.DiagnosticHealth" json:"reachability,omitempty"`
+	CheckpointState             DiagnosticHealth      `protobuf:"varint,16,opt,name=checkpoint_state,json=checkpointState,proto3,enum=gul.v2.DiagnosticHealth" json:"checkpoint_state,omitempty"`
+	ControllerBindingHealth     DiagnosticHealth      `protobuf:"varint,17,opt,name=controller_binding_health,json=controllerBindingHealth,proto3,enum=gul.v2.DiagnosticHealth" json:"controller_binding_health,omitempty"`
+	SafeErrors                  []string              `protobuf:"bytes,18,rep,name=safe_errors,json=safeErrors,proto3" json:"safe_errors,omitempty"`
+	CertificateHealth           DiagnosticHealth      `protobuf:"varint,19,opt,name=certificate_health,json=certificateHealth,proto3,enum=gul.v2.DiagnosticHealth" json:"certificate_health,omitempty"`
+	ServeHealth                 DiagnosticHealth      `protobuf:"varint,20,opt,name=serve_health,json=serveHealth,proto3,enum=gul.v2.DiagnosticHealth" json:"serve_health,omitempty"`
+	unknownFields               protoimpl.UnknownFields
+	sizeCache                   protoimpl.SizeCache
+}
+
+func (x *GetSummaryResponse) Reset() {
+	*x = GetSummaryResponse{}
+	mi := &file_gul_v2_gul_proto_msgTypes[140]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetSummaryResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetSummaryResponse) ProtoMessage() {}
+
+func (x *GetSummaryResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_gul_v2_gul_proto_msgTypes[140]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetSummaryResponse.ProtoReflect.Descriptor instead.
+func (*GetSummaryResponse) Descriptor() ([]byte, []int) {
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{140}
+}
+
+func (x *GetSummaryResponse) GetProviderReady() bool {
+	if x != nil {
+		return x.ProviderReady
+	}
+	return false
+}
+
+func (x *GetSummaryResponse) GetPersistenceReady() bool {
+	if x != nil {
+		return x.PersistenceReady
+	}
+	return false
+}
+
+func (x *GetSummaryResponse) GetProviderHealth() string {
+	if x != nil {
+		return x.ProviderHealth
+	}
+	return ""
+}
+
+func (x *GetSummaryResponse) GetProviderRestartsRemaining() uint32 {
+	if x != nil {
+		return x.ProviderRestartsRemaining
+	}
+	return 0
+}
+
+func (x *GetSummaryResponse) GetProviderVersion() string {
+	if x != nil {
+		return x.ProviderVersion
+	}
+	return ""
+}
+
+func (x *GetSummaryResponse) GetProviderProtocol() uint32 {
+	if x != nil {
+		return x.ProviderProtocol
+	}
+	return 0
+}
+
+func (x *GetSummaryResponse) GetProviderChannelReady() bool {
+	if x != nil {
+		return x.ProviderChannelReady
+	}
+	return false
+}
+
+func (x *GetSummaryResponse) GetProviderCapabilities() *ProviderCapabilities {
+	if x != nil {
+		return x.ProviderCapabilities
+	}
+	return nil
+}
+
+func (x *GetSummaryResponse) GetProviderSocketCleanupUnsafe() bool {
+	if x != nil {
+		return x.ProviderSocketCleanupUnsafe
+	}
+	return false
+}
+
+func (x *GetSummaryResponse) GetGulVersion() string {
+	if x != nil {
+		return x.GulVersion
+	}
+	return ""
+}
+
+func (x *GetSummaryResponse) GetToolchainVersion() string {
+	if x != nil {
+		return x.ToolchainVersion
+	}
+	return ""
+}
+
+func (x *GetSummaryResponse) GetDatabaseVersion() uint32 {
+	if x != nil {
+		return x.DatabaseVersion
+	}
+	return 0
+}
+
+func (x *GetSummaryResponse) GetTailscaleVersion() string {
+	if x != nil {
+		return x.TailscaleVersion
+	}
+	return ""
+}
+
+func (x *GetSummaryResponse) GetCompatibility() DiagnosticHealth {
+	if x != nil {
+		return x.Compatibility
+	}
+	return DiagnosticHealth_DIAGNOSTIC_HEALTH_UNSPECIFIED
+}
+
+func (x *GetSummaryResponse) GetReachability() DiagnosticHealth {
+	if x != nil {
+		return x.Reachability
+	}
+	return DiagnosticHealth_DIAGNOSTIC_HEALTH_UNSPECIFIED
+}
+
+func (x *GetSummaryResponse) GetCheckpointState() DiagnosticHealth {
+	if x != nil {
+		return x.CheckpointState
+	}
+	return DiagnosticHealth_DIAGNOSTIC_HEALTH_UNSPECIFIED
+}
+
+func (x *GetSummaryResponse) GetControllerBindingHealth() DiagnosticHealth {
+	if x != nil {
+		return x.ControllerBindingHealth
+	}
+	return DiagnosticHealth_DIAGNOSTIC_HEALTH_UNSPECIFIED
+}
+
+func (x *GetSummaryResponse) GetSafeErrors() []string {
+	if x != nil {
+		return x.SafeErrors
+	}
+	return nil
+}
+
+func (x *GetSummaryResponse) GetCertificateHealth() DiagnosticHealth {
+	if x != nil {
+		return x.CertificateHealth
+	}
+	return DiagnosticHealth_DIAGNOSTIC_HEALTH_UNSPECIFIED
+}
+
+func (x *GetSummaryResponse) GetServeHealth() DiagnosticHealth {
+	if x != nil {
+		return x.ServeHealth
+	}
+	return DiagnosticHealth_DIAGNOSTIC_HEALTH_UNSPECIFIED
+}
+
+type ProviderCapabilities struct {
+	state                   protoimpl.MessageState `protogen:"open.v1"`
+	PersistentRuns          bool                   `protobuf:"varint,1,opt,name=persistent_runs,json=persistentRuns,proto3" json:"persistent_runs,omitempty"`
+	EventReplay             bool                   `protobuf:"varint,2,opt,name=event_replay,json=eventReplay,proto3" json:"event_replay,omitempty"`
+	ControllerBinding       bool                   `protobuf:"varint,3,opt,name=controller_binding,json=controllerBinding,proto3" json:"controller_binding,omitempty"`
+	ArtifactRetrieval       bool                   `protobuf:"varint,4,opt,name=artifact_retrieval,json=artifactRetrieval,proto3" json:"artifact_retrieval,omitempty"`
+	ReaderWriterAccess      bool                   `protobuf:"varint,5,opt,name=reader_writer_access,json=readerWriterAccess,proto3" json:"reader_writer_access,omitempty"`
+	DedicatedWriterSupport  bool                   `protobuf:"varint,6,opt,name=dedicated_writer_support,json=dedicatedWriterSupport,proto3" json:"dedicated_writer_support,omitempty"`
+	DurableWriterAuthority  bool                   `protobuf:"varint,7,opt,name=durable_writer_authority,json=durableWriterAuthority,proto3" json:"durable_writer_authority,omitempty"`
+	FirstWriteViaSubmitTurn bool                   `protobuf:"varint,8,opt,name=first_write_via_submit_turn,json=firstWriteViaSubmitTurn,proto3" json:"first_write_via_submit_turn,omitempty"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
+}
+
+func (x *ProviderCapabilities) Reset() {
+	*x = ProviderCapabilities{}
+	mi := &file_gul_v2_gul_proto_msgTypes[141]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProviderCapabilities) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProviderCapabilities) ProtoMessage() {}
+
+func (x *ProviderCapabilities) ProtoReflect() protoreflect.Message {
+	mi := &file_gul_v2_gul_proto_msgTypes[141]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProviderCapabilities.ProtoReflect.Descriptor instead.
+func (*ProviderCapabilities) Descriptor() ([]byte, []int) {
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{141}
+}
+
+func (x *ProviderCapabilities) GetPersistentRuns() bool {
+	if x != nil {
+		return x.PersistentRuns
+	}
+	return false
+}
+
+func (x *ProviderCapabilities) GetEventReplay() bool {
+	if x != nil {
+		return x.EventReplay
+	}
+	return false
+}
+
+func (x *ProviderCapabilities) GetControllerBinding() bool {
+	if x != nil {
+		return x.ControllerBinding
+	}
+	return false
+}
+
+func (x *ProviderCapabilities) GetArtifactRetrieval() bool {
+	if x != nil {
+		return x.ArtifactRetrieval
+	}
+	return false
+}
+
+func (x *ProviderCapabilities) GetReaderWriterAccess() bool {
+	if x != nil {
+		return x.ReaderWriterAccess
+	}
+	return false
+}
+
+func (x *ProviderCapabilities) GetDedicatedWriterSupport() bool {
+	if x != nil {
+		return x.DedicatedWriterSupport
+	}
+	return false
+}
+
+func (x *ProviderCapabilities) GetDurableWriterAuthority() bool {
+	if x != nil {
+		return x.DurableWriterAuthority
+	}
+	return false
+}
+
+func (x *ProviderCapabilities) GetFirstWriteViaSubmitTurn() bool {
+	if x != nil {
+		return x.FirstWriteViaSubmitTurn
+	}
+	return false
+}
+
 var File_gul_v2_gul_proto protoreflect.FileDescriptor
 
 const file_gul_v2_gul_proto_rawDesc = "" +
 	"\n" +
-	"\x10gul/v2/gul.proto\x12\x06gul.v2\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x10gul/v1/gul.proto\"\x90\x01\n" +
+	"\x10gul/v2/gul.proto\x12\x06gul.v2\x1a\x1fgoogle/protobuf/timestamp.proto\"\x90\x01\n" +
 	"\x16StageAttachmentRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12+\n" +
@@ -8617,7 +11293,7 @@ const file_gul_v2_gul_proto_rawDesc = "" +
 	"serverName\x12\x1f\n" +
 	"\vpolicy_only\x18\x03 \x01(\bR\n" +
 	"policyOnly\x12=\n" +
-	"\tquestions\x18\x04 \x03(\v2\x1f.gul.v1.InteractionQuestionCardR\tquestions\"\xcb\x06\n" +
+	"\tquestions\x18\x04 \x03(\v2\x1f.gul.v2.InteractionQuestionCardR\tquestions\"\xcb\x06\n" +
 	"\fOperatorCard\x12%\n" +
 	"\x0einteraction_id\x18\x01 \x01(\tR\rinteractionId\x12+\n" +
 	"\x04kind\x18\x02 \x01(\x0e2\x17.gul.v2.InteractionKindR\x04kind\x12.\n" +
@@ -8634,9 +11310,9 @@ const file_gul_v2_gul_proto_rawDesc = "" +
 	"\x16maximum_response_bytes\x18\f \x01(\rR\x14maximumResponseBytes\x129\n" +
 	"\n" +
 	"expires_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x127\n" +
-	"\acommand\x18\x0e \x01(\v2\x1b.gul.v1.CommandApprovalCardH\x00R\acommand\x12.\n" +
-	"\x04file\x18\x0f \x01(\v2\x18.gul.v1.FileApprovalCardH\x00R\x04file\x12-\n" +
-	"\x05input\x18\x10 \x01(\v2\x15.gul.v1.UserInputCardH\x00R\x05input\x128\n" +
+	"\acommand\x18\x0e \x01(\v2\x1b.gul.v2.CommandApprovalCardH\x00R\acommand\x12.\n" +
+	"\x04file\x18\x0f \x01(\v2\x18.gul.v2.FileApprovalCardH\x00R\x04file\x12-\n" +
+	"\x05input\x18\x10 \x01(\v2\x15.gul.v2.UserInputCardH\x00R\x05input\x128\n" +
 	"\n" +
 	"permission\x18\x11 \x01(\v2\x16.gul.v2.PermissionCardH\x00R\n" +
 	"permission\x12#\n" +
@@ -8749,7 +11425,7 @@ const file_gul_v2_gul_proto_rawDesc = "" +
 	"\x06status\x18\x02 \x01(\x0e2\x17.gul.v2.RunActionStatusR\x06status\x12.\n" +
 	"\x06action\x18\x03 \x01(\x0e2\x16.gul.v2.OperatorActionR\x06action\x12#\n" +
 	"\roperation_ref\x18\x04 \x01(\tR\foperationRef\x121\n" +
-	"\trejection\x18\x05 \x01(\v2\x13.gul.v1.DomainErrorR\trejection\"\x9e\x06\n" +
+	"\trejection\x18\x05 \x01(\v2\x13.gul.v2.DomainErrorR\trejection\"\x9e\x06\n" +
 	"\x0eSessionSummary\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12!\n" +
@@ -8993,7 +11669,163 @@ const file_gul_v2_gul_proto_rawDesc = "" +
 	"\vsession_ids\x18\x02 \x03(\tR\n" +
 	"sessionIds\x12\x18\n" +
 	"\avisible\x18\x03 \x01(\bR\avisible\"\x0f\n" +
-	"\rFocusResponse*\xa2\x02\n" +
+	"\rFocusResponse\"2\n" +
+	"\x14FirstRunSetupRequest\x12\x1a\n" +
+	"\bpassword\x18\x01 \x01(\fR\bpassword\"I\n" +
+	"\x15FirstRunSetupResponse\x120\n" +
+	"\asession\x18\x01 \x01(\v2\x16.gul.v2.BrowserSessionR\asession\"*\n" +
+	"\fLoginRequest\x12\x1a\n" +
+	"\bpassword\x18\x01 \x01(\fR\bpassword\"A\n" +
+	"\rLoginResponse\x120\n" +
+	"\asession\x18\x01 \x01(\v2\x16.gul.v2.BrowserSessionR\asession\"\x0f\n" +
+	"\rLogoutRequest\"\x10\n" +
+	"\x0eLogoutResponse\"\x1e\n" +
+	"\x1cAuthServiceGetSessionRequest\"Q\n" +
+	"\x1dAuthServiceGetSessionResponse\x120\n" +
+	"\asession\x18\x01 \x01(\v2\x16.gul.v2.BrowserSessionR\asession\"\xbf\x01\n" +
+	"\x0eBrowserSession\x12-\n" +
+	"\x12account_configured\x18\x01 \x01(\bR\x11accountConfigured\x12$\n" +
+	"\rauthenticated\x18\x02 \x01(\bR\rauthenticated\x12\x1d\n" +
+	"\n" +
+	"csrf_token\x18\x03 \x01(\tR\tcsrfToken\x129\n" +
+	"\n" +
+	"expires_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"a\n" +
+	"\vDomainError\x12%\n" +
+	"\x04code\x18\x01 \x01(\x0e2\x11.gul.v2.ErrorCodeR\x04code\x12+\n" +
+	"\x06action\x18\x02 \x01(\x0e2\x13.gul.v2.ActionClassR\x06action\"\xb5\x01\n" +
+	"\x13CommandApprovalCard\x12\x14\n" +
+	"\x05title\x18\x01 \x01(\tR\x05title\x12\x18\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage\x12\x16\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\x12\x18\n" +
+	"\acommand\x18\x04 \x03(\tR\acommand\x12<\n" +
+	"\x1arelative_working_directory\x18\x05 \x01(\tR\x18relativeWorkingDirectory\"\x9a\x01\n" +
+	"\x0eFileChangeCard\x12#\n" +
+	"\rrelative_path\x18\x01 \x01(\tR\frelativePath\x12\x12\n" +
+	"\x04kind\x18\x02 \x01(\tR\x04kind\x12!\n" +
+	"\funified_diff\x18\x03 \x01(\tR\vunifiedDiff\x12,\n" +
+	"\x12relative_move_path\x18\x04 \x01(\tR\x10relativeMovePath\"\xb1\x01\n" +
+	"\x10FileApprovalCard\x12\x14\n" +
+	"\x05title\x18\x01 \x01(\tR\x05title\x12\x18\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage\x12\x16\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\x120\n" +
+	"\achanges\x18\x04 \x03(\v2\x16.gul.v2.FileChangeCardR\achanges\x12#\n" +
+	"\rverified_diff\x18\x05 \x01(\tR\fverifiedDiff\"K\n" +
+	"\x11InteractionChoice\x12\x14\n" +
+	"\x05label\x18\x01 \x01(\tR\x05label\x12 \n" +
+	"\vdescription\x18\x02 \x01(\tR\vdescription\"\xe3\x01\n" +
+	"\x17InteractionQuestionCard\x12\x1f\n" +
+	"\vquestion_id\x18\x01 \x01(\tR\n" +
+	"questionId\x12\x16\n" +
+	"\x06header\x18\x02 \x01(\tR\x06header\x12\x1a\n" +
+	"\bquestion\x18\x03 \x01(\tR\bquestion\x12!\n" +
+	"\fallows_other\x18\x04 \x01(\bR\vallowsOther\x12\x1b\n" +
+	"\tis_secret\x18\x05 \x01(\bR\bisSecret\x123\n" +
+	"\achoices\x18\x06 \x03(\v2\x19.gul.v2.InteractionChoiceR\achoices\"o\n" +
+	"\rUserInputCard\x12\x1f\n" +
+	"\vis_blocking\x18\x01 \x01(\bR\n" +
+	"isBlocking\x12=\n" +
+	"\tquestions\x18\x02 \x03(\v2\x1f.gul.v2.InteractionQuestionCardR\tquestions\"\\\n" +
+	"\x12InspectPathRequest\x12!\n" +
+	"\fworkspace_id\x18\x01 \x01(\tR\vworkspaceId\x12#\n" +
+	"\rrelative_path\x18\x02 \x01(\tR\frelativePath\"`\n" +
+	"\x13InspectPathResponse\x12(\n" +
+	"\x04kind\x18\x01 \x01(\x0e2\x14.gul.v2.FileNodeKindR\x04kind\x12\x1f\n" +
+	"\vbyte_length\x18\x02 \x01(\x04R\n" +
+	"byteLength\"\x9a\x01\n" +
+	"\x14ListDirectoryRequest\x12!\n" +
+	"\fworkspace_id\x18\x01 \x01(\tR\vworkspaceId\x12#\n" +
+	"\rrelative_path\x18\x02 \x01(\tR\frelativePath\x12\x1b\n" +
+	"\tpage_size\x18\x03 \x01(\rR\bpageSize\x12\x1d\n" +
+	"\n" +
+	"page_token\x18\x04 \x01(\tR\tpageToken\"\xa2\x01\n" +
+	"\tFileEntry\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12(\n" +
+	"\x04kind\x18\x02 \x01(\x0e2\x14.gul.v2.FileNodeKindR\x04kind\x12\x1f\n" +
+	"\vbyte_length\x18\x03 \x01(\x04R\n" +
+	"byteLength\x126\n" +
+	"\x17provider_managed_denied\x18\x04 \x01(\bR\x15providerManagedDenied\"l\n" +
+	"\x15ListDirectoryResponse\x12+\n" +
+	"\aentries\x18\x01 \x03(\v2\x11.gul.v2.FileEntryR\aentries\x12&\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\\\n" +
+	"\x12ReadPreviewRequest\x12!\n" +
+	"\fworkspace_id\x18\x01 \x01(\tR\vworkspaceId\x12#\n" +
+	"\rrelative_path\x18\x02 \x01(\tR\frelativePath\"^\n" +
+	"\rMarkdownImage\x12\x1c\n" +
+	"\treference\x18\x01 \x01(\tR\treference\x12\x1b\n" +
+	"\tmime_type\x18\x02 \x01(\tR\bmimeType\x12\x12\n" +
+	"\x04data\x18\x03 \x01(\fR\x04data\"\x83\x02\n" +
+	"\x13ReadPreviewResponse\x12+\n" +
+	"\x04kind\x18\x01 \x01(\x0e2\x17.gul.v2.FilePreviewKindR\x04kind\x12\x12\n" +
+	"\x04text\x18\x02 \x01(\tR\x04text\x12\x14\n" +
+	"\x05image\x18\x03 \x01(\fR\x05image\x12\x1b\n" +
+	"\tmime_type\x18\x04 \x01(\tR\bmimeType\x12\x1a\n" +
+	"\blanguage\x18\x05 \x01(\tR\blanguage\x12\x1c\n" +
+	"\ttruncated\x18\x06 \x01(\bR\ttruncated\x12>\n" +
+	"\x0fmarkdown_images\x18\a \x03(\v2\x15.gul.v2.MarkdownImageR\x0emarkdownImages\"8\n" +
+	"\x13RefreshFilesRequest\x12!\n" +
+	"\fworkspace_id\x18\x01 \x01(\tR\vworkspaceId\"2\n" +
+	"\x14RefreshFilesResponse\x12\x1a\n" +
+	"\brevision\x18\x01 \x01(\x04R\brevision\"]\n" +
+	"\x13GetGitStatusRequest\x12!\n" +
+	"\fworkspace_id\x18\x01 \x01(\tR\vworkspaceId\x12#\n" +
+	"\rrelative_path\x18\x02 \x01(\tR\frelativePath\"\xdc\x01\n" +
+	"\x14GetGitStatusResponse\x12*\n" +
+	"\x05state\x18\x01 \x01(\x0e2\x14.gul.v2.FileGitStateR\x05state\x12.\n" +
+	"\x06direct\x18\x02 \x01(\x0e2\x16.gul.v2.FileChangeKindR\x06direct\x124\n" +
+	"\taggregate\x18\x03 \x01(\x0e2\x16.gul.v2.FileChangeKindR\taggregate\x12\x16\n" +
+	"\x06staged\x18\x04 \x01(\bR\x06staged\x12\x1a\n" +
+	"\bunstaged\x18\x05 \x01(\bR\bunstaged\"f\n" +
+	"\x1cCompareFixedRevisionsRequest\x12!\n" +
+	"\fworkspace_id\x18\x01 \x01(\tR\vworkspaceId\x12#\n" +
+	"\rrelative_path\x18\x02 \x01(\tR\frelativePath\"\xe5\x02\n" +
+	"\x1dCompareFixedRevisionsResponse\x12*\n" +
+	"\x05state\x18\x01 \x01(\x0e2\x14.gul.v2.FileGitStateR\x05state\x12.\n" +
+	"\x06change\x18\x02 \x01(\x0e2\x16.gul.v2.FileChangeKindR\x06change\x12/\n" +
+	"\x04head\x18\x03 \x01(\v2\x1b.gul.v2.ReadPreviewResponseR\x04head\x125\n" +
+	"\aworking\x18\x04 \x01(\v2\x1b.gul.v2.ReadPreviewResponseR\aworking\x12!\n" +
+	"\fhead_missing\x18\x05 \x01(\bR\vheadMissing\x12'\n" +
+	"\x0fworking_missing\x18\x06 \x01(\bR\x0eworkingMissing\x124\n" +
+	"\x16previous_relative_path\x18\a \x01(\tR\x14previousRelativePath\"<\n" +
+	"\x17WatchFileChangesRequest\x12!\n" +
+	"\fworkspace_id\x18\x01 \x01(\tR\vworkspaceId\"M\n" +
+	"\n" +
+	"FileChange\x12\x1a\n" +
+	"\brevision\x18\x01 \x01(\x04R\brevision\x12#\n" +
+	"\rrelative_path\x18\x02 \x01(\tR\frelativePath\"\x13\n" +
+	"\x11GetSummaryRequest\"\xdd\b\n" +
+	"\x12GetSummaryResponse\x12%\n" +
+	"\x0eprovider_ready\x18\x01 \x01(\bR\rproviderReady\x12+\n" +
+	"\x11persistence_ready\x18\x02 \x01(\bR\x10persistenceReady\x12'\n" +
+	"\x0fprovider_health\x18\x03 \x01(\tR\x0eproviderHealth\x12>\n" +
+	"\x1bprovider_restarts_remaining\x18\x04 \x01(\rR\x19providerRestartsRemaining\x12)\n" +
+	"\x10provider_version\x18\x05 \x01(\tR\x0fproviderVersion\x12+\n" +
+	"\x11provider_protocol\x18\x06 \x01(\rR\x10providerProtocol\x124\n" +
+	"\x16provider_channel_ready\x18\a \x01(\bR\x14providerChannelReady\x12Q\n" +
+	"\x15provider_capabilities\x18\b \x01(\v2\x1c.gul.v2.ProviderCapabilitiesR\x14providerCapabilities\x12C\n" +
+	"\x1eprovider_socket_cleanup_unsafe\x18\t \x01(\bR\x1bproviderSocketCleanupUnsafe\x12\x1f\n" +
+	"\vgul_version\x18\n" +
+	" \x01(\tR\n" +
+	"gulVersion\x12+\n" +
+	"\x11toolchain_version\x18\v \x01(\tR\x10toolchainVersion\x12)\n" +
+	"\x10database_version\x18\f \x01(\rR\x0fdatabaseVersion\x12+\n" +
+	"\x11tailscale_version\x18\r \x01(\tR\x10tailscaleVersion\x12>\n" +
+	"\rcompatibility\x18\x0e \x01(\x0e2\x18.gul.v2.DiagnosticHealthR\rcompatibility\x12<\n" +
+	"\freachability\x18\x0f \x01(\x0e2\x18.gul.v2.DiagnosticHealthR\freachability\x12C\n" +
+	"\x10checkpoint_state\x18\x10 \x01(\x0e2\x18.gul.v2.DiagnosticHealthR\x0fcheckpointState\x12T\n" +
+	"\x19controller_binding_health\x18\x11 \x01(\x0e2\x18.gul.v2.DiagnosticHealthR\x17controllerBindingHealth\x12\x1f\n" +
+	"\vsafe_errors\x18\x12 \x03(\tR\n" +
+	"safeErrors\x12G\n" +
+	"\x12certificate_health\x18\x13 \x01(\x0e2\x18.gul.v2.DiagnosticHealthR\x11certificateHealth\x12;\n" +
+	"\fserve_health\x18\x14 \x01(\x0e2\x18.gul.v2.DiagnosticHealthR\vserveHealth\"\xa4\x03\n" +
+	"\x14ProviderCapabilities\x12'\n" +
+	"\x0fpersistent_runs\x18\x01 \x01(\bR\x0epersistentRuns\x12!\n" +
+	"\fevent_replay\x18\x02 \x01(\bR\veventReplay\x12-\n" +
+	"\x12controller_binding\x18\x03 \x01(\bR\x11controllerBinding\x12-\n" +
+	"\x12artifact_retrieval\x18\x04 \x01(\bR\x11artifactRetrieval\x120\n" +
+	"\x14reader_writer_access\x18\x05 \x01(\bR\x12readerWriterAccess\x128\n" +
+	"\x18dedicated_writer_support\x18\x06 \x01(\bR\x16dedicatedWriterSupport\x128\n" +
+	"\x18durable_writer_authority\x18\a \x01(\bR\x16durableWriterAuthority\x12<\n" +
+	"\x1bfirst_write_via_submit_turn\x18\b \x01(\bR\x17firstWriteViaSubmitTurn*\xa2\x02\n" +
 	"\x12SettingsHealthCode\x12$\n" +
 	" SETTINGS_HEALTH_CODE_UNSPECIFIED\x10\x00\x12\x1e\n" +
 	"\x1aSETTINGS_HEALTH_CODE_READY\x10\x01\x12 \n" +
@@ -9112,13 +11944,106 @@ const file_gul_v2_gul_proto_rawDesc = "" +
 	"\"SUBMIT_RECOVERY_ACTION_UNSPECIFIED\x10\x00\x12'\n" +
 	"#SUBMIT_RECOVERY_ACTION_CHECK_STATUS\x10\x01\x12'\n" +
 	"#SUBMIT_RECOVERY_ACTION_REPLAY_EXACT\x10\x02\x12*\n" +
-	"&SUBMIT_RECOVERY_ACTION_DISMISS_REFUSED\x10\x032\x8f\x02\n" +
+	"&SUBMIT_RECOVERY_ACTION_DISMISS_REFUSED\x10\x03*\xe6\t\n" +
+	"\tErrorCode\x12\x1a\n" +
+	"\x16ERROR_CODE_UNSPECIFIED\x10\x00\x12$\n" +
+	" ERROR_CODE_TRANSPORT_UNAVAILABLE\x10\x01\x12 \n" +
+	"\x1cERROR_CODE_DEADLINE_EXCEEDED\x10\x02\x12$\n" +
+	" ERROR_CODE_PROTOCOL_INCOMPATIBLE\x10\x03\x12\"\n" +
+	"\x1eERROR_CODE_CONTROLLER_MISMATCH\x10\x04\x12)\n" +
+	"%ERROR_CODE_CONTROLLER_CARRIER_INVALID\x10\x05\x124\n" +
+	"0ERROR_CODE_WRITE_CONTINUATION_CONTROLLER_INVALID\x10\x06\x12\x1e\n" +
+	"\x1aERROR_CODE_WRITER_CONFLICT\x10\a\x12-\n" +
+	")ERROR_CODE_THREADLESS_REQUIRES_WRITE_TURN\x10\b\x12 \n" +
+	"\x1cERROR_CODE_INTERACTION_STALE\x10\t\x12+\n" +
+	"'ERROR_CODE_INTERACTION_ALREADY_RESOLVED\x10\n" +
+	"\x12 \n" +
+	"\x1cERROR_CODE_RECOVERY_REQUIRED\x10\v\x12\x1e\n" +
+	"\x1aERROR_CODE_OUTCOME_UNKNOWN\x10\f\x12\x1c\n" +
+	"\x18ERROR_CODE_SLOW_CONSUMER\x10\r\x12#\n" +
+	"\x1fERROR_CODE_ARTIFACT_UNAVAILABLE\x10\x0e\x12(\n" +
+	"$ERROR_CODE_UNSUPPORTED_PATH_ENCODING\x10\x0f\x12!\n" +
+	"\x1dERROR_CODE_RUN_STATE_CONFLICT\x10\x10\x12)\n" +
+	"%ERROR_CODE_RPC_SERVER_ALREADY_RUNNING\x10\x11\x12'\n" +
+	"#ERROR_CODE_OPERATOR_ACTION_REQUIRED\x10\x12\x12!\n" +
+	"\x1dERROR_CODE_INVALID_PAGE_TOKEN\x10\x13\x12!\n" +
+	"\x1dERROR_CODE_PAGE_TOKEN_EXPIRED\x10\x14\x12\x1e\n" +
+	"\x1aERROR_CODE_INVALID_REQUEST\x10\x15\x12\x1b\n" +
+	"\x17ERROR_CODE_UNAUTHORIZED\x10\x16\x12!\n" +
+	"\x1dERROR_CODE_SOURCE_UNAVAILABLE\x10\x17\x12\x1d\n" +
+	"\x19ERROR_CODE_LIMIT_EXCEEDED\x10\x18\x12\x1f\n" +
+	"\x1bERROR_CODE_PROVIDER_BLOCKED\x10\x19\x12'\n" +
+	"#ERROR_CODE_RUNTIME_PATH_UNAVAILABLE\x10\x1a\x12.\n" +
+	"*ERROR_CODE_WORKSPACE_SELECTION_UNAVAILABLE\x10\x1b\x12(\n" +
+	"$ERROR_CODE_WORKSPACE_NOT_PROVISIONED\x10\x1c\x12\x1e\n" +
+	"\x1aERROR_CODE_PROFILE_MISSING\x10\x1d\x12)\n" +
+	"%ERROR_CODE_PROFILE_SERVER_UNAVAILABLE\x10\x1e\x12*\n" +
+	"&ERROR_CODE_WORKSPACE_IDENTITY_MISMATCH\x10\x1f\x12&\n" +
+	"\"ERROR_CODE_PERSISTENCE_UNAVAILABLE\x10 *\xe2\x05\n" +
+	"\vActionClass\x12\x1c\n" +
+	"\x18ACTION_CLASS_UNSPECIFIED\x10\x00\x12\x16\n" +
+	"\x12ACTION_CLASS_ABORT\x10\x01\x12\x1c\n" +
+	"\x18ACTION_CLASS_FIX_REQUEST\x10\x02\x12%\n" +
+	"!ACTION_CLASS_REFRESH_CAPABILITIES\x10\x03\x12!\n" +
+	"\x1dACTION_CLASS_REFRESH_SNAPSHOT\x10\x04\x12\"\n" +
+	"\x1eACTION_CLASS_VERIFY_CONTROLLER\x10\x05\x12*\n" +
+	"&ACTION_CLASS_USE_COMPATIBLE_CONTROLLER\x10\x06\x122\n" +
+	".ACTION_CLASS_USE_NEW_SAME_PRINCIPAL_CONTROLLER\x10\a\x12&\n" +
+	"\"ACTION_CLASS_USE_SUPPORTED_PROFILE\x10\b\x12$\n" +
+	" ACTION_CLASS_USE_TERMINAL_SOURCE\x10\t\x12\"\n" +
+	"\x1eACTION_CLASS_SUBMIT_WRITE_TURN\x10\n" +
+	"\x12\x15\n" +
+	"\x11ACTION_CLASS_WAIT\x10\v\x12,\n" +
+	"(ACTION_CLASS_RETRY_EXACT_IDEMPOTENCY_KEY\x10\f\x12$\n" +
+	" ACTION_CLASS_REFETCH_INTERACTION\x10\r\x12\x1e\n" +
+	"\x1aACTION_CLASS_RECONCILE_RUN\x10\x0e\x12\x1c\n" +
+	"\x18ACTION_CLASS_RECOVER_RUN\x10\x0f\x120\n" +
+	",ACTION_CLASS_RECONNECT_FROM_COMMITTED_CURSOR\x10\x10\x12 \n" +
+	"\x1cACTION_CLASS_RESTART_GATEWAY\x10\x11\x12 \n" +
+	"\x1cACTION_CLASS_OPERATOR_REPAIR\x10\x12\x12 \n" +
+	"\x1cACTION_CLASS_FIX_SOCKET_PATH\x10\x13*m\n" +
+	"\fFileNodeKind\x12\x1e\n" +
+	"\x1aFILE_NODE_KIND_UNSPECIFIED\x10\x00\x12\x1c\n" +
+	"\x18FILE_NODE_KIND_DIRECTORY\x10\x01\x12\x1f\n" +
+	"\x1bFILE_NODE_KIND_REGULAR_FILE\x10\x02*\xd3\x01\n" +
+	"\x0fFilePreviewKind\x12!\n" +
+	"\x1dFILE_PREVIEW_KIND_UNSPECIFIED\x10\x00\x12\x1a\n" +
+	"\x16FILE_PREVIEW_KIND_TEXT\x10\x01\x12\x1e\n" +
+	"\x1aFILE_PREVIEW_KIND_MARKDOWN\x10\x02\x12\x1c\n" +
+	"\x18FILE_PREVIEW_KIND_RASTER\x10\x03\x12 \n" +
+	"\x1cFILE_PREVIEW_KIND_SVG_SOURCE\x10\x04\x12!\n" +
+	"\x1dFILE_PREVIEW_KIND_UNSUPPORTED\x10\x05*\xd2\x01\n" +
+	"\fFileGitState\x12\x1e\n" +
+	"\x1aFILE_GIT_STATE_UNSPECIFIED\x10\x00\x12\x1c\n" +
+	"\x18FILE_GIT_STATE_AVAILABLE\x10\x01\x12!\n" +
+	"\x1dFILE_GIT_STATE_NOT_REPOSITORY\x10\x02\x12\x1e\n" +
+	"\x1aFILE_GIT_STATE_UNBORN_HEAD\x10\x03\x12\x1e\n" +
+	"\x1aFILE_GIT_STATE_UNAVAILABLE\x10\x04\x12!\n" +
+	"\x1dFILE_GIT_STATE_LIMIT_EXCEEDED\x10\x05*\xa2\x02\n" +
+	"\x0eFileChangeKind\x12 \n" +
+	"\x1cFILE_CHANGE_KIND_UNSPECIFIED\x10\x00\x12\x1a\n" +
+	"\x16FILE_CHANGE_KIND_CLEAN\x10\x01\x12\x1d\n" +
+	"\x19FILE_CHANGE_KIND_MODIFIED\x10\x02\x12\x1a\n" +
+	"\x16FILE_CHANGE_KIND_ADDED\x10\x03\x12\x1e\n" +
+	"\x1aFILE_CHANGE_KIND_UNTRACKED\x10\x04\x12\x1c\n" +
+	"\x18FILE_CHANGE_KIND_DELETED\x10\x05\x12\x1c\n" +
+	"\x18FILE_CHANGE_KIND_RENAMED\x10\x06\x12\x1f\n" +
+	"\x1bFILE_CHANGE_KIND_CONFLICTED\x10\a\x12\x1a\n" +
+	"\x16FILE_CHANGE_KIND_MIXED\x10\b*\xf9\x01\n" +
+	"\x10DiagnosticHealth\x12!\n" +
+	"\x1dDIAGNOSTIC_HEALTH_UNSPECIFIED\x10\x00\x12\x1b\n" +
+	"\x17DIAGNOSTIC_HEALTH_READY\x10\x01\x12!\n" +
+	"\x1dDIAGNOSTIC_HEALTH_UNAVAILABLE\x10\x02\x12\x1d\n" +
+	"\x19DIAGNOSTIC_HEALTH_BLOCKED\x10\x03\x12\"\n" +
+	"\x1eDIAGNOSTIC_HEALTH_INCOMPATIBLE\x10\x04\x12\x1c\n" +
+	"\x18DIAGNOSTIC_HEALTH_STORED\x10\x05\x12!\n" +
+	"\x1dDIAGNOSTIC_HEALTH_NOT_PRESENT\x10\x062\xa5\x02\n" +
 	"\vAuthService\x12L\n" +
-	"\rFirstRunSetup\x12\x1c.gul.v1.FirstRunSetupRequest\x1a\x1d.gul.v1.FirstRunSetupResponse\x124\n" +
-	"\x05Login\x12\x14.gul.v1.LoginRequest\x1a\x15.gul.v1.LoginResponse\x127\n" +
-	"\x06Logout\x12\x15.gul.v1.LogoutRequest\x1a\x16.gul.v1.LogoutResponse\x12C\n" +
+	"\rFirstRunSetup\x12\x1c.gul.v2.FirstRunSetupRequest\x1a\x1d.gul.v2.FirstRunSetupResponse\x124\n" +
+	"\x05Login\x12\x14.gul.v2.LoginRequest\x1a\x15.gul.v2.LoginResponse\x127\n" +
+	"\x06Logout\x12\x15.gul.v2.LogoutRequest\x1a\x16.gul.v2.LogoutResponse\x12Y\n" +
 	"\n" +
-	"GetSession\x12\x19.gul.v1.GetSessionRequest\x1a\x1a.gul.v1.GetSessionResponse2\xad\x05\n" +
+	"GetSession\x12$.gul.v2.AuthServiceGetSessionRequest\x1a%.gul.v2.AuthServiceGetSessionResponse2\xad\x05\n" +
 	"\x0eSessionService\x12I\n" +
 	"\fListSessions\x12\x1b.gul.v2.ListSessionsRequest\x1a\x1c.gul.v2.ListSessionsResponse\x12C\n" +
 	"\n" +
@@ -9141,10 +12066,17 @@ const file_gul_v2_gul_proto_rawDesc = "" +
 	"\n" +
 	"RecoverRun\x12\x19.gul.v2.RecoverRunRequest\x1a\x19.gul.v2.RunActionResponse\x12F\n" +
 	"\fReconcileRun\x12\x1b.gul.v2.ReconcileRunRequest\x1a\x19.gul.v2.RunActionResponse\x12H\n" +
-	"\rReleaseWriter\x12\x1c.gul.v2.ReleaseWriterRequest\x1a\x19.gul.v2.RunActionResponse2\xad\x01\n" +
+	"\rReleaseWriter\x12\x1c.gul.v2.ReleaseWriterRequest\x1a\x19.gul.v2.RunActionResponse2\xd2\x05\n" +
 	"\vFileService\x12L\n" +
 	"\x0fStageAttachment\x12\x1e.gul.v2.StageAttachmentRequest\x1a\x19.gul.v2.SaveDraftResponse\x12P\n" +
-	"\x11DiscardAttachment\x12 .gul.v2.DiscardAttachmentRequest\x1a\x19.gul.v2.SaveDraftResponse2\xb1\x04\n" +
+	"\x11DiscardAttachment\x12 .gul.v2.DiscardAttachmentRequest\x1a\x19.gul.v2.SaveDraftResponse\x12F\n" +
+	"\vInspectPath\x12\x1a.gul.v2.InspectPathRequest\x1a\x1b.gul.v2.InspectPathResponse\x12L\n" +
+	"\rListDirectory\x12\x1c.gul.v2.ListDirectoryRequest\x1a\x1d.gul.v2.ListDirectoryResponse\x12F\n" +
+	"\vReadPreview\x12\x1a.gul.v2.ReadPreviewRequest\x1a\x1b.gul.v2.ReadPreviewResponse\x12I\n" +
+	"\fRefreshFiles\x12\x1b.gul.v2.RefreshFilesRequest\x1a\x1c.gul.v2.RefreshFilesResponse\x12I\n" +
+	"\fGetGitStatus\x12\x1b.gul.v2.GetGitStatusRequest\x1a\x1c.gul.v2.GetGitStatusResponse\x12d\n" +
+	"\x15CompareFixedRevisions\x12$.gul.v2.CompareFixedRevisionsRequest\x1a%.gul.v2.CompareFixedRevisionsResponse\x12I\n" +
+	"\x10WatchFileChanges\x12\x1f.gul.v2.WatchFileChangesRequest\x1a\x12.gul.v2.FileChange0\x012\xb1\x04\n" +
 	"\x13ConversationService\x12U\n" +
 	"\x10ListConversation\x12\x1f.gul.v2.ListConversationRequest\x1a .gul.v2.ListConversationResponse\x12I\n" +
 	"\fReadOriginal\x12\x1b.gul.v2.ReadOriginalRequest\x1a\x1c.gul.v2.ReadOriginalResponse\x12F\n" +
@@ -9177,7 +12109,10 @@ const file_gul_v2_gul_proto_rawDesc = "" +
 	"\bRegister\x12'.gul.v2.WorkspaceServiceRegisterRequest\x1a\x19.gul.v2.WorkspaceResponse\x12^\n" +
 	"\x18RegisterFromNativePicker\x12'.gul.v2.RegisterFromNativePickerRequest\x1a\x19.gul.v2.WorkspaceResponse\x12J\n" +
 	"\x06Update\x12%.gul.v2.WorkspaceServiceUpdateRequest\x1a\x19.gul.v2.WorkspaceResponse\x12P\n" +
-	"\x06Remove\x12%.gul.v2.WorkspaceServiceRemoveRequest\x1a\x1f.gul.v2.RemoveWorkspaceResponseB9Z7github.com/rootkernel/gul/api/generated/go/gul/v2;gulv2b\x06proto3"
+	"\x06Remove\x12%.gul.v2.WorkspaceServiceRemoveRequest\x1a\x1f.gul.v2.RemoveWorkspaceResponse2Y\n" +
+	"\x12DiagnosticsService\x12C\n" +
+	"\n" +
+	"GetSummary\x12\x19.gul.v2.GetSummaryRequest\x1a\x1a.gul.v2.GetSummaryResponseB9Z7github.com/rootkernel/gul/api/generated/go/gul/v2;gulv2b\x06proto3"
 
 var (
 	file_gul_v2_gul_proto_rawDescOnce sync.Once
@@ -9191,8 +12126,8 @@ func file_gul_v2_gul_proto_rawDescGZIP() []byte {
 	return file_gul_v2_gul_proto_rawDescData
 }
 
-var file_gul_v2_gul_proto_enumTypes = make([]protoimpl.EnumInfo, 17)
-var file_gul_v2_gul_proto_msgTypes = make([]protoimpl.MessageInfo, 107)
+var file_gul_v2_gul_proto_enumTypes = make([]protoimpl.EnumInfo, 24)
+var file_gul_v2_gul_proto_msgTypes = make([]protoimpl.MessageInfo, 142)
 var file_gul_v2_gul_proto_goTypes = []any{
 	(SettingsHealthCode)(0),                  // 0: gul.v2.SettingsHealthCode
 	(HostFileKind)(0),                        // 1: gul.v2.HostFileKind
@@ -9211,328 +12146,401 @@ var file_gul_v2_gul_proto_goTypes = []any{
 	(AttemptSubstate)(0),                     // 14: gul.v2.AttemptSubstate
 	(CreationRecoveryAction)(0),              // 15: gul.v2.CreationRecoveryAction
 	(SubmitRecoveryAction)(0),                // 16: gul.v2.SubmitRecoveryAction
-	(*StageAttachmentRequest)(nil),           // 17: gul.v2.StageAttachmentRequest
-	(*DiscardAttachmentRequest)(nil),         // 18: gul.v2.DiscardAttachmentRequest
-	(*ListResultsRequest)(nil),               // 19: gul.v2.ListResultsRequest
-	(*SpecialistResult)(nil),                 // 20: gul.v2.SpecialistResult
-	(*ListResultsResponse)(nil),              // 21: gul.v2.ListResultsResponse
-	(*GetResultRequest)(nil),                 // 22: gul.v2.GetResultRequest
-	(*ResultContent)(nil),                    // 23: gul.v2.ResultContent
-	(*ResultDocument)(nil),                   // 24: gul.v2.ResultDocument
-	(*GetResultGroupRequest)(nil),            // 25: gul.v2.GetResultGroupRequest
-	(*ResultGroupDocument)(nil),              // 26: gul.v2.ResultGroupDocument
-	(*GetMergedResultRequest)(nil),           // 27: gul.v2.GetMergedResultRequest
-	(*MergedResultDocument)(nil),             // 28: gul.v2.MergedResultDocument
-	(*ReadResultChunkRequest)(nil),           // 29: gul.v2.ReadResultChunkRequest
-	(*ReadResultChunkResponse)(nil),          // 30: gul.v2.ReadResultChunkResponse
-	(*GetVapidKeyRequest)(nil),               // 31: gul.v2.GetVapidKeyRequest
-	(*GetVapidKeyResponse)(nil),              // 32: gul.v2.GetVapidKeyResponse
-	(*SubscribeRequest)(nil),                 // 33: gul.v2.SubscribeRequest
-	(*SubscribeResponse)(nil),                // 34: gul.v2.SubscribeResponse
-	(*UnsubscribeRequest)(nil),               // 35: gul.v2.UnsubscribeRequest
-	(*UnsubscribeResponse)(nil),              // 36: gul.v2.UnsubscribeResponse
-	(*SendTestRequest)(nil),                  // 37: gul.v2.SendTestRequest
-	(*SendTestResponse)(nil),                 // 38: gul.v2.SendTestResponse
-	(*AdoptControllerRequest)(nil),           // 39: gul.v2.AdoptControllerRequest
-	(*AdoptControllerResponse)(nil),          // 40: gul.v2.AdoptControllerResponse
-	(*SettingsServiceGetRequest)(nil),        // 41: gul.v2.SettingsServiceGetRequest
-	(*GetHealthRequest)(nil),                 // 42: gul.v2.GetHealthRequest
-	(*RetryProviderRequest)(nil),             // 43: gul.v2.RetryProviderRequest
-	(*SettingsDefaults)(nil),                 // 44: gul.v2.SettingsDefaults
-	(*HostSettings)(nil),                     // 45: gul.v2.HostSettings
-	(*SettingsSnapshot)(nil),                 // 46: gul.v2.SettingsSnapshot
-	(*SettingsServiceUpdateRequest)(nil),     // 47: gul.v2.SettingsServiceUpdateRequest
-	(*SettingsHealth)(nil),                   // 48: gul.v2.SettingsHealth
-	(*ProfileModel)(nil),                     // 49: gul.v2.ProfileModel
-	(*CompatibleProfile)(nil),                // 50: gul.v2.CompatibleProfile
-	(*ListProfilesRequest)(nil),              // 51: gul.v2.ListProfilesRequest
-	(*ListProfilesResponse)(nil),             // 52: gul.v2.ListProfilesResponse
-	(*ChooseHostFileRequest)(nil),            // 53: gul.v2.ChooseHostFileRequest
-	(*CompleteSetupRequest)(nil),             // 54: gul.v2.CompleteSetupRequest
-	(*WorkspaceDetails)(nil),                 // 55: gul.v2.WorkspaceDetails
-	(*WorkspaceServiceListRequest)(nil),      // 56: gul.v2.WorkspaceServiceListRequest
-	(*ListWorkspacesResponse)(nil),           // 57: gul.v2.ListWorkspacesResponse
-	(*WorkspaceRoot)(nil),                    // 58: gul.v2.WorkspaceRoot
-	(*WorkspaceServiceListRootsRequest)(nil), // 59: gul.v2.WorkspaceServiceListRootsRequest
-	(*ListWorkspaceRootsResponse)(nil),       // 60: gul.v2.ListWorkspaceRootsResponse
-	(*WorkspaceDirectory)(nil),               // 61: gul.v2.WorkspaceDirectory
-	(*WorkspaceServiceBrowseRequest)(nil),    // 62: gul.v2.WorkspaceServiceBrowseRequest
-	(*BrowseWorkspaceResponse)(nil),          // 63: gul.v2.BrowseWorkspaceResponse
-	(*WorkspaceServiceRegisterRequest)(nil),  // 64: gul.v2.WorkspaceServiceRegisterRequest
-	(*RegisterFromNativePickerRequest)(nil),  // 65: gul.v2.RegisterFromNativePickerRequest
-	(*WorkspaceResponse)(nil),                // 66: gul.v2.WorkspaceResponse
-	(*WorkspaceServiceUpdateRequest)(nil),    // 67: gul.v2.WorkspaceServiceUpdateRequest
-	(*WorkspaceServiceRemoveRequest)(nil),    // 68: gul.v2.WorkspaceServiceRemoveRequest
-	(*RemoveWorkspaceResponse)(nil),          // 69: gul.v2.RemoveWorkspaceResponse
-	(*ListInteractionsRequest)(nil),          // 70: gul.v2.ListInteractionsRequest
-	(*GetOperatorStateRequest)(nil),          // 71: gul.v2.GetOperatorStateRequest
-	(*PermissionCard)(nil),                   // 72: gul.v2.PermissionCard
-	(*McpCard)(nil),                          // 73: gul.v2.McpCard
-	(*OperatorCard)(nil),                     // 74: gul.v2.OperatorCard
-	(*InteractionAttempt)(nil),               // 75: gul.v2.InteractionAttempt
-	(*ListInteractionsResponse)(nil),         // 76: gul.v2.ListInteractionsResponse
-	(*GetInteractionRequest)(nil),            // 77: gul.v2.GetInteractionRequest
-	(*GetInteractionResponse)(nil),           // 78: gul.v2.GetInteractionResponse
-	(*InteractionAnswer)(nil),                // 79: gul.v2.InteractionAnswer
-	(*ResolveInteractionRequest)(nil),        // 80: gul.v2.ResolveInteractionRequest
-	(*RecoverInteractionRequest)(nil),        // 81: gul.v2.RecoverInteractionRequest
-	(*ResolveInteractionResponse)(nil),       // 82: gul.v2.ResolveInteractionResponse
-	(*GetOperatorStateResponse)(nil),         // 83: gul.v2.GetOperatorStateResponse
-	(*ReleaseWriterRequest)(nil),             // 84: gul.v2.ReleaseWriterRequest
-	(*InterruptRequest)(nil),                 // 85: gul.v2.InterruptRequest
-	(*CloseRequest)(nil),                     // 86: gul.v2.CloseRequest
-	(*RecoverRunRequest)(nil),                // 87: gul.v2.RecoverRunRequest
-	(*ReconcileRunRequest)(nil),              // 88: gul.v2.ReconcileRunRequest
-	(*RunActionResponse)(nil),                // 89: gul.v2.RunActionResponse
-	(*SessionSummary)(nil),                   // 90: gul.v2.SessionSummary
-	(*WorkspaceOption)(nil),                  // 91: gul.v2.WorkspaceOption
-	(*DraftAttachment)(nil),                  // 92: gul.v2.DraftAttachment
-	(*CreationAttemptSummary)(nil),           // 93: gul.v2.CreationAttemptSummary
-	(*SubmitAttemptSummary)(nil),             // 94: gul.v2.SubmitAttemptSummary
-	(*ListSessionsRequest)(nil),              // 95: gul.v2.ListSessionsRequest
-	(*ListSessionsResponse)(nil),             // 96: gul.v2.ListSessionsResponse
-	(*GetSessionRequest)(nil),                // 97: gul.v2.GetSessionRequest
-	(*GetSessionResponse)(nil),               // 98: gul.v2.GetSessionResponse
-	(*SafeActivity)(nil),                     // 99: gul.v2.SafeActivity
-	(*GetDraftRequest)(nil),                  // 100: gul.v2.GetDraftRequest
-	(*GetDraftResponse)(nil),                 // 101: gul.v2.GetDraftResponse
-	(*SaveDraftRequest)(nil),                 // 102: gul.v2.SaveDraftRequest
-	(*SaveDraftResponse)(nil),                // 103: gul.v2.SaveDraftResponse
-	(*CreateSessionRequest)(nil),             // 104: gul.v2.CreateSessionRequest
-	(*CreateSessionResponse)(nil),            // 105: gul.v2.CreateSessionResponse
-	(*RecoverCreationRequest)(nil),           // 106: gul.v2.RecoverCreationRequest
-	(*RecoverCreationResponse)(nil),          // 107: gul.v2.RecoverCreationResponse
-	(*SubmitRequest)(nil),                    // 108: gul.v2.SubmitRequest
-	(*SubmitResponse)(nil),                   // 109: gul.v2.SubmitResponse
-	(*ResolveUnknownSubmitRequest)(nil),      // 110: gul.v2.ResolveUnknownSubmitRequest
-	(*ResolveUnknownSubmitResponse)(nil),     // 111: gul.v2.ResolveUnknownSubmitResponse
-	(*UpdateSessionRequest)(nil),             // 112: gul.v2.UpdateSessionRequest
-	(*UpdateSessionResponse)(nil),            // 113: gul.v2.UpdateSessionResponse
-	(*InteractionCard)(nil),                  // 114: gul.v2.InteractionCard
-	(*ConversationItem)(nil),                 // 115: gul.v2.ConversationItem
-	(*ListConversationRequest)(nil),          // 116: gul.v2.ListConversationRequest
-	(*ListConversationResponse)(nil),         // 117: gul.v2.ListConversationResponse
-	(*ReadOriginalRequest)(nil),              // 118: gul.v2.ReadOriginalRequest
-	(*ReadOriginalResponse)(nil),             // 119: gul.v2.ReadOriginalResponse
-	(*WatchRequest)(nil),                     // 120: gul.v2.WatchRequest
-	(*WatchResponse)(nil),                    // 121: gul.v2.WatchResponse
-	(*FocusRequest)(nil),                     // 122: gul.v2.FocusRequest
-	(*FocusResponse)(nil),                    // 123: gul.v2.FocusResponse
-	(*v1.InteractionQuestionCard)(nil),       // 124: gul.v1.InteractionQuestionCard
-	(*timestamppb.Timestamp)(nil),            // 125: google.protobuf.Timestamp
-	(*v1.CommandApprovalCard)(nil),           // 126: gul.v1.CommandApprovalCard
-	(*v1.FileApprovalCard)(nil),              // 127: gul.v1.FileApprovalCard
-	(*v1.UserInputCard)(nil),                 // 128: gul.v1.UserInputCard
-	(*v1.DomainError)(nil),                   // 129: gul.v1.DomainError
-	(*v1.FirstRunSetupRequest)(nil),          // 130: gul.v1.FirstRunSetupRequest
-	(*v1.LoginRequest)(nil),                  // 131: gul.v1.LoginRequest
-	(*v1.LogoutRequest)(nil),                 // 132: gul.v1.LogoutRequest
-	(*v1.GetSessionRequest)(nil),             // 133: gul.v1.GetSessionRequest
-	(*v1.FirstRunSetupResponse)(nil),         // 134: gul.v1.FirstRunSetupResponse
-	(*v1.LoginResponse)(nil),                 // 135: gul.v1.LoginResponse
-	(*v1.LogoutResponse)(nil),                // 136: gul.v1.LogoutResponse
-	(*v1.GetSessionResponse)(nil),            // 137: gul.v1.GetSessionResponse
+	(ErrorCode)(0),                           // 17: gul.v2.ErrorCode
+	(ActionClass)(0),                         // 18: gul.v2.ActionClass
+	(FileNodeKind)(0),                        // 19: gul.v2.FileNodeKind
+	(FilePreviewKind)(0),                     // 20: gul.v2.FilePreviewKind
+	(FileGitState)(0),                        // 21: gul.v2.FileGitState
+	(FileChangeKind)(0),                      // 22: gul.v2.FileChangeKind
+	(DiagnosticHealth)(0),                    // 23: gul.v2.DiagnosticHealth
+	(*StageAttachmentRequest)(nil),           // 24: gul.v2.StageAttachmentRequest
+	(*DiscardAttachmentRequest)(nil),         // 25: gul.v2.DiscardAttachmentRequest
+	(*ListResultsRequest)(nil),               // 26: gul.v2.ListResultsRequest
+	(*SpecialistResult)(nil),                 // 27: gul.v2.SpecialistResult
+	(*ListResultsResponse)(nil),              // 28: gul.v2.ListResultsResponse
+	(*GetResultRequest)(nil),                 // 29: gul.v2.GetResultRequest
+	(*ResultContent)(nil),                    // 30: gul.v2.ResultContent
+	(*ResultDocument)(nil),                   // 31: gul.v2.ResultDocument
+	(*GetResultGroupRequest)(nil),            // 32: gul.v2.GetResultGroupRequest
+	(*ResultGroupDocument)(nil),              // 33: gul.v2.ResultGroupDocument
+	(*GetMergedResultRequest)(nil),           // 34: gul.v2.GetMergedResultRequest
+	(*MergedResultDocument)(nil),             // 35: gul.v2.MergedResultDocument
+	(*ReadResultChunkRequest)(nil),           // 36: gul.v2.ReadResultChunkRequest
+	(*ReadResultChunkResponse)(nil),          // 37: gul.v2.ReadResultChunkResponse
+	(*GetVapidKeyRequest)(nil),               // 38: gul.v2.GetVapidKeyRequest
+	(*GetVapidKeyResponse)(nil),              // 39: gul.v2.GetVapidKeyResponse
+	(*SubscribeRequest)(nil),                 // 40: gul.v2.SubscribeRequest
+	(*SubscribeResponse)(nil),                // 41: gul.v2.SubscribeResponse
+	(*UnsubscribeRequest)(nil),               // 42: gul.v2.UnsubscribeRequest
+	(*UnsubscribeResponse)(nil),              // 43: gul.v2.UnsubscribeResponse
+	(*SendTestRequest)(nil),                  // 44: gul.v2.SendTestRequest
+	(*SendTestResponse)(nil),                 // 45: gul.v2.SendTestResponse
+	(*AdoptControllerRequest)(nil),           // 46: gul.v2.AdoptControllerRequest
+	(*AdoptControllerResponse)(nil),          // 47: gul.v2.AdoptControllerResponse
+	(*SettingsServiceGetRequest)(nil),        // 48: gul.v2.SettingsServiceGetRequest
+	(*GetHealthRequest)(nil),                 // 49: gul.v2.GetHealthRequest
+	(*RetryProviderRequest)(nil),             // 50: gul.v2.RetryProviderRequest
+	(*SettingsDefaults)(nil),                 // 51: gul.v2.SettingsDefaults
+	(*HostSettings)(nil),                     // 52: gul.v2.HostSettings
+	(*SettingsSnapshot)(nil),                 // 53: gul.v2.SettingsSnapshot
+	(*SettingsServiceUpdateRequest)(nil),     // 54: gul.v2.SettingsServiceUpdateRequest
+	(*SettingsHealth)(nil),                   // 55: gul.v2.SettingsHealth
+	(*ProfileModel)(nil),                     // 56: gul.v2.ProfileModel
+	(*CompatibleProfile)(nil),                // 57: gul.v2.CompatibleProfile
+	(*ListProfilesRequest)(nil),              // 58: gul.v2.ListProfilesRequest
+	(*ListProfilesResponse)(nil),             // 59: gul.v2.ListProfilesResponse
+	(*ChooseHostFileRequest)(nil),            // 60: gul.v2.ChooseHostFileRequest
+	(*CompleteSetupRequest)(nil),             // 61: gul.v2.CompleteSetupRequest
+	(*WorkspaceDetails)(nil),                 // 62: gul.v2.WorkspaceDetails
+	(*WorkspaceServiceListRequest)(nil),      // 63: gul.v2.WorkspaceServiceListRequest
+	(*ListWorkspacesResponse)(nil),           // 64: gul.v2.ListWorkspacesResponse
+	(*WorkspaceRoot)(nil),                    // 65: gul.v2.WorkspaceRoot
+	(*WorkspaceServiceListRootsRequest)(nil), // 66: gul.v2.WorkspaceServiceListRootsRequest
+	(*ListWorkspaceRootsResponse)(nil),       // 67: gul.v2.ListWorkspaceRootsResponse
+	(*WorkspaceDirectory)(nil),               // 68: gul.v2.WorkspaceDirectory
+	(*WorkspaceServiceBrowseRequest)(nil),    // 69: gul.v2.WorkspaceServiceBrowseRequest
+	(*BrowseWorkspaceResponse)(nil),          // 70: gul.v2.BrowseWorkspaceResponse
+	(*WorkspaceServiceRegisterRequest)(nil),  // 71: gul.v2.WorkspaceServiceRegisterRequest
+	(*RegisterFromNativePickerRequest)(nil),  // 72: gul.v2.RegisterFromNativePickerRequest
+	(*WorkspaceResponse)(nil),                // 73: gul.v2.WorkspaceResponse
+	(*WorkspaceServiceUpdateRequest)(nil),    // 74: gul.v2.WorkspaceServiceUpdateRequest
+	(*WorkspaceServiceRemoveRequest)(nil),    // 75: gul.v2.WorkspaceServiceRemoveRequest
+	(*RemoveWorkspaceResponse)(nil),          // 76: gul.v2.RemoveWorkspaceResponse
+	(*ListInteractionsRequest)(nil),          // 77: gul.v2.ListInteractionsRequest
+	(*GetOperatorStateRequest)(nil),          // 78: gul.v2.GetOperatorStateRequest
+	(*PermissionCard)(nil),                   // 79: gul.v2.PermissionCard
+	(*McpCard)(nil),                          // 80: gul.v2.McpCard
+	(*OperatorCard)(nil),                     // 81: gul.v2.OperatorCard
+	(*InteractionAttempt)(nil),               // 82: gul.v2.InteractionAttempt
+	(*ListInteractionsResponse)(nil),         // 83: gul.v2.ListInteractionsResponse
+	(*GetInteractionRequest)(nil),            // 84: gul.v2.GetInteractionRequest
+	(*GetInteractionResponse)(nil),           // 85: gul.v2.GetInteractionResponse
+	(*InteractionAnswer)(nil),                // 86: gul.v2.InteractionAnswer
+	(*ResolveInteractionRequest)(nil),        // 87: gul.v2.ResolveInteractionRequest
+	(*RecoverInteractionRequest)(nil),        // 88: gul.v2.RecoverInteractionRequest
+	(*ResolveInteractionResponse)(nil),       // 89: gul.v2.ResolveInteractionResponse
+	(*GetOperatorStateResponse)(nil),         // 90: gul.v2.GetOperatorStateResponse
+	(*ReleaseWriterRequest)(nil),             // 91: gul.v2.ReleaseWriterRequest
+	(*InterruptRequest)(nil),                 // 92: gul.v2.InterruptRequest
+	(*CloseRequest)(nil),                     // 93: gul.v2.CloseRequest
+	(*RecoverRunRequest)(nil),                // 94: gul.v2.RecoverRunRequest
+	(*ReconcileRunRequest)(nil),              // 95: gul.v2.ReconcileRunRequest
+	(*RunActionResponse)(nil),                // 96: gul.v2.RunActionResponse
+	(*SessionSummary)(nil),                   // 97: gul.v2.SessionSummary
+	(*WorkspaceOption)(nil),                  // 98: gul.v2.WorkspaceOption
+	(*DraftAttachment)(nil),                  // 99: gul.v2.DraftAttachment
+	(*CreationAttemptSummary)(nil),           // 100: gul.v2.CreationAttemptSummary
+	(*SubmitAttemptSummary)(nil),             // 101: gul.v2.SubmitAttemptSummary
+	(*ListSessionsRequest)(nil),              // 102: gul.v2.ListSessionsRequest
+	(*ListSessionsResponse)(nil),             // 103: gul.v2.ListSessionsResponse
+	(*GetSessionRequest)(nil),                // 104: gul.v2.GetSessionRequest
+	(*GetSessionResponse)(nil),               // 105: gul.v2.GetSessionResponse
+	(*SafeActivity)(nil),                     // 106: gul.v2.SafeActivity
+	(*GetDraftRequest)(nil),                  // 107: gul.v2.GetDraftRequest
+	(*GetDraftResponse)(nil),                 // 108: gul.v2.GetDraftResponse
+	(*SaveDraftRequest)(nil),                 // 109: gul.v2.SaveDraftRequest
+	(*SaveDraftResponse)(nil),                // 110: gul.v2.SaveDraftResponse
+	(*CreateSessionRequest)(nil),             // 111: gul.v2.CreateSessionRequest
+	(*CreateSessionResponse)(nil),            // 112: gul.v2.CreateSessionResponse
+	(*RecoverCreationRequest)(nil),           // 113: gul.v2.RecoverCreationRequest
+	(*RecoverCreationResponse)(nil),          // 114: gul.v2.RecoverCreationResponse
+	(*SubmitRequest)(nil),                    // 115: gul.v2.SubmitRequest
+	(*SubmitResponse)(nil),                   // 116: gul.v2.SubmitResponse
+	(*ResolveUnknownSubmitRequest)(nil),      // 117: gul.v2.ResolveUnknownSubmitRequest
+	(*ResolveUnknownSubmitResponse)(nil),     // 118: gul.v2.ResolveUnknownSubmitResponse
+	(*UpdateSessionRequest)(nil),             // 119: gul.v2.UpdateSessionRequest
+	(*UpdateSessionResponse)(nil),            // 120: gul.v2.UpdateSessionResponse
+	(*InteractionCard)(nil),                  // 121: gul.v2.InteractionCard
+	(*ConversationItem)(nil),                 // 122: gul.v2.ConversationItem
+	(*ListConversationRequest)(nil),          // 123: gul.v2.ListConversationRequest
+	(*ListConversationResponse)(nil),         // 124: gul.v2.ListConversationResponse
+	(*ReadOriginalRequest)(nil),              // 125: gul.v2.ReadOriginalRequest
+	(*ReadOriginalResponse)(nil),             // 126: gul.v2.ReadOriginalResponse
+	(*WatchRequest)(nil),                     // 127: gul.v2.WatchRequest
+	(*WatchResponse)(nil),                    // 128: gul.v2.WatchResponse
+	(*FocusRequest)(nil),                     // 129: gul.v2.FocusRequest
+	(*FocusResponse)(nil),                    // 130: gul.v2.FocusResponse
+	(*FirstRunSetupRequest)(nil),             // 131: gul.v2.FirstRunSetupRequest
+	(*FirstRunSetupResponse)(nil),            // 132: gul.v2.FirstRunSetupResponse
+	(*LoginRequest)(nil),                     // 133: gul.v2.LoginRequest
+	(*LoginResponse)(nil),                    // 134: gul.v2.LoginResponse
+	(*LogoutRequest)(nil),                    // 135: gul.v2.LogoutRequest
+	(*LogoutResponse)(nil),                   // 136: gul.v2.LogoutResponse
+	(*AuthServiceGetSessionRequest)(nil),     // 137: gul.v2.AuthServiceGetSessionRequest
+	(*AuthServiceGetSessionResponse)(nil),    // 138: gul.v2.AuthServiceGetSessionResponse
+	(*BrowserSession)(nil),                   // 139: gul.v2.BrowserSession
+	(*DomainError)(nil),                      // 140: gul.v2.DomainError
+	(*CommandApprovalCard)(nil),              // 141: gul.v2.CommandApprovalCard
+	(*FileChangeCard)(nil),                   // 142: gul.v2.FileChangeCard
+	(*FileApprovalCard)(nil),                 // 143: gul.v2.FileApprovalCard
+	(*InteractionChoice)(nil),                // 144: gul.v2.InteractionChoice
+	(*InteractionQuestionCard)(nil),          // 145: gul.v2.InteractionQuestionCard
+	(*UserInputCard)(nil),                    // 146: gul.v2.UserInputCard
+	(*InspectPathRequest)(nil),               // 147: gul.v2.InspectPathRequest
+	(*InspectPathResponse)(nil),              // 148: gul.v2.InspectPathResponse
+	(*ListDirectoryRequest)(nil),             // 149: gul.v2.ListDirectoryRequest
+	(*FileEntry)(nil),                        // 150: gul.v2.FileEntry
+	(*ListDirectoryResponse)(nil),            // 151: gul.v2.ListDirectoryResponse
+	(*ReadPreviewRequest)(nil),               // 152: gul.v2.ReadPreviewRequest
+	(*MarkdownImage)(nil),                    // 153: gul.v2.MarkdownImage
+	(*ReadPreviewResponse)(nil),              // 154: gul.v2.ReadPreviewResponse
+	(*RefreshFilesRequest)(nil),              // 155: gul.v2.RefreshFilesRequest
+	(*RefreshFilesResponse)(nil),             // 156: gul.v2.RefreshFilesResponse
+	(*GetGitStatusRequest)(nil),              // 157: gul.v2.GetGitStatusRequest
+	(*GetGitStatusResponse)(nil),             // 158: gul.v2.GetGitStatusResponse
+	(*CompareFixedRevisionsRequest)(nil),     // 159: gul.v2.CompareFixedRevisionsRequest
+	(*CompareFixedRevisionsResponse)(nil),    // 160: gul.v2.CompareFixedRevisionsResponse
+	(*WatchFileChangesRequest)(nil),          // 161: gul.v2.WatchFileChangesRequest
+	(*FileChange)(nil),                       // 162: gul.v2.FileChange
+	(*GetSummaryRequest)(nil),                // 163: gul.v2.GetSummaryRequest
+	(*GetSummaryResponse)(nil),               // 164: gul.v2.GetSummaryResponse
+	(*ProviderCapabilities)(nil),             // 165: gul.v2.ProviderCapabilities
+	(*timestamppb.Timestamp)(nil),            // 166: google.protobuf.Timestamp
 }
 var file_gul_v2_gul_proto_depIdxs = []int32{
-	20,  // 0: gul.v2.ListResultsResponse.items:type_name -> gul.v2.SpecialistResult
-	23,  // 1: gul.v2.ResultDocument.contents:type_name -> gul.v2.ResultContent
-	24,  // 2: gul.v2.ResultGroupDocument.results:type_name -> gul.v2.ResultDocument
-	44,  // 3: gul.v2.SettingsSnapshot.defaults:type_name -> gul.v2.SettingsDefaults
-	44,  // 4: gul.v2.SettingsSnapshot.resolved_defaults:type_name -> gul.v2.SettingsDefaults
-	45,  // 5: gul.v2.SettingsSnapshot.saved_host:type_name -> gul.v2.HostSettings
-	45,  // 6: gul.v2.SettingsSnapshot.effective_host:type_name -> gul.v2.HostSettings
-	48,  // 7: gul.v2.SettingsSnapshot.health:type_name -> gul.v2.SettingsHealth
+	27,  // 0: gul.v2.ListResultsResponse.items:type_name -> gul.v2.SpecialistResult
+	30,  // 1: gul.v2.ResultDocument.contents:type_name -> gul.v2.ResultContent
+	31,  // 2: gul.v2.ResultGroupDocument.results:type_name -> gul.v2.ResultDocument
+	51,  // 3: gul.v2.SettingsSnapshot.defaults:type_name -> gul.v2.SettingsDefaults
+	51,  // 4: gul.v2.SettingsSnapshot.resolved_defaults:type_name -> gul.v2.SettingsDefaults
+	52,  // 5: gul.v2.SettingsSnapshot.saved_host:type_name -> gul.v2.HostSettings
+	52,  // 6: gul.v2.SettingsSnapshot.effective_host:type_name -> gul.v2.HostSettings
+	55,  // 7: gul.v2.SettingsSnapshot.health:type_name -> gul.v2.SettingsHealth
 	0,   // 8: gul.v2.SettingsHealth.code:type_name -> gul.v2.SettingsHealthCode
-	49,  // 9: gul.v2.CompatibleProfile.models:type_name -> gul.v2.ProfileModel
-	50,  // 10: gul.v2.ListProfilesResponse.profiles:type_name -> gul.v2.CompatibleProfile
+	56,  // 9: gul.v2.CompatibleProfile.models:type_name -> gul.v2.ProfileModel
+	57,  // 10: gul.v2.ListProfilesResponse.profiles:type_name -> gul.v2.CompatibleProfile
 	1,   // 11: gul.v2.ChooseHostFileRequest.kind:type_name -> gul.v2.HostFileKind
-	55,  // 12: gul.v2.ListWorkspacesResponse.workspaces:type_name -> gul.v2.WorkspaceDetails
-	58,  // 13: gul.v2.ListWorkspaceRootsResponse.roots:type_name -> gul.v2.WorkspaceRoot
-	61,  // 14: gul.v2.BrowseWorkspaceResponse.directories:type_name -> gul.v2.WorkspaceDirectory
-	55,  // 15: gul.v2.WorkspaceResponse.workspace:type_name -> gul.v2.WorkspaceDetails
-	124, // 16: gul.v2.McpCard.questions:type_name -> gul.v1.InteractionQuestionCard
+	62,  // 12: gul.v2.ListWorkspacesResponse.workspaces:type_name -> gul.v2.WorkspaceDetails
+	65,  // 13: gul.v2.ListWorkspaceRootsResponse.roots:type_name -> gul.v2.WorkspaceRoot
+	68,  // 14: gul.v2.BrowseWorkspaceResponse.directories:type_name -> gul.v2.WorkspaceDirectory
+	62,  // 15: gul.v2.WorkspaceResponse.workspace:type_name -> gul.v2.WorkspaceDetails
+	145, // 16: gul.v2.McpCard.questions:type_name -> gul.v2.InteractionQuestionCard
 	2,   // 17: gul.v2.OperatorCard.kind:type_name -> gul.v2.InteractionKind
 	3,   // 18: gul.v2.OperatorCard.state:type_name -> gul.v2.InteractionState
 	4,   // 19: gul.v2.OperatorCard.decisions:type_name -> gul.v2.InteractionDecision
-	125, // 20: gul.v2.OperatorCard.expires_at:type_name -> google.protobuf.Timestamp
-	126, // 21: gul.v2.OperatorCard.command:type_name -> gul.v1.CommandApprovalCard
-	127, // 22: gul.v2.OperatorCard.file:type_name -> gul.v1.FileApprovalCard
-	128, // 23: gul.v2.OperatorCard.input:type_name -> gul.v1.UserInputCard
-	72,  // 24: gul.v2.OperatorCard.permission:type_name -> gul.v2.PermissionCard
-	73,  // 25: gul.v2.OperatorCard.mcp:type_name -> gul.v2.McpCard
+	166, // 20: gul.v2.OperatorCard.expires_at:type_name -> google.protobuf.Timestamp
+	141, // 21: gul.v2.OperatorCard.command:type_name -> gul.v2.CommandApprovalCard
+	143, // 22: gul.v2.OperatorCard.file:type_name -> gul.v2.FileApprovalCard
+	146, // 23: gul.v2.OperatorCard.input:type_name -> gul.v2.UserInputCard
+	79,  // 24: gul.v2.OperatorCard.permission:type_name -> gul.v2.PermissionCard
+	80,  // 25: gul.v2.OperatorCard.mcp:type_name -> gul.v2.McpCard
 	13,  // 26: gul.v2.InteractionAttempt.status:type_name -> gul.v2.AttemptStatus
 	3,   // 27: gul.v2.InteractionAttempt.resolution:type_name -> gul.v2.InteractionState
 	6,   // 28: gul.v2.InteractionAttempt.action:type_name -> gul.v2.OperatorAction
-	74,  // 29: gul.v2.ListInteractionsResponse.cards:type_name -> gul.v2.OperatorCard
-	75,  // 30: gul.v2.ListInteractionsResponse.attempts:type_name -> gul.v2.InteractionAttempt
-	74,  // 31: gul.v2.GetInteractionResponse.card:type_name -> gul.v2.OperatorCard
+	81,  // 29: gul.v2.ListInteractionsResponse.cards:type_name -> gul.v2.OperatorCard
+	82,  // 30: gul.v2.ListInteractionsResponse.attempts:type_name -> gul.v2.InteractionAttempt
+	81,  // 31: gul.v2.GetInteractionResponse.card:type_name -> gul.v2.OperatorCard
 	4,   // 32: gul.v2.ResolveInteractionRequest.decision:type_name -> gul.v2.InteractionDecision
-	79,  // 33: gul.v2.ResolveInteractionRequest.answers:type_name -> gul.v2.InteractionAnswer
+	86,  // 33: gul.v2.ResolveInteractionRequest.answers:type_name -> gul.v2.InteractionAnswer
 	5,   // 34: gul.v2.RecoverInteractionRequest.action:type_name -> gul.v2.InteractionRecoveryAction
 	4,   // 35: gul.v2.RecoverInteractionRequest.decision:type_name -> gul.v2.InteractionDecision
-	79,  // 36: gul.v2.RecoverInteractionRequest.answers:type_name -> gul.v2.InteractionAnswer
-	75,  // 37: gul.v2.ResolveInteractionResponse.attempt:type_name -> gul.v2.InteractionAttempt
-	74,  // 38: gul.v2.ResolveInteractionResponse.card:type_name -> gul.v2.OperatorCard
+	86,  // 36: gul.v2.RecoverInteractionRequest.answers:type_name -> gul.v2.InteractionAnswer
+	82,  // 37: gul.v2.ResolveInteractionResponse.attempt:type_name -> gul.v2.InteractionAttempt
+	81,  // 38: gul.v2.ResolveInteractionResponse.card:type_name -> gul.v2.OperatorCard
 	6,   // 39: gul.v2.GetOperatorStateResponse.action:type_name -> gul.v2.OperatorAction
 	7,   // 40: gul.v2.RunActionResponse.status:type_name -> gul.v2.RunActionStatus
 	6,   // 41: gul.v2.RunActionResponse.action:type_name -> gul.v2.OperatorAction
-	129, // 42: gul.v2.RunActionResponse.rejection:type_name -> gul.v1.DomainError
+	140, // 42: gul.v2.RunActionResponse.rejection:type_name -> gul.v2.DomainError
 	8,   // 43: gul.v2.SessionSummary.mode:type_name -> gul.v2.SessionMode
 	9,   // 44: gul.v2.SessionSummary.state:type_name -> gul.v2.SessionState
 	10,  // 45: gul.v2.SessionSummary.health:type_name -> gul.v2.Health
-	125, // 46: gul.v2.SessionSummary.last_activity:type_name -> google.protobuf.Timestamp
+	166, // 46: gul.v2.SessionSummary.last_activity:type_name -> google.protobuf.Timestamp
 	8,   // 47: gul.v2.CreationAttemptSummary.mode:type_name -> gul.v2.SessionMode
 	13,  // 48: gul.v2.CreationAttemptSummary.status:type_name -> gul.v2.AttemptStatus
 	14,  // 49: gul.v2.CreationAttemptSummary.substate:type_name -> gul.v2.AttemptSubstate
-	125, // 50: gul.v2.CreationAttemptSummary.updated_at:type_name -> google.protobuf.Timestamp
+	166, // 50: gul.v2.CreationAttemptSummary.updated_at:type_name -> google.protobuf.Timestamp
 	13,  // 51: gul.v2.SubmitAttemptSummary.status:type_name -> gul.v2.AttemptStatus
 	14,  // 52: gul.v2.SubmitAttemptSummary.substate:type_name -> gul.v2.AttemptSubstate
-	92,  // 53: gul.v2.SubmitAttemptSummary.attachments:type_name -> gul.v2.DraftAttachment
-	125, // 54: gul.v2.SubmitAttemptSummary.updated_at:type_name -> google.protobuf.Timestamp
-	90,  // 55: gul.v2.ListSessionsResponse.sessions:type_name -> gul.v2.SessionSummary
-	91,  // 56: gul.v2.ListSessionsResponse.workspaces:type_name -> gul.v2.WorkspaceOption
-	93,  // 57: gul.v2.ListSessionsResponse.open_creations:type_name -> gul.v2.CreationAttemptSummary
-	90,  // 58: gul.v2.GetSessionResponse.session:type_name -> gul.v2.SessionSummary
-	114, // 59: gul.v2.GetSessionResponse.cards:type_name -> gul.v2.InteractionCard
-	99,  // 60: gul.v2.GetSessionResponse.activity:type_name -> gul.v2.SafeActivity
-	94,  // 61: gul.v2.GetSessionResponse.open_submit:type_name -> gul.v2.SubmitAttemptSummary
-	94,  // 62: gul.v2.GetSessionResponse.submit_attempts:type_name -> gul.v2.SubmitAttemptSummary
-	125, // 63: gul.v2.SafeActivity.occurred_at:type_name -> google.protobuf.Timestamp
-	92,  // 64: gul.v2.GetDraftResponse.attachments:type_name -> gul.v2.DraftAttachment
-	92,  // 65: gul.v2.SaveDraftResponse.attachments:type_name -> gul.v2.DraftAttachment
+	99,  // 53: gul.v2.SubmitAttemptSummary.attachments:type_name -> gul.v2.DraftAttachment
+	166, // 54: gul.v2.SubmitAttemptSummary.updated_at:type_name -> google.protobuf.Timestamp
+	97,  // 55: gul.v2.ListSessionsResponse.sessions:type_name -> gul.v2.SessionSummary
+	98,  // 56: gul.v2.ListSessionsResponse.workspaces:type_name -> gul.v2.WorkspaceOption
+	100, // 57: gul.v2.ListSessionsResponse.open_creations:type_name -> gul.v2.CreationAttemptSummary
+	97,  // 58: gul.v2.GetSessionResponse.session:type_name -> gul.v2.SessionSummary
+	121, // 59: gul.v2.GetSessionResponse.cards:type_name -> gul.v2.InteractionCard
+	106, // 60: gul.v2.GetSessionResponse.activity:type_name -> gul.v2.SafeActivity
+	101, // 61: gul.v2.GetSessionResponse.open_submit:type_name -> gul.v2.SubmitAttemptSummary
+	101, // 62: gul.v2.GetSessionResponse.submit_attempts:type_name -> gul.v2.SubmitAttemptSummary
+	166, // 63: gul.v2.SafeActivity.occurred_at:type_name -> google.protobuf.Timestamp
+	99,  // 64: gul.v2.GetDraftResponse.attachments:type_name -> gul.v2.DraftAttachment
+	99,  // 65: gul.v2.SaveDraftResponse.attachments:type_name -> gul.v2.DraftAttachment
 	8,   // 66: gul.v2.CreateSessionRequest.mode:type_name -> gul.v2.SessionMode
-	90,  // 67: gul.v2.CreateSessionResponse.session:type_name -> gul.v2.SessionSummary
-	93,  // 68: gul.v2.CreateSessionResponse.creation:type_name -> gul.v2.CreationAttemptSummary
-	101, // 69: gul.v2.CreateSessionResponse.draft:type_name -> gul.v2.GetDraftResponse
-	94,  // 70: gul.v2.CreateSessionResponse.initial_submit:type_name -> gul.v2.SubmitAttemptSummary
+	97,  // 67: gul.v2.CreateSessionResponse.session:type_name -> gul.v2.SessionSummary
+	100, // 68: gul.v2.CreateSessionResponse.creation:type_name -> gul.v2.CreationAttemptSummary
+	108, // 69: gul.v2.CreateSessionResponse.draft:type_name -> gul.v2.GetDraftResponse
+	101, // 70: gul.v2.CreateSessionResponse.initial_submit:type_name -> gul.v2.SubmitAttemptSummary
 	15,  // 71: gul.v2.RecoverCreationRequest.action:type_name -> gul.v2.CreationRecoveryAction
-	90,  // 72: gul.v2.RecoverCreationResponse.session:type_name -> gul.v2.SessionSummary
-	93,  // 73: gul.v2.RecoverCreationResponse.creation:type_name -> gul.v2.CreationAttemptSummary
-	101, // 74: gul.v2.RecoverCreationResponse.draft:type_name -> gul.v2.GetDraftResponse
-	94,  // 75: gul.v2.SubmitResponse.attempt:type_name -> gul.v2.SubmitAttemptSummary
-	101, // 76: gul.v2.SubmitResponse.draft:type_name -> gul.v2.GetDraftResponse
-	90,  // 77: gul.v2.SubmitResponse.session:type_name -> gul.v2.SessionSummary
+	97,  // 72: gul.v2.RecoverCreationResponse.session:type_name -> gul.v2.SessionSummary
+	100, // 73: gul.v2.RecoverCreationResponse.creation:type_name -> gul.v2.CreationAttemptSummary
+	108, // 74: gul.v2.RecoverCreationResponse.draft:type_name -> gul.v2.GetDraftResponse
+	101, // 75: gul.v2.SubmitResponse.attempt:type_name -> gul.v2.SubmitAttemptSummary
+	108, // 76: gul.v2.SubmitResponse.draft:type_name -> gul.v2.GetDraftResponse
+	97,  // 77: gul.v2.SubmitResponse.session:type_name -> gul.v2.SessionSummary
 	16,  // 78: gul.v2.ResolveUnknownSubmitRequest.action:type_name -> gul.v2.SubmitRecoveryAction
-	94,  // 79: gul.v2.ResolveUnknownSubmitResponse.attempt:type_name -> gul.v2.SubmitAttemptSummary
-	101, // 80: gul.v2.ResolveUnknownSubmitResponse.draft:type_name -> gul.v2.GetDraftResponse
-	90,  // 81: gul.v2.ResolveUnknownSubmitResponse.session:type_name -> gul.v2.SessionSummary
-	90,  // 82: gul.v2.UpdateSessionResponse.session:type_name -> gul.v2.SessionSummary
+	101, // 79: gul.v2.ResolveUnknownSubmitResponse.attempt:type_name -> gul.v2.SubmitAttemptSummary
+	108, // 80: gul.v2.ResolveUnknownSubmitResponse.draft:type_name -> gul.v2.GetDraftResponse
+	97,  // 81: gul.v2.ResolveUnknownSubmitResponse.session:type_name -> gul.v2.SessionSummary
+	97,  // 82: gul.v2.UpdateSessionResponse.session:type_name -> gul.v2.SessionSummary
 	11,  // 83: gul.v2.ConversationItem.kind:type_name -> gul.v2.ConversationKind
-	125, // 84: gul.v2.ConversationItem.occurred_at:type_name -> google.protobuf.Timestamp
-	115, // 85: gul.v2.ListConversationResponse.items:type_name -> gul.v2.ConversationItem
+	166, // 84: gul.v2.ConversationItem.occurred_at:type_name -> google.protobuf.Timestamp
+	122, // 85: gul.v2.ListConversationResponse.items:type_name -> gul.v2.ConversationItem
 	12,  // 86: gul.v2.WatchResponse.kind:type_name -> gul.v2.DeltaKind
-	125, // 87: gul.v2.WatchResponse.emitted_at:type_name -> google.protobuf.Timestamp
-	130, // 88: gul.v2.AuthService.FirstRunSetup:input_type -> gul.v1.FirstRunSetupRequest
-	131, // 89: gul.v2.AuthService.Login:input_type -> gul.v1.LoginRequest
-	132, // 90: gul.v2.AuthService.Logout:input_type -> gul.v1.LogoutRequest
-	133, // 91: gul.v2.AuthService.GetSession:input_type -> gul.v1.GetSessionRequest
-	95,  // 92: gul.v2.SessionService.ListSessions:input_type -> gul.v2.ListSessionsRequest
-	97,  // 93: gul.v2.SessionService.GetSession:input_type -> gul.v2.GetSessionRequest
-	100, // 94: gul.v2.SessionService.GetDraft:input_type -> gul.v2.GetDraftRequest
-	102, // 95: gul.v2.SessionService.SaveDraft:input_type -> gul.v2.SaveDraftRequest
-	112, // 96: gul.v2.SessionService.UpdateSession:input_type -> gul.v2.UpdateSessionRequest
-	104, // 97: gul.v2.SessionService.CreateSession:input_type -> gul.v2.CreateSessionRequest
-	106, // 98: gul.v2.SessionService.RecoverCreation:input_type -> gul.v2.RecoverCreationRequest
-	108, // 99: gul.v2.SessionService.Submit:input_type -> gul.v2.SubmitRequest
-	110, // 100: gul.v2.SessionService.ResolveUnknownSubmit:input_type -> gul.v2.ResolveUnknownSubmitRequest
-	70,  // 101: gul.v2.OperatorService.ListInteractions:input_type -> gul.v2.ListInteractionsRequest
-	77,  // 102: gul.v2.OperatorService.GetInteraction:input_type -> gul.v2.GetInteractionRequest
-	80,  // 103: gul.v2.OperatorService.ResolveInteraction:input_type -> gul.v2.ResolveInteractionRequest
-	81,  // 104: gul.v2.OperatorService.RecoverInteraction:input_type -> gul.v2.RecoverInteractionRequest
-	71,  // 105: gul.v2.OperatorService.GetOperatorState:input_type -> gul.v2.GetOperatorStateRequest
-	85,  // 106: gul.v2.OperatorService.Interrupt:input_type -> gul.v2.InterruptRequest
-	86,  // 107: gul.v2.OperatorService.Close:input_type -> gul.v2.CloseRequest
-	87,  // 108: gul.v2.OperatorService.RecoverRun:input_type -> gul.v2.RecoverRunRequest
-	88,  // 109: gul.v2.OperatorService.ReconcileRun:input_type -> gul.v2.ReconcileRunRequest
-	84,  // 110: gul.v2.OperatorService.ReleaseWriter:input_type -> gul.v2.ReleaseWriterRequest
-	17,  // 111: gul.v2.FileService.StageAttachment:input_type -> gul.v2.StageAttachmentRequest
-	18,  // 112: gul.v2.FileService.DiscardAttachment:input_type -> gul.v2.DiscardAttachmentRequest
-	116, // 113: gul.v2.ConversationService.ListConversation:input_type -> gul.v2.ListConversationRequest
-	118, // 114: gul.v2.ConversationService.ReadOriginal:input_type -> gul.v2.ReadOriginalRequest
-	19,  // 115: gul.v2.ConversationService.ListResults:input_type -> gul.v2.ListResultsRequest
-	22,  // 116: gul.v2.ConversationService.GetResult:input_type -> gul.v2.GetResultRequest
-	25,  // 117: gul.v2.ConversationService.GetResultGroup:input_type -> gul.v2.GetResultGroupRequest
-	27,  // 118: gul.v2.ConversationService.GetMergedResult:input_type -> gul.v2.GetMergedResultRequest
-	29,  // 119: gul.v2.ConversationService.ReadResultChunk:input_type -> gul.v2.ReadResultChunkRequest
-	120, // 120: gul.v2.EventsService.Watch:input_type -> gul.v2.WatchRequest
-	122, // 121: gul.v2.EventsService.Focus:input_type -> gul.v2.FocusRequest
-	31,  // 122: gul.v2.PushService.GetVapidKey:input_type -> gul.v2.GetVapidKeyRequest
-	33,  // 123: gul.v2.PushService.Subscribe:input_type -> gul.v2.SubscribeRequest
-	35,  // 124: gul.v2.PushService.Unsubscribe:input_type -> gul.v2.UnsubscribeRequest
-	37,  // 125: gul.v2.PushService.SendTest:input_type -> gul.v2.SendTestRequest
-	41,  // 126: gul.v2.SettingsService.Get:input_type -> gul.v2.SettingsServiceGetRequest
-	47,  // 127: gul.v2.SettingsService.Update:input_type -> gul.v2.SettingsServiceUpdateRequest
-	51,  // 128: gul.v2.SettingsService.ListProfiles:input_type -> gul.v2.ListProfilesRequest
-	42,  // 129: gul.v2.SettingsService.GetHealth:input_type -> gul.v2.GetHealthRequest
-	43,  // 130: gul.v2.SettingsService.RetryProvider:input_type -> gul.v2.RetryProviderRequest
-	53,  // 131: gul.v2.SettingsService.ChooseHostFile:input_type -> gul.v2.ChooseHostFileRequest
-	54,  // 132: gul.v2.SettingsService.CompleteSetup:input_type -> gul.v2.CompleteSetupRequest
-	39,  // 133: gul.v2.SettingsService.AdoptController:input_type -> gul.v2.AdoptControllerRequest
-	56,  // 134: gul.v2.WorkspaceService.List:input_type -> gul.v2.WorkspaceServiceListRequest
-	59,  // 135: gul.v2.WorkspaceService.ListRoots:input_type -> gul.v2.WorkspaceServiceListRootsRequest
-	62,  // 136: gul.v2.WorkspaceService.Browse:input_type -> gul.v2.WorkspaceServiceBrowseRequest
-	64,  // 137: gul.v2.WorkspaceService.Register:input_type -> gul.v2.WorkspaceServiceRegisterRequest
-	65,  // 138: gul.v2.WorkspaceService.RegisterFromNativePicker:input_type -> gul.v2.RegisterFromNativePickerRequest
-	67,  // 139: gul.v2.WorkspaceService.Update:input_type -> gul.v2.WorkspaceServiceUpdateRequest
-	68,  // 140: gul.v2.WorkspaceService.Remove:input_type -> gul.v2.WorkspaceServiceRemoveRequest
-	134, // 141: gul.v2.AuthService.FirstRunSetup:output_type -> gul.v1.FirstRunSetupResponse
-	135, // 142: gul.v2.AuthService.Login:output_type -> gul.v1.LoginResponse
-	136, // 143: gul.v2.AuthService.Logout:output_type -> gul.v1.LogoutResponse
-	137, // 144: gul.v2.AuthService.GetSession:output_type -> gul.v1.GetSessionResponse
-	96,  // 145: gul.v2.SessionService.ListSessions:output_type -> gul.v2.ListSessionsResponse
-	98,  // 146: gul.v2.SessionService.GetSession:output_type -> gul.v2.GetSessionResponse
-	101, // 147: gul.v2.SessionService.GetDraft:output_type -> gul.v2.GetDraftResponse
-	103, // 148: gul.v2.SessionService.SaveDraft:output_type -> gul.v2.SaveDraftResponse
-	113, // 149: gul.v2.SessionService.UpdateSession:output_type -> gul.v2.UpdateSessionResponse
-	105, // 150: gul.v2.SessionService.CreateSession:output_type -> gul.v2.CreateSessionResponse
-	107, // 151: gul.v2.SessionService.RecoverCreation:output_type -> gul.v2.RecoverCreationResponse
-	109, // 152: gul.v2.SessionService.Submit:output_type -> gul.v2.SubmitResponse
-	111, // 153: gul.v2.SessionService.ResolveUnknownSubmit:output_type -> gul.v2.ResolveUnknownSubmitResponse
-	76,  // 154: gul.v2.OperatorService.ListInteractions:output_type -> gul.v2.ListInteractionsResponse
-	78,  // 155: gul.v2.OperatorService.GetInteraction:output_type -> gul.v2.GetInteractionResponse
-	82,  // 156: gul.v2.OperatorService.ResolveInteraction:output_type -> gul.v2.ResolveInteractionResponse
-	82,  // 157: gul.v2.OperatorService.RecoverInteraction:output_type -> gul.v2.ResolveInteractionResponse
-	83,  // 158: gul.v2.OperatorService.GetOperatorState:output_type -> gul.v2.GetOperatorStateResponse
-	89,  // 159: gul.v2.OperatorService.Interrupt:output_type -> gul.v2.RunActionResponse
-	89,  // 160: gul.v2.OperatorService.Close:output_type -> gul.v2.RunActionResponse
-	89,  // 161: gul.v2.OperatorService.RecoverRun:output_type -> gul.v2.RunActionResponse
-	89,  // 162: gul.v2.OperatorService.ReconcileRun:output_type -> gul.v2.RunActionResponse
-	89,  // 163: gul.v2.OperatorService.ReleaseWriter:output_type -> gul.v2.RunActionResponse
-	103, // 164: gul.v2.FileService.StageAttachment:output_type -> gul.v2.SaveDraftResponse
-	103, // 165: gul.v2.FileService.DiscardAttachment:output_type -> gul.v2.SaveDraftResponse
-	117, // 166: gul.v2.ConversationService.ListConversation:output_type -> gul.v2.ListConversationResponse
-	119, // 167: gul.v2.ConversationService.ReadOriginal:output_type -> gul.v2.ReadOriginalResponse
-	21,  // 168: gul.v2.ConversationService.ListResults:output_type -> gul.v2.ListResultsResponse
-	24,  // 169: gul.v2.ConversationService.GetResult:output_type -> gul.v2.ResultDocument
-	26,  // 170: gul.v2.ConversationService.GetResultGroup:output_type -> gul.v2.ResultGroupDocument
-	28,  // 171: gul.v2.ConversationService.GetMergedResult:output_type -> gul.v2.MergedResultDocument
-	30,  // 172: gul.v2.ConversationService.ReadResultChunk:output_type -> gul.v2.ReadResultChunkResponse
-	121, // 173: gul.v2.EventsService.Watch:output_type -> gul.v2.WatchResponse
-	123, // 174: gul.v2.EventsService.Focus:output_type -> gul.v2.FocusResponse
-	32,  // 175: gul.v2.PushService.GetVapidKey:output_type -> gul.v2.GetVapidKeyResponse
-	34,  // 176: gul.v2.PushService.Subscribe:output_type -> gul.v2.SubscribeResponse
-	36,  // 177: gul.v2.PushService.Unsubscribe:output_type -> gul.v2.UnsubscribeResponse
-	38,  // 178: gul.v2.PushService.SendTest:output_type -> gul.v2.SendTestResponse
-	46,  // 179: gul.v2.SettingsService.Get:output_type -> gul.v2.SettingsSnapshot
-	46,  // 180: gul.v2.SettingsService.Update:output_type -> gul.v2.SettingsSnapshot
-	52,  // 181: gul.v2.SettingsService.ListProfiles:output_type -> gul.v2.ListProfilesResponse
-	48,  // 182: gul.v2.SettingsService.GetHealth:output_type -> gul.v2.SettingsHealth
-	48,  // 183: gul.v2.SettingsService.RetryProvider:output_type -> gul.v2.SettingsHealth
-	46,  // 184: gul.v2.SettingsService.ChooseHostFile:output_type -> gul.v2.SettingsSnapshot
-	46,  // 185: gul.v2.SettingsService.CompleteSetup:output_type -> gul.v2.SettingsSnapshot
-	40,  // 186: gul.v2.SettingsService.AdoptController:output_type -> gul.v2.AdoptControllerResponse
-	57,  // 187: gul.v2.WorkspaceService.List:output_type -> gul.v2.ListWorkspacesResponse
-	60,  // 188: gul.v2.WorkspaceService.ListRoots:output_type -> gul.v2.ListWorkspaceRootsResponse
-	63,  // 189: gul.v2.WorkspaceService.Browse:output_type -> gul.v2.BrowseWorkspaceResponse
-	66,  // 190: gul.v2.WorkspaceService.Register:output_type -> gul.v2.WorkspaceResponse
-	66,  // 191: gul.v2.WorkspaceService.RegisterFromNativePicker:output_type -> gul.v2.WorkspaceResponse
-	66,  // 192: gul.v2.WorkspaceService.Update:output_type -> gul.v2.WorkspaceResponse
-	69,  // 193: gul.v2.WorkspaceService.Remove:output_type -> gul.v2.RemoveWorkspaceResponse
-	141, // [141:194] is the sub-list for method output_type
-	88,  // [88:141] is the sub-list for method input_type
-	88,  // [88:88] is the sub-list for extension type_name
-	88,  // [88:88] is the sub-list for extension extendee
-	0,   // [0:88] is the sub-list for field type_name
+	166, // 87: gul.v2.WatchResponse.emitted_at:type_name -> google.protobuf.Timestamp
+	139, // 88: gul.v2.FirstRunSetupResponse.session:type_name -> gul.v2.BrowserSession
+	139, // 89: gul.v2.LoginResponse.session:type_name -> gul.v2.BrowserSession
+	139, // 90: gul.v2.AuthServiceGetSessionResponse.session:type_name -> gul.v2.BrowserSession
+	166, // 91: gul.v2.BrowserSession.expires_at:type_name -> google.protobuf.Timestamp
+	17,  // 92: gul.v2.DomainError.code:type_name -> gul.v2.ErrorCode
+	18,  // 93: gul.v2.DomainError.action:type_name -> gul.v2.ActionClass
+	142, // 94: gul.v2.FileApprovalCard.changes:type_name -> gul.v2.FileChangeCard
+	144, // 95: gul.v2.InteractionQuestionCard.choices:type_name -> gul.v2.InteractionChoice
+	145, // 96: gul.v2.UserInputCard.questions:type_name -> gul.v2.InteractionQuestionCard
+	19,  // 97: gul.v2.InspectPathResponse.kind:type_name -> gul.v2.FileNodeKind
+	19,  // 98: gul.v2.FileEntry.kind:type_name -> gul.v2.FileNodeKind
+	150, // 99: gul.v2.ListDirectoryResponse.entries:type_name -> gul.v2.FileEntry
+	20,  // 100: gul.v2.ReadPreviewResponse.kind:type_name -> gul.v2.FilePreviewKind
+	153, // 101: gul.v2.ReadPreviewResponse.markdown_images:type_name -> gul.v2.MarkdownImage
+	21,  // 102: gul.v2.GetGitStatusResponse.state:type_name -> gul.v2.FileGitState
+	22,  // 103: gul.v2.GetGitStatusResponse.direct:type_name -> gul.v2.FileChangeKind
+	22,  // 104: gul.v2.GetGitStatusResponse.aggregate:type_name -> gul.v2.FileChangeKind
+	21,  // 105: gul.v2.CompareFixedRevisionsResponse.state:type_name -> gul.v2.FileGitState
+	22,  // 106: gul.v2.CompareFixedRevisionsResponse.change:type_name -> gul.v2.FileChangeKind
+	154, // 107: gul.v2.CompareFixedRevisionsResponse.head:type_name -> gul.v2.ReadPreviewResponse
+	154, // 108: gul.v2.CompareFixedRevisionsResponse.working:type_name -> gul.v2.ReadPreviewResponse
+	165, // 109: gul.v2.GetSummaryResponse.provider_capabilities:type_name -> gul.v2.ProviderCapabilities
+	23,  // 110: gul.v2.GetSummaryResponse.compatibility:type_name -> gul.v2.DiagnosticHealth
+	23,  // 111: gul.v2.GetSummaryResponse.reachability:type_name -> gul.v2.DiagnosticHealth
+	23,  // 112: gul.v2.GetSummaryResponse.checkpoint_state:type_name -> gul.v2.DiagnosticHealth
+	23,  // 113: gul.v2.GetSummaryResponse.controller_binding_health:type_name -> gul.v2.DiagnosticHealth
+	23,  // 114: gul.v2.GetSummaryResponse.certificate_health:type_name -> gul.v2.DiagnosticHealth
+	23,  // 115: gul.v2.GetSummaryResponse.serve_health:type_name -> gul.v2.DiagnosticHealth
+	131, // 116: gul.v2.AuthService.FirstRunSetup:input_type -> gul.v2.FirstRunSetupRequest
+	133, // 117: gul.v2.AuthService.Login:input_type -> gul.v2.LoginRequest
+	135, // 118: gul.v2.AuthService.Logout:input_type -> gul.v2.LogoutRequest
+	137, // 119: gul.v2.AuthService.GetSession:input_type -> gul.v2.AuthServiceGetSessionRequest
+	102, // 120: gul.v2.SessionService.ListSessions:input_type -> gul.v2.ListSessionsRequest
+	104, // 121: gul.v2.SessionService.GetSession:input_type -> gul.v2.GetSessionRequest
+	107, // 122: gul.v2.SessionService.GetDraft:input_type -> gul.v2.GetDraftRequest
+	109, // 123: gul.v2.SessionService.SaveDraft:input_type -> gul.v2.SaveDraftRequest
+	119, // 124: gul.v2.SessionService.UpdateSession:input_type -> gul.v2.UpdateSessionRequest
+	111, // 125: gul.v2.SessionService.CreateSession:input_type -> gul.v2.CreateSessionRequest
+	113, // 126: gul.v2.SessionService.RecoverCreation:input_type -> gul.v2.RecoverCreationRequest
+	115, // 127: gul.v2.SessionService.Submit:input_type -> gul.v2.SubmitRequest
+	117, // 128: gul.v2.SessionService.ResolveUnknownSubmit:input_type -> gul.v2.ResolveUnknownSubmitRequest
+	77,  // 129: gul.v2.OperatorService.ListInteractions:input_type -> gul.v2.ListInteractionsRequest
+	84,  // 130: gul.v2.OperatorService.GetInteraction:input_type -> gul.v2.GetInteractionRequest
+	87,  // 131: gul.v2.OperatorService.ResolveInteraction:input_type -> gul.v2.ResolveInteractionRequest
+	88,  // 132: gul.v2.OperatorService.RecoverInteraction:input_type -> gul.v2.RecoverInteractionRequest
+	78,  // 133: gul.v2.OperatorService.GetOperatorState:input_type -> gul.v2.GetOperatorStateRequest
+	92,  // 134: gul.v2.OperatorService.Interrupt:input_type -> gul.v2.InterruptRequest
+	93,  // 135: gul.v2.OperatorService.Close:input_type -> gul.v2.CloseRequest
+	94,  // 136: gul.v2.OperatorService.RecoverRun:input_type -> gul.v2.RecoverRunRequest
+	95,  // 137: gul.v2.OperatorService.ReconcileRun:input_type -> gul.v2.ReconcileRunRequest
+	91,  // 138: gul.v2.OperatorService.ReleaseWriter:input_type -> gul.v2.ReleaseWriterRequest
+	24,  // 139: gul.v2.FileService.StageAttachment:input_type -> gul.v2.StageAttachmentRequest
+	25,  // 140: gul.v2.FileService.DiscardAttachment:input_type -> gul.v2.DiscardAttachmentRequest
+	147, // 141: gul.v2.FileService.InspectPath:input_type -> gul.v2.InspectPathRequest
+	149, // 142: gul.v2.FileService.ListDirectory:input_type -> gul.v2.ListDirectoryRequest
+	152, // 143: gul.v2.FileService.ReadPreview:input_type -> gul.v2.ReadPreviewRequest
+	155, // 144: gul.v2.FileService.RefreshFiles:input_type -> gul.v2.RefreshFilesRequest
+	157, // 145: gul.v2.FileService.GetGitStatus:input_type -> gul.v2.GetGitStatusRequest
+	159, // 146: gul.v2.FileService.CompareFixedRevisions:input_type -> gul.v2.CompareFixedRevisionsRequest
+	161, // 147: gul.v2.FileService.WatchFileChanges:input_type -> gul.v2.WatchFileChangesRequest
+	123, // 148: gul.v2.ConversationService.ListConversation:input_type -> gul.v2.ListConversationRequest
+	125, // 149: gul.v2.ConversationService.ReadOriginal:input_type -> gul.v2.ReadOriginalRequest
+	26,  // 150: gul.v2.ConversationService.ListResults:input_type -> gul.v2.ListResultsRequest
+	29,  // 151: gul.v2.ConversationService.GetResult:input_type -> gul.v2.GetResultRequest
+	32,  // 152: gul.v2.ConversationService.GetResultGroup:input_type -> gul.v2.GetResultGroupRequest
+	34,  // 153: gul.v2.ConversationService.GetMergedResult:input_type -> gul.v2.GetMergedResultRequest
+	36,  // 154: gul.v2.ConversationService.ReadResultChunk:input_type -> gul.v2.ReadResultChunkRequest
+	127, // 155: gul.v2.EventsService.Watch:input_type -> gul.v2.WatchRequest
+	129, // 156: gul.v2.EventsService.Focus:input_type -> gul.v2.FocusRequest
+	38,  // 157: gul.v2.PushService.GetVapidKey:input_type -> gul.v2.GetVapidKeyRequest
+	40,  // 158: gul.v2.PushService.Subscribe:input_type -> gul.v2.SubscribeRequest
+	42,  // 159: gul.v2.PushService.Unsubscribe:input_type -> gul.v2.UnsubscribeRequest
+	44,  // 160: gul.v2.PushService.SendTest:input_type -> gul.v2.SendTestRequest
+	48,  // 161: gul.v2.SettingsService.Get:input_type -> gul.v2.SettingsServiceGetRequest
+	54,  // 162: gul.v2.SettingsService.Update:input_type -> gul.v2.SettingsServiceUpdateRequest
+	58,  // 163: gul.v2.SettingsService.ListProfiles:input_type -> gul.v2.ListProfilesRequest
+	49,  // 164: gul.v2.SettingsService.GetHealth:input_type -> gul.v2.GetHealthRequest
+	50,  // 165: gul.v2.SettingsService.RetryProvider:input_type -> gul.v2.RetryProviderRequest
+	60,  // 166: gul.v2.SettingsService.ChooseHostFile:input_type -> gul.v2.ChooseHostFileRequest
+	61,  // 167: gul.v2.SettingsService.CompleteSetup:input_type -> gul.v2.CompleteSetupRequest
+	46,  // 168: gul.v2.SettingsService.AdoptController:input_type -> gul.v2.AdoptControllerRequest
+	63,  // 169: gul.v2.WorkspaceService.List:input_type -> gul.v2.WorkspaceServiceListRequest
+	66,  // 170: gul.v2.WorkspaceService.ListRoots:input_type -> gul.v2.WorkspaceServiceListRootsRequest
+	69,  // 171: gul.v2.WorkspaceService.Browse:input_type -> gul.v2.WorkspaceServiceBrowseRequest
+	71,  // 172: gul.v2.WorkspaceService.Register:input_type -> gul.v2.WorkspaceServiceRegisterRequest
+	72,  // 173: gul.v2.WorkspaceService.RegisterFromNativePicker:input_type -> gul.v2.RegisterFromNativePickerRequest
+	74,  // 174: gul.v2.WorkspaceService.Update:input_type -> gul.v2.WorkspaceServiceUpdateRequest
+	75,  // 175: gul.v2.WorkspaceService.Remove:input_type -> gul.v2.WorkspaceServiceRemoveRequest
+	163, // 176: gul.v2.DiagnosticsService.GetSummary:input_type -> gul.v2.GetSummaryRequest
+	132, // 177: gul.v2.AuthService.FirstRunSetup:output_type -> gul.v2.FirstRunSetupResponse
+	134, // 178: gul.v2.AuthService.Login:output_type -> gul.v2.LoginResponse
+	136, // 179: gul.v2.AuthService.Logout:output_type -> gul.v2.LogoutResponse
+	138, // 180: gul.v2.AuthService.GetSession:output_type -> gul.v2.AuthServiceGetSessionResponse
+	103, // 181: gul.v2.SessionService.ListSessions:output_type -> gul.v2.ListSessionsResponse
+	105, // 182: gul.v2.SessionService.GetSession:output_type -> gul.v2.GetSessionResponse
+	108, // 183: gul.v2.SessionService.GetDraft:output_type -> gul.v2.GetDraftResponse
+	110, // 184: gul.v2.SessionService.SaveDraft:output_type -> gul.v2.SaveDraftResponse
+	120, // 185: gul.v2.SessionService.UpdateSession:output_type -> gul.v2.UpdateSessionResponse
+	112, // 186: gul.v2.SessionService.CreateSession:output_type -> gul.v2.CreateSessionResponse
+	114, // 187: gul.v2.SessionService.RecoverCreation:output_type -> gul.v2.RecoverCreationResponse
+	116, // 188: gul.v2.SessionService.Submit:output_type -> gul.v2.SubmitResponse
+	118, // 189: gul.v2.SessionService.ResolveUnknownSubmit:output_type -> gul.v2.ResolveUnknownSubmitResponse
+	83,  // 190: gul.v2.OperatorService.ListInteractions:output_type -> gul.v2.ListInteractionsResponse
+	85,  // 191: gul.v2.OperatorService.GetInteraction:output_type -> gul.v2.GetInteractionResponse
+	89,  // 192: gul.v2.OperatorService.ResolveInteraction:output_type -> gul.v2.ResolveInteractionResponse
+	89,  // 193: gul.v2.OperatorService.RecoverInteraction:output_type -> gul.v2.ResolveInteractionResponse
+	90,  // 194: gul.v2.OperatorService.GetOperatorState:output_type -> gul.v2.GetOperatorStateResponse
+	96,  // 195: gul.v2.OperatorService.Interrupt:output_type -> gul.v2.RunActionResponse
+	96,  // 196: gul.v2.OperatorService.Close:output_type -> gul.v2.RunActionResponse
+	96,  // 197: gul.v2.OperatorService.RecoverRun:output_type -> gul.v2.RunActionResponse
+	96,  // 198: gul.v2.OperatorService.ReconcileRun:output_type -> gul.v2.RunActionResponse
+	96,  // 199: gul.v2.OperatorService.ReleaseWriter:output_type -> gul.v2.RunActionResponse
+	110, // 200: gul.v2.FileService.StageAttachment:output_type -> gul.v2.SaveDraftResponse
+	110, // 201: gul.v2.FileService.DiscardAttachment:output_type -> gul.v2.SaveDraftResponse
+	148, // 202: gul.v2.FileService.InspectPath:output_type -> gul.v2.InspectPathResponse
+	151, // 203: gul.v2.FileService.ListDirectory:output_type -> gul.v2.ListDirectoryResponse
+	154, // 204: gul.v2.FileService.ReadPreview:output_type -> gul.v2.ReadPreviewResponse
+	156, // 205: gul.v2.FileService.RefreshFiles:output_type -> gul.v2.RefreshFilesResponse
+	158, // 206: gul.v2.FileService.GetGitStatus:output_type -> gul.v2.GetGitStatusResponse
+	160, // 207: gul.v2.FileService.CompareFixedRevisions:output_type -> gul.v2.CompareFixedRevisionsResponse
+	162, // 208: gul.v2.FileService.WatchFileChanges:output_type -> gul.v2.FileChange
+	124, // 209: gul.v2.ConversationService.ListConversation:output_type -> gul.v2.ListConversationResponse
+	126, // 210: gul.v2.ConversationService.ReadOriginal:output_type -> gul.v2.ReadOriginalResponse
+	28,  // 211: gul.v2.ConversationService.ListResults:output_type -> gul.v2.ListResultsResponse
+	31,  // 212: gul.v2.ConversationService.GetResult:output_type -> gul.v2.ResultDocument
+	33,  // 213: gul.v2.ConversationService.GetResultGroup:output_type -> gul.v2.ResultGroupDocument
+	35,  // 214: gul.v2.ConversationService.GetMergedResult:output_type -> gul.v2.MergedResultDocument
+	37,  // 215: gul.v2.ConversationService.ReadResultChunk:output_type -> gul.v2.ReadResultChunkResponse
+	128, // 216: gul.v2.EventsService.Watch:output_type -> gul.v2.WatchResponse
+	130, // 217: gul.v2.EventsService.Focus:output_type -> gul.v2.FocusResponse
+	39,  // 218: gul.v2.PushService.GetVapidKey:output_type -> gul.v2.GetVapidKeyResponse
+	41,  // 219: gul.v2.PushService.Subscribe:output_type -> gul.v2.SubscribeResponse
+	43,  // 220: gul.v2.PushService.Unsubscribe:output_type -> gul.v2.UnsubscribeResponse
+	45,  // 221: gul.v2.PushService.SendTest:output_type -> gul.v2.SendTestResponse
+	53,  // 222: gul.v2.SettingsService.Get:output_type -> gul.v2.SettingsSnapshot
+	53,  // 223: gul.v2.SettingsService.Update:output_type -> gul.v2.SettingsSnapshot
+	59,  // 224: gul.v2.SettingsService.ListProfiles:output_type -> gul.v2.ListProfilesResponse
+	55,  // 225: gul.v2.SettingsService.GetHealth:output_type -> gul.v2.SettingsHealth
+	55,  // 226: gul.v2.SettingsService.RetryProvider:output_type -> gul.v2.SettingsHealth
+	53,  // 227: gul.v2.SettingsService.ChooseHostFile:output_type -> gul.v2.SettingsSnapshot
+	53,  // 228: gul.v2.SettingsService.CompleteSetup:output_type -> gul.v2.SettingsSnapshot
+	47,  // 229: gul.v2.SettingsService.AdoptController:output_type -> gul.v2.AdoptControllerResponse
+	64,  // 230: gul.v2.WorkspaceService.List:output_type -> gul.v2.ListWorkspacesResponse
+	67,  // 231: gul.v2.WorkspaceService.ListRoots:output_type -> gul.v2.ListWorkspaceRootsResponse
+	70,  // 232: gul.v2.WorkspaceService.Browse:output_type -> gul.v2.BrowseWorkspaceResponse
+	73,  // 233: gul.v2.WorkspaceService.Register:output_type -> gul.v2.WorkspaceResponse
+	73,  // 234: gul.v2.WorkspaceService.RegisterFromNativePicker:output_type -> gul.v2.WorkspaceResponse
+	73,  // 235: gul.v2.WorkspaceService.Update:output_type -> gul.v2.WorkspaceResponse
+	76,  // 236: gul.v2.WorkspaceService.Remove:output_type -> gul.v2.RemoveWorkspaceResponse
+	164, // 237: gul.v2.DiagnosticsService.GetSummary:output_type -> gul.v2.GetSummaryResponse
+	177, // [177:238] is the sub-list for method output_type
+	116, // [116:177] is the sub-list for method input_type
+	116, // [116:116] is the sub-list for extension type_name
+	116, // [116:116] is the sub-list for extension extendee
+	0,   // [0:116] is the sub-list for field type_name
 }
 
 func init() { file_gul_v2_gul_proto_init() }
@@ -9556,10 +12564,10 @@ func file_gul_v2_gul_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_gul_v2_gul_proto_rawDesc), len(file_gul_v2_gul_proto_rawDesc)),
-			NumEnums:      17,
-			NumMessages:   107,
+			NumEnums:      24,
+			NumMessages:   142,
 			NumExtensions: 0,
-			NumServices:   9,
+			NumServices:   10,
 		},
 		GoTypes:           file_gul_v2_gul_proto_goTypes,
 		DependencyIndexes: file_gul_v2_gul_proto_depIdxs,

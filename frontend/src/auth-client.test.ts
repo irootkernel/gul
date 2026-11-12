@@ -1,7 +1,7 @@
 import {afterEach, describe, expect, test} from "bun:test";
 import {create, fromBinary, toBinary} from "@bufbuild/protobuf";
 import {createClient, Code, ConnectError} from "@connectrpc/connect";
-import {FirstRunSetupResponseSchema, GetSessionResponseSchema, LoginRequestSchema, LoginResponseSchema, LogoutResponseSchema, WorkspacePresentationService, NavigationResponseSchema, ClientEventService, ClientEventSchema} from "../../api/generated/ts/gul/v1/gul_pb";
+import {FirstRunSetupResponseSchema, AuthServiceGetSessionResponseSchema, LoginRequestSchema, LoginResponseSchema, LogoutResponseSchema, SessionService, ListSessionsResponseSchema, EventsService, WatchResponseSchema} from "../../api/generated/ts/gul/v2/gul_pb";
 import {createBrowserAuth, AuthFailure} from "./auth-client";
 import {LocalSetupFailure} from "./first-run-setup";
 
@@ -39,7 +39,7 @@ describe("same-origin browser authentication transport", () => {
       globalThis.fetch = (async url => {
         if (String(url).endsWith("/FirstRunSetup")) return denied(code!);
         checks++;
-        return reply(GetSessionResponseSchema, {session: {accountConfigured: false}});
+        return reply(AuthServiceGetSessionResponseSchema, {session: {accountConfigured: false}});
       }) as typeof globalThis.fetch;
       const client = createBrowserAuth("s".repeat(43)); const states: boolean[] = [];
       const unsubscribe = client.subscribe(value => states.push(value));
@@ -66,11 +66,11 @@ describe("same-origin browser authentication transport", () => {
       }
       if (String(url).endsWith("/Logout")) return reply(LogoutResponseSchema, {});
       expect(headers.get("X-Gul-CSRF")).toBe(csrf); protectedCalls++;
-      return reply(NavigationResponseSchema, {});
+      return reply(ListSessionsResponseSchema, {});
     }) as typeof globalThis.fetch;
     const client = createBrowserAuth();
     await client.login(" exact 한글 😀 password ");
-    await createClient(WorkspacePresentationService, client.transport).getNavigation({});
+    await createClient(SessionService, client.transport).listSessions({});
     expect(passwordMatches).toBe(true); expect(protectedCalls).toBe(1);
     await client.logout();
   });
@@ -81,7 +81,7 @@ describe("same-origin browser authentication transport", () => {
         expect(new Headers(options?.headers).get("X-Gul-Setup")).toBe("s".repeat(43)); setupCalls++;
         return denied("unavailable");
       }
-      return reply(GetSessionResponseSchema, {session: {accountConfigured: true}});
+      return reply(AuthServiceGetSessionResponseSchema, {session: {accountConfigured: true}});
     }) as typeof globalThis.fetch;
     const client = createBrowserAuth("s".repeat(43));
     await client.setup(" exact 한글 😀 password ");
@@ -106,7 +106,7 @@ describe("same-origin browser authentication transport", () => {
     expect(states.at(-1)).toBe(false);
     failLogout = false; await client.logout(); expect(logoutCalls).toBe(2);
     await expect(client.login(" exact 한글 😀 password ")).resolves.toBeUndefined();
-    await expect(createClient(WorkspacePresentationService, client.transport).getNavigation({})).rejects.toThrow(ConnectError);
+    await expect(createClient(SessionService, client.transport).listSessions({})).rejects.toThrow(ConnectError);
     expect(states.at(-1)).toBe(false);
     unsubscribe();
   });
@@ -126,7 +126,7 @@ describe("same-origin browser authentication transport", () => {
     await expect(client.login("a".repeat(1025))).rejects.toThrow(AuthFailure);
     expect(sent).toBe(0);
     await client.login(" exact 한글 😀 password ");
-    const pending = createClient(WorkspacePresentationService, client.transport).getNavigation({});
+    const pending = createClient(SessionService, client.transport).listSessions({});
     const settled = pending.catch(error => error);
     await new Promise(resolve => setTimeout(resolve, 0));
     await client.logout();
@@ -137,13 +137,13 @@ describe("same-origin browser authentication transport", () => {
     origin(); let checked = 0;
     globalThis.fetch = (async url => {
       if (String(url).endsWith("/Login")) return reply(LoginResponseSchema, {session: session()});
-      if (String(url).endsWith("/GetSession")) { checked++; return reply(GetSessionResponseSchema, {session: {accountConfigured: true}}); }
+      if (String(url).endsWith("/GetSession")) { checked++; return reply(AuthServiceGetSessionResponseSchema, {session: {accountConfigured: true}}); }
       throw new DOMException("Aborted", "AbortError");
     }) as typeof globalThis.fetch;
     const client = createBrowserAuth(); const states: boolean[] = [];
     const unsubscribe = client.subscribe(value => states.push(value));
     await client.login(" exact 한글 😀 password ");
-    await createClient(WorkspacePresentationService, client.transport).getNavigation({}).catch(() => {});
+    await createClient(SessionService, client.transport).listSessions({}).catch(() => {});
     await new Promise(resolve => setTimeout(resolve, 0));
     expect(checked).toBe(1); expect(states.at(-1)).toBe(false);
     unsubscribe();
@@ -161,12 +161,12 @@ describe("same-origin browser authentication transport", () => {
     const client = createBrowserAuth(); const states: boolean[] = [];
     const unsubscribe = client.subscribe(value => states.push(value));
     await client.login(" exact 한글 😀 password ");
-    const feature = createClient(WorkspacePresentationService, client.transport);
-    await expect(feature.getNavigation({})).rejects.toThrow(ConnectError);
+    const feature = createClient(SessionService, client.transport);
+    await expect(feature.listSessions({})).rejects.toThrow(ConnectError);
     await new Promise(resolve => setTimeout(resolve, 0));
     expect(checks).toBe(1); expect(states).toEqual([true]);
     revoked = true;
-    await expect(feature.getNavigation({})).rejects.toThrow(ConnectError);
+    await expect(feature.listSessions({})).rejects.toThrow(ConnectError);
     expect(states).toEqual([true, false]); unsubscribe();
   });
 
@@ -180,7 +180,7 @@ describe("same-origin browser authentication transport", () => {
     const client = createBrowserAuth(); const states: boolean[] = [];
     const unsubscribe = client.subscribe(value => states.push(value));
     await client.login(" exact 한글 😀 password ");
-    await createClient(WorkspacePresentationService, client.transport).getNavigation({}).catch(() => {});
+    await createClient(SessionService, client.transport).listSessions({}).catch(() => {});
     await new Promise(resolve => setTimeout(resolve, 0));
     expect(states).toEqual([true, false]); unsubscribe();
   });
@@ -196,9 +196,9 @@ describe("same-origin browser authentication transport", () => {
       let checked = 0;
       globalThis.fetch = (async (url, options) => {
         if (String(url).endsWith("/Login")) return reply(LoginResponseSchema, {session: session()});
-        if (String(url).endsWith("/GetSession")) { checked++; return reply(GetSessionResponseSchema, {session: {accountConfigured: true}}); }
+        if (String(url).endsWith("/GetSession")) { checked++; return reply(AuthServiceGetSessionResponseSchema, {session: {accountConfigured: true}}); }
         expect(new Headers(options?.headers).get("X-Gul-CSRF")).toBe(csrf);
-        const message = envelope(0, toBinary(ClientEventSchema, create(ClientEventSchema, {deliverySequence: 7n, sessionId: "saved-session"})));
+        const message = envelope(0, toBinary(WatchResponseSchema, create(WatchResponseSchema, {sequence: 7n, sessionId: "saved-session"})));
         const end = envelope(2, new TextEncoder().encode(JSON.stringify({error: {code, message: "private stream detail"}})));
         const body = new Uint8Array(message.length + end.length); body.set(message); body.set(end, message.length);
         return new Response(body, {headers: {"Content-Type": "application/connect+proto"}});
@@ -208,7 +208,7 @@ describe("same-origin browser authentication transport", () => {
       await client.login(" exact 한글 😀 password ");
       const messages: bigint[] = [];
       let failure: unknown;
-      try { for await (const event of createClient(ClientEventService, client.transport).watchClientEvents({})) messages.push(event.deliverySequence); }
+      try { for await (const event of createClient(EventsService, client.transport).watch({})) messages.push(event.sequence); }
       catch (error) { failure = error; }
       await new Promise(resolve => setTimeout(resolve, 0));
       expect(messages).toEqual([7n]); expect(failure).toBeInstanceOf(ConnectError);
@@ -223,19 +223,19 @@ describe("same-origin browser authentication transport", () => {
     globalThis.fetch = (async (url, options) => {
       if (String(url).endsWith("/Login")) return reply(LoginResponseSchema, {session: session()});
       if (String(url).endsWith("/Logout")) return reply(LogoutResponseSchema, {});
-      if (String(url).endsWith("/GetSession")) { checked++; return reply(GetSessionResponseSchema, {session: {...session(), csrfToken: rotated}}); }
+      if (String(url).endsWith("/GetSession")) { checked++; return reply(AuthServiceGetSessionResponseSchema, {session: {...session(), csrfToken: rotated}}); }
       calls++;
       if (calls === 1) return denied("permission_denied");
       expect(new Headers(options?.headers).get("X-Gul-CSRF")).toBe(rotated);
-      return reply(NavigationResponseSchema, {});
+      return reply(ListSessionsResponseSchema, {});
     }) as typeof globalThis.fetch;
     const client = createBrowserAuth();
     await client.login(" exact 한글 😀 password ");
-    const feature = createClient(WorkspacePresentationService, client.transport);
-    await expect(feature.getNavigation({})).rejects.toThrow(ConnectError);
+    const feature = createClient(SessionService, client.transport);
+    await expect(feature.listSessions({})).rejects.toThrow(ConnectError);
     await new Promise(resolve => setTimeout(resolve, 0));
     expect(calls).toBe(1); expect(checked).toBe(1);
-    await feature.getNavigation({}); expect(calls).toBe(2);
+    await feature.listSessions({}); expect(calls).toBe(2);
     await client.logout();
   });
 
@@ -257,7 +257,7 @@ describe("same-origin browser authentication transport", () => {
     await client.login(" exact 한글 😀 password ");
     await expired;
     expect(states).toEqual([true, false]);
-    await createClient(WorkspacePresentationService, client.transport).getNavigation({}).catch(() => {});
+    await createClient(SessionService, client.transport).listSessions({}).catch(() => {});
     expect(lastHeader).toBeNull(); unsubscribe();
   });
 
@@ -271,7 +271,7 @@ describe("same-origin browser authentication transport", () => {
     };
     let fail = false;
     globalThis.fetch = (async url => {
-      if (String(url).endsWith("/GetSession")) return reply(GetSessionResponseSchema, {session: {accountConfigured: false}});
+      if (String(url).endsWith("/GetSession")) return reply(AuthServiceGetSessionResponseSchema, {session: {accountConfigured: false}});
       if (fail) return denied("unavailable");
       if (String(url).endsWith("/FirstRunSetup")) return reply(FirstRunSetupResponseSchema, {});
       if (String(url).endsWith("/Logout")) return reply(LogoutResponseSchema, {});

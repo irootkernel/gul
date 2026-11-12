@@ -47,7 +47,7 @@ test-prepare:
 	@node scripts/test-validate-product-package.mjs
 	@node scripts/test-validate-product-makefile.mjs
 	@node scripts/test-validate-frontend-config.mjs
-	@node scripts/test-foundation-boundaries.mjs
+	@GOTOOLCHAIN=local go test ./internal/archtest
 	@node contract/scripts/test-validate-go-manifest.mjs
 	@GOTOOLCHAIN=local go mod download
 	@bun install --frozen-lockfile --ignore-scripts
@@ -73,7 +73,6 @@ test-unit:
 	@node scripts/test-validate-product-package.mjs
 	@node scripts/test-validate-product-makefile.mjs
 	@node scripts/test-validate-frontend-config.mjs
-	@node scripts/test-foundation-boundaries.mjs
 	@node contract/scripts/test-validate-go-manifest.mjs
 	@bun run typecheck
 	@bun run test

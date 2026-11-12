@@ -15,9 +15,8 @@ import (
 	"github.com/google/uuid"
 	clientv2 "github.com/rootkernel/gul/contract/generated/go/clientv2"
 	publicv2 "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v2"
-	"github.com/rootkernel/gul/internal/presentation"
+	session "github.com/rootkernel/gul/internal/controller/model"
 	"github.com/rootkernel/gul/internal/provider"
-	"github.com/rootkernel/gul/internal/session"
 	"github.com/rootkernel/gul/internal/workspace"
 	"google.golang.org/protobuf/proto"
 )
@@ -257,7 +256,7 @@ func (e *Engine) CreateSession(ctx context.Context, subject string, in CreateSes
 	if name == "" {
 		name = "Session"
 	}
-	if !presentation.ValidName(name) {
+	if !workspace.ValidName(name) {
 		return CreateSessionResult{}, ErrInvalid
 	}
 	repo, port, store, wsReval, ctrlStore, prov, provFile, err := e.v2Deps()
@@ -286,6 +285,8 @@ func (e *Engine) CreateSession(ctx context.Context, subject string, in CreateSes
 			return CreateSessionResult{}, ErrConflict
 		}
 		return e.buildExistingCreationResult(ctx, repo, store, subject, existing)
+	} else if !errors.Is(err, ErrNotFound) {
+		return CreateSessionResult{}, err
 	}
 
 	ws, err := wsReval.Revalidate(ctx, subject, in.WorkspaceID)
@@ -703,6 +704,8 @@ func (e *Engine) Submit(ctx context.Context, subject, sessionID string, consumed
 			return SubmitResult{}, ErrConflict
 		}
 		return e.buildSubmitResult(ctx, subject, sessionID, existing)
+	} else if !errors.Is(err, ErrNotFound) {
+		return SubmitResult{}, err
 	}
 	if e.controllerPaused(subject, sessionID) {
 		return SubmitResult{}, ErrProviderBlocked
@@ -754,6 +757,11 @@ func (e *Engine) Submit(ctx context.Context, subject, sessionID string, consumed
 	snap, err := provider.ProjectionFromRunV2(runResp.GetRun(), provider.Bound{Binding: binding, Workspace: ws, Carrier: carrier})
 	if err != nil {
 		return SubmitResult{}, err
+	}
+	// A remembered creation mode cannot grant mutations to a currently legacy
+	// record. Check the fresh provider projection before writing replay material.
+	if runResp.GetRun().GetRecordCompatibility() != publicv2.RecordCompatibility_RECORD_COMPATIBILITY_MODERN {
+		return SubmitResult{}, ErrProviderBlocked
 	}
 	if snap.Closed || snap.Active || snap.Pending > 0 || snap.Attention || snap.Lifecycle != "RUN_LIFECYCLE_IDLE" || snap.Revision == 0 {
 		return SubmitResult{}, ErrConflict
@@ -1088,6 +1096,11 @@ func (e *Engine) ResolveUnknownSubmit(ctx context.Context, subject, sessionID, a
 		e.Hub.Publish(subject, sessionID, "attempt")
 		return e.buildSubmitResult(ctx, subject, sessionID, updated)
 	}
+	if runResp.GetRun().GetRecordCompatibility() != publicv2.RecordCompatibility_RECORD_COMPATIBILITY_MODERN {
+		// A current legacy classification cannot authorize replay. Keep the
+		// original attempt, lookup evidence and immutable material unresolved.
+		return e.buildSubmitResult(ctx, subject, sessionID, attempt)
+	}
 	if snap.Active || snap.Pending > 0 || snap.Attention || snap.Lifecycle != "RUN_LIFECYCLE_IDLE" || snap.Revision == 0 {
 		// TE-N8: Run is active/not idle: offer wait/check with no dispatch and no retry-budget consumption.
 		return e.buildSubmitResult(ctx, subject, sessionID, attempt)
@@ -1186,7 +1199,7 @@ func safeWriterHolder(detail *publicv2.DolgoraeErrorDetail) (string, string) {
 	if len(runID) > 256 || !safeFileKey.MatchString(runID) {
 		runID = ""
 	}
-	if len(profile) > 128 || !presentation.ValidName(profile) || strings.ContainsAny(profile, "/\\\x00\r\n") {
+	if len(profile) > 128 || !workspace.ValidName(profile) || strings.ContainsAny(profile, "/\\\x00\r\n") {
 		profile = ""
 	}
 	return runID, profile

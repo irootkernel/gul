@@ -6,13 +6,15 @@ import (
 	"errors"
 	"time"
 
-	"github.com/rootkernel/gul/internal/observation"
+	session "github.com/rootkernel/gul/internal/controller/model"
+	"github.com/rootkernel/gul/internal/provider/observation"
 	"github.com/rootkernel/gul/internal/push"
-	"github.com/rootkernel/gul/internal/session"
 	"github.com/rootkernel/gul/internal/workspace"
 )
 
 var ErrInvalid = errors.New("invalid provider projection")
+var ErrIncompatible = errors.New("runtime protocol incompatible")
+var ErrUnavailable = errors.New("reconnect unavailable")
 
 const MaximumInline = 256 << 10
 const MaximumOriginal = 64 << 20

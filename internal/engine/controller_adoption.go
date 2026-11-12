@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/rootkernel/gul/internal/session"
+	session "github.com/rootkernel/gul/internal/controller/model"
 )
 
 type controllerRefreshRepository interface {

@@ -5,16 +5,19 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"connectrpc.com/connect"
-	gulv1 "github.com/rootkernel/gul/api/generated/go/gul/v1"
-	"github.com/rootkernel/gul/contract/scenario"
+	pb "github.com/rootkernel/gul/api/generated/go/gul/v2"
+	"github.com/rootkernel/gul/api/generated/go/gul/v2/gulv2connect"
 	"github.com/rootkernel/gul/internal/app"
-	"github.com/rootkernel/gul/internal/storage"
+	"github.com/rootkernel/gul/internal/config"
+	"github.com/rootkernel/gul/internal/settings"
 	"github.com/rootkernel/gul/internal/workspace"
-	"github.com/rootkernel/gul/internal/workspace/contractprovider"
+	"google.golang.org/protobuf/encoding/protojson"
 )
 
 type ready struct{}
@@ -33,209 +36,132 @@ type deny struct{}
 
 func (deny) Authorize(context.Context, app.Principal) error { return errors.New("denied") }
 
-func TestWorkspaceHandlerRequiresTrustedPrincipalAndKeepsProviderIdentityPrivate(t *testing.T) {
-	root := t.TempDir()
-	if err := os.Mkdir(filepath.Join(root, "project"), 0700); err != nil {
-		t.Fatal(err)
+type unavailableCounter struct{ calls int }
+
+func (p *unavailableCounter) Ready(context.Context) error {
+	p.calls++
+	return errors.New("provider offline")
+}
+
+func assertWorkspaceError(t *testing.T, err error, code connect.Code, domainCode pb.ErrorCode, action pb.ActionClass) {
+	t.Helper()
+	var failure *connect.Error
+	if !errors.As(err, &failure) || failure.Code() != code {
+		t.Fatalf("connect error %v; want %s", err, code)
 	}
-	database := t.TempDir()
-	if err := os.Chmod(database, 0700); err != nil {
-		t.Fatal(err)
+	for _, detail := range failure.Details() {
+		v, err := detail.Value()
+		if typed, ok := v.(*pb.DomainError); err == nil && ok && typed.Code == domainCode && typed.Action == action {
+			return
+		}
 	}
-	store, err := storage.Open(t.Context(), filepath.Join(database, "gul.sqlite"))
+	t.Fatal("missing typed domain error", domainCode, action)
+}
+
+func TestWorkspaceV2SavedRootsRetainHostPrivatePolicy(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer store.Close()
-	if err := store.Auth().CreateAccount(t.Context(), "owner", time.Now()); err != nil {
+	if err := os.Chmod(root, 0700); err != nil {
 		t.Fatal(err)
 	}
-	core := app.NewCore(app.Dependencies{Provider: ready{}, Persistence: ready{}, Authorization: allow{}})
-	if err := core.Start(t.Context()); err != nil {
+	blocked := filepath.Join(root, "blocked")
+	allowed := filepath.Join(root, "allowed")
+	if err := os.Mkdir(allowed, 0700); err != nil {
 		t.Fatal(err)
 	}
-	defer core.Stop(context.Background())
-	handler := &WorkspaceHandler{Core: core,
-		Workspaces: workspace.NewService(contractprovider.ContractProvider{Port: scenario.New(time.Now())}, store.Presentation(), nil, []string{root})}
-	request := connect.NewRequest(&gulv1.RegisterFromAllowlistPathRequest{RootId: "root-1", RelativePath: "project"})
-	if _, err := handler.RegisterFromAllowlistPath(t.Context(), request); connect.CodeOf(err) != connect.CodeUnauthenticated {
-		t.Fatalf("untrusted registration = %v", err)
-	}
-	handler.Principal = func(context.Context) (app.Principal, error) { return app.Principal{Subject: "owner"}, nil }
-	registered, err := handler.RegisterFromAllowlistPath(t.Context(), request)
-	if err != nil || registered.Msg.GetWorkspace().GetWorkspaceId() == "" {
-		t.Fatalf("registration = %+v, %v", registered, err)
-	}
-	entryID := registered.Msg.GetWorkspace().GetWorkspaceId()
-	if err := store.Presentation().SetWorkspaceFavorite(t.Context(), "owner", entryID, true); err != nil {
+	initial := config.Record{Schema: config.Schema, Revision: 1, Port: 17424, WorkspaceRoots: []string{blocked}, Defaults: config.Defaults{Profile: "default", Model: "model", Effort: "high", Role: "general", Policy: "policy"}}
+	store, err := config.Open(root, initial)
+	if err != nil {
 		t.Fatal(err)
 	}
-	listed, err := handler.ListWorkspaces(t.Context(), connect.NewRequest(&gulv1.ListWorkspacesRequest{}))
-	if err != nil || len(listed.Msg.GetWorkspaces()) != 1 || listed.Msg.GetWorkspaces()[0].GetWorkspaceId() != entryID || !listed.Msg.GetWorkspaces()[0].GetFavorite() {
-		t.Fatalf("list = %+v, %v", listed, err)
-	}
-	if _, err := handler.RevalidateWorkspace(t.Context(), connect.NewRequest(&gulv1.RevalidateWorkspaceRequest{WorkspaceId: entryID})); err != nil {
-		t.Fatalf("revalidate: %v", err)
-	}
-	_, err = handler.BrowseRegistrableRoot(t.Context(), connect.NewRequest(&gulv1.BrowseRegistrableRootRequest{RootId: "root-1", RelativePath: "../outside"}))
-	var connectErr *connect.Error
-	if !errors.As(err, &connectErr) || connectErr.Code() != connect.CodeInvalidArgument {
-		t.Fatalf("outside browse = %v", err)
-	}
-	foundTyped := false
-	for _, detail := range connectErr.Details() {
-		value, err := detail.Value()
-		if err == nil {
-			if typed, ok := value.(*gulv1.DomainError); ok && typed.GetCode() == gulv1.ErrorCode_ERROR_CODE_WORKSPACE_SELECTION_UNAVAILABLE {
-				foundTyped = true
+	calls := 0
+	h := WorkspaceV2Handler{Settings: &settings.Service{Store: store, Effective: initial}, Local: &WorkspaceHandler{
+		Workspaces: workspace.NewService(nil, nil, nil, nil),
+		ValidateRoots: func(roots []string) error {
+			calls++
+			if len(roots) != 1 || roots[0] != allowed {
+				return workspace.ErrSelectionUnavailable
 			}
+			return nil
+		},
+	}}
+	if h.workspaces() != nil || calls != 1 {
+		t.Fatal("saved roots bypassed host policy")
+	}
+	if _, err := store.Update(initial.Revision, func(c *config.Record) error {
+		c.WorkspaceRoots = []string{allowed}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	current := h.workspaces()
+	if current == nil || len(current.ListRegistrableRoots()) != 1 || calls != 2 {
+		t.Fatal("safe saved roots unavailable")
+	}
+}
+
+func TestWorkspaceV2MetadataUsesLocalAuthorityAndOneAtomicAction(t *testing.T) {
+	f := newAuthFixture(t, true)
+	token, csrf := loginFixture(t, f, "")
+	var tick atomic.Int64
+	f.boundary.now = func() time.Time { return time.Now().Add(time.Duration(tick.Load()) * time.Second) }
+	entry := workspace.Attachment{SubjectID: "owner", ID: "metadata-work", CanonicalRoot: f.fileRoot, ProviderID: "private-provider-canary", FileDevice: "1", FileInode: "2", DisplayName: "Before"}
+	if err := f.store.Presentation().CreateAttachment(t.Context(), entry); err != nil {
+		t.Fatal(err)
+	}
+	client := gulv2connect.NewWorkspaceServiceClient(f.server.Client(), f.server.URL)
+	for _, q := range []*pb.WorkspaceServiceUpdateRequest{
+		{WorkspaceId: entry.ID},
+		{WorkspaceId: entry.ID, DisplayName: func() *string { v := "partial"; return &v }(), Favorite: func() *bool { v := true; return &v }()},
+	} {
+		tick.Add(1)
+		_, err := client.Update(t.Context(), authHeaders(f, q, token, csrf))
+		if connect.CodeOf(err) != connect.CodeInvalidArgument {
+			t.Fatal("invalid metadata patch", err)
 		}
 	}
-	if !foundTyped {
-		t.Fatalf("missing typed outside-root rejection: %+v", connectErr.Details())
+	unchanged, err := f.store.Presentation().Workspace(t.Context(), "owner", entry.ID)
+	if err != nil || unchanged.DisplayName != "Before" || unchanged.Favorite {
+		t.Fatal("partial metadata patch committed", err)
 	}
-	_, err = handler.RevalidateWorkspace(t.Context(), connect.NewRequest(&gulv1.RevalidateWorkspaceRequest{WorkspaceId: "missing"}))
-	assertWorkspaceError(t, err, connect.CodeFailedPrecondition, gulv1.ErrorCode_ERROR_CODE_WORKSPACE_IDENTITY_MISMATCH, gulv1.ActionClass_ACTION_CLASS_REFRESH_SNAPSHOT)
-	for _, test := range []struct {
-		blocker workspace.Blocker
-		code    gulv1.ErrorCode
-	}{
-		{workspace.BlockerUninitialized, gulv1.ErrorCode_ERROR_CODE_WORKSPACE_NOT_PROVISIONED},
-		{workspace.BlockerProfileMissing, gulv1.ErrorCode_ERROR_CODE_PROFILE_MISSING},
-		{workspace.BlockerProfileServerUnavailable, gulv1.ErrorCode_ERROR_CODE_PROFILE_SERVER_UNAVAILABLE},
-		{workspace.BlockerUnknown, gulv1.ErrorCode_ERROR_CODE_PROVIDER_BLOCKED},
+	name, flag := "After 한글", true
+	for _, q := range []*pb.WorkspaceServiceUpdateRequest{
+		{WorkspaceId: entry.ID, DisplayName: &name}, {WorkspaceId: entry.ID, Favorite: &flag}, {WorkspaceId: entry.ID, Hidden: &flag},
 	} {
-		handler.Workspaces = workspace.NewService(blockedProvider{test.blocker}, store.Presentation(), nil, []string{root})
-		_, err := handler.RegisterFromAllowlistPath(t.Context(), request)
-		assertWorkspaceError(t, err, connect.CodeFailedPrecondition, test.code, gulv1.ActionClass_ACTION_CLASS_OPERATOR_REPAIR)
-	}
-	handler.Workspaces = workspace.NewService(contractprovider.ContractProvider{Port: scenario.New(time.Now())}, store.Presentation(), cancelledPicker{}, nil)
-	if _, err := handler.RegisterFromHostSelection(t.Context(), connect.NewRequest(&gulv1.RegisterFromHostSelectionRequest{})); connect.CodeOf(err) != connect.CodePermissionDenied {
-		t.Fatal("native selection accepted without desktop authority", err)
-	}
-	// Unit fixture for an authenticated native context. Real transport delivery
-	// and forged-header rejection are exercised by TestSettingsRealRoutes.
-	nativeBoundary := &BrowserBoundary{}
-	handler.Boundary = nativeBoundary
-	nativeContext := context.WithValue(t.Context(), authRequestKey{}, &authRequest{owner: nativeBoundary, desktop: true})
-
-	cancelled, err := handler.RegisterFromHostSelection(nativeContext, connect.NewRequest(&gulv1.RegisterFromHostSelectionRequest{}))
-	if err != nil || !cancelled.Msg.GetCancelled() || cancelled.Msg.GetWorkspace() != nil {
-		t.Fatalf("cancelled host selection = %+v, %v", cancelled, err)
-	}
-	handler.Workspaces = workspace.NewService(contractprovider.ContractProvider{Port: scenario.New(time.Now())}, store.Presentation(), contextCanceledPicker{}, nil)
-	_, err = handler.RegisterFromHostSelection(nativeContext, connect.NewRequest(&gulv1.RegisterFromHostSelectionRequest{}))
-	if connect.CodeOf(err) != connect.CodeCanceled {
-		t.Fatalf("request cancellation = %v", err)
-	}
-	handler.Workspaces = workspace.NewService(contractprovider.ContractProvider{Port: scenario.New(time.Now())}, store.Presentation(), deadlinePicker{}, nil)
-	_, err = handler.RegisterFromHostSelection(nativeContext, connect.NewRequest(&gulv1.RegisterFromHostSelectionRequest{}))
-	if connect.CodeOf(err) != connect.CodeDeadlineExceeded {
-		t.Fatalf("request deadline = %v", err)
-	}
-	handler.Principal = func(context.Context) (app.Principal, error) {
-		return app.Principal{}, errors.New("resolver unavailable")
-	}
-	_, err = handler.ListWorkspaces(t.Context(), connect.NewRequest(&gulv1.ListWorkspacesRequest{}))
-	assertWorkspaceError(t, err, connect.CodeUnauthenticated, gulv1.ErrorCode_ERROR_CODE_UNAUTHORIZED,
-		gulv1.ActionClass_ACTION_CLASS_ABORT)
-	handler.Principal = func(context.Context) (app.Principal, error) { return app.Principal{Subject: "owner"}, nil }
-	deniedCore := app.NewCore(app.Dependencies{Provider: ready{}, Persistence: ready{}, Authorization: deny{}})
-	if err := deniedCore.Start(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	defer deniedCore.Stop(context.Background())
-	handler.Core = deniedCore
-	_, err = handler.ListWorkspaces(t.Context(), connect.NewRequest(&gulv1.ListWorkspacesRequest{}))
-	assertWorkspaceError(t, err, connect.CodePermissionDenied, gulv1.ErrorCode_ERROR_CODE_UNAUTHORIZED,
-		gulv1.ActionClass_ACTION_CLASS_ABORT)
-	handler.Core = core
-	for _, test := range []struct {
-		name string
-		core *app.Core
-		code gulv1.ErrorCode
-	}{
-
-		{"persistence", app.NewCore(app.Dependencies{Provider: ready{}, Persistence: unavailable{}, Authorization: allow{}}), gulv1.ErrorCode_ERROR_CODE_PERSISTENCE_UNAVAILABLE},
-	} {
-		t.Run(test.name+" access outage", func(t *testing.T) {
-			if err := test.core.Start(t.Context()); err != nil {
-				t.Fatal(err)
-			}
-			defer test.core.Stop(context.Background())
-			handler.Core = test.core
-			_, err := handler.ListWorkspaces(t.Context(), connect.NewRequest(&gulv1.ListWorkspacesRequest{}))
-			assertWorkspaceError(t, err, connect.CodeUnavailable, test.code, gulv1.ActionClass_ACTION_CLASS_OPERATOR_REPAIR)
-		})
-	}
-	handler.Core = core
-	handler.Workspaces = workspace.NewService(contractprovider.ContractProvider{Port: scenario.New(time.Now())}, store.Presentation(), nil, []string{filepath.Join(root, "missing")})
-	roots, err := handler.ListRegistrableRoots(t.Context(), connect.NewRequest(&gulv1.ListRegistrableRootsRequest{}))
-	if err != nil || len(roots.Msg.Roots) != 0 {
-		t.Fatal("missing root blocked available host", roots, err)
-	}
-	handler.Workspaces = workspace.NewService(contractprovider.ContractProvider{Port: scenario.New(time.Now())}, store.Presentation(), nil, nil)
-	_, err = handler.RegisterFromHostSelection(nativeContext, connect.NewRequest(&gulv1.RegisterFromHostSelectionRequest{}))
-	assertWorkspaceError(t, err, connect.CodeUnavailable, gulv1.ErrorCode_ERROR_CODE_WORKSPACE_SELECTION_UNAVAILABLE, gulv1.ActionClass_ACTION_CLASS_OPERATOR_REPAIR)
-	if err := store.Close(); err != nil {
-		t.Fatal(err)
-	}
-	_, err = handler.ListWorkspaces(t.Context(), connect.NewRequest(&gulv1.ListWorkspacesRequest{}))
-	assertWorkspaceError(t, err, connect.CodeUnavailable, gulv1.ErrorCode_ERROR_CODE_PERSISTENCE_UNAVAILABLE, gulv1.ActionClass_ACTION_CLASS_OPERATOR_REPAIR)
-}
-
-type blockedProvider struct{ blocker workspace.Blocker }
-
-type cancelledPicker struct{}
-
-type contextCanceledPicker struct{}
-
-type deadlinePicker struct{}
-
-func (cancelledPicker) PickDirectory(context.Context) (string, error) {
-	return "", workspace.ErrSelectionCancelled
-}
-
-func (contextCanceledPicker) PickDirectory(context.Context) (string, error) {
-	return "", context.Canceled
-}
-
-func (deadlinePicker) PickDirectory(context.Context) (string, error) {
-	return "", context.DeadlineExceeded
-}
-
-func (p blockedProvider) InspectWorkspace(context.Context, string, *string) (workspace.Inspection, error) {
-	return workspace.Inspection{Blocker: p.blocker}, nil
-}
-
-func TestUnconfiguredHandlersReturnTypedAccessErrors(t *testing.T) {
-	_, workspaceErr := (*WorkspaceHandler)(nil).ListWorkspaces(t.Context(), connect.NewRequest(&gulv1.ListWorkspacesRequest{}))
-	_, localErr := (*WorkspaceHandler)(nil).RenameWorkspace(t.Context(), connect.NewRequest(&gulv1.RenameWorkspaceRequest{}))
-	_, sessionErr := (*DirectPresentationHandler)(nil).GetDirectSessionPresentation(t.Context(), connect.NewRequest(&gulv1.GetDirectSessionPresentationRequest{}))
-	_, runtimeErr := (*RuntimeHandler)(nil).ListRuntimeProfiles(t.Context(), connect.NewRequest(&gulv1.ListRuntimeProfilesRequest{}))
-	for name, err := range map[string]error{
-		"workspace": workspaceErr, "local workspace": localErr, "session": sessionErr, "runtime": runtimeErr,
-	} {
-		t.Run(name, func(t *testing.T) {
-			assertWorkspaceError(t, err, connect.CodeUnauthenticated, gulv1.ErrorCode_ERROR_CODE_UNAUTHORIZED,
-				gulv1.ActionClass_ACTION_CLASS_ABORT)
-		})
-	}
-}
-
-func assertWorkspaceError(t *testing.T, err error, code connect.Code, domainCode gulv1.ErrorCode, action gulv1.ActionClass) {
-	t.Helper()
-	var connectErr *connect.Error
-	if !errors.As(err, &connectErr) || connectErr.Code() != code {
-		t.Fatalf("connect error = %v; want %s", err, code)
-	}
-	for _, detail := range connectErr.Details() {
-		value, decodeErr := detail.Value()
-		if decodeErr == nil {
-			if typed, ok := value.(*gulv1.DomainError); ok && typed.GetCode() == domainCode && typed.GetAction() == action {
-				return
-			}
+		tick.Add(1)
+		if _, err := client.Update(t.Context(), authHeaders(f, q, token, csrf)); err != nil {
+			t.Fatal("offline local metadata refused", err)
 		}
 	}
-	t.Fatalf("missing typed error %s/%s in %+v", domainCode, action, connectErr.Details())
+	list, err := client.List(t.Context(), authHeaders(f, &pb.WorkspaceServiceListRequest{}, token, csrf))
+	if err != nil || len(list.Msg.Workspaces) != 1 || list.Msg.Workspaces[0].DisplayName != name || !list.Msg.Workspaces[0].Favorite || !list.Msg.Workspaces[0].Hidden {
+		t.Fatal("metadata projection", list, err)
+	}
+	data, err := protojson.Marshal(list.Msg)
+	if err != nil || strings.Contains(string(data), f.fileRoot) || strings.Contains(string(data), "private-provider-canary") {
+		t.Fatal("private workspace authority leaked")
+	}
+	tick.Add(1)
+	if _, err := client.Remove(t.Context(), authHeaders(f, &pb.WorkspaceServiceRemoveRequest{WorkspaceId: entry.ID}, token, csrf)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(f.fileRoot); err != nil {
+		t.Fatal("local metadata removal changed original folder", err)
+	}
+}
+
+func TestWorkspaceErrorRetainsTypedProviderBlockers(t *testing.T) {
+	for _, row := range []struct {
+		err  error
+		code pb.ErrorCode
+	}{
+		{workspace.ErrWorkspaceUninitialized, pb.ErrorCode_ERROR_CODE_WORKSPACE_NOT_PROVISIONED},
+		{workspace.ErrProfileMissing, pb.ErrorCode_ERROR_CODE_PROFILE_MISSING},
+		{workspace.ErrProfileServerUnavailable, pb.ErrorCode_ERROR_CODE_PROFILE_SERVER_UNAVAILABLE},
+		{workspace.ErrWorkspaceBlocked, pb.ErrorCode_ERROR_CODE_PROVIDER_BLOCKED},
+	} {
+		assertWorkspaceError(t, workspaceError(row.err), connect.CodeFailedPrecondition, row.code, pb.ActionClass_ACTION_CLASS_OPERATOR_REPAIR)
+	}
 }

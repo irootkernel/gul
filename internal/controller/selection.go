@@ -4,7 +4,7 @@ import (
 	"context"
 	"path/filepath"
 
-	"github.com/rootkernel/gul/internal/session"
+	session "github.com/rootkernel/gul/internal/controller/model"
 )
 
 // SelectionKey accepts only an existing native selection in this exact private

@@ -11,5 +11,5 @@
     "verbatimModuleSyntax": true,
     "skipLibCheck": false
   },
-  "include": ["generated/ts/**/*.ts", "contracts.mjs"]
+  "include": ["generated/ts/**/*.ts"]
 }

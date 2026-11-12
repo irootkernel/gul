@@ -1,7 +1,7 @@
 import {Code, ConnectError} from "@connectrpc/connect";
-import {ActionClass, DomainErrorSchema, ErrorCode} from "../../api/generated/ts/gul/v1/gul_pb";
+import {ActionClass, DomainErrorSchema, ErrorCode} from "../../api/generated/ts/gul/v2/gul_pb";
 import {create, clone, toBinary} from "@bufbuild/protobuf";
-import {CommandApprovalCardSchema, FileApprovalCardSchema, UserInputCardSchema, InteractionQuestionCardSchema} from "../../api/generated/ts/gul/v1/gul_pb";
+import {CommandApprovalCardSchema, FileApprovalCardSchema, UserInputCardSchema, InteractionQuestionCardSchema} from "../../api/generated/ts/gul/v2/gul_pb";
 import {AttemptStatus, InteractionDecision, InteractionKind, InteractionState, InteractionRecoveryAction, OperatorAction, RunActionStatus, GetOperatorStateResponseSchema, ListInteractionsResponseSchema, OperatorCardSchema, InteractionAttemptSchema, GetInteractionResponseSchema, ResolveInteractionResponseSchema, RunActionResponseSchema, type OperatorCard, type InteractionAttempt} from "../../api/generated/ts/gul/v2/gul_pb";
 import type {ReadClients} from "../src/read-clients";
 

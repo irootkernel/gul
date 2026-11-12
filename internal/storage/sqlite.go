@@ -13,11 +13,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rootkernel/gul/internal/observation"
 	_ "modernc.org/sqlite"
 )
 
-const schemaVersion = 19
+const schemaVersion = 20
 
 var ErrSchemaDrift = errors.New("Gul SQLite schema drift")
 
@@ -71,19 +70,6 @@ outcome_status='outcome_unknown',code='OUTCOME_UNKNOWN',next_action='RECONCILE_R
 		return nil, err
 	}
 	if err := recoverInterruptedV2Writes(ctx, writer); err != nil {
-		writer.Close()
-		return nil, err
-	}
-	if _, err := writer.ExecContext(ctx, "UPDATE runtime_projection_cache SET freshness = 'stale'"); err != nil {
-		writer.Close()
-		return nil, err
-	}
-	if _, err := writer.ExecContext(ctx, `UPDATE observation_refreshes SET refresh_mask=refresh_mask|?`, uint16(observation.AllAggregates)); err != nil {
-		writer.Close()
-		return nil, err
-	}
-	if _, err := writer.ExecContext(ctx, `INSERT OR IGNORE INTO observation_refreshes(subject_id,session_id,refresh_mask)
-SELECT subject_id,session_id,? FROM primary_session_bindings`, uint16(observation.AllAggregates)); err != nil {
 		writer.Close()
 		return nil, err
 	}
@@ -304,6 +290,8 @@ func migrationStatements(version int) []string {
 		return v2WriterStatements
 	case 19:
 		return pushStatements
+	case 20:
+		return retirementStatements
 	default:
 		return nil
 	}
@@ -316,10 +304,15 @@ func verifySchemaAt(ctx context.Context, conn *sql.Conn, versionLimit int) error
 	}
 	defer rows.Close()
 	expected := make(map[string]string)
-	for version := 1; version <= versionLimit; version++ {
+	for version := 1; version <= min(versionLimit, 19); version++ {
 		for _, statement := range migrationStatements(version) {
 			name := strings.Fields(statement)[2]
 			expected[name] = statement
+		}
+	}
+	if versionLimit >= 20 {
+		for _, table := range retiredOperationalTables {
+			delete(expected, table)
 		}
 	}
 	count := 0

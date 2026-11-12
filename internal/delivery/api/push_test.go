@@ -14,12 +14,12 @@ import (
 	"testing"
 	"time"
 
-	gulv1 "github.com/rootkernel/gul/api/generated/go/gul/v1"
+	gulv2 "github.com/rootkernel/gul/api/generated/go/gul/v2"
 	rpc "github.com/rootkernel/gul/api/generated/go/gul/v2/gulv2connect"
 	"github.com/rootkernel/gul/internal/app"
 	"github.com/rootkernel/gul/internal/auth"
 	"github.com/rootkernel/gul/internal/push"
-	"github.com/rootkernel/gul/internal/session"
+	bindingmodel "github.com/rootkernel/gul/internal/controller/model"
 	"github.com/rootkernel/gul/internal/workspace"
 )
 
@@ -32,7 +32,7 @@ func TestPushAuthenticatedRoutesOwnershipCSRFAndMinimalDelivery(t *testing.T) {
 	if err := f.store.Presentation().CreateAttachment(t.Context(), workspace.Attachment{SubjectID: "owner", ID: "push-workspace", CanonicalRoot: f.fileRoot, ProviderID: "push-provider", FileDevice: "1", FileInode: "2", DisplayName: "Push fixture"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.store.Presentation().InsertBinding(t.Context(), session.Binding{SubjectID: "owner", ID: "push-session", WorkspaceID: "push-workspace", RunID: "push-run", ControllerBindingID: "push-controller", ProviderSessionID: "push-provider-session"}); err != nil {
+	if _, err := f.store.Presentation().InsertBinding(t.Context(), bindingmodel.Binding{SubjectID: "owner", ID: "push-session", WorkspaceID: "push-workspace", RunID: "push-run", ControllerBindingID: "push-controller", ProviderSessionID: "push-provider-session"}); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
@@ -166,7 +166,7 @@ func TestPushAuthenticatedRoutesOwnershipCSRFAndMinimalDelivery(t *testing.T) {
 	if got := call(rpc.PushServiceSendTestProcedure, string(payload), token, csrf, ""); got.Code != 404 {
 		t.Fatal("unsubscribed send", got.Code)
 	}
-	if _, err = f.client.Logout(ctx, authHeaders(f, &gulv1.LogoutRequest{}, token, csrf)); err != nil {
+	if _, err = f.client.Logout(ctx, authHeaders(f, &gulv2.LogoutRequest{}, token, csrf)); err != nil {
 		t.Fatal(err)
 	}
 	if got := call(rpc.PushServiceGetVapidKeyProcedure, "{}", token, csrf, ""); got.Code != 401 {

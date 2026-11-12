@@ -15,8 +15,6 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-	v1 "github.com/rootkernel/gul/api/generated/go/gul/v1"
-	"github.com/rootkernel/gul/api/generated/go/gul/v1/gulv1connect"
 	v2 "github.com/rootkernel/gul/api/generated/go/gul/v2"
 	"github.com/rootkernel/gul/api/generated/go/gul/v2/gulv2connect"
 	pb "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v2"
@@ -1075,11 +1073,11 @@ func validateD4LoadCampaignReceipt(path, expectedApproval string, expectedSessio
 
 func (m *m2Runner) runCase7SaturatedPoolAndActorReads() {
 	ctx := context.Background()
-	wsClient := gulv1connect.NewWorkspacePresentationServiceClient(m.http, m.origin)
+	wsClient := gulv2connect.NewWorkspaceServiceClient(m.http, m.origin)
 	activeSessionIDs := make([]string, 0, 10)
 	for i := 0; i < 10; i++ {
 		rootID := fmt.Sprintf("root-%d", i+2)
-		reg, err := wsClient.RegisterFromAllowlistPath(ctx, auth(m.runner, &v1.RegisterFromAllowlistPathRequest{
+		reg, err := wsClient.Register(ctx, auth(m.runner, &v2.WorkspaceServiceRegisterRequest{
 			RootId:       rootID,
 			RelativePath: ".",
 		}, true))

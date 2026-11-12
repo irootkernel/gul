@@ -6,13 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	v2 "github.com/rootkernel/gul/api/generated/go/gul/v2"
+	"github.com/rootkernel/gul/api/generated/go/gul/v2/gulv2connect"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
-
-	v1 "github.com/rootkernel/gul/api/generated/go/gul/v1"
-	"github.com/rootkernel/gul/api/generated/go/gul/v1/gulv1connect"
 )
 
 // validateM2IndependentRequest permits a fresh Gul database and rebuilt Gul
@@ -177,11 +176,11 @@ func runM2IndependentMain(body []byte, approval, mode string) {
 	must(err)
 	must(os.WriteFile(filepath.Join(input.Data, "provisioning-input.json"), provisioning, 0o600))
 	must(r.start())
-	client := gulv1connect.NewWorkspacePresentationServiceClient(r.http, r.origin)
+	client := gulv2connect.NewWorkspaceServiceClient(r.http, r.origin)
 	deadline := time.Now().Add(120 * time.Second)
 	var workspaceID string
 	for workspaceID == "" {
-		response, err := client.RegisterFromAllowlistPath(context.Background(), auth(r, &v1.RegisterFromAllowlistPathRequest{RootId: "root-2", RelativePath: "."}, true))
+		response, err := client.Register(context.Background(), auth(r, &v2.WorkspaceServiceRegisterRequest{RootId: "root-2", RelativePath: "."}, true))
 		if err == nil && response.Msg.GetWorkspace() != nil {
 			workspaceID = response.Msg.GetWorkspace().GetWorkspaceId()
 		}

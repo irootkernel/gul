@@ -7,21 +7,21 @@ import (
 	"sync"
 	"time"
 
-	gulv1 "github.com/rootkernel/gul/api/generated/go/gul/v1"
+	gulv2 "github.com/rootkernel/gul/api/generated/go/gul/v2"
 )
 
 const (
-	DefaultPageSize               = gulv1.DefaultPageSize
-	MaximumPageSize               = gulv1.MaximumPageSize
-	MaximumTokenBytes             = gulv1.MaximumTokenBytes
-	MaximumPageMetadataBytes      = gulv1.MaximumPageMetadataBytes
-	MaximumPreviewBytes           = gulv1.MaximumPreviewBytes
-	MaximumFileTextBytes          = gulv1.MaximumFileTextBytes
-	MaximumFileTextLines          = gulv1.MaximumFileTextLines
-	MaximumFileImageBytes         = gulv1.MaximumFileImageBytes
-	MaximumFileImagePixels        = gulv1.MaximumFileImagePixels
-	MaximumFileMarkdownImages     = gulv1.MaximumFileMarkdownImages
-	MaximumFileMarkdownImageBytes = gulv1.MaximumFileMarkdownImageBytes
+	DefaultPageSize               = gulv2.DefaultPageSize
+	MaximumPageSize               = gulv2.MaximumPageSize
+	MaximumTokenBytes             = gulv2.MaximumTokenBytes
+	MaximumPageMetadataBytes      = gulv2.MaximumPageMetadataBytes
+	MaximumPreviewBytes           = gulv2.MaximumPreviewBytes
+	MaximumFileTextBytes          = gulv2.MaximumFileTextBytes
+	MaximumFileTextLines          = gulv2.MaximumFileTextLines
+	MaximumFileImageBytes         = gulv2.MaximumFileImageBytes
+	MaximumFileImagePixels        = gulv2.MaximumFileImagePixels
+	MaximumFileMarkdownImages     = gulv2.MaximumFileMarkdownImages
+	MaximumFileMarkdownImageBytes = gulv2.MaximumFileMarkdownImageBytes
 	MaximumLivePageTokens         = 4096
 )
 

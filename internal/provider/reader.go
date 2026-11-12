@@ -12,20 +12,19 @@ import (
 	"connectrpc.com/connect"
 	publicv1 "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v1"
 	"github.com/rootkernel/gul/contract/port"
-	"github.com/rootkernel/gul/internal/history"
-	historyprovider "github.com/rootkernel/gul/internal/history/contractprovider"
-	"github.com/rootkernel/gul/internal/observation"
+	history "github.com/rootkernel/gul/internal/provider/legacy"
+	"github.com/rootkernel/gul/internal/provider/observation"
 )
 
 // Adapter reuses the already checked artifact/timeline validators during the
 // additive cutover. Engine callers see only this typed adapter.
 type Adapter struct {
 	Port    port.PublicContractPort
-	history *historyprovider.Provider
+	history *history.Provider
 }
 
 func New(p port.PublicContractPort, caps *publicv1.GetCapabilitiesResponse) (*Adapter, error) {
-	h, err := historyprovider.New(p, caps)
+	h, err := history.New(p, caps)
 	if err != nil {
 		return nil, err
 	}

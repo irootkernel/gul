@@ -10,8 +10,6 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-	gulv1 "github.com/rootkernel/gul/api/generated/go/gul/v1"
-	"github.com/rootkernel/gul/api/generated/go/gul/v1/gulv1connect"
 	gulv2 "github.com/rootkernel/gul/api/generated/go/gul/v2"
 	"github.com/rootkernel/gul/api/generated/go/gul/v2/gulv2connect"
 	"github.com/rootkernel/gul/internal/app"
@@ -77,9 +75,9 @@ func TestV2ActivityAndFilesShareAuthenticatedWorkspaceIdentity(t *testing.T) {
 	if len(got.Msg.Activity) != 2 || got.Msg.Activity[0].InputTokens != 123 || got.Msg.Activity[0].OutputTokens != 45 || got.Msg.Activity[1].TurnStatus != "TURN_STATUS_COMPLETED" {
 		t.Fatal("safe current activity", got)
 	}
-	client := gulv1connect.NewFileServiceClient(f.server.Client(), f.server.URL)
+	client := gulv2connect.NewFileServiceClient(f.server.Client(), f.server.URL)
 	workspaceID := got.Msg.Session.WorkspaceId
-	list, err := client.ListDirectory(t.Context(), authHeaders(f, &gulv1.ListDirectoryRequest{WorkspaceId: workspaceID, RelativePath: ".", PageSize: 50}, token, csrf))
+	list, err := client.ListDirectory(t.Context(), authHeaders(f, &gulv2.ListDirectoryRequest{WorkspaceId: workspaceID, RelativePath: ".", PageSize: 50}, token, csrf))
 	if err != nil {
 		t.Fatal("v2 workspace did not resolve in FileService", err)
 	}
@@ -93,16 +91,16 @@ func TestV2ActivityAndFilesShareAuthenticatedWorkspaceIdentity(t *testing.T) {
 	if !visible {
 		t.Fatal("shared workspace file absent", list)
 	}
-	preview, err := client.ReadPreview(t.Context(), authHeaders(f, &gulv1.ReadPreviewRequest{WorkspaceId: workspaceID, RelativePath: "visible.txt"}, token, csrf))
+	preview, err := client.ReadPreview(t.Context(), authHeaders(f, &gulv2.ReadPreviewRequest{WorkspaceId: workspaceID, RelativePath: "visible.txt"}, token, csrf))
 	if err != nil || preview.Msg.Text != "public workspace file" {
 		t.Fatal(preview, err)
 	}
 	for _, path := range []string{".dolgorae/secret", "private-alias/secret", "../escape"} {
-		if _, err = client.ReadPreview(t.Context(), authHeaders(f, &gulv1.ReadPreviewRequest{WorkspaceId: workspaceID, RelativePath: path}, token, csrf)); err == nil {
+		if _, err = client.ReadPreview(t.Context(), authHeaders(f, &gulv2.ReadPreviewRequest{WorkspaceId: workspaceID, RelativePath: path}, token, csrf)); err == nil {
 			t.Fatal("unsafe read accepted", path)
 		}
 	}
-	if _, err = client.ReadPreview(t.Context(), authHeaders(f, &gulv1.ReadPreviewRequest{WorkspaceId: workspaceID, RelativePath: "visible.txt"}, token, "")); connect.CodeOf(err) != connect.CodePermissionDenied {
+	if _, err = client.ReadPreview(t.Context(), authHeaders(f, &gulv2.ReadPreviewRequest{WorkspaceId: workspaceID, RelativePath: "visible.txt"}, token, "")); connect.CodeOf(err) != connect.CodePermissionDenied {
 		t.Fatal("missing CSRF accepted", err)
 	}
 }

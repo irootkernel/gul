@@ -3,8 +3,8 @@ package engine
 import (
 	"context"
 
-	"github.com/rootkernel/gul/internal/observation"
 	"github.com/rootkernel/gul/internal/provider"
+	"github.com/rootkernel/gul/internal/provider/observation"
 	"github.com/rootkernel/gul/internal/push"
 )
 

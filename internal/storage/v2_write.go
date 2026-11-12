@@ -505,10 +505,6 @@ func (r EngineRepository) AcceptCreationAttempt(ctx context.Context, subject, cl
 		subject, current.SessionID, current.WorkspaceID, runID, current.CredentialID, providerSessionID, configJSON); err != nil {
 		return engine.CreationAttempt{}, engine.Draft{}, err
 	}
-	if _, err = tx.ExecContext(ctx, `INSERT INTO session_modes(subject_id,session_id,mode) VALUES(?,?,?) ON CONFLICT(subject_id,session_id) DO UPDATE SET mode=excluded.mode`,
-		subject, current.SessionID, current.RequestedMode); err != nil {
-		return engine.CreationAttempt{}, engine.Draft{}, err
-	}
 	head := snap.Head
 	if head == "" {
 		head = "0"

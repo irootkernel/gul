@@ -655,6 +655,13 @@ REQ-WRITER-004 retains its original ID and meaning and is deferred, not supersed
 
 ## 7. Current State ledger
 
+E16-T12's implementation candidate supplies bounded v2 diagnostic view/copy,
+startup leaf renewal, final migration 20, browser-v1 retirement and modern
+package-boundary checks. It preserves applied migration bytes, accepted legacy
+reads/recovery/close and unresolved material. Focused fixtures do not promote
+whole-product requirements: final member checks/review and T14..T16 qualification
+remain due under the current development directive.
+
 E15 and retained T1..T4/T21 are Completed for the contract/foundation scope.
 The [H2 handoff](handoffs/E15-H2.md) records the accepted package and its limits.
 Under ADR-0057, E16 owns the remaining product and live/device/fault/security/

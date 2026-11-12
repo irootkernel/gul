@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rootkernel/gul/internal/sessionclose"
+	engine "github.com/rootkernel/gul/internal/engine"
 )
 
 func TestV16LifecycleContextMigrationPreservesExistingAttempts(t *testing.T) {
@@ -60,7 +60,7 @@ func TestV16LifecycleContextMigrationPreservesExistingAttempts(t *testing.T) {
 		t.Fatal("applied migration digests changed", err)
 	}
 	old, found, err := s.SessionClose().Find(t.Context(), "golden-subject", "golden-session", "original-key")
-	if err != nil || !found || old.ID != "legacy-rejection" || old.RequestSHA256 != digest || old.Outcome.Status != sessionclose.Rejected || old.Outcome.Code != "PROVIDER_BLOCKED" || old.AuthoritySHA256 != "" {
+	if err != nil || !found || old.ID != "legacy-rejection" || old.RequestSHA256 != digest || old.Outcome.Status != engine.CloseRejected || old.Outcome.Code != "PROVIDER_BLOCKED" || old.AuthoritySHA256 != "" {
 		t.Fatal("legacy attempt changed or acquired invented authority", old, found, err)
 	}
 	var count int

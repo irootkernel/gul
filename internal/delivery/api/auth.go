@@ -11,8 +11,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-	gulv1 "github.com/rootkernel/gul/api/generated/go/gul/v1"
-	"github.com/rootkernel/gul/api/generated/go/gul/v1/gulv1connect"
+	gulv2 "github.com/rootkernel/gul/api/generated/go/gul/v2"
 	"github.com/rootkernel/gul/api/generated/go/gul/v2/gulv2connect"
 	"github.com/rootkernel/gul/internal/app"
 	"github.com/rootkernel/gul/internal/auth"
@@ -149,10 +148,10 @@ func (b *BrowserBoundary) Protect(next http.Handler) http.Handler {
 		state := &authRequest{owner: b, token: token, desktop: trustedDesktop}
 		ctx := context.WithValue(r.Context(), authRequestKey{}, state)
 		switch r.URL.Path {
-		case gulv1connect.AuthServiceLoginProcedure, gulv1connect.AuthServiceFirstRunSetupProcedure, gulv2connect.AuthServiceLoginProcedure, gulv2connect.AuthServiceFirstRunSetupProcedure:
+		case gulv2connect.AuthServiceLoginProcedure, gulv2connect.AuthServiceFirstRunSetupProcedure:
 			b.mu.Lock()
 			allowed := b.loginAllowed(b.now())
-			if r.URL.Path == gulv1connect.AuthServiceFirstRunSetupProcedure || r.URL.Path == gulv2connect.AuthServiceFirstRunSetupProcedure {
+			if r.URL.Path == gulv2connect.AuthServiceFirstRunSetupProcedure {
 				allowed = b.setupWindow.allow(b.now(), 5)
 			}
 			b.mu.Unlock()
@@ -160,7 +159,7 @@ func (b *BrowserBoundary) Protect(next http.Handler) http.Handler {
 				deny(connect.NewError(connect.CodeResourceExhausted, errors.New("authentication rate limit; retry later")))
 				return
 			}
-			if r.URL.Path == gulv1connect.AuthServiceFirstRunSetupProcedure || r.URL.Path == gulv2connect.AuthServiceFirstRunSetupProcedure {
+			if r.URL.Path == gulv2connect.AuthServiceFirstRunSetupProcedure {
 				secret := r.Header.Get(SetupHeader)
 				b.mu.Lock()
 				if origins[0] == b.localOrigin && auth.ValidSecret(secret) && b.setupGrant != nil && subtle.ConstantTimeCompare([]byte(auth.SecretDigest(secret)), []byte(b.setupDigest)) == 1 {
@@ -173,7 +172,7 @@ func (b *BrowserBoundary) Protect(next http.Handler) http.Handler {
 					return
 				}
 			}
-		case gulv1connect.AuthServiceGetSessionProcedure, gulv2connect.AuthServiceGetSessionProcedure:
+		case gulv2connect.AuthServiceGetSessionProcedure:
 			// Same-origin custom-header POST protects even the anonymous state read.
 			b.mu.Lock()
 			allowed := b.controlWindow.allow(b.now(), 120)
@@ -182,7 +181,7 @@ func (b *BrowserBoundary) Protect(next http.Handler) http.Handler {
 				deny(connect.NewError(connect.CodeResourceExhausted, errors.New("request rate limit; retry later")))
 				return
 			}
-		case gulv1connect.AuthServiceLogoutProcedure, gulv2connect.AuthServiceLogoutProcedure:
+		case gulv2connect.AuthServiceLogoutProcedure:
 			b.mu.Lock()
 			allowed := b.controlWindow.allow(b.now(), 120)
 			b.mu.Unlock()
@@ -203,7 +202,7 @@ func (b *BrowserBoundary) Protect(next http.Handler) http.Handler {
 				deny(accessError(connect.CodePermissionDenied, "browser request denied"))
 				return
 			}
-			stream := r.URL.Path == gulv2connect.EventsServiceWatchProcedure || r.URL.Path == gulv1connect.ClientEventServiceWatchClientEventsProcedure || r.URL.Path == gulv1connect.FileServiceWatchFileChangesProcedure
+			stream := r.URL.Path == gulv2connect.EventsServiceWatchProcedure || r.URL.Path == gulv2connect.FileServiceWatchFileChangesProcedure
 			bound, release, err := b.Sessions.Bind(ctx, token, stream)
 			if err != nil {
 				deny(authError(err))
@@ -260,7 +259,7 @@ func (h *AuthHandler) state(ctx context.Context) (*authRequest, error) {
 	return state, nil
 }
 
-func (h *AuthHandler) FirstRunSetup(ctx context.Context, r *connect.Request[gulv1.FirstRunSetupRequest]) (*connect.Response[gulv1.FirstRunSetupResponse], error) {
+func (h *AuthHandler) FirstRunSetup(ctx context.Context, r *connect.Request[gulv2.FirstRunSetupRequest]) (*connect.Response[gulv2.FirstRunSetupResponse], error) {
 	defer clear(r.Msg.Password)
 	defer func() { r.Msg.Password = nil }()
 	state, err := h.state(ctx)
@@ -275,10 +274,10 @@ func (h *AuthHandler) FirstRunSetup(ctx context.Context, r *connect.Request[gulv
 		h.Boundary.setupGrant, h.Boundary.setupDigest = nil, ""
 	}
 	h.Boundary.mu.Unlock()
-	return connect.NewResponse(&gulv1.FirstRunSetupResponse{Session: &gulv1.BrowserSession{AccountConfigured: true}}), nil
+	return connect.NewResponse(&gulv2.FirstRunSetupResponse{Session: &gulv2.BrowserSession{AccountConfigured: true}}), nil
 }
 
-func (h *AuthHandler) Login(ctx context.Context, r *connect.Request[gulv1.LoginRequest]) (*connect.Response[gulv1.LoginResponse], error) {
+func (h *AuthHandler) Login(ctx context.Context, r *connect.Request[gulv2.LoginRequest]) (*connect.Response[gulv2.LoginResponse], error) {
 	defer clear(r.Msg.Password)
 	defer func() { r.Msg.Password = nil }()
 	state, err := h.state(ctx)
@@ -319,12 +318,12 @@ func (h *AuthHandler) Login(ctx context.Context, r *connect.Request[gulv1.LoginR
 	if err != nil {
 		return nil, authError(err)
 	}
-	response := connect.NewResponse(&gulv1.LoginResponse{Session: &gulv1.BrowserSession{AccountConfigured: true, Authenticated: true, CsrfToken: credentials.CSRF, ExpiresAt: timestamppb.New(credentials.Session.ExpiresAt)}})
+	response := connect.NewResponse(&gulv2.LoginResponse{Session: &gulv2.BrowserSession{AccountConfigured: true, Authenticated: true, CsrfToken: credentials.CSRF, ExpiresAt: timestamppb.New(credentials.Session.ExpiresAt)}})
 	response.Header().Set("Set-Cookie", (&http.Cookie{Name: SessionCookie, Value: credentials.Token, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: int(auth.SessionLifetime.Seconds()), Expires: credentials.Session.ExpiresAt}).String())
 	return response, nil
 }
 
-func (h *AuthHandler) Logout(ctx context.Context, _ *connect.Request[gulv1.LogoutRequest]) (*connect.Response[gulv1.LogoutResponse], error) {
+func (h *AuthHandler) Logout(ctx context.Context, _ *connect.Request[gulv2.LogoutRequest]) (*connect.Response[gulv2.LogoutResponse], error) {
 	state, err := h.state(ctx)
 	if err != nil {
 		return nil, err
@@ -334,12 +333,12 @@ func (h *AuthHandler) Logout(ctx context.Context, _ *connect.Request[gulv1.Logou
 			return nil, authError(err)
 		}
 	}
-	response := connect.NewResponse(&gulv1.LogoutResponse{})
+	response := connect.NewResponse(&gulv2.LogoutResponse{})
 	response.Header().Set("Set-Cookie", (&http.Cookie{Name: SessionCookie, Value: "", Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: -1, Expires: time.Unix(1, 0)}).String())
 	return response, nil
 }
 
-func (h *AuthHandler) GetSession(ctx context.Context, _ *connect.Request[gulv1.GetSessionRequest]) (*connect.Response[gulv1.GetSessionResponse], error) {
+func (h *AuthHandler) GetSession(ctx context.Context, _ *connect.Request[gulv2.AuthServiceGetSessionRequest]) (*connect.Response[gulv2.AuthServiceGetSessionResponse], error) {
 	state, err := h.state(ctx)
 	if err != nil {
 		return nil, err
@@ -348,7 +347,7 @@ func (h *AuthHandler) GetSession(ctx context.Context, _ *connect.Request[gulv1.G
 	if err != nil {
 		return nil, authError(err)
 	}
-	result := &gulv1.BrowserSession{AccountConfigured: configured}
+	result := &gulv2.BrowserSession{AccountConfigured: configured}
 	if state.token != "" {
 		session, err := h.Boundary.Sessions.Inspect(ctx, state.token)
 		if err != nil && !errors.Is(err, auth.ErrInvalidSession) {
@@ -358,7 +357,7 @@ func (h *AuthHandler) GetSession(ctx context.Context, _ *connect.Request[gulv1.G
 			result.Authenticated, result.CsrfToken, result.ExpiresAt = true, auth.CSRFToken(state.token), timestamppb.New(session.ExpiresAt)
 		}
 	}
-	return connect.NewResponse(&gulv1.GetSessionResponse{Session: result}), nil
+	return connect.NewResponse(&gulv2.AuthServiceGetSessionResponse{Session: result}), nil
 }
 
 func authError(err error) error {
@@ -379,5 +378,3 @@ func authError(err error) error {
 	}
 	return accessError(code, message)
 }
-
-var _ gulv1connect.AuthServiceHandler = (*AuthHandler)(nil)

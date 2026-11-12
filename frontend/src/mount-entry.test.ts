@@ -1,8 +1,8 @@
 import {expect, test} from "bun:test";
 import {fileURLToPath} from "node:url";
 
-test("public mounts reuse one root, reject another root, and pass writer activity", () => {
-  // Keep the React DOM mock inside one bounded child so other tests use real imports.
+test("current browser delivery reuses one root and mounts authenticated ReadApp", () => {
+  // Keep the React DOM mock inside one child so other tests use real imports.
   const script = `
     import {mock} from "bun:test";
     import {strict as assert} from "node:assert";
@@ -12,21 +12,29 @@ test("public mounts reuse one root, reject another root, and pass writer activit
       created++;
       return {render: element => rendered.push(element)};
     }}));
-    const {mountFoundation, mountOperator, mountAuthenticated} = await import("./frontend/src/gul.tsx");
-    const root = {}, clients = {}, auth = {};
+    const auth = {transport: {}};
+    mock.module("./frontend/src/auth-client.ts", () => ({createBrowserAuth: () => auth, AuthFailure: class extends Error {}}));
+    mock.module("./frontend/src/native-bootstrap.ts", () => ({
+      consumeNativeBootstrap: () => undefined, consumeNativeDesktopCredential: () => undefined,
+    }));
+    const {mountFoundation, startBrowser} = await import("./frontend/src/gul.tsx");
+    const {ReadApp} = await import("./frontend/src/read-app.tsx");
+    const root = {};
     mountFoundation(root);
-    mountOperator(root, clients, true);
-    assert.equal(rendered.at(-1).props.children.props.writerActive, true);
-    assert.equal(rendered.at(-1).props.children.props.clients, clients);
-    mountOperator(root, clients, false);
-    assert.equal(rendered.at(-1).props.children.props.writerActive, false);
-    mountAuthenticated(root, auth, clients);
+    startBrowser(root);
+    const authenticated = rendered.at(-1).props.children;
+    assert.equal(authenticated.props.client, auth);
+    assert.equal(authenticated.props.locale, "ko");
+    const read = authenticated.props.children(() => {});
+    assert.equal(read.type, ReadApp);
+    assert.equal(typeof read.props.clients.sessions.listSessions, "function");
+    assert.equal(typeof read.props.clients.diagnostics.getSummary, "function");
+    mountFoundation(root);
     assert.equal(created, 1);
-    assert.equal(rendered.at(-1).props.children.props.client, auth);
-    assert.throws(() => mountOperator({}, clients), /root changed/);
-    assert.throws(() => mountAuthenticated(null, auth, clients), /root is missing/);
+    assert.equal(rendered.length, 3);
+    assert.throws(() => startBrowser({}), /root changed/);
+    assert.throws(() => mountFoundation(null), /root is missing/);
     assert.equal(created, 1);
-    assert.equal(rendered.length, 4);
   `;
   const child = Bun.spawnSync({cmd: [process.execPath, "--eval", script],
     cwd: fileURLToPath(new URL("../../", import.meta.url)), timeout: 10_000,

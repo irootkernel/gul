@@ -37,7 +37,7 @@ export function renderBounds(bounds) {
     throw new Error("invalid Gul API bounds authority");
   }
   return {
-    go: `// Code generated from api/proto/bounds.json; DO NOT EDIT.\npackage gulv1\n\nconst (\n${Object.entries(boundNames).map(([key, name]) => `\t${name} = ${bounds[key]}`).join("\n")}\n)\n`,
+    go: `// Code generated from api/proto/bounds.json; DO NOT EDIT.\npackage gulv2\n\nconst (\n${Object.entries(boundNames).map(([key, name]) => `\t${name} = ${bounds[key]}`).join("\n")}\n)\n`,
     ts: `// Code generated from api/proto/bounds.json; DO NOT EDIT.\n${Object.entries(boundNames).map(([key, name]) => `export const ${name[0].toLowerCase()+name.slice(1)} = ${bounds[key]};`).join("\n")}\n`,
   };
 }
@@ -110,17 +110,14 @@ export function runApiCommand(mode) {
       `--go_out=${path.join(stagingRoot, "go")}`, "--go_opt=paths=source_relative",
       `--connect-go_out=${path.join(stagingRoot, "go")}`, "--connect-go_opt=paths=source_relative",
       `--es_out=${path.join(stagingRoot, "ts")}`, "--es_opt=target=ts",
-      "gul/v1/gul.proto",
       "gul/v2/gul.proto",
     ], {cwd: repositoryRoot, stdio: "inherit"});
-    const generatedTS = path.join(stagingRoot, "ts/gul/v1/gul_pb.ts");
-    fs.writeFileSync(generatedTS, normalizeGeneratedTS(fs.readFileSync(generatedTS, "utf8")));
     const generatedV2 = path.join(stagingRoot, "ts/gul/v2/gul_pb.ts");
     fs.writeFileSync(generatedV2, normalizeGeneratedTS(fs.readFileSync(generatedV2, "utf8")));
     const bounds = JSON.parse(fs.readFileSync(path.join(apiRoot, "proto/bounds.json"), "utf8"));
     const rendered = renderBounds(bounds);
-    fs.writeFileSync(path.join(stagingRoot, "go/gul/v1/bounds.go"), rendered.go);
-    fs.writeFileSync(path.join(stagingRoot, "ts/gul/v1/bounds.ts"), rendered.ts);
+    fs.writeFileSync(path.join(stagingRoot, "go/gul/v2/bounds.go"), rendered.go);
+    fs.writeFileSync(path.join(stagingRoot, "ts/gul/v2/bounds.ts"), rendered.ts);
     if (mode === "check") {
       compareApiTrees(stagingRoot, checkedRoot);
     } else {

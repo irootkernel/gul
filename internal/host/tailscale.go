@@ -85,7 +85,12 @@ func (i TailscaleInspector) inspect(ctx context.Context, read func(context.Conte
 	if err != nil {
 		return ServeEvidence{}, err
 	}
-	return ServeEvidence{Status: status, Complete: true, NodeAddresses: identity.Addresses}, nil
+	var qualified struct {
+		Version string `json:"majorMinorPatch"`
+	}
+	// completeServeVersion already checked the entire version identity.
+	_ = json.Unmarshal(version, &qualified)
+	return ServeEvidence{Status: status, Complete: true, NodeAddresses: identity.Addresses, Version: qualified.Version}, nil
 }
 
 // Inspected 1.102.4 and 1.104.2 sources marshal the complete ServeConfig.

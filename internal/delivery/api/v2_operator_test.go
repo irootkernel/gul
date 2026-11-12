@@ -2,7 +2,6 @@ package api
 
 import (
 	"connectrpc.com/connect"
-	v1 "github.com/rootkernel/gul/api/generated/go/gul/v1"
 	v2 "github.com/rootkernel/gul/api/generated/go/gul/v2"
 	rpc "github.com/rootkernel/gul/api/generated/go/gul/v2/gulv2connect"
 	"github.com/rootkernel/gul/internal/engine"
@@ -14,15 +13,15 @@ import (
 func TestV2RunActionRejectionCarriesOnlyClosedDomainFields(t *testing.T) {
 	for _, input := range []struct {
 		code, action string
-		wantCode     v1.ErrorCode
-		wantAction   v1.ActionClass
+		wantCode     v2.ErrorCode
+		wantAction   v2.ActionClass
 		wantOperator v2.OperatorAction
 	}{
-		{"PROVIDER_BLOCKED", "REFRESH_SNAPSHOT", v1.ErrorCode_ERROR_CODE_PROVIDER_BLOCKED, v1.ActionClass_ACTION_CLASS_REFRESH_SNAPSHOT, v2.OperatorAction_OPERATOR_ACTION_REFRESH},
-		{"RUN_STATE_CONFLICT", "REFRESH_SNAPSHOT", v1.ErrorCode_ERROR_CODE_RUN_STATE_CONFLICT, v1.ActionClass_ACTION_CLASS_REFRESH_SNAPSHOT, v2.OperatorAction_OPERATOR_ACTION_REFRESH},
-		{"CONTROLLER_MISMATCH", "OPERATOR_REPAIR", v1.ErrorCode_ERROR_CODE_CONTROLLER_MISMATCH, v1.ActionClass_ACTION_CLASS_OPERATOR_REPAIR, v2.OperatorAction_OPERATOR_ACTION_EXTERNAL_REPAIR},
-		{"INVALID_REQUEST", "OPERATOR_REPAIR", v1.ErrorCode_ERROR_CODE_INVALID_REQUEST, v1.ActionClass_ACTION_CLASS_OPERATOR_REPAIR, v2.OperatorAction_OPERATOR_ACTION_EXTERNAL_REPAIR},
-		{"private-provider-code", "private-provider-action", v1.ErrorCode_ERROR_CODE_PROVIDER_BLOCKED, v1.ActionClass_ACTION_CLASS_OPERATOR_REPAIR, v2.OperatorAction_OPERATOR_ACTION_EXTERNAL_REPAIR},
+		{"PROVIDER_BLOCKED", "REFRESH_SNAPSHOT", v2.ErrorCode_ERROR_CODE_PROVIDER_BLOCKED, v2.ActionClass_ACTION_CLASS_REFRESH_SNAPSHOT, v2.OperatorAction_OPERATOR_ACTION_REFRESH},
+		{"RUN_STATE_CONFLICT", "REFRESH_SNAPSHOT", v2.ErrorCode_ERROR_CODE_RUN_STATE_CONFLICT, v2.ActionClass_ACTION_CLASS_REFRESH_SNAPSHOT, v2.OperatorAction_OPERATOR_ACTION_REFRESH},
+		{"CONTROLLER_MISMATCH", "OPERATOR_REPAIR", v2.ErrorCode_ERROR_CODE_CONTROLLER_MISMATCH, v2.ActionClass_ACTION_CLASS_OPERATOR_REPAIR, v2.OperatorAction_OPERATOR_ACTION_EXTERNAL_REPAIR},
+		{"INVALID_REQUEST", "OPERATOR_REPAIR", v2.ErrorCode_ERROR_CODE_INVALID_REQUEST, v2.ActionClass_ACTION_CLASS_OPERATOR_REPAIR, v2.OperatorAction_OPERATOR_ACTION_EXTERNAL_REPAIR},
+		{"private-provider-code", "private-provider-action", v2.ErrorCode_ERROR_CODE_PROVIDER_BLOCKED, v2.ActionClass_ACTION_CLASS_OPERATOR_REPAIR, v2.OperatorAction_OPERATOR_ACTION_EXTERNAL_REPAIR},
 	} {
 		out := operatorRunActionResponse(engine.RunActionResult{AttemptID: "local-attempt", Status: "rejected", Code: input.code, Action: input.action})
 		if out.Rejection == nil || out.Rejection.Code != input.wantCode || out.Rejection.Action != input.wantAction || out.Action != input.wantOperator {
@@ -100,18 +99,18 @@ func TestV2OperatorInputErrorRequiresProvenNoDispatch(t *testing.T) {
 	for _, input := range []struct {
 		err    error
 		code   connect.Code
-		domain v1.ErrorCode
-		action v1.ActionClass
+		domain v2.ErrorCode
+		action v2.ActionClass
 	}{
-		{engine.ErrInteractionInputRejected, connect.CodeInvalidArgument, v1.ErrorCode_ERROR_CODE_INVALID_REQUEST, v1.ActionClass_ACTION_CLASS_FIX_REQUEST},
-		{engine.ErrInvalid, connect.CodeUnavailable, v1.ErrorCode_ERROR_CODE_SOURCE_UNAVAILABLE, v1.ActionClass_ACTION_CLASS_REFRESH_SNAPSHOT},
+		{engine.ErrInteractionInputRejected, connect.CodeInvalidArgument, v2.ErrorCode_ERROR_CODE_INVALID_REQUEST, v2.ActionClass_ACTION_CLASS_FIX_REQUEST},
+		{engine.ErrInvalid, connect.CodeUnavailable, v2.ErrorCode_ERROR_CODE_SOURCE_UNAVAILABLE, v2.ActionClass_ACTION_CLASS_REFRESH_SNAPSHOT},
 	} {
 		err := operatorWriteError(input.err).(*connect.Error)
 		if err.Code() != input.code || len(err.Details()) != 1 {
 			t.Fatal("unsafe input error classification", err)
 		}
 		detail, decodeErr := err.Details()[0].Value()
-		domain, ok := detail.(*v1.DomainError)
+		domain, ok := detail.(*v2.DomainError)
 		if decodeErr != nil || !ok || domain.Code != input.domain || domain.Action != input.action {
 			t.Fatal("unsafe error detail", detail, decodeErr)
 		}

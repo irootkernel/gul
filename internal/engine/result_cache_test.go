@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	pb "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v2"
+	session "github.com/rootkernel/gul/internal/controller/model"
 	"github.com/rootkernel/gul/internal/provider"
-	"github.com/rootkernel/gul/internal/session"
 	"github.com/rootkernel/gul/internal/workspace"
 	"google.golang.org/protobuf/proto"
 )

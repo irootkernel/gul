@@ -10,9 +10,9 @@ import (
 	v2 "github.com/rootkernel/gul/api/generated/go/gul/v2"
 	rpc "github.com/rootkernel/gul/api/generated/go/gul/v2/gulv2connect"
 	pb "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v2"
+	bindingmodel "github.com/rootkernel/gul/internal/controller/model"
 	"github.com/rootkernel/gul/internal/engine"
 	"github.com/rootkernel/gul/internal/provider"
-	"github.com/rootkernel/gul/internal/session"
 	"github.com/rootkernel/gul/internal/storage"
 	"github.com/rootkernel/gul/internal/workspace"
 	"google.golang.org/protobuf/proto"
@@ -56,7 +56,7 @@ func TestV2WriterAuthenticatedReleaseAndSafeCurrentHolder(t *testing.T) {
 	if err := f.store.Presentation().RegisterCredential(t.Context(), credential); err != nil {
 		t.Fatal(err)
 	}
-	controllers := &apiV2ControllerStore{store: f.store, bindings: map[string]engine.AllocatedCredential{"owner\x00v2-binding": {BindingID: "v2-binding", ControllerID: "api-controller", Generation: 1, InstanceID: "inst-1", Carrier: session.Carrier{AbsolutePath: "/private/fixture/api-controller.json", ControllerID: "api-controller", Generation: 1}}}}
+	controllers := &apiV2ControllerStore{store: f.store, bindings: map[string]engine.AllocatedCredential{"owner\x00v2-binding": {BindingID: "v2-binding", ControllerID: "api-controller", Generation: 1, InstanceID: "inst-1", Carrier: bindingmodel.Carrier{AbsolutePath: "/private/fixture/api-controller.json", ControllerID: "api-controller", Generation: 1}}}}
 	revalidator := apiV2Revalidator{entry: workspace.Attachment{SubjectID: "owner", ID: "v2-workspace", CanonicalRoot: f.fileRoot, ProviderID: "v2-provider"}}
 	run := apiV2RunProjection("v2-run", "api-controller", 7)
 	run.Controller.InstanceId = "inst-1"

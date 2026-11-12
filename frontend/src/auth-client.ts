@@ -1,6 +1,6 @@
 import {Code, ConnectError, createClient, type Interceptor, type Transport} from "@connectrpc/connect";
 import {createConnectTransport} from "@connectrpc/connect-web";
-import {AuthService, type BrowserSession} from "../../api/generated/ts/gul/v1/gul_pb";
+import {AuthService, type BrowserSession} from "../../api/generated/ts/gul/v2/gul_pb";
 import {LocalSetupFailure, validSetupPassword} from "./first-run-setup";
 
 export class AuthFailure extends Error {

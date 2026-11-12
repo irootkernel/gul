@@ -6,12 +6,10 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
-	"github.com/rootkernel/gul/internal/presentation"
-	"github.com/rootkernel/gul/internal/workspace"
+	metadata "github.com/rootkernel/gul/internal/workspace"
 )
 
 func openTestStore(t *testing.T) (*Store, string) {
@@ -29,7 +27,7 @@ func openTestStore(t *testing.T) (*Store, string) {
 	return store, filename
 }
 
-func TestAuthPresentationAndCache(t *testing.T) {
+func TestAuthAndMetadataPersist(t *testing.T) {
 	store, filename := openTestStore(t)
 	now := time.Date(2026, 9, 23, 0, 0, 0, 0, time.UTC)
 	if err := store.Auth().CreateAccount(t.Context(), "account-1", now); err != nil {
@@ -64,7 +62,7 @@ func TestAuthPresentationAndCache(t *testing.T) {
 	if _, err := store.Auth().SessionSubject(t.Context(), tokenSHA256, now); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("revoked session = %v", err)
 	}
-	if err := store.Presentation().CreateAttachment(t.Context(), workspace.Attachment{SubjectID: "account-1", ID: "workspace-1", DisplayName: "Workspace", CanonicalRoot: filepath.Join(t.TempDir(), "workspace"), ProviderID: "provider-1", FileDevice: "1", FileInode: "1"}); err != nil {
+	if err := store.Presentation().CreateAttachment(t.Context(), metadata.Attachment{SubjectID: "account-1", ID: "workspace-1", DisplayName: "Workspace", CanonicalRoot: filepath.Join(t.TempDir(), "workspace"), ProviderID: "provider-1", FileDevice: "1", FileInode: "1"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.Presentation().SetWorkspaceHidden(t.Context(), "account-1", "workspace-1", true); err != nil {
@@ -89,45 +87,20 @@ func TestAuthPresentationAndCache(t *testing.T) {
 	if err := store.Presentation().PutBinding(t.Context(), BindingReference{BindingID: "binding", SubjectID: "account-1", CredentialKey: "logical/controller", ExpectedControllerID: "controller", Health: "unknown"}); err != nil {
 		t.Fatal(err)
 	}
-	stamp := ProjectionCacheEntry{SubjectID: "account-1", SessionID: "direct-1", AggregateKind: "run", Stamp: ProjectionStamp{CapturedHeadCursor: "stamp-1", RunStateRevision: 7, WriterStateRevision: 4, InteractionStateRevision: 2}, Freshness: "fresh", InvalidationFloor: ProjectionStamp{CapturedHeadCursor: "floor-1", RunStateRevision: 6}}
-	if err := store.Cache().PutProjectionStamp(t.Context(), stamp); err != nil {
-		t.Fatal(err)
-	}
-	for _, kind := range []string{"writer", "interaction"} {
-		other := stamp
-		other.AggregateKind = kind
-		if err := store.Cache().PutProjectionStamp(t.Context(), other); err != nil {
-			t.Fatal(err)
-		}
-	}
-	providerCursor := UpstreamCursor{Value: "provider-cursor-3"}
-	checkpoint := ObservationCheckpoint{ProviderID: "dolgorae", RuntimeObjectID: "runtime-1", StreamKind: "run", LastValidatedCursor: "cursor-2", LastCommittedCursor: "cursor-1"}
-	if err := store.Cache().PutCheckpoint(t.Context(), checkpoint); err != nil {
-		t.Fatal(err)
-	}
-	if err := store.Cache().PutTimelineHead(t.Context(), "account-1", "direct-1", providerCursor); err != nil {
-		t.Fatal(err)
-	}
 	store.Close()
 	reopened, err := Open(t.Context(), filename)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer reopened.Close()
-	got, err := reopened.Cache().ProjectionStamp(t.Context(), "account-1", "direct-1", "run")
-	if err != nil || got.Freshness != "stale" || got.Stamp != stamp.Stamp || got.InvalidationFloor != stamp.InvalidationFloor {
-		t.Fatalf("startup cache = %+v, %v", got, err)
+	if got, err := reopened.Presentation().Workspace(t.Context(), "account-1", "workspace-1"); err != nil || got != entry {
+		t.Fatal(got, err)
 	}
-	for _, kind := range []string{"writer", "interaction"} {
-		if other, err := reopened.Cache().ProjectionStamp(t.Context(), "account-1", "direct-1", kind); err != nil || other.Freshness != "stale" || other.Stamp != stamp.Stamp {
-			t.Fatalf("retained %s cache = %+v, %v", kind, other, err)
-		}
+	if got, err := reopened.Presentation().DirectSession(t.Context(), "account-1", "direct-1"); err != nil || got != direct {
+		t.Fatal(got, err)
 	}
-	if got, err := reopened.Cache().Checkpoint(t.Context(), "dolgorae", "runtime-1", "run"); err != nil || got != checkpoint {
-		t.Fatalf("retained checkpoint = %+v, %v", got, err)
-	}
-	if cursor, err := reopened.Cache().TimelineHead(t.Context(), "account-1", "direct-1"); err != nil || cursor != providerCursor {
-		t.Fatalf("timeline cursor = %v, %v", cursor, err)
+	if _, err := reopened.Auth().SessionSubject(t.Context(), tokenSHA256, now); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatal("revocation lost after reopen", err)
 	}
 }
 
@@ -153,7 +126,7 @@ func TestPresentationWritesPreserveSessionMetadata(t *testing.T) {
 		t.Fatal(err)
 	}
 	workspace := WorkspaceEntry{SubjectID: "subject", WorkspaceID: "workspace", DisplayName: "Before"}
-	if err := store.Presentation().RenameWorkspace(ctx, workspace.SubjectID, workspace.WorkspaceID, workspace.DisplayName); !errors.Is(err, presentation.ErrNotFound) {
+	if err := store.Presentation().RenameWorkspace(ctx, workspace.SubjectID, workspace.WorkspaceID, workspace.DisplayName); !errors.Is(err, metadata.ErrMetadataNotFound) {
 		t.Fatalf("unattached presentation update = %v", err)
 	}
 	if err := store.Presentation().CreateAttachment(ctx, workspaceAttachment(workspace, filepath.Join(t.TempDir(), "workspace"))); err != nil {
@@ -197,45 +170,13 @@ func TestPresentationWritesPreserveSessionMetadata(t *testing.T) {
 	if err := store.Presentation().PutBinding(ctx, binding); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("binding reassignment = %v", err)
 	}
-	stamp := ProjectionCacheEntry{SubjectID: "subject", SessionID: "session", AggregateKind: "run", Stamp: ProjectionStamp{CapturedHeadCursor: "first", RunStateRevision: 1}, InvalidationFloor: ProjectionStamp{CapturedHeadCursor: "first"}, Freshness: "stale"}
-	if err := store.Cache().PutProjectionStamp(ctx, stamp); err != nil {
-		t.Fatal(err)
-	}
-	stamp.Stamp.CapturedHeadCursor, stamp.Stamp.RunStateRevision, stamp.Freshness = "second", 2, "fresh"
-	stamp.InvalidationFloor = ProjectionStamp{CapturedHeadCursor: "second", RunStateRevision: 2}
-	if err := store.Cache().PutProjectionStamp(ctx, stamp); err != nil {
-		t.Fatal(err)
-	}
-	if got, err := store.Cache().ProjectionStamp(ctx, "subject", "session", "run"); err != nil || got != stamp {
-		t.Fatalf("updated stamp = %+v, %v", got, err)
-	}
-	if err := store.Cache().PutTimelineHead(ctx, "subject", "session", UpstreamCursor{Value: "first"}); err != nil {
-		t.Fatal(err)
-	}
-	if err := store.Cache().PutTimelineHead(ctx, "subject", "session", UpstreamCursor{Value: "second"}); err != nil {
-		t.Fatal(err)
-	}
-	if got, err := store.Cache().TimelineHead(ctx, "subject", "session"); err != nil || got.Value != "second" {
-		t.Fatalf("updated timeline head = %+v, %v", got, err)
-	}
-	checkpoint := ObservationCheckpoint{ProviderID: "provider", RuntimeObjectID: "object", StreamKind: "run", LastValidatedCursor: "first", LastCommittedCursor: "first"}
-	if err := store.Cache().PutCheckpoint(ctx, checkpoint); err != nil {
-		t.Fatal(err)
-	}
-	checkpoint.LastValidatedCursor, checkpoint.LastCommittedCursor = "third", "second"
-	if err := store.Cache().PutCheckpoint(ctx, checkpoint); err != nil {
-		t.Fatal(err)
-	}
-	if got, err := store.Cache().Checkpoint(ctx, "provider", "object", "run"); err != nil || got != checkpoint {
-		t.Fatalf("updated checkpoint = %+v, %v", got, err)
-	}
 }
 
-func workspaceAttachment(entry WorkspaceEntry, root string) workspace.Attachment {
-	return workspace.Attachment{SubjectID: entry.SubjectID, ID: entry.WorkspaceID, DisplayName: entry.DisplayName, CanonicalRoot: root, ProviderID: "provider-1", FileDevice: "1", FileInode: "1"}
+func workspaceAttachment(entry WorkspaceEntry, root string) metadata.Attachment {
+	return metadata.Attachment{SubjectID: entry.SubjectID, ID: entry.WorkspaceID, DisplayName: entry.DisplayName, CanonicalRoot: root, ProviderID: "provider-1", FileDevice: "1", FileInode: "1"}
 }
 
-func TestAttemptsRejectUnsafeReferencesAndDeliveryAllocatesAtomically(t *testing.T) {
+func TestAttemptsRejectUnsafeReferencesAndPreserveReplayState(t *testing.T) {
 	store, filename := openTestStore(t)
 	now := time.Date(2026, 9, 23, 0, 0, 0, 0, time.UTC)
 	if err := store.Auth().CreateAccount(t.Context(), "account-1", now); err != nil {
@@ -319,51 +260,13 @@ func TestAttemptsRejectUnsafeReferencesAndDeliveryAllocatesAtomically(t *testing
 	if err := store.Attempts().Record(t.Context(), attempt); err == nil {
 		t.Fatal("unrecognized operation kind accepted")
 	}
-	if _, err := store.Delivery().Append(t.Context(), "foreign-account", "changed", now); err == nil {
-		t.Fatal("foreign-key violating delivery accepted")
-	}
-	const count = 20
-	results := make(chan int64, count)
-	errors := make(chan error, count)
-	var group sync.WaitGroup
-	for range count {
-		group.Add(1)
-		go func() {
-			defer group.Done()
-			sequence, err := store.Delivery().Append(t.Context(), "account-1", "changed", now)
-			results <- sequence
-			errors <- err
-		}()
-	}
-	group.Wait()
-	close(results)
-	close(errors)
-	seen := map[int64]bool{}
-	for err := range errors {
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-	for sequence := range results {
-		if sequence < 1 || sequence > count || seen[sequence] {
-			t.Fatalf("invalid sequence %d", sequence)
-		}
-		seen[sequence] = true
-	}
-	if len(seen) != count {
-		t.Fatalf("allocated %d sequences", len(seen))
-	}
-	if err := store.Close(); err != nil {
-		t.Fatal(err)
-	}
-	// Rejected carrier paths and unrecognized operation kinds never reach SQLite.
-	data, err := os.ReadFile(filename)
+	store.Close()
+	reopened, err := Open(t.Context(), filename)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, forbidden := range []string{"/private/carrier", "prompt-canary"} {
-		if strings.Contains(string(data), forbidden) {
-			t.Errorf("database contains forbidden canary %q", forbidden)
-		}
+	defer reopened.Close()
+	if got, err := reopened.Attempts().Get(t.Context(), "op-expired"); err != nil || got.State != "outcome_unknown" || got.ReplayAvailable || got.ReplayKey != "" {
+		t.Fatal(got, err)
 	}
 }

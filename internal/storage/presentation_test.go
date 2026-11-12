@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rootkernel/gul/internal/presentation"
 	"github.com/rootkernel/gul/internal/workspace"
 )
 
@@ -26,7 +25,7 @@ func TestLocalPresentationPersistsAndIsSubjectScoped(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	svc := presentation.NewService(store.Presentation())
+	svc := workspace.NewMetadata(store.Presentation())
 	ctx := t.Context()
 	if _, err := svc.RenameWorkspace(ctx, "owner", "workspace", "My workspace"); err != nil {
 		t.Fatal(err)
@@ -46,40 +45,40 @@ func TestLocalPresentationPersistsAndIsSubjectScoped(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.SetNavigation(ctx, "owner", presentation.Navigation{WorkspaceID: "other-workspace", SessionID: "session"}); !errors.Is(err, presentation.ErrNotFound) {
+	if _, err := svc.SetNavigation(ctx, "owner", workspace.Navigation{WorkspaceID: "other-workspace", SessionID: "session"}); !errors.Is(err, workspace.ErrMetadataNotFound) {
 		t.Fatalf("cross-workspace session navigation = %v", err)
 	}
-	if _, err := svc.RenameDirectSession(ctx, "owner", "session", "My session"); err != nil {
+	if err := store.Presentation().RenameDirectSession(ctx, "owner", "session", "My session"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.SetDirectSessionFavorite(ctx, "owner", "session", true); err != nil {
+	if err := store.Presentation().SetDirectSessionFavorite(ctx, "owner", "session", true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.SetNavigation(ctx, "owner", presentation.Navigation{WorkspaceID: "workspace", SessionID: "session"}); err != nil {
+	if _, err := svc.SetNavigation(ctx, "owner", workspace.Navigation{WorkspaceID: "workspace", SessionID: "session"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := svc.SetWorkspaceHidden(ctx, "owner", "workspace", true); err != nil {
 		t.Fatal(err)
 	}
-	if navigation, err := svc.Navigation(ctx, "owner"); err != nil || navigation != (presentation.Navigation{}) {
+	if navigation, err := svc.Navigation(ctx, "owner"); err != nil || navigation != (workspace.Navigation{}) {
 		t.Fatalf("hidden workspace navigation = %+v, %v", navigation, err)
 	}
-	if _, err := svc.SetNavigation(ctx, "owner", presentation.Navigation{WorkspaceID: "workspace"}); !errors.Is(err, presentation.ErrNotFound) {
+	if _, err := svc.SetNavigation(ctx, "owner", workspace.Navigation{WorkspaceID: "workspace"}); !errors.Is(err, workspace.ErrMetadataNotFound) {
 		t.Fatalf("hidden workspace remained navigable: %v", err)
 	}
 	if _, err := svc.SetWorkspaceHidden(ctx, "owner", "workspace", false); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.SetNavigation(ctx, "owner", presentation.Navigation{WorkspaceID: "workspace", SessionID: "session"}); err != nil {
+	if _, err := svc.SetNavigation(ctx, "owner", workspace.Navigation{WorkspaceID: "workspace", SessionID: "session"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.SetDirectSessionArchived(ctx, "owner", "session", true); err != nil {
+	if err := store.Presentation().SetDirectSessionArchived(ctx, "owner", "session", true); err != nil {
 		t.Fatal(err)
 	}
-	if navigation, err := svc.Navigation(ctx, "owner"); err != nil || navigation != (presentation.Navigation{WorkspaceID: "workspace"}) {
+	if navigation, err := svc.Navigation(ctx, "owner"); err != nil || navigation != (workspace.Navigation{WorkspaceID: "workspace"}) {
 		t.Fatalf("archived session navigation = %+v, %v", navigation, err)
 	}
-	if _, err := svc.SetNavigation(ctx, "owner", presentation.Navigation{WorkspaceID: "workspace", SessionID: "session"}); !errors.Is(err, presentation.ErrNotFound) {
+	if _, err := svc.SetNavigation(ctx, "owner", workspace.Navigation{WorkspaceID: "workspace", SessionID: "session"}); !errors.Is(err, workspace.ErrMetadataNotFound) {
 		t.Fatalf("archived session remained navigable: %v", err)
 	}
 	if err := store.Close(); err != nil {
@@ -89,8 +88,8 @@ func TestLocalPresentationPersistsAndIsSubjectScoped(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc = presentation.NewService(store.Presentation())
-	if navigation, err := svc.Navigation(ctx, "owner"); err != nil || navigation != (presentation.Navigation{WorkspaceID: "workspace"}) {
+	svc = workspace.NewMetadata(store.Presentation())
+	if navigation, err := svc.Navigation(ctx, "owner"); err != nil || navigation != (workspace.Navigation{WorkspaceID: "workspace"}) {
 		t.Fatalf("reopened navigation = %+v, %v", navigation, err)
 	}
 	owner, err := svc.Workspace(ctx, "owner", "workspace")
@@ -101,46 +100,46 @@ func TestLocalPresentationPersistsAndIsSubjectScoped(t *testing.T) {
 	if err != nil || other.DisplayName != "Original" || other.Favorite || other.Hidden {
 		t.Fatalf("other workspace changed = %+v, %v", other, err)
 	}
-	direct, err := svc.DirectSession(ctx, "owner", "session")
+	direct, err := store.Presentation().DirectSession(ctx, "owner", "session")
 	if err != nil || direct.DisplayName != "My session" || !direct.Favorite || !direct.Archived {
 		t.Fatalf("reopened owner session = %+v, %v", direct, err)
 	}
-	otherDirect, err := svc.DirectSession(ctx, "other", "session")
+	otherDirect, err := store.Presentation().DirectSession(ctx, "other", "session")
 	if err != nil || otherDirect.DisplayName != "Original session" || otherDirect.Favorite || otherDirect.Archived {
 		t.Fatalf("other session changed = %+v, %v", otherDirect, err)
 	}
-	if _, err := svc.RenameWorkspace(ctx, "other", "missing", "foreign"); !errors.Is(err, presentation.ErrNotFound) {
+	if _, err := svc.RenameWorkspace(ctx, "other", "missing", "foreign"); !errors.Is(err, workspace.ErrMetadataNotFound) {
 		t.Fatalf("missing workspace = %v", err)
 	}
-	if _, err := svc.RenameDirectSession(ctx, "other", "missing", "foreign"); !errors.Is(err, presentation.ErrNotFound) {
+	if err := store.Presentation().RenameDirectSession(ctx, "other", "missing", "foreign"); !errors.Is(err, workspace.ErrMetadataNotFound) {
 		t.Fatalf("missing session = %v", err)
 	}
 	if err := store.Presentation().InsertDirectSessionIfAbsent(ctx, DirectSessionPresentation{
 		SubjectID: "owner", SessionID: "bad-name", WorkspaceID: "workspace", DisplayName: "line\nbreak",
-	}); !errors.Is(err, presentation.ErrInvalid) {
+	}); !errors.Is(err, workspace.ErrMetadataInvalid) {
 		t.Fatalf("accepted invalid discovery name: %v", err)
 	}
-	if _, err := svc.SetWorkspaceFavorite(ctx, "owner", "missing", true); !errors.Is(err, presentation.ErrNotFound) {
+	if _, err := svc.SetWorkspaceFavorite(ctx, "owner", "missing", true); !errors.Is(err, workspace.ErrMetadataNotFound) {
 		t.Fatalf("missing workspace favorite = %v", err)
 	}
-	if _, err := svc.SetDirectSessionFavorite(ctx, "owner", "missing", true); !errors.Is(err, presentation.ErrNotFound) {
+	if err := store.Presentation().SetDirectSessionFavorite(ctx, "owner", "missing", true); !errors.Is(err, workspace.ErrMetadataNotFound) {
 		t.Fatalf("missing session favorite = %v", err)
 	}
 	for _, name := range []string{"", " padded ", "line\nbreak", string([]byte{0xff}), strings.Repeat("a", 121)} {
-		if _, err := svc.RenameWorkspace(ctx, "owner", "workspace", name); !errors.Is(err, presentation.ErrInvalid) {
+		if _, err := svc.RenameWorkspace(ctx, "owner", "workspace", name); !errors.Is(err, workspace.ErrMetadataInvalid) {
 			t.Fatalf("accepted invalid name %q: %v", name, err)
 		}
 	}
 	if _, err := svc.RenameWorkspace(ctx, "owner", "workspace", strings.Repeat("가", 120)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.SetNavigation(ctx, "owner", presentation.Navigation{SessionID: "session"}); !errors.Is(err, presentation.ErrInvalid) {
+	if _, err := svc.SetNavigation(ctx, "owner", workspace.Navigation{SessionID: "session"}); !errors.Is(err, workspace.ErrMetadataInvalid) {
 		t.Fatalf("session-only navigation = %v", err)
 	}
-	if _, err := svc.SetDirectSessionArchived(ctx, "owner", "session", false); err != nil {
+	if err := store.Presentation().SetDirectSessionArchived(ctx, "owner", "session", false); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.SetDirectSessionArchived(ctx, "owner", "session", false); err != nil {
+	if err := store.Presentation().SetDirectSessionArchived(ctx, "owner", "session", false); err != nil {
 		t.Fatalf("idempotent unarchive: %v", err)
 	}
 	if _, err := svc.SetWorkspaceHidden(ctx, "owner", "workspace", false); err != nil {
@@ -149,10 +148,10 @@ func TestLocalPresentationPersistsAndIsSubjectScoped(t *testing.T) {
 	if _, err := svc.SetWorkspaceFavorite(ctx, "owner", "workspace", false); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.SetDirectSessionFavorite(ctx, "owner", "session", false); err != nil {
+	if err := store.Presentation().SetDirectSessionFavorite(ctx, "owner", "session", false); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.SetNavigation(ctx, "owner", presentation.Navigation{}); err != nil {
+	if _, err := svc.SetNavigation(ctx, "owner", workspace.Navigation{}); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.Close(); err != nil {
@@ -169,7 +168,7 @@ func TestLocalPresentationPersistsAndIsSubjectScoped(t *testing.T) {
 	if direct, err := store.Presentation().DirectSession(ctx, "owner", "session"); err != nil || direct.Favorite || direct.Archived {
 		t.Fatalf("cleared session flags = %+v, %v", direct, err)
 	}
-	if navigation, err := store.Presentation().Navigation(ctx, "owner"); err != nil || navigation != (presentation.Navigation{}) {
+	if navigation, err := store.Presentation().Navigation(ctx, "owner"); err != nil || navigation != (workspace.Navigation{}) {
 		t.Fatalf("cleared navigation = %+v, %v", navigation, err)
 	}
 }

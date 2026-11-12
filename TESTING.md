@@ -1,5 +1,66 @@
 # Testing and developer commands
 
+E16-T12 keeps `make test` and `make test-ui` as the final functional gates.
+The latter uses local headed Chrome at 390 and 1440 px. Its actual-v2-host
+campaign views and copies diagnostics, substitutes the clipboard in the private
+page, checks the identical selection fallback, and leaves OS clipboard content
+untouched. It asserts schema 20, the public field allowlist and no private
+paths/material. The installed-PWA and native harnesses remain opt-in source
+consumers; source/build checks establish no fresh installed or native result.
+
+`go test ./internal/archtest` replaces the removed JavaScript directory scanner.
+It consumes `go list -deps`, inspects tag-excluded Go sources, and discovers new
+subpackages. SQL, shell/Wails, wire, fixture, listener and service-assembly rules
+remain enforced. Recursive browser and HTML checks retain the network, dynamic
+import, content-storage and HTML injection bans; PWA calls stay in platform.
+Positive and negative fixtures exercise a real added Go package, an indirect
+helper edge, a new browser directory and each forbidden browser/HTML API.
+
+Migration tests retain exact SQL/transform digests for 1..19 and verify the final
+eleven-table retirement at 20. Empty and every historical version, deep
+v12/v13/v15 records, consistent pre-DROP backups, Gul-only restore, v19 auth/Push,
+middle-DROP rollback and backup refusal are covered. Existing replay/carrier
+files, drafts and both attachment reference classes must survive. Historical
+fixture setup uses its actual schema rather than reverse-dropping a version-20
+database.
+
+Removed-test properties are reviewed at function scope against the original
+42-file, 242-function inventory and 43 additional removed or renamed Go
+functions outside the original 42-file inventory (285 entries), plus one
+same-name local-access test adapted to the current handlers (286 path-qualified
+entries). Each has an explicit retained-assertion or retired-context disposition.
+The local-access adaptation preserves its four failure-class/no-probe cases;
+removed v1 handler names are retired context. The concise map is:
+
+| Retained property | Current tests |
+| --- | --- |
+| Controller adoption, worker drain, original attempts, picker and refresh fences | `internal/host/runtime_controller*_test.go` and `runtime_v2_controller_policy_test.go`; original assertions moved with owner/type changes |
+| Reader capability delegation and accepted legacy behavior | `runtime_latest_reader_test.go`, `provider/legacy/*_test.go`, `test/acceptance/v2fixture/legacy_test.go`, `engine/v2_legacy_submit_test.go` |
+| Commit/checkpoint ordering, stream isolation and in-memory ring resume | `engine/engine_test.go`, `foundation_test.go`, activity and lifecycle regressions |
+| Unknown identity, explicit lookup/replay, immutable material, draft/attachment CAS | engine and storage `v2_write*`, `v2_recovery*`, `v2_creation*` and public-v2 fixture tests |
+| Typed/protected interactions, exact terminal observation and lifecycle settlement | provider/engine `v2_interaction*`, `v2_actions*`, `v2_close*`, storage interrupt/close and lifecycle tests |
+| Authenticated transport, namespace, metadata, files and safe diagnostics | API auth/budget/v2/workspace/file/retirement/diagnostics tests and actual host tests |
+| Frozen-provider capability, pagination and artifact validation | `provider/capabilities_v1_test.go`, `provider/legacy/*_test.go` and gateway contract/admission tests |
+
+Global eligibility flags/Manager, SQLite delivery journal and dual checkpoints,
+legacy projection-cache convergence, old automatic/list-based replay, browser-v1
+wire/services and unused v1 card-detail parsers are retired by dossier Sections
+5.1/5.4 and M7.3. Their API-specific assertions are removed; retained security,
+identity, privacy and unknown-outcome properties use the current owners above.
+Direct current-owner regressions also cover failed attempt lookup without new
+work, escaped maximum v2 drafts/oversize wire, private replay/image root overlap
+including Workspace symlink/case aliases and reverse containment, saved-root
+policy, preserved file-request budgets, diagnostic storage failure, and exclusive
+replay bytes under mode, digest and symlink refusal.
+The complete function dispositions and review applicability remain Task evidence;
+these groups alone do not establish that every original assertion passed.
+
+The existing native actor-meter unit is now additionally gated by
+`performance`; the default functional facade does not execute that measurement.
+No numeric/load/soak campaign is part of the current development directive.
+This gate change does not turn the deferred measurement into a pass.
+
+
 `make test-ui` includes `python3 -B frontend/browser/verify-push.py`. This
 campaign opens the actual Go HTTPS host and checked product bundle in local
 headed Chrome at narrow and wide widths. Its Notification, PushManager, badge,
@@ -112,12 +173,12 @@ The E2-T1 published gateway and ordinary host checks use the same two artifact
 environment variables with
 `GOTOOLCHAIN=local go test -race -count=1 ./internal/gateway ./internal/host ./test/provider`.
 They cover collision refusal, private socket admission, crash re-handshake,
-changed-binary refusal, actual host profiles/diagnostics and transport-loss
+changed-binary refusal, actual host diagnostics and transport-loss
 isolation. Their fixture bootstrap initializes only a temporary provider
 HOME/workspace. Production starts `serve` and uses generated public gRPC;
 it does not bootstrap a user's provider configuration.
 
-The E2-T2 carrier/adoption check additionally requires
+The retained frozen-provider E2-T2 carrier check additionally requires
 `GUL_E2_DOLGORAE_SOURCE=/absolute/path/to/exported-v0.1.3-source` for the matching
 upstream native fake app-server fixture. Run
 `GOTOOLCHAIN=local go test -race -count=1 ./test/provider` with all three artifact
@@ -127,16 +188,15 @@ bootstrap commands, and uses the installed exact Codex 0.158.0 only for version
 and schema inspection. Protocol/model traffic uses the native fake. The
 published Dolgorae executable handles real files and generated public gRPC.
 No Operator or child credential is used. Checks cover trusted principal/schema,
-StartRun, verification, atomic matching adoption, foreign Controller/capability
+StartRun, verification, foreign Controller/capability
 and generation refusal, and local mode, replacement and symlink rejection.
 Owned Run cleanup uses public CloseRun; fixture app-servers stop themselves when
 the private fixture directory disappears. This qualifies the T2 carrier boundary;
-T3 owns the ordinary authenticated host session-action scenario.
+Modern session actions and adoption use the v2 harness and host tests.
 Focused controller tests also reject case-varied property aliases in
-unregistered candidates. Composition and aggregate-refresh regressions verify
-that Card failures block repeated reconnect and runtime reassembly until a
-checked Card read succeeds; the focused composition test stubs observation
-acknowledgement.
+unregistered candidates. Modern host adoption regressions retain the original attempt, drain,
+picker, refresh-failure and policy assertions. The removed global Card refresh
+and composition observer are no longer a second runtime authority.
 
 Supplemental source testing exports the exact v0.1.3 tag into a separate
 temporary tree and runs `rustup run 1.97.1 cargo build --locked --bin dolgorae`
@@ -189,51 +249,13 @@ graph remains separate. Later Tasks may extend the tests but must keep the
 serial facade, deterministic generation, one-bundle delivery, and fail-closed
 prerequisites.
 
-The selected E4-T3/T5 browser check is `python3 frontend/browser/verify-actions.py`.
-It requires existing Bun, `playwright-cli` and Chrome, builds an isolated component
-fixture in a temporary directory, serves it on a loopback ephemeral port, and
-closes its browser session and server afterward. It covers six Interaction
-outcomes, writer changes and prompt/consent behavior against explicit fakes,
-including typed WRITE-submit rejection and unknown outcomes with retained drafts.
-It also checks inert artifact Markdown, path-shaped reference text, and the absence
-of executable elements and external resource loads.
-It installs nothing and remains separate from `make test` and live-provider
-acceptance. The fixture is typechecked with the frontend test sources.
-
-The E7-T1 browser check is `python3 frontend/browser/verify-files.py`. It
-requires existing Bun, `playwright-cli`, and Chrome. The check builds the
-responsive operator component against explicit typed clients in a temporary
-loopback fixture and exercises desktop panes, iPhone-size
-navigation, session selection, file browsing, preview, degraded Git status,
-pagination and retry, comparison, workspace return, navigation-write isolation,
-explicit refresh, delayed compare and refresh failures after navigation, and
-representative client failures. It is separate from
-`make test` and does not qualify authenticated delivery or a live provider.
-
-The E7-T2 browser check is `python3 frontend/browser/verify-activity.py`.
-It requires existing Bun, `playwright-cli`, and Chrome.
-It builds an isolated typed-client fixture and checks mobile navigation status,
-pending Interaction priority, chronological conversation across refresh and
-pagination, accepted-user Prompt History with inline and artifact originals,
-linked Turns outside the loaded page, close receipts and transport failure,
-read degradation, bounded pending-card fan-out, same-session status retention,
-typed external blockers, per-entry original-response errors, suppression of
-superseded original success and failure, and successful retry after a visible
-original error in real Chrome.
-`make test` typechecks the fixture and runs focused artifact integrity,
-provider page limit and typed blocker unit tests. The browser check remains
-separate from `make test`
-and does not qualify authenticated delivery or a live provider.
-
-The E7-T3 browser check is `python3 frontend/browser/verify-accessibility.py`.
-It requires existing Bun, `playwright-cli`, and Chrome. It builds isolated
-typed-client fixtures and checks Korean composition in both commit event
-orders, explicit pointer and keyboard submission after lost keyup or composition
-end, keyboard focus after session, Turn, and file navigation, distinct accessible controls,
-and visible focus at desktop,
-tablet, and phone sizes. It is separate from
-`make test`; actual supported-device and assembled-product acceptance remain
-with E9.
+The earlier E4/E7 component campaigns used browser-v1 operator, action,
+activity, file and static-markup fixtures. Those drivers are removed with the
+legacy UI. Current interaction/unknown/consent, Markdown/file, history/original,
+navigation/focus and responsive behavior are checked by the retained Bun tests
+and the settings/operator/session-management/v2-acceptance campaigns in
+`make test-ui`. Their local Chrome results retain their own fixture scope;
+they establish no live provider or physical-device result.
 
 The E8-T1 component check is `python3 frontend/browser/verify-setup.py`. It uses
 existing Bun, `playwright-cli`, and Chrome in an isolated temporary loopback
@@ -260,8 +282,10 @@ remains E8-T3-owned and assembled application acceptance remains E14-owned.
 The E8-T3 host tests use isolated protected directories, actual loopback TLS,
 SQLite and the shared Connect routes. They check contention, verified native
 attachment, bootstrap refusal, certificate mismatch, unsafe state, port collision
-and graceful restart. They also reject expired or damaged persisted certificates
-without rewriting them and require a qualified CLI/daemon version before using
+and graceful restart. Intact certificates below 30 days, including expired
+leaves, renew atomically for 825 days under the owner lock; malformed/unsafe
+inputs and failed persistence refuse startup. Auth state survives renewal and
+a fresh native attach must use the new exact leaf. Tests require a qualified CLI/daemon version before using
 Tailscale snapshot completeness. CLI tests cover dispatch, read-only diagnostics,
 headless cancellation and both owned and attached desktop close paths without
 opening a native window. Deployment fixtures validate Serve/Funnel configurations
@@ -269,19 +293,22 @@ and render a user launchd agent without loading it. The opt-in native check
 `GUL_RUN_NATIVE_WAILS_TEST=1 GOTOOLCHAIN=local go test -race ./internal/desktop -count=1`
 opens a real Wails/WebKit window against an isolated HTTPS probe to test the
 pin and document-start bootstrap across same-origin navigation. It does not
-qualify live-provider behavior. The assembled native check also opens the checked operator bundle against the real isolated host with an explicitly injected fake and verifies login, session selection, exact prompt original and safe local files.
-`python3 frontend/browser/verify-delivery.py` builds the real isolated host and
-opens the checked entry in Chrome, with a temporary profile and a fixture-scoped
-certificate pin. The default run checks login, refresh, offline refusal and
-reconnect, then closes Chrome and the host. It skips actual PWA installation.
-`GUL_RUN_INSTALLED_PWA_TEST=1 python3 frontend/browser/verify-delivery.py`
-additionally uses a temporary persistent Chrome profile and privileged CDP pipe
-to install, launch and uninstall the PWA. On macOS this can create an app shim
-outside the temporary profile and requires explicit approval for those host
-effects before execution. That installed-PWA gate must pass before E8-T3 is
-accepted; manifest and service-worker readiness alone do not satisfy it.
-Both checks are separate from `make test`; live Tailscale, launchd installation,
-system trust and actual-provider qualification remain outside these checks.
+qualify live-provider behavior. The assembled native opt-in opens the checked v2 bundle against the real
+isolated host and injected v2 fixture, verifying login and contained local files.
+It uses a test-only DOM probe, with no product HTTP control endpoint or Wails
+API bridge. Its source migration is not fresh WebKit qualification.
+
+`make test-ui` runs the current v2 delivery checks in a temporary browser profile
+with a fixture-scoped SPKI pin. The retained installed harness is
+`frontend/browser/verify-installed-pwa.mjs`. After separate approval,
+`GUL_RUN_INSTALLED_PWA_TEST=1 python3 -B frontend/browser/verify-v2-acceptance.py`
+starts its isolated v2 host and private profile instead of the ordinary two-width
+campaign. It resolves global Playwright through the original npm/NODE_PATH setup.
+On macOS, installation can create app shims outside the temporary profile.
+It retains the explicit opt-in
+guard and install/uninstall cleanup; it is outside ordinary UI checks. Do not run it merely to check a
+namespace or selector change. Live Tailscale, launchd installation, system trust
+and actual-provider qualification remain separate.
 
 FileService Connect transport tests inject canceled watcher setup and unavailable
 setup/stream failures and check status plus DomainError presence. The real service
@@ -292,73 +319,25 @@ FileService re-entry obligations without claiming live provider qualification.
 
 ## Assembled application acceptance
 
-`go test -race ./test/acceptance/fixture` runs the real TLS/core/SQLite and
-checked-adapter flows without a native window or real provider. It covers
-sequential read and first-write admission, busy rejection, long/duplicate prompt
-history and originals, waiting approval, Specialist results, root-only close,
-restart, all declared feature-service guards, offline local presentation and blocked Submit/
-writer/close requests. Provider-call counters prove WRITE intent and no Submit
-replay after restart; a blocked offline Submit creates no durable attempt. Direct fake-port checks pin unknown/unverified startup, stable thread identity across WRITE then READ, retained WRITE policy, unsupported-lane refusal and cross-run writer conflict. Other fixture assertions cover ambiguous binding lookup, typed pre-dispatch persistence failure and both Diagnostics availability branches. The production-composition Submit refusal is asserted by `go test -race ./internal/host`. Additional assembled checks verify offline startup releases its listener and singleton lock, the maximum escaped-text JSON request is accepted, and an oversized wire request is refused before provider dispatch. The Submit race suites, `go test -race ./internal/mutation ./internal/mutation/contractprovider`, cover no-effect gate closure, durable rejection across restart, retained unknown replay and typed rejection-persistence failure. Fixture setup uses the protected native permission flow.
+`go test -race ./test/acceptance/v2fixture` uses the real TLS/core/SQLite and
+checked modern adapters with an explicitly injected provider. Its driver accepts
+control on stdin only. `frontend/browser/verify-v2-acceptance.py`, included in
+`make test-ui`, drives the checked bundle through create, protected/typed
+decisions, draft/attachment unknown recovery across restart, original/result
+reads and aggregate close. Chrome, host and private profiles are closed after
+the campaign. Provider call counters distinguish actual fixture dispatch from
+local display or unconfirmed effects.
 
-`python3 frontend/browser/verify-acceptance.py` builds the explicit acceptance
-driver and uses Chrome with a temporary profile and that fixture's certificate
-pin. It exercises runtime-profile/model/effort/lane/policy compatibility selection through the checked bundle, busy draft preservation, original/result
-integrity, restart, provider/stream loss, offline files and aggregate close. It
-also faults one browser event connection, holds rejoin while a real result is published, and asserts automatic reconnection plus content-panel catch-up,
-keeps close pending across a polling interval, and checks an isolated unknown-
-outcome session for draft retention, size guidance and no replay. The
-driver refuses to run without `GUL_RUN_ASSEMBLED_ACCEPTANCE=1`; controls use stdin,
-never a product HTTP endpoint. The script sets the opt-in for its own child only.
-
-These checks supplement `make test`. The native opt-in above includes
-`TestNativeAssembledCheckedApplication`; it drives the real WebKit DOM through a
-test-only native probe and reports over child stdout. It adds no Wails API bridge.
-The fixtures close their temporary hosts, windows and browser profiles.
-Released executable/UDS integration, real Controller/carrier creation, image
-handoff, live runtimes, launchd/Serve deployment and supported devices need E2/E9
-qualification.
-
-## Released-provider session qualification
-
-`python3 frontend/browser/verify-provider.py` is an opt-in Chrome check of the
-ordinary production host and checked bundle against the published Dolgorae
-v0.1.3 binary. Set `GUL_E2_DOLGORAE_EXECUTABLE`, `GUL_E2_DOLGORAE_ARCHIVE` and
-`GUL_E2_DOLGORAE_SOURCE` to the published executable/archive and exact exported
-tag source. Both release artifact hashes must match. Set
-`DOLGORAE_TEST_CODEX_BIN` to the installed Codex 0.158.0 executable used only for
-version/schema inspection. Provider protocol behavior uses the matching
-upstream native fake in an isolated HOME/workspace; Chrome uses its own profile
-and the fixture certificate pin. The driver injects no provider or host assembly.
-
-`go test ./test/provider -run TestPublishedAuthenticatedSessionCreation -count=1`
-with the same environment verifies protected creation and stable retries,
-threadless first WRITE without Acquire, subsequent explicit READ/WRITE on the
-same Thread and writer generation, exact native dispatch counts, paged original
-history with preserved CRLF and distinct IDs for separate same-text requests,
-guarded input refusals, explicit quiescent Release, lost allocation
-receipt recovery and owned close settlement with unrelated-session retention.
-Declared UNKNOWN/UNVERIFIED remains visible
-throughout; READ may retain workspaceWrite authority. The browser campaign adds
-Interaction, private image/effort, busy Primary interruption, public result/artifact,
-restart and settlement checks. Primary interruption requires consent, targets the
-fresh active Turn and retains the whole session; lost receipt and restart checks
-verify that neither the tokenless request nor the retained draft is replayed. It records paged prompt originals before Specialist publication, then
-reads the large public result. Gul requests root close with the Specialist still
-resident; typed UNVERIFIED background requires explicit interrupt consent and
-the provider Broker owns settlement. Independent fresh aggregate, Controller,
-capability, unknown-outcome and recovery guards remain blocking. The host restarts after
-confirmed close to rediscover the same public result identity and reread its
-complete digest/length-verified artifact, alongside retained history without
-mutation replay. This
-sequence does not qualify submitting after restart while background execution
-remains unverified.
-These opt-in checks supplement `make test` and do not qualify live Codex
-or devices. Agent scratch uses the mounted writable RootKernel volume when
-available, otherwise the system temporary directory.
+The old `test/acceptance/fixture`, browser-v1 acceptance/delivery/provider
+drivers and published-v1 browser session campaign are retired with their API.
+Frozen provider-v1 generated transport, capability admission, carrier-contract
+and accepted-record read validators remain. Actual modern native qualification
+belongs to E16-T14..T16 and `test/native`; deleting the old campaign establishes
+no new qualification.
 
 ## E15-T4 read slice
 
-`go test -race ./internal/provider ./internal/engine ./internal/storage ./internal/delivery/api ./internal/controller ./internal/host ./internal/composition ./internal/delivery/web`
+`go test -race ./internal/provider ./internal/engine ./internal/storage ./internal/delivery/api ./internal/controller ./internal/host ./internal/delivery/web`
 is the focused read-slice check. The mandatory `make test` includes these
 packages, the frontend reducer/router/Markdown/page tests, typechecking and API
 and bundle reproducibility.
@@ -563,10 +542,13 @@ Gate B or live provider, account, device or release qualification:
   Draft content is allowed in the draft store; these canaries check its absence
   from attempt metadata and captured logs, not from all physical database bytes.
 - `go test -race -run 'TestV2ProductionTransport|TestQualifiedV2Uses' ./internal/gateway ./internal/composition`
-  runs generated v2 Connect traffic over an isolated Unix socket. It checks
+  was the T1 command for generated v2 Connect traffic over an isolated Unix socket. It checks
   protocol/server/context admission, carrier revalidation after capacity,
   cancellation, no automatic mutation retry and v2 workspace routing when a
-  legacy lifecycle port is also present. It starts no Dolgorae executable.
+  legacy lifecycle port is also present. It started no Dolgorae executable.
+  This historical command retains its original package list. E16-T12 retires
+  composition; current explicit v2 assembly and shared workspace/draft checks
+  belong to host/runtime and test/acceptance/v2fixture.
 - `bun test frontend/src/read.test.tsx frontend/src/read-write.test.tsx frontend/src/read-recovery.test.tsx frontend/src/ime-submit.test.ts`
   covers delayed save/acceptance, retained local edits, explicit conflict
   resolution, attachment metadata and unsupported recovery values.
@@ -598,7 +580,9 @@ required source/fixture checks. No live provider, account, device or
 installed-host run is implied.
 
 - `go test -race ./internal/provider ./internal/gateway ./internal/composition ./internal/storage ./internal/engine ./internal/delivery/api`
-  passed for the assembled core candidate. Later affected changes receive
+  passed for the assembled core candidate. This is the original historical
+  command; E16-T12 retires composition and current assembly lives in host.
+  Later affected changes receive
   focused checks and the final serial facade before result freeze.
 - `TestV2Interaction*` checks typed schemas and bounds, current authority
   fences, original-key admission/recovery, restart without ordinary answer
@@ -714,6 +698,7 @@ on the exact final artifacts and contract: create a session, perform bounded
 actual work with an approval, display the result, send a follow-up instruction
 and close normally. Obtain Master's approval before credentials, paid work or
 the real gateway are used; this planning amendment grants none of those actions.
+
 Retain redacted scenario outcomes and exact artifact/contract/runtime identities
 in the completed Phase 4 package for subsequent TASK-088 verification and
 TASK-089/Gate D handoff.
@@ -777,6 +762,10 @@ Focused foundation verification uses:
 ```sh
 go test -race ./internal/provider ./internal/engine ./internal/storage ./internal/history/contractprovider ./internal/delivery/api ./internal/controller ./internal/host ./internal/composition ./internal/delivery/web
 ```
+
+This historical command retains its original owners. E16-T12 retires those
+history/composition paths; current checks use the facade at the start of this
+document, with frozen-reader assertions in provider/legacy and assembly in host.
 
 This includes advisory heartbeats, independent history degradation/page commits,
 selective usage refresh, mutation method/attempt effects, full-pool preemption,

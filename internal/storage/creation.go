@@ -6,7 +6,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/rootkernel/gul/internal/session"
+	bindingmodel "github.com/rootkernel/gul/internal/controller/model"
 )
 
 var creationStatements = []string{`CREATE TABLE session_creations (
@@ -31,7 +31,7 @@ func (r PresentationRepository) Creation(ctx context.Context, id string) (Creati
 	var created string
 	err := r.store.reader.QueryRowContext(ctx, `SELECT operation_id,subject_id,workspace_id,attempt_id,choice_json,controller_binding_id,created_at FROM session_creations WHERE operation_id=?`, id).Scan(&c.OperationID, &c.SubjectID, &c.WorkspaceID, &c.AttemptID, &c.ChoiceJSON, &c.ControllerBindingID, &created)
 	if errors.Is(err, sql.ErrNoRows) {
-		return c, session.ErrNotFound
+		return c, bindingmodel.ErrNotFound
 	}
 	if err != nil {
 		return c, err

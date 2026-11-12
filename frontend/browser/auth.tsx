@@ -1,6 +1,6 @@
 import {create} from "@bufbuild/protobuf";
 import {createRoot} from "react-dom/client";
-import {BrowserSessionSchema} from "../../api/generated/ts/gul/v1/gul_pb";
+import {BrowserSessionSchema} from "../../api/generated/ts/gul/v2/gul_pb";
 import {AuthenticatedApp} from "../src/auth-app";
 import {AuthFailure, type AuthClient} from "../src/auth-client";
 import {LocalSetupFailure} from "../src/first-run-setup";

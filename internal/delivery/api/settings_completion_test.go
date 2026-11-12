@@ -14,7 +14,6 @@ import (
 	public "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v2"
 	"github.com/rootkernel/gul/internal/app"
 	"github.com/rootkernel/gul/internal/config"
-	"github.com/rootkernel/gul/internal/presentation"
 	"github.com/rootkernel/gul/internal/provider"
 	"github.com/rootkernel/gul/internal/settings"
 	"github.com/rootkernel/gul/internal/workspace"
@@ -64,7 +63,7 @@ func TestSettingsCompleteSetupRealRoutePrerequisitesAndCompletedEdits(t *testing
 	port := &settingsCatalog{}
 	svc := &settings.Service{Store: store, Effective: initial, Explicit: map[string]bool{}, Source: func() (provider.PublicV2Port, string) { return port, "settings-instance" }}
 	ws := workspace.NewService(settingsWorkspaceProvider{}, f.store.Presentation(), &settingsDirectory{path: f.fileRoot}, initial.WorkspaceRoots)
-	routes, err := NewAuthenticatedRoutes(f.boundary, FeatureHandlers{Settings: &SettingsHandler{Core: core, Service: svc}, Workspace: &WorkspaceHandler{Core: core, Workspaces: ws, Presentation: presentation.NewService(f.store.Presentation())}})
+	routes, err := NewAuthenticatedRoutes(f.boundary, FeatureHandlers{Settings: &SettingsHandler{Core: core, Service: svc}, Workspace: &WorkspaceHandler{Core: core, Workspaces: ws, Metadata: workspace.NewMetadata(f.store.Presentation())}})
 	if err != nil {
 		t.Fatal(err)
 	}

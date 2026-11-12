@@ -1,6 +1,6 @@
 import {fileCopy} from "./i18n/ko";
 import type {ReactNode} from "react";
-import {FilePreviewKind, type ReadPreviewResponse} from "../../api/generated/ts/gul/v1/gul_pb";
+import {FilePreviewKind, type ReadPreviewResponse} from "../../api/generated/ts/gul/v2/gul_pb";
 import {SafeMarkdown, imageDataURL, type SafeImage} from "./safe-markdown";
 
 const sourceKeywords = /\b(?:break|case|const|continue|def|else|export|false|for|func|function|if|import|let|nil|null|package|return|struct|switch|true|type|var|while)\b/g;

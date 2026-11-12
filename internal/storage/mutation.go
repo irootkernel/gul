@@ -8,14 +8,14 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/rootkernel/gul/internal/operation"
+	engine "github.com/rootkernel/gul/internal/engine"
 )
 
-var ErrMutationConflict = operation.ErrConflict
+var ErrMutationConflict = engine.ErrAttemptConflict
 
 // MutationAttempt extends the common non-secret attempt with its recovery
 // route. OutcomeRef is a validated provider identity, never history authority.
-type MutationAttempt = operation.MutationAttempt
+type MutationAttempt = engine.MutationAttempt
 
 type mutationQuerier interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
@@ -82,7 +82,7 @@ LEFT JOIN interrupt_attempt_details i ON i.operation_id=p.operation_id WHERE p.o
 func (r AttemptRepository) Mutation(ctx context.Context, id string) (MutationAttempt, error) {
 	a, err := readMutation(ctx, r.store.reader, id)
 	if errors.Is(err, sql.ErrNoRows) {
-		return MutationAttempt{}, operation.ErrNotFound
+		return MutationAttempt{}, engine.ErrAttemptNotFound
 	}
 	return a, err
 }

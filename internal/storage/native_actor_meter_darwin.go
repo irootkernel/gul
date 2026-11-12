@@ -16,8 +16,8 @@ import (
 	"sync"
 	"time"
 
+	bindingmodel "github.com/rootkernel/gul/internal/controller/model"
 	"github.com/rootkernel/gul/internal/engine"
-	"github.com/rootkernel/gul/internal/session"
 	"modernc.org/sqlite"
 )
 
@@ -277,7 +277,7 @@ func ResolveNativeM2PersistedProviderRunID(ctx context.Context, dbPath, gulSessi
 	if err != nil {
 		return "", err
 	}
-	var matched []session.Binding
+	var matched []bindingmodel.Binding
 	for _, b := range bindings {
 		if b.ID == gulSessionID {
 			matched = append(matched, b)

@@ -7,16 +7,15 @@ import (
 
 	pb "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v2"
 	"github.com/rootkernel/gul/internal/engine"
-	"github.com/rootkernel/gul/internal/sessionclose"
 	"github.com/rootkernel/gul/internal/storage"
 )
 
-func lifecycleCall(t *testing.T, e *engine.Engine, kind sessionclose.Kind, id, key string) (engine.RunActionResult, error) {
+func lifecycleCall(t *testing.T, e *engine.Engine, kind engine.CloseKind, id, key string) (engine.RunActionResult, error) {
 	t.Helper()
 	switch kind {
-	case sessionclose.Recover:
+	case engine.RecoverRunKind:
 		return e.RecoverRun(t.Context(), "sub-1", id, key)
-	case sessionclose.Reconcile:
+	case engine.ReconcileRunKind:
 		return e.ReconcileRun(t.Context(), "sub-1", id, key)
 	default:
 		return e.Close(t.Context(), "sub-1", id, key, true, false)
@@ -24,13 +23,13 @@ func lifecycleCall(t *testing.T, e *engine.Engine, kind sessionclose.Kind, id, k
 }
 
 func TestV2PermanentLifecycleRejectionFencesNewKeysAcrossReopen(t *testing.T) {
-	for _, kind := range []sessionclose.Kind{sessionclose.Close, sessionclose.Recover, sessionclose.Reconcile} {
+	for _, kind := range []engine.CloseKind{engine.CloseRunKind, engine.RecoverRunKind, engine.ReconcileRunKind} {
 		t.Run(string(kind), func(t *testing.T) {
 			_, e, base, id, root := lifecycleFixture(t)
-			if kind == sessionclose.Recover {
+			if kind == engine.RecoverRunKind {
 				base.aggregate.RequiredAction = pb.RequiredClientAction_REQUIRED_CLIENT_ACTION_RECOVER_RUN
 			}
-			if kind == sessionclose.Reconcile {
+			if kind == engine.ReconcileRunKind {
 				base.aggregate.RequiredAction = pb.RequiredClientAction_REQUIRED_CLIENT_ACTION_RECONCILE_RUN
 			}
 			p := &rejectedLifecyclePort{lifecyclePort: base, action: pb.RequiredClientAction_REQUIRED_CLIENT_ACTION_FIX_REQUEST}
@@ -78,8 +77,8 @@ func TestV2PermanentLifecycleRejectionFencesNewKeysAcrossReopen(t *testing.T) {
 
 type staleLifecycleRead struct{ storage.EngineRepository }
 
-func (staleLifecycleRead) LatestClose(context.Context, string, string) (sessionclose.Attempt, bool, error) {
-	return sessionclose.Attempt{}, false, nil
+func (staleLifecycleRead) LatestClose(context.Context, string, string) (engine.CloseAttempt, bool, error) {
+	return engine.CloseAttempt{}, false, nil
 }
 
 func TestV2LifecycleRepairFenceIsAtomicWithAttemptAdmission(t *testing.T) {

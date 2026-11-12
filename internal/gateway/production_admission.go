@@ -8,7 +8,6 @@ import (
 	pb "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v2"
 	"github.com/rootkernel/gul/contract/port"
 	"github.com/rootkernel/gul/internal/provider"
-	"github.com/rootkernel/gul/internal/recovery"
 )
 
 var ErrReleaseIdentityMissing = errors.Join(ErrIdentity, errors.New("matching published public-v2 release identity unavailable"))
@@ -25,7 +24,7 @@ func productionAdmissionV2(caps *pb.GetCapabilitiesResponse, release contract.Re
 		return err
 	}
 	if caps.DolgoraeVersion != release.Version || caps.ContractManifestSha256 != release.ContractManifestSHA256 {
-		return recovery.ErrIncompatible
+		return provider.ErrIncompatible
 	}
 	p, c, f, b := caps.GetProtocol(), caps.GetControllerCarrier(), caps.GetFeatures(), caps.GetBounds()
 	if p.GetRpcProtocolVersion() != 2 || p.GetMinimumClientProtocolVersion() == 0 || p.GetMinimumClientProtocolVersion() > 2 || p.GetMaximumClientProtocolVersion() < 2 ||
@@ -51,7 +50,7 @@ func productionAdmissionV2(caps *pb.GetCapabilitiesResponse, release contract.Re
 		caps.GetArtifacts().GetMaximumArtifactSize() == 0 || caps.GetArtifacts().GetMaximumChunkSize() == 0 ||
 		!caps.GetArtifacts().GetDigestVerificationRequired() || !caps.GetArtifacts().GetExactByteLengthReported() ||
 		caps.GetInteractions().GetMaximumResponseBytes() == 0 || caps.GetInteractions().GetMaximumSafePayloadBytes() == 0 {
-		return recovery.ErrIncompatible
+		return provider.ErrIncompatible
 	}
 	return nil
 }

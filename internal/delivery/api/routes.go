@@ -6,23 +6,23 @@ import (
 	"net/http"
 
 	"connectrpc.com/connect"
-	gulv1 "github.com/rootkernel/gul/api/generated/go/gul/v1"
-	"github.com/rootkernel/gul/api/generated/go/gul/v1/gulv1connect"
+	gulv2 "github.com/rootkernel/gul/api/generated/go/gul/v2"
 	"github.com/rootkernel/gul/api/generated/go/gul/v2/gulv2connect"
 )
 
 // FeatureHandlers are completed components supplied by the host. Missing
 // services remain absent. Construction copies handlers and replaces every
 // resolver with the shared boundary; no injected browser identity survives.
+type fileHandlers struct {
+	*ReadHandler
+	*FileHandler
+}
+
+var _ gulv2connect.FileServiceHandler = (*fileHandlers)(nil)
+
 type FeatureHandlers struct {
-	Runtime     *RuntimeHandler
 	Workspace   *WorkspaceHandler
-	Direct      *DirectPresentationHandler
-	Artifact    *ArtifactHandler
-	Interaction *InteractionHandler
-	Writer      *WriterHandler
 	Files       *FileHandler
-	Events      *ClientEventHandler
 	Diagnostics *DiagnosticsHandler
 	Reads       *ReadHandler
 	Settings    *SettingsHandler
@@ -34,9 +34,7 @@ func NewAuthenticatedRoutes(boundary *BrowserBoundary, features FeatureHandlers)
 		return nil, errors.New("authentication boundary unavailable")
 	}
 	mux := http.NewServeMux()
-	path, handler := gulv1connect.NewAuthServiceHandler(&AuthHandler{Boundary: boundary}, connect.WithReadMaxBytes(4096))
-	mux.Handle(path, handler)
-	path, handler = gulv2connect.NewAuthServiceHandler(&AuthHandler{Boundary: boundary}, connect.WithReadMaxBytes(4096))
+	path, handler := gulv2connect.NewAuthServiceHandler(&AuthHandler{Boundary: boundary}, connect.WithReadMaxBytes(4096))
 	mux.Handle(path, handler)
 	budget := connect.WithInterceptors(productBudget{boundary: boundary})
 	opts := []connect.HandlerOption{connect.WithReadMaxBytes(256 * 1024), budget}
@@ -59,22 +57,13 @@ func NewAuthenticatedRoutes(boundary *BrowserBoundary, features FeatureHandlers)
 		h := *features.Reads
 		h.Principal = boundary.Principal
 		h.Boundary = boundary
-		path, handler = gulv2connect.NewSessionServiceHandler(&h, connect.WithReadMaxBytes(6*gulv1.MaximumSubmitTextBytes+4096), budget)
-		mux.Handle(path, handler)
-		// 4 MiB JPEG plus base64 expansion and a bounded JSON envelope.
-		path, handler = gulv2connect.NewFileServiceHandler(&h, connect.WithReadMaxBytes(6*1024*1024), budget)
+		path, handler = gulv2connect.NewSessionServiceHandler(&h, connect.WithReadMaxBytes(6*gulv2.MaximumSubmitTextBytes+4096), budget)
 		mux.Handle(path, handler)
 		path, handler = gulv2connect.NewOperatorServiceHandler(&h, connect.WithReadMaxBytes(6*65536+4096), budget)
 		mux.Handle(path, handler)
 		path, handler = gulv2connect.NewConversationServiceHandler(&h, opts...)
 		mux.Handle(path, handler)
 		path, handler = gulv2connect.NewEventsServiceHandler(&h, opts...)
-		mux.Handle(path, handler)
-	}
-	if features.Runtime != nil {
-		h := *features.Runtime
-		h.Principal = boundary.Principal
-		path, handler = gulv1connect.NewRuntimeServiceHandler(&h, opts...)
 		mux.Handle(path, handler)
 	}
 	if features.Workspace != nil {
@@ -87,50 +76,34 @@ func NewAuthenticatedRoutes(boundary *BrowserBoundary, features FeatureHandlers)
 		}
 		path, handler = gulv2connect.NewWorkspaceServiceHandler(&WorkspaceV2Handler{Local: &h, Settings: setup}, opts...)
 		mux.Handle(path, handler)
-		path, handler = gulv1connect.NewWorkspacePresentationServiceHandler(&h, opts...)
-		mux.Handle(path, handler)
 	}
-	if features.Direct != nil {
-		h := *features.Direct
-		h.Principal = boundary.Principal
-		// Each UTF-8 text byte can require six JSON bytes (\u00XX); allow a 4 KiB envelope.
-		path, handler = gulv1connect.NewDirectSessionServiceHandler(&h, connect.WithReadMaxBytes(6*gulv1.MaximumSubmitTextBytes+4096), budget)
-		mux.Handle(path, handler)
-	}
-	if features.Artifact != nil {
-		h := *features.Artifact
-		h.Principal = boundary.Principal
-		path, handler = gulv1connect.NewArtifactPresentationServiceHandler(&h, opts...)
-		mux.Handle(path, handler)
-	}
-	if features.Interaction != nil {
-		h := *features.Interaction
-		h.Principal = boundary.Principal
-		path, handler = gulv1connect.NewInteractionPresentationServiceHandler(&h, opts...)
-		mux.Handle(path, handler)
-	}
-	if features.Writer != nil {
-		h := *features.Writer
-		h.Principal = boundary.Principal
-		path, handler = gulv1connect.NewWriterActionServiceHandler(&h, opts...)
-		mux.Handle(path, handler)
-	}
-	if features.Files != nil {
-		h := *features.Files
-		h.Principal = boundary.Principal
-		path, handler = gulv1connect.NewFileServiceHandler(&h, opts...)
-		mux.Handle(path, handler)
-	}
-	if features.Events != nil {
-		h := *features.Events
-		h.Principal = boundary.Principal
-		path, handler = gulv1connect.NewClientEventServiceHandler(&h, opts...)
+	if features.Reads != nil || features.Files != nil {
+		reads := &ReadHandler{}
+		if features.Reads != nil {
+			h := *features.Reads
+			h.Principal, h.Boundary = boundary.Principal, boundary
+			reads = &h
+		}
+		local := &FileHandler{}
+		if features.Files != nil {
+			h := *features.Files
+			h.Principal = boundary.Principal
+			local = &h
+		}
+		// One v2 file namespace combines contained reads and bounded attachments.
+		path, handler = gulv2connect.NewFileServiceHandler(&fileHandlers{ReadHandler: reads, FileHandler: local}, connect.WithConditionalHandlerOptions(func(spec connect.Spec) []connect.HandlerOption {
+			limit := 256 * 1024
+			if spec.Procedure == gulv2connect.FileServiceStageAttachmentProcedure {
+				limit = 6 * 1024 * 1024
+			}
+			return []connect.HandlerOption{connect.WithReadMaxBytes(limit)}
+		}), budget)
 		mux.Handle(path, handler)
 	}
 	if features.Diagnostics != nil {
 		h := *features.Diagnostics
 		h.Principal = boundary.Principal
-		path, handler = gulv1connect.NewDiagnosticsServiceHandler(&h, opts...)
+		path, handler = gulv2connect.NewDiagnosticsServiceHandler(&h, opts...)
 		mux.Handle(path, handler)
 	}
 	return boundary.Protect(mux), nil

@@ -29,6 +29,10 @@ func removePushFixtureSchema(t *testing.T, s *Store) {
 func pushFixture(t *testing.T) (*Store, string, *auth.Sessions, auth.Credentials, push.Subscription) {
 	t.Helper()
 	s, file := openTestStore(t)
+	return seedPushFixture(t, s, file)
+}
+func seedPushFixture(t *testing.T, s *Store, file string) (*Store, string, *auth.Sessions, auth.Credentials, push.Subscription) {
+	t.Helper()
 	observationBinding(t, s)
 	if subject := provisionPassword(t, s, []byte("push fixture password only")); subject != "owner" {
 		t.Fatal(subject)
@@ -57,7 +61,8 @@ func pushBatch(head string, signals ...push.Signal) engine.Batch {
 	return engine.Batch{BindingID: "controller", Snapshot: provider.Snapshot{At: time.Now().UTC(), Head: head, Revision: 1, Lifecycle: "active"}, Health: "READY", EventCursor: head, PushSignals: signals}
 }
 func TestPushMigrationFrom18PreservesAuthorityAndVAPIDAcrossReopen(t *testing.T) {
-	s, file, _, credential, _ := pushFixture(t)
+	historical, file := historicalStore(t, 19)
+	s, file, _, credential, _ := seedPushFixture(t, historical, file)
 	ctx := t.Context()
 	before, err := s.Engine().Binding(ctx, "owner", "session")
 	if err != nil {
@@ -181,7 +186,7 @@ func TestPushRollbackBindingAndPrivateSourceCanary(t *testing.T) {
 		t.Fatal(err)
 	}
 	signal := push.Signal{Source: "interaction", ID: "private-answer-command-path-canary", Kind: "approval"}
-	if _, err := s.writer.ExecContext(ctx, "CREATE TRIGGER push_fault BEFORE INSERT ON client_event_journal BEGIN SELECT RAISE(ABORT,'fixture failure'); END"); err != nil {
+	if _, err := s.writer.ExecContext(ctx, "CREATE TRIGGER push_fault BEFORE INSERT ON engine_snapshots BEGIN SELECT RAISE(ABORT,'fixture failure'); END"); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Engine().Commit(ctx, "owner", "session", pushBatch("11", signal)); err == nil {

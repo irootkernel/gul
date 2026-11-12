@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rootkernel/gul/internal/observation"
+	session "github.com/rootkernel/gul/internal/controller/model"
 	"github.com/rootkernel/gul/internal/provider"
-	"github.com/rootkernel/gul/internal/session"
+	"github.com/rootkernel/gul/internal/provider/observation"
 )
 
 type failedHistory struct {

@@ -23,7 +23,7 @@ import (
 	pb "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v1"
 	publicv2 "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v2"
 	"github.com/rootkernel/gul/contract/port"
-	"github.com/rootkernel/gul/internal/session"
+	session "github.com/rootkernel/gul/internal/controller/model"
 	"github.com/rootkernel/gul/internal/storage"
 	"golang.org/x/sys/unix"
 )

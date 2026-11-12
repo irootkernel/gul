@@ -12,9 +12,8 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-	gulv1 "github.com/rootkernel/gul/api/generated/go/gul/v1"
-	"github.com/rootkernel/gul/api/generated/go/gul/v1/gulv1connect"
-	"github.com/rootkernel/gul/internal/composition"
+	gulv2 "github.com/rootkernel/gul/api/generated/go/gul/v2"
+	gulv2connect "github.com/rootkernel/gul/api/generated/go/gul/v2/gulv2connect"
 	gulconfig "github.com/rootkernel/gul/internal/config"
 	"github.com/rootkernel/gul/internal/controller"
 	"github.com/rootkernel/gul/internal/delivery/api"
@@ -34,7 +33,7 @@ type Fixture struct {
 	Host        *host.Host
 	Provider    *Provider
 	Push        *PushCapture
-	Runtime     *composition.Runtime
+	Runtime     *host.Runtime
 	Store       *storage.Store
 	HTTP        *http.Client
 	transport   *http.Transport
@@ -89,7 +88,7 @@ func (f *Fixture) Start(ctx context.Context) error {
 		if err != nil {
 			return host.Assembly{}, err
 		}
-		runtime, err := composition.NewQualifiedV2(store, composition.Config{
+		runtime, err := host.NewRuntimeV2(store, host.RuntimeConfig{
 			V2Port: f.Provider, Carriers: carriers, Roots: []string{f.Workspace}, Policies: []string{"fixture"},
 			V2WriteRoot: filepath.Join(f.Data, "v2-writes"), InputRoot: filepath.Join(f.Data, "input-images"), Provisioning: provisioning,
 		}, caps)
@@ -128,11 +127,11 @@ func (f *Fixture) Initialize(ctx context.Context) (workspace.Attachment, error) 
 		if err != nil {
 			return workspace.Attachment{}, err
 		}
-		request := connect.NewRequest(&gulv1.FirstRunSetupRequest{Password: []byte(Password)})
+		request := connect.NewRequest(&gulv2.FirstRunSetupRequest{Password: []byte(Password)})
 		request.Header().Set("Origin", attachment.Origin)
 		request.Header().Set(api.BrowserHeader, "1")
 		request.Header().Set(api.SetupHeader, attachment.SetupCredential)
-		if _, err = gulv1connect.NewAuthServiceClient(f.HTTP, attachment.Origin).FirstRunSetup(ctx, request); err != nil {
+		if _, err = gulv2connect.NewAuthServiceClient(f.HTTP, attachment.Origin).FirstRunSetup(ctx, request); err != nil {
 			return workspace.Attachment{}, err
 		}
 	}

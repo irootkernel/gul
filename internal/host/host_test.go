@@ -19,8 +19,8 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-	gulv1 "github.com/rootkernel/gul/api/generated/go/gul/v1"
-	"github.com/rootkernel/gul/api/generated/go/gul/v1/gulv1connect"
+	gulv2 "github.com/rootkernel/gul/api/generated/go/gul/v2"
+	gulv2connect "github.com/rootkernel/gul/api/generated/go/gul/v2/gulv2connect"
 	"github.com/rootkernel/gul/internal/app"
 	"github.com/rootkernel/gul/internal/auth"
 	"github.com/rootkernel/gul/internal/delivery/api"
@@ -94,23 +94,23 @@ func TestSingletonAndVerifiedNativeAttach(t *testing.T) {
 			t.Fatalf("forged bootstrap %d", response.StatusCode)
 		}
 	}
-	rpc := gulv1connect.NewAuthServiceClient(client(t, h), h.Origin())
+	rpc := gulv2connect.NewAuthServiceClient(client(t, h), h.Origin())
 	password := []byte("abcdefghijklmnop")
-	setup := connect.NewRequest(&gulv1.FirstRunSetupRequest{Password: password})
+	setup := connect.NewRequest(&gulv2.FirstRunSetupRequest{Password: password})
 	setup.Header().Set("Origin", h.Origin())
 	setup.Header().Set(api.BrowserHeader, "1")
 	setup.Header().Set(api.SetupHeader, a.SetupCredential)
 	if _, e := rpc.FirstRunSetup(t.Context(), setup); e != nil {
 		t.Fatal(e)
 	}
-	login := connect.NewRequest(&gulv1.LoginRequest{Password: password})
+	login := connect.NewRequest(&gulv2.LoginRequest{Password: password})
 	login.Header().Set("Origin", h.Origin())
 	login.Header().Set(api.BrowserHeader, "1")
 	response, e := rpc.Login(t.Context(), login)
 	if e != nil || !response.Msg.Session.Authenticated {
 		t.Fatalf("actual hosted login %v", e)
 	}
-	state := connect.NewRequest(&gulv1.GetSessionRequest{})
+	state := connect.NewRequest(&gulv2.AuthServiceGetSessionRequest{})
 	state.Header().Set("Origin", h.Origin())
 	state.Header().Set(api.BrowserHeader, "1")
 	cookie := response.Header().Get("Set-Cookie")
@@ -229,15 +229,15 @@ func TestStopFailureRetainsOwnershipAndRestartReusesDurableState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rpc := gulv1connect.NewAuthServiceClient(client(t, h), h.Origin())
-	setup := connect.NewRequest(&gulv1.FirstRunSetupRequest{Password: []byte("persistent host password")})
+	rpc := gulv2connect.NewAuthServiceClient(client(t, h), h.Origin())
+	setup := connect.NewRequest(&gulv2.FirstRunSetupRequest{Password: []byte("persistent host password")})
 	setup.Header().Set("Origin", h.Origin())
 	setup.Header().Set(api.BrowserHeader, "1")
 	setup.Header().Set(api.SetupHeader, view.SetupCredential)
 	if _, err := rpc.FirstRunSetup(t.Context(), setup); err != nil {
 		t.Fatal(err)
 	}
-	login := connect.NewRequest(&gulv1.LoginRequest{Password: []byte("persistent host password")})
+	login := connect.NewRequest(&gulv2.LoginRequest{Password: []byte("persistent host password")})
 	login.Header().Set("Origin", h.Origin())
 	login.Header().Set(api.BrowserHeader, "1")
 	session, err := rpc.Login(t.Context(), login)
@@ -265,11 +265,11 @@ func TestStopFailureRetainsOwnershipAndRestartReusesDurableState(t *testing.T) {
 	if string(next.CertificateDER()) != string(certificateBefore) {
 		t.Fatal("restart changed certificate")
 	}
-	state := connect.NewRequest(&gulv1.GetSessionRequest{})
+	state := connect.NewRequest(&gulv2.AuthServiceGetSessionRequest{})
 	state.Header().Set("Origin", next.Origin())
 	state.Header().Set(api.BrowserHeader, "1")
 	state.Header().Set("Cookie", cookie)
-	nextRPC := gulv1connect.NewAuthServiceClient(client(t, next), next.Origin())
+	nextRPC := gulv2connect.NewAuthServiceClient(client(t, next), next.Origin())
 	if persisted, err := nextRPC.GetSession(t.Context(), state); err != nil || !persisted.Msg.Session.Authenticated {
 		t.Fatalf("host restart lost durable account/session: %v", err)
 	}
@@ -295,11 +295,11 @@ func TestVerifiedHealthProbeDoesNotRotateNativeGrant(t *testing.T) {
 			t.Fatalf("health mint %v", e)
 		}
 	}
-	request := connect.NewRequest(&gulv1.FirstRunSetupRequest{Password: []byte("verify health password")})
+	request := connect.NewRequest(&gulv2.FirstRunSetupRequest{Password: []byte("verify health password")})
 	request.Header().Set("Origin", h.Origin())
 	request.Header().Set(api.BrowserHeader, "1")
 	request.Header().Set(api.SetupHeader, a.SetupCredential)
-	rpc := gulv1connect.NewAuthServiceClient(client(t, h), h.Origin())
+	rpc := gulv2connect.NewAuthServiceClient(client(t, h), h.Origin())
 	if _, e := rpc.FirstRunSetup(t.Context(), request); e != nil {
 		t.Fatalf("health revoked native grant: %v", e)
 	}
@@ -307,7 +307,7 @@ func TestVerifiedHealthProbeDoesNotRotateNativeGrant(t *testing.T) {
 
 func TestStartPreservesAndRejectsInvalidPersistedCertificate(t *testing.T) {
 	for _, damaged := range []bool{false, true} {
-		t.Run(map[bool]string{false: "expired", true: "damaged"}[damaged], func(t *testing.T) {
+		t.Run(map[bool]string{false: "future-valid", true: "damaged"}[damaged], func(t *testing.T) {
 			c := config(t)
 			if err := privateDirectory(c.DataDirectory); err != nil {
 				t.Fatal(err)
@@ -321,8 +321,8 @@ func TestStartPreservesAndRejectsInvalidPersistedCertificate(t *testing.T) {
 				data = []byte("truncated certificate")
 			} else {
 				leaf := *pair.Leaf
-				leaf.NotBefore = time.Now().Add(-2 * time.Hour)
-				leaf.NotAfter = time.Now().Add(-time.Hour)
+				leaf.NotBefore = time.Now().Add(time.Hour)
+				leaf.NotAfter = time.Now().Add(2 * time.Hour)
 				key := pair.PrivateKey.(*ecdsa.PrivateKey)
 				der, err := x509.CreateCertificate(rand.Reader, &leaf, &leaf, &key.PublicKey, key)
 				if err != nil {

@@ -16,7 +16,6 @@ import (
 	pb "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v2"
 	rpc "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v2/dolgoraev2connect"
 	"github.com/rootkernel/gul/internal/provider"
-	"github.com/rootkernel/gul/internal/recovery"
 )
 
 func assertV2Deadline(t *testing.T, ctx context.Context, want time.Duration) {
@@ -254,12 +253,12 @@ func TestV2ProductionTransportNegotiationContextCarrierAndNoReplay(t *testing.T)
 
 	g := New(Config{})
 	runtime.omitObservation.Store(true)
-	if err = g.AttachSocketV2(t.Context(), socket); !errors.Is(err, recovery.ErrIncompatible) || g.NegotiatedCapabilitiesV2() != nil {
+	if err = g.AttachSocketV2(t.Context(), socket); !errors.Is(err, provider.ErrIncompatible) || g.NegotiatedCapabilitiesV2() != nil {
 		t.Fatal("missing required observation methods admitted", err)
 	}
 	runtime.omitObservation.Store(false)
 	runtime.bad.Store(true)
-	if err = g.AttachSocketV2(t.Context(), socket); !errors.Is(err, recovery.ErrIncompatible) {
+	if err = g.AttachSocketV2(t.Context(), socket); !errors.Is(err, provider.ErrIncompatible) {
 		t.Fatal("bad v2 negotiation admitted", err)
 	}
 	runtime.bad.Store(false)
@@ -298,7 +297,7 @@ func TestV2ProductionTransportNegotiationContextCarrierAndNoReplay(t *testing.T)
 	for _, id := range []string{"normal", "changed-server", "missing-context"} {
 		q := &pb.GetRunRequest{Run: &pb.RunRef{RunId: id}}
 		_, err := g.V2().GetRun(t.Context(), q)
-		if id == "normal" && err != nil || id != "normal" && !errors.Is(err, recovery.ErrIncompatible) {
+		if id == "normal" && err != nil || id != "normal" && !errors.Is(err, provider.ErrIncompatible) {
 			t.Fatal("response identity check incorrect", id, err)
 		}
 		if q.Context != nil {
@@ -370,7 +369,7 @@ func TestV2ProductionTransportNegotiationContextCarrierAndNoReplay(t *testing.T)
 		InteractionId:  "ix-1",
 		IdempotencyKey: "k-1",
 		Answer:         &pb.InteractionAnswer{ProtectedInput: &pb.ProtectedInputRef{AbsoluteFilePath: "/tmp/forbidden"}},
-	}); !errors.Is(err, recovery.ErrIncompatible) || interaction.resolves.Load() != 0 {
+	}); !errors.Is(err, provider.ErrIncompatible) || interaction.resolves.Load() != 0 {
 		t.Fatal("ProtectedInputRef was not rejected before transport", err)
 	}
 	if _, err := g.V2().ResolveInteraction(t.Context(), &pb.ResolveInteractionRequest{
@@ -398,7 +397,7 @@ func TestV2ProductionTransportNegotiationContextCarrierAndNoReplay(t *testing.T)
 		resp, err := g.V2().GetWorkspaceWriterStatus(t.Context(), &pb.GetWorkspaceWriterStatusRequest{
 			Workspace: &pb.WorkspaceRef{AbsolutePath: root, ExpectedWorkspaceId: wsID},
 		})
-		if ((wsID == "normal" || wsID == "ownerless") && err != nil) || (wsID != "normal" && wsID != "ownerless" && !errors.Is(err, recovery.ErrIncompatible)) {
+		if ((wsID == "normal" || wsID == "ownerless") && err != nil) || (wsID != "normal" && wsID != "ownerless" && !errors.Is(err, provider.ErrIncompatible)) {
 			t.Fatal("GetWorkspaceWriterStatus response context validation failed", wsID, err)
 		}
 		if wsID == "normal" || wsID == "ownerless" {

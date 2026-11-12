@@ -1,4 +1,4 @@
-//go:build native_gate_b && !release && darwin
+//go:build native_gate_b && !release && darwin && performance
 
 package storage
 
@@ -15,9 +15,9 @@ import (
 	"testing"
 	"time"
 
+	bindingmodel "github.com/rootkernel/gul/internal/controller/model"
 	"github.com/rootkernel/gul/internal/engine"
 	"github.com/rootkernel/gul/internal/provider"
-	"github.com/rootkernel/gul/internal/session"
 )
 
 func snapshotNonSyntheticDatabaseState(t *testing.T, ctx context.Context, db *sql.DB) string {
@@ -34,8 +34,6 @@ func snapshotNonSyntheticDatabaseState(t *testing.T, ctx context.Context, db *sq
 		{"creation_attempt_details", "SELECT subject_id,client_attempt_id,workspace_id,session_id,had_unknown,substate,updated_at FROM creation_attempt_details ORDER BY subject_id,client_attempt_id"},
 		{"submit_attempts", "SELECT attempt_id,subject_id,session_id,state,created_at FROM submit_attempts ORDER BY attempt_id"},
 		{"submit_attempt_details", "SELECT subject_id,session_id,attempt_id,client_attempt_id,had_unknown,substate,updated_at FROM submit_attempt_details ORDER BY subject_id,session_id,attempt_id"},
-		{"runtime_projection_cache", "SELECT subject_id,session_id,aggregate_kind,projection_stamp,freshness,invalidation_floor FROM runtime_projection_cache ORDER BY subject_id,session_id,aggregate_kind"},
-		{"observation_refreshes", "SELECT subject_id,session_id,refresh_mask FROM observation_refreshes ORDER BY subject_id,session_id"},
 		{"direct_session_presentations_active", "SELECT subject_id,session_id,workspace_id,display_name,hidden FROM direct_session_presentations WHERE session_id NOT LIKE 'm2-synthetic-closed-%' ORDER BY subject_id,session_id"},
 		{"primary_session_bindings_active", "SELECT subject_id,session_id,workspace_id,run_id,controller_binding_id,provider_session_id,configuration_json,COALESCE(observed_at,'') FROM primary_session_bindings WHERE session_id NOT LIKE 'm2-synthetic-closed-%' ORDER BY subject_id,session_id"},
 		{"engine_snapshots_active", "SELECT subject_id,session_id,lifecycle,health,revision,timeline_cursor,event_cursor,pending_approvals,active,COALESCE(closed_at,''),observed_at FROM engine_snapshots WHERE session_id NOT LIKE 'm2-synthetic-closed-%' ORDER BY subject_id,session_id"},
@@ -205,9 +203,6 @@ func TestNativeM2ActorReadsCoexistWith500SyntheticClosedRowsWithoutHistoryScan(t
 		fmt.Sprintf(`INSERT INTO creation_attempt_details (subject_id,client_attempt_id,workspace_id,provider_workspace_id,session_id,session_name,requested_mode,idempotency_key,credential_id,controller_id,controller_generation,principal_ref,replay_relpath,replay_sha256,had_unknown,substate,updated_at) VALUES (%q,'ca-client-1','ws','provider-workspace','creating-sess-1','Creating','can_edit','idem-create-1','cred-1','ctrl-1',1,'principal-1','replay/create-1',%q,0,'none',%q)`, binding.SubjectID, sha, ts),
 		fmt.Sprintf(`INSERT INTO submit_attempts (attempt_id,subject_id,session_id,idempotency_key,request_digest,head_before,revision_before,state,created_at) VALUES ('sub-attempt-1',%q,%q,'idem-sub-1',%q,'1','7','pending',%q)`, binding.SubjectID, binding.SessionID, sha, ts),
 		fmt.Sprintf(`INSERT INTO submit_attempt_details (subject_id,session_id,attempt_id,client_attempt_id,consumed_draft_revision,provider_workspace_id,run_id,had_unknown,substate,write_intent,expected_state_revision,head_before,idempotency_key,credential_id,controller_id,controller_generation,principal_ref,replay_relpath,replay_sha256,updated_at) VALUES (%q,%q,'sub-attempt-1','sub-client-1',1,'provider-workspace',%q,0,'none','write',7,'1','idem-sub-1','cred-1','ctrl-1',1,'principal-1','replay/sub-1',%q,%q)`, binding.SubjectID, binding.SessionID, binding.RunID, sha, ts),
-		fmt.Sprintf(`INSERT INTO runtime_projection_cache (subject_id,session_id,aggregate_kind,projection_stamp,freshness,invalidation_floor) VALUES (%q,%q,'run','{"head":"1"}','fresh','{"head":"0"}')`, binding.SubjectID, binding.SessionID),
-		fmt.Sprintf(`DELETE FROM observation_refreshes WHERE subject_id=%q`, binding.SubjectID),
-		fmt.Sprintf(`INSERT INTO observation_refreshes (subject_id,session_id,refresh_mask) VALUES (%q,%q,1)`, binding.SubjectID, binding.SessionID),
 	} {
 		if _, err := tx.ExecContext(ctx, stmt); err != nil {
 			_ = tx.Rollback()
@@ -275,7 +270,7 @@ func TestNativeM2ActorReadsCoexistWith500SyntheticClosedRowsWithoutHistoryScan(t
 			if b.ProviderSessionID == "provider-session" || !strings.HasPrefix(b.ProviderSessionID, "m2-synthetic-closed-provider-session-") {
 				t.Fatalf("synthetic binding %s cloned real provider_session_id: %+v", b.ID, b)
 			}
-			if b.RunID != b.ID || !reflect.DeepEqual(b.Configuration, session.Configuration{}) {
+			if b.RunID != b.ID || !reflect.DeepEqual(b.Configuration, bindingmodel.Configuration{}) {
 				t.Fatalf("synthetic binding %s unexpected RunID or non-empty Configuration: %+v", b.ID, b)
 			}
 		}

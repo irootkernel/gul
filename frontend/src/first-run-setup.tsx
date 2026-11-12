@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState, type FormEvent} from "react";
 import {useImeSubmitGuard} from "./ime-submit";
-import {minimumPasswordCharacters, maximumPasswordBytes} from "../../api/generated/ts/gul/v1/bounds";
+import {minimumPasswordCharacters, maximumPasswordBytes} from "../../api/generated/ts/gul/v2/bounds";
 
 export const minPasswordCharacters = minimumPasswordCharacters;
 export const maxPasswordBytes = maximumPasswordBytes;

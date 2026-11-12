@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/base64"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,36 +12,29 @@ import (
 	"testing"
 	"time"
 
-	publicv1 "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v1"
-	"github.com/rootkernel/gul/test/acceptance/fixture"
+	fixture "github.com/rootkernel/gul/test/acceptance/v2fixture"
 )
 
 // The probe uses the checked application's DOM, without an HTTP test endpoint
 // or a Wails API bridge. Its result leaves the child through test-only stdout.
-const nativeAcceptanceScript = `(() => {
+var nativeAcceptanceScript = fmt.Sprintf(`(() => {
  const text = document.body?.innerText || '';
  const button = name => [...document.querySelectorAll('button')].find(b => b.textContent === name);
  const password = document.querySelector('input[type=password]');
  if (password) {
   if (!window.__acceptanceLogin) {
    window.__acceptanceLogin = true;
-   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(password, 'assembled fixture password 2026');
+   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(password, %q);
    password.dispatchEvent(new Event('input', {bubbles:true}));
-   setTimeout(() => button('Sign in')?.click(), 100);
+   setTimeout(() => button('Gul에 로그인')?.click(), 100);
   }
   return 'waiting';
  }
- if (!document.querySelector('main[aria-label="Gul operator"]')) return 'waiting';
- if (!window.__acceptanceSession) { const session = button('Session'); if (session) {window.__acceptanceSession=true;session.click();} return 'waiting'; }
- if (!window.__acceptanceHistory) { const history = button('Prompt History'); if (history) {window.__acceptanceHistory=true;history.click();} return 'waiting'; }
- if (!window.__acceptanceOriginal) { const original = document.querySelector('button[aria-label="View full original prompt 1"]'); if (original) {window.__acceptanceOriginal=true;original.click();} return 'waiting'; }
- const original = document.querySelector('[aria-label="Full original prompt"] pre');
- if (original?.textContent !== 'Native original\r\n한글') return 'waiting';
  if (!window.__acceptanceFile) { const file = button('README.md'); if (file) {window.__acceptanceFile=true;file.click();} return 'waiting'; }
  if (!text.includes('Safe native file original.')) return 'waiting';
- if (text.includes('secret.txt') || localStorage.length) return 'unsafe';
+ if (text.includes('secret.txt') || localStorage.length || sessionStorage.length) return 'unsafe';
  return 'passed';
-})()`
+})()`, fixture.Password)
 
 func TestNativeAssembledCheckedApplication(t *testing.T) {
 	if os.Getenv("GUL_RUN_NATIVE_WAILS_TEST") != "1" {
@@ -60,7 +54,7 @@ func TestNativeAssembledCheckedApplication(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(workspace, ".dolgorae", "secret.txt"), []byte("private"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	f, err := fixture.New(filepath.Join(root, "Gul"), workspace, 0)
+	f, err := fixture.New(filepath.Join(root, "Gul"), workspace, filepath.Join(root, "Provider"), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,18 +68,8 @@ func TestNativeAssembledCheckedApplication(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	if err = f.Initialize(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	snapshot, err := f.Provider.GetRun(t.Context(), &publicv1.GetRunRequest{Run: f.Run})
+	attachment, err := f.Initialize(t.Context())
 	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = f.Provider.SubmitTurn(t.Context(), &publicv1.SubmitTurnRequest{Run: f.Run, Controller: &publicv1.ControllerCarrierRef{AbsoluteFilePath: filepath.Join(f.Workspace, ".dolgorae", "controller.json"), ExpectedControllerId: "acceptance-controller", ExpectedControllerGeneration: 1}, ExpectedStateRevision: snapshot.Run.StateRevision, IdempotencyKey: "native-seed", Message: "Native original\r\n한글", WriteIntent: publicv1.WriteIntent_WRITE_INTENT_READ})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = f.Complete(); err != nil {
 		t.Fatal(err)
 	}
 	isolated := filepath.Join(root, "Native")
@@ -93,7 +77,7 @@ func TestNativeAssembledCheckedApplication(t *testing.T) {
 		t.Fatal(err)
 	}
 	cmd := exec.Command(os.Args[0])
-	cmd.Env = append(os.Environ(), nativeHelperMarker+"=1", "GUL_NATIVE_ASSEMBLED_PROBE=1", "GUL_NATIVE_TEST_URL="+f.Host.Origin(), "GUL_NATIVE_TEST_DER="+base64.StdEncoding.EncodeToString(f.Host.CertificateDER()), "GUL_NATIVE_TEST_CREDENTIAL=", "HOME="+isolated, "CFFIXED_USER_HOME="+isolated, "TMPDIR="+isolated)
+	cmd.Env = append(os.Environ(), nativeHelperMarker+"=1", "GUL_NATIVE_ASSEMBLED_PROBE=1", "GUL_NATIVE_TEST_URL="+f.Host.Origin()+"/w/"+attachment.ID+"/files", "GUL_NATIVE_TEST_DER="+base64.StdEncoding.EncodeToString(f.Host.CertificateDER()), "GUL_NATIVE_TEST_CREDENTIAL=", "HOME="+isolated, "CFFIXED_USER_HOME="+isolated, "TMPDIR="+isolated)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		t.Fatal(err)

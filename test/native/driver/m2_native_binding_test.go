@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rootkernel/gul/internal/session"
+	bindingmodel "github.com/rootkernel/gul/internal/controller/model"
 	"github.com/rootkernel/gul/internal/storage"
 	"github.com/rootkernel/gul/internal/workspace"
 )
@@ -44,7 +44,7 @@ func TestM2ResolvePersistedProviderRunID(t *testing.T) {
 		gulSessionID  = "gul-session-case3-distinct"
 		providerRunID = "01950000-0000-7000-8000-000000000333"
 	)
-	if _, err := store.Presentation().InsertBinding(ctx, session.Binding{
+	if _, err := store.Presentation().InsertBinding(ctx, bindingmodel.Binding{
 		SubjectID:           "owner",
 		ID:                  gulSessionID,
 		WorkspaceID:         "ws-1",

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/rootkernel/gul/internal/provider"
 	"net"
 	"net/http"
 	"os"
@@ -19,7 +20,6 @@ import (
 	"github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v1/dolgoraev1connect"
 	"github.com/rootkernel/gul/contract/port"
 	"github.com/rootkernel/gul/contract/scenario"
-	"github.com/rootkernel/gul/internal/recovery"
 )
 
 type testRuntime struct {
@@ -325,7 +325,7 @@ func TestResponseRejectsRequiredEnumAndDropsOptionalWireData(t *testing.T) {
 		t.Fatal("unknown optional bytes escaped")
 	}
 	caps.AccessPolicyTransition = 1000
-	if err := sanitizeResponse(caps.ProtoReflect()); !errors.Is(err, recovery.ErrIncompatible) {
+	if err := sanitizeResponse(caps.ProtoReflect()); !errors.Is(err, provider.ErrIncompatible) {
 		t.Fatal("unknown required enum", err)
 	}
 	c := &client{protocol: 1, server: "expected"}
@@ -368,7 +368,7 @@ func TestHandshakeDistinguishesTransientTransportFromSemanticIncompatibility(t *
 			runtime.capabilityError = connect.NewError(code, errors.New("fixture handshake failure"))
 			caps, err := negotiate(t.Context(), g.channel)
 			terminal := code == connect.CodeFailedPrecondition || code == connect.CodeUnimplemented
-			if caps != nil || err == nil || errors.Is(err, recovery.ErrIncompatible) != terminal {
+			if caps != nil || err == nil || errors.Is(err, provider.ErrIncompatible) != terminal {
 				t.Fatal(caps, err)
 			}
 		})
@@ -376,7 +376,7 @@ func TestHandshakeDistinguishesTransientTransportFromSemanticIncompatibility(t *
 	t.Run("invalid contract", func(t *testing.T) {
 		g, runtime, _ := transportFixture(t)
 		runtime.alterCapabilities = func(caps *publicv1.GetCapabilitiesResponse) { caps.DescriptorSha256 = "wrong" }
-		if caps, err := negotiate(t.Context(), g.channel); caps != nil || !errors.Is(err, recovery.ErrIncompatible) {
+		if caps, err := negotiate(t.Context(), g.channel); caps != nil || !errors.Is(err, provider.ErrIncompatible) {
 			t.Fatal(caps, err)
 		}
 	})

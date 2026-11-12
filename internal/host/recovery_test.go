@@ -11,8 +11,6 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-	gulv1 "github.com/rootkernel/gul/api/generated/go/gul/v1"
-	"github.com/rootkernel/gul/api/generated/go/gul/v1/gulv1connect"
 	gulv2 "github.com/rootkernel/gul/api/generated/go/gul/v2"
 	"github.com/rootkernel/gul/api/generated/go/gul/v2/gulv2connect"
 	publicv1 "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v1"
@@ -89,20 +87,20 @@ func TestRuntimeAndAuthenticatedRoutesRecoverAfterInitialAbsence(t *testing.T) {
 		t.Fatal("absent provider opened runtime")
 	}
 	httpClient := client(t, h)
-	authClient := gulv1connect.NewAuthServiceClient(httpClient, h.Origin())
+	authClient := gulv2connect.NewAuthServiceClient(httpClient, h.Origin())
 	attachment, err := Attach(t.Context(), c.DataDirectory)
 	if err != nil {
 		t.Fatal(err)
 	}
 	password := []byte("recovery fixture password")
-	setup := connect.NewRequest(&gulv1.FirstRunSetupRequest{Password: password})
+	setup := connect.NewRequest(&gulv2.FirstRunSetupRequest{Password: password})
 	setup.Header().Set("Origin", h.Origin())
 	setup.Header().Set(api.BrowserHeader, "1")
 	setup.Header().Set(api.SetupHeader, attachment.SetupCredential)
 	if _, err = authClient.FirstRunSetup(t.Context(), setup); err != nil {
 		t.Fatal(err)
 	}
-	login := connect.NewRequest(&gulv1.LoginRequest{Password: password})
+	login := connect.NewRequest(&gulv2.LoginRequest{Password: password})
 	login.Header().Set("Origin", h.Origin())
 	login.Header().Set(api.BrowserHeader, "1")
 	loggedIn, err := authClient.Login(t.Context(), login)
@@ -110,17 +108,18 @@ func TestRuntimeAndAuthenticatedRoutesRecoverAfterInitialAbsence(t *testing.T) {
 		t.Fatal(err)
 	}
 	cookie := strings.Split(loggedIn.Header().Get("Set-Cookie"), ";")[0]
-	request := func() *connect.Request[gulv1.ListRuntimeProfilesRequest] {
-		q := connect.NewRequest(&gulv1.ListRuntimeProfilesRequest{})
+	request := func() *connect.Request[gulv2.ListSessionsRequest] {
+		q := connect.NewRequest(&gulv2.ListSessionsRequest{})
 		q.Header().Set("Origin", h.Origin())
 		q.Header().Set(api.BrowserHeader, "1")
 		q.Header().Set("Cookie", cookie)
 		q.Header().Set(api.CSRFHeader, loggedIn.Msg.Session.CsrfToken)
 		return q
 	}
-	runtimeClient := gulv1connect.NewRuntimeServiceClient(httpClient, h.Origin())
-	if _, err := runtimeClient.ListRuntimeProfiles(t.Context(), request()); connect.CodeOf(err) != connect.CodeUnavailable {
-		t.Fatal("initial gate", err)
+	sessionClient := gulv2connect.NewSessionServiceClient(httpClient, h.Origin())
+	initialReads := lifetime.reads
+	if _, err := sessionClient.ListSessions(t.Context(), request()); err != nil {
+		t.Fatal("offline local session read unavailable", err)
 	}
 	source.mu.Lock()
 	source.available = true
@@ -132,7 +131,10 @@ func TestRuntimeAndAuthenticatedRoutesRecoverAfterInitialAbsence(t *testing.T) {
 	if lifetime.Ready(t.Context()) != nil {
 		t.Fatal("runtime stranded after accepted handshake")
 	}
-	if _, err := runtimeClient.ListRuntimeProfiles(t.Context(), request()); err != nil {
+	if lifetime.currentRuntime().Reads != initialReads {
+		t.Fatal("recovery replaced the offline engine")
+	}
+	if _, err := sessionClient.ListSessions(t.Context(), request()); err != nil {
 		t.Fatal("recovered route", err)
 	}
 	if roots := lifetime.currentRuntime().Workspaces.ListRegistrableRoots(); len(roots) != 0 {

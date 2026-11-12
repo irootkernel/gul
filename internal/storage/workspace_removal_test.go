@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/rootkernel/gul/internal/presentation"
+	"github.com/rootkernel/gul/internal/workspace"
 )
 
 func TestWorkspaceRemovalRetainsUnknownInteractionAfterClosedSnapshot(t *testing.T) {
@@ -22,7 +22,7 @@ func TestWorkspaceRemovalRetainsUnknownInteractionAfterClosedSnapshot(t *testing
 	if _, err := s.writer.ExecContext(ctx, `INSERT INTO engine_snapshots VALUES ('owner','session','closed','healthy','2','1','1',0,0,'2026-11-12T00:00:00Z','2026-11-12T00:00:00Z')`); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Presentation().RemoveWorkspace(ctx, "owner", "ws"); !errors.Is(err, presentation.ErrBusy) {
+	if err := s.Presentation().RemoveWorkspace(ctx, "owner", "ws"); !errors.Is(err, workspace.ErrMetadataBusy) {
 		t.Fatalf("removed workspace with unknown interaction: %v", err)
 	}
 	retained, err := s.Engine().GetInteractionAttempt(ctx, "owner", "session", a.AttemptID)
@@ -50,7 +50,7 @@ func TestWorkspaceRemovalPreservesClosedSessionSubmitAndControllerAttempts(t *te
 			if _, err := store.writer.ExecContext(t.Context(), `INSERT INTO engine_snapshots VALUES ('owner','session','closed','healthy','2','1','1',0,0,'2026-11-12T00:00:00Z','2026-11-12T00:00:00Z')`); err != nil {
 				t.Fatal(err)
 			}
-			if err := store.Presentation().RemoveWorkspace(t.Context(), "owner", "ws"); !errors.Is(err, presentation.ErrBusy) {
+			if err := store.Presentation().RemoveWorkspace(t.Context(), "owner", "ws"); !errors.Is(err, workspace.ErrMetadataBusy) {
 				t.Fatal("removed unresolved submit", state, err)
 			}
 			var key string
@@ -77,7 +77,7 @@ func TestWorkspaceRemovalPreservesClosedSessionSubmitAndControllerAttempts(t *te
 			if _, err := store.writer.ExecContext(t.Context(), `INSERT INTO engine_snapshots VALUES ('owner','session','closed','healthy','2','1','1',0,0,'2026-11-12T00:00:00Z','2026-11-12T00:00:00Z')`); err != nil {
 				t.Fatal(err)
 			}
-			if err := store.Presentation().RemoveWorkspace(t.Context(), "owner", "ws"); !errors.Is(err, presentation.ErrBusy) {
+			if err := store.Presentation().RemoveWorkspace(t.Context(), "owner", "ws"); !errors.Is(err, workspace.ErrMetadataBusy) {
 				t.Fatal("removed unresolved controller operation", state, err)
 			}
 			var count int

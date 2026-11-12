@@ -8,40 +8,39 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/rootkernel/gul/internal/action"
-	"github.com/rootkernel/gul/internal/interrupt"
-	"github.com/rootkernel/gul/internal/observation"
-	"github.com/rootkernel/gul/internal/operation"
+	engine "github.com/rootkernel/gul/internal/engine"
+	"github.com/rootkernel/gul/internal/provider"
+	typedobservation "github.com/rootkernel/gul/internal/provider/observation"
 )
 
 type InterruptAttemptRepository struct{ store *Store }
 
 func (s *Store) InterruptAttempts() InterruptAttemptRepository { return InterruptAttemptRepository{s} }
-func interruptID(b action.Bound, request string) string {
+func interruptID(b provider.Bound, request string) string {
 	h := sha256.Sum256([]byte(b.Binding.SubjectID + "\x00" + b.Binding.ID + "\x00" + request))
 	return "interrupt_" + hex.EncodeToString(h[:])
 }
-func interruptAttempt(a MutationAttempt, b action.Bound) (interrupt.Attempt, error) {
+func interruptAttempt(a MutationAttempt, b provider.Bound) (engine.InterruptAttempt, error) {
 	if a.Kind != "InterruptTurn" || a.SubjectID != b.Binding.SubjectID || a.TargetRef != b.Binding.RunID || a.InterruptTurnID == "" || a.InterruptRevisionBefore == 0 ||
 		a.InterruptHeadBefore == "" || a.ReplayAvailable || len(a.ControllerReferences) != 1 || a.ControllerReferences[0].BindingID != b.Binding.ControllerBindingID || a.ControllerReferences[0].ExpectedControllerID != b.Carrier.ControllerID {
-		return interrupt.Attempt{}, ErrMutationConflict
+		return engine.InterruptAttempt{}, ErrMutationConflict
 	}
-	return interrupt.Attempt{ID: a.OperationID, TurnID: a.InterruptTurnID, Head: a.InterruptHeadBefore, Revision: a.InterruptRevisionBefore, State: a.State, Outcome: a.OutcomeRef, DispatchFinished: a.InterruptDispatchFinished}, nil
+	return engine.InterruptAttempt{ID: a.OperationID, TurnID: a.InterruptTurnID, Head: a.InterruptHeadBefore, Revision: a.InterruptRevisionBefore, State: a.State, Outcome: a.OutcomeRef, DispatchFinished: a.InterruptDispatchFinished}, nil
 }
-func (r InterruptAttemptRepository) Find(ctx context.Context, b action.Bound, request string) (interrupt.Attempt, bool, error) {
+func (r InterruptAttemptRepository) Find(ctx context.Context, b provider.Bound, request string) (engine.InterruptAttempt, bool, error) {
 	a, err := r.store.Attempts().Mutation(ctx, interruptID(b, request))
-	if errors.Is(err, operation.ErrNotFound) {
-		return interrupt.Attempt{}, false, nil
+	if errors.Is(err, engine.ErrAttemptNotFound) {
+		return engine.InterruptAttempt{}, false, nil
 	}
 	if err != nil {
-		return interrupt.Attempt{}, false, err
+		return engine.InterruptAttempt{}, false, err
 	}
 	out, err := interruptAttempt(a, b)
 	return out, err == nil, err
 }
-func (r InterruptAttemptRepository) Begin(ctx context.Context, b action.Bound, request, turn string, stamp observation.Stamp) (interrupt.Attempt, bool, error) {
+func (r InterruptAttemptRepository) Begin(ctx context.Context, b provider.Bound, request, turn string, stamp typedobservation.Stamp) (engine.InterruptAttempt, bool, error) {
 	if b.Binding.SubjectID == "" || b.Binding.ID == "" || b.Binding.RunID == "" || b.Binding.ControllerBindingID == "" || b.Carrier.ControllerID == "" || request == "" || turn == "" || !stamp.Valid() {
-		return interrupt.Attempt{}, false, action.ErrInvalid
+		return engine.InterruptAttempt{}, false, engine.ErrInvalid
 	}
 	now := time.Now().UTC()
 	digest := sha256.Sum256([]byte(fmt.Sprintf("InterruptTurn\x00%s\x00%s\x00%s\x00%s\x00%d", b.Binding.SubjectID, b.Binding.RunID, turn, b.Carrier.ControllerID, stamp.Run)))
@@ -51,10 +50,10 @@ func (r InterruptAttemptRepository) Begin(ctx context.Context, b action.Bound, r
 		TargetRef: b.Binding.RunID, DeadlineAt: now.Add(15 * time.Second), ReconciliationRoute: "exact_turn_terminal",
 		InterruptTurnID: turn, InterruptRevisionBefore: stamp.Run, InterruptHeadBefore: string(stamp.Head)})
 	if errors.Is(err, ErrMutationConflict) {
-		return interrupt.Attempt{}, false, action.ErrOutcomeUnknown
+		return engine.InterruptAttempt{}, false, engine.ErrAttemptLocked
 	}
 	if err != nil {
-		return interrupt.Attempt{}, false, err
+		return engine.InterruptAttempt{}, false, err
 	}
 	out, err := interruptAttempt(a, b)
 	return out, dispatch, err
@@ -105,7 +104,7 @@ func (r InterruptAttemptRepository) Finish(ctx context.Context, id, outcome stri
 	_, err = conn.ExecContext(ctx, "COMMIT")
 	return err
 }
-func (r InterruptAttemptRepository) Pending(ctx context.Context, b action.Bound) ([]interrupt.Attempt, error) {
+func (r InterruptAttemptRepository) Pending(ctx context.Context, b provider.Bound) ([]engine.InterruptAttempt, error) {
 	rows, err := r.store.reader.QueryContext(ctx, `SELECT p.operation_id FROM provider_operation_attempts p
  JOIN mutation_attempt_details d ON d.operation_id=p.operation_id JOIN interrupt_attempt_details i ON i.operation_id=p.operation_id
  WHERE p.subject_id=? AND d.target_ref=? AND p.operation_kind='InterruptTurn' AND p.state='outcome_unknown' AND i.dispatch_finished=1 LIMIT 257`, b.Binding.SubjectID, b.Binding.RunID)
@@ -127,9 +126,9 @@ func (r InterruptAttemptRepository) Pending(ctx context.Context, b action.Bound)
 		return nil, err
 	}
 	if len(ids) > 256 {
-		return nil, action.ErrPersistence
+		return nil, engine.ErrAttemptPersistence
 	}
-	var out []interrupt.Attempt
+	var out []engine.InterruptAttempt
 	for _, id := range ids {
 		a, err := r.store.Attempts().Mutation(ctx, id)
 		if err != nil {
@@ -143,5 +142,3 @@ func (r InterruptAttemptRepository) Pending(ctx context.Context, b action.Bound)
 	}
 	return out, nil
 }
-
-var _ interrupt.Repository = InterruptAttemptRepository{}

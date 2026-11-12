@@ -10,14 +10,15 @@ import (
 	"time"
 
 	"github.com/rootkernel/gul/contract/port"
-	"github.com/rootkernel/gul/internal/action"
-	"github.com/rootkernel/gul/internal/session"
-	"github.com/rootkernel/gul/internal/sessionclose"
+	bindingmodel "github.com/rootkernel/gul/internal/controller/model"
+	engine "github.com/rootkernel/gul/internal/engine"
+	"github.com/rootkernel/gul/internal/provider"
 	"github.com/rootkernel/gul/internal/workspace"
 )
 
 func TestCloseBindingChecksPreservePersistenceAndCancellationErrors(t *testing.T) {
-	s, b := closeRefreshFixture(t)
+	s, _ := openTestStore(t)
+	b := closeBound(t, s)
 	defer s.Close()
 	conn, err := s.writer.Conn(t.Context())
 	if err != nil {
@@ -26,11 +27,10 @@ func TestCloseBindingChecksPreservePersistenceAndCancellationErrors(t *testing.T
 	defer conn.Close()
 	checks := []struct {
 		name    string
-		call    func(context.Context, action.Bound) error
+		call    func(context.Context, provider.Bound) error
 		missing error
 	}{
-		{"close", func(ctx context.Context, b action.Bound) error { return checkCloseBinding(ctx, conn, b.Binding) }, sessionclose.ErrConflict},
-		{"refresh", func(ctx context.Context, b action.Bound) error { return checkCloseRefreshBinding(ctx, conn, b) }, sessionclose.ErrUnavailable},
+		{"close", func(ctx context.Context, b provider.Bound) error { return checkCloseBinding(ctx, conn, b.Binding) }, engine.ErrCloseConflict},
 	}
 	for _, check := range checks {
 		t.Run(check.name, func(t *testing.T) {
@@ -58,23 +58,23 @@ func TestCloseBindingChecksPreservePersistenceAndCancellationErrors(t *testing.T
 		t.Fatal(err)
 	}
 	for _, check := range checks {
-		if err := check.call(t.Context(), b); !errors.Is(err, session.ErrPersistenceUnavailable) || errors.Is(err, check.missing) {
+		if err := check.call(t.Context(), b); !errors.Is(err, bindingmodel.ErrPersistenceUnavailable) || errors.Is(err, check.missing) {
 			t.Fatalf("%s persistence error = %v", check.name, err)
 		}
 	}
 }
 
-func closeBound(t *testing.T, s *Store) action.Bound {
+func closeBound(t *testing.T, s *Store) provider.Bound {
 	t.Helper()
 	observationBinding(t, s)
 	b, err := s.Presentation().Binding(t.Context(), "owner", "session")
 	if err != nil {
 		t.Fatal(err)
 	}
-	return action.Bound{Binding: b, Workspace: workspace.Attachment{ProviderID: "provider-workspace", CanonicalRoot: "/workspace"}, Carrier: session.Carrier{ControllerID: "controller"}}
+	return provider.Bound{Binding: b, Workspace: workspace.Attachment{ProviderID: "provider-workspace", CanonicalRoot: "/workspace"}, Carrier: bindingmodel.Carrier{ControllerID: "controller"}}
 }
-func closeAttempt(id string, k sessionclose.Kind) sessionclose.Attempt {
-	return sessionclose.Attempt{ID: id, RequestID: id, SubjectID: "owner", SessionID: "session", RequestSHA256: strings.Repeat("a", 64), Kind: k, CreatedAt: time.Now()}
+func closeAttempt(id string, k engine.CloseKind) engine.CloseAttempt {
+	return engine.CloseAttempt{ID: id, RequestID: id, SubjectID: "owner", SessionID: "session", RequestSHA256: strings.Repeat("a", 64), Kind: k, CreatedAt: time.Now()}
 }
 
 func TestCloseConcurrentBeginAndStableRetry(t *testing.T) {
@@ -93,7 +93,7 @@ func TestCloseConcurrentBeginAndStableRetry(t *testing.T) {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			a := closeAttempt(fmt.Sprint(i), sessionclose.Close)
+			a := closeAttempt(fmt.Sprint(i), engine.CloseRunKind)
 			a.RequestID = "same-browser-request"
 			repo := s.SessionClose()
 			if i%2 == 0 {
@@ -137,29 +137,29 @@ func TestCloseConcurrentBeginAndStableRetry(t *testing.T) {
 		t.Fatal(generic, err)
 	}
 	got.RequestSHA256 = strings.Repeat("b", 64)
-	if _, _, err = s.SessionClose().Begin(t.Context(), b, got); !errors.Is(err, sessionclose.ErrConflict) {
+	if _, _, err = s.SessionClose().Begin(t.Context(), b, got); !errors.Is(err, engine.ErrCloseConflict) {
 		t.Fatal("changed retry", err)
 	}
-	if _, _, err = s.SessionClose().Begin(t.Context(), b, closeAttempt("recovery", sessionclose.Recover)); !errors.Is(err, sessionclose.ErrConflict) {
+	if _, _, err = s.SessionClose().Begin(t.Context(), b, closeAttempt("recovery", engine.RecoverRunKind)); !errors.Is(err, engine.ErrCloseConflict) {
 		t.Fatal("pending recovery admitted", err)
 	}
 }
 
 func TestCloseOutcomeAcceptsMappedContractAndRejectsUnknownValues(t *testing.T) {
 	for _, code := range port.MappedErrorCodes() {
-		if !validCloseOutcome(sessionclose.Outcome{Status: sessionclose.Rejected, Code: code}) {
+		if !validCloseOutcome(engine.CloseOutcome{Status: engine.CloseRejected, Code: code}) {
 			t.Errorf("mapped error code %q rejected", code)
 		}
 	}
 	for _, next := range port.MappedActions() {
-		if !validCloseOutcome(sessionclose.Outcome{Status: sessionclose.Rejected, NextAction: next}) {
+		if !validCloseOutcome(engine.CloseOutcome{Status: engine.CloseRejected, NextAction: next}) {
 			t.Errorf("mapped action %q rejected", next)
 		}
 	}
-	for _, outcome := range []sessionclose.Outcome{
+	for _, outcome := range []engine.CloseOutcome{
 		{Status: "unknown-status"},
-		{Status: sessionclose.Rejected, Code: "unknown-code"},
-		{Status: sessionclose.Rejected, NextAction: "unknown-action"},
+		{Status: engine.CloseRejected, Code: "unknown-code"},
+		{Status: engine.CloseRejected, NextAction: "unknown-action"},
 	} {
 		if validCloseOutcome(outcome) {
 			t.Errorf("unknown outcome accepted: %+v", outcome)
@@ -178,7 +178,7 @@ func TestCloseOperationReferenceValidatesBeforePersistence(t *testing.T) {
 		"invalid UTF-8": string([]byte{0xff}),
 	} {
 		t.Run(name, func(t *testing.T) {
-			if ref, err := repo.OperationReference(t.Context(), b.Binding, id); !errors.Is(err, sessionclose.ErrInvalid) || ref != "" {
+			if ref, err := repo.OperationReference(t.Context(), b.Binding, id); !errors.Is(err, engine.ErrCloseInvalid) || ref != "" {
 				t.Fatalf("invalid operation produced %q, %v", ref, err)
 			}
 		})
@@ -205,7 +205,7 @@ func TestCloseRecoveryAndFinalOutcomeSurviveRestart(t *testing.T) {
 	s, filename := openTestStore(t)
 	b := closeBound(t, s)
 	repo := s.SessionClose()
-	a, dispatch, err := repo.Begin(t.Context(), b, closeAttempt("close", sessionclose.Close))
+	a, dispatch, err := repo.Begin(t.Context(), b, closeAttempt("close", engine.CloseRunKind))
 	if err != nil || !dispatch {
 		t.Fatal(a, dispatch, err)
 	}
@@ -214,7 +214,7 @@ func TestCloseRecoveryAndFinalOutcomeSurviveRestart(t *testing.T) {
 		t.Fatal(ref, err)
 	}
 	a.DispatchFinished = true
-	a.Outcome.Status = sessionclose.InProgress
+	a.Outcome.Status = engine.CloseInProgress
 	a.Outcome.OperationRef = ref
 	if err = repo.Save(t.Context(), a); err != nil {
 		t.Fatal(err)
@@ -225,12 +225,12 @@ func TestCloseRecoveryAndFinalOutcomeSurviveRestart(t *testing.T) {
 	}
 	unsafe := a
 	unsafe.Outcome.Code = "provider-private-payload"
-	if err := repo.Save(t.Context(), unsafe); !errors.Is(err, sessionclose.ErrInvalid) {
+	if err := repo.Save(t.Context(), unsafe); !errors.Is(err, engine.ErrCloseInvalid) {
 		t.Fatal("raw provider code persisted", err)
 	}
 	unsafe = a
 	unsafe.Outcome.NextAction = "provider-private-action"
-	if err := repo.Save(t.Context(), unsafe); !errors.Is(err, sessionclose.ErrInvalid) {
+	if err := repo.Save(t.Context(), unsafe); !errors.Is(err, engine.ErrCloseInvalid) {
 		t.Fatal("raw provider action persisted", err)
 	}
 	generic, err := s.Attempts().Get(t.Context(), a.ID)
@@ -248,15 +248,15 @@ func TestCloseRecoveryAndFinalOutcomeSurviveRestart(t *testing.T) {
 	if err != nil || gotRef != ref {
 		t.Fatal(gotRef, ref, err)
 	}
-	if _, _, err = repo.Begin(t.Context(), b, closeAttempt("second-close", sessionclose.Close)); !errors.Is(err, sessionclose.ErrConflict) {
+	if _, _, err = repo.Begin(t.Context(), b, closeAttempt("second-close", engine.CloseRunKind)); !errors.Is(err, engine.ErrCloseConflict) {
 		t.Fatal("second close admitted", err)
 	}
-	recovery, dispatch, err := repo.Begin(t.Context(), b, closeAttempt("recover", sessionclose.Recover))
+	recovery, dispatch, err := repo.Begin(t.Context(), b, closeAttempt("recover", engine.RecoverRunKind))
 	if err != nil || !dispatch {
 		t.Fatal(recovery, dispatch, err)
 	}
 	recovery.DispatchFinished = true
-	recovery.Outcome.Status = sessionclose.Confirmed
+	recovery.Outcome.Status = engine.CloseConfirmed
 	recovery.Outcome.OperationRef = ref
 	if err = repo.Save(t.Context(), recovery); err != nil {
 		t.Fatal(err)
@@ -266,7 +266,7 @@ func TestCloseRecoveryAndFinalOutcomeSurviveRestart(t *testing.T) {
 	if err != nil || generic.State != "outcome_unknown" {
 		t.Fatal(generic, err)
 	}
-	a.Outcome.Status = sessionclose.Confirmed
+	a.Outcome.Status = engine.CloseConfirmed
 	if err = repo.Save(t.Context(), a); err != nil {
 		t.Fatal(err)
 	}
@@ -278,7 +278,7 @@ func TestCloseRecoveryAndFinalOutcomeSurviveRestart(t *testing.T) {
 	}
 	// An earlier observation that completes after aggregate confirmation cannot
 	// restore a blocker that the confirmed aggregate already resolved.
-	a.Outcome.Status = sessionclose.OutcomeUnknown
+	a.Outcome.Status = engine.CloseOutcomeUnknown
 	if err = repo.Save(t.Context(), a); err != nil {
 		t.Fatal(err)
 	}
@@ -286,23 +286,23 @@ func TestCloseRecoveryAndFinalOutcomeSurviveRestart(t *testing.T) {
 	if err != nil || prior.State != "resolved" {
 		t.Fatal(prior, err)
 	}
-	recovery.Outcome.Status = sessionclose.OutcomeUnknown
+	recovery.Outcome.Status = engine.CloseOutcomeUnknown
 	recovery.Outcome.OperationRef = ""
 	if err = repo.Save(t.Context(), recovery); err != nil {
 		t.Fatal(err)
 	}
 	got, _, err := repo.Find(t.Context(), "owner", "session", "recover")
-	if err != nil || got.Outcome.Status != sessionclose.Confirmed || got.Outcome.OperationRef != ref {
+	if err != nil || got.Outcome.Status != engine.CloseConfirmed || got.Outcome.OperationRef != ref {
 		t.Fatal(got, err)
 	}
 	foreign := b.Binding
 	foreign.SubjectID = "foreign"
-	if _, err = repo.OperationReference(t.Context(), foreign, "provider-close-id"); !errors.Is(err, sessionclose.ErrConflict) {
+	if _, err = repo.OperationReference(t.Context(), foreign, "provider-close-id"); !errors.Is(err, engine.ErrCloseConflict) {
 		t.Fatal("foreign mapping", err)
 	}
 	changed := b
 	changed.Binding.RunID = "different"
-	if _, _, err = repo.Begin(t.Context(), changed, closeAttempt("stale", sessionclose.Close)); !errors.Is(err, sessionclose.ErrConflict) {
+	if _, _, err = repo.Begin(t.Context(), changed, closeAttempt("stale", engine.CloseRunKind)); !errors.Is(err, engine.ErrCloseConflict) {
 		t.Fatal("changed binding", err)
 	}
 }
@@ -314,7 +314,7 @@ func TestCloseBeginRollsBackAndRejectsUnrelatedUnknown(t *testing.T) {
 	if _, err := s.writer.ExecContext(t.Context(), `CREATE TRIGGER close_fault BEFORE INSERT ON session_close_attempts BEGIN SELECT RAISE(ABORT,'fault'); END`); err != nil {
 		t.Fatal(err)
 	}
-	if _, dispatch, err := s.SessionClose().Begin(t.Context(), b, closeAttempt("fault", sessionclose.Close)); err == nil || dispatch {
+	if _, dispatch, err := s.SessionClose().Begin(t.Context(), b, closeAttempt("fault", engine.CloseRunKind)); err == nil || dispatch {
 		t.Fatal(dispatch, err)
 	}
 	var n int
@@ -330,7 +330,7 @@ func TestCloseBeginRollsBackAndRejectsUnrelatedUnknown(t *testing.T) {
 	if err := s.Attempts().MarkOutcomeUnknown(t.Context(), "submit"); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := s.SessionClose().Begin(t.Context(), b, closeAttempt("recovery", sessionclose.Reconcile)); !errors.Is(err, sessionclose.ErrConflict) {
+	if _, _, err := s.SessionClose().Begin(t.Context(), b, closeAttempt("recovery", engine.ReconcileRunKind)); !errors.Is(err, engine.ErrCloseConflict) {
 		t.Fatal("unrelated unknown admitted", err)
 	}
 }
@@ -338,7 +338,13 @@ func TestCloseBeginRollsBackAndRejectsUnrelatedUnknown(t *testing.T) {
 func TestExplicitRecoveryCanInspectControllerWithUnknownWriterAttempt(t *testing.T) {
 	s, filename := openTestStore(t)
 	b := closeBound(t, s)
-	id, err := s.WriterAttempts().BeginWriter(t.Context(), b, true, 4, action.WriterProjection{Revision: 2})
+	// This is a retained legacy Acquire attempt, not a new browser operation.
+	now := time.Now().UTC()
+	writer, _, err := s.Attempts().BeginMutation(t.Context(), MutationAttempt{
+		OperationAttempt: OperationAttempt{OperationID: "legacy-writer", SubjectID: b.Binding.SubjectID, Kind: "AcquireWriter", RequestSHA256: strings.Repeat("a", 64), ControllerReferences: []ControllerReference{{Role: "source", BindingID: b.Binding.ControllerBindingID, ExpectedControllerID: b.Carrier.ControllerID}}, State: "pending", CreatedAt: now},
+		TargetRef:        b.Binding.RunID, DeadlineAt: now.Add(time.Minute), ReconciliationRoute: "run_writer", WriterRevisionBefore: 2,
+	})
+	id := writer.OperationID
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -353,14 +359,14 @@ func TestExplicitRecoveryCanInspectControllerWithUnknownWriterAttempt(t *testing
 	if attempt, err := s.Attempts().Mutation(t.Context(), id); err != nil || attempt.State != "outcome_unknown" {
 		t.Fatalf("reopened writer attempt = %+v, %v", attempt, err)
 	}
-	if _, _, err := s.SessionClose().Begin(t.Context(), b, closeAttempt("close", sessionclose.Close)); !errors.Is(err, sessionclose.ErrConflict) {
+	if _, _, err := s.SessionClose().Begin(t.Context(), b, closeAttempt("close", engine.CloseRunKind)); !errors.Is(err, engine.ErrCloseConflict) {
 		t.Fatalf("ordinary close admitted during uncertainty: %v", err)
 	}
-	recovery, dispatch, err := s.SessionClose().Begin(t.Context(), b, closeAttempt("recover", sessionclose.Recover))
+	recovery, dispatch, err := s.SessionClose().Begin(t.Context(), b, closeAttempt("recover", engine.RecoverRunKind))
 	if err != nil || !dispatch {
 		t.Fatalf("explicit recovery blocked: %+v %t %v", recovery, dispatch, err)
 	}
-	if _, _, err := s.SessionClose().Begin(t.Context(), b, closeAttempt("reconcile", sessionclose.Reconcile)); !errors.Is(err, sessionclose.ErrConflict) {
+	if _, _, err := s.SessionClose().Begin(t.Context(), b, closeAttempt("reconcile", engine.ReconcileRunKind)); !errors.Is(err, engine.ErrCloseConflict) {
 		t.Fatalf("second recovery admitted while first is pending: %v", err)
 	}
 	if attempt, err := s.Attempts().Mutation(t.Context(), id); err != nil || attempt.State != "outcome_unknown" {
@@ -380,59 +386,37 @@ func TestExplicitReconcileCanInspectControllerWithUnknownSubmitAttempt(t *testin
 	if err != nil || !dispatch {
 		t.Fatalf("submit attempt = %t %v", dispatch, err)
 	}
-	if _, _, err := s.SessionClose().Begin(t.Context(), b, closeAttempt("pending-reconcile", sessionclose.Reconcile)); !errors.Is(err, sessionclose.ErrConflict) {
+	if _, _, err := s.SessionClose().Begin(t.Context(), b, closeAttempt("pending-reconcile", engine.ReconcileRunKind)); !errors.Is(err, engine.ErrCloseConflict) {
 		t.Fatalf("reconcile passed pending submit: %v", err)
 	}
 	if err := s.Attempts().MarkOutcomeUnknown(t.Context(), "submit"); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := s.SessionClose().Begin(t.Context(), b, closeAttempt("ordinary-close", sessionclose.Close)); !errors.Is(err, sessionclose.ErrConflict) {
+	if _, _, err := s.SessionClose().Begin(t.Context(), b, closeAttempt("ordinary-close", engine.CloseRunKind)); !errors.Is(err, engine.ErrCloseConflict) {
 		t.Fatalf("close passed unknown submit: %v", err)
 	}
-	if _, dispatch, err := s.SessionClose().Begin(t.Context(), b, closeAttempt("reconcile", sessionclose.Reconcile)); err != nil || !dispatch {
+	if _, dispatch, err := s.SessionClose().Begin(t.Context(), b, closeAttempt("reconcile", engine.ReconcileRunKind)); err != nil || !dispatch {
 		t.Fatalf("explicit reconcile blocked by unknown submit: %t %v", dispatch, err)
 	}
 }
 
 func TestCloseMigrationFromVersionFivePreservesBinding(t *testing.T) {
-	s, filename := openTestStore(t)
-	b := closeBound(t, s)
-	removePushFixtureSchema(t, s)
-	for i := len(v2WriterStatements) - 1; i >= 0; i-- {
-		name := strings.Fields(v2WriterStatements[i])[2]
-		if _, err := s.writer.ExecContext(t.Context(), "DROP TABLE "+name); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err := s.writer.ExecContext(t.Context(), "DROP TABLE v2_lifecycle_attempt_context"); err != nil {
+	s, filename := historicalStore(t, 5)
+	// Seed version-five rows directly: the current binding repository also
+	// checks the controller metadata introduced by later migrations.
+	if err := s.Auth().CreateAccount(t.Context(), "owner", time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	for i := len(v2ActionStatements) - 1; i >= 0; i-- {
-		name := strings.Fields(v2ActionStatements[i])[2]
-		if _, err := s.writer.ExecContext(t.Context(), "DROP TABLE "+name); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for i := len(v2WriteStatements) - 1; i >= 0; i-- {
-		name := strings.Fields(v2WriteStatements[i])[2]
-		if _, err := s.writer.ExecContext(t.Context(), "DROP TABLE "+name); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err := s.writer.ExecContext(t.Context(), "DROP TABLE session_foundation"); err != nil {
+	if err := s.Presentation().CreateAttachment(t.Context(), workspace.Attachment{SubjectID: "owner", ID: "ws", CanonicalRoot: "/workspace", ProviderID: "provider-workspace", FileDevice: "1", FileInode: "2", DisplayName: "Workspace"}); err != nil {
 		t.Fatal(err)
 	}
-	for _, statement := range engineStatements {
-		name := strings.Fields(statement)[2]
-		if _, err := s.writer.ExecContext(t.Context(), "DROP TABLE "+name); err != nil {
-			t.Fatal(err)
-		}
+	if err := s.Presentation().InsertDirectSessionIfAbsent(t.Context(), DirectSessionPresentation{SubjectID: "owner", SessionID: "session", WorkspaceID: "ws", DisplayName: "Session"}); err != nil {
+		t.Fatal(err)
 	}
-	for _, query := range []string{`DROP TABLE session_creations`, `DROP TABLE controller_credential_metadata`, `DROP TABLE app_installation`, `DROP TABLE password_account`, `DROP TABLE writer_attempt_details`, `DROP TABLE interrupt_attempt_details`, `DROP TABLE mutation_attempt_details`, `DROP TABLE session_close_operations`, `DROP TABLE session_close_attempts`, `DELETE FROM schema_migrations WHERE version > 5`, `PRAGMA user_version=5`} {
-		if _, err := s.writer.ExecContext(t.Context(), query); err != nil {
-			t.Fatal(err)
-		}
+	if _, err := s.writer.Exec(`INSERT INTO primary_session_bindings(subject_id,session_id,workspace_id,run_id,controller_binding_id,provider_session_id,configuration_json) VALUES('owner','session','ws','run','controller','provider-session','{}')`); err != nil {
+		t.Fatal(err)
 	}
+	b := provider.Bound{Binding: bindingmodel.Binding{SubjectID: "owner", ID: "session", WorkspaceID: "ws", RunID: "run", ControllerBindingID: "controller", ProviderSessionID: "provider-session"}, Carrier: bindingmodel.Carrier{ControllerID: "controller"}}
 	s.Close()
 	s, err := Open(t.Context(), filename)
 	if err != nil {
@@ -443,7 +427,7 @@ func TestCloseMigrationFromVersionFivePreservesBinding(t *testing.T) {
 	if err != nil || got.RunID != b.Binding.RunID {
 		t.Fatal(got, err)
 	}
-	if _, dispatch, err := s.SessionClose().Begin(t.Context(), b, closeAttempt("migrated", sessionclose.Close)); err != nil || !dispatch {
+	if _, dispatch, err := s.SessionClose().Begin(t.Context(), b, closeAttempt("migrated", engine.CloseRunKind)); err != nil || !dispatch {
 		t.Fatal(dispatch, err)
 	}
 }
@@ -452,12 +436,12 @@ func TestClosePendingObservationCap(t *testing.T) {
 	s, _ := openTestStore(t)
 	defer s.Close()
 	b := closeBound(t, s)
-	a, dispatch, err := s.SessionClose().Begin(t.Context(), b, closeAttempt("0", sessionclose.Recover))
+	a, dispatch, err := s.SessionClose().Begin(t.Context(), b, closeAttempt("0", engine.RecoverRunKind))
 	if err != nil || !dispatch {
 		t.Fatal(a, dispatch, err)
 	}
 	a.DispatchFinished = true
-	a.Outcome.Status = sessionclose.OutcomeUnknown
+	a.Outcome.Status = engine.CloseOutcomeUnknown
 	if err := s.SessionClose().Save(t.Context(), a); err != nil {
 		t.Fatal(err)
 	}
@@ -482,7 +466,7 @@ func TestClosePendingObservationCap(t *testing.T) {
 			}
 		}
 	}
-	if pending, err := s.SessionClose().Pending(t.Context(), "owner", "session"); !errors.Is(err, sessionclose.ErrUnavailable) || pending != nil {
+	if pending, err := s.SessionClose().Pending(t.Context(), "owner", "session"); !errors.Is(err, engine.ErrCloseUnavailable) || pending != nil {
 		t.Fatal(len(pending), err)
 	}
 }
@@ -490,7 +474,7 @@ func TestClosePendingObservationCap(t *testing.T) {
 func TestCrashBetweenCloseBeginAndSaveBecomesObservableUnknown(t *testing.T) {
 	s, filename := openTestStore(t)
 	b := closeBound(t, s)
-	a, dispatch, err := s.SessionClose().Begin(t.Context(), b, closeAttempt("lost-before-save", sessionclose.Close))
+	a, dispatch, err := s.SessionClose().Begin(t.Context(), b, closeAttempt("lost-before-save", engine.CloseRunKind))
 	if err != nil || !dispatch {
 		t.Fatal(a, dispatch, err)
 	}
@@ -503,7 +487,7 @@ func TestCrashBetweenCloseBeginAndSaveBecomesObservableUnknown(t *testing.T) {
 	}
 	defer s.Close()
 	pending, err := s.SessionClose().Pending(t.Context(), b.Binding.SubjectID, b.Binding.ID)
-	if err != nil || len(pending) != 1 || pending[0].ID != a.ID || pending[0].Outcome.Status != sessionclose.OutcomeUnknown || !pending[0].DispatchFinished {
+	if err != nil || len(pending) != 1 || pending[0].ID != a.ID || pending[0].Outcome.Status != engine.CloseOutcomeUnknown || !pending[0].DispatchFinished {
 		t.Fatalf("orphaned close = %+v, %v", pending, err)
 	}
 	generic, err := s.Attempts().Get(t.Context(), a.ID)

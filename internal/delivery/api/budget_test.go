@@ -9,8 +9,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-	gulv1 "github.com/rootkernel/gul/api/generated/go/gul/v1"
-	"github.com/rootkernel/gul/api/generated/go/gul/v1/gulv1connect"
+	gulv2 "github.com/rootkernel/gul/api/generated/go/gul/v2"
 	"github.com/rootkernel/gul/api/generated/go/gul/v2/gulv2connect"
 	"github.com/rootkernel/gul/internal/auth"
 )
@@ -31,32 +30,32 @@ func TestAuthSessionReadAndMutationBudgetsAndRefill(t *testing.T) {
 	ctx := budgetContext(t, f, token)
 	now := time.Now()
 	f.boundary.now = func() time.Time { return now }
-	path := gulv1connect.DirectSessionServiceGetDirectSessionPresentationProcedure
+	path := gulv2connect.SessionServiceGetSessionProcedure
 	for i := 0; i < 90; i++ {
 		if err := f.boundary.allowProduct(ctx, path); err != nil {
 			t.Fatal(i, err)
 		}
 	}
-	direct := gulv1connect.NewDirectSessionServiceClient(f.server.Client(), f.server.URL)
-	message := &gulv1.GetDirectSessionPresentationRequest{SessionId: "one"}
-	if _, err := direct.GetDirectSessionPresentation(t.Context(), authHeaders(f, message, token, csrf)); connect.CodeOf(err) != connect.CodeResourceExhausted {
+	direct := gulv2connect.NewSessionServiceClient(f.server.Client(), f.server.URL)
+	message := &gulv2.GetSessionRequest{SessionId: "one"}
+	if _, err := direct.GetSession(t.Context(), authHeaders(f, message, token, csrf)); connect.CodeOf(err) != connect.CodeResourceExhausted {
 		t.Fatal("read quota not mounted", err)
 	}
-	if _, err := direct.GetDirectSessionPresentation(t.Context(), authHeaders(f, message, other, otherCSRF)); connect.CodeOf(err) == connect.CodeResourceExhausted {
+	if _, err := direct.GetSession(t.Context(), authHeaders(f, message, other, otherCSRF)); connect.CodeOf(err) == connect.CodeResourceExhausted {
 		t.Fatal("auth sessions share quota", err)
 	}
-	if _, err := direct.GetDirectSessionPresentation(t.Context(), authHeaders(f, message, token, "")); connect.CodeOf(err) != connect.CodePermissionDenied {
+	if _, err := direct.GetSession(t.Context(), authHeaders(f, message, token, "")); connect.CodeOf(err) != connect.CodePermissionDenied {
 		t.Fatal("quota bypassed CSRF", err)
 	}
-	if _, err := direct.GetDirectSessionPresentation(t.Context(), authHeaders(f, message, "", csrf)); connect.CodeOf(err) != connect.CodeUnauthenticated {
+	if _, err := direct.GetSession(t.Context(), authHeaders(f, message, "", csrf)); connect.CodeOf(err) != connect.CodeUnauthenticated {
 		t.Fatal("quota bypassed auth", err)
 	}
 	for i := 0; i < 2; i++ {
-		if err := f.boundary.allowProduct(ctx, gulv1connect.DirectSessionServiceSubmitProcedure); err != nil {
+		if err := f.boundary.allowProduct(ctx, gulv2connect.SessionServiceSubmitProcedure); err != nil {
 			t.Fatal("reads exhausted mutation", err)
 		}
 	}
-	if err := f.boundary.allowProduct(ctx, gulv1connect.DirectSessionServiceSubmitProcedure); connect.CodeOf(err) != connect.CodeResourceExhausted {
+	if err := f.boundary.allowProduct(ctx, gulv2connect.SessionServiceSubmitProcedure); connect.CodeOf(err) != connect.CodeResourceExhausted {
 		t.Fatal("mutation quota missing", err)
 	}
 	now = now.Add(time.Second)
@@ -69,12 +68,12 @@ func TestAuthSessionReadAndMutationBudgetsAndRefill(t *testing.T) {
 		t.Fatal("read refill exceeds 30/s")
 	}
 	for i := 0; i < 2; i++ {
-		if err := f.boundary.allowProduct(ctx, gulv1connect.DirectSessionServiceSubmitProcedure); err != nil {
+		if err := f.boundary.allowProduct(ctx, gulv2connect.SessionServiceSubmitProcedure); err != nil {
 			t.Fatal("mutation refill", err)
 		}
 	}
-	events := gulv1connect.NewClientEventServiceClient(f.server.Client(), f.server.URL)
-	stream, err := events.WatchClientEvents(t.Context(), authHeaders(f, &gulv1.WatchClientEventsRequest{SessionId: "one"}, token, csrf))
+	events := gulv2connect.NewEventsServiceClient(f.server.Client(), f.server.URL)
+	stream, err := events.Watch(t.Context(), authHeaders(f, &gulv2.WatchRequest{StreamId: "budget-stream"}, token, csrf))
 	if err == nil {
 		stream.Receive()
 		err = stream.Err()
@@ -166,12 +165,12 @@ func TestSuccessfulLoginsDoNotConsumeFailureBudget(t *testing.T) {
 		t.Fatal("success counted as failure")
 	}
 	for i := 0; i < 5; i++ {
-		_, err := f.client.Login(t.Context(), authHeaders(f, &gulv1.LoginRequest{Password: []byte("incorrect password")}, "", ""))
+		_, err := f.client.Login(t.Context(), authHeaders(f, &gulv2.LoginRequest{Password: []byte("incorrect password")}, "", ""))
 		if connect.CodeOf(err) != connect.CodeUnauthenticated {
 			t.Fatal(i, err)
 		}
 	}
-	_, err := f.client.Login(t.Context(), authHeaders(f, &gulv1.LoginRequest{Password: []byte("browser password 한글 😀")}, "", ""))
+	_, err := f.client.Login(t.Context(), authHeaders(f, &gulv2.LoginRequest{Password: []byte("browser password 한글 😀")}, "", ""))
 	if connect.CodeOf(err) != connect.CodeResourceExhausted {
 		t.Fatal("failure budget not applied", err)
 	}
@@ -206,7 +205,7 @@ func TestConcurrentQueuedLoginsRecheckFailureBudget(t *testing.T) {
 	ctx = context.WithValue(ctx, authRequestKey{}, &authRequest{owner: f.boundary})
 	results := make(chan connect.Code, 24)
 	call := func() {
-		_, err := handler.Login(ctx, connect.NewRequest(&gulv1.LoginRequest{Password: []byte("incorrect password")}))
+		_, err := handler.Login(ctx, connect.NewRequest(&gulv2.LoginRequest{Password: []byte("incorrect password")}))
 		results <- connect.CodeOf(err)
 	}
 	go call()
@@ -251,7 +250,7 @@ func TestQueuedLoginCancellationDoesNotConsumeFailureBudget(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	ctx = context.WithValue(ctx, authRequestKey{}, &authRequest{owner: f.boundary})
-	_, err := (&AuthHandler{Boundary: f.boundary}).Login(ctx, connect.NewRequest(&gulv1.LoginRequest{Password: []byte("incorrect password")}))
+	_, err := (&AuthHandler{Boundary: f.boundary}).Login(ctx, connect.NewRequest(&gulv2.LoginRequest{Password: []byte("incorrect password")}))
 	if connect.CodeOf(err) != connect.CodeCanceled || f.boundary.loginWindow.count != 0 {
 		t.Fatal("canceled queue consumed failure budget", err)
 	}

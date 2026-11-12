@@ -7,8 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rootkernel/gul/internal/observation"
-	"github.com/rootkernel/gul/internal/session"
+	bindingmodel "github.com/rootkernel/gul/internal/controller/model"
 )
 
 func publicCredential(binding, key, controller string) ControllerCredential {
@@ -16,7 +15,8 @@ func publicCredential(binding, key, controller string) ControllerCredential {
 }
 
 func TestControllerAdoptionIsAtomicAndComparedToPriorBinding(t *testing.T) {
-	s, bound := closeRefreshFixture(t)
+	s, _ := openTestStore(t)
+	bound := closeBound(t, s)
 	defer s.Close()
 	r := s.Presentation()
 	old := publicCredential(bound.Binding.ControllerBindingID, "old.json", "controller-id")
@@ -33,7 +33,7 @@ func TestControllerAdoptionIsAtomicAndComparedToPriorBinding(t *testing.T) {
 		t.Fatal(err)
 	}
 	candidate := publicCredential("adopted-binding", "other.json", "controller-id")
-	if _, err := r.AdoptCredential(t.Context(), bound.Binding, candidate); !errors.Is(err, session.ErrBindingConflict) {
+	if _, err := r.AdoptCredentialV2(t.Context(), bound.Binding, candidate); !errors.Is(err, bindingmodel.ErrBindingConflict) {
 		t.Fatal("conflicting adoption accepted", err)
 	}
 	if _, err := r.ControllerCredential(t.Context(), "owner", old.BindingID); err != nil {
@@ -41,7 +41,7 @@ func TestControllerAdoptionIsAtomicAndComparedToPriorBinding(t *testing.T) {
 	}
 	candidate.CredentialKey = "adopted.json"
 	candidate.AllocationStarted = true
-	adopted, err := r.AdoptCredential(t.Context(), bound.Binding, candidate)
+	adopted, err := r.AdoptCredentialV2(t.Context(), bound.Binding, candidate)
 	if err != nil || adopted.ControllerBindingID != candidate.BindingID {
 		t.Fatal("matching adoption failed", err)
 	}
@@ -51,13 +51,13 @@ func TestControllerAdoptionIsAtomicAndComparedToPriorBinding(t *testing.T) {
 	if current, err := r.Binding(t.Context(), "owner", bound.Binding.ID); err != nil || current.ControllerBindingID != candidate.BindingID {
 		t.Fatal("session still authorizes the prior credential", current, err)
 	}
-	if mask := refreshMask(t, s, bound); mask != observation.AllAggregates|observation.Session|observation.Artifacts {
-		t.Fatal("dependent projections were not invalidated", mask)
+	if pending, err := r.ControllerRefreshPending(t.Context(), candidate.BindingID); err != nil || !pending {
+		t.Fatal("adoption refresh fence missing", pending, err)
 	}
-	if _, err = r.AdoptCredential(t.Context(), bound.Binding, publicCredential("stale-binding", "stale.json", "controller-id")); !errors.Is(err, session.ErrBindingConflict) {
+	if _, err = r.AdoptCredentialV2(t.Context(), bound.Binding, publicCredential("stale-binding", "stale.json", "controller-id")); !errors.Is(err, bindingmodel.ErrBindingConflict) {
 		t.Fatal("stale adoption replaced current binding", err)
 	}
-	if _, err = r.InsertBinding(t.Context(), session.Binding{SubjectID: "owner", ID: "second-session", WorkspaceID: adopted.WorkspaceID, RunID: "second-run", ControllerBindingID: candidate.BindingID, ProviderSessionID: "second-provider"}); !errors.Is(err, session.ErrBindingConflict) {
+	if _, err = r.InsertBinding(t.Context(), bindingmodel.Binding{SubjectID: "owner", ID: "second-session", WorkspaceID: adopted.WorkspaceID, RunID: "second-run", ControllerBindingID: candidate.BindingID, ProviderSessionID: "second-provider"}); !errors.Is(err, bindingmodel.ErrBindingConflict) {
 		t.Fatal("credential reused across Direct Sessions", err)
 	}
 	if again, err := r.InsertBinding(t.Context(), adopted); err != nil || again.ID != adopted.ID {

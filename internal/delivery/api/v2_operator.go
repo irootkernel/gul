@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"connectrpc.com/connect"
-	v1 "github.com/rootkernel/gul/api/generated/go/gul/v1"
 	v2 "github.com/rootkernel/gul/api/generated/go/gul/v2"
 	"github.com/rootkernel/gul/contract/port"
 	"github.com/rootkernel/gul/internal/domain"
@@ -103,12 +102,12 @@ func operatorAction(action string) v2.OperatorAction {
 	}
 	return v2.OperatorAction_OPERATOR_ACTION_REFRESH
 }
-func questionCards(qs []provider.InteractionQuestionCard) []*v1.InteractionQuestionCard {
-	out := make([]*v1.InteractionQuestionCard, 0, len(qs))
+func questionCards(qs []provider.InteractionQuestionCard) []*v2.InteractionQuestionCard {
+	out := make([]*v2.InteractionQuestionCard, 0, len(qs))
 	for _, q := range qs {
-		v := &v1.InteractionQuestionCard{QuestionId: q.ID, Header: q.Header, Question: q.Question, AllowsOther: q.AllowsOther, IsSecret: q.IsSecret}
+		v := &v2.InteractionQuestionCard{QuestionId: q.ID, Header: q.Header, Question: q.Question, AllowsOther: q.AllowsOther, IsSecret: q.IsSecret}
 		for _, o := range q.Options {
-			v.Choices = append(v.Choices, &v1.InteractionChoice{Label: o.Label, Description: o.Description})
+			v.Choices = append(v.Choices, &v2.InteractionChoice{Label: o.Label, Description: o.Description})
 		}
 		out = append(out, v)
 	}
@@ -140,20 +139,20 @@ func operatorCard(subject, session string, c provider.CardDetail) *v2.OperatorCa
 		}
 	}
 	if c.UserInput != nil {
-		out.Detail = &v2.OperatorCard_Input{Input: &v1.UserInputCard{IsBlocking: c.UserInput.IsBlocking, Questions: questionCards(c.UserInput.Questions)}}
+		out.Detail = &v2.OperatorCard_Input{Input: &v2.UserInputCard{IsBlocking: c.UserInput.IsBlocking, Questions: questionCards(c.UserInput.Questions)}}
 		if c.Supported {
 			out.Decisions = []v2.InteractionDecision{v2.InteractionDecision_INTERACTION_DECISION_ANSWER}
 		}
 	}
 	if c.CommandApproval != nil {
 		p := c.CommandApproval
-		out.Detail = &v2.OperatorCard_Command{Command: &v1.CommandApprovalCard{Title: p.Title, Message: p.Message, Reason: p.Reason, RelativeWorkingDirectory: p.WorkingDirectory, Command: p.Command}}
+		out.Detail = &v2.OperatorCard_Command{Command: &v2.CommandApprovalCard{Title: p.Title, Message: p.Message, Reason: p.Reason, RelativeWorkingDirectory: p.WorkingDirectory, Command: p.Command}}
 	}
 	if c.FileChangeApproval != nil {
 		p := c.FileChangeApproval
-		f := &v1.FileApprovalCard{Title: p.Title, Message: p.Message, Reason: p.Reason, VerifiedDiff: p.VerifiedDiff}
+		f := &v2.FileApprovalCard{Title: p.Title, Message: p.Message, Reason: p.Reason, VerifiedDiff: p.VerifiedDiff}
 		for _, c := range p.InlineChanges {
-			f.Changes = append(f.Changes, &v1.FileChangeCard{RelativePath: c.Path, RelativeMovePath: c.MovePath, Kind: c.Kind, UnifiedDiff: c.UnifiedDiff})
+			f.Changes = append(f.Changes, &v2.FileChangeCard{RelativePath: c.Path, RelativeMovePath: c.MovePath, Kind: c.Kind, UnifiedDiff: c.UnifiedDiff})
 		}
 		out.Detail = &v2.OperatorCard_File{File: f}
 	}

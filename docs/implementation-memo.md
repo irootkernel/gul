@@ -8,6 +8,144 @@
 | Last updated | 2026-11-12 |
 
 
+## E16-T12 operations and retirement completion, 2026-11-12
+
+CO accepts T12 at its approved source/fixture member scope. The original TE,
+two independent TOs and continuous EE reports remain retained with their original
+negative judgments. C5 owner confirmations and the finite C6 TE/two-TO confirmation
+settle the actual architecture, document, inventory and private-child findings.
+The selected technical main and four original child contexts confirm the finite
+C6 corrections; optional advice adds no current obligation. CO's current product
+review and exact result composition have no remaining mandatory gaps.
+
+The C3 serial gate, current affected races, explicit headed Mac 390/1440 campaign,
+source checks and record-integrity checks retain their actual execution scope.
+The Push campaign predates later corrections: Push crypto/storage/API/worker
+behavior is unchanged, and later changes touch diagnostic-only styling/labels or
+unused v1 CSS. Its original substitutes and limits remain; no new Push pass is
+inferred. No actual Serve, trust, installation, provider/account, original native07,
+device or performance operation was performed. T12 is Completed; T13 is In Progress;
+T14..T16, final-pair/H4 evidence and whole-Epic acceptance remain separate.
+
+The following history preserves the delivery candidates, original failures and
+pending states as they stood before current acceptance.
+
+CO remains the sole Writer under the approved elevated-risk plan. Both detailed
+Task and scoped Epic plan compositions were ready before implementation. The
+original conditional Task plan and negative Operator assessment remain retained;
+the finite corrected plan does not replace those originals. Master approved a
+fresh Codex Task Evaluator after the Claude provider failed. The separately
+selected Claude technical review remains due.
+
+The candidate adds held/local v2 diagnostics and explicit Settings copy, startup
+certificate renewal, final migration 20 and physical retirement of browser v1
+and fifteen replaced service packages. Required retained types and frozen-v1
+validators moved to their actual owners; no old service facade remains. The
+all-v2 auth inventory retains Origin/CSRF/cookie, body, stream and revocation
+guards. Modern unknown Submit refuses fresh dispatch and replay after a record
+becomes accepted legacy, preserving original identity, bytes and newer drafts.
+
+Focused checks pass for intact expiry/threshold renewal and atomic failure,
+auth survival and exact new-leaf pinning, safe diagnostic projections, original
+adoption/reader assertions moved to host, public-v2 legacy reads/result/recovery/
+close without Submit, immutable migrations, empty and 1..19 upgrades, migration
+rollback/backup refusal, auth/Push retention and deep v12/v13/v15 Gul-only restore.
+The v1 namespace refusal, production build, ordinary package test compilation
+and native-harness source compilation pass. The first legacy public test reproduced a real fresh-Submit authority bug;
+the modern-compatibility guard corrects it. Original failed checks remain failed.
+
+The first full storage regression found three outdated fixture assumptions:
+a modern Release substituted for a retained legacy Acquire attempt, a reverse
+migration starting from the already-retired schema, and failure injection into
+the removed journal. The fixtures now retain legacy attempt facts, start from
+the exact historical schema and inject into the current projection transaction.
+The corrected focused checks pass. One intervening v5 fixture failed because
+the current binding repository requires later controller metadata; direct
+historical rows corrected that setup.
+
+The first serial gate passed the engine/storage suites but failed two modern
+fixtures that omitted RecordCompatibility. Explicit modern facts corrected both;
+the original failures remain retained. Local 390/1440 px browser checks pass for
+the actual host/bundle, diagnostic copy and identical selection fallback. The
+first copy fallback used a default 13 px textarea; the existing field style fixes
+it. A later harness-only navigation selector was corrected. Push passes with its
+existing explicit substitutes; earlier unchanged UI campaigns remain applicable.
+
+A read-only authoring audit proposed additional direct test combinations. CO
+separates those suggestions from current requirements and retains their actual
+limits. One concrete finding was reproduced: creation/Submit attempt lookup
+errors fell through as absence and allowed new dispatch. Only ErrNotFound may
+now admit new work. The four-case persistence/cancellation regression passes,
+with no new allocation/transmission and the current draft unchanged.
+
+The corrected canonical serial gate passes with child exit 0 and degraded
+extraction. The ordinary package suites, release/native-tag fixture checks,
+contract checks, generators and SOT facade retain that actual result. The current
+v2 browser and Push campaigns pass with the stated substitutes; unchanged
+settings/operator/session-management checks remain applicable.
+
+The retained private-root invariant exposed a second concrete omission:
+modern assembly accepted replay/image directories overlapping an allowed
+Workspace. Construction now refuses overlap before material use. Its original
+two-row failure, corrected host/adoption/offline checks and a direct V2 replay
+collision/mode/digest/symlink/original-byte test are retained. The current v2
+escaped-draft/wire-bound test passes at the existing 256 KiB draft limit; its
+first fixture incorrectly used the retired API's 1 MiB limit. No product limit
+was increased.
+
+CO preserves the original 242-test proposal and adds individual dispositions for
+43 further removed/renamed Go tests found by the first result panel (285 total),
+with source hashes, actual current assertions or explicit retired-context reasons.
+The two authoring reports and every unexecuted branch limitation remain intact.
+The proposals reuse current shared guards and tests, retire removed-API context,
+and directly verify reproduced defects. Additional test combinations are not
+silently promoted to current obligations or execution results. Independent
+result assessments and delegated acceptance remain pending. Native/installed-PWA
+harness changes are source-only; no native, account, Serve, vendor, device,
+performance, publication or original native07 operation occurred.
+
+The first result panel and technical review returned rework. The direct private
+root guard missed symlink/case aliases; the regression reproduced that bypass.
+The shared ancestry/inode comparison now protects both private roots and saved
+Workspace allowlists. Focused host/API regressions pass. Archtest now restores
+retired package/browser-v1 refusal, protected transitive storage boundaries and
+the original files/deployment policies, with finite source/build-tag fixtures.
+Their current regression passes. File inspection/discard retains 256 KiB request
+limits while upload alone retains 6 MiB. A closed diagnostic store returns only
+fixed Unavailable text and performs no provider probe.
+
+The same review found a tool truncation marker and missing suffix in TESTING.md.
+The original suffix is restored, with only current-owner command substitutions.
+Evidence wording, historical architecture and triggered feedback entries are
+reconciled. Korean diagnostic view labels preserve the copied JSON tokens; dead
+v1 CSS is removed. The installed-PWA opt-in caller is restored behind its existing
+explicit guard and remains unexecuted. Its syntax and refusal before opt-in pass.
+The earlier v2 UI success does not by itself prove headed execution; the current
+campaign explicitly selects headed Chrome and passes at both widths, including
+actual diagnostic view/copy/fallback and the unchanged core operator scenarios.
+Original failures and first reviewer judgments remain retained; focused
+confirmation and acceptance are still pending.
+
+The affected check found a remaining private-child symlink case after the first
+alias correction. Both replay and image cases reproduced acceptance by the
+saved-root callback and runtime constructor. Actual-path resolution, including
+the existing ancestor of a future directory, now precedes the shared comparison.
+The corrected private/picker/saved-root and attachment transport checks pass.
+The original High finding and all partial C5 judgments remain retained.
+
+The opt-in caller also restores its original global Playwright/NODE_PATH setup;
+module resolution, syntax and refusal are checked without running installation.
+Historical command lists are restored as records rather than rewritten as past
+passes. Other feedback tied to retired v1 owners is retired or scoped to its
+current owner; the native probe uses the shared v2 fixture password. The test
+inventory narrows its canary wording: the old raw SQLite scan was not moved into
+the renamed repository test; modern attempt/log canaries are separate evidence.
+The separately recorded same-name local-access adaptation keeps four failure
+classes and no-provider-probe assertions while replacing retired handlers with
+current owners. It brings the path-qualified inventory to 286; it is not an
+unchanged-byte move. Its current test and desktop source compilation are checked
+without opening a native window.
+
 ## E16-T11 PWA/Push completion, 2026-11-12
 
 T11 completes M6's minimal encrypted notifications and offline presentation

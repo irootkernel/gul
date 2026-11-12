@@ -6,23 +6,21 @@ import (
 
 	clientv2 "github.com/rootkernel/gul/contract/generated/go/clientv2"
 	pb "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v2"
-	"github.com/rootkernel/gul/internal/interrupt"
-	"github.com/rootkernel/gul/internal/observation"
+	session "github.com/rootkernel/gul/internal/controller/model"
 	"github.com/rootkernel/gul/internal/provider"
-	"github.com/rootkernel/gul/internal/session"
-	"github.com/rootkernel/gul/internal/sessionclose"
+	"github.com/rootkernel/gul/internal/provider/observation"
 )
 
 type operatorRepository interface {
-	FindInterrupt(context.Context, provider.Bound, string) (interrupt.Attempt, bool, error)
-	BeginInterrupt(context.Context, provider.Bound, string, string, observation.Stamp) (interrupt.Attempt, bool, error)
+	FindInterrupt(context.Context, provider.Bound, string) (InterruptAttempt, bool, error)
+	BeginInterrupt(context.Context, provider.Bound, string, string, observation.Stamp) (InterruptAttempt, bool, error)
 	FinishInterrupt(context.Context, string, string) error
-	PendingInterrupts(context.Context, provider.Bound) ([]interrupt.Attempt, error)
-	FindClose(context.Context, string, string, string) (sessionclose.Attempt, bool, error)
-	LatestClose(context.Context, string, string) (sessionclose.Attempt, bool, error)
-	BeginClose(context.Context, provider.Bound, sessionclose.Attempt) (sessionclose.Attempt, bool, error)
-	SaveClose(context.Context, sessionclose.Attempt) error
-	PendingCloses(context.Context, string, string) ([]sessionclose.Attempt, error)
+	PendingInterrupts(context.Context, provider.Bound) ([]InterruptAttempt, error)
+	FindClose(context.Context, string, string, string) (CloseAttempt, bool, error)
+	LatestClose(context.Context, string, string) (CloseAttempt, bool, error)
+	BeginClose(context.Context, provider.Bound, CloseAttempt) (CloseAttempt, bool, error)
+	SaveClose(context.Context, CloseAttempt) error
+	PendingCloses(context.Context, string, string) ([]CloseAttempt, error)
 	CloseReference(context.Context, session.Binding, string) (string, error)
 }
 type RunActionResult struct {
@@ -154,7 +152,7 @@ func (e *Engine) OperatorState(ctx context.Context, subject, id string) (Operato
 	}
 	return out, nil
 }
-func interruptResult(a interrupt.Attempt) RunActionResult {
+func interruptResult(a InterruptAttempt) RunActionResult {
 	status := "unknown"
 	if a.State == "resolved" {
 		switch a.Outcome {
@@ -254,7 +252,7 @@ func (e *Engine) Interrupt(ctx context.Context, subject, id, request string, con
 	}
 	return interruptResult(a), nil
 }
-func (e *Engine) observeInterrupt(ctx context.Context, repo operatorRepository, adapter *provider.V2Adapter, b provider.Bound, a interrupt.Attempt) error {
+func (e *Engine) observeInterrupt(ctx context.Context, repo operatorRepository, adapter *provider.V2Adapter, b provider.Bound, a InterruptAttempt) error {
 	if !a.DispatchFinished || a.State != "outcome_unknown" {
 		return nil
 	}

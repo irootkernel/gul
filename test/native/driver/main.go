@@ -21,8 +21,6 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-	v1 "github.com/rootkernel/gul/api/generated/go/gul/v1"
-	"github.com/rootkernel/gul/api/generated/go/gul/v1/gulv1connect"
 	v2 "github.com/rootkernel/gul/api/generated/go/gul/v2"
 	"github.com/rootkernel/gul/api/generated/go/gul/v2/gulv2connect"
 	"github.com/rootkernel/gul/internal/delivery/api"
@@ -68,7 +66,7 @@ func must(err error) {
 		if errors.As(err, &failure) {
 			for _, detail := range failure.Details() {
 				if value, decodeErr := detail.Value(); decodeErr == nil {
-					if domain, ok := value.(*v1.DomainError); ok {
+					if domain, ok := value.(*v2.DomainError); ok {
 						fmt.Fprintf(os.Stderr, "public DomainError: code=%s action=%s\n", domain.Code, domain.Action)
 					}
 				}
@@ -133,19 +131,19 @@ func (r *runner) start() error {
 			r.origin = attachment.Origin
 			if r.password == "" {
 				r.password = "isolated native accountless Gul password 2026"
-				q := connect.NewRequest(&v1.FirstRunSetupRequest{Password: []byte(r.password)})
+				q := connect.NewRequest(&v2.FirstRunSetupRequest{Password: []byte(r.password)})
 				q.Header().Set("Origin", r.origin)
 				q.Header().Set(api.BrowserHeader, "1")
 				q.Header().Set(api.SetupHeader, attachment.SetupCredential)
-				_, e = gulv1connect.NewAuthServiceClient(r.http, r.origin).FirstRunSetup(context.Background(), q)
+				_, e = gulv2connect.NewAuthServiceClient(r.http, r.origin).FirstRunSetup(context.Background(), q)
 				if e != nil {
 					return e
 				}
 			}
-			q := connect.NewRequest(&v1.LoginRequest{Password: []byte(r.password)})
+			q := connect.NewRequest(&v2.LoginRequest{Password: []byte(r.password)})
 			q.Header().Set("Origin", r.origin)
 			q.Header().Set(api.BrowserHeader, "1")
-			login, e := gulv1connect.NewAuthServiceClient(r.http, r.origin).Login(context.Background(), q)
+			login, e := gulv2connect.NewAuthServiceClient(r.http, r.origin).Login(context.Background(), q)
 			if e != nil {
 				return e
 			}
@@ -212,7 +210,7 @@ func (r *runner) operatorClient() gulv2connect.OperatorServiceClient {
 	return gulv2connect.NewOperatorServiceClient(&client, r.origin)
 }
 func (r *runner) readyWorkspace() string {
-	client := gulv1connect.NewWorkspacePresentationServiceClient(r.http, r.origin)
+	client := gulv2connect.NewWorkspaceServiceClient(r.http, r.origin)
 	deadline := time.Now().Add(120 * time.Second)
 	var lastError error
 	diagnosed := false
@@ -225,7 +223,7 @@ func (r *runner) readyWorkspace() string {
 			return listed.Msg.Workspaces[0].WorkspaceId
 		}
 		if e == nil {
-			registered, e := client.RegisterFromAllowlistPath(context.Background(), auth(r, &v1.RegisterFromAllowlistPathRequest{RootId: "root-1", RelativePath: "."}, true))
+			registered, e := client.Register(context.Background(), auth(r, &v2.WorkspaceServiceRegisterRequest{RootId: "root-1", RelativePath: "."}, true))
 			if e == nil && registered.Msg.Workspace != nil {
 				return registered.Msg.Workspace.WorkspaceId
 			}
@@ -234,7 +232,7 @@ func (r *runner) readyWorkspace() string {
 			}
 		}
 		if lastError != nil && !diagnosed {
-			diagnostics, err := gulv1connect.NewDiagnosticsServiceClient(r.http, r.origin).GetSummary(context.Background(), auth(r, &v1.GetSummaryRequest{}, false))
+			diagnostics, err := gulv2connect.NewDiagnosticsServiceClient(r.http, r.origin).GetSummary(context.Background(), auth(r, &v2.GetSummaryRequest{}, false))
 			if err == nil {
 				r.record("runtime-readiness", diagnostics.Msg)
 				health := diagnostics.Msg.ProviderHealth

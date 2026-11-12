@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"github.com/rootkernel/gul/internal/provider"
 	"io"
 	"net"
 	"net/http"
@@ -20,7 +21,6 @@ import (
 	"github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v1/dolgoraev1connect"
 	"github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v2/dolgoraev2connect"
 	"github.com/rootkernel/gul/contract/port"
-	"github.com/rootkernel/gul/internal/recovery"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
@@ -145,13 +145,13 @@ func socketParents(socket string) error {
 func requestCopy[T any](c *client, request *T, protocol uint32) (*T, error) {
 	message, ok := any(request).(proto.Message)
 	if !ok || !message.ProtoReflect().IsValid() {
-		return nil, recovery.ErrIncompatible
+		return nil, provider.ErrIncompatible
 	}
 	copy := proto.Clone(message)
 	m := copy.ProtoReflect()
 	f := m.Descriptor().Fields().ByName("context")
 	if f == nil {
-		return nil, recovery.ErrIncompatible
+		return nil, provider.ErrIncompatible
 	}
 	m.Set(f, protoreflect.ValueOfMessage((&publicv1.RequestContext{ProtocolVersion: protocol, ClientRequestId: uuid.NewString(), ClientInstanceId: c.instance}).ProtoReflect()))
 	return any(copy).(*T), nil
@@ -167,11 +167,11 @@ func (c *client) response(message proto.Message) error {
 		return nil
 	} // WriterState has no top-level response context.
 	if !m.Has(f) {
-		return recovery.ErrIncompatible
+		return provider.ErrIncompatible
 	}
 	r, ok := m.Get(f).Message().Interface().(*publicv1.ResponseContext)
 	if !ok || r.ProtocolVersion != c.protocol || r.ServerInstanceId != c.server {
-		return recovery.ErrIncompatible
+		return provider.ErrIncompatible
 	}
 	return nil
 }
@@ -179,7 +179,7 @@ func (c *client) response(message proto.Message) error {
 func call[T, R any](ctx context.Context, c *client, method string, request *T, mutation bool, timeout time.Duration,
 	invoke func(context.Context, *connect.Request[T]) (*connect.Response[R], error)) (*R, error) {
 	if request == nil {
-		return nil, recovery.ErrIncompatible
+		return nil, provider.ErrIncompatible
 	}
 	bounded, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -216,7 +216,7 @@ func call[T, R any](ctx context.Context, c *client, method string, request *T, m
 			if field != nil && m.Has(field) {
 				ref, ok := m.Get(field).Message().Interface().(*publicv1.ControllerCarrierRef)
 				if !ok {
-					return nil, recovery.ErrIncompatible
+					return nil, provider.ErrIncompatible
 				}
 				allocation, _ := any(copy).(*publicv1.StartRunRequest)
 				if err = c.validateCarrier(ctx, method, ref, allocation); err != nil {
@@ -376,7 +376,7 @@ func sanitizeResponse(m protoreflect.Message) error {
 	m.Range(func(f protoreflect.FieldDescriptor, v protoreflect.Value) bool {
 		check := func(v protoreflect.Value) error {
 			if f.Kind() == protoreflect.EnumKind && f.Enum().Values().ByNumber(v.Enum()) == nil {
-				return recovery.ErrIncompatible
+				return provider.ErrIncompatible
 			}
 			if f.Kind() == protoreflect.MessageKind {
 				return sanitizeResponse(v.Message())

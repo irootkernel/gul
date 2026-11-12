@@ -17,9 +17,8 @@ import (
 
 	"connectrpc.com/connect"
 	publicv2 "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v2"
-	"github.com/rootkernel/gul/internal/observation"
+	"github.com/rootkernel/gul/internal/provider/observation"
 	"github.com/rootkernel/gul/internal/push"
-	"github.com/rootkernel/gul/internal/recovery"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -112,7 +111,7 @@ func ValidateCapabilitiesV2(caps *publicv2.GetCapabilitiesResponse, required ...
 		required = RequiredReadMethodsV2()
 	}
 	if err := adm.Negotiate(caps, required...); err != nil {
-		return fmt.Errorf("%w: %v", recovery.ErrIncompatible, err)
+		return fmt.Errorf("%w: %v", ErrIncompatible, err)
 	}
 	return nil
 }
@@ -123,7 +122,7 @@ func ValidateCapabilitiesV2(caps *publicv2.GetCapabilitiesResponse, required ...
 func PrincipalRef(controllerID, instanceID, kind, subjectID string) (string, error) {
 	if controllerID == "" || instanceID == "" || kind != "interactive_client" || subjectID == "" ||
 		!utf8.ValidString(controllerID) || !utf8.ValidString(instanceID) || !utf8.ValidString(subjectID) {
-		return "", fmt.Errorf("%w: invalid principal identity", recovery.ErrIncompatible)
+		return "", fmt.Errorf("%w: invalid principal identity", ErrIncompatible)
 	}
 	var buf bytes.Buffer
 	buf.WriteString(`{"controller_id":`)

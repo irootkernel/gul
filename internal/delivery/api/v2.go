@@ -7,7 +7,6 @@ import (
 	"errors"
 
 	"connectrpc.com/connect"
-	gulv1 "github.com/rootkernel/gul/api/generated/go/gul/v1"
 	gulv2 "github.com/rootkernel/gul/api/generated/go/gul/v2"
 	"github.com/rootkernel/gul/internal/app"
 	"github.com/rootkernel/gul/internal/engine"
@@ -29,8 +28,8 @@ func (h *ReadHandler) access(ctx context.Context) (string, error) {
 }
 func readError(err error) error {
 	code := connect.CodeUnavailable
-	kind := gulv1.ErrorCode_ERROR_CODE_SOURCE_UNAVAILABLE
-	action := gulv1.ActionClass_ACTION_CLASS_REFRESH_SNAPSHOT
+	kind := gulv2.ErrorCode_ERROR_CODE_SOURCE_UNAVAILABLE
+	action := gulv2.ActionClass_ACTION_CLASS_REFRESH_SNAPSHOT
 	if errors.Is(err, context.Canceled) {
 		return connect.NewError(connect.CodeCanceled, errors.New("session read canceled"))
 	}
@@ -42,26 +41,26 @@ func readError(err error) error {
 	}
 	if errors.Is(err, engine.ErrInvalid) {
 		code = connect.CodeInvalidArgument
-		kind = gulv1.ErrorCode_ERROR_CODE_INVALID_REQUEST
-		action = gulv1.ActionClass_ACTION_CLASS_FIX_REQUEST
+		kind = gulv2.ErrorCode_ERROR_CODE_INVALID_REQUEST
+		action = gulv2.ActionClass_ACTION_CLASS_FIX_REQUEST
 	}
 	if errors.Is(err, engine.ErrConflict) || errors.Is(err, engine.ErrAttemptLocked) {
 		code = connect.CodeFailedPrecondition
-		kind = gulv1.ErrorCode_ERROR_CODE_RUN_STATE_CONFLICT
-		action = gulv1.ActionClass_ACTION_CLASS_REFRESH_SNAPSHOT
+		kind = gulv2.ErrorCode_ERROR_CODE_RUN_STATE_CONFLICT
+		action = gulv2.ActionClass_ACTION_CLASS_REFRESH_SNAPSHOT
 	}
 	if errors.Is(err, engine.ErrSetupRequired) {
 		code = connect.CodeFailedPrecondition
-		kind = gulv1.ErrorCode_ERROR_CODE_WORKSPACE_NOT_PROVISIONED
-		action = gulv1.ActionClass_ACTION_CLASS_OPERATOR_REPAIR
+		kind = gulv2.ErrorCode_ERROR_CODE_WORKSPACE_NOT_PROVISIONED
+		action = gulv2.ActionClass_ACTION_CLASS_OPERATOR_REPAIR
 	}
 	if errors.Is(err, engine.ErrProviderBlocked) {
 		code = connect.CodeFailedPrecondition
-		kind = gulv1.ErrorCode_ERROR_CODE_PROVIDER_BLOCKED
-		action = gulv1.ActionClass_ACTION_CLASS_OPERATOR_REPAIR
+		kind = gulv2.ErrorCode_ERROR_CODE_PROVIDER_BLOCKED
+		action = gulv2.ActionClass_ACTION_CLASS_OPERATOR_REPAIR
 	}
 	out := connect.NewError(code, errors.New("session operation unavailable"))
-	if detail, e := connect.NewErrorDetail(&gulv1.DomainError{Code: kind, Action: action}); e == nil {
+	if detail, e := connect.NewErrorDetail(&gulv2.DomainError{Code: kind, Action: action}); e == nil {
 		out.AddDetail(detail)
 	}
 	return out
@@ -350,7 +349,7 @@ func (h *ReadHandler) SaveDraft(ctx context.Context, r *connect.Request[gulv2.Sa
 	if err != nil {
 		return nil, err
 	}
-	if r.Msg.SessionId == "" || len(r.Msg.SessionId) > 256 || len(r.Msg.Content) > gulv1.MaximumSubmitTextBytes || len(r.Msg.AttachmentIds) > 8 {
+	if r.Msg.SessionId == "" || len(r.Msg.SessionId) > 256 || len(r.Msg.Content) > gulv2.MaximumSubmitTextBytes || len(r.Msg.AttachmentIds) > 8 {
 		return nil, readError(engine.ErrInvalid)
 	}
 	replaceAtts := r.Msg.ReplaceAttachments

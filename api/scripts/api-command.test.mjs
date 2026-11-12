@@ -115,8 +115,8 @@ test("generated API replacement preserves both failures and the backup when rest
 test("Gul bounds authority renders both clients and rejects malformed bounds", () => {
   const bounds = JSON.parse(fs.readFileSync(path.join(import.meta.dir, "../proto/bounds.json"), "utf8"));
   const rendered = renderBounds(bounds);
-  expect(rendered.go).toBe(fs.readFileSync(path.join(import.meta.dir, "../generated/go/gul/v1/bounds.go"), "utf8"));
-  expect(rendered.ts).toBe(fs.readFileSync(path.join(import.meta.dir, "../generated/ts/gul/v1/bounds.ts"), "utf8"));
+  expect(rendered.go).toBe(fs.readFileSync(path.join(import.meta.dir, "../generated/go/gul/v2/bounds.go"), "utf8"));
+  expect(rendered.ts).toBe(fs.readFileSync(path.join(import.meta.dir, "../generated/ts/gul/v2/bounds.ts"), "utf8"));
   for (const malformed of [
     {...bounds, extra: 1},
     Object.fromEntries(Object.entries(bounds).filter(([key]) => key !== "maximum_page_size")),

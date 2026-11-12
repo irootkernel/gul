@@ -47,6 +47,10 @@ func legacyRows(t *testing.T, db *sql.DB, query string) [][]any {
 }
 
 func TestV2UpgradeRestoresActualV12V13V15SchemaDataAndPrivateCarrierBackup(t *testing.T) {
+	retired := map[string]bool{}
+	for _, table := range retiredOperationalTables {
+		retired[table] = true
+	}
 	for _, version := range []int{12, 13, 15} {
 		t.Run(fmt.Sprint(version), func(t *testing.T) {
 			temporary, err := os.MkdirTemp("/tmp", "gul-t1-upgrade-")
@@ -206,7 +210,32 @@ VALUES('golden-subject','golden-session',?,?,1,'provider-workspace','golden-run'
 			if err != nil {
 				t.Fatal(err)
 			}
+			assertRetiredInventory(t, store)
+			// The consistent pre-drop image retains the discarded cache rows;
+			// the final schema intentionally does not keep these projections.
+			dropImages, err := filepath.Glob(filepath.Join(restored, ".gul-migration-v19-*.sqlite"))
+			if err != nil || len(dropImages) != 1 {
+				t.Fatal("missing pre-drop backup", err)
+			}
+			preDrop, err := sql.Open("sqlite", databaseURL(dropImages[0], true))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := verifyDatabaseVersion(t.Context(), preDrop, 19); err != nil {
+				t.Fatal("pre-drop schema", err)
+			}
+			for _, table := range tables {
+				if retired[table] && !reflect.DeepEqual(legacyRows(t, preDrop, "SELECT * FROM "+table+" ORDER BY 1,2"), before[table]) {
+					t.Fatal("pre-drop cache image changed", table)
+				}
+			}
+			if err := preDrop.Close(); err != nil {
+				t.Fatal(err)
+			}
 			for _, schema := range schemas {
+				if retired[schema[0].(string)] {
+					continue
+				}
 				var actual string
 				if err := store.reader.QueryRow("SELECT sql FROM sqlite_master WHERE name=?", schema[0]).Scan(&actual); err != nil || actual != schema[1] {
 					t.Fatal("historical schema changed", schema[0], err)
@@ -216,6 +245,9 @@ VALUES('golden-subject','golden-session',?,?,1,'provider-workspace','golden-run'
 				t.Fatal("historical migration digests changed")
 			}
 			for _, table := range tables {
+				if retired[table] {
+					continue
+				}
 				if got := legacyRows(t, store.reader, "SELECT * FROM "+table+" ORDER BY 1,2"); !reflect.DeepEqual(got, before[table]) {
 					t.Fatal("historical identities/data changed", table)
 				}
@@ -233,6 +265,9 @@ VALUES('golden-subject','golden-session',?,?,1,'provider-workspace','golden-run'
 				t.Fatal(err)
 			}
 			for _, table := range tables {
+				if retired[table] {
+					continue
+				}
 				if got := legacyRows(t, reopened.reader, "SELECT * FROM "+table+" ORDER BY 1,2"); !reflect.DeepEqual(got, before[table]) {
 					t.Fatal("upgraded VACUUM INTO restore lost records", table)
 				}

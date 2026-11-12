@@ -12,7 +12,7 @@ const server = Bun.serve({
   routes: {"/": html, "/sessions": html, "/s/*": html},
   async fetch(request) {
     const url = new URL(request.url);
-    if (!url.pathname.startsWith("/gul.v1.") && !url.pathname.startsWith("/gul.v2.")) return new Response("Not found", {status: 404});
+    if (!url.pathname.startsWith("/gul.v2.")) return new Response("Not found", {status: 404});
     if (request.headers.get("origin") !== "https://127.0.0.1:17425") return new Response("Origin denied", {status: 403});
     const headers = new Headers(request.headers); headers.set("origin", upstream.origin); headers.delete("host");
     return Bun.fetch(new URL(url.pathname, upstream), {method: request.method, headers, body: request.body, redirect: "manual", tls: {ca}});

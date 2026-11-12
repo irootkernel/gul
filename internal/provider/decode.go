@@ -3,7 +3,7 @@ package provider
 import (
 	"encoding/json"
 	publicv1 "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v1"
-	"github.com/rootkernel/gul/internal/observation"
+	"github.com/rootkernel/gul/internal/provider/observation"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"path"

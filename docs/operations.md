@@ -91,8 +91,12 @@ Logs contain timestamped fixed lifecycle events and one redacted marker per
 provider stderr line, including a final partial line. Free-form provider text is
 discarded without buffering it, so tokens, carrier/socket paths, prompts and
 answers cannot enter the log. This conservative policy omits the provider's
-message wording. Diagnostic-copy and certificate-rotation work belongs to E16-T12;
-live-provider logging qualification belongs to E16-T14/T15. Real gateway use still
+message wording. Settings now offers an explicit diagnostic view and copy action.
+The summary includes bounded public versions, cached compatibility/reachability,
+checkpoint and Controller health, safe errors, and certificate/Serve state. Unknown
+values stay unknown. It reads held/local facts without probing the provider or
+Serve; it contains no paths, identities, capability material or raw errors.
+Live-provider logging qualification belongs to E16-T14/T15. Real gateway use still
 requires the rebuild dossier's operation-specific approval.
 
 E8-T3 provides a deployment validator and a launchd plist renderer in
@@ -510,8 +514,14 @@ checks explain the transport contract; they do not qualify a live deployment.
 
 ## Expired or damaged local certificate
 
-The host refuses an expired or damaged `localhost.pem`; it does not replace that
-file automatically. Stop Gul.app and the verified `gul serve` owner. If a user
+At startup, the singleton owner renews an intact `localhost.pem` when fewer than
+30 days remain, including an intact expired leaf. The replacement lasts 825 days.
+A failed atomic save preserves the old PEM and authentication data. The native
+shell must attach again to pin the new exact DER; the old leaf no longer passes
+that pin. Login cookies, CSRF state and revocations remain in SQLite.
+
+Damaged, future-dated, wrong-host, mismatched-key or unsafe files still fail
+closed. For those cases, stop Gul.app and the verified `gul serve` owner. If a user
 agent is installed, unload it first so KeepAlive cannot restart the owner. Confirm
 the owning process has exited before touching certificate state; a failed health
 probe alone does not prove that the ownership lock has been released.

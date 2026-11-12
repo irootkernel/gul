@@ -7,7 +7,7 @@ import {validSetupPassword, LocalSetupFailure} from "../src/first-run-setup";
 import {consumeNativeBootstrap, consumeNativeDesktopCredential} from "../src/native-bootstrap";
 import {ReadApp} from "../src/read-app";
 import {createReadClients} from "../src/read-clients";
-import {BrowserSessionSchema} from "../../api/generated/ts/gul/v1/gul_pb";
+import {BrowserSessionSchema} from "../../api/generated/ts/gul/v2/gul_pb";
 import {ListSessionsResponseSchema, CreateSessionResponseSchema, GetSessionResponseSchema, SessionSummarySchema, SessionMode, SessionState, Health, AttemptStatus, FocusResponseSchema, WatchResponseSchema, DeltaKind, CreationAttemptSummarySchema, RecoverCreationResponseSchema, AttemptSubstate} from "../../api/generated/ts/gul/v2/gul_pb";
 import {createSettingsFixture} from "./settings-fixture";
 import "../src/styles.css";

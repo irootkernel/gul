@@ -13,15 +13,13 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-	gulv1 "github.com/rootkernel/gul/api/generated/go/gul/v1"
-	"github.com/rootkernel/gul/api/generated/go/gul/v1/gulv1connect"
 	gulv2 "github.com/rootkernel/gul/api/generated/go/gul/v2"
 	"github.com/rootkernel/gul/api/generated/go/gul/v2/gulv2connect"
 	publicv2 "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v2"
 	"github.com/rootkernel/gul/internal/app"
+	bindingmodel "github.com/rootkernel/gul/internal/controller/model"
 	"github.com/rootkernel/gul/internal/engine"
 	"github.com/rootkernel/gul/internal/provider"
-	"github.com/rootkernel/gul/internal/session"
 	"github.com/rootkernel/gul/internal/storage"
 	"github.com/rootkernel/gul/internal/workspace"
 )
@@ -33,7 +31,7 @@ func readFixture(t *testing.T) (*authFixture, *engine.Engine) {
 	if err := f.store.Presentation().CreateAttachment(t.Context(), workspace.Attachment{SubjectID: "owner", ID: "v2-workspace", DisplayName: "Fixture", CanonicalRoot: f.fileRoot, ProviderID: "v2-provider", FileDevice: "1", FileInode: "2"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.store.Presentation().InsertBinding(t.Context(), session.Binding{SubjectID: "owner", ID: "v2-session", WorkspaceID: "v2-workspace", RunID: "v2-run", ControllerBindingID: "v2-binding", ProviderSessionID: "v2-aggregate"}); err != nil {
+	if _, err := f.store.Presentation().InsertBinding(t.Context(), bindingmodel.Binding{SubjectID: "owner", ID: "v2-session", WorkspaceID: "v2-workspace", RunID: "v2-run", ControllerBindingID: "v2-binding", ProviderSessionID: "v2-aggregate"}); err != nil {
 		t.Fatal(err)
 	}
 	now := time.Now().UTC()
@@ -155,7 +153,7 @@ func TestV2ActionChangesRemainObservable(t *testing.T) {
 func TestV2AuthAliasAndRevocationCancelIdleWatch(t *testing.T) {
 	f, e := readFixture(t)
 	authClient := gulv2connect.NewAuthServiceClient(f.server.Client(), f.server.URL)
-	login, err := authClient.Login(t.Context(), authHeaders(f, &gulv1.LoginRequest{Password: []byte("browser password 한글 😀")}, "", ""))
+	login, err := authClient.Login(t.Context(), authHeaders(f, &gulv2.LoginRequest{Password: []byte("browser password 한글 😀")}, "", ""))
 	if err != nil || !login.Msg.Session.Authenticated {
 		t.Fatal("v2 auth boundary", login, err)
 	}
@@ -175,7 +173,7 @@ func TestV2AuthAliasAndRevocationCancelIdleWatch(t *testing.T) {
 	if !stream.Receive() || stream.Msg().Sequence != 1 || stream.Msg().SessionId != "v2-session" {
 		t.Fatal("watch delivery", stream.Err())
 	}
-	if _, err = f.client.Logout(t.Context(), authHeaders(f, &gulv1.LogoutRequest{}, token, csrf)); err != nil {
+	if _, err = f.client.Logout(t.Context(), authHeaders(f, &gulv2.LogoutRequest{}, token, csrf)); err != nil {
 		t.Fatal(err)
 	}
 	if stream.Receive() {
@@ -198,7 +196,7 @@ func (p corruptOriginalSource) ReadOriginal(context.Context, provider.Bound, pro
 
 type originalAuthority struct{}
 
-func (originalAuthority) Resolve(_ context.Context, b session.Binding) (provider.Bound, error) {
+func (originalAuthority) Resolve(_ context.Context, b bindingmodel.Binding) (provider.Bound, error) {
 	return provider.Bound{Binding: b}, nil
 }
 func TestV2OriginalSourceFailuresAreNotInvalidRequests(t *testing.T) {
@@ -227,9 +225,9 @@ func TestV2OriginalSourceFailuresAreNotInvalidRequests(t *testing.T) {
 			if de != nil {
 				t.Fatal(de)
 			}
-			if d, ok := v.(*gulv1.DomainError); ok {
+			if d, ok := v.(*gulv2.DomainError); ok {
 				found = true
-				if d.Code != gulv1.ErrorCode_ERROR_CODE_SOURCE_UNAVAILABLE {
+				if d.Code != gulv2.ErrorCode_ERROR_CODE_SOURCE_UNAVAILABLE {
 					t.Fatal("source domain", d)
 				}
 			}
@@ -240,90 +238,6 @@ func TestV2OriginalSourceFailuresAreNotInvalidRequests(t *testing.T) {
 	}
 	if _, err := c.ListConversation(t.Context(), authHeaders(f, &gulv2.ListConversationRequest{SessionId: "v2-session", Limit: 101}, token, csrf)); connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Fatal("actual caller bound", err)
-	}
-}
-
-func TestRetainedV1WatchLeaseUsesAuthenticatedSubjectAndReleasesOnRevocation(t *testing.T) {
-	f, e := readFixture(t)
-	type focusCall struct {
-		subject, owner string
-		visible        bool
-	}
-	var mu sync.Mutex
-	var calls []focusCall
-	focus := func(ctx context.Context, subject, owner string, ids []string, visible bool) error {
-		if err := e.Focus(ctx, subject, owner, ids, visible); err != nil {
-			return err
-		}
-		mu.Lock()
-		calls = append(calls, focusCall{subject, owner, visible})
-		mu.Unlock()
-		return nil
-	}
-	routes, err := NewAuthenticatedRoutes(f.boundary, FeatureHandlers{Events: &ClientEventHandler{Core: f.core, Events: f.store.Observation(), FocusReads: focus, Principal: func(context.Context) (app.Principal, error) { return app.Principal{Subject: "foreign"}, nil }}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.server.Config.Handler = routes
-	token, csrf := loginFixture(t, f, "")
-	client := gulv1connect.NewClientEventServiceClient(f.server.Client(), f.server.URL)
-	badCtx, badCancel := context.WithTimeout(t.Context(), time.Second)
-	denied, err := client.WatchClientEvents(badCtx, authHeaders(f, &gulv1.WatchClientEventsRequest{SessionId: "v2-session"}, "", csrf))
-	if err == nil {
-		defer denied.Close()
-		if denied.Receive() {
-			t.Fatal("unauthenticated lease stream")
-		}
-		err = denied.Err()
-	}
-	badCancel()
-	if err == nil {
-		t.Fatal("missing auth accepted")
-	}
-	mu.Lock()
-	before := len(calls)
-	mu.Unlock()
-	if before != 0 {
-		t.Fatal("unauthenticated request acquired focus", before)
-	}
-	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
-	defer cancel()
-	stream, err := client.WatchClientEvents(ctx, authHeaders(f, &gulv1.WatchClientEventsRequest{SessionId: "v2-session"}, token, csrf))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer stream.Close()
-	if !stream.Receive() {
-		t.Fatal(stream.Err())
-	}
-	mu.Lock()
-	opened := append([]focusCall(nil), calls...)
-	mu.Unlock()
-	if len(opened) != 1 || opened[0].subject != "owner" || !opened[0].visible || !strings.HasPrefix(opened[0].owner, "v1:") {
-		t.Fatal("authenticated lease", opened)
-	}
-	if _, err = f.client.Logout(t.Context(), authHeaders(f, &gulv1.LogoutRequest{}, token, csrf)); err != nil {
-		t.Fatal(err)
-	}
-	for stream.Receive() {
-	}
-	if stream.Err() == nil {
-		t.Fatal("revoked v1 watch did not stop")
-	}
-	deadline := time.Now().Add(time.Second)
-	for time.Now().Before(deadline) {
-		mu.Lock()
-		n := len(calls)
-		mu.Unlock()
-		if n >= 2 {
-			break
-		}
-		time.Sleep(time.Millisecond)
-	}
-	mu.Lock()
-	defer mu.Unlock()
-	if len(calls) != 2 || calls[1].visible || calls[1].subject != calls[0].subject || calls[1].owner != calls[0].owner {
-		t.Fatal("lease not released exactly for its stream", calls)
 	}
 }
 
@@ -419,7 +333,7 @@ func (c *apiV2ControllerStore) Allocate(ctx context.Context, subject string) (en
 		ControllerID: "ctrl-" + id,
 		Generation:   1,
 		InstanceID:   "inst-1",
-		Carrier: session.Carrier{
+		Carrier: bindingmodel.Carrier{
 			AbsolutePath: "/private/carrier/" + id + ".json",
 			ControllerID: "ctrl-" + id,
 			Generation:   1,
@@ -429,12 +343,12 @@ func (c *apiV2ControllerStore) Allocate(ctx context.Context, subject string) (en
 	return cred, nil
 }
 
-func (c *apiV2ControllerStore) Resolve(_ context.Context, subject, bindingID string) (session.Carrier, string, error) {
+func (c *apiV2ControllerStore) Resolve(_ context.Context, subject, bindingID string) (bindingmodel.Carrier, string, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	cred, ok := c.bindings[subject+"\x00"+bindingID]
 	if !ok {
-		return session.Carrier{}, "", errors.New("carrier not found")
+		return bindingmodel.Carrier{}, "", errors.New("carrier not found")
 	}
 	return cred.Carrier, cred.InstanceID, nil
 }
@@ -479,11 +393,12 @@ func (s *apiV2StubPort) LookupOperation(ctx context.Context, req *publicv2.Looku
 func apiV2RunProjection(runID, controllerID string, rev uint64) *publicv2.RunProjection {
 	cursor := fmt.Sprint(rev)
 	return &publicv2.RunProjection{
-		RunId:         runID,
-		WorkspaceId:   "v2-provider",
-		Lifecycle:     publicv2.RunLifecycle_RUN_LIFECYCLE_IDLE,
-		StateRevision: rev,
-		EventCursor:   cursor,
+		RecordCompatibility: publicv2.RecordCompatibility_RECORD_COMPATIBILITY_MODERN,
+		RunId:               runID,
+		WorkspaceId:         "v2-provider",
+		Lifecycle:           publicv2.RunLifecycle_RUN_LIFECYCLE_IDLE,
+		StateRevision:       rev,
+		EventCursor:         cursor,
 		Stamp: &publicv2.ProjectionStamp{
 			CapturedHeadCursor:       cursor,
 			RunStateRevision:         rev,

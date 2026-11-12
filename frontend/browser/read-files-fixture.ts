@@ -1,5 +1,5 @@
 import {create} from "@bufbuild/protobuf";
-import {CompareFixedRevisionsResponseSchema, FileChangeKind, FileGitState, FileNodeKind, FilePreviewKind, GetGitStatusResponseSchema, ListDirectoryResponseSchema, ReadPreviewResponseSchema, RefreshFilesResponseSchema} from "../../api/generated/ts/gul/v1/gul_pb";
+import {CompareFixedRevisionsResponseSchema, FileChangeKind, FileGitState, FileNodeKind, FilePreviewKind, GetGitStatusResponseSchema, ListDirectoryResponseSchema, ReadPreviewResponseSchema, RefreshFilesResponseSchema} from "../../api/generated/ts/gul/v2/gul_pb";
 import type {FileClient} from "../src/file-pane";
 
 export const fileCalls = {directory: 0, comparison: 0, preview: 0};

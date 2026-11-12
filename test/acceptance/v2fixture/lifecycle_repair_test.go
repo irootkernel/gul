@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
-	v1 "github.com/rootkernel/gul/api/generated/go/gul/v1"
 	v2 "github.com/rootkernel/gul/api/generated/go/gul/v2"
 	"github.com/rootkernel/gul/api/generated/go/gul/v2/gulv2connect"
 )
@@ -25,7 +24,7 @@ func TestPublicRetainedLifecycleRepairIsRejectedWithoutDispatch(t *testing.T) {
 	calls := f.Provider.Stats().Calls["CloseRun"]
 	for _, key := range []string{"second-client", "third-client"} {
 		blocked, err := client.Close(t.Context(), authorized(f, c, connect.NewRequest(&v2.CloseRequest{SessionId: id, ClientRequestId: key, Confirmed: true, InterruptConsent: true}), true))
-		if err != nil || blocked.Msg.Status != v2.RunActionStatus_RUN_ACTION_STATUS_REJECTED || blocked.Msg.Action != v2.OperatorAction_OPERATOR_ACTION_EXTERNAL_REPAIR || blocked.Msg.AttemptId != "" || blocked.Msg.Rejection.GetCode() != v1.ErrorCode_ERROR_CODE_PROVIDER_BLOCKED || blocked.Msg.Rejection.GetAction() != v1.ActionClass_ACTION_CLASS_OPERATOR_REPAIR {
+		if err != nil || blocked.Msg.Status != v2.RunActionStatus_RUN_ACTION_STATUS_REJECTED || blocked.Msg.Action != v2.OperatorAction_OPERATOR_ACTION_EXTERNAL_REPAIR || blocked.Msg.AttemptId != "" || blocked.Msg.Rejection.GetCode() != v2.ErrorCode_ERROR_CODE_PROVIDER_BLOCKED || blocked.Msg.Rejection.GetAction() != v2.ActionClass_ACTION_CLASS_OPERATOR_REPAIR {
 			t.Fatal("definitive admission refusal became uncertain", blocked, err)
 		}
 	}

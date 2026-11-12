@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"github.com/rootkernel/gul/internal/provider"
 	"io"
 	"net"
 	"os"
@@ -16,7 +17,6 @@ import (
 
 	contract "github.com/rootkernel/gul/contract"
 	publicv1 "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v1"
-	"github.com/rootkernel/gul/internal/reconnect/contractprovider"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -268,7 +268,7 @@ func TestPublishedGatewayLifecycleRestartAndReplacement(t *testing.T) {
 	} {
 		copy := proto.Clone(caps).(*publicv1.GetCapabilitiesResponse)
 		change(copy)
-		if contractprovider.ValidateCapabilities(copy) == nil {
+		if provider.ValidateCapabilitiesV1(copy) == nil {
 			t.Fatal("altered release admitted")
 		}
 	}

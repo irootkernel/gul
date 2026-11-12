@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-	"github.com/rootkernel/gul/api/generated/go/gul/v1/gulv1connect"
 	"github.com/rootkernel/gul/api/generated/go/gul/v2/gulv2connect"
 )
 
@@ -72,12 +71,9 @@ func (b *BrowserBoundary) allowProduct(ctx context.Context, procedure string) er
 	tokens := &window.mutations
 	read := strings.HasPrefix(method, "Get") || strings.HasPrefix(method, "List") || strings.HasPrefix(method, "Read") || strings.HasPrefix(method, "Watch")
 	switch procedure {
-	case gulv1connect.RuntimeServiceCheckCompatibilityProcedure,
-		gulv1connect.WorkspacePresentationServiceBrowseRegistrableRootProcedure,
-		gulv1connect.WorkspacePresentationServiceRevalidateWorkspaceProcedure,
-		gulv1connect.FileServiceInspectPathProcedure,
-		gulv1connect.FileServiceCompareFixedRevisionsProcedure,
-		gulv1connect.FileServiceRefreshFilesProcedure,
+	case gulv2connect.FileServiceInspectPathProcedure,
+		gulv2connect.FileServiceCompareFixedRevisionsProcedure,
+		gulv2connect.FileServiceRefreshFilesProcedure,
 		gulv2connect.EventsServiceFocusProcedure,
 		gulv2connect.WorkspaceServiceBrowseProcedure,
 		gulv2connect.SettingsServiceRetryProviderProcedure:

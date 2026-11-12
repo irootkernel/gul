@@ -20,7 +20,7 @@ def main():
         work=pathlib.Path(temporary).resolve()
         binary=work/"v2-acceptance"
         subprocess.run(["go","build","-o",str(binary),"./test/acceptance/v2"],cwd=ROOT,check=True,timeout=180,capture_output=True)
-        port=fixture.delivery.free_port()
+        port=fixture.free_port()
         process=subprocess.Popen([str(binary),str(work/"data"),str(work/"workspace"),str(work/"home"),str(port)],
             cwd=ROOT,env={**os.environ,"GUL_RUN_V2_ACCEPTANCE":"1"},stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
         config=work/"playwright.json"
@@ -28,7 +28,7 @@ def main():
         opened=False
         try:
             origin=fixture.receive(process)["origin"]
-            pin=fixture.delivery.certificate_spki_pin(port)
+            pin=fixture.certificate_spki_pin(port)
             config.write_text(json.dumps({"browser":{"browserName":"chromium","isolated":False,"userDataDir":str(work/"bootstrap-browser"),
                 "launchOptions":{"channel":"chrome","args":[f"--ignore-certificate-errors-spki-list={pin}"]}}}))
             fixture.control(process,"initialize")

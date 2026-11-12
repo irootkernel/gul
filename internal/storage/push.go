@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/rootkernel/gul/internal/auth"
-	"github.com/rootkernel/gul/internal/observation"
+	typedobservation "github.com/rootkernel/gul/internal/provider/observation"
 	"github.com/rootkernel/gul/internal/push"
 )
 
@@ -280,7 +280,7 @@ func recordPush(ctx context.Context, conn *sql.Conn, subject, id, binding, event
 	if binding == "" || !push.ValidSession(id) {
 		return nil
 	}
-	if eventHead != "" && !observation.Cursor(eventHead).Valid() || timelineHead != "" && !observation.Cursor(timelineHead).Valid() {
+	if eventHead != "" && !typedobservation.Cursor(eventHead).Valid() || timelineHead != "" && !typedobservation.Cursor(timelineHead).Valid() {
 		return push.ErrInvalid
 	}
 	if _, err := conn.ExecContext(ctx, "INSERT INTO push_baselines VALUES(?,?,?,NULLIF(?,''),NULLIF(?,'')) ON CONFLICT(subject_id,session_id,binding_id) DO UPDATE SET event_head=COALESCE(push_baselines.event_head,excluded.event_head),timeline_head=COALESCE(push_baselines.timeline_head,excluded.timeline_head)", subject, id, binding, eventHead, timelineHead); err != nil {
@@ -300,7 +300,7 @@ func recordPush(ctx context.Context, conn *sql.Conn, subject, id, binding, event
 		}
 		if s.Source == "interaction" && s.Kind == "approval" {
 		} else if s.Source == "turn" && (s.Kind == "done" || s.Kind == "failed") {
-			if !observation.Cursor(s.Cursor).Valid() {
+			if !typedobservation.Cursor(s.Cursor).Valid() {
 				return push.ErrInvalid
 			}
 		} else {
@@ -317,7 +317,7 @@ func recordPush(ctx context.Context, conn *sql.Conn, subject, id, binding, event
 			}
 			// Baseline history must not consume a new live Watch identity. Each
 			// cursor is compared only inside its own numeric namespace.
-			if !baseline.Valid || observation.Cursor(s.Cursor).Compare(observation.Cursor(baseline.String)) <= 0 {
+			if !baseline.Valid || typedobservation.Cursor(s.Cursor).Compare(typedobservation.Cursor(baseline.String)) <= 0 {
 				continue
 			}
 		}

@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Run the checked React bundle through the isolated generated-v2 HTTPS fixture."""
-import importlib.util
+import base64
+import hashlib
+import socket
+import ssl
 import json
 import os
 import pathlib
@@ -11,9 +14,18 @@ import tempfile
 
 sys.dont_write_bytecode = True
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location("delivery", pathlib.Path(__file__).with_name("verify-delivery.py"))
-delivery = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(delivery)
+def free_port():
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+def certificate_spki_pin(port):
+    certificate = ssl.get_server_certificate(("127.0.0.1", port)).encode()
+    public = subprocess.run(["openssl", "x509", "-pubkey", "-noout"], input=certificate,
+                            capture_output=True, check=True).stdout
+    spki = subprocess.run(["openssl", "pkey", "-pubin", "-outform", "DER"], input=public,
+                          capture_output=True, check=True).stdout
+    return base64.b64encode(hashlib.sha256(spki).digest()).decode()
 
 def receive(process):
     if not select.select([process.stdout], [], [], 25)[0]:
@@ -73,7 +85,7 @@ return common;
 def campaign(binary, work, width, height):
     private = work / str(width)
     private.mkdir(mode=0o700)
-    port = delivery.free_port()
+    port = free_port()
     process = subprocess.Popen([str(binary), str(private/"data"), str(private/"workspace"), str(private/"provider-home"), str(port)],
         cwd=ROOT, env={**os.environ,"GUL_RUN_V2_ACCEPTANCE":"1"}, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     config = private/"playwright.json"
@@ -82,9 +94,9 @@ def campaign(binary, work, width, height):
     checks = []
     try:
         origin = receive(process)["origin"]
-        pin = delivery.certificate_spki_pin(port)
+        pin = certificate_spki_pin(port)
         config.write_text(json.dumps({"browser":{"browserName":"chromium","isolated":False,"userDataDir":str(private/"browser"),
-            "launchOptions":{"channel":"chrome","args":[f"--ignore-certificate-errors-spki-list={pin}"]}}}))
+            "launchOptions":{"channel":"chrome","headless":False,"args":[f"--ignore-certificate-errors-spki-list={pin}"]}}}))
         control(process,"initialize")
         cli(config,session,"open",origin)
         opened = True
@@ -115,6 +127,30 @@ def campaign(binary, work, width, height):
           await page.getByRole('link',{name:'새 세션',exact:true}).waitFor();
         """)
         checks.append({"scenario":"S10-list","common":unpack(run(COMMON))})
+        # Clipboard is substituted in this private browser fixture. The product
+        # still renders and copies its actual authenticated diagnostic projection.
+        run("""
+          await page.getByRole('link',{name:'설정',exact:true}).click();
+          await page.getByRole('region',{name:'진단 요약',exact:true}).waitFor();
+          await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.__diagnosticCopy=text}}}));
+          await page.getByRole('button',{name:'진단 요약 복사',exact:true}).click();
+          await page.getByText('진단 요약을 복사했습니다.',{exact:true}).waitFor();
+        """)
+        copied=unpack(run("return await page.evaluate(()=>JSON.parse(window.__diagnosticCopy));"))
+        assert copied["databaseVersion"] == 20, copied
+        expected={"gulVersion","toolchainVersion","databaseVersion","tailscaleVersion","providerVersion","providerProtocol","providerHealth","providerReady","persistenceReady","providerChannelReady","providerRestartsRemaining","providerSocketCleanupUnsafe","compatibility","reachability","checkpointState","controllerBindingHealth","certificateHealth","serveHealth","capabilities","safeErrors"}
+        assert set(copied) == expected, copied
+        assert not any(marker in json.dumps(copied) for marker in ("/Users/","/private/","/Volumes/","capability-canary","ordinary prompt canary")),copied
+        run("""
+          await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async()=>{throw Error('fixture refusal')}}}));
+          await page.getByRole('button',{name:'진단 요약 복사',exact:true}).click();
+          const fallback=page.getByRole('textbox',{name:'복사할 진단 요약',exact:true});
+          await fallback.waitFor();
+          if(await fallback.inputValue()!==await page.evaluate(()=>window.__diagnosticCopy))throw Error('copy fallback differs');
+        """)
+        checks.append({"scenario":"M7-diagnostic-view-copy","clipboard":"fixture substitute; no OS clipboard","common":unpack(run(COMMON))})
+        capture("diagnostics")
+        run("await page.getByRole('link',{name:'세션',exact:true}).click(); await page.evaluate(()=>{window.__v2Clicks=1});")
         # Session creation is driven entirely through the checked public UI.
         run("""
           await page.getByRole('link',{name:'새 세션',exact:true}).click();
@@ -304,11 +340,39 @@ def campaign(binary, work, width, height):
         if process.returncode:
             raise AssertionError("fixture cleanup failed: "+process.stderr.read())
 
+def installed_campaign(binary, work):
+    if os.environ.get("GUL_RUN_INSTALLED_PWA_TEST") != "1":
+        raise RuntimeError("Installed PWA requires explicit opt-in")
+    private = work / "installed"
+    private.mkdir(mode=0o700)
+    port = free_port()
+    process = subprocess.Popen([str(binary), str(private/"data"), str(private/"workspace"), str(private/"provider-home"), str(port)],
+        cwd=ROOT, env={**os.environ, "GUL_RUN_V2_ACCEPTANCE":"1"},
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        origin = receive(process)["origin"]
+        control(process, "initialize")
+        pin = certificate_spki_pin(port)
+        node_root = subprocess.run(["npm", "root", "-g"], capture_output=True, text=True, check=True, timeout=15).stdout.strip()
+        installed_env = {**os.environ, "NODE_PATH": node_root}
+        subprocess.run(["node", str(ROOT/"frontend/browser/verify-installed-pwa.mjs"), origin, pin,
+                        str(work/"gul-v2-installed-profile")], cwd=work, env=installed_env, check=True)
+    finally:
+        if process.poll() is None:
+            process.stdin.write(json.dumps({"Action":"stop"}) + "\n")
+            process.stdin.flush()
+        process.wait(timeout=20)
+        if process.returncode:
+            raise AssertionError("installed fixture cleanup failed: " + process.stderr.read())
+
 def main():
     with tempfile.TemporaryDirectory(prefix="gul-v2-ui-",dir="/tmp") as temporary:
         work=pathlib.Path(temporary).resolve()
         binary=work/"v2-acceptance"
         subprocess.run(["go","build","-o",str(binary),"./test/acceptance/v2"],cwd=ROOT,check=True,timeout=180,capture_output=True)
+        if os.environ.get("GUL_RUN_INSTALLED_PWA_TEST") == "1":
+            installed_campaign(binary, work)
+            return
         results=[]
         for size in [(390,844),(1440,900)]:
             result=campaign(binary,work,*size)

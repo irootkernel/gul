@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -17,12 +18,12 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-	gulv1 "github.com/rootkernel/gul/api/generated/go/gul/v1"
-	"github.com/rootkernel/gul/api/generated/go/gul/v1/gulv1connect"
+	gulv2 "github.com/rootkernel/gul/api/generated/go/gul/v2"
+	gulv2connect "github.com/rootkernel/gul/api/generated/go/gul/v2/gulv2connect"
 	"github.com/rootkernel/gul/internal/app"
 	"github.com/rootkernel/gul/internal/auth"
+	"github.com/rootkernel/gul/internal/engine"
 	"github.com/rootkernel/gul/internal/files"
-	"github.com/rootkernel/gul/internal/presentation"
 	"github.com/rootkernel/gul/internal/storage"
 	"github.com/rootkernel/gul/internal/workspace"
 )
@@ -31,9 +32,10 @@ type authFixture struct {
 	server   *httptest.Server
 	boundary *BrowserBoundary
 	store    *storage.Store
-	client   gulv1connect.AuthServiceClient
+	client   gulv2connect.AuthServiceClient
 	core     *app.Core
 	fileRoot string
+	reads    *engine.Engine
 }
 
 func newAuthFixture(t *testing.T, configured bool) *authFixture {
@@ -83,15 +85,13 @@ func newAuthFixture(t *testing.T, configured bool) *authFixture {
 	}
 	identity := info.Sys().(*syscall.Stat_t)
 	fileEntry := workspace.Attachment{SubjectID: "owner", ID: "entry", CanonicalRoot: fileRoot, ProviderID: "provider-workspace", FileDevice: fmt.Sprint(identity.Dev), FileInode: fmt.Sprint(identity.Ino)}
+	reads := engine.New(store.Engine(), nil, nil, nil)
+	reads.Hub.Publish("owner", "session", "summary")
 	routes, err := NewAuthenticatedRoutes(boundary, FeatureHandlers{
-		Runtime:     &RuntimeHandler{Core: core, Principal: foreign},
-		Workspace:   &WorkspaceHandler{Core: core, Presentation: presentation.NewService(store.Presentation()), Principal: foreign},
-		Direct:      &DirectPresentationHandler{Core: core, Principal: foreign},
-		Artifact:    &ArtifactHandler{Core: core, Principal: foreign},
-		Interaction: &InteractionHandler{Core: core, Principal: foreign},
-		Writer:      &WriterHandler{Core: core, Principal: foreign},
+		Reads:       &ReadHandler{Core: core, Engine: reads, Principal: foreign},
+		Workspace:   &WorkspaceHandler{Core: core, Workspaces: workspace.NewService(nil, store.Presentation(), nil, nil), Metadata: workspace.NewMetadata(store.Presentation()), Principal: foreign},
 		Files:       &FileHandler{Core: core, Principal: foreign, Files: files.NewService(fileAttachments{fileEntry})},
-		Events:      &ClientEventHandler{Core: core, Principal: foreign, Events: &eventReader{}},
+		Diagnostics: &DiagnosticsHandler{Core: core, Store: store, Principal: foreign},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -99,7 +99,7 @@ func newAuthFixture(t *testing.T, configured bool) *authFixture {
 	server.Config.Handler = routes
 	server.StartTLS()
 	t.Cleanup(server.Close)
-	return &authFixture{server, boundary, store, gulv1connect.NewAuthServiceClient(server.Client(), server.URL), core, fileRoot}
+	return &authFixture{server, boundary, store, gulv2connect.NewAuthServiceClient(server.Client(), server.URL), core, fileRoot, reads}
 }
 
 func authHeaders[T any](f *authFixture, msg *T, token, csrf string) *connect.Request[T] {
@@ -117,7 +117,7 @@ func authHeaders[T any](f *authFixture, msg *T, token, csrf string) *connect.Req
 
 func loginFixture(t *testing.T, f *authFixture, old string) (string, string) {
 	t.Helper()
-	r, err := f.client.Login(t.Context(), authHeaders(f, &gulv1.LoginRequest{Password: []byte("browser password 한글 😀")}, old, ""))
+	r, err := f.client.Login(t.Context(), authHeaders(f, &gulv2.LoginRequest{Password: []byte("browser password 한글 😀")}, old, ""))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,11 +137,11 @@ func loginFixture(t *testing.T, f *authFixture, old string) (string, string) {
 
 func TestAuthRPCSetupLoginRotationAndLogout(t *testing.T) {
 	f := newAuthFixture(t, false)
-	state, err := f.client.GetSession(t.Context(), authHeaders(f, &gulv1.GetSessionRequest{}, "", ""))
+	state, err := f.client.GetSession(t.Context(), authHeaders(f, &gulv2.AuthServiceGetSessionRequest{}, "", ""))
 	if err != nil || state.Msg.Session.AccountConfigured || state.Msg.Session.Authenticated {
 		t.Fatal("anonymous state", err)
 	}
-	request := authHeaders(f, &gulv1.FirstRunSetupRequest{Password: []byte("browser password 한글 😀")}, "", "")
+	request := authHeaders(f, &gulv2.FirstRunSetupRequest{Password: []byte("browser password 한글 😀")}, "", "")
 	if _, err := f.client.FirstRunSetup(t.Context(), request); connect.CodeOf(err) != connect.CodePermissionDenied {
 		t.Fatal("remote takeover allowed", err)
 	}
@@ -160,7 +160,7 @@ func TestAuthRPCSetupLoginRotationAndLogout(t *testing.T) {
 		t.Fatal(err)
 	}
 	first, csrf := loginFixture(t, f, "")
-	state, err = f.client.GetSession(t.Context(), authHeaders(f, &gulv1.GetSessionRequest{}, first, ""))
+	state, err = f.client.GetSession(t.Context(), authHeaders(f, &gulv2.AuthServiceGetSessionRequest{}, first, ""))
 	if err != nil || state.Msg.Session.CsrfToken != csrf {
 		t.Fatal("saved browser session", err)
 	}
@@ -171,10 +171,10 @@ func TestAuthRPCSetupLoginRotationAndLogout(t *testing.T) {
 	if _, err := f.boundary.Sessions.Inspect(t.Context(), first); err != auth.ErrInvalidSession {
 		t.Fatal("old login survived", err)
 	}
-	if _, err := f.client.Logout(t.Context(), authHeaders(f, &gulv1.LogoutRequest{}, second, "bad")); connect.CodeOf(err) != connect.CodePermissionDenied {
+	if _, err := f.client.Logout(t.Context(), authHeaders(f, &gulv2.LogoutRequest{}, second, "bad")); connect.CodeOf(err) != connect.CodePermissionDenied {
 		t.Fatal("CSRF logout accepted", err)
 	}
-	response, err := f.client.Logout(t.Context(), authHeaders(f, &gulv1.LogoutRequest{}, second, secondCSRF))
+	response, err := f.client.Logout(t.Context(), authHeaders(f, &gulv2.LogoutRequest{}, second, secondCSRF))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,11 +182,11 @@ func TestAuthRPCSetupLoginRotationAndLogout(t *testing.T) {
 	if len(cookies) != 1 || cookies[0].MaxAge != -1 || !cookies[0].Secure || !cookies[0].HttpOnly || cookies[0].SameSite != http.SameSiteStrictMode {
 		t.Fatal("logout did not clear protected cookie")
 	}
-	state, err = f.client.GetSession(t.Context(), authHeaders(f, &gulv1.GetSessionRequest{}, second, ""))
+	state, err = f.client.GetSession(t.Context(), authHeaders(f, &gulv2.AuthServiceGetSessionRequest{}, second, ""))
 	if err != nil || state.Msg.Session.Authenticated || state.Msg.Session.CsrfToken != "" {
 		t.Fatal("revoked session survived", err)
 	}
-	if _, err := f.client.Logout(t.Context(), authHeaders(f, &gulv1.LogoutRequest{}, second, secondCSRF)); err != nil {
+	if _, err := f.client.Logout(t.Context(), authHeaders(f, &gulv2.LogoutRequest{}, second, secondCSRF)); err != nil {
 		t.Fatal("logout not idempotent", err)
 	}
 }
@@ -194,7 +194,7 @@ func TestAuthRPCSetupLoginRotationAndLogout(t *testing.T) {
 func TestAuthOriginAndBruteForceBeforePasswordWork(t *testing.T) {
 	f := newAuthFixture(t, true)
 	for _, kind := range []string{"missing-origin", "foreign", "null", "duplicate", "spoof-host", "missing-header", "forwarded"} {
-		r := authHeaders(f, &gulv1.LoginRequest{Password: []byte("browser password 한글 😀")}, "", "")
+		r := authHeaders(f, &gulv2.LoginRequest{Password: []byte("browser password 한글 😀")}, "", "")
 		switch kind {
 		case "missing-origin":
 			r.Header().Del("Origin")
@@ -217,11 +217,11 @@ func TestAuthOriginAndBruteForceBeforePasswordWork(t *testing.T) {
 		}
 	}
 	for range 5 {
-		if _, err := f.client.Login(t.Context(), authHeaders(f, &gulv1.LoginRequest{Password: []byte("incorrect password")}, "", "")); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		if _, err := f.client.Login(t.Context(), authHeaders(f, &gulv2.LoginRequest{Password: []byte("incorrect password")}, "", "")); connect.CodeOf(err) != connect.CodeUnauthenticated {
 			t.Fatal(err)
 		}
 	}
-	if _, err := f.client.Login(t.Context(), authHeaders(f, &gulv1.LoginRequest{Password: []byte("browser password 한글 😀")}, "", "")); connect.CodeOf(err) != connect.CodeResourceExhausted {
+	if _, err := f.client.Login(t.Context(), authHeaders(f, &gulv2.LoginRequest{Password: []byte("browser password 한글 😀")}, "", "")); connect.CodeOf(err) != connect.CodeResourceExhausted {
 		t.Fatal("global attempt limit bypassed", err)
 	}
 	f.boundary.mu.Lock()
@@ -233,12 +233,12 @@ func TestAuthOriginAndBruteForceBeforePasswordWork(t *testing.T) {
 func TestSetupBudgetIsSeparateFromLoginFailures(t *testing.T) {
 	f := newAuthFixture(t, false)
 	for range 5 {
-		_, err := f.client.FirstRunSetup(t.Context(), authHeaders(f, &gulv1.FirstRunSetupRequest{}, "", ""))
+		_, err := f.client.FirstRunSetup(t.Context(), authHeaders(f, &gulv2.FirstRunSetupRequest{}, "", ""))
 		if connect.CodeOf(err) != connect.CodePermissionDenied {
 			t.Fatal("setup attempt not denied", err)
 		}
 	}
-	_, err := f.client.FirstRunSetup(t.Context(), authHeaders(f, &gulv1.FirstRunSetupRequest{}, "", ""))
+	_, err := f.client.FirstRunSetup(t.Context(), authHeaders(f, &gulv2.FirstRunSetupRequest{}, "", ""))
 	if connect.CodeOf(err) != connect.CodeResourceExhausted {
 		t.Fatal("setup window bypassed", err)
 	}
@@ -252,7 +252,7 @@ func TestFeatureRequestBodyBoundBeforeDecode(t *testing.T) {
 	token, csrf := loginFixture(t, f, "")
 	for _, size := range []int{32, 256*1024 + 1} {
 		body := `{"unknown":"` + strings.Repeat("a", size) + `"}`
-		r := httptest.NewRequest(http.MethodPost, f.server.URL+gulv1connect.WorkspacePresentationServiceGetNavigationProcedure, strings.NewReader(body))
+		r := httptest.NewRequest(http.MethodPost, f.server.URL+gulv2connect.WorkspaceServiceListProcedure, strings.NewReader(body))
 		r.Header.Set("Origin", f.server.URL)
 		r.Header.Set(BrowserHeader, "1")
 		r.Header.Set(CSRFHeader, csrf)
@@ -270,10 +270,49 @@ func TestFeatureRequestBodyBoundBeforeDecode(t *testing.T) {
 	}
 }
 
+func TestContainedFileReadRequestsKeepSmallBodyBudget(t *testing.T) {
+	f := newAuthFixture(t, true)
+	token, csrf := loginFixture(t, f, "")
+	for _, procedure := range []string{
+		gulv2connect.FileServiceInspectPathProcedure, gulv2connect.FileServiceListDirectoryProcedure,
+		gulv2connect.FileServiceReadPreviewProcedure, gulv2connect.FileServiceRefreshFilesProcedure,
+		gulv2connect.FileServiceGetGitStatusProcedure, gulv2connect.FileServiceCompareFixedRevisionsProcedure,
+		gulv2connect.FileServiceWatchFileChangesProcedure, gulv2connect.FileServiceDiscardAttachmentProcedure,
+	} {
+		t.Run(procedure, func(t *testing.T) {
+			body := `{"unknown":"` + strings.Repeat("a", 256*1024+1) + `"}`
+			contentType := "application/json"
+			stream := procedure == gulv2connect.FileServiceWatchFileChangesProcedure
+			if stream {
+				var header [5]byte
+				binary.BigEndian.PutUint32(header[1:], uint32(len(body)))
+				body = string(header[:]) + body
+				contentType = "application/connect+json"
+			}
+			r := httptest.NewRequest(http.MethodPost, f.server.URL+procedure, strings.NewReader(body))
+			r.Header.Set("Origin", f.server.URL)
+			r.Header.Set(BrowserHeader, "1")
+			r.Header.Set(CSRFHeader, csrf)
+			r.Header.Set("Cookie", SessionCookie+"="+token)
+			r.Header.Set("Content-Type", contentType)
+			r.Header.Set("Connect-Protocol-Version", "1")
+			w := httptest.NewRecorder()
+			f.server.Config.Handler.ServeHTTP(w, r)
+			status := http.StatusTooManyRequests
+			if stream {
+				status = http.StatusOK
+			}
+			if w.Code != status || !strings.Contains(w.Body.String(), "configured max 262144") {
+				t.Fatal("file request exceeded preserved read budget", w.Code, w.Body.String())
+			}
+		})
+	}
+}
+
 func TestAllDeclaredFeatureRoutesUseTheSameProtection(t *testing.T) {
 	f := newAuthFixture(t, true)
 	token, csrf := loginFixture(t, f, "")
-	services := gulv1.File_gul_v1_gul_proto.Services()
+	services := gulv2.File_gul_v2_gul_proto.Services()
 	var delegated atomic.Int32
 	expected := 0
 	spy := f.boundary.Protect(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -339,8 +378,8 @@ func TestAllDeclaredFeatureRoutesUseTheSameProtection(t *testing.T) {
 	if delegated.Load() != int32(expected) {
 		t.Fatal("route inventory incomplete")
 	}
-	client := gulv1connect.NewWorkspacePresentationServiceClient(f.server.Client(), f.server.URL)
-	if _, err := client.GetNavigation(t.Context(), authHeaders(f, &gulv1.GetNavigationRequest{}, token, csrf)); err != nil {
+	client := gulv2connect.NewWorkspaceServiceClient(f.server.Client(), f.server.URL)
+	if _, err := client.List(t.Context(), authHeaders(f, &gulv2.WorkspaceServiceListRequest{}, token, csrf)); err != nil {
 		t.Fatal("authenticated local route/authorization not wired", err)
 	}
 }
@@ -382,7 +421,7 @@ func TestSessionCheckNeverOffersSetupForUnavailableAccount(t *testing.T) {
 			if configured, err := f.boundary.Accounts.AccountConfigured(t.Context()); configured || !errors.Is(err, auth.ErrUnavailable) {
 				t.Fatal("unsafe account reported setup state", configured, err)
 			}
-			response, err := f.client.GetSession(t.Context(), authHeaders(f, &gulv1.GetSessionRequest{}, "", ""))
+			response, err := f.client.GetSession(t.Context(), authHeaders(f, &gulv2.AuthServiceGetSessionRequest{}, "", ""))
 			var failure *connect.Error
 			if response != nil || !errors.As(err, &failure) || failure.Code() != connect.CodeUnavailable || failure.Message() != "authentication unavailable" {
 				t.Fatal("unsafe account offered setup or leaked error", response, err)
@@ -402,13 +441,13 @@ func TestAuthPasswordBuffersAndTransportBounds(t *testing.T) {
 	for _, kind := range []string{"setup", "login", "denied"} {
 		password := []byte("browser password 한글 😀")
 		if kind == "setup" {
-			_, err = h.FirstRunSetup(ctx, connect.NewRequest(&gulv1.FirstRunSetupRequest{Password: password}))
+			_, err = h.FirstRunSetup(ctx, connect.NewRequest(&gulv2.FirstRunSetupRequest{Password: password}))
 		} else {
 			callctx := ctx
 			if kind == "denied" {
 				callctx = t.Context()
 			}
-			_, err = h.Login(callctx, connect.NewRequest(&gulv1.LoginRequest{Password: password}))
+			_, err = h.Login(callctx, connect.NewRequest(&gulv2.LoginRequest{Password: password}))
 		}
 		if kind != "denied" && err != nil {
 			t.Fatal(err)
@@ -417,7 +456,7 @@ func TestAuthPasswordBuffersAndTransportBounds(t *testing.T) {
 			t.Fatal("decoded password retained")
 		}
 	}
-	r := httptest.NewRequest(http.MethodPost, f.server.URL+gulv1connect.AuthServiceLoginProcedure, strings.NewReader(`{"password":"`+strings.Repeat("a", 6000)+`"}`))
+	r := httptest.NewRequest(http.MethodPost, f.server.URL+gulv2connect.AuthServiceLoginProcedure, strings.NewReader(`{"password":"`+strings.Repeat("a", 6000)+`"}`))
 	r.Header.Set("Origin", f.server.URL)
 	r.Header.Set(BrowserHeader, "1")
 	r.Header.Set("Content-Type", "application/json")
@@ -441,10 +480,10 @@ func TestAuthStreamTerminatesOnLogoutRevocationAndExpiry(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			client := gulv1connect.NewClientEventServiceClient(f.server.Client(), f.server.URL)
+			client := gulv2connect.NewEventsServiceClient(f.server.Client(), f.server.URL)
 			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 			defer cancel()
-			stream, err := client.WatchClientEvents(ctx, authHeaders(f, &gulv1.WatchClientEventsRequest{SessionId: "session"}, token, csrf))
+			stream, err := client.Watch(ctx, authHeaders(f, &gulv2.WatchRequest{StreamId: "auth-stream"}, token, csrf))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -453,7 +492,7 @@ func TestAuthStreamTerminatesOnLogoutRevocationAndExpiry(t *testing.T) {
 				t.Fatal("stream did not open", stream.Err())
 			}
 			if kind == "logout" {
-				_, err = f.client.Logout(t.Context(), authHeaders(f, &gulv1.LogoutRequest{}, token, csrf))
+				_, err = f.client.Logout(t.Context(), authHeaders(f, &gulv2.LogoutRequest{}, token, csrf))
 			}
 			if kind == "external-revoke" {
 				err = auth.NewSessions(f.store.Auth()).Revoke(t.Context(), token)
@@ -495,7 +534,7 @@ func TestBrowserBoundaryRejectsInvalidOriginsAndMissingComposition(t *testing.T)
 	if _, err := f.boundary.Principal(t.Context()); !errors.Is(err, auth.ErrInvalidSession) {
 		t.Fatal("unbound principal accepted")
 	}
-	r, _ := http.NewRequest(http.MethodGet, f.server.URL+gulv1connect.AuthServiceGetSessionProcedure, nil)
+	r, _ := http.NewRequest(http.MethodGet, f.server.URL+gulv2connect.AuthServiceGetSessionProcedure, nil)
 	response, err := f.server.Client().Do(r)
 	if err != nil {
 		t.Fatal(err)
@@ -510,18 +549,18 @@ func TestBrowserBoundaryRejectsInvalidOriginsAndMissingComposition(t *testing.T)
 func TestIdleFileStreamClosesWhenBrowserSessionIsRevoked(t *testing.T) {
 	f := newAuthFixture(t, true)
 	token, csrf := loginFixture(t, f, "")
-	client := gulv1connect.NewFileServiceClient(f.server.Client(), f.server.URL)
+	client := gulv2connect.NewFileServiceClient(f.server.Client(), f.server.URL)
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
 	// The file stream sends no initial item. Invalidate once to establish that
 	// the watcher is open, then revoke while it is idle without another event.
 	type openedStream struct {
-		stream *connect.ServerStreamForClient[gulv1.FileChange]
+		stream *connect.ServerStreamForClient[gulv2.FileChange]
 		err    error
 	}
 	result := make(chan openedStream, 1)
 	go func() {
-		stream, err := client.WatchFileChanges(ctx, authHeaders(f, &gulv1.WatchFileChangesRequest{WorkspaceId: "entry"}, token, csrf))
+		stream, err := client.WatchFileChanges(ctx, authHeaders(f, &gulv2.WatchFileChangesRequest{WorkspaceId: "entry"}, token, csrf))
 		result <- openedStream{stream, err}
 	}()
 	ticker := time.NewTicker(50 * time.Millisecond)
@@ -568,7 +607,7 @@ func TestSetupCredentialIsLocalBoundAndSupersedesPriorSecret(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, kind := range []string{"superseded", "foreign", "remote", "http"} {
-		r := httptest.NewRequest(http.MethodPost, f.server.URL+gulv1connect.AuthServiceFirstRunSetupProcedure, strings.NewReader("{}"))
+		r := httptest.NewRequest(http.MethodPost, f.server.URL+gulv2connect.AuthServiceFirstRunSetupProcedure, strings.NewReader("{}"))
 		r.Header.Set("Origin", f.server.URL)
 		r.Header.Set(BrowserHeader, "1")
 		r.Header.Set(SetupHeader, second)
@@ -599,7 +638,7 @@ func TestSetupCredentialIsLocalBoundAndSupersedesPriorSecret(t *testing.T) {
 func TestAnonymousStateRateLimitIsBounded(t *testing.T) {
 	f := newAuthFixture(t, true)
 	spy := f.boundary.Protect(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) }))
-	for _, path := range []string{gulv1connect.AuthServiceGetSessionProcedure} {
+	for _, path := range []string{gulv2connect.AuthServiceGetSessionProcedure} {
 		for i := 0; i < 121; i++ {
 			r := httptest.NewRequest(http.MethodPost, f.server.URL+path, nil)
 			r.Header.Set("Origin", f.server.URL)

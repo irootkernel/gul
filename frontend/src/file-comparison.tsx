@@ -2,7 +2,7 @@ import {useMemo, useState} from "react";
 import {
  FileChangeKind, FileGitState, FilePreviewKind, type CompareFixedRevisionsResponse,
  type GetGitStatusResponse, type ReadPreviewResponse,
-} from "../../api/generated/ts/gul/v1/gul_pb";
+} from "../../api/generated/ts/gul/v2/gul_pb";
 import {FilePreview} from "./file-preview";
 import {fileCopy} from "./i18n/ko";
 import {textDiff, pairRows, type DiffRow} from "./file-diff";

@@ -835,6 +835,13 @@ removing obsolete management files. Qualification and release declaration remain
 separate; release guards include E15 completion without making T20 require its
 own Epic's prior closeout. Unchanged Deferred work stays outside the denominator.
 
+E16-T12 implementation note: the final destructive migration is 20, after
+feature migrations 15..19. Applied migration bytes and transforms remain fixed.
+Browser v1 and the replaced service packages are removed in the candidate;
+supported frozen-provider reads and accepted legacy records retain their own
+validators. This implements the accepted rebuild without changing lifecycle
+authorities, qualifying a deployed pair or authorizing production cutover.
+
 ### ADR-0056: Adopt public v2 and qualify the joint release before cutover
 
 **Status:** Accepted on 2026-10-10 by Master for the documentation amendment;

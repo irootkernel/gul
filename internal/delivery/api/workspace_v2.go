@@ -6,7 +6,6 @@ import (
 	"slices"
 
 	"connectrpc.com/connect"
-	gulv1 "github.com/rootkernel/gul/api/generated/go/gul/v1"
 	pb "github.com/rootkernel/gul/api/generated/go/gul/v2"
 	"github.com/rootkernel/gul/api/generated/go/gul/v2/gulv2connect"
 	"github.com/rootkernel/gul/internal/config"
@@ -22,16 +21,20 @@ type WorkspaceV2Handler struct {
 var _ gulv2connect.WorkspaceServiceHandler = (*WorkspaceV2Handler)(nil)
 
 func (h *WorkspaceV2Handler) local(ctx context.Context) (string, error) {
-	if h == nil || h.Local == nil {
+	if h == nil || h.Local == nil || h.Local.Metadata == nil {
 		return "", accessError(connect.CodeUnavailable, "workspace unavailable")
 	}
-	return h.Local.presentationAccess(ctx)
+	return localAccess(ctx, h.Local.Core, h.Local.Principal)
 }
 func (h *WorkspaceV2Handler) workspaces() *workspace.Service {
 	if h.Settings == nil {
 		return h.Local.Workspaces
 	}
-	return h.Local.Workspaces.WithRoots(h.Settings.ActiveHost().WorkspaceRoots)
+	roots := h.Settings.ActiveHost().WorkspaceRoots
+	if h.Local.ValidateRoots != nil && h.Local.ValidateRoots(roots) != nil {
+		return nil
+	}
+	return h.Local.Workspaces.WithRoots(roots)
 }
 func workspaceMessage(w workspace.Attachment) *pb.WorkspaceDetails {
 	return &pb.WorkspaceDetails{WorkspaceId: w.ID, DisplayName: w.DisplayName, Hidden: w.Hidden, Favorite: w.Favorite}
@@ -126,7 +129,11 @@ func (h *WorkspaceV2Handler) RegisterFromNativePicker(ctx context.Context, r *co
 	if saved.Revision != r.Msg.ExpectedRevision {
 		return nil, settingsError(config.ErrConflict)
 	}
-	entry, err := h.workspaces().RegisterApprovedHostSelection(ctx, subject, func(root string) error {
+	ws := h.workspaces()
+	if ws == nil {
+		return nil, workspaceError(workspace.ErrHostSelectionUnavailable)
+	}
+	entry, err := ws.RegisterApprovedHostSelection(ctx, subject, func(root string) error {
 		current, err := h.Settings.Store.Get()
 		if err != nil {
 			return err
@@ -155,7 +162,8 @@ func (h *WorkspaceV2Handler) RegisterFromNativePicker(ctx context.Context, r *co
 	return connect.NewResponse(&pb.WorkspaceResponse{Workspace: workspaceMessage(entry)}), nil
 }
 func (h *WorkspaceV2Handler) Update(ctx context.Context, r *connect.Request[pb.WorkspaceServiceUpdateRequest]) (*connect.Response[pb.WorkspaceResponse], error) {
-	if _, err := h.local(ctx); err != nil {
+	subject, err := h.local(ctx)
+	if err != nil {
 		return nil, err
 	}
 	// Exactly one metadata action is committed per request, with no partial patch.
@@ -172,34 +180,25 @@ func (h *WorkspaceV2Handler) Update(ctx context.Context, r *connect.Request[pb.W
 	if n != 1 {
 		return nil, settingsError(config.ErrInvalid)
 	}
-	var response *gulv1.WorkspaceEntry
+	var entry workspace.Metadata
 	if r.Msg.DisplayName != nil {
-		v, err := h.Local.RenameWorkspace(ctx, connect.NewRequest(&gulv1.RenameWorkspaceRequest{WorkspaceId: r.Msg.WorkspaceId, DisplayName: *r.Msg.DisplayName}))
-		if err != nil {
-			return nil, err
-		}
-		response = v.Msg.Workspace
+		entry, err = h.Local.Metadata.RenameWorkspace(ctx, subject, r.Msg.WorkspaceId, *r.Msg.DisplayName)
 	} else if r.Msg.Hidden != nil {
-		v, err := h.Local.SetWorkspaceHidden(ctx, connect.NewRequest(&gulv1.SetWorkspaceHiddenRequest{WorkspaceId: r.Msg.WorkspaceId, Hidden: *r.Msg.Hidden}))
-		if err != nil {
-			return nil, err
-		}
-		response = v.Msg.Workspace
+		entry, err = h.Local.Metadata.SetWorkspaceHidden(ctx, subject, r.Msg.WorkspaceId, *r.Msg.Hidden)
 	} else {
-		v, err := h.Local.SetWorkspaceFavorite(ctx, connect.NewRequest(&gulv1.SetWorkspaceFavoriteRequest{WorkspaceId: r.Msg.WorkspaceId, Favorite: *r.Msg.Favorite}))
-		if err != nil {
-			return nil, err
-		}
-		response = v.Msg.Workspace
+		entry, err = h.Local.Metadata.SetWorkspaceFavorite(ctx, subject, r.Msg.WorkspaceId, *r.Msg.Favorite)
 	}
-	return connect.NewResponse(&pb.WorkspaceResponse{Workspace: &pb.WorkspaceDetails{WorkspaceId: response.WorkspaceId, DisplayName: response.DisplayName, Hidden: response.Hidden, Favorite: response.Favorite}}), nil
+	if err != nil {
+		return nil, presentationError(err)
+	}
+	return connect.NewResponse(&pb.WorkspaceResponse{Workspace: &pb.WorkspaceDetails{WorkspaceId: entry.WorkspaceID, DisplayName: entry.DisplayName, Hidden: entry.Hidden, Favorite: entry.Favorite}}), nil
 }
 func (h *WorkspaceV2Handler) Remove(ctx context.Context, r *connect.Request[pb.WorkspaceServiceRemoveRequest]) (*connect.Response[pb.RemoveWorkspaceResponse], error) {
 	subject, err := h.local(ctx)
 	if err != nil {
 		return nil, err
 	}
-	err = h.Local.Presentation.RemoveWorkspace(ctx, subject, r.Msg.WorkspaceId)
+	err = h.Local.Metadata.RemoveWorkspace(ctx, subject, r.Msg.WorkspaceId)
 	if err != nil {
 		return nil, presentationError(err)
 	}

@@ -1,5 +1,5 @@
 import {useEffect, useLayoutEffect, useRef, useState} from "react";
-import type {CompareFixedRevisionsResponse} from "../../api/generated/ts/gul/v1/gul_pb";
+import type {CompareFixedRevisionsResponse} from "../../api/generated/ts/gul/v2/gul_pb";
 import {FileComparison} from "./file-comparison";
 import type {FileClient} from "./file-pane";
 import {ko} from "./i18n/ko";

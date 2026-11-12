@@ -9,7 +9,6 @@ import (
 	"connectrpc.com/connect"
 	pb "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v2"
 	"github.com/rootkernel/gul/internal/engine"
-	"github.com/rootkernel/gul/internal/sessionclose"
 	"github.com/rootkernel/gul/internal/storage"
 )
 
@@ -66,7 +65,7 @@ func TestV2RejectedInterruptKeepsRefreshAndDoesNotRedispatch(t *testing.T) {
 }
 
 func TestV2LifecycleRejectionPreservesActionAcrossReopen(t *testing.T) {
-	for _, kind := range []sessionclose.Kind{sessionclose.Close, sessionclose.Recover, sessionclose.Reconcile} {
+	for _, kind := range []engine.CloseKind{engine.CloseRunKind, engine.RecoverRunKind, engine.ReconcileRunKind} {
 		for _, input := range []struct {
 			name           string
 			action         pb.RequiredClientAction
@@ -82,18 +81,18 @@ func TestV2LifecycleRejectionPreservesActionAcrossReopen(t *testing.T) {
 			t.Run(string(kind)+"/"+input.name, func(t *testing.T) {
 				store, e, base, id, root := lifecycleFixture(t)
 				switch kind {
-				case sessionclose.Recover:
+				case engine.RecoverRunKind:
 					base.aggregate.RequiredAction = pb.RequiredClientAction_REQUIRED_CLIENT_ACTION_RECOVER_RUN
-				case sessionclose.Reconcile:
+				case engine.ReconcileRunKind:
 					base.aggregate.RequiredAction = pb.RequiredClientAction_REQUIRED_CLIENT_ACTION_RECONCILE_RUN
 				}
 				p := &rejectedLifecyclePort{lifecyclePort: base, action: input.action, code: input.code}
 				e.AttachV2(p, e.V2Store, e.Workspaces, e.Controllers, nil, e.ProvisioningFile)
 				call := func(current *engine.Engine) (engine.RunActionResult, error) {
 					switch kind {
-					case sessionclose.Recover:
+					case engine.RecoverRunKind:
 						return current.RecoverRun(t.Context(), "sub-1", id, "original-key")
-					case sessionclose.Reconcile:
+					case engine.ReconcileRunKind:
 						return current.ReconcileRun(t.Context(), "sub-1", id, "original-key")
 					default:
 						return current.Close(t.Context(), "sub-1", id, "original-key", true, false)
@@ -209,7 +208,7 @@ func TestV2CloseNewerActorRevisionKeepsPendingUntilFreshObservation(t *testing.T
 	}
 	saved, _, err := store.Engine().FindClose(ctx, "sub-1", id, "revision-close")
 	current, readErr := store.Engine().Get(ctx, "sub-1", id)
-	if err != nil || readErr != nil || saved.Outcome.Status == sessionclose.Confirmed || current.Snapshot.Closed || current.EventCursor != "4" {
+	if err != nil || readErr != nil || saved.Outcome.Status == engine.CloseConfirmed || current.Snapshot.Closed || current.EventCursor != "4" {
 		t.Fatalf("missing snapshot acquired final receipt: outcome=%+v local=%+v err=%v/%v", saved.Outcome, current.Snapshot, err, readErr)
 	}
 	p.run.StateRevision++

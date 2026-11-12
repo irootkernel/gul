@@ -4,27 +4,26 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/rootkernel/gul/internal/action"
+	bindingmodel "github.com/rootkernel/gul/internal/controller/model"
 	"github.com/rootkernel/gul/internal/engine"
-	"github.com/rootkernel/gul/internal/session"
-	"github.com/rootkernel/gul/internal/sessionclose"
+	"github.com/rootkernel/gul/internal/provider"
 )
 
 func TestV2ConfirmedRecoveryDoesNotCloseInteractionAdmission(t *testing.T) {
-	for _, kind := range []sessionclose.Kind{sessionclose.Recover, sessionclose.Reconcile} {
+	for _, kind := range []engine.CloseKind{engine.RecoverRunKind, engine.ReconcileRunKind} {
 		t.Run(string(kind), func(t *testing.T) {
 			s, _ := interactionStore(t)
 			binding, err := s.Engine().Binding(t.Context(), "owner", "session")
 			if err != nil {
 				t.Fatal(err)
 			}
-			b := action.Bound{Binding: binding, Carrier: session.Carrier{ControllerID: "controller", Generation: 1}}
+			b := provider.Bound{Binding: binding, Carrier: bindingmodel.Carrier{ControllerID: "controller", Generation: 1}}
 			a, dispatch, err := s.SessionClose().Begin(t.Context(), b, closeAttempt("recovered", kind))
 			if err != nil || !dispatch {
 				t.Fatal(err)
 			}
 			a.DispatchFinished = true
-			a.Outcome.Status = sessionclose.Confirmed
+			a.Outcome.Status = engine.CloseConfirmed
 			a.Outcome.NextAction = "ABORT"
 			if err = s.SessionClose().Save(t.Context(), a); err != nil {
 				t.Fatal(err)
@@ -58,17 +57,17 @@ func TestV2UnknownRecoveryKindCannotDispatchAgain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := action.Bound{Binding: binding, Carrier: session.Carrier{ControllerID: "controller", Generation: 1}}
-	a, _, err := s.SessionClose().Begin(t.Context(), b, closeAttempt("first", sessionclose.Recover))
+	b := provider.Bound{Binding: binding, Carrier: bindingmodel.Carrier{ControllerID: "controller", Generation: 1}}
+	a, _, err := s.SessionClose().Begin(t.Context(), b, closeAttempt("first", engine.RecoverRunKind))
 	if err != nil {
 		t.Fatal(err)
 	}
 	a.DispatchFinished = true
-	a.Outcome.Status = sessionclose.OutcomeUnknown
+	a.Outcome.Status = engine.CloseOutcomeUnknown
 	if err = s.SessionClose().Save(t.Context(), a); err != nil {
 		t.Fatal(err)
 	}
-	if _, dispatch, err := s.SessionClose().Begin(t.Context(), b, closeAttempt("different-client", sessionclose.Recover)); !errors.Is(err, sessionclose.ErrConflict) || dispatch {
+	if _, dispatch, err := s.SessionClose().Begin(t.Context(), b, closeAttempt("different-client", engine.RecoverRunKind)); !errors.Is(err, engine.ErrCloseConflict) || dispatch {
 		t.Fatal("unknown recovery acquired a new dispatch identity", err)
 	}
 }

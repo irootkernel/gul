@@ -7,10 +7,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/rootkernel/gul/internal/observation"
+	session "github.com/rootkernel/gul/internal/controller/model"
 	"github.com/rootkernel/gul/internal/provider"
+	"github.com/rootkernel/gul/internal/provider/observation"
 	"github.com/rootkernel/gul/internal/push"
-	"github.com/rootkernel/gul/internal/session"
 )
 
 type actor struct {

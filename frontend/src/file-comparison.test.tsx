@@ -4,7 +4,7 @@ import {renderToStaticMarkup} from "react-dom/server";
 import {
  CompareFixedRevisionsResponseSchema, FileChangeKind, FileGitState,
  FilePreviewKind, GetGitStatusResponseSchema, ReadPreviewResponseSchema,
-} from "../../api/generated/ts/gul/v1/gul_pb";
+} from "../../api/generated/ts/gul/v2/gul_pb";
 import {FileComparison, FileStatus} from "./file-comparison";
 
 test("Git status exposes a non-color label and staged state", () => {

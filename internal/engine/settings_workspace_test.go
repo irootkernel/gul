@@ -10,7 +10,7 @@ import (
 	"connectrpc.com/connect"
 	pb "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v2"
 	"github.com/rootkernel/gul/internal/engine"
-	"github.com/rootkernel/gul/internal/presentation"
+	"github.com/rootkernel/gul/internal/workspace"
 )
 
 func TestSettingsWorkspaceRemovalPreservesUnboundUnknownCreation(t *testing.T) {
@@ -27,7 +27,7 @@ func TestSettingsWorkspaceRemovalPreservesUnboundUnknownCreation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Presentation().RemoveWorkspace(t.Context(), "sub-1", "ws-local-1"); !errors.Is(err, presentation.ErrBusy) {
+	if err := store.Presentation().RemoveWorkspace(t.Context(), "sub-1", "ws-local-1"); !errors.Is(err, workspace.ErrMetadataBusy) {
 		t.Fatal("unknown creation was removable", err)
 	}
 	after, err := os.ReadFile(replayPath)
@@ -61,7 +61,7 @@ func TestSettingsWorkspaceRemovalRacesCreationReservation(t *testing.T) {
 			if createErr == nil || len(p.startRequests) != 0 {
 				t.Fatal("provider mutation after removal", createErr, len(p.startRequests))
 			}
-		} else if !errors.Is(removeErr, presentation.ErrBusy) || createErr != nil || len(p.startRequests) != 1 {
+		} else if !errors.Is(removeErr, workspace.ErrMetadataBusy) || createErr != nil || len(p.startRequests) != 1 {
 			t.Fatal("reservation/removal did not serialize", createErr, removeErr, len(p.startRequests))
 		}
 	}

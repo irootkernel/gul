@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/rootkernel/gul/internal/engine"
-	"github.com/rootkernel/gul/internal/operation"
 	"github.com/rootkernel/gul/internal/provider"
 )
 
@@ -27,9 +26,9 @@ func releaseAttemptID(subject, session, request string) string {
 	return "release_" + hex.EncodeToString(digest[:])
 }
 
-func (r EngineRepository) FindV2Release(ctx context.Context, subject, session, request string) (operation.MutationAttempt, bool, error) {
+func (r EngineRepository) FindV2Release(ctx context.Context, subject, session, request string) (engine.MutationAttempt, bool, error) {
 	a, err := r.store.Attempts().Mutation(ctx, releaseAttemptID(subject, session, request))
-	if errors.Is(err, operation.ErrNotFound) {
+	if errors.Is(err, engine.ErrAttemptNotFound) {
 		return a, false, nil
 	}
 	if err != nil {
@@ -41,7 +40,7 @@ func (r EngineRepository) FindV2Release(ctx context.Context, subject, session, r
 	return a, true, nil
 }
 
-func (r EngineRepository) BeginV2Release(ctx context.Context, b provider.Bound, request string, revision uint64, before provider.WriterStatusV2) (operation.MutationAttempt, bool, error) {
+func (r EngineRepository) BeginV2Release(ctx context.Context, b provider.Bound, request string, revision uint64, before provider.WriterStatusV2) (engine.MutationAttempt, bool, error) {
 	now := time.Now().UTC()
 	raw, _ := json.Marshal([]any{b.Binding.SubjectID, b.Binding.ID, b.Binding.RunID, b.Binding.ControllerBindingID, b.Carrier.ControllerID, b.Carrier.Generation, revision, before.StateRevision, before.WriterGeneration})
 	digest := sha256.Sum256(raw)
@@ -52,7 +51,7 @@ func (r EngineRepository) BeginV2Release(ctx context.Context, b provider.Bound, 
 	})
 }
 
-func (r EngineRepository) PendingV2Releases(ctx context.Context, subject, id string) ([]operation.MutationAttempt, error) {
+func (r EngineRepository) PendingV2Releases(ctx context.Context, subject, id string) ([]engine.MutationAttempt, error) {
 	binding, err := r.Binding(ctx, subject, id)
 	if err != nil {
 		return nil, err
@@ -78,7 +77,7 @@ func (r EngineRepository) PendingV2Releases(ctx context.Context, subject, id str
 	if len(ids) > 256 {
 		return nil, engine.ErrConflict
 	}
-	out := make([]operation.MutationAttempt, 0, len(ids))
+	out := make([]engine.MutationAttempt, 0, len(ids))
 	for _, id := range ids {
 		a, err := r.store.Attempts().Mutation(ctx, id)
 		if err != nil {

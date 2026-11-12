@@ -14,8 +14,8 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
-	gulv1 "github.com/rootkernel/gul/api/generated/go/gul/v1"
-	"github.com/rootkernel/gul/api/generated/go/gul/v1/gulv1connect"
+	gulv2 "github.com/rootkernel/gul/api/generated/go/gul/v2"
+	gulv2connect "github.com/rootkernel/gul/api/generated/go/gul/v2/gulv2connect"
 	"github.com/rootkernel/gul/internal/delivery/api"
 )
 
@@ -138,13 +138,13 @@ func TestAuthenticatedRPCThroughAdmittedTailnetOrigin(t *testing.T) {
 			c.ServeInspector = f
 			h := started(t, c)
 			httpClient := client(t, h)
-			localAuth := gulv1connect.NewAuthServiceClient(httpClient, h.Origin())
+			localAuth := gulv2connect.NewAuthServiceClient(httpClient, h.Origin())
 			attachment, err := Attach(t.Context(), c.DataDirectory)
 			if err != nil {
 				t.Fatal(err)
 			}
 			password := []byte("tailnet fixture password")
-			setup := connect.NewRequest(&gulv1.FirstRunSetupRequest{Password: password})
+			setup := connect.NewRequest(&gulv2.FirstRunSetupRequest{Password: password})
 			setup.Header().Set("Origin", h.Origin())
 			setup.Header().Set(api.BrowserHeader, "1")
 			setup.Header().Set(api.SetupHeader, attachment.SetupCredential)
@@ -161,8 +161,8 @@ func TestAuthenticatedRPCThroughAdmittedTailnetOrigin(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			remoteAuth := gulv1connect.NewAuthServiceClient(httpClient, origin)
-			login := connect.NewRequest(&gulv1.LoginRequest{Password: password})
+			remoteAuth := gulv2connect.NewAuthServiceClient(httpClient, origin)
+			login := connect.NewRequest(&gulv2.LoginRequest{Password: password})
 			login.Header().Set("Origin", origin)
 			login.Header().Set(api.BrowserHeader, "1")
 			loggedIn, err := remoteAuth.Login(t.Context(), login)
@@ -176,19 +176,19 @@ func TestAuthenticatedRPCThroughAdmittedTailnetOrigin(t *testing.T) {
 				request.Header().Set(api.CSRFHeader, loggedIn.Msg.Session.CsrfToken)
 				request.Header().Set("Cookie", cookie)
 			}
-			state := connect.NewRequest(&gulv1.GetSessionRequest{})
+			state := connect.NewRequest(&gulv2.AuthServiceGetSessionRequest{})
 			withSession(state)
 			if result, err := remoteAuth.GetSession(t.Context(), state); err != nil || !result.Msg.Session.Authenticated {
 				t.Fatalf("tailnet session: %v", err)
 			}
-			workspaceClient := gulv1connect.NewWorkspacePresentationServiceClient(httpClient, origin)
-			navigation := connect.NewRequest(&gulv1.GetNavigationRequest{})
+			workspaceClient := gulv2connect.NewWorkspaceServiceClient(httpClient, origin)
+			navigation := connect.NewRequest(&gulv2.WorkspaceServiceListRequest{})
 			withSession(navigation)
-			if _, err := workspaceClient.GetNavigation(t.Context(), navigation); err != nil {
+			if _, err := workspaceClient.List(t.Context(), navigation); err != nil {
 				t.Fatalf("tailnet feature: %v", err)
 			}
 			navigation.Header().Set("Tailscale-Funnel-Request", "?1")
-			if _, err := workspaceClient.GetNavigation(t.Context(), navigation); connect.CodeOf(err) != connect.CodePermissionDenied {
+			if _, err := workspaceClient.List(t.Context(), navigation); connect.CodeOf(err) != connect.CodePermissionDenied {
 				t.Fatalf("Funnel allowed authenticated feature: %v", err)
 			}
 		})

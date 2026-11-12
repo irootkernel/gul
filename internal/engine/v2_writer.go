@@ -6,18 +6,17 @@ import (
 	"time"
 
 	pb "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v2"
-	"github.com/rootkernel/gul/internal/operation"
 	"github.com/rootkernel/gul/internal/provider"
 )
 
 type writerRepositoryV2 interface {
-	FindV2Release(context.Context, string, string, string) (operation.MutationAttempt, bool, error)
-	BeginV2Release(context.Context, provider.Bound, string, uint64, provider.WriterStatusV2) (operation.MutationAttempt, bool, error)
-	PendingV2Releases(context.Context, string, string) ([]operation.MutationAttempt, error)
+	FindV2Release(context.Context, string, string, string) (MutationAttempt, bool, error)
+	BeginV2Release(context.Context, provider.Bound, string, uint64, provider.WriterStatusV2) (MutationAttempt, bool, error)
+	PendingV2Releases(context.Context, string, string) ([]MutationAttempt, error)
 	FinishV2Release(context.Context, string, string) error
 }
 
-func releaseResult(a operation.MutationAttempt) RunActionResult {
+func releaseResult(a MutationAttempt) RunActionResult {
 	status := "unknown"
 	if a.State == "resolved" {
 		status = "state_observed"

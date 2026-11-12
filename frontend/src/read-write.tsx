@@ -1,7 +1,7 @@
 import {useRef, useState, type FormEvent, type MouseEvent} from "react";
 import {useQuery} from "@tanstack/react-query";
 import {ConnectError} from "@connectrpc/connect";
-import {DomainErrorSchema, ErrorCode} from "../../api/generated/ts/gul/v1/gul_pb";
+import {DomainErrorSchema, ErrorCode} from "../../api/generated/ts/gul/v2/gul_pb";
 import {AttemptStatus, AttemptSubstate, CreationRecoveryAction, SessionMode, SubmitRecoveryAction, type CreationAttemptSummary, type CreateSessionRequest, type SubmitAttemptSummary} from "../../api/generated/ts/gul/v2/gul_pb";
 import {ko, modeCopy} from "./i18n/ko";
 import {useImeSubmitGuard} from "./ime-submit";

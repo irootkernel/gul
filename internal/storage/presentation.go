@@ -5,10 +5,10 @@ import (
 	"database/sql"
 	"errors"
 
-	"github.com/rootkernel/gul/internal/presentation"
+	"github.com/rootkernel/gul/internal/workspace"
 )
 
-var _ presentation.Repository = PresentationRepository{}
+var _ workspace.MetadataRepository = PresentationRepository{}
 
 // RemoveWorkspace deletes only Gul-owned rows. It never invokes the provider.
 func (r PresentationRepository) RemoveWorkspace(ctx context.Context, subjectID, workspaceID string) error {
@@ -32,7 +32,7 @@ func (r PresentationRepository) RemoveWorkspace(ctx context.Context, subjectID, 
 		return err
 	}
 	if busy {
-		return presentation.ErrBusy
+		return workspace.ErrMetadataBusy
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE navigation_state SET workspace_id = NULL, session_id = NULL
 WHERE subject_id = ? AND workspace_id = ?`, subjectID, workspaceID); err != nil {
@@ -50,7 +50,7 @@ WHERE subject_id = ? AND workspace_id = ?`, subjectID, workspaceID); err != nil 
 		return err
 	}
 	if count != 1 {
-		return presentation.ErrNotFound
+		return workspace.ErrMetadataNotFound
 	}
 	return tx.Commit()
 }
@@ -64,14 +64,14 @@ func changedOne(result sql.Result, err error) error {
 		return err
 	}
 	if count != 1 {
-		return presentation.ErrNotFound
+		return workspace.ErrMetadataNotFound
 	}
 	return nil
 }
 
 func (r PresentationRepository) RenameWorkspace(ctx context.Context, subjectID, workspaceID, name string) error {
-	if subjectID == "" || workspaceID == "" || !presentation.ValidName(name) {
-		return presentation.ErrInvalid
+	if subjectID == "" || workspaceID == "" || !workspace.ValidName(name) {
+		return workspace.ErrMetadataInvalid
 	}
 	return changedOne(r.store.writer.ExecContext(ctx, `UPDATE workspace_entries SET display_name = ?
 WHERE subject_id = ? AND workspace_id = ? AND EXISTS (
@@ -81,7 +81,7 @@ WHERE subject_id = ? AND workspace_id = ? AND EXISTS (
 
 func (r PresentationRepository) SetWorkspaceFavorite(ctx context.Context, subjectID, workspaceID string, favorite bool) error {
 	if subjectID == "" || workspaceID == "" {
-		return presentation.ErrInvalid
+		return workspace.ErrMetadataInvalid
 	}
 	tx, err := r.store.writer.BeginTx(ctx, nil)
 	if err != nil {
@@ -91,7 +91,7 @@ func (r PresentationRepository) SetWorkspaceFavorite(ctx context.Context, subjec
 	var exists int
 	if err := tx.QueryRowContext(ctx, `SELECT 1 FROM workspace_attachments WHERE subject_id = ? AND workspace_id = ?`, subjectID, workspaceID).Scan(&exists); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return presentation.ErrNotFound
+			return workspace.ErrMetadataNotFound
 		}
 		return err
 	}
@@ -109,7 +109,7 @@ ON CONFLICT(subject_id, workspace_id) DO NOTHING`, subjectID, workspaceID)
 
 func (r PresentationRepository) SetWorkspaceHidden(ctx context.Context, subjectID, workspaceID string, hidden bool) error {
 	if subjectID == "" || workspaceID == "" {
-		return presentation.ErrInvalid
+		return workspace.ErrMetadataInvalid
 	}
 	tx, err := r.store.writer.BeginTx(ctx, nil)
 	if err != nil {
@@ -131,8 +131,8 @@ WHERE subject_id = ? AND workspace_id = ? AND EXISTS (
 }
 
 func (r PresentationRepository) RenameDirectSession(ctx context.Context, subjectID, sessionID, name string) error {
-	if subjectID == "" || sessionID == "" || !presentation.ValidName(name) {
-		return presentation.ErrInvalid
+	if subjectID == "" || sessionID == "" || !workspace.ValidName(name) {
+		return workspace.ErrMetadataInvalid
 	}
 	return changedOne(r.store.writer.ExecContext(ctx, `UPDATE direct_session_presentations SET display_name = ?
 WHERE subject_id = ? AND session_id = ?`, name, subjectID, sessionID))
@@ -140,7 +140,7 @@ WHERE subject_id = ? AND session_id = ?`, name, subjectID, sessionID))
 
 func (r PresentationRepository) SetDirectSessionFavorite(ctx context.Context, subjectID, sessionID string, favorite bool) error {
 	if subjectID == "" || sessionID == "" {
-		return presentation.ErrInvalid
+		return workspace.ErrMetadataInvalid
 	}
 	tx, err := r.store.writer.BeginTx(ctx, nil)
 	if err != nil {
@@ -150,7 +150,7 @@ func (r PresentationRepository) SetDirectSessionFavorite(ctx context.Context, su
 	var exists int
 	if err := tx.QueryRowContext(ctx, `SELECT 1 FROM direct_session_presentations WHERE subject_id = ? AND session_id = ?`, subjectID, sessionID).Scan(&exists); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return presentation.ErrNotFound
+			return workspace.ErrMetadataNotFound
 		}
 		return err
 	}
@@ -168,7 +168,7 @@ ON CONFLICT(subject_id, session_id) DO NOTHING`, subjectID, sessionID)
 
 func (r PresentationRepository) SetDirectSessionArchived(ctx context.Context, subjectID, sessionID string, archived bool) error {
 	if subjectID == "" || sessionID == "" {
-		return presentation.ErrInvalid
+		return workspace.ErrMetadataInvalid
 	}
 	tx, err := r.store.writer.BeginTx(ctx, nil)
 	if err != nil {
@@ -187,22 +187,22 @@ WHERE subject_id = ? AND session_id = ?`, archived, subjectID, sessionID)); err 
 	return tx.Commit()
 }
 
-func (r PresentationRepository) Navigation(ctx context.Context, subjectID string) (presentation.Navigation, error) {
+func (r PresentationRepository) Navigation(ctx context.Context, subjectID string) (workspace.Navigation, error) {
 	if subjectID == "" {
-		return presentation.Navigation{}, presentation.ErrInvalid
+		return workspace.Navigation{}, workspace.ErrMetadataInvalid
 	}
-	var value presentation.Navigation
+	var value workspace.Navigation
 	err := r.store.reader.QueryRowContext(ctx, `SELECT COALESCE(workspace_id, ''), COALESCE(session_id, '')
 FROM navigation_state WHERE subject_id = ?`, subjectID).Scan(&value.WorkspaceID, &value.SessionID)
 	if errors.Is(err, sql.ErrNoRows) {
-		return presentation.Navigation{}, nil
+		return workspace.Navigation{}, nil
 	}
 	return value, err
 }
 
-func (r PresentationRepository) SetNavigation(ctx context.Context, subjectID string, value presentation.Navigation) error {
+func (r PresentationRepository) SetNavigation(ctx context.Context, subjectID string, value workspace.Navigation) error {
 	if subjectID == "" || value.SessionID != "" && value.WorkspaceID == "" {
-		return presentation.ErrInvalid
+		return workspace.ErrMetadataInvalid
 	}
 	tx, err := r.store.writer.BeginTx(ctx, nil)
 	if err != nil {
@@ -220,7 +220,7 @@ func (r PresentationRepository) SetNavigation(ctx context.Context, subjectID str
 JOIN workspace_attachments AS a USING(subject_id, workspace_id)
 WHERE e.subject_id = ? AND e.workspace_id = ? AND e.hidden = 0`, subjectID, value.WorkspaceID).Scan(&exists)
 	if errors.Is(err, sql.ErrNoRows) {
-		return presentation.ErrNotFound
+		return workspace.ErrMetadataNotFound
 	}
 	if err != nil {
 		return err
@@ -230,7 +230,7 @@ WHERE e.subject_id = ? AND e.workspace_id = ? AND e.hidden = 0`, subjectID, valu
 WHERE subject_id = ? AND session_id = ? AND workspace_id = ? AND hidden = 0`,
 			subjectID, value.SessionID, value.WorkspaceID).Scan(&exists)
 		if errors.Is(err, sql.ErrNoRows) {
-			return presentation.ErrNotFound
+			return workspace.ErrMetadataNotFound
 		}
 		if err != nil {
 			return err

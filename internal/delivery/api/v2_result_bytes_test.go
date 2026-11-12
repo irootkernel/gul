@@ -12,9 +12,9 @@ import (
 	v2 "github.com/rootkernel/gul/api/generated/go/gul/v2"
 	rpc "github.com/rootkernel/gul/api/generated/go/gul/v2/gulv2connect"
 	pb "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v2"
+	bindingmodel "github.com/rootkernel/gul/internal/controller/model"
 	"github.com/rootkernel/gul/internal/engine"
 	"github.com/rootkernel/gul/internal/provider"
-	"github.com/rootkernel/gul/internal/session"
 	"github.com/rootkernel/gul/internal/workspace"
 )
 
@@ -44,7 +44,7 @@ func TestV2ResultHTTPBytesRejectMismatchAndOversizeChunks(t *testing.T) {
 	e.V2Port = port
 	e.Workspaces = apiV2Revalidator{entry: workspace.Attachment{SubjectID: "owner", ID: "v2-workspace", CanonicalRoot: f.fileRoot, ProviderID: "v2-provider"}}
 	e.Controllers = &apiV2ControllerStore{bindings: map[string]engine.AllocatedCredential{
-		"owner\x00v2-binding": {InstanceID: "instance", Carrier: session.Carrier{AbsolutePath: "/private/controller.json", ControllerID: "controller", Generation: 1}},
+		"owner\x00v2-binding": {InstanceID: "instance", Carrier: bindingmodel.Carrier{AbsolutePath: "/private/controller.json", ControllerID: "controller", Generation: 1}},
 	}}
 	token, csrf := loginFixture(t, f, "")
 	client := rpc.NewConversationServiceClient(f.server.Client(), f.server.URL)

@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/rootkernel/gul/internal/app"
-	"github.com/rootkernel/gul/internal/composition"
 	"github.com/rootkernel/gul/internal/controller"
 	"github.com/rootkernel/gul/internal/delivery/api"
 	"github.com/rootkernel/gul/internal/engine"
@@ -18,12 +17,12 @@ import (
 )
 
 type productionLifecycle struct {
-	gateway      composition.QualifiedGateway
+	gateway      qualifiedGateway
 	store        *storage.Store
 	config       Config
 	startGateway bool
 	mu           sync.Mutex
-	runtime      *composition.Runtime
+	runtime      *Runtime
 	reads        *engine.Engine
 	cancel       context.CancelFunc
 	done         chan struct{}
@@ -31,9 +30,10 @@ type productionLifecycle struct {
 	core         *app.Core
 	routes       http.Handler
 	pushHandler  *api.PushHandler
+	diagnostics  *api.DiagnosticsHandler
 }
 
-func (p *productionLifecycle) currentRuntime() *composition.Runtime {
+func (p *productionLifecycle) currentRuntime() *Runtime {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.runtime
@@ -74,6 +74,7 @@ func (p *productionLifecycle) Routes(boundary *api.BrowserBoundary, core *app.Co
 		features.Settings = &api.SettingsHandler{Core: core, Service: p.config.Settings, ControllerAdopter: controllerAdoption(p.currentRuntime, p.config.FilePicker)}
 	}
 	features.Push = p.pushHandler
+	features.Diagnostics = p.diagnostics
 	routes, err := api.NewAuthenticatedRoutes(boundary, features)
 	if err != nil {
 		return nil, err
@@ -117,7 +118,7 @@ func (p *productionLifecycle) assemble(ctx context.Context, done chan struct{}) 
 	defer ticker.Stop()
 	for {
 		var hasV2 bool
-		if g2, ok := p.gateway.(composition.QualifiedGatewayV2); ok && g2.NegotiatedCapabilitiesV2() != nil {
+		if g2, ok := p.gateway.(qualifiedGatewayV2); ok && g2.NegotiatedCapabilitiesV2() != nil {
 			hasV2 = true
 		}
 		if (hasV2 || p.gateway.NegotiatedCapabilities() != nil) && p.gateway.Ready(ctx) == nil {
@@ -133,6 +134,7 @@ func (p *productionLifecycle) assemble(ctx context.Context, done chan struct{}) 
 						features.Settings = &api.SettingsHandler{Core: p.core, Service: p.config.Settings, ControllerAdopter: controllerAdoption(p.currentRuntime, p.config.FilePicker)}
 					}
 					features.Push = p.pushHandler
+					features.Diagnostics = p.diagnostics
 					routes, err = api.NewAuthenticatedRoutes(p.boundary, features)
 				}
 				if err == nil {
@@ -157,30 +159,26 @@ func (p *productionLifecycle) assemble(ctx context.Context, done chan struct{}) 
 		}
 	}
 }
-func (p *productionLifecycle) buildRuntime(ctx context.Context) (*composition.Runtime, error) {
+func (p *productionLifecycle) buildRuntime(ctx context.Context) (*Runtime, error) {
 	caps := p.gateway.NegotiatedCapabilities()
-	replayRoot := filepath.Join(p.config.DataDirectory, "replay")
 	inputRoot := filepath.Join(p.config.DataDirectory, "inputs")
 	v2WriteRoot := filepath.Join(p.config.DataDirectory, "v2-writes")
 	provFile := filepath.Join(p.config.DataDirectory, "provisioning-input.json")
-	if err := privateDirectory(replayRoot); err != nil {
-		return nil, err
-	}
 	if err := privateDirectory(inputRoot); err != nil {
 		return nil, err
 	}
 	if err := privateDirectory(v2WriteRoot); err != nil {
 		return nil, err
 	}
-	g2, _ := p.gateway.(composition.QualifiedGatewayV2)
-	if g2 != nil && g2.NegotiatedCapabilitiesV2() != nil && caps == nil {
+	g2, _ := p.gateway.(qualifiedGatewayV2)
+	if g2 != nil && g2.NegotiatedCapabilitiesV2() != nil {
 		capsV2 := g2.NegotiatedCapabilitiesV2()
 		carriers, err := controller.NewV2(ctx, p.store, p.config.ProviderHome, p.config.WorkspaceRoots, capsV2)
 		if err != nil {
 			return nil, err
 		}
 		p.gateway.SetCarrierValidator(carriers.ValidateRPC)
-		cfg := composition.Config{
+		cfg := RuntimeConfig{
 			Port:             p.gateway,
 			V2Port:           g2.V2(),
 			V2Caps:           capsV2,
@@ -190,21 +188,20 @@ func (p *productionLifecycle) buildRuntime(ctx context.Context) (*composition.Ru
 			Carriers:         carriers,
 			Roots:            p.config.WorkspaceRoots,
 			Policies:         p.config.Policies,
-			ReplayRoot:       replayRoot,
 			InputRoot:        inputRoot,
 		}
 		if p.config.Settings != nil {
 			cfg.Provisioning = p.config.Settings.SelectProvisioning
 			cfg.ApprovedPolicies = p.config.Settings.ApprovedPolicies
 		}
-		return composition.NewQualifiedV2(p.store, cfg, capsV2)
+		return NewRuntimeV2(p.store, cfg, capsV2)
 	}
 	carriers, err := controller.New(ctx, p.store, p.config.ProviderHome, p.config.WorkspaceRoots, caps)
 	if err != nil {
 		return nil, err
 	}
 	p.gateway.SetCarrierValidator(carriers.ValidateRPC)
-	cfg := composition.Config{
+	cfg := RuntimeConfig{
 		Port:             p.gateway,
 		V2WriteRoot:      v2WriteRoot,
 		ProvisioningFile: provFile,
@@ -212,18 +209,13 @@ func (p *productionLifecycle) buildRuntime(ctx context.Context) (*composition.Ru
 		Carriers:         carriers,
 		Roots:            p.config.WorkspaceRoots,
 		Policies:         p.config.Policies,
-		ReplayRoot:       replayRoot,
 		InputRoot:        inputRoot,
-	}
-	if g2 != nil {
-		cfg.V2Port = g2.V2()
-		cfg.V2Caps = g2.NegotiatedCapabilitiesV2()
 	}
 	if p.config.Settings != nil {
 		cfg.Provisioning = p.config.Settings.SelectProvisioning
 		cfg.ApprovedPolicies = p.config.Settings.ApprovedPolicies
 	}
-	return composition.NewQualified(p.store, cfg, caps)
+	return NewRuntimeV1(p.store, cfg, caps)
 }
 func (p *productionLifecycle) Stop(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
@@ -244,12 +236,6 @@ func (p *productionLifecycle) Stop(ctx context.Context) error {
 		if err = p.reads.Stop(ctx); err != nil {
 			return err
 		}
-	}
-	if r := p.currentRuntime(); r != nil {
-		err = r.Stop(ctx)
-	}
-	if err != nil {
-		return err
 	}
 	if err = p.gateway.Stop(ctx); err != nil {
 		return err

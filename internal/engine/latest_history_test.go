@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
+	session "github.com/rootkernel/gul/internal/controller/model"
 	"github.com/rootkernel/gul/internal/provider"
-	"github.com/rootkernel/gul/internal/session"
 )
 
 type latestHistoryRepo struct {

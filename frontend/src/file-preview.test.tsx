@@ -1,7 +1,7 @@
 import {expect, test} from "bun:test";
 import {create} from "@bufbuild/protobuf";
 import {renderToStaticMarkup} from "react-dom/server";
-import {FilePreviewKind, ReadPreviewResponseSchema} from "../../api/generated/ts/gul/v1/gul_pb";
+import {FilePreviewKind, ReadPreviewResponseSchema} from "../../api/generated/ts/gul/v2/gul_pb";
 import {FilePreview} from "./file-preview";
 
 test("Markdown preview renders only server-validated raster assets", () => {

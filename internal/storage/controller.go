@@ -8,8 +8,7 @@ import (
 	"strconv"
 
 	"github.com/google/uuid"
-	"github.com/rootkernel/gul/internal/observation"
-	"github.com/rootkernel/gul/internal/session"
+	bindingmodel "github.com/rootkernel/gul/internal/controller/model"
 )
 
 var controllerStoreStatements = []string{
@@ -57,7 +56,7 @@ func (r PresentationRepository) InstallationID(ctx context.Context) (string, err
 	err = r.store.reader.QueryRowContext(ctx, `SELECT installation_id FROM app_installation WHERE singleton=1`).Scan(&value)
 	parsed, parseErr := uuid.Parse(value)
 	if err != nil || parseErr != nil || parsed.Version() != 7 || parsed.String() != value {
-		return "", session.ErrCarrierUnavailable
+		return "", bindingmodel.ErrCarrierUnavailable
 	}
 	return value, nil
 }
@@ -67,7 +66,7 @@ func (r PresentationRepository) AccountSubject(ctx context.Context) (string, err
 	var value string
 	err := r.store.reader.QueryRowContext(ctx, `SELECT subject_id FROM app_account WHERE (SELECT COUNT(*) FROM app_account)=1`).Scan(&value)
 	if err != nil || value == "" {
-		return "", session.ErrCarrierUnavailable
+		return "", bindingmodel.ErrCarrierUnavailable
 	}
 	return value, nil
 }
@@ -97,14 +96,14 @@ func (r PresentationRepository) controllerCredential(ctx context.Context, where,
 		return ControllerCredential{}, err
 	}
 	if rows.Next() {
-		return ControllerCredential{}, session.ErrCarrierUnavailable
+		return ControllerCredential{}, bindingmodel.ErrCarrierUnavailable
 	}
 	if err = rows.Err(); err != nil {
 		return ControllerCredential{}, err
 	}
 	c.Generation, err = strconv.ParseUint(generation, 10, 64)
 	if err != nil || c.Generation == 0 || json.Unmarshal([]byte(identity), &c.FileIdentity) != nil {
-		return ControllerCredential{}, session.ErrCarrierUnavailable
+		return ControllerCredential{}, bindingmodel.ErrCarrierUnavailable
 	}
 	return c, nil
 }
@@ -117,14 +116,14 @@ func insertCredential(ctx context.Context, tx *sql.Tx, c ControllerCredential) e
 }
 func insertCredentialExcept(ctx context.Context, tx *sql.Tx, c ControllerCredential, previous string) error {
 	if !validCredential(c) {
-		return session.ErrCarrierUnavailable
+		return bindingmodel.ErrCarrierUnavailable
 	}
 	var count int
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM controller_binding_references b WHERE (b.credential_key=? OR b.expected_controller_id=?) AND b.binding_id<>? AND NOT(?<>'' AND b.subject_id=? AND NOT EXISTS(SELECT 1 FROM primary_session_bindings p WHERE p.controller_binding_id=b.binding_id) AND b.expected_controller_id=(SELECT expected_controller_id FROM controller_binding_references WHERE binding_id=?))`, c.CredentialKey, c.ExpectedControllerID, previous, previous, c.SubjectID, previous).Scan(&count); err != nil {
 		return err
 	}
 	if count != 0 {
-		return session.ErrBindingConflict
+		return bindingmodel.ErrBindingConflict
 	}
 	identity, _ := json.Marshal(c.FileIdentity)
 	if _, err := tx.ExecContext(ctx, `INSERT INTO controller_binding_references(binding_id,subject_id,credential_key,expected_controller_id,health) VALUES(?,?,?,?,?)`, c.BindingID, c.SubjectID, c.CredentialKey, c.ExpectedControllerID, c.Health); err != nil {
@@ -145,64 +144,50 @@ func (r PresentationRepository) RegisterCredential(ctx context.Context, c Contro
 	return tx.Commit()
 }
 
-// AdoptCredential compares the exact prior binding and invalidates dependent
-// projections in the same transaction. No provider or filesystem work occurs here.
-func (r PresentationRepository) AdoptCredential(ctx context.Context, previous session.Binding, c ControllerCredential) (session.Binding, error) {
-	return r.adoptCredential(ctx, previous, c, false)
-}
-func (r PresentationRepository) AdoptCredentialV2(ctx context.Context, previous session.Binding, c ControllerCredential) (session.Binding, error) {
-	return r.adoptCredential(ctx, previous, c, true)
-}
-func (r PresentationRepository) adoptCredential(ctx context.Context, previous session.Binding, c ControllerCredential, v2 bool) (session.Binding, error) {
+// AdoptCredentialV2 compares the prior binding and durably blocks dependent
+// engine projections until the new controller has been refreshed.
+func (r PresentationRepository) AdoptCredentialV2(ctx context.Context, previous bindingmodel.Binding, c ControllerCredential) (bindingmodel.Binding, error) {
 	if c.SubjectID != previous.SubjectID {
-		return session.Binding{}, session.ErrCarrierUnavailable
+		return bindingmodel.Binding{}, bindingmodel.ErrCarrierUnavailable
 	}
 	tx, err := r.store.writer.BeginTx(ctx, nil)
 	if err != nil {
-		return session.Binding{}, err
+		return bindingmodel.Binding{}, err
 	}
 	defer tx.Rollback()
 	var controller, run, workspace, provider string
 	if err = tx.QueryRowContext(ctx, `SELECT controller_binding_id,run_id,workspace_id,provider_session_id FROM primary_session_bindings WHERE subject_id=? AND session_id=?`, previous.SubjectID, previous.ID).Scan(&controller, &run, &workspace, &provider); err != nil {
-		return session.Binding{}, session.ErrBindingConflict
+		return bindingmodel.Binding{}, bindingmodel.ErrBindingConflict
 	}
 	if controller != previous.ControllerBindingID || run != previous.RunID || workspace != previous.WorkspaceID || provider != previous.ProviderSessionID {
-		return session.Binding{}, session.ErrBindingConflict
+		return bindingmodel.Binding{}, bindingmodel.ErrBindingConflict
 	}
 	var shared int
 	if err = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM primary_session_bindings WHERE controller_binding_id=? AND NOT(subject_id=? AND session_id=?)`, previous.ControllerBindingID, previous.SubjectID, previous.ID).Scan(&shared); err != nil {
-		return session.Binding{}, err
+		return bindingmodel.Binding{}, err
 	}
 	if shared != 0 {
-		return session.Binding{}, session.ErrBindingConflict
+		return bindingmodel.Binding{}, bindingmodel.ErrBindingConflict
 	}
 	// Previous references remain available to their original unresolved effects.
 	// Only this verified replacement may share its prior key/Controller identity.
 	if err = insertCredentialExcept(ctx, tx, c, previous.ControllerBindingID); err != nil {
-		return session.Binding{}, err
+		return bindingmodel.Binding{}, err
 	}
 	if _, err = tx.ExecContext(ctx, `UPDATE primary_session_bindings SET controller_binding_id=? WHERE subject_id=? AND session_id=?`, c.BindingID, previous.SubjectID, previous.ID); err != nil {
-		return session.Binding{}, err
+		return bindingmodel.Binding{}, err
 	}
-	if _, err = tx.ExecContext(ctx, `UPDATE runtime_projection_cache SET freshness='stale' WHERE subject_id=? AND session_id=?`, previous.SubjectID, previous.ID); err != nil {
-		return session.Binding{}, err
-	}
-	if _, err = tx.ExecContext(ctx, `INSERT INTO observation_refreshes(subject_id,session_id,refresh_mask) VALUES(?,?,?) ON CONFLICT(subject_id,session_id) DO UPDATE SET refresh_mask=refresh_mask|excluded.refresh_mask`, previous.SubjectID, previous.ID, uint16(observation.AllAggregates|observation.Session|observation.Artifacts)); err != nil {
-		return session.Binding{}, err
-	}
-	if v2 {
-		if _, err = tx.ExecContext(ctx, `INSERT INTO controller_adoption_refresh(subject_id,session_id,binding_id,pending) VALUES(?,?,?,1) ON CONFLICT(subject_id,session_id) DO UPDATE SET binding_id=excluded.binding_id,pending=1`, previous.SubjectID, previous.ID, c.BindingID); err != nil {
-			return session.Binding{}, err
-		}
+	if _, err = tx.ExecContext(ctx, `INSERT INTO controller_adoption_refresh(subject_id,session_id,binding_id,pending) VALUES(?,?,?,1) ON CONFLICT(subject_id,session_id) DO UPDATE SET binding_id=excluded.binding_id,pending=1`, previous.SubjectID, previous.ID, c.BindingID); err != nil {
+		return bindingmodel.Binding{}, err
 	}
 	if _, err = tx.ExecContext(ctx, `UPDATE engine_snapshots SET health='OFFLINE' WHERE subject_id=? AND session_id=?`, previous.SubjectID, previous.ID); err != nil {
-		return session.Binding{}, err
+		return bindingmodel.Binding{}, err
 	}
 	if _, err = tx.ExecContext(ctx, `UPDATE session_foundation SET effective_access='unverified' WHERE subject_id=? AND session_id=?`, previous.SubjectID, previous.ID); err != nil {
-		return session.Binding{}, err
+		return bindingmodel.Binding{}, err
 	}
 	if err = tx.Commit(); err != nil {
-		return session.Binding{}, err
+		return bindingmodel.Binding{}, err
 	}
 	previous.ControllerBindingID = c.BindingID
 	return previous, nil
@@ -220,14 +205,14 @@ func (r PresentationRepository) ReserveCredentialRemoval(ctx context.Context, su
 		return err
 	}
 	if count != 1 {
-		return session.ErrCarrierUnavailable
+		return bindingmodel.ErrCarrierUnavailable
 	}
 	return nil
 }
 
 func (r PresentationRepository) MarkCredentialAllocated(ctx context.Context, subject, binding, key, workspace string) error {
 	if !validLogicalKey(key) || len(key) > 256 || workspace == "" || len(workspace) > 256 {
-		return session.ErrCarrierUnavailable
+		return bindingmodel.ErrCarrierUnavailable
 	}
 	result, err := r.store.writer.ExecContext(ctx, `UPDATE controller_credential_metadata SET allocation_started=1,allocation_key=?,allocation_workspace=? WHERE binding_id=? AND removing=0 AND (allocation_started=0 OR (allocation_key=? AND allocation_workspace=?)) AND EXISTS(SELECT 1 FROM controller_binding_references WHERE binding_id=? AND subject_id=?)`, key, workspace, binding, key, workspace, binding, subject)
 	if err != nil {
@@ -238,7 +223,7 @@ func (r PresentationRepository) MarkCredentialAllocated(ctx context.Context, sub
 		return err
 	}
 	if count != 1 {
-		return session.ErrCarrierUnavailable
+		return bindingmodel.ErrCarrierUnavailable
 	}
 	return nil
 }

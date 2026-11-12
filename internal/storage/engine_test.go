@@ -12,9 +12,9 @@ import (
 	"time"
 
 	publicv1 "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v1"
+	bindingmodel "github.com/rootkernel/gul/internal/controller/model"
 	"github.com/rootkernel/gul/internal/engine"
 	"github.com/rootkernel/gul/internal/provider"
-	"github.com/rootkernel/gul/internal/session"
 	"github.com/rootkernel/gul/internal/workspace"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -201,7 +201,7 @@ func TestEngineStorageClassesAndThirtyTurnActivity(t *testing.T) {
 func TestLargeAdmittedWorkspaceEventAdvancesDurableCheckpoint(t *testing.T) {
 	s, _ := openTestStore(t)
 	b := observationBinding(t, s)
-	bound := provider.Bound{Binding: session.Binding{SubjectID: b.SubjectID, ID: b.SessionID, RunID: b.RunID}, Workspace: workspace.Attachment{ProviderID: b.WorkspaceID, CanonicalRoot: b.AbsoluteRoot}}
+	bound := provider.Bound{Binding: bindingmodel.Binding{SubjectID: b.SubjectID, ID: b.SessionID, RunID: b.RunID}, Workspace: workspace.Attachment{ProviderID: b.WorkspaceID, CanonicalRoot: b.AbsoluteRoot}}
 	paths := make([]*publicv1.PathProjection, 1000)
 	for i := range paths {
 		paths[i] = &publicv1.PathProjection{Value: &publicv1.PathProjection_Utf8Path{Utf8Path: fmt.Sprintf("src/%04d/%s.ts", i, strings.Repeat("x", 80))}}

@@ -9,8 +9,6 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-	v1 "github.com/rootkernel/gul/api/generated/go/gul/v1"
-	"github.com/rootkernel/gul/api/generated/go/gul/v1/gulv1connect"
 	v2 "github.com/rootkernel/gul/api/generated/go/gul/v2"
 	"github.com/rootkernel/gul/api/generated/go/gul/v2/gulv2connect"
 	"github.com/rootkernel/gul/internal/delivery/api"
@@ -23,10 +21,10 @@ type credentials struct {
 
 func login(t *testing.T, f *Fixture) *credentials {
 	t.Helper()
-	q := connect.NewRequest(&v1.LoginRequest{Password: []byte(Password)})
+	q := connect.NewRequest(&v2.LoginRequest{Password: []byte(Password)})
 	q.Header().Set("Origin", f.Host.Origin())
 	q.Header().Set(api.BrowserHeader, "1")
-	r, err := gulv1connect.NewAuthServiceClient(f.HTTP, f.Host.Origin()).Login(t.Context(), q)
+	r, err := gulv2connect.NewAuthServiceClient(f.HTTP, f.Host.Origin()).Login(t.Context(), q)
 	if err != nil {
 		t.Fatal(err)
 	}

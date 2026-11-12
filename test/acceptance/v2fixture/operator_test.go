@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-	v1 "github.com/rootkernel/gul/api/generated/go/gul/v1"
 	v2 "github.com/rootkernel/gul/api/generated/go/gul/v2"
 	"github.com/rootkernel/gul/api/generated/go/gul/v2/gulv2connect"
 )
@@ -110,7 +109,7 @@ func TestPublicTypedCardsProtectedAnswerLostReplyAndConsentedClose(t *testing.T)
 	if errors.As(err, &rejected) && rejected.Code() == connect.CodeFailedPrecondition {
 		for _, detail := range rejected.Details() {
 			value, e := detail.Value()
-			if domain, ok := value.(*v1.DomainError); e == nil && ok && domain.Code == v1.ErrorCode_ERROR_CODE_RUN_STATE_CONFLICT {
+			if domain, ok := value.(*v2.DomainError); e == nil && ok && domain.Code == v2.ErrorCode_ERROR_CODE_RUN_STATE_CONFLICT {
 				conflict = true
 			}
 		}

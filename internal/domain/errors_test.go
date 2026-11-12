@@ -3,18 +3,18 @@ package domain
 import (
 	"testing"
 
-	gulv1 "github.com/rootkernel/gul/api/generated/go/gul/v1"
+	gulv2 "github.com/rootkernel/gul/api/generated/go/gul/v2"
 	"github.com/rootkernel/gul/contract/port"
 )
 
 func TestProviderDispositionReachesGeneratedBrowserEnums(t *testing.T) {
 	got := BrowserDomainError(port.ProviderError{Code: "WRITER_CONFLICT", Action: "WAIT"})
-	if got.Code != gulv1.ErrorCode_ERROR_CODE_WRITER_CONFLICT || got.Action != gulv1.ActionClass_ACTION_CLASS_WAIT {
+	if got.Code != gulv2.ErrorCode_ERROR_CODE_WRITER_CONFLICT || got.Action != gulv2.ActionClass_ACTION_CLASS_WAIT {
 		t.Fatalf("mapped disposition = %+v", got)
 	}
 	for _, malformed := range []port.ProviderError{{Code: "FUTURE", Action: "WAIT"}, {Code: "WRITER_CONFLICT", Action: "FUTURE"}} {
 		got := BrowserDomainError(malformed)
-		if got.Code != gulv1.ErrorCode_ERROR_CODE_PROVIDER_BLOCKED || got.Action != gulv1.ActionClass_ACTION_CLASS_OPERATOR_REPAIR {
+		if got.Code != gulv2.ErrorCode_ERROR_CODE_PROVIDER_BLOCKED || got.Action != gulv2.ActionClass_ACTION_CLASS_OPERATOR_REPAIR {
 			t.Errorf("unknown disposition %+v mapped to %+v", malformed, got)
 		}
 	}
@@ -42,11 +42,11 @@ func TestEveryProviderDispositionSymbolHasGeneratedBrowserEnum(t *testing.T) {
 			t.Errorf("browser-only code %s produced by provider mapping", code)
 		}
 		got := BrowserDomainError(port.ProviderError{Code: code, Action: "ABORT"})
-		if got.Code.String() != "ERROR_CODE_"+code || got.Action != gulv1.ActionClass_ACTION_CLASS_ABORT {
+		if got.Code.String() != "ERROR_CODE_"+code || got.Action != gulv2.ActionClass_ACTION_CLASS_ABORT {
 			t.Errorf("provider code %s mapped to %+v", code, got)
 		}
 	}
-	for _, name := range gulv1.ErrorCode_name {
+	for _, name := range gulv2.ErrorCode_name {
 		if name == "ERROR_CODE_UNSPECIFIED" {
 			continue
 		}
@@ -61,7 +61,7 @@ func TestEveryProviderDispositionSymbolHasGeneratedBrowserEnum(t *testing.T) {
 	}
 	for _, action := range port.MappedActions() {
 		got := BrowserDomainError(port.ProviderError{Code: "WRITER_CONFLICT", Action: action})
-		if got.Code != gulv1.ErrorCode_ERROR_CODE_WRITER_CONFLICT || got.Action.String() != "ACTION_CLASS_"+action {
+		if got.Code != gulv2.ErrorCode_ERROR_CODE_WRITER_CONFLICT || got.Action.String() != "ACTION_CLASS_"+action {
 			t.Errorf("provider action %s mapped to %+v", action, got)
 		}
 	}
