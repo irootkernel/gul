@@ -109,6 +109,7 @@ def campaign(binary, work, width, height):
                 raise
         run("page.__v2ExternalRequests=[];page.on('request',r=>{if(!r.url().startsWith("+json.dumps(origin+"/")+"))page.__v2ExternalRequests.push(r.url())});"
             "page.on('response',r=>{if(r.url().endsWith('/gul.v2.PushService/GetVapidKey'))page.__pushVapid=r.body().catch(()=>null)});"
+            "await page.context().addInitScript({path:"+json.dumps(str(ROOT/"node_modules/axe-core/axe.min.js"))+"});"
             "await page.addInitScript(({initial})=>{"+MOCK+"},{initial:{}});await page.reload();"
             "await page.getByLabel('비밀번호',{exact:true}).fill('isolated v2 acceptance password 2026');"
             "await page.getByRole('button',{name:'Gul에 로그인',exact:true}).click();"

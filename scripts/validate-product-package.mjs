@@ -10,7 +10,7 @@ const expectedScripts = {
   dev: "bun frontend/scripts/dev.mjs",
 };
 const expectedDependencies = ["@bufbuild/protobuf", "@connectrpc/connect", "@connectrpc/connect-web", "react", "react-dom", "@tanstack/react-query", "marked", "lowlight", "highlight.js", "qrcode-generator"];
-const expectedDevDependencies = ["@types/bun", "@types/react", "@types/react-dom", "typescript"];
+const expectedDevDependencies = ["@types/bun", "@types/react", "@types/react-dom", "typescript", "axe-core"];
 
 export function validateProductPackage(manifest, versions) {
   if (manifest.name !== "@rootkernel/gul" || manifest.private !== true || manifest.type !== "module") {

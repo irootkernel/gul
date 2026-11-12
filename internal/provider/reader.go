@@ -14,6 +14,7 @@ import (
 	"github.com/rootkernel/gul/contract/port"
 	history "github.com/rootkernel/gul/internal/provider/legacy"
 	"github.com/rootkernel/gul/internal/provider/observation"
+	"google.golang.org/protobuf/proto"
 )
 
 // Adapter reuses the already checked artifact/timeline validators during the
@@ -149,9 +150,9 @@ func (p *Adapter) Watch(ctx context.Context, b Bound, after string) (Stream, err
 	out := &stream{raw: s, bound: b, ctx: ctx, first: true}
 	if r.Projection == publicv1.ProjectionProfile_PROJECTION_PROFILE_OPERATIONAL {
 		out.fallback = func() (port.EventStream, error) {
-			copy := *r
-			copy.Projection = publicv1.ProjectionProfile_PROJECTION_PROFILE_MINIMAL
-			return p.Port.WatchRunEvents(ctx, &copy)
+			fallback := proto.Clone(r).(*publicv1.WatchRunEventsRequest)
+			fallback.Projection = publicv1.ProjectionProfile_PROJECTION_PROFILE_MINIMAL
+			return p.Port.WatchRunEvents(ctx, fallback)
 		}
 	}
 	return out, nil

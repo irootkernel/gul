@@ -15,6 +15,22 @@ import (
 
 var _ provider.PublicV2Port = (*Provider)(nil)
 
+// WorkspaceChanged injects a checked activity event through fixture stdin only.
+func (p *Provider) WorkspaceChanged(id string) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	r, err := p.run(id)
+	if err != nil {
+		return err
+	}
+	p.emit(r, r.run.GetActiveTurn().GetTurnId(), func(event *pb.DurableRunEvent) {
+		event.Event = &pb.DurableRunEvent_WorkspaceChanges{WorkspaceChanges: &pb.WorkspaceChanges{
+			Paths: []*pb.PathProjection{{Value: &pb.PathProjection_Utf8Path{Utf8Path: "review.txt"}}},
+		}}
+	})
+	return nil
+}
+
 // OpenInput supplies generated v2 input to the real engine. The driver cannot
 // invoke it through any browser/product route.
 func (p *Provider) OpenInput(id string, secret bool) error { return p.OpenCard(id, "input", secret) }

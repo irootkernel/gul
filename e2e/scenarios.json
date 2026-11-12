@@ -1,0 +1,78 @@
+{
+  "schema": "gul.e2e-scenarios/v1",
+  "campaigns": [
+    {
+      "script": "frontend/browser/verify-settings.py",
+      "cases": [
+        {
+          "id": "S1",
+          "title": "S1: First-run setup and remembered settings"
+        }
+      ]
+    },
+    {
+      "script": "frontend/browser/verify-operator.py",
+      "cases": [
+        {
+          "id": "S3",
+          "title": "S3: Typed progress and bounded conversation"
+        }
+      ]
+    },
+    {
+      "script": "frontend/browser/verify-session-management.py",
+      "cases": [
+        {
+          "id": "S7",
+          "title": "S7: Session controls and writer state"
+        }
+      ]
+    },
+    {
+      "script": "frontend/browser/verify-v2-acceptance.py",
+      "cases": [
+        {
+          "id": "S2",
+          "title": "S2: Explicit first write"
+        },
+        {
+          "id": "S3",
+          "title": "S3: Final response before the next instruction"
+        },
+        {
+          "id": "S5",
+          "title": "S5: Busy draft and IME without automatic send"
+        },
+        {
+          "id": "S6",
+          "title": "S6: Changed files and colored diff"
+        },
+        {
+          "id": "S7",
+          "title": "S7: Retained close and named recovery"
+        },
+        {
+          "id": "S8",
+          "title": "S8: Original-key uncertainty and newer draft"
+        },
+        {
+          "id": "S9",
+          "title": "S9: Independent sessions and focus"
+        },
+        {
+          "id": "S10",
+          "title": "S10: Bounded history and oversized originals"
+        }
+      ]
+    },
+    {
+      "script": "frontend/browser/verify-push.py",
+      "cases": [
+        {
+          "id": "S4",
+          "title": "S4: Minimal encrypted Push and current interaction"
+        }
+      ]
+    }
+  ]
+}

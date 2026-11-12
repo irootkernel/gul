@@ -4,24 +4,33 @@ import {fileURLToPath} from "node:url";
 
 const expectedRecipes = {
   "app": ['@bash scripts/package-app.sh "$(APP_OUTPUT)"'],
-  "test-ui": [
-    "@./scripts/toolchain-check.sh --go-only",
+  "test-ui": ["@$(MAKE) --no-print-directory test-e2e"],
+  "test-int": ["@$(MAKE) --no-print-directory check"],
+  "check": [
+    "@./scripts/toolchain-check.sh",
+    "@bash scripts/check-go.sh",
+    "@bun run typecheck",
     "@$(MAKE) --no-print-directory frontend-check",
-    "@python3 -B frontend/browser/verify-settings.py",
-    "@python3 -B frontend/browser/verify-operator.py",
-    "@python3 -B frontend/browser/verify-session-management.py",
-    "@python3 -B frontend/browser/verify-v2-acceptance.py",
-    "@python3 -B frontend/browser/verify-push.py",
+    "@$(MAKE) --no-print-directory api-check",
+    "@node scripts/test-sot.mjs",
+    "@./scripts/check-sot.sh",
+    "@./scripts/contract-command.sh check-drift",
+    "@node scripts/check-scenarios.mjs",
+    "@git --no-pager diff --check",
   ],
   "test-live": ["@python3 -B test/native/live.py"],
   "test-live-m2": ["@python3 -B test/native/m2_live.py"],
   "test": [
     "@$(MAKE) --no-print-directory test-prepare",
-    "@$(MAKE) --no-print-directory test-unit",
-    "@$(MAKE) --no-print-directory test-int",
+    "@$(MAKE) --no-print-directory check",
+    "@env -u GUL_RUN_NATIVE_WAILS_TEST -u GUL_RUN_INSTALLED_PWA_TEST -u GUL_RUN_V2_CAMPAIGN -u GUL_E2_DOLGORAE_EXECUTABLE -u GUL_E2_DOLGORAE_ARCHIVE -u GUL_E2_DOLGORAE_SOURCE $(MAKE) --no-print-directory test-unit",
     "@$(MAKE) --no-print-directory test-e2e",
   ],
-  "test-e2e": ["@./scripts/test-toolchain-check.sh"],
+  "test-e2e": [
+    "@./scripts/toolchain-check.sh --go-only",
+    "@$(MAKE) --no-print-directory frontend-check",
+    "@python3 -B e2e/run.py",
+  ],
   "generate-frontend": [
     "@./scripts/toolchain-check.sh --bun-only",
     "@bun install --frozen-lockfile --ignore-scripts",
@@ -65,16 +74,12 @@ export function validateProductMakefile(source) {
   if (!testUnit.includes("@./scripts/toolchain-check.sh --backup-only")) throw new Error("test-unit must retain backup prerequisites");
   if (!testUnit.includes("@bun run typecheck")) throw new Error("test-unit must retain frontend typechecking");
   if (!testUnit.includes("@bun run test")) throw new Error("test-unit must use the package-owned frontend test command");
-  if (!testUnit.includes("@GOTOOLCHAIN=local go test -race ./...")) throw new Error("test-unit must retain race-enabled product Go tests");
+  if (!testUnit.includes("@env -u GUL_RUN_NATIVE_WAILS_TEST -u GUL_RUN_V2_CAMPAIGN -u GUL_E2_DOLGORAE_EXECUTABLE -u GUL_E2_DOLGORAE_ARCHIVE -u GUL_E2_DOLGORAE_SOURCE GOTOOLCHAIN=local go test -race ./...")) throw new Error("test-unit must retain race-enabled product Go tests");
   if (!testUnit.includes("@GOTOOLCHAIN=local go test -race -tags release ./cmd/gul")) throw new Error("test-unit must retain release command selection checks");
   if (!testUnit.includes("@cd contract && GOTOOLCHAIN=local go test -race ./...")) throw new Error("test-unit must retain race-enabled contract Go tests");
-  const testIntegration = readRecipe(source, "test-int");
-  if (!testIntegration.includes("@$(MAKE) --no-print-directory frontend-check")) {
-    throw new Error("test-int must retain the frontend drift gate");
-  }
-  if (!testIntegration.includes("@$(MAKE) --no-print-directory api-check")) {
-    throw new Error("test-int must retain the Gul API drift gate");
-  }
+  if (!testUnit.includes("@./scripts/test-toolchain-check.sh")) throw new Error("test-unit must retain toolchain command fixtures");
+  if (!testUnit.includes("@python3 -B e2e/test_run.py")) throw new Error("test-unit must retain functional dispatch safety");
+  if (!testUnit.includes("@node scripts/test-check-scenarios.mjs")) throw new Error("test-unit must retain scenario admission checks");
 }
 
 export function validateContractCheck(source) {

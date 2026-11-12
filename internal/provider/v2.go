@@ -601,9 +601,9 @@ func (p *V2Adapter) Watch(ctx context.Context, b Bound, after string) (Stream, e
 	out := &streamV2{raw: s, bound: b, ctx: ctx, first: true, projection: r.Projection}
 	if r.Projection == publicv2.ProjectionProfile_PROJECTION_PROFILE_OPERATIONAL {
 		out.fallback = func() (EventStreamV2, error) {
-			copy := *r
-			copy.Projection = publicv2.ProjectionProfile_PROJECTION_PROFILE_MINIMAL
-			return p.Port.WatchRunEvents(ctx, &copy)
+			fallback := proto.Clone(r).(*publicv2.WatchRunEventsRequest)
+			fallback.Projection = publicv2.ProjectionProfile_PROJECTION_PROFILE_MINIMAL
+			return p.Port.WatchRunEvents(ctx, fallback)
 		}
 	}
 	return out, nil

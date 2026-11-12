@@ -1,4 +1,4 @@
-.PHONY: app toolchain-check generate-contract contract-check generate-frontend frontend-check generate-api api-check test-prepare test-unit test-int test-e2e test test-ui test-live test-live-m2
+.PHONY: app check toolchain-check generate-contract contract-check generate-frontend frontend-check generate-api api-check test-prepare test-unit test-int test-e2e test test-ui test-live test-live-m2
 
 app:
 	@bash scripts/package-app.sh "$(APP_OUTPUT)"
@@ -58,6 +58,9 @@ test-prepare:
 test-unit:
 	@./scripts/toolchain-check.sh --backup-only
 	@./scripts/toolchain-check.sh --go-only
+	@./scripts/test-toolchain-check.sh
+	@python3 -B e2e/test_run.py
+	@node scripts/test-check-scenarios.mjs
 	@python3 scripts/test-backup-gul.py
 	@python3 -B scripts/test-package-app.py
 	@./scripts/h1-schema-check.sh test
@@ -76,7 +79,7 @@ test-unit:
 	@node contract/scripts/test-validate-go-manifest.mjs
 	@bun run typecheck
 	@bun run test
-	@GOTOOLCHAIN=local go test -race ./...
+	@env -u GUL_RUN_NATIVE_WAILS_TEST -u GUL_RUN_V2_CAMPAIGN -u GUL_E2_DOLGORAE_EXECUTABLE -u GUL_E2_DOLGORAE_ARCHIVE -u GUL_E2_DOLGORAE_SOURCE GOTOOLCHAIN=local go test -race ./...
 	@GOTOOLCHAIN=local go test -race -tags release ./cmd/gul
 	@GOTOOLCHAIN=local go test -race -tags native_gate_b ./internal/gateway -run TestNativeReplay
 	@GOTOOLCHAIN=local go test -race -tags release,native_gate_b ./internal/gateway -run TestNativeReplay
@@ -88,28 +91,28 @@ test-unit:
 	@./contract/test-breaking-check.sh
 	@./scripts/test-contract-command.sh
 
-test-int:
-	@./scripts/toolchain-check.sh --manifest-only
-	@./scripts/toolchain-check.sh --go-only
-	@GOTOOLCHAIN=local go mod tidy -diff
+check:
+	@./scripts/toolchain-check.sh
+	@bash scripts/check-go.sh
+	@bun run typecheck
 	@$(MAKE) --no-print-directory frontend-check
 	@$(MAKE) --no-print-directory api-check
 	@node scripts/test-sot.mjs
 	@./scripts/check-sot.sh
-	@./scripts/contract-command.sh check
+	@./scripts/contract-command.sh check-drift
+	@node scripts/check-scenarios.mjs
 	@git --no-pager diff --check
 
-test-e2e:
-	@./scripts/test-toolchain-check.sh
+test-int:
+	@$(MAKE) --no-print-directory check
 
-test-ui:
+test-e2e:
 	@./scripts/toolchain-check.sh --go-only
 	@$(MAKE) --no-print-directory frontend-check
-	@python3 -B frontend/browser/verify-settings.py
-	@python3 -B frontend/browser/verify-operator.py
-	@python3 -B frontend/browser/verify-session-management.py
-	@python3 -B frontend/browser/verify-v2-acceptance.py
-	@python3 -B frontend/browser/verify-push.py
+	@python3 -B e2e/run.py
+
+test-ui:
+	@$(MAKE) --no-print-directory test-e2e
 
 test-live:
 	@python3 -B test/native/live.py
@@ -119,6 +122,6 @@ test-live-m2:
 
 test:
 	@$(MAKE) --no-print-directory test-prepare
-	@$(MAKE) --no-print-directory test-unit
-	@$(MAKE) --no-print-directory test-int
+	@$(MAKE) --no-print-directory check
+	@env -u GUL_RUN_NATIVE_WAILS_TEST -u GUL_RUN_INSTALLED_PWA_TEST -u GUL_RUN_V2_CAMPAIGN -u GUL_E2_DOLGORAE_EXECUTABLE -u GUL_E2_DOLGORAE_ARCHIVE -u GUL_E2_DOLGORAE_SOURCE $(MAKE) --no-print-directory test-unit
 	@$(MAKE) --no-print-directory test-e2e

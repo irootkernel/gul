@@ -8,6 +8,90 @@
 | Last updated | 2026-11-12 |
 
 
+## E16-T13 documentation and functional-facade completion, 2026-11-12
+
+CO accepts the exact current source/fixture member composition. T13 is Completed
+and T14 is In Progress; E16 remains In Progress. Whole-Epic acceptance belongs
+to Master after the remaining work and audit. No authority promotion occurs here.
+
+CO remains the sole tracked Writer after actual Task and scoped Epic plan
+compositions passed. The plan author also drafted the inactive documents and
+cannot supply an independent result judgment. The fresh Task Evaluator,
+independent Task Operator and continuous Epic Evaluator remain separate.
+The complete original reports retain their global/future negative states.
+The optional feedback count is corrected to the actual 53 IDs; all 14 original
+source criteria were assessed, including the missing top-level metadata entry.
+
+The candidate prepares eight replacement documents and a transition guide under
+docs/prepared-v2. Their maps contain every original invariant, ADR and feedback
+ID, with original owners, dispositions and re-entry conditions. AGENTS.next.md
+is inactive. Existing authorities, registry, history, feedback, dossier and
+Procedures remain in place; no archive, promotion, installation or tag occurred.
+
+The functional facade separates check, unit and actual browser e2e. Legacy
+test-int/test-ui names are aliases. Full contract-check remains intact; its
+explicit drift-only delegate avoids repeating contract race tests in check.
+The default child process tree excludes inherited native/installed/timed and
+published-provider executable/archive/source opt-ins. A bounded environment
+probe uses a harmless child instead of executing any provider.
+Scenario registration and dispatch/failure tests pass, without substituting
+map coverage for behavior. The changed Go fixture race suite passes.
+
+The first check found existing Go formatting drift in a generated bounds file
+and a test import. The generator now formats its own output and regeneration/
+drift/unit checks pass; the test import is formatted. The next check found two
+protobuf request value copies containing internal locks. Both fallback requests
+now use protobuf cloning, preserving their fields and projection choice without
+copying message state. Current provider race tests and the corrected check pass.
+
+The first e2e invocation completed settings, operator and session-management
+campaigns, then failed at a new inspect-tab assertion: that tab correctly hides
+the composer. The helper now checks visibility/occlusion only where the composer
+is required, preserving conversation checks. The following run reached IME:
+mixing synthetic composition with real Enter injected default newlines. The
+case now dispatches both DOM composition/commit-Enter orders and still requires
+unchanged draft content and no provider Submit before explicit send.
+The next run reached the new session-isolation case but the second writable
+session correctly met the fixture's existing WRITER_BUSY refusal. The second
+session is now explicitly read-only; writer authority is not weakened.
+The narrow campaign then passed completely. The wide retry found a locator
+selecting the hidden unified diff instead of the visible split diff. Visibility
+qualification corrects that test assumption; the current full wide campaign
+passes. CO viewed the actual narrow file and wide colored-diff screenshots.
+Original failed aggregates remain failed. The three completed unchanged
+campaigns and narrow result compose with the current wide result. The initial
+Push reuse assessment missed its imported COMMON block, which now requires
+local axe. The selected technical review found that current harness defect;
+the old applicability claim is withdrawn and retained as historical evidence.
+Push now preloads the same local axe before reload. Its fresh affected campaign
+passes at both local headed Chrome viewports, including the shared accessibility
+checks. No complete aggregate pass is inferred.
+
+The original TE and independent TO passed the 14 due result criteria, retaining
+their global negatives. EE requested exclusion of inherited published-provider
+opt-ins and restoration of affected-submission-only uncertainty and S8 liveness.
+Those bounded corrections are implemented. The prepared privacy invariant again
+covers every browser return path. The runner reports campaign completion and
+registered IDs, not per-scenario PASS from a manifest. Original independent
+verdicts and failures remain retained. The same TE, TO and continuous EE confirm
+the finite corrections and all 14 scoped rows; whole-Epic negatives remain.
+The selected technical main and its four original child contexts also confirm
+the original fixes. Their C2 verdict remains REQUEST CHANGES for one new minor:
+the separate load harness also consumes COMMON. Its per-client local axe preload
+is now source-checked without running the suspended campaign. All COMMON callers
+are accounted for; no load or performance result follows from that correction.
+
+No performance/latency/load/soak/device, actual provider/account/native07,
+Serve/trust/installation, broker, publication or release operation occurred.
+Current browser/race evidence remains source/fixture-scoped. Original Task and
+Epic plan/result judgments, same-owner affected confirmations, qualified current
+checks and the selected main/four-child reports support delegated acceptance.
+The technical C1 and C2 REQUEST CHANGES verdicts remain unchanged; N1 is closed
+by its permitted source-only correction and direct verification. No fresh native
+technical PASS or complete aggregate is invented. The exact member commit is a
+separate authorized boundary. T14 integration, T15 security, T16 final artifacts
+and pair evidence, H4 and whole-Epic audit/acceptance remain separate.
+
 ## E16-T12 operations and retirement completion, 2026-11-12
 
 CO accepts T12 at its approved source/fixture member scope. The original TE,

@@ -37,7 +37,7 @@ export function renderBounds(bounds) {
     throw new Error("invalid Gul API bounds authority");
   }
   return {
-    go: `// Code generated from api/proto/bounds.json; DO NOT EDIT.\npackage gulv2\n\nconst (\n${Object.entries(boundNames).map(([key, name]) => `\t${name} = ${bounds[key]}`).join("\n")}\n)\n`,
+    go: execFileSync("gofmt", [], {encoding: "utf8", input: `// Code generated from api/proto/bounds.json; DO NOT EDIT.\npackage gulv2\n\nconst (\n${Object.entries(boundNames).map(([key, name]) => `\t${name} = ${bounds[key]}`).join("\n")}\n)\n`}),
     ts: `// Code generated from api/proto/bounds.json; DO NOT EDIT.\n${Object.entries(boundNames).map(([key, name]) => `export const ${name[0].toLowerCase()+name.slice(1)} = ${bounds[key]};`).join("\n")}\n`,
   };
 }

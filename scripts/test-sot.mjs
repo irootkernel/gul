@@ -239,8 +239,8 @@ expectFailure('rebuild qualification cannot retain retired E9 owner', root => {
 
 expectFailure('rebuild cannot depend on retired qualification', root => {
   write(root, 'docs/roadmap.md', text => text.replace(
-    '| E16-T14 | Post-release | Planned | E16-T13 |',
-    '| E16-T14 | Post-release | Planned | E9-T1 |',
+    /^(\| E16-T14 \| Post-release \| [^|]+ \| )E16-T13 \|/m,
+    '$1E9-T1 |',
   ));
 }, /E16-T14 depends on retired E9-T1/);
 

@@ -18,8 +18,8 @@ import (
 	rpc "github.com/rootkernel/gul/api/generated/go/gul/v2/gulv2connect"
 	"github.com/rootkernel/gul/internal/app"
 	"github.com/rootkernel/gul/internal/auth"
-	"github.com/rootkernel/gul/internal/push"
 	bindingmodel "github.com/rootkernel/gul/internal/controller/model"
+	"github.com/rootkernel/gul/internal/push"
 	"github.com/rootkernel/gul/internal/workspace"
 )
 

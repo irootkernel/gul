@@ -2247,6 +2247,20 @@ publication proof. Strict hash checks, released-v1 admission and isolated H3
 boundaries remain. Source/fixture results do not establish final-pair or native
 qualification.
 
+### E16-T13: documentation and functional check preparation
+
+The inactive documents in docs/prepared-v2 prepare the adopted consolidation
+without replacing the current authorities, feedback, permanent identities or
+Procedures. The current functional facade separates static/drift checks,
+retained offline unit/race checks and the five existing local browser campaigns.
+Scenario registration is not execution evidence. Native/live/install and
+performance/device campaigns remain outside default functional execution.
+The provider's projection fallback clones protobuf requests rather than copying
+their internal message state; checked wire fields and authority are unchanged.
+T13 is accepted at its source/fixture member scope. Original failed execution and
+review outcomes, corrected Push dependency and qualified current evidence remain
+recorded; no actual-provider or final-pair qualification follows from this step.
+
 ### E16-T12: operations and legacy retirement
 
 The host assembles one modern engine and retains it across provider absence and

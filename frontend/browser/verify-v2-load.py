@@ -67,6 +67,7 @@ def main():
               const browser=page.context().browser();
               for(let i=0;i<3;i++){
                 const context=await browser.newContext({viewport:{width:i===1?1440:390,height:i===1?900:844}});
+                await context.addInitScript({path:AXE_PATH});
                 const client=await context.newPage();
                 await client.addInitScript(()=>{window.__v2Violations=[];document.addEventListener('securitypolicyviolation',e=>window.__v2Violations.push(e.violatedDirective))});
                 client.__v2ExternalRequests=[];
@@ -94,7 +95,7 @@ def main():
                 });
               }
               return {clients:3};
-            """.replace("ORIGIN",json.dumps(origin)).replace("IDS",json.dumps(ids)))
+            """.replace("ORIGIN",json.dumps(origin)).replace("IDS",json.dumps(ids)).replace("AXE_PATH",json.dumps(str(ROOT/"node_modules/axe-core/axe.min.js"))))
             start=time.monotonic()
             # All three pages continue real HTTP and Watch traffic between reads.
             # Sample progress with short tool calls; never substitute virtual time.

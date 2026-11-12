@@ -1,5 +1,63 @@
 # Testing and developer commands
 
+## Current M7 functional facade (E16-T13)
+
+`make check` runs toolchain, Go formatting/vet/tidy in both modules, TypeScript,
+contract/API/frontend drift, current SOT checks, scenario registration and
+`git diff --check`. It does not rewrite checked generation outputs.
+Run `make test-prepare` once on a fresh checkout before standalone checks.
+`make contract-check` retains full contract drift and Go race verification.
+The explicit `check-drift` delegate omits that embedded race run so the ordinary
+unit stage can run both modules' race suites once.
+
+`make test` runs prepare → check → unit → e2e serially. The unit stage retains
+the existing Go/Bun/Python/shell, release/native-tag fixture, backup, migration,
+schema, packaging and safety checks. The former toolchain-only e2e script moves
+to unit. Default Go unit execution clears the real Wails-window and timed
+fixture-campaign and published-provider executable/archive/source opt-ins.
+`make test-int` aliases check; `make test-ui` aliases test-e2e. Do not run an
+alias again to repeat a completed campaign.
+
+`make test-e2e` calls `e2e/run.py`: settings, operator, session management,
+checked-v2 acceptance and Push, once each in that order. Its private child
+environment clears inherited installed-PWA, Wails-window and timed fixture
+campaign and published-provider executable/archive/source opt-ins. Live,
+installed, native, device, timed-load and performance campaigns remain separate.
+`python3 -B e2e/run.py --list` validates and prints dispatch without opening a
+browser. `scripts/check-scenarios.mjs` validates S1..S10 registration; an ID/title
+is not behavior evidence.
+
+The local browser scope is explicit headed Mac Chrome at 390×844 and 1440×900.
+Both checked-v2 and Push preload the local axe checks. The checked-v2 host
+campaign adds changed-file/colored-diff navigation,
+two-session isolation/focus, DOM composition/commit-Enter orders and local
+axe-core WCAG 2/2.1 A/AA checks. The second session uses read-only mode while
+the first holds the writer; this does not bypass writer conflict refusal.
+Axe is a pinned development dependency preloaded through the private browser
+context, without external fetch or a CSP override. Common checks retain empty
+content stores, request/CSP/path/enum/overflow guards, touch/input dimensions and
+the visible conversation composer; inactive inspect tabs deliberately hide it.
+DOM composition events do not qualify an OS IME or native input method.
+
+Settings/operator/session-management use constructed inputs; the checked-v2 and
+Push campaigns use the real local Go HTTPS host and checked product bundle.
+Push/vendor/platform and clipboard substitutes keep their stated limits below.
+The complete actual provider, final pair, native/PWA installation, account,
+vendor, Serve and device scopes remain distinct. No performance/load/soak
+measurement is part of the current directive.
+
+The inactive replacement documents are in `docs/prepared-v2/`. Their 49-invariant,
+57-ADR and complete 53-feedback maps retain source ownership and history.
+Root AGENTS, the current five authorities, permanent registry, feedback owner,
+dossier, lifecycle checks and Procedures remain authoritative through true
+Epic audit, Master acceptance and closeout.
+
+## Retained task records and earlier command guidance
+
+The following records keep their original Task/candidate scope. The current
+facade above supersedes earlier command wiring; historical commands and outcomes
+are not rewritten as new passes.
+
 E16-T12 keeps `make test` and `make test-ui` as the final functional gates.
 The latter uses local headed Chrome at 390 and 1440 px. Its actual-v2-host
 campaign views and copies diagnostics, substitutes the clipboard in the private

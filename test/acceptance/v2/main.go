@@ -73,6 +73,8 @@ func main() {
 				err = f.Provider.Complete(q.Run, q.Text)
 			case "history":
 				err = f.Provider.AppendHistory(q.Run, q.Turns, q.Text)
+			case "workspace-change":
+				err = f.Provider.WorkspaceChanged(q.Run)
 			case "fault":
 				err = f.Provider.SetFault(q.Run, q.Kind, q.Enabled)
 			case "lose":

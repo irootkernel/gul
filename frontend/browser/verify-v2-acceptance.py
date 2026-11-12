@@ -60,15 +60,15 @@ const common = await page.evaluate(async () => {
  const controls=[...document.querySelectorAll('button,a[href],input,select,textarea,summary')].filter(visible);
  const targets=controls.map(e=>{const target=(e.matches('input[type=checkbox],input[type=radio]')?e.closest('label'):e)||e;const r=target.getBoundingClientRect();return {name:e.getAttribute('aria-label')||e.textContent?.slice(0,50)||e.tagName,w:r.width,h:r.height}});
  const inputs=controls.filter(e=>e.matches('input,textarea,select')).map(e=>parseFloat(getComputedStyle(e).fontSize));
- const expectsComposer=/^\\/s\\/[^/]+$/.test(location.pathname);
  const timeline=document.querySelector("#read-timeline");
- const timelineAccessible=!timeline||timeline.clientHeight>0;
+ const expectsComposer=/^\\/s\\/[^/]+$/.test(location.pathname)&&(!timeline||!timeline.hidden);
+ const timelineAccessible=!timeline||timeline.hidden||timeline.clientHeight>0;
  const paneOverflow=[...document.querySelectorAll('.read-main,.read-detail-center,.read-detail-content,[role=tabpanel]')].some(e=>e.scrollWidth>e.clientWidth+1);
  const composer=document.querySelector('textarea[aria-label="지시사항 초안"]')||[...document.querySelectorAll('textarea')].find(e=>e.closest('.read-composer'));
  const rect=composer?.getBoundingClientRect();
  const send=document.querySelector('.read-composer button[type=submit]');const sr=send?.getBoundingClientRect();
  const layout={authHeight:getComputedStyle(document.querySelector(".read-app")).getPropertyValue("--read-auth-height"),center:[...document.querySelectorAll(".read-detail-center > *")].map(e=>({tag:e.tagName,cls:e.className,top:e.getBoundingClientRect().top,bottom:e.getBoundingClientRect().bottom,height:getComputedStyle(e).height,shrink:getComputedStyle(e).flexShrink})),centerHeight:getComputedStyle(document.querySelector(".read-detail-center")||document.body).height};
- const composerBlocked=!!sr&&!send.contains(document.elementFromPoint(sr.left+sr.width/2,sr.top+sr.height/2));
+ const composerBlocked=expectsComposer&&!!sr&&!send.contains(document.elementFromPoint(sr.left+sr.width/2,sr.top+sr.height/2));
  return {storage:localStorage.length+sessionStorage.length,caches:(await caches.keys()).length,
  overflow:document.documentElement.scrollWidth>innerWidth+1||paneOverflow,timelineAccessible,
  absolute:/\\/(?:private|Volumes|Users|tmp)\\//.test(document.body.innerText),
@@ -77,14 +77,38 @@ const common = await page.evaluate(async () => {
  composer:expectsComposer?!!rect&&rect.top>=0&&rect.bottom<=innerHeight:true,composerBlocked,layout:composerBlocked?layout:null,composerButton:sr?{top:sr.top,bottom:sr.bottom,hit:document.elementFromPoint(sr.left+sr.width/2,sr.top+sr.height/2)?.outerHTML.slice(0,250)}:null,csp:window.__v2Violations||[]};
 });
 common.externalRequests=externalRequests;
+common.accessibility=await page.evaluate(async()=>{
+ if(!window.axe)throw Error("local axe preload missing");
+ const result=await window.axe.run(document,{runOnly:{type:"tag",values:["wcag2a","wcag2aa","wcag21a","wcag21aa"]}});
+ return result.violations.map(v=>({id:v.id,impact:v.impact,targets:v.nodes.map(n=>n.target)}));
+});
+if(common.accessibility.length)throw Error("accessibility "+JSON.stringify(common.accessibility));
 if(!common.timelineAccessible||common.externalRequests||common.storage||common.caches||common.overflow||common.absolute||common.enums||common.targets.length||common.smallInputs.length||!common.composer||common.composerBlocked||common.csp.length)throw Error('common assertions '+JSON.stringify(common));
 
 return common;
 """
 
+def prepare_review_workspace(root):
+    root.mkdir(mode=0o700)
+    template = root.parent/"git-template"
+    template.mkdir(mode=0o700)
+    env = {key:value for key,value in os.environ.items() if not key.startswith("GIT_")}
+    env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull, GIT_TEMPLATE_DIR=str(template))
+    def git(*args):
+        subprocess.run(["git", "-C", str(root), "-c", "core.hooksPath="+os.devnull,
+                        "-c", "user.name=Gul fixture", "-c", "user.email=fixture@gul.invalid", *args],
+                       env=env, check=True, capture_output=True)
+    git("init", "--quiet")
+    (root/"review.txt").write_text("unchanged line\noriginal review line\n")
+    git("add", "review.txt")
+    git("commit", "--quiet", "-m", "Fixture original")
+    (root/"review.txt").write_text("unchanged line\nworking review line\n")
+
+
 def campaign(binary, work, width, height):
     private = work / str(width)
     private.mkdir(mode=0o700)
+    prepare_review_workspace(private/"workspace")
     port = free_port()
     process = subprocess.Popen([str(binary), str(private/"data"), str(private/"workspace"), str(private/"provider-home"), str(port)],
         cwd=ROOT, env={**os.environ,"GUL_RUN_V2_ACCEPTANCE":"1"}, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
@@ -121,11 +145,12 @@ def campaign(binary, work, width, height):
           page.__v2ExternalRequests=[];
           page.on('request',r=>{if(!r.url().startsWith(origin+'/'))page.__v2ExternalRequests.push(r.url())});
           await page.addInitScript(()=>{window.__v2Violations=[];window.__v2Clicks=0;document.addEventListener('click',e=>{if(e.target.closest('button,a[href]'))window.__v2Clicks++},true);document.addEventListener('securitypolicyviolation',e=>window.__v2Violations.push(e.violatedDirective));});
+          await page.context().addInitScript({path:AXE_PATH});
           await page.reload();
           await page.getByLabel('비밀번호',{exact:true}).fill('isolated v2 acceptance password 2026');
           await page.getByRole('button',{name:'Gul에 로그인',exact:true}).click();
           await page.getByRole('link',{name:'새 세션',exact:true}).waitFor();
-        """)
+        """.replace("AXE_PATH",json.dumps(str(ROOT/"node_modules/axe-core/axe.min.js"))))
         checks.append({"scenario":"S10-list","common":unpack(run(COMMON))})
         # Clipboard is substituted in this private browser fixture. The product
         # still renders and copies its actual authenticated diagnostic projection.
@@ -166,6 +191,28 @@ def campaign(binary, work, width, height):
         assert creation_clicks<=3,creation_clicks
         checks.append({"scenario":"S2-first-write","primary_action_clicks":creation_clicks,"common":unpack(run(COMMON))})
         capture("first-write")
+        first_url=unpack(run("return page.url();"))
+        control(process,"workspace-change",Run=run_id)
+        run("""
+          await page.getByRole("tab",{name:/^변경/}).click();
+          await page.getByRole("button",{name:"review.txt",exact:true}).click();
+          await page.locator(".file-diff__line--add:visible").filter({hasText:"working review line"}).first().waitFor();
+          await page.locator(".file-diff__line--remove:visible").filter({hasText:"original review line"}).first().waitFor();
+          const colors=await page.evaluate(()=>["add","remove"].map(kind=>getComputedStyle([...document.querySelectorAll(".file-diff__line--"+kind)].find(e=>e.getBoundingClientRect().height>0)).backgroundColor));
+          if(colors[0]===colors[1])throw Error("diff colors do not distinguish additions and removals");
+        """)
+        checks.append({"scenario":"S6-changes-diff","common":unpack(run(COMMON))})
+        capture("changes")
+        run("""
+          await page.getByRole("tab",{name:"파일",exact:true}).click();
+          await page.getByRole("button",{name:"review.txt",exact:true}).click();
+          await page.locator("pre").filter({hasText:"working review line"}).first().waitFor();
+          await page.getByRole("button",{name:"HEAD와 작업 파일 비교",exact:true}).click();
+          await page.locator(".file-diff__line--add:visible").filter({hasText:"working review line"}).first().waitFor();
+        """)
+        checks.append({"scenario":"S6-files-preview-diff","common":unpack(run(COMMON))})
+        capture("files")
+        run('await page.getByRole("tab",{name:"대화",exact:true}).click();')
         for kind, title in [("command","명령 실행 확인"),("file","파일 변경 확인"),("permission","권한 확인"),("mcp","외부 도구 입력"),("input","실행에 필요한 답변")]:
             if kind=="command":
                 run("await page.getByRole('link',{name:'세션 목록',exact:true}).click();")
@@ -209,6 +256,21 @@ def campaign(binary, work, width, height):
           await page.waitForTimeout(300);
         """)
         assert control(process,"stats")["stats"]["submits"]==busy_submits
+        run("""
+          const draft=page.getByLabel("지시사항 초안",{exact:true});
+          const before=await draft.inputValue();
+          await draft.dispatchEvent("compositionstart",{data:"한"});
+          await draft.dispatchEvent("keydown",{key:"Enter",code:"Enter",keyCode:229,isComposing:true});
+          await draft.dispatchEvent("compositionend",{data:"한"});
+          await draft.dispatchEvent("keyup",{key:"Enter",code:"Enter",keyCode:13});
+          await draft.dispatchEvent("compositionstart",{data:"한"});
+          await draft.dispatchEvent("compositionend",{data:"한"});
+          await draft.dispatchEvent("keydown",{key:"Enter",code:"Enter",keyCode:13,isComposing:false});
+          await draft.dispatchEvent("keyup",{key:"Enter",code:"Enter",keyCode:13});
+          if(await draft.inputValue()!==before)throw Error("IME commit changed the saved draft");
+        """)
+        assert control(process,"stats")["stats"]["submits"]==busy_submits
+        checks.append({"scenario":"S5-IME-no-automatic-submit","common":unpack(run(COMMON))})
         next_clicks=unpack(run("return await page.evaluate(()=>window.__v2Clicks);"))
         run("""
           const response=page.waitForResponse(r=>r.url().endsWith('/gul.v2.SessionService/Submit'));
@@ -221,6 +283,28 @@ def campaign(binary, work, width, height):
         control(process,"complete",Run=run_id,Text="명시적으로 전송한 다음 턴의 응답")
         run("await page.getByText('명시적으로 전송한 다음 턴의 응답',{exact:true}).waitFor();")
         checks.append({"scenario":"S5-busy-draft-explicit-next","send_clicks":next_actions,"automatic_submits":0,"common":unpack(run(COMMON))})
+        # Two bounded sessions demonstrate isolation and focus, without a load campaign.
+        run("""
+          await page.getByLabel("지시사항 초안",{exact:true}).fill("S9 retained draft");
+          await page.getByRole("button",{name:"초안 저장",exact:true}).click();
+          await page.getByText(/^초안 저장됨/).waitFor();
+          await page.getByRole("link",{name:"새 세션",exact:true}).click();
+          await page.getByLabel("세션 이름",{exact:true}).fill("격리 검증");
+          await page.getByRole("radio",{name:/^읽기 전용/}).check();
+          await page.getByLabel("첫 지시사항",{exact:true}).fill("isolated second session");
+          await page.getByRole("button",{name:"세션 시작",exact:true}).click();
+          await page.getByLabel("지시사항 초안",{exact:true}).waitFor();
+        """)
+        second_run=next(value for value in control(process,"stats")["runs"] if value!=run_id)
+        control(process,"fault",Run=run_id,Kind="session",Enabled=True)
+        control(process,"complete",Run=second_run,Text="격리된 세션의 최종 응답")
+        run('await page.getByText("격리된 세션의 최종 응답",{exact:true}).waitFor();')
+        assert control(process,"stats")["stats"]["stream_runs"].get(second_run)==1
+        checks.append({"scenario":"S9-independent-session-progress","common":unpack(run(COMMON))})
+        run("await page.goto("+json.dumps(first_url)+"); await page.getByLabel('지시사항 초안',{exact:true}).waitFor(); if(await page.getByLabel('지시사항 초안',{exact:true}).inputValue()!=='S9 retained draft')throw Error('session draft crossed focus'); if((await page.locator('body').innerText()).includes('격리된 세션의 최종 응답'))throw Error('response crossed sessions');")
+        control(process,"fault",Run=run_id,Kind="session",Enabled=False)
+        run("await page.waitForFunction(()=>[...document.querySelectorAll('button')].some(b=>b.textContent==='전송'&&!b.disabled));")
+        checks.append({"scenario":"S9-focus-preserves-own-draft","common":unpack(run(COMMON))})
         # Draft survives navigation through the server, with no browser storage.
         run("""
           await page.getByLabel('지시사항 초안',{exact:true}).fill('saved draft canary');

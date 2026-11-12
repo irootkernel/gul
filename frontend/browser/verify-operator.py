@@ -1,6 +1,7 @@
 """Offline E16-T2 operator campaign against the shared ReadApp and typed v2 fixture."""
 import functools
 import http.server
+import json
 import os
 import pathlib
 import subprocess
@@ -16,7 +17,7 @@ CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' 
 
 
 def cli(directory, *args):
-    result = subprocess.run(["playwright-cli", f"-s={SESSION}", *args], cwd=directory,
+    result = subprocess.run(["playwright-cli", "--config", str(pathlib.Path(directory, "playwright.json")), f"-s={SESSION}", *args], cwd=directory,
                             env={**os.environ, "TMPDIR": directory}, text=True, capture_output=True)
     if result.returncode or "### Error" in result.stdout:
         raise AssertionError(result.stdout + result.stderr)
@@ -50,6 +51,9 @@ with tempfile.TemporaryDirectory(prefix="gul-t2-ui-", dir="/tmp") as scratch:
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     url = f"http://127.0.0.1:{server.server_port}"
+    pathlib.Path(directory, "playwright.json").write_text(json.dumps({
+        "browser": {"browserName": "chromium", "launchOptions": {"channel": "chrome", "headless": False}},
+    }))
     opened = False
     try:
         cli(directory, "open", url + "/s/session-one?operator=1")
