@@ -66,6 +66,11 @@ test-unit:
 	@./scripts/h1-schema-check.sh test
 	@python3 -B scripts/test-export-h2.py
 	@python3 -B test/native/test_preflight.py
+	@python3 -B test/native/test_functional.py
+	@python3 -B test/native/test_browser_live.py
+	@python3 -B test/native/test_group_results.py
+	@python3 -B test/native/test_publication.py
+	@python3 -B test/native/test_collaboration.py
 	@python3 -B test/native/test_cleanup.py
 	@python3 -B test/native/test_m2_preflight.py
 	@python3 -B test/native/test_m2_provisioning.py
@@ -86,7 +91,7 @@ test-unit:
 	@GOTOOLCHAIN=local go test -race -tags native_gate_b ./internal/gateway -run 'TestNativeM2|TestNativeTimeline'
 	@GOTOOLCHAIN=local go test -race -tags release,native_gate_b ./internal/gateway -run 'TestNativeM2|TestNativeTimeline'
 	@GOTOOLCHAIN=local go test -race -tags native_gate_b ./internal/storage -run 'TestNativeM2'
-	@GOTOOLCHAIN=local go test -race -tags native_gate_b ./test/native/driver -run 'TestM2|TestValidateD4'
+	@GOTOOLCHAIN=local go test -race -tags native_gate_b ./test/native/driver -run 'TestFunctional|TestM2|TestValidateD4'
 	@cd contract && GOTOOLCHAIN=local go test -race ./...
 	@./contract/test-breaking-check.sh
 	@./scripts/test-contract-command.sh

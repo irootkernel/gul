@@ -136,6 +136,93 @@ class FixtureStopTests(unittest.TestCase):
         self.kill.assert_called_once_with(900001,cleanup.signal.SIGTERM)
         result=json.loads((self.home/"gate-b-primary-fixture-stop.json").read_text())
         self.assertFalse(result["physical_absence"])
+    def specialist_proof(self):
+        import live
+        self.packet["functional_case"]="specialist-results"
+        self.request["qualified_profile_server_key"]="b"*64
+        root="root-run"; worker="member-run"
+        self.runs[0]["run_id"]=root
+        self.runs.append({"run_id":worker,"profile":live.OBSERVER_PROFILE,"state":"closed",
+                          "writer_authority":{"state":"none"},"recovery":{"recorded_server_key":"b"*64}})
+        member={"member_ref":"actual-member","run_ref":worker,"scope_ref":root,"scope_kind":"orchestrated_session",
+                "role_ref":"observer","role_snapshot_digest":"sha256:"+"c"*64,"agent_configuration_digest":"sha256:"+"d"*64}
+        proof={"schema":"gul.native-specialist-results/v1","case":"artifact","outcome":"complete",
+               "scope":{"scope_kind":"orchestrated_session","scope_ref":root},"member":member,
+               "release":{"schema":"dolgorae.native-specialist-response/v1","operation":"release_specialist",
+                          "ok":True,"facts":{"member":{**member,"state":"released"}}}}
+        path=self.home/"specialist-artifact.json";path.write_text(json.dumps(proof));path.chmod(0o600)
+        return path,proof
+
+    def test_released_specialist_is_validated_before_root_fixture_signal(self):
+        self.specialist_proof()
+        result=self.run_case()
+        self.assertTrue(result["physical_absence"])
+        self.assertEqual(result["profile_server_key"],self.key)
+        self.kill.assert_called_once_with(900001,cleanup.signal.SIGTERM)
+
+    def test_queue_cleanup_requires_its_own_complete_release_proof(self):
+        path,proof=self.specialist_proof()
+        self.packet["functional_case"]="specialist-queue"
+        with self.assertRaises(FileNotFoundError):
+            cleanup.primary_runs(self.request,self.packet,self.runs)
+        queue=self.home/"specialist-queue-artifact.json"
+        proof["case"]="queue-artifact"
+        queue.write_text(json.dumps(proof));queue.chmod(0o600)
+        self.assertEqual(cleanup.primary_runs(self.request,self.packet,self.runs),[self.runs[0]])
+        proof["release"]["facts"]["member"]["state"]="idle"
+        queue.write_text(json.dumps(proof))
+        with self.assertRaises(ValueError):
+            cleanup.primary_runs(self.request,self.packet,self.runs)
+
+    def test_unverified_member_or_extra_run_never_gets_filtered_out(self):
+        path,proof=self.specialist_proof()
+        for change in ({"state":"running"},{"profile":cleanup.PROFILE},
+                       {"recovery":{"recorded_server_key":"c"*64}},{"run_id":"foreign"}):
+            original=dict(self.runs[1]);self.runs[1].update(change)
+            with self.assertRaises(ValueError):self.run_case()
+            self.kill.assert_not_called()
+            self.runs[1]=original
+        self.runs.append({**self.runs[1],"run_id":"extra"})
+        with self.assertRaises(ValueError):self.run_case()
+        self.kill.assert_not_called()
+        self.runs.pop()
+        proof["release"]["facts"]["member"]["state"]="idle"
+        path.write_text(json.dumps(proof))
+        with self.assertRaises(ValueError):self.run_case()
+        self.kill.assert_not_called()
+
+    def test_surviving_observer_infrastructure_is_not_signalled_or_ignored(self):
+        self.specialist_proof()
+        self.candidates.append({**self.candidates[0],"profile":"gul-native-observer",
+                                "owner_root":str(self.home/".dolgorae/profiles"/("b"*64)),
+                                "pid":900003,"process_group_id":900003})
+        with self.assertRaises(ValueError):self.run_case()
+        self.kill.assert_not_called()
+
+    def test_uncertain_fixture_census_never_signals_or_claims_absence(self):
+        original=list(self.candidates)
+        for verdict in ("orphan","unverifiable","unknown","unexpected"):
+            candidate={"kind":"worker","profile":cleanup.PROFILE,
+                       "owner_root":str(self.home/".dolgorae"),"pid":900003,
+                       "process_group_id":900003,"run_id":"closed-run","verdict":verdict}
+            for candidates in (original+[candidate],[candidate]):
+                with self.subTest(verdict=verdict,pair_present=len(candidates)>1):
+                    self.candidates=candidates
+                    with self.assertRaisesRegex(ValueError,"orphan or unverifiable"):
+                        self.run_case()
+                    self.kill.assert_not_called()
+                    receipt=json.loads((self.home/"gate-b-primary-fixture-stop.json").read_text())
+                    self.assertFalse(receipt["physical_absence"])
+        self.candidates=original
+
+    def test_explicitly_absent_registration_does_not_block_verified_pair(self):
+        self.candidates.append({"kind":"worker","profile":cleanup.PROFILE,
+                                "owner_root":str(self.home/".dolgorae"),"pid":900003,
+                                "process_group_id":900003,"run_id":"closed-run","verdict":"absent"})
+        result=self.run_case()
+        self.assertTrue(result["physical_absence"])
+        self.kill.assert_called_once_with(900001,cleanup.signal.SIGTERM)
+
     def test_kernel_identity_rejects_foreign_owner_or_argv(self):
         row=f"{os.getuid()} 99 99 Mon Nov 9 01:00:00 2026 /pinned/codex --fixed"
         response=type("Response",(),{"stdout":row})()

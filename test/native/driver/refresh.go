@@ -10,13 +10,14 @@ import (
 )
 
 type closeProgress struct {
-	Key, BaseKey        string
-	Status              v2.RunActionStatus
-	Refreshes           int
-	ObservedClosed      bool
-	Dispatched          bool
-	RecoveryCalls       map[v2.OperatorAction]int
-	ObservationDeadline time.Time
+	Key, BaseKey            string
+	Status                  v2.RunActionStatus
+	Refreshes               int
+	ObservedClosed          bool
+	Dispatched              bool
+	RecoveryCalls           map[v2.OperatorAction]int
+	RecoveryObservationOnly bool
+	ObservationDeadline     time.Time
 }
 
 func refreshConflict(err error) bool {

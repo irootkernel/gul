@@ -5,8 +5,698 @@
 | Role | Non-normative implementation observations, dependencies, risks, and handoff |
 | Product | Gul |
 | Version | 0.1-dolgorae-consumer-v1 |
-| Last updated | 2026-11-12 |
+| Last updated | 2026-11-16 |
 
+
+## E16-T14 integration and fault result accepted, 2026-11-16
+
+CO accepts T14's scoped integration result under Master's delegated member
+authority. Independent Task and Epic-contribution assessments reconcile every
+original due part, and the separate static technical review identifies no
+actionable defect. The mandatory serial gate passes. This member closeout
+advances security qualification to T15; T16, whole-Epic acceptance and H4 remain
+open.
+
+The accepted composition combines actual lifecycle loss/replay/restart and
+worker recovery, preserved drafts and shared attachments, historical Gul build
+replacement, native Specialist queue/reuse/collaboration and complete
+individual/published/Group/merge/synthesis reads through Gul. Earlier stream
+and large-history fixtures retain their own source and executable bindings.
+The evidence map below records those distinctions.
+
+Original failed campaigns, ABORTED outcomes and separately successful
+continuations remain unchanged. Current consent guards have offline coverage;
+full native Case 6, standalone native retryable-refusal and latest-pair handoff
+are not newly qualified. Final S1 creation/defaults, full security and final
+artifact/pair qualification retain their later owners. Earlier in-progress
+entries describe their original checkpoints, not the current member status.
+
+## E16-T14 completion evidence map, 2026-11-16
+
+This map reconciles the T14 row, REQ-QA-001/007/008/010 and the joint
+qualification matrix with the accepted contributions below. The mandatory serial
+`make test` passes on the corrected candidate. Independent technical and member
+assessments support CO's delegated acceptance of the T14 due scope. Historical
+evidence retains its original source and executable binding; current source
+checks establish affected compatibility.
+
+The first final gate failed an adoption-drain test that still expected the old
+collapsed provider error. Its assertion now requires the exact verification read
+stage and original injected cause, while retaining worker drain, fresh mutation
+guards and observation resumption checks. The focused race regression passes.
+An intervening full run reached its execution limit during the browser facade;
+it remains timed out. The subsequent complete serial gate passes, including
+all five registered local browser fixture campaigns. Those fixture results do
+not extend actual-native or device qualification. Original failures are retained.
+
+| Due integration obligation | Implementation and reusable evidence | Applicability and limits |
+| --- | --- | --- |
+| Credential schema/ownership, Workspace bootstrap and socket ownership | Generated public-v2 transport and isolated native preflight; accepted T3/T4 and T14 core creation, public provisioning validation and environment capture | Actual executable smoke plus deterministic rejection fixtures. No private API or production Machine CLI fallback. S1 wizard/default presentation belongs to T9 and final T16 qualification. |
+| Typed projections, protected-input recovery, events and error additions | Provider v2 projection/event tests; engine Interaction/recovery tests; T14 corrected core native WRITE, permission/protected input and reconnect | Current read-stage/classifier regressions cover terminal and joined errors before mutation. The original failed observations remain negative evidence. |
+| Loss, deadline, lookup and replay | T14 core/loss/local-deadline cases; engine exact-replay, post-Absent refusal and lookup/recovery tests | Accepted-response loss, authoritative complete-Absent replay and accepted duplicates are separate outcomes. The deadline marker proves local context expiry after acceptance, not an upstream timeout. Definitive-refusal branches retain deterministic fixture evidence. |
+| Newer draft/shared attachment and restart | T14 accepted-loss case and T3 original draft/restart evidence; current engine/storage replay regressions | Preserve immutable attempt A and newer draft B separately. No latest-pair native claim follows from historical evidence reuse. |
+| Whole-session Close, worker loss and recovery | T3/T4 worker-loss and named recovery evidence; T14 core/worker cases; Group UI Close and C1 same-session consented Close | C1 reached ABORTED/Root CLOSED/Writer NONE through shared core; its original pre-Close failure remains. Background Unverified requires consent. Post-Close C1 HTTP and unconsented Complete are unqualified. |
+| Build changes and candidate provenance | T4 busy refusal followed by safe-idle named cross-build recovery; T14 historical Gul-to-current replacement with schema17-to20 migration | Retains original Run, creation, history, draft, backup and follow-up. Distinct provider-build and Gul-build contributions keep their exact tuples; neither establishes final-pair deployment. |
+| Stream priority, fairness, six-cap, focus release and Session isolation | T3/T4 accepted real-engine HTTPS/SQLite pool fixture; `pool_test.go`, `foundation_test.go`, `allocation_pending_test.go` and `engine_test.go`; native reconnect smoke | Functional allocator evidence is reusable. It is not a current native six-stream load result. Performance/time/load/soak/device/Serve checks are suspended by Master's current direction. |
+| 30+ Turns/500 items, latest/forward paging and partial history degradation | Accepted T3/T4 browser S10 fixture: 260 synthetic Turns/521 items; `TestPublicHistoryPagingOversizedOriginalAndIsolatedHistoryFailure`, provider paging and engine latest-history tests | Actual protected HTTPS/core/SQLite/UI with a fake public-v2 provider verifies bounded pages, a complete 98,000-byte original and isolated history failure. Native smoke is short; full native Case 6 is unverified and not reported passed. Final-pair S10 remains T16 work. |
+| Queue, reuse and activation | Actual T14 individual/disabled/active-queue contributions and C1 two distinct Ready peers | Sequential reuse, active A/B queue order and initial activation are distinct evidence. No separate passivation/on-mail requirement is added. |
+| Internal collaboration, wait safety and redelivery | Actual C1 consultation, reverse WAIT_CYCLE refusal, complete 24-byte result and acknowledged recollection of the same exchange/artifact | One source Task/two Specialist Turns. The original queued submit receipt is not delivery acknowledgment. Current consent guard has offline coverage only. |
+| Individual, published, Group, merge and synthesis results | Actual individual inline/large chunks, Group coverage/gap/conflict/synthesis/restart, publication Closed HTTP/Chrome full-original read; current provider/engine/API/UI regression tests | Exact identities, owners, lengths and full digests remain required. Published artifacts and successor CompleteResult use different checked read paths. Failed original campaigns remain failed. |
+| Contract completeness and reproducibility | Accepted H1 lock/descriptor mappings, positive/refusal fixtures, generated contract/API/frontend checks and default serial gate | Fixture conformance and actual smoke are separate evidence classes. Supplemental d1 specialist admission does not replace the formal fixed H3 qualification. |
+
+The stream and large-history tests retain their accepted T3/T4 execution evidence;
+the final serial gate checks their current implementation. The native M2 large
+timeline case is not claimed complete. The dossier's final-pair S1..S10 campaign,
+security/privacy work and release acceptance remain with T15/T16 and later
+authorized acceptance. Neither this mapping nor the scoped native contributions
+accepts the Task, Epic or H4.
+
+## E16-T14 native peer collaboration contribution accepted, 2026-11-16
+
+The next bounded functional selection prepares two distinct native read-only
+peers with a fresh max2/reuse-never Policy and collaboration source/target
+permission. Existing d1 source supports the ordinary request/Task and native
+consultation paths. The fixture checks A-to-B blocking consultation, an actual
+B-to-A wait-cycle refusal, full result bytes and acknowledged recovery on a new
+collect call without another target Turn. The original queued submit receipt
+does not establish completion or delivery.
+
+The first independent review found that a pre-dispatch failure could reach
+generic cleanup. The actual defer now uses a tested C1 settlement policy:
+preserve custody before dispatch and observe only the same original Close after
+dispatch. Other functional cases keep their existing cleanup behavior. The
+finding was corrected and its affected independent confirmation passed.
+
+The actual native attempt completed the original operation/member/Task chain,
+A-to-B consultation, B-to-A WAIT_CYCLE refusal, full 24-byte UTF-8 result and
+acknowledged recollection of the same artifact. It used 14 native calls,
+17 Responses and two Specialist Turns. Authenticated Gul HTTP listed and read
+the source Task's complete 26-byte publication before Close.
+
+The original fixture then failed before Close dispatch. Its no-interrupt-consent
+assumption was incompatible with the current native Root's Unverified background
+execution. The Root was Idle with no active Turn, unfinished/unknown Task or
+Writer; current Gul correctly requires interrupt consent. This is a fixture
+precondition correction, with no producer API or product guard change.
+
+The separate HTTP continuation failed attachment after the original host exited
+and issued no request. CO authorized an owned shared-Gul-core continuation on
+the same existing Session through the checked public provider client. One
+consented Close progressed to confirmed under the same local attempt/key.
+Actual terminal state was ABORTED, Root CLOSED, member retirement complete and
+workspace Writer NONE. The same complete source publication remained readable
+through Gul's core. No new native Run, Task, Turn or model request was made.
+Exact observer ordinary Stop, strict Root-only teardown and five empty
+whole-owned absence samples completed.
+
+The current fixture selects required consent from fresh settled Session/operator
+eligibility once and binds terminal intent to it. Before/after-dispatch custody
+guards remain. The original failed verdict and ABORTED outcome are preserved;
+post-Close HTTP and unconsented Complete are not qualified. Current guard
+source/offline checks and bounded contribution assessment remain separate from
+the original executed driver. Existing publication, Group, queue and core
+evidence keeps its original applicability. T14/Epic/H4 remain unmet.
+
+All four independent result assessments pass within this scope. CO accepts the
+native collaboration and composed retention/closure/cleanup contribution; the
+original failed campaign and current source-only guard limits remain. Private
+fixture state was disposed after those readbacks.
+
+The unit facade now includes browser, Group, publication and collaboration helper
+suites previously selected as separate focused checks.
+
+## E16-T14 published-result reader correction, 2026-11-16
+
+Source review found a Gul integration defect: ListResults returns published
+orchestration artifacts, but list selection called the successor Broker reader.
+Those results use different stores. The approved bounded correction reads the
+listed Root-owned final artifact through the existing public listing and artifact
+services. It preserves the original page cursor/limit, current authority and
+instance checks, full length/hash verification and the separate successor/Group
+paths. It creates no CompleteResult identity or producer API.
+
+The focused provider/engine/API race checks, frontend byte-reader tests and
+type checks pass. API generation completed with the installed pinned Go 1.27.1;
+earlier attempts stopped at toolchain preflight and changed no generated output.
+The cache now rejects a hit whose length differs from the current reference.
+The first independent implementation assessment found two boundary conditions:
+empty publication reads skipped the server, and Controller revocation during
+listing could precede a warm-cache hit. Empty publications now make a checked
+chunk request; publication reads re-resolve the current binding and Controller
+after listing before cache access. Affected frontend/API and engine admission
+regressions pass. The original assessments and broad failure remain retained.
+
+The first native attempt failed before any Run or model request because startup
+reported SOCKET_CLEANUP_BLOCKED. A fresh-root attempt completed one actual
+legacy read-only Task and published its final artifact. Its driver then failed
+before browser readiness: it required legacy Profile/key fields from a child
+Run's caller-safe projection. The original campaign remains failed. Failure
+cleanup closed the original Root with ABORT intent; this is not a normal UI
+Complete-Close result.
+
+An independent public-gRPC observation confirmed that same aggregate ABORTED,
+Root CLOSED, workspace Writer NONE, no unfinished or unknown work and retirement
+of the legacy member. Gul's core listed the actual Task/member publication and
+read its complete original. A separate read-only continuation started the same
+Gul image on the retained data, used normal fixture Login and read the original
+Closed Session through authenticated HTTP. Headed Chrome opened the listed
+publication and displayed its complete UTF-8 original with verified length and
+SHA-256: 28 bytes, ca06954c04b2e94379d4ae408de516a2755edf0e85d227f0467b99e995ff7aaf.
+No new Run, Task, Turn or Close was dispatched during that continuation.
+
+Gul and Chrome stopped normally; the exact observer received ordinary public
+Profile Stop. The existing strict Root-only fixture helper stopped the retained
+idle pair after current Root/member inventory and the typed terminal proof were
+checked. Five whole-owned absence samples were empty. Original failure and
+ABORTED outcomes remain separate from the successful publication reads.
+
+The fixture now correlates the actual native operation/member/Task with the
+safe child identity. Terminal admission uses fresh typed aggregate, Root and
+workspace Writer observations, with aggregate retirement distinct from directly
+observed child lifecycle. It retains unknown-work and exact process guards.
+Affected offline checks pass after an initial compile error in the new test
+helper was corrected. All four independent assessments pass within this scope;
+CO accepts the reader correction and actual Closed-publication HTTP/Chrome
+contribution. Private fixture state was disposed after the readbacks.
+The original before-restart/normal-UI-Close campaign was not completed, and the
+corrected fixture has not been rerun merely to replace its failed verdict.
+
+The adopted E16 bridge replaces REQ-API-009..011 with v2 services; the old
+DirectSessionService token design is not reinstated. Checked provider cursors
+remain scoped by the producer and current Controller authority is still required.
+The bounded native and read-only browser effects above used CO's delegated
+authority. No producer request is needed for this correction. T14, the remaining
+Tasks, Epic acceptance and H4 remain unmet.
+
+## E16-T14 Group contribution accepted, 2026-11-16
+
+CO accepts the bounded Group I2 contribution against the existing supplemental
+d1de667/0.167.2 tuple. No producer change or new public API is
+required. The native-only non-release gateway captures an ordinary successful
+READ_ONLY Root's opaque Controller reference in memory, validates nested
+admission immediately before dispatch, and joins the client lifetime.
+Normal/release builds keep the hook inert.
+
+The fixture covers two actual accepted entries, bounded B hold, predicates,
+partial unknown-gap merge, completed conflict merge, exact replay and explicit
+synthesis. Full Group coverage is distinct from page coverage. Actual Broker
+task/member/Run identities bind result verification and native release.
+The driver reads through Gul before and after one Gul restart and prepares the
+existing headed Group/merged readers. Cleanup requires current approval,
+complete Closed/WriterNone inventory and original native releases, followed by
+the retained observer's ordinary Profile Stop and separate strict Root cleanup.
+
+The initial Python native suite, native gateway/driver race checks, ordinary
+build checks and release-inertness checks passed. Three affected independent
+static reviews passed after the initial findings were corrected. The first
+actual attempt then failed before AssignGroup: the local fresh-Session guard
+expected member count zero, but the public count includes the Root Primary.
+The guard now requires the actual Root-only count one, retains the original
+public Session response and derives the managed scope from that response.
+A correlated pre-assignment failure is detected promptly; automatic Root Close
+also requires actual fresh Root-only evidence. Unknown members or assignment
+outcomes retain custody.
+
+The original failed result is preserved. It used five scripted Responses and
+four native preparation calls, with no Group Task. After driver exit, ordinary
+same-image host restart was blocked by SOCKET_CLEANUP_BLOCKED. Existing Gul
+Engine/controller validation over one fresh owned public-gRPC gateway closed
+the same original Session and Run without private producer storage repair.
+The observer received ordinary public Stop; strict Root cleanup and five owned
+absence samples then completed. This separate cleanup does not change the
+failed verdict or qualify crash restart.
+
+The second attempt completed both Group entries, predicate observations,
+M0/M1 merges and exact replay, then accepted and completed explicit synthesis.
+Its immediate nonterminal Broker collection returned INTERNAL before the
+fixture's result-publication observation. Failure handling collected the known
+terminal Task through Gul, released the actual member once, closed the Session,
+stopped Gul and the exact observer, completed strict Root cleanup and recorded
+five empty owned-absence samples with no platform additions. The original
+campaign remains failed; no headed Group reader ran.
+
+The selected producer's nonterminal disposition uses "active", while its Broker
+projection accepts "busy". This source mismatch can produce INTERNAL during
+active collection; the original failure did not retain the specific detail field.
+The local flow now waits on the original accepted synthesis OperationRef through
+the already supported OperationService.LookupOperation, verifies its receipt,
+input and subject identities, and collects only after COMPLETED. Pending/running
+wait; unknown, failed and conflicting identities fail without reassignment or
+blanket INTERNAL retry. The wire lookup omits inline result payloads, so the
+following collection retains the complete result identity and bytes.
+Unsupported Broker Await/Release operations are not used.
+
+The third actual run completed Group predicates, both entries, M0/M1 merges,
+assignment/merge replay, operation-lookup publication wait, explicit synthesis
+and exact native member release. Gul verified all full component bytes and
+digests before restart, after one normal Gul restart and after the original UI
+Close. Actual headed Chrome opened the Group's two finals, displayed the
+partial unknown gap and completed conflict variants, expanded both merged
+structures and consent-closed the Session once. Transient repair/throttle
+presentation converged to Closed without replacement Close or recovery.
+The individual-publication list remained empty; synthesis remained API evidence.
+
+The driver exited zero with functional/logical cleanup complete. The ordinary
+observer Stop occurred once, strict Root cleanup completed, owned Chrome socket
+cleanup completed and five whole-owned process samples were empty. The original
+supervisor verdict is failed solely because two unattributed shared TMP names
+appeared. Existing native README policy says their presence alone establishes
+neither this run's write nor failed owned cleanup. The classification correction
+records them without removing or attributing them; a separate result composition
+preserves the original failed verdict and all actual receipts. It does not claim
+absence of OS logging or personal-HOME reads. No native/browser re-execution
+is needed for this classification-only correction. EE, TE and TO2 passed the
+bounded contribution; TO1's sole required finding concerned retention of actual
+UI snapshot YAML. All 17 original snapshots were retained with their original CLI
+links and hashes, and TO1 passed that artifact-only delta. The original rework
+and all three original failed campaign receipts remain unchanged.
+
+After complete result readbacks and five fresh empty owned-process samples for
+each of the three attempts, CO removed 28 exact task-owned private paths,
+including temporary authentication, browser and runtime state. Public inputs,
+result receipts, snapshots, original assessments and the separate composition
+remain retained. No native/browser rerun, producer request, private-store repair
+or removal of unrelated shared temporary files occurred. This scoped acceptance
+does not complete T14 or authorize a Task commit.
+
+Existing accepted individual/queue/browser evidence is reused within its
+original scope. T14 remains In Progress; T15/T16 and H4 remain unmet.
+Nonempty publication discovery, lateral collaboration, F8, NotAccepted,
+UI New Session/defaults, crash-restart socket cleanup and final technical
+review remain separate work.
+
+## E16-T14 existing-Session browser contribution, 2026-11-15
+
+The separate browser admission and driver exercise one API-prepared READ_ONLY
+Session with the unchanged Gul image and supplemental d1de667/0.167.2 tuple.
+On this Mac, headed Chrome saved the second draft at revision 3, retained it
+after reload, sent it once, displayed both distinct native Turns and finals,
+retained their history after another reload, and consent-closed the Session.
+The original Close briefly showed stale/external-repair and observation-throttle
+warnings, then converged to Closed without another Close or recovery request.
+The driver observed public Closed; complete provider inventory showed Run
+Closed and WriterNone before exact fixture teardown. Two scripted loopback
+Responses were used, with no tools or workspace writes.
+
+The first fresh-root attempt failed before Session creation with
+SOCKET_CLEANUP_BLOCKED: zero Runs, Turns or Responses and verified owned-process
+absence. The second attempt used the same inputs and source and reached the UI.
+This does not establish the first startup failure's cause or a producer defect.
+Its original failed result is retained.
+
+The second attempt's driver and UI checks passed, but the original supervisor
+result failed cleanup because Chrome left one OS temporary singleton directory.
+Its creation metadata and socket/cookie links bound it to this fixture's private
+Chrome profile. After fresh browser absence verification, the exact two entries
+and directory were removed. A separate cleanup receipt preserves that correction
+and five empty owned-process samples; the original failed supervisor report is
+unchanged. The cleanup helper now checks that binding and has focused refusal
+tests. No native or browser campaign was rerun for this cleanup correction.
+
+TE, two independent Task Operators and EE passed this scoped contribution.
+CO completed direct product review, verified the exact retained artifacts and
+accepted the composition. Both current attempts’ private roots, fixture credentials
+and browser state were removed after all four result readbacks and fresh absence
+checks. No owned process or unresolved cleanup remains. T14 remains In Progress. This contribution does not establish UI New Session, compatible
+managed defaults, S1/S2, WRITE/approval, the whole F1 scenario or Epic/H4 acceptance.
+Existing individual, disabled, active-queue and earlier core evidence retain their
+original scope. No broker message, staging, commit or publication occurred.
+
+## E16-T14 functional integration in progress, 2026-11-14
+
+T14 remains In Progress. The restored d40303b4df3a H3 executable matches the
+fixed e676dabc8b6ea2703cdf21003bddf572a5d18be48d53a923525df0bd3b1ead1d
+SHA-256. Its package closure and the fixed Codex 0.164.0 executable and companion
+were verified. Reconstruction restores inputs; it supplies no new producer or
+Gul qualification.
+
+The M1 candidate selects one functional case per fresh private root: core
+lifecycle, accepted-response loss with a newer draft, accepted local deadline,
+or worker recovery. It reuses the existing fault boundaries and owned cleanup.
+Focused C2 driver/gateway races, Python guards and facade checks passed before
+the subsequent admission correction. Normal and release images retain inert
+fault controls. The local deadline marker records the existing Submit context's
+DeadlineExceeded cause after actual acceptance; it does not measure performance
+or establish an upstream H3 timeout.
+
+Public CLI initialization, Profile definitions and actual server snapshots now
+supply fresh provisioning facts without the unavailable capture helper.
+Source-derived successor configuration remains a candidate until actual public
+ValidateProvisioning independently accepts it. Metadata capture made no model
+generation request, and its Profile servers were stopped. The current host
+also requires an approved Policy name. H3 requires that name and the actual
+compiled snapshot digest together. Functional preparation now captures the
+existing disabled Policy through public CLI and validates the complete inputs
+before freezing the execution packet; runtime revalidates the same capture.
+
+The first core native invocation failed before Run creation or Responses
+requests. Gul required the entire T8 method union during shared negotiation,
+while the fixed H3 does not advertise or register
+BrokerService.CollectSpecialistTask. A separate actual Gateway capability probe
+reproduced that missing-method failure. Both fixtures completed owned-process
+cleanup; this does not pass the failed functional case.
+
+The bounded Gul correction separates the T2 connection baseline from each
+result operation's additional requirements. It preserves the T8 union and strict
+published-production admission. Selected-method absence returns a local typed
+source-unavailable repair error. Request-local instance fences protect dispatch,
+cache access and successful return across replacement; stale fenced capability
+outcomes cannot change the replacement's health. Its implementation and
+affected verification remain in progress. Gateway, provider and API race suites
+passed. The engine suite reported one new fixture using the wrong final-content
+selector; the corrected focused cases pass. The original aggregate remains failed.
+
+A later native core invocation exercised real WRITE, permission and protected
+input, terminal writer refusal and original-key lookup, authoritative Absent and
+exact Submit replay, Gul/gateway restart, retained draft and event reconnect.
+Its aggregate failed when a named recovery API error interrupted Close
+observation. Both Sessions subsequently reached authoritative Closed under their
+original operations; three isolated WRITE files each contain exactly one effect.
+A separate read-only check found none of the protected-answer plain, digest or
+base64 canaries in Gul persistence. Owned logical and physical cleanup passed.
+
+The recovery error's internal cause and frequency remain unknown. The driver
+correction latches observation-only after strictly classified errors, preserving
+the original Close deadline and recovery identity across cleanup. It sends no
+further Close, Recover or Reconcile request in that state. Terminal authorization
+and read errors remain failures. This proves no accepted recovery receipt.
+Focused driver races pass. Fresh native core, accepted-response loss,
+accepted local deadline and worker-recovery cases then passed against the same
+Gul and H3 images with Codex 0.164.0. Each case used a distinct fresh root and
+completed logical cleanup and separate physical absence checks. The actual
+deadline marker records a forwarded accepted Turn and the local context cause;
+it is not an upstream timeout claim. The passing core run did not encounter the
+previous recovery observation error, whose negative evidence remains retained.
+
+A subsequent Gul source correction preserves binding and OperatorView failure
+stages and original causes. The API distinguishes strictly admitted read
+conflicts and transport failures from authority, integrity, protocol and unknown
+failures. Invalid or contradictory supplied details never fall through to
+status-only transient handling. No new attempt or mutation precedes successful
+preflight; duplicate handling, original deadlines and post-dispatch uncertainty
+are retained. Focused race checks passed. The broader provider and API race
+suites passed; the engine suite failed one existing private-replay test because
+the host TMPDIR used a symlinked macOS path. The private directory validator and
+that fixture were unchanged. A rerun with a fresh physical TMPDIR passed that
+test and all new read/preflight regressions. The original aggregate remains
+failed; the scoped rerun composes with its unaffected package results.
+The first independent result assessment required two corrections: terminal
+local or multiple RPC causes must not become transient through a joined error,
+and shared Interaction paths must retain staged preflight failures. Both are
+implemented, including the Interaction browser translator. Affected race checks
+pass, covering joined-cause precedence and both ordinary and protected Interaction
+recovery without extra attempts or dispatch. TE, both TO reviewers and EE pass
+the finite correction reassessment. CO accepts this correction within T14;
+whole-Task verification and acceptance remain open. A fresh core campaign then
+passed on the corrected Gul and driver against the same fixed H3 and Codex
+0.164.0 pair. It covered WRITE, typed/protected input, original-key lookup and
+replay, restart and event reconnect. Both Sessions reached authoritative Closed;
+owned fixture retirement and five physical-absence samples passed separately.
+This establishes the selected core case only. The other three native passes
+retain their earlier image scope; browser and full-Task acceptance remain open.
+
+A bounded consumer build-replacement case passed using a fresh
+build of historical Gul c1cd750 with the same fixed H3, then opens its retained
+idle Session through current Gul and the actual schema17-to20 migration. A
+case-only historical bootstrap/workspace bridge handles the source-confirmed
+interface difference without weakening current attachment or provider admission.
+The case requires original creation/Run/history/draft preservation, a new valid
+schema17 backup, a subsequent Turn and public Close. Focused Python and Go race
+checks pass. The first preparation used an overlong private HOME and failed the
+fixed gateway's Unix socket limit; the following command was refused before a
+request/driver/Run existed. Both failures remain retained. A shorter fresh
+namespace passed public provisioning and the actual replacement case: the same
+Run, accepted creation, completed history and draft revision survived migration,
+the new schema17 backup matched, the follow-up Turn completed, and public Close
+plus separate five-sample physical cleanup passed. A preflight path-budget guard
+now rejects that input before gateway execution. Close initially reported
+recovery-required with read-failure/external-repair observations, then the same
+operation reached authoritative Closed. No accepted recovery receipt is inferred.
+TE, both TO reviewers and EE pass the bounded R1–R6 contribution; CO accepts
+this slice within T14. Optional history-oracle hardening is E16-FB-002. Whole-Task
+acceptance remains open. This supplies no different-provider-build or UI result.
+
+The bounded F7 individual-result continuation adds a separate development-only
+d1de667599c7e81832b28ad0e5e8d8edc9a1d724 input, binary SHA-256
+`e901cf6b5bc0b6cb59dd92fd68adfb0223a982db10b16ce6329684e9edb9ea29`.
+The committed producer input supplies public Primary native-owner initialization
+and managed preparation; its source and producer tests do not establish Gul
+qualification. The new harness cases exercise enabled individual results and a
+separate unchanged disabled Policy, using only returned public authority.
+Runtime admission is separate from the original two candidates' replay seams.
+Gul result documents and complete chunks must bind the actual Task/member and
+accepted digest; large UTF-8 content is read after explicit member release.
+Listing remains a separate observation.
+
+The fresh disabled case passed through actual Gul: native-only status returned
+no eligible roles, and preparation returned SPECIALIST_POLICY_DENIED with
+Rejected/none/fix_request. No member or Task was created. The corrected positive
+case passed with one real observer member and two distinct completed Tasks.
+Authenticated Gul GetResult and ReadResultChunk verified all 24 inline bytes and
+all 1200027 UTF-8 artifact bytes, including native member/Task/accepted identity
+and full SHA-256. Both reads followed explicit native member release; the large
+body required 19 chunks. ListResults remained available with no published items.
+This establishes individual direct reads, while listing/discovery, UI and
+grouped/merged/synthesis qualification remain open.
+
+A source-only continuation found that this automatically prepared Primary has
+no authenticated caller scope. Its native guard permits the individual flow but
+rejects group operations before dispatch; group assignment also requires that
+scope. Advertised group, merge and synthesis tool schemas therefore do not prove
+a callable path from this Primary. The ordinary Controller-based group service
+is a separate path. No native probe or producer request was made for this
+known limitation. The accepted two-Task run establishes sequential idle reuse, not active queueing.
+
+The separate active-queue plan passed the Task and scoped Epic assessments after
+its driver failure boundary was corrected: observation failure must not reach
+ordinary Close before the known Tasks drain and release. The new closed case
+uses the exact d1de667/0.167.2 tuple and the existing enabled read-only Policy.
+It holds A while admitting B, checks both original timeout0 observations and
+native entry/release order, then consumes two small results after release.
+Focused driver race checks and all offline Python native checks pass. The first
+aggregate Python check failed because the new direct cleanup test referenced a
+mock created only by another helper; the corrected aggregate passes. That test
+failure and its bounded diagnostic remain retained. Existing compiled Gul and
+production build inputs are unchanged.
+
+The fresh actual queue case passed with one READ_ONLY Primary Session, one
+observer member and two completed native Tasks. A was running while B remained
+queued; both original timeout0 observations returned wait_timed_out. Native
+request entry and gate release had the expected four-event order. Environment
+observation succeeded, and the Primary released the member before Gul verified
+both 14-byte results, identities and full digests. The finite flow used 19
+Responses requests and 16 tool calls. Gul reached authoritative Closed with
+Writer none; both public Runs were Closed. Ordinary observer Stop and the exact
+Primary fixture stop completed, with five physical-absence observations and no
+owned survivors. TE, both independent TO reviewers and EE pass Q1..Q5, and
+CO accepts this bounded contribution. After all result readbacks, the six owned
+private directories and Operator file were removed; five fresh owned-process
+absence samples passed. Public source, raw returns, reports and exact images
+remain for T14/H4. This establishes the active-queue case only; its results list was again empty.
+Whole T14, its full technical review and the other functional gaps remain open.
+
+The first positive invocation failed because the driver expected the identity
+field name final_response as a content selector; the public selector is final.
+Its completed native inline Task is retained without a Gul full-bytes pass.
+Gul Close and observer Stop also failed while the member remained registered.
+Public same-principal Controller resets and member Run Close succeeded, but
+Root Close returned SUCCESSOR_MEMBER_UNRELEASED. Root reset made its retained
+native owner stale. CO rejected a proposed cleanup Turn on that source evidence.
+The isolated failed fixture was then retired administratively: exact original
+Root worker identity was rechecked before SIGTERM, its dedicated server exited,
+then the exact Primary Profile server was stopped after full census checks.
+Pair and whole-owned absence each passed five observations. Root logical Close
+and semantic release remain unproved for that invocation; disposal adds no
+qualification credit. The original failures and review reworks are preserved.
+
+The corrected driver completes native release before either consumer assertion.
+Its fresh positive invocation reached authoritative Gul Closed with Writer none;
+the complete public Root/member inventory was Closed. Observer Stop and the
+separate exact Primary fixture stop completed with five absence samples and no
+owned survivors. Focused native/default/release Go race checks and Python native
+checks passed; affected selector/identity checks passed after correction.
+The original reused validator rejected the new image before Run creation; the
+rebuilt d1-specific helper accepted both captured provisioning inputs. Metadata
+preparation made no model requests. First result reviews required the missing
+bounded raw-return copies and a guard that rejects scoped orphan/unverifiable
+census entries before any signal or absence claim. The raw copies and existing
+check receipts are now bound; the corrected guard passed focused negative tests
+and selected the same pair when replayed over both original normal censuses.
+No native rerun was needed for that correction. TE, both independent TO reviewers
+and EE pass the bounded contribution and its affected corrections. CO accepts
+this individual-result and disabled-control slice. After all readbacks, the 18
+current private directories, three Operator files and two cleanup credentials
+were removed; five fresh owned-process absence samples passed. Public evidence
+and exact images remain for T14/H4. Whole T14, its required full review and Epic
+acceptance remain open.
+
+The producer's de8a7fe0aa17967d5c7e3d0c94c02e60a856efea correction is now
+committed. It selects Codex 0.167.2 for qualified caller use and connects public
+individual collection. The earlier review package predates the final two
+closure-borrow edits and remains a separate candidate snapshot. A subsequent
+source-bound ordinary image has SHA-256
+`b1df47bd6332586e9c78ed6e29abaec2b13a0e9bc0d2c5c572abc21b9dde8e6d`.
+Gul's explicit `dolgorae-de8a7fe` development selection admits that image with
+the exact Codex 0.167.2 executable and companion for the functional core case
+and the separate specialist-bootstrap diagnostic.
+The original fixed H3 and released-provider pin remain separate. This input
+is not an official replacement H3. Generic tested registration and actual
+managed-browser qualification remain unresolved.
+
+The new selection uses the core presend fault and original-key lookup recorder;
+its recorder cannot consume M2 pending receipts. Other native fault campaigns
+retain their old selection. Development startup verifies actual source identity
+before lifecycle, cache or orphan effects, then retains the existing runtime-copy
+checks. Focused default, native and release race checks and offline Python native
+checks pass. The first native check failed to compile after a local variable
+name collided with the existing request digest; the renamed binding passed.
+The original failed check is retained.
+
+Fresh new-pair preparation captured both qualified Profiles and the disabled
+Policy. Actual public ValidateProvisioning accepted the writable and read-only
+inputs with equal captures and no blockers. Metadata preparation made no model
+requests and completed public Profile stops plus five physical-absence samples.
+The first preparation expected the wrong code for a fresh uninitialized global
+home. The next completed capture but referenced a retired validation helper.
+Both failed preparations are retained; only the missing public validation and
+final preflight were resumed. Neither failure created a Gul Run.
+
+The fresh new-pair core campaign passed through actual Gul: WRITE, typed and
+protected input, terminal creation refusal, original-key lookup, authoritative
+Absent and exact Submit replay, retained draft, restart and event reconnect.
+Three WRITE files each contain one effect; protected-answer canary checks pass.
+Both Sessions reached authoritative Closed. Close included a named recovery
+failure and an OperatorState read failure; the existing observation-only path
+retained the original operation and eventually observed Closed. No accepted
+Recover receipt is inferred. The separate Primary fixture received one
+identity-checked SIGTERM after public closure, followed by five physical-absence
+samples. Ordinary Profile-stop qualification is not claimed. This establishes
+the new-pair core case; UI, F7, different-provider F8 and native retry-permitted
+NotAccepted remain open. TE, both independent TO reviewers and EE pass this
+bounded N1–N6 result, and CO accepts the milestone within T14. Current private
+HOME, data, workspace, CODEX_HOME roots and Operator carrier were removed after
+all result readbacks. Exact images and public evidence remain for the named
+T14/H4 consumers; Task completion and its commit remain pending.
+
+The F8 provider-build plan stopped before implementation or native effects.
+The two admitted images avoid another binary resupply, but a healthy old worker's
+build difference does not produce a typed RECOVER_RUN instruction in the current
+public projections. Gul requires that instruction before dispatch. Provider-direct
+handoff support therefore does not establish an eligible Gul recovery path. CO
+retains this integration limitation without forcing recovery or claiming a
+producer handoff defect.
+
+The separate specialist-bootstrap diagnostic created a READ_ONLY Session and
+accepted its initial Turn through actual Gul on the new pair. Native ALL_TOOLS
+advertised dolgorae_orchestration, dolgorae_specialists_native and
+dolgorae_specialist_consumer. One exact public status/context request returned
+dolgorae.consumer-control-response/v1 with ok=false and the typed error
+unauthorized / authority / not_called / fix_request. No specialist was activated,
+assigned or accepted. This establishes the current public refusal, without
+identifying which managed-owner condition caused it.
+
+Both native invocations remain failed. The first parser assumed an external MCP
+result wrapper and failed without retaining the status payload. The correction
+then assumed the worker callback's success/contentItems envelope; actual Codex
+code mode returns the public JSON as a string. The second invocation preserved
+that original correlated string before classification. CO reused it to verify
+the corrected strict string parser offline; no third native invocation or fresh
+native pass is claimed. Final Python native checks and affected Go race checks
+pass, and the changed driver was rebuilt. Both invocations reached public Closed
+with Writer none, public observer Stop and separate identity-checked Primary
+fixture retirement, followed by five physical-absence samples. Their original
+failures, callback-format assumptions and later evidence interpretation remain
+distinct. Independent result review found a conflicting success/error envelope
+that the parser could accept. Closed envelope and request-identity guards plus
+focused negative regressions resolve it; Python native checks pass again. The
+original TO2 rework remains alongside the TE/TO2 correction assessments. CO
+accepts the diagnostic milestone from those assessments and the initial TE,
+TO1 and EE contributions. All fourteen current private roots and Operator files
+were removed after result readback; public evidence and images remain for T14/H4.
+T14 completion and its commit remain pending.
+
+Actual headed Chrome reached the authenticated Gul screens and registered an
+allowlisted Workspace, but could not create a Session. The fixed 0.164.0 Profile
+is UNVERIFIED, so the compatible-defaults filter returns an empty list and New
+Session stays disabled. A separate official 0.166.0/companion pair passed exact
+download and generic runtime/schema checks, then failed qualified startup with
+PROFILE_MISMATCH before Gul or any Run started. Its generic Profile had already
+stopped; a subsequent five-sample census confirmed physical absence despite the
+refused qualified-stop attempt. Both campaigns remain failed.
+
+The fixed H3 source registers 0.158.0 and 0.166.0 as tested generic runtimes,
+while new caller-workspace qualification accepts only the exact 0.164.0 image.
+Independent source reviews found no supported intersection with Gul's current
+compatible-defaults policy. The two producer classifications are distinct;
+this evidence establishes a consumer integration gap, not a chosen producer
+code fix. Generic startup, another Profile name or retained recovery binding
+cannot authorize new qualified creation. An unused functional 0.166.0 input
+alternative was removed, restoring the exact prior harness bytes. No classifier,
+registry, qualification or production pin was weakened. UI creation remains
+blocked pending an accepted supported path or correction.
+
+The 2026-11-15 UI continuation checked the committed d1de667/0.167.2 input
+against that same boundary. Its existing public snapshots report both Profiles
+as unverified; its generic schema registry still lists only 0.158.0 and 0.166.0.
+The successful native API cases use the explicit host-prepared provisioning
+path. They do not establish compatible managed defaults for the UI. Source
+review found no supported intersection among the three admitted input pairs.
+CO therefore stopped the proposed positive browser campaign before source
+changes or runtime effects and retained the independent plan rework. The earlier
+blocked-browser evidence remains applicable to this gate; repeating it would not
+establish Session creation. No compatibility filter or input pin was relaxed,
+and no new browser result, producer request or full-Task acceptance is claimed.
+
+Original plan rework, native failure and full-Task/Epic negative judgments remain
+retained. The accepted individual, disabled, active-queue and Gul-build-replacement
+slices recorded above do not complete T14. Headed-browser creation, the remaining
+listing/group/lateral/merge/synthesis and internal-safety coverage,
+different-provider-build handoff and actual retry-permitted NotAccepted remain
+open. The original native07 state is untouched. T15, T16, final pair/H4 and
+whole-Epic acceptance remain separate.
+
+### Fixed-contract audit, 2026-11-15
+
+Master required one complete dependency review rather than further piecemeal
+producer requests. CO withdrew the two-item outreach draft before transmission
+and compared the remaining T14, T15 and T16 obligations with the agreed H1/H2
+and fixed H3, retaining the supplemental inputs' separate qualification scopes.
+
+The proposed native Primary group-interface request was a CO classification
+error. Original d403 H3 already advertises, registers and implements the public
+GroupService operations. Its ordinary admission uses Controller operation
+identity and rejects a supplied trusted native invocation. Gul's contract
+requires result consumption; it does not require group creation through the
+particular native tool path selected by the current fixture. That path's guard
+and the fixture's one-member/collaboration-disabled policy do not establish a
+missing producer interface. The remaining fixture must obtain a protected
+opaque Controller reference through normal trusted allocation and use the
+existing public group operations. It must not extract capabilities, read
+private stores or add orchestration to the Gul product.
+
+The Profile compatibility/qualified-runtime intersection is an already recorded
+UI creation gap. It is a joint contract/setup integration mismatch, not proof of
+an explicit promise to mark the supplied runtime generically COMPATIBLE.
+Neither a filter relaxation nor another identical blocked-browser invocation
+resolves it. Source review also shows that existing Session draft, Submit and
+Close controls do not depend on New Session's compatible-default guard.
+Those UI paths can be planned independently using public API fixture setup;
+this is not evidence that UI creation or any new browser campaign passed.
+
+APP_SERVER_REJECTED versus the adopted refusal-code catalogue remains a
+conditional source mismatch without an established native trigger. F8's missing
+RECOVER_RUN action in the selected healthy-worker baseline is a test-precondition
+gap, not a proven need for a new recovery API. These observations belong in the
+same conformance inventory; they do not justify immediate new producer features.
+
+Most remaining security, result, history, stream, final-artifact and H4 work is
+Gul-owned qualification. Phase 5 TASK-088/089 and release gates do not precede
+E16 completion. Master's functional-only directive still excludes performance
+and timed-load campaigns and the current physical-device/Serve checkpoint.
+No elapsed-soak or device pass is inferred. Any remaining final scope or
+operation-specific authorization is kept separate from producer conformance.
+No new runtime, check campaign, Sorage transmission, contract repin or Task
+completion followed from this source audit.
 
 ## E16-T13 documentation and functional-facade completion, 2026-11-12
 

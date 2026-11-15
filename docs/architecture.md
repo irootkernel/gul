@@ -6,7 +6,7 @@
 | Product | Gul |
 | Version | 0.1.0-dolgorae-consumer-v2-target |
 | Status | Approved target rebaseline; E8 completed for authenticated host/delivery; E14 completed for assembled fake-provider acceptance; E2 completed for released-provider integration with permitted native fakes; E16 retains live/device/fault/security/deployment qualification |
-| Last updated | 2026-11-12 |
+| Last updated | 2026-11-16 |
 
 ## 1. Purpose and change control
 
@@ -1029,6 +1029,12 @@ limit error, never silently omitted.
 
 ### 9.2 Paging, freshness and authorization boundary
 
+This retained v1 boundary describes the replaced DirectSessionService contract.
+The adopted E16 bridge replaces REQ-API-009..011 with the v2 Session and
+Conversation services. The current v2 result path described below uses checked
+opaque provider pages and revalidates current Root/Controller authority; this
+does not make a cursor an artifact-access credential.
+
 A Gul page_token is a bounded opaque handle (maximum 4 KiB), bound to the current
 Gul account, session, query kind, projection version, captured snapshot scope and
 scan position. The backend retains or authenticates its mapping to provider
@@ -1365,7 +1371,12 @@ private stdin controls are never product routes or production fallback.
 The six-stream allocator keeps bounded pending selections stable across actor
 refresh, preventing over-capacity foreground admission livelock.
 
-The development-only CLI candidate selects the one compiled fixed H3 digest.
+The development-only CLI selects the original fixed H3, de8a7fe qualification
+input or d1de667 public Primary specialist input through distinct compiled
+candidate names. Runtime admission does not enable replay fault injection:
+that seam retains its separate original-H3/de8a7fe allowlist.
+Development startup verifies the physical source path and exact bytes before
+prior-child retirement, restart accounting, cache creation or orphan settlement.
 It preserves the published image, owner, copy, UDS and capability checks and is
 unavailable in release builds and installation delivery. The opt-in native
 harness checks private per-run roots under the current OS account. Master
@@ -2103,10 +2114,35 @@ Dolgorae contract change is needed.
 
 The v2 ConversationService reads published Specialist metadata, complete
 individual results, existing groups and existing merged artifacts through the
-generated public-v2 gateway. Admission requires the T2 subset plus
-ListOrchestratedSessionResults, CollectSpecialistTask and CollectGroup.
-These are read operations; Gul adds no Assign, Merge or Synthesis call.
-Root Controller and Workspace checks precede reads and cache access. Cache keys
+generated public-v2 gateway. The isolated candidate's shared handshake requires
+the T2 baseline. Result reads additionally require their selected operation:
+ListOrchestratedSessionResults for listing, CollectSpecialistTask for individual
+results, and CollectGroup for groups. Merged artifact reads retain T2's artifact
+methods. A missing selected method returns a typed source-unavailable repair
+error for that operation. The complete T8 method union and published-production
+admission remain unchanged. These are read operations; Gul adds no Assign,
+Merge or Synthesis call.
+
+A published list item is distinct from a successor CompleteResult. Selecting a
+publication retains that item's original page cursor and normalized limit.
+The publication byte path re-reads exactly that authorized page, selects its
+immutable result ID and derives the content reference from its Root-owned UTF-8
+final artifact. Missing, foreign, duplicated or changed references fail closed;
+there is no page scan or Broker fallback. The browser displays the actual
+publication IDs, role, order, length and hash without inventing a CompleteResult
+identity or terminal outcome. Empty-cursor reads may observe a later publication
+head; the selected immutable artifact and expected complete length/hash remain
+the content authority. Publication pagination fields are rejected for other
+result kinds.
+
+Each result request carries its admitted server instance through authorization
+and dependent reads. The transport refuses a different instance before dispatch.
+Current capabilities are checked again before cache access and successful
+return; that final current-channel check is the read's linearization point.
+A replacement before that point discards the payload and requires refresh.
+A stale capability response or failure cannot change the replacement's health.
+Root Controller and Workspace checks precede reads and cache access. A cache
+hit must also match the current content reference's byte length. Cache keys
 also retain the artifact owner; a hit cannot bypass its Workspace check. Artifact
 reads retain the provider's returned owner rather than substituting the root Run.
 Inline and chunked bodies bind complete length and SHA-256 before presentation.
@@ -2246,6 +2282,34 @@ required for production activation; constructed positive policy tests supply no
 publication proof. Strict hash checks, released-v1 admission and isolated H3
 boundaries remain. Source/fixture results do not establish final-pair or native
 qualification.
+
+### E16-T14: lifecycle read error classification
+
+Lifecycle binding and OperatorView failures retain a closed read-stage label and
+the original cause through Unwrap. Their safe error text omits raw provider
+messages, paths and Controller material. The browser receives existing
+DomainError/status/action fields with closed stage and recognized source-code
+tokens in diagnostic text; no new wire fields or provider-message parsing are
+introduced.
+
+A retry-looking transport status is usable only when semantic detail is absent.
+Typed read conflicts and transport errors require the exact public-v2 read
+OperationKind, no-effect rejected envelope and permitted action/recovery pair.
+Any supplied Run identity must match the bound read scope. Foreign, malformed,
+duplicate, unknown or contradictory details remain repair/abort outcomes.
+Joined invalid/incompatible or local authority blockers take precedence over
+transport status; multiple RPC causes remain closed. Shared Interaction
+preflight paths retain the same staged cause through browser translation.
+The public-v2 error catalogue, rather than the Machine CLI catalogue, bounds
+accepted source codes.
+
+A failed preflight creates no lifecycle attempt and sends no Close, Recover or
+Reconcile request. Duplicate-original-key handling remains first. Existing
+consent, deadlines, terminal proof and post-dispatch uncertainty are unchanged;
+a later observation failure cannot turn an already sent operation into a
+pre-dispatch refusal. No local revision classifier, observation retry or new
+eligibility rule is added. Current verification and remaining native limits are
+recorded in the implementation memo.
 
 ### E16-T13: documentation and functional check preparation
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
@@ -12,7 +13,7 @@ import (
 func TestDevelopmentCandidateRefusesBeforeFilesystemEffects(t *testing.T) {
 	root := t.TempDir()
 	home := filepath.Join(root, "not-created")
-	for _, selection := range []string{"arbitrary-image", FixedH3Candidate} {
+	for _, selection := range []string{"arbitrary-image", FixedH3Candidate, CurrentQualificationCandidate, NativeSpecialistCandidate} {
 		g := New(Config{Executable: "/does/not/exist", Home: home, DevelopmentCandidate: selection})
 		g.lifetime = t.Context()
 		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
@@ -35,17 +36,23 @@ func TestDevelopmentCandidateIsClosedAndDoesNotReplacePublishedPin(t *testing.T)
 	if err = os.Chmod(home, 0700); err != nil {
 		t.Fatal(err)
 	}
-	g := New(Config{Executable: "/absolute/fixed-h3", Home: home, DevelopmentCandidate: FixedH3Candidate})
-	digest, err := g.executableDigest(home)
-	if developmentCandidates {
-		if err != nil || digest != FixedH3SHA256 {
-			t.Fatalf("explicit candidate: %q %v", digest, err)
+	for selection, expected := range map[string]string{
+		FixedH3Candidate:              FixedH3SHA256,
+		CurrentQualificationCandidate: CurrentQualificationSHA256,
+		NativeSpecialistCandidate:     NativeSpecialistSHA256,
+	} {
+		g := New(Config{Executable: "/absolute/image", Home: home, DevelopmentCandidate: selection})
+		digest, err := g.executableDigest(home)
+		if developmentCandidates {
+			if err != nil || digest != expected {
+				t.Fatalf("explicit candidate %q: %q %v", selection, digest, err)
+			}
+		} else if !errors.Is(err, ErrIdentity) {
+			t.Fatal("release build accepted a development candidate")
 		}
-	} else if !errors.Is(err, ErrIdentity) {
-		t.Fatal("release build accepted a development candidate")
 	}
 	published, err := New(Config{}).executableDigest("")
-	if err != nil || published != releasedExecutableDigest() || published == FixedH3SHA256 {
+	if err != nil || published != releasedExecutableDigest() || published == FixedH3SHA256 || published == CurrentQualificationSHA256 || published == NativeSpecialistSHA256 || FixedH3SHA256 == CurrentQualificationSHA256 {
 		t.Fatal("default released-provider identity changed")
 	}
 	for _, invalid := range []Config{
@@ -62,6 +69,44 @@ func TestDevelopmentCandidateIsClosedAndDoesNotReplacePublishedPin(t *testing.T)
 	}
 	if ValidateDevelopmentCandidate(FixedH3Candidate, home) == nil {
 		t.Fatal("publicly accessible candidate HOME admitted")
+	}
+}
+
+func TestDevelopmentCandidateWrongImagePrecedesAllStartupEffects(t *testing.T) {
+	for _, selection := range []string{FixedH3Candidate, CurrentQualificationCandidate, NativeSpecialistCandidate} {
+		t.Run(selection, func(t *testing.T) {
+			root, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			home := filepath.Join(root, "home")
+			if err := os.Mkdir(home, 0700); err != nil {
+				t.Fatal(err)
+			}
+			source := filepath.Join(root, "wrong-image")
+			if err := os.WriteFile(source, []byte("wrong candidate bytes"), 0700); err != nil {
+				t.Fatal(err)
+			}
+			alias := filepath.Join(root, "alias")
+			if err := os.Symlink(source, alias); err != nil {
+				t.Fatal(err)
+			}
+			for _, executable := range []string{source, alias} {
+				prior := &exec.Cmd{}
+				g := New(Config{Executable: executable, Home: home, DevelopmentCandidate: selection})
+				g.lifetime = t.Context()
+				g.child = prior
+				if err := g.startChild(t.Context()); !errors.Is(err, ErrIdentity) {
+					t.Fatal("wrong image reached startup", err)
+				}
+				if g.child != prior || len(g.starts) != 0 {
+					t.Fatal("rejected input changed prior child or restart accounting")
+				}
+				if _, err := os.Lstat(filepath.Join(home, "Library")); !errors.Is(err, os.ErrNotExist) {
+					t.Fatal("rejected input reached cache/orphan preparation", err)
+				}
+			}
+		})
 	}
 }
 

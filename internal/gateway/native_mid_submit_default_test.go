@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestNativeM2AcceptedLossIsInertOutsideNativeBuild(t *testing.T) {
@@ -25,6 +26,16 @@ func TestNativeM2AcceptedLossIsInertOutsideNativeBuild(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := g.nativeM2AfterAccepted(context.Background(), nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	expired, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancel()
+	if err := g.nativeM2AfterAccepted(expired, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	canceled, stop := context.WithCancel(context.Background())
+	stop()
+	if err := g.nativeM2AfterAccepted(canceled, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	files, err := os.ReadDir(root)

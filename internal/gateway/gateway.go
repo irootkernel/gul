@@ -165,6 +165,21 @@ func (g *Gateway) capabilitiesFailed(err error) {
 	}
 }
 
+func (g *Gateway) capabilitiesFailedIfCurrent(c *client, err error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.channel != c {
+		return
+	}
+	if errors.Is(err, provider.ErrIncompatible) {
+		g.setFailureLocked(err)
+	}
+	g.status.ChannelReady = false
+	if !terminalFailure(err) {
+		g.status.Health = "unavailable"
+	}
+}
+
 // The supervisor owns this deadline, so its expiry still invalidates health.
 func (g *Gateway) probeHealth(ctx context.Context, isV2 bool) error {
 	var err error
@@ -216,6 +231,10 @@ func (g *Gateway) Start(ctx context.Context) error {
 func (g *Gateway) setFailure(err error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	g.setFailureLocked(err)
+}
+
+func (g *Gateway) setFailureLocked(err error) {
 	g.err = err
 	g.status.ChannelReady = false
 	g.status.Health = "unavailable"
@@ -260,6 +279,19 @@ func (g *Gateway) startChild(ctx context.Context) error {
 	defer cancel()
 	stop := context.AfterFunc(g.lifetime, cancel)
 	defer stop()
+	if g.config.DevelopmentCandidate != "" {
+		digest, err := g.executableDigest(g.config.Home)
+		if err != nil {
+			return err
+		}
+		source, err := filepath.EvalSymlinks(g.config.Executable)
+		if err != nil || source != g.config.Executable || filepath.Clean(source) != source {
+			return ErrIdentity
+		}
+		if err := verifyExecutable(ctx, source, digest, false); err != nil {
+			return err
+		}
+	}
 	// A failed prior startup must settle its owned process before another start.
 	g.mu.Lock()
 	child := g.child

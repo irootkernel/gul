@@ -1727,16 +1727,18 @@ func (x *ListResultsRequest) GetLimit() uint32 {
 }
 
 type SpecialistResult struct {
-	state            protoimpl.MessageState `protogen:"open.v1"`
-	ResultId         string                 `protobuf:"bytes,1,opt,name=result_id,json=resultId,proto3" json:"result_id,omitempty"`
-	TaskId           string                 `protobuf:"bytes,2,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
-	WorkerRef        string                 `protobuf:"bytes,3,opt,name=worker_ref,json=workerRef,proto3" json:"worker_ref,omitempty"`
-	Role             string                 `protobuf:"bytes,4,opt,name=role,proto3" json:"role,omitempty"`
-	PublicationOrder uint64                 `protobuf:"varint,5,opt,name=publication_order,json=publicationOrder,proto3" json:"publication_order,omitempty"`
-	ByteLength       uint64                 `protobuf:"varint,6,opt,name=byte_length,json=byteLength,proto3" json:"byte_length,omitempty"`
-	Sha256           string                 `protobuf:"bytes,7,opt,name=sha256,proto3" json:"sha256,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	state                 protoimpl.MessageState `protogen:"open.v1"`
+	ResultId              string                 `protobuf:"bytes,1,opt,name=result_id,json=resultId,proto3" json:"result_id,omitempty"`
+	TaskId                string                 `protobuf:"bytes,2,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
+	WorkerRef             string                 `protobuf:"bytes,3,opt,name=worker_ref,json=workerRef,proto3" json:"worker_ref,omitempty"`
+	Role                  string                 `protobuf:"bytes,4,opt,name=role,proto3" json:"role,omitempty"`
+	PublicationOrder      uint64                 `protobuf:"varint,5,opt,name=publication_order,json=publicationOrder,proto3" json:"publication_order,omitempty"`
+	ByteLength            uint64                 `protobuf:"varint,6,opt,name=byte_length,json=byteLength,proto3" json:"byte_length,omitempty"`
+	Sha256                string                 `protobuf:"bytes,7,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	PublicationPageCursor string                 `protobuf:"bytes,8,opt,name=publication_page_cursor,json=publicationPageCursor,proto3" json:"publication_page_cursor,omitempty"`
+	PublicationPageLimit  uint32                 `protobuf:"varint,9,opt,name=publication_page_limit,json=publicationPageLimit,proto3" json:"publication_page_limit,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *SpecialistResult) Reset() {
@@ -1816,6 +1818,20 @@ func (x *SpecialistResult) GetSha256() string {
 		return x.Sha256
 	}
 	return ""
+}
+
+func (x *SpecialistResult) GetPublicationPageCursor() string {
+	if x != nil {
+		return x.PublicationPageCursor
+	}
+	return ""
+}
+
+func (x *SpecialistResult) GetPublicationPageLimit() uint32 {
+	if x != nil {
+		return x.PublicationPageLimit
+	}
+	return 0
 }
 
 type ListResultsResponse struct {
@@ -2419,18 +2435,20 @@ func (x *MergedResultDocument) GetMergedJson() string {
 }
 
 type ReadResultChunkRequest struct {
-	state              protoimpl.MessageState `protogen:"open.v1"`
-	SessionId          string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
-	Kind               string                 `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
-	SourceId           string                 `protobuf:"bytes,3,opt,name=source_id,json=sourceId,proto3" json:"source_id,omitempty"`
-	ResultId           string                 `protobuf:"bytes,4,opt,name=result_id,json=resultId,proto3" json:"result_id,omitempty"`
-	Selector           string                 `protobuf:"bytes,5,opt,name=selector,proto3" json:"selector,omitempty"`
-	Offset             uint64                 `protobuf:"varint,6,opt,name=offset,proto3" json:"offset,omitempty"`
-	Length             uint32                 `protobuf:"varint,7,opt,name=length,proto3" json:"length,omitempty"`
-	ExpectedByteLength uint64                 `protobuf:"varint,8,opt,name=expected_byte_length,json=expectedByteLength,proto3" json:"expected_byte_length,omitempty"`
-	ExpectedSha256     string                 `protobuf:"bytes,9,opt,name=expected_sha256,json=expectedSha256,proto3" json:"expected_sha256,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	state                 protoimpl.MessageState `protogen:"open.v1"`
+	SessionId             string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	Kind                  string                 `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
+	SourceId              string                 `protobuf:"bytes,3,opt,name=source_id,json=sourceId,proto3" json:"source_id,omitempty"`
+	ResultId              string                 `protobuf:"bytes,4,opt,name=result_id,json=resultId,proto3" json:"result_id,omitempty"`
+	Selector              string                 `protobuf:"bytes,5,opt,name=selector,proto3" json:"selector,omitempty"`
+	Offset                uint64                 `protobuf:"varint,6,opt,name=offset,proto3" json:"offset,omitempty"`
+	Length                uint32                 `protobuf:"varint,7,opt,name=length,proto3" json:"length,omitempty"`
+	ExpectedByteLength    uint64                 `protobuf:"varint,8,opt,name=expected_byte_length,json=expectedByteLength,proto3" json:"expected_byte_length,omitempty"`
+	ExpectedSha256        string                 `protobuf:"bytes,9,opt,name=expected_sha256,json=expectedSha256,proto3" json:"expected_sha256,omitempty"`
+	PublicationPageCursor string                 `protobuf:"bytes,10,opt,name=publication_page_cursor,json=publicationPageCursor,proto3" json:"publication_page_cursor,omitempty"`
+	PublicationPageLimit  uint32                 `protobuf:"varint,11,opt,name=publication_page_limit,json=publicationPageLimit,proto3" json:"publication_page_limit,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *ReadResultChunkRequest) Reset() {
@@ -2524,6 +2542,20 @@ func (x *ReadResultChunkRequest) GetExpectedSha256() string {
 		return x.ExpectedSha256
 	}
 	return ""
+}
+
+func (x *ReadResultChunkRequest) GetPublicationPageCursor() string {
+	if x != nil {
+		return x.PublicationPageCursor
+	}
+	return ""
+}
+
+func (x *ReadResultChunkRequest) GetPublicationPageLimit() uint32 {
+	if x != nil {
+		return x.PublicationPageLimit
+	}
+	return 0
 }
 
 type ReadResultChunkResponse struct {
@@ -11044,7 +11076,7 @@ const file_gul_v2_gul_proto_rawDesc = "" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x1f\n" +
 	"\vpage_cursor\x18\x02 \x01(\tR\n" +
 	"pageCursor\x12\x14\n" +
-	"\x05limit\x18\x03 \x01(\rR\x05limit\"\xe1\x01\n" +
+	"\x05limit\x18\x03 \x01(\rR\x05limit\"\xcf\x02\n" +
 	"\x10SpecialistResult\x12\x1b\n" +
 	"\tresult_id\x18\x01 \x01(\tR\bresultId\x12\x17\n" +
 	"\atask_id\x18\x02 \x01(\tR\x06taskId\x12\x1d\n" +
@@ -11054,7 +11086,9 @@ const file_gul_v2_gul_proto_rawDesc = "" +
 	"\x11publication_order\x18\x05 \x01(\x04R\x10publicationOrder\x12\x1f\n" +
 	"\vbyte_length\x18\x06 \x01(\x04R\n" +
 	"byteLength\x12\x16\n" +
-	"\x06sha256\x18\a \x01(\tR\x06sha256\"\xe7\x01\n" +
+	"\x06sha256\x18\a \x01(\tR\x06sha256\x126\n" +
+	"\x17publication_page_cursor\x18\b \x01(\tR\x15publicationPageCursor\x124\n" +
+	"\x16publication_page_limit\x18\t \x01(\rR\x14publicationPageLimit\"\xe7\x01\n" +
 	"\x13ListResultsResponse\x12.\n" +
 	"\x05items\x18\x01 \x03(\v2\x18.gul.v2.SpecialistResultR\x05items\x12(\n" +
 	"\x10next_page_cursor\x18\x02 \x01(\tR\x0enextPageCursor\x12'\n" +
@@ -11112,7 +11146,7 @@ const file_gul_v2_gul_proto_rawDesc = "" +
 	"\favailability\x18\x05 \x01(\tR\favailability\x12.\n" +
 	"\x13checked_merged_body\x18\x06 \x01(\bR\x11checkedMergedBody\x12\x1f\n" +
 	"\vmerged_json\x18\a \x01(\tR\n" +
-	"mergedJson\"\xac\x02\n" +
+	"mergedJson\"\x9a\x03\n" +
 	"\x16ReadResultChunkRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x12\n" +
@@ -11123,7 +11157,10 @@ const file_gul_v2_gul_proto_rawDesc = "" +
 	"\x06offset\x18\x06 \x01(\x04R\x06offset\x12\x16\n" +
 	"\x06length\x18\a \x01(\rR\x06length\x120\n" +
 	"\x14expected_byte_length\x18\b \x01(\x04R\x12expectedByteLength\x12'\n" +
-	"\x0fexpected_sha256\x18\t \x01(\tR\x0eexpectedSha256\"\x9b\x01\n" +
+	"\x0fexpected_sha256\x18\t \x01(\tR\x0eexpectedSha256\x126\n" +
+	"\x17publication_page_cursor\x18\n" +
+	" \x01(\tR\x15publicationPageCursor\x124\n" +
+	"\x16publication_page_limit\x18\v \x01(\rR\x14publicationPageLimit\"\x9b\x01\n" +
 	"\x17ReadResultChunkResponse\x12\x12\n" +
 	"\x04data\x18\x01 \x01(\fR\x04data\x12\x16\n" +
 	"\x06offset\x18\x02 \x01(\x04R\x06offset\x12*\n" +

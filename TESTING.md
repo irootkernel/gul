@@ -516,6 +516,29 @@ real-HTTPS regression passed after finite local corrections. T3 is Completed
 under delegated member acceptance. Unchanged load/native coverage is reused
 with its source and scope limits; E16-T4..T16 and whole-Epic acceptance remain due.
 
+## E16-T14 functional native preparation
+
+`python3 -B test/native/m2_live.py --functional` selects one closed functional
+case from `GUL_FUNCTIONAL_LIVE_REQUEST`. Its default mode only prints the
+effect packet. The fixed H3/Codex/companion inputs, private roots, accountless
+configuration and exact execution approval remain required.
+
+The branch prepares current API lifecycle, accepted-response loss with newer
+draft/shared attachment preservation, the existing local Submit deadline and
+owned-worker recovery. It reuses existing transport and settlement helpers.
+The deadline diagnostic records the local context expiring after actual
+acceptance; it does not report an upstream timeout or elapsed-time measurement.
+
+`make test-unit` includes the offline functional selection, evidence-binding
+and privacy checks. These checks establish no fresh native or browser result.
+Bounded actual browser, result, build-replacement and collaboration contributions
+and their original failures are recorded in the implementation memo. Its T14
+evidence map separates reused fixture coverage from native smoke and final-pair
+qualification. The corrected candidate passes the mandatory serial gate;
+independent technical and member assessments accept this scope. Final-pair and
+whole-Epic qualification remain separate. See [the native guide](test/native/README.md#t14-functional-cases)
+for case boundaries and the execution interlock.
+
 ## E16-T4 M2 native campaign
 
 `make test-live-m2` runs the opt-in `test/native/m2_live.py` entrypoint.

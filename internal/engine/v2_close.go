@@ -67,7 +67,7 @@ func (e *Engine) runLifecycleAction(ctx context.Context, subject, id, request st
 	v, err := adapter.OperatorView(read, b)
 	cancel()
 	if err != nil {
-		return RunActionResult{}, ErrProviderBlocked
+		return RunActionResult{}, err
 	}
 	blocked, err := retainedLifecycleRepair(ctx, repo, subject, id, v)
 	if err != nil {

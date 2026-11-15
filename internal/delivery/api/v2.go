@@ -10,6 +10,7 @@ import (
 	gulv2 "github.com/rootkernel/gul/api/generated/go/gul/v2"
 	"github.com/rootkernel/gul/internal/app"
 	"github.com/rootkernel/gul/internal/engine"
+	"github.com/rootkernel/gul/internal/provider"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -27,6 +28,10 @@ func (h *ReadHandler) access(ctx context.Context) (string, error) {
 	return localAccess(ctx, h.Core, h.Principal)
 }
 func readError(err error) error {
+	var staged *provider.ReadFailure
+	if errors.As(err, &staged) {
+		return stagedReadError(staged)
+	}
 	code := connect.CodeUnavailable
 	kind := gulv2.ErrorCode_ERROR_CODE_SOURCE_UNAVAILABLE
 	action := gulv2.ActionClass_ACTION_CLASS_REFRESH_SNAPSHOT
@@ -44,10 +49,14 @@ func readError(err error) error {
 		kind = gulv2.ErrorCode_ERROR_CODE_INVALID_REQUEST
 		action = gulv2.ActionClass_ACTION_CLASS_FIX_REQUEST
 	}
-	if errors.Is(err, engine.ErrConflict) || errors.Is(err, engine.ErrAttemptLocked) {
+	if errors.Is(err, engine.ErrConflict) || errors.Is(err, engine.ErrAttemptLocked) || errors.Is(err, provider.ErrResultReadReplaced) {
 		code = connect.CodeFailedPrecondition
 		kind = gulv2.ErrorCode_ERROR_CODE_RUN_STATE_CONFLICT
 		action = gulv2.ActionClass_ACTION_CLASS_REFRESH_SNAPSHOT
+	}
+	if errors.Is(err, engine.ErrResultUnavailable) {
+		code = connect.CodeFailedPrecondition
+		action = gulv2.ActionClass_ACTION_CLASS_OPERATOR_REPAIR
 	}
 	if errors.Is(err, engine.ErrSetupRequired) {
 		code = connect.CodeFailedPrecondition

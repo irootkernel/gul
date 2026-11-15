@@ -66,6 +66,7 @@ type client struct {
 	pending         map[string]*pendingRead
 	closing         bool
 	active          sync.WaitGroup
+	nativeGroup     *nativeGroupState
 	validateCarrier func(context.Context, string, *publicv1.ControllerCarrierRef, *publicv1.StartRunRequest) error
 }
 

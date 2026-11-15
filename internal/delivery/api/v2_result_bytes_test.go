@@ -23,6 +23,10 @@ type resultBytesAPIPort struct {
 	data []byte
 }
 
+func (p *resultBytesAPIPort) GetCapabilities(context.Context, *pb.GetCapabilitiesRequest) (*pb.GetCapabilitiesResponse, error) {
+	return &pb.GetCapabilitiesResponse{Context: &pb.ResponseContext{ProtocolVersion: 2, ServerInstanceId: "result-fixture"}, DescriptorSha256: provider.H1Descriptor, SupportedMethods: provider.RequiredT8MethodsV2()}, nil
+}
+
 func (p *resultBytesAPIPort) VerifyController(_ context.Context, q *pb.VerifyControllerRequest) (*pb.VerifyControllerResponse, error) {
 	subject := "owner"
 	return &pb.VerifyControllerResponse{RunId: q.Run.RunId, Controller: &pb.ControllerProjection{ControllerId: q.Controller.ExpectedControllerId, InstanceId: "instance", Generation: q.Controller.ExpectedControllerGeneration, Kind: pb.ControllerKind_CONTROLLER_KIND_INTERACTIVE_CLIENT, SubjectId: &subject}}, nil

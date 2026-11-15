@@ -59,7 +59,8 @@ func awaitAdoptionSignal(t *testing.T, ch <-chan struct{}) {
 }
 func TestV2AdoptionStartedEngineDrainsBothWorkersAndResumesPreCASRefusal(t *testing.T) {
 	r, db, base, b, selected, _ := adoptionV2Fixture(t)
-	base.fail = "verify"
+	verificationRefusal := errors.New("injected verification refusal")
+	base.verifyHook = func() error { return verificationRefusal }
 	p := &adoptionDrainPort{adoptionV2Port: base, historyStarted: make(chan struct{}), historyCancelled: make(chan struct{}), historyRelease: make(chan struct{}), watchStarted: make(chan struct{}), watchCancelled: make(chan struct{}), watchRelease: make(chan struct{})}
 	r.config.V2Port = p
 	r.Reads.Provider, _ = provider.NewV2(p, nil)
@@ -130,8 +131,10 @@ func TestV2AdoptionStartedEngineDrainsBothWorkersAndResumesPreCASRefusal(t *test
 		t.Fatal("replacement failed to drain")
 	}
 	state, err := r.Reads.OperatorState(t.Context(), "owner", b.ID)
-	if (err != nil && !errors.Is(err, engine.ErrProviderBlocked)) || state.ControllerRefreshPending {
-		t.Fatal("pre-CAS refusal stranded session", state, err)
+	var failure *provider.ReadFailure
+	if !errors.As(err, &failure) || failure.Stage != provider.ReadVerifyController ||
+		!errors.Is(err, verificationRefusal) || state.ControllerRefreshPending {
+		t.Fatal("pre-CAS refusal stranded session or lost verification cause", state, err)
 	}
 	select {
 	case err := <-mutationDone:

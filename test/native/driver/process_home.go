@@ -132,6 +132,10 @@ func nativeProcessTable() []byte {
 }
 
 func (r *runner) observeNativeHome() {
+	r.observeNativeCodeHome(r.input.CodexHome)
+}
+
+func (r *runner) observeNativeCodeHome(codexHome string) {
 	deadline := time.Now().Add(120 * time.Second)
 	for {
 		table := nativeProcessTable()
@@ -144,7 +148,7 @@ func (r *runner) observeNativeHome() {
 				continue // An exited candidate is not a captured native process.
 			}
 			must(err)
-			values, err := capturedRunEnvironment(raw, r.input.Images["codex"].Path, r.input.CodexHome)
+			values, err := capturedRunEnvironment(raw, r.input.Images["codex"].Path, codexHome)
 			clear(raw)
 			if errors.Is(err, errUnrelatedNative) {
 				continue
@@ -155,7 +159,7 @@ func (r *runner) observeNativeHome() {
 					panic("actual pinned native account environment differs from approval")
 				}
 			}
-			if len(r.input.AccountEnvironment) != 5 || values["CODEX_HOME"] != r.input.CodexHome {
+			if len(r.input.AccountEnvironment) != 5 || values["CODEX_HOME"] != codexHome {
 				panic("actual pinned native private CODEX_HOME differs from approval")
 			}
 			must(json.NewEncoder(r.evidence).Encode(map[string]any{"kind": "captured-native-environment", "pid": pid, "environment": values, "observed_at": time.Now().UTC()}))

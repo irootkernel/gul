@@ -60,7 +60,7 @@ func (h *ReadHandler) ListResults(ctx context.Context, r *connect.Request[v2.Lis
 	if page != nil {
 		out.NextPageCursor, out.SourceRevision, out.PublicationHead = page.GetNextPageCursor(), page.SourceRevision, page.CapturedPublicationHead
 		for _, item := range page.Items {
-			out.Items = append(out.Items, &v2.SpecialistResult{ResultId: item.ResultId, TaskId: item.TaskId, WorkerRef: item.SpecialistRun.RunId, Role: item.SpecialistRole, PublicationOrder: item.PublicationOrder, ByteLength: item.ByteLength, Sha256: item.Sha256})
+			out.Items = append(out.Items, &v2.SpecialistResult{ResultId: item.ResultId, TaskId: item.TaskId, WorkerRef: item.SpecialistRun.RunId, Role: item.SpecialistRole, PublicationOrder: item.PublicationOrder, ByteLength: item.ByteLength, Sha256: item.Sha256, PublicationPageCursor: r.Msg.PageCursor, PublicationPageLimit: limit})
 		}
 	}
 	return connect.NewResponse(out), nil
@@ -153,7 +153,19 @@ func (h *ReadHandler) ReadResultChunk(ctx context.Context, r *connect.Request[v2
 	if !engine.ValidResultChunkRequest(q.Offset, q.Length, q.ExpectedByteLength, q.ExpectedSha256) || len(q.Selector) > 128 || len(q.SourceId) > 256 || len(q.ResultId) > 256 {
 		return nil, readError(engine.ErrInvalid)
 	}
-	data, err := h.Engine.ResultBytes(ctx, subject, q.SessionId, q.Kind, q.SourceId, q.ResultId, q.Selector)
+	var data []byte
+	if q.Kind == "publication" {
+		if q.SourceId == "" || q.SourceId != q.ResultId || q.Selector != "final" ||
+			len(q.PublicationPageCursor) > 4096 || q.PublicationPageLimit == 0 || q.PublicationPageLimit > 100 {
+			return nil, readError(engine.ErrInvalid)
+		}
+		data, err = h.Engine.PublishedResultBytes(ctx, subject, q.SessionId, q.ResultId, q.PublicationPageCursor, q.PublicationPageLimit)
+	} else {
+		if q.PublicationPageCursor != "" || q.PublicationPageLimit != 0 {
+			return nil, readError(engine.ErrInvalid)
+		}
+		data, err = h.Engine.ResultBytes(ctx, subject, q.SessionId, q.Kind, q.SourceId, q.ResultId, q.Selector)
+	}
 	if err != nil {
 		return nil, readError(err)
 	}

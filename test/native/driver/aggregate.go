@@ -22,7 +22,10 @@ const nativePolicyName = "gul-native-gate-b"
 
 // This is an independent provider observation, never a functional Gul fallback.
 // It runs once after Gul creates the first session in a fresh private workspace.
-func (r *runner) observeAcceptedPolicy() {
+func (r *runner) observeAcceptedPolicy() { _ = r.nativePolicyOracle("") }
+
+// Reuse the public Root/carrier/socket oracle after members have been allocated.
+func (r *runner) nativePolicyOracle(rootID string) *publicationOracle {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	list := exec.CommandContext(ctx, r.input.Images["h3"].Path, "run", "list", "--workspace", r.input.Workspace)
@@ -45,7 +48,16 @@ func (r *runner) observeAcceptedPolicy() {
 		} `json:"data"`
 	}
 	must(json.Unmarshal(body, &observed))
-	if !observed.OK || len(observed.Data.Items) != 1 {
+	if rootID != "" {
+		for _, item := range observed.Data.Items {
+			if item.RunID == rootID {
+				observed.Data.Items = observed.Data.Items[:0]
+				observed.Data.Items = append(observed.Data.Items, item)
+				break
+			}
+		}
+	}
+	if !observed.OK || len(observed.Data.Items) != 1 || (rootID != "" && observed.Data.Items[0].RunID != rootID) {
 		panic("sole accepted first native Run was not observed")
 	}
 	run := observed.Data.Items[0]
@@ -102,14 +114,16 @@ func (r *runner) observeAcceptedPolicy() {
 		return (&net.Dialer{}).DialContext(ctx, "unix", socket)
 	}}
 	defer transport.CloseIdleConnections()
-	client := dolgoraev2connect.NewOrchestrationServiceClient(&http.Client{Transport: transport, Timeout: 10 * time.Second,
-		CheckRedirect: func(*http.Request, []*http.Request) error { return errors.New("native oracle redirect refused") }},
+	httpClient := &http.Client{Transport: transport, Timeout: 10 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return errors.New("native oracle redirect refused") }}
+	client := dolgoraev2connect.NewOrchestrationServiceClient(httpClient,
 		"http://localhost", connect.WithGRPC(), connect.WithReadMaxBytes(8<<20), connect.WithSendMaxBytes(8<<20))
-	response, err := client.GetOrchestratedSession(ctx, connect.NewRequest(&pb.GetOrchestratedSessionRequest{
+	request := &pb.GetOrchestratedSessionRequest{
 		Context:    &pb.RequestContext{ProtocolVersion: 2, ClientRequestId: uuid.NewString(), ClientInstanceId: uuid.NewString()},
 		RootRun:    &pb.RunRef{RunId: run.RunID, Workspace: &pb.WorkspaceRef{AbsolutePath: r.input.Workspace, ExpectedWorkspaceId: run.WorkspaceID}},
 		Controller: &pb.ControllerCarrierRef{AbsoluteFilePath: carrier, ExpectedControllerId: run.Controller.ID, ExpectedControllerGeneration: run.Controller.Generation},
-	}))
+	}
+	response, err := client.GetOrchestratedSession(ctx, connect.NewRequest(request))
 	must(err)
 	session := response.Msg.GetSession()
 	if response.Msg.GetContext().GetProtocolVersion() != 2 || response.Msg.GetContext().GetServerInstanceId() == "" ||
@@ -119,4 +133,5 @@ func (r *runner) observeAcceptedPolicy() {
 		panic("accepted native aggregate policy or root differs from approval")
 	}
 	r.record("provider-oracle-accepted-policy", response.Msg)
+	return &publicationOracle{http: httpClient, root: request.RootRun, controller: request.Controller}
 }

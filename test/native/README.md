@@ -21,6 +21,8 @@ with distinct private children for driver HOME, workspace, Gul data, Primary
 CODEX_HOME, observer CODEX_HOME and driver temporary files. Unsafe, overlapping or aliased roots and inherited
 credential, proxy or shell instrumentation variables fail before process start.
 The harness creates no OS account or VM and changes no host configuration.
+Keep HOME paths short: preflight reserves the pinned Go temporary-name suffix
+and rejects paths that would exceed the fixed gateway's Unix socket budget.
 
 Fixed H3 obtains native HOME, USER, LOGNAME, SHELL and TMPDIR from the actual OS
 account. This disclosed exception differs from the private driver/Dolgorae HOME.
@@ -40,14 +42,384 @@ state escapes the private roots and recorded platform temporary additions, stop
 and preserve the failure; Master has offered a VM as the fallback. There is no
 bypass flag.
 
+## T14 peer collaboration fixture (bounded contribution accepted)
+
+The separate `specialist-collaboration` functional selection uses the same
+supplemental d1de667/0.167.2 accountless tuple. Its freshly captured private
+Policy permits exactly two read-only observer instances, with reuse disabled
+and native collaboration source/target permission enabled. It changes no
+existing Session Policy and uses no Group substitute or producer-private store.
+
+One source Task makes a blocking consultation to the other resident peer. That
+peer attempts the reverse blocking call and must receive the native
+COLLABORATION_WAIT_CYCLE refusal before returning its literal final. The source
+collects the original succeeded/acknowledged exchange, verifies complete UTF-8
+bytes and hash, and recollects the same artifact on a new genuine call without
+another target Turn. Blocking submit's original queued receipt is kept separate
+from completion and durable delivery acknowledgment.
+
+After settled native work, the fixture selects the current required interrupt
+consent for one original Gul Close. Before dispatch, failure preserves custody
+without generic cleanup mutations. After dispatch, only that same Close is
+observed; its mode and key are never replaced. Typed terminal intent must match
+the selected consent. Cleanup also requires the original operations, two peers,
+Task, exchange, cycle refusal, acknowledged delivery and exact three-Run
+identity inventory before ordinary observer Stop and strict Root-only teardown.
+
+The actual first attempt completed the consultation, cycle refusal, full result
+and acknowledged recollection: 14 native calls, 17 Responses and two Specialist
+Turns. Authenticated Gul HTTP read the source Task publication. The driver then
+failed before Close because its original fixture required no interrupt consent,
+while the idle native Root reported background execution Unverified and required
+consent. That failed verdict is retained.
+
+The HTTP continuation could not attach after the original host exited and made
+no request. A separate owned shared-Gul-core continuation closed the same original
+Session with consent, observing ABORTED and Root CLOSED. It read the same complete
+publication afterward. It created no new Run, Task, Turn or model request.
+Ordinary exact observer Stop, strict Root teardown and five whole-owned absence
+samples completed. This is shared-core post-Close evidence, with no claim of
+post-Close HTTP or an unconsented Complete outcome.
+
+The current consent-selection guard has source/offline coverage; the new driver
+has not rerun the Task. All four independent assessments pass for this bounded
+contribution, which CO accepts. Private fixture state was disposed after
+readbacks. This case does
+not qualify passivated activation, UI creation, the rest of T14, Epic acceptance
+or H4. Bounds remain 60 Responses/32 native calls/one source Task/one accepted
+consultation/one rejected cycle/two Specialist Turns. Helper suites run in
+test-unit.
+
+## T14 publication browser fixture (bounded reader evidence accepted)
+
+The separate `published-result` selection uses the existing browser request
+schema and exact supplemental d1de667/0.167.2 tuple. Its private captured Policy
+permits one read-only observer with fully delegated approval, a single instance
+and no lateral collaboration. A scripted Primary uses the actually advertised
+legacy `dolgorae_orchestration` request, original operation wait, one assignment
+and original Task wait. It never calls successor assignment or unsupported
+legacy release. One literal UTF-8 Specialist final produces the publication.
+
+The driver discovers that Task through authenticated Gul ListResults and reads
+its full Root-owned artifact bytes with the publication page reference. It
+repeats those checks after one normal Gul stop/start and after the original UI
+Close. Headed Chrome opens the listed publication and its complete verified
+original, then consent-closes once. This is API-prepared authentication and
+creation; it does not qualify UI login, New Session/defaults or lateral work.
+
+Normal aggregate Close retires the legacy member. Before exact observer Stop
+and the existing strict Root-only infrastructure cleanup, the fixture checks
+the original native operation/Task, current request/approval, complete public
+Root/member identity inventory and retained qualified observer launch binding.
+The child uses the caller-safe projection, which omits legacy Profile/key and
+lifecycle fields. Fresh typed aggregate, Root and workspace Writer reads prove
+terminal settlement and legacy retirement; direct child lifecycle observation is
+recorded separately as false. The Root remains Closed/WriterNone. Unsettled or unattributable work preserves custody. The original
+UI Close is observed without a replacement Close/Recover. A preallocation
+failure permits cleanup only with an explicit current request/approval-bound
+no-allocation receipt and no dispatch-intent or member proof. Allocation intent
+is retained before a request can be exposed; once dispatched or uncertain,
+empty/sole-Root inventory preserves custody. The supervisor also requires its
+canonical argument root to equal the approved request root before effects.
+
+The effect packet must also bind the exact nine imported Python source files.
+The bounds are 40 loopback Responses, 12 native calls, one Specialist Turn and
+one normal Gul restart. No timing/load campaign, paid provider, WRITE, account
+or device effect is included. Public receipts/snapshots are retained before
+private authentication/runtime state is disposed.
+
+The original runtime attempts remain failed: first startup was socket-blocked
+before any Run, and the second completed the real Task/publication but stopped
+at the obsolete child projection guard. Failure cleanup observed ABORTED.
+A separate same-image read-only continuation on the original Closed Session
+verified the actual publication over Gul HTTP and headed Chrome, including
+complete UTF-8 bytes and length/hash. It dispatched no native work or new Close.
+Browser/Gul normal Stop, exact observer Stop, strict Root fixture teardown and
+five whole-owned absence samples completed. The corrected fixture has offline
+coverage; its full original UI Close campaign has not been rerun. All four independent assessments pass for the reader correction and Closed
+HTTP/Chrome contribution, which CO accepts. Private fixture state was disposed
+after readbacks. Whole-Epic acceptance and H4 remain pending; the implementation
+memo records T14's composed member result.
+
+## T14 Group/native browser case (scoped contribution accepted)
+
+This separate request uses `gul.native-group-request/v1`,
+`cases: ["group-results"]`, `live.preflight(request, group=True)` and the
+exact supplemental d1de667/0.167.2 image tuple. It cannot expand another
+functional or browser case. The separate driver entry is `-group-fixture`;
+`group_live.py ROOT` requires the frozen base packet, browser runtime packet
+and matching CO Group execution grant before starting any fixture.
+
+One API-created READ_ONLY Root uses native metadata/status and
+PrepareProvisioning/InstallProvisioning. A native-only, non-release gateway
+hook captures the successful ordinary Root Controller reference in memory on
+the same channel, validates nested Group admission after acquiring its mutation
+slot and joins the channel lifetime. Ordinary and release builds keep no
+reference and cannot run this hook. No trusted invocation or new producer API
+is used. Initial admission uses the source-verified fresh membership revision
+zero; later mutations use the actual Group source revision.
+
+Two accepted entries produce literal findings with the same key and distinct
+claims. B waits behind a bounded owned event while A completes. The fixture
+observes ANY/ALL/K predicates at timeout zero, retains the actual unknown gap
+in partial merge M0, then releases B and produces conflicting merge M1.
+Whole-group observation and merging use complete coverage; limit-one page
+progression is checked separately against the same snapshot. Exact assignment
+and merge replay must retain the original identities. Explicit synthesis
+creates its own Task against M1. Its original accepted OperationRef is observed
+through LookupOperation until COMPLETED before Broker result collection;
+pending/running never trigger reassignment. Every Gul document is compared with the
+actual accepted task, complete producer identity and full content digest.
+
+After all Tasks finish, the Primary releases each actual unique member through
+the existing native release operation. Group entries may share a member; actual
+Broker identities bind each member to its Run. Fresh Group revision and each
+actual post-release revision fence release. Gul reads the Group, both merged
+artifacts and synthesis before and after one Gul restart. Headed Chrome uses
+the existing direct Group/merged readers, then closes the Session once.
+The synthesis API check does not claim a UI Task-discovery path.
+
+Cleanup first proves the complete actual Root/member inventory is Closed with
+WriterNone and matches the current request, Group approval, original release
+receipts and retained qualified observer binding. The observer receives its
+exact ordinary public Profile Stop once, after checking its actual launch pair.
+It receives no fixture SIGTERM. The existing strict Root-only fixture cleanup
+and owned Chrome cleanup remain separate. Unsettled or untracked work retains
+custody and fails the contribution. A UI Close marker makes every later exit
+observe the original Close without another Close or recovery request.
+
+The latest actual Group/native/headed-browser execution completed its functional
+checks, including complete bytes before/after Gul restart and after UI Close.
+Its original supervisor result remains failed solely on unattributed shared TMP
+additions. The classification correction follows the shared-temporary rule below;
+a separate composition retains that original verdict and all owned-cleanup
+receipts. No native/browser rerun is needed for this classification-only change.
+CO accepted this bounded contribution after EE, TE and TO2 passed and TO1
+confirmed the retained original UI snapshot delta. All original failures and
+assessments remain retained. Five fresh empty owned-process samples per attempt
+preceded disposal of 28 exact task-owned private paths; public evidence remains
+retained.
+
+This case does not establish nonempty Specialist publication discovery, lateral
+collaboration, F8, UI New Session/defaults, the whole F7 scenario, T14, Epic
+completion or H4.
+
+## T14 existing-Session browser case (scoped contribution accepted)
+
+The separate browser request uses `gul.native-browser-request/v1`,
+`cases: ["existing-session"]` and the exact supplemental d1de667/0.167.2
+tuple. Call `live.preflight(request, browser=True)`; combining browser and
+functional modes is refused. The five native images include the newly built
+driver, whose only browser entry is `-browser-fixture`. Browser runtime
+identities are verified separately by `m2_browser.verify_browser_runtime_environment`.
+Neither the M2 campaign nor its measurement helpers run.
+
+An authenticated public API prepares one READ_ONLY Session and its first Turn.
+Actual headed Chrome then opens that Session, saves a second draft, reloads,
+sends it once, observes both Turns and reloads again before a consented UI Close.
+The driver records public draft and accepted-Turn/history observations and the
+actual native environment. The loopback responder accepts only
+`GUL_UI_FIRST` followed by `GUL_UI_SECOND`, emits two final messages and
+refuses additional requests. It emits no tool call.
+
+`browser_live.py run ROOT` requires a frozen native effect packet, a separate
+browser packet and its matching CO execution grant. The browser packet binds
+the supervisor and installed Python, Node, Playwright CLI and Chrome identities.
+`browser_live.py cli ROOT ACTION ...` supports a bounded set of ordinary UI
+actions and retains their output. Storage state comes from the fixture's real
+Login cookie, including validated security attributes and expiry, in its private
+browser directory. Only that storage-state path and the owned HTTPS origin are
+accepted. Screenshots and snapshots provide UI evidence; the API seed is
+identified as preparation.
+
+Before the UI Close click, CO creates `ui-close-started`. Every driver exit
+path then observes the original Close without another Close or recovery call.
+If no UI Close was started, failure cleanup may issue one named Close for the
+seeded Session. Unknown closure retains the live fixture for recovery and fails
+the result. Successful teardown requires public Closed/WriterNone, exact
+fixture process cleanup and separate browser/native absence observations.
+Chrome may also leave its singleton socket in the OS account temporary directory.
+Cleanup requires its exact socket and cookie-link binding to the owned browser
+profile, matching UID, private directory mode, creation time and closed inventory.
+Only after browser absence is verified may those two entries and their directory
+be removed. Private credentials and browser state are removed after result readback.
+
+This case does not establish UI New Session, compatible managed defaults,
+S1/S2, WRITE/approval, the whole F1 scenario, T14 or Epic acceptance.
+The known generic/qualified Profile compatibility gap remains open.
+
+## T14 functional cases
+
+The functional entrypoint reuses the private roots, fixed images, accountless
+configuration, base Policy and cleanup checks below. Set the request schema to
+`gul.native-functional-request/v1` and supply exactly one case in `cases`:
+
+| Case | Scope |
+| --- | --- |
+| `core` | Existing Gate B API lifecycle, including authoritative Absent/replay and reconnect. Headed browser qualification is separate. |
+| `specialist-results` | One READ_ONLY Gul Primary, one observer member and two Tasks; complete inline/large UTF-8 reads through Gul after native release. Requires the explicit d1de667 tuple and its closed enabled Policy. Listing/discovery and grouped/merged results remain separate. |
+| `specialist-queue` | One READ_ONLY Primary and observer member; hold active Task A, observe B queued with timeout0 and native event order, then complete/release both before Gul reads. No performance measurement. |
+| `specialist-collaboration` | Two distinct READ_ONLY peers, one native blocking consultation, reverse wait-cycle refusal, complete original and acknowledged redelivery, then one eligibility-appropriate original Close and case-bound cleanup. Bounded actual evidence is accepted with the failed-campaign, separate Close continuation and source-only guard limits above. |
+| `specialist-disabled` | Separate fresh d1de667 fixture with the unchanged disabled Policy; native-only status has no eligible roles and preparation returns a typed no-effect refusal. |
+| `specialist-bootstrap` | One actual READ_ONLY Gul Primary: native tool advertisement and one public consumer context-status call. Requires the explicit current candidate and complete 0.167.2 tuple. Missing, typed refusal, native-only and delegated outcomes are separate observations; this is not F7 result qualification. |
+| `accepted-loss-draft` | Actual accepted-response loss after owned gateway termination, newer draft B and shared attachment preservation across restart, then original-key accepted lookup. |
+| `accepted-deadline-draft` | Actual acceptance followed by the existing local Submit context deadline, newer draft B and original-key accepted lookup. The private deadline marker records the local context cause. |
+| `worker-recovery` | Existing owned-worker loss and the fresh public recovery or retained Close action. |
+| `gul-build-replacement` | Source-built historical Gul to current Gul on the same fixed H3; retained Session/Run, creation, draft/history and schema17 backup, followed by a new Turn and public Close. |
+
+The specialist bootstrap probe retains only the filtered actual tool names and
+bounded correlated native status result, never full model request bodies. It calls
+no administrative connection, member activation, assignment, group or acceptance
+operation. A delegated status can retain a placement-local context selection.
+The pinned native code-mode return is public JSON text. External MCP wrappers
+and worker callback envelopes are refused. Correlated bounded raw output is saved
+before JSON interpretation. Malformed, oversized, duplicate or failed code-mode output fails the probe;
+it cannot count as a typed provider refusal. Public Close and exact fixture cleanup
+remain required even when the status itself is refused.
+
+The build-replacement case alone adds `previous_gul` to `images` and requires
+`previous_gul_source_commit` to equal
+`c1cd750f368ee04ffc0c55593fe3eae6543e0094`. Both image paths and hashes must differ.
+Retain the immutable source export and actual build receipt; a source declaration
+alone does not prove binary provenance. The packet binds both launch commands.
+Its explicit historical bootstrap/workspace bridge preserves owner, TLS,
+challenge and browser authentication checks. Current/default attachment remains
+strict. The driver reads the owned Gul databases through bounded read-only SQL,
+then verifies the new schema17 backup and original identities after migration to
+schema20. This case establishes consumer replacement only; qualification across
+different provider builds remains separate.
+
+Before freezing a functional request, prepare the existing disabled Policy
+through public Profile start, Policy validate/add/show and exact Profile stop.
+Bind its returned name and snapshot digest together in each provisioning
+selection, and require actual public ValidateProvisioning to accept those exact
+inputs. Preparation makes no Run, Turn or model request. Runtime bootstrap
+revalidates and reads that prepared Policy instead of publishing it again.
+
+Each invocation needs a fresh run root. Existing functional markers, including
+dangling aliases, are refused. Shared and A-only JPEGs have separate content;
+the driver checks both references while the attempt is unresolved and checks
+that acceptance cleanup retains B's shared content.
+
+Run preflight with an owner-only request file:
+
+```sh
+GUL_FUNCTIONAL_LIVE_REQUEST=/absolute/private/request.json python3 -B test/native/m2_live.py --functional
+```
+
+Preflight prints the exact functional effect packet and starts no process.
+Execution uses the existing `GUL_LIVE_EXECUTE=1` and
+`GUL_LIVE_APPROVAL_SHA256` interlock after approval of that packet and its
+current image bytes. The functional branch does not select the full M2,
+pool measurement or timed browser campaign.
+
+The first T14 core invocation stopped before Run creation: the fixed H3 does
+not advertise CollectSpecialistTask, which Gul incorrectly required for every
+connection. That failure and its successful owned-process cleanup are retained.
+The Gul correction separates baseline and selected-result admission; unsupported
+individual collection remains unavailable. A fresh invocation must establish
+functional evidence after that correction.
+
+A later core invocation reached actual WRITE, typed and protected input,
+original-key replay, restart and event reconnect. Its aggregate remains failed:
+a named recovery API error stopped Close observation early. Both Sessions later
+reached authoritative Closed under their original Close operations, and physical
+cleanup passed. The corrected driver may latch observation-only after a strictly
+classified recovery error, retaining the original deadline and identities.
+Cleanup reentry then makes no further Close or recovery call. Terminal read or
+authorization errors still fail; authoritative Closed is required for success.
+
+Fresh core, accepted-response-loss, accepted-local-deadline and worker-recovery
+cases passed against the same Gul/H3 images and pinned 0.164.0 pair, with separate
+owned physical cleanup. A subsequent fresh core invocation also passed after
+the Gul Close/Interaction read-error correction, using newly built Gul and driver
+images with the same fixed H3 and 0.164.0 pair. That current core result does not
+requalify the other three cases on the new images. The earlier failed cases
+remain failed.
+
+The actual headed-browser case registered a Workspace but could not select
+compatible defaults: fixed H3 reports 0.164.0 as UNVERIFIED. A separate official
+0.166.0 pair passed generic runtime/schema checks but failed qualified startup
+before Gul or Run creation. Fixed H3's tested generic versions and exact new
+caller-workspace runtime pin do not intersect. That input alternative was removed;
+the original closed pins remain unchanged. Both failures and cleanup results are
+retained, without classifying a specific producer code fix.
+
+T14 evidence remains incomplete. A selected case result is separate from
+headed-browser, complete T14 and Epic acceptance. Group/merged results, different-provider build handoff, retry-permitted
+NotAccepted and the remaining integration evidence stay open in T14.
+
+The explicit `core` case also accepts, and `specialist-bootstrap` requires,
+`development_candidate: "dolgorae-de8a7fe"`. That selection requires source
+`de8a7fe0aa17967d5c7e3d0c94c02e60a856efea` and the complete fixed tuple:
+
+- Dolgorae: `b1df47bd6332586e9c78ed6e29abaec2b13a0e9bc0d2c5c572abc21b9dde8e6d`
+- Codex 0.167.2: `97bc82fd46f117cf10efb95e6ff0c81dc4784f5797bcdc2cb75093ba09e4def0`
+- Companion: `45acdb759c3ac0a6b30a5107329b364b7ac1579f2cdf270997f03bc8d6365ef6`
+
+The request and effect packet bind the selection, source, image hashes and launch
+arguments. The new selection supports the core presend fault and original-key
+lookup recorder. M2 receipts and other fault campaigns remain outside its scope.
+An omitted selection retains the original H3 tuple. Other functional cases,
+Gate B and M2 reject the new field. The new input is a separate development
+qualification candidate; it supplies no UI compatibility, F7/F8 or native
+retry-permitted NotAccepted result. Current outcomes are recorded in the
+implementation memo.
+
+The separate `specialist-results`, `specialist-disabled` and `specialist-queue` cases require
+`development_candidate: "dolgorae-d1de667"`, source
+`d1de667599c7e81832b28ad0e5e8d8edc9a1d724` and Dolgorae SHA-256
+`e901cf6b5bc0b6cb59dd92fd68adfb0223a982db10b16ce6329684e9edb9ea29`,
+with the same exact Codex 0.167.2 and companion hashes above. Other cases,
+Gate B and M2 reject this selection. It enables no replay fault or lookup recorder.
+
+Each case uses its own fresh roots, public Profile/Policy captures and accepted
+provisioning. The disabled case keeps the base Policy unchanged and requires
+native-only status with no eligible roles plus a typed no-effect preparation
+refusal. The result and queue cases derive a fully delegated Policy permitting one
+read-only observer, resident activation and compatible idle reuse. It uses public
+Primary preparation/install/spawn/assign/await/collect operations and preserves
+correlated raw JSON-string returns before interpretation. No private owner or
+Controller bootstrap substitutes for Gul creation. Before disposing a fixture,
+retain its bounded `gul-f7-*-raw.json` returns with the public case receipts and
+exact check summaries.
+
+The positive case creates one READ_ONLY Gul Session and one member with two Tasks.
+Authenticated Gul GetResult and ReadResultChunk must verify the actual native
+Task/member/accepted identity and all original bytes: `GUL_F7_SPECIALIST_INLINE`,
+then `GUL_F7_SPECIALIST_ARTIFACT:` plus 600000 lambda characters (1200000 UTF-8
+bytes plus prefix). The member is explicitly released before both complete-result reads, so a
+consumer assertion failure cannot strand the idle member.
+ListResults is observed separately; direct collection does not prove publication,
+discovery, UI, grouped or merged results. The finite transport permits at most
+40 Responses requests and two specialist Turns. Protocol failure cannot pass
+through a final marker.
+
+The queue case holds A's actual Responses request while the Primary admits B on
+the same member. Both original timeout0 observations must be nonterminal; B must
+remain queued until the gate opens. Native request entry and gate release share
+one ordinal sequence. The driver observes both native environments and publishes
+an exclusive, private acknowledgement bound to the approved request and returned
+scope/member. Observation failures publish a distinct abort, preserve failure,
+and drain the known Tasks through release and Root final before ordinary Close.
+The two small results are `GUL_F7_QUEUE_A` and `GUL_F7_QUEUE_B`. Queue observations
+and environment failure notices do not establish group, lateral or blocking-wait
+qualification. Shutdown unblocks only this fixture's gate.
+
+Cleanup validates the complete public inventory of the Root and released member,
+both Closed with Writer none. The member Profile key must match its captured
+observer key. Ordinary observer Stop precedes the existing exact Primary fixture
+stop. Extra Runs, unverified release or surviving observer processes fail cleanup;
+they are never filtered away or granted broader signal authority.
+
 ## Prepared inputs
 
 The opt-in native path needs an existing Python 3.11 or newer for TOML parsing.
 It does not install Python or change the default facade's Python minimum.
 
-Use only the fixed H3 image and pinned Codex 0.164.0 image and companion.
-Reuse the existing private paths and verify their exact bytes; do not rebuild H3 or replace
-Gul's published provider lock. The request records every actual image path and
+The default uses the fixed H3 image and pinned Codex 0.164.0 image and companion.
+The explicit current `core` selection and `specialist-bootstrap` use the new tuple.
+Reuse verified input bytes; do not rebuild H3 or replace Gul's published provider lock. The request records every actual image path and
 SHA256, including the development Gul executable and this driver's executable.
 Build those two Gul-owned images from the candidate source:
 

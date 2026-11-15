@@ -77,10 +77,23 @@ func readNativeReplayFile(path string, output any) error {
 	return nil
 }
 
+// Runtime admission does not grant fault-injection capability.
+func nativeReplayCandidateDigest(selection string) (string, bool) {
+	switch selection {
+	case FixedH3Candidate:
+		return FixedH3SHA256, true
+	case CurrentQualificationCandidate:
+		return CurrentQualificationSHA256, true
+	default:
+		return "", false
+	}
+}
+
 // This test-build-only seam cannot create a provider outcome or lookup proof.
 // It runs inside callV2's invoke boundary, after normal carrier validation.
 func (g *Gateway) nativeReplayBeforeSend(request *pb.SubmitTurnRequest) error {
-	if g.config.DevelopmentCandidate != FixedH3Candidate {
+	expectedDigest, known := nativeReplayCandidateDigest(g.config.DevelopmentCandidate)
+	if !known {
 		return nil
 	}
 	var spec nativeReplaySpec
@@ -98,7 +111,7 @@ func (g *Gateway) nativeReplayBeforeSend(request *pb.SubmitTurnRequest) error {
 		return nil
 	}
 	approval, err := hex.DecodeString(spec.Approval)
-	if err != nil || len(approval) != 32 || spec.Schema != "gul.native-presend-fault/v1" || spec.H3 != FixedH3SHA256 ||
+	if err != nil || len(approval) != 32 || spec.Schema != "gul.native-presend-fault/v1" || spec.H3 != expectedDigest ||
 		ValidateDevelopmentCandidate(g.config.DevelopmentCandidate, g.config.Home) != nil ||
 		spec.Workspace != request.GetRun().GetWorkspace().GetAbsolutePath() ||
 		request.GetRun().GetWorkspace().GetExpectedWorkspaceId() == "" || request.GetRun().GetRunId() == "" || request.IdempotencyKey == "" {
@@ -207,14 +220,17 @@ func (g *Gateway) nativeTimelineBeforeRead(request *pb.ListRunTimelineItemsReque
 }
 
 func (g *Gateway) nativeReplayObserveLookup(request *pb.LookupOperationRequest, response *pb.LookupOperationResponse) error {
-	if g.config.DevelopmentCandidate != FixedH3Candidate {
+	if _, known := nativeReplayCandidateDigest(g.config.DevelopmentCandidate); !known {
 		return nil
 	}
-	lookupLogPath := ""
-	for _, candidate := range []struct{ receipt, log string }{
+	receipts := []struct{ receipt, log string }{
 		{"gate-b-presend-receipt.json", "gate-b-presend-lookups.jsonl"},
-		{"m2-mid-submit-pending.json", "m2-mid-submit-lookups.jsonl"},
-	} {
+	}
+	if g.config.DevelopmentCandidate == FixedH3Candidate {
+		receipts = append(receipts, struct{ receipt, log string }{"m2-mid-submit-pending.json", "m2-mid-submit-lookups.jsonl"})
+	}
+	lookupLogPath := ""
+	for _, candidate := range receipts {
 		var receipt nativeReplayReceipt
 		if err := readNativeReplayFile(filepath.Join(g.config.Home, candidate.receipt), &receipt); err != nil {
 			if errors.Is(err, os.ErrNotExist) {

@@ -24,6 +24,7 @@ import (
 	v2 "github.com/rootkernel/gul/api/generated/go/gul/v2"
 	"github.com/rootkernel/gul/api/generated/go/gul/v2/gulv2connect"
 	"github.com/rootkernel/gul/internal/delivery/api"
+	"github.com/rootkernel/gul/internal/gateway"
 	"github.com/rootkernel/gul/internal/host"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
@@ -34,24 +35,30 @@ type image struct {
 	SHA256 string
 }
 type request struct {
-	Schema             string            `json:"schema"`
-	Home               string            `json:"home"`
-	CodexHome          string            `json:"codex_home"`
-	AccountEnvironment map[string]string `json:"account_environment"`
-	Data               string            `json:"data"`
-	Workspace          string            `json:"workspace"`
-	PoolWorkspaces     []string          `json:"pool_workspaces"`
-	ProvisioningFile   string            `json:"provisioning_file"`
-	PolicyFile         string            `json:"policy_file"`
-	Images             map[string]image  `json:"images"`
-	Ports              map[string]int    `json:"ports"`
+	Schema                    string            `json:"schema"`
+	Home                      string            `json:"home"`
+	CodexHome                 string            `json:"codex_home"`
+	ObserverCodexHome         string            `json:"observer_codex_home"`
+	AccountEnvironment        map[string]string `json:"account_environment"`
+	Data                      string            `json:"data"`
+	Workspace                 string            `json:"workspace"`
+	PoolWorkspaces            []string          `json:"pool_workspaces"`
+	ProvisioningFile          string            `json:"provisioning_file"`
+	PreviousGulSourceCommit   string            `json:"previous_gul_source_commit"`
+	PolicyFile                string            `json:"policy_file"`
+	QualifiedProfileServerKey string            `json:"qualified_profile_server_key"`
+	Images                    map[string]image  `json:"images"`
+	Ports                     map[string]int    `json:"ports"`
 }
 type runner struct {
+	developmentCandidate           string
+	collaborationConsent           bool
 	input                          request
 	command                        *exec.Cmd
 	done                           chan error
 	http                           *http.Client
 	origin, cookie, csrf, password string
+	browserCookie                  *http.Cookie
 	sessions                       []string
 	lastTurn                       map[string]string
 	closes                         map[string]*closeProgress
@@ -93,14 +100,20 @@ func verifyApprovedRequest(body []byte, expected string) error {
 	}
 	return nil
 }
-func (r *runner) start() error {
+func (r *runner) start() error { return r.startWithAttachment(host.Attach) }
+
+func (r *runner) startWithAttachment(attach func(context.Context, string) (host.Attachment, error)) error {
 	args := []string{"serve", "--data-directory", r.input.Data, "--port", fmt.Sprint(r.input.Ports["gul"]), "--workspace-root", r.input.Workspace}
 	for _, ws := range r.input.PoolWorkspaces {
 		if strings.TrimSpace(ws) != "" && ws != r.input.Workspace {
 			args = append(args, "--workspace-root", ws)
 		}
 	}
-	args = append(args, "--dolgorae-executable", r.input.Images["h3"].Path, "--development-provider-candidate", "dolgorae-epic021-h3", "--provider-home", r.input.Home, "--policy", "gul-native-gate-b")
+	candidate := gateway.FixedH3Candidate
+	if r.developmentCandidate != "" {
+		candidate = r.developmentCandidate
+	}
+	args = append(args, "--dolgorae-executable", r.input.Images["h3"].Path, "--development-provider-candidate", candidate, "--provider-home", r.input.Home, "--policy", "gul-native-gate-b")
 	r.command = exec.Command(r.input.Images["gul"].Path, args...)
 	r.command.Env = gulEnvironment(os.Environ())
 	r.command.Dir = r.input.Workspace
@@ -119,7 +132,7 @@ func (r *runner) start() error {
 	go func() { r.done <- r.command.Wait(); log.Close() }()
 	deadline := time.Now().Add(120 * time.Second)
 	for {
-		attachment, e := host.Attach(context.Background(), r.input.Data)
+		attachment, e := attach(context.Background(), r.input.Data)
 		if e == nil {
 			cert, e := x509.ParseCertificate(attachment.CertificateDER)
 			if e != nil {
@@ -148,6 +161,11 @@ func (r *runner) start() error {
 				return e
 			}
 			r.cookie = strings.Split(login.Header().Get("Set-Cookie"), ";")[0]
+			for _, cookie := range (&http.Response{Header: login.Header()}).Cookies() {
+				if cookie.Name == "__Host-gul-session" {
+					r.browserCookie = cookie
+				}
+			}
 			r.csrf = login.Msg.Session.CsrfToken
 			return nil
 		}
@@ -249,7 +267,10 @@ func (r *runner) readyWorkspace() string {
 	}
 }
 func (r *runner) create(workspace, name, prompt string) *v2.CreateSessionResponse {
-	response, e := r.mutationSessionClient().CreateSession(context.Background(), auth(r, &v2.CreateSessionRequest{WorkspaceId: workspace, Name: name, Mode: v2.SessionMode_SESSION_MODE_CAN_EDIT, InitialPrompt: prompt, ClientAttemptId: "native-create-" + name}, true))
+	return r.createMode(workspace, name, prompt, v2.SessionMode_SESSION_MODE_CAN_EDIT)
+}
+func (r *runner) createMode(workspace, name, prompt string, mode v2.SessionMode) *v2.CreateSessionResponse {
+	response, e := r.mutationSessionClient().CreateSession(context.Background(), auth(r, &v2.CreateSessionRequest{WorkspaceId: workspace, Name: name, Mode: mode, InitialPrompt: prompt, ClientAttemptId: "native-create-" + name}, true))
 	must(e)
 	r.record("create-"+name, response.Msg)
 	recovered := response.Msg.Creation != nil && response.Msg.Creation.Status == v2.AttemptStatus_ATTEMPT_STATUS_UNKNOWN
@@ -385,6 +406,9 @@ func (r *runner) close(id, key string) error {
 	}
 	if progress.ObservedClosed {
 		return nil
+	}
+	if progress.RecoveryObservationOnly {
+		return r.settleClose(id, progress)
 	}
 	if !progress.Dispatched {
 		if err := r.waitCloseEligible(id); err != nil {
@@ -609,6 +633,18 @@ func main() {
 	body, e := os.ReadFile(path)
 	must(e)
 	must(verifyApprovedRequest(body, os.Getenv("GUL_NATIVE_APPROVED_REQUEST_SHA256")))
+	if len(os.Args) > 1 && os.Args[1] == "-group-fixture" {
+		runGroupMain(body, approval)
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "-browser-fixture" {
+		runBrowserMain(body, approval)
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "-functional" {
+		runFunctionalMain(body, approval)
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "-legacy-mixed" {
 		runLegacyMixedMain(body, approval)
 		return

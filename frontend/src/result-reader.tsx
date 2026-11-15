@@ -5,17 +5,26 @@ import {ReadMarkdown} from "./read-markdown";
 
 const maximumResultBytes = 64n * 1024n * 1024n;
 type ContentMetadata = Pick<ResultContent, "selector" | "mediaType" | "byteLength" | "sha256" | "availability">;
+type PublicationPage = Pick<SpecialistResult, "publicationPageCursor" | "publicationPageLimit">;
 export async function verifyResultBytes(data: Uint8Array, length: bigint, hash: string) {
   if (length > maximumResultBytes || BigInt(data.length) !== length || !/^[a-f0-9]{64}$/.test(hash)) throw new Error("invalid result length");
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array(data)));
   if (Array.from(digest, byte => byte.toString(16).padStart(2,"0")).join("") !== hash) throw new Error("invalid result hash");
 }
-export async function readResultBytes(clients: ReadClients, sessionId: string, kind: string, sourceId: string, resultId: string, content: ContentMetadata): Promise<Uint8Array> {
+export async function readResultBytes(clients: ReadClients, sessionId: string, kind: string, sourceId: string, resultId: string, content: ContentMetadata, publication?: PublicationPage): Promise<Uint8Array> {
   if (content.availability !== "available" || content.byteLength > maximumResultBytes || !/^[a-f0-9]{64}$/.test(content.sha256)) throw new Error("result unavailable");
+  if (kind === "publication") {
+    if (!publication || publication.publicationPageLimit < 1 || publication.publicationPageLimit > 100 ||
+        publication.publicationPageCursor.length > 4096 || !sourceId || sourceId !== resultId || content.selector !== "final") throw new Error("invalid publication reference");
+  } else if (publication) throw new Error("unexpected publication page");
   const data = new Uint8Array(Number(content.byteLength));
+  if (kind === "publication" && content.byteLength === 0n) {
+    const part = await clients.conversation.readResultChunk({sessionId,kind,sourceId,resultId,selector:content.selector,offset:0n,length:1,expectedByteLength:0n,expectedSha256:content.sha256,...publication});
+    if (part.offset !== 0n || part.totalByteLength !== 0n || part.sha256 !== content.sha256 || part.data.length !== 0 || !part.eof) throw new Error("invalid empty publication");
+  }
   for (let offset = 0n; offset < content.byteLength;) {
     const length = Number(content.byteLength-offset > 262144n ? 262144n : content.byteLength-offset);
-    const part = await clients.conversation.readResultChunk({sessionId,kind,sourceId,resultId,selector:content.selector,offset,length,expectedByteLength:content.byteLength,expectedSha256:content.sha256});
+    const part = await clients.conversation.readResultChunk({sessionId,kind,sourceId,resultId,selector:content.selector,offset,length,expectedByteLength:content.byteLength,expectedSha256:content.sha256,...publication});
     if (part.offset !== offset || part.totalByteLength !== content.byteLength || part.sha256 !== content.sha256 ||
         part.data.length === 0 || part.data.length > length || part.eof !== (offset+BigInt(part.data.length) === content.byteLength)) throw new Error("invalid result chunk");
     data.set(part.data,Number(offset)); offset += BigInt(part.data.length);
@@ -45,7 +54,7 @@ function JsonDetails({label,text}: {label: string; text: string}) {
   try { pretty = JSON.stringify(JSON.parse(text),(key,value: unknown) => key === "state" || key === "terminal_outcome" ? resultOutcomeCopy(value) : value,2); } catch { /* Display only provider-checked metadata as escaped text. */ }
   return <details><summary>{label}</summary><pre className="read-original">{pretty}</pre></details>;
 }
-function ContentView({clients,sessionId,kind,sourceId,resultId,content}: {clients:ReadClients;sessionId:string;kind:string;sourceId:string;resultId:string;content:ContentMetadata}) {
+function ContentView({clients,sessionId,kind,sourceId,resultId,content,publication}: {clients:ReadClients;sessionId:string;kind:string;sourceId:string;resultId:string;content:ContentMetadata;publication?:PublicationPage}) {
   const [state,setState] = useState<"idle"|"busy"|"verified"|"error">("idle");
   const [text,setText] = useState<string>();
   const [image,setImage] = useState<string>();
@@ -56,7 +65,7 @@ function ContentView({clients,sessionId,kind,sourceId,resultId,content}: {client
     if (state === "busy") return;
     setState("busy");
     try {
-      const data = await readResultBytes(clients,sessionId,kind,sourceId,resultId,content);
+      const data = await readResultBytes(clients,sessionId,kind,sourceId,resultId,content,publication);
       if (!alive.current) return;
       const media = content.mediaType.split(";")[0]!.trim().toLowerCase();
       if (["text/plain","text/markdown","text/x-diff","text/x-patch","application/json"].includes(media)) {
@@ -79,6 +88,15 @@ function ContentView({clients,sessionId,kind,sourceId,resultId,content}: {client
     {image && <img className="read-result-image" src={image} alt="검증된 결과 이미지"/>}
   </section>;
 }
+export function PublishedResultView({item,clients,sessionId}: {item:SpecialistResult;clients:ReadClients;sessionId:string}) {
+  return <article className="read-result">
+    <h3>게시된 결과 {item.resultId}</h3>
+    <p>{item.role || "Specialist"} · 게시 순서 {String(item.publicationOrder)}</p>
+    <details><summary>게시 출처</summary><p>Task: {item.taskId}</p><p>Specialist: {item.workerRef}</p></details>
+    <ContentView key={item.resultId+item.sha256} clients={clients} sessionId={sessionId} kind="publication" sourceId={item.resultId} resultId={item.resultId}
+      publication={item} content={{selector:"final",mediaType:"text/plain; charset=utf-8",byteLength:item.byteLength,sha256:item.sha256,availability:"available"}}/>
+  </article>;
+}
 function ResultView({document,clients,sessionId,kind,sourceId}: {document:ResultDocument;clients:ReadClients;sessionId:string;kind:string;sourceId:string}) {
   return <article className="read-result">
     <h3>결과 {document.resultId || document.taskId}</h3>
@@ -99,7 +117,7 @@ export function ResultReader({clients,sessionId}: {clients:ReadClients;sessionId
   const [cursor,setCursor]=useState("");
   const [availability,setAvailability]=useState("");
   const [busy,setBusy]=useState(false);const [error,setError]=useState("");
-  const [selected,setSelected]=useState<ResultDocument>();
+  const [selectedPublication,setSelectedPublication]=useState<SpecialistResult>();
   const [groupID,setGroupID]=useState("");const [group,setGroup]=useState<ResultGroupDocument>();
   const [groupResults,setGroupResults]=useState<ResultDocument[]>([]);const [coverage,setCoverage]=useState<Record<string,unknown>[]>([]);
   const [mergedID,setMergedID]=useState("");const [merged,setMerged]=useState<{json:string;hash:string;length:bigint;media:string;checked:boolean;id:string}>();
@@ -127,9 +145,6 @@ export function ResultReader({clients,sessionId}: {clients:ReadClients;sessionId
       setItems([...prior,...page.items]);setCursor(page.nextPageCursor);setAvailability(page.availability);
     });
   }
-  async function open(item:SpecialistResult) {
-    await operation(async token=>{const document=await clients.conversation.getResult({sessionId,taskId:item.taskId});if(document.resultId&&document.resultId!==item.resultId)throw Error("result changed");if(token===generation.current)setSelected(document);});
-  }
   async function openGroup(append=false) {
     await operation(async token=>{
       const next=await clients.conversation.getResultGroup({sessionId,groupId:append?group!.groupId:groupID.trim(),pageCursor:append?group!.nextPageCursor:"",limit:20});
@@ -155,9 +170,9 @@ export function ResultReader({clients,sessionId}: {clients:ReadClients;sessionId
     <button type="button" disabled={busy} onClick={()=>void list(false)}>목록 새로 읽기</button>
     {availability&&<p role="status">{availabilityCopy(availability)}</p>}
     {availability==="available"&&!items.length&&<p>게시된 개별 결과가 없습니다.</p>}
-    <ul>{items.map(item=><li key={item.resultId}><button type="button" disabled={busy} onClick={()=>void open(item)}>{item.role||"Specialist"} · 결과 {String(item.publicationOrder)}</button><small>{String(item.byteLength)} bytes · {item.sha256}</small></li>)}</ul>
+    <ul>{items.map(item=><li key={item.resultId}><button type="button" disabled={busy} onClick={()=>setSelectedPublication(item)}>{item.role||"Specialist"} · 결과 {String(item.publicationOrder)}</button><small>{String(item.byteLength)} bytes · {item.sha256}</small></li>)}</ul>
     {cursor&&<button type="button" disabled={busy} onClick={()=>void list(true)}>개별 결과 더 읽기</button>}
-    {selected&&<ResultView key={selected.resultId||selected.taskId} document={selected} clients={clients} sessionId={sessionId} kind="individual" sourceId={selected.taskId}/>}
+    {selectedPublication&&<PublishedResultView key={selectedPublication.resultId} item={selectedPublication} clients={clients} sessionId={sessionId}/>}
     <details><summary>기존 그룹·병합 결과 열기</summary>
       <p>현재 공개 목록은 그룹·병합 ID를 자동으로 찾지 않습니다. Primary가 제공한 기존 참조를 사용해 주세요. Gul은 병합이나 합성을 실행하지 않습니다.</p>
       <label>기존 그룹 ID<input autoCapitalize="off" autoCorrect="off" spellCheck={false} value={groupID} maxLength={256} onChange={e=>setGroupID(e.target.value)}/></label><button type="button" disabled={busy||!groupID.trim()} onClick={()=>void openGroup()}>그룹 읽기</button>

@@ -133,6 +133,9 @@ func callV2[T, R any](ctx context.Context, c *client, method string, request *T,
 	if err := bounded.Err(); err != nil {
 		return nil, err
 	}
+	if err := provider.CheckResultReadInstance(ctx, c.server); err != nil {
+		return nil, err
+	}
 	perform := func(ctx context.Context) (proto.Message, error) {
 		copy, err := requestCopyV2(c, request, 2)
 		if err != nil {
@@ -276,7 +279,7 @@ func negotiateV2(ctx context.Context, c *client) (*publicv2.GetCapabilitiesRespo
 		}
 	}
 	if err = sanitizeResponse(response.Msg.ProtoReflect()); err == nil {
-		err = provider.ValidateCapabilitiesV2(response.Msg, provider.RequiredT8MethodsV2()...)
+		err = provider.ValidateCapabilitiesV2(response.Msg, provider.RequiredT2MethodsV2()...)
 	}
 	if err != nil {
 		return nil, errors.Join(provider.ErrIncompatible, err)
@@ -291,18 +294,26 @@ func (p v2Port) GetCapabilities(ctx context.Context, request *publicv2.GetCapabi
 	}
 	caps, err := callV2(ctx, c, "RuntimeService.GetCapabilities", request, false, 5*time.Second, c.runtimeV2.GetCapabilities)
 	if err == nil {
-		err = provider.ValidateCapabilitiesV2(caps, provider.RequiredT8MethodsV2()...)
+		err = provider.ValidateCapabilitiesV2(caps, provider.RequiredT2MethodsV2()...)
 		if err == nil && c.productionV2 {
 			err = productionAdmissionV2(caps, contract.QualifiedRelease())
 		}
 	}
 	if err != nil {
-		if !callerCanceledRead(ctx, err) {
-			p.g.capabilitiesFailed(err)
+		if !callerCanceledRead(ctx, err) && !errors.Is(err, provider.ErrResultReadReplaced) {
+			if provider.ResultReadInstance(ctx) != "" {
+				p.g.capabilitiesFailedIfCurrent(c, err)
+			} else {
+				p.g.capabilitiesFailed(err)
+			}
 		}
 		return nil, err
 	}
 	p.g.mu.Lock()
+	if provider.ResultReadInstance(ctx) != "" && p.g.channel != c {
+		p.g.mu.Unlock()
+		return nil, provider.ErrResultReadReplaced
+	}
 	p.g.status.ChannelReady = true
 	p.g.status.Health = "ready"
 	p.g.mu.Unlock()
@@ -349,7 +360,11 @@ func (p v2Port) StartRun(ctx context.Context, request *publicv2.StartRunRequest)
 	if err != nil {
 		return nil, err
 	}
-	return callV2(ctx, c, "RunService.StartRun", request, true, 30*time.Second, c.runV2.StartRun)
+	response, err := callV2(ctx, c, "RunService.StartRun", request, true, 30*time.Second, c.runV2.StartRun)
+	if err == nil {
+		p.g.nativeGroupCapture(c, request, response)
+	}
+	return response, err
 }
 
 func (p v2Port) ListRuns(ctx context.Context, request *publicv2.ListRunsRequest) (*publicv2.ListRunsResponse, error) {

@@ -613,7 +613,30 @@ def preflight_m2(request):
     return packet
 
 
+def preflight_functional(request):
+    return gate_b_live.preflight(request, functional=True)
+
+
+def functional_main():
+    path = os.environ.get("GUL_FUNCTIONAL_LIVE_REQUEST")
+    if not path:
+        raise ValueError("GUL_FUNCTIONAL_LIVE_REQUEST must name a private closed functional request")
+    request = gate_b_live.checked_json(gate_b_live.private(path, False))
+    packet = preflight_functional(request)
+    print(json.dumps(packet, sort_keys=True), flush=True)
+    if os.environ.get("GUL_LIVE_EXECUTE") != "1":
+        return
+    if os.environ.get("GUL_LIVE_APPROVAL_SHA256") != packet["approval_sha256"]:
+        raise ValueError("operation-time approval must bind this exact functional effect packet")
+    from m2_loopback import run_functional_native
+    run_functional_native(request, packet)
+
+
 def main():
+    if "--functional" in sys.argv[1:]:
+        if sys.argv[1:] != ["--functional"]:
+            raise ValueError("functional mode accepts only --functional")
+        return functional_main()
     path = os.environ.get("GUL_M2_LIVE_REQUEST")
     if not path:
         raise ValueError("GUL_M2_LIVE_REQUEST must name a private closed M2 request; default mode is read-only preflight")

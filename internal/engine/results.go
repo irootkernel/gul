@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	pb "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v2"
@@ -12,33 +14,76 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-func (e *Engine) resultBound(ctx context.Context, subject, id string) (provider.Bound, provider.ResultsV2Port, error) {
+var ErrResultUnavailable = errors.New("selected result source unavailable")
+
+func admitResultRead(ctx context.Context, p provider.ResultsV2Port, methods ...string) (context.Context, error) {
+	caps, err := p.GetCapabilities(ctx, &pb.GetCapabilitiesRequest{MinimumProtocolVersion: 2, MaximumProtocolVersion: 2})
+	if err != nil {
+		return ctx, err
+	}
+	if err := provider.CheckResultReadInstance(ctx, caps.GetContext().GetServerInstanceId()); err != nil {
+		return ctx, err
+	}
+	if err := provider.ValidateCapabilitiesV2(caps, provider.RequiredT2MethodsV2()...); err != nil {
+		return ctx, err
+	}
+	for _, method := range methods {
+		if !slices.Contains(caps.SupportedMethods, method) {
+			return ctx, ErrResultUnavailable
+		}
+	}
+	return provider.ResultReadContext(ctx, caps.Context.ServerInstanceId), nil
+}
+
+func (e *Engine) resultBound(ctx context.Context, subject, id string, methods ...string) (context.Context, provider.Bound, provider.ResultsV2Port, error) {
 	b, port, _, err := e.operatorBound(ctx, subject, id, true)
 	if err != nil {
-		return provider.Bound{}, nil, err
+		return ctx, provider.Bound{}, nil, err
 	}
 	p, ok := port.(provider.ResultsV2Port)
 	if !ok {
-		return provider.Bound{}, nil, errNotReady
+		return ctx, provider.Bound{}, nil, errNotReady
+	}
+	ctx, err = admitResultRead(ctx, p, methods...)
+	if err != nil {
+		return ctx, provider.Bound{}, nil, err
 	}
 	if err := verifyOperator(ctx, p, b); err != nil {
-		return provider.Bound{}, nil, err
+		return ctx, provider.Bound{}, nil, err
 	}
-	return b, p, nil
+	return ctx, b, p, nil
 }
 
-func (e *Engine) ListResults(ctx context.Context, subject, id, cursor string, limit uint32) (*pb.ListOrchestratedSessionResultsResponse, string, error) {
-	b, p, err := e.resultBound(ctx, subject, id)
+func (e *Engine) ListResults(ctx context.Context, subject, id, cursor string, limit uint32) (page *pb.ListOrchestratedSessionResultsResponse, availability string, err error) {
+	method := "OrchestrationService.ListOrchestratedSessionResults"
+	ctx, b, p, err := e.resultBound(ctx, subject, id, method)
 	if err != nil {
 		return nil, "", err
 	}
+	defer func() {
+		if err == nil {
+			_, err = admitResultRead(ctx, p, method)
+			if err != nil {
+				page, availability = nil, ""
+			}
+		}
+	}()
 	return provider.ListResultsV2(ctx, p, b, cursor, limit)
 }
-func (e *Engine) Result(ctx context.Context, subject, id, task string) (*pb.CompleteResult, string, error) {
-	b, p, err := e.resultBound(ctx, subject, id)
+func (e *Engine) Result(ctx context.Context, subject, id, task string) (result *pb.CompleteResult, availability string, err error) {
+	method := "BrokerService.CollectSpecialistTask"
+	ctx, b, p, err := e.resultBound(ctx, subject, id, method)
 	if err != nil {
 		return nil, "", err
 	}
+	defer func() {
+		if err == nil {
+			_, err = admitResultRead(ctx, p, method)
+			if err != nil {
+				result, availability = nil, ""
+			}
+		}
+	}()
 	return provider.CollectResultV2(ctx, p, b, task)
 }
 func resultGroup(ctx context.Context, p provider.ResultsV2Port, b provider.Bound, group, cursor string, limit uint32) (*pb.CollectGroupResponse, string, error) {
@@ -75,11 +120,20 @@ func resultGroup(ctx context.Context, p provider.ResultsV2Port, b provider.Bound
 	}
 	return v, availability, nil
 }
-func (e *Engine) ResultGroup(ctx context.Context, subject, id, group, cursor string, limit uint32) (*pb.CollectGroupResponse, string, error) {
-	b, p, err := e.resultBound(ctx, subject, id)
+func (e *Engine) ResultGroup(ctx context.Context, subject, id, group, cursor string, limit uint32) (page *pb.CollectGroupResponse, availability string, err error) {
+	method := "GroupService.CollectGroup"
+	ctx, b, p, err := e.resultBound(ctx, subject, id, method)
 	if err != nil {
 		return nil, "", err
 	}
+	defer func() {
+		if err == nil {
+			_, err = admitResultRead(ctx, p, method)
+			if err != nil {
+				page, availability = nil, ""
+			}
+		}
+	}()
 	return resultGroup(ctx, p, b, group, cursor, limit)
 }
 func mergedReference(ctx context.Context, p provider.ResultsV2Port, b provider.Bound, artifactID string) (*pb.ContentRef, error) {
@@ -101,16 +155,27 @@ func mergedReference(ctx context.Context, p provider.ResultsV2Port, b provider.B
 	}
 	return c, nil
 }
-func (e *Engine) MergedResult(ctx context.Context, subject, id, artifactID string) (*pb.ContentRef, []byte, error) {
-	b, p, err := e.resultBound(ctx, subject, id)
+func (e *Engine) MergedResult(ctx context.Context, subject, id, artifactID string) (ref *pb.ContentRef, data []byte, err error) {
+	ctx, b, p, err := e.resultBound(ctx, subject, id)
 	if err != nil {
 		return nil, nil, err
 	}
-	ref, err := mergedReference(ctx, p, b, artifactID)
+	defer func() {
+		if err == nil {
+			_, err = admitResultRead(ctx, p)
+			if err != nil {
+				ref, data = nil, nil
+			}
+		}
+	}()
+	ref, err = mergedReference(ctx, p, b, artifactID)
 	if err != nil {
 		return nil, nil, err
 	}
-	data, err := e.cachedResultContent(ctx, p, b, subject, id, ref)
+	if _, err = admitResultRead(ctx, p); err != nil {
+		return nil, nil, err
+	}
+	data, err = e.cachedResultContent(ctx, p, b, subject, id, ref)
 	return ref, data, err
 }
 
@@ -134,6 +199,10 @@ func (e *Engine) cachedResultContent(ctx context.Context, p provider.ResultsV2Po
 	cache.mu.Lock()
 	for _, entry := range cache.entries {
 		if entry.key == cacheKey {
+			if uint64(len(entry.data)) != ref.Content.ByteLength {
+				cache.mu.Unlock()
+				return nil, provider.ErrInvalid
+			}
 			data := bytes.Clone(entry.data)
 			cache.mu.Unlock()
 			return data, nil
@@ -158,6 +227,10 @@ func (e *Engine) cachedResultContent(ctx context.Context, p provider.ResultsV2Po
 	// Concurrent identical reads must not create duplicate cache entries.
 	for _, entry := range cache.entries {
 		if entry.key == cacheKey {
+			if uint64(len(entry.data)) != ref.Content.ByteLength {
+				clear(data)
+				return nil, provider.ErrInvalid
+			}
 			return data, nil
 		}
 	}
@@ -166,11 +239,68 @@ func (e *Engine) cachedResultContent(ctx context.Context, p provider.ResultsV2Po
 	return data, nil
 }
 
-func (e *Engine) ResultBytes(ctx context.Context, subject, id, kind, source, resultID, selector string) ([]byte, error) {
-	b, p, err := e.resultBound(ctx, subject, id)
+// PublishedResultBytes re-resolves the listed Root-owned artifact before a cache hit.
+func (e *Engine) PublishedResultBytes(ctx context.Context, subject, id, resultID, cursor string, limit uint32) (data []byte, err error) {
+	const method = "OrchestrationService.ListOrchestratedSessionResults"
+	ctx, b, p, err := e.resultBound(ctx, subject, id, method)
 	if err != nil {
 		return nil, err
 	}
+	defer func() {
+		if err == nil {
+			_, err = admitResultRead(ctx, p, method)
+			if err != nil {
+				clear(data)
+				data = nil
+			}
+		}
+	}()
+	ref, _, err := provider.PublishedResultContentV2(ctx, p, b, resultID, cursor, limit)
+	if err != nil {
+		return nil, err
+	}
+	if ref == nil {
+		return nil, ErrNotFound
+	}
+	// Listing can yield while the binding or Controller is revoked/replaced.
+	// Re-resolve both authority and the current channel before using cached bytes.
+	currentContext, currentBound, currentPort, err := e.resultBound(ctx, subject, id, method)
+	if err != nil {
+		return nil, err
+	}
+	run, carrier := operatorRefs(b)
+	currentRun, currentCarrier := operatorRefs(currentBound)
+	if !proto.Equal(run, currentRun) || !proto.Equal(carrier, currentCarrier) ||
+		b.PrincipalRef != currentBound.PrincipalRef || b.Binding.ProviderSessionID != currentBound.Binding.ProviderSessionID {
+		return nil, ErrConflict
+	}
+	ctx, b, p = currentContext, currentBound, currentPort
+	return e.cachedResultContent(ctx, p, b, subject, id, ref)
+}
+
+func (e *Engine) ResultBytes(ctx context.Context, subject, id, kind, source, resultID, selector string) (data []byte, err error) {
+	var methods []string
+	switch kind {
+	case "individual":
+		methods = []string{"BrokerService.CollectSpecialistTask"}
+	case "group":
+		methods = []string{"GroupService.CollectGroup"}
+	case "merged":
+	default:
+		return nil, ErrInvalid
+	}
+	ctx, b, p, err := e.resultBound(ctx, subject, id, methods...)
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if err == nil {
+			_, err = admitResultRead(ctx, p, methods...)
+			if err != nil {
+				data = nil
+			}
+		}
+	}()
 	var ref *pb.ContentRef
 	switch kind {
 	case "individual":
@@ -231,6 +361,9 @@ func (e *Engine) ResultBytes(ctx context.Context, subject, id, kind, source, res
 	}
 	if ref == nil {
 		return nil, ErrNotFound
+	}
+	if _, err = admitResultRead(ctx, p, methods...); err != nil {
+		return nil, err
 	}
 	return e.cachedResultContent(ctx, p, b, subject, id, ref)
 }

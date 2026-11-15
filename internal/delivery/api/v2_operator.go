@@ -181,6 +181,10 @@ func operatorCardWithAttempts(subject, session string, card provider.CardDetail,
 // Only an explicitly identified pre-dispatch input rejection is safe to correct
 // and submit again. A repository ErrInvalid may describe an already sent attempt.
 func operatorWriteError(err error) error {
+	var failure *provider.ReadFailure
+	if errors.As(err, &failure) {
+		return readError(err)
+	}
 	if errors.Is(err, engine.ErrInvalid) && !errors.Is(err, engine.ErrInteractionInputRejected) {
 		return readError(errors.New("interaction outcome unavailable"))
 	}

@@ -10,6 +10,50 @@ import (
 	v2 "github.com/rootkernel/gul/api/generated/go/gul/v2"
 )
 
+func closeReadCanObserve(err error) bool {
+	switch connect.CodeOf(err) {
+	case connect.CodeUnavailable, connect.CodeDeadlineExceeded, connect.CodeFailedPrecondition, connect.CodeResourceExhausted:
+		return true
+	default:
+		return false
+	}
+}
+
+func closeRecoveryCanObserve(err error) (v2.ErrorCode, bool) {
+	var failure *connect.Error
+	if !errors.As(err, &failure) {
+		return v2.ErrorCode_ERROR_CODE_UNSPECIFIED, false
+	}
+	code := failure.Code()
+	if code != connect.CodeUnavailable && code != connect.CodeDeadlineExceeded && code != connect.CodeResourceExhausted && code != connect.CodeFailedPrecondition {
+		return v2.ErrorCode_ERROR_CODE_UNSPECIFIED, false
+	}
+	var domain *v2.DomainError
+	for _, detail := range failure.Details() {
+		value, err := detail.Value()
+		if err != nil || domain != nil {
+			return v2.ErrorCode_ERROR_CODE_UNSPECIFIED, false
+		}
+		var ok bool
+		domain, ok = value.(*v2.DomainError)
+		if !ok {
+			return v2.ErrorCode_ERROR_CODE_UNSPECIFIED, false
+		}
+	}
+	if code == connect.CodeFailedPrecondition {
+		if domain == nil {
+			return v2.ErrorCode_ERROR_CODE_UNSPECIFIED, false
+		}
+		allowed := domain.Code == v2.ErrorCode_ERROR_CODE_PROVIDER_BLOCKED && domain.Action == v2.ActionClass_ACTION_CLASS_OPERATOR_REPAIR ||
+			domain.Code == v2.ErrorCode_ERROR_CODE_RUN_STATE_CONFLICT && domain.Action == v2.ActionClass_ACTION_CLASS_REFRESH_SNAPSHOT
+		return domain.Code, allowed
+	}
+	if domain != nil {
+		return domain.Code, (domain.Code == v2.ErrorCode_ERROR_CODE_SOURCE_UNAVAILABLE || domain.Code == v2.ErrorCode_ERROR_CODE_TRANSPORT_UNAVAILABLE) && domain.Action == v2.ActionClass_ACTION_CLASS_REFRESH_SNAPSHOT
+	}
+	return v2.ErrorCode_ERROR_CODE_UNSPECIFIED, true
+}
+
 func (r *runner) settleClose(id string, progress *closeProgress) error {
 	if progress.ObservationDeadline.IsZero() {
 		progress.ObservationDeadline = time.Now().Add(120 * time.Second)
@@ -26,6 +70,9 @@ func (r *runner) settleClose(id string, progress *closeProgress) error {
 			r.record("authoritative-closed", state.Msg)
 			progress.ObservedClosed = true
 			return nil
+		}
+		if err != nil && !closeReadCanObserve(err) {
+			return err
 		}
 
 		observed, err := r.operatorClient().GetOperatorState(ctx, auth(r, &v2.GetOperatorStateRequest{SessionId: id}, false))
@@ -51,7 +98,10 @@ func (r *runner) settleClose(id string, progress *closeProgress) error {
 		r.record("retained-close-recovery-context", view)
 		action := view.Action
 		permitted := action == v2.OperatorAction_OPERATOR_ACTION_RECOVER && view.CanRecover || action == v2.OperatorAction_OPERATOR_ACTION_RECONCILE && view.CanReconcile
-		if permitted {
+		if permitted && progress.RecoveryObservationOnly {
+			noActionRounds = 0
+			pollDelay = time.Second
+		} else if permitted {
 			noActionRounds = 0
 			if progress.RecoveryCalls[action] >= 2 {
 				return errors.New("named Close recovery remains unknown; no new attempt")
@@ -65,7 +115,23 @@ func (r *runner) settleClose(id string, progress *closeProgress) error {
 				response, err = r.operatorClient().ReconcileRun(ctx, auth(r, &v2.ReconcileRunRequest{SessionId: id, ClientRequestId: key, Confirmed: true, InterruptConsent: true}, true))
 			}
 			if err != nil {
-				return err
+				domain, observe := closeRecoveryCanObserve(err)
+				if !observe {
+					return err
+				}
+				progress.RecoveryObservationOnly = true
+				must(json.NewEncoder(r.evidence).Encode(map[string]any{
+					"kind": "close-named-recovery-failure", "session_id": id,
+					"close_key": progress.Key, "recovery_key": key, "action": action.String(),
+					"transport_code": connect.CodeOf(err).String(), "domain_code": domain.String(),
+					"observation_only": true,
+				}))
+				select {
+				case <-ctx.Done():
+					return errors.New("original Close remained unsettled after named recovery failure")
+				case <-time.After(time.Second):
+					continue
+				}
 			}
 			r.record("retained-close-"+action.String(), response.Msg)
 			progress.Status = response.Msg.Status

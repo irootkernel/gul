@@ -210,6 +210,7 @@ def convert_capture_snapshot_to_provisioning_entry(
     expected_home: str | None = None,
     expected_codex_home: str | None = None,
     requested_access: str = "CREATION_MODE_WRITABLE",
+    policy_capture: dict | None = None,
 ) -> dict:
     """Converts one `capture-qualified` JSON output into an exact `gul.v2.provisioning-inputs/v1` entry."""
     if not isinstance(snapshot, dict) or snapshot.get("schema") != CAPTURE_SNAPSHOT_SCHEMA:
@@ -319,17 +320,25 @@ def convert_capture_snapshot_to_provisioning_entry(
         }
     )
 
+    selection = {
+        "profile_name": live.PROFILE,
+        "role_name": "general",
+        "configuration": proto_cfg,
+        "agent_configuration_digest": cfg_digest,
+    }
+    if policy_capture is not None:
+        if (policy_capture.get("policy", {}).get("policy_name") != live.PROFILE
+                or not is_hex64(policy_capture.get("snapshot_sha256"))):
+            raise ValueError("actual named native Policy capture and snapshot digest required")
+        selection.update(policy_name=live.PROFILE,
+                         policy_snapshot_digest="sha256:" + policy_capture["snapshot_sha256"])
+
     return {
         "workspace": {
             "absolute_path": abs_path,
             "expected_workspace_id": ws_id,
         },
-        "selection": {
-            "profile_name": live.PROFILE,
-            "role_name": "general",
-            "configuration": proto_cfg,
-            "agent_configuration_digest": cfg_digest,
-        },
+        "selection": selection,
         "instructions": instructions,
     }
 

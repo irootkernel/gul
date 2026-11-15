@@ -22,46 +22,49 @@ type OperatorView struct {
 
 func (p *V2Adapter) OperatorView(ctx context.Context, b Bound) (OperatorView, error) {
 	var out OperatorView
+	fail := func(stage ReadStage, cause error) (OperatorView, error) {
+		return out, ReadFailed(stage, b.Binding.RunID, cause)
+	}
 	caps, err := p.Port.GetCapabilities(ctx, &pb.GetCapabilitiesRequest{MinimumProtocolVersion: 2, MaximumProtocolVersion: 2})
 	if err != nil {
-		return out, err
+		return fail(ReadCapabilities, err)
 	}
 	if err = ValidateCapabilitiesV2(caps, RequiredT2MethodsV2()...); err != nil {
-		return out, err
+		return fail(ReadCapabilities, err)
 	}
 	out.Capabilities = caps
 	run, err := p.Port.GetRun(ctx, &pb.GetRunRequest{Run: refV2(b)})
 	if err != nil {
-		return out, err
+		return fail(ReadRun, err)
 	}
 	if run == nil || !known(run.ProtoReflect()) {
-		return out, ErrInvalid
+		return fail(ReadRun, ErrInvalid)
 	}
 	out.Run = run.Run
 	out.Snapshot, err = ProjectionFromRunV2(out.Run, b)
 	if err != nil {
-		return out, err
+		return fail(ReadRun, err)
 	}
 	verify, err := p.Port.VerifyController(ctx, &pb.VerifyControllerRequest{Run: refV2(b), Controller: carrierV2(b)})
 	if err != nil {
-		return out, err
+		return fail(ReadVerifyController, err)
 	}
 	if verify == nil || !known(verify.ProtoReflect()) || verify.RunId != b.Binding.RunID || verify.Controller == nil ||
 		verify.Controller.ControllerId != b.Carrier.ControllerID || verify.Controller.Generation != b.Carrier.Generation ||
 		verify.Controller.InstanceId == "" || verify.Controller.InstanceId != out.Run.GetController().GetInstanceId() || verify.Controller.Kind != pb.ControllerKind_CONTROLLER_KIND_INTERACTIVE_CLIENT || verify.Controller.GetSubjectId() != b.Binding.SubjectID ||
 		verify.VerifiedAt == nil || verify.VerifiedAt.CheckValid() != nil {
-		return out, ErrInvalid
+		return fail(ReadVerifyController, ErrInvalid)
 	}
 	principal, err := PrincipalRef(verify.Controller.ControllerId, verify.Controller.InstanceId, "interactive_client", b.Binding.SubjectID)
 	if err != nil || b.PrincipalRef != "" && principal != b.PrincipalRef {
-		return out, ErrInvalid
+		return fail(ReadVerifyController, ErrInvalid)
 	}
 	agg, err := p.Port.GetOrchestratedSession(ctx, &pb.GetOrchestratedSessionRequest{RootRun: refV2(b), Controller: carrierV2(b)})
 	if err != nil {
-		return out, err
+		return fail(ReadAggregate, err)
 	}
 	if agg == nil || !known(agg.ProtoReflect()) || agg.Session == nil {
-		return out, ErrInvalid
+		return fail(ReadAggregate, ErrInvalid)
 	}
 	s := agg.Session
 	if s.SessionId == "" || (b.Binding.ProviderSessionID != "" && s.SessionId != b.Binding.ProviderSessionID) || s.GetPrimaryRun().GetRunId() != b.Binding.RunID ||
@@ -69,20 +72,20 @@ func (p *V2Adapter) OperatorView(ctx context.Context, b Bound) (OperatorView, er
 		s.AggregateRevision == 0 || s.SourceRevision != s.AggregateRevision || s.Lifecycle == 0 || s.CloseProgress == 0 || s.CloseIntent == 0 ||
 		s.RecoveryClassification == 0 || s.RequiredAction == 0 || s.Availability != pb.OrchestratedSessionAvailability_ORCHESTRATED_SESSION_AVAILABILITY_AVAILABLE ||
 		s.CapturedAt == nil || s.CapturedAt.CheckValid() != nil || s.PendingApprovalCount > 256 {
-		return out, ErrInvalid
+		return fail(ReadAggregate, ErrInvalid)
 	}
 	out.Aggregate = s
 	out.Writer, err = p.WriterStatus(ctx, b)
 	if err != nil {
-		return out, err
+		return fail(ReadWriter, err)
 	}
 	out.Cards, out.PendingStamp, err = p.pendingCards(ctx, b)
 	if err != nil {
-		return out, err
+		return fail(ReadInteractions, err)
 	}
 	// Root runtime Interactions and pending brokered spawn approvals are separate scopes.
 	if uint64(len(out.Cards)) != uint64(out.Run.PendingInteractionCount) {
-		return out, ErrInvalid
+		return fail(ReadInteractions, ErrInvalid)
 	}
 	return out, nil
 }

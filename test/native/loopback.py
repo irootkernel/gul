@@ -196,17 +196,41 @@ def platform_temporary_inventory(request):
         rows[path.name]=[mode.st_ino,mode.st_uid]
     return rows
 
-def run_native(request,packet):
+def policy_bootstrap_commands(request,packet):
+    commands=[
+        ["profile","server","start",live.OBSERVER_PROFILE,"--confirm-server-key",request["qualified_profile_server_key"]],
+        ["specialist","policy","validate","--workspace",request["workspace"],"--file",request["policy_file"]],
+    ]
+    if not packet.get("functional_case"):
+        commands.append(["specialist","policy","add",live.PROFILE,"--workspace",request["workspace"],"--file",request["policy_file"]])
+    commands.append(["specialist","policy","show",live.PROFILE,"--workspace",request["workspace"]])
+    return commands
+
+def verify_functional_policy_capture(packet,bootstrap):
+    if not packet.get("functional_case"):
+        return
+    expected=packet["functional_policy_snapshot_digest"]
+    for step in bootstrap[1:]:
+        capture=step["public_envelope"]["data"]
+        if (capture.get("policy",{}).get("policy_name")!=live.PROFILE
+                or "sha256:"+str(capture.get("snapshot_sha256"))!=expected):
+            raise ValueError("prepared functional Policy capture changed before execution")
+
+def run_native(request,packet, *, transport_factory=None, driver_args=()):
     home=pathlib.Path(request["home"])
     baseline=subprocess.run(["/bin/ps","-ww","-axo","uid=,pid=,lstart=,command="],capture_output=True,check=True,text=True).stdout
     baseline_identity={int(fields[1]):" ".join(fields[2:7]) for line in baseline.splitlines() if len(fields:=line.strip().split(None,7))==8 and fields[0]==str(os.getuid())}
     approved_request=home/"gate-b-approved-request.json"
     temporary_before=platform_temporary_inventory(request)
-    transport=Transport(request)
+    if driver_args and (tuple(driver_args)!=("-functional",) or packet.get("functional_case")!=live.functional_case(request)):
+        raise ValueError("functional driver arguments must match the approved case")
+    transport=Transport(request) if transport_factory is None else transport_factory(request,packet,baseline_identity)
     result=None
     cleanup_errors=[]
     primary_cleanup=None
     execution_error=None
+    cleanup_authorized=True
+    collaboration_observer_binding=None
     try:
         descriptor=os.open(approved_request,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
         with os.fdopen(descriptor,"wb") as output:
@@ -220,12 +244,7 @@ def run_native(request,packet):
         # Markdown Policy compilation observes a running Profile; start it only
         # inside this approved execution, never during no-process preflight.
         bootstrap=[]
-        for args in (
-            ["profile","server","start",live.OBSERVER_PROFILE,"--confirm-server-key",request["qualified_profile_server_key"]],
-            ["specialist","policy","validate","--workspace",request["workspace"],"--file",request["policy_file"]],
-            ["specialist","policy","add",live.PROFILE,"--workspace",request["workspace"],"--file",request["policy_file"]],
-            ["specialist","policy","show",live.PROFILE,"--workspace",request["workspace"]],
-        ):
+        for args in policy_bootstrap_commands(request,packet):
             step=subprocess.run([request["images"]["h3"]["path"]]+args,env=packet["environment"],cwd=request["workspace"],capture_output=True,timeout=60)
             envelope=json.loads(step.stdout)
             bootstrap.append({"argv":args,"exit_code":step.returncode,"public_envelope":envelope})
@@ -235,6 +254,7 @@ def run_native(request,packet):
                 output.write(live.canonical(bootstrap))
             if step.returncode or not envelope.get("ok"):
                 raise ValueError("approved native Profile/Policy bootstrap failed: "+str(envelope.get("error",{}).get("code","invalid_output")))
+        verify_functional_policy_capture(packet,bootstrap)
         policy=bootstrap[-1]["public_envelope"]["data"]
         capture=home/"gate-b-policy-capture.json"
         descriptor=os.open(capture,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
@@ -243,7 +263,7 @@ def run_native(request,packet):
         environment={**packet["environment"],"GUL_NATIVE_APPROVED_REQUEST":str(approved_request),"GUL_NATIVE_APPROVED_PACKET":packet["approval_sha256"],"GUL_NATIVE_APPROVED_REQUEST_SHA256":packet["request_sha256"]}
         # Driver operations use generated public Gul clients; no Machine CLI
         # operation substitutes for create, send, answer, result or close.
-        result=subprocess.run([request["images"]["driver"]["path"]],env=environment,cwd=request["workspace"],capture_output=True)
+        result=subprocess.run([request["images"]["driver"]["path"],*driver_args],env=environment,cwd=request["workspace"],capture_output=True)
     except Exception as error:
         execution_error=type(error).__name__+": "+str(error)
     finally:
@@ -255,6 +275,15 @@ def run_native(request,packet):
         # observer Profile, after consented public session close. This does not
         # retire the Primary successor server; any survivor fails the census.
         try:
+            if packet.get("functional_case")==live.COLLABORATION_CASE:
+                cleanup_authorized=False
+                import cleanup
+                from group_cleanup import observer_identity
+                inventory=cleanup.public(request,packet["environment"],["run","list","--workspace",request["workspace"]])
+                cleanup.primary_runs(request,packet,inventory["data"]["items"])
+                census=cleanup.public(request,packet["environment"],["runtime","orphan","inspect"])
+                collaboration_observer_binding=observer_identity(request,census,baseline_identity)
+                cleanup_authorized=True
             status=subprocess.run([request["images"]["h3"]["path"],"profile","server","status",live.OBSERVER_PROFILE],env=packet["environment"],cwd=request["workspace"],capture_output=True,timeout=30)
             if status.returncode:
                 raise RuntimeError("private Profile status failed")
@@ -263,11 +292,21 @@ def run_native(request,packet):
                 stopped=subprocess.run([request["images"]["h3"]["path"],"profile","server","stop",live.OBSERVER_PROFILE,"--operator-file",request["operator_file"],"--confirm-server-key",server_key],env=packet["environment"],cwd=request["workspace"],capture_output=True,timeout=120)
                 if stopped.returncode:
                     cleanup_errors.append("private native Profile server stop failed")
+                if packet.get("functional_case")==live.COLLABORATION_CASE:
+                    envelope=json.loads(stopped.stdout)
+                    if (stopped.returncode or envelope.get("ok") is not True
+                            or envelope.get("data",{}).get("server_key")!=server_key
+                            or envelope.get("data",{}).get("stopped") is not True):
+                        raise ValueError("exact ordinary C1 observer Stop was not confirmed")
+                    from browser_live import publish
+                    publish(home/"collaboration-observer-stop.json",{"binding":collaboration_observer_binding,"public_stop":envelope})
         except Exception as error:
             cleanup_errors.append("private Profile stop: "+type(error).__name__)
         # Gul Session Close remains a product assertion. The separate idle
         # test Profile is deliberately terminated as owned fixture infrastructure.
         try:
+            if not cleanup_authorized:
+                raise ValueError("unresolved C1 outcomes/ownership; preserve fixture custody")
             from cleanup import stop_primary_fixture
             primary_cleanup=stop_primary_fixture(request,packet,baseline_identity)
         except Exception as error:
@@ -289,7 +328,11 @@ def run_native(request,packet):
     # misclassifying unrelated activity as failed cleanup of this run.
     process_table=subprocess.run(["/bin/ps","-ww","-axo","uid=,pid=,lstart=,command="],capture_output=True,check=True,text=True).stdout
     owned=remaining_processes(request,process_table,os.getuid(),os.getpid(),baseline_identity)
-    report={"schema":"gul.native-gate-b-result/v1","approval_sha256":packet["approval_sha256"],"driver_exit":result.returncode if result else None,"responses_requests":transport.calls,"mcp_decisions":transport.decisions,"protocol_failures":transport.failures,"physical_owned_processes_remaining":owned,"preexisting_pid_start_baseline_count":len(baseline_identity),"unattributed_platform_temporary_additions":len(additions),"cleanup_errors":cleanup_errors,"primary_fixture_cleanup":{key:primary_cleanup[key] for key in ("kind","normal_Profile_stop","signals","physical_absence","profile_server_key","public_runs_closed","absence_samples") if key in primary_cleanup} if primary_cleanup else None,"primary_fixture_cleanup_receipt":{"path":str(home/"gate-b-primary-fixture-stop.json"),"sha256":live.digest(home/"gate-b-primary-fixture-stop.json")} if (home/"gate-b-primary-fixture-stop.json").is_file() else None,"execution_error":execution_error,"evidence":str(evidence),"evidence_class":"actual Gul native_gate_b test build / fixed H3 / pinned actual Codex / scripted loopback","native_pass":bool(result and result.returncode==0 and not transport.failures and not owned and not cleanup_errors and not execution_error)}
+    report={"schema":"gul.native-gate-b-result/v1","approval_sha256":packet["approval_sha256"],"driver_exit":result.returncode if result else None,"responses_requests":transport.calls,"mcp_decisions":transport.decisions,"protocol_failures":transport.failures,"physical_owned_processes_remaining":owned,"preexisting_pid_start_baseline_count":len(baseline_identity),"unattributed_platform_temporary_additions":len(additions),"cleanup_errors":cleanup_errors,"primary_fixture_cleanup":{key:primary_cleanup[key] for key in ("kind","normal_Profile_stop","signals","physical_absence","profile_server_key","public_runs_closed","absence_samples") if key in primary_cleanup} if primary_cleanup else None,"primary_fixture_cleanup_receipt":{"path":str(home/"gate-b-primary-fixture-stop.json"),"sha256":live.digest(home/"gate-b-primary-fixture-stop.json")} if (home/"gate-b-primary-fixture-stop.json").is_file() else None,"execution_error":execution_error,"evidence":str(evidence),"evidence_class":"actual Gul native_gate_b test build / exact selected provider and Codex / scripted loopback","native_pass":bool(result and result.returncode==0 and not transport.failures and not owned and not cleanup_errors and not execution_error)}
+    if packet.get("functional_case")==live.COLLABORATION_CASE:
+        report["collaboration_observer_binding"]=collaboration_observer_binding
+    if packet.get("functional_case"):
+        report.update(schema="gul.native-functional-result/v1",functional_case=packet["functional_case"],full_m2_pass=False,full_task_pass=False)
     print(json.dumps(report),flush=True)
     if not report["native_pass"]:
         raise RuntimeError("actual native gate or owned cleanup did not pass; retain original evidence")

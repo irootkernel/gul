@@ -122,14 +122,14 @@ func (e *Engine) interactionFlags(a *InteractionAttempt) {
 
 func (e *Engine) operatorBound(ctx context.Context, subject, id string, allowClosed bool) (provider.Bound, provider.PublicV2Port, string, error) {
 	if e.controllerPaused(subject, id) {
-		return provider.Bound{}, nil, "", ErrProviderBlocked
+		return provider.Bound{}, nil, "", provider.ReadFailed(provider.ReadController, "", ErrProviderBlocked)
 	}
 	if subject == "" || id == "" || len(id) > 256 {
 		return provider.Bound{}, nil, "", ErrInvalid
 	}
 	summary, err := e.Repo.Get(ctx, subject, id)
 	if err != nil {
-		return provider.Bound{}, nil, "", ErrNotFound
+		return provider.Bound{}, nil, "", provider.ReadFailed(provider.ReadSession, "", err)
 	}
 	if summary.Snapshot.Closed && !allowClosed {
 		return provider.Bound{}, nil, "", ErrConflict
@@ -138,28 +138,28 @@ func (e *Engine) operatorBound(ctx context.Context, subject, id string, allowClo
 	port, ws, controllers := e.V2Port, e.Workspaces, e.Controllers
 	e.portsMu.RUnlock()
 	if port == nil || ws == nil || controllers == nil {
-		return provider.Bound{}, nil, "", errNotReady
+		return provider.Bound{}, nil, "", provider.ReadFailed(provider.ReadReadiness, "", errNotReady)
 	}
 	if e.Ready != nil {
 		if err := e.Ready(ctx); err != nil {
-			return provider.Bound{}, nil, "", errNotReady
+			return provider.Bound{}, nil, "", provider.ReadFailed(provider.ReadReadiness, "", err)
 		}
 	}
 	binding, err := e.Repo.Binding(ctx, subject, id)
 	if err != nil {
-		return provider.Bound{}, nil, "", ErrNotFound
+		return provider.Bound{}, nil, "", provider.ReadFailed(provider.ReadBinding, "", err)
 	}
 	workspace, err := ws.Revalidate(ctx, subject, binding.WorkspaceID)
 	if err != nil {
-		return provider.Bound{}, nil, "", err
+		return provider.Bound{}, nil, "", provider.ReadFailed(provider.ReadWorkspace, binding.RunID, err)
 	}
 	carrier, instance, err := controllers.Resolve(ctx, subject, binding.ControllerBindingID)
 	if err != nil {
-		return provider.Bound{}, nil, "", ErrProviderBlocked
+		return provider.Bound{}, nil, "", provider.ReadFailed(provider.ReadController, binding.RunID, errors.Join(ErrProviderBlocked, err))
 	}
 	principal, err := provider.PrincipalRef(carrier.ControllerID, instance, "interactive_client", subject)
 	if err != nil {
-		return provider.Bound{}, nil, "", ErrProviderBlocked
+		return provider.Bound{}, nil, "", provider.ReadFailed(provider.ReadPrincipal, binding.RunID, errors.Join(ErrProviderBlocked, err))
 	}
 	return provider.Bound{Binding: binding, Workspace: workspace, Carrier: carrier, PrincipalRef: principal}, port, principal, nil
 }
@@ -170,6 +170,9 @@ func operatorRefs(b provider.Bound) (*pb.RunRef, *pb.ControllerCarrierRef) {
 func verifyOperator(ctx context.Context, p provider.PublicV2Port, b provider.Bound) error {
 	run, carrier := operatorRefs(b)
 	response, err := p.VerifyController(ctx, &pb.VerifyControllerRequest{Run: run, Controller: carrier})
+	if errors.Is(err, provider.ErrResultReadReplaced) {
+		return err
+	}
 	if err != nil || response == nil || response.RunId != b.Binding.RunID || response.GetController().GetControllerId() != b.Carrier.ControllerID ||
 		response.GetController().GetGeneration() != b.Carrier.Generation || response.GetController().GetKind() != pb.ControllerKind_CONTROLLER_KIND_INTERACTIVE_CLIENT ||
 		response.GetController().GetSubjectId() != b.Binding.SubjectID {
@@ -427,7 +430,7 @@ func (e *Engine) ResolveInteraction(ctx context.Context, subject, id string, in 
 	adapter, _ := provider.NewV2(p, nil)
 	view, err := adapter.OperatorView(readCtx, b)
 	if err != nil {
-		return ResolveInteractionResult{}, ErrProviderBlocked
+		return ResolveInteractionResult{}, err
 	}
 	if !stateFromOperator(view).CanResolve {
 		return ResolveInteractionResult{}, ErrConflict
@@ -677,7 +680,7 @@ func (e *Engine) RecoverInteraction(ctx context.Context, subject, id, attemptID,
 	adapter, _ := provider.NewV2(p, nil)
 	view, err := adapter.OperatorView(ctx, b)
 	if err != nil {
-		return result, ErrProviderBlocked
+		return result, err
 	}
 	if !stateFromOperator(view).CanResolve {
 		return result, ErrConflict

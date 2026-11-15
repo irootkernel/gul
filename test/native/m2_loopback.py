@@ -774,6 +774,78 @@ def _stop_isolated_profiles(request, packet, baseline_identity, profile_contexts
                 cleanup_errors.append(f"isolated Profile stop ({cwd}, {name}): {error}")
 
 
+class FunctionalTransport(M2Transport):
+    """Finite native faults with the original Gate B responses; no measurements."""
+
+    def record_emission(self, token, kind, extra=None, stage=None):
+        return 0
+
+    def stop(self):
+        probe = getattr(self, "specialist_probe", None)
+        if self.packet.get("functional_case") == "specialist-queue" and probe is not None:
+            probe.stop()
+            self.failures.extend("queue observation: " + reason for reason in probe.failures)
+        return super().stop()
+
+    def responses(self, handler, body):
+        user = [item for item in body.get("input", [])
+                if isinstance(item, dict) and item.get("role") == "user"]
+        text = json.dumps(user[-1] if user else body.get("input", []), ensure_ascii=False)
+        if self.packet.get("functional_case") in live.SPECIALIST_CASES:
+            from specialist_results import Probe, QueueProbe
+            if not hasattr(self, "specialist_probe"):
+                selected = QueueProbe if self.packet["functional_case"] == "specialist-queue" else Probe
+                self.specialist_probe = selected(self.request)
+            try:
+                item = self.specialist_probe.next(body)
+            except (ValueError, TypeError, KeyError) as error:
+                self.failures.append("specialist protocol: " + type(error).__name__)
+                case = getattr(self.specialist_probe, "active_case",
+                               "disabled" if self.specialist_probe.disabled else "inline")
+                item = self.specialist_probe.finish(case, {"kind": type(error).__name__,
+                                                         "code": "invalid_native_output"})
+            with self.lock:
+                self.calls += 1
+                ordinal = self.calls
+            return self.frames(handler, "gul-f7-response-" + str(ordinal), item)
+        if self.packet.get("functional_case") == "specialist-bootstrap":
+            if "GUL_F7_BOOTSTRAP" not in text:
+                raise ValueError("bootstrap prompt identity differs")
+            from specialist_bootstrap import Probe
+            if not hasattr(self, "bootstrap_probe"):
+                self.bootstrap_probe = Probe(self.request)
+            try:
+                item = self.bootstrap_probe.next(body)
+            except (ValueError, TypeError) as error:
+                self.failures.append("bootstrap protocol: " + type(error).__name__)
+                stage = self.bootstrap_probe.stage
+                item = self.bootstrap_probe.finish("protocol_failure", protocol_error={
+                    "stage": stage, "call_id": "gul-f7-status" if stage == 2 else "gul-f7-metadata",
+                    "kind": type(error).__name__, "code": "invalid_native_output"})
+            with self.lock:
+                self.calls += 1
+                ordinal = self.calls
+            return self.frames(handler, "gul-f7-response-" + str(ordinal), item)
+        if "GUL_GATE_B_" in text:
+            return loopback.Transport.responses(self, handler, body)
+        return super().responses(handler, body)
+
+
+def run_functional_native(request, packet):
+    if packet.get("functional_case") != live.functional_case(request):
+        raise ValueError("functional case differs from the approved packet")
+
+    def transport_factory(request, packet, baseline):
+        if packet.get("functional_case") == live.COLLABORATION_CASE:
+            from collaboration_results import CollaborationTransport
+            return CollaborationTransport(request, packet, baseline)
+        registry = m2_cleanup.OwnedProcessRegistry(baseline, allowed_root="/private/tmp")
+        return FunctionalTransport(request, packet, registry)
+
+    return loopback.run_native(request, packet, transport_factory=transport_factory,
+                               driver_args=("-functional",))
+
+
 def run_m2_native(request, packet):
     home = pathlib.Path(request["home"])
     baseline = subprocess.run(

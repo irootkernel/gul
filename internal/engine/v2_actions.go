@@ -76,7 +76,7 @@ func (e *Engine) OperatorState(ctx context.Context, subject, id string) (Operato
 	adapter, _ := provider.NewV2(p, nil)
 	v, err := adapter.OperatorView(ctx, b)
 	if err != nil {
-		return OperatorState{}, ErrProviderBlocked
+		return OperatorState{}, err
 	}
 	out := stateFromOperator(v)
 	out.CanReleaseWriter = v.ReleaseAllowed()

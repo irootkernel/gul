@@ -12,6 +12,37 @@ import (
 	"github.com/rootkernel/gul/api/generated/go/gul/v2/gulv2connect"
 )
 
+func TestFunctionalCreationModeReachesAuthenticatedRequest(t *testing.T) {
+	for _, mode := range []v2.SessionMode{v2.SessionMode_SESSION_MODE_READ_ONLY, v2.SessionMode_SESSION_MODE_CAN_EDIT} {
+		mux := http.NewServeMux()
+		calls := 0
+		mux.Handle(gulv2connect.SessionServiceCreateSessionProcedure, connect.NewUnaryHandler(gulv2connect.SessionServiceCreateSessionProcedure, func(_ context.Context, q *connect.Request[v2.CreateSessionRequest]) (*connect.Response[v2.CreateSessionResponse], error) {
+			calls++
+			if q.Msg.Mode != mode || q.Msg.WorkspaceId != "workspace" || q.Msg.InitialPrompt != "prompt" || q.Msg.ClientAttemptId != "native-create-mode" {
+				t.Error("creation request changed", q.Msg)
+			}
+			return connect.NewResponse(&v2.CreateSessionResponse{Session: &v2.SessionSummary{SessionId: "session"},
+				Creation: &v2.CreationAttemptSummary{Status: v2.AttemptStatus_ATTEMPT_STATUS_ACCEPTED}}), nil
+		}))
+		server := httptest.NewServer(mux)
+		evidence, err := os.CreateTemp(t.TempDir(), "evidence")
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := &runner{http: server.Client(), origin: server.URL, evidence: evidence}
+		if mode == v2.SessionMode_SESSION_MODE_CAN_EDIT {
+			r.create("workspace", "mode", "prompt")
+		} else {
+			r.createMode("workspace", "mode", "prompt", mode)
+		}
+		server.Close()
+		evidence.Close()
+		if calls != 1 || len(r.sessions) != 1 || r.sessions[0] != "session" {
+			t.Fatal("creation identity or call count changed")
+		}
+	}
+}
+
 func TestCreationRecoveryKeepsOriginalKeyAndRequiresPermission(t *testing.T) {
 	for _, mode := range []string{"accepted", "retry", "unresolved", "identity-change"} {
 		t.Run(mode, func(t *testing.T) {

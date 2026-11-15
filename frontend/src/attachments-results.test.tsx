@@ -94,6 +94,40 @@ test("resize keeps aspect ratio within2048 without upscaling",()=>{
   expect(resizedImageDimensions(100,200)).toEqual({width:100,height:200});
   expect(()=>resizedImageDimensions(0,200)).toThrow();
 });
+test("empty publications require current server authorization before verification",async()=>{
+  const sha=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new Uint8Array())),n=>n.toString(16).padStart(2,"0")).join("");
+  const content=create(ResultContentSchema,{selector:"final",mediaType:"text/plain",byteLength:0n,sha256:sha,availability:"available"});
+  let calls=0;let failure:Error|undefined;let eof=true;
+  const clients={conversation:{async readResultChunk(q:{offset:bigint;length:number}){
+    calls++;expect(q).toMatchObject({offset:0n,length:1});
+    if(failure)throw failure;
+    return create(ReadResultChunkResponseSchema,{data:new Uint8Array(),offset:0n,totalByteLength:0n,sha256:sha,eof});
+  }}} as unknown as ReadClients;
+  const read=()=>readResultBytes(clients,"s","publication","empty","empty",content,{publicationPageCursor:"",publicationPageLimit:1});
+  expect(await read()).toEqual(new Uint8Array());expect(calls).toBe(1);
+  failure=new Error("current publication authority unavailable");
+  await expect(read()).rejects.toThrow();expect(calls).toBe(2);
+  failure=undefined;eof=false;
+  await expect(read()).rejects.toThrow();expect(calls).toBe(3);
+});
+test("publication chunks preserve the listed page and never collect a successor Task",async()=>{
+  const data=new TextEncoder().encode("published 한글 result");
+  const sha=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",data)),n=>n.toString(16).padStart(2,"0")).join("");
+  const content=create(ResultContentSchema,{selector:"final",mediaType:"text/plain",byteLength:BigInt(data.length),sha256:sha,availability:"available"});
+  const calls:Record<string,unknown>[]=[];
+  const clients={conversation:{
+    async getResult(){throw Error("publication Task is absent from Broker");},
+    async readResultChunk(q:Record<string,unknown>){calls.push(q);return create(ReadResultChunkResponseSchema,{data,offset:0n,totalByteLength:BigInt(data.length),sha256:sha,eof:true});}
+  }} as unknown as ReadClients;
+  const page={publicationPageCursor:"original-page",publicationPageLimit:17};
+  expect(await readResultBytes(clients,"s","publication","published-result","published-result",content,page)).toEqual(data);
+  expect(calls).toHaveLength(1);
+  expect(calls[0]).toMatchObject({kind:"publication",sourceId:"published-result",resultId:"published-result",publicationPageCursor:"original-page",publicationPageLimit:17});
+  await expect(readResultBytes(clients,"s","publication","published-result","other",content,page)).rejects.toThrow();
+  await expect(readResultBytes(clients,"s","publication","published-result","published-result",content)).rejects.toThrow();
+  await expect(readResultBytes(clients,"s","individual","task","result",content,page)).rejects.toThrow();
+  expect(calls).toHaveLength(1);
+});
 test("result reader verifies complete bytes and rejects corrupted chunks",async()=>{
   const data=new TextEncoder().encode("complete 한글 result");
   const sha=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",data)),n=>n.toString(16).padStart(2,"0")).join("");

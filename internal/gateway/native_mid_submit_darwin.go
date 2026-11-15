@@ -25,6 +25,11 @@ type nativeM2Boundary struct {
 	Correlation string `json:"correlation_id"`
 }
 
+type nativeM2DeadlineBoundary struct {
+	nativeM2Boundary
+	Cause string `json:"cause"`
+}
+
 type nativeM2KilledGateway struct {
 	Schema    string `json:"schema"`
 	Approval  string `json:"approval_sha256"`
@@ -238,7 +243,14 @@ func (g *Gateway) nativeM2AfterAccepted(ctx context.Context, q *pb.SubmitTurnReq
 		}
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			contextErr := ctx.Err()
+			if errors.Is(contextErr, context.DeadlineExceeded) {
+				deadline := nativeM2DeadlineBoundary{nativeM2Boundary: boundary, Cause: "DEADLINE_EXCEEDED"}
+				deadline.Schema = "gul.native-m2-accepted-deadline/v1"
+				// Diagnostic publication cannot change an uncertain mutation outcome.
+				_, _ = createNativeM2Evidence(filepath.Join(g.config.Home, "m2-accepted-deadline.json"), deadline)
+			}
+			return contextErr
 		case <-ticker.C:
 		}
 	}

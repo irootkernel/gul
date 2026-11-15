@@ -156,6 +156,155 @@ func TestNativeM2AcceptedBoundaryLosesAckOnceAfterBoundKill(t *testing.T) {
 	}
 }
 
+func TestNativeM2AcceptedDeadlineObservation(t *testing.T) {
+	g, q, accepted := nativeM2Fixture(t)
+	if err := g.nativeM2BeforeSend(q); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
+	defer cancel()
+	if err := g.nativeM2AfterAccepted(ctx, q, accepted); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatal("deadline observation changed the original error", err)
+	}
+	path := filepath.Join(g.config.Home, "m2-accepted-deadline.json")
+	var deadline nativeM2DeadlineBoundary
+	if err := readNativeReplayFile(path, &deadline); err != nil {
+		t.Fatal(err)
+	}
+	var boundary nativeM2Boundary
+	if err := readNativeReplayFile(filepath.Join(g.config.Home, "m2-accepted-boundary.json"), &boundary); err != nil {
+		t.Fatal(err)
+	}
+	expected := boundary
+	expected.Schema = "gul.native-m2-accepted-deadline/v1"
+	if deadline.nativeM2Boundary != expected || deadline.Cause != "DEADLINE_EXCEEDED" {
+		t.Fatal("deadline lost the actual accepted identity", deadline)
+	}
+	info, err := os.Lstat(path)
+	if err != nil || info.Mode().Perm() != 0600 {
+		t.Fatal("deadline diagnostic is not private", info, err)
+	}
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	accepted.CorrelationId = "later-response"
+	if err := g.nativeM2AfterAccepted(ctx, q, accepted); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatal(err)
+	}
+	after, err := os.ReadFile(path)
+	if err != nil || string(after) != string(before) {
+		t.Fatal("repeated observation overwrote the original boundary", err)
+	}
+}
+
+type nativeDeadlinePublicationFailure struct {
+	context.Context
+	t    *testing.T
+	home string
+}
+
+func (c nativeDeadlinePublicationFailure) Done() <-chan struct{} {
+	// The acceptance is already published and validated before this select.
+	if err := os.Chmod(c.home, 0500); err != nil {
+		c.t.Fatal(err)
+	}
+	return c.Context.Done()
+}
+
+func TestNativeM2DeadlinePublicationCannotChangeOutcome(t *testing.T) {
+	for _, mode := range []string{"existing-conflict", "write-failure"} {
+		t.Run(mode, func(t *testing.T) {
+			if mode == "write-failure" && os.Geteuid() == 0 {
+				t.Skip("permission failure requires an ordinary user")
+			}
+			g, q, accepted := nativeM2Fixture(t)
+			if err := g.nativeM2BeforeSend(q); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(g.config.Home, "m2-accepted-deadline.json")
+			if mode == "existing-conflict" {
+				if err := os.WriteFile(path, []byte("retain original conflicting evidence"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			expired, cancel := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
+			defer cancel()
+			var ctx context.Context = expired
+			if mode == "write-failure" {
+				ctx = nativeDeadlinePublicationFailure{Context: expired, t: t, home: g.config.Home}
+				defer os.Chmod(g.config.Home, 0700)
+			}
+			if err := g.nativeM2AfterAccepted(ctx, q, accepted); !errors.Is(err, context.DeadlineExceeded) {
+				t.Fatal("diagnostic failure changed deadline outcome", err)
+			}
+			body, err := os.ReadFile(path)
+			if mode == "write-failure" {
+				if !errors.Is(err, os.ErrNotExist) {
+					t.Fatal("failed publication unexpectedly supplied proof", err)
+				}
+			} else if err != nil || string(body) != "retain original conflicting evidence" {
+				t.Fatal("conflicting original evidence was overwritten", err)
+			}
+		})
+	}
+}
+
+func TestNativeM2DeadlineRequiresOriginalAcceptanceAndCause(t *testing.T) {
+	for _, mode := range []string{"canceled", "unarmed", "invalid-accepted", "invalid-pending", "invalid-spec"} {
+		t.Run(mode, func(t *testing.T) {
+			g, q, accepted := nativeM2Fixture(t)
+			if err := g.nativeM2BeforeSend(q); err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
+			defer cancel()
+			switch mode {
+			case "canceled":
+				canceled, stop := context.WithCancel(t.Context())
+				stop()
+				ctx = canceled
+			case "unarmed":
+				g.config.DevelopmentCandidate = ""
+			case "invalid-accepted":
+				accepted = nil
+			case "invalid-pending":
+				material, _, err := g.nativeM2Material(q)
+				if err != nil {
+					t.Fatal(err)
+				}
+				material.Key = "different-key"
+				body, _ := json.Marshal(material)
+				if err := os.WriteFile(filepath.Join(g.config.Home, "m2-mid-submit-pending.json"), body, 0600); err != nil {
+					t.Fatal(err)
+				}
+			case "invalid-spec":
+				if err := os.Chmod(filepath.Join(g.config.Home, "m2-mid-submit-fault.json"), 0644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			err := g.nativeM2AfterAccepted(ctx, q, accepted)
+			switch mode {
+			case "canceled":
+				if !errors.Is(err, context.Canceled) {
+					t.Fatal("cancellation changed", err)
+				}
+			case "unarmed":
+				if err != nil {
+					t.Fatal("unarmed observation was not inert", err)
+				}
+			default:
+				if connect.CodeOf(err) != connect.CodeUnavailable {
+					t.Fatal("invalid accepted identity changed uncertainty", err)
+				}
+			}
+			if _, err := os.Lstat(filepath.Join(g.config.Home, "m2-accepted-deadline.json")); !errors.Is(err, os.ErrNotExist) {
+				t.Fatal("non-deadline or unvalidated acceptance created deadline proof", err)
+			}
+		})
+	}
+}
+
 func TestNativeM2RequiresRealAcceptedShapeAndKillIdentity(t *testing.T) {
 	g, q, accepted := nativeM2Fixture(t)
 	if err := g.nativeM2BeforeSend(q); err != nil {

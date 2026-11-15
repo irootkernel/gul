@@ -110,6 +110,22 @@ class M2ProvisioningAndPreludeTests(unittest.TestCase):
     def _ws_id(self, seed: str) -> str:
         return hashlib.sha256(seed.encode("utf-8")).hexdigest()
 
+    def test_native_policy_selection_binds_the_actual_capture_pair(self):
+        home, codex = str(self.tmp_parent / "home"), str(self.tmp_parent / "codex")
+        snapshot = make_synthetic_capture_snapshot(home, codex)
+        args = {"workspace_path": str(self.tmp_parent / "workspace"),
+                "expected_workspace_id": self._ws_id("policy")}
+        capture = {"policy": {"policy_name": live.PROFILE}, "snapshot_sha256": "a" * 64}
+        entry = m2_provisioning.convert_capture_snapshot_to_provisioning_entry(
+            snapshot, policy_capture=capture, **args)
+        self.assertEqual(entry["selection"]["policy_name"], live.PROFILE)
+        self.assertEqual(entry["selection"]["policy_snapshot_digest"], "sha256:" + "a" * 64)
+        for bad in ({}, {"policy": {"policy_name": "foreign"}, "snapshot_sha256": "a" * 64},
+                    {"policy": {"policy_name": live.PROFILE}, "snapshot_sha256": "bad"}):
+            with self.assertRaisesRegex(ValueError, "Policy capture"):
+                m2_provisioning.convert_capture_snapshot_to_provisioning_entry(
+                    snapshot, policy_capture=bad, **args)
+
     def test_assemble_13_provisioning_entries_and_verify_coverage(self):
         primary_home = str(self.tmp_parent / "home")
         primary_codex = str(self.tmp_parent / "codex")

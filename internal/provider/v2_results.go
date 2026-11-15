@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"mime"
 	"path"
 	"strings"
 	"unicode/utf8"
@@ -115,6 +116,40 @@ func ListResultsV2(ctx context.Context, p ResultsV2Port, b Bound, cursor string,
 		previous = item.PublicationOrder
 	}
 	return v, availability, nil
+}
+
+// PublishedResultContentV2 resolves only the selected authorized publication page.
+// Publications are Root-owned final artifacts, not successor CompleteResults.
+func PublishedResultContentV2(ctx context.Context, p ResultsV2Port, b Bound, selectedID, cursor string, limit uint32) (*pb.ContentRef, string, error) {
+	if !resultID(selectedID) {
+		return nil, "", ErrInvalid
+	}
+	page, availability, err := ListResultsV2(ctx, p, b, cursor, limit)
+	if err != nil || page == nil {
+		return nil, availability, err
+	}
+	for _, item := range page.Items {
+		if item.ResultId != selectedID {
+			continue
+		}
+		a := item.Artifact
+		media, params, mediaErr := mime.ParseMediaType(a.MediaType)
+		if a.Kind != pb.ArtifactKind_ARTIFACT_KIND_FINAL_RESPONSE ||
+			a.Visibility != pb.ArtifactVisibility_ARTIFACT_VISIBILITY_CONTROLLER_ONLY ||
+			mediaErr != nil || media != "text/plain" || (params["charset"] != "" && !strings.EqualFold(params["charset"], "utf-8")) {
+			return nil, "", ErrInvalid
+		}
+		ref := &pb.ContentRef{
+			Content:   &pb.BytesRef{ByteLength: item.ByteLength, Sha256: "sha256:" + item.Sha256},
+			MediaType: a.MediaType, ArtifactOwner: proto.Clone(item.ArtifactOwner).(*pb.RunRef),
+			Representation: &pb.ContentRef_Artifact{Artifact: proto.Clone(a).(*pb.ArtifactRef)},
+		}
+		if err := ValidateResultContentV2(ref); err != nil {
+			return nil, "", err
+		}
+		return ref, availability, nil
+	}
+	return nil, availability, nil
 }
 
 func CollectResultV2(ctx context.Context, p ResultsV2Port, b Bound, task string) (*pb.CompleteResult, string, error) {
