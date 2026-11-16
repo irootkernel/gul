@@ -331,6 +331,11 @@ def run_native(request,packet, *, transport_factory=None, driver_args=()):
     report={"schema":"gul.native-gate-b-result/v1","approval_sha256":packet["approval_sha256"],"driver_exit":result.returncode if result else None,"responses_requests":transport.calls,"mcp_decisions":transport.decisions,"protocol_failures":transport.failures,"physical_owned_processes_remaining":owned,"preexisting_pid_start_baseline_count":len(baseline_identity),"unattributed_platform_temporary_additions":len(additions),"cleanup_errors":cleanup_errors,"primary_fixture_cleanup":{key:primary_cleanup[key] for key in ("kind","normal_Profile_stop","signals","physical_absence","profile_server_key","public_runs_closed","absence_samples") if key in primary_cleanup} if primary_cleanup else None,"primary_fixture_cleanup_receipt":{"path":str(home/"gate-b-primary-fixture-stop.json"),"sha256":live.digest(home/"gate-b-primary-fixture-stop.json")} if (home/"gate-b-primary-fixture-stop.json").is_file() else None,"execution_error":execution_error,"evidence":str(evidence),"evidence_class":"actual Gul native_gate_b test build / exact selected provider and Codex / scripted loopback","native_pass":bool(result and result.returncode==0 and not transport.failures and not owned and not cleanup_errors and not execution_error)}
     if packet.get("functional_case")==live.COLLABORATION_CASE:
         report["collaboration_observer_binding"]=collaboration_observer_binding
+    if packet.get("functional_case")==live.DIAGNOSTICS_CASE:
+        if transport.calls or transport.decisions:
+            transport.failures.append("read-only diagnostics unexpectedly requested model or MCP work")
+            report["native_pass"]=False
+        report["evidence_class"]="actual Gul native_gate_b / fixed H3 authenticated diagnostics; private Codex Profile bootstrap only, no Turn qualification"
     if packet.get("functional_case"):
         report.update(schema="gul.native-functional-result/v1",functional_case=packet["functional_case"],full_m2_pass=False,full_task_pass=False)
     print(json.dumps(report),flush=True)

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+	"time"
 )
 
 func configRoot(t *testing.T) string {
@@ -20,6 +21,74 @@ func configRoot(t *testing.T) string {
 	return root
 }
 func initial() Record { return Record{Schema: Schema, Revision: 1, Port: 17423} }
+func TestConversationRetentionLoadsLegacyAndSurvivesSettingsUpdates(t *testing.T) {
+	root := configRoot(t)
+	store, err := Open(root, initial())
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved, err := Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if retention, err := saved.ConversationRetention(); err != nil || retention != 30*24*time.Hour {
+		t.Fatal("legacy settings lost the default retention", err)
+	}
+	saved, err = store.Update(saved.Revision, func(r *Record) error {
+		r.ConversationRetentionDays = 7
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = store.Update(saved.Revision, func(r *Record) error {
+		r.Defaults.Model = "model"
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	saved, err = Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	effective := Effective(saved, Record{Port: 17425}, map[string]bool{"port": true})
+	if retention, err := effective.ConversationRetention(); err != nil || retention != 7*24*time.Hour || effective.Defaults.Model != "model" {
+		t.Fatal("settings save or flag precedence lost the retention", err)
+	}
+	before, err := os.ReadFile(filepath.Join(root, "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Update(saved.Revision, func(r *Record) error {
+		r.ConversationRetentionDays = 106752
+		return nil
+	}); !errors.Is(err, ErrInvalid) {
+		t.Fatal("overflowing retention was accepted", err)
+	}
+	after, err := os.ReadFile(filepath.Join(root, "config.json"))
+	if err != nil || string(before) != string(after) {
+		t.Fatal("invalid retention rewrote saved settings", err)
+	}
+}
+
+func TestConversationRetentionRejectsInvalidJSONAndDurationOverflow(t *testing.T) {
+	for _, value := range []string{"-1", "0.5", "4294967296", "106752"} {
+		t.Run(value, func(t *testing.T) {
+			root := configRoot(t)
+			body := `{"schema":"gul.config/v1","revision":1,"port":17423,"conversation_retention_days":` + value + `}`
+			if err := os.WriteFile(filepath.Join(root, "config.json"), []byte(body), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := Load(root); !errors.Is(err, ErrInvalid) {
+				t.Fatal("invalid retention loaded", err)
+			}
+		})
+	}
+	if duration, err := (Record{ConversationRetentionDays: 106751}).ConversationRetention(); err != nil || duration <= 0 {
+		t.Fatal("representable retention rejected", err)
+	}
+}
+
 func TestConfigCASDurableAcrossStoresAndFlagPrecedence(t *testing.T) {
 	root := configRoot(t)
 	a, err := Open(root, initial())

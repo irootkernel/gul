@@ -67,6 +67,8 @@ type Engine struct {
 	interactionMu      sync.Mutex
 	interactionAnswers map[string]retainedInteractionAnswer
 	Now                func() time.Time
+
+	conversationRetention time.Duration
 }
 
 // Attach publishes qualified ports without replacing the already mounted read
@@ -119,8 +121,35 @@ func (e *Engine) Wake(subject, id string) {
 }
 
 func New(repo Repository, p provider.Reader, a Authority, ready func(context.Context) error) *Engine {
-	return &Engine{Repo: repo, Provider: p, Authority: a, Ready: ready, Hub: NewHub(), actors: map[string]*actor{}, focus: map[string]focus{}, streams: make(chan struct{}, 6), candidates: map[string]candidate{}, leases: map[string]*watchLease{}, desired: map[string]bool{}}
+	return &Engine{Repo: repo, Provider: p, Authority: a, Ready: ready, Hub: NewHub(), actors: map[string]*actor{}, focus: map[string]focus{}, streams: make(chan struct{}, 6), candidates: map[string]candidate{}, leases: map[string]*watchLease{}, desired: map[string]bool{}, conversationRetention: 30 * 24 * time.Hour}
 }
+
+// SetConversationRetention configures this engine before its first Start.
+func (e *Engine) SetConversationRetention(retention time.Duration) error {
+	if retention <= 0 {
+		return ErrInvalid
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.ctx != nil {
+		return ErrConflict
+	}
+	e.conversationRetention = retention
+	return nil
+}
+
+// PruneConversation applies the same configured policy used by maintenance.
+// The repository owns the closed-content cutoff; no replay or draft is removed.
+func (e *Engine) PruneConversation(ctx context.Context, now time.Time) error {
+	e.mu.Lock()
+	retention := e.conversationRetention
+	e.mu.Unlock()
+	if retention <= 0 {
+		return ErrInvalid
+	}
+	return e.Repo.Prune(ctx, now, retention)
+}
+
 func key(subject, id string) string { return subject + "\x00" + id }
 
 // RecoverV2Material reclaims only files excluded by the durable ownership map.
@@ -215,7 +244,7 @@ func (e *Engine) maintain(ctx context.Context) {
 		e.rebalance(time.Now())
 		e.mu.Unlock()
 		if time.Now().After(nextPrune) {
-			_ = e.Repo.Prune(ctx, time.Now().UTC(), 30*24*time.Hour)
+			_ = e.PruneConversation(ctx, time.Now().UTC())
 			nextPrune = time.Now().Add(time.Hour)
 		}
 	}

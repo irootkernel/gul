@@ -2,11 +2,15 @@
 package logging
 
 import (
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"time"
 
@@ -38,13 +42,24 @@ type Logger struct {
 	size      int64
 	limit     int64
 	err       error
+
+	correlationID    string
+	runtimeReference string
 }
 
 func Open(directory string) (*Logger, error) {
 	if err := prepareDirectory(directory); err != nil {
 		return nil, ErrUnsafe
 	}
-	l := &Logger{directory: directory, limit: maxBytes}
+	var correlation [16]byte
+	if _, err := rand.Read(correlation[:]); err != nil {
+		return nil, ErrWrite
+	}
+	l := &Logger{
+		directory: directory, limit: maxBytes,
+		correlationID:    hex.EncodeToString(correlation[:]),
+		runtimeReference: "gul-process:" + strconv.Itoa(os.Getpid()),
+	}
 	lockPath := filepath.Join(directory, ".gul-log.lock")
 	if err := checkFile(lockPath); err != nil {
 		return nil, err
@@ -188,7 +203,24 @@ func (l *Logger) Record(event Event) error {
 	if l.file == nil {
 		return ErrWrite
 	}
-	line := time.Now().UTC().Format(time.RFC3339Nano) + " " + string(event) + "\n"
+	// References come only from this log owner and the local process. Neither
+	// caller fields nor provider text can become diagnostic metadata.
+	data, err := json.Marshal(struct {
+		Timestamp        string `json:"timestamp"`
+		Event            Event  `json:"event"`
+		Gul              string `json:"gul"`
+		Provider         string `json:"provider"`
+		RuntimeReference string `json:"runtime_reference"`
+		CorrelationID    string `json:"correlation_id"`
+	}{
+		Timestamp: time.Now().UTC().Format(time.RFC3339Nano), Event: event,
+		Gul: "gul", Provider: "dolgorae",
+		RuntimeReference: l.runtimeReference, CorrelationID: l.correlationID,
+	})
+	if err != nil {
+		return ErrWrite
+	}
+	line := string(data) + "\n"
 	if l.size+int64(len(line)) > l.limit {
 		if err := l.rotate(); err != nil {
 			l.err = err

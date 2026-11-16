@@ -8,6 +8,76 @@
 | Last updated | 2026-11-16 |
 
 
+## E16-T15 security qualification accepted, 2026-11-16
+
+T15 starts from accepted T14 commit `7026620`. Independent Task-plan and scoped
+Epic-plan assessments cover all 27 current criterion parts. They approve the
+qualification approach, not the product result. Result review found two existing
+Gul defects: missing structured diagnostic references and a fixed conversation
+retention period. Neither establishes a secret leak or a producer defect.
+
+The logger now emits fixed JSON fields for Gul, the sole provider, the local Gul
+process and a per-owner correlation. It accepts no caller metadata. Real host
+start/stop records retain the same correlation and exclude the host's actual
+authorization identities, their digests and encodings. Existing child-stderr,
+oversized-line, rotation and ownership protections remain. The focused logging/host races and serial
+`make check test-unit` pass. The unaffected five local browser campaigns retain
+the accepted T14 serial result. C1 received three positive assessments, but CO
+retains the two opposing assessments and does not accept that candidate. Their
+configurable-retention finding is corrected in C2 through the existing trusted
+host configuration and retained production read engine. Default and shorter
+cutoffs, the exact boundary, active rows, drafts and invalid settings pass focused
+checks. The other remaining item is evidence: actual authenticated GetSummary
+from the admitted H3. The narrow `diagnostics` case adds that read without a Run,
+Turn or model request; existing canary and authority-loss tests retain their
+separate scope. The fresh actual diagnostic read passes: H3 0.1.4/public-v2 is
+ready, schema 20 is observed, capabilities are bounded, and a new database has
+no checkpoint or Controller binding. Unauthenticated access is refused. The
+source-built Gul and absent Tailscale binary truthfully report `unknown` versions;
+this is not release-identity evidence. The receipt records zero Responses/MCP
+requests, no protocol/cleanup errors and no owned processes remaining. Affected
+assessments confirm all 27 current due parts. Original TO1 closes its retention
+and diagnostic findings; TO2 closes retention and retains its earlier logging
+closure. TE and EE confirm the affected result. The Codex technical operation
+approves the correction with no new findings; current focused races, serial
+`make check test-unit` and final SOT/diff gates pass. CO accepts this member
+result under Master's standing delegation. T15 is Completed and T16 is In Progress;
+exact commit verification remains a separate boundary.
+
+### Current security evidence map
+
+The table identifies behavior and original evidence to reconcile before
+acceptance. Existing test execution is reusable only with its affected inputs;
+the T14 serial gate is not a fresh T15 native execution. The changed logger
+requires its own current checks. Passing raw logs are not reopened.
+
+| Current obligation | Behavior and evidence sources | Applicability and limits |
+| --- | --- | --- |
+| REQ-HOST-006 and exact admission | Gateway production/development-candidate and per-method admission tests; accepted T14 actual core and replacement contributions | Missing, changed or incompatible executable/contract/schema/method/security/instance cannot open mutation authority. Constructed production positives do not prove a released v2 package. Formal H3 and supplemental native inputs remain separate. |
+| REQ-CTRL-004 and Controller carriers | Controller exclusive-schema/durability, replacement/race and protected-root tests; engine attempt canaries; API staged read-error privacy; process-stderr tests | Credentials travel only through validated backend carrier references. Raw values, digests and applicable encodings are excluded from ordinary metadata, logs and browser surfaces. Accepted native protected-input scans retain their original scope. |
+| REQ-CTRL-007 and Operator absence | Product port/method, assembly, process, API, storage and diagnostic inventories; actual T14 Controller-only product calls | Gul's OperatorService/OperatorView are UI/application names, not Dolgorae Operator capability access. Producer fixture provisioning and cleanup remain external to Gul product DI. No Operator carrier or gated operation is added. |
+| REQ-DATA-004 and amended replay ownership | Private replay exclusive/mode/digest/path tests; engine restart/CAS/shared-attachment regressions; storage ownership and terminal-release tests; accepted T14 loss/restart | Modern immutable content may occupy its approved private content store, never attempt/log/Push/browser metadata. Open-attempt and current-draft references independently retain attachments. Historical legacy StartRun expiry keeps its original version; no global 72-hour purge is applied to modern uncertainty. |
+| REQ-OUT-003 and safe activity | Provider v2 event/activity allowlists and reasoning canaries; storage safe-activity and subject-isolation tests; current browser activity projection | Hidden reasoning, thinking and summaries are not result content or diagnostic metadata. Safe command/activity fields remain the checked, explicit presentation class. |
+| REQ-OUT-005 | Provider ReadFailure, API closed read-error and engine secret-bearing mutation-failure tests | Private causes remain available internally without rendering their messages, paths or payloads. Typed status/stage/action tokens are bounded; a failed read grants no mutation or result access. |
+| REQ-OBS-001 | Structured-record lifecycle/stderr test, actual host ownership/start/stop test, subprocess stderr, oversized input and rotation tests | Generated log references identify the local Gul process and log owner, not a provider Run or authorization handle. Raw and derived secrets cannot become reference fields. Existing historical text logs retain their old format until rotation. |
+| REQ-OBS-002/003 | API, host and storage diagnostic tests; accepted T12/current browser summary/view/copy/fallback checks | Held local facts provide closed versions, capabilities, compatibility, reachability, checkpoint, safe errors and binding health. No raw error, carrier/socket path, Operator operation or App Server ownership is exposed. Browser clipboard and provider substitutes retain fixture scope. |
+| REQ-QA-009 file escape and Controller loss | Controller/picker/private-root, FileService browse/preview/Markdown/Git/image/watcher and adoption tests; accepted native carrier and T14 recovery evidence | Direct private paths, traversal, aliases, root replacement and overlap fail closed. Existing hard-link deployment prohibition/residual remains; no universal hard-link exclusion is invented. Lost Controller authority blocks mutation until host-controlled verified adoption; reset remains external. |
+| Protected answers, Push and multi-client behavior | Interaction rejection/lost-response/restart and SQLite/WAL/backup canaries; authenticated API/CSRF and Hub isolation; Push rollback/private-source tests; accepted mounted-browser Push/current-card checks | Protected bytes stay in transient user input and the one authorized request body, never server responses, retry material or persistent browser stores. Notifications carry only version/kind/opaque session identity and cannot approve. Foreign subjects and stale cards fail; same-subject clients follow provider receipts and fresh reads. Vendor/OS/device delivery remains unqualified. |
+
+The retained T14 core evidence uses formal H3 source
+`d40303b4df3a95acf3ba2758e54a46d6d2838e40`, executable SHA-256
+`e676dabc8b6ea2703cdf21003bddf572a5d18be48d53a923525df0bd3b1ead1d`,
+and pinned Codex 0.164.0 with scripted loopback Responses. Its native functional
+result passes with original cleanup/protocol outcomes retained; it explicitly
+does not claim full M2 or whole-Task success. The separate d1 Specialist tuple
+and Codex 0.167.2 evidence do not replace it.
+
+No new producer request, account or device operation follows from this map.
+The bounded T15 native diagnostic read retains the existing private fixture
+bootstrap and cleanup; it does not repeat the full lifecycle campaign. T16 retains intended final bytes/pair, final flows and the
+remaining authorized campaign. Original failed campaigns, ABORTED continuations
+and suspended measurements remain unchanged. T16 and the Epic are not complete.
+
 ## E16-T14 integration and fault result accepted, 2026-11-16
 
 CO accepts T14's scoped integration result under Master's delegated member

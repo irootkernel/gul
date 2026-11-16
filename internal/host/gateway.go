@@ -97,7 +97,11 @@ func (p *productionLifecycle) Start(ctx context.Context) error {
 		return nil
 	}
 	if p.reads == nil {
-		p.reads = engine.New(p.store.Engine(), nil, nil, p.gateway.Ready)
+		var err error
+		p.reads, err = newReadEngine(p.store, p.config, p.gateway.Ready)
+		if err != nil {
+			return err
+		}
 	}
 	if err := p.reads.Start(ctx); err != nil {
 		return err
@@ -266,8 +270,24 @@ func productionAssembly(ctx context.Context, store *storage.Store, config Config
 	return assembled, err
 }
 
+func newReadEngine(store *storage.Store, config Config, ready func(context.Context) error) (*engine.Engine, error) {
+	retention, err := config.SettingsEffective.ConversationRetention()
+	if err != nil {
+		return nil, err
+	}
+	reads := engine.New(store.Engine(), nil, nil, ready)
+	if err := reads.SetConversationRetention(retention); err != nil {
+		return nil, err
+	}
+	return reads, nil
+}
+
 func assembleGateway(store *storage.Store, config Config, g *gateway.Gateway) (Assembly, error) {
-	lifetime := &productionLifecycle{gateway: g, store: store, config: config, reads: engine.New(store.Engine(), nil, nil, g.Ready)}
+	reads, err := newReadEngine(store, config, g.Ready)
+	if err != nil {
+		return Assembly{}, err
+	}
+	lifetime := &productionLifecycle{gateway: g, store: store, config: config, reads: reads}
 	return Assembly{Provider: lifetime, Lifecycle: lifetime, Features: lifetime.Features, production: lifetime, gateway: g}, nil
 }
 

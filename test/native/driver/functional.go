@@ -31,7 +31,7 @@ func selectFunctionalCase(schema string, cases []string) (string, error) {
 		return "", errors.New("closed functional request with one case required")
 	}
 	switch cases[0] {
-	case "core", "accepted-loss-draft", "accepted-deadline-draft", "worker-recovery", "gul-build-replacement", "specialist-bootstrap", "specialist-results", "specialist-disabled", "specialist-queue", collaborationCase:
+	case diagnosticsCase, "core", "accepted-loss-draft", "accepted-deadline-draft", "worker-recovery", "gul-build-replacement", "specialist-bootstrap", "specialist-results", "specialist-disabled", "specialist-queue", collaborationCase:
 		return cases[0], nil
 	default:
 		return "", errors.New("unsupported functional case")
@@ -144,6 +144,10 @@ func runFunctionalMain(body []byte, approval string) {
 	_, err = target.Write(provisioning)
 	must(err)
 	must(target.Close())
+	if selected == diagnosticsCase {
+		r.runFunctionalDiagnostics()
+		return
+	}
 	if selected == "core" {
 		r.run()
 		return

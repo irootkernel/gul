@@ -52,6 +52,25 @@ Root AGENTS, the current five authorities, permanent registry, feedback owner,
 dossier, lifecycle checks and Procedures remain authoritative through true
 Epic audit, Master acceptance and closeout.
 
+## E16-T15 security qualification
+
+`TestStructuredRecordsKeepSafeReferencesAcrossLifecycleAndStderr` checks actual
+JSON records, independent log-owner correlations, process references and raw,
+digest and base64 canaries. `TestHostOwnsLogsOnlyUnderItsCoreLock` checks real
+host start/stop records and excludes the host's authorization identities and
+derivatives. Existing process-stderr, oversized-line, rotation and unsafe-file
+regressions retain their coverage. These checks qualify the changed logger and
+host boundary; they do not establish a fresh native provider or final-pair run.
+`TestProductionConversationRetentionUsesSavedPolicyAndPreservesOtherContent`
+loads the saved policy through the actual production assembly and checks default
+and shorter cutoffs, the exact boundary, active rows and drafts with an explicit
+clock. Config tests cover legacy defaults, subsequent settings updates and
+invalid/overflow values. Engine tests enforce configuration before first start.
+The opt-in `diagnostics` native case checks unauthenticated refusal followed by
+an authenticated, bounded GetSummary from the fixed H3, without a Run or Turn.
+Its offline tests check field bounds and raw, digest and base64 canaries.
+The implementation memo records the remaining security evidence composition.
+
 ## Retained task records and earlier command guidance
 
 The following records keep their original Task/candidate scope. The current

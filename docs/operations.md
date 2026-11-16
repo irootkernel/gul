@@ -87,11 +87,19 @@ files before rendering. Arbitrary scratch data roots are supported by desktop,
 serve and diagnose, but the plist renderer accepts only the selected default
 directory. Rendering creates no owner data and does not load an agent.
 
-Logs contain timestamped fixed lifecycle events and one redacted marker per
-provider stderr line, including a final partial line. Free-form provider text is
-discarded without buffering it, so tokens, carrier/socket paths, prompts and
-answers cannot enter the log. This conservative policy omits the provider's
-message wording. Settings now offers an explicit diagnostic view and copy action.
+Logs use one JSON record per fixed lifecycle event or redacted provider stderr
+line, including a final partial line. Each record contains `timestamp`, `event`,
+`gul`, `provider`, `runtime_reference` and `correlation_id`. The runtime reference
+identifies the local Gul process; a fresh correlation groups one log owner's
+lifecycle and stderr records. Neither value grants access or identifies a
+Dolgorae Run. References are generated locally, independently of authorization
+secrets. Existing files may contain the earlier timestamp-and-event format;
+rotation and retention do not change.
+
+Free-form provider text is discarded without buffering it, so tokens,
+carrier/socket paths, prompts and answers cannot enter the log. Caller-supplied
+metadata is not accepted. This conservative policy omits the provider's message
+wording. Settings offers an explicit diagnostic view and copy action.
 The summary includes bounded public versions, cached compatibility/reachability,
 checkpoint and Controller health, safe errors, and certificate/Serve state. Unknown
 values stay unknown. It reads held/local facts without probing the provider or
@@ -645,8 +653,13 @@ older database image. Gul restores its data only and leaves provider state and
 carriers in place. A fresh production database is refused while Gul carrier
 directories remain; restore the matching Gul backup before startup.
 
-Closed-session conversation retention is 30 days; configurable settings are
-owned by E16-T9. After pruning, an explicit conversation or original read can
+Closed-session conversation retention defaults to 30 days. On the trusted host,
+set the positive whole-day `conversation_retention_days` property in the existing
+private `config.json`, preserve the other properties and owner-only permissions,
+and increment its `revision`. Restart the core to apply the setting. Omitted or
+zero values use 30 days; values that overflow Go's duration are refused. This
+setting prunes only closed conversation cache rows; it does not expire drafts,
+active sessions or unresolved replay/attachment material. After pruning, an explicit conversation or original read can
 read the retained Run through Dolgorae without repopulating the expired SQLite
 cache. Closed sessions have no background provider reads. Reasoning text, protected answers and credentials are never added
 to the new cache or activity tables. Large originals are verified by length and

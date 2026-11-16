@@ -248,7 +248,7 @@ This case does not establish UI New Session, compatible managed defaults,
 S1/S2, WRITE/approval, the whole F1 scenario, T14 or Epic acceptance.
 The known generic/qualified Profile compatibility gap remains open.
 
-## T14 functional cases
+## T14/T15 functional cases
 
 The functional entrypoint reuses the private roots, fixed images, accountless
 configuration, base Policy and cleanup checks below. Set the request schema to
@@ -256,6 +256,7 @@ configuration, base Policy and cleanup checks below. Set the request schema to
 
 | Case | Scope |
 | --- | --- |
+| `diagnostics` | Fresh Gul setup/login, unauthenticated refusal and authenticated bounded GetSummary from the formal fixed H3/0.164.0 tuple. Captures admitted versions, capabilities, compatibility, reachability and empty-session checkpoint/binding health. No Run, Turn, WRITE, reset, adoption or model request; private Profile metadata bootstrap and exact cleanup remain required. This is diagnostic evidence, not Turn or full M2 qualification. |
 | `core` | Existing Gate B API lifecycle, including authoritative Absent/replay and reconnect. Headed browser qualification is separate. |
 | `specialist-results` | One READ_ONLY Gul Primary, one observer member and two Tasks; complete inline/large UTF-8 reads through Gul after native release. Requires the explicit d1de667 tuple and its closed enabled Policy. Listing/discovery and grouped/merged results remain separate. |
 | `specialist-queue` | One READ_ONLY Primary and observer member; hold active Task A, observe B queued with timeout0 and native event order, then complete/release both before Gul reads. No performance measurement. |

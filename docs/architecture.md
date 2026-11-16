@@ -2283,6 +2283,29 @@ publication proof. Strict hash checks, released-v1 admission and isolated H3
 boundaries remain. Source/fixture results do not establish final-pair or native
 qualification.
 
+### E16-T15: diagnostic references and conversation retention
+
+The existing owner-only rotating logger emits bounded JSON records with fixed
+Gul/provider labels, the local Gul process reference and a fresh per-owner
+correlation. Lifecycle events and discarded stderr share that correlation.
+These references are generated independently of host authorization and
+Controller material; they identify neither an upstream Run nor RPC authority.
+There is no free-form metadata or provider-text field. Existing log files may
+retain the earlier text records until ordinary rotation removes them.
+
+The retained production read engine receives `conversation_retention_days` from
+the existing effective host configuration before its first start. Omitted or zero
+values retain the 30-day default; positive whole days must fit a Go duration.
+The policy stays fixed for that engine's lifetime, including provider attachment
+and retry. Hourly maintenance uses the same closed-conversation pruning path;
+drafts and active sessions are outside that deletion predicate.
+
+Security qualification retains the accepted storage-class amendments: modern
+open-attempt material and shared attachment paths survive TTL, close and draft
+discard until their owners release them. Historical legacy StartRun expiry
+remains version-qualified. The implementation memo maps current security
+behavior to its actual fixture/native evidence and remaining qualification.
+
 ### E16-T14: lifecycle read error classification
 
 Lifecycle binding and OperatorView failures retain a closed read-stage label and

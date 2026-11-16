@@ -18,7 +18,7 @@ import (
 )
 
 func TestFunctionalSelectionNeverFallsBackToAnotherCampaign(t *testing.T) {
-	for _, selected := range []string{"core", "accepted-loss-draft", "accepted-deadline-draft", "worker-recovery"} {
+	for _, selected := range []string{diagnosticsCase, "core", "accepted-loss-draft", "accepted-deadline-draft", "worker-recovery"} {
 		got, err := selectFunctionalCase(functionalRequestSchema, []string{selected})
 		if err != nil || got != selected {
 			t.Fatal("valid isolated case was not selected", selected, got, err)
@@ -52,7 +52,7 @@ func TestFunctionalDevelopmentCandidateBindsCaseAndCompleteRuntimeTuple(t *testi
 	if _, err := functionalDevelopmentCandidate("specialist-bootstrap", "", gateway.FixedH3Commit, nil); err == nil {
 		t.Fatal("bootstrap admitted without explicit current selection")
 	}
-	for _, selected := range []string{"accepted-loss-draft", "accepted-deadline-draft", "worker-recovery", "gul-build-replacement"} {
+	for _, selected := range []string{diagnosticsCase, "accepted-loss-draft", "accepted-deadline-draft", "worker-recovery", "gul-build-replacement"} {
 		if _, err := functionalDevelopmentCandidate(selected, candidate, gateway.CurrentQualificationCommit, images); err == nil {
 			t.Fatal("new tuple escaped core", selected)
 		}

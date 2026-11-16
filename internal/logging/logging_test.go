@@ -2,15 +2,21 @@ package logging
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 func logDirectory(t *testing.T) string {
@@ -37,6 +43,86 @@ func readLogs(t *testing.T, directory string) string {
 		result.Write(data)
 	}
 	return result.String()
+}
+
+func TestStructuredRecordsKeepSafeReferencesAcrossLifecycleAndStderr(t *testing.T) {
+	const secret = "private-capability-and-reasoning-canary"
+	digest := sha256.Sum256([]byte(secret))
+	canaries := []string{secret, hex.EncodeToString(digest[:]), base64.StdEncoding.EncodeToString([]byte(secret)), "/private/controller-carrier"}
+	var previousCorrelation string
+	for range 2 {
+		directory := logDirectory(t)
+		log, err := Open(directory)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := log.Record(HostStarted); err != nil {
+			t.Fatal(err)
+		}
+		writer := log.Stderr()
+		for _, value := range canaries {
+			if _, err := writer.Write([]byte(value + "\n")); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := writer.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if err := log.Record(Event(secret)); err == nil || strings.Contains(err.Error(), secret) {
+			t.Fatal("untrusted event was accepted or rendered")
+		}
+		if err := log.Record(HostStopped); err != nil {
+			t.Fatal(err)
+		}
+		if err := log.Close(); err != nil {
+			t.Fatal(err)
+		}
+		text := readLogs(t, directory)
+		for _, canary := range canaries {
+			if strings.Contains(text, canary) {
+				t.Fatal("private or derived content reached structured metadata")
+			}
+		}
+		lines := strings.Split(strings.TrimSpace(text), "\n")
+		if len(lines) != len(canaries)+2 {
+			t.Fatal("lifecycle or stderr event lost")
+		}
+		var correlation string
+		for i, line := range lines {
+			var record map[string]string
+			if err := json.Unmarshal([]byte(line), &record); err != nil {
+				t.Fatal("diagnostic event is not structured JSON", err)
+			}
+			if len(record) != 6 || record["gul"] != "gul" || record["provider"] != "dolgorae" || record["runtime_reference"] != "gul-process:"+strconv.Itoa(os.Getpid()) {
+				t.Fatal("missing or untrusted diagnostic references")
+			}
+			if _, err := time.Parse(time.RFC3339Nano, record["timestamp"]); err != nil {
+				t.Fatal("invalid diagnostic timestamp", err)
+			}
+			id, err := hex.DecodeString(record["correlation_id"])
+			if err != nil || len(id) != 16 {
+				t.Fatal("invalid diagnostic correlation")
+			}
+			if i == 0 {
+				correlation = record["correlation_id"]
+			} else if record["correlation_id"] != correlation {
+				t.Fatal("one log owner lost its correlation")
+			}
+			expected := ProviderStderr
+			if i == 0 {
+				expected = HostStarted
+			} else if i == len(lines)-1 {
+				expected = HostStopped
+			}
+			if record["event"] != string(expected) {
+				t.Fatal("structured event changed or included provider text")
+			}
+		}
+		if correlation == previousCorrelation {
+			t.Fatal("independent log owners reused a correlation")
+		}
+		previousCorrelation = correlation
+	}
 }
 
 func TestStderrRedactsAllPayloadAndFlushesPartialLines(t *testing.T) {

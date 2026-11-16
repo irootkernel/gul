@@ -36,7 +36,8 @@ BROWSER_CASE="existing-session"
 PUBLICATION_CASE="published-result"
 BROWSER_CASES=(BROWSER_CASE,PUBLICATION_CASE)
 FUNCTIONAL_SCHEMA="gul.native-functional-request/v1"
-FUNCTIONAL_CASES=("core", "accepted-loss-draft", "accepted-deadline-draft", "worker-recovery", "gul-build-replacement", "specialist-bootstrap")+SPECIALIST_CASES
+DIAGNOSTICS_CASE="diagnostics"
+FUNCTIONAL_CASES=(DIAGNOSTICS_CASE, "core", "accepted-loss-draft", "accepted-deadline-draft", "worker-recovery", "gul-build-replacement", "specialist-bootstrap")+SPECIALIST_CASES
 PREVIOUS_GUL_COMMIT="c1cd750f368ee04ffc0c55593fe3eae6543e0094"
 
 def functional_case(request):
@@ -357,6 +358,7 @@ def preflight(request, *, functional=False, browser=False, group=False):
         packet["functional_policy_snapshot_digest"]=functional_policy_digest(request)
         packet["gul_build_variant"]="native_gate_b functional case; normal and release images are inert"
         packet["functional_fault"]={
+            DIAGNOSTICS_CASE:"Authenticated bounded diagnostic projection from actual admitted fixed H3; no Run, Turn, WRITE or induced fault",
             "core":"existing Gate B API lifecycle; headed browser qualification remains separate",
             "specialist-results":"READ_ONLY Gul Primary; one public observer member, two Tasks and full individual result reads; explicit release before large result read",
             "specialist-disabled":"READ_ONLY Gul Primary; disabled status and typed no-effect preparation refusal; zero specialist activation",
@@ -380,7 +382,17 @@ def preflight(request, *, functional=False, browser=False, group=False):
             packet.pop("replay_fault")
             packet["effects"]=[packet["effects"][0],packet["effects"][1],packet["effects"][2],packet["functional_fault"],
                 "Retain bounded correlated native outputs and actual authenticated Gul result API evidence; no injected transport faults"]
-        packet["qualification_limit"]="Selected functional case only; not full M2, T14 or Epic acceptance"
+        if selected==DIAGNOSTICS_CASE:
+            packet.pop("write_command")
+            packet.pop("replay_fault")
+            packet["effects"]=[packet["effects"][0],
+                "Existing private Profile/Policy fixture bootstrap and exact observer Stop; no model request is permitted",
+                packet["effects"][2],
+                "Private Gul setup/login, unauthenticated refusal and authenticated bounded diagnostic read after actual H3 admission",
+                "Zero Run/Turn/Submit/WRITE/replay/Controller reset/adoption; retained public summary and owned Gul/gateway settlement"]
+            packet["qualification_limit"]="Actual-provider diagnostic seam only; Codex Profile bootstrap is not Turn qualification; no full M2, Task or Epic acceptance"
+        else:
+            packet["qualification_limit"]="Selected functional case only; not full M2, T14 or Epic acceptance"
         if selected=="gul-build-replacement":
             packet["previous_gul_source_commit"]=request["previous_gul_source_commit"]
             packet["previous_gul_argv"]=[request["images"]["previous_gul"]["path"],*argv[1:]]

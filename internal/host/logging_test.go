@@ -2,10 +2,15 @@ package host
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -22,6 +27,7 @@ func TestHostOwnsLogsOnlyUnderItsCoreLock(t *testing.T) {
 	if err := owner.Start(t.Context()); err != nil {
 		t.Fatal(err)
 	}
+	privateReferences := []string{owner.record.Instance, owner.record.Capability}
 	t.Cleanup(func() {
 		if err := owner.Stop(context.Background()); err != nil {
 			t.Error(err)
@@ -48,6 +54,32 @@ func TestHostOwnsLogsOnlyUnderItsCoreLock(t *testing.T) {
 	}
 	if strings.Contains(string(data), c.DataDirectory) {
 		t.Fatal("host path logged")
+	}
+	for _, value := range privateReferences {
+		if value == "" {
+			t.Fatal("host authorization identity was not initialized")
+		}
+		digest := sha256.Sum256([]byte(value))
+		for _, canary := range []string{value, hex.EncodeToString(digest[:]), base64.StdEncoding.EncodeToString([]byte(value))} {
+			if strings.Contains(string(data), canary) {
+				t.Fatal("host authorization identity reached diagnostic references")
+			}
+		}
+	}
+	var correlation string
+	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+		var record map[string]string
+		if err := json.Unmarshal([]byte(line), &record); err != nil {
+			t.Fatal("host lifecycle did not emit structured diagnostics", err)
+		}
+		if record["gul"] != "gul" || record["provider"] != "dolgorae" || record["runtime_reference"] != "gul-process:"+strconv.Itoa(os.Getpid()) || record["correlation_id"] == "" {
+			t.Fatal("host lifecycle lost safe diagnostic references")
+		}
+		if correlation == "" {
+			correlation = record["correlation_id"]
+		} else if correlation != record["correlation_id"] {
+			t.Fatal("one host lifecycle lost its diagnostic correlation")
+		}
 	}
 	log, err := logging.Open(c.LogDirectory)
 	if err != nil {

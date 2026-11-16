@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 	"unicode/utf8"
 
 	"github.com/rootkernel/gul/internal/deployment"
@@ -46,6 +47,8 @@ type Record struct {
 	Defaults           Defaults `json:"defaults"`
 	ProvisioningFile   string   `json:"provisioning_file,omitempty"`
 	SetupComplete      bool     `json:"setup_complete"`
+	// Zero preserves the default for existing host-local settings files.
+	ConversationRetentionDays uint32 `json:"conversation_retention_days,omitempty"`
 }
 type Store struct {
 	mu   sync.Mutex
@@ -91,7 +94,23 @@ func TailnetURL(endpoint string) string {
 	return "https://" + endpoint + "/"
 }
 
+// ConversationRetention resolves the host-local closed-content policy.
+// It never governs unresolved replay material or attachment ownership.
+func (r Record) ConversationRetention() (time.Duration, error) {
+	days := r.ConversationRetentionDays
+	if days == 0 {
+		days = 30
+	}
+	if uint64(days) > uint64(math.MaxInt64/int64(24*time.Hour)) {
+		return 0, ErrInvalid
+	}
+	return time.Duration(days) * 24 * time.Hour, nil
+}
+
 func Valid(r Record) bool {
+	if _, err := r.ConversationRetention(); err != nil {
+		return false
+	}
 	if r.Schema != Schema || r.Revision == 0 || r.Port < 1 || r.Port > 65535 || len(r.WorkspaceRoots) > 64 || len(r.Policies) > 64 {
 		return false
 	}
