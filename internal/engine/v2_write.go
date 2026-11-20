@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"strconv"
 	"strings"
 	"sync"
 	"unicode/utf8"
@@ -185,8 +186,12 @@ func (e *Engine) ListSessionSubmitAttempts(ctx context.Context, subject, session
 }
 
 func (e *Engine) populateCreationSummary(c *CreationAttempt, store V2WriteStore) {
-	c.RetryAllowed = !c.RetryUsed && (c.Substate == "retry_same_key" || c.LookupProof == "absent" || c.LookupProof == "not_accepted_retryable")
+	c.RetryAllowed = !c.ClosedWithoutAcceptance() && !c.RetryUsed && (c.Substate == "retry_same_key" || c.LookupProof == "absent" || c.LookupProof == "not_accepted_retryable")
 	c.DiscardAllowed = c.State == "rejected" && c.Substate != "recovery_needed"
+	e.portsMu.RLock()
+	reconciler, _ := e.V2Port.(provider.StartReconciliationV2)
+	e.portsMu.RUnlock()
+	c.ReconcileAllowed = c.State == "unknown" && !c.RetryAllowed && reconciler != nil && reconciler.SupportsStartReconciliation()
 	if c.HasInitialDraft && (c.State == "rejected" || c.State == "unknown") && store.Root != "" {
 		if text, err := store.ReadInitialDraft(c.InitialDraftRelpath, c.InitialDraftSHA256); err == nil {
 			c.InitialPrompt = text
@@ -556,8 +561,19 @@ func (e *Engine) RecoverCreation(ctx context.Context, subject, clientAttemptID, 
 	if attempt.State == "accepted" {
 		return e.buildExistingCreationResult(ctx, repo, store, subject, attempt)
 	}
-	if action != "CHECK_STATUS" && action != "RETRY_SAME_KEY" {
+	if action != "CHECK_STATUS" && action != "RETRY_SAME_KEY" && action != "RECONCILE_START" {
 		return CreateSessionResult{}, ErrInvalid
+	}
+	if attempt.State == "retired" || attempt.ClosedWithoutAcceptance() {
+		if action == "RETRY_SAME_KEY" {
+			return CreateSessionResult{}, ErrConflict
+		}
+		return e.buildExistingCreationResult(ctx, repo, store, subject, attempt)
+	}
+	reconciler, _ := port.(provider.StartReconciliationV2)
+	if action == "RECONCILE_START" &&
+		(attempt.State != "unknown" || reconciler == nil || !reconciler.SupportsStartReconciliation()) {
+		return CreateSessionResult{}, ErrConflict
 	}
 	if e.Ready != nil {
 		if err := e.Ready(ctx); err != nil {
@@ -580,12 +596,23 @@ func (e *Engine) RecoverCreation(ctx context.Context, subject, clientAttemptID, 
 	originalOp := provider.StartRunOperationRef(attempt.PrincipalRef, attempt.ProviderWorkspaceID, attempt.IdempotencyKey, attempt.ControllerGen)
 
 	if attempt.State == "unknown" || (action == "RETRY_SAME_KEY" && attempt.Substate != "retry_same_key" && attempt.LookupProof != "absent" && attempt.LookupProof != "not_accepted_retryable") {
-		lookupResp, lErr := port.LookupOperation(ctx, &publicv2.LookupOperationRequest{
-			Controller: carrierRef,
-			Operation:  originalOp,
-		})
+		var lookupResp *publicv2.LookupOperationResponse
+		var lErr error
+		if action == "RECONCILE_START" {
+			lookupResp, lErr = reconciler.ReconcileStartOperation(ctx, &publicv2.ReconcileStartOperationRequest{
+				Controller: carrierRef, Operation: originalOp,
+			})
+		} else {
+			lookupResp, lErr = port.LookupOperation(ctx, &publicv2.LookupOperationRequest{
+				Controller: carrierRef, Operation: originalOp,
+			})
+		}
 		if lErr != nil || clientv2.ValidateLookup(lookupResp, originalOp) != nil {
-			updated, uErr := repo.UpdateCreationAttemptOutcome(ctx, subject, clientAttemptID, "unknown", "none", true, attempt.RetryUsed, attempt.LookupProof, attempt.RetainedFence, attempt.RefusalCode, attempt.RefusalAction)
+			substate, proof, fence := "none", attempt.LookupProof, attempt.RetainedFence
+			if action == "RECONCILE_START" {
+				substate, proof, fence = "recovery_needed", "", ""
+			}
+			updated, uErr := repo.UpdateCreationAttemptOutcome(ctx, subject, clientAttemptID, "unknown", substate, true, attempt.RetryUsed, proof, fence, attempt.RefusalCode, attempt.RefusalAction)
 			if uErr != nil {
 				return CreateSessionResult{}, uErr
 			}
@@ -610,13 +637,35 @@ func (e *Engine) RecoverCreation(ctx context.Context, subject, clientAttemptID, 
 			}
 			return e.finalizeAcceptedCreation(ctx, repo, store, subject, attempt, runResp.GetRun(), receipt, "", false)
 		case *publicv2.LookupOperationResponse_Unresolved:
-			updated, uErr := repo.UpdateCreationAttemptOutcome(ctx, subject, clientAttemptID, "unknown", "recovery_needed", true, attempt.RetryUsed, "", "", "OUTCOME_UNKNOWN", res.Unresolved.GetRequiredAction().String())
+			code, next := attempt.RefusalCode, attempt.RefusalAction
+			if code == "" {
+				code = "OUTCOME_UNKNOWN"
+			}
+			if next == "" || attempt.RefusalCode == "OUTCOME_UNKNOWN" {
+				next = res.Unresolved.GetRequiredAction().String()
+			}
+			updated, uErr := repo.UpdateCreationAttemptOutcome(ctx, subject, clientAttemptID, "unknown", "recovery_needed", true, attempt.RetryUsed, "", "", code, next)
 			if uErr != nil {
 				return CreateSessionResult{}, uErr
 			}
 			e.populateCreationSummary(&updated, store)
 			return CreateSessionResult{Creation: updated}, nil
+		case *publicv2.LookupOperationResponse_ClosedWithoutAcceptance:
+			closed := res.ClosedWithoutAcceptance
+			fence := startClosureFencePrefix + strconv.FormatUint(closed.GetDurableWatermark(), 10) + ":" + closed.GetClosureReceiptDigest()
+			updated, uErr := repo.UpdateCreationAttemptOutcome(ctx, subject, clientAttemptID, "rejected", "none", true, attempt.RetryUsed, "", fence, attempt.RefusalCode, attempt.RefusalAction)
+			if uErr != nil {
+				return CreateSessionResult{}, uErr
+			}
+			if updated.ClosedWithoutAcceptance() {
+				store.RemoveRelpath(updated.ReplayRelpath)
+			}
+			e.populateCreationSummary(&updated, store)
+			return CreateSessionResult{Creation: updated}, nil
 		case *publicv2.LookupOperationResponse_NotAccepted:
+			if action == "RECONCILE_START" {
+				return CreateSessionResult{}, provider.ErrInvalid
+			}
 			na := res.NotAccepted
 			state := "rejected"
 			substate := "none"
@@ -634,6 +683,9 @@ func (e *Engine) RecoverCreation(ctx context.Context, subject, clientAttemptID, 
 			}
 			attempt = updated
 		case *publicv2.LookupOperationResponse_Absent:
+			if action == "RECONCILE_START" {
+				return CreateSessionResult{}, provider.ErrInvalid
+			}
 			ab := res.Absent
 			state := "unknown"
 			substate := "retry_same_key"
@@ -652,7 +704,7 @@ func (e *Engine) RecoverCreation(ctx context.Context, subject, clientAttemptID, 
 		}
 	}
 
-	if action == "CHECK_STATUS" {
+	if action != "RETRY_SAME_KEY" {
 		e.populateCreationSummary(&attempt, store)
 		return CreateSessionResult{Creation: attempt}, nil
 	}

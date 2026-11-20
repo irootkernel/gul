@@ -6,6 +6,180 @@ no gateway, native app-server or child process. Earlier failed attempts include
 provider admission, environment capture and aggregate-launch failures. Their
 original inputs and failures remain retained.
 
+The T16 packaged checkpoint uses the existing build-replacement case with an
+exact copy of the v0.1.0 release executable. Its driver remains native_gate_b;
+no compiled Gul fault is required by that case. Package and image-copy receipts
+own the build classification, including the correction to the original result's
+old generic native_gate_b label. Current metadata identifies the sealed image
+without assuming a build tag. The passing case covers prior-image creation,
+current-image upgrade/preservation, a new follow-up Turn and final authoritative
+Closed. The one retained consented Close passes through recovery/attention
+states. Profile fixture cleanup uses separately recorded SIGTERM and physical
+absence, not normal Profile Stop.
+Actual headed Chrome reads the same retained Session and diagnostic summary
+without another model call. It still observes empty compatible defaults and a
+disabled New Session action. These contributions do not qualify fresh managed
+creation, Wails, all scenarios or the whole Task. The implementation memo retains
+the exact identities and remaining criteria.
+
+## T16 usable candidate checkpoint
+
+Build with `make app APP_CHANNEL=candidate` and open `Gul Candidate.app` without
+qualification flags. The candidate has its own bundle identity, data, logs,
+port and private Dolgorae HOME outside Gul data. Local setup can finish without
+Tailnet after native Workspace selection and unchanged writable host-capture
+validation. Published-provider admission and remote access protection are unchanged.
+
+The approved current-account campaign uses the existing Codex login, at most
+two owned Sessions, six user Turns and 45 real minutes. The agent must not read
+or copy authentication or Controller material. Keep actual model work separate
+from scripted-loopback results. Injected-time boundary checks plus a 30-minute
+actual three-client campaign replace the former actual-24-hour/OS-sleep duty.
+Exercise disconnect, owned gateway termination and restart/recovery; record
+actual elapsed time separately. Performance, physical devices and Serve changes
+remain excluded. None of these declarations establishes a successful campaign.
+
+## T16 private desktop ownership
+
+Master approved explicit desktop qualification for the pinned Codex169 successor
+only. Omit `serve` while keeping the explicit candidate, provider HOME, image,
+private data and isolated port flags; `desktop` is not a subcommand. Other
+selectors, diagnose/launchd and production data/port remain refused. Both
+configuration passes and exact producer admission still apply.
+
+Use a fresh checksummed packet and identified intended release app. Observe the
+owning Wails desktop's synthetic setup/login and native folder/capture/Controller
+selection separately from browser/session evidence. Never read or publish
+credential bytes through UI evidence. Preserve original operation identity and
+separate logical Close from owner Stop and provider/process cleanup. Any external
+fixture reset requires its own named consent and packet step before verified
+adoption. Tailnet/Serve changes remain excluded. The usable checkpoint above
+separately authorizes bounded existing-account work. The earlier checkpoint
+required a connection URL; preserve its blocked attempts while using the amended
+local completion rule for new execution. Private flags do not prove ordinary
+no-flag launch. This boundary is not new native evidence or whole-Task acceptance.
+
+## T16 fresh managed creation
+
+The separate `fresh-session` browser case requires the explicit
+`dolgorae-codex169-28b7f743` selection, producer checkpoint
+`28b7f74377c31b0655468e08d238eeffb9d6dfee`, and this closed tuple:
+
+- Dolgorae: `416e579b5ecbcaf51573a45a87b8a52d854ee1de47990f097356c1a3c3a20f6b`
+- Codex 0.169.0: `739cda86e15d30a6e2b40cf8dcbbfb988aaf48b305b27065573bb8e9fd41d002`
+- Companion: `10feae2abe764bcf2273e241ace67aecc360eb8c28a82a2988bf1d8498a9bacf`
+
+It uses the intended release artifact and the native-tagged driver without a
+product fault seam. It prepares managed Gul defaults from the exact host capture
+and registers the disposable Workspace, then proves that no Session or creation
+attempt exists. Synthetic API setup/login and the imported host prerequisites are
+fixture preparation. Headed Chrome creates the read-only Session with
+`GUL_UI_FIRST`, saves/reloads `GUL_UI_SECOND`, submits it, reads both retained
+responses and consent-closes the original Session. No API-seeded Session or
+first Turn substitutes for UI creation; this does not qualify UI login or the
+complete first-run setup.
+
+This successor selection also supports the explicit functional `core` and
+`release-lifecycle` cases. Only these three selections add
+`primary_profile_server_key` to their closed
+request. The exact prepared successor key is sealed into the effect packet.
+After recording the process baseline and starting the scripted endpoints, the
+supervisor explicitly starts that Primary generation before Gul reads its
+catalog. It starts no native Turn at this preparation boundary. Actual new
+creation still rechecks the Profile, catalog, blockers and unchanged capture.
+The fixture's model/effort comes from its capture and must exist in the actual
+catalog; it is not a Gul product default.
+
+The driver discovers the UI-created Session through authenticated Gul reads.
+An unknown creation preserves fixture custody. Once UI Close starts, cleanup
+only observes that same operation. Primary teardown requires all public Runs
+Closed, Writer none and the exact prepared key. It checks the direct bootstrap
+drainer image and existing process identities before the bounded cleanup.
+Logical closure and physical absence remain separate evidence. Other browser,
+specialist, Group and M2 selections retain their original tuples and meanings.
+
+### Intended release lifecycle
+
+The separate functional `release-lifecycle` case uses that exact successor tuple
+and the intended packaged Gul executable. The driver checks the executable's Go
+build metadata before startup: `release` must be present and `native_gate_b`
+must be absent. The driver itself still requires `native_gate_b`.
+
+Run the existing `m2_live.py --functional` entry with a fresh closed request,
+`cases: ["release-lifecycle"]`, its exact effect packet and operation-time
+approval. This case performs two isolated WRITE effects, ordinary and protected
+answers, follow-up, writer-busy refusal and original-key lookup, then checks
+draft/event convergence across restart and closes the original Sessions.
+It injects no pre-forward transport loss. The original `core` case retains its
+injected original-key Submit replay and three-effect assertion. Its diagnostic
+Gul image requires `native_gate_b` without `release`. The exact successor
+selector and Dolgorae digest enable only the existing one-shot presend fault and
+original-key lookup recorder; message, Workspace, private-root and receipt guards
+still apply. Ordinary and release images keep both hooks inert. This does not
+enable M2, timeline or accepted-response-loss fault campaigns for this tuple.
+Neither case
+substitutes for headed browser, restore, real-account or whole-Task evidence.
+The release case admits at most 16 scripted Responses requests; exceeding the
+budget fails the run instead of extending it. Budget admission and response
+ordinal reservation are atomic across concurrent HTTP handlers.
+
+### Intended release legacy restore
+
+For release lifecycle and legacy restore with the startup correction, select
+`dolgorae-gul-e16-startup-cb10d05f4e1b`. Preflight seals the producer binary
+(`cb10d05f4e1b1e075c13dd5e7d0ea123eba6e982e1ff4480162b281c33bea1d0`),
+source base and patch, and public v2 descriptor. The earlier Codex169 selectors
+remain available for their recorded qualification scopes.
+
+`recovery_live.py` is a separate opt-in entrypoint. Set
+`GUL_RECOVERY_LIVE_REQUEST` to a fresh private
+`gul.native-release-recovery-request/v1` request with
+`cases: ["release-recovery"]`, the exact successor tuple, and a `recovery`
+object containing `source_version` (12 or 13) and exact `path`/`sha256`
+descriptors for `seed`, `backup_script` and `python`. The seed must be the
+owned mode-0600, single-link `legacy-gul.sqlite` in the run root, at most 8 MiB.
+The tools must resolve to this repository's `scripts/backup-gul.py` and the
+current Python executable. The original empty-data-root checks still apply.
+Preflight starts no process; execution requires `GUL_LIVE_EXECUTE=1` and
+`GUL_LIVE_APPROVAL_SHA256` matching the emitted recovery effect packet.
+
+For Phase 4 target preparation, export the admitted package and runtime hashes
+before execution. Use the target manifest with a release lifecycle or legacy
+recovery request.
+
+```sh
+python3 -B test/native/target_manifest.py \
+  --package-manifest "$PACKAGE_DIRECTORY/package-manifest.json" \
+  --request "$NATIVE_REQUEST"
+```
+
+The exporter verifies both app bundle files and matches the executable hash
+and source commit against the native preflight. It records image, harness,
+fixture and effect-packet hashes. The output describes preflight evidence and
+contains no local runtime paths or Operator carrier hash.
+
+The native driver copies the admitted seed into the empty data root, takes and
+verifies a documented paired backup, then restores only Gul data to a fresh
+directory. The intended release executable performs the upgrade. After one
+read-only Turn and draft save, the stopped Gul data is backed up with its paired
+provider/workspace state and
+restored again to another fresh directory. The same executable must reopen
+that copy with the original provider namespace, binding, creation key and
+public draft, accept a distinct follow-up Turn and Close the original Session.
+The finite transport permits exactly two ordered scripted Responses and no
+tool or WRITE effects. Provider restore, downgrade, real-account work and the
+measurement campaigns remain excluded.
+Recovery prompt/order validation and ordinal reservation are atomic before
+response emission, including duplicate concurrent BEFORE requests.
+
+The proof compares full stopped-database schema/rows and the retained legacy
+rows/digests. Automatic migration images must preserve logical contents across
+restore; the documented SQLite backup may change file bytes, so both hashes
+are retained separately. Live Controller carrier bytes and permissions must
+remain unchanged. The original seed/data, failed runs, logical closure and
+identity-bound physical cleanup remain separate evidence. A recovery pass
+does not accept the whole Task.
+
 E16-T3 completed its bounded scripted native campaign; its canonical results
 and limits are recorded in the implementation memo. E16-T4's expanded M2 campaign
 is still unqualified. Primary successor Profile stop is unavailable through
@@ -487,7 +661,16 @@ compilation observes that live Profile and cannot run during no-process prefligh
 The Primary successor launch retains its own exclusive CODEX_HOME. Holding a
 caller-qualified server on the Primary home prevents that successor launch.
 Only the disabled Role selects the observer Profile; the Policy name stays
-`gul-native-gate-b`. Observer processes remain owned for the cleanup census.
+`gul-native-gate-b`. Keep that qualified observer server running through Gul's
+capture import and new Session creation. Public provisioning validation compiles
+the selected Policy again and requires its Role Profiles to be already running;
+an earlier successful bootstrap does not establish their current availability.
+A Primary-only launch can therefore fail with `COMPATIBILITY_REJECTED` before
+Run allocation. The public Policy validation diagnostic identifies an unavailable
+observer through `profile_observation` and `profile_server_unavailable`.
+Observer processes remain owned for the cleanup census. After the original
+Sessions are closed, stop the exact observer before any Primary-only cleanup
+helper so the helper does not mistake both Profile pairs for one Primary pair.
 Public bootstrap receipts and the normalized policy capture remain in private
 HOME. Gul starts with the explicit `--policy gul-native-gate-b`; missing or
 ambiguous approved host policy selection blocks v2 credential allocation.

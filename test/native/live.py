@@ -22,6 +22,22 @@ CURRENT_COMPANION_SHA="45acdb759c3ac0a6b30a5107329b364b7ac1579f2cdf270997f03bc8d
 SPECIALIST_CANDIDATE="dolgorae-d1de667"
 SPECIALIST_COMMIT="d1de667599c7e81832b28ad0e5e8d8edc9a1d724"
 SPECIALIST_H3_SHA="e901cf6b5bc0b6cb59dd92fd68adfb0223a982db10b16ce6329684e9edb9ea29"
+CODEX169_CANDIDATE="dolgorae-codex169-28b7f743"
+CODEX169_COMMIT="28b7f74377c31b0655468e08d238eeffb9d6dfee"
+CODEX169_H3_SHA="416e579b5ecbcaf51573a45a87b8a52d854ee1de47990f097356c1a3c3a20f6b"
+FINAL_CODEX169_CANDIDATE="dolgorae-gul-e16-close-be172e77f689"
+FINAL_CODEX169_H3_SHA="ce76fa928e29ed801305b9e8bd2ffc4396d57949f95362199daf5610d152f706"
+FINAL_CODEX169_PATCH_SHA="be172e77f6893f3df2c0cd0e20ca191af3dbbb712905a31ab5c2c35802d16469"
+FINAL_CODEX169_DESCRIPTOR_SHA="c34b1da680ef7f8edfd8eb744047b0981311a4076b3c05c3d4adb4986565f8f5"
+STARTUP_QUIESCENCE_CANDIDATE="dolgorae-gul-e16-startup-cb10d05f4e1b"
+STARTUP_QUIESCENCE_H3_SHA="cb10d05f4e1b1e075c13dd5e7d0ea123eba6e982e1ff4480162b281c33bea1d0"
+STARTUP_QUIESCENCE_PATCH_SHA="6b632c83108c588585a67167c7abf482f48ae26f1254ab9f5d7b5e6ace22e165"
+RELEASE_CANDIDATES={CODEX169_CANDIDATE: CODEX169_H3_SHA, FINAL_CODEX169_CANDIDATE: FINAL_CODEX169_H3_SHA,
+                    STARTUP_QUIESCENCE_CANDIDATE: STARTUP_QUIESCENCE_H3_SHA}
+RELEASE_CANDIDATE_PATCHES={FINAL_CODEX169_CANDIDATE: FINAL_CODEX169_PATCH_SHA,
+                           STARTUP_QUIESCENCE_CANDIDATE: STARTUP_QUIESCENCE_PATCH_SHA}
+CODEX169_SHA="739cda86e15d30a6e2b40cf8dcbbfb988aaf48b305b27065573bb8e9fd41d002"
+CODEX169_COMPANION_SHA="10feae2abe764bcf2273e241ace67aecc360eb8c28a82a2988bf1d8498a9bacf"
 COLLABORATION_CASE="specialist-collaboration"
 SPECIALIST_CASES=("specialist-results","specialist-disabled","specialist-queue",COLLABORATION_CASE)
 CASES=["create-first-write","typed-decision","protected-input","final-next","refusal-lookup-retry","consented-close","gateway-restart","event-reconnect"]
@@ -34,10 +50,12 @@ GROUP_CASE="group-results"
 BROWSER_SCHEMA="gul.native-browser-request/v1"
 BROWSER_CASE="existing-session"
 PUBLICATION_CASE="published-result"
-BROWSER_CASES=(BROWSER_CASE,PUBLICATION_CASE)
+FRESH_BROWSER_CASE="fresh-session"
+BROWSER_CASES=(BROWSER_CASE,PUBLICATION_CASE,FRESH_BROWSER_CASE)
 FUNCTIONAL_SCHEMA="gul.native-functional-request/v1"
 DIAGNOSTICS_CASE="diagnostics"
-FUNCTIONAL_CASES=(DIAGNOSTICS_CASE, "core", "accepted-loss-draft", "accepted-deadline-draft", "worker-recovery", "gul-build-replacement", "specialist-bootstrap")+SPECIALIST_CASES
+RELEASE_LIFECYCLE_CASE="release-lifecycle"
+FUNCTIONAL_CASES=(DIAGNOSTICS_CASE, RELEASE_LIFECYCLE_CASE, "core", "accepted-loss-draft", "accepted-deadline-draft", "worker-recovery", "gul-build-replacement", "specialist-bootstrap")+SPECIALIST_CASES
 PREVIOUS_GUL_COMMIT="c1cd750f368ee04ffc0c55593fe3eae6543e0094"
 
 def functional_case(request):
@@ -49,17 +67,23 @@ def functional_case(request):
 def native_runtime(request, *, functional=False, browser=False, group=False, selected=None):
     if sum(bool(value) for value in (functional,browser,group))>1:
         raise ValueError("native execution modes are disjoint")
+    if selected==RELEASE_LIFECYCLE_CASE and (not functional or request.get("development_candidate") not in RELEASE_CANDIDATES):
+        raise ValueError("release lifecycle requires the explicit Codex169 functional tuple")
     candidate="dolgorae-epic021-h3"
     commit=H3_COMMIT
     pins={"h3":H3_SHA,"codex":CODEX_SHA,"companion":COMPANION_SHA}
     if "development_candidate" in request:
         if browser or group:
-            if (selected!=GROUP_CASE if group else selected not in BROWSER_CASES) or request["development_candidate"]!=SPECIALIST_CANDIDATE:
+            if (selected!=GROUP_CASE if group else selected not in BROWSER_CASES) or request["development_candidate"]!=(CODEX169_CANDIDATE if browser and selected==FRESH_BROWSER_CASE else SPECIALIST_CANDIDATE):
                 raise ValueError("selected native case requires its exact qualified candidate")
         elif not functional:
             raise ValueError("development candidate requires an explicit supported functional selection")
         candidate=request["development_candidate"]
-        if (selected in SPECIALIST_CASES or browser or group) and candidate==SPECIALIST_CANDIDATE:
+        if ((candidate in RELEASE_CANDIDATES and functional and selected==RELEASE_LIFECYCLE_CASE)
+                or (candidate==CODEX169_CANDIDATE and (functional and selected=="core" or browser and selected==FRESH_BROWSER_CASE))):
+            commit=CODEX169_COMMIT
+            provider_sha=RELEASE_CANDIDATES[candidate]
+        elif (selected in SPECIALIST_CASES or browser or group) and candidate==SPECIALIST_CANDIDATE:
             commit=SPECIALIST_COMMIT
             provider_sha=SPECIALIST_H3_SHA
         elif selected in ("core","specialist-bootstrap") and candidate==CURRENT_CANDIDATE:
@@ -67,7 +91,7 @@ def native_runtime(request, *, functional=False, browser=False, group=False, sel
             provider_sha=CURRENT_H3_SHA
         else:
             raise ValueError("development candidate requires an explicit supported functional selection")
-        pins={"h3":provider_sha,"codex":CURRENT_CODEX_SHA,"companion":CURRENT_COMPANION_SHA}
+        pins={"h3":provider_sha,"codex":CODEX169_SHA if candidate in RELEASE_CANDIDATES else CURRENT_CODEX_SHA,"companion":CODEX169_COMPANION_SHA if candidate in RELEASE_CANDIDATES else CURRENT_COMPANION_SHA}
     if (browser or group or selected in ("specialist-bootstrap",*SPECIALIST_CASES)) and "development_candidate" not in request:
         raise ValueError("specialist bootstrap requires the explicit current candidate")
     if request.get("h3_commit")!=commit:
@@ -241,8 +265,10 @@ def preflight(request, *, functional=False, browser=False, group=False):
     if functional and isinstance(request,dict):
         if request.get("cases")==["gul-build-replacement"]:
             fields=FIELDS|{"previous_gul_source_commit"}
-        elif request.get("cases") in (["core"],["specialist-bootstrap"],["specialist-results"],["specialist-disabled"],["specialist-queue"],[COLLABORATION_CASE]) and "development_candidate" in request:
+        elif request.get("cases") in (["core"],[RELEASE_LIFECYCLE_CASE],["specialist-bootstrap"],["specialist-results"],["specialist-disabled"],["specialist-queue"],[COLLABORATION_CASE]) and "development_candidate" in request:
             fields=FIELDS|{"development_candidate"}
+    if isinstance(request,dict) and request.get("development_candidate") in RELEASE_CANDIDATES and ((browser and request.get("cases")==[FRESH_BROWSER_CASE]) or (functional and request.get("cases") in (["core"],[RELEASE_LIFECYCLE_CASE]))):
+        fields=fields|{"primary_profile_server_key"}
     if not isinstance(request,dict) or set(request)!=fields or request["schema"]!=schema:
         raise ValueError("closed native request schema required")
     if browser and (not isinstance(request["cases"],list) or len(request["cases"])!=1 or request["cases"][0] not in BROWSER_CASES):
@@ -309,6 +335,10 @@ def preflight(request, *, functional=False, browser=False, group=False):
     qualified_key=request["qualified_profile_server_key"]
     if not isinstance(qualified_key,str) or len(qualified_key)!=64 or any(c not in "0123456789abcdef" for c in qualified_key):
         raise ValueError("exact qualified Profile server key required")
+    if candidate in RELEASE_CANDIDATES:
+        primary_key=request["primary_profile_server_key"]
+        if not isinstance(primary_key,str) or len(primary_key)!=64 or any(c not in "0123456789abcdef" for c in primary_key):
+            raise ValueError("exact prepared Primary successor server key required")
     policy=private(request["policy_file"],False)
     if policy.parent!=root or checked_json(policy)!=functional_policy(selected):
         raise ValueError("closed bounded native Specialist Policy source required")
@@ -357,9 +387,12 @@ def preflight(request, *, functional=False, browser=False, group=False):
         packet["driver_args"]=["-functional"]
         packet["functional_policy_snapshot_digest"]=functional_policy_digest(request)
         packet["gul_build_variant"]="native_gate_b functional case; normal and release images are inert"
+        if selected in (DIAGNOSTICS_CASE,"gul-build-replacement"):
+            packet["gul_build_variant"]="Exact supplied Gul binary and retained build receipt; ordinary/release images supported, no compiled fault required"
         packet["functional_fault"]={
             DIAGNOSTICS_CASE:"Authenticated bounded diagnostic projection from actual admitted fixed H3; no Run, Turn, WRITE or induced fault",
             "core":"existing Gate B API lifecycle; headed browser qualification remains separate",
+            RELEASE_LIFECYCLE_CASE:"intended release Gul: two isolated WRITE effects, ordinary/protected answers, follow-up, writer refusal/original-key lookup, draft/reconnect across restart and original Close; no injected transport replay",
             "specialist-results":"READ_ONLY Gul Primary; one public observer member, two Tasks and full individual result reads; explicit release before large result read",
             "specialist-disabled":"READ_ONLY Gul Primary; disabled status and typed no-effect preparation refusal; zero specialist activation",
             "specialist-queue":"READ_ONLY Gul Primary; one observer member, active Task A and queued Task B, timeout0 observation, exact native environment ack and ordinal gate; complete/release before individual result reads",
@@ -371,6 +404,11 @@ def preflight(request, *, functional=False, browser=False, group=False):
             "worker-recovery":"identity-verified owned Run worker SIGTERM and fresh public recovery or Close",
         }[selected]
         packet["effects"].append(packet["functional_fault"])
+        if selected==RELEASE_LIFECYCLE_CASE:
+            packet.pop("replay_fault")
+            packet["gul_build_variant"]="Intended release image required; native_gate_b fault build refused"
+            packet["effects"][4]="Two bounded workspace WRITE effects, typed ordinary/protected answers and lookup of the original writer refusal; no injected replay"
+            packet["limits"]={"responses_requests":16,"accepted_sessions":2,"write_effects":2,"injected_replay":False}
         if selected=="specialist-bootstrap":
             packet.pop("write_command")
             packet.pop("replay_fault")
@@ -414,6 +452,15 @@ def preflight(request, *, functional=False, browser=False, group=False):
             "Private fixture auth cookie and browser profile; actual native account HOME/platform TMPDIR exception",
             "Public observation only after UI Close starts; otherwise one seeded-Session cleanup Close"]
         packet["qualification_limit"]="Existing Session UI only; not UI Create/default compatibility, full T14 or Epic"
+        if selected==FRESH_BROWSER_CASE:
+            packet["gul_build_variant"]="intended release artifact; no fault seam"
+            packet["effects"]=[
+                "Prepared private managed Gul defaults from exact validated capture and registered fixture Workspace; no seeded Session or Turn",
+                "Headed Chrome fresh READ_ONLY Create with FIRST input, saved/reloaded SECOND Submit, history and consented Close",
+                "Two accountless numeric-loopback Responses; no tools, WRITE or injected faults",
+                "Synthetic API login cookie/private browser profile; native account HOME/platform TMPDIR exception",
+                "Public identity discovery and observation; no replacement after UI Close; unresolved creation preserves custody"]
+            packet["qualification_limit"]="Fresh managed create/two-Turn/Close contribution only; fixture-prepared setup/login, not full S1..S10, Wails, Task or Epic acceptance"
         if selected==PUBLICATION_CASE:
             packet["effects"]=[
                 "One API-created READ_ONLY Gul Root with one native legacy read-only Specialist Task",
@@ -441,6 +488,12 @@ def preflight(request, *, functional=False, browser=False, group=False):
             "Actual Gul API and headed UI group/merged reads, one owned Gul restart and one consented UI Close",
             "Exact retained observer binding public Stop and existing strict Root-only fixture retirement"]
         packet["qualification_limit"]="Group/merge/synthesis contribution only; not listing/lateral, UI Create/defaults or whole Task/Epic"
+    if candidate in RELEASE_CANDIDATES:
+        packet["primary_profile_server_key"]=primary_key
+        packet["effects"].append("Start only the exact prepared Primary successor key after baseline capture, before Gul new-creation catalog reads; cleanup remains identity-bound")
+    if candidate in RELEASE_CANDIDATE_PATCHES:
+        packet["descriptor_sha256"]=FINAL_CODEX169_DESCRIPTOR_SHA
+        packet["h3_source_patch_sha256"]=RELEASE_CANDIDATE_PATCHES[candidate]
     packet["approval_sha256"]=hashlib.sha256(canonical(packet)).hexdigest()
     return packet
 

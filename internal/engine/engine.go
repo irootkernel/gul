@@ -224,7 +224,7 @@ func (e *Engine) maintain(ctx context.Context) {
 	defer e.wg.Done()
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
-	nextPrune := time.Now()
+	nextPrune := e.now()
 	for {
 		select {
 		case <-ctx.Done():
@@ -241,11 +241,12 @@ func (e *Engine) maintain(ctx context.Context) {
 			e.mu.Unlock()
 		}
 		e.mu.Lock()
-		e.rebalance(time.Now())
+		now := e.now()
+		e.rebalance(now)
 		e.mu.Unlock()
-		if time.Now().After(nextPrune) {
-			_ = e.PruneConversation(ctx, time.Now().UTC())
-			nextPrune = time.Now().Add(time.Hour)
+		if now.After(nextPrune) {
+			_ = e.PruneConversation(ctx, now.UTC())
+			nextPrune = now.Add(time.Hour)
 		}
 	}
 }
@@ -291,7 +292,7 @@ func (e *Engine) Focus(ctx context.Context, subject, owner string, ids []string,
 	}
 	e.mu.Lock()
 
-	now := time.Now()
+	now := e.now()
 	for k, f := range e.focus {
 		if now.After(f.expires) {
 			delete(e.focus, k)
@@ -330,13 +331,13 @@ func (e *Engine) Focus(ctx context.Context, subject, owner string, ids []string,
 func (e *Engine) viewed(subject, id string) bool {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	return e.viewedLocked(subject, id, time.Now())
+	return e.viewedLocked(subject, id, e.now())
 }
 
 func (e *Engine) List(ctx context.Context, subject string) ([]Summary, error) {
 	rows, err := e.Repo.List(ctx, subject)
 	for i := range rows {
-		rows[i].Freshness = e.Freshness(subject, rows[i].ID)
+		rows[i].Freshness = e.freshness(subject, rows[i].ID, rows[i])
 	}
 	return rows, err
 }
@@ -350,7 +351,7 @@ func (e *Engine) Get(ctx context.Context, subject, id string) (Summary, error) {
 		return s, err
 	}
 	s.Unread = false
-	s.Freshness = e.Freshness(subject, id)
+	s.Freshness = e.freshness(subject, id, s)
 	if changed {
 		e.Hub.Publish(subject, id, "summary")
 	}
@@ -399,7 +400,7 @@ func (e *Engine) resyncScope(ctx context.Context, a *actor, activities []provide
 	defer func() {
 		if parent.Err() == nil {
 			a.mu.Lock()
-			a.observedAt = time.Now()
+			a.observedAt = e.now()
 			a.mu.Unlock()
 		}
 	}()
@@ -457,7 +458,7 @@ func (e *Engine) resyncScope(ctx context.Context, a *actor, activities []provide
 			return old, b, readErr
 		}
 		a.mu.Lock()
-		a.aggregateAt = time.Now()
+		a.aggregateAt = e.now()
 		a.aggregate = aggregate
 		a.mu.Unlock()
 	}
@@ -561,7 +562,7 @@ func (e *Engine) failure(ctx context.Context, a *actor, cause error) {
 		health = "OFFLINE"
 	}
 	if s.Snapshot.At.IsZero() {
-		s.Snapshot.At = time.Now().UTC()
+		s.Snapshot.At = e.now().UTC()
 	}
 	if err = e.Repo.Commit(ctx, a.binding.SubjectID, a.binding.ID, Batch{BindingID: a.binding.ControllerBindingID, Snapshot: s.Snapshot, Health: health, TimelineCursor: s.TimelineCursor, EventCursor: s.EventCursor}); err == nil {
 		e.Hub.Publish(a.binding.SubjectID, a.binding.ID, "health")
@@ -618,7 +619,7 @@ func (e *Engine) run(ctx context.Context, a *actor) {
 func (e *Engine) pollDelay(a *actor) time.Duration {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return time.Until(a.observedAt.Add(5 * time.Second))
+	return a.observedAt.Add(5 * time.Second).Sub(e.now())
 }
 func (e *Engine) wait(ctx context.Context, a *actor, d time.Duration) {
 	timer := time.NewTimer(d)
@@ -858,7 +859,7 @@ func (e *Engine) UpdateSession(ctx context.Context, subject, id string, patch Se
 	}); ok {
 		s, err := repo.UpdateSession(ctx, subject, id, patch)
 		if err == nil {
-			s.Freshness = e.Freshness(subject, id)
+			s.Freshness = e.freshness(subject, id, s)
 			e.Hub.Publish(subject, id, "summary")
 		}
 		return s, err

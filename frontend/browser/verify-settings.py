@@ -89,12 +89,7 @@ with tempfile.TemporaryDirectory(prefix="gul-settings-", dir="/tmp") as temporar
           await page.getByRole('button', {name:'Mac에서 폴더 선택',exact:true}).click();
           await page.getByRole('heading', {name:'Mac에서 고른 폴더'}).waitFor();
           await page.getByRole('button', {name:'준비된 Role·정책 캡처 선택',exact:true}).click();
-          await page.getByRole('textbox', {name:'Tailnet 주소 (예: my-mac.example.ts.net)',exact:true}).fill('gul-mac.example.ts.net');
-          await page.getByRole('button', {name:'연결 주소 저장',exact:true}).click();
-          await page.waitForFunction(() => window.fixtureSetup.settings.tailnetSaved==='gul-mac.example.ts.net:443');
-          if (!await page.getByRole('button',{name:'초기 설정 마치기'}).isDisabled()) throw Error('Pending host config completed');
-          await page.evaluate(() => {window.fixtureSetup.settings.tailnetEffective=window.fixtureSetup.settings.tailnetSaved;});
-          await page.getByRole('button',{name:'연결 상태 다시 확인',exact:true}).click();
+          if (await page.evaluate(() => window.fixtureSetup.settings.tailnetEffective)) throw Error('Local setup required remote access');
           await page.getByRole('button', {name:'초기 설정 마치기',exact:true}).click();
           await page.getByRole('heading', {name:'받은함',exact:true}).waitFor();
           const result = await page.evaluate(() => window.fixtureSetup);
@@ -103,6 +98,15 @@ with tempfile.TemporaryDirectory(prefix="gul-settings-", dir="/tmp") as temporar
               !result.settings.setupComplete || (await page.locator('body').innerText()).includes(password))
             throw Error('S1 setup effects/password retention');
           await page.getByRole('link',{name:'설정',exact:true}).click();
+          await page.getByRole('textbox', {name:'Tailnet 주소 (예: my-mac.example.ts.net)',exact:true}).fill('gul-mac.example.ts.net');
+          await page.getByRole('button', {name:'연결 주소 저장',exact:true}).click();
+          await page.waitForFunction(() => window.fixtureSetup.settings.tailnetSaved==='gul-mac.example.ts.net:443');
+          await page.evaluate(() => {window.fixtureSetup.settings.setupComplete=false;});
+          await page.getByRole('button',{name:'연결 상태 다시 확인',exact:true}).click();
+          await page.getByRole('heading', {name:'Gul 초기 설정',exact:true}).waitFor();
+          if (!await page.getByRole('button',{name:'초기 설정 마치기'}).isDisabled()) throw Error('Pending host config completed');
+          await page.evaluate(() => {window.fixtureSetup.settings.tailnetEffective=window.fixtureSetup.settings.tailnetSaved;window.fixtureSetup.settings.setupComplete=true;});
+          await page.getByRole('button',{name:'연결 상태 다시 확인',exact:true}).click();
           await page.getByRole('combobox',{name:'추론 수준',exact:true}).selectOption('high');
           await page.getByRole('button',{name:'기본 설정 저장',exact:true}).click();
           await page.waitForFunction(() => window.fixtureSetup.settings.calls.save===2);
@@ -160,7 +164,44 @@ with tempfile.TemporaryDirectory(prefix="gul-settings-", dir="/tmp") as temporar
           if (await page.locator('svg[aria-label="Gul 연결 주소 QR 코드"]').count()!==1)
             throw Error('Local QR missing');
         """)
-        print("PASS Settings: S1, four-tap remote add, retained unknown-key recovery while setup is incomplete, no duplicate create, completed-edit history, logout failure/retry, conflict preservation/explicit discard and narrow/wide layout")
+        cli(directory, "goto", url + "new?configured&profiles=pending")
+        cli(directory, "snapshot")
+        check(directory, """
+          await page.getByRole('heading',{name:'복구할 기존 요청',exact:true}).waitFor();
+          await page.waitForFunction(() => window.fixtureSetup.profilesCalls===1);
+          const start = page.getByRole('button',{name:'세션 시작',exact:true});
+          if (!await start.isDisabled()) throw Error('New creation enabled before runtime label was ready');
+          await page.getByRole('button',{name:'결과 확인',exact:true}).click();
+          await page.waitForFunction(() => window.fixtureSetup.recover===1);
+          if (!await page.evaluate(() => window.fixtureSetup.recoveredKey==='retained-original-key' && window.fixtureSetup.create===0))
+            throw Error('Pending runtime read blocked original-key recovery or created a Session');
+          await page.evaluate(() => window.fixtureSetup.releaseProfiles());
+          await page.getByText('Codex 0.169.0 · 미검증 버전',{exact:true}).waitFor();
+          await page.waitForFunction(() => !document.querySelector('button[type=submit]').disabled);
+          await start.click();
+          await page.waitForFunction(() => window.fixtureSetup.create===1);
+        """)
+        cli(directory, "goto", url + "new?configured&profiles=error")
+        cli(directory, "snapshot")
+        check(directory, """
+          await page.getByRole('heading',{name:'복구할 기존 요청',exact:true}).waitFor();
+          await page.getByText('새 세션의 Codex 버전을 확인하지 못했습니다.',{exact:true}).waitFor();
+          if (!await page.getByRole('button',{name:'세션 시작',exact:true}).isDisabled())
+            throw Error('Profile read failure enabled unlabelled new creation');
+          await page.getByRole('button',{name:'결과 확인',exact:true}).click();
+          await page.waitForFunction(() => window.fixtureSetup.recover===1);
+          if (!await page.evaluate(() => window.fixtureSetup.recoveredKey==='retained-original-key' && window.fixtureSetup.create===0))
+            throw Error('Profile failure blocked retained recovery or created a Session');
+          await page.evaluate(() => {window.fixtureSetup.profilesFail=false;});
+          await page.getByRole('button',{name:'다시 확인',exact:true}).click();
+          await page.getByText('Codex 0.169.0 · 미검증 버전',{exact:true}).waitFor();
+          await page.waitForFunction(() => !document.querySelector('button[type=submit]').disabled);
+          if (!await page.evaluate(() => window.fixtureSetup.profilesCalls===2 && window.fixtureSetup.create===0))
+            throw Error('Profile retry changed creation or failed to retry once');
+          await page.getByRole('button',{name:'세션 시작',exact:true}).click();
+          await page.waitForFunction(() => window.fixtureSetup.create===1);
+        """)
+        print("PASS Settings: S1, four-tap remote add, retained unknown-key recovery while setup is incomplete, delayed/failed Profile read blocks only new creation until the Unverified label and retry are ready, no duplicate create, completed-edit history, logout failure/retry, conflict preservation/explicit discard and narrow/wide layout")
         print("Evidence class: mounted Mac Chrome typed auth/provider/native-bootstrap/picker fixture; real Go route guards and provisioning are separate. No actual Wails/dialog/provider/device qualification.")
     finally:
         try:

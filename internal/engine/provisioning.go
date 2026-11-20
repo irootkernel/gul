@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"syscall"
 	"unicode/utf8"
 
@@ -184,13 +185,33 @@ func validateProvisioningWithProvider(ctx context.Context, port provider.PublicV
 		return nil, ErrSetupRequired
 	}
 	prepared := proto.Clone(input).(*publicv2.ProvisioningInput)
+	selection := prepared.GetSelection()
+	profile, err := port.GetProfile(ctx, &publicv2.GetProfileRequest{ProfileName: selection.GetProfileName()})
+	if err != nil {
+		return nil, err
+	}
+	server := profile.GetContext().GetServerInstanceId()
+	current := profile.GetProfile()
+	if server == "" || current.GetName() != selection.GetProfileName() || !provider.CreationProfileEligible(current) {
+		return nil, ErrSetupRequired
+	}
+	cfg := selection.GetConfiguration()
+	matches := 0
+	for _, model := range current.GetModels() {
+		if model.GetModelId() == cfg.GetModel() && slices.Contains(model.GetSupportedEfforts(), cfg.GetEffort()) {
+			matches++
+		}
+	}
+	if matches != 1 {
+		return nil, ErrSetupRequired
+	}
 	resp, err := port.ValidateProvisioning(ctx, &publicv2.ValidateProvisioningRequest{
 		Input: prepared,
 	})
 	if err != nil {
 		return nil, err
 	}
-	if resp == nil || len(resp.GetBlockers()) > 0 || resp.GetCaptured() == nil || resp.GetCaptured().GetSelection() == nil {
+	if resp == nil || resp.GetContext().GetServerInstanceId() != server || len(resp.GetBlockers()) > 0 || resp.GetCaptured() == nil || resp.GetCaptured().GetSelection() == nil {
 		return nil, ErrSetupRequired
 	}
 	captured := resp.GetCaptured()

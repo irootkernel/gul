@@ -54,6 +54,13 @@ type PublicV2Port interface {
 	VerifyController(ctx context.Context, request *publicv2.VerifyControllerRequest) (*publicv2.VerifyControllerResponse, error)
 }
 
+// StartReconciliationV2 is an optional public-v2 capability. A status lookup
+// remains available independently of this state-changing operation.
+type StartReconciliationV2 interface {
+	SupportsStartReconciliation() bool
+	ReconcileStartOperation(context.Context, *publicv2.ReconcileStartOperationRequest) (*publicv2.LookupOperationResponse, error)
+}
+
 func RequiredReadMethodsV2() []string {
 	return []string{
 		"RuntimeService.GetCapabilities",

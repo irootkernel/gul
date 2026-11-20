@@ -110,6 +110,8 @@ def stop_primary_fixture(request,packet,baseline,*,direct_drainer=False):
         keys={run.get("recovery",{}).get("recorded_server_key") for run in runs}
         if any(not isinstance(key,str) or len(key)!=64 or any(c not in "0123456789abcdef" for c in key) for key in keys) or (len(keys)>1 and not direct_drainer):
             raise ValueError("closed Runs do not identify one Primary Profile")
+        if "primary_profile_server_key" in request and (packet.get("primary_profile_server_key") != request["primary_profile_server_key"] or keys != {request["primary_profile_server_key"]}):
+            raise ValueError("closed Runs do not match the exact prepared Primary successor key")
         prefix=pathlib.Path(request["home"])/".dolgorae"
         closed_ids={run.get("run_id") for run in runs if isinstance(run.get("run_id"),str)}
         recorded_keys={run["run_id"]:run["recovery"]["recorded_server_key"] for run in runs}

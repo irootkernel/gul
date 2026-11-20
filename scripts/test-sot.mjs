@@ -24,6 +24,9 @@ function fixture() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gul-sot-'));
   fs.cpSync(path.join(sourceRoot, 'docs'), path.join(root, 'docs'), {recursive: true});
   fs.copyFileSync(path.join(sourceRoot, 'TESTING.md'), path.join(root, 'TESTING.md'));
+  const contractPinDir = path.join('contract', 'current-v2');
+  fs.mkdirSync(path.join(root, contractPinDir), {recursive: true});
+  fs.copyFileSync(path.join(sourceRoot, contractPinDir, 'pin.json'), path.join(root, contractPinDir, 'pin.json'));
   return root;
 }
 
@@ -508,4 +511,165 @@ expectFailure('checked operation map loses aggregate read', root => {
   ));
 }, /Checked consumer operation map is missing OrchestrationService.GetOrchestratedSession/);
 
-console.log(`SOT validator fixtures passed: Git baseline, first-adoption, source-export, and ${negativeCases} negative cases`);
+let releaseNegativeCases = 0;
+const promotedFixture = 'promoted: [fixture acceptance](implementation-memo.md#release-acceptance-fixture)';
+const incompleteFixture = 'accepted-incomplete: [fixture decision](implementation-memo.md#release-acceptance-fixture)';
+
+function releaseFixture() {
+  const root = fixture();
+  write(root, 'docs/implementation-memo.md', text => text + '\n## Release acceptance fixture\n\nSynthetic fixture only.\n');
+  write(root, 'docs/required-specs.md', text => {
+    const required = text.slice(text.indexOf('### 5.1 '), text.indexOf('## 6.'));
+    const ids = [...required.matchAll(/^\| (REQ-[A-Z0-9-]+) \|/gm)].map(match => match[1]);
+    const start = text.indexOf('## 7. Current State ledger');
+    const end = text.indexOf('## 8.', start);
+    const seen = new Set();
+    const current = text.slice(start, end).replace(/^\| (REQ-[A-Z0-9-]+) \|[^\n]+$/gm, (_, id) => {
+      seen.add(id);
+      return `| ${id} | Whole fixture scope | Synthetic evidence | ${promotedFixture} |`;
+    });
+    const missing = ids.filter(id => !seen.has(id)).map(id => `| ${id} | Whole fixture scope | Synthetic evidence | ${promotedFixture} |`).join('\n');
+    return text.slice(0, start) + current.trimEnd() + '\n' + missing + '\n\n' + text.slice(end);
+  });
+  write(root, 'docs/roadmap.md', text => text
+    .replace(/^(\| E\d+-T\d+ \| [^|]+ \|) (?!Deferred \||Retired \|)[^|]+ \|/gm, '$1 Completed |')
+    .replace(/^(\| E\d+ \|) (?!Deferred \||Retired \|)[^|]+ \|/gm, '$1 Completed |')
+    .replace(/^\| Active Task \|[^\n]+$/m, '| Active Task | None |'));
+  return root;
+}
+
+function runRelease(root) {
+  return validateRepository(root, {
+    releaseReadiness: true,
+    gitEvidence: {mode: 'git', baselineRegistry, historicalRoadmaps: [historicalRoadmap]},
+  });
+}
+
+function currentDisposition(root, id, value) {
+  write(root, 'docs/required-specs.md', text => text.replace(
+    new RegExp(`^\\| ${id} \\| Whole fixture scope \\| Synthetic evidence \\|[^\\n]+$`, 'm'),
+    `| ${id} | Whole fixture scope | Synthetic evidence | ${value} |`));
+}
+
+function releaseFailure(name, mutate, pattern) {
+  const root = releaseFixture();
+  try {
+    mutate(root);
+    const result = runRelease(root);
+    assert(result.errors.some(error => pattern.test(error)), `${name}: expected ${pattern}, got:\n${result.errors.join('\n')}`);
+    releaseNegativeCases += 1;
+  } finally {
+    fs.rmSync(root, {recursive: true, force: true});
+  }
+}
+
+{
+  const root = releaseFixture();
+  try {
+    assert.deepEqual(runRelease(root).errors, []);
+    assert.match(fs.readFileSync(path.join(root, 'docs/roadmap.md'), 'utf8'), /\| Deferred \| Deferred \|/);
+    assert.match(fs.readFileSync(path.join(root, 'docs/roadmap.md'), 'utf8'), /\| Historical \| Retired \|/);
+    currentDisposition(root, 'REQ-FILE-011', '');
+    write(root, 'docs/required-specs.md', text => text.replace(
+      /^(\| REQ-FILE-011 \| Per-file Git status[^\n]+) \|$/m,
+      `$1 ${incompleteFixture} |`));
+    assert.deepEqual(runRelease(root).errors, []);
+  } finally { fs.rmSync(root, {recursive: true, force: true}); }
+}
+
+{
+  const root = fixture();
+  try {
+    assert.deepEqual(run(root).errors, []);
+    const result = runRelease(root);
+    assert(result.errors.some(error => error.includes('required Task E16-T16')));
+    assert(result.errors.some(error => error.includes('required Epic E16')));
+    assert(result.errors.some(error => /Release requirement .*lacks an explicit/.test(error)));
+  } finally { fs.rmSync(root, {recursive: true, force: true}); }
+}
+
+releaseFailure('historical component evidence cannot promote', root => {
+  currentDisposition(root, 'REQ-HOST-001', '');
+}, /Release requirement REQ-HOST-001 lacks an explicit/);
+
+releaseFailure('missing Current State row', root => {
+  write(root, 'docs/required-specs.md', text => text.replace(/^\| REQ-HOST-001 \| Whole fixture scope[^\n]+\n/m, ''));
+}, /Release requirement REQ-HOST-001 lacks an explicit/);
+
+releaseFailure('undispositioned Recommended', root => {
+  currentDisposition(root, 'REQ-FILE-011', '');
+}, /Recommended requirement REQ-FILE-011 lacks an explicit/);
+
+releaseFailure('Release cannot use accepted-incomplete', root => {
+  currentDisposition(root, 'REQ-HOST-001', incompleteFixture);
+}, /invalid promoted evidence for REQ-HOST-001/);
+
+for (const value of ['promoted', 'promoted: [missing](implementation-memo.md#absent)', 'promoted: [external](https://example.invalid/evidence)']) {
+  releaseFailure('missing or invalid evidence', root => currentDisposition(root, 'REQ-HOST-001', value), /invalid promoted evidence/);
+}
+for (const state of ['Planned', 'Blocked', 'In Progress', 'In Review']) {
+  releaseFailure('incomplete required Task ' + state, root => {
+    write(root, 'docs/roadmap.md', text => text.replace('| E16-T16 | Post-release | Completed |', `| E16-T16 | Post-release | ${state} |`));
+  }, /required Task E16-T16/);
+}
+releaseFailure('incomplete Epic after all members complete', root => {
+  write(root, 'docs/roadmap.md', text => text.replace('| E16 | Completed |', '| E16 | In Progress |'));
+}, /required Epic E16 is not Completed/);
+
+releaseFailure('duplicate disposition row', root => {
+  write(root, 'docs/required-specs.md', text => text.replace(/^(\| REQ-HOST-001 \| Whole fixture scope[^\n]+)$/m, '$1\n$1'));
+}, /duplicate Current State row REQ-HOST-001/);
+
+releaseFailure('unknown disposition ID', root => {
+  write(root, 'docs/required-specs.md', text => text.replace(/^(\| REQ-HOST-001 \| Whole fixture scope[^\n]+)$/m,
+    `$1\n| REQ-UNKNOWN-999 | Whole fixture scope | Synthetic evidence | ${promotedFixture} |`));
+}, /invalid Current State row REQ-UNKNOWN-999/);
+
+releaseFailure('malformed disposition row', root => {
+  currentDisposition(root, 'REQ-HOST-001', promotedFixture + ' | extra');
+}, /invalid Current State row REQ-HOST-001/);
+
+releaseFailure('promotion without accepted behavior or evidence', root => {
+  write(root, 'docs/required-specs.md', text => text.replace('| REQ-HOST-001 | Whole fixture scope | Synthetic evidence |', '| REQ-HOST-001 | | |'));
+}, /missing Current State or evidence for REQ-HOST-001/);
+
+function changeRequiredRow(root, transform) {
+  write(root, 'docs/required-specs.md', text => {
+    const start = text.indexOf('### 5.1 ');
+    const end = text.indexOf('## 6.', start);
+    const required = text.slice(start, end).replace(/^\| REQ-HOST-001 \|[^\n]+$/m, transform);
+    return text.slice(0, start) + required + text.slice(end);
+  });
+}
+for (const row of [
+  '| REQ-HOST-001 | | criterion | E14-T1 |',
+  '| REQ-HOST-001 | requirement | | E14-T1 |',
+  '| REQ-HOST-001 | requirement | criterion | E14-T1 | extra |',
+]) {
+  releaseFailure('damaged required definition', root => changeRequiredRow(root, () => row), /invalid required row REQ-HOST-001/);
+}
+for (const blank of [1, 2]) {
+  releaseFailure('missing Recommended reason or fallback', root => {
+    write(root, 'docs/required-specs.md', text => text.replace(/^\| REQ-FILE-011 \| Per-file Git status[^\n]+$/m, line => {
+      const cells = line.split('|');
+      cells[blank + 1] = ' ';
+      return cells.join('|');
+    }));
+  }, /invalid recommended row REQ-FILE-011/);
+}
+for (const fence of ['```markdown', '~~~markdown']) {
+  releaseFailure('fenced heading is not an evidence anchor', root => {
+    write(root, 'docs/implementation-memo.md', text => text + `\n${fence}\n## Fenced-only decision\n${fence.slice(0, 3)}\n`);
+    currentDisposition(root, 'REQ-HOST-001', 'promoted: [example](implementation-memo.md#fenced-only-decision)');
+  }, /invalid promoted evidence for REQ-HOST-001/);
+}
+{
+  const root = releaseFixture();
+  try {
+    write(root, 'docs/implementation-memo.md', text => text + '\n## Collision decision\n## Collision decision\n## Collision decision-1\n');
+    currentDisposition(root, 'REQ-HOST-001', 'promoted: [decision](implementation-memo.md#collision-decision-1-1)');
+    assert.deepEqual(runRelease(root).errors, []);
+  } finally { fs.rmSync(root, {recursive: true, force: true}); }
+}
+
+console.log(`SOT validator fixtures passed: Git baseline, first-adoption, source-export, ${negativeCases} structural and ${releaseNegativeCases} release-readiness negative cases`);

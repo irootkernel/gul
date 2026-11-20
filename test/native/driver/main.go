@@ -47,6 +47,7 @@ type request struct {
 	PreviousGulSourceCommit   string            `json:"previous_gul_source_commit"`
 	PolicyFile                string            `json:"policy_file"`
 	QualifiedProfileServerKey string            `json:"qualified_profile_server_key"`
+	PrimaryProfileServerKey   string            `json:"primary_profile_server_key,omitempty"`
 	Images                    map[string]image  `json:"images"`
 	Ports                     map[string]int    `json:"ports"`
 }
@@ -519,6 +520,10 @@ func (r *runner) eventReconnect(id string) {
 	r.record("public-event-reconnected", received)
 }
 func (r *runner) run() {
+	r.runLifecycle(true)
+}
+
+func (r *runner) runLifecycle(injectedReplay bool) {
 	must(r.start())
 	workspace := r.readyWorkspace()
 	first := r.create(workspace, "first", "GUL_GATE_B_WRITE first")
@@ -579,7 +584,9 @@ func (r *runner) run() {
 	}
 	r.observeNativeHome()
 	r.final(secondID)
-	r.nativeOriginalKeyReplay(secondID)
+	if injectedReplay {
+		r.nativeOriginalKeyReplay(secondID)
+	}
 	r.save(secondID, "restart retained draft")
 	must(r.stop())
 	must(r.start())
@@ -592,11 +599,25 @@ func (r *runner) run() {
 	r.eventReconnect(secondID)
 	r.observeNativeHome()
 	must(r.close(secondID, "close-second"))
+	if !injectedReplay {
+		_, err := gulv2connect.NewEventsServiceClient(r.http, r.origin).Focus(context.Background(), auth(r, &v2.FocusRequest{StreamId: "release-closed-view", SessionIds: []string{secondID}, Visible: true}, false))
+		must(err)
+		closed, err := r.sessionClient().GetSession(context.Background(), auth(r, &v2.GetSessionRequest{SessionId: secondID}, false))
+		must(err)
+		r.record("closed-viewed-freshness", closed.Msg)
+		if closed.Msg.GetSession().GetState() != v2.SessionState_SESSION_STATE_CLOSED || closed.Msg.GetSession().GetFreshness() != "polling" {
+			panic("closed viewed Session reported live stream capacity")
+		}
+	}
 	must(r.stop())
 	files, e := filepath.Glob(filepath.Join(r.input.Workspace, "gate-b-once-*.txt"))
 	must(e)
-	if len(files) != 3 {
-		panic("first WRITE, permitted original Submit replay and distinct second Session do not have three isolated effects")
+	expectedWrites := 2
+	if injectedReplay {
+		expectedWrites++
+	}
+	if len(files) != expectedWrites {
+		panic("native WRITE effect count differs from the selected lifecycle scope")
 	}
 	for _, file := range files {
 		body, e := os.ReadFile(file)
@@ -643,6 +664,10 @@ func main() {
 	}
 	if len(os.Args) > 1 && os.Args[1] == "-functional" {
 		runFunctionalMain(body, approval)
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "-release-recovery" {
+		runReleaseRecoveryMain(body, approval)
 		return
 	}
 	if len(os.Args) > 1 && os.Args[1] == "-legacy-mixed" {

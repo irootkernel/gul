@@ -34,9 +34,10 @@ type Model struct {
 	Efforts []string
 }
 type Profile struct {
-	Name    string
-	Version string
-	Models  []Model
+	Name       string
+	Version    string
+	Unverified bool
+	Models     []Model
 }
 type Service struct {
 	Store     *config.Store
@@ -71,14 +72,14 @@ func checkedProfiles(items []*pb.ProfileProjection) ([]Profile, error) {
 	out := []Profile{}
 	seen := map[string]bool{}
 	for _, p := range items {
-		if p == nil || p.GetCompatibility() != pb.ProfileCompatibility_PROFILE_COMPATIBILITY_COMPATIBLE || len(p.GetBlockers()) != 0 || !slices.Contains(p.GetSupportedExecutionLanes(), pb.ExecutionLane_EXECUTION_LANE_DEDICATED) {
+		if !provider.CreationProfileEligible(p) {
 			continue
 		}
 		if p.GetName() == "" || !config.ValidName(p.GetName()) || seen[p.GetName()] || len(p.GetModels()) > 128 {
 			return nil, ErrUnavailable
 		}
 		seen[p.GetName()] = true
-		entry := Profile{Name: p.GetName(), Version: p.GetRuntimeVersion()}
+		entry := Profile{Name: p.GetName(), Version: p.GetRuntimeVersion(), Unverified: p.GetCompatibility() == pb.ProfileCompatibility_PROFILE_COMPATIBILITY_UNVERIFIED}
 		if !config.ValidName(entry.Version) {
 			entry.Version = ""
 		}

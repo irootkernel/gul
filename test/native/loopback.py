@@ -60,6 +60,11 @@ class Transport:
         ]
         self.respond(handler,200,b"".join(event(frame["type"],frame) for frame in frames),"text/event-stream")
 
+    def _reserve_response(self,body):
+        with self.lock:
+            self.calls+=1
+            return self.calls
+
     def responses(self,handler,body):
         inputs=body.get("input",[])
         user=[item for item in inputs if isinstance(item,dict) and item.get("role")=="user"]
@@ -78,9 +83,7 @@ class Transport:
             code="text(await tools.exec_command("+json.dumps({"cmd":command,"shell":"/bin/sh","login":False,"yield_time_ms":1000},separators=(",",":"))+"));"
         else:
             code=None
-        with self.lock:
-            self.calls+=1
-            ordinal=self.calls
+        ordinal=self._reserve_response(body)
         if code and not answered:
             item={"type":"custom_tool_call","call_id":call_id,"name":"exec","namespace":"functions","input":code}
         else:
@@ -196,6 +199,25 @@ def platform_temporary_inventory(request):
         rows[path.name]=[mode.st_ino,mode.st_uid]
     return rows
 
+def start_creation_profile(request, packet):
+    if request.get("development_candidate") not in live.RELEASE_CANDIDATES:
+        return None
+    key = request.get("primary_profile_server_key")
+    if not key or packet.get("primary_profile_server_key") != key:
+        raise ValueError("prepared Primary successor key differs from sealed packet")
+    args = ["profile", "server", "start", live.PROFILE, "--confirm-server-key", key]
+    step = subprocess.run([request["images"]["h3"]["path"], *args],
+                          env=packet["environment"], cwd=request["workspace"],
+                          capture_output=True, timeout=120)
+    envelope = json.loads(step.stdout)
+    receipt = {"argv": args, "exit_code": step.returncode, "public_envelope": envelope}
+    capture = pathlib.Path(request["home"]) / "gate-b-primary-preparation.json"
+    with os.fdopen(os.open(capture, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600), "wb") as out:
+        out.write(live.canonical(receipt))
+    if step.returncode or not envelope.get("ok") or envelope.get("data", {}).get("state", {}).get("snapshot", {}).get("server_key") != key:
+        raise ValueError("exact prepared Primary successor start refused")
+    return receipt
+
 def policy_bootstrap_commands(request,packet):
     commands=[
         ["profile","server","start",live.OBSERVER_PROFILE,"--confirm-server-key",request["qualified_profile_server_key"]],
@@ -222,8 +244,14 @@ def run_native(request,packet, *, transport_factory=None, driver_args=()):
     baseline_identity={int(fields[1]):" ".join(fields[2:7]) for line in baseline.splitlines() if len(fields:=line.strip().split(None,7))==8 and fields[0]==str(os.getuid())}
     approved_request=home/"gate-b-approved-request.json"
     temporary_before=platform_temporary_inventory(request)
-    if driver_args and (tuple(driver_args)!=("-functional",) or packet.get("functional_case")!=live.functional_case(request)):
-        raise ValueError("functional driver arguments must match the approved case")
+    if driver_args:
+        recovery = (tuple(driver_args)==("-release-recovery",)
+                    and packet.get("schema")=="gul.native-release-recovery-effect-packet/v1"
+                    and packet.get("functional_case")=="release-recovery"
+                    and request.get("schema")=="gul.native-release-recovery-request/v1"
+                    and request.get("cases")==["release-recovery"])
+        if not recovery and (tuple(driver_args)!=("-functional",) or packet.get("functional_case")!=live.functional_case(request)):
+            raise ValueError("functional driver arguments must match the approved case")
     transport=Transport(request) if transport_factory is None else transport_factory(request,packet,baseline_identity)
     result=None
     cleanup_errors=[]
@@ -260,6 +288,7 @@ def run_native(request,packet, *, transport_factory=None, driver_args=()):
         descriptor=os.open(capture,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
         with os.fdopen(descriptor,"wb") as output:
             output.write(live.canonical(policy))
+        start_creation_profile(request,packet)
         environment={**packet["environment"],"GUL_NATIVE_APPROVED_REQUEST":str(approved_request),"GUL_NATIVE_APPROVED_PACKET":packet["approval_sha256"],"GUL_NATIVE_APPROVED_REQUEST_SHA256":packet["request_sha256"]}
         # Driver operations use generated public Gul clients; no Machine CLI
         # operation substitutes for create, send, answer, result or close.
@@ -308,7 +337,7 @@ def run_native(request,packet, *, transport_factory=None, driver_args=()):
             if not cleanup_authorized:
                 raise ValueError("unresolved C1 outcomes/ownership; preserve fixture custody")
             from cleanup import stop_primary_fixture
-            primary_cleanup=stop_primary_fixture(request,packet,baseline_identity)
+            primary_cleanup=stop_primary_fixture(request,packet,baseline_identity,direct_drainer=request.get("development_candidate") in live.RELEASE_CANDIDATES)
         except Exception as error:
             cleanup_errors.append("Primary fixture termination: "+type(error).__name__+": "+str(error))
     # Keep public driver evidence outside Gul's scanned data root.
@@ -328,16 +357,22 @@ def run_native(request,packet, *, transport_factory=None, driver_args=()):
     # misclassifying unrelated activity as failed cleanup of this run.
     process_table=subprocess.run(["/bin/ps","-ww","-axo","uid=,pid=,lstart=,command="],capture_output=True,check=True,text=True).stdout
     owned=remaining_processes(request,process_table,os.getuid(),os.getpid(),baseline_identity)
-    report={"schema":"gul.native-gate-b-result/v1","approval_sha256":packet["approval_sha256"],"driver_exit":result.returncode if result else None,"responses_requests":transport.calls,"mcp_decisions":transport.decisions,"protocol_failures":transport.failures,"physical_owned_processes_remaining":owned,"preexisting_pid_start_baseline_count":len(baseline_identity),"unattributed_platform_temporary_additions":len(additions),"cleanup_errors":cleanup_errors,"primary_fixture_cleanup":{key:primary_cleanup[key] for key in ("kind","normal_Profile_stop","signals","physical_absence","profile_server_key","public_runs_closed","absence_samples") if key in primary_cleanup} if primary_cleanup else None,"primary_fixture_cleanup_receipt":{"path":str(home/"gate-b-primary-fixture-stop.json"),"sha256":live.digest(home/"gate-b-primary-fixture-stop.json")} if (home/"gate-b-primary-fixture-stop.json").is_file() else None,"execution_error":execution_error,"evidence":str(evidence),"evidence_class":"actual Gul native_gate_b test build / exact selected provider and Codex / scripted loopback","native_pass":bool(result and result.returncode==0 and not transport.failures and not owned and not cleanup_errors and not execution_error)}
+    report={"schema":"gul.native-gate-b-result/v1","approval_sha256":packet["approval_sha256"],"driver_exit":result.returncode if result else None,"responses_requests":transport.calls,"mcp_decisions":transport.decisions,"protocol_failures":transport.failures,"physical_owned_processes_remaining":owned,"preexisting_pid_start_baseline_count":len(baseline_identity),"unattributed_platform_temporary_additions":len(additions),"cleanup_errors":cleanup_errors,"primary_fixture_cleanup":{key:primary_cleanup[key] for key in ("kind","normal_Profile_stop","signals","physical_absence","profile_server_key","public_runs_closed","absence_samples") if key in primary_cleanup} if primary_cleanup else None,"primary_fixture_cleanup_receipt":{"path":str(home/"gate-b-primary-fixture-stop.json"),"sha256":live.digest(home/"gate-b-primary-fixture-stop.json")} if (home/"gate-b-primary-fixture-stop.json").is_file() else None,"execution_error":execution_error,"evidence":str(evidence),"evidence_class":"actual Gul executable identified by sealed packet and build receipt / exact selected provider and Codex / scripted loopback","native_pass":bool(result and result.returncode==0 and not transport.failures and not owned and not cleanup_errors and not execution_error)}
     if packet.get("functional_case")==live.COLLABORATION_CASE:
         report["collaboration_observer_binding"]=collaboration_observer_binding
     if packet.get("functional_case")==live.DIAGNOSTICS_CASE:
         if transport.calls or transport.decisions:
             transport.failures.append("read-only diagnostics unexpectedly requested model or MCP work")
             report["native_pass"]=False
-        report["evidence_class"]="actual Gul native_gate_b / fixed H3 authenticated diagnostics; private Codex Profile bootstrap only, no Turn qualification"
+        report["evidence_class"]="actual Gul executable identified by sealed packet / fixed H3 authenticated diagnostics; private Codex Profile bootstrap only, no Turn qualification"
     if packet.get("functional_case"):
         report.update(schema="gul.native-functional-result/v1",functional_case=packet["functional_case"],full_m2_pass=False,full_task_pass=False)
+    if packet.get("functional_case")=="release-recovery":
+        proof=home/"release-recovery-proof.json"
+        report["source_schema_version"]=request["recovery"]["source_version"]
+        report["recovery_proof"]={"path":str(proof),"sha256":live.digest(proof)} if proof.is_file() else None
+        if transport.calls!=2 or transport.decisions or not proof.is_file():
+            report["native_pass"]=False
     print(json.dumps(report),flush=True)
     if not report["native_pass"]:
         raise RuntimeError("actual native gate or owned cleanup did not pass; retain original evidence")

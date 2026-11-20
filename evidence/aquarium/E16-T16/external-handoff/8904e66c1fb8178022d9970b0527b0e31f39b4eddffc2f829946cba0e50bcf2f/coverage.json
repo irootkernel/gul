@@ -1,0 +1,366 @@
+{
+  "schema": "gul.phase4-coverage-projection/v1",
+  "task": "E16-T16",
+  "accepted_member_commits": {
+    "E16-T15": {
+      "commit": "d5c6bccb2c91b21d9343c664e2f4c8f4cb74a2c7",
+      "subject": "[FIX] Apply retention settings and safe diagnostic references"
+    },
+    "E16-T14": {
+      "commit": "70266208b4a5abb5d0e12fde709f0a7fccb5edfd",
+      "subject": "[FIX] Preserve authority across native lifecycle and result reads"
+    },
+    "E16-T13": {
+      "commit": "97916e21a86d33f01232cb2d35e0405804802118",
+      "subject": "[DEV] Prepare v2 documents and functional test facade"
+    },
+    "E16-T12": {
+      "commit": "df6a160bd2ef6caa50739f4ce8cd432a33dfdc47",
+      "subject": "[FEAT] Complete v2 operations and retire legacy services"
+    },
+    "E16-T11": {
+      "commit": "7f93f39bfb2edc138dcea1c4c17280d6877de5a9",
+      "subject": "[FEAT] Add encrypted session notifications"
+    },
+    "E16-T10": {
+      "commit": "f1fbe580587fc74aa529525ce89cdbd7ef7d0425",
+      "subject": "[FEAT] Add guarded session authority controls"
+    },
+    "E16-T9": {
+      "commit": "b1b6d8e16bbd1cc9399a219abc1bb2f316fa06e1",
+      "subject": "[FEAT] Add settings and resumable Mac setup"
+    },
+    "E16-T8": {
+      "commit": "d653c5a3fa68afeceba05816bb89f904052105e6",
+      "subject": "[FEAT] Add verified result reads and draft attachments"
+    },
+    "E16-T7": {
+      "commit": "8ac5435f5fe00ce02eed6a5e1c0f5c2a9846dc16",
+      "subject": "[FEAT] Connect safe activity and file inspection"
+    },
+    "E16-T6": {
+      "commit": "c5a8dc31f75b1095ba467c2656778d146519b5fc",
+      "subject": "[DOC] Record isolated native browser rehearsal"
+    },
+    "E16-T5": {
+      "commit": "54b3a3a1ce94faad046ccd3009ddbe98d4729d8f",
+      "subject": "[FEAT] Package Gul and rehearse migration recovery"
+    },
+    "E16-T4": {
+      "commit": "c1cd750f368ee04ffc0c55593fe3eae6543e0094",
+      "subject": "[FIX] Enforce remote admission and qualify native recovery"
+    },
+    "E16-T3": {
+      "commit": "e65fea859de61381cc8ef575c398642a07622351",
+      "subject": "[FEAT] Complete the assembled v2 operator acceptance slice"
+    },
+    "E16-T2": {
+      "commit": "f00e8ded55f1d0e146b88a373c6f0c1092785710",
+      "subject": "[FEAT] Add typed interaction and session controls"
+    },
+    "E16-T1": {
+      "commit": "ce92a64fa89e01ca43f605d66d6ae1de5d1aaa09",
+      "subject": "[FEAT] Add revisioned v2 session writes and recovery"
+    }
+  },
+  "browser_completed_facade": {
+    "frontend/browser/verify-settings.py": {
+      "registered": [
+        "S1"
+      ],
+      "cases": []
+    },
+    "frontend/browser/verify-operator.py": {
+      "registered": [
+        "S3"
+      ],
+      "cases": []
+    },
+    "frontend/browser/verify-session-management.py": {
+      "registered": [
+        "S7"
+      ],
+      "cases": []
+    },
+    "frontend/browser/verify-v2-acceptance.py": {
+      "registered": [
+        "S2",
+        "S3",
+        "S5",
+        "S6",
+        "S7",
+        "S8",
+        "S9",
+        "S10"
+      ],
+      "cases": [
+        "410-prune-readback-explicit-browser-unsubscribe",
+        "M7-diagnostic-view-copy",
+        "S10-521-history-items",
+        "S10-list",
+        "S2-first-write",
+        "S3-final-before-next",
+        "S4-no-push-approval-entry",
+        "S5-IME-no-automatic-submit",
+        "S5-busy-draft-explicit-next",
+        "S5-command",
+        "S5-file",
+        "S5-input",
+        "S5-mcp",
+        "S5-permission",
+        "S6-changes-diff",
+        "S6-files-preview-diff",
+        "S7-mounted-close-refusal-follows-authority-progress",
+        "S7-permanent-close-refusal-survives-remount",
+        "S7-two-gesture-close",
+        "S8-history-only-degradation",
+        "S8-original-key-acceptance-after-restart",
+        "S8-reload-draft",
+        "S8-unknown-newer-draft",
+        "S9-focus-preserves-own-draft",
+        "S9-independent-session-progress",
+        "denied-HomeScreen-unsupported-guidance",
+        "gesture-subscribe-encrypted-test-and-SW",
+        "notification-settings-layout",
+        "unsupported-vendor-missing-browser-subscription-live-permission-readback",
+        "viewed-session-suppressed"
+      ]
+    },
+    "frontend/browser/verify-push.py": {
+      "registered": [
+        "S4"
+      ],
+      "cases": [
+        "S4-encrypted-approval-SW-click-current-card-explicit-answer",
+        "S8-mounted-and-cold-offline-reconnect-no-submit"
+      ]
+    }
+  },
+  "scenario_rows": [
+    {
+      "scenario": "S1",
+      "predecessors": [
+        "E16-T9",
+        "E16-T6"
+      ],
+      "evidence": [
+        "native-first-run-applicability",
+        "bounded-account",
+        "serial-browser"
+      ],
+      "verification": "Native password form and sign-in on the predecessor with matching checked frontend and inspected auth path. Current no-argument native setup covers executable, capture and Workspace selection after synthetic password initialization.",
+      "limits": "No fresh current-pair native password UI submit. Physical phone and Tailnet activation outside this checkpoint."
+    },
+    {
+      "scenario": "S2",
+      "predecessors": [
+        "E16-T3",
+        "E16-T4",
+        "E16-T14"
+      ],
+      "evidence": [
+        "bounded-account",
+        "serial-browser",
+        "public_action_observations"
+      ],
+      "verification": "Both exact live Start requests resumed from their original keys, then submitted the original draft once. Checked Chrome covers form defaults and supported branches.",
+      "limits": "Initial deadline remains observable. No assumption that initial RPC returned acceptance."
+    },
+    {
+      "scenario": "S3",
+      "predecessors": [
+        "E16-T7",
+        "E16-T14",
+        "E16-T15"
+      ],
+      "evidence": [
+        "bounded-account",
+        "three-client-fault",
+        "serial-browser"
+      ],
+      "verification": "Current command and eventual output are observed. Foreground checked views and safe activity apply through browser fixtures and the previously accepted redaction/cursor checks.",
+      "limits": "No new sub-second performance or native process-start timing qualification."
+    },
+    {
+      "scenario": "S4",
+      "predecessors": [
+        "E16-T3",
+        "E16-T11",
+        "E16-T15"
+      ],
+      "evidence": [
+        "bounded-account",
+        "serial-browser",
+        "public_action_observations"
+      ],
+      "verification": "One real approval with exact scratch write. Checked encrypted Push payload and typed/permission/answer handling plus T15 protected-answer/storage canaries cover the approved fixture scope.",
+      "limits": "The first nested-shell attempt was interrupted. Push vendor/OS delivery and physical device remain outside this checkpoint."
+    },
+    {
+      "scenario": "S5",
+      "predecessors": [
+        "E16-T1",
+        "E16-T8",
+        "E16-T14"
+      ],
+      "evidence": [
+        "bounded-account",
+        "legacy-restore",
+        "serial-browser",
+        "public_action_observations"
+      ],
+      "verification": "Actual account follow-up readback after approval, actual retained draft through v12/v13 restore and checked browser busy-draft/manual send.",
+      "limits": "No auto-submit claim. The two channels retain separate artifact identities."
+    },
+    {
+      "scenario": "S6",
+      "predecessors": [
+        "E16-T7",
+        "E16-T8",
+        "E16-T14"
+      ],
+      "evidence": [
+        "bounded-account",
+        "serial-browser"
+      ],
+      "verification": "Current Chrome fixtures exercise changed-file list, colored diff and file preview. Earlier accepted T7 activity/file ownership and T8 bounded result/attachment proof remain scoped. Actual scratch write and exact readback provide current write evidence.",
+      "limits": "The non-Git live write did not emit a file-change projection. No 500-line timing claim."
+    },
+    {
+      "scenario": "S7",
+      "predecessors": [
+        "E16-T3",
+        "E16-T4",
+        "E16-T10",
+        "E16-T14"
+      ],
+      "evidence": [
+        "bounded-account",
+        "legacy-restore",
+        "three-client-fault",
+        "serial-browser",
+        "native-controller-applicability",
+        "public_action_observations"
+      ],
+      "verification": "Current exact Close settles in actual-account, restore and 30-minute campaigns. Prior native Controller-loss and same-Run adoption on the predecessor retain their exact scope and comparison.",
+      "limits": "Original historical Run removal is Operator abandonment. Two retained runtime locators remain in producer custody."
+    },
+    {
+      "scenario": "S8",
+      "predecessors": [
+        "E16-T1",
+        "E16-T4",
+        "E16-T14"
+      ],
+      "evidence": [
+        "bounded-account",
+        "three-client-fault",
+        "legacy-restore",
+        "serial-browser",
+        "public_action_observations"
+      ],
+      "verification": "Original-key current live Start recovery, actual stream-cursor reconnection, exact owned gateway restart and restore. Checked policy and replay tests cover authorized refusal/closure and no new-key replay.",
+      "limits": "Old unknown receipts and newly qualified case identities stay separate."
+    },
+    {
+      "scenario": "S9",
+      "predecessors": [
+        "E16-T3",
+        "E16-T4",
+        "E16-T14"
+      ],
+      "evidence": [
+        "three-client-fault",
+        "serial-browser"
+      ],
+      "verification": "Current checked browser campaigns prove independent Session drafts and focus. 30-minute exact runtime campaign holds three independently authenticated clients on one original Session. Previously completed T3 five-minute load remains historical.",
+      "limits": "The approved directive suspends the previous five-minute load/performance checkpoint. The current native duration is not a new ten-Session load result."
+    },
+    {
+      "scenario": "S10",
+      "predecessors": [
+        "E16-T3",
+        "E16-T4",
+        "E16-T8",
+        "E16-T14"
+      ],
+      "evidence": [
+        "serial-browser"
+      ],
+      "verification": "Current Chrome 521-history-item test joins retained latest/forward paging, oversized-original and isolated-history-degradation regression proof.",
+      "limits": "Long history is checked with fixture provider. No new native 30-Turn or cold-open timing claim."
+    }
+  ],
+  "quality_matrix": {
+    "REQ-QA-003": {
+      "evidence": [
+        "serial-browser",
+        "bounded-account",
+        "three-client-fault"
+      ],
+      "scope": "checked v2 browser and real native behavior scoped by scenario rows"
+    },
+    "REQ-QA-004": {
+      "evidence": [
+        "native-first-run-applicability",
+        "bounded-account",
+        "serial-browser"
+      ],
+      "scope": "actual macOS Wails plus local Chrome. Physical-device and new performance test exclusions apply."
+    },
+    "REQ-QA-005": {
+      "evidence": [
+        "documentation-dry-run",
+        "legacy-restore",
+        "native-controller-applicability"
+      ],
+      "scope": "exact built scratch app, current docs proof, actual backup/restore and applicable prior external reset. No fresh published installation."
+    },
+    "REQ-QA-006": {
+      "evidence": [
+        "serial-browser"
+      ],
+      "anchors": [
+        "scripts/test-sot.mjs",
+        "contract/scripts/test-release-policy.mjs",
+        "docs/roadmap.md"
+      ],
+      "scope": "negative release-eligibility guards. This report does not declare release readiness."
+    },
+    "protected_state_and_canaries": {
+      "owner": "E16-T15",
+      "commit": "d5c6bccb2c91b21d9343c664e2f4c8f4cb74a2c7",
+      "anchors": [
+        "docs/implementation-memo.md#current-security-evidence-map",
+        "internal/gateway/development_candidate_test.go",
+        "internal/engine/v2_replay_private_test.go",
+        "internal/storage/retention_boundary_test.go"
+      ],
+      "scope": "Current serial regression suite plus accepted exact security/custody contributions. Earlier plaintext/path/shell and OS/vendor observability limits remain."
+    }
+  },
+  "qualification": "qualification.json",
+  "evidence_index": {
+    "serial-browser": "qualification.json#/serial_make_test",
+    "bounded-account": "qualification.json#/actual_account",
+    "three-client-fault": "qualification.json#/three_client_fault_campaign",
+    "legacy-restore": "qualification.json#/native_legacy_restore",
+    "native-controller-applicability": "qualification.json#/inherited_checks/controller_adoption",
+    "native-first-run-applicability": "qualification.json#/inherited_checks/macos_first_run",
+    "current-operator-readback": "qualification.json#/historical_disposition",
+    "documentation-dry-run": "#/operations_dry_run",
+    "app-byte-reproduction": "qualification.json#/target",
+    "public_action_observations": "observations.json"
+  },
+  "operations_dry_run": {
+    "canonical_instructions": [
+      "docs/operations.md",
+      "test/native/README.md"
+    ],
+    "clean_data_scratch_package_and_same_app_bytes": true,
+    "missing_database_guard": "Controlled fixture exercise",
+    "stopped_backup_and_restore": "Both exact release pair restoration rehearsals",
+    "controller_recovery": "Read-only Controller replacement on the predecessor candidate",
+    "limits": "No installed published release or physical deployment was exercised."
+  }
+}

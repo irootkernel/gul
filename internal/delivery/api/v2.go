@@ -146,6 +146,8 @@ func creationSummaryProto(c engine.CreationAttempt) *gulv2.CreationAttemptSummar
 		Status:                  attemptStatusProto(c.State),
 		Substate:                attemptSubstateProto(c.Substate),
 		RetryAllowed:            c.RetryAllowed,
+		ReconcileAllowed:        c.ReconcileAllowed,
+		ClosedWithoutAcceptance: c.ClosedWithoutAcceptance(),
 		DiscardAllowed:          c.DiscardAllowed,
 		RefusalCode:             c.RefusalCode,
 		RefusalAction:           c.RefusalAction,
@@ -432,6 +434,8 @@ func (h *ReadHandler) RecoverCreation(ctx context.Context, r *connect.Request[gu
 		action = "RETRY_SAME_KEY"
 	case gulv2.CreationRecoveryAction_CREATION_RECOVERY_ACTION_DISCARD_REFUSED:
 		action = "DISCARD_REFUSED"
+	case gulv2.CreationRecoveryAction_CREATION_RECOVERY_ACTION_RECONCILE_START:
+		action = "RECONCILE_START"
 	default:
 		return nil, readError(engine.ErrInvalid)
 	}

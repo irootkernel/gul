@@ -24,7 +24,7 @@ func (e *Engine) historyLoop(ctx context.Context, a *actor) {
 		case <-ctx.Done():
 			return
 		case b := <-a.historyWake:
-			if wait := time.Until(next); wait > 0 {
+			if wait := next.Sub(e.now()); wait > 0 {
 				timer := time.NewTimer(wait)
 				select {
 				case <-ctx.Done():
@@ -36,7 +36,7 @@ func (e *Engine) historyLoop(ctx context.Context, a *actor) {
 			more, err := e.historyPages(ctx, a, b)
 			next = time.Time{}
 			if err != nil {
-				next = time.Now().Add(10 * time.Second)
+				next = e.now().Add(10 * time.Second)
 			}
 			if more || err != nil {
 				e.scheduleHistory(a, b)

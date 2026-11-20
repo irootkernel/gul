@@ -7,6 +7,39 @@
 | Version | 0.1.0-dolgorae-consumer-v2-target |
 | Last updated | 2026-11-07 |
 
+
+## E16-T16 usable-product completion amendment, approved 2026-11-17
+
+Master approved completing local use on the existing Mac with the existing
+Codex login. The remaining deterministic 24-hour/OS-sleep checkpoint is replaced
+by injected-time boundary tests and a 30-minute actual-runtime, three-client
+functional campaign with transport disconnection, owned gateway termination,
+and restart/recovery. Record real elapsed time separately from logical time;
+claim neither actual 24-hour operation nor OS sleep/wake. Performance benchmarks,
+physical-device checks and Tailscale Serve changes remain outside this checkpoint.
+
+The retained release-tagged candidate app must start without qualification CLI
+flags, use the approved 28b7f743/Codex0.169 pair, and complete local setup and
+actual-account create/work/approval/result/follow-up/Close. Its app identity,
+data and port remain separate from production. Published-provider admission is
+unchanged. Local readiness must not require a Tailnet address; remote readiness
+retains its existing authorization, TLS and Serve checks. Existing validated
+host captures remain the provisioning authority. Actual-account work is bounded
+to two owned test Sessions, six user Turns and 45 minutes; authentication files
+are used normally by Codex, never read or copied by the agent.
+
+At approval, all other original E16 criteria remained due. Preserve historical
+failures and completed members. The canonical roadmap tracks the Task and Epic
+lifecycle. Broker sends, push, release and production cutover require separate
+authorization.
+
+The Start reconciliation candidate adds an optional public-v2 RPC for the
+original creation key. Gul gates the action on capability negotiation and
+ingests a verified key closure as a terminal, non-replayable outcome. The
+current generated contract lock SHA-256 is
+`8ce492948a40bfd67f1ebcaf3a34b9e8ad768fff823d8650084c53cbdb4c5ae6`.
+The released provider admission and historical H1 pins keep their own identities.
+
 ## 1. Status model
 
 - `Proposed`: not yet authoritative; implementation depending on it is blocked.
@@ -1155,3 +1188,20 @@ E15-T21 retains the v1 dependency-lock SHA-256
 The combined v1/H1 generated-lock SHA-256 is
 `69e6264aa8d2443a4714b22c934aaf1aa3fbe0c3334277b59226f1914f248ffd`; this adds checked v2 clients without changing
 the historical v1 source pin or qualifying a v2 runtime.
+
+E16-T16 amendment under ADR-0056/0057, approved 2026-11-17: adopt producer
+checkpoint `28b7f74377c31b0655468e08d238eeffb9d6dfee` as a distinct isolated
+qualification selection, preserving original H3 and the published ledger.
+New creation accepts public Compatible or Unverified Profiles meeting the
+producer's Codex >=0.169.0 floor, dedicated lane, current catalog and unchanged
+capture/blocker checks. Expose Unverified without a new consent checkbox or
+per-version/hash runtime registration. Existing accepted bindings keep recovery
+and Close authority independently of this creation floor. Producer success is
+adoption input; actual new-pair Gul/browser evidence and all unsuspended
+original campaign duties remain due. No Task/Epic completion, formal H3
+replacement, H4, account/24h authority, install or release follows from adoption.
+Master separately approved current-Mac private desktop qualification for this
+successor selector alone. Preserve all identity/isolation guards and other-mode
+refusals. Verify the new owning desktop's native pickers on a fresh identified
+app and bounded packet; attached-headless evidence cannot substitute. Retain
+CompleteSetup's connection-URL requirement and the ordinary no-flag S1 gap.

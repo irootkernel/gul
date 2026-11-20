@@ -72,15 +72,18 @@ export function SubmitRecovery({attempt, busy, recover}: {attempt: SubmitAttempt
 
 function CreationRecovery({attempt, busy, recover}: {attempt: CreationAttemptSummary; busy: boolean; recover: (action: CreationRecoveryAction) => void}) {
   const known = knownSubstate(attempt.substate) && (attempt.mode === SessionMode.CAN_EDIT || attempt.mode === SessionMode.READ_ONLY) && [AttemptStatus.PENDING, AttemptStatus.UNKNOWN, AttemptStatus.REJECTED].includes(attempt.status);
+  const canReconcile = known && attempt.status === AttemptStatus.UNKNOWN && attempt.reconcileAllowed && !attempt.closedWithoutAcceptance;
   return <article className="read-banner" role="status">
     <h2>{attempt.name || ko.newSession}</h2>
-    <p>{attemptMessage(attempt.status, attempt.substate, attempt.refusalCode, attempt.refusalAction)}</p>
+    <p>{attempt.closedWithoutAcceptance ? ko.creationClosedWithoutAcceptance : attemptMessage(attempt.status, attempt.substate, attempt.refusalCode, attempt.refusalAction)}</p>
     <WriterHolder attempt={attempt} />
+    {canReconcile && <p>{ko.reconcileCreationDetail}</p>}
     {attempt.initialInputUnavailable && <p>{ko.initialInputUnavailable}</p>}
     {attempt.initialPrompt && <details><summary>{ko.retainedPrompt}</summary><p className="read-text">{attempt.initialPrompt}</p></details>}
     <div className="read-approval-actions">
       {known && <button type="button" disabled={busy} onClick={() => recover(CreationRecoveryAction.CHECK_STATUS)}>{ko.checkOutcome}</button>}
-      {known && (attempt.status === AttemptStatus.UNKNOWN || attempt.status === AttemptStatus.REJECTED) && attempt.substate !== AttemptSubstate.RECOVERY_NEEDED && attempt.retryAllowed && <button type="button" disabled={busy} onClick={() => recover(CreationRecoveryAction.RETRY_SAME_KEY)}>{ko.retryOriginal}</button>}
+      {canReconcile && <button type="button" disabled={busy} onClick={() => recover(CreationRecoveryAction.RECONCILE_START)}>{ko.reconcileCreation}</button>}
+      {known && !attempt.closedWithoutAcceptance && (attempt.status === AttemptStatus.UNKNOWN || attempt.status === AttemptStatus.REJECTED) && attempt.substate !== AttemptSubstate.RECOVERY_NEEDED && attempt.retryAllowed && <button type="button" disabled={busy} onClick={() => recover(CreationRecoveryAction.RETRY_SAME_KEY)}>{ko.retryOriginal}</button>}
       {known && attempt.status === AttemptStatus.REJECTED && attempt.substate !== AttemptSubstate.RECOVERY_NEEDED && attempt.discardAllowed && <button type="button" disabled={busy} onClick={() => recover(CreationRecoveryAction.DISCARD_REFUSED)}>{ko.discardCreation}</button>}
     </div>
   </article>;
@@ -90,6 +93,9 @@ type CreateIntent = Pick<CreateSessionRequest, "workspaceId" | "name" | "mode" |
 
 export function NewSessionView({clients, onCreated, navigate}: {clients: ReadClients; onCreated: (id: string) => void; navigate?: (event: MouseEvent<HTMLAnchorElement>) => void}) {
   const defaults = useSettings(clients);
+  const profiles = useQuery({queryKey: ["settings-profiles"], queryFn: ({signal}) => clients.settings.listProfiles({}, {signal}), retry: 0});
+  const profile = profiles.data?.profiles.find(p => p.name === defaults.data?.resolvedDefaults?.profile);
+  const runtimeReady = !profiles.isPending && !profiles.isError && Boolean(profile?.runtimeVersion);
   const [name, setName] = useState("");
   const [mode, setMode] = useState<SessionMode>(SessionMode.CAN_EDIT);
   const [prompt, setPrompt] = useState("");
@@ -110,7 +116,7 @@ export function NewSessionView({clients, onCreated, navigate}: {clients: ReadCli
     event?.preventDefault();
     if (active.current || ime.blocksSubmit()) return;
     if (!intent.current) {
-      if (!workspaceId || defaults.isPending || defaults.isError || !defaults.data?.resolvedDefaults?.profile || (mode !== SessionMode.CAN_EDIT && mode !== SessionMode.READ_ONLY)) return;
+      if (!workspaceId || defaults.isPending || defaults.isError || !defaults.data?.resolvedDefaults?.profile || !runtimeReady || (mode !== SessionMode.CAN_EDIT && mode !== SessionMode.READ_ONLY)) return;
       intent.current = {workspaceId, name: name.trim() || ko.newSession, mode, initialPrompt: prompt, clientAttemptId: crypto.randomUUID(), model: defaults.data?.resolvedDefaults?.model ?? "", effort: defaults.data?.resolvedDefaults?.effort ?? ""};
     }
     active.current = true; setBusy(true); setError("");
@@ -149,6 +155,8 @@ export function NewSessionView({clients, onCreated, navigate}: {clients: ReadCli
     {options.isError && <div className="read-error" role="alert"><p>{ko.readError}</p><button type="button" onClick={() => void options.refetch()}>{ko.retry}</button></div>}
     <a href="/settings?addWorkspace=1" onClick={navigate}>Workspace 추가·설정</a>
     <p>새 세션 기본값: {defaults.data?.resolvedDefaults?.profile || "설정에서 선택해 주세요"} · {defaults.data?.resolvedDefaults?.model} · {defaults.data?.resolvedDefaults?.effort}</p>
+    {profile && <p>Codex {profile.runtimeVersion}{profile.runtimeUnverified ? " · 미검증 버전" : ""}{profiles.data?.stale ? " · 이전 조회" : ""}</p>}
+    {!frozen && defaults.data?.resolvedDefaults?.profile && !runtimeReady && (profiles.isPending ? <p role="status">새 세션의 Codex 버전을 확인하는 중입니다.</p> : <div className="read-error" role="alert"><p>새 세션의 Codex 버전을 확인하지 못했습니다.</p><button type="button" onClick={() => void profiles.refetch()}>{ko.retry}</button></div>)}
     <form className="read-form-card" onSubmit={event => void create(event)}>
       <label className="read-field">{ko.workspaceLabel}
         <select value={workspaceId} disabled={busy || frozen || options.isPending} onChange={event => setWorkspace(event.target.value)}>
@@ -168,7 +176,7 @@ export function NewSessionView({clients, onCreated, navigate}: {clients: ReadCli
         <textarea rows={3} value={prompt} disabled={busy || frozen} onChange={event => setPrompt(event.target.value)} onCompositionStart={ime.onCompositionStart} onCompositionEnd={ime.onCompositionEnd} onBlur={ime.onInputBlur} onKeyDown={ime.onKeyDown} onKeyUp={ime.onKeyUp} placeholder={ko.initialPromptPlaceholder} />
       </label>
       {error && <p className="read-error" role="alert">{error}</p>}
-      <button type="submit" className="read-primary-btn" disabled={busy || Boolean(creation && frozen) || !workspaceId || options.isPending || !frozen && (options.isError || defaults.isPending || defaults.isError || !defaults.data?.resolvedDefaults?.profile)} onKeyDown={ime.onSubmitButtonKeyDown} onClick={() => ime.explicitSubmit()}>{busy ? ko.sending : frozen ? ko.retryOriginal : ko.startSession}</button>
+      <button type="submit" className="read-primary-btn" disabled={busy || Boolean(creation && frozen) || !workspaceId || options.isPending || !frozen && (options.isError || defaults.isPending || defaults.isError || !defaults.data?.resolvedDefaults?.profile || !runtimeReady)} onKeyDown={ime.onSubmitButtonKeyDown} onClick={() => ime.explicitSubmit()}>{busy ? ko.sending : frozen ? ko.retryOriginal : ko.startSession}</button>
     </form>
     {visibleAttempts.map(attempt => <CreationRecovery key={attempt.clientAttemptId} attempt={attempt} busy={busy} recover={action => void recover(attempt, action)} />)}
   </section>;

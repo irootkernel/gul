@@ -11,7 +11,10 @@ import (
 )
 
 func TestPrivateV2ReplayRetainsExclusiveBytesAndRejectsUnsafeReads(t *testing.T) {
-	base := t.TempDir()
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Chmod(base, 0700); err != nil {
 		t.Fatal(err)
 	}

@@ -27,6 +27,10 @@ type DiagnosticsHandler struct {
 	HostFacts func() DiagnosticHostFacts
 }
 
+// package-app.sh stamps this from the same VERSION as the bundle and manifest.
+// Unstamped source builds retain their Go module version or unknown.
+var packagedVersion string
+
 var diagnosticVersionPattern = regexp.MustCompile(`^(go|v)?[0-9]{1,5}\.[0-9]{1,5}(\.[0-9]{1,5})?$`)
 
 func diagnosticVersion(value string) string {
@@ -77,7 +81,9 @@ func (h *DiagnosticsHandler) GetSummary(ctx context.Context, _ *connect.Request[
 			DurableWriterAuthority: status.DurableWriter, FirstWriteViaSubmitTurn: status.FirstWriteViaSubmit,
 		},
 	}
-	if info, ok := debug.ReadBuildInfo(); ok {
+	if packagedVersion != "" {
+		out.GulVersion = diagnosticVersion(packagedVersion)
+	} else if info, ok := debug.ReadBuildInfo(); ok {
 		out.GulVersion = diagnosticVersion(info.Main.Version)
 	}
 	if status.Protocol == 1 || status.Protocol == 2 {

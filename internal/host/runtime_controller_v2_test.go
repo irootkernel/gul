@@ -24,6 +24,7 @@ type adoptionV2Port struct {
 	provider.PublicV2Port
 	run                                    *pb.RunProjection
 	card                                   *pb.ControllerInteraction
+	profile                                *pb.ProfileProjection
 	fail                                   string
 	verifyHook                             func() error
 	verifies, profiles, details, timelines int
@@ -79,6 +80,9 @@ func (p *adoptionV2Port) GetProfile(_ context.Context, q *pb.GetProfileRequest) 
 	p.profiles++
 	if p.fail == "profile" {
 		return nil, errors.New("injected profile failure")
+	}
+	if p.profile != nil {
+		return &pb.GetProfileResponse{Context: p.context(), Profile: proto.Clone(p.profile).(*pb.ProfileProjection)}, nil
 	}
 	return &pb.GetProfileResponse{Context: p.context(), Profile: &pb.ProfileProjection{Name: q.ProfileName, Compatibility: pb.ProfileCompatibility_PROFILE_COMPATIBILITY_COMPATIBLE}}, nil
 }
@@ -162,6 +166,22 @@ func adoptionV2Fixture(t *testing.T) (*Runtime, *storage.Store, *adoptionV2Port,
 	}
 	clear(body)
 	return r, db, p, b, selected, root
+}
+
+func TestV2AdoptionRetainsUnverifiedAcceptedBindingBelowCreationFloor(t *testing.T) {
+	r, db, p, old, selected, _ := adoptionV2Fixture(t)
+	p.profile = &pb.ProfileProjection{Name: "profile", RuntimeVersion: proto.String("0.164.0"),
+		Compatibility: pb.ProfileCompatibility_PROFILE_COMPATIBILITY_UNVERIFIED}
+	if err := r.AdoptControllerFromPicker(t.Context(), "owner", old.ID, selectedController(selected)); err != nil {
+		t.Fatal("new-creation floor blocked existing binding", err)
+	}
+	current, err := db.Presentation().Binding(t.Context(), "owner", old.ID)
+	if err != nil || current.RunID != old.RunID || current.ProviderSessionID != old.ProviderSessionID {
+		t.Fatal("adoption changed original runtime identity", current, err)
+	}
+	if pending, err := db.Presentation().ControllerRefreshPending(t.Context(), current.ControllerBindingID); err != nil || pending {
+		t.Fatal("complete authorized refresh remained pending", pending, err)
+	}
 }
 
 func TestV2AdoptionRefreshFailureSurvivesRestartAndNeverAuthorizesWrites(t *testing.T) {

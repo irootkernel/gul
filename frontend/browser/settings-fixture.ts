@@ -35,7 +35,7 @@ export function createSettingsFixture({desktop = false, firstRun = false}: {desk
     },
     async completeSetup(req) {
       native();cas(req.expectedRevision);
-      if (!state.tailnetEffective || state.tailnetSaved !== state.tailnetEffective || !state.provisioning || !state.captureMatches || !state.workspaces.length) throw new ConnectError("setup required", Code.FailedPrecondition);
+      if (state.tailnetSaved !== state.tailnetEffective || !state.provisioning || !state.captureMatches || !state.workspaces.length) throw new ConnectError("setup required", Code.FailedPrecondition);
       state.calls.complete++;state.setupComplete=true;state.revision++;return snapshot();
     },
   };

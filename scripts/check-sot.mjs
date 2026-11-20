@@ -143,6 +143,98 @@ function uniqueMarkerSection(text, start, end, errors, label) {
   return text.slice(firstStart + start.length, firstEnd);
 }
 
+// Explicit whole-v0.1 dispositions are separate from historical component rows.
+// This checks recorded prerequisites; it cannot judge an acceptance decision.
+export function validateReleaseReadiness(root, spec, roadmap) {
+  const errors = [];
+  const required = section(spec, '### 5.1 ', '## 6.', errors);
+  const recommended = section(spec, '| ID | Recommended because |', 'Every other requirement', errors);
+  const accepted = section(spec, '## 7. Current State ledger', '## 8.', errors);
+  function rows(text, label) {
+    const result = new Map();
+    for (const line of text.split('\n')) {
+      if (!/^\| REQ-/.test(line)) continue;
+      const cells = line.split(/(?<!\\)\|/).slice(1, -1).map(cell => cell.trim());
+      const id = cells[0];
+      if (!/^REQ-[A-Z0-9-]+$/.test(id) || result.has(id) || !line.endsWith('|')) {
+        errors.push(`Release readiness: malformed or duplicate ${label} row ${id}`);
+      }
+      result.set(id, cells);
+    }
+    return result;
+  }
+  const requiredRows = rows(required, 'required');
+  const recommendedRows = rows(recommended, 'recommended');
+  const acceptedRows = rows(accepted, 'Current State');
+  if (!requiredRows.size || !recommendedRows.size) errors.push('Release readiness: missing requirement inventory');
+  for (const [id, cells] of requiredRows) {
+    if (cells.length !== 4 || cells.some(value => !value) || !taskPattern.test(cells[3])) errors.push(`Release readiness: invalid required row ${id}`);
+  }
+
+  const tasks = new Map();
+  for (const line of roadmap.split('\n')) {
+    const cells = line.split('|').map(cell => cell.trim());
+    if (cells.length === 7 && taskPattern.test(cells[1])) tasks.set(cells[1], cells[3]);
+  }
+  const epics = new Map([...roadmap.matchAll(/^\| (E\d+) \| ([^|]+) \| ([^|]+) \| ([^|]+) \|$/gm)]
+    .map(match => [match[1], match[2].trim()]));
+  for (const [id, state] of tasks) {
+    if (['Deferred', 'Retired'].includes(state)) continue;
+    if (state !== 'Completed') errors.push(`Release readiness: required Task ${id} is ${state}`);
+    const epic = id.split('-')[0];
+    if (epics.get(epic) !== 'Completed') errors.push(`Release readiness: required Epic ${epic} is not Completed`);
+  }
+  if (!tasks.size) errors.push('Release readiness: missing Task inventory');
+
+  let memo = '';
+  try { memo = fs.readFileSync(path.join(root, 'docs', 'implementation-memo.md'), 'utf8'); }
+  catch { errors.push('Release readiness: cannot read acceptance evidence owner'); }
+  const anchors = new Set();
+  let fence = null;
+  for (const line of memo.split('\n')) {
+    const marker = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
+    if (fence) {
+      if (marker && marker[1][0] === fence[0] && marker[1].length >= fence.length && !marker[2].trim()) fence = null;
+      continue;
+    }
+    if (marker) { fence = marker[1]; continue; }
+    const match = line.match(/^#{1,6} (.+)$/);
+    if (!match) continue;
+    const base = match[1].toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, '').trim().replace(/\s/g, '-');
+    let anchor = base;
+    let suffix = 0;
+    while (anchors.has(anchor)) anchor = `${base}-${++suffix}`;
+    anchors.add(anchor);
+  }
+  function disposition(value, kind, id) {
+    if (!value) return false;
+    const match = value.match(/^(promoted|accepted-incomplete): \[[^\]\n]+\]\(implementation-memo\.md#([a-z0-9_-]+)\)$/);
+    if (!match || match[1] !== kind || !anchors.has(match[2])) {
+      errors.push(`Release readiness: invalid ${kind} evidence for ${id}`);
+      return false;
+    }
+    return true;
+  }
+  for (const [id, cells] of acceptedRows) {
+    if (!requiredRows.has(id) || ![3, 4].includes(cells.length)) errors.push(`Release readiness: invalid Current State row ${id}`);
+  }
+  for (const [id, cells] of recommendedRows) {
+    if (!requiredRows.has(id) || ![3, 4].includes(cells.length) || !cells[1] || !cells[2]) errors.push(`Release readiness: invalid recommended row ${id}`);
+  }
+  for (const [id] of requiredRows) {
+    const current = acceptedRows.get(id);
+    const exception = recommendedRows.get(id)?.[3];
+    const promoted = disposition(current?.[3], 'promoted', id);
+    const excepted = exception ? disposition(exception, 'accepted-incomplete', id) : false;
+    if (promoted && excepted) errors.push(`Release readiness: conflicting dispositions for ${id}`);
+    if (!promoted && !excepted) errors.push(`Release readiness: ${recommendedRows.has(id) ? 'Recommended' : 'Release'} requirement ${id} lacks an explicit v0.1 disposition`);
+    if (promoted && (!current[1] || !current[2])) errors.push(`Release readiness: missing Current State or evidence for ${id}`);
+    const owner = requiredRows.get(id)[3];
+    if ((promoted || excepted) && tasks.get(owner) !== 'Completed') errors.push(`Release readiness: disposition for ${id} has incomplete owner ${owner}`);
+  }
+  return {errors: [...new Set(errors)], warnings: []};
+}
+
 export function validateRepository(root, options = {}) {
   const errors = [];
   const warnings = [];
@@ -464,6 +556,8 @@ export function validateRepository(root, options = {}) {
     }
   }
 
+  if (options.releaseReadiness) errors.push(...validateReleaseReadiness(root, spec, roadmap).errors);
+
   const requiredCount = [...tasks.values()].filter(task => !['Deferred', 'Retired'].includes(task.state)).length;
   const deferredCount = [...tasks.values()].filter(task => task.state === 'Deferred').length;
   const reservedCount = [...registry.values()].filter(presence => presence === 'reserved').length;
@@ -476,17 +570,17 @@ export function validateRepository(root, options = {}) {
 
 function runCli() {
   const root = process.argv[2];
-  if (!root) {
-    console.error('Usage: node scripts/check-sot.mjs <repository-root>');
+  if (!root || process.argv.length > 4 || (process.argv[3] && process.argv[3] !== '--release-readiness')) {
+    console.error('Usage: node scripts/check-sot.mjs <repository-root> [--release-readiness]');
     process.exit(2);
   }
-  const result = validateRepository(path.resolve(root));
+  const result = validateRepository(path.resolve(root), {releaseReadiness: process.argv[3] === '--release-readiness'});
   if (result.errors.length) {
     console.error(`SOT checks failed:\n${result.errors.map(error => `- ${error}`).join('\n')}`);
     process.exit(1);
   }
   for (const warning of result.warnings) console.warn(`SOT check warning: ${warning}`);
-  console.log(`SOT checks passed: ${result.summary}`);
+  console.log(`SOT checks passed${process.argv[3] ? ' (recorded release prerequisites only; final gates and authorization remain separate)' : ''}: ${result.summary}`);
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) runCli();

@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"log"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -203,6 +204,158 @@ func TestEngineLookupRefusalPermissionAndNamedRecovery(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+type startReconciliationFixture struct {
+	*stubV2Port
+	reconcile func(*pb.ReconcileStartOperationRequest) (*pb.LookupOperationResponse, error)
+}
+
+func (p startReconciliationFixture) SupportsStartReconciliation() bool { return true }
+
+func (p startReconciliationFixture) ReconcileStartOperation(_ context.Context, q *pb.ReconcileStartOperationRequest) (*pb.LookupOperationResponse, error) {
+	return p.reconcile(q)
+}
+
+func TestEngineReconcileUnknownCreation(t *testing.T) {
+	for _, outcome := range []string{"closed", "lost-closure-response", "wrong-scope", "accepted", "old-provider"} {
+		t.Run(outcome, func(t *testing.T) {
+			store, e, p, ws, ctrl, writeStore, base := newV2EngineHarness(t)
+			ctx := t.Context()
+			attachment := ws.attachments["sub-1\x00ws-local-1"]
+			attachment.ID = "reconcile-workspace"
+			attachment.ProviderID = strings.Repeat("a", 64)
+			attachment.CanonicalRoot = filepath.Join(base, "reconcile-workspace")
+			attachment.FileInode = "2"
+			if err := os.Mkdir(attachment.CanonicalRoot, 0700); err != nil {
+				t.Fatal(err)
+			}
+			ws.attachments["sub-1\x00"+attachment.ID] = attachment
+			if err := store.Presentation().CreateAttachment(ctx, attachment); err != nil {
+				t.Fatal(err)
+			}
+			provisioning := writeProvisioningFile(t, base, makeProvisioningSnapshot(
+				attachment.ProviderID, attachment.CanonicalRoot, pb.CreationMode_CREATION_MODE_WRITABLE, "gpt-5", "medium"))
+			var original *pb.OperationRef
+			p.startRunFn = func(_ context.Context, q *pb.StartRunRequest) (*pb.StartRunResponse, error) {
+				principal, _ := provider.PrincipalRef(q.Controller.ExpectedControllerId, "inst-1", "interactive_client", "sub-1")
+				original = provider.StartRunOperationRef(principal, attachment.ProviderID, q.IdempotencyKey, 1)
+				return nil, makeDolgoraeConnectError(connect.CodeInternal, original, original.OperationKind,
+					pb.FailureClassification_FAILURE_CLASSIFICATION_UNKNOWN, pb.EffectState_EFFECT_STATE_UNRESOLVED,
+					pb.RequiredClientAction_REQUIRED_CLIENT_ACTION_RECONCILE_OPERATION, "INTERNAL_ERROR")
+			}
+			closure := func(op *pb.OperationRef) *pb.LookupOperationResponse {
+				return &pb.LookupOperationResponse{Result: &pb.LookupOperationResponse_ClosedWithoutAcceptance{
+					ClosedWithoutAcceptance: &pb.ClosedStartOperation{
+						Operation: op, ClosureReceiptDigest: "sha256:" + strings.Repeat("b", 64),
+						DurableWatermark: 1, OriginalKeyPermanentlyClosed: true,
+					},
+				}}
+			}
+			calls := 0
+			var port provider.PublicV2Port = p
+			if outcome != "old-provider" {
+				port = startReconciliationFixture{p, func(q *pb.ReconcileStartOperationRequest) (*pb.LookupOperationResponse, error) {
+					calls++
+					if !proto.Equal(q.Operation, original) || !proto.Equal(q.Controller, p.startRequests[0].Controller) {
+						t.Fatal("reconciliation changed original authority")
+					}
+					switch outcome {
+					case "lost-closure-response":
+						return nil, connect.NewError(connect.CodeUnavailable, errors.New("lost closure response"))
+					case "wrong-scope":
+						wrong := proto.Clone(original).(*pb.OperationRef)
+						wrong.IdempotencyKey += "-other"
+						return closure(wrong), nil
+					case "accepted":
+						return acceptedLookup(original, "recovered-run", ""), nil
+					default:
+						return closure(original), nil
+					}
+				}}
+			}
+			e.AttachV2(port, writeStore, ws, ctrl, nil, provisioning)
+			p.lookupOpFn = func(_ context.Context, q *pb.LookupOperationRequest) (*pb.LookupOperationResponse, error) {
+				if outcome == "lost-closure-response" && calls > 0 {
+					return closure(q.Operation), nil
+				}
+				return &pb.LookupOperationResponse{Result: &pb.LookupOperationResponse_Unresolved{Unresolved: &pb.UnresolvedOperation{
+					Operation: q.Operation, Effect: pb.EffectState_EFFECT_STATE_UNRESOLVED,
+					RequiredAction: pb.RequiredClientAction_REQUIRED_CLIENT_ACTION_RESTORE_STATE,
+				}}}, nil
+			}
+			input := engine.CreateSessionInput{WorkspaceID: attachment.ID, Mode: "can_edit", ClientAttemptID: "unknown-start", InitialPrompt: "Preserved prompt"}
+			first, err := e.CreateSession(ctx, "sub-1", input)
+			if err != nil || first.Creation.State != "unknown" || first.Creation.ReconcileAllowed != (outcome != "old-provider") {
+				t.Fatalf("creation: %+v, %v", first.Creation, err)
+			}
+			check, err := e.RecoverCreation(ctx, "sub-1", input.ClientAttemptID, "CHECK_STATUS")
+			if err != nil || calls != 0 || check.Creation.RefusalCode != "INTERNAL_ERROR" ||
+				check.Creation.RefusalAction != "REQUIRED_CLIENT_ACTION_RECONCILE_OPERATION" {
+				t.Fatalf("lookup changed original diagnostics or dispatched reconciliation: %+v, %v", check.Creation, err)
+			}
+			p.getRunFn = func(_ context.Context, q *pb.GetRunRequest) (*pb.GetRunResponse, error) {
+				return &pb.GetRunResponse{Run: makeRunProjection(q.GetRun().GetRunId(), attachment.ProviderID, first.Creation.ControllerID,
+					1, pb.CreationMode_CREATION_MODE_WRITABLE, 1, "1", pb.RunLifecycle_RUN_LIFECYCLE_IDLE, false)}, nil
+			}
+			result, err := e.RecoverCreation(ctx, "sub-1", input.ClientAttemptID, "RECONCILE_START")
+			if outcome == "old-provider" {
+				if !errors.Is(err, engine.ErrConflict) || calls != 0 {
+					t.Fatalf("unsupported capability reached reconciliation: %v", err)
+				}
+				return
+			}
+			if err != nil || calls != 1 {
+				t.Fatalf("reconcile: %v, calls=%d", err, calls)
+			}
+			if len(p.startRequests) != 1 || len(p.submitRequests) != 0 {
+				t.Fatal("recovery dispatched a start or turn")
+			}
+			switch outcome {
+			case "accepted":
+				if result.Creation.State != "accepted" || result.Session == nil || result.Draft == nil || result.Draft.Content != input.InitialPrompt {
+					t.Fatal("accepted Run or initial draft was not recovered")
+				}
+				return
+			case "wrong-scope", "lost-closure-response":
+				if result.Creation.State != "unknown" || result.Creation.RetryAllowed || result.Creation.DiscardAllowed {
+					t.Fatal("unverified closure changed the attempt")
+				}
+				if outcome == "wrong-scope" {
+					return
+				}
+				result, err = e.RecoverCreation(ctx, "sub-1", input.ClientAttemptID, "CHECK_STATUS")
+				if err != nil || calls != 1 {
+					t.Fatalf("read-only recovery of lost closure: %v", err)
+				}
+			}
+			if !result.Creation.ClosedWithoutAcceptance() ||
+				result.Creation.RetryAllowed || !result.Creation.DiscardAllowed || result.Creation.InitialPrompt != input.InitialPrompt {
+				t.Fatal("verified closure did not preserve the draft or disable original dispatch")
+			}
+			reopened := engine.New(store.Engine(), nil, nil, nil)
+			reopened.AttachV2(port, writeStore, ws, ctrl, nil, provisioning)
+			repeat, err := reopened.RecoverCreation(ctx, "sub-1", input.ClientAttemptID, "RECONCILE_START")
+			if err != nil || !repeat.Creation.ClosedWithoutAcceptance() || calls != 1 {
+				t.Fatal("stored closure did not survive reopening", err)
+			}
+			if _, err = reopened.RecoverCreation(ctx, "sub-1", input.ClientAttemptID, "RETRY_SAME_KEY"); !errors.Is(err, engine.ErrConflict) {
+				t.Fatal("closed original key was eligible for replay", err)
+			}
+			repeatedCreate, err := reopened.CreateSession(ctx, "sub-1", input)
+			if err != nil || !repeatedCreate.Creation.ClosedWithoutAcceptance() || len(p.startRequests) != 1 {
+				t.Fatal("repeating CreateSession dispatched the closed key", err)
+			}
+			retired, err := reopened.RecoverCreation(ctx, "sub-1", input.ClientAttemptID, "DISCARD_REFUSED")
+			if err != nil || retired.Creation.State != "retired" || !retired.Creation.ClosedWithoutAcceptance() {
+				t.Fatal("explicit draft restoration did not retain the closure record", err)
+			}
+			carrier, err := store.Presentation().ControllerCredential(ctx, "sub-1", first.Creation.CredentialID)
+			if err != nil || carrier.AllocationStarted {
+				t.Fatal("closed and retired key still fences the original local carrier", err)
+			}
+		})
 	}
 }
 

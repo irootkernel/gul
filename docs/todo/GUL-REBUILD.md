@@ -7,8 +7,8 @@
 | Authority | Design and acceptance reference under ADR-0055, amended by ADR-0056/0057 and the Required Specifications bridge. The roadmap owns IDs, order, status and activation. Current lifecycle authorities remain through final E16 audit/closeout. |
 | Alignment | Approved by Master on 2026-10-10 for Dolgorae v0.1.4 / Gul v0.1.0; E15 execution resumed on 2026-10-12 under the approved contract/foundation plan |
 | Planning corrections | Approved by Master on 2026-10-10; draft-version ownership, foreground allocation, rendezvous order, append-only migrations, local query cost and final real-account acceptance are Required State |
-| Contract | E17-T1 selects corrected H1 at 0927cbf87b0a3ba37c8509016c99f14c3f9f3c29; original H1/H2 and Gate A remain historical. TASK-092 Gate A delta and the matching fixed H3 are confirmed; Section 0.3 binds the selected inputs. Actual Gul runtime qualification remains pending |
-| Active task | E16-T16 In Progress; E15 and E17 remain Completed. E16 is In Progress and T1..T15 are Completed. Section 0.3 owns received-H3 execution; the implementation memo retains T5's bounded recovery composition and T6's actual native/browser rehearsal with original failures |
+| Contract | E17-T1 selects corrected H1 at 0927cbf87b0a3ba37c8509016c99f14c3f9f3c29; original H1/H2 and Gate A remain historical. TASK-092 Gate A delta and the matching fixed H3 are confirmed; Section 0.3 binds the selected inputs. Section 0.3 records the selected inputs and their applicability. |
+| Active task | None. E15 and E17 are Completed. E16-T1..T16 are Completed and the E16 whole-product audit remains due. The [Phase 4 member evidence](../../evidence/aquarium/E16-T16/external-handoff/8904e66c1fb8178022d9970b0527b0e31f39b4eddffc2f829946cba0e50bcf2f/manifest.json) records final candidate qualification and limits. |
 
 At diagnosis, every first-release Epic except E9 was marked Completed. Master
 then approved moving E9 qualification into E15; E9 is now Retired. Hands-on
@@ -1723,7 +1723,7 @@ Each milestone ends with a demonstration to Master on a device.
 
 The [canonical roadmap](../roadmap.md#e15-adopt-the-contract-and-correct-the-rebuild-foundation)
 owns lifecycle and dependencies. E15 and its retained T1..T4 and T21 are
-Completed; E16-T1..T15 are Completed and E16-T16 is In Progress. Original E15-T5..T20
+Completed; E16-T1..T16 are Completed. Original E15-T5..T20
 rows stay Historical/Retired with unchanged registry presence. The scope mapping below
 retains their previous allocations. Post-release labels refer to v0.1.3 and do
 not require v0.1.4 publication before candidate qualification.
@@ -2169,9 +2169,10 @@ T14..T16, final audit, Master acceptance and authority promotion remain separate
 - [ ] M7.5 Run the final checks:
   - the full flow with the real Dolgorae on the iPhone, the iPad and the
     desktop;
-  - a deterministic 24 h soak with three clients, one sleep and wake, and one
-    gateway kill through the actual-Gul/actual-Dolgorae/pinned-native-Codex
-    loopback Responses harness; no paid-model 24 h run is required;
+  - injected-time boundary regressions and a 30-minute actual-runtime,
+    three-client functional campaign with transport disconnection, owned gateway
+    termination and restart/recovery, as approved on 2026-11-17; record logical
+    and real elapsed time separately, with no actual 24-hour or OS-sleep claim;
   - a separately authorized bounded real-account flow on the exact final
     artifacts/contract: create, actual work with an approval, result display,
     follow-up instruction and normal closure; retain evidence for subsequent
@@ -2533,3 +2534,21 @@ H1 commit/lock and correction boundaries. Migration 14 is now allocated to the
 additive foundation table and query indexes; migration 13 is preserved. Runtime
 scenario ownership, pending TASK-069 timing/cancellation agreement and E16 final
 qualification remain as specified above. Retain this shared dossier through E16.
+
+### E16-T16 successor creation policy, approved 2026-11-17
+
+The approved `dolgorae-codex169-28b7f743` qualification selection adds producer
+checkpoint `28b7f74377c31b0655468e08d238eeffb9d6dfee` without replacing formal
+H3 or transferring older evidence to new images. For fresh S1/S2 creation,
+the selected public Profile must be Compatible or Unverified, Codex >=0.169.0,
+blocker-free and dedicated-lane capable. Preserve Unverified in the UI, resolve
+model/effort from the current catalog and require exact captured input validation
+before allocation/persistence. The minimum is a new-creation rule, with no upper
+version ceiling; original accepted operations and sessions retain their bindings.
+
+Fresh managed browser create/first input/follow-up/Close must use the intended
+Gul artifact and exact successor runtime tuple. Seeded existing-session checks,
+fixture catalog choices and producer native success do not satisfy that proof.
+Retain all original22 obligations, negative campaigns and completed member states.
+Account/deterministic24h, remaining final-pair campaign, Phase4, Epic acceptance,
+H4 and publication keep their existing owners and authority boundaries.

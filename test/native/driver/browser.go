@@ -24,10 +24,25 @@ import (
 const browserRequestSchema = "gul.native-browser-request/v1"
 const browserFirst = "GUL_UI_FIRST"
 const browserSecond = "GUL_UI_SECOND"
+const freshBrowserCase = "fresh-session"
 
 func browserCandidate(schema string, cases []string, candidate, commit string, images map[string]image) error {
-	if schema != browserRequestSchema || len(cases) != 1 || (cases[0] != "existing-session" && cases[0] != publicationCase) {
+	if schema != browserRequestSchema || len(cases) != 1 || (cases[0] != "existing-session" && cases[0] != publicationCase && cases[0] != freshBrowserCase) {
 		return errors.New("closed existing-Session browser tuple required")
+	}
+	if cases[0] == freshBrowserCase {
+		if candidate != gateway.Codex169Candidate || len(images) != 5 {
+			return errors.New("fresh browser requires exact Codex169 tuple")
+		}
+		if _, err := functionalDevelopmentCandidate("core", candidate, commit, images); err != nil {
+			return err
+		}
+		for _, name := range []string{"gul", "h3", "codex", "companion", "driver"} {
+			if images[name].Path == "" || len(images[name].SHA256) != 64 {
+				return errors.New("fresh browser image inventory differs")
+			}
+		}
+		return nil
 	}
 	return specialistImageTuple(candidate, commit, images)
 }
@@ -170,10 +185,18 @@ func runBrowserMain(body []byte, approval string) {
 	r := &runner{input: input.request, developmentCandidate: input.DevelopmentCandidate, evidence: evidence, lastTurn: map[string]string{},
 		preexistingNative: nativeCandidates(string(nativeProcessTable()), input.Images["codex"].Path, os.Getuid(), nil)}
 	id := ""
+	workspace := ""
+	fresh := input.Cases[0] == freshBrowserCase
 	closed := false
 	defer func() {
 		failure := recover()
 		logical := closed
+		identityKnown := true
+		if fresh && id == "" && r.http != nil {
+			var err error
+			id, err = r.freshBrowserBinding(workspace)
+			identityKnown = err == nil
+		}
 		if !closed && id != "" && r.http != nil {
 			logical = settleBrowserFailure(input.RunRoot, func() {
 				_, e := r.operatorClient().Close(context.Background(), auth(r, &v2.CloseRequest{SessionId: id, ClientRequestId: "browser-failure-cleanup-" + id, Confirmed: true, InterruptConsent: true}, true))
@@ -184,7 +207,7 @@ func runBrowserMain(body []byte, approval string) {
 		}
 		// Preserve the live fixture for exact recovery when public closure is unknown.
 		stopped := false
-		if id == "" || logical {
+		if identityKnown && (id == "" || logical) {
 			stopped = r.stop() == nil
 		}
 		_ = json.NewEncoder(os.Stdout).Encode(map[string]any{"schema": "gul.native-browser-driver-result/v1", "functional_complete": failure == nil,
@@ -200,19 +223,38 @@ func runBrowserMain(body []byte, approval string) {
 	_, err = target.Write(provisioning)
 	must(err)
 	must(target.Close())
+	if fresh {
+		must(prepareBrowserDefaults(input.request))
+	}
 	must(r.start())
 	firstPrompt := browserFirst
 	if input.Cases[0] == publicationCase {
 		firstPrompt = publicationPrimary
 	}
-	created := r.createMode(r.readyWorkspace(), "browser-"+input.Cases[0], firstPrompt, v2.SessionMode_SESSION_MODE_READ_ONLY)
-	id = created.Session.SessionId
-	first := r.lastTurn[id]
-	if first == "" {
-		panic("seeded first Turn identity missing")
+	workspace = r.readyWorkspace()
+	first := ""
+	if fresh {
+		unseeded, err := r.freshBrowserBinding(workspace)
+		must(err)
+		if unseeded != "" {
+			panic("fresh browser fixture already has a Session")
+		}
+		settings, err := gulv2connect.NewSettingsServiceClient(r.http, r.origin).Get(context.Background(), auth(r, &v2.SettingsServiceGetRequest{}, false))
+		must(err)
+		r.record("browser-managed-defaults", settings.Msg)
+		if settings.Msg.GetResolvedDefaults().GetProfile() == "" {
+			panic("managed UI defaults unresolved")
+		}
+	} else {
+		created := r.createMode(workspace, "browser-"+input.Cases[0], firstPrompt, v2.SessionMode_SESSION_MODE_READ_ONLY)
+		id = created.Session.SessionId
+		first = r.lastTurn[id]
+		if first == "" {
+			panic("seeded first Turn identity missing")
+		}
+		r.final(id)
+		r.observeNativeHome()
 	}
-	r.final(id)
-	r.observeNativeHome()
 	var publication *publicationReceipt
 	if input.Cases[0] == publicationCase {
 		r.observeNativeCodeHome(r.input.ObserverCodexHome)
@@ -231,13 +273,23 @@ func runBrowserMain(body []byte, approval string) {
 	cert, err := x509.ParseCertificate(attachment.CertificateDER)
 	must(err)
 	pin := sha256.Sum256(cert.RawSubjectPublicKeyInfo)
-	must(writeM2PrivateReceiptAtomic(filepath.Join(input.Home, "browser-ready.json"), map[string]any{"origin": r.origin, "session_id": id, "first_turn_id": first, "spki_pin": base64.StdEncoding.EncodeToString(pin[:])}))
+	must(writeM2PrivateReceiptAtomic(filepath.Join(input.Home, "browser-ready.json"), map[string]any{"origin": r.origin, "session_id": id, "first_turn_id": first, "fresh_creation": fresh, "spki_pin": base64.StdEncoding.EncodeToString(pin[:])}))
 	deadline := time.Now().Add(600 * time.Second)
 	savedRevision := uint64(0)
 	second := ""
 	for {
 		if time.Now().After(deadline) {
 			panic("bounded browser operation expired")
+		}
+		if fresh && id == "" && browserMarker(input.RunRoot, "observe-created") {
+			id, err = r.freshBrowserBinding(workspace)
+			must(err)
+			if id == "" {
+				panic("UI creation was not observed")
+			}
+			first = r.freshBrowserFirst(id)
+			r.observeNativeHome()
+			must(writeM2PrivateReceiptAtomic(filepath.Join(input.RunRoot, "browser-created-observed.json"), map[string]any{"session_id": id, "first_turn_id": first}))
 		}
 		if publication != nil {
 			if browserMarker(input.RunRoot, "browser-stop") {
@@ -253,7 +305,7 @@ func runBrowserMain(body []byte, approval string) {
 			time.Sleep(100 * time.Millisecond)
 			continue
 		}
-		if browserMarker(input.RunRoot, "observe-draft") && savedRevision == 0 {
+		if id != "" && browserMarker(input.RunRoot, "observe-draft") && savedRevision == 0 {
 			draft, e := r.sessionClient().GetDraft(context.Background(), auth(r, &v2.GetDraftRequest{SessionId: id}, false))
 			must(e)
 			if draft.Msg.Content != browserSecond || draft.Msg.Revision == 0 {
@@ -263,7 +315,7 @@ func runBrowserMain(body []byte, approval string) {
 			r.record("browser-saved-draft", draft.Msg)
 			must(writeM2PrivateReceiptAtomic(filepath.Join(input.RunRoot, "browser-draft-observed.json"), map[string]any{"revision": savedRevision, "content": browserSecond, "session_id": id}))
 		}
-		if browserMarker(input.RunRoot, "observe-final") && second == "" {
+		if id != "" && browserMarker(input.RunRoot, "observe-final") && second == "" {
 			if savedRevision == 0 {
 				panic("saved draft evidence precedes SECOND")
 			}

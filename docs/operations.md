@@ -51,11 +51,81 @@ created by that invocation. An interrupted invocation may retain a partial
 output for inspection; an output without a package manifest is incomplete.
 
 The package contains the release-tagged Gul desktop executable and its bundle
-metadata. Dolgorae remains external. The manifest distinguishes a dirty working
+metadata. Packaging stamps the diagnostic Gul version from the same product
+version used by Info.plist and the package manifest. An unstamped source build
+retains its Go module version or reports unknown. Dolgorae remains external. The manifest distinguishes a dirty working
 candidate from committed source and records file hashes. Building the package
 does not install it, change a running Gul instance or qualify a provider pair.
 Keep the identified package for the owning rehearsal; remove it after its last
 consumer has finished.
+
+Use `make app APP_CHANNEL=candidate` for the isolated Codex169 app.
+Open `Gul Candidate.app` normally. Its
+bundle identifier is `xyz.rootkernel.gul.candidate.quiescence`, its data and log name is
+`Gul-candidate-quiescence`, and its loopback port is 17430. Its private
+Dolgorae HOME is `~/.gul-candidate-q`, outside Gul data and backups.
+The short root keeps the private Unix socket within the macOS path limit.
+An explicit provider HOME must be protected and disjoint from Gul data.
+The candidate opens the setup wizard before an executable has been selected.
+Choose the approved Dolgorae image in the native picker and restart. Gul saves
+the selection and checks the image and public contract. The candidate refuses
+production data and ports, Tailnet
+configuration, and launchd/diagnose delivery. Ordinary `make app`
+keeps published-provider admission and the production identity.
+
+The default `dolgorae-gul-e16-startup-cb10d05f4e1b` selection pins the
+producer's startup-quiescence correction and checks the public v2 descriptor. The
+candidate package also accepts the explicit selector
+`dolgorae-startup-ownership-177a42b3b695` for the corrected startup ownership
+check. The `dolgorae-startup-ancestry-profile-v4-c87bb616bdd4` selector remains
+available for the historical candidate.
+Supply the matching absolute Dolgorae executable, a private data directory,
+a separate short provider HOME and an unused loopback port. Initialize a fresh
+Workspace in that provider HOME before starting Gul. The selector refuses the
+existing candidate roots, which retain the unresolved Run and its membership.
+
+Local setup requires a visible revalidated Workspace and an unchanged, validated
+writable host capture. It does not require a remote connection URL. Tailnet,
+authorization, TLS and background Serve proof remain separate requirements for
+remote access. Saving an unapplied host change still requires restart before
+setup can finish.
+
+For explicitly authorized isolated provider qualification, the release
+executable's `serve` command accepts `--development-provider-candidate` with
+the fixed H3 selector, `dolgorae-codex169-28b7f743`,
+`dolgorae-gul-e16-close-be172e77f689`, or `dolgorae-gul-e16-startup-cb10d05f4e1b`. Supply the matching absolute
+`--dolgorae-executable`, a private `--provider-home`, a private data directory,
+and an isolated port. Leave the Tailnet host empty. Gul checks these settings
+before and after loading saved state and protects
+the actual OS account's production directory even with a substituted HOME.
+Only `dolgorae-codex169-28b7f743` also accepts explicit desktop ownership for authorized
+private qualification. Launch the executable with the same qualification flags
+and omit `serve`; `desktop` is not a subcommand. The fixed-H3 and supplemental
+selectors still reject desktop ownership. Diagnose and launchd reject every
+candidate selector. Supplemental selectors remain unavailable in release builds.
+Attaching a window to an existing headless owner does not add native pickers or
+transfer shutdown authority. A desktop-owned run supplies its own native folder
+and file pickers. Both modes retain the local setup requirements above.
+Historical refusals caused by a missing connection URL remain failed attempts;
+they do not describe the amended local completion rule.
+This opt-in path does not change default published-provider admission or
+authorize production use. The Codex169 checkpoint is
+`28b7f74377c31b0655468e08d238eeffb9d6dfee`, with producer binary SHA-256
+`416e579b5ecbcaf51573a45a87b8a52d854ee1de47990f097356c1a3c3a20f6b`.
+Its producer tests do not qualify Gul or replace formal H3.
+Prepared native inputs do not substitute for a fresh managed UI check.
+
+Keep the qualified Profile server for every Role referenced by the selected
+Policy running through capture import and new Session creation, even when that
+Role is disabled. Provisioning validation observes those servers and cannot
+start or repair them. Starting only the Primary is insufficient: a missing Role
+server can return `COMPATIBILITY_REJECTED` with `profile_observation` and
+`profile_server_unavailable` in the public CLI diagnostic. Inspect that diagnostic
+and the selected Policy's Profile requirements before changing capture bytes or
+requesting a replacement provider. In a private qualification fixture, start only
+the Profiles declared by its approved packet with their confirmed keys. After
+all original Sessions are closed, stop those exact private Profiles and verify
+owned-process absence.
 
 ## Development isolation and logs
 
@@ -137,6 +207,13 @@ Open Files to browse the verified Workspace without editing it. The explorer
 hides `.git` and refuses provider-private contents and unsafe aliases. Preview
 supports source text, Markdown and checked images. A single file-status badge
 summarizes the selected path; Git failure leaves ordinary file browsing available.
+
+Do not create hard links into or out of `.dolgorae`, including an alias placed in
+an otherwise allowed Workspace. FileService rejects resolved provider-private
+paths and unsafe symlinks, but it cannot portably identify every other name for
+an inode reached through a hard link. Keep provider-private files out of shared
+or previewable trees. This is an accepted v0.1 residual boundary; a normal-looking
+path does not prove the contents are public.
 
 ## Interaction and lifecycle candidate
 
@@ -225,9 +302,18 @@ Workspace add, open the child, register. Deeper or multiple-root selections can
 need more steps. Renaming and hiding are local presentation changes. Explicit
 removal never deletes the original directory and refuses live or unresolved work.
 
-Choose a compatible Profile before importing a capture when several Profiles
-are available. The host prerequisite is the producer's admitted modern
-Role/policy/Profile setup and its exact `gul.v2.provisioning-inputs/v1` capture
+Choose a creation-eligible Profile before importing a capture when several
+Profiles are available. New creation requires Codex >=0.169.0, Compatible or
+Unverified status, no Profile blockers and the dedicated lane. Settings and
+New Session display an Unverified runtime explicitly. A newer version is not
+blocked solely because it lacks a per-version registration. Missing, malformed,
+incompatible or unavailable versions remain blocked; an empty eligible catalog
+requires host setup. Use the actual advertised model/effort, not a fixture default.
+Creation refreshes that selected Profile and validates the exact prepared
+capture before allocating a Controller. Existing accepted requests and sessions
+retain their original bindings for lookup, recovery, release and Close.
+
+The host prerequisite is the producer's admitted modern Role/policy/Profile setup and its exact `gul.v2.provisioning-inputs/v1` capture
 for the chosen Workspace, modes, model and effort. The schema below describes
 that input. Gul's native picker imports and validates the prepared file; it
 does not author missing digests, convert legacy JSON Roles, run a provider CLI
@@ -276,6 +362,54 @@ keep the durable refresh fence. Unknown requests from an older Controller show
 that their original authority is unavailable; use the external management
 procedure on this Mac to inspect that authority and request state. Gul preserves
 the records and hides recovery controls that the new Controller cannot use.
+
+### Lost Controller or Gul database
+
+A missing, replaced or unsafe carrier blocks its original Session's provider
+operations. Preserve the Gul database, accepted receipts, unresolved operations
+and provider namespace. A lost database beside retained carrier directories is
+also a blocker: restore the verified Gul data first. Do not delete the carrier
+tree, create another installation or create a replacement Session to hide the
+loss. Gul has no in-product Controller reset.
+
+An authorized operator can prepare and reset a Controller in a local terminal,
+using the exact qualified Dolgorae executable and its existing Operator file.
+The following command shape is checked against the approved successor's Machine
+CLI. It is guidance, not permission to reset a live Run. Resolve the original
+Run, Workspace, account subject, installation and policy before execution;
+never substitute a fresh identity for an unknown one. Select a new leaf inside
+that installation's protected carrier directory; existing output is refused.
+Keep the directory mode 0700 and the resulting file mode 0600.
+
+```sh
+"$DOLGORAE" controller credential create \
+  --kind interactive-client --instance-id "$INSTALLATION_ID" \
+  --subject-id "$SUBJECT_ID" --orchestration-policy "$POLICY" \
+  --output "$NEW_CARRIER"
+"$DOLGORAE" run controller reset "$RUN_ID" \
+  --workspace "$WORKSPACE" --operator-file "$OPERATOR_FILE" \
+  --new-controller-file "$NEW_CARRIER" --confirm "$RUN_ID"
+```
+
+Use the same provider HOME as the original Run. Check the complete public
+response before proceeding. Busy work, pending interactions, unresolved writer
+authority or an unverifiable worker generation can refuse reset; preserve the
+blocker and follow that producer version's recovery procedure. Never print or
+paste carrier contents, supply capability bytes in arguments, initialize a new
+Operator to bypass a lost one, or make the file available through FileService.
+
+After a confirmed external reset, open the original Session in the native Mac
+owner and select that prepared file for verified adoption. Local checks and
+side-effect-free `VerifyController` must succeed before replacement; the
+dependent refresh must complete before the new binding is usable. Headless
+attachment has no native picker. An authorized owner shutdown and reopen in
+desktop mode is needed for this UI procedure. Old uncertain operations retain
+their original Controller and cannot be retargeted by adoption. A failure stays
+blocked; repeated selection never grants permission to repeat reset or resend
+an unknown operation. Fixture dry runs cannot establish a live external reset
+and native adoption result.
+
+### Writer release
 
 Writer release is offered only for the current owned, quiescent modern writer
 with no unresolved operation or cleanup/recovery blocker. Confirmation reserves

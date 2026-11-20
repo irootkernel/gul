@@ -158,6 +158,9 @@ const (
 	// OperationServiceLookupOperationProcedure is the fully-qualified name of the OperationService's
 	// LookupOperation RPC.
 	OperationServiceLookupOperationProcedure = "/dolgorae.public.v2.OperationService/LookupOperation"
+	// OperationServiceReconcileStartOperationProcedure is the fully-qualified name of the
+	// OperationService's ReconcileStartOperation RPC.
+	OperationServiceReconcileStartOperationProcedure = "/dolgorae.public.v2.OperationService/ReconcileStartOperation"
 	// ProvisioningServiceValidateProvisioningProcedure is the fully-qualified name of the
 	// ProvisioningService's ValidateProvisioning RPC.
 	ProvisioningServiceValidateProvisioningProcedure = "/dolgorae.public.v2.ProvisioningService/ValidateProvisioning"
@@ -1536,6 +1539,8 @@ func (UnimplementedOrchestrationServiceHandler) ListOrchestratedSessionResults(c
 // OperationServiceClient is a client for the dolgorae.public.v2.OperationService service.
 type OperationServiceClient interface {
 	LookupOperation(context.Context, *connect.Request[v2.LookupOperationRequest]) (*connect.Response[v2.LookupOperationResponse], error)
+	// Explicitly reconcile one original pre-allocation Start, without redispatch.
+	ReconcileStartOperation(context.Context, *connect.Request[v2.ReconcileStartOperationRequest]) (*connect.Response[v2.LookupOperationResponse], error)
 }
 
 // NewOperationServiceClient constructs a client for the dolgorae.public.v2.OperationService
@@ -1555,12 +1560,19 @@ func NewOperationServiceClient(httpClient connect.HTTPClient, baseURL string, op
 			connect.WithSchema(operationServiceMethods.ByName("LookupOperation")),
 			connect.WithClientOptions(opts...),
 		),
+		reconcileStartOperation: connect.NewClient[v2.ReconcileStartOperationRequest, v2.LookupOperationResponse](
+			httpClient,
+			baseURL+OperationServiceReconcileStartOperationProcedure,
+			connect.WithSchema(operationServiceMethods.ByName("ReconcileStartOperation")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // operationServiceClient implements OperationServiceClient.
 type operationServiceClient struct {
-	lookupOperation *connect.Client[v2.LookupOperationRequest, v2.LookupOperationResponse]
+	lookupOperation         *connect.Client[v2.LookupOperationRequest, v2.LookupOperationResponse]
+	reconcileStartOperation *connect.Client[v2.ReconcileStartOperationRequest, v2.LookupOperationResponse]
 }
 
 // LookupOperation calls dolgorae.public.v2.OperationService.LookupOperation.
@@ -1568,9 +1580,16 @@ func (c *operationServiceClient) LookupOperation(ctx context.Context, req *conne
 	return c.lookupOperation.CallUnary(ctx, req)
 }
 
+// ReconcileStartOperation calls dolgorae.public.v2.OperationService.ReconcileStartOperation.
+func (c *operationServiceClient) ReconcileStartOperation(ctx context.Context, req *connect.Request[v2.ReconcileStartOperationRequest]) (*connect.Response[v2.LookupOperationResponse], error) {
+	return c.reconcileStartOperation.CallUnary(ctx, req)
+}
+
 // OperationServiceHandler is an implementation of the dolgorae.public.v2.OperationService service.
 type OperationServiceHandler interface {
 	LookupOperation(context.Context, *connect.Request[v2.LookupOperationRequest]) (*connect.Response[v2.LookupOperationResponse], error)
+	// Explicitly reconcile one original pre-allocation Start, without redispatch.
+	ReconcileStartOperation(context.Context, *connect.Request[v2.ReconcileStartOperationRequest]) (*connect.Response[v2.LookupOperationResponse], error)
 }
 
 // NewOperationServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -1586,10 +1605,18 @@ func NewOperationServiceHandler(svc OperationServiceHandler, opts ...connect.Han
 		connect.WithSchema(operationServiceMethods.ByName("LookupOperation")),
 		connect.WithHandlerOptions(opts...),
 	)
+	operationServiceReconcileStartOperationHandler := connect.NewUnaryHandler(
+		OperationServiceReconcileStartOperationProcedure,
+		svc.ReconcileStartOperation,
+		connect.WithSchema(operationServiceMethods.ByName("ReconcileStartOperation")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/dolgorae.public.v2.OperationService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case OperationServiceLookupOperationProcedure:
 			operationServiceLookupOperationHandler.ServeHTTP(w, r)
+		case OperationServiceReconcileStartOperationProcedure:
+			operationServiceReconcileStartOperationHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -1601,6 +1628,10 @@ type UnimplementedOperationServiceHandler struct{}
 
 func (UnimplementedOperationServiceHandler) LookupOperation(context.Context, *connect.Request[v2.LookupOperationRequest]) (*connect.Response[v2.LookupOperationResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("dolgorae.public.v2.OperationService.LookupOperation is not implemented"))
+}
+
+func (UnimplementedOperationServiceHandler) ReconcileStartOperation(context.Context, *connect.Request[v2.ReconcileStartOperationRequest]) (*connect.Response[v2.LookupOperationResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("dolgorae.public.v2.OperationService.ReconcileStartOperation is not implemented"))
 }
 
 // ProvisioningServiceClient is a client for the dolgorae.public.v2.ProvisioningService service.

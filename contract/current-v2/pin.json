@@ -1,0 +1,13 @@
+{
+  "base_commit": "28b7f74377c31b0655468e08d238eeffb9d6dfee",
+  "patch_sha256": "9395794e38ea411d790ae97ad02baab3f6534396e6d4ddbccf6ff6837fd2ec8f",
+  "archive_sha256": "657d05ef3833852ce04a71893cf430c2b4985ea223a88d24d7f174c10ea3d120",
+  "binary_sha256": "bd546ce71f080352817edeaae6074676f4be2d9945a63f85e592013f5cb5f0e3",
+  "files": {
+    "dolgorae/public/v2/dolgorae.proto": "0c32da0e934f403ff4913a7969d7168c4fd3c51a714f866d36738d1ad55a19a5",
+    "dolgorae-public-v2.descriptor.pb": "c34b1da680ef7f8edfd8eb744047b0981311a4076b3c05c3d4adb4986565f8f5",
+    "lookup-client.go.txt": "177c0d16b129646340b7846e0bfdcf16bf3382bfa1298d4bcd4f2bf8acff73b7",
+    "lookup-client_test.go.txt": "a47252cd14c35b7205c71661a5d6f317014236857d156e336b26a6ee541ffde3",
+    "dolgorae-gul-consumer-v2.fixtures.json": "ce1e3b5253ea5384f9987030fb29f0522dba62f24a1275ee8a0cfce4230a22d7"
+  }
+}

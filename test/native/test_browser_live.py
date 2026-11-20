@@ -77,6 +77,30 @@ class BrowserTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             live.functional_case({"cases": [live.BROWSER_CASE]})
 
+    def test_fresh_creation_requires_closed_successor_tuple(self):
+        request = {"development_candidate": live.CODEX169_CANDIDATE,
+                   "h3_commit": live.CODEX169_COMMIT, "images": {
+                       name: {"sha256": digest} for name, digest in (
+                           ("h3", live.CODEX169_H3_SHA), ("codex", live.CODEX169_SHA),
+                           ("companion", live.CODEX169_COMPANION_SHA))}}
+        self.assertEqual(live.native_runtime(request, browser=True, selected=live.FRESH_BROWSER_CASE)[1],
+                         live.CODEX169_COMMIT)
+        self.assertEqual(live.native_runtime(request, functional=True, selected="core")[1],
+                         live.CODEX169_COMMIT)
+        for options in ({"browser": True, "selected": live.BROWSER_CASE},
+                        {"browser": True, "selected": live.PUBLICATION_CASE},
+                        {"group": True, "selected": live.GROUP_CASE},
+                        {"functional": True, "selected": "specialist-bootstrap"}):
+            with self.assertRaises(ValueError):
+                live.native_runtime(request, **options)
+        for name in request["images"]:
+            wrong = copy.deepcopy(request)
+            wrong["images"][name]["sha256"] = "0" * 64
+            with self.assertRaises(ValueError):
+                live.native_runtime(wrong, browser=True, selected=live.FRESH_BROWSER_CASE)
+        with self.assertRaises(ValueError):
+            live.native_runtime(self.request(), browser=True, selected=live.FRESH_BROWSER_CASE)
+
     def test_schema_rejection_never_starts_native(self):
         with patch.object(live.subprocess, "run", side_effect=AssertionError("native start")):
             for request in ({}, {"schema": live.SCHEMA}, {"schema": live.FUNCTIONAL_SCHEMA},

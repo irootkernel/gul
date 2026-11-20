@@ -909,6 +909,7 @@ const (
 	CreationRecoveryAction_CREATION_RECOVERY_ACTION_CHECK_STATUS    CreationRecoveryAction = 1
 	CreationRecoveryAction_CREATION_RECOVERY_ACTION_RETRY_SAME_KEY  CreationRecoveryAction = 2
 	CreationRecoveryAction_CREATION_RECOVERY_ACTION_DISCARD_REFUSED CreationRecoveryAction = 3
+	CreationRecoveryAction_CREATION_RECOVERY_ACTION_RECONCILE_START CreationRecoveryAction = 4
 )
 
 // Enum value maps for CreationRecoveryAction.
@@ -918,12 +919,14 @@ var (
 		1: "CREATION_RECOVERY_ACTION_CHECK_STATUS",
 		2: "CREATION_RECOVERY_ACTION_RETRY_SAME_KEY",
 		3: "CREATION_RECOVERY_ACTION_DISCARD_REFUSED",
+		4: "CREATION_RECOVERY_ACTION_RECONCILE_START",
 	}
 	CreationRecoveryAction_value = map[string]int32{
 		"CREATION_RECOVERY_ACTION_UNSPECIFIED":     0,
 		"CREATION_RECOVERY_ACTION_CHECK_STATUS":    1,
 		"CREATION_RECOVERY_ACTION_RETRY_SAME_KEY":  2,
 		"CREATION_RECOVERY_ACTION_DISCARD_REFUSED": 3,
+		"CREATION_RECOVERY_ACTION_RECONCILE_START": 4,
 	}
 )
 
@@ -3744,12 +3747,13 @@ func (x *ProfileModel) GetEfforts() []string {
 }
 
 type CompatibleProfile struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	Name           string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Models         []*ProfileModel        `protobuf:"bytes,2,rep,name=models,proto3" json:"models,omitempty"`
-	RuntimeVersion string                 `protobuf:"bytes,3,opt,name=runtime_version,json=runtimeVersion,proto3" json:"runtime_version,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	Name              string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Models            []*ProfileModel        `protobuf:"bytes,2,rep,name=models,proto3" json:"models,omitempty"`
+	RuntimeVersion    string                 `protobuf:"bytes,3,opt,name=runtime_version,json=runtimeVersion,proto3" json:"runtime_version,omitempty"`
+	RuntimeUnverified bool                   `protobuf:"varint,4,opt,name=runtime_unverified,json=runtimeUnverified,proto3" json:"runtime_unverified,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *CompatibleProfile) Reset() {
@@ -3801,6 +3805,13 @@ func (x *CompatibleProfile) GetRuntimeVersion() string {
 		return x.RuntimeVersion
 	}
 	return ""
+}
+
+func (x *CompatibleProfile) GetRuntimeUnverified() bool {
+	if x != nil {
+		return x.RuntimeUnverified
+	}
+	return false
 }
 
 type ListProfilesRequest struct {
@@ -6678,6 +6689,8 @@ type CreationAttemptSummary struct {
 	InitialInputUnavailable bool                   `protobuf:"varint,17,opt,name=initial_input_unavailable,json=initialInputUnavailable,proto3" json:"initial_input_unavailable,omitempty"`
 	HolderRunId             string                 `protobuf:"bytes,18,opt,name=holder_run_id,json=holderRunId,proto3" json:"holder_run_id,omitempty"`
 	HolderProfile           string                 `protobuf:"bytes,19,opt,name=holder_profile,json=holderProfile,proto3" json:"holder_profile,omitempty"`
+	ReconcileAllowed        bool                   `protobuf:"varint,20,opt,name=reconcile_allowed,json=reconcileAllowed,proto3" json:"reconcile_allowed,omitempty"`
+	ClosedWithoutAcceptance bool                   `protobuf:"varint,21,opt,name=closed_without_acceptance,json=closedWithoutAcceptance,proto3" json:"closed_without_acceptance,omitempty"`
 	unknownFields           protoimpl.UnknownFields
 	sizeCache               protoimpl.SizeCache
 }
@@ -6843,6 +6856,20 @@ func (x *CreationAttemptSummary) GetHolderProfile() string {
 		return x.HolderProfile
 	}
 	return ""
+}
+
+func (x *CreationAttemptSummary) GetReconcileAllowed() bool {
+	if x != nil {
+		return x.ReconcileAllowed
+	}
+	return false
+}
+
+func (x *CreationAttemptSummary) GetClosedWithoutAcceptance() bool {
+	if x != nil {
+		return x.ClosedWithoutAcceptance
+	}
+	return false
 }
 
 type SubmitAttemptSummary struct {
@@ -11255,11 +11282,12 @@ const file_gul_v2_gul_proto_rawDesc = "" +
 	"\bmodel_id\x18\x01 \x01(\tR\amodelId\x12\x1d\n" +
 	"\n" +
 	"is_default\x18\x02 \x01(\bR\tisDefault\x12\x18\n" +
-	"\aefforts\x18\x03 \x03(\tR\aefforts\"~\n" +
+	"\aefforts\x18\x03 \x03(\tR\aefforts\"\xad\x01\n" +
 	"\x11CompatibleProfile\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12,\n" +
 	"\x06models\x18\x02 \x03(\v2\x14.gul.v2.ProfileModelR\x06models\x12'\n" +
-	"\x0fruntime_version\x18\x03 \x01(\tR\x0eruntimeVersion\"/\n" +
+	"\x0fruntime_version\x18\x03 \x01(\tR\x0eruntimeVersion\x12-\n" +
+	"\x12runtime_unverified\x18\x04 \x01(\bR\x11runtimeUnverified\"/\n" +
 	"\x13ListProfilesRequest\x12\x18\n" +
 	"\arefresh\x18\x01 \x01(\bR\arefresh\"c\n" +
 	"\x14ListProfilesResponse\x125\n" +
@@ -11498,7 +11526,7 @@ const file_gul_v2_gul_proto_rawDesc = "" +
 	"\vbyte_length\x18\x03 \x01(\x04R\n" +
 	"byteLength\x12\x16\n" +
 	"\x06sha256\x18\x04 \x01(\tR\x06sha256\x12\x16\n" +
-	"\x06detail\x18\x05 \x01(\tR\x06detail\"\xf5\x05\n" +
+	"\x06detail\x18\x05 \x01(\tR\x06detail\"\xde\x06\n" +
 	"\x16CreationAttemptSummary\x12*\n" +
 	"\x11client_attempt_id\x18\x01 \x01(\tR\x0fclientAttemptId\x12\x1d\n" +
 	"\n" +
@@ -11522,7 +11550,9 @@ const file_gul_v2_gul_proto_rawDesc = "" +
 	"updated_at\x18\x10 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12:\n" +
 	"\x19initial_input_unavailable\x18\x11 \x01(\bR\x17initialInputUnavailable\x12\"\n" +
 	"\rholder_run_id\x18\x12 \x01(\tR\vholderRunId\x12%\n" +
-	"\x0eholder_profile\x18\x13 \x01(\tR\rholderProfile\"\xf7\x05\n" +
+	"\x0eholder_profile\x18\x13 \x01(\tR\rholderProfile\x12+\n" +
+	"\x11reconcile_allowed\x18\x14 \x01(\bR\x10reconcileAllowed\x12:\n" +
+	"\x19closed_without_acceptance\x18\x15 \x01(\bR\x17closedWithoutAcceptance\"\xf7\x05\n" +
 	"\x14SubmitAttemptSummary\x12\x1d\n" +
 	"\n" +
 	"attempt_id\x18\x01 \x01(\tR\tattemptId\x12*\n" +
@@ -11971,12 +12001,13 @@ const file_gul_v2_gul_proto_rawDesc = "" +
 	"\x15ATTEMPT_SUBSTATE_NONE\x10\x01\x12#\n" +
 	"\x1fATTEMPT_SUBSTATE_RETRY_SAME_KEY\x10\x02\x12$\n" +
 	" ATTEMPT_SUBSTATE_RECOVERY_NEEDED\x10\x03\x12+\n" +
-	"'ATTEMPT_SUBSTATE_NOT_ACCEPTED_RETRYABLE\x10\x04*\xc8\x01\n" +
+	"'ATTEMPT_SUBSTATE_NOT_ACCEPTED_RETRYABLE\x10\x04*\xf6\x01\n" +
 	"\x16CreationRecoveryAction\x12(\n" +
 	"$CREATION_RECOVERY_ACTION_UNSPECIFIED\x10\x00\x12)\n" +
 	"%CREATION_RECOVERY_ACTION_CHECK_STATUS\x10\x01\x12+\n" +
 	"'CREATION_RECOVERY_ACTION_RETRY_SAME_KEY\x10\x02\x12,\n" +
-	"(CREATION_RECOVERY_ACTION_DISCARD_REFUSED\x10\x03*\xbc\x01\n" +
+	"(CREATION_RECOVERY_ACTION_DISCARD_REFUSED\x10\x03\x12,\n" +
+	"(CREATION_RECOVERY_ACTION_RECONCILE_START\x10\x04*\xbc\x01\n" +
 	"\x14SubmitRecoveryAction\x12&\n" +
 	"\"SUBMIT_RECOVERY_ACTION_UNSPECIFIED\x10\x00\x12'\n" +
 	"#SUBMIT_RECOVERY_ACTION_CHECK_STATUS\x10\x01\x12'\n" +

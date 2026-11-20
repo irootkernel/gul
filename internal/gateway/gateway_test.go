@@ -57,16 +57,23 @@ func TestPrivateSocketPolicyAndRefusal(t *testing.T) {
 	}
 	listener.(*net.UnixListener).SetUnlinkOnClose(false)
 	defer listener.Close()
+	if err = os.Chmod(socket, 0755); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Lstat(socket)
+	if err != nil || !ownedSocket(info) || privateSocket(info) {
+		t.Fatal("new socket must be owned but unavailable before the producer tightens its mode", err)
+	}
 	if err = os.Chmod(socket, 0600); err != nil {
 		t.Fatal(err)
 	}
-	info, _ := os.Lstat(socket)
-	if !privateSocket(info) {
-		t.Fatal("private socket rejected")
+	info, err = os.Lstat(socket)
+	if err != nil || !privateSocket(info) {
+		t.Fatal("private socket rejected", err)
 	}
 	stat := *info.Sys().(*syscall.Stat_t)
 	stat.Uid++
-	if privateSocket(wrongOwner{info, &stat}) {
+	if ownedSocket(wrongOwner{info, &stat}) {
 		t.Fatal("wrong owner admitted")
 	}
 	g := New(Config{})

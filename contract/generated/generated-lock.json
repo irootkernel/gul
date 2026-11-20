@@ -20,11 +20,11 @@
     },
     {
       "path": "go/clientv2/contract.go",
-      "sha256": "48cab4046546c156fb85423786941f71f280a83ba8cb5a392a493557c6cfdf1f"
+      "sha256": "4fe75b075254ef95bb4eeff3c0daf3a9341dedf4cc02928c1ca113772a814101"
     },
     {
       "path": "go/clientv2/contract_test.go",
-      "sha256": "b1924add7ff8c8a0684d9e492cee77414b1a899353fa45fc52f1167963794206"
+      "sha256": "73b47cffd7e4f0da41b606fb5e0e8d3a32aeb00a50c55f34ce559f1a86cb4b25"
     },
     {
       "path": "go/clientv2/known_error_codes.go",
@@ -32,7 +32,7 @@
     },
     {
       "path": "go/clientv2/mutation_policy.go",
-      "sha256": "1a0df014f863ee7cdadd4101c2cce2d001992a8265de664a8f852eb7361c3b4d"
+      "sha256": "b33172d963e58254c1218161819aa41f1f3f40a106919a856cdfad81fc0a07c0"
     },
     {
       "path": "go/dolgorae/public/v1/dolgorae.pb.go",
@@ -44,15 +44,15 @@
     },
     {
       "path": "go/dolgorae/public/v2/dolgorae.pb.go",
-      "sha256": "55c03910af3592d774e6306cfe17d56f21df743a9c1d61b1370cd4576baad44f"
+      "sha256": "0f21016449f5d85ec29e46da18155e491d8b2a889b4cd03c14f16b58c7133de9"
     },
     {
       "path": "go/dolgorae/public/v2/dolgorae_grpc.pb.go",
-      "sha256": "19217f4b590dba79cfcdd4e4bf3f5d6fab6e4fb360365b16c274960106eb7927"
+      "sha256": "e89f4cfd05393a618c9018bdd6c8e1a53b3a5da3e70e1cc4f512b52f767dd4e3"
     },
     {
       "path": "go/dolgorae/public/v2/dolgoraev2connect/dolgorae.connect.go",
-      "sha256": "10c96171bff949ab9148fe59da51587b70f929234b936367222904292d42761a"
+      "sha256": "1152cb08b9304290fef1ba88283b5206c086e361e00722ab49426a35f83e46b1"
     },
     {
       "path": "go/fake/server.go",
@@ -104,7 +104,7 @@
     },
     {
       "path": "ts/dolgorae/public/v2/dolgorae_pb.ts",
-      "sha256": "6e6e265fc21b7f30c290761742f815b8c144882aa150f63c97cd4982ab8d2d0b"
+      "sha256": "29014356fbacb376570155ac11bb7ed050bb5a97ad27313454a8d059d016ddcc"
     }
   ]
 }

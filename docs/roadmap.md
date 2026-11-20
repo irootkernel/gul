@@ -3,19 +3,53 @@
 | Field | Value |
 | --- | --- |
 | Role | Sole authority for task identity, order, status, dependencies, and phase |
-| Revision | 2026-11-16 E16-T15 member completion |
-| Active Task | E16-T16 |
-| Next | Build and qualify the intended final Gul artifact/pair and prepare the Phase 4 evidence package |
+| Revision | 2026-11-20 E16-T16 member completion |
+| Active Task | None |
+| Next | E16 whole-product audit and final acceptance |
 | Required provider | Dolgorae v0.1.4 public v2 and agreed consumer v2; isolated joint RCs before either release |
 
 E14 is Completed. The published v0.1.3 artifact and immutable release source
 have been qualified by E2-T0, including the release contract and admission matrix.
 
+
+## E16-T16 usable-product completion amendment, approved 2026-11-17
+
+Master approved completing local use on the existing Mac with the existing
+Codex login. The remaining deterministic 24-hour/OS-sleep checkpoint is replaced
+by injected-time boundary tests and a 30-minute actual-runtime, three-client
+functional campaign with transport disconnection, owned gateway termination,
+and restart/recovery. Record real elapsed time separately from logical time;
+claim neither actual 24-hour operation nor OS sleep/wake. Performance benchmarks,
+physical-device checks and Tailscale Serve changes remain outside this checkpoint.
+
+The retained release-tagged candidate app must start without qualification CLI
+flags, use the approved 28b7f743/Codex0.169 pair, and complete local setup and
+actual-account create/work/approval/result/follow-up/Close. Its app identity,
+data and port remain separate from production. Published-provider admission is
+unchanged. Local readiness must not require a Tailnet address; remote readiness
+retains its existing authorization, TLS and Serve checks. Existing validated
+host captures remain the provisioning authority. Actual-account work is bounded
+to two owned test Sessions, six user Turns and 45 minutes; authentication files
+are used normally by Codex, never read or copied by the agent.
+
+At approval, all other original E16 criteria remained due. Preserve historical
+failures and completed members. The canonical roadmap tracks the Task and Epic
+lifecycle. Broker sends, push, release and production cutover require separate
+authorization.
+
+E16-T16 also tracks the optional Start reconciliation RPC, resolution of the
+existing real-account attempts in their original namespaces, and qualification
+of the candidate pair. The isolated candidate app selects the startup ownership
+correction by executable hash and uses the Start reconciliation contract in
+[current-v2](../contract/current-v2/pin.json). The current generated
+contract lock SHA-256 is
+`8ce492948a40bfd67f1ebcaf3a34b9e8ad768fff823d8650084c53cbdb4c5ae6`.
+
 ## 1. Status and execution rules
 
 Allowed executable states are `Planned`, `In Progress`, `In Review`, `Completed`,
 `Blocked`, and `Deferred`. `Retired` preserves a historical non-executable ID.
-At most one Task is In Progress or In Review globally. E15 and its retained T1..T4 and T21 are Completed after whole-Epic validation and Master's final acceptance. E16-T1..T15 are Completed under delegated member acceptance; E16-T16 is In Progress, and E16 remains In Progress. T5's packaging and bounded migration/recovery evidence retain their original failure and applicability limits. Original E15-T5..T20 are Retired.
+At most one Task is In Progress or In Review globally. E15 and its retained T1..T4 and T21 are Completed after whole-Epic validation and Master's final acceptance. E16-T1..T16 are Completed under delegated member acceptance. E16 remains In Progress through the whole-product audit and final acceptance. T5's packaging and bounded migration/recovery evidence retain their original failure and applicability limits. Original E15-T5..T20 are Retired.
 E2-T0/T1/T2/T3 are Completed at their accepted completion checkpoints.
 E14-T1 and E14 are Completed for the assembled fake-provider scope.
 A Task completes only after its scoped outputs, verification, documentation,
@@ -552,8 +586,8 @@ actual Serve changes and device use still require operation-time approval.
 Master's 2026-11-11 [current development directive](required-specs.md#current-development-directive-amended-2026-11-11)
 replaces the current physical-device checkpoint with local browser functional
 verification and suspends performance measurements and performance exit gates.
-Dossier Section 0.3 owns the Epic Squad brief. E16-T1..T15 are Completed;
-E16-T16 is In Progress. T4's corrected-H3
+Dossier Section 0.3 owns the Epic Squad brief. E16-T1..T16 are Completed.
+The whole-product audit and final acceptance remain due. T4's corrected-H3
 functional evidence, independent member assessments and verified local document
 corrections support delegated acceptance. Original failed campaigns remain failed.
 Master's same-day direction to continue Gul-owned work permits independent
@@ -579,7 +613,7 @@ negative aggregate. This sequencing exception supplied no completion by itself.
 | E16-T13 | Post-release | Completed | E16-T12 | Prepare v2 consolidated documents/test facade with retained history/feedback; preserve current lifecycle authorities and Procedures through audit/closeout (M7.4) |
 | E16-T14 | Post-release | Completed | E16-T13 | Inherit E9-T1 on agreed v2/implemented provider Tasks: actual-Gul loss/deadline/lookup/recovery, newer-draft/shared-attachment preservation across restart, stream priority/fairness/history/results, build changes and candidate provenance (M7.5 integration) |
 | E16-T15 | Post-release | Completed | E16-T14 | Inherit E9-T2 on v2: credential/path/secret/diagnostic/multi-client checks; safe activity, protected answers, Push/storage/carrier canaries and exact candidate admission (M7.5 security) |
-| E16-T16 | Post-release | In Progress | E16-T15 | S1..S10/devices/Wails/headless; actual-runtime deterministic 24-hour three-client fault/soak, final-pair v12/v13 recovery rehearsal, foreground/local-query measurements and separately authorized bounded real-account create/work/approval/result/follow-up/close; build intended Gul v0.1.0 first, retain tested bytes and publish the Phase 4 evidence package; completes without TASK-088/089 or Gates C/D (M7.5) |
+| E16-T16 | Post-release | Completed | E16-T15 | Final amended S1..S10 and macOS Wails/headless qualification, injected-time regression, 30-minute actual-runtime three-client fault campaign, final-pair v12/v13 restore, bounded real-account work and Close, and [Phase 4 member evidence](../evidence/aquarium/E16-T16/external-handoff/8904e66c1fb8178022d9970b0527b0e31f39b4eddffc2f829946cba0e50bcf2f/manifest.json) (M7.5). The approved amendment defines the exercised scope. |
 
 ## 5. Task acceptance details
 

@@ -23,7 +23,8 @@ let configured = !firstRun;
 let authenticated = !firstRun;
 let created: ReturnType<typeof create<typeof SessionSummarySchema>> | undefined;
 const listeners = new Set<(value: boolean) => void>();
-const control = {settings: fixture.state, passwordSet: 0, login: 0, logout: 0, failNextLogout: false, create: 0, recover: 0, recoveredKey: "", unknownCreation: false, intent: undefined as unknown};
+const profileCase = new URLSearchParams(location.search).get("profiles");
+const control = {settings: fixture.state, passwordSet: 0, login: 0, logout: 0, failNextLogout: false, create: 0, recover: 0, recoveredKey: "", unknownCreation: Boolean(profileCase), intent: undefined as unknown, profilesPending: profileCase === "pending", profilesFail: profileCase === "error", profilesCalls: 0, releaseProfiles: () => {}};
 Object.assign(window, {fixtureSetup: control});
 const session = () => create(BrowserSessionSchema, {accountConfigured: configured, authenticated, csrfToken: authenticated ? "c".repeat(43) : "", ...(authenticated ? {expiresAt: {seconds: BigInt(Math.floor(Date.now() / 1000) + 3600)}} : {})});
 const auth: AuthClient = {
@@ -43,6 +44,15 @@ const auth: AuthClient = {
 const transport = {unary: async () => {throw new ConnectError("unexpected fixture RPC",Code.Unimplemented);},stream: async () => {throw new ConnectError("unexpected fixture stream",Code.Unimplemented);}} as Transport;
 const clients = createReadClients(transport);
 clients.settings=fixture.settings;clients.workspaces=fixture.workspaces;
+const listProfiles = clients.settings.listProfiles;
+clients.settings.listProfiles = async (request, options) => {
+  control.profilesCalls++;
+  if (control.profilesPending) await new Promise<void>(resolve => {control.releaseProfiles = () => {control.profilesPending=false;resolve();};});
+  if (control.profilesFail) throw new ConnectError("fixture profile read failed", Code.Unavailable);
+  const result = await listProfiles(request, options);
+  if (profileCase) {result.profiles[0]!.runtimeVersion="0.169.0";result.profiles[0]!.runtimeUnverified=true;}
+  return result;
+};
 const retainedCreation = create(CreationAttemptSummarySchema, {clientAttemptId: "retained-original-key", workspaceId: "workspace-native", name: "복구할 기존 요청", mode: SessionMode.CAN_EDIT, status: AttemptStatus.UNKNOWN, substate: AttemptSubstate.NONE});
 clients.sessions.recoverCreation = async req => {control.recover++;control.recoveredKey=req.clientAttemptId ?? "";return create(RecoverCreationResponseSchema, {creation: retainedCreation});};
 clients.sessions.listSessions=async()=>create(ListSessionsResponseSchema,{openCreations: control.unknownCreation ? [retainedCreation] : [], sessions:created?[created]:[],workspaces:fixture.state.workspaces.filter(w=>!w.hidden).map(w=>({workspaceId:w.workspaceId,displayName:w.displayName}))});

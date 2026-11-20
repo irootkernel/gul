@@ -15,6 +15,7 @@ import (
 	appconfig "github.com/rootkernel/gul/internal/config"
 	"github.com/rootkernel/gul/internal/deployment"
 	"github.com/rootkernel/gul/internal/desktop"
+	"github.com/rootkernel/gul/internal/gateway"
 	"github.com/rootkernel/gul/internal/host"
 )
 
@@ -44,15 +45,24 @@ func runCommand(ctx context.Context, args []string, openDesktop func(host.Attach
 	if e != nil {
 		return errors.New("Gul home directory unavailable")
 	}
-	root, defaultPort, logDirectory := commandDefaults(home, releaseBuild)
+	if packageChannel != "production" && packageChannel != "candidate" {
+		return errors.New("unknown Gul package channel")
+	}
+	root, defaultPort, logDirectory := packageDefaults(home)
+	protectedDefault := root
+	candidateDefault := ""
+	if packageChannel == "candidate" {
+		protectedDefault = filepath.Join(home, "Library", "Application Support", "Gul")
+		candidateDefault = gateway.StartupQuiescenceCandidate
+	}
 	flags := flag.NewFlagSet("gul", flag.ContinueOnError)
 	flags.SetOutput(os.Stderr)
 	data := flags.String("data-directory", root, "absolute protected Gul data directory")
 	port := flags.Int("port", defaultPort, "fixed loopback HTTPS port")
 	tailnet := flags.String("tailnet-host", "", "expected tailnet DNS name and HTTPS port")
 	executable := flags.String("dolgorae-executable", "", "qualified Dolgorae executable (defaults to PATH)")
-	candidate := flags.String("development-provider-candidate", "", "explicit fixed development-only provider candidate")
-	providerHome := flags.String("provider-home", "", "isolated provider HOME for the development candidate")
+	candidate := flags.String("development-provider-candidate", candidateDefault, "explicit fixed isolated provider qualification candidate")
+	providerHome := flags.String("provider-home", "", "isolated provider HOME for candidate qualification")
 	var roots, policies repeatedStrings
 	flags.Var(&roots, "workspace-root", "approved absolute Workspace root; may repeat")
 	flags.Var(&policies, "policy", "approved launch policy; may repeat")
@@ -65,8 +75,14 @@ func runCommand(ctx context.Context, args []string, openDesktop func(host.Attach
 	if !filepath.IsAbs(*data) || filepath.Clean(*data) != *data {
 		return errors.New("Gul data directory must be absolute and clean")
 	}
-	// Validate the explicit command boundary before reading any saved private state.
-	if e := guardCandidateCommand(mode, releaseBuild, *candidate, *providerHome, *executable, *data, root, *tailnet); e != nil {
+	if packageChannel == "candidate" && *providerHome == "" {
+		*providerHome = candidateProviderHome(home)
+	}
+	// Validate package identity and the command boundary before reading saved state.
+	if e := guardDeliveryCommand(home, mode, *candidate, *providerHome, *executable, *data, protectedDefault, *tailnet); e != nil {
+		return e
+	}
+	if e := guardCandidateIsolation(*candidate, home, *data, protectedDefault, *port); e != nil {
 		return e
 	}
 	if e := guardDevelopment(home, *data, *port, releaseBuild); e != nil {
@@ -96,12 +112,15 @@ func runCommand(ctx context.Context, args []string, openDesktop func(host.Attach
 	}
 	effective := appconfig.Effective(saved, initial, explicit)
 	// An explicitly isolated candidate never inherits a production executable.
-	if *candidate != "" && !explicit["dolgorae-executable"] {
+	if *candidate != "" && packageChannel != "candidate" && !explicit["dolgorae-executable"] {
 		effective.DolgoraeExecutable = ""
 	}
 	*port, *tailnet, *executable = effective.Port, effective.TailnetHost, effective.DolgoraeExecutable
 	roots, policies = repeatedStrings(effective.WorkspaceRoots), repeatedStrings(effective.Policies)
-	if e := guardCandidateCommand(mode, releaseBuild, *candidate, *providerHome, *executable, *data, root, *tailnet); e != nil {
+	if e := guardDeliveryCommand(home, mode, *candidate, *providerHome, *executable, *data, protectedDefault, *tailnet); e != nil {
+		return e
+	}
+	if e := guardCandidateIsolation(*candidate, home, *data, protectedDefault, *port); e != nil {
 		return e
 	}
 	if e := guardDevelopment(home, *data, *port, releaseBuild); e != nil {
@@ -141,6 +160,14 @@ func runCommand(ctx context.Context, args []string, openDesktop func(host.Attach
 		}
 		fmt.Fprintln(os.Stdout, "Gul local HTTPS owner verified; remote access not selected")
 		return nil
+	}
+	if packageChannel == "candidate" {
+		if err := os.MkdirAll(*providerHome, 0700); err != nil {
+			return err
+		}
+		if err := gateway.ValidateDevelopmentCandidate(*candidate, *providerHome); err != nil {
+			return err
+		}
 	}
 	hostConfig := host.Config{SettingsInitial: &saved, SettingsEffective: effective, FlagOverrides: explicit, DataDirectory: *data, Port: *port, TailnetHost: *tailnet, DolgoraeExecutable: *executable, DevelopmentCandidate: *candidate, ProviderHome: *providerHome, WorkspaceRoots: roots, Policies: policies, ServeInspector: host.TailscaleInspector{HostPort: *tailnet}, LogDirectory: logDirectory}
 	if mode == "desktop" {

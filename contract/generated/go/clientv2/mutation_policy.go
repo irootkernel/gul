@@ -1,5 +1,7 @@
-// Code generated from the pinned H1 mutation policy. DO NOT EDIT.
+// Code generated from the public-v2 pins. DO NOT EDIT.
 package client
+
+const StartReconciliationDescriptorSHA256 = "c34b1da680ef7f8edfd8eb744047b0981311a4076b3c05c3d4adb4986565f8f5"
 
 // AllowsKeyedRetry requires a keyed mutation with its original-operation lookup.
 func AllowsKeyedRetry(method string) bool {

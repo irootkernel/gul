@@ -45,7 +45,7 @@ func TestEngineProvisioningCannotReplaceCapturedSelectionOrInstructions(t *testi
 			p.validateProvFn = func(_ context.Context, request *pb.ValidateProvisioningRequest) (*pb.ValidateProvisioningResponse, error) {
 				captured := proto.Clone(request.Input).(*pb.ProvisioningInput)
 				mutate(captured)
-				return &pb.ValidateProvisioningResponse{Captured: captured}, nil
+				return &pb.ValidateProvisioningResponse{Context: &pb.ResponseContext{ServerInstanceId: "inst-1"}, Captured: captured}, nil
 			}
 			_, err := e.CreateSession(t.Context(), "sub-1", engine.CreateSessionInput{WorkspaceID: "ws-local-1", Mode: "can_edit", ClientAttemptID: "changed-" + name})
 			if !errors.Is(err, engine.ErrSetupRequired) || len(p.startRequests) != 0 {

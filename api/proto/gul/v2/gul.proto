@@ -204,6 +204,7 @@ message ProfileModel {
 }
 message CompatibleProfile {
   string name = 1; repeated ProfileModel models = 2; string runtime_version = 3;
+  bool runtime_unverified = 4;
 }
 message ListProfilesRequest { bool refresh = 1; }
 message ListProfilesResponse { repeated CompatibleProfile profiles = 1; bool stale = 2; }
@@ -496,6 +497,7 @@ enum CreationRecoveryAction {
   CREATION_RECOVERY_ACTION_CHECK_STATUS = 1;
   CREATION_RECOVERY_ACTION_RETRY_SAME_KEY = 2;
   CREATION_RECOVERY_ACTION_DISCARD_REFUSED = 3;
+  CREATION_RECOVERY_ACTION_RECONCILE_START = 4;
 }
 enum SubmitRecoveryAction {
   SUBMIT_RECOVERY_ACTION_UNSPECIFIED = 0;
@@ -530,6 +532,8 @@ message CreationAttemptSummary {
   bool initial_input_unavailable = 17;
   string holder_run_id = 18;
   string holder_profile = 19;
+  bool reconcile_allowed = 20;
+  bool closed_without_acceptance = 21;
 }
 message SubmitAttemptSummary {
   string attempt_id = 1;

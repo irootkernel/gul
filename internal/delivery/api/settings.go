@@ -226,7 +226,7 @@ func (h *SettingsHandler) ListProfiles(ctx context.Context, r *connect.Request[p
 	}
 	out := &pb.ListProfilesResponse{Stale: stale}
 	for _, p := range ps {
-		v := &pb.CompatibleProfile{Name: p.Name, RuntimeVersion: p.Version}
+		v := &pb.CompatibleProfile{Name: p.Name, RuntimeVersion: p.Version, RuntimeUnverified: p.Unverified}
 		for _, m := range p.Models {
 			v.Models = append(v.Models, &pb.ProfileModel{ModelId: m.ID, IsDefault: m.Default, Efforts: m.Efforts})
 		}
@@ -298,7 +298,7 @@ func (h *SettingsHandler) CompleteSetup(ctx context.Context, r *connect.Request[
 	if saved.Revision != r.Msg.ExpectedRevision {
 		return nil, settingsError(config.ErrConflict)
 	}
-	if h.Service.ActiveHostFor(saved).TailnetHost == "" || restartRequired(saved, h.Service.ActiveHostFor(saved), h.Service.Explicit) || h.Workspaces == nil {
+	if restartRequired(saved, h.Service.ActiveHostFor(saved), h.Service.Explicit) || h.Workspaces == nil {
 		return nil, settingsError(settings.ErrSetupRequired)
 	}
 	entries, err := h.Workspaces.List(ctx, subject)

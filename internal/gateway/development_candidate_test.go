@@ -13,7 +13,7 @@ import (
 func TestDevelopmentCandidateRefusesBeforeFilesystemEffects(t *testing.T) {
 	root := t.TempDir()
 	home := filepath.Join(root, "not-created")
-	for _, selection := range []string{"arbitrary-image", FixedH3Candidate, CurrentQualificationCandidate, NativeSpecialistCandidate} {
+	for _, selection := range []string{"arbitrary-image", FixedH3Candidate, CurrentQualificationCandidate, NativeSpecialistCandidate, Codex169Candidate} {
 		g := New(Config{Executable: "/does/not/exist", Home: home, DevelopmentCandidate: selection})
 		g.lifetime = t.Context()
 		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
@@ -40,19 +40,24 @@ func TestDevelopmentCandidateIsClosedAndDoesNotReplacePublishedPin(t *testing.T)
 		FixedH3Candidate:              FixedH3SHA256,
 		CurrentQualificationCandidate: CurrentQualificationSHA256,
 		NativeSpecialistCandidate:     NativeSpecialistSHA256,
+		Codex169Candidate:             Codex169SHA256,
+		StartupAncestryCandidate:      StartupAncestrySHA256,
+		StartupOwnershipCandidate:     StartupOwnershipSHA256,
+		FinalCodex169Candidate:        FinalCodex169SHA256,
+		StartupQuiescenceCandidate:    StartupQuiescenceSHA256,
 	} {
 		g := New(Config{Executable: "/absolute/image", Home: home, DevelopmentCandidate: selection})
 		digest, err := g.executableDigest(home)
-		if developmentCandidates {
+		if developmentCandidates || selection == FixedH3Candidate || selection == Codex169Candidate || selection == StartupAncestryCandidate || selection == StartupOwnershipCandidate || selection == FinalCodex169Candidate || selection == StartupQuiescenceCandidate {
 			if err != nil || digest != expected {
 				t.Fatalf("explicit candidate %q: %q %v", selection, digest, err)
 			}
 		} else if !errors.Is(err, ErrIdentity) {
-			t.Fatal("release build accepted a development candidate")
+			t.Fatal("release build accepted a supplemental candidate")
 		}
 	}
 	published, err := New(Config{}).executableDigest("")
-	if err != nil || published != releasedExecutableDigest() || published == FixedH3SHA256 || published == CurrentQualificationSHA256 || published == NativeSpecialistSHA256 || FixedH3SHA256 == CurrentQualificationSHA256 {
+	if err != nil || published != releasedExecutableDigest() || published == FixedH3SHA256 || published == CurrentQualificationSHA256 || published == NativeSpecialistSHA256 || published == Codex169SHA256 || FixedH3SHA256 == CurrentQualificationSHA256 {
 		t.Fatal("default released-provider identity changed")
 	}
 	for _, invalid := range []Config{
@@ -73,7 +78,7 @@ func TestDevelopmentCandidateIsClosedAndDoesNotReplacePublishedPin(t *testing.T)
 }
 
 func TestDevelopmentCandidateWrongImagePrecedesAllStartupEffects(t *testing.T) {
-	for _, selection := range []string{FixedH3Candidate, CurrentQualificationCandidate, NativeSpecialistCandidate} {
+	for _, selection := range []string{FixedH3Candidate, CurrentQualificationCandidate, NativeSpecialistCandidate, Codex169Candidate, StartupAncestryCandidate, StartupOwnershipCandidate, FinalCodex169Candidate, StartupQuiescenceCandidate} {
 		t.Run(selection, func(t *testing.T) {
 			root, err := filepath.EvalSymlinks(t.TempDir())
 			if err != nil {

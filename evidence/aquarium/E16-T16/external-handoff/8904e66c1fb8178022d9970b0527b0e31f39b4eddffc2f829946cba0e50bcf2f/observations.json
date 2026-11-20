@@ -1,0 +1,417 @@
+{
+  "schema": "gul.phase4-native-observations/v1",
+  "identity_policy": "Stable per-kind aliases identify equal native entities within these projections. Raw runtime identifiers and command contents remain private.",
+  "bounded_account": {
+    "campaign_result_sha256": "39358a92b167f79c985b5bc3d84551b163ebcf32fc3407f9b97fdb5b001fcb9f",
+    "observations": [
+      {
+        "scenario": "writable",
+        "gul_session": "session-c5d2bb0d9550a1989408",
+        "provider_run": "run-8d3484ac1788704aafa6",
+        "start_lookup": {
+          "uses_original_key": true,
+          "initial_acceptance_deadline_observed": true,
+          "opaque_key": "retained only in original attempt"
+        },
+        "provider_observations": [
+          {
+            "observation": "writable-first-turn-status",
+            "provider_state": "waiting_interaction",
+            "state_variant": "dedicated_writer_active",
+            "pending_interactions": 1,
+            "writer_state": "active",
+            "active_turn": "turn-021df1ea56c09fc9973c",
+            "receipt_sha256": "8e2bda4652ca137f27f374d1399d3f1fbc99d479695142933511ff0aa61a23d0"
+          },
+          {
+            "observation": "writable-blocked-turn-settled",
+            "provider_state": "idle",
+            "state_variant": "dedicated_writer_active",
+            "pending_interactions": 0,
+            "writer_state": "active",
+            "active_turn": null,
+            "receipt_sha256": "037af4046fa7ccc0f6042cc1eb06d022195b6e6aa1bca830fbc94635b4de64b7"
+          },
+          {
+            "observation": "writable-close-first-observation",
+            "provider_state": "idle",
+            "state_variant": "dedicated_releasing",
+            "pending_interactions": 0,
+            "writer_state": "releasing",
+            "active_turn": null,
+            "receipt_sha256": "ba396e386397478bfb7397d85c691718bebf736fd96a327ebd69f64b48a548d7",
+            "close_operation": "close-566ea8d913c22e40c163",
+            "raw_close_progress": "settling"
+          }
+        ],
+        "final_readback": {
+          "gul_state": "CLOSED",
+          "provider_state": "CLOSED",
+          "writer": "none",
+          "result_sha256": "e33d7c443f64770e566b991138faf5bb31f9454fd32b7b9421c6b8a13faf7c62"
+        },
+        "action_results": {
+          "interrupted_original_turn": "turn-021df1ea56c09fc9973c",
+          "approved_turn": "turn-4e0a74aa548cf3d523c1",
+          "approval_interaction": "interaction-4df11c912a52cf76dda0",
+          "approval_observation": {
+            "kind": "INTERACTION_KIND_COMMAND_EXECUTION_APPROVAL",
+            "status": "INTERACTION_STATUS_PENDING",
+            "receipt_sha256": "0241d817fa3cefc99b776c98f01cae179b16c65b9818b1454456d792eb68d292"
+          },
+          "approved_command_event_count": 1,
+          "file_result": {
+            "line_count": 1,
+            "matches_expected_content": true,
+            "receipt_sha256": "0075e0b31e5f4bb56b05bcc52651575918e16a9e51f7c4da6851bbe5c35398fe"
+          },
+          "follow_up_turn": "turn-83c1492c3f2e47ad1ff4"
+        },
+        "original_close": "close-566ea8d913c22e40c163"
+      },
+      {
+        "scenario": "read-only",
+        "gul_session": "session-f952fe654d5bbc155110",
+        "provider_run": "run-ab72fbaa3d1e1ee8257f",
+        "start_lookup": {
+          "uses_original_key": true,
+          "initial_acceptance_deadline_observed": true,
+          "opaque_key": "retained only in original attempt"
+        },
+        "provider_observations": [
+          {
+            "observation": "readonly-start-observed",
+            "provider_state": "idle",
+            "state_variant": "dedicated_unstarted",
+            "pending_interactions": 0,
+            "writer_state": "none",
+            "active_turn": null,
+            "receipt_sha256": "5ed9e424f4ea004fdf4d7a97ed2b2ea255fca3a3be143229a909c12b6166da50"
+          },
+          {
+            "observation": "readonly-turn-current",
+            "provider_state": "idle",
+            "state_variant": "dedicated_reader",
+            "pending_interactions": 0,
+            "writer_state": "none",
+            "active_turn": null,
+            "receipt_sha256": "b5a372945f9abffdb6927bdc590bc0e1a421ded6299db3f2cf7fa584624b95a0"
+          },
+          {
+            "observation": "readonly-close-observation",
+            "provider_state": "closed",
+            "state_variant": "dedicated_reader",
+            "pending_interactions": 0,
+            "writer_state": "none",
+            "active_turn": null,
+            "receipt_sha256": "5af73f01005b362387a74e8aa391e5fce7507951a986657e3db0cc9f551dcddd",
+            "close_operation": "close-d68944b2c05b085af48e",
+            "raw_close_progress": "aborted"
+          }
+        ],
+        "final_readback": {
+          "gul_state": "CLOSED",
+          "provider_state": "CLOSED",
+          "writer": "none",
+          "result_sha256": "e33d7c443f64770e566b991138faf5bb31f9454fd32b7b9421c6b8a13faf7c62"
+        },
+        "action_results": {
+          "turn": "turn-45cab36d80b33c2ac4b7",
+          "effective_access": "read",
+          "reported_refusal": true,
+          "effect_target_absent": true,
+          "command_receipt_observed": false
+        },
+        "original_close": "close-d68944b2c05b085af48e"
+      }
+    ],
+    "native_controls": {
+      "separate_test_workspaces": true,
+      "existing_login_used_through_app_server": true,
+      "max_sessions": 2,
+      "max_user_turns": 6,
+      "max_seconds": 2700,
+      "owned_targets": "one synthetic one-line writable result, one read-only negative target"
+    }
+  },
+  "native_restore": {
+    "scope": "Gul-only restoration of synthetic versioned state and unchanged live carriers",
+    "observations": [
+      {
+        "source_schema": 12,
+        "result_schema": 20,
+        "approval_packet_sha256": "f990aed6b63fb67d05e2f6f25cfbb319be7c5bf1e0c3bd4874f13fd3aac8a283",
+        "preflight_target_manifest_sha256": "ad21ffdcd0272db0488837ef1ebddfb8c8961fdb3e719e074253273a144782f8",
+        "supervisor_terminal_receipt_sha256": "f779e5b4aa58b6aa3789662de05ebb7d7b73348a72c61d1c39a3fc700027ec67",
+        "scoped_driver_proof_sha256": "ed0c73151a26300638011d757cc8465877d5ae80e3a0885c74950a0bfef635c6",
+        "original_gul_session": "session-d5d6e21f26f669c53a83",
+        "original_run": "run-f72128a8742d9c995f40",
+        "created_turns": [
+          "turn-3f8518da7b75738b0dcc",
+          "turn-6a5dd6eccfd76d0828be"
+        ],
+        "original_close_observed": true,
+        "assertions": {
+          "legacy_rows_and_digests_preserved": true,
+          "original_binding_preserved": true,
+          "live_carriers_unchanged": true,
+          "public_draft_preserved": true,
+          "original_close_observed": true,
+          "stopped_backup_and_restore_full_logical_match": true,
+          "source_data_unchanged": true
+        },
+        "native_pass": true,
+        "driver_exit": 0,
+        "scripted_responses": 2,
+        "owned_remaining_processes": [],
+        "provider_namespace_restored": false,
+        "full_task_pass": false,
+        "same_session_action_receipts": {
+          "public_observation_stream_sha256": "08590286b6393064866042adad1638ad1ac442d3eaa541e21ce003f6a0a6b6b2",
+          "steps": [
+            {
+              "action": "create-release-recovery",
+              "public_receipt_sha256": "bdd92cf00f1e27f0ea1d44f83e338020e64e7cff3bc684963e29618451973408",
+              "public_state": "SESSION_STATE_IDLE",
+              "creation_attempt": "attempt-ed39f6a3f0b48145e320",
+              "first_turn": "turn-3f8518da7b75738b0dcc"
+            },
+            {
+              "action": "restored-draft",
+              "public_receipt_sha256": "00091c7377d6be76a812e615a11ead89dedfcdc1a61c8778f4bd06d7b59d1604",
+              "draft_preserved": true,
+              "has_restored_revision": true
+            },
+            {
+              "action": "submit-release-recovery-after",
+              "public_receipt_sha256": "083f89e9c1d03fc67c5d96ae14f277622ecf79922c24706cd2dc56269573d149",
+              "second_turn": "turn-6a5dd6eccfd76d0828be",
+              "submit_status": "ATTEMPT_STATUS_ACCEPTED"
+            },
+            {
+              "action": "consented-close",
+              "public_receipt_sha256": "8631eae9ae524344d62070ded11af80d192606c8a88d20c2e6bb46aaa1b87d59",
+              "close_attempt": "attempt-65d26f2e2de0b4d55a42",
+              "close_operation": "close-45fffdc0c92444b54451",
+              "close_response_status": "RUN_ACTION_STATUS_CONFIRMED"
+            },
+            {
+              "action": "authoritative-closed",
+              "public_receipt_sha256": "25ba427a860fb65856e42aeeccded1e899a829352c4550b85e1a9ceadc2e7f2f",
+              "public_state": "SESSION_STATE_CLOSED"
+            }
+          ]
+        }
+      },
+      {
+        "source_schema": 13,
+        "result_schema": 20,
+        "approval_packet_sha256": "3bd49412e2e920fcb9d988cf08fff93a732dfbb67d1077d6a6175f552571a52e",
+        "preflight_target_manifest_sha256": "1efcf0cbb2e88f5a32060937ec41f499a26e715fa93969d8d6844d492d2d3afd",
+        "supervisor_terminal_receipt_sha256": "05f33e5c3da27bc7cd609453f5f6de7f2629fa9dd13401e5ce3c35bb9eb456f7",
+        "scoped_driver_proof_sha256": "71f79871a5e7c57026f36080914c106134b99203c388ff64e12dd0d582de8cf1",
+        "original_gul_session": "session-e5ee3444dc823f83f837",
+        "original_run": "run-d8af4f62988f7111d0b4",
+        "created_turns": [
+          "turn-2cc3202f994769f7c45a",
+          "turn-1251a9a945b7bbc4c581"
+        ],
+        "original_close_observed": true,
+        "assertions": {
+          "legacy_rows_and_digests_preserved": true,
+          "original_binding_preserved": true,
+          "live_carriers_unchanged": true,
+          "public_draft_preserved": true,
+          "original_close_observed": true,
+          "stopped_backup_and_restore_full_logical_match": true,
+          "source_data_unchanged": true
+        },
+        "native_pass": true,
+        "driver_exit": 0,
+        "scripted_responses": 2,
+        "owned_remaining_processes": [],
+        "provider_namespace_restored": false,
+        "full_task_pass": false,
+        "same_session_action_receipts": {
+          "public_observation_stream_sha256": "c29ae9e73ba26819bdb09bff6e0bc62705d218b3c0ca092c3acd41b83e5f3fdd",
+          "steps": [
+            {
+              "action": "create-release-recovery",
+              "public_receipt_sha256": "e405127a18b15afb11a21cab67a165fee03e46f6f2bbd5ce40eb0899e313f26b",
+              "public_state": "SESSION_STATE_IDLE",
+              "creation_attempt": "attempt-52aa1ddc8494f3519622",
+              "first_turn": "turn-2cc3202f994769f7c45a"
+            },
+            {
+              "action": "restored-draft",
+              "public_receipt_sha256": "3012fe8750e4545cdeb380afa8379d8440714228d2078132bc22fae6c92b9a22",
+              "draft_preserved": true,
+              "has_restored_revision": true
+            },
+            {
+              "action": "submit-release-recovery-after",
+              "public_receipt_sha256": "7da5531fe1c154f320b3375fd761b230be87d304fca5122655e805edd6fa5cc8",
+              "second_turn": "turn-1251a9a945b7bbc4c581",
+              "submit_status": "ATTEMPT_STATUS_ACCEPTED"
+            },
+            {
+              "action": "consented-close",
+              "public_receipt_sha256": "4fa201d37c0a1eec36022bb047a2524e30c57df1e6be2138ba692c7c17d33abf",
+              "close_attempt": "attempt-f71979aa07e89f9fdfad",
+              "close_operation": "close-e4849f5bd9f0a8129540",
+              "close_response_status": "RUN_ACTION_STATUS_CONFIRMED"
+            },
+            {
+              "action": "authoritative-closed",
+              "public_receipt_sha256": "a16d3919b9c6f6bf45612b76e51f82957fc35eccdb8d6766400c3b0d6c110351",
+              "public_state": "SESSION_STATE_CLOSED"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "three_client": {
+    "approval_packet_sha256": "1f69a561c5abeca34007c14c0e96866993efdbc3e7ffc1903e7dbbc9cbec40a1",
+    "preflight_target_manifest_sha256": "79d4b5ffb02f817740c2893e4fb18b3955912c5c9761b164b13c04f61a54bee6",
+    "terminal_result_sha256": "404f2de44a2e6551d04f0e5dbd08406349a2e78f5b54c516b10ca65d99978a84",
+    "actions": [
+      {
+        "at_second": 600,
+        "kind": "client_watch_disconnect_reconnect"
+      },
+      {
+        "at_second": 1200,
+        "kind": "owned_gateway_sigterm_restart"
+      },
+      {
+        "kind": "follow-up and final read on the original read-only Session",
+        "scope": "asserted by the digest-bound driver before logical Close"
+      },
+      {
+        "kind": "original logical Close and owned cleanup",
+        "observed": true,
+        "owned_cleanup_pass": true
+      }
+    ],
+    "report": {
+      "logical_close": true,
+      "monotonic_elapsed_sec": 1800.005262291,
+      "ordered_faults": 2,
+      "per_client_read_count": [
+        121,
+        121,
+        121
+      ],
+      "schema": "gul.native-three-client-campaign/v1",
+      "three_clients": true
+    },
+    "receipt_scope": "Terminal native receipt, public action receipts and matching same-Session attempt aliases bind the ordered actions, final readback and original Close. The transport reconnection record retains its actual elapsed time.",
+    "same_session_action_receipts": {
+      "steps": [
+        {
+          "action": "owned-gateway-restart",
+          "verified_identity_before_signal": true,
+          "new_process_observed": true,
+          "signal": "SIGTERM",
+          "receipt_sha256": "28a997d2aa115408d2e763fe324884f5bac9719adc7c12dfb789570da75951f3"
+        }
+      ],
+      "scoped_native_pass": true,
+      "full_task_pass": false,
+      "public_observation_stream_sha256": "7f85b124d81ac7af387c831cf6161d299e6f7e73ea7766c1f57de9f364023fad",
+      "native_terminal_receipt_sha256": "3886cbf8befcd44263b013a46601bad417ad485cda46fb6fdddacef1a0bbdd80",
+      "session": "session-0e2914680359a8bf3595",
+      "effective_access": "read_only",
+      "create": {
+        "creation_attempt": "attempt-a8dd716b868addadebe5",
+        "creation_status": "ATTEMPT_STATUS_ACCEPTED",
+        "received_sha256": "32d9d8885a95b3531e2325d139b75708606b8b96f48c97f1d1ff4af7d61c6f83"
+      },
+      "all_projected_public_session_ids_match": true,
+      "five_submit_attempts": [
+        {
+          "stage": "initial",
+          "attempt": "attempt-bdad94d9037e384457f5",
+          "turn": "turn-e0248414def20824f1ba",
+          "status": "ATTEMPT_STATUS_ACCEPTED",
+          "receipt_sha256": "32d9d8885a95b3531e2325d139b75708606b8b96f48c97f1d1ff4af7d61c6f83"
+        },
+        {
+          "stage": "submit-event-first",
+          "attempt": "attempt-536d00d986f7f9df64d6",
+          "turn": "turn-3ae4ec2bcecc8b6ac8e7",
+          "status": "ATTEMPT_STATUS_ACCEPTED",
+          "receipt_sha256": "785ce81b84a9f11092607b56f692cc6a0cc87bdef5dcc953186c9e4a1617d5cd"
+        },
+        {
+          "stage": "submit-event-second",
+          "attempt": "attempt-47c1be5d16135100da99",
+          "turn": "turn-74f15c92f53302f147cd",
+          "status": "ATTEMPT_STATUS_ACCEPTED",
+          "receipt_sha256": "4f836da59042368a7104c3b4475927a2e77281500b98cc9e930ebe33382ec5b1"
+        },
+        {
+          "stage": "submit-campaign-after-gateway",
+          "attempt": "attempt-537b75498ac3b52d3ef3",
+          "turn": "turn-067364a919272d834e47",
+          "status": "ATTEMPT_STATUS_ACCEPTED",
+          "receipt_sha256": "f00440ff49252bc9a8d20eb5374ebd15b80d17e01830995d328e06cb26140c10"
+        },
+        {
+          "stage": "submit-campaign-final",
+          "attempt": "attempt-97648417617d59933301",
+          "turn": "turn-34772a2272a93b43977f",
+          "status": "ATTEMPT_STATUS_ACCEPTED",
+          "receipt_sha256": "7e92b83f4f0121408a9844a07f60999aada6755f57338d721d3c1e4205a6d2c2"
+        }
+      ],
+      "event_resume_receipts": [
+        {
+          "stage": "public-event",
+          "event_kind": "DELTA_KIND_CONVERSATION",
+          "sequence_alias": "cursor-e6703b4b33111a87953a",
+          "observation_sha256": "d17eebad23b202c19665a2ff0a97f92d089a76ad8f1f3f240f4f3f996b836d28"
+        },
+        {
+          "stage": "public-event-reconnected",
+          "event_kind": "DELTA_KIND_CONVERSATION",
+          "sequence_alias": "cursor-bc66ec0c55f41c292107",
+          "observation_sha256": "9060f31b9636e9dd031323dc73a1ffc90209f10ed7514ef4ec330cee4520d57e"
+        },
+        {
+          "stage": "client-transport-reconnected",
+          "elapsed_sec": 607.921072625,
+          "receipt_sha256": "09f358ecf6434c85a8670a2cec8c34ed2daa60ec220433d94ccd476a185fe915"
+        }
+      ],
+      "original_close": [
+        {
+          "stage": "fresh-close-consent-context",
+          "can_close": true,
+          "writer_state": "WRITER_AUTHORITY_STATE_NONE",
+          "receipt_sha256": "b8030b997a82fe36fb8ce24f9d453384ec5494ffaca4754cc0d87075e7f37ee7"
+        },
+        {
+          "stage": "consented-close",
+          "attempt": "attempt-3d2bc42f39185bba1542",
+          "close_operation": "close-08893b4765bdec1d5513",
+          "status": "RUN_ACTION_STATUS_CONFIRMED",
+          "receipt_sha256": "2531509fed338e775282552f15165107f65593dae2b75af9c3ab1da5a1e308d6"
+        },
+        {
+          "stage": "authoritative-closed",
+          "session_state": "SESSION_STATE_CLOSED",
+          "matching_submit_attempts": 5,
+          "receipt_sha256": "ae2bac35eeaab625c29cf93464e41cc0294013e1b28a49fb97e89e716ef3092c"
+        }
+      ]
+    }
+  },
+  "retained_negative_conditions": [
+    "Original historical operations remain unknown after Operator removal.",
+    "First writable test Turn was interrupted after the nested shell guard refused its approval card.",
+    "The read-only terminal provider observation contains raw Close progress aborted and terminal Run closed with Writer none.",
+    "Restore receipts identify scope-level native passage. Their full_task_pass remains false."
+  ]
+}

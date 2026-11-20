@@ -23,7 +23,7 @@ func productionAdmissionV2(caps *pb.GetCapabilitiesResponse, release contract.Re
 	if err := provider.ValidateCapabilitiesV2(caps, provider.RequiredT8MethodsV2()...); err != nil {
 		return err
 	}
-	if caps.DolgoraeVersion != release.Version || caps.ContractManifestSha256 != release.ContractManifestSHA256 {
+	if caps.DolgoraeVersion != release.Version || caps.DescriptorSha256 != release.DescriptorSHA256 || caps.ContractManifestSha256 != release.ContractManifestSHA256 {
 		return provider.ErrIncompatible
 	}
 	p, c, f, b := caps.GetProtocol(), caps.GetControllerCarrier(), caps.GetFeatures(), caps.GetBounds()

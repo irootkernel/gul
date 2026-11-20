@@ -1,4 +1,4 @@
-"""One headed existing-Session fixture; separate from functional and M2 campaigns."""
+"""Bounded headed Session fixtures; separate from functional and M2 campaigns."""
 import hashlib
 import json
 import os
@@ -118,7 +118,7 @@ def cli(root, args):
     # Cookie carriers may be loaded only from this fixture's exact private file.
     if args[0] == "state-load" and args != ["state-load", str(browser / "auth-state.json")]:
         raise ValueError("only this fixture's private storageState is admitted")
-    if args[0] in ("open", "goto") and (len(args) < 2 or args[1].split("/s/")[0] != ready["origin"]):
+    if args[0] in ("open", "goto") and (len(args) < 2 or (args[1].split("/s/")[0] != ready["origin"] and not (ready.get("fresh_creation") and args[1] in (ready["origin"]+"/new", ready["origin"]+"/settings")))):
         raise ValueError("only the owned loopback Gul origin is admitted")
     command = [runtime["node"]["path"], runtime["playwright_cli"]["path"], "--config",
                str(browser / "playwright.json"), "-s=" + packet["browser_session"], *args]
@@ -192,6 +192,9 @@ def run(root):
             if ("sha256:" + str(captured.get("snapshot_sha256")) != base["captured_policy_snapshot_digest"]
                     or captured.get("policy", {}).get("policy_name") != live.PROFILE):
                 raise ValueError("prepared browser Policy capture differs")
+        prepared = loopback.start_creation_profile(request, base)
+        if prepared is not None:
+            records.append({"kind": "exact Primary preparation", "receipt": prepared})
         publish(Path(request["home"]) / "gate-b-approved-request.json", live.canonical(request))
         env = {**base["environment"], "GUL_NATIVE_APPROVED_REQUEST": str(Path(request["home"]) / "gate-b-approved-request.json"),
                "GUL_NATIVE_APPROVED_REQUEST_SHA256": base["request_sha256"],
@@ -217,7 +220,8 @@ def run(root):
                 "contextOptions": {"viewport": {"width": 1440, "height": 900}}}}
             publish(browser / "playwright.json", config)
             publish(root / "browser-ready.json", ready)
-            print("READY headed existing-Session fixture " + ready["origin"] + "/s/" + ready["session_id"], flush=True)
+            route = "/new" if ready.get("fresh_creation") else "/s/" + ready["session_id"]
+            print("READY headed browser fixture " + ready["origin"] + route, flush=True)
             # Driver owns the 600-second UI operation deadline and seeded-only cleanup.
             driver.wait(timeout=850)
     except Exception as error:
@@ -264,7 +268,8 @@ def run(root):
             if not cleanup_authorized:
                 raise ValueError("publication outcomes/ownership unresolved; preserve fixture custody")
             records.append({"kind": "Primary cleanup",
-                            "receipt": cleanup.stop_primary_fixture(request, cleanup_packet, baseline)})
+                            "receipt": cleanup.stop_primary_fixture(request, cleanup_packet, baseline,
+                                direct_drainer=request.get("development_candidate") == live.CODEX169_CANDIDATE)})
         except Exception as error:
             errors.append("Primary cleanup: " + str(error))
         transport.stop()
@@ -275,7 +280,7 @@ def run(root):
             time.sleep(.1)
         additions = set(loopback.platform_temporary_inventory(request)) - set(temporary_before)
         if additions:
-            if publication:
+            if publication or request["cases"] == [live.FRESH_BROWSER_CASE]:
                 records.append({"kind": "shared-platform-temporary-observation", "added_names": sorted(additions),
                     "attribution": "unattributed; presence alone does not establish owned writes or failed cleanup", "removed": False})
             else:

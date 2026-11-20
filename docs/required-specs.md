@@ -68,6 +68,75 @@ against an isolated H3-backed instance. The roadmap owns current member states;
 these observations do not settle preserved failed namespaces or complete the
 Epic.
 
+
+## E16-T16 usable-product completion amendment, approved 2026-11-17
+
+Master approved completing local use on the existing Mac with the existing
+Codex login. The remaining deterministic 24-hour/OS-sleep checkpoint is replaced
+by injected-time boundary tests and a 30-minute actual-runtime, three-client
+functional campaign with transport disconnection, owned gateway termination,
+and restart/recovery. Record real elapsed time separately from logical time;
+claim neither actual 24-hour operation nor OS sleep/wake. Performance benchmarks,
+physical-device checks and Tailscale Serve changes remain outside this checkpoint.
+
+The retained release-tagged candidate app must start without qualification CLI
+flags, use the approved 28b7f743/Codex0.169 pair, and complete local setup and
+actual-account create/work/approval/result/follow-up/Close. Its app identity,
+data and port remain separate from production. Published-provider admission is
+unchanged. Local readiness must not require a Tailnet address; remote readiness
+retains its existing authorization, TLS and Serve checks. Existing validated
+host captures remain the provisioning authority. Actual-account work is bounded
+to two owned test Sessions, six user Turns and 45 minutes; authentication files
+are used normally by Codex, never read or copied by the agent.
+
+At approval, all other original E16 criteria remained due. Preserve historical
+failures and completed members. The canonical roadmap tracks the Task and Epic
+lifecycle. Broker sends, push, release and production cutover require separate
+authorization.
+
+### E16-T16 creation-policy amendment, approved 2026-11-17
+
+Master approved the separate Dolgorae checkpoint
+`28b7f74377c31b0655468e08d238eeffb9d6dfee` for isolated Gul qualification.
+It does not replace the formal H3 handoff or qualify Gul through producer tests.
+New sessions require a blocker-free public Profile with the dedicated lane and
+a numeric three-component Codex version at least `0.169.0`. Both Compatible and
+Unverified projections may meet this creation policy; Unverified must remain
+visible as such. There is no upper version ceiling or per-Codex-hash registry.
+Unavailable, incompatible, unknown and malformed projections fail closed.
+Model and effort must come from the current selected Profile catalog; the
+fixture's chosen model is not a product default.
+
+The new-session preflight applies equally to managed defaults and host-prepared
+captures before Controller allocation, persistence or StartRun. It preserves
+the exact selected Profile, server context, admitted capture and blocker checks.
+Accepted original-key attempts, replay, recovery, writer release and Close keep
+their original bindings; the new-creation floor does not retrospectively gate
+them. A verified existing Controller may refresh a Compatible or Unverified
+Profile without applying that floor.
+
+The optional public-v2 Start reconciliation action requires the selected
+descriptor, method advertisement and the original Controller, Workspace,
+generation and operation key. A status check is read-only. The explicit
+recovery action may bind an already accepted Run or permanently close the
+original key after validating the producer's closure receipt. Gul preserves
+the original typed failure details and any first prompt. A verified closure
+ends replay eligibility. Unverified or unresolved outcomes remain blocked.
+
+The explicit `dolgorae-codex169-28b7f743` selector binds the approved producer
+binary SHA-256 `416e579b5ecbcaf51573a45a87b8a52d854ee1de47990f097356c1a3c3a20f6b`
+to isolated serve qualification, including the intended release-tagged artifact.
+Master separately approved explicit private desktop ownership for this selector
+on the current Mac. It retains both configuration-pass guards, private provider
+HOME, exact producer identity, production data/port isolation and no Tailnet host.
+Other selectors still refuse desktop ownership; diagnose and launchd refuse all
+candidate selectors. This exception requires fresh desktop-owned picker evidence
+and does not establish ordinary no-flag launch or complete S1. Published-provider
+admission and the original
+H3 and supplemental selectors retain their separate meanings. Actual new-pair
+Gul/browser evidence remains due; account, deterministic24h, final Task/Epic
+acceptance, installation and publication retain their existing boundaries.
+
 ### 1.1 E15/E16 rebuild bridge, amended 2026-10-10
 
 ADR-0055 accepts the [Gul rebuild dossier](todo/GUL-REBUILD.md). For E15/E16 work,
@@ -324,12 +393,12 @@ A requirement is Release tier unless it appears in the Recommended list below. M
 
 The initial Recommended list is limited to workspace-review presentation extras whose absence removes convenience without weakening safety, authority, containment, or the core operate-a-Run loop, and each already has a Release-tier degradation path:
 
-| ID | Recommended because | Release-tier fallback |
-|---|---|---|
-| REQ-FILE-011 | Per-file Git status is review convenience, not a safety property. | REQ-FILE-014 requires browsing to stay usable without Git. |
-| REQ-FILE-012 | Rendered Markdown is presentation over the same guarded bytes. | REQ-FILE-005 source rendering. |
-| REQ-FILE-013 | Fixed-revision comparison is review convenience. | REQ-FILE-014 typed degradation. |
-| REQ-FILE-016 | The watcher is an enhancement over explicit invalidation. | REQ-FILE-009 is satisfiable by explicit refresh alone. |
+| ID | Recommended because | Release-tier fallback | v0.1 exception |
+|---|---|---|---|
+| REQ-FILE-011 | Per-file Git status is review convenience, not a safety property. | REQ-FILE-014 requires browsing to stay usable without Git. | |
+| REQ-FILE-012 | Rendered Markdown is presentation over the same guarded bytes. | REQ-FILE-005 source rendering. | |
+| REQ-FILE-013 | Fixed-revision comparison is review convenience. | REQ-FILE-014 typed degradation. | |
+| REQ-FILE-016 | The watcher is an enhancement over explicit invalidation. | REQ-FILE-009 is satisfiable by explicit refresh alone. | |
 
 Every other requirement, including all authority, credential, path-containment, interaction, writer, recovery, authentication, network, and qualification requirements, is Release tier.
 
@@ -829,8 +898,18 @@ and provider authority boundaries. Focused offline checks, the mandatory serial
 gate and corrected-target Independent Review support this bounded Current State.
 Mutation and live/device requirements remain with their later Task owners.
 
-| Requirement | Accepted Current State | Evidence |
-|---|---|---|
+The optional final column records whole-v0.1 acceptance only after the existing
+promotion rules are satisfied. Use `promoted: [decision](implementation-memo.md#anchor)`
+for an accepted whole requirement. Historical three-column rows keep their
+original component scope and have no whole-v0.1 disposition. In the Recommended
+table, an approved exception uses
+`accepted-incomplete: [decision](implementation-memo.md#anchor)`; its decision
+records the remaining scope and Release-tier fallback. Empty cells grant no
+acceptance. The release-readiness checker verifies these recorded prerequisites,
+not the substantive decision or later Gates C/D and publication authority.
+
+| Requirement | Accepted Current State | Evidence | v0.1 acceptance |
+|---|---|---|---|
 | REQ-HOST-001 | Authenticated delivery-independent core, shared TLS listener and SQLite run without Wails or a real provider | E14-T1; isolated assembled host, Chrome and serial checks; explicit stateful fake provenance |
 | REQ-HOST-002 | One checked bundle serves authenticated Chrome and the native Wails/WebKit shell | E14-T1; real Chrome campaign and isolated native assembled check |
 | REQ-API-001 | Generated application services share authentication, bounded Direct Session Submit and availability-only Diagnostics | E14-T1; assembled route, authentication, failure-path and serial drift checks; released-provider diagnostics remain E15-T19 |

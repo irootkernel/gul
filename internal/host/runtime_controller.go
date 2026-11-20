@@ -50,7 +50,7 @@ func (r *Runtime) refreshAdoptedControllerV2(ctx context.Context, bound provider
 		return session.ErrCarrierUnavailable
 	}
 	profile, err := p.GetProfile(ctx, &pb.GetProfileRequest{ProfileName: fresh.Run.GetConfiguration().GetProfileName()})
-	if err != nil || profile.GetContext().GetServerInstanceId() != server || profile.GetProfile().GetName() != fresh.Run.GetConfiguration().GetProfileName() || profile.GetProfile().GetCompatibility() != pb.ProfileCompatibility_PROFILE_COMPATIBILITY_COMPATIBLE {
+	if err != nil || profile.GetContext().GetServerInstanceId() != server || profile.GetProfile().GetName() != fresh.Run.GetConfiguration().GetProfileName() || (profile.GetProfile().GetCompatibility() != pb.ProfileCompatibility_PROFILE_COMPATIBILITY_COMPATIBLE && profile.GetProfile().GetCompatibility() != pb.ProfileCompatibility_PROFILE_COMPATIBILITY_UNVERIFIED) {
 		return session.ErrCarrierUnavailable
 	}
 	for _, card := range fresh.Cards {

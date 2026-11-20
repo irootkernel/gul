@@ -124,6 +124,26 @@ with tempfile.TemporaryDirectory(prefix="gul-t1-ui-", dir="/tmp") as scratch:
               await page.waitForFunction(() => document.querySelector('.read-composer textarea')?.value === '보존된 생성 초안');
               if (await page.evaluate(() => window.fixtureWrites.submitCalls) !== 0) throw Error('creation recovery auto-sent prompt');
               await common();
+              await page.goto(BASE + '/new?empty=1&creation-unknown=1&creation-closable=1');
+              await page.waitForFunction(() => document.querySelector('select')?.value === 'workspace');
+              const firstPrompt = page.getByRole('textbox',{name:'첫 지시사항',exact:true});
+              await firstPrompt.fill('종료 후에도 보존할 초안');
+              await page.getByRole('button',{name:'세션 시작',exact:true}).click();
+              const reconcile = page.getByRole('button', {name:'미확인 생성 요청 복구',exact:true});
+              await reconcile.waitFor();
+              await page.getByRole('button',{name:'결과 확인',exact:true}).click();
+              await reconcile.waitFor();
+              await reconcile.click();
+              await page.getByText('원래 요청은 수락 없이 종료됐습니다.',{exact:false}).waitFor();
+              if (await reconcile.count() || await page.locator('.read-banner').getByRole('button',{name:'동일 요청 다시 확인',exact:true}).count()) throw Error('closed creation still offers recovery or replay');
+              await page.getByRole('button',{name:'초안으로 가져오기',exact:true}).click();
+              await page.waitForFunction(() => document.querySelector('.read-form-card textarea')?.disabled === false);
+              if (await firstPrompt.inputValue() !== '종료 후에도 보존할 초안' ||
+                  await page.evaluate(() => window.fixtureWrites.createCalls !== 1 || window.fixtureWrites.submitCalls !== 0)) throw Error('closure lost the draft or dispatched a Start/Turn');
+              await common();
+              await page.getByRole('button',{name:'세션 시작',exact:true}).click();
+              await page.waitForURL('**/s/session-created');
+              if (await page.evaluate(() => window.fixtureWrites.createCalls !== 2)) throw Error('explicit new creation reused the closed key');
               await page.goto(BASE + '/new?empty=1&submit-transport-loss=1');
               await page.waitForFunction(() => document.querySelector('select')?.value === 'workspace');
               await page.getByRole('button',{name:'세션 시작',exact:true}).click();
@@ -140,12 +160,12 @@ with tempfile.TemporaryDirectory(prefix="gul-t1-ui-", dir="/tmp") as scratch:
               await common();
               await page.evaluate(() => window.dispatchEvent(new Event('fixture-refuse-submit')));
               await page.getByRole('button',{name:'결과 확인',exact:true}).click();
-              await page.getByText('현재 쓰기 점유자: busy-run (public-profile)',{exact:true}).waitFor();
+              await page.getByText('요청 당시 쓰기 점유자: busy-run (public-profile)',{exact:true}).waitFor();
               await common();
               await editor.fill('local conflict canary');
               await page.evaluate(() => window.dispatchEvent(new Event('fixture-draft-conflict')));
               await page.getByRole('button',{name:'초안 저장',exact:true}).click();
-              await page.getByText('다른 화면에서 수정된 초안이 있습니다.',{exact:true}).waitFor();
+              await page.getByText('저장된 초안과 이 화면의 편집 내용이 다릅니다.',{exact:true}).waitFor();
               await common();
               await page.getByRole('button',{name:'내 내용 유지',exact:true}).click();
               await page.getByText('초안 저장됨 (r4)',{exact:true}).waitFor();
@@ -185,7 +205,7 @@ with tempfile.TemporaryDirectory(prefix="gul-t1-ui-", dir="/tmp") as scratch:
             }"""
             code = code.replace("BASE", repr(url)).replace("WIDTH", str(width)).replace("HEIGHT", str(height))
             cli(directory, "run-code", code)
-        print("T1 offline UI passed: two modes, zero-session workspace, stored-revision submit, A/B late acceptance, recovery without auto-send, CSP/storage/network/DOM/viewport/touch/font checks at390x844 and1440x900")
+        print("T1 offline UI passed: workspace and creation modes, original-key closure and draft restoration, stored-revision submit, recovery without auto-send, and UI boundary checks at 390x844 and 1440x900")
     finally:
         if opened:
             cli(directory, "close")

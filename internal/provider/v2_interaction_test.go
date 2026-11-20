@@ -163,3 +163,29 @@ func TestV2InteractionPathsAndPolicyOnlyMCP(t *testing.T) {
 		t.Fatal("policy-only refusal unavailable", err)
 	}
 }
+
+func TestV2CommandApprovalChecksPathsInsideNativeShellWrapper(t *testing.T) {
+	b, run, raw, caps := interactionProjectionFixture("command")
+	for _, tc := range []struct {
+		name, command, want string
+	}{
+		{"native wrapper", `/bin/zsh -lc "printf '%s\n' approved >> command-approval.txt"`, `/bin/zsh -lc "printf '%s\n' approved >> command-approval.txt"`},
+		{"workspace path", `/bin/zsh -lc "cat /workspace/src/main.go"`, `/bin/zsh -lc "cat [workspace]/src/main.go"`},
+		{"private operand", `/bin/zsh -lc "cat /private/controller-carrier"`, ""},
+		{"unrecognized wrapper", `/private/zsh -lc "printf approved"`, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw.GetCommandApproval().Command = []string{tc.command}
+			card, err := DecodeCardDetailV2(b, run, raw, caps)
+			if tc.want == "" {
+				if err == nil {
+					t.Fatal("private command context admitted")
+				}
+				return
+			}
+			if err != nil || !card.Supported || len(card.CommandApproval.Command) != 1 || card.CommandApproval.Command[0] != tc.want {
+				t.Fatalf("unexpected command approval: %+v, %v", card.CommandApproval, err)
+			}
+		})
+	}
+}

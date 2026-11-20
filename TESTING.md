@@ -1,5 +1,22 @@
 # Testing and developer commands
 
+## Usable candidate checks (E16-T16)
+
+`make app APP_CHANNEL=candidate` builds the isolated no-flags desktop channel;
+ordinary `make app` retains the production package. Command tests cover offline
+first launch, separate defaults and refusal of unsafe candidate inputs. The
+Settings route and mounted Chrome checks cover local completion without Tailnet
+and refusal while host edits await restart. Missing or changed writable captures
+remain blocking.
+
+Engine tests inject the logical clock at focus expiry, polling and stream-lease
+rotation boundaries. Storage checks retain closed conversation just before and
+at the retention cutoff, then prune it just after without removing its binding.
+These checks accompany the approved 30-minute actual three-client campaign;
+they do not claim actual 24-hour operation or OS sleep/wake. Keep actual account
+work within two Sessions, six user Turns and 45 real minutes, with normal Codex
+authentication and no agent reads or copies of authentication material.
+
 ## Current M7 functional facade (E16-T13)
 
 `make check` runs toolchain, Go formatting/vet/tidy in both modules, TypeScript,
@@ -51,6 +68,69 @@ The inactive replacement documents are in `docs/prepared-v2/`. Their 49-invarian
 Root AGENTS, the current five authorities, permanent registry, feedback owner,
 dossier, lifecycle checks and Procedures remain authoritative through true
 Epic audit, Master acceptance and closeout.
+
+## E16-T16 packaged candidate qualification
+
+The command candidate tests also run with `release` and `release,native_gate_b`.
+They check the original fixed-H3 and approved Codex169 release selections,
+unchanged published admission, pre/post-settings isolation, real-account production paths under substituted
+HOME, aliases, descendants and invalid ports. A saved tailnet refusal leaves
+configuration, owner/data/log entries and provider preparation unchanged. Explicit
+safe flag overrides are checked separately. Ordinary and release fault hooks
+stay inert. These deterministic checks do not establish a new native result.
+The existing build-replacement case can consume an exact copy of the packaged
+executable with its SHA-256 and retained build receipt; it injects no compiled
+fault. API provisioning, managed UI creation and Wails remain separate evidence.
+The T16 package checkpoint passes actual upgrade/history/draft preservation,
+a new follow-up Turn and final Closed after one retained consented Close.
+The Close passes through recovery/attention states; fixture termination is a
+separate cleanup action, not an uninterrupted happy-path Close result. Its original public result and package
+receipts distinguish the native_gate_b driver from the release Gul executable.
+Actual headed Chrome then reads the retained closed Session and diagnostics.
+At that checkpoint the local form could not create a Session because compatible
+defaults were absent. That failed creation check remains recorded alongside
+its separate cookie/profile and process cleanup. See the implementation memo for the
+exact executable hash, source base and unqualified final campaign criteria.
+
+The approved successor correction uses a separate `fresh-session` browser
+selection on the intended release artifact and exact 28b7f743/Codex 0.169.0
+tuple. It seeds only private host setup and Workspace metadata. Headed Chrome
+must create the Session and first Turn, save/reload and send the second input,
+read both responses and Close. The sealed `primary_profile_server_key` binds
+explicit preparation before catalog reads and exact identity-bound cleanup.
+Unverified status, version floor, refusal-before-allocation, catalog selection
+and original-binding recovery have focused tests. This source/offline coverage
+does not establish a new native/browser, Wails or full T16 result.
+
+Private desktop qualification is separately approved for that successor selector
+only. Command tests cover desktop admission and other selector/mode refusals,
+unsafe path/default/tailnet inputs and saved-settings refusal without owner or
+provider effects. Existing real-OS HOME, symlink, data and port tests remain due
+in the affected build combinations. Actual native folder/capture/Controller
+picker results need a fresh desktop-owned app and bounded execution packet;
+attached-headless evidence does not prove them. Keep CompleteSetup's safe-URL
+requirement and the ordinary no-flag S1 limit. See the native README.
+
+The separate intended-release legacy restore entrypoint is
+`test/native/recovery_live.py`. Its closed request admits only a private v12 or
+v13 seed, the exact documented backup script/Python identities and the approved
+successor tuple. It retains empty-root guards, performs paired backup/verify
+and Gul-only restore, checks actual release migration and reopens the restored
+data with the same provider namespace. Schema/row, original binding/creation,
+draft, migration-image and live-carrier checks precede the follow-up Turn and
+original Close. Its two ordered scripted Responses permit no tool/WRITE or
+provider restore. See the native README for the explicit request and approval
+boundary; offline harness checks do not establish actual restore qualification.
+
+Run `node scripts/check-sot.mjs . --release-readiness` to check the recorded
+v0.1 release prerequisites separately from the default development SOT gate.
+It requires explicit whole-requirement promotion or a Recommended exception
+with an existing implementation-memo decision anchor, and Completed required
+Tasks/Epics. Historical component rows alone do not qualify. Deferred/Retired
+Tasks remain excluded. Synthetic positive/negative fixtures run in the normal
+SOT test suite; they never alter the real lifecycle or promote a requirement.
+A passing guard supplies no substantive acceptance, Gates C/D or publication
+permission. The current E16 candidate is expected to fail this release mode.
 
 ## E16-T15 security qualification
 
@@ -306,7 +386,7 @@ named checked outputs.
 | `make test-unit` | Validate product manifests, typecheck and test the React foundation and generated Gul API clients, run browser-contract fixtures and race-enabled root and contract Go tests including `contract/scenario`, and run contract/facade fixtures. |
 | `make test-int` | Recheck exact Go 1.27.1, product-module tidiness, frontend/API reproducibility, and SOT integrity, then run contract drift/schema/policy fixtures and whitespace checks. |
 | `make test-e2e` | Run the complete checker fixture through its public command boundary. |
-| `make test` | Run `test-prepare`, `test-unit`, `test-int`, and `test-e2e` serially. |
+| `make test` | Run `test-prepare`, `check`, `test-unit`, and `test-e2e` serially. |
 
 Go is fixed at exactly `1.27.1` until an explicit toolchain upgrade. Other host
 executables use minimum-compatible versions: `wails3` `>=3.0.0-beta.8`, Node
@@ -318,10 +398,16 @@ generators and project dependencies remain exactly pinned in the project Go and
 Bun manifests. PATH copies of those generators are not part of the host check.
 
 `make test-prepare` checks the Bun minimum before dependency materialization.
-The root Go module hosts the shared core; both Go modules use
+`make test` uses the Go on `PATH` if it matches the pin. If it differs and
+`mise` can locate the installed pinned version, all serial stages use that
+installation. Each Go check still requires the exact version. The standalone
+`make toolchain-check` checks the Go on the caller's `PATH`.
+
+The root Go module hosts the shared core. Both Go modules use
 `toolchain go1.27.1`, and Go commands run with `GOTOOLCHAIN=local` after the
-live manifests and host compiler are checked. The root Bun manifest owns the
-React bundle and uses only exact dependency versions; the nested contract Bun
+live manifests and compiler are checked. The root Go race suite allows up to
+20 minutes per package for the SQLite-backed tests on a busy host. The root
+Bun manifest owns the React bundle and uses only exact dependency versions; the nested contract Bun
 graph remains separate. Later Tasks may extend the tests but must keep the
 serial facade, deterministic generation, one-bundle delivery, and fail-closed
 prerequisites.
@@ -473,8 +559,9 @@ campaign alone. It builds the mounted product fixture in a unique physical
 `/tmp` directory and opens local HTTPS with an ephemeral certificate. It installs
 nothing and changes no trust, Serve or provider state. The checks cover S1,
 four-tap remote Workspace addition, completed-edit history, original-key recovery
-while setup is incomplete, logout failure/retry, CAS draft preservation and
-explicit discard, and narrow/wide layout. Auth, provider and native callbacks
+while setup is incomplete, delayed or failed Profile reads that block only fresh
+creation until the runtime label is ready, Profile retry, logout failure/retry,
+CAS draft preservation and explicit discard, and narrow/wide layout. Auth, provider and native callbacks
 are typed fixtures; real Go route/provisioning checks remain separate. The
 runner closes its browser/server and removes only its own disposable artifacts.
 
@@ -517,6 +604,9 @@ account with private per-run state and requires the exact effect-packet approval
 [test/native/README.md](test/native/README.md).
 The unit facade also runs native cleanup safety tests and race-enabled gateway
 replay tests with `native_gate_b` and `release,native_gate_b` separately.
+The exact Codex169 successor is included in the one-shot presend material and
+original-key lookup checks. Cross-candidate material and unsafe receipts are
+rejected; ordinary and release builds keep those hooks inert.
 The lifecycle rejection regressions exercise Close, Recover and Reconcile through
 the core and SQLite, preserve distinct mapped codes/actions across reopen, and
 count mutation calls independently of observations. Interleaved Close tests
@@ -655,7 +745,8 @@ Gate B or live provider, account, device or release qualification:
 - `python3 -B frontend/browser/verify-write.py` reuses the offline read fixture at
   390x844 and 1440x900. It checks zero-session workspace selection, two creation
   modes, stored-revision Submit, A/B late acceptance, conditional clear and
-  creation recovery without auto-send. It also checks lost responses, creation
+  creation recovery without auto-send. It checks original-key closure, explicit
+  draft restoration and new-key creation. It also checks lost responses, creation
   intent retention, named recovery, bounded writer-holder display, explicit CAS
   reconciliation, a fresh send after settlement, missing-initial-input notices,
   and explicit non-authoritative legacy review followed by separate new work.
@@ -803,12 +894,14 @@ Retain redacted scenario outcomes and exact artifact/contract/runtime identities
 in the completed Phase 4 package for subsequent TASK-088 verification and
 TASK-089/Gate D handoff.
 
-Keep deterministic fault/24-hour soak through actual Gul, actual Dolgorae and
-pinned native Codex with scripted loopback Responses, actual-account behavior,
-and iPhone/iPad/desktop usability as separate evidence. All remain required in
-their assigned scope. A full 24-hour paid-model run is unnecessary. E16-T6 stays
-isolated; production cutover follows E16-T16, Epic closeout and Gate D under separate
-approval.
+Run the 30-minute three-client fault campaign through actual Gul, actual
+Dolgorae and pinned native Codex with scripted loopback Responses. Disconnect
+transport, terminate the owned gateway, then verify restart and recovery. Record
+wall-clock duration separately from injected-time boundary results. The
+real-account flow has its own evidence. The approved checkpoint leaves physical
+devices, performance measurements and Tailscale Serve outside its scope.
+E16-T6 stays isolated. Production cutover follows E16-T16, Epic closeout and
+Gate D under separate approval.
 
 ### Planned whole-Epic handoff checks
 

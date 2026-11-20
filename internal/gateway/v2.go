@@ -13,6 +13,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
 	contract "github.com/rootkernel/gul/contract"
+	clientv2 "github.com/rootkernel/gul/contract/generated/go/clientv2"
 	publicv1 "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v1"
 	publicv2 "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v2"
 	"github.com/rootkernel/gul/internal/provider"
@@ -419,6 +420,31 @@ func (p v2Port) LookupOperation(ctx context.Context, request *publicv2.LookupOpe
 		err = p.g.nativeReplayObserveLookup(request, response)
 	}
 	return response, err
+}
+
+const startReconciliationMethod = "OperationService.ReconcileStartOperation"
+
+func (p v2Port) startReconciliationClient() *client {
+	g := p.g
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.err != nil || g.channel == nil ||
+		clientv2.RequireMethods(g.negotiatedV2, clientv2.StartReconciliationDescriptorSHA256, startReconciliationMethod) != nil {
+		return nil
+	}
+	return g.channel
+}
+
+func (p v2Port) SupportsStartReconciliation() bool {
+	return p.startReconciliationClient() != nil
+}
+
+func (p v2Port) ReconcileStartOperation(ctx context.Context, request *publicv2.ReconcileStartOperationRequest) (*publicv2.LookupOperationResponse, error) {
+	c := p.startReconciliationClient()
+	if c == nil {
+		return nil, provider.ErrIncompatible
+	}
+	return callV2(ctx, c, startReconciliationMethod, request, true, 10*time.Second, c.operationV2.ReconcileStartOperation)
 }
 
 func (p v2Port) ListRunTimelineItems(ctx context.Context, request *publicv2.ListRunTimelineItemsRequest) (*publicv2.ListRunTimelineItemsResponse, error) {

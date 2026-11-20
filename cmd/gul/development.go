@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"os"
+	"os/user"
 	"path/filepath"
 	"strings"
 
@@ -28,7 +29,10 @@ func guardDevelopment(home, data string, port int, release bool) error {
 	if !filepath.IsAbs(data) || filepath.Clean(data) != data || port < 1 || port > 65535 || port == host.DefaultPort {
 		return errDevelopmentState
 	}
-	production := filepath.Join(home, "Library", "Application Support", "Gul")
+	return guardDataOutside(data, filepath.Join(home, "Library", "Application Support", "Gul"))
+}
+
+func guardDataOutside(data, production string) error {
 	selected, err := resolveFutureDirectory(data)
 	if err != nil {
 		return errDevelopmentState
@@ -46,7 +50,7 @@ func guardDevelopment(home, data string, port int, release bool) error {
 	return nil
 }
 
-// Candidate selection is deliberately absent from launchd/desktop delivery.
+// Only the pinned successor may explicitly qualify a private desktop owner.
 func guardCandidateCommand(mode string, release bool, selection, providerHome, executable, data, defaultData, tailnet string) error {
 	if selection == "" {
 		if providerHome != "" {
@@ -54,11 +58,32 @@ func guardCandidateCommand(mode string, release bool, selection, providerHome, e
 		}
 		return nil
 	}
-	if release || mode != "serve" || data == defaultData || tailnet != "" ||
+	modeAllowed := mode == "serve" || mode == "desktop" && selection == gateway.Codex169Candidate
+	if release && selection != gateway.FixedH3Candidate && selection != gateway.Codex169Candidate && selection != gateway.FinalCodex169Candidate && selection != gateway.StartupQuiescenceCandidate || !modeAllowed || data == defaultData || tailnet != "" ||
 		!filepath.IsAbs(executable) || filepath.Clean(executable) != executable {
 		return gateway.ErrIdentity
 	}
 	return gateway.ValidateDevelopmentCandidate(selection, providerHome)
+}
+
+// Both command passes apply this independently of the build-selected defaults.
+func guardCandidateIsolation(selection, home, data, defaultData string, port int) error {
+	if selection == "" {
+		return nil
+	}
+	if !filepath.IsAbs(home) || !filepath.IsAbs(defaultData) || filepath.Clean(defaultData) != defaultData ||
+		guardDevelopment(home, data, port, false) != nil || guardDataOutside(data, defaultData) != nil {
+		return gateway.ErrIdentity
+	}
+	account, err := user.Current()
+	if err != nil {
+		return gateway.ErrIdentity
+	}
+	actualHome, err := filepath.EvalSymlinks(account.HomeDir)
+	if err != nil || !filepath.IsAbs(actualHome) || guardDevelopment(actualHome, data, port, false) != nil {
+		return gateway.ErrIdentity
+	}
+	return nil
 }
 
 func resolveFutureDirectory(path string) (string, error) {

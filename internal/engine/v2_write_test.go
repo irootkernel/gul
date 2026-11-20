@@ -21,6 +21,7 @@ import (
 	"github.com/rootkernel/gul/internal/storage"
 	"github.com/rootkernel/gul/internal/workspace"
 	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 )
 
 type fakeRevalidator struct {
@@ -96,6 +97,7 @@ func (c *fakeControllerStore) Resolve(_ context.Context, subject, bindingID stri
 
 type stubV2Port struct {
 	mu             sync.Mutex
+	getProfileFn   func(context.Context, *publicv2.GetProfileRequest) (*publicv2.GetProfileResponse, error)
 	validateProvFn func(context.Context, *publicv2.ValidateProvisioningRequest) (*publicv2.ValidateProvisioningResponse, error)
 	startRunFn     func(context.Context, *publicv2.StartRunRequest) (*publicv2.StartRunResponse, error)
 	getRunFn       func(context.Context, *publicv2.GetRunRequest) (*publicv2.GetRunResponse, error)
@@ -115,8 +117,18 @@ func (s *stubV2Port) InspectWorkspace(context.Context, *publicv2.InspectWorkspac
 func (s *stubV2Port) ListProfiles(context.Context, *publicv2.ListProfilesRequest) (*publicv2.ListProfilesResponse, error) {
 	return nil, errors.New("unimplemented")
 }
-func (s *stubV2Port) GetProfile(context.Context, *publicv2.GetProfileRequest) (*publicv2.GetProfileResponse, error) {
-	return nil, errors.New("unimplemented")
+func (s *stubV2Port) GetProfile(ctx context.Context, req *publicv2.GetProfileRequest) (*publicv2.GetProfileResponse, error) {
+	s.mu.Lock()
+	fn := s.getProfileFn
+	s.mu.Unlock()
+	if fn != nil {
+		return fn(ctx, req)
+	}
+	return &publicv2.GetProfileResponse{Context: &publicv2.ResponseContext{ServerInstanceId: "inst-1"},
+		Profile: &publicv2.ProfileProjection{Name: "default", RuntimeVersion: proto.String("0.169.0"),
+			Compatibility:           publicv2.ProfileCompatibility_PROFILE_COMPATIBILITY_COMPATIBLE,
+			SupportedExecutionLanes: []publicv2.ExecutionLane{publicv2.ExecutionLane_EXECUTION_LANE_DEDICATED},
+			Models:                  []*publicv2.ModelCapability{{ModelId: "gpt-5", SupportedEfforts: []string{"low", "medium", "high"}}}}}, nil
 }
 func (s *stubV2Port) ValidateProvisioning(ctx context.Context, req *publicv2.ValidateProvisioningRequest) (*publicv2.ValidateProvisioningResponse, error) {
 	s.mu.Lock()
@@ -125,7 +137,7 @@ func (s *stubV2Port) ValidateProvisioning(ctx context.Context, req *publicv2.Val
 	if fn != nil {
 		return fn(ctx, req)
 	}
-	return &publicv2.ValidateProvisioningResponse{Captured: req.GetInput()}, nil
+	return &publicv2.ValidateProvisioningResponse{Context: &publicv2.ResponseContext{ServerInstanceId: "inst-1"}, Captured: req.GetInput()}, nil
 }
 func (s *stubV2Port) StartRun(ctx context.Context, req *publicv2.StartRunRequest) (*publicv2.StartRunResponse, error) {
 	s.mu.Lock()

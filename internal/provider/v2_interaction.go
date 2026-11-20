@@ -74,6 +74,23 @@ func cardText(s, root string, limit int) (string, error) {
 	return s, nil
 }
 
+func shellCommandCardText(command, root string, limit int) (string, error) {
+	const separator = " -lc "
+	shell, script, wrapped := strings.Cut(command, separator)
+	if wrapped {
+		switch shell {
+		case "/bin/bash", "/bin/sh", "/bin/zsh":
+			prefix := shell + separator
+			safeScript, err := cardText(script, root, limit-len(prefix))
+			if err != nil {
+				return "", err
+			}
+			return prefix + safeScript, nil
+		}
+	}
+	return cardText(command, root, limit)
+}
+
 func cardQuestions(qs []*pb.InteractionQuestion, root string) ([]InteractionQuestionCard, bool, error) {
 	if len(qs) == 0 || len(qs) > 64 {
 		return nil, false, ErrInvalid
@@ -242,7 +259,11 @@ func DecodeCardDetailV2(b Bound, run *pb.RunProjection, raw *pb.ControllerIntera
 		}
 		command := make([]string, len(c.Command))
 		for i, arg := range c.Command {
-			command[i], err = cardText(arg, b.Workspace.CanonicalRoot, 4096)
+			if len(c.Command) == 1 {
+				command[i], err = shellCommandCardText(arg, b.Workspace.CanonicalRoot, 4096)
+			} else {
+				command[i], err = cardText(arg, b.Workspace.CanonicalRoot, 4096)
+			}
 			if err != nil {
 				return CardDetail{}, err
 			}

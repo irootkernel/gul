@@ -4,6 +4,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	session "github.com/rootkernel/gul/internal/controller/model"
@@ -84,6 +85,9 @@ type SessionPatch struct {
 	Favorite *bool
 	Archived *bool
 }
+
+const startClosureFencePrefix = "closed_without_acceptance:"
+
 type CreationAttempt struct {
 	SubjectID                  string
 	ClientAttemptID            string
@@ -119,11 +123,20 @@ type CreationAttempt struct {
 	RefusalCode                string
 	RefusalAction              string
 	RetryAllowed               bool
+	ReconcileAllowed           bool
 	DiscardAllowed             bool
 	InitialPrompt              string
 	CreatedAt                  time.Time
 	UpdatedAt                  time.Time
 }
+
+// ClosedWithoutAcceptance records a verified producer key closure. Existing
+// absence proofs carry a different fence and can authorize exact replay.
+func (c CreationAttempt) ClosedWithoutAcceptance() bool {
+	return (c.State == "rejected" || c.State == "retired") &&
+		c.LookupProof == "" && strings.HasPrefix(c.RetainedFence, startClosureFencePrefix)
+}
+
 type SubmitAttempt struct {
 	SubjectID                  string
 	SessionID                  string

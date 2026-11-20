@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/rootkernel/gul/internal/gateway"
 )
 
 func TestBrowserCookieUsesActualProtectedAttributes(t *testing.T) {
@@ -62,6 +64,28 @@ func TestBrowserFailureNeverReplacesStartedOrUnknownUIClose(t *testing.T) {
 	}
 	if err := settleBrowserFailure(root, dispatch, observe); err != expected || calls != 1 || observations != 3 {
 		t.Fatal("ambiguous marker allowed replacement Close")
+	}
+}
+
+func TestFreshBrowserTupleKeepsOtherCasesSeparate(t *testing.T) {
+	images := map[string]image{
+		"h3":        {Path: "/h3", SHA256: gateway.Codex169SHA256},
+		"codex":     {Path: "/codex", SHA256: "739cda86e15d30a6e2b40cf8dcbbfb988aaf48b305b27065573bb8e9fd41d002"},
+		"companion": {Path: "/companion", SHA256: "10feae2abe764bcf2273e241ace67aecc360eb8c28a82a2988bf1d8498a9bacf"},
+		"gul":       {Path: "/gul", SHA256: gateway.Codex169SHA256},
+		"driver":    {Path: "/driver", SHA256: gateway.Codex169SHA256},
+	}
+	if err := browserCandidate(browserRequestSchema, []string{freshBrowserCase}, gateway.Codex169Candidate, gateway.Codex169Commit, images); err != nil {
+		t.Fatal(err)
+	}
+	for _, selected := range []string{"existing-session", publicationCase, "core"} {
+		if err := browserCandidate(browserRequestSchema, []string{selected}, gateway.Codex169Candidate, gateway.Codex169Commit, images); err == nil {
+			t.Fatal("successor tuple expanded another case", selected)
+		}
+	}
+	images["companion"] = image{Path: "/companion", SHA256: gateway.FixedH3SHA256}
+	if err := browserCandidate(browserRequestSchema, []string{freshBrowserCase}, gateway.Codex169Candidate, gateway.Codex169Commit, images); err == nil {
+		t.Fatal("wrong companion admitted")
 	}
 }
 

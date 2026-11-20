@@ -8,6 +8,32 @@
 | Status | Approved target rebaseline; E8 completed for authenticated host/delivery; E14 completed for assembled fake-provider acceptance; E2 completed for released-provider integration with permitted native fakes; E16 retains live/device/fault/security/deployment qualification |
 | Last updated | 2026-11-16 |
 
+
+## E16-T16 usable-product completion amendment, approved 2026-11-17
+
+Master approved completing local use on the existing Mac with the existing
+Codex login. The remaining deterministic 24-hour/OS-sleep checkpoint is replaced
+by injected-time boundary tests and a 30-minute actual-runtime, three-client
+functional campaign with transport disconnection, owned gateway termination,
+and restart/recovery. Record real elapsed time separately from logical time;
+claim neither actual 24-hour operation nor OS sleep/wake. Performance benchmarks,
+physical-device checks and Tailscale Serve changes remain outside this checkpoint.
+
+The retained release-tagged candidate app must start without qualification CLI
+flags, use the approved 28b7f743/Codex0.169 pair, and complete local setup and
+actual-account create/work/approval/result/follow-up/Close. Its app identity,
+data and port remain separate from production. Published-provider admission is
+unchanged. Local readiness must not require a Tailnet address; remote readiness
+retains its existing authorization, TLS and Serve checks. Existing validated
+host captures remain the provisioning authority. Actual-account work is bounded
+to two owned test Sessions, six user Turns and 45 minutes; authentication files
+are used normally by Codex, never read or copied by the agent.
+
+At approval, all other original E16 criteria remained due. Preserve historical
+failures and completed members. The canonical roadmap tracks the Task and Epic
+lifecycle. Broker sends, push, release and production cutover require separate
+authorization.
+
 ## 1. Purpose and change control
 
 This document translates `required-specs.md` and accepted ADRs into component, trust, data, API, event, recovery, and deployment boundaries. Required architecture is not implementation evidence. Part B remains the only Current Architecture statement.
@@ -90,6 +116,15 @@ evidence keep their accepted scope.
   handoff. E16-T16 adds a separately approved bounded real-account flow using
   final artifacts/contract: create, work/approval, result, follow-up and close.
   Its evidence stays separate from deterministic fault/24 h soak and device use.
+
+Start reconciliation uses a generated, optional public-v2 RPC on the negotiated
+gateway connection. It shares the creation-attempt lock and original Controller
+checks with status lookup. The store retains the validated closure digest and
+watermark in the creation attempt's namespace fence. Closing a key leaves the
+first prompt available for explicit restoration to the creation form. Recovering
+an accepted Run restores its draft without submitting a Turn.
+The current generated contract lock SHA-256 is
+`8ce492948a40bfd67f1ebcaf3a34b9e8ad768fff823d8650084c53cbdb4c5ae6`.
 
 Original TASK-069 acceptance records event timing origin/clock correlation and
 watch cancellation/resume agreement. Actual runtime qualification and the
@@ -849,6 +884,10 @@ The stream event is only a notification. The observer summary carries only the a
 
 New card mapping uses the E12-T1-pinned TASK-053 typed Protobuf `ControllerInteraction.payload` oneof and client policy. Generated `CommandApprovalInteraction`, `FileChangeApprovalInteraction`, `UserInputInteraction`, and `UnsupportedInteraction` variants are mapped exhaustively; unknown required variants and kind/variant mismatches fail closed. The Protobuf envelope, projection stamp, maximum safe payload size, and per-kind field allowlist are validated before domain mapping. Gul never parses arbitrary JSON based only on `summary.kind`, and each card exposes only fields allowed for that kind.
 
+Codex 0.169 can emit a command as one string with a system shell followed by
+`-lc`. Gul displays the known `/bin/bash`, `/bin/sh`, and `/bin/zsh` prefixes
+and checks the script and all other arguments for private paths.
+
 Only the bound backend may fetch `ControllerInteraction`. Advertised kinds are classified supported or unsupported; unknown or unclassified kinds fail closed as visible blockers and are never dropped or auto-resolved. For Gorae-managed work, Gul receives only Gorae-level escalation and cannot resolve the internal Dolgorae interaction.
 
 An interaction the provider marks protected requests secret material from the user. That answer is a second secret class alongside Controller capabilities: it is size-checked in memory before parsing and before forwarding, then travels browser → backend → one `ResolveInteraction` RPC body bounded by `min(maximum_response_bytes, Gul's 64 KiB cap)`, never through a file carrier or gRPC metadata. Safe payload decoding is independently bounded by `min(maximum_safe_payload_bytes, GUL_MAX_SAFE_INTERACTION_PAYLOAD_BYTES)`, where the Gul v0.1 local cap is exactly 8 MiB. Rejected or accepted values never enter SQLite, a retry queue, the client event journal, projection cache, logs, metrics, traces, diagnostics, error text, or browser storage; transient buffers are cleared where practical. The Interaction ID, idempotency key, attempt state, and non-secret metadata may be persisted, but response JSON and secret-derived values may not. Protected-response RPCs are excluded from automatic gRPC retries. After a lost response Gul refreshes summary and authorized full Interaction state; if resolved it finishes locally, if pending it asks the user for the value again, and if neither can be proven it preserves unresolved state.
@@ -1259,6 +1298,10 @@ Logs are structured, bounded, retained by policy, and keyed by Gul/provider/runt
 ## 15. Recovery and failure policy
 
 Startup order is: acquire the singleton lock; load configuration and validate the Dolgorae-owned Gul credential subtree; open/migrate SQLite; start the authenticated loopback listener; discover and verify Dolgorae; allocate and validate the private socket parent and unused pathname; start the RPC server; verify the Dolgorae-created socket; complete readiness and compatibility handshake; establish the shared channel; load Workspace/Direct Session presentation; verify Controller bindings; fetch authoritative Runs including recovery/configuration, Writer status, pending/Controller Interactions, and timeline; resume Run observation; then enable runtime mutations only for compatible healthy bindings.
+
+Dolgorae sets the socket to `0600` after binding it inside the private parent.
+During startup, Gul waits for that mode within the existing deadline before
+connecting. A different owner or node type fails the check immediately.
 
 RPC gateway exit marks every provider aggregate stale/disconnected but does not change Run, Turn, interaction, writer, or policy state. Gul applies its bounded restart policy, re-handshakes, reconstructs Run/Writer/Interaction/timeline aggregates with complete stamps, and converges them before re-enabling mutations. Ambiguous `StartRun` results use the persisted replay envelope and exact operation identity; ambiguous `SubmitTurn` after process loss reconciles without prompt replay; protected Interaction input is never replayed. Tokenless operations use fresh authoritative reads. Browser/Tailscale loss affects only delivery. Gul never restarts or reconciles App Server. Controller loss is not reset in product; verified adoption after an external terminal reset is the only recovery path.
 
@@ -2226,11 +2269,23 @@ changes remain pending until restart; explicit root/policy flags retain their
 precedence. Rename, hide and removal affect Gul metadata. Removal refuses live
 bindings or unresolved creation/submission material before any cascade.
 
-The settings service caches compatible public-v2 Profile projections by accepted
-server instance and config revision. Failed refreshes remain stale. Creation
-checks the selected Profile again and validates the unchanged admitted capture.
-A saved compatible Profile wins; only a sole compatible Profile may be chosen
-automatically. Model and effort use compatible saved or advertised defaults.
+The settings service caches creation-eligible public-v2 Profile projections by
+accepted server instance and config revision. Failed refreshes remain stale.
+The shared provider predicate requires Compatible or Unverified, a dedicated
+lane, no blockers and a numeric Codex version at least 0.169.0. It preserves the
+producer's three-u64 parsing semantics and imposes no upper version bound.
+A saved eligible Profile wins; only a sole eligible Profile may be chosen
+automatically. Model and effort use eligible saved or advertised defaults.
+The additive Gul `runtime_unverified` field exposes the actual projection status
+alongside its version in Settings and New Session; stale display is not authority.
+
+Every new creation, including a direct host-prepared capture, reads the exact
+Profile again and checks name, nonempty server context and requested catalog
+model/effort before Controller allocation or persistence. ValidateProvisioning
+must return the same server context, no blockers and unchanged captured input.
+Original attempt lookup precedes this gate. Existing Controller adoption retains
+typed Run, server, Profile and file identity checks while permitting Unverified
+without imposing the new-creation floor.
 Role/policy setup imports exact host-prepared Markdown captures through a native
 file picker. It neither reads private registries nor invents instruction,
 configuration or policy digests. A rejected import removes only its new,
@@ -2282,6 +2337,34 @@ required for production activation; constructed positive policy tests supply no
 publication proof. Strict hash checks, released-v1 admission and isolated H3
 boundaries remain. Source/fixture results do not establish final-pair or native
 qualification.
+
+### E16-T16: packaged fixed-H3 qualification checkpoint (2026-11-16)
+
+The release-tagged artifact can explicitly select the existing fixed H3 profile
+for isolated `serve` qualification. Its exact executable digest, private provider
+HOME and public-v2 admission remain checked. Supplemental candidate selectors
+remain unavailable in release builds, and no-selector production admission keeps
+the published ledger. Candidate selection still refuses desktop, launchd and
+diagnose delivery. Data and port isolation apply before and after saved settings,
+including aliases, descendants and the real OS account production directory when
+HOME is substituted. Qualification does not establish publication or cutover.
+Normal and release builds retain inert native fault hooks. At this historical
+checkpoint, Compatible-only defaults blocked fresh managed UI creation;
+prepared native API evidence did not prove that flow.
+
+The approved 2026-11-17 continuation additionally admits only the explicit
+`dolgorae-codex169-28b7f743` selector in release serve. Its producer checkpoint is
+`28b7f74377c31b0655468e08d238eeffb9d6dfee`, binary SHA-256
+`416e579b5ecbcaf51573a45a87b8a52d854ee1de47990f097356c1a3c3a20f6b`.
+A separately approved extension permits explicit private desktop ownership only
+for this successor selector. Its owner installs the native folder and file
+pickers; a window attached to a headless owner does not retrofit those ports.
+The original selectors and no-selector published ledger are unchanged. Other
+selectors refuse desktop ownership; launchd/diagnose refuse every candidate.
+Both settings passes retain exact provider/HOME, no-tailnet and actual-OS
+production data/port guards. Private flags do not prove ordinary no-flag S1.
+The new catalog policy above addresses creation; actual successor-pair
+qualification remains separate from this implementation and producer evidence.
 
 ### E16-T15: diagnostic references and conversation retention
 

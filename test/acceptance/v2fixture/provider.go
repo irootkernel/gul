@@ -225,7 +225,7 @@ func (p *Provider) InspectWorkspace(ctx context.Context, q *pb.InspectWorkspaceR
 	return &pb.InspectWorkspaceResponse{WorkspaceId: "fixture-workspace", CanonicalPath: &pb.PathProjection{Value: &pb.PathProjection_Utf8Path{Utf8Path: p.workspace}}, Status: pb.WorkspaceInspectionStatus_WORKSPACE_INSPECTION_STATUS_COMPATIBLE}, ctx.Err()
 }
 func fixtureProfile() *pb.ProfileProjection {
-	return &pb.ProfileProjection{Name: "fixture", ServerKey: "fixture", ServerEpoch: proto.Uint64(1), Compatibility: pb.ProfileCompatibility_PROFILE_COMPATIBILITY_COMPATIBLE, Models: []*pb.ModelCapability{{ModelId: "fixture-model", IsDefault: true, SupportedEfforts: []string{"low", "medium", "high"}}}, SupportedExecutionLanes: []pb.ExecutionLane{pb.ExecutionLane_EXECUTION_LANE_DEDICATED}}
+	return &pb.ProfileProjection{Name: "fixture", RuntimeVersion: proto.String("0.169.0"), ServerKey: "fixture", ServerEpoch: proto.Uint64(1), Compatibility: pb.ProfileCompatibility_PROFILE_COMPATIBILITY_COMPATIBLE, Models: []*pb.ModelCapability{{ModelId: "fixture-model", IsDefault: true, SupportedEfforts: []string{"low", "medium", "high"}}}, SupportedExecutionLanes: []pb.ExecutionLane{pb.ExecutionLane_EXECUTION_LANE_DEDICATED}}
 }
 func (p *Provider) ListProfiles(ctx context.Context, _ *pb.ListProfilesRequest) (*pb.ListProfilesResponse, error) {
 	p.mu.Lock()
@@ -249,7 +249,7 @@ func (p *Provider) ValidateProvisioning(ctx context.Context, q *pb.ValidateProvi
 	if q.GetInput().GetWorkspace().GetAbsolutePath() != p.workspace {
 		return nil, invalid()
 	}
-	return &pb.ValidateProvisioningResponse{Captured: clone(q.Input)}, ctx.Err()
+	return &pb.ValidateProvisioningResponse{Context: capabilities().Context, Captured: clone(q.Input)}, ctx.Err()
 }
 func (p *Provider) ListRuns(ctx context.Context, _ *pb.ListRunsRequest) (*pb.ListRunsResponse, error) {
 	p.mu.Lock()

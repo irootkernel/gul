@@ -25,13 +25,14 @@ import (
 )
 
 const functionalRequestSchema = "gul.native-functional-request/v1"
+const releaseLifecycleCase = "release-lifecycle"
 
 func selectFunctionalCase(schema string, cases []string) (string, error) {
 	if schema != functionalRequestSchema || len(cases) != 1 {
 		return "", errors.New("closed functional request with one case required")
 	}
 	switch cases[0] {
-	case diagnosticsCase, "core", "accepted-loss-draft", "accepted-deadline-draft", "worker-recovery", "gul-build-replacement", "specialist-bootstrap", "specialist-results", "specialist-disabled", "specialist-queue", collaborationCase:
+	case diagnosticsCase, releaseLifecycleCase, "core", "accepted-loss-draft", "accepted-deadline-draft", "worker-recovery", "gul-build-replacement", "specialist-bootstrap", "specialist-results", "specialist-disabled", "specialist-queue", collaborationCase:
 		return cases[0], nil
 	default:
 		return "", errors.New("unsupported functional case")
@@ -39,13 +40,33 @@ func selectFunctionalCase(schema string, cases []string) (string, error) {
 }
 
 func functionalDevelopmentCandidate(selected, candidate, commit string, images map[string]image) (string, error) {
+	patchedCandidate := candidate == gateway.FinalCodex169Candidate || candidate == gateway.StartupQuiescenceCandidate
+	if selected == releaseLifecycleCase && candidate != gateway.Codex169Candidate && !patchedCandidate {
+		return "", errors.New("release lifecycle requires the explicit Codex169 tuple")
+	}
 	expectedCommit := gateway.FixedH3Commit
 	pins := map[string]string{
 		"h3":        gateway.FixedH3SHA256,
 		"codex":     "d8990e3ee7acfbc26f91265b12a1a83f0fee40d0e0f8f1f40a37d4ec21f499cf",
 		"companion": "416721e33af8822041dc650793512b3e58d43e0be4f3a5c6187eb4dfaad3148a",
 	}
-	if candidate != "" {
+	if candidate == gateway.Codex169Candidate || patchedCandidate {
+		if selected != releaseLifecycleCase && (candidate != gateway.Codex169Candidate || selected != "core") {
+			return "", errors.New("Codex169 tuple requires an explicit supported functional case")
+		}
+		expectedCommit = gateway.Codex169Commit
+		pins = map[string]string{
+			"h3":        gateway.Codex169SHA256,
+			"codex":     "739cda86e15d30a6e2b40cf8dcbbfb988aaf48b305b27065573bb8e9fd41d002",
+			"companion": "10feae2abe764bcf2273e241ace67aecc360eb8c28a82a2988bf1d8498a9bacf",
+		}
+		switch candidate {
+		case gateway.FinalCodex169Candidate:
+			pins["h3"] = gateway.FinalCodex169SHA256
+		case gateway.StartupQuiescenceCandidate:
+			pins["h3"] = gateway.StartupQuiescenceSHA256
+		}
+	} else if candidate != "" {
 		specialist := selected == "specialist-results" || selected == "specialist-disabled" || selected == "specialist-queue" || selected == collaborationCase
 		if (!specialist && selected != "core" && selected != "specialist-bootstrap") ||
 			(specialist && candidate != gateway.NativeSpecialistCandidate) ||
@@ -97,6 +118,9 @@ func runFunctionalMain(body []byte, approval string) {
 		if digestFile(input.Images[name].Path) != input.Images[name].SHA256 {
 			panic("functional image changed: " + name)
 		}
+	}
+	if selected == releaseLifecycleCase {
+		must(checkReleaseLifecycleImage(input.Images["gul"].Path))
 	}
 	evidence, err := os.OpenFile(filepath.Join(input.Home, "functional-events.jsonl"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	must(err)
@@ -150,6 +174,11 @@ func runFunctionalMain(body []byte, approval string) {
 	}
 	if selected == "core" {
 		r.run()
+		return
+	}
+	if selected == releaseLifecycleCase {
+		must(json.NewEncoder(evidence).Encode(map[string]any{"kind": "qualification-scope", "case": selected, "injected_replay": false, "expected_write_effects": 2}))
+		r.runLifecycle(false)
 		return
 	}
 	if selected == "gul-build-replacement" {

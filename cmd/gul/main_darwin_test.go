@@ -170,6 +170,9 @@ func TestDiagnoseSeparatesInvalidPathAndUnsafeState(t *testing.T) {
 	if err := os.Mkdir(c.DataDirectory, 0755); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.Chmod(c.DataDirectory, 0755); err != nil {
+		t.Fatal(err)
+	}
 	if err := runCommand(t.Context(), []string{"diagnose", "--data-directory", c.DataDirectory}, noDesktop); !errors.Is(err, host.ErrUnsafeState) {
 		t.Fatalf("unsafe state misclassified: %v", err)
 	}

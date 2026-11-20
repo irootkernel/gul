@@ -1,0 +1,172 @@
+{
+  "schema": "gul.phase4-native-qualification/v1",
+  "target": {
+    "release_application_files": {
+      "Gul.app/Contents/Info.plist": "c99a136b69400ad91e46357a2f23508ff887543794d8803aa282ef320cb5225d",
+      "Gul.app/Contents/MacOS/gul": "8904e66c1fb8178022d9970b0527b0e31f39b4eddffc2f829946cba0e50bcf2f"
+    },
+    "candidate_application_executable_sha256": "bc8dd9475230bf2600e83ebe345bf72fe678e6a18c9393a8411c5897fce71e2c",
+    "release_package_manifest_sha256": "73695f11e1bf74b9084c290f2130f1a7a4abfb2a5e64ead96cbb47c3bbbac74f",
+    "current_source_rebuild_application_files_identical": true,
+    "source_base_commit": "e49f0adc6a3febce6e3a253f2f5705a7c4661225",
+    "native_peer_source_commit": "28b7f74377c31b0655468e08d238eeffb9d6dfee",
+    "native_peer_executable_sha256": "cb10d05f4e1b1e075c13dd5e7d0ea123eba6e982e1ff4480162b281c33bea1d0",
+    "native_runtime_executable_sha256": "739cda86e15d30a6e2b40cf8dcbbfb988aaf48b305b27065573bb8e9fd41d002",
+    "native_runtime_companion_sha256": "10feae2abe764bcf2273e241ace67aecc360eb8c28a82a2988bf1d8498a9bacf",
+    "retained_foundation_lock_sha256": "5900393481ed200c6ef4eadab96b034d679f3e4cc6b0d42b764c4211c94a862a",
+    "current_generated_contract_lock_sha256": "8ce492948a40bfd67f1ebcaf3a34b9e8ad768fff823d8650084c53cbdb4c5ae6",
+    "negotiated_descriptor_sha256": "c34b1da680ef7f8edfd8eb744047b0981311a4076b3c05c3d4adb4986565f8f5",
+    "codex_app_server_version": "0.169.0",
+    "native_peer_source_patch_sha256": "6b632c83108c588585a67167c7abf482f48ae26f1254ab9f5d7b5e6ace22e165"
+  },
+  "native_legacy_restore": [
+    {
+      "source_schema": 12,
+      "target_schema": 20,
+      "assertions": {
+        "legacy_rows_and_digests_preserved": true,
+        "original_binding_preserved": true,
+        "live_carriers_unchanged": true,
+        "public_draft_preserved": true,
+        "original_close_observed": true,
+        "stopped_backup_and_restore_full_logical_match": true,
+        "source_data_unchanged": true
+      },
+      "result_digest": "ed0c73151a26300638011d757cc8465877d5ae80e3a0885c74950a0bfef635c6",
+      "target_manifest_digest": "ad21ffdcd0272db0488837ef1ebddfb8c8961fdb3e719e074253273a144782f8",
+      "scripted_responses": 2,
+      "verified_owned_processes_remaining": 0
+    },
+    {
+      "source_schema": 13,
+      "target_schema": 20,
+      "assertions": {
+        "legacy_rows_and_digests_preserved": true,
+        "original_binding_preserved": true,
+        "live_carriers_unchanged": true,
+        "public_draft_preserved": true,
+        "original_close_observed": true,
+        "stopped_backup_and_restore_full_logical_match": true,
+        "source_data_unchanged": true
+      },
+      "result_digest": "71f79871a5e7c57026f36080914c106134b99203c388ff64e12dd0d582de8cf1",
+      "target_manifest_digest": "1efcf0cbb2e88f5a32060937ec41f499a26e715fa93969d8d6844d492d2d3afd",
+      "scripted_responses": 2,
+      "verified_owned_processes_remaining": 0
+    }
+  ],
+  "three_client_fault_campaign": {
+    "actual_monotonic_seconds": 1800.005262291,
+    "reads_per_client": [
+      121,
+      121,
+      121
+    ],
+    "fault_order": [
+      "event stream disconnect and original cursor resumption",
+      "owned gateway SIGTERM and restart"
+    ],
+    "follow_up_completed": true,
+    "original_close_settled": true,
+    "verified_owned_processes_remaining": 0,
+    "scripted_responses": 5,
+    "target_manifest_digest": "79d4b5ffb02f817740c2893e4fb18b3955912c5c9761b164b13c04f61a54bee6",
+    "result_digest": "404f2de44a2e6551d04f0e5dbd08406349a2e78f5b54c516b10ca65d99978a84"
+  },
+  "serial_make_test": {
+    "outcome": "pass",
+    "scope": "prepare, check, race and unit checks, five local browser fixture campaigns",
+    "reference_sha256": "a4c12abe001b3f21447f18ee008af43aaaab7aac756a47254cd4ac44b9e75838"
+  },
+  "actual_account": {
+    "sessions": 2,
+    "accepted_turns": 4,
+    "elapsed_seconds": 926.89,
+    "write_verified": true,
+    "read_only_target_absent": true,
+    "both_closed_writer_none": true,
+    "result_digest": "39358a92b167f79c985b5bc3d84551b163ebcf32fc3407f9b97fdb5b001fcb9f",
+    "launch_without_args": true,
+    "existing_account_used": true,
+    "both_starts_used_original_key_lookup": true,
+    "writable_session": {
+      "approved_command_events": 1,
+      "file_result_exactly_verified": true,
+      "follow_up_observed": true,
+      "interrupted_earlier_turn": true,
+      "original_close_terminal": "CLOSED",
+      "writer_none": true
+    },
+    "read_only_session": {
+      "effective_access": "read",
+      "command_receipt_observed": false,
+      "reported_refusal": true,
+      "scratch_write_target_absent": true,
+      "original_close_terminal": "CLOSED",
+      "writer_none": true
+    },
+    "owned_cleanup": {
+      "candidate_listener_stopped": true,
+      "stopped_profiles": 2
+    },
+    "safe_point_digests": {
+      "exact_write_check": "0075e0b31e5f4bb56b05bcc52651575918e16a9e51f7c4da6851bbe5c35398fe",
+      "owned_profile_cleanup": "83b1537d266db36ac5633eda92009085615fdf2c1ce3b4d94669d5f53650e7a6",
+      "public_approval_detail": "0241d817fa3cefc99b776c98f01cae179b16c65b9818b1454456d792eb68d292",
+      "verified_close": "e33d7c443f64770e566b991138faf5bb31f9454fd32b7b9421c6b8a13faf7c62",
+      "close_observations": [
+        "ac26ee7171783e3e4fa7a963eef8c7326ddc771aba10a93ff60bf6c9201a5dc2",
+        "0ce9fe64d0ddf874bfe420651a9a382184cb04ab4242c473d1a1a520b1b54ef3"
+      ]
+    }
+  },
+  "historical_disposition": {
+    "producer_attested_removed_run_payloads": 3,
+    "producer_attested_workspace_writer_none": 3,
+    "original_outcomes": "unknown",
+    "session_disposition": "aborted",
+    "retained_runtime_locators": 2,
+    "full_descendant_absence_unverified": 2,
+    "independent_run_absence_readbacks": 3,
+    "independent_writer_none_readbacks": 3,
+    "run_absence_status": "RUN_NOT_FOUND",
+    "removal_kind": "Operator abandonment and removal",
+    "earlier_pending_snapshot": "The original campaign readback listed three unresolved Runs before Operator abandonment. That snapshot is historical. Current producer readback supersedes only Run payload presence and Workspace Writer state. The original operation verdicts and two descendant-census gaps remain."
+  },
+  "scope": {
+    "native_platform": "darwin/arm64",
+    "browser": "headed local Chrome and typed fixtures",
+    "duration_scope": "30-minute actual runtime and separate injected-time regression",
+    "outside_this_qualification": [
+      "physical devices and installed PWA",
+      "physical sleep/wake",
+      "new performance measurements",
+      "Gate C/D"
+    ]
+  },
+  "inherited_checks": {
+    "macos_first_run": {
+      "origin": "Predecessor no-arguments native application",
+      "initial_password_form_and_sign_in_observed": true,
+      "setup_screen_and_executable_picker_observed": true,
+      "same_embedded_frontend_manifest_sha256": "6ab9817f3c4a27d0b494cf2684dd1961bcf612fce50ade93bb163493739fe2b2",
+      "auth_and_adoption_compiled_symbols_compared": 23,
+      "current_app_runtime": "Current account campaign seeded its synthetic password via the API and completed remaining setup through the native application.",
+      "limits": "Current app launched as a separate scratch fixture. Window access was unavailable, so there was no fresh native password form submission."
+    },
+    "controller_adoption": {
+      "origin": "Actual predecessor pair",
+      "mode_and_state": "Idle read-only with no Writer",
+      "same_run_and_thread": true,
+      "controller_generation": [
+        1,
+        2
+      ],
+      "explicit_picker_adoption_completed": true,
+      "new_writer_acquisition": false,
+      "result_digest": "35abc97e78a4a716077a410cd0bf92835165db3dd79b3b430480c466899a9cf7",
+      "limits": "Bounded source and compiled-path applicability. Reset on the current pair, on a writable Run or after failed startup was outside this evidence."
+    }
+  },
+  "native_input_bindings": "native-inputs.json"
+}

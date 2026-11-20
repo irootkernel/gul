@@ -41,7 +41,7 @@ export function safeConnectionURL(value: string): string | undefined {
 }
 export function ConnectionGuide({url}: {url: string}) {
   const safe = safeConnectionURL(url);
-  if (!safe) return <p>아직 연결 주소가 없습니다. Mac에서 Tailnet 주소를 설정해 주세요. 네트워크 공개 설정은 자동으로 바꾸지 않습니다.</p>;
+  if (!safe) return <p>이 Mac에서는 원격 연결 주소 없이 사용할 수 있습니다. 다른 기기에서 연결하려면 Mac에서 Tailnet 주소와 원격 접속을 준비해 주세요. 네트워크 공개 설정은 자동으로 바꾸지 않습니다.</p>;
   const qr = qrcode(0, "M"); qr.addData(safe, "Byte"); qr.make();
   const size = qr.getModuleCount();
   let path = "";
@@ -89,6 +89,7 @@ function DefaultSettings({record, clients, disabled, save}: {record: SettingsSna
       const m = p?.models.find(m => m.isDefault);
       setDraft({...draft, profile: e.target.value, model: m?.modelId ?? "", effort: m?.efforts.includes("medium") ? "medium" : ""}); setDirty(true);
     }}><option value="">선택해 주세요</option>{draft.profile && !profile && <option value={draft.profile}>{draft.profile} (저장됨)</option>}{profiles.data?.profiles.map(p => <option key={p.name} value={p.name}>{p.name}</option>)}</select></label>
+    {profile && <p>Codex {profile.runtimeVersion}{profile.runtimeUnverified ? " · 미검증 버전" : ""}</p>}
     <label className="read-field">모델<select value={draft.model} disabled={disabled} onChange={e => {const m = profile?.models.find(m => m.modelId === e.target.value);setDraft({...draft, model: e.target.value, effort: m?.efforts.includes(draft.effort) ? draft.effort : m?.efforts.includes("medium") ? "medium" : ""});setDirty(true);}}><option value="">선택해 주세요</option>{draft.model && !model && <option value={draft.model}>{draft.model} (저장됨)</option>}{profile?.models.map(m => <option key={m.modelId} value={m.modelId}>{m.modelId}{m.isDefault ? " (기본)" : ""}</option>)}</select></label>
     <label className="read-field">추론 수준<select value={draft.effort} disabled={disabled} onChange={e => {setDraft({...draft, effort: e.target.value});setDirty(true);}}><option value="">선택해 주세요</option>{draft.effort && !model?.efforts.includes(draft.effort) && <option value={draft.effort}>{draft.effort} (저장됨)</option>}{model?.efforts.map(e => <option key={e} value={e}>{e}</option>)}</select></label>
     {record.desktop && <>
@@ -171,7 +172,7 @@ export function SettingsPanel({clients, wizard = false, onSignOut}: {clients: Re
   const visibleWorkspace = workspaces.data?.workspaces.some(w => !w.hidden);
   return <section className="read-list">
     <h1>{wizard ? "Gul 초기 설정" : "설정"}</h1>
-    {wizard && <><p>비밀번호 설정 후 이 Mac에서 준비를 마쳐 주세요. 창을 닫아도 저장한 설정과 Workspace는 남습니다.</p><ol className="read-setup-steps"><li>비밀번호 설정</li><li>실행 파일 확인·폴더 선택</li><li>Profile·Markdown Role·정책</li><li>연결 주소 확인</li></ol></>}
+    {wizard && <><p>비밀번호 설정 후 이 Mac에서 준비를 마쳐 주세요. 창을 닫아도 저장한 설정과 Workspace는 남습니다.</p><ol className="read-setup-steps"><li>비밀번호 설정</li><li>실행 파일 확인·폴더 선택</li><li>Profile·Markdown Role·정책</li><li>원격 연결 준비 (선택)</li></ol></>}
     {error && <p ref={errorRef} role="alert" className="read-error">{error}</p>}
     {notice && <p role="status">{notice}</p>}
     <section className="read-form-card"><h2>상태</h2><p role="status">{settingsHealthCopy[record.health?.code ?? SettingsHealthCode.UNSPECIFIED]}</p>
@@ -201,13 +202,13 @@ export function SettingsPanel({clients, wizard = false, onSignOut}: {clients: Re
     <NotificationSettings clients={clients} desktop={record.desktop} />
     <DiagnosticSettings clients={clients} />
     {record.desktop && <section className="read-form-card"><h2>Markdown Role·정책 준비</h2>
-      <p>호환되는 Profile이 여럿이면 기본 설정에서 먼저 선택해 주세요. 문서의 호스트 준비 절차로 만든 현대식 캡처를 선택하세요. Gul은 원래 선택과 지시 내용을 그대로 검증합니다. 비공개 레지스트리를 읽거나 이전 JSON Role을 변환하지 않습니다.</p>
+      <p>새 세션을 만들 수 있는 Profile이 여럿이면 기본 설정에서 먼저 선택해 주세요. 문서의 호스트 준비 절차로 만든 현대식 캡처를 선택하세요. Gul은 원래 선택과 지시 내용을 그대로 검증합니다. 비공개 레지스트리를 읽거나 이전 JSON Role을 변환하지 않습니다.</p>
       <p>{record.provisioningAvailable ? "호스트 캡처가 저장되어 있습니다. 새 세션을 만들 때 다시 검증합니다." : "준비된 호스트 캡처가 필요합니다."}</p>
       <button type="button" disabled={busy || !record.nativeFilePickerAvailable} onClick={() => void run(() => clients.settings.chooseHostFile({kind: HostFileKind.PROVISIONING, expectedRevision: record.revision}))}>준비된 Role·정책 캡처 선택</button>
     </section>}
     {record.restartRequired && record.savedHost?.tailnetHost !== record.effectiveHost?.tailnetHost && <p>연결 주소를 저장했습니다. 재시작하면 적용됩니다. 아래 QR은 현재 사용 중인 주소입니다.</p>}
     {record.restartRequired && !record.connectionUrl ? <p>Gul을 다시 열면 저장한 연결 주소의 QR을 확인할 수 있습니다.</p> : <ConnectionGuide url={record.connectionUrl} />}
-    {wizard && record.desktop && <button type="button" className="read-primary-btn" disabled={busy || !visibleWorkspace || !record.provisioningAvailable || record.restartRequired || record.health?.code !== SettingsHealthCode.READY || !safeConnectionURL(record.connectionUrl)} onClick={() => void run(() => clients.settings.completeSetup({expectedRevision: record.revision}))}>초기 설정 마치기</button>}
+    {wizard && record.desktop && <button type="button" className="read-primary-btn" disabled={busy || !visibleWorkspace || !record.provisioningAvailable || record.restartRequired || record.health?.code !== SettingsHealthCode.READY} onClick={() => void run(() => clients.settings.completeSetup({expectedRevision: record.revision}))}>초기 설정 마치기</button>}
     <button type="button" disabled={busy || !onSignOut} onClick={() => void signOut()}>로그아웃</button>
   </section>;
 }

@@ -17,6 +17,7 @@ func TestNativeReplayFaultIsAbsentFromOrdinaryAndReleaseBuilds(t *testing.T) {
 	for candidate, digest := range map[string]string{
 		FixedH3Candidate:              FixedH3SHA256,
 		CurrentQualificationCandidate: CurrentQualificationSHA256,
+		Codex169Candidate:             Codex169SHA256,
 	} {
 		t.Run(candidate, func(t *testing.T) { testNativeReplayInert(t, candidate, digest) })
 	}

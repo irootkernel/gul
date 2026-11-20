@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [ "$#" -gt 1 ]; then
-  printf 'usage: bash scripts/package-app.sh [new-output-directory]\n' >&2
+if [ "$#" -gt 2 ]; then
+  printf 'usage: bash scripts/package-app.sh [new-output-directory] [production|candidate]\n' >&2
   exit 2
 fi
 gul_source_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)
-exec python3 - "$gul_source_root" "${1-}" <<'PY'
+exec python3 - "$gul_source_root" "${1-}" "${2-production}" <<'PY'
 import hashlib
 import json
 import os
@@ -21,6 +21,7 @@ import tempfile
 
 ROOT = Path(sys.argv[1])
 VERSION = "0.1.0"
+CHANNEL = sys.argv[3] or "production"
 
 
 def digest(path):
@@ -60,6 +61,8 @@ def package():
         raise ValueError("Python 3.10 or newer is required")
     if sys.platform != "darwin" or platform.machine() != "arm64":
         raise ValueError("Gul.app requires a native macOS arm64 build host")
+    if CHANNEL not in ("production", "candidate"):
+        raise ValueError("channel must be production or candidate")
     os.umask(0o077)
     requested = sys.argv[2]
     if requested:
@@ -77,7 +80,8 @@ def package():
         source = source_identity(output)
         run(["bash", "scripts/toolchain-check.sh", "--go-only"])
         run(["make", "--no-print-directory", "frontend-check"])
-        app = output / "Gul.app"
+        name = "Gul Candidate" if CHANNEL == "candidate" else "Gul"
+        app = output / (name + ".app")
         contents = app / "Contents"
         executable = contents / "MacOS" / "gul"
         executable.parent.mkdir(parents=True, mode=0o755)
@@ -90,14 +94,14 @@ def package():
                    MACOSX_DEPLOYMENT_TARGET="14.0",
                    GOTMPDIR=str(build_temp), TMPDIR=str(build_temp))
         run(["go", "build", "-trimpath", "-tags", "release",
-             "-ldflags=-extldflags=-mmacosx-version-min=14.0",
+             f"-ldflags=-extldflags=-mmacosx-version-min=14.0 -X github.com/rootkernel/gul/internal/delivery/api.packagedVersion={VERSION} -X main.packageChannel={CHANNEL}",
              "-o", str(executable), "./cmd/gul"], env)
         shutil.rmtree(build_temp)
         executable.chmod(0o755)
         info = {
             "CFBundleExecutable": "gul",
-            "CFBundleIdentifier": "xyz.rootkernel.gul",
-            "CFBundleName": "Gul",
+            "CFBundleIdentifier": "xyz.rootkernel.gul.candidate.quiescence" if CHANNEL == "candidate" else "xyz.rootkernel.gul",
+            "CFBundleName": name,
             "CFBundlePackageType": "APPL",
             "CFBundleInfoDictionaryVersion": "6.0",
             "CFBundleShortVersionString": VERSION,
@@ -118,6 +122,7 @@ def package():
         manifest = {
             "schema": "gul.app-package/v1",
             "version": VERSION,
+            "channel": CHANNEL,
             "bundle_identifier": info["CFBundleIdentifier"],
             "platform": "darwin/arm64",
             "minimum_macos": info["LSMinimumSystemVersion"],

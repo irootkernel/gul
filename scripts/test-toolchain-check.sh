@@ -164,6 +164,30 @@ if ! grep -q "Go: expected exactly $GUL_GO_VERSION, found 1.28.0" "$fixture_dir/
   exit 1
 fi
 
+pinned_root="$fixture_dir/pinned Go"
+mkdir -p "$pinned_root/bin"
+cat > "$pinned_root/bin/go" <<EOF
+#!/bin/sh
+[ "\${GOTOOLCHAIN-}" = local ] || exit 1
+printf '%s\n' 'go version go$GUL_GO_VERSION darwin/arm64'
+EOF
+chmod +x "$pinned_root/bin/go"
+cat > "$fixture_dir/mise" <<EOF
+#!/bin/sh
+[ "\$#" -eq 2 ] && [ "\$1" = where ] && [ "\$2" = 'go@$GUL_GO_VERSION' ] || exit 2
+printf '%s\n' "\$FIXTURE_GO_ROOT"
+EOF
+chmod +x "$fixture_dir/mise"
+
+FIXTURE_GO_ROOT="$pinned_root" PATH="$fixture_dir:/usr/bin:/bin" \
+  bash "$script_dir/with-test-go.sh" "$checker" --go-only >/dev/null
+if FIXTURE_GO_ROOT="$fixture_dir/missing" PATH="$fixture_dir:/usr/bin:/bin" \
+  bash "$script_dir/with-test-go.sh" "$checker" --go-only >"$fixture_dir/out" 2>"$fixture_dir/err"; then
+  printf 'ERROR test accepted newer Go without the pinned installation\n' >&2
+  exit 1
+fi
+grep -q "Go: expected exactly $GUL_GO_VERSION, found 1.28.0" "$fixture_dir/err"
+
 write_command go "go version go$GUL_GO_VERSION darwin/arm64"
 PATH="$fixture_dir:/usr/bin:/bin" "$checker" --go-only >/dev/null
 write_command wails3 "v$GUL_WAILS_MIN_VERSION"

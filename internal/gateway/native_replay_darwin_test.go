@@ -22,6 +22,7 @@ func TestNativeReplayFaultIsOneShotAndFencesMaterial(t *testing.T) {
 	for candidate, digest := range map[string]string{
 		FixedH3Candidate:              FixedH3SHA256,
 		CurrentQualificationCandidate: CurrentQualificationSHA256,
+		Codex169Candidate:             Codex169SHA256,
 	} {
 		t.Run(candidate, func(t *testing.T) { testNativeReplayMaterial(t, candidate, digest) })
 	}
@@ -101,6 +102,12 @@ func testNativeReplayMaterial(t *testing.T, candidate, digest string) {
 }
 
 func TestNativeReplayNewCandidateFiltersM2AndLogsOnlyMatchingPresend(t *testing.T) {
+	for _, candidate := range []string{CurrentQualificationCandidate, Codex169Candidate} {
+		t.Run(candidate, func(t *testing.T) { testNativeReplayCandidateFilters(t, candidate) })
+	}
+}
+
+func testNativeReplayCandidateFilters(t *testing.T, candidate string) {
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -108,7 +115,7 @@ func TestNativeReplayNewCandidateFiltersM2AndLogsOnlyMatchingPresend(t *testing.
 	if err := os.Chmod(root, 0700); err != nil {
 		t.Fatal(err)
 	}
-	g := New(Config{Home: root, DevelopmentCandidate: CurrentQualificationCandidate, WorkspaceRoots: []string{root}})
+	g := New(Config{Home: root, DevelopmentCandidate: candidate, WorkspaceRoots: []string{root}})
 	receipt := nativeReplayReceipt{Schema: "gul.native-m2-pending/v1", Run: "run", Key: "original"}
 	body, _ := json.Marshal(receipt)
 	if err := os.WriteFile(filepath.Join(root, "m2-mid-submit-pending.json"), body, 0600); err != nil {

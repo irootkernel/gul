@@ -5,8 +5,846 @@
 | Role | Non-normative implementation observations, dependencies, risks, and handoff |
 | Product | Gul |
 | Version | 0.1-dolgorae-consumer-v1 |
-| Last updated | 2026-11-16 |
+| Last updated | 2026-11-20 |
 
+
+
+## E16-T16 usable-product completion amendment, approved 2026-11-17
+
+Master approved completing local use on the existing Mac with the existing
+Codex login. The remaining deterministic 24-hour/OS-sleep checkpoint is replaced
+by injected-time boundary tests and a 30-minute actual-runtime, three-client
+functional campaign with transport disconnection, owned gateway termination,
+and restart/recovery. Record real elapsed time separately from logical time;
+claim neither actual 24-hour operation nor OS sleep/wake. Performance benchmarks,
+physical-device checks and Tailscale Serve changes remain outside this checkpoint.
+
+The retained release-tagged candidate app must start without qualification CLI
+flags, use the approved 28b7f743/Codex0.169 pair, and complete local setup and
+actual-account create/work/approval/result/follow-up/Close. Its app identity,
+data and port remain separate from production. Published-provider admission is
+unchanged. Local readiness must not require a Tailnet address; remote readiness
+retains its existing authorization, TLS and Serve checks. Existing validated
+host captures remain the provisioning authority. Actual-account work is bounded
+to two owned test Sessions, six user Turns and 45 minutes; authentication files
+are used normally by Codex, never read or copied by the agent.
+
+At approval, all other original E16 criteria remained due. Preserve historical
+failures and completed members. The canonical roadmap tracks the Task and Epic
+lifecycle. Broker sends, push, release and production cutover require separate
+authorization.
+
+## E16-T16 Start reconciliation integration, 2026-11-18
+
+Gul imports the optional Start reconciliation contract from the producer
+candidate pinned in [current-v2](../contract/current-v2/pin.json). The current
+generated contract lock SHA-256 is
+`8ce492948a40bfd67f1ebcaf3a34b9e8ad768fff823d8650084c53cbdb4c5ae6`.
+Creation recovery uses the original Controller and operation. Gul retains both
+the first typed failure and the validated namespace closure proof. A closure
+blocks any replay of the original attempt and retains the prompt for explicit
+restoration. The original real-account attempts and exact-pair qualification
+are still open.
+
+The contract gate, additive wire comparison against H1, API and frontend
+reproducibility checks, and focused Go packages passed. The Unix-socket fixture
+verified that the optional method stays unavailable on H1 and carries the
+original Controller scope on the current contract. The engine tests covered
+accepted Run recovery, a lost closure response, mismatched scope, repeated
+recovery and durable replay refusal. The browser fixture passed at both
+390x844 and 1440x900, including explicit restoration of the first prompt and
+creation under a new key. These are isolated consumer results.
+
+The isolated candidate app now defaults to the pinned Dolgorae Start recovery
+image. The original Gul settings and provisioning were retained on the
+candidate channel at its existing data root and port. The app launched through
+LaunchServices without arguments and negotiated the new public-v2 descriptor.
+The authorized diagnostic Start was closed without acceptance under its
+original Controller and Workspace. The public lookup returned an identical
+closure receipt after the candidate restart. The Gul UI attempt and fresh
+real-account work remain pending because the Mac session was locked.
+
+After the Mac was unlocked, Gul closed the original UI attempt without
+acceptance and retained its first prompt. A fresh capture of the existing
+Codex 0.169.0 Profile passed native import. The next writable Start allocated
+a Run and recorded a transition to Idle, then reported
+`control_socket_recovery_failed` with no Thread or Turn. The verified original
+Controller's public RecoverRun and ReconcileRun both returned
+`TRANSPORT_FAILURE` with retry forbidden. The Run remains outcome-unknown.
+The metadata observer stopped. The Primary Profile refused Stop with
+`PROFILE_MEMBERSHIP_INCOMPLETE` and one orphan member. The attempt used one
+new session request and zero model Turns. Actual-account qualification stays open.
+
+### Startup census successor check, 2026-11-18
+
+An explicitly selected isolated package ran Dolgorae candidate `c87bb616bdd4`
+with a fresh Gul data directory, Dolgorae HOME and Workspace. The public v2
+contract and startup reconciliation capability matched the current Gul pin.
+The independent native host attachment completed local setup with the exact
+validated `gpt-6.1-sol/high` capture. The capture import exercised Gul's
+settings service using a fixed file selection in the test driver because
+the desktop window was unavailable to automation.
+
+One new writable Start allocated a v4 Run, then reported
+`control_socket_recovery_failed` with no public Thread or Turn. The original
+Start lookup forbade retry. One RecoverRun bound to the verified original
+Controller and current revision returned `TRANSPORT_FAILURE` with unresolved
+effect and retry forbidden. Public readback still reported outcome unknown and
+blocked writer authority. The matching Primary Profile and its Run were
+preserved. The metadata observer stopped, and no model Turns were submitted.
+This reproduces the public startup failure on the successor. The exact failing
+startup predicate and the affected v4 Profile Stop remain unverified.
+
+The same Gul and Dolgorae executables reproduced the public failure with the
+display on and the Mac unlocked. Native window inspection succeeded in that
+condition, and console samples bracketed the Start and recovery-required
+event. The check used fresh state and a distinct Profile name because the
+earlier Profile still owned its fixed per-user socket. One Start allocated a
+new v4 Run and stopped before any model Turn. One identity-bound RecoverRun
+again returned unresolved `TRANSPORT_FAILURE` with retry forbidden. Writer
+authority stayed blocked. The new Primary generation was preserved and the
+metadata observer stopped. This establishes that the public failure can occur
+while unlocked. The exact startup predicate remains unconfirmed.
+
+### Startup ownership correction, 2026-11-18
+
+Dolgorae's follow-up confirmed `startup_child_ancestry` in both successor
+failures. Its instrumented replay identified macOS setuid `/bin/ps` from the
+Ouroboros MCP watchdog and separately found persistent tool children affecting
+startup quiescence. The predecessor failure still has incomplete ancestry
+evidence. Dolgorae's corrected binary distinguishes verified Profile tool
+connections from workload and retains startup ownership for cleanup. Its
+isolated provider runs proved Start and Close without model Turns.
+
+Gul admitted the producer's local binary by SHA-256 and checked the same v2
+descriptor in a newly packaged candidate with explicit isolated launch flags.
+Checked setup, one writable real-account creation and two retained Turn
+responses passed with Codex 0.169.0. Gul sent one Close. Its 10-second provider
+deadline led to an 11.35-second Gul response reporting recovery required. Read
+only observation reached Closed in both Gul and Dolgorae 26.84 seconds after
+dispatch, with Writer authority NONE. Both owned Profiles then stopped. The
+three retained failed Runs and their Writer protection were preserved. Native
+picker and approval interactions, no-flag startup of this pair and the remaining
+E16 qualification checks are still due.
+
+### Ordinary candidate launch and first tool-backed Turn, 2026-11-18
+
+The startup-ownership candidate now has separate bundle, data, provider HOME
+and loopback-port defaults. LaunchServices opened it without arguments. Native
+first password and login, executable selection, relaunch, Workspace selection,
+host capture import and CompleteSetup passed. The configured pair used the same
+provider binary as the successful text-only account check.
+
+The native New Session form created a writable real-account Run. Its initial
+Turn started and displayed command activity, followed by the producer's
+`turn_outcome_unknown` event. Public readback kept the Run outcome unknown and
+Writer ACTIVE. No pending Interaction or expected fixture write was observed.
+One state reconciliation through Gul left the public Run unresolved. The
+original Run and its Primary Profile remain available for diagnosis. The
+metadata observer stopped. The file work, approval, follow-up and Close on
+this ordinary-launch candidate remain open.
+
+An accountless scripted Responses comparison used the same Gul and Dolgorae
+executables with a separate Profile. The actual Codex app-server produced a
+typed read-permission Interaction. Gul resolved it once, then a follow-up Turn
+wrote the expected fixture exactly once. One Close reached Closed in both
+projections after 25.06 seconds, with Writer authority NONE. This qualifies
+the scoped loopback path. The cause of the different real-account result is
+still unconfirmed.
+
+### Native command approval correction, 2026-11-19
+
+Dolgorae reported that Codex 0.169 sends `command` as a string in
+`item/commandExecution/requestApproval`. The previous decoder expected an array
+and lost the Turn outcome before opening an Interaction. The producer's debug
+build `fe82adf28a16f87f8b0ab1e5b46dca1d28d090bdd5c91f87922edcc8a131e3d8`
+returns that string as one command entry under the existing v2 descriptor.
+Its producer-side isolated check completed one command approval and one write.
+
+A Gul loopback run against that build received the pending Interaction but
+returned source unavailable for its detail. The bound public Controller read
+returned the same summary and stamps, with `/bin/zsh -lc` at the head of the
+single command entry. Gul had rejected the executable as an absolute path.
+The command card now admits the known system shell forms while checking the
+script for private paths. A regression check covers the native form, Workspace
+path redaction, private operands, and unrecognized shells.
+
+In a fresh accountless run, Gul showed the command approval while the Writer was
+active and the target file was absent. The one-time approval produced exactly
+one expected line. The follow-up Turn retained its response and made its own
+single fixture write. The first Close response was `UNKNOWN` at 13.15 seconds.
+Readback confirmed Closed in Gul and Dolgorae with Writer authority NONE at
+28.67 seconds. Both Profiles stopped. The original real-account Run remained
+outcome unknown with an active Writer when checked. The real-account retry and
+final-pair qualification remain due.
+
+### Real-account approval retry, 2026-11-19
+
+The first retry package opened normally, then rejected its owned gateway
+socket after bind and before Dolgorae changed the mode from `0755` to `0600`.
+Both Profiles stopped before any Run or Turn. Gul now waits for the private
+mode within the existing startup deadline and fails immediately for a different
+owner or node type. The next isolated app opened without arguments, negotiated
+the pinned v2 descriptor, and listened only on loopback.
+
+The real-account check used the producer's command-approval debug build with
+Codex 0.169.0 and `gpt-6.1-sol/high`. In the writable Run, the native command
+card appeared before the target file existed. One approval produced the exact
+one-line fixture and a completed Turn. The follow-up read back the line. The
+non-Git Workspace emitted no file-change projection for that shell write. The
+file bytes and scratch diff confirmed the change.
+
+The read-only Run reported a refused write. The effective policy showed read
+access, with no Writer, and the target stayed absent. The public event stream
+did not include a command receipt for the attempted write. Each Run received
+one Close. Both Close dialogs asked for interruption consent because the
+producer reported unverified background activity before dispatch. The public
+reads showed idle Runs and no pending Interactions. The writable Close briefly
+reported `generation_release_pending`, then both Runs reached Closed with
+Writer authority NONE. Three user Turns ran across the two new Sessions.
+The original real-account failure remains preserved. This check used a scratch
+candidate and leaves the no-consent Close case and final-pair campaign open.
+
+### Phase 4 target preparation, 2026-11-19
+
+The native target exporter verifies a Gul release bundle against its package
+manifest and the candidate identities in the existing native preflight. It
+exports hashes for the images, harness, fixtures, and effect packet. Retained
+v12 and v13 recovery receipts and target manifests were verified for Gul
+`9f234b612d73398c8f662067e4995e26430341cf2d5c380ac44ef6bfa6511839`
+and Dolgorae
+`416e579b5ecbcaf51573a45a87b8a52d854ee1de47990f097356c1a3c3a20f6b`.
+Those receipts apply to that pair.
+
+The current Gul release app built successfully. The current recovery preflight
+refused the command-approval debug image because the provider digest differs
+from its fixed release tuple. Final native execution awaits an identified
+Dolgorae release build containing the approval correction. In the real-account
+retry, both idle Runs needed interruption consent because the producer's
+dedicated-lane census reported `UNVERIFIED`. The observed Close results justify
+terminal closure with consent. The failed census predicate remains unverified.
+
+### Final producer candidate, legacy restore and runtime checks, 2026-11-19
+
+Dolgorae supplied release image
+`ce76fa928e29ed801305b9e8bd2ffc4396d57949f95362199daf5610d152f706`,
+with source base `28b7f74377c31b0655468e08d238eeffb9d6dfee` and patch
+`be172e77f6893f3df2c0cd0e20ca191af3dbbb712905a31ab5c2c35802d16469`.
+Gul binds that image to the checked v2 descriptor and admits it only through
+explicit isolated qualification and the separate candidate package. The
+candidate app opened without arguments, saved and reloaded the exact producer
+selection, negotiated v2, and registered a fresh Workspace through the native
+picker. Its connection and data stayed separate from earlier candidates.
+
+The intended release Gul binary
+`86c515db0ac3ac91f84d93ace5ed600981a3e380cc39150c02ad67679b59d06c`
+passed both legacy restore runs with that producer. The v12 and v13 runs each
+verified prior rows and digests, restored the Gul data and original binding,
+retained the public draft and live Controller carrier, completed both scripted
+Responses, and confirmed the original Close with owned cleanup.
+
+Dolgorae's isolated proof exercised `CloseRun(interrupt=false)` on an idle
+writable Run whose background observation was `UNVERIFIED`. Gul's current
+REQ-DIRECT-006 and REQ-WRITER-008 require explicit interrupt consent for that
+observation. The producer could not attribute the earlier real-account reads
+to a specific census predicate.
+
+With the same release pair, the isolated writable Session accepted one
+command approval, made the expected single file write, and completed a
+follow-up Turn. Its one Close first returned `UNKNOWN`. Gul and Dolgorae
+confirmed the original Run `CLOSED` with writer authority `NONE` 29.17 seconds
+after dispatch. The fixture Profiles stopped successfully.
+
+The three-client accountless run lasted 1800.006 monotonic seconds. Each
+independently authenticated HTTPS client read the original read-only Session
+121 times. At minute 10, one client disconnected its Watch stream and resumed
+from its original cursor after a Turn. At minute 20, the driver sent
+`SIGTERM` to the identity-checked gateway child. A new gateway served the same
+Gul host and original Session, and the follow-up Turn completed. All five
+scripted Responses completed. The original Close was confirmed, Gul observed
+the Session closed, and five empty process observations verified owned cleanup.
+The serial `make test` passed through the browser checks.
+
+The final no-flags package still needs its bounded actual-account work cycle.
+The owned external Controller reset and verified native adoption, independent
+review, and whole-Epic audit remain open.
+
+### Controller replacement and final real-account startup, 2026-11-19
+
+The release-tagged no-flags Gul candidate
+`4e25d45a0257e01acdaf8bd89dc689bbfddb558ebf38a77348a7f7898c738c4f`
+completed native local setup with the final Dolgorae image. The existing
+Codex account used 0.169.0 with `gpt-6.1-sol/high`. Two creation requests
+ran in separate scratch Workspaces. Dolgorae allocated both Runs and left them
+in `starting` with `dedicated_unstarted` and `startup_ownership_incomplete`.
+Gul reported an unknown creation and required host action for the original
+requests. Public event history showed one starting event per Run and no Turn
+identity. Neither target file was created. The writable Writer remained
+`blocked_unknown` and the read-only Writer remained `none`. The two original
+Runs and the primary Profile were retained for diagnosis. The accountless
+observer Profile stopped successfully.
+
+An independent accountless drill used the same candidate images with a fresh
+private desktop and one read-only Run. With its original carrier absent, Gul
+returned `PROVIDER_BLOCKED` for operator state and `UNAVAILABLE` for Submit.
+The producer event cursor stayed at the pre-attempt value. One external
+reset returned a generation-2 Controller. Machine CLI `run status` still
+showed generation 1 after the reset. Gul's native picker accepted the new
+carrier and refreshed the original Session. A public v2 `GetRun` then verified
+generation 2 for the same Run, subject, and installation.
+
+The original draft and conversation survived adoption. A follow-up Turn
+completed and the original Close returned `CONFIRMED`. Gul and Dolgorae
+observed the Run closed with Writer authority `NONE`. Both fixture Profiles
+stopped and five process observations found no remaining owned processes.
+Final actual-account write, approval, read-only refusal, and Close coverage
+remain blocked at startup. Independent review and whole-Epic audit are pending.
+
+### Startup quiescence candidate, 2026-11-19
+
+Dolgorae identified `runtime_quiescence / startup_quiescence_timeout` on
+both retained real-account Runs. Its delayed-Git reproduction matched the
+failure on the previous candidate. The historical logs did not identify the
+retained child executable. The successor image
+`cb10d05f4e1b1e075c13dd5e7d0ea123eba6e982e1ff4480162b281c33bea1d0`
+uses the same public v2 descriptor. The successor package uses a separate
+bundle, data directory, loopback port and Dolgorae HOME. The ordinary app
+process opened without arguments and bound loopback port 17430. Its window was
+unavailable to automation.
+
+Gul release image
+`8904e66c1fb8178022d9970b0527b0e31f39b4eddffc2f829946cba0e50bcf2f`
+passed an isolated accountless writable Start and two Turns with this
+producer. One explicit command approval produced the exact scratch write.
+The original Close first reported `RECOVERY_REQUIRED`. The two public
+projections confirmed Closed with Writer `NONE` 22.44 seconds after dispatch.
+Both fixture Profiles and Gul stopped. The previous real-account Runs remain
+preserved. This successor's actual-account work cycle is still due.
+
+### Real-account work cycle on the startup quiescence candidate, 2026-11-19
+
+The no-argument Gul candidate
+`bc8dd9475230bf2600e83ebe345bf72fe678e6a18c9393a8411c5897fce71e2c`
+ran with Dolgorae `cb10d05f4e1b1e075c13dd5e7d0ea123eba6e982e1ff4480162b281c33bea1d0`,
+Codex 0.169.0, and the existing account at `gpt-6.1-sol/high`. The local
+synthetic password was set through FirstRunSetup. Login, executable selection,
+Workspace selection, capture import, and completion used the native UI.
+
+Both isolated Start requests passed their initial response deadline. Gul's
+Check result action recovered the original creation in each Workspace after
+Dolgorae reached Idle. Each initial prompt was still in its original draft and
+was sent once after the original Session became ready.
+
+The first writable prompt asked for a command with an extra shell wrapper. The
+producer exposed a pending command but Gul's approval-card path guard refused
+the nested absolute shell path. The target file was absent. One Gul Interrupt
+settled that Turn, and the plain command on the same Run opened a valid approval
+card. One approval wrote the expected single line. The next Turn read the line
+back verbatim. The read-only Run reported the requested refusal, had effective
+read access and no Writer, and left the target absent. Its public events
+contained no command execution receipt.
+
+The two original Close requests settled Closed in both Gul and Dolgorae with
+Writer `NONE`. Gul and both owned Profiles stopped. The final census found no
+remaining owned process. This used two Sessions and four accepted Turns within
+the approved 45-minute window. The earlier blocked Runs were preserved.
+At that checkpoint, independent review and whole-Epic audit were still due.
+
+### Final-pair recovery and historical Run disposition, 2026-11-20
+
+The retained release-channel Gul image
+`8904e66c1fb8178022d9970b0527b0e31f39b4eddffc2f829946cba0e50bcf2f`
+passed both Gul-only restoration rehearsals with Dolgorae
+`cb10d05f4e1b1e075c13dd5e7d0ea123eba6e982e1ff4480162b281c33bea1d0`
+and Codex 0.169.0. Migrations from v12 and v13 reached schema v20. Both
+rehearsals preserved legacy rows, the original Run binding, Controller carrier,
+and saved draft. The original Close settled in both cases and the owned
+process census was empty.
+
+The same pair ran for 1800.005 monotonic seconds. Each of three independently
+authenticated HTTPS clients read the original Session 121 times. At minute 10,
+one client resumed its event stream from the original cursor. At minute 20,
+a new gateway recovered the same Session after a signal to the verified fixture
+gateway. The follow-up and final Turns completed, the original Close settled,
+and the owned process census was empty. The default serial `make test` also
+passed.
+
+Dolgorae reported Operator abandonment and removal of the three historical
+real-account test Runs from their original Workspaces. Its readback returned
+`RUN_NOT_FOUND` for each Run and Writer `none` for each Workspace. The
+session records are `aborted` and the original Start or Turn outcome remains
+unresolved. One deletion left no process registrations for the Run. For the
+two runs with incomplete startup ownership, the recorded Worker and Dedicated
+Server were absent. Dolgorae retained their runtime locators for deferred
+cleanup. Full descendant absence remains unverified for those two Runs.
+
+The [Phase 4 member evidence](../evidence/aquarium/E16-T16/external-handoff/8904e66c1fb8178022d9970b0527b0e31f39b4eddffc2f829946cba0e50bcf2f/manifest.json)
+records final candidate identities, campaign outcomes, reused coverage and
+its applicability limits. E16-T16 completed under delegated member acceptance.
+The whole-product audit and final acceptance remain due.
+
+## E16-T16 local setup and isolated package channel, 2026-11-17
+
+The candidate package now stamps its channel at build time and uses a separate
+bundle identifier, default data/log name, port and private provider HOME. Provider
+state stays outside Gul data so Gul backups cannot include producer-owned files.
+The default provider HOME is `~/.gul-candidate`; the longer Application Support
+sibling exceeded the existing gateway Unix socket limit before any child launch.
+The short private root preserves that limit and the existing gateway lifecycle.
+Both command guards run before ownership effects; the offline wizard can open
+before executable selection. Saved candidate executable selection survives a
+normal restart. Explicit diagnostic candidate flags retain their existing guards,
+and ordinary packages retain published-provider admission.
+
+CompleteSetup no longer requires Tailnet. Native authority, revision checks,
+Workspace revalidation, writable capture selection and unchanged current-provider
+validation remain required. The UI follows that local readiness rule and presents
+remote connection preparation as optional. Unapplied host changes still block
+completion. Engine observation, focus, lease and history calculations now share
+the existing injectable logical clock; default wall-clock timers are unchanged.
+Boundary tests do not establish actual 24-hour operation or OS sleep/wake.
+Full current-account and duration qualification remain required for T16 closure.
+
+The retained candidate `f2cb03eb056d7c8a083ab2dd050cc8333f8b98171378dc6b250587a7c9697527`
+completed password/login and local setup through its native UI, including exact
+provider selection, Workspace registration, capture import and `gpt-6.1-sol/high`
+defaults. The first actual-account creation then remained unresolved. Its original
+public outcome check required operation reconciliation; two public Run listings
+returned no Runs. No duplicate creation or model Turn was submitted. At that checkpoint the
+startup cause was unestablished; an empty Run listing did not prove absence of
+original effects. The later approved ten-minute diagnosis sent one fresh public
+StartRun request with the same real-account Profile and no SubmitTurn. Dolgorae
+returned INTERNAL_ERROR/UNKNOWN/UNRESOLVED with retry forbidden. Its original
+operation lookup returned unresolved with no known subjects. Exact Profile Stops
+and the final public process census confirmed cleanup.
+
+The startup blocker is Dolgorae commit `28b7f743`'s numeric losslessness guard in
+`src/run.rs`. The observed Profile includes valid floating-point timeout values
+`3601.0`, `30.0` and `7501.0`. JCS emits their integer forms; the guard compares
+serde_json Values and rejects the changed numeric representation. In
+`caller_start_digest`, this produces INTERNAL_ERROR before the startup reservation
+is persisted. An isolated harness copied the production guard and JCS module
+verbatim, used the actual public Profile snapshot and matching dependency
+versions, and reproduced rejection. Canonical numeric representations and an
+integer control passed; the float and integer controls have identical JCS bytes.
+Gul's UNKNOWN failure branch separately discards the typed original error code,
+and absent startup records remain unresolved in the producer's public lookup.
+No production fix or real model work cycle is established by this diagnosis.
+This remains a blocking qualification result, not acceptance or release.
+
+## E16-T16 new-creation runtime display readiness, 2026-11-17
+
+New Session previously allowed fresh creation after defaults loaded even when
+the separate Profile query was pending or failed. The Codex version and
+Unverified label could therefore be absent before creation. Fresh creation now
+waits for the selected Profile's runtime display. Pending reads show their state;
+failed or missing reads offer an explicit retry. Existing frozen requests and
+original-key recovery retain their own guards and do not require a fresh runtime
+selection. This changes no server eligibility or compatibility policy and adds
+no consent checkbox.
+
+The mounted Chrome regression reproduces the enabled button before the fix.
+Afterward, delayed and failed Profile reads block fresh creation, original-key
+recovery still works, and a successful retry shows Codex 0.169.0 as Unverified
+before creation. The first test attempt used an incorrect button label and
+remains a test failure, separate from the actual reproduction. Type checks,
+frontend/API tests, checked-bundle generation and the release package build pass.
+
+The refreshed intended release app also passes a fresh headed-browser campaign:
+the version and Unverified label appear before creation, two requests complete,
+a saved draft and both results survive reload, and the original UI Close reaches
+Closed. Its public cleanup receipts and five empty owned-process observations
+confirm cleanup. A transient attention state and one console error were observed
+during Close; this campaign does not establish a clean console. The tested Gul
+image is `926cf6d93b5928521921b48c29155f30a2d54d56d0d1188d4d4fb485a33da9c7`.
+The retained app is not installed or published.
+
+An earlier attempt created a Session with a name different from the harness's
+owned intent and failed identity validation after its first result. Its later
+public cleanup uses the original verified Controller and is separate from Gul
+UI Close qualification. That failure and the intervening failed cleanup helpers
+remain unchanged. Earlier release and diagnostic proofs retain their own image
+identities and applicability. The selected technical review predates this local
+correction; its remaining mandatory findings and whole Task/Epic gaps stay open.
+
+## E16-T16 successor core diagnostic correction, 2026-11-17
+
+The first current-tuple `core` invocation fails before proving unknown Submit
+replay. The harness admits the exact Codex169 successor, but the diagnostic
+Gul hook omits that selector and forwards the armed Submit normally. The public
+attempt is Accepted. This is a local diagnostic capability mismatch, not a
+producer defect or a failed release fault injection. The original driver and
+supervisor remain failed. Custody recovery retains the same Session, Controller
+and Close key; public Runs subsequently reach Closed with no Writer or active
+Turn. Exact Profile Stop and five empty owned-process observations establish
+separate physical cleanup. An intermediate recovery helper also fails and is
+retained separately.
+
+The diagnostic-only selector now admits the exact successor digest for the
+existing presend fault and original-key lookup recorder. All existing material,
+private-root and one-shot guards remain. The regression fails before the fix;
+focused native checks pass afterward, as do ordinary and release/native-tag
+inertness checks. This change enables no release hook or other fault campaign.
+A fresh actual core invocation then passes on the corrected diagnostic image:
+original-key unknown lookup/replay, three WRITE effects, typed decisions,
+restart/reconnect and logical closure of both original Sessions. It uses 13
+accountless local Responses requests and one MCP decision, with no protocol or
+cleanup error. The identity-checked Primary fixture receives its planned SIGTERM;
+five empty owned-process observations establish physical absence. This is
+scoped diagnostic evidence, not a release fault-hook result or whole-Task pass.
+An intervening preparation attempt used the wrong observer confirmation key and
+was refused before driver startup, model calls or Session creation; its original
+failure remains separate.
+
+A separate fresh run of the retained release app also completes native picker
+reselection of the original Controller, then a second scripted Turn and original
+whole-session Close. Both public Controller identities remain unchanged, the
+window exits successfully, and the corrected supervisor passes with exact public
+Profile Stops and five empty owned-process observations. This proves reselection
+of the original authority, not external reset or replacement-Controller adoption.
+The earlier desktop and cleanup failures remain failed.
+
+## E16-T16 desktop prerequisite diagnosis and recovery, 2026-11-17
+
+The private desktop import refusal described below came from an omitted test
+prerequisite. Preparation kept the Policy's qualified observer Profile running;
+the desktop supervisor started only the Primary. In a fresh accountless fixture,
+both unchanged provisioning inputs pass with the observer running, fail after
+its exact public Stop, and pass after its exact public Start. The public Policy
+diagnostic identifies the missing observer with `COMPATIBILITY_REJECTED`,
+`profile_observation` and `profile_server_unavailable`. This diagnosis requires
+no producer repair or further broker inquiry.
+
+With the observer started before Gul, the same retained release app accepts the
+capture through its native picker. Actual Wails setup/login, native Workspace
+registration and one read-only Session succeed. Two ordered local scripted
+Turns complete, the second draft is saved, and the original whole-session Close
+reaches Closed in both the UI and the public Run inventory. The catalog's
+advertised default remains gpt-6.1-sol; gpt-5.6-luna/low is the explicit fixture
+selection. These observations supplement the original failed case, which remains
+failed.
+
+The owning window exits with code 0. The supervisor then refuses its Primary-only
+cleanup because both Profile pairs remain in the census. It sends no signal.
+Separate exact public Stops for the observer and Primary succeed, followed by
+five empty owned-process observations. The failed supervisor result and cleanup
+recovery remain separate. The corrected procedure starts the observer before
+Gul and stops it before Primary cleanup. CompleteSetup remains disabled without
+a safe connection URL. Ordinary no-flag S1, live external reset/adoption, the
+whole functional matrix and Phase 4 delivery remain unqualified; the original
+account, soak, review and acceptance boundaries remain.
+
+## E16-T16 private desktop qualification extension, 2026-11-17
+
+Master approved current-Mac private desktop qualification for the pinned
+Codex169 successor after reviewing the serve-only limit. Both affected Task
+and Epic plan scopes pass; the original whole Task/Epic result remains negative.
+The command guard now permits only that selector to own a desktop, with both
+settings-pass identity/HOME/data/port/tailnet checks intact. H3 and supplemental
+desktop selection, diagnose and launchd remain refused. The desktop invocation
+has no subcommand. Source tests and fresh runtime evidence are recorded below
+when observed; the extension itself establishes no native result.
+
+CompleteSetup still requires a safe connection URL. The bounded envelope permits
+no Tailnet/Serve changes or fabricated readiness. Record reachable setup/login,
+native selection and session behavior separately, and preserve full S1 and
+ordinary no-flag launch as unqualified. Account24h, full matrix/docs/Phase4,
+selected review and Task/Epic acceptance retain their existing boundaries.
+
+The new regression first fails because the successor desktop is refused, then
+passes after the bounded guard change. Default and release command/gateway
+checks pass, as does the release/native_gate_b candidate matrix. They include
+saved-tailnet refusal through the actual default desktop syntax, with unchanged
+configuration and no owner/provider effects. The intended release package uses
+Gul SHA-256 `545f2f44787e6a768f49248feb5b5dfd54d6e5c067c0ec7c4219e00932780ff4`
+and package-manifest SHA-256
+`7e13d0c450ea474dd672e673a246d419862356c4f51587b2f4450f4b2eb20039`.
+
+That app owns a fresh Wails desktop and core on the sealed private loopback
+port. Actual synthetic password setup/login and native folder registration
+pass. The actual catalog retains Codex 0.169.0 Unverified; selecting the fixture's
+gpt-5.6-luna/low, general Role and prepared policy saves the defaults. Native file
+selection returns the exact prepared modern capture, but its import is refused.
+The unchanged file passes Gul's loader with two inputs. Read-only public-v2
+calls to the actual running private server accept GetProfile and its context,
+but reject ValidateProvisioning for both inputs with COMPATIBILITY_REJECTED and
+REQUIRED_CLIENT_ACTION_FIX_REQUEST. Earlier bootstrap validation had accepted
+both inputs through its own server. These observations establish a current
+integration blocker, not its root cause or a producer defect.
+
+One original read-only UI creation then refuses with host setup required and
+offers the same-request check. No retry, alternate key or accepted Run follows.
+The fixture records zero Responses, zero MCP decisions and a public empty Run
+inventory. Controller selection/adoption remains unverified. CompleteSetup
+remains disabled without a connection URL; no readiness or network guard is
+bypassed. The native case remains failed for its blocked capture/create path.
+Closing the exact test window exits its owning process with code 0, removes the
+listener and completes exact provider cleanup with five empty owned-process
+observations and no cleanup errors.
+
+A first packet draft retained stale ports and was refused before app/model
+execution; the corrected packet uses the actual fresh bootstrap ports with
+unchanged guards. UI lookup by bundle/name was ambiguous across Gul copies and
+briefly observed another loopback window without input. Only the subsequently
+verified physical-path test window received actions; the unrelated process was
+not closed or signaled. A separate diagnostic server start was refused as
+already running; subsequent public diagnostics attached to the existing socket
+without replacing its owner. These are retained execution limits, not clean
+uninterrupted startup or whole-campaign passage.
+
+## E16-T16 successor creation-policy continuation, 2026-11-17
+
+T16 and E16 remain In Progress. Master approved the Dolgorae checkpoint
+`28b7f74377c31b0655468e08d238eeffb9d6dfee` and the bounded Gul creation-policy
+correction. The received packet's manifest and all 23 files were checked.
+Its unchanged public-v2 proto matches the existing contract pin; no upstream
+contract regeneration or installed-tool change is needed. Producer success
+remains producer evidence, not a Gul result or formal H3 replacement.
+
+The successor source adds the explicit `dolgorae-codex169-28b7f743` isolated serve
+selector and a shared new-creation predicate: Compatible or Unverified,
+Codex >=0.169.0, no blockers and the dedicated lane. Both managed defaults and
+direct host-prepared creation check the current Profile name/server/catalog
+before Controller allocation and persistence, then require unchanged captured
+input from the same server. Existing attempt lookup remains ahead of that gate;
+existing Controller refresh permits Unverified without applying the floor.
+An additive generated Gul `runtime_unverified` field exposes version/status
+in Settings and New Session. Product defaults still use the advertised catalog.
+
+Independent Task and Epic plan scopes cover all original22 parts. Their scoped
+plan results pass while the original global product gaps remain negative.
+CO retains sole writing authority. The original staged18 candidate is preserved
+separately; no checkpoint commit or Task/Epic acceptance is claimed.
+
+Focused provider/settings/engine/host/API/gateway/command tests pass. They cover
+version parsing/floor and future Unverified admission, unavailable authority,
+no allocation/persistence/StartRun after refusal, original-attempt lookup and
+below-floor accepted Controller adoption. The first added test used a wrong
+field name and failed compilation; its corrected run passes. API/frontend
+generation and the integration consistency check pass. These checks are not
+new-pair native or browser qualification.
+
+The new browser fixture prepares managed settings and a Workspace but seeds no
+Session or Turn. It seals the exact prepared Primary key, starts that generation
+after baseline capture, and admits only the fresh UI create/two-Turn/Close case.
+The earlier fixture compile error from a wrong Settings method name is retained;
+the corrected focused driver and Python browser checks pass. The complete
+test-unit gate exits 0 with degraded extraction; the integration check and
+test-e2e exit 0. The later first-Turn observer assignment correction passes the
+affected race fixture suite. The subsequent supervisor classification change is
+limited to reporting shared OS temporary additions.
+
+The intended release package's executable SHA-256 is
+`33e9fdd6360f160d4bef7523d0a4a9e186c6fc28a61af679c0d3e4bc3cbe7fd1`.
+The actual 28b7f743/0.169.0 headed Chrome run creates a fresh read-only Session,
+displays the first response, saves/reloads the second draft and displays its
+distinct accepted Turn and retained response. New Session and Settings both
+show Unverified; Settings retains the actual advertised default separately from
+the fixture's selected tuple. One UI-confirmed Close eventually reaches Closed
+without a replacement Close or Recover. During closure, the UI briefly shows
+stale/recovery attention and one GetOperatorState 400; an uninterrupted
+clean-console path is not claimed. Authentication and host prerequisites were
+prepared through fixture APIs, so full first-run UI/login remains unqualified.
+
+The original supervisor result remains failed: it classified 11 unattributed
+shared OS temporary additions as cleanup errors. The driver exits 0 with
+functional completion, logical closure and owned Gul Stop. Two scripted model
+requests match the two UI inputs, with no protocol failures. Own Chrome socket
+cleanup, exact observer Stop, closed-Run/Writer-none Primary teardown and five
+whole-owned physical-absence samples pass. The added names are shared
+observations, not proof of this fixture's writes. None is deleted by name.
+The source now records those unknown additions for the fresh case, as the
+existing publication case does; owned identity/absence guards are unchanged.
+This disposition preserves the original failed campaign. A separate fresh
+headed run after the reporting correction passes with the same exact release
+Gul and driver bytes: UI creation, two distinct accepted Turns, draft revision3
+across reload, original Close and independent owned cleanup. Six shared OS
+temporary additions remain unattributed and untouched. This is bounded
+read-only flow evidence; prepared setup/login and the other original duties
+retain their limits.
+
+The first independent result assessments retain the original22 current gaps;
+none accepts the whole member. They also identify a misleading capacity banner
+after Closed. Stream allocation intentionally excludes Closed and
+Closing-with-attention, while the former freshness calculation treated any
+viewed actor without a lease as capacity-degraded. Freshness now uses the actual
+stored Summary: Closed reports polling and Closing-with-attention reports stale.
+The stream scheduler, ownership, Close and recovery rules are unchanged.
+The regression fails in four lifecycle/retiring-lease cases before the fix and
+passes afterward, together with affected Close/operator-state race checks.
+An initial test setup failed on an uninitialized test-only map; its corrected
+baseline exposes the actual behavior defect. This product change invalidates
+the earlier package's applicability to the corrected banner. A new intended
+release package has executable SHA-256
+`9f234b612d73398c8f662067e4995e26430341cf2d5c380ac44ef6bfa6511839`.
+Its actual successor lifecycle run passes, including a visible Closed Session
+reporting polling. Transient Close attention
+and the operator-state 400 are retained separately; their complete cause and
+general frequency are not established by the banner correction.
+
+The new `release-lifecycle` harness case requires the exact successor tuple and
+a release Gul image without compiled native fault seams. It covers two isolated
+WRITE effects, ordinary/protected answers, follow-up, writer refusal and
+original-key lookup, retained draft/event reconnect across restart and original
+Close. The existing `core` still requires its injected original-key replay and
+three WRITE effects. The release run exits 0 with 11 scripted Responses requests,
+one protected-input decision, two WRITE effects, retained draft/event convergence
+and two original Sessions observed Closed. Logical closure, owned Gul Stop,
+exact observer Stop and identity-bound Primary teardown all pass, followed by
+five empty owned-process observations. Two shared OS temporary additions remain
+unattributed and untouched. The two Closures retain transient attention and
+operator-state read failures; this result does not establish an uninterrupted
+clean-console path.
+
+The separate intended-release recovery harness uses canonical v12 and synthetic
+v13 seeds, the documented paired backup/verify and Gul-only restore commands,
+and the same intended release image. It compares full stopped-database schema
+and rows, preserved legacy rows and migration digests, automatic pre-upgrade
+images, the original binding and creation key, retained public draft and a
+distinct follow-up Turn. Provider state is never restored. Its first actual v12
+run fails after the first Turn/draft because the harness incorrectly requires
+byte-identical restored migration images. All eight images retain equal schema
+and rows: the documented command consistently snapshots SQLite files, which
+does not promise byte identity. The corrected oracle compares logical contents
+and retains both file hashes. That failed run remains failed; neither its
+preparation nor offline checks establish a successful recovery campaign.
+
+Separate fresh v12 and v13 executions then pass on that same release executable.
+Each uses exactly two scripted Responses with no tool decision or WRITE effect.
+The documented backup/verify/restore commands run six times per case; actual
+Gul migrates to schema20, retains the legacy rows and digests and reopens the
+final restored copy with the original binding/creation key and public draft.
+All eight v12 and seven v13 automatic migration images preserve schema and rows;
+the live carrier bytes and permissions stay unchanged. Each accepts a distinct
+follow-up Turn, observes the original Session Closed and independently completes
+owned physical cleanup. The first failed v12 run also receives a separate
+generated-public-API original Close and identity-bound teardown after diagnosis;
+its original result is not reclassified. The v13 seed is synthesized from the
+immutable migration13 authorities, not produced by a historical Gul binary.
+
+The same exact release app also passes an actual Wails/WebKit attachment check.
+Its initial password-setup screen loads from the sealed loopback owner. Only the
+original headless and attached desktop processes exist; closing the window
+leaves the original headless owner verifiable. No password, account, Session,
+Turn or model request is submitted. Owned host/profile cleanup and five empty
+process observations pass. An initial app-path observation reports no window
+while it loads; a bundle-ID observation then reads the exact sealed port.
+This covers native delivery and attachment, not full S1. At that checkpoint the
+approved candidate was serve-only. An attached window cannot give its headless owner a native
+folder or Controller picker, so full S1 and the external-reset/native-adoption
+drill remain unqualified under this envelope.
+
+Operations now states the hard-link prohibition/residual boundary and the
+fail-closed database/Controller-loss procedure. Its external credential/reset
+command shape is checked against the exact successor source and advertised
+Machine CLI, without performing a live reset. The implementation retains the
+same public-gRPC production path; terminal reset remains an external operator
+operation. This documentation work is not a successful installed-data or
+native-adoption drill.
+
+The affected TO2 assessment identifies a fixture concurrency defect: the release
+budget check and counter increment were separate, and recovery input ordering
+was checked before reserving its ordinal. Two concurrent handlers could both
+pass. Deterministic interleavings reproduce both defects before correction.
+The shared response path now reserves its ordinal under the transport lock;
+the release budget and recovery order checks share that reservation. The
+release case uses only its bounded Gate-B response path. The two regressions
+pass after correction. This changes Python fixture admission, not Gul or
+Dolgorae. Earlier actual 11/two-response counts and their original source
+bindings stay valid within their recorded scopes; no overrun was observed.
+
+Technical review, final campaign reconciliation and the remaining original
+obligations remain due.
+
+All earlier failures, original H3 evidence and their image limits remain.
+Account/deterministic24h authority, the remaining original campaign and Phase4
+package, whole-Epic acceptance, H4 and publication remain separate. Performance
+and current physical-device checkpoints stay suspended under Master's directive.
+
+## E16-T16 packaged-H3 qualification checkpoint, 2026-11-16
+
+T16 is In Progress. Its independent Task/Epic plan scopes are ready. CO admitted
+a bounded correction after affected TE/TO plan review: the release-tagged app
+can explicitly select fixed H3 for isolated serve qualification. The default
+published admission and supplemental release refusals remain. Pre/post-settings
+guards also protect the real OS account's production data when HOME is private.
+Focused command/gateway races and full release and release/native-gate checks
+pass. The first focused attempt failed because a new test used an invalid
+tailnet hostname; its corrected fixture passes, with the original failure kept.
+
+The intended v0.1.0 app was built before native qualification, without installation
+or publication. The manifest records dirty source based on `d5c6bcc`, release
+build tags, Go 1.27.1, bundle metadata and checked frontend inputs. Its executable
+SHA-256 is
+`f0b1f3dab8551ac3f8af3e54a993dd296a51af91c731f80b6dc419546e34258f`.
+A byte-identical private copy passes the existing actual-H3 build-replacement
+case: previous Gul creates the Session; the current app preserves its identity,
+history, draft and backup through upgrade, accepts a new follow-up Turn and
+observes final authoritative Closed after one retained consented Close. The
+Close passes through RECOVERY_REQUIRED/RECOVER, a failed_precondition read and
+closing/attention/EXTERNAL_REPAIR before convergence; it is not an uninterrupted
+happy path. The fixed producer is source
+`d40303b4df3a95acf3ba2758e54a46d6d2838e40`, executable SHA-256
+`e676dabc8b6ea2703cdf21003bddf572a5d18be48d53a923525df0bd3b1ead1d`,
+with pinned Codex 0.164.0 and scripted loopback Responses. There are three model
+requests, no MCP decisions, no protocol/cleanup errors and no owned process left.
+Primary fixture cleanup uses an identity-rechecked SIGTERM, separately from
+product Close; normal_Profile_stop is false and five absence samples pass.
+This case does not prove fresh creation by the current image or managed UI setup.
+The driver has native_gate_b tags; the tested Gul has release tags. The original
+harness result's generic build label is retained and corrected by the exact
+package/copy receipts, without rewriting its verdict.
+
+Actual headed local Chrome then reads the same closed Session from the original
+packaged executable. Inbox, both user/final-response history pairs, the result
+tab and diagnostic view are readable; Submit stays disabled for the closed
+Session. Authentication uses a real synthetic-fixture API Login with a private
+cookie handoff, not a claim of headed password entry. Aside was unavailable;
+Chrome uses a task-owned temporary profile and a private TLS SPKI pin. The UI
+continuation makes no model, Run, Turn or Submit request. Browser/Gul/provider
+processes settle with no remaining owner process; the private cookie file and
+browser profile are removed. Independent review identifies missing Gul version
+in this package's diagnostic view. Packaging now stamps the numeric product
+version from the same authority as Info.plist and the manifest; unstamped builds
+retain module-version/unknown behavior. Rebuilt release executable SHA-256
+`d964107716561dd39e5867f920bec918f4838700710632ca66ebb5e082a77dcd`
+passes an actual authenticated HTTPS GetSummary: Gul is 0.1.0. The provider path
+is deliberately absent, so this read starts no provider or model work. The first
+probe omitted the required CSRF header and was refused with 403; the corrected
+probe uses Login's actual token. Both owned hosts exit cleanly. This version-only
+correction reuses the earlier functional contribution with its original image
+identity and source applicability, without claiming a fresh native lifecycle.
+
+New Session remains blocked: the actual H3 catalog has no compatible Profile
+defaults, even after local name/instruction input. Earlier fixed-H3/0.164 and
+withdrawn 0.166 qualified-start refusals remain original evidence. No compatibility
+classification, candidate pin or required creation path was relaxed. The
+packaging correction resolves artifact admission, not this integration gap.
+There is no new producer-code defect verdict or outbound request.
+
+The optional SOT release-readiness mode now rejects missing explicit whole-v0.1
+promotion/evidence, undispositioned Recommended items and incomplete required
+Tasks/Epics. Existing Current State and Recommended tables remain the owners;
+no dispositions are populated. The normal development gate remains separate.
+Synthetic positives and 23 negative release cases pass. Affected review adds
+required-row/fallback validation and excludes fenced examples from evidence
+headings, including duplicate-slug collisions. An initial fixture
+incorrectly removed historical prose needed by another SOT invariant; the fixture
+now preserves that prose. No real requirement or lifecycle was promoted. The serial `make check test-unit`
+passes with exit 0 and no extracted failures; its degraded extractor status does
+not replace the command result. This includes the changed native Python metadata
+checks. Only the affected SOT fixtures rerun after the final guard correction;
+unchanged Go/frontend/native contributions retain their applicable results.
+
+The actual package contribution does not establish Wails, fresh S1/S2 creation,
+all S1..S10 final-pair flows, final-pair v12/v13 restoration, documentation dry
+runs, independently authorized real-account work or the original deterministic
+24-hour three-client obligation. Master's current directive suspends performance
+measurements and physical-device/Serve checkpoints; it does not silently waive
+other original criteria. T16 completion, the retained Phase 4 evidence package,
+whole-Epic acceptance and H4 remain open. Private runtime state is retained only
+for evidence consumers, with no active process; runtime paths are not durable
+publication evidence.
 
 ## E16-T15 security qualification accepted, 2026-11-16
 

@@ -84,6 +84,8 @@ func nativeReplayCandidateDigest(selection string) (string, bool) {
 		return FixedH3SHA256, true
 	case CurrentQualificationCandidate:
 		return CurrentQualificationSHA256, true
+	case Codex169Candidate:
+		return Codex169SHA256, true
 	default:
 		return "", false
 	}

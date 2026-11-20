@@ -58,7 +58,7 @@ type selection struct {
 
 func (p *selection) PickFile(context.Context, string) (string, error) { p.calls++; return p.path, nil }
 func profile(name string) *pb.ProfileProjection {
-	return &pb.ProfileProjection{Name: name, Compatibility: pb.ProfileCompatibility_PROFILE_COMPATIBILITY_COMPATIBLE, SupportedExecutionLanes: []pb.ExecutionLane{pb.ExecutionLane_EXECUTION_LANE_DEDICATED}, Models: []*pb.ModelCapability{{ModelId: "model", IsDefault: true, SupportedEfforts: []string{"low", "medium", "high"}}}}
+	return &pb.ProfileProjection{Name: name, RuntimeVersion: proto.String("0.169.0"), Compatibility: pb.ProfileCompatibility_PROFILE_COMPATIBILITY_COMPATIBLE, SupportedExecutionLanes: []pb.ExecutionLane{pb.ExecutionLane_EXECUTION_LANE_DEDICATED}, Models: []*pb.ModelCapability{{ModelId: "model", IsDefault: true, SupportedEfforts: []string{"low", "medium", "high"}}}}
 }
 func setup(t *testing.T) (*Service, *catalog) {
 	t.Helper()
@@ -130,6 +130,23 @@ func TestSettingsDefaultsNeverGuessAmbiguousOrIncompatibleSelection(t *testing.T
 		t.Fatal(out, err)
 	}
 }
+func TestSettingsRetainsUnverifiedRuntimeAndAdvertisedDefaults(t *testing.T) {
+	newer := profile("newer")
+	newer.Compatibility = pb.ProfileCompatibility_PROFILE_COMPATIBILITY_UNVERIFIED
+	newer.RuntimeVersion = proto.String("0.170.0")
+	newer.Models[0].ModelId = "advertised-model"
+	old := profile("old")
+	old.RuntimeVersion = proto.String("0.168.9")
+	items, err := checkedProfiles([]*pb.ProfileProjection{newer, old})
+	if err != nil || len(items) != 1 || !items[0].Unverified || items[0].Version != "0.170.0" {
+		t.Fatal("eligible Unverified status lost or old version admitted", items, err)
+	}
+	defaults, ok := ResolveDefaults(config.Defaults{}, items)
+	if !ok || defaults.Profile != "newer" || defaults.Model != "advertised-model" || defaults.Effort != "medium" {
+		t.Fatal("advertised defaults replaced by fixture selection", defaults, ok)
+	}
+}
+
 func captureFile(t *testing.T, root string) *pb.ProvisioningInput {
 	t.Helper()
 	in := &pb.ProvisioningInput{Workspace: &pb.WorkspaceRef{AbsolutePath: root, ExpectedWorkspaceId: "workspace"}, Selection: &pb.ProvisioningSelection{ProfileName: "default", RoleName: "general", PolicyName: "policy", Configuration: &pb.AdmittedConfiguration{Model: "model", Effort: "medium", PurposeKind: pb.PurposeKind_PURPOSE_KIND_INTERACTIVE, ExecutionLane: pb.ExecutionLane_EXECUTION_LANE_DEDICATED, RequestedAccess: pb.CreationMode_CREATION_MODE_WRITABLE}}, Instructions: &pb.CapturedInstructions{RoleName: "general"}}

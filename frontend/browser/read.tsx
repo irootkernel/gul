@@ -23,6 +23,7 @@ let createdSession: typeof session | undefined;
 let creation: CreationAttemptSummary | undefined;
 let openSubmit: SubmitAttemptSummary | undefined;
 let creationUnknown = new URLSearchParams(location.search).has("creation-unknown");
+const creationClosable = new URLSearchParams(location.search).has("creation-closable");
 let acceptOriginal = false;
 let transportLoss = new URLSearchParams(location.search).has("submit-transport-loss");
 const submits = new Map<string, SubmitAttemptSummary>();
@@ -126,7 +127,7 @@ const clients: ReadClients = {
   files: readFilesFixture,
   operator: operatorFixture,
   sessions: {
-    async listSessions() {return create(ListSessionsResponseSchema, {sessions: createdSession ? [createdSession] : new URLSearchParams(location.search).has("empty") ? [] : [session], workspaces: [{workspaceId: "workspace", displayName: "검증 작업 폴더"}], openCreations: creation && creation.status !== AttemptStatus.ACCEPTED ? [creation] : []});},
+    async listSessions() {return create(ListSessionsResponseSchema, {sessions: createdSession ? [createdSession] : new URLSearchParams(location.search).has("empty") ? [] : [session], workspaces: [{workspaceId: "workspace", displayName: "검증 작업 폴더"}], openCreations: creation && creation.status !== AttemptStatus.ACCEPTED && creation.status !== AttemptStatus.RETIRED ? [creation] : []});},
     async getSession(request) {
       streamDiagnostics.sessionReads++;
       if (request.sessionId === "session-created" && createdSession) return create(GetSessionResponseSchema, {session: createdSession, sendEligible: !openSubmit?.locked && !createdSession.manualResolution, ...(openSubmit ? {openSubmit} : {}), submitAttempts: [...submits.values()]});
@@ -136,13 +137,24 @@ const clients: ReadClients = {
       if (!request.clientAttemptId || request.workspaceId !== "workspace" || (request.mode !== SessionMode.CAN_EDIT && request.mode !== SessionMode.READ_ONLY)) throw new Error("invalid creation");
       if (!creation || creation.clientAttemptId !== request.clientAttemptId) {
         writes.createCalls++;
-        creation = create(CreationAttemptSummarySchema, {clientAttemptId: request.clientAttemptId, attemptId: "creation-one", workspaceId: request.workspaceId, name: request.name ?? "새 세션", mode: request.mode, initialPrompt: request.initialPrompt ?? "", status: AttemptStatus.UNKNOWN, substate: AttemptSubstate.NONE, retryAllowed: true});
+        creation = create(CreationAttemptSummarySchema, {clientAttemptId: request.clientAttemptId, attemptId: "creation-one", workspaceId: request.workspaceId, name: request.name ?? "새 세션", mode: request.mode, initialPrompt: request.initialPrompt ?? "", status: AttemptStatus.UNKNOWN, substate: AttemptSubstate.NONE, retryAllowed: !creationClosable, reconcileAllowed: creationClosable});
         if (!creationUnknown) bindCreation();
       }
       return create(CreateSessionResponseSchema, {creation, ...(createdSession ? {session: createdSession} : {}), draft: {content: draftContent, revision: draftRevision}});
     },
     async recoverCreation(request) {
       if (!creation || request.clientAttemptId !== creation.clientAttemptId) throw new Error("unknown creation");
+      if (creationClosable) {
+        if (request.action === CreationRecoveryAction.RECONCILE_START) {
+          creation = {...creation, status: AttemptStatus.REJECTED, discardAllowed: true, reconcileAllowed: false, closedWithoutAcceptance: true};
+        } else if (request.action === CreationRecoveryAction.DISCARD_REFUSED && creation.closedWithoutAcceptance) {
+          creation = {...creation, status: AttemptStatus.RETIRED};
+          creationUnknown = false;
+        } else if (request.action !== CreationRecoveryAction.CHECK_STATUS) {
+          throw new Error("original key cannot be replayed");
+        }
+        return create(RecoverCreationResponseSchema, {creation});
+      }
       if (request.action === CreationRecoveryAction.DISCARD_REFUSED) throw new Error("not refused");
       creationUnknown = false; bindCreation();
       return create(RecoverCreationResponseSchema, {creation, session: createdSession!, draft: {content: draftContent, revision: draftRevision}});

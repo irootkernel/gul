@@ -22,6 +22,31 @@ const NativeSpecialistCandidate = "dolgorae-d1de667"
 const NativeSpecialistCommit = "d1de667599c7e81832b28ad0e5e8d8edc9a1d724"
 const NativeSpecialistSHA256 = "e901cf6b5bc0b6cb59dd92fd68adfb0223a982db10b16ce6329684e9edb9ea29"
 
+// Codex169Candidate is the separately approved isolated creation-policy checkpoint.
+const Codex169Candidate = "dolgorae-codex169-28b7f743"
+const Codex169Commit = "28b7f74377c31b0655468e08d238eeffb9d6dfee"
+const Codex169SHA256 = "416e579b5ecbcaf51573a45a87b8a52d854ee1de47990f097356c1a3c3a20f6b"
+
+// StartRecoveryCandidate is the isolated successor that adds Start reconciliation.
+const StartRecoveryCandidate = "dolgorae-start-recovery-9395794e38ea"
+const StartRecoverySHA256 = "bd546ce71f080352817edeaae6074676f4be2d9945a63f85e592013f5cb5f0e3"
+
+// StartupAncestryCandidate includes the startup census and v4 membership fixes.
+const StartupAncestryCandidate = "dolgorae-startup-ancestry-profile-v4-c87bb616bdd4"
+const StartupAncestrySHA256 = "df6211ef58e6a23e4224a4300a068d37e3245ab43f65276d2bd1e7346223ee9a"
+
+// StartupOwnershipCandidate supplies the verified startup ownership local build.
+const StartupOwnershipCandidate = "dolgorae-startup-ownership-177a42b3b695"
+const StartupOwnershipSHA256 = "177a42b3b69563a7eae9bfa067412adcb992c08942880594d346415a36c5cd81"
+
+// FinalCodex169Candidate is Dolgorae's release candidate for Gul E16.
+const FinalCodex169Candidate = "dolgorae-gul-e16-close-be172e77f689"
+const FinalCodex169SHA256 = "ce76fa928e29ed801305b9e8bd2ffc4396d57949f95362199daf5610d152f706"
+
+// StartupQuiescenceCandidate is the release candidate with the dedicated startup fix.
+const StartupQuiescenceCandidate = "dolgorae-gul-e16-startup-cb10d05f4e1b"
+const StartupQuiescenceSHA256 = "cb10d05f4e1b1e075c13dd5e7d0ea123eba6e982e1ff4480162b281c33bea1d0"
+
 func developmentCandidateDigest(selection string) (string, bool) {
 	switch selection {
 	case FixedH3Candidate:
@@ -30,6 +55,18 @@ func developmentCandidateDigest(selection string) (string, bool) {
 		return CurrentQualificationSHA256, true
 	case NativeSpecialistCandidate:
 		return NativeSpecialistSHA256, true
+	case Codex169Candidate:
+		return Codex169SHA256, true
+	case StartRecoveryCandidate:
+		return StartRecoverySHA256, true
+	case StartupAncestryCandidate:
+		return StartupAncestrySHA256, true
+	case StartupOwnershipCandidate:
+		return StartupOwnershipSHA256, true
+	case FinalCodex169Candidate:
+		return FinalCodex169SHA256, true
+	case StartupQuiescenceCandidate:
+		return StartupQuiescenceSHA256, true
 	default:
 		return "", false
 	}
@@ -37,8 +74,9 @@ func developmentCandidateDigest(selection string) (string, bool) {
 
 // ValidateDevelopmentCandidate is admission, not permission to execute native
 // work. test-live additionally checks the approved private roots and native HOME.
+// Release builds retain the explicit fixed-H3 and approved Codex169 profiles.
 func ValidateDevelopmentCandidate(selection, home string) error {
-	if _, known := developmentCandidateDigest(selection); !known || !developmentCandidates {
+	if _, known := developmentCandidateDigest(selection); !known || !developmentCandidates && selection != FixedH3Candidate && selection != Codex169Candidate && selection != StartRecoveryCandidate && selection != StartupAncestryCandidate && selection != StartupOwnershipCandidate && selection != FinalCodex169Candidate && selection != StartupQuiescenceCandidate {
 		return ErrIdentity
 	}
 	if !filepath.IsAbs(home) || filepath.Clean(home) != home {

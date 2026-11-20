@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	clientv2 "github.com/rootkernel/gul/contract/generated/go/clientv2"
 	v1 "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v1"
 	pb "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v2"
 	rpc "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v2/dolgoraev2connect"
@@ -32,6 +33,7 @@ type transportV2Runtime struct {
 	t               *testing.T
 	bad             atomic.Bool
 	omitObservation atomic.Bool
+	currentContract atomic.Bool
 }
 
 func (s *transportV2Runtime) GetCapabilities(_ context.Context, q *connect.Request[pb.GetCapabilitiesRequest]) (*connect.Response[pb.GetCapabilitiesResponse], error) {
@@ -52,7 +54,31 @@ func (s *transportV2Runtime) GetCapabilities(_ context.Context, q *connect.Reque
 			}
 		}
 	}
-	return connect.NewResponse(&pb.GetCapabilitiesResponse{Context: &pb.ResponseContext{ProtocolVersion: version, ServerInstanceId: "v2-fixture-server"}, DolgoraeVersion: "0.1.4", DescriptorSha256: provider.H1Descriptor, SupportedMethods: methods, Features: &pb.RuntimeFeatureCapabilities{}}), nil
+	descriptor := provider.H1Descriptor
+	if s.currentContract.Load() {
+		descriptor = clientv2.StartReconciliationDescriptorSHA256
+		methods = append(methods, startReconciliationMethod)
+	}
+	return connect.NewResponse(&pb.GetCapabilitiesResponse{Context: &pb.ResponseContext{ProtocolVersion: version, ServerInstanceId: "v2-fixture-server"}, DolgoraeVersion: "0.1.4", DescriptorSha256: descriptor, SupportedMethods: methods, Features: &pb.RuntimeFeatureCapabilities{}}), nil
+}
+
+type transportV2Operations struct {
+	rpc.UnimplementedOperationServiceHandler
+	reconciles atomic.Int32
+}
+
+func (s *transportV2Operations) ReconcileStartOperation(_ context.Context, q *connect.Request[pb.ReconcileStartOperationRequest]) (*connect.Response[pb.LookupOperationResponse], error) {
+	s.reconciles.Add(1)
+	if q.Msg.GetContext().GetProtocolVersion() != 2 || q.Msg.GetOperation().GetIdempotencyKey() != "original-start" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("expected original Start operation and context"))
+	}
+	return connect.NewResponse(&pb.LookupOperationResponse{
+		Context: &pb.ResponseContext{ProtocolVersion: 2, ServerInstanceId: "v2-fixture-server"},
+		Result: &pb.LookupOperationResponse_ClosedWithoutAcceptance{ClosedWithoutAcceptance: &pb.ClosedStartOperation{
+			Operation: q.Msg.Operation, ClosureReceiptDigest: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			DurableWatermark: 1, OriginalKeyPermanentlyClosed: true,
+		}},
+	}), nil
 }
 
 type transportV2Interaction struct {
@@ -240,11 +266,13 @@ func TestV2ProductionTransportNegotiationContextCarrierAndNoReplay(t *testing.T)
 	run := &transportV2Run{t: t}
 	interaction := &transportV2Interaction{t: t}
 	writer := &transportV2Writer{t: t}
+	operations := &transportV2Operations{}
 	mux := http.NewServeMux()
 	mux.Handle(rpc.NewRuntimeServiceHandler(runtime))
 	mux.Handle(rpc.NewRunServiceHandler(run))
 	mux.Handle(rpc.NewInteractionServiceHandler(interaction))
 	mux.Handle(rpc.NewWriterServiceHandler(writer))
+	mux.Handle(rpc.NewOperationServiceHandler(operations))
 	protocols := new(http.Protocols)
 	protocols.SetUnencryptedHTTP2(true)
 	server := &http.Server{Handler: mux, Protocols: protocols}
@@ -405,5 +433,30 @@ func TestV2ProductionTransportNegotiationContextCarrierAndNoReplay(t *testing.T)
 				t.Fatal("ValidateWriterStateV2 failed on transport fixture", wsID, err)
 			}
 		}
+	}
+	reconcile := g.V2().(provider.StartReconciliationV2)
+	original := provider.StartRunOperationRef("original-principal", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "original-start", 7)
+	request := &pb.ReconcileStartOperationRequest{Controller: ctrl, Operation: original}
+	if _, err = reconcile.ReconcileStartOperation(t.Context(), request); reconcile.SupportsStartReconciliation() ||
+		!errors.Is(err, provider.ErrIncompatible) || operations.reconciles.Load() != 0 {
+		t.Fatal("historical descriptor admitted optional reconciliation", err)
+	}
+	runtime.currentContract.Store(true)
+	if err = g.AttachSocketV2(t.Context(), socket); err != nil || !reconcile.SupportsStartReconciliation() {
+		t.Fatal("current candidate did not negotiate reconciliation", err)
+	}
+	current := g.channel
+	t.Cleanup(func() { current.close(context.Background()) })
+	g.channel.validateCarrier = func(_ context.Context, method string, ref *v1.ControllerCarrierRef, _ *v1.StartRunRequest) error {
+		if method != startReconciliationMethod || ref.GetExpectedControllerId() != "controller" || ref.GetExpectedControllerGeneration() != 7 {
+			t.Error("reconciliation did not validate the original carrier")
+		}
+		return nil
+	}
+	response, err := reconcile.ReconcileStartOperation(t.Context(), request)
+	if err != nil || clientv2.ValidateLookup(response, original) != nil ||
+		!response.GetClosedWithoutAcceptance().GetOriginalKeyPermanentlyClosed() ||
+		operations.reconciles.Load() != 1 || run.starts.Load() != 1 || request.Context != nil {
+		t.Fatal("optional reconciliation did not transport a validated closure without redispatch", err)
 	}
 }

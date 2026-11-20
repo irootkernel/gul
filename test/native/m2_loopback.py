@@ -787,7 +787,18 @@ class FunctionalTransport(M2Transport):
             self.failures.extend("queue observation: " + reason for reason in probe.failures)
         return super().stop()
 
+    def _reserve_response(self, body):
+        if self.packet.get("functional_case") == live.RELEASE_LIFECYCLE_CASE:
+            with self.lock:
+                if self.calls >= 16:
+                    raise ValueError("release lifecycle exceeded its 16-response budget")
+                self.calls += 1
+                return self.calls
+        return super()._reserve_response(body)
+
     def responses(self, handler, body):
+        if self.packet.get("functional_case") == live.RELEASE_LIFECYCLE_CASE:
+            return loopback.Transport.responses(self, handler, body)
         user = [item for item in body.get("input", [])
                 if isinstance(item, dict) and item.get("role") == "user"]
         text = json.dumps(user[-1] if user else body.get("input", []), ensure_ascii=False)

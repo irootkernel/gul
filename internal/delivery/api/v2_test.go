@@ -22,6 +22,7 @@ import (
 	"github.com/rootkernel/gul/internal/provider"
 	"github.com/rootkernel/gul/internal/storage"
 	"github.com/rootkernel/gul/internal/workspace"
+	"google.golang.org/protobuf/proto"
 )
 
 func readFixture(t *testing.T) (*authFixture, *engine.Engine) {
@@ -362,8 +363,16 @@ type apiV2StubPort struct {
 	lookupOpFn   func(context.Context, *publicv2.LookupOperationRequest) (*publicv2.LookupOperationResponse, error)
 }
 
+func (s *apiV2StubPort) GetProfile(context.Context, *publicv2.GetProfileRequest) (*publicv2.GetProfileResponse, error) {
+	return &publicv2.GetProfileResponse{Context: &publicv2.ResponseContext{ServerInstanceId: "api-fixture"},
+		Profile: &publicv2.ProfileProjection{Name: "default", RuntimeVersion: proto.String("0.169.0"),
+			Compatibility:           publicv2.ProfileCompatibility_PROFILE_COMPATIBILITY_COMPATIBLE,
+			SupportedExecutionLanes: []publicv2.ExecutionLane{publicv2.ExecutionLane_EXECUTION_LANE_DEDICATED},
+			Models:                  []*publicv2.ModelCapability{{ModelId: "gpt-5", SupportedEfforts: []string{"low", "medium", "high"}}}}}, nil
+}
+
 func (s *apiV2StubPort) ValidateProvisioning(_ context.Context, req *publicv2.ValidateProvisioningRequest) (*publicv2.ValidateProvisioningResponse, error) {
-	return &publicv2.ValidateProvisioningResponse{Captured: req.GetInput()}, nil
+	return &publicv2.ValidateProvisioningResponse{Context: &publicv2.ResponseContext{ServerInstanceId: "api-fixture"}, Captured: req.GetInput()}, nil
 }
 func (s *apiV2StubPort) StartRun(ctx context.Context, req *publicv2.StartRunRequest) (*publicv2.StartRunResponse, error) {
 	s.mu.Lock()

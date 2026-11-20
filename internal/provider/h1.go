@@ -25,7 +25,11 @@ func (a *Admission) Negotiate(caps *pb.GetCapabilitiesResponse, methods ...strin
 	if len(methods) == 0 || caps == nil || !known(caps.ProtoReflect()) {
 		return ErrInvalid
 	}
-	if err := clientv2.RequireMethods(caps, H1Descriptor, methods...); err != nil {
+	descriptor := caps.GetDescriptorSha256()
+	if descriptor != H1Descriptor && descriptor != clientv2.StartReconciliationDescriptorSHA256 {
+		return ErrInvalid
+	}
+	if err := clientv2.RequireMethods(caps, descriptor, methods...); err != nil {
 		return err
 	}
 	a.instance = caps.GetContext().GetServerInstanceId()

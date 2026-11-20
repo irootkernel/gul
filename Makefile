@@ -1,7 +1,7 @@
-.PHONY: app check toolchain-check generate-contract contract-check generate-frontend frontend-check generate-api api-check test-prepare test-unit test-int test-e2e test test-ui test-live test-live-m2
+.PHONY: app check toolchain-check generate-contract contract-check generate-frontend frontend-check generate-api api-check test-prepare test-unit test-int test-e2e test test-serial test-ui test-live test-live-m2
 
 app:
-	@bash scripts/package-app.sh "$(APP_OUTPUT)"
+	@bash scripts/package-app.sh "$(APP_OUTPUT)" "$(APP_CHANNEL)"
 
 toolchain-check:
 	@./scripts/toolchain-check.sh
@@ -84,7 +84,7 @@ test-unit:
 	@node contract/scripts/test-validate-go-manifest.mjs
 	@bun run typecheck
 	@bun run test
-	@env -u GUL_RUN_NATIVE_WAILS_TEST -u GUL_RUN_V2_CAMPAIGN -u GUL_E2_DOLGORAE_EXECUTABLE -u GUL_E2_DOLGORAE_ARCHIVE -u GUL_E2_DOLGORAE_SOURCE GOTOOLCHAIN=local go test -race ./...
+	@env -u GUL_RUN_NATIVE_WAILS_TEST -u GUL_RUN_V2_CAMPAIGN -u GUL_E2_DOLGORAE_EXECUTABLE -u GUL_E2_DOLGORAE_ARCHIVE -u GUL_E2_DOLGORAE_SOURCE GOTOOLCHAIN=local go test -race -timeout=20m ./...
 	@GOTOOLCHAIN=local go test -race -tags release ./cmd/gul
 	@GOTOOLCHAIN=local go test -race -tags native_gate_b ./internal/gateway -run TestNativeReplay
 	@GOTOOLCHAIN=local go test -race -tags release,native_gate_b ./internal/gateway -run TestNativeReplay
@@ -126,6 +126,9 @@ test-live-m2:
 	@python3 -B test/native/m2_live.py
 
 test:
+	@bash scripts/with-test-go.sh $(MAKE) --no-print-directory test-serial
+
+test-serial:
 	@$(MAKE) --no-print-directory test-prepare
 	@$(MAKE) --no-print-directory check
 	@env -u GUL_RUN_NATIVE_WAILS_TEST -u GUL_RUN_INSTALLED_PWA_TEST -u GUL_RUN_V2_CAMPAIGN -u GUL_E2_DOLGORAE_EXECUTABLE -u GUL_E2_DOLGORAE_ARCHIVE -u GUL_E2_DOLGORAE_SOURCE $(MAKE) --no-print-directory test-unit

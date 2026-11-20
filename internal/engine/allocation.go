@@ -132,8 +132,9 @@ func (e *Engine) rebalance(now time.Time) []chan struct{} {
 func (e *Engine) observeCandidate(a *actor, s Summary) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	e.candidates[key(a.binding.SubjectID, a.binding.ID)] = candidate{s, time.Now()}
-	e.rebalance(time.Now())
+	now := e.now()
+	e.candidates[key(a.binding.SubjectID, a.binding.ID)] = candidate{s, now}
+	e.rebalance(now)
 }
 func (e *Engine) acquire(ctx context.Context, a *actor) (context.Context, func(), bool) {
 	k := key(a.binding.SubjectID, a.binding.ID)
@@ -148,7 +149,7 @@ func (e *Engine) acquire(ctx context.Context, a *actor) (context.Context, func()
 		return nil, nil, false
 	}
 	leaseCtx, cancel := context.WithCancel(ctx)
-	l := &watchLease{cancel: cancel, done: make(chan struct{}), since: time.Now()}
+	l := &watchLease{cancel: cancel, done: make(chan struct{}), since: e.now()}
 	e.leases[k] = l
 	delete(e.pendingSince, k)
 	return leaseCtx, func() {
@@ -157,12 +158,18 @@ func (e *Engine) acquire(ctx context.Context, a *actor) (context.Context, func()
 		delete(e.leases, k)
 		<-e.streams
 		close(l.done)
-		e.rebalance(time.Now())
+		e.rebalance(e.now())
 		e.mu.Unlock()
 	}, true
 }
 
-func (e *Engine) Freshness(subject, id string) string {
+func (e *Engine) freshness(subject, id string, summary Summary) string {
+	if summary.Snapshot.Closed {
+		return "polling"
+	}
+	if summary.Snapshot.Closing && summary.Snapshot.Attention {
+		return "stale"
+	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	k := key(subject, id)
@@ -172,7 +179,7 @@ func (e *Engine) Freshness(subject, id string) string {
 	if e.leases[k] != nil && e.desired[k] {
 		return "streaming"
 	}
-	if e.viewedLocked(subject, id, time.Now()) {
+	if e.viewedLocked(subject, id, e.now()) {
 		return "capacity_degraded"
 	}
 	return "polling"

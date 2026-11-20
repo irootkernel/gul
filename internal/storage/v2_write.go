@@ -398,7 +398,7 @@ func (r EngineRepository) UpdateCreationAttemptOutcome(ctx context.Context, subj
 	if err != nil {
 		return engine.CreationAttempt{}, err
 	}
-	if current.State == "accepted" {
+	if current.State == "accepted" || current.State == "retired" || current.ClosedWithoutAcceptance() {
 		return current, nil
 	}
 	hu := 0
@@ -454,7 +454,7 @@ func (r EngineRepository) ClaimCreationRetry(ctx context.Context, subject, clien
 	if err != nil {
 		return engine.CreationAttempt{}, err
 	}
-	if current.RetryUsed ||
+	if current.State == "retired" || current.ClosedWithoutAcceptance() || current.RetryUsed ||
 		(current.Substate != "retry_same_key" && current.LookupProof != "absent" && current.LookupProof != "not_accepted_retryable") {
 		return engine.CreationAttempt{}, engine.ErrConflict
 	}
@@ -494,6 +494,9 @@ func (r EngineRepository) AcceptCreationAttempt(ctx context.Context, subject, cl
 	current, err := scanCreationAttempt(tx.QueryRowContext(ctx, selectCreationAttemptSQL+` WHERE a.subject_id=? AND a.client_attempt_id=?`, subject, clientAttemptID))
 	if err != nil {
 		return engine.CreationAttempt{}, engine.Draft{}, err
+	}
+	if current.State == "retired" || current.ClosedWithoutAcceptance() {
+		return engine.CreationAttempt{}, engine.Draft{}, engine.ErrConflict
 	}
 	now := time.Now().UTC()
 	nowRaw := timestamp(now)
@@ -1117,11 +1120,12 @@ func (r EngineRepository) DiscardRefusedCreation(ctx context.Context, subject, c
 	if _, err = tx.ExecContext(ctx, `UPDATE creation_attempt_details SET substate='none',updated_at=? WHERE subject_id=? AND client_attempt_id=?`, nowRaw, subject, clientAttemptID); err != nil {
 		return engine.CreationAttempt{}, err
 	}
-	if !current.HadUnknown || current.LookupProof == "absent" || current.LookupProof == "not_accepted_retryable" {
+	if !current.HadUnknown || current.LookupProof == "absent" || current.LookupProof == "not_accepted_retryable" || current.ClosedWithoutAcceptance() {
 		if _, err = tx.ExecContext(ctx, `UPDATE controller_credential_metadata
 SET allocation_started=0,allocation_key='',allocation_workspace=''
-WHERE binding_id=? AND NOT EXISTS(SELECT 1 FROM primary_session_bindings WHERE controller_binding_id=?)`,
-			current.CredentialID, current.CredentialID); err != nil {
+WHERE binding_id=? AND allocation_key=? AND allocation_workspace=?
+  AND NOT EXISTS(SELECT 1 FROM primary_session_bindings WHERE controller_binding_id=?)`,
+			current.CredentialID, current.IdempotencyKey, current.ProviderWorkspaceID, current.CredentialID); err != nil {
 			return engine.CreationAttempt{}, err
 		}
 	}

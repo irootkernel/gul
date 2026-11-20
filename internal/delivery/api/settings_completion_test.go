@@ -27,7 +27,7 @@ type settingsCatalog struct {
 }
 
 func (*settingsCatalog) ListProfiles(context.Context, *public.ListProfilesRequest) (*public.ListProfilesResponse, error) {
-	return &public.ListProfilesResponse{Context: &public.ResponseContext{ServerInstanceId: "settings-instance"}, Items: []*public.ProfileProjection{{Name: "default", Compatibility: public.ProfileCompatibility_PROFILE_COMPATIBILITY_COMPATIBLE, SupportedExecutionLanes: []public.ExecutionLane{public.ExecutionLane_EXECUTION_LANE_DEDICATED}, Models: []*public.ModelCapability{{ModelId: "model", IsDefault: true, SupportedEfforts: []string{"medium", "high"}}}}}}, nil
+	return &public.ListProfilesResponse{Context: &public.ResponseContext{ServerInstanceId: "settings-instance"}, Items: []*public.ProfileProjection{{Name: "default", RuntimeVersion: proto.String("0.169.0"), Compatibility: public.ProfileCompatibility_PROFILE_COMPATIBILITY_COMPATIBLE, SupportedExecutionLanes: []public.ExecutionLane{public.ExecutionLane_EXECUTION_LANE_DEDICATED}, Models: []*public.ModelCapability{{ModelId: "model", IsDefault: true, SupportedEfforts: []string{"medium", "high"}}}}}}, nil
 }
 func (p *settingsCatalog) GetProfile(ctx context.Context, _ *public.GetProfileRequest) (*public.GetProfileResponse, error) {
 	r, _ := p.ListProfiles(ctx, nil)
@@ -87,13 +87,11 @@ func TestSettingsCompleteSetupRealRoutePrerequisitesAndCompletedEdits(t *testing
 			t.Fatalf("completion: %+v %v", after, err)
 		}
 	}
-	call(connect.CodeFailedPrecondition) // No connection endpoint.
-	saved, err := store.Update(1, func(r *config.Record) error { r.TailnetHost = "settings.example.ts.net:443"; return nil })
+	saved, err := store.Get()
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc.Effective.TailnetHost = saved.TailnetHost
-	call(connect.CodeFailedPrecondition) // No Workspace.
+	call(connect.CodeFailedPrecondition) // No Workspace; remote setup is optional.
 	if _, err = ws.RegisterFromHostSelection(t.Context(), "owner"); err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +119,10 @@ func TestSettingsCompleteSetupRealRoutePrerequisitesAndCompletedEdits(t *testing
 	port.alter = true
 	call(connect.CodeFailedPrecondition)
 	port.alter = false
-	call(0)
+	call(0) // Validated local setup succeeds without a Tailnet address.
+	if current, _ := store.Get(); current.TailnetHost != "" {
+		t.Fatal("local setup configured remote access")
+	}
 	saved, _ = store.Get()
 	req := authHeaders(f, &pb.SettingsServiceUpdateRequest{ExpectedRevision: saved.Revision, Effort: proto.String("high")}, token, csrf)
 	if _, err = client.Update(t.Context(), req); err != nil {

@@ -19,6 +19,7 @@ import (
 
 	"connectrpc.com/connect"
 	contract "github.com/rootkernel/gul/contract"
+	clientv2 "github.com/rootkernel/gul/contract/generated/go/clientv2"
 	publicv1 "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v1"
 	publicv2 "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v2"
 	"github.com/rootkernel/gul/internal/app"
@@ -406,16 +407,21 @@ func (g *Gateway) startChild(ctx context.Context) error {
 	for {
 		info, err := os.Lstat(socket)
 		if err == nil {
-			if !privateSocket(info) {
+			if privateSocket(info) {
+				break
+			}
+			if !ownedSocket(info) {
 				return failure(ErrSocket)
 			}
-			break
-		}
-		if !errors.Is(err, os.ErrNotExist) {
+			// The child binds inside its private parent before setting mode 0600.
+		} else if !errors.Is(err, os.ErrNotExist) {
 			return failure(ErrSocket)
 		}
 		select {
 		case <-readinessCtx.Done():
+			if err == nil {
+				return failure(ErrSocket)
+			}
 			return failure(readinessCtx.Err())
 		case <-exited:
 			return failure(ready.failure())
@@ -425,15 +431,18 @@ func (g *Gateway) startChild(ctx context.Context) error {
 	c := newClient(socket)
 	c.validateCarrier = g.validate
 	capsV2, errV2 := negotiateV2(readinessCtx, c)
+	strictV2Candidate := g.config.DevelopmentCandidate == FinalCodex169Candidate || g.config.DevelopmentCandidate == StartupQuiescenceCandidate
 	var caps *publicv1.GetCapabilitiesResponse
 	err = nil
 	if errV2 == nil {
 		c.productionV2 = g.config.DevelopmentCandidate == ""
 		if c.productionV2 {
 			err = productionAdmissionV2(capsV2, contract.QualifiedRelease())
+		} else if strictV2Candidate && capsV2.GetDescriptorSha256() != clientv2.StartReconciliationDescriptorSHA256 {
+			err = ErrIdentity
 		}
 		c.protocol, c.server = capsV2.Context.ProtocolVersion, capsV2.Context.ServerInstanceId
-	} else if connect.CodeOf(errV2) == connect.CodeUnimplemented {
+	} else if connect.CodeOf(errV2) == connect.CodeUnimplemented && !strictV2Candidate {
 		caps, err = negotiate(readinessCtx, c)
 		if err == nil {
 			c.protocol, c.server = caps.Context.ProtocolVersion, caps.Context.ServerInstanceId
@@ -810,8 +819,12 @@ func privateParents(home, root string) error {
 	return nil
 }
 func privateSocket(info os.FileInfo) bool {
+	return ownedSocket(info) && info.Mode().Perm() == 0600
+}
+
+func ownedSocket(info os.FileInfo) bool {
 	stat, ok := info.Sys().(*syscall.Stat_t)
-	return ok && stat.Uid == uint32(os.Getuid()) && info.Mode()&os.ModeSocket != 0 && info.Mode().Perm() == 0600
+	return ok && stat.Uid == uint32(os.Getuid()) && info.Mode()&os.ModeSocket != 0
 }
 func outsideWorkspaces(socket string, roots []string) bool {
 	for _, root := range roots {

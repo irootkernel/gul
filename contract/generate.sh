@@ -145,7 +145,7 @@ NODE_NO_WARNINGS=1 PATH="$wrapper_dir/bin:$contract_root/node_modules/.bin:$PATH
   --es_opt=target=ts,import_extension=none \
   upstream/dolgorae/public/v1/dolgorae.proto
 
-v2_source=h1/source/docs/protocol
+v2_source=current-v2
 NODE_NO_WARNINGS=1 PATH="$wrapper_dir/bin:$contract_root/node_modules/.bin:$PATH" protoc -I "$v2_source" \
   --descriptor_set_in="$v2_source/dolgorae-public-v2.descriptor.pb" \
   --go_out="$output_root/go" --go_opt=paths=source_relative \

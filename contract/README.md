@@ -108,3 +108,9 @@ generation drift, typed wire and policy checks. See
 [TESTING.md](../TESTING.md#e17-t1-corrected-h1-adoption) and
 [E17-H2](../docs/handoffs/E17-H2.md) for the checks and downstream handoff.
 No runtime capability becomes available through package adoption.
+
+`current-v2/pin.json` records the descriptor, proto, checked Go lookup client
+and wire fixtures from Dolgorae's local Start reconciliation candidate.
+Generation uses these inputs for the current v2 bindings and still verifies
+the immutable H1 package. The optional RPC requires the current descriptor
+and explicit method advertisement from the connected server.

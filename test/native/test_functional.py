@@ -1,20 +1,265 @@
 """Offline isolation and dispatch checks for the finite native functional path."""
 import io
+import hashlib
 import json
+import os
 import pathlib
+import plistlib
+import shutil
+import sys
 import tempfile
 import threading
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
 import live
 import loopback
 import m2_live
 import m2_loopback
+import recovery_live
 import specialist_bootstrap as bootstrap
+import target_manifest
+
+
+class NativeTargetManifestTests(unittest.TestCase):
+    def test_exports_only_verified_package_and_admitted_target_identities(self):
+        with tempfile.TemporaryDirectory(prefix="gul-native-target-", dir="/tmp") as directory:
+            root = pathlib.Path(directory).resolve()
+            binary = root / target_manifest.APP_BINARY
+            binary.parent.mkdir(parents=True)
+            binary.write_bytes(b"fixture app binary")
+            binary.chmod(0o755)
+            plist = root / "Gul.app/Contents/Info.plist"
+            plist.write_bytes(plistlib.dumps({"CFBundleIdentifier": "xyz.rootkernel.gul",
+                                             "CFBundleExecutable": "gul", "CFBundleShortVersionString": "0.1.0"}))
+            plist.chmod(0o644)
+            package = root / "package-manifest.json"
+            package.write_text(json.dumps({"schema": "gul.app-package/v1", "version": "0.1.0", "channel": "production",
+                "platform": "darwin/arm64", "bundle_identifier": "xyz.rootkernel.gul", "build_tags": ["release"],
+                "source": {"commit": "a" * 40},
+                "files": [{"path": name, "sha256": live.digest(root / name), "mode": mode}
+                          for name, mode in target_manifest.PACKAGE_FILES.items()]}))
+            package.chmod(0o600)
+            request = root / "request.json"
+            request.write_text(json.dumps({"schema": recovery_live.SCHEMA}))
+            request.chmod(0o600)
+            packet = {"gul_revision": "a" * 40, "h3_commit": "b" * 40, "functional_case": recovery_live.CASE,
+                      "approval_sha256": "c" * 64, "request_sha256": "d" * 64, "descriptor_sha256": "e" * 64,
+                      "contract_pin": {"lock_sha256": "f" * 64},
+                      "images": {"gul": {"path": str(binary), "sha256": live.digest(binary)}},
+                      "harness_sources": {"test/native/recovery_live.py": "1" * 64},
+                      "recovery": {"source_version": 12, **{
+                          role: {"path": str(root / role), "sha256": "2" * 64}
+                          for role in ("seed", "backup_script", "python")}},
+                      "operator_carrier_sha256": "3" * 64,
+                      **{role + "_sha256": "4" * 64 for role in (
+                          "provisioning", "policy", "configuration", "observer_configuration")}}
+            with patch.object(recovery_live, "preflight", return_value=packet) as admitted:
+                result = target_manifest.preflight_target(str(package), str(request))
+            admitted.assert_called_once_with({"schema": recovery_live.SCHEMA})
+            self.assertEqual(result["images"]["gul"], live.digest(binary))
+            self.assertEqual(result["gul_package_manifest_sha256"], live.digest(package))
+            self.assertEqual(result["inputs"]["seed"], "2" * 64)
+            self.assertEqual(result["legacy_schema_version"], 12)
+            self.assertNotIn(str(root), json.dumps(result))
+            self.assertNotIn("3" * 64, json.dumps(result))
+            legacy = live.checked_json(package)
+            legacy.pop("channel")
+            package.write_text(json.dumps(legacy))
+            self.assertEqual(target_manifest.export_target(str(package), packet)["images"]["gul"], live.digest(binary))
+            with self.assertRaisesRegex(ValueError, "preflight Gul identities"):
+                target_manifest.export_target(str(package), {**packet, "gul_revision": "5" * 40})
+            binary.write_bytes(b"different fixture binary")
+            with self.assertRaisesRegex(ValueError, "file checksum"):
+                target_manifest.export_target(str(package), packet)
+
+
+class RecoveryTests(unittest.TestCase):
+    def test_recovery_duplicate_before_admission_is_atomic(self):
+        transport = recovery_live.RecoveryTransport({})
+        frames = []
+        transport.frames = lambda handler, identifier, item: frames.append(item)
+        entered, release = threading.Event(), threading.Event()
+        original = loopback.Transport.responses
+
+        def held_response(instance, handler, body):
+            if handler == "held":
+                entered.set()
+                if not release.wait(5):
+                    raise RuntimeError("concurrent response test did not release")
+            return original(instance, handler, body)
+
+        def call(handler, text):
+            body = {"input": [{"role": "user", "content": [{"type": "input_text", "text": text}]}]}
+            try:
+                transport.responses(handler, body)
+                return True
+            except ValueError:
+                return False
+
+        with patch.object(loopback.Transport, "responses", held_response), ThreadPoolExecutor(2) as workers:
+            first = workers.submit(call, "held", recovery_live.BEFORE)
+            try:
+                self.assertTrue(entered.wait(5))
+                second = workers.submit(call, "second", recovery_live.BEFORE).result(timeout=5)
+            finally:
+                release.set()
+            accepted = int(first.result(timeout=5)) + int(second)
+        self.assertEqual(accepted, 1)
+        self.assertEqual(transport.calls, 1)
+        self.assertEqual(len(frames), 1)
+        self.assertTrue(call(None, recovery_live.AFTER))
+        self.assertFalse(call(None, recovery_live.AFTER))
+        self.assertEqual(transport.calls, 2)
+
+    def materials(self, root):
+        seed = root / "legacy-gul.sqlite"
+        shutil.copyfile(pathlib.Path(__file__).resolve().parents[2] /
+                        "internal/storage/testdata/v12.golden.sqlite", seed)
+        seed.chmod(0o600)
+        paths = {"seed": seed, "backup_script": pathlib.Path(__file__).resolve().parents[2] /
+                 "scripts/backup-gul.py", "python": pathlib.Path(sys.executable).resolve()}
+        return {"source_version": 12, **{key: {"path": str(path), "sha256": live.digest(path)}
+                                            for key, path in paths.items()}}
+
+    def test_seed_admission_is_private_immutable_and_has_fresh_outputs(self):
+        with tempfile.TemporaryDirectory(prefix="gul-recovery-test-", dir="/tmp") as directory:
+            root = pathlib.Path(directory).resolve()
+            materials = self.materials(root)
+            before = sorted(p.name for p in root.iterdir())
+            with patch.object(live.subprocess, "run", side_effect=AssertionError("started child")):
+                self.assertEqual(recovery_live.validate_materials(materials, root), materials)
+            self.assertEqual(sorted(p.name for p in root.iterdir()), before)
+            for change in ("checksum", "version", "mode", "hardlink", "output"):
+                with self.subTest(change=change):
+                    altered = json.loads(json.dumps(materials))
+                    seed = root / "legacy-gul.sqlite"
+                    if change == "checksum": altered["seed"]["sha256"] = "0" * 64
+                    if change == "version": altered["source_version"] = 13
+                    if change == "mode": seed.chmod(0o644)
+                    if change == "hardlink": os.link(seed, root / "alias")
+                    if change == "output": (root / "recovery-restored").mkdir()
+                    try:
+                        with self.assertRaises(ValueError): recovery_live.validate_materials(altered, root)
+                    finally:
+                        seed.chmod(0o600)
+                        if (root / "alias").exists(): (root / "alias").unlink()
+
+    def test_distinct_packet_seals_original_request_and_finite_effects(self):
+        with tempfile.TemporaryDirectory(prefix="gul-recovery-test-", dir="/tmp") as directory:
+            root = pathlib.Path(directory).resolve()
+            request = {key: None for key in live.FIELDS}
+            request.update(schema=recovery_live.SCHEMA, cases=[recovery_live.CASE], run_root=str(root),
+                           development_candidate=live.CODEX169_CANDIDATE, primary_profile_server_key="fixture",
+                           recovery=self.materials(root))
+            base = {"approval_sha256": "base", "functional_fault": {}, "write_command": "base"}
+            with patch.object(live, "preflight", return_value=base) as checked:
+                packet = recovery_live.preflight(request)
+            self.assertEqual(checked.call_args.args[0]["cases"], [live.RELEASE_LIFECYCLE_CASE])
+            self.assertEqual(packet["driver_args"], ["-release-recovery"])
+            self.assertEqual(packet["request_sha256"], hashlib.sha256(live.canonical(request)).hexdigest())
+            self.assertEqual(packet["limits"], {"responses_requests": 2, "accepted_sessions": 1,
+                                                "write_effects": 0, "injected_replay": False})
+            approval = packet.pop("approval_sha256")
+            self.assertEqual(approval, hashlib.sha256(live.canonical(packet)).hexdigest())
+            with self.assertRaises(ValueError): live.functional_case(request)
+
+    def test_response_order_budget_and_message_only_transport(self):
+        transport = recovery_live.RecoveryTransport({})
+        frames = []
+        transport.frames = lambda handler, identifier, item: frames.append(item)
+        def body(text):
+            return {"input": [{"role": "user", "content": [{"type": "input_text", "text": text}]}]}
+        with self.assertRaises(ValueError): transport.responses(None, body(recovery_live.AFTER))
+        self.assertEqual(transport.calls, 0)
+        for prompt in (recovery_live.BEFORE, recovery_live.AFTER): transport.responses(None, body(prompt))
+        with self.assertRaises(ValueError): transport.responses(None, body(recovery_live.AFTER))
+        self.assertEqual(transport.calls, 2)
+        self.assertEqual([frame["type"] for frame in frames], ["message", "message"])
 
 
 class FunctionalTests(unittest.TestCase):
+    def test_release_lifecycle_budget_is_atomic_at_concurrent_boundary(self):
+        transport = m2_loopback.FunctionalTransport({}, {"functional_case": live.RELEASE_LIFECYCLE_CASE}, None)
+        transport.calls = 15
+        frames = []
+        transport.frames = lambda handler, identifier, item: frames.append(item)
+        entered, release = threading.Event(), threading.Event()
+        owner = []
+
+        class PausingUnlock:
+            def __init__(self):
+                self.lock = threading.Lock()
+                self.paused = False
+
+            def __enter__(self):
+                self.lock.acquire()
+
+            def __exit__(self, *failure):
+                self.lock.release()
+                if threading.get_ident() == owner[0] and not self.paused:
+                    self.paused = True
+                    entered.set()
+                    if not release.wait(5):
+                        raise RuntimeError("concurrent budget test did not release")
+
+        transport.lock = PausingUnlock()
+        body = {"input": [{"role": "user", "content": [{"type": "input_text", "text": "GUL_GATE_B_NEXT bounded"}]}]}
+
+        def call(first=False):
+            if first:
+                owner.append(threading.get_ident())
+            try:
+                transport.responses(None, body)
+                return True
+            except ValueError:
+                return False
+
+        with ThreadPoolExecutor(2) as workers:
+            first = workers.submit(call, True)
+            try:
+                self.assertTrue(entered.wait(5))
+                second = workers.submit(call).result(timeout=5)
+            finally:
+                release.set()
+            accepted = int(first.result(timeout=5)) + int(second)
+        self.assertEqual(accepted, 1)
+        self.assertEqual(transport.calls, 16)
+        self.assertEqual(len(frames), 1)
+
+    def test_release_lifecycle_enforces_its_response_budget(self):
+        transport=m2_loopback.FunctionalTransport({}, {"functional_case":live.RELEASE_LIFECYCLE_CASE}, None)
+        frames=[]
+        transport.frames=lambda handler,identifier,item:frames.append(item)
+        body={"input":[{"role":"user","content":[{"type":"input_text","text":"GUL_GATE_B_NEXT bounded"}]}]}
+        for _ in range(16):
+            transport.responses(None,body)
+        with self.assertRaisesRegex(ValueError,"budget"):
+            transport.responses(None,body)
+        self.assertEqual(transport.calls,16)
+        self.assertEqual(len(frames),16)
+
+    def test_release_lifecycle_has_one_explicit_successor_and_no_mode_fallback(self):
+        request={"development_candidate":live.CODEX169_CANDIDATE,"h3_commit":live.CODEX169_COMMIT,
+                 "images":{name:{"sha256":digest} for name,digest in
+                 (("h3",live.CODEX169_H3_SHA),("codex",live.CODEX169_SHA),
+                  ("companion",live.CODEX169_COMPANION_SHA))}}
+        with patch.object(live.subprocess,"run",side_effect=AssertionError("native process started")):
+            self.assertEqual(live.native_runtime(request,functional=True,selected=live.RELEASE_LIFECYCLE_CASE)[0],
+                             live.CODEX169_CANDIDATE)
+            for change in ({}, {"browser":True}, {"group":True}):
+                with self.assertRaises(ValueError):
+                    live.native_runtime(request,selected=live.RELEASE_LIFECYCLE_CASE,**change)
+            for candidate in (None,"",live.CURRENT_CANDIDATE,live.SPECIALIST_CANDIDATE):
+                wrong={**request,"development_candidate":candidate}
+                with self.assertRaises(ValueError):
+                    live.native_runtime(wrong,functional=True,selected=live.RELEASE_LIFECYCLE_CASE)
+            for name in request["images"]:
+                wrong={**request,"images":{**request["images"],name:{"sha256":"0"*64}}}
+                with self.assertRaises(ValueError):
+                    live.native_runtime(wrong,functional=True,selected=live.RELEASE_LIFECYCLE_CASE)
+
     def test_selection_is_closed_and_never_selects_measurement_campaigns(self):
         for selected in live.FUNCTIONAL_CASES:
             self.assertEqual(live.functional_case({"cases": [selected]}), selected)
