@@ -30,6 +30,55 @@ func (c *originalCache) clear() {
 	c.entries = nil
 	c.bytes = 0
 }
+
+// recent is called while the cache is locked.
+func (c *originalCache) recent(key string) ([]byte, bool) {
+	for i, entry := range c.entries {
+		if entry.key == key {
+			copy(c.entries[i:], c.entries[i+1:])
+			c.entries[len(c.entries)-1] = entry
+			return entry.data, true
+		}
+	}
+	return nil, false
+}
+
+func (c *originalCache) get(key string) ([]byte, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	data, ok := c.recent(key)
+	return append([]byte(nil), data...), ok
+}
+
+func (c *originalCache) put(key string, data []byte) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if _, ok := c.recent(key); ok {
+		return
+	}
+	for c.bytes+len(data) > provider.MaximumOriginal || len(c.entries) >= 1000 {
+		old := c.entries[0]
+		c.entries[0] = cachedOriginal{}
+		c.entries = c.entries[1:]
+		c.bytes -= len(old.data)
+		clear(old.data)
+	}
+	c.entries = append(c.entries, cachedOriginal{key, append([]byte(nil), data...)})
+	c.bytes += len(data)
+}
+
+func originalKey(subject, id, cursor, digest string) string {
+	return key(subject, id) + "\x00" + cursor + "\x00" + digest
+}
+
+func verifiedOriginal(a provider.Artifact, data []byte) bool {
+	if uint64(len(data)) != a.Length || a.Length > provider.MaximumOriginal || !utf8.Valid(data) {
+		return false
+	}
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:]) == a.SHA256
+}
+
 func (e *Engine) Original(ctx context.Context, subject, id, cursor string) ([]byte, error) {
 	page, err := e.Repo.Conversation(ctx, subject, id, "", "", 100)
 	if err != nil {
@@ -65,18 +114,10 @@ func (e *Engine) Original(ctx context.Context, subject, id, cursor string) ([]by
 	if a.Length > provider.MaximumOriginal {
 		return nil, provider.ErrInvalid
 	}
-	k := key(subject, id) + "\x00" + cursor + "\x00" + a.SHA256
-	c := &e.originals
-	c.mu.Lock()
-	for i, v := range c.entries {
-		if v.key == k {
-			data := append([]byte(nil), v.data...)
-			c.entries = append(append(c.entries[:i:i], c.entries[i+1:]...), v)
-			c.mu.Unlock()
-			return data, nil
-		}
+	k := originalKey(subject, id, cursor, a.SHA256)
+	if data, ok := e.originals.get(k); ok {
+		return data, nil
 	}
-	c.mu.Unlock()
 	binding, err := e.Repo.Binding(ctx, subject, id)
 	if err != nil {
 		return nil, err
@@ -93,20 +134,10 @@ func (e *Engine) Original(ctx context.Context, subject, id, cursor string) ([]by
 	if err != nil {
 		return nil, err
 	}
-	sum := sha256.Sum256(data)
-	if uint64(len(data)) != a.Length || hex.EncodeToString(sum[:]) != a.SHA256 || !utf8.Valid(data) {
+	if !verifiedOriginal(a, data) {
 		clear(data)
 		return nil, provider.ErrInvalid
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	for (c.bytes+len(data) > provider.MaximumOriginal || len(c.entries) >= 1000) && len(c.entries) > 0 {
-		old := c.entries[0]
-		c.entries = c.entries[1:]
-		c.bytes -= len(old.data)
-		clear(old.data)
-	}
-	c.entries = append(c.entries, cachedOriginal{k, append([]byte(nil), data...)})
-	c.bytes += len(data)
+	e.originals.put(k, data)
 	return data, nil
 }

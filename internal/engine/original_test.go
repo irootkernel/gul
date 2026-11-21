@@ -4,14 +4,68 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
+	"strings"
 	"testing"
 
+	session "github.com/rootkernel/gul/internal/controller/model"
 	"github.com/rootkernel/gul/internal/provider"
 )
 
 type originalRepo struct {
 	*testRepo
 	artifact provider.Artifact
+}
+
+type inlineOriginalHistory struct {
+	testProvider
+	page  provider.Timeline
+	fault error
+	reads int
+}
+
+func (p *inlineOriginalHistory) Timeline(context.Context, provider.Bound, string) (provider.Timeline, error) {
+	if p.fault != nil {
+		return provider.Timeline{}, p.fault
+	}
+	return p.page, nil
+}
+
+func (p *inlineOriginalHistory) ReadOriginal(context.Context, provider.Bound, provider.Artifact) ([]byte, error) {
+	p.reads++
+	return nil, p.fault
+}
+
+func TestFirstInlineOriginalReadDuringHistoryDegradation(t *testing.T) {
+	body := strings.Repeat("한 original\n", 24000)
+	sum := sha256.Sum256([]byte(body))
+	artifact := provider.Artifact{ID: "1", Length: uint64(len(body)), SHA256: hex.EncodeToString(sum[:])}
+	r := &originalRepo{testRepo: repo("one"), artifact: artifact}
+	p := &inlineOriginalHistory{page: provider.Timeline{
+		Head: "1", Items: []provider.Item{{Cursor: "1", Kind: "assistant", Artifact: &artifact}},
+		InlineOriginals: map[string]string{"1": body},
+	}}
+	e := New(r, p, testAuthority{}, nil)
+	a := &actor{binding: session.Binding{SubjectID: "owner", ID: "one"}}
+	b := provider.Bound{Binding: a.binding}
+	if _, err := e.historyPages(t.Context(), a, b); err != nil {
+		t.Fatal(err)
+	}
+	p.fault = errors.New("timeline unavailable")
+	if _, err := e.historyPages(t.Context(), a, b); !errors.Is(err, p.fault) {
+		t.Fatalf("history fault = %v", err)
+	}
+	state, err := r.Get(t.Context(), "owner", "one")
+	if err != nil || state.HistoryStatus != "degraded" {
+		t.Fatalf("history status = %q, %v", state.HistoryStatus, err)
+	}
+	got, err := e.Original(t.Context(), "owner", "one", "1")
+	if err != nil || string(got) != body || p.reads != 0 {
+		t.Fatalf("first complete original during timeline fault: bytes=%d provider_reads=%d err=%v", len(got), p.reads, err)
+	}
+	if _, err := e.Original(t.Context(), "foreign", "one", "1"); !errors.Is(err, ErrNotFound) {
+		t.Fatal("retained original bypassed subject boundary", err)
+	}
 }
 
 func (r *originalRepo) Conversation(ctx context.Context, subject, id, before, after string, limit int) (Page, error) {

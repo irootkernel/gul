@@ -10,11 +10,14 @@ func typedCard(kind string, secret bool, root string) (*pb.ControllerInteraction
 	card := &pb.ControllerInteraction{Summary: &pb.InteractionSummary{}, Decisions: []pb.InteractionDecision{
 		pb.InteractionDecision_INTERACTION_DECISION_ACCEPT_ONCE, pb.InteractionDecision_INTERACTION_DECISION_DECLINE, pb.InteractionDecision_INTERACTION_DECISION_CANCEL}}
 	switch kind {
-	case "command":
+	case "command", "command-private-path":
 		card.Summary.Kind = pb.InteractionKind_INTERACTION_KIND_COMMAND_EXECUTION_APPROVAL
 		card.Summary.SafeTitle = "명령 실행 확인"
 		card.ResponseSchemaId = "dolgorae.interaction.command-approval/v1"
-		card.Payload = &pb.ControllerInteraction_CommandApproval{CommandApproval: &pb.CommandApprovalInteraction{Title: "명령 실행 확인", Message: "변경 상태를 확인합니다", Command: []string{"git", "status"}, Cwd: &pb.PathProjection{Value: &pb.PathProjection_Utf8Path{Utf8Path: root}}}}
+		card.Payload = &pb.ControllerInteraction_CommandApproval{CommandApproval: &pb.CommandApprovalInteraction{Title: "명령 실행 확인", Message: "변경 상태를 확인합니다", Command: []string{"git", "status", "reports folder"}, Cwd: &pb.PathProjection{Value: &pb.PathProjection_Utf8Path{Utf8Path: root}}}}
+		if kind == "command-private-path" {
+			card.Summary.SafeTitle = "Review input before cat</private/gul-approval-card-canary"
+		}
 	case "file":
 		card.Summary.Kind = pb.InteractionKind_INTERACTION_KIND_FILE_CHANGE_APPROVAL
 		card.Summary.SafeTitle = "파일 변경 확인"

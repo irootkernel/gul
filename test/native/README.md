@@ -422,7 +422,7 @@ This case does not establish UI New Session, compatible managed defaults,
 S1/S2, WRITE/approval, the whole F1 scenario, T14 or Epic acceptance.
 The known generic/qualified Profile compatibility gap remains open.
 
-## T14/T15 functional cases
+## Selected native functional cases
 
 The functional entrypoint reuses the private roots, fixed images, accountless
 configuration, base Policy and cleanup checks below. Set the request schema to
@@ -432,6 +432,9 @@ configuration, base Policy and cleanup checks below. Set the request schema to
 | --- | --- |
 | `diagnostics` | Fresh Gul setup/login, unauthenticated refusal and authenticated bounded GetSummary from the formal fixed H3/0.164.0 tuple. Captures admitted versions, capabilities, compatibility, reachability and empty-session checkpoint/binding health. No Run, Turn, WRITE, reset, adoption or model request; private Profile metadata bootstrap and exact cleanup remain required. This is diagnostic evidence, not Turn or full M2 qualification. |
 | `core` | Existing Gate B API lifecycle, including authoritative Absent/replay and reconnect. Headed browser qualification is separate. |
+| `release-history` | Startup-quiescence Dolgorae and Codex 0.169.0 with a release Gul image. One READ_ONLY Session with 250 scripted Turns, 500 cursor-ordered conversation rows, a forward read against the latest page, and exact bytes and SHA-256 for the oldest oversized assistant original. |
+| `watch-handoff` | Same provider with a separately identified `native_gate_b` Gul image. Seven READ_ONLY Sessions, six concurrent provider Watch slots, confirmed provider projections, focus handoff, background Turn convergence and blur. |
+| `history-read-fault` | Same instrumented image and exact provider tuple. One CAN_EDIT Session and two WRITE-intent Turns in a disposable Workspace. With a protected MCP interaction pending and history degraded, confirm the latest, older and forward pages and check the full oversized original by bytes and digest. Resolve the synthetic input and verify history recovery, public Close and Writer release. |
 | `specialist-results` | One READ_ONLY Gul Primary, one observer member and two Tasks; complete inline/large UTF-8 reads through Gul after native release. Requires the explicit d1de667 tuple and its closed enabled Policy. Listing/discovery and grouped/merged results remain separate. |
 | `specialist-queue` | One READ_ONLY Primary and observer member; hold active Task A, observe B queued with timeout0 and native event order, then complete/release both before Gul reads. No performance measurement. |
 | `specialist-collaboration` | Two distinct READ_ONLY peers, one native blocking consultation, reverse wait-cycle refusal, complete original and acknowledged redelivery, then one eligibility-appropriate original Close and case-bound cleanup. Bounded actual evidence is accepted with the failed-campaign, separate Close continuation and source-only guard limits above. |
@@ -441,6 +444,15 @@ configuration, base Policy and cleanup checks below. Set the request schema to
 | `accepted-deadline-draft` | Actual acceptance followed by the existing local Submit context deadline, newer draft B and original-key accepted lookup. The private deadline marker records the local context cause. |
 | `worker-recovery` | Existing owned-worker loss and the fresh public recovery or retained Close action. |
 | `gul-build-replacement` | Source-built historical Gul to current Gul on the same fixed H3; retained Session/Run, creation, draft/history and schema17 backup, followed by a new Turn and public Close. |
+
+Each history and observation case uses a fresh isolated root and a separately
+approved effect packet. `release-history` allows 250 accountless Responses
+requests. `watch-handoff` allows one, and uses the gateway census to verify
+the six-stream cap and Run ownership across the handoff.
+`history-read-fault` allows three requests and one accepted synthetic input.
+Dolgorae's fixed read-only policy declines that input, so the fixture uses
+CAN_EDIT and emits no file commands. All three authorize zero workspace
+write effects.
 
 The specialist bootstrap probe retains only the filtered actual tool names and
 bounded correlated native status result, never full model request bodies. It calls
@@ -460,8 +472,8 @@ alone does not prove binary provenance. The packet binds both launch commands.
 Its explicit historical bootstrap/workspace bridge preserves owner, TLS,
 challenge and browser authentication checks. Current/default attachment remains
 strict. The driver reads the owned Gul databases through bounded read-only SQL,
-then verifies the new schema17 backup and original identities after migration to
-schema20. This case establishes consumer replacement only; qualification across
+then verifies the new schema 17 backup and original identities after migration to
+schema 21. This case establishes consumer replacement only; qualification across
 different provider builds remains separate.
 
 Before freezing a functional request, prepare the existing disabled Policy

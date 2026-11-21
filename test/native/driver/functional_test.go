@@ -18,7 +18,7 @@ import (
 )
 
 func TestFunctionalSelectionNeverFallsBackToAnotherCampaign(t *testing.T) {
-	for _, selected := range []string{diagnosticsCase, "core", "accepted-loss-draft", "accepted-deadline-draft", "worker-recovery"} {
+	for _, selected := range []string{diagnosticsCase, releaseHistoryCase, observationCase, historyFaultCase, "core", "accepted-loss-draft", "accepted-deadline-draft", "worker-recovery"} {
 		got, err := selectFunctionalCase(functionalRequestSchema, []string{selected})
 		if err != nil || got != selected {
 			t.Fatal("valid isolated case was not selected", selected, got, err)
@@ -32,6 +32,24 @@ func TestFunctionalSelectionNeverFallsBackToAnotherCampaign(t *testing.T) {
 	for _, schema := range []string{"", "gul.native-gate-b-request/v4", "gul.native-m2-request/v1"} {
 		if _, err := selectFunctionalCase(schema, []string{"core"}); err == nil {
 			t.Fatal("another campaign schema admitted", schema)
+		}
+	}
+}
+
+func TestFunctionalObservationRequiresStartupQuiescenceTuple(t *testing.T) {
+	images := map[string]image{
+		"h3":        {SHA256: gateway.StartupQuiescenceSHA256},
+		"codex":     {SHA256: "739cda86e15d30a6e2b40cf8dcbbfb988aaf48b305b27065573bb8e9fd41d002"},
+		"companion": {SHA256: "10feae2abe764bcf2273e241ace67aecc360eb8c28a82a2988bf1d8498a9bacf"},
+	}
+	for _, selected := range []string{releaseHistoryCase, observationCase, historyFaultCase} {
+		if _, err := functionalDevelopmentCandidate(selected, gateway.StartupQuiescenceCandidate, gateway.Codex169Commit, images); err != nil {
+			t.Fatal(selected, err)
+		}
+		for _, other := range []string{"", gateway.Codex169Candidate, gateway.FinalCodex169Candidate} {
+			if _, err := functionalDevelopmentCandidate(selected, other, gateway.Codex169Commit, images); err == nil {
+				t.Fatal("alternate provider admitted", selected, other)
+			}
 		}
 	}
 }

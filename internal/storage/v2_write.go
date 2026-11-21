@@ -1234,6 +1234,35 @@ func (r EngineRepository) ListWorkspaces(ctx context.Context, subject string) ([
 	return out, nil
 }
 
+func (r EngineRepository) LastUsedWorkspace(ctx context.Context, subject string) (string, error) {
+	var workspaceID string
+	// Accepted creation receipts cover empty sessions. The indexed conversation
+	// read covers later prompts and preexisting sessions without a receipt.
+	err := r.store.reader.QueryRowContext(ctx, `WITH workspace_use(workspace_id, used_at) AS (
+		SELECT d.workspace_id, d.updated_at
+		FROM creation_attempts AS a JOIN creation_attempt_details AS d USING(subject_id, client_attempt_id)
+		WHERE a.subject_id = ?1 AND a.state = 'accepted'
+		UNION ALL
+		SELECT p.workspace_id, (
+			SELECT c.occurred_at FROM conversation_items AS c
+			WHERE c.subject_id = p.subject_id AND c.session_id = p.session_id AND c.kind = 'user'
+			ORDER BY c.occurred_at DESC LIMIT 1
+		)
+		FROM direct_session_presentations AS p WHERE p.subject_id = ?1
+	UNION ALL
+	SELECT workspace_id, used_at FROM pruned_workspace_usage WHERE subject_id = ?1
+	)
+SELECT u.workspace_id FROM workspace_use AS u
+JOIN workspace_attachments AS a ON a.subject_id = ?1 AND a.workspace_id = u.workspace_id
+JOIN workspace_entries AS e ON e.subject_id = a.subject_id AND e.workspace_id = a.workspace_id
+WHERE u.used_at IS NOT NULL AND e.hidden = 0
+ORDER BY u.used_at DESC, u.workspace_id LIMIT 1`, subject).Scan(&workspaceID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return workspaceID, err
+}
+
 func (r EngineRepository) ListRetainedV2WriteRelpaths(ctx context.Context) (map[string]bool, error) {
 	retained := make(map[string]bool)
 	rows, err := r.store.reader.QueryContext(ctx, `SELECT d.replay_relpath,d.initial_draft_relpath,a.state,d.substate

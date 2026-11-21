@@ -22,6 +22,79 @@ import specialist_bootstrap as bootstrap
 import target_manifest
 
 
+class ObservationFunctionalTests(unittest.TestCase):
+    def set_up_transport(self, case):
+        emissions = []
+        transport = m2_loopback.FunctionalTransport({"workspace": "/private/tmp/fixture"},
+                                                   {"functional_case": case}, None)
+        transport.frames = lambda handler, identifier, item: emissions.append(item)
+        return transport, emissions
+
+    def test_release_history_requires_the_exact_next_turn(self):
+        transport, emissions = self.set_up_transport(live.RELEASE_HISTORY_CASE)
+        first = {"input": [{"role": "user", "content": "GUL_E16_HISTORY_TURN_001"}]}
+        transport.responses(None, first)
+        text = emissions[0]["content"][0]["text"]
+        self.assertGreater(len(text.encode()), 256 << 10)
+        self.assertTrue(text.endswith("end of isolated original"))
+        with self.assertRaisesRegex(ValueError, "duplicate request"):
+            transport.responses(None, first)
+        self.assertEqual(len(emissions), 1)
+        with self.assertRaisesRegex(ValueError, "does not permit MCP"):
+            transport.mcp(None, {"method": "tools/call"})
+
+    def test_watch_fixture_allows_one_background_turn_and_no_tool_calls(self):
+        transport, emissions = self.set_up_transport(live.OBSERVATION_CASE)
+        background = {"input": [{"role": "user", "content": "GUL_E16_WATCH_BACKGROUND"}]}
+        transport.responses(None, background)
+        self.assertEqual([item["type"] for item in emissions], ["message"])
+        with self.assertRaisesRegex(ValueError, "budget exhausted"):
+            transport.responses(None, background)
+        with self.assertRaisesRegex(ValueError, "does not permit MCP"):
+            transport.mcp(None, {"method": "tools/call"})
+
+    def test_history_fault_fixture_uses_two_turns_and_one_protected_input(self):
+        baseline = {"role": "user", "content": "GUL_E16_HISTORY_BASELINE"}
+        protected = {"role": "user", "content": "GUL_E16_HISTORY_PROTECTED_INPUT"}
+        output = {"type": "custom_tool_call_output", "call_id": "gul-e16-history-input"}
+        tool = {"method": "tools/call", "params": {"name": "ask"}}
+        with patch.object(loopback.Transport, "mcp", autospec=True) as mcp:
+            transport, emissions = self.set_up_transport(live.HISTORY_FAULT_CASE)
+            with self.assertRaisesRegex(ValueError, "second Turn"):
+                transport.mcp(None, tool)
+            transport.responses(None, {"input": [baseline]})
+            text = emissions[0]["content"][0]["text"]
+            self.assertGreater(len(text.encode()), 256 << 10)
+            self.assertTrue(text.endswith("end of isolated original"))
+            transport.responses(None, {"input": [protected]})
+            transport.mcp(None, tool)
+            mcp.assert_called_once_with(transport, None, tool)
+            with self.assertRaisesRegex(ValueError, "one fixture input call"):
+                transport.mcp(None, tool)
+            transport.pending[7901] = threading.Event()
+            transport.mcp(None, {"id": 7901, "result": {"action": "accept"}})
+            transport.decisions = 1
+            transport.responses(None, {"input": [protected, output]})
+            self.assertEqual([item["type"] for item in emissions], ["message", "custom_tool_call", "message"])
+            self.assertEqual(emissions[1]["input"], "text(await tools.mcp__fixture__ask({}));")
+            with self.assertRaisesRegex(ValueError, "budget exhausted"):
+                transport.responses(None, {"input": [baseline]})
+
+    def test_history_fault_refuses_continuation_after_fixture_decline(self):
+        baseline = {"role": "user", "content": "GUL_E16_HISTORY_BASELINE"}
+        protected = {"role": "user", "content": "GUL_E16_HISTORY_PROTECTED_INPUT"}
+        output = {"type": "custom_tool_call_output", "call_id": "gul-e16-history-input"}
+        with patch.object(loopback.Transport, "mcp", autospec=True):
+            transport, _ = self.set_up_transport(live.HISTORY_FAULT_CASE)
+            transport.responses(None, {"input": [baseline]})
+            transport.responses(None, {"input": [protected]})
+            transport.pending[7901] = threading.Event()
+            transport.mcp(None, {"id": 7901, "result": {"action": "decline"}})
+            transport.decisions = 1
+            with self.assertRaisesRegex(ValueError, "did not receive its protected answer"):
+                transport.responses(None, {"input": [protected, output]})
+
+
 class NativeTargetManifestTests(unittest.TestCase):
     def test_exports_only_verified_package_and_admitted_target_identities(self):
         with tempfile.TemporaryDirectory(prefix="gul-native-target-", dir="/tmp") as directory:

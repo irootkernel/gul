@@ -10,9 +10,73 @@ import (
 	"testing"
 	"time"
 
+	bindingmodel "github.com/rootkernel/gul/internal/controller/model"
 	"github.com/rootkernel/gul/internal/engine"
 	"github.com/rootkernel/gul/internal/provider"
+	"github.com/rootkernel/gul/internal/workspace"
 )
+
+func TestLastUsedWorkspaceUsesAcceptedCreationAndUserActivity(t *testing.T) {
+	store, filename := openTestStore(t)
+	observationBinding(t, store)
+	ctx := t.Context()
+	attached := workspace.Attachment{SubjectID: "owner", ID: "other", CanonicalRoot: "/other", ProviderID: "other-provider", FileDevice: "1", FileInode: "3", DisplayName: "Other"}
+	if err := store.Presentation().CreateAttachment(ctx, attached); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Presentation().InsertBinding(ctx, bindingmodel.Binding{SubjectID: "owner", ID: "other-session", WorkspaceID: "other", RunID: "other-run", ControllerBindingID: "other-controller", ProviderSessionID: "other-provider-session"}); err != nil {
+		t.Fatal(err)
+	}
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := store.writer.ExecContext(ctx, query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wantWorkspace := func(subject, want string) {
+		t.Helper()
+		if got, err := store.Engine().LastUsedWorkspace(ctx, subject); err != nil || got != want {
+			t.Fatalf("last Workspace for %q = %q, %v; want %q", subject, got, err, want)
+		}
+	}
+	now := time.Now().UTC()
+	wantWorkspace("owner", "")
+	exec(`INSERT INTO creation_attempts VALUES('owner','create-client','create-attempt','accepted',?)`, timestamp(now))
+	exec(`INSERT INTO creation_attempt_details
+(subject_id,client_attempt_id,workspace_id,provider_workspace_id,session_id,session_name,requested_mode,idempotency_key,credential_id,controller_id,controller_generation,principal_ref,replay_relpath,replay_sha256,updated_at)
+VALUES('owner','create-client','other','other-provider','other-session','Other','read_only','create-key','other-controller','other-controller',1,'principal','replay/create',?,?)`, strings.Repeat("a", 64), timestamp(now))
+	wantWorkspace("owner", "other")
+	exec(`INSERT INTO conversation_items VALUES('owner','session','1','turn','assistant','reply',NULL,?)`, timestamp(now.Add(time.Minute)))
+	wantWorkspace("owner", "other")
+	exec(`INSERT INTO conversation_items VALUES('owner','session','2','turn','user','prompt',NULL,?)`, timestamp(now.Add(time.Second)))
+	wantWorkspace("owner", "ws")
+	wantWorkspace("another-subject", "")
+	exec(`INSERT INTO engine_snapshots
+		(subject_id, session_id, lifecycle, health, revision, timeline_cursor, event_cursor, pending_approvals, active, closed_at, observed_at)
+		VALUES('owner','session','closed','ready','1','2','2',0,0,?,?)
+		ON CONFLICT(subject_id,session_id) DO UPDATE SET closed_at=excluded.closed_at`, timestamp(now), timestamp(now))
+	if err := store.Engine().Prune(ctx, now.Add(time.Hour), time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	var retained int
+	if err := store.reader.QueryRowContext(ctx, "SELECT count(*) FROM conversation_items WHERE subject_id='owner' AND session_id='session'").Scan(&retained); err != nil || retained != 0 {
+		t.Fatalf("pruning retained conversation content: %d, %v", retained, err)
+	}
+	wantWorkspace("owner", "ws")
+	if err := store.Presentation().SetWorkspaceHidden(ctx, "owner", "ws", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	var err error
+	store, err = Open(ctx, filename)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	wantWorkspace("owner", "other")
+}
 
 func seedV2Submit(t *testing.T, s *Store) {
 	t.Helper()

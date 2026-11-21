@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/rootkernel/gul/internal/storage"
 )
 
 func recoveryTestSeed(t *testing.T) (recoveryFile, string) {
@@ -113,7 +115,7 @@ func TestReleaseRecoveryOracleDetectsLostRowsAndMigrationDigest(t *testing.T) {
 			if err := db.Close(); err != nil {
 				t.Fatal(err)
 			}
-			if err := checkRecoveryLegacy(path, 12, before, true); err == nil {
+			if err := checkRecoveryLegacy(path, 12, 12, before); err == nil {
 				t.Fatal("legacy loss was accepted")
 			}
 			changed, err := snapshotRecoveryDatabase(path)
@@ -121,5 +123,44 @@ func TestReleaseRecoveryOracleDetectsLostRowsAndMigrationDigest(t *testing.T) {
 				t.Fatal("full logical comparison missed mutation", err)
 			}
 		})
+	}
+}
+
+func TestReleaseRecoveryOracleChecksBackupsAcrossProjectionRetirement(t *testing.T) {
+	seed, data := recoveryTestSeed(t)
+	before, err := captureRecoveryLegacy(seed.Path, 12)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := copyRecoverySeed(seed, 12, data); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(data, "gul.sqlite")
+	store, err := storage.Open(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	paths, err := filepath.Glob(filepath.Join(data, ".gul-migration-*.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	checked := map[int]bool{}
+	for _, image := range append(paths, path) {
+		version, err := recoveryDatabaseVersion(image)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := checkRecoveryLegacy(image, 12, version, before); err != nil {
+			t.Fatalf("schema %d: %v", version, err)
+		}
+		checked[version] = true
+	}
+	for version := 12; version <= currentGulSchema; version++ {
+		if !checked[version] {
+			t.Errorf("missing schema %d image", version)
+		}
 	}
 }

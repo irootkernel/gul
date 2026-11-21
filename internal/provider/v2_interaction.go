@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"path/filepath"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	pb "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v2"
@@ -80,15 +81,157 @@ func shellCommandCardText(command, root string, limit int) (string, error) {
 	if wrapped {
 		switch shell {
 		case "/bin/bash", "/bin/sh", "/bin/zsh":
-			prefix := shell + separator
-			safeScript, err := cardText(script, root, limit-len(prefix))
+			prefix, suffix := shell+separator, ""
+			if len(script) > 1 && (script[0] == '"' || script[0] == '\'') {
+				delimiter := script[:1]
+				if strings.HasSuffix(script, delimiter) && strings.Count(script, delimiter) == 2 &&
+					(script[0] == '\'' || script[len(script)-2] != '\\') {
+					// The wrapper's quotes surround the script, not its operands.
+					prefix += delimiter
+					suffix = delimiter
+					script = script[1 : len(script)-1]
+				} else {
+					// The display string has no reliable outer quote boundary.
+					root = ""
+				}
+			}
+			safeScript, err := commandCardText(script, root, limit-len(prefix)-len(suffix))
 			if err != nil {
 				return "", err
 			}
-			return prefix + safeScript, nil
+			return prefix + safeScript + suffix, nil
 		}
 	}
-	return cardText(command, root, limit)
+	return commandCardText(command, root, limit)
+}
+
+func commandCardText(command, root string, limit int) (string, error) {
+	return commandDisplayText(command, root, limit, false)
+}
+
+func commandDisplayText(command, root string, limit int, wholeArgument bool) (string, error) {
+	if len(command) > limit || !utf8.ValidString(command) || strings.IndexByte(command, 0) >= 0 {
+		return "", ErrInvalid
+	}
+	// Keep the original display separators. Shell syntax, quoting and escaping
+	// can all put a private absolute path next to an otherwise harmless word.
+	const punctuation = "\"'`=()<>|&;:\\{}[],$*?!#"
+	if wholeArgument && root != "" &&
+		(command == root || strings.HasPrefix(command, root+"/")) {
+		relative, err := filepath.Rel(root, command)
+		if err != nil || relative == ".." || strings.HasPrefix(relative, "../") {
+			return "", ErrInvalid
+		}
+		tail := command[len(root):]
+		// The typed boundary fixes containment. Still refuse private path-like
+		// fragments embedded in the public display text.
+		if _, err := commandDisplayText("workspace"+tail, "", limit+len("workspace"), false); err != nil {
+			return "", err
+		}
+		return "[workspace]" + tail, nil
+	}
+	rootNeedsQuotes := strings.ContainsFunc(root, unicode.IsSpace)
+	boundary := func(r rune) bool {
+		return unicode.IsSpace(r) || !strings.ContainsRune("._-~/", r) && (unicode.IsPunct(r) || unicode.IsSymbol(r))
+	}
+	var quote rune
+	escaped := false
+	pathEnds := func(rest string) bool {
+		if rest == "" {
+			return true
+		}
+		next, width := utf8.DecodeRuneInString(rest)
+		if quote != 0 {
+			if next != quote {
+				return false
+			}
+			rest = rest[width:]
+			if rest == "" {
+				return true
+			}
+			next, _ = utf8.DecodeRuneInString(rest)
+		}
+		// A quoted fragment followed by another word may be part of the
+		// same operand. Only an actual separator can terminate the path.
+		return strings.ContainsRune(" \t\n<>|&;()", next)
+	}
+	var display strings.Builder
+	for command != "" {
+		start := strings.IndexFunc(command, func(r rune) bool { return !boundary(r) })
+		if start < 0 {
+			display.WriteString(command)
+			break
+		}
+		display.WriteString(command[:start])
+		for _, r := range command[:start] {
+			switch {
+			case escaped:
+				escaped = false
+			case r == '\\' && quote != '\'':
+				escaped = true
+			case r == quote:
+				quote = 0
+			case quote == 0 && (r == '\'' || r == '"'):
+				quote = r
+			}
+		}
+		command = command[start:]
+		for _, scheme := range []string{"https://", "http://"} {
+			if rest, ok := strings.CutPrefix(command, scheme); ok && rest != "" && rest[0] != '/' && strings.IndexFunc(rest, boundary) != 0 {
+				display.WriteString(scheme)
+				command = rest
+				break
+			}
+		}
+		// A root containing whitespace is one path only inside an operand's
+		// quotes or at the beginning of a separate argument.
+		if root != "" && !strings.ContainsAny(root, punctuation) && strings.HasPrefix(command, root) {
+			tail := command[len(root):]
+			end := strings.IndexFunc(tail, boundary)
+			if end < 0 {
+				end = len(tail)
+			}
+			if quote != 0 && strings.HasPrefix(tail, "/") {
+				closeQuote := strings.IndexRune(tail, quote)
+				if closeQuote < 0 || strings.ContainsAny(tail[:closeQuote], "\\$`") {
+					return "", ErrInvalid
+				}
+				end = closeQuote
+			}
+			if end == 0 || tail[0] == '/' {
+				if escaped || rootNeedsQuotes && quote == 0 || !pathEnds(tail[end:]) {
+					return "", ErrInvalid
+				}
+				path := command[:len(root)+end]
+				if wholeArgument && quote == 0 {
+					// Whitespace does not end a separately supplied argv value.
+					path = command
+				}
+				relative, err := filepath.Rel(root, path)
+				if err != nil || relative == ".." || strings.HasPrefix(relative, "../") {
+					return "", ErrInvalid
+				}
+				display.WriteString("[workspace]")
+				display.WriteString(tail[:end])
+				command = tail[end:]
+				continue
+			}
+		}
+		end := strings.IndexFunc(command, boundary)
+		if end < 0 {
+			end = len(command)
+		}
+		word := command[:end]
+		// A slash attached to an option may start an absolute operand.
+		if strings.HasPrefix(word, "/") || strings.HasPrefix(word, "~") ||
+			strings.HasPrefix(word, "-") && strings.ContainsRune(word, '/') {
+			return "", ErrInvalid
+		}
+		display.WriteString(word)
+		command = command[end:]
+		escaped = false
+	}
+	return display.String(), nil
 }
 
 func cardQuestions(qs []*pb.InteractionQuestion, root string) ([]InteractionQuestionCard, bool, error) {
@@ -157,7 +300,11 @@ func DecodeCardDetailV2(b Bound, run *pb.RunProjection, raw *pb.ControllerIntera
 		s.CreatedAt == nil || s.CreatedAt.CheckValid() != nil {
 		return CardDetail{}, ErrInvalid
 	}
-	title, err := cardText(s.SafeTitle, b.Workspace.CanonicalRoot, 512)
+	displayTitle := cardText
+	if s.Kind == pb.InteractionKind_INTERACTION_KIND_COMMAND_EXECUTION_APPROVAL {
+		displayTitle = commandCardText
+	}
+	title, err := displayTitle(s.SafeTitle, b.Workspace.CanonicalRoot, 512)
 	if err != nil {
 		return CardDetail{}, err
 	}
@@ -242,18 +389,18 @@ func DecodeCardDetailV2(b Bound, run *pb.RunProjection, raw *pb.ControllerIntera
 			return CardDetail{}, ErrInvalid
 		}
 		cwd, err := interactionPath(c.Cwd, b.Workspace.CanonicalRoot)
+		if err != nil || strings.HasPrefix(cwd, "~") {
+			return CardDetail{}, ErrInvalid
+		}
+		title, err := commandCardText(c.Title, b.Workspace.CanonicalRoot, 512)
 		if err != nil {
 			return CardDetail{}, err
 		}
-		title, err := cardText(c.Title, b.Workspace.CanonicalRoot, 512)
+		message, err := commandCardText(c.Message, b.Workspace.CanonicalRoot, 4096)
 		if err != nil {
 			return CardDetail{}, err
 		}
-		message, err := cardText(c.Message, b.Workspace.CanonicalRoot, 4096)
-		if err != nil {
-			return CardDetail{}, err
-		}
-		reason, err := cardText(c.GetReason(), b.Workspace.CanonicalRoot, 4096)
+		reason, err := commandCardText(c.GetReason(), b.Workspace.CanonicalRoot, 4096)
 		if err != nil {
 			return CardDetail{}, err
 		}
@@ -262,7 +409,7 @@ func DecodeCardDetailV2(b Bound, run *pb.RunProjection, raw *pb.ControllerIntera
 			if len(c.Command) == 1 {
 				command[i], err = shellCommandCardText(arg, b.Workspace.CanonicalRoot, 4096)
 			} else {
-				command[i], err = cardText(arg, b.Workspace.CanonicalRoot, 4096)
+				command[i], err = commandDisplayText(arg, b.Workspace.CanonicalRoot, 4096, true)
 			}
 			if err != nil {
 				return CardDetail{}, err

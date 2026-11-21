@@ -121,16 +121,21 @@ func TestV2InlineOriginalUsesIssuedPageTokensWithoutArithmetic(t *testing.T) {
 }
 
 func TestV2NumericLookingPageTokenIsStillOpaque(t *testing.T) {
-	p := &v2PagePort{page: &pb.ListRunTimelineItemsResponse{CapturedHeadCursor: "9", CompletePage: true, Items: []*pb.TimelineItem{{RunId: "run", Cursor: "4", OccurredAt: timestamppb.Now(), Type: pb.TimelineItemType_TIMELINE_ITEM_TYPE_ASSISTANT_RESPONSE_FINAL, Content: &pb.TimelineItem_InlineText{InlineText: "answer"}}}}}
+	body := strings.Repeat("answer", MaximumInline/len("answer")+1)
+	p := &v2PagePort{page: &pb.ListRunTimelineItemsResponse{CapturedHeadCursor: "9", CompletePage: true, Items: []*pb.TimelineItem{{RunId: "run", Cursor: "4", OccurredAt: timestamppb.Now(), Type: pb.TimelineItemType_TIMELINE_ITEM_TYPE_ASSISTANT_RESPONSE_FINAL, Content: &pb.TimelineItem_InlineText{InlineText: body}}}}}
 	sealPage(p.page)
 	a, err := NewV2(p, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.Timeline(t.Context(), eventBinding(), "999999"); err != nil {
+	page, err := a.Timeline(t.Context(), eventBinding(), "999999")
+	if err != nil {
 		t.Fatal("page token was interpreted as item sequence", err)
 	}
 	if p.requests[0].AfterCursor != "999999" {
 		t.Fatal("page token changed")
+	}
+	if len(page.Items) != 1 || page.Items[0].Text != "" || page.Items[0].Artifact == nil || page.InlineOriginals["4"] != body {
+		t.Fatal("oversized original was lost or exposed as inline list content")
 	}
 }

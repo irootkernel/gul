@@ -312,8 +312,28 @@ func (r EngineRepository) Prune(ctx context.Context, now time.Time, retention ti
 	if retention <= 0 {
 		return errors.New("invalid conversation retention")
 	}
-	_, err := r.store.writer.ExecContext(ctx, `DELETE FROM conversation_items WHERE EXISTS (SELECT 1 FROM engine_snapshots e WHERE e.subject_id=conversation_items.subject_id AND e.session_id=conversation_items.session_id AND e.closed_at IS NOT NULL AND e.closed_at<?)`, timestamp(now.Add(-retention)))
-	return err
+	tx, err := r.store.writer.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	cutoff := timestamp(now.Add(-retention))
+	// Keep only the latest user activity timestamp for each still-attached workspace.
+	if _, err = tx.ExecContext(ctx, `INSERT INTO pruned_workspace_usage(subject_id, workspace_id, used_at)
+SELECT c.subject_id, p.workspace_id, MAX(c.occurred_at)
+FROM conversation_items c
+JOIN engine_snapshots e ON e.subject_id=c.subject_id AND e.session_id=c.session_id
+JOIN direct_session_presentations p ON p.subject_id=c.subject_id AND p.session_id=c.session_id
+JOIN workspace_attachments w ON w.subject_id=p.subject_id AND w.workspace_id=p.workspace_id
+WHERE e.closed_at IS NOT NULL AND e.closed_at<? AND c.kind='user'
+GROUP BY c.subject_id, p.workspace_id
+ON CONFLICT(subject_id, workspace_id) DO UPDATE SET used_at=MAX(used_at, excluded.used_at)`, cutoff); err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, `DELETE FROM conversation_items WHERE EXISTS (SELECT 1 FROM engine_snapshots e WHERE e.subject_id=conversation_items.subject_id AND e.session_id=conversation_items.session_id AND e.closed_at IS NOT NULL AND e.closed_at<?)`, cutoff); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 var _ engine.Repository = EngineRepository{}

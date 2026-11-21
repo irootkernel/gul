@@ -9,7 +9,7 @@ import {operatorFixture} from "./operator-fixture";
 import {resultFixture} from "./result-fixture";
 import {DraftAttachmentSchema, type DraftAttachment} from "../../api/generated/ts/gul/v2/gul_pb";
 import type {ReadClients} from "../src/read-clients";
-import {GetSummaryResponseSchema, DiagnosticHealth} from "../../api/generated/ts/gul/v2/gul_pb";
+import {GetCreationOptionsResponseSchema, GetSummaryResponseSchema, DiagnosticHealth} from "../../api/generated/ts/gul/v2/gul_pb";
 import {comparisonControl, fileCalls, readFilesFixture} from "./read-files-fixture";
 Object.assign(window, {fixtureFiles: fileCalls, fixtureComparison: comparisonControl});
 
@@ -24,12 +24,20 @@ let creation: CreationAttemptSummary | undefined;
 let openSubmit: SubmitAttemptSummary | undefined;
 let creationUnknown = new URLSearchParams(location.search).has("creation-unknown");
 const creationClosable = new URLSearchParams(location.search).has("creation-closable");
+let creationLossBeforeStore = new URLSearchParams(location.search).has("creation-loss-before-store");
+let workspaceInventoryUnavailable = new URLSearchParams(location.search).has("workspace-inventory-unavailable");
+let otherCreation = new URLSearchParams(location.search).has("creation-unrelated-refusal") ? create(CreationAttemptSummarySchema, {
+  clientAttemptId: "other-creation", attemptId: "other-operation", name: "별개의 생성 요청",
+  workspaceId: "workspace", mode: SessionMode.CAN_EDIT, status: AttemptStatus.REJECTED, substate: AttemptSubstate.NONE,
+  model: "gpt-5", effort: "low", initialPrompt: "별개의 초안", discardAllowed: true,
+}) : undefined;
 let acceptOriginal = false;
 let transportLoss = new URLSearchParams(location.search).has("submit-transport-loss");
 const submits = new Map<string, SubmitAttemptSummary>();
-const writes = {createCalls: 0, submitCalls: 0, submitFields: [] as string[], recoveredSends: 0};
+const writes = {createCalls: 0, createKeys: [] as string[], submitCalls: 0, submitFields: [] as string[], recoveredSends: 0};
 Object.assign(window, {fixtureWrites: writes});
 window.addEventListener("fixture-accept-submit", () => {acceptOriginal = true;});
+window.addEventListener("fixture-workspaces-ready", () => {workspaceInventoryUnavailable = false;});
 function acceptSubmit(attempt: SubmitAttemptSummary) {
   attempt.status = AttemptStatus.ACCEPTED; attempt.locked = false; attempt.replayAllowed = false;
   if (draftRevision === attempt.consumedDraftRevision) {draftContent = ""; draftAttachments = []; draftRevision++;}
@@ -127,7 +135,18 @@ const clients: ReadClients = {
   files: readFilesFixture,
   operator: operatorFixture,
   sessions: {
-    async listSessions() {return create(ListSessionsResponseSchema, {sessions: createdSession ? [createdSession] : new URLSearchParams(location.search).has("empty") ? [] : [session], workspaces: [{workspaceId: "workspace", displayName: "검증 작업 폴더"}], openCreations: creation && creation.status !== AttemptStatus.ACCEPTED && creation.status !== AttemptStatus.RETIRED ? [creation] : []});},
+    async listSessions() {
+      const openCreations = [creation, otherCreation].filter((item): item is CreationAttemptSummary =>
+        item !== undefined && item.status !== AttemptStatus.ACCEPTED && item.status !== AttemptStatus.RETIRED,
+      );
+      const workspaces = workspaceInventoryUnavailable ? [] : [{workspaceId: "workspace", displayName: "검증 작업 폴더"}];
+      return create(ListSessionsResponseSchema, {sessions: createdSession ? [createdSession] : new URLSearchParams(location.search).has("empty") ? [] : [session], workspaces, openCreations, lastUsedWorkspaceUnavailable: workspaceInventoryUnavailable});
+    },
+    async getCreationOptions(request) {
+      const {profile, model, effort} = settingsFixture.state.defaults;
+      const options = request.workspaceId === "workspace" && settingsFixture.state.provisioning && settingsFixture.state.captureMatches ? [{profile, model, effort}] : [];
+      return create(GetCreationOptionsResponseSchema, {options});
+    },
     async getSession(request) {
       streamDiagnostics.sessionReads++;
       if (request.sessionId === "session-created" && createdSession) return create(GetSessionResponseSchema, {session: createdSession, sendEligible: !openSubmit?.locked && !createdSession.manualResolution, ...(openSubmit ? {openSubmit} : {}), submitAttempts: [...submits.values()]});
@@ -135,6 +154,11 @@ const clients: ReadClients = {
     },
     async createSession(request) {
       if (!request.clientAttemptId || request.workspaceId !== "workspace" || (request.mode !== SessionMode.CAN_EDIT && request.mode !== SessionMode.READ_ONLY)) throw new Error("invalid creation");
+      writes.createKeys.push(request.clientAttemptId);
+      if (creationLossBeforeStore) {
+        creationLossBeforeStore = false;
+        throw new Error("creation transport lost before storage");
+      }
       if (!creation || creation.clientAttemptId !== request.clientAttemptId) {
         writes.createCalls++;
         creation = create(CreationAttemptSummarySchema, {clientAttemptId: request.clientAttemptId, attemptId: "creation-one", workspaceId: request.workspaceId, name: request.name ?? "새 세션", mode: request.mode, initialPrompt: request.initialPrompt ?? "", status: AttemptStatus.UNKNOWN, substate: AttemptSubstate.NONE, retryAllowed: !creationClosable, reconcileAllowed: creationClosable});
@@ -143,6 +167,14 @@ const clients: ReadClients = {
       return create(CreateSessionResponseSchema, {creation, ...(createdSession ? {session: createdSession} : {}), draft: {content: draftContent, revision: draftRevision}});
     },
     async recoverCreation(request) {
+      if (otherCreation && request.clientAttemptId === otherCreation.clientAttemptId && request.action === CreationRecoveryAction.CHECK_STATUS) {
+        return create(RecoverCreationResponseSchema, {creation: otherCreation});
+      }
+      if (otherCreation && request.clientAttemptId === otherCreation.clientAttemptId && request.action === CreationRecoveryAction.DISCARD_REFUSED) {
+        const retired = {...otherCreation, status: AttemptStatus.RETIRED};
+        otherCreation = undefined;
+        return create(RecoverCreationResponseSchema, {creation: retired});
+      }
       if (!creation || request.clientAttemptId !== creation.clientAttemptId) throw new Error("unknown creation");
       if (creationClosable) {
         if (request.action === CreationRecoveryAction.RECONCILE_START) {

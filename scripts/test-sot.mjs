@@ -24,6 +24,10 @@ function fixture() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gul-sot-'));
   fs.cpSync(path.join(sourceRoot, 'docs'), path.join(root, 'docs'), {recursive: true});
   fs.copyFileSync(path.join(sourceRoot, 'TESTING.md'), path.join(root, 'TESTING.md'));
+  const evidenceDir = path.join('evidence', 'aquarium');
+  if (fs.existsSync(path.join(sourceRoot, evidenceDir))) {
+    fs.cpSync(path.join(sourceRoot, evidenceDir), path.join(root, evidenceDir), {recursive: true});
+  }
   const contractPinDir = path.join('contract', 'current-v2');
   fs.mkdirSync(path.join(root, contractPinDir), {recursive: true});
   fs.copyFileSync(path.join(sourceRoot, contractPinDir, 'pin.json'), path.join(root, contractPinDir, 'pin.json'));

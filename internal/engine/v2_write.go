@@ -61,6 +61,7 @@ type v2Repository interface {
 	SaveCreationHolder(ctx context.Context, subject, clientAttemptID, runID, profile string) error
 	SaveSubmitHolder(ctx context.Context, subject, sessionID, attemptID, runID, profile string) error
 	ListWorkspaces(ctx context.Context, subject string) ([]workspace.Attachment, error)
+	LastUsedWorkspace(ctx context.Context, subject string) (string, error)
 }
 
 type CreateSessionInput struct {
@@ -69,6 +70,7 @@ type CreateSessionInput struct {
 	Mode            string
 	Model           string
 	Effort          string
+	ExpectedProfile string
 	InitialPrompt   string
 	ClientAttemptID string
 }
@@ -79,6 +81,9 @@ type CreateSessionResult struct {
 	Draft         *Draft
 	InitialSubmit *SubmitAttempt
 }
+
+// ErrCreationPreflight marks an initial attempt refused before persistence or dispatch.
+var ErrCreationPreflight = errors.New("creation rejected before dispatch")
 
 type SubmitResult struct {
 	Attempt SubmitAttempt
@@ -140,6 +145,13 @@ func (e *Engine) ListWorkspaces(ctx context.Context, subject string) ([]workspac
 		return repo.ListWorkspaces(ctx, subject)
 	}
 	return nil, nil
+}
+
+func (e *Engine) LastUsedWorkspace(ctx context.Context, subject string) (string, error) {
+	if repo, ok := e.Repo.(v2Repository); ok {
+		return repo.LastUsedWorkspace(ctx, subject)
+	}
+	return "", nil
 }
 
 func (e *Engine) ListOpenCreations(ctx context.Context, subject string) ([]CreationAttempt, error) {
@@ -250,7 +262,7 @@ func (e *Engine) CreateSession(ctx context.Context, subject string, in CreateSes
 	if subject == "" || in.WorkspaceID == "" || len(in.WorkspaceID) > 256 ||
 		in.ClientAttemptID == "" || !safeFileKey.MatchString(in.ClientAttemptID) ||
 		(in.Mode != "can_edit" && in.Mode != "read_only") ||
-		len(in.Model) > 128 || len(in.Effort) > 64 ||
+		len(in.Model) > 128 || len(in.Effort) > 64 || len(in.ExpectedProfile) > 128 ||
 		len(in.InitialPrompt) > provider.MaximumInline || !utf8.ValidString(in.InitialPrompt) {
 		return CreateSessionResult{}, ErrInvalid
 	}
@@ -296,11 +308,14 @@ func (e *Engine) CreateSession(ctx context.Context, subject string, in CreateSes
 
 	ws, err := wsReval.Revalidate(ctx, subject, in.WorkspaceID)
 	if err != nil {
-		return CreateSessionResult{}, ErrNotFound
+		return CreateSessionResult{}, errors.Join(ErrNotFound, ErrCreationPreflight)
 	}
 	validatedProv, err := e.selectProvisioning(ctx, port, prov, provFile, ws.ProviderID, ws.CanonicalRoot, in.Mode, in.Model, in.Effort)
 	if err != nil {
-		return CreateSessionResult{}, err
+		return CreateSessionResult{}, errors.Join(err, ErrCreationPreflight)
+	}
+	if in.ExpectedProfile != "" && validatedProv.GetSelection().GetProfileName() != in.ExpectedProfile {
+		return CreateSessionResult{}, errors.Join(ErrSetupRequired, ErrCreationPreflight)
 	}
 	var alloc AllocatedCredential
 	if selected, ok := ctrlStore.(interface {

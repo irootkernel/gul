@@ -91,7 +91,7 @@ func (e *Engine) historyPages(ctx context.Context, a *actor, b provider.Bound) (
 						latestErr = provider.ErrInvalid
 					}
 					if latestErr == nil {
-						latestErr = e.Repo.Commit(pageCtx, a.binding.SubjectID, a.binding.ID, Batch{BindingID: a.binding.ControllerBindingID, HistoryOnly: true, HistoryStatus: "pending", TimelineHead: page.Head, TimelineCursor: old.TimelineCursor, Items: page.Items, PushSignals: terminalSignals(page.Terminals)})
+						latestErr = e.commitHistoryPage(pageCtx, a, page, old.TimelineCursor, "pending")
 					}
 					if latestErr != nil {
 						cancel()
@@ -119,7 +119,7 @@ func (e *Engine) historyPages(ctx context.Context, a *actor, b provider.Bound) (
 		if page.Next == "" {
 			status = "ready"
 		}
-		err = e.Repo.Commit(pageCtx, a.binding.SubjectID, a.binding.ID, Batch{BindingID: a.binding.ControllerBindingID, HistoryOnly: true, HistoryStatus: status, TimelineHead: page.Head, TimelineCursor: after, Items: page.Items, PushSignals: terminalSignals(page.Terminals)})
+		err = e.commitHistoryPage(pageCtx, a, page, after, status)
 		cancel()
 		if err != nil {
 			return false, err
@@ -131,6 +131,28 @@ func (e *Engine) historyPages(ctx context.Context, a *actor, b provider.Bound) (
 	}
 	return true, nil
 }
+
+func (e *Engine) commitHistoryPage(ctx context.Context, a *actor, page provider.Timeline, after, status string) error {
+	binding := a.binding
+	for _, item := range page.Items {
+		text, ok := page.InlineOriginals[item.Cursor]
+		if !ok || item.Artifact == nil || item.Artifact.Kind != 0 || item.Artifact.ID != item.Cursor {
+			continue
+		}
+		data := []byte(text)
+		if !verifiedOriginal(*item.Artifact, data) {
+			return provider.ErrInvalid
+		}
+		// Make the original available before publishing its row. A reader still
+		// needs an authorized row with the same cursor and digest to access it.
+		e.originals.put(originalKey(binding.SubjectID, binding.ID, item.Cursor, item.Artifact.SHA256), data)
+	}
+	return e.Repo.Commit(ctx, binding.SubjectID, binding.ID, Batch{
+		BindingID: binding.ControllerBindingID, HistoryOnly: true, HistoryStatus: status,
+		TimelineHead: page.Head, TimelineCursor: after, Items: page.Items, PushSignals: terminalSignals(page.Terminals),
+	})
+}
+
 func (e *Engine) markHistoryDegraded(ctx context.Context, a *actor, old Summary) {
 	statusCtx, stop := context.WithTimeout(ctx, time.Second)
 	defer stop()

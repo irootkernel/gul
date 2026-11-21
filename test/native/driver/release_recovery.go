@@ -24,7 +24,8 @@ import (
 
 const releaseRecoverySchema = "gul.native-release-recovery-request/v1"
 const releaseRecoveryCase = "release-recovery"
-const recoveryTargetSchema = 20
+const currentGulSchema = 21
+const runtimeProjectionRetirementSchema = 20
 
 type recoveryFile struct {
 	Path   string `json:"path"`
@@ -201,17 +202,26 @@ func captureRecoveryLegacy(path string, version int) (map[string][]string, error
 	return out, err
 }
 
-func checkRecoveryLegacy(path string, version int, before map[string][]string, retired bool) error {
-	after, err := captureRecoveryLegacyTables(path, version, before, retired)
+func checkRecoveryLegacy(path string, sourceVersion, imageVersion int, before map[string][]string) error {
+	db, err := openRecoveryDatabase(path)
 	if err != nil {
 		return err
 	}
+	defer db.Close()
 	for name, wanted := range before {
-		if !retired && (name == "runtime_attachments" || name == "runtime_timeline_cache" || name == "session_modes") {
+		if imageVersion >= runtimeProjectionRetirementSchema && (name == "runtime_attachments" || name == "runtime_timeline_cache" || name == "session_modes") {
 			continue
 		}
+		query := "SELECT * FROM " + recoveryTable(name)
+		if name == "schema_migrations" {
+			query = fmt.Sprintf("SELECT version,digest FROM schema_migrations WHERE version<=%d", sourceVersion)
+		}
+		rows, err := recoveryRows(db, query)
+		if err != nil {
+			return fmt.Errorf("recovery schema %d legacy table %s: %w", imageVersion, name, err)
+		}
 		counts := map[string]int{}
-		for _, row := range after[name] {
+		for _, row := range rows {
 			counts[row]++
 		}
 		for _, row := range wanted {
@@ -222,29 +232,6 @@ func checkRecoveryLegacy(path string, version int, before map[string][]string, r
 		}
 	}
 	return nil
-}
-
-func captureRecoveryLegacyTables(path string, version int, before map[string][]string, retired bool) (map[string][]string, error) {
-	db, err := openRecoveryDatabase(path)
-	if err != nil {
-		return nil, err
-	}
-	defer db.Close()
-	out := map[string][]string{}
-	for name := range before {
-		if !retired && (name == "runtime_attachments" || name == "runtime_timeline_cache" || name == "session_modes") {
-			continue
-		}
-		query := "SELECT * FROM " + recoveryTable(name)
-		if name == "schema_migrations" {
-			query = fmt.Sprintf("SELECT version,digest FROM schema_migrations WHERE version<=%d", version)
-		}
-		out[name], err = recoveryRows(db, query)
-		if err != nil {
-			return nil, err
-		}
-	}
-	return out, nil
 }
 
 func recoveryInventory(root string) (string, error) {
@@ -405,13 +392,13 @@ func runReleaseRecoveryMain(body []byte, approval string) {
 	must(r.stop())
 	currentSnapshot, err := snapshotRecoveryDatabase(filepath.Join(upgrade, "gul.sqlite"))
 	must(err)
-	if currentSnapshot.Version != recoveryTargetSchema {
+	if currentSnapshot.Version != currentGulSchema {
 		panic("intended Gul did not migrate to the current schema")
 	}
 	carriers := filepath.Join(input.Home, ".dolgorae", "controller-carriers", "gul")
 	carrierInventory, err := recoveryInventory(carriers)
 	must(err)
-	must(checkRecoveryLegacy(filepath.Join(upgrade, "gul.sqlite"), input.Recovery.SourceVersion, legacy, false))
+	must(checkRecoveryLegacy(filepath.Join(upgrade, "gul.sqlite"), input.Recovery.SourceVersion, currentSnapshot.Version, legacy))
 	migrationImages, err := filepath.Glob(filepath.Join(upgrade, ".gul-migration-*.sqlite"))
 	must(err)
 	if len(migrationImages) == 0 {
@@ -421,10 +408,10 @@ func runReleaseRecoveryMain(body []byte, approval string) {
 	for _, path := range migrationImages {
 		version, err := recoveryDatabaseVersion(path)
 		must(err)
-		if version < input.Recovery.SourceVersion || version >= recoveryTargetSchema {
+		if version < input.Recovery.SourceVersion || version >= currentGulSchema {
 			panic("migration backup schema outside the rehearsed range")
 		}
-		must(checkRecoveryLegacy(path, input.Recovery.SourceVersion, legacy, true))
+		must(checkRecoveryLegacy(path, input.Recovery.SourceVersion, version, legacy))
 		migrations = append(migrations, map[string]any{"path": path, "sha256": digestFile(path), "schema_version": version})
 	}
 	paired := backup(upgrade)
@@ -457,7 +444,7 @@ func runReleaseRecoveryMain(body []byte, approval string) {
 	must(r.start())
 	after, err := readReplacementState(context.Background(), filepath.Join(restored, "gul.sqlite"), id, "native-create-release-recovery")
 	must(err)
-	if !sameReplacementState(before, after) || after.Schema != recoveryTargetSchema {
+	if !sameReplacementState(before, after) || after.Schema != currentGulSchema {
 		panic("restored Gul changed original binding/creation/Run/Controller/draft")
 	}
 	restoredDraft, err := r.sessionClient().GetDraft(context.Background(), auth(r, &v2.GetDraftRequest{SessionId: id}, false))

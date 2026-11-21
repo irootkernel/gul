@@ -207,10 +207,12 @@ type AggregateState struct {
 }
 type TurnTerminal struct{ TurnID, Status, Cursor string }
 type Timeline struct {
-	Terminals     []TurnTerminal
-	Items         []Item
-	Next, Head    string
-	HighestCursor string // Numeric item sequence, never an opaque page/Watch cursor.
+	Terminals []TurnTerminal
+	Items     []Item
+	// InlineOriginals holds oversized inline text for the in-memory original cache, indexed by item cursor.
+	InlineOriginals map[string]string
+	Next, Head      string
+	HighestCursor   string // Numeric item sequence, never an opaque page/Watch cursor.
 }
 type Event struct {
 	Cursor, Head, Kind, End string

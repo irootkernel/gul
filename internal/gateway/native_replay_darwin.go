@@ -166,7 +166,8 @@ func (g *Gateway) nativeReplayBeforeSend(request *pb.SubmitTurnRequest) error {
 // the driver removes its private spec, within the bounded Case 6 operation.
 // without synthesizing provider items or altering Run/Interaction/aggregate state.
 func (g *Gateway) nativeTimelineBeforeRead(request *pb.ListRunTimelineItemsRequest) error {
-	if g.config.DevelopmentCandidate != FixedH3Candidate {
+	candidate := g.config.DevelopmentCandidate
+	if candidate != FixedH3Candidate && candidate != StartupQuiescenceCandidate {
 		return nil
 	}
 	var spec nativeTimelineFaultSpec
@@ -180,7 +181,11 @@ func (g *Gateway) nativeTimelineBeforeRead(request *pb.ListRunTimelineItemsReque
 		return ErrIdentity
 	}
 	approval, err := hex.DecodeString(spec.Approval)
-	if err != nil || len(approval) != 32 || spec.Schema != "gul.native-m2-timeline-fault/v1" || spec.H3 != FixedH3SHA256 ||
+	expectedDigest := FixedH3SHA256
+	if candidate == StartupQuiescenceCandidate {
+		expectedDigest = StartupQuiescenceSHA256
+	}
+	if err != nil || len(approval) != 32 || spec.Schema != "gul.native-m2-timeline-fault/v1" || spec.H3 != expectedDigest ||
 		ValidateDevelopmentCandidate(g.config.DevelopmentCandidate, g.config.Home) != nil ||
 		spec.Workspace != request.GetRun().GetWorkspace().GetAbsolutePath() ||
 		request.GetRun().GetWorkspace().GetExpectedWorkspaceId() == "" || request.GetRun().GetRunId() == "" {

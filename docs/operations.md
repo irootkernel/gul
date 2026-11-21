@@ -460,6 +460,22 @@ rewrite its policy, Role, configuration digest or instructions. Trusted host
 code may supply the same selection through the existing host hook. E16-T9's
 Settings uses the same exact-capture selection and validation boundary.
 
+New Session proposes the most recently used attached and visible Workspace.
+If there is no recorded use, it proposes a favorite or the first available
+Workspace. If the recency lookup fails, choose a Workspace or use the retry
+button. If the Workspace list is unavailable, use the retry button to load it.
+Open the collapsed advanced settings to choose an admitted model and effort for
+the selected Workspace and mode. The choices must appear in both the host
+capture and the current Profile catalog. If the combination you need is missing,
+prepare and import the matching capture on the Mac.
+
+Fix an invalid session name or first instruction directly in the form. Gul
+checks these fields before sending the request. When the host explicitly
+confirms that it rejected creation before dispatch, the form refreshes its
+options and lets you edit. If the result is unknown, use the original request's
+recovery controls. A recovery action on another creation leaves the pending
+form intact.
+
 The browser chooses an authorized workspace and either file-editing or
 read-only creation. It submits the saved draft revision, with a fresh browser
 attempt identity, rather than a second prompt or attachment payload. A CAS
@@ -796,8 +812,11 @@ setting prunes only closed conversation cache rows; it does not expire drafts,
 active sessions or unresolved replay/attachment material. After pruning, an explicit conversation or original read can
 read the retained Run through Dolgorae without repopulating the expired SQLite
 cache. Closed sessions have no background provider reads. Reasoning text, protected answers and credentials are never added
-to the new cache or activity tables. Large originals are verified by length and
-SHA-256 before entering the bounded process-memory cache.
+to the conversation cache or activity tables. Gul verifies large originals by
+length and SHA-256 before adding them to the bounded in-memory cache. When a
+timeline page already contains an oversized original, Gul caches it as it
+commits the page. The first original read can then use the cached bytes during
+a timeline outage. A read after eviction or restart may need Dolgorae again.
 
 `bun run dev` serves the development UI on loopback HTTPS port 17425 with HMR
 and proxies typed RPCs to Gul-dev at 17424. Supply explicit `GUL_DEV_CERT`,

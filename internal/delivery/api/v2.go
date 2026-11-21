@@ -11,6 +11,7 @@ import (
 	"github.com/rootkernel/gul/internal/app"
 	"github.com/rootkernel/gul/internal/engine"
 	"github.com/rootkernel/gul/internal/provider"
+	"github.com/rootkernel/gul/internal/settings"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -19,6 +20,7 @@ type ReadHandler struct {
 	Principal PrincipalResolver
 	Boundary  *BrowserBoundary
 	Engine    *engine.Engine
+	Settings  *settings.Service
 }
 
 func (h *ReadHandler) access(ctx context.Context) (string, error) {
@@ -69,7 +71,7 @@ func readError(err error) error {
 		action = gulv2.ActionClass_ACTION_CLASS_OPERATOR_REPAIR
 	}
 	out := connect.NewError(code, errors.New("session operation unavailable"))
-	if detail, e := connect.NewErrorDetail(&gulv2.DomainError{Code: kind, Action: action}); e == nil {
+	if detail, e := connect.NewErrorDetail(&gulv2.DomainError{Code: kind, Action: action, CreationPreflightRejected: errors.Is(err, engine.ErrCreationPreflight)}); e == nil {
 		out.AddDetail(detail)
 	}
 	return out
@@ -264,13 +266,20 @@ func (h *ReadHandler) ListSessions(ctx context.Context, r *connect.Request[gulv2
 	}
 	if r.Msg.BeforeSessionId == "" {
 		if workspaces, err := h.Engine.ListWorkspaces(ctx, subject); err == nil {
+			lastUsed, recencyErr := h.Engine.LastUsedWorkspace(ctx, subject)
+			out.LastUsedWorkspaceUnavailable = recencyErr != nil
 			for _, w := range workspaces {
 				out.Workspaces = append(out.Workspaces, &gulv2.WorkspaceOption{
 					WorkspaceId: w.ID,
 					DisplayName: w.DisplayName,
 					Favorite:    w.Favorite,
 				})
+				if recencyErr == nil && w.ID == lastUsed {
+					out.LastUsedWorkspaceId = w.ID
+				}
 			}
+		} else {
+			out.LastUsedWorkspaceUnavailable = true
 		}
 		if creations, err := h.Engine.ListOpenCreations(ctx, subject); err == nil {
 			for _, c := range creations {
@@ -376,18 +385,57 @@ func (h *ReadHandler) SaveDraft(ctx context.Context, r *connect.Request[gulv2.Sa
 	}), nil
 }
 
+func sessionCreationMode(mode gulv2.SessionMode) string {
+	switch mode {
+	case gulv2.SessionMode_SESSION_MODE_CAN_EDIT:
+		return "can_edit"
+	case gulv2.SessionMode_SESSION_MODE_READ_ONLY:
+		return "read_only"
+	default:
+		return ""
+	}
+}
+
+func (h *ReadHandler) GetCreationOptions(ctx context.Context, r *connect.Request[gulv2.GetCreationOptionsRequest]) (*connect.Response[gulv2.GetCreationOptionsResponse], error) {
+	subject, err := h.access(ctx)
+	if err != nil {
+		return nil, err
+	}
+	mode := sessionCreationMode(r.Msg.Mode)
+	if mode == "" || r.Msg.WorkspaceId == "" || len(r.Msg.WorkspaceId) > 256 {
+		return nil, readError(engine.ErrInvalid)
+	}
+	if h.Settings == nil {
+		return nil, readError(engine.ErrSetupRequired)
+	}
+	workspaces, err := h.Engine.ListWorkspaces(ctx, subject)
+	if err != nil {
+		return nil, readError(err)
+	}
+	for _, workspace := range workspaces {
+		if workspace.ID != r.Msg.WorkspaceId {
+			continue
+		}
+		options, err := h.Settings.CreationOptions(ctx, workspace.ProviderID, workspace.CanonicalRoot, mode)
+		if err != nil {
+			return nil, readError(engine.ErrSetupRequired)
+		}
+		out := &gulv2.GetCreationOptionsResponse{}
+		for _, option := range options {
+			out.Options = append(out.Options, &gulv2.CreationOption{Profile: option.Profile, Model: option.Model, Effort: option.Effort})
+		}
+		return connect.NewResponse(out), nil
+	}
+	return nil, readError(engine.ErrNotFound)
+}
+
 func (h *ReadHandler) CreateSession(ctx context.Context, r *connect.Request[gulv2.CreateSessionRequest]) (*connect.Response[gulv2.CreateSessionResponse], error) {
 	subject, err := h.access(ctx)
 	if err != nil {
 		return nil, err
 	}
-	var mode string
-	switch r.Msg.Mode {
-	case gulv2.SessionMode_SESSION_MODE_CAN_EDIT:
-		mode = "can_edit"
-	case gulv2.SessionMode_SESSION_MODE_READ_ONLY:
-		mode = "read_only"
-	default:
+	mode := sessionCreationMode(r.Msg.Mode)
+	if mode == "" {
 		return nil, readError(engine.ErrInvalid)
 	}
 	res, err := h.Engine.CreateSession(ctx, subject, engine.CreateSessionInput{
@@ -396,6 +444,7 @@ func (h *ReadHandler) CreateSession(ctx context.Context, r *connect.Request[gulv
 		Mode:            mode,
 		Model:           r.Msg.Model,
 		Effort:          r.Msg.Effort,
+		ExpectedProfile: r.Msg.ExpectedProfile,
 		InitialPrompt:   r.Msg.InitialPrompt,
 		ClientAttemptID: r.Msg.ClientAttemptId,
 	})

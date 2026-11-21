@@ -97,6 +97,55 @@ func TestV2ReadsUseAuthenticatedSubjectAndCSRFAndBoundedPages(t *testing.T) {
 	}
 }
 
+type workspaceRecencyFixture struct {
+	storage.EngineRepository
+	err       error
+	listError error
+}
+
+func (r workspaceRecencyFixture) LastUsedWorkspace(context.Context, string) (string, error) {
+	return "", r.err
+}
+
+func (r workspaceRecencyFixture) ListWorkspaces(ctx context.Context, subject string) ([]workspace.Attachment, error) {
+	if r.listError != nil {
+		return nil, r.listError
+	}
+	return r.EngineRepository.ListWorkspaces(ctx, subject)
+}
+
+func TestV2ListSessionsDistinguishesUnavailableWorkspaceRecency(t *testing.T) {
+	cases := []struct {
+		name      string
+		err       error
+		listError error
+	}{
+		{name: "empty history"},
+		{name: "read failed", err: errors.New("synthetic recency read failure")},
+		{name: "inventory failed", listError: errors.New("synthetic Workspace inventory failure")},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f, e := readFixture(t)
+			e.Repo = workspaceRecencyFixture{EngineRepository: f.store.Engine(), err: tc.err, listError: tc.listError}
+			token, csrf := loginFixture(t, f, "")
+			client := gulv2connect.NewSessionServiceClient(f.server.Client(), f.server.URL)
+			listed, err := client.ListSessions(t.Context(), authHeaders(f, &gulv2.ListSessionsRequest{Limit: 1}, token, csrf))
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantWorkspaces := 1
+			if tc.listError != nil {
+				wantWorkspaces = 0
+			}
+			if len(listed.Msg.Sessions) != 1 || len(listed.Msg.Workspaces) != wantWorkspaces ||
+				listed.Msg.LastUsedWorkspaceId != "" || listed.Msg.LastUsedWorkspaceUnavailable != (tc.err != nil || tc.listError != nil) {
+				t.Fatalf("unexpected first-page response: %v", listed.Msg)
+			}
+		})
+	}
+}
+
 func TestV2ReadsKeepCreationChoiceIndependentOfObservedAccess(t *testing.T) {
 	for _, creation := range []struct {
 		mode string

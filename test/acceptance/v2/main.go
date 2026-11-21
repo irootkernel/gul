@@ -67,6 +67,14 @@ func main() {
 			switch q.Action {
 			case "initialize":
 				_, err = f.Initialize(ctx)
+			case "register-secondary-workspace":
+				secondary, registerErr := f.RegisterSecondaryWorkspace(ctx)
+				reply := map[string]any{"ok": registerErr == nil, "workspace_id": secondary.ID}
+				if registerErr != nil {
+					reply["error"] = registerErr.Error()
+				}
+				out.Encode(reply)
+				continue
 			case "card":
 				err = f.Provider.OpenCard(q.Run, q.Kind, q.Secret)
 			case "complete":
@@ -75,6 +83,8 @@ func main() {
 				err = f.Provider.AppendHistory(q.Run, q.Turns, q.Text)
 			case "workspace-change":
 				err = f.Provider.WorkspaceChanged(q.Run)
+			case "workspace-recency-unavailable":
+				f.SetWorkspaceRecencyUnavailable(q.Enabled)
 			case "fault":
 				err = f.Provider.SetFault(q.Run, q.Kind, q.Enabled)
 			case "lose":

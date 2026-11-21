@@ -255,7 +255,7 @@ func TestSettingsRootAndPolicyFlagsKeepSavedEditsPending(t *testing.T) {
 }
 
 func TestSettingsLegacyPreparedFileAndManagedSelectionBoundary(t *testing.T) {
-	svc, _ := setup(t)
+	svc, p := setup(t)
 	root := svc.Store.Root()
 	captureFile(t, root)
 	body, err := os.ReadFile(filepath.Join(root, "input.json"))
@@ -277,6 +277,19 @@ func TestSettingsLegacyPreparedFileAndManagedSelectionBoundary(t *testing.T) {
 	input, err := svc.SelectProvisioning(t.Context(), "workspace", root, "can_edit", "", "")
 	if err != nil || input.GetSelection().GetRoleName() != "general" {
 		t.Fatal("existing host prerequisite lost", input, err)
+	}
+	p.items = append(p.items, profile("other"))
+	options, err := svc.CreationOptions(t.Context(), "workspace", root, "can_edit")
+	if err != nil || len(options) != 1 || options[0].Profile != "default" || options[0].Model != "model" || options[0].Effort != "medium" {
+		t.Fatal("exact capture did not select its own Profile", options, err)
+	}
+	p.items[0].Models[0].SupportedEfforts = []string{"high"}
+	if _, _, err := svc.Profiles(t.Context(), true); err != nil {
+		t.Fatal(err)
+	}
+	options, err = svc.CreationOptions(t.Context(), "workspace", root, "can_edit")
+	if err != nil || len(options) != 0 {
+		t.Fatal("another Profile advertised the captured effort", options, err)
 	}
 	current, err = svc.Store.Update(current.Revision, func(r *config.Record) error { r.Defaults.Effort = "high"; return nil })
 	if err != nil {

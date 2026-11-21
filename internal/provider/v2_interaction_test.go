@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -171,7 +172,26 @@ func TestV2CommandApprovalChecksPathsInsideNativeShellWrapper(t *testing.T) {
 	}{
 		{"native wrapper", `/bin/zsh -lc "printf '%s\n' approved >> command-approval.txt"`, `/bin/zsh -lc "printf '%s\n' approved >> command-approval.txt"`},
 		{"workspace path", `/bin/zsh -lc "cat /workspace/src/main.go"`, `/bin/zsh -lc "cat [workspace]/src/main.go"`},
+		{"workspace redirected operand", `/bin/zsh -lc "cat</workspace/src/main.go"`, `/bin/zsh -lc "cat<[workspace]/src/main.go"`},
+		{"relative operand", `/bin/zsh -lc "cat<src/main.go"`, `/bin/zsh -lc "cat<src/main.go"`},
+		{"network URL", `/bin/zsh -lc "curl https://example.invalid/report"`, `/bin/zsh -lc "curl https://example.invalid/report"`},
+		{"relative search expression", "rg --regexp='^src/main.go$' .", "rg --regexp='^src/main.go$' ."},
+		{"private search expression", "rg --regexp='^/private/approval-path-canary$' .", ""},
+		{"private attached option", "cc -I/private/approval-path-canary main.c", ""},
+		{"workspace prefix with quoted continuation", `/bin/zsh -lc cat /workspace""-private/data`, ""},
+		{"workspace prefix with quoted space", `cat '/workspace private/data'`, ""},
 		{"private operand", `/bin/zsh -lc "cat /private/controller-carrier"`, ""},
+		{"private redirected operand", `/bin/zsh -lc "cat</private/approval-path-canary"`, ""},
+		{"private quoted operand", `/bin/zsh -lc "cat<'/private/approval-path-canary'"`, ""},
+		{"private escaped operand", `/bin/zsh -lc "cat<\/private/approval-path-canary"`, ""},
+		{"private second command", `/bin/zsh -lc "true;/private/approval-path-canary"`, ""},
+		{"private home operand", `/bin/zsh -lc "cat<~/approval-path-canary"`, ""},
+		{"private named home operand", `/bin/zsh -lc "cat<~user/approval-path-canary"`, ""},
+		{"home operand without a slash", "cd ~", ""},
+		{"named home operand without a slash", "cd ~operator", ""},
+		{"workspace lookalike", `/bin/zsh -lc "cat /workspace-private/data"`, ""},
+		{"workspace prefix followed by non-shell whitespace", "cat /workspace\u00a0-lookalike/data", ""},
+		{"workspace escape", `/bin/zsh -lc "cat /workspace/../private/approval-path-canary"`, ""},
 		{"unrecognized wrapper", `/private/zsh -lc "printf approved"`, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -185,6 +205,97 @@ func TestV2CommandApprovalChecksPathsInsideNativeShellWrapper(t *testing.T) {
 			}
 			if err != nil || !card.Supported || len(card.CommandApproval.Command) != 1 || card.CommandApproval.Command[0] != tc.want {
 				t.Fatalf("unexpected command approval: %+v, %v", card.CommandApproval, err)
+			}
+		})
+	}
+}
+
+func TestV2CommandApprovalChecksAllPublicTextAndArguments(t *testing.T) {
+	for _, field := range []string{"summary title", "title", "message", "reason", "argument", "working directory"} {
+		t.Run(field, func(t *testing.T) {
+			b, run, raw, caps := interactionProjectionFixture("command")
+			command := raw.GetCommandApproval()
+			private := "Review input</private/approval-path-canary"
+			switch field {
+			case "summary title":
+				raw.Summary.SafeTitle = private
+			case "title":
+				command.Title = private
+			case "message":
+				command.Message = private
+			case "reason":
+				command.Reason = &private
+			case "argument":
+				command.Command = []string{"cc", "-I/private/approval-path-canary", "main.c"}
+			case "working directory":
+				command.Cwd = &pb.PathProjection{Value: &pb.PathProjection_Utf8Path{Utf8Path: "~operator"}}
+			}
+			if _, err := DecodeCardDetailV2(b, run, raw, caps); err == nil {
+				t.Fatal("private path reached a command approval field")
+			}
+		})
+	}
+}
+
+func TestV2CommandApprovalChecksSpacedWorkspaceOperand(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		command []string
+		want    string
+	}{
+		{"split absolute operand", []string{`cat /workspace demo/file`}, ""},
+		{"split absolute operand in wrapper", []string{`/bin/zsh -lc "cat /workspace demo/file"`}, ""},
+		{"quoted operand", []string{`cat '/workspace demo/file'`}, `cat '[workspace]/file'`},
+		{"quoted operand in wrapper", []string{`/bin/zsh -lc "cat '/workspace demo/file'"`}, `/bin/zsh -lc "cat '[workspace]/file'"`},
+		{"quoted workspace suffix with whitespace", []string{`cat '/workspace demo/sub dir/file'`}, `cat '[workspace]/sub dir/file'`},
+		{"punctuation in a separate workspace operand", []string{"cat", "/workspace demo/report, draft+1.json"}, "cat [workspace]/report, draft+1.json"},
+		{"private path embedded in a separate workspace operand", []string{"cat", "/workspace demo/report, /private/approval-path-canary"}, ""},
+		{"separate argument", []string{"cat", "/workspace demo/file"}, "cat [workspace]/file"},
+		{"traversal in a separate argument after whitespace", []string{"cat", "/workspace demo/sub dir/../../private/approval-path-canary"}, ""},
+		{"nested path in a separate argument with whitespace", []string{"cat", "/workspace demo/sub dir/file"}, "cat [workspace]/sub dir/file"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b, run, raw, caps := interactionProjectionFixture("command")
+			b.Workspace.CanonicalRoot = "/workspace demo"
+			raw.GetCommandApproval().Cwd.GetValue().(*pb.PathProjection_Utf8Path).Utf8Path = "/workspace demo"
+			raw.GetCommandApproval().Command = tc.command
+			card, err := DecodeCardDetailV2(b, run, raw, caps)
+			if tc.want == "" {
+				if err == nil {
+					t.Fatalf("external operand mislabeled as a workspace path: %q", card.CommandApproval.Command)
+				}
+				return
+			}
+			if err != nil || !card.Supported || strings.Join(card.CommandApproval.Command, " ") != tc.want {
+				t.Fatalf("unexpected quoted workspace approval: %+v, %v", card.CommandApproval, err)
+			}
+		})
+	}
+}
+
+func TestV2CommandApprovalChecksTypedPunctuationInWorkspaceRoot(t *testing.T) {
+	const root = "/workspace,demo"
+	for _, tc := range []struct{ name, arg, want string }{
+		{"workspace root", root, "[workspace]"},
+		{"workspace file", root + "/sub dir/report,1.json", "[workspace]/sub dir/report,1.json"},
+		{"adjacent workspace", root + "-other/file", ""},
+		{"traversal", root + "/sub dir/../../outside.txt", ""},
+		{"private display fragment", root + "/report, /outside.txt", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b, run, raw, caps := interactionProjectionFixture("command")
+			b.Workspace.CanonicalRoot = root
+			raw.GetCommandApproval().Cwd.GetValue().(*pb.PathProjection_Utf8Path).Utf8Path = root
+			raw.GetCommandApproval().Command = []string{"cat", tc.arg}
+			card, err := DecodeCardDetailV2(b, run, raw, caps)
+			if tc.want == "" {
+				if err == nil {
+					t.Fatal("non-workspace operand reached the approval card")
+				}
+				return
+			}
+			if err != nil || !card.Supported || !slices.Equal(card.CommandApproval.Command, []string{"cat", tc.want}) {
+				t.Fatalf("unexpected typed workspace approval: %+v, %v", card.CommandApproval, err)
 			}
 		})
 	}

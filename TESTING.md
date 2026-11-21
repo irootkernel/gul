@@ -50,6 +50,14 @@ campaign adds changed-file/colored-diff navigation,
 two-session isolation/focus, DOM composition/commit-Enter orders and local
 axe-core WCAG 2/2.1 A/AA checks. The second session uses read-only mode while
 the first holds the writer; this does not bypass writer conflict refusal.
+A separate qualification invocation runs the same checked-v2 fixture in
+WebKit at 390×844 and 820×1180 and Chrome at 1440×900. With the matching
+Playwright WebKit build available, run
+`GUL_UI_BROWSER_MATRIX=1 python3 -B frontend/browser/verify-v2-acceptance.py`.
+WebKit uses an isolated browser profile with the fixture's loopback TLS
+exception. The campaign validates recent-workspace selection, per-session
+Profile overrides, and rejection of private command approval paths at the
+authenticated application boundary.
 Axe is a pinned development dependency preloaded through the private browser
 context, without external fetch or a CSP override. Common checks retain empty
 content stores, request/CSP/path/enum/overflow guards, touch/input dimensions and

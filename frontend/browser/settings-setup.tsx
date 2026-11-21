@@ -8,7 +8,7 @@ import {consumeNativeBootstrap, consumeNativeDesktopCredential} from "../src/nat
 import {ReadApp} from "../src/read-app";
 import {createReadClients} from "../src/read-clients";
 import {BrowserSessionSchema} from "../../api/generated/ts/gul/v2/gul_pb";
-import {ListSessionsResponseSchema, CreateSessionResponseSchema, GetSessionResponseSchema, SessionSummarySchema, SessionMode, SessionState, Health, AttemptStatus, FocusResponseSchema, WatchResponseSchema, DeltaKind, CreationAttemptSummarySchema, RecoverCreationResponseSchema, AttemptSubstate} from "../../api/generated/ts/gul/v2/gul_pb";
+import {ListSessionsResponseSchema, CreateSessionResponseSchema, GetCreationOptionsResponseSchema, GetSessionResponseSchema, SessionSummarySchema, SessionMode, SessionState, Health, AttemptStatus, FocusResponseSchema, WatchResponseSchema, DeltaKind, CreationAttemptSummarySchema, RecoverCreationResponseSchema, AttemptSubstate} from "../../api/generated/ts/gul/v2/gul_pb";
 import {createSettingsFixture} from "./settings-fixture";
 import "../src/styles.css";
 
@@ -56,8 +56,21 @@ clients.settings.listProfiles = async (request, options) => {
 const retainedCreation = create(CreationAttemptSummarySchema, {clientAttemptId: "retained-original-key", workspaceId: "workspace-native", name: "복구할 기존 요청", mode: SessionMode.CAN_EDIT, status: AttemptStatus.UNKNOWN, substate: AttemptSubstate.NONE});
 clients.sessions.recoverCreation = async req => {control.recover++;control.recoveredKey=req.clientAttemptId ?? "";return create(RecoverCreationResponseSchema, {creation: retainedCreation});};
 clients.sessions.listSessions=async()=>create(ListSessionsResponseSchema,{openCreations: control.unknownCreation ? [retainedCreation] : [], sessions:created?[created]:[],workspaces:fixture.state.workspaces.filter(w=>!w.hidden).map(w=>({workspaceId:w.workspaceId,displayName:w.displayName}))});
+const capturedOptions = [{profile: "default", model: "gpt-5", effort: "medium"}];
+clients.sessions.getCreationOptions = async req => {
+  const workspace = fixture.state.workspaces.find(w => w.workspaceId === req.workspaceId && !w.hidden);
+  const supportedMode = req.mode === SessionMode.CAN_EDIT || req.mode === SessionMode.READ_ONLY;
+  const prepared = workspace && supportedMode && fixture.state.provisioning && fixture.state.captureMatches;
+  return create(GetCreationOptionsResponseSchema, {options: prepared ? capturedOptions : []});
+};
 clients.sessions.createSession=async req=>{
-  if (!req.workspaceId || !req.clientAttemptId) throw new ConnectError("invalid fixture creation",Code.InvalidArgument);
+  if (!req.workspaceId || req.mode === undefined || !req.clientAttemptId)
+    throw new ConnectError("invalid fixture creation", Code.InvalidArgument);
+  const admitted = await clients.sessions.getCreationOptions({workspaceId: req.workspaceId, mode: req.mode});
+  if (!admitted.options.some(option =>
+    option.profile === req.expectedProfile && option.model === req.model && option.effort === req.effort)) {
+    throw new ConnectError("invalid fixture creation", Code.InvalidArgument);
+  }
   control.create++;control.intent={...req};
   created=create(SessionSummarySchema,{sessionId:"created-session",workspaceId:req.workspaceId,name:req.name||"새 세션",mode:req.mode??SessionMode.CAN_EDIT,state:SessionState.IDLE,health:Health.READY,effectiveAccess:"writer_verified"});
   return create(CreateSessionResponseSchema,{session:created,creation:{clientAttemptId:req.clientAttemptId,status:AttemptStatus.ACCEPTED}});

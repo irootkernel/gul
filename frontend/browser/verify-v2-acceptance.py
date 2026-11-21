@@ -105,8 +105,8 @@ def prepare_review_workspace(root):
     (root/"review.txt").write_text("unchanged line\nworking review line\n")
 
 
-def campaign(binary, work, width, height):
-    private = work / str(width)
+def campaign(binary, work, width, height, engine="chromium"):
+    private = work / f"{engine}-{width}"
     private.mkdir(mode=0o700)
     prepare_review_workspace(private/"workspace")
     port = free_port()
@@ -119,8 +119,14 @@ def campaign(binary, work, width, height):
     try:
         origin = receive(process)["origin"]
         pin = certificate_spki_pin(port)
-        config.write_text(json.dumps({"browser":{"browserName":"chromium","isolated":False,"userDataDir":str(private/"browser"),
-            "launchOptions":{"channel":"chrome","headless":False,"args":[f"--ignore-certificate-errors-spki-list={pin}"]}}}))
+        browser = {"browserName":engine,"isolated":False,"userDataDir":str(private/"browser")}
+        if engine == "webkit":
+            # WebKit lacks Chromium's SPKI switch. Trust only within this
+            # disposable context; the campaign also checks the loopback origin.
+            browser = {"browserName":engine,"isolated":True,"launchOptions":{"headless":True},"contextOptions":{"ignoreHTTPSErrors":True}}
+        else:
+            browser["launchOptions"] = {"channel":"chrome","headless":False,"args":[f"--ignore-certificate-errors-spki-list={pin}"]}
+        config.write_text(json.dumps({"browser":browser}))
         control(process,"initialize")
         cli(config,session,"open",origin)
         opened = True
@@ -162,7 +168,7 @@ def campaign(binary, work, width, height):
           await page.getByText('진단 요약을 복사했습니다.',{exact:true}).waitFor();
         """)
         copied=unpack(run("return await page.evaluate(()=>JSON.parse(window.__diagnosticCopy));"))
-        assert copied["databaseVersion"] == 20, copied
+        assert copied["databaseVersion"] == 21, copied
         expected={"gulVersion","toolchainVersion","databaseVersion","tailscaleVersion","providerVersion","providerProtocol","providerHealth","providerReady","persistenceReady","providerChannelReady","providerRestartsRemaining","providerSocketCleanupUnsafe","compatibility","reachability","checkpointState","controllerBindingHealth","certificateHealth","serveHealth","capabilities","safeErrors"}
         assert set(copied) == expected, copied
         assert not any(marker in json.dumps(copied) for marker in ("/Users/","/private/","/Volumes/","capability-canary","ordinary prompt canary")),copied
@@ -177,8 +183,30 @@ def campaign(binary, work, width, height):
         capture("diagnostics")
         run("await page.getByRole('link',{name:'세션',exact:true}).click(); await page.evaluate(()=>{window.__v2Clicks=1});")
         # Session creation is driven entirely through the checked public UI.
+        control(process,"workspace-recency-unavailable",Enabled=True)
         run("""
           await page.getByRole('link',{name:'새 세션',exact:true}).click();
+          if(await page.locator('details.read-creation-advanced').evaluate(e=>e.open))throw Error('advanced options were expanded by default');
+          const workspace=page.getByLabel('작업 폴더',{exact:true});
+          const recencyError=page.getByRole('alert',{name:'최근 작업 폴더'});
+          await recencyError.waitFor();
+          const start=page.getByRole('button',{name:'세션 시작',exact:true});
+          if(await workspace.inputValue()!==''||!await start.isDisabled())throw Error('unavailable recency silently selected a workspace');
+        """)
+        control(process,"workspace-recency-unavailable",Enabled=False)
+        recency_retry_clicks=unpack(run("""
+          const recencyError=page.getByRole('alert',{name:'최근 작업 폴더'});
+          const before=await page.evaluate(()=>window.__v2Clicks);
+          await recencyError.getByRole('button',{name:'다시 확인',exact:true}).click();
+          await recencyError.waitFor({state:'detached'});
+          return (await page.evaluate(()=>window.__v2Clicks))-before;
+        """))
+        assert recency_retry_clicks==1, recency_retry_clicks
+        run("""
+          const workspace=page.getByLabel('작업 폴더',{exact:true});
+          await workspace.locator('option').first().waitFor({state:'attached'});
+          await page.waitForFunction(()=>!!document.querySelector('.read-form-card select')?.value);
+          page.__initialWorkspace=await workspace.inputValue();
           await page.getByLabel('세션 이름',{exact:true}).fill('조립 검증');
           await page.getByLabel('첫 지시사항',{exact:true}).fill('ordinary prompt canary');
           await page.getByRole('button',{name:'세션 시작',exact:true}).click();
@@ -186,10 +214,11 @@ def campaign(binary, work, width, height):
         """)
         state=control(process,"stats")
         assert state["stats"]["starts"]==1 and state["stats"]["write_submits"]==1, state
+        assert (state["stats"]["start_model"],state["stats"]["start_effort"])==("fixture-model","low"), state
         run_id=state["runs"][0]
-        creation_clicks=unpack(run("return await page.evaluate(()=>window.__v2Clicks);"))
+        creation_clicks=unpack(run("return await page.evaluate(()=>window.__v2Clicks);"))-recency_retry_clicks
         assert creation_clicks<=3,creation_clicks
-        checks.append({"scenario":"S2-first-write","primary_action_clicks":creation_clicks,"common":unpack(run(COMMON))})
+        checks.append({"scenario":"S2-first-write","primary_action_clicks":creation_clicks,"recency_retry_clicks":recency_retry_clicks,"common":unpack(run(COMMON))})
         capture("first-write")
         first_url=unpack(run("return page.url();"))
         control(process,"workspace-change",Run=run_id)
@@ -226,6 +255,7 @@ def campaign(binary, work, width, height):
               await page.getByRole('heading',{name:TITLE,exact:true}).waitFor();
               const common=await (async page=>{COMMON})(page);
               const card=page.locator('.read-approval').filter({has:page.getByRole('heading',{name:TITLE,exact:true})});
+              if(KIND==='command' && await card.locator('pre').innerText()!=='git status "reports folder"')throw Error('command argument boundaries were lost');
               if(KIND==='input'||KIND==='mcp')await card.getByLabel(KIND==='input'?'보호 입력':'답변',{exact:true}).fill(KIND==='input'?'browser-secret-canary-6719':'ordinary answer');
               if(KIND==='permission')await card.getByRole('checkbox',{name:'filesystem_read:[workspace]',exact:true}).check();
               const response=page.waitForResponse(r=>r.url().endsWith('/gul.v2.OperatorService/ResolveInteraction'));
@@ -284,35 +314,84 @@ def campaign(binary, work, width, height):
         run("await page.getByText('명시적으로 전송한 다음 턴의 응답',{exact:true}).waitFor();")
         checks.append({"scenario":"S5-busy-draft-explicit-next","send_clicks":next_actions,"automatic_submits":0,"common":unpack(run(COMMON))})
         # Two bounded sessions demonstrate isolation and focus, without a load campaign.
+        secondary_workspace=control(process,"register-secondary-workspace")["workspace_id"]
         run("""
           await page.getByLabel("지시사항 초안",{exact:true}).fill("S9 retained draft");
+          const saved=page.waitForResponse(r=>r.url().endsWith('/gul.v2.SessionService/SaveDraft'));
           await page.getByRole("button",{name:"초안 저장",exact:true}).click();
+          if((await saved).status()!==200)throw Error('first Session draft was not saved');
           await page.getByText(/^초안 저장됨/).waitFor();
           await page.getByRole("link",{name:"새 세션",exact:true}).click();
+          const workspace=page.getByLabel('작업 폴더',{exact:true});
+          await workspace.locator('option').nth(1).waitFor({state:'attached'});
+          if(await workspace.inputValue()!==page.__initialWorkspace)throw Error('last-used primary Workspace was not selected');
+          await workspace.selectOption(SECONDARY);
           await page.getByLabel("세션 이름",{exact:true}).fill("격리 검증");
           await page.getByRole("radio",{name:/^읽기 전용/}).check();
           await page.getByLabel("첫 지시사항",{exact:true}).fill("isolated second session");
+          const advanced=page.locator('details.read-creation-advanced');
+          if(await advanced.evaluate(e=>e.open))throw Error('advanced options were expanded on re-entry');
+          await advanced.locator('summary').click();
+          const model=advanced.getByLabel('모델',{exact:true});
+          const effort=advanced.getByLabel('추론 수준',{exact:true});
+          await effort.locator('option[value="high"]').waitFor({state:'attached'});
+          if(await effort.locator('option[value="medium"]').count())throw Error('catalog effort without an admitted capture was offered');
+          if(await model.inputValue()!=='fixture-model'||await effort.inputValue()!=='low')throw Error('saved defaults were not prefilled');
+          await model.selectOption('fixture-alternate');
+          if(await effort.inputValue()!==''||await page.getByRole('button',{name:'세션 시작',exact:true}).isEnabled())throw Error('incompatible effort did not block creation');
+          await effort.selectOption('high');
           await page.getByRole("button",{name:"세션 시작",exact:true}).click();
           await page.getByLabel("지시사항 초안",{exact:true}).waitFor();
-        """)
-        second_run=next(value for value in control(process,"stats")["runs"] if value!=run_id)
+          const secondURL=page.url();
+          await page.getByRole('link',{name:'새 세션',exact:true}).click();
+          await page.waitForFunction(expected=>document.querySelector('.read-form-card select')?.value===expected,SECONDARY);
+          await page.locator('details.read-creation-advanced summary').click();
+          if(await page.getByLabel('모델',{exact:true}).inputValue()!=='fixture-model'||await page.getByLabel('추론 수준',{exact:true}).inputValue()!=='low')throw Error('override changed the next form defaults');
+          await page.goto(secondURL);
+          await page.getByLabel('지시사항 초안',{exact:true}).waitFor();
+        """.replace("SECONDARY",json.dumps(secondary_workspace)))
+        second_state=control(process,"stats")
+        assert (second_state["stats"]["start_model"],second_state["stats"]["start_effort"])==("fixture-alternate","high"), second_state
+        checks.append({"scenario":"S2-last-workspace-and-scoped-overrides","common":unpack(run(COMMON))})
+        second_run=next(value for value in second_state["runs"] if value!=run_id)
         control(process,"fault",Run=run_id,Kind="session",Enabled=True)
         control(process,"complete",Run=second_run,Text="격리된 세션의 최종 응답")
         run('await page.getByText("격리된 세션의 최종 응답",{exact:true}).waitFor();')
         assert control(process,"stats")["stats"]["stream_runs"].get(second_run)==1
         checks.append({"scenario":"S9-independent-session-progress","common":unpack(run(COMMON))})
-        run("await page.goto("+json.dumps(first_url)+"); await page.getByLabel('지시사항 초안',{exact:true}).waitFor(); if(await page.getByLabel('지시사항 초안',{exact:true}).inputValue()!=='S9 retained draft')throw Error('session draft crossed focus'); if((await page.locator('body').innerText()).includes('격리된 세션의 최종 응답'))throw Error('response crossed sessions');")
+        run("""
+          await page.getByLabel('지시사항 초안',{exact:true}).fill('command privacy canary turn');
+          const response=page.waitForResponse(r=>r.url().endsWith('/gul.v2.SessionService/Submit'));
+          await page.getByRole('button',{name:'전송',exact:true}).click();
+          if((await response).status()!==200)throw Error('privacy fixture Turn was refused');
+          page.__pathGuard=[];
+          page.on('response',r=>{
+            if(r.url().endsWith('/gul.v2.OperatorService/GetInteraction'))page.__pathGuard.push(r);
+          });
+        """)
+        control(process,"card",Run=second_run,Kind="command-private-path")
+        run("""
+          await page.locator('.read-approval').getByRole('alert').waitFor();
+          if(!page.__pathGuard.length)throw Error('approval detail was not requested');
+          for(const response of page.__pathGuard){
+            if(response.status()<400||(await response.text()).includes('/private/gul-approval-card-canary'))throw Error('approval detail did not fail closed');
+          }
+          if((await page.locator('body').innerText()).includes('/private/gul-approval-card-canary')||await page.getByRole('button',{name:'이번만 승인',exact:true}).count())throw Error('private approval rendered');
+        """)
+        checks.append({"scenario":"S4-private-command-path-refused","common":unpack(run(COMMON))})
+        run("await page.goto("+json.dumps(first_url)+"); await page.waitForFunction(()=>document.querySelector('textarea[aria-label=\"지시사항 초안\"]')?.value==='S9 retained draft'); if((await page.locator('body').innerText()).includes('격리된 세션의 최종 응답'))throw Error('response crossed sessions');")
         control(process,"fault",Run=run_id,Kind="session",Enabled=False)
         run("await page.waitForFunction(()=>[...document.querySelectorAll('button')].some(b=>b.textContent==='전송'&&!b.disabled));")
         checks.append({"scenario":"S9-focus-preserves-own-draft","common":unpack(run(COMMON))})
         # Draft survives navigation through the server, with no browser storage.
         run("""
           await page.getByLabel('지시사항 초안',{exact:true}).fill('saved draft canary');
+          const saved=page.waitForResponse(r=>r.url().endsWith('/gul.v2.SessionService/SaveDraft'));
           await page.getByRole('button',{name:'초안 저장',exact:true}).click();
+          if((await saved).status()!==200)throw Error('draft was not saved');
           await page.getByText(/^초안 저장됨/).waitFor();
           await page.reload();
-          await page.getByLabel('지시사항 초안',{exact:true}).waitFor();
-          if(await page.getByLabel('지시사항 초안',{exact:true}).inputValue()!=='saved draft canary')throw Error('draft lost on reload');
+          await page.waitForFunction(()=>document.querySelector('textarea[aria-label="지시사항 초안"]')?.value==='saved draft canary');
         """)
         checks.append({"scenario":"S8-reload-draft","common":unpack(run(COMMON))})
         # A lost provider reply plus unavailable original-key lookup retains an
@@ -326,7 +405,9 @@ def campaign(binary, work, width, height):
           if((await response).status()!==200)throw Error('unknown submit HTTP failure');
           await page.getByText('요청 결과를 아직 확인하지 못했습니다. 기존 요청의 결과를 확인해 주세요.',{exact:true}).waitFor();
           await page.getByLabel('지시사항 초안',{exact:true}).fill('newer draft B survives late A');
+          const saved=page.waitForResponse(r=>r.url().endsWith('/gul.v2.SessionService/SaveDraft'));
           await page.getByRole('button',{name:'초안 저장',exact:true}).click();
+          if((await saved).status()!==200)throw Error('newer draft was not saved before restart');
           await page.getByText(/^초안 저장됨/).waitFor();
         """)
         assert control(process,"stats")["stats"]["submits"]==before_submit+1
@@ -334,8 +415,7 @@ def campaign(binary, work, width, height):
         control(process,"restart")
         run("""
           await page.reload();
-          await page.getByLabel('지시사항 초안',{exact:true}).waitFor();
-          if(await page.getByLabel('지시사항 초안',{exact:true}).inputValue()!=='newer draft B survives late A')throw Error('restart lost newer B');
+          await page.waitForFunction(()=>document.querySelector('textarea[aria-label="지시사항 초안"]')?.value==='newer draft B survives late A');
         """)
         control(process,"fault",Run=run_id,Kind="lookup",Enabled=False)
         run("""
@@ -351,7 +431,7 @@ def campaign(binary, work, width, height):
         run("""
           await page.reload();
           await page.getByText('최신 기록 메시지',{exact:true}).waitFor();
-          if(await page.getByLabel('지시사항 초안',{exact:true}).inputValue()!=='newer draft B survives late A')throw Error('history refresh changed draft');
+          await page.waitForFunction(()=>document.querySelector('textarea[aria-label="지시사항 초안"]')?.value==='newer draft B survives late A');
         """)
         checks.append({"scenario":"S10-521-history-items","common":unpack(run(COMMON))})
         # A subsequent real submission activates the two-gesture consent entry.
@@ -413,7 +493,7 @@ def campaign(binary, work, width, height):
         assert close_gestures==2,close_gestures
         checks.append({"scenario":"S7-two-gesture-close","gestures":close_gestures,"common":unpack(run(COMMON))})
         capture("closed-history")
-        return {"viewport":[width,height],"engine":unpack(run("return {name:'chromium',version:page.context().browser().version(),userAgent:await page.evaluate(()=>navigator.userAgent)};")),"checks":checks,"stats":control(process,"stats")["stats"]}
+        return {"viewport":[width,height],"engine":unpack(run("return {name:page.context().browser().browserType().name(),version:page.context().browser().version(),userAgent:await page.evaluate(()=>navigator.userAgent)};")),"checks":checks,"stats":control(process,"stats")["stats"]}
     finally:
         if opened:
             cli(config,session,"close")
@@ -457,10 +537,12 @@ def main():
         if os.environ.get("GUL_RUN_INSTALLED_PWA_TEST") == "1":
             installed_campaign(binary, work)
             return
-        results=[]
-        for size in [(390,844),(1440,900)]:
-            result=campaign(binary,work,*size)
-            results.append(result)
+        viewports = [(390,844,"chromium"),(1440,900,"chromium")]
+        if os.environ.get("GUL_UI_BROWSER_MATRIX") == "1":
+            viewports = [(390,844,"webkit"),(820,1180,"webkit"),(1440,900,"chromium")]
+        for viewport in viewports:
+            print(f"START {viewport[2]} {viewport[0]}x{viewport[1]}",file=sys.stderr,flush=True)
+            result=campaign(binary,work,*viewport)
             print(json.dumps(result,ensure_ascii=False),flush=True)
 
 if __name__=="__main__":

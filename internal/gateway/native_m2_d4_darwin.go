@@ -26,6 +26,7 @@ const (
 	NativeM2D4SpecSchema    = "gul.native-m2-d4-telemetry-spec/v1"
 	NativeM2D4EventSchema   = "gul.native-m2-d4-telemetry-event/v1"
 	NativeM2D4SummarySchema = "gul.native-m2-d4-telemetry-summary/v1"
+	nativeWatchCensusSchema = "gul.native-watch-census-spec/v1"
 )
 
 type NativeM2D4TelemetrySpec struct {
@@ -52,27 +53,29 @@ type NativeM2D4TelemetryEvent struct {
 }
 
 type NativeM2D4TelemetrySummary struct {
-	Schema                          string  `json:"schema"`
-	ApprovalSHA256                  string  `json:"approval_sha256"`
-	WarmupEndMonotonicNS            int64   `json:"warmup_end_monotonic_ns"`
-	ActiveWatchStreams              int     `json:"active_watch_streams"`
-	PeakWatchStreams                int     `json:"peak_watch_streams"`
-	TotalWatchStreamsOpened         int     `json:"total_watch_streams_opened"`
-	GetRunWarmCount                 int     `json:"get_run_warm_count"`
-	GetRunWarmP95MS                 float64 `json:"get_run_warm_p95_ms"`
-	GetRunWarmMaxMS                 float64 `json:"get_run_warm_max_ms"`
-	GetProfileWarmCount             int     `json:"get_profile_warm_count"`
-	GetProfileWarmP95MS             float64 `json:"get_profile_warm_p95_ms"`
-	GetProfileWarmMaxMS             float64 `json:"get_profile_warm_max_ms"`
-	GetOrchestratedSessionWarmCount int     `json:"get_orchestrated_session_warm_count"`
-	GetOrchestratedSessionWarmP95MS float64 `json:"get_orchestrated_session_warm_p95_ms"`
-	GetOrchestratedSessionWarmMaxMS float64 `json:"get_orchestrated_session_warm_max_ms"`
-	UnleasedBackgroundAttemptCount  int     `json:"unleased_background_attempt_count"`
-	UnleasedBackgroundAttemptP95MS  float64 `json:"unleased_background_attempt_p95_ms"`
-	UnleasedBackgroundAttemptMaxMS  float64 `json:"unleased_background_attempt_max_ms"`
-	MaxOutstandingUnleasedMS        float64 `json:"max_outstanding_unleased_ms"`
-	ClosedSessionPolls              int     `json:"closed_session_polls"`
-	UpdatedAtMonotonicNS            int64   `json:"updated_at_monotonic_ns"`
+	Schema                          string         `json:"schema"`
+	ApprovalSHA256                  string         `json:"approval_sha256"`
+	WarmupEndMonotonicNS            int64          `json:"warmup_end_monotonic_ns"`
+	ActiveWatchStreams              int            `json:"active_watch_streams"`
+	PeakWatchStreams                int            `json:"peak_watch_streams"`
+	TotalWatchStreamsOpened         int            `json:"total_watch_streams_opened"`
+	ActiveWatchRunIDs               []string       `json:"active_watch_run_ids,omitempty"`
+	WatchOpensByRun                 map[string]int `json:"watch_opens_by_run,omitempty"`
+	GetRunWarmCount                 int            `json:"get_run_warm_count"`
+	GetRunWarmP95MS                 float64        `json:"get_run_warm_p95_ms"`
+	GetRunWarmMaxMS                 float64        `json:"get_run_warm_max_ms"`
+	GetProfileWarmCount             int            `json:"get_profile_warm_count"`
+	GetProfileWarmP95MS             float64        `json:"get_profile_warm_p95_ms"`
+	GetProfileWarmMaxMS             float64        `json:"get_profile_warm_max_ms"`
+	GetOrchestratedSessionWarmCount int            `json:"get_orchestrated_session_warm_count"`
+	GetOrchestratedSessionWarmP95MS float64        `json:"get_orchestrated_session_warm_p95_ms"`
+	GetOrchestratedSessionWarmMaxMS float64        `json:"get_orchestrated_session_warm_max_ms"`
+	UnleasedBackgroundAttemptCount  int            `json:"unleased_background_attempt_count"`
+	UnleasedBackgroundAttemptP95MS  float64        `json:"unleased_background_attempt_p95_ms"`
+	UnleasedBackgroundAttemptMaxMS  float64        `json:"unleased_background_attempt_max_ms"`
+	MaxOutstandingUnleasedMS        float64        `json:"max_outstanding_unleased_ms"`
+	ClosedSessionPolls              int            `json:"closed_session_polls"`
+	UpdatedAtMonotonicNS            int64          `json:"updated_at_monotonic_ns"`
 }
 
 type nativeM2D4State struct {
@@ -85,6 +88,7 @@ type nativeM2D4State struct {
 	peakWatchStreams         int
 	totalWatchStreamsOpened  int
 	leasedRuns               map[string]int
+	watchOpensByRun          map[string]int
 	activeRunSet             map[string]bool
 	closedRunSet             map[string]bool
 	lastUnleasedAnchorNS     map[string]int64
@@ -130,6 +134,7 @@ func getNativeM2D4State(home string) *nativeM2D4State {
 		st = &nativeM2D4State{
 			home:                     home,
 			leasedRuns:               map[string]int{},
+			watchOpensByRun:          map[string]int{},
 			activeRunSet:             map[string]bool{},
 			closedRunSet:             map[string]bool{},
 			lastUnleasedAnchorNS:     map[string]int64{},
@@ -171,7 +176,7 @@ func readNativeM2D4SpecFile(path string, out *NativeM2D4TelemetrySpec) error {
 }
 
 func (g *Gateway) armedM2D4State(nowNS int64) *nativeM2D4State {
-	if nowNS <= 0 || g == nil || g.config.DevelopmentCandidate != FixedH3Candidate || g.config.Home == "" {
+	if nowNS <= 0 || !g.nativeWatchCensusCandidate() {
 		return nil
 	}
 	st := getNativeM2D4State(g.config.Home)
@@ -189,7 +194,11 @@ func (g *Gateway) armedM2D4State(nowNS int64) *nativeM2D4State {
 			return nil
 		}
 		approvalBytes, err := hex.DecodeString(spec.ApprovalSHA256)
-		if err != nil || len(approvalBytes) != sha256.Size || spec.Schema != NativeM2D4SpecSchema || spec.H3SHA256 != FixedH3SHA256 {
+		schema, digest := NativeM2D4SpecSchema, FixedH3SHA256
+		if g.config.DevelopmentCandidate == StartupQuiescenceCandidate {
+			schema, digest = nativeWatchCensusSchema, StartupQuiescenceSHA256
+		}
+		if err != nil || len(approvalBytes) != sha256.Size || spec.Schema != schema || spec.H3SHA256 != digest {
 			return nil
 		}
 		if ValidateDevelopmentCandidate(g.config.DevelopmentCandidate, g.config.Home) != nil {
@@ -229,6 +238,11 @@ func (g *Gateway) armedM2D4State(nowNS int64) *nativeM2D4State {
 		return nil
 	}
 	return st
+}
+
+func (g *Gateway) nativeWatchCensusCandidate() bool {
+	return g != nil && g.config.Home != "" &&
+		(g.config.DevelopmentCandidate == FixedH3Candidate || g.config.DevelopmentCandidate == StartupQuiescenceCandidate)
 }
 
 func maxInt64(a, b int64) int64 {
@@ -340,6 +354,15 @@ func flushM2D4SummaryLocked(st *nativeM2D4State, nowNS int64, force bool) {
 		ClosedSessionPolls:              st.closedSessionPolls,
 		UpdatedAtMonotonicNS:            nowNS,
 	}
+	if st.spec.Schema == nativeWatchCensusSchema {
+		summary.WatchOpensByRun = st.watchOpensByRun
+		for id, count := range st.leasedRuns {
+			for i := 0; i < count; i++ {
+				summary.ActiveWatchRunIDs = append(summary.ActiveWatchRunIDs, id)
+			}
+		}
+		sort.Strings(summary.ActiveWatchRunIDs)
+	}
 	body, err := json.Marshal(summary)
 	if err != nil {
 		return
@@ -363,7 +386,7 @@ func flushM2D4SummaryLocked(st *nativeM2D4State, nowNS int64, force bool) {
 
 func (g *Gateway) nativeM2D4StreamOpened(runID string) {
 	nowNS := NativeM2D4NowNS()
-	if nowNS <= 0 || g == nil || g.config.DevelopmentCandidate != FixedH3Candidate || g.config.Home == "" {
+	if nowNS <= 0 || !g.nativeWatchCensusCandidate() {
 		return
 	}
 	_ = g.armedM2D4State(nowNS)
@@ -377,6 +400,9 @@ func (g *Gateway) nativeM2D4StreamOpened(runID string) {
 	}
 	if runID != "" {
 		st.leasedRuns[runID]++
+		if st.spec.Schema == nativeWatchCensusSchema {
+			st.watchOpensByRun[runID]++
+		}
 		delete(st.lastUnleasedAnchorNS, runID)
 	}
 	flushM2D4SummaryLocked(st, nowNS, true)
@@ -384,7 +410,7 @@ func (g *Gateway) nativeM2D4StreamOpened(runID string) {
 
 func (g *Gateway) nativeM2D4StreamClosed(runID string) {
 	nowNS := NativeM2D4NowNS()
-	if nowNS <= 0 || g == nil || g.config.DevelopmentCandidate != FixedH3Candidate || g.config.Home == "" {
+	if nowNS <= 0 || !g.nativeWatchCensusCandidate() {
 		return
 	}
 	_ = g.armedM2D4State(nowNS)

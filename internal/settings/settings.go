@@ -188,28 +188,66 @@ func ResolveDefaults(saved config.Defaults, profiles []Profile) (config.Defaults
 	}
 	return out, true
 }
-func (s *Service) SelectProvisioning(ctx context.Context, workspace, root, mode, model, effort string) (*pb.ProvisioningInput, error) {
+
+// provisioningInputs resolves the host configuration once and limits the capture
+// to the selected Profile, Role and policy before any workspace selection.
+func (s *Service) provisioningInputs(ctx context.Context) ([]*pb.ProvisioningInput, config.Defaults, error) {
 	saved, err := s.Store.Get()
 	if err != nil {
-		return nil, ErrSetupRequired
+		return nil, config.Defaults{}, ErrSetupRequired
 	}
-	// Preserve the existing explicit host-prepared prerequisite until managed selection begins.
-	if saved.ProvisioningFile == "" && saved.Defaults.Profile == "" && saved.Defaults.Role == "" && saved.Defaults.Policy == "" {
-		if model == "" {
-			model = saved.Defaults.Model
-		}
-		if effort == "" {
-			effort = saved.Defaults.Effort
-		}
-		return engine.LoadProvisioningFromFile(filepath.Join(s.Store.Root(), "provisioning-input.json"), workspace, root, mode, model, effort)
+	def := saved.Defaults
+	if saved.ProvisioningFile == "" && def.Profile == "" && def.Role == "" && def.Policy == "" {
+		items, err := engine.LoadProvisioningInputs(filepath.Join(s.Store.Root(), "provisioning-input.json"))
+		return items, def, err
+	}
+	profiles, stale, err := s.Profiles(ctx, false)
+	if err != nil || stale {
+		return nil, config.Defaults{}, ErrSetupRequired
+	}
+	def, ok := ResolveDefaults(def, profiles)
+	if !ok || def.Role == "" || def.Policy == "" || saved.ProvisioningFile == "" || !slices.Contains(s.ActiveHostFor(saved).Policies, def.Policy) {
+		return nil, config.Defaults{}, ErrSetupRequired
+	}
+	items, err := engine.LoadProvisioningInputs(filepath.Join(s.Store.Root(), saved.ProvisioningFile))
+	if err != nil {
+		return nil, config.Defaults{}, ErrSetupRequired
+	}
+	filtered := slices.DeleteFunc(items, func(item *pb.ProvisioningInput) bool {
+		sel := item.GetSelection()
+		return sel.GetProfileName() != def.Profile || sel.GetRoleName() != def.Role || sel.GetPolicyName() != def.Policy
+	})
+	return filtered, def, nil
+}
+
+func (s *Service) CreationOptions(ctx context.Context, workspace, root, mode string) ([]engine.CreationOption, error) {
+	items, defaults, err := s.provisioningInputs(ctx)
+	if err != nil {
+		return nil, err
 	}
 	profiles, stale, err := s.Profiles(ctx, false)
 	if err != nil || stale {
 		return nil, ErrSetupRequired
 	}
-	def, ok := ResolveDefaults(saved.Defaults, profiles)
-	if !ok || def.Role == "" || def.Policy == "" || saved.ProvisioningFile == "" || !slices.Contains(s.ActiveHostFor(saved).Policies, def.Policy) {
-		return nil, ErrSetupRequired
+	options := engine.AvailableProvisioningOptions(items, workspace, root, mode)
+	// Managed inputs have already been scoped to the configured Profile.
+	// For host-prepared inputs each exact capture identifies its own Profile.
+	return slices.DeleteFunc(options, func(option engine.CreationOption) bool {
+		if defaults.Profile != "" && option.Profile != defaults.Profile {
+			return true
+		}
+		return !slices.ContainsFunc(profiles, func(profile Profile) bool {
+			return profile.Name == option.Profile && slices.ContainsFunc(profile.Models, func(model Model) bool {
+				return model.ID == option.Model && slices.Contains(model.Efforts, option.Effort)
+			})
+		})
+	}), nil
+}
+
+func (s *Service) SelectProvisioning(ctx context.Context, workspace, root, mode, model, effort string) (*pb.ProvisioningInput, error) {
+	items, def, err := s.provisioningInputs(ctx)
+	if err != nil {
+		return nil, err
 	}
 	if model == "" {
 		model = def.Model
@@ -217,37 +255,28 @@ func (s *Service) SelectProvisioning(ctx context.Context, workspace, root, mode,
 	if effort == "" {
 		effort = def.Effort
 	}
-	p, instance := s.Source()
-	if p == nil || instance == "" {
-		return nil, ErrSetupRequired
-	}
-	fresh, err := p.GetProfile(ctx, &pb.GetProfileRequest{ProfileName: def.Profile})
-	if err != nil || fresh == nil || fresh.GetContext().GetServerInstanceId() != instance {
-		return nil, ErrSetupRequired
-	}
-	checked, err := checkedProfiles([]*pb.ProfileProjection{fresh.GetProfile()})
-	if err != nil || len(checked) != 1 || checked[0].Name != def.Profile {
-		return nil, ErrSetupRequired
-	}
-	requested := def
-	requested.Model = model
-	requested.Effort = effort
-	resolved, ok := ResolveDefaults(requested, checked)
-	if !ok || resolved.Model != model || resolved.Effort != effort {
-		return nil, ErrSetupRequired
-	}
-	items, err := engine.LoadProvisioningInputs(filepath.Join(s.Store.Root(), saved.ProvisioningFile))
-	if err != nil {
-		return nil, ErrSetupRequired
-	}
-	filtered := []*pb.ProvisioningInput{}
-	for _, item := range items {
-		sel := item.GetSelection()
-		if sel.GetProfileName() == def.Profile && sel.GetRoleName() == def.Role && sel.GetPolicyName() == def.Policy {
-			filtered = append(filtered, item)
+	if def.Profile != "" {
+		p, instance := s.Source()
+		if p == nil || instance == "" {
+			return nil, ErrSetupRequired
+		}
+		fresh, err := p.GetProfile(ctx, &pb.GetProfileRequest{ProfileName: def.Profile})
+		if err != nil || fresh == nil || fresh.GetContext().GetServerInstanceId() != instance {
+			return nil, ErrSetupRequired
+		}
+		checked, err := checkedProfiles([]*pb.ProfileProjection{fresh.GetProfile()})
+		if err != nil || len(checked) != 1 || checked[0].Name != def.Profile {
+			return nil, ErrSetupRequired
+		}
+		requested := def
+		requested.Model = model
+		requested.Effort = effort
+		resolved, ok := ResolveDefaults(requested, checked)
+		if !ok || resolved.Model != model || resolved.Effort != effort {
+			return nil, ErrSetupRequired
 		}
 	}
-	return engine.SelectProvisioningInput(filtered, workspace, root, mode, model, effort)
+	return engine.SelectProvisioningInput(items, workspace, root, mode, model, effort)
 }
 
 // ActiveHost permits only safe allowlist/default changes without replacing

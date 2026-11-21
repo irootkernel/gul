@@ -16,7 +16,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const schemaVersion = 20
+const schemaVersion = 21
 
 var ErrSchemaDrift = errors.New("Gul SQLite schema drift")
 
@@ -292,6 +292,8 @@ func migrationStatements(version int) []string {
 		return pushStatements
 	case 20:
 		return retirementStatements
+	case 21:
+		return workspaceUsageStatements
 	default:
 		return nil
 	}
@@ -304,15 +306,16 @@ func verifySchemaAt(ctx context.Context, conn *sql.Conn, versionLimit int) error
 	}
 	defer rows.Close()
 	expected := make(map[string]string)
-	for version := 1; version <= min(versionLimit, 19); version++ {
+	for version := 1; version <= versionLimit; version++ {
+		if version == 20 {
+			for _, table := range retiredOperationalTables {
+				delete(expected, table)
+			}
+			continue
+		}
 		for _, statement := range migrationStatements(version) {
 			name := strings.Fields(statement)[2]
 			expected[name] = statement
-		}
-	}
-	if versionLimit >= 20 {
-		for _, table := range retiredOperationalTables {
-			delete(expected, table)
 		}
 	}
 	count := 0

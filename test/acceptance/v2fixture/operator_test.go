@@ -26,6 +26,56 @@ func createPublic(t *testing.T, f *Fixture, c *credentials, workspace, name stri
 	}
 	return r.Msg
 }
+
+func TestPublicCreationUsesExactSettingsCapture(t *testing.T) {
+	f, workspace := prepared(t)
+	c := login(t, f)
+	client := gulv2connect.NewSessionServiceClient(f.HTTP, f.Host.Origin())
+	mode := v2.SessionMode_SESSION_MODE_CAN_EDIT
+	options, err := client.GetCreationOptions(t.Context(), authorized(f, c, connect.NewRequest(&v2.GetCreationOptionsRequest{WorkspaceId: workspace, Mode: mode}), false))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := options.Msg.Options; len(got) != 3 {
+		t.Fatalf("got %d exact options, want 3", len(got))
+	}
+	wantOptions := map[[2]string]bool{{"fixture-model", "low"}: true, {"fixture-model", "high"}: true, {"fixture-alternate", "high"}: true}
+	for _, option := range options.Msg.Options {
+		pair := [2]string{option.Model, option.Effort}
+		if option.Profile != "fixture" || !wantOptions[pair] {
+			t.Fatal("an unlisted or duplicate combination reached the public response", option)
+		}
+		delete(wantOptions, pair)
+	}
+	input := &v2.CreateSessionRequest{WorkspaceId: workspace, Mode: mode, Name: "create admission", ClientAttemptId: "admission", Model: "fixture-model", Effort: "medium", ExpectedProfile: "fixture"}
+	requireRefused := func() {
+		t.Helper()
+		_, err := client.CreateSession(t.Context(), authorized(f, c, connect.NewRequest(input), true))
+		var failure *connect.Error
+		if !errors.As(err, &failure) || failure.Code() != connect.CodeFailedPrecondition {
+			t.Fatalf("expected refusal before dispatch, got %v", err)
+		}
+		for _, detail := range failure.Details() {
+			if value, err := detail.Value(); err == nil {
+				if info, ok := value.(*v2.DomainError); ok && info.CreationPreflightRejected {
+					return
+				}
+			}
+		}
+		t.Fatalf("no definitive preflight marker in %v", err)
+	}
+	requireRefused()
+	input.Effort, input.ExpectedProfile = "low", "previous-profile"
+	requireRefused()
+	if n := len(f.Provider.IDs()); n != 0 {
+		t.Fatalf("preflight refusal reached StartRun, got %d Runs", n)
+	}
+	input.ExpectedProfile = "fixture"
+	result, err := client.CreateSession(t.Context(), authorized(f, c, connect.NewRequest(input), true))
+	if err != nil || result.Msg.Session == nil || len(f.Provider.IDs()) != 1 {
+		t.Fatalf("matching capture after refusal: %v, %v", result, err)
+	}
+}
 func pendingPublic(t *testing.T, f *Fixture, c *credentials, id string) *v2.OperatorCard {
 	t.Helper()
 	client := gulv2connect.NewOperatorServiceClient(f.HTTP, f.Host.Origin())
@@ -199,10 +249,6 @@ func TestPublicHistoryPagingOversizedOriginalAndIsolatedHistoryFailure(t *testin
 	if original == nil {
 		t.Fatal("oversized original was discarded")
 	}
-	full, err := client.ReadOriginal(t.Context(), authorized(f, c, connect.NewRequest(&v2.ReadOriginalRequest{SessionId: id, Cursor: original.Cursor}), false))
-	if err != nil || !bytes.Equal(full.Msg.Data, []byte(strings.Repeat("large original ", 7000))) {
-		t.Fatal("original content mismatch", err)
-	}
 	if err = f.Provider.SetFault(run, "history", true); err != nil {
 		t.Fatal(err)
 	}
@@ -211,4 +257,34 @@ func TestPublicHistoryPagingOversizedOriginalAndIsolatedHistoryFailure(t *testin
 		t.Fatal(err)
 	}
 	_ = pendingPublic(t, f, c, id)
+	sessions := gulv2connect.NewSessionServiceClient(f.HTTP, f.Host.Origin())
+	deadline = time.Now().Add(5 * time.Second)
+	for {
+		current, err := sessions.GetSession(t.Context(), authorized(f, c, connect.NewRequest(&v2.GetSessionRequest{SessionId: id}), false))
+		if err == nil && current.Msg.GetSession().GetHistoryStatus() == "degraded" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("history did not become degraded while the operator card was available", err)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if len(r.Msg.Items) < 3 {
+		t.Fatal("retained page has too few items to exercise both paging directions")
+	}
+	pivot := r.Msg.Items[len(r.Msg.Items)/2].Cursor
+	for _, req := range []*v2.ListConversationRequest{
+		{SessionId: id, Limit: 10},
+		{SessionId: id, Before: pivot, Limit: 10},
+		{SessionId: id, After: pivot, Limit: 10},
+	} {
+		page, err := client.ListConversation(t.Context(), authorized(f, c, connect.NewRequest(req), false))
+		if err != nil || len(page.Msg.Items) == 0 || len(page.Msg.Items) > 10 {
+			t.Fatalf("bounded page unavailable during history degradation: %v, %v", req, err)
+		}
+	}
+	full, err := client.ReadOriginal(t.Context(), authorized(f, c, connect.NewRequest(&v2.ReadOriginalRequest{SessionId: id, Cursor: original.Cursor}), false))
+	if err != nil || !bytes.Equal(full.Msg.Data, []byte(strings.Repeat("large original ", 7000))) {
+		t.Fatal("original content unavailable during history degradation", err)
+	}
 }

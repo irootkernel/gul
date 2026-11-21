@@ -88,15 +88,15 @@ func assertRetiredInventory(t *testing.T, s *Store) {
 			t.Fatal("retired table survived", table, err)
 		}
 	}
-	if err := verifyDatabaseVersion(t.Context(), s.writer, 20); err != nil {
+	if err := verifyDatabaseVersion(t.Context(), s.writer, schemaVersion); err != nil {
 		t.Fatal("final schema/ledger", err)
 	}
 }
 
 // Replaces the existing all-historical upgrade campaign in observation_test.go.
-// Empty and versions 1..19 now end at the exact version-20 inventory.
+// Empty and retained versions end at the exact current inventory.
 func TestMigrationFromEveryRetainedVersionToFinalSchema(t *testing.T) {
-	for version := 0; version <= 19; version++ {
+	for version := 0; version < schemaVersion; version++ {
 		t.Run(fmt.Sprint(version), func(t *testing.T) {
 			s, file := historicalStore(t, version)
 			if version > 0 {
@@ -118,7 +118,8 @@ func TestMigrationFromEveryRetainedVersionToFinalSchema(t *testing.T) {
 					t.Fatal("ledger changed", old, err)
 				}
 			}
-			backups, err := filepath.Glob(filepath.Join(filepath.Dir(file), ".gul-migration-v19-*.sqlite"))
+			priorVersion := max(19, version)
+			backups, err := filepath.Glob(filepath.Join(filepath.Dir(file), fmt.Sprintf(".gul-migration-v%d-*.sqlite", priorVersion)))
 			if err != nil || len(backups) != 1 {
 				t.Fatal("missing pre-drop image", err)
 			}
@@ -130,7 +131,7 @@ func TestMigrationFromEveryRetainedVersionToFinalSchema(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := verifyDatabaseVersion(t.Context(), backup, 19); err != nil {
+			if err := verifyDatabaseVersion(t.Context(), backup, priorVersion); err != nil {
 				t.Fatal("backup lost exact historical schema", err)
 			}
 			if err := backup.Close(); err != nil {

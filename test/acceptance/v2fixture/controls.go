@@ -45,7 +45,7 @@ func (p *Provider) OpenCard(id, kind string, secret bool) error {
 	if r.run.ActiveTurn == nil {
 		return invalid()
 	}
-	card, err := typedCard(kind, secret, p.workspace)
+	card, err := typedCard(kind, secret, r.aggregate.GetPrimaryRun().GetWorkspace().GetAbsolutePath())
 	if err != nil {
 		return err
 	}
@@ -188,10 +188,10 @@ func (p *Provider) IDs() []string {
 	return ids
 }
 
-func (p *Provider) currentWriter() *pb.WriterState {
-	out := &pb.WriterState{WorkspaceId: "fixture-workspace", AuthorityState: pb.WriterAuthorityState_WRITER_AUTHORITY_STATE_NONE, Stamp: &pb.ProjectionStamp{}}
+func (p *Provider) currentWriter(workspaceID string) *pb.WriterState {
+	out := &pb.WriterState{WorkspaceId: workspaceID, AuthorityState: pb.WriterAuthorityState_WRITER_AUTHORITY_STATE_NONE, Stamp: &pb.ProjectionStamp{}}
 	for _, r := range p.runs {
-		if r.run.GetWriterAuthority().GetState() == pb.WriterAuthorityState_WRITER_AUTHORITY_STATE_ACTIVE {
+		if r.run.WorkspaceId == workspaceID && r.run.GetWriterAuthority().GetState() == pb.WriterAuthorityState_WRITER_AUTHORITY_STATE_ACTIVE {
 			out.AuthorityState = pb.WriterAuthorityState_WRITER_AUTHORITY_STATE_ACTIVE
 			out.OwnerRunId = proto.String(r.run.RunId)
 			out.WriterGeneration = 1

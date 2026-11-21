@@ -20,6 +20,7 @@ service SessionService {
   rpc GetDraft(GetDraftRequest) returns (GetDraftResponse);
   rpc SaveDraft(SaveDraftRequest) returns (SaveDraftResponse);
   rpc UpdateSession(UpdateSessionRequest) returns (UpdateSessionResponse);
+  rpc GetCreationOptions(GetCreationOptionsRequest) returns (GetCreationOptionsResponse);
   rpc CreateSession(CreateSessionRequest) returns (CreateSessionResponse);
   rpc RecoverCreation(RecoverCreationRequest) returns (RecoverCreationResponse);
   rpc Submit(SubmitRequest) returns (SubmitResponse);
@@ -563,6 +564,9 @@ message ListSessionsResponse {
   string next_before_session_id = 2;
   repeated WorkspaceOption workspaces = 3;
   repeated CreationAttemptSummary open_creations = 4;
+  string last_used_workspace_id = 5;
+  // Set when the first page could not establish Workspace recency.
+  bool last_used_workspace_unavailable = 6;
 }
 message GetSessionRequest { string session_id = 1; }
 message GetSessionResponse {
@@ -618,6 +622,22 @@ message CreateSessionRequest {
   string effort = 5;
   string initial_prompt = 6;
   string client_attempt_id = 7;
+  string expected_profile = 8;
+}
+
+message GetCreationOptionsRequest {
+  string workspace_id = 1;
+  SessionMode mode = 2;
+}
+
+message CreationOption {
+  string profile = 1;
+  string model = 2;
+  string effort = 3;
+}
+
+message GetCreationOptionsResponse {
+  repeated CreationOption options = 1;
 }
 message CreateSessionResponse {
   SessionSummary session = 1;
@@ -804,6 +824,7 @@ enum ActionClass {
 message DomainError {
   ErrorCode code = 1;
   ActionClass action = 2;
+  bool creation_preflight_rejected = 3;
 }
 
 message CommandApprovalCard {

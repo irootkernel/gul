@@ -23,6 +23,37 @@ const maxProvisioningFileBytes = 1 << 20
 // the requested workspace, creation mode ("can_edit" or "read_only"), model, and effort.
 type ProvisioningSelector func(ctx context.Context, providerWorkspaceID, canonicalRoot, mode, model, effort string) (*publicv2.ProvisioningInput, error)
 
+type CreationOption struct {
+	Profile string
+	Model   string
+	Effort  string
+}
+
+func AvailableProvisioningOptions(items []*publicv2.ProvisioningInput, workspace, root, mode string) []CreationOption {
+	access, ok := creationModeEnum(mode)
+	if !ok {
+		return nil
+	}
+	type combination struct{ model, effort string }
+	counts := make(map[combination]int)
+	var candidates []CreationOption
+	for _, item := range items {
+		if !matchesProvisioningCandidate(item, workspace, root, access, "", "") {
+			continue
+		}
+		sel := item.GetSelection()
+		config := sel.GetConfiguration()
+		option := CreationOption{Profile: sel.GetProfileName(), Model: config.GetModel(), Effort: config.GetEffort()}
+		if option.Model != "" && option.Effort != "" && option.Profile != "" {
+			candidates = append(candidates, option)
+			counts[combination{option.Model, option.Effort}]++
+		}
+	}
+	return slices.DeleteFunc(candidates, func(option CreationOption) bool {
+		return counts[combination{option.Model, option.Effort}] != 1
+	})
+}
+
 // LoadProvisioningFromFile reads an owner-only private provisioning-input.json
 // containing a bounded list of exact H1 ProvisioningInput snapshots and selects
 // the single matching snapshot for the requested workspace, mode, model, and effort.

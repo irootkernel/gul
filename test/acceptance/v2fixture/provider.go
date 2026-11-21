@@ -49,6 +49,8 @@ type Stats struct {
 	Closes       int            `json:"closes"`
 	StreamRuns   map[string]int `json:"stream_runs"`
 	WatchStarts  map[string]int `json:"watch_starts"`
+	StartModel   string         `json:"start_model"`
+	StartEffort  string         `json:"start_effort"`
 }
 type Provider struct {
 	mu                     sync.Mutex
@@ -180,7 +182,7 @@ func (p *Provider) emit(r *runState, turnID string, fill func(*pb.DurableRunEven
 	r.run.Stamp.CapturedHeadCursor = cursor
 	r.run.StateRevision = r.sequence
 	r.run.Stamp.RunStateRevision = r.sequence
-	e := &pb.DurableRunEvent{Cursor: cursor, EventId: r.run.RunId + "-" + cursor, RunId: r.run.RunId, WorkspaceId: "fixture-workspace", OccurredAt: timestamppb.Now(), ServerKey: "fixture", ServerEpoch: 1, Projection: pb.ProjectionProfile_PROJECTION_PROFILE_OPERATIONAL, ProjectionVersion: 1, Stamp: clone(r.run.Stamp)}
+	e := &pb.DurableRunEvent{Cursor: cursor, EventId: r.run.RunId + "-" + cursor, RunId: r.run.RunId, WorkspaceId: r.run.WorkspaceId, OccurredAt: timestamppb.Now(), ServerKey: "fixture", ServerEpoch: 1, Projection: pb.ProjectionProfile_PROJECTION_PROFILE_OPERATIONAL, ProjectionVersion: 1, Stamp: clone(r.run.Stamp)}
 	if turnID != "" {
 		e.TurnId = proto.String(turnID)
 	}
@@ -215,17 +217,32 @@ func (p *Provider) GetCapabilities(ctx context.Context, _ *pb.GetCapabilitiesReq
 	p.count("GetCapabilities")
 	return capabilities(), ctx.Err()
 }
+func (p *Provider) workspaceID(path string) string {
+	switch path {
+	case p.workspace:
+		return "fixture-workspace"
+	case filepath.Join(p.workspace, "secondary"):
+		return "fixture-workspace-secondary"
+	default:
+		return ""
+	}
+}
+
 func (p *Provider) InspectWorkspace(ctx context.Context, q *pb.InspectWorkspaceRequest) (*pb.InspectWorkspaceResponse, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.count("InspectWorkspace")
-	if q.AbsolutePath != p.workspace || q.ExpectedWorkspaceId != nil && *q.ExpectedWorkspaceId != "fixture-workspace" {
+	id := p.workspaceID(q.AbsolutePath)
+	if id == "" || q.ExpectedWorkspaceId != nil && *q.ExpectedWorkspaceId != id {
 		return nil, invalid()
 	}
-	return &pb.InspectWorkspaceResponse{WorkspaceId: "fixture-workspace", CanonicalPath: &pb.PathProjection{Value: &pb.PathProjection_Utf8Path{Utf8Path: p.workspace}}, Status: pb.WorkspaceInspectionStatus_WORKSPACE_INSPECTION_STATUS_COMPATIBLE}, ctx.Err()
+	return &pb.InspectWorkspaceResponse{WorkspaceId: id, CanonicalPath: &pb.PathProjection{Value: &pb.PathProjection_Utf8Path{Utf8Path: q.AbsolutePath}}, Status: pb.WorkspaceInspectionStatus_WORKSPACE_INSPECTION_STATUS_COMPATIBLE}, ctx.Err()
 }
 func fixtureProfile() *pb.ProfileProjection {
-	return &pb.ProfileProjection{Name: "fixture", RuntimeVersion: proto.String("0.169.0"), ServerKey: "fixture", ServerEpoch: proto.Uint64(1), Compatibility: pb.ProfileCompatibility_PROFILE_COMPATIBILITY_COMPATIBLE, Models: []*pb.ModelCapability{{ModelId: "fixture-model", IsDefault: true, SupportedEfforts: []string{"low", "medium", "high"}}}, SupportedExecutionLanes: []pb.ExecutionLane{pb.ExecutionLane_EXECUTION_LANE_DEDICATED}}
+	return &pb.ProfileProjection{Name: "fixture", RuntimeVersion: proto.String("0.169.0"), ServerKey: "fixture", ServerEpoch: proto.Uint64(1), Compatibility: pb.ProfileCompatibility_PROFILE_COMPATIBILITY_COMPATIBLE, Models: []*pb.ModelCapability{
+		{ModelId: "fixture-model", IsDefault: true, SupportedEfforts: []string{"low", "medium", "high"}},
+		{ModelId: "fixture-alternate", SupportedEfforts: []string{"high"}},
+	}, SupportedExecutionLanes: []pb.ExecutionLane{pb.ExecutionLane_EXECUTION_LANE_DEDICATED}}
 }
 func (p *Provider) ListProfiles(ctx context.Context, _ *pb.ListProfilesRequest) (*pb.ListProfilesResponse, error) {
 	p.mu.Lock()
@@ -246,7 +263,8 @@ func (p *Provider) ValidateProvisioning(ctx context.Context, q *pb.ValidateProvi
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.count("ValidateProvisioning")
-	if q.GetInput().GetWorkspace().GetAbsolutePath() != p.workspace {
+	ws := q.GetInput().GetWorkspace()
+	if id := p.workspaceID(ws.GetAbsolutePath()); id == "" || id != ws.GetExpectedWorkspaceId() {
 		return nil, invalid()
 	}
 	return &pb.ValidateProvisioningResponse{Context: capabilities().Context, Captured: clone(q.Input)}, ctx.Err()
@@ -322,11 +340,11 @@ func (p *Provider) GetOrchestratedSession(ctx context.Context, q *pb.GetOrchestr
 	out.PendingApprovalCount = uint64(r.run.PendingInteractionCount)
 	return &pb.GetOrchestratedSessionResponse{Session: out}, ctx.Err()
 }
-func (p *Provider) GetWorkspaceWriterStatus(ctx context.Context, _ *pb.GetWorkspaceWriterStatusRequest) (*pb.GetWorkspaceWriterStatusResponse, error) {
+func (p *Provider) GetWorkspaceWriterStatus(ctx context.Context, q *pb.GetWorkspaceWriterStatusRequest) (*pb.GetWorkspaceWriterStatusResponse, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.count("GetWorkspaceWriterStatus")
-	return &pb.GetWorkspaceWriterStatusResponse{Writer: p.currentWriter()}, ctx.Err()
+	return &pb.GetWorkspaceWriterStatusResponse{Writer: p.currentWriter(q.GetWorkspace().GetExpectedWorkspaceId())}, ctx.Err()
 }
 func (p *Provider) ListRunTimelineItems(ctx context.Context, q *pb.ListRunTimelineItemsRequest) (*pb.ListRunTimelineItemsResponse, error) {
 	p.mu.Lock()

@@ -74,6 +74,9 @@ const (
 	// SessionServiceUpdateSessionProcedure is the fully-qualified name of the SessionService's
 	// UpdateSession RPC.
 	SessionServiceUpdateSessionProcedure = "/gul.v2.SessionService/UpdateSession"
+	// SessionServiceGetCreationOptionsProcedure is the fully-qualified name of the SessionService's
+	// GetCreationOptions RPC.
+	SessionServiceGetCreationOptionsProcedure = "/gul.v2.SessionService/GetCreationOptions"
 	// SessionServiceCreateSessionProcedure is the fully-qualified name of the SessionService's
 	// CreateSession RPC.
 	SessionServiceCreateSessionProcedure = "/gul.v2.SessionService/CreateSession"
@@ -371,6 +374,7 @@ type SessionServiceClient interface {
 	GetDraft(context.Context, *connect.Request[v2.GetDraftRequest]) (*connect.Response[v2.GetDraftResponse], error)
 	SaveDraft(context.Context, *connect.Request[v2.SaveDraftRequest]) (*connect.Response[v2.SaveDraftResponse], error)
 	UpdateSession(context.Context, *connect.Request[v2.UpdateSessionRequest]) (*connect.Response[v2.UpdateSessionResponse], error)
+	GetCreationOptions(context.Context, *connect.Request[v2.GetCreationOptionsRequest]) (*connect.Response[v2.GetCreationOptionsResponse], error)
 	CreateSession(context.Context, *connect.Request[v2.CreateSessionRequest]) (*connect.Response[v2.CreateSessionResponse], error)
 	RecoverCreation(context.Context, *connect.Request[v2.RecoverCreationRequest]) (*connect.Response[v2.RecoverCreationResponse], error)
 	Submit(context.Context, *connect.Request[v2.SubmitRequest]) (*connect.Response[v2.SubmitResponse], error)
@@ -418,6 +422,12 @@ func NewSessionServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(sessionServiceMethods.ByName("UpdateSession")),
 			connect.WithClientOptions(opts...),
 		),
+		getCreationOptions: connect.NewClient[v2.GetCreationOptionsRequest, v2.GetCreationOptionsResponse](
+			httpClient,
+			baseURL+SessionServiceGetCreationOptionsProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("GetCreationOptions")),
+			connect.WithClientOptions(opts...),
+		),
 		createSession: connect.NewClient[v2.CreateSessionRequest, v2.CreateSessionResponse](
 			httpClient,
 			baseURL+SessionServiceCreateSessionProcedure,
@@ -452,6 +462,7 @@ type sessionServiceClient struct {
 	getDraft             *connect.Client[v2.GetDraftRequest, v2.GetDraftResponse]
 	saveDraft            *connect.Client[v2.SaveDraftRequest, v2.SaveDraftResponse]
 	updateSession        *connect.Client[v2.UpdateSessionRequest, v2.UpdateSessionResponse]
+	getCreationOptions   *connect.Client[v2.GetCreationOptionsRequest, v2.GetCreationOptionsResponse]
 	createSession        *connect.Client[v2.CreateSessionRequest, v2.CreateSessionResponse]
 	recoverCreation      *connect.Client[v2.RecoverCreationRequest, v2.RecoverCreationResponse]
 	submit               *connect.Client[v2.SubmitRequest, v2.SubmitResponse]
@@ -483,6 +494,11 @@ func (c *sessionServiceClient) UpdateSession(ctx context.Context, req *connect.R
 	return c.updateSession.CallUnary(ctx, req)
 }
 
+// GetCreationOptions calls gul.v2.SessionService.GetCreationOptions.
+func (c *sessionServiceClient) GetCreationOptions(ctx context.Context, req *connect.Request[v2.GetCreationOptionsRequest]) (*connect.Response[v2.GetCreationOptionsResponse], error) {
+	return c.getCreationOptions.CallUnary(ctx, req)
+}
+
 // CreateSession calls gul.v2.SessionService.CreateSession.
 func (c *sessionServiceClient) CreateSession(ctx context.Context, req *connect.Request[v2.CreateSessionRequest]) (*connect.Response[v2.CreateSessionResponse], error) {
 	return c.createSession.CallUnary(ctx, req)
@@ -510,6 +526,7 @@ type SessionServiceHandler interface {
 	GetDraft(context.Context, *connect.Request[v2.GetDraftRequest]) (*connect.Response[v2.GetDraftResponse], error)
 	SaveDraft(context.Context, *connect.Request[v2.SaveDraftRequest]) (*connect.Response[v2.SaveDraftResponse], error)
 	UpdateSession(context.Context, *connect.Request[v2.UpdateSessionRequest]) (*connect.Response[v2.UpdateSessionResponse], error)
+	GetCreationOptions(context.Context, *connect.Request[v2.GetCreationOptionsRequest]) (*connect.Response[v2.GetCreationOptionsResponse], error)
 	CreateSession(context.Context, *connect.Request[v2.CreateSessionRequest]) (*connect.Response[v2.CreateSessionResponse], error)
 	RecoverCreation(context.Context, *connect.Request[v2.RecoverCreationRequest]) (*connect.Response[v2.RecoverCreationResponse], error)
 	Submit(context.Context, *connect.Request[v2.SubmitRequest]) (*connect.Response[v2.SubmitResponse], error)
@@ -553,6 +570,12 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 		connect.WithSchema(sessionServiceMethods.ByName("UpdateSession")),
 		connect.WithHandlerOptions(opts...),
 	)
+	sessionServiceGetCreationOptionsHandler := connect.NewUnaryHandler(
+		SessionServiceGetCreationOptionsProcedure,
+		svc.GetCreationOptions,
+		connect.WithSchema(sessionServiceMethods.ByName("GetCreationOptions")),
+		connect.WithHandlerOptions(opts...),
+	)
 	sessionServiceCreateSessionHandler := connect.NewUnaryHandler(
 		SessionServiceCreateSessionProcedure,
 		svc.CreateSession,
@@ -589,6 +612,8 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 			sessionServiceSaveDraftHandler.ServeHTTP(w, r)
 		case SessionServiceUpdateSessionProcedure:
 			sessionServiceUpdateSessionHandler.ServeHTTP(w, r)
+		case SessionServiceGetCreationOptionsProcedure:
+			sessionServiceGetCreationOptionsHandler.ServeHTTP(w, r)
 		case SessionServiceCreateSessionProcedure:
 			sessionServiceCreateSessionHandler.ServeHTTP(w, r)
 		case SessionServiceRecoverCreationProcedure:
@@ -624,6 +649,10 @@ func (UnimplementedSessionServiceHandler) SaveDraft(context.Context, *connect.Re
 
 func (UnimplementedSessionServiceHandler) UpdateSession(context.Context, *connect.Request[v2.UpdateSessionRequest]) (*connect.Response[v2.UpdateSessionResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.SessionService.UpdateSession is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) GetCreationOptions(context.Context, *connect.Request[v2.GetCreationOptionsRequest]) (*connect.Response[v2.GetCreationOptionsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.SessionService.GetCreationOptions is not implemented"))
 }
 
 func (UnimplementedSessionServiceHandler) CreateSession(context.Context, *connect.Request[v2.CreateSessionRequest]) (*connect.Response[v2.CreateSessionResponse], error) {

@@ -2279,6 +2279,23 @@ automatically. Model and effort use eligible saved or advertised defaults.
 The additive Gul `runtime_unverified` field exposes the actual projection status
 alongside its version in Settings and New Session; stale display is not authority.
 
+New Session offers the catalog combinations with a unique prepared capture for
+the selected Workspace and mode. The options response contains the Profile,
+model and effort. The first create request carries the expected Profile, which
+the host compares with its validated capture before Controller allocation.
+Original-key lookup still takes precedence. The browser validates the name and
+first instruction before assigning a request key. It unlocks the form when
+an explicit preflight refusal confirms the attempt had no effect. Uncertain
+results retain the exact input and key. Recovery of a separate attempt leaves
+that input intact.
+
+Workspace recency combines accepted creation receipts and user conversation
+timestamps for the signed-in subject. At prune time, Gul saves the latest user
+timestamp per attached Workspace in schema v21 and deletes the expired
+conversation in the same transaction. A recency read failure asks the user to
+select a Workspace or retry. An empty result uses an eligible favorite or the
+first eligible Workspace.
+
 Every new creation, including a direct host-prepared capture, reads the exact
 Profile again and checks name, nonempty server context and requested catalog
 model/effort before Controller allocation or persistence. ValidateProvisioning

@@ -5,9 +5,103 @@
 | Role | Non-normative implementation observations, dependencies, risks, and handoff |
 | Product | Gul |
 | Version | 0.1-dolgorae-consumer-v1 |
-| Last updated | 2026-11-20 |
+| Last updated | 2026-11-21 |
 
+## E16-T16 integration corrections, 2026-11-20
 
+The first E16 integration audit reopened T16. A synthetic path reached Gul's
+command approval projection when it followed a shell redirection operator.
+Gul now checks command operands at shell word boundaries. It displays contained
+paths relative to `[workspace]` and rejects unrestricted paths before they reach
+the public approval card. The check covers the title, message and reason,
+including absolute paths inside option values and search expressions. It
+preserves valid quoted paths with spaces and rejects home shorthand. The
+working-directory field requires a contained path. The browser quotes
+arguments whose spaces or punctuation could obscure their boundaries.
+
+New Session preselects an attached, visible Workspace based on the most recent
+accepted creation or user prompt for the signed-in subject. If there is no such
+activity, the form uses a favorite or the first available Workspace. The form
+reports a recency read failure and waits for a manual selection or a successful
+retry before offering a default. The session list remains available. The form
+opens with the model and effort from Settings. Its collapsed advanced controls
+offer only the selected Profile's model and effort pairs with an exact capture
+for the Workspace and mode. A change of model clears an incompatible effort.
+The first create request checks the expected Profile before allocation.
+An explicit preflight refusal unlocks the form and refreshes the available
+choices. Uncertain results keep the first submitted choice and original key.
+Recovering another attempt leaves that intent intact. Conversation pruning
+retains a Workspace use timestamp in schema v21 and deletes the expired content.
+
+On a host with a prepared capture and no managed selection, Gul checks each
+option against the Profile named by that capture. A canonical Workspace root
+may contain punctuation. Gul recognizes the full root in a typed argument and
+still checks path containment and the public display suffix.
+
+The SOT validator fixtures now include promoted Aquarium evidence so they can
+check links from the copied documents. The prior Phase 4 package retains its
+original candidate identity.
+
+The corrected release build completed 250 scripted Turns in one Session through
+actual Dolgorae and Codex 0.169.0. The Gul API returned 500 ordered conversation
+items across latest and older pages. The forward read matched the latest page,
+and the first Turn's 276,066-byte assistant original matched the expected bytes
+and SHA-256. Of 249 follow-up Submits, 132 initially reported Unknown. Status
+checks resolved all 132 to Accepted under their original attempt IDs without
+resubmission. The evidence does not identify why the initial response was
+Unknown. Public Close and owned process cleanup succeeded.
+
+The first instrumented Watch case opened six native streams for seven
+Sessions. Its observation deadline expired before it saw an idle heartbeat for
+the first Session it checked. The producer schedules that heartbeat after
+30 seconds on the stream, and the harness started its 30-second wait before
+the stream opened. All seven Sessions closed and owned process cleanup
+succeeded. The harness now allows 50 seconds to observe a foreground
+projection.
+
+The instrumented rerun observed Dolgorae projections for all seven Sessions.
+Native Watch ownership transferred at the six-stream cap. The unfocused
+Session finished a Turn without opening another Watch, and clearing focus
+released all six streams. A timeline read then failed at the injected boundary
+while the Session revision advanced. The read-permission tool continued without
+a pending Interaction in Gul, so the case stopped before proving recovery from
+the fault. All seven Sessions closed and owned process cleanup succeeded. The
+separate READ_ONLY attempt then reached a completed Turn while history remained
+degraded. Dolgorae's fixed read-only policy declines both permission and MCP
+input requests, so neither attempt established a pending card. The confirmed
+Watch evidence remains tied to the instrumented run.
+
+The instrumented `history-read-fault` case passed with one isolated CAN_EDIT
+Session. While timeline reads failed, Gul showed the pending protected MCP
+input and accepted the synthetic answer. The Session revision advanced from
+16 to 23 during the fault and to 27 after settlement. History returned to
+`ready` after fault removal. The run completed two WRITE-intent Turns with
+no file commands. Public Close reported the Run closed with no Writer, and
+five process checks found no owned survivors.
+
+The isolated release rehearsal upgraded v12 and v13 Gul data to schema v21,
+then restored only Gul data. Each round preserved the stopped database, all
+automatic migration backups, the original Session binding and its public draft.
+Each restored Session accepted a follow-up Turn and reached authoritative Closed
+after fresh user consent. The scripted runs used no real account or write
+effects. Process checks found no owned survivors after the separate fixture
+stop. The original seeds and provider carriers were unchanged.
+
+The earlier attempts stopped because the test driver queried a retired table
+in the v20 backup. The driver now checks the tables expected at each backup's
+recorded schema version and verifies the retained rows and migration digests.
+Both corrected runs passed before the subsequent creation-options and approval
+projection changes. Those changes affect the option read and approval display
+paths. The restoration path creates directly from its exact provisioning input
+and exercises neither read.
+
+The final correction candidate passed serial `make test` with Go 1.27.1.
+The HTTPS fixture passed 26 checks on each of WebKit phone, WebKit tablet and
+Chromium desktop. The original Task and Epic evaluators and both Task Operators
+confirmed the scope of their retained evidence. The Coordinator accepted the
+correction after the final confirmation of the two remaining source findings.
+The previous whole-product audit result and the original member evidence keep
+their recorded scope. Successor whole-product validation remains due.
 
 ## E16-T16 usable-product completion amendment, approved 2026-11-17
 

@@ -123,7 +123,7 @@ func (m *m2Runner) runFunctionalBuildReplacement() {
 	must(r.start())
 	after, err := readReplacementState(context.Background(), path, id, "native-create-build-replacement")
 	must(err)
-	if after.Schema != 20 || !sameReplacementState(before, after) {
+	if after.Schema != currentGulSchema || !sameReplacementState(before, after) {
 		panic("replacement changed original identity or draft")
 	}
 	backups, err := filepath.Glob(filepath.Join(r.input.Data, ".gul-migration-v17-*.sqlite"))

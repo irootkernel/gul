@@ -4,11 +4,13 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/json"
 	"errors"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"time"
 
 	"connectrpc.com/connect"
@@ -22,22 +24,41 @@ import (
 	"github.com/rootkernel/gul/internal/settings"
 	"github.com/rootkernel/gul/internal/storage"
 	"github.com/rootkernel/gul/internal/workspace"
+	"google.golang.org/protobuf/encoding/protojson"
 )
 
 const Password = "isolated v2 acceptance password 2026"
+const fixtureCapture = "provisioning-fixture.json"
 
 type Fixture struct {
 	Data, Workspace, Home string
 	// TailnetHost is explicit test-host input; fixture controls remain stdin-only.
-	TailnetHost string
-	Host        *host.Host
-	Provider    *Provider
-	Push        *PushCapture
-	Runtime     *host.Runtime
-	Store       *storage.Store
-	HTTP        *http.Client
-	transport   *http.Transport
-	port        int
+	TailnetHost        string
+	Host               *host.Host
+	Provider           *Provider
+	Push               *PushCapture
+	Runtime            *host.Runtime
+	Store              *storage.Store
+	HTTP               *http.Client
+	transport          *http.Transport
+	port               int
+	recencyUnavailable atomic.Bool
+}
+
+type fixtureWorkspaceRecency struct {
+	storage.EngineRepository
+	unavailable *atomic.Bool
+}
+
+func (r fixtureWorkspaceRecency) LastUsedWorkspace(ctx context.Context, subject string) (string, error) {
+	if r.unavailable.Load() {
+		return "", errors.New("synthetic Workspace recency unavailable")
+	}
+	return r.EngineRepository.LastUsedWorkspace(ctx, subject)
+}
+
+func (f *Fixture) SetWorkspaceRecencyUnavailable(value bool) {
+	f.recencyUnavailable.Store(value)
 }
 
 func New(data, workspaceRoot, providerHome string, port int) (*Fixture, error) {
@@ -72,9 +93,12 @@ func (f *Fixture) Start(ctx context.Context) error {
 	}
 	initial := gulconfig.Record{Schema: gulconfig.Schema, Revision: 1, Port: f.port,
 		DolgoraeExecutable: executable, WorkspaceRoots: []string{f.Workspace}, Policies: []string{"fixture"},
-		Defaults: gulconfig.Defaults{Profile: "fixture", Model: "fixture-model", Effort: "low", Role: "general", Policy: "fixture", EnterToSend: true}, SetupComplete: true}
+		Defaults: gulconfig.Defaults{Profile: "fixture", Model: "fixture-model", Effort: "low", Role: "general", Policy: "fixture", EnterToSend: true}, SetupComplete: true, ProvisioningFile: fixtureCapture}
 	settingsRoot := filepath.Join(f.Data, "settings")
 	if err := os.MkdirAll(settingsRoot, 0700); err != nil {
+		return err
+	}
+	if err := f.writeProvisioningCapture(ctx, filepath.Join(settingsRoot, fixtureCapture)); err != nil {
 		return err
 	}
 	store, err := gulconfig.Open(settingsRoot, initial)
@@ -90,13 +114,14 @@ func (f *Fixture) Start(ctx context.Context) error {
 		}
 		runtime, err := host.NewRuntimeV2(store, host.RuntimeConfig{
 			V2Port: f.Provider, Carriers: carriers, Roots: []string{f.Workspace}, Policies: []string{"fixture"},
-			V2WriteRoot: filepath.Join(f.Data, "v2-writes"), InputRoot: filepath.Join(f.Data, "input-images"), Provisioning: provisioning,
+			V2WriteRoot: filepath.Join(f.Data, "v2-writes"), InputRoot: filepath.Join(f.Data, "input-images"), Provisioning: service.SelectProvisioning,
 		}, caps)
 		if err != nil {
 			return host.Assembly{}, err
 		}
 		f.Runtime = runtime
 		f.Store = store
+		runtime.Reads.Repo = fixtureWorkspaceRecency{EngineRepository: store.Engine(), unavailable: &f.recencyUnavailable}
 		return host.Assembly{Provider: runtime, Lifecycle: runtime, Features: runtime.Features}, nil
 	}}
 	if f.TailnetHost != "" {
@@ -116,6 +141,38 @@ func (f *Fixture) Start(ctx context.Context) error {
 	f.transport = &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: pool}}
 	f.HTTP = &http.Client{Transport: f.transport, Timeout: 20 * time.Second}
 	return nil
+}
+
+func (f *Fixture) writeProvisioningCapture(ctx context.Context, file string) error {
+	if _, err := os.Stat(file); err == nil {
+		return nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	capture := struct {
+		Schema string            `json:"schema"`
+		Inputs []json.RawMessage `json:"inputs"`
+	}{Schema: "gul.v2.provisioning-inputs/v1"}
+	for _, root := range []string{f.Workspace, filepath.Join(f.Workspace, "secondary")} {
+		for _, mode := range []string{"can_edit", "read_only"} {
+			for _, choice := range [][2]string{{"fixture-model", "low"}, {"fixture-model", "high"}, {"fixture-alternate", "high"}, {"uncatalogued-model", "low"}, {"/fixture-private/capture-model", "low"}} {
+				input, err := provisioning(ctx, f.Provider.workspaceID(root), root, mode, choice[0], choice[1])
+				if err != nil {
+					return err
+				}
+				raw, err := protojson.Marshal(input)
+				if err != nil {
+					return err
+				}
+				capture.Inputs = append(capture.Inputs, raw)
+			}
+		}
+	}
+	raw, err := json.Marshal(capture)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(file, raw, 0600)
 }
 func (f *Fixture) Initialize(ctx context.Context) (workspace.Attachment, error) {
 	configured, err := f.Host.Boundary.Accounts.AccountConfigured(ctx)
@@ -140,6 +197,17 @@ func (f *Fixture) Initialize(ctx context.Context) (workspace.Attachment, error) 
 		return workspace.Attachment{}, err
 	}
 	return f.Runtime.Workspaces.RegisterFromAllowlistPath(ctx, account.SubjectID, "root-1", ".")
+}
+
+func (f *Fixture) RegisterSecondaryWorkspace(ctx context.Context) (workspace.Attachment, error) {
+	if err := os.Mkdir(filepath.Join(f.Workspace, "secondary"), 0700); err != nil {
+		return workspace.Attachment{}, err
+	}
+	account, err := f.Store.Auth().PasswordAccount(ctx)
+	if err != nil {
+		return workspace.Attachment{}, err
+	}
+	return f.Runtime.Workspaces.RegisterFromAllowlistPath(ctx, account.SubjectID, "root-1", "secondary")
 }
 func (f *Fixture) Stop(ctx context.Context) error {
 	if f.transport != nil {

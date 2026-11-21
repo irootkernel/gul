@@ -21,11 +21,12 @@ func (p *Provider) StartRun(ctx context.Context, q *pb.StartRunRequest) (*pb.Sta
 	if err != nil {
 		return nil, err
 	}
-	if q.GetWorkspace().GetAbsolutePath() != p.workspace || q.IdempotencyKey == "" {
+	workspaceID := p.workspaceID(q.GetWorkspace().GetAbsolutePath())
+	if workspaceID == "" || workspaceID != q.GetWorkspace().GetExpectedWorkspaceId() || q.IdempotencyKey == "" {
 		return nil, invalid()
 	}
 	principal, _ := provider.PrincipalRef(c.ControllerId, c.InstanceId, "interactive_client", c.GetSubjectId())
-	op := provider.StartRunOperationRef(principal, "fixture-workspace", q.IdempotencyKey, c.Generation)
+	op := provider.StartRunOperationRef(principal, workspaceID, q.IdempotencyKey, c.Generation)
 	key := opKey(op)
 	if old := p.starts[key]; old != nil {
 		if p.inputs[key] != inputHash(q) {
@@ -38,7 +39,7 @@ func (p *Provider) StartRun(ctx context.Context, q *pb.StartRunRequest) (*pb.Sta
 	id := fmt.Sprintf("fixture-run-%d", len(p.runs)+1)
 	access := pb.EffectiveAccess_EFFECTIVE_ACCESS_READ
 	r := &runState{run: &pb.RunProjection{
-		RunId: id, WorkspaceId: "fixture-workspace", Lifecycle: pb.RunLifecycle_RUN_LIFECYCLE_IDLE,
+		RunId: id, WorkspaceId: workspaceID, Lifecycle: pb.RunLifecycle_RUN_LIFECYCLE_IDLE,
 		StateRevision: 1, EventCursor: "1", Stamp: &pb.ProjectionStamp{CapturedHeadCursor: "1", RunStateRevision: 1, WriterStateRevision: 1, InteractionStateRevision: 1},
 		ControlMode: pb.ControlMode_CONTROL_MODE_DIRECT_INTERACTIVE, RequestedMode: q.RequestedMode, Controller: c,
 		WriterAuthority:     &pb.WriterAuthorityProjection{State: pb.WriterAuthorityState_WRITER_AUTHORITY_STATE_NONE},
@@ -56,6 +57,8 @@ func (p *Provider) StartRun(ctx context.Context, q *pb.StartRunRequest) (*pb.Sta
 		Availability: pb.OrchestratedSessionAvailability_ORCHESTRATED_SESSION_AVAILABILITY_AVAILABLE}
 	p.runs[id] = r
 	p.stats.Starts++
+	p.stats.StartModel = q.GetModel()
+	p.stats.StartEffort = q.GetEffort()
 	out := &pb.StartRunResponse{Run: clone(r.run), IdempotencyKey: q.IdempotencyKey}
 	p.starts[key] = clone(out)
 	p.inputs[key] = inputHash(q)
@@ -82,7 +85,7 @@ func (p *Provider) SubmitTurn(ctx context.Context, q *pb.SubmitTurnRequest) (*pb
 		return nil, invalid()
 	}
 	principal, _ := provider.PrincipalRef(c.ControllerId, c.InstanceId, "interactive_client", c.GetSubjectId())
-	op := provider.SubmitTurnOperationRef(principal, "fixture-workspace", r.run.RunId, q.IdempotencyKey, c.Generation)
+	op := provider.SubmitTurnOperationRef(principal, r.run.WorkspaceId, r.run.RunId, q.IdempotencyKey, c.Generation)
 	key := opKey(op)
 	if old := p.submits[key]; old != nil {
 		if p.inputs[key] != inputHash(q) {
@@ -98,7 +101,7 @@ func (p *Provider) SubmitTurn(ctx context.Context, q *pb.SubmitTurnRequest) (*pb
 	}
 	if q.WriteIntent == pb.WriteIntent_WRITE_INTENT_WRITE {
 		for _, other := range p.runs {
-			if other != r && other.run.GetWriterAuthority().GetState() == pb.WriterAuthorityState_WRITER_AUTHORITY_STATE_ACTIVE {
+			if other != r && other.run.WorkspaceId == r.run.WorkspaceId && other.run.GetWriterAuthority().GetState() == pb.WriterAuthorityState_WRITER_AUTHORITY_STATE_ACTIVE {
 				return nil, refusal(op, "WRITER_BUSY")
 			}
 		}
@@ -176,7 +179,7 @@ func (p *Provider) ResolveInteraction(ctx context.Context, q *pb.ResolveInteract
 		return nil, err
 	}
 	principal, _ := provider.PrincipalRef(c.ControllerId, c.InstanceId, "interactive_client", c.GetSubjectId())
-	op := provider.ResolveInteractionOperationRef(principal, "fixture-workspace", r.run.RunId, q.IdempotencyKey, c.Generation)
+	op := provider.ResolveInteractionOperationRef(principal, r.run.WorkspaceId, r.run.RunId, q.IdempotencyKey, c.Generation)
 	key := opKey(op)
 	if previous := p.operations[key]; previous != nil {
 		if p.inputs[key] != inputHash(q) {

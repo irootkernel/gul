@@ -32,7 +32,7 @@ func selectFunctionalCase(schema string, cases []string) (string, error) {
 		return "", errors.New("closed functional request with one case required")
 	}
 	switch cases[0] {
-	case diagnosticsCase, releaseLifecycleCase, "core", "accepted-loss-draft", "accepted-deadline-draft", "worker-recovery", "gul-build-replacement", "specialist-bootstrap", "specialist-results", "specialist-disabled", "specialist-queue", collaborationCase:
+	case diagnosticsCase, releaseLifecycleCase, releaseHistoryCase, observationCase, historyFaultCase, "core", "accepted-loss-draft", "accepted-deadline-draft", "worker-recovery", "gul-build-replacement", "specialist-bootstrap", "specialist-results", "specialist-disabled", "specialist-queue", collaborationCase:
 		return cases[0], nil
 	default:
 		return "", errors.New("unsupported functional case")
@@ -41,6 +41,10 @@ func selectFunctionalCase(schema string, cases []string) (string, error) {
 
 func functionalDevelopmentCandidate(selected, candidate, commit string, images map[string]image) (string, error) {
 	patchedCandidate := candidate == gateway.FinalCodex169Candidate || candidate == gateway.StartupQuiescenceCandidate
+	observation := selected == releaseHistoryCase || selected == observationCase || selected == historyFaultCase
+	if observation && candidate != gateway.StartupQuiescenceCandidate {
+		return "", errors.New("functional history and observation require the exact startup-quiescence tuple")
+	}
 	if selected == releaseLifecycleCase && candidate != gateway.Codex169Candidate && !patchedCandidate {
 		return "", errors.New("release lifecycle requires the explicit Codex169 tuple")
 	}
@@ -51,7 +55,7 @@ func functionalDevelopmentCandidate(selected, candidate, commit string, images m
 		"companion": "416721e33af8822041dc650793512b3e58d43e0be4f3a5c6187eb4dfaad3148a",
 	}
 	if candidate == gateway.Codex169Candidate || patchedCandidate {
-		if selected != releaseLifecycleCase && (candidate != gateway.Codex169Candidate || selected != "core") {
+		if selected != releaseLifecycleCase && !observation && (candidate != gateway.Codex169Candidate || selected != "core") {
 			return "", errors.New("Codex169 tuple requires an explicit supported functional case")
 		}
 		expectedCommit = gateway.Codex169Commit
@@ -119,8 +123,11 @@ func runFunctionalMain(body []byte, approval string) {
 			panic("functional image changed: " + name)
 		}
 	}
-	if selected == releaseLifecycleCase {
+	if selected == releaseLifecycleCase || selected == releaseHistoryCase {
 		must(checkReleaseLifecycleImage(input.Images["gul"].Path))
+	}
+	if selected == observationCase || selected == historyFaultCase {
+		must(checkObservationImage(input.Images["gul"].Path))
 	}
 	evidence, err := os.OpenFile(filepath.Join(input.Home, "functional-events.jsonl"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	must(err)
@@ -187,6 +194,17 @@ func runFunctionalMain(body []byte, approval string) {
 	}
 	must(r.start())
 	workspaceID := r.readyWorkspace()
+	switch selected {
+	case releaseHistoryCase:
+		m.runReleaseHistory(workspaceID)
+		return
+	case observationCase:
+		m.runWatchHandoff(workspaceID)
+		return
+	case historyFaultCase:
+		m.runHistoryFault(workspaceID)
+		return
+	}
 	if selected == collaborationCase {
 		r.runFunctionalCollaboration(workspaceID, approval)
 		return

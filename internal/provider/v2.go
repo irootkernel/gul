@@ -491,6 +491,10 @@ func (p *V2Adapter) timelinePage(ctx context.Context, b Bound, after string, dir
 		switch c := e.Content.(type) {
 		case *publicv2.TimelineItem_InlineText:
 			if len(c.InlineText) > MaximumInline {
+				if out.InlineOriginals == nil {
+					out.InlineOriginals = make(map[string]string)
+				}
+				out.InlineOriginals[e.Cursor] = c.InlineText
 				sum := sha256.Sum256([]byte(c.InlineText))
 				i.Artifact = &Artifact{
 					ID:        e.Cursor,

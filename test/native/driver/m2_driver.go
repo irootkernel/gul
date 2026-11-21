@@ -870,7 +870,7 @@ func (m *m2Runner) runCase6HistoryRemainder(sessionID string, completedTurns int
 		"target_500_items_status": target500Status,
 	}))
 
-	m.runCase6PartialHistoryFault(sessionID, workspaceRoot)
+	m.runCase6PartialHistoryFault(sessionID, workspaceRoot, nil)
 }
 
 // This smaller proof is separate from the retained large-timeline receipt.
@@ -884,10 +884,10 @@ func (m *m2Runner) runCase6PartialHistoryFaultOnly(workspaceID, workspaceRoot st
 	defer func() {
 		_, _ = focus.Focus(context.Background(), auth(m.runner, &v2.FocusRequest{StreamId: "m2-history-fault", Visible: false}, false))
 	}()
-	m.runCase6PartialHistoryFault(sessionID, workspaceRoot)
+	m.runCase6PartialHistoryFault(sessionID, workspaceRoot, nil)
 }
 
-func (m *m2Runner) runCase6PartialHistoryFault(sessionID, workspaceRoot string) {
+func (m *m2Runner) runCase6PartialHistoryFault(sessionID, workspaceRoot string, whileDegraded func(string)) {
 	convClient := gulv2connect.NewConversationServiceClient(m.http, m.origin)
 	// Capture baseline revision before arming one-shot client timeline read fault.
 	sessBefore, err := m.sessionClient().GetSession(context.Background(), auth(m.runner, &v2.GetSessionRequest{SessionId: sessionID}, false))
@@ -915,6 +915,10 @@ func (m *m2Runner) runCase6PartialHistoryFault(sessionID, workspaceRoot string) 
 	// below must drive a native history refresh and produce the fault receipt.
 	// Drive real newer Run, Interaction, and operator aggregate progress while history was degraded.
 	prompt := "M2_PARTIAL_HISTORY_APPROVAL newer progress while history degraded"
+	protected := m.developmentCandidate == gateway.StartupQuiescenceCandidate
+	if protected {
+		prompt = "GUL_E16_HISTORY_PROTECTED_INPUT"
+	}
 	for i, root := range m.input.PoolWorkspaces {
 		if root == workspaceRoot {
 			prompt += fmt.Sprintf(" M2_POOL_WORKSPACE_INDEX=%d", i)
@@ -939,6 +943,9 @@ func (m *m2Runner) runCase6PartialHistoryFault(sessionID, workspaceRoot string) 
 				continue
 			}
 			card := detail.Msg.GetCard()
+			if protected && !card.GetContainsProtectedInput() {
+				panic("timeline fault fixture expected a protected input card")
+			}
 			duringOperator, operatorErr := m.operatorClient().GetOperatorState(context.Background(), auth(m.runner, &v2.GetOperatorStateRequest{SessionId: sessionID}, false))
 			if operatorErr == nil && duringOperator.Msg.GetCanResolve() && card.GetTurnRef() != "" &&
 				card.GetTurnRef() == duringOperator.Msg.GetTurnRef() && card.GetState() == v2.InteractionState_INTERACTION_STATE_PENDING {
@@ -973,7 +980,10 @@ func (m *m2Runner) runCase6PartialHistoryFault(sessionID, workspaceRoot string) 
 		must(json.NewEncoder(m.evidence).Encode(map[string]any{"kind": "m2-history-fault-timeout", "session_id": sessionID, "before_revision": beforeRev, "session_error": fmt.Sprint(sessionErr), "cards_error": fmt.Sprint(cardsErr), "operator_error": fmt.Sprint(operatorErr)}))
 		panic("history degradation did not coexist with a new pending Interaction and revision advance")
 	}
-	m.answer(sessionID, false, "approved-during-partial-history")
+	if whileDegraded != nil {
+		whileDegraded(pendingRequestID)
+	}
+	m.answer(sessionID, protected, "approved-during-partial-history")
 	must(os.Remove(faultPath))
 	m.finalM2(sessionID)
 
@@ -982,6 +992,9 @@ func (m *m2Runner) runCase6PartialHistoryFault(sessionID, workspaceRoot string) 
 	opAfter, err := m.operatorClient().GetOperatorState(context.Background(), auth(m.runner, &v2.GetOperatorStateRequest{SessionId: sessionID}, false))
 	must(err)
 	afterRev := sessAfter.Msg.GetSession().GetStateRevision()
+	if protected && sessAfter.Msg.GetSession().GetHistoryStatus() != "ready" {
+		panic("timeline did not return to ready after removing the isolated fault")
+	}
 	if !(duringRev > beforeRev && afterRev > duringRev && pendingRequestID != "") {
 		m.markEvidenceNeeded(
 			"case6_partial_history_live_progress",

@@ -141,7 +141,7 @@ export function OperatorCardView({clients, sessionId, interactionId, attempt, al
   if (accepted && c.state === InteractionState.PENDING) displayedState = acceptedState;
   return <article className="read-approval" data-interaction-id={interactionId}>
     <h2>{c.title || kindCopy[c.kind] || "확인 요청"}</h2><p role="status">{interactionStateCopy[displayedState]}</p>
-    {c.detail.case === "command" && <><p>{c.detail.value.message}</p><p>{c.detail.value.reason}</p><p>작업 경로: {c.detail.value.relativeWorkingDirectory}</p><pre className="read-diff-drawer">{c.detail.value.command.join(" ")}</pre></>}
+    {c.detail.case === "command" && <><p>{c.detail.value.message}</p><p>{c.detail.value.reason}</p><p>작업 경로: {c.detail.value.relativeWorkingDirectory}</p><pre className="read-diff-drawer">{c.detail.value.command.length === 1 ? c.detail.value.command[0] : c.detail.value.command.map(argument => /^[A-Za-z0-9_./-]+$/.test(argument) ? argument : JSON.stringify(argument)).join(" ")}</pre></>}
     {c.detail.case === "file" && <><p>{c.detail.value.message}</p><p>{c.detail.value.reason}</p>{c.detail.value.changes.map(change => <details key={change.relativePath}><summary>{change.relativePath}{change.relativeMovePath ? ` → ${change.relativeMovePath}` : ""}</summary><pre className="read-diff-drawer">{change.unifiedDiff}</pre></details>)}{c.detail.value.verifiedDiff && <pre className="read-diff-drawer">{c.detail.value.verifiedDiff}</pre>}</>}
     {c.detail.case === "mcp" && <p>외부 도구: {c.detail.value.serverName}</p>}
     <fieldset disabled={accepted || busy || (!allowed && !currentAttempt?.reentryRequired) || card.isError || !c.supported || expired || c.state !== InteractionState.PENDING}>

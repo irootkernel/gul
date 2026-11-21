@@ -43,6 +43,7 @@
   .read-kpi-card small { color:var(--read-muted); font-size:12px; } .read-kpi-card strong { font-size:20px; color:var(--read-accent); }
   .read-search,.read-field { display:grid; gap:6px; font-size:14px; }
   .read-search input,.read-field input,.read-field select,.read-field textarea { width:100%; padding:8px 12px; border:1px solid var(--read-line); background:var(--read-surface); color:var(--read-text); border-radius:var(--read-radius); font-family:inherit; font-size:16px; }
+  .read-field select { appearance:none; padding-inline-end:32px; background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%); background-position:right 17px center,right 12px center; background-size:5px 5px; background-repeat:no-repeat; }
   .read-filters,.read-tablist,.read-approval-actions { display:flex; gap:8px; margin:8px 0; flex-wrap:wrap; } .read-filters button[aria-pressed=true],.read-tablist button[aria-selected=true] { border-color:var(--read-accent); font-weight:600; }
   .read-session-row { display:block; text-decoration:none; padding:16px; margin:8px 0; border:1px solid var(--read-line); border-radius:14px; background:var(--read-surface); color:var(--read-text)!important; }
   .read-session-row>div:first-child { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; }
@@ -86,6 +87,7 @@
   .read-approval-actions [role=switch][aria-checked=true]::before { border-color:var(--read-accent); background:radial-gradient(circle at 24px 50%,var(--read-surface) 6px,transparent 7px) var(--read-accent); }
   .read-primary-btn { border-color:var(--read-accent)!important; font-weight:600; }
   .read-fieldset { border:1px solid var(--read-line); border-radius:10px; padding:10px; display:grid; gap:8px; margin:0; }
+  .read-creation-advanced summary { align-content:center; min-height:44px; cursor:pointer; }
   .read-mode-card { display:flex; gap:10px; align-items:flex-start; padding:10px; border:1px solid var(--read-line); border-radius:8px; cursor:pointer; }
   .read-mode-card p { margin:4px 0 0; font-size:13px; color:var(--read-muted); } .read-mode-selected { border-color:var(--read-accent); background:var(--read-elevated); }
   .read-checkbox { display:flex; align-items:center; gap:8px; cursor:pointer; }

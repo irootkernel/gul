@@ -55,7 +55,11 @@ BROWSER_CASES=(BROWSER_CASE,PUBLICATION_CASE,FRESH_BROWSER_CASE)
 FUNCTIONAL_SCHEMA="gul.native-functional-request/v1"
 DIAGNOSTICS_CASE="diagnostics"
 RELEASE_LIFECYCLE_CASE="release-lifecycle"
-FUNCTIONAL_CASES=(DIAGNOSTICS_CASE, RELEASE_LIFECYCLE_CASE, "core", "accepted-loss-draft", "accepted-deadline-draft", "worker-recovery", "gul-build-replacement", "specialist-bootstrap")+SPECIALIST_CASES
+RELEASE_HISTORY_CASE="release-history"
+OBSERVATION_CASE="watch-handoff"
+HISTORY_FAULT_CASE="history-read-fault"
+OBSERVATION_CASES=(RELEASE_HISTORY_CASE,OBSERVATION_CASE,HISTORY_FAULT_CASE)
+FUNCTIONAL_CASES=(DIAGNOSTICS_CASE, RELEASE_LIFECYCLE_CASE, *OBSERVATION_CASES, "core", "accepted-loss-draft", "accepted-deadline-draft", "worker-recovery", "gul-build-replacement", "specialist-bootstrap")+SPECIALIST_CASES
 PREVIOUS_GUL_COMMIT="c1cd750f368ee04ffc0c55593fe3eae6543e0094"
 
 def functional_case(request):
@@ -64,11 +68,21 @@ def functional_case(request):
         raise ValueError("exactly one supported functional case in a fresh run root is required")
     return cases[0]
 
+def observation_limits(case):
+    if case==RELEASE_HISTORY_CASE:
+        return {"responses_requests":250,"accepted_sessions":1,"submitted_turns":250,"write_effects":0}
+    if case==OBSERVATION_CASE:
+        return {"responses_requests":1,"accepted_sessions":7,"submitted_turns":1,"write_effects":0,"peak_native_watches":6}
+    return {"responses_requests":3,"accepted_sessions":1,"submitted_turns":2,"write_intent_turns":2,
+            "write_effects":0,"timeline_fault_runs":1,"protected_fixture_decisions":1}
+
 def native_runtime(request, *, functional=False, browser=False, group=False, selected=None):
     if sum(bool(value) for value in (functional,browser,group))>1:
         raise ValueError("native execution modes are disjoint")
     if selected==RELEASE_LIFECYCLE_CASE and (not functional or request.get("development_candidate") not in RELEASE_CANDIDATES):
         raise ValueError("release lifecycle requires the explicit Codex169 functional tuple")
+    if selected in OBSERVATION_CASES and (not functional or request.get("development_candidate")!=STARTUP_QUIESCENCE_CANDIDATE):
+        raise ValueError("functional history and observation require the exact startup-quiescence tuple")
     candidate="dolgorae-epic021-h3"
     commit=H3_COMMIT
     pins={"h3":H3_SHA,"codex":CODEX_SHA,"companion":COMPANION_SHA}
@@ -79,7 +93,7 @@ def native_runtime(request, *, functional=False, browser=False, group=False, sel
         elif not functional:
             raise ValueError("development candidate requires an explicit supported functional selection")
         candidate=request["development_candidate"]
-        if ((candidate in RELEASE_CANDIDATES and functional and selected==RELEASE_LIFECYCLE_CASE)
+        if ((candidate in RELEASE_CANDIDATES and functional and selected in (RELEASE_LIFECYCLE_CASE,*OBSERVATION_CASES))
                 or (candidate==CODEX169_CANDIDATE and (functional and selected=="core" or browser and selected==FRESH_BROWSER_CASE))):
             commit=CODEX169_COMMIT
             provider_sha=RELEASE_CANDIDATES[candidate]
@@ -129,7 +143,9 @@ def functional_fixture_unstarted(home):
     names=("functional-events.jsonl", "gul-build-replacement.json", "m2-mid-submit-fault.json", "m2-mid-submit-pending.json",
            "m2-accepted-boundary.json", "m2-accepted-loss-injected.json", "m2-accepted-deadline.json",
            "m2-mid-submit-gateway-loss-receipt.json", "m2-mid-submit-lookups.jsonl",
-           "m2-worker-loss-receipt.json", "specialist-queue-held.json",
+           "m2-worker-loss-receipt.json", "m2-timeline-fault.json", "m2-timeline-fault-receipt.json",
+           "m2-d4-telemetry-spec.json", "m2-d4-telemetry-summary.json", "m2-d4-telemetry-events.jsonl",
+           "specialist-queue-held.json",
            "specialist-queue-observed.json", "specialist-queue-abort.json", "specialist-queue-order.json",
            "browser-events.jsonl", "browser-ready.json", "publication-native-receipt.json",
            "publication-identity.json", "publication-preallocation.json", "publication-allocation-intent.json",
@@ -262,12 +278,14 @@ def preflight(request, *, functional=False, browser=False, group=False):
         raise ValueError("native execution modes are disjoint")
     schema=GROUP_SCHEMA if group else BROWSER_SCHEMA if browser else FUNCTIONAL_SCHEMA if functional else SCHEMA
     fields=FIELDS|{"development_candidate"} if browser or group else FIELDS
+    cases_requested=request.get("cases") if isinstance(request,dict) else None
+    singleton_case=cases_requested[0] if isinstance(cases_requested,list) and len(cases_requested)==1 else None
     if functional and isinstance(request,dict):
         if request.get("cases")==["gul-build-replacement"]:
             fields=FIELDS|{"previous_gul_source_commit"}
-        elif request.get("cases") in (["core"],[RELEASE_LIFECYCLE_CASE],["specialist-bootstrap"],["specialist-results"],["specialist-disabled"],["specialist-queue"],[COLLABORATION_CASE]) and "development_candidate" in request:
+        elif singleton_case in ("core",RELEASE_LIFECYCLE_CASE,*OBSERVATION_CASES,"specialist-bootstrap",*SPECIALIST_CASES) and "development_candidate" in request:
             fields=FIELDS|{"development_candidate"}
-    if isinstance(request,dict) and request.get("development_candidate") in RELEASE_CANDIDATES and ((browser and request.get("cases")==[FRESH_BROWSER_CASE]) or (functional and request.get("cases") in (["core"],[RELEASE_LIFECYCLE_CASE]))):
+    if isinstance(request,dict) and request.get("development_candidate") in RELEASE_CANDIDATES and ((browser and singleton_case==FRESH_BROWSER_CASE) or (functional and singleton_case in ("core",RELEASE_LIFECYCLE_CASE,*OBSERVATION_CASES))):
         fields=fields|{"primary_profile_server_key"}
     if not isinstance(request,dict) or set(request)!=fields or request["schema"]!=schema:
         raise ValueError("closed native request schema required")
@@ -372,6 +390,10 @@ def preflight(request, *, functional=False, browser=False, group=False):
         raise ValueError("adopted H1 source/lock differs from fixed H3 handoff")
     sources=sorted(path for path in (source_root/"test/native").rglob("*") if path.is_file() and path.suffix in {".py",".go",".md",".json"} and not any(part.startswith(".") for part in path.relative_to(source_root/"test/native").parts))
     harness={str(path.relative_to(source_root)):digest(path) for path in sources}
+    if selected in (OBSERVATION_CASE,HISTORY_FAULT_CASE):
+        seam="native_m2_d4_darwin.go" if selected==OBSERVATION_CASE else "native_replay_darwin.go"
+        path=source_root/"internal/gateway"/seam
+        harness[str(path.relative_to(source_root))]=digest(path)
     packet={"schema":"gul.native-effect-packet/v1","request_sha256":hashlib.sha256(canonical(request)).hexdigest(),"images":request["images"],"gul_revision":request["gul_revision"],"h3_commit":h3_commit,"provisioning_sha256":digest(provision),"policy_sha256":digest(policy),"policy_name":PROFILE,"primary_profile":PROFILE,"observer_profile":OBSERVER_PROFILE,"observer_codex_home":str(roots["observer_codex_home"]),"observer_configuration_sha256":digest(observer_configuration_file),"qualified_profile_server_key":qualified_key,"configuration_sha256":digest(roots["codex_home"]/"config.toml"),"operator_carrier_sha256":digest(operator),"run_root":str(root),"native_account_environment":account_environment,"write_command":{"template":"printf '%s' 'write-once' >> gate-b-once-<16 lowercase hex>.txt","shell":"/bin/sh","login":False,"sandbox_override":False},"contract_pin":pin,"descriptor_sha256":"89610f4d3434bed95626ee7d495e0c3a8712f7354d3e385598e121a485e0e8f8","harness_sources":harness,"gul_revision_basis":"declared build source; exact image SHA256 is verified","driver_runtime":{"python":sys.version,"system":os.uname().sysname,"release":os.uname().release,"machine":os.uname().machine},"argv":argv,"environment":environment,"ports":request["ports"],"cases":cases,
         "gul_build_variant":"native_gate_b: induced pre-forward transport loss; normal and release images are inert",
         "replay_fault":{"method":"RunService.SubmitTurn","message_sha256":hashlib.sha256(b"GUL_GATE_B_WRITE replay").hexdigest(),"provider_proof":"actual H3 complete original-key Absent and retained namespace fence","spec":"HOME/gate-b-presend-fault.json","receipt":"HOME/gate-b-presend-receipt.json","lookup_evidence":"HOME/gate-b-presend-lookups.jsonl"},
@@ -393,12 +415,15 @@ def preflight(request, *, functional=False, browser=False, group=False):
             DIAGNOSTICS_CASE:"Authenticated bounded diagnostic projection from actual admitted fixed H3; no Run, Turn, WRITE or induced fault",
             "core":"existing Gate B API lifecycle; headed browser qualification remains separate",
             RELEASE_LIFECYCLE_CASE:"intended release Gul: two isolated WRITE effects, ordinary/protected answers, follow-up, writer refusal/original-key lookup, draft/reconnect across restart and original Close; no injected transport replay",
+            RELEASE_HISTORY_CASE:"One READ_ONLY Session, 250 finalized loopback Turns, latest/older/after paging over 500 conversation items, oldest oversized original with byte and digest verification",
+            OBSERVATION_CASE:"Seven READ_ONLY Sessions; six native Watch slots, foreground ownership transfer and background Turn convergence while all slots remain occupied",
+            HISTORY_FAULT_CASE:"One CAN_EDIT Session and two scripted WRITE-intent Turns in the disposable Workspace; while a timeline-read fault and a protected fixture interaction are active, check the latest, older and forward retained pages and the full oversized original, then recover history and Close with Writer release",
             "specialist-results":"READ_ONLY Gul Primary; one public observer member, two Tasks and full individual result reads; explicit release before large result read",
             "specialist-disabled":"READ_ONLY Gul Primary; disabled status and typed no-effect preparation refusal; zero specialist activation",
             "specialist-queue":"READ_ONLY Gul Primary; one observer member, active Task A and queued Task B, timeout0 observation, exact native environment ack and ordinal gate; complete/release before individual result reads",
             COLLABORATION_CASE:"READ_ONLY Gul Root; two distinct ordinary peers, one source Task, one blocking consultation, actual WAIT_CYCLE refusal, complete original plus acknowledged recollection without target rerun; at most60 Responses/32 native calls/two Specialist Turns",
             "specialist-bootstrap":"one READ_ONLY actual Gul Primary: advertised native tool names and one public consumer status/context; may retain a context selection; no specialist activation or F7 positive claim",
-            "gul-build-replacement":"source-built historical Gul to current Gul on the same fixed H3; idle Session identity/history/draft and schema17-to20 backup; new Turn and public Close",
+            "gul-build-replacement":"source-built historical Gul to current Gul on the same fixed H3; idle Session identity/history/draft and schema17-to21 backup; new Turn and public Close",
             "accepted-loss-draft":"real accepted Submit response loss after identity-verified owned gateway SIGTERM; newer draft and shared attachment preserved across restart",
             "accepted-deadline-draft":"real accepted Submit held by existing seam until its unchanged 20-second RPC deadline; no gateway kill",
             "worker-recovery":"identity-verified owned Run worker SIGTERM and fresh public recovery or Close",
@@ -409,6 +434,20 @@ def preflight(request, *, functional=False, browser=False, group=False):
             packet["gul_build_variant"]="Intended release image required; native_gate_b fault build refused"
             packet["effects"][4]="Two bounded workspace WRITE effects, typed ordinary/protected answers and lookup of the original writer refusal; no injected replay"
             packet["limits"]={"responses_requests":16,"accepted_sessions":2,"write_effects":2,"injected_replay":False}
+        if selected in OBSERVATION_CASES:
+            packet.pop("write_command")
+            packet.pop("replay_fault")
+            packet["gul_build_variant"]={
+                RELEASE_HISTORY_CASE:"Release Gul without test seams",
+                OBSERVATION_CASE:"Same source with native_gate_b for the native Watch census",
+                HISTORY_FAULT_CASE:"Same source with native_gate_b for one timeline-read fault",
+            }[selected]
+            packet["effects"]=[*packet["effects"][:4],packet["functional_fault"],
+                "Only isolated draft, Session, Turn and named fixture artifacts"]
+            if selected==HISTORY_FAULT_CASE:
+                packet["effects"].append("Acquire or retain the Writer in this disposable Workspace through the two WRITE-intent submits; the Responses script emits no file commands")
+                packet["effects"].append("Resolve one loopback MCP elicitation with a fixed synthetic protected answer; never retain or reflect the answer")
+            packet["limits"]=observation_limits(selected)
         if selected=="specialist-bootstrap":
             packet.pop("write_command")
             packet.pop("replay_fault")

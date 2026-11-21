@@ -3,9 +3,9 @@
 | Field | Value |
 | --- | --- |
 | Role | Sole authority for task identity, order, status, dependencies, and phase |
-| Revision | 2026-11-20 E16-T16 member completion |
+| Revision | 2026-11-22 E16-T16 integration remediation completed |
 | Active Task | None |
-| Next | E16 whole-product audit and final acceptance |
+| Next | E16 successor whole-product validation and final acceptance |
 | Required provider | Dolgorae v0.1.4 public v2 and agreed consumer v2; isolated joint RCs before either release |
 
 E14 is Completed. The published v0.1.3 artifact and immutable release source
@@ -49,7 +49,7 @@ contract lock SHA-256 is
 
 Allowed executable states are `Planned`, `In Progress`, `In Review`, `Completed`,
 `Blocked`, and `Deferred`. `Retired` preserves a historical non-executable ID.
-At most one Task is In Progress or In Review globally. E15 and its retained T1..T4 and T21 are Completed after whole-Epic validation and Master's final acceptance. E16-T1..T16 are Completed under delegated member acceptance. E16 remains In Progress through the whole-product audit and final acceptance. T5's packaging and bounded migration/recovery evidence retain their original failure and applicability limits. Original E15-T5..T20 are Retired.
+At most one Task is In Progress or In Review globally. E15 and its retained T1..T4 and T21 are Completed after whole-Epic validation and Master's final acceptance. E16-T1..T16 are Completed. The first whole-product audit reopened E16-T16 for scoped corrections, which have since been accepted under the T16 remediation workflow. Its original delegated member acceptance is historical. E16 remains In Progress through the whole-product audit and final acceptance. T5's packaging and bounded migration/recovery evidence retain their original failure and applicability limits. Original E15-T5..T20 are Retired.
 E2-T0/T1/T2/T3 are Completed at their accepted completion checkpoints.
 E14-T1 and E14 are Completed for the assembled fake-provider scope.
 A Task completes only after its scoped outputs, verification, documentation,
@@ -587,7 +587,12 @@ Master's 2026-11-11 [current development directive](required-specs.md#current-de
 replaces the current physical-device checkpoint with local browser functional
 verification and suspends performance measurements and performance exit gates.
 Dossier Section 0.3 owns the Epic Squad brief. E16-T1..T16 are Completed.
-The whole-product audit and final acceptance remain due. T4's corrected-H3
+The first whole-product audit identified an approval card privacy defect, missing
+S2 creation controls and unverified parts of the functional campaign. Master
+approved reopening E16-T16 for scoped corrections and affected verification.
+The original member acceptance and its exact Phase 4 evidence remain historical.
+The T16 correction passed the required scoped checks and was accepted.
+Reassess the corrected product before final Epic acceptance. T4's corrected-H3
 functional evidence, independent member assessments and verified local document
 corrections support delegated acceptance. Original failed campaigns remain failed.
 Master's same-day direction to continue Gul-owned work permits independent

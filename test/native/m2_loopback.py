@@ -780,6 +780,24 @@ class FunctionalTransport(M2Transport):
     def record_emission(self, token, kind, extra=None, stage=None):
         return 0
 
+    def mcp(self, handler, body):
+        case = self.packet.get("functional_case")
+        if case in live.OBSERVATION_CASES and body.get("method") == "tools/call":
+            if case != live.HISTORY_FAULT_CASE:
+                raise ValueError("this observation case does not permit MCP tool calls")
+            if body.get("params", {}).get("name") != "ask":
+                raise ValueError("history fault permits only the fixture input tool")
+            with self.lock:
+                if self.calls != 2 or getattr(self, "history_mcp_called", False):
+                    raise ValueError("history fault permits one fixture input call on its second Turn")
+                self.history_mcp_called = True
+        if case == live.HISTORY_FAULT_CASE and "method" not in body:
+            with self.lock:
+                if body.get("id") in self.pending:
+                    result = body.get("result")
+                    self.history_mcp_accepted = isinstance(result, dict) and result.get("action") == "accept"
+        return super().mcp(handler, body)
+
     def stop(self):
         probe = getattr(self, "specialist_probe", None)
         if self.packet.get("functional_case") == "specialist-queue" and probe is not None:
@@ -797,11 +815,14 @@ class FunctionalTransport(M2Transport):
         return super()._reserve_response(body)
 
     def responses(self, handler, body):
-        if self.packet.get("functional_case") == live.RELEASE_LIFECYCLE_CASE:
+        case = self.packet.get("functional_case")
+        if case == live.RELEASE_LIFECYCLE_CASE:
             return loopback.Transport.responses(self, handler, body)
         user = [item for item in body.get("input", [])
                 if isinstance(item, dict) and item.get("role") == "user"]
         text = json.dumps(user[-1] if user else body.get("input", []), ensure_ascii=False)
+        if case in live.OBSERVATION_CASES:
+            return self.observation_response(case, handler, body, text)
         if self.packet.get("functional_case") in live.SPECIALIST_CASES:
             from specialist_results import Probe, QueueProbe
             if not hasattr(self, "specialist_probe"):
@@ -840,6 +861,50 @@ class FunctionalTransport(M2Transport):
         if "GUL_GATE_B_" in text:
             return loopback.Transport.responses(self, handler, body)
         return super().responses(handler, body)
+
+    def observation_response(self, case, handler, body, text):
+        limit = live.observation_limits(case)["responses_requests"]
+        with self.lock:
+            if self.calls >= limit:
+                raise ValueError("history or observation response budget exhausted")
+            self.calls += 1
+            ordinal = self.calls
+        if case == live.RELEASE_HISTORY_CASE:
+            marker = f"GUL_E16_HISTORY_TURN_{ordinal:03d}"
+            if marker not in text:
+                raise ValueError("history received an unapproved Turn or a duplicate request")
+            final = self.history_final(marker, oversized=ordinal == 1)
+        elif case == live.OBSERVATION_CASE and ordinal == 1 and "GUL_E16_WATCH_BACKGROUND" in text:
+            final = "GUL_GATE_B_FINAL GUL_E16_WATCH_BACKGROUND"
+        elif case == live.HISTORY_FAULT_CASE and ordinal == 1 and "GUL_E16_HISTORY_BASELINE" in text:
+            final = self.history_final("GUL_E16_HISTORY_BASELINE", oversized=True)
+        elif case == live.HISTORY_FAULT_CASE and "GUL_E16_HISTORY_PROTECTED_INPUT" in text:
+            call_id = "gul-e16-history-input"
+            answered = any(isinstance(item, dict) and item.get("call_id") == call_id and
+                           item.get("type") in {"custom_tool_call_output", "function_call_output"}
+                           for item in body.get("input", []))
+            if ordinal != (3 if answered else 2):
+                raise ValueError("history input differs from the approved response sequence")
+            if not answered:
+                item = {"type": "custom_tool_call", "call_id": call_id, "name": "exec",
+                        "namespace": "functions", "input": "text(await tools.mcp__fixture__ask({}));"}
+                return self.frames(handler, f"gul-e16-response-{ordinal}", item)
+            with self.lock:
+                if self.decisions != 1 or not getattr(self, "history_mcp_accepted", False):
+                    raise ValueError("history fixture input did not receive its protected answer")
+            final = "GUL_GATE_B_FINAL GUL_E16_HISTORY_PROTECTED_INPUT"
+        else:
+            raise ValueError("unapproved observation Turn")
+        item = {"type": "message", "role": "assistant", "id": f"gul-e16-final-{ordinal}",
+                "content": [{"type": "output_text", "text": final}]}
+        self.frames(handler, f"gul-e16-response-{ordinal}", item)
+
+    @staticmethod
+    def history_final(marker, *, oversized):
+        final = "GUL_GATE_B_FINAL " + marker
+        if oversized:
+            final += "\n" + "isolated original data\n" * 12000 + "end of isolated original"
+        return final
 
 
 def run_functional_native(request, packet):
