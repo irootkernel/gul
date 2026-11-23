@@ -7,6 +7,24 @@
 | Version | 0.1-dolgorae-consumer-v1 |
 | Last updated | 2026-11-23 |
 
+## E16 Phase 4 H3/H4 effort-override requalification, 2026-11-23
+
+Following Dolgorae's `turn/start` effort-override fix (admitting at most one
+policy-verified effort-only `thread/settings/updated` notification during active
+`Running` turns on Codex `>=0.169.0`), Gul re-pinned its H3 candidate selector to
+`dolgorae-gul-e16-h3-8fb6a3578ae3` (binary SHA-256
+`8fb6a3578ae3719cf69acbb218d4ae2b1caff8fee60353846233aff79fbd532c`, base
+`4e7f7d12c4fe93f51bd342c17b8e30b2612a5c44`, source patch
+`0aa0bf22fae79f2ddae9ae62c93727065e65a7e782652bb3287da0092d5d4974`, unchanged
+public-v2 descriptor `c34b1da6...` and generated contract lock `acd95a6f...`),
+re-ran full serial `make test` (exit 0), and rebuilt immutable H4 bundles:
+
+- **Production `Gul.app`**: executable SHA-256 `b9d1750e9ec564f73fc11c92dd8be30d25c84818e6b333c837c7eeb1a70b2506`, `Info.plist` `c99a136b...`, `package-manifest.json` `64e5fe87...`.
+- **Candidate `Gul Candidate.app`**: executable SHA-256 `6cd9901ae3fefc17a5dbc01823277bade5f0a8bfa32d7313290b343ffcf541d2`, `Info.plist` `23960846...`, `package-manifest.json` `c2745bd9...`.
+- **Accountless native campaigns (Codex `0.169.0`)**: `release-lifecycle` (`native_pass: true`, `driver.stdout` `43469f81...`, 2 closed runs, 0 remaining processes) and `release-history` (`native_pass: true`, 250 consecutive turns, `driver.stdout` `3e0bd332...`, 1 closed run, 0 remaining processes).
+- **Bounded isolated real-account verification (`effort="low"` ≠ `config.toml` default `high`)**: 1 `CAN_EDIT` Session (`gpt-6.2-sol`, `effort: "low"`), 2 user Turns — Turn 1 UI `ACCEPT_ONCE` command approval writing exact 40-byte `e16-final-approved.txt` (`sha256:465824fa...`) + `TURN1_DONE`; `Gul Candidate.app` restart and live reconnect; Turn 2 read-only follow-up; normal UI Close settling to Gul SQLite `RUN_LIFECYCLE_CLOSED`, Dolgorae `state: "closed"`, `writer: "none"`, `server_lane: "absent"`, `event_cursor: "36"`, `audit.jsonl` (36 records) `sha256:355e6019...`, port clear, 0 surviving processes.
+- **Promoted Phase 4 H4 evidence**: `evidence/aquarium/E16-T16/external-handoff/b9d1750e9ec564f73fc11c92dd8be30d25c84818e6b333c837c7eeb1a70b2506/manifest.json` (`sha256:adc0963f7ce8130162caed32bb62572a68a1d8e9e541f85ed18a6abaf2aed5f6`, superseding `b6f459ae...`).
+
 ## E16 Profile 2 remediation and final H3 candidate binding, 2026-11-23
 
 Gul adopted the final immutable Dolgorae EPIC-021 H3 release candidate

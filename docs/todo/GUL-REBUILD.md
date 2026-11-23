@@ -2189,17 +2189,20 @@ T14..T16, final audit, Master acceptance and authority promotion remain separate
     qualification or product Epic closeout.
 
   Current M7.5 status: Completed on 2026-11-23 under Master's 2026-11-11 and
-  2026-11-17 amendments. Profile 2 audit fixes, contract/current-v2 sync,
-  independent review (`R-G` PASS), serial `make test` (exit 0), immutable H4
-  packaging (`Gul.app` `b6f459ae...` and `Gul Candidate.app` `7e7c0c8f...`),
+  2026-11-17 amendments, and requalified on 2026-11-23 after Dolgorae's Codex
+  `>=0.169.0` `turn/start` effort-override fix (`8fb6a357...`). Profile 2 audit
+  fixes, contract/current-v2 sync, independent review (`R-G` PASS), serial
+  `make test` (exit 0), immutable H4 packaging (`Gul.app` `b9d1750e...` and
+  `Gul Candidate.app` `6cd9901a...`, superseding `b6f459ae...` / `7e7c0c8f...`),
   isolated `lsof` loopback smoke, accountless native `release-lifecycle` and
   `release-history` (250 turns, both `native_pass: true`), and bounded isolated
-  real-account verification (1 Session, 2 Turns, UI command approval, Gul
-  restart/reconnect, follow-up, normal Close, `writer=none`, 0 remaining
-  processes) passed against unchanged H3 (`8d529950...`) and Codex `0.169.0`.
-  Inherited 30-min 3-client soak and v12/v13 restore evidence and suspended
-  physical-device/performance boundaries remain explicitly distinguished in the
-  promoted H4 evidence package. E16 closes to Phase 5 (`EPIC-022`).
+  real-account verification (`effort="low"` differing from `config.toml` default
+  `high`, 1 Session, 2 Turns, UI command approval, Gul restart/reconnect,
+  follow-up, normal Close, `writer=none`, 0 remaining processes) passed against
+  unchanged H3 (`8fb6a357...`) and Codex `0.169.0`. Inherited 30-min 3-client
+  soak and v12/v13 restore evidence and suspended physical-device/performance
+  boundaries remain explicitly distinguished in the promoted H4 evidence
+  package. E16 closes to Phase 5 (`EPIC-022`).
 
 Exit criteria:
 
@@ -2548,6 +2551,7 @@ Deferred:
 | 2026-11-13..16 | E16-T14 & E16-T15 completion | Qualified actual-Gul native lifecycle/faults, result reads, and staged lifecycle read-error classification (T14); added structured JSON diagnostic references (`runtime_reference`, `correlation_id`), production `conversation_retention_days` enforcement and security/privacy canaries (T15). | Focused Go race suites, native fault/result/diagnostics harnesses, canary scans and member acceptances passed at recorded scopes. | E16-T16 |
 | 2026-11-17..22 | E16-T16 completion & remediation (`fcf6e5f`) | Implemented 2026-11-17 amendments: `APP_CHANNEL=candidate` (`Gul Candidate.app`), Codex `>=0.169.0` `Compatible`/`Unverified` creation policy, local no-Tailnet Mac setup completion, optional `ReconcileStartOperation` (`RECONCILE_START`), `GetCreationOptions`/`expected_profile`, schema v21 `pruned_workspace_usage`, approval-card path redaction, `GUL_UI_BROWSER_MATRIX=1`, `recovery_live.py`, injected-time tests, 30-min 3-client campaign and bounded real-account flow; remediated first whole-product audit findings in `fcf6e5f`. | Member and remediation `make test`, three-viewport browser matrix and isolated v12/v13-to-v21 restoration checks passed; original audit findings and partial-scope limits retained. | Profile 2 audit fixes and final H3/H4 validation |
 | 2026-11-23 | Profile 2 audit fixes, final H4 qualification & E16 closeout | Completed Profile 2 audit fixes (`FileService.ListChangedFiles`, `SettingsDefaults.theme`, server-side Prompt History, `retained_while_unavailable`, closed-session opaque paging, 75 s `StartRun`/`CloseRun` timeouts, transient Submit lookup retry, 10-min idle polling, 30-day draft pruning, `EventProjectionVersion=1` + 64/65-method admission, approval-card sanitization, CSP-safe base64 previews, dotted-route SPA fallback, VAPID `sub`), synced `contract/current-v2/` (`acd95a6f...`) and `docs/prepared-v2/` (967 active lines <= 1,300), built immutable H4 packages (`Gul.app` `b6f459ae...`, `Gul Candidate.app` `7e7c0c8f...`), and closed E16 with promoted Phase 4 H4 evidence. | Independent review (`R-G`) PASS, serial `make test` exit 0, isolated candidate `lsof` smoke PASS, accountless native `release-lifecycle` (11 responses, 2 closed runs) and `release-history` (250 turns) `native_pass: true`, and bounded real-account check (`gpt-6.2-sol`/`high`, UI command approval + exact 1-line write + Gul restart/reconnect + Turn 2 read-only follow-up + UI normal Close + `writer=none` + 0 processes) passed on unchanged H3 (`8d529950...`) + Codex `0.169.0`. Inherited 30-min 3-client soak/v12-v13 restore and suspended device/performance boundaries remain explicit; `Codex 0.169.0` effort-override `thread/settings/updated` limitation documented. | E16 Completed (H4); Phase 5 Dolgorae EPIC-022 Gate C/D |
+| 2026-11-23 | H3/H4 effort-override requalification | Re-pinned Gul H3 candidate selector to Dolgorae `dolgorae-gul-e16-h3-8fb6a3578ae3` (`8fb6a357...`, removing the Codex `0.169.0` `config.toml` effort-matching restriction), rebuilt immutable H4 packages (`Gul.app` `b9d1750e...`, `Gul Candidate.app` `6cd9901a...`), and published updated promoted Phase 4 H4 evidence (`manifest.json` `adc0963f...`). | Independent review (`R-G` `GUL_REPIN_AUDIT_PASS`), serial `make test` exit 0, accountless native `release-lifecycle` and 250-turn `release-history` (`native_pass: true`), and bounded isolated real-account check with `effort="low"` differing from `config.toml` default `high` (`gpt-6.2-sol`/`low`, UI `ACCEPT_ONCE` writing 40B `465824fa...`, Gul restart/reconnect, Turn 2 follow-up, normal UI Close -> `RUN_LIFECYCLE_CLOSED`, Dolgorae `closed`/`writer=none`/`audit.jsonl` `355e6019...`, 0 processes) all passed on immutable H3 (`8fb6a357...`) + H4 (`b9d1750e...` / `6cd9901a...`) + Codex `0.169.0`. | E16 Completed (H4 requalified); Phase 5 Dolgorae EPIC-022 Gate C/D |
 
 E15-T21 implementation handoff: [E15-H2](../handoffs/E15-H2.md) binds the exact
 H1 commit/lock and correction boundaries. Migration 14 is now allocated to the

@@ -126,9 +126,9 @@ ordinal reservation are atomic across concurrent HTTP handlers.
 ### Intended release legacy restore
 
 For release lifecycle, observation, and legacy restore against the final immutable
-EPIC-021 H3 release candidate, select `dolgorae-gul-e16-h3-8d529950e597` (producer
-binary SHA-256 `8d529950e59770d29e11c691e7079145861f35c250974d376881d304fc01d168`,
-base commit `a6d1ce0d54d6336f2cff0f2725f71f576103ea45`, public v2 descriptor
+EPIC-021 H3 release candidate, select `dolgorae-gul-e16-h3-8fb6a3578ae3` (producer
+binary SHA-256 `8fb6a3578ae3719cf69acbb218d4ae2b1caff8fee60353846233aff79fbd532c`,
+base commit `4e7f7d12c4fe93f51bd342c17b8e30b2612a5c44`, public v2 descriptor
 `c34b1da680ef7f8edfd8eb744047b0981311a4076b3c05c3d4adb4986565f8f5`). For historical
 reproduction of the startup-quiescence candidate, `dolgorae-gul-e16-startup-cb10d05f4e1b`
 (`cb10d05f4e1b1e075c13dd5e7d0ea123eba6e982e1ff4480162b281c33bea1d0`) and earlier

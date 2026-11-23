@@ -123,7 +123,7 @@ original key after validating the producer's closure receipt. Gul preserves
 the original typed failure details and any first prompt. A verified closure
 ends replay eligibility. Unverified or unresolved outcomes remain blocked.
 
-The isolated no-flags candidate channel (`make app APP_CHANNEL=candidate` → `Gul Candidate.app`, bundle identifier `xyz.rootkernel.gul.candidate.h3`, loopback port 17431, private provider HOME `~/.gul-candidate-h3`) defaults to `dolgorae-gul-e16-h3-8d529950e597` (pinning the final immutable EPIC-021 H3 release candidate, binary SHA-256 `8d529950e59770d29e11c691e7079145861f35c250974d376881d304fc01d168`) and retains the earlier explicit selectors `dolgorae-gul-e16-startup-cb10d05f4e1b`, `dolgorae-startup-ownership-177a42b3b695`, and `dolgorae-startup-ancestry-profile-v4-c87bb616bdd4`. For explicitly authorized isolated `serve` qualification, the release executable accepts `--development-provider-candidate` with fixed H3, `dolgorae-codex169-28b7f743` (producer binary SHA-256 `416e579b5ecbcaf51573a45a87b8a52d854ee1de47990f097356c1a3c3a20f6b`), `dolgorae-gul-e16-close-be172e77f689`, `dolgorae-gul-e16-startup-cb10d05f4e1b`, or `dolgorae-gul-e16-h3-8d529950e597`, aligned with `docs/operations.md`.
+The isolated no-flags candidate channel (`make app APP_CHANNEL=candidate` → `Gul Candidate.app`, bundle identifier `xyz.rootkernel.gul.candidate.h3`, loopback port 17431, private provider HOME `~/.gul-candidate-h3`) defaults to `dolgorae-gul-e16-h3-8fb6a3578ae3` (pinning the final immutable EPIC-021 H3 release candidate, binary SHA-256 `8fb6a3578ae3719cf69acbb218d4ae2b1caff8fee60353846233aff79fbd532c`) and retains the earlier explicit selectors `dolgorae-gul-e16-startup-cb10d05f4e1b`, `dolgorae-startup-ownership-177a42b3b695`, and `dolgorae-startup-ancestry-profile-v4-c87bb616bdd4`. For explicitly authorized isolated `serve` qualification, the release executable accepts `--development-provider-candidate` with fixed H3, `dolgorae-codex169-28b7f743` (producer binary SHA-256 `416e579b5ecbcaf51573a45a87b8a52d854ee1de47990f097356c1a3c3a20f6b`), `dolgorae-gul-e16-close-be172e77f689`, `dolgorae-gul-e16-startup-cb10d05f4e1b`, or `dolgorae-gul-e16-h3-8fb6a3578ae3`, aligned with `docs/operations.md`.
 Master separately approved explicit private desktop ownership for `dolgorae-codex169-28b7f743`
 on the current Mac. All candidate paths retain both configuration-pass guards, private provider
 HOME, exact producer identity, production data/port isolation and no Tailnet host;
@@ -730,9 +730,9 @@ audit fixes including schema v21 `pruned_workspace_usage`, `ListChangedFiles`,
 `theme`, server-side Prompt History, 75 s `StartRun`/`CloseRun` timeouts,
 30-day idle draft pruning and `EventProjectionVersion = 1` + 64/65-method
 production admission). E16 is Completed at Phase 4 H4 closeout against immutable
-H3 (`8d529950...`) and H4 (`b6f459ae...` / `7e7c0c8f...`), including deterministic
-accountless native and bounded isolated real-account verification
-(`docs/implementation-memo.md` and the promoted H4 evidence package). Phase 5
+H3 (`8fb6a357...`) and H4 (`b9d1750e...` / `6cd9901a...`), including deterministic
+accountless native and bounded isolated real-account (`effort="low"` override)
+verification (`docs/implementation-memo.md` and the promoted H4 evidence package). Phase 5
 independent verification (`EPIC-022` `TASK-088`/`TASK-089`), Gates C/D, authority
 promotion, publication/installation, and suspended performance/physical-device
 checkpoints remain separate.

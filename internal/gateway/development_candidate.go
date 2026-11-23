@@ -48,9 +48,9 @@ const StartupQuiescenceCandidate = "dolgorae-gul-e16-startup-cb10d05f4e1b"
 const StartupQuiescenceSHA256 = "cb10d05f4e1b1e075c13dd5e7d0ea123eba6e982e1ff4480162b281c33bea1d0"
 
 // H3ReleaseCandidate is the final immutable EPIC-021 H3 release candidate for Gul E16 and EPIC-022.
-const H3ReleaseCandidate = "dolgorae-gul-e16-h3-8d529950e597"
-const H3ReleaseCommit = "a6d1ce0d54d6336f2cff0f2725f71f576103ea45"
-const H3ReleaseSHA256 = "8d529950e59770d29e11c691e7079145861f35c250974d376881d304fc01d168"
+const H3ReleaseCandidate = "dolgorae-gul-e16-h3-8fb6a3578ae3"
+const H3ReleaseCommit = "4e7f7d12c4fe93f51bd342c17b8e30b2612a5c44"
+const H3ReleaseSHA256 = "8fb6a3578ae3719cf69acbb218d4ae2b1caff8fee60353846233aff79fbd532c"
 
 func developmentCandidateDigest(selection string) (string, bool) {
 	switch selection {

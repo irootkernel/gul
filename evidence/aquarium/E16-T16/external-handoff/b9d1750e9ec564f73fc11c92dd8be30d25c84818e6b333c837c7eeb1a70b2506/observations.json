@@ -1,0 +1,67 @@
+{
+  "schema": "gul.phase4-native-observations/v1",
+  "identity_policy": "Non-sensitive digests and normalized outcomes only; no credentials, raw logs, local paths, or runtime session tokens.",
+  "accountless_functional": [
+    {
+      "case": "release-lifecycle",
+      "approval_sha256": "c6ae9d258a335f85c2cb3d2be051d15841fbf50cc25f1b19b58f037227e8ac85",
+      "driver_stdout_sha256": "43469f8175ad3a0a5150928abad812cb5bfe24a16b7d8c1e4f76ff4a6abb3d1a",
+      "cleanup_receipt_sha256": "805d6881eb4a1a1c4a54d93bbf45bc5228b814293a225d8b03db031b4438234b",
+      "responses_requests": 11,
+      "mcp_decisions": 1,
+      "public_runs_closed": 2,
+      "physical_absence_samples": 5,
+      "native_pass": true
+    },
+    {
+      "case": "release-history",
+      "approval_sha256": "883b0b4dc8ee00dd123768c3e7db6b096d43dce4f808341ecbfea92d20863769",
+      "driver_stdout_sha256": "3e0bd332d585890572f6ae5d7a8f6d2f08569d620feae8cc5e48bf3d53398d53",
+      "cleanup_receipt_sha256": "fcd8e017ec35684855a2abe9835d2803f52db43e74f0e832a531dcf94310e184",
+      "responses_requests": 250,
+      "submitted_turns": 250,
+      "public_runs_closed": 1,
+      "physical_absence_samples": 5,
+      "native_pass": true
+    }
+  ],
+  "bounded_account": {
+    "scenario": "writable-effort-override-approve-restart-followup-close",
+    "model": "gpt-6.2-sol",
+    "profile_config_toml_default_effort": "high",
+    "effort": "low",
+    "sessions": 1,
+    "turns": 2,
+    "turn1": {
+      "create_first_attempt_ok": true,
+      "effort_override_accepted_without_correlation_mismatch": true,
+      "approval_card_relative_cwd": ".",
+      "host_path_leak_detected": false,
+      "ui_decision": "ACCEPT_ONCE",
+      "file_write_sha256": "465824fa473d20e8189c9fee8d033b5886fb608909cfe250621f6d2d44e3a6e3",
+      "file_lines": 1,
+      "file_bytes": 40,
+      "assistant_token_verified": true
+    },
+    "restart_reconnect": {
+      "gul_candidate_restarted": true,
+      "surviving_run_reattached": true
+    },
+    "turn2": {
+      "read_only_followup_submitted": true,
+      "file_unchanged_sha256": "465824fa473d20e8189c9fee8d033b5886fb608909cfe250621f6d2d44e3a6e3",
+      "followup_token_verified": true
+    },
+    "close_and_teardown": {
+      "ui_normal_close_confirmed": true,
+      "gul_state": "RUN_LIFECYCLE_CLOSED",
+      "dolgorae_state": "closed",
+      "dolgorae_writer_state": "none",
+      "dolgorae_server_lane_state": "absent",
+      "dolgorae_event_cursor": "36",
+      "dolgorae_audit_jsonl_sha256": "355e6019674c9af8314834e8c5a15b18b9d69a7af013ac5c76fb7298683574e0",
+      "remaining_owned_processes": 0,
+      "port_clear": true
+    }
+  }
+}

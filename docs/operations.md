@@ -74,8 +74,9 @@ production data and ports, Tailnet
 configuration, and launchd/diagnose delivery. Ordinary `make app`
 keeps published-provider admission and the production identity.
 
-The default `dolgorae-gul-e16-h3-8d529950e597` selection pins the final immutable
-EPIC-021 H3 release candidate (binary SHA-256 `8d529950e59770d29e11c691e7079145861f35c250974d376881d304fc01d168`)
+The default `dolgorae-gul-e16-h3-8fb6a3578ae3` selection pins the final immutable
+EPIC-021 H3 release candidate (binary SHA-256 `8fb6a3578ae3719cf69acbb218d4ae2b1caff8fee60353846233aff79fbd532c`,
+superseding `dolgorae-gul-e16-h3-8d529950e597` to admit per-turn and session effort overrides on Codex `>=0.169.0`)
 and checks the public v2 descriptor. The candidate package also retains the
 earlier explicit selectors `dolgorae-gul-e16-startup-cb10d05f4e1b`,
 `dolgorae-startup-ownership-177a42b3b695`, and
@@ -94,7 +95,7 @@ setup can finish.
 For explicitly authorized isolated provider qualification, the release
 executable's `serve` command accepts `--development-provider-candidate` with
 the fixed H3 selector, `dolgorae-codex169-28b7f743`,
-`dolgorae-gul-e16-close-be172e77f689`, `dolgorae-gul-e16-startup-cb10d05f4e1b`, or `dolgorae-gul-e16-h3-8d529950e597`. Supply the matching absolute
+`dolgorae-gul-e16-close-be172e77f689`, `dolgorae-gul-e16-startup-cb10d05f4e1b`, or `dolgorae-gul-e16-h3-8fb6a3578ae3`. Supply the matching absolute
 `--dolgorae-executable`, a private `--provider-home`, a private data directory,
 and an isolated port. Leave the Tailnet host empty. Gul checks these settings
 before and after loading saved state and protects
