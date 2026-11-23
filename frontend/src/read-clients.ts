@@ -1,5 +1,5 @@
 import {createClient, type Client, type Transport} from "@connectrpc/connect";
-import {PushService, ConversationService, EventsService, SessionService, OperatorService, FileService as AttachmentService, SettingsService, WorkspaceService, type ListConversationResponse, type SessionSummary} from "../../api/generated/ts/gul/v2/gul_pb";
+import {ConversationKind, PushService, ConversationService, EventsService, SessionService, OperatorService, FileService as AttachmentService, SettingsService, WorkspaceService, type ListConversationResponse, type SessionSummary} from "../../api/generated/ts/gul/v2/gul_pb";
 import {conversationCopy, healthCopy, modeCopy, stateCopy} from "./i18n/ko";
 import {DiagnosticsService, FileService} from "../../api/generated/ts/gul/v2/gul_pb";
 import type {FileClient} from "./file-pane";
@@ -13,6 +13,7 @@ export function createReadClients(transport: Transport): ReadClients {
     getGitStatus: request => files.getGitStatus({...request, relativePath: request.relativePath || "."}),
     compareFixedRevisions: request => files.compareFixedRevisions({...request, relativePath: request.relativePath || "."}),
     refreshFiles: request => files.refreshFiles(request),
+    listChangedFiles: request => files.listChangedFiles(request),
   }, operator: createClient(OperatorService, transport), sessions: createClient(SessionService, transport), conversation: createClient(ConversationService, transport), events: createClient(EventsService, transport)};
 }
 export function validateSummary(s: SessionSummary): SessionSummary {
@@ -24,18 +25,28 @@ export function validateSummary(s: SessionSummary): SessionSummary {
 export function validateConversation(page: ListConversationResponse): ListConversationResponse {
   if (page.items.length > 100 || page.before && !/^\d{1,20}$/.test(page.before) || page.after && !/^\d{1,20}$/.test(page.after)) throw new Error("invalid conversation page");
   let previous: bigint | undefined;
+  let previousUserOrdinal: bigint | undefined;
   for (const item of page.items) {
     if (!/^\d{1,20}$/.test(item.cursor) || !(item.kind in conversationCopy) || item.kind === 0 || !item.occurredAt ||
         new TextEncoder().encode(item.text).length > 256 * 1024 || item.hasOriginal && (!/^[a-f0-9]{64}$/.test(item.originalSha256) || item.originalLength > 64n * 1024n * 1024n) ||
         previous !== undefined && BigInt(item.cursor) >= previous) throw new Error("invalid conversation item");
+    if (item.kind !== ConversationKind.USER && item.promptOrdinal !== 0n) throw new Error("invalid prompt ordinal");
+    if (item.kind === ConversationKind.USER) {
+      if (item.promptOrdinal < 0n) throw new Error("invalid prompt ordinal");
+      if (item.promptOrdinal > 0n) {
+        if (previousUserOrdinal !== undefined && item.promptOrdinal >= previousUserOrdinal) throw new Error("invalid prompt ordinal");
+        previousUserOrdinal = item.promptOrdinal;
+      }
+    }
     previous = BigInt(item.cursor);
   }
   return page;
 }
-export async function verifiedOriginal(clients: ReadClients, sessionId: string, cursor: string): Promise<string> {
+export async function verifiedOriginal(clients: ReadClients, sessionId: string, cursor: string, expected?: {originalLength: bigint; originalSha256: string}): Promise<string> {
   const v = await clients.conversation.readOriginal({sessionId, cursor});
   if (v.byteLength !== BigInt(v.data.length) || v.byteLength > 64n * 1024n * 1024n || !/^[a-f0-9]{64}$/.test(v.sha256)) throw new Error("invalid original length");
+  if (expected && (v.byteLength !== expected.originalLength || v.sha256 !== expected.originalSha256)) throw new Error("original reference changed");
   const sum = new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array(v.data)));
   if (Array.from(sum, byte => byte.toString(16).padStart(2, "0")).join("") !== v.sha256) throw new Error("invalid original digest");
-  return new TextDecoder("utf-8", {fatal: true}).decode(v.data);
+  return new TextDecoder("utf-8", {fatal: true, ignoreBOM: true}).decode(v.data);
 }

@@ -8,9 +8,12 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
+	pb "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v2"
 	session "github.com/rootkernel/gul/internal/controller/model"
 	"github.com/rootkernel/gul/internal/provider"
 	"github.com/rootkernel/gul/internal/provider/observation"
+	"google.golang.org/protobuf/proto"
 )
 
 type failedHistory struct {
@@ -201,6 +204,199 @@ type partiallyCachedRepo struct{ *testRepo }
 
 func (r *partiallyCachedRepo) Conversation(context.Context, string, string, string, string, int) (Page, error) {
 	return Page{Items: []provider.Item{{Cursor: "1", Text: "cached earlier answer"}}}, nil
+}
+
+type closedTimelineFailure struct {
+	closedPagedProvider
+	err error
+}
+
+func (p *closedTimelineFailure) Timeline(context.Context, provider.Bound, string) (provider.Timeline, error) {
+	return provider.Timeline{}, p.err
+}
+
+func TestClosedConversationRetainsAuthorizedPageOnlyDuringTimelineOutage(t *testing.T) {
+	r := &partiallyCachedRepo{repo("closed")}
+	state := r.states["closed"]
+	state.Snapshot.Closed = true
+	state.HistoryStatus = "degraded"
+	r.states["closed"] = state
+	p := &closedTimelineFailure{err: provider.ErrUnavailable}
+	e := New(r, p, testAuthority{}, nil)
+	page, err := e.Conversation(t.Context(), "owner", "closed", "", "", 3)
+	if err != nil || !page.RetainedWhileUnavailable || len(page.Items) != 1 || page.Items[0].Cursor != "1" {
+		t.Fatal("authorized cache was hidden during the outage", page, err)
+	}
+	for _, run := range []string{"closed", "foreign"} {
+		for _, scopedSubject := range []bool{false, true} {
+			d := &pb.DolgoraeErrorDetail{
+				DetailVersion: 2, DolgoraeErrorCode: "TRANSPORT_FAILURE",
+				OperationKind:          pb.OperationKind_OPERATION_KIND_LIST_RUN_TIMELINE_ITEMS,
+				Effect:                 pb.EffectState_EFFECT_STATE_NONE,
+				Classification:         pb.FailureClassification_FAILURE_CLASSIFICATION_REJECTED,
+				RetryClassification:    pb.RetryClassification_RETRY_CLASSIFICATION_FORBIDDEN,
+				RecoveryClassification: pb.RecoveryClassification_RECOVERY_CLASSIFICATION_SNAPSHOT_REQUIRED,
+				Action:                 pb.RequiredClientAction_REQUIRED_CLIENT_ACTION_REFRESH_SNAPSHOT,
+			}
+			if scopedSubject {
+				d.Subjects = &pb.SubjectIdentities{RunId: proto.String(run)}
+			} else {
+				d.RunId = proto.String(run)
+			}
+			detail, err := connect.NewErrorDetail(d)
+			if err != nil {
+				t.Fatal(err)
+			}
+			rpc := connect.NewError(connect.CodeUnavailable, errors.New("timeline unavailable"))
+			rpc.AddDetail(detail)
+			p.err = rpc
+			page, err := e.Conversation(t.Context(), "owner", "closed", "", "", 3)
+			if run == "closed" && (err != nil || !page.RetainedWhileUnavailable || len(page.Items) != 1) {
+				t.Fatal("authorized cache was hidden for a scoped outage", page, err)
+			}
+			if run == "foreign" && (err == nil || page.RetainedWhileUnavailable || len(page.Items) != 0) {
+				t.Fatal("foreign Run admitted the fallback", page, err)
+			}
+		}
+	}
+	p.err = provider.ErrInvalid
+	page, err = e.Conversation(t.Context(), "owner", "closed", "", "", 3)
+	if !errors.Is(err, provider.ErrInvalid) || len(page.Items) != 0 {
+		t.Fatal("invalid provider evidence admitted the fallback", page, err)
+	}
+}
+
+type closedSnapshotFailureProvider struct {
+	closedPagedProvider
+	snapErr error
+	open    bool
+}
+
+func (p *closedSnapshotFailureProvider) Snapshot(ctx context.Context, b provider.Bound) (provider.Snapshot, error) {
+	if p.snapErr != nil {
+		return provider.Snapshot{}, p.snapErr
+	}
+	s, err := p.closedPagedProvider.Snapshot(ctx, b)
+	if p.open {
+		s.Closed = false
+	}
+	return s, err
+}
+
+func TestClosedConversationRetainsLocalPageOnClosedSourceUnavailability(t *testing.T) {
+	setup := func() *partiallyCachedRepo {
+		r := &partiallyCachedRepo{repo("closed")}
+		state := r.states["closed"]
+		state.Snapshot.Closed = true
+		state.HistoryStatus = "degraded"
+		r.states["closed"] = state
+		return r
+	}
+	t.Run("ready error retains local page", func(t *testing.T) {
+		e := New(setup(), &closedPagedProvider{}, testAuthority{}, func(context.Context) error {
+			return errors.New("gateway offline")
+		})
+		page, err := e.Conversation(t.Context(), "owner", "closed", "", "", 3)
+		if err != nil || !page.RetainedWhileUnavailable || len(page.Items) != 1 {
+			t.Fatalf("ready error hid retained closed page: %+v err=%v", page, err)
+		}
+	})
+	t.Run("nil port retains local page", func(t *testing.T) {
+		e := New(setup(), nil, nil, nil)
+		page, err := e.Conversation(t.Context(), "owner", "closed", "", "", 3)
+		if err != nil || !page.RetainedWhileUnavailable || len(page.Items) != 1 {
+			t.Fatalf("nil port hid retained closed page: %+v err=%v", page, err)
+		}
+	})
+	t.Run("snapshot transport error retains local page", func(t *testing.T) {
+		p := &closedSnapshotFailureProvider{snapErr: connect.NewError(connect.CodeUnavailable, errors.New("transport down"))}
+		e := New(setup(), p, testAuthority{}, nil)
+		page, err := e.Conversation(t.Context(), "owner", "closed", "", "", 3)
+		if err != nil || !page.RetainedWhileUnavailable || len(page.Items) != 1 {
+			t.Fatalf("snapshot outage hid retained closed page: %+v err=%v", page, err)
+		}
+	})
+	t.Run("snapshot non-closed refuses fallback", func(t *testing.T) {
+		p := &closedSnapshotFailureProvider{open: true}
+		e := New(setup(), p, testAuthority{}, nil)
+		page, err := e.Conversation(t.Context(), "owner", "closed", "", "", 3)
+		if !errors.Is(err, provider.ErrInvalid) || page.RetainedWhileUnavailable {
+			t.Fatalf("contradictory open snapshot admitted fallback: %+v err=%v", page, err)
+		}
+	})
+}
+
+type badClosedTimelineProvider struct {
+	closedPagedProvider
+	mode string
+	step int
+}
+
+func (p *badClosedTimelineProvider) Timeline(_ context.Context, _ provider.Bound, after string) (provider.Timeline, error) {
+	p.step++
+	if p.mode == "non-increasing" {
+		if after == "0" {
+			return provider.Timeline{Head: "10", Next: "p2", Items: []provider.Item{{Cursor: "5", Kind: "user", Text: "a"}}}, nil
+		}
+		return provider.Timeline{Head: "10", Items: []provider.Item{{Cursor: "5", Kind: "assistant", Text: "dup"}}}, nil
+	}
+	return provider.Timeline{
+		Head:  "1000",
+		Next:  fmt.Sprintf("tok-%d", p.step),
+		Items: []provider.Item{{Cursor: fmt.Sprintf("%d", p.step), Kind: "assistant", Text: "x"}},
+	}, nil
+}
+
+func TestWalkClosedTimelineEnforcesMonotonicCursorsAndPageCap(t *testing.T) {
+	for _, mode := range []string{"non-increasing", "page-cap"} {
+		t.Run(mode, func(t *testing.T) {
+			p := &badClosedTimelineProvider{mode: mode}
+			err := walkClosedTimeline(t.Context(), p, provider.Bound{Binding: session.Binding{RunID: "closed"}}, func(provider.Timeline) bool { return true })
+			if !errors.Is(err, provider.ErrInvalid) {
+				t.Fatalf("%s: expected ErrInvalid, got %v", mode, err)
+			}
+			if mode == "page-cap" && p.step != maxClosedTimelinePages {
+				t.Fatalf("page cap did not stop at %d, got %d", maxClosedTimelinePages, p.step)
+			}
+		})
+	}
+}
+
+func TestClosedConversationFilterKindAndAroundWindow(t *testing.T) {
+	r := repo("closed")
+	state := r.states["closed"]
+	state.Snapshot.Closed = true
+	state.HistoryStatus = "ready"
+	r.states["closed"] = state
+	e := New(r, &closedPagedProvider{}, testAuthority{}, nil)
+	users, err := e.closedConversation(t.Context(), "owner", "closed", ConversationQuery{Kind: "user", Limit: 3})
+	if err != nil || len(users.Items) != 3 || users.Items[0].Cursor != "1200" || users.Items[0].PromptOrdinal != 400 ||
+		users.Items[1].Cursor != "1197" || users.Items[1].PromptOrdinal != 399 || users.Items[2].Cursor != "1194" || users.Items[2].PromptOrdinal != 398 {
+		t.Fatalf("closed user filter mismatch: %+v err=%v", users, err)
+	}
+	around, err := e.closedConversation(t.Context(), "owner", "closed", ConversationQuery{Around: "600", Limit: 5})
+	if err != nil || len(around.Items) != 5 || around.Items[0].Cursor != "602" || around.Items[2].Cursor != "600" ||
+		around.Items[2].PromptOrdinal != 200 || around.Items[4].Cursor != "598" || around.Before != "598" || around.After != "602" {
+		t.Fatalf("closed around window mismatch: %+v err=%v", around, err)
+	}
+}
+
+func TestOnPushSignalCallbackWakesImmediately(t *testing.T) {
+	r := repo("one")
+	p := &testProvider{}
+	e := New(r, p, testAuthority{}, nil)
+	wakes := 0
+	e.SetOnPushSignal(func() { wakes++ })
+	a := &actor{binding: session.Binding{SubjectID: "owner", ID: "one"}}
+	if err := e.commitHistoryPage(t.Context(), a, provider.Timeline{
+		Head:      "2",
+		Terminals: []provider.TurnTerminal{{TurnID: "turn-1", Status: "completed", Cursor: "2"}},
+	}, "2", "ready"); err != nil {
+		t.Fatal(err)
+	}
+	if wakes != 1 {
+		t.Fatalf("expected immediate push wake on history signal commit, got %d", wakes)
+	}
 }
 
 func TestClosurePreservesExplicitRecoveryOfPartiallyCachedFinalResponse(t *testing.T) {

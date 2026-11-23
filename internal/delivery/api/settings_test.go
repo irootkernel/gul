@@ -191,15 +191,31 @@ func TestSettingsRealRoutesNativeAuthorityRemoteRedactionAndCAS(t *testing.T) {
 	if r.Code != 409 || picker.calls != 1 {
 		t.Fatal("stale config reached native picker", r.Code, picker.calls)
 	}
-	r = call(gulv2connect.SettingsServiceUpdateProcedure, `{"expectedRevision":"2","enterToSend":true}`, "https://gul.example.ts.net", "", token, csrf)
+	r = call(gulv2connect.SettingsServiceUpdateProcedure, `{"expectedRevision":"2","enterToSend":true,"theme":"dark"}`, "https://gul.example.ts.net", "", token, csrf)
 	if r.Code != 200 {
-		t.Fatal("remote default update failed", r.Code)
+		t.Fatal("remote default update failed", r.Code, r.Body.String())
 	}
 	saved, err := store.Get()
-	if err != nil || saved.Revision != 3 || !saved.Defaults.EnterToSend || saved.DolgoraeExecutable != binary {
-		t.Fatal("wrong saved settings", err)
+	if err != nil || saved.Revision != 3 || !saved.Defaults.EnterToSend || saved.Defaults.Theme != "dark" || saved.DolgoraeExecutable != binary {
+		t.Fatal("wrong saved settings", saved, err)
 	}
-	r = call(gulv2connect.WorkspaceServiceRegisterFromNativePickerProcedure, `{"expectedRevision":"3"}`, "", secret, token, csrf)
+	if !bytes.Contains(r.Body.Bytes(), []byte(`"theme":"dark"`)) {
+		t.Fatalf("settings response missing theme: %s", r.Body.String())
+	}
+	// Invalid theme value must be rejected without mutating saved revision.
+	if bad := call(gulv2connect.SettingsServiceUpdateProcedure, `{"expectedRevision":"3","theme":"neon"}`, "https://gul.example.ts.net", "", token, csrf); bad.Code != 400 {
+		t.Fatalf("invalid theme admitted: status=%d body=%s", bad.Code, bad.Body.String())
+	}
+	// Independent theme/enterToSend save works remotely with offline provider and unset profile/model/effort.
+	r = call(gulv2connect.SettingsServiceUpdateProcedure, `{"expectedRevision":"3","theme":"light"}`, "https://gul.example.ts.net", "", token, csrf)
+	if r.Code != 200 {
+		t.Fatalf("independent theme update failed: %d %s", r.Code, r.Body.String())
+	}
+	saved, err = store.Get()
+	if err != nil || saved.Revision != 4 || saved.Defaults.Theme != "light" || !saved.Defaults.EnterToSend {
+		t.Fatalf("independent theme save corrupted defaults: %+v err=%v", saved.Defaults, err)
+	}
+	r = call(gulv2connect.WorkspaceServiceRegisterFromNativePickerProcedure, `{"expectedRevision":"4"}`, "", secret, token, csrf)
 	if r.Code != 200 || directory.calls != 1 {
 		t.Fatal("authorized directory selection failed", r.Code, directory.calls)
 	}

@@ -102,6 +102,9 @@ func (s *Service) SendTest(ctx context.Context, subject, digest, id, session str
 // Close is called only after Run joins, or when startup fails before Run.
 func (s *Service) Close() { s.sender.Close() }
 
+// SetSubject configures the trusted RFC 8292 VAPID sub claim used for delivery.
+func (s *Service) SetSubject(subject string) { s.sender.SetSubject(subject) }
+
 func (s *Service) Notify() {
 	select {
 	case s.wake <- struct{}{}:

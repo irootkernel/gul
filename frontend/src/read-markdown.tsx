@@ -1,22 +1,9 @@
 import {Fragment, type ReactNode} from "react";
-import {marked, type Token} from "marked";
-import {createLowlight} from "lowlight";
-import javascript from "highlight.js/lib/languages/javascript";
-import json from "highlight.js/lib/languages/json";
-import bash from "highlight.js/lib/languages/bash";
-import type {Element, Root, Text} from "hast";
+import {marked, type Token, type Tokens} from "marked";
+import {highlightCode} from "./code-highlight";
 
-const lowlight = createLowlight({javascript, js: javascript, json, bash, sh: bash});
-function tree(node: Root | Element | Text, index = 0): ReactNode {
-  if (node.type === "text") return node.value;
-  if (node.type === "root") return node.children.map((child, i) => tree(child as Element | Text, i));
-  const classes = node.properties.className;
-  const className = Array.isArray(classes) ? classes.filter(value => typeof value === "string" && /^hljs-[a-z-]+$/.test(value)).join(" ") : undefined;
-  return <span key={index} className={className}>{node.children.map((child, i) => tree(child as Element | Text, i))}</span>;
-}
 export function CodeBlock({text, language}: {text: string; language: string}) {
-  const known = language.split(/\s/)[0] ?? "";
-  return <pre><code>{lowlight.registered(known) ? tree(lowlight.highlight(known, text)) : text}</code></pre>;
+  return <pre><code>{highlightCode(text, language)}</code></pre>;
 }
 function safeLink(href: string) {try {const url = new URL(href, "https://gul.invalid"); return ["https:", "http:"].includes(url.protocol) ? href : undefined;} catch {return undefined;}}
 function tokens(values: Token[], depth = 0): ReactNode {
@@ -35,10 +22,18 @@ function tokens(values: Token[], depth = 0): ReactNode {
       case "link": {const link = token as Token & {href: string}; const href = safeLink(link.href); node = href ? <a href={href} rel="noopener noreferrer">{children}</a> : children; break;}
       case "blockquote": node = <blockquote>{children}</blockquote>; break;
       case "list": {const list = token as Token & {ordered: boolean; items: {tokens: Token[]}[]}; const items = list.items.map((item, i) => <li key={i}>{tokens(item.tokens, depth + 1)}</li>); node = list.ordered ? <ol>{items}</ol> : <ul>{items}</ul>; break;}
+      case "table": {
+        const table = token as Tokens.Table;
+        node = <div className="read-table-wrap"><table className="read-table">
+          <thead><tr>{table.header.map((cell, col) => <th key={col} scope="col">{tokens(cell.tokens, depth + 1)}</th>)}</tr></thead>
+          <tbody>{table.rows.map((row, rowIdx) => <tr key={rowIdx}>{row.map((cell, col) => <td key={col}>{tokens(cell.tokens, depth + 1)}</td>)}</tr>)}</tbody>
+        </table></div>;
+        break;
+      }
       case "br": node = <br />; break;
       case "hr": node = <hr />; break;
       case "space": node = null; break;
-      // HTML and images are plain text in this initial read slice.
+      // HTML and images are plain text in conversation Markdown.
       case "html": case "image": node = token.raw; break;
       default: node = children;
     }

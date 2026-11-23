@@ -55,7 +55,7 @@ func settingsError(err error) error {
 	return connect.NewError(connect.CodeUnavailable, errors.New("settings unavailable"))
 }
 func defaultMessage(d config.Defaults) *pb.SettingsDefaults {
-	return &pb.SettingsDefaults{Profile: d.Profile, Model: d.Model, Effort: d.Effort, Role: d.Role, Policy: d.Policy, EnterToSend: d.EnterToSend}
+	return &pb.SettingsDefaults{Profile: d.Profile, Model: d.Model, Effort: d.Effort, Role: d.Role, Policy: d.Policy, EnterToSend: d.EnterToSend, Theme: d.Theme}
 }
 func hostMessage(r config.Record) *pb.HostSettings {
 	return &pb.HostSettings{Port: uint32(r.Port), TailnetHost: r.TailnetHost, DolgoraeExecutable: r.DolgoraeExecutable, WorkspaceRoots: slices.Clone(r.WorkspaceRoots), Policies: slices.Clone(r.Policies)}
@@ -194,6 +194,12 @@ func (h *SettingsHandler) Update(ctx context.Context, r *connect.Request[pb.Sett
 		}
 		if m.EnterToSend != nil {
 			r.Defaults.EnterToSend = *m.EnterToSend
+		}
+		if m.Theme != nil {
+			if !config.ValidTheme(*m.Theme) {
+				return config.ErrInvalid
+			}
+			r.Defaults.Theme = *m.Theme
 		}
 		if m.TailnetHost != nil {
 			endpoint, err := config.NormalizeTailnetEndpoint(*m.TailnetHost)

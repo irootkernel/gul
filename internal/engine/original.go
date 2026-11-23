@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"strings"
 	"sync"
 	"unicode/utf8"
 
@@ -79,12 +80,25 @@ func verifiedOriginal(a provider.Artifact, data []byte) bool {
 	return hex.EncodeToString(sum[:]) == a.SHA256
 }
 
+func originalPreview(text string) string {
+	const maximumRunes = 180
+	count := 0
+	for offset := range text {
+		if count == maximumRunes {
+			return text[:offset] + "…"
+		}
+		count++
+	}
+	return strings.Clone(text)
+}
+
 func (e *Engine) Original(ctx context.Context, subject, id, cursor string) ([]byte, error) {
 	page, err := e.Repo.Conversation(ctx, subject, id, "", "", 100)
 	if err != nil {
 		return nil, err
 	}
 	var item *provider.Item
+	var inline []byte
 	for {
 		for i := range page.Items {
 			if page.Items[i].Cursor == cursor {
@@ -102,7 +116,7 @@ func (e *Engine) Original(ctx context.Context, subject, id, cursor string) ([]by
 		}
 	}
 	if item == nil {
-		item, err = e.closedEntry(ctx, subject, id, cursor)
+		item, inline, err = e.closedEntry(ctx, subject, id, cursor)
 		if err != nil {
 			return nil, err
 		}
@@ -117,6 +131,26 @@ func (e *Engine) Original(ctx context.Context, subject, id, cursor string) ([]by
 	k := originalKey(subject, id, cursor, a.SHA256)
 	if data, ok := e.originals.get(k); ok {
 		return data, nil
+	}
+	if a.Kind == 0 && a.ID == cursor {
+		if inline == nil {
+			if retained, ok := e.Repo.(interface {
+				InlineConversationOriginal(context.Context, string, string, string) ([]byte, error)
+			}); ok {
+				inline, err = retained.InlineConversationOriginal(ctx, subject, id, cursor)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+		if inline != nil {
+			if !verifiedOriginal(a, inline) {
+				clear(inline)
+				return nil, provider.ErrInvalid
+			}
+			e.originals.put(k, inline)
+			return inline, nil
+		}
 	}
 	binding, err := e.Repo.Binding(ctx, subject, id)
 	if err != nil {

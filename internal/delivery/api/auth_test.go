@@ -277,6 +277,7 @@ func TestContainedFileReadRequestsKeepSmallBodyBudget(t *testing.T) {
 		gulv2connect.FileServiceInspectPathProcedure, gulv2connect.FileServiceListDirectoryProcedure,
 		gulv2connect.FileServiceReadPreviewProcedure, gulv2connect.FileServiceRefreshFilesProcedure,
 		gulv2connect.FileServiceGetGitStatusProcedure, gulv2connect.FileServiceCompareFixedRevisionsProcedure,
+		gulv2connect.FileServiceListChangedFilesProcedure,
 		gulv2connect.FileServiceWatchFileChangesProcedure, gulv2connect.FileServiceDiscardAttachmentProcedure,
 	} {
 		t.Run(procedure, func(t *testing.T) {

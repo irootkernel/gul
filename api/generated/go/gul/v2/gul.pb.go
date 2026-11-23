@@ -3209,6 +3209,7 @@ type SettingsDefaults struct {
 	Role          string                 `protobuf:"bytes,4,opt,name=role,proto3" json:"role,omitempty"`
 	Policy        string                 `protobuf:"bytes,5,opt,name=policy,proto3" json:"policy,omitempty"`
 	EnterToSend   bool                   `protobuf:"varint,6,opt,name=enter_to_send,json=enterToSend,proto3" json:"enter_to_send,omitempty"`
+	Theme         string                 `protobuf:"bytes,7,opt,name=theme,proto3" json:"theme,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3283,6 +3284,13 @@ func (x *SettingsDefaults) GetEnterToSend() bool {
 		return x.EnterToSend
 	}
 	return false
+}
+
+func (x *SettingsDefaults) GetTheme() string {
+	if x != nil {
+		return x.Theme
+	}
+	return ""
 }
 
 type HostSettings struct {
@@ -3521,6 +3529,7 @@ type SettingsServiceUpdateRequest struct {
 	EnterToSend      *bool                  `protobuf:"varint,7,opt,name=enter_to_send,json=enterToSend,proto3,oneof" json:"enter_to_send,omitempty"`
 	TailnetHost      *string                `protobuf:"bytes,8,opt,name=tailnet_host,json=tailnetHost,proto3,oneof" json:"tailnet_host,omitempty"`
 	Port             *uint32                `protobuf:"varint,9,opt,name=port,proto3,oneof" json:"port,omitempty"`
+	Theme            *string                `protobuf:"bytes,10,opt,name=theme,proto3,oneof" json:"theme,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -3616,6 +3625,13 @@ func (x *SettingsServiceUpdateRequest) GetPort() uint32 {
 		return *x.Port
 	}
 	return 0
+}
+
+func (x *SettingsServiceUpdateRequest) GetTheme() string {
+	if x != nil && x.Theme != nil {
+		return *x.Theme
+	}
+	return ""
 }
 
 type SettingsHealth struct {
@@ -8564,8 +8580,11 @@ type ConversationItem struct {
 	OriginalLength uint64                 `protobuf:"varint,6,opt,name=original_length,json=originalLength,proto3" json:"original_length,omitempty"`
 	OriginalSha256 string                 `protobuf:"bytes,7,opt,name=original_sha256,json=originalSha256,proto3" json:"original_sha256,omitempty"`
 	OccurredAt     *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=occurred_at,json=occurredAt,proto3" json:"occurred_at,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// One-based position among accepted Primary user prompts. Zero if the
+	// item is not a prompt or the preceding timeline is still being recovered.
+	PromptOrdinal uint64 `protobuf:"varint,9,opt,name=prompt_ordinal,json=promptOrdinal,proto3" json:"prompt_ordinal,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ConversationItem) Reset() {
@@ -8654,12 +8673,21 @@ func (x *ConversationItem) GetOccurredAt() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *ConversationItem) GetPromptOrdinal() uint64 {
+	if x != nil {
+		return x.PromptOrdinal
+	}
+	return 0
+}
+
 type ListConversationRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
 	Before        string                 `protobuf:"bytes,2,opt,name=before,proto3" json:"before,omitempty"`
 	After         string                 `protobuf:"bytes,3,opt,name=after,proto3" json:"after,omitempty"`
 	Limit         uint32                 `protobuf:"varint,4,opt,name=limit,proto3" json:"limit,omitempty"`
+	FilterKind    ConversationKind       `protobuf:"varint,5,opt,name=filter_kind,json=filterKind,proto3,enum=gul.v2.ConversationKind" json:"filter_kind,omitempty"`
+	Around        string                 `protobuf:"bytes,6,opt,name=around,proto3" json:"around,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -8722,13 +8750,28 @@ func (x *ListConversationRequest) GetLimit() uint32 {
 	return 0
 }
 
+func (x *ListConversationRequest) GetFilterKind() ConversationKind {
+	if x != nil {
+		return x.FilterKind
+	}
+	return ConversationKind_CONVERSATION_KIND_UNSPECIFIED
+}
+
+func (x *ListConversationRequest) GetAround() string {
+	if x != nil {
+		return x.Around
+	}
+	return ""
+}
+
 type ListConversationResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Items         []*ConversationItem    `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
-	Before        string                 `protobuf:"bytes,2,opt,name=before,proto3" json:"before,omitempty"`
-	After         string                 `protobuf:"bytes,3,opt,name=after,proto3" json:"after,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                    protoimpl.MessageState `protogen:"open.v1"`
+	Items                    []*ConversationItem    `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
+	Before                   string                 `protobuf:"bytes,2,opt,name=before,proto3" json:"before,omitempty"`
+	After                    string                 `protobuf:"bytes,3,opt,name=after,proto3" json:"after,omitempty"`
+	RetainedWhileUnavailable bool                   `protobuf:"varint,4,opt,name=retained_while_unavailable,json=retainedWhileUnavailable,proto3" json:"retained_while_unavailable,omitempty"`
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
 }
 
 func (x *ListConversationResponse) Reset() {
@@ -8780,6 +8823,13 @@ func (x *ListConversationResponse) GetAfter() string {
 		return x.After
 	}
 	return ""
+}
+
+func (x *ListConversationResponse) GetRetainedWhileUnavailable() bool {
+	if x != nil {
+		return x.RetainedWhileUnavailable
+	}
+	return false
 }
 
 type ReadOriginalRequest struct {
@@ -10840,6 +10890,210 @@ func (x *CompareFixedRevisionsResponse) GetPreviousRelativePath() string {
 	return ""
 }
 
+type ListChangedFilesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	WorkspaceId   string                 `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListChangedFilesRequest) Reset() {
+	*x = ListChangedFilesRequest{}
+	mi := &file_gul_v2_gul_proto_msgTypes[140]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListChangedFilesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListChangedFilesRequest) ProtoMessage() {}
+
+func (x *ListChangedFilesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_gul_v2_gul_proto_msgTypes[140]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListChangedFilesRequest.ProtoReflect.Descriptor instead.
+func (*ListChangedFilesRequest) Descriptor() ([]byte, []int) {
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{140}
+}
+
+func (x *ListChangedFilesRequest) GetWorkspaceId() string {
+	if x != nil {
+		return x.WorkspaceId
+	}
+	return ""
+}
+
+type ChangedFileEntry struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	RelativePath    string                 `protobuf:"bytes,1,opt,name=relative_path,json=relativePath,proto3" json:"relative_path,omitempty"`
+	PreviousPath    string                 `protobuf:"bytes,2,opt,name=previous_path,json=previousPath,proto3" json:"previous_path,omitempty"`
+	Kind            FileChangeKind         `protobuf:"varint,3,opt,name=kind,proto3,enum=gul.v2.FileChangeKind" json:"kind,omitempty"`
+	Staged          bool                   `protobuf:"varint,4,opt,name=staged,proto3" json:"staged,omitempty"`
+	Unstaged        bool                   `protobuf:"varint,5,opt,name=unstaged,proto3" json:"unstaged,omitempty"`
+	Additions       uint32                 `protobuf:"varint,6,opt,name=additions,proto3" json:"additions,omitempty"`
+	Deletions       uint32                 `protobuf:"varint,7,opt,name=deletions,proto3" json:"deletions,omitempty"`
+	Binary          bool                   `protobuf:"varint,8,opt,name=binary,proto3" json:"binary,omitempty"`
+	CountsAvailable bool                   `protobuf:"varint,9,opt,name=counts_available,json=countsAvailable,proto3" json:"counts_available,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *ChangedFileEntry) Reset() {
+	*x = ChangedFileEntry{}
+	mi := &file_gul_v2_gul_proto_msgTypes[141]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ChangedFileEntry) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ChangedFileEntry) ProtoMessage() {}
+
+func (x *ChangedFileEntry) ProtoReflect() protoreflect.Message {
+	mi := &file_gul_v2_gul_proto_msgTypes[141]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ChangedFileEntry.ProtoReflect.Descriptor instead.
+func (*ChangedFileEntry) Descriptor() ([]byte, []int) {
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{141}
+}
+
+func (x *ChangedFileEntry) GetRelativePath() string {
+	if x != nil {
+		return x.RelativePath
+	}
+	return ""
+}
+
+func (x *ChangedFileEntry) GetPreviousPath() string {
+	if x != nil {
+		return x.PreviousPath
+	}
+	return ""
+}
+
+func (x *ChangedFileEntry) GetKind() FileChangeKind {
+	if x != nil {
+		return x.Kind
+	}
+	return FileChangeKind_FILE_CHANGE_KIND_UNSPECIFIED
+}
+
+func (x *ChangedFileEntry) GetStaged() bool {
+	if x != nil {
+		return x.Staged
+	}
+	return false
+}
+
+func (x *ChangedFileEntry) GetUnstaged() bool {
+	if x != nil {
+		return x.Unstaged
+	}
+	return false
+}
+
+func (x *ChangedFileEntry) GetAdditions() uint32 {
+	if x != nil {
+		return x.Additions
+	}
+	return 0
+}
+
+func (x *ChangedFileEntry) GetDeletions() uint32 {
+	if x != nil {
+		return x.Deletions
+	}
+	return 0
+}
+
+func (x *ChangedFileEntry) GetBinary() bool {
+	if x != nil {
+		return x.Binary
+	}
+	return false
+}
+
+func (x *ChangedFileEntry) GetCountsAvailable() bool {
+	if x != nil {
+		return x.CountsAvailable
+	}
+	return false
+}
+
+type ListChangedFilesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	GitState      FileGitState           `protobuf:"varint,1,opt,name=git_state,json=gitState,proto3,enum=gul.v2.FileGitState" json:"git_state,omitempty"`
+	Entries       []*ChangedFileEntry    `protobuf:"bytes,2,rep,name=entries,proto3" json:"entries,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListChangedFilesResponse) Reset() {
+	*x = ListChangedFilesResponse{}
+	mi := &file_gul_v2_gul_proto_msgTypes[142]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListChangedFilesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListChangedFilesResponse) ProtoMessage() {}
+
+func (x *ListChangedFilesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_gul_v2_gul_proto_msgTypes[142]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListChangedFilesResponse.ProtoReflect.Descriptor instead.
+func (*ListChangedFilesResponse) Descriptor() ([]byte, []int) {
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{142}
+}
+
+func (x *ListChangedFilesResponse) GetGitState() FileGitState {
+	if x != nil {
+		return x.GitState
+	}
+	return FileGitState_FILE_GIT_STATE_UNSPECIFIED
+}
+
+func (x *ListChangedFilesResponse) GetEntries() []*ChangedFileEntry {
+	if x != nil {
+		return x.Entries
+	}
+	return nil
+}
+
 type WatchFileChangesRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	WorkspaceId   string                 `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
@@ -10849,7 +11103,7 @@ type WatchFileChangesRequest struct {
 
 func (x *WatchFileChangesRequest) Reset() {
 	*x = WatchFileChangesRequest{}
-	mi := &file_gul_v2_gul_proto_msgTypes[140]
+	mi := &file_gul_v2_gul_proto_msgTypes[143]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10861,7 +11115,7 @@ func (x *WatchFileChangesRequest) String() string {
 func (*WatchFileChangesRequest) ProtoMessage() {}
 
 func (x *WatchFileChangesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gul_v2_gul_proto_msgTypes[140]
+	mi := &file_gul_v2_gul_proto_msgTypes[143]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10874,7 +11128,7 @@ func (x *WatchFileChangesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchFileChangesRequest.ProtoReflect.Descriptor instead.
 func (*WatchFileChangesRequest) Descriptor() ([]byte, []int) {
-	return file_gul_v2_gul_proto_rawDescGZIP(), []int{140}
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{143}
 }
 
 func (x *WatchFileChangesRequest) GetWorkspaceId() string {
@@ -10894,7 +11148,7 @@ type FileChange struct {
 
 func (x *FileChange) Reset() {
 	*x = FileChange{}
-	mi := &file_gul_v2_gul_proto_msgTypes[141]
+	mi := &file_gul_v2_gul_proto_msgTypes[144]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10906,7 +11160,7 @@ func (x *FileChange) String() string {
 func (*FileChange) ProtoMessage() {}
 
 func (x *FileChange) ProtoReflect() protoreflect.Message {
-	mi := &file_gul_v2_gul_proto_msgTypes[141]
+	mi := &file_gul_v2_gul_proto_msgTypes[144]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10919,7 +11173,7 @@ func (x *FileChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileChange.ProtoReflect.Descriptor instead.
 func (*FileChange) Descriptor() ([]byte, []int) {
-	return file_gul_v2_gul_proto_rawDescGZIP(), []int{141}
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{144}
 }
 
 func (x *FileChange) GetRevision() uint64 {
@@ -10944,7 +11198,7 @@ type GetSummaryRequest struct {
 
 func (x *GetSummaryRequest) Reset() {
 	*x = GetSummaryRequest{}
-	mi := &file_gul_v2_gul_proto_msgTypes[142]
+	mi := &file_gul_v2_gul_proto_msgTypes[145]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10956,7 +11210,7 @@ func (x *GetSummaryRequest) String() string {
 func (*GetSummaryRequest) ProtoMessage() {}
 
 func (x *GetSummaryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gul_v2_gul_proto_msgTypes[142]
+	mi := &file_gul_v2_gul_proto_msgTypes[145]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10969,7 +11223,7 @@ func (x *GetSummaryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSummaryRequest.ProtoReflect.Descriptor instead.
 func (*GetSummaryRequest) Descriptor() ([]byte, []int) {
-	return file_gul_v2_gul_proto_rawDescGZIP(), []int{142}
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{145}
 }
 
 type GetSummaryResponse struct {
@@ -11003,7 +11257,7 @@ type GetSummaryResponse struct {
 
 func (x *GetSummaryResponse) Reset() {
 	*x = GetSummaryResponse{}
-	mi := &file_gul_v2_gul_proto_msgTypes[143]
+	mi := &file_gul_v2_gul_proto_msgTypes[146]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11015,7 +11269,7 @@ func (x *GetSummaryResponse) String() string {
 func (*GetSummaryResponse) ProtoMessage() {}
 
 func (x *GetSummaryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_gul_v2_gul_proto_msgTypes[143]
+	mi := &file_gul_v2_gul_proto_msgTypes[146]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11028,7 +11282,7 @@ func (x *GetSummaryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSummaryResponse.ProtoReflect.Descriptor instead.
 func (*GetSummaryResponse) Descriptor() ([]byte, []int) {
-	return file_gul_v2_gul_proto_rawDescGZIP(), []int{143}
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{146}
 }
 
 func (x *GetSummaryResponse) GetProviderReady() bool {
@@ -11187,7 +11441,7 @@ type ProviderCapabilities struct {
 
 func (x *ProviderCapabilities) Reset() {
 	*x = ProviderCapabilities{}
-	mi := &file_gul_v2_gul_proto_msgTypes[144]
+	mi := &file_gul_v2_gul_proto_msgTypes[147]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11199,7 +11453,7 @@ func (x *ProviderCapabilities) String() string {
 func (*ProviderCapabilities) ProtoMessage() {}
 
 func (x *ProviderCapabilities) ProtoReflect() protoreflect.Message {
-	mi := &file_gul_v2_gul_proto_msgTypes[144]
+	mi := &file_gul_v2_gul_proto_msgTypes[147]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11212,7 +11466,7 @@ func (x *ProviderCapabilities) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProviderCapabilities.ProtoReflect.Descriptor instead.
 func (*ProviderCapabilities) Descriptor() ([]byte, []int) {
-	return file_gul_v2_gul_proto_rawDescGZIP(), []int{144}
+	return file_gul_v2_gul_proto_rawDescGZIP(), []int{147}
 }
 
 func (x *ProviderCapabilities) GetPersistentRuns() bool {
@@ -11412,14 +11666,15 @@ const file_gul_v2_gul_proto_rawDesc = "" +
 	"\x17AdoptControllerResponse\"\x1b\n" +
 	"\x19SettingsServiceGetRequest\"\x12\n" +
 	"\x10GetHealthRequest\"\x16\n" +
-	"\x14RetryProviderRequest\"\xaa\x01\n" +
+	"\x14RetryProviderRequest\"\xc0\x01\n" +
 	"\x10SettingsDefaults\x12\x18\n" +
 	"\aprofile\x18\x01 \x01(\tR\aprofile\x12\x14\n" +
 	"\x05model\x18\x02 \x01(\tR\x05model\x12\x16\n" +
 	"\x06effort\x18\x03 \x01(\tR\x06effort\x12\x12\n" +
 	"\x04role\x18\x04 \x01(\tR\x04role\x12\x16\n" +
 	"\x06policy\x18\x05 \x01(\tR\x06policy\x12\"\n" +
-	"\renter_to_send\x18\x06 \x01(\bR\venterToSend\"\xbb\x01\n" +
+	"\renter_to_send\x18\x06 \x01(\bR\venterToSend\x12\x14\n" +
+	"\x05theme\x18\a \x01(\tR\x05theme\"\xbb\x01\n" +
 	"\fHostSettings\x12\x12\n" +
 	"\x04port\x18\x01 \x01(\rR\x04port\x12!\n" +
 	"\ftailnet_host\x18\x02 \x01(\tR\vtailnetHost\x12/\n" +
@@ -11442,7 +11697,7 @@ const file_gul_v2_gul_proto_rawDesc = "" +
 	"\x16provisioning_available\x18\v \x01(\bR\x15provisioningAvailable\x12%\n" +
 	"\x0econnection_url\x18\f \x01(\tR\rconnectionUrl\x12?\n" +
 	"\x1cnative_file_picker_available\x18\r \x01(\bR\x19nativeFilePickerAvailable\x12B\n" +
-	"\x1dcontroller_adoption_available\x18\x0e \x01(\bR\x1bcontrollerAdoptionAvailable\"\xa3\x03\n" +
+	"\x1dcontroller_adoption_available\x18\x0e \x01(\bR\x1bcontrollerAdoptionAvailable\"\xc8\x03\n" +
 	"\x1cSettingsServiceUpdateRequest\x12+\n" +
 	"\x11expected_revision\x18\x01 \x01(\x04R\x10expectedRevision\x12\x1d\n" +
 	"\aprofile\x18\x02 \x01(\tH\x00R\aprofile\x88\x01\x01\x12\x19\n" +
@@ -11452,7 +11707,9 @@ const file_gul_v2_gul_proto_rawDesc = "" +
 	"\x06policy\x18\x06 \x01(\tH\x04R\x06policy\x88\x01\x01\x12'\n" +
 	"\renter_to_send\x18\a \x01(\bH\x05R\venterToSend\x88\x01\x01\x12&\n" +
 	"\ftailnet_host\x18\b \x01(\tH\x06R\vtailnetHost\x88\x01\x01\x12\x17\n" +
-	"\x04port\x18\t \x01(\rH\aR\x04port\x88\x01\x01B\n" +
+	"\x04port\x18\t \x01(\rH\aR\x04port\x88\x01\x01\x12\x19\n" +
+	"\x05theme\x18\n" +
+	" \x01(\tH\bR\x05theme\x88\x01\x01B\n" +
 	"\n" +
 	"\b_profileB\b\n" +
 	"\x06_modelB\t\n" +
@@ -11461,7 +11718,8 @@ const file_gul_v2_gul_proto_rawDesc = "" +
 	"\a_policyB\x10\n" +
 	"\x0e_enter_to_sendB\x0f\n" +
 	"\r_tailnet_hostB\a\n" +
-	"\x05_port\"\xc7\x01\n" +
+	"\x05_portB\b\n" +
+	"\x06_theme\"\xc7\x01\n" +
 	"\x0eSettingsHealth\x12.\n" +
 	"\x04code\x18\x01 \x01(\x0e2\x1a.gul.v2.SettingsHealthCodeR\x04code\x12)\n" +
 	"\x10provider_version\x18\x02 \x01(\tR\x0fproviderVersion\x12%\n" +
@@ -11891,7 +12149,7 @@ const file_gul_v2_gul_proto_rawDesc = "" +
 	"\x0fInteractionCard\x12%\n" +
 	"\x0einteraction_id\x18\x01 \x01(\tR\rinteractionId\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12'\n" +
-	"\x0fprotected_input\x18\x03 \x01(\bR\x0eprotectedInput\"\xb7\x02\n" +
+	"\x0fprotected_input\x18\x03 \x01(\bR\x0eprotectedInput\"\xde\x02\n" +
 	"\x10ConversationItem\x12\x16\n" +
 	"\x06cursor\x18\x01 \x01(\tR\x06cursor\x12\x17\n" +
 	"\aturn_id\x18\x02 \x01(\tR\x06turnId\x12,\n" +
@@ -11901,17 +12159,22 @@ const file_gul_v2_gul_proto_rawDesc = "" +
 	"\x0foriginal_length\x18\x06 \x01(\x04R\x0eoriginalLength\x12'\n" +
 	"\x0foriginal_sha256\x18\a \x01(\tR\x0eoriginalSha256\x12;\n" +
 	"\voccurred_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"occurredAt\"|\n" +
+	"occurredAt\x12%\n" +
+	"\x0eprompt_ordinal\x18\t \x01(\x04R\rpromptOrdinal\"\xcf\x01\n" +
 	"\x17ListConversationRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x16\n" +
 	"\x06before\x18\x02 \x01(\tR\x06before\x12\x14\n" +
 	"\x05after\x18\x03 \x01(\tR\x05after\x12\x14\n" +
-	"\x05limit\x18\x04 \x01(\rR\x05limit\"x\n" +
+	"\x05limit\x18\x04 \x01(\rR\x05limit\x129\n" +
+	"\vfilter_kind\x18\x05 \x01(\x0e2\x18.gul.v2.ConversationKindR\n" +
+	"filterKind\x12\x16\n" +
+	"\x06around\x18\x06 \x01(\tR\x06around\"\xb6\x01\n" +
 	"\x18ListConversationResponse\x12.\n" +
 	"\x05items\x18\x01 \x03(\v2\x18.gul.v2.ConversationItemR\x05items\x12\x16\n" +
 	"\x06before\x18\x02 \x01(\tR\x06before\x12\x14\n" +
-	"\x05after\x18\x03 \x01(\tR\x05after\"L\n" +
+	"\x05after\x18\x03 \x01(\tR\x05after\x12<\n" +
+	"\x1aretained_while_unavailable\x18\x04 \x01(\bR\x18retainedWhileUnavailable\"L\n" +
 	"\x13ReadOriginalRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x16\n" +
@@ -12055,6 +12318,21 @@ const file_gul_v2_gul_proto_rawDesc = "" +
 	"\fhead_missing\x18\x05 \x01(\bR\vheadMissing\x12'\n" +
 	"\x0fworking_missing\x18\x06 \x01(\bR\x0eworkingMissing\x124\n" +
 	"\x16previous_relative_path\x18\a \x01(\tR\x14previousRelativePath\"<\n" +
+	"\x17ListChangedFilesRequest\x12!\n" +
+	"\fworkspace_id\x18\x01 \x01(\tR\vworkspaceId\"\xbb\x02\n" +
+	"\x10ChangedFileEntry\x12#\n" +
+	"\rrelative_path\x18\x01 \x01(\tR\frelativePath\x12#\n" +
+	"\rprevious_path\x18\x02 \x01(\tR\fpreviousPath\x12*\n" +
+	"\x04kind\x18\x03 \x01(\x0e2\x16.gul.v2.FileChangeKindR\x04kind\x12\x16\n" +
+	"\x06staged\x18\x04 \x01(\bR\x06staged\x12\x1a\n" +
+	"\bunstaged\x18\x05 \x01(\bR\bunstaged\x12\x1c\n" +
+	"\tadditions\x18\x06 \x01(\rR\tadditions\x12\x1c\n" +
+	"\tdeletions\x18\a \x01(\rR\tdeletions\x12\x16\n" +
+	"\x06binary\x18\b \x01(\bR\x06binary\x12)\n" +
+	"\x10counts_available\x18\t \x01(\bR\x0fcountsAvailable\"\x81\x01\n" +
+	"\x18ListChangedFilesResponse\x121\n" +
+	"\tgit_state\x18\x01 \x01(\x0e2\x14.gul.v2.FileGitStateR\bgitState\x122\n" +
+	"\aentries\x18\x02 \x03(\v2\x18.gul.v2.ChangedFileEntryR\aentries\"<\n" +
 	"\x17WatchFileChangesRequest\x12!\n" +
 	"\fworkspace_id\x18\x01 \x01(\tR\vworkspaceId\"M\n" +
 	"\n" +
@@ -12337,7 +12615,7 @@ const file_gul_v2_gul_proto_rawDesc = "" +
 	"\n" +
 	"RecoverRun\x12\x19.gul.v2.RecoverRunRequest\x1a\x19.gul.v2.RunActionResponse\x12F\n" +
 	"\fReconcileRun\x12\x1b.gul.v2.ReconcileRunRequest\x1a\x19.gul.v2.RunActionResponse\x12H\n" +
-	"\rReleaseWriter\x12\x1c.gul.v2.ReleaseWriterRequest\x1a\x19.gul.v2.RunActionResponse2\xd2\x05\n" +
+	"\rReleaseWriter\x12\x1c.gul.v2.ReleaseWriterRequest\x1a\x19.gul.v2.RunActionResponse2\xa9\x06\n" +
 	"\vFileService\x12L\n" +
 	"\x0fStageAttachment\x12\x1e.gul.v2.StageAttachmentRequest\x1a\x19.gul.v2.SaveDraftResponse\x12P\n" +
 	"\x11DiscardAttachment\x12 .gul.v2.DiscardAttachmentRequest\x1a\x19.gul.v2.SaveDraftResponse\x12F\n" +
@@ -12347,7 +12625,8 @@ const file_gul_v2_gul_proto_rawDesc = "" +
 	"\fRefreshFiles\x12\x1b.gul.v2.RefreshFilesRequest\x1a\x1c.gul.v2.RefreshFilesResponse\x12I\n" +
 	"\fGetGitStatus\x12\x1b.gul.v2.GetGitStatusRequest\x1a\x1c.gul.v2.GetGitStatusResponse\x12d\n" +
 	"\x15CompareFixedRevisions\x12$.gul.v2.CompareFixedRevisionsRequest\x1a%.gul.v2.CompareFixedRevisionsResponse\x12I\n" +
-	"\x10WatchFileChanges\x12\x1f.gul.v2.WatchFileChangesRequest\x1a\x12.gul.v2.FileChange0\x012\xb1\x04\n" +
+	"\x10WatchFileChanges\x12\x1f.gul.v2.WatchFileChangesRequest\x1a\x12.gul.v2.FileChange0\x01\x12U\n" +
+	"\x10ListChangedFiles\x12\x1f.gul.v2.ListChangedFilesRequest\x1a .gul.v2.ListChangedFilesResponse2\xb1\x04\n" +
 	"\x13ConversationService\x12U\n" +
 	"\x10ListConversation\x12\x1f.gul.v2.ListConversationRequest\x1a .gul.v2.ListConversationResponse\x12I\n" +
 	"\fReadOriginal\x12\x1b.gul.v2.ReadOriginalRequest\x1a\x1c.gul.v2.ReadOriginalResponse\x12F\n" +
@@ -12398,7 +12677,7 @@ func file_gul_v2_gul_proto_rawDescGZIP() []byte {
 }
 
 var file_gul_v2_gul_proto_enumTypes = make([]protoimpl.EnumInfo, 24)
-var file_gul_v2_gul_proto_msgTypes = make([]protoimpl.MessageInfo, 145)
+var file_gul_v2_gul_proto_msgTypes = make([]protoimpl.MessageInfo, 148)
 var file_gul_v2_gul_proto_goTypes = []any{
 	(SettingsHealthCode)(0),                  // 0: gul.v2.SettingsHealthCode
 	(HostFileKind)(0),                        // 1: gul.v2.HostFileKind
@@ -12564,12 +12843,15 @@ var file_gul_v2_gul_proto_goTypes = []any{
 	(*GetGitStatusResponse)(nil),             // 161: gul.v2.GetGitStatusResponse
 	(*CompareFixedRevisionsRequest)(nil),     // 162: gul.v2.CompareFixedRevisionsRequest
 	(*CompareFixedRevisionsResponse)(nil),    // 163: gul.v2.CompareFixedRevisionsResponse
-	(*WatchFileChangesRequest)(nil),          // 164: gul.v2.WatchFileChangesRequest
-	(*FileChange)(nil),                       // 165: gul.v2.FileChange
-	(*GetSummaryRequest)(nil),                // 166: gul.v2.GetSummaryRequest
-	(*GetSummaryResponse)(nil),               // 167: gul.v2.GetSummaryResponse
-	(*ProviderCapabilities)(nil),             // 168: gul.v2.ProviderCapabilities
-	(*timestamppb.Timestamp)(nil),            // 169: google.protobuf.Timestamp
+	(*ListChangedFilesRequest)(nil),          // 164: gul.v2.ListChangedFilesRequest
+	(*ChangedFileEntry)(nil),                 // 165: gul.v2.ChangedFileEntry
+	(*ListChangedFilesResponse)(nil),         // 166: gul.v2.ListChangedFilesResponse
+	(*WatchFileChangesRequest)(nil),          // 167: gul.v2.WatchFileChangesRequest
+	(*FileChange)(nil),                       // 168: gul.v2.FileChange
+	(*GetSummaryRequest)(nil),                // 169: gul.v2.GetSummaryRequest
+	(*GetSummaryResponse)(nil),               // 170: gul.v2.GetSummaryResponse
+	(*ProviderCapabilities)(nil),             // 171: gul.v2.ProviderCapabilities
+	(*timestamppb.Timestamp)(nil),            // 172: google.protobuf.Timestamp
 }
 var file_gul_v2_gul_proto_depIdxs = []int32{
 	27,  // 0: gul.v2.ListResultsResponse.items:type_name -> gul.v2.SpecialistResult
@@ -12592,7 +12874,7 @@ var file_gul_v2_gul_proto_depIdxs = []int32{
 	2,   // 17: gul.v2.OperatorCard.kind:type_name -> gul.v2.InteractionKind
 	3,   // 18: gul.v2.OperatorCard.state:type_name -> gul.v2.InteractionState
 	4,   // 19: gul.v2.OperatorCard.decisions:type_name -> gul.v2.InteractionDecision
-	169, // 20: gul.v2.OperatorCard.expires_at:type_name -> google.protobuf.Timestamp
+	172, // 20: gul.v2.OperatorCard.expires_at:type_name -> google.protobuf.Timestamp
 	144, // 21: gul.v2.OperatorCard.command:type_name -> gul.v2.CommandApprovalCard
 	146, // 22: gul.v2.OperatorCard.file:type_name -> gul.v2.FileApprovalCard
 	149, // 23: gul.v2.OperatorCard.input:type_name -> gul.v2.UserInputCard
@@ -12618,15 +12900,15 @@ var file_gul_v2_gul_proto_depIdxs = []int32{
 	8,   // 43: gul.v2.SessionSummary.mode:type_name -> gul.v2.SessionMode
 	9,   // 44: gul.v2.SessionSummary.state:type_name -> gul.v2.SessionState
 	10,  // 45: gul.v2.SessionSummary.health:type_name -> gul.v2.Health
-	169, // 46: gul.v2.SessionSummary.last_activity:type_name -> google.protobuf.Timestamp
+	172, // 46: gul.v2.SessionSummary.last_activity:type_name -> google.protobuf.Timestamp
 	8,   // 47: gul.v2.CreationAttemptSummary.mode:type_name -> gul.v2.SessionMode
 	13,  // 48: gul.v2.CreationAttemptSummary.status:type_name -> gul.v2.AttemptStatus
 	14,  // 49: gul.v2.CreationAttemptSummary.substate:type_name -> gul.v2.AttemptSubstate
-	169, // 50: gul.v2.CreationAttemptSummary.updated_at:type_name -> google.protobuf.Timestamp
+	172, // 50: gul.v2.CreationAttemptSummary.updated_at:type_name -> google.protobuf.Timestamp
 	13,  // 51: gul.v2.SubmitAttemptSummary.status:type_name -> gul.v2.AttemptStatus
 	14,  // 52: gul.v2.SubmitAttemptSummary.substate:type_name -> gul.v2.AttemptSubstate
 	99,  // 53: gul.v2.SubmitAttemptSummary.attachments:type_name -> gul.v2.DraftAttachment
-	169, // 54: gul.v2.SubmitAttemptSummary.updated_at:type_name -> google.protobuf.Timestamp
+	172, // 54: gul.v2.SubmitAttemptSummary.updated_at:type_name -> google.protobuf.Timestamp
 	97,  // 55: gul.v2.ListSessionsResponse.sessions:type_name -> gul.v2.SessionSummary
 	98,  // 56: gul.v2.ListSessionsResponse.workspaces:type_name -> gul.v2.WorkspaceOption
 	100, // 57: gul.v2.ListSessionsResponse.open_creations:type_name -> gul.v2.CreationAttemptSummary
@@ -12635,7 +12917,7 @@ var file_gul_v2_gul_proto_depIdxs = []int32{
 	106, // 60: gul.v2.GetSessionResponse.activity:type_name -> gul.v2.SafeActivity
 	101, // 61: gul.v2.GetSessionResponse.open_submit:type_name -> gul.v2.SubmitAttemptSummary
 	101, // 62: gul.v2.GetSessionResponse.submit_attempts:type_name -> gul.v2.SubmitAttemptSummary
-	169, // 63: gul.v2.SafeActivity.occurred_at:type_name -> google.protobuf.Timestamp
+	172, // 63: gul.v2.SafeActivity.occurred_at:type_name -> google.protobuf.Timestamp
 	99,  // 64: gul.v2.GetDraftResponse.attachments:type_name -> gul.v2.DraftAttachment
 	99,  // 65: gul.v2.SaveDraftResponse.attachments:type_name -> gul.v2.DraftAttachment
 	8,   // 66: gul.v2.CreateSessionRequest.mode:type_name -> gul.v2.SessionMode
@@ -12658,167 +12940,173 @@ var file_gul_v2_gul_proto_depIdxs = []int32{
 	97,  // 83: gul.v2.ResolveUnknownSubmitResponse.session:type_name -> gul.v2.SessionSummary
 	97,  // 84: gul.v2.UpdateSessionResponse.session:type_name -> gul.v2.SessionSummary
 	11,  // 85: gul.v2.ConversationItem.kind:type_name -> gul.v2.ConversationKind
-	169, // 86: gul.v2.ConversationItem.occurred_at:type_name -> google.protobuf.Timestamp
-	125, // 87: gul.v2.ListConversationResponse.items:type_name -> gul.v2.ConversationItem
-	12,  // 88: gul.v2.WatchResponse.kind:type_name -> gul.v2.DeltaKind
-	169, // 89: gul.v2.WatchResponse.emitted_at:type_name -> google.protobuf.Timestamp
-	142, // 90: gul.v2.FirstRunSetupResponse.session:type_name -> gul.v2.BrowserSession
-	142, // 91: gul.v2.LoginResponse.session:type_name -> gul.v2.BrowserSession
-	142, // 92: gul.v2.AuthServiceGetSessionResponse.session:type_name -> gul.v2.BrowserSession
-	169, // 93: gul.v2.BrowserSession.expires_at:type_name -> google.protobuf.Timestamp
-	17,  // 94: gul.v2.DomainError.code:type_name -> gul.v2.ErrorCode
-	18,  // 95: gul.v2.DomainError.action:type_name -> gul.v2.ActionClass
-	145, // 96: gul.v2.FileApprovalCard.changes:type_name -> gul.v2.FileChangeCard
-	147, // 97: gul.v2.InteractionQuestionCard.choices:type_name -> gul.v2.InteractionChoice
-	148, // 98: gul.v2.UserInputCard.questions:type_name -> gul.v2.InteractionQuestionCard
-	19,  // 99: gul.v2.InspectPathResponse.kind:type_name -> gul.v2.FileNodeKind
-	19,  // 100: gul.v2.FileEntry.kind:type_name -> gul.v2.FileNodeKind
-	153, // 101: gul.v2.ListDirectoryResponse.entries:type_name -> gul.v2.FileEntry
-	20,  // 102: gul.v2.ReadPreviewResponse.kind:type_name -> gul.v2.FilePreviewKind
-	156, // 103: gul.v2.ReadPreviewResponse.markdown_images:type_name -> gul.v2.MarkdownImage
-	21,  // 104: gul.v2.GetGitStatusResponse.state:type_name -> gul.v2.FileGitState
-	22,  // 105: gul.v2.GetGitStatusResponse.direct:type_name -> gul.v2.FileChangeKind
-	22,  // 106: gul.v2.GetGitStatusResponse.aggregate:type_name -> gul.v2.FileChangeKind
-	21,  // 107: gul.v2.CompareFixedRevisionsResponse.state:type_name -> gul.v2.FileGitState
-	22,  // 108: gul.v2.CompareFixedRevisionsResponse.change:type_name -> gul.v2.FileChangeKind
-	157, // 109: gul.v2.CompareFixedRevisionsResponse.head:type_name -> gul.v2.ReadPreviewResponse
-	157, // 110: gul.v2.CompareFixedRevisionsResponse.working:type_name -> gul.v2.ReadPreviewResponse
-	168, // 111: gul.v2.GetSummaryResponse.provider_capabilities:type_name -> gul.v2.ProviderCapabilities
-	23,  // 112: gul.v2.GetSummaryResponse.compatibility:type_name -> gul.v2.DiagnosticHealth
-	23,  // 113: gul.v2.GetSummaryResponse.reachability:type_name -> gul.v2.DiagnosticHealth
-	23,  // 114: gul.v2.GetSummaryResponse.checkpoint_state:type_name -> gul.v2.DiagnosticHealth
-	23,  // 115: gul.v2.GetSummaryResponse.controller_binding_health:type_name -> gul.v2.DiagnosticHealth
-	23,  // 116: gul.v2.GetSummaryResponse.certificate_health:type_name -> gul.v2.DiagnosticHealth
-	23,  // 117: gul.v2.GetSummaryResponse.serve_health:type_name -> gul.v2.DiagnosticHealth
-	134, // 118: gul.v2.AuthService.FirstRunSetup:input_type -> gul.v2.FirstRunSetupRequest
-	136, // 119: gul.v2.AuthService.Login:input_type -> gul.v2.LoginRequest
-	138, // 120: gul.v2.AuthService.Logout:input_type -> gul.v2.LogoutRequest
-	140, // 121: gul.v2.AuthService.GetSession:input_type -> gul.v2.AuthServiceGetSessionRequest
-	102, // 122: gul.v2.SessionService.ListSessions:input_type -> gul.v2.ListSessionsRequest
-	104, // 123: gul.v2.SessionService.GetSession:input_type -> gul.v2.GetSessionRequest
-	107, // 124: gul.v2.SessionService.GetDraft:input_type -> gul.v2.GetDraftRequest
-	109, // 125: gul.v2.SessionService.SaveDraft:input_type -> gul.v2.SaveDraftRequest
-	122, // 126: gul.v2.SessionService.UpdateSession:input_type -> gul.v2.UpdateSessionRequest
-	112, // 127: gul.v2.SessionService.GetCreationOptions:input_type -> gul.v2.GetCreationOptionsRequest
-	111, // 128: gul.v2.SessionService.CreateSession:input_type -> gul.v2.CreateSessionRequest
-	116, // 129: gul.v2.SessionService.RecoverCreation:input_type -> gul.v2.RecoverCreationRequest
-	118, // 130: gul.v2.SessionService.Submit:input_type -> gul.v2.SubmitRequest
-	120, // 131: gul.v2.SessionService.ResolveUnknownSubmit:input_type -> gul.v2.ResolveUnknownSubmitRequest
-	77,  // 132: gul.v2.OperatorService.ListInteractions:input_type -> gul.v2.ListInteractionsRequest
-	84,  // 133: gul.v2.OperatorService.GetInteraction:input_type -> gul.v2.GetInteractionRequest
-	87,  // 134: gul.v2.OperatorService.ResolveInteraction:input_type -> gul.v2.ResolveInteractionRequest
-	88,  // 135: gul.v2.OperatorService.RecoverInteraction:input_type -> gul.v2.RecoverInteractionRequest
-	78,  // 136: gul.v2.OperatorService.GetOperatorState:input_type -> gul.v2.GetOperatorStateRequest
-	92,  // 137: gul.v2.OperatorService.Interrupt:input_type -> gul.v2.InterruptRequest
-	93,  // 138: gul.v2.OperatorService.Close:input_type -> gul.v2.CloseRequest
-	94,  // 139: gul.v2.OperatorService.RecoverRun:input_type -> gul.v2.RecoverRunRequest
-	95,  // 140: gul.v2.OperatorService.ReconcileRun:input_type -> gul.v2.ReconcileRunRequest
-	91,  // 141: gul.v2.OperatorService.ReleaseWriter:input_type -> gul.v2.ReleaseWriterRequest
-	24,  // 142: gul.v2.FileService.StageAttachment:input_type -> gul.v2.StageAttachmentRequest
-	25,  // 143: gul.v2.FileService.DiscardAttachment:input_type -> gul.v2.DiscardAttachmentRequest
-	150, // 144: gul.v2.FileService.InspectPath:input_type -> gul.v2.InspectPathRequest
-	152, // 145: gul.v2.FileService.ListDirectory:input_type -> gul.v2.ListDirectoryRequest
-	155, // 146: gul.v2.FileService.ReadPreview:input_type -> gul.v2.ReadPreviewRequest
-	158, // 147: gul.v2.FileService.RefreshFiles:input_type -> gul.v2.RefreshFilesRequest
-	160, // 148: gul.v2.FileService.GetGitStatus:input_type -> gul.v2.GetGitStatusRequest
-	162, // 149: gul.v2.FileService.CompareFixedRevisions:input_type -> gul.v2.CompareFixedRevisionsRequest
-	164, // 150: gul.v2.FileService.WatchFileChanges:input_type -> gul.v2.WatchFileChangesRequest
-	126, // 151: gul.v2.ConversationService.ListConversation:input_type -> gul.v2.ListConversationRequest
-	128, // 152: gul.v2.ConversationService.ReadOriginal:input_type -> gul.v2.ReadOriginalRequest
-	26,  // 153: gul.v2.ConversationService.ListResults:input_type -> gul.v2.ListResultsRequest
-	29,  // 154: gul.v2.ConversationService.GetResult:input_type -> gul.v2.GetResultRequest
-	32,  // 155: gul.v2.ConversationService.GetResultGroup:input_type -> gul.v2.GetResultGroupRequest
-	34,  // 156: gul.v2.ConversationService.GetMergedResult:input_type -> gul.v2.GetMergedResultRequest
-	36,  // 157: gul.v2.ConversationService.ReadResultChunk:input_type -> gul.v2.ReadResultChunkRequest
-	130, // 158: gul.v2.EventsService.Watch:input_type -> gul.v2.WatchRequest
-	132, // 159: gul.v2.EventsService.Focus:input_type -> gul.v2.FocusRequest
-	38,  // 160: gul.v2.PushService.GetVapidKey:input_type -> gul.v2.GetVapidKeyRequest
-	40,  // 161: gul.v2.PushService.Subscribe:input_type -> gul.v2.SubscribeRequest
-	42,  // 162: gul.v2.PushService.Unsubscribe:input_type -> gul.v2.UnsubscribeRequest
-	44,  // 163: gul.v2.PushService.SendTest:input_type -> gul.v2.SendTestRequest
-	48,  // 164: gul.v2.SettingsService.Get:input_type -> gul.v2.SettingsServiceGetRequest
-	54,  // 165: gul.v2.SettingsService.Update:input_type -> gul.v2.SettingsServiceUpdateRequest
-	58,  // 166: gul.v2.SettingsService.ListProfiles:input_type -> gul.v2.ListProfilesRequest
-	49,  // 167: gul.v2.SettingsService.GetHealth:input_type -> gul.v2.GetHealthRequest
-	50,  // 168: gul.v2.SettingsService.RetryProvider:input_type -> gul.v2.RetryProviderRequest
-	60,  // 169: gul.v2.SettingsService.ChooseHostFile:input_type -> gul.v2.ChooseHostFileRequest
-	61,  // 170: gul.v2.SettingsService.CompleteSetup:input_type -> gul.v2.CompleteSetupRequest
-	46,  // 171: gul.v2.SettingsService.AdoptController:input_type -> gul.v2.AdoptControllerRequest
-	63,  // 172: gul.v2.WorkspaceService.List:input_type -> gul.v2.WorkspaceServiceListRequest
-	66,  // 173: gul.v2.WorkspaceService.ListRoots:input_type -> gul.v2.WorkspaceServiceListRootsRequest
-	69,  // 174: gul.v2.WorkspaceService.Browse:input_type -> gul.v2.WorkspaceServiceBrowseRequest
-	71,  // 175: gul.v2.WorkspaceService.Register:input_type -> gul.v2.WorkspaceServiceRegisterRequest
-	72,  // 176: gul.v2.WorkspaceService.RegisterFromNativePicker:input_type -> gul.v2.RegisterFromNativePickerRequest
-	74,  // 177: gul.v2.WorkspaceService.Update:input_type -> gul.v2.WorkspaceServiceUpdateRequest
-	75,  // 178: gul.v2.WorkspaceService.Remove:input_type -> gul.v2.WorkspaceServiceRemoveRequest
-	166, // 179: gul.v2.DiagnosticsService.GetSummary:input_type -> gul.v2.GetSummaryRequest
-	135, // 180: gul.v2.AuthService.FirstRunSetup:output_type -> gul.v2.FirstRunSetupResponse
-	137, // 181: gul.v2.AuthService.Login:output_type -> gul.v2.LoginResponse
-	139, // 182: gul.v2.AuthService.Logout:output_type -> gul.v2.LogoutResponse
-	141, // 183: gul.v2.AuthService.GetSession:output_type -> gul.v2.AuthServiceGetSessionResponse
-	103, // 184: gul.v2.SessionService.ListSessions:output_type -> gul.v2.ListSessionsResponse
-	105, // 185: gul.v2.SessionService.GetSession:output_type -> gul.v2.GetSessionResponse
-	108, // 186: gul.v2.SessionService.GetDraft:output_type -> gul.v2.GetDraftResponse
-	110, // 187: gul.v2.SessionService.SaveDraft:output_type -> gul.v2.SaveDraftResponse
-	123, // 188: gul.v2.SessionService.UpdateSession:output_type -> gul.v2.UpdateSessionResponse
-	114, // 189: gul.v2.SessionService.GetCreationOptions:output_type -> gul.v2.GetCreationOptionsResponse
-	115, // 190: gul.v2.SessionService.CreateSession:output_type -> gul.v2.CreateSessionResponse
-	117, // 191: gul.v2.SessionService.RecoverCreation:output_type -> gul.v2.RecoverCreationResponse
-	119, // 192: gul.v2.SessionService.Submit:output_type -> gul.v2.SubmitResponse
-	121, // 193: gul.v2.SessionService.ResolveUnknownSubmit:output_type -> gul.v2.ResolveUnknownSubmitResponse
-	83,  // 194: gul.v2.OperatorService.ListInteractions:output_type -> gul.v2.ListInteractionsResponse
-	85,  // 195: gul.v2.OperatorService.GetInteraction:output_type -> gul.v2.GetInteractionResponse
-	89,  // 196: gul.v2.OperatorService.ResolveInteraction:output_type -> gul.v2.ResolveInteractionResponse
-	89,  // 197: gul.v2.OperatorService.RecoverInteraction:output_type -> gul.v2.ResolveInteractionResponse
-	90,  // 198: gul.v2.OperatorService.GetOperatorState:output_type -> gul.v2.GetOperatorStateResponse
-	96,  // 199: gul.v2.OperatorService.Interrupt:output_type -> gul.v2.RunActionResponse
-	96,  // 200: gul.v2.OperatorService.Close:output_type -> gul.v2.RunActionResponse
-	96,  // 201: gul.v2.OperatorService.RecoverRun:output_type -> gul.v2.RunActionResponse
-	96,  // 202: gul.v2.OperatorService.ReconcileRun:output_type -> gul.v2.RunActionResponse
-	96,  // 203: gul.v2.OperatorService.ReleaseWriter:output_type -> gul.v2.RunActionResponse
-	110, // 204: gul.v2.FileService.StageAttachment:output_type -> gul.v2.SaveDraftResponse
-	110, // 205: gul.v2.FileService.DiscardAttachment:output_type -> gul.v2.SaveDraftResponse
-	151, // 206: gul.v2.FileService.InspectPath:output_type -> gul.v2.InspectPathResponse
-	154, // 207: gul.v2.FileService.ListDirectory:output_type -> gul.v2.ListDirectoryResponse
-	157, // 208: gul.v2.FileService.ReadPreview:output_type -> gul.v2.ReadPreviewResponse
-	159, // 209: gul.v2.FileService.RefreshFiles:output_type -> gul.v2.RefreshFilesResponse
-	161, // 210: gul.v2.FileService.GetGitStatus:output_type -> gul.v2.GetGitStatusResponse
-	163, // 211: gul.v2.FileService.CompareFixedRevisions:output_type -> gul.v2.CompareFixedRevisionsResponse
-	165, // 212: gul.v2.FileService.WatchFileChanges:output_type -> gul.v2.FileChange
-	127, // 213: gul.v2.ConversationService.ListConversation:output_type -> gul.v2.ListConversationResponse
-	129, // 214: gul.v2.ConversationService.ReadOriginal:output_type -> gul.v2.ReadOriginalResponse
-	28,  // 215: gul.v2.ConversationService.ListResults:output_type -> gul.v2.ListResultsResponse
-	31,  // 216: gul.v2.ConversationService.GetResult:output_type -> gul.v2.ResultDocument
-	33,  // 217: gul.v2.ConversationService.GetResultGroup:output_type -> gul.v2.ResultGroupDocument
-	35,  // 218: gul.v2.ConversationService.GetMergedResult:output_type -> gul.v2.MergedResultDocument
-	37,  // 219: gul.v2.ConversationService.ReadResultChunk:output_type -> gul.v2.ReadResultChunkResponse
-	131, // 220: gul.v2.EventsService.Watch:output_type -> gul.v2.WatchResponse
-	133, // 221: gul.v2.EventsService.Focus:output_type -> gul.v2.FocusResponse
-	39,  // 222: gul.v2.PushService.GetVapidKey:output_type -> gul.v2.GetVapidKeyResponse
-	41,  // 223: gul.v2.PushService.Subscribe:output_type -> gul.v2.SubscribeResponse
-	43,  // 224: gul.v2.PushService.Unsubscribe:output_type -> gul.v2.UnsubscribeResponse
-	45,  // 225: gul.v2.PushService.SendTest:output_type -> gul.v2.SendTestResponse
-	53,  // 226: gul.v2.SettingsService.Get:output_type -> gul.v2.SettingsSnapshot
-	53,  // 227: gul.v2.SettingsService.Update:output_type -> gul.v2.SettingsSnapshot
-	59,  // 228: gul.v2.SettingsService.ListProfiles:output_type -> gul.v2.ListProfilesResponse
-	55,  // 229: gul.v2.SettingsService.GetHealth:output_type -> gul.v2.SettingsHealth
-	55,  // 230: gul.v2.SettingsService.RetryProvider:output_type -> gul.v2.SettingsHealth
-	53,  // 231: gul.v2.SettingsService.ChooseHostFile:output_type -> gul.v2.SettingsSnapshot
-	53,  // 232: gul.v2.SettingsService.CompleteSetup:output_type -> gul.v2.SettingsSnapshot
-	47,  // 233: gul.v2.SettingsService.AdoptController:output_type -> gul.v2.AdoptControllerResponse
-	64,  // 234: gul.v2.WorkspaceService.List:output_type -> gul.v2.ListWorkspacesResponse
-	67,  // 235: gul.v2.WorkspaceService.ListRoots:output_type -> gul.v2.ListWorkspaceRootsResponse
-	70,  // 236: gul.v2.WorkspaceService.Browse:output_type -> gul.v2.BrowseWorkspaceResponse
-	73,  // 237: gul.v2.WorkspaceService.Register:output_type -> gul.v2.WorkspaceResponse
-	73,  // 238: gul.v2.WorkspaceService.RegisterFromNativePicker:output_type -> gul.v2.WorkspaceResponse
-	73,  // 239: gul.v2.WorkspaceService.Update:output_type -> gul.v2.WorkspaceResponse
-	76,  // 240: gul.v2.WorkspaceService.Remove:output_type -> gul.v2.RemoveWorkspaceResponse
-	167, // 241: gul.v2.DiagnosticsService.GetSummary:output_type -> gul.v2.GetSummaryResponse
-	180, // [180:242] is the sub-list for method output_type
-	118, // [118:180] is the sub-list for method input_type
-	118, // [118:118] is the sub-list for extension type_name
-	118, // [118:118] is the sub-list for extension extendee
-	0,   // [0:118] is the sub-list for field type_name
+	172, // 86: gul.v2.ConversationItem.occurred_at:type_name -> google.protobuf.Timestamp
+	11,  // 87: gul.v2.ListConversationRequest.filter_kind:type_name -> gul.v2.ConversationKind
+	125, // 88: gul.v2.ListConversationResponse.items:type_name -> gul.v2.ConversationItem
+	12,  // 89: gul.v2.WatchResponse.kind:type_name -> gul.v2.DeltaKind
+	172, // 90: gul.v2.WatchResponse.emitted_at:type_name -> google.protobuf.Timestamp
+	142, // 91: gul.v2.FirstRunSetupResponse.session:type_name -> gul.v2.BrowserSession
+	142, // 92: gul.v2.LoginResponse.session:type_name -> gul.v2.BrowserSession
+	142, // 93: gul.v2.AuthServiceGetSessionResponse.session:type_name -> gul.v2.BrowserSession
+	172, // 94: gul.v2.BrowserSession.expires_at:type_name -> google.protobuf.Timestamp
+	17,  // 95: gul.v2.DomainError.code:type_name -> gul.v2.ErrorCode
+	18,  // 96: gul.v2.DomainError.action:type_name -> gul.v2.ActionClass
+	145, // 97: gul.v2.FileApprovalCard.changes:type_name -> gul.v2.FileChangeCard
+	147, // 98: gul.v2.InteractionQuestionCard.choices:type_name -> gul.v2.InteractionChoice
+	148, // 99: gul.v2.UserInputCard.questions:type_name -> gul.v2.InteractionQuestionCard
+	19,  // 100: gul.v2.InspectPathResponse.kind:type_name -> gul.v2.FileNodeKind
+	19,  // 101: gul.v2.FileEntry.kind:type_name -> gul.v2.FileNodeKind
+	153, // 102: gul.v2.ListDirectoryResponse.entries:type_name -> gul.v2.FileEntry
+	20,  // 103: gul.v2.ReadPreviewResponse.kind:type_name -> gul.v2.FilePreviewKind
+	156, // 104: gul.v2.ReadPreviewResponse.markdown_images:type_name -> gul.v2.MarkdownImage
+	21,  // 105: gul.v2.GetGitStatusResponse.state:type_name -> gul.v2.FileGitState
+	22,  // 106: gul.v2.GetGitStatusResponse.direct:type_name -> gul.v2.FileChangeKind
+	22,  // 107: gul.v2.GetGitStatusResponse.aggregate:type_name -> gul.v2.FileChangeKind
+	21,  // 108: gul.v2.CompareFixedRevisionsResponse.state:type_name -> gul.v2.FileGitState
+	22,  // 109: gul.v2.CompareFixedRevisionsResponse.change:type_name -> gul.v2.FileChangeKind
+	157, // 110: gul.v2.CompareFixedRevisionsResponse.head:type_name -> gul.v2.ReadPreviewResponse
+	157, // 111: gul.v2.CompareFixedRevisionsResponse.working:type_name -> gul.v2.ReadPreviewResponse
+	22,  // 112: gul.v2.ChangedFileEntry.kind:type_name -> gul.v2.FileChangeKind
+	21,  // 113: gul.v2.ListChangedFilesResponse.git_state:type_name -> gul.v2.FileGitState
+	165, // 114: gul.v2.ListChangedFilesResponse.entries:type_name -> gul.v2.ChangedFileEntry
+	171, // 115: gul.v2.GetSummaryResponse.provider_capabilities:type_name -> gul.v2.ProviderCapabilities
+	23,  // 116: gul.v2.GetSummaryResponse.compatibility:type_name -> gul.v2.DiagnosticHealth
+	23,  // 117: gul.v2.GetSummaryResponse.reachability:type_name -> gul.v2.DiagnosticHealth
+	23,  // 118: gul.v2.GetSummaryResponse.checkpoint_state:type_name -> gul.v2.DiagnosticHealth
+	23,  // 119: gul.v2.GetSummaryResponse.controller_binding_health:type_name -> gul.v2.DiagnosticHealth
+	23,  // 120: gul.v2.GetSummaryResponse.certificate_health:type_name -> gul.v2.DiagnosticHealth
+	23,  // 121: gul.v2.GetSummaryResponse.serve_health:type_name -> gul.v2.DiagnosticHealth
+	134, // 122: gul.v2.AuthService.FirstRunSetup:input_type -> gul.v2.FirstRunSetupRequest
+	136, // 123: gul.v2.AuthService.Login:input_type -> gul.v2.LoginRequest
+	138, // 124: gul.v2.AuthService.Logout:input_type -> gul.v2.LogoutRequest
+	140, // 125: gul.v2.AuthService.GetSession:input_type -> gul.v2.AuthServiceGetSessionRequest
+	102, // 126: gul.v2.SessionService.ListSessions:input_type -> gul.v2.ListSessionsRequest
+	104, // 127: gul.v2.SessionService.GetSession:input_type -> gul.v2.GetSessionRequest
+	107, // 128: gul.v2.SessionService.GetDraft:input_type -> gul.v2.GetDraftRequest
+	109, // 129: gul.v2.SessionService.SaveDraft:input_type -> gul.v2.SaveDraftRequest
+	122, // 130: gul.v2.SessionService.UpdateSession:input_type -> gul.v2.UpdateSessionRequest
+	112, // 131: gul.v2.SessionService.GetCreationOptions:input_type -> gul.v2.GetCreationOptionsRequest
+	111, // 132: gul.v2.SessionService.CreateSession:input_type -> gul.v2.CreateSessionRequest
+	116, // 133: gul.v2.SessionService.RecoverCreation:input_type -> gul.v2.RecoverCreationRequest
+	118, // 134: gul.v2.SessionService.Submit:input_type -> gul.v2.SubmitRequest
+	120, // 135: gul.v2.SessionService.ResolveUnknownSubmit:input_type -> gul.v2.ResolveUnknownSubmitRequest
+	77,  // 136: gul.v2.OperatorService.ListInteractions:input_type -> gul.v2.ListInteractionsRequest
+	84,  // 137: gul.v2.OperatorService.GetInteraction:input_type -> gul.v2.GetInteractionRequest
+	87,  // 138: gul.v2.OperatorService.ResolveInteraction:input_type -> gul.v2.ResolveInteractionRequest
+	88,  // 139: gul.v2.OperatorService.RecoverInteraction:input_type -> gul.v2.RecoverInteractionRequest
+	78,  // 140: gul.v2.OperatorService.GetOperatorState:input_type -> gul.v2.GetOperatorStateRequest
+	92,  // 141: gul.v2.OperatorService.Interrupt:input_type -> gul.v2.InterruptRequest
+	93,  // 142: gul.v2.OperatorService.Close:input_type -> gul.v2.CloseRequest
+	94,  // 143: gul.v2.OperatorService.RecoverRun:input_type -> gul.v2.RecoverRunRequest
+	95,  // 144: gul.v2.OperatorService.ReconcileRun:input_type -> gul.v2.ReconcileRunRequest
+	91,  // 145: gul.v2.OperatorService.ReleaseWriter:input_type -> gul.v2.ReleaseWriterRequest
+	24,  // 146: gul.v2.FileService.StageAttachment:input_type -> gul.v2.StageAttachmentRequest
+	25,  // 147: gul.v2.FileService.DiscardAttachment:input_type -> gul.v2.DiscardAttachmentRequest
+	150, // 148: gul.v2.FileService.InspectPath:input_type -> gul.v2.InspectPathRequest
+	152, // 149: gul.v2.FileService.ListDirectory:input_type -> gul.v2.ListDirectoryRequest
+	155, // 150: gul.v2.FileService.ReadPreview:input_type -> gul.v2.ReadPreviewRequest
+	158, // 151: gul.v2.FileService.RefreshFiles:input_type -> gul.v2.RefreshFilesRequest
+	160, // 152: gul.v2.FileService.GetGitStatus:input_type -> gul.v2.GetGitStatusRequest
+	162, // 153: gul.v2.FileService.CompareFixedRevisions:input_type -> gul.v2.CompareFixedRevisionsRequest
+	167, // 154: gul.v2.FileService.WatchFileChanges:input_type -> gul.v2.WatchFileChangesRequest
+	164, // 155: gul.v2.FileService.ListChangedFiles:input_type -> gul.v2.ListChangedFilesRequest
+	126, // 156: gul.v2.ConversationService.ListConversation:input_type -> gul.v2.ListConversationRequest
+	128, // 157: gul.v2.ConversationService.ReadOriginal:input_type -> gul.v2.ReadOriginalRequest
+	26,  // 158: gul.v2.ConversationService.ListResults:input_type -> gul.v2.ListResultsRequest
+	29,  // 159: gul.v2.ConversationService.GetResult:input_type -> gul.v2.GetResultRequest
+	32,  // 160: gul.v2.ConversationService.GetResultGroup:input_type -> gul.v2.GetResultGroupRequest
+	34,  // 161: gul.v2.ConversationService.GetMergedResult:input_type -> gul.v2.GetMergedResultRequest
+	36,  // 162: gul.v2.ConversationService.ReadResultChunk:input_type -> gul.v2.ReadResultChunkRequest
+	130, // 163: gul.v2.EventsService.Watch:input_type -> gul.v2.WatchRequest
+	132, // 164: gul.v2.EventsService.Focus:input_type -> gul.v2.FocusRequest
+	38,  // 165: gul.v2.PushService.GetVapidKey:input_type -> gul.v2.GetVapidKeyRequest
+	40,  // 166: gul.v2.PushService.Subscribe:input_type -> gul.v2.SubscribeRequest
+	42,  // 167: gul.v2.PushService.Unsubscribe:input_type -> gul.v2.UnsubscribeRequest
+	44,  // 168: gul.v2.PushService.SendTest:input_type -> gul.v2.SendTestRequest
+	48,  // 169: gul.v2.SettingsService.Get:input_type -> gul.v2.SettingsServiceGetRequest
+	54,  // 170: gul.v2.SettingsService.Update:input_type -> gul.v2.SettingsServiceUpdateRequest
+	58,  // 171: gul.v2.SettingsService.ListProfiles:input_type -> gul.v2.ListProfilesRequest
+	49,  // 172: gul.v2.SettingsService.GetHealth:input_type -> gul.v2.GetHealthRequest
+	50,  // 173: gul.v2.SettingsService.RetryProvider:input_type -> gul.v2.RetryProviderRequest
+	60,  // 174: gul.v2.SettingsService.ChooseHostFile:input_type -> gul.v2.ChooseHostFileRequest
+	61,  // 175: gul.v2.SettingsService.CompleteSetup:input_type -> gul.v2.CompleteSetupRequest
+	46,  // 176: gul.v2.SettingsService.AdoptController:input_type -> gul.v2.AdoptControllerRequest
+	63,  // 177: gul.v2.WorkspaceService.List:input_type -> gul.v2.WorkspaceServiceListRequest
+	66,  // 178: gul.v2.WorkspaceService.ListRoots:input_type -> gul.v2.WorkspaceServiceListRootsRequest
+	69,  // 179: gul.v2.WorkspaceService.Browse:input_type -> gul.v2.WorkspaceServiceBrowseRequest
+	71,  // 180: gul.v2.WorkspaceService.Register:input_type -> gul.v2.WorkspaceServiceRegisterRequest
+	72,  // 181: gul.v2.WorkspaceService.RegisterFromNativePicker:input_type -> gul.v2.RegisterFromNativePickerRequest
+	74,  // 182: gul.v2.WorkspaceService.Update:input_type -> gul.v2.WorkspaceServiceUpdateRequest
+	75,  // 183: gul.v2.WorkspaceService.Remove:input_type -> gul.v2.WorkspaceServiceRemoveRequest
+	169, // 184: gul.v2.DiagnosticsService.GetSummary:input_type -> gul.v2.GetSummaryRequest
+	135, // 185: gul.v2.AuthService.FirstRunSetup:output_type -> gul.v2.FirstRunSetupResponse
+	137, // 186: gul.v2.AuthService.Login:output_type -> gul.v2.LoginResponse
+	139, // 187: gul.v2.AuthService.Logout:output_type -> gul.v2.LogoutResponse
+	141, // 188: gul.v2.AuthService.GetSession:output_type -> gul.v2.AuthServiceGetSessionResponse
+	103, // 189: gul.v2.SessionService.ListSessions:output_type -> gul.v2.ListSessionsResponse
+	105, // 190: gul.v2.SessionService.GetSession:output_type -> gul.v2.GetSessionResponse
+	108, // 191: gul.v2.SessionService.GetDraft:output_type -> gul.v2.GetDraftResponse
+	110, // 192: gul.v2.SessionService.SaveDraft:output_type -> gul.v2.SaveDraftResponse
+	123, // 193: gul.v2.SessionService.UpdateSession:output_type -> gul.v2.UpdateSessionResponse
+	114, // 194: gul.v2.SessionService.GetCreationOptions:output_type -> gul.v2.GetCreationOptionsResponse
+	115, // 195: gul.v2.SessionService.CreateSession:output_type -> gul.v2.CreateSessionResponse
+	117, // 196: gul.v2.SessionService.RecoverCreation:output_type -> gul.v2.RecoverCreationResponse
+	119, // 197: gul.v2.SessionService.Submit:output_type -> gul.v2.SubmitResponse
+	121, // 198: gul.v2.SessionService.ResolveUnknownSubmit:output_type -> gul.v2.ResolveUnknownSubmitResponse
+	83,  // 199: gul.v2.OperatorService.ListInteractions:output_type -> gul.v2.ListInteractionsResponse
+	85,  // 200: gul.v2.OperatorService.GetInteraction:output_type -> gul.v2.GetInteractionResponse
+	89,  // 201: gul.v2.OperatorService.ResolveInteraction:output_type -> gul.v2.ResolveInteractionResponse
+	89,  // 202: gul.v2.OperatorService.RecoverInteraction:output_type -> gul.v2.ResolveInteractionResponse
+	90,  // 203: gul.v2.OperatorService.GetOperatorState:output_type -> gul.v2.GetOperatorStateResponse
+	96,  // 204: gul.v2.OperatorService.Interrupt:output_type -> gul.v2.RunActionResponse
+	96,  // 205: gul.v2.OperatorService.Close:output_type -> gul.v2.RunActionResponse
+	96,  // 206: gul.v2.OperatorService.RecoverRun:output_type -> gul.v2.RunActionResponse
+	96,  // 207: gul.v2.OperatorService.ReconcileRun:output_type -> gul.v2.RunActionResponse
+	96,  // 208: gul.v2.OperatorService.ReleaseWriter:output_type -> gul.v2.RunActionResponse
+	110, // 209: gul.v2.FileService.StageAttachment:output_type -> gul.v2.SaveDraftResponse
+	110, // 210: gul.v2.FileService.DiscardAttachment:output_type -> gul.v2.SaveDraftResponse
+	151, // 211: gul.v2.FileService.InspectPath:output_type -> gul.v2.InspectPathResponse
+	154, // 212: gul.v2.FileService.ListDirectory:output_type -> gul.v2.ListDirectoryResponse
+	157, // 213: gul.v2.FileService.ReadPreview:output_type -> gul.v2.ReadPreviewResponse
+	159, // 214: gul.v2.FileService.RefreshFiles:output_type -> gul.v2.RefreshFilesResponse
+	161, // 215: gul.v2.FileService.GetGitStatus:output_type -> gul.v2.GetGitStatusResponse
+	163, // 216: gul.v2.FileService.CompareFixedRevisions:output_type -> gul.v2.CompareFixedRevisionsResponse
+	168, // 217: gul.v2.FileService.WatchFileChanges:output_type -> gul.v2.FileChange
+	166, // 218: gul.v2.FileService.ListChangedFiles:output_type -> gul.v2.ListChangedFilesResponse
+	127, // 219: gul.v2.ConversationService.ListConversation:output_type -> gul.v2.ListConversationResponse
+	129, // 220: gul.v2.ConversationService.ReadOriginal:output_type -> gul.v2.ReadOriginalResponse
+	28,  // 221: gul.v2.ConversationService.ListResults:output_type -> gul.v2.ListResultsResponse
+	31,  // 222: gul.v2.ConversationService.GetResult:output_type -> gul.v2.ResultDocument
+	33,  // 223: gul.v2.ConversationService.GetResultGroup:output_type -> gul.v2.ResultGroupDocument
+	35,  // 224: gul.v2.ConversationService.GetMergedResult:output_type -> gul.v2.MergedResultDocument
+	37,  // 225: gul.v2.ConversationService.ReadResultChunk:output_type -> gul.v2.ReadResultChunkResponse
+	131, // 226: gul.v2.EventsService.Watch:output_type -> gul.v2.WatchResponse
+	133, // 227: gul.v2.EventsService.Focus:output_type -> gul.v2.FocusResponse
+	39,  // 228: gul.v2.PushService.GetVapidKey:output_type -> gul.v2.GetVapidKeyResponse
+	41,  // 229: gul.v2.PushService.Subscribe:output_type -> gul.v2.SubscribeResponse
+	43,  // 230: gul.v2.PushService.Unsubscribe:output_type -> gul.v2.UnsubscribeResponse
+	45,  // 231: gul.v2.PushService.SendTest:output_type -> gul.v2.SendTestResponse
+	53,  // 232: gul.v2.SettingsService.Get:output_type -> gul.v2.SettingsSnapshot
+	53,  // 233: gul.v2.SettingsService.Update:output_type -> gul.v2.SettingsSnapshot
+	59,  // 234: gul.v2.SettingsService.ListProfiles:output_type -> gul.v2.ListProfilesResponse
+	55,  // 235: gul.v2.SettingsService.GetHealth:output_type -> gul.v2.SettingsHealth
+	55,  // 236: gul.v2.SettingsService.RetryProvider:output_type -> gul.v2.SettingsHealth
+	53,  // 237: gul.v2.SettingsService.ChooseHostFile:output_type -> gul.v2.SettingsSnapshot
+	53,  // 238: gul.v2.SettingsService.CompleteSetup:output_type -> gul.v2.SettingsSnapshot
+	47,  // 239: gul.v2.SettingsService.AdoptController:output_type -> gul.v2.AdoptControllerResponse
+	64,  // 240: gul.v2.WorkspaceService.List:output_type -> gul.v2.ListWorkspacesResponse
+	67,  // 241: gul.v2.WorkspaceService.ListRoots:output_type -> gul.v2.ListWorkspaceRootsResponse
+	70,  // 242: gul.v2.WorkspaceService.Browse:output_type -> gul.v2.BrowseWorkspaceResponse
+	73,  // 243: gul.v2.WorkspaceService.Register:output_type -> gul.v2.WorkspaceResponse
+	73,  // 244: gul.v2.WorkspaceService.RegisterFromNativePicker:output_type -> gul.v2.WorkspaceResponse
+	73,  // 245: gul.v2.WorkspaceService.Update:output_type -> gul.v2.WorkspaceResponse
+	76,  // 246: gul.v2.WorkspaceService.Remove:output_type -> gul.v2.RemoveWorkspaceResponse
+	170, // 247: gul.v2.DiagnosticsService.GetSummary:output_type -> gul.v2.GetSummaryResponse
+	185, // [185:248] is the sub-list for method output_type
+	122, // [122:185] is the sub-list for method input_type
+	122, // [122:122] is the sub-list for extension type_name
+	122, // [122:122] is the sub-list for extension extendee
+	0,   // [0:122] is the sub-list for field type_name
 }
 
 func init() { file_gul_v2_gul_proto_init() }
@@ -12843,7 +13131,7 @@ func file_gul_v2_gul_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_gul_v2_gul_proto_rawDesc), len(file_gul_v2_gul_proto_rawDesc)),
 			NumEnums:      24,
-			NumMessages:   145,
+			NumMessages:   148,
 			NumExtensions: 0,
 			NumServices:   10,
 		},

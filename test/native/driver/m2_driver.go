@@ -915,7 +915,7 @@ func (m *m2Runner) runCase6PartialHistoryFault(sessionID, workspaceRoot string, 
 	// below must drive a native history refresh and produce the fault receipt.
 	// Drive real newer Run, Interaction, and operator aggregate progress while history was degraded.
 	prompt := "M2_PARTIAL_HISTORY_APPROVAL newer progress while history degraded"
-	protected := m.developmentCandidate == gateway.StartupQuiescenceCandidate
+	protected := m.developmentCandidate == gateway.StartupQuiescenceCandidate || m.developmentCandidate == gateway.H3ReleaseCandidate
 	if protected {
 		prompt = "GUL_E16_HISTORY_PROTECTED_INPUT"
 	}

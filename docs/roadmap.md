@@ -3,9 +3,9 @@
 | Field | Value |
 | --- | --- |
 | Role | Sole authority for task identity, order, status, dependencies, and phase |
-| Revision | 2026-11-22 E16-T16 integration remediation completed |
+| Revision | 2026-11-23 E16 completed (Phase 4 H4 closeout) |
 | Active Task | None |
-| Next | E16 successor whole-product validation and final acceptance |
+| Next | Phase 5 independent verification and joint release handoff (Dolgorae EPIC-022 TASK-088/TASK-089) |
 | Required provider | Dolgorae v0.1.4 public v2 and agreed consumer v2; isolated joint RCs before either release |
 
 E14 is Completed. The published v0.1.3 artifact and immutable release source
@@ -39,17 +39,20 @@ authorization.
 
 E16-T16 also tracks the optional Start reconciliation RPC, resolution of the
 existing real-account attempts in their original namespaces, and qualification
-of the candidate pair. The isolated candidate app selects the startup ownership
-correction by executable hash and uses the Start reconciliation contract in
+of the candidate pair. The isolated candidate app selects the final immutable EPIC-021 H3 release
+candidate (`dolgorae-gul-e16-h3-8d529950e597`, binary SHA-256
+`8d529950e59770d29e11c691e7079145861f35c250974d376881d304fc01d168`) by
+executable hash and uses the Start reconciliation and client contract in
 [current-v2](../contract/current-v2/pin.json). The current generated
 contract lock SHA-256 is
-`8ce492948a40bfd67f1ebcaf3a34b9e8ad768fff823d8650084c53cbdb4c5ae6`.
+`acd95a6f7aa236bd6425ed68afad5f6942dfbac51e7f5b60680e7cabcc047360` (retaining
+historical `8ce492948a40bfd67f1ebcaf3a34b9e8ad768fff823d8650084c53cbdb4c5ae6`).
 
 ## 1. Status and execution rules
 
 Allowed executable states are `Planned`, `In Progress`, `In Review`, `Completed`,
 `Blocked`, and `Deferred`. `Retired` preserves a historical non-executable ID.
-At most one Task is In Progress or In Review globally. E15 and its retained T1..T4 and T21 are Completed after whole-Epic validation and Master's final acceptance. E16-T1..T16 are Completed. The first whole-product audit reopened E16-T16 for scoped corrections, which have since been accepted under the T16 remediation workflow. Its original delegated member acceptance is historical. E16 remains In Progress through the whole-product audit and final acceptance. T5's packaging and bounded migration/recovery evidence retain their original failure and applicability limits. Original E15-T5..T20 are Retired.
+At most one Task is In Progress or In Review globally. E15 and its retained T1..T4 and T21 are Completed after whole-Epic validation and Master's final acceptance. E16-T1..T16 and E16 are Completed after Profile 2 remediation, final immutable H4 packaging (`Gul.app` `b6f459ae...` / `Gul Candidate.app` `7e7c0c8f...`), independent review, serial `make test`, accountless native `release-lifecycle`/`release-history`, bounded real-account verification against unchanged H3 (`8d529950...`), and promoted Phase 4 H4 evidence. Its original delegated member acceptance and first whole-product audit findings remain preserved as history. T5's packaging and bounded migration/recovery evidence retain their original failure and applicability limits. Original E15-T5..T20 are Retired.
 E2-T0/T1/T2/T3 are Completed at their accepted completion checkpoints.
 E14-T1 and E14 are Completed for the assembled fake-provider scope.
 A Task completes only after its scoped outputs, verification, documentation,
@@ -256,7 +259,7 @@ the roadmap owns membership, order and status.
 | E9 | Retired | Historical qualification allocation; originally E15-T18..T20, now E16-T14..T16 | None |
 | E15 | Completed | Contract adoption and foundation closeout; retained completed T1..T4 and T21; product allocations preserved Retired | None |
 | E17 | Completed | Corrected H1 contract adoption and Gul delta H2; bounded Phase 3 correction | None |
-| E16 | In Progress | Complete phone-first product and Gul-owned candidate campaign; E16-T1..T16; Phase 4 closeout precedes provider final verification | [Rebuild](todo/GUL-REBUILD.md) |
+| E16 | Completed | Complete phone-first product and Gul-owned candidate campaign; E16-T1..T16; Phase 4 H4 closeout precedes provider final verification | [Memo](implementation-memo.md#e16-profile-2-remediation-and-final-h3-candidate-binding-2026-11-23) |
 | Deferred-Gorae | Deferred | Separate future managed provider, not Dolgorae orchestration | None |
 | Deferred-Podway | Deferred | Read-only FSM graph/execution visualization after v0.1.3 | None |
 | Deferred-Handoff | Deferred | Atomic writer handoff; no implicit current scope | None |

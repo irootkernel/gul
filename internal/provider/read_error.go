@@ -25,10 +25,11 @@ const (
 	ReadAggregate
 	ReadWriter
 	ReadInteractions
+	ReadTimeline
 )
 
 func (s ReadStage) String() string {
-	names := [...]string{"unknown", "binding.session", "binding.readiness", "binding.record", "binding.workspace", "binding.controller", "binding.principal", "capabilities", "run", "verify_controller", "aggregate", "writer", "interactions"}
+	names := [...]string{"unknown", "binding.session", "binding.readiness", "binding.record", "binding.workspace", "binding.controller", "binding.principal", "capabilities", "run", "verify_controller", "aggregate", "writer", "interactions", "timeline"}
 	if int(s) >= len(names) {
 		return names[0]
 	}
@@ -49,6 +50,8 @@ func (s ReadStage) operation() pb.OperationKind {
 		return pb.OperationKind_OPERATION_KIND_GET_WORKSPACE_WRITER_STATUS
 	case ReadInteractions:
 		return pb.OperationKind_OPERATION_KIND_LIST_PENDING_INTERACTIONS
+	case ReadTimeline:
+		return pb.OperationKind_OPERATION_KIND_LIST_RUN_TIMELINE_ITEMS
 	}
 	return pb.OperationKind_OPERATION_KIND_UNSPECIFIED
 }
@@ -82,13 +85,16 @@ func blockedRead() ReadDisposition {
 
 func (f *ReadFailure) Disposition() ReadDisposition {
 	out := blockedRead()
-	if f.Stage < ReadSession || f.Stage > ReadInteractions {
+	if f.Stage < ReadSession || f.Stage > ReadTimeline {
 		return out
 	}
 	// A transport cause cannot override checked invalid evidence in a joined error.
 	if errors.Is(f.cause, ErrInvalid) || errors.Is(f.cause, ErrIncompatible) {
 		out.Code = "PROTOCOL_INCOMPATIBLE"
 		return out
+	}
+	if errors.Is(f.cause, ErrSnapshotRace) {
+		return ReadDisposition{Status: connect.CodeFailedPrecondition, Code: "RUN_STATE_CONFLICT", Action: "REFRESH_SNAPSHOT"}
 	}
 	var rpc *connect.Error
 	if errors.As(f.cause, &rpc) {
@@ -154,7 +160,7 @@ func (f *ReadFailure) readDetail(rpc *connect.Error) *pb.DolgoraeErrorDetail {
 		d.TurnId != nil || d.InteractionId != nil || d.SafeResumeCursor != nil || d.WriterBusy != nil {
 		return nil
 	}
-	scoped := f.Stage == ReadRun || f.Stage == ReadVerifyController || f.Stage == ReadAggregate || f.Stage == ReadInteractions
+	scoped := f.Stage == ReadRun || f.Stage == ReadVerifyController || f.Stage == ReadAggregate || f.Stage == ReadInteractions || f.Stage == ReadTimeline
 	if d.RunId != nil && (!scoped || f.runID == "" || *d.RunId != f.runID) {
 		return nil
 	}
@@ -202,6 +208,9 @@ func (f *ReadFailure) typedDisposition(rpc *connect.Error) ReadDisposition {
 			case d.Action == pb.RequiredClientAction_REQUIRED_CLIENT_ACTION_WAIT &&
 				d.RecoveryClassification == pb.RecoveryClassification_RECOVERY_CLASSIFICATION_NONE:
 				out.Status, out.Code, out.Action = connect.CodeUnavailable, "TRANSPORT_UNAVAILABLE", "WAIT"
+			case d.Action == pb.RequiredClientAction_REQUIRED_CLIENT_ACTION_FIX_REQUEST ||
+				d.Action == pb.RequiredClientAction_REQUIRED_CLIENT_ACTION_NONE:
+				out.Status, out.Code, out.Action = connect.CodeUnavailable, "TRANSPORT_UNAVAILABLE", "REFRESH_SNAPSHOT"
 			}
 		}
 	case "CONTROLLER_MISMATCH", "CONTROL_MODE_CONTROLLER_MISMATCH":

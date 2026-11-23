@@ -4,12 +4,12 @@ import type {Transport} from "@connectrpc/connect";
 import {renderToStaticMarkup} from "react-dom/server";
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query";
 import {ConversationItemSchema, ConversationKind, DeltaKind, Health, ListConversationResponseSchema, SafeActivitySchema, SessionMode, SessionState, SessionSummarySchema, WatchResponseSchema} from "../../api/generated/ts/gul/v2/gul_pb";
-import {ChronoStepCard, createDraftSaveMachine, groupActivitiesByTurn, NewSessionView, SessionLink, sortActivitiesChronologically} from "./read-app";
+import {ChronoStepCard, composerTextareaRows, createDraftSaveMachine, groupActivitiesByTurn, isWorkspaceWriterActive, NewSessionView, resolveDetachedState, SessionLink, shouldSubmitComposerKey, sortActivitiesChronologically} from "./read-app";
 import {ReadMarkdown} from "./read-markdown";
-import {readRoute} from "./read-router";
+import {formatRoute, readRoute} from "./read-router";
 import {reduceDelta, type StreamState} from "./read-stream";
 import {createReadClients, validateConversation, validateSummary} from "./read-clients";
-import {formatObservedAccess, hasVerifiedAutonomousAccess, ko, modeCopy} from "./i18n/ko";
+import {formatObservedAccess, formatOfflineFreshness, formatRelativeTime, hasVerifiedAutonomousAccess, ko, modeCopy} from "./i18n/ko";
 
 test("Files adapter normalizes the root on the actual generated transport", async () => {
   const seen: {method: string; path?: string}[] = [];
@@ -191,5 +191,71 @@ test("turn-associated activity grouping, bounded labels, and the two-mode sessio
   expect(newHtml).toContain(ko.initialPromptPlaceholder);
   expect(newHtml).not.toContain(ko.composerPlaceholder);
   expect(ko.noChangedFiles).toContain("최대 100건");
+  expect(ko.policyDesc).not.toContain("파운데이션");
+  expect(ko.policyDesc).not.toContain("E16");
+});
 
+test("M4: full SPA sub-routes parse, format, and reject traversal", () => {
+  const cases = [
+    ["/settings/defaults", {kind: "settings", section: "defaults"}],
+    ["/s/sess-1/changes", {kind: "session", id: "sess-1", entry: "", tab: "changes"}],
+    ["/s/sess-1/history", {kind: "session", id: "sess-1", entry: "", tab: "history"}],
+    ["/s/sess-1/files", {kind: "session", id: "sess-1", entry: "", tab: "files"}],
+    ["/s/sess-1/files/src/app.ts", {kind: "session", id: "sess-1", entry: "", tab: "files", filePath: "src/app.ts"}],
+    ["/s/sess-1/results", {kind: "session", id: "sess-1", entry: "", tab: "results"}],
+    ["/s/sess-1/results/res-1", {kind: "session", id: "sess-1", entry: "", tab: "results", resultId: "res-1"}],
+    ["/w/ws-1/files", {kind: "workspace-files", workspaceId: "ws-1"}],
+    ["/w/ws-1/files/docs/readme.md", {kind: "workspace-files", workspaceId: "ws-1", filePath: "docs/readme.md"}],
+  ] as const;
+  for (const [pathname, expected] of cases) {
+    const parsed = readRoute({pathname, search: ""});
+    expect(parsed).toEqual(expected);
+    expect(formatRoute(parsed)).toBe(pathname);
+  }
+  expect(readRoute({pathname: "/s/sess-1/files/../etc/passwd", search: ""})).toEqual({kind: "inbox"});
+  expect(readRoute({pathname: "/w/ws-1/files/..%2Fsecret", search: ""})).toEqual({kind: "inbox"});
+  expect(readRoute({pathname: "/settings/bad!section", search: ""})).toEqual({kind: "inbox"});
+});
+
+test("H6: composer keyboard send rules respect Cmd/Ctrl+Enter, touch coarse pointer, and IME", () => {
+  const enter = {key: "Enter", metaKey: false, ctrlKey: false, shiftKey: false, altKey: false};
+  expect(shouldSubmitComposerKey({...enter, metaKey: true}, {enterToSend: false, coarsePointer: true, imeBlocks: false})).toBe(true);
+  expect(shouldSubmitComposerKey({...enter, ctrlKey: true}, {enterToSend: false, coarsePointer: false, imeBlocks: false})).toBe(true);
+  expect(shouldSubmitComposerKey({...enter, metaKey: true}, {enterToSend: true, coarsePointer: false, imeBlocks: true})).toBe(false);
+  expect(shouldSubmitComposerKey(enter, {enterToSend: true, coarsePointer: true, imeBlocks: false})).toBe(false);
+  expect(shouldSubmitComposerKey(enter, {enterToSend: true, coarsePointer: false, imeBlocks: false})).toBe(true);
+  expect(shouldSubmitComposerKey({...enter, shiftKey: true}, {enterToSend: true, coarsePointer: false, imeBlocks: false})).toBe(false);
+  expect(shouldSubmitComposerKey(enter, {enterToSend: false, coarsePointer: false, imeBlocks: false})).toBe(false);
+});
+
+test("M9, M10, M11, M13, L1: writer active, relative time, markdown tables, and composer rows", () => {
+  const roActive = {mode: SessionMode.READ_ONLY, state: SessionState.ACTIVE, effectiveAccess: "read_only"};
+  const rwActive = {mode: SessionMode.CAN_EDIT, state: SessionState.ACTIVE, effectiveAccess: "write"};
+  expect(isWorkspaceWriterActive(roActive, {writerState: "WRITER_AUTHORITY_STATE_NONE"})).toBe(false);
+  expect(isWorkspaceWriterActive(roActive, undefined)).toBe(false);
+  expect(isWorkspaceWriterActive(roActive, {writerState: "WRITER_AUTHORITY_STATE_ACTIVE"})).toBe(true);
+  expect(isWorkspaceWriterActive(rwActive, {writerState: "WRITER_AUTHORITY_STATE_ACTIVE"})).toBe(true);
+  expect(isWorkspaceWriterActive(rwActive, {writerState: "WRITER_AUTHORITY_STATE_NONE"})).toBe(false);
+
+  const now = Date.UTC(2026, 10, 23, 12, 0, 0);
+  expect(formatRelativeTime(new Date(now - 10_000), now)).toBe("방금 전");
+  expect(formatRelativeTime(new Date(now - 3 * 60_000), now)).toBe("3분 전");
+  expect(formatRelativeTime(new Date(now - 2 * 3600_000), now)).toBe("2시간 전");
+  expect(formatRelativeTime(new Date(now - 2 * 86400_000), now)).toBe("2일 전");
+  expect(formatOfflineFreshness(new Date(now - 3 * 60_000), now)).toBe("연결 끊김 · 3분 전 정보");
+
+  const tableHtml = renderToStaticMarkup(<ReadMarkdown text={"| 항목 | 상태 |\n| --- | --- |\n| 테스트 | 통과 |"} />);
+  expect(tableHtml).toContain("<table");
+  expect(tableHtml).toContain('<th scope="col">항목</th>');
+  expect(tableHtml).toContain("<td>통과</td>");
+
+  expect(composerTextareaRows("")).toBe(2);
+  expect(composerTextareaRows("1\n2\n3\n4")).toBe(4);
+  expect(composerTextareaRows("1\n2\n3\n4\n5\n6\n7\n8")).toBe(6);
+
+  // Browser Back from /s/<id>?entry=<cursor> to /s/<id> resets detached state to live tail.
+  expect(resolveDetachedState({detached: false, entry: ""}, {entry: "42", tab: undefined})).toEqual({detached: true, entry: "42"});
+  expect(resolveDetachedState({detached: true, entry: "42"}, {entry: "", tab: undefined})).toEqual({detached: false, entry: ""});
+  // Switching to a sub-tab preserves the detached cursor until returning or resetting.
+  expect(resolveDetachedState({detached: true, entry: "42"}, {entry: "", tab: "changes"})).toEqual({detached: true, entry: "42"});
 });

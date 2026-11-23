@@ -2,10 +2,12 @@ import {expect, test} from "bun:test";
 import {create} from "@bufbuild/protobuf";
 import {renderToStaticMarkup} from "react-dom/server";
 import {SafeActivitySchema} from "../../api/generated/ts/gul/v2/gul_pb";
-import {CompareFixedRevisionsResponseSchema, FileGitState, FilePreviewKind} from "../../api/generated/ts/gul/v2/gul_pb";
+import {CompareFixedRevisionsResponseSchema, FileChangeKind, FileGitState, FilePreviewKind, ListChangedFilesResponseSchema} from "../../api/generated/ts/gul/v2/gul_pb";
 import {textDiff, pairRows, sequenceDiff} from "./file-diff";
 import {ChronoStepCard, TurnActivity, turnHasEnded} from "./turn-activity";
 import {FileComparison} from "./file-comparison";
+import {ChangesPane, isGitListingAuthoritative, resolveChangedFilesView} from "./changes-pane";
+import type {FileClient} from "./file-pane";
 
 test("diff reconstructs both exact revisions including Unicode, empty sides and missing final newline", () => {
   for (const [before, after] of [["", "new\n"], ["old\n", ""], ["한글\r\nend", "한글\r\n다음\n"], ["same\n", "same"], ["a\nb\nc\n", "a\nB\nc\nd\n"]] as const) {
@@ -71,4 +73,39 @@ test("line-ending-only changes remain visible and shared diff copy respects the 
   expect(korean).toContain('role="region" tabindex="0"');
   expect(korean).toContain("삭제:");
   expect(korean).toContain("추가:");
+});
+
+test("ChangesPane treats AVAILABLE and UNBORN_HEAD as authoritative without falling back to stale paths on clean trees", () => {
+  expect(isGitListingAuthoritative(FileGitState.AVAILABLE)).toBe(true);
+  expect(isGitListingAuthoritative(FileGitState.UNBORN_HEAD)).toBe(true);
+  expect(isGitListingAuthoritative(FileGitState.NOT_REPOSITORY)).toBe(false);
+  expect(isGitListingAuthoritative(FileGitState.UNAVAILABLE)).toBe(false);
+  expect(isGitListingAuthoritative(undefined)).toBe(false);
+
+  const client = {listChangedFiles: async () => create(ListChangedFilesResponseSchema)} as unknown as FileClient;
+
+  // Clean AVAILABLE repo must not fall back to stale historical activity paths.
+  const cleanAvailable = create(ListChangedFilesResponseSchema, {gitState: FileGitState.AVAILABLE, entries: []});
+  expect(resolveChangedFilesView(cleanAvailable, ["stale/old.go"])).toEqual({authoritative: true, unbornHead: false, items: []});
+  const cleanHtml = renderToStaticMarkup(<ChangesPane workspaceId="ws" paths={["stale/old.go"]} client={client} listing={cleanAvailable} />);
+  expect(cleanHtml).toContain("변경된 파일이 없습니다");
+  expect(cleanHtml).not.toContain("stale/old.go");
+
+  // UNBORN_HEAD renders initial uncommitted files and appropriate unborn-HEAD copy.
+  const unbornWithFiles = create(ListChangedFilesResponseSchema, {
+    gitState: FileGitState.UNBORN_HEAD,
+    entries: [{relativePath: "README.md", kind: FileChangeKind.ADDED, staged: true, additions: 3, deletions: 0, countsAvailable: true}],
+  });
+  expect(resolveChangedFilesView(unbornWithFiles, ["stale/old.go"])).toMatchObject({authoritative: true, unbornHead: true});
+  const unbornHtml = renderToStaticMarkup(<ChangesPane workspaceId="ws" paths={["stale/old.go"]} client={client} listing={unbornWithFiles} />);
+  expect(unbornHtml).toContain("첫 커밋이 없는 Git 저장소");
+  expect(unbornHtml).toContain("README.md");
+  expect(unbornHtml).toContain("+3");
+  expect(unbornHtml).not.toContain("stale/old.go");
+
+  // Non-Git repository falls back to observed activity paths.
+  const nonGit = create(ListChangedFilesResponseSchema, {gitState: FileGitState.NOT_REPOSITORY, entries: []});
+  expect(resolveChangedFilesView(nonGit, ["observed/file.ts"])).toEqual({authoritative: false, unbornHead: false, items: [{path: "observed/file.ts"}]});
+  const fallbackHtml = renderToStaticMarkup(<ChangesPane workspaceId="ws" paths={["observed/file.ts"]} client={client} listing={nonGit} />);
+  expect(fallbackHtml).toContain("observed/file.ts");
 });

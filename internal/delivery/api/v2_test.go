@@ -91,6 +91,17 @@ func TestV2ReadsUseAuthenticatedSubjectAndCSRFAndBoundedPages(t *testing.T) {
 	if _, err = conversation.ListConversation(t.Context(), authHeaders(f, &gulv2.ListConversationRequest{SessionId: "v2-session", Before: "2", After: "1"}, token, csrf)); connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Fatal("ambiguous paging", err)
 	}
+	if _, err = conversation.ListConversation(t.Context(), authHeaders(f, &gulv2.ListConversationRequest{SessionId: "v2-session", Before: "2", Around: "1"}, token, csrf)); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatal("ambiguous around paging", err)
+	}
+	userOnly, err := conversation.ListConversation(t.Context(), authHeaders(f, &gulv2.ListConversationRequest{SessionId: "v2-session", FilterKind: gulv2.ConversationKind_CONVERSATION_KIND_USER}, token, csrf))
+	if err != nil || len(userOnly.Msg.Items) != 1 || userOnly.Msg.Items[0].Cursor != "1" || userOnly.Msg.Items[0].Text != "PROMPT-CANARY" {
+		t.Fatal("filter_kind user mismatch", userOnly, err)
+	}
+	around, err := conversation.ListConversation(t.Context(), authHeaders(f, &gulv2.ListConversationRequest{SessionId: "v2-session", Around: "1", Limit: 2}, token, csrf))
+	if err != nil || len(around.Msg.Items) != 2 || around.Msg.Items[0].Cursor != "2" || around.Msg.Items[1].Cursor != "1" {
+		t.Fatal("around paging mismatch", around, err)
+	}
 	original, err := conversation.ReadOriginal(t.Context(), authHeaders(f, &gulv2.ReadOriginalRequest{SessionId: "v2-session", Cursor: "1"}, token, csrf))
 	if err != nil || original.Msg.ByteLength != uint64(len("PROMPT-CANARY")) || original.Msg.Sha256 != fmt.Sprintf("%x", sha256.Sum256([]byte("PROMPT-CANARY"))) {
 		t.Fatal(original, err)

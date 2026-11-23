@@ -23,7 +23,7 @@ func candidatePackage(t *testing.T) {
 func TestPackagedCandidateDefaultsAndAdmission(t *testing.T) {
 	candidatePackage(t)
 	data, port, logs := packageDefaults("/home")
-	if data != "/home/Library/Application Support/Gul-candidate-quiescence" || port != 17430 || logs != "/home/Library/Logs/Gul-candidate-quiescence" {
+	if data != "/home/Library/Application Support/Gul-candidate-h3" || port != 17431 || logs != "/home/Library/Logs/Gul-candidate-h3" {
 		t.Fatal(data, port, logs)
 	}
 	privateHome := data + "-provider"
@@ -55,12 +55,17 @@ func TestPackagedCandidateDefaultsAndAdmission(t *testing.T) {
 	if err := guardDeliveryCommand("/home", "desktop", gateway.FinalCodex169Candidate, "/home/.gul-candidate-ar", "/image", data, "/production", ""); !errors.Is(err, gateway.ErrIdentity) {
 		t.Fatal("final candidate admitted retained approval state", err)
 	}
-	for _, retained := range []string{filepath.Join("/home", ".gul-candidate-f"), filepath.Join("/home", "Library", "Application Support", "Gul-candidate-final")} {
-		if err := guardDeliveryCommand("/home", "desktop", gateway.StartupQuiescenceCandidate, retained, "/image", data, "/production", ""); !errors.Is(err, gateway.ErrIdentity) {
-			t.Fatal("startup quiescence candidate reused an earlier candidate root as provider HOME", err)
+	for _, retained := range []string{
+		filepath.Join("/home", ".gul-candidate-f"),
+		filepath.Join("/home", "Library", "Application Support", "Gul-candidate-final"),
+		filepath.Join("/home", ".gul-candidate-q"),
+		filepath.Join("/home", "Library", "Application Support", "Gul-candidate-quiescence"),
+	} {
+		if err := guardDeliveryCommand("/home", "desktop", gateway.H3ReleaseCandidate, retained, "/image", data, "/production", ""); !errors.Is(err, gateway.ErrIdentity) {
+			t.Fatal("H3 release candidate reused an earlier candidate root as provider HOME", err)
 		}
-		if err := guardDeliveryCommand("/home", "desktop", gateway.StartupQuiescenceCandidate, shortHome, "/image", retained, "/production", ""); !errors.Is(err, gateway.ErrIdentity) {
-			t.Fatal("startup quiescence candidate reused an earlier candidate root as Gul data", err)
+		if err := guardDeliveryCommand("/home", "desktop", gateway.H3ReleaseCandidate, shortHome, "/image", retained, "/production", ""); !errors.Is(err, gateway.ErrIdentity) {
+			t.Fatal("H3 release candidate reused an earlier candidate root as Gul data", err)
 		}
 	}
 	if len(filepath.Join(shortHome, "Library", "Caches", "Gul", "runtime", "g-4294967295", "rpc.sock")) >= 104 {
@@ -101,7 +106,7 @@ func TestPackagedCandidateOfflineDesktopWithoutQualificationFlags(t *testing.T) 
 		if view.Origin != "https://127.0.0.1:"+strconv.Itoa(c.Port) || view.SetupCredential == "" || view.DesktopCredential == "" {
 			t.Fatal("offline first-run attachment unavailable")
 		}
-		if err := gateway.ValidateDevelopmentCandidate(gateway.StartupQuiescenceCandidate, candidateProviderHome(home)); err != nil {
+		if err := gateway.ValidateDevelopmentCandidate(gateway.H3ReleaseCandidate, candidateProviderHome(home)); err != nil {
 			t.Fatal("candidate provider namespace not protected", err)
 		}
 		closeWindow()

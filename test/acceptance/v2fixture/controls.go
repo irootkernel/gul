@@ -86,6 +86,16 @@ func (p *Provider) SetFault(id, kind string, enabled bool) error {
 		}
 	case "session":
 		r.offline = enabled
+	case "continuation-required":
+		r.aggregate.RequiredAction = pb.RequiredClientAction_REQUIRED_CLIENT_ACTION_NONE
+		if enabled {
+			r.aggregate.RequiredAction = pb.RequiredClientAction_REQUIRED_CLIENT_ACTION_CREATE_WRITE_CONTINUATION
+		}
+		r.aggregate.AggregateRevision++
+		r.aggregate.SourceRevision = r.aggregate.AggregateRevision
+		p.emit(r, r.run.GetActiveTurn().GetTurnId(), func(event *pb.DurableRunEvent) {
+			event.Event = &pb.DurableRunEvent_RunStateChanged{RunStateChanged: &pb.RunStateChanged{Current: r.run.Lifecycle}}
+		})
 	case "close-rejected":
 		if r.closeRejected && !enabled {
 			p.emit(r, r.run.GetActiveTurn().GetTurnId(), func(event *pb.DurableRunEvent) {
@@ -101,9 +111,14 @@ func (p *Provider) SetFault(id, kind string, enabled bool) error {
 	return nil
 }
 
-func artifact(id string, data []byte) *pb.ArtifactRef {
-	sum := sha256.Sum256(data)
-	return &pb.ArtifactRef{ArtifactId: id, Kind: pb.ArtifactKind_ARTIFACT_KIND_FINAL_RESPONSE, Visibility: pb.ArtifactVisibility_ARTIFACT_VISIBILITY_CONTROLLER_ONLY, MediaType: "text/plain; charset=utf-8", ByteLength: uint64(len(data)), Sha256: hex.EncodeToString(sum[:])}
+type timelineArtifact struct {
+	data []byte
+	kind pb.ArtifactKind
+}
+
+func (a timelineArtifact) ref(id string) *pb.ArtifactRef {
+	sum := sha256.Sum256(a.data)
+	return &pb.ArtifactRef{ArtifactId: id, Kind: a.kind, Visibility: pb.ArtifactVisibility_ARTIFACT_VISIBILITY_CONTROLLER_ONLY, MediaType: "text/plain; charset=utf-8", ByteLength: uint64(len(a.data)), Sha256: hex.EncodeToString(sum[:])}
 }
 func (p *Provider) GetArtifact(ctx context.Context, q *pb.GetArtifactRequest) (*pb.GetArtifactResponse, error) {
 	p.mu.Lock()
@@ -113,11 +128,11 @@ func (p *Provider) GetArtifact(ctx context.Context, q *pb.GetArtifactRequest) (*
 	if err != nil {
 		return nil, err
 	}
-	body, ok := r.artifacts[q.ArtifactId]
+	a, ok := r.artifacts[q.ArtifactId]
 	if !ok {
 		return nil, missing()
 	}
-	return &pb.GetArtifactResponse{Artifact: artifact(q.ArtifactId, body), MaximumChunkSize: 256 << 10}, ctx.Err()
+	return &pb.GetArtifactResponse{Artifact: a.ref(q.ArtifactId), MaximumChunkSize: 256 << 10}, ctx.Err()
 }
 func (p *Provider) ReadArtifactChunk(ctx context.Context, q *pb.ReadArtifactChunkRequest) (*pb.ReadArtifactChunkResponse, error) {
 	p.mu.Lock()
@@ -127,17 +142,33 @@ func (p *Provider) ReadArtifactChunk(ctx context.Context, q *pb.ReadArtifactChun
 	if err != nil {
 		return nil, err
 	}
-	body, ok := r.artifacts[q.ArtifactId]
+	a, ok := r.artifacts[q.ArtifactId]
 	if !ok {
 		return nil, missing()
 	}
-	if q.Offset > uint64(len(body)) || q.Length == 0 || q.Length > 256<<10 {
+	if q.Offset > uint64(len(a.data)) || q.Length == 0 || q.Length > 256<<10 {
 		return nil, invalid()
 	}
-	end := min(q.Offset+uint64(q.Length), uint64(len(body)))
-	data := append([]byte(nil), body[q.Offset:end]...)
-	ref := artifact(q.ArtifactId, body)
-	return &pb.ReadArtifactChunkResponse{ArtifactId: q.ArtifactId, Offset: q.Offset, Length: uint32(len(data)), Data: data, Eof: end == uint64(len(body)), TotalByteLength: uint64(len(body)), Sha256: ref.Sha256}, ctx.Err()
+	end := min(q.Offset+uint64(q.Length), uint64(len(a.data)))
+	data := append([]byte(nil), a.data[q.Offset:end]...)
+	ref := a.ref(q.ArtifactId)
+	return &pb.ReadArtifactChunkResponse{ArtifactId: q.ArtifactId, Offset: q.Offset, Length: uint32(len(data)), Data: data, Eof: end == uint64(len(a.data)), TotalByteLength: uint64(len(a.data)), Sha256: ref.Sha256}, ctx.Err()
+}
+
+func (p *Provider) AppendPromptArtifact(id, text string) (string, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	r, err := p.run(id)
+	if err != nil {
+		return "", err
+	}
+	p.addText(r, fmt.Sprintf("artifact-prompt-%d", r.sequence), "", pb.TimelineItemType_TIMELINE_ITEM_TYPE_USER_INPUT_ACCEPTED)
+	item := r.items[len(r.items)-1]
+	artifactID := "prompt-" + item.Cursor
+	a := timelineArtifact{data: []byte(text), kind: pb.ArtifactKind_ARTIFACT_KIND_USER_INPUT}
+	r.artifacts[artifactID] = a
+	item.Content = &pb.TimelineItem_Artifact{Artifact: a.ref(artifactID)}
+	return item.Cursor, nil
 }
 
 // AppendHistory creates fixture data, not native execution evidence. It retains
@@ -154,15 +185,20 @@ func (p *Provider) AppendHistory(id string, turns int, final string) error {
 	}
 	for i := 0; i < turns; i++ {
 		turn := fmt.Sprintf("history-%d", i)
-		p.addText(r, turn, fmt.Sprintf("이전 지시 %d", i), pb.TimelineItemType_TIMELINE_ITEM_TYPE_USER_INPUT_ACCEPTED)
+		prompt := fmt.Sprintf("이전 지시 %d", i)
+		if i >= turns-2 {
+			prompt = "같은 내용의 별도 지시"
+		}
+		p.addText(r, turn, prompt, pb.TimelineItemType_TIMELINE_ITEM_TYPE_USER_INPUT_ACCEPTED)
 		p.addText(r, turn, fmt.Sprintf("이전 답변 %d", i), pb.TimelineItemType_TIMELINE_ITEM_TYPE_ASSISTANT_RESPONSE_FINAL)
 	}
 	if final != "" {
 		p.addText(r, "latest", final, pb.TimelineItemType_TIMELINE_ITEM_TYPE_ASSISTANT_RESPONSE_FINAL)
 		if len(final) > 64<<10 {
-			ref := artifact("oversized-"+id, []byte(final))
-			r.artifacts[ref.ArtifactId] = []byte(final)
-			r.items[len(r.items)-1].Content = &pb.TimelineItem_Artifact{Artifact: clone(ref)}
+			a := timelineArtifact{data: []byte(final), kind: pb.ArtifactKind_ARTIFACT_KIND_FINAL_RESPONSE}
+			ref := a.ref("oversized-" + id)
+			r.artifacts[ref.ArtifactId] = a
+			r.items[len(r.items)-1].Content = &pb.TimelineItem_Artifact{Artifact: ref}
 		}
 	}
 	return nil

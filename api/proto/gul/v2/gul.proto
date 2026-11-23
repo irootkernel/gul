@@ -48,6 +48,7 @@ service FileService {
   rpc GetGitStatus(GetGitStatusRequest) returns (GetGitStatusResponse);
   rpc CompareFixedRevisions(CompareFixedRevisionsRequest) returns (CompareFixedRevisionsResponse);
   rpc WatchFileChanges(WatchFileChangesRequest) returns (stream FileChange);
+  rpc ListChangedFiles(ListChangedFilesRequest) returns (ListChangedFilesResponse);
 }
 message StageAttachmentRequest {
   string session_id = 1;
@@ -166,6 +167,7 @@ message RetryProviderRequest {}
 message SettingsDefaults {
   string profile = 1; string model = 2; string effort = 3;
   string role = 4; string policy = 5; bool enter_to_send = 6;
+  string theme = 7;
 }
 message HostSettings {
   uint32 port = 1; string tailnet_host = 2; string dolgorae_executable = 3;
@@ -186,6 +188,7 @@ message SettingsServiceUpdateRequest {
   optional string profile = 2; optional string model = 3; optional string effort = 4;
   optional string role = 5; optional string policy = 6; optional bool enter_to_send = 7;
   optional string tailnet_host = 8; optional uint32 port = 9;
+  optional string theme = 10;
 }
 enum SettingsHealthCode {
   SETTINGS_HEALTH_CODE_UNSPECIFIED = 0;
@@ -698,17 +701,23 @@ message ConversationItem {
   uint64 original_length = 6;
   string original_sha256 = 7;
   google.protobuf.Timestamp occurred_at = 8;
+  // One-based position among accepted Primary user prompts. Zero if the
+  // item is not a prompt or the preceding timeline is still being recovered.
+  uint64 prompt_ordinal = 9;
 }
 message ListConversationRequest {
   string session_id = 1;
   string before = 2;
   string after = 3;
   uint32 limit = 4;
+  ConversationKind filter_kind = 5;
+  string around = 6;
 }
 message ListConversationResponse {
   repeated ConversationItem items = 1;
   string before = 2;
   string after = 3;
+  bool retained_while_unavailable = 4;
 }
 message ReadOriginalRequest {
   string session_id = 1;
@@ -979,6 +988,27 @@ message CompareFixedRevisionsResponse {
   bool head_missing = 5;
   bool working_missing = 6;
   string previous_relative_path = 7;
+}
+
+message ListChangedFilesRequest {
+  string workspace_id = 1;
+}
+
+message ChangedFileEntry {
+  string relative_path = 1;
+  string previous_path = 2;
+  FileChangeKind kind = 3;
+  bool staged = 4;
+  bool unstaged = 5;
+  uint32 additions = 6;
+  uint32 deletions = 7;
+  bool binary = 8;
+  bool counts_available = 9;
+}
+
+message ListChangedFilesResponse {
+  FileGitState git_state = 1;
+  repeated ChangedFileEntry entries = 2;
 }
 
 message WatchFileChangesRequest { string workspace_id = 1; }

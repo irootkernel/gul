@@ -20,15 +20,15 @@
     },
     {
       "path": "go/clientv2/contract.go",
-      "sha256": "4fe75b075254ef95bb4eeff3c0daf3a9341dedf4cc02928c1ca113772a814101"
+      "sha256": "c7edb7a8b5261b506c54e743a730c927b163789b7f81cf7818f232aa3aeedb7d"
     },
     {
       "path": "go/clientv2/contract_test.go",
-      "sha256": "73b47cffd7e4f0da41b606fb5e0e8d3a32aeb00a50c55f34ce559f1a86cb4b25"
+      "sha256": "4e20b38c4692c09abffc445937a27a42306718248c58864c2ec70145bb79e3ce"
     },
     {
       "path": "go/clientv2/known_error_codes.go",
-      "sha256": "91bc46e68be45e63fda07d85040df607da0db40f40f7da89941a0a82871be80e"
+      "sha256": "862910d0f2af55f918b6f1ee735695b38e25ecc9aaf06783ea1506d0a87654da"
     },
     {
       "path": "go/clientv2/mutation_policy.go",

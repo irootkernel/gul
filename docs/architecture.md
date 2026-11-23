@@ -6,7 +6,7 @@
 | Product | Gul |
 | Version | 0.1.0-dolgorae-consumer-v2-target |
 | Status | Approved target rebaseline; E8 completed for authenticated host/delivery; E14 completed for assembled fake-provider acceptance; E2 completed for released-provider integration with permitted native fakes; E16 retains live/device/fault/security/deployment qualification |
-| Last updated | 2026-11-16 |
+| Last updated | 2026-11-23 |
 
 
 ## E16-T16 usable-product completion amendment, approved 2026-11-17
@@ -58,8 +58,8 @@ protected auth, Controller, FileService, host and generated provider boundaries.
 Provider revisions and idempotency remain authoritative. Master confirmed
 Section 3.3's network target on 2026-11-07: deny Funnel only on Gul's Serve
 endpoint, return 403 for `Tailscale-Funnel-Request`, and require matching
-Tailscale CLI/daemon versions at least 1.102.4. E16-T4 implementation and
-operation-time Serve approval remain due. Exact production version/contract admission
+Tailscale CLI/daemon versions at least 1.102.4. E16-T4 implementation and local
+functional verification are complete; operation-time Serve approval remains separate. Exact production version/contract admission
 and an isolated checksum-bound RC profile replace the proposed version range.
 
 These targets supersede the listed legacy architecture decisions for E15/E16 work.
@@ -124,7 +124,9 @@ watermark in the creation attempt's namespace fence. Closing a key leaves the
 first prompt available for explicit restoration to the creation form. Recovering
 an accepted Run restores its draft without submitting a Turn.
 The current generated contract lock SHA-256 is
-`8ce492948a40bfd67f1ebcaf3a34b9e8ad768fff823d8650084c53cbdb4c5ae6`.
+`acd95a6f7aa236bd6425ed68afad5f6942dfbac51e7f5b60680e7cabcc047360` (updating
+historical `8ce492948a40bfd67f1ebcaf3a34b9e8ad768fff823d8650084c53cbdb4c5ae6`
+with the final immutable EPIC-021 H3 client pin).
 
 Original TASK-069 acceptance records event timing origin/clock correlation and
 watch cancellation/resume agreement. Actual runtime qualification and the
@@ -863,7 +865,11 @@ Interaction answers remain possible while the Turn is waiting.
 Prompt History is a separate projection of Primary USER_INPUT_ACCEPTED timeline
 items. Stable Run/item/cursor/Turn identity drives ordering and deduplication;
 matching text does not. Show ordinal, provider time, original preview/full body,
-and Turn navigation. Long inputs use authorized user-input artifacts. Rejected,
+and Turn navigation. Inline prompt previews appear in the history list. When a
+prompt contains only an artifact reference, opening that item reads the
+authorized original and verifies its length, digest and UTF-8 before showing
+the preview and full text. Collapsing the original keeps the verified preview
+visible for that item. Rejected,
 pending, draft, and unknown attempts are not silently inserted into accepted
 history. Full pagination and restart/close restore the same original history.
 The timeline cache is not a resend queue and never authorizes mutation replay.
@@ -1042,8 +1048,9 @@ implicitly return complete history or all results.
 | DirectSessionService.ListSpecialistResults | session_id, optional page_token, page_size | snapshot_id, ordered SpecialistResult summaries, optional next_page_token, traversal_complete, freshness and observed_at. E4-T5. |
 
 PromptHistoryItem contains prompt_item_id, one-based ordinal, accepted_at,
-exact-original preview, preview_truncated and conversation_entry_id. It contains
-only accepted human input. Ordinals count validated accepted human items from the
+exact-original preview, preview_truncated and conversation_entry_id. A
+reference-only prompt obtains its preview when the user opens that item. Prompt
+History contains only accepted human input. Ordinals count validated accepted human items from the
 start of the retained history, not ledger gaps, local send attempts or timestamps.
 The backend tracks validated prefix coverage with its checkpoint. It must not
 assign an ordinal from a partial suffix or deduplicate by text. Stable mappings
@@ -1565,7 +1572,15 @@ content can be reread explicitly without reinsertion into SQLite. Each migration
 rollback image. The v12 golden fixture preserves session/controller identities
 and makes legacy unknown submits manual-only. Content stays in the conversation
 cache; activity retains redacted metadata and reasoning counts. Originals are
-length/digest-verified with a 64 MiB memory cache. Browser assets use manifest
+length/digest-verified with a 64 MiB memory cache. Oversized provider-inline
+conversation text is retained with its authorized conversation row under the
+same retention policy. Retained lists and closed-session reloads return a
+bounded preview of oversized inline text. An explicit original read can verify
+and return the retained bytes after restart during a history outage.
+Provider-owned artifact bodies use a separate read path. A Run snapshot refresh
+preserves a known history outage until the history worker reports recovery.
+Closed-session reloads follow opaque provider page tokens and use numeric item
+cursors only to identify and order entries. Browser assets use manifest
 ETags and checked gzip with manifest hash/size verification. Master's 2026-11-11
 directive suspends compressed-size performance limits. The mandatory serial gate
 and focused checks pass. Three-reviewer confirmation resolves the final wake-loss
@@ -2382,6 +2397,59 @@ Both settings passes retain exact provider/HOME, no-tailnet and actual-OS
 production data/port guards. Private flags do not prove ordinary no-flag S1.
 The new catalog policy above addresses creation; actual successor-pair
 qualification remains separate from this implementation and producer evidence.
+
+### E16-T16 remediation and Profile 2 audit synchronization (2026-11-23)
+
+Combined E16-T16 remediation (`fcf6e5f`) and Profile 2 audit fixes extend the
+authenticated `gul.v2` surface and runtime bounds while preserving all existing
+authority and isolation invariants:
+
+- **`FileService.ListChangedFiles`**: invokes bounded installed Git directly
+  (no shell) over the verified Workspace root to list staged/unstaged changed
+  files, renames, binary indicators and line-count summaries for the Changes tab.
+- **`SettingsDefaults.theme`**: persists revisioned UI theme preference
+  (`""`, `"system"`, `"light"`, `"dark"`) in `config.json` and exposes it through
+  `SettingsService.Get` and `SettingsService.Update`.
+- **Server-side Prompt History and conversation queries**:
+  `ConversationService.ListConversation` supports `filter_kind` (`USER` /
+  `ASSISTANT`) and `around` cursor windowing for jump-to-turn views.
+  `ConversationItem.prompt_ordinal` reports the one-based accepted Primary user
+  prompt position only when verified prefix coverage reaches that item (and `0`
+  while earlier prefix backfill is incomplete). `ListConversationResponse.retained_while_unavailable`
+  signals retained SQLite rows served during a history outage, and Run snapshot
+  refreshes preserve a known history outage until the history worker recovers.
+- **Closed-session opaque paging and retained inline originals**: closed-session
+  reloads walk opaque provider tokens (`walkClosedTimeline`) with a bounded page
+  count and strictly increasing numeric cursors, returning bounded previews for
+  oversized inline text in lists while `ReadOriginal` verifies and returns the
+  complete bytes.
+- **Aligned mutation timeouts and transient lookup resilience**: `StartRun` and
+  `CloseRun` use 75-second RPC timeouts aligned with Dolgorae's 70-second budget.
+  Post-acceptance Submit `LookupOperation` retries bounded transient transport
+  errors (`100 ms`, `200 ms`) before preserving uncertainty.
+- **Idle polling and 30-day idle draft expiration**: unseen idle sessions poll on
+  a 10-minute cadence (closed sessions make zero background calls). Hourly engine
+  maintenance runs `PruneMaintenance` alongside `PruneConversation`, expiring idle
+  editable drafts untouched for 30 days when no open submission or creation
+  attempt holds them, advancing draft revisions, sweeping unreferenced attachments
+  and purging expired legacy `provider_replay_material`. Closed-conversation
+  pruning atomically preserves per-workspace recency in schema v21
+  `pruned_workspace_usage`.
+- **Production admission and approval sanitization**: production public-v2
+  admission verifies `EventProjectionVersion = 1` and admits both the 64-method
+  H1 descriptor (`H1Descriptor`) and the 65-method Start-reconciliation descriptor
+  (`StartReconciliationDescriptorSHA256`). Approval-card decoding rewrites
+  workspace roots to `[workspace]` and fails closed on `.dolgorae`,
+  out-of-workspace/host-root/parent-root paths (including inside unified diff
+  headers/bodies) and shell-quote/wrapper path smuggling.
+- **Delivery and Push**: staged image previews use CSP-safe base64 `data:image/...`
+  URLs (never `blob:` URLs under strict `img-src 'self' data:`), SPA fallback
+  routing admits dotted `/s/...` and `/w/...` routes while blocking asset
+  overrides and `..` traversal, and Web Push VAPID `sub` uses the configured
+  HTTPS tailnet URL or defaults to `https://gul.local`.
+
+Final combined-source H3/H4 and bounded real-account verification remain separate
+from these source and fixture updates.
 
 ### E16-T15: diagnostic references and conversation retention
 

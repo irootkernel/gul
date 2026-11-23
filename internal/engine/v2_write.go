@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 	"unicode/utf8"
 
 	"connectrpc.com/connect"
@@ -968,10 +969,7 @@ func (e *Engine) dispatchSubmitTurn(ctx context.Context, repo v2Repository, port
 		e.Hub.Publish(subject, sessionID, "attempt")
 		return e.buildSubmitResult(ctx, subject, sessionID, updated)
 	}
-	lookupResp, err := port.LookupOperation(ctx, &publicv2.LookupOperationRequest{
-		Controller: carrierRef,
-		Operation:  originalOp,
-	})
+	lookupResp, err := lookupSubmitAccepted(ctx, port, carrierRef, originalOp)
 	if err != nil || clientv2.ValidateLookup(lookupResp, originalOp) != nil || lookupResp.GetAccepted() == nil ||
 		lookupResp.GetAccepted().GetReceipt().GetSubjects().GetRunId() != attempt.RunID ||
 		lookupResp.GetAccepted().GetReceipt().GetSubjects().GetTurnId() != turn.GetTurnId() {
@@ -983,6 +981,46 @@ func (e *Engine) dispatchSubmitTurn(ctx context.Context, repo v2Repository, port
 		return e.buildSubmitResult(ctx, subject, sessionID, updated)
 	}
 	return e.finalizeAcceptedSubmit(ctx, repo, store, subject, sessionID, attempt.AttemptID, turn.GetTurnId(), lookupResp.GetAccepted().GetReceipt())
+}
+
+func transientLookupError(ctx context.Context, err error) bool {
+	if err == nil || ctx.Err() != nil || errors.Is(err, context.Canceled) ||
+		errors.Is(err, provider.ErrInvalid) || errors.Is(err, provider.ErrIncompatible) {
+		return false
+	}
+	var rpc *connect.Error
+	if errors.As(err, &rpc) {
+		switch rpc.Code() {
+		case connect.CodeUnavailable, connect.CodeDeadlineExceeded, connect.CodeResourceExhausted,
+			connect.CodeAborted, connect.CodeUnknown, connect.CodeInternal:
+			return true
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+func lookupSubmitAccepted(ctx context.Context, port provider.PublicV2Port, carrierRef *publicv2.ControllerCarrierRef, originalOp *publicv2.OperationRef) (*publicv2.LookupOperationResponse, error) {
+	backoffs := [...]time.Duration{100 * time.Millisecond, 200 * time.Millisecond}
+	var resp *publicv2.LookupOperationResponse
+	var err error
+	for i := 0; ; i++ {
+		resp, err = port.LookupOperation(ctx, &publicv2.LookupOperationRequest{
+			Controller: carrierRef,
+			Operation:  originalOp,
+		})
+		if err == nil || i >= len(backoffs) || !transientLookupError(ctx, err) {
+			return resp, err
+		}
+		timer := time.NewTimer(backoffs[i])
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return nil, ctx.Err()
+		case <-timer.C:
+		}
+	}
 }
 
 func (e *Engine) finalizeAcceptedSubmit(ctx context.Context, repo v2Repository, store V2WriteStore, subject, sessionID, attemptID, turnID string, receipt *publicv2.OperationReceipt) (SubmitResult, error) {

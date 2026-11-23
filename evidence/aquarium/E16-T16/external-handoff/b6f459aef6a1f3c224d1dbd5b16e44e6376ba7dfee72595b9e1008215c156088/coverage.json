@@ -1,0 +1,30 @@
+{
+  "schema": "gul.phase4-coverage-projection/v1",
+  "task": "E16-T16",
+  "epic": "E16",
+  "profile2_fixes_verified": [
+    "FileService.ListChangedFiles + frontend changed-files panel",
+    "SettingsDefaults.theme + frontend theme selector & CSS",
+    "Server-side Prompt History (filter_kind, around, prefix-covered prompt_ordinal)",
+    "retained_while_unavailable session readback and closed-session opaque paging / retained inline originals",
+    "75s StartRun/CloseRun timeouts + transient post-acceptance Submit lookup retry",
+    "10-minute idle polling + 30-day idle draft pruning (PruneMaintenance)",
+    "EventProjectionVersion=1 + 64/65-method production admission",
+    "Approval-card diff-body and shell-quote path sanitization + CSP-safe base64 previews",
+    "Dotted-route SPA fallback + VAPID sub normalization + code-highlight module",
+    "Isolated candidate channel xyz.rootkernel.gul.candidate.h3 (port 17431, Gul-candidate-h3, .gul-candidate-h3)"
+  ],
+  "gul_matrix_rows": {
+    "GU-01": "PASS (release-lifecycle, make test, bounded real-account)",
+    "GU-02": "PASS (release-lifecycle, make test, transient lookup retry tests)",
+    "GU-03": "PASS (release-lifecycle, release-history 250-turn paging/originals, make test, approval path redaction)",
+    "GU-04": "PASS (make test 6-stream allocator/fairness/idle-polling + inherited 30-min 3-client campaign under 2026-11-17 amendment)",
+    "GU-05": "PASS (release-lifecycle + release-history + bounded real-account on exact unchanged H3+H4)",
+    "GU-06": "PASS (immutable Gul.app & Gul Candidate.app smoke/lsof + inherited v12/v13 restore & 30-min soak under 2026-11-11/2026-11-17 amendments)"
+  },
+  "prepared_v2_docs": {
+    "total_lines": 1017,
+    "active_lines": 967,
+    "line_budget": 1300
+  }
+}

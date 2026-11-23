@@ -361,7 +361,7 @@ func (p v2Port) StartRun(ctx context.Context, request *publicv2.StartRunRequest)
 	if err != nil {
 		return nil, err
 	}
-	response, err := callV2(ctx, c, "RunService.StartRun", request, true, 30*time.Second, c.runV2.StartRun)
+	response, err := callV2(ctx, c, "RunService.StartRun", request, true, 75*time.Second, c.runV2.StartRun)
 	if err == nil {
 		p.g.nativeGroupCapture(c, request, response)
 	}
@@ -506,7 +506,7 @@ func (p v2Port) CloseRun(ctx context.Context, request *publicv2.CloseRunRequest)
 	if err != nil {
 		return nil, err
 	}
-	return callV2(ctx, c, "RunService.CloseRun", request, true, 10*time.Second, c.runV2.CloseRun)
+	return callV2(ctx, c, "RunService.CloseRun", request, true, 75*time.Second, c.runV2.CloseRun)
 }
 
 func (p v2Port) RecoverRun(ctx context.Context, request *publicv2.RecoverRunRequest) (*publicv2.RunMutationResponse, error) {

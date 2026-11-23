@@ -69,6 +69,25 @@ export function formatObservedAccess(access: string, freshness?: string): string
   return `실효 권한: ${access}`;
 }
 
+export function formatRelativeTime(date: Date, now = Date.now()): string {
+  const time = date.getTime();
+  if (!Number.isFinite(time)) return "";
+  const diffSec = Math.max(0, Math.floor((now - time) / 1000));
+  if (diffSec < 60) return "방금 전";
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}분 전`;
+  const diffHour = Math.floor(diffMin / 60);
+  if (diffHour < 24) return `${diffHour}시간 전`;
+  const diffDay = Math.floor(diffHour / 24);
+  if (diffDay < 30) return `${diffDay}일 전`;
+  return date.toLocaleDateString("ko-KR");
+}
+
+export function formatOfflineFreshness(date: Date | undefined, now = Date.now()): string {
+  if (!date || !Number.isFinite(date.getTime())) return "";
+  return `연결 끊김 · ${formatRelativeTime(date, now)} 정보`;
+}
+
 export const ko = {
   usage: "사용량", activity: "활동", turnState: "Turn 상태", turnActivity: "Turn 활동",
   turnRunning: "진행 중", turnWaiting: "입력 대기", turnInterrupting: "중단 요청 중", turnAccepted: "수락됨", turnReserved: "예약됨", turnOutcomeUnknown: "결과 미확인",
@@ -121,8 +140,10 @@ export const ko = {
   inspectorTitle: "런타임 컨텍스트 & 권한", creationModeLabel: "생성 시 선택 모드",
   effectiveAccessLabel: "관측된 실효 권한", stateRevisionLabel: "상태 리비전",
   policyTitle: "자율 위임 정책 (Autonomous)",
-  policyDesc: "자율 실행(Full Permission) 프리셋이 요청된 세션입니다. 현재 파운데이션에서는 관측된 쓰기 권한 슬롯 활성 여부를 표시하며, 호스트 위임 정책의 런타임 검증은 프로바이더 통합 단계(E16)에서 연결됩니다.",
+  policyDesc: "자율 실행(Full Permission)이 요청된 세션입니다. 호스트 위임 정책과 쓰기 권한 점유가 검증된 상태에서만 파일 수정과 명령 실행이 자율 수행됩니다.",
   policyPendingDesc: "현재 세션의 쓰기 권한이 아직 확인되지 않았거나 승인 대기 중입니다.",
+  pendingApprovalJump: "승인 대기 중",
+  themeLabel: "테마", themeSystem: "시스템 설정", themeLight: "라이트", themeDark: "다크",
   newSession: "새 세션", newSessionDesc: "작업 폴더와 생성 모드를 선택해 세션을 시작합니다.",
   workspaceLabel: "작업 폴더",
   sessionNameLabel: "세션 이름", modeSelectLabel: "생성 시 요청할 권한 모드",

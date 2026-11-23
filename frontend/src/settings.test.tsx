@@ -1,7 +1,7 @@
 import {test, expect} from "bun:test";
 import {renderToStaticMarkup} from "react-dom/server";
 import {Code, ConnectError} from "@connectrpc/connect";
-import {ConnectionGuide, safeConnectionURL, settingsError} from "./settings";
+import {canSaveDefaultSettings, ConnectionGuide, normalizeTheme, safeConnectionURL, settingsError, type DefaultDraft} from "./settings";
 
 test("connection guidance contains only the canonical credential-free HTTPS root", () => {
   for (const url of ["https://user:password@example.ts.net/", "http://example.ts.net/", "https://example.ts.net/?token=secret", "https://example.ts.net/#secret", "https://example.ts.net/private", "not a url"]) {
@@ -21,4 +21,19 @@ test("settings errors preserve bounded recovery language without transport conte
   expect(settingsError(new ConnectError(canary,Code.Aborted))).toContain("입력은 유지");
   expect(settingsError(new ConnectError(canary,Code.PermissionDenied))).toContain("Mac");
   expect(settingsError(new ConnectError(canary,Code.Unavailable))).not.toContain(canary);
+});
+
+test("M3 & M8: theme and enterToSend save independently of profile readiness or staleness", () => {
+  expect(normalizeTheme("")).toBe("system");
+  expect(normalizeTheme("light")).toBe("light");
+  expect(normalizeTheme("dark")).toBe("dark");
+  expect(normalizeTheme("invalid")).toBe("system");
+
+  const emptyInitial: DefaultDraft = {profile: "", model: "", effort: "", role: "", policy: "", enterToSend: false, theme: "system"};
+  expect(canSaveDefaultSettings(emptyInitial, emptyInitial, {desktop: false, profilesStale: true})).toBe(false);
+  expect(canSaveDefaultSettings({...emptyInitial, enterToSend: true}, emptyInitial, {desktop: false, profilesStale: true})).toBe(true);
+  expect(canSaveDefaultSettings({...emptyInitial, theme: "dark"}, emptyInitial, {desktop: false, profilesStale: true})).toBe(true);
+  expect(canSaveDefaultSettings({...emptyInitial, profile: "default"}, emptyInitial, {desktop: false, profilesStale: false})).toBe(false);
+  expect(canSaveDefaultSettings({...emptyInitial, profile: "default", model: "gpt-5", effort: "low"}, emptyInitial, {desktop: false, profilesStale: true})).toBe(false);
+  expect(canSaveDefaultSettings({...emptyInitial, profile: "default", model: "gpt-5", effort: "low"}, emptyInitial, {desktop: false, profilesStale: false})).toBe(true);
 });

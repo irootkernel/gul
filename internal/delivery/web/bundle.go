@@ -86,7 +86,7 @@ func BrowserHandler() http.Handler {
 			name = "index.html"
 		}
 		content, err := fs.ReadFile(Assets(), name)
-		if err != nil && path.Ext(name) == "" {
+		if err != nil && isSPAFallback(request.URL.Path, name) {
 			name = "index.html"
 			content, err = fs.ReadFile(Assets(), name)
 		}
@@ -111,6 +111,23 @@ func BrowserHandler() http.Handler {
 		response.Header().Set("ETag", `"`+assetDigests[variant]+`"`)
 		http.ServeContent(response, request, name, time.Time{}, bytes.NewReader(content))
 	})
+}
+
+func isSPAFallback(rawPath, name string) bool {
+	for _, seg := range strings.Split(rawPath, "/") {
+		if seg == ".." {
+			return false
+		}
+	}
+	if name == "manifest.webmanifest" || name == "sw.js" || name == "bundle-manifest.json" ||
+		strings.HasPrefix(name, "assets/") || strings.HasPrefix(name, "icons/") ||
+		strings.HasPrefix(name, "icon-") || strings.HasPrefix(name, "favicon") {
+		return false
+	}
+	if path.Ext(name) == "" {
+		return true
+	}
+	return strings.HasPrefix(name, "s/") || strings.HasPrefix(name, "w/")
 }
 
 func contentType(name string) string {

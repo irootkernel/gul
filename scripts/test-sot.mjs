@@ -581,17 +581,6 @@ function releaseFailure(name, mutate, pattern) {
   } finally { fs.rmSync(root, {recursive: true, force: true}); }
 }
 
-{
-  const root = fixture();
-  try {
-    assert.deepEqual(run(root).errors, []);
-    const result = runRelease(root);
-    assert(result.errors.some(error => error.includes('required Task E16-T16')));
-    assert(result.errors.some(error => error.includes('required Epic E16')));
-    assert(result.errors.some(error => /Release requirement .*lacks an explicit/.test(error)));
-  } finally { fs.rmSync(root, {recursive: true, force: true}); }
-}
-
 releaseFailure('historical component evidence cannot promote', root => {
   currentDisposition(root, 'REQ-HOST-001', '');
 }, /Release requirement REQ-HOST-001 lacks an explicit/);

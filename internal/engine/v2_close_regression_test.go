@@ -229,3 +229,59 @@ func TestV2CloseNewerActorRevisionKeepsPendingUntilFreshObservation(t *testing.T
 		t.Fatalf("final snapshot not durable: %+v cursor=%q err=%v", current.Snapshot, current.EventCursor, err)
 	}
 }
+
+type terminalRecoveryPort struct{ *lifecyclePort }
+
+func (p *terminalRecoveryPort) finishTerminal() {
+	p.run.Lifecycle = pb.RunLifecycle_RUN_LIFECYCLE_CLOSED
+	p.run.WriterAuthority.State = pb.WriterAuthorityState_WRITER_AUTHORITY_STATE_NONE
+	p.run.Recovery = &pb.RecoveryProjection{State: pb.RecoveryState_RECOVERY_STATE_NOT_REQUIRED}
+	p.aggregate.Lifecycle = pb.OrchestratedSessionLifecycle_ORCHESTRATED_SESSION_LIFECYCLE_COMPLETED
+	p.aggregate.CloseIntent = pb.SessionCloseIntent_SESSION_CLOSE_INTENT_COMPLETE
+	p.aggregate.CloseProgress = pb.SessionCloseProgress_SESSION_CLOSE_PROGRESS_COMPLETED
+	p.aggregate.RequiredAction = pb.RequiredClientAction_REQUIRED_CLIENT_ACTION_NONE
+	p.aggregate.RecoveryClassification = pb.RecoveryClassification_RECOVERY_CLASSIFICATION_NONE
+	opID := "op-terminal-recover"
+	p.aggregate.CloseOperationId = &opID
+}
+
+func (p *terminalRecoveryPort) RecoverRun(ctx context.Context, q *pb.RecoverRunRequest) (*pb.RunMutationResponse, error) {
+	resp, err := p.lifecyclePort.RecoverRun(ctx, q)
+	p.finishTerminal()
+	return resp, err
+}
+
+func (p *terminalRecoveryPort) ReconcileRun(ctx context.Context, q *pb.ReconcileRunRequest) (*pb.RunMutationResponse, error) {
+	resp, err := p.lifecyclePort.ReconcileRun(ctx, q)
+	p.finishTerminal()
+	return resp, err
+}
+
+func TestV2RecoverAndReconcileTerminalClosureCommitsClosedSnapshot(t *testing.T) {
+	for _, kind := range []engine.CloseKind{engine.RecoverRunKind, engine.ReconcileRunKind} {
+		t.Run(string(kind), func(t *testing.T) {
+			store, e, base, id, _ := lifecycleFixture(t)
+			if kind == engine.RecoverRunKind {
+				base.aggregate.RequiredAction = pb.RequiredClientAction_REQUIRED_CLIENT_ACTION_RECOVER_RUN
+			} else {
+				base.aggregate.RequiredAction = pb.RequiredClientAction_REQUIRED_CLIENT_ACTION_RECONCILE_RUN
+			}
+			p := &terminalRecoveryPort{lifecyclePort: base}
+			e.AttachV2(p, e.V2Store, e.Workspaces, e.Controllers, nil, e.ProvisioningFile)
+			var out engine.RunActionResult
+			var err error
+			if kind == engine.RecoverRunKind {
+				out, err = e.RecoverRun(t.Context(), "sub-1", id, "recover-terminal")
+			} else {
+				out, err = e.ReconcileRun(t.Context(), "sub-1", id, "reconcile-terminal")
+			}
+			if err != nil || out.Status != "confirmed" {
+				t.Fatalf("%s terminal closure not confirmed: %+v err=%v", kind, out, err)
+			}
+			got, err := store.Engine().Get(t.Context(), "sub-1", id)
+			if err != nil || !got.Snapshot.Closed {
+				t.Fatalf("%s reset snapshot.Closed to false: %+v err=%v", kind, got.Snapshot, err)
+			}
+		})
+	}
+}

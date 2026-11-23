@@ -104,9 +104,9 @@ func (e *Engine) runLifecycleAction(ctx context.Context, subject, id, request st
 		return closeResult(a), nil
 	}
 	run, carrier := operatorRefs(b)
-	budget := 60 * time.Second
+	budget := RecoveryTimeout
 	if kind == CloseRunKind {
-		budget = 10 * time.Second
+		budget = CloseTimeout
 	}
 	call, cancel := context.WithTimeout(ctx, budget)
 	var response *pb.RunMutationResponse
@@ -255,7 +255,7 @@ func (e *Engine) observeClose(ctx context.Context, repo operatorRepository, adap
 	// Final local closure comes only from all independent terminal projections.
 	// This never resolves Submit/Interaction attempts or removes their material.
 	snapshot := v.Snapshot
-	snapshot.Closed = a.Kind == CloseRunKind && a.Outcome.Status == CloseConfirmed
+	snapshot.Closed = v.Snapshot.Closed && a.Outcome.Status == CloseConfirmed
 	snapshot.Closing = v.Closing() && !snapshot.Closed
 	snapshot.CloseProgressSignature = v.ProgressSignature()
 	snapshot.At = e.now().UTC()

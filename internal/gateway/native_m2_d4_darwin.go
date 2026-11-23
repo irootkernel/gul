@@ -197,6 +197,8 @@ func (g *Gateway) armedM2D4State(nowNS int64) *nativeM2D4State {
 		schema, digest := NativeM2D4SpecSchema, FixedH3SHA256
 		if g.config.DevelopmentCandidate == StartupQuiescenceCandidate {
 			schema, digest = nativeWatchCensusSchema, StartupQuiescenceSHA256
+		} else if g.config.DevelopmentCandidate == H3ReleaseCandidate {
+			schema, digest = nativeWatchCensusSchema, H3ReleaseSHA256
 		}
 		if err != nil || len(approvalBytes) != sha256.Size || spec.Schema != schema || spec.H3SHA256 != digest {
 			return nil
@@ -242,7 +244,7 @@ func (g *Gateway) armedM2D4State(nowNS int64) *nativeM2D4State {
 
 func (g *Gateway) nativeWatchCensusCandidate() bool {
 	return g != nil && g.config.Home != "" &&
-		(g.config.DevelopmentCandidate == FixedH3Candidate || g.config.DevelopmentCandidate == StartupQuiescenceCandidate)
+		(g.config.DevelopmentCandidate == FixedH3Candidate || g.config.DevelopmentCandidate == StartupQuiescenceCandidate || g.config.DevelopmentCandidate == H3ReleaseCandidate)
 }
 
 func maxInt64(a, b int64) int64 {

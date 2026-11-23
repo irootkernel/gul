@@ -1,0 +1,127 @@
+{
+  "schema": "gul.phase4-native-qualification/v1",
+  "target": {
+    "release_application_files": {
+      "Gul.app/Contents/Info.plist": "c99a136b69400ad91e46357a2f23508ff887543794d8803aa282ef320cb5225d",
+      "Gul.app/Contents/MacOS/gul": "b6f459aef6a1f3c224d1dbd5b16e44e6376ba7dfee72595b9e1008215c156088"
+    },
+    "release_package_manifest_sha256": "d1403e09e387b00e85d5b1235d3c32e5552e1fe841fdebc5f671ad4c53b564d2",
+    "candidate_application_files": {
+      "Gul Candidate.app/Contents/Info.plist": "23960846f73663b54ba4be47a9a189f005c17008c8bec4bddbe3acf08be3e268",
+      "Gul Candidate.app/Contents/MacOS/gul": "7e7c0c8f71c30b8bb474dbb7ddf946c1009b88cf3a184d77a857d2b7991d904d"
+    },
+    "candidate_package_manifest_sha256": "b6a5a5bd6c423bb8b26ecd0b74748e8acb71d22afebfea755379df0c13a1c777",
+    "embedded_frontend_manifest_sha256": "b5cc0b862adb9aa35364270dde1d1e8e58085839ece8c90b36a9195be8f43132",
+    "source_base_commit": "fcf6e5fd6f061ee1222a2280ca8e27e22a4ac894",
+    "native_peer_candidate_id": "dolgorae-gul-e16-h3-8d529950e597",
+    "native_peer_source_commit": "a6d1ce0d54d6336f2cff0f2725f71f576103ea45",
+    "native_peer_source_patch_sha256": "27013582d220e627ca1e46846cf25faea8eeffb467ec62d213d4157d6af39212",
+    "native_peer_executable_sha256": "8d529950e59770d29e11c691e7079145861f35c250974d376881d304fc01d168",
+    "native_runtime_executable_sha256": "739cda86e15d30a6e2b40cf8dcbbfb988aaf48b305b27065573bb8e9fd41d002",
+    "native_runtime_companion_sha256": "10feae2abe764bcf2273e241ace67aecc360eb8c28a82a2988bf1d8498a9bacf",
+    "retained_foundation_lock_sha256": "5900393481ed200c6ef4eadab96b034d679f3e4cc6b0d42b764c4211c94a862a",
+    "current_generated_contract_lock_sha256": "acd95a6f7aa236bd6425ed68afad5f6942dfbac51e7f5b60680e7cabcc047360",
+    "negotiated_descriptor_sha256": "c34b1da680ef7f8edfd8eb744047b0981311a4076b3c05c3d4adb4986565f8f5",
+    "codex_app_server_version": "0.169.0"
+  },
+  "independent_review": {
+    "verdict": "PASS",
+    "unresolved_medium_or_higher_findings": 0,
+    "scope": "Profile 2 code fixes, contract/current-v2 sync, H3 binding, canonical SOT documents, and docs/prepared-v2 active set (1017 total / 967 active lines <= 1300)."
+  },
+  "serial_make_test": {
+    "outcome": "pass",
+    "exit_code": 0,
+    "scope": "test-prepare, check (check-go, typecheck, frontend-check, api-check, test-sot, check-sot, contract-check, check-scenarios, git diff --check), test-unit (Python preflight/functional, Bun 138/138 + api/contracts.test.mjs, Go -race root/release/native_gate_b/contract), and test-e2e (5 Playwright Chrome suites S1..S10 + offline + push, 0 CSP/WCAG AA violations)."
+  },
+  "isolated_package_smoke": {
+    "channel": "candidate",
+    "bundle_id": "xyz.rootkernel.gul.candidate.h3",
+    "loopback_only_lsof_verified": true,
+    "http2_csp_verified": true,
+    "clean_sigterm_and_port_clear": true
+  },
+  "accountless_native_campaigns": {
+    "release_lifecycle": {
+      "approval_sha256": "f555d0972e63be94a4f19759710c3714b2b6f96da4a6f2ccb137c063c6c379bc",
+      "driver_exit": 0,
+      "driver_stdout_sha256": "4118a9f3e22648dd0fc47d0745892bcbdb2f5044860473e0a013752f77f36955",
+      "responses_requests": 11,
+      "mcp_decisions": 1,
+      "protocol_failures": [],
+      "public_runs_closed": 2,
+      "physical_owned_processes_remaining": 0,
+      "cleanup_errors": [],
+      "absence_samples": 5,
+      "native_pass": true
+    },
+    "release_history": {
+      "approval_sha256": "50dcb52c7c0a66262dad0c32c4723652472b5cc1cf7f0b626083f5288c98166f",
+      "driver_exit": 0,
+      "driver_stdout_sha256": "90b2db9eaadfa427f4329f4ebb85b09515444e2f03ae9a4da88602c9a3dee43d",
+      "responses_requests": 250,
+      "submitted_turns": 250,
+      "mcp_decisions": 0,
+      "protocol_failures": [],
+      "public_runs_closed": 1,
+      "physical_owned_processes_remaining": 0,
+      "cleanup_errors": [],
+      "absence_samples": 5,
+      "native_pass": true
+    }
+  },
+  "actual_account": {
+    "sessions": 1,
+    "accepted_turns": 2,
+    "selected_model": "gpt-6.2-sol",
+    "selected_effort": "high",
+    "existing_account_used": true,
+    "auth_files_read_or_copied_by_agent": false,
+    "setup_ready_without_tailnet": true,
+    "loopback_only_lsof_verified": true,
+    "create_succeeded_first_attempt": true,
+    "approval_card_relative_cwd_safe": true,
+    "approval_card_zero_host_path_leaks": true,
+    "approved_once_in_ui": true,
+    "file_result_exact_line_count": 1,
+    "file_result_exact_byte_length": 29,
+    "file_result_sha256": "3c37b85cd7f25271b36036c8544f2e7c5dc9464dae2ec6c062feafb6688cc02b",
+    "gul_restart_and_live_reconnect_verified": true,
+    "read_only_followup_verified": true,
+    "ui_normal_close_confirmed": true,
+    "gul_final_lifecycle": "RUN_LIFECYCLE_CLOSED",
+    "dolgorae_final_state": "closed",
+    "dolgorae_final_writer_state": "none",
+    "dolgorae_final_server_lane_state": "absent",
+    "dolgorae_final_event_cursor": "36",
+    "dolgorae_audit_jsonl_sha256": "680aa67be87426b685308785ecaddaf80adbffdea8501ecd331fff5b9309533f",
+    "verified_owned_processes_remaining": 0,
+    "port_clear_after_stop": true,
+    "real_account_pass": true,
+    "observed_limitation": "On Codex 0.169.0, submitting a turn whose reasoning effort differs from the Profile CODEX_HOME config.toml default causes Codex to emit a second thread/settings/updated notification before turn/start returns, which Dolgorae CallerWorkspace fail-closed guard classifies as CorrelationMismatch/outcome_unknown. Matching the profile effort (high) completes cleanly; non-policy effort-only update handling is tracked as a post-v0.1.4 follow-up."
+  },
+  "inherited_evidence": {
+    "predecessor_package": "evidence/aquarium/E16-T16/external-handoff/8904e66c1fb8178022d9970b0527b0e31f39b4eddffc2f829946cba0e50bcf2f/qualification.json",
+    "retained_items": [
+      "30-minute actual-runtime three-client fault/reconnect/gateway-restart campaign (1800.005s, 3x121 reads) under Master's 2026-11-17 amendment, supplemented by injected-time 24h boundary unit tests in fresh make test.",
+      "v12/v13-to-v20/v21 Gul-only backup/restore drills and schema v21 migration regressions in fresh make test.",
+      "macOS first-run desktop setup and controller adoption predecessor checks."
+    ],
+    "limits": "Inherited predecessor checks apply to unchanged SQLite migration, restore, and 3-client watch/reconnect subsystems; fresh Profile 2 and H3 changes were directly exercised on this exact immutable H4+H3 pair via serial make test, isolated smoke, release-lifecycle, release-history (250 turns), and bounded real-account verification."
+  },
+  "scope": {
+    "native_platform": "darwin/arm64",
+    "browser": "local Chrome via Playwright CLI and typed fixtures",
+    "amendments_applied": [
+      "2026-11-11: performance and physical-device checkpoints suspended",
+      "2026-11-17: 24h/OS-sleep replaced by injected-time tests + 30-min 3-client campaign; local no-Tailnet readiness; Codex >=0.169.0 Compatible/Unverified creation policy; bounded real-account check"
+    ],
+    "outside_this_qualification": [
+      "physical iPhone/iPad devices and installed PWA",
+      "actual 24-hour runtime and OS sleep/wake",
+      "performance benchmark targets",
+      "Gate C/D (owned by Dolgorae EPIC-022 TASK-088/089)"
+    ]
+  },
+  "native_input_bindings": "native-inputs.json"
+}

@@ -179,7 +179,7 @@ func (s *transportV2Run) StartRun(ctx context.Context, q *connect.Request[pb.Sta
 	s.starts.Add(1)
 	deadline, ok := ctx.Deadline()
 	remaining := time.Until(deadline)
-	if !ok || remaining < 28*time.Second || remaining > 30*time.Second {
+	if !ok || remaining < 73*time.Second || remaining > 75*time.Second {
 		s.t.Errorf("StartRun deadline = %v, present = %v", remaining, ok)
 	}
 	if q.Msg.GetIdempotencyKey() != "original-start" {
@@ -220,7 +220,7 @@ func (s *transportV2Run) InterruptTurn(ctx context.Context, q *connect.Request[p
 }
 func (s *transportV2Run) CloseRun(ctx context.Context, q *connect.Request[pb.CloseRunRequest]) (*connect.Response[pb.RunMutationResponse], error) {
 	s.closes.Add(1)
-	assertV2Deadline(s.t, ctx, 10*time.Second)
+	assertV2Deadline(s.t, ctx, 75*time.Second)
 	if q.Msg.GetContext().GetProtocolVersion() != 2 || q.Msg.GetContext().GetClientRequestId() == "" {
 		s.t.Error("invalid CloseRun context")
 	}

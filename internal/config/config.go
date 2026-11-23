@@ -35,7 +35,13 @@ type Defaults struct {
 	Role        string `json:"role"`
 	Policy      string `json:"policy"`
 	EnterToSend bool   `json:"enter_to_send"`
+	Theme       string `json:"theme,omitempty"`
 }
+
+func ValidTheme(s string) bool {
+	return s == "" || s == "system" || s == "light" || s == "dark"
+}
+
 type Record struct {
 	Schema             string   `json:"schema"`
 	Revision           uint64   `json:"revision"`
@@ -137,6 +143,9 @@ func Valid(r Record) bool {
 		if !ValidName(s) {
 			return false
 		}
+	}
+	if !ValidTheme(r.Defaults.Theme) {
+		return false
 	}
 	if r.ProvisioningFile != "" && (filepath.Base(r.ProvisioningFile) != r.ProvisioningFile || !strings.HasPrefix(r.ProvisioningFile, "provisioning-") || !strings.HasSuffix(r.ProvisioningFile, ".json")) {
 		return false

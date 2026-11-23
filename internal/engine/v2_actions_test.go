@@ -91,7 +91,7 @@ func (p *lifecyclePort) InterruptTurn(ctx context.Context, _ *pb.InterruptTurnRe
 	return &pb.RunMutationResponse{Run: proto.Clone(p.run).(*pb.RunProjection)}, nil
 }
 func (p *lifecyclePort) CloseRun(ctx context.Context, _ *pb.CloseRunRequest) (*pb.RunMutationResponse, error) {
-	assertEngineDeadline(p.t, ctx, 10*time.Second)
+	assertEngineDeadline(p.t, ctx, 75*time.Second)
 	p.closeCalls++
 	p.aggregate.CloseOperationId = proto.String("close-operation-1")
 	p.aggregate.CloseProgress = pb.SessionCloseProgress_SESSION_CLOSE_PROGRESS_SETTLING

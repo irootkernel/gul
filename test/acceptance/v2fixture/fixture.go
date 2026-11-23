@@ -209,6 +209,15 @@ func (f *Fixture) RegisterSecondaryWorkspace(ctx context.Context) (workspace.Att
 	}
 	return f.Runtime.Workspaces.RegisterFromAllowlistPath(ctx, account.SubjectID, "root-1", "secondary")
 }
+
+func (f *Fixture) SetWorkspaceHidden(ctx context.Context, id string, hidden bool) error {
+	account, err := f.Store.Auth().PasswordAccount(ctx)
+	if err != nil {
+		return err
+	}
+	return f.Store.Presentation().SetWorkspaceHidden(ctx, account.SubjectID, id, hidden)
+}
+
 func (f *Fixture) Stop(ctx context.Context) error {
 	if f.transport != nil {
 		f.transport.CloseIdleConnections()

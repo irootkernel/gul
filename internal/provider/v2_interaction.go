@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/hex"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -14,12 +16,27 @@ import (
 
 const MaximumInteractionResponse = 64 << 10
 
+var privateCommandPath = regexp.MustCompile(`(?i)(^|[^a-z0-9_.-])\.dolgorae($|[^a-z0-9_.-])`)
+var shellDisplayQuotes = strings.NewReplacer("'", "", `"`, "", `\`, "")
+
+func privateInteractionPath(path string) bool {
+	for segment := range strings.SplitSeq(filepath.ToSlash(path), "/") {
+		if strings.EqualFold(segment, ".dolgorae") {
+			return true
+		}
+	}
+	return false
+}
+
 func interactionPath(p *pb.PathProjection, root string) (string, error) {
 	value, ok := p.GetValue().(*pb.PathProjection_Utf8Path)
 	if !ok || value.Utf8Path == "" || len(value.Utf8Path) > 4096 || !utf8.ValidString(value.Utf8Path) || strings.ContainsAny(value.Utf8Path, "\x00\\") {
 		return "", ErrInvalid
 	}
 	name := value.Utf8Path
+	if privateInteractionPath(name) {
+		return "", ErrInvalid
+	}
 	if filepath.IsAbs(name) {
 		var err error
 		name, err = filepath.Rel(root, name)
@@ -40,7 +57,7 @@ func permissionLabel(value, root string) (string, error) {
 			continue
 		}
 		path := strings.TrimPrefix(value, prefix)
-		if !filepath.IsAbs(path) || filepath.Clean(path) != path {
+		if !filepath.IsAbs(path) || filepath.Clean(path) != path || privateInteractionPath(path) {
 			return "", ErrInvalid
 		}
 		relative, err := filepath.Rel(root, path)
@@ -60,47 +77,432 @@ func permissionLabel(value, root string) (string, error) {
 	return display, nil
 }
 
+func isCardTextDelimiter(r rune) bool {
+	return unicode.IsSpace(r) || strings.ContainsRune("\"'`=():,;<>[]{}|", r)
+}
+
+func isNonColonCardDelimiter(r rune) bool {
+	return unicode.IsSpace(r) || strings.ContainsRune("\"'`=(),;<>[]{}|", r)
+}
+
+func splitCardTokens(s string) []string {
+	var out []string
+	for _, chunk := range strings.FieldsFunc(s, isNonColonCardDelimiter) {
+		for len(chunk) > 0 {
+			lower := strings.ToLower(chunk)
+			if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") {
+				schemeEnd := strings.Index(chunk, "://") + 3
+				if nextColon := strings.IndexByte(chunk[schemeEnd:], ':'); nextColon >= 0 {
+					out = append(out, chunk[:schemeEnd+nextColon])
+					chunk = chunk[schemeEnd+nextColon+1:]
+					continue
+				}
+				out = append(out, chunk)
+				break
+			}
+			if strings.HasPrefix(lower, "file://") {
+				rest := chunk[len("file://"):]
+				if rest != "" && !strings.HasPrefix(rest, "/") && !strings.HasPrefix(rest, "~") {
+					if slash := strings.IndexByte(rest, '/'); slash >= 0 {
+						rest = rest[slash:]
+					}
+				}
+				chunk = rest
+				continue
+			}
+			colon := strings.IndexByte(chunk, ':')
+			if colon < 0 {
+				out = append(out, chunk)
+				break
+			}
+			if colon > 0 {
+				out = append(out, chunk[:colon])
+			}
+			chunk = chunk[colon+1:]
+		}
+	}
+	return out
+}
+
+func replaceWorkspaceRoot(s, root string) (string, error) {
+	if root == "" || !strings.Contains(s, root) {
+		return s, nil
+	}
+	var out strings.Builder
+	out.Grow(len(s))
+	rest := s
+	for {
+		idx := strings.Index(rest, root)
+		if idx < 0 {
+			out.WriteString(rest)
+			return out.String(), nil
+		}
+		startOK := idx == 0
+		if !startOK {
+			prev, _ := utf8.DecodeLastRuneInString(rest[:idx])
+			startOK = isCardTextDelimiter(prev)
+		}
+		after := rest[idx+len(root):]
+		endOK := after == ""
+		var next rune
+		if !endOK {
+			next, _ = utf8.DecodeRuneInString(after)
+			endOK = next == '/' || isCardTextDelimiter(next)
+		}
+		if !startOK || !endOK {
+			out.WriteString(rest[:idx+1])
+			rest = rest[idx+1:]
+			continue
+		}
+		if next == '/' {
+			tailEnd := strings.IndexFunc(after, isCardTextDelimiter)
+			if tailEnd < 0 {
+				tailEnd = len(after)
+			}
+			tail := after[:tailEnd]
+			if privateInteractionPath(tail) {
+				return "", ErrInvalid
+			}
+			relative, err := filepath.Rel(root, root+tail)
+			if err != nil || relative == ".." || strings.HasPrefix(relative, "../") {
+				return "", ErrInvalid
+			}
+		}
+		out.WriteString(rest[:idx])
+		out.WriteString("[workspace]")
+		rest = after
+	}
+}
+
 func cardText(s, root string, limit int) (string, error) {
-	if len(s) > limit || !utf8.ValidString(s) || strings.IndexByte(s, 0) >= 0 {
+	if len(s) > limit || !utf8.ValidString(s) || strings.IndexByte(s, 0) >= 0 ||
+		privateCommandPath.MatchString(s) || privateCommandPath.MatchString(shellDisplayQuotes.Replace(s)) {
 		return "", ErrInvalid
 	}
-	if root != "" {
-		s = strings.ReplaceAll(s, root, "[workspace]")
+	var err error
+	s, err = replaceWorkspaceRoot(s, root)
+	if err != nil {
+		return "", err
 	}
-	for _, token := range strings.FieldsFunc(s, func(r rune) bool { return strings.ContainsRune(" \n\t\"'=()", r) }) {
-		if strings.HasPrefix(token, "/") || strings.HasPrefix(token, "~/") {
+	check := strings.ReplaceAll(s, "[workspace]", "workspace")
+	for _, token := range splitCardTokens(check) {
+		if strings.HasPrefix(token, "/") || strings.HasPrefix(token, "~/") || (strings.HasPrefix(token, "~") && strings.ContainsRune(token, '/')) {
 			return "", ErrInvalid
 		}
 	}
 	return s, nil
 }
 
-func shellCommandCardText(command, root string, limit int) (string, error) {
-	const separator = " -lc "
-	shell, script, wrapped := strings.Cut(command, separator)
-	if wrapped {
-		switch shell {
-		case "/bin/bash", "/bin/sh", "/bin/zsh":
-			prefix, suffix := shell+separator, ""
-			if len(script) > 1 && (script[0] == '"' || script[0] == '\'') {
-				delimiter := script[:1]
-				if strings.HasSuffix(script, delimiter) && strings.Count(script, delimiter) == 2 &&
-					(script[0] == '\'' || script[len(script)-2] != '\\') {
-					// The wrapper's quotes surround the script, not its operands.
-					prefix += delimiter
-					suffix = delimiter
-					script = script[1 : len(script)-1]
-				} else {
-					// The display string has no reliable outer quote boundary.
-					root = ""
+func isHostRootSegment(seg string, hasChild bool) bool {
+	switch seg {
+	case "Users", "private", "etc", "var", "tmp", "proc", "sys", "dev", "root", "opt", "usr", "sbin", "lib", "lib64", "Volumes", "Library", "System", "Applications", "Cores", "Network":
+		return true
+	case "home", "bin", "run", "mnt", "media", "srv", "boot":
+		return hasChild
+	default:
+		return false
+	}
+}
+
+func splitDiffGitPaths(rest string) ([]string, bool) {
+	var out []string
+	i := 0
+	for i < len(rest) {
+		for i < len(rest) && (rest[i] == ' ' || rest[i] == '\t') {
+			i++
+		}
+		if i >= len(rest) {
+			break
+		}
+		if rest[i] == '"' {
+			start := i
+			i++
+			closed := false
+			for i < len(rest) {
+				if rest[i] == '\\' {
+					i += 2
+					continue
+				}
+				if rest[i] == '"' {
+					i++
+					closed = true
+					break
+				}
+				i++
+			}
+			if !closed || (i < len(rest) && rest[i] != ' ' && rest[i] != '\t') {
+				return nil, false
+			}
+			out = append(out, rest[start:i])
+			continue
+		}
+		start := i
+		for i < len(rest) && rest[i] != ' ' && rest[i] != '\t' {
+			if rest[i] == '"' || rest[i] == '\'' || rest[i] == '\\' {
+				return nil, false
+			}
+			i++
+		}
+		out = append(out, rest[start:i])
+	}
+	return out, len(out) >= 2
+}
+
+func validDiffHeaderPath(p string) bool {
+	p = strings.TrimSpace(p)
+	if p == "" {
+		return false
+	}
+	if strings.HasPrefix(p, "\"") {
+		unquoted, err := strconv.Unquote(p)
+		if err != nil {
+			return false
+		}
+		p = unquoted
+	} else if strings.ContainsAny(p, "\"'\\") {
+		return false
+	}
+	if p == "" || !utf8.ValidString(p) || strings.ContainsFunc(p, func(r rune) bool { return r < 32 || r == 127 }) ||
+		strings.ContainsRune(p, '\\') || privateCommandPath.MatchString(p) {
+		return false
+	}
+	if p == "/dev/null" || p == "[workspace]" {
+		return true
+	}
+	if strings.HasPrefix(p, "[workspace]/") {
+		rest := strings.TrimPrefix(p, "[workspace]/")
+		if rest == "" || strings.HasPrefix(rest, "/") || strings.HasPrefix(rest, "~") || privateInteractionPath(rest) {
+			return false
+		}
+		cleaned := filepath.Clean(rest)
+		return cleaned != ".." && !strings.HasPrefix(cleaned, "../")
+	}
+	p = strings.TrimPrefix(p, "a/")
+	p = strings.TrimPrefix(p, "b/")
+	if p == "" || strings.HasPrefix(p, "/") || strings.HasPrefix(p, "~") || privateInteractionPath(p) {
+		return false
+	}
+	cleaned := filepath.Clean(p)
+	return cleaned != ".." && !strings.HasPrefix(cleaned, "../")
+}
+
+func parseUnifiedHunkHeader(line string) (oldCount, newCount int, hasCounts bool) {
+	if !strings.HasPrefix(line, "@@ -") {
+		return 0, 0, false
+	}
+	rest := line[len("@@ -"):]
+	oldSpec, afterOld, ok := strings.Cut(rest, " +")
+	if !ok {
+		return 0, 0, false
+	}
+	newSpec, _, ok := strings.Cut(afterOld, " @@")
+	if !ok {
+		return 0, 0, false
+	}
+	parseCount := func(spec string) (int, bool) {
+		startStr, countStr, hasComma := strings.Cut(spec, ",")
+		if startStr == "" {
+			return 0, false
+		}
+		if _, err := strconv.Atoi(startStr); err != nil {
+			return 0, false
+		}
+		if !hasComma {
+			return 1, true
+		}
+		n, err := strconv.Atoi(countStr)
+		if err != nil || n < 0 {
+			return 0, false
+		}
+		return n, true
+	}
+	oldCount, ok1 := parseCount(oldSpec)
+	newCount, ok2 := parseCount(newSpec)
+	if !ok1 || !ok2 {
+		return 0, 0, false
+	}
+	return oldCount, newCount, true
+}
+
+func fileChangeDiffText(s, root string, limit int) (string, error) {
+	if len(s) > limit || !utf8.ValidString(s) || strings.IndexByte(s, 0) >= 0 ||
+		privateCommandPath.MatchString(s) || privateCommandPath.MatchString(shellDisplayQuotes.Replace(s)) {
+		return "", ErrInvalid
+	}
+	var err error
+	s, err = replaceWorkspaceRoot(s, root)
+	if err != nil {
+		return "", err
+	}
+	parentRoot := ""
+	if root != "" {
+		if dir := filepath.Dir(root); dir != "/" && dir != "." {
+			parentRoot = dir
+		}
+	}
+	inHunk := false
+	hasCounts := false
+	oldRem, newRem := 0, 0
+	for _, rawLine := range strings.Split(s, "\n") {
+		line := strings.TrimSuffix(rawLine, "\r")
+		switch {
+		case strings.HasPrefix(line, "@@ "):
+			oldRem, newRem, hasCounts = parseUnifiedHunkHeader(line)
+			inHunk = !hasCounts || oldRem > 0 || newRem > 0
+			continue
+		case strings.HasPrefix(line, "diff --git "):
+			inHunk, hasCounts, oldRem, newRem = false, false, 0, 0
+			fields, ok := splitDiffGitPaths(line[len("diff --git "):])
+			if !ok {
+				return "", ErrInvalid
+			}
+			for _, f := range fields {
+				if !validDiffHeaderPath(f) {
+					return "", ErrInvalid
 				}
 			}
-			safeScript, err := commandCardText(script, root, limit-len(prefix)-len(suffix))
-			if err != nil {
-				return "", err
+			continue
+		case strings.HasPrefix(line, "rename from ") || strings.HasPrefix(line, "rename to ") ||
+			strings.HasPrefix(line, "copy from ") || strings.HasPrefix(line, "copy to "):
+			inHunk, hasCounts, oldRem, newRem = false, false, 0, 0
+			_, p, _ := strings.Cut(line, " ")
+			_, p, _ = strings.Cut(p, " ")
+			if !validDiffHeaderPath(p) {
+				return "", ErrInvalid
 			}
-			return prefix + safeScript + suffix, nil
+			continue
+		case !inHunk && (strings.HasPrefix(line, "--- ") || strings.HasPrefix(line, "+++ ")):
+			headerPath := line[4:]
+			if tab := strings.IndexByte(headerPath, '\t'); tab >= 0 {
+				headerPath = headerPath[:tab]
+			}
+			if !validDiffHeaderPath(headerPath) {
+				return "", ErrInvalid
+			}
+			continue
 		}
+		if inHunk {
+			if strings.HasPrefix(line, "\\ ") {
+				continue
+			}
+			if hasCounts {
+				switch {
+				case line == "" || line[0] == ' ':
+					if oldRem > 0 {
+						oldRem--
+					}
+					if newRem > 0 {
+						newRem--
+					}
+				case line[0] == '-':
+					if oldRem > 0 {
+						oldRem--
+					}
+				case line[0] == '+':
+					if newRem > 0 {
+						newRem--
+					}
+				default:
+					inHunk, hasCounts, oldRem, newRem = false, false, 0, 0
+				}
+				if hasCounts && oldRem == 0 && newRem == 0 {
+					inHunk, hasCounts = false, false
+				}
+			} else if line != "" && line[0] != ' ' && line[0] != '-' && line[0] != '+' {
+				inHunk = false
+			}
+		}
+		body := line
+		if len(body) > 0 && (body[0] == '+' || body[0] == '-' || body[0] == ' ') {
+			body = body[1:]
+		}
+		bodyCheck := strings.ReplaceAll(body, "[workspace]", "workspace")
+		for _, tok := range splitCardTokens(bodyCheck) {
+			lower := strings.ToLower(tok)
+			if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") {
+				continue
+			}
+			if strings.HasPrefix(tok, "~/") || (strings.HasPrefix(tok, "~") && strings.ContainsRune(tok, '/')) {
+				return "", ErrInvalid
+			}
+			if !strings.HasPrefix(tok, "/") || tok == "/dev/null" {
+				continue
+			}
+			if root != "" && strings.HasPrefix(tok, root) {
+				return "", ErrInvalid
+			}
+			if parentRoot != "" && (tok == parentRoot || strings.HasPrefix(tok, parentRoot+"/")) {
+				return "", ErrInvalid
+			}
+			seg, after, hasSlash := strings.Cut(tok[1:], "/")
+			if isHostRootSegment(seg, hasSlash && after != "") {
+				return "", ErrInvalid
+			}
+		}
+	}
+	return s, nil
+}
+
+func isAllowedShell(s string) bool {
+	switch s {
+	case "/bin/bash", "/bin/sh", "/bin/zsh", "bash", "sh", "zsh":
+		return true
+	default:
+		return false
+	}
+}
+
+func isShellCommandFlag(s string) bool {
+	return s == "-c" || s == "-lc"
+}
+
+func safeRelativeOption(word string) bool {
+	if !strings.HasPrefix(word, "-") || strings.ContainsRune(word, '~') {
+		return false
+	}
+	idx := strings.Index(word, "./")
+	if idx < 2 {
+		return false
+	}
+	flag := word[1:idx]
+	for _, r := range flag {
+		if !((r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-') {
+			return false
+		}
+	}
+	rel := word[idx:]
+	cleaned := filepath.Clean(rel)
+	return !filepath.IsAbs(cleaned) && cleaned != ".." && !strings.HasPrefix(cleaned, "../")
+}
+
+func shellCommandCardText(command, root string, limit int) (string, error) {
+	for _, separator := range []string{" -lc ", " -c "} {
+		shell, script, wrapped := strings.Cut(command, separator)
+		if !wrapped || !isAllowedShell(shell) {
+			continue
+		}
+		if privateCommandPath.MatchString(shellDisplayQuotes.Replace(script)) {
+			return "", ErrInvalid
+		}
+		prefix, suffix := shell+separator, ""
+		if len(script) > 1 && (script[0] == '"' || script[0] == '\'') {
+			delimiter := script[:1]
+			if strings.HasSuffix(script, delimiter) && strings.Count(script, delimiter) == 2 &&
+				(script[0] == '\'' || script[len(script)-2] != '\\') {
+				// The wrapper's quotes surround the script, not its operands.
+				prefix += delimiter
+				suffix = delimiter
+				script = script[1 : len(script)-1]
+			} else {
+				// The display string has no reliable outer quote boundary.
+				root = ""
+			}
+		}
+		safeScript, err := commandCardText(script, root, limit-len(prefix)-len(suffix))
+		if err != nil {
+			return "", err
+		}
+		return prefix + safeScript + suffix, nil
 	}
 	return commandCardText(command, root, limit)
 }
@@ -110,7 +512,8 @@ func commandCardText(command, root string, limit int) (string, error) {
 }
 
 func commandDisplayText(command, root string, limit int, wholeArgument bool) (string, error) {
-	if len(command) > limit || !utf8.ValidString(command) || strings.IndexByte(command, 0) >= 0 {
+	if len(command) > limit || !utf8.ValidString(command) || strings.IndexByte(command, 0) >= 0 ||
+		privateCommandPath.MatchString(command) || privateCommandPath.MatchString(shellDisplayQuotes.Replace(command)) {
 		return "", ErrInvalid
 	}
 	// Keep the original display separators. Shell syntax, quoting and escaping
@@ -222,9 +625,14 @@ func commandDisplayText(command, root string, limit int, wholeArgument bool) (st
 			end = len(command)
 		}
 		word := command[:end]
+		if !escaped && word == "/dev/null" && pathEnds(command[end:]) {
+			display.WriteString(word)
+			command = command[end:]
+			continue
+		}
 		// A slash attached to an option may start an absolute operand.
 		if strings.HasPrefix(word, "/") || strings.HasPrefix(word, "~") ||
-			strings.HasPrefix(word, "-") && strings.ContainsRune(word, '/') {
+			strings.HasPrefix(word, "-") && strings.ContainsRune(word, '/') && !safeRelativeOption(word) {
 			return "", ErrInvalid
 		}
 		display.WriteString(word)
@@ -405,14 +813,24 @@ func DecodeCardDetailV2(b Bound, run *pb.RunProjection, raw *pb.ControllerIntera
 			return CardDetail{}, err
 		}
 		command := make([]string, len(c.Command))
-		for i, arg := range c.Command {
-			if len(c.Command) == 1 {
-				command[i], err = shellCommandCardText(arg, b.Workspace.CanonicalRoot, 4096)
-			} else {
-				command[i], err = commandDisplayText(arg, b.Workspace.CanonicalRoot, 4096, true)
-			}
+		if len(c.Command) == 1 {
+			command[0], err = shellCommandCardText(c.Command[0], b.Workspace.CanonicalRoot, 4096)
 			if err != nil {
 				return CardDetail{}, err
+			}
+		} else if len(c.Command) == 3 && isAllowedShell(c.Command[0]) && isShellCommandFlag(c.Command[1]) {
+			command[0] = c.Command[0]
+			command[1] = c.Command[1]
+			command[2], err = commandCardText(c.Command[2], b.Workspace.CanonicalRoot, 4096)
+			if err != nil {
+				return CardDetail{}, err
+			}
+		} else {
+			for i, arg := range c.Command {
+				command[i], err = commandDisplayText(arg, b.Workspace.CanonicalRoot, 4096, true)
+				if err != nil {
+					return CardDetail{}, err
+				}
 			}
 		}
 		out.CommandApproval = &CommandApprovalCard{Title: title, Message: message, Reason: reason, WorkingDirectory: cwd, Command: command}
@@ -471,15 +889,15 @@ func DecodeCardDetailV2(b Bound, run *pb.RunProjection, raw *pb.ControllerIntera
 						return CardDetail{}, ErrInvalid
 					}
 					move, e = interactionPath(change.MovePath, b.Workspace.CanonicalRoot)
-					if e != nil {
-						return CardDetail{}, e
+					if e != nil || move == "." {
+						return CardDetail{}, ErrInvalid
 					}
 				}
 				total += len(change.UnifiedDiff)
 				if total > 65536 {
 					return CardDetail{}, ErrInvalid
 				}
-				diff, e := cardText(change.UnifiedDiff, b.Workspace.CanonicalRoot, 65536)
+				diff, e := fileChangeDiffText(change.UnifiedDiff, b.Workspace.CanonicalRoot, 65536)
 				if e != nil {
 					return CardDetail{}, e
 				}
@@ -616,8 +1034,11 @@ func (p *V2Adapter) CardDetail(ctx context.Context, b Bound, id string) (CardDet
 	if err != nil {
 		return CardDetail{}, err
 	}
-	if pending == nil || !known(pending.ProtoReflect()) || len(pending.Items) > 256 || !proto.Equal(pending.Stamp, run.Run.Stamp) {
+	if pending == nil || !known(pending.ProtoReflect()) || len(pending.Items) > 256 {
 		return CardDetail{}, ErrInvalid
+	}
+	if !proto.Equal(pending.Stamp, run.Run.Stamp) {
+		return CardDetail{}, ErrSnapshotRace
 	}
 	response, err := p.Port.GetControllerInteraction(ctx, &pb.GetControllerInteractionRequest{Run: refV2(b), Controller: carrierV2(b), InteractionId: id})
 	if err != nil {
@@ -625,6 +1046,9 @@ func (p *V2Adapter) CardDetail(ctx context.Context, b Bound, id string) (CardDet
 	}
 	if response == nil || response.Interaction == nil || response.Interaction.Summary.GetInteractionId() != id {
 		return CardDetail{}, ErrInvalid
+	}
+	if response.Interaction.Stamp != nil && run.Run.Stamp != nil && !proto.Equal(response.Interaction.Stamp, run.Run.Stamp) {
+		return CardDetail{}, ErrSnapshotRace
 	}
 	found := false
 	seen := map[string]bool{}
@@ -635,13 +1059,13 @@ func (p *V2Adapter) CardDetail(ctx context.Context, b Bound, id string) (CardDet
 		seen[item.InteractionId] = true
 		if item.InteractionId == id {
 			if !proto.Equal(item, response.Interaction.Summary) {
-				return CardDetail{}, ErrInvalid
+				return CardDetail{}, ErrSnapshotRace
 			}
 			found = true
 		}
 	}
 	if found != (response.Interaction.Summary.GetStatus() == pb.InteractionStatus_INTERACTION_STATUS_PENDING) {
-		return CardDetail{}, ErrInvalid
+		return CardDetail{}, ErrSnapshotRace
 	}
 	out, err := DecodeCardDetailV2(b, run.Run, response.Interaction, caps)
 	if err != nil {
@@ -654,7 +1078,7 @@ func (p *V2Adapter) CardDetail(ctx context.Context, b Bound, id string) (CardDet
 			return CardDetail{}, err
 		}
 		defer clear(data)
-		out.FileChangeApproval.VerifiedDiff, err = cardText(string(data), b.Workspace.CanonicalRoot, MaximumOriginal)
+		out.FileChangeApproval.VerifiedDiff, err = fileChangeDiffText(string(data), b.Workspace.CanonicalRoot, MaximumOriginal)
 		if err != nil {
 			return CardDetail{}, err
 		}

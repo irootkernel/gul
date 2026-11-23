@@ -73,8 +73,8 @@ export function FirstRunSetup({localSetupAllowed, onSetup, locale}: Props) {
     }
   }
 
-  if (complete) return <p role="status">{locale === "ko" ? "비밀번호를 설정했습니다." : "Your Gul password is configured."}</p>;
-  if (!localSetupAllowed) return <p role="status">{locale === "ko" ? "이 Mac의 Gul에서 비밀번호를 설정해 주세요." : "Open Gul on this Mac to set your password."}</p>;
+  if (complete) return <section className="read-setup-auth"><p role="status">{locale === "ko" ? "비밀번호를 설정했습니다." : "Your Gul password is configured."}</p></section>;
+  if (!localSetupAllowed) return <section className="read-setup-auth"><p role="status">{locale === "ko" ? "이 Mac의 Gul에서 비밀번호를 설정해 주세요." : "Open Gul on this Mac to set your password."}</p></section>;
   return <form onSubmit={submit} onKeyDown={ime.onKeyDown} onKeyUp={ime.onKeyUp} className="read-setup-auth" aria-label={locale === "ko" ? "Gul 비밀번호 설정" : "Set your Gul password"}>
     <h1>{locale === "ko" ? "Gul 비밀번호 설정" : "Set your Gul password"}</h1>
     <p>{locale === "ko" ? "Gul은 하나의 계정을 사용합니다." : "Gul has one account."} {policy}</p>

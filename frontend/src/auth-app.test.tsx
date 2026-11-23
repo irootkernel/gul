@@ -13,6 +13,7 @@ describe("authentication presentation", () => {
   test("the login form has one uncontrolled password and no subject field", () => {
     const html = renderToStaticMarkup(<LoginForm onLogin={async () => {}} />);
     expect(html.match(/<input /g)).toHaveLength(1);
+    expect(html).toContain('class="read-setup-auth"');
     expect(html).toContain('autoComplete="current-password"');
     expect(html).not.toContain("username");
     expect(html).not.toContain('value="');

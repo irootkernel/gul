@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	contract "github.com/rootkernel/gul/contract"
+	clientv2 "github.com/rootkernel/gul/contract/generated/go/clientv2"
 	pb "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v2"
 	"github.com/rootkernel/gul/contract/port"
 	"github.com/rootkernel/gul/internal/provider"
@@ -19,7 +20,7 @@ func productionPolicyFixture() (*pb.GetCapabilitiesResponse, contract.ReleaseIde
 	c := &pb.GetCapabilitiesResponse{
 		Context:         &pb.ResponseContext{ProtocolVersion: 2, ServerInstanceId: "published-fixture"},
 		DolgoraeVersion: "0.1.4", DescriptorSha256: provider.H1Descriptor, ContractManifestSha256: release.ContractManifestSHA256,
-		Protocol:              &pb.ProtocolCapabilities{RpcProtocolVersion: 2, MinimumClientProtocolVersion: 2, MaximumClientProtocolVersion: 2, EventProtocolVersion: 1, TimelineProtocolVersion: 1, EventProjectionVersion: 2, GrpcErrorDetailVersion: 2, ProjectionProfiles: []pb.ProjectionProfile{pb.ProjectionProfile_PROJECTION_PROFILE_OPERATIONAL}},
+		Protocol:              &pb.ProtocolCapabilities{RpcProtocolVersion: 2, MinimumClientProtocolVersion: 2, MaximumClientProtocolVersion: 2, EventProtocolVersion: 1, TimelineProtocolVersion: 1, EventProjectionVersion: 1, GrpcErrorDetailVersion: 2, ProjectionProfiles: []pb.ProjectionProfile{pb.ProjectionProfile_PROJECTION_PROFILE_OPERATIONAL}},
 		ControllerCarrier:     &pb.CredentialCarrierCapabilities{SchemaId: contract.Admission().CredentialSchemaID, SchemaVersion: 1, SchemaSha256: port.ControllerCredentialSchemaSHA256, CarrierRootPolicy: pb.ControllerCarrierRootPolicy_CONTROLLER_CARRIER_ROOT_POLICY_DOLGORAE_OWNED_HOME, CarrierRootLocator: "home/.dolgorae/controller-carriers", ClientDescendantPattern: "<client>/<installation-id>/", SameUidRequired: true, RegularFileRequired: true, SymlinksForbidden: true, CreateExclusiveRequired: true, CapabilityByteLength: 32, CapabilityEncoding: pb.ControllerCapabilityEncoding_CONTROLLER_CAPABILITY_ENCODING_BASE64URL_NO_PADDING, NormalizedPrincipalRule: pb.ControllerPrincipalRule_CONTROLLER_PRINCIPAL_RULE_KIND_SUBJECT_ID_ELSE_KIND_INSTANCE_ID, ParentDirectoryMode: 0700, CredentialFileMode: 0600, MaximumFileBytes: 4096, InitialGeneration: 1, AcceptedControllerKinds: []pb.ControllerKind{pb.ControllerKind_CONTROLLER_KIND_INTERACTIVE_CLIENT}},
 		Features:              &pb.RuntimeFeatureCapabilities{PersistentRuns: true, EventReplay: true, ControllerTimeline: true, SafeClientProjection: true, ControllerBinding: true, PublicLocalSocket: true, ArtifactRetrieval: true, ControlModes: true, ReaderWriterAccess: true, DurableWriterAuthority: true},
 		SupportedControlModes: []pb.ControlMode{pb.ControlMode_CONTROL_MODE_DIRECT_INTERACTIVE}, SupportedTransports: []pb.PublicTransport{pb.PublicTransport_PUBLIC_TRANSPORT_LOCAL_GRPC},
@@ -48,6 +49,15 @@ func TestProductionV2RequiresPublishedIdentityAndExactRuntimeContract(t *testing
 	if err := productionAdmissionV2(valid, release); err != nil {
 		t.Fatal("constructed exact policy", err)
 	}
+	// Verify both 64-method (H1Descriptor) and 65-method (StartReconciliationDescriptorSHA256) descriptors are admitted.
+	valid65 := proto.Clone(valid).(*pb.GetCapabilitiesResponse)
+	valid65.DescriptorSha256 = clientv2.StartReconciliationDescriptorSHA256
+	valid65.SupportedMethods = append(append([]string(nil), valid.SupportedMethods...), "OperationService.ReconcileStartOperation")
+	release65 := release
+	release65.DescriptorSHA256 = clientv2.StartReconciliationDescriptorSHA256
+	if err := productionAdmissionV2(valid65, release65); err != nil {
+		t.Fatal("65-method start-reconciliation descriptor refused", err)
+	}
 	for _, row := range []struct {
 		name   string
 		change func(*pb.GetCapabilitiesResponse)
@@ -56,6 +66,7 @@ func TestProductionV2RequiresPublishedIdentityAndExactRuntimeContract(t *testing
 		{"descriptor", func(c *pb.GetCapabilitiesResponse) { c.DescriptorSha256 = strings.Repeat("d", 64) }},
 		{"manifest", func(c *pb.GetCapabilitiesResponse) { c.ContractManifestSha256 = strings.Repeat("e", 64) }},
 		{"protocol range", func(c *pb.GetCapabilitiesResponse) { c.Protocol.MinimumClientProtocolVersion = 3 }},
+		{"event projection version", func(c *pb.GetCapabilitiesResponse) { c.Protocol.EventProjectionVersion = 2 }},
 		{"no instance", func(c *pb.GetCapabilitiesResponse) { c.Context.ServerInstanceId = "" }},
 		{"credential schema", func(c *pb.GetCapabilitiesResponse) { c.ControllerCarrier.SchemaSha256 = strings.Repeat("f", 64) }},
 		{"credential security", func(c *pb.GetCapabilitiesResponse) { c.ControllerCarrier.SameUidRequired = false }},

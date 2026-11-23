@@ -48,7 +48,7 @@ if (JSON.stringify(await files(source)) !== JSON.stringify([...expected.keys()].
 
 const current = join(root, "current-v2");
 const currentPin = JSON.parse(await readFile(join(current, "pin.json")));
-for (const path of ["dolgorae/public/v2/dolgorae.proto", "dolgorae-public-v2.descriptor.pb", "lookup-client.go.txt", "lookup-client_test.go.txt", "dolgorae-gul-consumer-v2.fixtures.json"]) {
+for (const path of ["dolgorae/public/v2/dolgorae.proto", "dolgorae-public-v2.descriptor.pb", "lookup-client.go.txt", "lookup-client_test.go.txt", "known_error_codes.go.txt", "dolgorae-gul-consumer-v2.fixtures.json"]) {
   if (digest(await readFile(join(current, path))) !== currentPin.files[path]) throw new Error(`current public-v2 artifact mismatch: ${path}`);
 }
 
@@ -58,7 +58,7 @@ if (process.argv[2]) {
   const output = resolve(process.argv[2]);
   await mkdir(join(output, "go/clientv2"), { recursive: true });
   for (const name of ["contract.go", "contract_test.go", "known_error_codes.go"]) {
-    const input = name === "known_error_codes.go" ? join(source, "docs/protocol/generated/gul-consumer-v2/go/client", name) :
+    const input = name === "known_error_codes.go" ? join(current, "known_error_codes.go.txt") :
       join(current, name.replace("contract", "lookup-client") + ".txt");
     const text = await readFile(input, "utf8");
     await writeFile(join(output, "go/clientv2", name), text.replaceAll(

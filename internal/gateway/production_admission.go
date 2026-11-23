@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	contract "github.com/rootkernel/gul/contract"
+	clientv2 "github.com/rootkernel/gul/contract/generated/go/clientv2"
 	pb "github.com/rootkernel/gul/contract/generated/go/dolgorae/public/v2"
 	"github.com/rootkernel/gul/contract/port"
 	"github.com/rootkernel/gul/internal/provider"
@@ -16,7 +17,7 @@ var ErrReleaseIdentityMissing = errors.Join(ErrIdentity, errors.New("matching pu
 // and the explicitly isolated H3 candidate do not supply a released v2 identity.
 func productionAdmissionV2(caps *pb.GetCapabilitiesResponse, release contract.ReleaseIdentity) error {
 	if release.Version != "0.1.4" || release.ProtocolVersion != 2 ||
-		release.DescriptorSHA256 != provider.H1Descriptor || !lowerSHA256(release.ContractManifestSHA256) ||
+		(release.DescriptorSHA256 != provider.H1Descriptor && release.DescriptorSHA256 != clientv2.StartReconciliationDescriptorSHA256) || !lowerSHA256(release.ContractManifestSHA256) ||
 		!lowerSHA256(release.Executable.SHA256) {
 		return ErrReleaseIdentityMissing
 	}
@@ -28,7 +29,7 @@ func productionAdmissionV2(caps *pb.GetCapabilitiesResponse, release contract.Re
 	}
 	p, c, f, b := caps.GetProtocol(), caps.GetControllerCarrier(), caps.GetFeatures(), caps.GetBounds()
 	if p.GetRpcProtocolVersion() != 2 || p.GetMinimumClientProtocolVersion() == 0 || p.GetMinimumClientProtocolVersion() > 2 || p.GetMaximumClientProtocolVersion() < 2 ||
-		p.GetEventProtocolVersion() != 1 || p.GetTimelineProtocolVersion() != 1 || p.GetEventProjectionVersion() != 2 || p.GetGrpcErrorDetailVersion() != 2 ||
+		p.GetEventProtocolVersion() != 1 || p.GetTimelineProtocolVersion() != 1 || p.GetEventProjectionVersion() != 1 || p.GetGrpcErrorDetailVersion() != 2 ||
 		!slices.Contains(p.GetProjectionProfiles(), pb.ProjectionProfile_PROJECTION_PROFILE_OPERATIONAL) ||
 		c.GetSchemaVersion() != 1 || c.GetSchemaId() != contract.Admission().CredentialSchemaID || c.GetSchemaSha256() != port.ControllerCredentialSchemaSHA256 ||
 		c.GetCarrierRootPolicy() != pb.ControllerCarrierRootPolicy_CONTROLLER_CARRIER_ROOT_POLICY_DOLGORAE_OWNED_HOME ||

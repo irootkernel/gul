@@ -147,10 +147,15 @@ func (e *Engine) commitHistoryPage(ctx context.Context, a *actor, page provider.
 		// needs an authorized row with the same cursor and digest to access it.
 		e.originals.put(originalKey(binding.SubjectID, binding.ID, item.Cursor, item.Artifact.SHA256), data)
 	}
-	return e.Repo.Commit(ctx, binding.SubjectID, binding.ID, Batch{
+	batch := Batch{
 		BindingID: binding.ControllerBindingID, HistoryOnly: true, HistoryStatus: status,
-		TimelineHead: page.Head, TimelineCursor: after, Items: page.Items, PushSignals: terminalSignals(page.Terminals),
-	})
+		TimelineHead: page.Head, TimelineCursor: after, Items: page.Items, InlineOriginals: page.InlineOriginals, PushSignals: terminalSignals(page.Terminals),
+	}
+	err := e.Repo.Commit(ctx, binding.SubjectID, binding.ID, batch)
+	if err == nil && len(batch.PushSignals) > 0 {
+		e.notifyPush()
+	}
+	return err
 }
 
 func (e *Engine) markHistoryDegraded(ctx context.Context, a *actor, old Summary) {

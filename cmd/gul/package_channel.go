@@ -9,8 +9,8 @@ import (
 // packageChannel is stamped by the packager, never selected by saved settings.
 var packageChannel = "production"
 
-const candidateDataName = "Gul-candidate-quiescence"
-const candidatePort = 17430
+const candidateDataName = "Gul-candidate-h3"
+const candidatePort = 17431
 
 func packageDefaults(home string) (string, int, string) {
 	if packageChannel == "candidate" {
@@ -21,7 +21,7 @@ func packageDefaults(home string) (string, int, string) {
 }
 
 func candidateProviderHome(home string) string {
-	return filepath.Join(home, ".gul-candidate-q")
+	return filepath.Join(home, ".gul-candidate-h3")
 }
 
 func guardDeliveryCommand(home, mode, selection, providerHome, executable, data, defaultData, tailnet string) error {
@@ -30,7 +30,7 @@ func guardDeliveryCommand(home, mode, selection, providerHome, executable, data,
 	}
 	// An unconfigured candidate may open its offline wizard. Starting the selected
 	// provider still requires the pinned image and public contract in Gateway.
-	isolatedStartupCandidate := selection == gateway.StartupAncestryCandidate || selection == gateway.StartupOwnershipCandidate || selection == gateway.FinalCodex169Candidate || selection == gateway.StartupQuiescenceCandidate
+	isolatedStartupCandidate := selection == gateway.StartupAncestryCandidate || selection == gateway.StartupOwnershipCandidate || selection == gateway.FinalCodex169Candidate || selection == gateway.StartupQuiescenceCandidate || selection == gateway.H3ReleaseCandidate
 	if (mode != "desktop" && mode != "serve") ||
 		(selection != gateway.Codex169Candidate && selection != gateway.StartRecoveryCandidate && !isolatedStartupCandidate) ||
 		!filepath.IsAbs(providerHome) || filepath.Clean(providerHome) != providerHome || tailnet != "" ||
@@ -39,10 +39,10 @@ func guardDeliveryCommand(home, mode, selection, providerHome, executable, data,
 	}
 	if isolatedStartupCandidate {
 		preservedRoots := []string{defaultData, filepath.Join(home, ".dolgorae")}
-		for _, name := range []string{"Gul-candidate", "Gul-candidate-ownership", "Gul-candidate-approval", "Gul-candidate-approval-retry", "Gul-candidate-final"} {
+		for _, name := range []string{"Gul-candidate", "Gul-candidate-ownership", "Gul-candidate-approval", "Gul-candidate-approval-retry", "Gul-candidate-final", "Gul-candidate-quiescence"} {
 			preservedRoots = append(preservedRoots, filepath.Join(home, "Library", "Application Support", name))
 		}
-		for _, name := range []string{".gul-candidate", ".gul-candidate-own", ".gul-candidate-ap", ".gul-candidate-ar", ".gul-candidate-f"} {
+		for _, name := range []string{".gul-candidate", ".gul-candidate-own", ".gul-candidate-ap", ".gul-candidate-ar", ".gul-candidate-f", ".gul-candidate-q"} {
 			preservedRoots = append(preservedRoots, filepath.Join(home, name))
 		}
 		for _, preserved := range preservedRoots {

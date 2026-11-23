@@ -85,7 +85,7 @@ func (p *V2Adapter) OperatorView(ctx context.Context, b Bound) (OperatorView, er
 	}
 	// Root runtime Interactions and pending brokered spawn approvals are separate scopes.
 	if uint64(len(out.Cards)) != uint64(out.Run.PendingInteractionCount) {
-		return fail(ReadInteractions, ErrInvalid)
+		return fail(ReadInteractions, ErrSnapshotRace)
 	}
 	return out, nil
 }

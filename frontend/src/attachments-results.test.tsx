@@ -1,9 +1,10 @@
 import {expect,test} from "bun:test";
 import {create} from "@bufbuild/protobuf";
+import {renderToStaticMarkup} from "react-dom/server";
 import {DraftAttachmentSchema,ResultContentSchema,ReadResultChunkResponseSchema} from "../../api/generated/ts/gul/v2/gul_pb";
 import {createDraftSaveMachine} from "./read-app";
 import {resizedImageDimensions} from "./attachments";
-import {readResultBytes,verifyResultBytes,sameResultSnapshot,resultOutcomeCopy} from "./result-reader";
+import {readResultBytes,verifyResultBytes,sameResultSnapshot,resultOutcomeCopy,resultImageDataURL,StructuredDetails,resultFieldValueCopy,MergedBody} from "./result-reader";
 import type {ReadClients} from "./read-clients";
 
 test("attachment CAS preserves edits made during an upload",async()=>{
@@ -138,4 +139,64 @@ test("result reader verifies complete bytes and rejects corrupted chunks",async(
   corrupt=true;await expect(readResultBytes(clients,"s","individual","task","result",content)).rejects.toThrow();
   await expect(verifyResultBytes(data,content.byteLength+1n,sha)).rejects.toThrow();
   expect(sameResultSnapshot({sourceRevision:1n,publicationHead:2n},{sourceRevision:2n,publicationHead:2n})).toBe(false);
+});
+
+test("G-C1: result images encode cleanly via chunked base64 data URLs without blob URLs",()=>{
+  const payload=new Uint8Array(20000);
+  for(let i=0;i<payload.length;i++)payload[i]=i&0xff;
+  const url=resultImageDataURL("image/png; charset=binary",payload);
+  expect(url).toBeDefined();
+  expect(url!.startsWith("data:image/png;base64,")).toBe(true);
+  expect(url!.startsWith("blob:")).toBe(false);
+  const decoded=Buffer.from(url!.slice("data:image/png;base64,".length),"base64");
+  expect(new Uint8Array(decoded)).toEqual(payload);
+  expect(resultImageDataURL("image/svg+xml",new Uint8Array([1]))).toBeUndefined();
+});
+
+test("M12: structured result details render Korean allowlist labels without raw enums or JSON pre dumps",()=>{
+  const raw=JSON.stringify({
+    schema:"dolgorae.complete-result/v1",
+    terminal_outcome:"RESULT_COMPLETED",
+    state:"PUBLICATION_PUBLISHED",
+    role:"분석자",
+    safe_failure_code:"OUTPUT_INVALID",
+    unlisted_internal_secret:"SHOULD_NOT_RENDER",
+    source:{scope_kind:"orchestrated_session",worker_ref:"worker-1",task_ref:"task-1"},
+  });
+  const html=renderToStaticMarkup(<StructuredDetails label="출처 상세" text={raw}/>);
+  expect(html).toContain("<dl");
+  expect(html).not.toContain("<pre");
+  expect(html).toContain("완료");
+  expect(html).toContain("게시됨");
+  expect(html).toContain("출력 형식 오류");
+  expect(html).toContain("오케스트레이션 세션");
+  expect(html).not.toContain("RESULT_COMPLETED");
+  expect(html).not.toContain("PUBLICATION_PUBLISHED");
+  expect(html).not.toContain("OUTPUT_INVALID");
+  expect(html).not.toContain("SHOULD_NOT_RENDER");
+  expect(resultFieldValueCopy("status","RUN_FAILED")).toBe("실패");
+  expect(resultFieldValueCopy("kind","UNKNOWN_FUTURE_ENUM")).toBe("상태 확인 필요");
+  // Non-enum identifiers, paths, and keys must never be masked as unknown enums.
+  expect(resultFieldValueCopy("path","README")).toBe("README");
+  expect(resultFieldValueCopy("path","LICENSE")).toBe("LICENSE");
+  expect(resultFieldValueCopy("task_ref","TASK_1")).toBe("TASK_1");
+  expect(resultFieldValueCopy("result_id","RESULT_01")).toBe("RESULT_01");
+  expect(resultFieldValueCopy("entry_key","WORKER_1")).toBe("WORKER_1");
+  expect(resultFieldValueCopy("finding_key","SEC_001")).toBe("SEC_001");
+  expect(resultFieldValueCopy("source_entry_keys","SRC_A")).toBe("SRC_A");
+
+  const identHtml=renderToStaticMarkup(<StructuredDetails label="식별자" text={JSON.stringify({
+    path:"README",task_ref:"TASK_1",result_id:"RESULT_01",entry_key:"WORKER_1",finding_key:"SEC_001",source_entry_keys:["SRC_A"],
+  })}/>);
+  for(const expected of ["README","TASK_1","RESULT_01","WORKER_1","SEC_001","SRC_A"])expect(identHtml).toContain(expected);
+  expect(identHtml).not.toContain("상태 확인 필요");
+});
+
+test("MergedBody degrades cleanly on malformed JSON and missing nested structures",()=>{
+  expect(renderToStaticMarkup(<MergedBody text="{not valid json"/>)).toContain("병합 결과를 표시할 수 없습니다.");
+  expect(renderToStaticMarkup(<MergedBody text="null"/>)).toContain("병합 결과를 표시할 수 없습니다.");
+  expect(renderToStaticMarkup(<MergedBody text="[]"/>)).toContain("병합 결과를 표시할 수 없습니다.");
+  const partial=renderToStaticMarkup(<MergedBody text={JSON.stringify({groups:[{finding_key:"SEC_001",variants:[{finding:null,source_entry_keys:"bad"}]},null]})}/>);
+  expect(partial).toContain("SEC_001");
+  expect(partial).toContain("출처: 없음");
 });

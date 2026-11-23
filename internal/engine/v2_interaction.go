@@ -438,6 +438,9 @@ func (e *Engine) ResolveInteraction(ctx context.Context, subject, id string, in 
 	card, err := adapter.CardDetail(readCtx, b, in.InteractionID)
 	readCancel()
 	if err != nil {
+		if errors.Is(err, provider.ErrSnapshotRace) {
+			return ResolveInteractionResult{}, ErrConflict
+		}
 		return ResolveInteractionResult{}, ErrProviderBlocked
 	}
 	if (card.ExpiresAt != nil && !card.ExpiresAt.After(e.now())) || card.RunRevision != in.ExpectedRunRevision || card.InteractionRevision != in.ExpectedInteractionRevision ||

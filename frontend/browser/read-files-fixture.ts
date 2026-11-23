@@ -1,5 +1,5 @@
 import {create} from "@bufbuild/protobuf";
-import {CompareFixedRevisionsResponseSchema, FileChangeKind, FileGitState, FileNodeKind, FilePreviewKind, GetGitStatusResponseSchema, ListDirectoryResponseSchema, ReadPreviewResponseSchema, RefreshFilesResponseSchema} from "../../api/generated/ts/gul/v2/gul_pb";
+import {CompareFixedRevisionsResponseSchema, FileChangeKind, FileGitState, FileNodeKind, FilePreviewKind, GetGitStatusResponseSchema, ListChangedFilesResponseSchema, ListDirectoryResponseSchema, ReadPreviewResponseSchema, RefreshFilesResponseSchema} from "../../api/generated/ts/gul/v2/gul_pb";
 import type {FileClient} from "../src/file-pane";
 
 export const fileCalls = {directory: 0, comparison: 0, preview: 0};
@@ -21,4 +21,13 @@ export const readFilesFixture: FileClient = {
     return create(CompareFixedRevisionsResponseSchema, {state: FileGitState.AVAILABLE, change: FileChangeKind.MODIFIED, head: {kind: FilePreviewKind.TEXT, text: prefix + "42;\n"}, working: {kind: FilePreviewKind.TEXT, text: prefix + "43;\n// " + relativePath + "\n"}});
   },
   async refreshFiles() {return create(RefreshFilesResponseSchema);},
+  async listChangedFiles() {
+    return create(ListChangedFilesResponseSchema, {
+      gitState: FileGitState.AVAILABLE,
+      entries: [
+        {relativePath: "code.ts", kind: FileChangeKind.MODIFIED, unstaged: true, additions: 2, deletions: 1, countsAvailable: true},
+        {relativePath: "docs/README.md", kind: FileChangeKind.ADDED, staged: true, additions: 5, deletions: 0, countsAvailable: true},
+      ],
+    });
+  },
 };

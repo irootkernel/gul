@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -477,6 +478,26 @@ func TestOverflowPollStartsWithinTenSecondsIncludingReadTime(t *testing.T) {
 
 type closedPagedProvider struct{ pagedProvider }
 
+func (p *closedPagedProvider) Timeline(ctx context.Context, bound provider.Bound, after string) (provider.Timeline, error) {
+	if after != "0" {
+		next, ok := strings.CutPrefix(after, "page/")
+		if !ok {
+			return provider.Timeline{}, provider.ErrInvalid
+		}
+		after = next
+	}
+	page, err := p.pagedProvider.Timeline(ctx, bound, after)
+	for i := range page.Items {
+		if cursor, _ := strconv.Atoi(page.Items[i].Cursor); cursor%3 == 0 {
+			page.Items[i].Kind = "user"
+		}
+	}
+	if page.Next != "" {
+		page.Next = "page/" + page.Next
+	}
+	return page, err
+}
+
 func (p *closedPagedProvider) Snapshot(ctx context.Context, b provider.Bound) (provider.Snapshot, error) {
 	s, err := p.pagedProvider.Snapshot(ctx, b)
 	s.Closed = true
@@ -503,14 +524,15 @@ func TestPrunedClosedConversationReloadsOnlyForExplicitRead(t *testing.T) {
 		t.Fatal("closed background read", calls)
 	}
 	page, err := e.Conversation(t.Context(), "owner", "closed", "", "", 3)
-	if err != nil || len(page.Items) != 3 || page.Items[0].Cursor != "1200" || page.Before != "1198" {
+	if err != nil || len(page.Items) != 3 || page.Items[0].Cursor != "1200" || page.Items[0].PromptOrdinal != 400 ||
+		page.Items[1].PromptOrdinal != 0 || page.Before != "1198" {
 		t.Fatal("pruned conversation not reloaded", page, err)
 	}
 	older, err := e.Conversation(t.Context(), "owner", "closed", page.Before, "", 3)
-	if err != nil || len(older.Items) != 3 || older.Items[0].Cursor != "1197" {
+	if err != nil || len(older.Items) != 3 || older.Items[0].Cursor != "1197" || older.Items[0].PromptOrdinal != 399 {
 		t.Fatal("reloaded paging", older, err)
 	}
-	text, err := e.Original(t.Context(), "owner", "closed", "17")
+	text, err := e.Original(t.Context(), "owner", "closed", "317")
 	if err != nil || string(text) != "accepted fixture output" {
 		t.Fatal("reloaded original", string(text), err)
 	}

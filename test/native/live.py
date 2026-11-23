@@ -32,10 +32,16 @@ FINAL_CODEX169_DESCRIPTOR_SHA="c34b1da680ef7f8edfd8eb744047b0981311a4076b3c05c3d
 STARTUP_QUIESCENCE_CANDIDATE="dolgorae-gul-e16-startup-cb10d05f4e1b"
 STARTUP_QUIESCENCE_H3_SHA="cb10d05f4e1b1e075c13dd5e7d0ea123eba6e982e1ff4480162b281c33bea1d0"
 STARTUP_QUIESCENCE_PATCH_SHA="6b632c83108c588585a67167c7abf482f48ae26f1254ab9f5d7b5e6ace22e165"
+H3_RELEASE_CANDIDATE="dolgorae-gul-e16-h3-8d529950e597"
+H3_RELEASE_COMMIT="a6d1ce0d54d6336f2cff0f2725f71f576103ea45"
+H3_RELEASE_H3_SHA="8d529950e59770d29e11c691e7079145861f35c250974d376881d304fc01d168"
+H3_RELEASE_PATCH_SHA="27013582d220e627ca1e46846cf25faea8eeffb467ec62d213d4157d6af39212"
 RELEASE_CANDIDATES={CODEX169_CANDIDATE: CODEX169_H3_SHA, FINAL_CODEX169_CANDIDATE: FINAL_CODEX169_H3_SHA,
-                    STARTUP_QUIESCENCE_CANDIDATE: STARTUP_QUIESCENCE_H3_SHA}
+                    STARTUP_QUIESCENCE_CANDIDATE: STARTUP_QUIESCENCE_H3_SHA,
+                    H3_RELEASE_CANDIDATE: H3_RELEASE_H3_SHA}
 RELEASE_CANDIDATE_PATCHES={FINAL_CODEX169_CANDIDATE: FINAL_CODEX169_PATCH_SHA,
-                           STARTUP_QUIESCENCE_CANDIDATE: STARTUP_QUIESCENCE_PATCH_SHA}
+                           STARTUP_QUIESCENCE_CANDIDATE: STARTUP_QUIESCENCE_PATCH_SHA,
+                           H3_RELEASE_CANDIDATE: H3_RELEASE_PATCH_SHA}
 CODEX169_SHA="739cda86e15d30a6e2b40cf8dcbbfb988aaf48b305b27065573bb8e9fd41d002"
 CODEX169_COMPANION_SHA="10feae2abe764bcf2273e241ace67aecc360eb8c28a82a2988bf1d8498a9bacf"
 COLLABORATION_CASE="specialist-collaboration"
@@ -81,8 +87,8 @@ def native_runtime(request, *, functional=False, browser=False, group=False, sel
         raise ValueError("native execution modes are disjoint")
     if selected==RELEASE_LIFECYCLE_CASE and (not functional or request.get("development_candidate") not in RELEASE_CANDIDATES):
         raise ValueError("release lifecycle requires the explicit Codex169 functional tuple")
-    if selected in OBSERVATION_CASES and (not functional or request.get("development_candidate")!=STARTUP_QUIESCENCE_CANDIDATE):
-        raise ValueError("functional history and observation require the exact startup-quiescence tuple")
+    if selected in OBSERVATION_CASES and (not functional or request.get("development_candidate") not in (STARTUP_QUIESCENCE_CANDIDATE, H3_RELEASE_CANDIDATE)):
+        raise ValueError("functional history and observation require the exact startup-quiescence or H3 release tuple")
     candidate="dolgorae-epic021-h3"
     commit=H3_COMMIT
     pins={"h3":H3_SHA,"codex":CODEX_SHA,"companion":COMPANION_SHA}
@@ -95,7 +101,7 @@ def native_runtime(request, *, functional=False, browser=False, group=False, sel
         candidate=request["development_candidate"]
         if ((candidate in RELEASE_CANDIDATES and functional and selected in (RELEASE_LIFECYCLE_CASE,*OBSERVATION_CASES))
                 or (candidate==CODEX169_CANDIDATE and (functional and selected=="core" or browser and selected==FRESH_BROWSER_CASE))):
-            commit=CODEX169_COMMIT
+            commit=H3_RELEASE_COMMIT if candidate==H3_RELEASE_CANDIDATE else CODEX169_COMMIT
             provider_sha=RELEASE_CANDIDATES[candidate]
         elif (selected in SPECIALIST_CASES or browser or group) and candidate==SPECIALIST_CANDIDATE:
             commit=SPECIALIST_COMMIT

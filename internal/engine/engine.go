@@ -68,7 +68,23 @@ type Engine struct {
 	interactionAnswers map[string]retainedInteractionAnswer
 	Now                func() time.Time
 
+	onPushSignal          func()
 	conversationRetention time.Duration
+}
+
+func (e *Engine) SetOnPushSignal(fn func()) {
+	e.portsMu.Lock()
+	e.onPushSignal = fn
+	e.portsMu.Unlock()
+}
+
+func (e *Engine) notifyPush() {
+	e.portsMu.RLock()
+	fn := e.onPushSignal
+	e.portsMu.RUnlock()
+	if fn != nil {
+		fn()
+	}
 }
 
 // Attach publishes qualified ports without replacing the already mounted read
@@ -148,6 +164,30 @@ func (e *Engine) PruneConversation(ctx context.Context, now time.Time) error {
 		return ErrInvalid
 	}
 	return e.Repo.Prune(ctx, now, retention)
+}
+
+const idleDraftRetention = 30 * 24 * time.Hour
+
+type maintenanceRepository interface {
+	PruneMaintenance(context.Context, time.Time, time.Duration) ([]string, error)
+}
+
+// PruneMaintenance expires idle editable drafts untouched for 30 days and
+// purges expired legacy replay rows without disturbing active attempts.
+func (e *Engine) PruneMaintenance(ctx context.Context, now time.Time) error {
+	repo, ok := e.Repo.(maintenanceRepository)
+	if !ok {
+		return nil
+	}
+	tombstoned, err := repo.PruneMaintenance(ctx, now, idleDraftRetention)
+	if err != nil {
+		return err
+	}
+	e.portsMu.RLock()
+	store := e.V2Store
+	e.portsMu.RUnlock()
+	store.RemoveAttachments(tombstoned)
+	return nil
 }
 
 func key(subject, id string) string { return subject + "\x00" + id }
@@ -246,6 +286,7 @@ func (e *Engine) maintain(ctx context.Context) {
 		e.mu.Unlock()
 		if now.After(nextPrune) {
 			_ = e.PruneConversation(ctx, now.UTC())
+			_ = e.PruneMaintenance(ctx, now.UTC())
 			nextPrune = now.Add(time.Hour)
 		}
 	}
@@ -365,8 +406,26 @@ func (e *Engine) Get(ctx context.Context, subject, id string) (Summary, error) {
 	}
 	return s, nil
 }
+
+type conversationQueryRepository interface {
+	ConversationQuery(context.Context, string, string, ConversationQuery) (Page, error)
+}
+
 func (e *Engine) Conversation(ctx context.Context, subject, id, before, after string, limit int) (Page, error) {
-	page, err := e.Repo.Conversation(ctx, subject, id, before, after, limit)
+	return e.ConversationQuery(ctx, subject, id, ConversationQuery{Before: before, After: after, Limit: limit})
+}
+
+func (e *Engine) ConversationQuery(ctx context.Context, subject, id string, q ConversationQuery) (Page, error) {
+	var page Page
+	var err error
+	if qr, ok := e.Repo.(conversationQueryRepository); ok {
+		page, err = qr.ConversationQuery(ctx, subject, id, q)
+	} else {
+		if q.Around != "" || q.Kind != "" {
+			return Page{}, ErrInvalid
+		}
+		page, err = e.Repo.Conversation(ctx, subject, id, q.Before, q.After, q.Limit)
+	}
 	if err != nil {
 		return page, err
 	}
@@ -375,19 +434,31 @@ func (e *Engine) Conversation(ctx context.Context, subject, id, before, after st
 		return page, err
 	}
 	if s.HistoryStatus != "ready" {
-		return e.closedConversation(ctx, subject, id, before, after, limit)
+		refreshed, err := e.closedConversation(ctx, subject, id, q)
+		// The local page is already bound to the authenticated session. Retain
+		// it when a checked provider timeline temporarily cannot be refreshed.
+		var failure *provider.ReadFailure
+		if len(page.Items) > 0 && ctx.Err() == nil && errors.As(err, &failure) &&
+			(failure.Stage == provider.ReadReadiness || failure.Stage == provider.ReadRun || failure.Stage == provider.ReadTimeline) {
+			switch failure.Disposition().Code {
+			case "TRANSPORT_UNAVAILABLE", "DEADLINE_EXCEEDED":
+				page.RetainedWhileUnavailable = true
+				return page, nil
+			}
+		}
+		return refreshed, err
 	}
 	if len(page.Items) > 0 {
 		return page, nil
 	}
-	// An empty older page is not a cache miss when retained content exists.
-	if before != "" || after != "" {
+	// An empty older/filtered page is not a cache miss when retained content exists.
+	if q.Before != "" || q.After != "" || q.Around != "" || q.Kind != "" {
 		newest, err := e.Repo.Conversation(ctx, subject, id, "", "", 1)
 		if err != nil || len(newest.Items) > 0 {
 			return page, err
 		}
 	}
-	return e.closedConversation(ctx, subject, id, before, after, limit)
+	return e.closedConversation(ctx, subject, id, q)
 }
 
 func (e *Engine) resync(ctx context.Context, a *actor, activities []provider.Activity, cursor string) (Summary, provider.Bound, error) {
@@ -433,7 +504,7 @@ func (e *Engine) resyncScope(ctx context.Context, a *actor, activities []provide
 	}
 	a.mu.Lock()
 	cards := append([]provider.Card(nil), a.cards...)
-	aggregateDue := time.Since(a.aggregateAt) >= 10*time.Second
+	aggregateDue := e.now().Sub(a.aggregateAt) >= 10*time.Second
 	aggregate := a.aggregate
 	a.mu.Unlock()
 	if mask&observation.Interaction != 0 {
@@ -534,6 +605,9 @@ func (e *Engine) resyncScope(ctx context.Context, a *actor, activities []provide
 	if err = e.Repo.Commit(ctx, a.binding.SubjectID, a.binding.ID, batch); err != nil {
 		return old, b, err
 	}
+	if len(batch.PushSignals) > 0 {
+		e.notifyPush()
+	}
 	a.mu.Lock()
 	a.cards = cards
 	a.mu.Unlock()
@@ -609,7 +683,7 @@ func (e *Engine) run(ctx context.Context, a *actor) {
 			}
 			e.wait(ctx, a, e.pollDelay(a))
 		} else {
-			e.wait(ctx, a, e.pollDelay(a))
+			e.wait(ctx, a, 10*time.Minute)
 		}
 	}
 }
@@ -723,7 +797,7 @@ func (e *Engine) watch(ctx context.Context, a *actor, b provider.Bound, current 
 			return errors.New("provider heartbeat expired")
 		case <-ticker.C:
 			a.mu.Lock()
-			aggregateDue := time.Since(a.aggregateAt) >= 5*time.Second
+			aggregateDue := e.now().Sub(a.aggregateAt) >= 5*time.Second
 			a.mu.Unlock()
 			if aggregateDue {
 				mask |= observation.Run | observation.Session | observation.Interaction

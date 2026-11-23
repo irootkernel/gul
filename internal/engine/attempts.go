@@ -71,7 +71,7 @@ const (
 	CloseRunKind     CloseKind = "CloseRun"
 	RecoverRunKind   CloseKind = "RecoverRun"
 	ReconcileRunKind CloseKind = "ReconcileRun"
-	CloseTimeout               = 10 * time.Second
+	CloseTimeout               = 75 * time.Second
 	RecoveryTimeout            = 60 * time.Second
 )
 

@@ -53,7 +53,7 @@ func runCommand(ctx context.Context, args []string, openDesktop func(host.Attach
 	candidateDefault := ""
 	if packageChannel == "candidate" {
 		protectedDefault = filepath.Join(home, "Library", "Application Support", "Gul")
-		candidateDefault = gateway.StartupQuiescenceCandidate
+		candidateDefault = gateway.H3ReleaseCandidate
 	}
 	flags := flag.NewFlagSet("gul", flag.ContinueOnError)
 	flags.SetOutput(os.Stderr)

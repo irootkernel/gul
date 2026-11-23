@@ -431,7 +431,7 @@ func (g *Gateway) startChild(ctx context.Context) error {
 	c := newClient(socket)
 	c.validateCarrier = g.validate
 	capsV2, errV2 := negotiateV2(readinessCtx, c)
-	strictV2Candidate := g.config.DevelopmentCandidate == FinalCodex169Candidate || g.config.DevelopmentCandidate == StartupQuiescenceCandidate
+	strictV2Candidate := g.config.DevelopmentCandidate == FinalCodex169Candidate || g.config.DevelopmentCandidate == StartupQuiescenceCandidate || g.config.DevelopmentCandidate == H3ReleaseCandidate
 	var caps *publicv1.GetCapabilitiesResponse
 	err = nil
 	if errV2 == nil {

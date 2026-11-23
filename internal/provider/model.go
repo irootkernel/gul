@@ -15,6 +15,7 @@ import (
 var ErrInvalid = errors.New("invalid provider projection")
 var ErrIncompatible = errors.New("runtime protocol incompatible")
 var ErrUnavailable = errors.New("reconnect unavailable")
+var ErrSnapshotRace = errors.New("provider snapshot changed during read")
 
 const MaximumInline = 256 << 10
 const MaximumOriginal = 64 << 20
@@ -36,6 +37,7 @@ type Item struct {
 	Cursor, TurnID, Kind, Text string
 	Artifact                   *Artifact
 	At                         time.Time
+	PromptOrdinal              uint64
 }
 type Activity struct {
 	Cursor, TurnID, Kind                      string

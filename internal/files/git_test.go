@@ -276,3 +276,96 @@ func TestGitDegradationKeepsWorkingPreview(t *testing.T) {
 		t.Fatalf("outside Git root = %+v, %v", comparison, err)
 	}
 }
+
+func TestListChangedFilesNumstatUntrackedUnbornAndPrivateExclusion(t *testing.T) {
+	t.Run("normal repository with modified, deleted, renamed, untracked, binary and private files", func(t *testing.T) {
+		root := t.TempDir()
+		initGit(t, root)
+		writePreviewFile(t, root, "mod.txt", []byte("one\ntwo\n"))
+		writePreviewFile(t, root, "del.txt", []byte("bye1\nbye2\nbye3\n"))
+		writePreviewFile(t, root, "old.txt", []byte("same\n"))
+		writePreviewFile(t, root, "img.png", rasterFixture(t, 10))
+		if err := os.Mkdir(filepath.Join(root, ".dolgorae"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		writePreviewFile(t, filepath.Join(root, ".dolgorae"), "secret.txt", []byte("base"))
+		gitCommand(t, root, "add", "-A")
+		gitCommand(t, root, "commit", "-qm", "base")
+
+		writePreviewFile(t, root, "mod.txt", []byte("one\nchanged\nadded\n"))
+		if err := os.Remove(filepath.Join(root, "del.txt")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(filepath.Join(root, "old.txt"), filepath.Join(root, "new.txt")); err != nil {
+			t.Fatal(err)
+		}
+		gitCommand(t, root, "add", "-A", "old.txt", "new.txt")
+		writePreviewFile(t, root, "img.png", rasterFixture(t, 200))
+		writePreviewFile(t, root, "untracked.txt", []byte("line1\nline2\nline3"))
+		writePreviewFile(t, filepath.Join(root, ".dolgorae"), "secret.txt", []byte("mutated"))
+		if err := os.Symlink(".dolgorae/secret.txt", filepath.Join(root, "private-link")); err != nil {
+			t.Fatal(err)
+		}
+
+		service := NewService(attachmentStore{attachedRoot(t, root)})
+		got, err := service.ListChangedFiles(t.Context(), "owner", "entry")
+		if err != nil || got.State != GitAvailable {
+			t.Fatalf("ListChangedFiles = %+v, %v", got, err)
+		}
+		byPath := map[string]ChangedFile{}
+		for _, entry := range got.Entries {
+			if entry.RelativePath == ".dolgorae/secret.txt" || entry.RelativePath == "private-link" {
+				t.Fatalf("private path leaked in ListChangedFiles: %+v", entry)
+			}
+			byPath[entry.RelativePath] = entry
+		}
+		if e := byPath["mod.txt"]; e.Kind != ChangeModified || !e.CountsAvailable || e.Additions != 2 || e.Deletions != 1 || e.Binary {
+			t.Fatalf("mod.txt = %+v", e)
+		}
+		if e := byPath["del.txt"]; e.Kind != ChangeDeleted || !e.CountsAvailable || e.Additions != 0 || e.Deletions != 3 {
+			t.Fatalf("del.txt = %+v", e)
+		}
+		if e := byPath["new.txt"]; e.Kind != ChangeRenamed || e.PreviousPath != "old.txt" || !e.Staged || !e.CountsAvailable || e.Additions != 0 || e.Deletions != 0 {
+			t.Fatalf("new.txt = %+v", e)
+		}
+		if e := byPath["img.png"]; !e.CountsAvailable || !e.Binary {
+			t.Fatalf("img.png = %+v", e)
+		}
+		if e := byPath["untracked.txt"]; e.Kind != ChangeUntracked || !e.CountsAvailable || e.Additions != 3 || e.Deletions != 0 || e.Binary {
+			t.Fatalf("untracked.txt = %+v", e)
+		}
+	})
+
+	t.Run("unborn HEAD counts staged and untracked files", func(t *testing.T) {
+		root := t.TempDir()
+		initGit(t, root)
+		writePreviewFile(t, root, "staged.txt", []byte("a\nb\n"))
+		gitCommand(t, root, "add", "staged.txt")
+		writePreviewFile(t, root, "untracked.txt", []byte("u1\nu2\n"))
+		service := NewService(attachmentStore{attachedRoot(t, root)})
+		got, err := service.ListChangedFiles(t.Context(), "owner", "entry")
+		if err != nil || got.State != GitUnbornHead || len(got.Entries) != 2 {
+			t.Fatalf("unborn ListChangedFiles = %+v, %v", got, err)
+		}
+		byPath := map[string]ChangedFile{}
+		for _, e := range got.Entries {
+			byPath[e.RelativePath] = e
+		}
+		if e := byPath["staged.txt"]; e.Kind != ChangeAdded || !e.Staged || !e.CountsAvailable || e.Additions != 2 || e.Deletions != 0 {
+			t.Fatalf("unborn staged.txt = %+v", e)
+		}
+		if e := byPath["untracked.txt"]; e.Kind != ChangeUntracked || !e.CountsAvailable || e.Additions != 2 {
+			t.Fatalf("unborn untracked.txt = %+v", e)
+		}
+	})
+
+	t.Run("non-repository returns not-repository state", func(t *testing.T) {
+		root := t.TempDir()
+		writePreviewFile(t, root, "plain.txt", []byte("hello"))
+		service := NewService(attachmentStore{attachedRoot(t, root)})
+		got, err := service.ListChangedFiles(t.Context(), "owner", "entry")
+		if err != nil || got.State != GitNotRepository || len(got.Entries) != 0 {
+			t.Fatalf("non-repo ListChangedFiles = %+v, %v", got, err)
+		}
+	})
+}

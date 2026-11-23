@@ -136,6 +136,7 @@ type HTTPSender struct {
 	client    *http.Client
 	private   []byte
 	mu        sync.Mutex
+	subject   string
 	tokens    map[string]vapidToken
 	transport *http.Transport
 }
@@ -146,7 +147,7 @@ func NewHTTPSender(private []byte, transport http.RoundTripper) (*HTTPSender, er
 	if _, err := PublicKey(private); err != nil {
 		return nil, err
 	}
-	s := &HTTPSender{private: append([]byte(nil), private...), tokens: map[string]vapidToken{}}
+	s := &HTTPSender{private: append([]byte(nil), private...), subject: defaultVAPIDSubject, tokens: map[string]vapidToken{}}
 	if transport == nil {
 		s.transport = &http.Transport{Proxy: nil, DialContext: dialPublic,
 			TLSClientConfig:   &tls.Config{MinVersion: tls.VersionTLS12},
@@ -160,13 +161,27 @@ func NewHTTPSender(private []byte, transport http.RoundTripper) (*HTTPSender, er
 	return s, nil
 }
 
+// SetSubject configures the trusted RFC 8292 VAPID sub claim. Invalid values
+// fall back to defaultVAPIDSubject.
+func (s *HTTPSender) SetSubject(subject string) {
+	if !validVAPIDSubject(subject) {
+		subject = defaultVAPIDSubject
+	}
+	s.mu.Lock()
+	if s.subject != subject {
+		s.subject = subject
+		clear(s.tokens)
+	}
+	s.mu.Unlock()
+}
+
 func (s *HTTPSender) token(origin string, now time.Time) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if cached, ok := s.tokens[origin]; ok && !now.Before(cached.created) && now.Before(cached.created.Add(time.Hour)) {
 		return cached.header, nil
 	}
-	header, err := authorization(s.private, origin, now)
+	header, err := authorization(s.private, origin, s.subject, now)
 	if err != nil {
 		return "", err
 	}

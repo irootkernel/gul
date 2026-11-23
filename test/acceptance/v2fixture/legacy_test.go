@@ -51,7 +51,7 @@ func TestAcceptedLegacyPublicV2NeverGrantsModernSubmit(t *testing.T) {
 	hash := hex.EncodeToString(sum[:])
 	f.Provider.mu.Lock()
 	state := f.Provider.runs[run]
-	state.artifacts["legacy-result"] = body
+	state.artifacts["legacy-result"] = timelineArtifact{data: body, kind: pb.ArtifactKind_ARTIFACT_KIND_FINAL_RESPONSE}
 	state.run.Recovery = &pb.RecoveryProjection{State: pb.RecoveryState_RECOVERY_STATE_REQUIRED, RequiredAction: pb.RecoveryAction_RECOVERY_ACTION_RECOVER_RUN}
 	state.aggregate.RequiredAction = pb.RequiredClientAction_REQUIRED_CLIENT_ACTION_RECOVER_RUN
 	f.Provider.mu.Unlock()

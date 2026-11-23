@@ -134,10 +134,12 @@ func TestCapturedSendAndIndependentReceiver(t *testing.T) {
 		var claims struct {
 			Aud string `json:"aud"`
 			Exp int64  `json:"exp"`
+			Sub string `json:"sub"`
 		}
 		if json.Unmarshal(decode(t, jwt[1]), &claims) != nil || claims.Aud != "https://fcm.googleapis.com" ||
+			claims.Sub != defaultVAPIDSubject ||
 			claims.Exp <= time.Now().Unix() || claims.Exp > time.Now().Add(24*time.Hour).Unix() {
-			t.Fatal("claims")
+			t.Fatal("claims", claims)
 		}
 		expectedPublic, err := PublicKey(private)
 		if err != nil || parts[1] != encoding.EncodeToString(expectedPublic) {
@@ -282,5 +284,47 @@ func TestEndpointAndPinnedDNS(t *testing.T) {
 	})
 	if err != nil || conn != a || calls != 1 {
 		t.Fatal("pinned dial", err, calls)
+	}
+}
+
+func TestVAPIDAuthorizationIncludesSubClaimAndSupportsConfiguredSubject(t *testing.T) {
+	private, err := NewKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		input string
+		want  string
+	}{
+		{"", defaultVAPIDSubject},
+		{"https://gul.example.ts.net", "https://gul.example.ts.net"},
+		{"https://gul.example.ts.net:8443", "https://gul.example.ts.net:8443"},
+		{"mailto:ops@example.com", "mailto:ops@example.com"},
+		{"http://insecure.invalid", defaultVAPIDSubject},
+		{"https://:443", defaultVAPIDSubject},
+		{"https://", defaultVAPIDSubject},
+		{"mailto:a@b@c.example", defaultVAPIDSubject},
+		{"mailto:ops\x07@example.com", defaultVAPIDSubject},
+		{"mailto:ops\x7f@example.com", defaultVAPIDSubject},
+		{"https://gul.example\x1b.ts.net", defaultVAPIDSubject},
+		{"not-a-uri", defaultVAPIDSubject},
+	} {
+		header, err := authorization(private, "https://web.push.apple.com", tc.input, time.Now())
+		if err != nil {
+			t.Fatalf("%q: %v", tc.input, err)
+		}
+		parts := strings.Split(strings.TrimPrefix(header, "vapid t="), ",k=")
+		jwt := strings.Split(parts[0], ".")
+		var claims struct {
+			Aud string `json:"aud"`
+			Sub string `json:"sub"`
+			Exp int64  `json:"exp"`
+		}
+		if err := json.Unmarshal(decode(t, jwt[1]), &claims); err != nil {
+			t.Fatal(err)
+		}
+		if claims.Aud != "https://web.push.apple.com" || claims.Sub != tc.want {
+			t.Fatalf("input %q: got claims %+v, want sub=%q", tc.input, claims, tc.want)
+		}
 	}
 }

@@ -65,6 +65,9 @@ func TestV2ReadFailureClosedMappingAndPrivacy(t *testing.T) {
 		{"authority with deadline", provider.ReadController, errors.Join(engine.ErrProviderBlocked, context.DeadlineExceeded), connect.CodeFailedPrecondition, v2.ErrorCode_ERROR_CODE_PROVIDER_BLOCKED, v2.ActionClass_ACTION_CLASS_OPERATOR_REPAIR},
 		{"transient RPC before terminal RPC", provider.ReadVerifyController, errors.Join(stagedAPIRPC(t, connect.CodeUnavailable, nil), stagedAPIRPC(t, connect.CodePermissionDenied, terminal)), connect.CodeFailedPrecondition, v2.ErrorCode_ERROR_CODE_PROVIDER_BLOCKED, v2.ActionClass_ACTION_CLASS_OPERATOR_REPAIR},
 		{"terminal RPC before transient RPC", provider.ReadVerifyController, errors.Join(stagedAPIRPC(t, connect.CodePermissionDenied, terminal), stagedAPIRPC(t, connect.CodeUnavailable, nil)), connect.CodeFailedPrecondition, v2.ErrorCode_ERROR_CODE_PROVIDER_BLOCKED, v2.ActionClass_ACTION_CLASS_OPERATOR_REPAIR},
+		{"timeline conflict", provider.ReadTimeline, engine.ErrConflict, connect.CodeFailedPrecondition, v2.ErrorCode_ERROR_CODE_RUN_STATE_CONFLICT, v2.ActionClass_ACTION_CLASS_REFRESH_SNAPSHOT},
+		{"timeline blocked", provider.ReadTimeline, engine.ErrProviderBlocked, connect.CodeFailedPrecondition, v2.ErrorCode_ERROR_CODE_PROVIDER_BLOCKED, v2.ActionClass_ACTION_CLASS_OPERATOR_REPAIR},
+		{"interactions snapshot race", provider.ReadInteractions, provider.ErrSnapshotRace, connect.CodeFailedPrecondition, v2.ErrorCode_ERROR_CODE_RUN_STATE_CONFLICT, v2.ActionClass_ACTION_CLASS_REFRESH_SNAPSHOT},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			staged := provider.ReadFailed(test.stage, "bound-root", test.cause)

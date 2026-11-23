@@ -100,7 +100,7 @@ def package():
         executable.chmod(0o755)
         info = {
             "CFBundleExecutable": "gul",
-            "CFBundleIdentifier": "xyz.rootkernel.gul.candidate.quiescence" if CHANNEL == "candidate" else "xyz.rootkernel.gul",
+            "CFBundleIdentifier": "xyz.rootkernel.gul.candidate.h3" if CHANNEL == "candidate" else "xyz.rootkernel.gul",
             "CFBundleName": name,
             "CFBundlePackageType": "APPL",
             "CFBundleInfoDictionaryVersion": "6.0",

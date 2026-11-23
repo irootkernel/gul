@@ -1,7 +1,7 @@
 # Gul agent guidance — inactive replacement
 
 Status: INACTIVE PREPARATION until final E16 audit, Master acceptance and closeout explicitly permit promotion to root AGENTS.md.
-Base: df6a160bd2ef6caa50739f4ce8cd432a33dfdc47.
+Base: fcf6e5fd6f061ee1222a2280ca8e27e22a4ac894 (E16-T16 remediation plus Profile 2 audit fixes).
 Sources: current AGENTS.md; docs/todo/GUL-REBUILD.md Section 5.4; docs/required-specs.md.
 This filename is AGENTS.next.md and applies no agent instruction scope. Current root/directory guidance, SOT precedence, task registry, Aquarium trailers and lifecycle/Procedure requirements remain authoritative until true closeout.
 
@@ -25,15 +25,15 @@ Stop when the authorized deliverables/checks are complete or a concrete blocker 
 
 Gul contains no LLM and uses only generated negotiated public local gRPC for production Dolgorae integration. The Machine CLI is diagnostic-only and never a fallback.
 Provider runtime/writer/recovery authority stays upstream. Creation mode is not effective access; per-session eligibility remains advisory and provider-fenced.
-Preserve original-key lookup/explicit digest-checked replay, CAS/newer-draft/attachment ownership and protected-answer/credential absence.
-Keep replay/image/carrier roots private and outside FileService/Workspace visibility, including aliases and reverse containment.
-Never remove or rewrite applied migration statements/transforms/digests. Migration 13 remains fixed; current destructive cleanup is 20.
+Preserve original-key lookup/explicit digest-checked replay, optional Start reconciliation, CAS/newer-draft/attachment ownership and protected-answer/credential absence.
+Keep approval-card path-redaction/diff-body/shell-quote sanitization, CSP-safe base64 previews, and replay/image/carrier roots private and outside FileService/Workspace visibility, including aliases and reverse containment.
+Never remove or rewrite applied migration statements/transforms/digests. Migration 13 remains fixed; destructive cleanup is 20 and additive schema v21 adds pruned_workspace_usage.
 Keep supported accepted provider-v1 reads/recovery/close separate from browser-v2 and modern write authority.
-Preserve current development restrictions on performance/load/soak/device execution until Master changes them. Native, account, vendor, Serve, trust, installation and release effects keep their own authority.
+Preserve the 2026-11-11 directive and 2026-11-17 amendments (local no-Tailnet Mac setup completion, Codex >=0.169.0 Compatible/Unverified creation floor, injected-time + 30-minute three-client replacement campaign, suspended performance/device gates) until Master changes them. Native, account, vendor, Serve, trust, installation and release effects keep their own authority.
 
 ## Commands and generated assets
 
-Use Makefile and TESTING.md for the serial check/unit/e2e facade. Native/live/installed-PWA commands are explicit opt-ins.
+Use Makefile and TESTING.md for the serial check/unit/e2e facade. Native/live/recovery_live/installed-PWA/browser-matrix (`GUL_UI_BROWSER_MATRIX=1`) and `APP_CHANNEL=candidate` packaging are explicit invocations.
 Change provider contract authorities and run make generate-contract; verify through make contract-check. Never hand-edit generated outputs.
 Change browser API authorities and run make generate-api; verify through make api-check. Regenerate checked frontend through make generate-frontend and detect drift with make frontend-check.
 Use exact project dependency/generator pins and the declared toolchain policy. Newer compatible host tools still owe reproducibility and behavioral checks.

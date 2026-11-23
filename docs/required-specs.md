@@ -8,7 +8,7 @@
 | Subtitle | Remote operator interface for local development runtimes |
 | Version | 0.1.0-dolgorae-consumer-v2-target |
 | Status | Approved Required State; E1-T1 through E1-T5 foundations, E14-T1 assembled fake-provider acceptance and E2 released-provider/native-fake integration completed; live/fault/device/deployment qualification remains E16-owned |
-| Last updated | 2026-11-11 |
+| Last updated | 2026-11-23 |
 | Target | macOS host; modern desktop, iPad, and iPhone browsers |
 
 ## 1. Purpose, authority, and lifecycle
@@ -123,19 +123,14 @@ original key after validating the producer's closure receipt. Gul preserves
 the original typed failure details and any first prompt. A verified closure
 ends replay eligibility. Unverified or unresolved outcomes remain blocked.
 
-The explicit `dolgorae-codex169-28b7f743` selector binds the approved producer
-binary SHA-256 `416e579b5ecbcaf51573a45a87b8a52d854ee1de47990f097356c1a3c3a20f6b`
-to isolated serve qualification, including the intended release-tagged artifact.
-Master separately approved explicit private desktop ownership for this selector
-on the current Mac. It retains both configuration-pass guards, private provider
-HOME, exact producer identity, production data/port isolation and no Tailnet host.
-Other selectors still refuse desktop ownership; diagnose and launchd refuse all
-candidate selectors. This exception requires fresh desktop-owned picker evidence
-and does not establish ordinary no-flag launch or complete S1. Published-provider
-admission and the original
-H3 and supplemental selectors retain their separate meanings. Actual new-pair
-Gul/browser evidence remains due; account, deterministic24h, final Task/Epic
-acceptance, installation and publication retain their existing boundaries.
+The isolated no-flags candidate channel (`make app APP_CHANNEL=candidate` → `Gul Candidate.app`, bundle identifier `xyz.rootkernel.gul.candidate.h3`, loopback port 17431, private provider HOME `~/.gul-candidate-h3`) defaults to `dolgorae-gul-e16-h3-8d529950e597` (pinning the final immutable EPIC-021 H3 release candidate, binary SHA-256 `8d529950e59770d29e11c691e7079145861f35c250974d376881d304fc01d168`) and retains the earlier explicit selectors `dolgorae-gul-e16-startup-cb10d05f4e1b`, `dolgorae-startup-ownership-177a42b3b695`, and `dolgorae-startup-ancestry-profile-v4-c87bb616bdd4`. For explicitly authorized isolated `serve` qualification, the release executable accepts `--development-provider-candidate` with fixed H3, `dolgorae-codex169-28b7f743` (producer binary SHA-256 `416e579b5ecbcaf51573a45a87b8a52d854ee1de47990f097356c1a3c3a20f6b`), `dolgorae-gul-e16-close-be172e77f689`, `dolgorae-gul-e16-startup-cb10d05f4e1b`, or `dolgorae-gul-e16-h3-8d529950e597`, aligned with `docs/operations.md`.
+Master separately approved explicit private desktop ownership for `dolgorae-codex169-28b7f743`
+on the current Mac. All candidate paths retain both configuration-pass guards, private provider
+HOME, exact producer identity, production data/port isolation and no Tailnet host;
+other selectors still refuse desktop ownership and `diagnose`/`launchd` refuse all
+candidate selectors. Published-provider admission remains unchanged. Final combined-source
+H3/H4 verification, bounded real-account acceptance, final Epic acceptance,
+installation and publication retain their existing boundaries.
 
 ### 1.1 E15/E16 rebuild bridge, amended 2026-10-10
 
@@ -724,12 +719,23 @@ REQ-WRITER-004 retains its original ID and meaning and is deferred, not supersed
 
 ## 7. Current State ledger
 
-E16-T12's implementation candidate supplies bounded v2 diagnostic view/copy,
-startup leaf renewal, final migration 20, browser-v1 retirement and modern
-package-boundary checks. It preserves applied migration bytes, accepted legacy
-reads/recovery/close and unresolved material. Focused fixtures do not promote
-whole-product requirements: final member checks/review and T14..T16 qualification
-remain due under the current development directive.
+E16-T1..T16 are Completed at their recorded member scopes (including E16-T12's
+bounded v2 diagnostics, startup leaf renewal, destructive migration 20 and
+browser-v1/package retirement; E16-T13's prepared-v2 documentation and functional
+check facade; E16-T14's actual-Gul integration/faults and lifecycle read-error
+classification; E16-T15's structured diagnostic references, production
+`conversation_retention_days` enforcement and security canaries; E16-T16's
+amended usable-product qualification and remediation `fcf6e5f`; and Profile 2
+audit fixes including schema v21 `pruned_workspace_usage`, `ListChangedFiles`,
+`theme`, server-side Prompt History, 75 s `StartRun`/`CloseRun` timeouts,
+30-day idle draft pruning and `EventProjectionVersion = 1` + 64/65-method
+production admission). E16 is Completed at Phase 4 H4 closeout against immutable
+H3 (`8d529950...`) and H4 (`b6f459ae...` / `7e7c0c8f...`), including deterministic
+accountless native and bounded isolated real-account verification
+(`docs/implementation-memo.md` and the promoted H4 evidence package). Phase 5
+independent verification (`EPIC-022` `TASK-088`/`TASK-089`), Gates C/D, authority
+promotion, publication/installation, and suspended performance/physical-device
+checkpoints remain separate.
 
 E15 and retained T1..T4/T21 are Completed for the contract/foundation scope.
 The [H2 handoff](handoffs/E15-H2.md) records the accepted package and its limits.
@@ -925,7 +931,7 @@ not the substantive decision or later Gates C/D and publication authority.
 | REQ-NET-001 | Accepted E8-T3 host boundary; E16-T4 candidate scopes Funnel/Foreground proof to Gul and rejects any Funnel header with 403. Local use remains available when remote proof fails | E8-T3 historical fixtures; E16-T4 source checks and local browser functional verification completed under Master's current directive; live Serve/iPhone qualification remains unverified |
 | REQ-NET-002 | Shared fixed-port HTTPS listener binds only IPv4 loopback and refuses collision without fallback | E8-T3; actual TLS host, collision, port and second-owner fixtures |
 | REQ-NET-003 | Same checked browser/PWA bundle and protected Connect clients use HTTPS without mixed-content fallback | E8-T3; isolated actual Chrome HTTPS host and installed standalone PWA checks; live Tailscale/supported-device qualification remains E15 |
-| REQ-NET-004 | E16-T4 candidate admits matching canonical CLI/daemon versions >=1.102.4, validates Gul's root/background proxy and disjoint foreign routes including self-Serve reentry through verified node addresses, and uses 30 s background inspection with transient-only last-good proof <2 min on both monotonic and wall clocks. Inspected 1.102.4/1.104.2 sources serialize complete ServeConfig; closed decoding rejects new shapes, but cannot detect fields omitted by an uninspected future implementation; arbitrary DNS aliases and other applications' forwarding rules are not inspected | E8-T3 historical fixtures retained; E16-T4 source/checks in progress, no live configuration/device qualification yet |
+| REQ-NET-004 | E16-T4 admits matching canonical CLI/daemon versions >=1.102.4, validates Gul's root/background proxy and disjoint foreign routes including self-Serve reentry through verified node addresses, and uses 30 s background inspection with transient-only last-good proof <2 min on both monotonic and wall clocks. Inspected 1.102.4/1.104.2 sources serialize complete ServeConfig; closed decoding rejects new shapes, but cannot detect fields omitted by an uninspected future implementation; arbitrary DNS aliases and other applications' forwarding rules are not inspected | E8-T3 historical fixtures retained; E16-T4 source/checks and local browser functional verification completed under Master's directive; live Serve configuration and physical-device qualification remain unverified |
 | REQ-UI-007 | Installed PWA refresh preserves only a safe presentation tab and re-reads authentication and navigation; service worker stores no responses and offline access fails closed | E8-T3; actual Chrome temporary installation, standalone refresh, fresh auth/navigation, logout and uninstall checks; full operator assembly remains E14 |
 | REQ-RUNTIME-011 | Versioned public gRPC inventory, exact semantic-operation ownership, generated clients, descriptor-derived fake server, exhaustive maps, and separate Machine CLI fixture | E0-T7 historical digests recorded in the implementation memo; current live lock paths are E12-T1 evidence; contract validator; fake-server tests |
 | REQ-RUNTIME-022 | Independently typed projection inputs, public enum/event inventory, convergence and fail-closed compatibility fixtures | E0-T7 historical digests recorded in the implementation memo; current live policy maps are E12-T1 evidence; conformance pin |

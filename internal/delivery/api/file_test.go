@@ -251,6 +251,10 @@ func TestFileHandlerUsesTrustedSubjectAndHidesPrivatePaths(t *testing.T) {
 	if err != nil || comparison.Msg.GetState() != gulv2.FileGitState_FILE_GIT_STATE_NOT_REPOSITORY || comparison.Msg.GetWorking().GetText() != "public" {
 		t.Fatalf("non-Git compare = %+v, %v", comparison, err)
 	}
+	changed, err := handler.ListChangedFiles(t.Context(), connect.NewRequest(&gulv2.ListChangedFilesRequest{WorkspaceId: "entry"}))
+	if err != nil || changed.Msg.GetGitState() != gulv2.FileGitState_FILE_GIT_STATE_NOT_REPOSITORY || len(changed.Msg.GetEntries()) != 0 {
+		t.Fatalf("non-Git ListChangedFiles = %+v, %v", changed, err)
+	}
 	refresh, err := handler.RefreshFiles(t.Context(), connect.NewRequest(&gulv2.RefreshFilesRequest{WorkspaceId: "entry"}))
 	if err != nil || refresh.Msg.GetRevision() != 1 {
 		t.Fatalf("offline refresh = %+v, %v", refresh, err)

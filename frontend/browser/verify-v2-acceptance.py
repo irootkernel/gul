@@ -313,8 +313,41 @@ def campaign(binary, work, width, height, engine="chromium"):
         control(process,"complete",Run=run_id,Text="명시적으로 전송한 다음 턴의 응답")
         run("await page.getByText('명시적으로 전송한 다음 턴의 응답',{exact:true}).waitFor();")
         checks.append({"scenario":"S5-busy-draft-explicit-next","send_clicks":next_actions,"automatic_submits":0,"common":unpack(run(COMMON))})
+        before_continuation=control(process,"stats")["stats"]
+        control(process,"fault",Run=run_id,Kind="continuation-required",Enabled=True)
+        run("""
+          const controls=page.getByRole('region',{name:'작업 제어',exact:true});
+          await controls.getByText('새 쓰기 세션으로의 이어하기는 아직 지원하지 않습니다. 로컬 런타임에서 작업을 확인해 주세요.',{exact:true}).waitFor();
+          if(await controls.locator('.read-approval-actions button:not(:disabled)').count())throw Error('unsupported continuation still offered an operator action');
+        """)
+        after_continuation=control(process,"stats")["stats"]
+        for method in ("StartRun","SubmitTurn","CloseRun","InterruptTurn","CreateWriteContinuation"):
+            assert before_continuation["calls"].get(method,0)==after_continuation["calls"].get(method,0),method
+        checks.append({"scenario":"S5-unsupported-continuation-refused"})
+        control(process,"fault",Run=run_id,Kind="continuation-required",Enabled=False)
         # Two bounded sessions demonstrate isolation and focus, without a load campaign.
         secondary_workspace=control(process,"register-secondary-workspace")["workspace_id"]
+        run("""
+          await page.getByRole('link',{name:'새 세션',exact:true}).click();
+          const workspace=page.getByLabel('작업 폴더',{exact:true});
+          await workspace.selectOption(SECONDARY);
+          await page.getByLabel('첫 지시사항',{exact:true}).fill('기존 작업 폴더에만 보낼 지시');
+          await page.waitForFunction(()=>!document.querySelector('.read-form-card button[type="submit"]')?.disabled);
+        """.replace("SECONDARY",json.dumps(secondary_workspace)))
+        starts_before_hide=control(process,"stats")["stats"]["starts"]
+        control(process,"workspace-hidden",Workspace=secondary_workspace,Enabled=True)
+        run("""
+          const workspace=page.getByLabel('작업 폴더',{exact:true});
+          const start=page.getByRole('button',{name:'세션 시작',exact:true});
+          await start.click();
+          await page.getByText(/선택한 작업 폴더를 더 이상 사용할 수 없습니다/).waitFor();
+          if(await workspace.inputValue()!=='' || !await start.isDisabled())throw Error('removed Workspace fell back silently');
+          if(await page.locator('.read-form-card textarea').inputValue()!=='기존 작업 폴더에만 보낼 지시')throw Error('draft changed after Workspace removal');
+        """)
+        assert control(process,"stats")["stats"]["starts"]==starts_before_hide
+        checks.append({"scenario":"S2-explicit-workspace-disappeared","provider_starts_after_refusal":0})
+        control(process,"workspace-hidden",Workspace=secondary_workspace,Enabled=False)
+        run("await page.goto("+json.dumps(first_url)+"); await page.getByLabel('지시사항 초안',{exact:true}).waitFor();")
         run("""
           await page.getByLabel("지시사항 초안",{exact:true}).fill("S9 retained draft");
           const saved=page.waitForResponse(r=>r.url().endsWith('/gul.v2.SessionService/SaveDraft'));
@@ -434,6 +467,69 @@ def campaign(binary, work, width, height, engine="chromium"):
           await page.waitForFunction(()=>document.querySelector('textarea[aria-label="지시사항 초안"]')?.value==='newer draft B survives late A');
         """)
         checks.append({"scenario":"S10-521-history-items","common":unpack(run(COMMON))})
+        run("""
+          const filter=page.getByRole('button',{name:'프롬프트 이력',exact:true});
+          const timeline=page.locator('#read-timeline');
+          await filter.click();
+          const matches=timeline.locator('article.read-user').filter({hasText:'같은 내용의 별도 지시'});
+          await matches.nth(1).waitFor();
+          if(await matches.count()!==2 || await timeline.locator('article.read-answer').count())throw Error('prompt filter lost distinct accepted items or showed assistant output');
+          const ordinal = async item => BigInt((await item.locator('h2').innerText()).replace(/^프롬프트 /,''));
+          await matches.last().getByRole('heading',{name:/^프롬프트 [0-9]+$/,exact:true}).waitFor();
+          page.__firstRepeatedPromptOrdinal = await ordinal(matches.first());
+          if(page.__firstRepeatedPromptOrdinal < 259n || await ordinal(matches.last())!==page.__firstRepeatedPromptOrdinal+1n)throw Error('accepted prompt ordinals are not consecutive across the timeline');
+          const cursor=await matches.first().getAttribute('data-cursor');
+          if(!cursor || cursor===await matches.last().getAttribute('data-cursor') || !await matches.first().locator('time[datetime]').count())throw Error('missing prompt sequence or provider time');
+          await matches.first().getByText('원문 보기',{exact:true}).click();
+          await matches.first().locator('pre').getByText('같은 내용의 별도 지시',{exact:true}).waitFor();
+          const count=await timeline.locator('article.read-user').count();
+          await timeline.getByRole('button',{name:'이전 메시지',exact:true}).click();
+          await page.waitForFunction(before=>document.querySelectorAll('#read-timeline article.read-user').length>before,count);
+          if(await ordinal(matches.first())!==page.__firstRepeatedPromptOrdinal)throw Error('loading an older page renumbered a prompt');
+          await matches.first().getByRole('button',{name:'대화에서 보기',exact:true}).click();
+          await page.waitForFunction(expected=>document.activeElement?.getAttribute('data-cursor')===expected,cursor);
+          if(await filter.getAttribute('aria-pressed')!=='false')throw Error('matching conversation entry not opened');
+        """)
+        checks.append({"scenario":"S10-prompt-filter-identity-and-older-pages","common":unpack(run(COMMON))})
+        original = "아티팩트 원문 " + "𐐷" * 190 + " 끝"
+        selected = control(process, "prompt-artifact", Run=run_id, Text=original)["cursor"]
+        other = control(process, "prompt-artifact", Run=run_id, Text="선택하지 않은 아티팩트 원문")["cursor"]
+        artifact_reads_before = control(process, "stats")["stats"]["calls"].get("GetArtifact", 0)
+        run("""
+          const path = '**/gul.v2.ConversationService/ReadOriginal';
+          let reads = 0;
+          await page.route(path, route => ++reads === 1 ? route.abort() : route.continue());
+          try {
+            const filter = page.getByRole('button', {name:'프롬프트 이력', exact:true});
+            await filter.click();
+            const selected = page.locator('article.read-user[data-cursor="SELECTED_CURSOR"]');
+            const other = page.locator('article.read-user[data-cursor="OTHER_CURSOR"]');
+            const summary = selected.locator('summary');
+            await other.scrollIntoViewIfNeeded();
+            await summary.scrollIntoViewIfNeeded();
+            if (reads || await selected.locator('p.read-text').count() || await other.locator('p.read-text').count()) throw Error('prompt artifacts loaded before selection');
+            await selected.getByText('미리보기 및 원문 보기', {exact:true}).click();
+            const failure = selected.getByRole('alert');
+            await failure.waitFor();
+            if (reads !== 1 || await selected.locator('p.read-text, pre').count()) throw Error('failed read exposed an original');
+            await failure.getByRole('button', {name:'다시 확인', exact:true}).click();
+            const body = ORIGINAL_TEXT;
+            const preview = Array.from(body).slice(0, 180).join('') + '…';
+            await selected.locator('pre').waitFor();
+            if (await selected.locator('pre').textContent() !== body || await selected.locator('p.read-text').textContent() !== preview) throw Error('verified original or preview differs');
+            await summary.click();
+            await selected.locator('pre').waitFor({state:'hidden'});
+            if (!await selected.locator('p.read-text').isVisible()) throw Error('preview disappeared when the original was collapsed');
+            await summary.click();
+            await selected.locator('pre').waitFor();
+            if (reads !== 2 || await other.locator('p.read-text, pre').count()) throw Error('reopen fetched again or exposed the unselected prompt');
+            await filter.click();
+          } finally {
+            await page.unroute(path);
+          }
+        """.replace("SELECTED_CURSOR", selected).replace("OTHER_CURSOR", other).replace("ORIGINAL_TEXT", json.dumps(original)))
+        assert control(process, "stats")["stats"]["calls"].get("GetArtifact", 0) == artifact_reads_before + 1
+        checks.append({"scenario":"S10-artifact-prompt-explicit-preview", "automatic_reads":0, "verified_reads":1})
         # A subsequent real submission activates the two-gesture consent entry.
         run("""
           const response=page.waitForResponse(r=>r.url().endsWith('/gul.v2.SessionService/Submit'));
@@ -449,7 +545,10 @@ def campaign(binary, work, width, height, engine="chromium"):
         rejected_before=control(process,"stats")["stats"]["calls"].get("CloseRun",0)
         run("""
           await page.getByRole('switch',{name:'작업을 중단하고 세션 닫기',exact:true}).click();
-          await page.getByRole('button',{name:'확인 후 요청',exact:true}).click();
+          const dialog=page.getByRole('dialog');
+          if(await dialog.getByRole('checkbox').isChecked())throw Error('interrupt consent prechecked');
+          await dialog.getByRole('checkbox').check();
+          await dialog.getByRole('button',{name:'확인 후 요청',exact:true}).click();
           await page.getByText('요청이 거절됐습니다.',{exact:true}).waitFor();
           if(await page.getByText('이 기기에서는 복구할 수 없습니다. 로컬 런타임에서 제공자 연결과 Controller 설정을 확인·복구해 주세요.',{exact:true}).count()!==1)throw Error('duplicate repair announcement');
           if(!await page.getByRole('switch',{name:'작업을 중단하고 세션 닫기',exact:true}).isDisabled())throw Error('mounted panel enabled rejected close');
@@ -465,7 +564,9 @@ def campaign(binary, work, width, height, engine="chromium"):
         control(process,"fault",Run=run_id,Kind="close-rejected",Enabled=True)
         run("""
           await page.getByRole('switch',{name:'작업을 중단하고 세션 닫기',exact:true}).click();
-          await page.getByRole('button',{name:'확인 후 요청',exact:true}).click();
+          const dialog=page.getByRole('dialog');
+          await dialog.getByRole('checkbox').check();
+          await dialog.getByRole('button',{name:'확인 후 요청',exact:true}).click();
           await page.getByText('요청이 거절됐습니다.',{exact:true}).waitFor();
           await page.reload();
           await page.getByText('이 기기에서는 복구할 수 없습니다. 로컬 런타임에서 제공자 연결과 Controller 설정을 확인·복구해 주세요.',{exact:true}).waitFor();
@@ -483,15 +584,36 @@ def campaign(binary, work, width, height, engine="chromium"):
         assert no_dispatch["closes"]==before and all(no_dispatch["calls"].get(method,0)==before_state["calls"].get(method,0) for method in ("CloseRun","InterruptTurn")),no_dispatch
         capture("consented-close-confirmation")
         run("""
+          const dialog=page.getByRole('dialog');
+          if(await dialog.getByRole('checkbox').isChecked()||!await dialog.getByRole('button',{name:'확인 후 요청',exact:true}).isDisabled())throw Error('interrupt consent prechecked');
+          await dialog.getByRole('checkbox').check();
           const response=page.waitForResponse(r=>r.url().endsWith('/gul.v2.OperatorService/Close'));
-          await page.getByRole('button',{name:'확인 후 요청',exact:true}).click();
+          await dialog.getByRole('button',{name:'확인 후 요청',exact:true}).click();
           if((await response).status()!==200)throw Error('close refused');
-          await page.getByRole('dialog').waitFor({state:'hidden'});
+          await dialog.waitFor({state:'hidden'});
         """)
         assert control(process,"stats")["stats"]["closes"]==before+1
         close_gestures=unpack(run("return await page.evaluate(()=>window.__v2Clicks);"))-clicks_before_close
         assert close_gestures==2,close_gestures
         checks.append({"scenario":"S7-two-gesture-close","gestures":close_gestures,"common":unpack(run(COMMON))})
+        run("""
+          await page.reload();
+          const filter=page.getByRole('button',{name:'프롬프트 이력',exact:true});
+          await filter.click();
+          await page.getByText('보존된 대화 기록을 표시합니다. 최신 기록을 불러오지 못했습니다.',{exact:true}).waitFor();
+          const matches=page.locator('#read-timeline article.read-user').filter({hasText:'같은 내용의 별도 지시'});
+          await matches.nth(1).waitFor();
+          if(await matches.count()!==2)throw Error('accepted prompts lost after Close and reload');
+          await matches.first().getByRole('heading',{name:'프롬프트 '+page.__firstRepeatedPromptOrdinal,exact:true}).waitFor();
+        """)
+        control(process,"fault",Run=run_id,Kind="history",Enabled=False)
+        run("""
+          const retained=page.locator('#read-timeline [role=status]').filter({hasText:'보존된 대화 기록을 표시합니다.'});
+          await retained.getByRole('button',{name:'다시 확인',exact:true}).click();
+          await retained.waitFor({state:'detached'});
+          await page.getByRole('button',{name:'프롬프트 이력',exact:true}).click();
+        """)
+        checks.append({"scenario":"S10-closed-prompt-filter-after-reload","retained_during_outage":True,"refreshed_after_recovery":True})
         capture("closed-history")
         return {"viewport":[width,height],"engine":unpack(run("return {name:page.context().browser().browserType().name(),version:page.context().browser().version(),userAgent:await page.evaluate(()=>navigator.userAgent)};")),"checks":checks,"stats":control(process,"stats")["stats"]}
     finally:

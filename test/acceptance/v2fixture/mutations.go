@@ -49,7 +49,7 @@ func (p *Provider) StartRun(ctx context.Context, q *pb.StartRunRequest) (*pb.Sta
 		RecordCompatibility: pb.RecordCompatibility_RECORD_COMPATIBILITY_MODERN,
 		Recovery:            &pb.RecoveryProjection{State: pb.RecoveryState_RECOVERY_STATE_NOT_REQUIRED, RequiredAction: pb.RecoveryAction_RECOVERY_ACTION_NONE},
 		BackgroundExecution: &pb.BackgroundExecutionProjection{State: pb.BackgroundExecutionState_BACKGROUND_EXECUTION_STATE_VERIFIED_ABSENT},
-	}, cards: map[string]*pb.ControllerInteraction{}, artifacts: map[string][]byte{}, changed: make(chan struct{}), sequence: 1}
+	}, cards: map[string]*pb.ControllerInteraction{}, artifacts: map[string]timelineArtifact{}, changed: make(chan struct{}), sequence: 1}
 	r.aggregate = &pb.OrchestratedSessionProjection{SessionId: id, PrimaryRun: &pb.RunRef{RunId: id, Workspace: clone(q.Workspace)}, AggregateRevision: 1, SourceRevision: 1, CapturedAt: timestamppb.Now(),
 		Lifecycle:   pb.OrchestratedSessionLifecycle_ORCHESTRATED_SESSION_LIFECYCLE_ACTIVE,
 		CloseIntent: pb.SessionCloseIntent_SESSION_CLOSE_INTENT_NONE, CloseProgress: pb.SessionCloseProgress_SESSION_CLOSE_PROGRESS_NONE,

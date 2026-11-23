@@ -249,7 +249,32 @@ const clients: ReadClients = {
   },
   conversation: {
     ...resultFixture,
-    async listConversation(request) {if (request.before) await new Promise(resolve => setTimeout(resolve, 250)); const before = request.before ? BigInt(request.before) : BigInt(messages.length + 1); const after = request.after ? BigInt(request.after) : 0n; const all = messages.filter(item => BigInt(item.cursor) < before && BigInt(item.cursor) > after).reverse(); const items = all.slice(0, request.limit ?? 50); return create(ListConversationResponseSchema, {items, before: all.length > items.length ? items[items.length - 1]!.cursor : "", after: items[0]?.cursor ?? ""});},
+    async listConversation(request) {
+      if (request.before) await new Promise(resolve => setTimeout(resolve, 250));
+      const limit = request.limit ?? 50;
+      const filtered = request.filterKind
+        ? messages.filter(item => item.kind === request.filterKind)
+        : messages;
+      if (request.around) {
+        const target = BigInt(request.around);
+        const wantNewer = Math.floor((limit - 1) / 2);
+        const newer = filtered.filter(item => BigInt(item.cursor) > target).slice(0, wantNewer);
+        const olderCount = Math.max(1, limit - newer.length);
+        const atOrOlder = filtered.filter(item => BigInt(item.cursor) <= target).reverse();
+        const older = atOrOlder.slice(0, olderCount);
+        const items = [...newer.reverse(), ...older];
+        return create(ListConversationResponseSchema, {
+          items,
+          before: atOrOlder.length > older.length ? items[items.length - 1]!.cursor : "",
+          after: items[0]?.cursor ?? "",
+        });
+      }
+      const before = request.before ? BigInt(request.before) : BigInt(messages.length + 1);
+      const after = request.after ? BigInt(request.after) : 0n;
+      const all = filtered.filter(item => BigInt(item.cursor) < before && BigInt(item.cursor) > after).reverse();
+      const items = all.slice(0, limit);
+      return create(ListConversationResponseSchema, {items, before: all.length > items.length ? items[items.length - 1]!.cursor : "", after: items[0]?.cursor ?? ""});
+    },
     async readOriginal() {return create(ReadOriginalResponseSchema);},
   },
   events: {

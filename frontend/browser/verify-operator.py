@@ -115,20 +115,24 @@ with tempfile.TemporaryDirectory(prefix="gul-t2-ui-", dir="/tmp") as scratch:
               await closeSwitch.focus();
               await page.keyboard.press('Space');
               await dialog.waitFor();
-              if (!await dialog.getByRole('checkbox').isChecked() || await page.evaluate(() => window.fixtureOperator.close) !== 0) throw Error('deliberate switch did not retain consent or dispatched early');
+              if (await dialog.getByRole('checkbox').isChecked() || !await dialog.getByRole('button',{name:'확인 후 요청',exact:true}).isDisabled() || await page.evaluate(() => window.fixtureOperator.close) !== 0) throw Error('close consent was prechecked or dispatched early');
               if (!await dialog.evaluate(node=>node.contains(document.activeElement))) throw Error('sheet focus missing');
               await page.keyboard.press('Escape');
               await dialog.waitFor({state:'hidden'});
               if (!await closeSwitch.evaluate(node=>node===document.activeElement) || await closeSwitch.getAttribute('aria-checked') !== 'false') throw Error('cancel did not reset/focus switch');
               await closeSwitch.click();
               const consent=dialog.getByRole('checkbox');
+              if (await consent.isChecked() || !await dialog.getByRole('button',{name:'확인 후 요청',exact:true}).isDisabled()) throw Error('close without live consent');
+              await consent.check();
+              if (await dialog.getByRole('button',{name:'확인 후 요청',exact:true}).isDisabled()) throw Error('checked consent did not enable confirm');
               await consent.uncheck();
               if (!await dialog.getByRole('button',{name:'확인 후 요청',exact:true}).isDisabled() || await page.evaluate(() => window.fixtureOperator.close) !== 0) throw Error('close without live consent');
               await dialog.getByRole('button',{name:'돌아가기',exact:true}).click();
               await page.evaluate(()=>{window.fixtureCloseGestures=0;document.addEventListener('click',()=>window.fixtureCloseGestures++);});
               await closeSwitch.click();
+              await dialog.getByRole('checkbox').check();
               await dialog.getByRole('button',{name:'확인 후 요청',exact:true}).click();
-              if (await page.evaluate(()=>window.fixtureCloseGestures) !== 2) throw Error('steady running Close exceeded two gestures');
+              if (await page.evaluate(()=>window.fixtureCloseGestures) !== 3) throw Error('steady running Close exceeded expected gestures');
               await page.getByText('전체 세션의 종료 진행을 확인하고 있습니다.',{exact:true}).waitFor();
               if (await page.evaluate(() => window.fixtureOperator.close) !== 1) throw Error('Close duplicated');
               await page.evaluate(() => window.dispatchEvent(new Event('fixture-operator-stalled')));
@@ -239,7 +243,8 @@ with tempfile.TemporaryDirectory(prefix="gul-t2-ui-", dir="/tmp") as scratch:
               await page.evaluate(()=>window.dispatchEvent(new Event('fixture-operator-reject-close')));
               for (let i=0;i<2;i++) {
                 await page.getByRole('switch',{name:'작업을 중단하고 세션 닫기',exact:true}).click();
-                if (!await dialog.getByRole('checkbox').isChecked()) throw Error('explicit close consent lost');
+                if (await dialog.getByRole('checkbox').isChecked()) throw Error('close consent was prechecked');
+                await dialog.getByRole('checkbox').check();
                 await dialog.getByRole('button',{name:'확인 후 요청',exact:true}).click();
                 await page.getByText(i===0?'요청이 거절됐습니다. 현재 상태를 확인해 주세요.':'전체 세션의 종료 진행을 확인하고 있습니다.',{exact:true}).waitFor();
               }
@@ -257,6 +262,7 @@ with tempfile.TemporaryDirectory(prefix="gul-t2-ui-", dir="/tmp") as scratch:
               await page.waitForFunction(()=>window.fixtureOperator.close===1);
               await page.goto(BASE + '/s/session-one?operator=1');
               await page.getByRole('switch',{name:'작업을 중단하고 세션 닫기',exact:true}).click();
+              await dialog.getByRole('checkbox').check();
               await page.evaluate(()=>window.dispatchEvent(new Event('fixture-operator-new-turn')));
               await page.waitForFunction(()=>{const c=document.querySelector('[role=dialog] input[type=checkbox]');return c&&!c.checked;});
               if (!await dialog.getByRole('button',{name:'확인 후 요청',exact:true}).isDisabled()) throw Error('new Turn retained old consent');

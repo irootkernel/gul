@@ -142,6 +142,9 @@ const (
 	// FileServiceWatchFileChangesProcedure is the fully-qualified name of the FileService's
 	// WatchFileChanges RPC.
 	FileServiceWatchFileChangesProcedure = "/gul.v2.FileService/WatchFileChanges"
+	// FileServiceListChangedFilesProcedure is the fully-qualified name of the FileService's
+	// ListChangedFiles RPC.
+	FileServiceListChangedFilesProcedure = "/gul.v2.FileService/ListChangedFiles"
 	// ConversationServiceListConversationProcedure is the fully-qualified name of the
 	// ConversationService's ListConversation RPC.
 	ConversationServiceListConversationProcedure = "/gul.v2.ConversationService/ListConversation"
@@ -986,6 +989,7 @@ type FileServiceClient interface {
 	GetGitStatus(context.Context, *connect.Request[v2.GetGitStatusRequest]) (*connect.Response[v2.GetGitStatusResponse], error)
 	CompareFixedRevisions(context.Context, *connect.Request[v2.CompareFixedRevisionsRequest]) (*connect.Response[v2.CompareFixedRevisionsResponse], error)
 	WatchFileChanges(context.Context, *connect.Request[v2.WatchFileChangesRequest]) (*connect.ServerStreamForClient[v2.FileChange], error)
+	ListChangedFiles(context.Context, *connect.Request[v2.ListChangedFilesRequest]) (*connect.Response[v2.ListChangedFilesResponse], error)
 }
 
 // NewFileServiceClient constructs a client for the gul.v2.FileService service. By default, it uses
@@ -1053,6 +1057,12 @@ func NewFileServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(fileServiceMethods.ByName("WatchFileChanges")),
 			connect.WithClientOptions(opts...),
 		),
+		listChangedFiles: connect.NewClient[v2.ListChangedFilesRequest, v2.ListChangedFilesResponse](
+			httpClient,
+			baseURL+FileServiceListChangedFilesProcedure,
+			connect.WithSchema(fileServiceMethods.ByName("ListChangedFiles")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -1067,6 +1077,7 @@ type fileServiceClient struct {
 	getGitStatus          *connect.Client[v2.GetGitStatusRequest, v2.GetGitStatusResponse]
 	compareFixedRevisions *connect.Client[v2.CompareFixedRevisionsRequest, v2.CompareFixedRevisionsResponse]
 	watchFileChanges      *connect.Client[v2.WatchFileChangesRequest, v2.FileChange]
+	listChangedFiles      *connect.Client[v2.ListChangedFilesRequest, v2.ListChangedFilesResponse]
 }
 
 // StageAttachment calls gul.v2.FileService.StageAttachment.
@@ -1114,6 +1125,11 @@ func (c *fileServiceClient) WatchFileChanges(ctx context.Context, req *connect.R
 	return c.watchFileChanges.CallServerStream(ctx, req)
 }
 
+// ListChangedFiles calls gul.v2.FileService.ListChangedFiles.
+func (c *fileServiceClient) ListChangedFiles(ctx context.Context, req *connect.Request[v2.ListChangedFilesRequest]) (*connect.Response[v2.ListChangedFilesResponse], error) {
+	return c.listChangedFiles.CallUnary(ctx, req)
+}
+
 // FileServiceHandler is an implementation of the gul.v2.FileService service.
 type FileServiceHandler interface {
 	StageAttachment(context.Context, *connect.Request[v2.StageAttachmentRequest]) (*connect.Response[v2.SaveDraftResponse], error)
@@ -1125,6 +1141,7 @@ type FileServiceHandler interface {
 	GetGitStatus(context.Context, *connect.Request[v2.GetGitStatusRequest]) (*connect.Response[v2.GetGitStatusResponse], error)
 	CompareFixedRevisions(context.Context, *connect.Request[v2.CompareFixedRevisionsRequest]) (*connect.Response[v2.CompareFixedRevisionsResponse], error)
 	WatchFileChanges(context.Context, *connect.Request[v2.WatchFileChangesRequest], *connect.ServerStream[v2.FileChange]) error
+	ListChangedFiles(context.Context, *connect.Request[v2.ListChangedFilesRequest]) (*connect.Response[v2.ListChangedFilesResponse], error)
 }
 
 // NewFileServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -1188,6 +1205,12 @@ func NewFileServiceHandler(svc FileServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(fileServiceMethods.ByName("WatchFileChanges")),
 		connect.WithHandlerOptions(opts...),
 	)
+	fileServiceListChangedFilesHandler := connect.NewUnaryHandler(
+		FileServiceListChangedFilesProcedure,
+		svc.ListChangedFiles,
+		connect.WithSchema(fileServiceMethods.ByName("ListChangedFiles")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/gul.v2.FileService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case FileServiceStageAttachmentProcedure:
@@ -1208,6 +1231,8 @@ func NewFileServiceHandler(svc FileServiceHandler, opts ...connect.HandlerOption
 			fileServiceCompareFixedRevisionsHandler.ServeHTTP(w, r)
 		case FileServiceWatchFileChangesProcedure:
 			fileServiceWatchFileChangesHandler.ServeHTTP(w, r)
+		case FileServiceListChangedFilesProcedure:
+			fileServiceListChangedFilesHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -1251,6 +1276,10 @@ func (UnimplementedFileServiceHandler) CompareFixedRevisions(context.Context, *c
 
 func (UnimplementedFileServiceHandler) WatchFileChanges(context.Context, *connect.Request[v2.WatchFileChangesRequest], *connect.ServerStream[v2.FileChange]) error {
 	return connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.FileService.WatchFileChanges is not implemented"))
+}
+
+func (UnimplementedFileServiceHandler) ListChangedFiles(context.Context, *connect.Request[v2.ListChangedFilesRequest]) (*connect.Response[v2.ListChangedFilesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.FileService.ListChangedFiles is not implemented"))
 }
 
 // ConversationServiceClient is a client for the gul.v2.ConversationService service.

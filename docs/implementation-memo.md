@@ -5,7 +5,151 @@
 | Role | Non-normative implementation observations, dependencies, risks, and handoff |
 | Product | Gul |
 | Version | 0.1-dolgorae-consumer-v1 |
-| Last updated | 2026-11-21 |
+| Last updated | 2026-11-23 |
+
+## E16 Profile 2 remediation and final H3 candidate binding, 2026-11-23
+
+Gul adopted the final immutable Dolgorae EPIC-021 H3 release candidate
+(`dolgorae-gul-e16-h3-8d529950e597`, base commit
+`a6d1ce0d54d6336f2cff0f2725f71f576103ea45`, source patch SHA-256
+`27013582d220e627ca1e46846cf25faea8eeffb467ec62d213d4157d6af39212`, binary
+SHA-256 `8d529950e59770d29e11c691e7079145861f35c250974d376881d304fc01d168`)
+and synced its updated Go client bindings (`RUNTIME_PATH_INVALID` and
+`OPERATOR_REPAIR` recovery classification) into `contract/current-v2/`. The
+current generated contract lock SHA-256 is
+`acd95a6f7aa236bd6425ed68afad5f6942dfbac51e7f5b60680e7cabcc047360` (preserving
+immutable H1 `0927cbf87b0a3ba37c8509016c99f14c3f9f3c29` and historical lock
+`8ce492948a40bfd67f1ebcaf3a34b9e8ad768fff823d8650084c53cbdb4c5ae6`).
+
+Profile 2 remediation completed all Tier 1, Tier 2A, and Tier 2B plan-vs-code
+fixes across Go backend (`api/proto/gul/v2/gul.proto`, `internal/files`,
+`internal/provider`, `internal/gateway`, `internal/delivery/api`,
+`internal/push`, `internal/config`, `internal/session`, `internal/engine`,
+`internal/host`, `cmd/gul`), React frontend (`frontend/src/*`, rebuilt checked
+bundle in `internal/delivery/web/dist/`), and `docs/prepared-v2/` (all nine
+documents refreshed to schema v21 and 1,017 total / 967 active lines within the
+1,300-line budget). Key fixes include:
+
+- **Provider lifecycle & production admission**: aligned `StartRun` and
+  `CloseRun` deadlines to 75s (matching Dolgorae's 70s budget for cold Codex
+  0.169.0 starts), added bounded 3-attempt transient lookup retries in
+  `v2_write.go`, corrected `productionAdmissionV2` (`EventProjectionVersion == 1`,
+  65-method negotiated descriptor support alongside H1, `RUNTIME_PATH_INVALID`),
+  and hardened `v2_interaction.go` (quoted unified-diff headers, literal
+  `[workspace]/../` containment, delimiter parity for `` ` `` / `:` / `|` /
+  `file://`, and `@@ ` hunk state tracking).
+- **Files, Changes & Results**: added `FileService.ListChangedFiles`
+  (authoritative Git status + unborn-HEAD / clean-repo / non-Git degradation),
+  syntax highlighting (`frontend/src/code-highlight.tsx`), `data:` image
+  chunked base64 encoding without spread-stack overflow, unified/side-by-side
+  diff views, and safe enum-scoped masking + defensive JSON parsing in
+  `result-reader.tsx`.
+- **UI, Theme & Navigation**: wired `SettingsDefaults.theme` (`system`/`light`/`dark`)
+  with live document application, conversation `filter_kind`/`around` search and
+  jump navigation with Browser Back detached-state clearing, mobile approval
+  bar, session search/pinned sorting, draft conflict preserve/overwrite dialog,
+  and explicit Korean copy across empty/error/recovery states.
+- **Candidate isolation**: isolated the final candidate app channel
+  (`Gul Candidate.app`, bundle identifier `xyz.rootkernel.gul.candidate.h3`,
+  data root `Gul-candidate-h3`, port `17431`, private provider HOME
+  `~/.gul-candidate-h3`), preserving all earlier candidate roots including
+  `Gul-candidate-quiescence` and `.gul-candidate-q`.
+
+### E16 Phase 4 final H4 qualification and closeout, 2026-11-23
+
+Independent read-only review (`R-G`) passed with zero unresolved Medium+
+findings across Go backend, frontend bundle, contract sync, canonical SOT docs,
+and `docs/prepared-v2/*`. The full serial `make test` gate passed with exit 0
+(`test-prepare`, `check`, `test-unit` with `-race` across root/release/native/contract,
+Bun 138/138 + `api/contracts.test.mjs`, and all 5 Playwright Chrome suites
+S1..S10 + offline + push with zero CSP or WCAG AA violations).
+
+Immutable Phase 4 H4 application bundles were built from this verified source
+(base commit `fcf6e5fd6f061ee1222a2280ca8e27e22a4ac894`, embedded frontend
+manifest SHA-256 `b5cc0b862adb9aa35364270dde1d1e8e58085839ece8c90b36a9195be8f43132`):
+
+- **Production `Gul.app`**: executable SHA-256
+  `b6f459aef6a1f3c224d1dbd5b16e44e6376ba7dfee72595b9e1008215c156088`,
+  `Info.plist` SHA-256
+  `c99a136b69400ad91e46357a2f23508ff887543794d8803aa282ef320cb5225d`,
+  package manifest SHA-256
+  `d1403e09e387b00e85d5b1235d3c32e5552e1fe841fdebc5f671ad4c53b564d2`.
+- **Candidate `Gul Candidate.app`**: executable SHA-256
+  `7e7c0c8f71c30b8bb474dbb7ddf946c1009b88cf3a184d77a857d2b7991d904d`,
+  `Info.plist` SHA-256
+  `23960846f73663b54ba4be47a9a189f005c17008c8bec4bddbe3acf08be3e268`,
+  package manifest SHA-256
+  `b6a5a5bd6c423bb8b26ecd0b74748e8acb71d22afebfea755379df0c13a1c777`.
+
+Final verification on the exact unchanged H4 + H3 (`8d529950...`) + pinned
+Codex `0.169.0` (`739cda86...`, companion `10feae2a...`) tuple:
+
+- **Isolated package smoke & `lsof`**: `Gul Candidate.app` bound strictly to
+  `127.0.0.1`, served HTTP/2 200 with full CSP, and exited cleanly on `SIGTERM`
+  with clear port.
+- **Accountless native `release-lifecycle`**: `native_pass: true`,
+  `driver_exit: 0`, `responses_requests: 11`, `mcp_decisions: 1`,
+  `protocol_failures: []`, `public_runs_closed: 2`, `cleanup_errors: []`,
+  `physical_owned_processes_remaining: 0` (5 absence samples; approval SHA-256
+  `f555d0972e63be94a4f19759710c3714b2b6f96da4a6f2ccb137c063c6c379bc`).
+- **Accountless native `release-history`**: `native_pass: true`,
+  `driver_exit: 0`, `responses_requests: 250` (250 consecutive turns with zero
+  `SubmitTurn Unknown` regressions, bounded 500-item paging, and oversized
+  original digest checks), `public_runs_closed: 1`, `cleanup_errors: []`,
+  `physical_owned_processes_remaining: 0` (5 absence samples; approval SHA-256
+  `50dcb52c7c0a66262dad0c32c4723652472b5cc1cf7f0b626083f5288c98166f`).
+- **Authorized bounded isolated real-account check**: 1 owned `CAN_EDIT`
+  Session (`gpt-6.2-sol`, effort `high`, existing Codex login used normally
+  without agent reading/copying auth files), local setup completed to `READY`
+  without Tailnet, `lsof` loopback-only verified, `CreateSession` succeeded on
+  first attempt, Turn 1 command approval card verified path-safe (`작업 경로: .`,
+  zero host path leaks) and approved once in Chrome UI (`이번만 승인`) creating
+  an exact 1-line/29-byte file (SHA-256
+  `3c37b85cd7f25271b36036c8544f2e7c5dc9464dae2ec6c062feafb6688cc02b`), Gul
+  restarted and reconnected cleanly to the live Run, Turn 2 read-only follow-up
+  verified the file without mutation, and UI normal Close confirmed Gul
+  `RUN_LIFECYCLE_CLOSED`, Dolgorae `state=closed`, `writer_authority=none`,
+  `server_lane=absent`, `event_cursor=36` (`audit.jsonl` SHA-256
+  `680aa67be87426b685308785ecaddaf80adbffdea8501ecd331fff5b9309533f`), and 0
+  surviving owned processes.
+- **Observed Codex 0.169.0 runtime limitation**: submitting a turn whose
+  reasoning effort differs from the Profile `CODEX_HOME/config.toml` default
+  causes Codex `0.169.0` to emit a second `thread/settings/updated` notification
+  before `turn/start` replies, which Dolgorae's fail-closed CallerWorkspace
+  guard classifies as `CorrelationMismatch` / `outcome_unknown`. Using matching
+  effort completes cleanly; non-policy effort-only notification handling is
+  recorded as a post-v0.1.4 follow-up.
+- **Promoted Phase 4 H4 evidence**:
+  [H4 manifest](../evidence/aquarium/E16-T16/external-handoff/b6f459aef6a1f3c224d1dbd5b16e44e6376ba7dfee72595b9e1008215c156088/manifest.json).
+  Inherited 30-minute 3-client fault/reconnect and v12/v13 restore evidence
+  from predecessor `8904e66c...` remains explicitly distinguished under Master's
+  2026-11-11 and 2026-11-17 amendments. Phase 5 independent cross-verification
+  (Gate C / Gate D) remains owned by Dolgorae `EPIC-022` (`TASK-088`/`TASK-089`).
+
+## E16 whole-product audit corrections, 2026-11-22
+
+Conversation now has a filter for accepted Primary user prompts. It reuses the
+conversation pages, identifies submissions by their timeline cursor, and shows
+one-based accepted prompt ordinals and provider time. It opens the complete
+original and matching conversation entry. For reference-only prompts, opening
+the item verifies the original and displays its preview. The list and its
+pagination leave unselected originals unread.
+A separate submission with the same text keeps its own entry. When an explicitly
+selected Workspace disappears, New Session retains the draft and requires an
+available selection. It refreshes that choice before the first creation request.
+
+Command, file-change and permission approval cards reject reserved paths in
+their public command, working directory or path fields. Closed history follows
+the provider's opaque continuation tokens and derives a bounded preview from
+oversized provider-inline originals. Retained originals can be read without a
+timeline fetch after restart. A temporary timeline outage after closure leaves
+the authorized cached page visible with a retry control, including when the
+provider supplies a matching Run in its error detail. Snapshot refreshes keep
+a known history outage visible until the history worker reports recovery.
+Older inline rows that retain only a reference use the provider until their
+bytes have been observed and retained. The release-readiness test uses
+synthetic lifecycle failures so a completed roadmap can pass ordinary
+validation.
 
 ## E16-T16 integration corrections, 2026-11-20
 

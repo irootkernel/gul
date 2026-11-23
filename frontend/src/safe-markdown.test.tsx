@@ -26,3 +26,35 @@ test("image reference grammar preserves the server's 256/512 bounds", () => {
  expect(longAlt).not.toContain("<img");
  expect(longReference).not.toContain("<img");
 });
+
+test("richer block and inline markdown renders safely without enabling HTML or links", () => {
+ const md = [
+  "### 소제목",
+  "",
+  "> 인용문 **굵게** *기울임* `inline()`",
+  "",
+  "- 항목 A",
+  "- 항목 B",
+  "",
+  "1. 첫째",
+  "2. 둘째",
+  "",
+  "| 키 | 값 |",
+  "| --- | --- |",
+  "| A | `ok` |",
+  "",
+  "[link](https://example.invalid)",
+ ].join("\n");
+ const html = renderToStaticMarkup(<SafeMarkdown text={md} />);
+ expect(html).toContain("<h4>소제목</h4>");
+ expect(html).toContain("<blockquote>");
+ expect(html).toContain("<strong>굵게</strong>");
+ expect(html).toContain("<em>기울임</em>");
+ expect(html).toContain("<code>inline()</code>");
+ expect(html).toContain("<ul><li>항목 A</li><li>항목 B</li></ul>");
+ expect(html).toContain("<ol><li>첫째</li><li>둘째</li></ol>");
+ expect(html).toContain("<table");
+ expect(html).toContain('<th scope="col">키</th>');
+ expect(html).toContain("<td><code>ok</code></td>");
+ expect(html).not.toContain("<a ");
+});

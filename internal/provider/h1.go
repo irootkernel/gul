@@ -221,7 +221,8 @@ func safeCommand(command []string) ([]string, error) {
 		return nil, ErrInvalid
 	}
 	for _, part := range command {
-		if !utf8.ValidString(part) || len(part) > 256 || strings.HasPrefix(part, "/") || strings.Contains(part, ".dolgorae") || strings.Contains(part, ".git/") || strings.ContainsAny(part, "\x00\r\n") {
+		lower := strings.ToLower(part)
+		if !utf8.ValidString(part) || len(part) > 256 || strings.HasPrefix(part, "/") || strings.Contains(lower, ".dolgorae") || strings.Contains(lower, ".git/") || lower == ".git" || strings.HasSuffix(lower, "/.git") || strings.ContainsAny(part, "\x00\r\n") {
 			return nil, ErrInvalid
 		}
 	}

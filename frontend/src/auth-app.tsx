@@ -28,7 +28,7 @@ export function AuthenticatedApp({client, children, locale, logoutInContent = fa
   }
   if (state === "loading") return <p role="status">{locale === "ko" ? ko.authLoading : "Checking your Gul session…"}</p>;
   if (loggingOut) return <p role="status">{locale === "ko" ? ko.logout : "Signing out…"}</p>;
-  if (state === "unavailable") return <section><p role="alert">{locale === "ko" ? ko.authError : "Gul authentication is unavailable."}</p><button onClick={() => setReload(value => value + 1)}>{locale === "ko" ? ko.retry : "Retry session check"}</button></section>;
+  if (state === "unavailable") return <section className="read-setup-auth"><p role="alert">{locale === "ko" ? ko.authError : "Gul authentication is unavailable."}</p><button onClick={() => setReload(value => value + 1)}>{locale === "ko" ? ko.retry : "Retry session check"}</button></section>;
   if (state === "setup") return <FirstRunSetup {...(locale ? {locale} : {})} localSetupAllowed={client.localSetupAllowed} onSetup={async password => {
     await client.setup(password); setState("login");
   }} />;
@@ -53,7 +53,7 @@ export function LoginForm({onLogin, locale}: {onLogin: (password: string) => Pro
     catch (failure) { setError(failure instanceof AuthFailure && failure.kind === "credentials" ? (locale === "ko" ? ko.badPassword : "The password is incorrect. Try again.") : failure instanceof AuthFailure && failure.kind === "rate-limit" ? (locale === "ko" ? ko.rateLimit : "Too many sign-in attempts. Wait a minute before trying again.") : (locale === "ko" ? ko.authError : "Sign-in is unavailable. Try again later.")); }
     finally { pending.current = false; setBusy(false); }
   }
-  return <form aria-label={locale === "ko" ? ko.login : "Sign in to Gul"} onSubmit={submit} onKeyDown={ime.onKeyDown} onKeyUp={ime.onKeyUp}>
+  return <form className="read-setup-auth" aria-label={locale === "ko" ? ko.login : "Sign in to Gul"} onSubmit={submit} onKeyDown={ime.onKeyDown} onKeyUp={ime.onKeyUp}>
     <h1>{locale === "ko" ? ko.login : "Sign in to Gul"}</h1><label htmlFor="login-password">{locale === "ko" ? ko.password : "Password"}</label>
     <input id="login-password" ref={input} type="password" autoComplete="current-password" required disabled={busy} aria-describedby="login-password-error"
       onCompositionStart={ime.onCompositionStart} onCompositionEnd={ime.onCompositionEnd} onBlur={ime.onInputBlur} />

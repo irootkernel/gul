@@ -14,8 +14,12 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"net/url"
+	"strings"
 	"time"
 )
+
+const defaultVAPIDSubject = "https://gul.local"
 
 var ErrInvalid = errors.New("invalid push registration")
 var ErrUnavailable = errors.New("push unavailable")
@@ -136,9 +140,23 @@ func encrypt(plaintext, public, auth, salt []byte, key *ecdh.PrivateKey) ([]byte
 	return aead.Seal(header, nonce[:12], record, nil), nil
 }
 
+func validVAPIDSubject(subject string) bool {
+	if len(subject) == 0 || len(subject) > 256 || strings.ContainsFunc(subject, func(r rune) bool { return r < 32 || r == 127 }) {
+		return false
+	}
+	if strings.HasPrefix(subject, "mailto:") {
+		addr := strings.TrimPrefix(subject, "mailto:")
+		at := strings.IndexByte(addr, '@')
+		return strings.Count(addr, "@") == 1 && at > 0 && at < len(addr)-1 && !strings.ContainsAny(addr, " \t<>")
+	}
+	u, err := url.Parse(subject)
+	return err == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil && u.RawQuery == "" && u.Fragment == ""
+}
+
 // authorization follows RFC 8292. aud is the already validated endpoint origin;
-// sub is optional and never invented from an untrusted request Host.
-func authorization(private []byte, origin string, now time.Time) (string, error) {
+// sub is configured from trusted host settings (never an untrusted request Host)
+// with a static RFC 8292 fallback required by Apple Web Push.
+func authorization(private []byte, origin, subject string, now time.Time) (string, error) {
 	key, err := ecdsa.ParseRawPrivateKey(elliptic.P256(), private)
 	if err != nil {
 		return "", ErrInvalid
@@ -147,11 +165,15 @@ func authorization(private []byte, origin string, now time.Time) (string, error)
 	if err != nil {
 		return "", ErrInvalid
 	}
+	if !validVAPIDSubject(subject) {
+		subject = defaultVAPIDSubject
+	}
 	header := encoding.EncodeToString([]byte(`{"typ":"JWT","alg":"ES256"}`))
 	claims, _ := json.Marshal(struct {
 		Audience string `json:"aud"`
 		Expires  int64  `json:"exp"`
-	}{origin, now.Add(12 * time.Hour).Unix()})
+		Subject  string `json:"sub"`
+	}{origin, now.Add(12 * time.Hour).Unix(), subject})
 	unsigned := header + "." + encoding.EncodeToString(claims)
 	digest := sha256.Sum256([]byte(unsigned))
 	r, s, err := ecdsa.Sign(rand.Reader, key, digest[:])

@@ -1,6 +1,6 @@
 import {useEffect, useLayoutEffect, useRef, useState} from "react";
 import {FileNodeKind, type CompareFixedRevisionsResponse, type FileEntry,
-  type GetGitStatusResponse, type ReadPreviewResponse} from "../../api/generated/ts/gul/v2/gul_pb";
+  type GetGitStatusResponse, type ListChangedFilesResponse, type ReadPreviewResponse} from "../../api/generated/ts/gul/v2/gul_pb";
 import {defaultPageSize} from "../../api/generated/ts/gul/v2/bounds";
 import {FileComparison, FileStatus} from "./file-comparison";
 import {FilePreview} from "./file-preview";
@@ -12,6 +12,7 @@ export type FileClient = {
   getGitStatus(request: {workspaceId: string; relativePath: string}): Promise<GetGitStatusResponse>;
   compareFixedRevisions(request: {workspaceId: string; relativePath: string}): Promise<CompareFixedRevisionsResponse>;
   refreshFiles(request: {workspaceId: string}): Promise<unknown>;
+  listChangedFiles?(request: {workspaceId: string}): Promise<ListChangedFilesResponse>;
 };
 
 export type FileLocation = {directory: string; selected: string; view: "explorer" | "preview"};

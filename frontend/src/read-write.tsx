@@ -1,4 +1,4 @@
-import {useRef, useState, type FormEvent, type MouseEvent} from "react";
+import {useEffect, useRef, useState, type FormEvent, type MouseEvent} from "react";
 import {useQuery} from "@tanstack/react-query";
 import {ConnectError} from "@connectrpc/connect";
 import {DomainErrorSchema, ErrorCode} from "../../api/generated/ts/gul/v2/gul_pb";
@@ -115,7 +115,16 @@ export function NewSessionView({clients, onCreated, navigate}: {clients: ReadCli
   const recencyUnavailable = Boolean(options.data?.lastUsedWorkspaceUnavailable);
   const suggestedWorkspace = recencyUnavailable ? "" : workspaces.find(w => w.workspaceId === options.data?.lastUsedWorkspaceId)?.workspaceId
     || workspaces.find(w => w.favorite)?.workspaceId || workspaces[0]?.workspaceId || "";
-  const workspaceId = intent.current?.workspaceId || workspaces.find(w => w.workspaceId === selectedWorkspace)?.workspaceId || suggestedWorkspace;
+  // Capture the displayed suggested workspace once the fresh inventory read
+  // finishes so if it disappears while drafting, we refuse and alert rather
+  // than silently falling back to another workspace.
+  useEffect(() => {
+    if (!options.isFetching && options.isSuccess && !selectedWorkspace && suggestedWorkspace) {
+      setWorkspace(suggestedWorkspace);
+    }
+  }, [options.isFetching, options.isSuccess, selectedWorkspace, suggestedWorkspace]);
+  const selectionMissing = Boolean(selectedWorkspace && options.isSuccess && !workspaces.some(w => w.workspaceId === selectedWorkspace));
+  const workspaceId = intent.current?.workspaceId ?? (selectedWorkspace ? (selectionMissing ? "" : selectedWorkspace) : suggestedWorkspace);
   const admitted = useQuery({
     queryKey: ["creation-options", workspaceId, mode, profile?.name, defaults.data?.revision.toString()],
     queryFn: ({signal}) => clients.sessions.getCreationOptions({workspaceId, mode}, {signal}),
@@ -140,6 +149,7 @@ export function NewSessionView({clients, onCreated, navigate}: {clients: ReadCli
   async function create(event?: FormEvent) {
     event?.preventDefault();
     if (active.current || ime.blocksSubmit()) return;
+    const newIntent = !intent.current;
     if (!intent.current) {
       if (!ready || !profile || (mode !== SessionMode.CAN_EDIT && mode !== SessionMode.READ_ONLY)) return;
       const sessionName = name.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "") || ko.newSession;
@@ -159,6 +169,16 @@ export function NewSessionView({clients, onCreated, navigate}: {clients: ReadCli
     }
     active.current = true; setBusy(true); setError("");
     try {
+      const targetWorkspace = intent.current.workspaceId;
+      if (newIntent && targetWorkspace) {
+        if (!selectedWorkspace) setWorkspace(targetWorkspace);
+        const current = await options.refetch();
+        if (current.isError || !current.data?.workspaces.some(w => w.workspaceId === targetWorkspace)) {
+          intent.current = undefined;
+          if (current.isError) setError(ko.readError);
+          return;
+        }
+      }
       const result = await clients.sessions.createSession(intent.current);
       if (result.creation) setCreation(result.creation);
       if (result.session?.sessionId) {
@@ -215,6 +235,7 @@ export function NewSessionView({clients, onCreated, navigate}: {clients: ReadCli
   return <section className="read-list">
     <h1>{ko.newSession}</h1><p className="read-subtitle">{ko.newSessionDesc}</p>
     {options.isError && <div className="read-error" role="alert"><p>{ko.readError}</p><button type="button" onClick={() => void options.refetch()}>{ko.retry}</button></div>}
+    {!frozen && selectionMissing && <p role="alert" className="read-error">선택한 작업 폴더를 더 이상 사용할 수 없습니다. 지시사항을 보낼 작업 폴더를 직접 선택해 주세요.</p>}
     {!frozen && !options.isError && recencyUnavailable && <div className="read-error" role="alert" aria-label="최근 작업 폴더"><p>{workspaces.length ? "최근 작업 폴더를 확인하지 못했습니다. 직접 선택하거나 다시 시도해 주세요." : "작업 폴더를 확인하지 못했습니다. 다시 확인해 주세요."}</p><button type="button" onClick={() => void options.refetch()}>{ko.retry}</button></div>}
     <a href="/settings?addWorkspace=1" onClick={navigate}>Workspace 추가·설정</a>
     <p>새 세션 기본값: {defaults.data?.resolvedDefaults?.profile || "설정에서 선택해 주세요"} · {defaults.data?.resolvedDefaults?.model} · {defaults.data?.resolvedDefaults?.effort}</p>
@@ -224,7 +245,7 @@ export function NewSessionView({clients, onCreated, navigate}: {clients: ReadCli
       <label className="read-field">{ko.workspaceLabel}
         <select aria-label={ko.workspaceLabel} value={workspaceId} disabled={busy || frozen || options.isPending} onChange={event => setWorkspace(event.target.value)}>
           {!workspaces.length && <option value="">{options.isPending ? ko.loading : options.isError || recencyUnavailable ? ko.readError : ko.noWorkspace}</option>}
-          {recencyUnavailable && Boolean(workspaces.length) && <option value="">작업 폴더를 선택해 주세요</option>}
+          {(recencyUnavailable || selectionMissing) && Boolean(workspaces.length) && <option value="" disabled={selectionMissing}>작업 폴더를 선택해 주세요</option>}
           {frozen && !workspaces.some(w => w.workspaceId === workspaceId) && <option value={workspaceId}>{ko.workspaceLabel}</option>}
           {workspaces.map(w => <option key={w.workspaceId} value={w.workspaceId}>{w.displayName || ko.workspaceLabel}</option>)}
         </select>

@@ -29,11 +29,12 @@ A failed or interrupted vendor request is not automatically retried.
 Deduplication is scoped to the exact Controller binding. A fresh adoption may
 notify a still-pending card again after its dependent reads complete.
 
-VAPID currently omits RFC 8292's optional contact subject (`sub`); no operator
-contact or remote address is invented. Vendor JWT policy, including Apple's
-handling of an omitted subject, remains unverified. The fixture results do not
-establish vendor acceptance or OS display; final qualification must retain this
-limit until those routes are actually exercised.
+VAPID includes RFC 8292's `sub` claim, derived from the configured HTTPS
+tailnet URL when present and defaulting to `https://gul.local` otherwise; no
+operator email or external address is invented. Real vendor JWT policy,
+including Apple Push acceptance and OS notification display, remains unverified
+until those routes are actually exercised; fixture results do not establish
+vendor acceptance or OS display.
 
 When a mounted page loses its connection, Gul keeps its current display and
 input and shows an offline banner. A cold offline navigation shows a fixed
@@ -61,9 +62,9 @@ consumer has finished.
 
 Use `make app APP_CHANNEL=candidate` for the isolated Codex169 app.
 Open `Gul Candidate.app` normally. Its
-bundle identifier is `xyz.rootkernel.gul.candidate.quiescence`, its data and log name is
-`Gul-candidate-quiescence`, and its loopback port is 17430. Its private
-Dolgorae HOME is `~/.gul-candidate-q`, outside Gul data and backups.
+bundle identifier is `xyz.rootkernel.gul.candidate.h3`, its data and log name is
+`Gul-candidate-h3`, and its loopback port is 17431. Its private
+Dolgorae HOME is `~/.gul-candidate-h3`, outside Gul data and backups.
 The short root keeps the private Unix socket within the macOS path limit.
 An explicit provider HOME must be protected and disjoint from Gul data.
 The candidate opens the setup wizard before an executable has been selected.
@@ -73,16 +74,16 @@ production data and ports, Tailnet
 configuration, and launchd/diagnose delivery. Ordinary `make app`
 keeps published-provider admission and the production identity.
 
-The default `dolgorae-gul-e16-startup-cb10d05f4e1b` selection pins the
-producer's startup-quiescence correction and checks the public v2 descriptor. The
-candidate package also accepts the explicit selector
-`dolgorae-startup-ownership-177a42b3b695` for the corrected startup ownership
-check. The `dolgorae-startup-ancestry-profile-v4-c87bb616bdd4` selector remains
-available for the historical candidate.
+The default `dolgorae-gul-e16-h3-8d529950e597` selection pins the final immutable
+EPIC-021 H3 release candidate (binary SHA-256 `8d529950e59770d29e11c691e7079145861f35c250974d376881d304fc01d168`)
+and checks the public v2 descriptor. The candidate package also retains the
+earlier explicit selectors `dolgorae-gul-e16-startup-cb10d05f4e1b`,
+`dolgorae-startup-ownership-177a42b3b695`, and
+`dolgorae-startup-ancestry-profile-v4-c87bb616bdd4`.
 Supply the matching absolute Dolgorae executable, a private data directory,
 a separate short provider HOME and an unused loopback port. Initialize a fresh
 Workspace in that provider HOME before starting Gul. The selector refuses the
-existing candidate roots, which retain the unresolved Run and its membership.
+existing candidate roots, which retain earlier candidate state.
 
 Local setup requires a visible revalidated Workspace and an unchanged, validated
 writable host capture. It does not require a remote connection URL. Tailnet,
@@ -93,7 +94,7 @@ setup can finish.
 For explicitly authorized isolated provider qualification, the release
 executable's `serve` command accepts `--development-provider-candidate` with
 the fixed H3 selector, `dolgorae-codex169-28b7f743`,
-`dolgorae-gul-e16-close-be172e77f689`, or `dolgorae-gul-e16-startup-cb10d05f4e1b`. Supply the matching absolute
+`dolgorae-gul-e16-close-be172e77f689`, `dolgorae-gul-e16-startup-cb10d05f4e1b`, or `dolgorae-gul-e16-h3-8d529950e597`. Supply the matching absolute
 `--dolgorae-executable`, a private `--provider-home`, a private data directory,
 and an isolated port. Leave the Tailnet host empty. Gul checks these settings
 before and after loading saved state and protects
@@ -215,14 +216,15 @@ an inode reached through a hard link. Keep provider-private files out of shared
 or previewable trees. This is an accepted v0.1 residual boundary; a normal-looking
 path does not prove the contents are public.
 
-## Interaction and lifecycle candidate
+## Interaction and lifecycle operations
 
-E16-T2 is in progress. The candidate shared browser/shell interface presents
+E16-T2 is Completed (and integrated with subsequent E16-T3..T16 and Profile 2
+updates). The shared browser/shell interface presents
 typed interaction cards and explicit Stop/Close confirmation. Ordinary errors,
 unknown outcomes and external operator action have separate Korean messages.
 An external-action state names local provider/Controller repair and offers no
-in-product recovery mutation. Writer acquisition, continuation, native execution
-and installed-host qualification retain their later Task boundaries.
+in-product recovery mutation. Live installed-host, real-account and whole-Epic
+qualification retain their separate boundaries.
 
 All Close intents require confirmation. Active work and unverified background
 execution additionally require unchecked-by-default interruption consent.
@@ -434,7 +436,9 @@ H3 and historical released-v1 path retain their existing boundaries.
 
 ## Session creation and recovery
 
-E16-T1's source implementation is complete and fixture-verified. This does not
+Modern public-v2 creation, original-key recovery (including optional
+`RECONCILE_START`), and stored-revision submission are implemented across
+E16-T1..T16 and Profile 2 updates. Source and fixture verification do not
 qualify an installed host or authorize an account, provider or deployment run.
 
 Managed Settings imports a validated private capture copy referenced by
@@ -457,7 +461,7 @@ Run. Gul selects the unique workspace/mode/model/effort match and calls
 `ValidateProvisioning`; the returned captured input must equal the selected
 snapshot. Omitted model/effort use that unique snapshot's values. Gul does not
 rewrite its policy, Role, configuration digest or instructions. Trusted host
-code may supply the same selection through the existing host hook. E16-T9's
+code may supply the same selection through the existing host hook; managed
 Settings uses the same exact-capture selection and validation boundary.
 
 New Session proposes the most recently used attached and visible Workspace.
@@ -618,16 +622,20 @@ bounded to 30 seconds; a failed load exits with an actionable error. Trusted
 `--workspace-root <approved absolute root>` and repeated `--policy <name>`
 select the released provider and its allowed launch inputs for a newly owned
 core. These flags also apply to `serve` and `launchd-plist`; they do not
-reconfigure an attached owner. New public-v2 sessions require exactly one
-`--policy <name>` value. Omitting it or supplying several values blocks creation
-with setup-required; choose the one approved orchestration Policy before launch.
+reconfigure an attached owner. New public-v2 sessions validate the selected
+Policy against the host's approved policies (supplied via `config.json`
+`policies` and/or repeated `--policy <name>` flags) and the exact host-prepared
+provisioning capture; missing, ambiguous or unapproved policies block creation
+with setup-required.
 
 `gul serve --data-directory <protected absolute directory> --port 17423` starts
 only the shared HTTPS host. With no `--tailnet-host`, remote origins are absent;
 local Gul.app use remains available. Add `--tailnet-host <node.ts.net:443>` only
-after preparing the matching Serve configuration. Startup takes a read-only
-snapshot; remote requests refresh it with a bounded one-second admission cache.
-A concurrent request during inspection can receive a temporary 503 and retry.
+after preparing the matching Serve configuration. Startup takes one bounded
+read-only snapshot and an owned background worker refreshes Serve status every
+30 seconds; remote request handlers evaluate only the cached proof (retaining
+last-good proof for less than two minutes on transient fetch failures and
+invalidating known unsafe proof immediately, as detailed under Remote readiness).
 Unknown Hosts are refused. Requests bearing proxy forwarding headers cannot use
 the local-only Host, even if their Host and Origin claim loopback. Those headers
 only restrict routing and never grant identity. A failed or unverified snapshot blocks remote access
@@ -788,14 +796,16 @@ Dolgorae release and permitted native fakes. E14 does not install a provider,
 create a live Controller, load launchd, expose Tailscale or qualify a supported
 device. E16-T14..T16 own live, device, fault/security and deployment qualification.
 
-## Rebuild read candidate and schema 13
+## Migration backups, retention and development UI
 
-E15-T4 adds authenticated v2 session/conversation reads and Watch/Focus beside
-v1. The checked source bundle opens the Korean read screen; no installed app
-or live provider state is changed by building it. Sending and session actions
-are later slices.
+Browser `gul.v1` and the fifteen replaced legacy service packages were removed
+in E16-T12; the shared checked bundle serves the authenticated `gul.v2` product
+interface directly while keeping frozen provider-v1 read/recovery/close support
+separate. Building the checked bundle changes no installed app or live provider
+state.
 
-Before every database version upgrade, Gul writes a private 0600 SQLite image
+Before every database version upgrade (now through schema v21, which appends
+`pruned_workspace_usage` after E16-T12's destructive migration 20), Gul writes a private 0600 SQLite image
 named `.gul-migration-v<previous-version>-<unique-value>.sqlite` beside the
 0700 database. Existing images are never replaced. A failed backup prevents the
 upgrade. Preserve these images for rollback; a legacy binary requires its
@@ -808,8 +818,12 @@ set the positive whole-day `conversation_retention_days` property in the existin
 private `config.json`, preserve the other properties and owner-only permissions,
 and increment its `revision`. Restart the core to apply the setting. Omitted or
 zero values use 30 days; values that overflow Go's duration are refused. This
-setting prunes only closed conversation cache rows; it does not expire drafts,
-active sessions or unresolved replay/attachment material. After pruning, an explicit conversation or original read can
+setting prunes only closed conversation cache rows (atomically preserving per-workspace
+recency in schema v21 `pruned_workspace_usage`). Separately, hourly maintenance
+expires idle editable drafts untouched for 30 days when no open submission or
+creation attempt holds them, advancing draft revisions, sweeping unreferenced
+attachments and purging expired legacy `provider_replay_material`; active
+sessions and unresolved replay/attachment material remain exempt. After closed-conversation pruning, an explicit conversation or original read can
 read the retained Run through Dolgorae without repopulating the expired SQLite
 cache. Closed sessions have no background provider reads. Reasoning text, protected answers and credentials are never added
 to the conversation cache or activity tables. Gul verifies large originals by

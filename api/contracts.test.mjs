@@ -6,7 +6,7 @@ test("browser services use v2 and retain one authenticated file boundary", () =>
     expect(service.typeName.startsWith("gul.v2.")).toBe(true);
   }
   expect(Object.keys(AuthService.method)).toEqual(["firstRunSetup", "login", "logout", "getSession"]);
-  expect(Object.keys(FileService.method)).toEqual(["stageAttachment", "discardAttachment", "inspectPath", "listDirectory", "readPreview", "refreshFiles", "getGitStatus", "compareFixedRevisions", "watchFileChanges"]);
+  expect(Object.keys(FileService.method)).toEqual(["stageAttachment", "discardAttachment", "inspectPath", "listDirectory", "readPreview", "refreshFiles", "getGitStatus", "compareFixedRevisions", "watchFileChanges", "listChangedFiles"]);
   expect(Object.keys(DiagnosticsService.method)).toEqual(["getSummary"]);
   expect(FileService.method.watchFileChanges.methodKind).toBe("server_streaming");
   const names = file_gul_v2_gul.messages.flatMap(message => message.fields.map(field => field.name));

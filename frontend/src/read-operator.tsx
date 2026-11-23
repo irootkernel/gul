@@ -1,10 +1,11 @@
-import {useEffect, useId, useRef, useState, type ReactNode} from "react";
+import {useEffect, useId, useRef, useState, type MouseEvent, type ReactNode} from "react";
 import {Code, ConnectError} from "@connectrpc/connect";
 import {ActionClass, DomainErrorSchema, ErrorCode} from "../../api/generated/ts/gul/v2/gul_pb";
-import {useQuery, useQueryClient} from "@tanstack/react-query";
-import {AttemptStatus, InteractionDecision, InteractionKind, InteractionRecoveryAction, InteractionState, OperatorAction, RunActionStatus, type InteractionAttempt, type OperatorCard, type RunActionResponse} from "../../api/generated/ts/gul/v2/gul_pb";
+import {useQuery, useQueryClient, type InfiniteData} from "@tanstack/react-query";
+import {AttemptStatus, InteractionDecision, InteractionKind, InteractionRecoveryAction, InteractionState, OperatorAction, RunActionStatus, type InteractionAttempt, type ListSessionsResponse, type OperatorCard, type RunActionResponse} from "../../api/generated/ts/gul/v2/gul_pb";
 import type {InteractionQuestionCard} from "../../api/generated/ts/gul/v2/gul_pb";
 import type {ReadClients} from "./read-clients";
+import {useImeSubmitGuard} from "./ime-submit";
 import {ko} from "./i18n/ko";
 
 export const interactionStateCopy: Record<InteractionState, string> = {
@@ -32,6 +33,18 @@ const kindCopy: Record<number, string> = {
   [InteractionKind.PERMISSION]: "권한 요청", [InteractionKind.MCP]: "외부 도구 요청", [InteractionKind.UNSUPPORTED]: "지원되지 않는 요청",
 };
 
+export function safeWriterOwnerDisplay(ownerRef: string, currentSessionId: string, knownSessions?: readonly {sessionId: string; name: string}[]): {sessionId?: string; label: string} | undefined {
+  if (!ownerRef || ownerRef.length > 256 || /[/\\\x00-\x1f]/.test(ownerRef)) return undefined;
+  const prefixed = ownerRef.startsWith("session:") ? ownerRef.slice("session:".length) : ownerRef;
+  const match = knownSessions?.find(s => s.sessionId === prefixed && s.sessionId !== currentSessionId);
+  if (match) return {sessionId: match.sessionId, label: match.name || match.sessionId};
+  if (ownerRef.startsWith("session:") && prefixed && prefixed !== currentSessionId && /^[a-zA-Z0-9._-]{1,128}$/.test(prefixed)) {
+    return {sessionId: prefixed, label: prefixed};
+  }
+  const shortRef = ownerRef.length > 12 ? `${ownerRef.slice(0, 12)}…` : ownerRef;
+  return {label: shortRef};
+}
+
 export function ConfirmSheet({title, children, busy, disabled, confirm, cancel}: {title: string; children: ReactNode; busy: boolean; disabled?: boolean; confirm: () => void; cancel: () => void}) {
   const root = useRef<HTMLDivElement>(null);
   const titleID = useId();
@@ -54,13 +67,15 @@ export function ConfirmSheet({title, children, busy, disabled, confirm, cancel}:
   </div></div>;
 }
 
-function Question({question, values, set, single}: {question: InteractionQuestionCard; values: string[]; set: (values: string[]) => void; single: boolean}) {
+type ImeGuard = ReturnType<typeof useImeSubmitGuard>;
+
+function Question({question, values, set, single, ime}: {question: InteractionQuestionCard; values: string[]; set: (values: string[]) => void; single: boolean; ime: ImeGuard}) {
   const offered = question.choices.map(choice => choice.label);
   const free = values.find(value => !offered.includes(value)) ?? "";
   return <fieldset className="read-operator-question"><legend>{question.header || question.question}</legend>
     {question.header && <p>{question.question}</p>}
     {question.choices.map(choice => <label className="read-checkbox" key={choice.label}><input type={single ? "radio" : "checkbox"} name={question.questionId} checked={values.includes(choice.label)} onChange={event => set(single ? [choice.label] : event.target.checked ? [...values, choice.label] : values.filter(value => value !== choice.label))} /><span>{choice.label}{choice.description && <small> — {choice.description}</small>}</span></label>)}
-    {(question.allowsOther || question.choices.length === 0) && <label className="read-field">{question.isSecret ? "보호 입력" : "답변"}<input autoComplete="off" spellCheck={!question.isSecret} type={question.isSecret ? "password" : "text"} maxLength={65536} value={free} onChange={event => set([...values.filter(value => offered.includes(value)), ...(event.target.value ? [event.target.value] : [])])} /></label>}
+    {(question.allowsOther || question.choices.length === 0) && <label className="read-field">{question.isSecret ? "보호 입력" : "답변"}<input autoComplete="off" spellCheck={!question.isSecret} type={question.isSecret ? "password" : "text"} maxLength={65536} value={free} onCompositionStart={ime.onCompositionStart} onCompositionEnd={ime.onCompositionEnd} onBlur={ime.onInputBlur} onKeyDown={ime.onKeyDown} onKeyUp={ime.onKeyUp} onChange={event => set([...values.filter(value => offered.includes(value)), ...(event.target.value ? [event.target.value] : [])])} /></label>}
   </fieldset>;
 }
 
@@ -81,6 +96,7 @@ export function isInteractionInputRejected(error: unknown): boolean {
 
 export function OperatorCardView({clients, sessionId, interactionId, attempt, allowed, changed}: {clients: ReadClients; sessionId: string; interactionId: string; attempt: InteractionAttempt | undefined; allowed: boolean; changed: () => void}) {
   const query = useQueryClient();
+  const ime = useImeSubmitGuard();
   const card = useQuery({queryKey: ["operator-card", sessionId, interactionId], queryFn: async ({signal}) => {
     const result = await clients.operator.getInteraction({sessionId, interactionId}, {signal});
     if (!result.card || result.card.interactionId !== interactionId || !(result.card.state in interactionStateCopy)) throw new Error("invalid operator card");
@@ -109,7 +125,7 @@ export function OperatorCardView({clients, sessionId, interactionId, attempt, al
   const expired = c?.expiresAt ? Number(c.expiresAt.seconds) * 1000 <= Date.now() : false;
   const mutable = Boolean(c?.supported && c.state === InteractionState.PENDING && !expired && allowed && !card.isError && !busy && !uncertain && !accepted && !currentAttempt?.originalScopeUnavailable && !currentAttempt?.reentryRequired && currentAttempt?.status !== AttemptStatus.UNKNOWN && currentAttempt?.status !== AttemptStatus.PENDING);
   async function resolve(decision: InteractionDecision, recovery?: InteractionRecoveryAction) {
-    if (!c || busy) return;
+    if (!c || busy || ime.blocksSubmit()) return;
     const questions = c.detail.case === "input" ? c.detail.value.questions : c.detail.case === "mcp" ? c.detail.value.questions : [];
     const accepts = decision === InteractionDecision.ACCEPT_ONCE || decision === InteractionDecision.ANSWER;
     const values = accepts ? questions.map(q => ({questionId: q.questionId, values: [...(answers[q.questionId] ?? [])]})) : [];
@@ -139,23 +155,23 @@ export function OperatorCardView({clients, sessionId, interactionId, attempt, al
   const acceptedState = currentAttempt?.resolution && currentAttempt.resolution in interactionStateCopy ? currentAttempt.resolution : InteractionState.ACKNOWLEDGED;
   let displayedState = expired && c.state === InteractionState.PENDING ? InteractionState.EXPIRED : c.state;
   if (accepted && c.state === InteractionState.PENDING) displayedState = acceptedState;
-  return <article className="read-approval" data-interaction-id={interactionId}>
+  return <article className="read-approval" data-interaction-id={interactionId} onKeyDown={ime.onKeyDown} onKeyUp={ime.onKeyUp}>
     <h2>{c.title || kindCopy[c.kind] || "확인 요청"}</h2><p role="status">{interactionStateCopy[displayedState]}</p>
     {c.detail.case === "command" && <><p>{c.detail.value.message}</p><p>{c.detail.value.reason}</p><p>작업 경로: {c.detail.value.relativeWorkingDirectory}</p><pre className="read-diff-drawer">{c.detail.value.command.length === 1 ? c.detail.value.command[0] : c.detail.value.command.map(argument => /^[A-Za-z0-9_./-]+$/.test(argument) ? argument : JSON.stringify(argument)).join(" ")}</pre></>}
     {c.detail.case === "file" && <><p>{c.detail.value.message}</p><p>{c.detail.value.reason}</p>{c.detail.value.changes.map(change => <details key={change.relativePath}><summary>{change.relativePath}{change.relativeMovePath ? ` → ${change.relativeMovePath}` : ""}</summary><pre className="read-diff-drawer">{change.unifiedDiff}</pre></details>)}{c.detail.value.verifiedDiff && <pre className="read-diff-drawer">{c.detail.value.verifiedDiff}</pre>}</>}
     {c.detail.case === "mcp" && <p>외부 도구: {c.detail.value.serverName}</p>}
     <fieldset disabled={accepted || busy || (!allowed && !currentAttempt?.reentryRequired) || card.isError || !c.supported || expired || c.state !== InteractionState.PENDING}>
-      {questions.map(question => <Question key={question.questionId} question={question} values={answers[question.questionId] ?? []} single={c.detail.case === "mcp"} set={values => setAnswers(previous => ({...previous, [question.questionId]: values}))} />)}
+      {questions.map(question => <Question key={question.questionId} question={question} values={answers[question.questionId] ?? []} single={c.detail.case === "mcp"} ime={ime} set={values => setAnswers(previous => ({...previous, [question.questionId]: values}))} />)}
       {c.detail.case === "permission" && <><p>{c.detail.value.reason}</p>{c.detail.value.requestedPermissions.map(permission => <label className="read-checkbox" key={permission}><input type="checkbox" checked={permissions.includes(permission)} onChange={event => setPermissions(previous => event.target.checked ? [...previous, permission] : previous.filter(value => value !== permission))} /><span>{permission}</span></label>)}</>}
     </fieldset>
     {unknown && <div className="read-banner" role="status"><p>{ko.outcomeUnknown}</p>{currentAttempt?.reentryRequired && <p>결과를 먼저 확인했습니다. 계속 대기 중인 요청에만 보호 입력을 다시 입력해 주세요.</p>}
       <div className="read-approval-actions"><button type="button" disabled={busy} onClick={() => {if (currentAttempt) void resolve(InteractionDecision.UNSPECIFIED, InteractionRecoveryAction.CHECK_STATUS); else changed();}}>{ko.checkOutcome}</button>
       {currentAttempt?.retryAllowed && <button type="button" disabled={busy} onClick={() => void resolve(InteractionDecision.UNSPECIFIED, InteractionRecoveryAction.RETRY_SAME_KEY)}>{ko.retryOriginal}</button>}
-      {currentAttempt?.reentryRequired && <button type="button" disabled={busy || card.isError || expired || !c.supported} onClick={() => void resolve(c.kind === InteractionKind.INPUT ? InteractionDecision.ANSWER : InteractionDecision.ACCEPT_ONCE, InteractionRecoveryAction.REENTER)}>보호 입력 다시 보내기</button>}</div>
+      {currentAttempt?.reentryRequired && <button type="button" disabled={busy || card.isError || expired || !c.supported} onKeyDown={ime.onSubmitButtonKeyDown} onClick={() => {ime.explicitSubmit(); void resolve(c.kind === InteractionKind.INPUT ? InteractionDecision.ANSWER : InteractionDecision.ACCEPT_ONCE, InteractionRecoveryAction.REENTER);}}>보호 입력 다시 보내기</button>}</div>
     </div>}
     {failure && <p className="read-error" role="alert">{failure}</p>}
     {card.isError && <p role="alert">{ko.readError}</p>}
-    <div className="read-approval-actions">{c.decisions.filter(d => d in decisionCopy).map(decision => <button key={decision} type="button" disabled={!mutable} onClick={() => void resolve(decision)}>{decisionCopy[decision]}</button>)}</div>
+    <div className="read-approval-actions">{c.decisions.filter(d => d in decisionCopy).map(decision => <button key={decision} type="button" disabled={!mutable} onKeyDown={ime.onSubmitButtonKeyDown} onClick={() => {ime.explicitSubmit(); void resolve(decision);}}>{decisionCopy[decision]}</button>)}</div>
   </article>;
 }
 
@@ -174,8 +190,25 @@ export function RunActionRejection({response}: {response: RunActionResponse}) {
   return <p role="status">요청이 거절됐습니다. {message}</p>;
 }
 
-export function OperatorPanel({clients, sessionId, version, closed, changed}: {clients: ReadClients; sessionId: string; version: number; closed: boolean; changed: () => void}) {
-  const state = useQuery({queryKey: ["operator-state", sessionId], queryFn: async ({signal}) => {const value=await clients.operator.getOperatorState({sessionId},{signal}); if (!Object.values(OperatorAction).includes(value.action) || value.action===OperatorAction.UNSPECIFIED || value.canInterrupt && !/^[a-f0-9]{64}$/.test(value.turnRef)) throw new Error("unknown operator action"); return value;}, enabled: !closed && Boolean(clients.operator), retry: 0, refetchInterval: closed ? false : 5000});
+export function useOperatorStateQuery(clients: ReadClients, sessionId: string, closed: boolean) {
+  return useQuery({
+    queryKey: ["operator-state", sessionId],
+    queryFn: async ({signal}) => {
+      const value = await clients.operator.getOperatorState({sessionId}, {signal});
+      if (!Object.values(OperatorAction).includes(value.action) || value.action === OperatorAction.UNSPECIFIED || value.canInterrupt && !/^[a-f0-9]{64}$/.test(value.turnRef)) {
+        throw new Error("unknown operator action");
+      }
+      return value;
+    },
+    enabled: !closed && Boolean(clients.operator),
+    retry: 0,
+    refetchInterval: closed ? false : 5000,
+  });
+}
+
+export function OperatorPanel({clients, sessionId, version, closed, changed, section = "all", navigate}: {clients: ReadClients; sessionId: string; version: number; closed: boolean; changed: () => void; section?: "all" | "cards" | "controls"; navigate?: (event: MouseEvent<HTMLAnchorElement>) => void}) {
+  const query = useQueryClient();
+  const state = useOperatorStateQuery(clients, sessionId, closed);
   const pending = useQuery({queryKey: ["operator-list", sessionId], queryFn: ({signal}) => clients.operator.listInteractions({sessionId}, {signal}), enabled: !closed && Boolean(clients.operator), retry: 0, refetchInterval: closed ? false : 5000});
   const [recentCards,setRecentCards] = useState<string[]>([]);
   useEffect(()=>{if(pending.data)setRecentCards(previous=>[...new Set([...pending.data.cards.map(c=>c.interactionId).slice(0,8),...previous])].slice(0,8));},[pending.data]);
@@ -189,9 +222,9 @@ export function OperatorPanel({clients, sessionId, version, closed, changed}: {c
   const [failed, setFailed] = useState(false);
   const request = useRef<{kind: string; id: string; turnRef: string} | undefined>(undefined);
   const view = state.data;
-  function openClose(withConsent: boolean) {
+  function openClose() {
     consentContext.current = {required: Boolean(view?.requiresInterruptConsent), turnRef: view?.turnRef ?? ""};
-    setConsent(withConsent);
+    setConsent(false);
     setSheet("close");
   }
   function cancelSheet() {setConsent(false); setSheet(undefined);}
@@ -247,12 +280,28 @@ export function OperatorPanel({clients, sessionId, version, closed, changed}: {c
     }
   }, [busy, state.isFetching, state.isError, state.dataUpdatedAt]);
   if (closed) return null;
-  if (!clients.operator) return <p className="read-banner">작업 제어 연결을 확인해 주세요.</p>;
+  if (!clients.operator) return section === "cards" ? null : <p className="read-banner">작업 제어 연결을 확인해 주세요.</p>;
   const external = runActionRequiresRepair(outcome?.response) || view?.action === OperatorAction.EXTERNAL_REPAIR || view?.action === OperatorAction.UNSUPPORTED_CONTINUATION;
   const unknown = outcome && (!outcome.response || outcome.response.status === RunActionStatus.UNKNOWN) || view?.outcomeUnknown || view?.releaseOutcomeUnknown;
   const ids = [...new Set([...recentCards,...(pending.data?.cards.map(c => c.interactionId) ?? []), ...(pending.data?.attempts.filter(a => a.status === AttemptStatus.UNKNOWN || a.status === AttemptStatus.PENDING).map(a => a.interactionId) ?? []), ...(pending.data?.attempts.filter(a => a.status === AttemptStatus.ACCEPTED || a.status === AttemptStatus.REJECTED).slice(0,8).map(a => a.interactionId) ?? [])])];
+
+  if (section === "cards") {
+    if (!ids.length) return null;
+    return <section id="read-pending-approvals" tabIndex={-1} className="read-approval-priority" aria-label="승인 대기 요청">
+      {ids.map(id => <OperatorCardView key={id} clients={clients} sessionId={sessionId} interactionId={id} attempt={pending.data?.attempts.find(a => a.interactionId === id && (a.status === AttemptStatus.UNKNOWN || a.status === AttemptStatus.PENDING))} allowed={!state.isError && !pending.isError && Boolean(view?.canResolve)} changed={refresh} />)}
+    </section>;
+  }
+
+  const cachedSessions = query.getQueryData<InfiniteData<ListSessionsResponse>>(["sessions"])?.pages.flatMap(page => page.sessions);
+  const ownerDisplay = view && !state.isError && view.writerState === "WRITER_AUTHORITY_STATE_ACTIVE" && !view.writerOwned
+    ? safeWriterOwnerDisplay(view.writerOwnerRef, sessionId, cachedSessions)
+    : undefined;
+
   return <section aria-label="작업 제어">
-    {view && !state.isError && view.writerState && <p role="status">{view.writerState === "WRITER_AUTHORITY_STATE_NONE" ? "현재 쓰기 담당이 없습니다." : view.writerState === "WRITER_AUTHORITY_STATE_ACTIVE" ? view.writerOwned ? "현재 이 세션이 쓰기 담당입니다." : "현재 다른 세션이 쓰기를 점유하고 있습니다." : "쓰기 점유 상태를 확인해 주세요."}</p>}
+    {view && !state.isError && view.writerState && <>
+      <p role="status">{view.writerState === "WRITER_AUTHORITY_STATE_NONE" ? "현재 쓰기 담당이 없습니다." : view.writerState === "WRITER_AUTHORITY_STATE_ACTIVE" ? view.writerOwned ? "현재 이 세션이 쓰기 담당입니다." : "현재 다른 세션이 쓰기를 점유하고 있습니다." : "쓰기 점유 상태를 확인해 주세요."}</p>
+      {ownerDisplay && <p className="read-muted-text">쓰기 점유 대상: {ownerDisplay.sessionId ? <a href={`/s/${encodeURIComponent(ownerDisplay.sessionId)}`} onClick={navigate}>{ownerDisplay.label}</a> : <code>{ownerDisplay.label}</code>}</p>}
+    </>}
     {view?.closing && <p className="read-banner" role="status">{view.attention ? ko.operatorStalled : ko.operatorClosing}</p>}
     {external && <p className="read-banner" role="status">{view?.controllerRefreshPending ? "Controller 검증이 아직 완료되지 않았습니다. 이 Mac에서 준비된 Controller를 다시 선택해 확인해 주세요. 검증 전에는 작업을 보낼 수 없습니다." : view?.action === OperatorAction.UNSUPPORTED_CONTINUATION ? ko.operatorContinuation : ko.operatorExternal}</p>}
     {unknown && <div className="read-banner" role="status"><p>{view?.originalScopeUnavailable ? ko.originalScopeUnavailable : view?.releaseOutcomeUnknown ? "쓰기 점유 해제 요청의 결과는 미확인입니다. 현재 상태에 따라 다른 작업은 계속할 수 있으며, 같은 해제 요청은 다시 보내지 않습니다." : ko.outcomeUnknown}</p>{view?.originalScopeUnavailable && view.outcomeUnknown && <p>별도로 진행한 요청의 현재 상태를 확인해 주세요.</p>}{(!view?.originalScopeUnavailable || view.outcomeUnknown) && <button type="button" disabled={busy} onClick={refresh}>{ko.checkOutcome}</button>}</div>}
@@ -264,14 +313,14 @@ export function OperatorPanel({clients, sessionId, version, closed, changed}: {c
     {failed && !unknown && <p className="read-error" role="alert">{ko.writeUnknown}</p>}
     <div className="read-approval-actions">
       <button type="button" disabled={busy || state.isError || !view?.canInterrupt || external || request.current?.kind === "stop" && request.current.turnRef === view.turnRef && (!outcome?.response || outcome.response.status === RunActionStatus.REQUESTED || outcome.response.status === RunActionStatus.UNKNOWN)} onClick={() => {setConsent(false); setSheet("stop");}}>{ko.operatorStop}</button>
-      <button type="button" role={view?.requiresInterruptConsent ? "switch" : undefined} aria-checked={view?.requiresInterruptConsent ? consent : undefined} aria-describedby={view?.requiresInterruptConsent ? consentHint : undefined} disabled={busy || state.isError || !view?.canClose || external} onClick={() => openClose(Boolean(view?.requiresInterruptConsent))}>{view?.requiresInterruptConsent ? ko.operatorStopAndClose : ko.operatorClose}</button>
+      <button type="button" role={view?.requiresInterruptConsent ? "switch" : undefined} aria-checked={view?.requiresInterruptConsent ? consent : undefined} aria-describedby={view?.requiresInterruptConsent ? consentHint : undefined} disabled={busy || state.isError || !view?.canClose || external} onClick={openClose}>{view?.requiresInterruptConsent ? ko.operatorStopAndClose : ko.operatorClose}</button>
       <button type="button" aria-describedby={view && !state.isError && !view.canReleaseWriter ? releaseHint : undefined} disabled={busy || Boolean(unknown) || state.isError || !view?.canReleaseWriter || view.releaseOutcomeUnknown || external} onClick={() => {setConsent(false); setSheet("release");}}>쓰기 점유 해제</button>
       {!external && view?.canRecover && <button type="button" disabled={busy || state.isError} onClick={() => void run("recover")}>런타임 복구</button>}
       {!external && view?.canReconcile && <button type="button" disabled={busy || state.isError} onClick={() => void run("reconcile")}>상태 조정</button>}
     </div>
     {view && !state.isError && !view.canReleaseWriter && <p id={releaseHint} className="read-hint">쓰기 점유 해제는 이 세션이 점유하고 진행 중인 작업이나 미해결 요청이 없을 때 가능합니다.</p>}
     {view?.requiresInterruptConsent && <p id={consentHint} className="read-hint">{ko.operatorCloseConsentHint}</p>}
-    {ids.map(id => <OperatorCardView key={id} clients={clients} sessionId={sessionId} interactionId={id} attempt={pending.data?.attempts.find(a => a.interactionId === id && (a.status === AttemptStatus.UNKNOWN || a.status === AttemptStatus.PENDING))} allowed={!state.isError && !pending.isError && Boolean(view?.canResolve)} changed={refresh} />)}
+    {section === "all" && ids.map(id => <OperatorCardView key={id} clients={clients} sessionId={sessionId} interactionId={id} attempt={pending.data?.attempts.find(a => a.interactionId === id && (a.status === AttemptStatus.UNKNOWN || a.status === AttemptStatus.PENDING))} allowed={!state.isError && !pending.isError && Boolean(view?.canResolve)} changed={refresh} />)}
     {sheet && <ConfirmSheet title={sheet === "release" ? "쓰기 점유를 해제할까요?" : sheet === "stop" ? "작업을 중단할까요?" : "전체 세션을 닫을까요?"} busy={busy} disabled={state.isError || !view || external || sheet === "close" && (!view.canClose || view.requiresInterruptConsent && !consent) || sheet === "stop" && !view.canInterrupt || sheet === "release" && (!view.canReleaseWriter || Boolean(unknown))} cancel={cancelSheet} confirm={() => void run(sheet)}>
       <p>{sheet === "release" ? "이 세션의 쓰기 점유만 해제합니다. 생성할 때 선택한 편집 가능 모드는 유지되며, 현재 권한은 다시 확인합니다." : sheet === "stop" ? "현재 턴의 중단을 요청합니다. 결과는 실제 상태를 확인한 뒤 표시합니다." : "하위 작업을 포함한 전체 세션의 종료를 요청합니다. 초안과 결과는 보존됩니다."}</p>
       {sheet === "close" && view?.requiresInterruptConsent && <label className="read-checkbox"><input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} /><span>진행 중이거나 상태가 확인되지 않은 작업을 중단하는 데 동의합니다.</span></label>}

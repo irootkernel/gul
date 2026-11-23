@@ -6,6 +6,7 @@ describe("local password setup", () => {
   test("has no remote setup form, username or second-account surface", () => {
     const denied = renderToStaticMarkup(<FirstRunSetup localSetupAllowed={false} onSetup={async () => {}} />);
     expect(denied).toContain("Open Gul on this Mac");
+    expect(denied).toContain('class="read-setup-auth"');
     expect(denied).not.toContain("<form");
     const allowed = renderToStaticMarkup(<FirstRunSetup localSetupAllowed onSetup={async () => {}} />);
     expect(allowed.match(/<input /g)).toHaveLength(1);

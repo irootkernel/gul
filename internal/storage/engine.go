@@ -2,7 +2,9 @@ package storage
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"math"
@@ -179,7 +181,18 @@ func (r EngineRepository) Commit(ctx context.Context, subject, id string, b engi
 			}
 			artifact = string(data)
 		}
-		if _, err = tx.ExecContext(ctx, `INSERT INTO conversation_items VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(subject_id,session_id,cursor) DO NOTHING`, subject, id, i.Cursor, i.TurnID, i.Kind, i.Text, artifact, timestamp(i.At)); err != nil {
+		content, inline := b.InlineOriginals[i.Cursor]
+		if inline {
+			sum := sha256.Sum256([]byte(content))
+			if i.Artifact == nil || i.Artifact.Kind != 0 || i.Artifact.ID != i.Cursor || len(content) <= provider.MaximumInline || len(content) > provider.MaximumOriginal || uint64(len(content)) != i.Artifact.Length || !utf8.ValidString(content) || hex.EncodeToString(sum[:]) != i.Artifact.SHA256 {
+				return engine.ErrInvalid
+			}
+		} else {
+			content = i.Text
+		}
+		if _, err = tx.ExecContext(ctx, `INSERT INTO conversation_items VALUES (?,?,?,?,?,?,?,?)
+ON CONFLICT(subject_id,session_id,cursor) DO UPDATE SET content=excluded.content
+WHERE ? AND conversation_items.content='' AND conversation_items.artifact_json=excluded.artifact_json`, subject, id, i.Cursor, i.TurnID, i.Kind, content, artifact, timestamp(i.At), inline); err != nil {
 			return err
 		}
 	}
@@ -238,8 +251,11 @@ func (r EngineRepository) Commit(ctx context.Context, subject, id string, b engi
 	}
 	// Creation mode can be installed only by RecordCreationMode with trusted
 	// immutable provenance. Snapshot refreshes update observed access only.
+	// A new invalidation keeps an observed history failure visible until repair.
 	if _, err = tx.ExecContext(ctx, `INSERT INTO session_foundation(subject_id,session_id,requested_access,effective_access,attention,history_status,timeline_head) VALUES (?,?,?,?,?,COALESCE(NULLIF(?,''),'pending'),?)
- ON CONFLICT(subject_id,session_id) DO UPDATE SET requested_access=excluded.requested_access,effective_access=excluded.effective_access,attention=excluded.attention,history_status=CASE WHEN ?='' THEN session_foundation.history_status ELSE excluded.history_status END,timeline_head=CASE WHEN ?='' THEN session_foundation.timeline_head ELSE excluded.timeline_head END`, subject, id, b.Snapshot.RequestedAccess, b.Snapshot.EffectiveAccess, b.Snapshot.Attention, b.HistoryStatus, b.TimelineHead, b.HistoryStatus, b.TimelineHead); err != nil {
+ ON CONFLICT(subject_id,session_id) DO UPDATE SET requested_access=excluded.requested_access,effective_access=excluded.effective_access,attention=excluded.attention,
+ history_status=CASE WHEN ?='' OR (excluded.history_status='pending' AND session_foundation.history_status='degraded') THEN session_foundation.history_status ELSE excluded.history_status END,
+ timeline_head=CASE WHEN ?='' THEN session_foundation.timeline_head ELSE excluded.timeline_head END`, subject, id, b.Snapshot.RequestedAccess, b.Snapshot.EffectiveAccess, b.Snapshot.Attention, b.HistoryStatus, b.TimelineHead, b.HistoryStatus, b.TimelineHead); err != nil {
 		return err
 	}
 	// Keep the most recent 30 turns' activity; conversation retention is separate.
@@ -253,24 +269,162 @@ func (r EngineRepository) Commit(ctx context.Context, subject, id string, b engi
 	return err
 }
 func (r EngineRepository) Conversation(ctx context.Context, subject, id, before, after string, limit int) (engine.Page, error) {
-	if limit < 1 || limit > 100 || before != "" && !typedobservation.Cursor(before).Valid() || after != "" && !typedobservation.Cursor(after).Valid() || before != "" && after != "" {
+	return r.ConversationQuery(ctx, subject, id, engine.ConversationQuery{Before: before, After: after, Limit: limit})
+}
+
+func (r EngineRepository) ConversationQuery(ctx context.Context, subject, id string, query engine.ConversationQuery) (engine.Page, error) {
+	anchors := 0
+	if query.Before != "" {
+		anchors++
+	}
+	if query.After != "" {
+		anchors++
+	}
+	if query.Around != "" {
+		anchors++
+	}
+	if query.Limit < 1 || query.Limit > 100 || anchors > 1 ||
+		(query.Before != "" && !typedobservation.Cursor(query.Before).Valid()) ||
+		(query.After != "" && !typedobservation.Cursor(query.After).Valid()) ||
+		(query.Around != "" && !typedobservation.Cursor(query.Around).Valid()) ||
+		(query.Kind != "" && query.Kind != "user" && query.Kind != "assistant") {
 		return engine.Page{}, engine.ErrInvalid
 	}
 	if _, err := r.Binding(ctx, subject, id); err != nil {
 		return engine.Page{}, engine.ErrNotFound
 	}
-	q := `SELECT cursor,turn_id,kind,content,artifact_json,occurred_at FROM conversation_items WHERE subject_id=? AND session_id=?`
-	args := []any{subject, id}
-	if before != "" {
+	const prefixCTE = `first_cursor AS (
+SELECT cursor FROM page ORDER BY length(cursor),cursor LIMIT 1
+), prefix AS (
+SELECT
+  (f.history_status='ready' OR (f.timeline_head<>'' AND f.timeline_head=e.timeline_cursor)) AS all_verified,
+  CASE WHEN f.timeline_head<>'' AND e.timeline_cursor<>'' AND e.timeline_cursor<>'0' AND e.timeline_cursor NOT GLOB '*[^0-9]*'
+       THEN e.timeline_cursor ELSE '' END AS verified_cursor,
+  (SELECT count(*) FROM conversation_items c CROSS JOIN first_cursor p
+   WHERE c.subject_id=f.subject_id AND c.session_id=f.session_id AND c.kind='user'
+   AND (length(c.cursor)<length(p.cursor) OR (length(c.cursor)=length(p.cursor) AND c.cursor<p.cursor))) AS prompts
+FROM session_foundation f JOIN engine_snapshots e USING(subject_id,session_id)
+WHERE f.subject_id=? AND f.session_id=?
+)`
+	const ordinalExpr = `CASE WHEN kind='user' AND (
+  (SELECT all_verified FROM prefix)=1 OR (
+    (SELECT verified_cursor FROM prefix)<>'' AND (
+      length(cursor)<length((SELECT verified_cursor FROM prefix)) OR
+      (length(cursor)=length((SELECT verified_cursor FROM prefix)) AND cursor<=(SELECT verified_cursor FROM prefix))
+    )
+  )
+) THEN COALESCE((SELECT prompts FROM prefix) +
+  SUM(kind='user') OVER (ORDER BY length(cursor),cursor ROWS UNBOUNDED PRECEDING),0) ELSE 0 END`
+
+	if query.Around != "" {
+		limit := query.Limit
+		wantNewer := (limit - 1) / 2
+		var q strings.Builder
+		var args []any
+		q.WriteString(`WITH older_all AS MATERIALIZED (
+SELECT cursor,turn_id,kind,
+CASE WHEN artifact_json IS NOT NULL AND length(CAST(content AS BLOB)) > ? THEN substr(content,1,180) || '…' ELSE content END AS preview,
+artifact_json,occurred_at FROM conversation_items WHERE subject_id=? AND session_id=?`)
+		args = append(args, provider.MaximumInline, subject, id)
+		if query.Kind != "" {
+			q.WriteString(` AND kind=?`)
+			args = append(args, query.Kind)
+		}
+		q.WriteString(` AND (length(cursor)<length(?) OR (length(cursor)=length(?) AND cursor<=?))
+ORDER BY length(cursor) DESC,cursor DESC LIMIT ?
+), newer_all AS MATERIALIZED (
+SELECT cursor,turn_id,kind,
+CASE WHEN artifact_json IS NOT NULL AND length(CAST(content AS BLOB)) > ? THEN substr(content,1,180) || '…' ELSE content END AS preview,
+artifact_json,occurred_at FROM conversation_items WHERE subject_id=? AND session_id=?`)
+		args = append(args, query.Around, query.Around, query.Around, limit+1, provider.MaximumInline, subject, id)
+		if query.Kind != "" {
+			q.WriteString(` AND kind=?`)
+			args = append(args, query.Kind)
+		}
+		q.WriteString(` AND (length(cursor)>length(?) OR (length(cursor)=length(?) AND cursor>?))
+ORDER BY length(cursor) ASC,cursor ASC LIMIT ?
+), counts AS (
+SELECT (SELECT count(*) FROM newer_all) AS nc, (SELECT count(*) FROM older_all) AS oc
+), budget AS (
+SELECT
+  MIN(nc, MAX(?, ? - MIN(oc, ?))) AS take_newer,
+  MIN(oc, ? - MIN(nc, MAX(?, ? - MIN(oc, ?)))) AS take_older
+FROM counts
+), page AS MATERIALIZED (
+SELECT * FROM (SELECT * FROM newer_all ORDER BY length(cursor) ASC,cursor ASC LIMIT (SELECT take_newer FROM budget))
+UNION ALL
+SELECT * FROM (SELECT * FROM older_all ORDER BY length(cursor) DESC,cursor DESC LIMIT (SELECT take_older FROM budget))
+), ` + prefixCTE + `
+SELECT cursor,turn_id,kind,preview,artifact_json,occurred_at,` + ordinalExpr + `,
+(SELECT oc > take_older FROM counts CROSS JOIN budget)
+FROM page ORDER BY length(cursor) DESC,cursor DESC`)
+		args = append(args, query.Around, query.Around, query.Around, limit,
+			wantNewer, limit, limit, limit, wantNewer, limit, limit,
+			subject, id)
+		rows, err := r.store.reader.QueryContext(ctx, q.String(), args...)
+		if err != nil {
+			return engine.Page{}, err
+		}
+		defer rows.Close()
+		p := engine.Page{Items: []provider.Item{}}
+		hasMoreOlder := false
+		for rows.Next() {
+			var i provider.Item
+			var text, artifact sql.NullString
+			var at string
+			var more int
+			if err = rows.Scan(&i.Cursor, &i.TurnID, &i.Kind, &text, &artifact, &at, &i.PromptOrdinal, &more); err != nil {
+				return p, err
+			}
+			hasMoreOlder = more != 0
+			i.Text = text.String
+			if artifact.Valid {
+				if err = json.Unmarshal([]byte(artifact.String), &i.Artifact); err != nil {
+					return p, err
+				}
+			}
+			i.At, err = time.Parse(time.RFC3339Nano, at)
+			if err != nil {
+				return p, err
+			}
+			p.Items = append(p.Items, i)
+		}
+		if err = rows.Err(); err != nil {
+			return p, err
+		}
+		if hasMoreOlder && len(p.Items) > 0 {
+			p.Before = p.Items[len(p.Items)-1].Cursor
+		}
+		if len(p.Items) > 0 {
+			p.After = p.Items[0].Cursor
+		}
+		return p, nil
+	}
+
+	q := `WITH page AS MATERIALIZED (
+SELECT cursor,turn_id,kind,
+CASE WHEN artifact_json IS NOT NULL AND length(CAST(content AS BLOB)) > ? THEN substr(content,1,180) || '…' ELSE content END AS preview,
+artifact_json,occurred_at FROM conversation_items WHERE subject_id=? AND session_id=?`
+	args := []any{provider.MaximumInline, subject, id}
+	if query.Kind != "" {
+		q += ` AND kind=?`
+		args = append(args, query.Kind)
+	}
+	if query.Before != "" {
 		q += ` AND (length(cursor)<length(?) OR (length(cursor)=length(?) AND cursor<?))`
-		args = append(args, before, before, before)
+		args = append(args, query.Before, query.Before, query.Before)
 	}
-	if after != "" {
+	if query.After != "" {
 		q += ` AND (length(cursor)>length(?) OR (length(cursor)=length(?) AND cursor>?))`
-		args = append(args, after, after, after)
+		args = append(args, query.After, query.After, query.After)
 	}
-	q += ` ORDER BY length(cursor) DESC,cursor DESC LIMIT ?`
-	args = append(args, limit+1)
+	// Count the prefix once, then number only the bounded page. A latest-page
+	// seed can arrive before the prefix backfill and must not be numbered yet.
+	q += ` ORDER BY length(cursor) DESC,cursor DESC LIMIT ?
+), ` + prefixCTE + `
+SELECT cursor,turn_id,kind,preview,artifact_json,occurred_at,` + ordinalExpr + `
+FROM page ORDER BY length(cursor) DESC,cursor DESC`
+	args = append(args, query.Limit+1, subject, id)
 	rows, err := r.store.reader.QueryContext(ctx, q, args...)
 	if err != nil {
 		return engine.Page{}, err
@@ -281,7 +435,7 @@ func (r EngineRepository) Conversation(ctx context.Context, subject, id, before,
 		var i provider.Item
 		var text, artifact sql.NullString
 		var at string
-		if err = rows.Scan(&i.Cursor, &i.TurnID, &i.Kind, &text, &artifact, &at); err != nil {
+		if err = rows.Scan(&i.Cursor, &i.TurnID, &i.Kind, &text, &artifact, &at, &i.PromptOrdinal); err != nil {
 			return p, err
 		}
 		i.Text = text.String
@@ -299,14 +453,27 @@ func (r EngineRepository) Conversation(ctx context.Context, subject, id, before,
 	if err = rows.Err(); err != nil {
 		return p, err
 	}
-	if len(p.Items) > limit {
-		p.Items = p.Items[:limit]
-		p.Before = p.Items[limit-1].Cursor
+	if len(p.Items) > query.Limit {
+		p.Items = p.Items[:query.Limit]
+		p.Before = p.Items[query.Limit-1].Cursor
 	}
 	if len(p.Items) > 0 {
 		p.After = p.Items[0].Cursor
 	}
 	return p, nil
+}
+
+// InlineConversationOriginal reads only retained provider-inline conversation content.
+// The caller compares the bytes with the previously authorized item's digest.
+func (r EngineRepository) InlineConversationOriginal(ctx context.Context, subject, id, cursor string) ([]byte, error) {
+	var data []byte
+	err := r.store.reader.QueryRowContext(ctx, `SELECT content FROM conversation_items
+WHERE subject_id=? AND session_id=? AND cursor=? AND artifact_json IS NOT NULL
+AND length(CAST(content AS BLOB)) BETWEEN ? AND ?`, subject, id, cursor, provider.MaximumInline+1, provider.MaximumOriginal).Scan(&data)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	return data, err
 }
 func (r EngineRepository) Prune(ctx context.Context, now time.Time, retention time.Duration) error {
 	if retention <= 0 {
@@ -334,6 +501,156 @@ ON CONFLICT(subject_id, workspace_id) DO UPDATE SET used_at=MAX(used_at, exclude
 		return err
 	}
 	return tx.Commit()
+}
+
+func parseDraftUpdatedAt(draftUpdatedAt, sidecarUpdatedAt string) (time.Time, bool) {
+	raw := sidecarUpdatedAt
+	if raw == "" {
+		raw = draftUpdatedAt
+		if idx := strings.IndexByte(raw, '|'); idx >= 0 {
+			raw = raw[idx+1:]
+		}
+	}
+	if raw == "" {
+		return time.Time{}, false
+	}
+	parsed, err := time.Parse(time.RFC3339Nano, raw)
+	if err != nil {
+		return time.Time{}, false
+	}
+	return parsed.UTC(), true
+}
+
+// PruneMaintenance expires idle editable drafts untouched for at least
+// draftRetention without decrementing high_water_revision or removing
+// attachments referenced by unresolved attempts, and purges expired legacy
+// provider_replay_material rows when that table exists.
+func (r EngineRepository) PruneMaintenance(ctx context.Context, now time.Time, draftRetention time.Duration) ([]string, error) {
+	if draftRetention <= 0 {
+		return nil, errors.New("invalid draft retention")
+	}
+	tx, err := r.store.writer.Conn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Close()
+	if _, err = tx.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
+		return nil, err
+	}
+	defer tx.ExecContext(context.Background(), "ROLLBACK")
+
+	cutoff := now.UTC().Add(-draftRetention)
+	type draftCandidate struct {
+		subject, sessionID string
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT d.subject_id,d.session_id,d.updated_at,COALESCE(dr.updated_at,'')
+FROM drafts d
+LEFT JOIN draft_revisions dr USING(subject_id,session_id)
+WHERE (d.content <> '' OR EXISTS (
+	SELECT 1 FROM draft_attachment_refs r
+	WHERE r.subject_id=d.subject_id AND r.session_id=d.session_id
+))
+  AND NOT EXISTS (
+	SELECT 1 FROM session_submit_locks l
+	WHERE l.subject_id=d.subject_id AND l.session_id=d.session_id
+  )
+  AND NOT EXISTS (
+	SELECT 1 FROM creation_attempt_details cd
+	JOIN creation_attempts ca USING(subject_id,client_attempt_id)
+	WHERE cd.subject_id=d.subject_id AND cd.session_id=d.session_id
+	  AND (ca.state IN ('pending','unknown') OR cd.substate IN ('retry_same_key','not_accepted_retryable','recovery_needed'))
+  )`)
+	if err != nil {
+		return nil, err
+	}
+	var expired []draftCandidate
+	for rows.Next() {
+		var subject, sessionID, draftUpdated, sidecarUpdated string
+		if err = rows.Scan(&subject, &sessionID, &draftUpdated, &sidecarUpdated); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if updatedAt, ok := parseDraftUpdatedAt(draftUpdated, sidecarUpdated); ok && !updatedAt.After(cutoff) {
+			expired = append(expired, draftCandidate{subject: subject, sessionID: sessionID})
+		}
+	}
+	if err = rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
+	rows.Close()
+
+	nowStr := timestamp(now.UTC())
+	var tombstoned []string
+	for _, item := range expired {
+		_, currentRev, highWater, err := readDraftStateTx(ctx, tx, item.subject, item.sessionID)
+		if err != nil {
+			return nil, err
+		}
+		nextRev := max(currentRev, highWater)
+		if nextRev < uint64(math.MaxInt64) {
+			nextRev++
+		}
+		stamped := strconv.FormatUint(nextRev, 10) + "|" + nowStr
+		if _, err = tx.ExecContext(ctx, `UPDATE drafts SET content='',updated_at=? WHERE subject_id=? AND session_id=?`, stamped, item.subject, item.sessionID); err != nil {
+			return nil, err
+		}
+		if _, err = tx.ExecContext(ctx, `INSERT INTO draft_revisions(subject_id,session_id,current_revision,high_water_revision,updated_at) VALUES (?,?,?,?,?)
+ON CONFLICT(subject_id,session_id) DO UPDATE SET current_revision=excluded.current_revision,high_water_revision=MAX(draft_revisions.high_water_revision,excluded.high_water_revision),updated_at=excluded.updated_at`,
+			item.subject, item.sessionID, nextRev, nextRev, nowStr); err != nil {
+			return nil, err
+		}
+		if _, err = tx.ExecContext(ctx, `DELETE FROM draft_attachment_refs WHERE subject_id=? AND session_id=?`, item.subject, item.sessionID); err != nil {
+			return nil, err
+		}
+		swept, err := sweepUnreferencedAttachmentsTx(ctx, tx, item.subject, item.sessionID)
+		if err != nil {
+			return nil, err
+		}
+		tombstoned = append(tombstoned, swept...)
+	}
+
+	var hasLegacyReplay int
+	if err = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='provider_replay_material'`).Scan(&hasLegacyReplay); err != nil {
+		return nil, err
+	}
+	if hasLegacyReplay == 1 {
+		colRows, err := tx.QueryContext(ctx, `PRAGMA table_info(provider_replay_material)`)
+		if err != nil {
+			return nil, err
+		}
+		expiryCol := ""
+		for colRows.Next() {
+			var cid int
+			var name, ctype string
+			var notnull, pk int
+			var dflt sql.NullString
+			if err = colRows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err != nil {
+				colRows.Close()
+				return nil, err
+			}
+			if name == "expires_at" {
+				expiryCol = "expires_at"
+			} else if name == "deadline_at" && expiryCol == "" {
+				expiryCol = "deadline_at"
+			}
+		}
+		if err = colRows.Err(); err != nil {
+			colRows.Close()
+			return nil, err
+		}
+		colRows.Close()
+		if expiryCol != "" {
+			if _, err = tx.ExecContext(ctx, `DELETE FROM provider_replay_material WHERE `+expiryCol+` IS NOT NULL AND `+expiryCol+`<=?`, nowStr); err != nil {
+				return nil, err
+			}
+		}
+	}
+
+	if _, err = tx.ExecContext(ctx, "COMMIT"); err != nil {
+		return nil, err
+	}
+	return tombstoned, nil
 }
 
 var _ engine.Repository = EngineRepository{}

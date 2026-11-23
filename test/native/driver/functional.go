@@ -40,10 +40,10 @@ func selectFunctionalCase(schema string, cases []string) (string, error) {
 }
 
 func functionalDevelopmentCandidate(selected, candidate, commit string, images map[string]image) (string, error) {
-	patchedCandidate := candidate == gateway.FinalCodex169Candidate || candidate == gateway.StartupQuiescenceCandidate
+	patchedCandidate := candidate == gateway.FinalCodex169Candidate || candidate == gateway.StartupQuiescenceCandidate || candidate == gateway.H3ReleaseCandidate
 	observation := selected == releaseHistoryCase || selected == observationCase || selected == historyFaultCase
-	if observation && candidate != gateway.StartupQuiescenceCandidate {
-		return "", errors.New("functional history and observation require the exact startup-quiescence tuple")
+	if observation && candidate != gateway.StartupQuiescenceCandidate && candidate != gateway.H3ReleaseCandidate {
+		return "", errors.New("functional history and observation require the exact startup-quiescence or H3 release tuple")
 	}
 	if selected == releaseLifecycleCase && candidate != gateway.Codex169Candidate && !patchedCandidate {
 		return "", errors.New("release lifecycle requires the explicit Codex169 tuple")
@@ -69,6 +69,9 @@ func functionalDevelopmentCandidate(selected, candidate, commit string, images m
 			pins["h3"] = gateway.FinalCodex169SHA256
 		case gateway.StartupQuiescenceCandidate:
 			pins["h3"] = gateway.StartupQuiescenceSHA256
+		case gateway.H3ReleaseCandidate:
+			expectedCommit = gateway.H3ReleaseCommit
+			pins["h3"] = gateway.H3ReleaseSHA256
 		}
 	} else if candidate != "" {
 		specialist := selected == "specialist-results" || selected == "specialist-disabled" || selected == "specialist-queue" || selected == collaborationCase

@@ -30,8 +30,17 @@ test("SVG stays source and identifiable text receives inert highlighting", () =>
  const go = renderToStaticMarkup(<FilePreview preview={create(ReadPreviewResponseSchema, {
   kind: FilePreviewKind.TEXT, text: "package main\nfunc main() {}", language: "go", truncated: true,
  })} />);
- expect(go).toContain('class="file-token-keyword"');
+ expect(go).toContain('class="hljs-keyword"');
  expect(go).toContain('Preview truncated');
+ const py = renderToStaticMarkup(<FilePreview preview={create(ReadPreviewResponseSchema, {
+  kind: FilePreviewKind.TEXT, text: "def greet(name):\n    return f'hi {name}'\n", language: "python",
+ })} />);
+ expect(py).toContain('class="hljs-keyword"');
+ const diff = renderToStaticMarkup(<FilePreview preview={create(ReadPreviewResponseSchema, {
+  kind: FilePreviewKind.TEXT, text: "--- a/x\n+++ b/x\n-old\n+new\n", language: "diff",
+ })} />);
+ expect(diff).toContain('class="hljs-addition"');
+ expect(diff).toContain('class="hljs-deletion"');
 });
 
 test("repeated Markdown references cannot multiply a validated raster asset without bound", () => {

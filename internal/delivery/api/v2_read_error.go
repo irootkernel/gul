@@ -14,7 +14,7 @@ import (
 func stagedReadError(failure *provider.ReadFailure) error {
 	disposition := failure.Disposition()
 	var rpc *connect.Error
-	validStage := failure.Stage >= provider.ReadSession && failure.Stage <= provider.ReadInteractions
+	validStage := failure.Stage >= provider.ReadSession && failure.Stage <= provider.ReadTimeline
 	if validStage && errors.Is(failure, engine.ErrProviderBlocked) {
 		disposition = provider.ReadDisposition{Status: connect.CodeFailedPrecondition, Code: "PROVIDER_BLOCKED", Action: "OPERATOR_REPAIR"}
 	} else if validStage && !errors.As(failure.Unwrap(), &rpc) &&

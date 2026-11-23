@@ -185,25 +185,31 @@ func TestReadFailureJoinedTerminalCausesStayClosed(t *testing.T) {
 }
 
 func TestReadFailureTransportRequiresExactReadEnvelope(t *testing.T) {
-	for _, stage := range []ReadStage{ReadCapabilities, ReadRun, ReadVerifyController, ReadAggregate, ReadWriter, ReadInteractions} {
+	for _, stage := range []ReadStage{ReadCapabilities, ReadRun, ReadVerifyController, ReadAggregate, ReadWriter, ReadInteractions, ReadTimeline} {
 		for _, code := range []string{"TRANSPORT_FAILURE", "SERVER_SHUTDOWN"} {
-			for _, wait := range []bool{false, true} {
+			for _, mode := range []struct {
+				name     string
+				action   pb.RequiredClientAction
+				recovery pb.RecoveryClassification
+				want     string
+			}{
+				{"refresh", pb.RequiredClientAction_REQUIRED_CLIENT_ACTION_REFRESH_SNAPSHOT, pb.RecoveryClassification_RECOVERY_CLASSIFICATION_SNAPSHOT_REQUIRED, "REFRESH_SNAPSHOT"},
+				{"wait", pb.RequiredClientAction_REQUIRED_CLIENT_ACTION_WAIT, pb.RecoveryClassification_RECOVERY_CLASSIFICATION_NONE, "WAIT"},
+				{"fix_request", pb.RequiredClientAction_REQUIRED_CLIENT_ACTION_FIX_REQUEST, pb.RecoveryClassification_RECOVERY_CLASSIFICATION_NONE, "REFRESH_SNAPSHOT"},
+				{"none", pb.RequiredClientAction_REQUIRED_CLIENT_ACTION_NONE, pb.RecoveryClassification_RECOVERY_CLASSIFICATION_NONE, "REFRESH_SNAPSHOT"},
+			} {
 				d := readConflictDetail()
 				d.OperationKind = stage.operation()
 				d.DolgoraeErrorCode = code
+				d.Action = mode.action
+				d.RecoveryClassification = mode.recovery
 				if stage == ReadCapabilities || stage == ReadWriter {
 					d.RunId = nil
 					d.Subjects = nil
 				}
-				want := "REFRESH_SNAPSHOT"
-				if wait {
-					d.Action = pb.RequiredClientAction_REQUIRED_CLIENT_ACTION_WAIT
-					d.RecoveryClassification = pb.RecoveryClassification_RECOVERY_CLASSIFICATION_NONE
-					want = "WAIT"
-				}
 				f := ReadFailed(stage, "root", readRPCError(t, connect.CodeUnavailable, d)).(*ReadFailure)
-				if got := f.Disposition(); got.Code != "TRANSPORT_UNAVAILABLE" || got.Action != want {
-					t.Fatal(stage, got)
+				if got := f.Disposition(); got.Code != "TRANSPORT_UNAVAILABLE" || got.Action != mode.want {
+					t.Fatal(stage, mode.name, got)
 				}
 				d.RunId = proto.String("PRIVATE")
 				if got := ReadFailed(stage, "root", readRPCError(t, connect.CodeUnavailable, d)).(*ReadFailure).Disposition(); got.Action != "OPERATOR_REPAIR" {
@@ -215,5 +221,14 @@ func TestReadFailureTransportRequiresExactReadEnvelope(t *testing.T) {
 	// Binding reads have no checked provider read kind in this wrapper.
 	if got := ReadFailed(ReadBinding, "root", readRPCError(t, connect.CodeUnavailable, readConflictDetail())).(*ReadFailure).Disposition(); got.Action != "OPERATOR_REPAIR" {
 		t.Fatal(got)
+	}
+	// Snapshot races between sequential RPCs map to retryable RUN_STATE_CONFLICT.
+	race := ReadFailed(ReadInteractions, "root", ErrSnapshotRace).(*ReadFailure).Disposition()
+	if race.Status != connect.CodeFailedPrecondition || race.Code != "RUN_STATE_CONFLICT" || race.Action != "REFRESH_SNAPSHOT" {
+		t.Fatal("snapshot race lost retryable disposition", race)
+	}
+	joined := ReadFailed(ReadInteractions, "root", errors.Join(ErrInvalid, ErrSnapshotRace)).(*ReadFailure).Disposition()
+	if joined.Code != "PROTOCOL_INCOMPATIBLE" || joined.Action != "OPERATOR_REPAIR" {
+		t.Fatal("ErrInvalid lost precedence over ErrSnapshotRace", joined)
 	}
 }

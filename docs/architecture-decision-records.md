@@ -37,7 +37,9 @@ The Start reconciliation candidate adds an optional public-v2 RPC for the
 original creation key. Gul gates the action on capability negotiation and
 ingests a verified key closure as a terminal, non-replayable outcome. The
 current generated contract lock SHA-256 is
-`8ce492948a40bfd67f1ebcaf3a34b9e8ad768fff823d8650084c53cbdb4c5ae6`.
+`acd95a6f7aa236bd6425ed68afad5f6942dfbac51e7f5b60680e7cabcc047360` (updating
+historical `8ce492948a40bfd67f1ebcaf3a34b9e8ad768fff823d8650084c53cbdb4c5ae6`
+with the final immutable EPIC-021 H3 client pin).
 The released provider admission and historical H1 pins keep their own identities.
 
 ## 1. Status model

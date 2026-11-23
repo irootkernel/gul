@@ -305,9 +305,19 @@ func (h *Host) Start(ctx context.Context) (err error) {
 	if e != nil {
 		return e
 	}
+	tailnetHost := h.config.TailnetHost
+	if tailnetHost == "" {
+		tailnetHost = h.config.SettingsEffective.TailnetHost
+	}
+	if sub := strings.TrimSuffix(settingsconfig.TailnetURL(tailnetHost), "/"); sub != "" {
+		h.pushService.SetSubject(sub)
+	}
 	pushHandler := &api.PushHandler{Core: h.Core, Service: h.pushService}
 	if h.production != nil {
 		h.production.pushHandler = pushHandler
+		if h.production.reads != nil {
+			h.production.reads.SetOnPushSignal(h.pushService.Notify)
+		}
 	}
 	if e = h.Core.Start(ctx); e != nil {
 		return e
@@ -326,6 +336,9 @@ func (h *Host) Start(ctx context.Context) (err error) {
 	features.Diagnostics = diagnostics
 	if features.Reads != nil {
 		readEngine = features.Reads.Engine
+	}
+	if readEngine != nil {
+		readEngine.SetOnPushSignal(h.pushService.Notify)
 	}
 	var routes http.Handler
 	if h.production != nil {

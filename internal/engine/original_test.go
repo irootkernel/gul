@@ -24,6 +24,10 @@ type inlineOriginalHistory struct {
 	reads int
 }
 
+func (p *inlineOriginalHistory) Snapshot(ctx context.Context, b provider.Bound) (provider.Snapshot, error) {
+	return (&closedPagedProvider{}).Snapshot(ctx, b)
+}
+
 func (p *inlineOriginalHistory) Timeline(context.Context, provider.Bound, string) (provider.Timeline, error) {
 	if p.fault != nil {
 		return provider.Timeline{}, p.fault
@@ -65,6 +69,29 @@ func TestFirstInlineOriginalReadDuringHistoryDegradation(t *testing.T) {
 	}
 	if _, err := e.Original(t.Context(), "foreign", "one", "1"); !errors.Is(err, ErrNotFound) {
 		t.Fatal("retained original bypassed subject boundary", err)
+	}
+}
+
+func TestClosedConversationPreviewsLargeInlineOriginal(t *testing.T) {
+	body := strings.Repeat("한", provider.MaximumInline)
+	sum := sha256.Sum256([]byte(body))
+	artifact := provider.Artifact{ID: "1", Length: uint64(len(body)), SHA256: hex.EncodeToString(sum[:])}
+	r := repo("closed")
+	state := r.states["closed"]
+	state.Snapshot.Closed = true
+	r.states["closed"] = state
+	p := &inlineOriginalHistory{page: provider.Timeline{
+		Head: "1", Items: []provider.Item{{Cursor: "1", Kind: "user", Artifact: &artifact}},
+		InlineOriginals: map[string]string{"1": body},
+	}}
+	e := New(r, p, testAuthority{}, nil)
+	page, err := e.Conversation(t.Context(), "owner", "closed", "", "", 1)
+	if err != nil || len(page.Items) != 1 || page.Items[0].Text != strings.Repeat("한", 180)+"…" {
+		t.Fatalf("closed preview: items=%d, err=%v", len(page.Items), err)
+	}
+	data, err := e.Original(t.Context(), "owner", "closed", "1")
+	if err != nil || string(data) != body || p.reads != 0 {
+		t.Fatalf("closed original: bytes=%d, provider reads=%d, err=%v", len(data), p.reads, err)
 	}
 }
 

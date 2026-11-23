@@ -19,6 +19,7 @@ type command struct {
 	Run        string
 	Kind       string
 	Text       string
+	Workspace  string
 	Secret     bool
 	Enabled    bool
 	Turns      int
@@ -81,10 +82,19 @@ func main() {
 				err = f.Provider.Complete(q.Run, q.Text)
 			case "history":
 				err = f.Provider.AppendHistory(q.Run, q.Turns, q.Text)
+			case "prompt-artifact":
+				cursor, appendErr := f.Provider.AppendPromptArtifact(q.Run, q.Text)
+				if appendErr == nil {
+					out.Encode(map[string]any{"ok": true, "cursor": cursor})
+					continue
+				}
+				err = appendErr
 			case "workspace-change":
 				err = f.Provider.WorkspaceChanged(q.Run)
 			case "workspace-recency-unavailable":
 				f.SetWorkspaceRecencyUnavailable(q.Enabled)
+			case "workspace-hidden":
+				err = f.SetWorkspaceHidden(ctx, q.Workspace, q.Enabled)
 			case "fault":
 				err = f.Provider.SetFault(q.Run, q.Kind, q.Enabled)
 			case "lose":

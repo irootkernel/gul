@@ -219,7 +219,7 @@ func Decode(message *publicv1.RunEventEnvelope, b Bound) (Event, error) {
 			}
 			private := false
 			for _, part := range strings.Split(value, "/") {
-				if part == ".dolgorae" || part == ".git" {
+				if strings.EqualFold(part, ".dolgorae") || strings.EqualFold(part, ".git") {
 					private = true
 				}
 			}

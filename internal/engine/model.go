@@ -35,6 +35,7 @@ type Batch struct {
 	Snapshot                            provider.Snapshot
 	TimelineCursor, EventCursor, Health string
 	Items                               []provider.Item
+	InlineOriginals                     map[string]string
 	Activities                          []provider.Activity
 	PushSignals                         []push.Signal
 	// Numeric timeline-item sequence is separate from the opaque page token and Watch cursor.
@@ -45,8 +46,13 @@ type Batch struct {
 	PreserveEventCursor bool
 }
 type Page struct {
-	Items         []provider.Item
-	Before, After string
+	Items                    []provider.Item
+	Before, After            string
+	RetainedWhileUnavailable bool
+}
+type ConversationQuery struct {
+	Before, After, Around, Kind string
+	Limit                       int
 }
 type Repository interface {
 	Bindings(context.Context) ([]session.Binding, error)

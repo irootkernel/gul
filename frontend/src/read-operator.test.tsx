@@ -5,7 +5,7 @@ import {create, toBinary} from "@bufbuild/protobuf";
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query";
 import {renderToStaticMarkup} from "react-dom/server";
 import {AttemptStatus, InteractionAttemptSchema, InteractionDecision, InteractionKind, InteractionState, OperatorCardSchema, OperatorAction, RunActionStatus, RunActionResponseSchema} from "../../api/generated/ts/gul/v2/gul_pb";
-import {OperatorCardView, validateOperatorCard, isInteractionInputRejected, RunActionRejection, runActionRequiresRepair} from "./read-operator";
+import {OperatorCardView, validateOperatorCard, isInteractionInputRejected, RunActionRejection, runActionRequiresRepair, safeWriterOwnerDisplay} from "./read-operator";
 import type {ReadClients} from "./read-clients";
 
 test("lifecycle rejection distinguishes repair from a stale snapshot", () => {
@@ -90,4 +90,11 @@ for (const status of [AttemptStatus.ACCEPTED, AttemptStatus.REJECTED]) test("cac
   expect(/<button[^>]*disabled/.test(html)).toBe(status === AttemptStatus.ACCEPTED);
   expect(/<fieldset[^>]*disabled/.test(html)).toBe(status === AttemptStatus.ACCEPTED);
   query.clear();
+});
+
+test("M6: writerOwnerRef links local sessions, truncates opaque refs, and rejects private paths", () => {
+  expect(safeWriterOwnerDisplay("session-other", "session-self", [{sessionId: "session-other", name: "다른 세션"}])).toEqual({sessionId: "session-other", label: "다른 세션"});
+  expect(safeWriterOwnerDisplay("session:sess-2", "sess-1")).toEqual({sessionId: "sess-2", label: "sess-2"});
+  expect(safeWriterOwnerDisplay("b".repeat(64), "sess-1")).toEqual({label: "bbbbbbbbbbbb…"});
+  expect(safeWriterOwnerDisplay("/private/path/run", "sess-1")).toBeUndefined();
 });

@@ -6,13 +6,16 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"math"
 	"os"
 	"os/exec"
 	"path"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"golang.org/x/sys/unix"
 )
@@ -62,6 +65,212 @@ type Comparison struct {
 	HeadMissing    bool
 	WorkingMissing bool
 	PreviousPath   string
+}
+
+type ChangedFile struct {
+	RelativePath    string
+	PreviousPath    string
+	Kind            ChangeKind
+	Staged          bool
+	Unstaged        bool
+	Additions       uint32
+	Deletions       uint32
+	Binary          bool
+	CountsAvailable bool
+}
+
+type ChangedFiles struct {
+	State   GitState
+	Entries []ChangedFile
+}
+
+func (s *Service) ListChangedFiles(ctx context.Context, subject, workspaceID string) (ChangedFiles, error) {
+	if err := s.gitAllowedPath(ctx, subject, workspaceID, "."); err != nil {
+		return ChangedFiles{}, err
+	}
+	git, state, err := s.gitContext(ctx, subject, workspaceID, ".")
+	if err != nil {
+		return ChangedFiles{}, err
+	}
+	if state != GitAvailable && state != GitUnbornHead {
+		return ChangedFiles{State: state}, nil
+	}
+	entries, entryState := s.gitEntries(ctx, subject, workspaceID, git)
+	if entryState != GitAvailable {
+		return ChangedFiles{State: entryState}, nil
+	}
+	stats := s.gitNumstat(ctx, git, state)
+	out := make([]ChangedFile, 0, len(entries))
+	for _, entry := range entries {
+		item := ChangedFile{
+			RelativePath: entry.path,
+			PreviousPath: entry.previous,
+			Kind:         entry.kind,
+			Staged:       entry.staged,
+			Unstaged:     entry.unstaged,
+		}
+		if entry.kind == ChangeUntracked {
+			add, bin, ok := s.countUntrackedLines(ctx, subject, workspaceID, entry.path)
+			if ok {
+				item.Additions = add
+				item.Binary = bin
+				item.CountsAvailable = true
+			}
+		} else if stat, ok := stats[entry.path]; ok {
+			item.Additions = stat.additions
+			item.Deletions = stat.deletions
+			item.Binary = stat.binary
+			item.CountsAvailable = true
+		}
+		out = append(out, item)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].RelativePath < out[j].RelativePath })
+	return ChangedFiles{State: state, Entries: out}, nil
+}
+
+type numstatCount struct {
+	additions uint32
+	deletions uint32
+	binary    bool
+}
+
+func addSaturatingUint32(a, b uint32) uint32 {
+	if uint64(a)+uint64(b) > math.MaxUint32 {
+		return math.MaxUint32
+	}
+	return a + b
+}
+
+func (s *Service) gitNumstat(ctx context.Context, git gitContext, state GitState) map[string]numstatCount {
+	exclude := []string{"--", ".", ":(exclude,icase)**/" + privateDirectoryName, ":(exclude,icase)**/" + privateDirectoryName + "/**"}
+	if state == GitAvailable {
+		args := append([]string{"diff", "--numstat", "-z", "HEAD"}, exclude...)
+		raw, err := s.runGit(ctx, git.repoRoot, MaxGitOutputBytes, args...)
+		if err != nil {
+			return nil
+		}
+		return parseNumstatZ(raw, git)
+	}
+	merged := map[string]numstatCount{}
+	for _, base := range [][]string{{"diff", "--cached", "--numstat", "-z"}, {"diff", "--numstat", "-z"}} {
+		args := append(base, exclude...)
+		raw, err := s.runGit(ctx, git.repoRoot, MaxGitOutputBytes, args...)
+		if err != nil {
+			continue
+		}
+		for file, count := range parseNumstatZ(raw, git) {
+			existing, ok := merged[file]
+			if !ok {
+				merged[file] = count
+				continue
+			}
+			if existing.binary || count.binary {
+				merged[file] = numstatCount{binary: true}
+			} else {
+				merged[file] = numstatCount{
+					additions: addSaturatingUint32(existing.additions, count.additions),
+					deletions: addSaturatingUint32(existing.deletions, count.deletions),
+				}
+			}
+		}
+	}
+	return merged
+}
+
+func parseNumstatZ(raw []byte, git gitContext) map[string]numstatCount {
+	out := map[string]numstatCount{}
+	for pos := 0; pos < len(raw); {
+		t1 := bytes.IndexByte(raw[pos:], '\t')
+		if t1 < 0 {
+			break
+		}
+		addStr := string(raw[pos : pos+t1])
+		pos += t1 + 1
+		t2 := bytes.IndexByte(raw[pos:], '\t')
+		if t2 < 0 {
+			break
+		}
+		delStr := string(raw[pos : pos+t2])
+		pos += t2 + 1
+		nul := bytes.IndexByte(raw[pos:], 0)
+		if nul < 0 {
+			break
+		}
+		file := string(raw[pos : pos+nul])
+		pos += nul + 1
+		if file == "" {
+			// Rename/copy format under -z: empty path, then old\0new\0.
+			oldEnd := bytes.IndexByte(raw[pos:], 0)
+			if oldEnd < 0 {
+				break
+			}
+			pos += oldEnd + 1
+			newEnd := bytes.IndexByte(raw[pos:], 0)
+			if newEnd < 0 {
+				break
+			}
+			file = string(raw[pos : pos+newEnd])
+			pos += newEnd + 1
+		}
+		if file == "" {
+			continue
+		}
+		rel, err := filepath.Rel(git.workspaceRoot, filepath.Join(git.repoRoot, filepath.FromSlash(file)))
+		if err != nil {
+			continue
+		}
+		rel = filepath.ToSlash(rel)
+		if !fs.ValidPath(rel) || privateComponent(filepath.FromSlash(rel)) {
+			continue
+		}
+		if addStr == "-" || delStr == "-" {
+			out[rel] = numstatCount{binary: true}
+			continue
+		}
+		adds, errA := strconv.ParseUint(addStr, 10, 64)
+		dels, errD := strconv.ParseUint(delStr, 10, 64)
+		if errA != nil || errD != nil {
+			continue
+		}
+		if adds > math.MaxUint32 {
+			adds = math.MaxUint32
+		}
+		if dels > math.MaxUint32 {
+			dels = math.MaxUint32
+		}
+		out[rel] = numstatCount{additions: uint32(adds), deletions: uint32(dels)}
+	}
+	return out
+}
+
+func (s *Service) countUntrackedLines(ctx context.Context, subject, workspaceID, relative string) (uint32, bool, bool) {
+	file, _, err := s.Open(ctx, subject, workspaceID, relative)
+	if err != nil {
+		return 0, false, false
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Size() > MaxTextBytes {
+		return 0, false, false
+	}
+	data, err := io.ReadAll(io.LimitReader(file, MaxTextBytes+1))
+	if err != nil || int64(len(data)) > MaxTextBytes {
+		return 0, false, false
+	}
+	if bytes.IndexByte(data, 0) >= 0 || !utf8.Valid(data) {
+		return 0, true, true
+	}
+	if len(data) == 0 {
+		return 0, false, true
+	}
+	lines := bytes.Count(data, []byte{'\n'})
+	if data[len(data)-1] != '\n' {
+		lines++
+	}
+	if lines > math.MaxUint32 {
+		lines = math.MaxUint32
+	}
+	return uint32(lines), false, true
 }
 
 // Compare always attempts the local Working preview first. Git degradation

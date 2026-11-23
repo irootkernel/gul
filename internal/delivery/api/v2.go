@@ -51,7 +51,7 @@ func readError(err error) error {
 		kind = gulv2.ErrorCode_ERROR_CODE_INVALID_REQUEST
 		action = gulv2.ActionClass_ACTION_CLASS_FIX_REQUEST
 	}
-	if errors.Is(err, engine.ErrConflict) || errors.Is(err, engine.ErrAttemptLocked) || errors.Is(err, provider.ErrResultReadReplaced) {
+	if errors.Is(err, engine.ErrConflict) || errors.Is(err, engine.ErrAttemptLocked) || errors.Is(err, provider.ErrResultReadReplaced) || errors.Is(err, provider.ErrSnapshotRace) {
 		code = connect.CodeFailedPrecondition
 		kind = gulv2.ErrorCode_ERROR_CODE_RUN_STATE_CONFLICT
 		action = gulv2.ActionClass_ACTION_CLASS_REFRESH_SNAPSHOT
@@ -585,20 +585,36 @@ func (h *ReadHandler) ListConversation(ctx context.Context, r *connect.Request[g
 	if limit == 0 {
 		limit = 50
 	}
-	if len(r.Msg.SessionId) > 256 || len(r.Msg.Before) > 20 || len(r.Msg.After) > 20 || limit > 100 {
+	if len(r.Msg.SessionId) > 256 || len(r.Msg.Before) > 20 || len(r.Msg.After) > 20 || len(r.Msg.Around) > 20 || limit > 100 {
 		return nil, readError(engine.ErrInvalid)
 	}
-	page, err := h.Engine.Conversation(ctx, subject, r.Msg.SessionId, r.Msg.Before, r.Msg.After, int(limit))
+	filterKind := ""
+	switch r.Msg.FilterKind {
+	case gulv2.ConversationKind_CONVERSATION_KIND_UNSPECIFIED:
+	case gulv2.ConversationKind_CONVERSATION_KIND_USER:
+		filterKind = "user"
+	case gulv2.ConversationKind_CONVERSATION_KIND_ASSISTANT:
+		filterKind = "assistant"
+	default:
+		return nil, readError(engine.ErrInvalid)
+	}
+	page, err := h.Engine.ConversationQuery(ctx, subject, r.Msg.SessionId, engine.ConversationQuery{
+		Before: r.Msg.Before,
+		After:  r.Msg.After,
+		Around: r.Msg.Around,
+		Kind:   filterKind,
+		Limit:  int(limit),
+	})
 	if err != nil {
 		return nil, readError(err)
 	}
-	out := &gulv2.ListConversationResponse{Before: page.Before, After: page.After}
+	out := &gulv2.ListConversationResponse{Before: page.Before, After: page.After, RetainedWhileUnavailable: page.RetainedWhileUnavailable}
 	for _, i := range page.Items {
 		kind := gulv2.ConversationKind_CONVERSATION_KIND_USER
 		if i.Kind == "assistant" {
 			kind = gulv2.ConversationKind_CONVERSATION_KIND_ASSISTANT
 		}
-		v := &gulv2.ConversationItem{Cursor: i.Cursor, TurnId: i.TurnID, Kind: kind, Text: i.Text, OccurredAt: timestamppb.New(i.At)}
+		v := &gulv2.ConversationItem{Cursor: i.Cursor, TurnId: i.TurnID, Kind: kind, Text: i.Text, OccurredAt: timestamppb.New(i.At), PromptOrdinal: i.PromptOrdinal}
 		if i.Artifact != nil {
 			v.HasOriginal = true
 			v.OriginalLength = i.Artifact.Length

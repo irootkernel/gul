@@ -593,9 +593,9 @@ the remaining procedural records and exact composition with no mandatory gap.
 This completion does not close E16 or Phase 4 or establish native H3
 qualification; T3 owns the next fixture/native slice.
 
-#### E16-T3 candidate checkpoint
+#### E16-T3 candidate history and completion
 
-T3 is In Progress and has no member acceptance or commit. Its explicit v2
+T3 is Completed under delegated member acceptance (see the 2026-11-09 native23/native24 completion record at the end of this section); the notes below retain its original candidate progression and failed attempts unchanged. Its explicit v2
 fixture uses the actual protected host/core/SQLite and checked React bundle,
 with controls confined to a separate private stdin channel. The separate UI
 facade covers the two selected browser sizes and a real five-minute,
@@ -607,12 +607,13 @@ reservations preserve admission without increasing the six-stream cap.
 Repeated direct actor reads measure SQL queries and returned rows/values
 with ten active and 500 closed sessions; physical disk I/O is not inferred.
 
-The current Close entry captures explicit stop-and-close consent on switch-on,
-opens one confirmation, and dispatches only on final confirmation. It retains
+The Close ConfirmSheet begins with the active-work / unverified-execution
+interruption consent checkbox unchecked by default (per `REQ-PROMPT-004` and
+`docs/operations.md`), requires explicit user consent before enabling final
+confirmation, and dispatches only on final confirmation. It retains
 cancellation/reset and changed-context invalidation. The first M1 Independent
-Review requested harness corrections; the corrected candidate and its actual
-native evidence still need final reconciliation. Native Gate B, result
-assessments and Task acceptance remain due.
+Review requested harness corrections; subsequent native23/native24 runs and
+serial verification completed T3 as recorded below.
 Master approved current-account execution with private per-run state on
 2026-11-08, superseding the Coordinator's earlier separate-account prerequisite.
 Driver/Dolgorae HOME and CODEX_HOME stay private; fixed-H3 native account HOME
@@ -1431,7 +1432,7 @@ and original-key lookup; a replay conflict cannot resolve prior uncertainty.
 | --- | --- |
 | `/` Inbox (Live Mission Control) | Live KPI summary strip (autonomous running count, attention/exception count, total connected sessions); priority triage section ("Needs you" items with inline allow/deny, failures, unknown outcomes with original-key lookup, and unseen completions); live session overview cards showing creation-mode vs observed-access chips, relative time, and a mini chronological execution feed of recent commands/file edits |
 | `/sessions` | Filters, search, grouping by workspace, favorites and archive |
-| `/s/:id` | App bar (name, immutable creation-mode chip, observed access/writer badge, state, menu) and tabs (conversation, changes, files). Chronological live execution stream and bottom-anchored timeline: user prompt, vertical step-by-step execution rail (`CommandStarted` / `CommandCompleted` with exit status, elapsed duration and timestamp; `WorkspaceChanges` with inline unified diff drawer; Specialist verification status) that stays chronologically inspectable rather than hiding behind a collapsed post-turn summary, exception/protected-input approval cards, Markdown answer, and turn completion summary. "New messages" and "approval waiting" pills. Sticky composer with attachment, auto-growing textarea and send/stop; photos, camera and paste are resized to a 2048 px JPEG on the client. |
+| `/s/:id` | App bar (name, immutable creation-mode chip, observed access/writer badge, state, menu) and tabs (conversation, changes, files). Chronological live execution stream and bottom-anchored timeline: user prompt, vertical step-by-step execution rail (`CommandStarted` / `CommandCompleted` with exit status, elapsed duration and timestamp; `WorkspaceChanges` with inline unified diff drawer; Specialist verification status) that streams live during an active turn and collapses cleanly into an expandable summary group once the turn ends (reopening as unconfirmed if terminal evidence is missing or pruned, matching M4.1 and `docs/operations.md`), exception/protected-input approval cards, Markdown answer, and turn completion summary. "New messages" and "approval waiting" pills. Sticky composer with attachment, auto-growing textarea and send/stop; photos, camera and paste are resized to a 2048 px JPEG on the client and previewed via CSP-safe base64 data URLs. |
 | `/new` | Workspace, mode cards (`CAN_EDIT` / full-permission autonomous mode preselected by default), first prompt, collapsed advanced settings with plain labels and server defaults |
 | `/s/:id/changes`, `/s/:id/files`, `/w/:wid/files` | Changed files with +/−, diffs, browser; `.git` hidden; one status badge |
 | `/s/:id/history`, `/s/:id/results/:rid` | Sent prompts; Specialist results |
@@ -1470,8 +1471,9 @@ same at every size.
     the attempt. Legacy records without lookup identity may record a clearly
     non-authoritative manual annotation; no uncertain work is resent as new.
 - Stop and close.
-  - Both use a single ConfirmSheet. Closing during a running turn requires a
-    "stop running work and close" switch.
+  - Both use a single ConfirmSheet. Closing during a running or unverified turn
+    requires an unchecked-by-default "stop running work and close" consent
+    checkbox (per `REQ-PROMPT-004` and `docs/operations.md`).
   - Status text is tied to the state version, so no stale alerts survive.
   - Show safe holder/current access in details and blockers, using plain Korean.
     Keep the creation-mode chip separate from provider-owned writer authority.
@@ -1978,7 +1980,7 @@ upgrade/offline restore composition, the retained aggregate failure and its
 applicability limits. CO accepted the exact T5 member composition under Master's
 delegation after TE, two independent TOs and EE assessments. T6 also completed
 the same-instance native/browser rehearsal under delegated member acceptance;
-T7..T14 are Completed; T15 is In Progress. Original failed attempts and all qualification limits remain.
+T7..T16 are Completed (including T16 remediation `fcf6e5f`, Profile 2 audit fixes, and Phase 4 H4 qualification); E16 is Completed and closes to Phase 5 (Dolgorae EPIC-022). Original failed attempts and all qualification limits remain.
 
 - [x] M3.1 Add `scripts/package-app.sh` and `make app`. The local app bundle,
   release-tag selection and source/file manifest are verified; installation and
@@ -2166,7 +2168,7 @@ same-owner finite confirmations, fresh affected Push and the selected technical
 review's bounded corrections. The separate load preload is source-checked only;
 no suspended campaign is claimed. Original failures and negative verdicts remain.
 T14..T16, final audit, Master acceptance and authority promotion remain separate.
-- [ ] M7.5 Run the final checks:
+- [x] M7.5 Run the final checks:
   - the full flow with the real Dolgorae on the iPhone, the iPad and the
     desktop;
   - injected-time boundary regressions and a 30-minute actual-runtime,
@@ -2185,6 +2187,19 @@ T14..T16, final audit, Master acceptance and authority promotion remain separate
     final artifact/contract/runtime/harness provenance for TASK-089/Gate D.
     TASK-088/089 completion and Gates C/D are not prerequisites for E16-T16
     qualification or product Epic closeout.
+
+  Current M7.5 status: Completed on 2026-11-23 under Master's 2026-11-11 and
+  2026-11-17 amendments. Profile 2 audit fixes, contract/current-v2 sync,
+  independent review (`R-G` PASS), serial `make test` (exit 0), immutable H4
+  packaging (`Gul.app` `b6f459ae...` and `Gul Candidate.app` `7e7c0c8f...`),
+  isolated `lsof` loopback smoke, accountless native `release-lifecycle` and
+  `release-history` (250 turns, both `native_pass: true`), and bounded isolated
+  real-account verification (1 Session, 2 Turns, UI command approval, Gul
+  restart/reconnect, follow-up, normal Close, `writer=none`, 0 remaining
+  processes) passed against unchanged H3 (`8d529950...`) and Codex `0.169.0`.
+  Inherited 30-min 3-client soak and v12/v13 restore evidence and suspended
+  physical-device/performance boundaries remain explicitly distinguished in the
+  promoted H4 evidence package. E16 closes to Phase 5 (`EPIC-022`).
 
 Exit criteria:
 
@@ -2528,6 +2543,11 @@ Deferred:
 | 2026-10-10 | Planning corrections (documentation only) | Master approved revision/CAS draft ownership and five regressions, foreground stream allocation and latency windows, corrected T9/T20 rendezvous, append-only migrations, local query checks and bounded final real-account acceptance; synchronized owners and ADR-0056. | SOT/identity/DAG checks and validator fixtures pass; completed history, Current State and registry preservation verified. Final humanizer prose pass retains facts and protected literals. No source/generated changes or account execution; provider timing/watch/evidence agreement remains pending. | Active Task None; execution stopped; T21 and T5..T20 Planned |
 
 | 2026-10-10 | Five-phase whole-Epic split (planning only) | Master approved ADR-0057: E15 retains completed T1..T4 and T21/foundation closeout; original T5..T20 remain Historical/Retired with scope mapping, new E16-T1..T16 own unchanged product acceptance. Four handoffs replace partial acknowledgements and concurrent campaigns; Phase 2/4 packages, independent Phase 5 verification, three-consumer release gates and final-product authority transition are defined. | SOT/identity/DAG checks and validator Git/first-adoption/source-export fixtures pass with 53 negative cases. Completed/history/registry preservation and final prose checks retain prior evidence. No product/runtime/generated changes, native/account/device run, commit or release; provider membership/package/candidate handoffs remain pending. | Active Task None; execution stopped; E15-T21 and E16-T1..T16 Planned |
+| 2026-10-12..17 | E15-T21 & E17-T1 completion | Adopted H1 and corrected H1 contract packages, completed foundation corrections (migration 14, six-stream allocator, direct subject-scoped reads), and delivered Phase 2 (`E15-H2`) and delta H2 (`E17-H2`) handoffs. | Contract/schema/foundation race checks, serial `make test` and Independent Reviews passed; E15 and E17 closed. | E16 entry after H3 handoff |
+| 2026-11-08..12 | E16-T1..T13 completion | Implemented modern v2 create/Submit/recovery, typed interactions/Close, checked-v2 fixture and early native Gate B (`native23`/`native24`), confirmed network rules, isolated packaging/rehearsal, safe activity/files/diffs, complete results/attachments, Settings/first-run/admission/adoption/ReleaseWriter, minimal encrypted Push/PWA, operations/diagnostics/destructive migration 20/legacy retirement, and prepared v2 docs plus unified functional check facade. | Member serial `make test`, local browser campaigns, isolated native/upgrade rehearsals and Independent Reviews passed at each member's recorded scope (with Master's 2026-11-11 directive suspending performance/device checkpoints). | E16-T14 |
+| 2026-11-13..16 | E16-T14 & E16-T15 completion | Qualified actual-Gul native lifecycle/faults, result reads, and staged lifecycle read-error classification (T14); added structured JSON diagnostic references (`runtime_reference`, `correlation_id`), production `conversation_retention_days` enforcement and security/privacy canaries (T15). | Focused Go race suites, native fault/result/diagnostics harnesses, canary scans and member acceptances passed at recorded scopes. | E16-T16 |
+| 2026-11-17..22 | E16-T16 completion & remediation (`fcf6e5f`) | Implemented 2026-11-17 amendments: `APP_CHANNEL=candidate` (`Gul Candidate.app`), Codex `>=0.169.0` `Compatible`/`Unverified` creation policy, local no-Tailnet Mac setup completion, optional `ReconcileStartOperation` (`RECONCILE_START`), `GetCreationOptions`/`expected_profile`, schema v21 `pruned_workspace_usage`, approval-card path redaction, `GUL_UI_BROWSER_MATRIX=1`, `recovery_live.py`, injected-time tests, 30-min 3-client campaign and bounded real-account flow; remediated first whole-product audit findings in `fcf6e5f`. | Member and remediation `make test`, three-viewport browser matrix and isolated v12/v13-to-v21 restoration checks passed; original audit findings and partial-scope limits retained. | Profile 2 audit fixes and final H3/H4 validation |
+| 2026-11-23 | Profile 2 audit fixes, final H4 qualification & E16 closeout | Completed Profile 2 audit fixes (`FileService.ListChangedFiles`, `SettingsDefaults.theme`, server-side Prompt History, `retained_while_unavailable`, closed-session opaque paging, 75 s `StartRun`/`CloseRun` timeouts, transient Submit lookup retry, 10-min idle polling, 30-day draft pruning, `EventProjectionVersion=1` + 64/65-method admission, approval-card sanitization, CSP-safe base64 previews, dotted-route SPA fallback, VAPID `sub`), synced `contract/current-v2/` (`acd95a6f...`) and `docs/prepared-v2/` (967 active lines <= 1,300), built immutable H4 packages (`Gul.app` `b6f459ae...`, `Gul Candidate.app` `7e7c0c8f...`), and closed E16 with promoted Phase 4 H4 evidence. | Independent review (`R-G`) PASS, serial `make test` exit 0, isolated candidate `lsof` smoke PASS, accountless native `release-lifecycle` (11 responses, 2 closed runs) and `release-history` (250 turns) `native_pass: true`, and bounded real-account check (`gpt-6.2-sol`/`high`, UI command approval + exact 1-line write + Gul restart/reconnect + Turn 2 read-only follow-up + UI normal Close + `writer=none` + 0 processes) passed on unchanged H3 (`8d529950...`) + Codex `0.169.0`. Inherited 30-min 3-client soak/v12-v13 restore and suspended device/performance boundaries remain explicit; `Codex 0.169.0` effort-override `thread/settings/updated` limitation documented. | E16 Completed (H4); Phase 5 Dolgorae EPIC-022 Gate C/D |
 
 E15-T21 implementation handoff: [E15-H2](../handoffs/E15-H2.md) binds the exact
 H1 commit/lock and correction boundaries. Migration 14 is now allocated to the

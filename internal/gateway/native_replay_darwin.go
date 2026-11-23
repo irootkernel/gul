@@ -167,7 +167,7 @@ func (g *Gateway) nativeReplayBeforeSend(request *pb.SubmitTurnRequest) error {
 // without synthesizing provider items or altering Run/Interaction/aggregate state.
 func (g *Gateway) nativeTimelineBeforeRead(request *pb.ListRunTimelineItemsRequest) error {
 	candidate := g.config.DevelopmentCandidate
-	if candidate != FixedH3Candidate && candidate != StartupQuiescenceCandidate {
+	if candidate != FixedH3Candidate && candidate != StartupQuiescenceCandidate && candidate != H3ReleaseCandidate {
 		return nil
 	}
 	var spec nativeTimelineFaultSpec
@@ -184,6 +184,8 @@ func (g *Gateway) nativeTimelineBeforeRead(request *pb.ListRunTimelineItemsReque
 	expectedDigest := FixedH3SHA256
 	if candidate == StartupQuiescenceCandidate {
 		expectedDigest = StartupQuiescenceSHA256
+	} else if candidate == H3ReleaseCandidate {
+		expectedDigest = H3ReleaseSHA256
 	}
 	if err != nil || len(approval) != 32 || spec.Schema != "gul.native-m2-timeline-fault/v1" || spec.H3 != expectedDigest ||
 		ValidateDevelopmentCandidate(g.config.DevelopmentCandidate, g.config.Home) != nil ||

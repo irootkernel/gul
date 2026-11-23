@@ -90,7 +90,7 @@ func TestBrowserDeliveryHasNoProductAPI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, requestPath := range []string{"/", "/index.html", "/workspace", "/assets/../index.html"} {
+	for _, requestPath := range []string{"/", "/index.html", "/workspace", "/assets/../index.html", "/s/sess-1/files/README.md", "/w/ws-1/files/src/foo.ts"} {
 		for _, credential := range []struct{ name, value string }{{}, {"Authorization", "Bearer ignored"}, {"Cookie", "session=ignored"}} {
 			request := httptest.NewRequest(http.MethodGet, requestPath, nil)
 			if credential.name != "" {
@@ -118,9 +118,13 @@ func TestBrowserDeliveryHasNoProductAPI(t *testing.T) {
 func TestBrowserDeliveryRejectsMissingPathsAndWriteMethods(t *testing.T) {
 	for _, requestPath := range []string{
 		"/assets/missing.js",
+		"/sw.js",
+		"/icon-192.png",
+		"/favicon.ico",
 		"/../go.mod",
 		"/%2e%2e/go.mod",
 		"/assets/../../go.mod",
+		"/s/session-1/files/../../go.mod",
 	} {
 		request := httptest.NewRequest(http.MethodGet, requestPath, nil)
 		response := httptest.NewRecorder()

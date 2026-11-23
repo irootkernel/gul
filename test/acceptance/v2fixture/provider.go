@@ -29,7 +29,7 @@ type runState struct {
 	items              []*pb.TimelineItem
 	events             []*pb.DurableRunEvent
 	cards              map[string]*pb.ControllerInteraction
-	artifacts          map[string][]byte
+	artifacts          map[string]timelineArtifact
 	changed            chan struct{}
 	sequence           uint64
 	observationTimes   []time.Time

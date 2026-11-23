@@ -24,6 +24,7 @@ type FileService interface {
 	Refresh(context.Context, string, string) (uint64, error)
 	GitStatus(context.Context, string, string, string) (files.GitStatus, error)
 	Compare(context.Context, string, string, string) (files.Comparison, error)
+	ListChangedFiles(context.Context, string, string) (files.ChangedFiles, error)
 	Watch(context.Context, string, string) (<-chan files.Invalidation, error)
 }
 
@@ -155,6 +156,35 @@ func (h *FileHandler) CompareFixedRevisions(ctx context.Context, request *connec
 	}
 	if !comparison.WorkingMissing {
 		result.Working = filePreviewProto(comparison.Working)
+	}
+	return connect.NewResponse(result), nil
+}
+
+func (h *FileHandler) ListChangedFiles(ctx context.Context, request *connect.Request[gulv2.ListChangedFilesRequest]) (*connect.Response[gulv2.ListChangedFilesResponse], error) {
+	principal, err := h.filePrincipal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	changed, err := h.Files.ListChangedFiles(ctx, principal.Subject, request.Msg.GetWorkspaceId())
+	if err != nil {
+		return nil, fileError(err)
+	}
+	result := &gulv2.ListChangedFilesResponse{
+		GitState: fileGitState(changed.State),
+		Entries:  make([]*gulv2.ChangedFileEntry, 0, len(changed.Entries)),
+	}
+	for _, entry := range changed.Entries {
+		result.Entries = append(result.Entries, &gulv2.ChangedFileEntry{
+			RelativePath:    entry.RelativePath,
+			PreviousPath:    entry.PreviousPath,
+			Kind:            fileChangeKind(entry.Kind),
+			Staged:          entry.Staged,
+			Unstaged:        entry.Unstaged,
+			Additions:       entry.Additions,
+			Deletions:       entry.Deletions,
+			Binary:          entry.Binary,
+			CountsAvailable: entry.CountsAvailable,
+		})
 	}
 	return connect.NewResponse(result), nil
 }
