@@ -72,6 +72,8 @@ func functionalDevelopmentCandidate(selected, candidate, commit string, images m
 		case gateway.H3ReleaseCandidate:
 			expectedCommit = gateway.H3ReleaseCommit
 			pins["h3"] = gateway.H3ReleaseSHA256
+			pins["codex"] = "f30a99714dc984876864239ef60563949b1e21421a7c9180422f51fd39186bc6"
+			pins["companion"] = "0694f0e5c606a0015786cb94fb527b9526b4d892574cf5ba0e6bc7618cbc0d9d"
 		}
 	} else if candidate != "" {
 		specialist := selected == "specialist-results" || selected == "specialist-disabled" || selected == "specialist-queue" || selected == collaborationCase

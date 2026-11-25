@@ -33,7 +33,7 @@ func CreationProfileEligible(p *pb.ProfileProjection) bool {
 		}
 		version[i] = value
 	}
-	for i, floor := range [3]uint64{0, 169, 0} {
+	for i, floor := range [3]uint64{0, 172, 0} {
 		if version[i] != floor {
 			return version[i] > floor
 		}

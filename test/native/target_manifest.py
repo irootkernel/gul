@@ -86,6 +86,8 @@ def export_target(package, packet):
         result["legacy_schema_version"] = packet["recovery"]["source_version"]
     if "h3_source_patch_sha256" in packet:
         result["dolgorae_source_patch_sha256"] = packet["h3_source_patch_sha256"]
+    if "h3_archive_sha256" in packet:
+        result["dolgorae_archive_sha256"] = packet["h3_archive_sha256"]
     return result
 
 

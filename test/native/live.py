@@ -32,18 +32,20 @@ FINAL_CODEX169_DESCRIPTOR_SHA="c34b1da680ef7f8edfd8eb744047b0981311a4076b3c05c3d
 STARTUP_QUIESCENCE_CANDIDATE="dolgorae-gul-e16-startup-cb10d05f4e1b"
 STARTUP_QUIESCENCE_H3_SHA="cb10d05f4e1b1e075c13dd5e7d0ea123eba6e982e1ff4480162b281c33bea1d0"
 STARTUP_QUIESCENCE_PATCH_SHA="6b632c83108c588585a67167c7abf482f48ae26f1254ab9f5d7b5e6ace22e165"
-H3_RELEASE_CANDIDATE="dolgorae-gul-e16-h3-8fb6a3578ae3"
-H3_RELEASE_COMMIT="4e7f7d12c4fe93f51bd342c17b8e30b2612a5c44"
-H3_RELEASE_H3_SHA="8fb6a3578ae3719cf69acbb218d4ae2b1caff8fee60353846233aff79fbd532c"
-H3_RELEASE_PATCH_SHA="0aa0bf22fae79f2ddae9ae62c93727065e65a7e782652bb3287da0092d5d4974"
+H3_RELEASE_CANDIDATE="dolgorae-gul-e16-h3-819dd50c9e78"
+H3_RELEASE_COMMIT="2cbe59500b88fc298ae2911e0e6fa275c4377c7c"
+H3_RELEASE_H3_SHA="819dd50c9e7837a367c6803b944c0855e7a64c74c646c3da5189970b30d7c819"
+H3_RELEASE_ARCHIVE_SHA="5b7a076b78ba66fe22b890f983ddeedeadb6645d7a5159af43adc6cd1e0f0fea"
 RELEASE_CANDIDATES={CODEX169_CANDIDATE: CODEX169_H3_SHA, FINAL_CODEX169_CANDIDATE: FINAL_CODEX169_H3_SHA,
                     STARTUP_QUIESCENCE_CANDIDATE: STARTUP_QUIESCENCE_H3_SHA,
                     H3_RELEASE_CANDIDATE: H3_RELEASE_H3_SHA}
 RELEASE_CANDIDATE_PATCHES={FINAL_CODEX169_CANDIDATE: FINAL_CODEX169_PATCH_SHA,
-                           STARTUP_QUIESCENCE_CANDIDATE: STARTUP_QUIESCENCE_PATCH_SHA,
-                           H3_RELEASE_CANDIDATE: H3_RELEASE_PATCH_SHA}
+                           STARTUP_QUIESCENCE_CANDIDATE: STARTUP_QUIESCENCE_PATCH_SHA}
+RELEASE_CANDIDATE_ARCHIVES={H3_RELEASE_CANDIDATE: H3_RELEASE_ARCHIVE_SHA}
 CODEX169_SHA="739cda86e15d30a6e2b40cf8dcbbfb988aaf48b305b27065573bb8e9fd41d002"
 CODEX169_COMPANION_SHA="10feae2abe764bcf2273e241ace67aecc360eb8c28a82a2988bf1d8498a9bacf"
+CODEX172_SHA="f30a99714dc984876864239ef60563949b1e21421a7c9180422f51fd39186bc6"
+CODEX172_COMPANION_SHA="0694f0e5c606a0015786cb94fb527b9526b4d892574cf5ba0e6bc7618cbc0d9d"
 COLLABORATION_CASE="specialist-collaboration"
 SPECIALIST_CASES=("specialist-results","specialist-disabled","specialist-queue",COLLABORATION_CASE)
 CASES=["create-first-write","typed-decision","protected-input","final-next","refusal-lookup-retry","consented-close","gateway-restart","event-reconnect"]
@@ -111,7 +113,10 @@ def native_runtime(request, *, functional=False, browser=False, group=False, sel
             provider_sha=CURRENT_H3_SHA
         else:
             raise ValueError("development candidate requires an explicit supported functional selection")
-        pins={"h3":provider_sha,"codex":CODEX169_SHA if candidate in RELEASE_CANDIDATES else CURRENT_CODEX_SHA,"companion":CODEX169_COMPANION_SHA if candidate in RELEASE_CANDIDATES else CURRENT_COMPANION_SHA}
+        if candidate==H3_RELEASE_CANDIDATE:
+            pins={"h3":provider_sha,"codex":CODEX172_SHA,"companion":CODEX172_COMPANION_SHA}
+        else:
+            pins={"h3":provider_sha,"codex":CODEX169_SHA if candidate in RELEASE_CANDIDATES else CURRENT_CODEX_SHA,"companion":CODEX169_COMPANION_SHA if candidate in RELEASE_CANDIDATES else CURRENT_COMPANION_SHA}
     if (browser or group or selected in ("specialist-bootstrap",*SPECIALIST_CASES)) and "development_candidate" not in request:
         raise ValueError("specialist bootstrap requires the explicit current candidate")
     if request.get("h3_commit")!=commit:
@@ -536,9 +541,12 @@ def preflight(request, *, functional=False, browser=False, group=False):
     if candidate in RELEASE_CANDIDATES:
         packet["primary_profile_server_key"]=primary_key
         packet["effects"].append("Start only the exact prepared Primary successor key after baseline capture, before Gul new-creation catalog reads; cleanup remains identity-bound")
-    if candidate in RELEASE_CANDIDATE_PATCHES:
+    if candidate in RELEASE_CANDIDATE_PATCHES or candidate in RELEASE_CANDIDATE_ARCHIVES:
         packet["descriptor_sha256"]=FINAL_CODEX169_DESCRIPTOR_SHA
+    if candidate in RELEASE_CANDIDATE_PATCHES:
         packet["h3_source_patch_sha256"]=RELEASE_CANDIDATE_PATCHES[candidate]
+    if candidate in RELEASE_CANDIDATE_ARCHIVES:
+        packet["h3_archive_sha256"]=RELEASE_CANDIDATE_ARCHIVES[candidate]
     packet["approval_sha256"]=hashlib.sha256(canonical(packet)).hexdigest()
     return packet
 

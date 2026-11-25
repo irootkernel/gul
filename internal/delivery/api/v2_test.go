@@ -425,7 +425,7 @@ type apiV2StubPort struct {
 
 func (s *apiV2StubPort) GetProfile(context.Context, *publicv2.GetProfileRequest) (*publicv2.GetProfileResponse, error) {
 	return &publicv2.GetProfileResponse{Context: &publicv2.ResponseContext{ServerInstanceId: "api-fixture"},
-		Profile: &publicv2.ProfileProjection{Name: "default", RuntimeVersion: proto.String("0.169.0"),
+		Profile: &publicv2.ProfileProjection{Name: "default", RuntimeVersion: proto.String("0.172.0"),
 			Compatibility:           publicv2.ProfileCompatibility_PROFILE_COMPATIBILITY_COMPATIBLE,
 			SupportedExecutionLanes: []publicv2.ExecutionLane{publicv2.ExecutionLane_EXECUTION_LANE_DEDICATED},
 			Models:                  []*publicv2.ModelCapability{{ModelId: "gpt-5", SupportedEfforts: []string{"low", "medium", "high"}}}}}, nil

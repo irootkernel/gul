@@ -13,9 +13,9 @@ import (
 
 func TestEngineCreationProfileRefusalHasNoEffects(t *testing.T) {
 	for name, change := range map[string]func(*pb.GetProfileResponse){
-		"old-compatible": func(r *pb.GetProfileResponse) { r.Profile.RuntimeVersion = proto.String("0.168.9") },
+		"old-compatible": func(r *pb.GetProfileResponse) { r.Profile.RuntimeVersion = proto.String("0.171.9") },
 		"old-unverified": func(r *pb.GetProfileResponse) {
-			r.Profile.RuntimeVersion = proto.String("0.168.9")
+			r.Profile.RuntimeVersion = proto.String("0.171.9")
 			r.Profile.Compatibility = pb.ProfileCompatibility_PROFILE_COMPATIBILITY_UNVERIFIED
 		},
 		"missing-version": func(r *pb.GetProfileResponse) { r.Profile.RuntimeVersion = nil },
@@ -74,7 +74,7 @@ func TestEngineHostCaptureAcceptsUnverifiedSuccessorAndKeepsOriginalAttempt(t *t
 		t.Fatal(err)
 	}
 	current.Profile.Compatibility = pb.ProfileCompatibility_PROFILE_COMPATIBILITY_UNVERIFIED
-	current.Profile.RuntimeVersion = proto.String("0.170.0")
+	current.Profile.RuntimeVersion = proto.String("0.172.1")
 	p.getProfileFn = func(context.Context, *pb.GetProfileRequest) (*pb.GetProfileResponse, error) { return current, nil }
 	p.startRunFn = func(context.Context, *pb.StartRunRequest) (*pb.StartRunResponse, error) {
 		return nil, connect.NewError(connect.CodeUnavailable, errors.New("lost response"))

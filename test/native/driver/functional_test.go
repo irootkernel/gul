@@ -44,8 +44,8 @@ func TestFunctionalObservationRequiresStartupQuiescenceTuple(t *testing.T) {
 	}
 	h3Images := map[string]image{
 		"h3":        {SHA256: gateway.H3ReleaseSHA256},
-		"codex":     {SHA256: "739cda86e15d30a6e2b40cf8dcbbfb988aaf48b305b27065573bb8e9fd41d002"},
-		"companion": {SHA256: "10feae2abe764bcf2273e241ace67aecc360eb8c28a82a2988bf1d8498a9bacf"},
+		"codex":     {SHA256: "f30a99714dc984876864239ef60563949b1e21421a7c9180422f51fd39186bc6"},
+		"companion": {SHA256: "0694f0e5c606a0015786cb94fb527b9526b4d892574cf5ba0e6bc7618cbc0d9d"},
 	}
 	for _, selected := range []string{releaseHistoryCase, observationCase, historyFaultCase} {
 		if _, err := functionalDevelopmentCandidate(selected, gateway.StartupQuiescenceCandidate, gateway.Codex169Commit, images); err != nil {
@@ -53,6 +53,9 @@ func TestFunctionalObservationRequiresStartupQuiescenceTuple(t *testing.T) {
 		}
 		if _, err := functionalDevelopmentCandidate(selected, gateway.H3ReleaseCandidate, gateway.H3ReleaseCommit, h3Images); err != nil {
 			t.Fatal(selected, err)
+		}
+		if _, err := functionalDevelopmentCandidate(selected, gateway.H3ReleaseCandidate, gateway.H3ReleaseCommit, images); err == nil {
+			t.Fatal("H3 release candidate admitted older Codex 0.169.0 tuple", selected)
 		}
 		for _, other := range []string{"", gateway.Codex169Candidate, gateway.FinalCodex169Candidate} {
 			if _, err := functionalDevelopmentCandidate(selected, other, gateway.Codex169Commit, images); err == nil {

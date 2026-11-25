@@ -50,7 +50,7 @@ clients.settings.listProfiles = async (request, options) => {
   if (control.profilesPending) await new Promise<void>(resolve => {control.releaseProfiles = () => {control.profilesPending=false;resolve();};});
   if (control.profilesFail) throw new ConnectError("fixture profile read failed", Code.Unavailable);
   const result = await listProfiles(request, options);
-  if (profileCase) {result.profiles[0]!.runtimeVersion="0.169.0";result.profiles[0]!.runtimeUnverified=true;}
+  if (profileCase) {result.profiles[0]!.runtimeVersion="0.172.0";result.profiles[0]!.runtimeUnverified=true;}
   return result;
 };
 const retainedCreation = create(CreationAttemptSummarySchema, {clientAttemptId: "retained-original-key", workspaceId: "workspace-native", name: "복구할 기존 요청", mode: SessionMode.CAN_EDIT, status: AttemptStatus.UNKNOWN, substate: AttemptSubstate.NONE});

@@ -27,7 +27,7 @@ type settingsCatalog struct {
 }
 
 func (*settingsCatalog) ListProfiles(context.Context, *public.ListProfilesRequest) (*public.ListProfilesResponse, error) {
-	return &public.ListProfilesResponse{Context: &public.ResponseContext{ServerInstanceId: "settings-instance"}, Items: []*public.ProfileProjection{{Name: "default", RuntimeVersion: proto.String("0.169.0"), Compatibility: public.ProfileCompatibility_PROFILE_COMPATIBILITY_COMPATIBLE, SupportedExecutionLanes: []public.ExecutionLane{public.ExecutionLane_EXECUTION_LANE_DEDICATED}, Models: []*public.ModelCapability{{ModelId: "model", IsDefault: true, SupportedEfforts: []string{"medium", "high"}}}}}}, nil
+	return &public.ListProfilesResponse{Context: &public.ResponseContext{ServerInstanceId: "settings-instance"}, Items: []*public.ProfileProjection{{Name: "default", RuntimeVersion: proto.String("0.172.0"), Compatibility: public.ProfileCompatibility_PROFILE_COMPATIBILITY_COMPATIBLE, SupportedExecutionLanes: []public.ExecutionLane{public.ExecutionLane_EXECUTION_LANE_DEDICATED}, Models: []*public.ModelCapability{{ModelId: "model", IsDefault: true, SupportedEfforts: []string{"medium", "high"}}}}}}, nil
 }
 func (p *settingsCatalog) GetProfile(ctx context.Context, _ *public.GetProfileRequest) (*public.GetProfileResponse, error) {
 	r, _ := p.ListProfiles(ctx, nil)

@@ -332,6 +332,18 @@ class FunctionalTests(unittest.TestCase):
                 wrong={**request,"images":{**request["images"],name:{"sha256":"0"*64}}}
                 with self.assertRaises(ValueError):
                     live.native_runtime(wrong,functional=True,selected=live.RELEASE_LIFECYCLE_CASE)
+            h3_request={"development_candidate":live.H3_RELEASE_CANDIDATE,"h3_commit":live.H3_RELEASE_COMMIT,
+                        "images":{name:{"sha256":digest} for name,digest in
+                        (("h3",live.H3_RELEASE_H3_SHA),("codex",live.CODEX172_SHA),
+                         ("companion",live.CODEX172_COMPANION_SHA))}}
+            self.assertEqual(live.native_runtime(h3_request,functional=True,selected=live.RELEASE_LIFECYCLE_CASE)[0],
+                             live.H3_RELEASE_CANDIDATE)
+            self.assertEqual(live.native_runtime(h3_request,functional=True,selected=live.RELEASE_HISTORY_CASE)[0],
+                             live.H3_RELEASE_CANDIDATE)
+            old_codex={**h3_request,"images":{**h3_request["images"],"codex":{"sha256":live.CODEX169_SHA},
+                                              "companion":{"sha256":live.CODEX169_COMPANION_SHA}}}
+            with self.assertRaises(ValueError):
+                live.native_runtime(old_codex,functional=True,selected=live.RELEASE_LIFECYCLE_CASE)
 
     def test_selection_is_closed_and_never_selects_measurement_campaigns(self):
         for selected in live.FUNCTIONAL_CASES:

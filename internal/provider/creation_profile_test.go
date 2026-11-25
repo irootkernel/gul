@@ -16,12 +16,12 @@ func TestCreationProfileRuntimeFloor(t *testing.T) {
 			version string
 			want    bool
 		}{
-			{"0.169.0", true}, {"0.169.1", true}, {"0.170.0", true}, {"1.0.0", true},
-			{"+0.0169.+0", true}, {"0.18446744073709551615.0", true},
-			{"0.168.99", false}, {"", false}, {"0.169", false}, {"0.169.0.1", false},
-			{"0.169.0-beta", false}, {" 0.169.0", false}, {"0.169.0 ", false},
-			{"0.-169.0", false}, {"0.++169.0", false}, {"0.+.0", false},
-			{"0.18446744073709551616.0", false}, {"0.169.18446744073709551616", false},
+			{"0.172.0", true}, {"0.172.1", true}, {"0.173.0", true}, {"1.0.0", true},
+			{"+0.0172.+0", true}, {"0.18446744073709551615.0", true},
+			{"0.171.99", false}, {"0.169.0", false}, {"", false}, {"0.172", false}, {"0.172.0.1", false},
+			{"0.172.0-beta", false}, {" 0.172.0", false}, {"0.172.0 ", false},
+			{"0.-172.0", false}, {"0.++172.0", false}, {"0.+.0", false},
+			{"0.18446744073709551616.0", false}, {"0.172.18446744073709551616", false},
 		} {
 			t.Run(compatibility.String()+"/"+tc.version, func(t *testing.T) {
 				p := &pb.ProfileProjection{Compatibility: compatibility, RuntimeVersion: proto.String(tc.version),
@@ -36,7 +36,7 @@ func TestCreationProfileRuntimeFloor(t *testing.T) {
 
 func TestCreationProfileRefusesUnavailableAuthority(t *testing.T) {
 	base := &pb.ProfileProjection{Compatibility: pb.ProfileCompatibility_PROFILE_COMPATIBILITY_UNVERIFIED,
-		RuntimeVersion: proto.String("0.169.0"), SupportedExecutionLanes: []pb.ExecutionLane{pb.ExecutionLane_EXECUTION_LANE_DEDICATED}}
+		RuntimeVersion: proto.String("0.172.0"), SupportedExecutionLanes: []pb.ExecutionLane{pb.ExecutionLane_EXECUTION_LANE_DEDICATED}}
 	if CreationProfileEligible(nil) {
 		t.Fatal("nil Profile admitted")
 	}

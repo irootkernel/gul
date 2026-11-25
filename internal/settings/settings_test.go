@@ -58,7 +58,7 @@ type selection struct {
 
 func (p *selection) PickFile(context.Context, string) (string, error) { p.calls++; return p.path, nil }
 func profile(name string) *pb.ProfileProjection {
-	return &pb.ProfileProjection{Name: name, RuntimeVersion: proto.String("0.169.0"), Compatibility: pb.ProfileCompatibility_PROFILE_COMPATIBILITY_COMPATIBLE, SupportedExecutionLanes: []pb.ExecutionLane{pb.ExecutionLane_EXECUTION_LANE_DEDICATED}, Models: []*pb.ModelCapability{{ModelId: "model", IsDefault: true, SupportedEfforts: []string{"low", "medium", "high"}}}}
+	return &pb.ProfileProjection{Name: name, RuntimeVersion: proto.String("0.172.0"), Compatibility: pb.ProfileCompatibility_PROFILE_COMPATIBILITY_COMPATIBLE, SupportedExecutionLanes: []pb.ExecutionLane{pb.ExecutionLane_EXECUTION_LANE_DEDICATED}, Models: []*pb.ModelCapability{{ModelId: "model", IsDefault: true, SupportedEfforts: []string{"low", "medium", "high"}}}}
 }
 func setup(t *testing.T) (*Service, *catalog) {
 	t.Helper()
@@ -133,12 +133,12 @@ func TestSettingsDefaultsNeverGuessAmbiguousOrIncompatibleSelection(t *testing.T
 func TestSettingsRetainsUnverifiedRuntimeAndAdvertisedDefaults(t *testing.T) {
 	newer := profile("newer")
 	newer.Compatibility = pb.ProfileCompatibility_PROFILE_COMPATIBILITY_UNVERIFIED
-	newer.RuntimeVersion = proto.String("0.170.0")
+	newer.RuntimeVersion = proto.String("0.172.1")
 	newer.Models[0].ModelId = "advertised-model"
 	old := profile("old")
-	old.RuntimeVersion = proto.String("0.168.9")
+	old.RuntimeVersion = proto.String("0.171.9")
 	items, err := checkedProfiles([]*pb.ProfileProjection{newer, old})
-	if err != nil || len(items) != 1 || !items[0].Unverified || items[0].Version != "0.170.0" {
+	if err != nil || len(items) != 1 || !items[0].Unverified || items[0].Version != "0.172.1" {
 		t.Fatal("eligible Unverified status lost or old version admitted", items, err)
 	}
 	defaults, ok := ResolveDefaults(config.Defaults{}, items)

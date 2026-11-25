@@ -47,10 +47,15 @@ const FinalCodex169SHA256 = "ce76fa928e29ed801305b9e8bd2ffc4396d57949f95362199da
 const StartupQuiescenceCandidate = "dolgorae-gul-e16-startup-cb10d05f4e1b"
 const StartupQuiescenceSHA256 = "cb10d05f4e1b1e075c13dd5e7d0ea123eba6e982e1ff4480162b281c33bea1d0"
 
-// H3ReleaseCandidate is the final immutable EPIC-021 H3 release candidate for Gul E16 and EPIC-022.
-const H3ReleaseCandidate = "dolgorae-gul-e16-h3-8fb6a3578ae3"
-const H3ReleaseCommit = "4e7f7d12c4fe93f51bd342c17b8e30b2612a5c44"
-const H3ReleaseSHA256 = "8fb6a3578ae3719cf69acbb218d4ae2b1caff8fee60353846233aff79fbd532c"
+// PreviousH3ReleaseCandidate retains the prior effort-override H3 baseline for upgrade comparison.
+const PreviousH3ReleaseCandidate = "dolgorae-gul-e16-h3-8fb6a3578ae3"
+const PreviousH3ReleaseCommit = "4e7f7d12c4fe93f51bd342c17b8e30b2612a5c44"
+const PreviousH3ReleaseSHA256 = "8fb6a3578ae3719cf69acbb218d4ae2b1caff8fee60353846233aff79fbd532c"
+
+// H3ReleaseCandidate is the EPIC-024 / TASK-098 Dolgorae v0.1.4 H3 release candidate.
+const H3ReleaseCandidate = "dolgorae-gul-e16-h3-819dd50c9e78"
+const H3ReleaseCommit = "2cbe59500b88fc298ae2911e0e6fa275c4377c7c"
+const H3ReleaseSHA256 = "819dd50c9e7837a367c6803b944c0855e7a64c74c646c3da5189970b30d7c819"
 
 func developmentCandidateDigest(selection string) (string, bool) {
 	switch selection {
@@ -72,6 +77,8 @@ func developmentCandidateDigest(selection string) (string, bool) {
 		return FinalCodex169SHA256, true
 	case StartupQuiescenceCandidate:
 		return StartupQuiescenceSHA256, true
+	case PreviousH3ReleaseCandidate:
+		return PreviousH3ReleaseSHA256, true
 	case H3ReleaseCandidate:
 		return H3ReleaseSHA256, true
 	default:
@@ -83,7 +90,7 @@ func developmentCandidateDigest(selection string) (string, bool) {
 // work. test-live additionally checks the approved private roots and native HOME.
 // Release builds retain the explicit fixed-H3 and approved Codex169 profiles.
 func ValidateDevelopmentCandidate(selection, home string) error {
-	if _, known := developmentCandidateDigest(selection); !known || !developmentCandidates && selection != FixedH3Candidate && selection != Codex169Candidate && selection != StartRecoveryCandidate && selection != StartupAncestryCandidate && selection != StartupOwnershipCandidate && selection != FinalCodex169Candidate && selection != StartupQuiescenceCandidate && selection != H3ReleaseCandidate {
+	if _, known := developmentCandidateDigest(selection); !known || !developmentCandidates && selection != FixedH3Candidate && selection != Codex169Candidate && selection != StartRecoveryCandidate && selection != StartupAncestryCandidate && selection != StartupOwnershipCandidate && selection != FinalCodex169Candidate && selection != StartupQuiescenceCandidate && selection != PreviousH3ReleaseCandidate && selection != H3ReleaseCandidate {
 		return ErrIdentity
 	}
 	if !filepath.IsAbs(home) || filepath.Clean(home) != home {

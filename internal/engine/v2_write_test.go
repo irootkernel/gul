@@ -125,7 +125,7 @@ func (s *stubV2Port) GetProfile(ctx context.Context, req *publicv2.GetProfileReq
 		return fn(ctx, req)
 	}
 	return &publicv2.GetProfileResponse{Context: &publicv2.ResponseContext{ServerInstanceId: "inst-1"},
-		Profile: &publicv2.ProfileProjection{Name: "default", RuntimeVersion: proto.String("0.169.0"),
+		Profile: &publicv2.ProfileProjection{Name: "default", RuntimeVersion: proto.String("0.172.0"),
 			Compatibility:           publicv2.ProfileCompatibility_PROFILE_COMPATIBILITY_COMPATIBLE,
 			SupportedExecutionLanes: []publicv2.ExecutionLane{publicv2.ExecutionLane_EXECUTION_LANE_DEDICATED},
 			Models:                  []*publicv2.ModelCapability{{ModelId: "gpt-5", SupportedEfforts: []string{"low", "medium", "high"}}}}}, nil

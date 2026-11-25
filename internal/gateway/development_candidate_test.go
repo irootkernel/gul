@@ -45,11 +45,12 @@ func TestDevelopmentCandidateIsClosedAndDoesNotReplacePublishedPin(t *testing.T)
 		StartupOwnershipCandidate:     StartupOwnershipSHA256,
 		FinalCodex169Candidate:        FinalCodex169SHA256,
 		StartupQuiescenceCandidate:    StartupQuiescenceSHA256,
+		PreviousH3ReleaseCandidate:    PreviousH3ReleaseSHA256,
 		H3ReleaseCandidate:            H3ReleaseSHA256,
 	} {
 		g := New(Config{Executable: "/absolute/image", Home: home, DevelopmentCandidate: selection})
 		digest, err := g.executableDigest(home)
-		if developmentCandidates || selection == FixedH3Candidate || selection == Codex169Candidate || selection == StartupAncestryCandidate || selection == StartupOwnershipCandidate || selection == FinalCodex169Candidate || selection == StartupQuiescenceCandidate || selection == H3ReleaseCandidate {
+		if developmentCandidates || selection == FixedH3Candidate || selection == Codex169Candidate || selection == StartupAncestryCandidate || selection == StartupOwnershipCandidate || selection == FinalCodex169Candidate || selection == StartupQuiescenceCandidate || selection == PreviousH3ReleaseCandidate || selection == H3ReleaseCandidate {
 			if err != nil || digest != expected {
 				t.Fatalf("explicit candidate %q: %q %v", selection, digest, err)
 			}
@@ -79,7 +80,7 @@ func TestDevelopmentCandidateIsClosedAndDoesNotReplacePublishedPin(t *testing.T)
 }
 
 func TestDevelopmentCandidateWrongImagePrecedesAllStartupEffects(t *testing.T) {
-	for _, selection := range []string{FixedH3Candidate, CurrentQualificationCandidate, NativeSpecialistCandidate, Codex169Candidate, StartupAncestryCandidate, StartupOwnershipCandidate, FinalCodex169Candidate, StartupQuiescenceCandidate, H3ReleaseCandidate} {
+	for _, selection := range []string{FixedH3Candidate, CurrentQualificationCandidate, NativeSpecialistCandidate, Codex169Candidate, StartupAncestryCandidate, StartupOwnershipCandidate, FinalCodex169Candidate, StartupQuiescenceCandidate, PreviousH3ReleaseCandidate, H3ReleaseCandidate} {
 		t.Run(selection, func(t *testing.T) {
 			root, err := filepath.EvalSymlinks(t.TempDir())
 			if err != nil {

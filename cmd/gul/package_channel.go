@@ -30,7 +30,7 @@ func guardDeliveryCommand(home, mode, selection, providerHome, executable, data,
 	}
 	// An unconfigured candidate may open its offline wizard. Starting the selected
 	// provider still requires the pinned image and public contract in Gateway.
-	isolatedStartupCandidate := selection == gateway.StartupAncestryCandidate || selection == gateway.StartupOwnershipCandidate || selection == gateway.FinalCodex169Candidate || selection == gateway.StartupQuiescenceCandidate || selection == gateway.H3ReleaseCandidate
+	isolatedStartupCandidate := selection == gateway.StartupAncestryCandidate || selection == gateway.StartupOwnershipCandidate || selection == gateway.FinalCodex169Candidate || selection == gateway.StartupQuiescenceCandidate || selection == gateway.PreviousH3ReleaseCandidate || selection == gateway.H3ReleaseCandidate
 	if (mode != "desktop" && mode != "serve") ||
 		(selection != gateway.Codex169Candidate && selection != gateway.StartRecoveryCandidate && !isolatedStartupCandidate) ||
 		!filepath.IsAbs(providerHome) || filepath.Clean(providerHome) != providerHome || tailnet != "" ||

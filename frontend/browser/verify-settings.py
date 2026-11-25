@@ -176,7 +176,7 @@ with tempfile.TemporaryDirectory(prefix="gul-settings-", dir="/tmp") as temporar
           if (!await page.evaluate(() => window.fixtureSetup.recoveredKey==='retained-original-key' && window.fixtureSetup.create===0))
             throw Error('Pending runtime read blocked original-key recovery or created a Session');
           await page.evaluate(() => window.fixtureSetup.releaseProfiles());
-          await page.getByText('Codex 0.169.0 · 미검증 버전',{exact:true}).waitFor();
+          await page.getByText('Codex 0.172.0 · 미검증 버전',{exact:true}).waitFor();
           await page.waitForFunction(() => !document.querySelector('button[type=submit]').disabled);
           await start.click();
           await page.waitForFunction(() => window.fixtureSetup.create===1);
@@ -194,7 +194,7 @@ with tempfile.TemporaryDirectory(prefix="gul-settings-", dir="/tmp") as temporar
             throw Error('Profile failure blocked retained recovery or created a Session');
           await page.evaluate(() => {window.fixtureSetup.profilesFail=false;});
           await page.getByRole('button',{name:'다시 확인',exact:true}).click();
-          await page.getByText('Codex 0.169.0 · 미검증 버전',{exact:true}).waitFor();
+          await page.getByText('Codex 0.172.0 · 미검증 버전',{exact:true}).waitFor();
           await page.waitForFunction(() => !document.querySelector('button[type=submit]').disabled);
           if (!await page.evaluate(() => window.fixtureSetup.profilesCalls===2 && window.fixtureSetup.create===0))
             throw Error('Profile retry changed creation or failed to retry once');

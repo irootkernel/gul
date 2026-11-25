@@ -59,7 +59,7 @@ func guardCandidateCommand(mode string, release bool, selection, providerHome, e
 		return nil
 	}
 	modeAllowed := mode == "serve" || mode == "desktop" && selection == gateway.Codex169Candidate
-	if release && selection != gateway.FixedH3Candidate && selection != gateway.Codex169Candidate && selection != gateway.FinalCodex169Candidate && selection != gateway.StartupQuiescenceCandidate && selection != gateway.H3ReleaseCandidate || !modeAllowed || data == defaultData || tailnet != "" ||
+	if release && selection != gateway.FixedH3Candidate && selection != gateway.Codex169Candidate && selection != gateway.FinalCodex169Candidate && selection != gateway.StartupQuiescenceCandidate && selection != gateway.PreviousH3ReleaseCandidate && selection != gateway.H3ReleaseCandidate || !modeAllowed || data == defaultData || tailnet != "" ||
 		!filepath.IsAbs(executable) || filepath.Clean(executable) != executable {
 		return gateway.ErrIdentity
 	}

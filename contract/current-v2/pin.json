@@ -1,7 +1,7 @@
 {
-  "base_commit": "4e7f7d12c4fe93f51bd342c17b8e30b2612a5c44",
-  "patch_sha256": "0aa0bf22fae79f2ddae9ae62c93727065e65a7e782652bb3287da0092d5d4974",
-  "binary_sha256": "8fb6a3578ae3719cf69acbb218d4ae2b1caff8fee60353846233aff79fbd532c",
+  "base_commit": "2cbe59500b88fc298ae2911e0e6fa275c4377c7c",
+  "archive_sha256": "5b7a076b78ba66fe22b890f983ddeedeadb6645d7a5159af43adc6cd1e0f0fea",
+  "binary_sha256": "819dd50c9e7837a367c6803b944c0855e7a64c74c646c3da5189970b30d7c819",
   "files": {
     "dolgorae/public/v2/dolgorae.proto": "0c32da0e934f403ff4913a7969d7168c4fd3c51a714f866d36738d1ad55a19a5",
     "dolgorae-public-v2.descriptor.pb": "c34b1da680ef7f8edfd8eb744047b0981311a4076b3c05c3d4adb4986565f8f5",
