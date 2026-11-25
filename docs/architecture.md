@@ -2287,7 +2287,7 @@ bindings or unresolved creation/submission material before any cascade.
 The settings service caches creation-eligible public-v2 Profile projections by
 accepted server instance and config revision. Failed refreshes remain stale.
 The shared provider predicate requires Compatible or Unverified, a dedicated
-lane, no blockers and a numeric Codex version at least 0.169.0. It preserves the
+lane, no blockers and a numeric Codex version at least 0.172.0 (raised from 0.169.0 on 2026-11-25). It preserves the
 producer's three-u64 parsing semantics and imposes no upper version bound.
 A saved eligible Profile wins; only a sole eligible Profile may be chosen
 automatically. Model and effort use eligible saved or advertised defaults.

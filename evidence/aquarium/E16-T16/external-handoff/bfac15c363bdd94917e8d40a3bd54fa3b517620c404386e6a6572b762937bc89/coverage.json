@@ -1,0 +1,30 @@
+{
+  "schema": "gul.phase4-coverage-projection/v1",
+  "task": "E16-T16",
+  "epic": "E16",
+  "epic024_task098_repin_scope": [
+    "Raised CreationProfileEligible numeric floor from Codex 0.169.0 to 0.172.0 (dropping lower versions) across Go provider/engine/settings/API/v2fixture/tests and native harness",
+    "Pinned default H3 release candidate selector to dolgorae-gul-e16-h3-819dd50c9e78 (Dolgorae v0.1.4 commit 2cbe5950..., binary 819dd50c..., archive 5b7a076b..., unchanged descriptor c34b1da6... and contract lock acd95a6f...)",
+    "Retained dolgorae-gul-e16-h3-8fb6a3578ae3 as explicit PreviousH3ReleaseCandidate for in-place upgrade verification",
+    "Verified EPIC-024 TASK-095 unclassified config.toml digest-only isolation (U3) and TASK-096 quiescent automatic rollover (U1) plus live-member refusal and operator migration (U2)"
+  ],
+  "gul_matrix_rows": {
+    "GU-01": "PASS (accountless release-lifecycle, U1/U2/U3 Gul Session/Turn/Close, serial make test on H3 819dd50c + H4 bfac15c3/4e0b739c + Codex 0.172.0; new-H4 real-account check pending separate approval)",
+    "GU-02": "PASS (accountless release-lifecycle writer refusal + original-key lookup + restart reconnect, serial make test)",
+    "GU-03": "PASS (accountless release-lifecycle, 250-turn release-history paging/originals, U3 zero-leak unclassified config.toml check, serial make test)",
+    "GU-04": "PASS (serial make test 6-stream allocator/fairness/idle-polling + inherited 30-min 3-client campaign under 2026-11-17 amendment)",
+    "GU-05": "PASS (accountless release-lifecycle + 250-turn release-history + U1/U2/U3 on exact unchanged H3 819dd50c + H4 bfac15c3/4e0b739c + Codex 0.172.0; new-H4 real-account check pending separate approval)",
+    "GU-06": "PASS (immutable Gul.app & Gul Candidate.app dirty:false builds + isolated candidate lsof/HTTP2/CSP smoke + U1/U2 in-place upgrade checks + inherited v12/v13 restore & 30-min soak under 2026-11-11/2026-11-17 amendments)"
+  },
+  "remaining_items": [
+    "Bounded real-account verification on the new H3 (819dd50c...) + H4 (bfac15c3... / 4e0b739c...) + Codex 0.172.0 tuple (pending separate approval)",
+    "Suspended physical iPhone/iPad device, installed PWA, performance benchmark, and actual 24-hour/OS-sleep checkpoints under Master's 2026-11-11 and 2026-11-17 amendments",
+    "Phase 5 independent verification and Gate C/D (Dolgorae EPIC-022 TASK-088/089)"
+  ],
+  "prepared_v2_docs": {
+    "status": "inactive_retained_unchanged",
+    "total_lines": 1017,
+    "active_lines": 967,
+    "line_budget": 1300
+  }
+}

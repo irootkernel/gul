@@ -1,0 +1,97 @@
+{
+  "schema": "gul.phase4-native-observations/v1",
+  "identity_policy": "Non-sensitive digests and normalized outcomes only; no credentials, raw logs, local paths, or runtime session tokens.",
+  "accountless_functional": [
+    {
+      "case": "release-lifecycle",
+      "approval_sha256": "c891baae66bc5f8f0108869e664f141c41b77b841ca8885a46f4c36eeb8b34be",
+      "target_manifest_sha256": "c52bebb14fc349ca1f8e0ace564894aa4cd6e255a54ad8e19007fa9674fa52b7",
+      "driver_stdout_sha256": "e658dd93a4ad98940112b4d8006cfad2ab3eb01512b1024aeca437dfda99e14c",
+      "driver_stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "cleanup_receipt_sha256": "ce7ae516b2e916784fc5c5dc7719730e0fb8136c0d7c712e3ebc831c563da506",
+      "responses_requests": 11,
+      "mcp_decisions": 1,
+      "public_runs_closed": 2,
+      "physical_absence_samples": 5,
+      "native_pass": true
+    },
+    {
+      "case": "release-history",
+      "approval_sha256": "cad2cbac49e309b8f7ec617554ca5fd254b79c1fe3a5d5b590b95c70390a200e",
+      "driver_stdout_sha256": "06a5845e0fc01d430780b0311e6b764d89aa092a24c6103beaf20c5055c56a33",
+      "driver_stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "cleanup_receipt_sha256": "715fb59f93426155488d5e98b682f19e023a356200e62f33cadbb53ab518eae0",
+      "responses_requests": 250,
+      "submitted_turns": 250,
+      "public_runs_closed": 1,
+      "physical_absence_samples": 5,
+      "native_pass": true
+    }
+  ],
+  "epic024_upgrade_and_config_checks": {
+    "u1_idle_automatic_rollover": {
+      "from_h3_sha256": "8fb6a3578ae3719cf69acbb218d4ae2b1caff8fee60353846233aff79fbd532c",
+      "to_h3_sha256": "819dd50c9e7837a367c6803b944c0855e7a64c74c646c3da5189970b30d7c819",
+      "incumbent_server_key": "2f6989df1edd3f6e2975ed9f93ca63329361c6603cc37df77a7131d6519eeecf",
+      "incumbent_membership_revision": 0,
+      "pre_rollover_gul_preflight_blocked": true,
+      "pre_rollover_gul_domain_code": "ERROR_CODE_WORKSPACE_NOT_PROVISIONED",
+      "pre_rollover_gul_action": "ACTION_CLASS_OPERATOR_REPAIR",
+      "automatic_rollover_rc": 0,
+      "automatic_rollover_started": true,
+      "new_server_key": "8be6a55aa32cf7b4b5f41c23766111641905d869715d347a67cee8845dc7d54a",
+      "new_server_epoch": 1,
+      "old_pid_gone": true,
+      "observer_automatic_rollover_rc": 0,
+      "post_rollover_gul_turn_settled": true,
+      "post_rollover_gul_closed": true,
+      "remaining_owned_processes": 0,
+      "pass": true
+    },
+    "u2_live_member_operator_migration": {
+      "from_h3_sha256": "8fb6a3578ae3719cf69acbb218d4ae2b1caff8fee60353846233aff79fbd532c",
+      "to_h3_sha256": "819dd50c9e7837a367c6803b944c0855e7a64c74c646c3da5189970b30d7c819",
+      "live_incumbent_server_key": "79bdb93d567f41734bf5f853386889b513acf9834e370acd1d9c9efbd17dc78e",
+      "open_runs_before_upgrade": 1,
+      "automatic_rollover_refused_rc": 4,
+      "automatic_rollover_refusal_code": "PROFILE_SERVER_BUSY",
+      "non_interrupt_migrate_refused_rc": 4,
+      "non_interrupt_migrate_refusal_code": "PROFILE_SERVER_BUSY",
+      "incumbent_survived_refusals": true,
+      "new_h4_gul_preflight_blocked_while_live": true,
+      "new_h4_gul_controller_health_while_live": "DIAGNOSTIC_HEALTH_BLOCKED",
+      "live_member_quiesced_close": true,
+      "operator_migrate_rc": 0,
+      "operator_migrated": true,
+      "operator_migration_id": "01a210f2-ffe7-7582-be62-795ab0913206",
+      "migrated_server_key": "5a91c746371b269b83c9af070c5254ab3e84a86d8627045a025ba31472d51af6",
+      "migrated_server_epoch": 1,
+      "old_pid_gone": true,
+      "post_migration_gul_turn_settled": true,
+      "post_migration_gul_closed": true,
+      "remaining_owned_processes": 0,
+      "pass": true
+    },
+    "u3_unclassified_config_digest_only": {
+      "unclassified_key_name": "compact_prompt",
+      "diagnostic_code": "CODEX_CONFIGURATION_UNCLASSIFIED",
+      "diagnostic_omitted_key_count": 0,
+      "server_key_value_1": "6c25020b884d7253bc9deeafb52b06fe80897bd9667b4503a212bce420e769a6",
+      "server_key_value_2": "9fe1ecfa42a9dc1af24d9e6578ae8d66cd39422528b2789b939de62d2af50ce8",
+      "server_key_changed_on_value_mutation": true,
+      "gul_profile_eligible": true,
+      "gul_runtime_version": "0.172.0",
+      "gul_runtime_unverified": true,
+      "gul_turn_settled": true,
+      "gul_closed": true,
+      "canary_leaks_in_cli_api_logs_or_state": 0,
+      "remaining_owned_processes": 0,
+      "pass": true
+    }
+  },
+  "bounded_account": {
+    "status": "pending_separate_approval",
+    "executed_on_this_h4": false,
+    "note": "Real-account verification was explicitly excluded from this accountless/upgrade requalification and remains separately gated after this H4 package is finalized. Prior real-account evidence on 8fb6a357/b9d1750e/Codex 0.169.0 is retained historically and is not transferred to this H3/H4/Codex 0.172.0 tuple."
+  }
+}

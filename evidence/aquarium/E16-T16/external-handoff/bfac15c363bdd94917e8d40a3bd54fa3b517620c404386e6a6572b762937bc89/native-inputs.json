@@ -1,0 +1,42 @@
+{
+  "schema": "gul.phase4-native-inputs/v1",
+  "h1_contract": {
+    "source_commit": "0927cbf87b0a3ba37c8509016c99f14c3f9f3c29",
+    "lock_sha256": "5900393481ed200c6ef4eadab96b034d679f3e4cc6b0d42b764c4211c94a862a",
+    "entry_sha256": "abdff6070f49ed729f191816b727802b76029e26449863297de7f852a4233a5d",
+    "descriptor_sha256": "c34b1da680ef7f8edfd8eb744047b0981311a4076b3c05c3d4adb4986565f8f5"
+  },
+  "current_v2_generated_contract": {
+    "generated_lock_sha256": "acd95a6f7aa236bd6425ed68afad5f6942dfbac51e7f5b60680e7cabcc047360",
+    "historical_lock_sha256": "8ce492948a40bfd67f1ebcaf3a34b9e8ad768fff823d8650084c53cbdb4c5ae6"
+  },
+  "provider_h3": {
+    "candidate_id": "dolgorae-gul-e16-h3-819dd50c9e78",
+    "git_base": "2cbe59500b88fc298ae2911e0e6fa275c4377c7c",
+    "archive_sha256": "5b7a076b78ba66fe22b890f983ddeedeadb6645d7a5159af43adc6cd1e0f0fea",
+    "binary_sha256": "819dd50c9e7837a367c6803b944c0855e7a64c74c646c3da5189970b30d7c819",
+    "version": "0.1.4"
+  },
+  "previous_provider_h3": {
+    "candidate_id": "dolgorae-gul-e16-h3-8fb6a3578ae3",
+    "git_base": "4e7f7d12c4fe93f51bd342c17b8e30b2612a5c44",
+    "binary_sha256": "8fb6a3578ae3719cf69acbb218d4ae2b1caff8fee60353846233aff79fbd532c",
+    "version": "0.1.4"
+  },
+  "consumer_h4": {
+    "git_base": "08bd4f161a50ef9fdc25ea475abe3c30fc0ff8c1",
+    "production_binary_sha256": "bfac15c363bdd94917e8d40a3bd54fa3b517620c404386e6a6572b762937bc89",
+    "production_info_plist_sha256": "c99a136b69400ad91e46357a2f23508ff887543794d8803aa282ef320cb5225d",
+    "production_manifest_sha256": "ee4ba8124464fe32d2d565adc6af62e2729e0aa7373d0b3aa71642d3d12e8a53",
+    "candidate_binary_sha256": "4e0b739c38cf7d8c394dfaf552d6afdf52014f2e60d07396914996b704eacda5",
+    "candidate_info_plist_sha256": "23960846f73663b54ba4be47a9a189f005c17008c8bec4bddbe3acf08be3e268",
+    "candidate_manifest_sha256": "44ac4673eb95ff7bfa80de145e46b46a0b867158c6d694dc8fc3ac4eb7ac5989",
+    "frontend_manifest_sha256": "b5cc0b862adb9aa35364270dde1d1e8e58085839ece8c90b36a9195be8f43132"
+  },
+  "codex_runtime": {
+    "version": "0.172.0",
+    "executable_sha256": "f30a99714dc984876864239ef60563949b1e21421a7c9180422f51fd39186bc6",
+    "companion_sha256": "0694f0e5c606a0015786cb94fb527b9526b4d892574cf5ba0e6bc7618cbc0d9d",
+    "exec_server_sha256": "5add3be98ac625b1a6a2b4062f058d17a13466abf12e5c8a74795764f337622e"
+  }
+}

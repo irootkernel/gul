@@ -5,7 +5,35 @@
 | Role | Non-normative implementation observations, dependencies, risks, and handoff |
 | Product | Gul |
 | Version | 0.1-dolgorae-consumer-v1 |
-| Last updated | 2026-11-23 |
+| Last updated | 2026-11-25 |
+
+## E16 Phase 4 EPIC-024 / TASK-098 H3/H4 accountless & upgrade requalification, 2026-11-25
+
+Following Dolgorae's `EPIC-024` / `TASK-098` H3 candidate (`TASK-095` digest-only
+unclassified `CODEX_HOME/config.toml` isolation and `TASK-096` quiescent
+automatic Profile Server rollover and live-member operator migration), Gul
+raised its new-creation floor from Codex `0.169.0` to `0.172.0` (dropping lower
+versions for new creation while preserving existing accepted bindings' recovery
+and Close authority), re-pinned its default H3 candidate selector to
+`dolgorae-gul-e16-h3-819dd50c9e78` (commit
+`2cbe59500b88fc298ae2911e0e6fa275c4377c7c`, archive SHA-256
+`5b7a076b78ba66fe22b890f983ddeedeadb6645d7a5159af43adc6cd1e0f0fea`, binary
+SHA-256 `819dd50c9e7837a367c6803b944c0855e7a64c74c646c3da5189970b30d7c819`,
+unchanged public-v2 descriptor `c34b1da6...` and generated contract lock
+`acd95a6f...`), retained `dolgorae-gul-e16-h3-8fb6a3578ae3` as
+`PreviousH3ReleaseCandidate`, committed Stage 1 (`08bd4f161a50ef9fdc25ea475abe3c30fc0ff8c1`),
+and rebuilt immutable `dirty: false` H4 bundles:
+
+- **Production `Gul.app`**: executable SHA-256 `bfac15c363bdd94917e8d40a3bd54fa3b517620c404386e6a6572b762937bc89`, `Info.plist` `c99a136b...`, `package-manifest.json` `ee4ba812...`.
+- **Candidate `Gul Candidate.app`**: executable SHA-256 `4e0b739c38cf7d8c394dfaf552d6afdf52014f2e60d07396914996b704eacda5`, `Info.plist` `23960846...`, `package-manifest.json` `44ac4673...`, isolated loopback-only `lsof`/HTTP2/CSP smoke PASS.
+- **Codex `0.172.0` runtime**: `codex` `f30a9971...`, companion `codex-code-mode-host` `0694f0e5...`, `codex-exec-server` `5add3be9...`.
+- **Accountless native campaigns**: `release-lifecycle` (`native_pass: true`, `approval_sha256` `c891baae...`, `driver.stdout` `e658dd93...`, 11 Responses, 1 MCP decision, 2 closed runs, 5 absence samples, 0 remaining processes) and `release-history` (`native_pass: true`, `approval_sha256` `cad2cbac...`, 250 consecutive turns, `driver.stdout` `06a5845e...`, 1 closed run, 5 absence samples, 0 remaining processes).
+- **EPIC-024 upgrade & config checks (`8fb6a357...` → `819dd50c...`, Codex `0.172.0`)**:
+  - **U1 (idle automatic rollover)**: previous H3 idle server (`2f6989df...`, 0 members) automatically rolled over to new H3 (`8be6a55a...`, `rc=0`, `started=true`, old PID absent); pre-rollover Gul safely blocked creation (`creation_preflight_rejected: true`, `ACTION_CLASS_OPERATOR_REPAIR`), and post-rollover Gul Session/Turn/Close passed with 0 remaining processes.
+  - **U2 (live member operator migration)**: with 1 live Gul Run on previous H3 (`79bdb93d...`), new H3 refused both automatic rollover (`PROFILE_SERVER_BUSY`, `rc=4`) and non-interrupting `profile server migrate` (`PROFILE_SERVER_BUSY`, `rc=4`) without disturbing the live incumbent, while new H4 Gul reported blocked preflight/controller health; after closing the live member, `dolgorae profile server migrate` succeeded (`migrated: true`, `migration_id: 01a210f2-ffe7-7582-be62-795ab0913206`, `server_epoch: 1`, old PID absent), followed by post-migration Gul Session/Turn/Close with 0 remaining processes.
+  - **U3 (unclassified `config.toml` digest-only isolation)**: real Codex `0.172.0` unclassified key `compact_prompt` emitted `CODEX_CONFIGURATION_UNCLASSIFIED` naming only `compact_prompt`, changed `server_key` (`6c25020b...` → `9fe1ecfa...`) when its value mutated, passed Gul Profile eligibility (`0.172.0`, `runtimeUnverified: true`) and Session/Turn/Close, with 0 canary leaks across CLI/API/logs/state and 0 remaining processes.
+- **Bounded real-account verification boundary**: not executed on this new H3/H4/Codex `0.172.0` tuple; pending separate approval after this H4 package is finalized. Prior real-account evidence on `8fb6a357...`/`b9d1750e...`/Codex `0.169.0` remains historical only.
+- **Promoted Phase 4 H4 evidence**: `evidence/aquarium/E16-T16/external-handoff/bfac15c363bdd94917e8d40a3bd54fa3b517620c404386e6a6572b762937bc89/manifest.json` (`sha256:8a850d64820d7534ca039debf42b8785cbb6e316255f80a61114025888a649f2`, preserving predecessor `b9d1750e...` untouched).
 
 ## E16 Phase 4 H3/H4 effort-override requalification, 2026-11-23
 

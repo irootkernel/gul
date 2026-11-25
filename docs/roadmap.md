@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Role | Sole authority for task identity, order, status, dependencies, and phase |
-| Revision | 2026-11-23 E16 completed (Phase 4 H4 closeout) |
+| Revision | 2026-11-25 E16 completed (Phase 4 EPIC-024 / TASK-098 H3/H4 accountless & upgrade requalification) |
 | Active Task | None |
 | Next | Phase 5 independent verification and joint release handoff (Dolgorae EPIC-022 TASK-088/TASK-089) |
 | Required provider | Dolgorae v0.1.4 public v2 and agreed consumer v2; isolated joint RCs before either release |
@@ -39,10 +39,14 @@ authorization.
 
 E16-T16 also tracks the optional Start reconciliation RPC, resolution of the
 existing real-account attempts in their original namespaces, and qualification
-of the candidate pair. The isolated candidate app selects the final immutable EPIC-021 H3 release
-candidate (`dolgorae-gul-e16-h3-8fb6a3578ae3`, binary SHA-256
-`8fb6a3578ae3719cf69acbb218d4ae2b1caff8fee60353846233aff79fbd532c`, superseding
-`8d529950e597` with Codex `>=0.169.0` effort-override support) by
+of the candidate pair. The isolated candidate app selects the immutable EPIC-024 / TASK-098 H3 release
+candidate (`dolgorae-gul-e16-h3-819dd50c9e78`, binary SHA-256
+`819dd50c9e7837a367c6803b944c0855e7a64c74c646c3da5189970b30d7c819`, archive SHA-256
+`5b7a076b78ba66fe22b890f983ddeedeadb6645d7a5159af43adc6cd1e0f0fea`, commit
+`2cbe59500b88fc298ae2911e0e6fa275c4377c7c`, superseding
+`dolgorae-gul-e16-h3-8fb6a3578ae3` with Codex `>=0.172.0` creation policy,
+`TASK-095` unclassified `config.toml` digest-only isolation, and `TASK-096`
+quiescent rollover/migration) by
 executable hash and uses the Start reconciliation and client contract in
 [current-v2](../contract/current-v2/pin.json). The current generated
 contract lock SHA-256 is
@@ -53,7 +57,7 @@ historical `8ce492948a40bfd67f1ebcaf3a34b9e8ad768fff823d8650084c53cbdb4c5ae6`).
 
 Allowed executable states are `Planned`, `In Progress`, `In Review`, `Completed`,
 `Blocked`, and `Deferred`. `Retired` preserves a historical non-executable ID.
-At most one Task is In Progress or In Review globally. E15 and its retained T1..T4 and T21 are Completed after whole-Epic validation and Master's final acceptance. E16-T1..T16 and E16 are Completed after Profile 2 remediation, final immutable H4 packaging (`Gul.app` `b9d1750e...` / `Gul Candidate.app` `6cd9901a...`), independent review, serial `make test`, accountless native `release-lifecycle`/`release-history`, bounded real-account verification (`effort="low"` differing from `config.toml` default `high`) against unchanged H3 (`8fb6a357...`), and promoted Phase 4 H4 evidence. Its original delegated member acceptance and first whole-product audit findings remain preserved as history. T5's packaging and bounded migration/recovery evidence retain their original failure and applicability limits. Original E15-T5..T20 are Retired.
+At most one Task is In Progress or In Review globally. E15 and its retained T1..T4 and T21 are Completed after whole-Epic validation and Master's final acceptance. E16-T1..T16 and E16 are Completed after Profile 2 remediation, prior immutable H4 closeout (`Gul.app` `b9d1750e...` / `Gul Candidate.app` `6cd9901a...` against H3 `8fb6a357...` and Codex `0.169.0`, preserved historically), and 2026-11-25 EPIC-024 / TASK-098 requalification (`Gul.app` `bfac15c3...` / `Gul Candidate.app` `4e0b739c...` against H3 `819dd50c...` and Codex `0.172.0`, covering serial `make test`, isolated smoke, accountless native `release-lifecycle` and 250-turn `release-history`, U1/U2 in-place upgrade checks from `8fb6a357...`, U3 unclassified `config.toml` digest-only check, independent review, and promoted Phase 4 H4 evidence; new-H4 bounded real-account verification remains pending separate approval). Its original delegated member acceptance and first whole-product audit findings remain preserved as history. T5's packaging and bounded migration/recovery evidence retain their original failure and applicability limits. Original E15-T5..T20 are Retired.
 E2-T0/T1/T2/T3 are Completed at their accepted completion checkpoints.
 E14-T1 and E14 are Completed for the assembled fake-provider scope.
 A Task completes only after its scoped outputs, verification, documentation,
