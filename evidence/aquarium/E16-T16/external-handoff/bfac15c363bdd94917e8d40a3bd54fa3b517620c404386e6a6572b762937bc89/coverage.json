@@ -9,15 +9,14 @@
     "Verified EPIC-024 TASK-095 unclassified config.toml digest-only isolation (U3) and TASK-096 quiescent automatic rollover (U1) plus live-member refusal and operator migration (U2)"
   ],
   "gul_matrix_rows": {
-    "GU-01": "PASS (accountless release-lifecycle, U1/U2/U3 Gul Session/Turn/Close, serial make test on H3 819dd50c + H4 bfac15c3/4e0b739c + Codex 0.172.0; new-H4 real-account check pending separate approval)",
-    "GU-02": "PASS (accountless release-lifecycle writer refusal + original-key lookup + restart reconnect, serial make test)",
-    "GU-03": "PASS (accountless release-lifecycle, 250-turn release-history paging/originals, U3 zero-leak unclassified config.toml check, serial make test)",
+    "GU-01": "PASS (accountless release-lifecycle, U1/U2/U3 Gul Session/Turn/Close, bounded real-account CAN_EDIT effort-override flow, serial make test on H3 819dd50c + H4 bfac15c3/4e0b739c + Codex 0.172.0)",
+    "GU-02": "PASS (accountless release-lifecycle writer refusal + original-key lookup + restart reconnect, bounded real-account Gul Candidate.app restart/reconnect, serial make test)",
+    "GU-03": "PASS (accountless release-lifecycle, 250-turn release-history paging/originals, U3 zero-leak unclassified config.toml check, bounded real-account zero host-path leaks, serial make test)",
     "GU-04": "PASS (serial make test 6-stream allocator/fairness/idle-polling + inherited 30-min 3-client campaign under 2026-11-17 amendment)",
-    "GU-05": "PASS (accountless release-lifecycle + 250-turn release-history + U1/U2/U3 on exact unchanged H3 819dd50c + H4 bfac15c3/4e0b739c + Codex 0.172.0; new-H4 real-account check pending separate approval)",
-    "GU-06": "PASS (immutable Gul.app & Gul Candidate.app dirty:false builds + isolated candidate lsof/HTTP2/CSP smoke + U1/U2 in-place upgrade checks + inherited v12/v13 restore & 30-min soak under 2026-11-11/2026-11-17 amendments)"
+    "GU-05": "PASS (accountless release-lifecycle + 250-turn release-history + U1/U2/U3 + bounded real-account flow on exact unchanged H3 819dd50c + H4 bfac15c3/4e0b739c + Codex 0.172.0)",
+    "GU-06": "PASS (immutable Gul.app & Gul Candidate.app dirty:false builds + isolated candidate lsof/HTTP2/CSP smoke + U1/U2 in-place upgrade checks + bounded real-account teardown + inherited v12/v13 restore & 30-min soak under 2026-11-11/2026-11-17 amendments)"
   },
   "remaining_items": [
-    "Bounded real-account verification on the new H3 (819dd50c...) + H4 (bfac15c3... / 4e0b739c...) + Codex 0.172.0 tuple (pending separate approval)",
     "Suspended physical iPhone/iPad device, installed PWA, performance benchmark, and actual 24-hour/OS-sleep checkpoints under Master's 2026-11-11 and 2026-11-17 amendments",
     "Phase 5 independent verification and Gate C/D (Dolgorae EPIC-022 TASK-088/089)"
   ],

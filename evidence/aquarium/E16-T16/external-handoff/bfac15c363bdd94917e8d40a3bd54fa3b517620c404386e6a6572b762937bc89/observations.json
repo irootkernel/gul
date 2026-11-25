@@ -90,8 +90,51 @@
     }
   },
   "bounded_account": {
-    "status": "pending_separate_approval",
-    "executed_on_this_h4": false,
-    "note": "Real-account verification was explicitly excluded from this accountless/upgrade requalification and remains separately gated after this H4 package is finalized. Prior real-account evidence on 8fb6a357/b9d1750e/Codex 0.169.0 is retained historically and is not transferred to this H3/H4/Codex 0.172.0 tuple."
+    "status": "passed",
+    "executed_on_this_h4": true,
+    "scenario": "writable-effort-override-unclassified-config-restart-followup-close",
+    "model": "gpt-6.2-sol",
+    "profile_config_toml_default_effort": "high",
+    "effort": "low",
+    "codex_version": "0.172.0",
+    "real_config_toml_unclassified_key_admitted": "daybreak",
+    "sessions": 1,
+    "turns": 2,
+    "turn1": {
+      "create_first_attempt_ok": true,
+      "unverified_badge_displayed": true,
+      "effort_override_accepted_without_correlation_mismatch": true,
+      "workspace_write_executed_in_can_edit_mode": true,
+      "interactive_approval_prompt_emitted": false,
+      "interactive_approval_note": "In CAN_EDIT workspace-write mode on Codex 0.172.0, the in-workspace file write executed without requesting escalated approval; interactive approval card path-redaction and UI resolution remain covered by serial make test Chrome suites and accountless release-lifecycle.",
+      "file_write_sha256": "79f637dbefc9e62a1d9fc8e167280c03c7e3d224a32daceb2917cccf0dfb90ad",
+      "file_lines": 1,
+      "file_bytes": 37,
+      "assistant_token_verified": true
+    },
+    "restart_reconnect": {
+      "gul_candidate_restarted": true,
+      "loopback_only_lsof_verified": true,
+      "surviving_run_reattached": true,
+      "host_path_leak_detected": false
+    },
+    "turn2": {
+      "read_only_followup_submitted": true,
+      "file_unchanged_sha256": "79f637dbefc9e62a1d9fc8e167280c03c7e3d224a32daceb2917cccf0dfb90ad",
+      "followup_token_verified": true,
+      "host_path_leak_detected": false
+    },
+    "close_and_teardown": {
+      "ui_normal_close_confirmed": true,
+      "gul_state": "RUN_LIFECYCLE_CLOSED",
+      "dolgorae_state": "closed",
+      "dolgorae_writer_state": "none",
+      "dolgorae_server_lane_state": "absent",
+      "dolgorae_event_cursor": "32",
+      "dolgorae_audit_jsonl_records": 32,
+      "dolgorae_audit_jsonl_sha256": "cc8a0397fdbbeb3e44288b57bceb505f20cf41879405688427a89c64799a9343",
+      "remaining_owned_processes": 0,
+      "port_clear": true
+    }
   }
 }

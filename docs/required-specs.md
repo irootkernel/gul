@@ -734,11 +734,12 @@ on 2026-11-25 against immutable EPIC-024 / TASK-098 H3 (`819dd50c...`), new H4
 (`bfac15c3...` / `4e0b739c...`), and Codex `0.172.0` (`>=0.172.0` creation
 floor) for deterministic accountless native campaigns (`release-lifecycle`,
 250-turn `release-history`), U1/U2 in-place upgrade checks (`8fb6a357...` →
-`819dd50c...`), and U3 unclassified `config.toml` digest-only isolation
+`819dd50c...`), U3 unclassified `config.toml` digest-only isolation, and
+bounded isolated real-account verification (`effort="low"` override vs
+`config.toml` default `high`, real unclassified key `daybreak` admitted via
+`TASK-095`, restart/reconnect, follow-up, normal UI Close, 0 processes)
 (`docs/implementation-memo.md` and the promoted H4 evidence package; prior H3
-`8fb6a357...` / H4 `b9d1750e...` evidence including its bounded real-account
-check remains preserved historically, while new-H4 bounded real-account
-verification remains pending separate approval). Phase 5
+`8fb6a357...` / H4 `b9d1750e...` evidence remains preserved historically). Phase 5
 independent verification (`EPIC-022` `TASK-088`/`TASK-089`), Gates C/D, authority
 promotion, publication/installation, and suspended performance/physical-device
 checkpoints remain separate.
