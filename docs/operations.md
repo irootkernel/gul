@@ -74,13 +74,14 @@ production data and ports, Tailnet
 configuration, and launchd/diagnose delivery. Ordinary `make app`
 keeps published-provider admission and the production identity.
 
-The default `dolgorae-gul-e16-h3-819dd50c9e78` selection pins the immutable
-EPIC-024 / TASK-098 H3 release candidate (binary SHA-256 `819dd50c9e7837a367c6803b944c0855e7a64c74c646c3da5189970b30d7c819`,
-archive SHA-256 `5b7a076b78ba66fe22b890f983ddeedeadb6645d7a5159af43adc6cd1e0f0fea`,
-commit `2cbe59500b88fc298ae2911e0e6fa275c4377c7c`, superseding
-`dolgorae-gul-e16-h3-8fb6a3578ae3` with Codex `>=0.172.0` creation policy,
-`TASK-095` unclassified `config.toml` digest-only isolation, and `TASK-096`
-quiescent rollover/migration)
+The default `dolgorae-gul-e16-h3-3d3355e8481e` selection pins the immutable
+EPIC-024 / TASK-098 H3 release candidate (binary SHA-256 `3d3355e8481e08c014409b7369d0e730f885a1ee75abd96efa7e0f7e1fefd017`,
+archive SHA-256 `025e4756aea0fdfcb5378afbfefaaa9daeab81a37cacdbc2fe6c1138b1bcbc7d`,
+commit `4d69005fee698e96d2f5a879189d8f359ed24f2f`, superseding
+`dolgorae-gul-e16-h3-8fb6a3578ae3` and intermediate `819dd50c9e78` with Codex
+`>=0.172.0` creation policy, Profile `COMPATIBLE` registration, `TASK-095`
+unclassified `config.toml` digest-only isolation, and `TASK-096` quiescent
+rollover/migration)
 and checks the public v2 descriptor. The candidate package also retains the
 earlier explicit selectors `dolgorae-gul-e16-h3-8fb6a3578ae3`,
 `dolgorae-gul-e16-startup-cb10d05f4e1b`,
@@ -100,7 +101,7 @@ setup can finish.
 For explicitly authorized isolated provider qualification, the release
 executable's `serve` command accepts `--development-provider-candidate` with
 the fixed H3 selector, `dolgorae-codex169-28b7f743`,
-`dolgorae-gul-e16-close-be172e77f689`, `dolgorae-gul-e16-startup-cb10d05f4e1b`, `dolgorae-gul-e16-h3-8fb6a3578ae3`, or `dolgorae-gul-e16-h3-819dd50c9e78`. Supply the matching absolute
+`dolgorae-gul-e16-close-be172e77f689`, `dolgorae-gul-e16-startup-cb10d05f4e1b`, `dolgorae-gul-e16-h3-8fb6a3578ae3`, or `dolgorae-gul-e16-h3-3d3355e8481e`. Supply the matching absolute
 `--dolgorae-executable`, a private `--provider-home`, a private data directory,
 and an isolated port. Leave the Tailnet host empty. Gul checks these settings
 before and after loading saved state and protects

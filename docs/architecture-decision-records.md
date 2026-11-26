@@ -1206,7 +1206,8 @@ Commitments from 2026-11-17 remain preserved historically; on 2026-11-25 Master
 approved raising the new-creation numeric floor to Codex `>=0.172.0` (dropping
 lower versions for new creation while retaining accepted bindings' recovery and
 Close authority) and re-pinning the default H3 candidate selector to EPIC-024 /
-TASK-098 `dolgorae-gul-e16-h3-819dd50c9e78` (`819dd50c...`, retaining
+TASK-098 `dolgorae-gul-e16-h3-3d3355e8481e` (`3d3355e8...`, commit `4d69005f...`,
+superseding intermediate `819dd50c...` and retaining
 `dolgorae-gul-e16-h3-8fb6a3578ae3` as the prior H3 baseline).
 
 Master separately approved current-Mac private desktop qualification for this

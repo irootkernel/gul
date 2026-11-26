@@ -1,0 +1,155 @@
+{
+  "schema": "gul.phase4-native-qualification/v1",
+  "target": {
+    "release_application_files": {
+      "Gul.app/Contents/Info.plist": "c99a136b69400ad91e46357a2f23508ff887543794d8803aa282ef320cb5225d",
+      "Gul.app/Contents/MacOS/gul": "9175b40a00971e34c6743de341ed7cda09d2913504ddd91c3f5986c8feaff582"
+    },
+    "release_package_manifest_sha256": "f9a15b36d03480e7078a65a15ee537fc3ee075cea10974b2d1bc93a8d5bb15df",
+    "candidate_application_files": {
+      "Gul Candidate.app/Contents/Info.plist": "23960846f73663b54ba4be47a9a189f005c17008c8bec4bddbe3acf08be3e268",
+      "Gul Candidate.app/Contents/MacOS/gul": "03d62d5dd1581719ebc54aa8ebe44220c6e7c5e28809adff202e417b3b2ea074"
+    },
+    "candidate_package_manifest_sha256": "a4064ff357970b4454ed8e2b2d4ee8280955864590779355c17e3077876bd350",
+    "h4_archive_sha256": "f9cfa01ad8755ac059bd20162f208d5ebdb48688afdd987dd5e40a3cb9a6e045",
+    "embedded_frontend_manifest_sha256": "b5cc0b862adb9aa35364270dde1d1e8e58085839ece8c90b36a9195be8f43132",
+    "committed_pin_commit": "3e8b7ef3f3840b82b9e63260a2940d75806ccd20",
+    "embedded_package_source_base_commit": "08bd4f161a50ef9fdc25ea475abe3c30fc0ff8c1",
+    "embedded_package_source_diff_sha256": "af3895ac91fd6e401f48aae7b1cbb80ce5d08910b309565dbee4b95cc87430e2",
+    "native_peer_candidate_id": "dolgorae-gul-e16-h3-3d3355e8481e",
+    "native_peer_source_commit": "4d69005fee698e96d2f5a879189d8f359ed24f2f",
+    "native_peer_archive_sha256": "025e4756aea0fdfcb5378afbfefaaa9daeab81a37cacdbc2fe6c1138b1bcbc7d",
+    "native_peer_executable_sha256": "3d3355e8481e08c014409b7369d0e730f885a1ee75abd96efa7e0f7e1fefd017",
+    "previous_native_peer_candidate_id": "dolgorae-gul-e16-h3-8fb6a3578ae3",
+    "previous_native_peer_executable_sha256": "8fb6a3578ae3719cf69acbb218d4ae2b1caff8fee60353846233aff79fbd532c",
+    "native_runtime_executable_sha256": "f30a99714dc984876864239ef60563949b1e21421a7c9180422f51fd39186bc6",
+    "native_runtime_companion_sha256": "0694f0e5c606a0015786cb94fb527b9526b4d892574cf5ba0e6bc7618cbc0d9d",
+    "native_runtime_exec_server_sha256": "5add3be98ac625b1a6a2b3062f058d17a13466abf12e5c8a74795764f337622e",
+    "retained_foundation_lock_sha256": "5900393481ed200c6ef4eadab96b034d679f3e4cc6b0d42b764c4211c94a862a",
+    "current_generated_contract_lock_sha256": "acd95a6f7aa236bd6425ed68afad5f6942dfbac51e7f5b60680e7cabcc047360",
+    "negotiated_descriptor_sha256": "c34b1da680ef7f8edfd8eb744047b0981311a4076b3c05c3d4adb4986565f8f5",
+    "codex_app_server_version": "0.172.0",
+    "codex_creation_floor_version": "0.172.0"
+  },
+  "serial_make_test": {
+    "outcome": "pass",
+    "exit_code": 0,
+    "umask": "0022",
+    "scope": "Full serial make test on exact 08bd4f16 + 3-path H3 pin diff af3895ac... (equivalent to committed pin 3e8b7ef3 on all code/pin/test paths), plus fresh contract-check and focused gateway/cmd Go tests on committed 3e8b7ef3."
+  },
+  "isolated_package_smoke": {
+    "channels_verified": [
+      "production",
+      "candidate"
+    ],
+    "listener": "private loopback HTTPS",
+    "provider_ready": true,
+    "provider_protocol": 2,
+    "provider_version": "0.1.4",
+    "runtime_version": "0.172.0",
+    "profile_unverified": false,
+    "unauthenticated_refused": true,
+    "model_requests": 0
+  },
+  "accountless_native_campaigns": {
+    "release_lifecycle": {
+      "approval_sha256": "144d03be93c232ac422f9de98ba4299b7b5739fe5255bee421d849d5e04be943",
+      "driver_exit": 0,
+      "driver_stdout_sha256": "ffae08a0c2a90c56bbdf467966c6cf4ca019ade8bf636ff1667da82f36a2f78f",
+      "responses_requests": 11,
+      "mcp_decisions": 1,
+      "public_runs_closed": 2,
+      "physical_owned_processes_remaining": 0,
+      "native_pass": true
+    },
+    "release_history": {
+      "approval_sha256": "d448f3486c7c3acc01ce0a1a610200c110685dcbe42add1e9ce84fb4e6c34383",
+      "driver_exit": 0,
+      "driver_stdout_sha256": "9a1f17d12b3e388ecd9e518fa67878dbcb573dbe8f105f1d59a6ebd44dd4b1f9",
+      "responses_requests": 250,
+      "submitted_turns": 250,
+      "items": 500,
+      "forward_items": 50,
+      "original_bytes": 276066,
+      "original_sha256": "ec45a77f54bb6c18e913f76a90bbce28f0a4c2ef523045a7bbb012287ac72e74",
+      "public_runs_closed": 1,
+      "physical_owned_processes_remaining": 0,
+      "native_pass": true
+    }
+  },
+  "epic024_upgrade_and_config_checks": {
+    "u1_idle_automatic_rollover_pass": true,
+    "u2_live_member_operator_migration_pass": true,
+    "u3_unclassified_config_digest_only_pass": true,
+    "canary_leaks": 0,
+    "post_migration_turns": 0,
+    "physical_owned_processes_remaining": 0
+  },
+  "actual_account": {
+    "executed_on_this_h4": true,
+    "sessions": 1,
+    "accepted_turns": 2,
+    "selected_model": "gpt-6.2-sol",
+    "selected_effort": "low",
+    "profile_config_toml_default_effort": "high",
+    "interactive_approval_prompt_emitted": true,
+    "ui_approval_decision": "ACCEPT_ONCE",
+    "approval_http_status": 200,
+    "sent_revisions": {
+      "interaction_revision": 19,
+      "run_revision": 19,
+      "thread_generation": 1
+    },
+    "harness_waited_for_settled_refetch": true,
+    "provider_has_resolution_receipt": true,
+    "file_result_exact_byte_length": 5,
+    "file_result_sha256": "f2c82decdd7181cf98945929a62598db7e6b477e11f6e0eb0ae97020eff151ad",
+    "gul_restart_and_live_reconnect_verified": true,
+    "read_only_followup_verified": true,
+    "ui_zero_host_path_leaks": true,
+    "ui_normal_close_confirmed": true,
+    "gul_final_lifecycle": "RUN_LIFECYCLE_CLOSED",
+    "dolgorae_final_state": "closed",
+    "dolgorae_final_writer_state": "none",
+    "dolgorae_final_server_lane_state": "absent",
+    "dolgorae_final_event_cursor": "40",
+    "dolgorae_audit_jsonl_records": 40,
+    "dolgorae_audit_jsonl_sha256": "bf1b5cb57f9827e98e4846d208093e3ba84b67bcf8776aec295550c237af4c61",
+    "verified_owned_processes_remaining": 0,
+    "port_clear_after_stop": true,
+    "real_account_pass": true
+  },
+  "independent_review": {
+    "r_g": "ready_for_gate_c_d_consolidation (6/6 Gul rows MET, 0 blocking findings)",
+    "unqualified_rebuilds": 0
+  },
+  "inherited_evidence": {
+    "predecessor_packages": [
+      "evidence/aquarium/E16-T16/external-handoff/bfac15c363bdd94917e8d40a3bd54fa3b517620c404386e6a6572b762937bc89/qualification.json",
+      "evidence/aquarium/E16-T16/external-handoff/b9d1750e9ec564f73fc11c92dd8be30d25c84818e6b333c837c7eeb1a70b2506/qualification.json",
+      "evidence/aquarium/E16-T16/external-handoff/8904e66c1fb8178022d9970b0527b0e31f39b4eddffc2f829946cba0e50bcf2f/qualification.json"
+    ],
+    "retained_items": [
+      "30-minute actual-runtime three-client fault/reconnect/gateway-restart campaign (1800.005s, 3x121 reads) from 8904e66c under Master's 2026-11-17 amendment, supplemented by injected-time 24h boundary unit tests in fresh make test.",
+      "v12/v13-to-v20/v21 Gul-only backup/restore drills and schema v21 migration regressions from 8904e66c in fresh make test.",
+      "macOS first-run desktop setup and controller adoption predecessor checks."
+    ],
+    "limits": "Inherited predecessor soak/restore checks apply to unchanged SQLite migration, restore, and 3-client watch/reconnect subsystems (3-path H3 pin diff modified zero storage/frontend/UI code). Predecessor bfac15c3 metadata recorded a divergent codex-exec-server digest (...b4062...); this package pins only the verified local 0.172.0 binary (...b3062...) and does not inherit bfac15c3 as same-image exec-server evidence."
+  },
+  "scope": {
+    "native_platform": "darwin/arm64",
+    "browser": "local Chrome via Playwright CLI and typed fixtures",
+    "amendments_applied": [
+      "2026-11-11: performance and physical-device checkpoints suspended",
+      "2026-11-17: 24h/OS-sleep replaced by injected-time tests + 30-min 3-client campaign; local no-Tailnet readiness; Compatible/Unverified creation policy; bounded real-account check",
+      "2026-11-25/26: Codex creation floor >=0.172.0; final EPIC-024 TASK-098 H3 (3d3355e8) adopted with release-lifecycle, 250-turn release-history, U1/U2/U3 checks, and bounded real-account UI ACCEPT_ONCE approval pass"
+    ],
+    "outside_this_qualification": [
+      "physical iPhone/iPad devices and installed PWA",
+      "actual 24-hour runtime and OS sleep/wake",
+      "performance benchmark targets",
+      "Dolgorae Gate D final back-reference (follows in Dolgorae Phase 2)"
+    ]
+  },
+  "native_input_bindings": "native-inputs.json"
+}

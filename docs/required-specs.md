@@ -123,7 +123,7 @@ original key after validating the producer's closure receipt. Gul preserves
 the original typed failure details and any first prompt. A verified closure
 ends replay eligibility. Unverified or unresolved outcomes remain blocked.
 
-The isolated no-flags candidate channel (`make app APP_CHANNEL=candidate` → `Gul Candidate.app`, bundle identifier `xyz.rootkernel.gul.candidate.h3`, loopback port 17431, private provider HOME `~/.gul-candidate-h3`) defaults to `dolgorae-gul-e16-h3-819dd50c9e78` (pinning the immutable EPIC-024 / TASK-098 H3 release candidate, binary SHA-256 `819dd50c9e7837a367c6803b944c0855e7a64c74c646c3da5189970b30d7c819`, archive SHA-256 `5b7a076b78ba66fe22b890f983ddeedeadb6645d7a5159af43adc6cd1e0f0fea`, commit `2cbe59500b88fc298ae2911e0e6fa275c4377c7c`) and retains the earlier explicit selectors `dolgorae-gul-e16-h3-8fb6a3578ae3`, `dolgorae-gul-e16-startup-cb10d05f4e1b`, `dolgorae-startup-ownership-177a42b3b695`, and `dolgorae-startup-ancestry-profile-v4-c87bb616bdd4`. For explicitly authorized isolated `serve` qualification, the release executable accepts `--development-provider-candidate` with fixed H3, `dolgorae-codex169-28b7f743` (producer binary SHA-256 `416e579b5ecbcaf51573a45a87b8a52d854ee1de47990f097356c1a3c3a20f6b`), `dolgorae-gul-e16-close-be172e77f689`, `dolgorae-gul-e16-startup-cb10d05f4e1b`, `dolgorae-gul-e16-h3-8fb6a3578ae3`, or `dolgorae-gul-e16-h3-819dd50c9e78`, aligned with `docs/operations.md`.
+The isolated no-flags candidate channel (`make app APP_CHANNEL=candidate` → `Gul Candidate.app`, bundle identifier `xyz.rootkernel.gul.candidate.h3`, loopback port 17431, private provider HOME `~/.gul-candidate-h3`) defaults to `dolgorae-gul-e16-h3-3d3355e8481e` (pinning the immutable EPIC-024 / TASK-098 H3 release candidate, binary SHA-256 `3d3355e8481e08c014409b7369d0e730f885a1ee75abd96efa7e0f7e1fefd017`, archive SHA-256 `025e4756aea0fdfcb5378afbfefaaa9daeab81a37cacdbc2fe6c1138b1bcbc7d`, commit `4d69005fee698e96d2f5a879189d8f359ed24f2f`) and retains the earlier explicit selectors `dolgorae-gul-e16-h3-8fb6a3578ae3`, `dolgorae-gul-e16-startup-cb10d05f4e1b`, `dolgorae-startup-ownership-177a42b3b695`, and `dolgorae-startup-ancestry-profile-v4-c87bb616bdd4`. For explicitly authorized isolated `serve` qualification, the release executable accepts `--development-provider-candidate` with fixed H3, `dolgorae-codex169-28b7f743` (producer binary SHA-256 `416e579b5ecbcaf51573a45a87b8a52d854ee1de47990f097356c1a3c3a20f6b`), `dolgorae-gul-e16-close-be172e77f689`, `dolgorae-gul-e16-startup-cb10d05f4e1b`, `dolgorae-gul-e16-h3-8fb6a3578ae3`, or `dolgorae-gul-e16-h3-3d3355e8481e`, aligned with `docs/operations.md`.
 Master separately approved explicit private desktop ownership for `dolgorae-codex169-28b7f743`
 on the current Mac. All candidate paths retain both configuration-pass guards, private provider
 HOME, exact producer identity, production data/port isolation and no Tailnet host;
@@ -730,19 +730,21 @@ audit fixes including schema v21 `pruned_workspace_usage`, `ListChangedFiles`,
 `theme`, server-side Prompt History, 75 s `StartRun`/`CloseRun` timeouts,
 30-day idle draft pruning and `EventProjectionVersion = 1` + 64/65-method
 production admission). E16 is Completed at Phase 4 H4 closeout and requalified
-on 2026-11-25 against immutable EPIC-024 / TASK-098 H3 (`819dd50c...`), new H4
-(`bfac15c3...` / `4e0b739c...`), and Codex `0.172.0` (`>=0.172.0` creation
-floor) for deterministic accountless native campaigns (`release-lifecycle`,
-250-turn `release-history`), U1/U2 in-place upgrade checks (`8fb6a357...` →
-`819dd50c...`), U3 unclassified `config.toml` digest-only isolation, and
-bounded isolated real-account verification (`effort="low"` override vs
-`config.toml` default `high`, real unclassified key `daybreak` admitted via
-`TASK-095`, restart/reconnect, follow-up, normal UI Close, 0 processes)
-(`docs/implementation-memo.md` and the promoted H4 evidence package; prior H3
-`8fb6a357...` / H4 `b9d1750e...` evidence remains preserved historically). Phase 5
-independent verification (`EPIC-022` `TASK-088`/`TASK-089`), Gates C/D, authority
-promotion, publication/installation, and suspended performance/physical-device
-checkpoints remain separate.
+on 2026-11-26 against final immutable EPIC-024 / TASK-098 H3 (`3d3355e8...`,
+commit `4d69005f...`), final H4 (`9175b40a...` / `03d62d5d...`, pin commit
+`3e8b7ef3...`), and Codex `0.172.0` (`>=0.172.0` creation floor) for
+deterministic accountless native campaigns (`release-lifecycle`, 250-turn
+`release-history`), U1/U2 in-place upgrade checks (`8fb6a357...` →
+`3d3355e8...`), U3 unclassified `config.toml` digest-only isolation, and
+bounded isolated real-account interactive approval verification (`effort="low"`
+override vs `config.toml` default `high`, UI `ACCEPT_ONCE` command approval
+HTTP 200, restart/reconnect, follow-up, normal UI Close, 40-record audit chain,
+0 processes) (`docs/implementation-memo.md` and the promoted H4 evidence package
+`9175b40a.../manifest.json`; prior `8fb6a357...` / `b9d1750e...` and
+intermediate `819dd50c...` / `bfac15c3...` evidence remain preserved
+historically). Dolgorae Gate C (`EPIC-024` `TASK-098`), Gate D handoff,
+authority promotion, publication/installation, and suspended
+performance/physical-device checkpoints remain separate.
 
 E15 and retained T1..T4/T21 are Completed for the contract/foundation scope.
 The [H2 handoff](handoffs/E15-H2.md) records the accepted package and its limits.

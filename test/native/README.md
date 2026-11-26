@@ -126,14 +126,14 @@ ordinal reservation are atomic across concurrent HTTP handlers.
 ### Intended release legacy restore
 
 For release lifecycle, observation, and legacy restore against the immutable
-EPIC-024 / TASK-098 H3 release candidate, select `dolgorae-gul-e16-h3-819dd50c9e78` (producer
-binary SHA-256 `819dd50c9e7837a367c6803b944c0855e7a64c74c646c3da5189970b30d7c819`,
-commit `2cbe59500b88fc298ae2911e0e6fa275c4377c7c`,
-archive SHA-256 `5b7a076b78ba66fe22b890f983ddeedeadb6645d7a5159af43adc6cd1e0f0fea`,
+EPIC-024 / TASK-098 H3 release candidate, select `dolgorae-gul-e16-h3-3d3355e8481e` (producer
+binary SHA-256 `3d3355e8481e08c014409b7369d0e730f885a1ee75abd96efa7e0f7e1fefd017`,
+commit `4d69005fee698e96d2f5a879189d8f359ed24f2f`,
+archive SHA-256 `025e4756aea0fdfcb5378afbfefaaa9daeab81a37cacdbc2fe6c1138b1bcbc7d`,
 public v2 descriptor `c34b1da680ef7f8edfd8eb744047b0981311a4076b3c05c3d4adb4986565f8f5`)
 paired with Codex `0.172.0` (`codex` `f30a99714dc984876864239ef60563949b1e21421a7c9180422f51fd39186bc6`,
 companion `codex-code-mode-host` `0694f0e5c606a0015786cb94fb527b9526b4d892574cf5ba0e6bc7618cbc0d9d`,
-`codex-exec-server` `5add3be98ac625b1a6a2b4062f058d17a13466abf12e5c8a74795764f337622e`).
+`codex-exec-server` `5add3be98ac625b1a6a2b3062f058d17a13466abf12e5c8a74795764f337622e`).
 For historical reproduction of earlier harness baselines,
 `dolgorae-gul-e16-startup-cb10d05f4e1b` (`cb10d05f4e1b1e075c13dd5e7d0ea123eba6e982e1ff4480162b281c33bea1d0`)
 and earlier Codex169 selectors remain available for their recorded qualification scopes;
@@ -442,7 +442,7 @@ configuration, base Policy and cleanup checks below. Set the request schema to
 | --- | --- |
 | `diagnostics` | Fresh Gul setup/login, unauthenticated refusal and authenticated bounded GetSummary from the formal fixed H3/0.164.0 tuple. Captures admitted versions, capabilities, compatibility, reachability and empty-session checkpoint/binding health. No Run, Turn, WRITE, reset, adoption or model request; private Profile metadata bootstrap and exact cleanup remain required. This is diagnostic evidence, not Turn or full M2 qualification. |
 | `core` | Existing Gate B API lifecycle, including authoritative Absent/replay and reconnect. Headed browser qualification is separate. |
-| `release-history` | Startup-quiescence or EPIC-024 H3 (`819dd50c...`, Codex 0.172.0) release-candidate Dolgorae with a release Gul image. One READ_ONLY Session with 250 scripted Turns, 500 cursor-ordered conversation rows, a forward read against the latest page, and exact bytes and SHA-256 for the oldest oversized assistant original. |
+| `release-history` | Startup-quiescence or EPIC-024 H3 (`3d3355e8...`, Codex 0.172.0) release-candidate Dolgorae with a release Gul image. One READ_ONLY Session with 250 scripted Turns, 500 cursor-ordered conversation rows, a forward read against the latest page, and exact bytes and SHA-256 for the oldest oversized assistant original. |
 | `watch-handoff` | Same provider with a separately identified `native_gate_b` Gul image. Seven READ_ONLY Sessions, six concurrent provider Watch slots, confirmed provider projections, focus handoff, background Turn convergence and blur. |
 | `history-read-fault` | Same instrumented image and exact provider tuple. One CAN_EDIT Session and two WRITE-intent Turns in a disposable Workspace. With a protected MCP interaction pending and history degraded, confirm the latest, older and forward pages and check the full oversized original by bytes and digest. Resolve the synthetic input and verify history recovery, public Close and Writer release. |
 | `specialist-results` | One READ_ONLY Gul Primary, one observer member and two Tasks; complete inline/large UTF-8 reads through Gul after native release. Requires the explicit d1de667 tuple and its closed enabled Policy. Listing/discovery and grouped/merged results remain separate. |

@@ -1,0 +1,136 @@
+{
+  "schema": "gul.phase4-native-observations/v1",
+  "identity_policy": "Non-sensitive digests and normalized outcomes only; no credentials, raw logs, local paths, or runtime session/run identifiers.",
+  "accountless_functional": [
+    {
+      "case": "release-lifecycle",
+      "approval_sha256": "144d03be93c232ac422f9de98ba4299b7b5739fe5255bee421d849d5e04be943",
+      "driver_stdout_sha256": "ffae08a0c2a90c56bbdf467966c6cf4ca019ade8bf636ff1667da82f36a2f78f",
+      "driver_stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "responses_requests": 11,
+      "mcp_decisions": 1,
+      "write_files": 2,
+      "public_runs_closed": 2,
+      "remaining_owned_processes": 0,
+      "native_pass": true
+    },
+    {
+      "case": "release-history",
+      "approval_sha256": "d448f3486c7c3acc01ce0a1a610200c110685dcbe42add1e9ce84fb4e6c34383",
+      "driver_stdout_sha256": "9a1f17d12b3e388ecd9e518fa67878dbcb573dbe8f105f1d59a6ebd44dd4b1f9",
+      "driver_stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "responses_requests": 250,
+      "submitted_turns": 250,
+      "items": 500,
+      "forward_items": 50,
+      "original_bytes": 276066,
+      "original_sha256": "ec45a77f54bb6c18e913f76a90bbce28f0a4c2ef523045a7bbb012287ac72e74",
+      "public_runs_closed": 1,
+      "remaining_owned_processes": 0,
+      "native_pass": true
+    }
+  ],
+  "epic024_upgrade_and_config_checks": {
+    "u1_idle_automatic_rollover": {
+      "from_h3_sha256": "8fb6a3578ae3719cf69acbb218d4ae2b1caff8fee60353846233aff79fbd532c",
+      "to_h3_sha256": "3d3355e8481e08c014409b7369d0e730f885a1ee75abd96efa7e0f7e1fefd017",
+      "migration_phase": "committed",
+      "old_runtime_absent": true,
+      "gul_profile_ready": true,
+      "gul_runtime_version": "0.172.0",
+      "gul_profile_unverified": false,
+      "post_migration_turns": 0,
+      "remaining_owned_processes": 0,
+      "limits": "Zero post-migration user turns were executed in this check; attempts 1-2 observed ListProfiles unavailable with unestablished cause before attempt 3 passed unmodified.",
+      "pass": true
+    },
+    "u2_live_member_operator_migration": {
+      "from_h3_sha256": "8fb6a3578ae3719cf69acbb218d4ae2b1caff8fee60353846233aff79fbd532c",
+      "to_h3_sha256": "3d3355e8481e08c014409b7369d0e730f885a1ee75abd96efa7e0f7e1fefd017",
+      "open_runs_before_upgrade": 1,
+      "automatic_rollover_refusal_code": "PROFILE_SERVER_BUSY",
+      "non_interrupt_migrate_refusal_code": "PROFILE_SERVER_BUSY",
+      "original_owner_closed": true,
+      "operator_migrated": true,
+      "old_runtime_absent": true,
+      "gul_reopened_original_data_ready": true,
+      "gul_runtime_version": "0.172.0",
+      "gul_profile_unverified": false,
+      "post_migration_turns": 0,
+      "remaining_owned_processes": 0,
+      "limits": "Zero post-migration user turns were executed in this check.",
+      "pass": true
+    },
+    "u3_unclassified_config_digest_only": {
+      "unclassified_key_name": "compact_prompt",
+      "stored_compact_prompt_sha256": "3f89773e02d9381e225f51cdd40844c9cc29338b463f29bf0744954f5a2c3c79",
+      "producer_outputs_scanned": 20,
+      "configured_outputs_scanned": 75,
+      "raw_secret_hits": 0,
+      "gul_profile_ready": true,
+      "gul_runtime_version": "0.172.0",
+      "gul_profile_unverified": false,
+      "remaining_owned_processes": 0,
+      "pass": true
+    }
+  },
+  "bounded_account": {
+    "status": "passed",
+    "executed_on_this_h4": true,
+    "scenario": "writable-effort-override-interactive-command-approval-restart-followup-close",
+    "model": "gpt-6.2-sol",
+    "profile_config_toml_default_effort": "high",
+    "effort": "low",
+    "codex_version": "0.172.0",
+    "sessions": 1,
+    "turns": 2,
+    "turn1": {
+      "interactive_approval_prompt_emitted": true,
+      "provider_approval_method": "item/commandExecution/requestApproval",
+      "relative_cwd_only_displayed": true,
+      "harness_waited_for_settled_refetch_revision": 19,
+      "refetch_timing_note": "The browser harness waited for OperatorCardView GetInteraction refetch to settle from SEQ 18 to SEQ 19 before clicking ACCEPT_ONCE, avoiding the pre-dispatch stale-revision guard (v2_interaction.go:446) tracked in E16-FB-001.",
+      "ui_decision": "ACCEPT_ONCE",
+      "approval_http_status": 200,
+      "gul_attempt_state": "resolved",
+      "gul_attempt_resolution": "approved",
+      "provider_recorded_resolution": {
+        "decision": "accept_once",
+        "outcome": "approval"
+      },
+      "provider_has_resolution_receipt": true,
+      "file_bytes": 5,
+      "file_write_sha256": "f2c82decdd7181cf98945929a62598db7e6b477e11f6e0eb0ae97020eff151ad"
+    },
+    "restart_reconnect": {
+      "gul_candidate_restarted": true,
+      "surviving_run_reattached": true,
+      "host_path_leak_detected": false
+    },
+    "turn2": {
+      "read_only_followup_submitted": true,
+      "file_unchanged_sha256": "f2c82decdd7181cf98945929a62598db7e6b477e11f6e0eb0ae97020eff151ad",
+      "host_path_leak_detected": false
+    },
+    "close_and_teardown": {
+      "ui_normal_close_confirmed": true,
+      "gul_close_interrupt": false,
+      "gul_state": "RUN_LIFECYCLE_CLOSED",
+      "dolgorae_state": "closed",
+      "dolgorae_writer_state": "none",
+      "dolgorae_server_lane_state": "absent",
+      "dolgorae_event_cursor": "40",
+      "dolgorae_audit_jsonl_records": 40,
+      "dolgorae_audit_jsonl_sha256": "bf1b5cb57f9827e98e4846d208093e3ba84b67bcf8776aec295550c237af4c61",
+      "live_automatic_retries": 0,
+      "owned_process_samples": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "port_clear": true
+    }
+  }
+}
