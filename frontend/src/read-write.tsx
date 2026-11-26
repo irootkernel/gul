@@ -3,7 +3,7 @@ import {useQuery} from "@tanstack/react-query";
 import {ConnectError} from "@connectrpc/connect";
 import {DomainErrorSchema, ErrorCode} from "../../api/generated/ts/gul/v2/gul_pb";
 import {AttemptStatus, AttemptSubstate, CreationRecoveryAction, SessionMode, SubmitRecoveryAction, type CreationAttemptSummary, type CreateSessionRequest, type SubmitAttemptSummary} from "../../api/generated/ts/gul/v2/gul_pb";
-import {ko, modeCopy} from "./i18n/ko";
+import {ko, modeCopy, formatDriverName, approvalPolicyCopy} from "./i18n/ko";
 import {useImeSubmitGuard} from "./ime-submit";
 import {useSettings} from "./settings";
 import type {ReadClients} from "./read-clients";
@@ -90,19 +90,21 @@ function CreationRecovery({attempt, busy, error, recover}: {attempt: CreationAtt
   </article>;
 }
 
-type CreateIntent = Pick<CreateSessionRequest, "workspaceId" | "name" | "mode" | "initialPrompt" | "clientAttemptId" | "model" | "effort" | "expectedProfile">;
+type CreateIntent = Pick<CreateSessionRequest, "workspaceId" | "name" | "mode" | "initialPrompt" | "clientAttemptId" | "model" | "effort" | "expectedProfile" | "driver" | "role" | "approvalPolicy" | "allowDelegation">;
 
 export function NewSessionView({clients, onCreated, navigate}: {clients: ReadClients; onCreated: (id: string) => void; navigate?: (event: MouseEvent<HTMLAnchorElement>) => void}) {
   const defaults = useSettings(clients);
   const profiles = useQuery({queryKey: ["settings-profiles"], queryFn: ({signal}) => clients.settings.listProfiles({}, {signal}), retry: 0});
   const resolvedDefaults = defaults.data?.resolvedDefaults;
-  const profile = profiles.data?.profiles.find(p => p.name === resolvedDefaults?.profile);
-  const runtimeReady = !profiles.isPending && !profiles.isError && !profiles.data?.stale && Boolean(profile?.runtimeVersion);
   const [name, setName] = useState("");
   const [mode, setMode] = useState<SessionMode>(SessionMode.CAN_EDIT);
   const [prompt, setPrompt] = useState("");
   const [selectedWorkspace, setWorkspace] = useState("");
-  const [override, setOverride] = useState<{profile: string; model: string; effort: string}>();
+  const [selectedDriver, setSelectedDriver] = useState("");
+  const [selectedRole, setSelectedRole] = useState("");
+  const [approvalPolicy, setApprovalPolicy] = useState("interactive");
+  const [allowDelegation, setAllowDelegation] = useState(false);
+  const [override, setOverride] = useState<{driver: string; model: string; effort: string}>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [creation, setCreation] = useState<CreationAttemptSummary>();
@@ -115,9 +117,6 @@ export function NewSessionView({clients, onCreated, navigate}: {clients: ReadCli
   const recencyUnavailable = Boolean(options.data?.lastUsedWorkspaceUnavailable);
   const suggestedWorkspace = recencyUnavailable ? "" : workspaces.find(w => w.workspaceId === options.data?.lastUsedWorkspaceId)?.workspaceId
     || workspaces.find(w => w.favorite)?.workspaceId || workspaces[0]?.workspaceId || "";
-  // Capture the displayed suggested workspace once the fresh inventory read
-  // finishes so if it disappears while drafting, we refuse and alert rather
-  // than silently falling back to another workspace.
   useEffect(() => {
     if (!options.isFetching && options.isSuccess && !selectedWorkspace && suggestedWorkspace) {
       setWorkspace(suggestedWorkspace);
@@ -126,32 +125,73 @@ export function NewSessionView({clients, onCreated, navigate}: {clients: ReadCli
   const selectionMissing = Boolean(selectedWorkspace && options.isSuccess && !workspaces.some(w => w.workspaceId === selectedWorkspace));
   const workspaceId = intent.current?.workspaceId ?? (selectedWorkspace ? (selectionMissing ? "" : selectedWorkspace) : suggestedWorkspace);
   const admitted = useQuery({
-    queryKey: ["creation-options", workspaceId, mode, profile?.name, defaults.data?.revision.toString()],
+    queryKey: ["creation-options", workspaceId, mode, defaults.data?.revision.toString()],
     queryFn: ({signal}) => clients.sessions.getCreationOptions({workspaceId, mode}, {signal}),
-    enabled: Boolean(workspaceId && runtimeReady),
+    enabled: Boolean(workspaceId),
     retry: 0,
   });
+
+  // Merge Dolgorae v2 drivers (primary) with legacy profile list fallback for tests.
+  const drivers = admitted.data?.drivers ?? [];
+  const roles = admitted.data?.roles ?? [];
+  const availableDrivers = drivers.filter(d => d.available);
+  const defaultDriverId = (resolvedDefaults?.profile && availableDrivers.some(d => d.driverId === resolvedDefaults.profile))
+    ? resolvedDefaults.profile
+    : availableDrivers[0]?.driverId ?? drivers[0]?.driverId ?? resolvedDefaults?.profile ?? "";
+  const activeDriverId = intent.current?.driver ?? (selectedDriver || defaultDriverId);
+  const activeDriver = drivers.find(d => d.driverId === activeDriverId);
+  const legacyProfile = profiles.data?.profiles.find(p => p.name === activeDriverId);
+
   const attempts = options.data?.openCreations ?? [];
   const visibleAttempts = creation && !attempts.some(a => a.clientAttemptId === creation.clientAttemptId) ? [creation, ...attempts] : attempts;
   const frozen = Boolean(intent.current);
   const currentCreation = frozen && visibleAttempts.some(attempt => attempt.clientAttemptId === intent.current?.clientAttemptId);
-  const choice = override?.profile === profile?.name ? override : undefined;
-  const modelId = intent.current?.model ?? choice?.model ?? resolvedDefaults?.model ?? "";
-  const effort = intent.current?.effort ?? choice?.effort ?? resolvedDefaults?.effort ?? "";
-  const captures = admitted.data?.options.filter(option => option.profile === profile?.name) ?? [];
-  const models = (profile?.models ?? []).map(model => ({
-    modelId: model.modelId,
-    efforts: model.efforts.filter(value => captures.some(option => option.model === model.modelId && option.effort === value)),
-  })).filter(model => model.efforts.length > 0);
-  const model = models.find(item => item.modelId === modelId);
-  const validChoice = Boolean(model?.efforts.includes(effort));
-  const ready = Boolean(workspaceId && !options.isFetching && !options.isError && !defaults.isFetching && !defaults.isError && runtimeReady && !admitted.isFetching && !admitted.isError && validChoice);
+
+  const driverModels = (activeDriver?.models ?? legacyProfile?.models ?? []).map(m => ({
+    modelId: m.modelId,
+    isDefault: m.isDefault,
+    efforts: m.efforts,
+  }));
+  const choice = override?.driver === activeDriverId ? override : undefined;
+  const defaultModel = driverModels.find(m => m.isDefault)?.modelId ?? driverModels[0]?.modelId ?? "";
+  const modelId = intent.current?.model ?? choice?.model ?? (activeDriverId === resolvedDefaults?.profile && resolvedDefaults?.model ? resolvedDefaults.model : defaultModel);
+  const model = driverModels.find(item => item.modelId === modelId);
+  const availableEfforts = model?.efforts ?? [];
+  const defaultEffort = availableEfforts.includes("medium") ? "medium" : availableEfforts[0] ?? "";
+  const rawEffort = intent.current?.effort ?? choice?.effort ?? (activeDriverId === resolvedDefaults?.profile && resolvedDefaults?.effort && availableEfforts.includes(resolvedDefaults.effort) ? resolvedDefaults.effort : defaultEffort);
+  const effort = availableEfforts.length > 0 ? rawEffort : "";
+  const effectiveRole = roles.some(r => r.name === selectedRole) ? selectedRole : "";
+
+  const runtimeReady = Boolean(activeDriver ? activeDriver.available : (!profiles.isPending && !profiles.isError && !profiles.data?.stale && Boolean(legacyProfile?.runtimeVersion)));
+  const validChoice = Boolean(activeDriverId && runtimeReady && (!driverModels.length || !modelId || driverModels.some(m => m.modelId === modelId)) && (!availableEfforts.length || !effort || availableEfforts.includes(effort)));
+  const ready = Boolean(workspaceId && !options.isFetching && !options.isError && !admitted.isFetching && !admitted.isError && runtimeReady && validChoice);
+  const canAutoApprove = Boolean(defaults.data?.desktop);
+  const effectiveApprovalPolicy = approvalPolicy === "auto_approve_scoped" && !canAutoApprove ? "interactive" : approvalPolicy;
+
+  function selectRole(roleName: string) {
+    setSelectedRole(roleName);
+    const r = roles.find(item => item.name === roleName);
+    if (!r) return;
+    if (r.driver && drivers.some(d => d.driverId === r.driver && d.available)) {
+      setSelectedDriver(r.driver);
+    }
+    const targetDriver = (r.driver && drivers.some(d => d.driverId === r.driver && d.available)) ? r.driver : activeDriverId;
+    if (r.model || r.effort) {
+      setOverride({driver: targetDriver, model: r.model || "", effort: r.effort || ""});
+    }
+    if (r.access === "read_only") setMode(SessionMode.READ_ONLY);
+    else if (r.access === "workspace_write") setMode(SessionMode.CAN_EDIT);
+    if (r.approvalPolicy === "interactive" || r.approvalPolicy === "auto_deny" || (r.approvalPolicy === "auto_approve_scoped" && canAutoApprove)) {
+      setApprovalPolicy(r.approvalPolicy);
+    }
+  }
+
   async function create(event?: FormEvent) {
     event?.preventDefault();
     if (active.current || ime.blocksSubmit()) return;
     const newIntent = !intent.current;
     if (!intent.current) {
-      if (!ready || !profile || (mode !== SessionMode.CAN_EDIT && mode !== SessionMode.READ_ONLY)) return;
+      if (!ready || !activeDriverId || (mode !== SessionMode.CAN_EDIT && mode !== SessionMode.READ_ONLY)) return;
       const sessionName = name.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "") || ko.newSession;
       if ([...sessionName].length > 120 || /\p{Cc}/u.test(sessionName)) {
         setError(ko.creationInvalidName);
@@ -165,7 +205,20 @@ export function NewSessionView({clients, onCreated, navigate}: {clients: ReadCli
         setError(ko.creationLongPrompt);
         return;
       }
-      intent.current = {workspaceId, name: sessionName, mode, initialPrompt: prompt, clientAttemptId: crypto.randomUUID(), model: modelId, effort, expectedProfile: profile.name};
+      intent.current = {
+        workspaceId,
+        name: sessionName,
+        mode,
+        initialPrompt: prompt,
+        clientAttemptId: crypto.randomUUID(),
+        driver: activeDriverId,
+        role: effectiveRole,
+        model: modelId,
+        effort,
+        approvalPolicy: effectiveApprovalPolicy,
+        allowDelegation,
+        expectedProfile: activeDriverId,
+      };
     }
     active.current = true; setBusy(true); setError("");
     try {
@@ -219,11 +272,10 @@ export function NewSessionView({clients, onCreated, navigate}: {clients: ReadCli
       if (action === CreationRecoveryAction.DISCARD_REFUSED && result.creation?.status === AttemptStatus.RETIRED) {
         intent.current = undefined;
         setCreation(undefined);
-        // Restoring a refused prompt is an explicit edit, never an automatic send.
         setName(attempt.name); setMode(attempt.mode); setWorkspace(attempt.workspaceId); setPrompt(attempt.initialPrompt);
-        if (profile) {
-          const previousModel = profile.models.find(item => item.modelId === attempt.model);
-          setOverride(previousModel ? {profile: profile.name, model: attempt.model, effort: previousModel.efforts.includes(attempt.effort) ? attempt.effort : ""} : undefined);
+        if (activeDriverId) {
+          const previousModel = driverModels.find(item => item.modelId === attempt.model);
+          setOverride(previousModel ? {driver: activeDriverId, model: attempt.model, effort: previousModel.efforts.includes(attempt.effort) ? attempt.effort : ""} : undefined);
         }
       }
       await options.refetch();
@@ -238,48 +290,73 @@ export function NewSessionView({clients, onCreated, navigate}: {clients: ReadCli
     {!frozen && selectionMissing && <p role="alert" className="read-error">선택한 작업 폴더를 더 이상 사용할 수 없습니다. 지시사항을 보낼 작업 폴더를 직접 선택해 주세요.</p>}
     {!frozen && !options.isError && recencyUnavailable && <div className="read-error" role="alert" aria-label="최근 작업 폴더"><p>{workspaces.length ? "최근 작업 폴더를 확인하지 못했습니다. 직접 선택하거나 다시 시도해 주세요." : "작업 폴더를 확인하지 못했습니다. 다시 확인해 주세요."}</p><button type="button" onClick={() => void options.refetch()}>{ko.retry}</button></div>}
     <a href="/settings?addWorkspace=1" onClick={navigate}>Workspace 추가·설정</a>
-    <p>새 세션 기본값: {defaults.data?.resolvedDefaults?.profile || "설정에서 선택해 주세요"} · {defaults.data?.resolvedDefaults?.model} · {defaults.data?.resolvedDefaults?.effort}</p>
-    {profile && <p>Codex {profile.runtimeVersion}{profile.runtimeUnverified ? " · 미검증 버전" : ""}{profiles.data?.stale ? " · 이전 조회" : ""}</p>}
-    {!frozen && defaults.data?.resolvedDefaults?.profile && !runtimeReady && (profiles.isPending ? <p role="status">새 세션의 Codex 버전을 확인하는 중입니다.</p> : <div className="read-error" role="alert"><p>새 세션의 Codex 버전을 확인하지 못했습니다.</p><button type="button" onClick={() => void profiles.refetch()}>{ko.retry}</button></div>)}
+    {activeDriver && <p className="read-muted-text">{formatDriverName(activeDriver.driverId)}{activeDriver.cliVersion ? ` · v${activeDriver.cliVersion}` : ""}{!activeDriver.available ? ` · 사용 불가 (${activeDriver.unavailableReason || "CLI 미설치"})` : ""}</p>}
     <form className="read-form-card" onSubmit={event => void create(event)}>
       <label className="read-field">{ko.workspaceLabel}
-        <select aria-label={ko.workspaceLabel} value={workspaceId} disabled={busy || frozen || options.isPending} onChange={event => setWorkspace(event.target.value)}>
+        <select aria-label={ko.workspaceLabel} value={workspaceId} disabled={busy || frozen || options.isPending} onChange={event => {setWorkspace(event.target.value); setSelectedRole("");}}>
           {!workspaces.length && <option value="">{options.isPending ? ko.loading : options.isError || recencyUnavailable ? ko.readError : ko.noWorkspace}</option>}
           {(recencyUnavailable || selectionMissing) && Boolean(workspaces.length) && <option value="" disabled={selectionMissing}>작업 폴더를 선택해 주세요</option>}
           {frozen && !workspaces.some(w => w.workspaceId === workspaceId) && <option value={workspaceId}>{ko.workspaceLabel}</option>}
           {workspaces.map(w => <option key={w.workspaceId} value={w.workspaceId}>{w.displayName || ko.workspaceLabel}</option>)}
         </select>
       </label>
+      <label className="read-field">{ko.driverLabel}
+        <select aria-label={ko.driverLabel} value={activeDriverId} disabled={busy || frozen || admitted.isPending} onChange={event => {
+          setSelectedDriver(event.target.value);
+          setOverride(undefined);
+        }}>
+          {!drivers.length && <option value={activeDriverId}>{activeDriverId ? formatDriverName(activeDriverId) : (admitted.isPending ? ko.loading : "사용 가능한 프로바이더 없음")}</option>}
+          {drivers.map(d => <option key={d.driverId} value={d.driverId} disabled={!d.available}>{formatDriverName(d.driverId)}{d.cliVersion ? ` (${d.cliVersion})` : ""}{!d.available ? " — 사용 불가" : ""}</option>)}
+        </select>
+      </label>
+      {roles.length > 0 && <label className="read-field">{ko.roleLabel}
+        <select aria-label={ko.roleLabel} value={effectiveRole} disabled={busy || frozen} onChange={event => selectRole(event.target.value)}>
+          <option value="">{ko.roleNone}</option>
+          {roles.map(r => <option key={`${r.source}:${r.name}`} value={r.name}>{r.name} ({r.source === "workspace" ? "워크스페이스" : "사용자"}{r.driver ? ` · ${r.driver}` : ""})</option>)}
+        </select>
+      </label>}
       <label className="read-field">{ko.sessionNameLabel}<input maxLength={256} value={name} disabled={busy || frozen} onChange={event => {setName(event.target.value); setError("");}} /></label>
       <fieldset className="read-fieldset" disabled={busy || frozen}>
         <legend>{ko.modeSelectLabel}</legend>
         {[SessionMode.CAN_EDIT, SessionMode.READ_ONLY].map(value => <label key={value} className={`read-mode-card ${mode === value ? "read-mode-selected" : ""}`}>
-          <input type="radio" name="mode" checked={mode === value} onChange={() => setMode(value)} />
+          <input type="radio" name="mode" checked={mode === value} onChange={() => {setMode(value); setSelectedRole("");}} />
           <div><strong>{value === SessionMode.CAN_EDIT ? `${ko.fullPermission} — ` : ""}{modeCopy[value]}</strong><p>{value === SessionMode.CAN_EDIT ? ko.modeCanEditDesc : ko.modeReadOnlyDesc}</p></div>
         </label>)}
       </fieldset>
+      <label className="read-field">{ko.approvalPolicyLabel}
+        <select aria-label={ko.approvalPolicyLabel} value={effectiveApprovalPolicy} disabled={busy || frozen} onChange={event => setApprovalPolicy(event.target.value)}>
+          <option value="interactive">{approvalPolicyCopy.interactive}</option>
+          <option value="auto_deny">{approvalPolicyCopy.auto_deny}</option>
+          {canAutoApprove && <option value="auto_approve_scoped">{approvalPolicyCopy.auto_approve_scoped}</option>}
+        </select>
+      </label>
+      <label className="read-checkbox">
+        <input type="checkbox" checked={allowDelegation} disabled={busy || frozen} onChange={event => setAllowDelegation(event.target.checked)} />
+        <span>{ko.allowDelegationLabel}</span>
+      </label>
+      {allowDelegation && <p className="read-muted-text">{ko.delegationHint}</p>}
       <label className="read-field">{ko.initialPromptLabel}
         <textarea rows={3} value={prompt} disabled={busy || frozen} onChange={event => {setPrompt(event.target.value); setError("");}} onCompositionStart={ime.onCompositionStart} onCompositionEnd={ime.onCompositionEnd} onBlur={ime.onInputBlur} onKeyDown={ime.onKeyDown} onKeyUp={ime.onKeyUp} placeholder={ko.initialPromptPlaceholder} />
       </label>
-      {!frozen && workspaceId && runtimeReady && (admitted.isError || admitted.isSuccess && !validChoice) && <p className="read-error" role="status">이 작업 폴더와 모드에 승인된 모델·추론 수준을 선택해 주세요. 선택지가 없으면 Mac에서 준비된 설정을 확인해 주세요. <button type="button" onClick={() => void admitted.refetch()}>{ko.retry}</button></p>}
+      {!frozen && workspaceId && admitted.isError && <p className="read-error" role="status">Dolgorae v2 드라이버·Role 정보를 불러오지 못했습니다. <button type="button" onClick={() => void admitted.refetch()}>{ko.retry}</button></p>}
       <details className="read-creation-advanced">
-        <summary>고급 설정</summary>
+        <summary>고급 설정 (모델 · 추론 수준)</summary>
         <fieldset className="read-fieldset" aria-label="세션별 모델 및 추론 수준" disabled={busy || frozen || !runtimeReady}>
           <label className="read-field">모델
             <select aria-label="모델" value={modelId} onChange={event => {
-              const nextModel = models.find(item => item.modelId === event.target.value);
-              if (profile && nextModel) setOverride({profile: profile.name, model: nextModel.modelId, effort: nextModel.efforts.includes(effort) ? effort : ""});
+              const nextModel = driverModels.find(item => item.modelId === event.target.value);
+              if (activeDriverId) setOverride({driver: activeDriverId, model: event.target.value, effort: nextModel?.efforts.includes(effort) ? effort : (nextModel?.efforts[0] ?? "")});
             }}>
-              {!model && <option value={modelId}>{modelId || "선택해 주세요"}</option>}
-              {models.map(item => <option key={item.modelId} value={item.modelId}>{item.modelId}</option>)}
+              {!model && <option value={modelId}>{modelId || "기본 모델"}</option>}
+              {driverModels.map(item => <option key={item.modelId} value={item.modelId}>{item.modelId}{item.isDefault ? " (기본)" : ""}</option>)}
             </select>
           </label>
-          <label className="read-field">추론 수준
-            <select aria-label="추론 수준" value={effort} onChange={event => profile && setOverride({profile: profile.name, model: modelId, effort: event.target.value})}>
-              {!validChoice && <option value={effort}>{frozen && effort ? effort : "선택해 주세요"}</option>}
-              {model?.efforts.map(item => <option key={item} value={item}>{item}</option>)}
+          {availableEfforts.length > 0 && <label className="read-field">추론 수준
+            <select aria-label="추론 수준" value={effort} onChange={event => activeDriverId && setOverride({driver: activeDriverId, model: modelId, effort: event.target.value})}>
+              {!availableEfforts.includes(effort) && <option value={effort}>{effort || "기본"}</option>}
+              {availableEfforts.map(item => <option key={item} value={item}>{item}</option>)}
             </select>
-          </label>
+          </label>}
         </fieldset>
       </details>
       {error && <p className="read-error" role="alert">{error}</p>}

@@ -2,7 +2,7 @@ import {Code, ConnectError} from "@connectrpc/connect";
 import {ActionClass, DomainErrorSchema, ErrorCode} from "../../api/generated/ts/gul/v2/gul_pb";
 import {create, clone, toBinary} from "@bufbuild/protobuf";
 import {CommandApprovalCardSchema, FileApprovalCardSchema, UserInputCardSchema, InteractionQuestionCardSchema} from "../../api/generated/ts/gul/v2/gul_pb";
-import {AttemptStatus, InteractionDecision, InteractionKind, InteractionState, InteractionRecoveryAction, OperatorAction, RunActionStatus, GetOperatorStateResponseSchema, ListInteractionsResponseSchema, OperatorCardSchema, InteractionAttemptSchema, GetInteractionResponseSchema, ResolveInteractionResponseSchema, RunActionResponseSchema, type OperatorCard, type InteractionAttempt} from "../../api/generated/ts/gul/v2/gul_pb";
+import {AttemptStatus, Health, InteractionDecision, InteractionKind, InteractionState, InteractionRecoveryAction, OperatorAction, RunActionStatus, SessionMode, SessionState, SessionSummarySchema, GetOperatorStateResponseSchema, ListInteractionsResponseSchema, OperatorCardSchema, InteractionAttemptSchema, GetInteractionResponseSchema, ResolveInteractionResponseSchema, RunActionResponseSchema, type OperatorCard, type InteractionAttempt} from "../../api/generated/ts/gul/v2/gul_pb";
 import type {ReadClients} from "../src/read-clients";
 
 const enabled = new URLSearchParams(location.search).has("operator");
@@ -92,4 +92,5 @@ export const operatorFixture: ReadClients["operator"] = {
  async close(q){if(!q.confirmed||requiresConsent&&!q.interruptConsent)throw Error("missing consent");counters.close++;counters.runKeys.push(q.clientRequestId??"");if(rejectClose){rejectClose=false;return actionResponse(RunActionStatus.REJECTED);}closing=true;return actionResponse(RunActionStatus.PENDING);},
  async recoverRun(){counters.recover++;return actionResponse(RunActionStatus.UNKNOWN);},
  async reconcileRun(){counters.recover++;return actionResponse(RunActionStatus.UNKNOWN);},
+ async resumeSession(q){counters.recover++;return create(SessionSummarySchema,{sessionId:q.sessionId??"session",workspaceId:"workspace",name:"재개된 세션",mode:SessionMode.CAN_EDIT,state:SessionState.ACTIVE,health:Health.READY});},
 };

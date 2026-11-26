@@ -186,6 +186,9 @@ test("turn-associated activity grouping, bounded labels, and the two-mode sessio
   expect(newHtml).toContain("read-mode-selected");
   expect(newHtml).toContain(ko.fullPermission);
   expect(newHtml).toContain(ko.workspaceLabel);
+  expect(newHtml).toContain(ko.driverLabel);
+  expect(newHtml).toContain(ko.approvalPolicyLabel);
+  expect(newHtml).toContain(ko.allowDelegationLabel);
   expect(newHtml).not.toContain(modeCopy[SessionMode.ASK_ON_FIRST_SEND]);
   expect(newHtml).toContain(ko.startSession);
   expect(newHtml).toContain(ko.initialPromptPlaceholder);
@@ -193,6 +196,19 @@ test("turn-associated activity grouping, bounded labels, and the two-mode sessio
   expect(ko.noChangedFiles).toContain("최대 100건");
   expect(ko.policyDesc).not.toContain("파운데이션");
   expect(ko.policyDesc).not.toContain("E16");
+
+  const v2Session = create(SessionSummarySchema, {
+    sessionId: "s-v2", workspaceId: "w", name: "리뷰어 세션", driver: "claude-wire", role: "reviewer", depth: 1,
+    mode: SessionMode.CAN_EDIT, effectiveAccess: "workspace_write", approvalPolicy: "interactive",
+    state: SessionState.ACTIVE, health: Health.READY, freshness: "streaming",
+  });
+  const v2Html = renderToStaticMarkup(<SessionLink s={v2Session} navigate={() => {}} />);
+  expect(v2Html).toContain("claude-wire");
+  expect(v2Html).toContain("@reviewer");
+  expect(v2Html).toContain("L1");
+  expect(v2Html).toContain("실효 권한: 작업 공간 쓰기");
+  expect(hasVerifiedAutonomousAccess(v2Session)).toBe(false);
+  expect(hasVerifiedAutonomousAccess({...v2Session, approvalPolicy: "auto_approve_scoped"})).toBe(true);
 });
 
 test("M4: full SPA sub-routes parse, format, and reject traversal", () => {

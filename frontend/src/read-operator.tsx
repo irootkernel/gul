@@ -2,7 +2,7 @@ import {useEffect, useId, useRef, useState, type MouseEvent, type ReactNode} fro
 import {Code, ConnectError} from "@connectrpc/connect";
 import {ActionClass, DomainErrorSchema, ErrorCode} from "../../api/generated/ts/gul/v2/gul_pb";
 import {useQuery, useQueryClient, type InfiniteData} from "@tanstack/react-query";
-import {AttemptStatus, InteractionDecision, InteractionKind, InteractionRecoveryAction, InteractionState, OperatorAction, RunActionStatus, type InteractionAttempt, type ListSessionsResponse, type OperatorCard, type RunActionResponse} from "../../api/generated/ts/gul/v2/gul_pb";
+import {AttemptStatus, InteractionDecision, InteractionKind, InteractionRecoveryAction, InteractionState, OperatorAction, RunActionStatus, SessionState, type InteractionAttempt, type ListSessionsResponse, type OperatorCard, type RunActionResponse} from "../../api/generated/ts/gul/v2/gul_pb";
 import type {InteractionQuestionCard} from "../../api/generated/ts/gul/v2/gul_pb";
 import type {ReadClients} from "./read-clients";
 import {useImeSubmitGuard} from "./ime-submit";
@@ -79,9 +79,11 @@ function Question({question, values, set, single, ime}: {question: InteractionQu
   </fieldset>;
 }
 
+const OPAQUE_REF = /^[A-Za-z0-9._:-]{1,256}$/;
+
 export function validateOperatorCard(c: OperatorCard): OperatorCard {
-  if (!/^[a-f0-9]{64}$/.test(c.interactionId) || !(c.state in interactionStateCopy) || !(c.kind in kindCopy) || c.decisions.some(d => !(d in decisionCopy))) throw new Error("invalid operator card");
-  if (c.supported && (c.state !== InteractionState.PENDING || c.interactionRevision < 1n || c.runRevision < 1n || c.threadGeneration < 1n || !/^[a-f0-9]{64}$/.test(c.turnRef) || !c.maximumResponseBytes || c.maximumResponseBytes > 65536 || !c.decisions.length)) throw new Error("invalid actionable card");
+  if (!OPAQUE_REF.test(c.interactionId) || !(c.state in interactionStateCopy) || !(c.kind in kindCopy) || c.decisions.some(d => !(d in decisionCopy))) throw new Error("invalid operator card");
+  if (c.supported && (c.state !== InteractionState.PENDING || c.interactionRevision < 1n || c.runRevision < 1n || c.threadGeneration < 1n || !OPAQUE_REF.test(c.turnRef) || !c.maximumResponseBytes || c.maximumResponseBytes > 262144 || !c.decisions.length)) throw new Error("invalid actionable card");
   const detailKind = c.detail.case === "command" ? InteractionKind.COMMAND : c.detail.case === "file" ? InteractionKind.FILE : c.detail.case === "input" ? InteractionKind.INPUT : c.detail.case === "permission" ? InteractionKind.PERMISSION : c.detail.case === "mcp" ? InteractionKind.MCP : InteractionKind.UNSUPPORTED;
   if (c.supported && c.kind !== detailKind) throw new Error("mismatched card detail");
   if (c.kind === InteractionKind.INPUT && c.decisions.some(d => d !== InteractionDecision.ANSWER) || c.kind !== InteractionKind.INPUT && c.decisions.includes(InteractionDecision.ANSWER)) throw new Error("invalid card decision");
@@ -195,7 +197,7 @@ export function useOperatorStateQuery(clients: ReadClients, sessionId: string, c
     queryKey: ["operator-state", sessionId],
     queryFn: async ({signal}) => {
       const value = await clients.operator.getOperatorState({sessionId}, {signal});
-      if (!Object.values(OperatorAction).includes(value.action) || value.action === OperatorAction.UNSPECIFIED || value.canInterrupt && !/^[a-f0-9]{64}$/.test(value.turnRef)) {
+      if (!Object.values(OperatorAction).includes(value.action) || value.action === OperatorAction.UNSPECIFIED || value.canInterrupt && !OPAQUE_REF.test(value.turnRef)) {
         throw new Error("unknown operator action");
       }
       return value;
@@ -251,6 +253,22 @@ export function OperatorPanel({clients, sessionId, version, closed, changed, sec
   }, [busy, state.isFetching, state.isError, state.dataUpdatedAt, outcome]);
   useEffect(() => {if (!closed && clients.operator) {void state.refetch(); void pending.refetch();}}, [version, closed]);
   function refresh() {changed(); if (!closed) {void state.refetch(); void pending.refetch();}}
+  const [resumeBusy, setResumeBusy] = useState(false);
+  const [resumedNotice, setResumedNotice] = useState(false);
+  useEffect(() => {setResumedNotice(false);}, [sessionId]);
+  async function resume() {
+    if (busy || resumeBusy || !view?.canRecover || typeof clients.operator.resumeSession !== "function") return;
+    setResumeBusy(true); setFailed(false); setResumedNotice(false);
+    try {
+      const summary = await clients.operator.resumeSession({sessionId});
+      if (summary.state === SessionState.ACTIVE) setResumedNotice(true);
+      refresh();
+    } catch {
+      setFailed(true);
+    } finally {
+      setResumeBusy(false);
+    }
+  }
   async function run(kind: "stop" | "close" | "recover" | "reconcile" | "release") {
     if (busy || !view || state.isError || runActionRequiresRepair(outcome?.response)) return;
     if (kind === "release" && (!view.canReleaseWriter || view.releaseOutcomeUnknown || outcome?.kind === "release" && (!outcome.response || outcome.response.status === RunActionStatus.UNKNOWN))) return;
@@ -309,14 +327,15 @@ export function OperatorPanel({clients, sessionId, version, closed, changed, sec
     {outcome?.response?.status === RunActionStatus.STATE_OBSERVED && <p role="status">{outcome.kind === "release" ? "현재 쓰기 점유가 해제된 상태를 확인했습니다." : "해당 작업의 종료 상태를 확인했습니다."}</p>}
     {outcome?.response?.status === RunActionStatus.REJECTED && <RunActionRejection response={outcome.response} />}
     {outcome?.response?.status === RunActionStatus.CONFIRMED && <p role="status">{outcome.kind === "close" ? "전체 세션의 종료를 확인했습니다." : "복구 후 상태를 확인했습니다."}</p>}
+    {resumedNotice && <p role="status">{ko.resumedNotice}</p>}
     {(state.isError || pending.isError) && <p className="read-error" role="alert">{ko.readError}</p>}
     {failed && !unknown && <p className="read-error" role="alert">{ko.writeUnknown}</p>}
     <div className="read-approval-actions">
-      <button type="button" disabled={busy || state.isError || !view?.canInterrupt || external || request.current?.kind === "stop" && request.current.turnRef === view.turnRef && (!outcome?.response || outcome.response.status === RunActionStatus.REQUESTED || outcome.response.status === RunActionStatus.UNKNOWN)} onClick={() => {setConsent(false); setSheet("stop");}}>{ko.operatorStop}</button>
-      <button type="button" role={view?.requiresInterruptConsent ? "switch" : undefined} aria-checked={view?.requiresInterruptConsent ? consent : undefined} aria-describedby={view?.requiresInterruptConsent ? consentHint : undefined} disabled={busy || state.isError || !view?.canClose || external} onClick={openClose}>{view?.requiresInterruptConsent ? ko.operatorStopAndClose : ko.operatorClose}</button>
-      <button type="button" aria-describedby={view && !state.isError && !view.canReleaseWriter ? releaseHint : undefined} disabled={busy || Boolean(unknown) || state.isError || !view?.canReleaseWriter || view.releaseOutcomeUnknown || external} onClick={() => {setConsent(false); setSheet("release");}}>쓰기 점유 해제</button>
-      {!external && view?.canRecover && <button type="button" disabled={busy || state.isError} onClick={() => void run("recover")}>런타임 복구</button>}
-      {!external && view?.canReconcile && <button type="button" disabled={busy || state.isError} onClick={() => void run("reconcile")}>상태 조정</button>}
+      <button type="button" disabled={busy || resumeBusy || state.isError || !view?.canInterrupt || external || request.current?.kind === "stop" && request.current.turnRef === view.turnRef && (!outcome?.response || outcome.response.status === RunActionStatus.REQUESTED || outcome.response.status === RunActionStatus.UNKNOWN)} onClick={() => {setConsent(false); setSheet("stop");}}>{ko.operatorStop}</button>
+      <button type="button" role={view?.requiresInterruptConsent ? "switch" : undefined} aria-checked={view?.requiresInterruptConsent ? consent : undefined} aria-describedby={view?.requiresInterruptConsent ? consentHint : undefined} disabled={busy || resumeBusy || state.isError || !view?.canClose || external} onClick={openClose}>{view?.requiresInterruptConsent ? ko.operatorStopAndClose : ko.operatorClose}</button>
+      <button type="button" aria-describedby={view && !state.isError && !view.canReleaseWriter ? releaseHint : undefined} disabled={busy || resumeBusy || Boolean(unknown) || state.isError || !view?.canReleaseWriter || view.releaseOutcomeUnknown || external} onClick={() => {setConsent(false); setSheet("release");}}>쓰기 점유 해제</button>
+      {!external && view?.canRecover && <button type="button" className="read-primary-btn" disabled={busy || resumeBusy || state.isError} onClick={() => void (typeof clients.operator.resumeSession === "function" ? resume() : run("recover"))}>{ko.resumeSession}</button>}
+      {!external && view?.canReconcile && <button type="button" disabled={busy || resumeBusy || state.isError} onClick={() => void run("reconcile")}>상태 조정</button>}
     </div>
     {view && !state.isError && !view.canReleaseWriter && <p id={releaseHint} className="read-hint">쓰기 점유 해제는 이 세션이 점유하고 진행 중인 작업이나 미해결 요청이 없을 때 가능합니다.</p>}
     {view?.requiresInterruptConsent && <p id={consentHint} className="read-hint">{ko.operatorCloseConsentHint}</p>}

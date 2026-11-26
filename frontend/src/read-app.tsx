@@ -2,7 +2,7 @@ import {SettingsPanel, normalizeTheme, useSettings} from "./settings";
 import {Fragment, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent} from "react";
 import {QueryClient, QueryClientProvider, useInfiniteQuery, useQuery, useQueryClient, type InfiniteData} from "@tanstack/react-query";
 import {ConversationKind, DeltaKind, Health, SessionMode, SessionState, AttemptStatus, SubmitRecoveryAction, type ConversationItem, type DraftAttachment, type GetSessionResponse, type ListConversationResponse, type SafeActivity, type SessionSummary} from "../../api/generated/ts/gul/v2/gul_pb";
-import {conversationCopy, formatObservedAccess, formatOfflineFreshness, formatRelativeTime, hasVerifiedAutonomousAccess, healthCopy, ko, modeCopy, stateCopy} from "./i18n/ko";
+import {conversationCopy, formatApprovalPolicy, formatDriverName, formatObservedAccess, formatOfflineFreshness, formatRelativeTime, hasVerifiedAutonomousAccess, healthCopy, ko, modeCopy, stateCopy} from "./i18n/ko";
 import {useImeSubmitGuard} from "./ime-submit";
 import {validateConversation, validateSummary, verifiedOriginal, type ReadClients} from "./read-clients";
 import {formatRoute, readRoute, type ReadRoute, type SessionRouteTab} from "./read-router";
@@ -476,6 +476,9 @@ export function SessionLink({s, now = Date.now(), navigate}: {s: SessionSummary;
     <div>
       <strong>{s.name}</strong>
       <div className="read-pill-group">
+        {s.driver && <span className="read-pill read-pill-driver">{s.driver}</span>}
+        {s.role && <span className="read-pill">@{s.role}</span>}
+        {s.depth > 0 && <span className="read-pill">L{s.depth}</span>}
         {verifiedAuto && <span className="read-pill read-pill-auto">{ko.requestedAutonomy}</span>}
         <span className="read-pill">{modeCopy[s.mode]}</span>
         <span className="read-pill">{stateCopy[s.state]}</span>
@@ -591,6 +594,15 @@ function captureViewportAnchor(node: HTMLElement): {cursor: string; offset: numb
   const top = node.getBoundingClientRect().top;
   const entry = [...node.querySelectorAll<HTMLElement>("[data-cursor]")].find(item => item.getBoundingClientRect().bottom > top);
   return entry?.dataset.cursor ? {cursor: entry.dataset.cursor, offset: entry.getBoundingClientRect().top - top} : undefined;
+}
+
+function isSafeSessionLinkId(candidate: string | undefined, currentId: string): candidate is string {
+  return Boolean(candidate && candidate !== "." && candidate !== ".." && candidate !== currentId && /^[A-Za-z0-9._-]{1,128}$/.test(candidate));
+}
+
+function truncateCodePoints(text: string, limit: number): string {
+  const chars = Array.from(text);
+  return chars.length > limit ? `${chars.slice(0, limit).join("")}…` : text;
 }
 
 function SessionView({
@@ -987,7 +999,7 @@ function SessionView({
   const sessionChanged = () => {void session.refetch(); void query.invalidateQueries({queryKey: ["sessions"]});};
 
   return <section className={`read-detail ${activeTab !== "conversation" ? "read-detail--inspect" : ""}`}><div className="read-detail-grid"><div className="read-detail-center">
-    <div className="read-detail-content"><header><a href="/sessions" onClick={navigate}>{ko.back}</a><h1>{s?.name ?? ko.loading}</h1>{s && <div className="read-pill-group"><span className="read-pill">{modeCopy[s.mode]}</span><span className="read-pill">{stateCopy[s.state]}</span>{verifiedAuto && <span className="read-pill read-pill-auto">{ko.requestedAutonomy}</span>}{s.effectiveAccess && <span className="read-access-tag">{formatObservedAccess(s.effectiveAccess, s.health === Health.READY ? s.freshness : "stale")}</span>}</div>}</header>
+    <div className="read-detail-content"><header><a href="/sessions" onClick={navigate}>{ko.back}</a>{isSafeSessionLinkId(s?.parentSessionId, id) && <> · <a href={`/s/${encodeURIComponent(s.parentSessionId)}`} onClick={navigate}>{ko.parentSessionLabel}</a></>}<h1>{s?.name ?? ko.loading}</h1>{s && <div className="read-pill-group">{s.driver && <span className="read-pill read-pill-driver">{formatDriverName(s.driver)}</span>}{s.role && <span className="read-pill">@{s.role}</span>}{s.model && <span className="read-pill">{s.model}</span>}<span className="read-pill">{modeCopy[s.mode]}</span><span className="read-pill">{stateCopy[s.state]}</span>{verifiedAuto && <span className="read-pill read-pill-auto">{ko.requestedAutonomy}</span>}{s.effectiveAccess && <span className="read-access-tag">{formatObservedAccess(s.effectiveAccess, s.health === Health.READY ? s.freshness : "stale")}</span>}</div>}</header>
     {s && <SessionManagement clients={clients} sessionId={id} name={s.name} changed={sessionChanged} />}
     {s?.health !== undefined && s.health !== Health.READY && <p className="read-banner" role="status"><span>{ko.offline}</span>{offlineFreshness && <span> ({offlineFreshness})</span>}</p>}
     {s?.historyStatus === "degraded" && <p className="read-banner" role="status">{ko.historyDegraded}</p>}
@@ -1100,10 +1112,43 @@ function SessionView({
     <section className="read-inspector-card">
       <h2>{ko.inspectorTitle}</h2>
       <dl className="read-inspector-dl">
+        {s?.driver && <><dt>{ko.driverLabel}</dt><dd>{formatDriverName(s.driver)}</dd></>}
+        {s?.role && <><dt>{ko.roleInspectorLabel}</dt><dd>@{s.role}</dd></>}
+        {s?.model && <><dt>모델</dt><dd>{s.model}{s.effort ? ` (${s.effort})` : ""}</dd></>}
+        {s?.approvalPolicy && <><dt>{ko.approvalPolicyLabel}</dt><dd>{formatApprovalPolicy(s.approvalPolicy)}</dd></>}
+        {s && <><dt>{ko.delegationInspectorLabel}</dt><dd>{s.allowDelegation ? "허용" : "비활성"}</dd></>}
         <dt>{ko.effectiveAccessLabel}</dt><dd>{formatObservedAccess(s?.effectiveAccess ?? "", s?.health === Health.READY ? s.freshness : "stale")}</dd>
         <dt>{ko.approval}</dt><dd>{s?.pendingApprovals ? `${s.pendingApprovals}건` : "없음"}</dd>
       </dl>
     </section>
+    {(session.data?.children?.length ?? 0) > 0 && <section className="read-inspector-card" aria-label={ko.specialistTreeTitle}>
+      <h2>{ko.specialistTreeTitle} ({session.data!.children.length})</h2>
+      <ul className="read-specialist-list">
+        {session.data!.children.map(ch => <li key={ch.sessionId} className="read-specialist-item">
+          {isSafeSessionLinkId(ch.sessionId, id) ? <a href={`/s/${encodeURIComponent(ch.sessionId)}`} onClick={navigate}>
+            <strong>{ch.name || ch.sessionId}</strong>
+            <span className="read-pill-group">
+              {ch.driver && <span className="read-pill read-pill-driver">{formatDriverName(ch.driver)}</span>}
+              {ch.role && <span className="read-pill">@{ch.role}</span>}
+              <span className="read-pill">{stateCopy[ch.state] ?? stateCopy[SessionState.UNSPECIFIED]}</span>
+              {ch.pendingApprovals > 0 && <span className="read-pill read-pill-auto">{ko.approval} {ch.pendingApprovals}</span>}
+            </span>
+          </a> : <div><strong>{ch.name || "하위 세션"}</strong></div>}
+        </li>)}
+      </ul>
+    </section>}
+    {(session.data?.mailbox?.length ?? 0) > 0 && <section className="read-inspector-card" aria-label={ko.mailboxTitle}>
+      <h2>{ko.mailboxTitle} ({session.data!.mailbox.length})</h2>
+      <ul className="read-mailbox-list">
+        {session.data!.mailbox.map(msg => <li key={msg.messageId || msg.cursor} className="read-mailbox-item">
+          <div className="read-mailbox-head">
+            {isSafeSessionLinkId(msg.fromSessionId, id) ? <a href={`/s/${encodeURIComponent(msg.fromSessionId)}`} onClick={navigate}>{msg.fromSessionId}</a> : <strong>{ko.internalActorLabel}</strong>}
+            {msg.subject && <span> · {msg.subject}</span>}
+          </div>
+          {msg.body && <p>{truncateCodePoints(msg.body, 240)}</p>}
+        </li>)}
+      </ul>
+    </section>}
     <section className="read-inspector-card">
       <h2>{ko.tabFiles} ({ko.recentFilesScope})</h2>
       {changedFiles.length === 0 ? <p className="read-muted-text">{ko.noChangedFiles}</p> : <div className="read-pill-group">{changedFiles.map(path => <span className="read-access-tag" key={path}>{path}</span>)}</div>}

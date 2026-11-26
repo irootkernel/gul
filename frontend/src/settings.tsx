@@ -84,11 +84,12 @@ export function buildDefaultSettingsPatch(draft: DefaultDraft, initial: DefaultD
   return patch;
 }
 
-export function canSaveDefaultSettings(draft: DefaultDraft, initial: DefaultDraft, options: {desktop: boolean; profilesStale: boolean}): boolean {
+export function canSaveDefaultSettings(draft: DefaultDraft, initial: DefaultDraft, options: {desktop: boolean; profilesStale: boolean; effortRequired?: boolean}): boolean {
   const patch = buildDefaultSettingsPatch(draft, initial, options.desktop);
   if (!Object.keys(patch).length) return false;
   const providerChanged = patch.profile !== undefined || patch.model !== undefined || patch.effort !== undefined;
-  if (providerChanged && (!draft.profile || !draft.model || !draft.effort || options.profilesStale)) return false;
+  const requireEffort = options.effortRequired ?? true;
+  if (providerChanged && (!draft.profile || !draft.model || (requireEffort && !draft.effort) || options.profilesStale)) return false;
   return true;
 }
 
@@ -102,7 +103,8 @@ function DefaultSettings({record, clients, disabled, save}: {record: SettingsSna
   useEffect(() => {if (!dirty) reset();}, [record.revision]);
   const profile = profiles.data?.profiles.find(p => p.name === draft.profile);
   const model = profile?.models.find(m => m.modelId === draft.model);
-  const canSave = !disabled && canSaveDefaultSettings(draft, initialDraft.current, {desktop: record.desktop, profilesStale: Boolean(profiles.data?.stale)});
+  const effortRequired = (model?.efforts.length ?? 0) > 0;
+  const canSave = !disabled && canSaveDefaultSettings(draft, initialDraft.current, {desktop: record.desktop, profilesStale: Boolean(profiles.data?.stale), effortRequired});
   async function submit(event: FormEvent) {
     event.preventDefault();
     const patch = buildDefaultSettingsPatch(draft, initialDraft.current, record.desktop);
@@ -122,9 +124,9 @@ function DefaultSettings({record, clients, disabled, save}: {record: SettingsSna
       const m = p?.models.find(m => m.isDefault);
       setDraft({...draft, profile: e.target.value, model: m?.modelId ?? "", effort: m?.efforts.includes("medium") ? "medium" : ""}); setDirty(true);
     }}><option value="">선택해 주세요</option>{draft.profile && !profile && <option value={draft.profile}>{draft.profile} (저장됨)</option>}{profiles.data?.profiles.map(p => <option key={p.name} value={p.name}>{p.name}</option>)}</select></label>
-    {profile && <p>Codex {profile.runtimeVersion}{profile.runtimeUnverified ? " · 미검증 버전" : ""}</p>}
+    {profile && <p>{profile.name} {profile.runtimeVersion}{profile.runtimeUnverified ? " · 미검증 버전" : ""}</p>}
     <label className="read-field">모델<select value={draft.model} disabled={disabled} onChange={e => {const m = profile?.models.find(m => m.modelId === e.target.value);setDraft({...draft, model: e.target.value, effort: m?.efforts.includes(draft.effort) ? draft.effort : m?.efforts.includes("medium") ? "medium" : ""});setDirty(true);}}><option value="">선택해 주세요</option>{draft.model && !model && <option value={draft.model}>{draft.model} (저장됨)</option>}{profile?.models.map(m => <option key={m.modelId} value={m.modelId}>{m.modelId}{m.isDefault ? " (기본)" : ""}</option>)}</select></label>
-    <label className="read-field">추론 수준<select value={draft.effort} disabled={disabled} onChange={e => {setDraft({...draft, effort: e.target.value});setDirty(true);}}><option value="">선택해 주세요</option>{draft.effort && !model?.efforts.includes(draft.effort) && <option value={draft.effort}>{draft.effort} (저장됨)</option>}{model?.efforts.map(e => <option key={e} value={e}>{e}</option>)}</select></label>
+    {(effortRequired || Boolean(draft.effort)) && <label className="read-field">추론 수준<select value={draft.effort} disabled={disabled || !effortRequired} onChange={e => {setDraft({...draft, effort: e.target.value});setDirty(true);}}><option value="">선택해 주세요</option>{draft.effort && !model?.efforts.includes(draft.effort) && <option value={draft.effort}>{draft.effort} (저장됨)</option>}{model?.efforts.map(e => <option key={e} value={e}>{e}</option>)}</select></label>}
     {record.desktop && <>
       <label className="read-field">Markdown Role<input value={draft.role} maxLength={128} disabled={disabled} onChange={e => {setDraft({...draft, role: e.target.value});setDirty(true);}} /></label>
       <label className="read-field">정책<input value={draft.policy} maxLength={128} disabled={disabled} onChange={e => {setDraft({...draft, policy: e.target.value});setDirty(true);}} /></label>
@@ -223,6 +225,7 @@ export function SettingsPanel({clients, wizard = false, section, onSignOut}: {cl
     </section>
     {record.desktop ? <section id="settings-host" className="read-form-card"><h2>Mac 호스트</h2>
       <p>실행 중인 파일: {record.effectiveHost?.dolgoraeExecutable || "PATH에서 찾기"}</p>
+      <p>Dolgorae v2 소켓: {record.effectiveHost?.dolgoraeSocket || "~/.dolgorae/run/dolgorae.sock"}</p>
       <p>저장한 파일: {record.savedHost?.dolgoraeExecutable || "PATH에서 찾기"}</p>
       <p>저장한 포트: {record.savedHost?.port} · 사용 중인 포트: {record.effectiveHost?.port}</p>
       {record.flagOverrides.length > 0 && <p>실행 플래그가 우선 적용 중입니다: {record.flagOverrides.join(", ")}. 저장값은 플래그 없이 다시 실행하면 적용됩니다.</p>}

@@ -98,3 +98,23 @@ test("M6: writerOwnerRef links local sessions, truncates opaque refs, and reject
   expect(safeWriterOwnerDisplay("b".repeat(64), "sess-1")).toEqual({label: "bbbbbbbbbbbb…"});
   expect(safeWriterOwnerDisplay("/private/path/run", "sess-1")).toBeUndefined();
 });
+
+test("Dolgorae v2 UUIDv7 interactionId, opaque turnRef, and 256 KiB response cap are accepted while path chars are rejected", () => {
+  const v2Card = create(OperatorCardSchema, {
+    interactionId: "0196e7a1-9b34-7c21-a8d0-112233445566",
+    kind: InteractionKind.COMMAND,
+    state: InteractionState.PENDING,
+    supported: true,
+    interactionRevision: 1n,
+    runRevision: 2n,
+    threadGeneration: 1n,
+    turnRef: "turn_0196e7a1:abc",
+    maximumResponseBytes: 262144,
+    decisions: [InteractionDecision.ACCEPT_ONCE, InteractionDecision.DECLINE],
+    detail: {case: "command", value: {title: "Run shell", command: ["echo", "hi"], relativeWorkingDirectory: "."}},
+  });
+  expect(validateOperatorCard(v2Card)).toBe(v2Card);
+  expect(() => validateOperatorCard({...v2Card, interactionId: "../escape"})).toThrow();
+  expect(() => validateOperatorCard({...v2Card, turnRef: "turn/slash"})).toThrow();
+  expect(() => validateOperatorCard({...v2Card, maximumResponseBytes: 262145})).toThrow();
+});

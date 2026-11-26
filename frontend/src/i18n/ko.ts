@@ -50,14 +50,16 @@ export const deltaCopy = {
 } satisfies Record<DeltaKind, string>;
 
 export function isWritableAccess(access: string): boolean {
-  return access === "writer_verified" || access === "write";
+  return access === "writer_verified" || access === "write" || access === "workspace_write";
 }
-export function hasVerifiedAutonomousAccess(s: Pick<SessionSummary, "mode" | "effectiveAccess" | "pendingApprovals"> & Partial<Pick<SessionSummary, "health" | "freshness">>): boolean {
-  return s.mode === SessionMode.CAN_EDIT && s.effectiveAccess === "write" && s.pendingApprovals === 0 && s.health === Health.READY && (s.freshness === "streaming" || s.freshness === "polling");
+export function hasVerifiedAutonomousAccess(s: Pick<SessionSummary, "mode" | "effectiveAccess" | "pendingApprovals"> & Partial<Pick<SessionSummary, "health" | "freshness" | "approvalPolicy">>): boolean {
+  const writable = s.effectiveAccess === "write" || (s.effectiveAccess === "workspace_write" && s.approvalPolicy === "auto_approve_scoped");
+  return s.mode === SessionMode.CAN_EDIT && writable && s.pendingApprovals === 0 && s.health === Health.READY && (s.freshness === "streaming" || s.freshness === "polling");
 }
 export function formatObservedAccess(access: string, freshness?: string): string {
   if (freshness !== undefined && freshness !== "streaming" && freshness !== "polling") return "실효 권한: 현재 상태 미확인";
   if (access === "write") return "실효 권한: 쓰기 확인됨";
+  if (access === "workspace_write") return "실효 권한: 작업 공간 쓰기";
   if (access === "writer_verified") return "실효 권한: 쓰기 권한 활성 (정책 미확인)";
   if (access === "writer_read_only") return "실효 정책: 읽기 전용 (정책 검증됨, 쓰기 담당 활성)";
   if (access === "write_policy_verified") return "실효 정책: 쓰기 허용 (정책 검증됨, 점유 비활성)";
@@ -86,6 +88,23 @@ export function formatRelativeTime(date: Date, now = Date.now()): string {
 export function formatOfflineFreshness(date: Date | undefined, now = Date.now()): string {
   if (!date || !Number.isFinite(date.getTime())) return "";
   return `연결 끊김 · ${formatRelativeTime(date, now)} 정보`;
+}
+
+export const driverCopy: Record<string, string> = {
+  "codex-app": "Codex (codex-app)",
+  "claude-wire": "Claude Code (claude-wire)",
+  "agy-acp": "Antigravity (agy-acp)",
+};
+export const approvalPolicyCopy: Record<string, string> = {
+  interactive: "승인 요청 (Interactive)",
+  auto_approve_scoped: "범위 내 자동 승인 (Auto Approve Scoped)",
+  auto_deny: "자동 거절 (Auto Deny)",
+};
+export function formatDriverName(driver: string): string {
+  return driverCopy[driver] ?? driver;
+}
+export function formatApprovalPolicy(policy: string): string {
+  return approvalPolicyCopy[policy] ?? (policy || "승인 요청 (Interactive)");
 }
 
 export const ko = {
@@ -144,8 +163,22 @@ export const ko = {
   policyPendingDesc: "현재 세션의 쓰기 권한이 아직 확인되지 않았거나 승인 대기 중입니다.",
   pendingApprovalJump: "승인 대기 중",
   themeLabel: "테마", themeSystem: "시스템 설정", themeLight: "라이트", themeDark: "다크",
-  newSession: "새 세션", newSessionDesc: "작업 폴더와 생성 모드를 선택해 세션을 시작합니다.",
+  newSession: "새 세션", newSessionDesc: "작업 폴더, 프로바이더, Role 및 권한 모드를 선택해 세션을 시작합니다.",
   workspaceLabel: "작업 폴더",
+  driverLabel: "프로바이더 (드라이버)",
+  roleLabel: "Role (선택)",
+  roleInspectorLabel: "역할 (Role)",
+  roleNone: "Role 없이 시작",
+  approvalPolicyLabel: "승인 정책",
+  allowDelegationLabel: "하위 에이전트 위임 허용",
+  delegationInspectorLabel: "하위 위임",
+  delegationHint: "이 세션이 작업 범위 안에서 전문 하위 에이전트를 위임할 수 있습니다.",
+  specialistTreeTitle: "하위 에이전트 (Specialist Tree)",
+  mailboxTitle: "메일함 (Mailbox)",
+  internalActorLabel: "내부 에이전트",
+  parentSessionLabel: "상위 세션으로",
+  resumeSession: "세션 재개",
+  resumedNotice: "세션을 재개했습니다.",
   sessionNameLabel: "세션 이름", modeSelectLabel: "생성 시 요청할 권한 모드",
   modeCanEditDesc: "권장 — 호스트 위임 정책이 확인되면 일반 명령 실행과 파일 수정을 자율 수행하고 시간순 스트림에 기록합니다.",
   modeReadOnlyDesc: "파일을 수정하지 않고 코드 탐색과 분석만 요청합니다.",

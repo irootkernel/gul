@@ -86,6 +86,11 @@
   .read-pill-group { display:flex; flex-wrap:wrap; gap:4px; align-items:center; }
   .read-pill { display:inline-block; border:1px solid var(--read-line); border-radius:20px; font-size:12px; padding:4px 8px; margin:2px; white-space:nowrap; background:var(--read-elevated); }
   .read-pill-auto { border-color:var(--read-accent); color:var(--read-accent); font-weight:600; }
+  .read-pill-driver { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; }
+  .read-specialist-list,.read-mailbox-list { list-style:none; margin:0; padding:0; display:grid; gap:8px; }
+  .read-specialist-item a { display:grid; gap:4px; padding:8px 10px; border:1px solid var(--read-line); border-radius:8px; text-decoration:none; background:var(--read-bg); color:var(--read-text); overflow-wrap:anywhere; }
+  .read-mailbox-item { padding:8px 10px; border:1px solid var(--read-line); border-radius:8px; background:var(--read-bg); font-size:13px; overflow-wrap:anywhere; }
+  .read-mailbox-head { font-weight:600; margin-bottom:4px; overflow-wrap:anywhere; }
   .read-detail { max-width:1200px; margin:auto; }
   .read-detail-grid { display:grid; grid-template-columns:minmax(0,1fr); gap:16px; align-items:start; }
   .read-detail-center { max-width:760px; width:100%; margin:auto; position:relative; min-width:0; height:calc(100dvh - 136px - var(--read-auth-height,0px) - var(--read-keyboard)); display:flex; flex-direction:column; }
@@ -142,7 +147,7 @@
   .read-creation-advanced summary { align-content:center; min-height:44px; cursor:pointer; }
   .read-mode-card { display:flex; gap:10px; align-items:flex-start; padding:10px; border:1px solid var(--read-line); border-radius:8px; cursor:pointer; }
   .read-mode-card p { margin:4px 0 0; font-size:13px; color:var(--read-muted); } .read-mode-selected { border-color:var(--read-accent); background:var(--read-elevated); }
-  .read-checkbox { display:flex; align-items:center; gap:8px; cursor:pointer; }
+  .read-checkbox { display:flex; align-items:center; gap:8px; min-height:44px; cursor:pointer; }
   .read-inspector { display:grid; gap:12px; min-width:0; }
   .read-inspector-card,.read-inspector-details { padding:14px; border:1px solid var(--read-line); border-radius:12px; background:var(--read-surface); }
   .read-inspector-card h2,.read-inspector-details summary { font-size:14px; font-weight:700; margin:0 0 8px; color:var(--read-accent); cursor:pointer; }
