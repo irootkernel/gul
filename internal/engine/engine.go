@@ -125,17 +125,31 @@ func (e *Engine) Viewed(subject, sessionID string) bool {
 	return e != nil && e.Hub != nil && e.Hub.Viewed(subject, sessionID)
 }
 
-func (e *Engine) Focus(subject, streamID string, sessionIDs []string, visible bool) {
+func (e *Engine) Focus(ctx context.Context, subject, streamID string, sessionIDs []string, visible bool) {
 	if e == nil || e.Hub == nil {
 		return
 	}
-	e.Hub.Focus(subject, streamID, sessionIDs, visible)
-	if visible && len(sessionIDs) <= 64 {
-		for _, sid := range sessionIDs {
-			if sid != "" && len(sid) <= 256 {
-				e.ensureWatcher(sid)
-			}
+	var allowed []string
+	if visible && len(sessionIDs) > 0 {
+		capLen := len(sessionIDs)
+		if capLen > 64 {
+			capLen = 64
 		}
+		for _, sid := range sessionIDs[:capLen] {
+			if sid == "" || len(sid) > 256 {
+				continue
+			}
+			if e.Client != nil && e.Meta != nil {
+				if _, _, err := e.authorizeSession(ctx, subject, sid); err != nil {
+					continue
+				}
+			}
+			allowed = append(allowed, sid)
+		}
+	}
+	e.Hub.Focus(subject, streamID, allowed, visible && len(allowed) > 0)
+	for _, sid := range allowed {
+		e.ensureWatcher(sid)
 	}
 }
 
@@ -1020,6 +1034,7 @@ func (e *Engine) ResolveInteraction(ctx context.Context, params ResolveParams) (
 		ExpectedSessionRevision:     snap.Revision,
 		DecisionID:                  params.DecisionID,
 		Answers:                     params.Answers,
+		Payload:                     json.RawMessage(params.Payload),
 	}
 	_, err = e.Client.AnswerInteraction(ctx, params.SessionID, params.InteractionID, req)
 	var apiErr *dolgoraev2.APIError

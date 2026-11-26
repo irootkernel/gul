@@ -20,13 +20,11 @@ toolchain go1.27.1
 
 require (
   connectrpc.com/connect v1.20.0
-  github.com/rootkernel/gul/contract v0.0.0
   github.com/wailsapp/wails/v3 v3.0.0-beta.24
   google.golang.org/protobuf v1.36.12
   modernc.org/sqlite v1.57.0
   golang.org/x/crypto v0.57.0
 )
-replace github.com/rootkernel/gul/contract => ./contract
 `;
 
 assert.doesNotThrow(() => validateProductGoManifest(valid, versions));
@@ -48,12 +46,12 @@ for (const [name, manifest, pattern] of [
   ["wrong language version", valid.replace("go 1.27.0", "go 1.28.0"), /language version/],
   ["wrong toolchain patch", valid.replace("go1.27.1", "go1.27.2"), /toolchain/],
   ["wrong Connect pin", valid.replace("connect v1.20.0", "connect v1.21.0"), /Connect Go pin/],
-  ["missing local contract", valid.replace("github.com/rootkernel/gul/contract v0.0.0\n", ""), /checked local contract module/],
   ["wrong Wails pin", valid.replace("wails/v3 v3.0.0-beta.24", "wails/v3 v3.0.0-beta.25"), /Wails Go pin/],
-  ["wrong local contract path", valid.replace("=> ./contract", "=> ../contract"), /checked local contract replacement/],
   ["wrong Protobuf pin", valid.replace("protobuf v1.36.12", "protobuf v1.36.11"), /Protobuf Go pin/],
   ["wrong SQLite pin", valid.replace("sqlite v1.57.0", "sqlite v1.57.1"), /SQLite pin/],
   ["wrong crypto pin", valid.replace("crypto v0.57.0", "crypto v0.58.0"), /crypto pin/],
+  ["retired contract dependency", valid.replace("require (\n", "require (\n  github.com/rootkernel/gul/contract v0.0.0\n"), /retired v0\.1 contract or gRPC/],
+  ["retired gRPC dependency", valid.replace("require (\n", "require (\n  google.golang.org/grpc v1.70.0\n"), /retired v0\.1 contract or gRPC/],
   ["replace directive", `${valid}replace example.test/a => ../a\n`, /unapproved replace or exclude/],
   ["exclude directive", `${valid}exclude example.test/a v1.0.0\n`, /unapproved replace or exclude/],
 ]) {

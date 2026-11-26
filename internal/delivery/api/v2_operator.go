@@ -2,12 +2,31 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 
 	"connectrpc.com/connect"
 	v2 "github.com/rootkernel/gul/api/generated/go/gul/v2"
 	"github.com/rootkernel/gul/internal/dolgoraev2"
 	"github.com/rootkernel/gul/internal/engine"
 )
+
+func exactPermissionSetMatch(requested, granted []string) bool {
+	if len(requested) == 0 || len(granted) == 0 {
+		return false
+	}
+	reqSet := make(map[string]bool, len(requested))
+	for _, p := range requested {
+		reqSet[p] = true
+	}
+	grantSet := make(map[string]bool, len(granted))
+	for _, p := range granted {
+		if !reqSet[p] {
+			return false
+		}
+		grantSet[p] = true
+	}
+	return len(grantSet) == len(reqSet)
+}
 
 func derefStr(s *string) string {
 	if s == nil {
@@ -215,6 +234,15 @@ func (h *ReadHandler) ResolveInteraction(ctx context.Context, r *connect.Request
 	if err != nil {
 		return nil, readError(err)
 	}
+	var payload []byte
+	if rec.Kind.Kind == "permission_request" && decisionKind == "allow_once" && len(rec.Kind.Permissions) > 0 {
+		// Fail-closed: Dolgorae v2 permission approval grants the requested scope as a unit,
+		// so require granted_permissions to match the requested set exactly (no wider grant).
+		if !exactPermissionSetMatch(rec.Kind.Permissions, m.GrantedPermissions) {
+			return nil, readError(engine.ErrInvalid)
+		}
+		payload, _ = json.Marshal(map[string]any{"granted_permissions": m.GrantedPermissions})
+	}
 	answers := map[string][]string{}
 	for _, a := range m.Answers {
 		answers[a.QuestionId] = append([]string(nil), a.Values...)
@@ -229,6 +257,7 @@ func (h *ReadHandler) ResolveInteraction(ctx context.Context, r *connect.Request
 		ExpectedSessionRevision:     m.RunRevision,
 		DecisionID:                  decisionID,
 		Answers:                     answers,
+		Payload:                     payload,
 	})
 	if err != nil {
 		return nil, readError(err)

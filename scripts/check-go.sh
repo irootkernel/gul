@@ -10,8 +10,3 @@ if [ -n "$unformatted" ]; then
 fi
 GOTOOLCHAIN=local go vet ./...
 GOTOOLCHAIN=local go mod tidy -diff
-(
-  cd contract
-  GOTOOLCHAIN=local go vet ./...
-  GOTOOLCHAIN=local go mod tidy -diff
-)

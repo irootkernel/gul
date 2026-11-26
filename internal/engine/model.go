@@ -195,6 +195,7 @@ type ResolveParams struct {
 	ExpectedSessionRevision     uint64
 	DecisionID                  string
 	Answers                     map[string][]string
+	Payload                     []byte
 }
 
 type WatchEvent struct {

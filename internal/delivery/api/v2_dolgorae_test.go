@@ -192,6 +192,17 @@ func TestDolgoraeV2ConnectRPCHandlers(t *testing.T) {
 	if _, _, err := pickNativeDecisionID(onlySession, gulv2.InteractionDecision_INTERACTION_DECISION_ACCEPT_ONCE); err == nil {
 		t.Fatalf("ACCEPT_ONCE must not widen to allow_session")
 	}
+
+	// B1: permission_request approval must require exact match on requested permissions (fail-closed)
+	if exactPermissionSetMatch([]string{"fs.read", "fs.write"}, []string{"fs.read"}) {
+		t.Fatalf("partial permission subset must be rejected fail-closed")
+	}
+	if exactPermissionSetMatch([]string{"fs.read"}, nil) {
+		t.Fatalf("empty granted permissions must be rejected fail-closed")
+	}
+	if !exactPermissionSetMatch([]string{"fs.read", "fs.write"}, []string{"fs.write", "fs.read"}) {
+		t.Fatalf("exact permission set match should succeed")
+	}
 }
 
 type allowOwner struct{}

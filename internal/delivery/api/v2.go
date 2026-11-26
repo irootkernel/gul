@@ -748,6 +748,6 @@ func (h *ReadHandler) Focus(ctx context.Context, r *connect.Request[gulv2.FocusR
 	if err != nil {
 		return nil, err
 	}
-	h.Engine.Focus(subject, r.Msg.StreamId, r.Msg.SessionIds, r.Msg.Visible)
+	h.Engine.Focus(ctx, subject, r.Msg.StreamId, r.Msg.SessionIds, r.Msg.Visible)
 	return connect.NewResponse(&gulv2.FocusResponse{}), nil
 }
