@@ -38,7 +38,7 @@ func TestLocalAccessPreservesFailureClassesAcrossHandlers(t *testing.T) {
 				defer core.Stop(context.Background())
 			}
 			principal := func(context.Context) (app.Principal, error) { return app.Principal{Subject: "owner"}, nil }
-			read := &ReadHandler{Core: core, Engine: engine.New(nil, nil, nil, nil), Principal: principal}
+			read := &ReadHandler{Core: core, Engine: engine.New(nil, nil, nil, ""), Principal: principal}
 			ws := &WorkspaceV2Handler{Local: &WorkspaceHandler{Core: core, Metadata: workspace.NewMetadata(nil), Principal: principal}}
 			for name, access := range map[string]func(context.Context) (string, error){"read": read.access, "workspace": ws.local, "diagnostics": func(ctx context.Context) (string, error) { return localAccess(ctx, core, principal) }} {
 				t.Run(name, func(t *testing.T) {

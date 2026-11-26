@@ -3,11 +3,9 @@ package main
 import (
 	"errors"
 	"os"
-	"os/user"
 	"path/filepath"
 	"strings"
 
-	"github.com/rootkernel/gul/internal/gateway"
 	"github.com/rootkernel/gul/internal/host"
 )
 
@@ -41,47 +39,10 @@ func guardDataOutside(data, production string) error {
 	if err != nil {
 		return errDevelopmentState
 	}
-	// Include case aliases on the supported macOS filesystems and descendants.
 	selected, production = strings.ToLower(selected), strings.ToLower(production)
 	rel, err := filepath.Rel(production, selected)
 	if err != nil || rel == "." || rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return errDevelopmentState
-	}
-	return nil
-}
-
-// Only the pinned successor may explicitly qualify a private desktop owner.
-func guardCandidateCommand(mode string, release bool, selection, providerHome, executable, data, defaultData, tailnet string) error {
-	if selection == "" {
-		if providerHome != "" {
-			return gateway.ErrIdentity
-		}
-		return nil
-	}
-	modeAllowed := mode == "serve" || mode == "desktop" && selection == gateway.Codex169Candidate
-	if release && selection != gateway.FixedH3Candidate && selection != gateway.Codex169Candidate && selection != gateway.FinalCodex169Candidate && selection != gateway.StartupQuiescenceCandidate && selection != gateway.PreviousH3ReleaseCandidate && selection != gateway.H3ReleaseCandidate || !modeAllowed || data == defaultData || tailnet != "" ||
-		!filepath.IsAbs(executable) || filepath.Clean(executable) != executable {
-		return gateway.ErrIdentity
-	}
-	return gateway.ValidateDevelopmentCandidate(selection, providerHome)
-}
-
-// Both command passes apply this independently of the build-selected defaults.
-func guardCandidateIsolation(selection, home, data, defaultData string, port int) error {
-	if selection == "" {
-		return nil
-	}
-	if !filepath.IsAbs(home) || !filepath.IsAbs(defaultData) || filepath.Clean(defaultData) != defaultData ||
-		guardDevelopment(home, data, port, false) != nil || guardDataOutside(data, defaultData) != nil {
-		return gateway.ErrIdentity
-	}
-	account, err := user.Current()
-	if err != nil {
-		return gateway.ErrIdentity
-	}
-	actualHome, err := filepath.EvalSymlinks(account.HomeDir)
-	if err != nil || !filepath.IsAbs(actualHome) || guardDevelopment(actualHome, data, port, false) != nil {
-		return gateway.ErrIdentity
 	}
 	return nil
 }

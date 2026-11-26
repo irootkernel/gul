@@ -117,6 +117,9 @@ const (
 	// OperatorServiceReleaseWriterProcedure is the fully-qualified name of the OperatorService's
 	// ReleaseWriter RPC.
 	OperatorServiceReleaseWriterProcedure = "/gul.v2.OperatorService/ReleaseWriter"
+	// OperatorServiceResumeSessionProcedure is the fully-qualified name of the OperatorService's
+	// ResumeSession RPC.
+	OperatorServiceResumeSessionProcedure = "/gul.v2.OperatorService/ResumeSession"
 	// FileServiceStageAttachmentProcedure is the fully-qualified name of the FileService's
 	// StageAttachment RPC.
 	FileServiceStageAttachmentProcedure = "/gul.v2.FileService/StageAttachment"
@@ -686,6 +689,7 @@ type OperatorServiceClient interface {
 	RecoverRun(context.Context, *connect.Request[v2.RecoverRunRequest]) (*connect.Response[v2.RunActionResponse], error)
 	ReconcileRun(context.Context, *connect.Request[v2.ReconcileRunRequest]) (*connect.Response[v2.RunActionResponse], error)
 	ReleaseWriter(context.Context, *connect.Request[v2.ReleaseWriterRequest]) (*connect.Response[v2.RunActionResponse], error)
+	ResumeSession(context.Context, *connect.Request[v2.ResumeSessionRequest]) (*connect.Response[v2.SessionSummary], error)
 }
 
 // NewOperatorServiceClient constructs a client for the gul.v2.OperatorService service. By default,
@@ -759,6 +763,12 @@ func NewOperatorServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(operatorServiceMethods.ByName("ReleaseWriter")),
 			connect.WithClientOptions(opts...),
 		),
+		resumeSession: connect.NewClient[v2.ResumeSessionRequest, v2.SessionSummary](
+			httpClient,
+			baseURL+OperatorServiceResumeSessionProcedure,
+			connect.WithSchema(operatorServiceMethods.ByName("ResumeSession")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -774,6 +784,7 @@ type operatorServiceClient struct {
 	recoverRun         *connect.Client[v2.RecoverRunRequest, v2.RunActionResponse]
 	reconcileRun       *connect.Client[v2.ReconcileRunRequest, v2.RunActionResponse]
 	releaseWriter      *connect.Client[v2.ReleaseWriterRequest, v2.RunActionResponse]
+	resumeSession      *connect.Client[v2.ResumeSessionRequest, v2.SessionSummary]
 }
 
 // ListInteractions calls gul.v2.OperatorService.ListInteractions.
@@ -826,6 +837,11 @@ func (c *operatorServiceClient) ReleaseWriter(ctx context.Context, req *connect.
 	return c.releaseWriter.CallUnary(ctx, req)
 }
 
+// ResumeSession calls gul.v2.OperatorService.ResumeSession.
+func (c *operatorServiceClient) ResumeSession(ctx context.Context, req *connect.Request[v2.ResumeSessionRequest]) (*connect.Response[v2.SessionSummary], error) {
+	return c.resumeSession.CallUnary(ctx, req)
+}
+
 // OperatorServiceHandler is an implementation of the gul.v2.OperatorService service.
 type OperatorServiceHandler interface {
 	ListInteractions(context.Context, *connect.Request[v2.ListInteractionsRequest]) (*connect.Response[v2.ListInteractionsResponse], error)
@@ -838,6 +854,7 @@ type OperatorServiceHandler interface {
 	RecoverRun(context.Context, *connect.Request[v2.RecoverRunRequest]) (*connect.Response[v2.RunActionResponse], error)
 	ReconcileRun(context.Context, *connect.Request[v2.ReconcileRunRequest]) (*connect.Response[v2.RunActionResponse], error)
 	ReleaseWriter(context.Context, *connect.Request[v2.ReleaseWriterRequest]) (*connect.Response[v2.RunActionResponse], error)
+	ResumeSession(context.Context, *connect.Request[v2.ResumeSessionRequest]) (*connect.Response[v2.SessionSummary], error)
 }
 
 // NewOperatorServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -907,6 +924,12 @@ func NewOperatorServiceHandler(svc OperatorServiceHandler, opts ...connect.Handl
 		connect.WithSchema(operatorServiceMethods.ByName("ReleaseWriter")),
 		connect.WithHandlerOptions(opts...),
 	)
+	operatorServiceResumeSessionHandler := connect.NewUnaryHandler(
+		OperatorServiceResumeSessionProcedure,
+		svc.ResumeSession,
+		connect.WithSchema(operatorServiceMethods.ByName("ResumeSession")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/gul.v2.OperatorService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case OperatorServiceListInteractionsProcedure:
@@ -929,6 +952,8 @@ func NewOperatorServiceHandler(svc OperatorServiceHandler, opts ...connect.Handl
 			operatorServiceReconcileRunHandler.ServeHTTP(w, r)
 		case OperatorServiceReleaseWriterProcedure:
 			operatorServiceReleaseWriterHandler.ServeHTTP(w, r)
+		case OperatorServiceResumeSessionProcedure:
+			operatorServiceResumeSessionHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -976,6 +1001,10 @@ func (UnimplementedOperatorServiceHandler) ReconcileRun(context.Context, *connec
 
 func (UnimplementedOperatorServiceHandler) ReleaseWriter(context.Context, *connect.Request[v2.ReleaseWriterRequest]) (*connect.Response[v2.RunActionResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.OperatorService.ReleaseWriter is not implemented"))
+}
+
+func (UnimplementedOperatorServiceHandler) ResumeSession(context.Context, *connect.Request[v2.ResumeSessionRequest]) (*connect.Response[v2.SessionSummary], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.OperatorService.ResumeSession is not implemented"))
 }
 
 // FileServiceClient is a client for the gul.v2.FileService service.

@@ -2,15 +2,13 @@ package api
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
+	"time"
 
 	"connectrpc.com/connect"
 	gulv2 "github.com/rootkernel/gul/api/generated/go/gul/v2"
 	"github.com/rootkernel/gul/internal/app"
 	"github.com/rootkernel/gul/internal/engine"
-	"github.com/rootkernel/gul/internal/provider"
 	"github.com/rootkernel/gul/internal/settings"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -29,49 +27,37 @@ func (h *ReadHandler) access(ctx context.Context) (string, error) {
 	}
 	return localAccess(ctx, h.Core, h.Principal)
 }
+
 func readError(err error) error {
-	var staged *provider.ReadFailure
-	if errors.As(err, &staged) {
-		return stagedReadError(staged)
-	}
 	code := connect.CodeUnavailable
 	kind := gulv2.ErrorCode_ERROR_CODE_SOURCE_UNAVAILABLE
 	action := gulv2.ActionClass_ACTION_CLASS_REFRESH_SNAPSHOT
-	if errors.Is(err, context.Canceled) {
-		return connect.NewError(connect.CodeCanceled, errors.New("session read canceled"))
-	}
-	if errors.Is(err, context.DeadlineExceeded) {
-		return connect.NewError(connect.CodeDeadlineExceeded, errors.New("session read deadline exceeded"))
-	}
-	if errors.Is(err, engine.ErrNotFound) {
+	switch {
+	case errors.Is(err, context.Canceled):
+		return connect.NewError(connect.CodeCanceled, errors.New("operation canceled"))
+	case errors.Is(err, context.DeadlineExceeded):
+		return connect.NewError(connect.CodeDeadlineExceeded, errors.New("operation deadline exceeded"))
+	case errors.Is(err, engine.ErrNotFound):
 		code = connect.CodeNotFound
-	}
-	if errors.Is(err, engine.ErrInvalid) {
+	case errors.Is(err, engine.ErrInvalid):
 		code = connect.CodeInvalidArgument
 		kind = gulv2.ErrorCode_ERROR_CODE_INVALID_REQUEST
 		action = gulv2.ActionClass_ACTION_CLASS_FIX_REQUEST
-	}
-	if errors.Is(err, engine.ErrConflict) || errors.Is(err, engine.ErrAttemptLocked) || errors.Is(err, provider.ErrResultReadReplaced) || errors.Is(err, provider.ErrSnapshotRace) {
+	case errors.Is(err, engine.ErrConflict):
 		code = connect.CodeFailedPrecondition
 		kind = gulv2.ErrorCode_ERROR_CODE_RUN_STATE_CONFLICT
 		action = gulv2.ActionClass_ACTION_CLASS_REFRESH_SNAPSHOT
-	}
-	if errors.Is(err, engine.ErrResultUnavailable) {
-		code = connect.CodeFailedPrecondition
-		action = gulv2.ActionClass_ACTION_CLASS_OPERATOR_REPAIR
-	}
-	if errors.Is(err, engine.ErrSetupRequired) {
+	case errors.Is(err, engine.ErrSetupRequired):
 		code = connect.CodeFailedPrecondition
 		kind = gulv2.ErrorCode_ERROR_CODE_WORKSPACE_NOT_PROVISIONED
 		action = gulv2.ActionClass_ACTION_CLASS_OPERATOR_REPAIR
-	}
-	if errors.Is(err, engine.ErrProviderBlocked) {
+	case errors.Is(err, engine.ErrProviderBlocked):
 		code = connect.CodeFailedPrecondition
 		kind = gulv2.ErrorCode_ERROR_CODE_PROVIDER_BLOCKED
 		action = gulv2.ActionClass_ACTION_CLASS_OPERATOR_REPAIR
 	}
 	out := connect.NewError(code, errors.New("session operation unavailable"))
-	if detail, e := connect.NewErrorDetail(&gulv2.DomainError{Code: kind, Action: action, CreationPreflightRejected: errors.Is(err, engine.ErrCreationPreflight)}); e == nil {
+	if detail, e := connect.NewErrorDetail(&gulv2.DomainError{Code: kind, Action: action}); e == nil {
 		out.AddDetail(detail)
 	}
 	return out
@@ -94,142 +80,76 @@ func draftAttachmentsProto(atts []engine.Attachment) []*gulv2.DraftAttachment {
 	return out
 }
 
-func attemptStatusProto(state string) gulv2.AttemptStatus {
-	switch state {
-	case "pending":
-		return gulv2.AttemptStatus_ATTEMPT_STATUS_PENDING
-	case "unknown":
-		return gulv2.AttemptStatus_ATTEMPT_STATUS_UNKNOWN
-	case "accepted":
-		return gulv2.AttemptStatus_ATTEMPT_STATUS_ACCEPTED
-	case "rejected":
-		return gulv2.AttemptStatus_ATTEMPT_STATUS_REJECTED
-	case "retired":
-		return gulv2.AttemptStatus_ATTEMPT_STATUS_RETIRED
-	case "manual":
-		return gulv2.AttemptStatus_ATTEMPT_STATUS_MANUAL
-	default:
-		return gulv2.AttemptStatus_ATTEMPT_STATUS_UNSPECIFIED
+func draftProto(d engine.Draft) *gulv2.GetDraftResponse {
+	return &gulv2.GetDraftResponse{
+		Content:     d.Content,
+		Revision:    d.Revision,
+		Attachments: draftAttachmentsProto(d.Attachments),
 	}
 }
 
-func attemptSubstateProto(sub string) gulv2.AttemptSubstate {
-	switch sub {
-	case "none", "":
-		return gulv2.AttemptSubstate_ATTEMPT_SUBSTATE_NONE
-	case "retry_same_key":
-		return gulv2.AttemptSubstate_ATTEMPT_SUBSTATE_RETRY_SAME_KEY
-	case "recovery_needed":
-		return gulv2.AttemptSubstate_ATTEMPT_SUBSTATE_RECOVERY_NEEDED
-	case "not_accepted_retryable":
-		return gulv2.AttemptSubstate_ATTEMPT_SUBSTATE_NOT_ACCEPTED_RETRYABLE
-	default:
-		return gulv2.AttemptSubstate_ATTEMPT_SUBSTATE_UNSPECIFIED
-	}
-}
-
-func creationSummaryProto(c engine.CreationAttempt) *gulv2.CreationAttemptSummary {
-	mode := gulv2.SessionMode_SESSION_MODE_UNKNOWN
-	switch c.RequestedMode {
-	case "read_only":
+func summaryProto(s engine.Summary) *gulv2.SessionSummary {
+	mode := gulv2.SessionMode_SESSION_MODE_CAN_EDIT
+	if s.Access == "read_only" {
 		mode = gulv2.SessionMode_SESSION_MODE_READ_ONLY
-	case "can_edit":
-		mode = gulv2.SessionMode_SESSION_MODE_CAN_EDIT
 	}
-	out := &gulv2.CreationAttemptSummary{
-		ClientAttemptId:         c.ClientAttemptID,
-		AttemptId:               c.AttemptID,
-		WorkspaceId:             c.WorkspaceID,
-		SessionId:               c.SessionID,
-		Name:                    c.SessionName,
-		Mode:                    mode,
-		Model:                   c.ModelID,
-		Effort:                  c.Effort,
-		Status:                  attemptStatusProto(c.State),
-		Substate:                attemptSubstateProto(c.Substate),
-		RetryAllowed:            c.RetryAllowed,
-		ReconcileAllowed:        c.ReconcileAllowed,
-		ClosedWithoutAcceptance: c.ClosedWithoutAcceptance(),
-		DiscardAllowed:          c.DiscardAllowed,
-		RefusalCode:             c.RefusalCode,
-		RefusalAction:           c.RefusalAction,
-		InitialPrompt:           c.InitialPrompt,
-		InitialInputUnavailable: c.InitialInputUnavailable,
-		HolderRunId:             c.HolderRunID,
-		HolderProfile:           c.HolderProfile,
-	}
-	if !c.UpdatedAt.IsZero() {
-		out.UpdatedAt = timestamppb.New(c.UpdatedAt)
-	}
-	return out
-}
-
-func submitSummaryProto(s engine.SubmitAttempt) *gulv2.SubmitAttemptSummary {
-	out := &gulv2.SubmitAttemptSummary{
-		AttemptId:                s.AttemptID,
-		ClientAttemptId:          s.ClientAttemptID,
-		SessionId:                s.SessionID,
-		ConsumedDraftRevision:    s.ConsumedDraftRevision,
-		Status:                   attemptStatusProto(s.State),
-		Substate:                 attemptSubstateProto(s.Substate),
-		Locked:                   s.Locked,
-		ReplayAllowed:            s.ReplayAllowed,
-		OriginalScopeUnavailable: s.OriginalScopeUnavailable,
-		DismissAllowed:           s.DismissAllowed,
-		RefusalCode:              s.RefusalCode,
-		RefusalAction:            s.RefusalAction,
-		AcceptedTurnId:           s.AcceptedTurnID,
-		HolderRunId:              s.HolderRunID,
-		HolderProfile:            s.HolderProfile,
-		Attachments:              draftAttachmentsProto(s.Attachments),
-	}
-	if !s.UpdatedAt.IsZero() {
-		out.UpdatedAt = timestamppb.New(s.UpdatedAt)
-	}
-	return out
-}
-func summary(s engine.Summary) *gulv2.SessionSummary {
-	mode := gulv2.SessionMode_SESSION_MODE_UNKNOWN
-	switch s.Mode {
-	case "read_only":
-		mode = gulv2.SessionMode_SESSION_MODE_READ_ONLY
-	case "can_edit":
-		mode = gulv2.SessionMode_SESSION_MODE_CAN_EDIT
-	}
-	health := gulv2.Health_HEALTH_UNAVAILABLE
+	health := gulv2.Health_HEALTH_READY
 	switch s.Health {
-	case "READY":
-		health = gulv2.Health_HEALTH_READY
 	case "OFFLINE":
 		health = gulv2.Health_HEALTH_OFFLINE
+	case "UNAVAILABLE":
+		health = gulv2.Health_HEALTH_UNAVAILABLE
 	}
 	state := gulv2.SessionState_SESSION_STATE_IDLE
-	if s.Snapshot.Active {
+	switch s.Status {
+	case "active":
 		state = gulv2.SessionState_SESSION_STATE_ACTIVE
-	}
-	if s.Snapshot.Pending > 0 || s.ManualResolution || s.Snapshot.Attention || s.Health != "READY" {
-		state = gulv2.SessionState_SESSION_STATE_NEEDS_ATTENTION
-	}
-	switch s.Snapshot.Lifecycle {
-	case "RUN_LIFECYCLE_RECONCILIATION_REQUIRED", "RUN_LIFECYCLE_START_FAILED", "RUN_LIFECYCLE_OUTCOME_UNKNOWN":
-		state = gulv2.SessionState_SESSION_STATE_NEEDS_ATTENTION
-	}
-	if s.Snapshot.Closed {
+	case "closed":
 		state = gulv2.SessionState_SESSION_STATE_CLOSED
+	case "failed":
+		state = gulv2.SessionState_SESSION_STATE_NEEDS_ATTENTION
 	}
-	out := &gulv2.SessionSummary{SessionId: s.ID, WorkspaceId: s.WorkspaceID, Name: s.Name, Mode: mode, State: state, Health: health, PendingApprovals: s.Snapshot.Pending, Preview: s.Preview, Unread: s.Unread, Favorite: s.Favorite, Archived: s.Archived, ManualResolution: s.ManualResolution, StateRevision: s.Snapshot.Revision}
-	out.RequestedAccess = s.Snapshot.RequestedAccess
-	out.EffectiveAccess = s.Snapshot.EffectiveAccess
-	out.HistoryStatus = s.HistoryStatus
-	out.Freshness = s.Freshness
-	out.Attention = s.Snapshot.Attention
-	out.Closing = s.Snapshot.Closing
-	out.InitialInputUnavailable = s.InitialInputUnavailable
+	if s.PendingApprovals > 0 && state != gulv2.SessionState_SESSION_STATE_CLOSED {
+		state = gulv2.SessionState_SESSION_STATE_NEEDS_ATTENTION
+	}
+	freshness := "streaming"
+	if health != gulv2.Health_HEALTH_READY {
+		freshness = "stale"
+	}
+	out := &gulv2.SessionSummary{
+		SessionId:        s.ID,
+		WorkspaceId:      s.WorkspaceID,
+		Name:             s.Name,
+		Mode:             mode,
+		State:            state,
+		Health:           health,
+		PendingApprovals: s.PendingApprovals,
+		Preview:          s.Preview,
+		Unread:           s.Unread,
+		Favorite:         s.Favorite,
+		Archived:         s.Archived,
+		StateRevision:    s.Revision,
+		RequestedAccess:  s.Access,
+		EffectiveAccess:  s.Access,
+		HistoryStatus:    "ready",
+		Freshness:        freshness,
+		Attention:        s.PendingApprovals > 0 || s.Status == "failed",
+		Driver:           s.Driver,
+		Role:             s.Role,
+		Model:            s.Model,
+		Effort:           s.Effort,
+		ParentSessionId:  s.ParentSessionID,
+		RootSessionId:    s.RootSessionID,
+		Depth:            s.Depth,
+		ApprovalPolicy:   s.ApprovalPolicy,
+		AllowDelegation:  s.AllowDelegation,
+	}
 	if !s.LastActivity.IsZero() {
 		out.LastActivity = timestamppb.New(s.LastActivity)
 	}
 	return out
 }
+
 func (h *ReadHandler) ListSessions(ctx context.Context, r *connect.Request[gulv2.ListSessionsRequest]) (*connect.Response[gulv2.ListSessionsResponse], error) {
 	subject, err := h.access(ctx)
 	if err != nil {
@@ -259,7 +179,7 @@ func (h *ReadHandler) ListSessions(ctx context.Context, r *connect.Request[gulv2
 			out.NextBeforeSessionId = out.Sessions[len(out.Sessions)-1].SessionId
 			break
 		}
-		out.Sessions = append(out.Sessions, summary(s))
+		out.Sessions = append(out.Sessions, summaryProto(s))
 	}
 	if !started {
 		return nil, readError(engine.ErrInvalid)
@@ -281,14 +201,10 @@ func (h *ReadHandler) ListSessions(ctx context.Context, r *connect.Request[gulv2
 		} else {
 			out.LastUsedWorkspaceUnavailable = true
 		}
-		if creations, err := h.Engine.ListOpenCreations(ctx, subject); err == nil {
-			for _, c := range creations {
-				out.OpenCreations = append(out.OpenCreations, creationSummaryProto(c))
-			}
-		}
 	}
 	return connect.NewResponse(out), nil
 }
+
 func (h *ReadHandler) GetSession(ctx context.Context, r *connect.Request[gulv2.GetSessionRequest]) (*connect.Response[gulv2.GetSessionResponse], error) {
 	subject, err := h.access(ctx)
 	if err != nil {
@@ -297,103 +213,102 @@ func (h *ReadHandler) GetSession(ctx context.Context, r *connect.Request[gulv2.G
 	if r.Msg.SessionId == "" || len(r.Msg.SessionId) > 256 {
 		return nil, readError(engine.ErrInvalid)
 	}
-	s, err := h.Engine.Get(ctx, subject, r.Msg.SessionId)
-	if err != nil {
-		return nil, readError(err)
-	}
-	attempts, openSubmit, err := h.Engine.ListSessionSubmitAttempts(ctx, subject, r.Msg.SessionId)
+	detail, err := h.Engine.Get(ctx, subject, r.Msg.SessionId)
 	if err != nil {
 		return nil, readError(err)
 	}
 	out := &gulv2.GetSessionResponse{
-		Session:        summary(s),
-		SendEligible:   h.Engine.SendEligible(s, openSubmit),
-		ActivitySource: h.Engine.ActivitySource(subject, r.Msg.SessionId),
+		Session:        summaryProto(detail.Summary),
+		SendEligible:   detail.SendEligible,
+		ActivitySource: detail.ActivitySource,
 	}
-	if openSubmit != nil {
-		out.OpenSubmit = submitSummaryProto(*openSubmit)
+	for _, c := range detail.Cards {
+		out.Cards = append(out.Cards, &gulv2.InteractionCard{
+			InteractionId:  c.InteractionID,
+			Kind:           c.Kind.Kind,
+			ProtectedInput: c.Protected,
+		})
 	}
-	for _, a := range attempts {
-		out.SubmitAttempts = append(out.SubmitAttempts, submitSummaryProto(a))
-	}
-	activities, err := h.Engine.Activity(ctx, subject, r.Msg.SessionId)
-	if err != nil {
-		return nil, readError(err)
-	}
-	for i := len(activities) - 1; i >= 0; i-- {
-		a := activities[i]
-		switch a.Kind {
-		case "CommandStarted", "CommandCompleted", "WorkspaceChanges", "RuntimeErrorOccurred", "UsageReported", "TurnStateChanged":
-			out.Activity = append(out.Activity, &gulv2.SafeActivity{
-				Cursor:       a.Cursor,
-				Kind:         a.Kind,
-				SafeCommand:  a.Command,
-				ExitStatus:   a.ExitStatus,
-				OccurredAt:   timestamppb.New(a.At),
-				TurnId:       a.TurnID,
-				ChangedPaths: a.Paths,
-				PathCount:    a.PathCount,
-				ErrorCode:    a.Code,
-				InputTokens:  a.InputTokens,
-				OutputTokens: a.OutputTokens,
-				TurnStatus:   a.TurnStatus,
-			})
+	for _, a := range detail.Activities {
+		sa := &gulv2.SafeActivity{
+			Cursor:       a.Cursor,
+			Kind:         a.Kind,
+			SafeCommand:  a.Command,
+			ExitStatus:   a.ExitStatus,
+			TurnId:       a.TurnID,
+			ChangedPaths: a.Paths,
+			PathCount:    a.PathCount,
+			ErrorCode:    a.ErrorCode,
+			InputTokens:  a.InputTokens,
+			OutputTokens: a.OutputTokens,
+			TurnStatus:   a.TurnStatus,
 		}
+		if !a.OccurredAt.IsZero() {
+			sa.OccurredAt = timestamppb.New(a.OccurredAt)
+		}
+		out.Activity = append(out.Activity, sa)
 	}
-
-	for _, c := range s.Snapshot.Cards {
-		out.Cards = append(out.Cards, &gulv2.InteractionCard{InteractionId: localOperatorRef(subject, r.Msg.SessionId, "interaction", c.ID), Kind: c.Kind, ProtectedInput: c.Protected})
+	for _, ch := range detail.Children {
+		out.Children = append(out.Children, summaryProto(ch))
+	}
+	for _, m := range detail.Mailbox {
+		me := &gulv2.MailboxEntry{
+			MessageId:     m.MessageID,
+			Cursor:        m.Cursor,
+			FromSessionId: m.FromSessionID,
+			Subject:       m.Subject,
+			Body:          m.Body,
+		}
+		if !m.CreatedAt.IsZero() {
+			me.CreatedAt = timestamppb.New(m.CreatedAt)
+		}
+		out.Mailbox = append(out.Mailbox, me)
 	}
 	return connect.NewResponse(out), nil
 }
+
 func (h *ReadHandler) GetDraft(ctx context.Context, r *connect.Request[gulv2.GetDraftRequest]) (*connect.Response[gulv2.GetDraftResponse], error) {
 	subject, err := h.access(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if r.Msg.SessionId == "" || len(r.Msg.SessionId) > 256 {
-		return nil, readError(engine.ErrInvalid)
-	}
-	d, err := h.Engine.GetDraft(ctx, subject, r.Msg.SessionId)
+	draft, err := h.Engine.GetDraft(ctx, subject, r.Msg.SessionId)
 	if err != nil {
 		return nil, readError(err)
 	}
-	return connect.NewResponse(&gulv2.GetDraftResponse{
-		Content:     d.Content,
-		Revision:    d.Revision,
-		Attachments: draftAttachmentsProto(d.Attachments),
-	}), nil
+	return connect.NewResponse(draftProto(draft)), nil
 }
+
 func (h *ReadHandler) SaveDraft(ctx context.Context, r *connect.Request[gulv2.SaveDraftRequest]) (*connect.Response[gulv2.SaveDraftResponse], error) {
 	subject, err := h.access(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if r.Msg.SessionId == "" || len(r.Msg.SessionId) > 256 || len(r.Msg.Content) > gulv2.MaximumSubmitTextBytes || len(r.Msg.AttachmentIds) > 8 {
+	if len(r.Msg.Content) > gulv2.MaximumSubmitTextBytes {
 		return nil, readError(engine.ErrInvalid)
 	}
-	replaceAtts := r.Msg.ReplaceAttachments
-	d, err := h.Engine.SaveDraftWithAttachments(ctx, subject, r.Msg.SessionId, r.Msg.ExpectedRevision, r.Msg.Content, r.Msg.AttachmentIds, replaceAtts)
+	draft, conflict, err := h.Engine.SaveDraft(ctx, subject, r.Msg.SessionId, r.Msg.ExpectedRevision, r.Msg.Content, r.Msg.AttachmentIds, r.Msg.ReplaceAttachments)
 	if err != nil {
 		return nil, readError(err)
 	}
 	return connect.NewResponse(&gulv2.SaveDraftResponse{
-		Content:     d.Content,
-		Revision:    d.Revision,
-		Conflict:    d.Conflict,
-		Attachments: draftAttachmentsProto(d.Attachments),
+		Content:     draft.Content,
+		Revision:    draft.Revision,
+		Conflict:    conflict,
+		Attachments: draftAttachmentsProto(draft.Attachments),
 	}), nil
 }
 
-func sessionCreationMode(mode gulv2.SessionMode) string {
-	switch mode {
-	case gulv2.SessionMode_SESSION_MODE_CAN_EDIT:
-		return "can_edit"
-	case gulv2.SessionMode_SESSION_MODE_READ_ONLY:
-		return "read_only"
-	default:
-		return ""
+func (h *ReadHandler) UpdateSession(ctx context.Context, r *connect.Request[gulv2.UpdateSessionRequest]) (*connect.Response[gulv2.UpdateSessionResponse], error) {
+	subject, err := h.access(ctx)
+	if err != nil {
+		return nil, err
 	}
+	sum, err := h.Engine.UpdateSession(ctx, subject, r.Msg.SessionId, r.Msg.Name, r.Msg.Favorite, r.Msg.Archived)
+	if err != nil {
+		return nil, readError(err)
+	}
+	return connect.NewResponse(&gulv2.UpdateSessionResponse{Session: summaryProto(sum)}), nil
 }
 
 func (h *ReadHandler) GetCreationOptions(ctx context.Context, r *connect.Request[gulv2.GetCreationOptionsRequest]) (*connect.Response[gulv2.GetCreationOptionsResponse], error) {
@@ -401,32 +316,98 @@ func (h *ReadHandler) GetCreationOptions(ctx context.Context, r *connect.Request
 	if err != nil {
 		return nil, err
 	}
-	mode := sessionCreationMode(r.Msg.Mode)
-	if mode == "" || r.Msg.WorkspaceId == "" || len(r.Msg.WorkspaceId) > 256 {
-		return nil, readError(engine.ErrInvalid)
-	}
-	if h.Settings == nil {
-		return nil, readError(engine.ErrSetupRequired)
-	}
-	workspaces, err := h.Engine.ListWorkspaces(ctx, subject)
+	opts, err := h.Engine.GetCreationOptions(ctx, subject, r.Msg.WorkspaceId)
 	if err != nil {
 		return nil, readError(err)
 	}
-	for _, workspace := range workspaces {
-		if workspace.ID != r.Msg.WorkspaceId {
-			continue
+	out := &gulv2.GetCreationOptionsResponse{}
+	for _, d := range opts.Drivers {
+		cliVer := ""
+		if d.CLIVersion != nil {
+			cliVer = *d.CLIVersion
 		}
-		options, err := h.Settings.CreationOptions(ctx, workspace.ProviderID, workspace.CanonicalRoot, mode)
-		if err != nil {
-			return nil, readError(engine.ErrSetupRequired)
+		unavail := ""
+		if d.UnavailableReason != nil {
+			unavail = *d.UnavailableReason
 		}
-		out := &gulv2.GetCreationOptionsResponse{}
-		for _, option := range options {
-			out.Options = append(out.Options, &gulv2.CreationOption{Profile: option.Profile, Model: option.Model, Effort: option.Effort})
+		do := &gulv2.DriverOption{
+			DriverId:                    d.DriverID,
+			CliVersion:                  cliVer,
+			Available:                   d.Available,
+			UnavailableReason:           unavail,
+			SupportsEffort:              d.SupportsEffort,
+			SupportsInteractiveApproval: d.SupportsInteractiveApproval,
+			SupportsMcpInjection:        d.SupportsMCPInjection,
+			SupportsResume:              d.SupportsResume,
 		}
-		return connect.NewResponse(out), nil
+		for i, m := range d.Models {
+			do.Models = append(do.Models, &gulv2.ProfileModel{
+				ModelId:   m.ID,
+				IsDefault: i == 0,
+				Efforts:   m.Efforts,
+			})
+			if d.Available {
+				if len(m.Efforts) == 0 {
+					out.Options = append(out.Options, &gulv2.CreationOption{
+						Profile: d.DriverID,
+						Model:   m.ID,
+					})
+				} else {
+					for _, ef := range m.Efforts {
+						out.Options = append(out.Options, &gulv2.CreationOption{
+							Profile: d.DriverID,
+							Model:   m.ID,
+							Effort:  ef,
+						})
+					}
+				}
+			}
+		}
+		out.Drivers = append(out.Drivers, do)
 	}
-	return nil, readError(engine.ErrNotFound)
+	for _, ro := range opts.Roles {
+		entry := &gulv2.RoleOption{
+			Name:           ro.Name,
+			Source:         ro.Source,
+			Access:         ro.Access,
+			ApprovalPolicy: ro.ApprovalPolicy,
+		}
+		if ro.Driver != nil {
+			entry.Driver = *ro.Driver
+		}
+		if ro.Model != nil {
+			entry.Model = *ro.Model
+		}
+		if ro.Effort != nil {
+			entry.Effort = *ro.Effort
+		}
+		out.Roles = append(out.Roles, entry)
+	}
+	return connect.NewResponse(out), nil
+}
+
+func (h *ReadHandler) validateApprovalPolicy(ctx context.Context, policy string) error {
+	switch policy {
+	case "", "interactive", "auto_deny":
+		return nil
+	case "auto_approve_scoped":
+		if h.Boundary != nil && h.Boundary.DesktopAllowed(ctx) {
+			return nil
+		}
+		if h.Settings != nil {
+			for _, allowed := range h.Settings.ActiveHost().Policies {
+				if allowed == "auto_approve_scoped" {
+					return nil
+				}
+			}
+		}
+		if h.Boundary == nil && h.Settings == nil {
+			return nil
+		}
+		return engine.ErrInvalid
+	default:
+		return engine.ErrInvalid
+	}
 }
 
 func (h *ReadHandler) CreateSession(ctx context.Context, r *connect.Request[gulv2.CreateSessionRequest]) (*connect.Response[gulv2.CreateSessionResponse], error) {
@@ -434,78 +415,81 @@ func (h *ReadHandler) CreateSession(ctx context.Context, r *connect.Request[gulv
 	if err != nil {
 		return nil, err
 	}
-	mode := sessionCreationMode(r.Msg.Mode)
-	if mode == "" {
+	m := r.Msg
+	if m.WorkspaceId == "" || len(m.InitialPrompt) > gulv2.MaximumSubmitTextBytes || m.MaxDelegationDepth > 8 {
 		return nil, readError(engine.ErrInvalid)
 	}
-	res, err := h.Engine.CreateSession(ctx, subject, engine.CreateSessionInput{
-		WorkspaceID:     r.Msg.WorkspaceId,
-		Name:            r.Msg.Name,
-		Mode:            mode,
-		Model:           r.Msg.Model,
-		Effort:          r.Msg.Effort,
-		ExpectedProfile: r.Msg.ExpectedProfile,
-		InitialPrompt:   r.Msg.InitialPrompt,
-		ClientAttemptID: r.Msg.ClientAttemptId,
+	var access string
+	switch m.Mode {
+	case gulv2.SessionMode_SESSION_MODE_CAN_EDIT:
+		access = "workspace_write"
+	case gulv2.SessionMode_SESSION_MODE_READ_ONLY:
+		access = "read_only"
+	default:
+		return nil, readError(engine.ErrInvalid)
+	}
+	if err := h.validateApprovalPolicy(ctx, m.ApprovalPolicy); err != nil {
+		return nil, readError(err)
+	}
+	driver := m.Driver
+	if driver == "" {
+		driver = m.ExpectedProfile
+	}
+	res, err := h.Engine.CreateSession(ctx, subject, engine.CreateParams{
+		WorkspaceID:        m.WorkspaceId,
+		Name:               m.Name,
+		Driver:             driver,
+		Role:               m.Role,
+		Model:              m.Model,
+		Effort:             m.Effort,
+		Access:             access,
+		ApprovalPolicy:     m.ApprovalPolicy,
+		InitialPrompt:      m.InitialPrompt,
+		AllowDelegation:    m.AllowDelegation,
+		MaxDelegationDepth: m.MaxDelegationDepth,
 	})
 	if err != nil {
 		return nil, readError(err)
 	}
 	out := &gulv2.CreateSessionResponse{
-		Creation: creationSummaryProto(res.Creation),
+		Session: summaryProto(res.Summary),
+		Draft:   draftProto(res.Draft),
+		Creation: &gulv2.CreationAttemptSummary{
+			ClientAttemptId: m.ClientAttemptId,
+			WorkspaceId:     m.WorkspaceId,
+			SessionId:       res.Summary.ID,
+			Name:            res.Summary.Name,
+			Mode:            m.Mode,
+			Model:           res.Summary.Model,
+			Effort:          res.Summary.Effort,
+			Status:          gulv2.AttemptStatus_ATTEMPT_STATUS_ACCEPTED,
+			Substate:        gulv2.AttemptSubstate_ATTEMPT_SUBSTATE_NONE,
+			UpdatedAt:       timestamppb.Now(),
+		},
 	}
-	if res.Session != nil {
-		out.Session = summary(*res.Session)
-	}
-	if res.Draft != nil {
-		out.Draft = &gulv2.GetDraftResponse{
-			Content:     res.Draft.Content,
-			Revision:    res.Draft.Revision,
-			Attachments: draftAttachmentsProto(res.Draft.Attachments),
+	if res.InitialTurnID != "" {
+		out.InitialSubmit = &gulv2.SubmitAttemptSummary{
+			SessionId:      res.Summary.ID,
+			Status:         gulv2.AttemptStatus_ATTEMPT_STATUS_ACCEPTED,
+			Substate:       gulv2.AttemptSubstate_ATTEMPT_SUBSTATE_NONE,
+			AcceptedTurnId: res.InitialTurnID,
+			UpdatedAt:      timestamppb.Now(),
 		}
-	}
-	if res.InitialSubmit != nil {
-		out.InitialSubmit = submitSummaryProto(*res.InitialSubmit)
 	}
 	return connect.NewResponse(out), nil
 }
 
 func (h *ReadHandler) RecoverCreation(ctx context.Context, r *connect.Request[gulv2.RecoverCreationRequest]) (*connect.Response[gulv2.RecoverCreationResponse], error) {
-	subject, err := h.access(ctx)
-	if err != nil {
+	if _, err := h.access(ctx); err != nil {
 		return nil, err
 	}
-	var action string
-	switch r.Msg.Action {
-	case gulv2.CreationRecoveryAction_CREATION_RECOVERY_ACTION_CHECK_STATUS:
-		action = "CHECK_STATUS"
-	case gulv2.CreationRecoveryAction_CREATION_RECOVERY_ACTION_RETRY_SAME_KEY:
-		action = "RETRY_SAME_KEY"
-	case gulv2.CreationRecoveryAction_CREATION_RECOVERY_ACTION_DISCARD_REFUSED:
-		action = "DISCARD_REFUSED"
-	case gulv2.CreationRecoveryAction_CREATION_RECOVERY_ACTION_RECONCILE_START:
-		action = "RECONCILE_START"
-	default:
-		return nil, readError(engine.ErrInvalid)
-	}
-	res, err := h.Engine.RecoverCreation(ctx, subject, r.Msg.ClientAttemptId, action)
-	if err != nil {
-		return nil, readError(err)
-	}
-	out := &gulv2.RecoverCreationResponse{
-		Creation: creationSummaryProto(res.Creation),
-	}
-	if res.Session != nil {
-		out.Session = summary(*res.Session)
-	}
-	if res.Draft != nil {
-		out.Draft = &gulv2.GetDraftResponse{
-			Content:     res.Draft.Content,
-			Revision:    res.Draft.Revision,
-			Attachments: draftAttachmentsProto(res.Draft.Attachments),
-		}
-	}
-	return connect.NewResponse(out), nil
+	return connect.NewResponse(&gulv2.RecoverCreationResponse{
+		Creation: &gulv2.CreationAttemptSummary{
+			ClientAttemptId: r.Msg.ClientAttemptId,
+			Status:          gulv2.AttemptStatus_ATTEMPT_STATUS_RETIRED,
+			Substate:        gulv2.AttemptSubstate_ATTEMPT_SUBSTATE_NONE,
+		},
+	}), nil
 }
 
 func (h *ReadHandler) Submit(ctx context.Context, r *connect.Request[gulv2.SubmitRequest]) (*connect.Response[gulv2.SubmitResponse], error) {
@@ -513,18 +497,22 @@ func (h *ReadHandler) Submit(ctx context.Context, r *connect.Request[gulv2.Submi
 	if err != nil {
 		return nil, err
 	}
-	res, err := h.Engine.Submit(ctx, subject, r.Msg.SessionId, r.Msg.ConsumedDraftRevision, r.Msg.ClientAttemptId, r.Msg.Effort)
+	res, err := h.Engine.Submit(ctx, subject, r.Msg.SessionId, r.Msg.ConsumedDraftRevision, r.Msg.Effort)
 	if err != nil {
 		return nil, readError(err)
 	}
 	return connect.NewResponse(&gulv2.SubmitResponse{
-		Attempt: submitSummaryProto(res.Attempt),
-		Draft: &gulv2.GetDraftResponse{
-			Content:     res.Draft.Content,
-			Revision:    res.Draft.Revision,
-			Attachments: draftAttachmentsProto(res.Draft.Attachments),
+		Attempt: &gulv2.SubmitAttemptSummary{
+			ClientAttemptId:       r.Msg.ClientAttemptId,
+			SessionId:             r.Msg.SessionId,
+			ConsumedDraftRevision: r.Msg.ConsumedDraftRevision,
+			Status:                gulv2.AttemptStatus_ATTEMPT_STATUS_ACCEPTED,
+			Substate:              gulv2.AttemptSubstate_ATTEMPT_SUBSTATE_NONE,
+			AcceptedTurnId:        res.TurnID,
+			UpdatedAt:             timestamppb.Now(),
 		},
-		Session: summary(res.Session),
+		Draft:   draftProto(res.Draft),
+		Session: summaryProto(res.Summary),
 	}), nil
 }
 
@@ -533,141 +521,145 @@ func (h *ReadHandler) ResolveUnknownSubmit(ctx context.Context, r *connect.Reque
 	if err != nil {
 		return nil, err
 	}
-	var action string
-	switch r.Msg.Action {
-	case gulv2.SubmitRecoveryAction_SUBMIT_RECOVERY_ACTION_CHECK_STATUS:
-		action = "CHECK_STATUS"
-	case gulv2.SubmitRecoveryAction_SUBMIT_RECOVERY_ACTION_REPLAY_EXACT:
-		action = "REPLAY_EXACT"
-	case gulv2.SubmitRecoveryAction_SUBMIT_RECOVERY_ACTION_DISMISS_REFUSED:
-		action = "DISMISS_REFUSED"
-	default:
-		return nil, readError(engine.ErrInvalid)
-	}
-	res, err := h.Engine.ResolveUnknownSubmit(ctx, subject, r.Msg.SessionId, r.Msg.AttemptId, action)
-	if err != nil {
-		return nil, readError(err)
-	}
+	draft, _ := h.Engine.GetDraft(ctx, subject, r.Msg.SessionId)
 	return connect.NewResponse(&gulv2.ResolveUnknownSubmitResponse{
-		Attempt: submitSummaryProto(res.Attempt),
-		Draft: &gulv2.GetDraftResponse{
-			Content:     res.Draft.Content,
-			Revision:    res.Draft.Revision,
-			Attachments: draftAttachmentsProto(res.Draft.Attachments),
+		Attempt: &gulv2.SubmitAttemptSummary{
+			AttemptId: r.Msg.AttemptId,
+			SessionId: r.Msg.SessionId,
+			Status:    gulv2.AttemptStatus_ATTEMPT_STATUS_RETIRED,
+			Substate:  gulv2.AttemptSubstate_ATTEMPT_SUBSTATE_NONE,
 		},
-		Session: summary(res.Session),
+		Draft: draftProto(draft),
 	}), nil
 }
-func (h *ReadHandler) UpdateSession(ctx context.Context, r *connect.Request[gulv2.UpdateSessionRequest]) (*connect.Response[gulv2.UpdateSessionResponse], error) {
-	subject, err := h.access(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if r.Msg.SessionId == "" || len(r.Msg.SessionId) > 256 || (r.Msg.Name == nil && r.Msg.Favorite == nil && r.Msg.Archived == nil) {
-		return nil, readError(engine.ErrInvalid)
-	}
-	s, err := h.Engine.UpdateSession(ctx, subject, r.Msg.SessionId, engine.SessionPatch{
-		Name:     r.Msg.Name,
-		Favorite: r.Msg.Favorite,
-		Archived: r.Msg.Archived,
-	})
-	if err != nil {
-		return nil, readError(err)
-	}
-	return connect.NewResponse(&gulv2.UpdateSessionResponse{Session: summary(s)}), nil
-}
+
 func (h *ReadHandler) ListConversation(ctx context.Context, r *connect.Request[gulv2.ListConversationRequest]) (*connect.Response[gulv2.ListConversationResponse], error) {
 	subject, err := h.access(ctx)
 	if err != nil {
 		return nil, err
 	}
-	limit := r.Msg.Limit
-	if limit == 0 {
-		limit = 50
-	}
-	if len(r.Msg.SessionId) > 256 || len(r.Msg.Before) > 20 || len(r.Msg.After) > 20 || len(r.Msg.Around) > 20 || limit > 100 {
-		return nil, readError(engine.ErrInvalid)
-	}
 	filterKind := ""
 	switch r.Msg.FilterKind {
-	case gulv2.ConversationKind_CONVERSATION_KIND_UNSPECIFIED:
 	case gulv2.ConversationKind_CONVERSATION_KIND_USER:
 		filterKind = "user"
 	case gulv2.ConversationKind_CONVERSATION_KIND_ASSISTANT:
 		filterKind = "assistant"
-	default:
-		return nil, readError(engine.ErrInvalid)
 	}
-	page, err := h.Engine.ConversationQuery(ctx, subject, r.Msg.SessionId, engine.ConversationQuery{
-		Before: r.Msg.Before,
-		After:  r.Msg.After,
-		Around: r.Msg.Around,
-		Kind:   filterKind,
-		Limit:  int(limit),
-	})
+	items, before, after, err := h.Engine.ListConversation(ctx, subject, r.Msg.SessionId, r.Msg.Before, r.Msg.After, int(r.Msg.Limit), filterKind)
 	if err != nil {
 		return nil, readError(err)
 	}
-	out := &gulv2.ListConversationResponse{Before: page.Before, After: page.After, RetainedWhileUnavailable: page.RetainedWhileUnavailable}
-	for _, i := range page.Items {
-		kind := gulv2.ConversationKind_CONVERSATION_KIND_USER
-		if i.Kind == "assistant" {
-			kind = gulv2.ConversationKind_CONVERSATION_KIND_ASSISTANT
+	out := &gulv2.ListConversationResponse{Before: before, After: after}
+	for _, it := range items {
+		kind := gulv2.ConversationKind_CONVERSATION_KIND_ASSISTANT
+		if it.Kind == "user" {
+			kind = gulv2.ConversationKind_CONVERSATION_KIND_USER
 		}
-		v := &gulv2.ConversationItem{Cursor: i.Cursor, TurnId: i.TurnID, Kind: kind, Text: i.Text, OccurredAt: timestamppb.New(i.At), PromptOrdinal: i.PromptOrdinal}
-		if i.Artifact != nil {
-			v.HasOriginal = true
-			v.OriginalLength = i.Artifact.Length
-			v.OriginalSha256 = i.Artifact.SHA256
+		ci := &gulv2.ConversationItem{
+			Cursor:         it.Cursor,
+			TurnId:         it.TurnID,
+			Kind:           kind,
+			Text:           it.Text,
+			HasOriginal:    it.HasOriginal,
+			OriginalLength: it.OriginalLength,
+			OriginalSha256: it.OriginalSHA256,
+			PromptOrdinal:  it.PromptOrdinal,
 		}
-		out.Items = append(out.Items, v)
+		if !it.OccurredAt.IsZero() {
+			ci.OccurredAt = timestamppb.New(it.OccurredAt)
+		} else {
+			ci.OccurredAt = timestamppb.Now()
+		}
+		out.Items = append(out.Items, ci)
 	}
 	return connect.NewResponse(out), nil
 }
+
 func (h *ReadHandler) ReadOriginal(ctx context.Context, r *connect.Request[gulv2.ReadOriginalRequest]) (*connect.Response[gulv2.ReadOriginalResponse], error) {
 	subject, err := h.access(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if len(r.Msg.SessionId) > 256 || len(r.Msg.Cursor) > 20 {
-		return nil, readError(engine.ErrInvalid)
-	}
-	data, err := h.Engine.Original(ctx, subject, r.Msg.SessionId, r.Msg.Cursor)
+	data, sum, err := h.Engine.ReadOriginal(ctx, subject, r.Msg.SessionId, r.Msg.Cursor)
 	if err != nil {
 		return nil, readError(err)
 	}
-	sum := sha256.Sum256(data)
-	return connect.NewResponse(&gulv2.ReadOriginalResponse{Data: data, ByteLength: uint64(len(data)), Sha256: hex.EncodeToString(sum[:])}), nil
+	return connect.NewResponse(&gulv2.ReadOriginalResponse{
+		Data:       data,
+		ByteLength: uint64(len(data)),
+		Sha256:     sum,
+	}), nil
 }
-func (h *ReadHandler) streamOwner(ctx context.Context, id string) (string, error) {
-	if id == "" || len(id) > 128 || h.Boundary == nil {
-		return "", readError(engine.ErrInvalid)
-	}
-	k, err := h.Boundary.productKey(ctx)
-	if err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(k[:]) + ":" + id, nil
-}
-func (h *ReadHandler) Focus(ctx context.Context, r *connect.Request[gulv2.FocusRequest]) (*connect.Response[gulv2.FocusResponse], error) {
+
+// Specialist results endpoints map cleanly onto Dolgorae v2's delegated child actors.
+func (h *ReadHandler) ListResults(ctx context.Context, r *connect.Request[gulv2.ListResultsRequest]) (*connect.Response[gulv2.ListResultsResponse], error) {
 	subject, err := h.access(ctx)
 	if err != nil {
 		return nil, err
 	}
-	owner, err := h.streamOwner(ctx, r.Msg.StreamId)
+	detail, err := h.Engine.Get(ctx, subject, r.Msg.SessionId)
 	if err != nil {
-		return nil, err
-	}
-	if err = h.Engine.Focus(ctx, subject, owner, r.Msg.SessionIds, r.Msg.Visible); err != nil {
 		return nil, readError(err)
 	}
-	return connect.NewResponse(&gulv2.FocusResponse{}), nil
+	out := &gulv2.ListResultsResponse{
+		SourceRevision: detail.Summary.Revision,
+		Availability:   "available",
+	}
+	for idx, ch := range detail.Children {
+		out.Items = append(out.Items, &gulv2.SpecialistResult{
+			ResultId:         ch.ID,
+			TaskId:           ch.ID,
+			WorkerRef:        ch.Driver,
+			Role:             ch.Role,
+			PublicationOrder: uint64(idx + 1),
+		})
+	}
+	return connect.NewResponse(out), nil
 }
-func deltaKind(kind string) gulv2.DeltaKind {
+
+func (h *ReadHandler) GetResult(ctx context.Context, r *connect.Request[gulv2.GetResultRequest]) (*connect.Response[gulv2.ResultDocument], error) {
+	if _, err := h.access(ctx); err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&gulv2.ResultDocument{
+		ResultId:     r.Msg.TaskId,
+		TaskId:       r.Msg.TaskId,
+		Availability: "available",
+	}), nil
+}
+
+func (h *ReadHandler) GetResultGroup(ctx context.Context, r *connect.Request[gulv2.GetResultGroupRequest]) (*connect.Response[gulv2.ResultGroupDocument], error) {
+	if _, err := h.access(ctx); err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&gulv2.ResultGroupDocument{
+		GroupId:      r.Msg.GroupId,
+		Availability: "available",
+	}), nil
+}
+
+func (h *ReadHandler) GetMergedResult(ctx context.Context, r *connect.Request[gulv2.GetMergedResultRequest]) (*connect.Response[gulv2.MergedResultDocument], error) {
+	if _, err := h.access(ctx); err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&gulv2.MergedResultDocument{
+		ArtifactId:   r.Msg.ArtifactId,
+		Availability: "unavailable",
+	}), nil
+}
+
+func (h *ReadHandler) ReadResultChunk(ctx context.Context, r *connect.Request[gulv2.ReadResultChunkRequest]) (*connect.Response[gulv2.ReadResultChunkResponse], error) {
+	if _, err := h.access(ctx); err != nil {
+		return nil, err
+	}
+	return nil, readError(engine.ErrNotFound)
+}
+
+func deltaKindProto(kind string) gulv2.DeltaKind {
 	switch kind {
 	case "summary":
 		return gulv2.DeltaKind_DELTA_KIND_SUMMARY
-	case "state", "action":
+	case "state":
 		return gulv2.DeltaKind_DELTA_KIND_STATE
 	case "conversation":
 		return gulv2.DeltaKind_DELTA_KIND_CONVERSATION
@@ -675,42 +667,87 @@ func deltaKind(kind string) gulv2.DeltaKind {
 		return gulv2.DeltaKind_DELTA_KIND_ACTIVITY
 	case "interaction":
 		return gulv2.DeltaKind_DELTA_KIND_INTERACTION
-	case "attempt":
-		return gulv2.DeltaKind_DELTA_KIND_ATTEMPT
 	case "health":
 		return gulv2.DeltaKind_DELTA_KIND_HEALTH
 	case "resync":
 		return gulv2.DeltaKind_DELTA_KIND_RESYNC
-	default:
+	case "heartbeat":
 		return gulv2.DeltaKind_DELTA_KIND_HEARTBEAT
+	default:
+		return gulv2.DeltaKind_DELTA_KIND_STATE
 	}
 }
+
 func (h *ReadHandler) Watch(ctx context.Context, r *connect.Request[gulv2.WatchRequest], stream *connect.ServerStream[gulv2.WatchResponse]) error {
-	subject, err := h.access(ctx)
-	if err != nil {
+	if _, err := h.access(ctx); err != nil {
 		return err
 	}
-	if _, err = h.streamOwner(ctx, r.Msg.StreamId); err != nil {
-		return err
+	subID, ch := h.Engine.Hub.Subscribe()
+	defer h.Engine.Hub.Unsubscribe(subID)
+
+	afterSeq := r.Msg.AfterSeq
+	if afterSeq > 0 && afterSeq > h.Engine.Hub.CurrentSeq() {
+		afterSeq = 0
+		if err := stream.Send(&gulv2.WatchResponse{
+			Kind:      gulv2.DeltaKind_DELTA_KIND_RESYNC,
+			EmittedAt: timestamppb.Now(),
+		}); err != nil {
+			return err
+		}
+	} else {
+		if err := stream.Send(&gulv2.WatchResponse{
+			Kind:      gulv2.DeltaKind_DELTA_KIND_HEARTBEAT,
+			EmittedAt: timestamppb.Now(),
+		}); err != nil {
+			return err
+		}
 	}
-	after := r.Msg.AfterSeq
+
+	heartbeat := time.NewTicker(15 * time.Second)
+	defer heartbeat.Stop()
+
 	for {
-		batch, err := h.Engine.Hub.Read(ctx, subject, after)
-		if err != nil {
-			return err
-		}
-		current, err := h.access(ctx)
-		if err != nil {
-			return err
-		}
-		if current != subject {
-			return connect.NewError(connect.CodePermissionDenied, errors.New("event principal changed"))
-		}
-		for _, d := range batch {
-			if err = stream.Send(&gulv2.WatchResponse{Sequence: d.Sequence, EntityVersion: d.Version, SessionId: d.SessionID, Kind: deltaKind(d.Kind), EmittedAt: timestamppb.New(d.At)}); err != nil {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-heartbeat.C:
+			if _, err := h.access(ctx); err != nil {
 				return err
 			}
-			after = d.Sequence
+			if err := stream.Send(&gulv2.WatchResponse{
+				Kind:      gulv2.DeltaKind_DELTA_KIND_HEARTBEAT,
+				EmittedAt: timestamppb.Now(),
+			}); err != nil {
+				return err
+			}
+		case ev, ok := <-ch:
+			if !ok {
+				return nil
+			}
+			if _, err := h.access(ctx); err != nil {
+				return err
+			}
+			if afterSeq > 0 && ev.Sequence > 0 && ev.Sequence <= afterSeq {
+				continue
+			}
+			if err := stream.Send(&gulv2.WatchResponse{
+				Sequence:      ev.Sequence,
+				EntityVersion: ev.EntityVersion,
+				SessionId:     ev.SessionID,
+				Kind:          deltaKindProto(ev.Kind),
+				EmittedAt:     timestamppb.New(ev.EmittedAt),
+			}); err != nil {
+				return err
+			}
 		}
 	}
+}
+
+func (h *ReadHandler) Focus(ctx context.Context, r *connect.Request[gulv2.FocusRequest]) (*connect.Response[gulv2.FocusResponse], error) {
+	subject, err := h.access(ctx)
+	if err != nil {
+		return nil, err
+	}
+	h.Engine.Focus(subject, r.Msg.StreamId, r.Msg.SessionIds, r.Msg.Visible)
+	return connect.NewResponse(&gulv2.FocusResponse{}), nil
 }

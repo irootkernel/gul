@@ -29,7 +29,7 @@ func NewClient(socketPath string) *Client {
 	unixTransport := func() *http.Transport {
 		return &http.Transport{
 			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-				return dialer.DialContext(ctx, "unix", socketPath)
+				return dialVerifiedUnix(ctx, dialer, socketPath)
 			},
 			MaxIdleConns:        16,
 			IdleConnTimeout:     60 * time.Second,

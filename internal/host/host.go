@@ -23,14 +23,11 @@ import (
 	"github.com/rootkernel/gul/internal/app"
 	"github.com/rootkernel/gul/internal/auth"
 	settingsconfig "github.com/rootkernel/gul/internal/config"
-	"github.com/rootkernel/gul/internal/controller"
-	bindingmodel "github.com/rootkernel/gul/internal/controller/model"
 	"github.com/rootkernel/gul/internal/delivery/api"
 	"github.com/rootkernel/gul/internal/delivery/web"
+	"github.com/rootkernel/gul/internal/dolgoraev2"
 	"github.com/rootkernel/gul/internal/engine"
-	"github.com/rootkernel/gul/internal/gateway"
 	"github.com/rootkernel/gul/internal/logging"
-	runtimeprovider "github.com/rootkernel/gul/internal/provider"
 	"github.com/rootkernel/gul/internal/push"
 	"github.com/rootkernel/gul/internal/settings"
 	"github.com/rootkernel/gul/internal/storage"
@@ -47,8 +44,7 @@ const DefaultPort = 17423
 
 // Assembly binds explicit application services to the host-owned store and lifetime.
 type Assembly struct {
-	gateway    *gateway.Gateway
-	runtime    *Runtime
+	manager    *dolgoraev2.Manager
 	production *productionLifecycle
 	Provider   app.ProviderPort
 	Lifecycle  app.LifecyclePort
@@ -69,6 +65,7 @@ type Config struct {
 	ServeInspector ServeInspector
 	// Provider configuration is trusted host input, never a browser selection.
 	DolgoraeExecutable   string
+	DolgoraeSocket       string
 	DevelopmentCandidate string
 	ProviderHome         string
 	WorkspaceRoots       []string
@@ -99,8 +96,7 @@ type Host struct {
 	lock        *os.File
 	store       *storage.Store
 	Core        *app.Core
-	gateway     *gateway.Gateway
-	runtime     *Runtime
+	manager     *dolgoraev2.Manager
 	production  *productionLifecycle
 	Boundary    *api.BrowserBoundary
 	listener    net.Listener
@@ -239,11 +235,6 @@ func (h *Host) Start(ctx context.Context) (err error) {
 		return fmt.Errorf("bind Gul loopback HTTPS listener: %w", e)
 	}
 	h.record = ownerRecord{Version: 1, PID: os.Getpid(), Origin: "https://" + h.listener.Addr().String(), Instance: auth.NewSecret(), Capability: auth.NewSecret()}
-	if h.config.Assemble == nil && h.config.Provider == nil && h.config.Lifecycle == nil {
-		if e = controller.RefuseFreshDatabase(filepath.Join(root, "gul.sqlite"), h.config.ProviderHome); e != nil {
-			return e
-		}
-	}
 	h.store, e = storage.Open(ctx, filepath.Join(root, "gul.sqlite"))
 	if e != nil {
 		return e
@@ -279,21 +270,18 @@ func (h *Host) Start(ctx context.Context) (err error) {
 		}
 		provider, lifecycle = assembled.Provider, assembled.Lifecycle
 	}
-	h.gateway = assembled.gateway
-	if h.config.Settings != nil && h.gateway != nil {
-		h.config.Settings.Source = func() (runtimeprovider.PublicV2Port, string) {
-			caps := h.gateway.NegotiatedCapabilitiesV2()
-			if caps == nil {
-				return nil, ""
+	h.manager = assembled.manager
+	if h.config.Settings != nil && h.manager != nil {
+		mgr := h.manager
+		h.config.Settings.Capabilities = func(ctx context.Context, refresh bool) (*dolgoraev2.Capabilities, error) {
+			if refresh || mgr.Capabilities() == nil {
+				if err := mgr.Probe(ctx); err != nil {
+					return nil, err
+				}
 			}
-			instance := caps.GetContext().GetServerInstanceId()
-			if h.gateway.Ready(context.Background()) != nil {
-				return nil, instance
-			}
-			return h.gateway.V2(), instance
+			return mgr.Capabilities(), nil
 		}
 	}
-	h.runtime = assembled.runtime
 	h.production = assembled.production
 	h.Core = app.NewCore(app.Dependencies{Authorization: h.Boundary, Persistence: h.store, Provider: provider, Lifecycle: lifecycle})
 	diagnostics := newDiagnostics(h.Core, h.store, h.cert, remote)
@@ -330,7 +318,10 @@ func (h *Host) Start(ctx context.Context) (err error) {
 		features = assembled.Features(h.Core)
 	}
 	if h.config.Settings != nil {
-		features.Settings = &api.SettingsHandler{Core: h.Core, Service: h.config.Settings, ControllerAdopter: controllerAdoption(func() *Runtime { h.mu.Lock(); defer h.mu.Unlock(); return h.runtime }, h.config.FilePicker)}
+		features.Settings = &api.SettingsHandler{Core: h.Core, Service: h.config.Settings}
+		if h.manager != nil {
+			features.Settings.RetryProbe = h.manager.Probe
+		}
 	}
 	features.Push = pushHandler
 	features.Diagnostics = diagnostics
@@ -535,29 +526,9 @@ func (h *Host) Stop(ctx context.Context) error {
 	h.server = nil
 	h.lock = nil
 	h.store = nil
-	h.runtime = nil
+	h.manager = nil
+	h.production = nil
 	return err
-}
-
-// AdoptController accepts only a protected logical key from trusted local host
-// selection. The configured account supplies the principal, not a browser field.
-func (h *Host) AdoptController(ctx context.Context, sessionID, key string) error {
-	h.operation.Lock()
-	defer h.operation.Unlock()
-	h.mu.Lock()
-	r, store := h.runtime, h.store
-	if h.production != nil {
-		r = h.production.currentRuntime()
-	}
-	h.mu.Unlock()
-	if r == nil || store == nil {
-		return bindingmodel.ErrCarrierUnavailable
-	}
-	subject, err := store.Presentation().AccountSubject(ctx)
-	if err != nil {
-		return bindingmodel.ErrCarrierUnavailable
-	}
-	return r.AdoptController(ctx, subject, sessionID, key)
 }
 
 // Attachment owns no core lifecycle. Closing a desktop window attached to a

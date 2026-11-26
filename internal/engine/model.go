@@ -1,247 +1,206 @@
-// Package engine owns isolated session actors and committed read projections.
+// Package engine coordinates Gul's multi-provider session view, drafts, SSE
+// fan-out, and operator actions over Dolgorae v2's local UDS HTTP+SSE API.
 package engine
 
 import (
 	"context"
 	"errors"
-	"strings"
 	"time"
 
-	session "github.com/rootkernel/gul/internal/controller/model"
-	"github.com/rootkernel/gul/internal/provider"
-	"github.com/rootkernel/gul/internal/push"
+	"github.com/rootkernel/gul/internal/dolgoraev2"
+	"github.com/rootkernel/gul/internal/workspace"
 )
 
-var ErrNotFound = errors.New("engine session not found")
-var ErrInvalid = errors.New("invalid engine request")
-var ErrConflict = errors.New("engine state conflict")
-var ErrClosedSnapshot = errors.New("terminal engine snapshot is already durable")
-var ErrAttemptLocked = errors.New("session attempt locked")
-var ErrSetupRequired = errors.New("provisioning setup required")
-var ErrProviderBlocked = errors.New("provider blocked")
+var (
+	ErrNotFound        = errors.New("session or resource not found")
+	ErrInvalid         = errors.New("invalid request")
+	ErrConflict        = errors.New("state conflict; refresh and retry")
+	ErrUnavailable     = errors.New("dolgorae v2 runtime unavailable")
+	ErrSetupRequired   = errors.New("host setup required")
+	ErrProviderBlocked = errors.New("provider rejected operation")
+)
 
-type Summary struct {
-	SubjectID, ID, WorkspaceID, Name, Preview, Health, Mode string
-	Favorite, Archived, Unread, ManualResolution            bool
-	InitialInputUnavailable                                 bool
-	Snapshot                                                provider.Snapshot
-	LastActivity                                            time.Time
-	TimelineCursor, EventCursor                             string
-	TimelineHead, HistoryStatus, Freshness                  string
+// DirectSessionMetadata retains Gul-local UI metadata (custom name, favorite, archived).
+type DirectSessionMetadata struct {
+	SubjectID   string
+	SessionID   string
+	WorkspaceID string
+	DisplayName string
+	Favorite    bool
+	Archived    bool
+	Unread      bool
+	UpdatedAt   time.Time
 }
-type Batch struct {
-	// BindingID fences results captured before native Controller adoption.
-	BindingID                           string
-	Snapshot                            provider.Snapshot
-	TimelineCursor, EventCursor, Health string
-	Items                               []provider.Item
-	InlineOriginals                     map[string]string
-	Activities                          []provider.Activity
-	PushSignals                         []push.Signal
-	// Numeric timeline-item sequence is separate from the opaque page token and Watch cursor.
-	PushTimelineBaseline        string
-	TimelineHead, HistoryStatus string
-	HistoryOnly                 bool
-	// Snapshot-only refreshes must not advance or rewind the consumed Watch cursor.
-	PreserveEventCursor bool
-}
-type Page struct {
-	Items                    []provider.Item
-	Before, After            string
-	RetainedWhileUnavailable bool
-}
-type ConversationQuery struct {
-	Before, After, Around, Kind string
-	Limit                       int
-}
-type Repository interface {
-	Bindings(context.Context) ([]session.Binding, error)
-	Binding(context.Context, string, string) (session.Binding, error)
-	List(context.Context, string) ([]Summary, error)
-	Get(context.Context, string, string) (Summary, error)
-	Commit(context.Context, string, string, Batch) error
-	Conversation(context.Context, string, string, string, string, int) (Page, error)
-	Prune(context.Context, time.Time, time.Duration) error
-	MarkRead(context.Context, string, string) (bool, error)
-}
-type Authority interface {
-	Resolve(context.Context, session.Binding) (provider.Bound, error)
-}
-type Delta struct {
-	Sequence, Version uint64
-	SessionID, Kind   string
-	At                time.Time
-}
+
 type Attachment struct {
-	ID           string
-	MediaType    string
-	ByteLength   uint64
-	SHA256       string
-	Detail       string
-	RelativeName string
+	ID         string
+	MediaType  string
+	ByteLength uint64
+	SHA256     string
+	Detail     string
+	LocalPath  string
 }
+
 type Draft struct {
 	Content     string
 	Revision    uint64
-	Conflict    bool
 	Attachments []Attachment
 }
-type SessionPatch struct {
-	Name     *string
-	Favorite *bool
-	Archived *bool
+
+// MetaStore persists Gul-local UI metadata, drafts, attachments, and workspace registry.
+type MetaStore interface {
+	ListSessionMeta(ctx context.Context, subjectID string) ([]DirectSessionMetadata, error)
+	GetSessionMeta(ctx context.Context, subjectID, sessionID string) (DirectSessionMetadata, error)
+	UpsertSessionMeta(ctx context.Context, meta DirectSessionMetadata) error
+	UpdateSessionFlags(ctx context.Context, subjectID, sessionID string, name *string, favorite, archived *bool) (DirectSessionMetadata, error)
+
+	GetDraft(ctx context.Context, subjectID, sessionID string) (Draft, error)
+	SaveDraft(ctx context.Context, subjectID, sessionID string, expectedRev uint64, content string, attachmentIDs []string, replaceAttachments bool) (Draft, bool, []string, error)
+	ConsumeDraft(ctx context.Context, subjectID, sessionID string, expectedRev uint64) (Draft, []string, error)
+	StageAttachment(ctx context.Context, subjectID, sessionID string, expectedRev uint64, att Attachment) (Draft, error)
+	DiscardAttachment(ctx context.Context, subjectID, sessionID string, expectedRev uint64, attachmentID string) (Draft, []string, error)
+
+	ListWorkspaces(ctx context.Context, subjectID string) ([]workspace.Attachment, error)
+	WorkspaceByID(ctx context.Context, subjectID, workspaceID string) (workspace.Attachment, error)
+	WorkspaceByPath(ctx context.Context, subjectID, canonicalPath string) (workspace.Attachment, error)
+	TouchWorkspaceUsage(ctx context.Context, subjectID, workspaceID string) error
+	LastUsedWorkspace(ctx context.Context, subjectID string) (string, error)
 }
 
-const startClosureFencePrefix = "closed_without_acceptance:"
-
-type CreationAttempt struct {
-	SubjectID                  string
-	ClientAttemptID            string
-	AttemptID                  string
-	State                      string
-	Substate                   string
-	HadUnknown                 bool
-	WorkspaceID                string
-	ProviderWorkspaceID        string
-	SessionID                  string
-	SessionName                string
-	RequestedMode              string
-	ModelID                    string
-	Effort                     string
-	IdempotencyKey             string
-	CredentialID               string
-	ControllerID               string
-	ControllerGen              uint64
-	PrincipalRef               string
-	ReplayRelpath              string
-	ReplaySHA256               string
-	HasInitialDraft            bool
-	InitialInputUnavailable    bool
-	HolderRunID, HolderProfile string
-	InitialDraftRelpath        string
-	InitialDraftSHA256         string
-	RetryUsed                  bool
-	LookupProof                string
-	RetainedFence              string
-	ReceiptID                  string
-	AcceptedInputDigest        string
-	AllocatedRunID             string
-	RefusalCode                string
-	RefusalAction              string
-	RetryAllowed               bool
-	ReconcileAllowed           bool
-	DiscardAllowed             bool
-	InitialPrompt              string
-	CreatedAt                  time.Time
-	UpdatedAt                  time.Time
+type Summary struct {
+	ID               string
+	WorkspaceID      string
+	Name             string
+	Driver           string
+	Role             string
+	Model            string
+	Effort           string
+	ParentSessionID  string
+	RootSessionID    string
+	Depth            uint32
+	Access           string // "read_only" | "workspace_write"
+	ApprovalPolicy   string // "interactive" | "auto_deny" | "auto_approve_scoped"
+	AllowDelegation  bool
+	Status           string // "active" | "idle" | "closed" | "failed"
+	Health           string // "READY" | "OFFLINE" | "UNAVAILABLE"
+	Revision         uint64
+	SessionGen       uint64
+	HeadCursor       string
+	ActiveTurnID     string
+	PendingApprovals uint32
+	Preview          string
+	Unread           bool
+	Favorite         bool
+	Archived         bool
+	LastActivity     time.Time
 }
 
-// ClosedWithoutAcceptance records a verified producer key closure. Existing
-// absence proofs carry a different fence and can authorize exact replay.
-func (c CreationAttempt) ClosedWithoutAcceptance() bool {
-	return (c.State == "rejected" || c.State == "retired") &&
-		c.LookupProof == "" && strings.HasPrefix(c.RetainedFence, startClosureFencePrefix)
+type ConversationItem struct {
+	Cursor         string
+	TurnID         string
+	Kind           string // "user" | "assistant"
+	Text           string
+	HasOriginal    bool
+	OriginalLength uint64
+	OriginalSHA256 string
+	ArtifactID     string
+	OccurredAt     time.Time
+	PromptOrdinal  uint64
 }
 
-type SubmitAttempt struct {
-	SubjectID                  string
-	SessionID                  string
-	AttemptID                  string
-	ClientAttemptID            string
-	State                      string
-	Substate                   string
-	HadUnknown                 bool
-	Locked                     bool
-	ConsumedDraftRevision      uint64
-	ProviderWorkspaceID        string
-	RunID                      string
-	WriteIntent                string
-	Effort                     string
-	ExpectedStateRevision      uint64
-	HeadBefore                 string
-	IdempotencyKey             string
-	CredentialID               string
-	ControllerID               string
-	ControllerGen              uint64
-	PrincipalRef               string
-	ReplayRelpath              string
-	ReplaySHA256               string
-	RetryUsed                  bool
-	LookupProof                string
-	RetainedFence              string
-	ReceiptID                  string
-	AcceptedInputDigest        string
-	AcceptedTurnID             string
-	RefusalCode                string
-	RefusalAction              string
-	HolderRunID, HolderProfile string
-	ReplayAllowed              bool
-	OriginalScopeUnavailable   bool
-	DismissAllowed             bool
-	Attachments                []Attachment
-	CreatedAt                  time.Time
-	UpdatedAt                  time.Time
+type Activity struct {
+	Cursor       string
+	TurnID       string
+	Kind         string
+	Command      []string
+	ExitStatus   *int32
+	Paths        []string
+	PathCount    uint64
+	InputTokens  uint64
+	OutputTokens uint64
+	ErrorCode    string
+	TurnStatus   string
+	OccurredAt   time.Time
 }
 
-type QuestionAnswerInput struct {
-	QuestionID string
-	Answers    []string
+type MailboxEntry struct {
+	MessageID     string
+	Cursor        string
+	FromSessionID string
+	Subject       string
+	Body          string
+	CreatedAt     time.Time
 }
 
-type ResolveInteractionInput struct {
-	ClientAttemptID             string
+type SessionDetail struct {
+	Summary        Summary
+	SendEligible   bool
+	Cards          []dolgoraev2.InteractionRecord
+	Activities     []Activity
+	Children       []Summary
+	Mailbox        []MailboxEntry
+	ActivitySource string
+}
+
+type CreateParams struct {
+	WorkspaceID        string
+	Name               string
+	Driver             string
+	Role               string
+	Model              string
+	Effort             string
+	Access             string
+	ApprovalPolicy     string
+	InitialPrompt      string
+	AllowDelegation    bool
+	MaxDelegationDepth uint32
+}
+
+type CreateResult struct {
+	Summary       Summary
+	Draft         Draft
+	InitialTurnID string
+}
+
+type SubmitResult struct {
+	TurnID  string
+	Draft   Draft
+	Summary Summary
+}
+
+type CreationOptions struct {
+	Drivers []dolgoraev2.DriverCapabilities
+	Roles   []dolgoraev2.RoleSummary
+}
+
+type OperatorState struct {
+	CanInterrupt     bool
+	CanClose         bool
+	CanResume        bool
+	CanResolve       bool
+	Attention        bool
+	ActiveTurnID     string
+	WriterState      string
+	WriterOwned      bool
+	CanReleaseWriter bool
+}
+
+type ResolveParams struct {
+	SubjectID                   string
+	SessionID                   string
 	InteractionID               string
+	TurnID                      string
+	SessionGeneration           uint64
 	ExpectedInteractionRevision uint64
-	ExpectedRunRevision         uint64
-	ExpectedTurnID              string
-	ExpectedThreadGeneration    uint64
-	Decision                    string
-	Answers                     []QuestionAnswerInput
-	GrantedPermissions          []string
+	ExpectedSessionRevision     uint64
+	DecisionID                  string
+	Answers                     map[string][]string
 }
 
-type InteractionAttempt struct {
-	AttemptID                string
-	ClientAttemptID          string
-	SubjectID                string
-	SessionID                string
-	WorkspaceID              string
-	ProviderWorkspaceID      string
-	RunID                    string
-	InteractionID            string
-	InteractionKind          string
-	State                    string
-	Substate                 string
-	HadUnknown               bool
-	IdempotencyKey           string
-	CredentialID             string
-	ControllerID             string
-	ControllerGen            uint64
-	PrincipalRef             string
-	ExpectedInteractionRev   uint64
-	ExpectedRunRev           uint64
-	ExpectedTurnID           string
-	ExpectedThreadGen        uint64
-	ContainsProtectedInput   bool
-	RetryUsed                bool
-	LookupProof              string
-	ReceiptID                string
-	ResolvedInteractionRev   uint64
-	ResolutionReason         string
-	RefusalCode              string
-	RefusalAction            string
-	HolderRunID              string
-	HolderProfile            string
-	MemoryAnswerAvailable    bool
-	OriginalScopeUnavailable bool
-	RetryAllowed             bool
-	ReentryRequired          bool
-	DismissAllowed           bool
-	CreatedAt                time.Time
-	UpdatedAt                time.Time
-}
-
-type ResolveInteractionResult struct {
-	Attempt InteractionAttempt
-	Card    provider.CardDetail
+type WatchEvent struct {
+	Sequence      uint64
+	EntityVersion uint64
+	SessionID     string
+	Kind          string // "summary"|"state"|"conversation"|"activity"|"interaction"|"health"|"resync"|"heartbeat"
+	EmittedAt     time.Time
 }

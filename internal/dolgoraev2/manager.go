@@ -35,13 +35,14 @@ type Manager struct {
 	cfg    ManagerConfig
 	client *Client
 
+	probeMu  sync.Mutex
 	mu       sync.RWMutex
 	health   *Health
 	caps     *Capabilities
 	readyErr error
 	status   app.ProviderStatus
 	cancel   context.CancelFunc
-	done     chan struct{}
+	wg       sync.WaitGroup
 	onChange func()
 }
 
@@ -97,37 +98,63 @@ func (m *Manager) Start(ctx context.Context) error {
 		return nil
 	}
 	life, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	m.cancel, m.done = cancel, done
+	m.cancel = cancel
+	m.wg.Add(1)
+	go m.pollLoop(life)
 	m.mu.Unlock()
 
-	if err := m.Probe(ctx); err != nil && m.cfg.AutoStart && m.cfg.Executable != "" {
-		_ = m.spawnDetached()
-		deadline := time.Now().Add(8 * time.Second)
-		for time.Now().Before(deadline) {
-			if ctx.Err() != nil {
-				break
-			}
-			if m.Probe(ctx) == nil {
-				break
-			}
-			time.Sleep(150 * time.Millisecond)
+	probeCtx, probeCancel := context.WithTimeout(ctx, 500*time.Millisecond)
+	err := m.Probe(probeCtx)
+	probeCancel()
+	if err != nil && m.cfg.AutoStart && m.cfg.Executable != "" {
+		m.mu.Lock()
+		if m.cancel != nil {
+			m.wg.Add(1)
+			go m.autoStartOnce(life)
+		}
+		m.mu.Unlock()
+	}
+	return nil
+}
+
+func (m *Manager) autoStartOnce(ctx context.Context) {
+	defer m.wg.Done()
+	if err := m.spawnDetached(); err != nil {
+		return
+	}
+	deadline := time.Now().Add(8 * time.Second)
+	for time.Now().Before(deadline) {
+		if ctx.Err() != nil {
+			return
+		}
+		probeCtx, cancel := context.WithTimeout(ctx, 1*time.Second)
+		err := m.Probe(probeCtx)
+		cancel()
+		if err == nil {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(150 * time.Millisecond):
 		}
 	}
-
-	go m.pollLoop(life, done)
-	return nil
 }
 
 // Stop stops Gul's background health poller and closes idle client sockets.
 // It deliberately does NOT terminate `dolgorae serve` so active AI turns survive Gul restarts.
 func (m *Manager) Stop(ctx context.Context) error {
 	m.mu.Lock()
-	cancel, done := m.cancel, m.done
-	m.cancel, m.done = nil, nil
+	cancel := m.cancel
+	m.cancel = nil
 	m.mu.Unlock()
 	if cancel != nil {
 		cancel()
+		done := make(chan struct{})
+		go func() {
+			m.wg.Wait()
+			close(done)
+		}()
 		select {
 		case <-done:
 		case <-ctx.Done():
@@ -138,8 +165,8 @@ func (m *Manager) Stop(ctx context.Context) error {
 	return nil
 }
 
-func (m *Manager) pollLoop(ctx context.Context, done chan struct{}) {
-	defer close(done)
+func (m *Manager) pollLoop(ctx context.Context) {
+	defer m.wg.Done()
 	ticker := time.NewTicker(m.cfg.PollInterval)
 	defer ticker.Stop()
 	for {
@@ -176,6 +203,8 @@ func (m *Manager) spawnDetached() error {
 
 // Probe refreshes health and capabilities from Dolgorae v2.
 func (m *Manager) Probe(ctx context.Context) error {
+	m.probeMu.Lock()
+	defer m.probeMu.Unlock()
 	h, err := m.client.Health(ctx)
 	if err != nil {
 		m.setUnavailable(err)
@@ -242,6 +271,7 @@ func (m *Manager) setIncompatible(version string, err error) {
 func (m *Manager) setUnavailable(err error) {
 	m.mu.Lock()
 	prevReady := m.status.ChannelReady
+	m.caps = nil
 	m.readyErr = err
 	m.status.Health = "unavailable"
 	m.status.ChannelReady = false

@@ -56,7 +56,7 @@ func production(owner string) bool {
 	return under(owner, "internal") && !under(owner, "internal/archtest") || under(owner, "cmd") || under(owner, "frontend/browser")
 }
 func retiredPackage(owner string) bool {
-	for _, name := range []string{"composition", "reconnect", "observation", "action", "mutation", "replay", "sessionclose", "session", "history", "interaction", "interrupt", "recovery", "submit", "operation", "presentation"} {
+	for _, name := range []string{"composition", "reconnect", "observation", "action", "mutation", "replay", "sessionclose", "session", "history", "interaction", "interrupt", "recovery", "submit", "operation", "presentation", "gateway", "provider", "controller", "launch"} {
 		if under(owner, "internal/"+name) {
 			return true
 		}
@@ -67,12 +67,15 @@ func forbiddenImport(owner, dep string) bool {
 	if !production(owner) {
 		return false
 	}
-	local := strings.TrimPrefix(dep, module)
-	wire := under(local, "contract") || under(local, "api/generated")
-	if retiredPackage(owner) || retiredPackage(local) || under(local, "api/generated/go/gul/v1") {
+	if strings.HasPrefix(dep, "google.golang.org/grpc") {
 		return true
 	}
-	if under(local, "contract/scenario") || under(local, "test/acceptance") {
+	local := strings.TrimPrefix(dep, module)
+	wire := under(local, "contract") || under(local, "api/generated")
+	if retiredPackage(owner) || retiredPackage(local) || under(local, "api/generated/go/gul/v1") || under(local, "contract") {
+		return true
+	}
+	if under(local, "test/acceptance") {
 		return true
 	}
 	if strings.HasPrefix(dep, "github.com/wailsapp/") && !under(owner, "internal/desktop") {
@@ -85,32 +88,23 @@ func forbiddenImport(owner, dep string) bool {
 	case under(owner, "internal/delivery"):
 		return strings.HasPrefix(dep, "github.com/wailsapp/")
 	case under(owner, "internal/desktop") || under(owner, "cmd"):
-		return under(local, "contract") || under(local, "internal/storage")
+		return under(local, "internal/storage")
 	case under(owner, "internal/app"):
 		return wire || under(local, "internal/delivery") || under(local, "internal/desktop") || under(local, "internal/storage")
 	case under(owner, "internal/domain"):
 		return under(local, "internal")
 	case under(owner, "internal/storage"):
 		return wire || under(local, "internal/app") || under(local, "internal/delivery") || under(local, "internal/desktop")
-	case under(owner, "internal/workspace") || under(owner, "internal/launch") || under(owner, "internal/files"):
-		adapter := !under(owner, "internal/files") && strings.Contains(owner, "/contractprovider")
-		return under(local, "api/generated") || under(local, "contract") && !adapter ||
+	case under(owner, "internal/workspace") || under(owner, "internal/files"):
+		return under(local, "api/generated") ||
 			under(local, "internal/app") || under(local, "internal/delivery") || under(local, "internal/desktop") || under(local, "internal/storage")
-	case under(owner, "internal/engine") || under(owner, "internal/provider"):
-		return under(local, "api/generated") || under(local, "internal/app") || under(local, "internal/delivery") || under(local, "internal/desktop") || under(local, "internal/storage")
-	case under(owner, "internal/gateway"):
-		return under(local, "api/generated") || under(local, "internal/storage") || under(local, "internal/delivery") || under(local, "internal/desktop") || under(local, "internal/host")
-	case under(owner, "internal/controller/model"):
-		return wire || under(local, "internal")
-	case under(owner, "internal/controller"):
-		return under(local, "api/generated") || under(local, "internal/app") || under(local, "internal/delivery") || under(local, "internal/desktop")
+	case under(owner, "internal/engine") || under(owner, "internal/dolgoraev2"):
+		return under(local, "api/generated") || under(local, "internal/delivery") || under(local, "internal/desktop") || under(local, "internal/storage")
 	case under(owner, "internal/deployment"):
 		return under(local, "api") || wire || under(local, "internal")
 	case under(owner, "internal/auth"):
-		return under(local, "contract") || under(local, "internal/app") || under(local, "internal/delivery") || under(local, "internal/desktop") || under(local, "internal/storage") || under(local, "internal/host")
+		return under(local, "internal/app") || under(local, "internal/delivery") || under(local, "internal/desktop") || under(local, "internal/storage") || under(local, "internal/host")
 	case under(owner, "internal/host"):
-		// The runtime assembly moved here from composition. Desktop remains a
-		// consumer, and the host never imports the shell.
 		return under(local, "internal/desktop")
 	}
 	return false
@@ -129,7 +123,7 @@ func graphViolations(packages []listedPackage) []string {
 		// Service owners may not reach SQL through an otherwise unclassified
 		// helper. Host/controller assembly keeps its explicit storage authority.
 		protected := false
-		for _, prefix := range []string{"internal/app", "internal/domain", "internal/workspace", "internal/launch", "internal/files", "internal/auth", "internal/engine", "internal/provider"} {
+		for _, prefix := range []string{"internal/app", "internal/domain", "internal/workspace", "internal/files", "internal/auth", "internal/engine", "internal/dolgoraev2"} {
 			protected = protected || under(owner, prefix)
 		}
 		if protected {
@@ -338,7 +332,7 @@ func TestRetiredAndSourceBoundaryFixtures(t *testing.T) {
 	}{
 		{"internal/engine/ignored.go", "//go:build ignore\npackage engine\nimport _ \"database/sql\"\n", false},
 		{"internal/host/new.go", "package host\nimport _ \"" + module + "contract/port\"\n", false},
-		{"internal/host/runtime.go", "package host\nimport _ \"" + module + "contract/port\"\n", true},
+		{"internal/host/runtime.go", "package host\nimport _ \"" + module + "contract/port\"\n", false},
 		{"cmd/gul/new.go", "package main\nfunc x(){ NewService() }\n", false},
 		{"internal/host/new.go", "package host\nfunc x(){ ListenAndServe() }\n", false},
 		{"internal/session/new.go", "package session\n", false},
@@ -347,7 +341,7 @@ func TestRetiredAndSourceBoundaryFixtures(t *testing.T) {
 		{"internal/delivery/api/new.go", "package api\nimport _ \"" + module + "api/generated/go/gul/v1\"\n", false},
 		{"internal/files/contractprovider/new.go", "package files\nimport _ \"" + module + "contract/port\"\n", false},
 		{"internal/deployment/new.go", "package deployment\nimport _ \"" + module + "api/other\"\n", false},
-		{"internal/provider/legacy/new.go", "package legacy\nimport _ \"" + module + "contract/generated/go/dolgorae/public/v1\"\n", true},
+		{"internal/dolgoraev2/new.go", "package dolgoraev2\nimport _ \"google.golang.org/grpc\"\n", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
@@ -366,7 +360,7 @@ func TestRetiredAndSourceBoundaryFixtures(t *testing.T) {
 	}
 }
 func TestServiceStorageReachabilityAndAssemblyException(t *testing.T) {
-	for _, owner := range []string{"internal/engine", "internal/provider"} {
+	for _, owner := range []string{"internal/engine", "internal/dolgoraev2"} {
 		graph := []listedPackage{
 			{ImportPath: module + owner, Imports: []string{module + "internal/helper"}},
 			{ImportPath: module + "internal/helper", Imports: []string{module + "internal/storage"}},
@@ -420,10 +414,9 @@ func TestImportPolicyNegativeAndPositiveFixtures(t *testing.T) {
 	}
 	for _, tc := range [][2]string{
 		{"internal/storage/new", "database/sql"},
-		{"internal/workspace/contractprovider", module + "contract/port"},
 		{"internal/desktop", "github.com/wailsapp/wails/v3/pkg/application"},
 		{"internal/auth", module + "api/generated/go/gul/v2"},
-		{"internal/engine", module + "internal/provider"},
+		{"internal/engine", module + "internal/dolgoraev2"},
 	} {
 		if forbiddenImport(tc[0], tc[1]) {
 			t.Error("positive fixture refused", tc)

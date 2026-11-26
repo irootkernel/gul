@@ -41,10 +41,18 @@ func (e *APIError) Error() string {
 	return fmt.Sprintf("dolgorae v2 http %d: %s", e.StatusCode, e.Message)
 }
 
-func (e *APIError) IsNotFound() bool      { return e != nil && (e.StatusCode == http.StatusNotFound || e.Code == "NOT_FOUND") }
-func (e *APIError) IsConflict() bool      { return e != nil && (e.StatusCode == http.StatusConflict || e.Code == "SNAPSHOT_CONFLICT") }
-func (e *APIError) IsUnauthorized() bool  { return e != nil && (e.StatusCode == http.StatusUnauthorized || e.Code == "UNAUTHORIZED") }
-func (e *APIError) IsForbidden() bool     { return e != nil && (e.StatusCode == http.StatusForbidden || e.Code == "FORBIDDEN_SCOPE") }
+func (e *APIError) IsNotFound() bool {
+	return e != nil && (e.StatusCode == http.StatusNotFound || e.Code == "NOT_FOUND")
+}
+func (e *APIError) IsConflict() bool {
+	return e != nil && (e.StatusCode == http.StatusConflict || e.Code == "SNAPSHOT_CONFLICT")
+}
+func (e *APIError) IsUnauthorized() bool {
+	return e != nil && (e.StatusCode == http.StatusUnauthorized || e.Code == "UNAUTHORIZED")
+}
+func (e *APIError) IsForbidden() bool {
+	return e != nil && (e.StatusCode == http.StatusForbidden || e.Code == "FORBIDDEN_SCOPE")
+}
 func (e *APIError) IsDriverMissing() bool { return e != nil && e.Code == "DRIVER_UNAVAILABLE" }
 
 type errorEnvelope struct {

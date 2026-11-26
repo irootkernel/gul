@@ -9,7 +9,11 @@ import (
 )
 
 func attachmentDraft(d engine.Draft) *connect.Response[v2.SaveDraftResponse] {
-	return connect.NewResponse(&v2.SaveDraftResponse{Content: d.Content, Revision: d.Revision, Conflict: d.Conflict, Attachments: draftAttachmentsProto(d.Attachments)})
+	return connect.NewResponse(&v2.SaveDraftResponse{
+		Content:     d.Content,
+		Revision:    d.Revision,
+		Attachments: draftAttachmentsProto(d.Attachments),
+	})
 }
 
 func (h *ReadHandler) StageAttachment(ctx context.Context, request *connect.Request[v2.StageAttachmentRequest]) (*connect.Response[v2.SaveDraftResponse], error) {

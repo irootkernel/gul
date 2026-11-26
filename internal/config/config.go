@@ -48,6 +48,7 @@ type Record struct {
 	Port               int      `json:"port"`
 	TailnetHost        string   `json:"tailnet_host"`
 	DolgoraeExecutable string   `json:"dolgorae_executable"`
+	DolgoraeSocket     string   `json:"dolgorae_socket,omitempty"`
 	WorkspaceRoots     []string `json:"workspace_roots"`
 	Policies           []string `json:"policies"`
 	Defaults           Defaults `json:"defaults"`
@@ -121,6 +122,9 @@ func Valid(r Record) bool {
 		return false
 	}
 	if r.DolgoraeExecutable != "" && (!filepath.IsAbs(r.DolgoraeExecutable) || filepath.Clean(r.DolgoraeExecutable) != r.DolgoraeExecutable) {
+		return false
+	}
+	if r.DolgoraeSocket != "" && (!filepath.IsAbs(r.DolgoraeSocket) || filepath.Clean(r.DolgoraeSocket) != r.DolgoraeSocket) {
 		return false
 	}
 	if r.TailnetHost != "" {
@@ -389,6 +393,9 @@ func Effective(saved, flags Record, explicit map[string]bool) Record {
 	}
 	if explicit["dolgorae-executable"] {
 		r.DolgoraeExecutable = flags.DolgoraeExecutable
+	}
+	if explicit["dolgorae-socket"] {
+		r.DolgoraeSocket = flags.DolgoraeSocket
 	}
 	if explicit["workspace-root"] {
 		r.WorkspaceRoots = slices.Clone(flags.WorkspaceRoots)

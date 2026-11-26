@@ -37,6 +37,13 @@ service OperatorService {
   rpc RecoverRun(RecoverRunRequest) returns (RunActionResponse);
   rpc ReconcileRun(ReconcileRunRequest) returns (RunActionResponse);
   rpc ReleaseWriter(ReleaseWriterRequest) returns (RunActionResponse);
+  rpc ResumeSession(ResumeSessionRequest) returns (SessionSummary);
+}
+message ResumeSessionRequest {
+  string session_id = 1;
+  string model = 2;
+  string effort = 3;
+  string approval_policy = 4;
 }
 service FileService {
   rpc StageAttachment(StageAttachmentRequest) returns (SaveDraftResponse);
@@ -172,6 +179,7 @@ message SettingsDefaults {
 message HostSettings {
   uint32 port = 1; string tailnet_host = 2; string dolgorae_executable = 3;
   repeated string workspace_roots = 4; repeated string policies = 5;
+  string dolgorae_socket = 6;
 }
 message SettingsSnapshot {
   uint64 revision = 1; SettingsDefaults defaults = 2; SettingsDefaults resolved_defaults = 3;
@@ -474,6 +482,15 @@ message SessionSummary {
   bool attention = 19;
   bool initial_input_unavailable = 20;
   bool closing = 21;
+  string driver = 22;
+  string role = 23;
+  string model = 24;
+  string effort = 25;
+  string parent_session_id = 26;
+  string root_session_id = 27;
+  uint32 depth = 28;
+  string approval_policy = 29;
+  bool allow_delegation = 30;
 }
 message WorkspaceOption {
   string workspace_id = 1;
@@ -581,6 +598,16 @@ message GetSessionResponse {
   repeated SubmitAttemptSummary submit_attempts = 6;
   // Last validated stream projection observed by this process, not freshness.
   string activity_source = 7;
+  repeated SessionSummary children = 8;
+  repeated MailboxEntry mailbox = 9;
+}
+message MailboxEntry {
+  string message_id = 1;
+  string cursor = 2;
+  string from_session_id = 3;
+  string subject = 4;
+  string body = 5;
+  google.protobuf.Timestamp created_at = 6;
 }
 message SafeActivity {
   string cursor = 1;
@@ -626,6 +653,11 @@ message CreateSessionRequest {
   string initial_prompt = 6;
   string client_attempt_id = 7;
   string expected_profile = 8;
+  string driver = 9;
+  string role = 10;
+  string approval_policy = 11;
+  bool allow_delegation = 12;
+  uint32 max_delegation_depth = 13;
 }
 
 message GetCreationOptionsRequest {
@@ -639,8 +671,32 @@ message CreationOption {
   string effort = 3;
 }
 
+message DriverOption {
+  string driver_id = 1;
+  string cli_version = 2;
+  bool available = 3;
+  string unavailable_reason = 4;
+  repeated ProfileModel models = 5;
+  bool supports_effort = 6;
+  bool supports_interactive_approval = 7;
+  bool supports_mcp_injection = 8;
+  bool supports_resume = 9;
+}
+
+message RoleOption {
+  string name = 1;
+  string source = 2;
+  string driver = 3;
+  string model = 4;
+  string effort = 5;
+  string access = 6;
+  string approval_policy = 7;
+}
+
 message GetCreationOptionsResponse {
   repeated CreationOption options = 1;
+  repeated DriverOption drivers = 2;
+  repeated RoleOption roles = 3;
 }
 message CreateSessionResponse {
   SessionSummary session = 1;

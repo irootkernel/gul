@@ -1,78 +1,123 @@
 package engine
 
 import (
-	"context"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
-const RingSize = 1000
-
-type ring struct {
-	seq    uint64
-	events []Delta
-	wake   chan struct{}
-}
-
-// Hub holds subject-scoped sequences. A slow browser resumes through an
-// explicit resync, without SQLite polling or content in retained events.
+// Hub fans out real-time session/health deltas to connected ConnectRPC Watch streams.
 type Hub struct {
-	mu    sync.Mutex
-	rings map[string]*ring
+	mu      sync.RWMutex
+	seq     atomic.Uint64
+	subs    map[uint64]chan WatchEvent
+	nextID  uint64
+	focused map[string]focusEntry
 }
 
-func NewHub() *Hub { return &Hub{rings: map[string]*ring{}} }
-func (h *Hub) ring(subject string) *ring {
-	r := h.rings[subject]
-	if r == nil {
-		r = &ring{wake: make(chan struct{})}
-		h.rings[subject] = r
-	}
-	return r
+type focusEntry struct {
+	subject string
+	ids     map[string]bool
+	expires time.Time
 }
-func (h *Hub) Publish(subject, id, kind string) Delta {
+
+func NewHub() *Hub {
+	return &Hub{
+		subs:    make(map[uint64]chan WatchEvent),
+		focused: make(map[string]focusEntry),
+	}
+}
+
+func (h *Hub) Subscribe() (uint64, <-chan WatchEvent) {
+	ch := make(chan WatchEvent, 128)
 	h.mu.Lock()
-	defer h.mu.Unlock()
-	r := h.ring(subject)
-	r.seq++
-	d := Delta{Sequence: r.seq, Version: r.seq, SessionID: id, Kind: kind, At: time.Now().UTC()}
-	r.events = append(r.events, d)
-	if len(r.events) > RingSize {
-		r.events = r.events[len(r.events)-RingSize:]
-	}
-	close(r.wake)
-	r.wake = make(chan struct{})
-	return d
+	h.nextID++
+	id := h.nextID
+	h.subs[id] = ch
+	h.mu.Unlock()
+	return id, ch
 }
-func (h *Hub) Read(ctx context.Context, subject string, after uint64) ([]Delta, error) {
-	for {
-		h.mu.Lock()
-		r := h.ring(subject)
-		if after > r.seq || len(r.events) > 0 && after+1 < r.events[0].Sequence {
-			d := Delta{Sequence: r.seq, Version: r.seq, Kind: "resync", At: time.Now().UTC()}
-			h.mu.Unlock()
-			return []Delta{d}, nil
-		}
-		var out []Delta
-		for _, d := range r.events {
-			if d.Sequence > after {
-				out = append(out, d)
+
+func (h *Hub) Unsubscribe(id uint64) {
+	h.mu.Lock()
+	if ch, ok := h.subs[id]; ok {
+		delete(h.subs, id)
+		close(ch)
+	}
+	h.mu.Unlock()
+}
+
+func (h *Hub) Publish(sessionID, kind string, entityVersion uint64) {
+	ev := WatchEvent{
+		Sequence:      h.seq.Add(1),
+		EntityVersion: entityVersion,
+		SessionID:     sessionID,
+		Kind:          kind,
+		EmittedAt:     time.Now().UTC(),
+	}
+	h.mu.RLock()
+	for _, ch := range h.subs {
+		select {
+		case ch <- ev:
+		default:
+			// Slow consumer: drop oldest and enqueue resync marker if room.
+			select {
+			case <-ch:
+			default:
+			}
+			select {
+			case ch <- WatchEvent{Sequence: ev.Sequence, SessionID: sessionID, Kind: "resync", EmittedAt: ev.EmittedAt}:
+			default:
 			}
 		}
-		wake := r.wake
-		h.mu.Unlock()
-		if len(out) > 0 {
-			return out, nil
-		}
-		timer := time.NewTimer(15 * time.Second)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return nil, ctx.Err()
-		case <-wake:
-			timer.Stop()
-		case <-timer.C:
-			return []Delta{{Sequence: after, Kind: "heartbeat", At: time.Now().UTC()}}, nil
+	}
+	h.mu.RUnlock()
+}
+
+func (h *Hub) CurrentSeq() uint64 {
+	return h.seq.Load()
+}
+
+func (h *Hub) Focus(subject, streamID string, sessionIDs []string, visible bool) {
+	if streamID == "" || len(streamID) > 128 {
+		return
+	}
+	now := time.Now()
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for k, f := range h.focused {
+		if !now.Before(f.expires) {
+			delete(h.focused, k)
 		}
 	}
+	if !visible || len(sessionIDs) == 0 {
+		delete(h.focused, streamID)
+		return
+	}
+	if len(sessionIDs) > 64 {
+		sessionIDs = sessionIDs[:64]
+	}
+	set := make(map[string]bool, len(sessionIDs))
+	for _, id := range sessionIDs {
+		if id != "" && len(id) <= 256 {
+			set[id] = true
+		}
+	}
+	h.focused[streamID] = focusEntry{
+		subject: subject,
+		ids:     set,
+		expires: now.Add(2 * time.Minute),
+	}
+}
+
+func (h *Hub) Viewed(subject, sessionID string) bool {
+	now := time.Now()
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	for _, f := range h.focused {
+		if f.subject == subject && now.Before(f.expires) && f.ids[sessionID] {
+			return true
+		}
+	}
+	return false
 }

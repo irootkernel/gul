@@ -3,7 +3,6 @@ package storage
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"io/fs"
 	"path"
@@ -20,11 +19,9 @@ var sha256Hex = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 type AuthRepository struct{ store *Store }
 type PresentationRepository struct{ store *Store }
-type AttemptRepository struct{ store *Store }
 
 func (s *Store) Auth() AuthRepository                 { return AuthRepository{s} }
 func (s *Store) Presentation() PresentationRepository { return PresentationRepository{s} }
-func (s *Store) Attempts() AttemptRepository          { return AttemptRepository{s} }
 
 // CreateAccount retains the foundation subject-seeding port, without allowing
 // a second subject. Password provisioning uses InitializePasswordAccount.
@@ -153,128 +150,11 @@ VALUES (?, ?, ?, ?, ?) ON CONFLICT(binding_id) DO UPDATE SET credential_key = ex
 	return nil
 }
 
-type OperationAttempt = engine.OperationAttempt
-type ControllerReference = engine.ControllerReference
-
-func validateAttempt(attempt OperationAttempt) error {
-	if attempt.OperationID == "" || attempt.SubjectID == "" || attempt.Kind == "" ||
-		(attempt.Kind != "StartRun" && attempt.Kind != "SubmitTurn" && attempt.Kind != "InterruptTurn" && attempt.Kind != "ResolveInteraction" && attempt.Kind != "CloseRun" && attempt.Kind != "RecoverRun" && attempt.Kind != "ReconcileRun" && attempt.Kind != "AcquireWriter" && attempt.Kind != "ReleaseWriter") ||
-		!sha256Hex.MatchString(attempt.RequestSHA256) || attempt.CreatedAt.IsZero() ||
-		attempt.State != "pending" ||
-		(attempt.ReplayKey != "" && (attempt.Kind != "StartRun" || !validLogicalKey(attempt.ReplayKey))) ||
-		(attempt.ReplayAvailable != (attempt.ReplayKey != "")) ||
-		(attempt.ReplayAvailable && len(attempt.ControllerReferences) == 0) {
-		return errors.New("invalid provider operation attempt")
-	}
-	seen := make(map[string]bool, len(attempt.ControllerReferences))
-	for _, reference := range attempt.ControllerReferences {
-		if (reference.Role != "source" && reference.Role != "destination") || seen[reference.Role] ||
-			reference.ExpectedControllerID == "" || (reference.CredentialKey == "") == (reference.BindingID == "") ||
-			(reference.CredentialKey != "" && !validLogicalKey(reference.CredentialKey)) ||
-			(reference.BindingID != "" && !validLogicalKey(reference.BindingID)) {
-			return errors.New("invalid Controller reference")
-		}
-		seen[reference.Role] = true
-	}
-	return nil
-}
-
-func (r AttemptRepository) Record(ctx context.Context, attempt OperationAttempt) error {
-	if err := validateAttempt(attempt); err != nil {
-		return err
-	}
-	references, err := json.Marshal(attempt.ControllerReferences)
-	if err != nil {
-		return err
-	}
-	_, err = r.store.writer.ExecContext(ctx, `INSERT INTO provider_operation_attempts
-(operation_id, subject_id, operation_kind, request_sha256, replay_key, replay_available, controller_references, state, created_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, attempt.OperationID, attempt.SubjectID, attempt.Kind, attempt.RequestSHA256,
-		nullIfEmpty(attempt.ReplayKey), attempt.ReplayAvailable, string(references), attempt.State, timestamp(attempt.CreatedAt))
-	return err
-}
-
-func (r AttemptRepository) Get(ctx context.Context, operationID string) (OperationAttempt, error) {
-	var attempt OperationAttempt
-	var replayKey sql.NullString
-	var references string
-	var createdAt string
-	err := r.store.reader.QueryRowContext(ctx, `SELECT subject_id, operation_kind, request_sha256, replay_key, replay_available, controller_references, state, created_at
-FROM provider_operation_attempts WHERE operation_id = ?`, operationID).
-		Scan(&attempt.SubjectID, &attempt.Kind, &attempt.RequestSHA256, &replayKey, &attempt.ReplayAvailable, &references, &attempt.State, &createdAt)
-	if err != nil {
-		return OperationAttempt{}, err
-	}
-	attempt.OperationID = operationID
-	attempt.ReplayKey = replayKey.String
-	if err := json.Unmarshal([]byte(references), &attempt.ControllerReferences); err != nil {
-		return OperationAttempt{}, err
-	}
-	attempt.CreatedAt, err = time.Parse(time.RFC3339Nano, createdAt)
-	return attempt, err
-}
-
-func (r AttemptRepository) MarkOutcomeUnknown(ctx context.Context, operationID string) error {
-	result, err := r.store.writer.ExecContext(ctx, "UPDATE provider_operation_attempts SET state = 'outcome_unknown' WHERE operation_id = ? AND state = 'pending'", operationID)
-	if err != nil {
-		return err
-	}
-	count, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if count != 1 {
-		return sql.ErrNoRows
-	}
-	return nil
-}
-
-// ExpireReplay removes replay availability without resolving an unknown outcome.
-// The coordinator removes the external replay file before clearing this reference.
-func (r AttemptRepository) ExpireReplay(ctx context.Context, operationID string) error {
-	if operationID == "" {
-		return errors.New("invalid operation ID")
-	}
-	result, err := r.store.writer.ExecContext(ctx, "UPDATE provider_operation_attempts SET replay_key = NULL, replay_available = 0 WHERE operation_id = ? AND replay_available = 1 AND state IN ('pending', 'outcome_unknown')", operationID)
-	if err != nil {
-		return err
-	}
-	count, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if count != 1 {
-		return sql.ErrNoRows
-	}
-	return nil
-}
-
-// MarkResolved clears the logical replay reference. The coordinator must remove
-// its external replay file before calling this method.
-func (r AttemptRepository) MarkResolved(ctx context.Context, operationID string) error {
-	if operationID == "" {
-		return errors.New("invalid operation ID")
-	}
-	result, err := r.store.writer.ExecContext(ctx, "UPDATE provider_operation_attempts SET state = 'resolved', replay_key = NULL, replay_available = 0 WHERE operation_id = ? AND state IN ('pending', 'outcome_unknown')", operationID)
-	if err != nil {
-		return err
-	}
-	count, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if count != 1 {
-		return sql.ErrNoRows
-	}
-	return nil
+func (r PresentationRepository) AccountSubject(ctx context.Context) (string, error) {
+	var subject string
+	err := r.store.reader.QueryRowContext(ctx, `SELECT subject_id FROM app_account LIMIT 1`).Scan(&subject)
+	return subject, err
 }
 
 // Fixed-width UTC timestamps retain chronological ordering in SQLite TEXT comparisons.
 func timestamp(at time.Time) string { return at.UTC().Format("2006-01-02T15:04:05.000000000Z") }
-
-func nullIfEmpty(value string) any {
-	if value == "" {
-		return nil
-	}
-	return value
-}

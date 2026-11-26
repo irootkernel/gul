@@ -6,12 +6,35 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
+	"strconv"
 	"time"
 
 	"github.com/rootkernel/gul/internal/auth"
-	typedobservation "github.com/rootkernel/gul/internal/provider/observation"
 	"github.com/rootkernel/gul/internal/push"
 )
+
+func validDecimalCursor(s string) bool {
+	if s == "" || len(s) > 20 {
+		return false
+	}
+	if len(s) > 1 && s[0] == '0' {
+		return false
+	}
+	_, err := strconv.ParseUint(s, 10, 64)
+	return err == nil
+}
+
+func compareDecimalCursor(a, b string) int {
+	au, _ := strconv.ParseUint(a, 10, 64)
+	bu, _ := strconv.ParseUint(b, 10, 64)
+	if au < bu {
+		return -1
+	}
+	if au > bu {
+		return 1
+	}
+	return 0
+}
 
 var pushStatements = []string{
 	`CREATE TABLE push_vapid (
@@ -265,7 +288,7 @@ func (r PushRepository) Finish(ctx context.Context, j push.Job, outcome push.Del
 	return nil
 }
 
-func (r EngineRepository) PushTimelineBaseline(ctx context.Context, subject, id, binding string) (bool, error) {
+func (r PushRepository) PushTimelineBaseline(ctx context.Context, subject, id, binding string) (bool, error) {
 	var head sql.NullString
 	err := r.store.reader.QueryRowContext(ctx, "SELECT timeline_head FROM push_baselines WHERE subject_id=? AND session_id=? AND binding_id=?", subject, id, binding).Scan(&head)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -274,13 +297,57 @@ func (r EngineRepository) PushTimelineBaseline(ctx context.Context, subject, id,
 	return head.Valid, err
 }
 
+// RecordV2Push enqueues a Dolgorae v2 approval or turn-completion notification
+// for active web push subscriptions without storing any provider content.
+func (r PushRepository) RecordV2Push(ctx context.Context, sessionID, eventID, kind string) error {
+	if !push.ValidSession(sessionID) || eventID == "" || len(eventID) > 256 {
+		return nil
+	}
+	var sig push.Signal
+	var eventHead string
+	switch kind {
+	case "interaction_requested":
+		sig = push.Signal{Source: "interaction", Kind: "approval", ID: eventID}
+	case "turn_completed":
+		if !validDecimalCursor(eventID) {
+			return nil
+		}
+		eventHead = "0"
+		sig = push.Signal{Source: "turn", Kind: "done", ID: eventID, Cursor: eventID, CursorDomain: "watch"}
+	default:
+		return nil
+	}
+	var subject string
+	err := r.store.reader.QueryRowContext(ctx, "SELECT subject_id FROM dolgoraev2_session_meta WHERE session_id=? LIMIT 1", sessionID).Scan(&subject)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = r.store.reader.QueryRowContext(ctx, "SELECT subject_id FROM app_account LIMIT 1").Scan(&subject)
+	}
+	if err != nil {
+		return nil
+	}
+	conn, err := r.store.writer.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	if _, err := conn.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
+		return err
+	}
+	if err := recordPush(ctx, conn, subject, sessionID, "dolgorae-v2", eventHead, "", []push.Signal{sig}); err != nil {
+		_, _ = conn.ExecContext(context.Background(), "ROLLBACK")
+		return err
+	}
+	_, err = conn.ExecContext(ctx, "COMMIT")
+	return err
+}
+
 // recordPush is part of the existing binding-fenced projection transaction.
 // No network calls, provider content or raw source IDs enter these tables.
 func recordPush(ctx context.Context, conn *sql.Conn, subject, id, binding, eventHead, timelineHead string, signals []push.Signal) error {
 	if binding == "" || !push.ValidSession(id) {
 		return nil
 	}
-	if eventHead != "" && !typedobservation.Cursor(eventHead).Valid() || timelineHead != "" && !typedobservation.Cursor(timelineHead).Valid() {
+	if eventHead != "" && !validDecimalCursor(eventHead) || timelineHead != "" && !validDecimalCursor(timelineHead) {
 		return push.ErrInvalid
 	}
 	if _, err := conn.ExecContext(ctx, "INSERT INTO push_baselines VALUES(?,?,?,NULLIF(?,''),NULLIF(?,'')) ON CONFLICT(subject_id,session_id,binding_id) DO UPDATE SET event_head=COALESCE(push_baselines.event_head,excluded.event_head),timeline_head=COALESCE(push_baselines.timeline_head,excluded.timeline_head)", subject, id, binding, eventHead, timelineHead); err != nil {
@@ -300,7 +367,7 @@ func recordPush(ctx context.Context, conn *sql.Conn, subject, id, binding, event
 		}
 		if s.Source == "interaction" && s.Kind == "approval" {
 		} else if s.Source == "turn" && (s.Kind == "done" || s.Kind == "failed") {
-			if !typedobservation.Cursor(s.Cursor).Valid() {
+			if !validDecimalCursor(s.Cursor) {
 				return push.ErrInvalid
 			}
 		} else {
@@ -317,7 +384,7 @@ func recordPush(ctx context.Context, conn *sql.Conn, subject, id, binding, event
 			}
 			// Baseline history must not consume a new live Watch identity. Each
 			// cursor is compared only inside its own numeric namespace.
-			if !baseline.Valid || typedobservation.Cursor(s.Cursor).Compare(typedobservation.Cursor(baseline.String)) <= 0 {
+			if !baseline.Valid || compareDecimalCursor(s.Cursor, baseline.String) <= 0 {
 				continue
 			}
 		}

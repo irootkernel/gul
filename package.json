@@ -22,6 +22,7 @@
     "highlight.js": "11.11.1"
   },
   "devDependencies": {
+    "@bufbuild/protoc-gen-es": "2.14.0",
     "axe-core": "4.10.3",
     "@types/bun": "1.4.2",
     "@types/react": "19.3.0",

@@ -5,7 +5,6 @@ import {fileURLToPath} from "node:url";
 
 const apiRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repositoryRoot = path.resolve(apiRoot, "..");
-const contractRoot = path.join(repositoryRoot, "contract");
 const checkedRoot = path.join(apiRoot, "generated");
 const boundNames = {
   maximum_submit_text_bytes: "MaximumSubmitTextBytes",
@@ -96,9 +95,9 @@ export function runApiCommand(mode) {
   if (mode !== "generate" && mode !== "check") throw new Error("expected generate or check");
   const stagingRoot = fs.mkdtempSync(path.join(apiRoot, ".generated-stage-"));
   try {
-    const goPlugin = execFileSync("go", ["tool", "-n", "protoc-gen-go"], {cwd: contractRoot, encoding: "utf8", env: {...process.env, GOTOOLCHAIN: "local"}}).trim();
-    const connectPlugin = execFileSync("go", ["tool", "-n", "protoc-gen-connect-go"], {cwd: contractRoot, encoding: "utf8", env: {...process.env, GOTOOLCHAIN: "local"}}).trim();
-    const esPlugin = path.join(contractRoot, "node_modules/.bin/protoc-gen-es");
+    const goPlugin = execFileSync("go", ["tool", "-n", "protoc-gen-go"], {cwd: repositoryRoot, encoding: "utf8", env: {...process.env, GOTOOLCHAIN: "local"}}).trim();
+    const connectPlugin = execFileSync("go", ["tool", "-n", "protoc-gen-connect-go"], {cwd: repositoryRoot, encoding: "utf8", env: {...process.env, GOTOOLCHAIN: "local"}}).trim();
+    const esPlugin = path.join(repositoryRoot, "node_modules/.bin/protoc-gen-es");
     fs.mkdirSync(path.join(stagingRoot, "go"));
     fs.mkdirSync(path.join(stagingRoot, "ts"));
     execFileSync("buf", ["lint", "api/proto"], {cwd: repositoryRoot, stdio: "inherit"});

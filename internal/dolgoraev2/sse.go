@@ -112,8 +112,10 @@ func (s *EventStream) Next() (SSEEvent, error) {
 		}
 		switch field {
 		case "id":
-			eventID = val
-			hasFields = true
+			if !strings.ContainsRune(val, '\x00') {
+				eventID = val
+				hasFields = true
+			}
 		case "event":
 			eventName = val
 			hasFields = true

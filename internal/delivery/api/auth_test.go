@@ -85,8 +85,8 @@ func newAuthFixture(t *testing.T, configured bool) *authFixture {
 	}
 	identity := info.Sys().(*syscall.Stat_t)
 	fileEntry := workspace.Attachment{SubjectID: "owner", ID: "entry", CanonicalRoot: fileRoot, ProviderID: "provider-workspace", FileDevice: fmt.Sprint(identity.Dev), FileInode: fmt.Sprint(identity.Ino)}
-	reads := engine.New(store.Engine(), nil, nil, nil)
-	reads.Hub.Publish("owner", "session", "summary")
+	reads := engine.New(store.V2Meta(), nil, nil, "")
+	reads.Hub.Publish("session", "summary", 1)
 	routes, err := NewAuthenticatedRoutes(boundary, FeatureHandlers{
 		Reads:       &ReadHandler{Core: core, Engine: reads, Principal: foreign},
 		Workspace:   &WorkspaceHandler{Core: core, Workspaces: workspace.NewService(nil, store.Presentation(), nil, nil), Metadata: workspace.NewMetadata(store.Presentation()), Principal: foreign},

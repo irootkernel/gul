@@ -2,220 +2,83 @@ package engine
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
-	session "github.com/rootkernel/gul/internal/controller/model"
-	"github.com/rootkernel/gul/internal/provider"
-	"github.com/rootkernel/gul/internal/provider/observation"
-	"github.com/rootkernel/gul/internal/push"
+	"github.com/google/uuid"
+	"github.com/rootkernel/gul/internal/dolgoraev2"
+	"github.com/rootkernel/gul/internal/workspace"
 )
 
-type actor struct {
-	binding        session.Binding
-	wake           chan struct{}
-	mu             sync.Mutex
-	cards          []provider.Card
-	historyWake    chan provider.Bound
-	cancel         context.CancelFunc
-	stopped        chan struct{}
-	remaining      int
-	aggregateAt    time.Time
-	observedAt     time.Time
-	aggregate      provider.AggregateState
-	activitySource string
-}
-type focus struct {
-	subject string
-	ids     map[string]bool
-	expires time.Time
+type watcherEntry struct {
+	cancel context.CancelFunc
+	gen    uint64
 }
 
-var errIdle = errors.New("session no longer needs a stream")
-var errNotReady = errors.New("read provider unavailable")
-
+// Engine is Gul's thin Dolgorae v2 session orchestrator and live SSE bridge.
 type Engine struct {
-	Repo               Repository
-	Provider           provider.Reader
-	Authority          Authority
-	Ready              func(context.Context) error
-	Hub                *Hub
-	V2Port             provider.PublicV2Port
-	V2Store            V2WriteStore
-	Provisioning       ProvisioningSelector
-	ProvisioningFile   string
-	Workspaces         WorkspaceRevalidator
-	Controllers        V2ControllerStore
-	mu                 sync.Mutex
-	portsMu            sync.RWMutex
-	attemptMu          sync.Mutex
-	attemptLocks       map[string]*sync.Mutex
-	actors             map[string]*actor
-	paused             map[string]bool
-	focus              map[string]focus
-	cancel             context.CancelFunc
-	ctx                context.Context
-	wg                 sync.WaitGroup
-	streams            chan struct{}
-	candidates         map[string]candidate
-	leases             map[string]*watchLease
-	desired            map[string]bool
-	pendingSince       map[string]time.Time
-	originals          originalCache
-	interactionMu      sync.Mutex
-	interactionAnswers map[string]retainedInteractionAnswer
-	Now                func() time.Time
+	Client        *dolgoraev2.Client
+	Meta          MetaStore
+	Ready         func(context.Context) error
+	AttachmentDir string
+	Hub           *Hub
 
-	onPushSignal          func()
-	conversationRetention time.Duration
+	mu           sync.Mutex
+	ctx          context.Context
+	cancel       context.CancelFunc
+	wg           sync.WaitGroup
+	watchers     map[string]watcherEntry
+	nextWatchGen uint64
+	submitting   map[string]bool
+	onPushSignal func()
+	pushRecorder func(ctx context.Context, sessionID, eventID, kind string) error
+}
+
+func New(meta MetaStore, client *dolgoraev2.Client, ready func(context.Context) error, attachmentDir string) *Engine {
+	return &Engine{
+		Client:        client,
+		Meta:          meta,
+		Ready:         ready,
+		AttachmentDir: attachmentDir,
+		Hub:           NewHub(),
+		watchers:      make(map[string]watcherEntry),
+		submitting:    make(map[string]bool),
+	}
 }
 
 func (e *Engine) SetOnPushSignal(fn func()) {
-	e.portsMu.Lock()
+	e.mu.Lock()
 	e.onPushSignal = fn
-	e.portsMu.Unlock()
+	e.mu.Unlock()
 }
 
-func (e *Engine) notifyPush() {
-	e.portsMu.RLock()
+func (e *Engine) SetPushRecorder(fn func(ctx context.Context, sessionID, eventID, kind string) error) {
+	e.mu.Lock()
+	e.pushRecorder = fn
+	e.mu.Unlock()
+}
+
+func (e *Engine) recordAndNotifyPush(ctx context.Context, sessionID, eventID, kind string) {
+	e.mu.Lock()
+	rec := e.pushRecorder
 	fn := e.onPushSignal
-	e.portsMu.RUnlock()
+	e.mu.Unlock()
+	if rec != nil {
+		_ = rec(ctx, sessionID, eventID, kind)
+	}
 	if fn != nil {
 		fn()
 	}
-}
-
-// Attach publishes qualified ports without replacing the already mounted read
-// engine or any browser stream. Existing actors retry from durable cursors.
-func (e *Engine) Attach(p provider.Reader, a Authority) {
-	e.portsMu.Lock()
-	e.Provider = p
-	e.Authority = a
-	e.portsMu.Unlock()
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	for _, actor := range e.actors {
-		select {
-		case actor.wake <- struct{}{}:
-		default:
-		}
-	}
-}
-
-func (e *Engine) AttachV2(port provider.PublicV2Port, store V2WriteStore, ws WorkspaceRevalidator, ctrl V2ControllerStore, prov ProvisioningSelector, provFile string) {
-	e.portsMu.Lock()
-	e.V2Port = port
-	e.V2Store = store
-	e.Workspaces = ws
-	e.Controllers = ctrl
-	if prov != nil {
-		e.Provisioning = prov
-	}
-	if provFile != "" {
-		e.ProvisioningFile = provFile
-	}
-	e.portsMu.Unlock()
-}
-func (e *Engine) ports() (provider.Reader, Authority) {
-	e.portsMu.RLock()
-	defer e.portsMu.RUnlock()
-	return e.Provider, e.Authority
-}
-
-// Wake schedules observation after a retained v1 mutation without retrying it.
-func (e *Engine) Wake(subject, id string) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	if a := e.actors[key(subject, id)]; a != nil {
-		select {
-		case a.wake <- struct{}{}:
-		default:
-		}
-	}
-}
-
-func New(repo Repository, p provider.Reader, a Authority, ready func(context.Context) error) *Engine {
-	return &Engine{Repo: repo, Provider: p, Authority: a, Ready: ready, Hub: NewHub(), actors: map[string]*actor{}, focus: map[string]focus{}, streams: make(chan struct{}, 6), candidates: map[string]candidate{}, leases: map[string]*watchLease{}, desired: map[string]bool{}, conversationRetention: 30 * 24 * time.Hour}
-}
-
-// SetConversationRetention configures this engine before its first Start.
-func (e *Engine) SetConversationRetention(retention time.Duration) error {
-	if retention <= 0 {
-		return ErrInvalid
-	}
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	if e.ctx != nil {
-		return ErrConflict
-	}
-	e.conversationRetention = retention
-	return nil
-}
-
-// PruneConversation applies the same configured policy used by maintenance.
-// The repository owns the closed-content cutoff; no replay or draft is removed.
-func (e *Engine) PruneConversation(ctx context.Context, now time.Time) error {
-	e.mu.Lock()
-	retention := e.conversationRetention
-	e.mu.Unlock()
-	if retention <= 0 {
-		return ErrInvalid
-	}
-	return e.Repo.Prune(ctx, now, retention)
-}
-
-const idleDraftRetention = 30 * 24 * time.Hour
-
-type maintenanceRepository interface {
-	PruneMaintenance(context.Context, time.Time, time.Duration) ([]string, error)
-}
-
-// PruneMaintenance expires idle editable drafts untouched for 30 days and
-// purges expired legacy replay rows without disturbing active attempts.
-func (e *Engine) PruneMaintenance(ctx context.Context, now time.Time) error {
-	repo, ok := e.Repo.(maintenanceRepository)
-	if !ok {
-		return nil
-	}
-	tombstoned, err := repo.PruneMaintenance(ctx, now, idleDraftRetention)
-	if err != nil {
-		return err
-	}
-	e.portsMu.RLock()
-	store := e.V2Store
-	e.portsMu.RUnlock()
-	store.RemoveAttachments(tombstoned)
-	return nil
-}
-
-func key(subject, id string) string { return subject + "\x00" + id }
-
-// RecoverV2Material reclaims only files excluded by the durable ownership map.
-// The production host also calls it before attaching v2 to its running read engine.
-func (e *Engine) RecoverV2Material(ctx context.Context) error {
-	repo, ok := e.Repo.(interface {
-		ListTombstonedAttachments(context.Context) ([]string, error)
-		ListRetainedV2WriteRelpaths(context.Context) (map[string]bool, error)
-	})
-	e.portsMu.RLock()
-	store := e.V2Store
-	e.portsMu.RUnlock()
-	if !ok || store.Root == "" {
-		return nil
-	}
-	tomb, err := repo.ListTombstonedAttachments(ctx)
-	if err != nil {
-		return err
-	}
-	retained, err := repo.ListRetainedV2WriteRelpaths(ctx)
-	if err != nil {
-		return err
-	}
-	store.RemoveAttachments(tomb)
-	store.SweepOrphans(retained)
-	return nil
 }
 
 func (e *Engine) Start(ctx context.Context) error {
@@ -223,723 +86,1116 @@ func (e *Engine) Start(ctx context.Context) error {
 		return err
 	}
 	e.mu.Lock()
-	defer e.mu.Unlock()
 	if e.cancel != nil {
+		e.mu.Unlock()
 		return nil
-	}
-	if recovery, ok := e.Repo.(interface{ RecoverV2Releases(context.Context) error }); ok {
-		if err := recovery.RecoverV2Releases(ctx); err != nil {
-			return err
-		}
-	}
-	bindings, err := e.Repo.Bindings(ctx)
-	if err != nil {
-		return err
-	}
-	if err := e.RecoverV2Material(ctx); err != nil {
-		return err
 	}
 	e.ctx, e.cancel = context.WithCancel(context.Background())
-	for _, b := range bindings {
-		e.add(b)
-	}
-	e.wg.Add(1)
-	go e.maintain(e.ctx)
+	e.mu.Unlock()
 	return nil
 }
-func (e *Engine) add(b session.Binding) {
-	k := key(b.SubjectID, b.ID)
-	if e.actors[k] != nil || e.paused[k] {
-		return
-	}
-	ctx, cancel := context.WithCancel(e.ctx)
-	a := &actor{binding: b, wake: make(chan struct{}, 1), historyWake: make(chan provider.Bound, 1), cancel: cancel, stopped: make(chan struct{}), remaining: 2}
-	e.actors[k] = a
-	e.wg.Add(1)
-	go func() { defer e.wg.Done(); defer a.finished(); e.run(ctx, a) }()
-	e.wg.Add(1)
-	go func() { defer e.wg.Done(); defer a.finished(); e.historyLoop(ctx, a) }()
-}
-func (e *Engine) maintain(ctx context.Context) {
-	defer e.wg.Done()
-	ticker := time.NewTicker(time.Second)
-	defer ticker.Stop()
-	nextPrune := e.now()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-		}
-		// Binding discovery performs no provider calls and never gates existing actors.
-		bindings, err := e.Repo.Bindings(ctx)
-		if err == nil {
-			e.mu.Lock()
-			for _, b := range bindings {
-				e.add(b)
-			}
-			e.mu.Unlock()
-		}
-		e.mu.Lock()
-		now := e.now()
-		e.rebalance(now)
-		e.mu.Unlock()
-		if now.After(nextPrune) {
-			_ = e.PruneConversation(ctx, now.UTC())
-			_ = e.PruneMaintenance(ctx, now.UTC())
-			nextPrune = now.Add(time.Hour)
-		}
-	}
-}
+
 func (e *Engine) Stop(ctx context.Context) error {
-	defer e.ClearInteractionMemory()
 	e.mu.Lock()
 	cancel := e.cancel
-	e.mu.Unlock()
-	if cancel == nil {
-		return nil
+	e.cancel = nil
+	e.ctx = nil
+	for sid, wc := range e.watchers {
+		wc.cancel()
+		delete(e.watchers, sid)
 	}
-	cancel()
+	e.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
 	done := make(chan struct{})
-	go func() { e.wg.Wait(); close(done) }()
+	go func() {
+		e.wg.Wait()
+		close(done)
+	}()
 	select {
+	case <-done:
+		return nil
 	case <-ctx.Done():
 		return ctx.Err()
-	case <-done:
 	}
-	e.mu.Lock()
-	e.cancel = nil
-	e.actors = map[string]*actor{}
-	e.paused = map[string]bool{}
-	e.focus = map[string]focus{}
-	e.candidates = map[string]candidate{}
-	e.leases = map[string]*watchLease{}
-	e.desired = map[string]bool{}
-	e.pendingSince = nil
-	e.originals.clear()
-	e.mu.Unlock()
-	return nil
-}
-func (e *Engine) Focus(ctx context.Context, subject, owner string, ids []string, visible bool) error {
-	if owner == "" || len(owner) > 256 || len(ids) > 32 {
-		return ErrInvalid
-	}
-	selected := map[string]bool{}
-	for _, id := range ids {
-		if _, err := e.Repo.Binding(ctx, subject, id); err != nil {
-			return ErrNotFound
-		}
-		selected[id] = true
-	}
-	e.mu.Lock()
-
-	now := e.now()
-	for k, f := range e.focus {
-		if now.After(f.expires) {
-			delete(e.focus, k)
-		}
-	}
-	if !visible {
-		delete(e.focus, key(subject, owner))
-	} else {
-		if len(e.focus) >= 256 {
-			if _, ok := e.focus[key(subject, owner)]; !ok {
-				e.mu.Unlock()
-				return ErrInvalid
-			}
-		}
-		e.focus[key(subject, owner)] = focus{subject: subject, ids: selected, expires: now.Add(time.Minute)}
-	}
-	for id := range selected {
-		if a := e.actors[key(subject, id)]; a != nil && e.leases[key(subject, id)] == nil {
-			select {
-			case a.wake <- struct{}{}:
-			default:
-			}
-		}
-	}
-	wait := e.rebalance(now)
-	e.mu.Unlock()
-	for _, done := range wait {
-		select {
-		case <-done:
-		case <-ctx.Done():
-			return ctx.Err()
-		}
-	}
-	return nil
-}
-func (e *Engine) viewed(subject, id string) bool {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	return e.viewedLocked(subject, id, e.now())
 }
 
-func (e *Engine) List(ctx context.Context, subject string) ([]Summary, error) {
-	rows, err := e.Repo.List(ctx, subject)
-	for i := range rows {
-		rows[i].Freshness = e.freshness(subject, rows[i].ID, rows[i])
-	}
-	return rows, err
-}
-func (e *Engine) Get(ctx context.Context, subject, id string) (Summary, error) {
-	s, err := e.Repo.Get(ctx, subject, id)
-	if err != nil {
-		return s, err
-	}
-	changed, err := e.Repo.MarkRead(ctx, subject, id)
-	if err != nil {
-		return s, err
-	}
-	s.Unread = false
-	s.Freshness = e.freshness(subject, id, s)
-	if changed {
-		e.Hub.Publish(subject, id, "summary")
-	}
-	e.mu.Lock()
-	a := e.actors[key(subject, id)]
-	e.mu.Unlock()
-	if a != nil {
-		a.mu.Lock()
-		s.Snapshot.Cards = append([]provider.Card(nil), a.cards...)
-		a.mu.Unlock()
-	}
-	return s, nil
+func (e *Engine) Viewed(subject, sessionID string) bool {
+	return e != nil && e.Hub != nil && e.Hub.Viewed(subject, sessionID)
 }
 
-type conversationQueryRepository interface {
-	ConversationQuery(context.Context, string, string, ConversationQuery) (Page, error)
-}
-
-func (e *Engine) Conversation(ctx context.Context, subject, id, before, after string, limit int) (Page, error) {
-	return e.ConversationQuery(ctx, subject, id, ConversationQuery{Before: before, After: after, Limit: limit})
-}
-
-func (e *Engine) ConversationQuery(ctx context.Context, subject, id string, q ConversationQuery) (Page, error) {
-	var page Page
-	var err error
-	if qr, ok := e.Repo.(conversationQueryRepository); ok {
-		page, err = qr.ConversationQuery(ctx, subject, id, q)
-	} else {
-		if q.Around != "" || q.Kind != "" {
-			return Page{}, ErrInvalid
-		}
-		page, err = e.Repo.Conversation(ctx, subject, id, q.Before, q.After, q.Limit)
-	}
-	if err != nil {
-		return page, err
-	}
-	s, err := e.Repo.Get(ctx, subject, id)
-	if err != nil || !s.Snapshot.Closed {
-		return page, err
-	}
-	if s.HistoryStatus != "ready" {
-		refreshed, err := e.closedConversation(ctx, subject, id, q)
-		// The local page is already bound to the authenticated session. Retain
-		// it when a checked provider timeline temporarily cannot be refreshed.
-		var failure *provider.ReadFailure
-		if len(page.Items) > 0 && ctx.Err() == nil && errors.As(err, &failure) &&
-			(failure.Stage == provider.ReadReadiness || failure.Stage == provider.ReadRun || failure.Stage == provider.ReadTimeline) {
-			switch failure.Disposition().Code {
-			case "TRANSPORT_UNAVAILABLE", "DEADLINE_EXCEEDED":
-				page.RetainedWhileUnavailable = true
-				return page, nil
-			}
-		}
-		return refreshed, err
-	}
-	if len(page.Items) > 0 {
-		return page, nil
-	}
-	// An empty older/filtered page is not a cache miss when retained content exists.
-	if q.Before != "" || q.After != "" || q.Around != "" || q.Kind != "" {
-		newest, err := e.Repo.Conversation(ctx, subject, id, "", "", 1)
-		if err != nil || len(newest.Items) > 0 {
-			return page, err
-		}
-	}
-	return e.closedConversation(ctx, subject, id, q)
-}
-
-func (e *Engine) resync(ctx context.Context, a *actor, activities []provider.Activity, cursor string) (Summary, provider.Bound, error) {
-	return e.resyncScope(ctx, a, activities, cursor, observation.AllAggregates|observation.Session|observation.Profile)
-}
-func (e *Engine) resyncScope(ctx context.Context, a *actor, activities []provider.Activity, cursor string, mask observation.Refresh, signals ...push.Signal) (Summary, provider.Bound, error) {
-	parent := ctx
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	defer func() {
-		if parent.Err() == nil {
-			a.mu.Lock()
-			a.observedAt = e.now()
-			a.mu.Unlock()
-		}
-	}()
-	old, err := e.Repo.Get(ctx, a.binding.SubjectID, a.binding.ID)
-	if err != nil {
-		return old, provider.Bound{}, err
-	}
-	if old.Snapshot.Closed {
-		return old, provider.Bound{}, nil
-	}
-	if e.Ready != nil {
-		if err = e.Ready(ctx); err != nil {
-			return old, provider.Bound{}, errors.Join(errNotReady, err)
-		}
-	}
-	p, authority := e.ports()
-	if p == nil || authority == nil {
-		return old, provider.Bound{}, errNotReady
-	}
-	b, err := authority.Resolve(ctx, a.binding)
-	if err != nil {
-		return old, b, err
-	}
-	snapshot := old.Snapshot
-	if mask&(observation.Run|observation.Writer|observation.Profile) != 0 || snapshot.At.IsZero() {
-		snapshot, err = p.Snapshot(ctx, b)
-		if err != nil {
-			return old, b, err
-		}
-	}
-	a.mu.Lock()
-	cards := append([]provider.Card(nil), a.cards...)
-	aggregateDue := e.now().Sub(a.aggregateAt) >= 10*time.Second
-	aggregate := a.aggregate
-	a.mu.Unlock()
-	if mask&observation.Interaction != 0 {
-		cards, err = p.Cards(ctx, b)
-		if err != nil {
-			return old, b, err
-		}
-	}
-	if mask&observation.Session != 0 || aggregateDue {
-		var active bool
-		var pending uint32
-		var readErr error
-		if extended, ok := p.(interface {
-			AggregateState(context.Context, provider.Bound) (provider.AggregateState, error)
-		}); ok {
-			aggregate, readErr = extended.AggregateState(ctx, b)
-		} else {
-			active, pending, readErr = p.Aggregate(ctx, b)
-			aggregate = provider.AggregateState{Active: active, Pending: pending}
-		}
-		if readErr != nil {
-			return old, b, readErr
-		}
-		a.mu.Lock()
-		a.aggregateAt = e.now()
-		a.aggregate = aggregate
-		a.mu.Unlock()
-	}
-	snapshot.Active = snapshot.Active || aggregate.Active
-	snapshot.Pending = max(snapshot.Pending, aggregate.Pending)
-	snapshot.Attention = snapshot.Attention || aggregate.Attention
-	if snapshot.Closed {
-		if checked, ok := p.(interface {
-			ConfirmedClosure(context.Context, provider.Bound) (bool, error)
-		}); ok {
-			snapshot.Closed, err = checked.ConfirmedClosure(ctx, b)
-			if err != nil {
-				return old, b, err
-			}
-		}
-	}
-	if repo, ok := e.Repo.(operatorRepository); ok {
-		pending, readErr := repo.PendingCloses(ctx, a.binding.SubjectID, a.binding.ID)
-		if readErr != nil {
-			return old, b, readErr
-		}
-		if len(pending) > 0 {
-			adapter, ok := p.(*provider.V2Adapter)
-			if !ok {
-				// Composition may wrap the Reader to retain images/latest pages.
-				// Operator observations use the separately attached checked v2 port.
-				e.portsMu.RLock()
-				port := e.V2Port
-				e.portsMu.RUnlock()
-				if port != nil {
-					adapter, _ = provider.NewV2(port, nil)
-					ok = true
-				}
-			}
-			if ok {
-				for _, attempt := range pending {
-					if _, err := e.observeClose(ctx, repo, adapter, b, attempt); err != nil {
-						return old, b, err
-					}
-				}
-			}
-		}
-	}
-	snapshot.Closing = aggregate.Closing && !snapshot.Closed
-	snapshot.CloseProgressSignature = aggregate.ProgressSignature
-	snapshot.Cards = cards
-	snapshot.At = e.now().UTC()
-	// Only a freshly checked pending list qualifies approvals. Event metadata
-	// alone cannot manufacture a current card; polling uses the same source ID.
-	qualified := make([]push.Signal, 0, len(signals)+len(cards))
-	for _, signal := range signals {
-		if signal.Source == "turn" {
-			qualified = append(qualified, signal)
-		}
-	}
-	if mask&observation.Interaction != 0 {
-		for _, card := range cards {
-			if provider.PushInteractionKind(card.Kind) {
-				qualified = append(qualified, push.Signal{Source: "interaction", ID: card.ID, Kind: "approval"})
-			}
-		}
-	}
-	batch := Batch{BindingID: a.binding.ControllerBindingID, Snapshot: snapshot, Health: "READY", TimelineCursor: old.TimelineCursor, EventCursor: old.EventCursor, Activities: activities, PushSignals: qualified}
-	if mask&observation.Timeline != 0 || snapshot.Closed && !old.Snapshot.Closed {
-		batch.HistoryStatus = "pending"
-	}
-	if batch.EventCursor == "" {
-		batch.EventCursor = "0"
-	}
-	if cursor != "" {
-		batch.EventCursor = cursor
-	}
-	if err = e.Repo.Commit(ctx, a.binding.SubjectID, a.binding.ID, batch); err != nil {
-		return old, b, err
-	}
-	if len(batch.PushSignals) > 0 {
-		e.notifyPush()
-	}
-	a.mu.Lock()
-	a.cards = cards
-	a.mu.Unlock()
-	e.Hub.Publish(a.binding.SubjectID, a.binding.ID, "state")
-	if len(activities) > 0 {
-		e.Hub.Publish(a.binding.SubjectID, a.binding.ID, "activity")
-	}
-	if mask&observation.Timeline != 0 {
-		e.scheduleHistory(a, b)
-	}
-	fresh, err := e.Repo.Get(ctx, a.binding.SubjectID, a.binding.ID)
-	if err == nil {
-		e.observeCandidate(a, fresh)
-	}
-	return fresh, b, err
-}
-func (e *Engine) failure(ctx context.Context, a *actor, cause error) {
-	ctx, cancel := context.WithTimeout(ctx, time.Second)
-	defer cancel()
-	s, err := e.Repo.Get(ctx, a.binding.SubjectID, a.binding.ID)
-	if err != nil || s.Snapshot.Closed {
+func (e *Engine) Focus(subject, streamID string, sessionIDs []string, visible bool) {
+	if e == nil || e.Hub == nil {
 		return
 	}
-	health := "UNAVAILABLE"
-	if errors.Is(cause, errNotReady) {
-		health = "OFFLINE"
-	}
-	if s.Snapshot.At.IsZero() {
-		s.Snapshot.At = e.now().UTC()
-	}
-	if err = e.Repo.Commit(ctx, a.binding.SubjectID, a.binding.ID, Batch{BindingID: a.binding.ControllerBindingID, Snapshot: s.Snapshot, Health: health, TimelineCursor: s.TimelineCursor, EventCursor: s.EventCursor}); err == nil {
-		e.Hub.Publish(a.binding.SubjectID, a.binding.ID, "health")
+	e.Hub.Focus(subject, streamID, sessionIDs, visible)
+	if visible && len(sessionIDs) <= 64 {
+		for _, sid := range sessionIDs {
+			if sid != "" && len(sid) <= 256 {
+				e.ensureWatcher(sid)
+			}
+		}
 	}
 }
-func (e *Engine) run(ctx context.Context, a *actor) {
+
+func (e *Engine) ensureWatcher(sessionID string) {
+	if e == nil || e.Client == nil || sessionID == "" || len(sessionID) > 256 {
+		return
+	}
+	e.mu.Lock()
+	if e.ctx == nil {
+		e.mu.Unlock()
+		return
+	}
+	if _, exists := e.watchers[sessionID]; exists {
+		e.mu.Unlock()
+		return
+	}
+	wctx, wcancel := context.WithCancel(e.ctx)
+	e.nextWatchGen++
+	gen := e.nextWatchGen
+	e.watchers[sessionID] = watcherEntry{cancel: wcancel, gen: gen}
+	e.wg.Add(1)
+	e.mu.Unlock()
+
+	go func() {
+		defer e.wg.Done()
+		defer func() {
+			e.mu.Lock()
+			if cur, ok := e.watchers[sessionID]; ok && cur.gen == gen {
+				delete(e.watchers, sessionID)
+			}
+			e.mu.Unlock()
+		}()
+		e.watchSessionLoop(wctx, sessionID)
+	}()
+}
+
+func (e *Engine) watchSessionLoop(ctx context.Context, sessionID string) {
+	afterCursor := ""
+	backoff := 250 * time.Millisecond
 	for {
 		if ctx.Err() != nil {
 			return
 		}
-		s, b, err := e.resync(ctx, a, nil, "")
+		stream, err := e.Client.StreamEvents(ctx, sessionID, afterCursor)
 		if err != nil {
-			e.failure(ctx, a, err)
-			e.wait(ctx, a, e.pollDelay(a))
-			continue
-		}
-		if s.Snapshot.Closed {
-			e.observeCandidate(a, s)
-			e.wait(ctx, a, 10*time.Minute)
-			continue
-		}
-		e.observeCandidate(a, s)
-		active := s.Snapshot.Attention || e.viewed(a.binding.SubjectID, a.binding.ID) || s.Snapshot.Active || s.Snapshot.Pending > 0 || s.ManualResolution
-		if active {
-			if leaseCtx, release, ok := e.acquire(ctx, a); ok {
-				// Consume allocation wakeups before opening the watch.
-				select {
-				case <-a.wake:
-				default:
+			var apiErr *dolgoraev2.APIError
+			if errors.As(err, &apiErr) {
+				if apiErr.IsNotFound() || apiErr.IsUnauthorized() || apiErr.IsForbidden() {
+					return
 				}
-				err = e.watch(leaseCtx, a, b, s)
-				release()
+				if apiErr.StatusCode == 410 {
+					afterCursor = ""
+					e.Hub.Publish(sessionID, "resync", 0)
+				}
 			}
-
-			if errors.Is(err, observation.ErrRefresh) {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(backoff):
+				if backoff < 3*time.Second {
+					backoff *= 2
+				}
 				continue
 			}
-			if errors.Is(err, errIdle) {
-				e.wait(ctx, a, e.pollDelay(a))
+		}
+		backoff = 250 * time.Millisecond
+		for {
+			ev, err := stream.Next()
+			if err != nil {
+				_ = stream.Close()
+				if ctx.Err() != nil || errors.Is(err, io.EOF) {
+					if snap, serr := e.Client.GetSession(ctx, sessionID); serr == nil && snap.Status == "closed" {
+						e.Hub.Publish(sessionID, "state", snap.Revision)
+						return
+					}
+				}
+				break
+			}
+			if ev.IsHeartbeat() {
+				e.Hub.Publish(sessionID, "heartbeat", 0)
 				continue
 			}
-			if err != nil && ctx.Err() == nil && !errors.Is(err, context.Canceled) {
-				e.failure(ctx, a, err)
+			if ev.IsRefreshRequired() {
+				var p struct {
+					HeadCursor string `json:"head_cursor"`
+				}
+				if len(ev.Data) > 0 && json.Unmarshal(ev.Data, &p) == nil && p.HeadCursor != "" {
+					afterCursor = p.HeadCursor
+				} else {
+					afterCursor = ""
+				}
+				e.Hub.Publish(sessionID, "resync", 0)
+				continue
 			}
-			e.wait(ctx, a, e.pollDelay(a))
-		} else {
-			e.wait(ctx, a, 10*time.Minute)
+			if ev.ID != "" {
+				afterCursor = ev.ID
+			}
+			switch ev.Event {
+			case "interaction_requested", "interaction_resolved":
+				e.Hub.Publish(sessionID, "interaction", 0)
+				e.Hub.Publish(sessionID, "state", 0)
+				if ev.Event == "interaction_requested" {
+					pushID := ev.ID
+					var p struct {
+						InteractionID string `json:"interaction_id"`
+					}
+					if len(ev.Data) > 0 && json.Unmarshal(ev.Data, &p) == nil && p.InteractionID != "" {
+						pushID = p.InteractionID
+					}
+					e.recordAndNotifyPush(ctx, sessionID, pushID, "interaction_requested")
+				}
+			case "assistant_message", "user_message", "timeline_item":
+				e.Hub.Publish(sessionID, "conversation", 0)
+				e.Hub.Publish(sessionID, "summary", 0)
+			case "turn_started", "turn_completed", "turn_cancelled", "session_closed", "session_resumed":
+				e.Hub.Publish(sessionID, "state", 0)
+				e.Hub.Publish(sessionID, "conversation", 0)
+				e.Hub.Publish(sessionID, "summary", 0)
+				if ev.Event == "turn_completed" {
+					e.recordAndNotifyPush(ctx, sessionID, ev.ID, "turn_completed")
+				}
+				if ev.Event == "session_closed" {
+					_ = stream.Close()
+					return
+				}
+			default:
+				e.Hub.Publish(sessionID, "activity", 0)
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(backoff):
 		}
 	}
 }
 
-// Reserve the complete five-second observation budget before the ten-second
-// completion deadline, including when an existing stream was just revoked.
-func (e *Engine) pollDelay(a *actor) time.Duration {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return a.observedAt.Add(5 * time.Second).Sub(e.now())
+func mapAPIError(err error) error {
+	if err == nil {
+		return nil
+	}
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	if errors.Is(err, dolgoraev2.ErrUnavailable) {
+		return ErrUnavailable
+	}
+	var apiErr *dolgoraev2.APIError
+	if errors.As(err, &apiErr) {
+		switch {
+		case apiErr.IsNotFound():
+			return ErrNotFound
+		case apiErr.IsConflict():
+			return ErrConflict
+		case apiErr.IsDriverMissing():
+			return ErrProviderBlocked
+		case apiErr.StatusCode == 400 || apiErr.Code == "BAD_REQUEST":
+			return ErrInvalid
+		case apiErr.IsUnauthorized() || apiErr.IsForbidden():
+			return ErrProviderBlocked
+		}
+	}
+	return ErrUnavailable
 }
-func (e *Engine) wait(ctx context.Context, a *actor, d time.Duration) {
-	timer := time.NewTimer(d)
-	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-	case <-a.wake:
-	case <-timer.C:
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
+func (e *Engine) authorizeSession(ctx context.Context, subject, sessionID string) (dolgoraev2.SessionSnapshot, workspace.Attachment, error) {
+	if e.Client == nil || e.Meta == nil {
+		return dolgoraev2.SessionSnapshot{}, workspace.Attachment{}, ErrUnavailable
+	}
+	if sessionID == "" || len(sessionID) > 256 {
+		return dolgoraev2.SessionSnapshot{}, workspace.Attachment{}, ErrInvalid
+	}
+	snap, err := e.Client.GetSession(ctx, sessionID)
+	if err != nil {
+		return dolgoraev2.SessionSnapshot{}, workspace.Attachment{}, mapAPIError(err)
+	}
+	ws, err := e.Meta.WorkspaceByPath(ctx, subject, snap.Workspace)
+	if err != nil {
+		return dolgoraev2.SessionSnapshot{}, workspace.Attachment{}, ErrNotFound
+	}
+	return snap, ws, nil
+}
+
+func (e *Engine) fetchAllTimeline(ctx context.Context, sessionID string, maxPages int) ([]dolgoraev2.TimelineItem, error) {
+	if maxPages <= 0 {
+		maxPages = 20
+	}
+	var all []dolgoraev2.TimelineItem
+	pageToken := ""
+	for pageNum := 0; pageNum < maxPages; pageNum++ {
+		page, err := e.Client.GetTimeline(ctx, sessionID, pageToken, 200)
+		if err != nil {
+			return nil, mapAPIError(err)
+		}
+		all = append(all, page.Items...)
+		if page.NextPageToken == nil || *page.NextPageToken == "" || len(page.Items) == 0 {
+			break
+		}
+		pageToken = *page.NextPageToken
+	}
+	return all, nil
+}
+
+func (e *Engine) removeAttachmentFiles(paths []string) {
+	if e.AttachmentDir == "" || len(paths) == 0 {
+		return
+	}
+	base := filepath.Clean(e.AttachmentDir)
+	for _, p := range paths {
+		if p == "" {
+			continue
+		}
+		clean := filepath.Clean(p)
+		rel, err := filepath.Rel(base, clean)
+		if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
+			continue
+		}
+		_ = os.Remove(clean)
 	}
 }
-func (e *Engine) watch(ctx context.Context, a *actor, b provider.Bound, current Summary) error {
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	p, _ := e.ports()
-	if p == nil {
-		return ErrInvalid
+
+func (e *Engine) buildSummary(snap dolgoraev2.SessionSnapshot, wsByPath map[string]workspace.Attachment, meta *DirectSessionMetadata) (Summary, bool) {
+	ws, ok := wsByPath[snap.Workspace]
+	if !ok {
+		return Summary{}, false
 	}
-	needed := func() bool {
-		if current.Snapshot.Closing && current.Snapshot.Attention {
-			return false
+	wsID := ws.ID
+
+	name := snap.Driver
+	if r := deref(snap.Role); r != "" {
+		name = r + " (" + snap.Driver + ")"
+	}
+	if meta != nil && meta.DisplayName != "" {
+		name = meta.DisplayName
+	}
+
+	health := "READY"
+	if snap.Status == "failed" {
+		health = "OFFLINE"
+	}
+
+	out := Summary{
+		ID:               snap.SessionID,
+		WorkspaceID:      wsID,
+		Name:             name,
+		Driver:           snap.Driver,
+		Role:             deref(snap.Role),
+		Model:            deref(snap.Model),
+		Effort:           deref(snap.Effort),
+		ParentSessionID:  deref(snap.ParentSessionID),
+		RootSessionID:    snap.RootSessionID,
+		Depth:            snap.Depth,
+		Access:           snap.Access,
+		ApprovalPolicy:   snap.ApprovalPolicy,
+		AllowDelegation:  snap.Policy.MaxDelegationDepth > 0 && snap.Depth == 0,
+		Status:           snap.Status,
+		Health:           health,
+		Revision:         snap.Revision,
+		SessionGen:       snap.SessionGeneration,
+		HeadCursor:       snap.HeadCursor,
+		ActiveTurnID:     deref(snap.ActiveTurnID),
+		PendingApprovals: snap.PendingInteractionCount,
+	}
+	if meta != nil {
+		out.Favorite = meta.Favorite
+		out.Archived = meta.Archived
+		out.Unread = meta.Unread
+		out.LastActivity = meta.UpdatedAt
+	}
+	if out.LastActivity.IsZero() {
+		out.LastActivity = time.Now().UTC()
+	}
+	return out, true
+}
+
+func (e *Engine) workspaceMap(ctx context.Context, subject string) (map[string]workspace.Attachment, []workspace.Attachment) {
+	if e.Meta == nil {
+		return map[string]workspace.Attachment{}, nil
+	}
+	list, err := e.Meta.ListWorkspaces(ctx, subject)
+	if err != nil {
+		return map[string]workspace.Attachment{}, nil
+	}
+	byPath := make(map[string]workspace.Attachment, len(list))
+	for _, ws := range list {
+		byPath[ws.CanonicalRoot] = ws
+	}
+	return byPath, list
+}
+
+func (e *Engine) List(ctx context.Context, subject string) ([]Summary, error) {
+	if e.Client == nil {
+		return nil, ErrUnavailable
+	}
+	sessions, err := e.Client.ListSessions(ctx, dolgoraev2.ListSessionsFilter{})
+	if err != nil {
+		return nil, mapAPIError(err)
+	}
+	wsByPath, _ := e.workspaceMap(ctx, subject)
+	metaMap := map[string]DirectSessionMetadata{}
+	if e.Meta != nil {
+		if metas, err := e.Meta.ListSessionMeta(ctx, subject); err == nil {
+			for _, m := range metas {
+				metaMap[m.SessionID] = m
+			}
 		}
-		return e.viewed(a.binding.SubjectID, a.binding.ID) || current.Snapshot.Active || current.Snapshot.Pending > 0 || current.ManualResolution
 	}
-	noStream := func() error {
-		if current.Snapshot.Attention && !current.Snapshot.Closing {
-			return observation.ErrRefresh // Keep settlement on bounded polling.
+	out := make([]Summary, 0, len(sessions))
+	for _, snap := range sessions {
+		var mp *DirectSessionMetadata
+		if m, ok := metaMap[snap.SessionID]; ok {
+			cp := m
+			mp = &cp
 		}
-		return errIdle
-	}
-	// Opening a stream shares the five seconds reserved before the next bounded
-	// observation: four seconds for setup and one for failure bookkeeping.
-	opening := time.AfterFunc(4*time.Second, cancel)
-	stream, err := p.Watch(ctx, b, current.EventCursor)
-	if !opening.Stop() {
-		cancel()
-		if stream != nil {
-			_ = stream.Close()
+		sum, ok := e.buildSummary(snap, wsByPath, mp)
+		if !ok {
+			continue
 		}
-		return context.DeadlineExceeded
+		out = append(out, sum)
+		if snap.Status == "active" {
+			e.ensureWatcher(snap.SessionID)
+		}
 	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].Favorite != out[j].Favorite {
+			return out[i].Favorite
+		}
+		if !out[i].LastActivity.Equal(out[j].LastActivity) {
+			return out[i].LastActivity.After(out[j].LastActivity)
+		}
+		return out[i].ID > out[j].ID
+	})
+	return out, nil
+}
+
+func (e *Engine) ListWorkspaces(ctx context.Context, subject string) ([]workspace.Attachment, error) {
+	if e.Meta == nil {
+		return nil, nil
+	}
+	return e.Meta.ListWorkspaces(ctx, subject)
+}
+
+func (e *Engine) LastUsedWorkspace(ctx context.Context, subject string) (string, error) {
+	if e.Meta == nil {
+		return "", nil
+	}
+	return e.Meta.LastUsedWorkspace(ctx, subject)
+}
+
+func (e *Engine) GetCreationOptions(ctx context.Context, subject, workspaceID string) (CreationOptions, error) {
+	if e.Client == nil {
+		return CreationOptions{}, ErrUnavailable
+	}
+	caps, err := e.Client.Capabilities(ctx)
+	if err != nil {
+		return CreationOptions{}, mapAPIError(err)
+	}
+	wsPath := ""
+	if workspaceID != "" && e.Meta != nil {
+		if ws, err := e.Meta.WorkspaceByID(ctx, subject, workspaceID); err == nil {
+			wsPath = ws.CanonicalRoot
+		}
+	}
+	roles, err := e.Client.ListRoles(ctx, wsPath)
+	if err != nil {
+		// Non-fatal: still return drivers if workspace roles fail.
+		roles = nil
+	}
+	return CreationOptions{Drivers: caps.Drivers, Roles: roles}, nil
+}
+
+func (e *Engine) CreateSession(ctx context.Context, subject string, params CreateParams) (CreateResult, error) {
+	if e.Client == nil || e.Meta == nil {
+		return CreateResult{}, ErrUnavailable
+	}
+	ws, err := e.Meta.WorkspaceByID(ctx, subject, params.WorkspaceID)
+	if err != nil {
+		return CreateResult{}, ErrNotFound
+	}
+	access := params.Access
+	if access != "workspace_write" && access != "read_only" {
+		return CreateResult{}, ErrInvalid
+	}
+	approvalPolicy := params.ApprovalPolicy
+	if approvalPolicy == "" {
+		approvalPolicy = "interactive"
+	}
+	if approvalPolicy != "interactive" && approvalPolicy != "auto_deny" && approvalPolicy != "auto_approve_scoped" {
+		return CreateResult{}, ErrInvalid
+	}
+	if params.MaxDelegationDepth > 8 {
+		return CreateResult{}, ErrInvalid
+	}
+	req := dolgoraev2.CreateSessionRequest{
+		Workspace:       ws.CanonicalRoot,
+		Driver:          params.Driver,
+		Role:            params.Role,
+		Model:           params.Model,
+		Effort:          params.Effort,
+		Access:          access,
+		ApprovalPolicy:  approvalPolicy,
+		AllowDelegation: params.AllowDelegation,
+	}
+	if params.AllowDelegation {
+		depth := params.MaxDelegationDepth
+		if depth == 0 {
+			depth = 3
+		}
+		req.Policy = &dolgoraev2.SessionPolicy{
+			MaxDelegationDepth:      depth,
+			AllowActorCollaboration: true,
+		}
+	}
+	snap, err := e.Client.CreateSession(ctx, req)
+	if err != nil {
+		return CreateResult{}, mapAPIError(err)
+	}
+	displayName := strings.TrimSpace(params.Name)
+	if displayName == "" {
+		displayName = snap.Driver
+		if r := deref(snap.Role); r != "" {
+			displayName = r + " (" + snap.Driver + ")"
+		}
+	}
+	meta := DirectSessionMetadata{
+		SubjectID:   subject,
+		SessionID:   snap.SessionID,
+		WorkspaceID: ws.ID,
+		DisplayName: displayName,
+		UpdatedAt:   time.Now().UTC(),
+	}
+	_ = e.Meta.UpsertSessionMeta(ctx, meta)
+	_ = e.Meta.TouchWorkspaceUsage(ctx, subject, ws.ID)
+
+	initialTurnID := ""
+	if prompt := strings.TrimSpace(params.InitialPrompt); prompt != "" {
+		accepted, err := e.Client.SubmitTurn(ctx, snap.SessionID, dolgoraev2.SubmitTurnRequest{
+			Text:   prompt,
+			Effort: params.Effort,
+		})
+		if err == nil {
+			initialTurnID = accepted.TurnID
+			if fresh, ferr := e.Client.GetSession(ctx, snap.SessionID); ferr == nil {
+				snap = fresh
+			}
+		}
+	}
+
+	e.ensureWatcher(snap.SessionID)
+	e.Hub.Publish(snap.SessionID, "summary", snap.Revision)
+	e.Hub.Publish(snap.SessionID, "state", snap.Revision)
+
+	wsByPath := map[string]workspace.Attachment{ws.CanonicalRoot: ws}
+	draft, _ := e.Meta.GetDraft(ctx, subject, snap.SessionID)
+	sum, _ := e.buildSummary(snap, wsByPath, &meta)
+	return CreateResult{
+		Summary:       sum,
+		Draft:         draft,
+		InitialTurnID: initialTurnID,
+	}, nil
+}
+
+func (e *Engine) Get(ctx context.Context, subject, sessionID string) (SessionDetail, error) {
+	snap, ws, err := e.authorizeSession(ctx, subject, sessionID)
+	if err != nil {
+		return SessionDetail{}, err
+	}
+	if snap.Status == "active" {
+		e.ensureWatcher(sessionID)
+	}
+	wsByPath, _ := e.workspaceMap(ctx, subject)
+	wsByPath[ws.CanonicalRoot] = ws
+	var metaPtr *DirectSessionMetadata
+	if e.Meta != nil {
+		if m, merr := e.Meta.GetSessionMeta(ctx, subject, sessionID); merr == nil {
+			metaPtr = &m
+		}
+	}
+	sum, _ := e.buildSummary(snap, wsByPath, metaPtr)
+
+	interactions, intErr := e.Client.ListInteractions(ctx, sessionID, true)
+	tlItems, _ := e.fetchAllTimeline(ctx, sessionID, 10)
+	activities := extractActivities(tlItems)
+
+	// Specialist tree: direct children of this session inside attached workspaces.
+	var children []Summary
+	if tree, terr := e.Client.ListSessions(ctx, dolgoraev2.ListSessionsFilter{ParentSessionID: snap.SessionID}); terr == nil {
+		for _, node := range tree {
+			if node.SessionID == snap.SessionID {
+				continue
+			}
+			if deref(node.ParentSessionID) != snap.SessionID {
+				continue
+			}
+			if chSum, ok := e.buildSummary(node, wsByPath, nil); ok {
+				children = append(children, chSum)
+			}
+		}
+	}
+
+	var mailbox []MailboxEntry
+	if mbox, merr := e.Client.ListMailbox(ctx, sessionID, "", 50); merr == nil {
+		for _, msg := range mbox.Messages {
+			mailbox = append(mailbox, MailboxEntry{
+				MessageID:     msg.MessageID,
+				Cursor:        msg.Cursor,
+				FromSessionID: deref(msg.FromSessionID),
+				Subject:       deref(msg.Subject),
+				Body:          deref(msg.InlineBody),
+				CreatedAt:     msg.CreatedAt,
+			})
+		}
+	}
+
+	sendEligible := intErr == nil && snap.Status == "active" && deref(snap.ActiveTurnID) == "" && len(interactions.Interactions) == 0
+	return SessionDetail{
+		Summary:        sum,
+		SendEligible:   sendEligible,
+		Cards:          interactions.Interactions,
+		Activities:     activities,
+		Children:       children,
+		Mailbox:        mailbox,
+		ActivitySource: "operational",
+	}, nil
+}
+
+func (e *Engine) UpdateSession(ctx context.Context, subject, sessionID string, name *string, favorite, archived *bool) (Summary, error) {
+	snap, ws, err := e.authorizeSession(ctx, subject, sessionID)
+	if err != nil {
+		return Summary{}, err
+	}
+	wsByPath := map[string]workspace.Attachment{ws.CanonicalRoot: ws}
+	if _, err := e.Meta.GetSessionMeta(ctx, subject, sessionID); err != nil {
+		_ = e.Meta.UpsertSessionMeta(ctx, DirectSessionMetadata{
+			SubjectID:   subject,
+			SessionID:   sessionID,
+			WorkspaceID: ws.ID,
+			DisplayName: snap.Driver,
+			UpdatedAt:   time.Now().UTC(),
+		})
+	}
+	meta, err := e.Meta.UpdateSessionFlags(ctx, subject, sessionID, name, favorite, archived)
+	if err != nil {
+		return Summary{}, err
+	}
+	e.Hub.Publish(sessionID, "summary", snap.Revision)
+	sum, _ := e.buildSummary(snap, wsByPath, &meta)
+	return sum, nil
+}
+
+func (e *Engine) GetDraft(ctx context.Context, subject, sessionID string) (Draft, error) {
+	if e.Meta == nil {
+		return Draft{}, ErrUnavailable
+	}
+	if e.Client != nil {
+		if _, _, err := e.authorizeSession(ctx, subject, sessionID); err != nil {
+			return Draft{}, err
+		}
+	}
+	return e.Meta.GetDraft(ctx, subject, sessionID)
+}
+
+func (e *Engine) SaveDraft(ctx context.Context, subject, sessionID string, expectedRev uint64, content string, attachmentIDs []string, replaceAttachments bool) (Draft, bool, error) {
+	if e.Meta == nil {
+		return Draft{}, false, ErrUnavailable
+	}
+	if e.Client != nil {
+		if _, _, err := e.authorizeSession(ctx, subject, sessionID); err != nil {
+			return Draft{}, false, err
+		}
+	}
+	draft, conflict, removed, err := e.Meta.SaveDraft(ctx, subject, sessionID, expectedRev, content, attachmentIDs, replaceAttachments)
+	if err == nil && !conflict {
+		e.removeAttachmentFiles(removed)
+	}
+	return draft, conflict, err
+}
+
+func (e *Engine) StageAttachment(ctx context.Context, subject, sessionID string, expectedRev uint64, jpeg []byte, detail string) (Draft, error) {
+	if e.Meta == nil {
+		return Draft{}, ErrUnavailable
+	}
+	if e.Client != nil {
+		if _, _, err := e.authorizeSession(ctx, subject, sessionID); err != nil {
+			return Draft{}, err
+		}
+	}
+	if len(jpeg) < 3 || len(jpeg) > 5<<20 || jpeg[0] != 0xFF || jpeg[1] != 0xD8 || jpeg[2] != 0xFF || len(detail) > 64 {
+		return Draft{}, ErrInvalid
+	}
+	sum := sha256.Sum256(jpeg)
+	digest := hex.EncodeToString(sum[:])
+	attID := uuid.NewString()
+	localPath := ""
+	if e.AttachmentDir != "" {
+		if err := os.MkdirAll(e.AttachmentDir, 0700); err != nil {
+			return Draft{}, err
+		}
+		localPath = filepath.Join(e.AttachmentDir, attID+".jpg")
+		if err := os.WriteFile(localPath, jpeg, 0600); err != nil {
+			return Draft{}, err
+		}
+	}
+	draft, err := e.Meta.StageAttachment(ctx, subject, sessionID, expectedRev, Attachment{
+		ID:         attID,
+		MediaType:  "image/jpeg",
+		ByteLength: uint64(len(jpeg)),
+		SHA256:     digest,
+		Detail:     detail,
+		LocalPath:  localPath,
+	})
+	if err != nil {
+		if localPath != "" {
+			e.removeAttachmentFiles([]string{localPath})
+		}
+		return Draft{}, err
+	}
+	return draft, nil
+}
+
+func (e *Engine) DiscardAttachment(ctx context.Context, subject, sessionID string, expectedRev uint64, attachmentID string) (Draft, error) {
+	if e.Meta == nil {
+		return Draft{}, ErrUnavailable
+	}
+	if e.Client != nil {
+		if _, _, err := e.authorizeSession(ctx, subject, sessionID); err != nil {
+			return Draft{}, err
+		}
+	}
+	draft, removed, err := e.Meta.DiscardAttachment(ctx, subject, sessionID, expectedRev, attachmentID)
+	if err == nil {
+		e.removeAttachmentFiles(removed)
+	}
+	return draft, err
+}
+
+func (e *Engine) Submit(ctx context.Context, subject, sessionID string, consumedDraftRev uint64, effort string) (SubmitResult, error) {
+	_, ws, err := e.authorizeSession(ctx, subject, sessionID)
+	if err != nil {
+		return SubmitResult{}, err
+	}
+	lockKey := subject + "\x00" + sessionID
+	e.mu.Lock()
+	if e.submitting[lockKey] {
+		e.mu.Unlock()
+		return SubmitResult{}, ErrConflict
+	}
+	e.submitting[lockKey] = true
+	e.mu.Unlock()
+	defer func() {
+		e.mu.Lock()
+		delete(e.submitting, lockKey)
+		e.mu.Unlock()
+	}()
+
+	draft, err := e.Meta.GetDraft(ctx, subject, sessionID)
+	if err != nil {
+		return SubmitResult{}, err
+	}
+	if draft.Revision != consumedDraftRev {
+		return SubmitResult{}, ErrConflict
+	}
+	text := strings.TrimSpace(draft.Content)
+	if text == "" && len(draft.Attachments) == 0 {
+		return SubmitResult{}, ErrInvalid
+	}
+	atts := make([]dolgoraev2.AttachmentRef, 0, len(draft.Attachments))
+	for _, a := range draft.Attachments {
+		if a.LocalPath != "" {
+			atts = append(atts, dolgoraev2.AttachmentRef{Path: a.LocalPath, MediaType: a.MediaType})
+		}
+	}
+	accepted, err := e.Client.SubmitTurn(ctx, sessionID, dolgoraev2.SubmitTurnRequest{
+		Text:        text,
+		Effort:      effort,
+		Attachments: atts,
+	})
+	if err != nil {
+		return SubmitResult{}, mapAPIError(err)
+	}
+	nextDraft, removedPaths, err := e.Meta.ConsumeDraft(ctx, subject, sessionID, consumedDraftRev)
+	if err != nil {
+		return SubmitResult{}, err
+	}
+	// Remove staged attachment files once Dolgorae has accepted the turn.
+	e.removeAttachmentFiles(removedPaths)
+	snap, err := e.Client.GetSession(ctx, sessionID)
+	if err != nil {
+		return SubmitResult{}, mapAPIError(err)
+	}
+	e.ensureWatcher(sessionID)
+	e.Hub.Publish(sessionID, "conversation", snap.Revision)
+	e.Hub.Publish(sessionID, "state", snap.Revision)
+	wsByPath := map[string]workspace.Attachment{ws.CanonicalRoot: ws}
+	var metaPtr *DirectSessionMetadata
+	if m, merr := e.Meta.GetSessionMeta(ctx, subject, sessionID); merr == nil {
+		m.UpdatedAt = time.Now().UTC()
+		_ = e.Meta.UpsertSessionMeta(ctx, m)
+		metaPtr = &m
+	}
+	sum, _ := e.buildSummary(snap, wsByPath, metaPtr)
+	return SubmitResult{
+		TurnID:  accepted.TurnID,
+		Draft:   nextDraft,
+		Summary: sum,
+	}, nil
+}
+
+func (e *Engine) ListConversation(ctx context.Context, subject, sessionID, beforeCursor, afterCursor string, limit int, filterKind string) ([]ConversationItem, string, string, error) {
+	if _, _, err := e.authorizeSession(ctx, subject, sessionID); err != nil {
+		return nil, "", "", err
+	}
+	if limit <= 0 || limit > 100 {
+		limit = 50
+	}
+	items, err := e.fetchAllTimeline(ctx, sessionID, 20)
+	if err != nil {
+		return nil, "", "", err
+	}
+	var all []ConversationItem
+	var promptOrdinal uint64
+	for _, it := range items {
+		var kind string
+		switch it.Kind {
+		case "user_message":
+			kind = "user"
+			promptOrdinal++
+		case "assistant_message":
+			kind = "assistant"
+		default:
+			continue
+		}
+		if filterKind != "" && filterKind != kind {
+			continue
+		}
+		ci := ConversationItem{
+			Cursor:     it.Cursor,
+			TurnID:     deref(it.TurnID),
+			Kind:       kind,
+			Text:       deref(it.InlineText),
+			OccurredAt: it.CreatedAt,
+		}
+		if kind == "user" {
+			ci.PromptOrdinal = promptOrdinal
+		}
+		if it.Artifact != nil {
+			ci.HasOriginal = true
+			ci.OriginalLength = it.Artifact.ByteLen
+			ci.OriginalSHA256 = it.Artifact.SHA256
+			ci.ArtifactID = it.Artifact.ArtifactID
+		}
+		all = append(all, ci)
+	}
+	// Gul frontend expects descending cursor order (newest first).
+	sort.SliceStable(all, func(i, j int) bool {
+		return compareDecimal(all[i].Cursor, all[j].Cursor) > 0
+	})
+
+	filtered := make([]ConversationItem, 0, len(all))
+	for _, it := range all {
+		if beforeCursor != "" && compareDecimal(it.Cursor, beforeCursor) >= 0 {
+			continue
+		}
+		if afterCursor != "" && compareDecimal(it.Cursor, afterCursor) <= 0 {
+			continue
+		}
+		filtered = append(filtered, it)
+	}
+	var nextBefore string
+	if len(filtered) > limit {
+		filtered = filtered[:limit]
+		nextBefore = filtered[len(filtered)-1].Cursor
+	}
+	nextAfter := ""
+	if len(filtered) > 0 {
+		nextAfter = filtered[0].Cursor
+	}
+	return filtered, nextBefore, nextAfter, nil
+}
+
+func (e *Engine) ReadOriginal(ctx context.Context, subject, sessionID, cursor string) ([]byte, string, error) {
+	if _, _, err := e.authorizeSession(ctx, subject, sessionID); err != nil {
+		return nil, "", err
+	}
+	pageToken := ""
+	for pageNum := 0; pageNum < 20; pageNum++ {
+		page, err := e.Client.GetTimeline(ctx, sessionID, pageToken, 200)
+		if err != nil {
+			return nil, "", mapAPIError(err)
+		}
+		for _, it := range page.Items {
+			if it.Cursor != cursor {
+				continue
+			}
+			if it.Artifact != nil {
+				raw, err := e.Client.ReadArtifactAll(ctx, it.Artifact.ArtifactID, it.Artifact.ByteLen)
+				if err != nil {
+					return nil, "", mapAPIError(err)
+				}
+				sum := sha256.Sum256(raw)
+				hexSum := hex.EncodeToString(sum[:])
+				if it.Artifact.SHA256 != "" && hexSum != it.Artifact.SHA256 {
+					return nil, "", ErrConflict
+				}
+				return raw, hexSum, nil
+			}
+			raw := []byte(deref(it.InlineText))
+			sum := sha256.Sum256(raw)
+			return raw, hex.EncodeToString(sum[:]), nil
+		}
+		if page.NextPageToken == nil || *page.NextPageToken == "" || len(page.Items) == 0 {
+			break
+		}
+		pageToken = *page.NextPageToken
+	}
+	return nil, "", ErrNotFound
+}
+
+func (e *Engine) ListInteractions(ctx context.Context, subject, sessionID string) ([]dolgoraev2.InteractionRecord, error) {
+	if _, _, err := e.authorizeSession(ctx, subject, sessionID); err != nil {
+		return nil, err
+	}
+	list, err := e.Client.ListInteractions(ctx, sessionID, false)
+	if err != nil {
+		return nil, mapAPIError(err)
+	}
+	return list.Interactions, nil
+}
+
+func (e *Engine) GetInteraction(ctx context.Context, subject, sessionID, interactionID string) (dolgoraev2.InteractionRecord, error) {
+	list, err := e.ListInteractions(ctx, subject, sessionID)
+	if err != nil {
+		return dolgoraev2.InteractionRecord{}, err
+	}
+	for _, rec := range list {
+		if rec.InteractionID == interactionID {
+			return rec, nil
+		}
+	}
+	return dolgoraev2.InteractionRecord{}, ErrNotFound
+}
+
+// ResolveInteraction answers a pending Dolgorae v2 interaction.
+// Requires non-zero ExpectedInteractionRevision and SessionGeneration for strict OCC.
+// If Dolgorae returns 409 SNAPSHOT_CONFLICT solely because streaming advanced
+// session_revision while the target interaction stayed pending at the same
+// interaction_revision (DF-V2-006), it retries once with the refreshed session_revision.
+func (e *Engine) ResolveInteraction(ctx context.Context, params ResolveParams) (dolgoraev2.InteractionRecord, error) {
+	if params.ExpectedInteractionRevision == 0 || params.SessionGeneration == 0 {
+		return dolgoraev2.InteractionRecord{}, ErrInvalid
+	}
+	snap, _, err := e.authorizeSession(ctx, params.SubjectID, params.SessionID)
+	if err != nil {
+		return dolgoraev2.InteractionRecord{}, err
+	}
+	rec, err := e.GetInteraction(ctx, params.SubjectID, params.SessionID, params.InteractionID)
+	if err != nil {
+		return dolgoraev2.InteractionRecord{}, err
+	}
+	if rec.Status != "pending" {
+		return rec, ErrConflict
+	}
+	if params.ExpectedInteractionRevision != rec.InteractionRevision || params.SessionGeneration != snap.SessionGeneration {
+		return rec, ErrConflict
+	}
+
+	turnID := params.TurnID
+	if turnID == "" {
+		turnID = rec.TurnID
+	}
+	req := dolgoraev2.AnswerInteractionRequest{
+		TurnID:                      turnID,
+		SessionGeneration:           params.SessionGeneration,
+		ExpectedInteractionRevision: params.ExpectedInteractionRevision,
+		ExpectedSessionRevision:     snap.Revision,
+		DecisionID:                  params.DecisionID,
+		Answers:                     params.Answers,
+	}
+	_, err = e.Client.AnswerInteraction(ctx, params.SessionID, params.InteractionID, req)
+	var apiErr *dolgoraev2.APIError
+	if errors.As(err, &apiErr) && apiErr.IsConflict() {
+		// Re-fetch both session snapshot and interaction record; retry once iff
+		// interaction_revision is unchanged and interaction is still pending.
+		snap2, sErr := e.Client.GetSession(ctx, params.SessionID)
+		rec2, rErr := e.GetInteraction(ctx, params.SubjectID, params.SessionID, params.InteractionID)
+		if sErr == nil && rErr == nil &&
+			snap2.SessionGeneration == params.SessionGeneration &&
+			rec2.Status == "pending" &&
+			rec2.InteractionRevision == params.ExpectedInteractionRevision {
+			req.ExpectedSessionRevision = snap2.Revision
+			_, err = e.Client.AnswerInteraction(ctx, params.SessionID, params.InteractionID, req)
+		}
+	}
+	if err != nil {
+		return rec, mapAPIError(err)
+	}
+	e.Hub.Publish(params.SessionID, "interaction", snap.Revision+1)
+	e.Hub.Publish(params.SessionID, "state", snap.Revision+1)
+	updated, uErr := e.GetInteraction(ctx, params.SubjectID, params.SessionID, params.InteractionID)
+	if uErr != nil {
+		rec.Status = "resolved"
+		return rec, nil
+	}
+	return updated, nil
+}
+
+func (e *Engine) GetOperatorState(ctx context.Context, subject, sessionID string) (OperatorState, error) {
+	snap, _, err := e.authorizeSession(ctx, subject, sessionID)
+	if err != nil {
+		return OperatorState{}, err
+	}
+	activeTurn := deref(snap.ActiveTurnID)
+	return OperatorState{
+		CanInterrupt:     snap.Status == "active" && activeTurn != "",
+		CanClose:         snap.Status != "closed",
+		CanResume:        snap.Status == "idle",
+		CanResolve:       snap.PendingInteractionCount > 0,
+		Attention:        snap.PendingInteractionCount > 0 || snap.Status == "failed",
+		ActiveTurnID:     activeTurn,
+		WriterState:      writerStateString(snap),
+		WriterOwned:      snap.Access == "workspace_write" && snap.Status == "active",
+		CanReleaseWriter: snap.Access == "workspace_write" && snap.Status == "active",
+	}, nil
+}
+
+func writerStateString(snap dolgoraev2.SessionSnapshot) string {
+	if snap.Access == "workspace_write" && snap.Status == "active" {
+		return "WRITER_AUTHORITY_STATE_ACTIVE"
+	}
+	return "WRITER_AUTHORITY_STATE_NONE"
+}
+
+func (e *Engine) Interrupt(ctx context.Context, subject, sessionID string) error {
+	snap, _, err := e.authorizeSession(ctx, subject, sessionID)
 	if err != nil {
 		return err
 	}
-	defer stream.Close()
-	type received struct {
-		event provider.Event
-		err   error
-	}
-	incoming := make(chan received, 100)
-	readerDone := make(chan struct{})
-	go func() {
-		defer close(readerDone)
-		for {
-			v, err := stream.Receive()
-			select {
-			case incoming <- received{v, err}:
-			case <-ctx.Done():
-				return
-			}
-			if err != nil {
-				return
-			}
-		}
-	}()
-	defer func() { cancel(); _ = stream.Close(); <-readerDone }()
-	ticker := time.NewTicker(100 * time.Millisecond)
-	defer ticker.Stop()
-	watchdog := time.NewTimer(45 * time.Second)
-	defer watchdog.Stop()
-	cursor := current.EventCursor
-	var activities []provider.Activity
-	var signals []push.Signal
-	dirty := false
-	var mask observation.Refresh
-	flush := func() error {
-		if !dirty {
-			return nil
-		}
-		s, _, err := e.resyncScope(ctx, a, activities, cursor, mask, signals...)
-		if err != nil {
-			return err
-		}
-		activities = nil
-		signals = nil
-		dirty = false
-		mask = 0
-		current = s
-		if s.Snapshot.Closed {
-			return io.EOF
-		}
-		if !needed() {
-			return noStream()
-		}
+	turnID := deref(snap.ActiveTurnID)
+	if turnID == "" {
 		return nil
 	}
-	for {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-watchdog.C:
-			return errors.New("provider heartbeat expired")
-		case <-ticker.C:
-			a.mu.Lock()
-			aggregateDue := e.now().Sub(a.aggregateAt) >= 5*time.Second
-			a.mu.Unlock()
-			if aggregateDue {
-				mask |= observation.Run | observation.Session | observation.Interaction
-				dirty = true
-			}
-			if err = flush(); err != nil {
-				return err
-			}
-			if !needed() {
-				return noStream()
-			}
-		case <-a.wake:
-			// A mutation may have changed provider state since this snapshot.
-			return observation.ErrRefresh
-		case r := <-incoming:
-			if r.err != nil {
-				if err = flush(); err != nil {
-					return err
-				}
-				return r.err
-			}
-			if !watchdog.Stop() {
-				select {
-				case <-watchdog.C:
-				default:
-				}
-			}
-			watchdog.Reset(45 * time.Second)
-			v := r.event
-			if v.ActivitySource == "operational" || v.ActivitySource == "minimal" {
-				a.mu.Lock()
-				changed := a.activitySource != v.ActivitySource
-				a.activitySource = v.ActivitySource
-				a.mu.Unlock()
-				if changed {
-					e.Hub.Publish(a.binding.SubjectID, a.binding.ID, "activity")
-				}
-			}
-			if v.Heartbeat {
-				// A filtered durable head is advisory. Only delivered events advance
-				// the checkpoint; liveness was already refreshed above.
-				continue
-			}
+	if _, err := e.Client.InterruptTurn(ctx, sessionID, turnID); err != nil {
+		return mapAPIError(err)
+	}
+	e.Hub.Publish(sessionID, "state", snap.Revision)
+	return nil
+}
 
-			if v.End != "" {
-				mask |= observation.AllAggregates | observation.Session
-				dirty = true
-				if err = flush(); err != nil {
-					return err
-				}
-				return io.EOF
-			}
-			if !observation.Cursor(v.Cursor).Valid() {
-				return provider.ErrInvalid
-			}
-			if observation.Cursor(v.Cursor).Compare(observation.Cursor(cursor)) <= 0 {
-				continue
-			}
-			cursor = v.Cursor
-			mask |= v.Refresh
-			dirty = true
-			if v.Activity != nil {
-				activities = append(activities, *v.Activity)
-			}
-			if v.PushSignal != nil {
-				signals = append(signals, *v.PushSignal)
-			}
-			if len(activities) >= 100 || len(signals) >= 100 {
-				if err = flush(); err != nil {
-					return err
-				}
-			}
+func (e *Engine) Close(ctx context.Context, subject, sessionID string) error {
+	if _, _, err := e.authorizeSession(ctx, subject, sessionID); err != nil {
+		return err
+	}
+	snap, err := e.Client.CloseSession(ctx, sessionID)
+	if err != nil {
+		return mapAPIError(err)
+	}
+	e.Hub.Publish(sessionID, "state", snap.Revision)
+	e.Hub.Publish(sessionID, "summary", snap.Revision)
+	return nil
+}
+
+func (e *Engine) Resume(ctx context.Context, subject, sessionID, model, effort, approvalPolicy string) (Summary, error) {
+	_, ws, err := e.authorizeSession(ctx, subject, sessionID)
+	if err != nil {
+		return Summary{}, err
+	}
+	if approvalPolicy != "" && approvalPolicy != "interactive" && approvalPolicy != "auto_deny" && approvalPolicy != "auto_approve_scoped" {
+		return Summary{}, ErrInvalid
+	}
+	snap, err := e.Client.ResumeSession(ctx, sessionID, dolgoraev2.ResumeSessionRequest{
+		Model:          model,
+		Effort:         effort,
+		ApprovalPolicy: approvalPolicy,
+	})
+	if err != nil {
+		return Summary{}, mapAPIError(err)
+	}
+	e.ensureWatcher(sessionID)
+	e.Hub.Publish(sessionID, "state", snap.Revision)
+	e.Hub.Publish(sessionID, "summary", snap.Revision)
+	wsByPath := map[string]workspace.Attachment{ws.CanonicalRoot: ws}
+	var metaPtr *DirectSessionMetadata
+	if e.Meta != nil {
+		if m, merr := e.Meta.GetSessionMeta(ctx, subject, sessionID); merr == nil {
+			metaPtr = &m
 		}
 	}
+	sum, _ := e.buildSummary(snap, wsByPath, metaPtr)
+	return sum, nil
 }
 
-// ActivitySource is the last validated projection seen by this process. It does
-// not establish current connectivity, complete history or mutation authority.
-func (e *Engine) ActivitySource(subject, id string) string {
-	e.mu.Lock()
-	a := e.actors[key(subject, id)]
-	e.mu.Unlock()
-	if a == nil {
-		return "unknown"
+func (e *Engine) ReleaseWriter(ctx context.Context, subject, sessionID string) error {
+	snap, _, err := e.authorizeSession(ctx, subject, sessionID)
+	if err != nil {
+		return err
 	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if a.activitySource == "" {
-		return "unknown"
+	if _, err := e.Client.ReleaseWriterLease(ctx, snap.Workspace, sessionID); err != nil {
+		return mapAPIError(err)
 	}
-	return a.activitySource
+	e.Hub.Publish(sessionID, "state", snap.Revision)
+	return nil
 }
 
-func (e *Engine) Activity(ctx context.Context, subject, id string) ([]provider.Activity, error) {
-	if _, err := e.Repo.Binding(ctx, subject, id); err != nil {
-		return nil, ErrNotFound
-	}
-	if repo, ok := e.Repo.(interface {
-		Activity(context.Context, string, string) ([]provider.Activity, error)
-	}); ok {
-		return repo.Activity(ctx, subject, id)
-	}
-	return []provider.Activity{}, nil
-}
-
-func (e *Engine) GetDraft(ctx context.Context, subject, id string) (Draft, error) {
-	if _, err := e.Repo.Binding(ctx, subject, id); err != nil {
-		return Draft{}, ErrNotFound
-	}
-	if repo, ok := e.Repo.(interface {
-		GetDraft(context.Context, string, string) (Draft, error)
-	}); ok {
-		return repo.GetDraft(ctx, subject, id)
-	}
-	return Draft{}, nil
-}
-
-func (e *Engine) SaveDraft(ctx context.Context, subject, id string, expected uint64, content string) (Draft, error) {
-	if repo, ok := e.Repo.(interface {
-		SaveDraft(context.Context, string, string, uint64, string) (Draft, error)
-	}); ok {
-		return repo.SaveDraft(ctx, subject, id, expected, content)
-	}
-	if _, err := e.Repo.Binding(ctx, subject, id); err != nil {
-		return Draft{}, ErrNotFound
-	}
-	return Draft{}, ErrInvalid
-}
-
-func (e *Engine) UpdateSession(ctx context.Context, subject, id string, patch SessionPatch) (Summary, error) {
-	if repo, ok := e.Repo.(interface {
-		UpdateSession(context.Context, string, string, SessionPatch) (Summary, error)
-	}); ok {
-		s, err := repo.UpdateSession(ctx, subject, id, patch)
-		if err == nil {
-			s.Freshness = e.freshness(subject, id, s)
-			e.Hub.Publish(subject, id, "summary")
+func extractActivities(items []dolgoraev2.TimelineItem) []Activity {
+	out := make([]Activity, 0, len(items))
+	for _, it := range items {
+		switch it.Kind {
+		case "tool_activity", "usage", "turn_started", "turn_completed", "turn_cancelled", "error":
+			act := Activity{
+				Cursor:     it.Cursor,
+				TurnID:     deref(it.TurnID),
+				Kind:       it.Kind,
+				OccurredAt: it.CreatedAt,
+			}
+			if len(it.Payload) > 0 {
+				var p struct {
+					Command      []string `json:"command"`
+					ExitStatus   *int32   `json:"exit_status"`
+					Paths        []string `json:"paths"`
+					InputTokens  uint64   `json:"input_tokens"`
+					OutputTokens uint64   `json:"output_tokens"`
+					Code         string   `json:"code"`
+					Status       string   `json:"status"`
+				}
+				if json.Unmarshal(it.Payload, &p) == nil {
+					act.Command = p.Command
+					act.ExitStatus = p.ExitStatus
+					act.Paths = p.Paths
+					act.PathCount = uint64(len(p.Paths))
+					act.InputTokens = p.InputTokens
+					act.OutputTokens = p.OutputTokens
+					act.ErrorCode = p.Code
+					act.TurnStatus = p.Status
+				}
+			}
+			out = append(out, act)
 		}
-		return s, err
 	}
-	if _, err := e.Repo.Binding(ctx, subject, id); err != nil {
-		return Summary{}, ErrNotFound
+	return out
+}
+
+func compareDecimal(a, b string) int {
+	au, aErr := strconv.ParseUint(a, 10, 64)
+	bu, bErr := strconv.ParseUint(b, 10, 64)
+	if aErr == nil && bErr == nil {
+		switch {
+		case au < bu:
+			return -1
+		case au > bu:
+			return 1
+		default:
+			return 0
+		}
 	}
-	return Summary{}, ErrInvalid
+	return strings.Compare(a, b)
 }
