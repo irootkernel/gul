@@ -53,9 +53,9 @@ const PreviousH3ReleaseCommit = "4e7f7d12c4fe93f51bd342c17b8e30b2612a5c44"
 const PreviousH3ReleaseSHA256 = "8fb6a3578ae3719cf69acbb218d4ae2b1caff8fee60353846233aff79fbd532c"
 
 // H3ReleaseCandidate is the EPIC-024 / TASK-098 Dolgorae v0.1.4 H3 release candidate.
-const H3ReleaseCandidate = "dolgorae-gul-e16-h3-819dd50c9e78"
-const H3ReleaseCommit = "2cbe59500b88fc298ae2911e0e6fa275c4377c7c"
-const H3ReleaseSHA256 = "819dd50c9e7837a367c6803b944c0855e7a64c74c646c3da5189970b30d7c819"
+const H3ReleaseCandidate = "dolgorae-gul-e16-h3-3d3355e8481e"
+const H3ReleaseCommit = "4d69005fee698e96d2f5a879189d8f359ed24f2f"
+const H3ReleaseSHA256 = "3d3355e8481e08c014409b7369d0e730f885a1ee75abd96efa7e0f7e1fefd017"
 
 func developmentCandidateDigest(selection string) (string, bool) {
 	switch selection {
