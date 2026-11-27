@@ -92,16 +92,17 @@ function CreationRecovery({attempt, busy, error, recover}: {attempt: CreationAtt
 
 type CreateIntent = Pick<CreateSessionRequest, "workspaceId" | "name" | "mode" | "initialPrompt" | "clientAttemptId" | "model" | "effort" | "expectedProfile" | "driver" | "role" | "approvalPolicy" | "allowDelegation">;
 
-export function NewSessionView({clients, onCreated, navigate}: {clients: ReadClients; onCreated: (id: string) => void; navigate?: (event: MouseEvent<HTMLAnchorElement>) => void}) {
+export function NewSessionView({clients, onCreated, navigate, initialWorkspaceId, initialRoleName}: {clients: ReadClients; onCreated: (id: string) => void; navigate?: (event: MouseEvent<HTMLAnchorElement>) => void; initialWorkspaceId?: string | undefined; initialRoleName?: string | undefined}) {
   const defaults = useSettings(clients);
   const profiles = useQuery({queryKey: ["settings-profiles"], queryFn: ({signal}) => clients.settings.listProfiles({}, {signal}), retry: 0});
   const resolvedDefaults = defaults.data?.resolvedDefaults;
   const [name, setName] = useState("");
   const [mode, setMode] = useState<SessionMode>(SessionMode.CAN_EDIT);
   const [prompt, setPrompt] = useState("");
-  const [selectedWorkspace, setWorkspace] = useState("");
+  const [selectedWorkspace, setWorkspace] = useState(initialWorkspaceId ?? "");
   const [selectedDriver, setSelectedDriver] = useState("");
-  const [selectedRole, setSelectedRole] = useState("");
+  const [selectedRole, setSelectedRole] = useState(initialRoleName ?? "");
+  const prefilledRoleRef = useRef(false);
   const [approvalPolicy, setApprovalPolicy] = useState("interactive");
   const [allowDelegation, setAllowDelegation] = useState(false);
   const [override, setOverride] = useState<{driver: string; model: string; effort: string}>();
@@ -167,6 +168,14 @@ export function NewSessionView({clients, onCreated, navigate}: {clients: ReadCli
   const ready = Boolean(workspaceId && !options.isFetching && !options.isError && !admitted.isFetching && !admitted.isError && runtimeReady && validChoice);
   const canAutoApprove = Boolean(defaults.data?.desktop);
   const effectiveApprovalPolicy = approvalPolicy === "auto_approve_scoped" && !canAutoApprove ? "interactive" : approvalPolicy;
+
+  useEffect(() => {
+    if (prefilledRoleRef.current || !initialRoleName || !admitted.isSuccess || admitted.isFetching || !defaults.isSuccess) return;
+    if (roles.some(item => item.name === initialRoleName)) {
+      prefilledRoleRef.current = true;
+      selectRole(initialRoleName);
+    }
+  }, [initialRoleName, admitted.isSuccess, admitted.isFetching, defaults.isSuccess, roles]);
 
   function selectRole(roleName: string) {
     setSelectedRole(roleName);

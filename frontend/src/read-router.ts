@@ -1,9 +1,12 @@
 export type SessionRouteTab = "conversation" | "changes" | "files" | "history" | "results";
+export type WorkspaceRouteTab = "changes" | "files";
 
 export type ReadRoute =
   | {kind: "inbox"}
   | {kind: "sessions"}
-  | {kind: "new"}
+  | {kind: "roles"; workspaceId?: string; roleName?: string}
+  | {kind: "workspaces"; workspaceId?: string; tab?: WorkspaceRouteTab; filePath?: string}
+  | {kind: "new"; workspaceId?: string; roleName?: string}
   | {kind: "settings"; section?: string}
   | {kind: "session"; id: string; entry: string; tab?: SessionRouteTab; filePath?: string; resultId?: string}
   | {kind: "workspace-files"; workspaceId: string; filePath?: string};
@@ -45,16 +48,48 @@ function validRelativePath(rawSegments: string[]): string | undefined {
   return joined.length <= 4096 ? joined : undefined;
 }
 
+function validRoleName(raw: string | null): string | undefined {
+  if (!raw || !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(raw)) return undefined;
+  return raw;
+}
+
 export function readRoute(location: Pick<Location, "pathname" | "search">): ReadRoute {
   const pathname = location.pathname || "/";
   if (pathname === "/sessions") return {kind: "sessions"};
-  if (pathname === "/new") return {kind: "new"};
+  if (pathname === "/roles") {
+    const params = new URLSearchParams(location.search);
+    const rawWs = params.get("workspace");
+    const workspaceId = rawWs ? validId(rawWs) : undefined;
+    const roleName = validRoleName(params.get("role"));
+    return {kind: "roles", ...(workspaceId ? {workspaceId} : {}), ...(roleName ? {roleName} : {})};
+  }
+  if (pathname === "/workspaces") {
+    const params = new URLSearchParams(location.search);
+    const rawWs = params.get("workspace");
+    const workspaceId = rawWs ? validId(rawWs) : undefined;
+    const rawTab = params.get("tab");
+    const tab: WorkspaceRouteTab | undefined = rawTab === "files" || rawTab === "changes" ? rawTab : undefined;
+    return {kind: "workspaces", ...(workspaceId ? {workspaceId} : {}), ...(tab ? {tab} : {})};
+  }
+  if (pathname === "/new") {
+    const params = new URLSearchParams(location.search);
+    const rawWs = params.get("workspace");
+    const workspaceId = rawWs ? validId(rawWs) : undefined;
+    const roleName = validRoleName(params.get("role"));
+    return {kind: "new", ...(workspaceId ? {workspaceId} : {}), ...(roleName ? {roleName} : {})};
+  }
   if (pathname === "/settings") return {kind: "settings"};
 
   const settingsMatch = /^\/settings\/([^/]+)$/.exec(pathname);
   if (settingsMatch?.[1]) {
     const section = validSection(settingsMatch[1]);
     return section ? {kind: "settings", section} : {kind: "inbox"};
+  }
+
+  const workspaceChangesMatch = /^\/w\/([^/]+)\/changes$/.exec(pathname);
+  if (workspaceChangesMatch?.[1]) {
+    const workspaceId = validId(workspaceChangesMatch[1]);
+    return workspaceId ? {kind: "workspaces", workspaceId, tab: "changes"} : {kind: "inbox"};
   }
 
   const workspaceMatch = /^\/w\/([^/]+)\/files(?:\/(.*))?$/.exec(pathname);
@@ -103,7 +138,30 @@ export function formatRoute(route: ReadRoute): string {
   switch (route.kind) {
     case "inbox": return "/";
     case "sessions": return "/sessions";
-    case "new": return "/new";
+    case "roles": {
+      const params = new URLSearchParams();
+      if (route.workspaceId) params.set("workspace", route.workspaceId);
+      if (route.roleName) params.set("role", route.roleName);
+      const q = params.toString();
+      return q ? `/roles?${q}` : "/roles";
+    }
+    case "workspaces": {
+      if (route.workspaceId) {
+        if (route.tab === "files") {
+          const base = `/w/${encodeURIComponent(route.workspaceId)}/files`;
+          return route.filePath ? `${base}/${encodePathSegments(route.filePath)}` : base;
+        }
+        return `/w/${encodeURIComponent(route.workspaceId)}/changes`;
+      }
+      return "/workspaces";
+    }
+    case "new": {
+      const params = new URLSearchParams();
+      if (route.workspaceId) params.set("workspace", route.workspaceId);
+      if (route.roleName) params.set("role", route.roleName);
+      const q = params.toString();
+      return q ? `/new?${q}` : "/new";
+    }
     case "settings": return route.section ? `/settings/${encodeURIComponent(route.section)}` : "/settings";
     case "workspace-files": {
       const base = `/w/${encodeURIComponent(route.workspaceId)}/files`;

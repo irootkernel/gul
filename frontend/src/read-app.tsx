@@ -19,6 +19,10 @@ import {ChangesPane, isGitListingAuthoritative, workspaceChangedFilesKey} from "
 import {AttachmentControls} from "./attachments";
 import {ResultReader} from "./result-reader";
 import {FilePane, rootFileLocation, type FileLocation} from "./file-pane";
+import {ApprovalQueue, DriverHealthStrip} from "./approval-queue";
+import {SessionTreeView} from "./session-tree";
+import {RolesView} from "./roles-view";
+import {WorkspacesCockpitView} from "./workspaces-view";
 import "./read-styles.css";
 
 export function sortActivitiesChronologically(items: readonly SafeActivity[]): SafeActivity[] {
@@ -375,6 +379,8 @@ function ReadShell({clients, onSignOut}: {clients: ReadClients; onSignOut?: () =
       void query.invalidateQueries({queryKey: ["sessions"]});
       if (resync) {
         void query.invalidateQueries({queryKey: ["session"]});
+        void query.invalidateQueries({queryKey: ["operator-list"]});
+        void query.invalidateQueries({queryKey: ["operator-state"]});
         const refreshed = new Set<string>();
         for (const [key] of query.getQueriesData({queryKey: ["conversation"]})) {
           if (typeof key[1] === "string" && (key[2] === "" || key[2] === "prompts") && !refreshed.has(key[1])) {
@@ -385,6 +391,10 @@ function ReadShell({clients, onSignOut}: {clients: ReadClients; onSignOut?: () =
       }
       for (const [id, kinds] of changes) {
         if ([DeltaKind.SUMMARY, DeltaKind.STATE, DeltaKind.INTERACTION, DeltaKind.ATTEMPT, DeltaKind.HEALTH, DeltaKind.ACTIVITY, DeltaKind.CONVERSATION].some(kind => kinds.has(kind))) void query.invalidateQueries({queryKey: ["session", id]});
+        if (kinds.has(DeltaKind.INTERACTION) || kinds.has(DeltaKind.STATE)) {
+          void query.invalidateQueries({queryKey: ["operator-list", id]});
+          void query.invalidateQueries({queryKey: ["operator-state", id]});
+        }
         if (kinds.has(DeltaKind.CONVERSATION)) void refresh(id);
       }
     }, nextConnected => {
@@ -409,7 +419,7 @@ function ReadShell({clients, onSignOut}: {clients: ReadClients; onSignOut?: () =
     const targetUrl = new URL(formatted, window.location.origin);
     const currentParams = new URLSearchParams(window.location.search);
     for (const [key, value] of currentParams.entries()) {
-      if (key === "entry") continue;
+      if (key === "entry" || key === "workspace" || key === "role" || key === "tab") continue;
       if (!targetUrl.searchParams.has(key)) targetUrl.searchParams.set(key, value);
     }
     if (clearEntry) targetUrl.searchParams.delete("entry");
@@ -427,9 +437,12 @@ function ReadShell({clients, onSignOut}: {clients: ReadClients; onSignOut?: () =
     const url = new URL(event.currentTarget.href); if (url.origin !== window.location.origin) return;
     event.preventDefault(); setSetupDismissed(true); window.history.pushState(null, "", url.pathname + url.search); setRoute(readRoute(window.location));
   }
+  const workspacesNavActive = route.kind === "workspaces" || route.kind === "workspace-files";
   const links = <>
     <a href="/" aria-current={route.kind === "inbox" ? "page" : undefined} onClick={navigate}>{ko.inbox}</a>
-    <a href="/sessions" aria-current={route.kind === "sessions" ? "page" : undefined} onClick={navigate}>{ko.sessions}</a>
+    <a href="/sessions" aria-current={route.kind === "sessions" ? "page" : undefined} onClick={navigate}>{ko.navSessionTree}</a>
+    <a href="/roles" aria-current={route.kind === "roles" ? "page" : undefined} onClick={navigate}>{ko.navRoles}</a>
+    <a href="/workspaces" aria-current={workspacesNavActive ? "page" : undefined} onClick={navigate}>{ko.navWorkspaces}</a>
     <a href="/new" aria-current={route.kind === "new" ? "page" : undefined} onClick={navigate}>{ko.newSession}</a>
     <a href="/settings" aria-current={route.kind === "settings" ? "page" : undefined} onClick={navigate}>{ko.settings}</a>
   </>;
@@ -441,28 +454,15 @@ function ReadShell({clients, onSignOut}: {clients: ReadClients; onSignOut?: () =
         {!browserOnline ? <><span>{ko.offline}</span>{offlineAge && <span> ({offlineAge})</span>}</> : connected ? ko.connected : ko.connecting}
       </div>
       {settings.data?.desktop && !settings.data.setupComplete && route.kind === "inbox" && !setupDismissed ? <SettingsPanel clients={clients} wizard {...(onSignOut ? {onSignOut} : {})} /> : route.kind === "session" ? <SessionView key={route.id} id={route.id} entry={route.entry} routeTab={route.tab} routeFilePath={route.filePath} routeResultId={route.resultId} browserOnline={browserOnline} lastConnectedAt={lastConnectedAt} now={now} clients={clients} navigate={navigate} onRouteChange={updateRoute} enterToSend={enterToSend} updateError={updateErrors.has(route.id)} refresh={opts => void refresh(route.id, opts)} /> :
-       route.kind === "workspace-files" ? <WorkspaceFilesView workspaceId={route.workspaceId} filePath={route.filePath} clients={clients} navigate={navigate} onFilePath={filePath => updateRoute({kind: "workspace-files", workspaceId: route.workspaceId, ...(filePath ? {filePath} : {})}, "push")} /> :
-       route.kind === "new" ? <NewSessionView clients={clients} navigate={navigate} onCreated={id => {void query.invalidateQueries({queryKey: ["sessions"]}); window.history.pushState(null, "", `/s/${encodeURIComponent(id)}`); setRoute(readRoute(window.location));}} /> :
+       route.kind === "roles" ? <RolesView clients={clients} navigate={navigate} initialWorkspaceId={route.workspaceId} initialRoleName={route.roleName} onSelect={(workspaceId, roleName) => updateRoute({kind: "roles", ...(workspaceId ? {workspaceId} : {}), ...(roleName ? {roleName} : {})}, "replace")} /> :
+       route.kind === "workspaces" ? <WorkspacesCockpitView clients={clients} navigate={navigate} workspaceId={route.workspaceId} tab={route.tab ?? "changes"} filePath={route.filePath} onNavigateWorkspace={(workspaceId, tab, filePath) => updateRoute({kind: "workspaces", workspaceId, tab, ...(filePath ? {filePath} : {})}, "push")} /> :
+       route.kind === "workspace-files" ? <WorkspacesCockpitView clients={clients} navigate={navigate} workspaceId={route.workspaceId} tab="files" filePath={route.filePath} onNavigateWorkspace={(workspaceId, tab, filePath) => updateRoute(tab === "files" ? {kind: "workspace-files", workspaceId, ...(filePath ? {filePath} : {})} : {kind: "workspaces", workspaceId, tab}, "push")} /> :
+       route.kind === "new" ? <NewSessionView key={`${route.workspaceId ?? ""}:${route.roleName ?? ""}`} clients={clients} navigate={navigate} initialWorkspaceId={route.workspaceId} initialRoleName={route.roleName} onCreated={id => {void query.invalidateQueries({queryKey: ["sessions"]}); window.history.pushState(null, "", `/s/${encodeURIComponent(id)}`); setRoute(readRoute(window.location));}} /> :
        route.kind === "settings" ? <SettingsPanel clients={clients} section={route.section} wizard={Boolean(settings.data?.desktop && !settings.data.setupComplete)} {...(onSignOut ? {onSignOut} : {})} /> :
        <SessionList inbox={route.kind === "inbox"} now={now} clients={clients} navigate={navigate} />}
     </main>
     <nav className="read-bottom" aria-label="메뉴">{links}</nav>
   </div>;
-}
-
-function WorkspaceFilesView({workspaceId, filePath, clients, navigate, onFilePath}: {workspaceId: string; filePath?: string | undefined; clients: ReadClients; navigate: (event: MouseEvent<HTMLAnchorElement>) => void; onFilePath: (path: string) => void}) {
-  const [fileLocation, setFileLocation] = useState<FileLocation>(() => locationFromFilePath(filePath));
-  useEffect(() => {
-    setFileLocation(locationFromFilePath(filePath));
-  }, [workspaceId, filePath]);
-  function handleLocation(next: FileLocation) {
-    setFileLocation(next);
-    onFilePath(next.view === "preview" && next.selected ? next.selected : next.directory);
-  }
-  return <section className="read-list">
-    <header><a href="/sessions" onClick={navigate}>{ko.back}</a><h1>{ko.tabFiles}</h1></header>
-    <FilePane key={workspaceId} workspaceId={workspaceId} client={clients.files} location={fileLocation} onLocation={handleLocation} writerActive={false} locale="ko" />
-  </section>;
 }
 
 function InlineError({message = ko.readError, retry}: {message?: string; retry: () => void}) {
@@ -497,48 +497,62 @@ export function SessionLink({s, now = Date.now(), navigate}: {s: SessionSummary;
 }
 
 function SessionList({inbox, now, clients, navigate}: {inbox: boolean; now: number; clients: ReadClients; navigate: (event: MouseEvent<HTMLAnchorElement>) => void}) {
-  const [search, setSearch] = useState(""); const [filter, setFilter] = useState<"all" | "favorites" | "archived">("all");
   const result = useInfiniteQuery({queryKey: ["sessions"], initialPageParam: "", queryFn: async ({pageParam, signal}) => {
     const page = await clients.sessions.listSessions({beforeSessionId: pageParam, limit: 100}, {signal});
     if (page.sessions.length > 100) throw new Error("invalid session page"); page.sessions.forEach(validateSummary); return page;
   }, getNextPageParam: page => page.nextBeforeSessionId || undefined});
   const allLoaded = result.data?.pages.flatMap(page => page.sessions) ?? [];
-  const workspaceNames = new Map((result.data?.pages[0]?.workspaces ?? []).map(w => [w.workspaceId, w.displayName]));
+  const workspaces = result.data?.pages[0]?.workspaces ?? [];
+  const workspaceNames = new Map(workspaces.map(w => [w.workspaceId, w.displayName]));
   useEffect(() => {
     if (!result.data || result.isFetching || result.isError) return;
     void attentionBadge(allLoaded.some(s => s.pendingApprovals > 0 || s.unread || s.state === SessionState.NEEDS_ATTENTION), !result.hasNextPage);
   }, [result.dataUpdatedAt, result.isFetching, result.hasNextPage]);
-  const sessions = allLoaded.filter(s => s.name.toLocaleLowerCase().includes(search.toLocaleLowerCase()) && (filter === "favorites" ? s.favorite && !s.archived : filter === "archived" ? s.archived : !s.archived));
+
+  if (!inbox) {
+    return (
+      <SessionTreeView
+        allLoaded={allLoaded}
+        workspaceNames={workspaceNames}
+        hasNextPage={Boolean(result.hasNextPage)}
+        isPending={result.isPending}
+        isError={result.isError}
+        isFetchingNextPage={result.isFetchingNextPage}
+        fetchNextPage={() => void result.fetchNextPage()}
+        refetch={() => void result.refetch()}
+        renderCard={s => <SessionLink s={s} now={now} navigate={navigate} />}
+        navigate={navigate}
+      />
+    );
+  }
+
+  const sessions = allLoaded.filter(s => !s.archived);
   const actionRequired = sessions.filter(s => s.state === SessionState.NEEDS_ATTENTION);
   const unreadUpdates = sessions.filter(s => s.unread && s.state !== SessionState.NEEDS_ATTENTION);
-  const recent = inbox ? sessions.filter(s => s.state !== SessionState.NEEDS_ATTENTION && !s.unread) : sessions;
-  const workspaceGroups = !inbox ? Array.from(recent.reduce((groups, session) => {
-    const list = groups.get(session.workspaceId) ?? [];
-    list.push(session);
-    groups.set(session.workspaceId, list);
-    return groups;
-  }, new Map<string, SessionSummary[]>())) : [];
+  const recent = sessions.filter(s => s.state !== SessionState.NEEDS_ATTENTION && !s.unread);
   const activeCount = sessions.filter(s => s.state === SessionState.ACTIVE).length;
-  const emptyMessage = search.trim() ? ko.emptySearch : filter === "favorites" ? ko.emptyFavorites : filter === "archived" ? ko.emptyArchived : ko.empty;
+  const pendingApprovalCount = sessions.reduce((sum, s) => sum + (s.state === SessionState.CLOSED ? 0 : s.pendingApprovals), 0);
+  const subActorCount = sessions.filter(s => s.depth > 0 || Boolean(s.parentSessionId)).length;
+  const firstWorkspaceId = workspaces[0]?.workspaceId ?? "";
+
   return <section className="read-list">
-    <div className="read-list-head"><h1>{inbox ? ko.inbox : ko.sessions}</h1><a className="read-new-btn" href="/new" onClick={navigate}>+ {ko.newSession}</a></div>
-    {inbox && <p className="read-subtitle">{ko.missionSubtitle}</p>}
-    {inbox && <div className="read-kpi-grid">
+    <div className="read-list-head"><h1>{ko.inbox}</h1><a className="read-new-btn" href="/new" onClick={navigate}>+ {ko.newSession}</a></div>
+    <p className="read-subtitle">{ko.missionSubtitle}</p>
+    <div className="read-kpi-grid cockpit-kpi-grid">
       <div className="read-kpi-card"><small>{ko.kpiAutonomous}</small><strong>{activeCount}</strong></div>
-      <div className="read-kpi-card"><small>{ko.kpiAttention}</small><strong>{actionRequired.length}</strong></div>
+      <div className={`read-kpi-card ${pendingApprovalCount > 0 ? "cockpit-kpi-attention" : ""}`}><small>{ko.kpiAttention}</small><strong>{pendingApprovalCount}</strong></div>
+      <div className="read-kpi-card"><small>{ko.kpiSubActors}</small><strong>{subActorCount}</strong></div>
       <div className="read-kpi-card"><small>{ko.kpiTotal}</small><strong>{sessions.length}{result.hasNextPage ? "+" : ""}</strong></div>
-    </div>}
-    {!inbox && <><label className="read-search">{ko.search}<input type="search" value={search} onChange={event => setSearch(event.target.value)} /></label><div className="read-filters">{(["all", "favorites", "archived"] as const).map(f => <button type="button" key={f} aria-pressed={filter === f} onClick={() => setFilter(f)}>{ko[f]}</button>)}</div></>}
+    </div>
+    <DriverHealthStrip workspaceId={firstWorkspaceId} sessions={sessions} clients={clients} />
+    <ApprovalQueue sessions={sessions} workspaceNames={workspaceNames} clients={clients} navigate={navigate} />
     {result.isPending && <p role="status">{ko.loading}</p>}
     {result.isError && <InlineError retry={() => void result.refetch()} />}
-    {inbox && actionRequired.length > 0 && <section><h2>{ko.needsYou}</h2>{actionRequired.map(s => <SessionLink key={s.sessionId} s={s} now={now} navigate={navigate} />)}</section>}
-    {inbox && unreadUpdates.length > 0 && <section><h2>{ko.unreadSection}</h2>{unreadUpdates.map(s => <SessionLink key={s.sessionId} s={s} now={now} navigate={navigate} />)}</section>}
-    {inbox && recent.length > 0 && <h2>{ko.recent}</h2>}
-    {!result.isPending && !sessions.length && <p>{emptyMessage}</p>}
-    {inbox ? recent.map(s => <SessionLink key={s.sessionId} s={s} now={now} navigate={navigate} />) : workspaceGroups.map(([workspaceId, groupSessions]) => <section key={workspaceId} className="read-workspace-group">
-      <h2 className="read-workspace-heading">{workspaceNames.get(workspaceId) || ko.workspaceLabel}</h2>
-      {groupSessions.map(s => <SessionLink key={s.sessionId} s={s} now={now} navigate={navigate} />)}
-    </section>)}
+    {actionRequired.length > 0 && <section><h2>{ko.needsYou}</h2>{actionRequired.map(s => <SessionLink key={s.sessionId} s={s} now={now} navigate={navigate} />)}</section>}
+    {unreadUpdates.length > 0 && <section><h2>{ko.unreadSection}</h2>{unreadUpdates.map(s => <SessionLink key={s.sessionId} s={s} now={now} navigate={navigate} />)}</section>}
+    {recent.length > 0 && <h2>{ko.recent}</h2>}
+    {!result.isPending && !sessions.length && <p>{ko.empty}</p>}
+    {recent.map(s => <SessionLink key={s.sessionId} s={s} now={now} navigate={navigate} />)}
     {result.hasNextPage && <button type="button" disabled={result.isFetchingNextPage} onClick={() => void result.fetchNextPage()}>{ko.older}</button>}
   </section>;
 }

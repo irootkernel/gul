@@ -1,0 +1,177 @@
+import {describe, expect, test} from "bun:test";
+import type {ReactNode} from "react";
+import {create} from "@bufbuild/protobuf";
+import {QueryClient, QueryClientProvider} from "@tanstack/react-query";
+import {renderToStaticMarkup} from "react-dom/server";
+import {Health, SessionMode, SessionState, SessionSummarySchema} from "../../api/generated/ts/gul/v2/gul_pb";
+import {ApprovalQueue} from "./approval-queue";
+import {formatRoute, readRoute, type ReadRoute} from "./read-router";
+import {RolesView, hasOutputSchema, validateRoleDraft} from "./roles-view";
+import {buildSessionForest, SessionTreeView} from "./session-tree";
+import {WorkspacesCockpitView} from "./workspaces-view";
+import type {ReadClients} from "./read-clients";
+
+function mkSession(overrides: Partial<{
+  sessionId: string;
+  workspaceId: string;
+  name: string;
+  parentSessionId: string;
+  depth: number;
+  driver: string;
+  role: string;
+  state: SessionState;
+  pendingApprovals: number;
+}> = {}) {
+  return create(SessionSummarySchema, {
+    sessionId: overrides.sessionId ?? "s-1",
+    workspaceId: overrides.workspaceId ?? "ws-1",
+    name: overrides.name ?? "테스트 세션",
+    parentSessionId: overrides.parentSessionId ?? "",
+    depth: overrides.depth ?? 0,
+    driver: overrides.driver ?? "codex-app",
+    role: overrides.role ?? "",
+    mode: SessionMode.CAN_EDIT,
+    state: overrides.state ?? SessionState.ACTIVE,
+    health: Health.READY,
+    pendingApprovals: overrides.pendingApprovals ?? 0,
+  });
+}
+
+describe("Stage 2B Cockpit router", () => {
+  test("parses and formats /roles, /workspaces, /w/:id/changes, and /new prefill routes", () => {
+    const cases: Array<[string, string, ReadRoute, string]> = [
+      ["/roles", "", {kind: "roles"}, "/roles"],
+      ["/roles", "?workspace=ws-1&role=reviewer", {kind: "roles", workspaceId: "ws-1", roleName: "reviewer"}, "/roles?workspace=ws-1&role=reviewer"],
+      ["/roles", "?workspace=ws-1&role=../escape", {kind: "roles", workspaceId: "ws-1"}, "/roles?workspace=ws-1"],
+      ["/workspaces", "", {kind: "workspaces"}, "/workspaces"],
+      ["/w/ws-1/changes", "", {kind: "workspaces", workspaceId: "ws-1", tab: "changes"}, "/w/ws-1/changes"],
+      ["/new", "", {kind: "new"}, "/new"],
+      ["/new", "?workspace=ws-1&role=auditor", {kind: "new", workspaceId: "ws-1", roleName: "auditor"}, "/new?workspace=ws-1&role=auditor"],
+    ];
+    for (const [pathname, search, expected, formatted] of cases) {
+      const parsed = readRoute({pathname, search});
+      expect(parsed).toEqual(expected);
+      expect(formatRoute(parsed)).toBe(formatted);
+    }
+  });
+
+  test("rejects malformed workspace ids in /w/:id/changes", () => {
+    expect(readRoute({pathname: "/w/%2e%2e%2fbad/changes", search: ""})).toEqual({kind: "inbox"});
+  });
+});
+
+describe("buildSessionForest", () => {
+  test("nests parent -> child -> grandchild and aggregates pending approvals", () => {
+    const root = mkSession({sessionId: "root", name: "Coord", pendingApprovals: 1});
+    const child = mkSession({sessionId: "child", name: "Impl", parentSessionId: "root", depth: 1, driver: "claude-wire", pendingApprovals: 2});
+    const grand = mkSession({sessionId: "grand", name: "Verify", parentSessionId: "child", depth: 2, driver: "agy-acp", pendingApprovals: 1});
+    const forest = buildSessionForest([root, child, grand]);
+    expect(forest).toHaveLength(1);
+    expect(forest[0]!.session.sessionId).toBe("root");
+    expect(forest[0]!.subtreeCount).toBe(3);
+    expect(forest[0]!.subtreePending).toBe(4);
+    expect(forest[0]!.children).toHaveLength(1);
+    expect(forest[0]!.children[0]!.children[0]!.session.sessionId).toBe("grand");
+  });
+
+  test("surfaces orphaned children at root with orphanedParentId", () => {
+    const orphan = mkSession({sessionId: "orphan", parentSessionId: "missing-parent", depth: 1});
+    const forest = buildSessionForest([orphan]);
+    expect(forest).toHaveLength(1);
+    expect(forest[0]!.orphanedParentId).toBe("missing-parent");
+  });
+
+  test("handles parent cycles safely without infinite recursion or dropping sessions", () => {
+    const a = mkSession({sessionId: "a", parentSessionId: "b", depth: 1});
+    const b = mkSession({sessionId: "b", parentSessionId: "a", depth: 1});
+    const forest = buildSessionForest([a, b]);
+    const total = forest.reduce((sum, node) => sum + node.subtreeCount, 0);
+    expect(total).toBe(2);
+  });
+});
+
+describe("validateRoleDraft", () => {
+  test("accepts valid workspace Role draft and rejects invalid names, duplicates on create, or oversized body", () => {
+    expect(validateRoleDraft({name: "code-reviewer_1", instructions: "# Review\nCheck diff."})).toBeUndefined();
+    expect(validateRoleDraft({name: "../escape", instructions: "# Bad"})).toBeDefined();
+    expect(validateRoleDraft({name: "Upper", instructions: "# Bad"})).toBeDefined();
+    expect(validateRoleDraft({name: "valid", instructions: "   \n  "})).toBeDefined();
+    expect(validateRoleDraft({name: "valid", instructions: "a".repeat(65 * 1024)})).toBeDefined();
+    // M3: reject duplicate workspace role name on create/clone, allow on edit
+    const existing = new Set(["reviewer"]);
+    expect(validateRoleDraft({name: "reviewer", instructions: "# Hi", mode: "create", existingWorkspaceNames: existing})).toBeDefined();
+    expect(validateRoleDraft({name: "reviewer", instructions: "# Hi", mode: "clone", existingWorkspaceNames: existing})).toBeDefined();
+    expect(validateRoleDraft({name: "reviewer", instructions: "# Hi", mode: "edit", existingWorkspaceNames: existing})).toBeUndefined();
+    // M2: detect output_schema contracts
+    expect(hasOutputSchema('{"type":"object"}')).toBe(true);
+    expect(hasOutputSchema("null")).toBe(false);
+    expect(hasOutputSchema("")).toBe(false);
+  });
+});
+
+describe("H1 regression: shared QueryClient between Infinite sessions and WorkspacesCockpitView", () => {
+  test("WorkspacesCockpitView does not crash when ['sessions'] holds InfiniteData", () => {
+    const qc = new QueryClient({defaultOptions: {queries: {retry: false}}});
+    qc.setQueryData(["sessions"], {pages: [{sessions: [mkSession()], workspaces: []}], pageParams: [""]});
+    const noopClients = {files: {}} as unknown as ReadClients;
+    const html = renderToStaticMarkup(
+      <QueryClientProvider client={qc}>
+        <WorkspacesCockpitView clients={noopClients} navigate={() => {}} workspaceId="ws-1" tab="changes" onNavigateWorkspace={() => {}} />
+      </QueryClientProvider>,
+    );
+    expect(html).toContain("워크스페이스 파일 &amp; Diff");
+  });
+});
+
+describe("Cockpit SSR smoke tests", () => {
+  const noopClients = {files: {}} as unknown as ReadClients;
+  const wrap = (node: ReactNode) => {
+    const qc = new QueryClient({defaultOptions: {queries: {retry: false}}});
+    return renderToStaticMarkup(<QueryClientProvider client={qc}>{node}</QueryClientProvider>);
+  };
+
+  test("ApprovalQueue renders empty state and pending session group headers", () => {
+    const emptyHtml = wrap(<ApprovalQueue sessions={[]} workspaceNames={new Map()} clients={noopClients} navigate={() => {}} />);
+    expect(emptyHtml).toContain("현재 대기 중인 승인 요청이 없습니다.");
+
+    const pending = mkSession({sessionId: "s-appr", name: "배포 에이전트", driver: "codex-app", role: "deployer", pendingApprovals: 2});
+    const html = wrap(<ApprovalQueue sessions={[pending]} workspaceNames={new Map([["ws-1", "Dolgorae"]])} clients={noopClients} navigate={() => {}} />);
+    expect(html).toContain("배포 에이전트");
+    expect(html).toContain("@deployer");
+    expect(html).toContain("승인 대기 2");
+  });
+
+  test("SessionTreeView renders hierarchical branches and workspace quick actions", () => {
+    const root = mkSession({sessionId: "r1", name: "루트 에이전트"});
+    const sub = mkSession({sessionId: "c1", name: "리뷰 에이전트", parentSessionId: "r1", depth: 1, driver: "claude-wire", pendingApprovals: 1});
+    const html = wrap(
+      <SessionTreeView
+        allLoaded={[root, sub]}
+        workspaceNames={new Map([["ws-1", "Gul"]])}
+        hasNextPage={false}
+        isPending={false}
+        isError={false}
+        isFetchingNextPage={false}
+        fetchNextPage={() => {}}
+        refetch={() => {}}
+        renderCard={s => <div>{s.name}</div>}
+        navigate={() => {}}
+      />,
+    );
+    expect(html).toContain("세션 트리");
+    expect(html).toContain("루트 에이전트");
+    expect(html).toContain("리뷰 에이전트");
+    expect(html).toContain("하위 1");
+    expect(html).toContain("/w/ws-1/changes");
+  });
+
+  test("RolesView and WorkspacesCockpitView render initial structure cleanly", () => {
+    const rolesHtml = wrap(<RolesView clients={noopClients} navigate={() => {}} />);
+    expect(rolesHtml).toContain("Role 탐색기");
+    expect(rolesHtml).toContain("워크스페이스 Role");
+
+    const wsHtml = wrap(<WorkspacesCockpitView clients={noopClients} navigate={() => {}} workspaceId="ws-1" tab="changes" onNavigateWorkspace={() => {}} />);
+    expect(wsHtml).toContain("워크스페이스 파일 &amp; Diff");
+    expect(wsHtml).toContain("role=\"tablist\"");
+  });
+});
