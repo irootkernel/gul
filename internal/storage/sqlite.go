@@ -16,7 +16,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const schemaVersion = 22
+const schemaVersion = 23
 
 var ErrSchemaDrift = errors.New("Gul SQLite schema drift")
 
@@ -292,6 +292,8 @@ func migrationStatements(version int) []string {
 		return workspaceUsageStatements
 	case 22:
 		return dolgoraeV2Statements
+	case 23:
+		return pushV2MigrationStatements
 	default:
 		return nil
 	}
@@ -312,7 +314,12 @@ func verifySchemaAt(ctx context.Context, conn *sql.Conn, versionLimit int) error
 			continue
 		}
 		for _, statement := range migrationStatements(version) {
-			name := strings.Fields(statement)[2]
+			fields := strings.Fields(statement)
+			if len(fields) >= 3 && strings.EqualFold(fields[0], "DROP") {
+				delete(expected, fields[2])
+				continue
+			}
+			name := fields[2]
 			expected[name] = statement
 		}
 	}

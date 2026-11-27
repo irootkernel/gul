@@ -66,6 +66,7 @@
   .read-bottom a { padding:10px 8px; text-decoration:none; white-space:nowrap; font-size:14px; } .read-app nav a[aria-current=page] { font-weight:700; text-decoration:underline; }
   .read-connection { color:var(--read-muted); font-size:14px; min-height:24px; }
   .read-list { max-width:960px; margin:auto; }
+  .read-list > a { display:inline-flex; align-items:center; min-height:44px; }
   .read-list-head { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; }
   .read-workspace-group { margin:16px 0; }
   .read-workspace-heading { font-size:15px; color:var(--read-muted); margin:12px 0 6px; padding-bottom:4px; border-bottom:1px solid var(--read-line); }
@@ -160,8 +161,10 @@
   @media (prefers-reduced-motion:no-preference) { .read-app button,.read-session-row { transition:background-color 120ms,border-color 200ms; } }
 
   /* Stage 2B: 4-Tab Cockpit UI */
-  .read-bottom { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:2px; padding:6px 4px calc(6px + env(safe-area-inset-bottom)); }
-  .read-bottom a { display:flex; align-items:center; justify-content:center; text-align:center; padding:6px 4px; font-size:13px; white-space:nowrap; }
+  @media (max-width:767px) {
+    .read-bottom { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:2px; padding:6px 4px calc(6px + env(safe-area-inset-bottom)); }
+    .read-bottom a { display:flex; align-items:center; justify-content:center; text-align:center; padding:6px 4px; font-size:13px; white-space:nowrap; }
+  }
   @media (max-width:520px) {
     .read-app { padding-bottom:calc(108px + env(safe-area-inset-bottom)); }
     .read-bottom { grid-template-columns:repeat(3,minmax(0,1fr)); gap:2px 4px; }
@@ -184,15 +187,17 @@
   .cockpit-approval-group { padding:14px; border:1px solid var(--read-attention); border-radius:12px; background:var(--read-surface); display:grid; gap:10px; container-type:inline-size; }
   .cockpit-approval-head { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; flex-wrap:wrap; }
   .cockpit-approval-title { display:grid; gap:4px; }
-  .cockpit-approval-title a { text-decoration:none; }
+  .cockpit-approval-title a { display:inline-flex; align-items:center; min-height:44px; text-decoration:none; }
   .cockpit-empty-card { padding:18px; border:1px dashed var(--read-line); border-radius:12px; background:var(--read-surface); color:var(--read-muted); display:grid; gap:8px; }
   .cockpit-empty-card p { margin:0; }
+  .cockpit-empty-card a { display:inline-flex; align-items:center; min-height:44px; justify-self:start; }
 
   /* Session Tree */
-  .cockpit-ws-group-head { display:flex; align-items:baseline; justify-content:space-between; gap:8px; flex-wrap:wrap; border-bottom:1px solid var(--read-line); margin:16px 0 8px; padding-bottom:6px; }
+  .cockpit-ws-group-head { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; border-bottom:1px solid var(--read-line); margin:16px 0 8px; padding-bottom:6px; }
   .cockpit-ws-group-head .read-workspace-heading { border-bottom:none; margin:0; padding:0; }
   .cockpit-ws-count { font-weight:400; color:var(--read-muted); font-size:13px; }
-  .cockpit-ws-group-actions { display:flex; gap:12px; font-size:14px; }
+  .cockpit-ws-group-actions { display:flex; gap:12px; font-size:14px; align-items:center; }
+  .cockpit-ws-group-actions a { display:inline-flex; align-items:center; min-height:44px; min-width:44px; padding:4px 6px; }
   .cockpit-tree,.cockpit-tree-children { list-style:none; margin:0; padding:0; display:grid; gap:8px; }
   .cockpit-tree-children { margin-left:20px; padding-left:14px; border-left:2px solid var(--read-line); margin-top:6px; }
   .cockpit-tree-row { display:flex; align-items:flex-start; gap:8px; }
@@ -201,6 +206,7 @@
   .cockpit-tree-card-wrap .read-session-row { margin:4px 0; }
   .cockpit-tree-rollup { display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin:4px 0 2px; }
   .cockpit-orphan-note { font-size:13px; margin:4px 0 2px; }
+  .cockpit-orphan-note a { display:inline-flex; align-items:center; min-height:44px; }
 
   /* Master-detail Split for Roles & Workspaces */
   .cockpit-ws-picker { max-width:420px; }

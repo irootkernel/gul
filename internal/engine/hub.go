@@ -48,8 +48,12 @@ func (h *Hub) Unsubscribe(id uint64) {
 }
 
 func (h *Hub) Publish(sessionID, kind string, entityVersion uint64) {
+	seq := h.seq.Add(1)
+	if entityVersion == 0 {
+		entityVersion = seq
+	}
 	ev := WatchEvent{
-		Sequence:      h.seq.Add(1),
+		Sequence:      seq,
 		EntityVersion: entityVersion,
 		SessionID:     sessionID,
 		Kind:          kind,

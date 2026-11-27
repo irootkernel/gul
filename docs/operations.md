@@ -1,5 +1,18 @@
 # Gul host operations
 
+## Current Dolgorae v2 Operations Baseline (v0.1.0)
+
+Gul v0.1.0 operates against Dolgorae v2 (`v0.2.0`) over its local Unix domain
+socket HTTP/1.1 JSON + SSE API (`~/.dolgorae/run/dolgorae.sock`, authenticated
+via OS `LOCAL_PEERCRED`). Dolgorae v2 runs as an independent daemon so active AI
+turns survive Gul restarts. Markdown Roles are loaded directly from
+`~/.dolgorae/roles/` and `<workspace>/.dolgorae/roles/` (manageable from Gul's
+`Role` tab) without legacy v0.1.4 gRPC controllers or
+`<DataRoot>/provisioning-input.json` captures.
+
+> Historical v0.1.4 / gRPC controller and provisioning references in lower
+> sections remain only as archived provenance for branch `legacy/v0.1-h4`.
+
 ## Browser notifications and offline use
 
 On a supported HTTPS browser, open Settings and allow notifications. Enable them

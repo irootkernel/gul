@@ -375,15 +375,15 @@ func (r V2MetaRepository) WorkspaceByPath(ctx context.Context, subjectID, canoni
 }
 
 func (r V2MetaRepository) TouchWorkspaceUsage(ctx context.Context, subjectID, workspaceID string) error {
-	_, err := r.store.writer.ExecContext(ctx, `INSERT INTO workspace_usage(subject_id, workspace_id, last_used_at)
-VALUES (?, ?, ?) ON CONFLICT(subject_id, workspace_id) DO UPDATE SET last_used_at = excluded.last_used_at`,
+	_, err := r.store.writer.ExecContext(ctx, `INSERT INTO pruned_workspace_usage(subject_id, workspace_id, used_at)
+VALUES (?, ?, ?) ON CONFLICT(subject_id, workspace_id) DO UPDATE SET used_at = excluded.used_at`,
 		subjectID, workspaceID, timestamp(time.Now()))
 	return err
 }
 
 func (r V2MetaRepository) LastUsedWorkspace(ctx context.Context, subjectID string) (string, error) {
 	var wsID string
-	err := r.store.reader.QueryRowContext(ctx, `SELECT workspace_id FROM workspace_usage WHERE subject_id = ? ORDER BY last_used_at DESC LIMIT 1`, subjectID).Scan(&wsID)
+	err := r.store.reader.QueryRowContext(ctx, `SELECT workspace_id FROM pruned_workspace_usage WHERE subject_id = ? ORDER BY used_at DESC LIMIT 1`, subjectID).Scan(&wsID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}

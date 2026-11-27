@@ -82,6 +82,39 @@ FOREIGN KEY(subject_id,session_id) REFERENCES primary_session_bindings(subject_i
 	`CREATE INDEX push_delivery_queue ON push_deliveries(outcome,delivery_id)`,
 }
 
+var pushV2MigrationStatements = []string{
+	`DROP TABLE push_deliveries`,
+	`DROP TABLE push_sources`,
+	`DROP TABLE push_baselines`,
+	`CREATE TABLE push_baselines (
+subject_id TEXT NOT NULL REFERENCES app_account(subject_id) ON DELETE CASCADE,
+session_id TEXT NOT NULL,
+binding_id TEXT NOT NULL,
+event_head TEXT,
+timeline_head TEXT,
+PRIMARY KEY(subject_id,session_id,binding_id)
+)`,
+	`CREATE TABLE push_sources (
+subject_id TEXT NOT NULL REFERENCES app_account(subject_id) ON DELETE CASCADE,
+session_id TEXT NOT NULL,
+binding_id TEXT NOT NULL,
+source_sha256 TEXT NOT NULL,
+kind TEXT NOT NULL CHECK(kind IN ('approval','done','failed')),
+PRIMARY KEY(subject_id,session_id,binding_id,source_sha256)
+)`,
+	`CREATE TABLE push_deliveries (
+delivery_id INTEGER PRIMARY KEY AUTOINCREMENT,
+subscription_id TEXT NOT NULL REFERENCES push_subscriptions(subscription_id) ON DELETE CASCADE,
+subscription_version INTEGER NOT NULL,
+subject_id TEXT NOT NULL REFERENCES app_account(subject_id) ON DELETE CASCADE,
+session_id TEXT NOT NULL,
+binding_id TEXT NOT NULL,
+kind TEXT NOT NULL CHECK(kind IN ('approval','done','failed')),
+outcome TEXT NOT NULL CHECK(outcome IN ('queued','vendor_accepted','expired','rejected','delivery_unknown','suppressed','discarded'))
+)`,
+	`CREATE INDEX push_delivery_queue ON push_deliveries(outcome,delivery_id)`,
+}
+
 type PushRepository struct{ store *Store }
 
 func (s *Store) Push() PushRepository { return PushRepository{s} }
@@ -197,10 +230,10 @@ func (r PushRepository) QueueTest(ctx context.Context, subject, digest, id, sess
 		return push.ErrNotFound
 	}
 	result, err := r.store.writer.ExecContext(ctx, `INSERT INTO push_deliveries(subscription_id,subscription_version,subject_id,session_id,binding_id,kind,outcome)
-SELECT s.subscription_id,s.version,b.subject_id,b.session_id,b.controller_binding_id,'done','queued'
-FROM push_subscriptions s JOIN primary_session_bindings b ON b.subject_id=s.subject_id
+SELECT s.subscription_id,s.version,m.subject_id,m.session_id,'dolgorae-v2','done','queued'
+FROM push_subscriptions s JOIN dolgoraev2_session_meta m ON m.subject_id=s.subject_id
 JOIN web_sessions w ON w.token_sha256=s.session_digest
-WHERE s.subscription_id=? AND s.subject_id=? AND s.session_digest=? AND b.session_id=?
+WHERE s.subscription_id=? AND s.subject_id=? AND s.session_digest=? AND m.session_id=?
 AND w.revoked_at IS NULL AND w.expires_at>?`, id, subject, digest, session, timestamp(time.Now()))
 	if err != nil {
 		return push.ErrUnavailable
@@ -248,7 +281,19 @@ func (r PushRepository) Current(ctx context.Context, j push.Job) (bool, error) {
 	if !r.authorized(ctx, j.Subscription.Subject, j.Subscription.Digest) {
 		return false, nil
 	}
+	if !push.ValidSession(j.Payload.Session) {
+		return false, nil
+	}
 	var valid int
+	if j.BindingID == "dolgorae-v2" {
+		err := r.store.reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM push_subscriptions s
+WHERE s.subscription_id=? AND s.version=? AND s.session_digest=? AND s.subject_id=?`,
+			j.Subscription.ID, j.Subscription.Version, j.Subscription.Digest, j.Subscription.Subject).Scan(&valid)
+		if err != nil {
+			return false, push.ErrUnavailable
+		}
+		return valid == 1, nil
+	}
 	err := r.store.reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM push_subscriptions s
 JOIN primary_session_bindings b ON b.subject_id=s.subject_id
 WHERE s.subscription_id=? AND s.version=? AND s.session_digest=? AND s.subject_id=?

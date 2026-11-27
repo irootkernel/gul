@@ -1,5 +1,30 @@
 # Testing and developer commands
 
+## Current Dolgorae v2 Test Contract (v0.1.0)
+
+Gul v0.1.0 connects to Dolgorae v2 (`v0.2.0`) over a local peer-authenticated
+Unix domain socket HTTP/1.1 JSON + SSE API (`internal/dolgoraev2`). The retired
+v0.1 `contract/` module, `make contract-check`, gRPC gateway, and legacy
+`provisioning-input.json` captures are preserved only on branch `legacy/v0.1-h4`.
+
+- `make test` runs `test-prepare` → `check` → `test-unit` → `test-e2e` serially
+  using the pinned toolchain (`bash scripts/with-test-go.sh`).
+- `make check` runs `toolchain-check`, `scripts/check-go.sh`, TypeScript
+  typecheck, `frontend-check`, `api-check`, and `git diff --check`.
+- `make test-unit` runs toolchain/manifest/backup/packaging checks, `e2e/test_run.py`,
+  `bun run typecheck`, `bun run test`, `go test -race ./...`, and
+  `go test -race -tags release ./cmd/gul`.
+- `make test-e2e` runs `e2e/run.py` (validated via `scripts/check-scenarios.mjs`
+  against `e2e/scenarios.json`) across all 5 headed Chrome browser campaigns:
+  `verify-settings.py`, `verify-operator.py`, `verify-session-management.py`,
+  `verify-v2-acceptance.py` (4-Tab Cockpit over real Gul HTTPS host + Dolgorae v2
+  UDS mock `./test/acceptance/v2`), and `verify-push.py` (real encrypted RFC 8291
+  Web Push + Service Worker + offline recovery).
+- Opt-in real-daemon E2E: `GUL_LIVE_DOLGORAE_E2E=1 GUL_LIVE_DOLGORAE_BIN=/path/to/dolgorae
+  bash scripts/with-test-go.sh env GOTOOLCHAIN=local go test -v -race -count=1 ./internal/host -run TestLiveGulDolgoraeV2EndToEnd`.
+
+> Historical E16/v0.1 notes below are retained for `legacy/v0.1-h4` provenance.
+
 ## Usable candidate checks (E16-T16)
 
 `make app APP_CHANNEL=candidate` builds the isolated no-flags desktop channel;

@@ -216,7 +216,7 @@ export function SettingsPanel({clients, wizard = false, section, onSignOut}: {cl
   const visibleWorkspace = workspaces.data?.workspaces.some(w => !w.hidden);
   return <section className="read-list">
     <h1>{wizard ? "Gul 초기 설정" : "설정"}</h1>
-    {wizard && <><p>비밀번호 설정 후 이 Mac에서 준비를 마쳐 주세요. 창을 닫아도 저장한 설정과 Workspace는 남습니다.</p><ol className="read-setup-steps"><li>비밀번호 설정</li><li>실행 파일 확인·폴더 선택</li><li>Profile·Markdown Role·정책</li><li>원격 연결 준비 (선택)</li></ol></>}
+    {wizard && <><p>비밀번호 설정 후 이 Mac에서 준비를 마쳐 주세요. 창을 닫아도 저장한 설정과 Workspace는 남습니다.</p><ol className="read-setup-steps"><li>비밀번호 설정</li><li>Dolgorae 실행 파일·폴더 선택</li><li>기본 프로바이더·Markdown Role 확인</li><li>원격 연결 준비 (선택)</li></ol></>}
     {error && <p ref={errorRef} role="alert" className="read-error">{error}</p>}
     {notice && <p role="status">{notice}</p>}
     <section id="settings-status" className="read-form-card"><h2>상태</h2><p role="status">{settingsHealthCopy[record.health?.code ?? SettingsHealthCode.UNSPECIFIED]}</p>
@@ -246,14 +246,12 @@ export function SettingsPanel({clients, wizard = false, section, onSignOut}: {cl
     <DefaultSettings record={record} clients={clients} disabled={busy} save={save} />
     <div id="settings-notifications"><NotificationSettings clients={clients} desktop={record.desktop} /></div>
     <div id="settings-diagnostics"><DiagnosticSettings clients={clients} /></div>
-    {record.desktop && <section id="settings-provisioning" className="read-form-card"><h2>Markdown Role·정책 준비</h2>
-      <p>새 세션을 만들 수 있는 Profile이 여럿이면 기본 설정에서 먼저 선택해 주세요. 문서의 호스트 준비 절차로 만든 현대식 캡처를 선택하세요. Gul은 원래 선택과 지시 내용을 그대로 검증합니다. 비공개 레지스트리를 읽거나 이전 JSON Role을 변환하지 않습니다.</p>
-      <p>{record.provisioningAvailable ? "호스트 캡처가 저장되어 있습니다. 새 세션을 만들 때 다시 검증합니다." : "준비된 호스트 캡처가 필요합니다."}</p>
-      <button type="button" disabled={busy || !record.nativeFilePickerAvailable} onClick={() => void run(() => clients.settings.chooseHostFile({kind: HostFileKind.PROVISIONING, expectedRevision: record.revision}))}>준비된 Role·정책 캡처 선택</button>
+    {record.desktop && <section id="settings-provisioning" className="read-form-card"><h2>Dolgorae v2 Markdown Role</h2>
+      <p>Dolgorae v2는 별도 캡처 파일 없이 작업 폴더(<code>.dolgorae/roles/</code>)와 사용자 폴더(<code>~/.dolgorae/roles/</code>)의 Markdown Role을 직접 읽어 적용합니다. 상단 메뉴의 <strong>Role</strong> 탭에서 바로 탐색·작성할 수 있습니다.</p>
     </section>}
     {record.restartRequired && record.savedHost?.tailnetHost !== record.effectiveHost?.tailnetHost && <p>연결 주소를 저장했습니다. 재시작하면 적용됩니다. 아래 QR은 현재 사용 중인 주소입니다.</p>}
     {record.restartRequired && !record.connectionUrl ? <p>Gul을 다시 열면 저장한 연결 주소의 QR을 확인할 수 있습니다.</p> : <ConnectionGuide url={record.connectionUrl} />}
-    {wizard && record.desktop && <button type="button" className="read-primary-btn" disabled={busy || !visibleWorkspace || !record.provisioningAvailable || record.restartRequired || record.health?.code !== SettingsHealthCode.READY} onClick={() => void run(() => clients.settings.completeSetup({expectedRevision: record.revision}))}>초기 설정 마치기</button>}
+    {wizard && record.desktop && <button type="button" className="read-primary-btn" disabled={busy || !visibleWorkspace || record.restartRequired || record.health?.code !== SettingsHealthCode.READY} onClick={() => void run(() => clients.settings.completeSetup({expectedRevision: record.revision}))}>초기 설정 마치기</button>}
     <button type="button" disabled={busy || !onSignOut} onClick={() => void signOut()}>로그아웃</button>
   </section>;
 }

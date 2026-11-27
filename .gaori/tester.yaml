@@ -5,11 +5,6 @@ commands:
     tags: [toolchain, check]
     parser: generic
     timeout_sec: 300
-  contract-check:
-    command: ["make", "contract-check"]
-    tags: [contract, check]
-    parser: generic
-    timeout_sec: 1800
   test-prepare:
     command: ["make", "test-prepare"]
     tags: [prepare, test]

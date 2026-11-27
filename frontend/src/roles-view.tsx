@@ -313,6 +313,7 @@ export function RolesView({
               <label className="read-field">
                 {ko.roleNameLabel}
                 <input
+                  aria-label={ko.roleNameLabel}
                   value={formName}
                   maxLength={64}
                   disabled={saveBusy || editorMode === "edit"}
@@ -366,6 +367,7 @@ export function RolesView({
               <label className="read-field">
                 {ko.roleInstructionsLabel}
                 <textarea
+                  aria-label={ko.roleInstructionsLabel}
                   rows={12}
                   value={formInstructions}
                   disabled={saveBusy}

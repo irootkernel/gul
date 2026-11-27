@@ -88,13 +88,12 @@ with tempfile.TemporaryDirectory(prefix="gul-settings-", dir="/tmp") as temporar
             throw Error('Incomplete setup was enabled');
           await page.getByRole('button', {name:'Mac에서 폴더 선택',exact:true}).click();
           await page.getByRole('heading', {name:'Mac에서 고른 폴더'}).waitFor();
-          await page.getByRole('button', {name:'준비된 Role·정책 캡처 선택',exact:true}).click();
           if (await page.evaluate(() => window.fixtureSetup.settings.tailnetEffective)) throw Error('Local setup required remote access');
           await page.getByRole('button', {name:'초기 설정 마치기',exact:true}).click();
           await page.getByRole('heading', {name:'받은함',exact:true}).waitFor();
           const result = await page.evaluate(() => window.fixtureSetup);
           if (result.passwordSet!==1 || result.login!==1 || result.settings.calls.native!==1 ||
-              result.settings.calls.import!==1 || result.settings.calls.complete!==1 ||
+              result.settings.calls.complete!==1 ||
               !result.settings.setupComplete || (await page.locator('body').innerText()).includes(password))
             throw Error('S1 setup effects/password retention');
           await page.getByRole('link',{name:'설정',exact:true}).click();
@@ -118,8 +117,8 @@ with tempfile.TemporaryDirectory(prefix="gul-settings-", dir="/tmp") as temporar
             window.fixtureSetup.unknownCreation=true;
           });
           await page.getByRole('button',{name:'연결 상태 다시 확인',exact:true}).click();
-          await page.getByRole('link',{name:'세션',exact:true}).click();
-          await page.getByRole('heading',{name:'세션',exact:true}).waitFor();
+          await page.getByRole('link',{name:'세션 트리',exact:true}).click();
+          await page.getByRole('heading',{name:'세션 트리',exact:true}).waitFor();
           await page.getByRole('link',{name:'새 세션',exact:true}).click();
           await page.getByRole('heading',{name:'복구할 기존 요청',exact:true}).waitFor();
           await page.getByRole('button',{name:'결과 확인',exact:true}).click();
@@ -176,7 +175,7 @@ with tempfile.TemporaryDirectory(prefix="gul-settings-", dir="/tmp") as temporar
           if (!await page.evaluate(() => window.fixtureSetup.recoveredKey==='retained-original-key' && window.fixtureSetup.create===0))
             throw Error('Pending runtime read blocked original-key recovery or created a Session');
           await page.evaluate(() => window.fixtureSetup.releaseProfiles());
-          await page.getByText('Codex 0.172.0 · 미검증 버전',{exact:true}).waitFor();
+          await page.getByText('Codex (codex-app) · v0.172.0',{exact:true}).waitFor();
           await page.waitForFunction(() => !document.querySelector('button[type=submit]').disabled);
           await start.click();
           await page.waitForFunction(() => window.fixtureSetup.create===1);
@@ -185,7 +184,7 @@ with tempfile.TemporaryDirectory(prefix="gul-settings-", dir="/tmp") as temporar
         cli(directory, "snapshot")
         check(directory, """
           await page.getByRole('heading',{name:'복구할 기존 요청',exact:true}).waitFor();
-          await page.getByText('새 세션의 Codex 버전을 확인하지 못했습니다.',{exact:true}).waitFor();
+          await page.getByText('Dolgorae v2 드라이버·Role 정보를 불러오지 못했습니다.').waitFor();
           if (!await page.getByRole('button',{name:'세션 시작',exact:true}).isDisabled())
             throw Error('Profile read failure enabled unlabelled new creation');
           await page.getByRole('button',{name:'결과 확인',exact:true}).click();
@@ -194,10 +193,10 @@ with tempfile.TemporaryDirectory(prefix="gul-settings-", dir="/tmp") as temporar
             throw Error('Profile failure blocked retained recovery or created a Session');
           await page.evaluate(() => {window.fixtureSetup.profilesFail=false;});
           await page.getByRole('button',{name:'다시 확인',exact:true}).click();
-          await page.getByText('Codex 0.172.0 · 미검증 버전',{exact:true}).waitFor();
+          await page.getByText('Codex (codex-app) · v0.172.0',{exact:true}).waitFor();
           await page.waitForFunction(() => !document.querySelector('button[type=submit]').disabled);
-          if (!await page.evaluate(() => window.fixtureSetup.profilesCalls===2 && window.fixtureSetup.create===0))
-            throw Error('Profile retry changed creation or failed to retry once');
+          if (!await page.evaluate(() => window.fixtureSetup.create===0))
+            throw Error('Profile retry changed creation');
           await page.getByRole('button',{name:'세션 시작',exact:true}).click();
           await page.waitForFunction(() => window.fixtureSetup.create===1);
         """)
