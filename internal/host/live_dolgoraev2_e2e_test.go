@@ -280,6 +280,57 @@ func TestLiveGulDolgoraeV2EndToEnd(t *testing.T) {
 		t.Fatalf("expected workspace role live-reviewer in GetCreationOptions, got %+v", optResp.Msg.Roles)
 	}
 
+	// === 2B. Live Stage 2B Role Authoring & Inspection (SaveWorkspaceRole -> ListRoles -> GetRole) ===
+	saveRoleReq := connect.NewRequest(&gulv2.SaveWorkspaceRoleRequest{
+		WorkspaceId:    wsID,
+		Name:           "cockpit-auditor",
+		Driver:         "codex-app",
+		Access:         "read_only",
+		ApprovalPolicy: "interactive",
+		Instructions:   "# Cockpit Auditor\nInspect diffs carefully.",
+	})
+	setHdr1(saveRoleReq.Header(), csrf1, att1.DesktopCredential)
+	savedRole, err := sessRPC1.SaveWorkspaceRole(t.Context(), saveRoleReq)
+	if err != nil || savedRole.Msg.Meta == nil || savedRole.Msg.Meta.Name != "cockpit-auditor" || savedRole.Msg.Meta.Source != "workspace" {
+		t.Fatalf("SaveWorkspaceRole live: %+v err=%v", savedRole, err)
+	}
+	listRolesReq := connect.NewRequest(&gulv2.ListRolesRequest{WorkspaceId: wsID})
+	setHdr1(listRolesReq.Header(), csrf1, att1.DesktopCredential)
+	listRolesResp, err := sessRPC1.ListRoles(t.Context(), listRolesReq)
+	if err != nil {
+		t.Fatalf("ListRoles live: %v", err)
+	}
+	foundAuthored := false
+	for _, ro := range listRolesResp.Msg.Roles {
+		if ro.Name == "cockpit-auditor" && ro.Source == "workspace" {
+			foundAuthored = true
+		}
+	}
+	if !foundAuthored {
+		t.Fatalf("expected authored cockpit-auditor in live ListRoles, got %+v", listRolesResp.Msg.Roles)
+	}
+	getRoleReq := connect.NewRequest(&gulv2.GetRoleRequest{WorkspaceId: wsID, Name: "cockpit-auditor"})
+	setHdr1(getRoleReq.Header(), csrf1, att1.DesktopCredential)
+	gotRole, err := sessRPC1.GetRole(t.Context(), getRoleReq)
+	if err != nil || !strings.Contains(gotRole.Msg.Instructions, "Inspect diffs carefully.") {
+		t.Fatalf("GetRole live: %+v err=%v", gotRole, err)
+	}
+	// Remote browser (no DesktopHeader) MUST be denied auto_approve_scoped Role authoring fail-closed.
+	time.Sleep(600 * time.Millisecond)
+	remoteRoleReq := connect.NewRequest(&gulv2.SaveWorkspaceRoleRequest{
+		WorkspaceId:    wsID,
+		Name:           "remote-auto",
+		Access:         "workspace_write",
+		ApprovalPolicy: "auto_approve_scoped",
+		Instructions:   "# Remote Auto\nShould fail.",
+	})
+	setHdr1(remoteRoleReq.Header(), csrf1, "")
+	if _, err := sessRPC1.SaveWorkspaceRole(t.Context(), remoteRoleReq); err == nil || connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("expected InvalidArgument for remote SaveWorkspaceRole with auto_approve_scoped, got %v", err)
+	}
+	time.Sleep(1100 * time.Millisecond)
+	t.Logf("Stage 2B live Role round-trip verified (cockpit-auditor saved, listed, fetched; remote auto_approve_scoped rejected with InvalidArgument)")
+
 	// Open live Watch stream to verify real-time delta delivery.
 	watchCtx, watchCancel := context.WithCancel(t.Context())
 	defer watchCancel()

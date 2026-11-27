@@ -78,4 +78,15 @@ func TestSaveWorkspaceRoleSafetyAndRendering(t *testing.T) {
 	if string(gotOutside) != "keep" {
 		t.Fatalf("symlink escape overwrote outside file: %q", string(gotOutside))
 	}
+
+	// M2: Role with output_schema must not be silently overwritten/stripped
+	existing := "---\nname: structured\naccess: read_only\napproval_policy: interactive\noutput_schema:\n  type: object\n---\nKeep schema.\n"
+	if err := os.WriteFile(filepath.Join(wsDir, ".dolgorae", "roles", "structured.md"), []byte(existing), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := eng.SaveWorkspaceRole(ctx, "subj-1", SaveRoleParams{
+		WorkspaceID: "ws-1", Name: "structured", Access: "read_only", Instructions: "Updated without schema",
+	}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("expected ErrInvalid when overwriting role with output_schema, got %v", err)
+	}
 }

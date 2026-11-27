@@ -2,6 +2,9 @@ package engine
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -126,41 +129,52 @@ func (e *Engine) SaveWorkspaceRole(ctx context.Context, subject string, p SaveRo
 		return dolgoraev2.RoleDetail{}, ErrNotFound
 	}
 	wsRoot := filepath.Clean(ws.CanonicalRoot)
-	dotDir := filepath.Join(wsRoot, ".dolgorae")
-	rolesDir := filepath.Join(dotDir, "roles")
-
-	if err := ensureContainedDir(wsRoot, dotDir); err != nil {
-		return dolgoraev2.RoleDetail{}, err
-	}
-	if err := ensureContainedDir(wsRoot, rolesDir); err != nil {
-		return dolgoraev2.RoleDetail{}, err
-	}
-
-	target := filepath.Join(rolesDir, p.Name+".md")
-	if fi, err := os.Lstat(target); err == nil {
-		if fi.Mode()&os.ModeSymlink != 0 || !fi.Mode().IsRegular() {
-			return dolgoraev2.RoleDetail{}, ErrInvalid
-		}
-	} else if !os.IsNotExist(err) {
-		return dolgoraev2.RoleDetail{}, ErrUnavailable
-	}
-
-	content := renderRoleMarkdown(p.Name, p.Driver, p.Model, p.Effort, access, policy, p.Instructions)
-	tmp, err := os.CreateTemp(rolesDir, ".role-*.tmp")
+	rootHandle, err := os.OpenRoot(wsRoot)
 	if err != nil {
 		return dolgoraev2.RoleDetail{}, ErrUnavailable
 	}
-	tmpPath := tmp.Name()
+	defer rootHandle.Close()
+
+	dotRoot, err := openOrCreateContainedSubdir(rootHandle, ".dolgorae")
+	if err != nil {
+		return dolgoraev2.RoleDetail{}, err
+	}
+	defer dotRoot.Close()
+
+	rolesRoot, err := openOrCreateContainedSubdir(dotRoot, "roles")
+	if err != nil {
+		return dolgoraev2.RoleDetail{}, err
+	}
+	defer rolesRoot.Close()
+
+	target := p.Name + ".md"
+	if fi, err := rolesRoot.Lstat(target); err == nil {
+		if fi.Mode()&os.ModeSymlink != 0 || !fi.Mode().IsRegular() {
+			return dolgoraev2.RoleDetail{}, ErrInvalid
+		}
+		if existing, rerr := rolesRoot.ReadFile(target); rerr == nil && hasPreservedOutputSchema(string(existing)) {
+			return dolgoraev2.RoleDetail{}, ErrInvalid
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return dolgoraev2.RoleDetail{}, ErrInvalid
+	}
+
+	var rnd [8]byte
+	if _, err := rand.Read(rnd[:]); err != nil {
+		return dolgoraev2.RoleDetail{}, ErrUnavailable
+	}
+	tmpName := ".role-" + hex.EncodeToString(rnd[:]) + ".tmp"
+	content := renderRoleMarkdown(p.Name, p.Driver, p.Model, p.Effort, access, policy, p.Instructions)
+	tmp, err := rolesRoot.OpenFile(tmpName, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return dolgoraev2.RoleDetail{}, ErrUnavailable
+	}
 	cleanupTmp := true
 	defer func() {
 		if cleanupTmp {
-			_ = os.Remove(tmpPath)
+			_ = rolesRoot.Remove(tmpName)
 		}
 	}()
-	if err := tmp.Chmod(0o600); err != nil {
-		_ = tmp.Close()
-		return dolgoraev2.RoleDetail{}, ErrUnavailable
-	}
 	if _, err := tmp.WriteString(content); err != nil {
 		_ = tmp.Close()
 		return dolgoraev2.RoleDetail{}, ErrUnavailable
@@ -168,7 +182,7 @@ func (e *Engine) SaveWorkspaceRole(ctx context.Context, subject string, p SaveRo
 	if err := tmp.Close(); err != nil {
 		return dolgoraev2.RoleDetail{}, ErrUnavailable
 	}
-	if err := os.Rename(tmpPath, target); err != nil {
+	if err := rolesRoot.Rename(tmpName, target); err != nil {
 		return dolgoraev2.RoleDetail{}, ErrUnavailable
 	}
 	cleanupTmp = false
@@ -207,31 +221,45 @@ func (e *Engine) SaveWorkspaceRole(ctx context.Context, subject string, p SaveRo
 	}, nil
 }
 
-func ensureContainedDir(root, dir string) error {
-	if fi, err := os.Lstat(dir); err == nil {
+func openOrCreateContainedSubdir(parent *os.Root, name string) (*os.Root, error) {
+	if fi, err := parent.Lstat(name); err == nil {
 		if fi.Mode()&os.ModeSymlink != 0 || !fi.IsDir() {
-			return ErrInvalid
+			return nil, ErrInvalid
 		}
-	} else if os.IsNotExist(err) {
-		if err := os.Mkdir(dir, 0o700); err != nil {
-			return ErrUnavailable
+	} else if errors.Is(err, os.ErrNotExist) {
+		if err := parent.Mkdir(name, 0o700); err != nil && !errors.Is(err, os.ErrExist) {
+			return nil, ErrUnavailable
+		}
+		if fi, lerr := parent.Lstat(name); lerr != nil || fi.Mode()&os.ModeSymlink != 0 || !fi.IsDir() {
+			return nil, ErrInvalid
 		}
 	} else {
-		return ErrUnavailable
+		return nil, ErrInvalid
 	}
-	resolvedRoot, err := filepath.EvalSymlinks(root)
+	child, err := parent.OpenRoot(name)
 	if err != nil {
-		return ErrUnavailable
+		return nil, ErrInvalid
 	}
-	resolvedDir, err := filepath.EvalSymlinks(dir)
-	if err != nil {
-		return ErrUnavailable
+	return child, nil
+}
+
+func hasPreservedOutputSchema(raw string) bool {
+	trimmed := strings.TrimPrefix(raw, "\ufeff")
+	if !strings.HasPrefix(trimmed, "---\n") && !strings.HasPrefix(trimmed, "---\r\n") {
+		return false
 	}
-	rel, err := filepath.Rel(resolvedRoot, resolvedDir)
-	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
-		return ErrInvalid
+	rest := trimmed[4:]
+	end := strings.Index(rest, "\n---")
+	if end < 0 {
+		return false
 	}
-	return nil
+	frontmatter := rest[:end]
+	for _, line := range strings.Split(frontmatter, "\n") {
+		if strings.HasPrefix(strings.TrimSpace(line), "output_schema:") {
+			return true
+		}
+	}
+	return false
 }
 
 func renderRoleMarkdown(name, driver, model, effort, access, policy, instructions string) string {
