@@ -88,6 +88,14 @@ const (
 	// SessionServiceResolveUnknownSubmitProcedure is the fully-qualified name of the SessionService's
 	// ResolveUnknownSubmit RPC.
 	SessionServiceResolveUnknownSubmitProcedure = "/gul.v2.SessionService/ResolveUnknownSubmit"
+	// SessionServiceListRolesProcedure is the fully-qualified name of the SessionService's ListRoles
+	// RPC.
+	SessionServiceListRolesProcedure = "/gul.v2.SessionService/ListRoles"
+	// SessionServiceGetRoleProcedure is the fully-qualified name of the SessionService's GetRole RPC.
+	SessionServiceGetRoleProcedure = "/gul.v2.SessionService/GetRole"
+	// SessionServiceSaveWorkspaceRoleProcedure is the fully-qualified name of the SessionService's
+	// SaveWorkspaceRole RPC.
+	SessionServiceSaveWorkspaceRoleProcedure = "/gul.v2.SessionService/SaveWorkspaceRole"
 	// OperatorServiceListInteractionsProcedure is the fully-qualified name of the OperatorService's
 	// ListInteractions RPC.
 	OperatorServiceListInteractionsProcedure = "/gul.v2.OperatorService/ListInteractions"
@@ -385,6 +393,9 @@ type SessionServiceClient interface {
 	RecoverCreation(context.Context, *connect.Request[v2.RecoverCreationRequest]) (*connect.Response[v2.RecoverCreationResponse], error)
 	Submit(context.Context, *connect.Request[v2.SubmitRequest]) (*connect.Response[v2.SubmitResponse], error)
 	ResolveUnknownSubmit(context.Context, *connect.Request[v2.ResolveUnknownSubmitRequest]) (*connect.Response[v2.ResolveUnknownSubmitResponse], error)
+	ListRoles(context.Context, *connect.Request[v2.ListRolesRequest]) (*connect.Response[v2.ListRolesResponse], error)
+	GetRole(context.Context, *connect.Request[v2.GetRoleRequest]) (*connect.Response[v2.RoleDetailResponse], error)
+	SaveWorkspaceRole(context.Context, *connect.Request[v2.SaveWorkspaceRoleRequest]) (*connect.Response[v2.RoleDetailResponse], error)
 }
 
 // NewSessionServiceClient constructs a client for the gul.v2.SessionService service. By default, it
@@ -458,6 +469,24 @@ func NewSessionServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(sessionServiceMethods.ByName("ResolveUnknownSubmit")),
 			connect.WithClientOptions(opts...),
 		),
+		listRoles: connect.NewClient[v2.ListRolesRequest, v2.ListRolesResponse](
+			httpClient,
+			baseURL+SessionServiceListRolesProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("ListRoles")),
+			connect.WithClientOptions(opts...),
+		),
+		getRole: connect.NewClient[v2.GetRoleRequest, v2.RoleDetailResponse](
+			httpClient,
+			baseURL+SessionServiceGetRoleProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("GetRole")),
+			connect.WithClientOptions(opts...),
+		),
+		saveWorkspaceRole: connect.NewClient[v2.SaveWorkspaceRoleRequest, v2.RoleDetailResponse](
+			httpClient,
+			baseURL+SessionServiceSaveWorkspaceRoleProcedure,
+			connect.WithSchema(sessionServiceMethods.ByName("SaveWorkspaceRole")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -473,6 +502,9 @@ type sessionServiceClient struct {
 	recoverCreation      *connect.Client[v2.RecoverCreationRequest, v2.RecoverCreationResponse]
 	submit               *connect.Client[v2.SubmitRequest, v2.SubmitResponse]
 	resolveUnknownSubmit *connect.Client[v2.ResolveUnknownSubmitRequest, v2.ResolveUnknownSubmitResponse]
+	listRoles            *connect.Client[v2.ListRolesRequest, v2.ListRolesResponse]
+	getRole              *connect.Client[v2.GetRoleRequest, v2.RoleDetailResponse]
+	saveWorkspaceRole    *connect.Client[v2.SaveWorkspaceRoleRequest, v2.RoleDetailResponse]
 }
 
 // ListSessions calls gul.v2.SessionService.ListSessions.
@@ -525,6 +557,21 @@ func (c *sessionServiceClient) ResolveUnknownSubmit(ctx context.Context, req *co
 	return c.resolveUnknownSubmit.CallUnary(ctx, req)
 }
 
+// ListRoles calls gul.v2.SessionService.ListRoles.
+func (c *sessionServiceClient) ListRoles(ctx context.Context, req *connect.Request[v2.ListRolesRequest]) (*connect.Response[v2.ListRolesResponse], error) {
+	return c.listRoles.CallUnary(ctx, req)
+}
+
+// GetRole calls gul.v2.SessionService.GetRole.
+func (c *sessionServiceClient) GetRole(ctx context.Context, req *connect.Request[v2.GetRoleRequest]) (*connect.Response[v2.RoleDetailResponse], error) {
+	return c.getRole.CallUnary(ctx, req)
+}
+
+// SaveWorkspaceRole calls gul.v2.SessionService.SaveWorkspaceRole.
+func (c *sessionServiceClient) SaveWorkspaceRole(ctx context.Context, req *connect.Request[v2.SaveWorkspaceRoleRequest]) (*connect.Response[v2.RoleDetailResponse], error) {
+	return c.saveWorkspaceRole.CallUnary(ctx, req)
+}
+
 // SessionServiceHandler is an implementation of the gul.v2.SessionService service.
 type SessionServiceHandler interface {
 	ListSessions(context.Context, *connect.Request[v2.ListSessionsRequest]) (*connect.Response[v2.ListSessionsResponse], error)
@@ -537,6 +584,9 @@ type SessionServiceHandler interface {
 	RecoverCreation(context.Context, *connect.Request[v2.RecoverCreationRequest]) (*connect.Response[v2.RecoverCreationResponse], error)
 	Submit(context.Context, *connect.Request[v2.SubmitRequest]) (*connect.Response[v2.SubmitResponse], error)
 	ResolveUnknownSubmit(context.Context, *connect.Request[v2.ResolveUnknownSubmitRequest]) (*connect.Response[v2.ResolveUnknownSubmitResponse], error)
+	ListRoles(context.Context, *connect.Request[v2.ListRolesRequest]) (*connect.Response[v2.ListRolesResponse], error)
+	GetRole(context.Context, *connect.Request[v2.GetRoleRequest]) (*connect.Response[v2.RoleDetailResponse], error)
+	SaveWorkspaceRole(context.Context, *connect.Request[v2.SaveWorkspaceRoleRequest]) (*connect.Response[v2.RoleDetailResponse], error)
 }
 
 // NewSessionServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -606,6 +656,24 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 		connect.WithSchema(sessionServiceMethods.ByName("ResolveUnknownSubmit")),
 		connect.WithHandlerOptions(opts...),
 	)
+	sessionServiceListRolesHandler := connect.NewUnaryHandler(
+		SessionServiceListRolesProcedure,
+		svc.ListRoles,
+		connect.WithSchema(sessionServiceMethods.ByName("ListRoles")),
+		connect.WithHandlerOptions(opts...),
+	)
+	sessionServiceGetRoleHandler := connect.NewUnaryHandler(
+		SessionServiceGetRoleProcedure,
+		svc.GetRole,
+		connect.WithSchema(sessionServiceMethods.ByName("GetRole")),
+		connect.WithHandlerOptions(opts...),
+	)
+	sessionServiceSaveWorkspaceRoleHandler := connect.NewUnaryHandler(
+		SessionServiceSaveWorkspaceRoleProcedure,
+		svc.SaveWorkspaceRole,
+		connect.WithSchema(sessionServiceMethods.ByName("SaveWorkspaceRole")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/gul.v2.SessionService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case SessionServiceListSessionsProcedure:
@@ -628,6 +696,12 @@ func NewSessionServiceHandler(svc SessionServiceHandler, opts ...connect.Handler
 			sessionServiceSubmitHandler.ServeHTTP(w, r)
 		case SessionServiceResolveUnknownSubmitProcedure:
 			sessionServiceResolveUnknownSubmitHandler.ServeHTTP(w, r)
+		case SessionServiceListRolesProcedure:
+			sessionServiceListRolesHandler.ServeHTTP(w, r)
+		case SessionServiceGetRoleProcedure:
+			sessionServiceGetRoleHandler.ServeHTTP(w, r)
+		case SessionServiceSaveWorkspaceRoleProcedure:
+			sessionServiceSaveWorkspaceRoleHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -675,6 +749,18 @@ func (UnimplementedSessionServiceHandler) Submit(context.Context, *connect.Reque
 
 func (UnimplementedSessionServiceHandler) ResolveUnknownSubmit(context.Context, *connect.Request[v2.ResolveUnknownSubmitRequest]) (*connect.Response[v2.ResolveUnknownSubmitResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.SessionService.ResolveUnknownSubmit is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) ListRoles(context.Context, *connect.Request[v2.ListRolesRequest]) (*connect.Response[v2.ListRolesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.SessionService.ListRoles is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) GetRole(context.Context, *connect.Request[v2.GetRoleRequest]) (*connect.Response[v2.RoleDetailResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.SessionService.GetRole is not implemented"))
+}
+
+func (UnimplementedSessionServiceHandler) SaveWorkspaceRole(context.Context, *connect.Request[v2.SaveWorkspaceRoleRequest]) (*connect.Response[v2.RoleDetailResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.SessionService.SaveWorkspaceRole is not implemented"))
 }
 
 // OperatorServiceClient is a client for the gul.v2.OperatorService service.

@@ -25,6 +25,9 @@ service SessionService {
   rpc RecoverCreation(RecoverCreationRequest) returns (RecoverCreationResponse);
   rpc Submit(SubmitRequest) returns (SubmitResponse);
   rpc ResolveUnknownSubmit(ResolveUnknownSubmitRequest) returns (ResolveUnknownSubmitResponse);
+  rpc ListRoles(ListRolesRequest) returns (ListRolesResponse);
+  rpc GetRole(GetRoleRequest) returns (RoleDetailResponse);
+  rpc SaveWorkspaceRole(SaveWorkspaceRoleRequest) returns (RoleDetailResponse);
 }
 service OperatorService {
   rpc ListInteractions(ListInteractionsRequest) returns (ListInteractionsResponse);
@@ -691,6 +694,36 @@ message RoleOption {
   string effort = 5;
   string access = 6;
   string approval_policy = 7;
+}
+
+message ListRolesRequest {
+  string workspace_id = 1;
+}
+
+message ListRolesResponse {
+  repeated RoleOption roles = 1;
+}
+
+message GetRoleRequest {
+  string workspace_id = 1;
+  string name = 2;
+}
+
+message SaveWorkspaceRoleRequest {
+  string workspace_id = 1;
+  string name = 2;
+  string driver = 3;
+  string model = 4;
+  string effort = 5;
+  string access = 6;
+  string approval_policy = 7;
+  string instructions = 8;
+}
+
+message RoleDetailResponse {
+  RoleOption meta = 1;
+  string instructions = 2;
+  string output_schema_json = 3;
 }
 
 message GetCreationOptionsResponse {

@@ -9,7 +9,7 @@ import {operatorFixture} from "./operator-fixture";
 import {resultFixture} from "./result-fixture";
 import {DraftAttachmentSchema, type DraftAttachment} from "../../api/generated/ts/gul/v2/gul_pb";
 import type {ReadClients} from "../src/read-clients";
-import {GetCreationOptionsResponseSchema, GetSummaryResponseSchema, DiagnosticHealth} from "../../api/generated/ts/gul/v2/gul_pb";
+import {GetCreationOptionsResponseSchema, GetSummaryResponseSchema, DiagnosticHealth, ListRolesResponseSchema, RoleDetailResponseSchema, RoleOptionSchema} from "../../api/generated/ts/gul/v2/gul_pb";
 import {comparisonControl, fileCalls, readFilesFixture} from "./read-files-fixture";
 Object.assign(window, {fixtureFiles: fileCalls, fixtureComparison: comparisonControl});
 
@@ -226,6 +226,23 @@ const clients: ReadClients = {
       if (request.archived !== undefined) session.archived = request.archived;
       if (request.name !== undefined) session.name = request.name;
       return create(UpdateSessionResponseSchema, {session});
+    },
+    async listRoles() {
+      return create(ListRolesResponseSchema, {
+        roles: [create(RoleOptionSchema, {name: "reviewer", source: "workspace", driver: "codex-app", access: "read_only", approvalPolicy: "interactive"})],
+      });
+    },
+    async getRole(request) {
+      return create(RoleDetailResponseSchema, {
+        meta: create(RoleOptionSchema, {name: request.name || "reviewer", source: "workspace", driver: "codex-app", access: "read_only", approvalPolicy: "interactive"}),
+        instructions: "# Reviewer\n코드를 검토합니다.",
+      });
+    },
+    async saveWorkspaceRole(request) {
+      return create(RoleDetailResponseSchema, {
+        meta: create(RoleOptionSchema, {name: request.name || "custom", source: "workspace", driver: request.driver || "", model: request.model || "", effort: request.effort || "", access: request.access || "read_only", approvalPolicy: request.approvalPolicy || "interactive"}),
+        instructions: request.instructions || "",
+      });
     },
   },
   attachments: {

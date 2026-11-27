@@ -41,6 +41,14 @@ func TestDolgoraeV2ConnectRPCHandlers(t *testing.T) {
 			Roles: []dolgoraev2.RoleSummary{{Name: "reviewer", Source: "workspace", Driver: &drv, Access: "read_only", ApprovalPolicy: "auto_deny"}},
 		})
 	})
+	mux.HandleFunc("GET /v2/roles/{name}", func(w http.ResponseWriter, r *http.Request) {
+		name := r.PathValue("name")
+		drv := "codex-app"
+		_ = json.NewEncoder(w).Encode(dolgoraev2.RoleDetail{
+			RoleSummary:  dolgoraev2.RoleSummary{Name: name, Source: "workspace", Driver: &drv, Access: "read_only", ApprovalPolicy: "interactive"},
+			Instructions: "# Role " + name + "\nCheck everything.",
+		})
+	})
 	mux.HandleFunc("POST /v2/sessions", func(w http.ResponseWriter, r *http.Request) {
 		var req dolgoraev2.CreateSessionRequest
 		_ = json.NewDecoder(r.Body).Decode(&req)
@@ -202,6 +210,53 @@ func TestDolgoraeV2ConnectRPCHandlers(t *testing.T) {
 	}
 	if !exactPermissionSetMatch([]string{"fs.read", "fs.write"}, []string{"fs.write", "fs.read"}) {
 		t.Fatalf("exact permission set match should succeed")
+	}
+
+	// Stage 2B: ListRoles, GetRole, SaveWorkspaceRole + remote auto_approve_scoped denial
+	roleList, err := h.ListRoles(context.Background(), connect.NewRequest(&gulv2.ListRolesRequest{WorkspaceId: "ws-1"}))
+	if err != nil || len(roleList.Msg.Roles) != 1 || roleList.Msg.Roles[0].Name != "reviewer" {
+		t.Fatalf("ListRoles failed: %+v err=%v", roleList, err)
+	}
+	roleDetail, err := h.GetRole(context.Background(), connect.NewRequest(&gulv2.GetRoleRequest{WorkspaceId: "ws-1", Name: "reviewer"}))
+	if err != nil || roleDetail.Msg.Meta.Name != "reviewer" || roleDetail.Msg.Instructions == "" {
+		t.Fatalf("GetRole failed: %+v err=%v", roleDetail, err)
+	}
+	saved, err := h.SaveWorkspaceRole(context.Background(), connect.NewRequest(&gulv2.SaveWorkspaceRoleRequest{
+		WorkspaceId:    "ws-1",
+		Name:           "auditor",
+		Driver:         "codex-app",
+		Access:         "read_only",
+		ApprovalPolicy: "interactive",
+		Instructions:   "# Auditor\nAudit carefully.",
+	}))
+	if err != nil || saved.Msg.Meta.Name != "auditor" {
+		t.Fatalf("SaveWorkspaceRole failed: %+v err=%v", saved, err)
+	}
+	// Remote browser (non-desktop) must NOT author auto_approve_scoped roles
+	b := &BrowserBoundary{}
+	h.Boundary = b
+	remoteCtx := context.WithValue(context.Background(), authRequestKey{}, &authRequest{owner: b, desktop: false})
+	if _, err := h.SaveWorkspaceRole(remoteCtx, connect.NewRequest(&gulv2.SaveWorkspaceRoleRequest{
+		WorkspaceId:    "ws-1",
+		Name:           "auto-role",
+		Driver:         "codex-app",
+		Access:         "workspace_write",
+		ApprovalPolicy: "auto_approve_scoped",
+		Instructions:   "# Auto\nRun.",
+	})); err == nil {
+		t.Fatalf("expected remote SaveWorkspaceRole with auto_approve_scoped to fail")
+	}
+	// Desktop host IS allowed to author auto_approve_scoped roles
+	desktopCtx := context.WithValue(context.Background(), authRequestKey{}, &authRequest{owner: b, desktop: true})
+	if _, err := h.SaveWorkspaceRole(desktopCtx, connect.NewRequest(&gulv2.SaveWorkspaceRoleRequest{
+		WorkspaceId:    "ws-1",
+		Name:           "auto-role",
+		Driver:         "codex-app",
+		Access:         "workspace_write",
+		ApprovalPolicy: "auto_approve_scoped",
+		Instructions:   "# Auto\nRun.",
+	})); err != nil {
+		t.Fatalf("expected desktop SaveWorkspaceRole with auto_approve_scoped to succeed: %v", err)
 	}
 }
 
