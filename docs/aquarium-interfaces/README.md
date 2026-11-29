@@ -1,0 +1,1446 @@
+# Aquarium interface set v1
+
+| Field | Value |
+| --- | --- |
+| Name | Aquarium interface set v1 |
+| Document revision | 1.0.0 |
+| Status | Accepted by Master on 2026-11-29 |
+| Home | Gul repository (`irootkernel/gul`), `docs/aquarium-interfaces/README.md` (decision D6) |
+| Scope | Interfaces I1–I7 between Gul and Dolgorae, Sorage, Haeryong, Haepari, Podway, Gaori, Mulgae, Sanho and Gaebokchi |
+| Citation | Gul repository (`irootkernel/gul`), `docs/aquarium-interfaces/README.md`, "Aquarium interface set v1", plus the Gul commit the citing tool read |
+
+This is the normative specification of the interfaces that make Gul the
+Aquarium cockpit. Gul is the only frontend and the only user login. It routes
+user actions to the tool that owns them and aggregates read-only observations.
+Each tool keeps its data, rules, jobs and domain authorization. Gul holds no
+domain logic and no persistent copy of tool data.
+
+The text starts from §5 of the cockpit direction draft and applies Master's
+decisions D1–D39 ([Appendix A](#appendix-a-decision-record)) and the Phase 1
+replies of all nine tools ([Appendix B](#appendix-b-changes-from-the-direction-draft)).
+D31–D39 and the corrections that Appendix B lists last come from an
+independent review of the registration, cited by review ID (R1 to R5). Where
+the draft and this document differ, this document wins.
+
+Within Gul, this document is a cross-tool contract hosted here by decision D6.
+It creates no Gul Current State. Gul adopts it into its own requirements and
+architecture in roadmap Task E18-T1. The order in which Gul and the tools
+deliver the work that uses these interfaces is set by the
+[cockpit Initiatives](../initiatives/README.md) (D40–D46), not by this
+document.
+
+## 1. Conventions
+
+### 1.1 Terms
+
+- **MUST**, **MUST NOT**, **SHOULD** and **MAY** carry their usual
+  requirement meanings.
+- **Tool**: one of the nine products in scope. **Gul** is the only consumer
+  this set defines.
+- **Origin**: where a user request reaches Gul from. `local` is Gul.app's own
+  shell or a browser on the Mac's loopback interface. `remote` is everything
+  else, in practice a Tailnet browser.
+- **Remote boundary**: crossed whenever Gul answers a `remote` request. A value
+  that "never crosses the remote boundary" may still appear in a Mac-local
+  view, rendered as escaped text.
+- **Native envelope**: a tool's own released response and error shape.
+- **Registered mapping**: the rule, recorded in this set, by which Gul reads a
+  native envelope (§2.3).
+
+### 1.2 Interfaces and implementers
+
+| ID | Interface | Implemented by | Consumed by |
+| --- | --- | --- | --- |
+| I1 | Service profile | Dolgorae, Sorage, Haeryong, Haepari (observer subset) | Gul |
+| I2 | Client context | Gul (sender); I1 tools (recorders) | I1 tools |
+| I3 | Operation manifest | I1 tools | Gul router |
+| I4 | CLI observation profile | Podway, Gaori, Mulgae, Sanho, Gaebokchi | Gul |
+| I5 | Correlation context and refs | Dolgorae and skills (propagate); every tool except Sanho and Gaebokchi (record, §7.7) | Gul |
+| I6 | Untrusted content delivery | Haeryong renderer | Gul shell |
+| I7 | Tool registration | Gul (Mac-local configuration) | Gul |
+
+Dolgorae is reached only through its socket; its `--json` CLI is outside this
+set. Sanho and Gaebokchi replied after the other seven tools; their rows
+follow D27 and D28, and the I4 amendments they asked for are D29.
+
+### 1.3 Versioning
+
+- "v1" is the compatibility identity that tools cite. The document revision
+  follows `major.minor.patch`. A clarification raises `patch`. An additive
+  rule or field raises `minor`. A change that breaks a conforming v1
+  implementation needs "v2" and Master's decision.
+- A tool cites the set name and the Gul commit it read. Gul cites the tool's
+  contract by digest, exact identity or version range (§9).
+- Unknown additive fields are ignored by every reader of every document
+  defined here. Unknown values of a closed vocabulary are handled as each
+  section states, never guessed.
+
+## 2. Envelopes, errors and versions
+
+These rules are shared by I1 and I4.
+
+### 2.1 Declared native envelopes (D7)
+
+A tool keeps its released closed envelope. It MUST declare it: in the describe
+document for I1 (§3.2), in the handshake for I4 (§6.4), or through a
+registered mapping when its handshake is closed. Gul maps each declared
+envelope. No tool is asked to rewrap a released API.
+
+The Aquarium envelope (§2.2) is an optional profile. A tool adopts it only by
+its own decision:
+
+- Gaori adopts it for its read-only `--json` outputs (D2).
+- Mulgae adds an additive `--output aquarium-json` mode and leaves
+  `--output json` unchanged.
+- Podway keeps `podway.output/v4` and `podway.error/v2` under a registered
+  mapping.
+- Sorage, Haeryong, Dolgorae and Haepari keep their native HTTP envelopes.
+
+### 2.2 The Aquarium envelope profile
+
+The top-level `schema` key is a string of the form
+`<tool>.<document>/v<major>`. It is shared by I1 and I4.
+
+Service success and error:
+
+```json
+{"schema": "<tool>.<document>/v1", "data": {}, "next_cursor": null, "revision": "…", "request_id": "…"}
+```
+
+```json
+{"schema": "<tool>.error/v1", "error": {"code": "…", "retryable": false, "message_key": "…"}, "request_id": "…"}
+```
+
+CLI success and error:
+
+```json
+{
+  "schema": "gaori.runs-list/v1",
+  "tool_version": "v0.1.21",
+  "source": {"revision": "…"},
+  "data": {},
+  "page": {"next_cursor": null}
+}
+```
+
+```json
+{"schema": "gaori.error/v1", "tool_version": "v0.1.21", "error": {"code": "config_not_found", "retryable": false}}
+```
+
+Rules for the profile:
+
+- `next_cursor`, `revision` and `page` appear only where they apply.
+- `message_key` is optional and additive. When present it is fixed per code
+  and never echoes input. `error.details`, when present, carries only typed,
+  bounded values, never untrusted strings or paths. Human text and paths go to
+  stderr (I4) or the tool's log (I1).
+- A document schema identifier that existed before the envelope stays inside
+  `data` unchanged, for example Gaori's `gaori-command-stats.v1`. The same
+  holds for tool-specific `schema_version` fields.
+- The letter case of `code` is the tool's choice and is part of its contract.
+
+### 2.3 Registered mappings
+
+A registered mapping tells Gul where a native envelope keeps the values this
+set names. A mapping is added or changed only by a revision of this set. The
+tool's published contract stays the authority for every field; a mapping never
+adds meaning.
+
+| Tool | Native envelope | Mapping |
+| --- | --- | --- |
+| Sorage | `sorage.envelope/v1`: `{ok, data, meta: {requestId}}`; errors `{ok: false, error: {code, message, details, recovery}, meta}` | `data` → data; `meta.requestId` → request id; `error.code` → code |
+| Haeryong | v1: `{data, request_id}`; lists use `data.items` and a nullable `data.next_cursor`; errors `{error: {code, message, retryable, details}, request_id}` | As named. `revision` and `etag` are per resource. Contract kind `json-schema-2020-12` |
+| Dolgorae | `native`: bare resources; errors `{error: {code, message, details}}` | The pinned OpenAPI document is the authority for each response shape. It carries no class, remote marking or error table, so it admits no operation by itself (§5.1, D32) |
+| Haepari | `haepari.envelope/v1`: `{schema, operation, ok, data}` or `{…, error: {code, message, retry}}`; paging `more` and `next_cursor` inside `data`; streams are `haepari.observer/v1` NDJSON records | `retry: none` → not retryable; `retry_same_key` → retryable with the identical request; `reconcile` → class `reconcile` (§2.4). Every request carries Haepari's protocol headers |
+| Podway | `podway.output/v4`, `podway.error/v2` | `schema` ← `result.schema`; `generated_at` ← same key; `source.revision` ← `<workspace.uuid>:<latest_workspace_sequence>`; `source.sequence` ← `workspace.latest_workspace_sequence`; `data` ← `result`; `page.next_cursor` ← `result.next_page_token`. Errors: `code`, `retryable`, `exit_code` and allowlisted typed detail fields only |
+| Mulgae | `mulgae-command-result.v27` (`--output json`), unchanged for its agent consumers | Not consumed by Gul. Gul reads `--output aquarium-json`, which wraps the same result object as `data` with per-document schemas such as `mulgae.runs-list/v1` and `mulgae.run-status/v1`, and `mulgae.error/v1` on stdout for every failure, usage errors included |
+| Gaori | Aquarium envelope | None needed |
+| Sanho | Bare documents per Sanho's `docs/cli-json.md`, with no `schema` key; errors `{error: {code, message}}` on stdout, with `reason`, `paths` and `recovery_id` for sync-family errors; exits 0, 1 and 2 | A response is an error if and only if it has a top-level `error` object, whatever the exit code. `error.code` → code; `data` ← the whole document. No `source.revision`: Gul derives a marker by hashing `status --json` without `canonical.data_age_seconds`. No paging |
+| Gaebokchi | `gaebokchi.usage-snapshot/v1`, declared in the handshake only: `{results: [{target_id, provider, account, status, used_percent, cleanup_failed, period, reset_at}]}`. The document has no `schema` key and no error form | `data` ← the whole document. A parsable document is a success document whatever the exit code: exit 0, exit 1, and the signal exits 130 and 143 when stdout was still writable. Exit 2 leaves stdout empty. No `source.revision`, change marker or paging. `target_id` is invocation-local, not a durable key. `period` and `reset_at` arrive with Gaebokchi's EPIC-016; a row without `period` has an unknown window. Known native exception (D36): for Grok, Gaebokchi reports `status: ok` with `used_percent: 0` when the provider omits the percentage. The document cannot tell that zero from a measured one, so Gul labels a Grok row with `ok` and 0 as "not a measurement" and never shows it as a measured 0% |
+
+The envelope names for Sorage, Haepari, Podway and Mulgae are the tools' own.
+Haeryong and Dolgorae declare theirs in their describe documents; until then
+Gul's registration pins the contract digest. Dolgorae's describe document and
+manifest belong to its optional EPIC-037. Until they exist, Gul's built-in v2
+client is the registered adapter (D32).
+
+### 2.4 Error tables (D8)
+
+Error metadata is a static table that the tool publishes per code. It is not
+carried in each error body.
+
+```json
+{"code": "WORKSPACE_BUSY", "exit_code": 4, "action_class": "retry", "retryable": true}
+```
+
+- I1 tools publish the table as `errors[]` in the operation manifest, with
+  `http_status`.
+- I4 tools publish it as `errors[]` in the handshake, with `exit_code`. A tool
+  whose handshake document is closed publishes it in its own contract, and the
+  registered mapping pins it to the contract identity.
+- `retryable: true` means only this: the identical request is safe to send
+  again after backoff and may then succeed with no other change. A conflict
+  that must not be resent unchanged is never `retryable`, whatever exit class
+  or status it shares with transient codes.
+- Where an error body of the Aquarium profile also carries `retryable`, body
+  and table MUST agree. On disagreement Gul does not retry.
+- A native envelope may carry a bit of the same name with its own meaning.
+  The registered mapping then says so, the table alone decides, and Gul
+  resends an unchanged request only for class `retry`. Podway is the
+  registered case, described with its table below.
+- Gul decides from `code` and the table alone. Gul MUST NOT forward `message`,
+  `details`, `recovery` or any other native error text across the remote
+  boundary. It shows the code and its own Korean text for the class.
+
+This set owns the `action_class` vocabulary. Each tool owns the assignment of
+its codes to classes. Gul owns the rendering.
+
+| `action_class` | Meaning | Gul behavior |
+| --- | --- | --- |
+| `empty` | A typed "nothing here" or "not configured" state | Empty state, not a failure |
+| `retry` | Transient; requires `retryable: true` | Retry with backoff |
+| `refresh` | The caller's view is stale: revision conflict, stale cursor or page token, rotated epoch | Re-read, then let the user decide; never resend unchanged |
+| `reconcile` | The outcome of an earlier request is unknown | Look up the original outcome before anything else |
+| `fix_request` | The request is invalid | Report; no retry |
+| `denied` | Not permitted for this caller or class | Report; no retry |
+| `unavailable` | The tool or a feature is not ready | Area or feature unavailable |
+| `target_missing` | The addressed target no longer exists | Drop the target from the inventory |
+| `target_incompatible` | One target is unreadable by this tool release | Mark only that target incompatible |
+| `incompatible` | The tool or contract does not match the registration | Mark the tool's areas incompatible |
+| `operator_repair` | Needs action on the Mac | Show the code; point to the CLI |
+
+A code missing from the table, or an unknown class, is treated as
+`operator_repair` with `retryable: false`. Gul shows a native code only when
+it matches a table entry exactly. For any other value it shows its own fixed
+fallback identifier, and the native value stays on the Mac.
+
+A tool that has no error document keys its table by `exit_code` alone. Gul
+first checks stdout for a parsable document (§2.3) and uses the exit-keyed
+table only when there is none. Gaebokchi: exit 2, or exit 1 with no parsable
+document, is `operator_repair`. Exits 130 and 143 mean the query was
+interrupted. A snapshot comes with them only when stdout was still writable;
+in it, rows that had already resolved keep their status and only the
+unresolved rows are `cancelled`. Without a parsable document the query counts
+as cancelled, and Gul keeps the previous snapshot. None is retryable.
+
+The assignment below comes from Podway's Phase 1 reply. Gul uses it under the
+exact contract pin (§6.4, D23) until Podway publishes its table, which is then
+the authority:
+
+| Codes (exit) | Class |
+| --- | --- |
+| `WORKSPACE_NOT_INITIALIZED` (5), `SESSION_NOT_FOUND` (1) | `empty` |
+| `WORKSPACE_BUSY`, `WORKSPACE_MAINTENANCE` (4) | `retry` |
+| `HISTORY_PAGE_TOKEN_STALE` (4) | `refresh`: restart paging from the first page (§6.2) |
+| `WORKSPACE_CONTRACT_MISMATCH`, `LEGACY_RUNTIME_STATE_UNSUPPORTED`, `WORKSPACE_SCHEMA_UNSUPPORTED` (5) | `target_incompatible` |
+| `NOT_A_GIT_WORKTREE`, `WORKTREE_GONE` (5) | `target_missing` |
+| `WORKSPACE_STATE_UNREADABLE` (5) | `operator_repair` |
+
+In this interim assignment only the `retry` row is retryable. Podway's native
+`retryable` bit means that a new assessment may succeed, not that the
+identical request may be sent again. Fifteen released codes carry it outside
+class `retry`, `HISTORY_PAGE_TOKEN_STALE` among them. Gul therefore ignores
+the native bit for Podway and follows the table. How Podway's published table
+represents those codes is settled in Podway's PANEL-001.
+
+Sanho's assignment for its read set comes from its reply. Gul uses it until
+Sanho's handshake publishes the table. All codes exit 1 unless noted:
+
+| Codes | Class |
+| --- | --- |
+| `not_in_workspace` | `empty` |
+| `v1_workspace` | `target_incompatible` |
+| `registry_lock_timeout` | `retry` |
+| `canonical_unreachable`, `inspection_unavailable` | `unavailable`, not retryable |
+| `invalid_arguments`, `unknown_target` | `fix_request` |
+| `clone_missing`, `config_corrupt`, `base_corrupt`, `too_large`, `internal` (exit 2) | `operator_repair` |
+
+### 2.5 Version strings
+
+`tool_version` is an opaque string equal to the tool's handshake or describe
+version. Tools MAY emit one leading `v` (Gaori and Podway do). A consumer that
+compares versions for equality strips at most one leading `v` and otherwise
+treats the string as opaque.
+
+A registration that pins a tool by a version range (Sanho, D27) needs an
+order, which is this one:
+
+- After one leading `v` is stripped, a release version matches
+  `^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$` exactly.
+- Release versions compare by major, then minor, then patch, each as an
+  integer. `v0.2.9` is below `v0.2.10`, and `v0.10.0` is above it.
+- Any other string is outside every range and makes the tool `incompatible`:
+  a prerelease or build suffix, a development form such as
+  `v0.2.8-dev.<sha>`, or a malformed value.
+
+## 3. I1 — Service profile
+
+For tools with interactive or stateful features.
+
+### 3.1 Transport
+
+- **`uds` (preferred).** HTTP/1.1 over a Unix domain socket at a documented
+  path. Only processes of the server's own UID may connect. The server
+  enforces this in one of two ways and documents which:
+  - `uid`: it reads the peer credential of each connection and requires the
+    peer UID to equal its own.
+  - `path-permissions`: where the runtime cannot read peer credentials, the
+    socket is mode 0600 inside a directory that is mode 0700 and owned by the
+    server's UID, checked at startup.
+- Gul verifies that the peer UID of the socket equals its own UID before it
+  sends a request.
+- On a socket transport the `Host` header is the literal `localhost`. A server
+  MUST NOT apply a port-bound `Host` allowlist to a socket listener.
+- **`loopback-credential` (fallback).** HTTP/1.1 on `127.0.0.1` with a
+  tool-issued, revocable client credential that Gul stores mode 0600 on the
+  Mac and sends in `Authorization`. It never reaches a browser. A tool uses
+  it when a socket listener is not feasible (Sorage, if its probe fails), and
+  the credential is then a dedicated client credential, never the tool's CLI
+  or administrative token.
+- **Interim exception (D18).** For the first read-only Library slice Gul may
+  use a Haeryong owner-pairing bearer, which carries full owner authority.
+  Gul uses it only for the registered read-only Library operations on the
+  one registered loopback endpoint and routes no write, configuration change
+  or other class through it. The cockpit principal on the socket replaces
+  it.
+- TCP loopback otherwise stays the tool's own business.
+- A tool MAY require its own protocol headers on every request (Haepari's
+  `X-Haepari-Protocol-*`). It lists them in the describe document. Headers
+  needed to reach the describe route itself are recorded in the registered
+  mapping.
+- Gul never manages another tool's processes (D33). It never spawns,
+  signals, kills or supervises a tool's service, and it installs no
+  LaunchAgent for one. A stopped service shows as unavailable, and Gul does
+  not repair it. The short-lived read commands that Gul's own runner starts
+  and stops under I4 (§6.1) are not tool services.
+- The one exception is Dolgorae (D32). Gul keeps its existing integration:
+  it finds the `dolgorae` executable and starts `dolgorae serve` when the
+  daemon is absent. It never terminates `dolgorae serve`.
+- Forwarding a request that a running tool carries out through its own API,
+  a restart included, is routing and is bound by §5.4. It is not process
+  management.
+
+### 3.2 Discovery
+
+```http
+GET /aquarium/v1/describe
+```
+
+```json
+{
+  "schema": "aquarium.describe/v1",
+  "tool": "sorage",
+  "tool_version": "v0.1.7",
+  "instance_id": "…",
+  "peer_check": "path-permissions",
+  "api": [
+    {"base": "/api/v1", "contract": "openapi-3.1", "digest": "sha256:…", "envelope": "sorage.envelope/v1"}
+  ],
+  "manifest": "/aquarium/v1/operations",
+  "events": [
+    {"mode": "poll", "scope": "tool", "operation": "handoff.list", "marker": "updatedSince"}
+  ],
+  "required_headers": [],
+  "capabilities": ["handoffs", "memos", "channels.read"],
+  "content_origins": []
+}
+```
+
+- `contract` names the kind of machine contract, for example `openapi-3.1` or
+  `json-schema-2020-12`. The contract is versioned in the tool's repository,
+  and Gul pins it by `digest`.
+- `envelope` names the envelope of that API: a native identifier, `native`
+  when the pinned contract is the only authority, or `aquarium` for §2.2.
+- `instance_id` is optional. A tool that has an installation identity
+  publishes it here (Haepari).
+- `capabilities` are the tool's feature flags. Manifest entries refer to them
+  through `requires` (§5.2).
+- `content_origins` is used only by I6 (§8.3).
+- The profile is additive and inert. A tool that is never registered in Gul
+  behaves exactly as before, and the routes take no decision for the tool.
+
+Examples in this document show shape only. Paths, statuses and values in them
+are not statements about any tool's contract.
+
+### 3.3 Lists, bodies and concurrency
+
+- JSON lists use opaque cursors and a bounded default and maximum page size.
+  New lists are bounded from the start. An existing API whose current
+  consumers rely on an unbounded list may keep that default, documented and
+  deprecated, until its consumers page (Dolgorae's session list).
+- "Bounded" applies to JSON lists only. Content bodies have no byte, count or
+  depth cap set by this profile. Gul proxies uploads, downloads and other
+  streams with backpressure and passes through exactly the headers the
+  manifest allows (§5.2).
+- Mutations state their preconditions and idempotency per operation in the
+  manifest (§5.2). Neither is a profile-wide requirement.
+
+### 3.4 Events
+
+`events` lists every stream or change source. Each entry has a `mode`, a
+`scope` (`tool` or `resource`) and either a `path` or an `operation` id.
+
+| Mode | Contract |
+| --- | --- |
+| `sse` | `text/event-stream`, resumable with `Last-Event-ID`, with heartbeats and an explicit resync event that the entry names in `resync_event` |
+| `ndjson` | One `application/x-ndjson` response of typed records, including the tool's page, heartbeat, resync, end and error records |
+| `poll` | A `read` operation with a change marker, such as an `updatedSince` cursor or a revision. Gul polls it only while a view is visible, with backoff |
+| `wait` | A blocking read that returns a change marker and no data: `{epoch, generation}`, addressed with `after` and `timeout` parameters. A changed `epoch` means "re-read everything" |
+
+- A `resource`-scoped entry is a path template, for example one stream per
+  Dolgorae session or per Haepari job. A tool need not have a tool-wide feed;
+  Gul then discovers resources through a `poll` entry.
+- A cursor is valid for one epoch. When a tool rotates its epoch, for example
+  after a restore or restart, it signals resync. Gul's fan-in MUST forward a
+  resync for that tool to the browser and discard what it cached for it. It
+  never papers over the gap.
+- Gul holds at most one in-flight `wait` call per declared stream.
+- A tool that offers `wait` or streams is not polled for the same data.
+
+### 3.5 Content
+
+- Downloads carry `Content-Disposition: attachment` and
+  `X-Content-Type-Options: nosniff`. Gul proxies them on its own origin and
+  sets both headers itself when the tool does not.
+- Gul never renders tool-supplied HTML on its own origin. Sorage's non-text
+  Artifacts are attachments only. Rendered content is I6.
+
+## 4. I2 — Client context
+
+Gul sends client-context headers on every I1 call. The full set is:
+
+```http
+Aquarium-Client: gul/0.2.0
+Aquarium-Actor: user
+Aquarium-Actor-Via: gul
+Aquarium-Principal-Ref: gul-session:7f3c0d1e9a2b4c5d
+Aquarium-Request-Id: 2b9e6f0c-5a41-4d7e-9c3a-0f1e2d3c4b5a
+Aquarium-Origin: remote
+Aquarium-Shell-Origin: https://gul.example.ts.net
+Aquarium-Auth-Strength: step-up
+Aquarium-Step-Up-At: 2026-11-28T09:12:03Z
+Aquarium-Passive-Read: 1
+Aquarium-Context: aq:dolgorae:session:sess-0193…, aq:podway:session:9f1c…
+Idempotency-Key: 0c51b7e2-8d4f-4a6b-b1c9-7e2f3a4d5c6b
+```
+
+### 4.1 Advisory status (D9)
+
+- Each value is an assertion from a trusted same-UID peer. The headers feed
+  audit. They are not a security boundary against local processes.
+- Tools record them. Absent headers mean a local host such as a CLI or MCP
+  bridge, and such requests keep working unchanged.
+- Gul alone enforces origin and step-up rules. A tool is not required to
+  refuse by `Aquarium-Origin` or `Aquarium-Auth-Strength`, and tool-side
+  enforcement is optional per tool.
+- A tool MAY refuse a request whose headers are malformed or contradict the
+  operation, with its own invalid-request error.
+- Gul never exposes these headers to a browser.
+
+### 4.2 Headers and bounds
+
+Every header appears at most once and contains visible ASCII only.
+
+| Header | Value and bound |
+| --- | --- |
+| `Aquarium-Client` | `<name>/<version>`: `^[a-z][a-z0-9-]{0,31}/[A-Za-z0-9][A-Za-z0-9.+-]{0,63}$`. Opaque to tools |
+| `Aquarium-Actor` | `user`. It never replaces a tool's own actor parameter, such as Sorage's `as=` or `asUser=true`; a tool refuses a mismatch |
+| `Aquarium-Actor-Via` | `^[a-z][a-z0-9-]{0,31}$`; `gul` |
+| `Aquarium-Principal-Ref` | `^[a-z][a-z0-9-]{0,31}:[A-Za-z0-9_-]{16,128}$`. Opaque, audit only, never a credential. Stable for one Gul login session on one device |
+| `Aquarium-Request-Id` | `^[A-Za-z0-9_-]{16,64}$`. Logged beside the tool's own request id, never substituted for it |
+| `Aquarium-Origin` | `remote` or `local` (§1.1) |
+| `Aquarium-Shell-Origin` | The exact browser-visible origin of Gul's shell for this request: `^https?://[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?$`, no path. A tool accepts only values on its own registered list (§8.4) |
+| `Aquarium-Auth-Strength` | `session` or `step-up` |
+| `Aquarium-Step-Up-At` | UTC timestamp `YYYY-MM-DDTHH:MM:SSZ`; sent only with `step-up` |
+| `Aquarium-Passive-Read` | Exactly `1`. Valid on `GET` and `HEAD` only, and only for class `read`. A tool MAY refuse any other use, and Sorage refuses it on `read_with_effect` |
+| `Aquarium-Context` | At most 16 I5 refs, comma-separated with optional single spaces, at most 4,096 bytes. Same grammar as §7.1 |
+| `Idempotency-Key` | Sent only where the manifest declares a keyed mode (§5.3). Gul sends a lowercase canonical UUID |
+
+### 4.3 Principal-ended rule
+
+A Gul principal ends on logout, revocation or expiry of that device's Gul
+session. A tool cannot see this, because one Gul client serves every device.
+
+- A manifest marks an operation that opens a principal-bound resource with
+  `principal_bound: true`. Haeryong render sessions are the first case.
+- When a principal ends, Gul MUST end every principal-bound resource that the
+  principal opened: it calls the operation that the manifest marks with
+  `principal_end: true`, passing the principal ref, or, when the manifest has
+  none, it closes each resource it opened.
+- Gul completes this before it discards the principal's session record, and
+  retries a failed call.
+- A principal-bound resource MUST also expire on the tool's side through a
+  renewable lease, so that a lost end signal, including a Gul crash, ends it
+  without a call.
+
+## 5. I3 — Operation manifest
+
+### 5.1 Document
+
+```http
+GET /aquarium/v1/operations
+```
+
+```json
+{
+  "schema": "aquarium.operation-manifest/v1",
+  "tool": "sorage",
+  "api": "/api/v1",
+  "operations": [
+    {"id": "handoff.list", "method": "GET", "path": "/handoffs",
+     "class": "read", "remote": true, "actor": "either"},
+    {"id": "handoff.content", "method": "GET", "path": "/handoffs/{id}/artifact/content",
+     "class": "read_with_effect", "effects": ["first-fetch", "read-receipt"], "remote": true,
+     "actor": "either", "response": "stream",
+     "request_headers": ["Range", "If-Range"], "response_headers": ["ETag", "Content-Range"]},
+    {"id": "handoff.accept", "method": "POST", "path": "/handoffs/{id}/accept",
+     "class": "action", "remote": true, "actor": "either", "idempotency": "none",
+     "preconditions": [{"in": "body", "name": "expectedRowVersion"}]},
+    {"id": "handoff.revise.upload", "operation": "handoff.revise",
+     "method": "POST", "path": "/handoffs/{id}/revise",
+     "shape": {"content_type": "multipart/form-data", "variant": "ReviseUpload"},
+     "class": "action", "remote": false, "idempotency": "key-required", "body": "stream"},
+    {"id": "handoff.revise.path", "operation": "handoff.revise",
+     "method": "POST", "path": "/handoffs/{id}/revise",
+     "shape": {"content_type": "application/json", "variant": "ReviseByPath"},
+     "class": "local_only", "remote": false},
+    {"id": "backup.restore", "class": "local_only", "remote": false}
+  ],
+  "errors": [
+    {"code": "ROW_VERSION_CONFLICT", "http_status": 409, "action_class": "refresh", "retryable": false}
+  ]
+}
+```
+
+- `id` is unique within the manifest. Where the contract is OpenAPI, an
+  entry that is alone on its method and path uses the `operationId` as its
+  `id`. Entries that share a method and path each have their own `id` and
+  name the one shared `operationId` in `operation` (§5.2 `shape`).
+- A tool MAY generate the manifest from `x-aquarium-<field>` extensions in its
+  pinned contract so that the two documents cannot drift. Gul reads the
+  manifest route either way.
+- Gul routes an operation only when all of these hold: it is in the manifest;
+  it belongs to a class Gul routes; and, for a remote origin, the manifest
+  marks it `remote: true`, the first-release remote scope admits it (§10),
+  and the tool's remote-exposure toggle is on (§9). A manifest narrows the
+  approved remote scope and never widens it. Gul never passes an arbitrary
+  path through.
+- Dolgorae is the one recorded exception (D32). Until Dolgorae serves a
+  manifest, Gul reaches it through its built-in v2 client and routes exactly
+  the operations that client has today, under Gul's existing policy. Gul
+  infers no operation, class or remote eligibility from Dolgorae's OpenAPI
+  document.
+
+### 5.2 Entry fields
+
+| Field | Values | Rule |
+| --- | --- | --- |
+| `class` | See §5.4 | Required. Never inferred from the HTTP method: a `GET` can claim a grant, block, or run a probe |
+| `remote` | boolean | Required. `false` keeps the operation on the Mac |
+| `actor` | `user`, `project`, `either` | Who may be named as the actor. Gul acts as `user` only and does not route `project`-only operations |
+| `shape` | `{content_type, variant}` | Distinguishes request shapes that share a method and path. If one entry for a method and path has a `shape`, all of them do, and each carries `operation`. `variant` names one request schema of that operation in the pinned contract. It is required when two entries share a `content_type`, and those schemas MUST tell the shapes apart without any other input. Gul builds exactly the named schema of a routed entry, and only that. Gul treats a manifest with overlapping or ambiguous shapes as `incompatible`, and a tool refuses a body that matches none of its declared shapes or more than one |
+| `operation` | `operationId` | The contract operation that entries sharing a method and path belong to (§5.1) |
+| `effects` | `first-fetch`, `read-receipt`, `active-probe`, `network`, `provider-network` | Required for `read_with_effect`. `network` opens a network connection; `provider-network` also uses the user's provider credentials. The list is closed; a new value needs a revision of this set |
+| `blocking` | boolean | The call waits or follows. Gul never polls or prefetches it; only the event fan-in holds it (§3.4) |
+| `requires` | capability flag | Gul hides the operation and its area when the flag is absent from `capabilities`, for example `features.ai` |
+| `cost` | `provider` | The operation dispatches a model provider or spends a subscription. Gul never invokes it automatically |
+| `idempotency` | See §5.3 | Required for classes other than `read` |
+| `outcome_lookup` | operation id | The read that returns the outcome of an original key |
+| `preconditions` | `[{in, name}]` | Exact wire names, for example `expectedRevision`, `expectedRowVersion`, `If-Match`. `in` is `body`, `header` or `query` |
+| `confirm` | `{plan, impact_field}` | Two-step flow (§5.5) |
+| `body`, `response` | `json`, `stream`, `none` | `stream` bodies are proxied with backpressure and no size cap |
+| `request_headers`, `response_headers` | header names | The only tool headers the proxy passes in each direction, for example `Range`, `If-Range`, `ETag`, `Haeryong-Upload-*`, `Haeryong-Context-Binding` |
+| `principal_bound`, `principal_end` | boolean | §4.3 |
+
+### 5.3 Idempotency modes
+
+| Mode | Meaning | After a lost response |
+| --- | --- | --- |
+| `none` | No key. Guarded by preconditions only | Re-read state. Never resend |
+| `natural` | The request identity is natural to the operation | The identical request may be resent |
+| `key-optional` | An `Idempotency-Key` is honoured when sent | Gul always sends one; resend with the same key |
+| `key-required` | Refused without a key | Resend with the same key |
+| `key-replay-only` | Keyed, with a replay-only recovery mode that returns the original outcome and never executes again | Recover only through that mode, then follow `outcome_lookup` if declared |
+
+A tool honours `Idempotency-Key` only where its manifest says so. Its key
+format is its own; a lowercase canonical UUID satisfies every tool in v1.
+
+### 5.4 Classes
+
+| Class | Gul behavior |
+| --- | --- |
+| `read` | May poll; sends `Aquarium-Passive-Read` on background reads |
+| `read_with_effect` | Only on an explicit user action. Never prefetched, polled or sent with `Aquarium-Passive-Read` |
+| `action` | Explicit user action, with the declared idempotency and preconditions |
+| `destructive` | Step-up in Gul and a confirmation sheet |
+| `admin_config` | Step-up in Gul; Mac-local origin unless the tool marks it `remote` and §10 admits that |
+| `local_only` | Never routed. Gul may show the CLI instruction |
+
+The class is a floor. A rule that depends on resource state, such as an
+interaction that Dolgorae marks `protected`, cannot be expressed by a static
+class. Gul keeps such rules in its own router policy, keyed by operation id.
+They may tighten a class and never loosen it.
+
+An `admin_config` operation may ask the tool to reload, restart or
+reconfigure itself, as Sorage's runtime reload and restart and a Haeryong
+configuration commit do. Gul forwards such a request only from the Mac-local
+origin, after step-up and the user's confirmation, and the tool carries it
+out through its own API (D33). Gul never performs the action itself and never
+sends such a request on its own initiative, for example to bring back a
+service that is unavailable.
+
+### 5.5 Two-step plan and commit
+
+Lifecycle and configuration changes in some tools are "create a plan, then
+commit it with confirmation". The commit entry carries
+`"confirm": {"plan": "<operation id>", "impact_field": "impact"}`. Gul's
+confirmation sheet shows the impact that the tool's plan returned, not text of
+Gul's own, and commits only the plan the user saw.
+
+## 6. I4 — CLI observation profile
+
+For snapshot readers without a service.
+
+### 6.1 Invocation
+
+- `<tool> <read-command>` with `--json`, `--output json`, or a declared
+  profile selector such as `--output aquarium-json`.
+- The target is named in one of two registered modes (§9):
+  - an explicit flag: `--repo`, `--worktree`, `-C` or `--project-root`. Read
+    commands then do not depend on the working directory;
+  - the working directory, for a native tool that has no target flag. The
+    directory is the exact worktree root, never a subdirectory (Sanho, until
+    its `-C` ships).
+
+  A tool need not echo the target.
+- Handshake and other target-less commands take no target. Podway rejects a
+  target flag on `version`.
+- A tool whose installation selector is an environment variable declares it in
+  its registration; Gul's runner sets exactly that variable.
+- Gul runs commands without a shell, with a fixed argument vector, a timeout,
+  and concurrency and output caps.
+- The environment is scrubbed, then given exactly what the tool's
+  registration declares (§9). A tool that launches other programs declares
+  what they need, for example `HOME`, `PATH`, `TMPDIR` and the proxy
+  variables. Gul adds no variable a tool did not declare.
+- Gul stops a timed-out command with SIGTERM and waits at least 3 seconds
+  before SIGKILL, so that a tool can reap its children and print what it has.
+- Gul keeps at most one in-flight invocation per tool for a
+  `read_with_effect` read.
+
+### 6.2 Streams and envelope
+
+- stdout carries exactly one JSON document. stderr is for humans and
+  diagnostics and is never forwarded across the remote boundary.
+- Exit code 0 means success. In the Aquarium profile a non-zero exit comes
+  with an error envelope on stdout, and the tool documents its exit-code
+  mapping.
+- A native-envelope tool follows its registered mapping. The mapping may
+  accept a valid success document with a non-zero exit (Gaebokchi's exit 1
+  with a full snapshot), or decide by the document instead of the exit code
+  (Sanho's top-level `error` rule; `sanho preview` exits 0 when blocked).
+- Envelope fields of the Aquarium profile (§2.2):
+  - `schema` and `tool_version` are required on success and error documents
+    alike.
+  - `source.revision` is required on a success document. It is a cheap
+    deterministic digest or a native immutable identity, such as a Mulgae
+    `publication_receipt`. An error document has no `source` (§2.2): a tool
+    can fail, on a usage error for example, before it reads any source.
+  - `source.sequence` is optional. A tool without a native counter omits it
+    and never reports `0`.
+  - `generated_at`, `source.observed_at` and `source.stale` are optional. A
+    deterministic snapshot reader omits the wall-clock fields.
+  - `page` is present only on list commands.
+- Paging is either `page.next_cursor` or in-document fields
+  (`next_page_token`, `total`, `truncated`). A stale page token restarts
+  paging from the first page.
+- A paged value may be a string that the consumer joins across pages and
+  verifies before parsing, as Podway's `history dag` requires.
+
+### 6.3 Guarantees
+
+- A read command changes no user-visible or authoritative state. A tool
+  declares any cache or lock effect of a read in `local_effects` (§6.4).
+- Sanho before its TASK-015 is a recorded exception (D34). `status`, `state`
+  and any other read that opens Sanho's registry can create the Sanho home,
+  change its mode, and restore a corrupt registry primary from the backup.
+  None of these is a `cache` or `lock` effect. Gul therefore runs those reads
+  only on an explicit user request and never in the background (§6.8).
+- A read of class `read` makes no network call. A flag that causes one is
+  declared in `network_flags`. A read that always uses the network or the
+  user's credentials is class `read_with_effect`.
+- In the Aquarium profile, output is bounded: list commands have a bounded
+  default and maximum page size and a deterministic keyset cursor.
+- A native tool's registered mapping or read set states where it differs.
+  Sanho and Gaebokchi each return one unpaged document (§2.3), and Gul caps
+  Sanho's `log` at 50 entries by argv. Before `PANEL`, Podway's `archive list`
+  returns a truncated window of the latest 256 entries with no continuation.
+  Gul shows a capped or truncated window as such and never as the complete
+  history.
+- Unknown values are `null` or `known: false`, never `0`. A native tool that
+  reports a number beside a separate validity flag documents the flag, and
+  Gul shows the number only when the flag says it is known (Sanho's
+  `fetched_ever`, `empty` and `relation.known`). The one registered exception
+  is Gaebokchi's Grok row (§2.3, D36).
+- Where a tool has a cheap change marker, it lets Gul skip work:
+  `source.revision`, `source.sequence`, or a native pair such as Podway's
+  `(workspace.uuid, latest_workspace_sequence)`. Gaebokchi has none.
+- Concurrent invocation is safe. Writers publish files atomically.
+- Typed empty states, such as Gaori's `config_not_found`, are class `empty`.
+
+### 6.4 Handshake
+
+The handshake document carries `read_schemas` and `errors` (§2.4). By default
+it is `<tool> version --json`, which keeps its existing keys. A tool whose
+version document is closed publishes the handshake under another argv, which
+the I7 registration names (Sanho: `sanho version --contract --json`).
+
+```json
+{"name": "gaori", "version": "v0.2.0",
+ "read_schemas": [
+   {"command": "runs list", "schema": "gaori.runs-list/v1", "remote": true, "local_flags": ["--config"]},
+   {"command": "parsers detect", "schema": "gaori.parser-detect/v1", "remote": false}
+ ],
+ "errors": [
+   {"code": "config_not_found", "exit_code": 2, "action_class": "empty", "retryable": false}
+ ]}
+```
+
+- An entry MAY list several `schemas` for one command and a `selector`, such
+  as Podway's `contract_generation`. `command` is the empty string for a tool
+  whose read is its root command.
+- An entry MAY carry `class`, with the I3 meaning (§5.4). The default is
+  `read`. A `read_with_effect` entry lists its `effects` (§5.2), and Gul runs
+  it only on an explicit user action, never polled or prefetched:
+
+  ```json
+  {"command": "", "schema": "gaebokchi.usage-snapshot/v1", "remote": true,
+   "class": "read_with_effect", "effects": ["provider-network"]}
+  ```
+
+- `network_flags` names the flags that make a `read` invocation use the
+  network, for example `["--refresh"]`. An invocation that carries one is
+  treated as `read_with_effect` with effect `network`.
+- `local_effects` declares what a `read` may touch outside user-visible and
+  authoritative state: `cache` (a tool-private cache or derived store) and
+  `lock` (a bounded tool-private lock). The list is closed.
+- `read_schemas` lists exactly the commands that emit a declared envelope in
+  that binary. A new command may be born enveloped and listed before any
+  cutover of older commands.
+- A tool whose `version --json` output is a closed family adds these keys by
+  its own versioning rule.
+- `capabilities --json` is optional.
+- Until a tool's handshake ships, a registered identity and read set stand in
+  for it. A tool's handshake replaces both when it ships.
+
+| Tool | Identity until the handshake | Registered read set |
+| --- | --- | --- |
+| Podway (D23) | The exact `contract_manifest_digest` that `podway version --json --identity` reports. Any other digest makes Podway `incompatible` | Each with `--json --worktree <absolute path>`: `status --compact`; `--contract-generation 2 observe`; `history dag`, `history attempts`, `history blockers`, `history goal-revisions`; `group list`, `group show`, `group prior-work`; `archive list`, `archive show`. `history item` is in the set as `remote: false` only: it returns full recorded item values and locations, so Gul runs it only for a Mac-local view and its output never crosses the remote boundary |
+| Sanho (D27) | Version `>= v0.2.10` from `sanho version --json`, with no upper bound, compared by the order in §2.5 | With the worktree root as working directory: `status --json`; `log --json --max-count <n>` with `n` at most 50; `preview --json`; `sync --inspect --json`. Target-less: `version --json`, and `state --all --json` as a Mac-side inventory only (`remote: false`). Never `--refresh`, `--workspace`, `doctor`, `show`, `check`, `diff` or a mutating command. Until Sanho's TASK-015 ships, `status`, `state` and any other read that opens the registry run only on an explicit user request (D34) |
+| Gaebokchi (D28) | Exact version from `gaebokchi version --json` | `gaebokchi --json`, class `read_with_effect` with effect `provider-network`; `version --json` as the only health probe |
+
+### 6.5 Remote eligibility
+
+- `remote: true` covers the command with its target flag and non-path
+  selectors only. A flag that takes a filesystem path other than the target,
+  or that reads a raw log, makes the invocation local-only even on a
+  `remote: true` command. `local_flags` MAY name such flags.
+- Commands that take another filesystem path, or that read raw logs, are
+  `remote: false`.
+- Gul's runner invokes only `remote: true` commands, or a registered read set
+  (§6.4), through a fixed argv allowlist. It never passes an artifact path
+  and never opens a raw log. The only filesystem path it passes is the
+  registered target.
+- A `remote: false` read is run only for a Mac-side purpose: a Mac-local
+  view (§11), or an inventory that the registered read set names. Its output
+  never crosses the remote boundary.
+- Each field's sensitivity is documented by the tool (§11). Best-effort
+  redacted text is labelled as such.
+
+### 6.6 Compatibility and incompatibility
+
+- Gul accepts the schemas within the identity registered for the tool (§9):
+  an exact identity or a range, which may be an open-ended lower bound. A schema name or major version outside it makes the tool's
+  areas `incompatible`, never a partial render.
+- Incompatibility can be per target. One Podway worktree's Store can be
+  unreadable by the installed release while another is fine. Codes of class
+  `target_incompatible` mark only that target.
+- A row that comes from a live or diagnostic source MUST carry a declared
+  non-authoritative marker, such as Gaori's opt-in `liveness` or Mulgae's
+  `diagnostic_only`. Gul labels such rows as non-authoritative and never
+  treats their fields as authoritative. How a tool's own status field behaves
+  is its native rule: Gaori keeps `status` terminal or `null`, while a Mulgae
+  diagnostic row may carry `run_state: pending` or `running`.
+- Gul judges the staleness of such a row by the tool's declared rule, not by
+  one common clock. A Mulgae diagnostic row is judged by its own last-update
+  timestamp. Gaori's `liveness` is a lock probe made at read time, with no
+  heartbeat (D1). Gul shows the classification Gaori returned with the time
+  Gul observed it, and never infers staleness or abandonment from the run's
+  start time. Neither rule is a basis for inferring a terminal status.
+- Row outcomes inside a success document are data, not errors. A row whose
+  status Gul does not know renders as a failure row without a number, and no
+  row status is retried automatically (Gaebokchi's closed `status` set).
+- A count of rows a list could not read, such as Mulgae's `omitted_count`, is
+  shown, never hidden.
+
+### 6.7 Cutover rule (D3, D7)
+
+- D3 applies only to a tool that migrates existing `--json` output onto the
+  Aquarium envelope. It first ships `read_schemas` without changing existing
+  keys. Named consumers update next. The cutover then lands in one release.
+- A producer emits one format per release. Named consumers dual-read between
+  their update and the cutover release. They branch on the value of the
+  top-level `schema` key, not on its presence: Gaori's released flat
+  `runs stats` and `runs estimate` documents already carry one
+  (`gaori-command-stats.v1`, `gaori-command-estimate.v1`). A value that the
+  handshake's `read_schemas` lists for that command, of the form
+  `<tool>.<document>/v<major>`, is the enveloped form. An absent key or a
+  pre-envelope identifier is the released flat form. A value of the
+  enveloped form outside the accepted range is `incompatible` (§6.6).
+- Installed skill copies deploy separately from the binary, so they
+  dual-read as well.
+- A consumer in another repository is a prerequisite owned by that
+  repository.
+- A tool with its own accepted versioning mechanism uses it instead. Podway
+  keeps opt-in contract generations.
+
+### 6.8 Consumer cadence
+
+Gul polls only visible views, backs off, and fetches detail only when a
+change marker moves. The numbers below are minimum intervals from the tools'
+replies. A tool's accepted contract replaces them. Podway's, Sanho's and
+Gaebokchi's limits bind Gul from its first delivery (D23, D27, D28).
+
+| Tool | Limits |
+| --- | --- |
+| Podway | Focused worktree `status --compact` every 2 s or slower; other listed worktrees every 10 s or slower; `--timeout 250ms` on polls; one in-flight process per worktree and at most four overall; exponential backoff to 30 s on `WORKSPACE_BUSY`; 30–60 s while `WORKSPACE_MAINTENANCE` |
+| Mulgae | `status --run` for one visible running review every 10 s or slower; `runs list` every 30 s or slower; back off to 60 s. Never poll `inspect`, `findings`, `read-finding` or `read-report`: fetch once after the terminal transition and cache by `publication_receipt`. `read-finding` and `read-report` are local-only reads; Gul fetches them only for a Mac-local view. Pass `--limit` 100 or less to `findings` |
+| Gaori | Lists on change markers; `runs estimate --elapsed-ms` on demand only |
+| Sanho | Until a Sanho release carries TASK-015 (D34): no background polling. `status`, `state` and any other read that opens the registry run only on an explicit user request, never polled or prefetched; `log`, `preview` and `sync --inspect` run on demand. Once TASK-015 ships: `status` for one visible worktree every 15 s or slower; other worktrees every 60 s or slower; `log`, `preview` and `sync --inspect` only on demand or after the status marker moves. Always: one process per worktree and at most two overall; back off on `registry_lock_timeout`. Gul sets `GIT_OPTIONAL_LOCKS=0` and never passes `--refresh` in the first release |
+| Gaebokchi | `gaebokchi --json` runs only on an explicit user action, never polled or prefetched, one in flight at a time. Gul keeps the last snapshot in memory and shows when it was fetched; Gaebokchi keeps no cache. A refresh from a remote origin is allowed at most once every 5 minutes. The runner timeout is a deadline in Gul's registration (§9). Gul cannot learn the target count: the handshake reads no configuration, Gul never reads `config.yaml`, and no offline target list exists (D28). Gaebokchi's `ceil(N/3) × (T + 2 s)`, for N targets and per-target budget T, is sizing guidance for choosing that deadline, not a value Gul computes. `version --json` is the only health probe |
+
+## 7. I5 — Correlation context and refs
+
+### 7.1 Grammar
+
+A ref is `aq:<tool>:<kind>:<native-id>` and matches exactly:
+
+```text
+^aq:[a-z][a-z0-9]{0,31}:[a-z][a-z0-9-]{0,31}:[A-Za-z0-9][A-Za-z0-9._-]{0,186}$
+```
+
+- A ref is at most 256 bytes. The same grammar applies to `--context-ref`,
+  MCP `context_refs`, `AQUARIUM_CONTEXT` and the `Aquarium-Context` header.
+- Refs are identifiers. They are never redacted. A tool rejects a ref that
+  its own redaction rules would alter, so that filtering by ref stays exact.
+- Refs never contain secrets. A session identifier is not a secret.
+- Refs are attribution hints, not authority. A tool checks a foreign ref
+  against the grammar and bounds only. It never resolves or journals it and
+  takes no decision from it.
+- Gul assembles the graph in memory. No central registry or ID authority
+  exists.
+
+### 7.2 Anchors
+
+| Ref | Native id |
+| --- | --- |
+| `aq:git:commit:<sha>` | Full object name in lowercase hex, 40 or 64 characters |
+| `aq:git:repo:<sha256>` | The project ref (§7.3) |
+| `aq:git:worktree:<sha256>` | Optional worktree ref (§7.3) |
+| `aq:aquarium:epic:<id>` | A roadmap Epic id, for example `E15` or `EPIC-036` |
+| `aq:aquarium:task:<id>` | A roadmap Task id, for example `E15-T3` or `PANEL-001` |
+
+Epic and Task ids are unique only within one repository. Gul scopes them by
+the project ref of the record that carries them.
+
+### 7.3 Project ref (D12)
+
+Raw paths are never refs. Every tool computes the project ref identically:
+
+1. `P` is the absolute path of the Git common directory of the worktree, the
+   directory that `git rev-parse --path-format=absolute --git-common-dir`
+   reports. For the worktree ref, `P` is the worktree root that
+   `git rev-parse --path-format=absolute --show-toplevel` reports.
+2. `C` is `realpath(3)` of `P`: absolute, every symbolic link resolved, no `.`
+   or `..` component, no trailing slash, and, on a case-insensitive volume,
+   the spelling stored on disk.
+3. `H` is the lowercase hexadecimal SHA-256 of the bytes of `C` exactly as
+   the operating system returned them. The tool adds no trailing slash,
+   newline or NUL and applies no Unicode normalization or case folding.
+4. The ref is `aq:git:repo:` followed by `H`, or `aq:git:worktree:` followed
+   by `H`.
+
+Test vectors for step 3:
+
+| `C` | Ref |
+| --- | --- |
+| `/Users/example/src/project/.git` | `aq:git:repo:def1d916fe498a7319bc673ab7ab69b8e31e6404cdaa56222bd5ea613a920ac4` |
+| `/Users/example/src/project` | `aq:git:worktree:af0505fdc612ecfe26f0a012a3955d641b8851a8f20eec2173e04537937331b1` |
+
+- All linked worktrees of one repository share the repository's project ref.
+  A submodule is its own project.
+- Step 2 means the C library function or an exact equivalent. Observed on
+  macOS with a case-insensitive APFS volume on 2026-11-29: `realpath(3)` and
+  Node's `fs.realpathSync.native` return the stored spelling, while Go's
+  `filepath.EvalSymlinks`, Node's `fs.realpathSync` and Python's
+  `os.path.realpath` keep the caller's spelling. An implementation built on
+  one of the latter MUST correct this.
+- The project ref is a machine-local identity. It changes when the repository
+  moves or is reached through another mount, and it is never compared across
+  machines.
+- A directory that is not inside a Git worktree has no project ref. Gul shows
+  the project as unknown, not as an error.
+- Emitting the project ref is optional for a tool, unless its own scope
+  records project attribution (Mulgae lock attribution). Any tool that
+  computes it does so exactly as above. Haepari computes none: it stores the
+  project ref that the caller of a job or lock request computed.
+- A tool MAY return its own opaque project identity as well, such as Mulgae's
+  `project_binding`. `workspace_root` is optional in tool output; Gul already
+  knows the path it passed.
+
+### 7.4 Ambient and explicit propagation (D13)
+
+```sh
+AQUARIUM_CONTEXT='{"v":1,"refs":["aq:dolgorae:session:sess-0193…","aq:dolgorae:root-session:sess-0193…"]}'
+```
+
+- `AQUARIUM_CONTEXT` is the only ambient variable. Tools never read
+  tool-specific variables such as `DOLGORAE_SESSION_ID` for correlation, and
+  `DOLGORAE_ACTOR_TOKEN` is never propagated.
+- The value is a JSON object with `v: 1` and `refs`, an array of at most 16
+  refs, in at most 4,096 bytes. Unknown keys are ignored.
+- Only short-lived CLI invocations read it. MCP servers and daemons never
+  read it, whoever started them.
+- A long-lived process that starts children always sets or removes the
+  variable and never passes an inherited value through. Dolgorae sets it for
+  each provider process and removes any value its daemon inherited. A server
+  that runs CLI children per request, such as Sorage's MCP adapter, removes
+  it from the child environment.
+- A short-lived CLI that runs a child command inside the same invocation may
+  leave the variable in place, as `gaori run` does for its test command. A
+  tool whose child environment is part of a sealed specification does not
+  inject it; the caller's wrapper sets it (Haepari).
+- A tool that records no refs never reads the variable and removes it from
+  the provider programs it launches (Gaebokchi).
+- Explicit refs travel per request: repeatable `--context-ref` on the CLI,
+  `context_refs` on MCP start tools, and `Aquarium-Context` on I1 calls.
+  Work started through MCP carries refs only when the skill passes
+  `context_refs`.
+- The short-lived `dolgorae session start` CLI reads the ambient variable and
+  records it on the new session, which links a session to the one that
+  launched it.
+
+### 7.5 Merge and bounds (D10, D25)
+
+- A record holds at most 16 refs. Bounds are fixed: 16 refs, 256 bytes per
+  ref, 4,096 bytes for the serialized variable.
+- Merge order is explicit refs first in the order given, then ambient refs in
+  the order given, with duplicates removed and the first occurrence kept.
+- A malformed explicit ref, or more than 16 explicit refs, fails closed with
+  the tool's usage error (exit 2 in Gaori and Haepari) before any effect.
+- A tool that adds refs of its own to what a caller supplies may accept
+  fewer explicit refs, and documents that bound. Mulgae accepts at most 14
+  explicit review refs and rejects more: its Haepari lock attribution adds
+  the project ref and the run ref, and Haepari's limit of 16 refs is
+  unchanged (D37).
+- An unparseable variable, or one whose `v` is not `1`, is ignored as a whole.
+- Each ambient ref that fails the grammar or a bound, or that the tool's
+  redaction would alter, is dropped individually, and so are ambient refs
+  beyond the sixteenth slot. Valid ambient refs are kept.
+- In every ambient case the command proceeds and reports exactly one
+  diagnostic, on stderr or as a structured `warnings[]` entry in JSON mode.
+- Refs are stored outside any evidence or summary budget, so they never
+  displace evidence.
+
+### 7.6 Identity exclusion (D11)
+
+- Context refs never enter an idempotency key, a deduplication digest, a
+  content or source identity digest, a lock payload digest, or a status hash.
+- Refs are never forwarded to a model provider and never enter a prompt.
+- On replay the first recorded value wins. A replay that carries different
+  refs returns the original record with its original refs and is not a
+  conflict.
+- These rules hold for explicit and ambient refs alike. Podway accepted
+  excluding explicit refs from its canonical request identity.
+- A capability-gated request field for refs is sent only after the caller has
+  seen the capability, because closed request bodies reject unknown fields.
+
+### 7.7 Recording, direction and scope
+
+- Each tool stores `context_refs[]` on its primary records and returns them
+  in JSON. Primary records are Dolgorae sessions, Podway sessions (at `start`
+  only), Gaori runs, Mulgae runs, Sorage handoffs and memos, Haeryong imports,
+  versions and jobs, and Haepari jobs and lock requests.
+- Sanho and Gaebokchi record no refs. Sanho's primary records are commits in
+  a shared docs repository; a ref there would change the commit identity and
+  publish a machine-local identifier. Gaebokchi has no primary records.
+- A tool that stores refs on immutable content keeps them in service
+  metadata, outside the payload digest (Haeryong versions).
+- Tools may filter by ref, for example `gaori runs list --context-ref` or
+  Dolgorae's `?context_ref=`.
+- **Link direction.** Later records point at earlier ones. Gaori, Mulgae and
+  Dolgorae records carry `aq:podway:session` and `aq:podway:attempt`. A Podway
+  session carries the task, epic, root-session and commit anchors known at
+  `start`. A commit is linked by the caller passing `aq:git:commit:<sha>`;
+  Gul reads live HEAD itself.
+- **One self per record.** A context that a tool exports names that tool's
+  own record at most once per kind. Dolgorae exports exactly one
+  `aq:dolgorae:session` and one `aq:dolgorae:root-session`, the session's
+  own, and reserves two of the sixteen slots for them. The reservation
+  applies to the exported context only: a session stores up to 16 refs
+  (§7.5). Dolgorae refs supplied by a caller are stored on the session and
+  not re-exported. The export carries the session's own two refs, then at
+  most 14 refs of other tools in stored order. Overflow is dropped with one
+  diagnostic (D10).
+- **Relations.** `root-session` is a relation, not a record kind. It names a
+  session and means tree membership. A root session carries both refs with
+  the same id.
+- **Lineage.** A tool that owns parent and child lineage returns the parent
+  ref itself. Gul does not infer lineage.
+- **Tool-scoped uniqueness.** A native id is unique only within its tool's
+  scope, and Gul keys every ref by that scope (§7.8). A ref that Gul cannot
+  resolve is a normal state, for example a session of a Dolgorae instance
+  that Gul does not register.
+- `git_commit` on a record may be a list and may be empty (Haeryong records
+  revisions per source entry).
+- Values that are not identifiers are not refs. Haeryong page paths and
+  region ids are unbounded text and travel in a separate deep-link field.
+
+### 7.8 Native ref forms
+
+Each tool defines its `<native-id>` forms and keeps them stable. Ephemeral
+handles, such as Gaori MCP run handles, are never refs.
+
+| Tool | Ref forms | Scope and notes |
+| --- | --- | --- |
+| Dolgorae | `aq:dolgorae:session:sess-<uuidv7>`, `aq:dolgorae:root-session:sess-<uuidv7>` | One daemon instance. The ref does not name the instance. Immutable across resume |
+| Podway | `aq:podway:session:<uuid>`, `aq:podway:attempt:<uuid>`, `aq:podway:group-execution:<uuid>` | Worktree-local. Gul keys them by `workspace.uuid`, which changes on reset |
+| Gaori | `aq:gaori:run:<UTC-stamp>[-NNN]`, for example `aq:gaori:run:20261129T014755-001`; `aq:gaori:run:scoped.<run-id>.<command-id>` | Unique per worktree, not per repository: Gaori allocates run names and scoped slots under each checkout's own `.gaori/runs`, and linked worktrees share one project ref (§7.3). Gul keys them by worktree, through the worktree ref or the registered target root, and uses the project ref for grouping only. A Gaori ref whose worktree Gul cannot establish stays unresolved. A scoped ref names a rerunnable slot, and `attempt_id` in `data` tells attempts apart. `--output-dir` runs have no ref (D4). The native id is the operand of `runs show` and run-addressed `excerpt` |
+| Mulgae | `aq:mulgae:run:r_<uuidv7>` | Per project root |
+| Sorage | `aq:sorage:handoff:<uuid>`, `aq:sorage:memo:<uuid>`, `aq:sorage:channel:<uuid>`, `aq:sorage:exchange:<uuid>` | One Sorage home |
+| Haeryong | `aq:haeryong:document:<uuid>`, `aq:haeryong:version:<uuid>`, `aq:haeryong:job:<uuid>`, `aq:haeryong:draft:<uuid>`, `aq:haeryong:question:<uuid>` | One Haeryong profile |
+| Haepari | `aq:haepari:job:<job-id>`, `aq:haepari:lock-request:<request-id>`, `aq:haepari:resource:<id>` | One installation, named by `installation_id`. Grant ids are never refs. A lock-request ref contains a handle; Gul keeps it on the Mac side (§11) |
+| Sanho | None | Records join only through `log --json` `entries[].source.application_commit`, the one supported cross-tool join. Other object ids are not join keys, and each belongs to the repository its field names: `preview` `tip` is the application branch commit and `sync --inspect` `head` is the application HEAD, while canonical base and target ids belong to the docs repository named by `canonical.publication_url` and `publication_branch`. Gul labels an id by its field and never assumes the docs repository |
+| Gaebokchi | None | No primary records and no workspace scope. Usage is global |
+
+Before a tool records refs, the only shared join keys are the project and the
+commit: Gaori `git_revision`, Mulgae `head_oid`, Haeryong `exact_revision`
+and Sanho's `entries[].source.application_commit`. Podway exposes no commit.
+
+## 8. I6 — Untrusted content delivery
+
+Haeryong keeps the renderer, because isolating content is the content
+owner's job. Gul's shell is the trusted parent.
+
+### 8.1 Invariants
+
+- Every renderer origin is distinct from every Gul origin.
+- Rendered content never reaches Gul cookies, storage or APIs.
+- No owner credential or Gul credential enters a frame, a URL or a message.
+- An origin is reserved per version and never reassigned to another version.
+- Host controls stay outside the frame.
+- No general-purpose message bridge exists. The only channel is the viewer
+  protocol's per-page channel (§8.2).
+- Text that other tools mark as untrusted (§11) is rendered as inert, escaped
+  text. It is never rendered as HTML or Markdown on Gul's origin.
+
+### 8.2 Viewer protocol
+
+Gul's shell implements Haeryong's viewer protocol; Haeryong's
+`docs/contracts/viewer-protocol.md` is the authority. The shell provides:
+
+- the sandboxed frame;
+- the one-use form-POST handoff to the renderer origin;
+- one sender-bound `MessageChannel` per rendered page for reader context:
+  selection, regions, navigation, and context transfer for Notes and Ask;
+- lease renewal and close for each render session;
+- invalidation on trash, purge and policy events.
+
+Opening a render session is class `action` and `principal_bound`. The first
+open of a version reserves its origin permanently, so Gul never prefetches
+it. A top-level navigation inside the renderer is redirected to a Gul route.
+
+### 8.3 Content origins
+
+- The renderer origin set is dynamic: the local pool, mapping upstreams and
+  remote mapping origins. Haeryong publishes it as `content_origins` in its
+  describe document.
+- Gul's `frame-src` and `form-action` allow exactly the published origins,
+  and only on the routes that render content.
+- The set can change while Haeryong runs. Haeryong documents how a change is
+  signalled. Without a signal, Gul re-reads the describe document before each
+  render-session open.
+
+### 8.4 Shell origins
+
+- Gul sends `Aquarium-Shell-Origin` on every call that opens or serves
+  rendered content. Haeryong uses it for the handoff check, the redirect
+  target and the delivery construction, and accepts only registered values.
+- The owner registers Gul's shell origins inside Haeryong through a local
+  configuration plan. Gul cannot register itself as a parent.
+- Local renderer origins are `http://127.0.0.1:<port>`, which an HTTPS page
+  cannot frame. Gul.app therefore serves its Library area from one fixed
+  loopback HTTP origin, and Gul has one stable Tailnet shell origin. Both are
+  registered in Haeryong.
+
+### 8.5 Remote reading
+
+- First release: a version with a remote renderer mapping renders with Gul's
+  shell as the parent. A version without one is not rendered remotely; the
+  tool reports the feature as not ready and Gul offers the attachment
+  download.
+- A Gul-published sandbox origin family is not part of v1 (§12).
+
+## 9. I7 — Tool registration
+
+Registration is Mac-local configuration, set only in the desktop shell, like
+today's Dolgorae executable selection.
+
+- Gul registers one instance per tool in the first release, by an explicit
+  root, socket or binary path and a pinned identity (D14). Gul never
+  discovers an installation on its own, except Dolgorae's executable (D32).
+- Common fields: enablement; locator; pinned identity; remote-exposure
+  toggle; workspace scope; health, shown in Settings.
+- A pinned identity is an exact identity or a range. A range may be an
+  open-ended lower bound.
+- A tool that Gul pins by a lower bound only (Sanho) keeps its declared read
+  documents additive in every later release. A breaking change needs a new
+  schema major, announced through its handshake and coordinated with Gul
+  first.
+- I4 fields: the target mode and flag name (§6.1); the handshake argv when it
+  is not `version --json` (§6.4); the declared environment (§6.1); the
+  runner deadline of a read whose duration Gul cannot derive (Gaebokchi,
+  §6.8).
+- An identity mismatch makes the tool unavailable. A tool that is
+  unregistered, stopped or incompatible makes only its own areas unavailable.
+  Unknown values are never shown as zero or complete.
+- Gul never manages another tool's processes (§3.1, D33): it does not
+  spawn, signal, kill or supervise a tool's service and uses no LaunchAgent
+  for one. Dolgorae is the only exception (D32). Gul changes a tool's
+  configuration only by forwarding an `admin_config` request that the tool
+  carries out itself (§5.4).
+
+| Tool | Locator | Pinned identity | Scope and notes |
+| --- | --- | --- | --- |
+| Dolgorae | Socket of the default instance. Recorded exception (D32): Gul keeps today's executable selection and discovery, and starts `dolgorae serve` from that executable when the daemon is absent | OpenAPI digest and `api_version` | Sessions of other instances, such as a Haeryong-owned daemon, are not shown and their refs stay unresolved. Gul never terminates `dolgorae serve`. Describe and manifest are Dolgorae's optional EPIC-037; until then Gul's built-in v2 client routes its current operations (§5.1) |
+| Sorage | Sorage home; the socket is found through `<home>/run/daemon.json`, which honours `SORAGE_HOME` | Contract digest from describe | `uds`, or `loopback-credential` with a dedicated 0600 client credential |
+| Haeryong | Profile and its runtime directory | Contract digest from describe | Several profiles can exist; Gul registers one. Shell origins are registered inside Haeryong (§8.4) |
+| Haepari | Absolute state root; the socket is `<root>/control.sock` | `installation_id` and protocol range | No workspace scope. A mismatched `installation_id` means unavailable. Gul never passes `HAEPARI_PARENT_CONTEXT` or `HAEPARI_LOCK_GRANT`. Which installation Gul binds is open (§12) |
+| Podway | Absolute binary path | Exact `contract_manifest_digest` from `version --json --identity`, not a version range. Podway's handshake replaces the pin when it ships (D23) | Targets are worktrees that Gul discovers with Git for each registered Workspace; flag `--worktree` |
+| Gaori | Binary path | Accepted schema range | Flag `--repo` |
+| Mulgae | Binary path | Accepted schema range | Flag `--project-root`, the canonical absolute project root. Mulgae has no cross-project index; Gul supplies every root |
+| Sanho | Binary path and the `SANHO_HOME` selector | Version `>= v0.2.10`, no upper bound (D27), by the order in §2.5. The version string names no build; the handshake `version --contract --json` adds the contract identity when it ships | Each worktree of a registered Workspace, found by the same Git discovery as Podway. Target mode: working directory at the exact worktree root, moving to `-C` when Sanho ships it. Declared environment: `PATH` with Git 2.38 or later, `HOME` or an absolute `SANHO_HOME`, and `GIT_OPTIONAL_LOCKS=0`. Git 2.38 is a floor, not a qualification of every worktree: some reads also need `--no-lazy-fetch` and `show-ref --exists`, and Sanho reports a typed failure where Git lacks them. No background polling of registry-opening reads before TASK-015 (D34) |
+| Gaebokchi | Absolute binary path | Exact version now; the accepted schema range once its handshake ships | Global: no target and no workspace scope. Declared environment: `HOME`, `PATH`, `TMPDIR`, the proxy variables and the login session the Keychain needs. A registered runner deadline (§6.8). Gul never reads or writes Gaebokchi's `config.yaml` |
+
+## 10. First-release remote scope (D16)
+
+- Haepari, Mulgae, Gaori, Podway, Sanho and Gaebokchi are read-only in Gul.
+  Every mutation of those tools is `local_only` or outside the profile. Gul exposes no Podway
+  FSM edit, jump, skip, force-complete, rerun or count reset, and no start or
+  cancel of a Gaori run or a Mulgae review.
+- Gul never passes Sanho's `--refresh`. A Gaebokchi refresh is a
+  `read_with_effect` read that a remote origin may request with the Gul
+  session alone, single-flight and at most once every 5 minutes.
+- Destructive operations need Gul step-up.
+- Dolgorae keeps the operations Gul already routes, through Gul's built-in
+  v2 client and without a manifest (D32).
+- Sanho reads that open its registry run only on an explicit user request
+  until Sanho's TASK-015 ships (D34).
+- This section is a ceiling. A manifest or handshake can narrow it and never
+  widens it (§5.1). An operation enters the remote scope only by Master's
+  decision and a revision of this section.
+- `admin_config` operations that make a tool reload, restart or reconfigure
+  itself are forwarded only from the Mac-local origin, stepped-up and
+  confirmed by the user (§5.4, D33).
+
+Sorage:
+
+| Class | Operations |
+| --- | --- |
+| `read` | All reads, including Channel reads |
+| `read_with_effect` | Artifact content (the body) |
+| `action` | Accept, decline, pin, unpin, archive, unarchive, deletion-request, and the five Memo mutations |
+| `destructive` | Deletion approve and reject, review-note removal |
+| `admin_config` | Config, backup toggles, runtime reload and restart |
+| `local_only` | `import-path`, JSON-path revise, `artifact/reveal`, Vault move, token rotate, Project create and bind, restore |
+
+Comment, processing and review writes are recipient-agent reports and are not
+remote in the first release. No other Sorage operation is remote in the first
+release, whatever its manifest marks.
+
+Haeryong:
+
+| Scope | Operations |
+| --- | --- |
+| Remote from the start | Reads, Review, Revisit, Notes, reading positions, render sessions, job cancel |
+| Later | Imports and uploads, draft publish, finding decisions |
+| Conditional | AI-spending operations, only when `ai.enabled` is true and Master allows it |
+| Step-up in Gul | Trash, purge, note delete |
+| Mac-local only | All `admin_config` |
+| `local_only` | Everything under `/local/v1`, and commands that take a host path |
+
+## 11. Sensitivity
+
+Each tool documents the sensitivity of its fields. These rules bind Gul:
+
+- **Never read or opened:** Gaori raw logs; anything under
+  `.mulgae/diagnostics/`; Haepari logs, artifact content, recovery plans,
+  the full configuration view and `doctor --resource`, which is an active
+  probe; any tool's database or private runtime file.
+- **Kept on the Mac side, never sent to a browser:** Haepari `grant_id`, lock
+  `request_id`, lock and job `request_key`, `mutation_key`, `plan_token` and
+  `page_token`, including any ref that contains one; tool credentials;
+  absolute paths such as Podway `workspace.root` and recovery argv.
+- **Untrusted text, rendered escaped and inert:** Gaori summaries and
+  excerpts, which pass only the project's configured redaction; Mulgae
+  finding titles and all provider-authored content; Podway titles, item
+  values, reasons and blocker text; Haepari `holder` and `reason`; Sorage
+  and Haeryong user content outside I6.
+- **Haepari event payloads, projected before display:** a payload is not
+  displayable as a whole, because some kinds carry a handle. A
+  `recovery_intent` or `evidence_recovery_*` event carries `mutation_key`.
+  On the Mac, Gul projects each event kind it supports to an allowlist of
+  display fields, drops the payload of every other kind, and escapes what
+  remains. The same projection applies to pages, streams and resync
+  snapshots, on local and remote views alike.
+- **Mac-local view only in the first release:** Mulgae finding detail, role
+  reports and excerpts; Mulgae `reasons[].message`; any native error text.
+- **Never dereferenced:** project-relative URIs under `.mulgae/`.
+- **Never interpreted or acted on:** Podway `mutation_templates`,
+  `allowed_actions`, suggestions and `recovery` recipes; Podway counters,
+  `decision_entry`, remaining counts and readiness, which Gul displays and
+  never derives, sums or resets; numeric revisions as if interchangeable.
+- **Private:** Sanho `actor_email`. Gaebokchi `account` is a display label,
+  not a provider identity: usually a user-authored alias, and for agy one of
+  Gaebokchi's own pool labels (`gemini`, `claude/gpt`). It is private and
+  untrusted, shown on local and remote views as escaped text.
+- **Sanho, Mac side only:** absolute paths in `workspace_id` (own, sibling
+  and `log` `source.workspace_id`), `state.home`, `workspaces[].local_path`
+  and `doctor.workspace`; the remote URLs `canonical.publication_url` and
+  `projects[].docs_repo_url`, which Sanho does not redact.
+- **Sanho, untrusted text:** `log` `subject` and `application_subjects`,
+  `source.repository` and `source.branch`, and every `paths` and `conflicts`
+  entry, which keep filenames losslessly, newlines included.
+- **Gaebokchi:** stderr carries the configuration path and stays on the Mac.
+- **Labels:** a Mulgae `ci_decision` of `pass` is advisory and is never shown
+  as an approval. A run without configured redaction is flagged
+  (`redaction_configured: false`).
+- Gaori list views stay at `runs list` level. Failure text expands only on an
+  explicit user action.
+
+## 12. Open items
+
+1. **Haepari installation.** Which installation Gul registers waits for
+   Master's installation review.
+2. **Step-up.** The validity window and any step-up beyond §10 are not set.
+   Item 12 is one such case.
+3. **Version policy.** The compatibility window Gul promises per tool
+   contract is not set.
+4. **Sorage transport.** `uds` depends on Sorage's feasibility probe;
+   otherwise `loopback-credential`.
+5. **Shell origins.** The fixed loopback port of Gul.app and the Tailnet
+   shell origin are chosen in Gul's work.
+6. **Gul-published sandbox origins.** Deferred, to be decided together with
+   wildcard origins.
+7. **Sanho `--refresh`.** Excluded in the first release. A refresh from the
+   Mac-local origin may be revisited once Gul can declare the SSH agent
+   variable.
+8. **Project ref conformance.** Each tool that computes the project ref
+   verifies §7.3 in its first implementing Task, on a case-insensitive volume
+   and through a symlinked parent. A tool that only stores caller-supplied
+   refs, such as Podway, has nothing to verify.
+9. **Server-level MCP refs.** A default set of refs for an MCP server is
+   excluded in v1 and may be revisited once Dolgorae can inject servers and
+   provider environment inheritance has been observed.
+
+The independent review left these questions to Master. Each is decided in the
+first Task named, and none is decided here.
+
+10. **Renderer cookie scope (review R1-01).** Gul's session cookie is
+    host-only, so it reaches renderer ports on the same Tailnet host, and a
+    distinct origin alone does not meet §8.1. The choice is between a
+    distinct hostname for the shell or the renderer, and accepting the
+    residual risk, which would need strict `Origin` and `Sec-Fetch` checks in
+    Gul. Owners: Gul E20-T2 and Haeryong TASK-014-03.
+11. **Haeryong screen source (R2-05, R3-05).** Haeryong's TASK-015-03 hands
+    its screen source to a receiving Gul revision. Whether a Gul Task after
+    E21 receives it, or it stays a deferred obligation, is open. Owners: Gul
+    E32-T1, in Initiative INIT-08 (D45), records the answer before Haeryong
+    TASK-015-03 starts.
+12. **Protected interactions (R2-06).** Whether answering a Dolgorae
+    `protected` interaction needs step-up: always, from a remote origin only,
+    or never. Owner: Gul E18-T7.
+13. **Remote AI spending (R2-07).** Where Master's permission for remote
+    AI-spending operations (§10) is recorded: in Haeryong's manifest, or in a
+    Gul-side toggle. Owners: Gul E21-T1 and Haeryong TASK-014-01.
+14. **Handoff compose and upload (R2-10, R3-03).** Whether composing and
+    uploading a Handoff moves to Gul, Mac-local or remote, or retires with
+    Sorage's Web UI. A remote compose would extend D16. Owners: Gul E28-T1
+    and Sorage TASK-177.
+15. **Requirement ownership (R2-26).** How Gul's E18-T1 and each cockpit Epic's
+    first Task split the ownership of requirements under D17. Owner: Gul
+    E18-T1.
+16. **Skill-side explicit refs (R5-11).** Who owns the skills that pass
+    `--context-ref` or `context_refs` (§1.2, §7.4): the Aquarium plugin, or a
+    Gul deferred entry until the correlation Epics. Owner: Gul E30-T1.
+17. **MCP tool results (R3-17).** Whether a tool result shown to a model
+    counts as "forwarded to a model provider" under D11 and §7.6. Owner:
+    Dolgorae TASK-137.
+
+## Appendix A: Decision record
+
+Master's decisions, recorded as made. They are final for v1. D31–D39 were
+made after an independent review of the ten registration commits and are
+applied in this text. D40–D46 organize the delivery of the work into
+Initiatives; they change no interface rule.
+
+| ID | Date | Decision |
+| --- | --- | --- |
+| D1 | 2026-11-28 | A new Gaori ADR for live running state: terminal-only `status.json`, a separate `.running.json` marker with `flock` liveness; no ETA, daemon, heartbeat, ledger, recovery, reattach or marker cancel |
+| D2 | 2026-11-28 | Gaori's read-only `--json` outputs move to the I4 envelope with errors on stdout and a `read_schemas` handshake; `gaori run --json` exit-code semantics stay |
+| D3 | 2026-11-29 | I4 cutover is consumer-first: `read_schemas` first, then named consumers, then one cutover release with no dual-format producer release |
+| D4 | 2026-11-29 | `--output-dir` Gaori runs are excluded from `aq:gaori:run` and from run-addressed reads; Gul does not show them |
+| D5 | 2026-11-29 | Gaori's contract details enter I4 and I5: the shared `schema` key, non-echoing errors, a defined `retryable`, typed `config_not_found`, optional `source.sequence` and `page`, unknown-schema handling, local-only marking, opt-in `liveness`, `attempt_id`, `excerpt_sha256` verification, refs as non-redacted identifiers with a fixed cap, and one CLI-only `AQUARIUM_CONTEXT`. Its "explicit overrides ambient" is replaced by D10 |
+| D6 | 2026-11-29 | The shared specification of I1–I7 lives in the Gul repository at `docs/aquarium-interfaces/`, versioned. Tools cite the interface version and the Gul commit |
+| D7 | 2026-11-29 | Tools keep and declare their native closed envelopes; Gul maps each. The Aquarium envelope is an optional profile. D3 applies only to a tool that migrates existing output; a tool with its own versioning mechanism uses it |
+| D8 | 2026-11-29 | Error metadata is a static per-code table in the manifest or handshake. Gul never forwards `message`, `details` or `recovery` across the remote boundary. `message_key` is optional and additive |
+| D9 | 2026-11-29 | I2 headers are advisory: tools record them, absent headers mean a local host, and Gul alone enforces origin and step-up. Header values are bounded |
+| D10 | 2026-11-29 | Ref merge: explicit refs first, then ambient refs, de-duplicated; ambient overflow and invalid ambient refs are dropped with one diagnostic. Made exact by D25 |
+| D11 | 2026-11-29 | Context refs never enter an idempotency key, deduplication digest, content or source identity digest, or a model prompt. On replay the first recorded value wins |
+| D12 | 2026-11-29 | The project ref is `aq:git:repo:<sha256>` over the canonical absolute path of the Git common directory, computed identically by every tool, with an optional `aq:git:worktree:<sha256>`. Raw paths are never refs |
+| D13 | 2026-11-29 | Only short-lived CLI invocations read `AQUARIUM_CONTEXT`. MCP servers and daemons never do; a server that spawns CLI children strips it. Launchers always set or remove it. MCP-started work carries refs only through explicit `context_refs` |
+| D14 | 2026-11-29 | Gul registers one instance per tool in the first release, by explicit root or socket and a pinned identity. The Haepari installation stays open |
+| D15 | 2026-11-29 | Sorage and Haeryong ship an additive service-profile Epic first. Web UI retirement is a separate later Epic gated on Gul parity. The Haeryong Companion is frozen now and retired with Haeryong's UI |
+| D16 | 2026-11-29 | First-release remote scope: Haepari, Mulgae, Gaori and Podway are read-only in Gul; Sorage and Haeryong expose the sets they proposed; destructive operations need Gul step-up |
+| D17 | 2026-11-29 | Plan registration follows each repository's rules: Epics `Planned`, or `Blocked` naming the gate. ADR bodies, requirements and current-behavior documents belong to each Epic's first Task. One registration commit per project; a commit that registers several Epics uses `Aquarium-Epic: none`. No push |
+| D18 | 2026-11-29 | Every tool's Phase 1 recommendations are approved as proposed. Among them: Sorage registers its revise JSON-`path` defect as a standalone correction Task, fixed under separate authorization, and allocates its service-profile Epic to v0.1.7 and its Web UI retirement to v0.2.0; Haeryong orders EPIC-013, its cockpit service profile, EPIC-012, then retirement; Dolgorae runs its correlation Epic before EPIC-028; Mulgae starts after EPIC-020 acceptance; Podway keeps exact-manifest Store refusal and retires its Web UI candidate. Haepari's installation question stays open |
+| D19 | 2026-11-29 | Every plan-registration commit carries `Release-note: intentional no-note` |
+| D20 | 2026-11-29 | No plan-registration commit carries a `Co-Authored-By` trailer, Gul's included |
+| D21 | 2026-11-29 | Haeryong leaves its EPIC-012 files untouched in this round. The order EPIC-013, EPIC-014, EPIC-012, EPIC-015 lives in Haeryong's roadmap and reaches EPIC-012 when that branch is rebased onto EPIC-013 |
+| D22 | 2026-11-29 | Haepari keeps real-VM qualification in its TASK-051 |
+| D23 | 2026-11-29 | Gul's Podway observation may start before Podway's `PANEL`. Gul pins the exact contract manifest digest from `podway version --json --identity` and obeys Podway's proposed polling limits. `PANEL`'s handshake replaces the pin when it ships |
+| D24 | 2026-11-29 | Gul's first cockpit Task first rebaselines Gul's canonical documents to the current Dolgorae v2 state, including the disposition of `EPIC-GUL-V2-001` and `EPIC-GUL-V2-002`, and then adopts the cockpit. The release-readiness scope rule belongs to the same Task |
+| D25 | 2026-11-29 | Invalid ambient refs: an unparseable variable, or `v` other than 1, is ignored as a whole; each invalid ambient ref is dropped individually; one diagnostic. No whole-set alternative |
+| D26 | 2026-11-29 | Sanho and Gaebokchi are being consulted. Their rows stay provisional until their replies are folded in. Closed by D27 and D28 |
+| D27 | 2026-11-29 | Sanho registers EPIC-004 (TASK-012 to TASK-016) as Planned. Gul may start on Sanho v0.2.10 output. Sanho's handshake is a new selector, `sanho version --contract --json`. Gul never calls `--refresh` in the first release. Gul pins Sanho by a lower bound only, `>= v0.2.10`. Sanho records no context refs |
+| D28 | 2026-11-29 | Gaebokchi's `version --json` gains `read_schemas` and `errors`, amending its REQ-051. Rows gain `period` and `reset_at`. Gaebokchi keeps no cache; Gul keeps the last snapshot in memory and refreshes only on an explicit user action. A remote refresh is allowed, single-flight and at least 5 minutes apart. The alias is shown escaped. No offline `targets --json` now. Gaebokchi registers EPIC-016 as NOT STARTED |
+| D29 | 2026-11-29 | I4 amendments: the `read_with_effect` class and effects on `read_schemas` entries, with declared network flags; the side-effect rule narrowed to "no change to user-visible or authoritative state", with declared cache and lock effects; success documents with a non-zero exit where the mapping says so; declared environment passthrough; SIGTERM with at least 3 seconds of grace before SIGKILL, and single-flight for effect reads; a working-directory target mode at the exact worktree root; a handshake argv registrable in I7; identity pins that may be ranges, open-ended lower bounds included |
+| D30 | 2026-11-29 | Sanho and Gaebokchi register their plans in the same round as the other tools |
+| D31 | 2026-11-29 | The independent review is applied by amending every registration commit. A finding that shows the committed specification or plan to be wrong, self-contradictory, unsafe or against a decision is fixed in the amend. A real gap that an Epic's first contract Task settles is recorded in the owning dossier. Each project keeps one registration commit |
+| D32 | 2026-11-29 | Dolgorae exception to I7 and §5.1: Gul keeps its existing Dolgorae integration, namely executable discovery, starting `dolgorae serve` when it is absent, and the built-in v2 client with its current operations. Dolgorae's describe and manifest Epic (EPIC-037) stays optional. Gul still never terminates `dolgorae serve` |
+| D33 | 2026-11-29 | Tool-performed administration. D16 stands. The lifecycle rule narrows to "Gul never manages another tool's processes": it never spawns, signals, kills or supervises them and uses no LaunchAgents. Gul may forward a user-confirmed, stepped-up, Mac-local `admin_config` request that the tool carries out through its own API, such as Sorage runtime reload or restart, or a Haeryong configuration commit. D32 is the only exception to process management |
+| D34 | 2026-11-29 | Sanho v0.2.10 reads: until Sanho TASK-015 makes reads poll-safe, Gul reads Sanho `status`, and any other read that touches the registry, only on an explicit user request and never polls those reads in the background. Background polling opens once TASK-015 ships |
+| D35 | 2026-11-29 | K8 minimum chain: Gul E26 starts only after Dolgorae EPIC-036, Podway XREFS, Gaori CTXRF and Mulgae TASK-114 have all been delivered |
+| D36 | 2026-11-29 | Grok conventional zero: the Gaebokchi mapping documents Grok's `ok` with 0% for an omitted percentage as a known native exception. Gul labels it "not a measurement" and does not show a measured 0%. Gaebokchi adds no provenance field, and its EPIC-016 is unchanged on this point |
+| D37 | 2026-11-29 | Mulgae lock attribution bound: Mulgae accepts at most 14 explicit review refs, reserving two slots for the project ref and the run ref, and rejects more. Haepari's 16-ref limit is unchanged |
+| D38 | 2026-11-29 | Podway splits its shared PANEL and XREFS dossier into one dossier per Epic, so that neither needs a release target now |
+| D39 | 2026-11-29 | Haeryong's assembled gate run against a real Gul shell moves out of EPIC-014 and becomes the first step of Haeryong's EPIC-015, which is already gated on Gul parity. It runs against Gul's E21 build and pairs with Gul's E21-T6. EPIC-014 closes on Haeryong's own deliverables, and Gul's gate K3 opens when EPIC-014 is delivered. D45 later moves the gate to INIT-08 against the Gul release and ends the pairing with E21-T6 |
+| D40 | 2026-11-29 | Initiatives live in Gul at `docs/initiatives/`: an index (`README.md`) with the model, rules and registry, plus one file per Initiative. An Initiative groups Epics of several repositories, defines the capability it delivers and how that capability is verified, and Gul manages every Initiative |
+| D41 | 2026-11-29 | Only Gul records Initiatives. Tool repositories are not changed; Gul's Initiative files reference their Epic and Task IDs. When a member Epic starts in a tool repository, the Gul coordinator sends that repository a Sorage Handoff with the Initiative context |
+| D42 | 2026-11-29 | Each Initiative's integration acceptance is a registered Gul Task, the last Task of the Initiative's closing Gul integration and verification Epic (D46). It runs a cross-project scenario against pinned real tool builds (exact versions or commits) in isolated homes, never on real user state, and its evidence stays in Gul |
+| D43 | 2026-11-29 | Gul's Epic execution order follows Initiative order. The cockpit Epics are numbered in that order, E18 → E19 → … → E33, and each number is first allocated by this registration (revised by Master's correction of the same day: the earlier rule kept the area Epic IDs and reordered them) |
+| D44 | 2026-11-29 | Linear execution (revised). One Initiative is active at a time, and Initiatives run in order. An Initiative completes only when all its member Epics are complete and its acceptance Task has passed; there is no partial "capability accepted" state. Within an Initiative, Epics run whole and in the listed order; tool Epics in different repositories that do not depend on each other may overlap if Master chooses. While an Initiative's tool Epics run, Gul has no active cockpit Epic. Repositories with no member Epic in the active Initiative may do other, unrelated work at Master's direction |
+| D45 | 2026-11-29 | The Initiative set and order (revised to the D46 shape; each Gul integration Epic ends with the acceptance): INIT-01 Cockpit foundation (Gul E18; Dolgorae EPIC-036; Gul E19), INIT-02 Library (Gul E20; Haeryong EPIC-014; Gul E21), INIT-03 Workflows and Checks (Gul E22; Podway PANEL, Gaori LIVEM and OBSRV, and the Aquarium plugin dual-read update Epic that gates Gaori's cutover; Gul E23), INIT-04 Docs sync and Usage (Gul E24; Sanho EPIC-004, Gaebokchi EPIC-016; Gul E25), INIT-05 Resources and Reviews (Gul E26; Haepari EPIC-011, Mulgae EPIC-021, Mulgae EPIC-022; Gul E27, gated also on Master's Haepari installation decision), INIT-06 Handoffs and Memos (Gul E28; Sorage EPIC-026, entered after Sorage TASK-176; Gul E29), INIT-07 Cross-tool correlation (Gul E30; Podway XREFS, Gaori CTXRF, Sorage EPIC-028; Gul E31), INIT-08 Web UI retirement (Gul E32, which ends with the Gul release; Haeryong EPIC-015, whose TASK-015-05 renderer gate runs inside it against that release, and Sorage EPIC-027; Gul E33). Sorage TASK-176 and Dolgorae EPIC-037 belong to no Initiative. The deferred question R2-05/R3-05 is recorded in INIT-08 |
+| D46 | 2026-11-29 | Initiatives order only whole Epics and gate only on whole-Epic completion. Each feature Initiative is a package: an optional Gul preparation Epic, then tool Epics, then a Gul integration and verification Epic whose last Task is the Initiative acceptance. A preparation Epic is omitted where Gul has nothing meaningful to prepare; one integration Epic may integrate and verify several tools' Epics together; an alternating sequence such as tool, Gul, tool, Gul is allowed inside one Initiative when it catches problems earlier. Every Initiative ends with a Gul integration and verification Epic. D23, D27 and D28 early starts are realized as Gul preparation work |
+
+D11 stands for explicit refs as well: Podway accepted excluding them from its
+request identity. The area order of Gul's cockpit Epics (replaced by the
+Initiative order under D43) and the names this set chose (the `action_class` values, the idempotency modes, the field names,
+`Host: localhost` on sockets, and Haepari under I1) were accepted with these
+decisions.
+
+Gul cockpit IDs in D35 and D39 predate the D43 numbering. D35's "K8" and
+"Gul E26" are now gate K7 and E31, which name the chain as whole Epics:
+Mulgae TASK-114 is part of Mulgae EPIC-021. D39's pairing of Haeryong's
+assembled gate with Gul's E21-T6 and its "E21 build" are superseded: the gate
+runs inside Haeryong EPIC-015 against the Gul release that E32 produces
+(D45), and E21-T5 is the INIT-02 acceptance. References to E27 in earlier
+drafts of D45 now read E32 and E33. The [Initiative index](../initiatives/README.md#8-earlier-task-ids)
+maps every earlier Task ID.
+
+Two rulings applied with D31–D39 change no decision and carry no number:
+
+- **Dolgorae export slots.** The two reserved slots apply to the exported
+  context only (§7.7).
+- **Proposed ADRs at registration.** A repository whose own precedent
+  registers Proposed ADR text may do so, marked Proposed (D17).
+
+## Appendix B: Changes from the direction draft
+
+Each row names a change folded into this document and where it landed.
+
+| Source | Change | Section |
+| --- | --- | --- |
+| All tools, D7 | Native envelopes declared and mapped; Aquarium envelope optional | §2.1–§2.3 |
+| Sorage, Haeryong, Dolgorae, Podway, D8 | Static per-code error tables; `action_class` out of the body; no native error text across the remote boundary; `message_key` optional | §2.4 |
+| Sorage | Per-code `retryable`: conflicts are never retried unchanged | §2.4 |
+| Haepari | Tri-state `retry` mapped; class `reconcile` | §2.3, §2.4 |
+| Podway | Code case not fixed; optional untrusted `message` and `details`; stale page token restarts paging | §2.2, §2.4, §6.2 |
+| Gaori A2 | `tool_version` is opaque and may carry one leading `v` | §2.5 |
+| Gaori A3 | Pre-existing document schema identifiers stay inside `data` | §2.2 |
+| Sorage, Haepari | Same-UID guarantee by path permissions where peer credentials are unavailable; `Host` on sockets | §3.1 |
+| Sorage, Haeryong | `loopback-credential` fallback and interim transport | §3.1 |
+| Haepari | Tool protocol headers; NDJSON streams; `wait` change marker; inert optional profile | §3.1, §3.2, §3.4 |
+| Dolgorae | Resource-scoped streams; idempotency per operation; describe names the envelope | §3.2–§3.4 |
+| Haeryong | Contract kind other than OpenAPI; bounds apply to JSON lists only; streaming proxy with header pass-through; cursors valid for one epoch | §3.2–§3.4 |
+| Sorage | `poll` mode with a change marker | §3.4 |
+| Dolgorae | Gul sets download headers on its own origin | §3.5 |
+| Haeryong, Dolgorae, Haepari, D9 | I2 advisory; header bounds; absent headers mean a local host | §4.1, §4.2 |
+| Haeryong | `Aquarium-Shell-Origin`; principal-ended rule; `Aquarium-Passive-Read` on `GET` and `HEAD` only | §4.2, §4.3 |
+| Sorage | `Aquarium-Actor` never replaces the tool's actor; no passive read on `read_with_effect`; request id logged beside the tool's own | §4.2 |
+| Dolgorae | `operationId` as the operation id; manifest derived from contract extensions; state-dependent step-up stays in Gul | §5.1, §5.4 |
+| Sorage, Haeryong | Idempotency modes; outcome lookup | §5.3 |
+| Sorage | Named preconditions; `actor`; per-shape entries; `first-fetch` and `read-receipt` | §5.2 |
+| Haepari | Class never inferred from the method; `active-probe`; `blocking` | §5.2 |
+| Haeryong | `requires`; cost marker; two-step plan and commit; body mode; header allowlists | §5.2, §5.5 |
+| Podway | Target-less handshake; several schemas per command with a selector; contract manifest digest; in-document paging; per-target incompatibility | §6.1, §6.2, §6.4, §6.6 |
+| Mulgae | `--project-root`; additive `--output aquarium-json`; `source.revision` as a native identity; optional `stale`; non-authoritative rows; `omitted_count` shown | §2.3, §6.1, §6.2, §6.6 |
+| Gaori A4 | `generated_at` and `source.observed_at` optional | §6.2 |
+| Gaori A5 | Remote eligibility per flag; fixed argv allowlist | §6.5 |
+| Gaori A6, D3 | Consumer dual-read; one producer format per release | §6.7 |
+| Gaori (Q2) | `read_schemas` lists exactly the enveloped commands of that binary | §6.4 |
+| Gaori A1 | Tool-internal: Gaori's running-state ADR amends ADR-0012 and ADR-0020 only | Appendix A, D1 |
+| Podway, Mulgae | Polling cadence limits | §6.8 |
+| Podway, D23 | Exact contract pin and registered read set until the handshake ships | §2.4, §6.4, §6.5, §9 |
+| Podway, Gaori A7 | Published ref regular expression; native-id charset `[A-Za-z0-9._-]` | §7.1 |
+| Haepari, Mulgae, D12 | Project ref with an exact canonicalization rule; opaque project identity allowed | §7.3 |
+| Dolgorae, Gaori, Mulgae, Sorage, D13 | Ambient rules: CLI only; launchers set or remove; servers strip | §7.4 |
+| Gaori, Dolgorae, D10, D25 | Merge order; ambient validation per ref, which settles Gaori A8 | §7.5 |
+| Podway | `warnings[]` as the ambient diagnostic | §7.5 |
+| Haepari, Mulgae, Podway, D11 | Identity exclusion; first recorded value wins; never to a model provider | §7.6 |
+| Podway | Link direction; refs only at `start`; commit by caller-passed anchor | §7.7 |
+| Dolgorae | Sessions as primary records; one self per record; `root-session` as a relation; unresolvable refs are normal; nested launch | §7.4, §7.7 |
+| Mulgae | Lineage returned by the owning tool | §7.7 |
+| Haeryong | Refs outside the payload digest; `git_commit` as a list; deep links are not refs | §7.7 |
+| All tools | Native ref forms | §7.8 |
+| Haeryong | Viewer protocol; `content_origins`; shell-origin registration; fixed loopback origin; render-session open is an action; remote reading | §8 |
+| Sorage, Mulgae | No tool HTML on Gul's origin; provider text inert | §3.5, §8.1, §11 |
+| Dolgorae, Haepari, Haeryong, Podway, Mulgae, Sorage, D14 | Per-tool registration fields; one instance per tool | §9 |
+| Sanho, D27, D29 | Bare-document mapping and error table; working-directory target; handshake argv; `network_flags` and `local_effects`; narrowed side-effect rule; validity flags; cadence and `GIT_OPTIONAL_LOCKS=0`; lower-bound pin; no refs; application-commit join key | §2.3, §2.4, §6.1, §6.3, §6.4, §6.8, §7.7, §7.8, §9 |
+| Gaebokchi, D28, D29 | Usage-snapshot mapping; exit-keyed table and success documents with a non-zero exit; `read_with_effect` reads with `provider-network`; declared environment; SIGTERM grace and single-flight; explicit refresh with an in-memory snapshot; `AQUARIUM_CONTEXT` removed for provider programs; alias wording | §2.3, §2.4, §5.2, §6.1, §6.2, §6.4, §6.6, §6.8, §7.4, §9–§11 |
+| Sorage, Haeryong, D16 | First-release remote sets | §10 |
+| Mulgae, Haepari, Podway, Gaori | Field sensitivity for remote display | §11 |
+| Review, D32 | Dolgorae exception: discovery, start of `dolgorae serve`, and the built-in client without a manifest | §2.3, §3.1, §5.1, §9, §10 |
+| Review, D33 | Lifecycle rule narrowed to process management; tool-performed `admin_config` forwarded from the Mac only | §3.1, §5.4, §9, §10 |
+| Review, D34 | Sanho registry-opening reads on explicit request only until TASK-015 | §6.3, §6.4, §6.8, §9, §10 |
+| Review, D36 | Grok conventional zero labelled "not a measurement" | §2.3, §6.3 |
+| Review, D37 | Mulgae accepts at most 14 explicit review refs | §7.5 |
+| Review, D39 | Haeryong's assembled gate moved to EPIC-015; Gul's gate on Haeryong (K3 at review, K2 after D43) opens on the completed EPIC-014 | Appendix A |
+| Review (R1-03, R3-12) | Unique entry ids; `operation` names the shared `operationId`; `variant` bound to a request schema | §5.1, §5.2 |
+| Review (R1-04) | The first-release remote scope is a ceiling that a manifest cannot widen | §5.1, §5.4, §10 |
+| Review (R1-05, R5-04) | Podway `history item` kept `remote: false` in the interim read set | §6.4 |
+| Review (R1-06, R5-01, R2-22) | Body and table agreement scoped to the Aquarium profile; Podway's native bit ignored; stale page token is `refresh` | §2.4 |
+| Review (R1-07, R4-05) | Dual-read branches on the `schema` value, not its presence | §6.7 |
+| Review (R1-08, R4-08) | Gaori refs keyed by worktree | §7.8 |
+| Review (R1-10) | Dedicated client credential separated from the interim Haeryong owner bearer | §3.1 |
+| Review (R1-20, R5-18) | Numeric order for version ranges | §2.5, §6.4, §9 |
+| Review (R1-22) | Bounded-list guarantee scoped to the Aquarium profile; native windows shown as truncated | §6.3 |
+| Review (R1-24) | Gaebokchi runner deadline registered, not computed | §6.8, §9 |
+| Review (R1-25, R5-23) | Gaebokchi signal exits: document checked first; resolved rows keep their status | §2.3, §2.4 |
+| Review (R1-29) | Staleness of non-authoritative rows by each tool's rule | §6.6 |
+| Review (R1-38) | `source.revision` required on success documents only | §6.2 |
+| Review (R1-02, R4-04) | Haepari event payloads projected to an allowlist before display | §11 |
+| Review (R5-15) | Sanho object ids labelled by the repository their field names | §7.8 |
+| Review (R3-16) | Dolgorae's two reserved slots apply to the export only | §7.7 |
+| Review (R1-33, R1-35, R1-37, R1-42, R5-19, R5-25) | Unknown codes not shown verbatim; purpose of `remote: false` reads; Haepari stores caller-computed project refs; recorder list; Git capabilities for Sanho; Gaebokchi account labels | §1.2, §2.4, §6.5, §6.8, §7.3, §9, §11 |
+| Review | Questions left to Master, with their owning first Tasks | §12 |

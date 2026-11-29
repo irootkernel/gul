@@ -1,0 +1,147 @@
+# INIT-06: Handoffs and Memos
+
+| Field | Value |
+| --- | --- |
+| Order | 6 of 8 |
+| Status | Planned |
+| Package | Gul E28 (preparation) → Sorage EPIC-026 → Gul E29 (integration and verification) |
+| Acceptance Task | Gul E29-T3 |
+| Index | [Initiatives](README.md) |
+| Dossier | [Cockpit](../todo/GUL-COCKPIT.md), Section 4.2 |
+
+## 1. Capability
+
+1. In Gul, the user lists and reads Handoffs, and takes the first-release
+   remote actions on them with observed-version preconditions; the Handoff
+   body is fetched only on an explicit action.
+2. The user lists, reads and changes Memos with the five mutations, keyed
+   replay-only recovery, the unresolved-attempt gate, draft preservation and
+   conflict handling.
+3. The user reads Channels, read-only.
+4. Attachments download through Gul's proxy; Sorage HTML never renders
+   inline.
+5. Every journey of Sorage's retiring Web UI that INIT-06 covers works in Gul,
+   and Gul hands Sorage the parity record.
+
+## 2. Members
+
+| Repository | Epic | Phase | Role | Registered by |
+| --- | --- | --- | --- | --- |
+| Gul | E28 Prepare Handoffs and Memos: E28-T1 Sorage adapter on the current `/api/v1`; E28-T2 Handoff views and actions; E28-T3 Memos with recovery | Preparation | Consumer | Gul plan registration (amended for D40–D46) |
+| Sorage | EPIC-026 Aquarium service profile and Gul client contract (intended v0.1.7): TASK-177 transport probes and ADR-0042 through TASK-183 qualification with a Gul-shaped client fixture | Tool | Producer | sorage `491fffc` |
+| Gul | E29 Integrate the Sorage service profile: E29-T1 socket, client context and manifest; E29-T2 Channel reads; E29-T3 parity gate and INIT-06 acceptance | Integration and verification | Consumer, acceptance | Gul plan registration (amended for D40–D46) |
+
+## 3. Order and gates
+
+1. Gul E28. Entry: INIT-05 Completed. It works against Sorage's current
+   `/api/v1` on an isolated Sorage home. No tool Epic is needed.
+2. [Non-member predecessor] Sorage EPIC-025. Sorage's own roadmap also makes
+   EPIC-026 wait for its standalone TASK-176. That is a dependency inside
+   Sorage's repository; the Initiative orders and gates only whole Epics and
+   does not gate on TASK-176 (D45, D46).
+3. Sorage EPIC-026.
+4. Gul E29. Gate K6: Sorage EPIC-026 complete.
+
+Decisions: D15, D16, D18, D33, D46. External members: none.
+
+## 4. Entry criteria
+
+- INIT-05 is Completed.
+- Master authorizes INIT-06.
+- Sorage EPIC-025 is Completed. Sorage's own roadmap admits EPIC-026 only after
+  its standalone TASK-176, and Master schedules that Task outside every
+  Initiative. Neither holds E28.
+
+## 5. Acceptance (E29-T3)
+
+### 5.1 Environment
+
+- Gul: the E29 candidate with isolated data directory and port. E28 has
+  already passed scenarios 2–4 and 6 on the current `/api/v1`.
+- Sorage: the delivered EPIC-026 build (v0.1.7 or the delivered identity),
+  pinned by version and manifest digest, with an isolated Sorage home and a
+  fixture Project holding Handoffs in each state, Memos and a Channel.
+- The retiring Web UI of the same build, for the journey comparison.
+- A remote phone browser and Gul.app; actors as Sorage requires.
+
+### 5.2 Scenarios
+
+1. **Journey inventory.** List the Web UI's Handoff and Memo journeys.
+   Expected: each journey maps to a Gul journey or to a recorded disposition
+   (Handoff compose and upload: specification item 14).
+2. **Handoff read.** Open a Handoff list and detail, then the body.
+   Expected: the body is fetched only on the click, which records the read
+   for the User and blocks sender withdraw, as in Sorage.
+3. **Handoff actions.** Take each first-release remote action with a stale
+   and a current observed version. Expected: the stale one fails its
+   precondition; the current one succeeds; deletion approval, rejection and
+   review-note removal ask for step-up.
+4. **Memo mutations.** Run the five mutations; cut the connection after
+   sending one. Expected: recovery is replay-only with the same key; the
+   unresolved-attempt gate blocks a different mutation; the draft survives
+   a reload; a concurrent change shows a conflict.
+5. **Channels.** Open a Channel. Expected: read-only, with Sorage's
+   continuation.
+6. **Attachments.** Download an attachment. Expected: Gul's proxy with
+   attachment disposition; nothing inline.
+7. **Parity record.** Expected: a record of each journey's result handed to
+   Sorage, which supports Master's record that opens Sorage EPIC-027.
+
+### 5.3 Negative, security and privacy checks at the remote boundary
+
+- An actor accompanies every call; no Sorage CLI token is accepted as a
+  fallback credential (R2-12).
+- Host paths in Project bindings and the Vault path do not reach a remote
+  response (R3-09).
+- The diagnostics read is never polled (R3-11).
+- A manifest that marks a further operation remote does not make Gul route
+  it.
+- Runtime reload, restart and configuration are `admin_config`: Mac-local,
+  stepped-up and confirmed, carried out by Sorage (D33).
+
+### 5.4 Absence, busy and incompatibility states
+
+Stop the daemon. Expected: Sorage shows unavailable; Gul does not start it
+and has no CLI fallback.
+
+### 5.5 Evidence
+
+The pinned Sorage identity, the Gul candidate commit, the journey inventory
+and parity record, and redacted logs, kept in Gul.
+
+## 6. Completion criteria
+
+INIT-06 completes when Gul E28, Sorage EPIC-026 and Gul E29 are Completed and
+E29-T3 has passed (D44).
+
+## 7. Open decisions and risks
+
+- Specification item 14 (R2-10, R3-03): whether Handoff compose and upload
+  move to Gul, Mac-local or remote, or retire. No Gul Task builds them, so
+  parity cannot claim those journeys until Master answers (E28-T1, Sorage
+  TASK-177 and TASK-184).
+- Specification item 4: the Sorage transport depends on TASK-177's probe.
+- Dossier items R1-14, R1-41, R3-09, R3-11, R2-20.
+- TASK-176 is outside every Initiative, yet Sorage EPIC-026 enters only after
+  it, so Master's scheduling of TASK-176 has to land before INIT-06's tool
+  phase.
+- How E28 authenticates to the current `/api/v1` before the socket exists is
+  not fixed in either plan; R2-12 requires that no Sorage CLI token serve as
+  Gul's credential. E28-T1 settles it from Sorage's current authentication
+  rules or records why it stays open.
+
+## 8. Coordination
+
+- At Sorage EPIC-026 start, after E28 is complete: a Handoff to Sorage with
+  INIT-06, the E29-T3 scenarios, the client obligations Gul implements, E28's
+  harness on the current API, the open items Sorage co-owns (item 14, R1-14,
+  R1-41, R3-09, R3-11), and the request for the delivered version and
+  manifest digest.
+- At E29-T3's end: the parity record to Sorage, sent with Master's
+  authorization.
+
+## 9. Progress log
+
+| Date | Entry |
+| --- | --- |
+| 2026-11-29 | Registered under D40–D46 |

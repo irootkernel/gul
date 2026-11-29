@@ -28,15 +28,31 @@ function fixture() {
   if (fs.existsSync(path.join(sourceRoot, evidenceDir))) {
     fs.cpSync(path.join(sourceRoot, evidenceDir), path.join(root, evidenceDir), {recursive: true});
   }
-  const contractPinDir = path.join('contract', 'current-v2');
-  fs.mkdirSync(path.join(root, contractPinDir), {recursive: true});
-  fs.copyFileSync(path.join(sourceRoot, contractPinDir, 'pin.json'), path.join(root, contractPinDir, 'pin.json'));
   return root;
 }
 
 function write(root, relativePath, transform) {
   const target = path.join(root, relativePath);
   fs.writeFileSync(target, transform(fs.readFileSync(target, 'utf8')));
+}
+
+// A negative fixture must not depend on the lifecycle the checkout happens
+// to have. Fixtures that build their own starting state use writeChanged,
+// which fails when the mutation is a no-op.
+function writeChanged(root, relativePath, transform) {
+  const target = path.join(root, relativePath);
+  const before = fs.readFileSync(target, 'utf8');
+  const after = transform(before);
+  assert.notEqual(after, before, `${relativePath}: fixture mutation did not apply`);
+  fs.writeFileSync(target, after);
+}
+
+// Rewrites one Epic summary row whatever status and dossier it has now.
+function epicSummary(epic, state, dossier) {
+  return text => text.replace(
+    new RegExp(`^(\\| ${epic} \\|)[^|]+(\\|[^|]+\\|)[^\\n]+$`, 'm'),
+    `$1 ${state} $2 ${dossier} |`,
+  );
 }
 
 function run(root, baseline = baselineRegistry) {
@@ -203,12 +219,108 @@ for (const epic of ['E15', 'E17', 'E16']) {
   }, new RegExp(`Pending Epic ${epic} must retain its implementation dossier link`));
 }
 
+const cockpitDossier = '[Cockpit](todo/GUL-COCKPIT.md)';
+
+// The cockpit dossier rule holds in every pending state, so these cases set
+// the summary row themselves and keep passing after an Epic starts or closes.
+for (const epic of ['E18', 'E19', 'E26', 'E33']) {
+  for (const state of ['Planned', 'In Progress', 'In Review']) {
+    expectFailure(`${state} cockpit Epic ${epic} loses dossier`, root => {
+      writeChanged(root, 'docs/roadmap.md', epicSummary(epic, state, 'None'));
+    }, new RegExp(`Pending Epic ${epic} must retain its implementation dossier link`));
+  }
+
+  for (const dossier of ['[Shared](todo/GUL-CONSUMER-REBASELINE.md)', '[Rebuild](todo/GUL-REBUILD.md)']) {
+    expectFailure(`cockpit Epic ${epic} cannot use ${dossier}`, root => {
+      writeChanged(root, 'docs/roadmap.md', epicSummary(epic, 'Planned', dossier));
+    }, new RegExp(`Pending Epic ${epic} must retain its implementation dossier link`));
+  }
+
+  // Legitimate summary transitions: started, in review, and closed with its
+  // link removed at closeout. One of them may already be the checkout's
+  // state, so a no-op is allowed here.
+  for (const [state, dossier] of [['In Progress', cockpitDossier], ['In Review', cockpitDossier], ['Completed', 'None']]) {
+    const root = fixture();
+    try {
+      write(root, 'docs/roadmap.md', epicSummary(epic, state, dossier));
+      assert.deepEqual(run(root).errors, [], `${epic} ${state}`);
+    } finally {
+      fs.rmSync(root, {recursive: true, force: true});
+    }
+  }
+}
+
+// An Epic registered after the cockpit declares its own dossier. The cockpit
+// mapping must not claim it, and it still needs a dossier link while pending.
+function laterEpicFixture(root, dossier) {
+  writeChanged(root, 'docs/roadmap.md', text => text
+    .replace(/^(\| E33 \|[^\n]+\n)/m, `$1| E99 | Planned | Synthetic later Epic | ${dossier} |\n`)
+    .replace(/^(\| E33-T1 \|[^\n]+\n)/m, '$1| E99-T1 | Post-release | Planned | E33-T1 | Synthetic later Task |\n'));
+  const target = path.join(root, 'docs', 'task-identities.json');
+  const registry = JSON.parse(fs.readFileSync(target, 'utf8'));
+  registry.identities.push({id: 'E99-T1', roadmapPresence: 'required'});
+  fs.writeFileSync(target, `${JSON.stringify(registry, null, 2)}\n`);
+}
+
 {
   const root = fixture();
   try {
-    write(root, 'docs/roadmap.md', text => text
+    laterEpicFixture(root, '[Rebuild](todo/GUL-REBUILD.md)');
+    assert.deepEqual(run(root).errors, []);
+  } finally {
+    fs.rmSync(root, {recursive: true, force: true});
+  }
+}
+
+expectFailure('later Epic still needs a dossier link while pending', root => {
+  laterEpicFixture(root, 'None');
+}, /Pending Epic E99 must retain its implementation dossier link/);
+
+expectFailure('cockpit Task loses its registry identity', root => {
+  const target = path.join(root, 'docs', 'task-identities.json');
+  const registry = JSON.parse(fs.readFileSync(target, 'utf8'));
+  const identities = registry.identities.filter(entry => entry.id !== 'E19-T1');
+  assert.notEqual(identities.length, registry.identities.length);
+  registry.identities = identities;
+  fs.writeFileSync(target, `${JSON.stringify(registry, null, 2)}\n`);
+}, /Roadmap Task identity is not registered: E19-T1/);
+
+// The deferred-owner rule is tested on a synthetic owner. The real case,
+// REQ-PODWAY-001..004 under Deferred-Podway, ends when E18-T1 re-owns those
+// requirements and removes the row, and this suite must still pass then.
+function deferredOwnerFixture(root) {
+  writeChanged(root, 'docs/roadmap.md', text => text.replace(
+    /^(\| E26 \|[^\n]+\n)/m,
+    '$1| Deferred-Fixture | Deferred | Synthetic deferred owner | None |\n',
+  ));
+  writeChanged(root, 'docs/required-specs.md', text => text.replace(
+    /^(\| ID \| Deferred requirement \| Owner \|\n\|[-|]+\|\n)/m,
+    '$1| REQ-FIXTURE-001 | Synthetic deferred requirement. | Deferred-Fixture |\n',
+  ));
+}
+
+{
+  const root = fixture();
+  try {
+    deferredOwnerFixture(root);
+    assert.deepEqual(run(root).errors, []);
+  } finally {
+    fs.rmSync(root, {recursive: true, force: true});
+  }
+}
+
+expectFailure('deferred requirement keeps a recorded owner', root => {
+  deferredOwnerFixture(root);
+  writeChanged(root, 'docs/roadmap.md', text => text.replace(/^\| Deferred-Fixture \| Deferred \|[^\n]+\n/m, ''));
+}, /REQ-FIXTURE-001 has unknown owner Deferred-Fixture/);
+
+{
+  const root = fixture();
+  try {
+    // This fixture models entry before any E16 member has started, so it
+    // clears whichever Task the checkout has active.
+    write(root, 'docs/roadmap.md', text => clearActiveTask(text)
       .replace(/^(\| E15 \|)[^|]+(\|[^|]+\|)[^\n]+$/m, '$1 Completed $2 None |')
-      // This fixture models entry before any E16 member has started.
       .replace(/^(\| E16-T\d+ \|[^|]+\|)[^|]+/gm, '$1 Planned ')
       .replace(/^\| Active Task \|[^\n]+$/m, '| Active Task | None |')
       .replace(/^\| Next \|[^\n]+$/m, '| Next | E16-T1 pending Gate A and Phase 3 |'));

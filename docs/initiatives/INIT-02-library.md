@@ -1,0 +1,173 @@
+# INIT-02: Library
+
+| Field | Value |
+| --- | --- |
+| Order | 2 of 8 |
+| Status | Planned |
+| Package | Gul E20 (preparation) → Haeryong EPIC-014 → Gul E21 (integration and verification) |
+| Acceptance Task | Gul E21-T5 |
+| Index | [Initiatives](README.md) |
+| Dossier | [Cockpit](../todo/GUL-COCKPIT.md), Section 4.3 |
+
+## 1. Capability
+
+1. In Gul.app and from a remote phone browser, the user reads the Haeryong
+   Library through Haeryong's own Korean screens mounted in Gul: reads,
+   search, references, Review, Revisit, Notes, reading positions and job
+   cancel.
+2. Opening a document starts a render session only on an explicit action.
+   The rendered content runs on a Haeryong renderer origin framed by Gul's
+   shell, never on a Gul origin.
+3. Remote reading works through per-version mapped origins with Gul's shell
+   as the parent; an unmapped version falls back to an attachment download.
+4. Lifecycle changes show Haeryong's own plan impact before commit, and
+   trash, purge and note delete need step-up. Configuration stays Mac-local.
+5. In Gul.app, the user imports a local directory and downloads files through
+   native dialogs.
+6. When Haeryong is absent, stopped or incompatible, only the Library area
+   is unavailable.
+
+## 2. Members
+
+| Repository | Epic | Phase | Role | Registered by |
+| --- | --- | --- | --- | --- |
+| Gul | E20 Prepare the Library shell: E20-T1 streaming proxy; E20-T2 untrusted-content shell and host side of the viewer protocol against a fixture renderer; E20-T3 Library frame on fixtures, with the interim owner-pairing transport for read-only operations | Preparation | Consumer | Gul plan registration (amended for D40–D46) |
+| Haeryong | EPIC-014 cockpit service profile: TASK-014-01 contracts, ADRs and operation manifest; TASK-014-02 socket listener, cockpit principal and client-context audit; TASK-014-03 renderer shell-origin registry and principal-ended close; TASK-014-04 third client transport and consumable screen build; TASK-014-05 correlation context refs and the Epic gate and producer delivery records | Tool | Producer | haeryong `c55db15` |
+| Gul | E21 Integrate the Haeryong service profile: E21-T1 adapter and cockpit principal; E21-T2 published screens; E21-T3 remote reading; E21-T4 lifecycle and intake; E21-T5 INIT-02 acceptance | Integration and verification | Consumer, acceptance | Gul plan registration (amended for D40–D46) |
+
+## 3. Order and gates
+
+1. Gul E20. Entry: INIT-01 Completed. No tool Epic is needed.
+2. [Non-member predecessor] Haeryong EPIC-013 (Planned, v0.1.1).
+3. Haeryong EPIC-014. It closes on its own deliverables and makes no Gul
+   observation (D39). E20's fixture renderer and acceptance harness are
+   available to Haeryong while it runs.
+4. Gul E21. Gate K2: Haeryong EPIC-014 complete, supplying the Haeryong
+   revision, the machine contract digest, the manifest and error table, and
+   the version and digest of the consumable screen and viewer build.
+
+Decisions: D15, D16, D21, D33, D39, D45, D46. External members: none.
+Haeryong's real-Gul-shell renderer gate, TASK-015-05, is not part of INIT-02.
+It runs inside Haeryong EPIC-015 in INIT-08, against the Gul release that E32
+produces (D45).
+
+## 4. Entry criteria
+
+- INIT-01 is Completed.
+- Master authorizes INIT-02.
+- Haeryong EPIC-013 is Completed in Haeryong's roadmap before EPIC-014
+  starts; it does not hold E20.
+
+## 5. Acceptance (E21-T5)
+
+### 5.1 Environment
+
+- Gul: the E21 candidate with isolated data directory and port. E20 has
+  already passed scenarios 2–4 and 10 against the fixture renderer.
+- Haeryong: the delivered EPIC-014 build, pinned by revision, machine
+  contract digest and screen-build digest, with an isolated Haeryong profile
+  and a fixture Library (text, Markdown, PDF, an image, a document with notes
+  and review state, one version mapped for remote reading and one unmapped).
+- The cockpit principal on the Unix socket. The interim owner-pairing
+  transport is used only for the read-only checks of scenario 9.
+- Gul.app with the fixed loopback shell origin, and a remote phone browser on
+  the stable Tailnet shell origin, both registered in the isolated profile by
+  the owner.
+
+### 5.2 Scenarios
+
+1. **Local read.** In Gul.app, open the Library, search, follow a reference,
+   and move a reading position. Expected: Haeryong's screens render through
+   Gul's client transport; values match Haeryong's own reads.
+2. **Render session.** Open a document. Expected: no render session before
+   the click; after it, the content runs on a renderer origin in a frame
+   whose `frame-src` and `form-action` list only that session's content
+   origins.
+3. **Remote mapped read.** Repeat scenario 2 from the phone for the mapped
+   version. Expected: the per-version mapped origin renders with Gul's shell
+   as the parent.
+4. **Remote unmapped read.** Open the unmapped version from the phone.
+   Expected: the attachment fallback, with attachment headers; nothing
+   rendered inline.
+5. **Review, Revisit and Notes.** Record a review, a revisit and a note from
+   the phone. Expected: Haeryong owns and returns the new state; Gul keeps no
+   copy beyond memory.
+6. **Lifecycle.** Trash and then purge a document, and delete a note.
+   Expected: a two-step plan showing Haeryong's impact, then commit; each
+   destructive commit asks for step-up remotely.
+7. **Configuration.** Try a configuration commit from the phone, then in
+   Gul.app with step-up and confirmation. Expected: refused remotely;
+   carried out by Haeryong locally (D33).
+8. **Local intake.** In Gul.app, import a fixture directory and download a
+   file through native dialogs. Expected: Haeryong ingests the directory;
+   the download streams with `Range` and `ETag` passed through.
+9. **Interim transport retired.** Before the cutover (as E20-T3 recorded),
+   the owner-pairing bearer served reads and Gul refused writes. After E21-T1,
+   the bearer is no longer used and no fallback to it occurs, even when the
+   socket fails (R2-12, R3-15).
+10. **Principal end.** Log the phone's Gul session out while a render session
+    is open. Expected: Haeryong closes the render session; the frame stops
+    loading content.
+11. **AI and cost.** With and without `features.ai` in the fixture manifest.
+    Expected: AI areas hidden without it; a cost-marked operation never runs
+    without the user's explicit action.
+
+### 5.3 Negative, security and privacy checks at the remote boundary
+
+- No renderer origin equals a Gul origin; no credential, cookie value or
+  session secret enters a frame, a URL or a `postMessage` payload.
+- Gul's session cookie scope against renderer ports follows Master's answer
+  to specification item 10 (R1-01); without an answer, the scenario records
+  the residual exposure instead of passing it.
+- Host paths in Haeryong's configuration view and other reads do not reach a
+  remote response (R3-09).
+- Untrusted text in the Library is rendered escaped in Gul's own frame.
+
+### 5.4 Absence, busy and incompatibility states
+
+Stop Haeryong, then register an incompatible contract digest. Expected: only
+the Library area is unavailable or incompatible; chat and other areas keep
+working. A job in progress shows busy and can be cancelled.
+
+### 5.5 Evidence
+
+The pinned Haeryong identities, the Gul candidate commit, per-scenario
+results, frame-policy captures and redacted logs, kept in Gul.
+
+## 6. Completion criteria
+
+INIT-02 completes when Gul E20, Haeryong EPIC-014 and Gul E21 are Completed
+and E21-T5 has passed (D44).
+
+## 7. Open decisions and risks
+
+- Specification item 5: the fixed loopback port of Gul.app and the Tailnet
+  shell origin are chosen in E20-T2.
+- Specification item 10 (R1-01): renderer cookie scope (E20-T2 with Haeryong
+  TASK-014-03).
+- Specification item 13 (R2-07): where remote AI spending permission is
+  recorded (E21-T1 with Haeryong TASK-014-01).
+- Dossier Section 10 items for E20 and E21: R2-04, R3-15, R1-17, R2-08,
+  R1-18/R2-18; R2-05/R3-05 now sits in INIT-08.
+- Haeryong lists as not established whether Gul's desktop shell can frame
+  local renderer origins without a fixed loopback origin, and the release
+  that carries each Epic.
+- Coordination note: Haeryong's plan still pairs TASK-015-05 with the earlier
+  Gul E21-T6 against an E21 build (D39). Gul does not change it (D41); the
+  coordinator has Haeryong correct it in its own amend.
+
+## 8. Coordination
+
+- At Haeryong EPIC-014 start, after E20 is complete: a Sorage Handoff to
+  Haeryong with INIT-02 and its capability; the K2 deliverables Gul pins;
+  the E21-T5 scenarios; E20's fixture renderer and harness, which Haeryong may
+  test against; the open items Haeryong co-owns (items 10 and 13, R3-09,
+  R1-17); and D45, under which TASK-015-05 runs inside EPIC-015 against the
+  Gul release E32 produces and no longer pairs with a Gul Task.
+- EPIC-013 needs no Handoff; it is not a member.
+
+## 9. Progress log
+
+| Date | Entry |
+| --- | --- |
+| 2026-11-29 | Registered under D40–D46 |

@@ -333,7 +333,8 @@ authorization.
 ## E16-T16 Start reconciliation integration, 2026-11-18
 
 Gul imports the optional Start reconciliation contract from the producer
-candidate pinned in [current-v2](../contract/current-v2/pin.json). The current
+candidate pinned in `contract/current-v2/pin.json` (retired with the v0.1
+contract packages and preserved on `legacy/v0.1-h4`). The current
 generated contract lock SHA-256 is
 `8ce492948a40bfd67f1ebcaf3a34b9e8ad768fff823d8650084c53cbdb4c5ae6`.
 Creation recovery uses the original Controller and operation. Gul retains both

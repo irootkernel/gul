@@ -1,0 +1,152 @@
+# INIT-04: Docs sync and Usage
+
+| Field | Value |
+| --- | --- |
+| Order | 4 of 8 |
+| Status | Planned |
+| Package | Gul E24 (preparation) → Sanho EPIC-004; Gaebokchi EPIC-016 → Gul E25 (integration and verification) |
+| Acceptance Task | Gul E25-T2 |
+| Index | [Initiatives](README.md) |
+| Dossier | [Cockpit](../todo/GUL-COCKPIT.md), Sections 4.7 and 4.7a |
+
+## 1. Capability
+
+1. From the phone, the user sees each worktree's Sanho docs-sync state: base,
+   sync relation, preview verdict and recent log, with every number shown only
+   when Sanho's validity flag says it is known.
+2. Before a Sanho build that carries TASK-015, docs-sync reads run only on the
+   user's explicit request; on such a build, Gul polls them in the background
+   at Sanho's cadence (D34).
+3. The user sees one global usage view across providers with each row's
+   status, its `period` and, when reported, its `reset_at`, refreshed only on
+   an explicit action.
+4. A Grok row with `ok` and 0% reads "not a measurement" (D36).
+5. Gul reads Sanho through `sanho version --contract --json` and Gaebokchi
+   through the `read_schemas` and `errors` of `version --json`.
+
+## 2. Members
+
+| Repository | Epic | Phase | Role | Registered by |
+| --- | --- | --- | --- | --- |
+| Gul | E24 Prepare Docs sync and Usage: E24-T1 Sanho adapter on v0.2.10 with on-request reads (D27, D34); E24-T2 Gaebokchi adapter on current `--json` (D28); E24-T3 views; E24-T4 qualification | Preparation | Consumer | Gul plan registration (amended for D40–D46) |
+| Sanho | EPIC-004 Aquarium cockpit observation: TASK-012 contract; TASK-013 `-C <path>` target; TASK-014 `sanho version --contract --json`; TASK-015 poll-safe reads with the sibling signal; TASK-016 end-to-end verification | Tool | Producer | sanho `a2d6fd7` |
+| Gaebokchi | EPIC-016 Aquarium cockpit observation: TASK-046 contract and version handshake; TASK-047 `period` and `reset_at`, ambient context dropped for provider children; TASK-048 acceptance | Tool | Producer | gaebokchi `29a605d` |
+| Gul | E25 Integrate both handshakes: E25-T1 handshake switch, Sanho polling, period and reset; E25-T2 INIT-04 acceptance | Integration and verification | Consumer, acceptance | Gul plan registration (amended for D40–D46) |
+
+## 3. Order and gates
+
+1. Gul E24. Entry: INIT-03 Completed. It reads the installed tools as D27,
+   D28 and D34 allow. No tool Epic is needed.
+2. Tool Epics, which may overlap if Master chooses: Sanho EPIC-004;
+   [non-member predecessor Gaebokchi EPIC-015, In Progress at `29a605d`]
+   then Gaebokchi EPIC-016.
+3. Gul E25. Gate K4: Sanho EPIC-004 and Gaebokchi EPIC-016 complete.
+
+Decisions: D27, D28, D29, D34, D36, D46. External members: none.
+
+## 4. Entry criteria
+
+- INIT-03 is Completed.
+- Master authorizes INIT-04.
+
+## 5. Acceptance (E25-T2)
+
+### 5.1 Environment
+
+- Gul: the E25 candidate with isolated data directory and port. E24 has
+  already passed the v0.2.10 and current-output parts of scenarios 1–3 and
+  5–7.
+- Sanho: the delivered EPIC-004 build, pinned by version and handshake
+  contract identity, plus v0.2.10 for the fallback check; an isolated
+  `SANHO_HOME`, an isolated docs repository and application worktrees in
+  each sync relation (in sync, behind, ahead, unknown, blocked preview).
+- Gaebokchi: the delivered EPIC-016 build, pinned by version and
+  `read_schemas`, run against fixture configuration and fake provider
+  programs only: no credentials, no Keychain, no network to a provider.
+- A remote phone browser and Gul.app.
+
+### 5.2 Scenarios
+
+1. **Sanho handshake.** Register the delivered build. Expected: Gul reads
+   `sanho version --contract --json`, takes the read set and error table from
+   it, and uses `-C` as the target. Register v0.2.10: the lower-bound pin and
+   the registered read set at the worktree root apply. Register a `-dev`
+   build: incompatible.
+2. **Docs-sync view.** Open each fixture worktree. Expected: `behind` and
+   `ahead` only when `relation.known`, `data_age_seconds` only when
+   `fetched_ever`, `canonical.head` only when not `empty`; a blocked preview
+   shows its `verdict`; siblings follow the sibling signal of TASK-015.
+3. **Polling opens.** With the TASK-015 build, leave the view open. Expected:
+   background reads at Sanho's cadence, visibility-gated; the change marker
+   ignores the age field. With v0.2.10: no background read, and the view
+   shows when it was last read.
+4. **Poll-safe reads.** Point Sanho at a home with a missing directory, a
+   wrong mode and a corrupt registry primary, and read. Expected with the
+   TASK-015 build: the home is unchanged byte for byte.
+5. **Usage view.** Refresh from the phone, then again within 5 minutes.
+   Expected: one query, single-flight; the second refresh refused with the
+   time of the last snapshot; rows show `period`, and `reset_at` only where
+   non-null.
+6. **Grok zero.** A fake Grok row with `ok` and 0%. Expected: "not a
+   measurement".
+7. **Interruption and deadline.** Stop a query with SIGTERM, and let another
+   exceed the registered deadline. Expected: on exit 130 or 143 with a
+   parsable document, resolved rows keep their status and unresolved rows read
+   `cancelled`; without one, the previous snapshot stays; the deadline case
+   follows Gul's recorded rule (R2-23).
+
+### 5.3 Negative, security and privacy checks at the remote boundary
+
+- Gul never passes Sanho `--refresh` and runs no mutating Sanho command.
+- Sanho `actor_email`, absolute paths and remote URLs stay on the Mac; branch
+  names, subjects, paths and conflict entries are escaped.
+- Gaebokchi `account` labels are escaped; `version --json` is the only health
+  probe; no usage query runs without a user action.
+- Every Sanho read runs with `GIT_OPTIONAL_LOCKS=0`; Gaebokchi gets only its
+  declared environment.
+
+### 5.4 Absence, busy and incompatibility states
+
+Remove Sanho, then Gaebokchi. Expected: the other view keeps working
+(R2-25); a Sanho subdirectory target shows the empty state
+`not_in_workspace`; a running usage query shows busy.
+
+### 5.5 Evidence
+
+Pinned Sanho and Gaebokchi identities, the Gul candidate commit,
+per-scenario results, Sanho home digests before and after scenario 4, and
+redacted logs, kept in Gul.
+
+## 6. Completion criteria
+
+INIT-04 completes when Gul E24, Sanho EPIC-004, Gaebokchi EPIC-016 and Gul
+E25 are Completed and E25-T2 has passed (D44).
+
+## 7. Open decisions and risks
+
+- R1-23, R5-13: how Gul learns from the binary that Sanho's poll-safe reads
+  shipped (E25-T1, Sanho TASK-012).
+- R5-14, R5-17, R2-23, R5-22 (E24-T1, E24-T2), and R2-25, which the split
+  adapters E24-T1 and E24-T2 partly settle and E24-T3 completes.
+- Gaebokchi R5-20 (dropping `DOLGORAE_ACTOR_TOKEN`) and R5-23/R1-25 (error
+  entries for exits 1, 130 and 143).
+- Specification item 7: Sanho `--refresh` stays excluded.
+- Neither Sanho nor Gaebokchi has assigned a release for its Epic; "delivered"
+  needs an installable build that Gul can pin.
+
+## 8. Coordination
+
+- At Sanho EPIC-004 start, after E24 is complete: a Handoff to Sanho with
+  INIT-04, scenarios 1–4, Gul's D34 behavior before and after the poll-safe
+  reads, E24's harness on v0.2.10, and the request for the delivered version
+  and handshake identity.
+- At Gaebokchi EPIC-016 start: a Handoff to Gaebokchi with INIT-04,
+  scenarios 5–7, Gul's consumer rules, E24's fixtures and fake provider
+  programs, and the request for the delivered version.
+- Gaebokchi EPIC-015 needs no Handoff; it is not a member.
+
+## 9. Progress log
+
+| Date | Entry |
+| --- | --- |
+| 2026-11-29 | Registered under D40–D46 |

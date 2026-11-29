@@ -1,0 +1,629 @@
+# Gul Cockpit: Plan
+
+| Field | Value |
+| --- | --- |
+| Role | Shared implementation dossier for roadmap Epics E18..E33 |
+| Status | Registered on 2026-11-29 after Master's decisions D1–D30, with the independent review applied under D31–D39. Registration starts no Task and authorizes no implementation, staging, commit, installation or publication |
+| Authority | Planning and acceptance reference. The [roadmap](../roadmap.md) owns IDs, order, status and activation. The five source-of-truth documents keep their precedence until E18-T1 records the adoption |
+| Interfaces | [Aquarium interface set v1](../aquarium-interfaces/README.md), accepted by Master on 2026-11-29. Its Appendix A is the durable decision record D1–D46 |
+| Initiatives | [Cockpit Initiatives](../initiatives/README.md) INIT-01..INIT-08 (D40–D46): the packages of whole Epics that set the Epic order, the acceptance Tasks and the Handoffs at each tool Epic start |
+| Active task | None |
+
+Master is making Gul the single Aquarium cockpit: the only frontend, the only
+user login, a function router and a read-only aggregator over Dolgorae,
+Sorage, Haeryong, Podway, Gaori, Mulgae, Haepari, Sanho and Gaebokchi. Tools
+keep their data and rules. This dossier records Gul's share of that work.
+
+## 0. Session protocol
+
+1. Read the roadmap, the [Initiative index](../initiatives/README.md), the
+   active Initiative's file and this dossier. Select the next registered Task
+   by its predecessors, the whole-Epic order that follows the Initiative
+   order (D43) and the single active-task rule.
+2. Confirm the Epic's external gate against the owning tool's delivered
+   contract, not against a plan or a sibling checkout.
+3. Read the Epic's entries in Section 10. The Epic's first Task settles each
+   of them, or records why it stays open.
+4. Implement and verify the Task's owned result. Record progress in Section 9.
+
+Protect live state. Development and automated tests never mutate the real
+`~/.dolgorae`, `~/Library/Application Support/Gul`, `~/.sorage`, `~/.haepari`,
+a Haeryong profile, or any worktree's `.podway/runtime`, `.gaori/` or
+`.mulgae/` state. Use isolated homes, fixtures and fake tools. Gul never
+terminates `dolgorae serve` and never manages another tool's processes
+(D33). Starting `dolgorae serve` when it is absent is the one recorded
+exception (D32).
+
+## 1. Direction
+
+The principles below are Gul's reading of the accepted direction. E18-T1
+turns them into requirements and an ADR.
+
+1. Ownership stays with the tool. Gul holds no domain logic and caches tool
+   data in memory only.
+2. Gul is the one user-facing authentication point and the remote boundary.
+   Tools never see Gul passwords, cookies or session secrets.
+3. Gul reaches tools as a same-user local peer. No Gul-signed tokens.
+4. No daemon is added for Gul's sake. CLI-only tools are read through public
+   CLI JSON. Gul never reads a tool's database or private runtime files.
+5. Gul consumes versioned public contracts only and never parses human
+   output.
+6. Read-only by default. A write is routed only when the owning tool declares
+   it remote-eligible. Destructive operations need step-up.
+7. Absence never blocks. A missing, stopped or incompatible tool makes only
+   its own areas unavailable. Unknown is never shown as zero or complete.
+8. Untrusted content never runs on Gul's origin.
+9. Gul does not manage another tool's processes. It reports health only.
+   It may forward a user-confirmed, stepped-up, Mac-local `admin_config`
+   request that the tool carries out itself (D33). Its existing Dolgorae
+   integration is the one exception (D32).
+10. Gul contains and invokes no LLM. AI features belong to the owning tool.
+11. No central ID authority. Cross-tool links use typed refs.
+
+Not built: a central ID service or shared database; a generic pass-through
+proxy from the browser to tool APIs; Gul-side domain rules such as computing
+Podway counts or Sorage review states; any Podway FSM edit, jump, skip,
+force-complete, rerun or count reset; remote start or cancel of Gaori runs or
+Mulgae reviews.
+
+## 2. Epic split
+
+Gul executes one whole Epic at a time. The cockpit Epics are numbered in
+execution order and grouped by the [cockpit Initiatives](../initiatives/README.md)
+(D43, D46). Each Initiative is one package of whole Epics: an optional Gul
+preparation Epic that builds what Gul can before the tool delivers, the tool
+Epics, and a Gul integration and verification Epic that connects to the
+delivered contracts and ends with the Initiative acceptance (D42). Gates name
+whole tool Epics only. Every cockpit Initiative has a preparation Epic,
+because each has real work Gul can do on today's tools or fixtures; the
+Initiative index records that evaluation.
+
+| Epic | Initiative and phase | Result | Gate | Tasks |
+| --- | --- | --- | --- | --- |
+| E18 | INIT-01 preparation | Adoption record and platform foundation: registry, adapters, service client, CLI runner, step-up and device audit, router, event fan-in, Workspace anchors, cockpit shell, on fake tools | K0 | 10 |
+| E19 | INIT-01 integration | Dolgorae correlation context consumed; INIT-01 acceptance | K1: Dolgorae EPIC-036 | 2 |
+| E20 | INIT-02 preparation | Untrusted-content shell, host side of the viewer protocol, streaming proxy and Library frame on fixtures | None | 3 |
+| E21 | INIT-02 integration | Haeryong adapter and cockpit principal, published screens, remote reading, lifecycle and intake; INIT-02 acceptance | K2: Haeryong EPIC-014 | 5 |
+| E22 | INIT-03 preparation | Podway observation on the exact contract pin (D23) and Gaori Checks on today's flat JSON | None | 6 |
+| E23 | INIT-03 integration | `PANEL` handshake, Gaori envelope and running marker; INIT-03 acceptance | K3: Podway PANEL, Gaori LIVEM and OBSRV | 4 |
+| E24 | INIT-04 preparation | Sanho on v0.2.10 with on-request reads (D27, D34) and Gaebokchi on current `--json` (D28); views | None | 4 |
+| E25 | INIT-04 integration | Both handshakes, Sanho polling after TASK-015, period and reset; INIT-04 acceptance | K4: Sanho EPIC-004, Gaebokchi EPIC-016 | 2 |
+| E26 | INIT-05 preparation | Haepari on today's socket API and Mulgae on its v27 CLI; Resources and Reviews views | None | 4 |
+| E27 | INIT-05 integration | Haepari observer and Mulgae observation contracts with attribution; INIT-05 acceptance | K5: Haepari EPIC-011, Mulgae EPIC-021 and EPIC-022, Master's installation decision | 5 |
+| E28 | INIT-06 preparation | Handoff and Memo views and recovery on the current `/api/v1` | None | 3 |
+| E29 | INIT-06 integration | Sorage service profile and Channel reads; parity gate and INIT-06 acceptance | K6: Sorage EPIC-026 | 3 |
+| E30 | INIT-07 preparation | Correlation graph and cross-link views on delivered and fixture refs | None | 2 |
+| E31 | INIT-07 integration | Delivered refs everywhere; assembled and INIT-07 acceptance | K7: Podway XREFS, Gaori CTXRF, Sorage EPIC-028 with the D35 chain | 2 |
+| E32 | INIT-08 preparation | Haeryong screen package refresh, parity preflights, the Gul release | K8: Haeryong EPIC-012 | 3 |
+| E33 | INIT-08 integration | Gul-only acceptance after the web UIs retire | K9: Haeryong EPIC-015, Sorage EPIC-027 | 1 |
+
+Tool Epic names are those proposed in the Phase 1 replies. Each owning
+roadmap is the authority for its IDs and status. Podway keeps one dossier per
+Epic for `PANEL` and `XREFS` (D38). An Epic never starts while another is
+unfinished, and while an Initiative's tool Epics run Gul has no active
+cockpit Epic.
+
+### 2.1 Deferred-Podway
+
+The deferred read-only Podway observation is promoted to E22. Its premise has
+changed: Gul reads Podway directly through CLI JSON, and Dolgorae is not an
+observer or proxy for it. The roadmap row stays only as the recorded owner of
+REQ-PODWAY-001..004 until E18-T1 rewrites those requirements and re-owns them
+to exact E22 Tasks, since the SOT check accepts only a Task as an active
+owner. E18-T1 then removes the row.
+
+### 2.2 What registration changed, and what waits for E18-T1
+
+Decision D17 leaves ADR bodies, requirements and current-behavior documents
+to each Epic's first Task. Gul's registration follows that rule.
+
+Gul's E15 registration did adopt an ADR and a Required Specifications bridge
+in the registration commit. It had to: it retired E9 and moved active
+requirement owners, and the SOT check rejects an active requirement owned by
+a retired Task. This registration moves no active owner. REQ-PODWAY-001..004
+stay in the Deferred ledger under their existing owner row, so no SOT rule
+forces an early ADR or requirement edit. The E17 registration likewise used a
+roadmap amendment without a new ADR.
+
+Changed at registration: the roadmap, the Task identity registry, this
+dossier, the interface specification, and the SOT check's dossier mapping
+with its negative cases. The same change repairs two links to the retired
+`contract/current-v2/pin.json`, which made both SOT gates fail before it.
+
+Left for E18-T1, in this order (D24): first rebaseline the canonical
+documents to the current Dolgorae v2 state, then adopt the cockpit.
+
+| Document | Change |
+| --- | --- |
+| The five source-of-truth documents | Rebaseline first. The roadmap and Required Specifications still describe the v0.1 gRPC consumer, and the v2 cutover commits carry `EPIC-GUL-V2-001` and `EPIC-GUL-V2-002`, which the roadmap does not register. Record their disposition and bring Required State and Current State to the shipped v2 product |
+| `docs/architecture-decision-records.md` | New ADR-0058 for the cockpit scope and principles; amendment of ADR-0051, which routes Podway observation through Dolgorae |
+| `docs/required-specs.md` | Product definition and non-goals; cockpit requirement families; REQ-PODWAY-001..004 rewritten for a single cursor (one active attempt and at most one selected group execution) and direct CLI observation; invariant 49 kept read-only |
+| `AGENTS.md` | Repository description and operating rules: Gul is the cockpit, not only a Dolgorae v2 operator; index entry for `docs/aquarium-interfaces/` |
+| `docs/prepared-v2/PRODUCT.md` | Purpose and ownership. Gul still never advances Podway |
+| `docs/todo/GUL-CONSUMER-REBASELINE.md` §9 | "Gul will not connect directly to Podway" is superseded; "or read its files" stays |
+| `docs/architecture.md` §15.2 | Podway through a Dolgorae observer surface is superseded; cockpit architecture section |
+| `docs/roadmap.md` §8 and the release-readiness check | The release-scope rule: which Tasks a v0.1.x release counts while cockpit Tasks are Planned. Until then `node scripts/check-sot.mjs . --release-readiness` reports the cockpit Tasks; it already failed before this registration on missing requirement dispositions |
+| `scripts/check-sot.mjs` and `scripts/test-sot.mjs` | E18-T1 is not documentation only. The structural gate still requires the retired gRPC operation names in the current operation map and the old gateway topology in the current architecture, and the release-readiness check counts every Task. The validator and its fixtures change in the same Task as the documents they check |
+
+## 3. E18 and E19: platform foundation and Dolgorae context
+
+E18 is INIT-01's preparation Epic. Every member is verified against
+Gul-owned fake tools that implement the interface set, and against Dolgorae
+v2 as shipped. No tool Epic is needed to finish E18. E19 then consumes the
+delivered Dolgorae EPIC-036 (Section 4.8) and runs the INIT-01 acceptance.
+
+| Task | Objective | Required | Prohibited |
+| --- | --- | --- | --- |
+| E18-T1 | Rebaseline to the v2 state, then adopt the direction in Gul's own authorities | The Section 2.2 table in its order; requirement owners for every later cockpit Task | Product code; adopting the cockpit over an unreconciled v0.1 baseline; claims of Current State without evidence |
+| E18-T2 | Tool registry (I7) and Settings health | Configuration set only in the desktop shell; one instance per tool by explicit socket, root or binary path; identity pinned exactly or by range, open-ended lower bounds included; remote-exposure toggle; workspace scope; for CLI tools the target mode, handshake argv and declared environment | Discovering an installation, except Dolgorae's executable as today (D32); managing another tool's processes (D33); registering a second Dolgorae instance |
+| E18-T3 | Interface documents and native-envelope adapters | Describe, manifest and handshake readers; registered mappings; static error tables and the `action_class` vocabulary; digest pinning; tool-wide and per-target incompatibility; tolerance of additive fields | Forwarding `message`, `details` or `recovery` across the remote boundary; partial render of an unknown schema |
+| E18-T4 | Service client | Generalize the `internal/dolgoraev2` transport: UDS with peer-UID check, `Host: localhost`, tool protocol headers, the `loopback-credential` fallback, `sse`, `ndjson`, `poll` and `wait`, resource-scoped streams, streaming bodies with backpressure and header allowlists. Dolgorae v2 keeps its behavior, including executable discovery, starting `dolgorae serve` when it is absent, and the built-in client's current operations (D32) | Terminating `dolgorae serve`; starting, signalling or supervising any other tool's service; body size caps on content |
+| E18-T5 | CLI runner | No shell; fixed argv allowlists from handshakes or registered read sets; scrubbed environment plus each tool's declared variables; target by explicit flag or by the exact worktree root as working directory; timeouts ending with SIGTERM and at least 3 seconds of grace before SIGKILL; concurrency and output caps; single-flight for `read_with_effect` reads; retry of `retryable` codes only | Passing an artifact path; reading a raw log; inheriting the user's whole environment; polling a read with effect |
+| E18-T6 | Step-up and device audit | Step-up re-authentication with a short validity window on the existing single-user account; per-device session audit; principal refs; the principal-ended signal | A second account model; tool-visible Gul secrets |
+| E18-T7 | Function router | Same-origin endpoints for manifest-allowlisted operations, with the first-release remote scope as a ceiling; Dolgorae's current operations through the built-in client without a manifest (D32); tool-performed `admin_config` forwarded only from the Mac-local origin, stepped-up and confirmed (D33); I2 header injection; class, origin and step-up enforcement; idempotency modes; named preconditions; actor; per-shape entries; effects, blocking, requires and cost markers; two-step plan and commit; download proxy with attachment headers | Path pass-through; automatic `read_with_effect`, blocking or cost-marked calls; a generic proxy; an operation made remote by a manifest alone; a restart or reconfiguration sent on Gul's own initiative |
+| E18-T8 | Event fan-in | One browser stream merging tool streams and polled sources; visibility-gated polling with backoff and change markers; per-tool resync forwarded and that tool's cached state discarded; one in-flight `wait` per declared stream | Hiding a resync; polling a tool that offers `wait` or a stream for the same data |
+| E18-T9 | Workspace anchors and ref parsing | Git worktree discovery for registered Workspaces; `aq:git:repo` and `aq:git:worktree` by the exact rule, with the conformance cases the specification names; parsing of the shared ref grammar. The in-memory graph keyed by tool scope is E30-T1 | A persistent copy of tool data; a path sent as a ref |
+| E18-T10 | Cockpit shell and assembled platform check | Korean navigation frame for every area; unavailable, incompatible, busy and empty states; escaped untrusted-text primitives; assembled check against fake tools on both transports; existing Dolgorae flows unchanged in the serial `make test` | Placeholder success for an unbuilt area |
+| E19-T1 | Dolgorae correlation context consumed | Stored `context_refs`, workspace and ref filters, default instance only, the exported `AQUARIUM_CONTEXT` as Dolgorae delivers it, the new snapshot fields tolerated | Resolving refs to another Dolgorae instance |
+| E19-T2 | INIT-01 acceptance | The INIT-01 scenarios against the pinned delivered EPIC-036 build in isolated homes (D42) | Real `~/.dolgorae` or Gul data |
+
+## 4. Area Epics
+
+### 4.1 E22 and E23: Workflows (Podway)
+
+- E22, the INIT-03 preparation Epic, does not wait for Podway's `PANEL`
+  (D23). Gul pins the exact contract manifest digest from
+  `podway version --json --identity`, invokes only the read set registered
+  in the interface set, and obeys Podway's proposed polling limits.
+  `PANEL`'s handshake replaces the pin in E23-T1 with
+  `podway version --json --read-schemas`; the pin
+  stays only for a recognized pre-`PANEL` identity, and a malformed new
+  handshake is incompatible (Podway's R5-06 rule).
+- Read set, always with `--json --worktree <absolute path>`:
+  `status --compact` as the change marker; `--contract-generation 2 observe`;
+  `history dag`, `history attempts|blockers|goal-revisions`;
+  `group list|show|prior-work`; `archive list|show`.
+- `history item` returns full recorded item values and locations. It is
+  `remote: false`: Gul runs it only for a Mac-local view, and its output
+  never reaches a remote browser.
+- `HISTORY_PAGE_TOKEN_STALE` is class `refresh`: Gul discards the partial
+  pages and restarts from the first page. Podway's native `retryable` bit is
+  not a permission to resend, so Gul follows the interim table.
+- Before `PANEL`, `archive list` returns the latest 256 entries with no
+  continuation. Gul shows that window as truncated.
+- `history dag` returns a paged string. Gul follows the token with an
+  unchanged query, joins the pages, checks the projection digest, then
+  parses. The graph holds no live state; Gul overlays `observe` on it.
+- A Store is readable only by the exact Podway release that wrote it. Gul
+  pins the exact contract manifest digest and renders an unreadable Store as
+  "written by another Podway release" for that worktree only.
+- Views carried over from Podway's retired console candidate: worktree
+  inventory, session and graph detail, trace, decisions, rework, goal,
+  blockers, item metadata, retained sessions, and honest missing, busy,
+  legacy and incompatible states. Its mutation controls are dropped.
+- Gul displays Podway's counters and never derives, sums or resets them. It
+  never runs or renders `mutation_templates`, `allowed_actions` or recovery
+  recipes.
+- Acceptance: the rewritten REQ-PODWAY requirements; an architecture test
+  that no Gul API can mutate an FSM; absence of Podway never blocks chat,
+  approval, close or history.
+
+### 4.2 E28 and E29: Handoffs and Memos (Sorage)
+
+- Client obligations that Sorage's retiring UI requirements leave to the
+  client: an actor on every call; optimistic revisions and `If-Match`; the
+  Memo replay-only recovery gate with the unresolved-attempt gate; draft
+  preservation; conflict handling; text-only Markdown.
+- The Handoff body is `read_with_effect`. It records a read for the User and
+  blocks sender withdraw, so Gul fetches it only on an explicit action.
+- Attachments go through Gul's download proxy. Gul never renders Sorage HTML
+  inline.
+- A stopped daemon shows Sorage as unavailable. Gul never starts it and has
+  no CLI fallback.
+- Runtime reload and restart and the configuration changes are `admin_config`.
+  Gul forwards them only from the Mac-local origin, after step-up and the
+  user's confirmation, and Sorage carries them out (D33). Gul never sends one
+  to bring a stopped daemon back.
+- The first-release remote set is a ceiling. A Sorage manifest that marks a
+  further operation remote does not make Gul route it.
+- E28 builds the views and recovery logic against Sorage's current
+  `/api/v1`; E29 switches to the delivered socket, client context and
+  manifest and adds Channel reads.
+- E29-T3 is the parity gate that Sorage's Web UI retirement waits on. It
+  qualifies Handoff and Memo parity against the retiring UI's journeys and
+  hands Sorage a parity record.
+
+### 4.3 E20 and E21: Library and untrusted-content shell (Haeryong)
+
+- Haeryong publishes its Korean screens as a package. Gul mounts them
+  through its own implementation of the `HaeryongClient` interface.
+- E20 builds the shell, the host side of the viewer protocol, the streaming
+  proxy and the Library frame against a fixture renderer.
+- K2 opens E21 when Haeryong EPIC-014 is complete: the contract and manifest, the
+  socket and cockpit principal, the shell-origin registry, and the client
+  transport with a consumable screen build. EPIC-014 closes on Haeryong's own
+  deliverables and needs no Gul build (D39).
+- E20-T3 may use the interim owner-pairing transport against the installed
+  Haeryong. The bearer carries full owner authority, so Gul uses it for the
+  registered read-only Library operations only. The cockpit principal on the
+  socket replaces it in E21-T1, which retires the bearer.
+- Streaming proxy: uploads, downloads and context with backpressure, passing
+  `Range`, `If-Range`, `ETag`, `Haeryong-Upload-*` and
+  `Haeryong-Context-Binding`.
+- Untrusted-content shell: one fixed loopback HTTP origin for Gul.app's
+  Library area and one stable Tailnet shell origin, both registered inside
+  Haeryong by the owner; scoped `frame-src` and `form-action` from
+  `content_origins`; the viewer protocol; render-session open only on an
+  explicit action; principal-ended close of render sessions.
+- Remote reading uses per-version mapped origins with Gul's shell as the
+  parent, and the attachment fallback for unmapped versions.
+- Lifecycle and configuration changes show Haeryong's own plan impact on the
+  confirmation sheet. All `admin_config` stays Mac-local, stepped-up and
+  confirmed, and Haeryong carries out the commit itself (D33). AI areas are hidden
+  unless `features.ai` is present, and cost-marked operations are never
+  automatic.
+- Gul.app covers local directory import and file download through native
+  dialogs, which the frozen Companion does today.
+- E21-T5 is the INIT-02 acceptance: Gul's shell against the delivered real
+  Haeryong EPIC-014 build, local and remote (D45). It does not pair with
+  Haeryong's assembled gate (TASK-015-05, the first Task of EPIC-015), which
+  runs inside EPIC-015 in INIT-08 against the Gul release E32 produces. The
+  retirement parity preflight is E32-T2 (Section 4.9). The renderer result
+  and release parity are different claims (Section 10, R2-04).
+
+### 4.4 E22 and E23: Checks (Gaori)
+
+- E22 reads the installed Gaori's current flat `--json` with `--repo`. E23
+  switches to the envelope, and from then Gul reads only commands that
+  `read_schemas` lists as `remote: true`.
+- Gaori allocates runs per checkout, and linked worktrees share one project
+  ref. Gul keys Gaori refs by worktree and uses the project ref for grouping
+  only.
+- Liveness is a lock probe made at read time. Gul shows the returned
+  classification with the time it observed it and never infers staleness
+  from the run's start time.
+- `config_not_found` renders as "no configured commands".
+- Lists stay at `runs list` level. Running state comes from the opt-in
+  `liveness` field and is labelled non-authoritative. Estimates are fetched
+  on demand.
+- Failure text expands only on an explicit action, is rendered escaped, and
+  is flagged when `redaction_configured` is false. Gul never opens a raw log
+  and never shows `--output-dir` runs.
+
+### 4.5 E26 and E27: Reviews (Mulgae)
+
+- E26 reads the installed v27 CLI; E27 switches to `--output aquarium-json`
+  with `--project-root`. Gul supplies every project root itself.
+- The run list shows `omitted_count` as unreadable runs and labels
+  diagnostic-only rows. `ci_decision` is shown as advisory, never as an
+  approval.
+- Remote views show summaries only. Finding detail, role reports, excerpts
+  and `reasons[].message` stay Mac-local and inert. URIs under `.mulgae/` are
+  hidden.
+- Verified content reads are fetched once after the terminal transition and
+  cached by `publication_receipt`. `read-finding` and `read-report` are
+  local-only and are fetched only for a Mac-local view.
+- Mulgae accepts at most 14 explicit review refs, because its Haepari lock
+  attribution adds the project ref and the run ref (D37).
+
+### 4.6 E26 and E27: Resources (Haepari)
+
+- Gul binds one installation by explicit state root and pinned
+  `installation_id`. E26 uses an isolated installation of today's Haepari;
+  which installation E27 binds is Master's open decision, and K5 waits for
+  it. The change marker, attribution and active filters arrive with
+  Haepari EPIC-011 and are E27-T1's.
+- Gul maps `haepari.envelope/v1`, sends Haepari's protocol headers, follows
+  NDJSON streams and the `wait` change marker, and re-reads everything when
+  the epoch changes.
+- Grant ids, lock request ids, request keys and other handles stay on the
+  Mac side. Blocking and active-probe operations are never polled.
+- An event payload is never shown as a whole: recovery events carry
+  `mutation_key`. Gul projects each supported event kind to an allowlist of
+  display fields on the Mac and drops the payload of every other kind.
+
+### 4.7 E24 and E25: Docs sync and Usage (Sanho, Gaebokchi)
+
+E24, the INIT-04 preparation Epic, does not wait for Sanho's EPIC-004 or
+Gaebokchi's EPIC-016 (D27, D28). It reads the installed tools under the read
+sets registered in the interface set, and E25 replaces those read sets with
+the delivered handshakes.
+
+Sanho:
+
+- Pinned by lower bound only, `>= v0.2.10`, compared as numeric
+  major.minor.patch. A prerelease, development or malformed version string is
+  outside the range. The read set is `status --json`,
+  `log --json --max-count <n>` with `n` at most 50, `preview --json` and
+  `sync --inspect --json`, each run with the worktree root as the working
+  directory. Sanho has no target flag yet, and a subdirectory reports
+  `not_in_workspace`, which Gul renders as an empty state.
+- Base and sync state are per worktree, so Gul uses the same worktree
+  discovery as for Podway.
+- A response is an error only when it has a top-level `error` object.
+  `preview` exits 0 even when blocked; Gul reads `blocked` and `verdict`.
+- Gul never passes `--refresh` in the first release. Staleness shows through
+  `fetched_ever` and `data_age_seconds`.
+- Every number is gated on its own flag: `data_age_seconds` on
+  `fetched_ever`, `canonical.head` on `empty`, `behind` and `ahead` on
+  `relation.known`. `siblings: []` can mean "none" or "registry unreadable"
+  until Sanho adds a signal, so Gul words it as "none reported".
+- Reads are not free of effects: they take a registry lock and may write
+  derived objects. At v0.2.10, `status`, `state` and any other read that
+  opens the registry can also create the Sanho home, change its mode, and
+  restore a corrupt registry primary from the backup.
+- Until a Sanho release carries TASK-015, Gul therefore runs those reads only
+  on an explicit user request and never polls them in the background (D34).
+  The Docs sync view shows when it was last read. Background polling at
+  Sanho's cadence opens once TASK-015 ships.
+- Gul runs one process per worktree and two overall, and sets
+  `GIT_OPTIONAL_LOCKS=0` so a read never touches the user's index.
+- No change marker exists. Gul hashes `status --json` without
+  `canonical.data_age_seconds`.
+- Sanho records no context refs. Its only join to other tools is `log`
+  `entries[].source.application_commit`. Other ids are not join keys:
+  `preview` `tip` and `sync --inspect` `head` are application-repository
+  commits, and canonical base and target ids belong to the docs repository.
+- `actor_email`, absolute paths and remote URLs stay on the Mac. Subjects,
+  branch names, paths and conflict entries are rendered escaped.
+
+Gaebokchi:
+
+- `gaebokchi --json` always uses the network and the provider logins, so it
+  is a read with effect. Gul runs it only on an explicit user action, one at
+  a time, and never as a health probe; `version --json` is the health probe.
+- Gaebokchi keeps no cache. Gul holds the last snapshot in memory and shows
+  when it was fetched. A refresh from a remote origin is allowed with the Gul
+  session, at most once every 5 minutes.
+- Exit 1 normally comes with a complete snapshot. Rows carry their own
+  `status`; an unknown status is a failure row without a number, and nothing
+  is retried automatically.
+- Gul checks stdout for a parsable document before it looks at the exit
+  code. An interrupted query (exit 130 or 143) may still print one, in which
+  resolved rows keep their status and unresolved rows are `cancelled`.
+  Without a parsable document Gul keeps the previous snapshot.
+- A Grok row with `status: ok` and 0% may be Gaebokchi's convention for an
+  omitted percentage. Gul labels it "not a measurement" and never shows a
+  measured 0% (D36).
+- Gul cannot learn the target count, so the runner deadline for a usage
+  query is a registered value. Gaebokchi's formula is guidance for choosing
+  it.
+- Decision for the time before EPIC-016: Gul shows the rows without waiting.
+  A row with no `period` is labelled as an unreported window and never
+  assumed weekly, and no reset time is shown. Hardcoding which provider is
+  5-hour would be domain logic in Gul. `period` and `reset_at` appear as soon
+  as the installed Gaebokchi reports them.
+- The runner must pass the declared environment (`HOME`, `PATH`, `TMPDIR`,
+  proxy variables, the login session), or every row reads `cli_not_found`
+  from a GUI-launched Gul. It stops a query with SIGTERM and a grace period,
+  because SIGKILL can orphan provider programs.
+- `account` is a display label, shown escaped: usually a user-authored
+  alias, and for agy one of Gaebokchi's own pool labels. Usage is global.
+  Automated tests use fixtures and fake provider programs and never touch
+  credentials or the Keychain.
+
+### 4.7a E25-T1: handshake switch
+
+E25-T1 moves the Sanho adapter to `sanho version --contract --json` and its
+`-C` target, and the Gaebokchi adapter to `read_schemas` and `errors` on
+`version --json`, both delivered by the whole Epics K4 names. It opens
+background polling of Sanho's registry-opening reads only on a build that
+carries Sanho's poll-safe reads (D34; how Gul recognizes that build is review
+item R1-23/R5-13), and shows `period` and `reset_at`. E25-T2 is the INIT-04
+acceptance.
+
+### 4.8 E19, E30 and E31: Correlation and assembled acceptance
+
+- Dolgorae sessions gain `context_refs`, a workspace filter and a
+  `context_ref` filter, which E19-T1 consumes in INIT-01. Gul shows the default instance only; a ref to another
+  instance stays unresolved, which is a normal state.
+- Each completed area renders the refs its tool returns as links in both
+  directions, keyed by tool scope. Lineage appears only as the owning tool
+  returns it.
+- E30 builds the correlation graph and cross-link views on the refs already
+  delivered by Dolgorae, Mulgae and Haeryong and on fixtures of the other
+  native forms.
+- E31 starts only after its gate K7: the D35 minimum chain as whole Epics,
+  Dolgorae EPIC-036 and Mulgae EPIC-021 from earlier Initiatives, and Podway
+  `XREFS` and Gaori `CTXRF`, with Sorage EPIC-028.
+- The acceptance scenario follows one piece of work from a Dolgorae session
+  through its Task, workflow, check and review, across those four tools.
+  Another tool joins only where its ref-recording delivery exists. A missing
+  ref on one record is no link, never an error.
+- A Dolgorae session stores up to 16 refs. Its exported context carries the
+  session's own two Dolgorae refs and at most 14 others.
+
+### 4.9 E32 and E33: Web UI retirement (Haeryong, Sorage)
+
+- E32 is INIT-08's preparation Epic. Sorage EPIC-027 and Haeryong EPIC-015
+  then remove the web UIs and the Companion; Gul builds no replacement
+  authority and keeps every rule of Sections 4.2 and 4.3.
+- E32-T1 refreshes the mounted Haeryong screen package to the delivered build
+  that includes the EPIC-012 surfaces (K8: Haeryong EPIC-012 complete), and
+  records the answer to the deferred Master question R2-05/R3-05 (Section 10,
+  specification item 11) before Haeryong EPIC-015 starts.
+- E32-T2 runs Gul's parity preflights: for Haeryong, the preflight its
+  EPIC-015 requires before TASK-015-01 (Library, search and Reader, Review and
+  Notes, import and download, Drafts and Maintenance, the EPIC-012
+  wiki-manager surfaces, Settings and Lifecycle), each Pass, Fail or
+  Indeterminate; for Sorage, the Handoff and Memo journeys.
+- E32-T3 produces the Gul release that Haeryong EPIC-015, including its
+  TASK-015-05 renderer gate, and Sorage EPIC-027 run against, through
+  `$aquarium:release-handler` under its own authorization.
+- E33-T1 is the INIT-08 acceptance: a Gul-only walkthrough on Sorage v0.2.0
+  and Haeryong without its web UI, local and remote, including upgrades.
+
+## 5. What other tools need from Gul
+
+| Tool | Dependency on Gul named in its reply | Owner |
+| --- | --- | --- |
+| All | A citable home and final text for I1–I7 | Interface set v1 (done) |
+| Sorage | Handoff and Memo parity before any removal; the client obligations; never start the daemon; discovery through `daemon.json` | E28-T1..T3, E29-T1..T3, E32-T2, E33-T1 |
+| Haeryong | Stable local and Tailnet shell origins; streaming proxy; viewer protocol; a Gul release with a real shell for its assembled gate TASK-015-05, the first Task of EPIC-015 (D45); the retirement parity preflight; a rule for its own Dolgorae instance; local import and file download in Gul.app | E18-T2, E18-T4, E20-T1..T3, E21-T1..T5, E32-T1..T3, E33-T1 |
+| Dolgorae | Accept the native envelope; own the `action_class` rendering; tolerate additive snapshot fields; set download headers on Gul's origin; one registered instance | E18-T2, E18-T3, E18-T7 |
+| Podway | Envelope mapping; exact-manifest pinning; per-worktree state rendering; Git-side worktree enumeration | E18-T9, E22-T1..T3, E23-T1 |
+| Mulgae | Per-project registration; inert rendering of provider text; the advisory label | E26-T2, E26-T4, E27-T2 |
+| Sanho | Runner support for a working-directory target and the declared environment; worktree discovery; the final handshake field names and class vocabulary | E18-T5, E18-T9, E24-T1, E25-T1 |
+| Gaebokchi | The committed interface set to cite; runner support for reads with effect, declared environment and graceful termination | E18-T5, E24-T2, E25-T1 |
+| Haepari | Native-envelope adapter; protocol headers; NDJSON or change-wait handling; server-side handle retention | E26-T1, E27-T1 |
+| Gaori | Gul's accepted schema range; Gaori refs keyed by worktree | E22-T5, E23-T2, E18-T9 |
+
+## 6. Verification
+
+- Structural gates for planning changes: `bash scripts/check-sot.sh`,
+  `node scripts/test-sot.mjs` and `git diff --check`.
+- Product Tasks use the serial facade in `TESTING.md` and end with
+  `make test`.
+- Fake tools are test inputs. A pass against a fake establishes no behavior
+  of the real tool. Each area's qualification Task runs against the real
+  tool in an isolated home, repository or worktree.
+- Each Initiative's acceptance Task, the last Task of its integration Epic,
+  runs its cross-project scenario against
+  pinned real tool builds in isolated homes and keeps the evidence in Gul
+  (D42). The scenarios are in the Initiative files.
+
+## 7. Open questions for Master
+
+1. **Step-up.** The validity window, and any step-up beyond the first-release
+   remote scope.
+2. **Haepari installation.** Which installation Gul binds waits for Master's
+   installation review.
+3. **Doksuri.** Haeryong's requirements name it as the owner of general
+   knowledge organization. Whether it joins the cockpit is undecided.
+
+Settled on 2026-11-29: Podway observation starts on an exact contract pin
+(D23), now in preparation Epic E22; E18-T1 rebaselines before it adopts and
+owns the release-scope rule (D24); Sanho and Gaebokchi are read as installed
+and usage rows show before `period` exists (D27, D28), now in preparation
+Epic E24. The earlier area order is replaced by the Initiative packages
+(D43, D46).
+
+The interface specification keeps its own open-items list. Its items 10 to
+17 are the questions the independent review left to Master; Section 10 names
+them beside the review items they belong to.
+
+## 8. Risks
+
+- A tool contract changes after Gul pins it. Pins are exact; a mismatch shows
+  the area as incompatible until Gul's registration is updated.
+- A Podway upgrade makes every worktree with retained history unreadable to
+  the new binary. Gul shows this per worktree and cannot repair it.
+- The project ref depends on every tool resolving paths identically. The
+  specification fixes the rule and names the runtime helpers that differ.
+- Remote reading depends on per-version mappings that the owner configures.
+  Unmapped versions fall back to downloads.
+
+## 9. Progress log
+
+| Date | Entry |
+| --- | --- |
+| 2026-11-29 | Interface set v1 accepted by Master. The cockpit Epics registered as Planned with 40 Tasks. Deferred-Podway promoted to read-only Podway observation (now E22) |
+| 2026-11-29 | Decisions D19–D26 applied: Podway observation enters on an exact contract pin; E18-T1 rebaselines to the v2 state first |
+| 2026-11-29 | Decisions D27–D30 applied after the Sanho and Gaebokchi replies: Docs sync and Usage enter on the installed tools; the runner gains the working-directory target, declared environment, graceful termination and single-flight |
+| 2026-11-29 | Independent review applied under D31–D39. Fixed in the specification and the plan: the Dolgorae exception, the narrowed lifecycle rule, on-request Sanho reads, K3 on the delivered EPIC-014 with Haeryong's assembled gate moved to EPIC-015, the K8 minimum chain, and the other fix-now findings. Remaining review items recorded in Section 10 |
+| 2026-11-29 | Decisions D40–D46 applied: eight cockpit Initiatives in `docs/initiatives/`, each a package of whole Epics with a closing Gul integration and verification Epic; Gul cockpit Epics renumbered E18..E33 in execution order with 59 Tasks; gates name whole Epics only. The Initiative index maps every earlier Task ID |
+
+## 10. Review items for first Tasks
+
+An independent review of the ten registration commits produced findings
+R1-01 to R5-26. The ones that showed this plan or the interface
+specification to be wrong were fixed at registration (D31). The ones below
+are real gaps that a first Task settles. Each row gives the review ID, the
+gap, the Gul Task that owns it, and the open question for Master where one
+exists. Question numbers refer to the specification's
+[open items](../aquarium-interfaces/README.md#12-open-items). A producer Task
+named beside a Gul Task owns the producer's half; these are review
+ownership, not Initiative gates, which name whole Epics only (D46).
+
+A Task that owns a row settles it or records why it stays open. No row is a
+decision.
+
+### E18
+
+| Review | Item | Owning Task | Master question |
+| --- | --- | --- | --- |
+| R2-26 | The dossier gives E18-T1 the requirement owners of every later cockpit Task, while D17 gives requirements and contract deltas to each Epic's first Task, and the area first Tasks are registered as adapter work only | E18-T1 | Item 15: how E18-T1 and each area's first Task split requirement ownership |
+| R2-09 | The event hub sends every event to every subscriber. No Task owns filtering the merged stream by origin, by the remote-exposure toggle and by handle before serialization, for snapshots, live events and replay alike | E18-T1 (requirement), E18-T8 | None |
+| R1-13, R2-11 | Nothing binds `Aquarium-Origin`, or the desktop-only authority over registration, to Gul's verified ingress classification. A loopback peer does not prove a local browser, because Tailscale Serve also arrives on loopback | E18-T2, E18-T7 | None |
+| R1-19 | A contract digest has no byte rule for a contract of several files, and the manifest's routing policy sits outside the pin | E18-T3, with each tool's describe Task | None |
+| R1-32 | Remote output needs a server-side allowlist per read, not escaping alone. "Private" covers both the Mac-only Sanho `actor_email` and the remotely shown Gaebokchi label, and Mulgae requirement content is Mac-only | E18-T3, then each area's first Task | None |
+| R2-12 | No acceptance tests the credential identity or the operation ceiling of each fallback transport: a Sorage CLI token refused, the Haeryong owner bearer held to read-only, no downgrade of a write after a socket failure | E18-T4, E21-T1, E29-T1 | None |
+| R2-02 | No Gul Task consumes the session-list paging of Dolgorae TASK-142. Today's client reads one unbounded response | E18-T4 | None |
+| R5-26 | A complete unpaged native document that exceeds the runner's output cap has no defined result. Gul should report it distinctly and keep the previous complete snapshot | E18-T5 | None |
+| R1-18, R2-18 | The order of local session invalidation, cleanup retry and in-flight opens when a principal ends is unspecified, and no acceptance covers a failed cleanup or an expiry with no live request | E18-T6, E20-T2 | None |
+| R1-12 | The proxy has no reserved header list (credentials, cookies, I2, forwarding, hop-by-hop and browser security headers) and no rule that pins a redirect to the registered endpoint | E18-T7 | None |
+| R1-34 | "Ignore unknown fields" also covers manifest policy fields, so an older Gul would silently drop a new routing restriction | E18-T7 | None |
+| R2-06 | The router has no policy hook for a rule that depends on resource state. The existing operator endpoint dispatches a protected answer without a step-up check | E18-T7 | Item 12: whether answering a Dolgorae `protected` interaction needs step-up |
+| R1-36 | The `wait` mode does not say how the baseline marker is captured against the first read, how the marker pair is encoded, or what a timeout returns | E18-T8, E27-T1; Haepari TASK-049 | None |
+| R1-26 | Sixteen refs of 256 bytes exceed the 4,096-byte carriers before any separator. Byte overflow of valid refs and a wrong-shaped `refs` value are undefined | E18-T9; Dolgorae TASK-138 and TASK-139 vectors | None |
+| R2-17 | The specification says Gul reads live HEAD itself, but no Task supplies the commit and Task anchors on a session that Gul creates, and the engine sends no refs today | E18-T9, E19-T1 | None |
+
+### E22 and E23 (Podway)
+
+| Review | Item | Owning Task | Master question |
+| --- | --- | --- | --- |
+| R1-21, R5-06, R2-21 | The registration names only Podway's interim identity argv. The `PANEL` handshake is `version --json --read-schemas`, with the profile inside `result`, and no Task owned the switch once the observation Epic had closed. Sanho's and Gaebokchi's handshake switches had the same gap. The integration Epics now own the switches | E22-T1, E23-T1, E24-T1, E25-T1 | None |
+| R5-07 | A self-reported digest does not bind the read set. A Podway binary older than v0.2.18 lacks the group and history reads. E22-T1 binds each supported digest to the families and argv qualified with it | E22-T1 | None |
+| R5-01 | Fifteen released Podway codes are natively `retryable: true` outside class `retry`. Gul follows its interim table. How Podway's published table represents them is not settled | E22-T1; Podway PANEL-001 | Raised by the review and not yet put to Master: relax body and table agreement for native envelopes, or publish `retryable: false` with a declared exception |
+| R2-22 | The views do not yet show that a pre-`PANEL` `archive list` is truncated at 256 entries | E22-T3 | None |
+
+### E28 and E29 (Sorage)
+
+| Review | Item | Owning Task | Master question |
+| --- | --- | --- | --- |
+| R2-10, R3-03 | E29-T3 claims parity with the retiring Web UI's journeys, but no E28 or E29 Task builds Handoff compose or upload, and creating a Handoff is outside the first remote set | E28-T1; Sorage TASK-177 | Item 14: whether compose and upload move to Gul, Mac-local or remote, or retire |
+| R1-14 | The manifest has no field that names how a `key-replay-only` recovery is sent. Sorage selects it through its `Idempotency-Mode` header | E29-T1; Sorage TASK-179 | None |
+| R1-41 | The Sorage mapping names no list continuation. Memo lists return `data.items` and `data.nextCursor` | E28-T1, E29-T1; Sorage TASK-179 | None |
+| R3-09 | Successful Sorage and Haeryong reads return host paths: Project bindings, the Vault path, and Haeryong's configuration view. Neither plan publishes the field sensitivity that the specification requires | E28-T1, E29-T1, E21-T1; Sorage TASK-177, Haeryong TASK-014-01 | None |
+| R3-11 | Sorage's diagnostics read runs live probes against the daemon that serves it, so it is unsafe as a polled `read` | E28-T1; Sorage TASK-177 | None |
+| R2-20 | Memo recovery needs the client's retry material persisted before the request is sent. The memory-only rule covers tool data, and the boundary between the two is not drawn | E28-T3 | None |
+
+### E20 and E21 (Haeryong)
+
+| Review | Item | Owning Task | Master question |
+| --- | --- | --- | --- |
+| R2-04 | A renderer result is not release parity. Haeryong's retirement needs the surfaces of its EPIC-012 in a Gul release, which E21-T5 cannot certify. E32 refreshes the package, runs the preflight and produces the Gul release | E21-T1, E32-T1..T3 | None |
+| R2-05, R3-05 | Haeryong's TASK-015-03 transfers its screen source to a receiving Gul revision. No Gul Task receives it. Recorded in INIT-08 (D45) | E32-T1, before Haeryong EPIC-015 starts | Item 11: a Gul Task after E21, or a deferred obligation |
+| R2-07 | "Master allows it" for remote AI spending has no recorded place, in either plan | E21-T1; Haeryong TASK-014-01 | Item 13: Haeryong's manifest or a Gul-side toggle |
+| R3-15 | No Task revokes or removes Gul's paired owner credential at the socket cutover, or forbids falling back to it | E21-T1 | None |
+| R1-01 | Gul's cookie is host-only, and renderer ports share the Tailnet host, so the handoff navigation carries the cookie to the renderer | E20-T2; Haeryong TASK-014-03 | Item 10: a distinct hostname, or the accepted residual risk with strict `Origin` and `Sec-Fetch` checks |
+| R1-17 | The content-origin policy is wider than one session needs: a remote route would list loopback upstreams | E20-T2; Haeryong TASK-014-03 | None |
+| R2-08 | The fixed loopback HTTP origin of the Library has no defined authentication. Gul's boundary requires TLS, its cookie is Secure, and its policy forbids forms | E20-T2 | None |
+
+### E22, E23, E26 and E27 (Gaori, Mulgae)
+
+| Review | Item | Owning Task | Master question |
+| --- | --- | --- | --- |
+| R1-16 | The specification body does not carry D5's `excerpt_sha256` verification, and the handling of a legacy record without a digest is undefined | E23-T2; Gaori OBSRV-001 | None |
+| R1-27 | A valid Gaori `scoped.<run-id>.<command-id>` can exceed the 187 characters a ref allows | E23-T2, E30-T1; Gaori CTXRF-001 | None |
+| R4-19 | Gaori's `failure.file` can hold an absolute path taken from raw output. The field needs a place in the remote projection | E22-T5; Gaori OBSRV-001 | None |
+| R2-24, R4-22 | A scoped ref names a slot that can be rerun, and the digest check binds to the current attempt. A selection must carry `attempt_id` from the row to the detail and the excerpt | E23-T2, E23-T3; Gaori OBSRV-001 | None |
+| R1-39 | The commit join keys named for the time before refs are still planned fields. For a workspace or staged target Mulgae's `head_oid` is HEAD at admission, not the reviewed content | E22-T5, E26-T2; Gaori OBSRV-001, Mulgae TASK-113 | None |
+
+### E26 and E27 (Haepari)
+
+| Review | Item | Owning Task | Master question |
+| --- | --- | --- | --- |
+| R1-30, R4-13 | The Haepari mapping says to send the protocol headers but names none. Describe is refused without the minimum and maximum protocol values and `managed-execution/v1` | E26-T1, E27-T1; Haepari TASK-046 and TASK-052 | None |
+| R1-40 | Observer reads return `STORAGE_UNAVAILABLE` with native `reconcile`, but an observation has no earlier outcome to look up | E26-T1, E27-T1; Haepari TASK-050 | None |
+
+### E24 and E25 (Sanho, Gaebokchi)
+
+| Review | Item | Owning Task | Master question |
+| --- | --- | --- | --- |
+| R1-23, R5-13 | D34 opens background polling when Sanho's TASK-015 ships. How Gul learns that from the binary, by a version bound or a handshake declaration, is not fixed | E25-T1; Sanho TASK-012 | None |
+| R5-14 | Sanho `status` runs `git status` on docs outside the inspection policy, so a clean or process filter or fsmonitor that the user configured can run. Disabling optional locks does not prevent it | E24-T1; Sanho TASK-012 | None |
+| R5-17 | Sanho drops the sibling read error, so `status` never returns `registry_lock_timeout` and the backoff rule cannot trigger | E24-T1, E25-T1; Sanho TASK-015 | None |
+| R2-23, R5-22 | The Gaebokchi runner deadline is a registered value. Its default, its source in Settings, and what Gul shows when a query exceeds it are open | E24-T2 | None |
+| R2-25 | The registered shape coupled a worktree-scoped Sanho reader with a global Gaebokchi query in every Task, so one tool's absence or failure held the other. The renumbering splits the adapters into E24-T1 and E24-T2; the views in E24-T3 must still keep each tool's absence local | E24-T3 | None |
+
+### E19, E30 and E31 (correlation)
+
+| Review | Item | Owning Task | Master question |
+| --- | --- | --- | --- |
+| R5-11 | The specification names skills as propagators of explicit refs, but no registration owns the skill side | E30-T1 | Item 16: the Aquarium plugin, or a Gul deferred entry until the correlation Epics |
+| R1-28 | `Aquarium-Context` is both an audit header and an explicit carrier. Whether a tool stores it on the record, and how a header and a body field combine, is open | E19-T1; Dolgorae TASK-137, Haepari TASK-046 | None |
+| R1-15 | "Provider" means both the local provider process, whose environment must carry the context, and the model API, which must never receive refs | E19-T1; Dolgorae TASK-139 | Related item 17, owned by Dolgorae TASK-137: whether a tool result shown to a model counts as forwarded |
+
+Minor findings fixed at registration and not carried here: R1-33, R1-35,
+R1-37, R1-42, R2-19, R2-27, R5-19 and R5-25.
