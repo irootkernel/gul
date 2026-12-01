@@ -8,6 +8,7 @@ import {ko} from "./i18n/ko";
 import {NotificationSettings} from "./notifications";
 import {attentionBadge} from "./platform/pwa";
 import {DiagnosticSettings} from "./diagnostic-copy";
+import {ToolRegistry, toolsKey} from "./tool-registry";
 
 export const settingsKey = ["settings"];
 export function useSettings(clients: ReadClients) {
@@ -192,7 +193,7 @@ export function SettingsPanel({clients, wizard = false, section, onSignOut}: {cl
   }, [section, settings.dataUpdatedAt]);
   const [adding, setAdding] = useState(() => new URLSearchParams(location.search).has("addWorkspace"));
   const [tailnet, setTailnet] = useState("");
-  async function refresh() {await Promise.all([query.invalidateQueries({queryKey: settingsKey}), query.invalidateQueries({queryKey: ["settings-workspaces"]}), query.invalidateQueries({queryKey: ["workspace-roots"]}), query.invalidateQueries({queryKey: ["creation-workspaces"]})]);}
+  async function refresh() {await Promise.all([query.invalidateQueries({queryKey: settingsKey}), query.invalidateQueries({queryKey: toolsKey}), query.invalidateQueries({queryKey: ["settings-workspaces"]}), query.invalidateQueries({queryKey: ["workspace-roots"]}), query.invalidateQueries({queryKey: ["creation-workspaces"]})]);}
   async function run<T,>(work: () => Promise<T>, refusal?: string): Promise<T | undefined> {
     if (pending.current) return undefined;
     pending.current = true;setBusy(true);setError("");setNotice("");
@@ -243,6 +244,7 @@ export function SettingsPanel({clients, wizard = false, section, onSignOut}: {cl
       {workspaces.data?.workspaces.map(w => <WorkspaceRow key={w.workspaceId} w={w} disabled={busy} update={patch => void run(() => clients.workspaces.update(patch))} remove={() => void run(() => clients.workspaces.remove({workspaceId: w.workspaceId}), "진행 중이거나 결과가 불확실한 작업이 있어 Workspace를 제거하지 못했습니다.")} />)}
       {workspaces.data && !workspaces.data.workspaces.length && <p>아직 Workspace가 없습니다.</p>}
     </section>
+    <ToolRegistry clients={clients} workspaces={workspaces.data?.workspaces ?? []} disabled={busy} settingsKey={settingsKey} />
     <DefaultSettings record={record} clients={clients} disabled={busy} save={save} />
     <div id="settings-notifications"><NotificationSettings clients={clients} desktop={record.desktop} /></div>
     <div id="settings-diagnostics"><DiagnosticSettings clients={clients} /></div>

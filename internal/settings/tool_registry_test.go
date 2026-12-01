@@ -1,0 +1,86 @@
+package settings
+
+import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/rootkernel/gul/internal/config"
+	"github.com/rootkernel/gul/internal/domain"
+)
+
+func TestToolRegistryMetadataOnlyAndFailureIsolation(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	store, err := config.Open(root, config.Record{Port: 17423})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := Service{Store: store}
+	binary := filepath.Join(root, "gaori")
+	marker := filepath.Join(root, "executed")
+	if err := os.WriteFile(binary, []byte("#!/bin/sh\ntouch '"+marker+"'\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	gaori := domain.ToolRegistration{
+		ID: domain.ToolGaori, Enabled: true, Locator: domain.ToolLocator{Kind: domain.LocatorBinary, Path: binary},
+		Pin: domain.ToolPin{Kind: domain.PinSchemaRange, Min: "1", Max: "3"},
+		CLI: &domain.ToolCLI{TargetMode: domain.TargetFlag, TargetFlag: "--repo"},
+	}
+	pin := domain.ToolPin{Kind: domain.PinDigest, Value: strings.Repeat("b", 64)}
+	sorage := domain.ToolRegistration{ID: domain.ToolSorage, Enabled: true, Locator: domain.ToolLocator{Kind: domain.LocatorRoot, Path: filepath.Join(root, "sorage-home")}, Pin: pin}
+	haepari := domain.ToolRegistration{
+		ID: domain.ToolHaepari, Enabled: true, Locator: domain.ToolLocator{Kind: domain.LocatorRoot, Path: filepath.Join(root, "missing")},
+		Pin: domain.ToolPin{Kind: domain.PinProtocolRange, Min: "2", InstallationID: "fixture"},
+	}
+	haeryong := domain.ToolRegistration{ID: domain.ToolHaeryong, Locator: domain.ToolLocator{Kind: domain.LocatorRoot, Path: root, Profile: "fixture"}, Pin: pin}
+	for i, reg := range []domain.ToolRegistration{gaori, sorage, haepari, haeryong} {
+		if err := s.SaveTool(t.Context(), uint64(i+1), reg, "owner", nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	builtIn := BuiltInDolgoraeRow(filepath.Join(root, "provider.sock"), "v2", pin.Value, domain.ToolStopped)
+	revision, rows, err := s.ListTools(builtIn, false)
+	if err != nil || revision != 5 {
+		t.Fatal(revision, err)
+	}
+	want := map[domain.ToolID]domain.ToolHealth{
+		domain.ToolDolgorae: domain.ToolStopped, domain.ToolSorage: domain.ToolAbsent,
+		domain.ToolGaori: domain.ToolRegistered, domain.ToolHaepari: domain.ToolAbsent, domain.ToolHaeryong: domain.ToolUnavailable,
+	}
+	for _, row := range rows {
+		expected := want[row.ID]
+		if expected == "" {
+			expected = domain.ToolUnregistered
+		}
+		if row.Health != expected {
+			t.Errorf("%s: %s, want %s", row.ID, row.Health, expected)
+		}
+	}
+	if len(rows) != len(domain.ToolIDs()) || !rows[0].BuiltIn {
+		t.Fatalf("inventory: %+v", rows)
+	}
+	if _, err := os.Stat(marker); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("registry executed the fixture binary", err)
+	}
+	if got := toolHealth(gaori, os.Stat, &domain.ToolObservation{Identity: "gaori.runs-list/v2"}); got != domain.ToolCompatible {
+		t.Fatal(got)
+	}
+	if got := toolHealth(gaori, os.Stat, &domain.ToolObservation{Identity: "gaori.runs-list/v3"}); got != domain.ToolIncompatible {
+		t.Fatal(got)
+	}
+	for _, statErr := range []error{fs.ErrPermission, errors.New("I/O")} {
+		stat := func(string) (fs.FileInfo, error) { return nil, statErr }
+		if got := toolHealth(gaori, stat, nil); got != domain.ToolUnavailable {
+			t.Fatal(got)
+		}
+	}
+}

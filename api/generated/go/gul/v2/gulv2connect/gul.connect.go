@@ -211,6 +211,12 @@ const (
 	// SettingsServiceAdoptControllerProcedure is the fully-qualified name of the SettingsService's
 	// AdoptController RPC.
 	SettingsServiceAdoptControllerProcedure = "/gul.v2.SettingsService/AdoptController"
+	// SettingsServiceListToolsProcedure is the fully-qualified name of the SettingsService's ListTools
+	// RPC.
+	SettingsServiceListToolsProcedure = "/gul.v2.SettingsService/ListTools"
+	// SettingsServiceSaveToolProcedure is the fully-qualified name of the SettingsService's SaveTool
+	// RPC.
+	SettingsServiceSaveToolProcedure = "/gul.v2.SettingsService/SaveTool"
 	// WorkspaceServiceListProcedure is the fully-qualified name of the WorkspaceService's List RPC.
 	WorkspaceServiceListProcedure = "/gul.v2.WorkspaceService/List"
 	// WorkspaceServiceListRootsProcedure is the fully-qualified name of the WorkspaceService's
@@ -1877,6 +1883,8 @@ type SettingsServiceClient interface {
 	ChooseHostFile(context.Context, *connect.Request[v2.ChooseHostFileRequest]) (*connect.Response[v2.SettingsSnapshot], error)
 	CompleteSetup(context.Context, *connect.Request[v2.CompleteSetupRequest]) (*connect.Response[v2.SettingsSnapshot], error)
 	AdoptController(context.Context, *connect.Request[v2.AdoptControllerRequest]) (*connect.Response[v2.AdoptControllerResponse], error)
+	ListTools(context.Context, *connect.Request[v2.ListToolsRequest]) (*connect.Response[v2.ListToolsResponse], error)
+	SaveTool(context.Context, *connect.Request[v2.SaveToolRequest]) (*connect.Response[v2.ListToolsResponse], error)
 }
 
 // NewSettingsServiceClient constructs a client for the gul.v2.SettingsService service. By default,
@@ -1938,6 +1946,18 @@ func NewSettingsServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(settingsServiceMethods.ByName("AdoptController")),
 			connect.WithClientOptions(opts...),
 		),
+		listTools: connect.NewClient[v2.ListToolsRequest, v2.ListToolsResponse](
+			httpClient,
+			baseURL+SettingsServiceListToolsProcedure,
+			connect.WithSchema(settingsServiceMethods.ByName("ListTools")),
+			connect.WithClientOptions(opts...),
+		),
+		saveTool: connect.NewClient[v2.SaveToolRequest, v2.ListToolsResponse](
+			httpClient,
+			baseURL+SettingsServiceSaveToolProcedure,
+			connect.WithSchema(settingsServiceMethods.ByName("SaveTool")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -1951,6 +1971,8 @@ type settingsServiceClient struct {
 	chooseHostFile  *connect.Client[v2.ChooseHostFileRequest, v2.SettingsSnapshot]
 	completeSetup   *connect.Client[v2.CompleteSetupRequest, v2.SettingsSnapshot]
 	adoptController *connect.Client[v2.AdoptControllerRequest, v2.AdoptControllerResponse]
+	listTools       *connect.Client[v2.ListToolsRequest, v2.ListToolsResponse]
+	saveTool        *connect.Client[v2.SaveToolRequest, v2.ListToolsResponse]
 }
 
 // Get calls gul.v2.SettingsService.Get.
@@ -1993,6 +2015,16 @@ func (c *settingsServiceClient) AdoptController(ctx context.Context, req *connec
 	return c.adoptController.CallUnary(ctx, req)
 }
 
+// ListTools calls gul.v2.SettingsService.ListTools.
+func (c *settingsServiceClient) ListTools(ctx context.Context, req *connect.Request[v2.ListToolsRequest]) (*connect.Response[v2.ListToolsResponse], error) {
+	return c.listTools.CallUnary(ctx, req)
+}
+
+// SaveTool calls gul.v2.SettingsService.SaveTool.
+func (c *settingsServiceClient) SaveTool(ctx context.Context, req *connect.Request[v2.SaveToolRequest]) (*connect.Response[v2.ListToolsResponse], error) {
+	return c.saveTool.CallUnary(ctx, req)
+}
+
 // SettingsServiceHandler is an implementation of the gul.v2.SettingsService service.
 type SettingsServiceHandler interface {
 	Get(context.Context, *connect.Request[v2.SettingsServiceGetRequest]) (*connect.Response[v2.SettingsSnapshot], error)
@@ -2003,6 +2035,8 @@ type SettingsServiceHandler interface {
 	ChooseHostFile(context.Context, *connect.Request[v2.ChooseHostFileRequest]) (*connect.Response[v2.SettingsSnapshot], error)
 	CompleteSetup(context.Context, *connect.Request[v2.CompleteSetupRequest]) (*connect.Response[v2.SettingsSnapshot], error)
 	AdoptController(context.Context, *connect.Request[v2.AdoptControllerRequest]) (*connect.Response[v2.AdoptControllerResponse], error)
+	ListTools(context.Context, *connect.Request[v2.ListToolsRequest]) (*connect.Response[v2.ListToolsResponse], error)
+	SaveTool(context.Context, *connect.Request[v2.SaveToolRequest]) (*connect.Response[v2.ListToolsResponse], error)
 }
 
 // NewSettingsServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -2060,6 +2094,18 @@ func NewSettingsServiceHandler(svc SettingsServiceHandler, opts ...connect.Handl
 		connect.WithSchema(settingsServiceMethods.ByName("AdoptController")),
 		connect.WithHandlerOptions(opts...),
 	)
+	settingsServiceListToolsHandler := connect.NewUnaryHandler(
+		SettingsServiceListToolsProcedure,
+		svc.ListTools,
+		connect.WithSchema(settingsServiceMethods.ByName("ListTools")),
+		connect.WithHandlerOptions(opts...),
+	)
+	settingsServiceSaveToolHandler := connect.NewUnaryHandler(
+		SettingsServiceSaveToolProcedure,
+		svc.SaveTool,
+		connect.WithSchema(settingsServiceMethods.ByName("SaveTool")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/gul.v2.SettingsService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case SettingsServiceGetProcedure:
@@ -2078,6 +2124,10 @@ func NewSettingsServiceHandler(svc SettingsServiceHandler, opts ...connect.Handl
 			settingsServiceCompleteSetupHandler.ServeHTTP(w, r)
 		case SettingsServiceAdoptControllerProcedure:
 			settingsServiceAdoptControllerHandler.ServeHTTP(w, r)
+		case SettingsServiceListToolsProcedure:
+			settingsServiceListToolsHandler.ServeHTTP(w, r)
+		case SettingsServiceSaveToolProcedure:
+			settingsServiceSaveToolHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -2117,6 +2167,14 @@ func (UnimplementedSettingsServiceHandler) CompleteSetup(context.Context, *conne
 
 func (UnimplementedSettingsServiceHandler) AdoptController(context.Context, *connect.Request[v2.AdoptControllerRequest]) (*connect.Response[v2.AdoptControllerResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.SettingsService.AdoptController is not implemented"))
+}
+
+func (UnimplementedSettingsServiceHandler) ListTools(context.Context, *connect.Request[v2.ListToolsRequest]) (*connect.Response[v2.ListToolsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.SettingsService.ListTools is not implemented"))
+}
+
+func (UnimplementedSettingsServiceHandler) SaveTool(context.Context, *connect.Request[v2.SaveToolRequest]) (*connect.Response[v2.ListToolsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.SettingsService.SaveTool is not implemented"))
 }
 
 // WorkspaceServiceClient is a client for the gul.v2.WorkspaceService service.

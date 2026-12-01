@@ -104,7 +104,7 @@ func TestSlowRefreshNeverBlocksRequestsAndJoinsOnCancel(t *testing.T) {
 		synctest.Wait()
 		time.Sleep(serveRefreshInterval)
 		<-entered
-		handler := g.protect(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		handler := protectIngress("127.0.0.1:18443", "https://gul.tail123.ts.net", g, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			w.WriteHeader(http.StatusNoContent)
 		}))
 		for range 20 {
@@ -131,7 +131,7 @@ func TestFunnelHeaderPresenceAlwaysForbiddenWithoutInspection(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		handler := g.protect(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		handler := protectIngress("127.0.0.1:18443", "https://gul.tail123.ts.net", g, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 			t.Fatal("Funnel reached protected handler")
 		}))
 		for _, value := range []string{"?1", "", "false", "anything"} {

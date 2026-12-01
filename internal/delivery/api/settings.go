@@ -11,6 +11,8 @@ import (
 	"github.com/rootkernel/gul/api/generated/go/gul/v2/gulv2connect"
 	"github.com/rootkernel/gul/internal/app"
 	"github.com/rootkernel/gul/internal/config"
+	"github.com/rootkernel/gul/internal/dolgoraev2"
+	"github.com/rootkernel/gul/internal/domain"
 	"github.com/rootkernel/gul/internal/engine"
 	"github.com/rootkernel/gul/internal/settings"
 	"github.com/rootkernel/gul/internal/workspace"
@@ -24,6 +26,7 @@ type SettingsHandler struct {
 	Principal         PrincipalResolver
 	ControllerAdopter func(context.Context, string, string) error
 	RetryProbe        func(context.Context) error
+	DolgoraeRow       func() settings.ToolRow
 }
 
 var _ gulv2connect.SettingsServiceHandler = (*SettingsHandler)(nil)
@@ -318,4 +321,88 @@ func (h *SettingsHandler) AdoptController(ctx context.Context, _ *connect.Reques
 	}
 	// Dolgorae v2 authenticates via UDS LOCAL_PEERCRED; no legacy controller carrier adoption needed.
 	return connect.NewResponse(&pb.AdoptControllerResponse{}), nil
+}
+
+func (h *SettingsHandler) ListTools(ctx context.Context, _ *connect.Request[pb.ListToolsRequest]) (*connect.Response[pb.ListToolsResponse], error) {
+	if _, err := h.access(ctx); err != nil {
+		return nil, err
+	}
+	return h.listTools(ctx)
+}
+
+func (h *SettingsHandler) SaveTool(ctx context.Context, r *connect.Request[pb.SaveToolRequest]) (*connect.Response[pb.ListToolsResponse], error) {
+	subject, err := h.access(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !h.desktop(ctx) {
+		return nil, accessError(connect.CodePermissionDenied, "desktop authority required")
+	}
+	if err := h.Service.SaveTool(ctx, r.Msg.ExpectedRevision, toolRegistration(r.Msg.Registration), subject, h.Workspaces); err != nil {
+		return nil, settingsError(err)
+	}
+	return h.listTools(ctx)
+}
+
+func (h *SettingsHandler) listTools(ctx context.Context) (*connect.Response[pb.ListToolsResponse], error) {
+	var builtIn settings.ToolRow
+	if h.DolgoraeRow == nil {
+		builtIn = settings.BuiltInDolgoraeRow("", dolgoraev2.APIVersion, dolgoraev2.ConsumerOpenAPIDigest, domain.ToolUnavailable)
+	} else {
+		builtIn = h.DolgoraeRow()
+	}
+	remote := h.Boundary.requestIngress(ctx) == remoteIngress
+	revision, rows, err := h.Service.ListTools(builtIn, remote)
+	if err != nil {
+		return nil, settingsError(err)
+	}
+	desktop := h.desktop(ctx)
+	out := &pb.ListToolsResponse{Desktop: desktop}
+	if desktop {
+		out.Revision = revision
+	}
+	for _, row := range rows {
+		message := &pb.ToolRow{ToolId: string(row.ID), Health: string(row.Health)}
+		if desktop {
+			message.BuiltIn, message.ApiVersion = row.BuiltIn, row.APIVersion
+			if row.Registration != nil {
+				message.Registration = toolRegistrationMessage(*row.Registration)
+			}
+		}
+		out.Tools = append(out.Tools, message)
+	}
+	return connect.NewResponse(out), nil
+}
+
+func toolRegistration(m *pb.ToolRegistration) domain.ToolRegistration {
+	if m == nil || m.Locator == nil || m.Pin == nil {
+		return domain.ToolRegistration{}
+	}
+	r := domain.ToolRegistration{
+		ID: domain.ToolID(m.ToolId), Enabled: m.Enabled, Remote: m.Remote, WorkspaceIDs: m.WorkspaceIds,
+		Locator: domain.ToolLocator{Kind: m.Locator.Kind, Path: m.Locator.Path, Profile: m.Locator.Profile},
+		Pin:     domain.ToolPin{Kind: m.Pin.Kind, Value: m.Pin.Value, Min: m.Pin.Min, Max: m.Pin.Max, InstallationID: m.Pin.InstallationId},
+	}
+	if c := m.Cli; c != nil {
+		r.CLI = &domain.ToolCLI{
+			TargetMode: c.TargetMode, TargetFlag: c.TargetFlag, HandshakeArgv: c.HandshakeArgv,
+			Environment: c.Environment, DeadlineMillis: c.DeadlineMillis,
+		}
+	}
+	return r
+}
+
+func toolRegistrationMessage(r domain.ToolRegistration) *pb.ToolRegistration {
+	m := &pb.ToolRegistration{
+		ToolId: string(r.ID), Enabled: r.Enabled, Remote: r.Remote, WorkspaceIds: r.WorkspaceIDs,
+		Locator: &pb.ToolLocator{Kind: r.Locator.Kind, Path: r.Locator.Path, Profile: r.Locator.Profile},
+		Pin:     &pb.ToolIdentityPin{Kind: r.Pin.Kind, Value: r.Pin.Value, Min: r.Pin.Min, Max: r.Pin.Max, InstallationId: r.Pin.InstallationID},
+	}
+	if c := r.CLI; c != nil {
+		m.Cli = &pb.ToolCliDeclaration{
+			TargetMode: c.TargetMode, TargetFlag: c.TargetFlag, HandshakeArgv: c.HandshakeArgv,
+			Environment: c.Environment, DeadlineMillis: c.DeadlineMillis,
+		}
+	}
+	return m
 }

@@ -16,6 +16,26 @@ leaves the daemon and its active Turns running. Markdown Roles are read from
 The Controller, gRPC gateway and provisioning-capture procedures below
 document the historical `legacy/v0.1-h4` baseline.
 
+## Register cockpit tools
+
+Open **설정 → 도구 등록 및 상태** in the Mac app. Choose a tool, enter its
+absolute socket, root, or executable path, and set its identity pin. Select
+Workspace attachments to limit the scope, or leave the selection empty for
+global scope. Haepari and Gaebokchi use global scope. The remote exposure
+toggle publishes only the tool name and status through Tailnet.
+
+Gul saves one registration per tool in its private `config.json`. If another
+Settings change takes the revision first, the editor keeps the draft and lets
+you inspect the stored registration before saving again. Browsers can read
+tool status and continue to save user defaults.
+
+For registered tools, Gul checks the selected path's metadata. A usable path
+shows **등록됨 · 호환성 확인 전** until a contract reader supplies an observation.
+Dolgorae has one built-in row. It shows the active Manager's socket and v2 probe
+status alongside Gul's pinned consumer OpenAPI digest. Gul starts the selected
+`dolgorae serve` only if the socket is still absent or a verified socket refuses
+connections. Stopping Gul leaves the daemon running.
+
 ## Browser notifications and offline use
 
 On a supported HTTPS browser, open Settings and allow notifications. Enable them

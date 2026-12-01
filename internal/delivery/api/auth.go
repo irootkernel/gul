@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync"
 	"time"
 
@@ -29,7 +30,7 @@ type authRequest struct {
 	owner   *BrowserBoundary
 	token   string
 	grant   *auth.LocalSetupGrant
-	desktop bool
+	ingress ingress
 }
 
 type requestWindow struct {
@@ -46,6 +47,41 @@ func (w *requestWindow) allow(now time.Time, limit int) bool {
 	}
 	w.count++
 	return true
+}
+
+type ingress string
+
+const (
+	localIngress   ingress = "local"
+	desktopIngress ingress = "desktop"
+	remoteIngress  ingress = "remote"
+)
+
+type verifiedServeKey struct{}
+
+// WithVerifiedServe is used by the host after admitting the exact Tailnet origin.
+func WithVerifiedServe(r *http.Request) *http.Request {
+	return r.WithContext(context.WithValue(r.Context(), verifiedServeKey{}, true))
+}
+
+func HasProxyMarkers(headers http.Header) bool {
+	for name := range headers {
+		name = strings.ToLower(name)
+		if strings.HasPrefix(name, "x-forwarded-") {
+			return true
+		}
+		switch name {
+		case "forwarded", "via", "x-real-ip", "tailscale-funnel-request",
+			"tailscale-user-login", "tailscale-user-name", "tailscale-user-profile-pic":
+			return true
+		}
+	}
+	return false
+}
+
+func DirectLoopbackTLS(r *http.Request) bool {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	return err == nil && net.ParseIP(host).IsLoopback() && r.TLS != nil && !HasProxyMarkers(r.Header)
 }
 
 // BrowserBoundary is shared by all mounted RPCs and the core authorization
@@ -136,16 +172,27 @@ func (b *BrowserBoundary) Protect(next http.Handler) http.Handler {
 			deny(accessError(connect.CodePermissionDenied, "browser request denied"))
 			return
 		}
+		var source ingress
+		if origins[0] == b.localOrigin && DirectLoopbackTLS(r) {
+			source = localIngress
+		} else if verified, _ := r.Context().Value(verifiedServeKey{}).(bool); verified && origins[0] != b.localOrigin {
+			source = remoteIngress
+		} else {
+			deny(accessError(connect.CodePermissionDenied, "browser request denied"))
+			return
+		}
 		token, err := cookieToken(r)
 		if err != nil {
 			deny(accessError(connect.CodeUnauthenticated, "session unavailable"))
 			return
 		}
 		desktop := r.Header.Values(DesktopHeader)
-		trustedDesktop := origins[0] == b.localOrigin && len(desktop) == 1 &&
-			auth.ValidSecret(desktop[0]) && subtle.ConstantTimeCompare([]byte(desktop[0]), []byte(b.desktopSecret)) == 1
+		if source == localIngress && len(desktop) == 1 && auth.ValidSecret(desktop[0]) &&
+			subtle.ConstantTimeCompare([]byte(desktop[0]), []byte(b.desktopSecret)) == 1 {
+			source = desktopIngress
+		}
 		r.Header.Del(DesktopHeader)
-		state := &authRequest{owner: b, token: token, desktop: trustedDesktop}
+		state := &authRequest{owner: b, token: token, ingress: source}
 		ctx := context.WithValue(r.Context(), authRequestKey{}, state)
 		switch r.URL.Path {
 		case gulv2connect.AuthServiceLoginProcedure, gulv2connect.AuthServiceFirstRunSetupProcedure:
@@ -162,7 +209,7 @@ func (b *BrowserBoundary) Protect(next http.Handler) http.Handler {
 			if r.URL.Path == gulv2connect.AuthServiceFirstRunSetupProcedure {
 				secret := r.Header.Get(SetupHeader)
 				b.mu.Lock()
-				if origins[0] == b.localOrigin && auth.ValidSecret(secret) && b.setupGrant != nil && subtle.ConstantTimeCompare([]byte(auth.SecretDigest(secret)), []byte(b.setupDigest)) == 1 {
+				if source != remoteIngress && auth.ValidSecret(secret) && b.setupGrant != nil && subtle.ConstantTimeCompare([]byte(auth.SecretDigest(secret)), []byte(b.setupDigest)) == 1 {
 					state.grant = b.setupGrant
 				}
 				b.mu.Unlock()
@@ -224,9 +271,15 @@ func matchesCSRF(r *http.Request, token string) bool {
 // this memory credential; no browser RPC exposes or mints it.
 func (b *BrowserBoundary) GrantNativeDesktop() string { return b.desktopSecret }
 
+func (b *BrowserBoundary) requestIngress(ctx context.Context) ingress {
+	if state, ok := ctx.Value(authRequestKey{}).(*authRequest); ok && state.owner == b {
+		return state.ingress
+	}
+	return ""
+}
+
 func (b *BrowserBoundary) DesktopAllowed(ctx context.Context) bool {
-	state, ok := ctx.Value(authRequestKey{}).(*authRequest)
-	return ok && state.owner == b && state.desktop
+	return b.requestIngress(ctx) == desktopIngress
 }
 
 func (b *BrowserBoundary) Principal(ctx context.Context) (app.Principal, error) {

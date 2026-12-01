@@ -10,17 +10,25 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 	"time"
+
+	"github.com/rootkernel/gul/internal/domain"
 )
 
 func startUnixTestServer(t *testing.T, handler http.Handler) (string, func()) {
 	t.Helper()
-	dir, err := os.MkdirTemp("", "gulv2sock")
+	dir, err := os.MkdirTemp("/tmp", "gulv2sock")
 	if err != nil {
 		t.Fatal(err)
 	}
-	sock := filepath.Join(dir, "dolgorae.sock")
+	physical, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		os.RemoveAll(dir)
+		t.Fatal(err)
+	}
+	sock := filepath.Join(physical, "dolgorae.sock")
 	ln, err := net.Listen("unix", sock)
 	if err != nil {
 		os.RemoveAll(dir)
@@ -244,6 +252,9 @@ func TestManagerProbeAndNonKillingStop(t *testing.T) {
 	if err := mgr.Start(context.Background()); err != nil {
 		t.Fatal(err)
 	}
+	if mgr.RegistryHealth() != domain.ToolCompatible {
+		t.Fatal("registry did not reflect ready v2 probe")
+	}
 	if err := mgr.Ready(context.Background()); err != nil {
 		t.Fatalf("expected ready, got %v", err)
 	}
@@ -262,4 +273,118 @@ func TestManagerProbeAndNonKillingStop(t *testing.T) {
 	if _, err := NewClient(sock).Health(context.Background()); err != nil {
 		t.Fatalf("daemon should remain reachable after manager stop: %v", err)
 	}
+}
+
+func TestManagerAutoStartOnlyForAbsentSocket(t *testing.T) {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	sock := filepath.Join(dir, "fixture.sock")
+	m := NewManager(ManagerConfig{SocketPath: sock})
+	if err := m.Probe(t.Context()); !errors.Is(err, ErrUnavailable) || !errors.Is(err, os.ErrNotExist) || m.RegistryHealth() != domain.ToolStopped {
+		t.Fatalf("missing socket cause/status: %v, %v", err, m.RegistryHealth())
+	}
+	calls := 0
+	spawn := func() error { calls++; return nil }
+	if !m.startIfAbsent(t.Context(), t.Context(), spawn) || calls != 1 {
+		t.Fatalf("missing socket starts %d times", calls)
+	}
+	startup, cancel := context.WithCancel(t.Context())
+	cancel()
+	if m.startIfAbsent(t.Context(), startup, spawn) || m.startIfAbsent(startup, t.Context(), spawn) || calls != 1 {
+		t.Fatalf("cancelled request triggered spawn: %d", calls)
+	}
+	if err := os.WriteFile(sock, []byte("not a socket"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Probe(t.Context()); !errors.Is(err, ErrUnavailable) || socketAbsent(err) || m.RegistryHealth() != domain.ToolUnavailable {
+		t.Fatalf("invalid socket: %v, %v", err, m.RegistryHealth())
+	}
+	if m.startIfAbsent(t.Context(), t.Context(), spawn) || calls != 1 {
+		t.Fatalf("invalid socket triggered spawn: %d", calls)
+	}
+}
+
+func TestManagerRechecksSocketBeforeAutoStart(t *testing.T) {
+	dir, err := os.MkdirTemp("/tmp", "gul-recheck-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	dir, err = filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	socket := filepath.Join(dir, "fixture.sock")
+	m := NewManager(ManagerConfig{SocketPath: socket})
+	if err := m.Probe(t.Context()); !socketAbsent(err) {
+		t.Fatal(err)
+	}
+	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: socket, Net: "unix"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	listener.SetUnlinkOnClose(false)
+	defer listener.Close()
+	server := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v2/health":
+			_ = json.NewEncoder(w).Encode(Health{Status: "ok", APIVersion: APIVersion})
+		case "/v2/capabilities":
+			_ = json.NewEncoder(w).Encode(Capabilities{APIVersion: APIVersion})
+		}
+	})}
+	go func() { _ = server.Serve(listener) }()
+	defer server.Close()
+	calls := 0
+	spawn := func() error { calls++; return nil }
+	if m.startIfAbsent(t.Context(), t.Context(), spawn) || calls != 0 {
+		t.Fatalf("newly ready daemon triggered spawn: %d", calls)
+	}
+	if err := m.Probe(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := server.Close(); err != nil {
+		t.Fatal(err)
+	}
+	m.Client().CloseIdleConnections()
+	if err := m.Probe(t.Context()); !errors.Is(err, syscall.ECONNREFUSED) || m.RegistryHealth() != domain.ToolStopped {
+		t.Fatalf("verified refused socket: %v, %v", err, m.RegistryHealth())
+	}
+	if !m.startIfAbsent(t.Context(), t.Context(), spawn) || calls != 1 {
+		t.Fatalf("verified refused socket starts %d times", calls)
+	}
+}
+
+func TestManagerStartLaunchesFixtureWhenSocketIsMissing(t *testing.T) {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	executable, marker := filepath.Join(dir, "dolgorae"), filepath.Join(dir, "started")
+	t.Setenv("GUL_TEST_AUTOSTART_MARKER", marker)
+	if err := os.WriteFile(executable, []byte("#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$GUL_TEST_AUTOSTART_MARKER\"\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	socket := filepath.Join(dir, "missing.sock")
+	m := NewManager(ManagerConfig{SocketPath: socket, HomeDir: dir, Executable: executable, AutoStart: true})
+	if err := m.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := m.Stop(context.Background()); err != nil {
+			t.Error(err)
+		}
+	}()
+	want := "serve\n--home\n" + dir + "\n--socket\n" + socket + "\n"
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if got, _ := os.ReadFile(marker); string(got) == want {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	got, err := os.ReadFile(marker)
+	t.Fatalf("detached fixture arguments = %q, err = %v", got, err)
 }

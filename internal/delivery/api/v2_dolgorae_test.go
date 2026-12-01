@@ -235,7 +235,7 @@ func TestDolgoraeV2ConnectRPCHandlers(t *testing.T) {
 	// Remote browser (non-desktop) must NOT author auto_approve_scoped roles
 	b := &BrowserBoundary{}
 	h.Boundary = b
-	remoteCtx := context.WithValue(context.Background(), authRequestKey{}, &authRequest{owner: b, desktop: false})
+	remoteCtx := context.WithValue(context.Background(), authRequestKey{}, &authRequest{owner: b, ingress: remoteIngress})
 	if _, err := h.SaveWorkspaceRole(remoteCtx, connect.NewRequest(&gulv2.SaveWorkspaceRoleRequest{
 		WorkspaceId:    "ws-1",
 		Name:           "auto-role",
@@ -247,7 +247,7 @@ func TestDolgoraeV2ConnectRPCHandlers(t *testing.T) {
 		t.Fatalf("expected remote SaveWorkspaceRole with auto_approve_scoped to fail")
 	}
 	// Desktop host IS allowed to author auto_approve_scoped roles
-	desktopCtx := context.WithValue(context.Background(), authRequestKey{}, &authRequest{owner: b, desktop: true})
+	desktopCtx := context.WithValue(context.Background(), authRequestKey{}, &authRequest{owner: b, ingress: desktopIngress})
 	if _, err := h.SaveWorkspaceRole(desktopCtx, connect.NewRequest(&gulv2.SaveWorkspaceRoleRequest{
 		WorkspaceId:    "ws-1",
 		Name:           "auto-role",

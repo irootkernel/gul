@@ -101,7 +101,7 @@ func (c *Client) doJSON(ctx context.Context, method, path string, reqBody any, d
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		return fmt.Errorf("%w: %v", ErrUnavailable, err)
+		return fmt.Errorf("%w: %w", ErrUnavailable, err)
 	}
 	defer resp.Body.Close()
 
@@ -322,7 +322,7 @@ func (c *Client) WaitSessions(ctx context.Context, req WaitSessionsRequest) (Wai
 		if ctx.Err() != nil {
 			return WaitSessionsResponse{}, ctx.Err()
 		}
-		return WaitSessionsResponse{}, fmt.Errorf("%w: %v", ErrUnavailable, err)
+		return WaitSessionsResponse{}, fmt.Errorf("%w: %w", ErrUnavailable, err)
 	}
 	defer resp.Body.Close()
 	body, err := readBounded(resp.Body, MaxReceiveBytes)
@@ -389,7 +389,7 @@ func (c *Client) CreateArtifact(ctx context.Context, mediaType string, data []by
 		if ctx.Err() != nil {
 			return ArtifactRef{}, ctx.Err()
 		}
-		return ArtifactRef{}, fmt.Errorf("%w: %v", ErrUnavailable, err)
+		return ArtifactRef{}, fmt.Errorf("%w: %w", ErrUnavailable, err)
 	}
 	defer resp.Body.Close()
 	body, err := readBounded(resp.Body, MaxReceiveBytes)
@@ -430,7 +430,7 @@ func (c *Client) GetArtifact(ctx context.Context, artifactID string, offset uint
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		return nil, fmt.Errorf("%w: %v", ErrUnavailable, err)
+		return nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
 	}
 	defer resp.Body.Close()
 	limit := int64(MaxArtifactBytes)

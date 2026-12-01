@@ -159,6 +159,8 @@ service SettingsService {
   rpc ChooseHostFile(ChooseHostFileRequest) returns (SettingsSnapshot);
   rpc CompleteSetup(CompleteSetupRequest) returns (SettingsSnapshot);
   rpc AdoptController(AdoptControllerRequest) returns (AdoptControllerResponse);
+  rpc ListTools(ListToolsRequest) returns (ListToolsResponse);
+  rpc SaveTool(SaveToolRequest) returns (ListToolsResponse);
 }
 service WorkspaceService {
   rpc List(WorkspaceServiceListRequest) returns (ListWorkspacesResponse);
@@ -1157,4 +1159,54 @@ enum DiagnosticHealth {
 }
 service DiagnosticsService {
   rpc GetSummary(GetSummaryRequest) returns (GetSummaryResponse);
+}
+
+message ListToolsRequest {}
+message ListToolsResponse {
+  repeated ToolRow tools = 1;
+  // Desktop-only registry editing metadata.
+  uint64 revision = 2;
+  bool desktop = 3;
+}
+message SaveToolRequest {
+  uint64 expected_revision = 1;
+  ToolRegistration registration = 2;
+}
+message ToolRow {
+  string tool_id = 1;
+  string health = 2;
+  // The following fields are populated only for authenticated desktop requests.
+  ToolRegistration registration = 3;
+  bool built_in = 4;
+  string api_version = 5;
+}
+message ToolRegistration {
+  string tool_id = 1;
+  bool enabled = 2;
+  ToolLocator locator = 3;
+  ToolIdentityPin pin = 4;
+  bool remote = 5;
+  // Empty means global.
+  repeated string workspace_ids = 6;
+  ToolCliDeclaration cli = 7;
+}
+message ToolLocator {
+  string kind = 1;
+  string path = 2;
+  string profile = 3;
+}
+message ToolIdentityPin {
+  string kind = 1;
+  string value = 2;
+  string min = 3;
+  string max = 4;
+  string installation_id = 5;
+}
+message ToolCliDeclaration {
+  string target_mode = 1;
+  string target_flag = 2;
+  repeated string handshake_argv = 3;
+  // Empty values declare passthrough from the host environment.
+  map<string, string> environment = 4;
+  uint32 deadline_millis = 5;
 }

@@ -26,6 +26,7 @@ import (
 	"github.com/rootkernel/gul/internal/delivery/api"
 	"github.com/rootkernel/gul/internal/delivery/web"
 	"github.com/rootkernel/gul/internal/dolgoraev2"
+	"github.com/rootkernel/gul/internal/domain"
 	"github.com/rootkernel/gul/internal/engine"
 	"github.com/rootkernel/gul/internal/logging"
 	"github.com/rootkernel/gul/internal/push"
@@ -318,7 +319,8 @@ func (h *Host) Start(ctx context.Context) (err error) {
 		features = assembled.Features(h.Core)
 	}
 	if h.config.Settings != nil {
-		features.Settings = &api.SettingsHandler{Core: h.Core, Service: h.config.Settings}
+		manager := h.manager
+		features.Settings = &api.SettingsHandler{Core: h.Core, Service: h.config.Settings, DolgoraeRow: func() settings.ToolRow { return dolgoraeRow(manager) }}
 		if h.manager != nil {
 			features.Settings.RetryProbe = h.manager.Probe
 		}
@@ -331,12 +333,7 @@ func (h *Host) Start(ctx context.Context) (err error) {
 	if readEngine != nil {
 		readEngine.SetOnPushSignal(h.pushService.Notify)
 	}
-	var routes http.Handler
-	if h.production != nil {
-		routes, e = h.production.Routes(h.Boundary, h.Core)
-	} else {
-		routes, e = api.NewAuthenticatedRoutes(h.Boundary, features)
-	}
+	routes, e := api.NewAuthenticatedRoutes(h.Boundary, features)
 	if e != nil {
 		return e
 	}
@@ -356,25 +353,11 @@ func (h *Host) Start(ctx context.Context) (err error) {
 	}))
 	mux.HandleFunc("/_gul/verify", h.nativeHandler)
 	mux.HandleFunc("/_gul/native-bootstrap", h.nativeHandler)
-	var handler http.Handler = mux
-	if remote != nil {
-		handler = remote.protect(mux)
+	var tailnetOrigin string
+	if len(remoteOrigins) != 0 {
+		tailnetOrigin = remoteOrigins[0]
 	}
-	allowedHosts := map[string]bool{h.listener.Addr().String(): true}
-	if remote != nil {
-		origin, _ := url.Parse(remoteOrigins[0])
-		allowedHosts[origin.Host] = true
-	}
-	protectedHandler := handler
-	localHost := h.listener.Addr().String()
-	handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !allowedHosts[r.Host] || (r.Host == localHost && proxyMarked(r.Header)) {
-			w.Header().Set("Cache-Control", "no-store")
-			http.Error(w, "Gul host unavailable", http.StatusForbidden)
-			return
-		}
-		protectedHandler.ServeHTTP(w, r)
-	})
+	handler := protectIngress(h.listener.Addr().String(), tailnetOrigin, remote, mux)
 	// Publish ownership before admitting handlers. A publication failure can
 	// then close persistence without racing a request against that store.
 	if h.config.logger != nil {
@@ -415,12 +398,18 @@ func (h *Host) Start(ctx context.Context) (err error) {
 	h.pushService.Notify()
 	return nil
 }
+func dolgoraeRow(manager *dolgoraev2.Manager) settings.ToolRow {
+	if manager == nil {
+		return settings.BuiltInDolgoraeRow("", dolgoraev2.APIVersion, dolgoraev2.ConsumerOpenAPIDigest, domain.ToolUnavailable)
+	}
+	return settings.BuiltInDolgoraeRow(manager.SocketPath(), dolgoraev2.APIVersion, dolgoraev2.ConsumerOpenAPIDigest, manager.RegistryHealth())
+}
+
 func (h *Host) nativeHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	peer, _, e := net.SplitHostPort(r.RemoteAddr)
 	origin, _ := url.Parse(h.record.Origin)
-	if e != nil || net.ParseIP(peer) == nil || !net.ParseIP(peer).IsLoopback() || r.TLS == nil || r.Host != origin.Host || r.Method != http.MethodPost || r.URL.RawQuery != "" || len(r.Header.Values(NativeHeader)) != 1 || subtle.ConstantTimeCompare([]byte(r.Header.Get(NativeHeader)), []byte(h.record.Capability)) != 1 || len(r.Header.Values("Origin")) != 0 {
+	if !api.DirectLoopbackTLS(r) || r.Host != origin.Host || r.Method != http.MethodPost || r.URL.RawQuery != "" || len(r.Header.Values(NativeHeader)) != 1 || subtle.ConstantTimeCompare([]byte(r.Header.Get(NativeHeader)), []byte(h.record.Capability)) != 1 || len(r.Header.Values("Origin")) != 0 {
 		http.Error(w, "native host unavailable", http.StatusForbidden)
 		return
 	}

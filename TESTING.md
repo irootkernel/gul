@@ -23,6 +23,19 @@ v0.1 `contract/` module, `make contract-check`, gRPC gateway, and legacy
 - Opt-in real-daemon E2E: `GUL_LIVE_DOLGORAE_E2E=1 GUL_LIVE_DOLGORAE_BIN=/path/to/dolgorae
   bash scripts/with-test-go.sh env GOTOOLCHAIN=local go test -v -race -count=1 ./internal/host -run TestLiveGulDolgoraeV2EndToEnd`.
 
+### E18-T2 registry checks
+
+The domain, config, settings, Dolgorae client, host and API suites cover I7 pin
+comparison, I4 declarations, private config CAS, ConnectRPC round trips,
+metadata-only health, and verified desktop and Tailnet ingress. Use a private
+temporary directory and `GUL_LIVE_DOLGORAE_E2E=0`. The Dolgorae test uses a
+fixture socket and verifies it remains reachable after Manager shutdown.
+
+`python3 -B frontend/browser/verify-settings.py` retains the browser defaults
+CAS scenario and covers tool-state reads with the Provider offline, retry after
+ListTools failure, and retention of desktop registration input on a CAS
+conflict. The mounted browser fixture requires a loopback listener and Chrome.
+
 > Historical E16/v0.1 notes below are retained for `legacy/v0.1-h4` provenance.
 
 ## Usable candidate checks (E16-T16)

@@ -139,6 +139,10 @@ with tempfile.TemporaryDirectory(prefix="gul-settings-", dir="/tmp") as temporar
         check(directory, """
           let taps=0;
           await page.getByRole('link',{name:'설정',exact:true}).click();taps++;
+          const registry = page.locator('#settings-tools');
+          await registry.getByText('도구 등록은 Mac의 Gul 앱에서 할 수 있습니다.', {exact:true}).waitFor();
+          if (await registry.getByRole('button',{name:/편집/}).count())
+            throw Error('Browser registry exposed editing');
           await page.getByRole('button',{name:'Workspace 추가',exact:true}).click();taps++;
           await page.getByRole('button',{name:'project 열기',exact:true}).click();taps++;
           await page.getByRole('button',{name:'이 폴더를 Workspace로 추가',exact:true}).click();taps++;
@@ -162,6 +166,42 @@ with tempfile.TemporaryDirectory(prefix="gul-settings-", dir="/tmp") as temporar
             throw Error('Wide overflow');
           if (await page.locator('svg[aria-label="Gul 연결 주소 QR 코드"]').count()!==1)
             throw Error('Local QR missing');
+        """)
+        cli(directory, "goto", url + "?configured")
+        cli(directory, "snapshot")
+        check(directory, """
+          await page.getByRole('link',{name:'설정',exact:true}).click();
+          const registry = page.locator('#settings-tools');
+          await registry.getByRole('button',{name:'Podway 편집',exact:true}).waitFor();
+          await page.evaluate(() => {window.fixtureSetup.settings.toolsOffline=true;});
+          await page.getByRole('button',{name:'연결 상태 다시 확인',exact:true}).click();
+          await page.getByText('Dolgorae에 연결되지 않았습니다.', {exact:false}).waitFor();
+          await registry.locator('p').filter({hasText:/Dolgorae.*중지됨/}).waitFor();
+          await registry.locator('p').filter({hasText:/Haeryong.*설치 경로 없음/}).waitFor();
+          await registry.getByRole('button',{name:'Podway 편집',exact:true}).click();
+          const path = registry.getByRole('textbox',{name:'절대 경로',exact:true});
+          await path.fill('/fixture/bin/podway');
+          await registry.getByRole('textbox',{name:'고정 값',exact:true}).fill('a'.repeat(64));
+          await page.evaluate(() => {window.fixtureSetup.settings.conflictNext=true;});
+          await registry.getByRole('button',{name:'도구 등록 저장',exact:true}).click();
+          await registry.getByRole('button',{name:'최신 도구 설정 확인',exact:true}).waitFor();
+          if (await path.inputValue()!=='/fixture/bin/podway') throw Error('Registry conflict discarded input');
+          await registry.getByRole('button',{name:'최신 도구 설정 확인',exact:true}).click();
+          await registry.getByRole('button',{name:'도구 등록 저장',exact:true}).click();
+          await registry.getByText('도구 등록을 저장했습니다.',{exact:true}).waitFor();
+          await registry.locator('p').filter({hasText:/Podway.*등록됨 · 호환성 확인 전/}).waitFor();
+          if (!await page.evaluate(() => window.fixtureSetup.settings.toolWrites===1 &&
+              window.fixtureSetup.settings.registeredTools.podway.locator.path==='/fixture/bin/podway'))
+            throw Error('Registry CAS committed an unexpected registration');
+          await page.evaluate(() => {window.fixtureSetup.settings.toolsFail=true;});
+          await page.getByRole('button',{name:'연결 상태 다시 확인',exact:true}).click();
+          await registry.getByRole('alert').getByText('도구 상태를 불러오지 못했습니다.',{exact:false}).waitFor();
+          await page.getByRole('combobox',{name:'테마',exact:true}).selectOption('dark');
+          await page.getByRole('button',{name:'기본 설정 저장',exact:true}).click();
+          await page.waitForFunction(() => window.fixtureSetup.settings.defaults.theme==='dark');
+          await page.evaluate(() => {window.fixtureSetup.settings.toolsFail=false;});
+          await registry.getByRole('button',{name:'도구 상태 다시 확인',exact:true}).click();
+          await registry.locator('p').filter({hasText:/Podway.*등록됨 · 호환성 확인 전/}).waitFor();
         """)
         cli(directory, "goto", url + "new?configured&profiles=pending")
         cli(directory, "snapshot")
@@ -200,7 +240,7 @@ with tempfile.TemporaryDirectory(prefix="gul-settings-", dir="/tmp") as temporar
           await page.getByRole('button',{name:'세션 시작',exact:true}).click();
           await page.waitForFunction(() => window.fixtureSetup.create===1);
         """)
-        print("PASS Settings: S1, four-tap remote add, retained unknown-key recovery while setup is incomplete, delayed/failed Profile read blocks only new creation until the Unverified label and retry are ready, no duplicate create, completed-edit history, logout failure/retry, conflict preservation/explicit discard and narrow/wide layout")
+        print("PASS Settings: S1, four-tap remote add, retained unknown-key recovery while setup is incomplete, delayed/failed Profile read blocks only new creation until the Unverified label and retry are ready, no duplicate create, completed-edit history, logout failure/retry, conflict preservation/explicit discard narrow/wide layout, offline tool status isolation, tool-list retry and desktop registry CAS")
         print("Evidence class: mounted Mac Chrome typed auth/provider/native-bootstrap/picker fixture; real Go route guards and provisioning are separate. No actual Wails/dialog/provider/device qualification.")
     finally:
         try:

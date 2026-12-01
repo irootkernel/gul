@@ -7,6 +7,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/rootkernel/gul/internal/domain"
 )
 
 func configRoot(t *testing.T) string {
@@ -221,5 +223,69 @@ func TestConfigRejectedPatchAndReturnedSlicesDoNotChangeSavedState(t *testing.T)
 	got, err := Load(root)
 	if err != nil || got.Revision != 1 || got.WorkspaceRoots[0] != root {
 		t.Fatal(got, err)
+	}
+}
+
+func TestToolsPersistInPrivateRevisionedConfig(t *testing.T) {
+	root := configRoot(t)
+	path := filepath.Join(root, "config.json")
+	if err := os.WriteFile(path, []byte(`{"schema":"gul.config/v1","revision":9,"port":17423,"defaults":{"model":"existing"}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	store, err := Open(root, initial())
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy, err := store.Get()
+	if err != nil || len(legacy.Tools) != 0 || legacy.Defaults.Model != "existing" {
+		t.Fatal(legacy, err)
+	}
+	reg := domain.ToolRegistration{
+		ID: domain.ToolGaori, Enabled: true,
+		Locator:      domain.ToolLocator{Kind: domain.LocatorBinary, Path: filepath.Join(root, "gaori")},
+		Pin:          domain.ToolPin{Kind: domain.PinSchemaRange, Min: "1", Max: "3"},
+		WorkspaceIDs: []string{"ws"},
+		CLI:          &domain.ToolCLI{TargetMode: domain.TargetFlag, TargetFlag: "--repo", HandshakeArgv: []string{"version", "--json"}, Environment: map[string]string{"PATH": ""}},
+	}
+	saved, err := store.Update(legacy.Revision, func(rec *Record) error {
+		rec.Tools = map[domain.ToolID]domain.ToolRegistration{reg.ID: reg}
+		return nil
+	})
+	if err != nil || saved.Revision != 10 {
+		t.Fatal(saved, err)
+	}
+	saved.Tools[reg.ID].WorkspaceIDs[0] = "modified"
+	saved.Tools[reg.ID].CLI.HandshakeArgv[0] = "modified"
+	saved.Tools[reg.ID].CLI.Environment["PATH"] = "modified"
+	if reg.WorkspaceIDs[0] != "ws" || reg.CLI.HandshakeArgv[0] != "version" || reg.CLI.Environment["PATH"] != "" {
+		t.Fatal("commit result aliases nested caller fields")
+	}
+	reopened, err := Open(root, Record{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	persisted, err := reopened.Get()
+	if err != nil || persisted.Tools[reg.ID].WorkspaceIDs[0] != "ws" || persisted.Tools[reg.ID].CLI.Environment["PATH"] != "" {
+		t.Fatal(persisted, err)
+	}
+	info, err := os.Stat(path)
+	if err != nil || info.Mode().Perm() != 0600 {
+		t.Fatal(info, err)
+	}
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = reopened.Update(9, func(*Record) error { t.Fatal("stale mutation ran"); return nil })
+	if !errors.Is(err, ErrConflict) {
+		t.Fatal(err)
+	}
+	_, err = reopened.Update(10, func(rec *Record) error { rec.Tools[domain.ToolDolgorae] = reg; return nil })
+	if !errors.Is(err, ErrInvalid) {
+		t.Fatal(err)
+	}
+	after, err := os.ReadFile(path)
+	if err != nil || string(after) != string(before) {
+		t.Fatal("rejected updates changed config", err)
 	}
 }

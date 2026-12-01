@@ -9,13 +9,17 @@ import (
 	"net/http/httputil"
 	"net/netip"
 	"net/url"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 	gulv2 "github.com/rootkernel/gul/api/generated/go/gul/v2"
 	gulv2connect "github.com/rootkernel/gul/api/generated/go/gul/v2/gulv2connect"
+	"github.com/rootkernel/gul/internal/auth"
+	settingsconfig "github.com/rootkernel/gul/internal/config"
 	"github.com/rootkernel/gul/internal/delivery/api"
 )
 
@@ -131,6 +135,9 @@ func TestAuthenticatedRPCThroughAdmittedTailnetOrigin(t *testing.T) {
 		t.Run(port, func(t *testing.T) {
 			c := config(t)
 			c.TailnetHost = "gul.tail123.ts.net:" + port
+			c.SettingsInitial = &settingsconfig.Record{Port: c.Port, TailnetHost: c.TailnetHost}
+			c.DolgoraeExecutable = ""
+			c.DolgoraeSocket = filepath.Join(c.ProviderHome, "run", "dolgorae.sock")
 			snapshot := func(funnel bool) []byte {
 				return []byte(strings.ReplaceAll(strings.ReplaceAll(string(serveSnapshot(c.Port, funnel)), `"443"`, `"`+port+`"`), ".ts.net:443", ".ts.net:"+port))
 			}
@@ -187,11 +194,158 @@ func TestAuthenticatedRPCThroughAdmittedTailnetOrigin(t *testing.T) {
 			if _, err := workspaceClient.List(t.Context(), navigation); err != nil {
 				t.Fatalf("tailnet feature: %v", err)
 			}
+			remoteSettings := gulv2connect.NewSettingsServiceClient(httpClient, origin)
+			localSettings := gulv2connect.NewSettingsServiceClient(httpClient, h.Origin())
+			read := connect.NewRequest(&gulv2.ListToolsRequest{})
+			withSession(read)
+			read.Header().Set("Origin", h.Origin())
+			read.Header().Set(api.DesktopHeader, attachment.DesktopCredential)
+			registry, err := localSettings.ListTools(t.Context(), read)
+			if err != nil {
+				t.Fatal("direct desktop", err)
+			}
+			builtIn := registry.Msg.Tools[0]
+			if !builtIn.BuiltIn || builtIn.Health != "stopped" || builtIn.Registration.Locator.Path != c.DolgoraeSocket {
+				t.Fatal("built-in row did not use Manager state", builtIn)
+			}
+			registration := &gulv2.ToolRegistration{ToolId: "sorage", Enabled: true, Remote: true,
+				Locator: &gulv2.ToolLocator{Kind: "root", Path: c.ProviderHome},
+				Pin:     &gulv2.ToolIdentityPin{Kind: "digest", Value: strings.Repeat("a", 64)}}
+			for _, tc := range []struct {
+				name, origin, forwarded string
+				client                  gulv2connect.SettingsServiceClient
+				want                    connect.Code
+			}{
+				{"remote", origin, "100.64.0.9", remoteSettings, connect.CodePermissionDenied},
+				{"forwarded local", h.Origin(), "100.64.0.9", localSettings, connect.CodePermissionDenied},
+				{"empty proxy marker", h.Origin(), "", localSettings, connect.CodePermissionDenied},
+			} {
+				write := connect.NewRequest(&gulv2.SaveToolRequest{ExpectedRevision: registry.Msg.Revision, Registration: registration})
+				withSession(write)
+				write.Header().Set("Origin", tc.origin)
+				write.Header().Set("X-Forwarded-For", tc.forwarded)
+				write.Header().Set(api.DesktopHeader, attachment.DesktopCredential)
+				if _, err := tc.client.SaveTool(t.Context(), write); connect.CodeOf(err) != tc.want {
+					t.Fatalf("%s desktop registry save: %v", tc.name, err)
+				}
+			}
+			write := connect.NewRequest(&gulv2.SaveToolRequest{ExpectedRevision: registry.Msg.Revision, Registration: registration})
+			withSession(write)
+			write.Header().Set("Origin", h.Origin())
+			write.Header().Set(api.DesktopHeader, attachment.DesktopCredential)
+			if _, err := localSettings.SaveTool(t.Context(), write); err != nil {
+				t.Fatal("direct desktop save", err)
+			}
+			for _, endpoint := range []string{origin, h.Origin()} {
+				native, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, endpoint+"/_gul/native-bootstrap",
+					strings.NewReader(`{"challenge":"`+auth.NewSecret()+`"}`))
+				native.Header.Set(api.DesktopHeader, attachment.DesktopCredential)
+				native.Header.Set(NativeHeader, h.record.Capability)
+				native.Header.Set("X-Forwarded-For", "")
+				resp, err := httpClient.Do(native)
+				if err != nil {
+					t.Fatal(err)
+				}
+				resp.Body.Close()
+				if resp.StatusCode != http.StatusForbidden {
+					t.Fatalf("proxy marker reached native bootstrap on %s: %d", endpoint, resp.StatusCode)
+				}
+			}
 			navigation.Header().Set("Tailscale-Funnel-Request", "?1")
 			if _, err := workspaceClient.List(t.Context(), navigation); connect.CodeOf(err) != connect.CodePermissionDenied {
 				t.Fatalf("Funnel allowed authenticated feature: %v", err)
 			}
 		})
+	}
+}
+
+func TestAdmittedServeProxyCannotUseDesktopAuthority(t *testing.T) {
+	const tailnet = "https://gul.tail123.ts.net"
+	const bootstrap = "/_gul/native-bootstrap"
+	c := config(t)
+	c.TailnetHost = "gul.tail123.ts.net:443"
+	c.ServeInspector = &fixtureServe{status: serveSnapshot(c.Port, false), source: true}
+	c.SettingsInitial = &settingsconfig.Record{Port: c.Port, TailnetHost: c.TailnetHost}
+	c.DolgoraeExecutable = ""
+	c.DolgoraeSocket = filepath.Join(c.ProviderHome, "run", "dolgorae.sock")
+	h := started(t, c)
+	ctx := t.Context()
+
+	grant, err := h.Boundary.Accounts.GrantLocalSetup(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	password := []byte("Serve proxy fixture password")
+	subject, err := h.Boundary.Accounts.FirstRunSetup(ctx, grant, password)
+	clear(password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := h.Boundary.Sessions.Issue(ctx, subject)
+	if err != nil {
+		t.Fatal(err)
+	}
+	attachment, err := Attach(ctx, c.DataDirectory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	backend, err := url.Parse(h.Origin())
+	if err != nil {
+		t.Fatal(err)
+	}
+	direct := client(t, h)
+	proxy := httptest.NewTLSServer(&httputil.ReverseProxy{
+		Transport: direct.Transport,
+		Rewrite: func(r *httputil.ProxyRequest) {
+			r.SetURL(backend)
+			r.Out.Host = r.In.Host
+			r.SetXForwarded()
+		},
+	})
+	defer proxy.Close()
+	proxyClient := proxy.Client()
+	proxyClient.Timeout = direct.Timeout
+	post := func(httpClient *http.Client, target, origin, path, body string) int {
+		t.Helper()
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, target+path, strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Host = strings.TrimPrefix(origin, "https://")
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set(api.DesktopHeader, attachment.DesktopCredential)
+		if path == bootstrap {
+			req.Header.Set(NativeHeader, h.record.Capability)
+		} else {
+			req.Header.Set("Origin", origin)
+			req.Header.Set("Connect-Protocol-Version", "1")
+			req.Header.Set(api.BrowserHeader, "1")
+			req.Header.Set(api.CSRFHeader, session.CSRF)
+			req.AddCookie(&http.Cookie{Name: api.SessionCookie, Value: session.Token})
+		}
+		resp, err := httpClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	if status := post(proxyClient, proxy.URL, tailnet, gulv2connect.SettingsServiceListToolsProcedure, `{}`); status != http.StatusOK {
+		t.Fatalf("verified Serve did not admit a tool list: %d", status)
+	}
+	save := fmt.Sprintf(`{"expectedRevision":"1","registration":{"toolId":"sorage","enabled":true,"locator":{"kind":"root","path":%q},"pin":{"kind":"digest","value":%q}}}`,
+		c.ProviderHome, strings.Repeat("a", 64))
+	for _, origin := range []string{tailnet, h.Origin()} {
+		if status := post(proxyClient, proxy.URL, origin, gulv2connect.SettingsServiceSaveToolProcedure, save); status != http.StatusForbidden {
+			t.Fatalf("SaveTool through Serve at %s: %d", origin, status)
+		}
+		challenge := fmt.Sprintf(`{"challenge":%q}`, auth.NewSecret())
+		if status := post(proxyClient, proxy.URL, origin, bootstrap, challenge); status != http.StatusForbidden {
+			t.Fatalf("native bootstrap through Serve at %s: %d", origin, status)
+		}
+	}
+	if status := post(direct, h.Origin(), h.Origin(), gulv2connect.SettingsServiceSaveToolProcedure, save); status != http.StatusOK {
+		t.Fatalf("direct desktop could not save the same registration: %d", status)
 	}
 }
 
@@ -253,11 +407,74 @@ func TestProxyMarkersOnlyDenyLocalRouting(t *testing.T) {
 	for _, name := range []string{"X-Forwarded-Host", "X-Forwarded-Proto", "X-Forwarded-For", "Forwarded", "Tailscale-Funnel-Request"} {
 		header := make(http.Header)
 		header.Set(name, "")
-		if !proxyMarked(header) {
+		if !api.HasProxyMarkers(header) {
 			t.Fatalf("empty marker %s accepted", name)
 		}
 	}
-	if proxyMarked(http.Header{"Origin": {"https://127.0.0.1:17423"}}) {
+	if api.HasProxyMarkers(http.Header{"Origin": {"https://127.0.0.1:17423"}}) {
 		t.Fatal("ordinary browser mistaken for proxy")
+	}
+}
+
+func TestIngressRequiresExactTailnetEndpointAndFreshProof(t *testing.T) {
+	const local = "https://127.0.0.1:17423"
+	const remote = "https://gul.tail123.ts.net"
+	gate := &remoteGate{lastGood: time.Now()}
+	h := protectIngress(strings.TrimPrefix(local, "https://"), remote, gate, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	for _, tc := range []struct {
+		name, endpoint, origin, proxy, peer string
+		expired                             bool
+		want                                int
+	}{
+		{"direct local", local, local, "", "127.0.0.1:32100", false, http.StatusNoContent},
+		{"non-loopback local", local, local, "", "192.0.2.1:32100", false, http.StatusForbidden},
+		{"verified Serve", remote, remote, "X-Forwarded-For", "127.0.0.1:32100", false, http.StatusNoContent},
+		{"proxy-marked local", local, local, "X-Forwarded-For", "127.0.0.1:32100", false, http.StatusForbidden},
+		{"local origin through Tailnet", remote, local, "X-Forwarded-For", "127.0.0.1:32100", false, http.StatusForbidden},
+		{"Tailnet origin through local", local, remote, "X-Forwarded-For", "127.0.0.1:32100", false, http.StatusForbidden},
+		{"Funnel", remote, remote, "Tailscale-Funnel-Request", "127.0.0.1:32100", false, http.StatusForbidden},
+		{"expired Serve", remote, remote, "X-Forwarded-For", "127.0.0.1:32100", true, http.StatusServiceUnavailable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			gate.lastGood = time.Now()
+			if tc.expired {
+				gate.lastGood = gate.lastGood.Add(-serveProofLifetime)
+			}
+			req := httptest.NewRequest(http.MethodPost, tc.endpoint+gulv2connect.SettingsServiceSaveToolProcedure, nil)
+			req.Header.Set("Origin", tc.origin)
+			req.RemoteAddr = tc.peer
+			if tc.proxy != "" {
+				req.Header.Set(tc.proxy, "")
+			}
+			response := httptest.NewRecorder()
+			h.ServeHTTP(response, req)
+			if response.Code != tc.want {
+				t.Fatalf("%d, want %d", response.Code, tc.want)
+			}
+		})
+	}
+}
+
+func TestNativeBootstrapRejectsProxiedIngressWithValidCredentials(t *testing.T) {
+	const local = "https://127.0.0.1:17423"
+	const remote = "https://gul.tail123.ts.net"
+	const path = "/_gul/native-bootstrap"
+	h := &Host{record: ownerRecord{Origin: local, Capability: auth.NewSecret()}}
+	desktop := auth.NewSecret()
+	router := protectIngress(strings.TrimPrefix(local, "https://"), remote,
+		&remoteGate{lastGood: time.Now()}, http.HandlerFunc(h.nativeHandler))
+	for _, endpoint := range []string{local, remote} {
+		r := httptest.NewRequest(http.MethodPost, endpoint+path, strings.NewReader(`{"challenge":"`+auth.NewSecret()+`"}`))
+		r.RemoteAddr = "127.0.0.1:32100"
+		r.Header.Set(NativeHeader, h.record.Capability)
+		r.Header.Set(api.DesktopHeader, desktop)
+		r.Header.Set("X-Forwarded-For", "")
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, r)
+		if w.Code != http.StatusForbidden {
+			t.Fatalf("proxy bootstrap on %s: %d", endpoint, w.Code)
+		}
 	}
 }

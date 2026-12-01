@@ -1,0 +1,215 @@
+import {create} from "@bufbuild/protobuf";
+import {Code, ConnectError} from "@connectrpc/connect";
+import {useQuery, useQueryClient} from "@tanstack/react-query";
+import {useState, type FormEvent} from "react";
+import {ToolRegistrationSchema, type ToolRegistration, type ToolRow, type WorkspaceDetails} from "../../api/generated/ts/gul/v2/gul_pb";
+import {toolRegistryCopy as copy} from "./i18n/ko";
+import type {ReadClients} from "./read-clients";
+
+export const toolsKey = ["settings-tools"];
+const handshakeDefault = ["version", "--json"];
+const toolNames: Record<string, string> = {
+  dolgorae: "Dolgorae", sorage: "Sorage", haeryong: "Haeryong", haepari: "Haepari",
+  podway: "Podway", gaori: "Gaori", mulgae: "Mulgae", sanho: "Sanho", gaebokchi: "Gaebokchi",
+};
+const binaryTools: Record<string, {pin: string; mode: string; flag?: string}> = {
+  podway: {pin: "digest", mode: "flag", flag: "--worktree"},
+  gaori: {pin: "schema-range", mode: "flag", flag: "--repo"},
+  mulgae: {pin: "schema-range", mode: "flag", flag: "--project-root"},
+  sanho: {pin: "version-range", mode: "cwd"},
+  gaebokchi: {pin: "exact-version", mode: "none"},
+};
+
+export function newToolRegistration(toolId: string): ToolRegistration {
+  const cli = binaryTools[toolId];
+  const kind = cli?.pin ?? (toolId === "haepari" ? "protocol-range" : "digest");
+  const environment = toolId === "sanho" ? {PATH: "", HOME: "", GIT_OPTIONAL_LOCKS: "0"} :
+    toolId === "gaebokchi" ? {HOME: "", PATH: "", TMPDIR: "", HTTP_PROXY: "", HTTPS_PROXY: "", NO_PROXY: "", ALL_PROXY: "", http_proxy: "", https_proxy: "", no_proxy: "", all_proxy: ""} : {};
+  return create(ToolRegistrationSchema, {
+    toolId, enabled: true, locator: {kind: cli ? "binary" : "root"},
+    pin: {kind, min: toolId === "sanho" ? "v0.2.10" : ""},
+    ...(cli ? {cli: {
+      targetMode: cli.mode, targetFlag: cli.flag ?? "",
+      handshakeArgv: toolId === "podway" ? [...handshakeDefault, "--identity"] : [],
+      environment,
+    }} : {}),
+  });
+}
+
+function environmentText(environment: Record<string, string>): string {
+  return Object.entries(environment).map(([key, value]) => value ? key + "=" + value : key).join("\n");
+}
+
+export function parseToolEnvironment(text: string): Record<string, string> | undefined {
+  const entries = new Map<string, string>();
+  for (const line of text.split(/\r?\n/)) {
+    if (line === "") continue;
+    const separator = line.indexOf("=");
+    const name = separator < 0 ? line : line.slice(0, separator);
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) || entries.has(name)) return undefined;
+    entries.set(name, separator < 0 ? "" : line.slice(separator + 1));
+  }
+  return Object.fromEntries(entries);
+}
+
+export function ToolSummary({row}: {row: ToolRow}) {
+  return <p><strong>{toolNames[row.toolId] ?? row.toolId}</strong> · {copy.health[row.health] ?? copy.health.unavailable}{row.builtIn && ` · ${copy.builtIn}`}</p>;
+}
+
+function StoredTool({row, open}: {row: ToolRow; open?: boolean}) {
+  const value = row.registration;
+  if (!value) return null;
+  const pin = value.pin;
+  return <details open={open}>
+    <summary>{copy.latest}</summary>
+    <p>{copy.enabled} {value.enabled ? "켜짐" : "꺼짐"} · {copy.remote} {value.remote ? "켜짐" : "꺼짐"}</p>
+    <p style={{overflowWrap: "anywhere"}}>{value.locator?.path}{value.locator?.profile && ` · ${value.locator.profile}`}</p>
+    <p>{copy.scope} · {value.workspaceIds.join(", ") || copy.global}</p>
+    {pin && <p style={{overflowWrap: "anywhere"}}>{row.builtIn ? copy.consumerPin : copy.pins[pin.kind]} · {pin.value || `[${pin.min}, ${pin.max || "∞"})`}</p>}
+    {pin?.installationId && <p>{copy.installation} · {pin.installationId}</p>}
+    {row.apiVersion && <p>API · {row.apiVersion}</p>}
+    {value.cli && <p style={{whiteSpace: "pre-wrap", overflowWrap: "anywhere"}}>
+      {copy.target} · {value.cli.targetMode} {value.cli.targetFlag}{"\n"}
+      {copy.handshake} · {(value.cli.handshakeArgv.length ? value.cli.handshakeArgv : handshakeDefault).join(" ")}{"\n"}
+      {copy.environment}{"\n"}{environmentText(value.cli.environment)}{"\n"}
+      {value.cli.deadlineMillis > 0 && `${copy.deadline} · ${value.cli.deadlineMillis}`}
+    </p>}
+  </details>;
+}
+
+function ToolEditor({row, revision, workspaces, disabled, refresh, save, close}: {
+  row: ToolRow; revision: bigint; workspaces: WorkspaceDetails[]; disabled: boolean;
+  refresh: () => Promise<bigint | undefined>;
+  save: (revision: bigint, registration: ToolRegistration) => Promise<void>; close: () => void;
+}) {
+  const [draft, setDraft] = useState(() => row.registration ?? newToolRegistration(row.toolId));
+  const [base, setBase] = useState(revision);
+  const [argv, setArgv] = useState(() => draft.cli?.handshakeArgv.join("\n") ?? "");
+  const [environment, setEnvironment] = useState(() => environmentText(draft.cli?.environment ?? {}));
+  const [busy, setBusy] = useState(false);
+  const [conflict, setConflict] = useState(false);
+  const [error, setError] = useState("");
+  const locator = draft.locator!;
+  const pin = draft.pin!;
+  const cli = draft.cli;
+  const range = pin.kind.endsWith("-range");
+  const global = draft.toolId === "haepari" || draft.toolId === "gaebokchi";
+  const lock = disabled || busy;
+  const attached = new Map(workspaces.map(w => [w.workspaceId, w.displayName || w.workspaceId]));
+  for (const id of draft.workspaceIds) {
+    if (!attached.has(id)) attached.set(id, id);
+  }
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (lock || conflict) return;
+    const declaredEnvironment = parseToolEnvironment(environment);
+    if (cli && !declaredEnvironment) {
+      setError(copy.saveFailed);
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      await save(base, {...draft, cli: cli && {...cli, environment: declaredEnvironment!, handshakeArgv: argv === "" ? [] : argv.split("\n")}});
+    } catch (error) {
+      if (ConnectError.from(error).code === Code.Aborted) {
+        setConflict(true);
+        setError(copy.conflict);
+      } else {
+        setError(copy.saveFailed);
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function reviewLatest() {
+    setBusy(true);
+    try {
+      const latest = await refresh();
+      if (latest !== undefined) {
+        setBase(latest);
+        setConflict(false);
+        setError("");
+      } else {
+        setError(copy.loadFailed);
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+  const patch = (update: Partial<ToolRegistration>) => setDraft(current => ({...current, ...update}));
+  return <form className="read-form-card" onSubmit={submit}>
+    {error && <p role="alert">{error}</p>}
+    {conflict && <button type="button" disabled={lock} onClick={() => void reviewLatest()}>{copy.reviewLatest}</button>}
+    <fieldset disabled={lock} style={{minInlineSize: 0}}>
+      <legend>{toolNames[draft.toolId]} {copy.edit}</legend>
+      <label><input type="checkbox" checked={draft.enabled} onChange={e => patch({enabled: e.target.checked})} /> {copy.enabled}</label>
+      <label><input type="checkbox" checked={draft.remote} onChange={e => patch({remote: e.target.checked})} /> {copy.remote}</label>
+      <label className="read-field">{copy.path}<input required value={locator.path} onChange={e => patch({locator: {...locator, path: e.target.value}})} /></label>
+      {draft.toolId === "haeryong" && <label className="read-field">{copy.profile}<input required value={locator.profile} onChange={e => patch({locator: {...locator, profile: e.target.value}})} /></label>}
+      <p>{copy.pin} · {copy.pins[pin.kind]}</p>
+      {range ? <>
+        <label className="read-field">{copy.min}<input required value={pin.min} readOnly={draft.toolId === "sanho"} onChange={e => patch({pin: {...pin, min: e.target.value}})} /></label>
+        {draft.toolId !== "sanho" && <label className="read-field">{copy.max}<input value={pin.max} onChange={e => patch({pin: {...pin, max: e.target.value}})} /></label>}
+      </> : <label className="read-field">{copy.identity}<input required value={pin.value} onChange={e => patch({pin: {...pin, value: e.target.value}})} /></label>}
+      {draft.toolId === "haepari" && <label className="read-field">{copy.installation}<input required value={pin.installationId} onChange={e => patch({pin: {...pin, installationId: e.target.value}})} /></label>}
+      {global ? <p>{copy.scope} · {copy.global}</p> : <fieldset style={{minInlineSize: 0}}><legend>{copy.scope}</legend>
+        <p>{copy.globalHint}</p>
+        {[...attached].map(([id, name]) => <label key={id}><input type="checkbox" checked={draft.workspaceIds.includes(id)}
+          onChange={e => patch({workspaceIds: e.target.checked ? [...draft.workspaceIds, id] : draft.workspaceIds.filter(value => value !== id)})} /> {name}</label>)}
+      </fieldset>}
+      {cli && <>
+        <p>{copy.target} · {cli.targetMode} {cli.targetFlag}</p>
+        <label className="read-field">{copy.handshake}<textarea rows={3} placeholder={handshakeDefault.join("\n")} readOnly={draft.toolId === "podway"} value={argv} onChange={e => setArgv(e.target.value)} /></label>
+        <label className="read-field">{copy.environment}<textarea rows={3} value={environment} onChange={e => setEnvironment(e.target.value)} /></label>
+        <label className="read-field">{copy.deadline}<input type="number" required={draft.toolId === "gaebokchi"} min="1" max="4294967295" value={cli.deadlineMillis || ""} onChange={e => patch({cli: {...cli, deadlineMillis: Number(e.target.value)}})} /></label>
+      </>}
+    </fieldset>
+    <button type="submit" disabled={lock || conflict}>{copy.save}</button>
+    <button type="button" disabled={busy} onClick={close}>{copy.close}</button>
+  </form>;
+}
+
+export function ToolRegistry({clients, workspaces, disabled, settingsKey}: {
+  clients: ReadClients; workspaces: WorkspaceDetails[]; disabled: boolean; settingsKey: string[];
+}) {
+  const query = useQueryClient();
+  const tools = useQuery({queryKey: toolsKey, queryFn: ({signal}) => clients.settings.listTools({}, {signal}), retry: 0});
+  const [editing, setEditing] = useState("");
+  const [saved, setSaved] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
+  async function save(revision: bigint, registration: ToolRegistration) {
+    const result = await clients.settings.saveTool({expectedRevision: revision, registration});
+    query.setQueryData(toolsKey, result);
+    void query.invalidateQueries({queryKey: settingsKey});
+    setEditing("");
+    setReviewing(false);
+    setSaved(true);
+  }
+
+  return <section id="settings-tools" className="read-form-card">
+    <h2>{copy.heading}</h2>
+    {tools.isPending && <p role="status">{copy.loading}</p>}
+    {tools.isError && <p role="alert">{copy.loadFailed} <button type="button" onClick={() => void tools.refetch()}>{copy.retry}</button></p>}
+    {saved && <p role="status">{copy.saved}</p>}
+    {tools.data && <>
+      {!tools.data.desktop && <p>{copy.desktopGuide}</p>}
+      {tools.data.tools.map(row => <section key={row.toolId}>
+        <ToolSummary row={row} />
+        {tools.data.desktop && <StoredTool row={row} {...(reviewing && editing === row.toolId ? {open: true} : {})} />}
+        {tools.data.desktop && !row.builtIn && (editing === row.toolId
+          ? <ToolEditor row={row} revision={tools.data.revision} workspaces={workspaces} disabled={disabled}
+              save={save} close={() => {setEditing("");setReviewing(false);}} refresh={async () => {
+                const latest = await tools.refetch();
+                if (!latest.isSuccess) return undefined;
+                setReviewing(true);
+                return latest.data.revision;
+              }} />
+          : <button type="button" disabled={disabled || Boolean(editing)} onClick={() => {
+              setSaved(false);setEditing(row.toolId);
+            }}>{toolNames[row.toolId]} {copy.edit}</button>)}
+      </section>)}
+    </>}
+  </section>;
+}

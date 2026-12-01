@@ -3,6 +3,7 @@ package dolgoraev2
 import (
 	"context"
 	"errors"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/rootkernel/gul/internal/app"
+	"github.com/rootkernel/gul/internal/domain"
 )
 
 // ManagerConfig configures Gul's connection to an independent Dolgorae v2 daemon.
@@ -22,7 +24,7 @@ type ManagerConfig struct {
 	HomeDir string
 	// Executable is the optional `dolgorae` binary path used only when AutoStart is true.
 	Executable string
-	// AutoStart spawns a detached `dolgorae serve` (Setsid=true) if the socket is unreachable.
+	// AutoStart spawns a detached `dolgorae serve` (Setsid=true) if the socket is absent or refuses connections.
 	// Manager.Stop never kills `dolgorae serve`, preserving active turns across Gul restarts.
 	AutoStart bool
 	// PollInterval controls background readiness probes (default 3s).
@@ -106,20 +108,44 @@ func (m *Manager) Start(ctx context.Context) error {
 	probeCtx, probeCancel := context.WithTimeout(ctx, 500*time.Millisecond)
 	err := m.Probe(probeCtx)
 	probeCancel()
-	if err != nil && m.cfg.AutoStart && m.cfg.Executable != "" {
+	if socketAbsent(err) && ctx.Err() == nil && m.cfg.AutoStart && m.cfg.Executable != "" {
 		m.mu.Lock()
 		if m.cancel != nil {
 			m.wg.Add(1)
-			go m.autoStartOnce(life)
+			go m.autoStartOnce(life, ctx)
 		}
 		m.mu.Unlock()
 	}
 	return nil
 }
 
-func (m *Manager) autoStartOnce(ctx context.Context) {
+func socketAbsent(err error) bool {
+	var dial *net.OpError
+	return errors.Is(err, os.ErrNotExist) ||
+		errors.As(err, &dial) && dial.Op == "dial" && dial.Net == "unix" && errors.Is(dial, syscall.ECONNREFUSED)
+}
+
+func (m *Manager) startIfAbsent(ctx, startup context.Context, spawn func() error) bool {
+	if ctx.Err() != nil || startup.Err() != nil {
+		return false
+	}
+	probe, cancel := context.WithTimeout(ctx, 250*time.Millisecond)
+	defer cancel()
+	stop := context.AfterFunc(startup, cancel)
+	defer stop()
+	conn, err := dialVerifiedUnix(probe, &net.Dialer{}, m.SocketPath())
+	if conn != nil {
+		conn.Close()
+	}
+	if !socketAbsent(err) || probe.Err() != nil || ctx.Err() != nil || startup.Err() != nil {
+		return false
+	}
+	return spawn() == nil
+}
+
+func (m *Manager) autoStartOnce(ctx, startup context.Context) {
 	defer m.wg.Done()
-	if err := m.spawnDetached(); err != nil {
+	if !m.startIfAbsent(ctx, startup, m.spawnDetached) {
 		return
 	}
 	deadline := time.Now().Add(8 * time.Second)
@@ -210,7 +236,7 @@ func (m *Manager) Probe(ctx context.Context) error {
 		m.setUnavailable(err)
 		return err
 	}
-	if h.Status != "ok" || h.APIVersion != "v2" {
+	if h.Status != "ok" || h.APIVersion != APIVersion {
 		incompat := errors.New("dolgorae daemon is not v2 compatible")
 		m.setIncompatible(h.Version, incompat)
 		return incompat
@@ -296,6 +322,22 @@ func (m *Manager) Status() app.ProviderStatus {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	return m.status
+}
+
+// RegistryHealth reflects the last v2 probe without contacting the daemon.
+func (m *Manager) RegistryHealth() domain.ToolHealth {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	switch {
+	case m.status.ChannelReady:
+		return domain.ToolCompatible
+	case m.status.Health == "incompatible":
+		return domain.ToolIncompatible
+	case socketAbsent(m.readyErr):
+		return domain.ToolStopped
+	default:
+		return domain.ToolUnavailable
+	}
 }
 
 func (m *Manager) Capabilities() *Capabilities {

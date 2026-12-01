@@ -19,6 +19,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/rootkernel/gul/internal/deployment"
+	"github.com/rootkernel/gul/internal/domain"
 	"golang.org/x/sys/unix"
 )
 
@@ -43,17 +44,18 @@ func ValidTheme(s string) bool {
 }
 
 type Record struct {
-	Schema             string   `json:"schema"`
-	Revision           uint64   `json:"revision"`
-	Port               int      `json:"port"`
-	TailnetHost        string   `json:"tailnet_host"`
-	DolgoraeExecutable string   `json:"dolgorae_executable"`
-	DolgoraeSocket     string   `json:"dolgorae_socket,omitempty"`
-	WorkspaceRoots     []string `json:"workspace_roots"`
-	Policies           []string `json:"policies"`
-	Defaults           Defaults `json:"defaults"`
-	ProvisioningFile   string   `json:"provisioning_file,omitempty"`
-	SetupComplete      bool     `json:"setup_complete"`
+	Schema             string                                    `json:"schema"`
+	Revision           uint64                                    `json:"revision"`
+	Port               int                                       `json:"port"`
+	TailnetHost        string                                    `json:"tailnet_host"`
+	DolgoraeExecutable string                                    `json:"dolgorae_executable"`
+	DolgoraeSocket     string                                    `json:"dolgorae_socket,omitempty"`
+	WorkspaceRoots     []string                                  `json:"workspace_roots"`
+	Policies           []string                                  `json:"policies"`
+	Defaults           Defaults                                  `json:"defaults"`
+	ProvisioningFile   string                                    `json:"provisioning_file,omitempty"`
+	SetupComplete      bool                                      `json:"setup_complete"`
+	Tools              map[domain.ToolID]domain.ToolRegistration `json:"tools,omitempty"`
 	// Zero preserves the default for existing host-local settings files.
 	ConversationRetentionDays uint32 `json:"conversation_retention_days,omitempty"`
 }
@@ -65,6 +67,13 @@ type Store struct {
 func clone(r Record) Record {
 	r.WorkspaceRoots = slices.Clone(r.WorkspaceRoots)
 	r.Policies = slices.Clone(r.Policies)
+	if r.Tools != nil {
+		tools := make(map[domain.ToolID]domain.ToolRegistration, len(r.Tools))
+		for id, tool := range r.Tools {
+			tools[id] = tool.Clone()
+		}
+		r.Tools = tools
+	}
 	return r
 }
 func ValidName(s string) bool {
@@ -145,6 +154,11 @@ func Valid(r Record) bool {
 	}
 	for _, s := range append(slices.Clone(r.Policies), r.Defaults.Profile, r.Defaults.Model, r.Defaults.Effort, r.Defaults.Role, r.Defaults.Policy) {
 		if !ValidName(s) {
+			return false
+		}
+	}
+	for id, tool := range r.Tools {
+		if id != tool.ID || tool.Validate() != nil {
 			return false
 		}
 	}

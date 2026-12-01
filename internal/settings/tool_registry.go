@@ -1,0 +1,124 @@
+package settings
+
+import (
+	"context"
+	"errors"
+	"io/fs"
+	"os"
+
+	"github.com/rootkernel/gul/internal/config"
+	"github.com/rootkernel/gul/internal/domain"
+	"github.com/rootkernel/gul/internal/workspace"
+)
+
+type ToolRow struct {
+	ID           domain.ToolID
+	Health       domain.ToolHealth
+	Registration *domain.ToolRegistration
+	BuiltIn      bool
+	APIVersion   string
+}
+
+func (s *Service) ListTools(dolgorae ToolRow, remote bool) (uint64, []ToolRow, error) {
+	rec, err := s.Store.Get()
+	if err != nil {
+		return 0, nil, err
+	}
+	rows := []ToolRow{dolgorae}
+	for _, id := range domain.ToolIDs() {
+		if id == domain.ToolDolgorae {
+			continue
+		}
+		reg, ok := rec.Tools[id]
+		if remote && (!ok || !reg.Remote) {
+			continue
+		}
+		row := ToolRow{ID: id, Health: domain.ToolUnregistered}
+		if ok {
+			row.Registration = &reg
+			row.Health = toolHealth(reg, os.Stat, nil)
+		}
+		rows = append(rows, row)
+	}
+	return rec.Revision, rows, nil
+}
+
+func (s *Service) SaveTool(ctx context.Context, expected uint64, registration domain.ToolRegistration, subject string, workspaces *workspace.Service) error {
+	if expected == 0 || registration.Validate() != nil {
+		return config.ErrInvalid
+	}
+	if len(registration.WorkspaceIDs) != 0 {
+		if workspaces == nil {
+			return workspace.ErrSelectionUnavailable
+		}
+		entries, err := workspaces.List(ctx, subject)
+		if err != nil {
+			return err
+		}
+		attached := make(map[string]bool, len(entries))
+		for _, entry := range entries {
+			attached[entry.ID] = true
+		}
+		for _, id := range registration.WorkspaceIDs {
+			if !attached[id] {
+				return config.ErrInvalid
+			}
+		}
+	}
+	_, err := s.Store.Update(expected, func(rec *config.Record) error {
+		if rec.Tools == nil {
+			rec.Tools = make(map[domain.ToolID]domain.ToolRegistration)
+		}
+		rec.Tools[registration.ID] = registration.Clone()
+		return nil
+	})
+	return err
+}
+
+// Health uses only file metadata. Observation is optional until readers are available.
+func toolHealth(reg domain.ToolRegistration, stat func(string) (fs.FileInfo, error), observation *domain.ToolObservation) domain.ToolHealth {
+	if !reg.Enabled {
+		return domain.ToolUnavailable
+	}
+	info, err := stat(reg.Locator.Path)
+	if errors.Is(err, fs.ErrNotExist) {
+		if reg.Locator.Kind == domain.LocatorSocket {
+			return domain.ToolStopped
+		}
+		return domain.ToolAbsent
+	}
+	if err != nil {
+		return domain.ToolUnavailable
+	}
+	mode := info.Mode()
+	switch reg.Locator.Kind {
+	case domain.LocatorBinary:
+		if !mode.IsRegular() || mode.Perm()&0111 == 0 {
+			return domain.ToolUnavailable
+		}
+	case domain.LocatorRoot:
+		if !info.IsDir() || mode.Perm()&0111 == 0 {
+			return domain.ToolUnavailable
+		}
+	case domain.LocatorSocket:
+		if mode&os.ModeSocket == 0 {
+			return domain.ToolUnavailable
+		}
+	}
+	if observation != nil {
+		return reg.ObservedHealth(*observation)
+	}
+	return domain.ToolRegistered
+}
+
+// BuiltInDolgoraeRow projects the existing default instance without registering it.
+func BuiltInDolgoraeRow(socket, apiVersion, digest string, health domain.ToolHealth) ToolRow {
+	return ToolRow{
+		ID: domain.ToolDolgorae, Health: health, BuiltIn: true, APIVersion: apiVersion,
+		Registration: &domain.ToolRegistration{
+			ID: domain.ToolDolgorae, Enabled: true, Remote: true,
+			Locator: domain.ToolLocator{Kind: domain.LocatorSocket, Path: socket},
+			Pin:     domain.ToolPin{Kind: domain.PinDigest, Value: digest},
+		},
+	}
+}

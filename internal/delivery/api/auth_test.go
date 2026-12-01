@@ -253,6 +253,7 @@ func TestFeatureRequestBodyBoundBeforeDecode(t *testing.T) {
 	for _, size := range []int{32, 256*1024 + 1} {
 		body := `{"unknown":"` + strings.Repeat("a", size) + `"}`
 		r := httptest.NewRequest(http.MethodPost, f.server.URL+gulv2connect.WorkspaceServiceListProcedure, strings.NewReader(body))
+		r.RemoteAddr = "127.0.0.1:32100"
 		r.Header.Set("Origin", f.server.URL)
 		r.Header.Set(BrowserHeader, "1")
 		r.Header.Set(CSRFHeader, csrf)
@@ -291,6 +292,7 @@ func TestContainedFileReadRequestsKeepSmallBodyBudget(t *testing.T) {
 				contentType = "application/connect+json"
 			}
 			r := httptest.NewRequest(http.MethodPost, f.server.URL+procedure, strings.NewReader(body))
+			r.RemoteAddr = "127.0.0.1:32100"
 			r.Header.Set("Origin", f.server.URL)
 			r.Header.Set(BrowserHeader, "1")
 			r.Header.Set(CSRFHeader, csrf)
@@ -334,6 +336,7 @@ func TestAllDeclaredFeatureRoutesUseTheSameProtection(t *testing.T) {
 			path := "/" + string(service.FullName()) + "/" + string(service.Methods().Get(j).Name())
 			for _, kind := range []string{"anonymous", "csrf", "missing-csrf", "duplicate-csrf", "origin", "duplicate-cookie", "malformed-cookie", "valid"} {
 				r := httptest.NewRequest(http.MethodPost, f.server.URL+path, strings.NewReader("{}"))
+				r.RemoteAddr = "127.0.0.1:32100"
 				r.Header.Set("Content-Type", "application/json")
 				r.Header.Set("Connect-Protocol-Version", "1")
 				r.Header.Set("Origin", f.server.URL)
@@ -458,6 +461,7 @@ func TestAuthPasswordBuffersAndTransportBounds(t *testing.T) {
 		}
 	}
 	r := httptest.NewRequest(http.MethodPost, f.server.URL+gulv2connect.AuthServiceLoginProcedure, strings.NewReader(`{"password":"`+strings.Repeat("a", 6000)+`"}`))
+	r.RemoteAddr = "127.0.0.1:32100"
 	r.Header.Set("Origin", f.server.URL)
 	r.Header.Set(BrowserHeader, "1")
 	r.Header.Set("Content-Type", "application/json")
@@ -609,6 +613,7 @@ func TestSetupCredentialIsLocalBoundAndSupersedesPriorSecret(t *testing.T) {
 	}
 	for _, kind := range []string{"superseded", "foreign", "remote", "http"} {
 		r := httptest.NewRequest(http.MethodPost, f.server.URL+gulv2connect.AuthServiceFirstRunSetupProcedure, strings.NewReader("{}"))
+		r.RemoteAddr = "127.0.0.1:32100"
 		r.Header.Set("Origin", f.server.URL)
 		r.Header.Set(BrowserHeader, "1")
 		r.Header.Set(SetupHeader, second)
@@ -642,6 +647,7 @@ func TestAnonymousStateRateLimitIsBounded(t *testing.T) {
 	for _, path := range []string{gulv2connect.AuthServiceGetSessionProcedure} {
 		for i := 0; i < 121; i++ {
 			r := httptest.NewRequest(http.MethodPost, f.server.URL+path, nil)
+			r.RemoteAddr = "127.0.0.1:32100"
 			r.Header.Set("Origin", f.server.URL)
 			r.Header.Set(BrowserHeader, "1")
 			r.Header.Set("Content-Type", "application/json")
@@ -657,5 +663,51 @@ func TestAnonymousStateRateLimitIsBounded(t *testing.T) {
 				t.Fatal("rate limit boundary", path, i, w.Code, want)
 			}
 		}
+	}
+}
+
+func TestProtectRecordsOnlyVerifiedRequestIngress(t *testing.T) {
+	const local = "https://127.0.0.1:17423"
+	const remote = "https://gul.example.ts.net"
+	b := &BrowserBoundary{localOrigin: local, origins: map[string]bool{local: true, remote: true}, desktopSecret: auth.NewSecret(), now: time.Now}
+	for _, tc := range []struct {
+		name, origin, proxy string
+		desktop, verified   bool
+		want                ingress
+	}{
+		{"local browser", local, "", false, false, localIngress},
+		{"local desktop", local, "", true, false, desktopIngress},
+		{"local with empty forwarding header", local, "X-Forwarded-Host", true, false, ""},
+		{"remote verified with desktop credential", remote, "X-Forwarded-For", true, true, remoteIngress},
+		{"remote without Serve proof", remote, "X-Forwarded-For", true, false, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var got ingress
+			protected := b.Protect(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				got = b.requestIngress(r.Context())
+				if len(r.Header.Values(DesktopHeader)) != 0 {
+					t.Error("desktop credential reached handler")
+				}
+				w.WriteHeader(http.StatusNoContent)
+			}))
+			r := httptest.NewRequest(http.MethodPost, tc.origin+gulv2connect.AuthServiceGetSessionProcedure, nil)
+			r.RemoteAddr = "127.0.0.1:32100"
+			r.Header.Set("Origin", tc.origin)
+			r.Header.Set(BrowserHeader, "1")
+			if tc.desktop {
+				r.Header.Set(DesktopHeader, b.GrantNativeDesktop())
+			}
+			if tc.proxy != "" {
+				r.Header.Set(tc.proxy, "")
+			}
+			if tc.verified {
+				r = WithVerifiedServe(r)
+			}
+			w := httptest.NewRecorder()
+			protected.ServeHTTP(w, r)
+			if got != tc.want || tc.want == "" && w.Code != http.StatusForbidden {
+				t.Fatalf("ingress: %q, status %d, want %q", got, w.Code, tc.want)
+			}
+		})
 	}
 }

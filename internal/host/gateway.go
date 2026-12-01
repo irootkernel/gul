@@ -2,7 +2,6 @@ package host
 
 import (
 	"context"
-	"net/http"
 	"path/filepath"
 
 	"github.com/rootkernel/gul/internal/app"
@@ -55,18 +54,7 @@ func (p *productionLifecycle) Features(core *app.Core) api.FeatureHandlers {
 		Diagnostics: p.diagnostics,
 		Push:        p.pushHandler,
 	}
-	if p.config.Settings != nil {
-		f.Settings = &api.SettingsHandler{
-			Core:       core,
-			Service:    p.config.Settings,
-			RetryProbe: p.manager.Probe,
-		}
-	}
 	return f
-}
-
-func (p *productionLifecycle) Routes(boundary *api.BrowserBoundary, core *app.Core) (http.Handler, error) {
-	return api.NewAuthenticatedRoutes(boundary, p.Features(core))
 }
 
 func productionAssembly(ctx context.Context, store *storage.Store, config Config) (Assembly, error) {

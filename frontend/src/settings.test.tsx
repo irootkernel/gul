@@ -1,3 +1,6 @@
+import {create} from "@bufbuild/protobuf";
+import {ToolRowSchema} from "../../api/generated/ts/gul/v2/gul_pb";
+import {newToolRegistration, parseToolEnvironment, ToolSummary} from "./tool-registry";
 import {test, expect} from "bun:test";
 import {renderToStaticMarkup} from "react-dom/server";
 import {Code, ConnectError} from "@connectrpc/connect";
@@ -37,4 +40,29 @@ test("M3 & M8: theme and enterToSend save independently of profile readiness or 
   expect(canSaveDefaultSettings({...emptyInitial, profile: "default", model: "gpt-5", effort: "low"}, emptyInitial, {desktop: false, profilesStale: true})).toBe(false);
   expect(canSaveDefaultSettings({...emptyInitial, profile: "default", model: "gpt-5", effort: "low"}, emptyInitial, {desktop: false, profilesStale: false})).toBe(true);
   expect(canSaveDefaultSettings({...emptyInitial, profile: "agy-acp", model: "default", effort: ""}, emptyInitial, {desktop: false, profilesStale: false, effortRequired: false})).toBe(true);
+});
+
+test("tool registration defaults reflect I4 declarations and preserve environment values", () => {
+  const podway = newToolRegistration("podway");
+  expect(podway.cli?.targetFlag).toBe("--worktree");
+  expect(podway.cli?.handshakeArgv).toEqual(["version", "--json", "--identity"]);
+  expect(podway.pin?.kind).toBe("digest");
+  expect(newToolRegistration("gaori").cli?.targetFlag).toBe("--repo");
+  expect(newToolRegistration("mulgae").cli?.targetFlag).toBe("--project-root");
+  expect(newToolRegistration("sanho").cli?.environment.GIT_OPTIONAL_LOCKS).toBe("0");
+  expect(newToolRegistration("gaebokchi").cli?.targetMode).toBe("none");
+  expect(newToolRegistration("haepari").pin?.kind).toBe("protocol-range");
+  expect(parseToolEnvironment("PATH\nSANHO_HOME=/tmp/sanho=fixture\nGIT_OPTIONAL_LOCKS=0")).toEqual({
+    PATH: "", SANHO_HOME: "/tmp/sanho=fixture", GIT_OPTIONAL_LOCKS: "0",
+  });
+  expect(parseToolEnvironment("PATH\nPATH=/tmp")).toBeUndefined();
+});
+
+test("each tool has independent status and pending observation gets its own label", () => {
+  const dolgorae = create(ToolRowSchema, {toolId: "dolgorae", health: "stopped", builtIn: true});
+  const podway = create(ToolRowSchema, {toolId: "podway", health: "registered", registration: {locator: {path: "/private/fixture/bin"}}});
+  const html = renderToStaticMarkup(<><ToolSummary row={dolgorae} /><ToolSummary row={podway} /></>);
+  expect(html).toContain("Dolgorae</strong> · 중지됨");
+  expect(html).toContain("Podway</strong> · 등록됨 · 호환성 확인 전");
+  expect(html).not.toContain("/private/fixture");
 });

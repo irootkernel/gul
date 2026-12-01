@@ -3,13 +3,13 @@ package host
 import (
 	"context"
 	"errors"
-	"net"
 	"net/http"
 	"net/netip"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/rootkernel/gul/internal/delivery/api"
 	"github.com/rootkernel/gul/internal/deployment"
 )
 
@@ -42,18 +42,6 @@ type remoteGate struct {
 	lastGood  time.Time
 	version   string
 	err       error
-}
-
-// Qualified Tailscale Serve preserves the incoming Host, but overwrites these
-// proxy headers. Their presence denies local-only routing; it grants no identity
-// or authorization. A caller cannot remove the proxy's generated headers.
-func proxyMarked(headers http.Header) bool {
-	for _, name := range []string{"X-Forwarded-Host", "X-Forwarded-Proto", "X-Forwarded-For", "Forwarded", "Tailscale-Funnel-Request"} {
-		if headerPresent(headers, name) {
-			return true
-		}
-	}
-	return false
 }
 
 func headerPresent(headers http.Header, name string) bool {
@@ -135,23 +123,34 @@ func (g *remoteGate) start(ctx context.Context) <-chan struct{} {
 	return done
 }
 
-func (g *remoteGate) protect(next http.Handler) http.Handler {
+// protectIngress admits direct loopback requests and verified Tailnet requests.
+func protectIngress(localHost, remoteOrigin string, remote *remoteGate, next http.Handler) http.Handler {
+	remoteHost := strings.TrimPrefix(remoteOrigin, "https://")
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if headerPresent(r.Header, "Tailscale-Funnel-Request") {
+		deny := func(status int, message string) {
 			w.Header().Set("Cache-Control", "no-store")
-			http.Error(w, "Funnel access is forbidden", http.StatusForbidden)
+			http.Error(w, message, status)
+		}
+		if headerPresent(r.Header, "Tailscale-Funnel-Request") {
+			deny(http.StatusForbidden, "Funnel access is forbidden")
 			return
 		}
-		host, _, _ := net.SplitHostPort(g.hostPort)
-		origin, _ := remoteOrigin(g.hostPort)
-		if r.Host == g.hostPort || r.Host == host || r.Header.Get("Origin") == origin {
-			if g.admission() != nil {
-				w.Header().Set("Cache-Control", "no-store")
-				http.Error(w, "tailnet access unavailable; verify Serve and disable Funnel for Gul", http.StatusServiceUnavailable)
+		origins := r.Header.Values("Origin")
+		sameOrigin := func(origin string) bool {
+			return len(origins) == 0 || len(origins) == 1 && origins[0] == origin
+		}
+		switch {
+		case r.Host == localHost && api.DirectLoopbackTLS(r) && sameOrigin("https://"+localHost):
+			next.ServeHTTP(w, r)
+		case remote != nil && r.TLS != nil && r.Host == remoteHost && sameOrigin(remoteOrigin):
+			if remote.admission() != nil {
+				deny(http.StatusServiceUnavailable, "tailnet access unavailable; verify Serve and disable Funnel for Gul")
 				return
 			}
+			next.ServeHTTP(w, api.WithVerifiedServe(r))
+		default:
+			deny(http.StatusForbidden, "Gul host unavailable")
 		}
-		next.ServeHTTP(w, r)
 	})
 }
 

@@ -1,21 +1,45 @@
 import {create} from "@bufbuild/protobuf";
 import {Code, ConnectError} from "@connectrpc/connect";
-import {SettingsSnapshotSchema, SettingsHealthSchema, SettingsHealthCode, ListProfilesResponseSchema, ListWorkspacesResponseSchema, ListWorkspaceRootsResponseSchema, BrowseWorkspaceResponseSchema, WorkspaceResponseSchema, RemoveWorkspaceResponseSchema, HostFileKind, AdoptControllerResponseSchema, type WorkspaceDetails} from "../../api/generated/ts/gul/v2/gul_pb";
+import {SettingsSnapshotSchema, SettingsHealthSchema, SettingsHealthCode, ListProfilesResponseSchema, ListWorkspacesResponseSchema, ListWorkspaceRootsResponseSchema, BrowseWorkspaceResponseSchema, WorkspaceResponseSchema, RemoveWorkspaceResponseSchema, HostFileKind, AdoptControllerResponseSchema, ListToolsResponseSchema, type ToolRegistration, type WorkspaceDetails} from "../../api/generated/ts/gul/v2/gul_pb";
 import type {ReadClients} from "../src/read-clients";
 
 // Constructed browser evidence only. Server-side credential/CAS/private-file
 // authorization is verified separately through the real authenticated Go routes.
 export function createSettingsFixture({desktop = false, firstRun = false}: {desktop?: boolean; firstRun?: boolean} = {}) {
-  const state = {revision: 1n, desktop, nativeFilePicker: desktop, setupComplete: !firstRun, provisioning: true, tailnetSaved: firstRun ? "" : "gul-mac.example.ts.net:443", tailnetEffective: firstRun ? "" : "gul-mac.example.ts.net:443", captureMatches: true, conflictNext: false, stale: false, busyWorkspace: false, adoption: "success", calls: {save: 0, native: 0, import: 0, complete: 0, register: 0, remove: 0, adopt: 0}, defaults: {profile: "codex-app", model: "gpt-5", effort: "medium", role: firstRun ? "" : "general", policy: firstRun ? "" : "interactive", enterToSend: true, theme: "system"}, workspaces: firstRun ? [] as WorkspaceDetails[] : [createWorkspace("workspace", "검증 작업 폴더")]};
+  const state = {toolsOffline: false, toolsFail: false, toolWrites: 0, registeredTools: {} as Record<string, ToolRegistration>, revision: 1n, desktop, nativeFilePicker: desktop, setupComplete: !firstRun, provisioning: true, tailnetSaved: firstRun ? "" : "gul-mac.example.ts.net:443", tailnetEffective: firstRun ? "" : "gul-mac.example.ts.net:443", captureMatches: true, conflictNext: false, stale: false, busyWorkspace: false, adoption: "success", calls: {save: 0, native: 0, import: 0, complete: 0, register: 0, remove: 0, adopt: 0}, defaults: {profile: "codex-app", model: "gpt-5", effort: "medium", role: firstRun ? "" : "general", policy: firstRun ? "" : "interactive", enterToSend: true, theme: "system"}, workspaces: firstRun ? [] as WorkspaceDetails[] : [createWorkspace("workspace", "검증 작업 폴더")]};
   function createWorkspace(id: string, name: string) {return create(WorkspaceResponseSchema, {workspace: {workspaceId: id, displayName: name}}).workspace!;}
-  const health = () => create(SettingsHealthSchema, {code: state.tailnetSaved !== state.tailnetEffective ? SettingsHealthCode.RESTART_REQUIRED : state.workspaces.length ? SettingsHealthCode.READY : SettingsHealthCode.SETUP_REQUIRED, providerVersion: "0.2.0", profilesStale: state.stale, connectionConfigured: Boolean(state.tailnetEffective)});
+  const health = () => create(SettingsHealthSchema, {code: state.toolsOffline ? SettingsHealthCode.OFFLINE : state.tailnetSaved !== state.tailnetEffective ? SettingsHealthCode.RESTART_REQUIRED : state.workspaces.length ? SettingsHealthCode.READY : SettingsHealthCode.SETUP_REQUIRED, providerVersion: "0.2.0", profilesStale: state.stale, connectionConfigured: Boolean(state.tailnetEffective)});
   const snapshot = () => create(SettingsSnapshotSchema, {revision: state.revision, defaults: state.defaults, resolvedDefaults: state.defaults, desktop: state.desktop, nativeFilePickerAvailable: state.nativeFilePicker, controllerAdoptionAvailable: state.desktop && state.nativeFilePicker, setupComplete: state.setupComplete, provisioningAvailable: state.provisioning, connectionUrl: state.tailnetEffective ? new URL("https://" + state.tailnetEffective + "/").href : "", restartRequired: state.tailnetSaved !== state.tailnetEffective, health: health(), ...(state.desktop ? {savedHost: {port: 17424, tailnetHost: state.tailnetSaved, dolgoraeExecutable: "/fixture/bin/dolgorae"}, effectiveHost: {port: 17424, tailnetHost: state.tailnetEffective, dolgoraeExecutable: "/fixture/bin/dolgorae"}} : {})});
   function cas(revision: bigint | undefined) {
     if (state.conflictNext) {state.conflictNext = false;state.revision++;throw new ConnectError("changed", Code.Aborted);}
     if (revision !== state.revision) throw new ConnectError("changed", Code.Aborted);
   }
   function native() {if (!state.desktop) throw new ConnectError("native required", Code.PermissionDenied);}
+  const toolsSnapshot = () => create(ListToolsResponseSchema, {
+    desktop: state.desktop, revision: state.desktop ? state.revision : 0n,
+    tools: [
+      {toolId: "dolgorae", health: state.toolsOffline ? "stopped" : "compatible", builtIn: state.desktop},
+      ...["podway", "haeryong"].filter(id => state.desktop || state.registeredTools[id]?.remote || id === "haeryong").map(toolId => {
+        const registration = state.registeredTools[toolId];
+        return {toolId, health: registration ? "registered" : toolId === "haeryong" ? "absent" : "unregistered",
+          ...(registration && state.desktop ? {registration} : {})};
+      }),
+    ],
+  });
   const settings: ReadClients["settings"] = {
+    async listTools() {
+      if (state.toolsFail) throw new ConnectError("fixture tool list failure", Code.Unavailable);
+      return toolsSnapshot();
+    },
+    async saveTool(req) {
+      native();
+      cas(req.expectedRevision);
+      if (!req.registration?.toolId) throw new ConnectError("invalid tool", Code.InvalidArgument);
+      state.registeredTools[req.registration.toolId] = req.registration as ToolRegistration;
+      state.toolWrites++;
+      state.revision++;
+      return toolsSnapshot();
+    },
     async adoptController(req) {native();if (!req.confirmed || !req.sessionId) throw new ConnectError("invalid", Code.InvalidArgument);state.calls.adopt++;if(state.adoption==="cancel")throw new ConnectError("cancelled",Code.Canceled);if(state.adoption==="failure")throw new ConnectError("fixture verification refused",Code.FailedPrecondition);return create(AdoptControllerResponseSchema);},
     async get() {return snapshot();},
     async getHealth() {return health();},
@@ -23,7 +47,7 @@ export function createSettingsFixture({desktop = false, firstRun = false}: {desk
     async listProfiles() {return create(ListProfilesResponseSchema, {stale: state.stale, profiles: [{name: "codex-app", runtimeVersion: "0.172.0", models: [{modelId: "gpt-5", isDefault: true, efforts: ["low", "medium", "high"]}]}]});},
     async update(req) {
       cas(req.expectedRevision);state.calls.save++;
-      if (!state.desktop && (req.role !== undefined || req.policy !== undefined || req.tailnetHost !== undefined || req.port !== undefined)) throw new ConnectError("native required", Code.PermissionDenied);
+      if (!state.desktop && (req.tailnetHost !== undefined || req.port !== undefined)) throw new ConnectError("native required", Code.PermissionDenied);
       for (const key of ["profile", "model", "effort", "role", "policy", "enterToSend", "theme"] as const) if (req[key] !== undefined) Object.assign(state.defaults, {[key]: req[key]});
       if (req.tailnetHost !== undefined) state.tailnetSaved = req.tailnetHost.includes(":") ? req.tailnetHost : req.tailnetHost + ":443";
       state.revision++;return snapshot();
