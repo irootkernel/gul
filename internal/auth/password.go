@@ -7,13 +7,13 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	gulv2 "github.com/rootkernel/gul/api/generated/go/gul/v2"
 	"golang.org/x/crypto/argon2"
 )
 
 const (
-	MinPasswordCharacters = gulv2.MinimumPasswordCharacters
-	MaxPasswordBytes      = gulv2.MaximumPasswordBytes
+	// The architecture test checks these against the browser contract.
+	MinPasswordCharacters = 15
+	MaxPasswordBytes      = 1024
 	passwordPrefix        = "$argon2id$v=19$m=19456,t=2,p=1$"
 	saltBytes             = 16
 	keyBytes              = 32

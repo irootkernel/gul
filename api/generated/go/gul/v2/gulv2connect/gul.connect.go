@@ -60,6 +60,14 @@ const (
 	AuthServiceLogoutProcedure = "/gul.v2.AuthService/Logout"
 	// AuthServiceGetSessionProcedure is the fully-qualified name of the AuthService's GetSession RPC.
 	AuthServiceGetSessionProcedure = "/gul.v2.AuthService/GetSession"
+	// AuthServiceStepUpProcedure is the fully-qualified name of the AuthService's StepUp RPC.
+	AuthServiceStepUpProcedure = "/gul.v2.AuthService/StepUp"
+	// AuthServiceListDeviceSessionsProcedure is the fully-qualified name of the AuthService's
+	// ListDeviceSessions RPC.
+	AuthServiceListDeviceSessionsProcedure = "/gul.v2.AuthService/ListDeviceSessions"
+	// AuthServiceRevokeDeviceSessionProcedure is the fully-qualified name of the AuthService's
+	// RevokeDeviceSession RPC.
+	AuthServiceRevokeDeviceSessionProcedure = "/gul.v2.AuthService/RevokeDeviceSession"
 	// SessionServiceListSessionsProcedure is the fully-qualified name of the SessionService's
 	// ListSessions RPC.
 	SessionServiceListSessionsProcedure = "/gul.v2.SessionService/ListSessions"
@@ -245,6 +253,9 @@ type AuthServiceClient interface {
 	Login(context.Context, *connect.Request[v2.LoginRequest]) (*connect.Response[v2.LoginResponse], error)
 	Logout(context.Context, *connect.Request[v2.LogoutRequest]) (*connect.Response[v2.LogoutResponse], error)
 	GetSession(context.Context, *connect.Request[v2.AuthServiceGetSessionRequest]) (*connect.Response[v2.AuthServiceGetSessionResponse], error)
+	StepUp(context.Context, *connect.Request[v2.StepUpRequest]) (*connect.Response[v2.StepUpResponse], error)
+	ListDeviceSessions(context.Context, *connect.Request[v2.ListDeviceSessionsRequest]) (*connect.Response[v2.ListDeviceSessionsResponse], error)
+	RevokeDeviceSession(context.Context, *connect.Request[v2.RevokeDeviceSessionRequest]) (*connect.Response[v2.RevokeDeviceSessionResponse], error)
 }
 
 // NewAuthServiceClient constructs a client for the gul.v2.AuthService service. By default, it uses
@@ -282,15 +293,36 @@ func NewAuthServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(authServiceMethods.ByName("GetSession")),
 			connect.WithClientOptions(opts...),
 		),
+		stepUp: connect.NewClient[v2.StepUpRequest, v2.StepUpResponse](
+			httpClient,
+			baseURL+AuthServiceStepUpProcedure,
+			connect.WithSchema(authServiceMethods.ByName("StepUp")),
+			connect.WithClientOptions(opts...),
+		),
+		listDeviceSessions: connect.NewClient[v2.ListDeviceSessionsRequest, v2.ListDeviceSessionsResponse](
+			httpClient,
+			baseURL+AuthServiceListDeviceSessionsProcedure,
+			connect.WithSchema(authServiceMethods.ByName("ListDeviceSessions")),
+			connect.WithClientOptions(opts...),
+		),
+		revokeDeviceSession: connect.NewClient[v2.RevokeDeviceSessionRequest, v2.RevokeDeviceSessionResponse](
+			httpClient,
+			baseURL+AuthServiceRevokeDeviceSessionProcedure,
+			connect.WithSchema(authServiceMethods.ByName("RevokeDeviceSession")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // authServiceClient implements AuthServiceClient.
 type authServiceClient struct {
-	firstRunSetup *connect.Client[v2.FirstRunSetupRequest, v2.FirstRunSetupResponse]
-	login         *connect.Client[v2.LoginRequest, v2.LoginResponse]
-	logout        *connect.Client[v2.LogoutRequest, v2.LogoutResponse]
-	getSession    *connect.Client[v2.AuthServiceGetSessionRequest, v2.AuthServiceGetSessionResponse]
+	firstRunSetup       *connect.Client[v2.FirstRunSetupRequest, v2.FirstRunSetupResponse]
+	login               *connect.Client[v2.LoginRequest, v2.LoginResponse]
+	logout              *connect.Client[v2.LogoutRequest, v2.LogoutResponse]
+	getSession          *connect.Client[v2.AuthServiceGetSessionRequest, v2.AuthServiceGetSessionResponse]
+	stepUp              *connect.Client[v2.StepUpRequest, v2.StepUpResponse]
+	listDeviceSessions  *connect.Client[v2.ListDeviceSessionsRequest, v2.ListDeviceSessionsResponse]
+	revokeDeviceSession *connect.Client[v2.RevokeDeviceSessionRequest, v2.RevokeDeviceSessionResponse]
 }
 
 // FirstRunSetup calls gul.v2.AuthService.FirstRunSetup.
@@ -313,12 +345,30 @@ func (c *authServiceClient) GetSession(ctx context.Context, req *connect.Request
 	return c.getSession.CallUnary(ctx, req)
 }
 
+// StepUp calls gul.v2.AuthService.StepUp.
+func (c *authServiceClient) StepUp(ctx context.Context, req *connect.Request[v2.StepUpRequest]) (*connect.Response[v2.StepUpResponse], error) {
+	return c.stepUp.CallUnary(ctx, req)
+}
+
+// ListDeviceSessions calls gul.v2.AuthService.ListDeviceSessions.
+func (c *authServiceClient) ListDeviceSessions(ctx context.Context, req *connect.Request[v2.ListDeviceSessionsRequest]) (*connect.Response[v2.ListDeviceSessionsResponse], error) {
+	return c.listDeviceSessions.CallUnary(ctx, req)
+}
+
+// RevokeDeviceSession calls gul.v2.AuthService.RevokeDeviceSession.
+func (c *authServiceClient) RevokeDeviceSession(ctx context.Context, req *connect.Request[v2.RevokeDeviceSessionRequest]) (*connect.Response[v2.RevokeDeviceSessionResponse], error) {
+	return c.revokeDeviceSession.CallUnary(ctx, req)
+}
+
 // AuthServiceHandler is an implementation of the gul.v2.AuthService service.
 type AuthServiceHandler interface {
 	FirstRunSetup(context.Context, *connect.Request[v2.FirstRunSetupRequest]) (*connect.Response[v2.FirstRunSetupResponse], error)
 	Login(context.Context, *connect.Request[v2.LoginRequest]) (*connect.Response[v2.LoginResponse], error)
 	Logout(context.Context, *connect.Request[v2.LogoutRequest]) (*connect.Response[v2.LogoutResponse], error)
 	GetSession(context.Context, *connect.Request[v2.AuthServiceGetSessionRequest]) (*connect.Response[v2.AuthServiceGetSessionResponse], error)
+	StepUp(context.Context, *connect.Request[v2.StepUpRequest]) (*connect.Response[v2.StepUpResponse], error)
+	ListDeviceSessions(context.Context, *connect.Request[v2.ListDeviceSessionsRequest]) (*connect.Response[v2.ListDeviceSessionsResponse], error)
+	RevokeDeviceSession(context.Context, *connect.Request[v2.RevokeDeviceSessionRequest]) (*connect.Response[v2.RevokeDeviceSessionResponse], error)
 }
 
 // NewAuthServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -352,6 +402,24 @@ func NewAuthServiceHandler(svc AuthServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(authServiceMethods.ByName("GetSession")),
 		connect.WithHandlerOptions(opts...),
 	)
+	authServiceStepUpHandler := connect.NewUnaryHandler(
+		AuthServiceStepUpProcedure,
+		svc.StepUp,
+		connect.WithSchema(authServiceMethods.ByName("StepUp")),
+		connect.WithHandlerOptions(opts...),
+	)
+	authServiceListDeviceSessionsHandler := connect.NewUnaryHandler(
+		AuthServiceListDeviceSessionsProcedure,
+		svc.ListDeviceSessions,
+		connect.WithSchema(authServiceMethods.ByName("ListDeviceSessions")),
+		connect.WithHandlerOptions(opts...),
+	)
+	authServiceRevokeDeviceSessionHandler := connect.NewUnaryHandler(
+		AuthServiceRevokeDeviceSessionProcedure,
+		svc.RevokeDeviceSession,
+		connect.WithSchema(authServiceMethods.ByName("RevokeDeviceSession")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/gul.v2.AuthService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case AuthServiceFirstRunSetupProcedure:
@@ -362,6 +430,12 @@ func NewAuthServiceHandler(svc AuthServiceHandler, opts ...connect.HandlerOption
 			authServiceLogoutHandler.ServeHTTP(w, r)
 		case AuthServiceGetSessionProcedure:
 			authServiceGetSessionHandler.ServeHTTP(w, r)
+		case AuthServiceStepUpProcedure:
+			authServiceStepUpHandler.ServeHTTP(w, r)
+		case AuthServiceListDeviceSessionsProcedure:
+			authServiceListDeviceSessionsHandler.ServeHTTP(w, r)
+		case AuthServiceRevokeDeviceSessionProcedure:
+			authServiceRevokeDeviceSessionHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -385,6 +459,18 @@ func (UnimplementedAuthServiceHandler) Logout(context.Context, *connect.Request[
 
 func (UnimplementedAuthServiceHandler) GetSession(context.Context, *connect.Request[v2.AuthServiceGetSessionRequest]) (*connect.Response[v2.AuthServiceGetSessionResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.AuthService.GetSession is not implemented"))
+}
+
+func (UnimplementedAuthServiceHandler) StepUp(context.Context, *connect.Request[v2.StepUpRequest]) (*connect.Response[v2.StepUpResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.AuthService.StepUp is not implemented"))
+}
+
+func (UnimplementedAuthServiceHandler) ListDeviceSessions(context.Context, *connect.Request[v2.ListDeviceSessionsRequest]) (*connect.Response[v2.ListDeviceSessionsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.AuthService.ListDeviceSessions is not implemented"))
+}
+
+func (UnimplementedAuthServiceHandler) RevokeDeviceSession(context.Context, *connect.Request[v2.RevokeDeviceSessionRequest]) (*connect.Response[v2.RevokeDeviceSessionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("gul.v2.AuthService.RevokeDeviceSession is not implemented"))
 }
 
 // SessionServiceClient is a client for the gul.v2.SessionService service.

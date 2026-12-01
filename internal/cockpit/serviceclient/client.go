@@ -28,6 +28,8 @@ const (
 var (
 	ErrPayloadTooLarge = errors.New("tool control document or event frame exceeds size bound")
 	ErrOperation       = errors.New("tool operation is outside the verified contract")
+	ErrInstanceChanged = errors.New("tool instance identity changed")
+	ErrPinChanged      = errors.New("tool pin or contract digest changed")
 )
 
 type Registration struct {
@@ -62,13 +64,16 @@ func ManifestContractDigest(sourceDigest string, index contracts.ManifestContrac
 }
 
 type Client struct {
-	http       *http.Client
-	origin     string
-	credential *CredentialBinding
-	required   http.Header
-	operations map[string]contracts.Operation
-	events     []contracts.EventSource
-	wait       map[contracts.EventSource]WaitEncoding
+	http            *http.Client
+	origin          string
+	instanceID      string
+	credential      *CredentialBinding
+	required        http.Header
+	operations      map[string]contracts.Operation
+	errorProfile    contracts.EnvelopeProfile
+	operationErrors []contracts.ErrorEntry
+	events          []contracts.EventSource
+	wait            map[contracts.EventSource]WaitEncoding
 }
 
 // Connect verifies the endpoint and contract before exposing any operation.
@@ -166,8 +171,11 @@ func (c *Client) discover(ctx context.Context, reg Registration) error {
 	}
 	observation := domain.ToolObservation{Identity: reg.APIPin.ContractDigest, InstallationID: desc.InstanceID}
 	if reg.Tool.ID == domain.ToolHaepari {
+		if desc.InstanceID == "" {
+			return fmt.Errorf("%w: missing Haepari installation identity", ErrUnavailable)
+		}
 		if desc.InstanceID != reg.Tool.Pin.InstallationID {
-			return fmt.Errorf("%w: Haepari installation identity mismatch", ErrUnavailable)
+			return errors.Join(ErrUnavailable, ErrInstanceChanged)
 		}
 		observation.Identity = ""
 		if reg.ObserveProtocol != nil {
@@ -175,7 +183,18 @@ func (c *Client) discover(ctx context.Context, reg Registration) error {
 		}
 	}
 	if reg.Tool.ObservedHealth(observation) != domain.ToolCompatible {
-		return fmt.Errorf("%w: registered tool pin", contracts.ErrIncompatible)
+		err := fmt.Errorf("%w: registered tool pin", contracts.ErrIncompatible)
+		if observation.Identity == "" || reg.Tool.ID == domain.ToolHaepari &&
+			(strings.ContainsFunc(observation.Identity, func(r rune) bool { return r < '0' || r > '9' }) ||
+				len(observation.Identity) > 1 && observation.Identity[0] == '0') {
+			return err
+		}
+		return errors.Join(err, ErrPinChanged)
+	}
+	for _, api := range desc.API {
+		if api.Base == reg.APIPin.Base && api.Digest != reg.APIPin.ContractDigest {
+			return errors.Join(contracts.ErrIncompatible, ErrPinChanged)
+		}
 	}
 
 	c.required, err = requiredHeaders(desc.RequiredHeaders, reg.ProtocolHeaders)
@@ -195,6 +214,9 @@ func (c *Client) discover(ctx context.Context, reg Registration) error {
 		return err
 	}
 	if err := contracts.VerifyAPIPin(reg.APIPin, desc, reg.ContractFiles, raw); err != nil {
+		if contracts.RawDigest(raw) != reg.APIPin.ManifestDigest {
+			return errors.Join(err, ErrPinChanged)
+		}
 		return err
 	}
 	indexPin, err := ManifestContractDigest(reg.APIPin.ContractDigest, reg.ManifestContract)
@@ -214,6 +236,9 @@ func (c *Client) discover(ctx context.Context, reg Registration) error {
 			c.operations[op.ID] = op
 		}
 	}
+	c.instanceID = desc.InstanceID
+	c.errorProfile = contracts.EnvelopeProfile(reg.APIPin.Envelope)
+	c.operationErrors = manifest.Errors
 	return c.bindEvents(desc.Events, reg.WaitEncodings)
 }
 

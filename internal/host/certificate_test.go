@@ -250,10 +250,14 @@ func TestCertificateRenewalPreservesHostedSessionAndExactAttach(t *testing.T) {
 	if err := h.Boundary.Sessions.Revoke(t.Context(), revoked.Token); err != nil {
 		t.Fatal(err)
 	}
-	expired := auth.NewSecret()
-	if err := h.store.Auth().IssueSession(t.Context(), auth.SecretDigest(expired), subject, time.Now().Add(-time.Minute)); err != nil {
+	expiredSessions := auth.NewSessionsWithClock(h.store.Auth(), func() time.Time {
+		return time.Now().Add(-auth.SessionLifetime - time.Minute)
+	})
+	expiredCredentials, err := expiredSessions.Issue(t.Context(), subject)
+	if err != nil {
 		t.Fatal(err)
 	}
+	expired := expiredCredentials.Token
 	oldDER := h.CertificateDER()
 	oldClient := client(t, h)
 	if err := h.Stop(t.Context()); err != nil {

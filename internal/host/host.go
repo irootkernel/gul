@@ -76,7 +76,9 @@ type Config struct {
 	Provider             app.ProviderPort
 	Lifecycle            app.LifecyclePort
 	// PushTransport is a trusted typed transport seam; production uses the pinned public HTTPS dialer.
-	PushTransport http.RoundTripper
+	PushTransport     http.RoundTripper
+	SessionClock      func() time.Time
+	PrincipalServices PrincipalServiceResolver
 	// Features supplies handlers after startup. Assemble.Features takes precedence.
 	// Assemble overrides Provider/Lifecycle before startup; neither selects a fake.
 	Features func(*app.Core, *storage.Store) api.FeatureHandlers
@@ -91,25 +93,27 @@ type ownerRecord struct {
 	Capability string `json:"capability"`
 }
 type Host struct {
-	operation   sync.Mutex
-	mu          sync.Mutex
-	config      Config
-	lock        *os.File
-	store       *storage.Store
-	Core        *app.Core
-	manager     *dolgoraev2.Manager
-	production  *productionLifecycle
-	Boundary    *api.BrowserBoundary
-	listener    net.Listener
-	server      *http.Server
-	cancel      context.CancelFunc
-	remoteDone  <-chan struct{}
-	pushService *push.Service
-	pushDone    <-chan struct{}
-	record      ownerRecord
-	cert        tls.Certificate
-	done        chan struct{}
-	serveErr    error
+	operation      sync.Mutex
+	mu             sync.Mutex
+	config         Config
+	lock           *os.File
+	store          *storage.Store
+	Core           *app.Core
+	manager        *dolgoraev2.Manager
+	production     *productionLifecycle
+	Boundary       *api.BrowserBoundary
+	listener       net.Listener
+	server         *http.Server
+	cancel         context.CancelFunc
+	remoteDone     <-chan struct{}
+	pushService    *push.Service
+	pushDone       <-chan struct{}
+	authDone       <-chan struct{}
+	principalTools principalTools
+	record         ownerRecord
+	cert           tls.Certificate
+	done           chan struct{}
+	serveErr       error
 }
 
 func DefaultDirectory() (string, error) {
@@ -236,7 +240,11 @@ func (h *Host) Start(ctx context.Context) (err error) {
 		return fmt.Errorf("bind Gul loopback HTTPS listener: %w", e)
 	}
 	h.record = ownerRecord{Version: 1, PID: os.Getpid(), Origin: "https://" + h.listener.Addr().String(), Instance: auth.NewSecret(), Capability: auth.NewSecret()}
-	h.store, e = storage.Open(ctx, filepath.Join(root, "gul.sqlite"))
+	now := h.config.SessionClock
+	if now == nil {
+		now = time.Now
+	}
+	h.store, e = storage.OpenWithClock(ctx, filepath.Join(root, "gul.sqlite"), now)
 	if e != nil {
 		return e
 	}
@@ -251,7 +259,14 @@ func (h *Host) Start(ctx context.Context) (err error) {
 		remote = &remoteGate{hostPort: h.config.TailnetHost, port: uint16(port), inspector: h.config.ServeInspector}
 	}
 	accounts := auth.NewService(h.store.Auth())
-	sessions := auth.NewSessions(h.store.Auth())
+	sessions := auth.NewSessionsWithClock(h.store.Auth(), now)
+	if e = sessions.SweepExpired(ctx); e != nil {
+		return e
+	}
+	tools := principalTools{sessions: sessions, repo: h.store.Auth(), resolve: h.config.PrincipalServices}
+	if h.config.Settings != nil {
+		tools.registry = h.config.Settings.Store
+	}
 	h.Boundary, e = api.NewBrowserBoundary(accounts, sessions, h.record.Origin, remoteOrigins...)
 	if e != nil {
 		return e
@@ -396,6 +411,13 @@ func (h *Host) Start(ctx context.Context) (err error) {
 	h.pushDone = pushDone
 	go func() { defer close(pushDone); h.pushService.Run(serverCtx) }()
 	h.pushService.Notify()
+	authDone := make(chan struct{})
+	h.authDone = authDone
+	h.principalTools = tools
+	go func() {
+		defer close(authDone)
+		sessions.RunLifecycle(serverCtx, tools.repo, tools)
+	}()
 	return nil
 }
 func dolgoraeRow(manager *dolgoraev2.Manager) settings.ToolRow {
@@ -454,6 +476,7 @@ func (h *Host) Stop(ctx context.Context) error {
 	}
 	remoteDone := h.remoteDone
 	pushDone := h.pushDone
+	authDone := h.authDone
 	h.mu.Unlock()
 	var err error
 	if server != nil {
@@ -484,6 +507,13 @@ func (h *Host) Stop(ctx context.Context) error {
 			return errors.Join(err, ctx.Err())
 		}
 	}
+	if authDone != nil {
+		select {
+		case <-authDone:
+		case <-ctx.Done():
+			return errors.Join(err, ctx.Err())
+		}
+	}
 	// The read-only inspector must not consume the provider's stop budget.
 	// Retain ownership and persistence until both runtime and inspection settle.
 	if remoteDone != nil {
@@ -501,6 +531,8 @@ func (h *Host) Stop(ctx context.Context) error {
 	defer h.mu.Unlock()
 	h.remoteDone = nil
 	h.pushDone = nil
+	h.authDone = nil
+	h.principalTools = principalTools{}
 	h.pushService = nil
 	if h.store != nil {
 		err = errors.Join(err, h.store.Close())

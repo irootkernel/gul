@@ -6,7 +6,7 @@ Gul v0.1.0 connects to the Dolgorae v2 daemon over its local Unix domain
 socket (default `~/.dolgorae/run/dolgorae.sock`). Gul checks the socket owner
 and peer UID before using HTTP/1.1 with JSON, SSE for events and binary
 artifact bodies. The browser and desktop shell connect to Gul's authenticated
-HTTPS/ConnectRPC host. Gul stores its own state in SQLite schema v23.
+HTTPS/ConnectRPC host. Gul stores its own state in SQLite schema v24.
 
 Gul can start `dolgorae serve` detached when absent. Stopping or restarting Gul
 leaves the daemon and its active Turns running. Markdown Roles are read from
@@ -820,7 +820,7 @@ not live model behavior. Production installation and cutover remain separate.
 
 Shipped `gul` and `gul serve` assemble the Dolgorae v2 manager and engine
 over the verified local socket, the authenticated HTTPS/ConnectRPC host and
-Gul SQLite v23. Dolgorae operations stay unavailable until the daemon passes
+Gul SQLite v24. Dolgorae operations stay unavailable until the daemon passes
 the v2 readiness and compatibility checks.
 
 The released-provider gateway and protected Controller store belong to the
@@ -839,8 +839,13 @@ interface directly while keeping frozen provider-v1 read/recovery/close support
 separate. Building the checked bundle changes no installed app or live provider
 state.
 
-The shipped v2 assembly uses SQLite schema v23. Before each schema upgrade,
-Gul writes a private 0600 SQLite image named
+The shipped v2 assembly uses SQLite schema v24. The v23 upgrade preserves
+active browser cookies and their push subscriptions. Previously revoked or
+expired sessions appear as ended in device audit. On startup and while idle,
+Gul ends expired sessions and retries outstanding principal cleanup against
+the original tool registration.
+
+Before each schema upgrade, Gul writes a private 0600 SQLite image named
 `.gul-migration-v<previous-version>-<unique-value>.sqlite` beside the
 database. A failed backup prevents the upgrade. Preserve the images for
 rollback with the matching Gul binary. Gul's backup covers only Gul data.

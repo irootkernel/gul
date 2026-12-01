@@ -5,7 +5,7 @@ test("browser services use v2 and retain one authenticated file boundary", () =>
   for (const service of [AuthService, SessionService, OperatorService, WorkspaceService, FileService, DiagnosticsService]) {
     expect(service.typeName.startsWith("gul.v2.")).toBe(true);
   }
-  expect(Object.keys(AuthService.method)).toEqual(["firstRunSetup", "login", "logout", "getSession"]);
+  expect(Object.keys(AuthService.method)).toEqual(["firstRunSetup", "login", "logout", "getSession", "stepUp", "listDeviceSessions", "revokeDeviceSession"]);
   expect(Object.keys(FileService.method)).toEqual(["stageAttachment", "discardAttachment", "inspectPath", "listDirectory", "readPreview", "refreshFiles", "getGitStatus", "compareFixedRevisions", "watchFileChanges", "listChangedFiles"]);
   expect(Object.keys(DiagnosticsService.method)).toEqual(["getSummary"]);
   expect(FileService.method.watchFileChanges.methodKind).toBe("server_streaming");

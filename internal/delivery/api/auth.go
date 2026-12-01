@@ -31,6 +31,7 @@ type authRequest struct {
 	token   string
 	grant   *auth.LocalSetupGrant
 	ingress ingress
+	origin  string
 }
 
 type requestWindow struct {
@@ -192,7 +193,7 @@ func (b *BrowserBoundary) Protect(next http.Handler) http.Handler {
 			source = desktopIngress
 		}
 		r.Header.Del(DesktopHeader)
-		state := &authRequest{owner: b, token: token, ingress: source}
+		state := &authRequest{owner: b, token: token, ingress: source, origin: origins[0]}
 		ctx := context.WithValue(r.Context(), authRequestKey{}, state)
 		switch r.URL.Path {
 		case gulv2connect.AuthServiceLoginProcedure, gulv2connect.AuthServiceFirstRunSetupProcedure:
@@ -337,37 +338,28 @@ func (h *AuthHandler) Login(ctx context.Context, r *connect.Request[gulv2.LoginR
 	if err != nil {
 		return nil, err
 	}
-	// Recheck after cancellable admission: queued requests cannot use an old budget.
-	select {
-	case h.Boundary.loginGate <- struct{}{}:
-		defer func() { <-h.Boundary.loginGate }()
-	case <-ctx.Done():
-		return nil, authError(ctx.Err())
-	}
-	if err := ctx.Err(); err != nil {
-		return nil, authError(err)
-	}
-	h.Boundary.mu.Lock()
-	allowed := h.Boundary.loginAllowed(h.Boundary.now())
-	h.Boundary.mu.Unlock()
-	if !allowed {
-		return nil, connect.NewError(connect.CodeResourceExhausted, errors.New("authentication rate limit; retry later"))
-	}
-	subject, err := h.Boundary.Accounts.VerifyPassword(ctx, r.Msg.Password)
+	release, err := h.Boundary.admitPassword(ctx)
 	if err != nil {
-		if errors.Is(err, auth.ErrInvalidCredentials) {
-			h.Boundary.mu.Lock()
-			h.Boundary.loginWindow.allow(h.Boundary.now(), 5)
-			h.Boundary.mu.Unlock()
-		}
+		return nil, err
+	}
+	defer release()
+	subject, err := h.Boundary.verifyPassword(ctx, r.Msg.Password)
+	if err != nil {
 		return nil, authError(err)
 	}
 	if state.token != "" {
-		if err := h.Boundary.Sessions.Revoke(ctx, state.token); err != nil {
+		if err := h.Boundary.Sessions.Replace(ctx, state.token); err != nil {
 			return nil, authError(err)
 		}
 	}
-	credentials, err := h.Boundary.Sessions.Issue(ctx, subject)
+	label := "Local browser"
+	switch state.ingress {
+	case desktopIngress:
+		label = "Gul desktop"
+	case remoteIngress:
+		label = "Remote browser"
+	}
+	credentials, err := h.Boundary.Sessions.IssueDevice(ctx, subject, auth.Device{Label: label, Origin: state.origin})
 	if err != nil {
 		return nil, authError(err)
 	}
@@ -387,7 +379,7 @@ func (h *AuthHandler) Logout(ctx context.Context, _ *connect.Request[gulv2.Logou
 		}
 	}
 	response := connect.NewResponse(&gulv2.LogoutResponse{})
-	response.Header().Set("Set-Cookie", (&http.Cookie{Name: SessionCookie, Value: "", Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: -1, Expires: time.Unix(1, 0)}).String())
+	response.Header().Set("Set-Cookie", expiredSessionCookie())
 	return response, nil
 }
 
@@ -408,9 +400,112 @@ func (h *AuthHandler) GetSession(ctx context.Context, _ *connect.Request[gulv2.A
 		}
 		if err == nil {
 			result.Authenticated, result.CsrfToken, result.ExpiresAt = true, auth.CSRFToken(state.token), timestamppb.New(session.ExpiresAt)
+			result.StepUpValid = session.StepUpValid
+			result.StepUpAt, result.StepUpUntil = authTimestamp(session.StepUpAt), authTimestamp(session.StepUpUntil)
 		}
 	}
 	return connect.NewResponse(&gulv2.AuthServiceGetSessionResponse{Session: result}), nil
+}
+
+func (b *BrowserBoundary) admitPassword(ctx context.Context) (func(), error) {
+	// A queued request must check the shared budget after admission.
+	select {
+	case b.loginGate <- struct{}{}:
+	case <-ctx.Done():
+		return nil, authError(ctx.Err())
+	}
+	release := func() { <-b.loginGate }
+	if err := ctx.Err(); err != nil {
+		release()
+		return nil, authError(err)
+	}
+	b.mu.Lock()
+	allowed := b.loginAllowed(b.now())
+	b.mu.Unlock()
+	if !allowed {
+		release()
+		return nil, connect.NewError(connect.CodeResourceExhausted, errors.New("authentication rate limit; retry later"))
+	}
+	return release, nil
+}
+
+func (b *BrowserBoundary) verifyPassword(ctx context.Context, password []byte) (string, error) {
+	subject, err := b.Accounts.VerifyPassword(ctx, password)
+	if errors.Is(err, auth.ErrInvalidCredentials) {
+		b.mu.Lock()
+		b.loginWindow.allow(b.now(), 5)
+		b.mu.Unlock()
+	}
+	return subject, err
+}
+
+func (h *AuthHandler) StepUp(ctx context.Context, r *connect.Request[gulv2.StepUpRequest]) (*connect.Response[gulv2.StepUpResponse], error) {
+	defer func() {
+		clear(r.Msg.Password)
+		r.Msg.Password = nil
+	}()
+	if _, err := h.state(ctx); err != nil {
+		return nil, err
+	}
+	release, err := h.Boundary.admitPassword(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	session, err := h.Boundary.Sessions.StepUp(ctx, func(ctx context.Context) (string, error) {
+		return h.Boundary.verifyPassword(ctx, r.Msg.Password)
+	})
+	if err != nil {
+		return nil, authError(err)
+	}
+	return connect.NewResponse(&gulv2.StepUpResponse{
+		StepUpAt: timestamppb.New(session.StepUpAt), StepUpUntil: timestamppb.New(session.StepUpUntil),
+	}), nil
+}
+
+func (h *AuthHandler) ListDeviceSessions(ctx context.Context, _ *connect.Request[gulv2.ListDeviceSessionsRequest]) (*connect.Response[gulv2.ListDeviceSessionsResponse], error) {
+	if _, err := h.state(ctx); err != nil {
+		return nil, err
+	}
+	rows, err := h.Boundary.Sessions.ListDeviceSessions(ctx)
+	if err != nil {
+		return nil, authError(err)
+	}
+	result := &gulv2.ListDeviceSessionsResponse{}
+	for _, row := range rows {
+		result.Sessions = append(result.Sessions, &gulv2.DeviceSession{
+			SessionId: row.SessionID, DeviceLabel: row.Device.Label, Origin: row.Device.Origin,
+			CreatedAt: authTimestamp(row.CreatedAt), ExpiresAt: authTimestamp(row.ExpiresAt), EndedAt: authTimestamp(row.EndedAt),
+			EndReason: string(row.EndReason), Active: row.Active, Current: row.Current,
+		})
+	}
+	return connect.NewResponse(result), nil
+}
+
+func (h *AuthHandler) RevokeDeviceSession(ctx context.Context, r *connect.Request[gulv2.RevokeDeviceSessionRequest]) (*connect.Response[gulv2.RevokeDeviceSessionResponse], error) {
+	if _, err := h.state(ctx); err != nil {
+		return nil, err
+	}
+	current, err := h.Boundary.Sessions.RevokeDeviceSession(ctx, r.Msg.SessionId)
+	if err != nil {
+		return nil, authError(err)
+	}
+	response := connect.NewResponse(&gulv2.RevokeDeviceSessionResponse{})
+	if current {
+		response.Header().Set("Set-Cookie", expiredSessionCookie())
+	}
+	return response, nil
+}
+
+func authTimestamp(at time.Time) *timestamppb.Timestamp {
+	if at.IsZero() {
+		return nil
+	}
+	return timestamppb.New(at)
+}
+
+func expiredSessionCookie() string {
+	return (&http.Cookie{Name: SessionCookie, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: -1, Expires: time.Unix(1, 0)}).String()
 }
 
 func authError(err error) error {

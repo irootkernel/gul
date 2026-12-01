@@ -259,7 +259,7 @@ func TestDiscoveryRejectsInvalidPinOrBinding(t *testing.T) {
 		calls int32
 	}{
 		{"raw manifest bytes", func(f *serviceFixture) { f.manifest = append(f.manifest, '\n') }, 2},
-		{"announced digest", func(f *serviceFixture) { f.describe.API[0].Digest = contracts.RawDigest(nil) }, 2},
+		{"announced digest", func(f *serviceFixture) { f.describe.API[0].Digest = contracts.RawDigest(nil) }, 1},
 		{"pinned local bytes", func(f *serviceFixture) { f.reg.ContractFiles.Files[0].Bytes = []byte("{}") }, 2},
 		{"unknown operation", func(f *serviceFixture) {
 			f.manifest = bytes.Replace(f.manifest, []byte(`"id":"item"`), []byte(`"id":"unknown"`), 1)

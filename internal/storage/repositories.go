@@ -40,40 +40,28 @@ func (r AuthRepository) CreateAccount(ctx context.Context, subjectID string, cre
 	return err
 }
 
-// Only a digest of the bearer token is retained; token creation belongs to E8.
-func (r AuthRepository) IssueSession(ctx context.Context, tokenSHA256, subjectID string, expiresAt time.Time) error {
-	if !sha256Hex.MatchString(tokenSHA256) || subjectID == "" || expiresAt.IsZero() {
+// Use the same predicate for cookie authentication and push eligibility.
+const activeSession = "revoked_at IS NULL AND ended_at IS NULL AND expires_at > ?"
+
+func (r AuthRepository) IssueSession(ctx context.Context, digest string, session auth.Session) error {
+	if !sha256Hex.MatchString(digest) || session.SubjectID == "" || session.SessionID == "" ||
+		session.PrincipalRef == "" || session.ExpiresAt.IsZero() {
 		return errors.New("invalid web session")
 	}
-	_, err := r.store.writer.ExecContext(ctx, "INSERT INTO web_sessions(token_sha256, subject_id, expires_at) VALUES (?, ?, ?)", tokenSHA256, subjectID, timestamp(expiresAt))
+	_, err := r.store.writer.ExecContext(ctx, `INSERT INTO web_sessions
+(token_sha256,subject_id,expires_at,session_id,principal_ref,device_label,origin,created_at)
+VALUES (?,?,?,?,?,NULLIF(?,''),NULLIF(?,''),?)`, digest, session.SubjectID, timestamp(session.ExpiresAt),
+		session.SessionID, session.PrincipalRef, session.Device.Label, session.Device.Origin, nullableTimestamp(session.CreatedAt))
 	return err
 }
 
-func (r AuthRepository) SessionSubject(ctx context.Context, tokenSHA256 string, now time.Time) (string, error) {
-	if !sha256Hex.MatchString(tokenSHA256) || now.IsZero() {
+func (r AuthRepository) SessionSubject(ctx context.Context, digest string, now time.Time) (string, error) {
+	if !sha256Hex.MatchString(digest) || now.IsZero() {
 		return "", errors.New("invalid web session lookup")
 	}
 	var subjectID string
-	err := r.store.reader.QueryRowContext(ctx, "SELECT subject_id FROM web_sessions WHERE token_sha256 = ? AND expires_at > ? AND revoked_at IS NULL", tokenSHA256, timestamp(now)).Scan(&subjectID)
+	err := r.store.reader.QueryRowContext(ctx, "SELECT subject_id FROM web_sessions WHERE token_sha256=? AND "+activeSession, digest, timestamp(now)).Scan(&subjectID)
 	return subjectID, err
-}
-
-func (r AuthRepository) RevokeSession(ctx context.Context, tokenSHA256 string, at time.Time) error {
-	if !sha256Hex.MatchString(tokenSHA256) || at.IsZero() {
-		return errors.New("invalid web session revocation")
-	}
-	result, err := r.store.writer.ExecContext(ctx, "UPDATE web_sessions SET revoked_at = ? WHERE token_sha256 = ? AND revoked_at IS NULL", timestamp(at), tokenSHA256)
-	if err != nil {
-		return err
-	}
-	count, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if count != 1 {
-		return errors.Join(sql.ErrNoRows, auth.ErrInvalidSession)
-	}
-	return nil
 }
 
 type WorkspaceEntry = workspace.Metadata
@@ -158,3 +146,10 @@ func (r PresentationRepository) AccountSubject(ctx context.Context) (string, err
 
 // Fixed-width UTC timestamps retain chronological ordering in SQLite TEXT comparisons.
 func timestamp(at time.Time) string { return at.UTC().Format("2006-01-02T15:04:05.000000000Z") }
+
+func nullableTimestamp(at time.Time) any {
+	if at.IsZero() {
+		return nil
+	}
+	return timestamp(at)
+}

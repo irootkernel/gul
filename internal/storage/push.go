@@ -148,7 +148,7 @@ func (r PushRepository) VAPID(ctx context.Context) ([]byte, error) {
 	return key, nil
 }
 func (r PushRepository) authorized(ctx context.Context, subject, digest string) bool {
-	session, err := r.store.Auth().LookupSession(ctx, digest, time.Now())
+	session, err := r.store.Auth().LookupSession(ctx, digest, r.store.now())
 	return err == nil && session.SubjectID == subject
 }
 func scanSubscription(row interface{ Scan(...any) error }) (push.Subscription, error) {
@@ -185,7 +185,7 @@ func (r PushRepository) Subscribe(ctx context.Context, s push.Subscription) (pus
 	}
 	defer conn.ExecContext(context.Background(), "ROLLBACK")
 	var valid int
-	if err = conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM web_sessions WHERE token_sha256=? AND subject_id=? AND revoked_at IS NULL AND expires_at>?", s.Digest, s.Subject, timestamp(time.Now())).Scan(&valid); err != nil || valid != 1 {
+	if err = conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM web_sessions WHERE token_sha256=? AND subject_id=? AND "+activeSession, s.Digest, s.Subject, timestamp(r.store.now())).Scan(&valid); err != nil || valid != 1 {
 		return push.Subscription{}, push.ErrNotFound
 	}
 	var existingSubject string
@@ -196,9 +196,6 @@ func (r PushRepository) Subscribe(ctx context.Context, s push.Subscription) (pus
 	// An explicit fresh registration replaces this auth session's previous
 	// endpoint and transfers only the same account's exact endpoint.
 	if _, err = conn.ExecContext(ctx, "DELETE FROM push_subscriptions WHERE subject_id=? AND (session_digest=? OR endpoint=?)", s.Subject, s.Digest, s.Endpoint); err != nil {
-		return push.Subscription{}, push.ErrUnavailable
-	}
-	if _, err = conn.ExecContext(ctx, "DELETE FROM push_subscriptions WHERE session_digest IN (SELECT token_sha256 FROM web_sessions WHERE revoked_at IS NOT NULL OR expires_at<=?)", timestamp(time.Now())); err != nil {
 		return push.Subscription{}, push.ErrUnavailable
 	}
 	var count int
@@ -234,7 +231,7 @@ SELECT s.subscription_id,s.version,m.subject_id,m.session_id,'dolgorae-v2','done
 FROM push_subscriptions s JOIN dolgoraev2_session_meta m ON m.subject_id=s.subject_id
 JOIN web_sessions w ON w.token_sha256=s.session_digest
 WHERE s.subscription_id=? AND s.subject_id=? AND s.session_digest=? AND m.session_id=?
-AND w.revoked_at IS NULL AND w.expires_at>?`, id, subject, digest, session, timestamp(time.Now()))
+AND `+activeSession, id, subject, digest, session, timestamp(r.store.now()))
 	if err != nil {
 		return push.ErrUnavailable
 	}
@@ -261,7 +258,8 @@ func (r PushRepository) Claim(ctx context.Context) (push.Job, bool, error) {
 	err = conn.QueryRowContext(ctx, `SELECT d.delivery_id,d.session_id,d.binding_id,d.kind,
 s.subscription_id,s.subject_id,s.session_digest,s.endpoint,s.public_key,s.auth_secret,s.version
 FROM push_deliveries d JOIN push_subscriptions s ON s.subscription_id=d.subscription_id AND s.version=d.subscription_version
-WHERE d.outcome='queued' ORDER BY d.delivery_id LIMIT 1`).Scan(&j.ID, &j.Payload.Session, &j.BindingID, &j.Payload.Kind, &j.Subscription.ID, &j.Subscription.Subject, &j.Subscription.Digest, &j.Subscription.Endpoint, &j.Subscription.Public, &j.Subscription.Auth, &j.Subscription.Version)
+JOIN web_sessions w ON w.token_sha256=s.session_digest
+WHERE d.outcome='queued' AND `+activeSession+` ORDER BY d.delivery_id LIMIT 1`, timestamp(r.store.now())).Scan(&j.ID, &j.Payload.Session, &j.BindingID, &j.Payload.Kind, &j.Subscription.ID, &j.Subscription.Subject, &j.Subscription.Digest, &j.Subscription.Endpoint, &j.Subscription.Public, &j.Subscription.Auth, &j.Subscription.Version)
 	if errors.Is(err, sql.ErrNoRows) {
 		return j, false, nil
 	}
@@ -378,7 +376,7 @@ func (r PushRepository) RecordV2Push(ctx context.Context, sessionID, eventID, ki
 	if _, err := conn.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
 		return err
 	}
-	if err := recordPush(ctx, conn, subject, sessionID, "dolgorae-v2", eventHead, "", []push.Signal{sig}); err != nil {
+	if err := recordPush(ctx, conn, subject, sessionID, "dolgorae-v2", eventHead, "", []push.Signal{sig}, r.store.now()); err != nil {
 		_, _ = conn.ExecContext(context.Background(), "ROLLBACK")
 		return err
 	}
@@ -388,7 +386,7 @@ func (r PushRepository) RecordV2Push(ctx context.Context, sessionID, eventID, ki
 
 // recordPush is part of the existing binding-fenced projection transaction.
 // No network calls, provider content or raw source IDs enter these tables.
-func recordPush(ctx context.Context, conn *sql.Conn, subject, id, binding, eventHead, timelineHead string, signals []push.Signal) error {
+func recordPush(ctx context.Context, conn *sql.Conn, subject, id, binding, eventHead, timelineHead string, signals []push.Signal, now time.Time) error {
 	if binding == "" || !push.ValidSession(id) {
 		return nil
 	}
@@ -445,7 +443,7 @@ func recordPush(ctx context.Context, conn *sql.Conn, subject, id, binding, event
 		_, err = conn.ExecContext(ctx, `INSERT INTO push_deliveries(subscription_id,subscription_version,subject_id,session_id,binding_id,kind,outcome)
 SELECT s.subscription_id,s.version,?,?,?,?,'queued' FROM push_subscriptions s
 JOIN web_sessions w ON w.token_sha256=s.session_digest
-WHERE s.subject_id=? AND w.revoked_at IS NULL AND w.expires_at>?`, subject, id, binding, s.Kind, subject, timestamp(time.Now()))
+WHERE s.subject_id=? AND `+activeSession, subject, id, binding, s.Kind, subject, timestamp(now))
 		if err != nil {
 			return err
 		}

@@ -71,7 +71,8 @@ func TestOpenMigratesAndRejectsDrift(t *testing.T) {
 		len(writerReconciliationStatements) + len(passwordAccountStatements) + len(controllerStoreStatements) +
 		len(creationStatements) + len(interruptStatements) + len(engineStatements) + 1 +
 		len(v2WriteStatements) + len(v2ActionStatements) + len(lifecycleContextStatements) +
-		len(v2WriterStatements) + len(pushStatements) - 1 - len(retiredOperationalTables) + len(workspaceUsageStatements) + len(dolgoraeV2Statements) - 1
+		len(v2WriterStatements) + len(pushStatements) - 1 - len(retiredOperationalTables) + len(workspaceUsageStatements) + len(dolgoraeV2Statements) - 1 +
+		1 // principal_cleanup_jobs
 	if err := rows.Err(); err != nil || count != wantInventory {
 		t.Fatalf("schema inventory = %d, want %d: %v", count, wantInventory, err)
 	}

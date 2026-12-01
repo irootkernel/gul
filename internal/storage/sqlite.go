@@ -16,7 +16,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const schemaVersion = 23
+const schemaVersion = 24
 
 var ErrSchemaDrift = errors.New("Gul SQLite schema drift")
 
@@ -26,9 +26,17 @@ type Store struct {
 	writer *sql.DB
 	reader *sql.DB
 	path   string
+	now    func() time.Time
 }
 
 func Open(ctx context.Context, filename string) (*Store, error) {
+	return OpenWithClock(ctx, filename, time.Now)
+}
+
+func OpenWithClock(ctx context.Context, filename string, now func() time.Time) (*Store, error) {
+	if now == nil {
+		now = time.Now
+	}
 	if filename == "" || !filepath.IsAbs(filename) {
 		return nil, errors.New("Gul database path must be absolute")
 	}
@@ -69,6 +77,11 @@ outcome_status='outcome_unknown',code='OUTCOME_UNKNOWN',next_action='RECONCILE_R
 		writer.Close()
 		return nil, err
 	}
+	// An interrupted open retains its provisional principal-end or lease record.
+	if _, err := writer.ExecContext(ctx, "UPDATE principal_cleanup_jobs SET open_pending=0 WHERE open_pending=1"); err != nil {
+		writer.Close()
+		return nil, err
+	}
 	reader, err := sql.Open("sqlite", databaseURL(path, true))
 	if err != nil {
 		writer.Close()
@@ -81,7 +94,7 @@ outcome_status='outcome_unknown',code='OUTCOME_UNKNOWN',next_action='RECONCILE_R
 		writer.Close()
 		return nil, err
 	}
-	return &Store{writer: writer, reader: reader, path: path}, nil
+	return &Store{writer: writer, reader: reader, path: path, now: now}, nil
 }
 
 func prepareDatabaseFile(filename string) error {
@@ -186,12 +199,17 @@ func applyMigration(ctx context.Context, db *sql.DB, next int) error {
 	if len(statements) == 0 {
 		return ErrSchemaDrift
 	}
+	appliedAt := timestamp(time.Now())
 	for _, statement := range statements {
-		if _, err = conn.ExecContext(ctx, statement); err != nil {
+		var args []any
+		if statement == backfillDeviceSessions {
+			args = []any{appliedAt}
+		}
+		if _, err = conn.ExecContext(ctx, statement, args...); err != nil {
 			return fmt.Errorf("Gul migration %d: %w", next, err)
 		}
 	}
-	if _, err = conn.ExecContext(ctx, "INSERT INTO schema_migrations(version,digest,applied_at) VALUES (?,?,?)", next, digestStatements(statements), timestamp(time.Now())); err != nil {
+	if _, err = conn.ExecContext(ctx, "INSERT INTO schema_migrations(version,digest,applied_at) VALUES (?,?,?)", next, digestStatements(statements), appliedAt); err != nil {
 		return err
 	}
 	if next == 1 {
@@ -294,6 +312,8 @@ func migrationStatements(version int) []string {
 		return dolgoraeV2Statements
 	case 23:
 		return pushV2MigrationStatements
+	case 24:
+		return deviceSessionMigration()
 	default:
 		return nil
 	}
@@ -313,13 +333,21 @@ func verifySchemaAt(ctx context.Context, conn *sql.Conn, versionLimit int) error
 			}
 			continue
 		}
-		for _, statement := range migrationStatements(version) {
+		statements := migrationStatements(version)
+		if version == 24 {
+			expected["web_sessions"] = deviceSessionDDL(expected["web_sessions"])
+			statements = deviceSessionObjects
+		}
+		for _, statement := range statements {
 			fields := strings.Fields(statement)
 			if len(fields) >= 3 && strings.EqualFold(fields[0], "DROP") {
 				delete(expected, fields[2])
 				continue
 			}
 			name := fields[2]
+			if fields[1] == "UNIQUE" {
+				name = fields[3]
+			}
 			expected[name] = statement
 		}
 	}

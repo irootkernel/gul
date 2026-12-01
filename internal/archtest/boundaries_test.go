@@ -16,6 +16,9 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	gulv2 "github.com/rootkernel/gul/api/generated/go/gul/v2"
+	"github.com/rootkernel/gul/internal/auth"
 )
 
 const module = "github.com/rootkernel/gul/"
@@ -107,7 +110,7 @@ func forbiddenImport(owner, dep string) bool {
 	case under(owner, "internal/deployment"):
 		return under(local, "api") || wire || under(local, "internal")
 	case under(owner, "internal/auth"):
-		return under(local, "internal/app") || under(local, "internal/delivery") || under(local, "internal/desktop") || under(local, "internal/storage") || under(local, "internal/host")
+		return wire || under(local, "internal/app") || under(local, "internal/delivery") || under(local, "internal/desktop") || under(local, "internal/storage") || under(local, "internal/host")
 	case under(owner, "internal/host"):
 		return under(local, "internal/desktop")
 	}
@@ -387,6 +390,12 @@ func TestServiceStorageReachabilityAndAssemblyException(t *testing.T) {
 		t.Fatal("host assembly refused", bad)
 	}
 }
+func TestAuthPasswordLimitsMatchBrowserContract(t *testing.T) {
+	if auth.MinPasswordCharacters != gulv2.MinimumPasswordCharacters || auth.MaxPasswordBytes != gulv2.MaximumPasswordBytes {
+		t.Fatal("auth password limits differ from the browser contract")
+	}
+}
+
 func TestImportPolicyNegativeAndPositiveFixtures(t *testing.T) {
 	for _, owner := range []string{"internal/delivery/api/new", "internal/desktop/new", "cmd/gul/new", "internal/app/new", "internal/domain/new", "internal/workspace/new", "internal/launch/new", "internal/files/new", "internal/host/new", "internal/deployment/new", "internal/auth/new", "internal/engine/new", "internal/provider/new", "internal/controller/new", "internal/gateway/new"} {
 		for _, dep := range []string{"database/sql", module + "contract/scenario", module + "contract/scenario/helper", module + "test/acceptance/v2fixture", "github.com/wailsapp/wails/v3/pkg/application"} {
@@ -407,6 +416,7 @@ func TestImportPolicyNegativeAndPositiveFixtures(t *testing.T) {
 		{"internal/workspace/new", module + "contract/port"},
 		{"internal/workspace/contractprovider/new", module + "internal/storage"},
 		{"internal/auth/new", module + "internal/host"},
+		{"internal/auth/new", module + "api/generated/go/gul/v2"},
 		{"internal/domain/new", module + "internal/app"},
 		{"internal/deployment/new", module + "api/generated/go/gul/v2"},
 		{"internal/gateway/new", module + "internal/storage"},
@@ -419,7 +429,6 @@ func TestImportPolicyNegativeAndPositiveFixtures(t *testing.T) {
 	for _, tc := range [][2]string{
 		{"internal/storage/new", "database/sql"},
 		{"internal/desktop", "github.com/wailsapp/wails/v3/pkg/application"},
-		{"internal/auth", module + "api/generated/go/gul/v2"},
 		{"internal/engine", module + "internal/dolgoraev2"},
 	} {
 		if forbiddenImport(tc[0], tc[1]) {

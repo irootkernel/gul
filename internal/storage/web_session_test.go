@@ -5,7 +5,6 @@ import (
 	"errors"
 	"os"
 	"testing"
-	"time"
 
 	"github.com/rootkernel/gul/internal/auth"
 )
@@ -60,12 +59,12 @@ func TestBrowserSessionRejectsForeignOrDamagedAccount(t *testing.T) {
 		t.Run(kind, func(t *testing.T) {
 			store, _ := openTestStore(t)
 			subject := provisionPassword(t, store, []byte("saved browser password"))
-			token := auth.NewSecret()
 			if kind == "foreign" {
 				seedSubjectFixture(t, store, "foreign")
 				subject = "foreign"
 			}
-			if err := store.Auth().IssueSession(t.Context(), auth.SecretDigest(token), subject, time.Now().Add(time.Hour)); err != nil {
+			credentials, err := auth.NewSessions(store.Auth()).Issue(t.Context(), subject)
+			if err != nil {
 				t.Fatal(err)
 			}
 			if kind == "ambiguous" {
@@ -76,7 +75,7 @@ func TestBrowserSessionRejectsForeignOrDamagedAccount(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if _, err := auth.NewSessions(store.Auth()).Inspect(t.Context(), token); err == nil {
+			if _, err := auth.NewSessions(store.Auth()).Inspect(t.Context(), credentials.Token); err == nil {
 				t.Fatal("unsafe account authenticated")
 			}
 		})

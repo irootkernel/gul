@@ -8,7 +8,7 @@ The canonical documents govern the shipped v0.1.0 baseline. The E16 scenarios be
 ## Purpose and ownership
 
 Gul ships a Korean, phone-first operator for Dolgorae. ADR-0058 defines the Aquarium cockpit target with one Gul login, permitted operation routing and read-only observations over public tool contracts. Tools own their state and rules. It contains and invokes no LLM. Dolgorae owns execution, session and turn state, writer authority, policy and recovery. Gul connects to its independent v2 daemon over the verified local Unix socket.
-The browser and Wails shell share one checked React bundle and the same Go core. Gul owns authentication, local settings (including theme and retention), workspace registration, drafts, presentation, contained files and supported provider observations, with Gul-owned data in SQLite v23.
+The browser and Wails shell share one checked React bundle and the same Go core. Gul owns authentication, local settings (including theme and retention), workspace registration, drafts, presentation, contained files and supported provider observations, with Gul-owned data in SQLite v24.
 Dolgorae owns provider connections and Specialist orchestration. Direct Podway observation through public CLI JSON is E22 Required State. Its read-only design leaves workflow change requests to ordinary prompts under Podway rules.
 
 E16 (including T1..T16, remediation fcf6e5f, Profile 2 audit fixes and Phase 4 H4 qualification against immutable H3/H4) is Completed and closes to Phase 5 (Dolgorae EPIC-022). Phase 5 independent verification, Gates C/D, authority promotion and suspended performance/physical-device checks remain separate.

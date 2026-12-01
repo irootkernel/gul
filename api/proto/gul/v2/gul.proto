@@ -12,6 +12,9 @@ service AuthService {
   rpc Login(LoginRequest) returns (LoginResponse);
   rpc Logout(LogoutRequest) returns (LogoutResponse);
   rpc GetSession(AuthServiceGetSessionRequest) returns (AuthServiceGetSessionResponse);
+  rpc StepUp(StepUpRequest) returns (StepUpResponse);
+  rpc ListDeviceSessions(ListDeviceSessionsRequest) returns (ListDeviceSessionsResponse);
+  rpc RevokeDeviceSession(RevokeDeviceSessionRequest) returns (RevokeDeviceSessionResponse);
 }
 
 service SessionService {
@@ -855,11 +858,41 @@ message AuthServiceGetSessionRequest {}
 
 message AuthServiceGetSessionResponse { BrowserSession session = 1; }
 
+message StepUpRequest { bytes password = 1; }
+
+message StepUpResponse {
+  google.protobuf.Timestamp step_up_at = 1;
+  google.protobuf.Timestamp step_up_until = 2;
+}
+
+message ListDeviceSessionsRequest {}
+
+message ListDeviceSessionsResponse { repeated DeviceSession sessions = 1; }
+
+message DeviceSession {
+  string session_id = 1;
+  string device_label = 2;
+  string origin = 3;
+  google.protobuf.Timestamp created_at = 4;
+  google.protobuf.Timestamp expires_at = 5;
+  google.protobuf.Timestamp ended_at = 6;
+  string end_reason = 7;
+  bool active = 8;
+  bool current = 9;
+}
+
+message RevokeDeviceSessionRequest { string session_id = 1; }
+
+message RevokeDeviceSessionResponse {}
+
 message BrowserSession {
   bool account_configured = 1;
   bool authenticated = 2;
   string csrf_token = 3;
   google.protobuf.Timestamp expires_at = 4;
+  bool step_up_valid = 5;
+  google.protobuf.Timestamp step_up_at = 6;
+  google.protobuf.Timestamp step_up_until = 7;
 }
 
 enum ErrorCode {

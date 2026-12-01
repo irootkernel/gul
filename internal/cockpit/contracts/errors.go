@@ -76,6 +76,34 @@ func unknownToolError() RemoteError {
 	return RemoteError{Code: "UNKNOWN_TOOL_ERROR", Class: ActionOperatorRepair}
 }
 
+// ClassifyServiceError classifies a structured rejection against the pinned
+// error table. A gateway response without an error envelope has no tool code.
+func ClassifyServiceError(profile EnvelopeProfile, entries []ErrorEntry, status int, body []byte) (RemoteError, bool) {
+	doc, err := jsonObject(body)
+	if err != nil {
+		return RemoteError{}, false
+	}
+	native, ok := doc["error"].(object)
+	if !ok {
+		return RemoteError{}, false
+	}
+	switch profile {
+	case ProfileAquarium, ProfileSorage, ProfileHaeryong, ProfileHaepari:
+	default:
+		return unknownToolError(), true
+	}
+	code := textField(native, "code")
+	i := slices.IndexFunc(entries, func(entry ErrorEntry) bool {
+		return entry.Code == code && entry.HTTPStatus != nil && *entry.HTTPStatus == status
+	})
+	if i < 0 {
+		return unknownToolError(), true
+	}
+	return classifyError(profile, entries[i:i+1], errorEvidence{
+		code: code, retryable: boolField(native, "retryable"), retryMode: textField(native, "retry"),
+	}), true
+}
+
 func classifyError(profile EnvelopeProfile, entries []ErrorEntry, native errorEvidence) RemoteError {
 	i := slices.IndexFunc(entries, func(entry ErrorEntry) bool { return entry.Code == native.code })
 	if native.code == "" || i < 0 || !entries[i].ActionClass.valid() || entries[i].Retryable == nil {

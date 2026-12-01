@@ -23,21 +23,40 @@ func (r AuthRepository) LookupSession(ctx context.Context, digest string, now ti
 	}
 	var session auth.Session
 	var expiry, hash string
-	err := r.store.reader.QueryRowContext(ctx, `SELECT s.subject_id,s.expires_at,p.password_hash
+	var created, stepAt, stepUntil sql.NullString
+	err := r.store.reader.QueryRowContext(ctx, `SELECT s.subject_id,s.expires_at,p.password_hash,
+s.session_id,s.principal_ref,COALESCE(s.device_label,''),COALESCE(s.origin,''),s.created_at,s.step_up_at,s.step_up_until
 FROM web_sessions s JOIN password_account p ON p.subject_id=s.subject_id
-WHERE s.token_sha256=? AND s.expires_at>? AND s.revoked_at IS NULL
-AND p.singleton=1 AND (SELECT COUNT(*) FROM app_account)=1`, digest, timestamp(now)).Scan(&session.SubjectID, &expiry, &hash)
-	if errors.Is(err, sql.ErrNoRows) {
-		return auth.Session{}, auth.ErrInvalidSession
-	}
-	if err != nil {
+WHERE s.token_sha256=? AND `+activeSession+`
+AND p.singleton=1 AND (SELECT COUNT(*) FROM app_account)=1`, digest, timestamp(now)).
+		Scan(&session.SubjectID, &expiry, &hash, &session.SessionID, &session.PrincipalRef,
+			&session.Device.Label, &session.Device.Origin, &created, &stepAt, &stepUntil)
+	if err := sessionLookupError(err); err != nil {
 		return auth.Session{}, err
 	}
 	session.ExpiresAt, err = time.Parse(time.RFC3339Nano, expiry)
 	if err != nil || session.SubjectID == "" || !auth.ValidPasswordHash(hash) || !now.Before(session.ExpiresAt) {
 		return auth.Session{}, auth.ErrUnavailable
 	}
-	return session, nil
+	err = errors.Join(parseSessionTime(created, &session.CreatedAt), parseSessionTime(stepAt, &session.StepUpAt),
+		parseSessionTime(stepUntil, &session.StepUpUntil))
+	return session, err
+}
+
+func sessionLookupError(err error) error {
+	if errors.Is(err, sql.ErrNoRows) {
+		return auth.ErrInvalidSession
+	}
+	return err
+}
+
+func parseSessionTime(value sql.NullString, target *time.Time) error {
+	if !value.Valid {
+		return nil
+	}
+	parsed, err := time.Parse(time.RFC3339Nano, value.String)
+	*target = parsed
+	return err
 }
 
 func (r AuthRepository) PasswordAccount(ctx context.Context) (auth.PasswordAccount, error) {

@@ -1976,7 +1976,14 @@ The shared Go core serves the authenticated HTTPS host.
 One checked React bundle and shared browser/shell asset delivery exist.
 The Wails shell uses the shared authenticated HTTPS host and verified attachment.
 Gul ConnectRPC services are generated and mounted behind the shared authentication boundary.
-The shared host opens the Gul-owned SQLite v23 database.
+The shared host opens the Gul-owned SQLite v24 database.
+Each browser login has its own session ID and opaque Aquarium principal ref.
+Step-up grants belong to that login and expire five minutes after password
+verification. The shared auth service cancels the device's bindings after the
+database commits revocation and deletes its push subscriptions. An open for a
+principal-bound resource journals its target before dispatch and checks the
+same session again before publishing a handle. The host runs the expiry
+sweeper and resumes durable cleanup for the original pinned tool instance.
 Production commands assemble the Dolgorae v2 manager and engine.
 The engine uses the daemon's verified local Unix domain socket over HTTP/1.1 with JSON, SSE and binary artifact bodies.
 

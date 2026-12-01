@@ -479,11 +479,14 @@ func TestAuthStreamTerminatesOnLogoutRevocationAndExpiry(t *testing.T) {
 			f := newAuthFixture(t, true)
 			token, csrf := loginFixture(t, f, "")
 			if kind == "expiry" {
-				token = auth.NewSecret()
-				csrf = auth.CSRFToken(token)
-				if err := f.store.Auth().IssueSession(t.Context(), auth.SecretDigest(token), "owner", time.Now().Add(600*time.Millisecond)); err != nil {
+				sessions := auth.NewSessionsWithClock(f.store.Auth(), func() time.Time {
+					return time.Now().Add(-auth.SessionLifetime + 600*time.Millisecond)
+				})
+				credentials, err := sessions.Issue(t.Context(), "owner")
+				if err != nil {
 					t.Fatal(err)
 				}
+				token, csrf = credentials.Token, credentials.CSRF
 			}
 			client := gulv2connect.NewEventsServiceClient(f.server.Client(), f.server.URL)
 			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)

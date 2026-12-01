@@ -486,7 +486,7 @@ export function validateRepository(root, options = {}) {
   for (const [boundary, sentence] of [
     ['Dolgorae v2 manager and engine', 'Production commands assemble the Dolgorae v2 manager and engine.'],
     ['verified Dolgorae v2 socket transport', "The engine uses the daemon's verified local Unix domain socket over HTTP/1.1 with JSON, SSE and binary artifact bodies."],
-    ['Gul-owned SQLite v23 database', 'The shared host opens the Gul-owned SQLite v23 database.'],
+    ['Gul-owned SQLite v24 database', 'The shared host opens the Gul-owned SQLite v24 database.'],
     ['authenticated Gul ConnectRPC mounting', 'Gul ConnectRPC services are generated and mounted behind the shared authentication boundary.'],
   ]) {
     if (!currentTopology.split('\n').includes(sentence)) errors.push(`Architecture §19.4 is missing the ${boundary} boundary`);
