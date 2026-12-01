@@ -3,17 +3,19 @@
 Status: INACTIVE PREPARATION until Phase 5 independent verification, release-gate closeout and separate authority promotion permit activation.
 Base: fcf6e5fd6f061ee1222a2280ca8e27e22a4ac894 (E16-T16 remediation, Profile 2 audit fixes and Phase 4 H4 qualification).
 Sources: docs/required-specs.md; docs/todo/GUL-REBUILD.md Sections 3..5; docs/roadmap.md; docs/implementation-memo.md.
-The current canonical documents remain authoritative. Requirements below do not assert pending Phase 5 (EPIC-022) or Gate C/D acceptance.
+The canonical documents govern the shipped v0.1.0 baseline. The E16 scenarios below retain their original qualification scope.
 
 ## Purpose and ownership
 
-Gul is a Korean, phone-first remote operator interface for trusted local development runtimes. It contains and invokes no LLM. Dolgorae owns execution, Run/Turn state, writer authority, policy, assurance and recovery.
-The browser and Wails shell share one checked React bundle and the same Go core. Gul owns authentication, local settings (including theme and retention), workspace registration, drafts, presentation, contained files and supported provider observations.
-Gul does not connect to Codex App Server, orchestrate Specialists, judge their work, advance Podway or bypass a managed provider.
+Gul ships a Korean, phone-first operator for Dolgorae. ADR-0058 defines the Aquarium cockpit target with one Gul login, permitted operation routing and read-only observations over public tool contracts. Tools own their state and rules. It contains and invokes no LLM. Dolgorae owns execution, session and turn state, writer authority, policy and recovery. Gul connects to its independent v2 daemon over the verified local Unix socket.
+The browser and Wails shell share one checked React bundle and the same Go core. Gul owns authentication, local settings (including theme and retention), workspace registration, drafts, presentation, contained files and supported provider observations, with Gul-owned data in SQLite v23.
+Dolgorae owns provider connections and Specialist orchestration. Direct Podway observation through public CLI JSON is E22 Required State. Its read-only design leaves workflow change requests to ordinary prompts under Podway rules.
 
 E16 (including T1..T16, remediation fcf6e5f, Profile 2 audit fixes and Phase 4 H4 qualification against immutable H3/H4) is Completed and closes to Phase 5 (Dolgorae EPIC-022). Phase 5 independent verification, Gates C/D, authority promotion and suspended performance/physical-device checks remain separate.
 
 ## Scenarios
+
+These are the E16 qualification scenarios for the prepared consumer. The shipped v2 wire map and current topology are in Architecture §§3, 6.4 and 19.4.
 
 The scenario IDs are permanent acceptance references. Executable registration maps checks to them; registration alone proves no behavior.
 

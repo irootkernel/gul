@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {validateRepository} from './check-sot.mjs';
@@ -21,7 +20,7 @@ function clearActiveTask(text) {
 }
 
 function fixture() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gul-sot-'));
+  const root = fs.mkdtempSync('/tmp/gul-sot-');
   fs.cpSync(path.join(sourceRoot, 'docs'), path.join(root, 'docs'), {recursive: true});
   fs.copyFileSync(path.join(sourceRoot, 'TESTING.md'), path.join(root, 'TESTING.md'));
   const evidenceDir = path.join('evidence', 'aquarium');
@@ -285,9 +284,7 @@ expectFailure('cockpit Task loses its registry identity', root => {
   fs.writeFileSync(target, `${JSON.stringify(registry, null, 2)}\n`);
 }, /Roadmap Task identity is not registered: E19-T1/);
 
-// The deferred-owner rule is tested on a synthetic owner. The real case,
-// REQ-PODWAY-001..004 under Deferred-Podway, ends when E18-T1 re-owns those
-// requirements and removes the row, and this suite must still pass then.
+// Use a synthetic label so the deferred-owner fixture survives owner transfers.
 function deferredOwnerFixture(root) {
   writeChanged(root, 'docs/roadmap.md', text => text.replace(
     /^(\| E26 \|[^\n]+\n)/m,
@@ -412,7 +409,7 @@ expectFailure('architecture drops the completed E1-T2 shared bundle', root => {
 
 expectFailure('E1-T5 shell is not authenticated attach', root => {
   write(root, 'docs/architecture.md', text => text.replace(
-    'The Wails shell uses the shared authenticated HTTPS host and verified attachment; live-provider qualification remains pending.',
+    'The Wails shell uses the shared authenticated HTTPS host and verified attachment.',
     'The Wails shell provides authenticated attach.',
   ));
 }, /Architecture must distinguish the isolated Wails shell from authenticated attach/);
@@ -443,8 +440,8 @@ expectFailure('architecture drops the frontend generation command', root => {
 
 expectFailure('implementation memo drops the frontend drift command', root => {
   write(root, 'docs/implementation-memo.md', text => text.replace(
-    '`generate-frontend`, `frontend-check`, `generate-api`',
-    '`generate-frontend`, `generate-api`',
+    '`generate-frontend`, `frontend-check`',
+    '`generate-frontend`',
   ));
 }, /Implementation memo command contract is missing generate-frontend\/frontend-check/);
 
@@ -453,7 +450,7 @@ expectFailure('architecture drops the Gul API commands', root => {
 }, /Architecture command facade is missing generate-api\/api-check/);
 
 expectFailure('implementation memo drops the Gul API commands', root => {
-  write(root, 'docs/implementation-memo.md', text => text.replace('`generate-api`, `api-check`, ', ''));
+  write(root, 'docs/implementation-memo.md', text => text.replace('`generate-api`, `api-check`', '`generate-api`'));
 }, /Implementation memo command contract is missing generate-api\/api-check/);
 
 expectFailure('implementation memo drops frontend drift from test-int', root => {
@@ -470,41 +467,16 @@ expectFailure('current state promotes a requirement before its owner completes',
   ));
 }, /Accepted Current State requirement REQ-HOST-001 has incomplete owner E14-T1/);
 
-expectFailure('architecture drops the current ConnectRPC delivery boundary', root => {
-  write(root, 'docs/architecture.md', text => text.replace(
-    'ConnectRPC services are declared, generated and mounted behind the shared authentication boundary; E2 accepts the configured released-provider assembly with permitted native fakes.',
-    'ConnectRPC delivery state is unspecified.',
-  ));
-}, /Architecture must distinguish isolated ConnectRPC route assembly from production host mounting/);
-
-expectFailure('pre-E1-T3 state requires ConnectRPC absence', root => {
-  write(root, 'docs/roadmap.md', text => text
-    .replace('| E1-T3 | Pre-release | Completed |', '| E1-T3 | Pre-release | Planned |')
-    .replace('| E1-T4 | Pre-release | Completed |', '| E1-T4 | Pre-release | Planned |')
-    .replace('| E1-T5 | Pre-release | Completed |', '| E1-T5 | Pre-release | Planned |')
-    .replace(/^\| Next \|[^\n]+$/m, '| Next | E1 continuing at E1-T3 |'));
-}, /pre-E1-T3 ConnectRPC absence boundary/);
-
-expectFailure('architecture drops the current production database lifecycle', root => {
-  write(root, 'docs/architecture.md', text => text.replace(
-    'Gul-only SQLite repositories are opened by the shared authenticated host; E2 released-provider acceptance with permitted native fakes is complete.',
-    'Gul database is ready.',
-  ));
-}, /Architecture must distinguish isolated SQLite repositories from production database lifecycle/);
-
-expectFailure('architecture denies the accepted production provider assembly', root => {
-  write(root, 'docs/architecture.md', text => text.replace(
-    'Production commands assemble the released-provider gateway, Controller store, timeline and Artifact adapters when the configured provider passes admission.',
-    'No Runtime Provider adapter is wired into production commands.',
-  ));
-}, /Architecture must retain the current provider boundary: Production commands assemble/);
-
-expectFailure('runtime ports retain the unqualified provider boundary', root => {
-  write(root, 'docs/architecture.md', text => text.replace(
-    'Runtime ports are unavailable by default;',
-    'Runtime ports are ready.',
-  ));
-}, /Runtime ports|runtime-port|runtime ports/);
+for (const [boundary, sentence] of [
+  ['Dolgorae v2 manager and engine', 'Production commands assemble the Dolgorae v2 manager and engine.'],
+  ['verified Dolgorae v2 socket transport', "The engine uses the daemon's verified local Unix domain socket over HTTP/1.1 with JSON, SSE and binary artifact bodies."],
+  ['Gul-owned SQLite v23 database', 'The shared host opens the Gul-owned SQLite v23 database.'],
+  ['authenticated Gul ConnectRPC mounting', 'Gul ConnectRPC services are generated and mounted behind the shared authentication boundary.'],
+]) {
+  expectFailure(`current topology drops ${boundary}`, root => {
+    writeChanged(root, 'docs/architecture.md', text => text.replace(`${sentence}\n`, ''));
+  }, new RegExp(`Architecture §19.4 is missing the ${boundary} boundary`));
+}
 
 expectFailure('retired E12 member becomes deferred', root => {
   write(root, 'docs/roadmap.md', text => text.replace(
@@ -606,26 +578,43 @@ expectFailure('migrated fake requirement cannot retain retired owner', root => {
   ));
 }, /Active requirement REQ-CONSUMER-002 has non-release owner E12-T2/);
 
-expectFailure('missing checked operation-map boundary', root => {
-  write(root, 'docs/architecture.md', text => text.replace(
-    '<!-- contract-operation-map:start -->',
-    '<!-- missing-operation-map:start -->',
-  ));
-}, /exactly one current checked operation map marker pair/);
+const wireStartMarker = '<!-- contract-operation-map:start -->';
+const wireEndMarker = '<!-- contract-operation-map:end -->';
+const streamRow = '| `StreamEvents` | `GET` | `/v2/sessions/{session_id}/events` | text/event-stream |';
 
-expectFailure('unavailable RPC leaks into checked map', root => {
-  write(root, 'docs/architecture.md', text => text.replace(
-    '<!-- contract-operation-map:end -->',
-    '| `DeleteRun` | `RunService.DeleteRun` |\n<!-- contract-operation-map:end -->',
-  ));
-}, /Checked consumer operation map contains unavailable RPC RunService.DeleteRun/);
+{
+  const root = fixture();
+  try {
+    writeChanged(root, 'docs/architecture.md', text => text.replace(
+      `${streamRow}\n${wireEndMarker}`, wireEndMarker,
+    ).replace(
+      '| `Health` | `GET` | `/v2/health` | JSON |',
+      line => `${streamRow}\n${line}`,
+    ));
+    assert.deepEqual(run(root).errors, []);
+  } finally {
+    fs.rmSync(root, {recursive: true, force: true});
+  }
+}
 
-expectFailure('checked operation map loses aggregate read', root => {
-  write(root, 'docs/architecture.md', text => text.replace(
-    /^\| `GetOrchestratedSession` \|.*\n/m,
-    '',
-  ));
-}, /Checked consumer operation map is missing OrchestrationService.GetOrchestratedSession/);
+for (const [name, change, pattern] of [
+  ['missing start marker', text => text.replace(wireStartMarker, ''), /exactly one ordered Dolgorae v2 operation map marker pair/],
+  ['missing end marker', text => text.replace(wireEndMarker, ''), /exactly one ordered Dolgorae v2 operation map marker pair/],
+  ['duplicate marker', text => text.replace(wireStartMarker, `${wireStartMarker}\n${wireStartMarker}`), /exactly one ordered Dolgorae v2 operation map marker pair/],
+  ['reversed markers', text => text.replace(/<!-- contract-operation-map:(start|end) -->/g, (_, marker) =>
+    marker === 'start' ? wireEndMarker : wireStartMarker), /exactly one ordered Dolgorae v2 operation map marker pair/],
+  ['missing StreamEvents', text => text.replace(`${streamRow}\n`, ''), /Missing Dolgorae v2 operation: StreamEvents/],
+  ['wrong HTTP method', text => text.replace(streamRow, streamRow.replace('`GET`', '`POST`')), /Unexpected Dolgorae v2 operation: StreamEvents \| POST/],
+  ['wrong path template', text => text.replace(streamRow, streamRow.replace('{session_id}', '{turn_id}')), /Unexpected Dolgorae v2 operation: StreamEvents/],
+  ['wrong wire profile', text => text.replace(streamRow, streamRow.replace('text/event-stream', 'JSON')), /Unexpected Dolgorae v2 operation: StreamEvents/],
+  ['duplicate wire tuple', text => text.replace(streamRow, `${streamRow}\n${streamRow}`), /Duplicate Dolgorae v2 operation: StreamEvents/],
+  ['malformed wire row', text => text.replace(streamRow, streamRow.replace(' | text/event-stream', '')), /Malformed Dolgorae v2 operation map row/],
+  ['legacy gRPC operation', text => text.replace(wireEndMarker, '| `GetRun` | `gRPC` | `RunService.GetRun` | Protobuf |\n' + wireEndMarker), /Unexpected Dolgorae v2 operation: GetRun/],
+]) {
+  expectFailure(`v2 operation map: ${name}`, root => {
+    writeChanged(root, 'docs/architecture.md', change);
+  }, pattern);
+}
 
 let releaseNegativeCases = 0;
 const promotedFixture = 'promoted: [fixture acceptance](implementation-memo.md#release-acceptance-fixture)';
@@ -636,21 +625,25 @@ function releaseFixture() {
   write(root, 'docs/implementation-memo.md', text => text + '\n## Release acceptance fixture\n\nSynthetic fixture only.\n');
   write(root, 'docs/required-specs.md', text => {
     const required = text.slice(text.indexOf('### 5.1 '), text.indexOf('## 6.'));
-    const ids = [...required.matchAll(/^\| (REQ-[A-Z0-9-]+) \|/gm)].map(match => match[1]);
+    const ids = [...required.matchAll(/^\| (REQ-[A-Z0-9-]+) \|.*\| E(\d+)-T\d+ \|$/gm)]
+      .filter(match => Number(match[2]) <= 17)
+      .map(match => match[1]);
     const start = text.indexOf('## 7. Current State ledger');
     const end = text.indexOf('## 8.', start);
-    const seen = new Set();
-    const current = text.slice(start, end).replace(/^\| (REQ-[A-Z0-9-]+) \|[^\n]+$/gm, (_, id) => {
-      seen.add(id);
-      return `| ${id} | Whole fixture scope | Synthetic evidence | ${promotedFixture} |`;
-    });
-    const missing = ids.filter(id => !seen.has(id)).map(id => `| ${id} | Whole fixture scope | Synthetic evidence | ${promotedFixture} |`).join('\n');
-    return text.slice(0, start) + current.trimEnd() + '\n' + missing + '\n\n' + text.slice(end);
+    const current = text.slice(start, end).replace(/^\| REQ-[A-Z0-9-]+ \|[^\n]+\n/gm, '').trimEnd();
+    const dispositions = ids.map(id =>
+      `| ${id} | Whole fixture scope | Synthetic evidence | ${promotedFixture} |`).join('\n');
+    return text.slice(0, start) + current + '\n' + dispositions + '\n\n' + text.slice(end);
   });
-  write(root, 'docs/roadmap.md', text => text
-    .replace(/^(\| E\d+-T\d+ \| [^|]+ \|) (?!Deferred \||Retired \|)[^|]+ \|/gm, '$1 Completed |')
-    .replace(/^(\| E\d+ \|) (?!Deferred \||Retired \|)[^|]+ \|/gm, '$1 Completed |')
-    .replace(/^\| Active Task \|[^\n]+$/m, '| Active Task | None |'));
+  write(root, 'docs/roadmap.md', text => clearActiveTask(text)
+    .replace(/^(\| E(\d+)-T\d+ \| [^|]+ \|) (?!Deferred \||Retired \|)[^|]+ \|/gm,
+      (_, prefix, epic) => `${prefix} ${Number(epic) <= 17 ? 'Completed' : 'Planned'} |`)
+    .replace(/^(\| E(\d+) \|) (?!Deferred \||Retired \|)[^|]+(\|[^|]+\|)[^\n]+$/gm,
+      (line, prefix, epic, description) => Number(epic) >= 18 && Number(epic) <= 33
+        ? `${prefix} Planned ${description} [Cockpit](todo/GUL-COCKPIT.md) |`
+        : line)
+    .replace(/^(\| E(?:[0-9]|1[0-7]) \|) (?!Deferred \||Retired \|)[^|]+ \|/gm, '$1 Completed |')
+    .replace(/^\| Next \|[^\n]+$/m, '| Next | E18-T1 |'));
   return root;
 }
 
@@ -667,12 +660,16 @@ function currentDisposition(root, id, value) {
     `| ${id} | Whole fixture scope | Synthetic evidence | ${value} |`));
 }
 
-function releaseFailure(name, mutate, pattern) {
+function releaseFailure(name, mutate, expected) {
   const root = releaseFixture();
   try {
     mutate(root);
-    const result = runRelease(root);
-    assert(result.errors.some(error => pattern.test(error)), `${name}: expected ${pattern}, got:\n${result.errors.join('\n')}`);
+    const {errors} = runRelease(root);
+    if (typeof expected === 'function') {
+      expected(errors);
+    } else {
+      assert(errors.some(error => expected.test(error)), `${name}: expected ${expected}, got:\n${errors.join('\n')}`);
+    }
     releaseNegativeCases += 1;
   } finally {
     fs.rmSync(root, {recursive: true, force: true});
@@ -683,8 +680,23 @@ function releaseFailure(name, mutate, pattern) {
   const root = releaseFixture();
   try {
     assert.deepEqual(runRelease(root).errors, []);
-    assert.match(fs.readFileSync(path.join(root, 'docs/roadmap.md'), 'utf8'), /\| Deferred \| Deferred \|/);
-    assert.match(fs.readFileSync(path.join(root, 'docs/roadmap.md'), 'utf8'), /\| Historical \| Retired \|/);
+    const roadmap = fs.readFileSync(path.join(root, 'docs/roadmap.md'), 'utf8');
+    assert.match(roadmap, /^Release scope: E0\.\.E17$/m);
+    assert.match(roadmap, /^\| Active Task \| None \|$/m);
+    assert.match(roadmap, /^\| Next \| E18-T1 \|$/m);
+    assert.match(roadmap, /\| Deferred \| Deferred \|/);
+    assert.match(roadmap, /\| Historical \| Retired \|/);
+    assert.match(roadmap, /^\| E9 \| Retired \|/m);
+    for (let epic = 18; epic <= 33; epic += 1) {
+      assert.match(roadmap, new RegExp(`^\\| E${epic} \\| Planned \\|`, 'm'));
+      const tasks = [...roadmap.matchAll(new RegExp(`^\\| E${epic}-T\\d+ \\| [^|]+ \\| ([^|]+) \\|`, 'gm'))];
+      assert(tasks.length > 0 && tasks.every(match => match[1] === 'Planned'));
+    }
+    const spec = fs.readFileSync(path.join(root, 'docs/required-specs.md'), 'utf8');
+    const current = spec.slice(spec.indexOf('## 7. Current State ledger'), spec.indexOf('## 8.'));
+    assert.doesNotMatch(current, /^\| REQ-PODWAY-00[1-4] \|/m);
+    writeChanged(root, 'docs/roadmap.md', text => `Release scope: E0..E33\n\n${text}`);
+    assert.deepEqual(runRelease(root).errors, []);
     currentDisposition(root, 'REQ-FILE-011', '');
     write(root, 'docs/required-specs.md', text => text.replace(
       /^(\| REQ-FILE-011 \| Per-file Git status[^\n]+) \|$/m,
@@ -714,12 +726,73 @@ for (const value of ['promoted', 'promoted: [missing](implementation-memo.md#abs
 }
 for (const state of ['Planned', 'Blocked', 'In Progress', 'In Review']) {
   releaseFailure('incomplete required Task ' + state, root => {
-    write(root, 'docs/roadmap.md', text => text.replace('| E16-T16 | Post-release | Completed |', `| E16-T16 | Post-release | ${state} |`));
-  }, /required Task E16-T16/);
+    writeChanged(root, 'docs/roadmap.md', text => {
+      const roadmap = text.replace('| E16-T16 | Post-release | Completed |', `| E16-T16 | Post-release | ${state} |`);
+      assert.match(roadmap, new RegExp(`E16-T16 \\| Post-release \\| ${state} \\|`));
+      if (['In Progress', 'In Review'].includes(state)) {
+        return roadmap.replace('| Active Task | None |', '| Active Task | E16-T16 |');
+      }
+      return state === 'Planned' ? roadmap.replace('| Next | E18-T1 |', '| Next | E16-T16 |') : roadmap;
+    });
+  }, errors => {
+    const expected = `Release readiness: required Task E16-T16 is ${state}`;
+    assert(errors.includes(expected));
+    assert(errors.every(error => error === expected || /(?:incomplete owner E16-T16)$/.test(error)), errors.join('\n'));
+  });
 }
+
 releaseFailure('incomplete Epic after all members complete', root => {
-  write(root, 'docs/roadmap.md', text => text.replace('| E16 | Completed |', '| E16 | In Progress |'));
-}, /required Epic E16 is not Completed/);
+  writeChanged(root, 'docs/roadmap.md', epicSummary('E16', 'In Progress', '[Rebuild](todo/GUL-REBUILD.md)'));
+}, errors => assert.deepEqual(errors, ['Release readiness: required Epic E16 is not Completed']));
+
+for (const [name, replacement, expected] of [
+  ['missing', '', 'Roadmap §8 must contain exactly one Release scope declaration'],
+  ['declaration only in a fenced block', '```markdown\nRelease scope: E0..E17\n```', 'Roadmap §8 must contain exactly one Release scope declaration'],
+  ['duplicate', 'Release scope: E0..E17\nRelease scope: E0..E17', 'Roadmap §8 must contain exactly one Release scope declaration'],
+  ['invalid', 'Release scope: E0-E17', 'invalid Release scope format (expected Release scope: E<number>..E<number>)'],
+  ['reversed', 'Release scope: E17..E0', 'reversed Release scope E17..E0'],
+  ['unregistered endpoint', 'Release scope: E0..E11', 'unregistered Release scope endpoint in E0..E11'],
+  ['retired-only range', 'Release scope: E9..E9', 'Release scope selects no executable Tasks'],
+]) {
+  releaseFailure(`release scope: ${name}`, root => {
+    writeChanged(root, 'docs/roadmap.md', text => text.replace(/^Release scope: E0\.\.E17$/m, replacement));
+  }, errors => assert.deepEqual(errors, [`Release readiness: ${expected}`]));
+}
+
+releaseFailure('wider scope brings only E18 into readiness', root => {
+  writeChanged(root, 'docs/roadmap.md', text => text.replace(/^Release scope: E0\.\.E17$/m, 'Release scope: E0..E18'));
+}, errors => assert.deepEqual(errors, [
+  ...Array.from({length: 10}, (_, i) => `Release readiness: required Task E18-T${i + 1} is Planned`),
+  'Release readiness: required Epic E18 is not Completed',
+  ...Array.from({length: 9}, (_, i) => `Release readiness: Release requirement REQ-COCKPIT-${String(i + 2).padStart(3, '0')} lacks an explicit v0.1 disposition (owner E18-T${i + 2})`),
+]));
+
+releaseFailure('out-of-scope row shape is still checked', root => {
+  writeChanged(root, 'docs/required-specs.md', text => text.replace(
+    /^(\| REQ-PODWAY-001 \|[^\n]+) \| E22-T1 \|$/m, '  $1 | extra | E22-T1 |',
+  ));
+}, errors => assert.deepEqual(errors, ['Release readiness: invalid required row REQ-PODWAY-001']));
+
+releaseFailure('out-of-scope owner is still checked', root => {
+  writeChanged(root, 'docs/required-specs.md', text => text.replace(
+    /^(\| REQ-PODWAY-001 \|[^\n]+) \| E22-T1 \|$/m, '  $1 | E22-T99 |',
+  ));
+}, errors => assert.deepEqual(errors, ['REQ-PODWAY-001 has unknown owner E22-T99']));
+
+releaseFailure('out-of-scope duplicate with row indentation and cell padding is still checked', root => {
+  writeChanged(root, 'docs/required-specs.md', text => text.replace(
+    /^(\| (REQ-PODWAY-001 \|[^\n]+))$/m, '$1\n  |  $2',
+  ));
+}, errors => assert.deepEqual(errors, [
+  'Missing or duplicate active requirement definitions',
+  'Release readiness: malformed or duplicate required row REQ-PODWAY-001',
+]));
+
+releaseFailure('out-of-scope DAG is still checked', root => {
+  writeChanged(root, 'docs/roadmap.md', text => text.replace(
+    '| E22-T2 | Post-release | Planned | E22-T1 |', '| E22-T2 | Post-release | Planned | E22-T99 |',
+  ));
+}, errors => assert.deepEqual(errors, ['E22-T2 depends on missing E22-T99']));
 
 releaseFailure('duplicate disposition row', root => {
   write(root, 'docs/required-specs.md', text => text.replace(/^(\| REQ-HOST-001 \| Whole fixture scope[^\n]+)$/m, '$1\n$1'));

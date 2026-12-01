@@ -211,18 +211,17 @@ support. A source-tag smoke test diagnoses this boundary but neither satisfies
 the published-artifact gate nor promotes live-provider acceptance. Preserve the
 existing E2 Task identities and E9 qualification responsibilities.
 
-## 9. Deferred Podway observation
+## 9. Read-only Podway observation
 
-Podway observation is post-v0.1.3 and read-only end to end. A future accepted
-contract may expose the full pinned graph, active node set, per-loop iteration,
-stable node-execution counts, execution identity, source revision, and freshness.
-Execution identity remains distinct from session identity.
+E22 owns REQ-PODWAY-001..004 as Required State. Gul will read public Podway CLI
+JSON on an exact contract pin. The view will show the pinned graph, one cursor
+with one active attempt and at most one selected group execution, and the
+observed identity, markers, freshness and counts. Private Podway files stay
+outside the read boundary.
 
-Gul will not connect directly to Podway or read its files. It will expose no FSM
-edit, jump, skip, force-complete, retry-node, or reset-count endpoint. A user may
-request change only through an ordinary general prompt. The executing LLM
-decides under Podway rules, and the diagram changes only after actual Podway
-state changes. Missing Podway observation cannot block existing functionality.
+Invariant 49 applies across Gul UI, backend and API. Users may request changes
+through ordinary prompts under Podway rules. Only actual Podway state may
+update the graph. Existing flows must remain available with Podway absent.
 
 ## 10. Completion checklist
 

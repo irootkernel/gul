@@ -71,7 +71,8 @@ This file is the local agent operating guidance for the Gul repository.
 ### Repository Index and Authorities
 
 - Aquarium release notes: CHANGELOG.md
-- Gul is an LLM-free remote operator interface for Dolgorae v2 over its local Unix domain socket HTTP/1.1 JSON + SSE API (`internal/dolgoraev2`). `internal/app` owns the shared Go core; `internal/engine` projects multi-provider Dolgorae v2 sessions, Specialist Trees, Mailboxes, drafts, attachments, and operator actions; `frontend/` and `internal/delivery/web` supply one checked React bundle to browser and desktop shell delivery; `internal/storage` retains Gul-local auth, workspace attachments, push subscriptions, and v22 session/draft metadata. Legacy v0.1 `contract/` and gRPC gateway packages are retired on the v2 branch (`legacy/v0.1-h4` preserves the v0.1 baseline).
+- Cockpit contracts and decisions: [Aquarium interface set](docs/aquarium-interfaces/README.md). Delivery order and acceptance: [Cockpit Initiatives](docs/initiatives/README.md).
+- Gul is the LLM-free Aquarium cockpit. The shipped operator connects to Dolgorae v2 over its local Unix domain socket HTTP/1.1 JSON + SSE API (`internal/dolgoraev2`). `internal/app` owns the shared Go core; `internal/engine` projects multi-provider Dolgorae v2 sessions, Specialist Trees, Mailboxes, drafts, attachments, and operator actions; `frontend/` and `internal/delivery/web` supply one checked React bundle to browser and desktop shell delivery; `internal/storage` retains Gul-local auth, workspace attachments, push subscriptions, and v2 session/draft metadata in SQLite schema v23. Legacy v0.1 `contract/` and gRPC gateway packages are retired on the v2 branch (`legacy/v0.1-h4` preserves the v0.1 baseline).
 - `toolchain/versions.env` pins the bootstrap toolchain. `Makefile` and `TESTING.md` define the serial command facade: `make toolchain-check`, `make generate-frontend`, `make frontend-check`, `make generate-api`, `make api-check`, `make test-prepare`, `make check`, `make test-unit`, `make test-int`, `make test-e2e`, and `make test`.
 - `.mulgae/config.yaml` is shared review policy. `.gaori/tester.yaml` maps the existing Make checks to Gaori. `.podway/config.yaml` and the tracked Procedure files configure Podway readiness. Preserve local private configuration and ignored runtime state.
 
@@ -89,5 +90,5 @@ This file is the local agent operating guidance for the Gul repository.
 ### Project-Specific Operating Rules
 
 - Connect Gul to Dolgorae v2 strictly over the verified local Unix domain socket (`internal/dolgoraev2`, HTTP/1.1 JSON + SSE, peer UID verified). Do not reintroduce retired v0.1 `contract/` or `google.golang.org/grpc` dependencies.
-- Never terminate `dolgorae serve` from `Manager.Stop()` so active AI turns survive Gul restarts.
+- Never terminate `dolgorae serve` from `Manager.Stop()` so active AI turns survive Gul restarts. Use public tool contracts and direct Podway CLI JSON observation. Keep other tools' services and private state outside Gul's control under D33.
 - Never mutate real `~/.dolgorae` or `~/Library/Application Support/Gul` during development or automated testing.

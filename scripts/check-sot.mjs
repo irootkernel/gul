@@ -131,16 +131,123 @@ function section(text, start, end, errors) {
   return text.slice(first, last);
 }
 
-function uniqueMarkerSection(text, start, end, errors, label) {
-  const firstStart = text.indexOf(start);
-  const secondStart = firstStart < 0 ? -1 : text.indexOf(start, firstStart + start.length);
-  const firstEnd = firstStart < 0 ? -1 : text.indexOf(end, firstStart + start.length);
-  const secondEnd = firstEnd < 0 ? -1 : text.indexOf(end, firstEnd + end.length);
-  if (firstStart < 0 || firstEnd < 0 || secondStart >= 0 || secondEnd >= 0) {
-    errors.push(`Architecture must contain exactly one ${label} marker pair`);
-    return '';
+const v2WireOperations = new Set([
+  'Health | GET | /v2/health | JSON',
+  'Capabilities | GET | /v2/capabilities | JSON',
+  'ListRoles | GET | /v2/roles | JSON',
+  'GetRole | GET | /v2/roles/{name} | JSON',
+  'ListSessions | GET | /v2/sessions | JSON',
+  'CreateSession | POST | /v2/sessions | JSON',
+  'GetSession | GET | /v2/sessions/{session_id} | JSON',
+  'CloseSession | DELETE | /v2/sessions/{session_id} | JSON',
+  'ResumeSession | POST | /v2/sessions/{session_id}/resume | JSON',
+  'SubmitTurn | POST | /v2/sessions/{session_id}/turns | JSON',
+  'InterruptTurn | POST | /v2/sessions/{session_id}/turns/{turn_id}/interrupt | JSON',
+  'GetTimeline | GET | /v2/sessions/{session_id}/timeline | JSON',
+  'ListInteractions | GET | /v2/sessions/{session_id}/interactions | JSON',
+  'AnswerInteraction | POST | /v2/sessions/{session_id}/interactions/{interaction_id}/answer | JSON',
+  'ListMailbox | GET | /v2/sessions/{session_id}/mailbox | JSON',
+  'PostMailbox | POST | /v2/sessions/{session_id}/mailbox | JSON',
+  'WaitSessions | POST | /v2/sessions/wait | JSON',
+  'AcquireWriterLease | POST | /v2/workspaces/lease | JSON',
+  'ReleaseWriterLease | DELETE | /v2/workspaces/lease | JSON',
+  'TransferWriterLease | POST | /v2/workspaces/lease/transfer | JSON',
+  'CreateArtifact | POST | /v2/artifacts | application/octet-stream request, JSON response',
+  'GetArtifact | GET | /v2/artifacts/{artifact_id} | Binary response',
+  'StreamEvents | GET | /v2/sessions/{session_id}/events | text/event-stream',
+]);
+
+function validateV2WireMap(architecture, errors) {
+  const markers = [...architecture.matchAll(/<!-- contract-operation-map:(start|end) -->/g)];
+  const [start, end] = markers;
+  if (markers.length !== 2 || start[1] !== 'start' || end[1] !== 'end') {
+    errors.push('Architecture must contain exactly one ordered Dolgorae v2 operation map marker pair');
+    return;
   }
-  return text.slice(firstStart + start.length, firstEnd);
+  const mapStart = architecture.indexOf('### 6.4 ');
+  const mapEnd = architecture.indexOf('### 6.5 ', mapStart);
+  if (mapStart < 0 || mapEnd < 0 || start.index < mapStart || end.index >= mapEnd
+      || !markers.every(marker => architecture[marker.index - 1] === '\n'
+        && architecture[marker.index + marker[0].length] === '\n')) {
+    errors.push('Architecture must place the Dolgorae v2 operation map markers on their own lines in §6.4');
+    return;
+  }
+
+  const [header, divider, ...rows] = architecture.slice(start.index + start[0].length, end.index)
+    .split('\n').map(line => line.trim()).filter(Boolean);
+  if (header !== '| Client method | HTTP method | Path template | Wire profile |'
+      || !/^\|(?:\s*:?-{3,}:?\s*\|){4}$/.test(divider || '')) {
+    errors.push('Malformed Dolgorae v2 operation map header');
+  }
+  const seen = new Set();
+  for (const line of rows) {
+    const cells = line.split('|').map(cell => cell.trim());
+    if (cells.length !== 6 || cells[0] || cells[5] || cells.slice(1, 5).some(cell => !cell)) {
+      errors.push(`Malformed Dolgorae v2 operation map row: ${line}`);
+      continue;
+    }
+    const tuple = cells.slice(1, 5).map(cell => cell.replace(/^`([^`]+)`$/, '$1')).join(' | ');
+    if (seen.has(tuple)) errors.push(`Duplicate Dolgorae v2 operation: ${tuple}`);
+    if (!v2WireOperations.has(tuple)) errors.push(`Unexpected Dolgorae v2 operation: ${tuple}`);
+    seen.add(tuple);
+  }
+  for (const tuple of v2WireOperations) {
+    if (!seen.has(tuple)) errors.push(`Missing Dolgorae v2 operation: ${tuple}`);
+  }
+}
+
+const epicSummaryPattern = /^\| (E\d+) \| ([^|]+) \| ([^|]+) \| ([^|]+) \|$/gm;
+
+function* linesOutsideFences(text) {
+  let fence = null;
+  for (const line of text.split('\n')) {
+    const marker = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
+    if (fence) {
+      if (marker && marker[1][0] === fence[0] && marker[1].length >= fence.length && !marker[2].trim()) fence = null;
+      continue;
+    }
+    if (marker) {
+      fence = marker[1];
+      continue;
+    }
+    yield line;
+  }
+}
+
+function requirementTableLines(text) {
+  return text.split('\n')
+    .map(line => line.trimStart().replace(/^\|\s*(?=REQ-)/, '| '))
+    .filter(line => line.startsWith('| REQ-'));
+}
+
+function readReleaseScope(roadmap, epics, errors) {
+  const sections = [...linesOutsideFences(roadmap)].join('\n').split(/^## /m).filter(part => part.startsWith('8. '));
+  const declarations = sections.flatMap(part => part.split('\n').filter(line => /^\s*Release scope\b/.test(line)));
+  if (sections.length !== 1 || declarations.length !== 1) {
+    errors.push('Release readiness: Roadmap §8 must contain exactly one Release scope declaration');
+    return new Set();
+  }
+
+  const range = declarations[0].match(/^Release scope: (E(?:0|[1-9]\d*))\.\.(E(?:0|[1-9]\d*))$/);
+  if (!range) {
+    errors.push('Release readiness: invalid Release scope format (expected Release scope: E<number>..E<number>)');
+    return new Set();
+  }
+  const [, first, last] = range;
+  if (!epics.has(first) || !epics.has(last)) {
+    errors.push(`Release readiness: unregistered Release scope endpoint in ${first}..${last}`);
+    return new Set();
+  }
+  const firstNumber = Number(first.slice(1));
+  const lastNumber = Number(last.slice(1));
+  if (firstNumber > lastNumber) {
+    errors.push(`Release readiness: reversed Release scope ${first}..${last}`);
+    return new Set();
+  }
+  return new Set([...epics.keys()].filter(id => {
+    const number = Number(id.slice(1));
+    return number >= firstNumber && number <= lastNumber;
+  }));
 }
 
 // Explicit whole-v0.1 dispositions are separate from historical component rows.
@@ -152,8 +259,7 @@ export function validateReleaseReadiness(root, spec, roadmap) {
   const accepted = section(spec, '## 7. Current State ledger', '## 8.', errors);
   function rows(text, label) {
     const result = new Map();
-    for (const line of text.split('\n')) {
-      if (!/^\| REQ-/.test(line)) continue;
+    for (const line of requirementTableLines(text)) {
       const cells = line.split(/(?<!\\)\|/).slice(1, -1).map(cell => cell.trim());
       const id = cells[0];
       if (!/^REQ-[A-Z0-9-]+$/.test(id) || result.has(id) || !line.endsWith('|')) {
@@ -176,28 +282,27 @@ export function validateReleaseReadiness(root, spec, roadmap) {
     const cells = line.split('|').map(cell => cell.trim());
     if (cells.length === 7 && taskPattern.test(cells[1])) tasks.set(cells[1], cells[3]);
   }
-  const epics = new Map([...roadmap.matchAll(/^\| (E\d+) \| ([^|]+) \| ([^|]+) \| ([^|]+) \|$/gm)]
+  const epics = new Map([...roadmap.matchAll(epicSummaryPattern)]
     .map(match => [match[1], match[2].trim()]));
+  const scope = readReleaseScope(roadmap, epics, errors);
+  const releaseEpics = new Set();
   for (const [id, state] of tasks) {
-    if (['Deferred', 'Retired'].includes(state)) continue;
-    if (state !== 'Completed') errors.push(`Release readiness: required Task ${id} is ${state}`);
     const epic = id.split('-')[0];
+    if (!scope.has(epic) || ['Deferred', 'Retired'].includes(state)) continue;
+    releaseEpics.add(epic);
+    if (state !== 'Completed') errors.push(`Release readiness: required Task ${id} is ${state}`);
+  }
+  for (const epic of releaseEpics) {
     if (epics.get(epic) !== 'Completed') errors.push(`Release readiness: required Epic ${epic} is not Completed`);
   }
+  if (scope.size && !releaseEpics.size) errors.push('Release readiness: Release scope selects no executable Tasks');
   if (!tasks.size) errors.push('Release readiness: missing Task inventory');
 
   let memo = '';
   try { memo = fs.readFileSync(path.join(root, 'docs', 'implementation-memo.md'), 'utf8'); }
   catch { errors.push('Release readiness: cannot read acceptance evidence owner'); }
   const anchors = new Set();
-  let fence = null;
-  for (const line of memo.split('\n')) {
-    const marker = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
-    if (fence) {
-      if (marker && marker[1][0] === fence[0] && marker[1].length >= fence.length && !marker[2].trim()) fence = null;
-      continue;
-    }
-    if (marker) { fence = marker[1]; continue; }
+  for (const line of linesOutsideFences(memo)) {
     const match = line.match(/^#{1,6} (.+)$/);
     if (!match) continue;
     const base = match[1].toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, '').trim().replace(/\s/g, '-');
@@ -221,15 +326,19 @@ export function validateReleaseReadiness(root, spec, roadmap) {
   for (const [id, cells] of recommendedRows) {
     if (!requiredRows.has(id) || ![3, 4].includes(cells.length) || !cells[1] || !cells[2]) errors.push(`Release readiness: invalid recommended row ${id}`);
   }
-  for (const [id] of requiredRows) {
+  for (const [id, cells] of requiredRows) {
+    const owner = cells[3];
+    if (!owner || !scope.has(owner.split('-')[0])) continue;
     const current = acceptedRows.get(id);
     const exception = recommendedRows.get(id)?.[3];
     const promoted = disposition(current?.[3], 'promoted', id);
     const excepted = exception ? disposition(exception, 'accepted-incomplete', id) : false;
     if (promoted && excepted) errors.push(`Release readiness: conflicting dispositions for ${id}`);
-    if (!promoted && !excepted) errors.push(`Release readiness: ${recommendedRows.has(id) ? 'Recommended' : 'Release'} requirement ${id} lacks an explicit v0.1 disposition`);
+    if (!promoted && !excepted) {
+      const tier = recommendedRows.has(id) ? 'Recommended' : 'Release';
+      errors.push(`Release readiness: ${tier} requirement ${id} lacks an explicit v0.1 disposition (owner ${owner})`);
+    }
     if (promoted && (!current[1] || !current[2])) errors.push(`Release readiness: missing Current State or evidence for ${id}`);
-    const owner = requiredRows.get(id)[3];
     if ((promoted || excepted) && tasks.get(owner) !== 'Completed') errors.push(`Release readiness: disposition for ${id} has incomplete owner ${owner}`);
   }
   return {errors: [...new Set(errors)], warnings: []};
@@ -256,35 +365,15 @@ export function validateRepository(root, options = {}) {
 
   const roadmap = documents.get('roadmap.md');
   const architecture = documents.get('architecture.md');
-  const currentOperationMap = uniqueMarkerSection(
-    architecture,
-    '<!-- contract-operation-map:start -->',
-    '<!-- contract-operation-map:end -->',
-    errors,
-    'current checked operation map',
-  );
-  for (const operation of ['GetOrchestratedSession', 'ListOrchestratedSessionResults']) {
-    if (!currentOperationMap.includes(`OrchestrationService.${operation}`)) {
-      errors.push(`Checked consumer operation map is missing OrchestrationService.${operation}`);
-    }
-  }
-  for (const rpc of [
-    'RunService.CreateWriteContinuation',
-    'RunService.DeleteRun',
-    'RunService.ForkRun',
-    'RunService.SetDefaultEffort',
-    'RunService.VerifyRun',
-    'RuntimeService.ListProfileDiagnostics',
-    'WriterService.CancelWriterHandoff',
-    'WriterService.CommitWriterHandoff',
-    'WriterService.PrepareWriterHandoff',
-  ]) {
-    if (currentOperationMap.includes(rpc)) errors.push(`Checked consumer operation map contains unavailable RPC ${rpc}`);
-  }
+  validateV2WireMap(architecture, errors);
   const tasks = new Map();
   for (const line of roadmap.split('\n')) {
     const cells = line.split('|').map(cell => cell.trim());
-    if (cells.length !== 7 || !taskPattern.test(cells[1])) continue;
+    if (!/^\|\s*E\d+-T\d+\b/.test(line)) continue;
+    if (cells.length !== 7 || cells[0] || cells[6] || !taskPattern.test(cells[1]) || cells.slice(2, 6).some(cell => !cell)) {
+      errors.push(`Malformed Task row: ${line}`);
+      continue;
+    }
     const [id, phase, state, prerequisites] = cells.slice(1, 5);
     if (tasks.has(id)) errors.push(`Duplicate Task: ${id}`);
     if (!states.has(state) || !phases.has(phase)) errors.push(`Invalid phase/status: ${id}: ${phase}/${state}`);
@@ -328,7 +417,11 @@ export function validateRepository(root, options = {}) {
     if (epicBlocks.includes(epic)) errors.push(`First-release Epic ${epic} is interleaved across Task blocks`);
     epicBlocks.push(epic);
   }
-  const epicSummaries = [...roadmap.matchAll(/^\| (E\d+) \| ([^|]+) \| ([^|]+) \| ([^|]+) \|$/gm)];
+  const epicSummaries = [...roadmap.matchAll(epicSummaryPattern)];
+  const summaryRows = new Set(epicSummaries.map(match => match[0]));
+  for (const line of roadmap.split('\n')) {
+    if (/^\|\s*E\d+\b(?!-)/.test(line) && !summaryRows.has(line)) errors.push(`Malformed Epic row: ${line}`);
+  }
   const summaryIds = epicSummaries.map(match => match[1]);
   if (summaryIds.length !== new Set(summaryIds).size) errors.push('Duplicate Epic summary row');
   for (const [, epic, state, , dossier] of epicSummaries) {
@@ -380,7 +473,6 @@ export function validateRepository(root, options = {}) {
   const e12State = epicSummaries.find(match => match[1] === 'E12')?.[2].trim();
   const e1State = epicSummaries.find(match => match[1] === 'E1')?.[2].trim();
   const currentSnapshot = section(architecture, '## 19. Current snapshot', '### 19.1 ', errors);
-  const releasedProviderAccepted = tasks.get('E2-T1')?.state === 'Completed';
   if (e12State === 'Completed' && !currentSnapshot.includes('E12 is `Completed`')) {
     errors.push('Architecture current snapshot must identify E12 as Completed');
   }
@@ -390,37 +482,14 @@ export function validateRepository(root, options = {}) {
   if (tasks.get('E1-T1')?.state === 'Completed' && !currentSnapshot.includes('E1-T1 is `Completed`')) {
     errors.push('Architecture current snapshot must identify E1-T1 as Completed');
   }
-  if (tasks.get('E1-T1')?.state === 'Completed') {
-    const providerBoundary = releasedProviderAccepted
-      ? 'Production commands assemble the released-provider gateway, Controller store, timeline and Artifact adapters when the configured provider passes admission.'
-      : 'No Runtime Provider adapter';
-    const currentTopology = section(architecture, '### 19.4 ', '### 19.5 ', errors);
-    if (!(releasedProviderAccepted ? currentTopology : architecture).includes(providerBoundary)) {
-      errors.push(`Architecture must retain the current provider boundary: ${providerBoundary}`);
-    }
-    for (const boundary of [
-      tasks.get('E8-T3')?.state === 'Planned' ? 'Production authentication,' : 'Runtime ports are unavailable by default;',
-    ]) {
-      if (!architecture.includes(boundary)) errors.push(`Architecture must retain the E1-T1 boundary: ${boundary}`);
-    }
-  }
-  if (tasks.get('E1-T4')?.state === 'Planned') {
-    if (!architecture.includes('No Gul SQLite schema exists.')) errors.push('Architecture must retain the pre-E1-T4 SQLite absence boundary');
-  } else if (!architecture.includes(tasks.get('E8-T3')?.state === 'Planned'
-    ? 'Gul-only SQLite schema and repositories exist in isolated tests; no production database lifecycle is enabled.'
-    : releasedProviderAccepted
-      ? 'Gul-only SQLite repositories are opened by the shared authenticated host; E2 released-provider acceptance with permitted native fakes is complete.'
-      : 'Gul-only SQLite repositories are opened by the shared authenticated host; live-provider acceptance remains disabled.')) {
-    errors.push('Architecture must distinguish isolated SQLite repositories from production database lifecycle');
-  }
-  if (tasks.get('E1-T3')?.state === 'Planned') {
-    if (!architecture.includes('No ConnectRPC service exists.')) errors.push('Architecture must retain the pre-E1-T3 ConnectRPC absence boundary');
-  } else if (!architecture.includes(tasks.get('E8-T3')?.state === 'Planned'
-    ? 'ConnectRPC services are declared and generated; isolated protected route assembly exists, but production host mounting is not enabled.'
-    : releasedProviderAccepted
-      ? 'ConnectRPC services are declared, generated and mounted behind the shared authentication boundary; E2 accepts the configured released-provider assembly with permitted native fakes.'
-      : 'ConnectRPC services are declared, generated and mounted behind the shared authentication boundary; live-provider assembly remains unqualified.')) {
-    errors.push('Architecture must distinguish isolated ConnectRPC route assembly from production host mounting');
+  const currentTopology = section(architecture, '### 19.4 ', '### 19.5 ', errors);
+  for (const [boundary, sentence] of [
+    ['Dolgorae v2 manager and engine', 'Production commands assemble the Dolgorae v2 manager and engine.'],
+    ['verified Dolgorae v2 socket transport', "The engine uses the daemon's verified local Unix domain socket over HTTP/1.1 with JSON, SSE and binary artifact bodies."],
+    ['Gul-owned SQLite v23 database', 'The shared host opens the Gul-owned SQLite v23 database.'],
+    ['authenticated Gul ConnectRPC mounting', 'Gul ConnectRPC services are generated and mounted behind the shared authentication boundary.'],
+  ]) {
+    if (!currentTopology.split('\n').includes(sentence)) errors.push(`Architecture §19.4 is missing the ${boundary} boundary`);
   }
   if (tasks.get('E1-T2')?.state === 'Completed') {
     const architectureCommands = section(architecture, '### 17.1 ', '## 18.', errors);
@@ -428,13 +497,13 @@ export function validateRepository(root, options = {}) {
     for (const boundary of [
       'One checked React bundle and shared browser/shell asset delivery exist.',
     ]) {
-      if (!architecture.includes(boundary)) {
+      if (!currentTopology.includes(boundary)) {
         errors.push(`E1-T2 shared-bundle boundary is missing: ${boundary}`);
       }
     }
     if (tasks.get('E1-T5')?.state === 'Planned') {
       if (!architecture.includes('No Wails host exists.')) errors.push('Architecture must retain the pre-E1-T5 Wails absence boundary');
-    } else if (!architecture.includes(tasks.get('E8-T3')?.state === 'Planned' ? 'An isolated Wails shell foundation reuses the shared core and checked bundle; authenticated attach is not enabled.' : 'The Wails shell uses the shared authenticated HTTPS host and verified attachment; live-provider qualification remains pending.')) {
+    } else if (!architecture.includes(tasks.get('E8-T3')?.state === 'Planned' ? 'An isolated Wails shell foundation reuses the shared core and checked bundle; authenticated attach is not enabled.' : 'The Wails shell uses the shared authenticated HTTPS host and verified attachment.')) {
       errors.push('Architecture must distinguish the isolated Wails shell from authenticated attach');
     }
     if (tasks.get('E1-T5')?.state !== 'Planned' && !documents.get('required-specs.md').includes(tasks.get('E8-T3')?.state === 'Planned' ? 'The Wails shell has no authenticated attach.' : 'the E8-T3 host provides verified authenticated Wails attachment;')) {
@@ -521,35 +590,36 @@ export function validateRepository(root, options = {}) {
   const spec = documents.get('required-specs.md');
   const current = section(spec, '### 5.1 ', '## 6.', errors);
   const deferred = section(spec, '## 6. Deferred State ledger', '## 7.', errors);
-  const requirementPattern = /^\| (REQ-[A-Z0-9-]+) \|/gm;
-  const currentIds = [...current.matchAll(requirementPattern)].map(match => match[1]);
-  const deferredIds = [...deferred.matchAll(requirementPattern)].map(match => match[1]);
-	const requirementOwners = new Map();
+  const requirementPattern = /^\| (REQ-[A-Z0-9-]+) \|/;
+  const requirementIds = ledger => requirementTableLines(ledger).map(line => line.match(requirementPattern)?.[1]).filter(Boolean);
+  const currentIds = requirementIds(current);
+  const deferredIds = requirementIds(deferred);
+  const requirementOwners = new Map();
   for (const [label, ids] of [['active', currentIds], ['deferred', deferredIds]]) {
     if (!ids.length || ids.length !== new Set(ids).size) errors.push(`Missing or duplicate ${label} requirement definitions`);
   }
   for (const id of currentIds) if (deferredIds.includes(id)) errors.push(`Requirement is both active and deferred: ${id}`);
   const deferredOwners = new Set([...roadmap.matchAll(/^\| (Deferred-[A-Za-z0-9-]+) \| Deferred \|/gm)].map(match => match[1]));
   for (const [ledger, isDeferred] of [[current, false], [deferred, true]]) {
-    for (const line of ledger.split('\n')) {
+    for (const line of requirementTableLines(ledger)) {
       const cells = line.split('|').map(cell => cell.trim());
       if (cells.length < 4 || !/^REQ-[A-Z0-9-]+$/.test(cells[1])) continue;
       const owner = cells[cells.length - 2];
-	  requirementOwners.set(cells[1], owner);
+      requirementOwners.set(cells[1], owner);
       const task = tasks.get(owner);
       if (!task && !(isDeferred && deferredOwners.has(owner))) errors.push(`${cells[1]} has unknown owner ${owner}`);
       if (task && !isDeferred && ['Deferred', 'Retired'].includes(task.state)) errors.push(`Active requirement ${cells[1]} has non-release owner ${owner}`);
     }
   }
-	const acceptedState = section(spec, '## 7. Current State ledger', '## 8.', errors);
-	for (const id of [...acceptedState.matchAll(requirementPattern)].map(match => match[1])) {
-	  const owner = requirementOwners.get(id);
-	  if (!owner) {
-	    errors.push(`Accepted Current State requirement ${id} has no active requirement owner`);
-	  } else if (tasks.get(owner)?.state !== 'Completed') {
-	    errors.push(`Accepted Current State requirement ${id} has incomplete owner ${owner}`);
-	  }
-	}
+  const acceptedState = section(spec, '## 7. Current State ledger', '## 8.', errors);
+  for (const id of requirementIds(acceptedState)) {
+    const owner = requirementOwners.get(id);
+    if (!owner) {
+      errors.push(`Accepted Current State requirement ${id} has no active requirement owner`);
+    } else if (tasks.get(owner)?.state !== 'Completed') {
+      errors.push(`Accepted Current State requirement ${id} has incomplete owner ${owner}`);
+    }
+  }
 
   const adrs = documents.get('architecture-decision-records.md');
   const index = new Set([...adrs.matchAll(/^\| (ADR-\d{4}) \|/gm)].map(match => match[1]));
@@ -577,7 +647,7 @@ export function validateRepository(root, options = {}) {
   return {
     errors,
     warnings,
-    summary: `${requiredCount} first-release Tasks, ${deferredCount} deferred, ${active.length} active, ${currentIds.length} active requirements, ${deferredIds.length} deferred requirements, ${index.size} ADRs, ${registry.size} permanent Task IDs (${reservedCount} reserved); DAG, Epic blocks/order, phases, owners, identities, and links valid; ${evidence.mode === 'source-export' ? 'historical nondeletion unverified' : 'committed identity history verified'}`,
+    summary: `${requiredCount} executable Tasks, ${deferredCount} deferred, ${active.length} active, ${currentIds.length} active requirements, ${deferredIds.length} deferred requirements, ${index.size} ADRs, ${registry.size} permanent Task IDs (${reservedCount} reserved); DAG, Epic blocks/order, phases, owners, identities, and links valid; ${evidence.mode === 'source-export' ? 'historical nondeletion unverified' : 'committed identity history verified'}`,
   };
 }
 

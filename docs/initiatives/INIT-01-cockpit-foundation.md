@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Order | 1 of 8 |
-| Status | Planned |
+| Status | Active |
 | Package | Gul E18 (preparation) → Dolgorae EPIC-036 → Gul E19 (integration and verification) |
 | Acceptance Task | Gul E19-T2 |
 | Index | [Initiatives](README.md) |
@@ -39,11 +39,15 @@
 
 ## 3. Order and gates
 
-1. Gul E18. Gate K0 (satisfied). No tool Epic is needed.
-2. Dolgorae EPIC-036. It depends on no other Dolgorae Epic. Dolgorae runs it
-   alongside its own EPIC-027 and completes it before its EPIC-028 starts;
-   neither is a member.
-3. Gul E19. Gate K1: Dolgorae EPIC-036 complete.
+1. Gul E18. K0 is satisfied. The Master-approved Execution Envelope records
+   the Phase 0 pass at `a53dd0f` immediately before E18 launch:
+   `bash scripts/check-sot.sh`, `node scripts/test-sot.mjs` and serial
+   `make test` all exited 0.
+2. Dolgorae EPIC-036 is COMPLETED at
+   `2e5235a3b9d2d51cb463bee6bbe2ca145b219622`.
+3. K1 is pending. Before Gul E19 enters, record the delivered EPIC-036 build's
+   binary digest in the §9 progress log under Initiative index §7, step 4.
+   E19-T1 and E19-T2 use that pinned build.
 
 Decisions: D24 (E18-T1 rebaselines first), D32 (Dolgorae exception), D33
 (no process management), D35 (EPIC-036 is part of the INIT-07 chain).
@@ -60,9 +64,7 @@ External members and non-member predecessors: none.
 
 ## 5. Acceptance (E19-T2)
 
-E18-T10 has already checked scenarios 1–9 against fake tools. E19-T2 repeats
-them with the real Dolgorae build registered beside the fakes, and adds
-scenarios 10 and 11.
+E18-T10 checks scenarios 1–9 against fake tools. E19-T2 repeats them with the pinned Dolgorae build beside the fakes and adds scenarios 10 and 11.
 
 ### 5.1 Environment
 
@@ -97,9 +99,12 @@ scenarios 10 and 11.
    fake manifest marks remote but the first-release scope excludes.
    Expected: the first two succeed with the client-context headers recorded;
    the third is refused by Gul, never forwarded.
-5. **Step-up.** Run a destructive operation remotely without step-up, with
-   step-up, and after the step-up window expires. Expected: refused, allowed,
-   refused.
+5. **Step-up.** Use an injected clock to check a remote destructive
+   operation without step-up, just before the five-minute grant expires, and
+   at exact expiry (D47). Expected: refused, allowed, refused. Check the same
+   boundary for a Dolgorae `protected` interaction answer from `remote` (D48).
+   The Gul server must block missing and expired step-up before dispatch.
+   Confirm the Mac-local answer path follows existing policy.
 6. **Tool-performed administration.** Send an `admin_config` request from
    the remote origin, then from the Mac-local origin with step-up and
    confirmation. Expected: refused remotely; forwarded locally and carried
@@ -122,11 +127,12 @@ scenarios 10 and 11.
     Expected: identical results to the v0.1.0 baseline; the new
     `context_refs` field and capability report are tolerated; Gul never
     terminates `dolgorae serve` across a Gul restart.
-11. **Dolgorae refs exported.** Create a session through Gul and let it start
-    a Turn. Expected: the scripted provider process records an
-    `AQUARIUM_CONTEXT` that carries the session's own two Dolgorae refs, as
-    Dolgorae TASK-140 verifies on its side; the session list filtered by the
-    Workspace returns it.
+11. **Dolgorae refs exported.** Create a session through Gul with explicit
+    refs and start a Turn on the pinned EPIC-036 build. Read the returned
+    `context_refs` and find the session with separate `workspace` and
+    `context_ref` filters. Expected: the scripted provider process environment
+    contains Dolgorae's `AQUARIUM_CONTEXT` with the session and root-session
+    refs and the bounded explicit refs (D13).
 
 ### 5.3 Negative, security and privacy checks at the remote boundary
 
@@ -160,12 +166,16 @@ and E19-T2 has passed (D44).
 
 ## 7. Open decisions and risks
 
-- Specification item 2 and 12: the step-up window, and whether answering a
-  Dolgorae `protected` interaction needs step-up (E18-T7).
-- Specification item 15: requirement ownership between E18-T1 and each area's
-  first Task (R2-26, E18-T1).
-- Dossier Section 10 items for E18 and E19: R2-09, R1-13, R2-11, R1-19, R1-32, R2-12,
-  R2-02, R5-26, R1-18, R2-18, R1-12, R1-34, R2-06, R1-36, R1-26 and R2-17.
+- D47 sets the five-minute window and injectable clock. Specification item 2
+  remains open for additional step-up beyond §10 and D48.
+- D48 resolves item 12 and R2-06. E18-T7 applies the remote check before
+  dispatching a Dolgorae `protected` answer.
+- D49 resolves item 15 and R2-26. E18-T1 records the shared bridge, E18/E19
+  detail and the Podway transfers. Each E20–E33 Epic's first Task owns its
+  detailed requirements and contract changes.
+- Dossier Section 10 implementation items for E18 and E19: R2-09, R1-13,
+  R2-11, R1-19, R1-32, R2-12, R2-02, R5-26, R1-18, R2-18, R1-12, R1-34,
+  R1-36, R1-26 and R2-17.
 - R2-02 names session-list paging from Dolgorae TASK-142. That Task belongs to
   Dolgorae EPIC-037, which is optional and outside every Initiative; E18-T4
   keeps reading the unbounded list unless Master schedules EPIC-037.
@@ -176,14 +186,9 @@ and E19-T2 has passed (D44).
 
 ## 8. Coordination
 
-- At Dolgorae EPIC-036 start, after E18 is complete: a Sorage Handoff to
-  Dolgorae with INIT-01 and its capability; the acceptance Task E19-T2 and
-  scenarios 10 and 11; Gul's expectations that the change is additive and
-  needs no Gul change (Dolgorae's own acceptance), that Gul shows the default
-  instance only, and that the exported context carries the session's two
-  Dolgorae refs and at most 14 others; E18's fake-tool harness, which
-  Dolgorae may run against; and the request to name the delivered commit and
-  binary digest at closeout.
+- Under Master's Q4 decision, skip the EPIC-036 start Handoff because that
+  Epic is already COMPLETED. Follow Initiative index §7, step 4 to record the
+  delivered build's binary digest in §9 before E19 enters.
 - At INIT-01 completion, Gul records the result here; a notice to Dolgorae
   needs Master's direction.
 
@@ -192,3 +197,4 @@ and E19-T2 has passed (D44).
 | Date | Entry |
 | --- | --- |
 | 2026-11-29 | Registered under D40–D46 |
+| 2026-12-02 | E18-T1 completed the v2 rebaseline and adopted the cockpit under D47–D49. The approved Execution Envelope records the Phase 0 structural, fixture and serial `make test` passes (all exit 0) on `a53dd0f` before E18 launch. Dolgorae EPIC-036 is COMPLETED at `2e5235a3b9d2d51cb463bee6bbe2ca145b219622`. K1 is pending. Record the delivered EPIC-036 build binary digest here under Initiative index §7, step 4 before E19 enters |

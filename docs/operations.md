@@ -2,16 +2,19 @@
 
 ## Current Dolgorae v2 Operations Baseline (v0.1.0)
 
-Gul v0.1.0 operates against Dolgorae v2 (`v0.2.0`) over its local Unix domain
-socket HTTP/1.1 JSON + SSE API (`~/.dolgorae/run/dolgorae.sock`, authenticated
-via OS `LOCAL_PEERCRED`). Dolgorae v2 runs as an independent daemon so active AI
-turns survive Gul restarts. Markdown Roles are loaded directly from
-`~/.dolgorae/roles/` and `<workspace>/.dolgorae/roles/` (manageable from Gul's
-`Role` tab) without legacy v0.1.4 gRPC controllers or
-`<DataRoot>/provisioning-input.json` captures.
+Gul v0.1.0 connects to the Dolgorae v2 daemon over its local Unix domain
+socket (default `~/.dolgorae/run/dolgorae.sock`). Gul checks the socket owner
+and peer UID before using HTTP/1.1 with JSON, SSE for events and binary
+artifact bodies. The browser and desktop shell connect to Gul's authenticated
+HTTPS/ConnectRPC host. Gul stores its own state in SQLite schema v23.
 
-> Historical v0.1.4 / gRPC controller and provisioning references in lower
-> sections remain only as archived provenance for branch `legacy/v0.1-h4`.
+Gul can start `dolgorae serve` detached when absent. Stopping or restarting Gul
+leaves the daemon and its active Turns running. Markdown Roles are read from
+`~/.dolgorae/roles/` and `<workspace>/.dolgorae/roles/` and are available in the
+`Role` tab.
+
+The Controller, gRPC gateway and provisioning-capture procedures below
+document the historical `legacy/v0.1-h4` baseline.
 
 ## Browser notifications and offline use
 
@@ -191,12 +194,11 @@ Free-form provider text is discarded without buffering it, so tokens,
 carrier/socket paths, prompts and answers cannot enter the log. Caller-supplied
 metadata is not accepted. This conservative policy omits the provider's message
 wording. Settings offers an explicit diagnostic view and copy action.
-The summary includes bounded public versions, cached compatibility/reachability,
-checkpoint and Controller health, safe errors, and certificate/Serve state. Unknown
-values stay unknown. It reads held/local facts without probing the provider or
-Serve; it contains no paths, identities, capability material or raw errors.
-Live-provider logging qualification belongs to E16-T14/T15. Real gateway use still
-requires the rebuild dossier's operation-specific approval.
+The legacy v0.1 diagnostic summary reported bounded public versions, cached
+compatibility and reachability, checkpoint and Controller health, safe errors,
+and certificate/Serve state. It used local facts, preserving unknown values and
+excluding paths, identities, capability material and raw errors.
+E16-T14/T15 owned live-provider logging qualification for that gateway.
 
 E8-T3 provides a deployment validator and a launchd plist renderer in
 `internal/deployment`. They have no installation or Tailscale mutation side
@@ -324,6 +326,8 @@ Workspace add, open the child, register. Deeper or multiple-root selections can
 need more steps. Renaming and hiding are local presentation changes. Explicit
 removal never deletes the original directory and refuses live or unresolved work.
 
+Historical `legacy/v0.1-h4` setup follows. For shipped v2, choose a Markdown Role from the public catalog in New Session.
+
 Choose a creation-eligible Profile before importing a capture when several
 Profiles are available. New creation requires Codex >=0.172.0 (raised from 0.169.0 on 2026-11-25), Compatible or
 Unverified status, no Profile blockers and the dedicated lane. Settings and
@@ -355,6 +359,8 @@ Settings sign-out to revoke the browser session. If revocation cannot be
 confirmed, use the login page's sign-out retry action.
 
 ## Session management and Controller adoption
+
+Historical `legacy/v0.1-h4` procedure.
 
 Open a Direct Session's session-management panel to rename it. The name is Gul
 metadata and does not rename a provider Run. The creation choice remains visible
@@ -455,6 +461,8 @@ released-identity handoff; strict executable hashing remains in force. The expli
 H3 and historical released-v1 path retain their existing boundaries.
 
 ## Session creation and recovery
+
+The Controller and capture procedures here describe `legacy/v0.1-h4`.
 
 Modern public-v2 creation, original-key recovery (including optional
 `RECONCILE_START`), and stored-revision submission are implemented across
@@ -618,7 +626,7 @@ SIGINT/SIGTERM. After wake or reconnect, refresh the browser to read current
 authentication and navigation. Verify the replacement binary before loading the
 agent; E16-T14..T16 own live provider wake/recovery qualification. Verify that the agent
 can resolve the qualified `tailscale` executable in its own environment. Select
-the qualified Dolgorae executable with an absolute `--dolgorae-executable` path,
+the Dolgorae v2 executable with an absolute `--dolgorae-executable` path,
 or verify its lookup in the agent environment; launchd does not inherit an
 interactive shell PATH.
 
@@ -629,7 +637,8 @@ their parent directories, then returns plist bytes. Installation, loading,
 unloading, upgrades, and log rotation belong to the host operation that uses
 those bytes; the renderer performs none of them. For an upgrade, unload the
 agent so `KeepAlive` cannot restart the old binary, wait for the owner to shut
-down gracefully, replace and verify the binary, then load the agent again.
+down gracefully, replace and verify the binary, then load the agent again. This LaunchAgent runs the Gul host. It leaves the
+Dolgorae daemon running across Gul upgrades.
 
 ## Gul commands
 
@@ -642,14 +651,10 @@ bounded to 30 seconds; a failed load exits with an actionable error. Trusted
 `--workspace-root <approved absolute root>` and repeated `--policy <name>`
 select the released provider and its allowed launch inputs for a newly owned
 core. These flags also apply to `serve` and `launchd-plist`; they do not
-reconfigure an attached owner. New public-v2 sessions validate the selected
-Policy against the host's approved policies (supplied via `config.json`
-`policies` and/or repeated `--policy <name>` flags) and the exact host-prepared
-provisioning capture; missing, ambiguous or unapproved policies block creation
-with setup-required.
+reconfigure an attached owner. For the shipped v2 daemon, select a Role from the public v2 catalog when creating a session. Historical provisioning captures apply to the retired consumer.
 
 `gul serve --data-directory <protected absolute directory> --port 17423` starts
-only the shared HTTPS host. With no `--tailnet-host`, remote origins are absent;
+the shared HTTPS host in headless mode. With no `--tailnet-host`, remote origins are absent;
 local Gul.app use remains available. Add `--tailnet-host <node.ts.net:443>` only
 after preparing the matching Serve configuration. Startup takes one bounded
 read-only snapshot and an owned background worker refreshes Serve status every
@@ -661,23 +666,11 @@ the local-only Host, even if their Host and Origin claim loopback. Those headers
 only restrict routing and never grant identity. A failed or unverified snapshot blocks remote access
 without stopping local HTTPS. Forwarded identity is never used for authorization.
 
-If the provider fails its initial start, Gul keeps local presentation and files
-available with runtime actions blocked. Transient transport failure uses the same bounded supervisor as a later crash;
-a missing executable is retried every 60 seconds. After five starts within one
-minute, a five-minute cooldown precedes another backoff attempt.
-An accepted handshake later assembles runtime services without restarting Gul.
-Missing Workspace roots remain unavailable selections and do not block startup.
-
-Identity, protocol, socket and ownership rejection stop automatic retry. Check
-the qualified executable, protected runtime directories and approved roots before
-restarting the verified Gul owner. Closing an attached desktop window does not
-stop a headless owner. An installed launchd agent must be unloaded before
-stopping its owner, then loaded again after repair. A reported collision or stale
-socket requires ownership inspection. Gul scans only its protected gateway
-directories and verifies their `owner.json`, former host generation, child UID
-and start generation, pinned image digest and exact serve arguments. It sends
-SIGTERM and then SIGKILL only to a verified orphan; an active owner or unverifiable
-identity remains untouched. Leftover sockets are reported without unlinking them.
+If Dolgorae is unavailable, Gul continues to serve local presentation and
+files while blocking runtime operations. The v2 manager probes for readiness
+and compatibility. Check the selected executable, socket ownership and
+daemon health before retrying. Gul shutdown leaves the Dolgorae process and
+socket under Dolgorae's ownership.
 
 `gul diagnose --data-directory <directory> --tailnet-host <node.ts.net:443>`
 verifies the private local owner with a fresh nonce and certificate pin, then
@@ -805,16 +798,18 @@ not live model behavior. Production installation and cutover remain separate.
 
 ## Isolated assembled verification
 
-The E14 acceptance driver is a development fixture. Run the commands in
-[TESTING.md](../TESTING.md#assembled-application-acceptance) to exercise the real
-host and checked bundle with explicit stateful fakes. They allocate temporary
-Gul data, Workspace and client state and remove only their own fixture state.
-Production `gul` and `gul serve` assemble the configured released-provider
-gateway and protected Controller store. Runtime gates remain unavailable until
-the provider passes admission. E2 qualifies this assembly with the published
-Dolgorae release and permitted native fakes. E14 does not install a provider,
-create a live Controller, load launchd, expose Tailscale or qualify a supported
-device. E16-T14..T16 own live, device, fault/security and deployment qualification.
+Shipped `gul` and `gul serve` assemble the Dolgorae v2 manager and engine
+over the verified local socket, the authenticated HTTPS/ConnectRPC host and
+Gul SQLite v23. Dolgorae operations stay unavailable until the daemon passes
+the v2 readiness and compatibility checks.
+
+The released-provider gateway and protected Controller store belong to the
+historical v0.1 consumer. The E14 fixture in
+[TESTING.md](../TESTING.md#assembled-application-acceptance) exercised that host
+and checked bundle with isolated stateful fakes. E2 qualified its gateway
+against the published Dolgorae release with permitted native fakes.
+E16-T14..T16 owned legacy live, device, fault/security and deployment
+qualification.
 
 ## Migration backups, retention and development UI
 
@@ -824,16 +819,18 @@ interface directly while keeping frozen provider-v1 read/recovery/close support
 separate. Building the checked bundle changes no installed app or live provider
 state.
 
-Before every database version upgrade (now through schema v21, which appends
-`pruned_workspace_usage` after E16-T12's destructive migration 20), Gul writes a private 0600 SQLite image
-named `.gul-migration-v<previous-version>-<unique-value>.sqlite` beside the
-0700 database. Existing images are never replaced. A failed backup prevents the
-upgrade. Preserve these images for rollback; a legacy binary requires its
-older database image. Gul restores its data only and leaves provider state and
-carriers in place. A fresh production database is refused while Gul carrier
-directories remain; restore the matching Gul backup before startup.
+The shipped v2 assembly uses SQLite schema v23. Before each schema upgrade,
+Gul writes a private 0600 SQLite image named
+`.gul-migration-v<previous-version>-<unique-value>.sqlite` beside the
+database. A failed backup prevents the upgrade. Preserve the images for
+rollback with the matching Gul binary. Gul's backup covers only Gul data.
 
-Closed-session conversation retention defaults to 30 days. On the trusted host,
+The historical v0.1 consumer introduced `pruned_workspace_usage` in schema
+v21 after E16-T12's migration 20. Its carrier-directory startup guard and
+carrier recovery apply to that legacy assembly.
+
+In the legacy v0.1 assembly, closed-session conversation retention defaulted
+to 30 days. On the trusted host,
 set the positive whole-day `conversation_retention_days` property in the existing
 private `config.json`, preserve the other properties and owner-only permissions,
 and increment its `revision`. Restart the core to apply the setting. Omitted or

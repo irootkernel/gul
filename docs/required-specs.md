@@ -5,10 +5,10 @@
 | Document role | Normative product and system requirements |
 | Authority | Product requirements source of truth |
 | Product | Gul (굴) |
-| Subtitle | Remote operator interface for local development runtimes |
+| Subtitle | Remote operator interface and Aquarium cockpit |
 | Version | 0.1.0-dolgorae-consumer-v2-target |
-| Status | Approved Required State; E1-T1 through E1-T5 foundations, E14-T1 assembled fake-provider acceptance and E2 released-provider/native-fake integration completed; live/fault/device/deployment qualification remains E16-owned |
-| Last updated | 2026-11-23 |
+| Status | Shipped Dolgorae v2 baseline and approved cockpit Required State |
+| Last updated | 2026-12-02 |
 | Target | macOS host; modern desktop, iPad, and iPhone browsers |
 
 ## 1. Purpose, authority, and lifecycle
@@ -21,7 +21,7 @@ UNKNOWN/UNVERIFIED policy is distinct from missing or malformed facts. Explicit
 requests with requested and achieved BEST_EFFORT_PERSONAL_ALPHA may be eligible
 under the closed evaluator without claiming verified access. Published-artifact
 Go and full Chrome qualification and corrected-target independent review pass.
-The scoped Current State ledger below records that acceptance. E2 whole-Epic
+The scoped Current State ledger below records that legacy acceptance. E2 whole-Epic
 audit and independent review confirm all 29 E2-owned requirements and their
 integration seams. E16 retains live execution, broader provider/Worker faults,
 security and device/deployment qualification.
@@ -272,13 +272,17 @@ contract closeout alone does not authorize their removal.
 
 ## 2. Product definition and identity
 
-Gul is a single-user, LLM-free remote operator interface that runs on a macOS host and provides secure browser access to trusted local software-development runtimes over a Tailscale tailnet.
+Gul v0.1.0 is a single-user, LLM-free operator interface on macOS. Its sole
+execution provider is the independent Dolgorae v2 daemon. Dolgorae owns
+sessions, turns, Specialist execution, interactions, writer leases, history
+and closure. Gul owns the authenticated HTTPS delivery boundary, Workspace
+registration, drafts, presentation and contained FileService reads.
 
-For Gul v0.1.0, the sole execution provider is the **Dolgorae Runtime Provider**, targeting Dolgorae v0.1.4, `dolgorae.public.v2` and the agreed Gul consumer contract v2. A Gul Orchestrated Session has one Primary Run and provider-owned optional Specialist Runs. The retained internal term Direct Session denotes its one-to-one Primary Run binding, not the whole hierarchy. Explicit Orchestration Launch Intent creates the aggregate; control_mode alone does not. Dolgorae owns Codex App Server, execution, Broker membership, policy, writer, recovery, accepted history, and whole-session closure.
-
-Dolgorae TASK-068 publishes the checked successor consumer authority; TASK-069 records agreement on its exact revision and digests. Public-v2 fields and runtime support remain unpublished at this amendment. E12/E2's accepted v1 package and released v0.1.3 evidence remain historical Current State, and supported accepted records retain their qualified read/recovery paths. Gul never edits an independent contract copy. E16 qualifies actual Gul against isolated unpublished candidates; both products require their own gates, the same joint E2E campaign and final owner sign-off before either release.
-
-Gul owns remote UI, authentication, Runtime Provider integration, presentation metadata, browser event delivery, and a runtime-independent read-only FileService. Gul does not contain an LLM and never starts, connects to, supervises, or interprets Codex App Server directly.
+The cockpit target in ADR-0058 extends this interface to the registered
+Aquarium tools over their versioned public APIs. Each tool owns its data,
+rules and effects. Gul authenticates the user, routes permitted operations
+and projects tool state. Sections 5.11 and 5.12 record the requirements
+adopted at E18-T1.
 
 | Item | Value |
 |---|---|
@@ -327,6 +331,8 @@ This identity and its two historical predecessors are recorded in ADR-0042. Hist
 
 ## 4. Product invariants
 
+Controller and legacy Run transport rules refer to the historical consumer. Invariant 31 governs the shipped v2 runtime.
+
 1. Gul does not contain or invoke an LLM.
 2. Gul does not start or connect directly to Codex App Server.
 3. Every Direct Session is backed by exactly one Dolgorae Run.
@@ -357,7 +363,7 @@ This identity and its two historical predecessors are recorded in ADR-0042. Hist
 28. Protected interaction input is never journaled, cached, logged, returned to a browser, or stored outside the single provider hand-off.
 29. A required user action is never withheld because a Run falls outside the live subscription window.
 30. Workspace registration never resolves or reveals a path outside the host-configured workspace-root allowlist.
-31. Production runtime operations use only the negotiated Dolgorae local gRPC API over a Gul-managed user-private Unix socket; Machine CLI failure or gRPC incompatibility never triggers a silent production fallback.
+31. Production Dolgorae runtime operations use only the Dolgorae v2 API over the daemon's local Unix domain socket. Gul verifies the socket owner and peer UID before sending requests. The transport is HTTP/1.1 with JSON, SSE for session events, and binary artifact bodies. Socket, peer-verification, or API compatibility failures fail closed without a Machine CLI, TCP, or gRPC fallback.
 32. Browser clients never receive a Dolgorae socket path, Controller carrier path, private worker identifier, raw upstream event, or App Server transport detail.
 33. A successful event-stream connection grants no mutation authority, and a slow event consumer cannot block unary mutations.
 34. A threadless Run never acquires writer authority through a separate Acquire action when `threadless_acquire_write=false`; its first write is one explicit write Turn.
@@ -375,16 +381,16 @@ This identity and its two historical predecessors are recorded in ADR-0042. Hist
 46. An unresolved replay envelope has a fixed 72-hour v0.1 maximum retention configurable only downward; expiry removes replay material and preserves the non-secret attempt as `OutcomeUnknown` until authoritative reconciliation or explicit operator handling.
 47. No fresh ordinary prompt is queued, auto-sent, auto-interrupted, or injected into an active Primary Turn; drafts wait for explicit send after eligibility. Current Interaction answers remain available.
 48. Session Close targets the whole owned aggregate through the root and Broker. Gul never loops over child mutations or claims final closure while effects remain unknown.
-49. Podway observations are future and strictly read-only. No Gul API/backend/UI edits FSM, jumps/skips/forces/reexecutes nodes, or resets counts; changes require ordinary prompts judged by the executing LLM.
+49. Podway observation is strictly read-only. No Gul UI, backend, or API may edit the FSM, jump, skip, force-complete, or rerun a node, or reset counts. A user may request changes only in an ordinary prompt judged by the executing LLM under Podway rules. Only actual Podway state updates the view.
 
 ## 5. Required State ledger
 
-Every requirement below carries a release tier.
+The release gate applies the tiers below to requirements whose owning Tasks belong to the registered Epics selected by `Release scope:` in Roadmap §8. The SOT structural checks apply across the full roadmap and ledgers.
 
-- **Release tier** is the default. A Release-tier requirement must reach Current State with evidence before v0.1 qualifies.
-- **Recommended tier** is a named exception. A Recommended-tier requirement is still Required State and is still implemented when its owning task runs, but v0.1 may qualify with it explicitly recorded as accepted-incomplete rather than promoted.
+- **Release tier** is the default. A Release-tier requirement must reach Current State with evidence before an in-scope release qualifies.
+- **Recommended tier** is a named exception. A Recommended-tier requirement is still Required State and is still implemented under its owning Task. An explicit accepted-incomplete decision may qualify the release when it records the remaining scope and fallback.
 
-A requirement is Release tier unless it appears in the Recommended list below. Moving any requirement into or out of that list needs an accepted ADR and Roadmap change in the same reviewable change; a task may never silently demote its own requirement. Deferred State, in Section 6, is separate from both tiers and does not participate in v0.1 acceptance at all.
+A requirement is Release tier unless it appears in the Recommended list below. Moving any requirement into or out of that list needs an accepted ADR and Roadmap change in the same reviewable change; a task may never silently demote its own requirement. Deferred State in Section 6 is outside release qualification.
 
 The initial Recommended list is limited to workspace-review presentation extras whose absence removes convenience without weakening safety, authority, containment, or the core operate-a-Run loop, and each already has a Release-tier degradation path:
 
@@ -399,10 +405,11 @@ Every other requirement, including all authority, credential, path-containment, 
 
 ### 5.0 Consumer release profile and phase rules
 
-The first-release profile requires 27 methods from the producer contract,
-including complete ListRunTimelineItems and two read-only OrchestrationService
-queries. Do not use the known descriptor inventory as the runtime supported set.
-The complete descriptor's optional later methods are not prerequisites.
+Gul v0.1.0 ships the Dolgorae v2 socket API described in Architecture §§3 and 6.4. The E0..E17 gRPC and Controller rows document the historical gRPC consumer preserved on `legacy/v0.1-h4`.
+
+The historical gRPC profile required 27 methods, including complete
+`ListRunTimelineItems` and two read-only `OrchestrationService` queries.
+The descriptor also included methods outside that supported set.
 
 REQ-DIRECT-010, REQ-DIRECT-017 and REQ-CTRL-013 are defined only in the Deferred
 State ledger, owned by E4-T4. Shared safety requirements remain in the active
@@ -452,7 +459,7 @@ fakes; E16 retains live, device, fault/security and deployment proof.
 | REQ-HOST-001 | Gul MUST provide a Go core, loopback delivery, and persistence that run without Wails and without an LLM runtime. | The assembled core, listener, and persistence serve an authenticated client with no Wails process or real provider present; E1 supplies the foundation and E8 supplies authentication. | E14-T1 |
 | REQ-HOST-002 | One frontend bundle MUST serve both authenticated remote clients and the desktop shell. | The bundle is served over the authenticated listener and the shell reuses it with no second bundle or API surface. | E14-T1 |
 | REQ-HOST-007 | Gul MUST ship a macOS Wails v3 desktop shell that starts the shared core in-process when absent or attaches to the verified existing `gul serve`, adding no domain authority or second runtime path. | Authenticated desktop and singleton/verified-attach tests pass against the same API; E1-T5 supplies the shell foundation. Capability inventory shows only WebView delivery and host-native affordances. | E8-T3 |
-| REQ-HOST-008 | Gul MUST provide production `gul serve` headless mode that starts the shared core, authenticated HTTPS/ConnectRPC service, Dolgorae supervision, event aggregation, and FileService without a Wails window. | Headless browser E2E passes with the released provider and no Wails process; E1's foundation or E14's fake evidence alone cannot promote this requirement. | E2-T3 |
+| REQ-HOST-008 | Gul MUST provide production `gul serve` headless mode that starts the shared core, authenticated HTTPS/ConnectRPC service, the Dolgorae v2 manager and engine, event aggregation, and FileService without a Wails window. | Headless browser E2E passes with the released provider and no Wails process; E1's foundation or E14's fake evidence alone cannot promote this requirement. | E2-T3 |
 | REQ-HOST-009 | Exactly one Gul core per user and data directory MUST own the runtime lock. Gul.app MUST attach to a verified healthy existing `gul serve`; a second headless invocation MUST exit without starting another core or Dolgorae server. | Desktop/headless contention and spoofed-owner tests pass. | E8-T3 |
 | REQ-HOST-010 | Headless packaging MUST include user `launchd` operation, graceful upgrade/restart, host sleep/wake recovery, owned-process and protected-log locations, and actionable port-collision behavior. | Login, upgrade, sleep/wake, collision, and log-permission drills pass. | E8-T3 |
 | REQ-HOST-003 | Gul APIs MUST use Protobuf-defined ConnectRPC services. | Generated Go and TypeScript clients compile without handwritten feature REST APIs. | E1-T3 |
@@ -475,8 +482,8 @@ fakes; E16 retains live, device, fault/security and deployment proof.
 | REQ-RUNTIME-002 | Providers MUST be trusted, built-in, typed, and out-of-process. | No dynamic library, arbitrary JavaScript extension, or generic `Execute(action,json)` port exists. | E1-T3 |
 | REQ-RUNTIME-003 | Gul MUST discover the configured Dolgorae executable and validate binary identity, version, public RPC API version, and required capabilities before enabling runtime mutations. | Compatible, incompatible, missing, replaced, and changed-binary fixtures pass. | E2-T1 |
 | REQ-RUNTIME-004 | Gul MUST expose provider health, compatibility, capabilities, profiles, lanes, assurance, models, and relevant native-subagent summaries without reinterpreting Codex. | UI values match provider projections. | E2-T1 |
-| REQ-RUNTIME-005 | Production runtime operations MUST use only Dolgorae's accepted public local gRPC API over a Gul-managed Unix domain socket. | No private worker socket, state file, audit file, operator-gated stream, App Server socket, TCP endpoint, REST endpoint, or production CLI invocation is accessed. | E2-T1 |
-| REQ-RUNTIME-006 | Gul MUST supervise one Dolgorae public RPC server without a shell, use one reusable gRPC channel, and apply explicit startup, readiness, shutdown, request, stream, memory, and restart bounds. | Lifecycle, timeout, cancellation, restart-rate, socket-collision, and process-ownership tests pass. | E2-T1 |
+| REQ-RUNTIME-005 | Production runtime operations MUST use the Dolgorae v2 socket transport in invariant 31. | Socket owner and peer UID checks precede HTTP/1.1 requests. An unverified or incompatible peer cannot trigger an alternative transport. | E2-T1 |
+| REQ-RUNTIME-006 | Gul MUST probe the independent Dolgorae v2 daemon, bound its own requests and health polling, and preserve the daemon across Gul shutdown. | The manager discovers the executable, can start `dolgorae serve` detached, and stops only Gul-owned observation and idle connections. | E2-T1 |
 | REQ-RUNTIME-007 | Every mutation MUST follow its provider operation's concurrency contract. | Idempotency keys are used only where accepted; generation fencing is used where required; tokenless operations are never blindly retried after an ambiguous result. | E2-T3 |
 | REQ-RUNTIME-008 | Protocol operations and wire shapes MUST be enabled only after an accepted executable/release contract is verified. | The dependency ledger identifies the published release, immutable source/consumer lock, binary, schema, and probe evidence; source-built diagnostics remain separate. Release drift is regenerated and checked, and the admission matrix records contract-backed support and refusal for each required operation. | E2-T0 |
 | REQ-RUNTIME-009 | Gul MUST display disconnected, incompatible, busy, and degraded provider states without fabricating runtime state. | Failure fixtures preserve the last projection as explicitly stale. | E5-T1 |
@@ -663,7 +670,7 @@ fakes; E16 retains live, device, fault/security and deployment proof.
 | REQ-QA-003 | Browser E2E MUST cover auth, inspection, Direct Session, read/write submit, final response, interaction, writer actions, unsupported-continuation rejection, reconnect, and files. | The first-release flow matrix passes; actual successor creation remains Deferred with E4-T4. | E16-T16 |
 | REQ-QA-004 | Manual checks MUST cover Wails, macOS browser, iPhone Safari/PWA, and iPad Safari/PWA. | Results and suspension limitations are recorded. | E16-T16 |
 | REQ-QA-005 | Release docs MUST cover installation, Dolgorae compatibility, Tailscale Serve, backup, fail-closed Controller loss, external terminal reset followed by verified adoption, and the prohibition on hard links into `.dolgorae`. | Clean-host and credential-loss documentation dry runs succeed without claiming in-product reset and deployment guidance covers the hard-link residual. | E16-T16 |
-| REQ-QA-006 | Release acceptance MUST require every Release-tier requirement to be in Current State with evidence, every Recommended-tier requirement to be promoted or explicitly recorded as accepted-incomplete, and every first-release Roadmap Task and Epic to be `Completed`. | E16-T16 verifies guards that reject an unpromoted Release-tier item, an undispositioned Recommended-tier item or an incomplete required Task/Epic. Deferred and Retired Tasks are excluded, not marked passed. Final release declaration follows E16 closeout and Gates C/D; E16-T16 tests these guards without waiting for its own Epic closeout or later shared release verification. | E16-T16 |
+| REQ-QA-006 | Release qualification MUST require every non-Deferred, non-Retired Task in Roadmap §8 `Release scope:` and its parent Epic to be `Completed`. For requirements owned within that scope, every Release-tier row MUST have an explicit promotion with evidence and every Recommended-tier row MUST have a promotion or an explicit accepted-incomplete decision. | E16-T16 owns the original guard criteria. Readiness fixtures require in-scope completion and dispositions while later Epics can remain Planned. Structural checks cover the full DAG and ledgers. Final release qualification follows the applicable release gates and authorization. | E16-T16 |
 | REQ-QA-007 | Dolgorae integration MUST have a fake public gRPC server plus opt-in smoke tests against an accepted compatible executable, and a separate exact-schema Machine CLI conformance harness. | Private interfaces are never used; production DI contains no CLI fallback; live smoke tests remain blocked until E2-T0 completes. | E16-T14 |
 | REQ-QA-008 | Provider conformance MUST map every port/API operation, required identifier, enum, error/action detail, projection, event form, and carrier schema to the accepted public contract. | Checked inventories and positive/negative fixtures cover every mapping and are regenerated from the accepted descriptor/schema digests. | E16-T14 |
 | REQ-QA-009 | Security tests MUST cover `.dolgorae/**` across every surface, Controller-capability and protected-interaction-input canaries across process/browser/storage paths, and Controller-loss recovery without Operator possession. | All escape and recovery drills fail closed. | E16-T15 |
@@ -697,6 +704,38 @@ success. Pre-release acceptance is fake-scoped; E2/E16 own real-provider proof.
 | REQ-API-010 | DirectSessionService MUST declare GetExecutionState and a typed CloseRuntime outcome boundary, with Gul-owned state/operation references, freshness and distinct pending/confirmed/unknown/recovery classifications. | Browser types contain no raw provider projection/cursor/operation ID. Contract fixtures preserve producer close semantics, include stable typed rejection code/action for REJECTED, and reject optimistic closure or pre-auth state disclosure; E3-T3 implements reads and E5-T1 coordinates closure. | E1-T3 |
 | REQ-API-011 | DirectSessionService MUST declare ListSpecialistResults with bounded snapshot-scoped Gul pagination, result/view IDs and validated ArtifactPresentation references. | Foreign-session/query tokens and raw provider cursor injection fail. Collected results remain discoverable; source-unavailable is distinct from an empty page. E4-T5 implements the read path. | E1-T3 |
 
+### 5.11 Cockpit and Dolgorae context
+
+Gul remains LLM-free and uses one login across the cockpit. It acts as the
+remote boundary for registered tools under the [Aquarium interface set](aquarium-interfaces/README.md).
+Tools retain operation and data authority. Gul keeps tool snapshots in memory
+and uses typed refs for cross-tool links. A missing tool affects its own
+area. D32 preserves the built-in Dolgorae v2 path. D33 restricts administration
+to tool-performed actions requested by a confirmed, stepped-up Mac-local user.
+
+| ID | Requirement | Acceptance | Owner |
+|---|---|---|---|
+| REQ-COCKPIT-002 | Register one instance per tool from the Mac desktop shell. Settings MUST show health and compatibility, the identity pin, Workspace scope and remote-exposure setting. | Mac-local registration selects a socket, root, or binary and the CLI declaration when applicable. Remote registration is refused. A missing, stopped or incompatible tool leaves other areas usable. Dolgorae retains D32 executable discovery. | E18-T2 |
+| REQ-COCKPIT-003 | Parse the declared versioned describe, manifest and handshake contracts, with digest pins, native-envelope mappings and static per-code errors. | Unknown schemas and routing-policy fields fail closed at tool or target scope. Additive data fields are tolerated. Remote responses exclude native error message, details and recovery text. | E18-T3 |
+| REQ-COCKPIT-004 | Use a verified same-user service transport with endpoint-scoped credentials, session-independent tool health, bounded streams and backpressure. Preserve the shipped Dolgorae v2 client behavior under D32. | Check peer UID and any declared credential fallback. Exercise resource-scoped streams, polling and wait modes. A failed transport cannot downgrade a write. Gul never terminates the Dolgorae daemon or manages another tool's processes. | E18-T4 |
+| REQ-COCKPIT-005 | Run public CLI JSON reads with fixed argv, a scrubbed environment and the registered target. Bound time, concurrency and output. | No shell or private file reads. Observe the minimum three-second termination grace, single-flight reads with effect, retry only for retryable codes, and retain the prior complete snapshot on unpaged output overflow. | E18-T5 |
+| REQ-COCKPIT-006 | Use the existing Gul account for step-up and device audit. Step-up is valid for five minutes and MUST use a clock injectable by tests (D47). Issue principal refs and the principal-ended signal without forwarding Gul secrets. | Refuse missing step-up and a grant at exact expiry. Accept a grant just before expiry. Verify per-device audit and principal-ended invalidation and cleanup. | E18-T6 |
+| REQ-COCKPIT-007 | Route same-origin operations within the manifest allowlist and interface §10 ceiling, using verified ingress, client context and operation policy. Before dispatching a Dolgorae `protected` interaction answer from `remote`, the Gul server MUST verify valid step-up (D48). Mac-local answers follow existing policy. | The server refuses missing or expired step-up before dispatch. Verify declared classes, preconditions, idempotency, protected header and redirect handling, and confirmed stepped-up Mac-local `admin_config` forwarding. | E18-T7 |
+| REQ-COCKPIT-008 | Merge tool events into one browser stream. Before serializing snapshots, live events or replay, filter by verified origin, remote-exposure toggle and the subscriber's access to each handle. Strip private handles or block the payload before serialization (R2-09). | Verify each filter and private-handle exclusion on all three delivery paths. Forward per-tool resync, invalidate that tool's snapshot, gate polling by view visibility and allow only one in-flight wait per declared stream. | E18-T8 |
+| REQ-COCKPIT-009 | Derive project and worktree refs for registered Workspaces under interface §7.3 and validate the shared ref grammar. | Linked worktree, case-alias, symlink and ref-bound cases produce the canonical refs without exposing filesystem paths as refs. Supply valid commit and Task anchors for session creation when available. | E18-T9 |
+| REQ-COCKPIT-010 | Deliver the Korean cockpit shell with typed navigation and explicit unavailable, incompatible, busy and empty states. | The assembled shell exercises the platform on fake service and CLI tools, with untrusted text rendered inert and the existing Dolgorae flows covered. | E18-T10 |
+| REQ-CONTEXT-001 | Send explicit refs on Dolgorae session creation under D13. Consume `context_refs` from v2 responses and use the `workspace` and `context_ref` session filters. | The request and returned refs match the bounded context contract. Both filters select the correct sessions. Refs to other Dolgorae instances remain unresolved. | E19-T1 |
+| REQ-CONTEXT-002 | Verify INIT-01 against the delivered Dolgorae EPIC-036 build pinned by commit and binary digest. Observe Dolgorae's `AQUARIUM_CONTEXT` in the provider process environment under D13. | INIT-01 scenario 11 observes the session and root-session refs and the bounded explicit refs in the provider process environment. The campaign retains the baseline Dolgorae flows and records the pin and scenario results. | E19-T2 |
+
+### 5.12 Podway observations
+
+| ID | Requirement | Acceptance | Owner |
+|---|---|---|---|
+| REQ-PODWAY-001 | Observe Podway directly through its public CLI JSON on an exact contract pin. Consume the pinned graph and a single cursor with one active attempt and at most one selected group execution. | Pin the contract manifest digest from the identity handshake. Verify the declared generation 2 read set, graph digest and pagination restart on a stale token. The adapter belongs to E22-T1 and the live overlay to E22-T3. | E22-T1 |
+| REQ-PODWAY-002 | Preserve observation identity, change markers and freshness per worktree. Keep workflow execution identity distinct from Gul and Dolgorae session identities. | Marker-driven reads obey cadence and process caps. Duplicates and reconnect preserve observed counts and freshness. Missing or stale observations stay distinct from zero and completed states. | E22-T2 |
+| REQ-PODWAY-003 | Display the graph and live overlay as observations under invariant 49. Gul UI, backend, and API MUST prohibit FSM edits, jumping, skipping, force-completing, rerunning nodes, and resetting counts. Users may request changes only through ordinary prompts judged by the executing LLM under Podway rules. | Guidance is inert in the UI. Prompt requests and model consent do not move the cursor or change counts. Only fresh observed Podway state updates the graph. | E22-T3 |
+| REQ-PODWAY-004 | Keep chat, history, approval and close usable without Podway and verify the absence of a Podway mutation surface. | Real Podway fixtures cover read-only behavior. Architecture checks find no Podway mutation endpoint or control. Existing flows pass with Podway absent. | E22-T4 |
+
 ## 6. Deferred State ledger
 
 Deferred requirements do not participate in v0.1 acceptance unless explicitly promoted through an ADR and Roadmap change.
@@ -710,14 +749,12 @@ Deferred requirements do not participate in v0.1 acceptance unless explicitly pr
 | REQ-DIRECT-010 | A supported write continuation from shared-readonly or an unsupported-transition reader MUST create a distinct threadless dedicated Run and Controller without changing the source. Preserve immutable lineage to the exact current terminal source Turn; no separate Acquire before its first write. | E4-T4 |
 | REQ-DIRECT-017 | Before CreateWriteContinuation persist the exact key, source Run/terminal Turn, destination Controller/key, reason and normalized identity. Lost-response recovery replays that same request; Controller-matched ListRuns is secondary and Reconcile applies only after the destination Run is known. Never mint a replacement credential/key or mutate the source. | E4-T4 |
 | REQ-CTRL-013 | A successor uses a fresh Controller/capability and generation 1, preserving source kind, subject_id and installation instance_id individually and the normalized principal. Reject cross-principal or changed-installation transfer and retain destination identity across retries. | E4-T4 |
-| REQ-PODWAY-001 | Render the full pinned FSM graph, active node set, per-loop iteration, and stable node execution count from optional Dolgorae observations. | Deferred-Podway |
-| REQ-PODWAY-002 | Separate workflow execution from Session/Run identity; preserve counts and freshness across duplicates, reconnect, nested loops, and parallel nodes. | Deferred-Podway |
-| REQ-PODWAY-003 | No Gul frontend/backend/API may edit FSM or jump/skip/force/reexecute nodes or reset counts. Such requests are ordinary prompts judged by the running LLM; actual Podway state alone updates the graph. | Deferred-Podway |
-| REQ-PODWAY-004 | Missing future observation capability MUST NOT block chat, history, approvals, or close. | Deferred-Podway |
 
 REQ-WRITER-004 retains its original ID and meaning and is deferred, not superseded. Under ADR-0035 Gul policy binds a distinct Controller to every Direct Session/Run pair, so no two Gul-owned Runs share a Controller and the same-controller handoff precondition is unreachable in v0.1. Reactivation requires an accepted Controller-scope change. `Deferred-Handoff` is a deferred owner label, not a Roadmap task.
 
 ## 7. Current State ledger
+
+Roadmap §8 `Release scope:` determines which owners need a release disposition. Earlier ledger entries retain the exact evidence scope of their original builds.
 
 E16-T1..T16 are Completed at their recorded member scopes (including E16-T12's
 bounded v2 diagnostics, startup leaf renewal, destructive migration 20 and
@@ -913,8 +950,7 @@ and provider authority boundaries. Focused offline checks, the mandatory serial
 gate and corrected-target Independent Review support this bounded Current State.
 Mutation and live/device requirements remain with their later Task owners.
 
-The optional final column records whole-v0.1 acceptance only after the existing
-promotion rules are satisfied. Use `promoted: [decision](implementation-memo.md#anchor)`
+The optional final column records whole-v0.1 acceptance after the promotion rules and the Roadmap §8 release-scope rule are satisfied. Use `promoted: [decision](implementation-memo.md#anchor)`
 for an accepted whole requirement. Historical three-column rows keep their
 original component scope and have no whole-v0.1 disposition. In the Recommended
 table, an approved exception uses
@@ -1071,7 +1107,12 @@ not the substantive decision or later Gates C/D and publication authority.
 
 Gul v0.1 does not provide an LLM; direct App Server integration; Codex thread/Turn authority; a local writer lock; background-process containment; Gul-owned independent-agent orchestration; Gorae Mission/Task/Workflow semantics; arbitrary plugins; a marketplace; a generic multi-provider LLM abstraction; public internet exposure; multi-user accounts; native mobile apps; automatic Git worktrees; browser file editing; a browser PTY; reasoning display; atomic writer handoff between Direct Sessions; a Gul-side writer queue or reservation; or parallel writers in one Workspace. A brokered child remains provider-owned and observer-only in Gul under REQ-DIRECT-015. Human prompt queue/steering, direct Podway manipulation, and first-release write continuation/delete are excluded.
 
-Gul never initializes a Dolgorae workspace, provisions a Runtime Profile, holds an Operator capability, or invokes operator-gated diagnostics. A lost Controller capability cannot be reset inside Gul v0.1; recovery requires an external terminal reset followed by in-product verified adoption under REQ-CTRL-009. The `.dolgorae` provider-private subtree, including user-tracked provider policy files, is intentionally unavailable through Gul FileService and Git review.
+Gul leaves Dolgorae execution and provider configuration to Dolgorae. The historical Controller recovery procedure under REQ-CTRL-009 applies to the retired consumer. The `.dolgorae` provider-private subtree, including user-tracked provider policy files, is intentionally unavailable through Gul FileService and Git review.
+
+The cockpit scope excludes a generic proxy, a shared tool database, a central
+ID authority and direct access to private tool state. Gul cannot edit or
+advance Podway, start or cancel Gaori runs or Mulgae reviews remotely, or
+expose an operation outside interface §10.
 
 ## 9. Requirement migration and supersession appendix
 

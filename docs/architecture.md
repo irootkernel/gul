@@ -5,8 +5,8 @@
 | Role | Target and Current Architecture source of truth |
 | Product | Gul |
 | Version | 0.1.0-dolgorae-consumer-v2-target |
-| Status | Approved target rebaseline; E8 completed for authenticated host/delivery; E14 completed for assembled fake-provider acceptance; E2 completed for released-provider integration with permitted native fakes; E16 retains live/device/fault/security/deployment qualification |
-| Last updated | 2026-11-23 |
+| Status | Shipped Dolgorae v2 baseline and approved cockpit target. Historical acceptance retains its original scope |
+| Last updated | 2026-12-02 |
 
 
 ## E16-T16 usable-product completion amendment, approved 2026-11-17
@@ -36,16 +36,13 @@ authorization.
 
 ## 1. Purpose and change control
 
-This document translates `required-specs.md` and accepted ADRs into component, trust, data, API, event, recovery, and deployment boundaries. Required architecture is not implementation evidence. Part B remains the only Current Architecture statement.
+This document translates `required-specs.md` and accepted ADRs into component, trust, data, API, event, recovery, and deployment boundaries. Part B records the shipped topology and the evidence accepted at earlier milestones.
 
-The canonical producer contract is Dolgorae `docs/specs/gul-consumer-v1.md`, ID `dolgorae.gul-consumer/v1`. E12-T1 pins immutable TASK-053 commit `21aefe5b2a8dc6fb18a58338090348b23d2f0a4a`. Its first-release profile requires 27 methods, including full timeline and two read-only aggregate queries, from a 36-method descriptor; nine descriptor methods remain unavailable to first-release Gul actions. The pre-release Go 1.27.1 toolchain rebaseline used dependency-lock SHA-256 `8f52ae66e126f37013d7842b2113fc509d21af4e4fc465cecdbeef7e21619f01` and generated-lock SHA-256 `96da1b0a5caeffac1bc9d387c4c4e4ee4159daf47e3877ed748d291be9bb5bc0`. E2-T0's current released consumer pin is recorded in Section 6.2. E12-T1's original generated-lock digest was `6284064e720e2220d6960c42faef6a4c13292ce1327f44e00388dc52b2e17d4a`. This is contract/tooling evidence only, not product runtime or live-provider acceptance. Continuation and Delete remain optional future functions.
+The shipped producer boundary is the Dolgorae v2 socket API in Sections 3 and 6.4. The historical E12 producer contract was Dolgorae `docs/specs/gul-consumer-v1.md`, ID `dolgorae.gul-consumer/v1`. E12-T1 pins immutable TASK-053 commit `21aefe5b2a8dc6fb18a58338090348b23d2f0a4a`. Its first-release profile requires 27 methods, including full timeline and two read-only aggregate queries, from a 36-method descriptor; nine descriptor methods remain unavailable to first-release Gul actions. The pre-release Go 1.27.1 toolchain rebaseline used dependency-lock SHA-256 `8f52ae66e126f37013d7842b2113fc509d21af4e4fc465cecdbeef7e21619f01` and generated-lock SHA-256 `96da1b0a5caeffac1bc9d387c4c4e4ee4159daf47e3877ed748d291be9bb5bc0`. E2-T0's current released consumer pin is recorded in Section 6.2. E12-T1's original generated-lock digest was `6284064e720e2220d6960c42faef6a4c13292ce1327f44e00388dc52b2e17d4a`. This is contract/tooling evidence only, not product runtime or live-provider acceptance. Continuation and Delete remain optional future functions.
 
-The opening v1 inventory records E12/E2's accepted package. ADR-0056 targets
+The v1 inventory records E12/E2's accepted package. ADR-0056 targets
 Dolgorae v0.1.4 public v2 and Gul consumer v2 for the rebuilt v0.1.0 product.
-TASK-068 publishes the exact package; TASK-069 records agreement. Its descriptor and
-lock are published by completed EPIC-018 at
-`55ba623fce231192226d29ba718153e18b6644a3`; production runtime support remains unavailable. Keep the v1 pin and accepted
-records version-qualified until supported migration/compatibility is verified.
+TASK-068 publishes the exact package; TASK-069 records agreement. Dolgorae EPIC-018 published that historical descriptor and lock at `55ba623fce231192226d29ba718153e18b6644a3`. The v0.1.0 cutover later shipped the independent daemon and socket API recorded in Section 6.4.
 
 ### 1.1 Approved rebuild target
 
@@ -200,42 +197,29 @@ Gul is LLM-free. It provides one responsive local/remote interface for trusted l
 ## 3. System topology and authority
 
 ```text
-┌──────────────────── Gul clients ─────────────────────┐
-│ Wails WebView │ Desktop Browser │ iPad PWA │ iPhone PWA │
-└────────────────────────┬─────────────────────────────────┘
-                         │ HTTPS + ConnectRPC
-                         ▼
-┌──────────────────── macOS host ──────────────────────────┐
-│ Gul Wails application                                │
-│                                                         │
-│ Authentication │ presentation registry │ client events  │
-│ Runtime Provider adapters │ credential store            │
-│ read-only FileService │ diagnostics                     │
-│                                                         │
-│       ┌───────────────────┐                             │
-│       │ Dolgorae Provider │                             │
-│       └─────────┬─────────┘                             │
-│                 │ gRPC, private Unix socket             │
-│                 │ unary + per-Run server streams         │
-│                 ▼                                       │
-│       supervised Dolgorae public RPC server             │
-│                 │                                       │
-│                 ▼                                       │
-│          Codex App Server                               │
-│                                                         │
-│       Future: Gorae Provider → Gorae                    │
-└─────────────────────────────────────────────────────────┘
+Wails WebView / desktop browser / mobile browser or PWA
+    │ Gul HTTPS + authenticated ConnectRPC
+    ▼
+Shared Gul Go core
+    ├─ Checked React bundle, auth, FileService and Gul SQLite
+    └─ Dolgorae v2 manager and engine
+         │ Local Unix domain socket, owner and peer UID verified
+         │ HTTP/1.1 JSON, SSE for events, binary artifact bodies
+         ▼
+Independent dolgorae serve daemon
+    └─ Dolgorae-managed providers
 ```
 
-Gul supervises only the public Dolgorae RPC gateway process. It never crosses that boundary to use App Server stdio, sockets, JSON-RPC, schema generation, process supervision, worker sockets, internal state, or audit files. Restarting the gateway does not imply that durable Runs were destroyed. For a future Gorae-managed activity, Gul calls Gorae only; Gorae alone may operate its internal Dolgorae Runs.
+The v2 manager discovers and probes Dolgorae and can start `dolgorae serve`
+detached when absent. Gul shutdown stops its own polling and closes idle
+client connections. The daemon keeps serving active Turns across Gul restarts.
+Dolgorae owns session and turn state, writer leases, interactions and Specialist
+execution. Gul projects those facts through its engine and serves them through
+its own authenticated API. Gul uses only the verified socket for runtime
+operations and fails closed on transport or compatibility failure.
 
-A Gul Orchestrated Session owns presentation around one Primary Run binding.
-Dolgorae's Broker owns Specialists and their credentials. Gul may display public
-child Run observations, but obtains actual aggregate state from the authorized
-GetOrchestratedSession query and permitted result references from
-ListOrchestratedSessionResults. Parent provenance supports navigation only;
-Gul never derives membership authority, creates a child Controller, or mutates
-a child. Dolgorae orchestration is not deferred to a separate Gorae provider.
+The supervised public gRPC gateway and Controller carriers described in the
+E12/E2 records belong to the historical v0.1 consumer.
 
 ## 4. Layered component model
 
@@ -257,8 +241,7 @@ Domain and ports
   clock, idempotency, and delivery ports
 
 Infrastructure
-  supervised Dolgorae gRPC adapter, diagnostic Machine CLI adapter,
-  protected credential store, protected bounded replay store, SQLite repositories,
+  Dolgorae v2 socket client and daemon manager, SQLite repositories,
   filesystem guard, bounded Git adapter, Tailscale inspection, structured logs
 ```
 
@@ -334,6 +317,13 @@ The first-release replay store retains bounded non-secret canonical StartRun mat
 ## 6. Dolgorae Provider
 
 ### 6.1 Supervised server lifecycle
+
+Shipped v2 uses the independent `dolgorae serve` daemon. `Manager.Stop()`
+stops Gul's health polling and closes idle client sockets. It never terminates
+the daemon.
+
+The lifecycle below records the historical v0.1 RPC gateway. Under that
+consumer, Gul managed the owned RPC child, including termination at shutdown.
 
 The configured Dolgorae executable is resolved and identity-checked before use. Gul acquires its user/data-directory singleton lock, creates and validates the current-user-owned `0700` parent below `~/Library/Caches/Gul/runtime/`, chooses an unused absolute non-symlink socket pathname outside every Workspace, and starts the public RPC server without a shell. Dolgorae owns its gateway singleton record/lock, socket bind and chmod, stale-socket proof and unlink, and graceful socket cleanup. Gul never creates, chmods, or unlinks the socket node itself. The socket is never selected by a browser, stored in ordinary SQLite, exposed through Tailscale Serve, or replaced by TCP.
 
@@ -454,53 +444,43 @@ A lost response never mints a new idempotency key, credential, or Controller for
 
 ### 6.4 Provider operation map
 
-This inventory contains one row per consumer RPC semantic operation plus the Gul-owned adoption, action-evaluation, and delivery operations, with the exact owner, prerequisites, retry and reconciliation policy, projection effect, capability requirement, and verification state. It is the checked E12 consumer generation input. Credential-store lifecycle details remain in Section 8 and are not descriptor-facing consumer operations. `RefreshRunSnapshot` is a Gul semantic alias for `RunService.GetRun`, not an upstream method.
+The E12 checked operation map described the historical gRPC consumer on
+`legacy/v0.1-h4`. Gul v0.1.0 ships the following Dolgorae v2 wire operations.
+`ReadArtifactAll` and `InspectWorkspace` are composite helpers.
 
-`Bounded read` is a Gul-owned deadline/retry class pinned under REQ-RUNTIME-015; it never authorizes a mutation retry. `Session Controller` means a currently valid carrier bound to the owning Direct Session and revalidated immediately before the call. Every RPC requires membership in `GetCapabilitiesResponse.supported_methods`; the capability column adds a typed feature requirement only where the public contract defines one.
-
-#### 6.4.1 Checked E12 consumer operation map
-
-This table records the immutable TASK-053 consumer profile pinned by E12-T1 and is the generator input. It describes the checked contract boundary, not product runtime implementation or live-provider acceptance.
+`scripts/check-sot.mjs` pins this 23-tuple Dolgorae v2 wire map and must be updated alongside wire changes in `internal/dolgoraev2/client.go`.
 
 <!-- contract-operation-map:start -->
-| Gul semantic operation | Dolgorae RPC or local/Gul owner | Exact wire contract | Required Controller state | Required workspace state | Idempotency identity | Timeout class | Retry policy | Lost-response reconciliation | Projection effect | Capability requirement | Verification state |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| `GetCapabilities` | `RuntimeService.GetCapabilities` | `GetCapabilitiesRequest` → `GetCapabilitiesResponse` | None | None | Read | Handshake read | Bounded repeat | Repeat with protocol zero and the same client range | Replace protocol/capability projection | Method is handshake authority | E12 pinned contract; not runtime/live evidence |
-| `InspectWorkspace` | `RuntimeService.InspectWorkspace` | `InspectWorkspaceRequest` → `InspectWorkspaceResponse` | None | Host path; absent expected ID on attach, stored ID on revalidation | Read | Bounded read | Bounded repeat | Repeat same path/expected-ID mode | Replace workspace identity/inspection; no profile projection | Supported method | E12 pinned contract; not runtime/live evidence |
-| `ListProfiles` | `RuntimeService.ListProfiles` | `ListProfilesRequest` → `ListProfilesResponse` | None | None; user-global Profile registry | Read | Bounded read | Bounded repeat | Repeat read | Replace profile summaries | Supported method | E12 pinned contract; not runtime/live evidence |
-| `GetProfile` | `RuntimeService.GetProfile` | `GetProfileRequest` → `GetProfileResponse` | None | Global profile name; no `WorkspaceRef` | Read | Bounded read | Bounded repeat | Repeat read | Replace selected profile projection | Supported method | E12 pinned contract; not runtime/live evidence |
-| `StartRun` | `RunService.StartRun` | `StartRunRequest` → `StartRunResponse` | Validated new carrier | Required `WorkspaceRef`; compatible profile | Required key + Controller + normalized request | 30s | No transparent retry; exact replay | Exact replay first; Controller-matched `ListRuns` second; `GetRun`/`ReconcileRun` after ID | Replace Run, binding, and configuration | `persistent_runs`, `controller_binding` | E12 pinned contract; not runtime/live evidence |
-| `ListRuns` | `RunService.ListRuns` | `ListRunsRequest` → `ListRunsResponse` | None | Required `WorkspaceRef` | Read | Bounded read | Bounded repeat | Repeat read | Replace Run summaries | `persistent_runs` | E12 pinned contract; not runtime/live evidence |
-| `GetRun` | `RunService.GetRun` | `GetRunRequest` → `GetRunResponse` | None | Required `RunRef`/`WorkspaceRef` | Read | Bounded read | Bounded repeat | Repeat read | Replace authoritative Run snapshot and configuration | `persistent_runs` | E12 pinned contract; not runtime/live evidence |
-| `RefreshRunSnapshot` | `RunService.GetRun` | `GetRunRequest` → `GetRunResponse` | None | Required `RunRef`/`WorkspaceRef` | Read | Bounded read | Bounded repeat | Repeat read; repair cursor uncertainty | Same as `GetRun` | `persistent_runs` | E12 pinned contract; not runtime/live evidence |
-| `SubmitTurn` | `RunService.SubmitTurn` | `SubmitTurnRequest` → `SubmitTurnAccepted` | Session Controller | Required `RunRef`/`WorkspaceRef` | Required key + normalized Turn request | 20s | No transparent retry; same-process replay only when original request bytes remain available | `GetRun` and timeline; after restart preserve `OutcomeUnknown` unless acceptance/non-acceptance is proved | Replace accepted Turn, Run, and Writer projections | `persistent_runs`; write uses writer features | E12 pinned contract; not runtime/live evidence |
-| `InterruptTurn` | `RunService.InterruptTurn` | `InterruptTurnRequest` → `RunMutationResponse` | Session Controller | Required `RunRef`/`WorkspaceRef` | Tokenless expected revision | 10s | No automatic replay | `GetRun`; reconcile if outcome unknown | Replace Run projection | Supported method | E12 pinned contract; not runtime/live evidence |
-| `PauseRun` | `RunService.PauseRun` | `PauseRunRequest` → `RunMutationResponse` | Session Controller | Required `RunRef`/`WorkspaceRef` | Tokenless expected revision | 10s | No automatic replay | `GetRun`; reconcile if required | Replace Run projection | Supported method | E12 pinned contract; not runtime/live evidence |
-| `ResumeRun` | `RunService.ResumeRun` | `ResumeRunRequest` → `RunMutationResponse` | Session Controller | Required `RunRef`/`WorkspaceRef` | Tokenless expected revision | 10s | No automatic replay | `GetRun`; reconcile if required | Replace Run projection | Supported method | E12 pinned contract; not runtime/live evidence |
-| `CloseRun` | `RunService.CloseRun` | `CloseRunRequest` → `RunMutationResponse` | Primary Session Controller | Primary `RunRef`/`WorkspaceRef` | Tokenless expected revision; explicit interrupt consent | 10s bounded call | No automatic replay | `GetOrchestratedSession` plus fresh Run/Writer/Interaction; unknown blocks success | Closing intent then confirmed whole-aggregate closure | Required consumer method | E12 pinned contract; not runtime/live evidence |
-| `RecoverRun` | `RunService.RecoverRun` | `RecoverRunRequest` → `RunMutationResponse` | Session Controller | Required root `RunRef`/`WorkspaceRef` | Tokenless expected revision | 60s | No automatic replay | Fresh Run/Session/Writer/Interaction as required | Root recovery accounts for retained close intent; other projections remain separate | Supported method | E12 pinned contract; not runtime/live evidence |
-| `ReconcileRun` | `RunService.ReconcileRun` | `ReconcileRunRequest` → `RunMutationResponse` | Session Controller | Required root `RunRef`/`WorkspaceRef` | Tokenless expected revision | 60s | No automatic replay | Fresh Run/Session before another reconcile | Resolve supported aggregate-close uncertainty without semantic replay | Supported method | E12 pinned contract; not runtime/live evidence |
-| `WatchRunEvents` | `ObservationService.WatchRunEvents` | `WatchRunEventsRequest` → stream `RunEventEnvelope` | None | Required `RunRef`/`WorkspaceRef` | Exclusive `after_cursor` | Long-lived stream | Reason-specific reconnect | Snapshot repair, then last committed cursor | Variant-specific update/invalidate rules below | `event_replay` | E12 pinned contract; not runtime/live evidence |
-| `ListRunTimelineItems` | `ObservationService.ListRunTimelineItems` | `ListRunTimelineItemsRequest` → `ListRunTimelineItemsResponse` | Session Controller | Required `RunRef`/`WorkspaceRef` | Timeline cursor | Bounded read | Bounded repeat | Repeat from committed timeline cursor | Merge validated timeline page | `controller_timeline` | E12 pinned contract; not runtime/live evidence |
-| `ListPendingInteractions` | `InteractionService.ListPendingInteractions` | `ListPendingInteractionsRequest` → `ListPendingInteractionsResponse` | None | Required `RunRef`/`WorkspaceRef` | Read | Bounded read | Bounded repeat | Repeat read | Replace safe summaries | Advertised Interaction support | E12 pinned contract; not runtime/live evidence |
-| `GetControllerInteraction` | `InteractionService.GetControllerInteraction` | `GetControllerInteractionRequest` → `GetControllerInteractionResponse` | Session Controller | Required `RunRef`/`WorkspaceRef` | Read | Bounded read | Repeat after carrier validation | Refresh summary, then repeat | Replace typed Controller-only detail | Advertised Interaction support | E12 pinned contract; not runtime/live evidence |
-| `ResolveInteraction` | `InteractionService.ResolveInteraction` | `ResolveInteractionRequest` → `ResolveInteractionResponse` | Session Controller | Required `RunRef`/`WorkspaceRef` | Required key; response bytes never persisted | 20s | No automatic gRPC retry; no protected replay | Refresh summary/detail; finish if resolved, otherwise ask again | Apply receipt/status; invalidate summary/Run as needed | Advertised Interaction support and response limit | E12 pinned contract; not runtime/live evidence |
-| `GetWorkspaceWriterStatus` | `WriterService.GetWorkspaceWriterStatus` | `GetWorkspaceWriterStatusRequest` → `GetWorkspaceWriterStatusResponse` | None | Required `WorkspaceRef` | Read | Bounded read | Bounded repeat | Repeat read | Replace Writer projection | `durable_writer_authority`; broad reader/writer flag does not gate this read | E12 pinned contract; not runtime/live evidence |
-| `AcquireWriter` | `WriterService.AcquireWriter` | `AcquireWriterRequest` → `WriterState` | Eligible existing-thread Session Controller | Required `RunRef`/`WorkspaceRef` | Tokenless expected revision | 15s | No automatic replay | Writer status + `GetRun` | Replace Writer; invalidate Run-derived actions until fresh | Writer features; transition supported | E12 pinned contract; not runtime/live evidence |
-| `ReleaseWriter` | `WriterService.ReleaseWriter` | `ReleaseWriterRequest` → `WriterState` | Writer-owning Session Controller | Required `RunRef`/`WorkspaceRef` | Tokenless expected revision | 15s | No automatic replay | Writer status + `GetRun` | Replace Writer; invalidate Run-derived actions until fresh | Writer features | E12 pinned contract; not runtime/live evidence |
-| `VerifyController` | `ControllerService.VerifyController` | `VerifyControllerRequest` → `VerifyControllerResponse` | Host-selected candidate carrier | Required `RunRef`/`WorkspaceRef` | Verification read | Bounded read | Repeat after carrier revalidation | Revalidate carrier and repeat | Replace verification result only | `controller_binding` | E12 pinned contract; not runtime/live evidence |
-| `GetOrchestratedSession` | `OrchestrationService.GetOrchestratedSession` | `GetOrchestratedSessionRequest` → `GetOrchestratedSessionResponse` | Primary Controller | Primary `RunRef`/`WorkspaceRef` | Read | Bounded read | Bounded repeat | Repeat authorized read; no repair | Replace typed aggregate revision/status/policy/counts/recovery | Required consumer method | E12 pinned contract; not runtime/live evidence |
-| `ListOrchestratedSessionResults` | `OrchestrationService.ListOrchestratedSessionResults` | `ListOrchestratedSessionResultsRequest` → `ListOrchestratedSessionResultsResponse` | Primary Controller | Primary `RunRef`/`WorkspaceRef` | Opaque session/head-bound cursor | Bounded read | Same cursor repeat | Resume captured-head traversal, new traversal for new results | Merge published results; ArtifactRef owner is Primary RunRef | Required consumer method | E12 pinned contract; not runtime/live evidence |
-| `GetArtifact` | `ArtifactService.GetArtifact` | `GetArtifactRequest` → `GetArtifactResponse` | Optional by visibility | Required `RunRef`/`WorkspaceRef` | Read | Artifact read | Bounded repeat | Refetch metadata | Replace artifact metadata/chunk bound | `artifact_retrieval` | E12 pinned contract; not runtime/live evidence |
-| `ReadArtifactChunk` | `ArtifactService.ReadArtifactChunk` | `ReadArtifactChunkRequest` → `ReadArtifactChunkResponse` | Optional by visibility | Required `RunRef`/`WorkspaceRef` | Artifact ID + offset + length | Artifact read | Repeat same chunk after metadata/carrier validation | Refetch metadata; resume after length/digest validation | Append verified inert bytes; no authoritative aggregate | `artifact_retrieval` | E12 pinned contract; not runtime/live evidence |
-| `AdoptController` workflow | Gul application orchestration | Host selection + local validation + `ControllerService.VerifyController` + atomic binding transaction | Host-selected candidate, then verified Controller | Existing Direct Session and Run | Gul-owned adoption identity | Bounded workflow | No blind replay | Restart from carrier validation and fresh reads | Atomically replace binding; refresh Run/Interaction/Writer | Controller plus local store | E12 pinned contract; not runtime/live evidence |
-| `EvaluateActions` | Gul domain evaluator | Local pure evaluation | Binding health is typed input, never authority inferred from UI | Fresh typed Run/Writer/Interaction/timeline inputs with compatible stamps | Projection convergence tuple | Local | Safe reevaluation | Refresh required inputs | Closed Gul action/blocker set | N/A | E12 pinned contract; not runtime/live evidence |
-| `AllocateDeliveryEvent` | Gul projection/event journal | Local transaction + ConnectRPC delivery | None; authorization-sensitive enrichment already completed | Validated safe projection | Gul `delivery_sequence` transaction | Local | Transaction retry only | Replay journal or coalesced snapshot | Browser-safe delivery event | N/A | E12 pinned contract; not runtime/live evidence |
+| Client method | HTTP method | Path template | Wire profile |
+| --- | --- | --- | --- |
+| `Health` | `GET` | `/v2/health` | JSON |
+| `Capabilities` | `GET` | `/v2/capabilities` | JSON |
+| `ListRoles` | `GET` | `/v2/roles` | JSON |
+| `GetRole` | `GET` | `/v2/roles/{name}` | JSON |
+| `ListSessions` | `GET` | `/v2/sessions` | JSON |
+| `CreateSession` | `POST` | `/v2/sessions` | JSON |
+| `GetSession` | `GET` | `/v2/sessions/{session_id}` | JSON |
+| `CloseSession` | `DELETE` | `/v2/sessions/{session_id}` | JSON |
+| `ResumeSession` | `POST` | `/v2/sessions/{session_id}/resume` | JSON |
+| `SubmitTurn` | `POST` | `/v2/sessions/{session_id}/turns` | JSON |
+| `InterruptTurn` | `POST` | `/v2/sessions/{session_id}/turns/{turn_id}/interrupt` | JSON |
+| `GetTimeline` | `GET` | `/v2/sessions/{session_id}/timeline` | JSON |
+| `ListInteractions` | `GET` | `/v2/sessions/{session_id}/interactions` | JSON |
+| `AnswerInteraction` | `POST` | `/v2/sessions/{session_id}/interactions/{interaction_id}/answer` | JSON |
+| `ListMailbox` | `GET` | `/v2/sessions/{session_id}/mailbox` | JSON |
+| `PostMailbox` | `POST` | `/v2/sessions/{session_id}/mailbox` | JSON |
+| `WaitSessions` | `POST` | `/v2/sessions/wait` | JSON |
+| `AcquireWriterLease` | `POST` | `/v2/workspaces/lease` | JSON |
+| `ReleaseWriterLease` | `DELETE` | `/v2/workspaces/lease` | JSON |
+| `TransferWriterLease` | `POST` | `/v2/workspaces/lease/transfer` | JSON |
+| `CreateArtifact` | `POST` | `/v2/artifacts` | application/octet-stream request, JSON response |
+| `GetArtifact` | `GET` | `/v2/artifacts/{artifact_id}` | Binary response |
+| `StreamEvents` | `GET` | `/v2/sessions/{session_id}/events` | text/event-stream |
 <!-- contract-operation-map:end -->
 
-The map above contains first-release operations only. Every verification label identifies the E12 checked contract and explicitly denies runtime or live-provider evidence. Generated files consume this table and must not be hand-edited. Deferred continuation contracts remain with E4-T4 and its requirements, not inside the first-release map.
-
 ### 6.5 Live subscription window
+
+Historical E12/E2 gRPC profile.
 
 One shared channel carries at most eight logical `WatchRunEvents` streams. Admission order is pending Interaction/recovery or active Turn, user-visible Run, recent activity, then stable Run ID. Safety-relevant candidates preempt immediately; ordinary demotion uses 30-second hysteresis. Non-live Runs receive snapshot and pending-Interaction polling with a hard 10-second maximum discovery delay.
 
@@ -1349,17 +1329,29 @@ v0.1.3 artifact; E2/E15 qualify real gateway, carrier, RPC, production headless
 assembly, multi-browser and restart/close boundaries through the same ports.
 A foundation Task never claims complete authenticated or live assembly evidence.
 
-## 15.2 Future read-only Podway observations
+## 15.2 Read-only Podway observations
 
-A later optional Dolgorae observer surface supplies the pinned graph definition,
-workflow execution identity, active node set, per-loop iteration and stable node
-execution counts with source revision/freshness. Gul renders observations only;
-reconnect or duplicate messages cannot increment counts. Multiple/nested loops
-and simultaneous active nodes remain distinguishable. Missing information is
-unavailable/stale, not zero or completed. No Gul API/backend/UI can edit FSM,
-jump/skip/force/reexecute nodes, or reset counters. Changes are ordinary prompts
-judged by the executing LLM; only actual Podway state updates the graph. Feature
-absence never blocks existing session, history, approval, or close flows.
+E22 reads Podway directly through public CLI JSON on an exact contract pin.
+Gul displays the pinned graph with one cursor for the active attempt and at
+most one selected group execution, alongside workflow execution identity,
+change markers and freshness. Duplicate reads and reconnect preserve
+observations. Missing or stale data is displayed explicitly.
+
+Gul's UI, backend and API expose no FSM edit, jump, skip, force-complete, rerun
+or count reset. Users may ask through ordinary prompts judged by the
+executing LLM under Podway rules. Only observed Podway state updates the view.
+Podway absence leaves chat, history, approval and close available.
+
+## 15.3 Cockpit target
+
+ADR-0058 adopts the [Aquarium interface set](aquarium-interfaces/README.md).
+The shared Gul host authenticates the user and applies origin, capability,
+step-up and remote-scope checks before routing to typed service or CLI
+adapters. The browser receives Gul projections and allowlisted errors and
+events. Event fan-in filters origin, remote exposure and handle before
+serializing snapshots, live events and replay. Tools retain state and
+operation authority. The Dolgorae v2 manager and client keep the shipped path
+under D32.
 
 ## 16. Test architecture
 
@@ -1388,7 +1380,7 @@ The native compatible-pair rehearsal remains a separate acceptance boundary.
 
 Project dependency manifests must match TypeScript `7.0.2`, React/React DOM `19.2.7`, React/React DOM types `19.3.0`, Bun types `1.4.2`, protobuf-go `1.36.12`, connect-go `1.20.0`, Connect-ES/Connect-Web `2.1.2`, Protobuf-ES `2.14.0`, modernc SQLite `1.57.0`, and the Wails Go module `v3.0.0-beta.24`. The Wails module pin is separate from the `wails3` host CLI minimum. The read-only `make toolchain-check` reports a Go pin mismatch and missing or below-minimum host tools; it never installs or substitutes a dependency. Project validation reports dependency or generator pin drift. Wails v2 does not satisfy the Wails v3 beta minimum.
 
-The serial command facade is `toolchain-check`, `generate-contract`, `contract-check`, `generate-frontend`, `frontend-check`, `generate-api`, `api-check`, `test-prepare`, `test-unit`, `test-int`, `test-e2e`, and `test`. E0-T7 supplies checked contract generation and drift delegates. E1-T2 supplies checked frontend generation and bundle drift delegates. E1-T3 supplies checked Gul API generation, drift detection and provider-error catalog coverage. These commands fail closed on their source, version, generated-output, schema, or policy boundaries. No bootstrap command scaffolds the application or claims runtime behavior.
+The Makefile provides `toolchain-check`, `generate-frontend`, `frontend-check`, `generate-api`, `api-check`, `test-prepare`, `check`, `test-unit`, `test-int`, `test-e2e` and `test`. Section 10 of the implementation memo records the serial order and drift checks.
 
 ## 18. Artifact migration matrix
 
@@ -1600,8 +1592,7 @@ scoped evidence for the legacy application.
 The E2 snapshot and component entries below retain the implementation and
 verification scope accepted when each task completed. Their E15 qualification
 allocations are historical; ADR-0057 assigns current product qualification to
-E16. Sections 19.3–19.5 describe the accepted production boundaries. Earlier E2
-qualification limits do not describe pending work after E2 closeout.
+E16. Sections 19.4 and 19.5 describe the shipped v2 assembly.
 
 ### 19.1 Implemented components
 
@@ -1981,24 +1972,20 @@ E15 retains live, device, fault/security and deployment qualification.
 
 ### 19.4 Current topology and data
 
-```text
-Shared Go core composition and lifecycle serve the authenticated host; E14-T1 accepts explicit checked-port application assembly against fakes.
+The shared Go core serves the authenticated HTTPS host.
 One checked React bundle and shared browser/shell asset delivery exist.
-The Wails shell uses the shared authenticated HTTPS host and verified attachment; live-provider qualification remains pending.
-ConnectRPC services are declared, generated and mounted behind the shared authentication boundary; E2 accepts the configured released-provider assembly with permitted native fakes.
-Gul-only SQLite repositories are opened by the shared authenticated host; E2 released-provider acceptance with permitted native fakes is complete.
-Production commands assemble the released-provider gateway, Controller store, timeline and Artifact adapters when the configured provider passes admission. Runtime gates remain unavailable without an admitted provider. E14 uses separate explicit test injection; E15 retains live, device, fault/security and deployment qualification.
-```
+The Wails shell uses the shared authenticated HTTPS host and verified attachment.
+Gul ConnectRPC services are generated and mounted behind the shared authentication boundary.
+The shared host opens the Gul-owned SQLite v23 database.
+Production commands assemble the Dolgorae v2 manager and engine.
+The engine uses the daemon's verified local Unix domain socket over HTTP/1.1 with JSON, SSE and binary artifact bodies.
 
 ### 19.5 Security posture
 
-E8-T1/T2 supply protected account setup and durable sessions. The E8-T3
-host mounts completed feature handlers behind the shared HTTPS boundary.
-Runtime ports are unavailable by default; a configured, admitted released
-provider supplies the E2-qualified production runtime. E14-T1 accepts assembled
-fake-provider behavior, and E2 accepts released-provider behavior with permitted
-native fakes. E15 retains live, device, fault/security and deployment qualification.
-No service is installed or exposed automatically by building the repository.
+Gul protects account setup, session cookies and feature routes at the HTTPS
+host. The v2 client verifies socket ownership and peer UID before sending
+requests. A failed provider probe leaves Dolgorae operations unavailable.
+Building the repository installs or exposes no service.
 
 ## 20. Promotion format
 

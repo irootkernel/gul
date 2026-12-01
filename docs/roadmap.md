@@ -3,13 +3,12 @@
 | Field | Value |
 | --- | --- |
 | Role | Sole authority for task identity, order, status, dependencies, and phase |
-| Revision | 2026-11-29 cockpit plan registered: E18..E33 Planned, with the independent review applied (D31..D39) and the cockpit Initiatives INIT-01..INIT-08 packaging the Epics in execution order (D40..D46). Previous: 2026-11-25 E16 completed (Phase 4 EPIC-024 / TASK-098 H3/H4 full requalification) |
+| Revision | 2026-12-02 E18-T1 completed the shipped v2 rebaseline and cockpit adoption. E18..E33 were registered on 2026-11-29 under D31..D46 |
 | Active Task | None |
-| Next | E18-T1 (cockpit adoption record), once Master authorizes E18 execution. The earlier Phase 5 pointer (Dolgorae EPIC-022 TASK-088/TASK-089) was not re-verified at this registration |
-| Required provider | Dolgorae v0.1.4 public v2 and agreed consumer v2; isolated joint RCs before either release |
+| Next | E18-T2 |
+| Required provider | Shipped Dolgorae v2 daemon over the verified local Unix socket. E19 uses the EPIC-036 build pinned under K1 for cockpit integration |
 
-E14 is Completed. The published v0.1.3 artifact and immutable release source
-have been qualified by E2-T0, including the release contract and admission matrix.
+The E14 assembly and E2-T0 published v0.1.3 qualification are historical. Section 6 records the cutover shipped in Gul v0.1.0.
 
 
 ## E16-T16 usable-product completion amendment, approved 2026-11-17
@@ -265,13 +264,13 @@ Phases:
   the label neither requires v0.1.4 publication first nor grants live approval.
   The cockpit Epics E18..E33 also use this label; they follow released Gul v0.1.0.
 - Deferred: write continuation and separate Gorae integration. Read-only Podway
-  observation was promoted to E22 on 2026-11-29 (Section 7).
+  observation belongs to E22.
 
 ### 2.3 Cockpit gates, registered 2026-11-29
 
 Master accepted the direction that makes Gul the single Aquarium cockpit and
 the [Aquarium interface set v1](aquarium-interfaces/README.md), whose
-Appendix A records decisions D1..D46. Every cockpit gate names whole tool
+Appendix A records decisions D1..D49. Every cockpit gate names whole tool
 Epics being Completed in their owning roadmaps, never a Task (D46). A
 preparation Epic has no tool gate: it enters when the previous Initiative is
 Completed, and it reads the tools as installed today, as D23, D27 and D28
@@ -283,7 +282,7 @@ checkout. The evidence column lists what Gul consumes from each delivery.
 | Cockpit gate | Whole Epics complete, and the evidence Gul consumes | Blocks |
 | --- | --- | --- |
 | K0: Interface set accepted | Satisfied: Master accepted interface set v1 on 2026-11-29 | E18 entry |
-| K1: Dolgorae correlation context | Dolgorae EPIC-036: stored `context_refs`, the capability report, `workspace` and `context_ref` session filters, and `AQUARIUM_CONTEXT` exported to provider processes; existing responses keep every current field | E19 |
+| K1: Dolgorae correlation context | Pending. K1 is satisfied when the delivered EPIC-036 build binary digest is recorded in the INIT-01 progress log before E19 enters (Initiative index §7, step 4). Dolgorae EPIC-036 is COMPLETED at `2e5235a3b9d2d51cb463bee6bbe2ca145b219622`. Delivery includes stored `context_refs`, the capability report, `workspace` and `context_ref` session filters, and `AQUARIUM_CONTEXT` exported to provider processes; existing responses keep every current field | E19 |
 | K2: Haeryong service profile | Haeryong EPIC-014: the amended contracts with describe and the operation manifest; the socket listener and cockpit principal; the renderer shell-origin registry with principal-ended close; the third `HaeryongClient` transport and a consumable screen build. EPIC-014 closes on Haeryong's own deliverables (D39). Haeryong's real-Gul-shell gate, TASK-015-05, is part of its EPIC-015 in INIT-08 | E21 |
 | K3: Podway and Gaori observation profiles | Podway `PANEL`: the read-profile handshake `podway version --json --read-schemas`, keyset-paged archive list and the observer consumer contract with polling limits. Gaori `LIVEM` and `OBSRV`: the running marker, `read_schemas`, envelope, `runs show`, run-addressed `excerpt`, listing scope and cursor, with the OBSRV cutover release that follows the Aquarium plugin's dual-read update | E23 |
 | K4: Sanho and Gaebokchi contracts | Sanho EPIC-004: the `sanho version --contract --json` handshake, the `-C` target and poll-safe reads (TASK-015's part of that Epic). Gaebokchi EPIC-016: `read_schemas` and `errors` on `version --json`, and `period` and `reset_at` on rows | E25 |
@@ -331,7 +330,7 @@ the roadmap owns membership, order and status.
 | E15 | Completed | Contract adoption and foundation closeout; retained completed T1..T4 and T21; product allocations preserved Retired | None |
 | E17 | Completed | Corrected H1 contract adoption and Gul delta H2; bounded Phase 3 correction | None |
 | E16 | Completed | Complete phone-first product and Gul-owned candidate campaign; E16-T1..T16; Phase 4 H4 closeout precedes provider final verification | [Memo](implementation-memo.md#e16-profile-2-remediation-and-final-h3-candidate-binding-2026-11-23) |
-| E18 | Planned | [INIT-01](initiatives/INIT-01-cockpit-foundation.md) Preparation: cockpit adoption record and platform foundation: registry, adapters, service client, CLI runner, step-up and device audit, router, event fan-in, Workspace anchors and cockpit shell, on fake tools | [Cockpit](todo/GUL-COCKPIT.md) |
+| E18 | In Progress | [INIT-01](initiatives/INIT-01-cockpit-foundation.md) Preparation: cockpit adoption record and platform foundation: registry, adapters, service client, CLI runner, step-up and device audit, router, event fan-in, Workspace anchors and cockpit shell, on fake tools | [Cockpit](todo/GUL-COCKPIT.md) |
 | E19 | Planned | [INIT-01](initiatives/INIT-01-cockpit-foundation.md) Integration: Dolgorae correlation context consumed; INIT-01 acceptance | [Cockpit](todo/GUL-COCKPIT.md) |
 | E20 | Planned | [INIT-02](initiatives/INIT-02-library.md) Preparation: untrusted-content shell, viewer protocol host side, streaming proxy and Library frame on fixtures | [Cockpit](todo/GUL-COCKPIT.md) |
 | E21 | Planned | [INIT-02](initiatives/INIT-02-library.md) Integration: Haeryong service profile, published screens, remote reading, lifecycle and intake; INIT-02 acceptance | [Cockpit](todo/GUL-COCKPIT.md) |
@@ -348,7 +347,6 @@ the roadmap owns membership, order and status.
 | E32 | Planned | [INIT-08](initiatives/INIT-08-web-ui-retirement.md) Preparation: Haeryong screen package refresh, parity preflights and the Gul release | [Cockpit](todo/GUL-COCKPIT.md) |
 | E33 | Planned | [INIT-08](initiatives/INIT-08-web-ui-retirement.md) Integration: INIT-08 acceptance of Gul-only use after the Sorage and Haeryong web UIs retire | [Cockpit](todo/GUL-COCKPIT.md) |
 | Deferred-Gorae | Deferred | Separate future managed provider, not Dolgorae orchestration | None |
-| Deferred-Podway | Deferred | Promoted to E22 on 2026-11-29. Row retained only as the recorded owner of REQ-PODWAY-001..004 until E18-T1 rewrites and re-owns them | None |
 | Deferred-Handoff | Deferred | Atomic writer handoff; no implicit current scope | None |
 
 ## 4. Epic execution units and complete predecessor DAG
@@ -745,14 +743,14 @@ flows unchanged.
 
 | Task | Phase | Status | Predecessors | Owned result and verification |
 | --- | --- | --- | --- | --- |
-| E18-T1 | Post-release | Planned | None; K0: Interface set accepted | First, rebaseline the canonical documents to the current Dolgorae v2 state, including the disposition of the unregistered `EPIC-GUL-V2-001` and `EPIC-GUL-V2-002` work (D24). Then the adoption record: ADR-0058 and the ADR-0051 amendment; Required Specifications cockpit bridge and requirement families; REQ-PODWAY-001..004 rewritten for single-cursor direct CLI observation and re-owned to exact E22 Tasks; `AGENTS.md`, `docs/prepared-v2/PRODUCT.md`, rebaseline dossier Section 9 and architecture Section 15.2 corrected; release-scope rule for cockpit Tasks; Deferred-Podway row removed. No product code. The SOT validator, its release-readiness check and their fixtures change with the documents where the rebaseline and the release-scope rule require it; SOT gates |
+| E18-T1 | Post-release | Completed | None; K0: Interface set accepted | First, rebaseline the canonical documents to the current Dolgorae v2 state, including the disposition of the unregistered `EPIC-GUL-V2-001` and `EPIC-GUL-V2-002` work (D24). Then the adoption record: ADR-0058 and the ADR-0051 amendment; Required Specifications cockpit bridge and requirement families; REQ-PODWAY-001..004 rewritten for single-cursor direct CLI observation and re-owned to exact E22 Tasks; `AGENTS.md`, `docs/prepared-v2/PRODUCT.md`, rebaseline dossier Section 9 and architecture Section 15.2 corrected; release-scope rule for cockpit Tasks; Deferred-Podway row removed. No product code. The SOT validator, its release-readiness check and their fixtures change with the documents where the rebaseline and the release-scope rule require it; SOT gates |
 | E18-T2 | Post-release | Planned | E18-T1 | Tool registry and Settings health: configuration set only in the desktop shell, of one instance per tool by explicit socket, root or binary path, with Dolgorae's existing executable selection and discovery kept as the recorded exception (D32), identity pinned exactly or by range, remote-exposure toggle, workspace scope, and for CLI tools the target mode, handshake argv and declared environment; unregistered, stopped or incompatible tools make only their own areas unavailable |
 | E18-T3 | Post-release | Planned | E18-T2 | Describe, manifest and handshake readers; registered native-envelope mappings; static per-code error tables; digest-pinned contracts; tool-wide and per-target incompatibility; native error text never crosses the remote boundary |
 | E18-T4 | Post-release | Planned | E18-T3 | Service client generalized from `internal/dolgoraev2`: UDS with peer-UID check, tool protocol headers, credential fallback, `sse`, `ndjson`, `poll` and `wait` event modes, resource-scoped streams, streaming bodies with backpressure and header allowlists; Dolgorae v2 re-homed with unchanged behavior, which includes executable discovery and starting `dolgorae serve` when it is absent (D32), and never terminated |
 | E18-T5 | Post-release | Planned | E18-T3 | CLI runner: no shell, fixed argv allowlists from handshakes or registered read sets, scrubbed environment plus each tool's declared variables, target by explicit flag or exact worktree root as working directory, timeouts ending with SIGTERM and at least 3 seconds of grace, concurrency and output caps, single-flight for reads with effect, retry of retryable codes only; no artifact path passed and no raw log read |
-| E18-T6 | Post-release | Planned | E18-T1 | Step-up re-authentication with a short validity window and per-device session audit on the existing single-user account; principal references and the principal-ended signal |
-| E18-T7 | Post-release | Planned | E18-T4, E18-T5, E18-T6 | Function router: same-origin endpoints for manifest-allowlisted operations only, with the first-release remote scope as a ceiling that a manifest cannot widen; Dolgorae's current operations through the built-in v2 client without a manifest (D32); tool-performed `admin_config` requests forwarded only from the Mac-local origin, stepped-up and confirmed (D33); client-context headers; class, origin and step-up enforcement; idempotency modes, named preconditions, actor, per-shape entries, effects, blocking, requires and cost markers, two-step plan and commit; download proxy; no path pass-through |
-| E18-T8 | Post-release | Planned | E18-T4, E18-T5 | Event fan-in: one browser stream over tool streams and polled sources; visibility-gated polling with backoff and change markers; per-tool resync forwarded, never hidden, with that tool's cached state discarded; at most one in-flight `wait` per declared stream |
+| E18-T6 | Post-release | Planned | E18-T1 | Step-up re-authentication with a five-minute grant and test-injectable clock (D47), per-device session audit on the existing account, principal refs and the principal-ended signal |
+| E18-T7 | Post-release | Planned | E18-T4, E18-T5, E18-T6 | Function router: same-origin endpoints for manifest-allowlisted operations only, with the first-release remote scope as a ceiling that a manifest cannot widen; Dolgorae's current operations through the built-in v2 client without a manifest (D32); tool-performed `admin_config` requests forwarded only from the Mac-local origin, stepped-up and confirmed (D33); client-context headers; class, origin and step-up enforcement, including server-side step-up before remote Dolgorae `protected` interaction answers (D48); idempotency modes, named preconditions, actor, per-shape entries, effects, blocking, requires and cost markers, two-step plan and commit; download proxy; no path pass-through |
+| E18-T8 | Post-release | Planned | E18-T4, E18-T5 | Event fan-in: one browser stream over tool streams and polled sources, filtering snapshots, live events and replay by origin, remote exposure and handle before serialization (R2-09); visibility-gated polling with backoff and change markers; per-tool resync forwarded, never hidden, with that tool's cached state discarded; at most one in-flight `wait` per declared stream |
 | E18-T9 | Post-release | Planned | E18-T5 | Workspace anchors: Git worktree discovery for registered Workspaces, project and worktree refs by the exact canonicalization rule with its conformance cases, and parsing of the shared ref grammar; the cross-tool correlation graph is E30-T1 |
 | E18-T10 | Post-release | Planned | E18-T7, E18-T8, E18-T9 | Cockpit shell: Korean navigation frame for every area with unavailable, incompatible, busy and empty states and escaped untrusted-text primitives; assembled acceptance of registry, adapters, router, runner, fan-in and step-up against fake tools on both transports; serial `make test` with existing Dolgorae flows unchanged |
 
@@ -760,15 +758,14 @@ flows unchanged.
 
 Detailed SOT: [Cockpit](todo/GUL-COCKPIT.md), Sections 3 and 4.8.
 Initiative: [INIT-01](initiatives/INIT-01-cockpit-foundation.md), integration
-and verification Epic. Entry: E18 Completed and gate K1 (Dolgorae EPIC-036
-complete). Completion: Gul consumes the delivered context, tolerates the new
+and verification Epic. Entry: E18 Completed and K1 satisfied by the EPIC-036 build digest recorded in the INIT-01 progress log. Completion: Gul consumes the delivered context, tolerates the new
 Dolgorae fields with every existing flow unchanged, and E19-T2 passes
 against the pinned real Dolgorae build in isolated homes.
 
 | Task | Phase | Status | Predecessors | Owned result and verification |
 | --- | --- | --- | --- | --- |
-| E19-T1 | Post-release | Planned | E18-T10; K1: Dolgorae correlation context | Dolgorae session refs and filters consumed: stored context refs, workspace and ref filters, default instance only; refs to other instances stay unresolved; the exported `AQUARIUM_CONTEXT` relied on as Dolgorae delivers it; the new snapshot fields tolerated |
-| E19-T2 | Post-release | Planned | E19-T1 | INIT-01 acceptance (D42): the INIT-01 scenarios against the pinned delivered Dolgorae EPIC-036 build in isolated homes, confirming that Gul tolerates the new Dolgorae fields with existing flows unchanged and that the session's Dolgorae refs are exported as Dolgorae's verification Task TASK-140 checks; evidence retained in Gul |
+| E19-T1 | Post-release | Planned | E18-T10; K1: Dolgorae correlation context | Use the K1-pinned EPIC-036 build. Send explicit refs on session creation (D13), consume returned `context_refs` and apply workspace and ref filters. Resolve refs only for the default instance and tolerate additive snapshot fields |
+| E19-T2 | Post-release | Planned | E19-T1 | INIT-01 acceptance (D42): the INIT-01 scenarios against the pinned delivered Dolgorae EPIC-036 build in isolated homes, verify the existing Dolgorae flows with the new fields and observe the provider process's `AQUARIUM_CONTEXT` under D13. Retain the evidence in Gul |
 
 ### E20: Prepare the Library shell (INIT-02)
 
@@ -981,7 +978,7 @@ EPIC-015 and Sorage EPIC-027 run against.
 | --- | --- | --- | --- | --- |
 | E32-T1 | Post-release | Planned | E31-T2; K8: Haeryong wiki manager | Refresh the mounted Haeryong screen package to the delivered build that includes the EPIC-012 surfaces; record the answer to the deferred Master question R2-05/R3-05, who receives Haeryong's screen source at TASK-015-03 |
 | E32-T2 | Post-release | Planned | E32-T1 | Gul parity preflights: for Haeryong, the preflight its EPIC-015 requires before TASK-015-01 (Library, search and Reader, Review and Notes, import and download, Drafts and Maintenance, the EPIC-012 wiki-manager surfaces, Settings and Lifecycle), each Pass, Fail or Indeterminate; for Sorage, the Handoff and Memo journeys against the release candidate; records handed to both |
-| E32-T3 | Post-release | Planned | E32-T2 | The Gul release that Haeryong EPIC-015 and Sorage EPIC-027 run against, produced through `$aquarium:release-handler` under its own authorization; its identity recorded for both tools |
+| E32-T3 | Post-release | Planned | E32-T2 | The Gul release that Haeryong EPIC-015 and Sorage EPIC-027 run against, produced through `$aquarium:release-handler` under its own authorization; its identity recorded for both tools. At release preparation, update Roadmap §8 `Release scope:` to the exact completed Epics included in that release. E32-T3 itself and post-release E33 are not prerequisites for choosing that scope |
 
 ### E33: Accept Gul-only use after the web UI retirement (INIT-08)
 
@@ -1159,6 +1156,13 @@ campaign nor source-build diagnostics completes actual Gul release acceptance.
 
 ## 6. Historical evidence and Task migration
 
+Two off-roadmap deliveries shipped in Gul `v0.1.0` (`e50d36e`).
+`EPIC-GUL-V2-001` delivered the Dolgorae v2 socket client, daemon manager,
+backend and frontend cutover, and verification. `EPIC-GUL-V2-002` delivered
+workspace Role management, the four-tab UI, SQLite v23, Web Push, browser
+E2E and Settings parity. The implementation memo §2 records their commits.
+Both retain their historical Git provenance outside the executable DAG.
+
 E0-T7 pinned Dolgorae revision `85a8862f784cc57701751d81a9e03bf7c5722818` and the
 old 34-method descriptor/fake-server fixtures. That remains accepted historical
 Current State for its original scope. It does not prove the new 27-method
@@ -1200,28 +1204,6 @@ New E13-T1 and E14-T1 retain the respective deliverables under new Epic ownershi
 | --- | --- | --- | --- | --- |
 | E4-T4 | Deferred | Deferred | E4-T3; separately accepted future WriteContinuation capability | Lineage continuation with exact replay and distinct same-principal Controller; not a member of current E4 or required by the first release |
 
-### Deferred-Podway: Read-only FSM observation
-
-Promoted to E22 on 2026-11-29. Gul will read Podway directly through its
-public CLI JSON; Dolgorae is not an observer or proxy for Podway, and Podway
-has a single cursor, not an active node set. The two paragraphs below are the
-superseded deferred description. They and the summary row remain only until
-E18-T1 rewrites REQ-PODWAY-001..004 and re-owns them to exact E22 Tasks. The second
-paragraph's read-only rule carries over unchanged.
-
-After v0.1.3, inspect the accepted Podway-to-Dolgorae contract before allocating
-implementation IDs. Dolgorae supplies a pinned full graph and workflow execution
-snapshot, active node set, per-loop iteration and stable node execution counts.
-Gul renders source revisions/freshness and never computes authoritative counts
-by incrementing on event arrival. Multiple workflows in one session are distinct.
-
-No frontend or backend API edits the FSM, moves/jumps/skips a node, force-completes
-or reruns a node, or resets counts. Only ordinary prompts can request such
-changes, and the running LLM decides under Podway rules. Actual Podway state,
-not LLM consent, updates the diagram. Feature absence cannot block ordinary
-chat, approval, close, or prompt history. This future work is outside first-release
-acceptance and has no assigned provider/Gul version yet.
-
 ### Deferred-Gorae and Deferred-Handoff
 
 A separate Gorae provider does not own Dolgorae's current Orchestrated Sessions.
@@ -1231,13 +1213,19 @@ WriteContinuation retains E4-T4 and cannot silently become a release prerequisit
 
 ## 8. Release qualification
 
-The first Gul release requires all non-Deferred, non-Retired executable rows
-above and their Epics to be Completed with phase-appropriate evidence and E16's
-actual-provider acceptance. Every Release-tier requirement must pass; Recommended
-items retain explicit accepted-incomplete treatment. Deferred and Retired Tasks
-are excluded from the completion denominator. No Task remains active in the
-released scope. Actual Gul evidence is identified separately from historical
-fixtures, pre-release mock evidence, Dolgorae provider acceptance and publication.
+Release scope: E0..E17
+
+The range selects registered Epics between its inclusive endpoints. Release
+readiness requires all non-Deferred, non-Retired Tasks in the range and
+their Epics to be Completed with phase-appropriate evidence. Requirements are in scope
+when their owners belong to those Epics. Release-tier rows need explicit
+promotion. Recommended-tier rows need promotion or an explicit
+accepted-incomplete decision. The SOT structural checks apply to all Epics
+and requirements.
+
+Historical v0.1 rows without a release disposition remain v0.1.x release
+qualification work under REQ-QA-006.
+
 For v0.1.0, Gates C/D bind the same Dolgorae v0.1.4 / Gul candidate pair after
 both complete gates and required QA. Both owners confirm readiness before
 either release. Publication is separate from qualification and is not an atomic
@@ -1246,10 +1234,9 @@ verification; Gate D includes Dolgorae core/provider and Aquarium/Podway release
 obligations as well as Gul. Production cutover needs E16 closeout, Gate D,
 the verified compatible pair and Master's installation/backup approval.
 
-The cockpit Epics E18..E33 were registered after the v0.1.0 release and are
-not part of its qualification. The release-readiness check still counts every
-non-Deferred, non-Retired row, so it reports them for a later release until
-E18-T1 records the release-scope rule.
+E32-T3 updates the declaration during release preparation to select the exact
+completed Epics included in that release. Set it from the release contents
+at that point. E33 verifies the tool retirements after release.
 
 E15-T21 retains the v1 dependency-lock SHA-256
 `223d2a72d7bd281dba0abdc8b1e966d792492546c3be63a67e593c94eed0c05a`.

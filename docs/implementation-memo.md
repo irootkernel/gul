@@ -5097,27 +5097,23 @@ not enrolled.
 
 ## 2. Current development snapshot
 
-| Area | State |
+| Area | Shipped v0.1.0 baseline |
 |---|---|
-| Five Gul SOT documents | E0-T4 completed the consumer alignment and Gate A reproduction; E0-T8 completed toolchain/ADR alignment; E0-T7 completed Gate B |
-| Toolchain and developer-command artifacts | E0-T8 accepted one pin manifest and read-only host checks; E0-T7 adds checked contract generation/drift delegates; E1-T1 adds the root Go module; E1-T2 adds root Bun pin validation and checked frontend generation/drift commands; E1-T3 adds checked Gul API/error-catalog generation; no installer |
-| Contract boundary | E12-T1 pins TASK-053 and regenerates checked clients/maps/fake transport for 36 known, 27 required, and 9 unavailable methods; E13-T1 adds an explicit stateful scenario provider over the 27-method port |
-| Production source | E1 shared core, bundle, API declarations, isolated SQLite and Wails shell; E3 adds Workspace attachment and presentation; E4 adds typed observation, Interactions, actions and bounded history/result/artifact reads; E5 adds safe close, reconnect and operation-specific replay; E6 adds verified-root local FileService, bounded previews, refresh, watcher and Git review; E7-T1/T2/T3 add the responsive operator, files, session presentation, composition guard, and keyboard focus through injected clients; E8-T1 adds isolated local auth, bounded Argon2id storage and the injected first-run setup form; E8-T2 adds durable cookie sessions, protected route assembly and the browser auth gate within isolated delivery scope; E8-T3 mounts the authenticated loopback HTTPS host against offline runtime ports; E14-T1 adds checked adapter assembly and authenticated browser/native acceptance with explicit stateful fakes; released-provider assembly remains E2/E9-owned |
-| Wails host/frontend | One checked React bundle includes the E7-T1/T2/T3 operator components and fail-closed foundation; E8-T3 implements verified authenticated Wails attachment and native cancellation; E14-T1 exercises E3-T4 launch selection through checked clients; live provider assembly remains E2/E9-owned |
-| ConnectRPC schema/services | Gul AuthService and completed feature declarations and generated clients exist; E8-T2 adds protected route assembly; E8-T3 mounts eight feature handlers behind the shared browser boundary; E14-T1 adds the ninth Diagnostics handler and checked runtime assembly |
-| Gul SQLite schema | Gul-owned version 9 schema with Workspace attachment, favorites, Primary binding, event metadata, session-close attempts, mutation-attempt details, Writer reconciliation baselines and a singleton password record; E8-T3 owns protected host startup and ordered shutdown integration |
-| Dolgorae RPC supervisor/provider | Bounded restart policy implemented against an injected lifecycle; production process ownership and live provider remain pending |
-| Controller credential store | Caller-owned mechanism selected by ADR-0047; not implemented |
-| FileService/auth/PWA/Tailscale integration | E8-T3 mounts the E6 FileService and E7 checked operator entry behind authentication, with network-only PWA delivery and read-only Tailscale admission; live deployment and provider qualification remain E2/E9-owned |
-| Current State promotions | Prior E0/E12/E1/E13/E3/E4/E5 entries plus component-scoped REQ-FILE-001..014 and REQ-FILE-016; E7-T1 fake-client REQ-UI-001/002/004, E7-T2 fake-client REQ-OUT-001/002/004/007, REQ-UI-003/006/009/010 and REQ-PROMPT-001, and E7-T3 browser/component-scoped REQ-OUT-006 and REQ-UI-008; E8-T1 account/service/component-scoped REQ-AUTH-001/002, E8-T2 authenticated-route REQ-AUTH-002/003/004, and E8-T3 isolated host/delivery-scoped REQ-HOST-007/009/010, REQ-NET-001..004 and REQ-UI-007; E14-T1 assembled fake-provider REQ-HOST-001/002, REQ-API-001 and REQ-CONSUMER-004; cross-surface REQ-FILE-015 and released-provider qualification remain pending |
+| Five Gul SOT documents | Required Specifications, Architecture Decision Records, Architecture, Roadmap, and this implementation memo, in the precedence order defined in Required Specifications §1 |
+| Dolgorae transport | `internal/dolgoraev2` uses the daemon's verified local Unix domain socket over HTTP/1.1 with JSON, SSE for events, and binary artifact bodies. The legacy gRPC gateway and generated consumer packages are retired |
+| Dolgorae lifecycle | The v2 manager discovers and probes the daemon and can start `dolgorae serve` detached. Gul stops its health poller on shutdown and leaves the daemon running |
+| Gul application | The shared Go core and v2 engine project sessions, turns, Specialist Trees, Mailboxes, Roles and workspace changes. Gul serves the same checked React bundle to browsers and Wails |
+| Gul delivery API | The shared authenticated HTTPS host serves Gul's generated ConnectRPC routes. Access to Dolgorae stays behind the host |
+| Gul SQLite schema | Version 23 stores Gul-owned authentication, workspace attachments, push subscriptions, and v2 session and draft metadata |
 
-The repository contains a mounted authenticated HTTPS host, nine feature handlers
-including E14-T1 Diagnostics, protected Gul-owned SQLite lifecycle,
-verified native attachment, and one checked browser/PWA bundle. E8-T3 completion
-review accepts its eight-handler delivery scope; E14-T1 and E14 accept the
-assembled fake-provider scope. Default runtime ports fail closed as unavailable.
-Released provider wiring, Controller credentials and live deployment
-qualification remain E2/E9-owned.
+Two off-roadmap Epics shipped in `v0.1.0` (`e50d36e`).
+
+| Historical Epic | Commits included in the release |
+|---|---|
+| `EPIC-GUL-V2-001` | `747f3a5` added the v2 client and independent daemon manager. `0013abc` cut over the backend and retired the v0.1 contract. `fa52285` brought the frontend onto v2. `58be793` updated the offline checks and added opt-in v2 E2E |
+| `EPIC-GUL-V2-002` | `f985aba` added workspace Role RPCs. `467ef42` added the four-tab UI. `3d54358` isolated Role writes and verified them. `af4d492` added SQLite v23, restored Web Push and Settings parity, and restored browser E2E coverage |
+
+Earlier E0–E17 verification records retain the scope of the builds they tested.
 
 ## 3. Historical E0 assumption snapshot
 
@@ -5540,7 +5536,15 @@ These cases are normative future acceptance owned by the Roadmap tasks named in 
 
 ## 10. Standard command contract
 
-The root Makefile provides the serial facade `toolchain-check`, `generate-contract`, `contract-check`, `generate-frontend`, `frontend-check`, `generate-api`, `api-check`, `test-prepare`, `test-unit`, `test-int`, `test-e2e`, and `test`. Generation rewrites only its named checked outputs; `contract-check`, `frontend-check`, and `api-check` reject drift without rewriting them. `test-prepare` validates the Go and product manifests, the Make recipes, shell syntax, exact Go, and Bun minimum. It then downloads the root Go graph, installs the root locked Bun graph, downloads the contract Go graph, and installs the contract locked Bun graph; both Bun installs disable lifecycle scripts. `test-unit` repeats the manifest and Make-recipe checks, typechecks the frontend and generated API clients, tests the frontend/API contracts, runs both Go suites, and executes the contract fixtures. `test-int` checks the exact Go toolchain again before module tidiness, frontend bundle drift, Gul API drift, SOT validation, contract drift, and whitespace checks. The checking targets do not rewrite tracked files, and `test` invokes the four test phases serially. E0-T7's checked delegates require exact generator versions, verify imported source hashes, reproduce the descriptor and all tracked outputs, run the all-RPC fake-server tests and TypeScript checker, and validate generated policies plus the separate Machine CLI fixture. Later Tasks extend these stable targets for frontend/browser E2E and opt-in pinned-runtime smoke tests. Real provider tests remain opt-in and must never reveal Controller capabilities, carrier/socket paths, or protected input.
+The root Makefile defines the developer commands. The frontend targets (`generate-frontend`, `frontend-check`) build or check the tracked bundle. The API targets (`generate-api`, `api-check`) regenerate or check the Gul API outputs. The check targets detect drift without rewriting checked outputs.
+
+- `test-prepare` checks the host tools, shell syntax and project manifests, runs the architecture checks and prepares Go and locked Bun dependencies.
+- `check` runs the toolchain, Go and frontend type checks, frontend bundle drift, Gul API drift and Git whitespace checks. `test-int` delegates to it.
+- `test-unit` runs the tooling and frontend suites, product Go race tests and the release-tagged Gul command tests.
+- `test-e2e` checks the frontend bundle and runs the browser campaign. Live Dolgorae scenarios are opt-in and require isolated state.
+- `test` selects the pinned test Go toolchain and runs `test-prepare`, `check`, `test-unit` and `test-e2e` in that order.
+
+The documentation gates are `bash scripts/check-sot.sh` and `node scripts/test-sot.mjs`.
 
 The current host check requires Go exactly `1.27.1`, requires architecture to
 match `arm64` exactly, and reports Wails, Node, Bun, Buf, protoc, Git, and macOS

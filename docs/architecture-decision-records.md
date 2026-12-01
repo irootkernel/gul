@@ -121,23 +121,24 @@ their original selections.
 | ADR-0038 | Invalidate FileService from a bounded host filesystem watcher | Accepted | None |
 | ADR-0039 | Separate the Wails shell from the core and loopback listener | Accepted, modified 2026-09-30 | None |
 | ADR-0040 | Register workspaces from a configured root allowlist as well as the host picker | Accepted | None |
-| ADR-0041 | Use release tiers and require every Task complete at release | Accepted | None |
+| ADR-0041 | Use release tiers and require completion within the declared release scope | Accepted, updated by E18-T1 | None |
 | ADR-0042 | Record the accepted product identity and its rename history | Accepted | None |
-| ADR-0043 | Use Dolgorae local gRPC over a supervised private Unix socket | Accepted target; executable pin blocked | None |
+| ADR-0043 | Use Dolgorae local gRPC over a supervised private Unix socket | Historical v0.1 consumer transport | None |
 | ADR-0044 | Derive a closed Gul action set and activate threadless writing through the first write Turn | Accepted | None |
 | ADR-0045 | Require provider timeline and artifact capabilities in v0.1 | Accepted | None |
-| ADR-0046 | Operate one shared core in desktop and headless modes | Accepted | None |
-| ADR-0047 | Gul locally creates Dolgorae-schema Controller carriers under the Dolgorae-owned root | Accepted | None |
+| ADR-0046 | Operate one shared core in desktop and headless modes | Accepted, updated for the shipped v2 manager | None |
+| ADR-0047 | Gul locally creates Dolgorae-schema Controller carriers under the Dolgorae-owned root | Retired with the v2 cutover | None |
 | ADR-0048 | Converge provider aggregates with ProjectionStamp before enabling mutations | Accepted | None |
 | ADR-0049 | Retain operation-class-specific replay material instead of persisting prompts or secrets | Accepted; continuation scope amended | ADR-0050 |
 | ADR-0050 | Adopt the released Dolgorae consumer profile and split mock from live work | Accepted | None |
-| ADR-0051 | Keep future Podway visualization strictly read-only | Accepted, future scope | None |
+| ADR-0051 | Keep Podway visualization strictly read-only | Accepted, amended for direct public CLI observation in E22 | None |
 | ADR-0052 | Execute complete Epics without cross-Epic interleaving | Accepted | None |
 | ADR-0053 | Use a compatible system Buf for contract linting | Accepted, modified | ADR-0054 |
 | ADR-0054 | Pin Go and separate other host minimums from project pins | Accepted, modified | None |
 | ADR-0055 | Rebuild Gul around operator scenarios and per-session state | Accepted, modified; network target confirmed 2026-11-07 | ADR-0056 |
 | ADR-0056 | Adopt public v2 and qualify the joint release before cutover | Accepted, modified | ADR-0057 |
 | ADR-0057 | Complete whole Epics through five sequential repository phases | Accepted | None |
+| ADR-0058 | Adopt the Aquarium cockpit | Accepted in E18-T1 | None |
 
 ## 3. Retained decisions
 
@@ -496,15 +497,21 @@ The original guarantee is unchanged: a browser still cannot submit an arbitrary 
 
 This also removes registration's dependency on the desktop shell, which is what makes ADR-0039 useful rather than merely a reordering.
 
-### ADR-0041: Use release tiers and require every Task complete at release
+### ADR-0041: Use release tiers and require completion within the declared release scope
 
-**Status:** Accepted
+**Status:** Accepted, updated by E18-T1
 
-Requirements carry a release tier. Release tier is the default and must reach Current State with evidence before v0.1 qualifies. Recommended tier is a named exception that is still implemented when its owning task runs but may be recorded as accepted-incomplete at release. Moving a requirement between tiers needs an accepted ADR and Roadmap change in the same reviewable change, so no task can quietly demote its own requirement. The initial Recommended set is limited to workspace-review presentation extras that already have a Release-tier degradation path.
+Roadmap §8 declares the release scope. Every non-Deferred, non-Retired Task
+in that range and its parent Epic must be Completed. An in-scope Release-tier
+requirement needs an explicit promotion with evidence. An in-scope
+Recommended-tier item needs a promotion or an explicit accepted-incomplete
+decision. The Recommended set covers workspace-review extras with a
+Release-tier fallback. A tier change requires an accepted ADR and Roadmap
+change in the same review.
 
-The release gate additionally requires every Roadmap Task to be `Completed`. The former gate only excluded active and blocked Tasks, so a `Planned` Task passed it. Combined with a Task that owned no requirement, that made it possible to skip the fault-injection proof of no duplicate mutation and still qualify. That Task now owns a requirement, and `Planned` no longer passes.
-
-The single-active-task rule is deliberately retained. Tiers address the risk that an all-or-nothing ledger never closes while the upstream provider is unavailable; they are not a licence to run epics concurrently.
+This rule scopes the release gate by requirement owner. DAG, row, owner and
+uniqueness checks cover the entire roadmap and ledgers. At most one Task may
+be active across the roadmap.
 
 ### ADR-0042: Record the accepted product identity and its rename history
 
@@ -527,6 +534,8 @@ The identity was set by the product owner. Historical names carry no authority a
 Scope limit, decided deliberately: this record covers the Gul repository only. The upstream Dolgorae contract still refers to this class of interactive client by an obsolete name. No upstream change is requested as part of Gul's rebaseline. The E0-T7 contract inventory carries that as an annotation, and the annotation must never be treated as current identity evidence.
 
 ### ADR-0043: Use Dolgorae local gRPC over a supervised private Unix socket
+
+The decision below describes the historical v0.1 transport. Gul v0.1.0 ships the verified Dolgorae v2 socket API described in Architecture §3.
 
 **Status:** Accepted target; executable pin blocked
 
@@ -578,7 +587,7 @@ ArtifactCapability is required for large final responses, approval diffs, Contro
 
 **Status:** Accepted
 
-`gul serve` is a production mode, not a test harness. It starts the same Go core, authenticated loopback service, ConnectRPC routes, Dolgorae supervisor, event aggregation, persistence, and FileService used by Gul.app. A user `launchd` agent may own it at login. Gul.app attaches to an already running verified core; otherwise it may start that core in-process while holding the same singleton lock.
+`gul serve` starts the same Go core, authenticated HTTPS/ConnectRPC service, Dolgorae v2 manager and engine, event aggregation, persistence, and FileService used by Gul.app. The manager can start the independent `dolgorae serve` daemon when absent and leaves it running on Gul shutdown. A user `launchd` agent may own it at login. Gul.app attaches to an already running verified core; otherwise it may start that core in-process while holding the same singleton lock.
 
 Tailscale Serve is verified to target only the authenticated loopback listener, Funnel is prohibited, and the Dolgorae socket is never remotely exposed. Sleep/wake, browser reconnect, graceful upgrade, log ownership, and port collision share one lifecycle in both modes.
 
@@ -588,7 +597,7 @@ Tailscale Serve is verified to target only the authenticated loopback listener, 
 validate its actual schema digest. First-release creation is for StartRun;
 same-principal successor creation below belongs only to deferred E4-T4.
 
-**Status:** Accepted
+**Status:** Retired with the Dolgorae v2 cutover in Gul v0.1.0. This decision records the historical Controller-carrier contract.
 
 The public Dolgorae API verifies Controller carriers but does not create them for Gul. Gul therefore owns `DolgoraeControllerCredentialStore` with `Create`, `Validate`, `ResolveCarrierReference`, `RemoveUnused`, and a same-principal successor operation. Dolgorae remains authoritative for credential meaning, binding, and authorization and verifies the supplied carrier before StartRun, CreateWriteContinuation, or another authorized call.
 
@@ -705,22 +714,21 @@ Rejected alternatives: browser-only history; redefining a partial timeline as
 complete; private-provider access; implicit prompt queue; per-child close loops;
 and coupling all Gul development or provider release to actual integration.
 
-### ADR-0051: Keep future Podway visualization strictly read-only
+### ADR-0051: Keep Podway visualization strictly read-only
 
-**Status:** Accepted, post-v0.1.3 scope with no assigned release
+**Status:** Accepted, amended for E22
 
-Podway owns the FSM and execution facts. Dolgorae supplies an optional safe
-projection; Gul renders the complete pinned graph, active node set, loop-specific
-iteration and node execution count. Definition and workflow execution identities
-remain distinct from session/Run identity. Duplicate events, reconnect, and resume
-of one execution never increase counts. Missing evidence is unavailable/stale.
+Gul observes Podway through public CLI JSON on an exact contract pin. Podway
+owns the pinned FSM and its execution facts. Its single cursor has one active
+attempt and at most one selected group execution. Gul keeps execution
+identity, change markers and freshness distinct from session identity.
+Duplicates and reconnect preserve the observed values.
 
-No Gul frontend/backend/API edits FSM or jumps/skips/forces/reexecutes a node or
-resets counters. A change request is an ordinary user prompt considered by the
-running LLM under Podway rules. LLM consent does not move the diagram; actual
-Podway state does. Observation feature absence cannot block basic chat, prompt
-history, approval, or closure. Inspect the actual Podway contract before assigning
-implementation tasks; no imaginary source API or current capability is claimed.
+Gul's UI, backend and API forbid FSM editing, jumping, skipping,
+force-completing, rerunning and count resets. A user may request changes in an
+ordinary prompt judged by the executing LLM under Podway rules. Actual Podway
+state alone updates the view. Chat, history, approval and close remain
+available when Podway is absent. REQ-PODWAY-001..004 belong to E22-T1..T4.
 
 ### ADR-0052: Execute complete Epics without cross-Epic interleaving
 
@@ -1215,3 +1223,34 @@ successor selector alone. Preserve all identity/isolation guards and other-mode
 refusals. Verify the new owning desktop's native pickers on a fresh identified
 app and bounded packet; attached-headless evidence cannot substitute. Retain
 CompleteSetup's connection-URL requirement and the ordinary no-flag S1 gap.
+
+### ADR-0058: Adopt the Aquarium cockpit
+
+**Status:** Accepted in E18-T1
+
+Gul is the single Aquarium frontend and login. It routes operations and
+projects observations over registered, versioned public tool contracts.
+Tools own their data, rules and effects. Gul uses public CLI JSON for
+CLI-only tools, same-user service transports where declared, and typed refs
+for cross-tool links. Tool snapshots remain in memory. One tool's absence
+makes its own area unavailable.
+
+Gul enforces the allowlist, verified origin and remote scope at the server.
+Untrusted content runs outside Gul's origin. Step-up expires after five
+minutes on a test-injectable clock (D47). Gul checks it before dispatching
+remote Dolgorae `protected` interaction answers (D48). The Mac-local path
+follows its existing policy.
+
+D32 preserves Dolgorae executable discovery, detached startup when absent and
+the built-in v2 client. Gul never terminates `dolgorae serve`. Dolgorae
+EPIC-037 (describe and manifest) is optional. Under D33, Gul never spawns,
+signals, kills or supervises another tool's service or uses a LaunchAgent to
+manage it. It may forward a confirmed, stepped-up Mac-local `admin_config`
+request for the tool to carry out.
+
+D24 puts the shipped v2 baseline first. Under D49, E18-T1 owns the shared
+bridge, E18/E19 requirements and the four Podway requirement transfers. Each
+E20–E33 Epic's first Task owns its detailed area requirements and contract
+changes. The [interface set](aquarium-interfaces/README.md) and
+[Initiatives](initiatives/README.md) define the shared contracts and
+cross-tool acceptance.

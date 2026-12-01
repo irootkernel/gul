@@ -1143,7 +1143,8 @@ today's Dolgorae executable selection.
   session alone, single-flight and at most once every 5 minutes.
 - Destructive operations need Gul step-up.
 - Dolgorae keeps the operations Gul already routes, through Gul's built-in
-  v2 client and without a manifest (D32).
+  v2 client and without a manifest (D32). A remote `protected` interaction
+  answer requires valid step-up checked by Gul before dispatch (D48).
 - Sanho reads that open its registry run only on an explicit user request
   until Sanho's TASK-015 ships (D34).
 - This section is a ceiling. A manifest or handshake can narrow it and never
@@ -1232,8 +1233,7 @@ Each tool documents the sensitivity of its fields. These rules bind Gul:
 
 1. **Haepari installation.** Which installation Gul registers waits for
    Master's installation review.
-2. **Step-up.** The validity window and any step-up beyond §10 are not set.
-   Item 12 is one such case.
+2. **Step-up.** D47 sets a five-minute validity window using a clock injectable by tests. Additional step-up requirements beyond §10 and D48 remain open.
 3. **Version policy.** The compatibility window Gul promises per tool
    contract is not set.
 4. **Sorage transport.** `uds` depends on Sorage's feasibility probe;
@@ -1267,9 +1267,10 @@ first Task named, and none is decided here.
     E21 receives it, or it stays a deferred obligation, is open. Owners: Gul
     E32-T1, in Initiative INIT-08 (D45), records the answer before Haeryong
     TASK-015-03 starts.
-12. **Protected interactions (R2-06).** Whether answering a Dolgorae
-    `protected` interaction needs step-up: always, from a remote origin only,
-    or never. Owner: Gul E18-T7.
+12. **Protected interactions (R2-06).** Resolved by D48. Gul checks valid
+    step-up before dispatching a Dolgorae `protected` interaction answer from
+    `remote` and blocks dispatch if step-up is missing or expired. Mac-local
+    answers follow existing policy. Implementation owner is Gul E18-T7.
 13. **Remote AI spending (R2-07).** Where Master's permission for remote
     AI-spending operations (§10) is recorded: in Haeryong's manifest, or in a
     Gul-side toggle. Owners: Gul E21-T1 and Haeryong TASK-014-01.
@@ -1277,9 +1278,10 @@ first Task named, and none is decided here.
     uploading a Handoff moves to Gul, Mac-local or remote, or retires with
     Sorage's Web UI. A remote compose would extend D16. Owners: Gul E28-T1
     and Sorage TASK-177.
-15. **Requirement ownership (R2-26).** How Gul's E18-T1 and each cockpit Epic's
-    first Task split the ownership of requirements under D17. Owner: Gul
-    E18-T1.
+15. **Requirement ownership (R2-26).** Resolved by D49. E18-T1 rebaselines
+    shipped v2 first, then owns the shared bridge, E18/E19 details and the
+    four Podway requirement transfers. Each E20–E33 Epic's first Task owns
+    its detailed area requirements and contract changes.
 16. **Skill-side explicit refs (R5-11).** Who owns the skills that pass
     `--context-ref` or `context_refs` (§1.2, §7.4): the Aquarium plugin, or a
     Gul deferred entry until the correlation Epics. Owner: Gul E30-T1.
@@ -1292,7 +1294,7 @@ first Task named, and none is decided here.
 Master's decisions, recorded as made. They are final for v1. D31–D39 were
 made after an independent review of the ten registration commits and are
 applied in this text. D40–D46 organize the delivery of the work into
-Initiatives; they change no interface rule.
+Initiatives. D47–D49 settle the step-up window, protected answers and requirement ownership.
 
 | ID | Date | Decision |
 | --- | --- | --- |
@@ -1342,6 +1344,9 @@ Initiatives; they change no interface rule.
 | D44 | 2026-11-29 | Linear execution (revised). One Initiative is active at a time, and Initiatives run in order. An Initiative completes only when all its member Epics are complete and its acceptance Task has passed; there is no partial "capability accepted" state. Within an Initiative, Epics run whole and in the listed order; tool Epics in different repositories that do not depend on each other may overlap if Master chooses. While an Initiative's tool Epics run, Gul has no active cockpit Epic. Repositories with no member Epic in the active Initiative may do other, unrelated work at Master's direction |
 | D45 | 2026-11-29 | The Initiative set and order (revised to the D46 shape; each Gul integration Epic ends with the acceptance): INIT-01 Cockpit foundation (Gul E18; Dolgorae EPIC-036; Gul E19), INIT-02 Library (Gul E20; Haeryong EPIC-014; Gul E21), INIT-03 Workflows and Checks (Gul E22; Podway PANEL, Gaori LIVEM and OBSRV, and the Aquarium plugin dual-read update Epic that gates Gaori's cutover; Gul E23), INIT-04 Docs sync and Usage (Gul E24; Sanho EPIC-004, Gaebokchi EPIC-016; Gul E25), INIT-05 Resources and Reviews (Gul E26; Haepari EPIC-011, Mulgae EPIC-021, Mulgae EPIC-022; Gul E27, gated also on Master's Haepari installation decision), INIT-06 Handoffs and Memos (Gul E28; Sorage EPIC-026, entered after Sorage TASK-176; Gul E29), INIT-07 Cross-tool correlation (Gul E30; Podway XREFS, Gaori CTXRF, Sorage EPIC-028; Gul E31), INIT-08 Web UI retirement (Gul E32, which ends with the Gul release; Haeryong EPIC-015, whose TASK-015-05 renderer gate runs inside it against that release, and Sorage EPIC-027; Gul E33). Sorage TASK-176 and Dolgorae EPIC-037 belong to no Initiative. The deferred question R2-05/R3-05 is recorded in INIT-08 |
 | D46 | 2026-11-29 | Initiatives order only whole Epics and gate only on whole-Epic completion. Each feature Initiative is a package: an optional Gul preparation Epic, then tool Epics, then a Gul integration and verification Epic whose last Task is the Initiative acceptance. A preparation Epic is omitted where Gul has nothing meaningful to prepare; one integration Epic may integrate and verify several tools' Epics together; an alternating sequence such as tool, Gul, tool, Gul is allowed inside one Initiative when it catches problems earlier. Every Initiative ends with a Gul integration and verification Epic. D23, D27 and D28 early starts are realized as Gul preparation work |
+| D47 | 2026-12-02 | Step-up is valid for five minutes. Its clock is injectable by tests to check the expiry boundary |
+| D48 | 2026-12-02 | Gul checks valid step-up before dispatching a remote Dolgorae `protected` interaction answer. It refuses missing or expired step-up. Mac-local answers follow existing policy |
+| D49 | 2026-12-02 | After rebaselining shipped v2, E18-T1 owns the shared bridge, detailed E18/E19 requirements and transfer of the four existing Podway rows to E22-T1..T4. Each E20–E33 Epic's first Task owns its detailed area requirements and contract changes |
 
 D11 stands for explicit refs as well: Podway accepted excluding them from its
 request identity. The area order of Gul's cockpit Epics (replaced by the
