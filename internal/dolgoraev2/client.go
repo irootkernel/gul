@@ -7,12 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/rootkernel/gul/internal/cockpit/serviceclient"
 )
 
 // Client talks to a local Dolgorae v2 daemon over Unix domain socket HTTP/1.1.
@@ -25,27 +26,14 @@ type Client struct {
 
 // NewClient creates a UDS HTTP/1.1 client for socketPath.
 func NewClient(socketPath string) *Client {
-	dialer := &net.Dialer{Timeout: 5 * time.Second}
-	unixTransport := func() *http.Transport {
-		return &http.Transport{
-			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-				return dialVerifiedUnix(ctx, dialer, socketPath)
-			},
-			MaxIdleConns:        16,
-			IdleConnTimeout:     60 * time.Second,
-			DisableCompression:  true,
-			ForceAttemptHTTP2:   false,
-			TLSHandshakeTimeout: 0,
-		}
-	}
 	return &Client{
 		socketPath: socketPath,
 		httpClient: &http.Client{
-			Transport: unixTransport(),
+			Transport: serviceclient.NewUnixTransport(socketPath),
 			Timeout:   30 * time.Second,
 		},
 		sseClient: &http.Client{
-			Transport: unixTransport(),
+			Transport: serviceclient.NewUnixTransport(socketPath),
 		},
 	}
 }

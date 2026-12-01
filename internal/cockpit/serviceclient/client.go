@@ -1,0 +1,438 @@
+package serviceclient
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/rootkernel/gul/internal/cockpit/contracts"
+	"github.com/rootkernel/gul/internal/domain"
+)
+
+const (
+	describePath = "/aquarium/v1/describe"
+	// MaxControlBytes applies to discovery and change-marker JSON.
+	MaxControlBytes = 8 * 1024 * 1024
+)
+
+var (
+	ErrPayloadTooLarge = errors.New("tool control document or event frame exceeds size bound")
+	ErrOperation       = errors.New("tool operation is outside the verified contract")
+)
+
+type Registration struct {
+	Tool             domain.ToolRegistration
+	Endpoint         Endpoint
+	APIPin           contracts.APIPin
+	ContractFiles    contracts.ContractFiles
+	ManifestContract contracts.ManifestContract
+	// ManifestContractPin is registered with the reviewed index and its source
+	// contract digest. Connect checks this pin against the supplied pair.
+	ManifestContractPin string
+
+	BootstrapHeaders http.Header
+	ProtocolHeaders  http.Header
+	// ObserveProtocol maps the Describe response to the Haepari protocol
+	// identity. The registration owns the mapping from its pinned contract.
+	ObserveProtocol func(describe []byte, headers http.Header) string
+	WaitEncodings   map[contracts.EventSource]WaitEncoding
+}
+
+// ManifestContractDigest pins an operation index together with the digest of
+// the contract files from which it was built.
+func ManifestContractDigest(sourceDigest string, index contracts.ManifestContract) (string, error) {
+	raw, err := json.Marshal(struct {
+		SourceDigest string                     `json:"source_digest"`
+		Index        contracts.ManifestContract `json:"index"`
+	}{sourceDigest, index})
+	if err != nil {
+		return "", err
+	}
+	return contracts.RawDigest(raw), nil
+}
+
+type Client struct {
+	http       *http.Client
+	origin     string
+	credential *CredentialBinding
+	required   http.Header
+	operations map[string]contracts.Operation
+	events     []contracts.EventSource
+	wait       map[contracts.EventSource]WaitEncoding
+}
+
+// Connect verifies the endpoint and contract before exposing any operation.
+func Connect(ctx context.Context, reg Registration) (*Client, error) {
+	if !reg.Tool.Enabled {
+		return nil, ErrUnavailable
+	}
+	if err := reg.Tool.Validate(); err != nil {
+		return nil, fmt.Errorf("%w: %w", contracts.ErrIncompatible, err)
+	}
+	tool, pin, index := reg.Tool.ID, reg.APIPin, reg.ManifestContract
+	if tool != pin.Tool || tool != index.Tool || pin.Base != index.Base || pin.ContractKind != index.Kind {
+		return nil, fmt.Errorf("%w: inconsistent API registration", contracts.ErrIncompatible)
+	}
+	c, err := clientForEndpoint(tool, reg.Endpoint)
+	if err != nil {
+		return nil, err
+	}
+
+	err = c.discover(ctx, reg)
+	if err != nil {
+		c.CloseIdleConnections()
+		return nil, err
+	}
+	return c, nil
+}
+
+// CheckHealth checks compatibility without a session or a process manager.
+func CheckHealth(ctx context.Context, reg Registration) (domain.ToolHealth, error) {
+	c, err := Connect(ctx, reg)
+	switch {
+	case err == nil:
+		c.CloseIdleConnections()
+		return domain.ToolCompatible, nil
+	case errors.Is(err, contracts.ErrIncompatible):
+		return domain.ToolIncompatible, err
+	default:
+		return domain.ToolUnavailable, err
+	}
+}
+
+func clientForEndpoint(tool domain.ToolID, ep Endpoint) (*Client, error) {
+	var transport *http.Transport
+	c := &Client{origin: ep.Origin}
+	switch ep.Transport {
+	case UDS:
+		if !filepath.IsAbs(ep.SocketPath) || ep.Origin != "" || ep.Credential != nil {
+			return nil, fmt.Errorf("%w: invalid UDS endpoint", ErrUnavailable)
+		}
+		c.origin = unixOrigin
+		transport = NewUnixTransport(ep.SocketPath)
+	case LoopbackCredential:
+		if ep.SocketPath != "" {
+			return nil, fmt.Errorf("%w: loopback endpoint includes a socket", ErrUnavailable)
+		}
+		address, err := loopbackAddress(ep.Origin)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
+		}
+		c.credential, err = bindCredential(tool, ep)
+		if err != nil {
+			return nil, err
+		}
+		dialer := &net.Dialer{Timeout: 5 * time.Second}
+		transport = http11Transport(func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return dialer.DialContext(ctx, "tcp4", address)
+		})
+	default:
+		return nil, fmt.Errorf("%w: unknown service transport", ErrUnavailable)
+	}
+
+	c.http = &http.Client{
+		Transport: transport,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	return c, nil
+}
+
+func (c *Client) discover(ctx context.Context, reg Registration) error {
+	bootstrap := make(http.Header)
+	copyHeaders(bootstrap, reg.BootstrapHeaders, nil, connectionHeaders(reg.BootstrapHeaders))
+	route := describePath
+	if c.credential != nil {
+		route = c.credential.DescribePath
+	}
+	raw, responseHeaders, err := c.control(ctx, route, bootstrap)
+	if err != nil {
+		return err
+	}
+	desc, err := contracts.ReadDescribe(raw, reg.Tool.ID)
+	if err != nil {
+		return err
+	}
+	observation := domain.ToolObservation{Identity: reg.APIPin.ContractDigest, InstallationID: desc.InstanceID}
+	if reg.Tool.ID == domain.ToolHaepari {
+		if desc.InstanceID != reg.Tool.Pin.InstallationID {
+			return fmt.Errorf("%w: Haepari installation identity mismatch", ErrUnavailable)
+		}
+		observation.Identity = ""
+		if reg.ObserveProtocol != nil {
+			observation.Identity = reg.ObserveProtocol(raw, responseHeaders)
+		}
+	}
+	if reg.Tool.ObservedHealth(observation) != domain.ToolCompatible {
+		return fmt.Errorf("%w: registered tool pin", contracts.ErrIncompatible)
+	}
+
+	c.required, err = requiredHeaders(desc.RequiredHeaders, reg.ProtocolHeaders)
+	if err != nil {
+		return err
+	}
+	if err := validateDiscoveryPath(desc.Manifest); err != nil {
+		return err
+	}
+	if c.credential != nil && !slices.Contains(c.credential.AllowedManifestPaths, desc.Manifest) {
+		return fmt.Errorf("%w: manifest path outside the registered discovery scope", ErrCredential)
+	}
+	// Discovery fetches just the manifest. The pinned contract and operation
+	// index were registered locally.
+	raw, _, err = c.control(ctx, desc.Manifest, c.required)
+	if err != nil {
+		return err
+	}
+	if err := contracts.VerifyAPIPin(reg.APIPin, desc, reg.ContractFiles, raw); err != nil {
+		return err
+	}
+	indexPin, err := ManifestContractDigest(reg.APIPin.ContractDigest, reg.ManifestContract)
+	if err != nil || indexPin != reg.ManifestContractPin {
+		return fmt.Errorf("%w: operation index is not pinned to the verified contract", contracts.ErrIncompatible)
+	}
+	manifest, err := contracts.ReadManifest(raw, reg.ManifestContract)
+	if err != nil {
+		return err
+	}
+	c.operations = make(map[string]contracts.Operation, len(manifest.Operations))
+	for _, op := range manifest.Operations {
+		if op.Method != "" {
+			if err := validateRouteTemplate(op.Path); err != nil {
+				return err
+			}
+			c.operations[op.ID] = op
+		}
+	}
+	return c.bindEvents(desc.Events, reg.WaitEncodings)
+}
+
+func validateDiscoveryPath(route string) error {
+	if err := validateRouteTemplate(route); err != nil {
+		return err
+	}
+	if strings.Contains(route, "{") {
+		return fmt.Errorf("%w: discovery path cannot be a template", contracts.ErrIncompatible)
+	}
+	return nil
+}
+
+// control fetches a discovery route already validated by the caller.
+func (c *Client) control(ctx context.Context, route string, headers http.Header) ([]byte, http.Header, error) {
+	h := make(http.Header)
+	copyHeaders(h, headers, nil, nil)
+	h.Set("Accept", "application/json")
+	resp, err := c.send(ctx, http.MethodGet, route, nil, h, nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer resp.Body.Close()
+	if err := checkStatus(resp); err != nil {
+		return nil, nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
+	}
+	body, err := readControl(resp.Body)
+	return body, resp.Header, err
+}
+
+func (c *Client) CloseIdleConnections() { c.http.CloseIdleConnections() }
+
+type Request struct {
+	Params map[string]string
+	Query  url.Values
+	Header http.Header
+	// TrustedHeader is for protocol context supplied by a trusted Gul caller.
+	TrustedHeader http.Header
+	// An upload's Close must unblock a concurrent Read. The HTTP transport
+	// owns the body once dispatch begins.
+	Body io.ReadCloser
+}
+
+type Response struct {
+	StatusCode int
+	Header     http.Header
+	Body       io.ReadCloser
+}
+
+// Do dispatches an operation by verified manifest ID. The caller closes the
+// response body. Response status is returned as received, including redirects.
+func (c *Client) Do(ctx context.Context, id string, input Request) (*Response, error) {
+	op, ok := c.operations[id]
+	if !ok {
+		return nil, ErrOperation
+	}
+	resp, err := c.call(ctx, op, input, nil)
+	if err != nil {
+		return nil, err
+	}
+	return &Response{
+		StatusCode: resp.StatusCode,
+		Header:     responseHeaders(resp.Header, op.ResponseHeaders),
+		Body:       resp.Body,
+	}, nil
+}
+
+func (c *Client) call(ctx context.Context, op contracts.Operation, input Request, wire http.Header) (*http.Response, error) {
+	if c.credential != nil && !c.credential.permitsOperation(op) {
+		return nil, fmt.Errorf("%w: operation outside credential scope", ErrCredential)
+	}
+	if op.Body == "none" && input.Body != nil {
+		return nil, fmt.Errorf("%w: operation does not accept a body", ErrOperation)
+	}
+	path, err := routePath(op.Path, input.Params)
+	if err != nil {
+		return nil, err
+	}
+	headers := operationHeaders(input.Header, input.TrustedHeader, op.RequestHeaders)
+	for name, values := range wire {
+		headers[name] = values
+	}
+	return c.send(ctx, op.Method, path, input.Query, headers, input.Body)
+}
+
+func (c *Client) send(ctx context.Context, method, path string, query url.Values, headers http.Header, body io.ReadCloser) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, method, c.origin+path, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.URL.RawQuery = query.Encode()
+	req.Header = headers.Clone()
+	for name, values := range c.required {
+		req.Header[name] = slices.Clone(values)
+	}
+	if c.credential != nil {
+		token, err := c.credential.authorization()
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Authorization", token)
+	}
+	var upload *uploadBody
+	var stop func() bool
+	if body != nil {
+		upload = &uploadBody{ReadCloser: body}
+		req.Body = upload
+		stop = context.AfterFunc(ctx, func() { _ = upload.Close() })
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		if upload != nil {
+			stop()
+			_ = upload.Close()
+		}
+		if cause := ctx.Err(); cause != nil {
+			return nil, cause
+		}
+		return nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
+	}
+	if upload != nil {
+		resp.Body = &responseBody{ReadCloser: resp.Body, upload: upload, stop: stop}
+	}
+	return resp, nil
+}
+
+type uploadBody struct {
+	io.ReadCloser
+	once sync.Once
+	err  error
+}
+
+func (b *uploadBody) Close() error {
+	b.once.Do(func() { b.err = b.ReadCloser.Close() })
+	return b.err
+}
+
+type responseBody struct {
+	io.ReadCloser
+	upload *uploadBody
+	stop   func() bool
+}
+
+func (b *responseBody) Close() error {
+	b.stop()
+	_ = b.upload.Close()
+	return b.ReadCloser.Close()
+}
+
+func readControl(r io.Reader) ([]byte, error) {
+	raw, err := io.ReadAll(io.LimitReader(r, MaxControlBytes+1))
+	if len(raw) > MaxControlBytes {
+		return nil, ErrPayloadTooLarge
+	}
+	return raw, err
+}
+
+func checkStatus(resp *http.Response) error {
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("unexpected tool HTTP status %d", resp.StatusCode)
+	}
+	return nil
+}
+
+func validateRouteTemplate(route string) error {
+	if !strings.HasPrefix(route, "/") || strings.HasPrefix(route, "//") ||
+		strings.ContainsAny(route, "?#\\") {
+		return fmt.Errorf("%w: unsafe service path", contracts.ErrIncompatible)
+	}
+	for part := range strings.SplitSeq(route[1:], "/") {
+		decoded, err := url.PathUnescape(part)
+		if err != nil || decoded == "." || decoded == ".." || strings.ContainsAny(decoded, "/\\\x00\r\n") ||
+			strings.ContainsAny(part, "{}") && routeParameter(part) == "" {
+			return fmt.Errorf("%w: unsafe service path segment", contracts.ErrIncompatible)
+		}
+		for _, ch := range part {
+			if ch <= ' ' || ch == 0x7f {
+				return fmt.Errorf("%w: invalid service path character", contracts.ErrIncompatible)
+			}
+		}
+	}
+	return nil
+}
+
+func routeParameter(segment string) string {
+	if len(segment) > 2 && segment[0] == '{' && segment[len(segment)-1] == '}' &&
+		!strings.ContainsAny(segment[1:len(segment)-1], "{}") {
+		return segment[1 : len(segment)-1]
+	}
+	return ""
+}
+
+// routePath escapes each parameter as one path segment and rejects dot
+// segments, including when a resource ID itself contains slashes.
+func routePath(route string, params map[string]string) (string, error) {
+	if err := validateRouteTemplate(route); err != nil {
+		return "", err
+	}
+	parts := strings.Split(route, "/")
+	used := make(map[string]bool)
+	for i, part := range parts {
+		name := routeParameter(part)
+		if name == "" {
+			continue
+		}
+		id := params[name]
+		if id == "" || strings.ContainsAny(id, "\\\x00\r\n") {
+			return "", fmt.Errorf("%w: invalid or missing path parameter %q", ErrOperation, name)
+		}
+		for section := range strings.SplitSeq(id, "/") {
+			if section == "." || section == ".." {
+				return "", fmt.Errorf("%w: dot segment in path parameter %q", ErrOperation, name)
+			}
+		}
+		used[name] = true
+		parts[i] = url.PathEscape(id)
+	}
+	if len(used) != len(params) {
+		return "", fmt.Errorf("%w: unbound path parameters", ErrOperation)
+	}
+	return strings.Join(parts, "/"), nil
+}

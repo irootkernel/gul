@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/rootkernel/gul/internal/app"
+	"github.com/rootkernel/gul/internal/cockpit/serviceclient"
 	"github.com/rootkernel/gul/internal/domain"
 )
 
@@ -133,7 +134,7 @@ func (m *Manager) startIfAbsent(ctx, startup context.Context, spawn func() error
 	defer cancel()
 	stop := context.AfterFunc(startup, cancel)
 	defer stop()
-	conn, err := dialVerifiedUnix(probe, &net.Dialer{}, m.SocketPath())
+	conn, err := serviceclient.DialVerifiedUnix(probe, &net.Dialer{}, m.SocketPath())
 	if conn != nil {
 		conn.Close()
 	}

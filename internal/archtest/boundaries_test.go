@@ -91,6 +91,10 @@ func forbiddenImport(owner, dep string) bool {
 		return under(local, "internal/storage")
 	case under(owner, "internal/app"):
 		return wire || under(local, "internal/delivery") || under(local, "internal/desktop") || under(local, "internal/storage")
+	case under(owner, "internal/cockpit"):
+		return wire || under(local, "internal/storage") || under(local, "internal/delivery") ||
+			under(local, "internal/desktop") || under(local, "internal/app") ||
+			under(local, "internal/engine") || under(local, "internal/dolgoraev2")
 	case under(owner, "internal/domain"):
 		return under(local, "internal")
 	case under(owner, "internal/storage"):
@@ -123,7 +127,7 @@ func graphViolations(packages []listedPackage) []string {
 		// Service owners may not reach SQL through an otherwise unclassified
 		// helper. Host/controller assembly keeps its explicit storage authority.
 		protected := false
-		for _, prefix := range []string{"internal/app", "internal/domain", "internal/workspace", "internal/files", "internal/auth", "internal/engine", "internal/dolgoraev2"} {
+		for _, prefix := range []string{"internal/app", "internal/domain", "internal/workspace", "internal/files", "internal/auth", "internal/engine", "internal/dolgoraev2", "internal/cockpit"} {
 			protected = protected || under(owner, prefix)
 		}
 		if protected {
@@ -360,7 +364,7 @@ func TestRetiredAndSourceBoundaryFixtures(t *testing.T) {
 	}
 }
 func TestServiceStorageReachabilityAndAssemblyException(t *testing.T) {
-	for _, owner := range []string{"internal/engine", "internal/dolgoraev2"} {
+	for _, owner := range []string{"internal/engine", "internal/dolgoraev2", "internal/cockpit/serviceclient"} {
 		graph := []listedPackage{
 			{ImportPath: module + owner, Imports: []string{module + "internal/helper"}},
 			{ImportPath: module + "internal/helper", Imports: []string{module + "internal/storage"}},
@@ -457,5 +461,29 @@ func TestBrowserAndHTMLBoundaryFixtures(t *testing.T) {
 	bad, err := sourceViolations(root)
 	if err != nil || len(bad) != 1 {
 		t.Fatal("new browser subdirectory escaped", bad, err)
+	}
+}
+
+func TestCockpitImportBoundaryFixtures(t *testing.T) {
+	for _, owner := range []string{"internal/cockpit/serviceclient", "internal/cockpit/another/nested"} {
+		for _, dep := range []string{
+			"internal/storage", "internal/delivery/web", "internal/desktop",
+			"internal/app", "internal/engine", "internal/dolgoraev2", "api/generated/go/gul/v2",
+		} {
+			if !forbiddenImport(owner, module+dep) {
+				t.Errorf("cockpit fixture escaped %s -> %s", owner, dep)
+			}
+		}
+	}
+	for _, fixture := range [][2]string{
+		{"internal/cockpit/serviceclient", "net/http"},
+		{"internal/cockpit/serviceclient", "golang.org/x/sys/unix"},
+		{"internal/cockpit/serviceclient", module + "internal/domain"},
+		{"internal/cockpit/serviceclient", module + "internal/cockpit/contracts"},
+		{"internal/dolgoraev2", module + "internal/cockpit/serviceclient"},
+	} {
+		if forbiddenImport(fixture[0], fixture[1]) {
+			t.Error("allowed cockpit dependency refused", fixture)
+		}
 	}
 }

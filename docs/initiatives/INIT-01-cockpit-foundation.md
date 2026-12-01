@@ -176,9 +176,9 @@ and E19-T2 has passed (D44).
 - Dossier Section 10 implementation items for E18 and E19: R2-09, R1-13,
   R2-11, R1-19, R1-32, R2-12, R2-02, R5-26, R1-18, R2-18, R1-12, R1-34,
   R1-36, R1-26 and R2-17.
-- R2-02 names session-list paging from Dolgorae TASK-142. That Task belongs to
-  Dolgorae EPIC-037, which is optional and outside every Initiative; E18-T4
-  keeps reading the unbounded list unless Master schedules EPIC-037.
+- [R2-02](../todo/GUL-COCKPIT.md#10-review-items-for-first-tasks) records the
+  native session-list receive limit. Revisit paging when the optional Dolgorae
+  EPIC-037 is scheduled. It sits outside every Initiative.
 - TASK-140's live observation per provider needs Master's authorization in
   Dolgorae. Specification item 17 is owned by Dolgorae TASK-137.
 - Dossier item R2-17 (commit and Task anchors on a session that Gul creates)

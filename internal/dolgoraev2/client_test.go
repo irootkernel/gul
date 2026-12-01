@@ -1,6 +1,7 @@
 package dolgoraev2
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -177,6 +178,45 @@ func TestClientCoreEndpointsAndErrors(t *testing.T) {
 	raw, err := c.ReadArtifactAll(ctx, "art-1", 14)
 	if err != nil || string(raw) != "hello-artifact" {
 		t.Fatalf("ReadArtifactAll failed: %q err=%v", string(raw), err)
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestListSessionsUnpagedReceiveLimit(t *testing.T) {
+	const limit = 8 * 1024 * 1024
+	if MaxReceiveBytes != limit {
+		t.Fatalf("MaxReceiveBytes = %d, want %d", MaxReceiveBytes, limit)
+	}
+	for _, tc := range []struct {
+		name string
+		size int
+		want error
+	}{
+		{"exact limit", limit, nil},
+		{"over limit", limit + 1, ErrPayloadTooLarge},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			client := &Client{httpClient: &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				calls++
+				if r.Method != http.MethodGet || r.URL.RequestURI() != "/v2/sessions" {
+					t.Errorf("unpaged request = %s %s", r.Method, r.URL.RequestURI())
+				}
+				raw := []byte(`{"sessions":[]}`)
+				body := io.MultiReader(bytes.NewReader(raw), bytes.NewReader(bytes.Repeat([]byte(" "), tc.size-len(raw))))
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(body)}, nil
+			})}}
+			sessions, err := client.ListSessions(context.Background(), ListSessionsFilter{})
+			if !errors.Is(err, tc.want) || len(sessions) != 0 || calls != 1 {
+				t.Fatalf("sessions = %v, err = %v, requests = %d", sessions, err, calls)
+			}
+			if tc.want == nil && sessions == nil {
+				t.Fatal("expected decoded empty session list")
+			}
+		})
 	}
 }
 
