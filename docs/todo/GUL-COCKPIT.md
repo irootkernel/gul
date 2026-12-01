@@ -523,7 +523,7 @@ The owning Task resolves each item or records why it stays open. Appendix A of t
 | R1-32 | E18-T3 enforces a server-side allowlist per read and verifies the initial sensitivity fixtures. Each area adds its own DTOs | E18-T3, then each area's first Task | None |
 | R2-12 | No acceptance tests the credential identity or the operation ceiling of each fallback transport: a Sorage CLI token refused, the Haeryong owner bearer held to read-only, no downgrade of a write after a socket failure | E18-T4, E21-T1, E29-T1 | None |
 | R2-02 | Gul sends one unpaged `GET /v2/sessions`. A response above the 8 MiB `MaxReceiveBytes` limit returns `ErrPayloadTooLarge`. [I1 §3.3](../aquarium-interfaces/README.md#33-lists-bodies-and-concurrency) deprecates the unpaged default. Dolgorae EPIC-037 is optional and unscheduled. Revisit paging when it is scheduled | E18-T4 | None |
-| R5-26 | A complete unpaged native document that exceeds the runner's output cap has no defined result. Gul should report it distinctly and keep the previous complete snapshot | E18-T5 | None |
+| R5-26 | Resolved. Stdout above the byte cap returns `OutputOverflow` before exit-code handling and preserves the previous snapshot and fetch time | E18-T5 | None |
 | R1-18, R2-18 | The order of local session invalidation, cleanup retry and in-flight opens when a principal ends is unspecified, and no acceptance covers a failed cleanup or an expiry with no live request | E18-T6, E20-T2 | None |
 | R1-12 | The proxy has no reserved header list (credentials, cookies, I2, forwarding, hop-by-hop and browser security headers) and no rule that pins a redirect to the registered endpoint | E18-T7 | None |
 | R1-34 | E18-T3 rejects unrecognized policy keys and reports their JSON paths. The router uses that incompatibility to deny dispatch | E18-T3, E18-T7 | None |
@@ -531,6 +531,15 @@ The owning Task resolves each item or records why it stays open. Appendix A of t
 | R1-36 | The `wait` mode does not say how the baseline marker is captured against the first read, how the marker pair is encoded, or what a timeout returns | E18-T8, E27-T1; Haepari TASK-049 | None |
 | R1-26 | Sixteen refs of 256 bytes exceed the 4,096-byte carriers before any separator. Byte overflow of valid refs and a wrong-shaped `refs` value are undefined | E18-T9; Dolgorae TASK-138 and TASK-139 vectors | None |
 | R2-17 | The specification says Gul reads live HEAD itself, but no Task supplies the commit and Task anchors on a session that Gul creates, and the engine sends no refs today | E18-T9, E19-T1 | None |
+
+#### E18-T5 output limit verification
+
+`TestR526OutputLimitAndGaebokchiExitCodes` covers a complete document at
+the limit and overflow with exits 0, 130, and 143. Within the limit, a full
+Gaebokchi document with exit 1, 130, or 143 replaces the snapshot. An empty
+or partial document with exit 130 or 143 keeps the previous data and fetch
+time. `TestGaebokchiTerminationDrainsNativeExitAndPrioritizesOverflow` verifies
+that this ordering also applies to output produced by a SIGTERM handler.
 
 #### E18-T3 contract verification
 
