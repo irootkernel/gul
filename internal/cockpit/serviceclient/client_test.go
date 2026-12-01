@@ -252,6 +252,61 @@ func TestLoopbackDiscoveryHeadersAndRedirect(t *testing.T) {
 	}
 }
 
+func TestPartialResponseKeepsOnlyUnnominatedAllowedHeadersOnClose(t *testing.T) {
+	op := operation("download", http.MethodGet, "/content", "read")
+	op.Response = "stream"
+	op.Idempotency = "none"
+	op.ResponseHeaders = []string{"Content-Range", "Etag", "Via", "Strict-Transport-Security", "Content-Security-Policy", "Connection"}
+	f := fixture(t, domain.ToolSorage, []contracts.Operation{op})
+	b := loopbackFixture(t, f, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Connection", r.URL.Query().Get("connection"))
+		w.Header().Set("Content-Range", "bytes 0-3/8")
+		w.Header().Set("Etag", `"revision"`)
+		w.Header().Set("Via", "upstream")
+		w.Header().Set("Strict-Transport-Security", "max-age=0")
+		w.Header().Set("Content-Security-Policy", "default-src *")
+		w.WriteHeader(http.StatusPartialContent)
+		_, _ = io.WriteString(w, "data")
+	})
+	b.AllowedOperationIDs, b.AllowedOperationClasses = []string{op.ID}, []string{op.Class}
+	c := connectFixture(t, f)
+	for _, tc := range []struct{ connection, etag, contentRange string }{
+		{"close", `"revision"`, "bytes 0-3/8"},
+		{"close, keep-alive, eTAG", "", "bytes 0-3/8"},
+		{"close, Content-Range", `"revision"`, ""},
+	} {
+		t.Run(tc.connection, func(t *testing.T) {
+			res, err := c.Do(testContext(t), op.ID, Request{Query: url.Values{"connection": {tc.connection}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer res.Body.Close()
+			if res.StatusCode != http.StatusPartialContent || res.Header.Get("Content-Range") != tc.contentRange ||
+				res.Header.Get("ETag") != tc.etag || res.Header.Get("Via") != "" || res.Header.Get("Strict-Transport-Security") != "" ||
+				res.Header.Get("Content-Security-Policy") != "" || res.Header.Get("Connection") != "" {
+				t.Fatalf("partial response status=%d headers=%v", res.StatusCode, res.Header)
+			}
+		})
+	}
+}
+
+func TestClosingResponseCaptureIgnoresInterimHeadersAndBody(t *testing.T) {
+	var capture responseHeaderCapture
+	raw := "HTTP/1.1 103 Early Hints\r\nConnection: Via\r\n\r\n" +
+		"HTTP/1.1 206 Partial Content\r\nConnection: close, eTAG\r\n\r\nConnection: Content-Range\r\n"
+	for len(raw) > 0 {
+		n := min(len(raw), 5)
+		if capture.read([]byte(raw[:n])) {
+			break
+		}
+		raw = raw[n:]
+	}
+	nominated := connectionHeaders(http.Header{"Connection": capture.connection})
+	if !capture.complete || len(nominated) != 1 || !nominated["Etag"] {
+		t.Fatalf("captured nominations: %v", nominated)
+	}
+}
+
 func TestDiscoveryRejectsInvalidPinOrBinding(t *testing.T) {
 	for _, tc := range []struct {
 		name  string

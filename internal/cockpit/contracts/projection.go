@@ -3,6 +3,7 @@ package contracts
 import (
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/rootkernel/gul/internal/domain"
@@ -36,13 +37,16 @@ func ProjectRemote(result ReadResult) (json.RawMessage, error) {
 	if !result.remote || !result.hasData {
 		return nil, ErrRemoteProjection
 	}
-	project, ok := remoteProjections[projectionKey{result.tool, result.id, result.meta.Schema}]
-	if !ok {
-		return nil, ErrRemoteProjection
-	}
 	doc, ok := result.data.(object)
 	if !ok {
 		return nil, ErrRemoteProjection
+	}
+	project, ok := remoteProjections[projectionKey{result.tool, result.id, result.meta.Schema}]
+	if !ok {
+		if len(result.remoteFields) == 0 {
+			return nil, ErrRemoteProjection
+		}
+		return rawJSON(scalars(doc, strings.Join(result.remoteFields, " "))), nil
 	}
 	dto, ok := project(doc)
 	if !ok {
@@ -51,6 +55,12 @@ func ProjectRemote(result ReadResult) (json.RawMessage, error) {
 	// encoding/json escapes HTML metacharacters. String fields are display
 	// text: clients render them through text nodes, including after parsing.
 	return rawJSON(dto), nil
+}
+
+func HasRemoteProjection(reg ReadRegistration) bool {
+	return len(reg.Schemas) > 0 && (len(reg.RemoteFields) > 0 || slices.ContainsFunc(reg.Schemas, func(schema string) bool {
+		return remoteProjections[projectionKey{reg.Tool, reg.ID, schema}] != nil
+	}))
 }
 
 // Scalars never copy objects or arrays from the native response. Every

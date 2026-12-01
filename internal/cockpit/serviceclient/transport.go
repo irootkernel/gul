@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -36,6 +37,34 @@ func http11Transport(dial func(context.Context, string, string) (net.Conn, error
 		IdleConnTimeout:    60 * time.Second,
 		DisableCompression: true,
 	}
+}
+
+// Drop Location before http.Client interprets it. This preserves even a
+// malformed redirect as a response for the router to reject.
+type endpointTransport struct{ *http.Transport }
+
+func (t endpointTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	var conn *responseHeaderConn
+	var capture *responseHeaderCapture
+	trace := &httptrace.ClientTrace{GotConn: func(info httptrace.GotConnInfo) {
+		conn, _ = info.Conn.(*responseHeaderConn)
+		if conn != nil {
+			capture = conn.beginResponse()
+		}
+	}}
+	resp, err := t.Transport.RoundTrip(req.WithContext(httptrace.WithClientTrace(req.Context(), trace)))
+	if err != nil {
+		return nil, err
+	}
+	if resp.Close && resp.ProtoAtLeast(1, 1) && len(resp.Header.Values("Connection")) == 0 &&
+		(conn == nil || !conn.restoreConnection(resp, capture)) {
+		_ = resp.Body.Close()
+		return nil, fmt.Errorf("%w: could not verify closing response headers", ErrUnavailable)
+	}
+	if resp.StatusCode >= 300 && resp.StatusCode < 400 {
+		resp.Header.Del("Location")
+	}
+	return resp, nil
 }
 
 // DialVerifiedUnix preserves filesystem and dial errors for native callers.

@@ -112,6 +112,39 @@ func TestManifestRejectsUnboundOrInvalidPolicies(t *testing.T) {
 	}
 }
 
+func TestStreamRequestShapesMatchNormalizedMedia(t *testing.T) {
+	raw := strings.NewReplacer(
+		`"content_type":"Application/JSON; charset=utf-8","variant":"Inline"`, `"content_type":"multipart/form-data","variant":"Upload"`,
+		`"cost":"provider","body":"json"`, `"cost":"provider","body":"stream"`,
+		`"effects":["first-fetch","read-receipt"],"idempotency":"none"`, `"effects":["first-fetch","read-receipt"],"idempotency":"none","body":"stream"`,
+	).Replace(manifestFixture)
+	contract := manifestContract()
+	doc, err := ReadManifest([]byte(raw), contract)
+	if err != nil {
+		t.Fatal(err)
+	}
+	standalone, shaped := doc.Operations[1], doc.Operations[2]
+	for _, tc := range []struct {
+		op    Operation
+		media string
+		want  bool
+	}{
+		{standalone, "Application/Octet-Stream", true},
+		{standalone, "", false},
+		{standalone, "application/*", false},
+		{shaped, "Multipart/Form-Data; boundary=golden", true},
+		{shaped, "application/json", false},
+	} {
+		if got := MatchRequestShape(contract, tc.op, tc.media, []byte("the stream isn't inspected")); got != tc.want {
+			t.Errorf("%s %q matched=%v", tc.op.ID, tc.media, got)
+		}
+	}
+	overlap := strings.Replace(raw, `"content_type":"multipart/form-data","variant":"Upload"`, `"content_type":"application/json","variant":"Inline"`, 1)
+	if _, err := ReadManifest([]byte(overlap), contract); !errors.Is(err, ErrIncompatible) {
+		t.Fatalf("accepted indistinguishable streamed and JSON shapes: %v", err)
+	}
+}
+
 func TestManifestShapeExclusivityProof(t *testing.T) {
 	t.Run("different media types", func(t *testing.T) {
 		raw := strings.Replace(manifestFixture, `"content_type":"application/json","variant":"ByPath"`, `"content_type":"multipart/form-data"`, 1)

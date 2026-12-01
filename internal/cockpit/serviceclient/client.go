@@ -65,11 +65,16 @@ func ManifestContractDigest(sourceDigest string, index contracts.ManifestContrac
 
 type Client struct {
 	http            *http.Client
+	oneShot         *http.Client
 	origin          string
 	instanceID      string
 	credential      *CredentialBinding
 	required        http.Header
 	operations      map[string]contracts.Operation
+	contract        contracts.ManifestContract
+	capabilities    []string
+	tool            domain.ToolID
+	version         string
 	errorProfile    contracts.EnvelopeProfile
 	operationErrors []contracts.ErrorEntry
 	events          []contracts.EventSource
@@ -117,7 +122,7 @@ func CheckHealth(ctx context.Context, reg Registration) (domain.ToolHealth, erro
 
 func clientForEndpoint(tool domain.ToolID, ep Endpoint) (*Client, error) {
 	var transport *http.Transport
-	c := &Client{origin: ep.Origin}
+	c := &Client{origin: ep.Origin, tool: tool}
 	switch ep.Transport {
 	case UDS:
 		if !filepath.IsAbs(ep.SocketPath) || ep.Origin != "" || ep.Credential != nil {
@@ -144,19 +149,33 @@ func clientForEndpoint(tool domain.ToolID, ep Endpoint) (*Client, error) {
 	default:
 		return nil, fmt.Errorf("%w: unknown service transport", ErrUnavailable)
 	}
+	dial := transport.DialContext
+	transport.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
+		conn, err := dial(ctx, network, address)
+		if err != nil {
+			return nil, err
+		}
+		return &responseHeaderConn{Conn: conn}, nil
+	}
 
 	c.http = &http.Client{
-		Transport: transport,
+		Transport: endpointTransport{transport},
 		CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse
 		},
 	}
+	oneShotTransport := transport.Clone()
+	oneShotTransport.DisableKeepAlives = true
+	c.oneShot = &http.Client{Transport: endpointTransport{oneShotTransport}, CheckRedirect: c.http.CheckRedirect}
 	return c, nil
 }
 
 func (c *Client) discover(ctx context.Context, reg Registration) error {
 	bootstrap := make(http.Header)
-	copyHeaders(bootstrap, reg.BootstrapHeaders, nil, connectionHeaders(reg.BootstrapHeaders))
+	if err := validateProtocolHeaders(reg.BootstrapHeaders); err != nil {
+		return err
+	}
+	copyHeaders(bootstrap, reg.BootstrapHeaders, nil, nil, false)
 	route := describePath
 	if c.credential != nil {
 		route = c.credential.DescribePath
@@ -237,6 +256,9 @@ func (c *Client) discover(ctx context.Context, reg Registration) error {
 		}
 	}
 	c.instanceID = desc.InstanceID
+	c.version = desc.ToolVersion
+	c.capabilities = desc.Capabilities
+	c.contract = reg.ManifestContract
 	c.errorProfile = contracts.EnvelopeProfile(reg.APIPin.Envelope)
 	c.operationErrors = manifest.Errors
 	return c.bindEvents(desc.Events, reg.WaitEncodings)
@@ -255,9 +277,9 @@ func validateDiscoveryPath(route string) error {
 // control fetches a discovery route already validated by the caller.
 func (c *Client) control(ctx context.Context, route string, headers http.Header) ([]byte, http.Header, error) {
 	h := make(http.Header)
-	copyHeaders(h, headers, nil, nil)
+	copyHeaders(h, headers, nil, nil, false)
 	h.Set("Accept", "application/json")
-	resp, err := c.send(ctx, http.MethodGet, route, nil, h, nil)
+	resp, err := c.send(ctx, http.MethodGet, route, nil, h, nil, false)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -270,6 +292,50 @@ func (c *Client) control(ctx context.Context, route string, headers http.Header)
 }
 
 func (c *Client) CloseIdleConnections() { c.http.CloseIdleConnections() }
+
+// Operation returns a copy of a route from the verified manifest.
+func (c *Client) Operation(id string) (contracts.Operation, bool) {
+	op, ok := c.operations[id]
+	if op.Remote != nil {
+		op.Remote = new(*op.Remote)
+	}
+	if op.Shape != nil {
+		op.Shape = new(*op.Shape)
+	}
+	if op.Confirm != nil {
+		op.Confirm = new(*op.Confirm)
+	}
+	op.Effects = slices.Clone(op.Effects)
+	op.Preconditions = slices.Clone(op.Preconditions)
+	op.RequestHeaders = slices.Clone(op.RequestHeaders)
+	op.ResponseHeaders = slices.Clone(op.ResponseHeaders)
+	return op, ok
+}
+
+func (c *Client) HasCapability(name string) bool { return slices.Contains(c.capabilities, name) }
+
+func (c *Client) MatchShape(op contracts.Operation, contentType string, body []byte) bool {
+	return contracts.MatchRequestShape(c.contract, op, contentType, body)
+}
+
+func (c *Client) ReadRegistration(id, nativeOperation string, schemas, remoteFields []string, remote bool) contracts.ReadRegistration {
+	return contracts.ReadRegistration{Tool: c.tool, ID: id, Profile: c.errorProfile, Operation: nativeOperation,
+		Schemas: schemas, RemoteFields: remoteFields, Remote: remote, Errors: c.operationErrors, ToolVersion: c.version}
+}
+
+func (c *Client) ClassifyError(status int, body []byte) (contracts.RemoteError, bool) {
+	return contracts.ClassifyServiceError(c.errorProfile, c.operationErrors, status, body)
+}
+
+// EffectiveHeaders exposes the same filtering and registered defaults used
+// on the wire so a caller can verify preconditions before dispatch.
+func (c *Client) EffectiveHeaders(op contracts.Operation, input Request) http.Header {
+	headers := operationHeaders(input.Header, input.TrustedHeader, op.RequestHeaders)
+	for name, values := range c.required {
+		headers[name] = slices.Clone(values)
+	}
+	return headers
+}
 
 type Request struct {
 	Params map[string]string
@@ -321,10 +387,11 @@ func (c *Client) call(ctx context.Context, op contracts.Operation, input Request
 	for name, values := range wire {
 		headers[name] = values
 	}
-	return c.send(ctx, op.Method, path, input.Query, headers, input.Body)
+	oneShot := op.Idempotency == "none" || op.Idempotency == "key-replay-only"
+	return c.send(ctx, op.Method, path, input.Query, headers, input.Body, oneShot)
 }
 
-func (c *Client) send(ctx context.Context, method, path string, query url.Values, headers http.Header, body io.ReadCloser) (*http.Response, error) {
+func (c *Client) send(ctx context.Context, method, path string, query url.Values, headers http.Header, body io.ReadCloser, oneShot bool) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, method, c.origin+path, nil)
 	if err != nil {
 		return nil, err
@@ -348,7 +415,13 @@ func (c *Client) send(ctx context.Context, method, path string, query url.Values
 		req.Body = upload
 		stop = context.AfterFunc(ctx, func() { _ = upload.Close() })
 	}
-	resp, err := c.http.Do(req)
+	client := c.http
+	if oneShot {
+		// No reused connection and no GetBody: neither a bodyless read
+		// nor an idempotency header can make this send replayable.
+		client = c.oneShot
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		if upload != nil {
 			stop()

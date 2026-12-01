@@ -211,6 +211,68 @@ func normalizedMedia(value string) string {
 	return media
 }
 
+// MatchRequestShape checks the pinned media type and variant discriminators.
+// Registered argument bindings check the operation-specific payload fields.
+func MatchRequestShape(contract ManifestContract, op Operation, contentType string, body []byte) bool {
+	if op.Body == "stream" {
+		media := normalizedMedia(contentType)
+		return media != "" && (op.Shape == nil || media == normalizedMedia(op.Shape.ContentType))
+	}
+	if op.Shape == nil {
+		return true
+	}
+	media := normalizedMedia(contentType)
+	if media == "" || media != normalizedMedia(op.Shape.ContentType) {
+		return false
+	}
+	doc, err := jsonObject(body)
+	if err != nil {
+		return false
+	}
+	var root any
+	if len(contract.Document) != 0 {
+		root, err = jsonObject(contract.Document)
+		if err != nil {
+			return false
+		}
+	}
+	for _, operation := range contract.Operations {
+		if operation.Method != op.Method || operation.Path != op.Path {
+			continue
+		}
+		for name, request := range operation.Requests {
+			if normalizedMedia(name) != media {
+				continue
+			}
+			schema := request.Schema
+			if op.Shape.Variant != "" {
+				schema = request.Variants[op.Shape.Variant]
+			}
+			shape, ok := requestVariant(schema, root)
+			if !ok {
+				return false
+			}
+			for _, field := range shape.required {
+				if _, present := doc[field]; !present {
+					return false
+				}
+			}
+			for field, values := range shape.constraints {
+				value, present := doc[field]
+				key, scalar := scalarKey(value)
+				if !present || !scalar || !slices.Contains(values, key) {
+					return false
+				}
+			}
+			return true
+		}
+	}
+	return false
+}
+
+// RequestObject rejects duplicate JSON field names and preserves number values.
+func RequestObject(raw []byte) (map[string]any, error) { return jsonObject(raw) }
+
 func checkRequestShapes(group []Operation, operation ContractOperation, kind string, root any) bool {
 	if len(group) > 1 || strings.HasPrefix(kind, "openapi-") {
 		if operation.OperationID == "" {
@@ -233,6 +295,7 @@ func checkRequestShapes(group []Operation, operation ContractOperation, kind str
 	type boundVariant struct {
 		name        string
 		constraints map[string][]string
+		stream      bool
 	}
 	bound := map[string][]boundVariant{}
 	for _, entry := range group {
@@ -259,24 +322,30 @@ func checkRequestShapes(group []Operation, operation ContractOperation, kind str
 				return false
 			}
 		}
-		constraints, ok := variantConstraints(schema, root)
+		shape, ok := requestVariant(schema, root)
 		if !ok {
 			return false
 		}
+		stream := entry.Body == "stream"
 		for _, other := range bound[mediaType] {
-			if variant == "" || other.name == "" || variant == other.name || !disjoint(constraints, other.constraints) {
+			if stream || other.stream || variant == "" || other.name == "" || variant == other.name || !disjoint(shape.constraints, other.constraints) {
 				return false
 			}
 		}
-		bound[mediaType] = append(bound[mediaType], boundVariant{variant, constraints})
+		bound[mediaType] = append(bound[mediaType], boundVariant{variant, shape.constraints, stream})
 	}
 	return true
 }
 
-func variantConstraints(raw json.RawMessage, root any) (map[string][]string, bool) {
+type variantShape struct {
+	required    []string
+	constraints map[string][]string
+}
+
+func requestVariant(raw json.RawMessage, root any) (variantShape, bool) {
 	schema, err := jsonObject(raw)
 	if err != nil {
-		return nil, false
+		return variantShape{}, false
 	}
 	schemaIsRoot := root == nil
 	if schemaIsRoot {
@@ -306,7 +375,7 @@ func variantConstraints(raw json.RawMessage, root any) (map[string][]string, boo
 		return walkReferences(target, true, check)
 	}
 	if walkReferences(schema, schemaIsRoot, check) != nil {
-		return nil, false
+		return variantShape{}, false
 	}
 	deref := func(node object) object {
 		seen := map[string]bool{}
@@ -323,20 +392,21 @@ func variantConstraints(raw json.RawMessage, root any) (map[string][]string, boo
 	}
 	schema = deref(schema)
 	if schema == nil {
-		return nil, false
+		return variantShape{}, false
 	}
-	constraints := map[string][]string{}
+	shape := variantShape{constraints: make(map[string][]string)}
 	// JSON Schema's required/properties checks apply to objects only.
 	if schema["type"] != "object" {
-		return constraints, true
+		return shape, true
 	}
 	required, _ := schema["required"].([]any)
 	properties, _ := schema["properties"].(object)
 	for _, item := range required {
 		name, ok := item.(string)
 		if !ok {
-			return nil, false
+			return variantShape{}, false
 		}
+		shape.required = append(shape.required, name)
 		property, _ := properties[name].(object)
 		property = deref(property)
 		values, _ := property["enum"].([]any)
@@ -353,10 +423,10 @@ func variantConstraints(raw json.RawMessage, root any) (map[string][]string, boo
 			keys = append(keys, key)
 		}
 		if len(keys) != 0 {
-			constraints[name] = keys
+			shape.constraints[name] = keys
 		}
 	}
-	return constraints, true
+	return shape, true
 }
 
 func scalarKey(value any) (string, bool) {

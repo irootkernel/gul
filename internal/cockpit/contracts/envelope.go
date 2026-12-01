@@ -40,15 +40,16 @@ const (
 // FlatSchemas lists Gaori's accepted pre-envelope values. An empty string
 // there admits the registered read's schema-less flat form.
 type ReadRegistration struct {
-	Tool        domain.ToolID
-	ID          string
-	Profile     EnvelopeProfile
-	Operation   string // Native Haepari operation. The events read defaults to "events".
-	Schemas     []string
-	FlatSchemas []string
-	Remote      bool
-	ToolVersion string
-	Errors      []ErrorEntry // A non-nil published table supersedes an interim table.
+	Tool         domain.ToolID
+	ID           string
+	Profile      EnvelopeProfile
+	Operation    string // Native Haepari operation. The events read defaults to "events".
+	Schemas      []string
+	FlatSchemas  []string
+	Remote       bool
+	RemoteFields []string // Optional pinned scalar DTO, scoped to this exact operation and schema.
+	ToolVersion  string
+	Errors       []ErrorEntry // A non-nil published table supersedes an interim table.
 }
 
 type ReadInput struct {
@@ -74,16 +75,17 @@ type ReadMetadata struct {
 }
 
 type ReadResult struct {
-	tool        domain.ToolID
-	id          string
-	remote      bool
-	meta        ReadMetadata
-	data        any
-	hasData     bool
-	failure     *RemoteError
-	nativeError json.RawMessage
-	workspace   json.RawMessage
-	stderr      []byte
+	remoteFields []string
+	tool         domain.ToolID
+	id           string
+	remote       bool
+	meta         ReadMetadata
+	data         any
+	hasData      bool
+	failure      *RemoteError
+	nativeError  json.RawMessage
+	workspace    json.RawMessage
+	stderr       []byte
 	// Cancelled marks an interrupted usage read with no replacement snapshot.
 	Cancelled bool `json:"-"`
 }
@@ -145,7 +147,7 @@ func DecodeRead(reg ReadRegistration, input ReadInput) (ReadResult, error) {
 		return ReadResult{}, fmt.Errorf("%w: unregistered envelope profile or transport status", ErrIncompatible)
 	}
 	doc, err := jsonObject(input.Body)
-	result := ReadResult{tool: reg.Tool, id: reg.ID, remote: reg.Remote, stderr: slices.Clone(input.Stderr)}
+	result := ReadResult{tool: reg.Tool, id: reg.ID, remote: reg.Remote, remoteFields: slices.Clone(reg.RemoteFields), stderr: slices.Clone(input.Stderr)}
 	if reg.Profile == ProfileGaebokchi {
 		return result.decodeUsage(reg, input, doc, err)
 	}

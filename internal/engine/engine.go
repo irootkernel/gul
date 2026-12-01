@@ -1036,6 +1036,11 @@ func (e *Engine) ResolveInteraction(ctx context.Context, params ResolveParams) (
 		Answers:                     params.Answers,
 		Payload:                     json.RawMessage(params.Payload),
 	}
+	if params.BeforeAnswer != nil {
+		if err := params.BeforeAnswer(ctx, rec); err != nil {
+			return rec, err
+		}
+	}
 	_, err = e.Client.AnswerInteraction(ctx, params.SessionID, params.InteractionID, req)
 	var apiErr *dolgoraev2.APIError
 	if errors.As(err, &apiErr) && apiErr.IsConflict() {
@@ -1047,6 +1052,11 @@ func (e *Engine) ResolveInteraction(ctx context.Context, params ResolveParams) (
 			snap2.SessionGeneration == params.SessionGeneration &&
 			rec2.Status == "pending" &&
 			rec2.InteractionRevision == params.ExpectedInteractionRevision {
+			if params.BeforeAnswer != nil {
+				if err := params.BeforeAnswer(ctx, rec2); err != nil {
+					return rec2, err
+				}
+			}
 			req.ExpectedSessionRevision = snap2.Revision
 			_, err = e.Client.AnswerInteraction(ctx, params.SessionID, params.InteractionID, req)
 		}

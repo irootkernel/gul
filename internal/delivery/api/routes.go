@@ -2,12 +2,13 @@ package api
 
 import (
 	"errors"
-	"github.com/rootkernel/gul/internal/settings"
 	"net/http"
 
 	"connectrpc.com/connect"
 	gulv2 "github.com/rootkernel/gul/api/generated/go/gul/v2"
 	"github.com/rootkernel/gul/api/generated/go/gul/v2/gulv2connect"
+	"github.com/rootkernel/gul/internal/cockpit/router"
+	"github.com/rootkernel/gul/internal/settings"
 )
 
 // FeatureHandlers are completed components supplied by the host. Missing
@@ -27,6 +28,7 @@ type FeatureHandlers struct {
 	Reads       *ReadHandler
 	Settings    *SettingsHandler
 	Push        *PushHandler
+	Cockpit     *router.Router
 }
 
 func NewAuthenticatedRoutes(boundary *BrowserBoundary, features FeatureHandlers) (http.Handler, error) {
@@ -36,6 +38,8 @@ func NewAuthenticatedRoutes(boundary *BrowserBoundary, features FeatureHandlers)
 	mux := http.NewServeMux()
 	path, handler := gulv2connect.NewAuthServiceHandler(&AuthHandler{Boundary: boundary}, connect.WithReadMaxBytes(4096))
 	mux.Handle(path, handler)
+	mux.Handle(cockpitInvokePath, boundary.cockpit(features.Cockpit, false))
+	mux.Handle(cockpitDownloadPath, boundary.cockpit(features.Cockpit, true))
 	budget := connect.WithInterceptors(productBudget{boundary: boundary})
 	opts := []connect.HandlerOption{connect.WithReadMaxBytes(256 * 1024), budget}
 	if features.Push != nil {

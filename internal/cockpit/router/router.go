@@ -1,0 +1,363 @@
+// Package router dispatches only registered cockpit operations.
+package router
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/rootkernel/gul/internal/cockpit/clirunner"
+	"github.com/rootkernel/gul/internal/cockpit/contracts"
+	"github.com/rootkernel/gul/internal/cockpit/serviceclient"
+	"github.com/rootkernel/gul/internal/domain"
+)
+
+type Ingress string
+
+const (
+	Local   Ingress = "local"
+	Desktop Ingress = "desktop"
+	Remote  Ingress = "remote"
+)
+
+type Identity struct {
+	PrincipalRef string
+	StepUpAt     time.Time // Zero unless the current session has valid step-up.
+}
+
+type Access struct {
+	Ingress     Ingress
+	ShellOrigin string
+	Current     func(context.Context) (Identity, error)
+}
+
+type Arguments struct {
+	Params  map[string]string `json:"params,omitempty"`
+	Query   map[string]string `json:"query,omitempty"`
+	Headers map[string]string `json:"headers,omitempty"`
+	Body    json.RawMessage   `json:"body,omitempty"`
+}
+
+type Request struct {
+	Tool         domain.ToolID         `json:"tool"`
+	Operation    string                `json:"operation"`
+	Workspace    string                `json:"workspace,omitempty"`
+	Arguments    Arguments             `json:"arguments,omitempty"`
+	CLI          *clirunner.ReadParams `json:"cli,omitempty"`
+	Key          string                `json:"key,omitempty"`
+	Recover      bool                  `json:"recover,omitempty"`
+	Confirmed    bool                  `json:"confirmed,omitempty"`
+	Confirmation string                `json:"confirmation,omitempty"`
+	Plan         *Arguments            `json:"plan,omitempty"`
+}
+
+type Input struct {
+	Request
+	Header http.Header
+	Stream io.ReadCloser
+}
+
+type Result struct {
+	Data         json.RawMessage `json:"data,omitempty"`
+	Impact       json.RawMessage `json:"impact,omitempty"`
+	Confirmation string          `json:"confirmation,omitempty"`
+	Key          string          `json:"key,omitempty"`
+	Header       http.Header     `json:"-"`
+	Download     io.ReadCloser   `json:"-"`
+	Status       int             `json:"-"`
+	native       json.RawMessage
+}
+
+type Failure struct {
+	Status int
+	Error  contracts.RemoteError
+}
+
+func fail(status int, code string, class contracts.ActionClass) *Failure {
+	return &Failure{Status: status, Error: contracts.RemoteError{Code: code, Class: class}}
+}
+
+func invalid() *Failure {
+	return fail(http.StatusBadRequest, "invalid_request", contracts.ActionFixRequest)
+}
+func denied() *Failure { return fail(http.StatusForbidden, "denied", contracts.ActionDenied) }
+func incompatible() *Failure {
+	return fail(http.StatusConflict, string(domain.ToolIncompatible), contracts.ActionIncompatible)
+}
+
+func classify(err error) *Failure {
+	switch {
+	case errors.Is(err, contracts.ErrIncompatible), errors.Is(err, contracts.ErrRemoteProjection):
+		return incompatible()
+	case errors.Is(err, serviceclient.ErrOperation), errors.Is(err, clirunner.ErrRead), errors.Is(err, clirunner.ErrTarget):
+		return invalid()
+	case errors.Is(err, serviceclient.ErrCredential), errors.Is(err, clirunner.ErrRemote), errors.Is(err, clirunner.ErrPurpose):
+		return denied()
+	default:
+		return fail(http.StatusBadGateway, "unavailable", contracts.ActionUnavailable)
+	}
+}
+
+// Policy is supplied by the reviewed Gul-side contract binding for this
+// operation ID. RemoteClass names the independently approved §10 class.
+type Policy struct {
+	RemoteClass  string
+	QueryFields  []string
+	BodyFields   []string
+	ValidateBody func(map[string]any) bool
+	// Scope binds operation arguments to an authorized workspace when the
+	// target must be inferred from native resource parameters.
+	Scope           func(context.Context, clirunner.Target, Arguments) bool
+	ResponseSchemas []string
+	RemoteFields    []string
+	NativeOperation string
+	DownloadName    string
+	// BindPlan checks the native plan and binds its identity into the
+	// proposed commit arguments. The browser receives impact and a ref.
+	BindPlan        func(plan json.RawMessage, proposed Arguments) (Arguments, error)
+	Replay          func(originalKey string, args Arguments) (Arguments, error)
+	Outcome         func(originalKey string, recovered json.RawMessage) (Arguments, error)
+	PrincipalHandle func(data json.RawMessage) (string, error)
+}
+
+type PrincipalOpen func(context.Context, string, serviceclient.Request, func(*serviceclient.Response) (string, error), func(string) error) error
+
+type Target struct {
+	Registration  domain.ToolRegistration
+	Service       *serviceclient.Client
+	Policies      map[string]Policy
+	CLI           *clirunner.Tool
+	Workspace     clirunner.Target
+	OpenPrincipal PrincipalOpen
+}
+
+type Resolver func(ctx context.Context, tool domain.ToolID, workspace string, remote bool) (Target, error)
+
+type Router struct {
+	resolve       Resolver
+	mu            sync.Mutex
+	confirmations map[string]confirmation
+	refreshUntil  time.Time
+	refreshActive bool
+}
+
+func New(resolve Resolver) *Router {
+	return &Router{resolve: resolve, confirmations: make(map[string]confirmation)}
+}
+
+type purpose uint8
+
+const (
+	invoke purpose = iota
+	download
+	background
+)
+
+func (r *Router) Invoke(ctx context.Context, access Access, input Input) (Result, *Failure) {
+	return r.route(ctx, access, input, invoke)
+}
+
+func (r *Router) Download(ctx context.Context, access Access, input Input) (Result, *Failure) {
+	return r.route(ctx, access, input, download)
+}
+
+// Read is for server-owned background reads.
+func (r *Router) Read(ctx context.Context, access Access, input Input) (Result, *Failure) {
+	return r.route(ctx, access, input, background)
+}
+
+func (r *Router) route(ctx context.Context, access Access, input Input, why purpose) (Result, *Failure) {
+	if r == nil || r.resolve == nil || input.Tool == domain.ToolDolgorae || !slices.Contains(domain.ToolIDs(), input.Tool) {
+		return Result{}, denied()
+	}
+	if access.Ingress != Local && access.Ingress != Desktop && access.Ingress != Remote {
+		return Result{}, denied()
+	}
+	identity, failure := access.identity(ctx)
+	if failure != nil {
+		return Result{}, failure
+	}
+	remote := access.Ingress == Remote
+	if remote && macOnlyCLIRead(input.Tool, input.Operation) {
+		return Result{}, denied()
+	}
+	target, err := r.resolve(ctx, input.Tool, input.Workspace, remote)
+	if err != nil {
+		return Result{}, classify(err)
+	}
+	reg := target.Registration
+	if reg.ID != input.Tool || !reg.Enabled || remote && !reg.Remote ||
+		target.Workspace.WorkspaceID != input.Workspace ||
+		len(reg.WorkspaceIDs) != 0 && !slices.Contains(reg.WorkspaceIDs, input.Workspace) {
+		return Result{}, denied()
+	}
+	if target.Service == nil {
+		return r.readCLI(ctx, target, input, remote, why)
+	}
+	if input.CLI != nil || input.Operation == "" {
+		return Result{}, invalid()
+	}
+	call := invocation{router: r, target: target, access: access, purpose: why}
+	switch {
+	case input.Plan != nil:
+		return call.plan(ctx, identity, input)
+	case input.Confirmation != "":
+		return call.commit(ctx, identity, input)
+	default:
+		return call.execute(ctx, input, false)
+	}
+}
+
+// These native reads stay on the Mac even if a newer handshake marks them
+// remote. Apply the ceiling before resolution can start a CLI handshake.
+func macOnlyCLIRead(tool domain.ToolID, id string) bool {
+	switch tool {
+	case domain.ToolMulgae:
+		return id == "read-finding" || id == "read-report"
+	case domain.ToolPodway:
+		return id == "history item"
+	case domain.ToolSanho:
+		return id == "state --all"
+	default:
+		return false
+	}
+}
+
+func (r *Router) readCLI(ctx context.Context, target Target, input Input, remote bool, why purpose) (Result, *Failure) {
+	if target.CLI == nil {
+		return Result{}, fail(http.StatusServiceUnavailable, "unavailable", contracts.ActionUnavailable)
+	}
+	if why == download || input.Plan != nil || input.Confirmed || input.Confirmation != "" || input.Recover ||
+		input.Key != "" || input.Stream != nil || !input.Arguments.empty() || input.Operation == "" && input.Tool != domain.ToolGaebokchi {
+		return Result{}, invalid()
+	}
+	params := clirunner.ReadParams{}
+	if input.CLI != nil {
+		params = *input.CLI
+	}
+	if params.Refresh && (input.Tool == domain.ToolSanho || remote && input.Tool != domain.ToolGaebokchi) {
+		return Result{}, denied()
+	}
+	if input.Tool == domain.ToolSanho && why == background && input.Operation != "version" {
+		return Result{}, denied()
+	}
+	completed := false
+	if input.Tool == domain.ToolGaebokchi {
+		if why != invoke {
+			return Result{}, denied()
+		}
+		if input.Operation != "" || params != (clirunner.ReadParams{}) || target.Workspace != (clirunner.Target{}) {
+			return Result{}, invalid()
+		}
+		release, failure := r.reserveRefresh(remote)
+		if failure != nil {
+			return Result{}, failure
+		}
+		defer func() { release(completed) }()
+	}
+	mode := clirunner.PurposeUserRequest
+	if why == background {
+		mode = clirunner.PurposePoll
+	}
+	out, err := target.CLI.Read(ctx, clirunner.Request{ReadID: input.Operation, Params: params, Target: target.Workspace, Remote: remote, Purpose: mode}, clirunner.Snapshot{})
+	if err != nil {
+		return Result{}, classify(err)
+	}
+	if failure, ok := out.Read.Failure(); ok {
+		return Result{}, &Failure{Status: http.StatusBadGateway, Error: failure}
+	}
+	data := out.Read.LocalData()
+	if remote {
+		data, err = contracts.ProjectRemote(out.Read)
+		if err != nil {
+			return Result{}, classify(err)
+		}
+	}
+	completed = data != nil && !out.Read.Cancelled
+	return Result{Data: data}, nil
+}
+
+type invocation struct {
+	router  *Router
+	target  Target
+	access  Access
+	purpose purpose
+}
+
+func (c invocation) inScope(ctx context.Context, policy Policy, args Arguments) bool {
+	if policy.Scope != nil {
+		return policy.Scope(ctx, c.target.Workspace, args)
+	}
+	return len(c.target.Registration.WorkspaceIDs) == 0
+}
+
+func (c invocation) operation(id string) (contracts.Operation, Policy, *Failure) {
+	op, found := c.target.Service.Operation(id)
+	policy, bound := c.target.Policies[id]
+	if !found || !bound || op.Blocking || op.PrincipalEnd || op.Class == "local_only" || op.Actor == "project" ||
+		strings.HasPrefix(op.Path, "/local/v1/") || op.Path == "/local/v1" {
+		return op, policy, denied()
+	}
+	if op.Requires != "" && !c.target.Service.HasCapability(op.Requires) {
+		return op, policy, denied()
+	}
+	if c.access.Ingress == Remote && !remotePermitted(c.target.Registration.ID, op, policy) {
+		return op, policy, denied()
+	}
+	if c.purpose == background && (op.Class != "read" || op.Cost != "" || len(op.Effects) != 0 ||
+		op.PrincipalBound || op.Method != http.MethodGet && op.Method != http.MethodHead ||
+		c.target.Registration.ID == domain.ToolSanho) {
+		return op, policy, denied()
+	}
+	if c.purpose == download {
+		if op.Response != "stream" || policy.DownloadName == "" || op.Body == "stream" || op.PrincipalBound ||
+			op.Class != "read" && op.Class != "read_with_effect" {
+			return op, policy, denied()
+		}
+	} else if op.Response == "stream" || policy.DownloadName != "" {
+		return op, policy, denied()
+	}
+	return op, policy, nil
+}
+
+func remotePermitted(tool domain.ToolID, op contracts.Operation, policy Policy) bool {
+	usageRefresh := tool == domain.ToolGaebokchi && op.Class == "read_with_effect"
+	if op.Remote == nil || !*op.Remote || policy.RemoteClass != op.Class ||
+		op.Cost == "provider" || slices.Contains(op.Effects, "provider-network") && !usageRefresh {
+		return false
+	}
+	switch tool {
+	case domain.ToolSanho:
+		return op.Class == "read"
+	case domain.ToolHaepari, domain.ToolMulgae, domain.ToolGaori, domain.ToolPodway:
+		return op.Class == "read"
+	case domain.ToolGaebokchi:
+		return op.Class == "read" || op.Class == "read_with_effect"
+	case domain.ToolSorage, domain.ToolHaeryong:
+		return slices.Contains([]string{"read", "read_with_effect", "action", "destructive"}, op.Class)
+	}
+	return false
+}
+
+func (r *Router) reserveRefresh(remote bool) (func(completed bool), *Failure) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.refreshActive || remote && time.Now().Before(r.refreshUntil) {
+		return nil, fail(http.StatusTooManyRequests, "busy", contracts.ActionRetry)
+	}
+	r.refreshActive = true
+	return func(completed bool) {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		r.refreshActive = false
+		if remote && completed {
+			r.refreshUntil = time.Now().Add(5 * time.Minute)
+		}
+	}, nil
+}

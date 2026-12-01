@@ -22,6 +22,7 @@ import (
 
 	"github.com/rootkernel/gul/internal/app"
 	"github.com/rootkernel/gul/internal/auth"
+	"github.com/rootkernel/gul/internal/cockpit/router"
 	settingsconfig "github.com/rootkernel/gul/internal/config"
 	"github.com/rootkernel/gul/internal/delivery/api"
 	"github.com/rootkernel/gul/internal/delivery/web"
@@ -79,6 +80,7 @@ type Config struct {
 	PushTransport     http.RoundTripper
 	SessionClock      func() time.Time
 	PrincipalServices PrincipalServiceResolver
+	CockpitServices   map[domain.ToolID]CockpitService
 	// Features supplies handlers after startup. Assemble.Features takes precedence.
 	// Assemble overrides Provider/Lifecycle before startup; neither selects a fake.
 	Features func(*app.Core, *storage.Store) api.FeatureHandlers
@@ -110,6 +112,7 @@ type Host struct {
 	pushDone       <-chan struct{}
 	authDone       <-chan struct{}
 	principalTools principalTools
+	cockpitTools   *cockpitRegistry
 	record         ownerRecord
 	cert           tls.Certificate
 	done           chan struct{}
@@ -264,6 +267,17 @@ func (h *Host) Start(ctx context.Context) (err error) {
 		return e
 	}
 	tools := principalTools{sessions: sessions, repo: h.store.Auth(), resolve: h.config.PrincipalServices}
+	if len(h.config.CockpitServices) != 0 {
+		tools.resolve = func(tool domain.ToolID) (PrincipalService, bool, error) {
+			if binding, ok := h.config.CockpitServices[tool]; ok {
+				return binding.PrincipalService, true, nil
+			}
+			if h.config.PrincipalServices != nil {
+				return h.config.PrincipalServices(tool)
+			}
+			return PrincipalService{}, false, nil
+		}
+	}
 	if h.config.Settings != nil {
 		tools.registry = h.config.Settings.Store
 	}
@@ -348,6 +362,12 @@ func (h *Host) Start(ctx context.Context) (err error) {
 	if readEngine != nil {
 		readEngine.SetOnPushSignal(h.pushService.Notify)
 	}
+	var workspaces *workspace.Service
+	if features.Workspace != nil {
+		workspaces = features.Workspace.Workspaces
+	}
+	h.cockpitTools = newCockpitRegistry(tools.registry, workspaces, tools, h.config.CockpitServices)
+	features.Cockpit = router.New(h.cockpitTools.resolve)
 	routes, e := api.NewAuthenticatedRoutes(h.Boundary, features)
 	if e != nil {
 		return e
@@ -484,6 +504,10 @@ func (h *Host) Stop(ctx context.Context) error {
 		if err != nil {
 			err = errors.Join(err, server.Close())
 		}
+	}
+	if h.cockpitTools != nil {
+		h.cockpitTools.close()
+		h.cockpitTools = nil
 	}
 	h.mu.Lock()
 	if h.Core != nil {

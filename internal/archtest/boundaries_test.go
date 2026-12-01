@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"go/build"
 	"go/parser"
 	"go/token"
 	"io"
@@ -94,6 +95,14 @@ func forbiddenImport(owner, dep string) bool {
 		return under(local, "internal/storage")
 	case under(owner, "internal/app"):
 		return wire || under(local, "internal/delivery") || under(local, "internal/desktop") || under(local, "internal/storage")
+	case under(owner, "internal/cockpit/router"):
+		switch dep {
+		case module + "internal/domain", module + "internal/cockpit/contracts",
+			module + "internal/cockpit/serviceclient", module + "internal/cockpit/clirunner":
+			return false
+		}
+		pkg, err := build.Default.Import(dep, "", build.FindOnly)
+		return err != nil || !pkg.Goroot
 	case under(owner, "internal/cockpit"):
 		return wire || under(local, "internal/storage") || under(local, "internal/delivery") ||
 			under(local, "internal/desktop") || under(local, "internal/app") ||
@@ -474,7 +483,7 @@ func TestBrowserAndHTMLBoundaryFixtures(t *testing.T) {
 }
 
 func TestCockpitImportBoundaryFixtures(t *testing.T) {
-	for _, owner := range []string{"internal/cockpit/serviceclient", "internal/cockpit/another/nested"} {
+	for _, owner := range []string{"internal/cockpit/serviceclient", "internal/cockpit/another/nested", "internal/cockpit/router"} {
 		for _, dep := range []string{
 			"internal/storage", "internal/delivery/web", "internal/desktop",
 			"internal/app", "internal/engine", "internal/dolgoraev2", "api/generated/go/gul/v2",
@@ -484,7 +493,17 @@ func TestCockpitImportBoundaryFixtures(t *testing.T) {
 			}
 		}
 	}
+	for _, dep := range []string{"github.com/google/uuid", "golang.org/x/sys/unix", module + "internal/auth", module + "internal/cockpit/unregistered"} {
+		if !forbiddenImport("internal/cockpit/router", dep) {
+			t.Error("router import escaped", dep)
+		}
+	}
 	for _, fixture := range [][2]string{
+		{"internal/cockpit/router", "net/http"},
+		{"internal/cockpit/router", module + "internal/domain"},
+		{"internal/cockpit/router", module + "internal/cockpit/contracts"},
+		{"internal/cockpit/router", module + "internal/cockpit/serviceclient"},
+		{"internal/cockpit/router", module + "internal/cockpit/clirunner"},
 		{"internal/cockpit/serviceclient", "net/http"},
 		{"internal/cockpit/serviceclient", "golang.org/x/sys/unix"},
 		{"internal/cockpit/serviceclient", module + "internal/domain"},

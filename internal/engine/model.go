@@ -196,6 +196,7 @@ type ResolveParams struct {
 	DecisionID                  string
 	Answers                     map[string][]string
 	Payload                     []byte
+	BeforeAnswer                func(context.Context, dolgoraev2.InteractionRecord) error
 }
 
 type WatchEvent struct {

@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 
 	"connectrpc.com/connect"
 	v2 "github.com/rootkernel/gul/api/generated/go/gul/v2"
@@ -247,6 +248,21 @@ func (h *ReadHandler) ResolveInteraction(ctx context.Context, r *connect.Request
 	for _, a := range m.Answers {
 		answers[a.QuestionId] = append([]string(nil), a.Values...)
 	}
+	var beforeAnswer func(context.Context, dolgoraev2.InteractionRecord) error
+	if h.Boundary != nil && !h.Boundary.localRequest(ctx) {
+		beforeAnswer = func(ctx context.Context, latest dolgoraev2.InteractionRecord) error {
+			if !latest.Protected {
+				return nil
+			}
+			if h.Boundary.Sessions != nil {
+				session, err := h.Boundary.Sessions.Current(ctx)
+				if err == nil && session.StepUpValid {
+					return nil
+				}
+			}
+			return accessError(connect.CodePermissionDenied, "protected interaction requires step-up")
+		}
+	}
 	updated, err := h.Engine.ResolveInteraction(ctx, engine.ResolveParams{
 		SubjectID:                   subject,
 		SessionID:                   m.SessionId,
@@ -258,8 +274,13 @@ func (h *ReadHandler) ResolveInteraction(ctx context.Context, r *connect.Request
 		DecisionID:                  decisionID,
 		Answers:                     answers,
 		Payload:                     payload,
+		BeforeAnswer:                beforeAnswer,
 	})
 	if err != nil {
+		var permission *connect.Error
+		if errors.As(err, &permission) && permission.Code() == connect.CodePermissionDenied {
+			return nil, permission
+		}
 		return nil, readError(err)
 	}
 	resState := v2.InteractionState_INTERACTION_STATE_ACKNOWLEDGED

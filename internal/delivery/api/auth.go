@@ -250,7 +250,10 @@ func (b *BrowserBoundary) Protect(next http.Handler) http.Handler {
 				deny(accessError(connect.CodePermissionDenied, "browser request denied"))
 				return
 			}
-			stream := r.URL.Path == gulv2connect.EventsServiceWatchProcedure || r.URL.Path == gulv2connect.FileServiceWatchFileChangesProcedure
+			stream := r.URL.Path == gulv2connect.EventsServiceWatchProcedure ||
+				r.URL.Path == gulv2connect.FileServiceWatchFileChangesProcedure ||
+				r.URL.Path == cockpitDownloadPath ||
+				r.URL.Path == cockpitInvokePath && len(r.Header.Values(cockpitStreamHeader)) != 0
 			bound, release, err := b.Sessions.Bind(ctx, token, stream)
 			if err != nil {
 				deny(authError(err))
@@ -281,6 +284,11 @@ func (b *BrowserBoundary) requestIngress(ctx context.Context) ingress {
 
 func (b *BrowserBoundary) DesktopAllowed(ctx context.Context) bool {
 	return b.requestIngress(ctx) == desktopIngress
+}
+
+func (b *BrowserBoundary) localRequest(ctx context.Context) bool {
+	source := b.requestIngress(ctx)
+	return source == localIngress || source == desktopIngress
 }
 
 func (b *BrowserBoundary) Principal(ctx context.Context) (app.Principal, error) {

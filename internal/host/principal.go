@@ -109,6 +109,12 @@ func (p principalTools) Open(ctx context.Context, tool domain.ToolID, operation 
 		return err
 	}
 	defer client.CloseIdleConnections()
+	return p.openVerified(ctx, reg, client, operation, input, decode, publish)
+}
+
+func (p principalTools) openVerified(ctx context.Context, reg PrincipalService, client *serviceclient.Client, operation string, input serviceclient.Request,
+	decode func(*serviceclient.Response) (string, error), publish func(string) error,
+) error {
 	if !client.IsPrincipalOpen(operation) || client.InstanceID() == "" {
 		return serviceclient.ErrOperation
 	}
@@ -131,7 +137,6 @@ func (p principalTools) Open(ctx context.Context, tool domain.ToolID, operation 
 			deadline, _ := openCtx.Deadline()
 			dispatch, cancel := context.WithDeadline(context.WithoutCancel(openCtx), deadline)
 			defer cancel()
-			input.Header = toolOpenHeaders(input.Header)
 			input.TrustedHeader = toolOpenHeaders(input.TrustedHeader)
 			input.TrustedHeader.Set(serviceclient.PrincipalRefHeader, principal)
 			response, err := client.Do(dispatch, operation, input)
