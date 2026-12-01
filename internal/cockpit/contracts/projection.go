@@ -1,0 +1,213 @@
+package contracts
+
+import (
+	"encoding/json"
+	"errors"
+	"strings"
+
+	"github.com/rootkernel/gul/internal/domain"
+)
+
+var ErrRemoteProjection = errors.New("read has no authorized remote projection")
+
+type projectionKey struct {
+	tool   domain.ToolID
+	read   string
+	schema string
+}
+
+type readProjection func(object) (object, bool)
+
+var remoteProjections = map[projectionKey]readProjection{
+	{domain.ToolSanho, "status", sanhoStatusSchema}:                         projectSanhoStatus,
+	{domain.ToolSanho, "log", sanhoLogSchema}:                               projectSanhoLog,
+	{domain.ToolSanho, "state --all", sanhoStateSchema}:                     projectSanhoState,
+	{domain.ToolGaebokchi, "", usageSchema}:                                 projectUsage,
+	{domain.ToolMulgae, "status", "mulgae.run-status/v1"}:                   projectMulgaeStatus,
+	{domain.ToolPodway, "--contract-generation 2 observe", podwayObserveV6}: projectPodwayObserve,
+	{domain.ToolHaepari, "events", haepariSchema}:                           projectHaepariBatch,
+	{domain.ToolHaepari, "events", observerSchema}:                          projectHaepariRecord,
+}
+
+// ProjectRemote admits only successful data with a per-read DTO. Failure()
+// exposes the separate, already-sanitized RemoteError. The raw native data
+// and metadata are retained for Mac-side use.
+func ProjectRemote(result ReadResult) (json.RawMessage, error) {
+	if !result.remote || !result.hasData {
+		return nil, ErrRemoteProjection
+	}
+	project, ok := remoteProjections[projectionKey{result.tool, result.id, result.meta.Schema}]
+	if !ok {
+		return nil, ErrRemoteProjection
+	}
+	doc, ok := result.data.(object)
+	if !ok {
+		return nil, ErrRemoteProjection
+	}
+	dto, ok := project(doc)
+	if !ok {
+		return nil, ErrRemoteProjection
+	}
+	// encoding/json escapes HTML metacharacters. String fields are display
+	// text: clients render them through text nodes, including after parsing.
+	return rawJSON(dto), nil
+}
+
+// Scalars never copy objects or arrays from the native response. Every
+// nested object and array has its own allowlist at the use site.
+func scalars(doc object, names string) object {
+	out := object{}
+	for _, key := range strings.Fields(names) {
+		switch value := doc[key].(type) {
+		case string:
+			if !strings.Contains(value, "aq:haepari:lock-request:") {
+				out[key] = value
+			}
+		case bool, json.Number:
+			out[key] = value
+		case nil:
+			if _, present := doc[key]; present {
+				out[key] = nil
+			}
+		}
+	}
+	return out
+}
+
+func nestedScalars(out, doc object, field, names string) {
+	if nested, ok := doc[field].(object); ok {
+		out[field] = scalars(nested, names)
+	} else if value, exists := doc[field]; exists && value == nil {
+		out[field] = nil
+	}
+}
+
+func projectRows(out, doc object, field string, project func(object) object) bool {
+	values, ok := doc[field].([]any)
+	if !ok {
+		_, present := doc[field]
+		return !present
+	}
+	rows := make([]any, 0, len(values))
+	for _, value := range values {
+		row, ok := value.(object)
+		if !ok {
+			return false
+		}
+		rows = append(rows, project(row))
+	}
+	out[field] = rows
+	return true
+}
+
+func projectSanhoStatus(doc object) (object, bool) {
+	out := scalars(doc, "project sync_in_progress")
+	nestedScalars(out, doc, "base", "commit tree")
+	nestedScalars(out, doc, "canonical", "head tree empty fetched_ever data_age_seconds publication_branch")
+	nestedScalars(out, doc, "relation", "known behind ahead")
+	nestedScalars(out, doc, "publication", "known pending")
+	nestedScalars(out, doc, "sync_preview", "known clean")
+	nestedScalars(out, doc, "working_copy", "known docs_clean")
+	ok := projectRows(out, doc, "siblings", func(row object) object {
+		return scalars(row, "base_commit base_tree vs_mine vs_head last_updated_at")
+	})
+	return out, ok
+}
+
+func projectSanhoLog(doc object) (object, bool) {
+	out := scalars(doc, "branch fetched_ever data_age_seconds")
+	ok := projectRows(out, doc, "entries", func(row object) object {
+		entry := scalars(row, "commit tree committed_at subject kind")
+		nestedScalars(entry, row, "source", "repository branch application_commit")
+		if subjects, ok := row["application_subjects"].([]any); ok {
+			text := make([]string, 0, len(subjects))
+			for _, item := range subjects {
+				if subject, ok := item.(string); ok {
+					text = append(text, subject)
+				}
+			}
+			entry["application_subjects"] = text
+		}
+		return entry
+	})
+	return out, ok
+}
+
+func projectSanhoState(doc object) (object, bool) {
+	out := scalars(doc, "scope")
+	projectsOK := projectRows(out, doc, "projects", func(row object) object {
+		return scalars(row, "name head")
+	})
+	workspacesOK := projectRows(out, doc, "workspaces", func(row object) object {
+		return scalars(row, "project base_commit base_tree last_updated_at")
+	})
+	return out, projectsOK && workspacesOK
+}
+
+func projectUsage(doc object) (object, bool) {
+	out := object{}
+	ok := projectRows(out, doc, "results", func(row object) object {
+		result := scalars(row, "target_id provider status used_percent cleanup_failed period reset_at")
+		if account, ok := row["account"].(string); ok {
+			result["account"] = account
+		}
+		return result
+	})
+	return out, ok
+}
+
+func projectMulgaeStatus(doc object) (object, bool) {
+	out := scalars(doc, "run_id session_id run_state diagnostic_only publication_status coverage_status content_verdict ci_decision redaction_configured omitted_count")
+	ok := projectRows(out, doc, "reasons", func(row object) object {
+		return scalars(row, "code")
+	})
+	return out, ok
+}
+
+func projectPodwayObserve(doc object) (object, bool) {
+	out := scalars(doc, "schema active_items_total active_items_truncated")
+	if status, ok := doc["status"].(object); ok {
+		projected := scalars(status, "schema")
+		nestedScalars(projected, status, "session", "id lifecycle")
+		out["status"] = projected
+	}
+	return out, true
+}
+
+func projectHaepariRecord(doc object) (object, bool) {
+	out := scalars(doc, "schema type job_id cursor reason")
+	if textField(doc, "type") == "page" || textField(doc, "type") == "resync" {
+		batch, ok := doc["events"].(object)
+		if !ok {
+			return nil, false
+		}
+		projected, ok := projectHaepariBatch(batch)
+		if !ok {
+			return nil, false
+		}
+		out["events"] = projected
+	}
+	return out, true
+}
+
+func projectHaepariBatch(doc object) (object, bool) {
+	out := scalars(doc, "current_cursor next_cursor more")
+	const receipt = "job_id job_revision job_state verdict event_cursor"
+	nestedScalars(out, doc, "snapshot", receipt)
+	nestedScalars(out, doc, "resync", receipt)
+	ok := projectRows(out, doc, "events", projectHaepariEvent)
+	return out, ok
+}
+
+func projectHaepariEvent(doc object) object {
+	out := scalars(doc, "cursor job_id kind")
+	if payload, ok := doc["payload"].(object); ok {
+		switch textField(doc, "kind") {
+		case "finished":
+			out["payload"] = scalars(payload, "verdict cleanup_outcome reason")
+		case "interrupted":
+			out["payload"] = scalars(payload, "from reason")
+		}
+	}
+	return out
+}

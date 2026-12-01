@@ -3,9 +3,9 @@
 | Field | Value |
 | --- | --- |
 | Role | Sole authority for task identity, order, status, dependencies, and phase |
-| Revision | 2026-12-02 E18-T2 completed the tool registry and Settings health. E18..E33 were registered on 2026-11-29 under D31..D46 |
+| Revision | 2026-12-02 E18-T3 completed the contract readers, native-envelope mappings and remote DTO checks. E18..E33 were registered on 2026-11-29 under D31..D46 |
 | Active Task | None |
-| Next | E18-T3 |
+| Next | E18-T4 |
 | Required provider | Shipped Dolgorae v2 daemon over the verified local Unix socket. E19 uses the EPIC-036 build pinned under K1 for cockpit integration |
 
 The E14 assembly and E2-T0 published v0.1.3 qualification are historical. Section 6 records the cutover shipped in Gul v0.1.0.
@@ -745,7 +745,7 @@ flows unchanged.
 | --- | --- | --- | --- | --- |
 | E18-T1 | Post-release | Completed | None; K0: Interface set accepted | First, rebaseline the canonical documents to the current Dolgorae v2 state, including the disposition of the unregistered `EPIC-GUL-V2-001` and `EPIC-GUL-V2-002` work (D24). Then the adoption record: ADR-0058 and the ADR-0051 amendment; Required Specifications cockpit bridge and requirement families; REQ-PODWAY-001..004 rewritten for single-cursor direct CLI observation and re-owned to exact E22 Tasks; `AGENTS.md`, `docs/prepared-v2/PRODUCT.md`, rebaseline dossier Section 9 and architecture Section 15.2 corrected; release-scope rule for cockpit Tasks; Deferred-Podway row removed. No product code. The SOT validator, its release-readiness check and their fixtures change with the documents where the rebaseline and the release-scope rule require it; SOT gates |
 | E18-T2 | Post-release | Completed | E18-T1 | Tool registry and Settings health: configuration set only in the desktop shell, of one instance per tool by explicit socket, root or binary path, with Dolgorae's existing executable selection and discovery kept as the recorded exception (D32), identity pinned exactly or by range, remote-exposure toggle, workspace scope, and for CLI tools the target mode, handshake argv and declared environment; unregistered, stopped or incompatible tools make only their own areas unavailable |
-| E18-T3 | Post-release | Planned | E18-T2 | Describe, manifest and handshake readers; registered native-envelope mappings; static per-code error tables; digest-pinned contracts; tool-wide and per-target incompatibility; native error text never crosses the remote boundary |
+| E18-T3 | Post-release | Completed | E18-T2 | Describe, manifest and handshake readers; registered native-envelope mappings; static per-code error tables; digest-pinned contracts; tool-wide and per-target incompatibility; native error text never crosses the remote boundary |
 | E18-T4 | Post-release | Planned | E18-T3 | Service client generalized from `internal/dolgoraev2`: UDS with peer-UID check, tool protocol headers, credential fallback, `sse`, `ndjson`, `poll` and `wait` event modes, resource-scoped streams, streaming bodies with backpressure and header allowlists; Dolgorae v2 re-homed with unchanged behavior, which includes executable discovery and starting `dolgorae serve` when it is absent (D32), and never terminated |
 | E18-T5 | Post-release | Planned | E18-T3 | CLI runner: no shell, fixed argv allowlists from handshakes or registered read sets, scrubbed environment plus each tool's declared variables, target by explicit flag or exact worktree root as working directory, timeouts ending with SIGTERM and at least 3 seconds of grace, concurrency and output caps, single-flight for reads with effect, retry of retryable codes only; no artifact path passed and no raw log read |
 | E18-T6 | Post-release | Planned | E18-T1 | Step-up re-authentication with a five-minute grant and test-injectable clock (D47), per-device session audit on the existing account, principal refs and the principal-ended signal |

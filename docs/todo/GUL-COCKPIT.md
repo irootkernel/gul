@@ -519,18 +519,65 @@ The owning Task resolves each item or records why it stays open. Appendix A of t
 | R2-26 | Resolved by D49. E18-T1 owns the shared bridge, E18/E19 requirements and the four Podway transfers. Each E20–E33 Epic’s first Task owns its detailed area requirements and contract changes | E18-T1 | Item 15 resolved |
 | R2-09 | REQ-COCKPIT-008 requires origin, remote-exposure toggle and handle filtering before serialization for snapshots, live events and replay | E18-T1 recorded the requirement. E18-T8 implements and verifies it | None |
 | R1-13, R2-11 | Nothing binds `Aquarium-Origin`, or the desktop-only authority over registration, to Gul's verified ingress classification. A loopback peer does not prove a local browser, because Tailscale Serve also arrives on loopback | E18-T2, E18-T7 | None |
-| R1-19 | A contract digest has no byte rule for a contract of several files, and the manifest's routing policy sits outside the pin | E18-T3, with each tool's describe Task | None |
-| R1-32 | Remote output needs a server-side allowlist per read, not escaping alone. "Private" covers both the Mac-only Sanho `actor_email` and the remotely shown Gaebokchi label, and Mulgae requirement content is Mac-only | E18-T3, then each area's first Task | None |
+| R1-19 | E18-T3 defines the contract bundle bytes and pins the original manifest bytes separately. Each describe Task supplies its declared contract and manifest | E18-T3, with each tool's describe Task | None |
+| R1-32 | E18-T3 enforces a server-side allowlist per read and verifies the initial sensitivity fixtures. Each area adds its own DTOs | E18-T3, then each area's first Task | None |
 | R2-12 | No acceptance tests the credential identity or the operation ceiling of each fallback transport: a Sorage CLI token refused, the Haeryong owner bearer held to read-only, no downgrade of a write after a socket failure | E18-T4, E21-T1, E29-T1 | None |
 | R2-02 | No Gul Task consumes the session-list paging of Dolgorae TASK-142. Today's client reads one unbounded response | E18-T4 | None |
 | R5-26 | A complete unpaged native document that exceeds the runner's output cap has no defined result. Gul should report it distinctly and keep the previous complete snapshot | E18-T5 | None |
 | R1-18, R2-18 | The order of local session invalidation, cleanup retry and in-flight opens when a principal ends is unspecified, and no acceptance covers a failed cleanup or an expiry with no live request | E18-T6, E20-T2 | None |
 | R1-12 | The proxy has no reserved header list (credentials, cookies, I2, forwarding, hop-by-hop and browser security headers) and no rule that pins a redirect to the registered endpoint | E18-T7 | None |
-| R1-34 | "Ignore unknown fields" also covers manifest policy fields, so an older Gul would silently drop a new routing restriction | E18-T7 | None |
+| R1-34 | E18-T3 rejects unrecognized policy keys and reports their JSON paths. The router uses that incompatibility to deny dispatch | E18-T3, E18-T7 | None |
 | R2-06 | D48 requires Gul to verify valid step-up before dispatching a remote Dolgorae `protected` interaction answer. Missing or expired step-up blocks dispatch. Mac-local follows existing policy | E18-T7 | Item 12 resolved |
 | R1-36 | The `wait` mode does not say how the baseline marker is captured against the first read, how the marker pair is encoded, or what a timeout returns | E18-T8, E27-T1; Haepari TASK-049 | None |
 | R1-26 | Sixteen refs of 256 bytes exceed the 4,096-byte carriers before any separator. Byte overflow of valid refs and a wrong-shaped `refs` value are undefined | E18-T9; Dolgorae TASK-138 and TASK-139 vectors | None |
 | R2-17 | The specification says Gul reads live HEAD itself, but no Task supplies the commit and Task anchors on a session that Gul creates, and the engine sends no refs today | E18-T9, E19-T1 | None |
+
+#### E18-T3 contract verification
+
+For R1-19, Gul's trusted declaration specifies the format, logical root and
+root-relative entrypoint. A single-file contract hashes the entrypoint's
+original bytes. A bundle includes the entrypoint and each file transitively
+referenced within the root, once per file. A fragment in the same file adds
+no file. The contract reader must resolve non-JSON references before
+supplying files. Reject missing or remote references, root escapes, duplicate
+paths and noncanonical relative POSIX paths.
+
+A bundle starts with five magic bytes `41 51 43 42 01`, then the
+entrypoint's path length and UTF-8 path bytes, then the file count. Sort files
+by their root-relative path's UTF-8 bytes. For each file, write the path
+length, path bytes, body length and original body bytes. Encode every length
+and the file count as unsigned 64-bit big-endian integers. A one-file bundle
+uses this same frame. Hash the frame with SHA-256 and use `sha256:` followed
+by lowercase hexadecimal. The manifest has a separate SHA-256 pin over its
+original bytes, including whitespace.
+
+The single-file vector is the two bytes `{}` with no newline. Its digest is
+`sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a`.
+The bundle vector uses entrypoint `a` with bytes `{"$ref":"b"}` and file
+`b` with bytes `{}`, both without a newline. The hexadecimal frame is
+
+```text
+4151434201 0000000000000001 61 0000000000000002
+0000000000000001 61 000000000000000c
+7b2224726566223a2262227d
+0000000000000001 62 0000000000000002 7b7d
+```
+
+The bundle digest is
+`sha256:c66d071d7daa6365409cf185405b8fe39b8abe8e87ce904cd3e470ef543dd01e`.
+
+For R1-32, Gul rejects `remote: false` reads even when a remote DTO exists.
+For other reads, it looks up the server-side allowlist by tool, read ID and
+schema. It copies only the declared fields, including within nested objects
+and arrays, before serializing. A missing DTO denies the read's remote
+output. Display text is escaped and rendered as text. Remote errors carry
+only `code`, `class` and `retryable`.
+
+The E18-T3 fixtures cover Sanho identity and location fields, the Gaebokchi
+account label, Mulgae report content, Podway workspace roots and recovery
+arguments, and Haepari event handles. Haepari pages, records and resync
+snapshots use the same event allowlist for Mac-local and remote display.
+They keep display metadata and discard payloads for unsupported event kinds.
 
 ### E22 and E23 (Podway)
 

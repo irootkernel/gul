@@ -1,0 +1,514 @@
+package contracts
+
+import (
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/rootkernel/gul/internal/domain"
+)
+
+type EnvelopeProfile string
+
+const (
+	ProfileAquarium  EnvelopeProfile = "aquarium"
+	ProfileSorage    EnvelopeProfile = "sorage.envelope/v1"
+	ProfileHaeryong  EnvelopeProfile = "haeryong.v1"
+	ProfileHaepari   EnvelopeProfile = "haepari.envelope/v1"
+	ProfilePodway    EnvelopeProfile = "podway.output/v4"
+	ProfileGaori     EnvelopeProfile = "gaori"
+	ProfileSanho     EnvelopeProfile = "sanho"
+	ProfileGaebokchi EnvelopeProfile = "gaebokchi"
+)
+
+const (
+	sorageSchema      = "sorage.envelope/v1"
+	haepariSchema     = "haepari.envelope/v1"
+	observerSchema    = "haepari.observer/v1"
+	podwaySchema      = "podway.output/v4"
+	podwayErrorSchema = "podway.error/v2"
+	usageSchema       = "gaebokchi.usage-snapshot/v1"
+	sanhoStatusSchema = "sanho.status"
+	sanhoLogSchema    = "sanho.log"
+	sanhoStateSchema  = "sanho.state"
+	podwayObserveV6   = "podway.observation-result/v6"
+)
+
+// ReadRegistration comes from Gul's allowlist and a verified producer
+// declaration. Schemas are per-read, including the inner schema for Podway.
+// FlatSchemas lists Gaori's accepted pre-envelope values. An empty string
+// there admits the registered read's schema-less flat form.
+type ReadRegistration struct {
+	Tool        domain.ToolID
+	ID          string
+	Profile     EnvelopeProfile
+	Operation   string // Native Haepari operation. The events read defaults to "events".
+	Schemas     []string
+	FlatSchemas []string
+	Remote      bool
+	ToolVersion string
+	Errors      []ErrorEntry // A non-nil published table supersedes an interim table.
+}
+
+type ReadInput struct {
+	Body       []byte
+	Stderr     []byte
+	HTTPStatus int
+	ExitCode   *int // nil for a service response
+}
+
+type ReadMetadata struct {
+	Schema      string
+	Operation   string
+	ToolVersion string
+	RequestID   string
+	Revision    string
+	ETag        string
+	GeneratedAt string
+	ObservedAt  string
+	Stale       *bool
+	Sequence    *uint64
+	NextCursor  json.RawMessage // Retains string, number or explicit null.
+	More        *bool
+}
+
+type ReadResult struct {
+	tool        domain.ToolID
+	id          string
+	remote      bool
+	meta        ReadMetadata
+	data        any
+	hasData     bool
+	failure     *RemoteError
+	nativeError json.RawMessage
+	workspace   json.RawMessage
+	stderr      []byte
+	// Cancelled marks an interrupted usage read with no replacement snapshot.
+	Cancelled bool `json:"-"`
+}
+
+func (r ReadResult) Metadata() ReadMetadata {
+	meta := r.meta
+	meta.NextCursor = slices.Clone(meta.NextCursor)
+	if meta.More != nil {
+		more := *meta.More
+		meta.More = &more
+	}
+	if meta.Stale != nil {
+		stale := *meta.Stale
+		meta.Stale = &stale
+	}
+	if meta.Sequence != nil {
+		seq := *meta.Sequence
+		meta.Sequence = &seq
+	}
+	return meta
+}
+
+func (r ReadResult) Failure() (RemoteError, bool) {
+	if r.failure == nil {
+		return RemoteError{}, false
+	}
+	return *r.failure, true
+}
+
+func (r ReadResult) KeepSnapshot() bool { return r.Cancelled }
+
+// LocalData returns a fresh JSON document for Mac-local rendering.
+func (r ReadResult) LocalData() json.RawMessage {
+	if !r.hasData {
+		return nil
+	}
+	return rawJSON(r.data)
+}
+
+// LocalWorkspace returns the Podway workspace, including its Mac-only root.
+func (r ReadResult) LocalWorkspace() json.RawMessage { return slices.Clone(r.workspace) }
+
+func (r ReadResult) LocalDiagnostics() (body json.RawMessage, stderr []byte) {
+	return slices.Clone(r.nativeError), slices.Clone(r.stderr)
+}
+
+var nativeProfiles = map[domain.ToolID]EnvelopeProfile{
+	domain.ToolSorage: ProfileSorage, domain.ToolHaeryong: ProfileHaeryong,
+	domain.ToolHaepari: ProfileHaepari, domain.ToolPodway: ProfilePodway,
+	domain.ToolGaori: ProfileGaori, domain.ToolMulgae: ProfileAquarium,
+	domain.ToolSanho: ProfileSanho, domain.ToolGaebokchi: ProfileGaebokchi,
+}
+
+func DecodeRead(reg ReadRegistration, input ReadInput) (ReadResult, error) {
+	native, known := nativeProfiles[reg.Tool]
+	cli := oneOf(string(reg.Tool), "podway", "gaori", "mulgae", "sanho", "gaebokchi")
+	if !known || reg.ID == "" && reg.Tool != domain.ToolGaebokchi || cli != (input.ExitCode != nil) ||
+		reg.Profile != native && (reg.Profile != ProfileAquarium || cli) {
+		return ReadResult{}, fmt.Errorf("%w: unregistered envelope profile or transport status", ErrIncompatible)
+	}
+	doc, err := jsonObject(input.Body)
+	result := ReadResult{tool: reg.Tool, id: reg.ID, remote: reg.Remote, stderr: slices.Clone(input.Stderr)}
+	if reg.Profile == ProfileGaebokchi {
+		return result.decodeUsage(reg, input, doc, err)
+	}
+	if err != nil {
+		return ReadResult{}, err
+	}
+	schema, schemaPresent := doc["schema"]
+	if _, ok := schema.(string); schemaPresent && !ok {
+		return ReadResult{}, fmt.Errorf("%w: response schema is not a string", ErrIncompatible)
+	}
+	switch reg.Profile {
+	case ProfileAquarium, ProfileGaori:
+		return result.decodeAquarium(reg, input, doc)
+	case ProfileSorage, ProfileHaeryong, ProfileHaepari:
+		return result.decodeService(reg, input, doc)
+	case ProfilePodway:
+		return result.decodePodway(reg, input, doc)
+	case ProfileSanho:
+		return result.decodeSanho(reg, doc)
+	}
+	return ReadResult{}, ErrIncompatible
+}
+
+func (r ReadResult) decodeAquarium(reg ReadRegistration, input ReadInput, doc object) (ReadResult, error) {
+	schema := textField(doc, "schema")
+	if reg.Profile == ProfileGaori && slices.Contains(reg.FlatSchemas, schema) && !strings.Contains(schema, "/") {
+		if _, explicit := doc["schema"]; explicit && schema == "" || unsuccessful(input) {
+			return ReadResult{}, ErrIncompatible
+		}
+		r.meta.Schema = schema
+		r.data, r.hasData = doc, true
+		return r, nil
+	}
+	r.meta.Schema = schema
+	r.meta.RequestID = textField(doc, "request_id")
+	if input.ExitCode != nil {
+		r.meta.ToolVersion = textField(doc, "tool_version")
+		version := strings.TrimPrefix(r.meta.ToolVersion, "v")
+		if version == "" || reg.ToolVersion != "" && version != strings.TrimPrefix(reg.ToolVersion, "v") {
+			return ReadResult{}, fmt.Errorf("%w: CLI response version", ErrIncompatible)
+		}
+	}
+	if schema == string(reg.Tool)+".error/v1" {
+		if input.ExitCode != nil && *input.ExitCode == 0 {
+			return ReadResult{}, fmt.Errorf("%w: CLI error envelope with exit code 0", ErrIncompatible)
+		}
+		native, _ := doc["error"].(object)
+		return r.fail(reg, native), nil
+	}
+	if !aquariumSchema(reg.Tool, schema) || !slices.Contains(reg.Schemas, schema) || unsuccessful(input) {
+		return ReadResult{}, fmt.Errorf("%w: unregistered Aquarium response", ErrIncompatible)
+	}
+	if _, present := doc["error"]; present {
+		return ReadResult{}, ErrIncompatible
+	}
+	r.meta.Revision = textField(doc, "revision")
+	if input.ExitCode != nil {
+		source, _ := doc["source"].(object)
+		r.meta.Revision = textField(source, "revision")
+		if r.meta.Revision == "" {
+			return ReadResult{}, fmt.Errorf("%w: missing CLI source revision", ErrIncompatible)
+		}
+		r.meta.Sequence = uintField(source, "sequence")
+		r.meta.ObservedAt = textField(source, "observed_at")
+		r.meta.Stale = boolField(source, "stale")
+		r.meta.GeneratedAt = textField(doc, "generated_at")
+		page, _ := doc["page"].(object)
+		r.meta.NextCursor = cursorField(page, "next_cursor")
+	} else {
+		r.meta.NextCursor = cursorField(doc, "next_cursor")
+	}
+	return r.success(doc, "data")
+}
+
+func aquariumSchema(tool domain.ToolID, schema string) bool {
+	document, ok := strings.CutPrefix(schema, string(tool)+".")
+	name, major, version := strings.Cut(document, "/v")
+	return ok && version && name != "" && !strings.Contains(name, "/") && decimalToken(major)
+}
+
+func decimalToken(value string) bool {
+	if value == "" || len(value) > 1 && value[0] == '0' {
+		return false
+	}
+	return strings.IndexFunc(value, func(r rune) bool { return r < '0' || r > '9' }) == -1
+}
+
+func (r ReadResult) decodeService(reg ReadRegistration, input ReadInput, doc object) (ReadResult, error) {
+	schema := textField(doc, "schema")
+	switch reg.Profile {
+	case ProfileSorage:
+		if _, present := doc["schema"]; !present {
+			schema = sorageSchema
+		}
+		if schema != sorageSchema {
+			return ReadResult{}, ErrIncompatible
+		}
+		meta, _ := doc["meta"].(object)
+		r.meta.RequestID = textField(meta, "requestId")
+	case ProfileHaeryong:
+		if _, present := doc["schema"]; !present {
+			schema = soleSchema(reg)
+		}
+		r.meta.RequestID = textField(doc, "request_id")
+	case ProfileHaepari:
+		operation := reg.Operation
+		if reg.ID == "events" {
+			if !oneOf(operation, "", "events") {
+				return ReadResult{}, fmt.Errorf("%w: Haepari events registration", ErrIncompatible)
+			}
+			operation = "events"
+		}
+		switch schema {
+		case haepariSchema:
+			r.meta.Operation = textField(doc, "operation")
+			if strings.TrimSpace(operation) == "" || r.meta.Operation != operation {
+				return ReadResult{}, fmt.Errorf("%w: Haepari operation does not match the registered read", ErrIncompatible)
+			}
+		case observerSchema:
+			if operation != "events" {
+				return ReadResult{}, fmt.Errorf("%w: Haepari observer record requires an events read", ErrIncompatible)
+			}
+		default:
+			return ReadResult{}, ErrIncompatible
+		}
+	}
+	if schema == "" || !slices.Contains(reg.Schemas, schema) {
+		return ReadResult{}, fmt.Errorf("%w: unregistered service response", ErrIncompatible)
+	}
+	r.meta.Schema = schema
+	if reg.Profile == ProfileHaepari && schema == observerSchema {
+		return r.decodeObserver(reg, input, doc)
+	}
+	native, isError := doc["error"].(object)
+	if reg.Profile == ProfileHaeryong {
+		if isError {
+			return r.fail(reg, native), nil
+		}
+	} else {
+		ok, declared := doc["ok"].(bool)
+		if !declared || ok && isError {
+			return ReadResult{}, ErrIncompatible
+		}
+		if !ok {
+			return r.fail(reg, native), nil
+		}
+	}
+	if unsuccessful(input) {
+		return ReadResult{}, ErrIncompatible
+	}
+	data, _ := doc["data"].(object)
+	r.meta.NextCursor = cursorField(data, "next_cursor")
+	switch reg.Profile {
+	case ProfileHaeryong:
+		r.meta.Revision = textField(data, "revision")
+		r.meta.ETag = textField(data, "etag")
+	case ProfileHaepari:
+		if data == nil {
+			return ReadResult{}, ErrIncompatible
+		}
+		r.meta.More = boolField(data, "more")
+		if r.meta.Operation == "events" {
+			projected, ok := projectHaepariBatch(data)
+			if !ok {
+				return ReadResult{}, ErrIncompatible
+			}
+			doc["data"] = projected
+		}
+	}
+	return r.success(doc, "data")
+}
+
+func (r ReadResult) decodeObserver(reg ReadRegistration, input ReadInput, doc object) (ReadResult, error) {
+	recordType := textField(doc, "type")
+	if recordType == "error" {
+		native, _ := doc["error"].(object)
+		return r.fail(reg, native), nil
+	}
+	if unsuccessful(input) || !oneOf(recordType, "page", "resync", "heartbeat", "end") {
+		return ReadResult{}, ErrIncompatible
+	}
+	projected, ok := projectHaepariRecord(doc)
+	if !ok {
+		return ReadResult{}, ErrIncompatible
+	}
+	batch, _ := doc["events"].(object)
+	r.meta.NextCursor = cursorField(batch, "next_cursor")
+	r.meta.More = boolField(batch, "more")
+	r.data, r.hasData = projected, true
+	return r, nil
+}
+
+func (r ReadResult) decodePodway(reg ReadRegistration, input ReadInput, doc object) (ReadResult, error) {
+	r.meta.RequestID = textField(doc, "request_id")
+	r.meta.GeneratedAt = textField(doc, "generated_at")
+	switch textField(doc, "schema") {
+	case podwayErrorSchema:
+		r.meta.Schema = podwayErrorSchema
+		return r.fail(reg, doc), nil
+	case podwaySchema:
+		result, _ := doc["result"].(object)
+		r.meta.Schema = textField(result, "schema")
+		if r.meta.Schema == "" || !slices.Contains(reg.Schemas, r.meta.Schema) || unsuccessful(input) {
+			return ReadResult{}, fmt.Errorf("%w: unregistered Podway result", ErrIncompatible)
+		}
+		workspace, _ := doc["workspace"].(object)
+		uuid := textField(workspace, "uuid")
+		sequence := uintField(workspace, "latest_workspace_sequence")
+		if uuid == "" || sequence == nil || r.meta.GeneratedAt == "" {
+			return ReadResult{}, fmt.Errorf("%w: missing Podway source identity", ErrIncompatible)
+		}
+		r.workspace = rawJSON(workspace)
+		r.meta.Sequence = sequence
+		r.meta.Revision = fmt.Sprintf("%s:%d", uuid, *sequence)
+		r.meta.NextCursor = cursorField(result, "next_page_token")
+		return r.success(doc, "result")
+	}
+	return ReadResult{}, fmt.Errorf("%w: unregistered Podway envelope", ErrIncompatible)
+}
+
+func (r ReadResult) decodeSanho(reg ReadRegistration, doc object) (ReadResult, error) {
+	if _, present := doc["schema"]; present || soleSchema(reg) == "" {
+		return ReadResult{}, ErrIncompatible
+	}
+	r.meta.Schema = soleSchema(reg)
+	if native, ok := doc["error"].(object); ok {
+		return r.fail(reg, native), nil
+	}
+	if r.meta.Schema == sanhoStatusSchema {
+		canonical, _ := doc["canonical"].(object)
+		age, present := canonical["data_age_seconds"]
+		delete(canonical, "data_age_seconds")
+		r.meta.Revision = RawDigest(rawJSON(doc))
+		if present {
+			canonical["data_age_seconds"] = age
+		}
+	}
+	r.data, r.hasData = doc, true
+	return r, nil
+}
+
+func (r ReadResult) decodeUsage(reg ReadRegistration, input ReadInput, doc object, parseErr error) (ReadResult, error) {
+	if !slices.Contains(reg.Schemas, usageSchema) {
+		return ReadResult{}, ErrIncompatible
+	}
+	r.meta.Schema = usageSchema
+	if _, present := doc["schema"]; present {
+		return ReadResult{}, fmt.Errorf("%w: Gaebokchi snapshot must be bare", ErrIncompatible)
+	}
+	if parseErr == nil && usageRows(doc) {
+		r.data, r.hasData = doc, true
+		return r, nil
+	}
+	failure, cancelled := gaebokchiExit(*input.ExitCode, reg.Errors)
+	if failure == nil {
+		return ReadResult{}, fmt.Errorf("%w: invalid usage snapshot", ErrIncompatible)
+	}
+	r.failure, r.Cancelled = failure, cancelled
+	return r, nil
+}
+
+func usageRows(doc object) bool {
+	rows, ok := doc["results"].([]any)
+	if !ok {
+		return false
+	}
+	for _, value := range rows {
+		row, ok := value.(object)
+		status, statusOK := row["status"].(string)
+		if !ok || !statusOK || textField(row, "target_id") == "" || textField(row, "provider") == "" {
+			return false
+		}
+		if !oneOf(status, "ok", "not_applicable/monthly", "not_applicable/api_key", "unavailable/no_weekly",
+			"unavailable/period", "unavailable/no_data", "auth_required", "unsupported", "cli_not_found",
+			"home_not_found", "home_error", "timeout", "protocol_error", "provider_error", "cancelled") {
+			row["status"] = "unknown_status"
+		}
+		percentage, measured := row["used_percent"].(json.Number)
+		if measured && status == "ok" && textField(row, "provider") == "grok" {
+			significand, _, _ := strings.Cut(strings.ToLower(percentage.String()), "e")
+			if strings.Trim(significand, "-0.") == "" {
+				row["status"] = "not_measured"
+			}
+		}
+		if row["status"] != "ok" || !measured {
+			delete(row, "used_percent")
+		}
+		if textField(row, "period") == "" {
+			delete(row, "period")
+			delete(row, "reset_at")
+		}
+	}
+	return true
+}
+
+func (r ReadResult) success(doc object, key string) (ReadResult, error) {
+	r.data, r.hasData = doc[key]
+	if !r.hasData {
+		return ReadResult{}, fmt.Errorf("%w: missing response data", ErrIncompatible)
+	}
+	return r, nil
+}
+
+func (r ReadResult) fail(reg ReadRegistration, native object) ReadResult {
+	failure := classifyError(reg.Profile, reg.errorTable(), errorEvidence{
+		code: textField(native, "code"), retryable: boolField(native, "retryable"), retryMode: textField(native, "retry"),
+	})
+	r.failure, r.nativeError = &failure, rawJSON(native)
+	return r
+}
+
+func unsuccessful(input ReadInput) bool {
+	return input.HTTPStatus >= 400 || input.ExitCode != nil && *input.ExitCode != 0
+}
+
+func soleSchema(reg ReadRegistration) string {
+	if len(reg.Schemas) == 1 {
+		return reg.Schemas[0]
+	}
+	return ""
+}
+
+func rawJSON(value any) json.RawMessage {
+	// Values originate in parseJSON or in a DTO of JSON-compatible fields.
+	raw, err := json.Marshal(value)
+	if err != nil {
+		panic(err)
+	}
+	return raw
+}
+
+func textField(doc object, key string) string {
+	value, _ := doc[key].(string)
+	return value
+}
+
+func boolField(doc object, key string) *bool {
+	if value, ok := doc[key].(bool); ok {
+		return &value
+	}
+	return nil
+}
+
+func uintField(doc object, key string) *uint64 {
+	value, ok := doc[key].(json.Number)
+	if !ok {
+		return nil
+	}
+	var decoded uint64
+	if json.Unmarshal([]byte(value), &decoded) != nil {
+		return nil
+	}
+	return &decoded
+}
+
+func cursorField(doc object, key string) json.RawMessage {
+	switch value := doc[key].(type) {
+	case string, json.Number:
+		return rawJSON(value)
+	case nil:
+		if _, exists := doc[key]; exists {
+			return rawJSON(nil)
+		}
+	}
+	return nil
+}

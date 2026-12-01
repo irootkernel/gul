@@ -3,8 +3,8 @@
 | Field | Value |
 | --- | --- |
 | Name | Aquarium interface set v1 |
-| Document revision | 1.0.0 |
-| Status | Accepted by Master on 2026-11-29 |
+| Document revision | 1.1.0 |
+| Status | v1 baseline accepted by Master on 2026-11-29. Revision 1.1.0 records E18-T3 contract rules |
 | Home | Gul repository (`irootkernel/gul`), `docs/aquarium-interfaces/README.md` (decision D6) |
 | Scope | Interfaces I1–I7 between Gul and Dolgorae, Sorage, Haeryong, Haepari, Podway, Gaori, Mulgae, Sanho and Gaebokchi |
 | Citation | Gul repository (`irootkernel/gul`), `docs/aquarium-interfaces/README.md`, "Aquarium interface set v1", plus the Gul commit the citing tool read |
@@ -71,9 +71,13 @@ follow D27 and D28, and the I4 amendments they asked for are D29.
   implementation needs "v2" and Master's decision.
 - A tool cites the set name and the Gul commit it read. Gul cites the tool's
   contract by digest, exact identity or version range (§9).
-- Unknown additive fields are ignored by every reader of every document
-  defined here. Unknown values of a closed vocabulary are handled as each
-  section states, never guessed.
+- Readers tolerate additive data fields and non-policy fields at the root of
+  Describe and handshake documents. Unrecognized policy keys make the
+  tool incompatible (R1-34). Reject them at
+  the manifest root, in `api[]`, `events[]`, `read_schemas[]`, `errors[]` and
+  `operations[]`, and inside operation `shape`, `preconditions[]` and
+  `confirm` objects. Unknown values of a closed vocabulary follow the rule
+  in the section that defines it.
 
 ## 2. Envelopes, errors and versions
 
@@ -491,7 +495,7 @@ GET /aquarium/v1/operations
      "class": "read", "remote": true, "actor": "either"},
     {"id": "handoff.content", "method": "GET", "path": "/handoffs/{id}/artifact/content",
      "class": "read_with_effect", "effects": ["first-fetch", "read-receipt"], "remote": true,
-     "actor": "either", "response": "stream",
+     "actor": "either", "idempotency": "none", "response": "stream",
      "request_headers": ["Range", "If-Range"], "response_headers": ["ETag", "Content-Range"]},
     {"id": "handoff.accept", "method": "POST", "path": "/handoffs/{id}/accept",
      "class": "action", "remote": true, "actor": "either", "idempotency": "none",
@@ -544,7 +548,7 @@ GET /aquarium/v1/operations
 | `blocking` | boolean | The call waits or follows. Gul never polls or prefetches it; only the event fan-in holds it (§3.4) |
 | `requires` | capability flag | Gul hides the operation and its area when the flag is absent from `capabilities`, for example `features.ai` |
 | `cost` | `provider` | The operation dispatches a model provider or spends a subscription. Gul never invokes it automatically |
-| `idempotency` | See §5.3 | Required for classes other than `read` |
+| `idempotency` | See §5.3 | Required for `read_with_effect`, `action`, `destructive` and `admin_config` |
 | `outcome_lookup` | operation id | The read that returns the outcome of an original key |
 | `preconditions` | `[{in, name}]` | Exact wire names, for example `expectedRevision`, `expectedRowVersion`, `If-Match`. `in` is `body`, `header` or `query` |
 | `confirm` | `{plan, impact_field}` | Two-step flow (§5.5) |
@@ -1132,6 +1136,40 @@ today's Dolgorae executable selection.
 | Sanho | Binary path and the `SANHO_HOME` selector | Version `>= v0.2.10`, no upper bound (D27), by the order in §2.5. The version string names no build; the handshake `version --contract --json` adds the contract identity when it ships | Each worktree of a registered Workspace, found by the same Git discovery as Podway. Target mode: working directory at the exact worktree root, moving to `-C` when Sanho ships it. Declared environment: `PATH` with Git 2.38 or later, `HOME` or an absolute `SANHO_HOME`, and `GIT_OPTIONAL_LOCKS=0`. Git 2.38 is a floor, not a qualification of every worktree: some reads also need `--no-lazy-fetch` and `show-ref --exists`, and Sanho reports a typed failure where Git lacks them. No background polling of registry-opening reads before TASK-015 (D34) |
 | Gaebokchi | Absolute binary path | Exact version now; the accepted schema range once its handshake ships | Global: no target and no workspace scope. Declared environment: `HOME`, `PATH`, `TMPDIR`, the proxy variables and the login session the Keychain needs. A registered runner deadline (§6.8). Gul never reads or writes Gaebokchi's `config.yaml` |
 
+### 9.1 Contract and manifest digest bytes
+
+For R1-19, Gul's trusted declaration specifies the format, logical root and
+root-relative entrypoint. A single-file contract hashes the entrypoint's
+original bytes. A bundle includes the entrypoint and each file transitively
+referenced within the root, once per file. A fragment in the same file adds
+no file. The contract reader must resolve non-JSON references before
+supplying files. Reject missing or remote references, root escapes, duplicate
+paths and noncanonical relative POSIX paths.
+
+A bundle starts with five magic bytes `41 51 43 42 01`, then the
+entrypoint's path length and UTF-8 path bytes, then the file count. Sort files
+by their root-relative path's UTF-8 bytes. For each file, write the path
+length, path bytes, body length and original body bytes. Encode every length
+and the file count as unsigned 64-bit big-endian integers. A one-file bundle
+uses this same frame. Hash the frame with SHA-256 and use `sha256:` followed
+by lowercase hexadecimal. The manifest has a separate SHA-256 pin over its
+original bytes, including whitespace.
+
+The single-file vector is the two bytes `{}` with no newline. Its digest is
+`sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a`.
+The bundle vector uses entrypoint `a` with bytes `{"$ref":"b"}` and file
+`b` with bytes `{}`, both without a newline. The hexadecimal frame is
+
+```text
+4151434201 0000000000000001 61 0000000000000002
+0000000000000001 61 000000000000000c
+7b2224726566223a2262227d
+0000000000000001 62 0000000000000002 7b7d
+```
+
+The bundle digest is
+`sha256:c66d071d7daa6365409cf185405b8fe39b8abe8e87ce904cd3e470ef543dd01e`.
+
 ## 10. First-release remote scope (D16)
 
 - Haepari, Mulgae, Gaori, Podway, Sanho and Gaebokchi are read-only in Gul.
@@ -1181,6 +1219,13 @@ Haeryong:
 | `local_only` | Everything under `/local/v1`, and commands that take a host path |
 
 ## 11. Sensitivity
+
+For R1-32, Gul rejects `remote: false` reads even when a remote DTO exists.
+For other reads, it looks up the server-side allowlist by tool, read ID and
+schema. It copies only the declared fields, including within nested objects
+and arrays, before serializing. A missing DTO denies the read's remote
+output. Display text is escaped and rendered as text. Remote errors carry
+only `code`, `class` and `retryable`.
 
 Each tool documents the sensitivity of its fields. These rules bind Gul:
 
@@ -1369,6 +1414,14 @@ Two rulings applied with D31–D39 change no decision and carry no number:
   context only (§7.7).
 - **Proposed ADRs at registration.** A repository whose own precedent
   registers Proposed ADR text may do so, marked Proposed (D17).
+
+### Revision 1.1.0 (E18-T3)
+
+R1-19 specifies the bundle frame and public digest vector (§9.1). R1-32
+requires a server-side field allowlist for each remote read (§11). R1-34
+requires readers to reject unknown policy keys (§1.3). The idempotency rule
+in §5.2–§5.3 lets `local_only` entries omit `idempotency`. The
+`handoff.content` example declares `idempotency: none`.
 
 ## Appendix B: Changes from the direction draft
 

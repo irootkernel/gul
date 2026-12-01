@@ -1,0 +1,137 @@
+package contracts
+
+import (
+	"bytes"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/rootkernel/gul/internal/domain"
+)
+
+func remoteFixture(t *testing.T, got ReadResult) string {
+	t.Helper()
+	raw, err := ProjectRemote(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
+}
+
+func TestProjectRemoteDeniesReadEvenWhenDTOExists(t *testing.T) {
+	reg := ReadRegistration{Tool: domain.ToolSanho, ID: "state --all", Profile: ProfileSanho, Schemas: []string{sanhoStateSchema}}
+	got := readFixture(t, reg, `{"home":"/private/sanho","workspaces":[]}`, new(0))
+	if _, registered := remoteProjections[projectionKey{reg.Tool, reg.ID, sanhoStateSchema}]; !registered {
+		t.Fatal("fixture does not exercise a registered DTO")
+	}
+	if raw, err := ProjectRemote(got); !errors.Is(err, ErrRemoteProjection) || raw != nil {
+		t.Fatalf("overrode remote:false: %s %v", raw, err)
+	}
+	reg.Remote = true
+	for _, wrong := range []struct{ read, schema string }{{"unregistered", sanhoStateSchema}, {reg.ID, "sanho.state/v2"}} {
+		reg.ID, reg.Schemas = wrong.read, []string{wrong.schema}
+		got := readFixture(t, reg, `{"workspaces":[]}`, new(0))
+		if raw, err := ProjectRemote(got); !errors.Is(err, ErrRemoteProjection) || raw != nil {
+			t.Fatalf("rendered unknown DTO: %s %v", raw, err)
+		}
+	}
+}
+
+func TestProjectSanhoStripsNestedPrivatePathsAndURLs(t *testing.T) {
+	for _, tc := range []struct{ read, schema, data, want string }{
+		{"status", sanhoStatusSchema,
+			`{"project":"gul","workspace_id":"/PRIVATE","canonical":{"head":"h","publication_url":"ssh://PRIVATE"},"siblings":[{"base_commit":"c","actor_email":"PRIVATE@example.com","workspace_id":"/PRIVATE"}],"future":{"actor_email":"PRIVATE"}}`,
+			`{"canonical":{"head":"h"},"project":"gul","siblings":[{"base_commit":"c"}]}`},
+		{"log", sanhoLogSchema,
+			`{"branch":"main","entries":[{"commit":"doc","subject":"update","source":{"workspace_id":"/PRIVATE","application_commit":"app","repository":"gul","actor_email":"PRIVATE"}}]}`,
+			`{"branch":"main","entries":[{"commit":"doc","source":{"application_commit":"app","repository":"gul"},"subject":"update"}]}`},
+		{"state --all", sanhoStateSchema,
+			`{"scope":"gul","home":"/PRIVATE","projects":[{"name":"gul","docs_repo_url":"ssh://PRIVATE"}],"workspaces":[{"project":"gul","local_path":"/PRIVATE","actor_email":"PRIVATE","workspace_id":"gul:/PRIVATE"}]}`,
+			`{"projects":[{"name":"gul"}],"scope":"gul","workspaces":[{"project":"gul"}]}`},
+	} {
+		t.Run(tc.read, func(t *testing.T) {
+			reg := ReadRegistration{Tool: domain.ToolSanho, ID: tc.read, Profile: ProfileSanho, Schemas: []string{tc.schema}, Remote: true}
+			got := readFixture(t, reg, tc.data, new(0))
+			if !bytes.Contains(got.LocalData(), []byte("PRIVATE")) || remoteFixture(t, got) != tc.want {
+				t.Fatalf("local=%s remote=%s", got.LocalData(), remoteFixture(t, got))
+			}
+		})
+	}
+}
+
+func TestProjectGaebokchiAccountIsEscapedText(t *testing.T) {
+	reg := ReadRegistration{Tool: domain.ToolGaebokchi, ID: "", Profile: ProfileGaebokchi,
+		Schemas: []string{usageSchema}, Remote: true}
+	got := readFixture(t, reg, `{"results":[{"target_id":"t","provider":"claude","account":"<b>A&B</b>","status":"ok","used_percent":30,"credential":"PRIVATE","reset_at":{"token":"PRIVATE"}}]}`, new(0))
+	want := `{"results":[{"account":"\u003cb\u003eA\u0026B\u003c/b\u003e","provider":"claude","status":"ok","target_id":"t","used_percent":30}]}`
+	if raw := remoteFixture(t, got); raw != want {
+		t.Fatalf("usage DTO: %s", raw)
+	}
+}
+
+func TestProjectMulgaeAndPodwayKeepNativePrivateFieldsOnMac(t *testing.T) {
+	reg := ReadRegistration{Tool: domain.ToolMulgae, ID: "status", Profile: ProfileAquarium,
+		Schemas: []string{"mulgae.run-status/v1"}, Remote: true}
+	got := readFixture(t, reg, `{"schema":"mulgae.run-status/v1","tool_version":"v1","source":{"revision":"r"},
+ "data":{"run_id":"r1","ci_decision":"pass","omitted_count":2,"findings":[{"detail":"PRIVATE finding"}],
+ "role_reports":["PRIVATE role"],"excerpt":"PRIVATE excerpt","requirements":[{"content":"PRIVATE requirement"}],
+ "reasons":[{"code":"R","message":"PRIVATE reason","future":"PRIVATE"}]}}`, new(0))
+	if raw := remoteFixture(t, got); raw != `{"ci_decision":"pass","omitted_count":2,"reasons":[{"code":"R"}],"run_id":"r1"}` ||
+		strings.Count(string(got.LocalData()), "PRIVATE") != 6 {
+		t.Fatalf("Mulgae local=%s remote=%s", got.LocalData(), raw)
+	}
+	got = readFixture(t, podwayRead(), podwayResponse, new(0))
+	if raw := remoteFixture(t, got); raw != `{"active_items_total":3,"schema":"podway.observation-result/v6","status":{"schema":"podway.compact-status-result/v5","session":{"id":"session","lifecycle":"running"}}}` ||
+		!strings.Contains(string(got.LocalData()), `"argv":["--worktree","/private/workspace"]`) ||
+		!strings.Contains(string(got.LocalWorkspace()), `"root":"/private/workspace"`) {
+		t.Fatalf("Podway local=%s workspace=%s remote=%s", got.LocalData(), got.LocalWorkspace(), raw)
+	}
+}
+
+func TestMulgaePrivateReadsHaveNoRemoteDTO(t *testing.T) {
+	for _, read := range []string{"read-finding", "read-report", "excerpt", "requirements"} {
+		reg := ReadRegistration{Tool: domain.ToolMulgae, ID: read, Profile: ProfileAquarium,
+			Schemas: []string{"mulgae." + read + "/v1"}, Remote: true}
+		got := readFixture(t, reg, `{"schema":"mulgae.`+read+`/v1","tool_version":"v1","source":{"revision":"r"},"data":{"content":"PRIVATE"}}`, new(0))
+		if raw, err := ProjectRemote(got); !errors.Is(err, ErrRemoteProjection) || raw != nil {
+			t.Fatalf("rendered private %s output: %s %v", read, raw, err)
+		}
+	}
+}
+
+const haepariBatch = `{"events":[
+ {"cursor":1,"job_id":"j","kind":"finished","payload":{"verdict":"pass","reason":"<done>","request_key":"PRIVATE"}},
+ {"cursor":2,"job_id":"j","kind":"interrupted","payload":{"from":"running","reason":"aq:haepari:lock-request:PRIVATE"}},
+ {"cursor":3,"job_id":"j","kind":"recovery_intent","payload":{"mutation_key":"PRIVATE","reason":"PRIVATE"}},
+ {"cursor":4,"job_id":"j","kind":"future","payload":{"grant_id":"PRIVATE","context_refs":["aq:haepari:lock-request:PRIVATE"]}}],
+ "more":true,"next_cursor":4,"current_cursor":5,
+ "snapshot":{"job_id":"j","job_state":"running","grant_id":"PRIVATE","admission":{"request_key":"PRIVATE"}},
+ "resync":{"job_id":"j","event_cursor":4,"plan_token":"PRIVATE","page_token":"PRIVATE","request_id":"PRIVATE"}}
+`
+
+func TestHaepariEventProjectionSharedByMacAndRemote(t *testing.T) {
+	reg := ReadRegistration{Tool: domain.ToolHaepari, ID: "events", Profile: ProfileHaepari,
+		Schemas: []string{haepariSchema, observerSchema}, Remote: true}
+	inputs := map[string]string{
+		"page":     `{"schema":"haepari.envelope/v1","operation":"events","ok":true,"data":` + haepariBatch + "}",
+		"observer": `{"schema":"haepari.observer/v1","type":"page","job_id":"j","cursor":4,"events":` + haepariBatch + "}",
+		"resync":   `{"schema":"haepari.observer/v1","type":"resync","job_id":"j","cursor":4,"events":` + haepariBatch + "}",
+	}
+	for name, input := range inputs {
+		t.Run(name, func(t *testing.T) {
+			got := readFixture(t, reg, input, nil)
+			mac, remote := string(got.LocalData()), remoteFixture(t, got)
+			if mac != remote || strings.Contains(remote, "PRIVATE") ||
+				strings.Contains(remote, "aq:haepari:lock-request:") || strings.Count(remote, `"payload":`) != 2 {
+				t.Fatalf("Mac=%s remote=%s", mac, remote)
+			}
+			for _, want := range []string{`"cursor":3,"job_id":"j","kind":"recovery_intent"`, `"kind":"future"`,
+				`"more":true`, `"next_cursor":4`, `"current_cursor":5`, `"resync":{"event_cursor":4,"job_id":"j"}`,
+				`"reason":"\u003cdone\u003e"`, `"payload":{"from":"running"}`} {
+				if !strings.Contains(remote, want) {
+					t.Errorf("missing %s from %s", want, remote)
+				}
+			}
+		})
+	}
+}
