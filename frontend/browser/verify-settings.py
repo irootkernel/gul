@@ -202,6 +202,47 @@ with tempfile.TemporaryDirectory(prefix="gul-settings-", dir="/tmp") as temporar
           await page.evaluate(() => {window.fixtureSetup.settings.toolsFail=false;});
           await registry.getByRole('button',{name:'도구 상태 다시 확인',exact:true}).click();
           await registry.locator('p').filter({hasText:/Podway.*등록됨 · 호환성 확인 전/}).waitFor();
+          for (const [name, id, pinLabel, pin, kind] of [
+            ['Sorage','sorage','고정 값','b'.repeat(64),'root'],
+            ['Gaori','gaori','최솟값 (포함)','1','binary'],
+          ]) {
+            await registry.getByRole('button',{name:name+' 편집',exact:true}).click();
+            const editor=registry.locator('form');
+            await editor.getByRole('textbox',{name:'절대 경로',exact:true}).fill('/fixture/tools/'+id);
+            await editor.getByRole('textbox',{name:pinLabel,exact:true}).fill(pin);
+            if(id==='gaori') await editor.getByRole('textbox',{name:'Handshake 인자 (한 줄에 하나)',exact:true}).fill('version\\n--contract\\n--json');
+            await editor.getByRole('button',{name:'도구 등록 저장',exact:true}).click();
+            const tool=registry.locator(':scope > section').filter({hasText:name});
+            await tool.locator('p').filter({hasText:new RegExp(name+' · 호환$')}).waitFor();
+            await tool.locator('summary').click();
+            await tool.getByText(id==='gaori'?'[1, ∞)':pin,{exact:false}).waitFor();
+            const registration=await page.evaluate(id=>window.fixtureSetup.settings.registeredTools[id],id);
+            if(registration.locator.kind!==kind || registration.locator.path!=='/fixture/tools/'+id ||
+              (id==='gaori' && registration.cli.handshakeArgv.join(' ')!=='version --contract --json'))
+              throw Error('Desktop tool editor saved an unexpected registration');
+          }
+          const menu=page.getByRole('button',{name:'콕핏 메뉴',exact:true});
+          if(await menu.isVisible()) await menu.click();
+          await page.getByRole('link',{name:'핸드오프·메모',exact:true}).click();
+          await page.getByText('도구는 연결되었지만 이 영역 화면은 아직 제공되지 않습니다',{exact:true}).waitFor();
+          await page.evaluate(()=>{window.fixtureSetup.settings.observedTools.sorage='unavailable';});
+          await page.getByRole('button',{name:'도구 상태 다시 확인',exact:true}).click();
+          await page.getByText('도구를 사용할 수 없습니다',{exact:true}).waitFor();
+          await page.evaluate(()=>{
+            window.fixtureSetup.settings.observedTools.sorage='compatible';
+            window.dispatchEvent(new Event('focus'));
+          });
+          await page.getByText('도구는 연결되었지만 이 영역 화면은 아직 제공되지 않습니다',{exact:true}).waitFor();
+          await page.evaluate(()=>{
+            const settings=window.fixtureSetup.settings;
+            settings.observedTools['sorage:workspace']='target_incompatible';
+            history.pushState(null,'','/cockpit/handoffs-memos?workspace=workspace');
+            window.dispatchEvent(new PopStateEvent('popstate'));
+          });
+          await page.getByText('도구가 호환되지 않습니다',{exact:true}).waitFor();
+          const selection=await page.evaluate(()=>window.fixtureSetup.settings.toolSelections.at(-1));
+          if(selection.toolId!=='sorage' || selection.workspaceId!=='workspace')
+            throw Error('Area status refreshed outside its selected scope');
         """)
         cli(directory, "goto", url + "new?configured&profiles=pending")
         cli(directory, "snapshot")

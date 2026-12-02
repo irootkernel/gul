@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"slices"
 
 	"github.com/rootkernel/gul/internal/config"
 	"github.com/rootkernel/gul/internal/domain"
@@ -20,13 +21,22 @@ type ToolRow struct {
 }
 
 func (s *Service) ListTools(dolgorae ToolRow, remote bool) (uint64, []ToolRow, error) {
+	return s.ListToolSelection(dolgorae, remote, "", "", nil)
+}
+
+// ListToolSelection applies visibility and workspace scope before observing a
+// registration. Without an observer, the rows contain only local metadata.
+func (s *Service) ListToolSelection(dolgorae ToolRow, remote bool, tool domain.ToolID, workspaceID string, observe func(domain.ToolRegistration, domain.ToolHealth) domain.ToolHealth) (uint64, []ToolRow, error) {
 	rec, err := s.Store.Get()
 	if err != nil {
 		return 0, nil, err
 	}
-	rows := []ToolRow{dolgorae}
+	var rows []ToolRow
+	if tool == "" || tool == domain.ToolDolgorae {
+		rows = append(rows, dolgorae)
+	}
 	for _, id := range domain.ToolIDs() {
-		if id == domain.ToolDolgorae {
+		if id == domain.ToolDolgorae || tool != "" && id != tool {
 			continue
 		}
 		reg, ok := rec.Tools[id]
@@ -35,8 +45,14 @@ func (s *Service) ListTools(dolgorae ToolRow, remote bool) (uint64, []ToolRow, e
 		}
 		row := ToolRow{ID: id, Health: domain.ToolUnregistered}
 		if ok {
+			if workspaceID != "" && len(reg.WorkspaceIDs) != 0 && !slices.Contains(reg.WorkspaceIDs, workspaceID) {
+				continue
+			}
 			row.Registration = &reg
 			row.Health = toolHealth(reg, os.Stat, nil)
+			if observe != nil {
+				row.Health = observe(reg, row.Health)
+			}
 		}
 		rows = append(rows, row)
 	}

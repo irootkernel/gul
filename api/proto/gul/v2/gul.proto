@@ -1194,7 +1194,10 @@ service DiagnosticsService {
   rpc GetSummary(GetSummaryRequest) returns (GetSummaryResponse);
 }
 
-message ListToolsRequest {}
+message ListToolsRequest {
+  optional string tool_id = 1;
+  optional string workspace_id = 2;
+}
 message ListToolsResponse {
   repeated ToolRow tools = 1;
   // Desktop-only registry editing metadata.

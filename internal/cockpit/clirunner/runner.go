@@ -56,6 +56,9 @@ type Tool struct {
 	reg      domain.ToolRegistration
 	reads    map[string]readPolicy
 	deadline time.Duration
+	mu       sync.Mutex
+	active   map[rootID]int
+	rejected map[string]rootID
 }
 
 // Register runs the target-independent handshake using the same process limits
@@ -69,7 +72,7 @@ func (r *Runner) Register(ctx context.Context, registration domain.ToolRegistrat
 	if deadline == 0 {
 		deadline = defaultDeadline
 	}
-	t := &Tool{runner: r, reg: reg, deadline: deadline}
+	t := &Tool{runner: r, reg: reg, deadline: deadline, active: make(map[rootID]int), rejected: make(map[string]rootID)}
 	ctx, cancel := context.WithTimeout(ctx, deadline)
 	defer cancel()
 	out := t.execute(ctx, invocation{argv: argv, targetless: true})
@@ -156,6 +159,15 @@ func (t *Tool) read(ctx context.Context, call invocation, retry bool) readComple
 		failure, failed := completed.result.Failure()
 		if completed.err != nil || !retry || call.effect || attempt == 1 || !failed ||
 			failure.Class != contracts.ActionRetry || !failure.Retryable {
+			if id := call.target.WorkspaceID; id != "" && completed.err == nil {
+				t.mu.Lock()
+				if failed && failure.Class == contracts.ActionTargetIncompatible {
+					t.rejected[id] = call.root
+				} else if completed.result.LocalData() != nil {
+					delete(t.rejected, id)
+				}
+				t.mu.Unlock()
+			}
 			completed.fetchedAt = time.Now()
 			return completed
 		}
@@ -167,6 +179,30 @@ func (t *Tool) read(ctx context.Context, call invocation, retry bool) readComple
 			return readCompletion{stderr: out.stderr, err: interrupted(ctx.Err())}
 		}
 	}
+}
+
+// Health reports observed state for this verified binary without running a read.
+func (t *Tool) Health(target Target) domain.ToolHealth {
+	var root rootID
+	if target.WorkspaceID != "" && t.reg.CLI.TargetMode != domain.TargetNone {
+		var err error
+		root, err = validateTarget(t.reg, target, false)
+		if err != nil {
+			return domain.ToolUnavailable
+		}
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.active[root] != 0 || target.WorkspaceID == "" && len(t.active) != 0 {
+		return domain.ToolBusy
+	}
+	if rejected, ok := t.rejected[target.WorkspaceID]; ok {
+		if rejected == root {
+			return domain.ToolTargetIncompatible
+		}
+		delete(t.rejected, target.WorkspaceID)
+	}
+	return domain.ToolCompatible
 }
 
 func (r *Runner) processError(out processOutput, usageInterrupted bool) error {
@@ -201,6 +237,19 @@ func (t *Tool) execute(ctx context.Context, call invocation) processOutput {
 		return processOutput{err: ErrTarget}
 	}
 	env := commandEnvironment(t.reg.CLI.Environment, t.runner.lookupEnv)
+	if call.policy.registration.Tool != "" {
+		t.mu.Lock()
+		t.active[root]++
+		t.mu.Unlock()
+		defer func() {
+			t.mu.Lock()
+			t.active[root]--
+			if t.active[root] == 0 {
+				delete(t.active, root)
+			}
+			t.mu.Unlock()
+		}()
+	}
 	out := t.runner.runProcess(ctx, t.reg.Locator.Path, call.argv, env, call.dir)
 	if out.pendingGroup != 0 {
 		go t.runner.reapGroup(out.pendingGroup, release)

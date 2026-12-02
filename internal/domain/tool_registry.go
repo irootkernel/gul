@@ -265,13 +265,15 @@ func validGaebokchiEnvironment(env map[string]string) bool {
 type ToolHealth string
 
 const (
-	ToolUnregistered ToolHealth = "unregistered"
-	ToolRegistered   ToolHealth = "registered"
-	ToolCompatible   ToolHealth = "compatible"
-	ToolIncompatible ToolHealth = "incompatible"
-	ToolAbsent       ToolHealth = "absent"
-	ToolStopped      ToolHealth = "stopped"
-	ToolUnavailable  ToolHealth = "unavailable"
+	ToolUnregistered       ToolHealth = "unregistered"
+	ToolRegistered         ToolHealth = "registered"
+	ToolCompatible         ToolHealth = "compatible"
+	ToolIncompatible       ToolHealth = "incompatible"
+	ToolTargetIncompatible ToolHealth = "target_incompatible"
+	ToolBusy               ToolHealth = "busy"
+	ToolAbsent             ToolHealth = "absent"
+	ToolStopped            ToolHealth = "stopped"
+	ToolUnavailable        ToolHealth = "unavailable"
 )
 
 type ToolObservation struct {

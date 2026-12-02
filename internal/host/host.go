@@ -23,6 +23,7 @@ import (
 	"github.com/rootkernel/gul/internal/app"
 	"github.com/rootkernel/gul/internal/auth"
 	"github.com/rootkernel/gul/internal/cockpit/clirunner"
+	"github.com/rootkernel/gul/internal/cockpit/fanin"
 	"github.com/rootkernel/gul/internal/cockpit/router"
 	settingsconfig "github.com/rootkernel/gul/internal/config"
 	"github.com/rootkernel/gul/internal/delivery/api"
@@ -83,6 +84,7 @@ type Config struct {
 	PrincipalServices  PrincipalServiceResolver
 	CockpitServices    map[domain.ToolID]CockpitService
 	CockpitGaoriMarker func(context.Context, clirunner.Target) (string, error)
+	CockpitClock       fanin.Clock
 	// Features supplies handlers after startup. Assemble.Features takes precedence.
 	// Assemble overrides Provider/Lifecycle before startup; neither selects a fake.
 	Features func(*app.Core, *storage.Store) api.FeatureHandlers
@@ -372,12 +374,13 @@ func (h *Host) Start(ctx context.Context) (err error) {
 	if features.Workspace != nil {
 		workspaces = features.Workspace.Workspaces
 	}
-	h.cockpitTools = newCockpitRegistry(tools.registry, workspaces, tools, h.config.CockpitServices)
+	h.cockpitTools = newCockpitRegistry(tools.registry, workspaces, tools, h.config.CockpitServices, h.config.CockpitClock)
 	h.cockpitTools.gaoriMarker = h.config.CockpitGaoriMarker
 	features.Cockpit = router.New(h.cockpitTools.resolve)
 	features.CockpitEvents = h.cockpitTools.events
 	if features.Settings != nil {
-		features.Settings.ToolChanged = h.cockpitTools.events.Refresh
+		features.Settings.ToolChanged = h.cockpitTools.invalidate
+		features.Settings.ToolHealth = h.cockpitTools.health
 	}
 	routes, e := api.NewAuthenticatedRoutes(h.Boundary, features)
 	if e != nil {

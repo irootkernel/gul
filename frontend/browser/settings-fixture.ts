@@ -15,27 +15,33 @@ export function createSettingsFixture({desktop = false, firstRun = false}: {desk
     if (revision !== state.revision) throw new ConnectError("changed", Code.Aborted);
   }
   function native() {if (!state.desktop) throw new ConnectError("native required", Code.PermissionDenied);}
-  const toolsSnapshot = () => create(ListToolsResponseSchema, {
+  const observedTools: Record<string, string> = {};
+  const toolSelections: {toolId: string | undefined; workspaceId: string | undefined}[] = [];
+  Object.assign(state, {observedTools, toolSelections});
+  const toolsSnapshot = (tool?: string, workspace?: string) => create(ListToolsResponseSchema, {
     desktop: state.desktop, revision: state.desktop ? state.revision : 0n,
     tools: [
       {toolId: "dolgorae", health: state.toolsOffline ? "stopped" : "compatible", builtIn: state.desktop},
-      ...["podway", "haeryong"].filter(id => state.desktop || state.registeredTools[id]?.remote || id === "haeryong").map(toolId => {
+      ...["podway", "haeryong", "sorage", "gaori"].filter(id => state.desktop || state.registeredTools[id]?.remote || id === "haeryong").map(toolId => {
         const registration = state.registeredTools[toolId];
-        return {toolId, health: registration ? "registered" : toolId === "haeryong" ? "absent" : "unregistered",
+        return {toolId, health: observedTools[`${toolId}:${workspace ?? ""}`] ?? observedTools[toolId] ??
+            (registration ? "registered" : toolId === "haeryong" ? "absent" : "unregistered"),
           ...(registration && state.desktop ? {registration} : {})};
       }),
-    ],
+    ].filter(row => !tool || row.toolId === tool),
   });
   const settings: ReadClients["settings"] = {
-    async listTools() {
+    async listTools({toolId, workspaceId}) {
+      toolSelections.push({toolId, workspaceId});
       if (state.toolsFail) throw new ConnectError("fixture tool list failure", Code.Unavailable);
-      return toolsSnapshot();
+      return toolsSnapshot(toolId, workspaceId);
     },
     async saveTool(req) {
       native();
       cas(req.expectedRevision);
       if (!req.registration?.toolId) throw new ConnectError("invalid tool", Code.InvalidArgument);
       state.registeredTools[req.registration.toolId] = req.registration as ToolRegistration;
+      if (["sorage", "gaori"].includes(req.registration.toolId)) observedTools[req.registration.toolId] = "compatible";
       state.toolWrites++;
       state.revision++;
       return toolsSnapshot();

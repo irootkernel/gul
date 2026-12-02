@@ -6,6 +6,7 @@ import {conversationCopy, formatApprovalPolicy, formatDriverName, formatObserved
 import {useImeSubmitGuard} from "./ime-submit";
 import {validateConversation, validateSummary, verifiedOriginal, type ReadClients} from "./read-clients";
 import {formatRoute, readRoute, type ReadRoute, type SessionRouteTab} from "./read-router";
+import {CockpitAreaView, CockpitNav} from "./cockpit-area";
 import {ReadMarkdown} from "./read-markdown";
 import {refreshConversation, type RefreshConversationOptions} from "./read-cache";
 import {StreamController} from "./read-stream";
@@ -448,12 +449,16 @@ function ReadShell({clients, onSignOut}: {clients: ReadClients; onSignOut?: () =
   </>;
   const offlineAge = !browserOnline ? formatOfflineFreshness(lastConnectedAt, now) : "";
   return <div className="read-app" lang="ko">
-    <aside className="read-rail"><a className="read-brand" href="/" onClick={navigate}>Gul</a><nav aria-label="메뉴">{links}</nav></aside>
+    <aside className="read-rail"><a className="read-brand" href="/" onClick={navigate}>Gul</a><nav aria-label="메뉴">{links}</nav><CockpitNav route={route} navigate={navigate} /></aside>
     <main className="read-main">
-      <div className="read-connection" role="status" aria-live="polite">
-        {!browserOnline ? <><span>{ko.offline}</span>{offlineAge && <span> ({offlineAge})</span>}</> : connected ? ko.connected : ko.connecting}
+      <div className="read-shell-head">
+        <div className="read-connection" role="status" aria-live="polite">
+          {!browserOnline ? <><span>{ko.offline}</span>{offlineAge && <span> ({offlineAge})</span>}</> : connected ? ko.connected : ko.connecting}
+        </div>
+        <CockpitNav route={route} navigate={navigate} mobile />
       </div>
       {settings.data?.desktop && !settings.data.setupComplete && route.kind === "inbox" && !setupDismissed ? <SettingsPanel clients={clients} wizard {...(onSignOut ? {onSignOut} : {})} /> : route.kind === "session" ? <SessionView key={route.id} id={route.id} entry={route.entry} routeTab={route.tab} routeFilePath={route.filePath} routeResultId={route.resultId} browserOnline={browserOnline} lastConnectedAt={lastConnectedAt} now={now} clients={clients} navigate={navigate} onRouteChange={updateRoute} enterToSend={enterToSend} updateError={updateErrors.has(route.id)} refresh={opts => void refresh(route.id, opts)} /> :
+       route.kind === "cockpit" ? <CockpitAreaView clients={clients} route={route} /> :
        route.kind === "roles" ? <RolesView clients={clients} navigate={navigate} initialWorkspaceId={route.workspaceId} initialRoleName={route.roleName} onSelect={(workspaceId, roleName) => updateRoute({kind: "roles", ...(workspaceId ? {workspaceId} : {}), ...(roleName ? {roleName} : {})}, "replace")} /> :
        route.kind === "workspaces" ? <WorkspacesCockpitView clients={clients} navigate={navigate} workspaceId={route.workspaceId} tab={route.tab ?? "changes"} filePath={route.filePath} onNavigateWorkspace={(workspaceId, tab, filePath) => updateRoute({kind: "workspaces", workspaceId, tab, ...(filePath ? {filePath} : {})}, "push")} /> :
        route.kind === "workspace-files" ? <WorkspacesCockpitView clients={clients} navigate={navigate} workspaceId={route.workspaceId} tab="files" filePath={route.filePath} onNavigateWorkspace={(workspaceId, tab, filePath) => updateRoute(tab === "files" ? {kind: "workspace-files", workspaceId, ...(filePath ? {filePath} : {})} : {kind: "workspaces", workspaceId, tab}, "push")} /> :

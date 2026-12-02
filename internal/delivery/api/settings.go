@@ -28,6 +28,7 @@ type SettingsHandler struct {
 	RetryProbe        func(context.Context) error
 	DolgoraeRow       func() settings.ToolRow
 	ToolChanged       func(domain.ToolID)
+	ToolHealth        func(context.Context, domain.ToolRegistration, workspace.Attachment, domain.ToolHealth) domain.ToolHealth
 }
 
 var _ gulv2connect.SettingsServiceHandler = (*SettingsHandler)(nil)
@@ -324,11 +325,32 @@ func (h *SettingsHandler) AdoptController(ctx context.Context, _ *connect.Reques
 	return connect.NewResponse(&pb.AdoptControllerResponse{}), nil
 }
 
-func (h *SettingsHandler) ListTools(ctx context.Context, _ *connect.Request[pb.ListToolsRequest]) (*connect.Response[pb.ListToolsResponse], error) {
-	if _, err := h.access(ctx); err != nil {
+func (h *SettingsHandler) ListTools(ctx context.Context, r *connect.Request[pb.ListToolsRequest]) (*connect.Response[pb.ListToolsResponse], error) {
+	subject, err := h.access(ctx)
+	if err != nil {
 		return nil, err
 	}
-	return h.listTools(ctx)
+	tool := domain.ToolID(r.Msg.GetToolId())
+	if r.Msg.ToolId != nil && !slices.Contains(domain.ToolIDs(), tool) {
+		return nil, settingsError(config.ErrInvalid)
+	}
+	var target workspace.Attachment
+	if r.Msg.WorkspaceId != nil {
+		id := r.Msg.GetWorkspaceId()
+		if id == "" || h.Workspaces == nil {
+			return nil, settingsError(config.ErrInvalid)
+		}
+		entries, err := h.Workspaces.List(ctx, subject)
+		if err != nil {
+			return nil, settingsError(err)
+		}
+		index := slices.IndexFunc(entries, func(entry workspace.Attachment) bool { return entry.ID == id })
+		if index < 0 {
+			return nil, settingsError(config.ErrInvalid)
+		}
+		target = entries[index]
+	}
+	return h.listTools(ctx, tool, target)
 }
 
 func (h *SettingsHandler) SaveTool(ctx context.Context, r *connect.Request[pb.SaveToolRequest]) (*connect.Response[pb.ListToolsResponse], error) {
@@ -346,10 +368,10 @@ func (h *SettingsHandler) SaveTool(ctx context.Context, r *connect.Request[pb.Sa
 	if h.ToolChanged != nil {
 		h.ToolChanged(registration.ID)
 	}
-	return h.listTools(ctx)
+	return h.listTools(ctx, "", workspace.Attachment{})
 }
 
-func (h *SettingsHandler) listTools(ctx context.Context) (*connect.Response[pb.ListToolsResponse], error) {
+func (h *SettingsHandler) listTools(ctx context.Context, tool domain.ToolID, target workspace.Attachment) (*connect.Response[pb.ListToolsResponse], error) {
 	var builtIn settings.ToolRow
 	if h.DolgoraeRow == nil {
 		builtIn = settings.BuiltInDolgoraeRow("", dolgoraev2.APIVersion, dolgoraev2.ConsumerOpenAPIDigest, domain.ToolUnavailable)
@@ -357,7 +379,13 @@ func (h *SettingsHandler) listTools(ctx context.Context) (*connect.Response[pb.L
 		builtIn = h.DolgoraeRow()
 	}
 	remote := h.Boundary.requestIngress(ctx) == remoteIngress
-	revision, rows, err := h.Service.ListTools(builtIn, remote)
+	var observe func(domain.ToolRegistration, domain.ToolHealth) domain.ToolHealth
+	if h.ToolHealth != nil {
+		observe = func(reg domain.ToolRegistration, metadata domain.ToolHealth) domain.ToolHealth {
+			return h.ToolHealth(ctx, reg, target, metadata)
+		}
+	}
+	revision, rows, err := h.Service.ListToolSelection(builtIn, remote, tool, target.ID, observe)
 	if err != nil {
 		return nil, settingsError(err)
 	}

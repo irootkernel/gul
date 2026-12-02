@@ -3,9 +3,9 @@
 | Field | Value |
 | --- | --- |
 | Role | Sole authority for task identity, order, status, dependencies, and phase |
-| Revision | 2026-12-02 E18-T9 completed Workspace anchors and ref parsing. E18..E33 were registered on 2026-11-29 under D31..D46 |
+| Revision | 2026-12-02 E18-T10 completed the Cockpit shell and added the assembled platform check. E18..E33 were registered on 2026-11-29 under D31..D46 |
 | Active Task | None |
-| Next | E18-T10 |
+| Next | E19-T1 (after E18 validation and acceptance, and K1) |
 | Required provider | Shipped Dolgorae v2 daemon over the verified local Unix socket. E19 uses the EPIC-036 build pinned under K1 for cockpit integration |
 
 The E14 assembly and E2-T0 published v0.1.3 qualification are historical. Section 6 records the cutover shipped in Gul v0.1.0.
@@ -752,7 +752,7 @@ flows unchanged.
 | E18-T7 | Post-release | Completed | E18-T4, E18-T5, E18-T6 | The same-origin router dispatches pinned manifest operations within the first-release remote ceiling (D16). It enforces I2 client context, I3 operation policy and Mac-local step-up and confirmation for `admin_config` (D33). Content streams use the protected download route. Dolgorae stays on the built-in v2 client (D32), with server-side step-up for remote protected interaction answers (D48). |
 | E18-T8 | Post-release | Completed | E18-T4, E18-T5 | Event fan-in: one browser stream over tool streams and polled sources, filtering snapshots, live events and replay by origin, remote exposure and handle before serialization (R2-09); visibility-gated polling with backoff and change markers; per-tool resync forwarded, never hidden, with that tool's cached state discarded; at most one in-flight `wait` per declared stream |
 | E18-T9 | Post-release | Completed | E18-T5 | Workspace anchors: Git worktree discovery for registered Workspaces, project and worktree refs by the exact canonicalization rule with its conformance cases, and parsing of the shared ref grammar; the cross-tool correlation graph is E30-T1 |
-| E18-T10 | Post-release | Planned | E18-T7, E18-T8, E18-T9 | Cockpit shell: Korean navigation frame for every area with unavailable, incompatible, busy and empty states and escaped untrusted-text primitives; assembled acceptance of registry, adapters, router, runner, fan-in and step-up against fake tools on both transports; serial `make test` with existing Dolgorae flows unchanged |
+| E18-T10 | Post-release | Completed | E18-T7, E18-T8, E18-T9 | Cockpit shell: Korean navigation frame for every area with unavailable, incompatible, busy and empty states and escaped untrusted-text primitives; assembled acceptance of registry, adapters, router, runner, fan-in and step-up against fake tools on both transports; serial `make test` with existing Dolgorae flows unchanged |
 
 ### E19: Integrate Dolgorae correlation context and accept INIT-01
 

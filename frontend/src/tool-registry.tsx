@@ -1,12 +1,12 @@
 import {create} from "@bufbuild/protobuf";
 import {Code, ConnectError} from "@connectrpc/connect";
-import {useQuery, useQueryClient} from "@tanstack/react-query";
+import {useQueryClient} from "@tanstack/react-query";
 import {useState, type FormEvent} from "react";
 import {ToolRegistrationSchema, type ToolRegistration, type ToolRow, type WorkspaceDetails} from "../../api/generated/ts/gul/v2/gul_pb";
 import {toolRegistryCopy as copy} from "./i18n/ko";
 import type {ReadClients} from "./read-clients";
+import {toolsKey, useToolHealth} from "./tool-health";
 
-export const toolsKey = ["settings-tools"];
 const handshakeDefault = ["version", "--json"];
 const toolNames: Record<string, string> = {
   dolgorae: "Dolgorae", sorage: "Sorage", haeryong: "Haeryong", haepari: "Haepari",
@@ -175,13 +175,15 @@ export function ToolRegistry({clients, workspaces, disabled, settingsKey}: {
   clients: ReadClients; workspaces: WorkspaceDetails[]; disabled: boolean; settingsKey: string[];
 }) {
   const query = useQueryClient();
-  const tools = useQuery({queryKey: toolsKey, queryFn: ({signal}) => clients.settings.listTools({}, {signal}), retry: 0});
+  const tools = useToolHealth(clients);
   const [editing, setEditing] = useState("");
   const [saved, setSaved] = useState(false);
   const [reviewing, setReviewing] = useState(false);
   async function save(revision: bigint, registration: ToolRegistration) {
     const result = await clients.settings.saveTool({expectedRevision: revision, registration});
+    await query.cancelQueries({queryKey: toolsKey});
     query.setQueryData(toolsKey, result);
+    void query.invalidateQueries({queryKey: toolsKey, predicate: entry => entry.queryKey.length > toolsKey.length});
     void query.invalidateQueries({queryKey: settingsKey});
     setEditing("");
     setReviewing(false);
@@ -191,7 +193,8 @@ export function ToolRegistry({clients, workspaces, disabled, settingsKey}: {
   return <section id="settings-tools" className="read-form-card">
     <h2>{copy.heading}</h2>
     {tools.isPending && <p role="status">{copy.loading}</p>}
-    {tools.isError && <p role="alert">{copy.loadFailed} <button type="button" onClick={() => void tools.refetch()}>{copy.retry}</button></p>}
+    <button type="button" disabled={tools.isFetching} onClick={() => void tools.refetch()}>{copy.retry}</button>
+    {tools.isError && <p role="alert">{copy.loadFailed}</p>}
     {saved && <p role="status">{copy.saved}</p>}
     {tools.data && <>
       {!tools.data.desktop && <p>{copy.desktopGuide}</p>}

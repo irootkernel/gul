@@ -329,6 +329,9 @@ func (b *Broker) seed(sub *Subscription, after string) {
 	var pending []entry
 	seen := make(map[domain.ToolID]bool)
 	for key, source := range sub.sources {
+		if !sub.matches(source) {
+			continue
+		}
 		state := b.tool(key.Tool)
 		if generation, blocked := state.incompatible[key]; blocked && generation == source.Generation {
 			pending = append(pending, entry{source: source, kind: "incompatible", era: state.resyncEpoch})
@@ -348,7 +351,7 @@ func (b *Broker) seed(sub *Subscription, after string) {
 			}
 		} else if after != "" {
 			sub.recover[key.Tool] = true
-		} else if sub.matches(source) {
+		} else {
 			if !seen[key.Tool] {
 				sub.enqueueResync(key.Tool, nil)
 			}

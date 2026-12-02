@@ -3,6 +3,7 @@ package host
 import (
 	"context"
 	"errors"
+	"net"
 	"os"
 	"reflect"
 	"slices"
@@ -50,7 +51,7 @@ type cockpitRegistry struct {
 	gaoriMarker func(context.Context, clirunner.Target) (string, error)
 }
 
-func newCockpitRegistry(store *settingsconfig.Store, workspaces *workspace.Service, principals principalTools, services map[domain.ToolID]CockpitService) *cockpitRegistry {
+func newCockpitRegistry(store *settingsconfig.Store, workspaces *workspace.Service, principals principalTools, services map[domain.ToolID]CockpitService, clock fanin.Clock) *cockpitRegistry {
 	r := &cockpitRegistry{store: store, workspaces: workspaces, principals: principals, services: services,
 		cli: clirunner.New(), registered: make(map[domain.ToolID]*cockpitRegistration)}
 	for _, tool := range domain.ToolIDs() {
@@ -58,8 +59,55 @@ func newCockpitRegistry(store *settingsconfig.Store, workspaces *workspace.Servi
 			r.registered[tool] = new(cockpitRegistration)
 		}
 	}
-	r.events = fanin.New(r.sources, nil)
+	r.events = fanin.New(r.sources, clock)
 	return r
+}
+
+func (r *cockpitRegistry) health(ctx context.Context, reg domain.ToolRegistration, target workspace.Attachment, metadata domain.ToolHealth) domain.ToolHealth {
+	entry := r.registered[reg.ID]
+	if entry == nil {
+		return domain.ToolUnavailable
+	}
+	entry.mu.Lock()
+	defer entry.mu.Unlock()
+	if metadata != domain.ToolRegistered {
+		if reflect.DeepEqual(entry.configured, reg) {
+			entry.clear()
+			if metadata == domain.ToolAbsent && reg.CLI != nil && entry.target != nil {
+				return domain.ToolUnavailable
+			}
+		}
+		return metadata
+	}
+	binding, hasService := r.services[reg.ID]
+	service, cli, verifyErr := r.verifyLocked(ctx, entry, reg, binding, hasService)
+	incompatible := errors.Is(verifyErr, contracts.ErrIncompatible) || errors.Is(verifyErr, domain.ErrInvalidTool)
+	if hasService && binding.Registration.Endpoint.Transport == serviceclient.UDS && (service != nil || incompatible) {
+		// An unchanged socket inode can outlive its listener. Use a fresh
+		// verified dial, so a pooled HTTP connection cannot mask the stop.
+		conn, err := serviceclient.DialVerifiedUnix(ctx, &net.Dialer{Timeout: time.Second}, binding.Registration.Endpoint.SocketPath)
+		if err != nil {
+			if ctx.Err() == nil {
+				entry.clear()
+			}
+			return domain.ToolUnavailable
+		}
+		_ = conn.Close()
+	}
+	record, err := r.store.Get()
+	if err != nil || !reflect.DeepEqual(record.Tools[reg.ID], reg) {
+		return domain.ToolUnavailable
+	}
+	if incompatible {
+		return domain.ToolIncompatible
+	}
+	if verifyErr != nil {
+		return domain.ToolUnavailable
+	}
+	if cli != nil {
+		return cli.Health(clirunner.Target{WorkspaceID: target.ID, Root: target.CanonicalRoot})
+	}
+	return domain.ToolCompatible
 }
 
 func (r *cockpitRegistry) resolve(ctx context.Context, tool domain.ToolID, id string, remote bool) (router.Target, error) {
@@ -108,6 +156,15 @@ func (r *cockpitRegistry) resolve(ctx context.Context, tool domain.ToolID, id st
 		return target, serviceclient.ErrUnavailable
 	}
 	target.Service, target.Policies, target.CLI = service, binding.Policies, cli
+	target.ObserveIncompatible = func() {
+		entry.mu.Lock()
+		defer entry.mu.Unlock()
+		// An in-flight response belongs only to the client that produced it.
+		if entry.service == service && entry.cli == cli {
+			entry.clear()
+			entry.err = contracts.ErrIncompatible
+		}
+	}
 	if service != nil {
 		bound := binding.PrincipalService
 		target.OpenPrincipal = func(ctx context.Context, op string, input serviceclient.Request, decode func(*serviceclient.Response) (string, error), publish func(string) error) error {
@@ -120,6 +177,10 @@ func (r *cockpitRegistry) resolve(ctx context.Context, tool domain.ToolID, id st
 func (r *cockpitRegistry) verify(ctx context.Context, entry *cockpitRegistration, reg domain.ToolRegistration, binding CockpitService, hasService bool) (*serviceclient.Client, *clirunner.Tool, error) {
 	entry.mu.Lock()
 	defer entry.mu.Unlock()
+	return r.verifyLocked(ctx, entry, reg, binding, hasService)
+}
+
+func (r *cockpitRegistry) verifyLocked(ctx context.Context, entry *cockpitRegistration, reg domain.ToolRegistration, binding CockpitService, hasService bool) (*serviceclient.Client, *clirunner.Tool, error) {
 	path := ""
 	switch {
 	case hasService:
@@ -196,11 +257,15 @@ func (h *Host) InvalidateCockpitRegistration(tool domain.ToolID) {
 	if h.cockpitTools == nil {
 		return
 	}
-	if entry := h.cockpitTools.registered[tool]; entry != nil {
+	h.cockpitTools.invalidate(tool)
+}
+
+func (r *cockpitRegistry) invalidate(tool domain.ToolID) {
+	if entry := r.registered[tool]; entry != nil {
 		entry.mu.Lock()
 		entry.clear()
 		entry.mu.Unlock()
-		h.cockpitTools.events.Refresh(tool)
+		r.events.Refresh(tool)
 	}
 }
 

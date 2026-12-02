@@ -75,8 +75,9 @@ type Result struct {
 }
 
 type Failure struct {
-	Status int
-	Error  contracts.RemoteError
+	Status           int
+	Error            contracts.RemoteError
+	contractMismatch bool
 }
 
 func fail(status int, code string, class contracts.ActionClass) *Failure {
@@ -92,8 +93,15 @@ func incompatible() *Failure {
 }
 
 func classify(err error) *Failure {
+	var overflow *clirunner.OutputOverflow
 	switch {
-	case errors.Is(err, contracts.ErrIncompatible), errors.Is(err, contracts.ErrRemoteProjection):
+	case errors.As(err, &overflow):
+		return fail(http.StatusBadGateway, "output_overflow", contracts.ActionOperatorRepair)
+	case errors.Is(err, contracts.ErrIncompatible):
+		failure := incompatible()
+		failure.contractMismatch = true
+		return failure
+	case errors.Is(err, contracts.ErrRemoteProjection):
 		return incompatible()
 	case errors.Is(err, serviceclient.ErrOperation), errors.Is(err, clirunner.ErrRead), errors.Is(err, clirunner.ErrTarget):
 		return invalid()
@@ -129,12 +137,13 @@ type Policy struct {
 type PrincipalOpen func(context.Context, string, serviceclient.Request, func(*serviceclient.Response) (string, error), func(string) error) error
 
 type Target struct {
-	Registration  domain.ToolRegistration
-	Service       *serviceclient.Client
-	Policies      map[string]Policy
-	CLI           *clirunner.Tool
-	Workspace     clirunner.Target
-	OpenPrincipal PrincipalOpen
+	Registration        domain.ToolRegistration
+	Service             *serviceclient.Client
+	Policies            map[string]Policy
+	CLI                 *clirunner.Tool
+	Workspace           clirunner.Target
+	OpenPrincipal       PrincipalOpen
+	ObserveIncompatible func()
 }
 
 type Resolver func(ctx context.Context, tool domain.ToolID, workspace string, remote bool) (Target, error)
@@ -172,7 +181,7 @@ func (r *Router) Read(ctx context.Context, access Access, input Input) (Result, 
 	return r.route(ctx, access, input, background)
 }
 
-func (r *Router) route(ctx context.Context, access Access, input Input, why purpose) (Result, *Failure) {
+func (r *Router) route(ctx context.Context, access Access, input Input, why purpose) (_ Result, failure *Failure) {
 	if r == nil || r.resolve == nil || input.Tool == domain.ToolDolgorae || !slices.Contains(domain.ToolIDs(), input.Tool) {
 		return Result{}, denied()
 	}
@@ -196,6 +205,13 @@ func (r *Router) route(ctx context.Context, access Access, input Input, why purp
 		target.Workspace.WorkspaceID != input.Workspace ||
 		len(reg.WorkspaceIDs) != 0 && !slices.Contains(reg.WorkspaceIDs, input.Workspace) {
 		return Result{}, denied()
+	}
+	if target.ObserveIncompatible != nil {
+		defer func() {
+			if failure != nil && failure.contractMismatch {
+				target.ObserveIncompatible()
+			}
+		}()
 	}
 	if target.Service == nil {
 		return r.readCLI(ctx, target, input, remote, why)

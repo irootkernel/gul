@@ -8,7 +8,8 @@ import {ko} from "./i18n/ko";
 import {NotificationSettings} from "./notifications";
 import {attentionBadge} from "./platform/pwa";
 import {DiagnosticSettings} from "./diagnostic-copy";
-import {ToolRegistry, toolsKey} from "./tool-registry";
+import {ToolRegistry} from "./tool-registry";
+import {toolsKey} from "./tool-health";
 
 export const settingsKey = ["settings"];
 export function useSettings(clients: ReadClients) {

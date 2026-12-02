@@ -64,6 +64,18 @@
   .read-main { min-width:0; width:100%; padding:16px; } .read-rail { display:none; }
   .read-bottom { position:fixed; bottom:var(--read-keyboard); inset-inline:0; display:flex; justify-content:space-around; background:var(--read-surface); border-top:1px solid var(--read-line); padding:8px 8px calc(8px + env(safe-area-inset-bottom)); z-index:2; }
   .read-bottom a { padding:10px 8px; text-decoration:none; white-space:nowrap; font-size:14px; } .read-app nav a[aria-current=page] { font-weight:700; text-decoration:underline; }
+  .read-shell-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .read-cockpit-rail { margin-top:12px; padding-top:12px; border-top:1px solid var(--read-line); }
+  .read-app .read-cockpit-nav a { display:flex; align-items:center; min-height:44px; }
+  .read-cockpit-menu { position:relative; flex-shrink:0; }
+  .read-cockpit-menu > button { min-height:44px; }
+  .read-cockpit-menu .read-cockpit-nav:not([hidden]) {
+    position:absolute; right:0; top:calc(100% + 4px); z-index:3; display:grid; grid-template-columns:1fr 1fr;
+    width:min(280px, calc(100vw - 32px)); padding:8px; border:1px solid var(--read-line);
+    border-radius:8px; background:var(--read-surface);
+  }
+  .read-cockpit-menu .read-cockpit-nav a { padding:0 8px; }
+  @media (min-width:768px) { .read-cockpit-menu { display:none; } }
   .read-connection { color:var(--read-muted); font-size:14px; min-height:24px; }
   .read-list { max-width:960px; margin:auto; }
   .read-list > a { display:inline-flex; align-items:center; min-height:44px; }
@@ -94,7 +106,7 @@
   .read-mailbox-head { font-weight:600; margin-bottom:4px; overflow-wrap:anywhere; }
   .read-detail { max-width:1200px; margin:auto; }
   .read-detail-grid { display:grid; grid-template-columns:minmax(0,1fr); gap:16px; align-items:start; }
-  .read-detail-center { max-width:760px; width:100%; margin:auto; position:relative; min-width:0; height:calc(100dvh - 136px - var(--read-auth-height,0px) - var(--read-keyboard)); display:flex; flex-direction:column; }
+  .read-detail-center { max-width:760px; width:100%; margin:auto; position:relative; min-width:0; height:calc(100dvh - 156px - var(--read-auth-height,0px) - var(--read-keyboard)); display:flex; flex-direction:column; }
   .read-detail-content { flex:1; min-height:0; overflow:auto; display:flex; flex-direction:column; }
   .read-detail-content>.read-banner { max-height:25dvh; overflow:auto; flex-shrink:0; }
   .read-detail-center>.read-composer { flex-shrink:0; }

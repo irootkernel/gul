@@ -188,6 +188,29 @@ def campaign(binary, work, width, height, engine="chromium"):
             "return true;"
         )
         checks.append({"scenario": "S2-cockpit-inbox", "common": run(COMMON)})
+        if width < 768:
+            run("""
+                const menu=page.getByRole('button',{name:'콕핏 메뉴',exact:true});
+                const nav=page.getByRole('navigation',{name:'콕핏 메뉴',exact:true});
+                const bottom=page.locator('.read-bottom a');
+                const expected=['/','/sessions','/roles','/workspaces','/new','/settings'];
+                const checkBottom=async()=>{
+                  if(JSON.stringify(await bottom.evaluateAll(links=>links.map(link=>link.getAttribute('href'))))!==JSON.stringify(expected))
+                    throw Error('Mobile navigation changed');
+                  for(const link of await bottom.all()) if(!await link.isVisible()) throw Error('Mobile link hidden');
+                };
+                await menu.click(); await nav.waitFor(); await checkBottom();
+                await menu.click(); await nav.waitFor({state:'hidden'}); await checkBottom();
+                await menu.click(); await nav.getByRole('link',{name:'점검',exact:true}).click();
+                await page.waitForURL('**/cockpit/checks');
+                await page.reload();
+                await page.getByText('도구를 사용할 수 없습니다',{exact:true}).waitFor();
+                await page.goBack();
+                await page.getByRole('heading',{name:'받은함',exact:true}).waitFor();
+                await checkBottom();
+                return true;
+            """)
+            checks.append({"scenario": "cockpit-mobile-navigation"})
 
         # S2/S3: Create session via /new, verify first turn and explicit follow-up turn
         run(

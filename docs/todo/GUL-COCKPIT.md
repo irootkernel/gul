@@ -499,6 +499,7 @@ The interface specification keeps its own open-items list. Section 10 links the 
 | 2026-12-02 | E18-T1 recorded the shipped v2 baseline and cockpit adoption. D47 sets step-up expiry, D48 resolves remote protected answers (R2-06), and D49 assigns requirement ownership (R2-26). REQ-COCKPIT-008 records the R2-09 event filters for E18-T8 |
 | 2026-12-02 | E18-T8 added the merged Cockpit Watch and Focus routes, pre-serialization event filtering and per-tool resync. Gul now captures the wait marker before its first snapshot |
 | 2026-12-02 | E18-T9 added canonical Git refs and worktree discovery for registered Workspaces, the I5 ref codecs and the live HEAD and roadmap refs for session creation. E19-T1 owns the engine integration |
+| 2026-12-02 | E18-T10 added the Korean Cockpit menu and scoped tool health. The [INIT-01 progress log](../initiatives/INIT-01-cockpit-foundation.md#9-progress-log) records the E18-T1 through E18-T10 platform check with the fake I1 and I4 tools. |
 
 ## 10. Review items for first Tasks
 

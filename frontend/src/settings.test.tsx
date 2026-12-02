@@ -1,6 +1,9 @@
 import {create} from "@bufbuild/protobuf";
-import {ToolRowSchema} from "../../api/generated/ts/gul/v2/gul_pb";
-import {newToolRegistration, parseToolEnvironment, ToolSummary} from "./tool-registry";
+import {ListToolsResponseSchema, ToolRowSchema} from "../../api/generated/ts/gul/v2/gul_pb";
+import {QueryClient, QueryClientProvider} from "@tanstack/react-query";
+import {newToolRegistration, parseToolEnvironment, ToolRegistry, ToolSummary} from "./tool-registry";
+import {toolsKey} from "./tool-health";
+import type {ReadClients} from "./read-clients";
 import {test, expect} from "bun:test";
 import {renderToStaticMarkup} from "react-dom/server";
 import {Code, ConnectError} from "@connectrpc/connect";
@@ -65,4 +68,29 @@ test("each tool has independent status and pending observation gets its own labe
   expect(html).toContain("Dolgorae</strong> · 중지됨");
   expect(html).toContain("Podway</strong> · 등록됨 · 호환성 확인 전");
   expect(html).not.toContain("/private/fixture");
+});
+
+test("desktop tools display the saved Sorage root and Gaori binary with their pins and verified health", () => {
+  const sorage = newToolRegistration("sorage");
+  sorage.locator!.path = "/fixture/sorage";
+  sorage.pin!.value = "a".repeat(64);
+  const gaori = newToolRegistration("gaori");
+  gaori.locator!.path = "/fixture/gaori";
+  gaori.pin!.min = "1";
+  gaori.cli!.handshakeArgv = ["version", "--contract", "--json"];
+  const client = new QueryClient();
+  for (const desktop of [true, false]) {
+    client.setQueryData(toolsKey, create(ListToolsResponseSchema, {desktop, revision: desktop ? 2n : 0n,
+      tools: [sorage, gaori].map(registration => ({toolId: registration.toolId, health: "compatible", registration})),
+    }));
+    const html = renderToStaticMarkup(<QueryClientProvider client={client}>
+      <ToolRegistry clients={{} as ReadClients} workspaces={[]} disabled={false} settingsKey={["settings"]} />
+    </QueryClientProvider>);
+    expect(html).toContain("Sorage</strong> · 호환");
+    expect(html).toContain("Gaori</strong> · 호환");
+    for (const detail of ["Sorage 편집", "Gaori 편집", "/fixture/sorage", "/fixture/gaori", sorage.pin!.value, "[1, ∞)", "version --contract --json"]) {
+      if (desktop) expect(html).toContain(detail);
+      else expect(html).not.toContain(detail);
+    }
+  }
 });

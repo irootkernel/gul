@@ -350,6 +350,8 @@ export const toolRegistryCopy = {
     registered: "등록됨 · 호환성 확인 전",
     compatible: "호환",
     incompatible: "호환되지 않음",
+    target_incompatible: "이 Workspace와 호환되지 않음",
+    busy: "처리 중",
     absent: "설치 경로 없음",
     stopped: "중지됨",
     unavailable: "사용할 수 없음",
@@ -360,4 +362,25 @@ export const toolRegistryCopy = {
     "schema-range": "스키마 메이저 범위", "protocol-range": "프로토콜 범위",
     "exact-version": "정확한 버전",
   } as Record<string, string>,
+};
+
+export const cockpitCopy = {
+  navigation: "콕핏 메뉴",
+  areas: {
+    workflows: {label: "워크플로", toolId: "podway"},
+    checks: {label: "점검", toolId: "gaori"},
+    reviews: {label: "리뷰", toolId: "mulgae"},
+    resources: {label: "리소스", toolId: "haepari"},
+    library: {label: "라이브러리", toolId: "haeryong"},
+    "handoffs-memos": {label: "핸드오프·메모", toolId: "sorage"},
+    "docs-sync": {label: "문서 동기화", toolId: "sanho"},
+    usage: {label: "사용량", toolId: "gaebokchi"},
+  },
+  state: {
+    unavailable: "도구를 사용할 수 없습니다",
+    incompatible: "도구가 호환되지 않습니다",
+    busy: "도구가 처리 중입니다",
+    empty: "표시할 항목이 없습니다",
+  },
+  unbuilt: "도구는 연결되었지만 이 영역 화면은 아직 제공되지 않습니다",
 };

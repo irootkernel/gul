@@ -27,7 +27,7 @@ func TestCockpitRegistryRetainsIncompatibleRegistrationAcrossExposureChanges(t *
 		ManifestContract: contracts.ManifestContract{Tool: reg.ID, Base: "/api", Kind: "openapi-3.1"},
 		BootstrapHeaders: http.Header{"Cookie": {"blocked"}},
 	}}}
-	registry := newCockpitRegistry(nil, nil, principalTools{}, nil)
+	registry := newCockpitRegistry(nil, nil, principalTools{}, nil, nil)
 	t.Cleanup(registry.close)
 	entry := registry.registered[reg.ID]
 	if service, cli, err := registry.verify(t.Context(), entry, reg, binding, true); service != nil || cli != nil || !errors.Is(err, contracts.ErrIncompatible) {
@@ -66,7 +66,7 @@ fi
 	write(binary, `{"name":"mulgae","version":"1.0.0","read_schemas":[],"errors":[]}`)
 	reg := domain.ToolRegistration{ID: domain.ToolMulgae, Enabled: true, Locator: domain.ToolLocator{Kind: domain.LocatorBinary, Path: binary},
 		Pin: domain.ToolPin{Kind: domain.PinSchemaRange, Min: "1"}, CLI: &domain.ToolCLI{TargetMode: domain.TargetFlag, TargetFlag: "--project-root"}}
-	registry := newCockpitRegistry(nil, nil, principalTools{}, nil)
+	registry := newCockpitRegistry(nil, nil, principalTools{}, nil, nil)
 	t.Cleanup(registry.close)
 	entry := registry.registered[reg.ID]
 	_, first, err := registry.verify(t.Context(), entry, reg, CockpitService{}, false)
@@ -127,7 +127,7 @@ func TestCockpitPrincipalOwnerUsesConfirmedOpenAndVerifiedInstance(t *testing.T)
 	binding := PrincipalService{Registration: serviceclient.Registration{
 		Tool: domain.ToolRegistration{ID: domain.ToolHaeryong},
 	}}
-	registry := newCockpitRegistry(nil, nil, principalTools{sessions: sessions, repo: repo}, nil)
+	registry := newCockpitRegistry(nil, nil, principalTools{sessions: sessions, repo: repo}, nil, nil)
 	defer registry.close()
 	owner := registry.principalOwner(binding, "instance-1")
 	replacement := registry.principalOwner(binding, "instance-2")

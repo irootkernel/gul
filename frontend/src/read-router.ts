@@ -1,5 +1,7 @@
 export type SessionRouteTab = "conversation" | "changes" | "files" | "history" | "results";
 export type WorkspaceRouteTab = "changes" | "files";
+export const cockpitAreas = ["workflows", "checks", "reviews", "resources", "library", "handoffs-memos", "docs-sync", "usage"] as const;
+export type CockpitArea = typeof cockpitAreas[number];
 
 export type ReadRoute =
   | {kind: "inbox"}
@@ -8,6 +10,7 @@ export type ReadRoute =
   | {kind: "workspaces"; workspaceId?: string; tab?: WorkspaceRouteTab; filePath?: string}
   | {kind: "new"; workspaceId?: string; roleName?: string}
   | {kind: "settings"; section?: string}
+  | {kind: "cockpit"; area: CockpitArea; workspaceId?: string}
   | {kind: "session"; id: string; entry: string; tab?: SessionRouteTab; filePath?: string; resultId?: string}
   | {kind: "workspace-files"; workspaceId: string; filePath?: string};
 
@@ -79,6 +82,14 @@ export function readRoute(location: Pick<Location, "pathname" | "search">): Read
     return {kind: "new", ...(workspaceId ? {workspaceId} : {}), ...(roleName ? {roleName} : {})};
   }
   if (pathname === "/settings") return {kind: "settings"};
+
+  const area = cockpitAreas.find(value => pathname === `/cockpit/${value}`);
+  if (area) {
+    const workspaceId = new URLSearchParams(location.search).get("workspace");
+    if (workspaceId === null) return {kind: "cockpit", area};
+    if (!workspaceId || workspaceId.length > 256 || /[\x00-\x1f/]/.test(workspaceId)) return {kind: "inbox"};
+    return {kind: "cockpit", area, workspaceId};
+  }
 
   const settingsMatch = /^\/settings\/([^/]+)$/.exec(pathname);
   if (settingsMatch?.[1]) {
@@ -163,6 +174,10 @@ export function formatRoute(route: ReadRoute): string {
       return q ? `/new?${q}` : "/new";
     }
     case "settings": return route.section ? `/settings/${encodeURIComponent(route.section)}` : "/settings";
+    case "cockpit": {
+      const base = `/cockpit/${route.area}`;
+      return route.workspaceId ? `${base}?workspace=${encodeURIComponent(route.workspaceId)}` : base;
+    }
     case "workspace-files": {
       const base = `/w/${encodeURIComponent(route.workspaceId)}/files`;
       return route.filePath ? `${base}/${encodePathSegments(route.filePath)}` : base;

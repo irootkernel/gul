@@ -12719,6 +12719,8 @@ func (x *ProviderCapabilities) GetFirstWriteViaSubmitTurn() bool {
 
 type ListToolsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
+	ToolId        *string                `protobuf:"bytes,1,opt,name=tool_id,json=toolId,proto3,oneof" json:"tool_id,omitempty"`
+	WorkspaceId   *string                `protobuf:"bytes,2,opt,name=workspace_id,json=workspaceId,proto3,oneof" json:"workspace_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -12751,6 +12753,20 @@ func (x *ListToolsRequest) ProtoReflect() protoreflect.Message {
 // Deprecated: Use ListToolsRequest.ProtoReflect.Descriptor instead.
 func (*ListToolsRequest) Descriptor() ([]byte, []int) {
 	return file_gul_v2_gul_proto_rawDescGZIP(), []int{164}
+}
+
+func (x *ListToolsRequest) GetToolId() string {
+	if x != nil && x.ToolId != nil {
+		return *x.ToolId
+	}
+	return ""
+}
+
+func (x *ListToolsRequest) GetWorkspaceId() string {
+	if x != nil && x.WorkspaceId != nil {
+		return *x.WorkspaceId
+	}
+	return ""
 }
 
 type ListToolsResponse struct {
@@ -14202,8 +14218,13 @@ const file_gul_v2_gul_proto_rawDesc = "" +
 	"\x14reader_writer_access\x18\x05 \x01(\bR\x12readerWriterAccess\x128\n" +
 	"\x18dedicated_writer_support\x18\x06 \x01(\bR\x16dedicatedWriterSupport\x128\n" +
 	"\x18durable_writer_authority\x18\a \x01(\bR\x16durableWriterAuthority\x12<\n" +
-	"\x1bfirst_write_via_submit_turn\x18\b \x01(\bR\x17firstWriteViaSubmitTurn\"\x12\n" +
-	"\x10ListToolsRequest\"p\n" +
+	"\x1bfirst_write_via_submit_turn\x18\b \x01(\bR\x17firstWriteViaSubmitTurn\"u\n" +
+	"\x10ListToolsRequest\x12\x1c\n" +
+	"\atool_id\x18\x01 \x01(\tH\x00R\x06toolId\x88\x01\x01\x12&\n" +
+	"\fworkspace_id\x18\x02 \x01(\tH\x01R\vworkspaceId\x88\x01\x01B\n" +
+	"\n" +
+	"\b_tool_idB\x0f\n" +
+	"\r_workspace_id\"p\n" +
 	"\x11ListToolsResponse\x12%\n" +
 	"\x05tools\x18\x01 \x03(\v2\x0f.gul.v2.ToolRowR\x05tools\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\x04R\brevision\x12\x18\n" +
@@ -15074,6 +15095,7 @@ func file_gul_v2_gul_proto_init() {
 	}
 	file_gul_v2_gul_proto_msgTypes[84].OneofWrappers = []any{}
 	file_gul_v2_gul_proto_msgTypes[107].OneofWrappers = []any{}
+	file_gul_v2_gul_proto_msgTypes[164].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
