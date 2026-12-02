@@ -95,7 +95,7 @@ func forbiddenImport(owner, dep string) bool {
 		return under(local, "internal/storage")
 	case under(owner, "internal/app"):
 		return wire || under(local, "internal/delivery") || under(local, "internal/desktop") || under(local, "internal/storage")
-	case under(owner, "internal/cockpit/router"):
+	case under(owner, "internal/cockpit/router") || under(owner, "internal/cockpit/fanin"):
 		switch dep {
 		case module + "internal/domain", module + "internal/cockpit/contracts",
 			module + "internal/cockpit/serviceclient", module + "internal/cockpit/clirunner":
@@ -483,7 +483,7 @@ func TestBrowserAndHTMLBoundaryFixtures(t *testing.T) {
 }
 
 func TestCockpitImportBoundaryFixtures(t *testing.T) {
-	for _, owner := range []string{"internal/cockpit/serviceclient", "internal/cockpit/another/nested", "internal/cockpit/router"} {
+	for _, owner := range []string{"internal/cockpit/serviceclient", "internal/cockpit/another/nested", "internal/cockpit/router", "internal/cockpit/fanin"} {
 		for _, dep := range []string{
 			"internal/storage", "internal/delivery/web", "internal/desktop",
 			"internal/app", "internal/engine", "internal/dolgoraev2", "api/generated/go/gul/v2",
@@ -494,11 +494,18 @@ func TestCockpitImportBoundaryFixtures(t *testing.T) {
 		}
 	}
 	for _, dep := range []string{"github.com/google/uuid", "golang.org/x/sys/unix", module + "internal/auth", module + "internal/cockpit/unregistered"} {
-		if !forbiddenImport("internal/cockpit/router", dep) {
-			t.Error("router import escaped", dep)
+		for _, owner := range []string{"internal/cockpit/router", "internal/cockpit/fanin"} {
+			if !forbiddenImport(owner, dep) {
+				t.Error("restricted cockpit import escaped", owner, dep)
+			}
 		}
 	}
 	for _, fixture := range [][2]string{
+		{"internal/cockpit/fanin", "context"},
+		{"internal/cockpit/fanin", module + "internal/domain"},
+		{"internal/cockpit/fanin", module + "internal/cockpit/contracts"},
+		{"internal/cockpit/fanin", module + "internal/cockpit/serviceclient"},
+		{"internal/cockpit/fanin", module + "internal/cockpit/clirunner"},
 		{"internal/cockpit/router", "net/http"},
 		{"internal/cockpit/router", module + "internal/domain"},
 		{"internal/cockpit/router", module + "internal/cockpit/contracts"},

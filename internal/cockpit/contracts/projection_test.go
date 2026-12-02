@@ -135,3 +135,37 @@ func TestHaepariEventProjectionSharedByMacAndRemote(t *testing.T) {
 		})
 	}
 }
+
+func TestHaepariLocalEventProjectionWithRemoteDisabled(t *testing.T) {
+	reg := ReadRegistration{Tool: domain.ToolHaepari, ID: "events", Profile: ProfileHaepari,
+		Schemas: []string{haepariSchema, observerSchema}}
+	const batch = `{"snapshot":{"job_id":"j","job_revision":2,"mutation_key":"M"},"current_cursor":7,
+		"events":[{"cursor":6,"job_id":"j","kind":"recovery_intent","payload":{"mutation_key":"M"}},
+		{"cursor":7,"job_id":"j","kind":"finished","payload":{"verdict":"passed","mutation_key":"M"}}]}`
+	for _, input := range []string{
+		`{"schema":"haepari.envelope/v1","ok":true,"operation":"events","data":` + batch + `}`,
+		`{"schema":"haepari.observer/v1","type":"page","job_id":"j","cursor":7,"events":` + batch + `}`,
+	} {
+		got := readFixture(t, reg, input, nil)
+		local := string(got.LocalData())
+		if strings.Contains(local, "mutation_key") || !strings.Contains(local, `"job_revision":2`) ||
+			!strings.Contains(local, `"verdict":"passed"`) || !strings.Contains(local, `"kind":"recovery_intent"`) {
+			t.Fatalf("incorrect local event DTO: %s", local)
+		}
+		if raw, err := ProjectRemote(got); !errors.Is(err, ErrRemoteProjection) || raw != nil {
+			t.Fatalf("remote:false bypass: %s %v", raw, err)
+		}
+	}
+}
+
+func TestHaepariProjectionStripsPathsInWrappedReasons(t *testing.T) {
+	const raw = `{"schema":"haepari.observer/v1","type":"page","reason":"at </Users/example/private>",
+		"events":{"events":[{"kind":"interrupted","payload":{"from":"running","reason":"(/Users/a/b)"}}]}}`
+	read := readFixture(t, ReadRegistration{Tool: domain.ToolHaepari, ID: "events", Profile: ProfileHaepari,
+		Remote: true, Schemas: []string{observerSchema}}, raw, nil)
+	for _, data := range []string{string(read.LocalData()), remoteFixture(t, read)} {
+		if strings.Contains(data, "reason") || !strings.Contains(data, `"from":"running"`) {
+			t.Fatalf("incorrect Haepari display fields: %s", data)
+		}
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"connectrpc.com/connect"
 	gulv2 "github.com/rootkernel/gul/api/generated/go/gul/v2"
 	"github.com/rootkernel/gul/api/generated/go/gul/v2/gulv2connect"
+	"github.com/rootkernel/gul/internal/cockpit/fanin"
 	"github.com/rootkernel/gul/internal/cockpit/router"
 	"github.com/rootkernel/gul/internal/settings"
 )
@@ -22,13 +23,14 @@ type fileHandlers struct {
 var _ gulv2connect.FileServiceHandler = (*fileHandlers)(nil)
 
 type FeatureHandlers struct {
-	Workspace   *WorkspaceHandler
-	Files       *FileHandler
-	Diagnostics *DiagnosticsHandler
-	Reads       *ReadHandler
-	Settings    *SettingsHandler
-	Push        *PushHandler
-	Cockpit     *router.Router
+	Workspace     *WorkspaceHandler
+	Files         *FileHandler
+	Diagnostics   *DiagnosticsHandler
+	Reads         *ReadHandler
+	Settings      *SettingsHandler
+	Push          *PushHandler
+	Cockpit       *router.Router
+	CockpitEvents *fanin.Broker
 }
 
 func NewAuthenticatedRoutes(boundary *BrowserBoundary, features FeatureHandlers) (http.Handler, error) {
@@ -40,6 +42,8 @@ func NewAuthenticatedRoutes(boundary *BrowserBoundary, features FeatureHandlers)
 	mux.Handle(path, handler)
 	mux.Handle(cockpitInvokePath, boundary.cockpit(features.Cockpit, false))
 	mux.Handle(cockpitDownloadPath, boundary.cockpit(features.Cockpit, true))
+	mux.HandleFunc(cockpitWatchPath, boundary.cockpitWatch(features.CockpitEvents))
+	mux.HandleFunc(cockpitFocusPath, boundary.cockpitFocus(features.CockpitEvents))
 	budget := connect.WithInterceptors(productBudget{boundary: boundary})
 	opts := []connect.HandlerOption{connect.WithReadMaxBytes(256 * 1024), budget}
 	if features.Push != nil {

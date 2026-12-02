@@ -496,8 +496,8 @@ The interface specification keeps its own open-items list. Section 10 links the 
 | 2026-11-29 | Decisions D27–D30 applied after the Sanho and Gaebokchi replies: Docs sync and Usage enter on the installed tools; the runner gains the working-directory target, declared environment, graceful termination and single-flight |
 | 2026-11-29 | Independent review applied under D31–D39. Fixed in the specification and the plan: the Dolgorae exception, the narrowed lifecycle rule, on-request Sanho reads, K3 on the delivered EPIC-014 with Haeryong's assembled gate moved to EPIC-015, the K8 minimum chain, and the other fix-now findings. Remaining review items recorded in Section 10 |
 | 2026-11-29 | Decisions D40–D46 applied: eight cockpit Initiatives in `docs/initiatives/`, each a package of whole Epics with a closing Gul integration and verification Epic; Gul cockpit Epics renumbered E18..E33 in execution order with 59 Tasks; gates name whole Epics only. The Initiative index maps every earlier Task ID |
-
 | 2026-12-02 | E18-T1 recorded the shipped v2 baseline and cockpit adoption. D47 sets step-up expiry, D48 resolves remote protected answers (R2-06), and D49 assigns requirement ownership (R2-26). REQ-COCKPIT-008 records the R2-09 event filters for E18-T8 |
+| 2026-12-02 | E18-T8 added the merged Cockpit Watch and Focus routes, pre-serialization event filtering and per-tool resync. Gul now captures the wait marker before its first snapshot |
 
 ## 10. Review items for first Tasks
 
@@ -517,7 +517,7 @@ The owning Task resolves each item or records why it stays open. Appendix A of t
 | Review | Item | Owning Task | Master question |
 | --- | --- | --- | --- |
 | R2-26 | Resolved by D49. E18-T1 owns the shared bridge, E18/E19 requirements and the four Podway transfers. Each E20–E33 Epic’s first Task owns its detailed area requirements and contract changes | E18-T1 | Item 15 resolved |
-| R2-09 | REQ-COCKPIT-008 requires origin, remote-exposure toggle and handle filtering before serialization for snapshots, live events and replay | E18-T1 recorded the requirement. E18-T8 implements and verifies it | None |
+| R2-09 | Resolved. Gul checks verified ingress, live exposure and handle ownership before serializing snapshots, live events and replay. All browser origins omit Mac-only handles | E18-T8, REQ-COCKPIT-008 | None |
 | R1-13, R2-11 | E18-T2 binds desktop registration to verified ingress. The router derives `Aquarium-Origin` from that classification and `Aquarium-Shell-Origin` from the origin verified by `Protect`. It takes the principal and step-up fields from the current session and sends the user actor | E18-T2, E18-T7 | None |
 | R1-19 | E18-T3 defines the contract bundle bytes and pins the original manifest bytes separately. Each describe Task supplies its declared contract and manifest | E18-T3, with each tool's describe Task | None |
 | R1-32 | E18-T3 enforces a server-side allowlist per read and verifies the initial sensitivity fixtures. Each area adds its own DTOs | E18-T3, then each area's first Task | None |
@@ -529,7 +529,7 @@ The owning Task resolves each item or records why it stays open. Appendix A of t
 | R1-12 | The router strips reserved headers in both directions and rejects registrations that claim them as protocol headers. Every tool redirect ends at Gul. Downloads carry Gul's attachment and browser security headers | E18-T7 | None |
 | R1-34 | E18-T3 retains unknown policy key paths for local diagnosis. E18-T7 reports the registration as `incompatible` and blocks dispatch to the tool | E18-T3, E18-T7 | None |
 | R2-06 | D48 checks the current five-minute step-up grant before a protected Dolgorae answer and again before an OCC retry. Non-local requests with missing or expired grants receive `permission_denied`. Verified Mac-local and desktop requests follow the existing policy | E18-T7 | Item 12 resolved |
-| R1-36 | The `wait` mode does not say how the baseline marker is captured against the first read, how the marker pair is encoded, or what a timeout returns | E18-T8, E27-T1; Haepari TASK-049 | None |
+| R1-36 | Gul consumer half resolved. The consumer test fixtures cover marker-first reads, strict pairs, timeout deduplication and epoch resync. Producer verification remains open | E18-T8 (consumer), E27-T1 / Haepari TASK-049 (producer) | None |
 | R1-26 | Sixteen refs of 256 bytes exceed the 4,096-byte carriers before any separator. Byte overflow of valid refs and a wrong-shaped `refs` value are undefined | E18-T9; Dolgorae TASK-138 and TASK-139 vectors | None |
 | R2-17 | The specification says Gul reads live HEAD itself, but no Task supplies the commit and Task anchors on a session that Gul creates, and the engine sends no refs today | E18-T9, E19-T1 | None |
 

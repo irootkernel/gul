@@ -1,0 +1,166 @@
+package api
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"mime"
+	"net/http"
+	"strings"
+	"time"
+
+	"connectrpc.com/connect"
+	"github.com/rootkernel/gul/internal/cockpit/contracts"
+	"github.com/rootkernel/gul/internal/cockpit/fanin"
+)
+
+const (
+	cockpitWatchPath = "/gul.v2.Cockpit/Watch"
+	cockpitFocusPath = "/gul.v2.Cockpit/Focus"
+)
+
+type cockpitWatchRequest struct {
+	Workspace string      `json:"workspace"`
+	Review    string      `json:"review"`
+	After     string      `json:"after"`
+	Focus     fanin.Focus `json:"focus"`
+}
+
+type cockpitFocusRequest struct {
+	Subscription string      `json:"subscription"`
+	Focus        fanin.Focus `json:"focus"`
+	Visible      *bool       `json:"visible"`
+}
+
+func (b *BrowserBoundary) cockpitViewer(ctx context.Context) (fanin.Viewer, error) {
+	session, err := b.Sessions.Current(ctx)
+	if err != nil {
+		return fanin.Viewer{}, authError(err)
+	}
+	return fanin.Viewer{PrincipalRef: session.PrincipalRef, Origin: fanin.Origin(b.requestIngress(ctx))}, nil
+}
+
+func (b *BrowserBoundary) cockpitWatch(events *fanin.Broker) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		ctx := r.Context()
+		if err := b.allowProduct(ctx, cockpitWatchPath); err != nil {
+			_ = connect.NewErrorWriter().Write(w, r, err)
+			return
+		}
+		release, err := b.reserveStream(ctx)
+		if err != nil {
+			_ = connect.NewErrorWriter().Write(w, r, err)
+			return
+		}
+		defer release()
+		controller := http.NewResponseController(w)
+		stop := context.AfterFunc(ctx, func() {
+			_ = controller.SetReadDeadline(time.Now())
+			_ = controller.SetWriteDeadline(time.Now())
+		})
+		defer stop()
+
+		var input cockpitWatchRequest
+		if !cockpitEventRequest(w, r, &input) || !cockpitSelector(input.Workspace) ||
+			!cockpitSelector(input.Review) || len(input.After) > 128 {
+			http.Error(w, "invalid cockpit watch request", http.StatusBadRequest)
+			return
+		}
+		if input.Focus == "" {
+			input.Focus = fanin.Visible
+		}
+		viewer, err := b.cockpitViewer(ctx)
+		if err != nil {
+			_ = connect.NewErrorWriter().Write(w, r, err)
+			return
+		}
+		if events == nil {
+			http.Error(w, "cockpit events unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		viewer.Workspace, viewer.Review = input.Workspace, input.Review
+		sub, err := events.Subscribe(ctx, viewer, input.Focus, input.After)
+		if err != nil {
+			status := http.StatusServiceUnavailable
+			if errors.Is(err, fanin.ErrSelection) {
+				status = http.StatusBadRequest
+			}
+			http.Error(w, "cockpit watch unavailable", status)
+			return
+		}
+		defer sub.Close()
+		w.Header().Set("Content-Type", "application/x-ndjson")
+		encoder := json.NewEncoder(w)
+		if encoder.Encode(fanin.Frame{Type: "ready", Subscription: sub.ID}) != nil || controller.Flush() != nil {
+			return
+		}
+		for {
+			frame, err := sub.Next()
+			if err != nil || ctx.Err() != nil || encoder.Encode(frame) != nil || controller.Flush() != nil {
+				return
+			}
+		}
+	}
+}
+
+func (b *BrowserBoundary) cockpitFocus(events *fanin.Broker) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		ctx := r.Context()
+		if err := b.allowProduct(ctx, cockpitFocusPath); err != nil {
+			_ = connect.NewErrorWriter().Write(w, r, err)
+			return
+		}
+		var input cockpitFocusRequest
+		if !cockpitEventRequest(w, r, &input) || input.Subscription == "" ||
+			!cockpitSelector(input.Subscription) || input.Visible != nil && input.Focus != "" {
+			http.Error(w, "invalid cockpit focus request", http.StatusBadRequest)
+			return
+		}
+		if input.Visible != nil {
+			input.Focus = fanin.Hidden
+			if *input.Visible {
+				input.Focus = fanin.Visible
+			}
+		}
+		if input.Focus != fanin.Focused && input.Focus != fanin.Visible && input.Focus != fanin.Hidden {
+			http.Error(w, "invalid cockpit focus request", http.StatusBadRequest)
+			return
+		}
+		viewer, err := b.cockpitViewer(ctx)
+		if err != nil {
+			_ = connect.NewErrorWriter().Write(w, r, err)
+			return
+		}
+		if !events.Focus(input.Subscription, viewer, input.Focus) {
+			http.Error(w, "cockpit subscription unavailable", http.StatusNotFound)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+func cockpitSelector(value string) bool {
+	return len(value) <= 128 && strings.IndexFunc(value, func(r rune) bool {
+		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_' || r == '-' || r == '.')
+	}) < 0
+}
+
+func cockpitEventRequest(w http.ResponseWriter, r *http.Request, dst any) bool {
+	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || media != "application/json" || len(r.Header.Values("Content-Type")) != 1 {
+		return false
+	}
+	defer r.Body.Close()
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4096))
+	if err != nil {
+		return false
+	}
+	if _, err := contracts.RequestObject(raw); err != nil {
+		return false
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	return decoder.Decode(dst) == nil
+}

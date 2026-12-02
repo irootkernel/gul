@@ -3,8 +3,8 @@
 | Field | Value |
 | --- | --- |
 | Name | Aquarium interface set v1 |
-| Document revision | 1.1.0 |
-| Status | v1 baseline accepted by Master on 2026-11-29. Revision 1.1.0 records E18-T3 contract rules |
+| Document revision | 1.2.0 |
+| Status | v1 baseline accepted by Master on 2026-11-29. Revision 1.2.0 specifies the E18-T8 wait baseline and resync rules |
 | Home | Gul repository (`irootkernel/gul`), `docs/aquarium-interfaces/README.md` (decision D6) |
 | Scope | Interfaces I1–I7 between Gul and Dolgorae, Sorage, Haeryong, Haepari, Podway, Gaori, Mulgae, Sanho and Gaebokchi |
 | Citation | Gul repository (`irootkernel/gul`), `docs/aquarium-interfaces/README.md`, "Aquarium interface set v1", plus the Gul commit the citing tool read |
@@ -398,8 +398,18 @@ are not statements about any tool's contract.
   after a restore or restart, it signals resync. Gul's fan-in MUST forward a
   resync for that tool to the browser and discard what it cached for it. It
   never papers over the gap.
-- Gul holds at most one in-flight `wait` call per declared stream.
+- Gul holds at most one in-flight `wait` call per tool, declared stream and
+  normalized resource.
 - A tool that offers `wait` or streams is not polled for the same data.
+
+R1-36. Gul captures the baseline marker before reading the authoritative
+snapshot, then starts `wait(after=baseline, timeout=T)`. The registration
+specifies a marker read or a probe with `after=none` and zero or the native
+minimum timeout. A marker is a JSON object with exactly one nonempty string
+`epoch` and one uint64 `generation`. A normal wait uses `0 < T <=` the
+registered cap, and a timeout returns the unchanged pair. An epoch change
+in the wait or snapshot re-read triggers that tool's resync and a fresh
+baseline. Gul marks malformed pairs and same-epoch regressions incompatible.
 
 ### 3.5 Content
 
@@ -1422,6 +1432,12 @@ requires a server-side field allowlist for each remote read (§11). R1-34
 requires readers to reject unknown policy keys (§1.3). The idempotency rule
 in §5.2–§5.3 lets `local_only` entries omit `idempotency`. The
 `handoff.content` example declares `idempotency: none`.
+
+### Revision 1.2.0 (E18-T8)
+
+R1-36 specifies marker-first capture, the wait wire pair, timeout behavior
+and per-tool resync (§3.4). E27-T1 and Haepari TASK-049 own producer
+verification.
 
 ## Appendix B: Changes from the direction draft
 

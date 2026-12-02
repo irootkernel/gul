@@ -11,6 +11,7 @@ import (
 
 	"github.com/rootkernel/gul/internal/cockpit/clirunner"
 	"github.com/rootkernel/gul/internal/cockpit/contracts"
+	"github.com/rootkernel/gul/internal/cockpit/fanin"
 	"github.com/rootkernel/gul/internal/cockpit/router"
 	"github.com/rootkernel/gul/internal/cockpit/serviceclient"
 	settingsconfig "github.com/rootkernel/gul/internal/config"
@@ -23,11 +24,14 @@ import (
 type CockpitService struct {
 	PrincipalService
 	Policies map[string]router.Policy
+	Events   map[contracts.EventSource]CockpitEvent
 }
 
 type cockpitRegistration struct {
 	mu         sync.Mutex
 	configured domain.ToolRegistration
+	generation uint64
+	replacing  uint64
 	targetPath string
 	target     os.FileInfo
 	service    *serviceclient.Client
@@ -36,12 +40,14 @@ type cockpitRegistration struct {
 }
 
 type cockpitRegistry struct {
-	store      *settingsconfig.Store
-	workspaces *workspace.Service
-	principals principalTools
-	services   map[domain.ToolID]CockpitService
-	cli        *clirunner.Runner
-	registered map[domain.ToolID]*cockpitRegistration
+	store       *settingsconfig.Store
+	workspaces  *workspace.Service
+	principals  principalTools
+	services    map[domain.ToolID]CockpitService
+	cli         *clirunner.Runner
+	registered  map[domain.ToolID]*cockpitRegistration
+	events      *fanin.Broker
+	gaoriMarker func(context.Context, clirunner.Target) (string, error)
 }
 
 func newCockpitRegistry(store *settingsconfig.Store, workspaces *workspace.Service, principals principalTools, services map[domain.ToolID]CockpitService) *cockpitRegistry {
@@ -52,6 +58,7 @@ func newCockpitRegistry(store *settingsconfig.Store, workspaces *workspace.Servi
 			r.registered[tool] = new(cockpitRegistration)
 		}
 	}
+	r.events = fanin.New(r.sources, nil)
 	return r
 }
 
@@ -133,6 +140,7 @@ func (r *cockpitRegistry) verify(ctx context.Context, entry *cockpitRegistration
 		}
 	}
 	entry.clear()
+	entry.generation++
 	entry.configured, entry.targetPath, entry.target = reg, path, target
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
@@ -190,8 +198,9 @@ func (h *Host) InvalidateCockpitRegistration(tool domain.ToolID) {
 	}
 	if entry := h.cockpitTools.registered[tool]; entry != nil {
 		entry.mu.Lock()
-		defer entry.mu.Unlock()
 		entry.clear()
+		entry.mu.Unlock()
+		h.cockpitTools.events.Refresh(tool)
 	}
 }
 
@@ -203,6 +212,7 @@ func (entry *cockpitRegistration) clear() {
 }
 
 func (r *cockpitRegistry) close() {
+	r.events.Close()
 	for _, entry := range r.registered {
 		entry.mu.Lock()
 		entry.clear()

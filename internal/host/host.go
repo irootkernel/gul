@@ -22,6 +22,7 @@ import (
 
 	"github.com/rootkernel/gul/internal/app"
 	"github.com/rootkernel/gul/internal/auth"
+	"github.com/rootkernel/gul/internal/cockpit/clirunner"
 	"github.com/rootkernel/gul/internal/cockpit/router"
 	settingsconfig "github.com/rootkernel/gul/internal/config"
 	"github.com/rootkernel/gul/internal/delivery/api"
@@ -77,10 +78,11 @@ type Config struct {
 	Provider             app.ProviderPort
 	Lifecycle            app.LifecyclePort
 	// PushTransport is a trusted typed transport seam; production uses the pinned public HTTPS dialer.
-	PushTransport     http.RoundTripper
-	SessionClock      func() time.Time
-	PrincipalServices PrincipalServiceResolver
-	CockpitServices   map[domain.ToolID]CockpitService
+	PushTransport      http.RoundTripper
+	SessionClock       func() time.Time
+	PrincipalServices  PrincipalServiceResolver
+	CockpitServices    map[domain.ToolID]CockpitService
+	CockpitGaoriMarker func(context.Context, clirunner.Target) (string, error)
 	// Features supplies handlers after startup. Assemble.Features takes precedence.
 	// Assemble overrides Provider/Lifecycle before startup; neither selects a fake.
 	Features func(*app.Core, *storage.Store) api.FeatureHandlers
@@ -162,6 +164,10 @@ func (h *Host) Start(ctx context.Context) (err error) {
 	h.lock = lock
 	defer func() {
 		if err != nil {
+			if h.cockpitTools != nil {
+				h.cockpitTools.close()
+				h.cockpitTools = nil
+			}
 			if h.pushService != nil {
 				h.pushService.Close()
 				h.pushService = nil
@@ -367,7 +373,12 @@ func (h *Host) Start(ctx context.Context) (err error) {
 		workspaces = features.Workspace.Workspaces
 	}
 	h.cockpitTools = newCockpitRegistry(tools.registry, workspaces, tools, h.config.CockpitServices)
+	h.cockpitTools.gaoriMarker = h.config.CockpitGaoriMarker
 	features.Cockpit = router.New(h.cockpitTools.resolve)
+	features.CockpitEvents = h.cockpitTools.events
+	if features.Settings != nil {
+		features.Settings.ToolChanged = h.cockpitTools.events.Refresh
+	}
 	routes, e := api.NewAuthenticatedRoutes(h.Boundary, features)
 	if e != nil {
 		return e

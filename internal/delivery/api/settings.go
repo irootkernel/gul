@@ -27,6 +27,7 @@ type SettingsHandler struct {
 	ControllerAdopter func(context.Context, string, string) error
 	RetryProbe        func(context.Context) error
 	DolgoraeRow       func() settings.ToolRow
+	ToolChanged       func(domain.ToolID)
 }
 
 var _ gulv2connect.SettingsServiceHandler = (*SettingsHandler)(nil)
@@ -338,8 +339,12 @@ func (h *SettingsHandler) SaveTool(ctx context.Context, r *connect.Request[pb.Sa
 	if !h.desktop(ctx) {
 		return nil, accessError(connect.CodePermissionDenied, "desktop authority required")
 	}
-	if err := h.Service.SaveTool(ctx, r.Msg.ExpectedRevision, toolRegistration(r.Msg.Registration), subject, h.Workspaces); err != nil {
+	registration := toolRegistration(r.Msg.Registration)
+	if err := h.Service.SaveTool(ctx, r.Msg.ExpectedRevision, registration, subject, h.Workspaces); err != nil {
 		return nil, settingsError(err)
+	}
+	if h.ToolChanged != nil {
+		h.ToolChanged(registration.ID)
 	}
 	return h.listTools(ctx)
 }

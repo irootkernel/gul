@@ -1,0 +1,534 @@
+// Package fanin merges verified cockpit observations into a single browser stream.
+package fanin
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/rootkernel/gul/internal/cockpit/contracts"
+	"github.com/rootkernel/gul/internal/cockpit/serviceclient"
+	"github.com/rootkernel/gul/internal/domain"
+)
+
+type Origin string
+
+const (
+	Local   Origin = "local"
+	Desktop Origin = "desktop"
+	Remote  Origin = "remote"
+)
+
+type Focus string
+
+const (
+	Focused Focus = "focused"
+	Visible Focus = "visible"
+	Hidden  Focus = "hidden"
+)
+
+type Viewer struct {
+	Origin       Origin
+	PrincipalRef string
+	Workspace    string
+	Review       string
+}
+
+// Key identifies a declared stream and its normalized, host-resolved resource.
+// Resource is internal and is never copied into browser frames.
+type Key struct {
+	Tool     domain.ToolID
+	Stream   string
+	Resource string
+}
+
+type Observation struct {
+	Native []byte
+	Read   *contracts.ReadResult
+	Marker string
+	Pair   *serviceclient.ChangeMarker
+}
+
+type Source struct {
+	Key
+	DataKey    string
+	Generation uint64 // Verified host binding generation.
+	ScopeKey   string // Distinguishes different authorized read arguments for one wait key.
+	Mode       string
+	Read       func(context.Context, string) (Observation, error)
+	Open       func(context.Context, string, func() error, func(Observation)) (string, error)
+	Baseline   func(context.Context) (serviceclient.ChangeMarker, error)
+	Wait       func(context.Context, serviceclient.ChangeMarker) (serviceclient.ChangeMarker, error)
+
+	CLIRead  string
+	Change   func(context.Context) (string, error) // Registered Gaori list change marker.
+	Terminal func(context.Context, string) (string, []Observation)
+
+	Remote          bool // Includes verified event/read policy and an exact DTO.
+	Allowed         func(context.Context, Viewer) bool
+	PrincipalFields []string          // Additional native fields containing principal handles.
+	ResourceParams  map[string]string // Verified resource selectors, never serialized.
+	Owns            func(context.Context, Viewer, string) bool
+}
+
+type snapshotKey struct {
+	Key
+	scope string
+}
+
+func (s Source) snapshotKey() snapshotKey { return snapshotKey{s.Key, s.ScopeKey} }
+
+type Resolver func(context.Context, Viewer, domain.ToolID) ([]Source, error)
+
+type Timer interface {
+	Done() <-chan time.Time
+	Stop() bool
+}
+type Clock interface {
+	Now() time.Time
+	NewTimer(time.Duration) Timer
+}
+type wallClock struct{}
+type wallTimer struct{ *time.Timer }
+
+func (wallClock) Now() time.Time                     { return time.Now() }
+func (wallClock) NewTimer(delay time.Duration) Timer { return wallTimer{time.NewTimer(delay)} }
+func (t wallTimer) Done() <-chan time.Time           { return t.C }
+
+const (
+	queueLimit    = 32 // Per tool, per subscriber.
+	replayLimit   = 64 // Per tool.
+	replayBytes   = 4 * 1024 * 1024
+	sourceLimit   = 128 // Per subscriber.
+	cooldownLimit = 256
+)
+
+var (
+	ErrSelection = errors.New("invalid cockpit watch selection")
+	ErrResync    = errors.New("tool stream requires resync")
+)
+
+type Broker struct {
+	mu      sync.Mutex
+	ctx     context.Context
+	cancel  context.CancelFunc
+	workers sync.WaitGroup
+	clock   Clock
+	resolve Resolver
+	changed chan struct{}
+
+	id       string
+	sequence uint64
+	subs     map[string]*Subscription
+	nodes    map[Key]*worker
+	tools    map[domain.ToolID]*toolState
+	mulgae   *worker
+
+	registrationEpoch uint64
+	cooldowns         map[Key]pollCooldown
+}
+
+type toolState struct {
+	resyncEpoch  uint64
+	generation   uint64
+	refreshing   uint64
+	floor        uint64
+	replay       []entry
+	bytes        int
+	snapshots    map[snapshotKey]entry
+	terminal     map[string][]Observation
+	publications map[Key]string
+	published    []Key
+	incompatible map[Key]uint64
+}
+
+type entry struct {
+	source Source
+	kind   string
+	seq    uint64
+	era    uint64
+	value  Observation
+	local  bool
+}
+
+type Subscription struct {
+	ID              string
+	broker          *Broker
+	viewer          Viewer
+	ctx             context.Context
+	cancel          context.CancelFunc
+	focus           Focus
+	visible         context.Context
+	hide            context.CancelFunc
+	sources         map[Key]Source
+	wake            chan struct{}
+	queue           []entry
+	recover         map[domain.ToolID]bool
+	fresh           []entry
+	waiting         map[Key]uint64
+	repair          map[Key]bool
+	seenResyncEpoch map[domain.ToolID]uint64
+}
+
+func New(resolve Resolver, clock Clock) *Broker {
+	if clock == nil {
+		clock = wallClock{}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	return &Broker{
+		ctx: ctx, cancel: cancel, resolve: resolve, clock: clock, id: rand.Text(),
+		changed: make(chan struct{}), subs: make(map[string]*Subscription),
+		nodes: make(map[Key]*worker), tools: make(map[domain.ToolID]*toolState),
+		cooldowns: make(map[Key]pollCooldown),
+	}
+}
+
+func (b *Broker) Close() {
+	b.mu.Lock()
+	b.cancel()
+	for _, sub := range b.subs {
+		sub.cancel()
+	}
+	b.mu.Unlock()
+	b.workers.Wait()
+}
+
+func (b *Broker) tool(id domain.ToolID) *toolState {
+	state := b.tools[id]
+	if state == nil {
+		state = &toolState{
+			snapshots: make(map[snapshotKey]entry), terminal: make(map[string][]Observation),
+			publications: make(map[Key]string), incompatible: make(map[Key]uint64),
+		}
+		b.tools[id] = state
+	}
+	return state
+}
+
+func validFocus(focus Focus) bool {
+	return focus == Focused || focus == Visible || focus == Hidden
+}
+
+func (b *Broker) Subscribe(ctx context.Context, viewer Viewer, focus Focus, after string) (*Subscription, error) {
+	if b == nil || viewer.PrincipalRef == "" ||
+		viewer.Origin != Local && viewer.Origin != Desktop && viewer.Origin != Remote || !validFocus(focus) {
+		return nil, ErrSelection
+	}
+	var sources []Source
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for b.resolve != nil && b.ctx.Err() == nil && ctx.Err() == nil {
+		epoch := b.registrationEpoch
+		b.mu.Unlock()
+		resolved, err := b.resolve(ctx, viewer, "")
+		b.mu.Lock()
+		if b.registrationEpoch != epoch {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		sources = resolved
+		break
+	}
+	if b.ctx.Err() != nil || ctx.Err() != nil {
+		return nil, context.Canceled
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	sub := &Subscription{
+		ID: rand.Text(), broker: b, viewer: viewer, ctx: ctx, cancel: cancel,
+		focus: focus, sources: make(map[Key]Source), wake: make(chan struct{}, 1),
+		recover: make(map[domain.ToolID]bool), waiting: make(map[Key]uint64),
+		repair: make(map[Key]bool), seenResyncEpoch: make(map[domain.ToolID]uint64),
+	}
+	if focus != Hidden {
+		sub.visible, sub.hide = context.WithCancel(ctx)
+	}
+	b.install(sub, sources)
+	b.subs[sub.ID] = sub
+	b.seed(sub, after)
+	b.reconcile()
+	context.AfterFunc(ctx, sub.Close)
+	return sub, nil
+}
+
+func (b *Broker) install(sub *Subscription, sources []Source) {
+	for _, source := range sources {
+		if len(sub.sources) >= sourceLimit || !source.valid() {
+			continue
+		}
+		state := b.tool(source.Tool)
+		if state.generation > source.Generation {
+			continue
+		}
+		if state.generation < source.Generation {
+			if b.hasOlderSource(source) {
+				b.refresh(source.Tool)
+			} else if state.generation != 0 && len(state.replay) != 0 {
+				b.invalidate(source.Tool, nil, false)
+			}
+			clear(state.incompatible)
+			state.generation = source.Generation
+		}
+		sub.sources[source.Key] = source
+	}
+}
+
+func (b *Broker) hasOlderSource(source Source) bool {
+	for _, viewer := range b.subs {
+		for _, old := range viewer.sources {
+			if old.Tool == source.Tool && old.Generation < source.Generation {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (s Source) valid() bool {
+	if !slices.Contains(domain.ToolIDs(), s.Tool) || s.Tool == domain.ToolDolgorae || s.Stream == "" ||
+		!safeLabel(s.DataKey) || s.Read == nil {
+		return false
+	}
+	switch s.Mode {
+	case "sse", "ndjson":
+		return s.Open != nil
+	case "wait":
+		return s.Baseline != nil && s.Wait != nil
+	case "poll":
+		return s.Tool != domain.ToolSanho && s.Tool != domain.ToolGaebokchi &&
+			(s.Tool != domain.ToolGaori || s.Change != nil) && (s.CLIRead == "" || validCLIPoll(s))
+	default:
+		return false
+	}
+}
+
+func safeLabel(text string) bool {
+	return text != "" && len(text) <= 96 && strings.IndexFunc(text, func(r rune) bool {
+		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '.' || r == '-' || r == '_')
+	}) == -1
+}
+
+func (s Source) permits(ctx context.Context, viewer Viewer) bool {
+	return ctx.Err() == nil && (viewer.Origin != Remote || s.Remote) &&
+		(s.Allowed == nil || s.Allowed(ctx, viewer))
+}
+
+func (b *Broker) seed(sub *Subscription, after string) {
+	if sub.focus == Hidden {
+		return
+	}
+	prefix, serial, _ := strings.Cut(after, ".")
+	seq, err := strconv.ParseUint(serial, 10, 64)
+	valid := err == nil && prefix == b.id && seq <= b.sequence
+	var pending []entry
+	seen := make(map[domain.ToolID]bool)
+	for key, source := range sub.sources {
+		state := b.tool(key.Tool)
+		if generation, blocked := state.incompatible[key]; blocked && generation == source.Generation {
+			pending = append(pending, entry{source: source, kind: "incompatible", era: state.resyncEpoch})
+			continue
+		}
+		snapshot, cached := state.snapshots[source.snapshotKey()]
+		// A cursor from another tool may advance while this registration
+		// is rebuilding. Require a baseline in the current epoch too.
+		if valid && seq >= state.floor && (state.resyncEpoch == 0 || cached && snapshot.seq <= seq) {
+			sub.seenResyncEpoch[key.Tool] = state.resyncEpoch
+			if !seen[key.Tool] {
+				for _, item := range state.replay {
+					if item.seq > seq && sub.matches(item.source) {
+						pending = append(pending, item)
+					}
+				}
+			}
+		} else if after != "" {
+			sub.recover[key.Tool] = true
+		} else if sub.matches(source) {
+			if !seen[key.Tool] {
+				sub.enqueueResync(key.Tool, nil)
+			}
+			if cached {
+				if source.Mode == "poll" && source.CLIRead == "" {
+					if snapshot.seq < state.floor {
+						sub.recover[key.Tool] = false // The cached full read needs replacing.
+						continue
+					}
+					for _, delta := range state.replay {
+						if delta.kind == "event" && delta.seq > snapshot.seq && delta.source.snapshotKey() == source.snapshotKey() {
+							pending = append(pending, delta)
+						}
+					}
+				}
+				// An initial snapshot can precede a newer cursor from another source.
+				snapshot.seq = 0
+				pending = append(pending, snapshot)
+			}
+		}
+		seen[key.Tool] = true
+	}
+	slices.SortStableFunc(pending, func(a, c entry) int {
+		if a.seq < c.seq {
+			return -1
+		}
+		if a.seq > c.seq {
+			return 1
+		}
+		return 0
+	})
+	for _, item := range pending {
+		sub.enqueue(item)
+	}
+}
+
+func (s *Subscription) matches(source Source) bool {
+	current, ok := s.sources[source.Key]
+	return ok && current.Generation == source.Generation && current.ScopeKey == source.ScopeKey &&
+		(s.viewer.Origin != Remote || source.Remote)
+}
+
+func (b *Broker) Focus(id string, viewer Viewer, focus Focus) bool {
+	if b == nil || !validFocus(focus) {
+		return false
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	sub := b.subs[id]
+	if sub == nil || sub.ctx.Err() != nil || sub.viewer.Origin != viewer.Origin || sub.viewer.PrincipalRef != viewer.PrincipalRef {
+		return false
+	}
+	previous := sub.focus
+	sub.focus = focus
+	switch {
+	case focus == Hidden:
+		if sub.hide != nil {
+			sub.hide()
+		}
+		sub.queue, sub.fresh = nil, nil
+		clear(sub.recover)
+		clear(sub.waiting)
+		clear(sub.repair)
+	case previous == Hidden:
+		sub.visible, sub.hide = context.WithCancel(sub.ctx)
+		for key := range sub.sources {
+			if _, known := sub.recover[key.Tool]; !known {
+				sub.enqueueResync(key.Tool, nil)
+				sub.recover[key.Tool] = false
+			}
+		}
+		sub.signal()
+	}
+	b.reconcile()
+	return true
+}
+
+func (s *Subscription) Close() {
+	s.cancel()
+	b := s.broker
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.subs[s.ID] == s {
+		delete(b.subs, s.ID)
+		b.reconcile()
+	}
+}
+
+// Refresh discards the old binding and re-resolves this tool for active views.
+// Old workers retain their slots until all upstream calls have returned.
+func (b *Broker) Refresh(tool domain.ToolID) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.refresh(tool)
+}
+
+func (b *Broker) refresh(tool domain.ToolID) {
+	if b.ctx.Err() != nil || b.resolve == nil {
+		return
+	}
+	state := b.tool(tool)
+	b.registrationEpoch++
+	state.refreshing++
+	refresh := state.refreshing
+	b.invalidate(tool, nil, false)
+	clear(state.incompatible)
+	for _, sub := range b.subs {
+		for key := range sub.sources {
+			if key.Tool == tool {
+				delete(sub.sources, key)
+			}
+		}
+		b.workers.Go(func() {
+			sources, err := b.resolve(sub.ctx, sub.viewer, tool)
+			b.mu.Lock()
+			defer b.mu.Unlock()
+			if err == nil && b.ctx.Err() == nil && b.subs[sub.ID] == sub && b.tool(tool).refreshing == refresh {
+				b.install(sub, sources)
+				sub.enqueueResync(tool, nil)
+				b.reconcile()
+			}
+		})
+	}
+	b.reconcile()
+}
+
+// Caller holds the broker lock. Next records the epoch only after successful
+// delivery, so hidden or unauthorized views do not lose the reset.
+func (s *Subscription) enqueueResync(tool domain.ToolID, cause *Source) {
+	epoch := s.broker.tool(tool).resyncEpoch
+	if epoch <= s.seenResyncEpoch[tool] || cause != nil && !cause.Remote && s.viewer.Origin == Remote {
+		return
+	}
+	for _, source := range s.sources {
+		if source.Tool == tool && s.matches(source) {
+			s.enqueue(entry{source: source, kind: "resync", era: epoch})
+			return
+		}
+	}
+}
+
+func (s *Subscription) signal() {
+	select {
+	case s.wake <- struct{}{}:
+	default:
+	}
+}
+
+func (s *Subscription) enqueue(item entry) {
+	if s.focus == Hidden || !s.matches(item.source) || s.recover[item.source.Tool] {
+		return
+	}
+	count := 0
+	for _, queued := range s.queue {
+		if queued.source.Tool == item.source.Tool {
+			count++
+		}
+	}
+	if count == queueLimit {
+		s.drop(item.source.Tool)
+		s.recover[item.source.Tool] = true
+	} else {
+		s.queue = append(s.queue, item)
+	}
+	s.signal()
+}
+
+func (s *Subscription) drop(tool domain.ToolID) {
+	ofTool := func(item entry) bool { return item.source.Tool == tool }
+	s.queue = slices.DeleteFunc(s.queue, ofTool)
+	s.fresh = slices.DeleteFunc(s.fresh, ofTool)
+	delete(s.recover, tool)
+	for key := range s.waiting {
+		if key.Tool == tool {
+			delete(s.waiting, key)
+		}
+	}
+	for key := range s.repair {
+		if key.Tool == tool {
+			delete(s.repair, key)
+		}
+	}
+}

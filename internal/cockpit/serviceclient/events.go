@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -29,7 +30,8 @@ func (c *Client) bindEvents(sources []contracts.EventSource, encodings map[contr
 		route := source.Path
 		if source.Operation != "" {
 			op, ok := c.operations[source.Operation]
-			if !ok || op.Class != "read" || source.Mode == "poll" && op.Blocking {
+			if !ok || op.Class != "read" || source.Mode == "poll" && op.Blocking ||
+				source.Mode == "wait" && !op.Blocking {
 				return fmt.Errorf("%w: event source must bind to an eligible read", contracts.ErrIncompatible)
 			}
 			route = op.Path
@@ -126,6 +128,7 @@ func (c *Client) openEvent(ctx context.Context, source contracts.EventSource, in
 
 type SSEEvent struct {
 	ID     string
+	HasID  bool // The frame declared an ID instead of inheriting the resume marker.
 	Type   string
 	Data   string
 	Resync bool
@@ -159,7 +162,7 @@ func (s *SSEStream) Close() error { return s.body.Close() }
 func (s *SSEStream) Next() (SSEEvent, error) {
 	var name string
 	var data strings.Builder
-	var gotData bool
+	var gotData, gotID bool
 	id := s.lastID
 	size := 0
 	for s.lines.Scan() {
@@ -168,6 +171,7 @@ func (s *SSEStream) Next() (SSEEvent, error) {
 			s.lastID = id
 			size = 0
 			if name == "" && !gotData {
+				gotID = false
 				continue
 			}
 			if name == s.resync {
@@ -177,7 +181,7 @@ func (s *SSEStream) Next() (SSEEvent, error) {
 			if name == "" {
 				name = "message"
 			}
-			return SSEEvent{ID: id, Type: name, Data: strings.TrimSuffix(data.String(), "\n")}, nil
+			return SSEEvent{ID: id, HasID: gotID, Type: name, Data: strings.TrimSuffix(data.String(), "\n")}, nil
 		}
 		size += len(line) + 1
 		if size > MaxEventFrameBytes {
@@ -194,7 +198,7 @@ func (s *SSEStream) Next() (SSEEvent, error) {
 			gotData = true
 		case "id":
 			if !strings.ContainsRune(value, 0) {
-				id = value
+				id, gotID = value, true
 			}
 		}
 	}
@@ -343,43 +347,159 @@ type WaitResult struct {
 	EpochChanged bool
 }
 
-// Wait makes one wait call with the registered encoding and compares epochs.
+// WaitPolicy is pinned by Gul, outside Describe. A nil Probe requires a
+// separate authoritative baseline read.
+type WaitPolicy struct {
+	MaxTimeout time.Duration
+	Probe      WaitEncoding // Encodes after=none with zero or the native minimum.
+}
+
+const DefaultWaitTimeoutCap = 30 * time.Second
+
+func (c *Client) bindWaitPolicies(policies map[contracts.EventSource]WaitPolicy) error {
+	c.waitPolicies = maps.Clone(policies)
+	for source, policy := range policies {
+		if c.wait[source] == nil || policy.MaxTimeout <= 0 {
+			return fmt.Errorf("%w: invalid wait policy", contracts.ErrIncompatible)
+		}
+	}
+	return nil
+}
+
+func (c *Client) WaitTimeoutCap(index int) time.Duration {
+	source, err := c.event(index, "wait")
+	if err != nil {
+		return 0
+	}
+	if cap := c.waitPolicies[source].MaxTimeout; cap > 0 {
+		return cap
+	}
+	return DefaultWaitTimeoutCap
+}
+
+func (c *Client) HasWaitProbe(index int) bool {
+	source, err := c.event(index, "wait")
+	return err == nil && c.waitPolicies[source].Probe != nil
+}
+
+// ProbeWait is the only wait path that accepts an absent marker and zero timeout.
+func (c *Client) ProbeWait(ctx context.Context, index int, input Request) (ChangeMarker, error) {
+	source, err := c.event(index, "wait")
+	if err != nil {
+		return ChangeMarker{}, err
+	}
+	encode := c.waitPolicies[source].Probe
+	if encode == nil {
+		return ChangeMarker{}, ErrOperation
+	}
+	return c.sendWait(ctx, source, input, encode, ChangeMarker{}, 0)
+}
+
 func (c *Client) Wait(ctx context.Context, index int, params map[string]string, after ChangeMarker, timeout time.Duration) (WaitResult, error) {
+	return c.WaitWithRequest(ctx, index, Request{Params: params}, after, timeout)
+}
+
+func (c *Client) WaitWithRequest(ctx context.Context, index int, input Request, after ChangeMarker, timeout time.Duration) (WaitResult, error) {
 	source, err := c.event(index, "wait")
 	if err != nil {
 		return WaitResult{}, err
 	}
-	query, raw, err := c.wait[source](after, timeout)
+	if strings.TrimSpace(after.Epoch) == "" || timeout <= 0 || timeout > c.WaitTimeoutCap(index) {
+		return WaitResult{}, ErrOperation
+	}
+	marker, err := c.sendWait(ctx, source, input, c.wait[source], after, timeout)
 	if err != nil {
 		return WaitResult{}, err
 	}
+	changed := after.Epoch != marker.Epoch
+	if !changed && marker.Generation < after.Generation {
+		return WaitResult{}, fmt.Errorf("%w: tool wait generation regressed", contracts.ErrIncompatible)
+	}
+	return WaitResult{ChangeMarker: marker, EpochChanged: changed}, nil
+}
+
+func (c *Client) sendWait(ctx context.Context, source contracts.EventSource, input Request, encode WaitEncoding, after ChangeMarker, timeout time.Duration) (ChangeMarker, error) {
+	query, raw, err := encode(after, timeout)
+	if err != nil {
+		return ChangeMarker{}, err
+	}
 	headers := http.Header{"Accept": {"application/json"}}
-	input := Request{Params: params, Query: query}
+	merged := maps.Clone(input.Query)
+	if merged == nil {
+		merged = make(url.Values)
+	}
+	maps.Copy(merged, query)
+	input.Query = merged
 	if raw != nil {
 		headers.Set("Content-Type", "application/json")
 		input.Body = io.NopCloser(bytes.NewReader(raw))
 	}
 	resp, err := c.sendEvent(ctx, source, input, headers)
 	if err != nil {
-		return WaitResult{}, err
+		return ChangeMarker{}, err
 	}
 	defer resp.Body.Close()
 	if err := checkStatus(resp); err != nil {
-		return WaitResult{}, err
+		return ChangeMarker{}, err
 	}
-	body, err := readControl(resp.Body)
+	return ReadChangeMarker(resp.Body)
+}
+
+// ReadChangeMarker applies the same wire grammar to baseline and wait reads.
+func ReadChangeMarker(r io.Reader) (ChangeMarker, error) {
+	body, err := readControl(r)
 	if err != nil {
-		return WaitResult{}, err
+		return ChangeMarker{}, err
 	}
-	var doc struct {
-		Epoch      string  `json:"epoch"`
-		Generation *uint64 `json:"generation"`
+	return DecodeChangeMarker(body)
+}
+
+func DecodeChangeMarker(body []byte) (ChangeMarker, error) {
+	invalid := fmt.Errorf("%w: invalid tool wait marker", contracts.ErrIncompatible)
+	d := json.NewDecoder(bytes.NewReader(body))
+	d.UseNumber()
+	first, err := d.Token()
+	if !utf8.Valid(body) || err != nil || first != json.Delim('{') {
+		return ChangeMarker{}, invalid
 	}
-	if json.Unmarshal(body, &doc) != nil || doc.Epoch == "" || doc.Generation == nil {
-		return WaitResult{}, errors.New("invalid tool wait marker")
+	var marker ChangeMarker
+	var epochSeen, generationSeen bool
+	for d.More() {
+		key, err := d.Token()
+		if err != nil {
+			return ChangeMarker{}, invalid
+		}
+		value, err := d.Token()
+		if err != nil {
+			return ChangeMarker{}, invalid
+		}
+		switch key {
+		case "epoch":
+			epoch, ok := value.(string)
+			if epochSeen || !ok || strings.TrimSpace(epoch) == "" {
+				return ChangeMarker{}, invalid
+			}
+			marker.Epoch, epochSeen = epoch, true
+		case "generation":
+			number, ok := value.(json.Number)
+			if generationSeen || !ok {
+				return ChangeMarker{}, invalid
+			}
+			marker.Generation, err = strconv.ParseUint(string(number), 10, 64)
+			if err != nil {
+				return ChangeMarker{}, invalid
+			}
+			generationSeen = true
+		default:
+			return ChangeMarker{}, invalid
+		}
 	}
-	return WaitResult{
-		ChangeMarker: ChangeMarker{Epoch: doc.Epoch, Generation: *doc.Generation},
-		EpochChanged: after.Epoch != "" && after.Epoch != doc.Epoch,
-	}, nil
+	end, err := d.Token()
+	if err != nil || end != json.Delim('}') || !epochSeen || !generationSeen {
+		return ChangeMarker{}, invalid
+	}
+	if _, err := d.Token(); err != io.EOF {
+		return ChangeMarker{}, invalid
+	}
+	return marker, nil
 }

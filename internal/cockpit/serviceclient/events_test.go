@@ -63,7 +63,7 @@ func TestLoopbackSSEAndNDJSONStreams(t *testing.T) {
 	defer sse.Close()
 	for _, want := range []SSEEvent{
 		{ID: "prior-9", Type: "heartbeat", Data: "{}"},
-		{ID: "next-10", Type: "message", Data: "first line\nsecond line"},
+		{ID: "next-10", HasID: true, Type: "message", Data: "first line\nsecond line"},
 		{ID: "next-10", Type: "heartbeat", Data: "{}"},
 		{Type: "refresh_required", Data: "{}", Resync: true},
 		{Type: "heartbeat"},
@@ -144,9 +144,10 @@ func TestLoopbackPollAndWait(t *testing.T) {
 	poll := contracts.EventSource{Mode: "poll", Scope: "tool", Operation: "list", Marker: "updatedSince"}
 	wait := contracts.EventSource{Mode: "wait", Scope: "resource", Path: "/jobs/{job}/wait"}
 	jsonWait := contracts.EventSource{Mode: "wait", Scope: "tool", Operation: "wait-json"}
+	blockingWait := operation("wait-json", "POST", "/wait-json", "read")
+	blockingWait.Blocking = true
 	f := fixture(t, domain.ToolSorage, []contracts.Operation{
-		operation("list", "GET", "/items", "read"),
-		operation("wait-json", "POST", "/wait-json", "read"),
+		operation("list", "GET", "/items", "read"), blockingWait,
 	}, poll, wait, jsonWait)
 	f.reg.WaitEncodings = map[contracts.EventSource]WaitEncoding{
 		wait: func(after ChangeMarker, timeout time.Duration) (url.Values, []byte, error) {
@@ -160,6 +161,14 @@ func TestLoopbackPollAndWait(t *testing.T) {
 			return nil, raw, err
 		},
 	}
+	f.reg.WaitPolicies = map[contracts.EventSource]WaitPolicy{
+		wait: {MaxTimeout: 2 * time.Second, Probe: func(after ChangeMarker, timeout time.Duration) (url.Values, []byte, error) {
+			if after != (ChangeMarker{}) || timeout != 0 {
+				t.Fatalf("incorrect probe arguments: %+v %v", after, timeout)
+			}
+			return url.Values{"after": {"none"}, "timeout": {"0"}}, nil, nil
+		}},
+	}
 	b := loopbackFixture(t, f, func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.EscapedPath() {
 		case "/items":
@@ -168,8 +177,10 @@ func TestLoopbackPollAndWait(t *testing.T) {
 			}
 			_, _ = io.WriteString(w, `{"items":[]}`)
 		case "/jobs/job%2F42/wait":
-			if r.Method != "GET" || r.URL.Query().Get("timeout") != "1500" ||
-				!strings.HasSuffix(r.URL.Query().Get("after"), ":7") {
+			query := r.URL.Query()
+			normal := query.Get("timeout") == "1500" && strings.HasSuffix(query.Get("after"), ":7")
+			probe := query.Get("timeout") == "0" && query.Get("after") == "none"
+			if r.Method != "GET" || !normal && !probe {
 				t.Errorf("query wait request %s", requestURI(r))
 			}
 			_, _ = io.WriteString(w, `{"epoch":"epoch-2","generation":0}`)
@@ -203,12 +214,28 @@ func TestLoopbackPollAndWait(t *testing.T) {
 	if resp.StatusCode != http.StatusOK || input.Query.Get("updatedSince") != "wrong" {
 		t.Fatal("wrong poll response or mutated caller query")
 	}
-	for _, epoch := range []string{"epoch-1", "epoch-2", ""} {
-		params := map[string]string{"job": "job/42"}
-		marker, err := c.Wait(ctx, 1, params, ChangeMarker{Epoch: epoch, Generation: 7}, 1500*time.Millisecond)
-		if err != nil || marker.ChangeMarker != (ChangeMarker{Epoch: "epoch-2", Generation: 0}) || marker.EpochChanged != (epoch == "epoch-1") {
-			t.Fatalf("wait=%+v err=%v for epoch %q", marker, err, epoch)
+	params := map[string]string{"job": "job/42"}
+	marker, err := c.Wait(ctx, 1, params, ChangeMarker{Epoch: "epoch-1", Generation: 7}, 1500*time.Millisecond)
+	if err != nil || marker.ChangeMarker != (ChangeMarker{Epoch: "epoch-2", Generation: 0}) || !marker.EpochChanged {
+		t.Fatalf("wait=%+v err=%v", marker, err)
+	}
+	if _, err := c.Wait(ctx, 1, params, ChangeMarker{Epoch: "epoch-2", Generation: 7}, 1500*time.Millisecond); !errors.Is(err, contracts.ErrIncompatible) {
+		t.Fatalf("wait accepted generation regression: %v", err)
+	}
+	for _, timeout := range []time.Duration{-time.Second, 0, 2*time.Second + 1} {
+		if _, err := c.Wait(ctx, 1, params, ChangeMarker{Epoch: "epoch-1", Generation: 7}, timeout); !errors.Is(err, ErrOperation) {
+			t.Fatalf("wait accepted out-of-range timeout %s: %v", timeout, err)
 		}
+	}
+	if _, err := c.Wait(ctx, 1, params, ChangeMarker{}, time.Second); !errors.Is(err, ErrOperation) {
+		t.Fatalf("normal wait accepted no marker: %v", err)
+	}
+	if _, err := c.ProbeWait(ctx, 2, Request{}); !errors.Is(err, ErrOperation) {
+		t.Fatalf("unregistered zero-timeout probe was accepted: %v", err)
+	}
+	got, err := c.ProbeWait(ctx, 1, Request{Params: params})
+	if err != nil || got != (ChangeMarker{Epoch: "epoch-2"}) {
+		t.Fatalf("registered probe = %+v %v", got, err)
 	}
 	if _, err := c.Wait(ctx, 2, nil, ChangeMarker{Epoch: "epoch-1", Generation: 7}, 1500*time.Millisecond); err == nil {
 		t.Fatal("wait accepted marker without generation")
@@ -269,5 +296,51 @@ func TestUnitEventFrameLimitsAndIncompleteRecords(t *testing.T) {
 	}
 	if _, err := broken.Next(); err != io.ErrUnexpectedEOF {
 		t.Errorf("NDJSON without terminal record = %v", err)
+	}
+}
+
+func TestDecodeChangeMarkerStrictPair(t *testing.T) {
+	for _, raw := range []string{
+		`{}`, `[]`, `null`, `{"epoch":"e1"}`, `{"generation":1}`,
+		`{"epoch":"","generation":0}`, `{"epoch":null,"generation":0}`,
+		`{"epoch":"e1","epoch":"e2","generation":0}`, `{"epoch":"e1","generation":0,"generation":1}`,
+		`{"epoch":"e1","generation":0,"extra":0}`, `{"Epoch":"e1","generation":0}`,
+		`{"epoch":"e1","generation":-1}`, `{"epoch":"e1","generation":1.0}`,
+		`{"epoch":"e1","generation":1e0}`, `{"epoch":"e1","generation":"1"}`,
+		`{"epoch":"e1","generation":null}`, `{"epoch":"e1","generation":18446744073709551616}`,
+		`{"epoch":"e1","generation":0} {}`,
+	} {
+		if got, err := DecodeChangeMarker([]byte(raw)); !errors.Is(err, contracts.ErrIncompatible) {
+			t.Errorf("accepted %s as %+v: %v", raw, got, err)
+		}
+	}
+	for _, tc := range []struct {
+		raw  string
+		want uint64
+	}{
+		{`{"generation":0,"epoch":"e1"}`, 0},
+		{`{"epoch":"e1","generation":18446744073709551615}`, ^uint64(0)},
+	} {
+		got, err := ReadChangeMarker(strings.NewReader(tc.raw))
+		if err != nil || got != (ChangeMarker{Epoch: "e1", Generation: tc.want}) {
+			t.Errorf("baseline %s: %+v %v", tc.raw, got, err)
+		}
+	}
+}
+
+func TestWaitOperationMustBeBlocking(t *testing.T) {
+	source := contracts.EventSource{Mode: "wait", Scope: "tool", Operation: "read"}
+	encodings := map[contracts.EventSource]WaitEncoding{
+		source: func(ChangeMarker, time.Duration) (url.Values, []byte, error) { return nil, nil, nil },
+	}
+	op := operation("read", "GET", "/changes", "read")
+	c := Client{operations: map[string]contracts.Operation{"read": op}}
+	if err := c.bindEvents([]contracts.EventSource{source}, encodings); !errors.Is(err, contracts.ErrIncompatible) {
+		t.Fatalf("nonblocking wait: %v", err)
+	}
+	op.Blocking = true
+	c.operations["read"] = op
+	if err := c.bindEvents([]contracts.EventSource{source}, encodings); err != nil {
+		t.Fatalf("blocking wait: %v", err)
 	}
 }

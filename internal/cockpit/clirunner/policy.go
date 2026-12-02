@@ -36,6 +36,7 @@ const (
 	PurposeUserRequest Purpose = iota + 1
 	PurposePoll
 	PurposePrefetch
+	PurposeTerminal // A one-shot Mulgae read after a known terminal transition.
 )
 
 type Request struct {
@@ -269,6 +270,31 @@ type invocation struct {
 	policy     readPolicy
 }
 
+// PollAllowed is shared by source registration and execution. A Gaori list
+// must also pass the broker's change-marker gate.
+func PollAllowed(tool domain.ToolID, id string) bool {
+	switch tool {
+	case domain.ToolPodway:
+		return id == "status --compact"
+	case domain.ToolMulgae:
+		return id == "status" || id == "runs list"
+	case domain.ToolGaori:
+		return id == "runs list"
+	default:
+		return false
+	}
+}
+
+// BackgroundRead verifies the command, selectors and target without starting
+// a process. It also tells the broker whether a remote DTO is available.
+func (t *Tool) BackgroundRead(req Request) (contracts.ReadRegistration, error) {
+	if req.Purpose != PurposePoll && req.Purpose != PurposeTerminal {
+		return contracts.ReadRegistration{}, ErrPurpose
+	}
+	call, err := t.prepare(req)
+	return call.policy.registration, err
+}
+
 func (t *Tool) prepare(req Request) (invocation, error) {
 	policy, ok := t.reads[req.ReadID]
 	if !ok {
@@ -277,7 +303,17 @@ func (t *Tool) prepare(req Request) (invocation, error) {
 	if req.Remote && !policy.registration.Remote {
 		return invocation{}, ErrRemote
 	}
-	if req.Purpose != PurposeUserRequest && req.Purpose != PurposePoll && req.Purpose != PurposePrefetch {
+	switch req.Purpose {
+	case PurposeUserRequest, PurposePrefetch:
+	case PurposePoll:
+		if !PollAllowed(t.reg.ID, req.ReadID) || t.reg.ID == domain.ToolGaori && req.Params.Refresh {
+			return invocation{}, ErrPurpose
+		}
+	case PurposeTerminal:
+		if t.reg.ID != domain.ToolMulgae || !slices.Contains([]string{"inspect", "findings", "read-finding", "read-report"}, req.ReadID) || req.Remote {
+			return invocation{}, ErrPurpose
+		}
+	default:
 		return invocation{}, ErrPurpose
 	}
 

@@ -102,3 +102,16 @@ AND tool_id=?3 AND endpoint_id=?4 AND pin_id=?5 AND instance_id=?6`,
 		timestamp(now), job.PrincipalRef, target.ToolID, target.EndpointID, target.PinID, target.InstanceID)
 	return err
 }
+
+// OwnsPrincipalHandle uses the confirmed-open rows for the exact verified
+// producer instance. Ambiguous ownership fails closed.
+func (r AuthRepository) OwnsPrincipalHandle(ctx context.Context, principal string, target auth.CleanupTarget, handle string) (bool, error) {
+	var owner string
+	var count int
+	err := r.store.reader.QueryRowContext(ctx, `SELECT COALESCE(min(j.principal_ref),''),count(DISTINCT j.principal_ref)
+FROM principal_cleanup_jobs j JOIN web_sessions s ON s.principal_ref=j.principal_ref
+WHERE j.tool_id=? AND j.endpoint_id=? AND j.pin_id=? AND j.instance_id=? AND j.handle_id=?
+AND j.open_pending=0 AND j.status='tracked' AND j.handle_id<>'' AND `+activeSession,
+		target.ToolID, target.EndpointID, target.PinID, target.InstanceID, handle, timestamp(r.store.now())).Scan(&owner, &count)
+	return err == nil && count == 1 && owner == principal, err
+}

@@ -131,7 +131,7 @@ func (t *Tool) Read(ctx context.Context, req Request, previous Snapshot) (Result
 		} else {
 			ctx, cancel := context.WithTimeout(ctx, t.deadline)
 			defer cancel()
-			completed = t.read(ctx, call)
+			completed = t.read(ctx, call, req.Purpose != PurposePoll && req.Purpose != PurposeTerminal)
 		}
 	}
 	if data := completed.result.LocalData(); completed.err == nil && data != nil {
@@ -142,7 +142,7 @@ func (t *Tool) Read(ctx context.Context, req Request, previous Snapshot) (Result
 	return Result{Snapshot: previous, Read: completed.result, stderr: completed.stderr}, completed.err
 }
 
-func (t *Tool) read(ctx context.Context, call invocation) readCompletion {
+func (t *Tool) read(ctx context.Context, call invocation, retry bool) readCompletion {
 	for attempt := 0; ; attempt++ {
 		out := t.execute(ctx, call)
 		completed := readCompletion{stderr: out.stderr}
@@ -154,7 +154,7 @@ func (t *Tool) read(ctx context.Context, call invocation) readCompletion {
 		completed.result, completed.err = contracts.DecodeRead(call.policy.registration,
 			contracts.ReadInput{Body: out.stdout, Stderr: out.stderr, ExitCode: &out.exit})
 		failure, failed := completed.result.Failure()
-		if completed.err != nil || call.effect || attempt == 1 || !failed ||
+		if completed.err != nil || !retry || call.effect || attempt == 1 || !failed ||
 			failure.Class != contracts.ActionRetry || !failure.Retryable {
 			completed.fetchedAt = time.Now()
 			return completed
@@ -291,7 +291,7 @@ func (t *Tool) sharedRead(ctx context.Context, call invocation) readCompletion {
 			r.flights[key] = f
 			go func(f *flight) {
 				defer cancel()
-				completed := t.read(runCtx, call)
+				completed := t.read(runCtx, call, false)
 				r.mu.Lock()
 				f.completed = completed
 				delete(r.flights, key)

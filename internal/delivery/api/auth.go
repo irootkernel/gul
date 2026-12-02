@@ -252,7 +252,7 @@ func (b *BrowserBoundary) Protect(next http.Handler) http.Handler {
 			}
 			stream := r.URL.Path == gulv2connect.EventsServiceWatchProcedure ||
 				r.URL.Path == gulv2connect.FileServiceWatchFileChangesProcedure ||
-				r.URL.Path == cockpitDownloadPath ||
+				r.URL.Path == cockpitDownloadPath || r.URL.Path == cockpitWatchPath ||
 				r.URL.Path == cockpitInvokePath && len(r.Header.Values(cockpitStreamHeader)) != 0
 			bound, release, err := b.Sessions.Bind(ctx, token, stream)
 			if err != nil {

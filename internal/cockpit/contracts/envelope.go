@@ -310,9 +310,9 @@ func (r ReadResult) decodeService(reg ReadRegistration, input ReadInput, doc obj
 		}
 		r.meta.More = boolField(data, "more")
 		if r.meta.Operation == "events" {
-			projected, ok := projectHaepariBatch(data)
-			if !ok {
-				return ReadResult{}, ErrIncompatible
+			projected, err := ProjectHaepariEvent(data)
+			if err != nil {
+				return ReadResult{}, err
 			}
 			doc["data"] = projected
 		}
@@ -329,9 +329,9 @@ func (r ReadResult) decodeObserver(reg ReadRegistration, input ReadInput, doc ob
 	if unsuccessful(input) || !oneOf(recordType, "page", "resync", "heartbeat", "end") {
 		return ReadResult{}, ErrIncompatible
 	}
-	projected, ok := projectHaepariRecord(doc)
-	if !ok {
-		return ReadResult{}, ErrIncompatible
+	projected, err := ProjectHaepariEvent(doc)
+	if err != nil {
+		return ReadResult{}, err
 	}
 	batch, _ := doc["events"].(object)
 	r.meta.NextCursor = cursorField(batch, "next_cursor")

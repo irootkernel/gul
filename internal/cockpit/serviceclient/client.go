@@ -48,6 +48,7 @@ type Registration struct {
 	// identity. The registration owns the mapping from its pinned contract.
 	ObserveProtocol func(describe []byte, headers http.Header) string
 	WaitEncodings   map[contracts.EventSource]WaitEncoding
+	WaitPolicies    map[contracts.EventSource]WaitPolicy
 }
 
 // ManifestContractDigest pins an operation index together with the digest of
@@ -79,6 +80,7 @@ type Client struct {
 	operationErrors []contracts.ErrorEntry
 	events          []contracts.EventSource
 	wait            map[contracts.EventSource]WaitEncoding
+	waitPolicies    map[contracts.EventSource]WaitPolicy
 }
 
 // Connect verifies the endpoint and contract before exposing any operation.
@@ -261,7 +263,10 @@ func (c *Client) discover(ctx context.Context, reg Registration) error {
 	c.contract = reg.ManifestContract
 	c.errorProfile = contracts.EnvelopeProfile(reg.APIPin.Envelope)
 	c.operationErrors = manifest.Errors
-	return c.bindEvents(desc.Events, reg.WaitEncodings)
+	if err := c.bindEvents(desc.Events, reg.WaitEncodings); err != nil {
+		return err
+	}
+	return c.bindWaitPolicies(reg.WaitPolicies)
 }
 
 func validateDiscoveryPath(route string) error {

@@ -3,6 +3,7 @@ package contracts
 import (
 	"encoding/json"
 	"errors"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -20,20 +21,31 @@ type projectionKey struct {
 type readProjection func(object) (object, bool)
 
 var remoteProjections = map[projectionKey]readProjection{
-	{domain.ToolSanho, "status", sanhoStatusSchema}:                         projectSanhoStatus,
-	{domain.ToolSanho, "log", sanhoLogSchema}:                               projectSanhoLog,
-	{domain.ToolSanho, "state --all", sanhoStateSchema}:                     projectSanhoState,
-	{domain.ToolGaebokchi, "", usageSchema}:                                 projectUsage,
-	{domain.ToolMulgae, "status", "mulgae.run-status/v1"}:                   projectMulgaeStatus,
-	{domain.ToolPodway, "--contract-generation 2 observe", podwayObserveV6}: projectPodwayObserve,
-	{domain.ToolHaepari, "events", haepariSchema}:                           projectHaepariBatch,
-	{domain.ToolHaepari, "events", observerSchema}:                          projectHaepariRecord,
+	{domain.ToolSanho, "status", sanhoStatusSchema}:                            projectSanhoStatus,
+	{domain.ToolSanho, "log", sanhoLogSchema}:                                  projectSanhoLog,
+	{domain.ToolSanho, "state --all", sanhoStateSchema}:                        projectSanhoState,
+	{domain.ToolGaebokchi, "", usageSchema}:                                    projectUsage,
+	{domain.ToolMulgae, "status", "mulgae.run-status/v1"}:                      projectMulgaeStatus,
+	{domain.ToolPodway, "--contract-generation 2 observe", podwayObserveV6}:    projectPodwayObserve,
+	{domain.ToolPodway, "status --compact", "podway.compact-status-result/v5"}: projectPodwayStatus,
+	{domain.ToolHaepari, "events", haepariSchema}:                              projectHaepariBatch,
+	{domain.ToolHaepari, "events", observerSchema}:                             projectHaepariRecord,
 }
 
 // ProjectRemote admits only successful data with a per-read DTO. Failure()
 // exposes the separate, already-sanitized RemoteError. The raw native data
 // and metadata are retained for Mac-side use.
 func ProjectRemote(result ReadResult) (json.RawMessage, error) {
+	dto, err := projectRemoteData(result)
+	if err != nil {
+		return nil, err
+	}
+	// encoding/json escapes HTML metacharacters. Clients render display text
+	// through text nodes, including after parsing.
+	return rawJSON(dto), nil
+}
+
+func projectRemoteData(result ReadResult) (object, error) {
 	if !result.remote || !result.hasData {
 		return nil, ErrRemoteProjection
 	}
@@ -46,15 +58,46 @@ func ProjectRemote(result ReadResult) (json.RawMessage, error) {
 		if len(result.remoteFields) == 0 {
 			return nil, ErrRemoteProjection
 		}
-		return rawJSON(scalars(doc, strings.Join(result.remoteFields, " "))), nil
+		return scalars(doc, strings.Join(result.remoteFields, " ")), nil
 	}
 	dto, ok := project(doc)
 	if !ok {
 		return nil, ErrRemoteProjection
 	}
-	// encoding/json escapes HTML metacharacters. String fields are display
-	// text: clients render them through text nodes, including after parsing.
-	return rawJSON(dto), nil
+	return dto, nil
+}
+
+// EventReadData selects the same DTO as ProjectRemote for remote event
+// delivery. The caller must filter the selected object before encoding it
+// and must treat it as read-only.
+func EventReadData(result ReadResult, remote bool) (map[string]any, error) {
+	if remote {
+		return projectRemoteData(result)
+	}
+	doc, ok := result.data.(object)
+	if !result.hasData || !ok {
+		return nil, ErrIncompatible
+	}
+	return doc, nil
+}
+
+// ProjectHaepariEvent applies the same display rules to standalone events,
+// batches, and observer records, including Mac-local reads.
+func ProjectHaepariEvent(doc map[string]any) (map[string]any, error) {
+	var projected object
+	var ok bool
+	switch {
+	case doc["type"] != nil:
+		projected, ok = projectHaepariRecord(doc)
+	case doc["kind"] != nil:
+		return projectHaepariEvent(doc), nil
+	default:
+		projected, ok = projectHaepariBatch(doc)
+	}
+	if !ok {
+		return nil, ErrIncompatible
+	}
+	return projected, nil
 }
 
 func HasRemoteProjection(reg ReadRegistration) bool {
@@ -174,18 +217,37 @@ func projectMulgaeStatus(doc object) (object, bool) {
 	return out, ok
 }
 
+func projectPodwayStatus(doc object) (object, bool) {
+	out := scalars(doc, "schema")
+	nestedScalars(out, doc, "session", "id lifecycle")
+	return out, true
+}
+
 func projectPodwayObserve(doc object) (object, bool) {
 	out := scalars(doc, "schema active_items_total active_items_truncated")
 	if status, ok := doc["status"].(object); ok {
-		projected := scalars(status, "schema")
-		nestedScalars(projected, status, "session", "id lifecycle")
-		out["status"] = projected
+		out["status"], _ = projectPodwayStatus(status)
 	}
 	return out, true
 }
 
+var absolutePath = regexp.MustCompile(`(?i)(^|[\s=:()<>"'‘’“”\x60\[\],{}])(?:/|[a-z]:[\\/]|\\\\|~/)`)
+
+// ContainsAbsolutePath recognizes host paths inside display text.
+func ContainsAbsolutePath(value string) bool { return absolutePath.MatchString(value) }
+
+func haepariScalars(doc object, names string) object {
+	out := scalars(doc, names)
+	for key, value := range out {
+		if text, ok := value.(string); ok && ContainsAbsolutePath(text) {
+			delete(out, key)
+		}
+	}
+	return out
+}
+
 func projectHaepariRecord(doc object) (object, bool) {
-	out := scalars(doc, "schema type job_id cursor reason")
+	out := haepariScalars(doc, "schema type job_id cursor reason")
 	if textField(doc, "type") == "page" || textField(doc, "type") == "resync" {
 		batch, ok := doc["events"].(object)
 		if !ok {
@@ -201,7 +263,7 @@ func projectHaepariRecord(doc object) (object, bool) {
 }
 
 func projectHaepariBatch(doc object) (object, bool) {
-	out := scalars(doc, "current_cursor next_cursor more")
+	out := haepariScalars(doc, "current_cursor next_cursor more")
 	const receipt = "job_id job_revision job_state verdict event_cursor"
 	nestedScalars(out, doc, "snapshot", receipt)
 	nestedScalars(out, doc, "resync", receipt)
@@ -210,13 +272,13 @@ func projectHaepariBatch(doc object) (object, bool) {
 }
 
 func projectHaepariEvent(doc object) object {
-	out := scalars(doc, "cursor job_id kind")
+	out := haepariScalars(doc, "cursor job_id kind")
 	if payload, ok := doc["payload"].(object); ok {
 		switch textField(doc, "kind") {
 		case "finished":
-			out["payload"] = scalars(payload, "verdict cleanup_outcome reason")
+			out["payload"] = haepariScalars(payload, "verdict cleanup_outcome reason")
 		case "interrupted":
-			out["payload"] = scalars(payload, "from reason")
+			out["payload"] = haepariScalars(payload, "from reason")
 		}
 	}
 	return out
