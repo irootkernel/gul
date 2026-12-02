@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Role | Shared implementation dossier for roadmap Epics E18..E33 |
-| Status | Adopted in E18-T1. INIT-01 is Active and the roadmap records E18 progress |
+| Status | Adopted in E18-T1. INIT-01 is Active; E18 is Completed and accepted by Master |
 | Authority | Planning and acceptance reference. The [roadmap](../roadmap.md) owns IDs, order, status and activation. The five source-of-truth documents govern implementation |
 | Interfaces | [Aquarium interface set v1](../aquarium-interfaces/README.md), accepted by Master on 2026-11-29. Its Appendix A records D1–D49 |
 | Initiatives | [Cockpit Initiatives](../initiatives/README.md) INIT-01..INIT-08 (D40–D46): the packages of whole Epics that set the Epic order, the acceptance Tasks and the Handoffs at each tool Epic start |
@@ -501,6 +501,7 @@ The interface specification keeps its own open-items list. Section 10 links the 
 | 2026-12-02 | E18-T9 added canonical Git refs and worktree discovery for registered Workspaces, the I5 ref codecs and the live HEAD and roadmap refs for session creation. E19-T1 owns the engine integration |
 | 2026-12-02 | E18-T10 added the Korean Cockpit menu and scoped tool health. The [INIT-01 progress log](../initiatives/INIT-01-cockpit-foundation.md#9-progress-log) records the E18-T1 through E18-T10 platform check with the fake I1 and I4 tools. |
 | 2026-12-02 | E18 assembled validation recorded Gul's E18-T4 resolution of R2-12 and the two remaining producer tasks. |
+| 2026-12-02 | E18 assembled validation remediated integration seams at `d379807`, passed fresh full serial `make test` and SOT gates, and was accepted by Master. The roadmap marks E18 `Completed`; E19 awaits the K1 binary digest pin. |
 
 ## 10. Review items for first Tasks
 

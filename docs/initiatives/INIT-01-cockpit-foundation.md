@@ -39,7 +39,8 @@
 
 ## 3. Order and gates
 
-1. Gul E18. K0 is satisfied. The Master-approved Execution Envelope records
+1. Gul E18 is Completed (accepted by Master after assembled validation at
+   `d379807`). K0 is satisfied. The Master-approved Execution Envelope records
    the Phase 0 pass at `a53dd0f` immediately before E18 launch:
    `bash scripts/check-sot.sh`, `node scripts/test-sot.mjs` and serial
    `make test` all exited 0.
@@ -199,3 +200,4 @@ and E19-T2 has passed (D44).
 | 2026-11-29 | Registered under D40–D46 |
 | 2026-12-02 | E18-T1 completed the v2 rebaseline and adopted the cockpit under D47–D49. The approved Execution Envelope records the Phase 0 structural, fixture and serial `make test` passes (all exit 0) on `a53dd0f` before E18 launch. Dolgorae EPIC-036 is COMPLETED at `2e5235a3b9d2d51cb463bee6bbe2ca145b219622`. K1 is pending. Record the delivered EPIC-036 build binary digest here under Initiative index §7, step 4 before E19 enters |
 | 2026-12-02 | E18-T1 through E18-T10 delivered the Cockpit platform, the Korean shell for eight areas and `UntrustedText`. All 12 `TestCockpitPlatformAcceptance` subtests passed with a fake Sorage I1 service, a fake Gaori I4 CLI and the Dolgorae v2 mock. The suite covers §5.2 scenarios 1–9, the §5.3 negative remote checks and the §5.4 states. A fresh full serial `make test` run passed, as did the SOT validator and its fixtures. E19 awaits final E18 validation and acceptance and the K1 binary digest pin. |
+| 2026-12-02 | E18 assembled validation remediated seams in `d379807`, passed a fresh full serial `make test` and SOT check on exact HEAD bytes, and cleared the four-reviewer independent validation panel unanimously. Master accepted E18 and the roadmap marks E18 `Completed`. INIT-01 stays `Active`; E19 awaits the K1 binary digest pin. |

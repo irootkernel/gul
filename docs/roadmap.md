@@ -3,9 +3,9 @@
 | Field | Value |
 | --- | --- |
 | Role | Sole authority for task identity, order, status, dependencies, and phase |
-| Revision | 2026-12-02 E18-T10 completed the Cockpit shell and added the assembled platform check. E18..E33 were registered on 2026-11-29 under D31..D46 |
+| Revision | 2026-12-02 Epic E18 completed and accepted by Master after assembled validation (`d379807`). E18..E33 were registered on 2026-11-29 under D31..D46 |
 | Active Task | None |
-| Next | E19-T1 (after E18 validation and acceptance, and K1) |
+| Next | E19-T1 (after K1) |
 | Required provider | Shipped Dolgorae v2 daemon over the verified local Unix socket. E19 uses the EPIC-036 build pinned under K1 for cockpit integration |
 
 The E14 assembly and E2-T0 published v0.1.3 qualification are historical. Section 6 records the cutover shipped in Gul v0.1.0.
@@ -330,7 +330,7 @@ the roadmap owns membership, order and status.
 | E15 | Completed | Contract adoption and foundation closeout; retained completed T1..T4 and T21; product allocations preserved Retired | None |
 | E17 | Completed | Corrected H1 contract adoption and Gul delta H2; bounded Phase 3 correction | None |
 | E16 | Completed | Complete phone-first product and Gul-owned candidate campaign; E16-T1..T16; Phase 4 H4 closeout precedes provider final verification | [Memo](implementation-memo.md#e16-profile-2-remediation-and-final-h3-candidate-binding-2026-11-23) |
-| E18 | In Progress | [INIT-01](initiatives/INIT-01-cockpit-foundation.md) Preparation: cockpit adoption record and platform foundation: registry, adapters, service client, CLI runner, step-up and device audit, router, event fan-in, Workspace anchors and cockpit shell, on fake tools | [Cockpit](todo/GUL-COCKPIT.md) |
+| E18 | Completed | [INIT-01](initiatives/INIT-01-cockpit-foundation.md) Preparation: cockpit adoption record and platform foundation: registry, adapters, service client, CLI runner, step-up and device audit, router, event fan-in, Workspace anchors and cockpit shell, on fake tools | [Cockpit](todo/GUL-COCKPIT.md) |
 | E19 | Planned | [INIT-01](initiatives/INIT-01-cockpit-foundation.md) Integration: Dolgorae correlation context consumed; INIT-01 acceptance | [Cockpit](todo/GUL-COCKPIT.md) |
 | E20 | Planned | [INIT-02](initiatives/INIT-02-library.md) Preparation: untrusted-content shell, viewer protocol host side, streaming proxy and Library frame on fixtures | [Cockpit](todo/GUL-COCKPIT.md) |
 | E21 | Planned | [INIT-02](initiatives/INIT-02-library.md) Integration: Haeryong service profile, published screens, remote reading, lifecycle and intake; INIT-02 acceptance | [Cockpit](todo/GUL-COCKPIT.md) |
