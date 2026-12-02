@@ -9,9 +9,7 @@ import (
 	"net"
 	"net/url"
 	"strconv"
-	"sync"
 	"time"
-	"unsafe"
 
 	"github.com/rootkernel/gul/internal/auth"
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -36,10 +34,10 @@ func (h WailsHost) Run(onShutdown func()) error {
 // RunContext closes the native window on process cancellation. The caller
 // retains responsibility for draining only the core it owns.
 func (h WailsHost) RunContext(ctx context.Context, onShutdown func()) error {
-	return h.run(ctx, onShutdown, installNativeHTTPS, desktopLoadTimeout)
+	return h.run(ctx, onShutdown, desktopLoadTimeout, nil)
 }
 
-func (h WailsHost) run(ctx context.Context, onShutdown func(), install func(unsafe.Pointer, string, [sha256.Size]byte, string, []byte) bool, timeout time.Duration) error {
+func (h WailsHost) run(ctx context.Context, onShutdown func(), timeout time.Duration, onShown func()) error {
 	origin, pin, script, err := h.nativeConfiguration()
 	if err != nil {
 		return err
@@ -51,12 +49,6 @@ func (h WailsHost) run(ctx context.Context, onShutdown func(), install func(unsa
 	if onShutdown != nil {
 		defer onShutdown()
 	}
-	// Wails starts its initial load while creating the native window. The
-	// inert page lets us install trust and the script before any HTTPS load.
-	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Name: "main", Title: "Gul", Width: 1100, Height: 760,
-		URL: "about:blank", Hidden: true,
-	})
 	ready, done := make(chan struct{}), make(chan struct{})
 	failure := make(chan error, 1)
 	fail := func(err error) {
@@ -89,28 +81,45 @@ func (h WailsHost) run(ctx context.Context, onShutdown func(), install func(unsa
 				app.Quit()
 			}
 		}()
-	})
-	var navigation sync.Mutex
-	phase := 0
-	window.RegisterHook(events.Mac.WebViewDidFinishNavigation, func(*application.WindowEvent) {
-		navigation.Lock()
-		defer navigation.Unlock()
-		switch phase {
-		case 0:
-			phase = 1
-			var ok bool
-			application.InvokeSync(func() {
-				ok = install(window.NativeWindow(), origin, pin, script, h.CertificateDER)
-			})
-			if !ok {
-				fail(errors.New("desktop HTTPS trust installation failed"))
+
+		// Once Wails is running, NewWithOptions creates the native window
+		// synchronously on the main thread. Install the pin and script there
+		// before the HTTPS request. The inert load needs no finish event.
+		var startupErr error
+		application.InvokeSync(func() {
+			if ctx.Err() != nil {
 				return
 			}
-			window.SetURL(h.URL)
-		case 1:
-			phase = 2
-			close(ready)
-			window.Show()
+			window := app.Window.NewWithOptions(application.WebviewWindowOptions{
+				Name: "main", Title: "Gul", Width: 1100, Height: 760,
+				URL: "about:blank", Hidden: true,
+			})
+			if !installNativeHTTPS(window.NativeWindow(), origin, pin, script, h.CertificateDER, onShown != nil) {
+				startupErr = errors.New("desktop HTTPS trust installation failed")
+				return
+			}
+			shown := false
+			window.RegisterHook(events.Mac.WebViewDidFinishNavigation, func(*application.WindowEvent) {
+				application.InvokeSync(func() {
+					// Wails dispatches window callbacks asynchronously. An
+					// event from the inert page cannot open the window.
+					if shown || ctx.Err() != nil || !nativeHTTPSReady(window.NativeWindow()) {
+						return
+					}
+					shown = true
+					window.Show()
+					close(ready)
+					if onShown != nil {
+						onShown()
+					}
+				})
+			})
+			if !beginNativeHTTPS(window.NativeWindow()) {
+				startupErr = errors.New("desktop HTTPS navigation did not start")
+			}
+		})
+		if startupErr != nil {
+			fail(startupErr)
 		}
 	})
 	err = app.Run()

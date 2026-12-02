@@ -9,7 +9,6 @@ import (
 	"mime"
 	"net/http"
 	"strings"
-	"time"
 
 	"connectrpc.com/connect"
 	"github.com/rootkernel/gul/internal/cockpit/contracts"
@@ -57,11 +56,7 @@ func (b *BrowserBoundary) cockpitWatch(events *fanin.Broker) http.HandlerFunc {
 		}
 		defer release()
 		controller := http.NewResponseController(w)
-		stop := context.AfterFunc(ctx, func() {
-			_ = controller.SetReadDeadline(time.Now())
-			_ = controller.SetWriteDeadline(time.Now())
-		})
-		defer stop()
+		defer interruptResponseOnCancel(ctx, controller, true)()
 
 		var input cockpitWatchRequest
 		if !cockpitEventRequest(w, r, &input) || !cockpitSelector(input.Workspace) ||

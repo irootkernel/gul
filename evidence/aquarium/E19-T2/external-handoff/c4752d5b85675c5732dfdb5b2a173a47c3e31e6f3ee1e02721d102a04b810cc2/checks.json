@@ -1,0 +1,144 @@
+{
+  "campaigns": {
+    "native_wails_https": {
+      "outcome": "pass",
+      "test": "TestNativeWailsHTTPS",
+      "race": true,
+      "duration_seconds": 0.56,
+      "parent_test_duration_seconds": 2.3,
+      "go_package_duration_seconds": 3.698,
+      "cleanup": "pass",
+      "orphans": 0
+    },
+    "init01_go_acceptance": {
+      "outcome": "pass",
+      "test": "TestINIT01Acceptance",
+      "race": true,
+      "duration_seconds": 95.47,
+      "go_package_duration_seconds": 96.995,
+      "passed_checks": 15,
+      "total_checks": 15,
+      "cleanup": "pass",
+      "orphans": 0
+    },
+    "phase4_four_surface": {
+      "outcome": "pass",
+      "command": "python3 test/acceptance/init01/run.py --allow-dirty",
+      "duration_seconds": null,
+      "duration_note": "The Coordinator report and log do not record elapsed time.",
+      "passed_checks": 14,
+      "total_checks": 14,
+      "cleanup": "pass",
+      "orphans": 0
+    },
+    "q6_live_account_smoke": {
+      "outcome": "pass",
+      "test": "TestLiveGulDolgoraeV2EndToEnd",
+      "duration_seconds": 42.15,
+      "go_package_duration_seconds": 43.439,
+      "passed_checks": 7,
+      "total_checks": 7,
+      "cleanup": "pass",
+      "orphans": 0
+    },
+    "serial_make_test": {
+      "outcome": "pass",
+      "command": "env -u GUL_INIT01_ACCEPTANCE make test",
+      "exit_code": 0,
+      "duration_seconds": null,
+      "duration_note": "The Coordinator log does not record the serial run's total elapsed time.",
+      "exit_source": "Coordinator confirmed the process exit status. The log records completed stages.",
+      "stages": [
+        "toolchain",
+        "frontend bundle reproducibility",
+        "API check",
+        "Bun typecheck",
+        "Bun tests",
+        "Go race suite",
+        "release-tagged CLI tests",
+        "headed Chrome E2E"
+      ],
+      "bun_tests": {
+        "passed": 167,
+        "failed": 0,
+        "files": 32,
+        "duration_seconds": 20.59
+      },
+      "api_package_duration_seconds": 76.838,
+      "release_cli_package_duration_seconds": 6.729,
+      "headed_chrome_suites": [
+        {
+          "suite": "frontend/browser/verify-settings.py",
+          "outcome": "pass"
+        },
+        {
+          "suite": "frontend/browser/verify-operator.py",
+          "outcome": "pass"
+        },
+        {
+          "suite": "frontend/browser/verify-session-management.py",
+          "outcome": "pass"
+        },
+        {
+          "suite": "frontend/browser/verify-v2-acceptance.py",
+          "outcome": "pass"
+        },
+        {
+          "suite": "frontend/browser/verify-push.py",
+          "outcome": "pass"
+        }
+      ]
+    }
+  },
+  "api_race": {
+    "outcome": "pass",
+    "command": "go test -race ./internal/delivery/api",
+    "duration_seconds": 80.6,
+    "duration_source": "Coordinator's standalone run summary",
+    "segmentation_faults": 0,
+    "serial_make_test_package_duration_seconds": 76.838
+  },
+  "fixed_production_defects": [
+    {
+      "source_files": [
+        "internal/desktop/native_https_darwin.m",
+        "internal/desktop/wails_darwin.go"
+      ],
+      "defect": "WKWebView startup could discard verified response proof on an unrelated or out-of-order navigation callback.",
+      "fix": "Track the pinned main-frame navigation across action, response, commit and finish. Ignore unrelated inert navigation callbacks.",
+      "verification": [
+        "TestNativeWailsHTTPS",
+        "TestNativeNavigationRetainsOnlyCurrentVerifiedResponse",
+        "Phase 4 app.package-native"
+      ],
+      "outcome": "pass"
+    },
+    {
+      "source_files": [
+        "internal/delivery/api/cockpit_events.go",
+        "internal/delivery/api/cockpit.go"
+      ],
+      "defect": "A context cancellation callback could set a deadline after the HTTP/2 handler returned and its response writer was recycled.",
+      "fix": "Synchronize cancellation and handler return for Watch, upload and download deadlines.",
+      "verification": [
+        "TestResponseCancellationWaitsForDeadlineAtHandlerReturn",
+        "API race suite",
+        "Phase 4 web.event-privacy",
+        "Phase 4 dashboard.S8"
+      ],
+      "outcome": "pass"
+    }
+  ],
+  "sot": {
+    "bash scripts/check-sot.sh": {
+      "outcome": "pass",
+      "exit_code": 0,
+      "summary": "116 executable Tasks, 1 deferred, 0 active, 210 active requirements, 7 deferred requirements, 58 ADRs, 161 permanent Task IDs (20 reserved); DAG, Epic blocks/order, phases, owners, identities, and links valid; committed identity history verified"
+    },
+    "node scripts/test-sot.mjs": {
+      "outcome": "pass",
+      "exit_code": 0,
+      "summary": "Git baseline, first-adoption, source-export, 85 structural and 35 release-readiness negative cases"
+    }
+  }
+}

@@ -42,6 +42,57 @@ the test sessions, verifies the child identity and reaps the child. Use
 `lsof` for the process and socket checks. E19-T2 owns provider environment
 observation and the complete INIT-01 campaign.
 
+### E19-T2 INIT-01 acceptance
+
+Run these commands on interactive, unsandboxed macOS arm64 with the pinned Go
+toolchain, Python 3.11 or newer, `lsof`, Chrome and `playwright-cli`. Use a
+case-insensitive volume for `/tmp`. Set `K1` to the absolute path of the
+Dolgorae v0.2.0 binary from commit
+`2e5235a3b9d2d51cb463bee6bbe2ca145b219622`, with SHA-256
+`92ec5a5aaf5d6a097ffdfc767faebcb3c42011bc7679d8a127d0a4bd57b0b066`.
+Keep the pinned `fake_codex.py` available in the sibling Dolgorae checkout.
+
+```sh
+report_dir=$(mktemp -d /tmp/gul-init01-reports.XXXXXX)
+report_dir=$(cd "$report_dir" && pwd -P)
+GUL_INIT01_ACCEPTANCE=1 GUL_INIT01_DOLGORAE_BIN="$K1" \
+  GUL_INIT01_REPORT_OUT="$report_dir/acceptance.json" \
+  bash scripts/with-test-go.sh env GOTOOLCHAIN=local go test -v -race -count=1 \
+  ./internal/host -run '^TestINIT01Acceptance$'
+
+GUL_RUN_NATIVE_WAILS_TEST=1 \
+  bash scripts/with-test-go.sh env GOTOOLCHAIN=local go test -v -race -count=1 ./internal/desktop
+
+python3 -B test/acceptance/init01/run.py \
+  --dolgorae-bin "$K1" --codex-bin "$CODEX_BIN" --codex-sha256 "$CODEX_SHA256" \
+  --report-out "$report_dir/phase4.json"
+```
+
+Run Phase 4 from the clean candidate commit. Supply the approved Codex
+binary and its SHA-256 in `CODEX_BIN` and `CODEX_SHA256`. The server check
+runs this binary against accountless loopback Responses and uses a pinned
+stdio fixture for the deterministic protected-answer sequence. The app check
+packages `Gul Candidate.app` and runs the native window test. Chrome uses
+separate profiles for Mac-local and loopback-Serve remote origins.
+
+Both opt-in campaigns write their reports atomically and audit their isolated
+processes and sockets before removing scratch. The reports contain observed
+check outcomes and artifact digests. Provider environment captures and tool
+traffic are private scratch inputs. The Coordinator records the fresh test,
+SOT, live-account and campaign results in the promoted evidence package after
+verification.
+
+```sh
+env -u GUL_INIT01_ACCEPTANCE -u GUL_RUN_NATIVE_WAILS_TEST make test
+bash scripts/check-sot.sh
+node scripts/test-sot.mjs
+git diff --check
+```
+
+The live-account smoke at the top of this file requires separate approval.
+Retain its Codex CLI version and SHA-256 with its results. The two E19-T2
+opt-in tests skip during the default suite.
+
 ### E18-T2 registry checks
 
 The domain, config, settings, Dolgorae client, host and API suites cover I7 pin

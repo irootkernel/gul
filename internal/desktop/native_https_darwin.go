@@ -14,7 +14,7 @@ import (
 	"unsafe"
 )
 
-func installNativeHTTPS(window unsafe.Pointer, origin string, pin [32]byte, script string, der []byte) bool {
+func installNativeHTTPS(window unsafe.Pointer, origin string, pin [32]byte, script string, der []byte, trace bool) bool {
 	if window == nil {
 		return false
 	}
@@ -27,7 +27,15 @@ func installNativeHTTPS(window unsafe.Pointer, origin string, pin [32]byte, scri
 	cScript := C.CString(script)
 	defer C.free(unsafe.Pointer(cScript))
 	return bool(C.gulInstallNativeHTTPS(window, cOrigin, (*C.uint8_t)(unsafe.Pointer(&pin[0])), cScript,
-		C.int64_t(cert.NotBefore.Unix()), C.int64_t(cert.NotAfter.Unix())))
+		C.int64_t(cert.NotBefore.Unix()), C.int64_t(cert.NotAfter.Unix()), C.bool(trace)))
+}
+
+func beginNativeHTTPS(window unsafe.Pointer) bool {
+	return bool(C.gulBeginNativeHTTPS(window))
+}
+
+func nativeHTTPSReady(window unsafe.Pointer) bool {
+	return bool(C.gulNativeHTTPSReady(window))
 }
 
 func probeNativeHTTPS(origin, candidate string, pin [32]byte, der []byte) bool {

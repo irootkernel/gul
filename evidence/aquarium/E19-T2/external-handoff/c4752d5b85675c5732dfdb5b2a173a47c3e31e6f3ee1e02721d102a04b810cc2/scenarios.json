@@ -1,0 +1,152 @@
+{
+  "go_acceptance": {
+    "checks": {
+      "S1": {
+        "outcome": "pass",
+        "duration_seconds": 7.63,
+        "coverage": "Shipped Gul discovered K1 on the isolated PATH without executable or socket overrides. Desktop registered the pinned I1 and I4 fixtures, including I4 handshake argv. Remote registration was refused with the revision unchanged."
+      },
+      "S2": {
+        "outcome": "pass",
+        "duration_seconds": 10.16,
+        "coverage": "Stopping I1 and removing I4 made the respective areas unavailable. Real K1 create, turn, approval, close and history remained usable."
+      },
+      "S3": {
+        "outcome": "pass",
+        "duration_seconds": 5.2,
+        "coverage": "The campaign distinguished incompatible tools from a per-target I4 failure. Unknown schema content produced no partial render."
+      },
+      "S4": {
+        "outcome": "pass",
+        "duration_seconds": 3.76,
+        "coverage": "Allowlisted remote read and write carried the I2 client context. The first-release ceiling rejected excluded operations before any upstream call."
+      },
+      "S5": {
+        "outcome": "pass",
+        "duration_seconds": 19.14,
+        "coverage": "The injected clock covered missing step-up, five minutes minus one millisecond, and exact five-minute expiry on destructive I1 and a real K1 protected question. The remote delivery counts were 0, 1 and 0. Mac-local protected input followed local policy."
+      },
+      "S6": {
+        "outcome": "pass",
+        "duration_seconds": 3.74,
+        "coverage": "Remote administration was refused after step-up. Mac-local step-up and explicit confirmation produced exactly one I1 delivery and the expected state change."
+      },
+      "S7": {
+        "outcome": "pass",
+        "duration_seconds": 9.5,
+        "coverage": "CLI TERM-to-KILL grace met the three-second minimum. Oversized unpaged output produced a distinct error and preserved the last good snapshot. Retries were limited to retryable errors."
+      },
+      "S8": {
+        "outcome": "pass",
+        "duration_seconds": 3.3,
+        "coverage": "I1 resync invalidated and reread its snapshot. An I4 marker caused a reread. The Phase 4 tab switch used authenticated Focus, verified 11 seconds with zero marker and data reads, then verified one read and a Watch update on resume."
+      },
+      "S9": {
+        "outcome": "pass",
+        "duration_seconds": 2.81,
+        "coverage": "A symlinked parent and two linked worktrees on the case-insensitive fixture volume produced one canonical repository ref and two distinct worktree refs."
+      },
+      "S10": {
+        "outcome": "pass",
+        "duration_seconds": 9.07,
+        "coverage": "Real K1 create, turn, approval, close and history passed with additive snapshot and capability data. Gul restart preserved K1 PID, start identity and socket and read the existing session."
+      },
+      "S11": {
+        "outcome": "pass",
+        "duration_seconds": 7.87,
+        "coverage": "Ordered explicit refs survived creation, a turn and readback. Workspace, ref, intersection and empty-result filters matched expected sessions. The same provider process had the v1 session and root-session refs followed by up to 14 external refs in stored order, within 4096 bytes. The mobile view wrapped the long ref without horizontal overflow."
+      },
+      "5.3.static-errors-and-egress": {
+        "outcome": "pass",
+        "duration_seconds": 2.53,
+        "coverage": "Remote errors exposed only the pinned static fields. Native error details and browser authentication data stayed inside their boundaries. Loopback Serve classified as remote, reserved headers were stripped, and off-endpoint redirects were refused."
+      },
+      "5.3.event-snapshot-live-replay": {
+        "outcome": "pass",
+        "duration_seconds": 3.71,
+        "coverage": "Origin, remote exposure and handle visibility were enforced before serialization on snapshots, live updates and replay."
+      },
+      "5.4.busy-unavailable-incompatible-empty": {
+        "outcome": "pass",
+        "duration_seconds": 2.75,
+        "coverage": "The tool health and empty-result checks passed. The busy CLI had zero duplicate in-flight reads."
+      },
+      "cleanup": {
+        "outcome": "pass",
+        "duration_seconds": null,
+        "coverage": "The campaign verified all scratch-owned process groups and sockets were gone and the open-file scan was empty."
+      }
+    }
+  },
+  "phase4": {
+    "checks": {
+      "server.shipped-S1-S10-S11": "pass",
+      "server.scripted-responses": "pass",
+      "app.package-native": "pass",
+      "app.diagnose": "pass",
+      "app.desktop-S1-S6": "pass",
+      "web.remote-S1-S4-S5-S6-5.3": "pass",
+      "web.event-privacy": "pass",
+      "dashboard.navigation": "pass",
+      "dashboard.S1-S3-5.4": "pass",
+      "dashboard.S8": "pass",
+      "dashboard.S9": "pass",
+      "dashboard.S10": "pass",
+      "dashboard.S11-mobile-wrap": "pass",
+      "cleanup": "pass"
+    },
+    "details": {
+      "dashboard.S8": {
+        "hidden_trigger": "tab_switch_authenticated_focus_probe"
+      }
+    },
+    "dashboard.S8": {
+      "paused_seconds": 11,
+      "marker_reads_while_paused": 0,
+      "data_reads_while_paused": 0,
+      "data_reads_on_resume": 1
+    }
+  },
+  "q6_live_account_smoke": {
+    "authorization": "Master Q6 authorized a live-account smoke with the pinned build.",
+    "environment": "The daemon inherited the invoking user's HOME for provider authentication. Dolgorae home and socket, Gul data and the Workspace were isolated.",
+    "checks": [
+      {
+        "step": 1,
+        "outcome": "pass",
+        "coverage": "Started the real Gul HTTPS host, served the checked React bundle and completed initial account setup and sign-in."
+      },
+      {
+        "step": 2,
+        "outcome": "pass",
+        "coverage": "Registered a Workspace, inspected live provider capabilities and verified Role save, list and get. The remote request for fully scoped auto-approval was refused."
+      },
+      {
+        "step": 3,
+        "outcome": "pass",
+        "coverage": "Created a real Claude session, observed a Watch delta and verified conversation memory across two turns."
+      },
+      {
+        "step": 4,
+        "outcome": "pass",
+        "coverage": "Created a real Codex session, observed the pending command approval and received the expected reply after approval."
+      },
+      {
+        "step": 5,
+        "outcome": "pass",
+        "coverage": "Verified foreign Workspace containment against a live upstream session."
+      },
+      {
+        "step": 6,
+        "outcome": "pass",
+        "coverage": "Restarted Gul, verified the same Dolgorae PID and read retained session history."
+      },
+      {
+        "step": 7,
+        "outcome": "pass",
+        "coverage": "Restarted Dolgorae, resumed the session through Gul, verified conversation memory on the next turn and closed both sessions."
+      }
+    ],
+    "orphans": 0
+  }
+}

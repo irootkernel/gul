@@ -1,0 +1,38 @@
+{
+  "base_commit": "42fa0fab9642ec44b7f3f2cace07e6747940e5b6",
+  "source_dirty": true,
+  "capture": {
+    "phase4_argument": "--allow-dirty",
+    "source_state": "The Phase 4 executable was built from the pre-commit E19-T2 worktree against the base commit.",
+    "completion_candidate": "The E19-T2 candidate commit is pending final assessment. It will carry the tested code and tests plus the canonical documentation and promoted evidence added after capture.",
+    "binding": "The release-tagged app executable digest identifies the captured bytes. Phase 4 also checked the package manifest against the base commit, working diff digest, untracked-file digests and packaged-file digests."
+  },
+  "dolgorae_k1": {
+    "version": "0.2.0",
+    "commit": "2e5235a3b9d2d51cb463bee6bbe2ca145b219622",
+    "content_sha256": "92ec5a5aaf5d6a097ffdfc767faebcb3c42011bc7679d8a127d0a4bd57b0b066",
+    "api_version": "v2",
+    "openapi_sha256": "363c88c838db8cecaa8a4e03cf20d4af2a582ae31c86670ebccde241be36e4a6",
+    "fake_codex_py_sha256": "d22a06bacbd1a96d7e07bc37474b127a5e037b3f59aaec37a3f5760315384941"
+  },
+  "candidate_app": {
+    "content_sha256": "c4752d5b85675c5732dfdb5b2a173a47c3e31e6f3ee1e02721d102a04b810cc2",
+    "package_manifest_sha256": "23e5be5f1cc22be48e01452eb63f9d32158759863048532913ea603f2b78411c",
+    "build_tags": [
+      "release"
+    ]
+  },
+  "server_binaries": {
+    "gul_sha256": "d683b978d2f71e78b290206a4c15130647ac17d9b6de940980c15f21d6ee9e33",
+    "demo_host_sha256": "f0a495dc09e6f6da3fb9731d2aca5785285385897c924c79ceda398254856792"
+  },
+  "codex_cli": {
+    "version": "codex-cli 0.172.0",
+    "content_sha256": "f30a99714dc984876864239ef60563949b1e21421a7c9180422f51fd39186bc6",
+    "campaigns": [
+      "5.1.scripted-loopback-responses",
+      "Q6.live-account-smoke"
+    ],
+    "q6_pin_source": "Coordinator confirmed the same executable digest for Q6. The Q6 log confirms the CLI version."
+  }
+}

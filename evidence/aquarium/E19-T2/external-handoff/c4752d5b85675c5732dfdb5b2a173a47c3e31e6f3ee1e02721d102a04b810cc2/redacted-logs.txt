@@ -1,0 +1,57 @@
+E19-T2 redacted Coordinator campaign summary
+
+PASS TestNativeWailsHTTPS (0.56s child, 2.30s parent, 3.698s Go package)
+Pinned loopback HTTPS rendered the bootstrap in the native window. Shutdown and scratch process checks passed with 0 orphans.
+PASS TestNativeNavigationRetainsOnlyCurrentVerifiedResponse
+
+PASS TestINIT01Acceptance (95.47s test, 96.995s Go package), 15/15
+PASS S1 (7.63s)
+PASS S2 (10.16s)
+PASS S3 (5.20s)
+PASS S4 (3.76s)
+PASS S5 (19.14s)
+PASS S6 (3.74s)
+PASS S7 (9.50s)
+PASS S8 (3.30s)
+PASS S9 (2.81s)
+PASS S10 (9.07s)
+PASS S11 (7.87s)
+PASS 5.3.static-errors-and-egress (2.53s)
+PASS 5.3.event-snapshot-live-replay (3.71s)
+PASS 5.4.busy-unavailable-incompatible-empty (2.75s)
+PASS cleanup (0 orphans)
+
+PASS Phase 4, 14/14, cleanup pass with 0 orphans
+PASS server.shipped-S1-S10-S11
+PASS server.scripted-responses
+PASS app.package-native
+PASS app.diagnose
+PASS app.desktop-S1-S6
+PASS web.remote-S1-S4-S5-S6-5.3
+PASS web.event-privacy
+PASS dashboard.navigation
+PASS dashboard.S1-S3-5.4
+PASS dashboard.S8
+PASS dashboard.S9
+PASS dashboard.S10
+PASS dashboard.S11-mobile-wrap
+PASS cleanup
+dashboard.S8 hidden trigger was tab_switch_authenticated_focus_probe.
+
+PASS TestLiveGulDolgoraeV2EndToEnd (42.15s test, 43.439s Go package), 7/7 with 0 orphans
+Q6 inherited provider authentication through the user's HOME and used isolated Dolgorae and Gul data.
+The live log reported two Workspace Git anchor warnings. The seven smoke checks passed.
+
+PASS env -u GUL_INIT01_ACCEPTANCE make test (exit 0, Coordinator result)
+Bun passed 167 tests in 20.59s. The API package took 76.838s under the serial race suite.
+COMPLETED frontend/browser/verify-settings.py
+COMPLETED frontend/browser/verify-operator.py
+COMPLETED frontend/browser/verify-session-management.py
+COMPLETED frontend/browser/verify-v2-acceptance.py
+COMPLETED frontend/browser/verify-push.py
+
+PASS standalone go test -race ./internal/delivery/api (80.6s, Coordinator result, 0 segmentation faults)
+The Phase 4 and serial make test logs contain no total elapsed time.
+
+SOT checks passed: 116 executable Tasks, 1 deferred, 0 active, 210 active requirements, 7 deferred requirements, 58 ADRs, 161 permanent Task IDs (20 reserved); DAG, Epic blocks/order, phases, owners, identities, and links valid; committed identity history verified
+SOT validator fixtures passed: Git baseline, first-adoption, source-export, 85 structural and 35 release-readiness negative cases

@@ -8,6 +8,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"sync"
 	"time"
 
 	"connectrpc.com/connect"
@@ -59,16 +60,8 @@ func (b *BrowserBoundary) cockpit(c *router.Router, download bool) http.Handler 
 			writeCockpitJSON(w, status, contracts.RemoteError{Code: "invalid_request", Class: contracts.ActionFixRequest})
 			return
 		}
-		var stop func() bool
 		if input.Stream != nil || download {
-			controller := http.NewResponseController(w)
-			stop = context.AfterFunc(ctx, func() {
-				if input.Stream != nil {
-					_ = controller.SetReadDeadline(time.Now())
-				}
-				_ = controller.SetWriteDeadline(time.Now())
-			})
-			defer stop()
+			defer interruptResponseOnCancel(ctx, http.NewResponseController(w), input.Stream != nil)()
 		}
 		dispatch := c.Invoke
 		if download {
@@ -93,6 +86,32 @@ func (b *BrowserBoundary) cockpit(c *router.Router, download bool) http.Handler 
 			panic(http.ErrAbortHandler)
 		}
 	})
+}
+
+// interruptResponseOnCancel unblocks stream I/O on cancellation. Its returned
+// cleanup must run before ServeHTTP returns and net/http recycles the writer.
+func interruptResponseOnCancel(ctx context.Context, controller *http.ResponseController, readBody bool) func() {
+	var mu sync.Mutex
+	var done bool
+	stop := context.AfterFunc(ctx, func() {
+		mu.Lock()
+		defer mu.Unlock()
+		if done {
+			return
+		}
+		deadline := time.Now()
+		if readBody {
+			_ = controller.SetReadDeadline(deadline)
+		}
+		_ = controller.SetWriteDeadline(deadline)
+	})
+	return func() {
+		stop()
+		// A started AfterFunc can still be using the writer when stop returns.
+		mu.Lock()
+		done = true
+		mu.Unlock()
+	}
 }
 
 func cockpitInput(w http.ResponseWriter, r *http.Request, download bool) (router.Input, int) {

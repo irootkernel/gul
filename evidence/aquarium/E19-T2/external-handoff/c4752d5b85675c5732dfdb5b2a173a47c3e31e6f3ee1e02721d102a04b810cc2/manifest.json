@@ -1,0 +1,38 @@
+{
+  "schema": "aquarium.promoted-evidence/v1",
+  "work_unit": {
+    "kind": "task",
+    "id": "E19-T2"
+  },
+  "purpose": "external-handoff",
+  "target": {
+    "git_head": "42fa0fab9642ec44b7f3f2cace07e6747940e5b6",
+    "capture_kind": "release-app-executable",
+    "content_sha256": "sha256:c4752d5b85675c5732dfdb5b2a173a47c3e31e6f3ee1e02721d102a04b810cc2"
+  },
+  "source": {
+    "tool": "gul-init01-acceptance"
+  },
+  "payloads": [
+    {
+      "path": "evidence/aquarium/E19-T2/external-handoff/c4752d5b85675c5732dfdb5b2a173a47c3e31e6f3ee1e02721d102a04b810cc2/checks.json",
+      "media_type": "application/json",
+      "sha256": "sha256:ebdc504ae16ae7132c9755963e264109906f12ad16578e296dc4b05215c393ee"
+    },
+    {
+      "path": "evidence/aquarium/E19-T2/external-handoff/c4752d5b85675c5732dfdb5b2a173a47c3e31e6f3ee1e02721d102a04b810cc2/pins.json",
+      "media_type": "application/json",
+      "sha256": "sha256:5daef7e8d7d13d09394e4de664366aec6eb1677d7b1eb5b490ca84eeeb50374d"
+    },
+    {
+      "path": "evidence/aquarium/E19-T2/external-handoff/c4752d5b85675c5732dfdb5b2a173a47c3e31e6f3ee1e02721d102a04b810cc2/redacted-logs.txt",
+      "media_type": "text/plain",
+      "sha256": "sha256:090ee6b28380f2e3f4fc93cea6d8b64d71c782a8bac9f340166bb2f1d3d4da21"
+    },
+    {
+      "path": "evidence/aquarium/E19-T2/external-handoff/c4752d5b85675c5732dfdb5b2a173a47c3e31e6f3ee1e02721d102a04b810cc2/scenarios.json",
+      "media_type": "application/json",
+      "sha256": "sha256:b8f3812cef1075602b97cdc40b54acd572c75cd94b5d7edad280c610008cabfe"
+    }
+  ]
+}

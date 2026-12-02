@@ -3,9 +3,9 @@
 | Field | Value |
 | --- | --- |
 | Role | Sole authority for task identity, order, status, dependencies, and phase |
-| Revision | 2026-12-02 E19-T1 completed Dolgorae correlation context integration on K1. E18..E33 were registered on 2026-11-29 under D31..D46 |
+| Revision | 2026-12-02 E19-T2 passed INIT-01 acceptance on K1. E18..E33 were registered on 2026-11-29 under D31..D46 |
 | Active Task | None |
-| Next | E19-T2 |
+| Next | E20-T1 |
 | Required provider | Shipped Dolgorae v2 daemon over the verified local Unix socket. E19 uses the EPIC-036 build pinned under K1 for cockpit integration |
 
 The E14 assembly and E2-T0 published v0.1.3 qualification are historical. Section 6 records the cutover shipped in Gul v0.1.0.
@@ -762,10 +762,12 @@ and verification Epic. Entry: E18 Completed and K1 satisfied by the EPIC-036 bui
 Dolgorae fields with every existing flow unchanged, and E19-T2 passes
 against the pinned real Dolgorae build in isolated homes.
 
+E19 remains In Progress pending Checkpoint 2.
+
 | Task | Phase | Status | Predecessors | Owned result and verification |
 | --- | --- | --- | --- | --- |
 | E19-T1 | Post-release | Completed | E18-T10; K1: Dolgorae correlation context | Use the K1-pinned EPIC-036 build. Send explicit refs on session creation (D13), consume returned `context_refs` and apply workspace and ref filters. Resolve refs only for the default instance and tolerate additive snapshot fields |
-| E19-T2 | Post-release | Planned | E19-T1 | INIT-01 acceptance (D42): the INIT-01 scenarios against the pinned delivered Dolgorae EPIC-036 build in isolated homes, verify the existing Dolgorae flows with the new fields and observe the provider process's `AQUARIUM_CONTEXT` under D13. Retain the evidence in Gul |
+| E19-T2 | Post-release | Completed | E19-T1 | INIT-01 acceptance (D42): the pinned Dolgorae EPIC-036 build passed the INIT-01 scenarios in isolated homes, including the existing Dolgorae flows and direct observation of the provider's `AQUARIUM_CONTEXT` under D13. [Promoted evidence](../evidence/aquarium/E19-T2/external-handoff/c4752d5b85675c5732dfdb5b2a173a47c3e31e6f3ee1e02721d102a04b810cc2/manifest.json) |
 
 ### E20: Prepare the Library shell (INIT-02)
 

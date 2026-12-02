@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -17,6 +18,88 @@ import (
 )
 
 const cockpitTestRemote = "https://gul.example.ts.net"
+
+type blockedReadDeadlineWriter struct {
+	http.ResponseWriter
+	readStarted      chan struct{}
+	releaseRead      <-chan struct{}
+	handlerReturned  <-chan struct{}
+	writeAfterReturn chan bool
+}
+
+func (w *blockedReadDeadlineWriter) SetReadDeadline(time.Time) error {
+	close(w.readStarted)
+	<-w.releaseRead
+	return nil
+}
+
+func (w *blockedReadDeadlineWriter) SetWriteDeadline(time.Time) error {
+	select {
+	case <-w.handlerReturned:
+		w.writeAfterReturn <- true
+	default:
+		w.writeAfterReturn <- false
+	}
+	return nil
+}
+
+func TestResponseCancellationWaitsForDeadlineAtHandlerReturn(t *testing.T) {
+	timeout, stop := context.WithTimeout(t.Context(), 5*time.Second)
+	defer stop()
+	ctx, cancel := context.WithCancel(timeout)
+	defer cancel()
+	releaseRead := make(chan struct{})
+	unblock := sync.OnceFunc(func() { close(releaseRead) })
+	defer unblock()
+	returned := make(chan struct{})
+	writer := &blockedReadDeadlineWriter{
+		ResponseWriter:   httptest.NewRecorder(),
+		readStarted:      make(chan struct{}),
+		releaseRead:      releaseRead,
+		handlerReturned:  returned,
+		writeAfterReturn: make(chan bool, 1),
+	}
+	returning := make(chan struct{})
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer interruptResponseOnCancel(r.Context(), http.NewResponseController(w), true)()
+		cancel()
+		select {
+		case <-writer.readStarted:
+			close(returning)
+		case <-timeout.Done():
+		}
+	})
+	request := httptest.NewRequestWithContext(ctx, http.MethodPost, cockpitWatchPath, nil)
+	go func() {
+		handler.ServeHTTP(writer, request)
+		close(returned)
+	}()
+	select {
+	case <-returning:
+	case <-timeout.Done():
+		t.Fatal("cancellation did not enter SetReadDeadline")
+	}
+	// Leave the callback between deadlines while the handler runs its defers.
+	select {
+	case <-returned:
+		t.Error("handler returned with a deadline callback in flight")
+	case <-time.After(50 * time.Millisecond):
+	}
+	unblock()
+	select {
+	case late := <-writer.writeAfterReturn:
+		if late {
+			t.Error("SetWriteDeadline ran after the handler returned")
+		}
+	case <-timeout.Done():
+		t.Fatal("deadline callback did not finish")
+	}
+	select {
+	case <-returned:
+	case <-timeout.Done():
+		t.Fatal("handler did not return after the deadline callback")
+	}
+}
 
 func authenticatedPost(ctx context.Context, origin, path string, body string, session auth.Credentials) *http.Request {
 	r := httptest.NewRequest(http.MethodPost, origin+path, strings.NewReader(body)).WithContext(ctx)

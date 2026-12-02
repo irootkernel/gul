@@ -145,6 +145,8 @@ func TestNativeNavigationRetainsOnlyCurrentVerifiedResponse(t *testing.T) {
 		{"provisional navigation failed", 10, verified | allowed | stopped},
 		{"commit URL differs from verified response", 11, verified | allowed | stopped},
 		{"cached matching trust without a new challenge", 12, allowed | committed | finished},
+		{"late inert callbacks preserve tracked HTTPS response before provisional start", 13, verified | allowed | committed | finished},
+		{"same-origin response for another navigation cannot authorize startup", 14, verified | stopped},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := probeNativeNavigation("https://127.0.0.1:43121", sha256.Sum256(leaf), leaf, other, tc.scenario); got != tc.want {

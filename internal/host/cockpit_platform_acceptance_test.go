@@ -95,10 +95,6 @@ type platformBrowser struct {
 func newPlatform(t *testing.T) *platformFixture {
 	t.Helper()
 	c := config(t)
-	f := &platformFixture{root: filepath.Dir(c.DataDirectory), clock: newPlatformClock()}
-	workspaceRoot := filepath.Join(f.root, "Workspace")
-	platformMkdir(t, workspaceRoot)
-	platformMkdir(t, filepath.Join(workspaceRoot, "Other"))
 	sockets, err := os.MkdirTemp("/tmp", "gul-e18-")
 	if err != nil {
 		t.Fatal(err)
@@ -108,10 +104,22 @@ func newPlatform(t *testing.T) *platformFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.DolgoraeSocket = filepath.Join(sockets, "d.sock")
+	return platformWithProvider(t, c, sockets, "")
+}
+
+func platformWithProvider(t *testing.T, c Config, sockets, liveSocket string) *platformFixture {
+	t.Helper()
+	f := &platformFixture{root: filepath.Dir(c.DataDirectory), clock: newPlatformClock()}
+	workspaceRoot := filepath.Join(f.root, "Workspace")
+	platformMkdir(t, workspaceRoot)
+	platformMkdir(t, filepath.Join(workspaceRoot, "Other"))
 	c.DolgoraeExecutable = ""
-	f.dolgorae = mockdolgorae.New(workspaceRoot)
-	f.dolgoraeServer = platformServeUnix(t, c.DolgoraeSocket, f.dolgorae.Handler())
+	c.DolgoraeSocket = liveSocket
+	if liveSocket == "" {
+		c.DolgoraeSocket = filepath.Join(sockets, "d.sock")
+		f.dolgorae = mockdolgorae.New(workspaceRoot)
+		f.dolgoraeServer = platformServeUnix(t, c.DolgoraeSocket, f.dolgorae.Handler())
+	}
 	f.sorage = newPlatformSorage(t, filepath.Join(sockets, "s.sock"), filepath.Join(f.root, "sorage"), workspaceRoot)
 	f.gaori = newPlatformGaori(t, filepath.Join(f.root, "gaori"))
 
@@ -155,7 +163,15 @@ func newPlatform(t *testing.T) *platformFixture {
 	origin := f.host.Origin()
 	f.local = platformBrowser{base: origin, origin: origin, client: direct, session: issue(), mutationAfter: new(time.Time)}
 	f.desktop = f.local
-	f.desktop.desktop = f.host.Boundary.GrantNativeDesktop()
+	if liveSocket == "" {
+		f.desktop.desktop = f.host.Boundary.GrantNativeDesktop()
+	} else {
+		view, err := Attach(t.Context(), c.DataDirectory)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.desktop.desktop = view.DesktopCredential
+	}
 	backend, err := url.Parse(origin)
 	if err != nil {
 		t.Fatal(err)
@@ -250,7 +266,7 @@ func (b platformBrowser) request(t *testing.T, path string, value any, status in
 				t.Fatal(t.Context().Err())
 			}
 		}
-		defer func() { *b.mutationAfter = time.Now().Add(500 * time.Millisecond) }()
+		defer func() { *b.mutationAfter = time.Now().Add(600 * time.Millisecond) }()
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
@@ -261,7 +277,7 @@ func (b platformBrowser) request(t *testing.T, path string, value any, status in
 	defer resp.Body.Close()
 	body, err := io.ReadAll(resp.Body)
 	if err != nil || resp.StatusCode != status {
-		t.Fatalf("%s status=%d want=%d body=%s err=%v", path, resp.StatusCode, status, body, err)
+		t.Fatalf("%s status=%d want=%d read=%v", path, resp.StatusCode, status, err)
 	}
 	return body
 }
@@ -350,6 +366,7 @@ type platformSorage struct {
 	server       *http.Server
 	socket       string
 	incompatible atomic.Bool
+	adminChanges atomic.Int32
 	snapshot     atomic.Value
 	events       chan string
 	opened       chan struct{}
@@ -484,6 +501,9 @@ func newPlatformSorage(t *testing.T, socket, root, workspaceRoot string) *platfo
 			w.WriteHeader(http.StatusNotFound)
 			_, _ = fmt.Fprintf(w, `{"ok":false,"error":{"code":"NOT_FOUND","message":%q,"details":{"path":%q},"recovery":%q}}`,
 				platformPrivate, socket, platformPrivate)
+		case base + "/admin":
+			s.adminChanges.Add(1)
+			_, _ = io.WriteString(w, platformSorageData("admin-state-updated", ""))
 		case base + "/redirect":
 			s.mu.Lock()
 			location := s.redirect
@@ -598,6 +618,9 @@ fi
 [ "$#" -eq 5 ] && [ "$1 $2" = "runs list" ] && [ "$3" = --json ] && [ "$4" = --repo ] && [ -d "$5" ] || exit 91
 printf '%s\n' "$5" >> "$0.reads"
 if [ -f "$0.timeout" ]; then
+    if [ -x "$0.timeout-probe" ]; then
+        exec "$0.timeout-probe" "$0"
+    fi
     trap 'printf "%s\n" term > "$0.term"' TERM
     printf '%s\n' "$$" > "$0.pid"
     while :; do /bin/sleep 0.05; done
@@ -642,7 +665,10 @@ func (g platformGaori) count(t *testing.T, suffix string) int {
 }
 
 func platformRegistration(t *testing.T) {
-	f := newPlatform(t)
+	platformRegistrationWith(t, newPlatform(t))
+}
+
+func platformRegistrationWith(t *testing.T, f *platformFixture) {
 	workspaceID := f.register(t, ".")
 	other := f.register(t, "Other")
 	initial := f.desktop.list(t, "", "")
@@ -692,24 +718,7 @@ func platformRegistration(t *testing.T) {
 
 func platformAbsence(t *testing.T) {
 	f := newPlatform(t)
-	workspaceID := f.register(t, ".")
-	f.desktop.save(t, f.sorage.registration(false))
-	f.desktop.save(t, f.gaori.registration(false))
-	platformRow(t, f.desktop.list(t, "sorage", workspaceID), domain.ToolSorage, domain.ToolCompatible)
-	f.sorage.stopWithSocket(t)
-	platformRow(t, f.desktop.list(t, "sorage", workspaceID), domain.ToolSorage, domain.ToolUnavailable)
-	entry := f.host.cockpitTools.registered[domain.ToolSorage]
-	entry.mu.Lock()
-	cached := entry.service
-	entry.mu.Unlock()
-	if cached != nil {
-		t.Fatal("stopped service remained cached")
-	}
-	platformRow(t, f.desktop.list(t, "gaori", workspaceID), domain.ToolGaori, domain.ToolCompatible)
-	f.gaori.remove(t, "")
-	after := f.desktop.list(t, "", workspaceID)
-	platformRow(t, after, domain.ToolGaori, domain.ToolUnavailable)
-	platformRow(t, after, domain.ToolDolgorae, domain.ToolCompatible)
+	workspaceID := platformAbsenceWith(t, f)
 
 	id := f.createDolgorae(t, workspaceID)
 	draft := new(pb.GetDraftResponse)
@@ -752,6 +761,29 @@ func platformAbsence(t *testing.T) {
 	}
 }
 
+func platformAbsenceWith(t *testing.T, f *platformFixture) string {
+	workspaceID := f.register(t, ".")
+	f.desktop.save(t, f.sorage.registration(false))
+	f.desktop.save(t, f.gaori.registration(false))
+	platformRow(t, f.desktop.list(t, "sorage", workspaceID), domain.ToolSorage, domain.ToolCompatible)
+	f.sorage.stopWithSocket(t)
+	platformRow(t, f.desktop.list(t, "sorage", workspaceID), domain.ToolSorage, domain.ToolUnavailable)
+	entry := f.host.cockpitTools.registered[domain.ToolSorage]
+	entry.mu.Lock()
+	cached := entry.service
+	entry.mu.Unlock()
+	if cached != nil {
+		t.Fatal("stopped service remained cached")
+	}
+	platformRow(t, f.desktop.list(t, "gaori", workspaceID), domain.ToolGaori, domain.ToolCompatible)
+	f.gaori.remove(t, "")
+	after := f.desktop.list(t, "", workspaceID)
+	platformRow(t, after, domain.ToolGaori, domain.ToolUnavailable)
+	platformRow(t, after, domain.ToolDolgorae, domain.ToolCompatible)
+
+	return workspaceID
+}
+
 func (f *platformFixture) createDolgorae(t *testing.T, workspace string) string {
 	t.Helper()
 	out := new(pb.CreateSessionResponse)
@@ -789,7 +821,10 @@ func (f *platformFixture) approval(t *testing.T, session, kind string) *pb.Resol
 }
 
 func platformIncompatibility(t *testing.T) {
-	f := newPlatform(t)
+	platformIncompatibilityWith(t, newPlatform(t))
+}
+
+func platformIncompatibilityWith(t *testing.T, f *platformFixture) {
 	first, second := f.register(t, "."), f.register(t, "Other")
 	f.desktop.save(t, f.sorage.registration(true))
 	f.desktop.save(t, f.gaori.registration(false))
@@ -837,7 +872,10 @@ func platformIncompatibility(t *testing.T) {
 }
 
 func platformRouting(t *testing.T) {
-	f := newPlatform(t)
+	platformRoutingWith(t, newPlatform(t))
+}
+
+func platformRoutingWith(t *testing.T, f *platformFixture) {
 	f.desktop.save(t, f.sorage.registration(true))
 	for _, op := range []struct{ id, method string }{{"snapshot", "GET"}, {"action", "POST"}} {
 		body := f.remote.invoke(t, router.Request{Tool: domain.ToolSorage, Operation: op.id}, 200)
@@ -910,7 +948,10 @@ func platformStepUp(t *testing.T) {
 }
 
 func platformAdminConfig(t *testing.T) {
-	f := newPlatform(t)
+	platformAdminConfigWith(t, newPlatform(t))
+}
+
+func platformAdminConfigWith(t *testing.T, f *platformFixture) {
 	f.desktop.save(t, f.sorage.registration(true))
 	input := router.Request{Tool: domain.ToolSorage, Operation: "admin", Confirmed: true}
 	f.local.list(t, "sorage", "")
@@ -920,12 +961,12 @@ func platformAdminConfig(t *testing.T) {
 	f.local.stepUp(t)
 	input.Confirmed = false
 	f.local.invoke(t, input, 403)
-	if len(f.sorage.received("/api/v1/admin")) != 0 {
+	if len(f.sorage.received("/api/v1/admin")) != 0 || f.sorage.adminChanges.Load() != 0 {
 		t.Fatal("unsolicited or unauthorized admin call reached the fake tool")
 	}
 	input.Confirmed = true
 	f.local.invoke(t, input, 200)
-	if calls := f.sorage.received("/api/v1/admin"); len(calls) != 1 ||
+	if calls := f.sorage.received("/api/v1/admin"); len(calls) != 1 || f.sorage.adminChanges.Load() != 1 ||
 		calls[0].header.Get("Aquarium-Origin") != "local" || calls[0].header.Get("Aquarium-Auth-Strength") != "step-up" {
 		t.Fatal("Mac-local admin must execute only after step-up and confirmation")
 	}
@@ -943,7 +984,10 @@ func platformStaticError(t *testing.T, raw []byte, code string, class contracts.
 }
 
 func platformCLI(t *testing.T) {
-	f := newPlatform(t)
+	platformCLIWith(t, newPlatform(t))
+}
+
+func platformCLIWith(t *testing.T, f *platformFixture) {
 	workspaceID := f.register(t, ".")
 	f.desktop.save(t, f.gaori.registration(false))
 	watch := f.local.watch(t, workspaceID, "", 12*time.Second)
@@ -1018,10 +1062,17 @@ func platformCLI(t *testing.T) {
 	slow.client = &copyClient
 	started := time.Now()
 	slow.invoke(t, input, 502)
+	finished := time.Now()
 	term, err := os.ReadFile(f.gaori.binary + ".term")
 	graceBound := time.Duration(f.gaori.registration(false).Cli.DeadlineMillis)*time.Millisecond + 3*time.Second
-	if err != nil || strings.TrimSpace(string(term)) != "term" || time.Since(started) < graceBound {
+	if err != nil || finished.Sub(started) < graceBound {
 		t.Fatalf("CLI did not receive SIGTERM followed by the full grace period: %v", err)
+	}
+	if stamp := strings.TrimSpace(string(term)); stamp != "term" {
+		nanos, err := strconv.ParseInt(stamp, 10, 64)
+		if err != nil || finished.Sub(time.Unix(0, nanos)) < 3*time.Second {
+			t.Fatal("CLI exited less than three seconds after observing SIGTERM")
+		}
 	}
 	rawPID, err := os.ReadFile(f.gaori.binary + ".pid")
 	if err != nil {
@@ -1151,7 +1202,7 @@ func (s *platformStream) next(t *testing.T) fanin.Frame {
 	}
 	for _, forbidden := range s.forbid {
 		if bytes.Contains(raw, []byte(forbidden)) {
-			t.Fatalf("Cockpit serialized filtered data: %s", raw)
+			t.Fatal("Cockpit serialized filtered data")
 		}
 	}
 	var frame fanin.Frame
@@ -1189,7 +1240,10 @@ func (b platformBrowser) focus(t *testing.T, stream *platformStream, focus fanin
 }
 
 func platformFanIn(t *testing.T) {
-	f := newPlatform(t)
+	platformFanInWith(t, newPlatform(t), false)
+}
+
+func platformFanInWith(t *testing.T, f *platformFixture, checkResume bool) {
 	workspaceID := f.register(t, ".")
 	sorage := f.sorage.registration(true)
 	sorage.WorkspaceIds = []string{workspaceID}
@@ -1232,10 +1286,26 @@ func platformFanIn(t *testing.T) {
 	if f.clock.hasTimer() || f.markers.Load() != markers || f.gaori.count(t, ".reads") != 2 {
 		t.Fatal("hidden view continued marker or area polling")
 	}
+	if !checkResume {
+		return
+	}
+	f.gaori.output(t, "gaori-after-resume")
+	f.local.focus(t, stream, fanin.Focused)
+	platformEventually(t, f.clock.hasTimer)
+	f.clock.advance(10 * time.Second)
+	stream.until(t, func(frame fanin.Frame) bool {
+		return frame.Tool == domain.ToolGaori && frame.Data["title"] == "gaori-after-resume"
+	})
+	if f.gaori.count(t, ".reads") != 3 {
+		t.Fatal("visible view failed to resume Gaori reads exactly once")
+	}
 }
 
 func platformWorkspaceAnchors(t *testing.T) {
-	f := newPlatform(t)
+	platformWorkspaceAnchorsWith(t, newPlatform(t), os.Getenv("GUL_REQUIRE_APFS_ANCHOR_TEST") == "1")
+}
+
+func platformWorkspaceAnchorsWith(t *testing.T, f *platformFixture, requireCaseInsensitive bool) {
 	root := filepath.Join(f.root, "Workspace")
 	main := filepath.Join(root, "Repository")
 	platformMkdir(t, main)
@@ -1265,7 +1335,7 @@ func platformWorkspaceAnchors(t *testing.T) {
 		alias := strings.ToLower(name)
 		candidate := filepath.Join(f.root, "workspace-link", alias)
 		aliasInfo, err := os.Stat(candidate)
-		if errors.Is(err, os.ErrNotExist) && os.Getenv("GUL_REQUIRE_APFS_ANCHOR_TEST") != "1" {
+		if errors.Is(err, os.ErrNotExist) && !requireCaseInsensitive {
 			t.Log("case-sensitive fixture volume; exercising the stored spelling")
 			alias = name
 		} else if err != nil {
@@ -1354,7 +1424,10 @@ func TestCockpitWatchOmitsServiceReadsWithoutWorkspaceScope(t *testing.T) {
 }
 
 func platformRemotePrivacy(t *testing.T) {
-	f := newPlatform(t)
+	platformRemotePrivacyWith(t, newPlatform(t))
+}
+
+func platformRemotePrivacyWith(t *testing.T, f *platformFixture) {
 	f.desktop.save(t, f.sorage.registration(true))
 	var redirected atomic.Int32
 	redirect := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -1419,7 +1492,10 @@ func platformRemotePrivacy(t *testing.T) {
 }
 
 func platformEventPrivacy(t *testing.T) {
-	f := newPlatform(t)
+	platformEventPrivacyWith(t, newPlatform(t))
+}
+
+func platformEventPrivacyWith(t *testing.T, f *platformFixture) {
 	f.desktop.save(t, f.sorage.registration(true))
 	repo := f.host.store.Auth()
 	target := f.sorage.binding.PrincipalService.target("fixture-sorage")
@@ -1487,7 +1563,10 @@ func platformEventPrivacy(t *testing.T) {
 }
 
 func platformBusy(t *testing.T) {
-	f := newPlatform(t)
+	platformBusyWith(t, newPlatform(t))
+}
+
+func platformBusyWith(t *testing.T, f *platformFixture) {
 	workspaceID := f.register(t, ".")
 	reg := f.gaori.registration(false)
 	reg.Cli.DeadlineMillis = 8000

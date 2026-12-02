@@ -6,6 +6,12 @@
 #import <CommonCrypto/CommonDigest.h>
 #import <objc/runtime.h>
 #import "native_https_darwin.h"
+#include <stdio.h>
+
+// The identity getter is public on macOS 27. Older WebKit responses lack it.
+@protocol GulMainFrameNavigationResponse <NSObject>
+@property (nonatomic, readonly) WKNavigation *mainFrameNavigation;
+@end
 
 @interface GulPinnedDelegate : NSObject <WKNavigationDelegate, WKUIDelegate> {
 @public
@@ -15,6 +21,10 @@
 @property (nonatomic, strong) id<WKUIDelegate> originalUI;
 @property (nonatomic, strong) NSURL *origin;
 @property (nonatomic) BOOL pinnedForNavigation;
+@property (nonatomic) BOOL verifiedLoadFinished;
+@property (nonatomic) BOOL trace;
+@property (nonatomic, strong) WKNavigation *initialNavigation;
+@property (nonatomic) BOOL initialNavigationStarted;
 @property (nonatomic, strong) WKNavigation *currentNavigation;
 @property (nonatomic, strong) WKNavigation *approvedNavigation;
 @property (nonatomic, strong) WKNavigation *committedNavigation;
@@ -60,11 +70,22 @@
 @interface GulNavigationResponseProbe : NSObject
 @property (nonatomic, strong) NSURLResponse *response;
 @property (nonatomic, getter=isForMainFrame) BOOL forMainFrame;
+@property (nonatomic, strong) WKNavigation *mainFrameNavigation;
 @end
 @implementation GulNavigationResponseProbe
 @end
 
 @implementation GulPinnedDelegate
+
+- (void)traceStage:(const char *)stage {
+    if (self.trace) fprintf(stderr, "native HTTPS: %s\n", stage);
+}
+
+- (void)traceFailure:(const char *)stage error:(NSError *)error {
+    if (self.trace) {
+        fprintf(stderr, "native HTTPS: %s (%s %ld)\n", stage, error.domain.UTF8String, (long)error.code);
+    }
+}
 
 - (BOOL)allowsURL:(NSURL *)url {
     if (!url || ![url.scheme isEqualToString:@"https"] ||
@@ -106,9 +127,23 @@
     return [super forwardingTargetForSelector:selector];
 }
 
+- (BOOL)isOtherInitialNavigation:(WKNavigation *)navigation {
+    // Wails starts an inert load while constructing the window. Its queued
+    // callbacks can outlive stopLoading and arrive during the HTTPS load.
+    return self.initialNavigation && navigation != self.initialNavigation;
+}
+
 - (void)webView:(WKWebView *)webView decidePolicyForNavigationAction:(WKNavigationAction *)action
     decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
-    if (!action.targetFrame || ![self allowsURL:action.request.URL]) {
+    NSURL *url = action.request.URL;
+    if (![self allowsURL:url]) {
+        [self traceStage:[url.absoluteString isEqualToString:@"about:blank"] ?
+            "inert navigation action denied" : "navigation action outside pinned origin denied"];
+        decisionHandler(WKNavigationActionPolicyCancel);
+        return;
+    }
+    if (!action.targetFrame) {
+        [self traceStage:"new-window navigation action denied"];
         decisionHandler(WKNavigationActionPolicyCancel);
         return;
     }
@@ -122,14 +157,31 @@
 - (void)webView:(WKWebView *)webView decidePolicyForNavigationResponse:(WKNavigationResponse *)response
     decisionHandler:(void (^)(WKNavigationResponsePolicy))decisionHandler {
     BOOL originAllowed = [self allowsURL:response.response.URL];
-    BOOL trustMatched = webView.serverTrust ? [self matchesTrust:webView.serverTrust] : self.pinnedForNavigation;
-    self.pinnedForNavigation = NO;
     WKNavigation *navigation = self.currentNavigation;
+    if (response.isForMainFrame && [response respondsToSelector:@selector(mainFrameNavigation)]) {
+        WKNavigation *responseNavigation = [(id<GulMainFrameNavigationResponse>)response mainFrameNavigation];
+        if (responseNavigation && responseNavigation != navigation) {
+            [self traceStage:"response belongs to another navigation"];
+            decisionHandler(WKNavigationResponsePolicyCancel);
+            return;
+        }
+    }
+    // Do not let a trailing response from the inert page consume the
+    // initial HTTPS navigation's TLS challenge or invalidate its proof.
+    if (self.initialNavigation && !originAllowed) {
+        [self traceStage:"startup response outside pinned origin denied"];
+        decisionHandler(WKNavigationResponsePolicyCancel);
+        return;
+    }
+    SecTrustRef trust = webView.serverTrust;
+    BOOL trustMatched = trust ? [self matchesTrust:trust] : self.pinnedForNavigation;
+    self.pinnedForNavigation = NO;
     if (response.isForMainFrame) {
         self.approvedNavigation = nil;
         self.approvedResponseURL = nil;
     }
     if (!originAllowed || !trustMatched) {
+        [self traceStage:originAllowed ? "response pin rejected" : "response origin rejected"];
         decisionHandler(WKNavigationResponsePolicyCancel);
         return;
     }
@@ -139,6 +191,7 @@
             self.approvedNavigation = navigation;
             self.approvedResponseURL = response.response.URL;
         }
+        [self traceStage:policy == WKNavigationResponsePolicyAllow ? "response allowed" : "response blocked by Wails"];
         decisionHandler(policy);
     };
     if ([self.originalNavigation respondsToSelector:_cmd]) {
@@ -149,17 +202,30 @@
 }
 
 - (void)webView:(WKWebView *)webView didStartProvisionalNavigation:(WKNavigation *)navigation {
+    if ([self isOtherInitialNavigation:navigation]) {
+        [self traceStage:"unrelated startup provisional navigation ignored"];
+        return;
+    }
+    [self traceStage:"provisional navigation started"];
+    self.verifiedLoadFinished = NO;
+    BOOL firstStartForTrackedRequest = self.initialNavigation && !self.initialNavigationStarted;
+    if (self.initialNavigation) self.initialNavigationStarted = YES;
     self.currentNavigation = navigation;
-    self.approvedNavigation = nil;
+    // The native request supplies an identity even before provisional start.
+    // Keep an early response only for the first start of that exact request.
+    if (!firstStartForTrackedRequest) {
+        self.approvedNavigation = nil;
+        self.approvedResponseURL = nil;
+    }
     self.committedNavigation = nil;
-    self.approvedResponseURL = nil;
-    // The TLS challenge may precede this callback; its proof is consumed at response policy.
     if ([self.originalNavigation respondsToSelector:_cmd]) {
         [self.originalNavigation webView:webView didStartProvisionalNavigation:navigation];
     }
 }
 
 - (void)clearNavigation {
+    self.initialNavigation = nil;
+    self.initialNavigationStarted = NO;
     self.currentNavigation = nil;
     self.approvedNavigation = nil;
     self.committedNavigation = nil;
@@ -168,17 +234,24 @@
 }
 
 - (void)webView:(WKWebView *)webView didCommitNavigation:(WKNavigation *)navigation {
+    if ([self isOtherInitialNavigation:navigation]) {
+        [self traceStage:"unrelated startup commit ignored"];
+        return;
+    }
     NSTimeInterval now = [NSDate date].timeIntervalSince1970;
+    NSURL *committedURL = webView.URL;
     BOOL responseApproved = navigation && navigation == self.currentNavigation &&
-        navigation == self.approvedNavigation && [self allowsURL:webView.URL] &&
-        [webView.URL isEqual:self.approvedResponseURL] && now >= self.validFrom && now <= self.validUntil;
+        navigation == self.approvedNavigation && [self allowsURL:committedURL] &&
+        [committedURL isEqual:self.approvedResponseURL] && now >= self.validFrom && now <= self.validUntil;
     // WebKit may omit serverTrust at commit after a pin-validated response.
     // Only this exact navigation and response can supply the missing proof.
     if (!responseApproved || (webView.serverTrust && ![self matchesTrust:webView.serverTrust])) {
+        [self traceStage:responseApproved ? "commit pin rejected" : "commit missing matching response proof"];
         if (navigation == self.currentNavigation) [self clearNavigation];
         [webView stopLoading];
         return;
     }
+    [self traceStage:"verified navigation committed"];
     self.committedNavigation = navigation;
     self.approvedNavigation = nil;
     if ([self.originalNavigation respondsToSelector:_cmd]) {
@@ -187,7 +260,12 @@
 }
 
 - (void)webView:(WKWebView *)webView didFinishNavigation:(WKNavigation *)navigation {
-    if (!navigation || navigation != self.currentNavigation || navigation != self.committedNavigation) return;
+    if (!navigation || navigation != self.currentNavigation || navigation != self.committedNavigation) {
+        [self traceStage:"finish ignored without verified navigation"];
+        return;
+    }
+    self.verifiedLoadFinished = YES;
+    [self traceStage:"verified navigation finished"];
     [self clearNavigation];
     if ([self.originalNavigation respondsToSelector:_cmd]) {
         [self.originalNavigation webView:webView didFinishNavigation:navigation];
@@ -195,6 +273,8 @@
 }
 
 - (void)webView:(WKWebView *)webView didFailProvisionalNavigation:(WKNavigation *)navigation withError:(NSError *)error {
+    if ([self isOtherInitialNavigation:navigation]) return;
+    [self traceFailure:"provisional navigation failed" error:error];
     if (navigation == self.currentNavigation) [self clearNavigation];
     if ([self.originalNavigation respondsToSelector:_cmd]) {
         [self.originalNavigation webView:webView didFailProvisionalNavigation:navigation withError:error];
@@ -202,6 +282,8 @@
 }
 
 - (void)webView:(WKWebView *)webView didFailNavigation:(WKNavigation *)navigation withError:(NSError *)error {
+    if ([self isOtherInitialNavigation:navigation]) return;
+    [self traceFailure:"navigation failed" error:error];
     if (navigation == self.currentNavigation) [self clearNavigation];
     if ([self.originalNavigation respondsToSelector:_cmd]) {
         [self.originalNavigation webView:webView didFailNavigation:navigation withError:error];
@@ -215,14 +297,17 @@
         ![space.protocol isEqualToString:@"https"] ||
         ![space.host isEqualToString:@"127.0.0.1"] ||
         space.port != self.origin.port.integerValue || !space.serverTrust) {
+        [self traceStage:"TLS challenge scope rejected"];
         completionHandler(NSURLSessionAuthChallengeCancelAuthenticationChallenge, nil);
         return;
     }
     BOOL challengeMatched = [self matchesTrust:space.serverTrust];
     if (!challengeMatched) {
+        [self traceStage:"TLS challenge pin rejected"];
         completionHandler(NSURLSessionAuthChallengeCancelAuthenticationChallenge, nil);
         return;
     }
+    [self traceStage:"TLS challenge pin accepted"];
     self.pinnedForNavigation = YES;
     completionHandler(NSURLSessionAuthChallengeUseCredential,
         [NSURLCredential credentialForTrust:space.serverTrust]);
@@ -246,23 +331,47 @@ void gulStopNativeApplication(void) {
     [NSApp postEvent:wake atStart:YES];
 }
 
-bool gulInstallNativeHTTPS(void *windowPointer, const char *originString, const uint8_t *pin, const char *scriptString,
-                           int64_t validFrom, int64_t validUntil) {
-    if (![NSThread isMainThread] || !windowPointer || !originString || !pin || !scriptString) return false;
+static WKWebView *gulWindowWebView(void *windowPointer) {
+    if (![NSThread isMainThread] || !windowPointer) return nil;
     NSWindow *window = (__bridge NSWindow *)windowPointer;
-    WKWebView *webView = nil;
     for (NSView *view in window.contentView.subviews) {
-        if ([view isKindOfClass:[WKWebView class]]) {
-            webView = (WKWebView *)view;
-            break;
-        }
+        if ([view isKindOfClass:[WKWebView class]]) return (WKWebView *)view;
     }
+    return nil;
+}
+
+bool gulBeginNativeHTTPS(void *windowPointer) {
+    WKWebView *view = gulWindowWebView(windowPointer);
+    GulPinnedDelegate *delegate = view ? objc_getAssociatedObject(view, &gulDelegateKey) : nil;
+    if (!delegate || delegate.currentNavigation || delegate.verifiedLoadFinished) return false;
+    NSURL *url = [NSURL URLWithString:@"/" relativeToURL:delegate.origin].absoluteURL;
+    WKNavigation *navigation = [view loadRequest:[NSURLRequest requestWithURL:url]];
+    if (!navigation) return false;
+    delegate.initialNavigationStarted = delegate.currentNavigation == navigation;
+    delegate.initialNavigation = navigation;
+    delegate.currentNavigation = navigation;
+    [delegate traceStage:"tracked pinned HTTPS request submitted"];
+    return true;
+}
+
+bool gulNativeHTTPSReady(void *windowPointer) {
+    WKWebView *view = gulWindowWebView(windowPointer);
+    GulPinnedDelegate *delegate = view ? objc_getAssociatedObject(view, &gulDelegateKey) : nil;
+    return delegate.verifiedLoadFinished;
+}
+
+bool gulInstallNativeHTTPS(void *windowPointer, const char *originString, const uint8_t *pin, const char *scriptString,
+                           int64_t validFrom, int64_t validUntil, bool trace) {
+    if (!originString || !pin || !scriptString) return false;
+    WKWebView *webView = gulWindowWebView(windowPointer);
     if (!webView || objc_getAssociatedObject(webView, &gulDelegateKey)) return false;
     NSURL *origin = [NSURL URLWithString:[NSString stringWithUTF8String:originString]];
     NSString *script = [NSString stringWithUTF8String:scriptString];
     if (!origin || !script || ![origin.scheme isEqualToString:@"https"] ||
         ![origin.host isEqualToString:@"127.0.0.1"] || !origin.port) return false;
+    [webView stopLoading];
     GulPinnedDelegate *delegate = [GulPinnedDelegate new];
+    delegate.trace = trace;
     delegate.originalNavigation = webView.navigationDelegate;
     delegate.originalUI = webView.UIDelegate;
     delegate.origin = origin;
@@ -277,6 +386,7 @@ bool gulInstallNativeHTTPS(void *windowPointer, const char *originString, const 
     objc_setAssociatedObject(webView, &gulDelegateKey, delegate, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     webView.navigationDelegate = delegate;
     webView.UIDelegate = delegate;
+    [delegate traceStage:"pin and document-start bootstrap installed"];
     return true;
 }
 
@@ -329,7 +439,12 @@ uint32_t gulProbeNativeNavigation(const char *originString, const uint8_t *pin,
     view.URL = [delegate.origin URLByAppendingPathComponent:@""];
     WKWebView *webView = (WKWebView *)view;
     WKNavigation *navigation = (WKNavigation *)[NSObject new];
-    [delegate webView:webView didStartProvisionalNavigation:navigation];
+    if (scenario == 13 || scenario == 14) {
+        delegate.initialNavigation = navigation;
+        delegate.currentNavigation = navigation;
+    } else {
+        [delegate webView:webView didStartProvisionalNavigation:navigation];
+    }
     original.called = NO;
 
     CFDataRef data = CFDataCreate(kCFAllocatorDefault, derBytes, derLength);
@@ -355,8 +470,27 @@ uint32_t gulProbeNativeNavigation(const char *originString, const uint8_t *pin,
     response.forMainFrame = scenario != 9;
     original.cancelResponse = scenario == 7;
     if (scenario == 12) view.serverTrust = trust;
+    if (scenario == 13 || scenario == 14) {
+        GulNavigationResponseProbe *inert = [GulNavigationResponseProbe new];
+        inert.forMainFrame = YES;
+        WKNavigation *otherNavigation = (WKNavigation *)[NSObject new];
+        inert.mainFrameNavigation = otherNavigation;
+        inert.response = [[NSURLResponse alloc] initWithURL:[NSURL URLWithString:@"about:blank"]
+            MIMEType:@"text/html" expectedContentLength:0 textEncodingName:@"utf-8"];
+        [delegate webView:webView didStartProvisionalNavigation:otherNavigation];
+        [delegate webView:webView decidePolicyForNavigationResponse:(WKNavigationResponse *)inert
+            decisionHandler:^(WKNavigationResponsePolicy value) { if (value != WKNavigationResponsePolicyCancel) result |= 32; }];
+        [delegate webView:webView didCommitNavigation:otherNavigation];
+        [delegate webView:webView didFinishNavigation:otherNavigation];
+        if (original.called || original.committed) result |= 64;
+        response.mainFrameNavigation = scenario == 13 ? navigation : otherNavigation;
+    }
     [delegate webView:webView decidePolicyForNavigationResponse:(WKNavigationResponse *)response
         decisionHandler:^(WKNavigationResponsePolicy value) { if (value == WKNavigationResponsePolicyAllow) result |= 2; }];
+    if (scenario == 13 || scenario == 14) {
+        [delegate webView:webView didStartProvisionalNavigation:navigation];
+        original.called = NO;
+    }
     if (scenario == 3) {
         navigation = (WKNavigation *)[NSObject new];
         [delegate webView:webView didStartProvisionalNavigation:navigation];

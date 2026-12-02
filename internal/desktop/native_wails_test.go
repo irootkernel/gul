@@ -1,0 +1,287 @@
+//go:build darwin
+
+package desktop
+
+import (
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"math/big"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/rootkernel/gul/internal/auth"
+)
+
+type nativeInvocation struct {
+	run  func() error
+	done chan error
+}
+
+var nativeMain = make(chan nativeInvocation)
+
+func init() {
+	if os.Getenv("GUL_RUN_NATIVE_WAILS_TEST") == "1" {
+		// AppKit requires the thread that launched the program. Wails's
+		// application test runner likewise locks it before TestMain.
+		runtime.LockOSThread()
+	}
+}
+
+func TestMain(m *testing.M) {
+	if os.Getenv("GUL_RUN_NATIVE_WAILS_TEST") != "1" {
+		os.Exit(m.Run())
+	}
+	result := make(chan int, 1)
+	go func() { result <- m.Run() }()
+	for {
+		select {
+		case code := <-result:
+			os.Exit(code)
+		case call := <-nativeMain:
+			call.done <- call.run()
+		}
+	}
+}
+
+func TestNativeWailsHTTPS(t *testing.T) {
+	if os.Getenv("GUL_RUN_NATIVE_WAILS_TEST") != "1" {
+		t.Skip("set GUL_RUN_NATIVE_WAILS_TEST=1 on an interactive macOS desktop")
+	}
+	if os.Getenv("GUL_NATIVE_WAILS_CHILD") == "1" {
+		root, err := os.Getwd()
+		tmp, tmpErr := filepath.EvalSymlinks("/tmp")
+		info, statErr := os.Stat(root)
+		if err != nil || tmpErr != nil || statErr != nil || filepath.Dir(root) != tmp ||
+			!strings.HasPrefix(filepath.Base(root), "gul-init01-wails-") ||
+			info.Mode().Perm() != 0o700 || os.Getenv("HOME") != root ||
+			os.Getenv("CFFIXED_USER_HOME") != root || os.Getenv("TMPDIR") != root {
+			t.Fatal("native Wails child requires its private physical scratch directory")
+		}
+		nativeWailsProbe(t)
+		return
+	}
+
+	// Run one native application per test process. WebKit starts helper
+	// processes and uses Cocoa home resolution, so isolate the child before
+	// loading its first window.
+	root, err := os.MkdirTemp("/tmp", "gul-init01-wails-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.RemoveAll(root); err != nil {
+			t.Error(err)
+		}
+	})
+	root, err = filepath.EvalSymlinks(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	binary, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	isolatedBinary := filepath.Join(root, "native-wails.test")
+	src, err := os.Open(binary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dst, err := os.OpenFile(isolatedBinary, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o700)
+	if err != nil {
+		src.Close()
+		t.Fatal(err)
+	}
+	_, copyErr := io.Copy(dst, src)
+	if err := errors.Join(copyErr, src.Close(), dst.Close()); err != nil {
+		t.Fatal(err)
+	}
+
+	cmd := exec.Command(isolatedBinary, "-test.run=^TestNativeWailsHTTPS$", "-test.v", "-test.timeout=45s")
+	cmd.Dir = root
+	cmd.Env = []string{"HOME=" + root, "CFFIXED_USER_HOME=" + root, "TMPDIR=" + root, "PATH=/usr/bin:/bin:/usr/sbin:/sbin",
+		"LANG=en_US.UTF-8", "GUL_RUN_NATIVE_WAILS_TEST=1", "GUL_NATIVE_WAILS_CHILD=1"}
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	t.Cleanup(func() {
+		if err := syscall.Kill(-cmd.Process.Pid, 0); err == nil {
+			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+			t.Error("native Wails process group remained after the window closed")
+		} else if !errors.Is(err, syscall.ESRCH) {
+			t.Error("cannot inspect native Wails process group:", err)
+		}
+		deadline := time.Now().Add(5 * time.Second)
+		for {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			out, err := exec.CommandContext(ctx, "/usr/sbin/lsof", "-nP", "-t", "+D", root).CombinedOutput()
+			cancel()
+			var exit *exec.ExitError
+			if errors.As(err, &exit) && exit.ExitCode() == 1 && len(out) == 0 {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Error("native Wails scratch process scan was not empty")
+				return
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+	})
+	go func() { done <- cmd.Wait() }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal("native Wails probe failed:", err)
+		}
+	case <-time.After(50 * time.Second):
+		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		<-done
+		t.Fatal("native Wails child exceeded its exit deadline")
+	}
+}
+
+func nativeWailsProbe(t *testing.T) {
+	cert := nativeProbeCertificate(t)
+	setup, desktop := auth.NewSecret(), auth.NewSecret()
+	rendered := make(chan struct{}, 1)
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/":
+			t.Logf("native probe document request (TLS=%t)", r.TLS != nil)
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.Header().Set("Cache-Control", "no-store")
+			_, _ = io.WriteString(w, `<!doctype html><main id="probe">Gul native probe</main><script>
+document.addEventListener("DOMContentLoaded", () => {
+  const node = document.querySelector("#probe");
+  const boot = window.__GUL_NATIVE_BOOTSTRAP__;
+  const layout = node.textContent === "Gul native probe" && node.getBoundingClientRect().height > 0;
+  const headers = boot ? {"X-Probe-Setup":boot.setupCredential,"X-Gul-Desktop":boot.desktopCredential} : {};
+  fetch("/rendered", {method:"POST", headers, body:layout ? "laid-out" : "missing-layout"});
+}, {once:true});
+</script>`)
+		case "/rendered":
+			if r.Method != http.MethodPost || r.TLS == nil {
+				t.Log("native probe callback used unexpected transport")
+				http.Error(w, "probe transport mismatch", http.StatusForbidden)
+				return
+			}
+			bootstrapOK := r.Header.Get("X-Probe-Setup") == setup && r.Header.Get("X-Gul-Desktop") == desktop
+			body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64))
+			layoutOK := err == nil && string(body) == "laid-out"
+			t.Logf("native probe document callback (bootstrap=%t, layout=%t)", bootstrapOK, layoutOK)
+			if !bootstrapOK || !layoutOK {
+				http.Error(w, "probe bootstrap or layout mismatch", http.StatusForbidden)
+				return
+			}
+			w.WriteHeader(http.StatusNoContent)
+			select {
+			case rendered <- struct{}{}:
+			default:
+			}
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	server.Config.ErrorLog = log.New(os.Stderr, "native probe TLS: ", 0)
+	server.TLS = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
+	server.StartTLS()
+	defer server.Close()
+
+	if !strings.HasPrefix(server.URL, "https://127.0.0.1:") {
+		t.Fatal("native probe must use IPv4 loopback")
+	}
+	// Verify the native trust delegate rejects a different valid loopback
+	// leaf even though both leaves have the required IP SAN.
+	if probeNativeHTTPS(server.URL, server.URL+"/", sha256.Sum256(cert.Certificate[0]), nativeProbeCertificate(t).Certificate[0]) {
+		t.Fatal("native TLS accepted a different loopback leaf")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 25*time.Second)
+	defer cancel()
+	host := WailsHost{URL: server.URL, CertificateDER: cert.Certificate[0], SetupCredential: setup, DesktopCredential: desktop}
+	closed, shown := make(chan struct{}), make(chan struct{})
+	call := nativeInvocation{done: make(chan error, 1), run: func() error {
+		return host.run(ctx, func() { close(closed) }, 20*time.Second, func() { close(shown) })
+	}}
+	nativeMain <- call
+	var layoutResult, shownResult <-chan struct{} = rendered, shown
+	renderedOK, shownOK := false, false
+wait:
+	for !renderedOK || !shownOK {
+		select {
+		case <-layoutResult:
+			renderedOK = true
+			layoutResult = nil
+		case <-shownResult:
+			shownOK = true
+			shownResult = nil
+			t.Log("native window shown after verified WebKit navigation")
+		case err := <-call.done:
+			t.Fatalf("native window exited before bootstrap and show (layout=%t, shown=%t): %v", renderedOK, shownOK, err)
+		case <-ctx.Done():
+			t.Errorf("WebKit probe timed out (layout=%t, shown=%t)", renderedOK, shownOK)
+			break wait
+		}
+	}
+	cancel()
+	select {
+	case err := <-call.done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("native window failed to close")
+	}
+	select {
+	case <-closed:
+	default:
+		t.Fatal("native shutdown callback was not delivered")
+	}
+	if renderedOK && shownOK {
+		t.Log("pinned loopback HTTPS bootstrap rendered and native window closed")
+	}
+}
+
+func nativeProbeCertificate(t *testing.T) tls.Certificate {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	template := &x509.Certificate{
+		SerialNumber: serial, Subject: pkix.Name{CommonName: "Gul local probe"},
+		NotBefore: now.Add(-time.Minute), NotAfter: now.Add(time.Hour),
+		IPAddresses: []net.IP{net.IPv4(127, 0, 0, 1)}, KeyUsage: x509.KeyUsageDigitalSignature,
+		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, BasicConstraintsValid: true,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(fmt.Errorf("native loopback leaf: %w", err))
+	}
+	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}
+}

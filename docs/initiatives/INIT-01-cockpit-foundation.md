@@ -161,6 +161,13 @@ The pinned Dolgorae commit and binary digest, the Gul candidate commit, the
 `make test` result, a per-scenario pass or fail record, and redacted logs,
 kept in Gul under the repository's evidence rules.
 
+The [E19-T2 evidence manifest](../../evidence/aquarium/E19-T2/external-handoff/c4752d5b85675c5732dfdb5b2a173a47c3e31e6f3ee1e02721d102a04b810cc2/manifest.json)
+identifies the candidate app executable and hashes the four evidence payloads.
+Phase 4 captured the candidate before commit with `source_dirty: true` on
+base `42fa0fab9642ec44b7f3f2cace07e6747940e5b6`. The E19-T2 completion
+candidate includes the tested code and tests along with the documentation and
+evidence added after the capture.
+
 ## 6. Completion criteria
 
 INIT-01 completes when Gul E18, Dolgorae EPIC-036 and Gul E19 are Completed
@@ -203,3 +210,4 @@ and E19-T2 has passed (D44).
 | 2026-12-02 | E18-T1 through E18-T10 delivered the Cockpit platform, the Korean shell for eight areas and `UntrustedText`. All 12 `TestCockpitPlatformAcceptance` subtests passed with a fake Sorage I1 service, a fake Gaori I4 CLI and the Dolgorae v2 mock. The suite covers §5.2 scenarios 1–9, the §5.3 negative remote checks and the §5.4 states. A fresh full serial `make test` run passed, as did the SOT validator and its fixtures. E19 awaits final E18 validation and acceptance and the K1 binary digest pin. |
 | 2026-12-02 | E18 assembled validation remediated seams in `d379807`, passed a fresh full serial `make test` and SOT check on exact HEAD bytes, and cleared the four-reviewer independent validation panel unanimously. Master accepted E18 and the roadmap marks E18 `Completed`. INIT-01 stays `Active`; E19 awaits the K1 binary digest pin. |
 | 2026-12-02 | K1 pinned Dolgorae v0.2.0, commit `2e5235a3b9d2d51cb463bee6bbe2ca145b219622`, built in release mode from an isolated clean checkout. Binary SHA-256 `92ec5a5aaf5d6a097ffdfc767faebcb3c42011bc7679d8a127d0a4bd57b0b066`. |
+| 2026-12-02 | E19-T2 passed native Wails HTTPS, Go acceptance (15/15), Phase 4 across all four surfaces (14/14), the Master-authorized Q6 live-account smoke (7/7) and full serial `make test`. The Go and browser runs confirmed ordered context refs in the same session's provider environment. E19 remains In Progress and INIT-01 remains Active pending Checkpoint 2. |
