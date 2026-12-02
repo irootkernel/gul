@@ -152,7 +152,8 @@ func TestSettingsToolRegistryConnectRoundTripAndAuthority(t *testing.T) {
 		}
 	}
 	row := got["dolgorae"]
-	if !row.BuiltIn || row.ApiVersion != "v2" || row.Registration.Pin.Value != "3a140d2783836b7f10e8235149456598611d1b5b4bc328a3c013a78f6895d49e" {
+	if !row.BuiltIn || row.ApiVersion != "v2" || row.Registration.Pin.Value != "sha256:363c88c838db8cecaa8a4e03cf20d4af2a582ae31c86670ebccde241be36e4a6" ||
+		row.ConsumerOpenapiCommit != "2e5235a3b9d2d51cb463bee6bbe2ca145b219622" {
 		t.Fatal("invalid built-in row", row)
 	}
 	if got["haeryong"].Health != "registered" || got["sorage"].Health != "absent" || got["podway"].Health != "absent" {

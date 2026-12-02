@@ -46,9 +46,10 @@
    `make test` all exited 0.
 2. Dolgorae EPIC-036 is COMPLETED at
    `2e5235a3b9d2d51cb463bee6bbe2ca145b219622`.
-3. K1 is pending. Before Gul E19 enters, record the delivered EPIC-036 build's
-   binary digest in the §9 progress log under Initiative index §7, step 4.
-   E19-T1 and E19-T2 use that pinned build.
+3. K1 is satisfied by the isolated release build of Dolgorae v0.2.0 at the
+   EPIC-036 commit above. E19-T1 and E19-T2 use the binary with SHA-256
+   `92ec5a5aaf5d6a097ffdfc767faebcb3c42011bc7679d8a127d0a4bd57b0b066`,
+   recorded in §9 under Initiative index §7, step 4.
 
 Decisions: D24 (E18-T1 rebaselines first), D32 (Dolgorae exception), D33
 (no process management), D35 (EPIC-036 is part of the INIT-07 chain).
@@ -201,3 +202,4 @@ and E19-T2 has passed (D44).
 | 2026-12-02 | E18-T1 completed the v2 rebaseline and adopted the cockpit under D47–D49. The approved Execution Envelope records the Phase 0 structural, fixture and serial `make test` passes (all exit 0) on `a53dd0f` before E18 launch. Dolgorae EPIC-036 is COMPLETED at `2e5235a3b9d2d51cb463bee6bbe2ca145b219622`. K1 is pending. Record the delivered EPIC-036 build binary digest here under Initiative index §7, step 4 before E19 enters |
 | 2026-12-02 | E18-T1 through E18-T10 delivered the Cockpit platform, the Korean shell for eight areas and `UntrustedText`. All 12 `TestCockpitPlatformAcceptance` subtests passed with a fake Sorage I1 service, a fake Gaori I4 CLI and the Dolgorae v2 mock. The suite covers §5.2 scenarios 1–9, the §5.3 negative remote checks and the §5.4 states. A fresh full serial `make test` run passed, as did the SOT validator and its fixtures. E19 awaits final E18 validation and acceptance and the K1 binary digest pin. |
 | 2026-12-02 | E18 assembled validation remediated seams in `d379807`, passed a fresh full serial `make test` and SOT check on exact HEAD bytes, and cleared the four-reviewer independent validation panel unanimously. Master accepted E18 and the roadmap marks E18 `Completed`. INIT-01 stays `Active`; E19 awaits the K1 binary digest pin. |
+| 2026-12-02 | K1 pinned Dolgorae v0.2.0, commit `2e5235a3b9d2d51cb463bee6bbe2ca145b219622`, built in release mode from an isolated clean checkout. Binary SHA-256 `92ec5a5aaf5d6a097ffdfc767faebcb3c42011bc7679d8a127d0a4bd57b0b066`. |

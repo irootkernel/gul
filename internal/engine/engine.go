@@ -7,8 +7,10 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -27,11 +29,12 @@ type watcherEntry struct {
 
 // Engine is Gul's thin Dolgorae v2 session orchestrator and live SSE bridge.
 type Engine struct {
-	Client        *dolgoraev2.Client
-	Meta          MetaStore
-	Ready         func(context.Context) error
-	AttachmentDir string
-	Hub           *Hub
+	Client             *dolgoraev2.Client
+	Meta               MetaStore
+	Ready              func(context.Context) error
+	CachedCapabilities func() *dolgoraev2.Capabilities
+	AttachmentDir      string
+	Hub                *Hub
 
 	mu           sync.Mutex
 	ctx          context.Context
@@ -419,6 +422,7 @@ func (e *Engine) buildSummary(snap dolgoraev2.SessionSnapshot, wsByPath map[stri
 		HeadCursor:       snap.HeadCursor,
 		ActiveTurnID:     deref(snap.ActiveTurnID),
 		PendingApprovals: snap.PendingInteractionCount,
+		ContextRefs:      snap.ContextRefs,
 	}
 	if meta != nil {
 		out.Favorite = meta.Favorite
@@ -447,11 +451,15 @@ func (e *Engine) workspaceMap(ctx context.Context, subject string) (map[string]w
 	return byPath, list
 }
 
-func (e *Engine) List(ctx context.Context, subject string) ([]Summary, error) {
+func (e *Engine) List(ctx context.Context, subject string, params ListParams) ([]Summary, error) {
 	if e.Client == nil {
 		return nil, ErrUnavailable
 	}
-	sessions, err := e.Client.ListSessions(ctx, dolgoraev2.ListSessionsFilter{})
+	filter, err := e.sessionFilter(ctx, subject, params)
+	if err != nil {
+		return nil, err
+	}
+	sessions, err := e.Client.ListSessions(ctx, filter)
 	if err != nil {
 		return nil, mapAPIError(err)
 	}
@@ -466,6 +474,10 @@ func (e *Engine) List(ctx context.Context, subject string) ([]Summary, error) {
 	}
 	out := make([]Summary, 0, len(sessions))
 	for _, snap := range sessions {
+		if (filter.Workspace != "" && snap.Workspace != filter.Workspace) ||
+			(filter.ContextRef != "" && !slices.Contains(snap.ContextRefs, filter.ContextRef)) {
+			continue
+		}
 		var mp *DirectSessionMetadata
 		if m, ok := metaMap[snap.SessionID]; ok {
 			cp := m
@@ -525,7 +537,7 @@ func (e *Engine) GetCreationOptions(ctx context.Context, subject, workspaceID st
 		// Non-fatal: still return drivers if workspace roles fail.
 		roles = nil
 	}
-	return CreationOptions{Drivers: caps.Drivers, Roles: roles}, nil
+	return CreationOptions{Drivers: caps.Drivers, Roles: roles, ContextRefsSupported: e.ContextRefsSupported()}, nil
 }
 
 func (e *Engine) CreateSession(ctx context.Context, subject string, params CreateParams) (CreateResult, error) {
@@ -538,17 +550,21 @@ func (e *Engine) CreateSession(ctx context.Context, subject string, params Creat
 	}
 	access := params.Access
 	if access != "workspace_write" && access != "read_only" {
-		return CreateResult{}, ErrInvalid
+		return CreateResult{}, errors.Join(ErrCreationPreflight, ErrInvalid)
 	}
 	approvalPolicy := params.ApprovalPolicy
 	if approvalPolicy == "" {
 		approvalPolicy = "interactive"
 	}
 	if approvalPolicy != "interactive" && approvalPolicy != "auto_deny" && approvalPolicy != "auto_approve_scoped" {
-		return CreateResult{}, ErrInvalid
+		return CreateResult{}, errors.Join(ErrCreationPreflight, ErrInvalid)
 	}
 	if params.MaxDelegationDepth > 8 {
-		return CreateResult{}, ErrInvalid
+		return CreateResult{}, errors.Join(ErrCreationPreflight, ErrInvalid)
+	}
+	refs, err := e.creationContextRefs(ctx, ws, params)
+	if err != nil {
+		return CreateResult{}, err
 	}
 	req := dolgoraev2.CreateSessionRequest{
 		Workspace:       ws.CanonicalRoot,
@@ -559,6 +575,7 @@ func (e *Engine) CreateSession(ctx context.Context, subject string, params Creat
 		Access:          access,
 		ApprovalPolicy:  approvalPolicy,
 		AllowDelegation: params.AllowDelegation,
+		ContextRefs:     refs,
 	}
 	if params.AllowDelegation {
 		depth := params.MaxDelegationDepth
@@ -574,6 +591,10 @@ func (e *Engine) CreateSession(ctx context.Context, subject string, params Creat
 	if err != nil {
 		return CreateResult{}, mapAPIError(err)
 	}
+	if !slices.Equal(snap.ContextRefs, req.ContextRefs) {
+		slog.Warn("Dolgorae stored different session context refs")
+	}
+	storedRefs := snap.ContextRefs
 	displayName := strings.TrimSpace(params.Name)
 	if displayName == "" {
 		displayName = snap.Driver
@@ -601,6 +622,7 @@ func (e *Engine) CreateSession(ctx context.Context, subject string, params Creat
 			initialTurnID = accepted.TurnID
 			if fresh, ferr := e.Client.GetSession(ctx, snap.SessionID); ferr == nil {
 				snap = fresh
+				snap.ContextRefs = storedRefs
 			}
 		}
 	}

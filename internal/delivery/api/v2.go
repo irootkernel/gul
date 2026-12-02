@@ -8,6 +8,8 @@ import (
 	"connectrpc.com/connect"
 	gulv2 "github.com/rootkernel/gul/api/generated/go/gul/v2"
 	"github.com/rootkernel/gul/internal/app"
+	"github.com/rootkernel/gul/internal/cockpit/anchors"
+	"github.com/rootkernel/gul/internal/cockpit/contracts"
 	"github.com/rootkernel/gul/internal/engine"
 	"github.com/rootkernel/gul/internal/settings"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -55,9 +57,15 @@ func readError(err error) error {
 		code = connect.CodeFailedPrecondition
 		kind = gulv2.ErrorCode_ERROR_CODE_PROVIDER_BLOCKED
 		action = gulv2.ActionClass_ACTION_CLASS_OPERATOR_REPAIR
+	case errors.Is(err, engine.ErrProtocolIncompatible):
+		code = connect.CodeFailedPrecondition
+		kind = gulv2.ErrorCode_ERROR_CODE_PROTOCOL_INCOMPATIBLE
+		action = gulv2.ActionClass_ACTION_CLASS_OPERATOR_REPAIR
 	}
 	out := connect.NewError(code, errors.New("session operation unavailable"))
-	if detail, e := connect.NewErrorDetail(&gulv2.DomainError{Code: kind, Action: action}); e == nil {
+	if detail, e := connect.NewErrorDetail(&gulv2.DomainError{
+		Code: kind, Action: action, CreationPreflightRejected: errors.Is(err, engine.ErrCreationPreflight),
+	}); e == nil {
 		out.AddDetail(detail)
 	}
 	return out
@@ -147,6 +155,11 @@ func summaryProto(s engine.Summary) *gulv2.SessionSummary {
 	if !s.LastActivity.IsZero() {
 		out.LastActivity = timestamppb.New(s.LastActivity)
 	}
+	for _, ref := range s.ContextRefs {
+		if !contracts.IsPrivateRef(ref) && !contracts.ContainsAbsolutePath(ref) {
+			out.ContextRefs = append(out.ContextRefs, ref)
+		}
+	}
 	return out
 }
 
@@ -162,11 +175,21 @@ func (h *ReadHandler) ListSessions(ctx context.Context, r *connect.Request[gulv2
 	if limit > 100 || len(r.Msg.BeforeSessionId) > 256 {
 		return nil, readError(engine.ErrInvalid)
 	}
-	items, err := h.Engine.List(ctx, subject)
+	if r.Msg.WorkspaceId != nil && (*r.Msg.WorkspaceId == "" || len(*r.Msg.WorkspaceId) > 256) {
+		return nil, readError(engine.ErrInvalid)
+	}
+	if ref := r.Msg.ContextRef; ref != nil {
+		if _, err := anchors.ParseWireRef(*ref); err != nil || contracts.IsPrivateRef(*ref) {
+			return nil, readError(engine.ErrInvalid)
+		}
+	}
+	items, err := h.Engine.List(ctx, subject, engine.ListParams{
+		WorkspaceID: r.Msg.GetWorkspaceId(), ContextRef: r.Msg.GetContextRef(),
+	})
 	if err != nil {
 		return nil, readError(err)
 	}
-	out := &gulv2.ListSessionsResponse{}
+	out := &gulv2.ListSessionsResponse{ContextRefsSupported: h.Engine.ContextRefsSupported()}
 	started := r.Msg.BeforeSessionId == ""
 	for _, s := range items {
 		if !started {
@@ -320,7 +343,7 @@ func (h *ReadHandler) GetCreationOptions(ctx context.Context, r *connect.Request
 	if err != nil {
 		return nil, readError(err)
 	}
-	out := &gulv2.GetCreationOptionsResponse{}
+	out := &gulv2.GetCreationOptionsResponse{ContextRefsSupported: opts.ContextRefsSupported}
 	for _, d := range opts.Drivers {
 		cliVer := ""
 		if d.CLIVersion != nil {
@@ -416,8 +439,15 @@ func (h *ReadHandler) CreateSession(ctx context.Context, r *connect.Request[gulv
 		return nil, err
 	}
 	m := r.Msg
-	if m.WorkspaceId == "" || len(m.InitialPrompt) > gulv2.MaximumSubmitTextBytes || m.MaxDelegationDepth > 8 {
-		return nil, readError(engine.ErrInvalid)
+	invalid := errors.Join(engine.ErrCreationPreflight, engine.ErrInvalid)
+	if m.WorkspaceId == "" || len(m.WorkspaceId) > 256 || len(m.InitialPrompt) > gulv2.MaximumSubmitTextBytes ||
+		m.MaxDelegationDepth > 8 || len(m.ContextRefs) > gulv2.MaximumContextRefs {
+		return nil, readError(invalid)
+	}
+	for _, ref := range m.ContextRefs {
+		if _, err := anchors.ParseRef(ref); err != nil || contracts.IsPrivateRef(ref) {
+			return nil, readError(invalid)
+		}
 	}
 	var access string
 	switch m.Mode {
@@ -426,10 +456,10 @@ func (h *ReadHandler) CreateSession(ctx context.Context, r *connect.Request[gulv
 	case gulv2.SessionMode_SESSION_MODE_READ_ONLY:
 		access = "read_only"
 	default:
-		return nil, readError(engine.ErrInvalid)
+		return nil, readError(invalid)
 	}
 	if err := h.validateApprovalPolicy(ctx, m.ApprovalPolicy); err != nil {
-		return nil, readError(err)
+		return nil, readError(errors.Join(engine.ErrCreationPreflight, err))
 	}
 	driver := m.Driver
 	if driver == "" {
@@ -447,6 +477,9 @@ func (h *ReadHandler) CreateSession(ctx context.Context, r *connect.Request[gulv
 		InitialPrompt:      m.InitialPrompt,
 		AllowDelegation:    m.AllowDelegation,
 		MaxDelegationDepth: m.MaxDelegationDepth,
+		ContextRefs:        m.ContextRefs,
+		AnchorTaskID:       m.AnchorTaskId,
+		AnchorEpicID:       m.AnchorEpicId,
 	})
 	if err != nil {
 		return nil, readError(err)

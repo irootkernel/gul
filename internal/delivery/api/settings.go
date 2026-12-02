@@ -398,6 +398,9 @@ func (h *SettingsHandler) listTools(ctx context.Context, tool domain.ToolID, tar
 		message := &pb.ToolRow{ToolId: string(row.ID), Health: string(row.Health)}
 		if desktop {
 			message.BuiltIn, message.ApiVersion = row.BuiltIn, row.APIVersion
+			if row.ID == domain.ToolDolgorae && row.BuiltIn {
+				message.ConsumerOpenapiCommit = dolgoraev2.ConsumerOpenAPICommit
+			}
 			if row.Registration != nil {
 				message.Registration = toolRegistrationMessage(*row.Registration)
 			}

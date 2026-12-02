@@ -502,6 +502,7 @@ The interface specification keeps its own open-items list. Section 10 links the 
 | 2026-12-02 | E18-T10 added the Korean Cockpit menu and scoped tool health. The [INIT-01 progress log](../initiatives/INIT-01-cockpit-foundation.md#9-progress-log) records the E18-T1 through E18-T10 platform check with the fake I1 and I4 tools. |
 | 2026-12-02 | E18 assembled validation recorded Gul's E18-T4 resolution of R2-12 and the two remaining producer tasks. |
 | 2026-12-02 | E18 assembled validation remediated integration seams at `d379807`, passed fresh full serial `make test` and SOT gates, and was accepted by Master. The roadmap marks E18 `Completed`; E19 awaits the K1 binary digest pin. |
+| 2026-12-02 | E19-T1 adopted the K1 build and integrated Dolgorae context refs, capability discovery and Sessions tree filters. R1-28 and R1-15 are settled at the Gul and Dolgorae boundary. R2-17 is resolved. E19-T2 owns INIT-01 acceptance and provider environment observation. |
 
 ## 10. Review items for first Tasks
 
@@ -535,7 +536,7 @@ The owning Task resolves each item or records why it stays open. Appendix A of t
 | R2-06 | D48 checks the current five-minute step-up grant before a protected Dolgorae answer and again before an OCC retry. Non-local requests with missing or expired grants receive `permission_denied`. Verified Mac-local and desktop requests follow the existing policy | E18-T7 | Item 12 resolved |
 | R1-36 | Gul consumer half resolved. The consumer test fixtures cover marker-first reads, strict pairs, timeout deduplication and epoch resync. Producer verification remains open | E18-T8 (consumer), E27-T1 / Haepari TASK-049 (producer) | None |
 | R1-26 | Gul resolved the carrier bounds, ambient diagnostics and prefix export in E18-T9. Dolgorae TASK-138 and TASK-139 are already `COMPLETED` | E18-T9, Dolgorae TASK-138 and TASK-139 | None |
-| R2-17 | E18-T9 supplies live HEAD and repository-scoped roadmap refs through the Workspace helper. E19-T1 still needs to send and consume `context_refs` in the engine | E18-T9 (helper), E19-T1 (integration) | None |
+| R2-17 | Resolved. E18-T9 introduced Git and roadmap anchors. E19-T1 sends them at creation and consumes stored `context_refs`. Storage allows 16 refs. Dolgorae exports its two own refs and up to 14 external refs. If 10 or more explicit refs plus the five anchors yield more than 14 unique non-Dolgorae refs, the trailing overflow remains stored and is omitted from export. | E18-T9 (helper), E19-T1 (integration) | None |
 
 #### E18-T5 output limit verification
 
@@ -657,8 +658,8 @@ They keep display metadata and discard payloads for unsupported event kinds.
 | Review | Item | Owning Task | Master question |
 | --- | --- | --- | --- |
 | R5-11 | The specification names skills as propagators of explicit refs, but no registration owns the skill side | E30-T1 | Item 16: the Aquarium plugin, or a Gul deferred entry until the correlation Epics |
-| R1-28 | `Aquarium-Context` is both an audit header and an explicit carrier. Whether a tool stores it on the record, and how a header and a body field combine, is open | E19-T1; Dolgorae TASK-137, Haepari TASK-046 | None |
-| R1-15 | "Provider" means both the local provider process, whose environment must carry the context, and the model API, which must never receive refs | E19-T1; Dolgorae TASK-139 | Related item 17, owned by Dolgorae TASK-137: whether a tool result shown to a model counts as forwarded |
+| R1-28 | Resolved for Gul and Dolgorae. Gul sends only JSON `context_refs`. When a direct caller sends both carriers on creation, Dolgorae caps the raw combined count at 16 before deduplication, stores body refs first and appends unseen header refs. On other routes the header is advisory audit metadata. Haepari's carrier behavior remains in TASK-046. | E19-T1, Dolgorae TASK-137. Haepari TASK-046 remains open | None |
+| R1-15 | Resolved in Dolgorae ADR-003 §4. The local provider process receives `AQUARIUM_CONTEXT`. Refs are excluded from prompts, model API requests, model-facing MCP results, identity digests and idempotency keys. E19-T2 retains direct provider environment observation. | E19-T1, Dolgorae TASK-139 | Item 17 resolved |
 
 Minor findings fixed at registration and not carried here: R1-33, R1-35,
 R1-37, R1-42, R2-19, R2-27, R5-19 and R5-25.

@@ -281,11 +281,7 @@ func (f *eventFilter) principalField(name string) bool {
 	return false
 }
 
-var (
-	privateRef = regexp.MustCompile(`(?i)aq:[a-z0-9-]+:(?:lock-request|request-key|grant(?:-id)?|mutation-key|plan-token|page-token|credential|token|local-path):`)
-	scopedRef  = regexp.MustCompile(`(?i)aq:[a-z0-9-]+:(?:render-session|principal-handle):([a-z0-9][a-z0-9._-]*)`)
-	credential = regexp.MustCompile(`(?i)(?:\bbearer\s+\S|\b(?:sk-(?:proj-)?[a-z0-9_-]{12,}|gh[pousr]_[a-z0-9]+)|://[^/\s]+:[^/\s]+@)`)
-)
+var scopedRef = regexp.MustCompile(`(?i)aq:[a-z0-9-]+:(?:render-session|principal-handle):([a-z0-9][a-z0-9._-]*)`)
 
 func (f *eventFilter) handle(value string) {
 	if match := scopedRef.FindStringSubmatch(value); match != nil {
@@ -380,7 +376,7 @@ func unescape(value string) string {
 
 func (f *eventFilter) safe(value string) bool {
 	decoded := unescape(value)
-	if contracts.ContainsAbsolutePath(decoded) || privateRef.MatchString(decoded) || credential.MatchString(decoded) {
+	if contracts.ContainsAbsolutePath(decoded) || contracts.IsPrivateRef(value) {
 		return false
 	}
 	for private := range f.private {

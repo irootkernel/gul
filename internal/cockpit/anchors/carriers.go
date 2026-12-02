@@ -8,7 +8,7 @@ import (
 )
 
 const (
-	maxRefs         = 16
+	MaxRefs         = 16
 	maxCarrierBytes = 4096
 )
 
@@ -27,7 +27,7 @@ var (
 )
 
 func ParseExplicit(values []string) ([]Ref, error) {
-	if len(values) > maxRefs {
+	if len(values) > MaxRefs {
 		return nil, errTooManyRefs
 	}
 	refs := make([]Ref, 0, len(values))
@@ -54,7 +54,7 @@ func EncodeExplicit(refs []Ref) ([]string, error) {
 }
 
 func validateExplicit(refs []Ref) ([]Ref, error) {
-	if len(refs) > maxRefs {
+	if len(refs) > MaxRefs {
 		return nil, errTooManyRefs
 	}
 	for _, ref := range refs {
@@ -136,7 +136,7 @@ func Merge(explicit []Ref, rawAmbient *string) ([]Ref, Diagnostic, error) {
 	if err != nil {
 		return nil, "", err
 	}
-	seen := make(map[Ref]bool, maxRefs)
+	seen := make(map[Ref]bool, MaxRefs)
 	for _, ref := range refs {
 		seen[ref] = true
 	}
@@ -145,7 +145,7 @@ func Merge(explicit []Ref, rawAmbient *string) ([]Ref, Diagnostic, error) {
 		if seen[ref] {
 			continue
 		}
-		if len(refs) == maxRefs {
+		if len(refs) == MaxRefs {
 			diagnostic = AmbientDropped
 			break
 		}

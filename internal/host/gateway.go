@@ -76,6 +76,7 @@ func productionAssembly(ctx context.Context, store *storage.Store, config Config
 	inputRoot := filepath.Join(config.DataDirectory, "inputs")
 	_ = privateDirectory(inputRoot)
 	reads := engine.New(store.V2Meta(), mgr.Client(), mgr.Ready, inputRoot)
+	reads.CachedCapabilities = mgr.Capabilities
 	reads.SetPushRecorder(store.Push().RecordV2Push)
 	mgr.SetOnChange(func() {
 		reads.Hub.Publish("", "health", 0)

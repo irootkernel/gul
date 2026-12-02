@@ -185,6 +185,12 @@ func (c *Client) ListSessions(ctx context.Context, filter ListSessionsFilter) ([
 	if filter.Status != "" {
 		q.Set("status", filter.Status)
 	}
+	if filter.Workspace != "" {
+		q.Set("workspace", filter.Workspace)
+	}
+	if filter.ContextRef != "" {
+		q.Set("context_ref", filter.ContextRef)
+	}
 	path := "/v2/sessions"
 	if enc := q.Encode(); enc != "" {
 		path += "?" + enc

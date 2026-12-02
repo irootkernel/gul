@@ -499,6 +499,7 @@ message SessionSummary {
   uint32 depth = 28;
   string approval_policy = 29;
   bool allow_delegation = 30;
+  repeated string context_refs = 31;
 }
 message WorkspaceOption {
   string workspace_id = 1;
@@ -586,6 +587,8 @@ message SubmitAttemptSummary {
 message ListSessionsRequest {
   string before_session_id = 1;
   uint32 limit = 2;
+  optional string workspace_id = 3;
+  optional string context_ref = 4;
 }
 message ListSessionsResponse {
   repeated SessionSummary sessions = 1;
@@ -595,6 +598,7 @@ message ListSessionsResponse {
   string last_used_workspace_id = 5;
   // Set when the first page could not establish Workspace recency.
   bool last_used_workspace_unavailable = 6;
+  bool context_refs_supported = 7;
 }
 message GetSessionRequest { string session_id = 1; }
 message GetSessionResponse {
@@ -666,6 +670,9 @@ message CreateSessionRequest {
   string approval_policy = 11;
   bool allow_delegation = 12;
   uint32 max_delegation_depth = 13;
+  repeated string context_refs = 14;
+  string anchor_task_id = 15;
+  string anchor_epic_id = 16;
 }
 
 message GetCreationOptionsRequest {
@@ -735,6 +742,7 @@ message GetCreationOptionsResponse {
   repeated CreationOption options = 1;
   repeated DriverOption drivers = 2;
   repeated RoleOption roles = 3;
+  bool context_refs_supported = 4;
 }
 message CreateSessionResponse {
   SessionSummary session = 1;
@@ -1215,6 +1223,7 @@ message ToolRow {
   ToolRegistration registration = 3;
   bool built_in = 4;
   string api_version = 5;
+  string consumer_openapi_commit = 6;
 }
 message ToolRegistration {
   string tool_id = 1;

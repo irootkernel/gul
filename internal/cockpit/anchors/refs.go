@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-const maxRefBytes = 256
+const MaxRefBytes = 256
 
 type Ref string
 
@@ -16,9 +16,18 @@ var (
 	errInvalidRef = errors.New("invalid context ref")
 )
 
-func ParseRef(value string) (Ref, error) {
-	if len(value) > maxRefBytes || !refPattern.MatchString(value) {
+// ParseWireRef validates the common I5 ref grammar and byte limit.
+func ParseWireRef(raw string) (Ref, error) {
+	if len(raw) > MaxRefBytes || !refPattern.MatchString(raw) {
 		return "", errInvalidRef
+	}
+	return Ref(raw), nil
+}
+
+func ParseRef(value string) (Ref, error) {
+	ref, err := ParseWireRef(value)
+	if err != nil {
+		return "", err
 	}
 	parts := strings.SplitN(value, ":", 4)
 	if parts[1] == "git" {
@@ -34,7 +43,7 @@ func ParseRef(value string) (Ref, error) {
 			}
 		}
 	}
-	return Ref(value), nil
+	return ref, nil
 }
 
 func lowerHex(value string) bool {

@@ -19,6 +19,29 @@ func (s *Service) SessionAnchorRefs(ctx context.Context, subjectID, workspaceID 
 	})
 }
 
+// CreationAnchorRefs reads advisory refs from an already authorized attachment.
+func (entry Attachment) CreationAnchorRefs(ctx context.Context, roadmap anchors.RoadmapAnchors) ([]anchors.Ref, error) {
+	root, err := openDirectory(entry.CanonicalRoot)
+	if err != nil {
+		return nil, ErrReattachRequired
+	}
+	defer root.file.Close()
+	info, err := root.file.Stat()
+	if err != nil || root.path != entry.CanonicalRoot {
+		return nil, ErrReattachRequired
+	}
+	device, inode, ok := fileIdentity(info)
+	if !ok || (entry.FileDevice != "" && entry.FileDevice != "0" && entry.FileDevice != device) ||
+		(entry.FileInode != "" && entry.FileInode != "0" && entry.FileInode != inode) {
+		return nil, ErrReattachRequired
+	}
+	refs, err := anchors.SessionRefs(ctx, root.file, roadmap)
+	if live, pathErr := anchors.DirectoryPath(root.file); pathErr != nil || live != entry.CanonicalRoot {
+		return nil, ErrReattachRequired
+	}
+	return refs, err
+}
+
 func withAnchorRoot[T any](ctx context.Context, s *Service, subjectID, workspaceID string, query func(context.Context, *os.File) (T, error)) (T, error) {
 	var zero T
 	entry, root, err := s.openVerifiedAttachment(ctx, subjectID, workspaceID)

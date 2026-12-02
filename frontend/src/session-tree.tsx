@@ -149,33 +149,42 @@ function TreeBranch({
 
 const KNOWN_DRIVERS = ["codex-app", "claude-wire", "agy-acp"] as const;
 
+export type ContextFilters = {workspaceId?: string; contextRef?: string};
+
 export function SessionTreeView({
   allLoaded,
   workspaceNames,
   hasNextPage,
   isPending,
   isError,
+  errorMessage = ko.readError,
   isFetchingNextPage,
   fetchNextPage,
   refetch,
   renderCard,
   navigate,
+  contextFilter,
 }: {
   allLoaded: readonly SessionSummary[];
   workspaceNames: ReadonlyMap<string, string>;
   hasNextPage: boolean;
   isPending: boolean;
   isError: boolean;
+  errorMessage?: string;
   isFetchingNextPage: boolean;
   fetchNextPage: () => void;
   refetch: () => void;
   renderCard: (s: SessionSummary) => ReactNode;
   navigate: (event: MouseEvent<HTMLAnchorElement>) => void;
+  contextFilter?: {supported: boolean | undefined; applied: ContextFilters; apply: (filters: ContextFilters) => void};
 }) {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<"all" | "favorites" | "archived">("all");
   const [driverFilter, setDriverFilter] = useState<string>("all");
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
+  const [workspaceId, setWorkspaceId] = useState("");
+  const [contextRef, setContextRef] = useState("");
+  const hasContextFilters = Boolean(contextFilter?.applied.workspaceId || contextFilter?.applied.contextRef);
 
   function toggleBranch(id: string) {
     setCollapsed(prev => {
@@ -236,6 +245,25 @@ export function SessionTreeView({
         <input type="search" value={search} placeholder={ko.treeSearchPlaceholder} onChange={event => setSearch(event.target.value)} />
       </label>
 
+      {contextFilter?.supported === false && !isError && <p className="read-muted-text">{ko.protocolIncompatible}</p>}
+      {contextFilter && (contextFilter.supported || hasContextFilters) &&
+        <form className="read-form-card" onSubmit={event => {
+          event.preventDefault();
+          contextFilter.apply({...(workspaceId && {workspaceId}), ...(contextRef && {contextRef})});
+        }}>
+          <label className="read-field">{ko.contextFilterWorkspace}
+            <select value={workspaceId} onChange={event => setWorkspaceId(event.target.value)}>
+              <option value="">{ko.contextFilterAllWorkspaces}</option>
+              {Array.from(workspaceNames, ([id, name]) => <option key={id} value={id}>{name}</option>)}
+            </select>
+          </label>
+          <label className="read-field">{ko.contextFilterRef}<input value={contextRef} onChange={event => setContextRef(event.target.value)} /></label>
+          <div className="read-filters">
+            <button type="submit">{ko.contextFilterApply}</button>
+            <button type="button" onClick={() => {setWorkspaceId(""); setContextRef(""); contextFilter.apply({});}}>{ko.contextFilterReset}</button>
+          </div>
+        </form>}
+
       <div className="read-filters" role="group" aria-label={ko.statusFilterLabel}>
         {(["all", "favorites", "archived"] as const).map(f => (
           <button type="button" key={f} aria-pressed={filter === f} onClick={() => setFilter(f)}>{ko[f]}</button>
@@ -252,11 +280,11 @@ export function SessionTreeView({
       {isPending && <p role="status">{ko.loading}</p>}
       {isError && (
         <div className="read-error" role="alert">
-          <p>{ko.readError}</p>
+          <p>{errorMessage}</p>
           <button type="button" onClick={refetch}>{ko.retry}</button>
         </div>
       )}
-      {!isPending && !filtered.length && <p>{emptyMessage}</p>}
+      {!isPending && !isError && !filtered.length && <p>{!allLoaded.length && hasContextFilters ? ko.contextFilterEmpty : emptyMessage}</p>}
 
       {workspaceGroups.map(([workspaceId, groupSessions]) => {
         const forest = buildSessionForest(groupSessions);

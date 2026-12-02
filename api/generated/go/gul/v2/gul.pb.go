@@ -6452,6 +6452,7 @@ type SessionSummary struct {
 	Depth                   uint32                 `protobuf:"varint,28,opt,name=depth,proto3" json:"depth,omitempty"`
 	ApprovalPolicy          string                 `protobuf:"bytes,29,opt,name=approval_policy,json=approvalPolicy,proto3" json:"approval_policy,omitempty"`
 	AllowDelegation         bool                   `protobuf:"varint,30,opt,name=allow_delegation,json=allowDelegation,proto3" json:"allow_delegation,omitempty"`
+	ContextRefs             []string               `protobuf:"bytes,31,rep,name=context_refs,json=contextRefs,proto3" json:"context_refs,omitempty"`
 	unknownFields           protoimpl.UnknownFields
 	sizeCache               protoimpl.SizeCache
 }
@@ -6694,6 +6695,13 @@ func (x *SessionSummary) GetAllowDelegation() bool {
 		return x.AllowDelegation
 	}
 	return false
+}
+
+func (x *SessionSummary) GetContextRefs() []string {
+	if x != nil {
+		return x.ContextRefs
+	}
+	return nil
 }
 
 type WorkspaceOption struct {
@@ -7212,6 +7220,8 @@ type ListSessionsRequest struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	BeforeSessionId string                 `protobuf:"bytes,1,opt,name=before_session_id,json=beforeSessionId,proto3" json:"before_session_id,omitempty"`
 	Limit           uint32                 `protobuf:"varint,2,opt,name=limit,proto3" json:"limit,omitempty"`
+	WorkspaceId     *string                `protobuf:"bytes,3,opt,name=workspace_id,json=workspaceId,proto3,oneof" json:"workspace_id,omitempty"`
+	ContextRef      *string                `protobuf:"bytes,4,opt,name=context_ref,json=contextRef,proto3,oneof" json:"context_ref,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -7260,6 +7270,20 @@ func (x *ListSessionsRequest) GetLimit() uint32 {
 	return 0
 }
 
+func (x *ListSessionsRequest) GetWorkspaceId() string {
+	if x != nil && x.WorkspaceId != nil {
+		return *x.WorkspaceId
+	}
+	return ""
+}
+
+func (x *ListSessionsRequest) GetContextRef() string {
+	if x != nil && x.ContextRef != nil {
+		return *x.ContextRef
+	}
+	return ""
+}
+
 type ListSessionsResponse struct {
 	state               protoimpl.MessageState    `protogen:"open.v1"`
 	Sessions            []*SessionSummary         `protobuf:"bytes,1,rep,name=sessions,proto3" json:"sessions,omitempty"`
@@ -7269,6 +7293,7 @@ type ListSessionsResponse struct {
 	LastUsedWorkspaceId string                    `protobuf:"bytes,5,opt,name=last_used_workspace_id,json=lastUsedWorkspaceId,proto3" json:"last_used_workspace_id,omitempty"`
 	// Set when the first page could not establish Workspace recency.
 	LastUsedWorkspaceUnavailable bool `protobuf:"varint,6,opt,name=last_used_workspace_unavailable,json=lastUsedWorkspaceUnavailable,proto3" json:"last_used_workspace_unavailable,omitempty"`
+	ContextRefsSupported         bool `protobuf:"varint,7,opt,name=context_refs_supported,json=contextRefsSupported,proto3" json:"context_refs_supported,omitempty"`
 	unknownFields                protoimpl.UnknownFields
 	sizeCache                    protoimpl.SizeCache
 }
@@ -7341,6 +7366,13 @@ func (x *ListSessionsResponse) GetLastUsedWorkspaceId() string {
 func (x *ListSessionsResponse) GetLastUsedWorkspaceUnavailable() bool {
 	if x != nil {
 		return x.LastUsedWorkspaceUnavailable
+	}
+	return false
+}
+
+func (x *ListSessionsResponse) GetContextRefsSupported() bool {
+	if x != nil {
+		return x.ContextRefsSupported
 	}
 	return false
 }
@@ -7977,6 +8009,9 @@ type CreateSessionRequest struct {
 	ApprovalPolicy     string                 `protobuf:"bytes,11,opt,name=approval_policy,json=approvalPolicy,proto3" json:"approval_policy,omitempty"`
 	AllowDelegation    bool                   `protobuf:"varint,12,opt,name=allow_delegation,json=allowDelegation,proto3" json:"allow_delegation,omitempty"`
 	MaxDelegationDepth uint32                 `protobuf:"varint,13,opt,name=max_delegation_depth,json=maxDelegationDepth,proto3" json:"max_delegation_depth,omitempty"`
+	ContextRefs        []string               `protobuf:"bytes,14,rep,name=context_refs,json=contextRefs,proto3" json:"context_refs,omitempty"`
+	AnchorTaskId       string                 `protobuf:"bytes,15,opt,name=anchor_task_id,json=anchorTaskId,proto3" json:"anchor_task_id,omitempty"`
+	AnchorEpicId       string                 `protobuf:"bytes,16,opt,name=anchor_epic_id,json=anchorEpicId,proto3" json:"anchor_epic_id,omitempty"`
 	unknownFields      protoimpl.UnknownFields
 	sizeCache          protoimpl.SizeCache
 }
@@ -8100,6 +8135,27 @@ func (x *CreateSessionRequest) GetMaxDelegationDepth() uint32 {
 		return x.MaxDelegationDepth
 	}
 	return 0
+}
+
+func (x *CreateSessionRequest) GetContextRefs() []string {
+	if x != nil {
+		return x.ContextRefs
+	}
+	return nil
+}
+
+func (x *CreateSessionRequest) GetAnchorTaskId() string {
+	if x != nil {
+		return x.AnchorTaskId
+	}
+	return ""
+}
+
+func (x *CreateSessionRequest) GetAnchorEpicId() string {
+	if x != nil {
+		return x.AnchorEpicId
+	}
+	return ""
 }
 
 type GetCreationOptionsRequest struct {
@@ -8715,12 +8771,13 @@ func (x *RoleDetailResponse) GetOutputSchemaJson() string {
 }
 
 type GetCreationOptionsResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Options       []*CreationOption      `protobuf:"bytes,1,rep,name=options,proto3" json:"options,omitempty"`
-	Drivers       []*DriverOption        `protobuf:"bytes,2,rep,name=drivers,proto3" json:"drivers,omitempty"`
-	Roles         []*RoleOption          `protobuf:"bytes,3,rep,name=roles,proto3" json:"roles,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                protoimpl.MessageState `protogen:"open.v1"`
+	Options              []*CreationOption      `protobuf:"bytes,1,rep,name=options,proto3" json:"options,omitempty"`
+	Drivers              []*DriverOption        `protobuf:"bytes,2,rep,name=drivers,proto3" json:"drivers,omitempty"`
+	Roles                []*RoleOption          `protobuf:"bytes,3,rep,name=roles,proto3" json:"roles,omitempty"`
+	ContextRefsSupported bool                   `protobuf:"varint,4,opt,name=context_refs_supported,json=contextRefsSupported,proto3" json:"context_refs_supported,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *GetCreationOptionsResponse) Reset() {
@@ -8772,6 +8829,13 @@ func (x *GetCreationOptionsResponse) GetRoles() []*RoleOption {
 		return x.Roles
 	}
 	return nil
+}
+
+func (x *GetCreationOptionsResponse) GetContextRefsSupported() bool {
+	if x != nil {
+		return x.ContextRefsSupported
+	}
+	return false
 }
 
 type CreateSessionResponse struct {
@@ -12887,11 +12951,12 @@ type ToolRow struct {
 	ToolId string                 `protobuf:"bytes,1,opt,name=tool_id,json=toolId,proto3" json:"tool_id,omitempty"`
 	Health string                 `protobuf:"bytes,2,opt,name=health,proto3" json:"health,omitempty"`
 	// The following fields are populated only for authenticated desktop requests.
-	Registration  *ToolRegistration `protobuf:"bytes,3,opt,name=registration,proto3" json:"registration,omitempty"`
-	BuiltIn       bool              `protobuf:"varint,4,opt,name=built_in,json=builtIn,proto3" json:"built_in,omitempty"`
-	ApiVersion    string            `protobuf:"bytes,5,opt,name=api_version,json=apiVersion,proto3" json:"api_version,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Registration          *ToolRegistration `protobuf:"bytes,3,opt,name=registration,proto3" json:"registration,omitempty"`
+	BuiltIn               bool              `protobuf:"varint,4,opt,name=built_in,json=builtIn,proto3" json:"built_in,omitempty"`
+	ApiVersion            string            `protobuf:"bytes,5,opt,name=api_version,json=apiVersion,proto3" json:"api_version,omitempty"`
+	ConsumerOpenapiCommit string            `protobuf:"bytes,6,opt,name=consumer_openapi_commit,json=consumerOpenapiCommit,proto3" json:"consumer_openapi_commit,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *ToolRow) Reset() {
@@ -12955,6 +13020,13 @@ func (x *ToolRow) GetBuiltIn() bool {
 func (x *ToolRow) GetApiVersion() string {
 	if x != nil {
 		return x.ApiVersion
+	}
+	return ""
+}
+
+func (x *ToolRow) GetConsumerOpenapiCommit() string {
+	if x != nil {
+		return x.ConsumerOpenapiCommit
 	}
 	return ""
 }
@@ -13684,7 +13756,7 @@ const file_gul_v2_gul_proto_rawDesc = "" +
 	"\x06status\x18\x02 \x01(\x0e2\x17.gul.v2.RunActionStatusR\x06status\x12.\n" +
 	"\x06action\x18\x03 \x01(\x0e2\x16.gul.v2.OperatorActionR\x06action\x12#\n" +
 	"\roperation_ref\x18\x04 \x01(\tR\foperationRef\x121\n" +
-	"\trejection\x18\x05 \x01(\v2\x13.gul.v2.DomainErrorR\trejection\"\xb6\b\n" +
+	"\trejection\x18\x05 \x01(\v2\x13.gul.v2.DomainErrorR\trejection\"\xd9\b\n" +
 	"\x0eSessionSummary\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12!\n" +
@@ -13717,7 +13789,8 @@ const file_gul_v2_gul_proto_rawDesc = "" +
 	"\x0froot_session_id\x18\x1b \x01(\tR\rrootSessionId\x12\x14\n" +
 	"\x05depth\x18\x1c \x01(\rR\x05depth\x12'\n" +
 	"\x0fapproval_policy\x18\x1d \x01(\tR\x0eapprovalPolicy\x12)\n" +
-	"\x10allow_delegation\x18\x1e \x01(\bR\x0fallowDelegation\"s\n" +
+	"\x10allow_delegation\x18\x1e \x01(\bR\x0fallowDelegation\x12!\n" +
+	"\fcontext_refs\x18\x1f \x03(\tR\vcontextRefs\"s\n" +
 	"\x0fWorkspaceOption\x12!\n" +
 	"\fworkspace_id\x18\x01 \x01(\tR\vworkspaceId\x12!\n" +
 	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12\x1a\n" +
@@ -13777,10 +13850,15 @@ const file_gul_v2_gul_proto_rawDesc = "" +
 	"updated_at\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12\"\n" +
 	"\rholder_run_id\x18\x0f \x01(\tR\vholderRunId\x12%\n" +
 	"\x0eholder_profile\x18\x10 \x01(\tR\rholderProfile\x12<\n" +
-	"\x1aoriginal_scope_unavailable\x18\x11 \x01(\bR\x18originalScopeUnavailable\"W\n" +
+	"\x1aoriginal_scope_unavailable\x18\x11 \x01(\bR\x18originalScopeUnavailable\"\xc6\x01\n" +
 	"\x13ListSessionsRequest\x12*\n" +
 	"\x11before_session_id\x18\x01 \x01(\tR\x0fbeforeSessionId\x12\x14\n" +
-	"\x05limit\x18\x02 \x01(\rR\x05limit\"\xfb\x02\n" +
+	"\x05limit\x18\x02 \x01(\rR\x05limit\x12&\n" +
+	"\fworkspace_id\x18\x03 \x01(\tH\x00R\vworkspaceId\x88\x01\x01\x12$\n" +
+	"\vcontext_ref\x18\x04 \x01(\tH\x01R\n" +
+	"contextRef\x88\x01\x01B\x0f\n" +
+	"\r_workspace_idB\x0e\n" +
+	"\f_context_ref\"\xb1\x03\n" +
 	"\x14ListSessionsResponse\x122\n" +
 	"\bsessions\x18\x01 \x03(\v2\x16.gul.v2.SessionSummaryR\bsessions\x123\n" +
 	"\x16next_before_session_id\x18\x02 \x01(\tR\x13nextBeforeSessionId\x127\n" +
@@ -13789,7 +13867,8 @@ const file_gul_v2_gul_proto_rawDesc = "" +
 	"workspaces\x12E\n" +
 	"\x0eopen_creations\x18\x04 \x03(\v2\x1e.gul.v2.CreationAttemptSummaryR\ropenCreations\x123\n" +
 	"\x16last_used_workspace_id\x18\x05 \x01(\tR\x13lastUsedWorkspaceId\x12E\n" +
-	"\x1flast_used_workspace_unavailable\x18\x06 \x01(\bR\x1clastUsedWorkspaceUnavailable\"2\n" +
+	"\x1flast_used_workspace_unavailable\x18\x06 \x01(\bR\x1clastUsedWorkspaceUnavailable\x124\n" +
+	"\x16context_refs_supported\x18\a \x01(\bR\x14contextRefsSupported\"2\n" +
 	"\x11GetSessionRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\"\xdf\x03\n" +
@@ -13851,7 +13930,7 @@ const file_gul_v2_gul_proto_rawDesc = "" +
 	"\acontent\x18\x01 \x01(\tR\acontent\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\x04R\brevision\x12\x1a\n" +
 	"\bconflict\x18\x03 \x01(\bR\bconflict\x129\n" +
-	"\vattachments\x18\x04 \x03(\v2\x17.gul.v2.DraftAttachmentR\vattachments\"\xd4\x03\n" +
+	"\vattachments\x18\x04 \x03(\v2\x17.gul.v2.DraftAttachmentR\vattachments\"\xc3\x04\n" +
 	"\x14CreateSessionRequest\x12!\n" +
 	"\fworkspace_id\x18\x01 \x01(\tR\vworkspaceId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12'\n" +
@@ -13866,7 +13945,10 @@ const file_gul_v2_gul_proto_rawDesc = "" +
 	" \x01(\tR\x04role\x12'\n" +
 	"\x0fapproval_policy\x18\v \x01(\tR\x0eapprovalPolicy\x12)\n" +
 	"\x10allow_delegation\x18\f \x01(\bR\x0fallowDelegation\x120\n" +
-	"\x14max_delegation_depth\x18\r \x01(\rR\x12maxDelegationDepth\"g\n" +
+	"\x14max_delegation_depth\x18\r \x01(\rR\x12maxDelegationDepth\x12!\n" +
+	"\fcontext_refs\x18\x0e \x03(\tR\vcontextRefs\x12$\n" +
+	"\x0eanchor_task_id\x18\x0f \x01(\tR\fanchorTaskId\x12$\n" +
+	"\x0eanchor_epic_id\x18\x10 \x01(\tR\fanchorEpicId\"g\n" +
 	"\x19GetCreationOptionsRequest\x12!\n" +
 	"\fworkspace_id\x18\x01 \x01(\tR\vworkspaceId\x12'\n" +
 	"\x04mode\x18\x02 \x01(\x0e2\x13.gul.v2.SessionModeR\x04mode\"X\n" +
@@ -13913,11 +13995,12 @@ const file_gul_v2_gul_proto_rawDesc = "" +
 	"\x12RoleDetailResponse\x12&\n" +
 	"\x04meta\x18\x01 \x01(\v2\x12.gul.v2.RoleOptionR\x04meta\x12\"\n" +
 	"\finstructions\x18\x02 \x01(\tR\finstructions\x12,\n" +
-	"\x12output_schema_json\x18\x03 \x01(\tR\x10outputSchemaJson\"\xa8\x01\n" +
+	"\x12output_schema_json\x18\x03 \x01(\tR\x10outputSchemaJson\"\xde\x01\n" +
 	"\x1aGetCreationOptionsResponse\x120\n" +
 	"\aoptions\x18\x01 \x03(\v2\x16.gul.v2.CreationOptionR\aoptions\x12.\n" +
 	"\adrivers\x18\x02 \x03(\v2\x14.gul.v2.DriverOptionR\adrivers\x12(\n" +
-	"\x05roles\x18\x03 \x03(\v2\x12.gul.v2.RoleOptionR\x05roles\"\xfa\x01\n" +
+	"\x05roles\x18\x03 \x03(\v2\x12.gul.v2.RoleOptionR\x05roles\x124\n" +
+	"\x16context_refs_supported\x18\x04 \x01(\bR\x14contextRefsSupported\"\xfa\x01\n" +
 	"\x15CreateSessionResponse\x120\n" +
 	"\asession\x18\x01 \x01(\v2\x16.gul.v2.SessionSummaryR\asession\x12:\n" +
 	"\bcreation\x18\x02 \x01(\v2\x1e.gul.v2.CreationAttemptSummaryR\bcreation\x12.\n" +
@@ -14231,14 +14314,15 @@ const file_gul_v2_gul_proto_rawDesc = "" +
 	"\adesktop\x18\x03 \x01(\bR\adesktop\"|\n" +
 	"\x0fSaveToolRequest\x12+\n" +
 	"\x11expected_revision\x18\x01 \x01(\x04R\x10expectedRevision\x12<\n" +
-	"\fregistration\x18\x02 \x01(\v2\x18.gul.v2.ToolRegistrationR\fregistration\"\xb4\x01\n" +
+	"\fregistration\x18\x02 \x01(\v2\x18.gul.v2.ToolRegistrationR\fregistration\"\xec\x01\n" +
 	"\aToolRow\x12\x17\n" +
 	"\atool_id\x18\x01 \x01(\tR\x06toolId\x12\x16\n" +
 	"\x06health\x18\x02 \x01(\tR\x06health\x12<\n" +
 	"\fregistration\x18\x03 \x01(\v2\x18.gul.v2.ToolRegistrationR\fregistration\x12\x19\n" +
 	"\bbuilt_in\x18\x04 \x01(\bR\abuiltIn\x12\x1f\n" +
 	"\vapi_version\x18\x05 \x01(\tR\n" +
-	"apiVersion\"\x8a\x02\n" +
+	"apiVersion\x126\n" +
+	"\x17consumer_openapi_commit\x18\x06 \x01(\tR\x15consumerOpenapiCommit\"\x8a\x02\n" +
 	"\x10ToolRegistration\x12\x17\n" +
 	"\atool_id\x18\x01 \x01(\tR\x06toolId\x12\x18\n" +
 	"\aenabled\x18\x02 \x01(\bR\aenabled\x12-\n" +
@@ -15093,6 +15177,7 @@ func file_gul_v2_gul_proto_init() {
 		(*OperatorCard_Permission)(nil),
 		(*OperatorCard_Mcp)(nil),
 	}
+	file_gul_v2_gul_proto_msgTypes[79].OneofWrappers = []any{}
 	file_gul_v2_gul_proto_msgTypes[84].OneofWrappers = []any{}
 	file_gul_v2_gul_proto_msgTypes[107].OneofWrappers = []any{}
 	file_gul_v2_gul_proto_msgTypes[164].OneofWrappers = []any{}

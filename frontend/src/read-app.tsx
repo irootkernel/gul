@@ -1,6 +1,8 @@
 import {SettingsPanel, normalizeTheme, useSettings} from "./settings";
 import {Fragment, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent} from "react";
 import {QueryClient, QueryClientProvider, useInfiniteQuery, useQuery, useQueryClient, type InfiniteData} from "@tanstack/react-query";
+import {ConnectError} from "@connectrpc/connect";
+import {DomainErrorSchema, ErrorCode} from "../../api/generated/ts/gul/v2/gul_pb";
 import {ConversationKind, DeltaKind, Health, SessionMode, SessionState, AttemptStatus, SubmitRecoveryAction, type ConversationItem, type DraftAttachment, type GetSessionResponse, type ListConversationResponse, type SafeActivity, type SessionSummary} from "../../api/generated/ts/gul/v2/gul_pb";
 import {conversationCopy, formatApprovalPolicy, formatDriverName, formatObservedAccess, formatOfflineFreshness, formatRelativeTime, hasVerifiedAutonomousAccess, healthCopy, ko, modeCopy, stateCopy} from "./i18n/ko";
 import {useImeSubmitGuard} from "./ime-submit";
@@ -21,7 +23,8 @@ import {AttachmentControls} from "./attachments";
 import {ResultReader} from "./result-reader";
 import {FilePane, rootFileLocation, type FileLocation} from "./file-pane";
 import {ApprovalQueue, DriverHealthStrip} from "./approval-queue";
-import {SessionTreeView} from "./session-tree";
+import {SessionTreeView, type ContextFilters} from "./session-tree";
+import {ContextRefList} from "./context-refs";
 import {RolesView} from "./roles-view";
 import {WorkspacesCockpitView} from "./workspaces-view";
 import "./read-styles.css";
@@ -464,7 +467,7 @@ function ReadShell({clients, onSignOut}: {clients: ReadClients; onSignOut?: () =
        route.kind === "workspace-files" ? <WorkspacesCockpitView clients={clients} navigate={navigate} workspaceId={route.workspaceId} tab="files" filePath={route.filePath} onNavigateWorkspace={(workspaceId, tab, filePath) => updateRoute(tab === "files" ? {kind: "workspace-files", workspaceId, ...(filePath ? {filePath} : {})} : {kind: "workspaces", workspaceId, tab}, "push")} /> :
        route.kind === "new" ? <NewSessionView key={`${route.workspaceId ?? ""}:${route.roleName ?? ""}`} clients={clients} navigate={navigate} initialWorkspaceId={route.workspaceId} initialRoleName={route.roleName} onCreated={id => {void query.invalidateQueries({queryKey: ["sessions"]}); window.history.pushState(null, "", `/s/${encodeURIComponent(id)}`); setRoute(readRoute(window.location));}} /> :
        route.kind === "settings" ? <SettingsPanel clients={clients} section={route.section} wizard={Boolean(settings.data?.desktop && !settings.data.setupComplete)} {...(onSignOut ? {onSignOut} : {})} /> :
-       <SessionList inbox={route.kind === "inbox"} now={now} clients={clients} navigate={navigate} />}
+       <SessionList key={route.kind} inbox={route.kind === "inbox"} now={now} clients={clients} navigate={navigate} />}
     </main>
     <nav className="read-bottom" aria-label="메뉴">{links}</nav>
   </div>;
@@ -501,20 +504,47 @@ export function SessionLink({s, now = Date.now(), navigate}: {s: SessionSummary;
   </a>;
 }
 
+export function SessionCard(props: Parameters<typeof SessionLink>[0]) {
+  return <><SessionLink {...props} /><ContextRefList refs={props.s.contextRefs} /></>;
+}
+
+export function sessionTreeQueryKey(filters: ContextFilters) {
+  return ["sessions", "tree", filters.workspaceId ?? "", filters.contextRef ?? ""] as const;
+}
+
+export function resetSessionTreeQuery(query: QueryClient, filters: ContextFilters) {
+  return query.resetQueries({queryKey: sessionTreeQueryKey(filters), exact: true});
+}
+
 function SessionList({inbox, now, clients, navigate}: {inbox: boolean; now: number; clients: ReadClients; navigate: (event: MouseEvent<HTMLAnchorElement>) => void}) {
-  const result = useInfiniteQuery({queryKey: ["sessions"], initialPageParam: "", queryFn: async ({pageParam, signal}) => {
-    const page = await clients.sessions.listSessions({beforeSessionId: pageParam, limit: 100}, {signal});
+  const query = useQueryClient();
+  const [filters, setFilters] = useState<ContextFilters>({});
+  const hasFilters = Boolean(filters.workspaceId || filters.contextRef);
+  const readPage = async (pageParam: string, signal: AbortSignal, selection: ContextFilters) => {
+    const page = await clients.sessions.listSessions({beforeSessionId: pageParam, limit: 100, ...selection}, {signal});
     if (page.sessions.length > 100) throw new Error("invalid session page"); page.sessions.forEach(validateSummary); return page;
-  }, getNextPageParam: page => page.nextBeforeSessionId || undefined});
+  };
+  const global = useInfiniteQuery({queryKey: ["sessions"], enabled: inbox || hasFilters, initialPageParam: "",
+    queryFn: ({pageParam, signal}) => readPage(pageParam, signal, {}), getNextPageParam: page => page.nextBeforeSessionId || undefined});
+  const tree = useInfiniteQuery({queryKey: sessionTreeQueryKey(filters), enabled: !inbox, initialPageParam: "",
+    queryFn: ({pageParam, signal}) => readPage(pageParam, signal, filters), getNextPageParam: page => page.nextBeforeSessionId || undefined});
+  const result = inbox ? global : tree;
+  const badgeSource = inbox || hasFilters ? global : tree;
   const allLoaded = result.data?.pages.flatMap(page => page.sessions) ?? [];
-  const workspaces = result.data?.pages[0]?.workspaces ?? [];
+  const unfilteredPage = badgeSource.data?.pages[0];
+  const workspaces = unfilteredPage?.workspaces ?? result.data?.pages[0]?.workspaces ?? [];
   const workspaceNames = new Map(workspaces.map(w => [w.workspaceId, w.displayName]));
   useEffect(() => {
-    if (!result.data || result.isFetching || result.isError) return;
-    void attentionBadge(allLoaded.some(s => s.pendingApprovals > 0 || s.unread || s.state === SessionState.NEEDS_ATTENTION), !result.hasNextPage);
-  }, [result.dataUpdatedAt, result.isFetching, result.hasNextPage]);
+    if (!badgeSource.data || badgeSource.isFetching || badgeSource.isError) return;
+    const needsAttention = badgeSource.data.pages.some(page => page.sessions.some(s => s.pendingApprovals > 0 || s.unread || s.state === SessionState.NEEDS_ATTENTION));
+    void attentionBadge(needsAttention, !badgeSource.hasNextPage);
+  }, [badgeSource.data, badgeSource.isFetching, badgeSource.isError, badgeSource.hasNextPage]);
 
   if (!inbox) {
+    const details = tree.error instanceof ConnectError ? tree.error.findDetails(DomainErrorSchema) : [];
+    const errorCode = details[0]?.code;
+    const errorMessage = errorCode === ErrorCode.PROTOCOL_INCOMPATIBLE ? ko.protocolIncompatible
+      : errorCode === ErrorCode.INVALID_REQUEST ? ko.contextFilterInvalid : ko.readError;
     return (
       <SessionTreeView
         allLoaded={allLoaded}
@@ -522,11 +552,20 @@ function SessionList({inbox, now, clients, navigate}: {inbox: boolean; now: numb
         hasNextPage={Boolean(result.hasNextPage)}
         isPending={result.isPending}
         isError={result.isError}
+        errorMessage={errorMessage}
         isFetchingNextPage={result.isFetchingNextPage}
         fetchNextPage={() => void result.fetchNextPage()}
         refetch={() => void result.refetch()}
-        renderCard={s => <SessionLink s={s} now={now} navigate={navigate} />}
+        renderCard={s => <SessionCard s={s} now={now} navigate={navigate} />}
         navigate={navigate}
+        contextFilter={{
+          supported: unfilteredPage?.contextRefsSupported ?? result.data?.pages[0]?.contextRefsSupported,
+          applied: filters,
+          apply: next => {
+            void resetSessionTreeQuery(query, next);
+            setFilters(next);
+          },
+        }}
       />
     );
   }
@@ -553,11 +592,11 @@ function SessionList({inbox, now, clients, navigate}: {inbox: boolean; now: numb
     <ApprovalQueue sessions={sessions} workspaceNames={workspaceNames} clients={clients} navigate={navigate} />
     {result.isPending && <p role="status">{ko.loading}</p>}
     {result.isError && <InlineError retry={() => void result.refetch()} />}
-    {actionRequired.length > 0 && <section><h2>{ko.needsYou}</h2>{actionRequired.map(s => <SessionLink key={s.sessionId} s={s} now={now} navigate={navigate} />)}</section>}
-    {unreadUpdates.length > 0 && <section><h2>{ko.unreadSection}</h2>{unreadUpdates.map(s => <SessionLink key={s.sessionId} s={s} now={now} navigate={navigate} />)}</section>}
+    {actionRequired.length > 0 && <section><h2>{ko.needsYou}</h2>{actionRequired.map(s => <SessionCard key={s.sessionId} s={s} now={now} navigate={navigate} />)}</section>}
+    {unreadUpdates.length > 0 && <section><h2>{ko.unreadSection}</h2>{unreadUpdates.map(s => <SessionCard key={s.sessionId} s={s} now={now} navigate={navigate} />)}</section>}
     {recent.length > 0 && <h2>{ko.recent}</h2>}
     {!result.isPending && !sessions.length && <p>{ko.empty}</p>}
-    {recent.map(s => <SessionLink key={s.sessionId} s={s} now={now} navigate={navigate} />)}
+    {recent.map(s => <SessionCard key={s.sessionId} s={s} now={now} navigate={navigate} />)}
     {result.hasNextPage && <button type="button" disabled={result.isFetchingNextPage} onClick={() => void result.fetchNextPage()}>{ko.older}</button>}
   </section>;
 }
@@ -1019,6 +1058,7 @@ function SessionView({
 
   return <section className={`read-detail ${activeTab !== "conversation" ? "read-detail--inspect" : ""}`}><div className="read-detail-grid"><div className="read-detail-center">
     <div className="read-detail-content"><header><a href="/sessions" onClick={navigate}>{ko.back}</a>{isSafeSessionLinkId(s?.parentSessionId, id) && <> · <a href={`/s/${encodeURIComponent(s.parentSessionId)}`} onClick={navigate}>{ko.parentSessionLabel}</a></>}<h1>{s?.name ?? ko.loading}</h1>{s && <div className="read-pill-group">{s.driver && <span className="read-pill read-pill-driver">{formatDriverName(s.driver)}</span>}{s.role && <span className="read-pill">@{s.role}</span>}{s.model && <span className="read-pill">{s.model}</span>}<span className="read-pill">{modeCopy[s.mode]}</span><span className="read-pill">{stateCopy[s.state]}</span>{verifiedAuto && <span className="read-pill read-pill-auto">{ko.requestedAutonomy}</span>}{s.effectiveAccess && <span className="read-access-tag">{formatObservedAccess(s.effectiveAccess, s.health === Health.READY ? s.freshness : "stale")}</span>}</div>}</header>
+    {s && <ContextRefList refs={s.contextRefs} />}
     {s && <SessionManagement clients={clients} sessionId={id} name={s.name} changed={sessionChanged} />}
     {s?.health !== undefined && s.health !== Health.READY && <p className="read-banner" role="status"><span>{ko.offline}</span>{offlineFreshness && <span> ({offlineFreshness})</span>}</p>}
     {s?.historyStatus === "degraded" && <p className="read-banner" role="status">{ko.historyDegraded}</p>}
@@ -1153,6 +1193,7 @@ function SessionView({
               {ch.pendingApprovals > 0 && <span className="read-pill read-pill-auto">{ko.approval} {ch.pendingApprovals}</span>}
             </span>
           </a> : <div><strong>{ch.name || "하위 세션"}</strong></div>}
+          <ContextRefList refs={ch.contextRefs} />
         </li>)}
       </ul>
     </section>}

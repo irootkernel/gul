@@ -1352,9 +1352,10 @@ first Task named, and none is decided here.
 16. **Skill-side explicit refs (R5-11).** Who owns the skills that pass
     `--context-ref` or `context_refs` (§1.2, §7.4): the Aquarium plugin, or a
     Gul deferred entry until the correlation Epics. Owner: Gul E30-T1.
-17. **MCP tool results (R3-17).** Whether a tool result shown to a model
-    counts as "forwarded to a model provider" under D11 and §7.6. Owner:
-    Dolgorae TASK-137.
+17. **MCP tool results (R3-17), resolved.** A tool result shown to a model
+    counts as forwarding under D11 and §7.6. Dolgorae omits `context_refs`
+    from model-facing MCP session snapshots. See Dolgorae ADR-003 §4 at
+    the K1 commit pinned in [INIT-01 §9](../initiatives/INIT-01-cockpit-foundation.md#9-progress-log).
 
 ## Appendix A: Decision record
 

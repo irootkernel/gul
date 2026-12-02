@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -217,6 +218,14 @@ func (m *Manager) spawnDetached() error {
 		args = append(args, "--socket", m.cfg.SocketPath)
 	}
 	cmd := exec.Command(m.cfg.Executable, args...)
+	environ := cmd.Environ()
+	cmd.Env = make([]string, 0, len(environ))
+	for _, entry := range environ {
+		key, _, _ := strings.Cut(entry, "=")
+		if key != "AQUARIUM_CONTEXT" && key != "DOLGORAE_ACTOR_TOKEN" {
+			cmd.Env = append(cmd.Env, entry)
+		}
+	}
 	cmd.Stdin = nil
 	cmd.Stdout = nil
 	cmd.Stderr = nil
@@ -281,6 +290,7 @@ func (m *Manager) setReady(h Health, caps Capabilities) {
 func (m *Manager) setIncompatible(version string, err error) {
 	m.mu.Lock()
 	prevReady := m.status.ChannelReady
+	m.caps = nil
 	m.readyErr = err
 	m.status = app.ProviderStatus{
 		Health:       "incompatible",
@@ -349,6 +359,10 @@ func (m *Manager) Capabilities() *Capabilities {
 	}
 	cp := *m.caps
 	cp.Drivers = append([]DriverCapabilities(nil), m.caps.Drivers...)
+	if m.caps.ContextRefs != nil {
+		refs := *m.caps.ContextRefs
+		cp.ContextRefs = &refs
+	}
 	return &cp
 }
 

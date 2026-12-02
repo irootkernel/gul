@@ -306,7 +306,7 @@ func TestEngineLifecycleSpecialistTreeAndConflictRetry(t *testing.T) {
 	}
 
 	// H2: unattached workspace sessions are filtered from List and rejected by Get
-	listed, err := eng.List(ctx, "subj-1")
+	listed, err := eng.List(ctx, "subj-1", ListParams{})
 	if err != nil || len(listed) != 2 {
 		t.Fatalf("expected 2 attached sessions (foreign excluded), got %d err=%v", len(listed), err)
 	}

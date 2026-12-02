@@ -281,8 +281,9 @@ func TestManagerProbeAndNonKillingStop(t *testing.T) {
 	})
 	mux.HandleFunc("GET /v2/capabilities", func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(Capabilities{
-			APIVersion: "v2",
-			Drivers:    []DriverCapabilities{{DriverID: "agy-acp", Available: true}},
+			APIVersion:  "v2",
+			Drivers:     []DriverCapabilities{{DriverID: "agy-acp", Available: true}},
+			ContextRefs: &ContextRefsCapabilities{Supported: true, MaxRefs: 16},
 		})
 	})
 	sock, cleanup := startUnixTestServer(t, mux)
@@ -303,8 +304,13 @@ func TestManagerProbeAndNonKillingStop(t *testing.T) {
 		t.Fatalf("unexpected status: %+v", st)
 	}
 	caps := mgr.Capabilities()
-	if caps == nil || len(caps.Drivers) != 1 || caps.Drivers[0].DriverID != "agy-acp" {
+	if !caps.SupportsContextRefs() || len(caps.Drivers) != 1 || caps.Drivers[0].DriverID != "agy-acp" {
 		t.Fatalf("unexpected caps: %+v", caps)
+	}
+	caps.ContextRefs.Supported = false
+	caps.Drivers[0].DriverID = "caller mutation"
+	if fresh := mgr.Capabilities(); !fresh.SupportsContextRefs() || fresh.Drivers[0].DriverID != "agy-acp" {
+		t.Fatalf("caller mutated cached capabilities: %+v", fresh)
 	}
 	if err := mgr.Stop(context.Background()); err != nil {
 		t.Fatal(err)
@@ -404,7 +410,9 @@ func TestManagerStartLaunchesFixtureWhenSocketIsMissing(t *testing.T) {
 	}
 	executable, marker := filepath.Join(dir, "dolgorae"), filepath.Join(dir, "started")
 	t.Setenv("GUL_TEST_AUTOSTART_MARKER", marker)
-	if err := os.WriteFile(executable, []byte("#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$GUL_TEST_AUTOSTART_MARKER\"\n"), 0700); err != nil {
+	t.Setenv("AQUARIUM_CONTEXT", "fixture-context")
+	t.Setenv("DOLGORAE_ACTOR_TOKEN", "fixture-token")
+	if err := os.WriteFile(executable, []byte("#!/bin/sh\nif [ \"${AQUARIUM_CONTEXT+x}${DOLGORAE_ACTOR_TOKEN+x}\" ]; then exit 1; fi\nprintf '%s\\n' \"$@\" > \"$GUL_TEST_AUTOSTART_MARKER\"\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	socket := filepath.Join(dir, "missing.sock")

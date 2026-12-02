@@ -23,6 +23,25 @@ v0.1 `contract/` module, `make contract-check`, gRPC gateway, and legacy
 - Opt-in real-daemon E2E: `GUL_LIVE_DOLGORAE_E2E=1 GUL_LIVE_DOLGORAE_BIN=/path/to/dolgorae
   bash scripts/with-test-go.sh env GOTOOLCHAIN=local go test -v -race -count=1 ./internal/host -run TestLiveGulDolgoraeV2EndToEnd`.
 
+### E19-T1 K1 correlation context
+
+Use the Dolgorae v0.2.0 release-mode binary identified by the commit and
+SHA-256 in [INIT-01 §9](docs/initiatives/INIT-01-cockpit-foundation.md#9-progress-log).
+
+```sh
+GUL_K1_DOLGORAE_E2E=1 GUL_K1_DOLGORAE_BIN=/path/to/pinned/dolgorae \
+  bash scripts/with-test-go.sh go test -v -race -count=1 ./internal/host -run '^TestK1DolgoraeContext$'
+```
+
+The test checks the binary digest and runs the pinned Dolgorae fake Codex
+fixture from the sibling checkout. It creates private HOME, daemon and Gul
+data directories and connects Gul to the test socket with auto-start disabled.
+The smoke checks creation, detail readback, each filter and their intersection
+and verifies that stopping Gul leaves the same daemon serving. Cleanup closes
+the test sessions, verifies the child identity and reaps the child. Use
+`lsof` for the process and socket checks. E19-T2 owns provider environment
+observation and the complete INIT-01 campaign.
+
 ### E18-T2 registry checks
 
 The domain, config, settings, Dolgorae client, host and API suites cover I7 pin

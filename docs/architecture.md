@@ -478,6 +478,16 @@ The E12 checked operation map described the historical gRPC consumer on
 | `StreamEvents` | `GET` | `/v2/sessions/{session_id}/events` | text/event-stream |
 <!-- contract-operation-map:end -->
 
+K1 pins `docs/protocol/openapi-v2.yaml` at Dolgorae commit
+`2e5235a3b9d2d51cb463bee6bbe2ca145b219622` with SHA-256
+`363c88c838db8cecaa8a4e03cf20d4af2a582ae31c86670ebccde241be36e4a6`.
+Desktop Settings shows both values. Gul uses the manager's cached
+`context_refs.supported` for discovery and checks the primary socket again
+before sending refs or filters. `POST /v2/sessions` carries refs in the JSON
+body only. `GET /v2/sessions` combines `workspace` and `context_ref` with AND.
+Dolgorae canonicalizes workspace paths, including deleted paths. Gul checks
+Workspace membership and both predicates before sorting and paging the results.
+
 ### 6.5 Live subscription window
 
 Historical E12/E2 gRPC profile.
@@ -1352,6 +1362,22 @@ events. Event fan-in filters origin, remote exposure and handle before
 serializing snapshots, live events and replay. Tools retain state and
 operation authority. The Dolgorae v2 manager and client keep the shipped path
 under D32.
+
+Session creation looks up the registered Workspace once. Gul derives Git
+anchors from the opened canonical directory after checking its recorded device
+and inode, when present. If Git anchors cannot be read, Gul records a static
+diagnostic and allows ordinary creation. An explicit Task or Epic anchor
+requires valid IDs and a readable Git worktree. Explicit refs come first, then
+repo, worktree, HEAD, Task and Epic. The combined record keeps the first
+occurrence of each ref and reserves space for a requested roadmap anchor and
+its repo ref before adding optional Git refs.
+
+The browser API rejects private and credential-bearing refs in creation and
+filter requests and omits them from session summaries. The Sessions tree owns
+the two filters. Inbox and attention badges use unfiltered data. Session refs
+are inert text. Gul unlocks the first creation intent only on a deterministic
+pre-POST rejection. If Dolgorae returns a successful creation with different
+refs, Gul returns that session ID and the stored refs and logs the mismatch.
 
 ## 16. Test architecture
 

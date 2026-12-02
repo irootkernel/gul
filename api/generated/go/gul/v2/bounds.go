@@ -3,6 +3,8 @@ package gulv2
 
 const (
 	MaximumSubmitTextBytes        = 1048576
+	MaximumContextRefs            = 16
+	MaximumContextRefBytes        = 256
 	DefaultPageSize               = 50
 	MaximumPageSize               = 100
 	MaximumTokenBytes             = 4096

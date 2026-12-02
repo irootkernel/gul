@@ -7,12 +7,14 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/rootkernel/gul/internal/cockpit/anchors"
 	"github.com/rootkernel/gul/internal/dolgoraev2"
 )
 
@@ -27,6 +29,7 @@ type mockSession struct {
 type Mock struct {
 	mu       sync.Mutex
 	wsRoot   string
+	k1       bool
 	seq      uint64
 	sessSeq  int
 	intrSeq  int
@@ -43,6 +46,22 @@ func New(wsRoot string) *Mock {
 		wsRoot:   wsRoot,
 		sessions: map[string]*mockSession{},
 	}
+}
+
+func NewK1(wsRoot string) *Mock {
+	m := New(wsRoot)
+	m.k1 = true
+	return m
+}
+
+func (m *Mock) snapshot(s dolgoraev2.SessionSnapshot) any {
+	if !m.k1 {
+		return s
+	}
+	return struct {
+		dolgoraev2.SessionSnapshot
+		ContextRefs []string `json:"context_refs"`
+	}{s, append([]string{}, s.ContextRefs...)}
 }
 
 func (m *Mock) nextCursorLocked() string {
@@ -149,7 +168,7 @@ func (m *Mock) Handler() http.Handler {
 		vCodex := "0.172.0"
 		vClaude := "2.1.332"
 		vAgy := "1.5.18"
-		_ = json.NewEncoder(w).Encode(dolgoraev2.Capabilities{
+		caps := dolgoraev2.Capabilities{
 			APIVersion: "v2",
 			Bounds: dolgoraev2.SizeBounds{
 				MaxInlineBytes:   dolgoraev2.MaxInlineBytes,
@@ -171,7 +190,14 @@ func (m *Mock) Handler() http.Handler {
 					Models: []dolgoraev2.DriverModel{{ID: "gemini-2.5-pro", DisplayName: "Gemini 2.5 Pro"}},
 				},
 			},
-		})
+		}
+		if m.k1 {
+			caps.ContextRefs = &dolgoraev2.ContextRefsCapabilities{
+				Supported: true, MaxRefs: 16, MaxRefBytes: 256, MaxEnvBytes: 4096,
+				MaxExportedExternalRefs: 14, EnvVar: "AQUARIUM_CONTEXT", Header: "Aquarium-Context",
+			}
+		}
+		_ = json.NewEncoder(w).Encode(caps)
 	})
 	mux.HandleFunc("GET /v2/roles", func(w http.ResponseWriter, r *http.Request) {
 		ws := r.URL.Query().Get("workspace")
@@ -204,6 +230,19 @@ func (m *Mock) Handler() http.Handler {
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			http.Error(w, "bad json", http.StatusBadRequest)
 			return
+		}
+		var refs []string
+		if m.k1 {
+			if len(r.Header.Values("Aquarium-Context")) != 0 {
+				http.Error(w, "fixture expects only the JSON context carrier", http.StatusBadRequest)
+				return
+			}
+			parsed, err := anchors.ParseExplicit(req.ContextRefs)
+			if err != nil {
+				http.Error(w, "invalid context refs", http.StatusBadRequest)
+				return
+			}
+			refs, _ = anchors.EncodeExplicit(parsed)
 		}
 		m.mu.Lock()
 		defer m.mu.Unlock()
@@ -238,6 +277,25 @@ func (m *Mock) Handler() http.Handler {
 			Revision:            1,
 			HeadCursor:          cur,
 			InteractionRevision: 1,
+			ContextRefs:         refs,
+		}
+		if m.k1 && req.ParentSessionID != "" {
+			parent, ok := m.sessions[req.ParentSessionID]
+			if !ok {
+				http.Error(w, "unknown parent", http.StatusNotFound)
+				return
+			}
+			snap.ParentSessionID = &req.ParentSessionID
+			snap.RootSessionID = parent.snap.RootSessionID
+			snap.Depth = parent.snap.Depth + 1
+			for _, ref := range parent.snap.ContextRefs {
+				if len(snap.ContextRefs) == anchors.MaxRefs {
+					break
+				}
+				if !strings.HasPrefix(ref, "aq:dolgorae:") && !slices.Contains(snap.ContextRefs, ref) {
+					snap.ContextRefs = append(snap.ContextRefs, ref)
+				}
+			}
 		}
 		ms := &mockSession{
 			snap:       snap,
@@ -246,18 +304,39 @@ func (m *Mock) Handler() http.Handler {
 		m.sessions[sid] = ms
 		m.order = append(m.order, sid)
 		w.WriteHeader(http.StatusCreated)
-		_ = json.NewEncoder(w).Encode(ms.snap)
+		_ = json.NewEncoder(w).Encode(m.snapshot(ms.snap))
 	})
 	mux.HandleFunc("GET /v2/sessions", func(w http.ResponseWriter, r *http.Request) {
 		m.mu.Lock()
 		defer m.mu.Unlock()
-		out := make([]dolgoraev2.SessionSnapshot, 0, len(m.order))
-		for _, id := range m.order {
-			if ms, ok := m.sessions[id]; ok {
-				out = append(out, ms.snap)
+		q := r.URL.Query()
+		workspace, ref := q.Get("workspace"), q.Get("context_ref")
+		if m.k1 && (q.Has("workspace") && workspace == "" || q.Has("context_ref") && ref == "") {
+			http.Error(w, "empty filter", http.StatusBadRequest)
+			return
+		}
+		if m.k1 && ref != "" {
+			if _, err := anchors.ParseRef(ref); err != nil {
+				http.Error(w, "invalid context ref", http.StatusBadRequest)
+				return
 			}
 		}
-		_ = json.NewEncoder(w).Encode(dolgoraev2.ListSessionsResponse{Sessions: out})
+		out := make([]any, 0, len(m.order))
+		for _, id := range m.order {
+			if ms, ok := m.sessions[id]; ok {
+				s := ms.snap
+				if m.k1 && (workspace != "" && s.Workspace != workspace || ref != "" && !slices.Contains(s.ContextRefs, ref) ||
+					q.Get("root_session_id") != "" && s.RootSessionID != q.Get("root_session_id") ||
+					q.Get("parent_session_id") != "" && (s.ParentSessionID == nil || *s.ParentSessionID != q.Get("parent_session_id")) ||
+					q.Get("status") != "" && s.Status != q.Get("status")) {
+					continue
+				}
+				out = append(out, m.snapshot(s))
+			}
+		}
+		_ = json.NewEncoder(w).Encode(struct {
+			Sessions []any `json:"sessions"`
+		}{out})
 	})
 	mux.HandleFunc("GET /v2/sessions/{id}", func(w http.ResponseWriter, r *http.Request) {
 		m.mu.Lock()
@@ -267,7 +346,7 @@ func (m *Mock) Handler() http.Handler {
 			http.Error(w, `{"error":{"code":"NOT_FOUND","message":"session not found"}}`, http.StatusNotFound)
 			return
 		}
-		_ = json.NewEncoder(w).Encode(ms.snap)
+		_ = json.NewEncoder(w).Encode(m.snapshot(ms.snap))
 	})
 	mux.HandleFunc("POST /v2/sessions/{id}/turns", func(w http.ResponseWriter, r *http.Request) {
 		var req dolgoraev2.SubmitTurnRequest
@@ -404,7 +483,7 @@ func (m *Mock) Handler() http.Handler {
 		ms.broadcastLocked(dolgoraev2.SSEEvent{
 			ID: cur, Event: "session_closed", Data: json.RawMessage(`{}`),
 		})
-		_ = json.NewEncoder(w).Encode(ms.snap)
+		_ = json.NewEncoder(w).Encode(m.snapshot(ms.snap))
 	})
 	mux.HandleFunc("POST /v2/sessions/{id}/interrupt", func(w http.ResponseWriter, r *http.Request) {
 		m.mu.Lock()
@@ -440,7 +519,7 @@ func (m *Mock) Handler() http.Handler {
 		cur := m.nextCursorLocked()
 		ms.snap.HeadCursor = cur
 		ms.broadcastLocked(dolgoraev2.SSEEvent{ID: cur, Event: "session_resumed", Data: json.RawMessage(`{}`)})
-		_ = json.NewEncoder(w).Encode(ms.snap)
+		_ = json.NewEncoder(w).Encode(m.snapshot(ms.snap))
 	})
 	mux.HandleFunc("GET /v2/sessions/{id}/events", func(w http.ResponseWriter, r *http.Request) {
 		flusher, ok := w.(http.Flusher)

@@ -3,7 +3,7 @@ import {Code, ConnectError} from "@connectrpc/connect";
 import {useQueryClient} from "@tanstack/react-query";
 import {useState, type FormEvent} from "react";
 import {ToolRegistrationSchema, type ToolRegistration, type ToolRow, type WorkspaceDetails} from "../../api/generated/ts/gul/v2/gul_pb";
-import {toolRegistryCopy as copy} from "./i18n/ko";
+import {ko, toolRegistryCopy as copy} from "./i18n/ko";
 import type {ReadClients} from "./read-clients";
 import {toolsKey, useToolHealth} from "./tool-health";
 
@@ -68,6 +68,7 @@ function StoredTool({row, open}: {row: ToolRow; open?: boolean}) {
     {pin && <p style={{overflowWrap: "anywhere"}}>{row.builtIn ? copy.consumerPin : copy.pins[pin.kind]} · {pin.value || `[${pin.min}, ${pin.max || "∞"})`}</p>}
     {pin?.installationId && <p>{copy.installation} · {pin.installationId}</p>}
     {row.apiVersion && <p>API · {row.apiVersion}</p>}
+    {row.consumerOpenapiCommit && <p style={{overflowWrap: "anywhere"}}>{ko.consumerOpenAPICommit} · {row.consumerOpenapiCommit}</p>}
     {value.cli && <p style={{whiteSpace: "pre-wrap", overflowWrap: "anywhere"}}>
       {copy.target} · {value.cli.targetMode} {value.cli.targetFlag}{"\n"}
       {copy.handshake} · {(value.cli.handshakeArgv.length ? value.cli.handshakeArgv : handshakeDefault).join(" ")}{"\n"}

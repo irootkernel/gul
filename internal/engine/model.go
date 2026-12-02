@@ -12,12 +12,14 @@ import (
 )
 
 var (
-	ErrNotFound        = errors.New("session or resource not found")
-	ErrInvalid         = errors.New("invalid request")
-	ErrConflict        = errors.New("state conflict; refresh and retry")
-	ErrUnavailable     = errors.New("dolgorae v2 runtime unavailable")
-	ErrSetupRequired   = errors.New("host setup required")
-	ErrProviderBlocked = errors.New("provider rejected operation")
+	ErrNotFound             = errors.New("session or resource not found")
+	ErrInvalid              = errors.New("invalid request")
+	ErrConflict             = errors.New("state conflict; refresh and retry")
+	ErrUnavailable          = errors.New("dolgorae v2 runtime unavailable")
+	ErrSetupRequired        = errors.New("host setup required")
+	ErrProviderBlocked      = errors.New("provider rejected operation")
+	ErrProtocolIncompatible = errors.New("dolgorae context refs unsupported")
+	ErrCreationPreflight    = errors.New("creation rejected before provider request")
 )
 
 // DirectSessionMetadata retains Gul-local UI metadata (custom name, favorite, archived).
@@ -93,6 +95,7 @@ type Summary struct {
 	Favorite         bool
 	Archived         bool
 	LastActivity     time.Time
+	ContextRefs      []string
 }
 
 type ConversationItem struct {
@@ -154,6 +157,14 @@ type CreateParams struct {
 	InitialPrompt      string
 	AllowDelegation    bool
 	MaxDelegationDepth uint32
+	ContextRefs        []string
+	AnchorTaskID       string
+	AnchorEpicID       string
+}
+
+type ListParams struct {
+	WorkspaceID string
+	ContextRef  string
 }
 
 type CreateResult struct {
@@ -169,8 +180,9 @@ type SubmitResult struct {
 }
 
 type CreationOptions struct {
-	Drivers []dolgoraev2.DriverCapabilities
-	Roles   []dolgoraev2.RoleSummary
+	Drivers              []dolgoraev2.DriverCapabilities
+	Roles                []dolgoraev2.RoleSummary
+	ContextRefsSupported bool
 }
 
 type OperatorState struct {

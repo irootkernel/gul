@@ -97,9 +97,24 @@ type DriverCapabilities struct {
 }
 
 type Capabilities struct {
-	APIVersion string               `json:"api_version"`
-	Bounds     SizeBounds           `json:"bounds"`
-	Drivers    []DriverCapabilities `json:"drivers"`
+	APIVersion  string                   `json:"api_version"`
+	Bounds      SizeBounds               `json:"bounds"`
+	Drivers     []DriverCapabilities     `json:"drivers"`
+	ContextRefs *ContextRefsCapabilities `json:"context_refs,omitempty"`
+}
+
+type ContextRefsCapabilities struct {
+	Supported               bool   `json:"supported"`
+	MaxRefs                 int    `json:"max_refs"`
+	MaxRefBytes             int    `json:"max_ref_bytes"`
+	MaxEnvBytes             int    `json:"max_env_bytes"`
+	MaxExportedExternalRefs int    `json:"max_exported_external_refs"`
+	EnvVar                  string `json:"env_var"`
+	Header                  string `json:"header"`
+}
+
+func (c *Capabilities) SupportsContextRefs() bool {
+	return c != nil && c.ContextRefs != nil && c.ContextRefs.Supported
 }
 
 type RoleSummary struct {
@@ -139,6 +154,7 @@ type CreateSessionRequest struct {
 	OutputSchema    json.RawMessage `json:"output_schema,omitempty"`
 	AllowDelegation bool            `json:"allow_delegation,omitempty"`
 	Policy          *SessionPolicy  `json:"policy,omitempty"`
+	ContextRefs     []string        `json:"context_refs,omitempty"`
 }
 
 type ResumeSessionRequest struct {
@@ -168,12 +184,15 @@ type SessionSnapshot struct {
 	InteractionRevision     uint64        `json:"interaction_revision"`
 	ActiveTurnID            *string       `json:"active_turn_id,omitempty"`
 	PendingInteractionCount uint32        `json:"pending_interaction_count"`
+	ContextRefs             []string      `json:"context_refs,omitempty"`
 }
 
 type ListSessionsFilter struct {
 	ParentSessionID string
 	RootSessionID   string
 	Status          string
+	Workspace       string
+	ContextRef      string
 }
 
 type ListSessionsResponse struct {

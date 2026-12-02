@@ -2,6 +2,7 @@ import {useEffect, useRef, useState, type FormEvent, type MouseEvent} from "reac
 import {useQuery} from "@tanstack/react-query";
 import {ConnectError} from "@connectrpc/connect";
 import {DomainErrorSchema, ErrorCode} from "../../api/generated/ts/gul/v2/gul_pb";
+import {maximumContextRefBytes, maximumContextRefs} from "../../api/generated/ts/gul/v2/bounds";
 import {AttemptStatus, AttemptSubstate, CreationRecoveryAction, SessionMode, SubmitRecoveryAction, type CreationAttemptSummary, type CreateSessionRequest, type SubmitAttemptSummary} from "../../api/generated/ts/gul/v2/gul_pb";
 import {ko, modeCopy, formatDriverName, approvalPolicyCopy} from "./i18n/ko";
 import {useImeSubmitGuard} from "./ime-submit";
@@ -17,6 +18,7 @@ export function writeErrorMessage(error: unknown): string {
         case ErrorCode.RUN_STATE_CONFLICT: return ko.writeConflict;
         case ErrorCode.INVALID_REQUEST: return ko.writeInvalid;
         case ErrorCode.PROVIDER_BLOCKED: return ko.providerBlocked;
+        case ErrorCode.PROTOCOL_INCOMPATIBLE: return ko.protocolIncompatible;
       }
     }
   }
@@ -90,7 +92,7 @@ function CreationRecovery({attempt, busy, error, recover}: {attempt: CreationAtt
   </article>;
 }
 
-type CreateIntent = Pick<CreateSessionRequest, "workspaceId" | "name" | "mode" | "initialPrompt" | "clientAttemptId" | "model" | "effort" | "expectedProfile" | "driver" | "role" | "approvalPolicy" | "allowDelegation">;
+type CreateIntent = Pick<CreateSessionRequest, "workspaceId" | "name" | "mode" | "initialPrompt" | "clientAttemptId" | "model" | "effort" | "expectedProfile" | "driver" | "role" | "approvalPolicy" | "allowDelegation" | "contextRefs" | "anchorTaskId" | "anchorEpicId">;
 
 export function NewSessionView({clients, onCreated, navigate, initialWorkspaceId, initialRoleName}: {clients: ReadClients; onCreated: (id: string) => void; navigate?: (event: MouseEvent<HTMLAnchorElement>) => void; initialWorkspaceId?: string | undefined; initialRoleName?: string | undefined}) {
   const defaults = useSettings(clients);
@@ -105,6 +107,9 @@ export function NewSessionView({clients, onCreated, navigate, initialWorkspaceId
   const prefilledRoleRef = useRef(false);
   const [approvalPolicy, setApprovalPolicy] = useState("interactive");
   const [allowDelegation, setAllowDelegation] = useState(false);
+  const [contextText, setContextText] = useState("");
+  const [anchorTaskId, setAnchorTaskId] = useState("");
+  const [anchorEpicId, setAnchorEpicId] = useState("");
   const [override, setOverride] = useState<{driver: string; model: string; effort: string}>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -214,6 +219,12 @@ export function NewSessionView({clients, onCreated, navigate, initialWorkspaceId
         setError(ko.creationLongPrompt);
         return;
       }
+      const contextRefs = contextText.split(/\r?\n/).filter(Boolean);
+      const encoder = new TextEncoder();
+      if (contextRefs.length > maximumContextRefs || contextRefs.some(ref => encoder.encode(ref).length > maximumContextRefBytes)) {
+        setError(ko.writeInvalid);
+        return;
+      }
       intent.current = {
         workspaceId,
         name: sessionName,
@@ -227,6 +238,9 @@ export function NewSessionView({clients, onCreated, navigate, initialWorkspaceId
         approvalPolicy: effectiveApprovalPolicy,
         allowDelegation,
         expectedProfile: activeDriverId,
+        contextRefs,
+        anchorTaskId,
+        anchorEpicId,
       };
     }
     active.current = true; setBusy(true); setError("");
@@ -344,6 +358,14 @@ export function NewSessionView({clients, onCreated, navigate, initialWorkspaceId
         <span>{ko.allowDelegationLabel}</span>
       </label>
       {allowDelegation && <p className="read-muted-text">{ko.delegationHint}</p>}
+      {(admitted.data?.contextRefsSupported || contextText || anchorTaskId || anchorEpicId) && <fieldset className="read-fieldset" disabled={busy || frozen}>
+        <legend>{ko.contextRefs}</legend>
+        <label className="read-field">{ko.contextRefsPerLine}
+          <textarea rows={3} value={contextText} onChange={event => setContextText(event.target.value)} />
+        </label>
+        <label className="read-field">{ko.contextAnchorTask}<input maxLength={maximumContextRefBytes} value={anchorTaskId} onChange={event => setAnchorTaskId(event.target.value)} /></label>
+        <label className="read-field">{ko.contextAnchorEpic}<input maxLength={maximumContextRefBytes} value={anchorEpicId} onChange={event => setAnchorEpicId(event.target.value)} /></label>
+      </fieldset>}
       <label className="read-field">{ko.initialPromptLabel}
         <textarea rows={3} value={prompt} disabled={busy || frozen} onChange={event => {setPrompt(event.target.value); setError("");}} onCompositionStart={ime.onCompositionStart} onCompositionEnd={ime.onCompositionEnd} onBlur={ime.onInputBlur} onKeyDown={ime.onKeyDown} onKeyUp={ime.onKeyUp} placeholder={ko.initialPromptPlaceholder} />
       </label>

@@ -3,9 +3,9 @@
 | Field | Value |
 | --- | --- |
 | Role | Sole authority for task identity, order, status, dependencies, and phase |
-| Revision | 2026-12-02 Epic E18 completed and accepted by Master after assembled validation (`d379807`). E18..E33 were registered on 2026-11-29 under D31..D46 |
+| Revision | 2026-12-02 E19-T1 completed Dolgorae correlation context integration on K1. E18..E33 were registered on 2026-11-29 under D31..D46 |
 | Active Task | None |
-| Next | E19-T1 (after K1) |
+| Next | E19-T2 |
 | Required provider | Shipped Dolgorae v2 daemon over the verified local Unix socket. E19 uses the EPIC-036 build pinned under K1 for cockpit integration |
 
 The E14 assembly and E2-T0 published v0.1.3 qualification are historical. Section 6 records the cutover shipped in Gul v0.1.0.
@@ -282,7 +282,7 @@ checkout. The evidence column lists what Gul consumes from each delivery.
 | Cockpit gate | Whole Epics complete, and the evidence Gul consumes | Blocks |
 | --- | --- | --- |
 | K0: Interface set accepted | Satisfied: Master accepted interface set v1 on 2026-11-29 | E18 entry |
-| K1: Dolgorae correlation context | Pending. K1 is satisfied when the delivered EPIC-036 build binary digest is recorded in the INIT-01 progress log before E19 enters (Initiative index §7, step 4). Dolgorae EPIC-036 is COMPLETED at `2e5235a3b9d2d51cb463bee6bbe2ca145b219622`. Delivery includes stored `context_refs`, the capability report, `workspace` and `context_ref` session filters, and `AQUARIUM_CONTEXT` exported to provider processes; existing responses keep every current field | E19 |
+| K1: Dolgorae correlation context | Satisfied. Dolgorae v0.2.0, commit `2e5235a3b9d2d51cb463bee6bbe2ca145b219622`, built in release mode from an isolated clean checkout. Binary SHA-256 `92ec5a5aaf5d6a097ffdfc767faebcb3c42011bc7679d8a127d0a4bd57b0b066`. See INIT-01 §9. Delivery includes stored `context_refs`, the capability report, `workspace` and `context_ref` session filters, and `AQUARIUM_CONTEXT` export to provider processes | E19 |
 | K2: Haeryong service profile | Haeryong EPIC-014: the amended contracts with describe and the operation manifest; the socket listener and cockpit principal; the renderer shell-origin registry with principal-ended close; the third `HaeryongClient` transport and a consumable screen build. EPIC-014 closes on Haeryong's own deliverables (D39). Haeryong's real-Gul-shell gate, TASK-015-05, is part of its EPIC-015 in INIT-08 | E21 |
 | K3: Podway and Gaori observation profiles | Podway `PANEL`: the read-profile handshake `podway version --json --read-schemas`, keyset-paged archive list and the observer consumer contract with polling limits. Gaori `LIVEM` and `OBSRV`: the running marker, `read_schemas`, envelope, `runs show`, run-addressed `excerpt`, listing scope and cursor, with the OBSRV cutover release that follows the Aquarium plugin's dual-read update | E23 |
 | K4: Sanho and Gaebokchi contracts | Sanho EPIC-004: the `sanho version --contract --json` handshake, the `-C` target and poll-safe reads (TASK-015's part of that Epic). Gaebokchi EPIC-016: `read_schemas` and `errors` on `version --json`, and `period` and `reset_at` on rows | E25 |
@@ -331,7 +331,7 @@ the roadmap owns membership, order and status.
 | E17 | Completed | Corrected H1 contract adoption and Gul delta H2; bounded Phase 3 correction | None |
 | E16 | Completed | Complete phone-first product and Gul-owned candidate campaign; E16-T1..T16; Phase 4 H4 closeout precedes provider final verification | [Memo](implementation-memo.md#e16-profile-2-remediation-and-final-h3-candidate-binding-2026-11-23) |
 | E18 | Completed | [INIT-01](initiatives/INIT-01-cockpit-foundation.md) Preparation: cockpit adoption record and platform foundation: registry, adapters, service client, CLI runner, step-up and device audit, router, event fan-in, Workspace anchors and cockpit shell, on fake tools | [Cockpit](todo/GUL-COCKPIT.md) |
-| E19 | Planned | [INIT-01](initiatives/INIT-01-cockpit-foundation.md) Integration: Dolgorae correlation context consumed; INIT-01 acceptance | [Cockpit](todo/GUL-COCKPIT.md) |
+| E19 | In Progress | [INIT-01](initiatives/INIT-01-cockpit-foundation.md) Integration: Dolgorae correlation context consumed; INIT-01 acceptance | [Cockpit](todo/GUL-COCKPIT.md) |
 | E20 | Planned | [INIT-02](initiatives/INIT-02-library.md) Preparation: untrusted-content shell, viewer protocol host side, streaming proxy and Library frame on fixtures | [Cockpit](todo/GUL-COCKPIT.md) |
 | E21 | Planned | [INIT-02](initiatives/INIT-02-library.md) Integration: Haeryong service profile, published screens, remote reading, lifecycle and intake; INIT-02 acceptance | [Cockpit](todo/GUL-COCKPIT.md) |
 | E22 | Planned | [INIT-03](initiatives/INIT-03-workflows-and-checks.md) Preparation: read-only Podway observation on the exact pin and Gaori Checks on current output; promoted from Deferred-Podway | [Cockpit](todo/GUL-COCKPIT.md) |
@@ -764,7 +764,7 @@ against the pinned real Dolgorae build in isolated homes.
 
 | Task | Phase | Status | Predecessors | Owned result and verification |
 | --- | --- | --- | --- | --- |
-| E19-T1 | Post-release | Planned | E18-T10; K1: Dolgorae correlation context | Use the K1-pinned EPIC-036 build. Send explicit refs on session creation (D13), consume returned `context_refs` and apply workspace and ref filters. Resolve refs only for the default instance and tolerate additive snapshot fields |
+| E19-T1 | Post-release | Completed | E18-T10; K1: Dolgorae correlation context | Use the K1-pinned EPIC-036 build. Send explicit refs on session creation (D13), consume returned `context_refs` and apply workspace and ref filters. Resolve refs only for the default instance and tolerate additive snapshot fields |
 | E19-T2 | Post-release | Planned | E19-T1 | INIT-01 acceptance (D42): the INIT-01 scenarios against the pinned delivered Dolgorae EPIC-036 build in isolated homes, verify the existing Dolgorae flows with the new fields and observe the provider process's `AQUARIUM_CONTEXT` under D13. Retain the evidence in Gul |
 
 ### E20: Prepare the Library shell (INIT-02)

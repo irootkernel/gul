@@ -5,6 +5,20 @@ import (
 	"testing"
 )
 
+func TestParseWireRef(t *testing.T) {
+	max := "aq:" + strings.Repeat("a", 32) + ":" + strings.Repeat("b", 32) + ":" + strings.Repeat("C", 187)
+	for _, raw := range []string{max, "aq:git:commit:abc123", "aq:git:repo:Ab9", "aq:git:worktree:topic"} {
+		if got, err := ParseWireRef(raw); got != Ref(raw) || err != nil {
+			t.Errorf("ParseWireRef(%q) = %q, %v", raw, got, err)
+		}
+	}
+	for _, raw := range []string{"", max + "C", "aq:git:commit:abc/123", "aq:git:commit:abc123\n"} {
+		if got, err := ParseWireRef(raw); got != "" || err == nil {
+			t.Errorf("ParseWireRef(%q) = %q, %v", raw, got, err)
+		}
+	}
+}
+
 func TestParseRef(t *testing.T) {
 	max := "aq:" + strings.Repeat("a", 32) + ":" + strings.Repeat("b", 32) + ":" + strings.Repeat("C", 187)
 	if len(max) != 256 {
@@ -28,6 +42,7 @@ func TestParseRef(t *testing.T) {
 		"aq:" + strings.Repeat("a", 33) + ":task:id",
 		"aq:other:" + strings.Repeat("x", 33) + ":id",
 		"aq:other:task:" + strings.Repeat("x", 188),
+		"aq:git:commit:abc123",
 		"aq:git:commit:" + strings.Repeat("a", 39),
 		"aq:git:commit:" + strings.Repeat("A", 40),
 		"aq:git:commit:" + strings.Repeat("g", 64),
