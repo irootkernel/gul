@@ -3,11 +3,11 @@
 | Field | Value |
 | --- | --- |
 | Role | Index, model, rules and registry of the cockpit Initiatives (D40) |
-| Status | Registered on 2026-11-29 under D40–D46. INIT-01 Completed on 2026-12-02 after E19-T2 acceptance on K1 (`2e5235a3`, [E19-T2 evidence](../../evidence/aquarium/E19-T2/external-handoff/c4752d5b85675c5732dfdb5b2a173a47c3e31e6f3ee1e02721d102a04b810cc2/manifest.json)); INIT-02 awaits Master authorization |
+| Status | Registered on 2026-11-29 under D40–D46. INIT-01 Completed on 2026-12-02 after E19-T2 acceptance on K1 (`2e5235a3`, [E19-T2 evidence](../../evidence/aquarium/E19-T2/external-handoff/c4752d5b85675c5732dfdb5b2a173a47c3e31e6f3ee1e02721d102a04b810cc2/manifest.json)); INIT-02 Active since 2026-12-03 after Master authorization |
 | Authority | This directory owns Initiative membership, order, entry and completion criteria, acceptance scenarios and coordination. Each repository's roadmap owns its Epic and Task identity, status and lifecycle; Gul's [roadmap](../roadmap.md) owns the Gul Epics and their acceptance Tasks |
 | Interfaces | [Aquarium interface set v1](../aquarium-interfaces/README.md); decisions in its Appendix A |
 | Dossier | [Cockpit](../todo/GUL-COCKPIT.md) |
-| Active Initiative | None |
+| Active Initiative | INIT-02 |
 
 An Initiative is the level above Epics. It groups whole Epics, in Gul and in
 the tool repositories, that together deliver one user-visible capability of
@@ -85,7 +85,7 @@ they keep their own Epics, Tasks and gates (D41).
 | Order | Initiative | Gul preparation | Tool Epics | Gul integration and verification | Acceptance | Status |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | [INIT-01 Cockpit foundation](INIT-01-cockpit-foundation.md) | E18 | Dolgorae EPIC-036 | E19 | E19-T2 | Completed |
-| 2 | [INIT-02 Library](INIT-02-library.md) | E20 | Haeryong EPIC-014 | E21 | E21-T5 | Planned |
+| 2 | [INIT-02 Library](INIT-02-library.md) | E20 | Haeryong EPIC-014 | E21 | E21-T5 | Active |
 | 3 | [INIT-03 Workflows and Checks](INIT-03-workflows-and-checks.md) | E22 | Podway PANEL; Gaori LIVEM → Gaori OBSRV; Aquarium plugin dual-read update (external), which Gaori's OBSRV cutover waits on | E23 | E23-T4 | Planned |
 | 4 | [INIT-04 Docs sync and Usage](INIT-04-docs-sync-and-usage.md) | E24 | Sanho EPIC-004; Gaebokchi EPIC-016 | E25 | E25-T2 | Planned |
 | 5 | [INIT-05 Resources and Reviews](INIT-05-resources-and-reviews.md) | E26 | Haepari EPIC-011; Mulgae EPIC-021 → Mulgae EPIC-022 | E27 | E27-T5 | Planned |

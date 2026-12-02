@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Order | 2 of 8 |
-| Status | Planned |
+| Status | Active |
 | Package | Gul E20 (preparation) → Haeryong EPIC-014 → Gul E21 (integration and verification) |
 | Acceptance Task | Gul E21-T5 |
 | Index | [Initiatives](README.md) |
@@ -167,9 +167,15 @@ and E21-T5 has passed (D44).
 - Specification item 5: the fixed loopback port of Gul.app and the Tailnet
   shell origin are chosen in E20-T2.
 - Specification item 10 (R1-01): renderer cookie scope (E20-T2 with Haeryong
-  TASK-014-03).
+  TASK-014-03). Decided by Master on 2026-12-03: accept the v1 shared-Tailnet-hostname
+  residual cookie-scope risk, defended with strict `Origin` and `Sec-Fetch-*`
+  checks in Gul plus zero credential/secret exposure in frames, URLs or
+  `postMessage` payloads.
 - Specification item 13 (R2-07): where remote AI spending permission is
-  recorded (E21-T1 with Haeryong TASK-014-01).
+  recorded (E21-T1 with Haeryong TASK-014-01). Decided by Master on 2026-12-03:
+  Haeryong's manifest marks AI-spending operations with `cost: true` and
+  `requires: features.ai`, while Gul enforces remote AI-spending permission via
+  a Mac-local Settings toggle (default `false`) under the D16 ceiling.
 - Dossier Section 10 items for E20 and E21: R2-04, R3-15, R1-17, R2-08,
   R1-18/R2-18; R2-05/R3-05 now sits in INIT-08.
 - Haeryong lists as not established whether Gul's desktop shell can frame
@@ -203,3 +209,4 @@ and E21-T5 has passed (D44).
 | --- | --- |
 | 2026-11-29 | Registered under D40–D46 |
 | 2026-12-02 | Amended under D50: added `E20-T0` (Dolgorae-optional cockpit decoupling), acceptance scenario 12 (`Dolgorae disabled and absent`), and the Haeryong `TASK-012-05` degraded-Dolgorae viewer-survival note |
+| 2026-12-03 | Master authorized INIT-02 (`Active`), confirmed Haeryong non-member predecessor `EPIC-013` Completed (`fd7823b`), settled Spec item 10 (R1-01: accept shared-Tailnet-hostname residual cookie risk with strict `Origin`/`Sec-Fetch-*` checks) and Spec item 13 (R2-07: Haeryong manifest `cost: true` + `requires: features.ai` paired with Gul Mac-local remote-AI toggle defaulting `false`), authorized Sorage Handoff after E20 and isolated Haeryong `fd7823b` build for E20-T3, and opened Phase 1 (`Gul E20`). |
