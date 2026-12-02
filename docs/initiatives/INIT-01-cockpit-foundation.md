@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Order | 1 of 8 |
-| Status | Active |
+| Status | Completed |
 | Package | Gul E18 (preparation) → Dolgorae EPIC-036 → Gul E19 (integration and verification) |
 | Acceptance Task | Gul E19-T2 |
 | Index | [Initiatives](README.md) |
@@ -166,7 +166,16 @@ identifies the candidate app executable and hashes the four evidence payloads.
 Phase 4 captured the candidate before commit with `source_dirty: true` on
 base `42fa0fab9642ec44b7f3f2cace07e6747940e5b6`. The E19-T2 completion
 candidate includes the tested code and tests along with the documentation and
-evidence added after the capture.
+evidence added after the capture, committed at
+`c4827025dc2c51b216d536b7333317ca407bc838`. Assembled E19 validation verified
+the clean-tree `Gul Candidate.app` build (`source.dirty: false`,
+`-tags=release`, executable SHA-256
+`7a4c7e07126bec3eb12cfe05e76ab4ec27a1f19edc54efe5b84250ef0c7902a6`,
+`package-manifest.json` SHA-256
+`ec919b238d1f1930107c2d281503e927b720f39cd594a7f75b41ae5eb55bfc06`) together
+with a fresh full serial `make test` and SOT gate pass on `c482702` against
+pinned K1 Dolgorae `v0.2.0` (`2e5235a3b9d2d51cb463bee6bbe2ca145b219622`,
+SHA-256 `92ec5a5aaf5d6a097ffdfc767faebcb3c42011bc7679d8a127d0a4bd57b0b066`).
 
 ## 6. Completion criteria
 
@@ -211,3 +220,4 @@ and E19-T2 has passed (D44).
 | 2026-12-02 | E18 assembled validation remediated seams in `d379807`, passed a fresh full serial `make test` and SOT check on exact HEAD bytes, and cleared the four-reviewer independent validation panel unanimously. Master accepted E18 and the roadmap marks E18 `Completed`. INIT-01 stays `Active`; E19 awaits the K1 binary digest pin. |
 | 2026-12-02 | K1 pinned Dolgorae v0.2.0, commit `2e5235a3b9d2d51cb463bee6bbe2ca145b219622`, built in release mode from an isolated clean checkout. Binary SHA-256 `92ec5a5aaf5d6a097ffdfc767faebcb3c42011bc7679d8a127d0a4bd57b0b066`. |
 | 2026-12-02 | E19-T2 passed native Wails HTTPS, Go acceptance (15/15), Phase 4 across all four surfaces (14/14), the Master-authorized Q6 live-account smoke (7/7) and full serial `make test`. The Go and browser runs confirmed ordered context refs in the same session's provider environment. E19 remains In Progress and INIT-01 remains Active pending Checkpoint 2. |
+| 2026-12-02 | Assembled E19 validation passed on `c4827025dc2c51b216d536b7333317ca407bc838` (clean-tree `Gul Candidate.app` SHA-256 `7a4c7e07126bec3eb12cfe05e76ab4ec27a1f19edc54efe5b84250ef0c7902a6`, fresh full serial `make test`, SOT gates, continuous EE PASS, and two-reviewer audit). Master accepted Checkpoint 2; Gul E19 and INIT-01 are now `Completed`. |

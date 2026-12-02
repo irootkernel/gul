@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Role | Sole authority for task identity, order, status, dependencies, and phase |
-| Revision | 2026-12-02 E19-T2 passed INIT-01 acceptance on K1. E18..E33 were registered on 2026-11-29 under D31..D46 |
+| Revision | 2026-12-02 Epic E19 and INIT-01 completed and accepted by Master on K1 (`c482702`). E18..E33 were registered on 2026-11-29 under D31..D46 |
 | Active Task | None |
 | Next | E20-T1 |
 | Required provider | Shipped Dolgorae v2 daemon over the verified local Unix socket. E19 uses the EPIC-036 build pinned under K1 for cockpit integration |
@@ -331,7 +331,7 @@ the roadmap owns membership, order and status.
 | E17 | Completed | Corrected H1 contract adoption and Gul delta H2; bounded Phase 3 correction | None |
 | E16 | Completed | Complete phone-first product and Gul-owned candidate campaign; E16-T1..T16; Phase 4 H4 closeout precedes provider final verification | [Memo](implementation-memo.md#e16-profile-2-remediation-and-final-h3-candidate-binding-2026-11-23) |
 | E18 | Completed | [INIT-01](initiatives/INIT-01-cockpit-foundation.md) Preparation: cockpit adoption record and platform foundation: registry, adapters, service client, CLI runner, step-up and device audit, router, event fan-in, Workspace anchors and cockpit shell, on fake tools | [Cockpit](todo/GUL-COCKPIT.md) |
-| E19 | In Progress | [INIT-01](initiatives/INIT-01-cockpit-foundation.md) Integration: Dolgorae correlation context consumed; INIT-01 acceptance | [Cockpit](todo/GUL-COCKPIT.md) |
+| E19 | Completed | [INIT-01](initiatives/INIT-01-cockpit-foundation.md) Integration: Dolgorae correlation context consumed; INIT-01 acceptance | [Cockpit](todo/GUL-COCKPIT.md) |
 | E20 | Planned | [INIT-02](initiatives/INIT-02-library.md) Preparation: untrusted-content shell, viewer protocol host side, streaming proxy and Library frame on fixtures | [Cockpit](todo/GUL-COCKPIT.md) |
 | E21 | Planned | [INIT-02](initiatives/INIT-02-library.md) Integration: Haeryong service profile, published screens, remote reading, lifecycle and intake; INIT-02 acceptance | [Cockpit](todo/GUL-COCKPIT.md) |
 | E22 | Planned | [INIT-03](initiatives/INIT-03-workflows-and-checks.md) Preparation: read-only Podway observation on the exact pin and Gaori Checks on current output; promoted from Deferred-Podway | [Cockpit](todo/GUL-COCKPIT.md) |
@@ -762,7 +762,7 @@ and verification Epic. Entry: E18 Completed and K1 satisfied by the EPIC-036 bui
 Dolgorae fields with every existing flow unchanged, and E19-T2 passes
 against the pinned real Dolgorae build in isolated homes.
 
-E19 remains In Progress pending Checkpoint 2.
+E19 is Completed after assembled validation on `c482702` and Master's Checkpoint 2 acceptance of E19 and INIT-01.
 
 | Task | Phase | Status | Predecessors | Owned result and verification |
 | --- | --- | --- | --- | --- |
