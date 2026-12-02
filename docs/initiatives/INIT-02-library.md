@@ -26,9 +26,12 @@
    native dialogs.
 6. When Haeryong is absent, stopped or incompatible, only the Library area
    is unavailable.
-7. When Dolgorae is disabled, stopped or absent, desktop initial setup,
-   Workspace browsing and registration, `/workspaces` views and the entire
-   Haeryong Library keep working without spawning `dolgorae serve` (D50).
+7. Desktop initial setup, Workspace browsing and registration, `/workspaces`
+   views and the entire Haeryong Library keep working whether Dolgorae is
+   disabled, stopped or absent; Gul spawns no `dolgorae serve` when
+   `dolgorae_enabled=false`, `dolgorae_auto_start=false`, or the executable is
+   absent, while preserving D32 default auto-start when both flags remain
+   enabled (D50).
 
 ## 2. Members
 
@@ -114,14 +117,23 @@ produces (D45).
 11. **AI and cost.** With and without `features.ai` in the fixture manifest.
     Expected: AI areas hidden without it; a cost-marked operation never runs
     without the user's explicit action.
-12. **Dolgorae disabled and absent (D50).** With `dolgorae` on `PATH` and
-    `dolgorae_enabled=false` (and separately with `dolgorae_auto_start=false`
-    and no running daemon), start Gul in an isolated home, complete desktop
-    initial setup, register a Workspace, open `/workspaces`, and run local and
-    remote Haeryong Library reads and rendering. Expected: Gul never spawns
-    `dolgorae serve`; initial setup, Workspace registration, `/workspaces` and
-    the Library all pass; Dolgorae-only areas show an explicit disabled or
-    stopped state without failing other areas.
+12. **Dolgorae disabled and absent (D50).** Verify three cases in an isolated
+    home: (a) with `dolgorae` on `PATH` and `dolgorae_enabled=false` (and
+    separately with `dolgorae_auto_start=false` and no running daemon), start
+    Gul, register a Workspace (or an enabled non-Dolgorae cockpit tool such as
+    Haeryong), complete desktop initial setup, open `/workspaces`, and run
+    local and remote Haeryong Library reads and rendering; expected: Gul never
+    spawns `dolgorae serve`, registration, initial setup, `/workspaces` and the
+    Library all pass, and Dolgorae-only areas show an explicit disabled or
+    stopped state without failing other areas; (b) with default config (omitted
+    `dolgorae_enabled`/`dolgorae_auto_start`, preserving D32 defaults) and no
+    `dolgorae` binary or daemon installed, confirm the same registration,
+    initial setup, `/workspaces` and Library checks pass; (c) with an external
+    `dolgorae serve` already running and connected, toggle
+    `dolgorae_enabled=false` live in Mac desktop Settings without restarting
+    Gul; expected: Dolgorae session RPCs fail closed immediately, `Settings`
+    responds without probing Dolgorae, the external `dolgorae serve` keeps
+    running, and `/workspaces` and the Library continue working.
 
 ### 5.3 Negative, security and privacy checks at the remote boundary
 
@@ -166,11 +178,12 @@ and E21-T5 has passed (D44).
 - Coordination note: Haeryong's plan still pairs TASK-015-05 with the earlier
   Gul E21-T6 against an E21 build (D39). Gul does not change it (D41); the
   coordinator has Haeryong correct it in its own amend.
-- Coordination note (Haeryong EPIC-012 / TASK-012-05): Haeryong keeps AI off by
-  default (`ai.enabled: false`), where no Dolgorae process or socket exists.
-  Confirm during `TASK-012-05` that even when `ai.enabled: true`, a missing or
-  failed Dolgorae binary degrades AI to unavailable instead of preventing
-  Haeryong daemon startup or Library viewing.
+- Coordination note (Haeryong EPIC-012 / TASK-012-05, registered by haeryong
+  `e026768`): Haeryong keeps AI off by default (`ai.enabled: false`), where no
+  Haeryong-owned Dolgorae process or socket exists. Confirm during
+  `TASK-012-05` that even when `ai.enabled: true`, a missing or failed Dolgorae
+  binary degrades AI to unavailable instead of preventing Haeryong daemon
+  startup or Library viewing.
 
 ## 8. Coordination
 

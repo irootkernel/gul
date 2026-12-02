@@ -212,23 +212,32 @@ delivered Dolgorae EPIC-036 (Section 4.8) and runs the INIT-01 acceptance.
 
 - E20 opens with E20-T0 (D50) so Dolgorae is optional at runtime before Gul
   mounts the first non-Dolgorae service tool. Under D49, E20-T0 adopts
-  `REQ-COCKPIT-011` and the `ADR-0058` addendum and removes the four remaining
+  `REQ-COCKPIT-011` and the `ADR-0058` addendum and removes the remaining
   Dolgorae hard dependencies:
   - Local Workspace inspection and registration: switch `WorkspaceV2Handler`
     (`ListRoots`, `Browse`, `Register`, `RegisterFromNativePicker`) to
-    `RequireLocalAccess` and inspect directories locally (`LocalInspector`) with
-    the identical `"ws-" + sha256(canonical)[:12]` identity and symlink/private
-    guards, without calling Dolgorae health.
-  - Dolgorae-independent desktop setup: allow `CompleteSetup` whenever
-    `!restartRequired` and at least one visible Workspace or one enabled
-    non-Dolgorae cockpit tool is registered, without requiring Dolgorae `READY`.
+    `RequireLocalAccess` and inspect directories locally (`LocalInspector`)
+    without calling Dolgorae health, preserving `Attachment.ProviderID` as
+    `"ws-" + hex.EncodeToString(sha256(canonical)[:12])` (first 12 SHA-256
+    bytes as 24 lowercase hex characters, distinct from the randomly assigned
+    public `Attachment.ID`) alongside existing symlink and private-path guards.
+  - Dolgorae-independent desktop setup: update the desktop setup wizard
+    completion button (`frontend/src/settings.tsx`) so `CompleteSetup` is
+    enabled whenever `!restartRequired` and at least one visible Workspace or
+    one enabled non-Dolgorae cockpit tool is registered, without requiring
+    Dolgorae `READY` (preserving existing `CompleteSetup` desktop authority).
   - Dolgorae runtime opt-out (D50): add backward-compatible pointer booleans
     `dolgorae_enabled` and `dolgorae_auto_start` (omitted fields default to
     `true`, preserving D32) plus Mac-desktop-only live-applied Settings switches
     and `SETTINGS_HEALTH_CODE_DISABLED`. Disabling Dolgorae skips `LookPath`,
-    auto-start and polling, hides Dolgorae remotely and fails closed on Dolgorae
-    session RPCs inside `Engine`, while never terminating an external
-    `dolgorae serve`.
+    auto-start and polling, short-circuits `Manager.Probe` (returning a disabled
+    error without binary or socket I/O) and the direct `Settings` paths (`Get`,
+    `CompleteSetup`, `ListProfiles`, `RetryProvider`, including snapshot
+    capability/profile lookup) with zero Dolgorae I/O — returning empty profiles
+    from `ListProfiles` and surfacing `SETTINGS_HEALTH_CODE_DISABLED` on
+    responses that return or embed `SettingsHealth` — hides Dolgorae remotely
+    and fails closed on Dolgorae session RPCs inside `Engine`, while never
+    terminating an external `dolgorae serve`.
   - Frontend decoupling: load `/workspaces` from `workspaces.list` instead
     of `listSessions`, guard optional session-writer badges on Dolgorae
     enablement, and render explicit disabled states on Dolgorae-only routes.
