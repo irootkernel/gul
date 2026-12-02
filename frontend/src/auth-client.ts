@@ -1,6 +1,7 @@
 import {Code, ConnectError, createClient, type Interceptor, type Transport} from "@connectrpc/connect";
 import {createConnectTransport} from "@connectrpc/connect-web";
 import {AuthService, type BrowserSession} from "../../api/generated/ts/gul/v2/gul_pb";
+import {libraryNativeOpener, requestLibrary, type LibraryRequest} from "./platform/library-transport";
 import {LocalSetupFailure, validSetupPassword} from "./first-run-setup";
 
 export class AuthFailure extends Error {
@@ -20,7 +21,7 @@ export type AuthClient = {
 // The browser shares this transport with every feature client. Cookies are
 // browser-owned and same-origin; CSRF and native setup authority stay in memory.
 // T3 mounts this factory on the verified HTTPS origin after native bootstrap.
-export function createBrowserAuth(nativeSetupSecret?: string, nativeDesktopSecret?: string): AuthClient & {transport: Transport} {
+export function createBrowserAuth(nativeSetupSecret?: string, nativeDesktopSecret?: string): AuthClient & {transport: Transport; library: LibraryRequest; openNativeLibrary(path?: string): boolean} {
   if (location.protocol !== "https:") throw new AuthFailure("unavailable");
   if (nativeSetupSecret !== undefined && !/^[A-Za-z0-9_-]{43}$/.test(nativeSetupSecret)) throw new LocalSetupFailure("denied");
   if (nativeDesktopSecret !== undefined && (!/^[A-Za-z0-9_-]{43}$/.test(nativeDesktopSecret) || location.hostname !== "127.0.0.1")) throw new AuthFailure("unavailable");
@@ -95,8 +96,29 @@ export function createBrowserAuth(nativeSetupSecret?: string, nativeDesktopSecre
   async function getSession() {
     try { return accept((await client.getSession({}, authCall)).session); } catch (error) { throw error instanceof AuthFailure ? error : failure(error); }
   }
+  const library: LibraryRequest = (operation, input, init) => requestLibrary(operation, input, {
+    "X-Gul-Request": "1", "X-Gul-CSRF": csrf, ...(nativeDesktopSecret ? {"X-Gul-Desktop": nativeDesktopSecret} : {}),
+  }, "same-origin", init);
+  function openNativeLibrary(path?: string) {
+    if (!nativeDesktopSecret) return false;
+    const native = libraryNativeOpener();
+    if (!native) {
+      if (path) window.dispatchEvent(new Event("gul-library-unavailable"));
+      return true;
+    }
+    void library("Grant", {}).then(async response => {
+      if (!response.ok) throw new AuthFailure("unavailable");
+      const data = await response.json();
+      if (typeof data.origin !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(data.grant ?? "")) throw new AuthFailure("unavailable");
+      native({origin: data.origin, grant: data.grant, ...(path === undefined ? {} : {path})});
+    }).catch(() => {
+      native({unavailable: true});
+      if (path) window.dispatchEvent(new Event("gul-library-unavailable"));
+    });
+    return true;
+  }
   return {
-    transport,
+    transport, library, openNativeLibrary,
     get localSetupAllowed() { return setupSecret !== undefined; },
     getSession,
     async setup(password) {
@@ -135,4 +157,8 @@ export function createBrowserAuth(nativeSetupSecret?: string, nativeDesktopSecre
     },
     subscribe(listener) { listeners.add(listener); return () => { listeners.delete(listener); }; },
   };
+}
+
+export function createLibraryAuth(grant: string): LibraryRequest {
+  return (operation, input, init) => requestLibrary(operation, input, {"X-Gul-Library-Grant": grant}, "omit", init);
 }

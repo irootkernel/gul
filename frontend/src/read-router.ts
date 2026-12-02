@@ -1,3 +1,40 @@
+export const libraryViewPath = "/cockpit/library/view";
+export const libraryLogicalPrefix = "/cockpit/library/route/";
+
+export function libraryId(value: unknown): value is string {
+  return typeof value === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(value);
+}
+
+export function libraryPage(value: unknown): value is string {
+  return typeof value === "string" && value.length <= 4096 && !/[\x00-\x1f\x7f\\]/.test(value) &&
+    value.split("/").every(segment => segment && segment !== "." && segment !== "..");
+}
+
+export type LibraryLocation = {page: string; query: string; fragment: string};
+export type LibrarySelection = LibraryLocation & {document: string; version: string; workspace: string};
+export function librarySelection(search: string, hash = ""): LibrarySelection | undefined {
+  const p = new URLSearchParams(search);
+  for (const key of ["document_id", "version_id", "page", "page_query", "page_fragment", "workspace"]) {
+    if (p.getAll(key).length > 1) return undefined;
+  }
+  const document = p.get("document_id"), version = p.get("version_id"), page = p.get("page");
+  const query = p.get("page_query") ?? "", fragment = p.get("page_fragment") ?? hash.slice(1), workspace = p.get("workspace") ?? "";
+  if (!libraryId(document) || !libraryId(version) || !libraryPage(page) || !pagePart(query) || !pagePart(fragment)) return undefined;
+  return {document, version, page, query, fragment, workspace};
+}
+
+export function pagePart(value: unknown): value is string {
+  return typeof value === "string" && value.length <= 4096 && !/[\x00-\x1f\x7f]/.test(value);
+}
+
+export function libraryViewURL(selection: LibrarySelection) {
+  const p = new URLSearchParams({document_id: selection.document, version_id: selection.version, page: selection.page});
+  if (selection.workspace) p.set("workspace", selection.workspace);
+  if (selection.query) p.set("page_query", selection.query);
+  if (selection.fragment) p.set("page_fragment", selection.fragment);
+  return libraryViewPath + "?" + p.toString();
+}
+
 export type SessionRouteTab = "conversation" | "changes" | "files" | "history" | "results";
 export type WorkspaceRouteTab = "changes" | "files";
 export const cockpitAreas = ["workflows", "checks", "reviews", "resources", "library", "handoffs-memos", "docs-sync", "usage"] as const;

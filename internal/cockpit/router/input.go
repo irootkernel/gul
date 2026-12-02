@@ -42,7 +42,8 @@ const (
 )
 
 func (a Access) identity(ctx context.Context) (Identity, *Failure) {
-	if ctx.Err() != nil || a.Current == nil || !shellOrigin.MatchString(a.ShellOrigin) {
+	if ctx.Err() != nil || a.Current == nil || !(shellOrigin.MatchString(a.ShellOrigin) && a.Ingress != DesktopLibrary ||
+		a.Ingress == DesktopLibrary && a.ShellOrigin == a.LibraryOrigin && contracts.DesktopLibraryOrigin(a.LibraryOrigin)) {
 		return Identity{}, denied()
 	}
 	identity, err := a.Current(ctx)

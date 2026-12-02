@@ -309,7 +309,7 @@ func (c *init01Campaign) startShipped(t *testing.T) (*init01Process, string) {
 			t.Fatal(err)
 		}
 	}
-	p := c.start(t, c.gul, "serve", "--data-directory", data, "--port", port,
+	p := c.start(t, c.gul, "serve", "--data-directory", data, "--port", port, "--library-port=-1",
 		"--provider-home", filepath.Join(c.root, "home", ".dolgorae"), "--workspace-root", filepath.Join(c.root, "shipped-work"))
 	return p, data
 }
@@ -504,6 +504,7 @@ func init01Login(t *testing.T, data string, setup bool) platformBrowser {
 	headers := func(h http.Header) {
 		h.Set("Origin", view.Origin)
 		h.Set(api.BrowserHeader, "1")
+		browserFetchMetadata(h)
 		h.Set(api.DesktopHeader, view.DesktopCredential)
 	}
 	if setup {

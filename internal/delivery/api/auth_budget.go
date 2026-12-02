@@ -9,6 +9,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/rootkernel/gul/api/generated/go/gul/v2/gulv2connect"
+	"github.com/rootkernel/gul/internal/auth"
 )
 
 type sessionBudget struct {
@@ -24,11 +25,14 @@ func (b *BrowserBoundary) loginAllowed(now time.Time) bool {
 	return b.loginWindow.count < 5
 }
 func (b *BrowserBoundary) productKey(ctx context.Context) ([32]byte, error) {
-	if _, err := b.Principal(ctx); err != nil {
+	if state, ok := ctx.Value(authRequestKey{}).(*authRequest); !ok || state.owner != b {
+		return [32]byte{}, authError(auth.ErrInvalidSession)
+	}
+	session, err := b.Sessions.Current(ctx)
+	if err != nil {
 		return [32]byte{}, authError(err)
 	}
-	state := ctx.Value(authRequestKey{}).(*authRequest)
-	return sha256.Sum256([]byte(state.token)), nil
+	return sha256.Sum256([]byte(session.PrincipalRef)), nil
 }
 
 // Caller holds the boundary mutex. Inactive budgets expire; active streams keep
@@ -76,7 +80,7 @@ func (b *BrowserBoundary) allowProduct(ctx context.Context, procedure string) er
 		gulv2connect.FileServiceRefreshFilesProcedure,
 		gulv2connect.EventsServiceFocusProcedure,
 		gulv2connect.WorkspaceServiceBrowseProcedure,
-		cockpitDownloadPath, cockpitFocusPath,
+		cockpitDownloadPath, cockpitFocusPath, LibraryPrefix + "Renew", LibraryPrefix + "Close", LibraryPrefix + "Context", libraryGrantPath,
 		gulv2connect.SettingsServiceRetryProviderProcedure:
 		read = true
 	}

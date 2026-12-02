@@ -1292,6 +1292,33 @@ Diagnostics include Gul mode/owner, Wails, Go, frontend, database migration, sin
 
 Logs are structured, bounded, retained by policy, and keyed by Gul/provider/runtime references plus correlation IDs under `~/Library/Logs/Gul/`. A supervised-server stream is accepted only if it can be bounded and redacted under the pinned contract; otherwise the release is incompatible. Provider raw payloads and opaque path bytes are not ordinary log fields.
 
+### Library viewer delivery
+
+The native Library shell runs in a nonpersistent WKWebView at
+`http://127.0.0.1:17425`. Gul binds its HTTP listener to IPv4 loopback.
+The pinned HTTPS desktop app requests a main-frame grant using its desktop
+capability and CSRF token. The Library listener validates the exact Host,
+requires the shell Origin on POST, rejects proxy markers, and rebinds the
+grant to the live session. Native navigation attaches the grant to the
+Library document and reloads. Leaving the viewer opens the requested Gul
+page in the pinned HTTPS app window. The Tailnet viewer stays on the admitted
+Serve HTTPS origin and uses the browser session with exact Origin and Fetch
+Metadata checks.
+
+The viewer route serves a fresh no-store HTML response with renderer
+`frame-src` and `form-action` derived from the pinned producer's describe
+response. An explicit Open compares the document's origin-set digest against
+fresh discovery. Gul journals Open under PrincipalService before dispatch and
+can close a confirmed session using its version and session IDs. The browser
+consumes the one-use form secret and uses a new private port for each rendered
+page. Page navigation retains the frame and its lease. Invalidation or an
+unsuccessful revalidation disposes of both and requests Close.
+
+The fixture producer and renderer exercise this boundary through the checked
+bundle. Fixture context objects are temporary and tied to the active render
+session and page. Haeryong EPIC-014 can reuse the
+[Library fixture harness](../TESTING.md#e20-t2-library-shell).
+
 ## 15. Recovery and failure policy
 
 Startup order is: acquire the singleton lock; load configuration and validate the Dolgorae-owned Gul credential subtree; open/migrate SQLite; start the authenticated loopback listener; discover and verify Dolgorae; allocate and validate the private socket parent and unused pathname; start the RPC server; verify the Dolgorae-created socket; complete readiness and compatibility handshake; establish the shared channel; load Workspace/Direct Session presentation; verify Controller bindings; fetch authoritative Runs including recovery/configuration, Writer status, pending/Controller Interactions, and timeline; resume Run observation; then enable runtime mutations only for compatible healthy bindings.

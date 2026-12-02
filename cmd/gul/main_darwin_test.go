@@ -99,7 +99,7 @@ func TestServeCancellationStopsOwnedHost(t *testing.T) {
 	defer cancel()
 	result := make(chan error, 1)
 	go func() {
-		result <- runCommand(ctx, []string{"serve", "--data-directory", c.DataDirectory, "--port", strconv.Itoa(c.Port)}, noDesktop)
+		result <- runCommand(ctx, []string{"serve", "--data-directory", c.DataDirectory, "--port", strconv.Itoa(c.Port), "--library-port=-1"}, noDesktop)
 	}()
 	ready := false
 	for !ready {
@@ -139,7 +139,7 @@ func TestServeCancellationStopsOwnedHost(t *testing.T) {
 func TestOwnedDesktopCloseDrainsHost(t *testing.T) {
 	c := commandConfig(t)
 	opened := false
-	err := runCommand(t.Context(), []string{"--data-directory", c.DataDirectory, "--port", strconv.Itoa(c.Port)}, func(view host.Attachment, closeWindow func()) error {
+	err := runCommand(t.Context(), []string{"--data-directory", c.DataDirectory, "--port", strconv.Itoa(c.Port), "--library-port=-1"}, func(view host.Attachment, closeWindow func()) error {
 		opened = true
 		if _, err := host.Verify(t.Context(), c.DataDirectory); err != nil {
 			t.Fatalf("desktop owner unverified: %v", err)
@@ -175,5 +175,29 @@ func TestDiagnoseSeparatesInvalidPathAndUnsafeState(t *testing.T) {
 	}
 	if err := runCommand(t.Context(), []string{"diagnose", "--data-directory", c.DataDirectory}, noDesktop); !errors.Is(err, host.ErrUnsafeState) {
 		t.Fatalf("unsafe state misclassified: %v", err)
+	}
+}
+
+func TestLibraryPortDevelopmentIsolation(t *testing.T) {
+	if got := defaultLibraryPort(false); got != 17426 {
+		t.Fatalf("Gul-dev Library port = %d", got)
+	}
+	if got := defaultLibraryPort(true); got != host.DefaultLibraryPort {
+		t.Fatalf("Gul Library port = %d", got)
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	data, _, _ := commandDefaults(home, false)
+	if err := guardDevelopment(home, data, host.DefaultLibraryPort, false); !errors.Is(err, errDevelopmentState) {
+		t.Fatalf("development accepted the production Library port as its HTTPS port: %v", err)
+	}
+	if err := guardDevelopment(home, data, defaultLibraryPort(false), false); err != nil {
+		t.Fatalf("development rejected its Library port: %v", err)
+	}
+	if !releaseBuild {
+		err := runCommand(t.Context(), []string{"diagnose", "--library-port", strconv.Itoa(host.DefaultLibraryPort)}, noDesktop)
+		if !errors.Is(err, errDevelopmentState) {
+			t.Fatalf("development accepted the production Library override: %v", err)
+		}
 	}
 }

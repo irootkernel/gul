@@ -31,6 +31,7 @@ type FeatureHandlers struct {
 	Push          *PushHandler
 	Cockpit       *router.Router
 	CockpitEvents *fanin.Broker
+	Library       *router.Router
 }
 
 func NewAuthenticatedRoutes(boundary *BrowserBoundary, features FeatureHandlers) (http.Handler, error) {
@@ -40,6 +41,8 @@ func NewAuthenticatedRoutes(boundary *BrowserBoundary, features FeatureHandlers)
 	mux := http.NewServeMux()
 	path, handler := gulv2connect.NewAuthServiceHandler(&AuthHandler{Boundary: boundary}, connect.WithReadMaxBytes(4096))
 	mux.Handle(path, handler)
+	mux.HandleFunc(libraryGrantPath, boundary.issueLibraryGrant)
+	mux.Handle(LibraryPrefix, boundary.LibraryRoutes(features.Library))
 	mux.Handle(cockpitInvokePath, boundary.cockpit(features.Cockpit, false))
 	mux.Handle(cockpitDownloadPath, boundary.cockpit(features.Cockpit, true))
 	mux.HandleFunc(cockpitWatchPath, boundary.cockpitWatch(features.CockpitEvents))

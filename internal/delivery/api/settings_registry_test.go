@@ -101,6 +101,7 @@ func TestSettingsToolRegistryConnectRoundTripAndAuthority(t *testing.T) {
 	req := func(r connect.AnyRequest, origin string, desktop bool) {
 		r.Header().Set("Origin", origin)
 		r.Header().Set(BrowserHeader, "1")
+		browserFetchMetadata(r.Header())
 		r.Header().Set("Cookie", SessionCookie+"="+credentials.Token)
 		r.Header().Set(CSRFHeader, credentials.CSRF)
 		if desktop {

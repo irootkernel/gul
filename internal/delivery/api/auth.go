@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -81,9 +82,21 @@ func HasProxyMarkers(headers http.Header) bool {
 	return false
 }
 
-func DirectLoopbackTLS(r *http.Request) bool {
+func DirectLoopback(r *http.Request) bool {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	return err == nil && net.ParseIP(host).IsLoopback() && r.TLS != nil && !HasProxyMarkers(r.Header)
+	return err == nil && net.ParseIP(host).IsLoopback() && !HasProxyMarkers(r.Header)
+}
+
+func DirectLoopbackTLS(r *http.Request) bool { return r.TLS != nil && DirectLoopback(r) }
+
+func fetchMetadata(h http.Header, required bool) bool {
+	if len(h.Values("Sec-Fetch-User")) != 0 {
+		return false
+	}
+	site, mode, dest := h.Values("Sec-Fetch-Site"), h.Values("Sec-Fetch-Mode"), h.Values("Sec-Fetch-Dest")
+	return (!required && len(site) == 0 || slices.Equal(site, []string{"same-origin"})) &&
+		(!required && len(mode) == 0 || len(mode) == 1 && (mode[0] == "cors" || mode[0] == "same-origin")) &&
+		(!required && len(dest) == 0 || slices.Equal(dest, []string{"empty"}))
 }
 
 // BrowserBoundary is shared by all mounted RPCs and the core authorization
@@ -94,6 +107,8 @@ type BrowserBoundary struct {
 	Accounts       *auth.Service
 	Sessions       *auth.Sessions
 	localOrigin    string
+	libraryOrigin  string
+	libraryGrants  map[string]libraryGrant
 	desktopSecret  string
 	origins        map[string]bool
 	now            func() time.Time
@@ -165,7 +180,7 @@ func (b *BrowserBoundary) Protect(next http.Handler) http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		deny := func(err error) { _ = connect.NewErrorWriter().Write(w, r, err) }
 		origins := r.Header.Values("Origin")
-		if r.TLS == nil || r.Method != http.MethodPost || r.URL.RawQuery != "" || len(origins) != 1 || !b.origins[origins[0]] || r.Header.Get(BrowserHeader) != "1" {
+		if r.TLS == nil || r.Method != http.MethodPost || r.URL.RawQuery != "" || r.URL.ForceQuery || !fetchMetadata(r.Header, true) || len(origins) != 1 || !b.origins[origins[0]] || r.Header.Get(BrowserHeader) != "1" {
 			deny(accessError(connect.CodePermissionDenied, "browser request denied"))
 			return
 		}
@@ -254,7 +269,7 @@ func (b *BrowserBoundary) Protect(next http.Handler) http.Handler {
 			upload := r.URL.Path == cockpitInvokePath && len(r.Header.Values(cockpitStreamHeader)) != 0
 			stream := upload || r.URL.Path == gulv2connect.EventsServiceWatchProcedure ||
 				r.URL.Path == gulv2connect.FileServiceWatchFileChangesProcedure ||
-				r.URL.Path == cockpitDownloadPath || r.URL.Path == cockpitWatchPath
+				r.URL.Path == cockpitDownloadPath || r.URL.Path == cockpitWatchPath || r.URL.Path == LibraryWatchPath
 			bindingCtx := ctx
 			http1Upload := upload && r.ProtoMajor == 1
 			if http1Upload {

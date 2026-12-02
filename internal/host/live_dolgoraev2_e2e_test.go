@@ -169,6 +169,7 @@ func TestLiveGulDolgoraeV2EndToEnd(t *testing.T) {
 		setHeaders := func(hdr http.Header, csrf, desktopSecret string) {
 			hdr.Set("Origin", h.Origin())
 			hdr.Set(api.BrowserHeader, "1")
+			browserFetchMetadata(hdr)
 			if csrf != "" {
 				hdr.Set(api.CSRFHeader, csrf)
 			}

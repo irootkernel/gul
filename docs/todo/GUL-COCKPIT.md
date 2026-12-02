@@ -243,9 +243,20 @@ delivered Dolgorae EPIC-036 (Section 4.8) and runs the INIT-01 acceptance.
     enablement, and render explicit disabled states on Dolgorae-only routes.
 - Haeryong publishes its Korean screens as a package. Gul mounts them
   through its own implementation of the `HaeryongClient` interface.
-- E20-T1 through E20-T3 build the streaming proxy, the untrusted-content shell,
-  the host side of the viewer protocol and the Library frame against a fixture
-  renderer.
+- E20-T1 supplies the streaming proxy. E20-T2 serves the viewer from
+  `http://127.0.0.1:17425` in Gul.app and the verified Tailnet HTTPS origin.
+  The native main-frame grant binds to the original session. The viewer
+  document gets a fresh, ingress-specific content CSP, and an explicit Open
+  refreshes discovery again before dispatch. A changed origin set reloads
+  the viewer and waits for a new Open.
+- E20-T2 uses a Gul-owned renderer to exercise one-use POST handoff, the
+  per-page MessageChannel, context proof, lease renewal and explicit Close.
+  The PrincipalService journal retains the producer instance and the version
+  and session IDs for cleanup. A render invalidation discards the active
+  frame. Reconnect and resync revalidate the lease before reuse. E20-T3
+  supplies the Library frame and the read-only owner-pairing transport.
+  The [fixture harness](../../TESTING.md#e20-t2-library-shell) is available
+  for Haeryong EPIC-014.
 - K2 opens E21 when Haeryong EPIC-014 is complete: the contract and manifest, the
   socket and cockpit principal, the shell-origin registry, and the client
   transport with a consumable screen build. EPIC-014 closes on Haeryong's own
@@ -580,8 +591,8 @@ The owning Task resolves each item or records why it stays open. Appendix A of t
 | R2-12 | Gul's half was resolved in E18-T4. Loopback credentials require mode `0600`, `O_NOFOLLOW` and a verified credential binding. In `internal/cockpit/serviceclient/credential_test.go`, `TestLoopbackSorageTokenSwapSendsZeroRequests` covers token substitution with zero requests and `TestLoopbackHaeryongOwnerPairingReadAndEventCeiling` covers the owner pairing ceiling for reads and events. A socket failure never triggers a transport downgrade. The Haeryong and Sorage credential halves remain open in E21-T1 and E29-T1, respectively | E18-T4, E21-T1, E29-T1 | None |
 | R2-02 | Gul sends one unpaged `GET /v2/sessions`. A response above the 8 MiB `MaxReceiveBytes` limit returns `ErrPayloadTooLarge`. [I1 §3.3](../aquarium-interfaces/README.md#33-lists-bodies-and-concurrency) deprecates the unpaged default. Dolgorae EPIC-037 is optional and unscheduled. Revisit paging when it is scheduled | E18-T4 | None |
 | R5-26 | Resolved. Stdout above the byte cap returns `OutputOverflow` before exit-code handling and preserves the previous snapshot and fetch time | E18-T5 | None |
-| R1-18 | E18-T6 commits local termination and push deletion, then cancels the session's bindings. The open barrier waits for local open calls and suppresses late handles. After a timeout or restart leaves an open unconfirmed, an early `principal_end` acknowledgement settles confirmed handles. The unconfirmed open remains pending until its recorded tool lease expires. `TestPrincipalEndAcknowledgementKeepsUnconfirmedLeaseAcrossRestart` checks the lease boundary. | E18-T6 (Gul lifecycle). E20-T2 owns render-session integration | None |
-| R2-18 | E18-T6 retries transient cleanup failures against the original pinned instance and resumes pending work on restart. It records permanent tool rejections as terminal. If a tool lacks `principal_end`, Gul closes confirmed handles and waits for the lease on an unconfirmed open. The expiry sweeper runs at startup and while idle. `TestPrincipalCleanupClosesHandlesAndSettlesLostResponseByLease` and `TestIdleExpiryResumesInterruptedOpenAfterRestart` exercise the fallback and idle recovery. | E18-T6 (Gul lifecycle). E20-T2 owns render-session integration | None |
+| R1-18 | E18-T6 commits local termination and push deletion, then cancels the session's bindings. The open barrier waits for local open calls and suppresses late handles. After a timeout or restart leaves an open unconfirmed, an early `principal_end` acknowledgement settles confirmed handles. The unconfirmed open remains pending until its recorded tool lease expires. `TestPrincipalEndAcknowledgementKeepsUnconfirmedLeaseAcrossRestart` checks the lease boundary. E20-T2 binds render Open to that barrier and exercises late and lost responses in `TestLibraryHostOpenRacingPrincipalEnd`. | E18-T6 (Gul lifecycle), E20-T2 (render-session open barrier) | None |
+| R2-18 | E18-T6 retries transient cleanup failures against the original pinned instance and resumes pending work on restart. It records permanent tool rejections as terminal. If a tool lacks `principal_end`, Gul closes confirmed handles and waits for the lease on an unconfirmed open. The expiry sweeper runs at startup and while idle. `TestPrincipalCleanupClosesHandlesAndSettlesLostResponseByLease` and `TestIdleExpiryResumesInterruptedOpenAfterRestart` exercise the fallback and idle recovery. E20-T2 journals the version/session tuple and exercises bulk cleanup and two-parameter Close in `TestLibraryHostRenderLifecycle`. | E18-T6 (Gul lifecycle), E20-T2 (render-session tuple fallback) | None |
 | R1-12 | The router strips reserved headers in both directions and rejects registrations that claim them as protocol headers. Every tool redirect ends at Gul. Downloads carry Gul's attachment and browser security headers | E18-T7 | None |
 | R1-34 | E18-T3 retains unknown policy key paths for local diagnosis. E18-T7 reports the registration as `incompatible` and blocks dispatch to the tool | E18-T3, E18-T7 | None |
 | R2-06 | D48 checks the current five-minute step-up grant before a protected Dolgorae answer and again before an OCC retry. Non-local requests with missing or expired grants receive `permission_denied`. Verified Mac-local and desktop requests follow the existing policy | E18-T7 | Item 12 resolved |
@@ -673,9 +684,9 @@ They keep display metadata and discard payloads for unsupported event kinds.
 | R2-05, R3-05 | Haeryong's TASK-015-03 transfers its screen source to a receiving Gul revision. No Gul Task receives it. Recorded in INIT-08 (D45) | E32-T1, before Haeryong EPIC-015 starts | Item 11: a Gul Task after E21, or a deferred obligation |
 | R2-07 | "Master allows it" for remote AI spending has no recorded place, in either plan | E21-T1; Haeryong TASK-014-01 | Item 13: Haeryong's manifest or a Gul-side toggle |
 | R3-15 | No Task revokes or removes Gul's paired owner credential at the socket cutover, or forbids falling back to it | E21-T1 | None |
-| R1-01 | Gul's cookie is host-only, and renderer ports share the Tailnet host, so the handoff navigation carries the cookie to the renderer | E20-T2; Haeryong TASK-014-03 | Item 10: a distinct hostname, or the accepted residual risk with strict `Origin` and `Sec-Fetch` checks |
-| R1-17 | The content-origin policy is wider than one session needs: a remote route would list loopback upstreams | E20-T2; Haeryong TASK-014-03 | None |
-| R2-08 | The fixed loopback HTTP origin of the Library has no defined authentication. Gul's boundary requires TLS, its cookie is Secure, and its policy forbids forms | E20-T2 | None |
+| R1-01 | Gul-side closure. Master accepted the shared Tailnet hostname cookie-header risk on 2026-12-03. Gul enforces exact Origin and Fetch Metadata for HTTPS POST. The browser fixture checks renderer credential isolation and records the shared-host Cookie header separately. | E20-T2 (Gul), Haeryong TASK-014-03 (renderer) | Item 10 resolved |
+| R1-17 | Gul-side closure. The viewer uses newly discovered, ingress-specific CSP. A stale Open reloads without reaching the producer. The host fixture covers policy change before Open, and the browser fixture covers document replacement with Settings. | E20-T2 (Gul), Haeryong TASK-014-03 (renderer) | None |
+| R2-08 | Gul-side closure. The HTTP listener requires a session-bound main-frame grant and only mounts the Library API and document routes. Boundary tests cover invalid Host, Origin, Fetch Metadata, grants and revocation. The native Wails test covers delivery, reload and renderer isolation. | E20-T2 | None |
 
 ### E22, E23, E26 and E27 (Gaori, Mulgae)
 

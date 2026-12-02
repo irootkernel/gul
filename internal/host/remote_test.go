@@ -154,6 +154,7 @@ func TestAuthenticatedRPCThroughAdmittedTailnetOrigin(t *testing.T) {
 			setup := connect.NewRequest(&gulv2.FirstRunSetupRequest{Password: password})
 			setup.Header().Set("Origin", h.Origin())
 			setup.Header().Set(api.BrowserHeader, "1")
+			browserFetchMetadata(setup.Header())
 			setup.Header().Set(api.SetupHeader, attachment.SetupCredential)
 			if _, err := localAuth.FirstRunSetup(t.Context(), setup); err != nil {
 				t.Fatal(err)
@@ -172,6 +173,7 @@ func TestAuthenticatedRPCThroughAdmittedTailnetOrigin(t *testing.T) {
 			login := connect.NewRequest(&gulv2.LoginRequest{Password: password})
 			login.Header().Set("Origin", origin)
 			login.Header().Set(api.BrowserHeader, "1")
+			browserFetchMetadata(login.Header())
 			loggedIn, err := remoteAuth.Login(t.Context(), login)
 			if err != nil || !loggedIn.Msg.Session.Authenticated {
 				t.Fatalf("tailnet login: %v", err)
@@ -180,6 +182,7 @@ func TestAuthenticatedRPCThroughAdmittedTailnetOrigin(t *testing.T) {
 			withSession := func(request connect.AnyRequest) {
 				request.Header().Set("Origin", origin)
 				request.Header().Set(api.BrowserHeader, "1")
+				browserFetchMetadata(request.Header())
 				request.Header().Set(api.CSRFHeader, loggedIn.Msg.Session.CsrfToken)
 				request.Header().Set("Cookie", cookie)
 			}
@@ -320,6 +323,7 @@ func TestAdmittedServeProxyCannotUseDesktopAuthority(t *testing.T) {
 			req.Header.Set("Origin", origin)
 			req.Header.Set("Connect-Protocol-Version", "1")
 			req.Header.Set(api.BrowserHeader, "1")
+			browserFetchMetadata(req.Header)
 			req.Header.Set(api.CSRFHeader, session.CSRF)
 			req.AddCookie(&http.Cookie{Name: api.SessionCookie, Value: session.Token})
 		}

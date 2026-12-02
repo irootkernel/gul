@@ -193,6 +193,9 @@ func initializeHost(ctx context.Context, h *host.Host, dataDir string) error {
 	setHdr := func(hdr http.Header, csrf string) {
 		hdr.Set("Origin", h.Origin())
 		hdr.Set(api.BrowserHeader, "1")
+		hdr.Set("Sec-Fetch-Site", "same-origin")
+		hdr.Set("Sec-Fetch-Mode", "cors")
+		hdr.Set("Sec-Fetch-Dest", "empty")
 		hdr.Set(api.DesktopHeader, att.DesktopCredential)
 		if csrf != "" {
 			hdr.Set(api.CSRFHeader, csrf)

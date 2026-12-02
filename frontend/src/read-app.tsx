@@ -7,7 +7,7 @@ import {ConversationKind, DeltaKind, Health, SessionMode, SessionState, AttemptS
 import {conversationCopy, formatApprovalPolicy, formatDriverName, formatObservedAccess, formatOfflineFreshness, formatRelativeTime, hasVerifiedAutonomousAccess, healthCopy, ko, modeCopy, stateCopy} from "./i18n/ko";
 import {useImeSubmitGuard} from "./ime-submit";
 import {validateConversation, validateSummary, verifiedOriginal, type ReadClients} from "./read-clients";
-import {formatRoute, readRoute, type ReadRoute, type SessionRouteTab} from "./read-router";
+import {formatRoute, libraryViewPath, readRoute, type ReadRoute, type SessionRouteTab} from "./read-router";
 import {CockpitAreaView, CockpitNav} from "./cockpit-area";
 import {ReadMarkdown} from "./read-markdown";
 import {refreshConversation, type RefreshConversationOptions} from "./read-cache";
@@ -299,17 +299,17 @@ export function createDraftSaveMachine(saveRpc: (req: {expectedRevision: bigint;
   };
 }
 
-export function ReadApp({clients, onSignOut}: {clients: ReadClients; onSignOut?: () => Promise<void>}) {
+export function ReadApp({clients, onSignOut, openNativeLibrary}: {clients: ReadClients; onSignOut?: () => Promise<void>; openNativeLibrary?: (path: string) => boolean}) {
   const [queries] = useState(() => new QueryClient({defaultOptions: {queries: {retry: 0, staleTime: 30000, refetchOnWindowFocus: false}, mutations: {retry: 0}}}));
   useEffect(() => () => queries.clear(), [queries]);
-  return <QueryClientProvider client={queries}><ReadShell clients={clients} {...(onSignOut ? {onSignOut} : {})} /></QueryClientProvider>;
+  return <QueryClientProvider client={queries}><ReadShell clients={clients} {...(openNativeLibrary ? {openNativeLibrary} : {})} {...(onSignOut ? {onSignOut} : {})} /></QueryClientProvider>;
 }
 
 export function sessionReadsAllowed(settings?: {status: QueryStatus; data: SettingsSnapshot | undefined}): boolean {
   return settings?.status === "success" && sessionQueriesEnabled(settings.data);
 }
 
-function ReadShell({clients, onSignOut}: {clients: ReadClients; onSignOut?: () => Promise<void>}) {
+function ReadShell({clients, onSignOut, openNativeLibrary}: Parameters<typeof ReadApp>[0]) {
   const query = useQueryClient();
   const [route, setRoute] = useState<ReadRoute>(() => readRoute(window.location));
   const [connected, setConnected] = useState(false);
@@ -317,6 +317,7 @@ function ReadShell({clients, onSignOut}: {clients: ReadClients; onSignOut?: () =
   const [browserOnline, setBrowserOnline] = useState(() => navigator.onLine);
   const [now, setNow] = useState(() => Date.now());
   const [setupDismissed, setSetupDismissed] = useState(false);
+  const [libraryUnavailable, setLibraryUnavailable] = useState(false);
   const settings = useSettings(clients);
   const dolgoraeEnabled = sessionReadsAllowed(settings);
   const providerDisabled = settings.isSuccess && settings.data.health?.code === SettingsHealthCode.DISABLED;
@@ -327,6 +328,12 @@ function ReadShell({clients, onSignOut}: {clients: ReadClients; onSignOut?: () =
   const pendingResyncRef = useRef(false);
   const updates = useRef(new Map<string, RefreshConversationOptions | true>());
   const [updateErrors, setUpdateErrors] = useState<ReadonlySet<string>>(new Set());
+
+  useEffect(() => {
+    const unavailable = () => setLibraryUnavailable(true);
+    window.addEventListener("gul-library-unavailable", unavailable);
+    return () => window.removeEventListener("gul-library-unavailable", unavailable);
+  }, []);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -494,7 +501,14 @@ function ReadShell({clients, onSignOut}: {clients: ReadClients; onSignOut?: () =
   function navigate(event: MouseEvent<HTMLAnchorElement>) {
     if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const url = new URL(event.currentTarget.href); if (url.origin !== window.location.origin) return;
-    event.preventDefault(); setSetupDismissed(true); window.history.pushState(null, "", url.pathname + url.search); setRoute(readRoute(window.location));
+    event.preventDefault();
+    if (url.pathname === libraryViewPath) {
+      setLibraryUnavailable(false);
+      const path = url.pathname + url.search;
+      if (!openNativeLibrary?.(path)) window.location.assign(path);
+      return;
+    }
+    setSetupDismissed(true); window.history.pushState(null, "", url.pathname + url.search); setRoute(readRoute(window.location));
   }
   const sessionRoute = route.kind === "inbox" || route.kind === "sessions" || route.kind === "session" || route.kind === "new" || route.kind === "roles";
   const showSessionLinks = settings.data?.desktop || settings.data?.health?.code !== SettingsHealthCode.DISABLED;
@@ -524,7 +538,7 @@ function ReadShell({clients, onSignOut}: {clients: ReadClients; onSignOut?: () =
          {providerDisabled ? <p role="status">{ko.dolgoraeDisabled}</p> :
           settings.isError ? <InlineError message={ko.dolgoraeStatusFailed} retry={() => void settings.refetch()} /> : <p role="status">{ko.loading}</p>}
        </section> : route.kind === "session" ? <SessionView key={route.id} id={route.id} entry={route.entry} routeTab={route.tab} routeFilePath={route.filePath} routeResultId={route.resultId} browserOnline={browserOnline} lastConnectedAt={lastConnectedAt} now={now} clients={clients} navigate={navigate} onRouteChange={updateRoute} enterToSend={enterToSend} updateError={updateErrors.has(route.id)} refresh={opts => void refresh(route.id, opts)} /> :
-       route.kind === "cockpit" ? <CockpitAreaView clients={clients} route={route} /> :
+       route.kind === "cockpit" ? <CockpitAreaView clients={clients} route={route} navigate={navigate} libraryUnavailable={libraryUnavailable} /> :
        route.kind === "roles" ? <RolesView clients={clients} navigate={navigate} initialWorkspaceId={route.workspaceId} initialRoleName={route.roleName} onSelect={(workspaceId, roleName) => updateRoute({kind: "roles", ...(workspaceId ? {workspaceId} : {}), ...(roleName ? {roleName} : {})}, "replace")} /> :
        route.kind === "workspaces" ? <WorkspacesCockpitView clients={clients} dolgoraeEnabled={dolgoraeEnabled} navigate={navigate} workspaceId={route.workspaceId} tab={route.tab ?? "changes"} filePath={route.filePath} onNavigateWorkspace={(workspaceId, tab, filePath) => updateRoute({kind: "workspaces", workspaceId, tab, ...(filePath ? {filePath} : {})}, "push")} /> :
        route.kind === "workspace-files" ? <WorkspacesCockpitView clients={clients} dolgoraeEnabled={dolgoraeEnabled} navigate={navigate} workspaceId={route.workspaceId} tab="files" filePath={route.filePath} onNavigateWorkspace={(workspaceId, tab, filePath) => updateRoute(tab === "files" ? {kind: "workspace-files", workspaceId, ...(filePath ? {filePath} : {})} : {kind: "workspaces", workspaceId, tab}, "push")} /> :

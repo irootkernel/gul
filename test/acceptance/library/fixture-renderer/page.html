@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Library renderer fixture</title></head>
+<body data-document="{{.Document}}" data-version="{{.Version}}" data-page="{{.Page}}" data-shell="{{.Shell}}">
+  <h1>Artifact {{.Page}}</h1>
+  <p id="region">Fixture selection</p>
+  <a id="page" href="/second.html?chapter=2#section">Next page</a>
+  <a id="blank" href="/second.html?from=blank#popup" target="_blank">Open in new tab</a>
+  <a id="top" href="/second.html?from=top#top-section" target="_top">Open in top window</a>
+  <form action="/submitted.html"><input name="answer" value="fixture"><button>Submit author form</button></form>
+  <button id="select">Send selection</button>
+  <button id="context">Send context</button>
+  <button id="probe">Probe Gul API</button>
+  <script src="/lib-viewer.js"></script>
+</body>
+</html>

@@ -13,9 +13,16 @@ test("current browser delivery reuses one root and mounts authenticated ReadApp"
       return {render: element => rendered.push(element)};
     }}));
     const auth = {transport: {}};
-    mock.module("./frontend/src/auth-client.ts", () => ({createBrowserAuth: () => auth, AuthFailure: class extends Error {}}));
+    const library = () => {};
+    globalThis.window = {location: {pathname: "/", protocol: "https:"}, addEventListener() {}};
+    let browserAuthCalls = 0;
+    mock.module("./frontend/src/auth-client.ts", () => ({
+      createBrowserAuth: () => {browserAuthCalls++; return auth;},
+      createLibraryAuth: () => library, AuthFailure: class extends Error {},
+    }));
     mock.module("./frontend/src/native-bootstrap.ts", () => ({
       consumeNativeBootstrap: () => undefined, consumeNativeDesktopCredential: () => undefined,
+      consumeLibraryGrant: () => "native-grant",
     }));
     const {mountFoundation, startBrowser} = await import("./frontend/src/gul.tsx");
     const {ReadApp} = await import("./frontend/src/read-app.tsx");
@@ -35,6 +42,11 @@ test("current browser delivery reuses one root and mounts authenticated ReadApp"
     assert.throws(() => startBrowser({}), /root changed/);
     assert.throws(() => mountFoundation(null), /root is missing/);
     assert.equal(created, 1);
+    const browserCount = browserAuthCalls;
+    window.location = {pathname: "/cockpit/library/view", protocol: "http:"};
+    startBrowser(root);
+    assert.equal(rendered.at(-1).props.request, library);
+    assert.equal(browserAuthCalls, browserCount);
   `;
   const child = Bun.spawnSync({cmd: [process.execPath, "--eval", script],
     cwd: fileURLToPath(new URL("../../", import.meta.url)), timeout: 10_000,

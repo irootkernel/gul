@@ -23,6 +23,7 @@ type WailsHost struct {
 	CertificateDER    []byte
 	SetupCredential   string
 	DesktopCredential string
+	LibraryOrigin     string
 }
 
 const desktopLoadTimeout = 30 * time.Second
@@ -96,6 +97,10 @@ func (h WailsHost) run(ctx context.Context, onShutdown func(), timeout time.Dura
 			})
 			if !installNativeHTTPS(window.NativeWindow(), origin, pin, script, h.CertificateDER, onShown != nil) {
 				startupErr = errors.New("desktop HTTPS trust installation failed")
+				return
+			}
+			if !installNativeLibrary(window.NativeWindow(), origin, h.LibraryOrigin) {
+				startupErr = errors.New("desktop Library isolation installation failed")
 				return
 			}
 			shown := false

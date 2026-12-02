@@ -45,16 +45,7 @@ func (b *BrowserBoundary) cockpit(c *router.Router, download bool) http.Handler 
 			_ = connect.NewErrorWriter().Write(w, r, authError(auth.ErrInvalidSession))
 			return
 		}
-		access := router.Access{Ingress: router.Ingress(b.requestIngress(ctx)), ShellOrigin: state.origin,
-			Current: func(ctx context.Context) (router.Identity, error) {
-				session, err := b.Sessions.Current(ctx)
-				result := router.Identity{PrincipalRef: session.PrincipalRef}
-				if session.StepUpValid {
-					result.StepUpAt = session.StepUpAt
-				}
-				return result, err
-			},
-		}
+		access := b.cockpitAccess(state)
 		input, status := cockpitInput(w, r, download)
 		if status != 0 {
 			writeCockpitJSON(w, status, contracts.RemoteError{Code: "invalid_request", Class: contracts.ActionFixRequest})

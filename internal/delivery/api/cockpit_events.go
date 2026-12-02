@@ -147,12 +147,16 @@ func cockpitSelector(value string) bool {
 }
 
 func cockpitEventRequest(w http.ResponseWriter, r *http.Request, dst any) bool {
+	return boundedCockpitJSON(w, r, dst, 4096)
+}
+
+func boundedCockpitJSON(w http.ResponseWriter, r *http.Request, dst any, limit int64) bool {
 	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || media != "application/json" || len(r.Header.Values("Content-Type")) != 1 {
 		return false
 	}
 	defer r.Body.Close()
-	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4096))
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
 	if err != nil {
 		return false
 	}

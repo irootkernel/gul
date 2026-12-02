@@ -222,6 +222,7 @@ func authenticatedPost(ctx context.Context, origin, path string, body string, se
 	r.RemoteAddr = "127.0.0.1:30100"
 	r.Header.Set("Origin", origin)
 	r.Header.Set(BrowserHeader, "1")
+	browserFetchMetadata(r.Header)
 	r.Header.Set(CSRFHeader, session.CSRF)
 	r.Header.Set("Content-Type", "application/json")
 	r.AddCookie(&http.Cookie{Name: SessionCookie, Value: session.Token})
@@ -543,6 +544,7 @@ func (f *haeryongProxyFixture) request(t *testing.T, ctx context.Context, route,
 	}
 	req.Header.Set("Origin", f.server.URL)
 	req.Header.Set(BrowserHeader, "1")
+	browserFetchMetadata(req.Header)
 	req.Header.Set(CSRFHeader, f.creds.CSRF)
 	req.AddCookie(&http.Cookie{Name: SessionCookie, Value: f.creds.Token})
 	req.Header.Set("Aquarium-Principal-Ref", "forged")

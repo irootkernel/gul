@@ -1,0 +1,74 @@
+(() => {
+  const {document: documentId, version, page, shell} = document.body.dataset;
+  let announcement, binding, port, sequence, hostSequence, logical;
+  const fixture = window.fixture = {messages: [], context: "", refused: false};
+  const locationReport = () => ({page_path: page, page_query: location.search.slice(1), page_fragment: location.hash.slice(1)});
+  function announce() {
+    if (parent === window) return;
+    port?.close();
+    announcement = crypto.randomUUID();
+    binding = {document_id: documentId, version_id: version, page_path: page, render_instance_id: crypto.randomUUID()};
+    parent.postMessage({type: "viewer.loaded", announcement_id: announcement, ...binding, location: locationReport()}, "*");
+  }
+  function send(type, payload, transfer = []) {
+    port?.postMessage({protocol_version: "1.0", ...binding, sequence: ++sequence, type, payload}, transfer);
+  }
+  const hex = hash => Array.from(new Uint8Array(hash), n => n.toString(16).padStart(2, "0")).join("");
+  let pending;
+  window.addEventListener("message", event => {
+    const message = event.data;
+    if (event.source !== parent || event.origin !== shell || message?.type !== "host.connect" ||
+        message.announcement_id !== announcement || !event.ports[0] ||
+        !Object.entries(binding).every(([k, v]) => message.binding?.[k] === v)) return;
+    fixture.messages.push(message);
+    port?.close();
+    port = event.ports[0];
+    sequence = hostSequence = 0;
+    port.onmessage = ({data}) => {
+      if (data?.protocol_version !== "1.0" || !Object.entries(binding).every(([k, v]) => data[k] === v) ||
+          !Number.isSafeInteger(data.sequence) || data.sequence <= hostSequence) return;
+      hostSequence = data.sequence;
+      fixture.messages.push(data);
+      const payload = data.payload;
+      if (data.type === "reader.logical_route") logical = payload.template;
+      if (data.type === "region.focus") {
+        const target = document.getElementById(payload.region_id);
+        if (target) { target.tabIndex = -1; target.focus(); }
+        send("region.focused", {region_id: payload.region_id, found: !!target, focused: !!target && document.activeElement === target});
+      }
+      if (pending && payload.transfer_id === pending.id && data.type === "context.transfer.ack") {
+        if (!payload.next_offset) send("context.transfer.chunk", {transfer_id: pending.id, bytes_sha256: pending.hash, offset: 0, bytes: pending.buffer}, [pending.buffer]);
+        else send("context.transfer.end", {transfer_id: pending.id, bytes_sha256: pending.hash});
+      }
+      if (pending && payload.transfer_id === pending.id && data.type === "context.transfer.ready") {
+        fixture.context = payload.context_ref;
+        send("state.changed", {region_id: "region", context_ref: fixture.context});
+        pending = undefined;
+      }
+    };
+    send("viewer.ready", {profile: "html_js_v1", ...locationReport()});
+  });
+  addEventListener("hashchange", () => send("viewer.location", locationReport()));
+  addEventListener("pageshow", event => { if (event.persisted) announce(); });
+  document.getElementById("blank").onclick = event => {
+    if (!logical) return;
+    event.preventDefault();
+    const url = new URL(event.currentTarget.href);
+    const route = new URL(logical);
+    route.search = new URLSearchParams({page: decodeURIComponent(url.pathname.slice(1)), page_query: url.search.slice(1), page_fragment: url.hash.slice(1)});
+    window.open(route.href, "_blank", "noopener");
+  };
+  document.getElementById("select").onclick = () => send("region.selected", {region_id: "region", selected_text: "Fixture selection"});
+  document.getElementById("context").onclick = async () => {
+    const buffer = new TextEncoder().encode(JSON.stringify({selected_text: "Fixture café"})).buffer;
+    pending = {buffer, hash: hex(await crypto.subtle.digest("SHA-256", buffer)), id: crypto.randomUUID()};
+    send("context.transfer.begin", {transfer_id: pending.id, media_type: "application/json"});
+  };
+  document.getElementById("probe").onclick = async () => {
+    try {
+      await fetch(shell + "/gul.v2.Library/Open", {method: "POST", credentials: "include", body: "{}"});
+    } catch { fixture.refused = true; }
+    send("native.call", {method: "Gul.Settings"});
+  };
+  announce();
+})();

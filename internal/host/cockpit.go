@@ -112,6 +112,14 @@ func (r *cockpitRegistry) health(ctx context.Context, reg domain.ToolRegistratio
 }
 
 func (r *cockpitRegistry) resolve(ctx context.Context, tool domain.ToolID, id string, remote bool) (router.Target, error) {
+	return r.resolveMode(ctx, tool, id, remote, false)
+}
+
+func (r *cockpitRegistry) resolveLibrary(ctx context.Context, tool domain.ToolID, id string, remote bool) (router.Target, error) {
+	return r.resolveMode(ctx, tool, id, remote, true)
+}
+
+func (r *cockpitRegistry) resolveMode(ctx context.Context, tool domain.ToolID, id string, remote, fresh bool) (router.Target, error) {
 	var target router.Target
 	entry := r.registered[tool]
 	if r.store == nil || entry == nil {
@@ -145,17 +153,23 @@ func (r *cockpitRegistry) resolve(ctx context.Context, tool domain.ToolID, id st
 		target.Workspace = clirunner.Target{WorkspaceID: id, Root: attachment.CanonicalRoot}
 	}
 	binding, hasService := r.services[tool]
-	service, cli, err := r.verify(ctx, entry, reg, binding, hasService)
+	var service *serviceclient.Client
+	var cli *clirunner.Tool
+	if fresh {
+		service, err = freshLibraryService(ctx, reg, binding)
+	} else {
+		service, cli, err = r.verify(ctx, entry, reg, binding, hasService)
+	}
 	if err != nil {
 		return target, err
 	}
 	// A registration update may have raced discovery. Recheck the tool row
 	// before handing old endpoint or exposure policy back to the router.
 	latest, err := r.store.Get()
-	if err != nil {
-		return target, err
-	}
-	if !reflect.DeepEqual(latest.Tools[tool], reg) {
+	if err != nil || !reflect.DeepEqual(latest.Tools[tool], reg) {
+		if fresh && service != nil {
+			service.CloseIdleConnections()
+		}
 		return target, serviceclient.ErrUnavailable
 	}
 	target.Service, target.Policies, target.CLI = service, binding.Policies, cli
@@ -170,6 +184,15 @@ func (r *cockpitRegistry) resolve(ctx context.Context, tool domain.ToolID, id st
 	}
 	if service != nil {
 		bound := binding.PrincipalService
+		if owns := r.principalOwner(bound, service.InstanceID()); owns != nil {
+			target.OwnsPrincipal = func(ctx context.Context, handle string) (bool, error) {
+				session, err := r.principals.sessions.Current(ctx)
+				if err != nil {
+					return false, err
+				}
+				return owns(ctx, fanin.Viewer{PrincipalRef: session.PrincipalRef}, handle), nil
+			}
+		}
 		target.OpenPrincipal = func(ctx context.Context, op string, input serviceclient.Request, decode func(*serviceclient.Response) (string, error), publish func(string) error) error {
 			return r.principals.openVerified(ctx, bound, service, op, input, decode, publish)
 		}
@@ -299,4 +322,42 @@ func (r *cockpitRegistry) close() {
 		entry.clear()
 		entry.mu.Unlock()
 	}
+}
+
+// Each Library document and explicit Open uses fresh, pin-verified discovery.
+// Its transient client is independent of the general cockpit event cache.
+func freshLibraryService(ctx context.Context, reg domain.ToolRegistration, binding CockpitService) (*serviceclient.Client, error) {
+	pinned := binding.Registration
+	if reg.ID != domain.ToolHaeryong || pinned.Tool.ID != reg.ID || pinned.Tool.Locator != reg.Locator || pinned.Tool.Pin != reg.Pin {
+		return nil, contracts.ErrIncompatible
+	}
+	pinned.Tool = reg
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	return serviceclient.Connect(ctx, pinned)
+}
+
+func (r *cockpitRegistry) libraryOrigins(ctx context.Context, reserved []string, desktop bool) ([]string, error) {
+	if r.store == nil {
+		return nil, serviceclient.ErrUnavailable
+	}
+	record, err := r.store.Get()
+	if err != nil {
+		return nil, err
+	}
+	reg := record.Tools[domain.ToolHaeryong]
+	binding, exists := r.services[domain.ToolHaeryong]
+	if !exists || !reg.Enabled || !desktop && !reg.Remote {
+		return nil, serviceclient.ErrUnavailable
+	}
+	service, err := freshLibraryService(ctx, reg, binding)
+	if err != nil {
+		return nil, err
+	}
+	defer service.CloseIdleConnections()
+	latest, err := r.store.Get()
+	if err != nil || !reflect.DeepEqual(latest.Tools[reg.ID], reg) {
+		return nil, serviceclient.ErrUnavailable
+	}
+	return contracts.LibraryOrigins(service.ContentOrigins(), reserved, desktop)
 }

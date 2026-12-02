@@ -33,6 +33,7 @@ func TestRetiredBrowserV1RoutesAreNotMounted(t *testing.T) {
 		r.Header.Set("Connect-Protocol-Version", "1")
 		r.Header.Set("Origin", f.server.URL)
 		r.Header.Set(BrowserHeader, "1")
+		browserFetchMetadata(r.Header)
 		r.Header.Set(CSRFHeader, csrf)
 		r.Header.Set("Cookie", SessionCookie+"="+token)
 		response, err := f.server.Client().Do(r)

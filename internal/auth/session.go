@@ -202,10 +202,43 @@ func (s *Sessions) Bind(ctx context.Context, token string, stream bool) (context
 	if !ValidSecret(token) {
 		return nil, nil, ErrInvalidSession
 	}
-	digest := SecretDigest(token)
+	return s.bind(ctx, SecretDigest(token), SessionIdentity{}, stream)
+}
+
+// SessionGrant is an in-process reference to an already authenticated session.
+// Its private fields carry no raw cookie token.
+type SessionGrant struct {
+	owner    *Sessions
+	digest   string
+	identity SessionIdentity
+}
+
+func (s *Sessions) Grant(ctx context.Context) (SessionGrant, error) {
+	binding, err := s.binding(ctx)
+	if err != nil {
+		return SessionGrant{}, err
+	}
+	session, err := s.Current(ctx)
+	if err != nil {
+		return SessionGrant{}, err
+	}
+	return SessionGrant{s, binding.digest, session.SessionIdentity}, nil
+}
+
+func (s *Sessions) BindGrant(ctx context.Context, grant SessionGrant, stream bool) (context.Context, func(), error) {
+	if grant.owner != s {
+		return nil, nil, ErrInvalidSession
+	}
+	return s.bind(ctx, grant.digest, grant.identity, stream)
+}
+
+func (s *Sessions) bind(ctx context.Context, digest string, expected SessionIdentity, stream bool) (context.Context, func(), error) {
 	session, err := s.lookup(ctx, digest)
 	if err != nil {
 		return nil, nil, err
+	}
+	if expected != (SessionIdentity{}) && session.SessionIdentity != expected {
+		return nil, nil, ErrInvalidSession
 	}
 	gate, unlock := s.lockPrincipal(session.PrincipalRef)
 	defer unlock()

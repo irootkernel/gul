@@ -164,3 +164,7 @@ func remoteOrigin(hostPort string) (string, error) {
 	}
 	return "https://" + hostPort, nil
 }
+
+func admittedLibraryIngress(r *http.Request, tailnetOrigin string) bool {
+	return tailnetOrigin != "" && r.TLS != nil && r.Host == strings.TrimPrefix(tailnetOrigin, "https://")
+}

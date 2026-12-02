@@ -21,9 +21,10 @@ import (
 type Ingress string
 
 const (
-	Local   Ingress = "local"
-	Desktop Ingress = "desktop"
-	Remote  Ingress = "remote"
+	Local          Ingress = "local"
+	Desktop        Ingress = "desktop"
+	DesktopLibrary Ingress = "desktop-library"
+	Remote         Ingress = "remote"
 )
 
 type Identity struct {
@@ -32,9 +33,10 @@ type Identity struct {
 }
 
 type Access struct {
-	Ingress     Ingress
-	ShellOrigin string
-	Current     func(context.Context) (Identity, error)
+	Ingress       Ingress
+	ShellOrigin   string
+	LibraryOrigin string // Exact server-owned HTTP origin, only set by the Library listener.
+	Current       func(context.Context) (Identity, error)
 }
 
 type Arguments struct {
@@ -146,6 +148,7 @@ type Target struct {
 	CLI                 *clirunner.Tool
 	Workspace           clirunner.Target
 	OpenPrincipal       PrincipalOpen
+	OwnsPrincipal       func(context.Context, string) (bool, error)
 	ObserveIncompatible func()
 }
 
@@ -316,6 +319,10 @@ func (c invocation) inScope(ctx context.Context, policy Policy, args Arguments) 
 func (c invocation) operation(id string) (contracts.Operation, Policy, *Failure) {
 	op, found := c.target.Service.Operation(id)
 	policy, bound := c.target.Policies[id]
+	if c.target.Registration.ID == domain.ToolHaeryong &&
+		slices.Contains([]string{serviceclient.RenderOpenPath, serviceclient.RenderRenewPath, serviceclient.RenderClosePath, FixtureContextPath, FixtureContextProofPath}, op.Path) {
+		return op, policy, denied()
+	}
 	if !found || !bound || op.Blocking || op.PrincipalEnd || op.Class == "local_only" || op.Actor == "project" ||
 		strings.HasPrefix(op.Path, "/local/v1/") || op.Path == "/local/v1" {
 		return op, policy, denied()

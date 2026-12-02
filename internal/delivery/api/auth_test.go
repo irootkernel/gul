@@ -106,6 +106,7 @@ func authHeaders[T any](f *authFixture, msg *T, token, csrf string) *connect.Req
 	r := connect.NewRequest(msg)
 	r.Header().Set("Origin", f.server.URL)
 	r.Header().Set(BrowserHeader, "1")
+	browserFetchMetadata(r.Header())
 	if token != "" {
 		r.Header().Set("Cookie", SessionCookie+"="+token)
 	}
@@ -256,6 +257,7 @@ func TestFeatureRequestBodyBoundBeforeDecode(t *testing.T) {
 		r.RemoteAddr = "127.0.0.1:32100"
 		r.Header.Set("Origin", f.server.URL)
 		r.Header.Set(BrowserHeader, "1")
+		browserFetchMetadata(r.Header)
 		r.Header.Set(CSRFHeader, csrf)
 		r.Header.Set("Cookie", SessionCookie+"="+token)
 		r.Header.Set("Content-Type", "application/json")
@@ -295,6 +297,7 @@ func TestContainedFileReadRequestsKeepSmallBodyBudget(t *testing.T) {
 			r.RemoteAddr = "127.0.0.1:32100"
 			r.Header.Set("Origin", f.server.URL)
 			r.Header.Set(BrowserHeader, "1")
+			browserFetchMetadata(r.Header)
 			r.Header.Set(CSRFHeader, csrf)
 			r.Header.Set("Cookie", SessionCookie+"="+token)
 			r.Header.Set("Content-Type", contentType)
@@ -341,6 +344,7 @@ func TestAllDeclaredFeatureRoutesUseTheSameProtection(t *testing.T) {
 				r.Header.Set("Connect-Protocol-Version", "1")
 				r.Header.Set("Origin", f.server.URL)
 				r.Header.Set(BrowserHeader, "1")
+				browserFetchMetadata(r.Header)
 				r.Header.Set("Cookie", SessionCookie+"="+token)
 				r.Header.Set(CSRFHeader, csrf)
 				want := http.StatusNoContent
@@ -464,6 +468,7 @@ func TestAuthPasswordBuffersAndTransportBounds(t *testing.T) {
 	r.RemoteAddr = "127.0.0.1:32100"
 	r.Header.Set("Origin", f.server.URL)
 	r.Header.Set(BrowserHeader, "1")
+	browserFetchMetadata(r.Header)
 	r.Header.Set("Content-Type", "application/json")
 	r.Header.Set("Connect-Protocol-Version", "1")
 	w := httptest.NewRecorder()
@@ -619,6 +624,7 @@ func TestSetupCredentialIsLocalBoundAndSupersedesPriorSecret(t *testing.T) {
 		r.RemoteAddr = "127.0.0.1:32100"
 		r.Header.Set("Origin", f.server.URL)
 		r.Header.Set(BrowserHeader, "1")
+		browserFetchMetadata(r.Header)
 		r.Header.Set(SetupHeader, second)
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("Connect-Protocol-Version", "1")
@@ -653,6 +659,7 @@ func TestAnonymousStateRateLimitIsBounded(t *testing.T) {
 			r.RemoteAddr = "127.0.0.1:32100"
 			r.Header.Set("Origin", f.server.URL)
 			r.Header.Set(BrowserHeader, "1")
+			browserFetchMetadata(r.Header)
 			r.Header.Set("Content-Type", "application/json")
 			r.Header.Set("Connect-Protocol-Version", "1")
 
@@ -697,6 +704,7 @@ func TestProtectRecordsOnlyVerifiedRequestIngress(t *testing.T) {
 			r.RemoteAddr = "127.0.0.1:32100"
 			r.Header.Set("Origin", tc.origin)
 			r.Header.Set(BrowserHeader, "1")
+			browserFetchMetadata(r.Header)
 			if tc.desktop {
 				r.Header.Set(DesktopHeader, b.GrantNativeDesktop())
 			}
@@ -713,4 +721,10 @@ func TestProtectRecordsOnlyVerifiedRequestIngress(t *testing.T) {
 			}
 		})
 	}
+}
+
+func browserFetchMetadata(h http.Header) {
+	h.Set("Sec-Fetch-Site", "same-origin")
+	h.Set("Sec-Fetch-Mode", "cors")
+	h.Set("Sec-Fetch-Dest", "empty")
 }

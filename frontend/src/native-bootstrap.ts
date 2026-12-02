@@ -16,3 +16,14 @@ export function consumeNativeDesktopCredential(): string | undefined {
   desktopCredential = undefined;
   return value;
 }
+
+declare global {
+  interface Window { __GUL_LIBRARY_BOOTSTRAP__?: string; }
+}
+
+export function consumeLibraryGrant(): string | undefined {
+  const grant = window.__GUL_LIBRARY_BOOTSTRAP__;
+  delete window.__GUL_LIBRARY_BOOTSTRAP__;
+  return location.protocol === "http:" && location.hostname === "127.0.0.1" &&
+    window === window.top && typeof grant === "string" && /^[A-Za-z0-9_-]{43}$/.test(grant) ? grant : undefined;
+}

@@ -137,3 +137,10 @@
   .read-list .read-form-card > button { margin-block: 0.25rem; margin-inline-end: 0.5rem; }
   .read-list .read-form-card input { min-width: 0; }
 }
+
+.library-viewer-frame {
+  display: block;
+  width: 100%;
+  min-height: 65vh;
+  border: 1px solid currentColor;
+}

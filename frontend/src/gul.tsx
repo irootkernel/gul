@@ -2,12 +2,14 @@ import {StrictMode} from "react";
 import {createRoot, type Root} from "react-dom/client";
 import {FoundationApp} from "./app";
 import {AuthenticatedApp} from "./auth-app";
-import {createBrowserAuth} from "./auth-client";
-import {consumeNativeBootstrap, consumeNativeDesktopCredential} from "./native-bootstrap";
+import {createBrowserAuth, createLibraryAuth} from "./auth-client";
+import {consumeLibraryGrant, consumeNativeBootstrap, consumeNativeDesktopCredential} from "./native-bootstrap";
 export {createBrowserAuth} from "./auth-client";
 import "./styles.css";
 import {ReadApp} from "./read-app";
 import {createReadClients} from "./read-clients";
+import {LibraryViewerShell} from "./library-viewer-shell";
+import {libraryViewPath} from "./read-router";
 import {registerWorker} from "./platform/pwa";
 
 let mountedRoot: Root | undefined;
@@ -30,11 +32,24 @@ export function mountFoundation(root: HTMLElement | null) {
 }
 
 export function startBrowser(root: HTMLElement | null) {
+  const library = window.location.pathname === libraryViewPath;
+  if (window.location.protocol === "http:" && library) {
+    const grant = consumeLibraryGrant();
+    applicationRoot(root).render(grant ? <LibraryViewerShell request={createLibraryAuth(grant)} /> :
+      <p role="alert">Gul 앱에서 Library를 다시 열어 주세요.</p>);
+    return;
+  }
   try {
     const setup = consumeNativeBootstrap();
     const auth = createBrowserAuth(setup, consumeNativeDesktopCredential());
+    if (library) {
+      applicationRoot(root).render(<AuthenticatedApp client={auth} locale="ko" logoutInContent>{signOut => <LibraryViewerShell request={auth.library} signOut={signOut} />}</AuthenticatedApp>);
+      return;
+    }
+    window.addEventListener("gul-library-refresh", () => auth.openNativeLibrary());
+    window.addEventListener("gul-library-logout", () => void auth.logout().catch(() => {}));
     const clients = createReadClients(auth.transport, auth.stepUp);
-    applicationRoot(root).render(<StrictMode><AuthenticatedApp client={auth} locale="ko" logoutInContent>{signOut => <ReadApp clients={clients} onSignOut={signOut} />}</AuthenticatedApp></StrictMode>);
+    applicationRoot(root).render(<StrictMode><AuthenticatedApp client={auth} locale="ko" logoutInContent>{signOut => <ReadApp clients={clients} onSignOut={signOut} openNativeLibrary={auth.openNativeLibrary} />}</AuthenticatedApp></StrictMode>);
   } catch {
     mountFoundation(root);
   }
@@ -42,5 +57,5 @@ export function startBrowser(root: HTMLElement | null) {
 
 if (typeof document !== "undefined") {
   startBrowser(document.getElementById("root"));
-  registerWorker();
+  if (window.location.protocol === "https:") registerWorker();
 }

@@ -99,6 +99,7 @@ func TestSingletonAndVerifiedNativeAttach(t *testing.T) {
 	setup := connect.NewRequest(&gulv2.FirstRunSetupRequest{Password: password})
 	setup.Header().Set("Origin", h.Origin())
 	setup.Header().Set(api.BrowserHeader, "1")
+	browserFetchMetadata(setup.Header())
 	setup.Header().Set(api.SetupHeader, a.SetupCredential)
 	if _, e := rpc.FirstRunSetup(t.Context(), setup); e != nil {
 		t.Fatal(e)
@@ -106,6 +107,7 @@ func TestSingletonAndVerifiedNativeAttach(t *testing.T) {
 	login := connect.NewRequest(&gulv2.LoginRequest{Password: password})
 	login.Header().Set("Origin", h.Origin())
 	login.Header().Set(api.BrowserHeader, "1")
+	browserFetchMetadata(login.Header())
 	response, e := rpc.Login(t.Context(), login)
 	if e != nil || !response.Msg.Session.Authenticated {
 		t.Fatalf("actual hosted login %v", e)
@@ -113,6 +115,7 @@ func TestSingletonAndVerifiedNativeAttach(t *testing.T) {
 	state := connect.NewRequest(&gulv2.AuthServiceGetSessionRequest{})
 	state.Header().Set("Origin", h.Origin())
 	state.Header().Set(api.BrowserHeader, "1")
+	browserFetchMetadata(state.Header())
 	cookie := response.Header().Get("Set-Cookie")
 	state.Header().Set("Cookie", strings.Split(cookie, ";")[0])
 	if r, e := rpc.GetSession(t.Context(), state); e != nil || !r.Msg.Session.Authenticated {
@@ -233,6 +236,7 @@ func TestStopFailureRetainsOwnershipAndRestartReusesDurableState(t *testing.T) {
 	setup := connect.NewRequest(&gulv2.FirstRunSetupRequest{Password: []byte("persistent host password")})
 	setup.Header().Set("Origin", h.Origin())
 	setup.Header().Set(api.BrowserHeader, "1")
+	browserFetchMetadata(setup.Header())
 	setup.Header().Set(api.SetupHeader, view.SetupCredential)
 	if _, err := rpc.FirstRunSetup(t.Context(), setup); err != nil {
 		t.Fatal(err)
@@ -240,6 +244,7 @@ func TestStopFailureRetainsOwnershipAndRestartReusesDurableState(t *testing.T) {
 	login := connect.NewRequest(&gulv2.LoginRequest{Password: []byte("persistent host password")})
 	login.Header().Set("Origin", h.Origin())
 	login.Header().Set(api.BrowserHeader, "1")
+	browserFetchMetadata(login.Header())
 	session, err := rpc.Login(t.Context(), login)
 	if err != nil || !session.Msg.Session.Authenticated {
 		t.Fatalf("pre-restart login: %v", err)
@@ -268,6 +273,7 @@ func TestStopFailureRetainsOwnershipAndRestartReusesDurableState(t *testing.T) {
 	state := connect.NewRequest(&gulv2.AuthServiceGetSessionRequest{})
 	state.Header().Set("Origin", next.Origin())
 	state.Header().Set(api.BrowserHeader, "1")
+	browserFetchMetadata(state.Header())
 	state.Header().Set("Cookie", cookie)
 	nextRPC := gulv2connect.NewAuthServiceClient(client(t, next), next.Origin())
 	if persisted, err := nextRPC.GetSession(t.Context(), state); err != nil || !persisted.Msg.Session.Authenticated {
@@ -298,6 +304,7 @@ func TestVerifiedHealthProbeDoesNotRotateNativeGrant(t *testing.T) {
 	request := connect.NewRequest(&gulv2.FirstRunSetupRequest{Password: []byte("verify health password")})
 	request.Header().Set("Origin", h.Origin())
 	request.Header().Set(api.BrowserHeader, "1")
+	browserFetchMetadata(request.Header())
 	request.Header().Set(api.SetupHeader, a.SetupCredential)
 	rpc := gulv2connect.NewAuthServiceClient(client(t, h), h.Origin())
 	if _, e := rpc.FirstRunSetup(t.Context(), request); e != nil {
@@ -517,4 +524,10 @@ func TestNativeBootstrapUnavailableAccountFailsClosed(t *testing.T) {
 	if _, err := Attach(t.Context(), c.DataDirectory); !errors.Is(err, ErrUnverifiedOwner) {
 		t.Fatalf("unavailable account attached: %v", err)
 	}
+}
+
+func browserFetchMetadata(h http.Header) {
+	h.Set("Sec-Fetch-Site", "same-origin")
+	h.Set("Sec-Fetch-Mode", "cors")
+	h.Set("Sec-Fetch-Dest", "empty")
 }

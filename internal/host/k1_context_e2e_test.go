@@ -119,6 +119,7 @@ func TestK1DolgoraeContext(t *testing.T) {
 	headers := func(header http.Header) {
 		header.Set("Origin", h.Origin())
 		header.Set(api.BrowserHeader, "1")
+		browserFetchMetadata(header)
 		header.Set(api.DesktopHeader, operator.DesktopCredential)
 		if csrf != "" {
 			header.Set(api.CSRFHeader, csrf)

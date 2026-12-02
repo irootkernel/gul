@@ -34,6 +34,7 @@ func run(args []string) error {
 			CertificateDER:    view.CertificateDER,
 			SetupCredential:   view.SetupCredential,
 			DesktopCredential: view.DesktopCredential,
+			LibraryOrigin:     view.LibraryOrigin,
 		}).RunContext(ctx, onClose)
 	})
 }
@@ -58,6 +59,7 @@ func runCommand(ctx context.Context, args []string, openDesktop func(host.Attach
 	flags.SetOutput(os.Stderr)
 	data := flags.String("data-directory", root, "absolute protected Gul data directory")
 	port := flags.Int("port", defaultPort, "fixed loopback HTTPS port")
+	libraryPort := flags.Int("library-port", defaultLibraryPort(releaseBuild), "loopback HTTP port for the native Library shell")
 	tailnet := flags.String("tailnet-host", "", "expected tailnet DNS name and HTTPS port")
 	executable := flags.String("dolgorae-executable", "", "optional Dolgorae v2 executable for detached auto-start")
 	socketPath := flags.String("dolgorae-socket", "", "Dolgorae v2 Unix domain socket path (defaults to ~/.dolgorae/run/dolgorae.sock)")
@@ -69,13 +71,16 @@ func runCommand(ctx context.Context, args []string, openDesktop func(host.Attach
 		return e
 	}
 	if flags.NArg() != 0 {
-		return errors.New("usage: gul [serve|launchd-plist|diagnose] [--data-directory PATH] [--port PORT] [--tailnet-host HOST:PORT] [--dolgorae-socket PATH] [--dolgorae-executable PATH] [--provider-home PATH] [--workspace-root PATH ...] [--policy NAME ...]")
+		return errors.New("usage: gul [serve|launchd-plist|diagnose] [--data-directory PATH] [--port PORT] [--library-port PORT] [--tailnet-host HOST:PORT] [--dolgorae-socket PATH] [--dolgorae-executable PATH] [--provider-home PATH] [--workspace-root PATH ...] [--policy NAME ...]")
 	}
 	if !filepath.IsAbs(*data) || filepath.Clean(*data) != *data {
 		return errors.New("Gul data directory must be absolute and clean")
 	}
 	if e := guardDevelopment(home, *data, *port, releaseBuild); e != nil {
 		return e
+	}
+	if !releaseBuild && *libraryPort != -1 && *libraryPort != 0 && !developmentPortAllowed(*libraryPort) {
+		return errDevelopmentState
 	}
 	explicit := map[string]bool{}
 	flags.Visit(func(f *flag.Flag) { explicit[f.Name] = true })
@@ -157,6 +162,7 @@ func runCommand(ctx context.Context, args []string, openDesktop func(host.Attach
 		FlagOverrides:      explicit,
 		DataDirectory:      *data,
 		Port:               *port,
+		LibraryPort:        *libraryPort,
 		TailnetHost:        *tailnet,
 		DolgoraeExecutable: *executable,
 		DolgoraeSocket:     *socketPath,

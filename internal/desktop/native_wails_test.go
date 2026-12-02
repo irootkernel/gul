@@ -24,11 +24,14 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
 
 	"github.com/rootkernel/gul/internal/auth"
+	"github.com/rootkernel/gul/internal/cockpit/contracts"
+	"github.com/rootkernel/gul/internal/delivery/api"
 )
 
 type nativeInvocation struct {
@@ -165,21 +168,97 @@ func nativeWailsProbe(t *testing.T) {
 	cert := nativeProbeCertificate(t)
 	setup, desktop := auth.NewSecret(), auth.NewSecret()
 	rendered := make(chan struct{}, 1)
+	libraryDone, rendererSeen := make(chan struct{}, 1), make(chan struct{}, 1)
+	grant := auth.NewSecret()
+	var documents, libraryPosts atomic.Int32
+	var revoked atomic.Bool
+	renderer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get(api.LibraryGrantHeader) != "" || r.Header.Get("Cookie") != "" {
+			t.Error("renderer received a Library grant or cookie")
+		}
+		if r.Method == http.MethodPost && r.URL.Path == "/renderer-seen" {
+			body, _ := io.ReadAll(http.MaxBytesReader(w, r.Body, 64))
+			if string(body) != "isolated" {
+				t.Error("renderer received native bootstrap data")
+			}
+			select {
+			case rendererSeen <- struct{}{}:
+			default:
+			}
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = io.WriteString(w, `<!doctype html><script>
+let denied = false;
+try { void parent.document.body; } catch { denied = true; }
+const isolated = denied && !window.__GUL_LIBRARY_BOOTSTRAP__ && !window.__GUL_NATIVE_BOOTSTRAP__;
+window.webkit?.messageHandlers?.gulLibraryShell?.postMessage("logout");
+fetch("/renderer-seen", {method:"POST",body:isolated ? "isolated" : "exposed"});
+</script>`)
+	}))
+	defer renderer.Close()
+	library := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		if r.Header.Get(api.LibraryGrantHeader) != grant || revoked.Load() {
+			http.Error(w, "grant unavailable", http.StatusUnauthorized)
+			return
+		}
+		switch r.URL.Path {
+		case contracts.LibraryViewPath:
+			documents.Add(1)
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = fmt.Fprintf(w, `<!doctype html><iframe src=%q></iframe><script>
+const grant=window.__GUL_LIBRARY_BOOTSTRAP__;
+delete window.__GUL_LIBRARY_BOOTSTRAP__;
+addEventListener("load", () => {
+  fetch("/library-rendered", {method:"POST",headers:{"X-Gul-Library-Grant":grant}})
+    .then(r => { if (r.ok) window.location.reload(); });
+}, {once:true});
+</script>`, renderer.URL)
+		case "/library-rendered":
+			if libraryPosts.Add(1) == 2 {
+				revoked.Store(true)
+			}
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer library.Close()
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/":
 			t.Logf("native probe document request (TLS=%t)", r.TLS != nil)
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.Header().Set("Cache-Control", "no-store")
-			_, _ = io.WriteString(w, `<!doctype html><main id="probe">Gul native probe</main><script>
+			_, _ = fmt.Fprintf(w, `<!doctype html><main id="probe">Gul native probe</main><script>
+const native = window.webkit?.messageHandlers?.gulLibraryOpen;
+addEventListener("gul-library-refresh", () => {
+  fetch("/library-revoked", {method:"POST"}).then(() => native.postMessage({unavailable:true}));
+});
+addEventListener("gul-library-logout", () => fetch("/unexpected-library-logout", {method:"POST"}));
 document.addEventListener("DOMContentLoaded", () => {
   const node = document.querySelector("#probe");
   const boot = window.__GUL_NATIVE_BOOTSTRAP__;
   const layout = node.textContent === "Gul native probe" && node.getBoundingClientRect().height > 0;
   const headers = boot ? {"X-Probe-Setup":boot.setupCredential,"X-Gul-Desktop":boot.desktopCredential} : {};
-  fetch("/rendered", {method:"POST", headers, body:layout ? "laid-out" : "missing-layout"});
+  fetch("/rendered", {method:"POST", headers, body:layout ? "laid-out" : "missing-layout"})
+    .then(r => { if (r.ok) native.postMessage({origin:%q, grant:%q, path:"/cockpit/library/view"}); });
 }, {once:true});
-</script>`)
+</script>`, library.URL, grant)
+		case "/library-revoked":
+			if documents.Load() != 2 || libraryPosts.Load() != 2 || !revoked.Load() {
+				t.Error("native Library did not attach the grant to entry, reload and main-frame API")
+			}
+			w.WriteHeader(http.StatusNoContent)
+			select {
+			case libraryDone <- struct{}{}:
+			default:
+			}
+		case "/unexpected-library-logout":
+			t.Error("renderer called the native Library handler")
+			w.WriteHeader(http.StatusForbidden)
 		case "/rendered":
 			if r.Method != http.MethodPost || r.TLS == nil {
 				t.Log("native probe callback used unexpected transport")
@@ -218,16 +297,16 @@ document.addEventListener("DOMContentLoaded", () => {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 25*time.Second)
 	defer cancel()
-	host := WailsHost{URL: server.URL, CertificateDER: cert.Certificate[0], SetupCredential: setup, DesktopCredential: desktop}
+	host := WailsHost{URL: server.URL, CertificateDER: cert.Certificate[0], SetupCredential: setup, DesktopCredential: desktop, LibraryOrigin: library.URL}
 	closed, shown := make(chan struct{}), make(chan struct{})
 	call := nativeInvocation{done: make(chan error, 1), run: func() error {
 		return host.run(ctx, func() { close(closed) }, 20*time.Second, func() { close(shown) })
 	}}
 	nativeMain <- call
-	var layoutResult, shownResult <-chan struct{} = rendered, shown
-	renderedOK, shownOK := false, false
+	var layoutResult, shownResult, libraryResult, frameResult <-chan struct{} = rendered, shown, libraryDone, rendererSeen
+	renderedOK, shownOK, libraryOK, frameOK := false, false, false, false
 wait:
-	for !renderedOK || !shownOK {
+	for !renderedOK || !shownOK || !libraryOK || !frameOK {
 		select {
 		case <-layoutResult:
 			renderedOK = true
@@ -236,10 +315,14 @@ wait:
 			shownOK = true
 			shownResult = nil
 			t.Log("native window shown after verified WebKit navigation")
+		case <-libraryResult:
+			libraryOK, libraryResult = true, nil
+		case <-frameResult:
+			frameOK, frameResult = true, nil
 		case err := <-call.done:
 			t.Fatalf("native window exited before bootstrap and show (layout=%t, shown=%t): %v", renderedOK, shownOK, err)
 		case <-ctx.Done():
-			t.Errorf("WebKit probe timed out (layout=%t, shown=%t)", renderedOK, shownOK)
+			t.Errorf("WebKit probe timed out (layout=%t, shown=%t, Library=%t, renderer=%t)", renderedOK, shownOK, libraryOK, frameOK)
 			break wait
 		}
 	}

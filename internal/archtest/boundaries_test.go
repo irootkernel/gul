@@ -176,10 +176,13 @@ func graphViolations(packages []listedPackage) []string {
 	return out
 }
 
+var browserFetch = regexp.MustCompile(`\bfetch\s*\(`)
+var browserPostMessage = regexp.MustCompile(`\bpostMessage\s*\(`)
+
 var browserBans = []*regexp.Regexp{
-	regexp.MustCompile(`\bfetch\s*\(`), regexp.MustCompile(`\bWebSocket\b`),
+	browserFetch, regexp.MustCompile(`\bWebSocket\b`),
 	regexp.MustCompile(`\bXMLHttpRequest\b`), regexp.MustCompile(`\bEventSource\b`),
-	regexp.MustCompile(`\bsendBeacon\s*\(`), regexp.MustCompile(`\bpostMessage\s*\(`),
+	regexp.MustCompile(`\bsendBeacon\s*\(`), browserPostMessage,
 	regexp.MustCompile(`\bimport\s*\(`), regexp.MustCompile(`\blocalStorage\b`),
 	regexp.MustCompile(`\bsessionStorage\b`), regexp.MustCompile(`\binnerHTML\b`),
 	regexp.MustCompile(`\bdangerouslySetInnerHTML\b`), regexp.MustCompile(`\bindexedDB\b`),
@@ -196,6 +199,11 @@ var htmlBans = []*regexp.Regexp{
 func browserViolations(name, source string) []string {
 	var out []string
 	for _, re := range browserBans {
+		// The Library has one same-origin transport and one closed native /
+		// viewer channel port. Keep raw network and message APIs there.
+		if name == "frontend/src/platform/library-transport.ts" && (re == browserFetch || re == browserPostMessage) {
+			continue
+		}
 		if re.MatchString(source) {
 			out = append(out, name+": "+re.String())
 		}

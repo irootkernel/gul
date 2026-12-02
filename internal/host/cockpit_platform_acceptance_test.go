@@ -238,6 +238,7 @@ func (b platformBrowser) post(ctx context.Context, t *testing.T, path string, va
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Connect-Protocol-Version", "1")
 	req.Header.Set(api.BrowserHeader, "1")
+	browserFetchMetadata(req.Header)
 	req.Header.Set(api.CSRFHeader, b.session.CSRF)
 	req.AddCookie(&http.Cookie{Name: api.SessionCookie, Value: b.session.Token})
 	if b.desktop != "" {

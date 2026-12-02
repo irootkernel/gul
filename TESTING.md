@@ -93,6 +93,27 @@ The live-account smoke at the top of this file requires separate approval.
 Retain its Codex CLI version and SHA-256 with its results. The two E19-T2
 opt-in tests skip during the default suite.
 
+### E20-T2 Library shell
+
+The default Go and Bun suites cover the HTTP grant boundary, discovery and
+CSP, typed render-session responses, principal cleanup and the page channel.
+Run the checked bundle against the Gul-owned renderer on interactive,
+unsandboxed macOS with Chrome and `playwright-cli`.
+
+```sh
+bash scripts/with-test-go.sh make frontend-check
+bash scripts/with-test-go.sh make test-library-shell
+GUL_RUN_NATIVE_WAILS_TEST=1 \
+  bash scripts/with-test-go.sh go test -v -race -count=1 ./internal/desktop -run '^TestNativeWailsHTTPS$'
+```
+
+The standalone browser target keeps the default scenario registry intact.
+The [fixture README](test/acceptance/library/README.md) lists the EPIC-014
+reuse paths and the separate shared Tailnet cookie-header observation.
+The native probe exercises the WKWebView document grant, reload, revocation
+and child-frame isolation. Socket-capable Go and browser runs require an
+environment that permits private loopback and Unix-socket binds.
+
 ### E18-T2 registry checks
 
 The domain, config, settings, Dolgorae client, host and API suites cover I7 pin

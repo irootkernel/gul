@@ -309,6 +309,22 @@ func (c *Client) control(ctx context.Context, route string, headers http.Header)
 
 func (c *Client) CloseIdleConnections() { c.http.CloseIdleConnections() }
 
+func (c *Client) ContentOrigins() []string { return slices.Clone(c.describe.ContentOrigins) }
+
+// OperationAt selects a single manifest operation for a fixed method and path.
+func (c *Client) OperationAt(method, path string) (contracts.Operation, bool) {
+	var id string
+	for _, op := range c.operations {
+		if op.Method == method && op.Path == path {
+			if id != "" {
+				return contracts.Operation{}, false
+			}
+			id = op.ID
+		}
+	}
+	return c.Operation(id)
+}
+
 // Operation returns a copy of a route from the verified manifest.
 func (c *Client) Operation(id string) (contracts.Operation, bool) {
 	op, ok := c.operations[id]

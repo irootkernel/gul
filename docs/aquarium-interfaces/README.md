@@ -1094,8 +1094,10 @@ it. A top-level navigation inside the renderer is redirected to a Gul route.
 - The renderer origin set is dynamic: the local pool, mapping upstreams and
   remote mapping origins. Haeryong publishes it as `content_origins` in its
   describe document.
-- Gul's `frame-src` and `form-action` allow exactly the published origins,
-  and only on the routes that render content.
+- The Library viewer document allows the published loopback HTTP renderer
+  origins for Gul.app and the published non-loopback HTTPS renderer origins
+  for Tailnet. Gul uses the selected set for `frame-src` and `form-action`.
+  Other documents and assets retain `form-action 'none'`.
 - The set can change while Haeryong runs. Haeryong documents how a change is
   signalled. Without a signal, Gul re-reads the describe document before each
   render-session open.
@@ -1107,10 +1109,16 @@ it. A top-level navigation inside the renderer is redirected to a Gul route.
   target and the delivery construction, and accepts only registered values.
 - The owner registers Gul's shell origins inside Haeryong through a local
   configuration plan. Gul cannot register itself as a parent.
-- Local renderer origins are `http://127.0.0.1:<port>`, which an HTTPS page
-  cannot frame. Gul.app therefore serves its Library area from one fixed
-  loopback HTTP origin, and Gul has one stable Tailnet shell origin. Both are
-  registered in Haeryong.
+- Gul.app uses `http://127.0.0.1:17425` for the Library viewer. The Tailnet
+  viewer uses the configured Tailscale Serve HTTPS origin, with the port
+  included when it differs from 443. The owner registers the applicable
+  parent origins in Haeryong. Gul rejects renderer origins and handoff targets
+  that resolve to any Gul shell origin after normalization.
+- The desktop Library listener accepts a short-lived grant issued through
+  the pinned HTTPS desktop session. A separate nonpersistent WKWebView attaches
+  it to the Library main-frame document requests and keeps it in that frame's
+  memory for the dedicated Library API. The grant resolves to the original
+  live Gul session and loses authority when that session ends.
 
 ### 8.5 Remote reading
 
@@ -1308,8 +1316,9 @@ Each tool documents the sensitivity of its fields. These rules bind Gul:
    contract is not set.
 4. **Sorage transport.** `uds` depends on Sorage's feasibility probe;
    otherwise `loopback-credential`.
-5. **Shell origins.** The fixed loopback port of Gul.app and the Tailnet
-   shell origin are chosen in Gul's work.
+5. **Shell origins.** Gul E20-T2 selects `http://127.0.0.1:17425` for Gul.app
+   and the configured Tailscale Serve HTTPS origin for Tailnet (§8.4). The
+   interface header remains compatible with v1.
 6. **Gul-published sandbox origins.** Deferred, to be decided together with
    wildcard origins.
 7. **Sanho `--refresh`.** Excluded in the first release. A refresh from the
@@ -1323,15 +1332,17 @@ Each tool documents the sensitivity of its fields. These rules bind Gul:
    excluded in v1 and may be revisited once Dolgorae can inject servers and
    provider environment inheritance has been observed.
 
-The independent review left these questions to Master. Each is decided in the
-first Task named, and none is decided here.
+The independent review left these questions to Master. Each item records its
+owner and any decision already made.
 
-10. **Renderer cookie scope (review R1-01).** Gul's session cookie is
-    host-only, so it reaches renderer ports on the same Tailnet host, and a
-    distinct origin alone does not meet §8.1. The choice is between a
-    distinct hostname for the shell or the renderer, and accepting the
-    residual risk, which would need strict `Origin` and `Sec-Fetch` checks in
-    Gul. Owners: Gul E20-T2 and Haeryong TASK-014-03.
+10. **Renderer cookie scope (review R1-01).** On 2026-12-03 Master accepted
+    the residual risk that a browser may send the host-only Gul session
+    cookie to a renderer port on the same Tailnet hostname. Gul E20-T2
+    enforces exact `Origin` and authenticated HTTPS requests require
+    `Sec-Fetch-Site: same-origin`, `Sec-Fetch-Mode: cors` or `same-origin`,
+    and `Sec-Fetch-Dest: empty`. Gul rejects `Sec-Fetch-User`. The renderer
+    receives no Gul credentials through frame content, URLs or the viewer
+    channel. Haeryong TASK-014-03 owns renderer-side qualification.
 11. **Haeryong screen source (R2-05, R3-05).** Haeryong's TASK-015-03 hands
     its screen source to a receiving Gul revision. Whether a Gul Task after
     E21 receives it, or it stays a deferred obligation, is open. Owners: Gul

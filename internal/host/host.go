@@ -23,6 +23,7 @@ import (
 	"github.com/rootkernel/gul/internal/app"
 	"github.com/rootkernel/gul/internal/auth"
 	"github.com/rootkernel/gul/internal/cockpit/clirunner"
+	"github.com/rootkernel/gul/internal/cockpit/contracts"
 	"github.com/rootkernel/gul/internal/cockpit/fanin"
 	"github.com/rootkernel/gul/internal/cockpit/router"
 	settingsconfig "github.com/rootkernel/gul/internal/config"
@@ -64,6 +65,7 @@ type Config struct {
 	FilePicker        settings.Picker
 	DataDirectory     string
 	Port              int
+	LibraryPort       int // 0 disables the listener; -1 requests an ephemeral fixture port.
 	// Remote origins require the host's fresh background Serve proof.
 	TailnetHost    string
 	ServeInspector ServeInspector
@@ -110,6 +112,8 @@ type Host struct {
 	Boundary       *api.BrowserBoundary
 	listener       net.Listener
 	server         *http.Server
+	library        *http.Server
+	libraryOrigin  string
 	cancel         context.CancelFunc
 	remoteDone     <-chan struct{}
 	pushService    *push.Service
@@ -181,6 +185,7 @@ func (h *Host) Start(ctx context.Context) (err error) {
 				h.listener.Close()
 				h.listener = nil
 			}
+			h.libraryOrigin = ""
 			if h.Core != nil {
 				stop, c := context.WithTimeout(context.Background(), 10*time.Second)
 				defer c()
@@ -249,6 +254,19 @@ func (h *Host) Start(ctx context.Context) (err error) {
 			return errors.Join(ErrPortCollision, e)
 		}
 		return fmt.Errorf("bind Gul loopback HTTPS listener: %w", e)
+	}
+	libraryListener, e := listenLibrary(h.config.LibraryPort)
+	if e != nil {
+		return e
+	}
+	h.libraryOrigin = ""
+	if libraryListener != nil {
+		defer func() {
+			if err != nil {
+				_ = libraryListener.Close()
+			}
+		}()
+		h.libraryOrigin = "http://" + libraryListener.Addr().String()
 	}
 	h.record = ownerRecord{Version: 1, PID: os.Getpid(), Origin: "https://" + h.listener.Addr().String(), Instance: auth.NewSecret(), Capability: auth.NewSecret()}
 	now := h.config.SessionClock
@@ -378,6 +396,8 @@ func (h *Host) Start(ctx context.Context) (err error) {
 	h.cockpitTools = newCockpitRegistry(tools.registry, workspaces, tools, h.config.CockpitServices, h.config.CockpitClock)
 	h.cockpitTools.gaoriMarker = h.config.CockpitGaoriMarker
 	features.Cockpit = router.New(h.cockpitTools.resolve)
+	features.Library = router.New(h.cockpitTools.resolveLibrary)
+	h.Boundary.ConfigureLibrary(h.libraryOrigin)
 	features.CockpitEvents = h.cockpitTools.events
 	if features.Settings != nil {
 		features.Settings.ToolChanged = h.cockpitTools.invalidate
@@ -387,6 +407,12 @@ func (h *Host) Start(ctx context.Context) (err error) {
 	if e != nil {
 		return e
 	}
+	var tailnetOrigin string
+	if len(remoteOrigins) != 0 {
+		tailnetOrigin = remoteOrigins[0]
+	}
+	reserved := []string{h.record.Origin, tailnetOrigin, h.libraryOrigin}
+	libraryDocuments := h.cockpitTools.libraryDocuments(reserved, h.libraryOrigin, h.record.Origin)
 	mux := http.NewServeMux()
 
 	// All RPCs share the same boundary; unmatched service names fail closed.
@@ -399,14 +425,19 @@ func (h *Host) Start(ctx context.Context) (err error) {
 			routes.ServeHTTP(w, r)
 			return
 		}
+		if isLibraryDocument(r.URL.Path) {
+			if !admittedLibraryIngress(r, tailnetOrigin) {
+				w.Header().Set("Cache-Control", "no-store")
+				http.NotFound(w, r)
+				return
+			}
+			libraryDocuments.ServeHTTP(w, r)
+			return
+		}
 		web.BrowserHandler().ServeHTTP(w, r)
 	}))
 	mux.HandleFunc("/_gul/verify", h.nativeHandler)
 	mux.HandleFunc("/_gul/native-bootstrap", h.nativeHandler)
-	var tailnetOrigin string
-	if len(remoteOrigins) != 0 {
-		tailnetOrigin = remoteOrigins[0]
-	}
 	handler := protectIngress(h.listener.Addr().String(), tailnetOrigin, remote, mux)
 	// Publish ownership before admitting handlers. A publication failure can
 	// then close persistence without racing a request against that store.
@@ -422,6 +453,15 @@ func (h *Host) Start(ctx context.Context) (err error) {
 	serverCtx, cancel := context.WithCancel(context.Background())
 	h.cancel = cancel
 	h.server = &http.Server{Handler: handler, TLSConfig: &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{h.cert}}, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 * 1024, BaseContext: func(net.Listener) context.Context { return serverCtx }}
+	if libraryListener != nil {
+		h.library = &http.Server{
+			Handler:           libraryHandler(h.Boundary, features.Library, libraryDocuments, libraryListener.Addr().String()),
+			ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 * 1024,
+			BaseContext: func(net.Listener) context.Context { return serverCtx },
+		}
+		library := h.library
+		go func() { _ = library.Serve(libraryListener) }()
+	}
 	h.done = make(chan struct{})
 	h.serveErr = nil
 	server := h.server
@@ -485,6 +525,7 @@ func (h *Host) nativeHandler(w http.ResponseWriter, r *http.Request) {
 		Challenge         string `json:"challenge"`
 		SetupCredential   string `json:"setupCredential,omitempty"`
 		DesktopCredential string `json:"desktopCredential,omitempty"`
+		LibraryOrigin     string `json:"libraryOrigin,omitempty"`
 	}{Instance: h.record.Instance, Challenge: in.Challenge}
 	if r.URL.Path == "/_gul/native-bootstrap" {
 		secret, e := h.Boundary.GrantNativeSetup(r.Context())
@@ -494,6 +535,7 @@ func (h *Host) nativeHandler(w http.ResponseWriter, r *http.Request) {
 		}
 		out.SetupCredential = secret
 		out.DesktopCredential = h.Boundary.GrantNativeDesktop()
+		out.LibraryOrigin = h.libraryOrigin
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(out)
@@ -502,7 +544,7 @@ func (h *Host) Stop(ctx context.Context) error {
 	h.operation.Lock()
 	defer h.operation.Unlock()
 	h.mu.Lock()
-	server := h.server
+	server, library := h.server, h.library
 	if server == nil && h.lock == nil {
 		h.mu.Unlock()
 		return nil
@@ -515,10 +557,15 @@ func (h *Host) Stop(ctx context.Context) error {
 	authDone := h.authDone
 	h.mu.Unlock()
 	var err error
-	if server != nil {
-		err = server.Shutdown(ctx)
+	if library != nil {
+		err = library.Shutdown(ctx)
 		if err != nil {
-			err = errors.Join(err, server.Close())
+			err = errors.Join(err, library.Close())
+		}
+	}
+	if server != nil {
+		if shutdownErr := server.Shutdown(ctx); shutdownErr != nil {
+			err = errors.Join(err, shutdownErr, server.Close())
 		}
 	}
 	if h.cockpitTools != nil {
@@ -585,6 +632,7 @@ func (h *Host) Stop(ctx context.Context) error {
 	// after acquiring this lock; attach always performs a fresh nonce exchange.
 	err = errors.Join(err, unix.Flock(int(h.lock.Fd()), unix.LOCK_UN), h.lock.Close())
 	h.server = nil
+	h.library, h.libraryOrigin = nil, ""
 	h.lock = nil
 	h.store = nil
 	h.manager = nil
@@ -599,6 +647,7 @@ type Attachment struct {
 	CertificateDER    []byte
 	SetupCredential   string
 	DesktopCredential string
+	LibraryOrigin     string
 }
 
 func Attach(ctx context.Context, root string) (Attachment, error) { return attach(ctx, root, true) }
@@ -681,13 +730,15 @@ func attach(ctx context.Context, root string, bootstrap bool) (Attachment, error
 		Challenge         string `json:"challenge"`
 		SetupCredential   string `json:"setupCredential"`
 		DesktopCredential string `json:"desktopCredential"`
+		LibraryOrigin     string `json:"libraryOrigin"`
 	}
 	d = json.NewDecoder(io.LimitReader(response.Body, 4097))
 	d.DisallowUnknownFields()
-	if d.Decode(&result) != nil || d.Decode(new(any)) != io.EOF || result.Instance != rec.Instance || result.Challenge != challenge || (result.SetupCredential != "" && !auth.ValidSecret(result.SetupCredential)) || (bootstrap && !auth.ValidSecret(result.DesktopCredential)) || (!bootstrap && result.DesktopCredential != "") {
+	if d.Decode(&result) != nil || d.Decode(new(any)) != io.EOF ||
+		result.LibraryOrigin != "" && (!bootstrap || !contracts.DesktopLibraryOrigin(result.LibraryOrigin)) || result.Instance != rec.Instance || result.Challenge != challenge || (result.SetupCredential != "" && !auth.ValidSecret(result.SetupCredential)) || (bootstrap && !auth.ValidSecret(result.DesktopCredential)) || (!bootstrap && result.DesktopCredential != "") {
 		return Attachment{}, ErrUnverifiedOwner
 	}
-	return Attachment{Origin: rec.Origin, CertificateDER: append([]byte(nil), pair.Certificate[0]...), SetupCredential: result.SetupCredential, DesktopCredential: result.DesktopCredential}, nil
+	return Attachment{Origin: rec.Origin, CertificateDER: append([]byte(nil), pair.Certificate[0]...), SetupCredential: result.SetupCredential, DesktopCredential: result.DesktopCredential, LibraryOrigin: result.LibraryOrigin}, nil
 }
 func (h *Host) NativeView(ctx context.Context) (Attachment, error) {
 	return Attach(ctx, h.config.DataDirectory)

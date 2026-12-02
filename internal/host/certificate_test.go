@@ -226,6 +226,7 @@ func TestCertificateRenewalPreservesHostedSessionAndExactAttach(t *testing.T) {
 	setup := connect.NewRequest(&gulv2.FirstRunSetupRequest{Password: []byte("certificate renewal fixture password")})
 	setup.Header().Set("Origin", h.Origin())
 	setup.Header().Set(api.BrowserHeader, "1")
+	browserFetchMetadata(setup.Header())
 	setup.Header().Set(api.SetupHeader, attachment.SetupCredential)
 	if _, err := rpc.FirstRunSetup(t.Context(), setup); err != nil {
 		t.Fatal(err)
@@ -233,6 +234,7 @@ func TestCertificateRenewalPreservesHostedSessionAndExactAttach(t *testing.T) {
 	login := connect.NewRequest(&gulv2.LoginRequest{Password: []byte("certificate renewal fixture password")})
 	login.Header().Set("Origin", h.Origin())
 	login.Header().Set(api.BrowserHeader, "1")
+	browserFetchMetadata(login.Header())
 	loggedIn, err := rpc.Login(t.Context(), login)
 	if err != nil {
 		t.Fatal(err)
@@ -289,6 +291,7 @@ func TestCertificateRenewalPreservesHostedSessionAndExactAttach(t *testing.T) {
 		state := connect.NewRequest(&gulv2.AuthServiceGetSessionRequest{})
 		state.Header().Set("Origin", next.Origin())
 		state.Header().Set(api.BrowserHeader, "1")
+		browserFetchMetadata(state.Header())
 		state.Header().Set("Cookie", cookie)
 		result, err := nextRPC.GetSession(t.Context(), state)
 		if err != nil || result.Msg.Session.Authenticated != authenticated {
@@ -305,6 +308,7 @@ func TestCertificateRenewalPreservesHostedSessionAndExactAttach(t *testing.T) {
 	logout := connect.NewRequest(&gulv2.LogoutRequest{})
 	logout.Header().Set("Origin", next.Origin())
 	logout.Header().Set(api.BrowserHeader, "1")
+	browserFetchMetadata(logout.Header())
 	logout.Header().Set("Cookie", cookie)
 	logout.Header().Set(api.CSRFHeader, csrf)
 	if _, err := nextRPC.Logout(t.Context(), logout); err != nil {

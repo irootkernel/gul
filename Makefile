@@ -83,3 +83,8 @@ test-serial:
 	@$(MAKE) --no-print-directory check
 	@env -u GUL_RUN_NATIVE_WAILS_TEST -u GUL_RUN_INSTALLED_PWA_TEST -u GUL_RUN_V2_CAMPAIGN -u GUL_E2_DOLGORAE_EXECUTABLE -u GUL_E2_DOLGORAE_ARCHIVE -u GUL_E2_DOLGORAE_SOURCE -u GUL_LIVE_DOLGORAE_E2E -u GUL_LIVE_DOLGORAE_BIN $(MAKE) --no-print-directory test-unit
 	@$(MAKE) --no-print-directory test-e2e
+
+
+.PHONY: test-library-shell
+test-library-shell:
+	@python3 -B frontend/browser/verify-library-shell.py

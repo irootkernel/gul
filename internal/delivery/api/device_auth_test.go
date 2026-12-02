@@ -69,6 +69,7 @@ func TestDeviceAuthRPCProtectionAndSharedPasswordBudget(t *testing.T) {
 		request.Header.Set("Connect-Protocol-Version", "1")
 		request.Header.Set("Origin", requestOrigin)
 		request.Header.Set(BrowserHeader, "1")
+		browserFetchMetadata(request.Header)
 		request.Header.Set(CSRFHeader, csrf)
 		if token != "" {
 			request.AddCookie(&http.Cookie{Name: SessionCookie, Value: token})

@@ -1,0 +1,93 @@
+import {expect, test} from "bun:test";
+import {LibraryViewerChannel, fixtureContexts, type RenderBinding} from "./library-viewer";
+import {librarySelection, libraryViewURL} from "./read-router";
+import type {LibraryRequest} from "./platform/library-transport";
+
+test("logical Library routes retain the exact document, version and page location", () => {
+  const selection = librarySelection("?document_id=d-1&version_id=v-1&page=dir%2Ftest.html&page_query=x%3D%2520", "#section");
+  expect(selection).toEqual({document: "d-1", version: "v-1", page: "dir/test.html", query: "x=%20", fragment: "section", workspace: ""});
+  expect(libraryViewURL(selection!)).toContain("page_fragment=section");
+  expect(librarySelection("?document_id=d&version_id=v&page=foo%2F..")).toBeUndefined();
+  expect(librarySelection("?document_id=d&version_id=v&page=a&page=b")).toBeUndefined();
+});
+
+test("one active frame and page may speak the closed viewer protocol", async () => {
+  const origin = "https://renderer.example";
+  const callbacks: string[] = [];
+  const connections: {port: MessagePort; binding: RenderBinding; reply: Promise<MessageEvent>}[] = [];
+  const frame = {
+    postMessage(message: {type: string; binding: RenderBinding}, target: string, [port]: [MessagePort]) {
+      expect(target).toBe(origin);
+      expect(message.type).toBe("host.connect");
+      const reply = new Promise<MessageEvent>(resolve => { port.onmessage = resolve; });
+      connections.push({port, binding: message.binding, reply});
+    },
+  } as unknown as Window;
+  const host = new LibraryViewerChannel({
+    frame, origin, document: "doc", version: "v", firstPage: "first.html", logicalRoute: "https://shell.example/cockpit/library/route/doc/v",
+    contexts: () => ({transfer: async () => {throw new Error("unexpected transfer");}, verifies: async () => false}),
+    location: loc => callbacks.push(loc.page),
+    ready: ready => callbacks.push(ready ? "ready" : "closed"),
+    display: type => callbacks.push(type),
+  });
+  const loaded = (page: string) => ({
+    source: frame, origin,
+    data: {type: "viewer.loaded", announcement_id: crypto.randomUUID(), render_instance_id: crypto.randomUUID(), document_id: "doc", version_id: "v",
+      page_path: page, location: {page_path: page, page_query: "", page_fragment: ""}},
+  });
+  const one = loaded("first.html");
+  expect(host.accept({...one, origin: "https://other.example"})).toBe(false);
+  expect(host.accept({...one, source: {} as Window})).toBe(false);
+  expect(host.accept(loaded("unexpected.html"))).toBe(false);
+  expect(host.accept(one)).toBe(true);
+  expect(host.accept(one)).toBe(false);
+
+  function send(index: number, sequence: number, type: string, payload: object, change = {}) {
+    const {port, binding} = connections[index]!;
+    port.postMessage({protocol_version: "1.0", ...binding, sequence, type, payload, ...change});
+  }
+  try {
+    send(0, 1, "region.selected", {region_id: "before-ready"});
+    send(0, 2, "viewer.ready", {profile: "html_js_v1"});
+    expect((await connections[0]!.reply).data.type).toBe("reader.logical_route");
+    send(0, 3, "native.call", {method: "authenticate"});
+    send(0, 4, "region.selected", {region_id: "forged"}, {version_id: "other"});
+    expect(host.accept(loaded("second.html"))).toBe(true);
+    send(0, 5, "region.selected", {region_id: "stale"});
+    send(1, 1, "viewer.ready", {profile: "html_js_v1"});
+    expect((await connections[1]!.reply).data.type).toBe("reader.logical_route");
+    send(1, 2, "state.changed", {context_ref: "foreign"});
+    send(1, 3, "viewer.location", {page_path: "second.html", page_query: "x=1", page_fragment: "heading"});
+    send(1, 3, "region.selected", {region_id: "replayed"});
+    send(1, 4, "region.selected", {region_id: "current", state: {step: 2}});
+    await new Promise(resolve => setTimeout(resolve, 10));
+    expect(callbacks).toEqual(["closed", "first.html", "ready", "closed", "second.html", "ready", "second.html", "region.selected"]);
+  } finally {
+    host.dispose();
+    for (const {port} of connections) port.close();
+  }
+});
+
+test("fixture context is sealed for the current page and verified again on echo", async () => {
+  const calls: object[] = [];
+  const request: LibraryRequest = async (_, body) => {
+    calls.push(body);
+    return Response.json({context_ref: "fixture-ref", bytes_sha256: (body as {bytes_sha256: string}).bytes_sha256});
+  };
+  const abort = new AbortController();
+  const channel = fixtureContexts(request, {session_id: "s", workspace: ""}, {
+    document_id: "d", version_id: "v", page_path: "one.html", render_instance_id: "r",
+  }, abort.signal);
+  const bytes = new TextEncoder().encode('"café"').buffer;
+  const bytes_sha256 = new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
+  const transfer_id = crypto.randomUUID();
+  await channel.transfer("context.transfer.begin", {transfer_id, media_type: "application/json"});
+  await expect(channel.transfer("context.transfer.chunk", {transfer_id, bytes, bytes_sha256, offset: 1})).rejects.toThrow();
+  await channel.transfer("context.transfer.chunk", {transfer_id, bytes, bytes_sha256, offset: 0});
+  expect((await channel.transfer("context.transfer.end", {transfer_id, bytes_sha256})).payload.context_ref).toBe("fixture-ref");
+  expect(await channel.verifies("fixture-ref")).toBe(true);
+  expect(await channel.verifies("different-ref")).toBe(false);
+  expect(calls[1]).toMatchObject({session_id: "s", version_id: "v", page_path: "one.html", render_instance_id: "r", bytes_sha256});
+  abort.abort();
+  expect(await channel.verifies("fixture-ref")).toBe(false);
+});

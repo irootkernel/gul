@@ -1,0 +1,33 @@
+# Library shell fixture
+
+Run `bash scripts/with-test-go.sh make test-library-shell` from Gul's root
+on interactive macOS with Chrome and `playwright-cli`. Generate or check the
+frontend bundle first. The target uses private scratch under `/tmp` and
+allocates loopback ports for the fixture. The native product default is
+`http://127.0.0.1:17425`. Tailnet uses the configured Serve HTTPS origin.
+The fixture uses a private hostname mapping and pins its TLS certificates.
+
+Haeryong EPIC-014 can reuse these paths in Gul.
+
+| Path | Use |
+| --- | --- |
+| [`test/acceptance/library/fixture-renderer/`](fixture-renderer/) | Renderer HTML, page loader and verified fixture service. |
+| [`test/acceptance/library/cmd/fixture-host/main.go`](cmd/fixture-host/main.go) | Starts the real Gul host and checked bundle with the fixture service on a private Unix socket. Its stdin commands rotate published origins and inject invalidations or stream loss. |
+| [`frontend/browser/verify-library-shell.py`](../../../frontend/browser/verify-library-shell.py) | Runs headed Chrome against the HTTP Library and Tailnet HTTPS shells. |
+| [`internal/desktop/native_wails_test.go`](../../../internal/desktop/native_wails_test.go) | Exercises native main-frame grant delivery, reload, revocation and child-frame isolation with `GUL_RUN_NATIVE_WAILS_TEST=1`. |
+
+The browser fixture authorizes the HTTP main-frame navigation and injects the
+grant using the same two positions as the WKWebView. It checks form POST,
+message binding, author forms, in-frame history, new tabs, top-level
+redirects, and an explicit Open after document reload or invalidation.
+The authenticated fixture stream carries trash, purge, policy and resync
+events. A dropped stream tests renewal against an already invalidated
+session. The temporary fixture context endpoint seals bytes and verifies the
+active render and page binding before returning a ref or accepting its echo.
+Production context upload and adoption use their own Haeryong workflows.
+
+The renderer fixture records whether Chromium sent a Gul cookie in the
+request headers on the shared Tailnet hostname. It records a boolean and
+discards the cookie value. Master accepted this residual risk on 2026-12-03
+under R1-01. Frame document data, URLs, storage and messages are checked
+separately for credential exposure.

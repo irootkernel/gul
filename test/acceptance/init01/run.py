@@ -289,6 +289,7 @@ class DirectRPC:
         path = f"/gul.v2.{service}/{method}"
         request = urllib.request.Request(self.origin + path, data=json.dumps(body or {}).encode(), headers={
             "Origin": self.origin, "Content-Type": "application/json", "Connect-Protocol-Version": "1",
+            "Sec-Fetch-Site": "same-origin", "Sec-Fetch-Mode": "cors", "Sec-Fetch-Dest": "empty",
             "X-Gul-Request": "1", "X-Gul-Desktop": self.desktop, "X-Gul-CSRF": self.csrf, **(extra or {}),
         })
         try:
@@ -368,7 +369,8 @@ def shipped_campaign(root, process, gul, demo, *, prompt="basic_stream", respons
     socket = home / "run/dolgorae.sock"
     workspace = root / "shipped-work"
     workspace.mkdir(mode=0o700)
-    args = [str(gul), "serve", "--port", str(port), "--data-directory", str(root / "shipped-data"),
+    args = [str(gul), "serve", "--port", str(port), "--library-port=-1",
+            "--data-directory", str(root / "shipped-data"),
             "--workspace-root", str(workspace), "--provider-home", str(home)]
     # Deliberately omit both the executable and socket flags.
     env = daemon_env(root)

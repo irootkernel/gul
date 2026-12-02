@@ -274,6 +274,13 @@ func ReadDescribe(raw []byte, expected domain.ToolID) (Describe, error) {
 			return Describe{}, fmt.Errorf("%w: describe event entry", ErrIncompatible)
 		}
 	}
+	if expected == domain.ToolHaeryong {
+		for _, origin := range describe.ContentOrigins {
+			if _, err := normalizeOrigin(origin); err != nil {
+				return Describe{}, fmt.Errorf("%w: %v", ErrIncompatible, err)
+			}
+		}
+	}
 	if err := validateErrors(describe.Errors, true, false); err != nil {
 		return Describe{}, err
 	}

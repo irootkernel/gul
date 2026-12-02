@@ -20,11 +20,22 @@ func commandDefaults(home string, release bool) (string, int, string) {
 		filepath.Join(home, "Library", "Logs", name)
 }
 
+func defaultLibraryPort(release bool) int {
+	if release {
+		return host.DefaultLibraryPort
+	}
+	return 17426
+}
+
+func developmentPortAllowed(port int) bool {
+	return port > 0 && port <= 65535 && port != host.DefaultPort && port != host.DefaultLibraryPort
+}
+
 func guardDevelopment(home, data string, port int, release bool) error {
 	if release {
 		return nil
 	}
-	if !filepath.IsAbs(data) || filepath.Clean(data) != data || port < 1 || port > 65535 || port == host.DefaultPort {
+	if !filepath.IsAbs(data) || filepath.Clean(data) != data || !developmentPortAllowed(port) {
 		return errDevelopmentState
 	}
 	return guardDataOutside(data, filepath.Join(home, "Library", "Application Support", "Gul"))
