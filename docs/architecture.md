@@ -1376,6 +1376,26 @@ response. Only the current enabled generation can register watchers and
 publish session events. Global health and heartbeats continue while Dolgorae
 is disabled.
 
+The Haeryong fixture proxy sends upload and direct context bodies through the
+verified service transport with their parsed length when available. An empty
+chunk uses zero-length framing. Gul flushes attachment headers before copying
+download bytes. Reads and writes apply backpressure without spooling or a
+content size limit. Upstream control JSON remains capped at 8 MiB.
+
+When Haeryong returns a final response or the upstream connection drops before
+responding, Gul interrupts the unfinished browser upload before closing its
+body. The read deadline leaves the response writable so Gul can return the
+captured receipt or a safe 502 and release the stream slot. An error during
+attachment copying aborts the response after its headers have been sent.
+
+The router checks the registered operation, workspace, capability and ingress.
+The service client keeps the verified endpoint and credential ceiling for the
+call, including the read-only owner-pairing ceiling on loopback. Gul creates
+the I2 headers from its session and ingress, strips reserved and
+Connection-nominated fields, and terminates upstream redirects. Attachments
+carry a sanitized filename, `application/octet-stream`, `nosniff`,
+`no-store` and a sandbox CSP.
+
 Workspace registration uses the local inspector behind the existing root,
 relative-path and identity checks. It identifies the canonical directory as
 `ws-` followed by the first 12 SHA-256 bytes encoded as lowercase hex.

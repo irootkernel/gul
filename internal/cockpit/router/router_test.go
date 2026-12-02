@@ -2,15 +2,18 @@ package router
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/http/httptrace"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -81,6 +84,8 @@ func request(operation string) Input {
 }
 
 type fixtureOptions struct {
+	tool            domain.ToolID
+	ownerPairing    bool
 	operations      []contracts.Operation
 	policies        map[string]Policy
 	index           []contracts.ContractOperation
@@ -94,6 +99,10 @@ func registerFixture(t *testing.T, opts fixtureOptions, handler http.HandlerFunc
 	kind := "openapi-3.1"
 	contract := []byte(`{"openapi":"3.1.0","paths":{}}`)
 	index := contracts.ManifestContract{Tool: domain.ToolSorage, Base: "/api", Kind: kind, Operations: opts.index}
+	if opts.tool != "" {
+		index.Tool = opts.tool
+		index.Base = "/api/v1"
+	}
 	ids, classes := []string{}, []string{}
 	for _, op := range opts.operations {
 		if opts.index == nil {
@@ -112,6 +121,9 @@ func registerFixture(t *testing.T, opts fixtureOptions, handler http.HandlerFunc
 	}
 	pin := contracts.APIPin{Tool: index.Tool, Base: index.Base, ContractKind: kind,
 		ContractDigest: contracts.RawDigest(contract), ManifestDigest: contracts.RawDigest(manifest), Envelope: fixtureSchema}
+	if opts.tool == domain.ToolHaeryong {
+		pin.Envelope = string(contracts.ProfileHaeryong)
+	}
 	desc := contracts.Describe{Schema: "aquarium.describe/v1", Tool: index.Tool, ToolVersion: "1.0.0", Manifest: manifestPath,
 		API: []contracts.API{{Base: pin.Base, Contract: kind, Digest: pin.ContractDigest, Envelope: pin.Envelope}}}
 	var calls atomic.Int32
@@ -143,11 +155,17 @@ func registerFixture(t *testing.T, opts fixtureOptions, handler http.HandlerFunc
 	reg := domain.ToolRegistration{ID: index.Tool, Enabled: true, Remote: true,
 		Locator: domain.ToolLocator{Kind: domain.LocatorRoot, Path: root},
 		Pin:     domain.ToolPin{Kind: domain.PinDigest, Value: pin.ContractDigest}}
+	if reg.ID == domain.ToolHaeryong {
+		reg.Locator.Profile = "test-profile"
+	}
 	endpoint := serviceclient.Endpoint{Transport: serviceclient.LoopbackCredential, Origin: server.URL,
 		Credential: &serviceclient.CredentialBinding{Tool: reg.ID, Origin: server.URL, Kind: serviceclient.DedicatedClient,
 			Path: tokenFile, DescribePath: "/describe", AllowedManifestPaths: []string{manifestPath},
 			AllowedOperationIDs: ids, AllowedOperationClasses: classes,
 			VerifyToken: func(token []byte) bool { return string(token) == fixtureToken }}}
+	if opts.ownerPairing {
+		endpoint.Credential.Kind = serviceclient.OwnerPairing
+	}
 	client, err := serviceclient.Connect(t.Context(), serviceclient.Registration{Tool: reg, Endpoint: endpoint, APIPin: pin,
 		ContractFiles: contracts.ContractFiles{Format: contracts.ContractSingle, Entrypoint: "api.json",
 			Files: []contracts.ContractFile{{Path: "api.json", Bytes: contract}}},
@@ -961,5 +979,175 @@ func TestDownloadCancellationReachesTool(t *testing.T) {
 	case <-done:
 	case <-time.After(time.Second):
 		t.Fatal("tool download survived cancellation")
+	}
+}
+
+func TestHaeryongContentHeaders(t *testing.T) {
+	validator := `"sha256-` + strings.Repeat("a", 64) + `"`
+	binding := base64.RawURLEncoding.EncodeToString([]byte(`{"version_id":"v1","page_path":null,"render_instance_id":"r1"}`))
+	badBinding := base64.RawURLEncoding.EncodeToString([]byte(`{"version_id":"v1","page_path":null,"page_path":"p","render_instance_id":null}`))
+	digest := strings.Repeat("a", 64)
+	file := contracts.Operation{RequestHeaders: []string{"range", "IF-RANGE", "etag", "If-Match", "Authorization", "X-Gul-*", "X-Other"}}
+	chunk := contracts.Operation{RequestHeaders: []string{"Haeryong-Upload-*"}}
+	proof := contracts.Operation{RequestHeaders: []string{contextBinding, "If-None-Match", "Range"}}
+	for _, tc := range []struct {
+		name string
+		kind haeryongContent
+		op   contracts.Operation
+		in   http.Header
+		want http.Header
+	}{
+		{"closed range", haeryongFile, file, http.Header{"Range": {"bytes=1-2"}, "If-Range": {`"r"`}}, http.Header{"Range": {"bytes=1-2"}, "If-Range": {`"r"`}}},
+		{"open range and date", haeryongFile, file, http.Header{"Range": {"bytes=1-"}, "If-Range": {"Thu, 01 Jan 2026 00:00:00 GMT"}}, http.Header{"Range": {"bytes=1-"}, "If-Range": {"Thu, 01 Jan 2026 00:00:00 GMT"}}},
+		{"suffix and weak tag", haeryongFile, file, http.Header{"Range": {"bytes=-2"}, "If-Range": {`W/"r"`}}, http.Header{"Range": {"bytes=-2"}, "If-Range": {`W/"r"`}}},
+		{"manifest strips If-Range", haeryongFile, contracts.Operation{RequestHeaders: []string{"Range"}}, http.Header{"Range": {"bytes=1-2"}, "If-Range": {`"r"`}}, nil},
+		{"connection strips If-Range", haeryongFile, file, http.Header{"Connection": {"If-Range"}, "Range": {"bytes=1-2"}, "If-Range": {`"r"`}}, nil},
+		{"undeclared and nominated", haeryongFile, file, http.Header{"Connection": {"close, eTAG"}, "Etag": {`"r"`}, "Authorization": {"fake"}, "If-Match": {"revision"}, "X-Gul-Test": {"fake"}, "X-Other": {"fake"}}, http.Header{}},
+		{"duplicate range", haeryongFile, file, http.Header{"Range": {"bytes=1-", "bytes=0-"}}, nil},
+		{"multiple ranges", haeryongFile, file, http.Header{"Range": {"bytes=0-1,2-3"}}, nil},
+		{"empty range", haeryongFile, file, http.Header{"Range": {""}}, nil},
+		{"reversed range", haeryongFile, file, http.Header{"Range": {"bytes=3-2"}}, nil},
+		{"validator without range", haeryongFile, file, http.Header{"If-Range": {`"r"`}}, nil},
+		{"control in header", haeryongFile, file, http.Header{"Etag": {"\"a\tb\""}}, nil},
+		{"chunk", haeryongChunk, chunk, http.Header{uploadOffset: {"0"}, uploadDigest: {digest}, uploadLength: {"65536"}, uploadFinal: {"true"}, "Haeryong-Upload-Unknown": {"fake"}}, http.Header{uploadOffset: {"0"}, uploadDigest: {digest}, uploadLength: {"65536"}, uploadFinal: {"true"}}},
+		{"chunk bad offset", haeryongChunk, chunk, http.Header{uploadOffset: {"-1"}, uploadDigest: {digest}}, nil},
+		{"chunk bad digest", haeryongChunk, chunk, http.Header{uploadOffset: {"1"}, uploadDigest: {"xyz"}}, nil},
+		{"chunk bad length", haeryongChunk, chunk, http.Header{uploadOffset: {"0"}, uploadDigest: {digest}, uploadLength: {"-1"}}, nil},
+		{"chunk bad final", haeryongChunk, chunk, http.Header{uploadOffset: {"0"}, uploadDigest: {digest}, uploadFinal: {"false"}}, nil},
+		{"chunk nominated offset", haeryongChunk, chunk, http.Header{uploadOffset: {"0"}, uploadDigest: {digest}, "Connection": {uploadOffset}}, nil},
+		{"chunk nominated encoding", haeryongChunk, chunk, http.Header{uploadOffset: {"0"}, uploadDigest: {digest}, "Content-Encoding": {"gzip"}, "Connection": {"Content-Encoding"}}, nil},
+		{"direct context encoded", haeryongDirectContext, contracts.Operation{}, http.Header{"Content-Encoding": {"gzip"}}, nil},
+		{"direct context identity", haeryongDirectContext, contracts.Operation{}, http.Header{"Content-Encoding": {"Identity"}}, http.Header{}},
+		{"proof", haeryongContext, proof, http.Header{contextBinding: {binding}, "If-None-Match": {validator}}, http.Header{contextBinding: {binding}, "If-None-Match": {validator}}},
+		{"lone validator", haeryongContext, proof, http.Header{"If-None-Match": {validator}}, http.Header{}},
+		{"proof missing validator", haeryongContext, proof, http.Header{contextBinding: {binding}}, nil},
+		{"proof nominated binding", haeryongContext, proof, http.Header{contextBinding: {binding}, "If-None-Match": {validator}, "Connection": {contextBinding}}, nil},
+		{"proof with range", haeryongContext, proof, http.Header{contextBinding: {binding}, "If-None-Match": {validator}, "Range": {"bytes=0-1"}}, nil},
+		{"proof with weak tag", haeryongContext, proof, http.Header{contextBinding: {binding}, "If-None-Match": {"W/" + validator}}, nil},
+		{"proof with padded binding", haeryongContext, proof, http.Header{contextBinding: {binding + "="}, "If-None-Match": {validator}}, nil},
+		{"proof duplicate binding key", haeryongContext, proof, http.Header{contextBinding: {badBinding}, "If-None-Match": {validator}}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := tc.kind.requestHeaders(tc.in, tc.op)
+			if ok != (tc.want != nil) || !maps.EqualFunc(got, tc.want, slices.Equal) {
+				t.Fatalf("headers=%v valid=%v, want %v", got, ok, tc.want)
+			}
+		})
+	}
+}
+
+func TestHaeryongFileJSONResponse(t *testing.T) {
+	c := invocation{target: Target{Registration: domain.ToolRegistration{ID: domain.ToolHaeryong}}, purpose: download}
+	op := contracts.Operation{Method: http.MethodGet, Path: "/api/v1/versions/{id}/file", Response: "stream"}
+	reg := contracts.ReadRegistration{Tool: domain.ToolHaeryong, ID: "file", Profile: contracts.ProfileHaeryong,
+		Schemas: []string{string(contracts.ProfileHaeryong)}}
+	for _, tc := range []struct {
+		name, data string
+		status     int
+		valid      bool
+	}{
+		{"directory", `{"path":"dir","kind":"directory"}`, http.StatusOK, true},
+		{"symlink", `{"path":"link","kind":"symlink"}`, http.StatusOK, true},
+		{"missing path", `{"kind":"directory"}`, http.StatusOK, false},
+		{"empty path", `{"path":"","kind":"directory"}`, http.StatusOK, false},
+		{"non-string path", `{"path":123,"kind":"directory"}`, http.StatusOK, false},
+		{"invalid kind", `{"path":"a.txt","kind":"file"}`, http.StatusOK, false},
+		{"JSON partial response", `{"path":"dir","kind":"directory"}`, http.StatusPartialContent, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			resp := &serviceclient.Response{StatusCode: tc.status, ContentType: []string{"application/json; charset=utf-8"},
+				ContentLength: 1, Header: http.Header{"Content-Range": {"bytes 0-0/1"}},
+				Body: io.NopCloser(strings.NewReader(`{"data":` + tc.data + `}`))}
+			result, _, failure := c.consume(resp, op, Policy{}, reg, serviceclient.Request{})
+			if result.Download != nil {
+				_ = result.Download.Close()
+				t.Fatal("JSON response was exposed as an attachment")
+			}
+			if tc.valid {
+				if failure != nil || len(result.Data) == 0 {
+					t.Fatalf("metadata result=%+v failure=%+v", result, failure)
+				}
+			} else if failure == nil || failure.Status != http.StatusBadGateway || failure.Error.Code != "invalid_tool_response" {
+				t.Fatalf("invalid metadata failure=%+v", failure)
+			}
+		})
+	}
+}
+
+func TestHaeryongContentPolicyBeforeDispatch(t *testing.T) {
+	chunk := operation("chunk", http.MethodPut, "destructive")
+	chunk.Path = "/api/v1/uploads/{id}/entries"
+	chunk.Body, chunk.Response, chunk.Idempotency = "stream", "json", "key-required"
+	chunk.Operation, chunk.Shape = chunk.ID, &contracts.RequestShape{ContentType: "application/octet-stream"}
+	chunk.RequestHeaders = []string{"Haeryong-Upload-*", "If-Match"}
+	chunk.Preconditions = []contracts.Precondition{{In: "header", Name: "If-Match"}, {In: "query", Name: "path"}}
+	direct := operation("direct", http.MethodPost, "action")
+	direct.Path, direct.Body, direct.Response = "/api/v1/contexts", "stream", "json"
+	direct.Operation, direct.Shape = direct.ID, &contracts.RequestShape{ContentType: "application/octet-stream"}
+	direct.Confirm = &contracts.Confirmation{Plan: "plan", ImpactField: "impact"}
+	direct.Remote = new(true)
+	plan := operation("plan", http.MethodGet, "read")
+	plan.Path = "/api/v1/plan"
+	policy := func(class string, fields ...string) Policy {
+		return Policy{RemoteClass: class, QueryFields: fields, ResponseSchemas: []string{string(contracts.ProfileHaeryong)}}
+	}
+	index := []contracts.ContractOperation{}
+	for _, op := range []contracts.Operation{chunk, direct, plan} {
+		binding := contracts.ContractOperation{Method: op.Method, Path: op.Path, OperationID: op.ID}
+		if op.Shape != nil {
+			binding.Requests = map[string]contracts.RequestMedia{"application/octet-stream": {Schema: json.RawMessage(`{"type":"string"}`)}}
+		}
+		index = append(index, binding)
+	}
+	opts := fixtureOptions{tool: domain.ToolHaeryong, operations: []contracts.Operation{chunk, direct, plan}, index: index,
+		policies: map[string]Policy{chunk.ID: policy("destructive", "kind", "path"), direct.ID: policy("action", "version_id"), plan.ID: policy("read")}}
+	handler := func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		_, _ = io.WriteString(w, `{"data":{"done":true}}`)
+	}
+	upload := func() Input {
+		return Input{Request: Request{Tool: domain.ToolHaeryong, Operation: chunk.ID, Confirmed: true, Key: newKey(), Arguments: Arguments{
+			Params: map[string]string{"id": "upload"}, Query: map[string]string{"kind": "file", "path": "dir/a.txt"},
+		}}, Stream: http.NoBody, ContentLength: new(int64), Header: http.Header{
+			"Content-Type": {"application/octet-stream"}, uploadOffset: {"0"}, uploadDigest: {strings.Repeat("a", 64)}, "If-Match": {`"rev"`},
+		}}
+	}
+	local := access(Local, time.Now())
+	r, calls := fixtureRouter(t, opts, handler)
+	for _, tc := range []struct {
+		name   string
+		access Access
+		edit   func(*Input)
+		status int
+	}{
+		{"D16 remote write", access(Remote, time.Now()), func(*Input) {}, 403},
+		{"missing step-up", access(Local, time.Time{}), func(*Input) {}, 403},
+		{"missing confirmation", local, func(in *Input) { in.Confirmed = false }, 403},
+		{"confirmation cannot bind stream", local, func(in *Input) { in.Operation = direct.ID }, 403},
+		{"D16 remote context", access(Remote, time.Now()), func(in *Input) { in.Operation = direct.ID }, 403},
+		{"pinned shape", local, func(in *Input) { in.Header.Set("Content-Type", "text/plain") }, 400},
+		{"required key", local, func(in *Input) { in.Key = "" }, 400},
+		{"no replay", local, func(in *Input) { in.Recover = true }, 400},
+		{"no embedded headers", local, func(in *Input) { in.Arguments.Headers = map[string]string{} }, 400},
+		{"no embedded body", local, func(in *Input) { in.Arguments.Body = json.RawMessage(`null`) }, 400},
+		{"required path", local, func(in *Input) { delete(in.Arguments.Query, "path") }, 400},
+		{"required wire precondition", local, func(in *Input) { in.Header.Set("Connection", "if-match") }, 400},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			input := upload()
+			tc.edit(&input)
+			_, failure := r.Invoke(t.Context(), tc.access, input)
+			if failure == nil || failure.Status != tc.status || calls.Load() != 0 {
+				t.Fatalf("failure=%+v tool calls=%d", failure, calls.Load())
+			}
+		})
+	}
+	if _, failure := r.Invoke(t.Context(), local, upload()); failure != nil || calls.Load() != 1 {
+		t.Fatalf("authorized chunk failure=%+v tool calls=%d", failure, calls.Load())
+	}
+	opts.ownerPairing = true
+	r, calls = fixtureRouter(t, opts, handler)
+	if _, failure := r.Invoke(t.Context(), local, upload()); failure == nil || failure.Status != 403 || calls.Load() != 0 {
+		t.Fatalf("owner pairing write failure=%+v tool calls=%d", failure, calls.Load())
 	}
 }

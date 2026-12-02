@@ -60,15 +60,28 @@ func (b *BrowserBoundary) cockpit(c *router.Router, download bool) http.Handler 
 			writeCockpitJSON(w, status, contracts.RemoteError{Code: "invalid_request", Class: contracts.ActionFixRequest})
 			return
 		}
-		if input.Stream != nil || download {
-			defer interruptResponseOnCancel(ctx, http.NewResponseController(w), input.Stream != nil)()
+		controller := http.NewResponseController(w)
+		var uploadAborted func() bool
+		if input.Stream != nil {
+			_ = controller.EnableFullDuplex()
+			var cleanup func()
+			input.AbortUpload, uploadAborted, cleanup = watchCockpitStream(ctx, controller, true, state.uploadSession)
+			defer cleanup()
+		} else if download {
+			defer interruptResponseOnCancel(ctx, controller, false)()
 		}
 		dispatch := c.Invoke
 		if download {
 			dispatch = c.Download
 		}
 		result, failure := dispatch(ctx, access, input)
+		if r.ProtoMajor == 1 && uploadAborted != nil && uploadAborted() {
+			w.Header().Set("Connection", "close")
+		}
 		if failure != nil {
+			for name, values := range failure.Header {
+				w.Header()[name] = values
+			}
 			writeCockpitJSON(w, failure.Status, failure.Error)
 			return
 		}
@@ -76,12 +89,18 @@ func (b *BrowserBoundary) cockpit(c *router.Router, download bool) http.Handler 
 			w.Header()[name] = values
 		}
 		if result.Download == nil {
-			writeCockpitJSON(w, http.StatusOK, result)
+			if result.Status == http.StatusNotModified {
+				w.WriteHeader(result.Status)
+			} else {
+				writeCockpitJSON(w, http.StatusOK, result)
+			}
 			return
 		}
 		defer result.Download.Close()
 		w.WriteHeader(result.Status)
-		_ = http.NewResponseController(w).Flush()
+		if err := controller.Flush(); err != nil {
+			panic(http.ErrAbortHandler)
+		}
 		if _, err := io.Copy(w, result.Download); err != nil {
 			panic(http.ErrAbortHandler)
 		}
@@ -91,27 +110,54 @@ func (b *BrowserBoundary) cockpit(c *router.Router, download bool) http.Handler 
 // interruptResponseOnCancel unblocks stream I/O on cancellation. Its returned
 // cleanup must run before ServeHTTP returns and net/http recycles the writer.
 func interruptResponseOnCancel(ctx context.Context, controller *http.ResponseController, readBody bool) func() {
+	_, _, cleanup := watchCockpitStream(ctx, controller, readBody, nil)
+	return cleanup
+}
+
+func watchCockpitStream(ctx context.Context, controller *http.ResponseController, readBody bool, http1Session context.Context) (abort func(), aborted func() bool, cleanup func()) {
 	var mu sync.Mutex
-	var done bool
-	stop := context.AfterFunc(ctx, func() {
+	var done, readAborted, interrupted bool
+	abort = func() {
 		mu.Lock()
 		defer mu.Unlock()
-		if done {
+		if !done && !readAborted && ctx.Err() == nil {
+			readAborted = controller.SetReadDeadline(time.Now()) == nil
+		}
+	}
+	aborted = func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return readAborted
+	}
+	interrupt := func(sessionEnded bool) {
+		mu.Lock()
+		defer mu.Unlock()
+		if done || interrupted || readAborted && http1Session != nil && !sessionEnded {
 			return
 		}
+		interrupted = true
 		deadline := time.Now()
-		if readBody {
+		if readBody && !readAborted {
 			_ = controller.SetReadDeadline(deadline)
 		}
 		_ = controller.SetWriteDeadline(deadline)
-	})
-	return func() {
+	}
+	stop := context.AfterFunc(ctx, func() { interrupt(false) })
+	var stopSession func() bool
+	if http1Session != nil {
+		stopSession = context.AfterFunc(http1Session, func() { interrupt(true) })
+	}
+	cleanup = func() {
 		stop()
+		if stopSession != nil {
+			stopSession()
+		}
 		// A started AfterFunc can still be using the writer when stop returns.
 		mu.Lock()
 		done = true
 		mu.Unlock()
 	}
+	return abort, aborted, cleanup
 }
 
 func cockpitInput(w http.ResponseWriter, r *http.Request, download bool) (router.Input, int) {
@@ -123,6 +169,9 @@ func cockpitInput(w http.ResponseWriter, r *http.Request, download bool) (router
 			return input, http.StatusBadRequest
 		}
 		input.Stream, raw = r.Body, []byte(metadata[0])
+		if r.ContentLength >= 0 {
+			input.ContentLength = &r.ContentLength
+		}
 	} else {
 		media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 		if err != nil || media != "application/json" || len(r.Header.Values("Content-Type")) != 1 {
@@ -171,7 +220,15 @@ func decodeCockpitRequest(raw []byte, request *router.Request) bool {
 	}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
-	return decoder.Decode(request) == nil
+	if decoder.Decode(request) != nil {
+		return false
+	}
+	if args, ok := object["arguments"].(map[string]any); ok {
+		if _, present := args["headers"]; present && request.Arguments.Headers == nil {
+			request.Arguments.Headers = map[string]string{}
+		}
+	}
+	return true
 }
 
 func writeCockpitJSON(w http.ResponseWriter, status int, result any) {

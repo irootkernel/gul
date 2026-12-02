@@ -46,10 +46,14 @@ type endpointTransport struct{ *http.Transport }
 func (t endpointTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	var conn *responseHeaderConn
 	var capture *responseHeaderCapture
+	upload, _ := req.Body.(*uploadBody)
+	if upload != nil && upload.abort == nil {
+		upload = nil
+	}
 	trace := &httptrace.ClientTrace{GotConn: func(info httptrace.GotConnInfo) {
 		conn, _ = info.Conn.(*responseHeaderConn)
 		if conn != nil {
-			capture = conn.beginResponse()
+			capture = conn.beginResponse(upload)
 		}
 	}}
 	resp, err := t.Transport.RoundTrip(req.WithContext(httptrace.WithClientTrace(req.Context(), trace)))

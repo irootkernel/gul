@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/rootkernel/gul/internal/cockpit/contracts"
@@ -361,12 +362,19 @@ type Request struct {
 	// An upload's Close must unblock a concurrent Read. The HTTP transport
 	// owns the body once dispatch begins.
 	Body io.ReadCloser
+	// ContentLength is set for a stream with known framing, including zero.
+	ContentLength *int64
+	// AbortUpload interrupts an unfinished read before the transport closes Body.
+	AbortUpload func()
 }
 
 type Response struct {
-	StatusCode int
-	Header     http.Header
-	Body       io.ReadCloser
+	StatusCode      int
+	Header          http.Header
+	Body            io.ReadCloser
+	ContentType     []string
+	ContentEncoding []string
+	ContentLength   int64
 }
 
 // Do dispatches an operation by verified manifest ID. The caller closes the
@@ -380,10 +388,17 @@ func (c *Client) Do(ctx context.Context, id string, input Request) (*Response, e
 	if err != nil {
 		return nil, err
 	}
+	length := resp.ContentLength
+	if connectionHeaders(resp.Header)["Content-Length"] {
+		length = -1
+	}
 	return &Response{
-		StatusCode: resp.StatusCode,
-		Header:     responseHeaders(resp.Header, op.ResponseHeaders),
-		Body:       resp.Body,
+		StatusCode:      resp.StatusCode,
+		Header:          responseHeaders(resp.Header, op.ResponseHeaders),
+		Body:            resp.Body,
+		ContentType:     resp.Header.Values("Content-Type"),
+		ContentEncoding: resp.Header.Values("Content-Encoding"),
+		ContentLength:   length,
 	}, nil
 }
 
@@ -402,11 +417,15 @@ func (c *Client) call(ctx context.Context, op contracts.Operation, input Request
 	for name, values := range wire {
 		headers[name] = values
 	}
-	oneShot := op.Idempotency == "none" || op.Idempotency == "key-replay-only"
-	return c.send(ctx, op.Method, path, input.Query, headers, input.Body, oneShot)
+	var upload *uploadBody
+	if input.Body != nil {
+		upload = &uploadBody{ReadCloser: input.Body, length: input.ContentLength, abort: input.AbortUpload}
+	}
+	oneShot := op.Body == "stream" || op.Idempotency == "none" || op.Idempotency == "key-replay-only"
+	return c.send(ctx, op.Method, path, input.Query, headers, upload, oneShot)
 }
 
-func (c *Client) send(ctx context.Context, method, path string, query url.Values, headers http.Header, body io.ReadCloser, oneShot bool) (*http.Response, error) {
+func (c *Client) send(ctx context.Context, method, path string, query url.Values, headers http.Header, upload *uploadBody, oneShot bool) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, method, c.origin+path, nil)
 	if err != nil {
 		return nil, err
@@ -423,11 +442,17 @@ func (c *Client) send(ctx context.Context, method, path string, query url.Values
 		}
 		req.Header.Set("Authorization", token)
 	}
-	var upload *uploadBody
 	var stop func() bool
-	if body != nil {
-		upload = &uploadBody{ReadCloser: body}
+	if upload != nil && upload.length != nil && *upload.length == 0 {
+		_ = upload.ReadCloser.Close()
+		req.Body = http.NoBody
+		upload = nil
+	}
+	if upload != nil {
 		req.Body = upload
+		if upload.length != nil {
+			req.ContentLength = *upload.length
+		}
 		stop = context.AfterFunc(ctx, func() { _ = upload.Close() })
 	}
 	client := c.http
@@ -455,12 +480,33 @@ func (c *Client) send(ctx context.Context, method, path string, query url.Values
 
 type uploadBody struct {
 	io.ReadCloser
-	once sync.Once
-	err  error
+	length    *int64
+	abort     func()
+	eof       atomic.Bool
+	abortOnce sync.Once
+	once      sync.Once
+	err       error
+}
+
+func (b *uploadBody) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	if err == io.EOF {
+		b.eof.Store(true)
+	}
+	return n, err
+}
+
+func (b *uploadBody) abortRead() {
+	if b.abort != nil && !b.eof.Load() {
+		b.abortOnce.Do(b.abort)
+	}
 }
 
 func (b *uploadBody) Close() error {
-	b.once.Do(func() { b.err = b.ReadCloser.Close() })
+	b.once.Do(func() {
+		b.abortRead()
+		b.err = b.ReadCloser.Close()
+	})
 	return b.err
 }
 

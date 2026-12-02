@@ -118,6 +118,22 @@ disabled Workspace view, and health, resync and reconnect in an open remote
 view. Run `make test-e2e` on a host with loopback and Chrome. INIT-02 scenario
 12's Library reads and rendering are owned by E21-T5.
 
+### E20-T1 Haeryong streaming proxy
+
+The authenticated HTTPS and verified Unix-socket fixture in
+`internal/delivery/api/cockpit_test.go` transfers over 8 MiB through each
+content route. It checks known and unknown length framing, incremental
+digests, and backpressure by pausing the upstream upload reader or the browser
+download reader. It also holds the browser upload open across a final response
+or upstream disconnect and verifies that the stream slots are returned.
+
+The API and router cases cover Range and If-Range, an empty final chunk,
+directory and link metadata, context proofs, header stripping, redirect
+termination and operation-policy refusals before upstream dispatch. Run the
+race suite for `./internal/cockpit/...` and `./internal/delivery/api/...`
+on macOS with loopback and Unix-socket binds available. The repository gate is
+`make test`, followed by `bash scripts/check-sot.sh` and `git diff --check`.
+
 > Historical E16/v0.1 notes below are retained for `legacy/v0.1-h4` provenance.
 
 ## Usable candidate checks (E16-T16)

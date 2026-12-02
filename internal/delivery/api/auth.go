@@ -27,11 +27,12 @@ const DesktopHeader = "X-Gul-Desktop"
 
 type authRequestKey struct{}
 type authRequest struct {
-	owner   *BrowserBoundary
-	token   string
-	grant   *auth.LocalSetupGrant
-	ingress ingress
-	origin  string
+	owner         *BrowserBoundary
+	token         string
+	grant         *auth.LocalSetupGrant
+	ingress       ingress
+	origin        string
+	uploadSession context.Context
 }
 
 type requestWindow struct {
@@ -250,16 +251,34 @@ func (b *BrowserBoundary) Protect(next http.Handler) http.Handler {
 				deny(accessError(connect.CodePermissionDenied, "browser request denied"))
 				return
 			}
-			stream := r.URL.Path == gulv2connect.EventsServiceWatchProcedure ||
+			upload := r.URL.Path == cockpitInvokePath && len(r.Header.Values(cockpitStreamHeader)) != 0
+			stream := upload || r.URL.Path == gulv2connect.EventsServiceWatchProcedure ||
 				r.URL.Path == gulv2connect.FileServiceWatchFileChangesProcedure ||
-				r.URL.Path == cockpitDownloadPath || r.URL.Path == cockpitWatchPath ||
-				r.URL.Path == cockpitInvokePath && len(r.Header.Values(cockpitStreamHeader)) != 0
-			bound, release, err := b.Sessions.Bind(ctx, token, stream)
+				r.URL.Path == cockpitDownloadPath || r.URL.Path == cockpitWatchPath
+			bindingCtx := ctx
+			http1Upload := upload && r.ProtoMajor == 1
+			if http1Upload {
+				// An intentional HTTP/1 read timeout cancels the transport
+				// context. Keep the session's revocation monitor alive.
+				bindingCtx = context.WithoutCancel(ctx)
+			}
+			bound, release, err := b.Sessions.Bind(bindingCtx, token, stream)
 			if err != nil {
 				deny(authError(err))
 				return
 			}
 			defer release()
+			if http1Upload {
+				state.uploadSession = bound
+				callCtx, cancel := context.WithCancel(bound)
+				stop := context.AfterFunc(ctx, cancel)
+				defer stop()
+				defer cancel()
+				if ctx.Err() != nil {
+					cancel()
+				}
+				bound = callCtx
+			}
 			ctx = bound
 		}
 		next.ServeHTTP(w, r.WithContext(ctx))

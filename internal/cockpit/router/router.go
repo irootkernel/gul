@@ -59,8 +59,10 @@ type Request struct {
 
 type Input struct {
 	Request
-	Header http.Header
-	Stream io.ReadCloser
+	Header        http.Header
+	Stream        io.ReadCloser
+	ContentLength *int64
+	AbortUpload   func()
 }
 
 type Result struct {
@@ -77,6 +79,7 @@ type Result struct {
 type Failure struct {
 	Status           int
 	Error            contracts.RemoteError
+	Header           http.Header
 	contractMismatch bool
 }
 
@@ -320,6 +323,22 @@ func (c invocation) operation(id string) (contracts.Operation, Policy, *Failure)
 	if op.Requires != "" && !c.target.Service.HasCapability(op.Requires) {
 		return op, policy, denied()
 	}
+	switch c.haeryongContent(op) {
+	case haeryongChunk, haeryongDirectContext:
+		if c.access.Ingress == Remote || c.purpose != invoke || op.Confirm != nil {
+			return op, policy, denied()
+		}
+		if op.Body != "stream" || op.Shape == nil || op.Response == "stream" || op.PrincipalBound {
+			return op, policy, incompatible()
+		}
+	case haeryongFile, haeryongContext:
+		if c.purpose != download || op.Confirm != nil {
+			return op, policy, denied()
+		}
+		if op.Response != "stream" || op.Body != "" && op.Body != "none" {
+			return op, policy, incompatible()
+		}
+	}
 	if c.access.Ingress == Remote && !remotePermitted(c.target.Registration.ID, op, policy) {
 		return op, policy, denied()
 	}
@@ -339,6 +358,32 @@ func (c invocation) operation(id string) (contracts.Operation, Policy, *Failure)
 	return op, policy, nil
 }
 
+type haeryongContent uint8
+
+const (
+	haeryongChunk haeryongContent = iota + 1
+	haeryongDirectContext
+	haeryongFile
+	haeryongContext
+)
+
+func (c invocation) haeryongContent(op contracts.Operation) haeryongContent {
+	if c.target.Registration.ID != domain.ToolHaeryong {
+		return 0
+	}
+	switch {
+	case op.Method == http.MethodPut && op.Path == "/api/v1/uploads/{id}/entries":
+		return haeryongChunk
+	case op.Method == http.MethodPost && op.Path == "/api/v1/contexts" && op.Body == "stream":
+		return haeryongDirectContext
+	case op.Method == http.MethodGet && op.Path == "/api/v1/versions/{id}/file":
+		return haeryongFile
+	case op.Method == http.MethodGet && op.Path == "/api/v1/contexts/{id}":
+		return haeryongContext
+	}
+	return 0
+}
+
 func remotePermitted(tool domain.ToolID, op contracts.Operation, policy Policy) bool {
 	usageRefresh := tool == domain.ToolGaebokchi && op.Class == "read_with_effect"
 	if op.Remote == nil || !*op.Remote || policy.RemoteClass != op.Class ||
@@ -352,7 +397,12 @@ func remotePermitted(tool domain.ToolID, op contracts.Operation, policy Policy) 
 		return op.Class == "read"
 	case domain.ToolGaebokchi:
 		return op.Class == "read" || op.Class == "read_with_effect"
-	case domain.ToolSorage, domain.ToolHaeryong:
+	case domain.ToolHaeryong:
+		if op.Method == http.MethodPost && op.Path == "/api/v1/contexts" {
+			return false
+		}
+		fallthrough
+	case domain.ToolSorage:
 		return slices.Contains([]string{"read", "read_with_effect", "action", "destructive"}, op.Class)
 	}
 	return false

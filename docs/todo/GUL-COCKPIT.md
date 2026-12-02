@@ -254,9 +254,24 @@ delivered Dolgorae EPIC-036 (Section 4.8) and runs the INIT-01 acceptance.
   Haeryong. The bearer carries full owner authority, so Gul uses it for the
   registered read-only Library operations only. The cockpit principal on the
   socket replaces it in E21-T1, which retires the bearer.
-- Streaming proxy: uploads, downloads and context with backpressure, passing
-  `Range`, `If-Range`, `ETag`, `Haeryong-Upload-*` and
-  `Haeryong-Context-Binding`.
+- E20-T1 uses the authenticated cockpit routes against a Haeryong fixture.
+  `POST /gul.v2.Cockpit/Invoke` takes an 8 KiB maximum
+  `X-Gul-Cockpit-Request` JSON header and streams the body to the registered
+  file-chunk or direct-context operation. `input=upload` uses the control
+  JSON form. `POST /gul.v2.Cockpit/Download` takes up to 256 KiB of JSON and
+  selects a registered file or context read. A file read requires a version ID
+  and a path. D16 keeps chunk uploads and direct context submission local.
+- The manifest and Gul's fixed lists must both allow a header. File reads can
+  pass `Range`, `If-Range` and `ETag`. Chunks require
+  `Haeryong-Upload-Offset` and `Haeryong-Upload-Chunk-SHA256` and may include
+  `Haeryong-Upload-Length` and `Haeryong-Upload-Final: true`. A freshness
+  proof requires `Haeryong-Context-Binding` and a strong SHA-256
+  `If-None-Match` validator. The proof returns an empty 304 with a matching
+  ETag and `Haeryong-Context-Verified: fresh`, or a mapped 412 on a mismatch.
+- File and ordinary context bytes are attachments. A file 206 needs a valid
+  Content-Range. A file 416 keeps a valid declared `bytes */N` range and
+  returns a Gul JSON error. File directory and link metadata use the pinned
+  JSON response and the safe projection.
 - Untrusted-content shell: one fixed loopback HTTP origin for Gul.app's
   Library area and one stable Tailnet shell origin, both registered inside
   Haeryong by the owner; scoped `frame-src` and `form-action` from

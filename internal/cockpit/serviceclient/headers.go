@@ -102,23 +102,46 @@ type responseHeaderCapture struct {
 	raw        []byte
 	connection []string
 	complete   bool
+	upload     *uploadBody
 }
 
-func (c *responseHeaderConn) beginResponse() *responseHeaderCapture {
+func (c *responseHeaderConn) beginResponse(upload *uploadBody) *responseHeaderCapture {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.pending = new(responseHeaderCapture)
+	c.pending = &responseHeaderCapture{upload: upload}
 	return c.pending
 }
 
 func (c *responseHeaderConn) Read(p []byte) (int, error) {
 	n, err := c.Conn.Read(p)
 	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.pending != nil && c.pending.read(p[:n]) {
-		c.pending = nil
+	capture := c.pending
+	var upload *uploadBody
+	if capture != nil && !capture.complete && (capture.read(p[:n]) || err != nil) {
+		switch {
+		case !capture.complete:
+			upload, c.pending = capture.upload, nil
+		case capture.upload == nil:
+			c.pending = nil
+		}
+	}
+	c.mu.Unlock()
+	if upload != nil {
+		upload.abortRead()
 	}
 	return n, err
+}
+
+func (c *responseHeaderConn) Close() error {
+	err := c.Conn.Close()
+	c.mu.Lock()
+	capture := c.pending
+	c.pending = nil
+	c.mu.Unlock()
+	if capture != nil && capture.upload != nil {
+		capture.upload.abortRead()
+	}
+	return err
 }
 
 // read observes only headers. An informational response starts a new block.
