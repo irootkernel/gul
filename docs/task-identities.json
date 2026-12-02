@@ -117,6 +117,7 @@
     { "id": "E18-T10", "roadmapPresence": "required" },
     { "id": "E19-T1", "roadmapPresence": "required" },
     { "id": "E19-T2", "roadmapPresence": "required" },
+    { "id": "E20-T0", "roadmapPresence": "required" },
     { "id": "E20-T1", "roadmapPresence": "required" },
     { "id": "E20-T2", "roadmapPresence": "required" },
     { "id": "E20-T3", "roadmapPresence": "required" },

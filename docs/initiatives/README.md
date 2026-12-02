@@ -108,7 +108,7 @@ sequence yet.
 | Initiative | Preparation Epic kept because | Integration | Alternation |
 | --- | --- | --- | --- |
 | INIT-01 | E18 is the whole platform, verified on fake tools with Dolgorae unchanged (D32) | E19: one tool | Not needed |
-| INIT-02 | E20 builds the shell, viewer-protocol host side and streaming proxy, the security-critical parts, against a fixture renderer before EPIC-014 lands | E21: one tool | Not needed |
+| INIT-02 | E20 decouples the cockpit from mandatory Dolgorae (E20-T0, D50) and builds the shell, viewer-protocol host side and streaming proxy against a fixture renderer before EPIC-014 lands | E21: one tool | Not needed |
 | INIT-03 | E22 carries the D23 Podway observation and Checks on Gaori's current output | E23 integrates Podway and Gaori together | Considered: integrating `PANEL` before Gaori's long OBSRV chain would surface Podway issues earlier. Not adopted, because `PANEL` overlaps LIVEM and OBSRV and an extra Gul Epic would only wait; Master may amend |
 | INIT-04 | E24 carries D27, D28 and D34 on the installed tools | E25 integrates Sanho and Gaebokchi together | Not needed |
 | INIT-05 | E26 builds both adapters and views on today's Haepari socket API and Mulgae v27 CLI | E27 integrates Haepari and both Mulgae Epics together | Not needed: Mulgae EPIC-022 already waits on Haepari EPIC-011 |

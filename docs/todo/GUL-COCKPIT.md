@@ -3,9 +3,9 @@
 | Field | Value |
 | --- | --- |
 | Role | Shared implementation dossier for roadmap Epics E18..E33 |
-| Status | Adopted in E18-T1. INIT-01 is Active; E18 is Completed and accepted by Master |
+| Status | Adopted in E18-T1. INIT-01 (E18, E19) is Completed and accepted by Master; INIT-02 awaits authorization |
 | Authority | Planning and acceptance reference. The [roadmap](../roadmap.md) owns IDs, order, status and activation. The five source-of-truth documents govern implementation |
-| Interfaces | [Aquarium interface set v1](../aquarium-interfaces/README.md), accepted by Master on 2026-11-29. Its Appendix A records D1–D49 |
+| Interfaces | [Aquarium interface set v1](../aquarium-interfaces/README.md), accepted by Master on 2026-11-29. Its Appendix A records D1–D50 |
 | Initiatives | [Cockpit Initiatives](../initiatives/README.md) INIT-01..INIT-08 (D40–D46): the packages of whole Epics that set the Epic order, the acceptance Tasks and the Handoffs at each tool Epic start |
 | Active task | None |
 
@@ -81,7 +81,7 @@ Initiative index records that evaluation.
 | --- | --- | --- | --- | --- |
 | E18 | INIT-01 preparation | Adoption record and platform foundation: registry, adapters, service client, CLI runner, step-up and device audit, router, event fan-in, Workspace anchors, cockpit shell, on fake tools | K0 | 10 |
 | E19 | INIT-01 integration | Dolgorae correlation context consumed; INIT-01 acceptance | K1: Dolgorae EPIC-036 | 2 |
-| E20 | INIT-02 preparation | Untrusted-content shell, host side of the viewer protocol, streaming proxy and Library frame on fixtures | None | 3 |
+| E20 | INIT-02 preparation | Dolgorae-optional cockpit decoupling (D50), untrusted-content shell, host side of the viewer protocol, streaming proxy and Library frame on fixtures | None | 4 |
 | E21 | INIT-02 integration | Haeryong adapter and cockpit principal, published screens, remote reading, lifecycle and intake; INIT-02 acceptance | K2: Haeryong EPIC-014 | 5 |
 | E22 | INIT-03 preparation | Podway observation on the exact contract pin (D23) and Gaori Checks on today's flat JSON | None | 6 |
 | E23 | INIT-03 integration | `PANEL` handshake, Gaori envelope and running marker; INIT-03 acceptance | K3: Podway PANEL, Gaori LIVEM and OBSRV | 4 |
@@ -210,10 +210,33 @@ delivered Dolgorae EPIC-036 (Section 4.8) and runs the INIT-01 acceptance.
 
 ### 4.3 E20 and E21: Library and untrusted-content shell (Haeryong)
 
+- E20 opens with E20-T0 (D50) so Dolgorae is optional at runtime before Gul
+  mounts the first non-Dolgorae service tool. Under D49, E20-T0 adopts
+  `REQ-COCKPIT-011` and the `ADR-0058` addendum and removes the four remaining
+  Dolgorae hard dependencies:
+  - Local Workspace inspection and registration: switch `WorkspaceV2Handler`
+    (`ListRoots`, `Browse`, `Register`, `RegisterFromNativePicker`) to
+    `RequireLocalAccess` and inspect directories locally (`LocalInspector`) with
+    the identical `"ws-" + sha256(canonical)[:12]` identity and symlink/private
+    guards, without calling Dolgorae health.
+  - Dolgorae-independent desktop setup: allow `CompleteSetup` whenever
+    `!restartRequired` and at least one visible Workspace or one enabled
+    non-Dolgorae cockpit tool is registered, without requiring Dolgorae `READY`.
+  - Dolgorae runtime opt-out (D50): add backward-compatible pointer booleans
+    `dolgorae_enabled` and `dolgorae_auto_start` (omitted fields default to
+    `true`, preserving D32) plus Mac-desktop-only live-applied Settings switches
+    and `SETTINGS_HEALTH_CODE_DISABLED`. Disabling Dolgorae skips `LookPath`,
+    auto-start and polling, hides Dolgorae remotely and fails closed on Dolgorae
+    session RPCs inside `Engine`, while never terminating an external
+    `dolgorae serve`.
+  - Frontend decoupling: load `/workspaces` from `workspaces.list` instead
+    of `listSessions`, guard optional session-writer badges on Dolgorae
+    enablement, and render explicit disabled states on Dolgorae-only routes.
 - Haeryong publishes its Korean screens as a package. Gul mounts them
   through its own implementation of the `HaeryongClient` interface.
-- E20 builds the shell, the host side of the viewer protocol, the streaming
-  proxy and the Library frame against a fixture renderer.
+- E20-T1 through E20-T3 build the streaming proxy, the untrusted-content shell,
+  the host side of the viewer protocol and the Library frame against a fixture
+  renderer.
 - K2 opens E21 when Haeryong EPIC-014 is complete: the contract and manifest, the
   socket and cockpit principal, the shell-origin registry, and the client
   transport with a consumable screen build. EPIC-014 closes on Haeryong's own
@@ -505,6 +528,7 @@ The interface specification keeps its own open-items list. Section 10 links the 
 | 2026-12-02 | E19-T1 adopted the K1 build and integrated Dolgorae context refs, capability discovery and Sessions tree filters. R1-28 and R1-15 are settled at the Gul and Dolgorae boundary. R2-17 is resolved. E19-T2 owns INIT-01 acceptance and provider environment observation. |
 | 2026-12-02 | E19-T2 passed Go acceptance and the four-surface campaign on K1. S11 verified ordered refs, Workspace and ref filters, and the provider environment for the same session. S8 used an authenticated Focus request after a real Chrome tab switch and verified polling pause and resume through fixture counters. The [promoted evidence](../../evidence/aquarium/E19-T2/external-handoff/c4752d5b85675c5732dfdb5b2a173a47c3e31e6f3ee1e02721d102a04b810cc2/manifest.json) also records native Wails, the authorized Q6 smoke and serial `make test`. E19 remains In Progress pending Checkpoint 2. |
 | 2026-12-02 | E19 assembled validation passed on `c482702` (clean-tree `Gul Candidate.app` executable SHA-256 `7a4c7e07126bec3eb12cfe05e76ab4ec27a1f19edc54efe5b84250ef0c7902a6`, fresh full serial `make test`, SOT gates, continuous EE PASS, and independent two-reviewer audit). Master accepted Checkpoint 2; `E19` and `INIT-01` are now `Completed`, and `INIT-02` awaits separate Master authorization. |
+| 2026-12-02 | Master approved D50 (interface set revision 1.4.0) and registered `E20-T0` ahead of `E20-T1` so INIT-02 removes the four remaining Dolgorae hard dependencies (Workspace registration, desktop setup completion, live-applied `dolgorae_enabled`/`dolgorae_auto_start` opt-out controls, and `/workspaces` session decoupling) before mounting Haeryong. |
 
 ## 10. Review items for first Tasks
 

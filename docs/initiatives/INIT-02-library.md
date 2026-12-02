@@ -26,12 +26,15 @@
    native dialogs.
 6. When Haeryong is absent, stopped or incompatible, only the Library area
    is unavailable.
+7. When Dolgorae is disabled, stopped or absent, desktop initial setup,
+   Workspace browsing and registration, `/workspaces` views and the entire
+   Haeryong Library keep working without spawning `dolgorae serve` (D50).
 
 ## 2. Members
 
 | Repository | Epic | Phase | Role | Registered by |
 | --- | --- | --- | --- | --- |
-| Gul | E20 Prepare the Library shell: E20-T1 streaming proxy; E20-T2 untrusted-content shell and host side of the viewer protocol against a fixture renderer; E20-T3 Library frame on fixtures, with the interim owner-pairing transport for read-only operations | Preparation | Consumer | Gul plan registration (amended for D40–D46) |
+| Gul | E20 Prepare the Library shell: E20-T0 Dolgorae-optional cockpit, Workspace and setup decoupling (D50); E20-T1 streaming proxy; E20-T2 untrusted-content shell and host side of the viewer protocol against a fixture renderer; E20-T3 Library frame on fixtures, with the interim owner-pairing transport for read-only operations | Preparation | Consumer | Gul plan registration (amended for D40–D46, D50) |
 | Haeryong | EPIC-014 cockpit service profile: TASK-014-01 contracts, ADRs and operation manifest; TASK-014-02 socket listener, cockpit principal and client-context audit; TASK-014-03 renderer shell-origin registry and principal-ended close; TASK-014-04 third client transport and consumable screen build; TASK-014-05 correlation context refs and the Epic gate and producer delivery records | Tool | Producer | haeryong `c55db15` |
 | Gul | E21 Integrate the Haeryong service profile: E21-T1 adapter and cockpit principal; E21-T2 published screens; E21-T3 remote reading; E21-T4 lifecycle and intake; E21-T5 INIT-02 acceptance | Integration and verification | Consumer, acceptance | Gul plan registration (amended for D40–D46) |
 
@@ -46,7 +49,7 @@
    revision, the machine contract digest, the manifest and error table, and
    the version and digest of the consumable screen and viewer build.
 
-Decisions: D15, D16, D21, D33, D39, D45, D46. External members: none.
+Decisions: D15, D16, D21, D33, D39, D45, D46, D50. External members: none.
 Haeryong's real-Gul-shell renderer gate, TASK-015-05, is not part of INIT-02.
 It runs inside Haeryong EPIC-015 in INIT-08, against the Gul release that E32
 produces (D45).
@@ -111,6 +114,14 @@ produces (D45).
 11. **AI and cost.** With and without `features.ai` in the fixture manifest.
     Expected: AI areas hidden without it; a cost-marked operation never runs
     without the user's explicit action.
+12. **Dolgorae disabled and absent (D50).** With `dolgorae` on `PATH` and
+    `dolgorae_enabled=false` (and separately with `dolgorae_auto_start=false`
+    and no running daemon), start Gul in an isolated home, complete desktop
+    initial setup, register a Workspace, open `/workspaces`, and run local and
+    remote Haeryong Library reads and rendering. Expected: Gul never spawns
+    `dolgorae serve`; initial setup, Workspace registration, `/workspaces` and
+    the Library all pass; Dolgorae-only areas show an explicit disabled or
+    stopped state without failing other areas.
 
 ### 5.3 Negative, security and privacy checks at the remote boundary
 
@@ -155,6 +166,11 @@ and E21-T5 has passed (D44).
 - Coordination note: Haeryong's plan still pairs TASK-015-05 with the earlier
   Gul E21-T6 against an E21 build (D39). Gul does not change it (D41); the
   coordinator has Haeryong correct it in its own amend.
+- Coordination note (Haeryong EPIC-012 / TASK-012-05): Haeryong keeps AI off by
+  default (`ai.enabled: false`), where no Dolgorae process or socket exists.
+  Confirm during `TASK-012-05` that even when `ai.enabled: true`, a missing or
+  failed Dolgorae binary degrades AI to unavailable instead of preventing
+  Haeryong daemon startup or Library viewing.
 
 ## 8. Coordination
 
@@ -162,8 +178,10 @@ and E21-T5 has passed (D44).
   Haeryong with INIT-02 and its capability; the K2 deliverables Gul pins;
   the E21-T5 scenarios; E20's fixture renderer and harness, which Haeryong may
   test against; the open items Haeryong co-owns (items 10 and 13, R3-09,
-  R1-17); and D45, under which TASK-015-05 runs inside EPIC-015 against the
-  Gul release E32 produces and no longer pairs with a Gul Task.
+  R1-17); D45, under which TASK-015-05 runs inside EPIC-015 against the
+  Gul release E32 produces and no longer pairs with a Gul Task; and the
+  `TASK-012-05` degraded-Dolgorae viewer-survival check for Haeryong's later
+  EPIC-012 work.
 - EPIC-013 needs no Handoff; it is not a member.
 
 ## 9. Progress log
@@ -171,3 +189,4 @@ and E21-T5 has passed (D44).
 | Date | Entry |
 | --- | --- |
 | 2026-11-29 | Registered under D40–D46 |
+| 2026-12-02 | Amended under D50: added `E20-T0` (Dolgorae-optional cockpit decoupling), acceptance scenario 12 (`Dolgorae disabled and absent`), and the Haeryong `TASK-012-05` degraded-Dolgorae viewer-survival note |

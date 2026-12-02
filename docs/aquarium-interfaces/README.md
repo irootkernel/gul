@@ -3,8 +3,8 @@
 | Field | Value |
 | --- | --- |
 | Name | Aquarium interface set v1 |
-| Document revision | 1.3.0 |
-| Status | v1 baseline accepted by Master on 2026-11-29. Revision 1.3.0 specifies the E18-T9 context carrier rules |
+| Document revision | 1.4.0 |
+| Status | v1 baseline accepted by Master on 2026-11-29. Revision 1.4.0 records D50 for Dolgorae runtime opt-out controls |
 | Home | Gul repository (`irootkernel/gul`), `docs/aquarium-interfaces/README.md` (decision D6) |
 | Scope | Interfaces I1–I7 between Gul and Dolgorae, Sorage, Haeryong, Haepari, Podway, Gaori, Mulgae, Sanho and Gaebokchi |
 | Citation | Gul repository (`irootkernel/gul`), `docs/aquarium-interfaces/README.md`, "Aquarium interface set v1", plus the Gul commit the citing tool read |
@@ -317,9 +317,12 @@ For tools with interactive or stateful features.
   LaunchAgent for one. A stopped service shows as unavailable, and Gul does
   not repair it. The short-lived read commands that Gul's own runner starts
   and stops under I4 (§6.1) are not tool services.
-- The one exception is Dolgorae (D32). Gul keeps its existing integration:
-  it finds the `dolgorae` executable and starts `dolgorae serve` when the
-  daemon is absent. It never terminates `dolgorae serve`.
+- The one exception is Dolgorae (D32, D50). By default (`dolgorae_enabled: true`,
+  `dolgorae_auto_start: true`), Gul keeps its existing integration: it finds
+  the `dolgorae` executable and starts `dolgorae serve` when the daemon is
+  absent. The Mac desktop shell can disable Dolgorae or disable auto-start
+  without restarting Gul. When disabled, Gul performs no discovery, auto-start
+  or polling. Gul never terminates `dolgorae serve`.
 - Forwarding a request that a running tool carries out through its own API,
   a restart included, is routing and is bound by §5.4. It is not process
   management.
@@ -1148,7 +1151,7 @@ today's Dolgorae executable selection.
 
 | Tool | Locator | Pinned identity | Scope and notes |
 | --- | --- | --- | --- |
-| Dolgorae | Socket of the default instance. Recorded exception (D32): Gul keeps today's executable selection and discovery, and starts `dolgorae serve` from that executable when the daemon is absent | OpenAPI digest and `api_version` | Sessions of other instances, such as a Haeryong-owned daemon, are not shown and their refs stay unresolved. Gul never terminates `dolgorae serve`. Describe and manifest are Dolgorae's optional EPIC-037; until then Gul's built-in v2 client routes its current operations (§5.1) |
+| Dolgorae | Socket of the default instance. Recorded exception (D32, D50): when enabled and set to auto-start (the defaults), Gul keeps executable selection and discovery and starts `dolgorae serve` when the daemon is absent. The Mac desktop shell can toggle `dolgorae_enabled` and `dolgorae_auto_start` live | OpenAPI digest and `api_version` | Sessions of other instances, such as a Haeryong-owned daemon, are not shown and their refs stay unresolved. Gul never terminates `dolgorae serve`. When Dolgorae is disabled, stopped or absent, initial setup, Workspace browsing and registration, local Workspace views and all other registered tools keep working, and Dolgorae session RPCs fail closed when disabled. Describe and manifest are Dolgorae's optional EPIC-037; until then Gul's built-in v2 client routes its current operations (§5.1) |
 | Sorage | Sorage home; the socket is found through `<home>/run/daemon.json`, which honours `SORAGE_HOME` | Contract digest from describe | `uds`, or `loopback-credential` with a dedicated 0600 client credential |
 | Haeryong | Profile and its runtime directory | Contract digest from describe | Several profiles can exist; Gul registers one. Shell origins are registered inside Haeryong (§8.4) |
 | Haepari | Absolute state root; the socket is `<root>/control.sock` | `installation_id` and protocol range | No workspace scope. A mismatched `installation_id` means unavailable. Gul never passes `HAEPARI_PARENT_CONTEXT` or `HAEPARI_LOCK_GRANT`. Which installation Gul binds is open (§12) |
@@ -1362,7 +1365,7 @@ first Task named, and none is decided here.
 Master's decisions, recorded as made. They are final for v1. D31–D39 were
 made after an independent review of the ten registration commits and are
 applied in this text. D40–D46 organize the delivery of the work into
-Initiatives. D47–D49 settle the step-up window, protected answers and requirement ownership.
+Initiatives. D47–D49 settle the step-up window, protected answers and requirement ownership. D50 adds Mac-local runtime opt-out controls for Dolgorae.
 
 | ID | Date | Decision |
 | --- | --- | --- |
@@ -1415,6 +1418,7 @@ Initiatives. D47–D49 settle the step-up window, protected answers and requirem
 | D47 | 2026-12-02 | Step-up is valid for five minutes. Its clock is injectable by tests to check the expiry boundary |
 | D48 | 2026-12-02 | Gul checks valid step-up before dispatching a remote Dolgorae `protected` interaction answer. It refuses missing or expired step-up. Mac-local answers follow existing policy |
 | D49 | 2026-12-02 | After rebaselining shipped v2, E18-T1 owns the shared bridge, detailed E18/E19 requirements and transfer of the four existing Podway rows to E22-T1..T4. Each E20–E33 Epic's first Task owns its detailed area requirements and contract changes |
+| D50 | 2026-12-02 | Dolgorae runtime opt-out: D32 remains the default when enabled (`dolgorae_enabled=true`, `dolgorae_auto_start=true`), and Gul still never terminates `dolgorae serve`. The Mac desktop shell exposes live-applied `dolgorae_enabled` and `dolgorae_auto_start` host controls. Disabling Dolgorae skips executable discovery, auto-start and health polling and fails closed on Dolgorae session RPCs; Dolgorae absence or disablement never blocks initial setup, Workspace browsing and registration, local Workspace views or any other registered cockpit tool |
 
 D11 stands for explicit refs as well: Podway accepted excluding them from its
 request identity. The area order of Gul's cockpit Epics (replaced by the
@@ -1457,6 +1461,14 @@ verification.
 R1-26 specifies the 16-ref record limit, the 4,096-byte carrier limits,
 ambient diagnostics and prefix export (§7.5). These rules follow the
 Dolgorae context contract (§15.3 and §15.4).
+
+### Revision 1.4.0 (D50)
+
+D50 amends the D32 Dolgorae exception in §3.1 and §9 with Mac desktop
+`dolgorae_enabled` and `dolgorae_auto_start` controls (both default `true`,
+applied live) and guarantees that Dolgorae absence or disablement never blocks
+initial setup, Workspace management or other registered cockpit tools. Gul
+still never terminates `dolgorae serve`.
 
 ## Appendix B: Changes from the direction draft
 
