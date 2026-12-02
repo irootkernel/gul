@@ -7,10 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/rootkernel/gul/internal/cockpit/serviceclient"
@@ -22,6 +25,7 @@ type Client struct {
 	httpClient  *http.Client
 	sseClient   *http.Client
 	bearerToken string
+	manager     *Manager
 }
 
 // NewClient creates a UDS HTTP/1.1 client for socketPath.
@@ -60,6 +64,136 @@ func (c *Client) CloseIdleConnections() {
 	}
 }
 
+type sendStart struct{ ctx context.Context }
+
+type generationConn struct {
+	net.Conn
+	manager *Manager
+	start   atomic.Pointer[sendStart]
+}
+
+func (c *generationConn) Write(p []byte) (int, error) {
+	if start := c.start.Swap(nil); start != nil {
+		// Admit the first write on both fresh and reused HTTP/1.1 connections.
+		c.manager.mu.RLock()
+		_, err := c.manager.generationLocked(start.ctx)
+		c.manager.mu.RUnlock()
+		if err != nil {
+			return 0, err
+		}
+	}
+	return c.Conn.Write(p)
+}
+
+func (m *Manager) guardTransport(transport *http.Transport) {
+	dial := transport.DialContext
+	transport.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
+		ctx, err := m.client.Bind(ctx)
+		if err != nil {
+			return nil, err
+		}
+		dialCtx, cancel := m.client.ReadContext(ctx, ctx)
+		defer cancel()
+		conn, err := dial(dialCtx, network, address)
+		if err != nil {
+			if _, blocked := m.client.Bind(ctx); errors.Is(blocked, ErrDisabled) {
+				return nil, blocked
+			}
+			return nil, err
+		}
+		return &generationConn{Conn: conn, manager: m}, nil
+	}
+}
+
+// Bind pins a multi-step operation to the current enabled generation.
+func (c *Client) Bind(ctx context.Context) (context.Context, error) {
+	if c == nil || c.manager == nil {
+		return ctx, nil
+	}
+	m := c.manager
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	gen, err := m.generationLocked(ctx)
+	if err != nil {
+		return ctx, err
+	}
+	return context.WithValue(ctx, generationKey{}, gen), nil
+}
+
+// SameGeneration distinguishes an older watcher that is still unwinding.
+func SameGeneration(a, b context.Context) bool {
+	return a.Value(generationKey{}) == b.Value(generationKey{})
+}
+
+// WhileEnabled fences local watcher registration and publication against a mode change.
+func (c *Client) WhileEnabled(ctx context.Context, fn func()) {
+	if c != nil && c.manager != nil {
+		c.manager.mu.RLock()
+		defer c.manager.mu.RUnlock()
+		if _, err := c.manager.generationLocked(ctx); err != nil {
+			return
+		}
+	}
+	if ctx.Err() == nil {
+		fn()
+	}
+}
+
+// ReadContext binds read or watcher work to the admitted generation and cancels
+// it when that generation closes.
+func (c *Client) ReadContext(ctx, admission context.Context) (context.Context, context.CancelFunc) {
+	gen, _ := admission.Value(generationKey{}).(*providerGeneration)
+	if gen == nil {
+		return ctx, func() {}
+	}
+	ctx = context.WithValue(ctx, generationKey{}, gen)
+	readCtx, cancel := context.WithCancel(ctx)
+	stop := context.AfterFunc(gen.ctx, cancel)
+	if gen.ctx.Err() != nil {
+		cancel()
+	}
+	return readCtx, func() { stop(); cancel() }
+}
+
+func (c *Client) send(client *http.Client, req *http.Request, read bool) (*http.Response, context.CancelFunc, error) {
+	ctx, err := c.Bind(req.Context())
+	if err != nil {
+		return nil, nil, err
+	}
+	cancel := context.CancelFunc(func() {})
+	if read {
+		ctx, cancel = c.ReadContext(ctx, ctx)
+	}
+	sendCtx := ctx
+	if c.manager != nil {
+		sendCtx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+			GotConn: func(info httptrace.GotConnInfo) {
+				if conn, ok := info.Conn.(*generationConn); ok {
+					conn.start.Store(&sendStart{ctx: ctx})
+				}
+			},
+		})
+	}
+	// Mutations keep the caller's cancellation and deadline through the response.
+	resp, err := client.Do(req.WithContext(sendCtx))
+	if err != nil {
+		cancel()
+		if req.Context().Err() != nil {
+			return nil, nil, req.Context().Err()
+		}
+		if errors.Is(err, ErrDisabled) {
+			return nil, nil, ErrDisabled
+		}
+		if read {
+			if _, blocked := c.Bind(ctx); errors.Is(blocked, ErrDisabled) {
+				return nil, nil, blocked
+			}
+		}
+		return nil, nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
+	}
+	return resp, cancel, nil
+}
+
 func (c *Client) doJSON(ctx context.Context, method, path string, reqBody any, dst any) error {
 	var bodyReader io.Reader
 	if reqBody != nil {
@@ -84,13 +218,11 @@ func (c *Client) doJSON(ctx context.Context, method, path string, reqBody any, d
 		req.Header.Set("Authorization", "Bearer "+c.bearerToken)
 	}
 
-	resp, err := c.httpClient.Do(req)
+	resp, done, err := c.send(c.httpClient, req, method == http.MethodGet)
 	if err != nil {
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		return fmt.Errorf("%w: %w", ErrUnavailable, err)
+		return err
 	}
+	defer done()
 	defer resp.Body.Close()
 
 	raw, err := readBounded(resp.Body, MaxReceiveBytes)
@@ -311,13 +443,11 @@ func (c *Client) WaitSessions(ctx context.Context, req WaitSessionsRequest) (Wai
 	if c.bearerToken != "" {
 		httpReq.Header.Set("Authorization", "Bearer "+c.bearerToken)
 	}
-	resp, err := c.sseClient.Do(httpReq)
+	resp, done, err := c.send(c.sseClient, httpReq, true)
 	if err != nil {
-		if ctx.Err() != nil {
-			return WaitSessionsResponse{}, ctx.Err()
-		}
-		return WaitSessionsResponse{}, fmt.Errorf("%w: %w", ErrUnavailable, err)
+		return WaitSessionsResponse{}, err
 	}
+	defer done()
 	defer resp.Body.Close()
 	body, err := readBounded(resp.Body, MaxReceiveBytes)
 	if err != nil {
@@ -378,13 +508,11 @@ func (c *Client) CreateArtifact(ctx context.Context, mediaType string, data []by
 	if c.bearerToken != "" {
 		req.Header.Set("Authorization", "Bearer "+c.bearerToken)
 	}
-	resp, err := c.httpClient.Do(req)
+	resp, done, err := c.send(c.httpClient, req, false)
 	if err != nil {
-		if ctx.Err() != nil {
-			return ArtifactRef{}, ctx.Err()
-		}
-		return ArtifactRef{}, fmt.Errorf("%w: %w", ErrUnavailable, err)
+		return ArtifactRef{}, err
 	}
+	defer done()
 	defer resp.Body.Close()
 	body, err := readBounded(resp.Body, MaxReceiveBytes)
 	if err != nil {
@@ -419,13 +547,11 @@ func (c *Client) GetArtifact(ctx context.Context, artifactID string, offset uint
 	if c.bearerToken != "" {
 		req.Header.Set("Authorization", "Bearer "+c.bearerToken)
 	}
-	resp, err := c.httpClient.Do(req)
+	resp, done, err := c.send(c.httpClient, req, true)
 	if err != nil {
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
-		return nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
+		return nil, err
 	}
+	defer done()
 	defer resp.Body.Close()
 	limit := int64(MaxArtifactBytes)
 	if maxBytes > 0 && int64(maxBytes) < limit {
@@ -443,6 +569,10 @@ func (c *Client) GetArtifact(ctx context.Context, artifactID string, offset uint
 
 // ReadArtifactAll reads an entire artifact in bounded 4 MiB chunks up to MaxArtifactBytes.
 func (c *Client) ReadArtifactAll(ctx context.Context, artifactID string, expectedLen uint64) ([]byte, error) {
+	ctx, err := c.Bind(ctx)
+	if err != nil {
+		return nil, err
+	}
 	if expectedLen > MaxArtifactBytes {
 		return nil, ErrPayloadTooLarge
 	}

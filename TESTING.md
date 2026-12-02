@@ -106,6 +106,18 @@ CAS scenario and covers tool-state reads with the Provider offline, retry after
 ListTools failure, and retention of desktop registration input on a CAS
 conflict. The mounted browser fixture requires a loopback listener and Chrome.
 
+### E20-T0 Dolgorae opt-out
+
+The Go suites cover compatibility of saved mode flags, Settings authority and
+CAS, generation cancellation, the accepted-mutation response, manual and
+automatic startup, and Workspace registration after the provider stops. Spawn
+fixtures use an isolated PATH, `DOLGORAE_HOME` and `DOLGORAE_SOCKET`.
+The Settings browser campaign checks Workspace-only and tool-only completion,
+excluded setup entries, both desktop switches, zero session requests from the
+disabled Workspace view, and health, resync and reconnect in an open remote
+view. Run `make test-e2e` on a host with loopback and Chrome. INIT-02 scenario
+12's Library reads and rendering are owned by E21-T5.
+
 > Historical E16/v0.1 notes below are retained for `legacy/v0.1-h4` provenance.
 
 ## Usable candidate checks (E16-T16)

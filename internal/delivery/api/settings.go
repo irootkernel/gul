@@ -73,11 +73,14 @@ func defaultMessage(d config.Defaults) *pb.SettingsDefaults {
 }
 
 func hostMessage(r config.Record) *pb.HostSettings {
+	enabled, autoStart := r.DolgoraeMode()
 	return &pb.HostSettings{
 		Port:               uint32(r.Port),
 		TailnetHost:        r.TailnetHost,
 		DolgoraeExecutable: r.DolgoraeExecutable,
 		DolgoraeSocket:     r.DolgoraeSocket,
+		DolgoraeEnabled:    &enabled,
+		DolgoraeAutoStart:  &autoStart,
 		WorkspaceRoots:     slices.Clone(r.WorkspaceRoots),
 		Policies:           slices.Clone(r.Policies),
 	}
@@ -87,8 +90,7 @@ func restartRequired(saved, effective config.Record, explicit map[string]bool) b
 	return !explicit["port"] && saved.Port != effective.Port ||
 		!explicit["tailnet-host"] && saved.TailnetHost != effective.TailnetHost ||
 		!explicit["dolgorae-executable"] && saved.DolgoraeExecutable != effective.DolgoraeExecutable ||
-		!explicit["dolgorae-socket"] && saved.DolgoraeSocket != effective.DolgoraeSocket ||
-		!explicit["workspace-root"] && !slices.Equal(saved.WorkspaceRoots, effective.WorkspaceRoots)
+		!explicit["dolgorae-socket"] && saved.DolgoraeSocket != effective.DolgoraeSocket
 }
 
 func executableMissing(path string) bool {
@@ -97,12 +99,17 @@ func executableMissing(path string) bool {
 }
 
 func (h *SettingsHandler) snapshot(ctx context.Context) (*pb.SettingsSnapshot, error) {
-	saved, err := h.Service.Store.Get()
+	saved, effective, err := h.Service.HostSnapshot()
 	if err != nil {
 		return nil, settingsError(err)
 	}
-	effective := h.Service.ActiveHostFor(saved)
-	profiles, stale, profileErr := h.Service.Profiles(ctx, false)
+	enabled, autoStart := effective.DolgoraeMode()
+	var profiles []settings.Profile
+	var stale bool
+	var profileErr error
+	if enabled {
+		profiles, stale, profileErr = h.Service.Profiles(ctx, false)
+	}
 	resolved, defaultsReady := settings.ResolveDefaults(saved.Defaults, profiles)
 	status := h.Core.ProviderStatus()
 	health := &pb.SettingsHealth{
@@ -114,11 +121,14 @@ func (h *SettingsHandler) snapshot(ctx context.Context) (*pb.SettingsSnapshot, e
 	if !config.ValidName(health.ProviderVersion) {
 		health.ProviderVersion = ""
 	}
-	pending := restartRequired(saved, effective, h.Service.Explicit)
+	pending := restartRequired(saved, h.Service.Effective, h.Service.Explicit)
 	switch {
+	case !enabled:
+		health.Code = pb.SettingsHealthCode_SETTINGS_HEALTH_CODE_DISABLED
+		health.ProviderVersion = ""
 	case pending:
 		health.Code = pb.SettingsHealthCode_SETTINGS_HEALTH_CODE_RESTART_REQUIRED
-	case effective.DolgoraeExecutable != "" && executableMissing(effective.DolgoraeExecutable):
+	case autoStart && effective.DolgoraeExecutable != "" && executableMissing(effective.DolgoraeExecutable):
 		health.Code = pb.SettingsHealthCode_SETTINGS_HEALTH_CODE_PROVIDER_MISSING
 	case status.Health == "incompatible":
 		health.Code = pb.SettingsHealthCode_SETTINGS_HEALTH_CODE_INCOMPATIBLE
@@ -171,13 +181,19 @@ func (h *SettingsHandler) Update(ctx context.Context, r *connect.Request[pb.Sett
 		return nil, err
 	}
 	m := r.Msg
-	if !h.desktop(ctx) && (m.TailnetHost != nil || m.Port != nil) {
+	if !h.desktop(ctx) && (m.TailnetHost != nil || m.Port != nil || m.DolgoraeEnabled != nil || m.DolgoraeAutoStart != nil) {
 		return nil, accessError(connect.CodePermissionDenied, "desktop authority required")
 	}
 	if m.ExpectedRevision == 0 {
 		return nil, settingsError(config.ErrInvalid)
 	}
-	_, err := h.Service.Store.Update(m.ExpectedRevision, func(rec *config.Record) error {
+	err := h.Service.Update(m.ExpectedRevision, m.DolgoraeEnabled != nil || m.DolgoraeAutoStart != nil, func(rec *config.Record) error {
+		if m.DolgoraeEnabled != nil {
+			rec.DolgoraeEnabled = m.DolgoraeEnabled
+		}
+		if m.DolgoraeAutoStart != nil {
+			rec.DolgoraeAutoStart = m.DolgoraeAutoStart
+		}
 		if m.Profile != nil {
 			rec.Defaults.Profile = *m.Profile
 		}
@@ -229,6 +245,9 @@ func (h *SettingsHandler) ListProfiles(ctx context.Context, r *connect.Request[p
 		return nil, err
 	}
 	profiles, stale, err := h.Service.Profiles(ctx, r.Msg.Refresh)
+	if errors.Is(err, dolgoraev2.ErrDisabled) {
+		return connect.NewResponse(&pb.ListProfilesResponse{}), nil
+	}
 	if err != nil {
 		return connect.NewResponse(&pb.ListProfilesResponse{Stale: true}), nil
 	}
@@ -266,7 +285,7 @@ func (h *SettingsHandler) RetryProvider(ctx context.Context, _ *connect.Request[
 	if _, err := h.access(ctx); err != nil {
 		return nil, err
 	}
-	if h.RetryProbe != nil {
+	if enabled, _ := h.Service.DolgoraeMode(); enabled && h.RetryProbe != nil {
 		_ = h.RetryProbe(ctx)
 	}
 	snap, err := h.snapshot(ctx)
@@ -374,7 +393,8 @@ func (h *SettingsHandler) SaveTool(ctx context.Context, r *connect.Request[pb.Sa
 func (h *SettingsHandler) listTools(ctx context.Context, tool domain.ToolID, target workspace.Attachment) (*connect.Response[pb.ListToolsResponse], error) {
 	var builtIn settings.ToolRow
 	if h.DolgoraeRow == nil {
-		builtIn = settings.BuiltInDolgoraeRow("", dolgoraev2.APIVersion, dolgoraev2.ConsumerOpenAPIDigest, domain.ToolUnavailable)
+		enabled, _ := h.Service.DolgoraeMode()
+		builtIn = settings.BuiltInDolgoraeRow("", dolgoraev2.APIVersion, dolgoraev2.ConsumerOpenAPIDigest, domain.ToolUnavailable, enabled)
 	} else {
 		builtIn = h.DolgoraeRow()
 	}

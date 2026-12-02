@@ -40,9 +40,11 @@ type Service struct {
 	Effective    config.Record
 	Explicit     map[string]bool
 	Picker       Picker
+	Manager      *dolgoraev2.Manager
 	Capabilities func(ctx context.Context, refresh bool) (*dolgoraev2.Capabilities, error)
 
-	mu sync.Mutex
+	mu     sync.Mutex
+	modeMu sync.Mutex
 }
 
 func (s *Service) ActiveHost() config.Record {
@@ -61,11 +63,54 @@ func (s *Service) ActiveHostFor(saved config.Record) config.Record {
 	if s == nil {
 		return saved
 	}
-	return config.Effective(saved, s.Effective, s.Explicit)
+	active := config.Effective(saved, s.Effective, s.Explicit)
+	active.Port = s.Effective.Port
+	active.TailnetHost = s.Effective.TailnetHost
+	active.DolgoraeExecutable = s.Effective.DolgoraeExecutable
+	active.DolgoraeSocket = s.Effective.DolgoraeSocket
+	if s.Manager != nil && s.Manager.SocketPath() != "" {
+		active.DolgoraeSocket = s.Manager.SocketPath()
+	}
+	enabled, autoStart := s.DolgoraeMode()
+	active.DolgoraeEnabled, active.DolgoraeAutoStart = &enabled, &autoStart
+	return active
+}
+
+func (s *Service) DolgoraeMode() (enabled, autoStart bool) {
+	if s.Manager != nil {
+		return s.Manager.Mode()
+	}
+	return s.Effective.DolgoraeMode()
+}
+
+func (s *Service) HostSnapshot() (saved, active config.Record, err error) {
+	s.modeMu.Lock()
+	defer s.modeMu.Unlock()
+	saved, err = s.Store.Get()
+	if err == nil {
+		active = s.ActiveHostFor(saved)
+	}
+	return
+}
+
+func (s *Service) Update(expectedRev uint64, applyMode bool, change func(*config.Record) error) error {
+	s.modeMu.Lock()
+	defer s.modeMu.Unlock()
+	saved, err := s.Store.Update(expectedRev, change)
+	if err == nil && applyMode && s.Manager != nil {
+		s.Manager.SetMode(saved.DolgoraeMode())
+	}
+	return err
 }
 
 func (s *Service) Profiles(ctx context.Context, refresh bool) ([]Profile, bool, error) {
-	if s == nil || s.Capabilities == nil {
+	if s == nil {
+		return nil, true, ErrUnavailable
+	}
+	if enabled, _ := s.DolgoraeMode(); !enabled {
+		return nil, false, dolgoraev2.ErrDisabled
+	}
+	if s.Capabilities == nil {
 		return nil, true, ErrUnavailable
 	}
 	caps, err := s.Capabilities(ctx, refresh)

@@ -281,7 +281,108 @@ with tempfile.TemporaryDirectory(prefix="gul-settings-", dir="/tmp") as temporar
           await page.getByRole('button',{name:'세션 시작',exact:true}).click();
           await page.waitForFunction(() => window.fixtureSetup.create===1);
         """)
-        print("PASS Settings: S1, four-tap remote add, retained unknown-key recovery while setup is incomplete, delayed/failed Profile read blocks only new creation until the Unverified label and retry are ready, no duplicate create, completed-edit history, logout failure/retry, conflict preservation/explicit discard narrow/wide layout, offline tool status isolation, tool-list retry and desktop registry CAS")
+        for case in ("hidden", "disabled-tool", "tool", "workspace"):
+            cli(directory, "goto", url + "?optional-setup=" + case)
+            check(directory, """
+              const scenario = """ + json.dumps(case) + """;
+              const finish = page.getByRole('button', {name:'초기 설정 마치기', exact:true});
+              await page.getByRole('heading', {name:'Gul 초기 설정', exact:true}).waitFor();
+              await page.getByText('Dolgorae가 비활성화되어 있습니다.', {exact:true}).waitFor();
+              await page.locator('#settings-tools').getByText('Haeryong', {exact:true}).waitFor();
+              if (scenario==='hidden') await page.getByRole('heading',{name:'숨긴 검증 폴더 (숨김)',exact:true}).waitFor();
+              if (scenario==='hidden' || scenario==='disabled-tool') {
+                if (!await finish.isDisabled() || await page.evaluate(() => window.fixtureSetup.settings.calls.complete!==0))
+                  throw Error('An excluded setup entry qualified for completion');
+                return;
+              }
+              if (scenario==='workspace') {
+                await page.getByRole('button',{name:'Mac에서 폴더 선택',exact:true}).click();
+                await page.getByRole('heading',{name:'Mac에서 고른 폴더',exact:true}).waitFor();
+              }
+              await finish.click();
+              await page.waitForFunction(() => window.fixtureSetup.settings.setupComplete && window.fixtureSetup.settings.calls.complete===1);
+              if (await page.evaluate(() => window.fixtureSetup.settings.workspaces.length)!==(scenario==='tool'?0:1))
+                throw Error('Setup completed with unexpected Workspace prerequisites');
+              if (scenario==='tool') {
+                await page.getByRole('link',{name:'설정',exact:true}).click();
+                const useProvider = page.getByRole('switch',{name:'Dolgorae 사용',exact:true});
+                const autoStart = page.getByRole('switch',{name:'Dolgorae 자동 시작',exact:true});
+                if (await useProvider.isChecked() || !await autoStart.isChecked()) throw Error('Host switches ignored effective mode');
+                await autoStart.click();
+                await useProvider.click();
+                await page.waitForFunction(() => window.fixtureSetup.settings.dolgoraeEnabled && !window.fixtureSetup.settings.dolgoraeAutoStart);
+                await useProvider.click();
+                await page.getByText('Dolgorae가 비활성화되어 있습니다.',{exact:true}).waitFor();
+                if (await page.locator('#settings-host').getByText(/재시작 후 적용/).count()) throw Error('Live mode required a restart');
+              }
+            """)
+        cli(directory, "goto", url + "workspaces?remote&optional-setup=workspace")
+        check(directory, """
+          await page.getByRole('heading',{name:'검증 작업 폴더',exact:true}).waitFor();
+          await page.getByRole('tab',{name:'변경 사항 (Diff) (2)',exact:true}).waitFor();
+          await page.getByRole('button',{name:'code.ts',exact:true}).click();
+          await page.waitForFunction(() => window.fixtureSetup.fileCalls.comparison>0);
+          await page.getByRole('tab',{name:'파일 탐색',exact:true}).click();
+          await page.waitForFunction(() => window.fixtureSetup.fileCalls.directory>0);
+          if (await page.evaluate(() => window.fixtureSetup.sessionLists+window.fixtureSetup.sessionReads+window.fixtureSetup.focuses))
+            throw Error('Disabled Workspace view queried Dolgorae sessions');
+          if (await page.getByText('에이전트 쓰기 활성',{exact:true}).count()) throw Error('Disabled Workspace showed a writer');
+        """)
+        cli(directory, "goto", url + "s/d50-session?remote&live-opt-out")
+        check(directory, """
+          const disabled = page.getByText('Dolgorae가 비활성화되어 있습니다.',{exact:true});
+          const active = page.getByRole('heading',{name:'D50 session',exact:true});
+          await active.waitFor();
+          await page.waitForFunction(() => window.fixtureSetup.conversationReads>0);
+          const beforeHealth = await page.evaluate(() => {
+            const f=window.fixtureSetup;
+            f.setDolgoraeMode(true,'health');
+            return {get: f.settings.calls.get, conversation: f.conversationReads};
+          });
+          await page.waitForFunction(get => window.fixtureSetup.settings.calls.get>get, beforeHealth.get);
+          if (await page.evaluate(() => window.fixtureSetup.conversationReads)!==beforeHealth.conversation)
+            throw Error('Global health refreshed a cached conversation');
+          const beforeFailure = await page.evaluate(() => {
+            const f=window.fixtureSetup;
+            f.settings.failNextGet=true;
+            f.setDolgoraeMode(true,'health');
+            return [f.sessionLists, f.sessionReads, f.conversationReads];
+          });
+          await page.getByText('Dolgorae 상태를 확인할 수 없습니다.',{exact:true}).waitFor();
+          const afterFailure = await page.evaluate(() => {
+            const f=window.fixtureSetup;
+            return [f.sessionLists,f.sessionReads,f.conversationReads];
+          });
+          if (beforeFailure.some((count, i) => count!==afterFailure[i]) || await active.count())
+            throw Error('Failed Settings refresh used stale session eligibility');
+          await page.getByRole('button',{name:'다시 확인',exact:true}).click();
+          await active.waitFor();
+          for (const [index, event] of ['health', 'resync', 'reconnect'].entries()) {
+            if (index) {
+              await page.evaluate(() => window.fixtureSetup.setDolgoraeMode(true,'health'));
+              await active.waitFor();
+            }
+            const before = await page.evaluate(event => {
+              const f=window.fixtureSetup;
+              const reads=[f.sessionLists, f.sessionReads, f.conversationReads];
+              f.setDolgoraeMode(false,event);
+              return reads;
+            },event);
+            await disabled.waitFor();
+            const after = await page.evaluate(() => {
+              const f=window.fixtureSetup;
+              return [f.sessionLists,f.sessionReads,f.conversationReads];
+            });
+            if (before.some((count, i) => count!==after[i])) throw Error('Disabled '+event+' refreshed sessions or conversation');
+            if (await page.getByRole('link',{name:'세션 트리',exact:true}).count()) throw Error('Disabled remote session entry point remained visible');
+          }
+          await page.getByRole('link',{name:'설정',exact:true}).click();
+          const tools = page.locator('#settings-tools');
+          await tools.getByText('Haeryong',{exact:true}).waitFor();
+          if (await tools.getByText('Dolgorae',{exact:true}).count() || await page.getByRole('switch',{name:/Dolgorae/}).count())
+            throw Error('Remote Settings exposed disabled Dolgorae or its desktop switches');
+        """)
+        print("PASS Settings: S1, four-tap remote add, retained unknown-key recovery while setup is incomplete, delayed/failed Profile reads, no duplicate create, completed-edit history, logout failure/retry, CAS draft preservation, narrow/wide layout, tool status and registry CAS, D50 setup eligibility, desktop switches, local Workspace reads and open remote health/resync/reconnect")
         print("Evidence class: mounted Mac Chrome typed auth/provider/native-bootstrap/picker fixture; real Go route guards and provisioning are separate. No actual Wails/dialog/provider/device qualification.")
     finally:
         try:

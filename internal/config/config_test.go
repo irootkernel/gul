@@ -289,3 +289,38 @@ func TestToolsPersistInPrivateRevisionedConfig(t *testing.T) {
 		t.Fatal("rejected updates changed config", err)
 	}
 }
+
+func TestDolgoraeModeDefaultsAndExplicitFalseRoundTrip(t *testing.T) {
+	root := configRoot(t)
+	store, err := Open(root, initial())
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved, err := Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if enabled, autoStart := saved.DolgoraeMode(); !enabled || !autoStart || saved.DolgoraeEnabled != nil || saved.DolgoraeAutoStart != nil {
+		t.Fatalf("legacy mode = %v %v with record %+v", enabled, autoStart, saved)
+	}
+	off := false
+	saved, err = store.Update(saved.Revision, func(r *Record) error {
+		r.DolgoraeEnabled = &off
+		r.DolgoraeAutoStart = &off
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Update(saved.Revision, func(r *Record) error { r.Defaults.Theme = "dark"; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	saved, err = Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	host := Effective(saved, Record{Port: 17425}, map[string]bool{"port": true})
+	if enabled, autoStart := host.DolgoraeMode(); enabled || autoStart || host.Port != 17425 {
+		t.Fatalf("saved mode = %v %v, effective port = %d", enabled, autoStart, host.Port)
+	}
+}

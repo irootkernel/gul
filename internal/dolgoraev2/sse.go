@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -16,6 +15,7 @@ import (
 type EventStream struct {
 	body   io.ReadCloser
 	reader *bufio.Reader
+	done   context.CancelFunc
 }
 
 // StreamEvents opens a live SSE stream for sessionID strictly after afterCursor.
@@ -35,14 +35,12 @@ func (c *Client) StreamEvents(ctx context.Context, sessionID, afterCursor string
 	if c.bearerToken != "" {
 		req.Header.Set("Authorization", "Bearer "+c.bearerToken)
 	}
-	resp, err := c.sseClient.Do(req)
+	resp, done, err := c.send(c.sseClient, req, true)
 	if err != nil {
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
-		return nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
+		return nil, err
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		defer done()
 		defer resp.Body.Close()
 		raw, rerr := readBounded(resp.Body, MaxReceiveBytes)
 		if rerr != nil {
@@ -52,6 +50,7 @@ func (c *Client) StreamEvents(ctx context.Context, sessionID, afterCursor string
 	}
 	return &EventStream{
 		body:   resp.Body,
+		done:   done,
 		reader: bufio.NewReaderSize(resp.Body, 64*1024),
 	}, nil
 }
@@ -60,6 +59,9 @@ func (c *Client) StreamEvents(ctx context.Context, sessionID, afterCursor string
 func (s *EventStream) Close() error {
 	if s == nil || s.body == nil {
 		return nil
+	}
+	if s.done != nil {
+		s.done()
 	}
 	return s.body.Close()
 }

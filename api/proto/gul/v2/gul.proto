@@ -188,6 +188,8 @@ message HostSettings {
   uint32 port = 1; string tailnet_host = 2; string dolgorae_executable = 3;
   repeated string workspace_roots = 4; repeated string policies = 5;
   string dolgorae_socket = 6;
+  optional bool dolgorae_enabled = 7;
+  optional bool dolgorae_auto_start = 8;
 }
 message SettingsSnapshot {
   uint64 revision = 1; SettingsDefaults defaults = 2; SettingsDefaults resolved_defaults = 3;
@@ -205,6 +207,8 @@ message SettingsServiceUpdateRequest {
   optional string role = 5; optional string policy = 6; optional bool enter_to_send = 7;
   optional string tailnet_host = 8; optional uint32 port = 9;
   optional string theme = 10;
+  optional bool dolgorae_enabled = 11;
+  optional bool dolgorae_auto_start = 12;
 }
 enum SettingsHealthCode {
   SETTINGS_HEALTH_CODE_UNSPECIFIED = 0;
@@ -214,6 +218,7 @@ enum SettingsHealthCode {
   SETTINGS_HEALTH_CODE_RESTART_REQUIRED = 4;
   SETTINGS_HEALTH_CODE_PROVIDER_MISSING = 5;
   SETTINGS_HEALTH_CODE_INCOMPATIBLE = 6;
+  SETTINGS_HEALTH_CODE_DISABLED = 7;
 }
 message SettingsHealth {
   SettingsHealthCode code = 1; string provider_version = 2;

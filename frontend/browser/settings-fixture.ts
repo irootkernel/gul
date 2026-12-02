@@ -1,15 +1,40 @@
 import {create} from "@bufbuild/protobuf";
 import {Code, ConnectError} from "@connectrpc/connect";
-import {SettingsSnapshotSchema, SettingsHealthSchema, SettingsHealthCode, ListProfilesResponseSchema, ListWorkspacesResponseSchema, ListWorkspaceRootsResponseSchema, BrowseWorkspaceResponseSchema, WorkspaceResponseSchema, RemoveWorkspaceResponseSchema, HostFileKind, AdoptControllerResponseSchema, ListToolsResponseSchema, type ToolRegistration, type WorkspaceDetails} from "../../api/generated/ts/gul/v2/gul_pb";
+import {SettingsSnapshotSchema, SettingsHealthSchema, SettingsHealthCode, ListProfilesResponseSchema, ListWorkspacesResponseSchema, ListWorkspaceRootsResponseSchema, BrowseWorkspaceResponseSchema, WorkspaceResponseSchema, RemoveWorkspaceResponseSchema, HostFileKind, AdoptControllerResponseSchema, ListToolsResponseSchema, ToolRegistrationSchema, type ToolRegistration, type WorkspaceDetails} from "../../api/generated/ts/gul/v2/gul_pb";
 import type {ReadClients} from "../src/read-clients";
 
 // Constructed browser evidence only. Server-side credential/CAS/private-file
 // authorization is verified separately through the real authenticated Go routes.
-export function createSettingsFixture({desktop = false, firstRun = false}: {desktop?: boolean; firstRun?: boolean} = {}) {
-  const state = {toolsOffline: false, toolsFail: false, toolWrites: 0, registeredTools: {} as Record<string, ToolRegistration>, revision: 1n, desktop, nativeFilePicker: desktop, setupComplete: !firstRun, provisioning: true, tailnetSaved: firstRun ? "" : "gul-mac.example.ts.net:443", tailnetEffective: firstRun ? "" : "gul-mac.example.ts.net:443", captureMatches: true, conflictNext: false, stale: false, busyWorkspace: false, adoption: "success", calls: {save: 0, native: 0, import: 0, complete: 0, register: 0, remove: 0, adopt: 0}, defaults: {profile: "codex-app", model: "gpt-5", effort: "medium", role: firstRun ? "" : "general", policy: firstRun ? "" : "interactive", enterToSend: true, theme: "system"}, workspaces: firstRun ? [] as WorkspaceDetails[] : [createWorkspace("workspace", "검증 작업 폴더")]};
+export function createSettingsFixture({desktop = false, firstRun = false, optionalSetup}: {desktop?: boolean; firstRun?: boolean; optionalSetup?: string | null} = {}) {
+  const state = {dolgoraeEnabled: !optionalSetup, dolgoraeAutoStart: true, toolsOffline: false, toolsFail: false, failNextGet: false, toolWrites: 0, registeredTools: {} as Record<string, ToolRegistration>, revision: 1n, desktop, nativeFilePicker: desktop, setupComplete: !firstRun, provisioning: true, tailnetSaved: firstRun ? "" : "gul-mac.example.ts.net:443", tailnetEffective: firstRun ? "" : "gul-mac.example.ts.net:443", captureMatches: true, conflictNext: false, stale: false, busyWorkspace: false, adoption: "success", calls: {save: 0, native: 0, import: 0, complete: 0, register: 0, remove: 0, adopt: 0, get: 0}, defaults: {profile: "codex-app", model: "gpt-5", effort: "medium", role: firstRun ? "" : "general", policy: firstRun ? "" : "interactive", enterToSend: true, theme: "system"}, workspaces: firstRun ? [] as WorkspaceDetails[] : [createWorkspace("workspace", "검증 작업 폴더")]};
   function createWorkspace(id: string, name: string) {return create(WorkspaceResponseSchema, {workspace: {workspaceId: id, displayName: name}}).workspace!;}
-  const health = () => create(SettingsHealthSchema, {code: state.toolsOffline ? SettingsHealthCode.OFFLINE : state.tailnetSaved !== state.tailnetEffective ? SettingsHealthCode.RESTART_REQUIRED : state.workspaces.length ? SettingsHealthCode.READY : SettingsHealthCode.SETUP_REQUIRED, providerVersion: "0.2.0", profilesStale: state.stale, connectionConfigured: Boolean(state.tailnetEffective)});
-  const snapshot = () => create(SettingsSnapshotSchema, {revision: state.revision, defaults: state.defaults, resolvedDefaults: state.defaults, desktop: state.desktop, nativeFilePickerAvailable: state.nativeFilePicker, controllerAdoptionAvailable: state.desktop && state.nativeFilePicker, setupComplete: state.setupComplete, provisioningAvailable: state.provisioning, connectionUrl: state.tailnetEffective ? new URL("https://" + state.tailnetEffective + "/").href : "", restartRequired: state.tailnetSaved !== state.tailnetEffective, health: health(), ...(state.desktop ? {savedHost: {port: 17424, tailnetHost: state.tailnetSaved, dolgoraeExecutable: "/fixture/bin/dolgorae"}, effectiveHost: {port: 17424, tailnetHost: state.tailnetEffective, dolgoraeExecutable: "/fixture/bin/dolgorae"}} : {})});
+  if (optionalSetup === "hidden") {
+    state.workspaces.push({...createWorkspace("hidden-workspace", "숨긴 검증 폴더"), hidden: true});
+  }
+  if (optionalSetup === "disabled-tool" || optionalSetup === "tool") {
+    state.registeredTools.haeryong = create(ToolRegistrationSchema, {
+      toolId: "haeryong", enabled: optionalSetup === "tool",
+    });
+  }
+  const restartRequired = () => state.tailnetSaved !== state.tailnetEffective;
+  const health = () => create(SettingsHealthSchema, {
+    code: !state.dolgoraeEnabled ? SettingsHealthCode.DISABLED
+      : restartRequired() ? SettingsHealthCode.RESTART_REQUIRED
+      : state.toolsOffline ? SettingsHealthCode.OFFLINE
+      : state.workspaces.length ? SettingsHealthCode.READY : SettingsHealthCode.SETUP_REQUIRED,
+    providerVersion: state.dolgoraeEnabled ? "0.2.0" : "", profilesStale: state.stale, connectionConfigured: Boolean(state.tailnetEffective),
+  });
+  const host = (tailnetHost: string) => ({
+    port: 17424, tailnetHost, dolgoraeExecutable: "/fixture/bin/dolgorae",
+    dolgoraeEnabled: state.dolgoraeEnabled, dolgoraeAutoStart: state.dolgoraeAutoStart,
+  });
+  const snapshot = () => create(SettingsSnapshotSchema, {
+    revision: state.revision, defaults: state.defaults, resolvedDefaults: state.defaults, desktop: state.desktop,
+    nativeFilePickerAvailable: state.nativeFilePicker, controllerAdoptionAvailable: state.desktop && state.nativeFilePicker,
+    setupComplete: state.setupComplete, provisioningAvailable: state.provisioning, restartRequired: restartRequired(), health: health(),
+    connectionUrl: state.tailnetEffective ? new URL("https://" + state.tailnetEffective + "/").href : "",
+    ...(state.desktop ? {savedHost: host(state.tailnetSaved), effectiveHost: host(state.tailnetEffective)} : {}),
+  });
   function cas(revision: bigint | undefined) {
     if (state.conflictNext) {state.conflictNext = false;state.revision++;throw new ConnectError("changed", Code.Aborted);}
     if (revision !== state.revision) throw new ConnectError("changed", Code.Aborted);
@@ -21,7 +46,7 @@ export function createSettingsFixture({desktop = false, firstRun = false}: {desk
   const toolsSnapshot = (tool?: string, workspace?: string) => create(ListToolsResponseSchema, {
     desktop: state.desktop, revision: state.desktop ? state.revision : 0n,
     tools: [
-      {toolId: "dolgorae", health: state.toolsOffline ? "stopped" : "compatible", builtIn: state.desktop},
+      ...(state.desktop || state.dolgoraeEnabled ? [{toolId: "dolgorae", health: !state.dolgoraeEnabled ? "unavailable" : state.toolsOffline ? "stopped" : "compatible", builtIn: state.desktop}] : []),
       ...["podway", "haeryong", "sorage", "gaori"].filter(id => state.desktop || state.registeredTools[id]?.remote || id === "haeryong").map(toolId => {
         const registration = state.registeredTools[toolId];
         return {toolId, health: observedTools[`${toolId}:${workspace ?? ""}`] ?? observedTools[toolId] ??
@@ -47,13 +72,22 @@ export function createSettingsFixture({desktop = false, firstRun = false}: {desk
       return toolsSnapshot();
     },
     async adoptController(req) {native();if (!req.confirmed || !req.sessionId) throw new ConnectError("invalid", Code.InvalidArgument);state.calls.adopt++;if(state.adoption==="cancel")throw new ConnectError("cancelled",Code.Canceled);if(state.adoption==="failure")throw new ConnectError("fixture verification refused",Code.FailedPrecondition);return create(AdoptControllerResponseSchema);},
-    async get() {return snapshot();},
+    async get() {
+      state.calls.get++;
+      if (state.failNextGet) {
+        state.failNextGet = false;
+        throw new ConnectError("fixture Settings read failed", Code.Unavailable);
+      }
+      return snapshot();
+    },
     async getHealth() {return health();},
     async retryProvider() {return health();},
-    async listProfiles() {return create(ListProfilesResponseSchema, {stale: state.stale, profiles: [{name: "codex-app", runtimeVersion: "0.172.0", models: [{modelId: "gpt-5", isDefault: true, efforts: ["low", "medium", "high"]}]}]});},
+    async listProfiles() {if (!state.dolgoraeEnabled) return create(ListProfilesResponseSchema);return create(ListProfilesResponseSchema, {stale: state.stale, profiles: [{name: "codex-app", runtimeVersion: "0.172.0", models: [{modelId: "gpt-5", isDefault: true, efforts: ["low", "medium", "high"]}]}]});},
     async update(req) {
+      if (req.tailnetHost !== undefined || req.port !== undefined || req.dolgoraeEnabled !== undefined || req.dolgoraeAutoStart !== undefined) native();
       cas(req.expectedRevision);state.calls.save++;
-      if (!state.desktop && (req.tailnetHost !== undefined || req.port !== undefined)) throw new ConnectError("native required", Code.PermissionDenied);
+      if (req.dolgoraeEnabled !== undefined) state.dolgoraeEnabled = req.dolgoraeEnabled;
+      if (req.dolgoraeAutoStart !== undefined) state.dolgoraeAutoStart = req.dolgoraeAutoStart;
       for (const key of ["profile", "model", "effort", "role", "policy", "enterToSend", "theme"] as const) if (req[key] !== undefined) Object.assign(state.defaults, {[key]: req[key]});
       if (req.tailnetHost !== undefined) state.tailnetSaved = req.tailnetHost.includes(":") ? req.tailnetHost : req.tailnetHost + ":443";
       state.revision++;return snapshot();
@@ -65,7 +99,6 @@ export function createSettingsFixture({desktop = false, firstRun = false}: {desk
     },
     async completeSetup(req) {
       native();cas(req.expectedRevision);
-      if (state.tailnetSaved !== state.tailnetEffective || !state.provisioning || !state.captureMatches || !state.workspaces.length) throw new ConnectError("setup required", Code.FailedPrecondition);
       state.calls.complete++;state.setupComplete=true;state.revision++;return snapshot();
     },
   };

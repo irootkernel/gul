@@ -19,6 +19,7 @@ const (
 )
 
 var (
+	ErrDisabled        = errors.New("dolgorae v2 disabled")
 	ErrUnavailable     = errors.New("dolgorae v2 daemon unavailable")
 	ErrPayloadTooLarge = errors.New("dolgorae v2 payload exceeds size bound")
 )

@@ -51,6 +51,10 @@ func (e *Engine) resolveWorkspacePath(ctx context.Context, subject, workspaceID 
 }
 
 func (e *Engine) ListRoles(ctx context.Context, subject, workspaceID string) ([]dolgoraev2.RoleSummary, error) {
+	ctx, err := e.SessionContext(ctx)
+	if err != nil {
+		return nil, err
+	}
 	if e.Client == nil {
 		return nil, ErrUnavailable
 	}
@@ -66,6 +70,10 @@ func (e *Engine) ListRoles(ctx context.Context, subject, workspaceID string) ([]
 }
 
 func (e *Engine) GetRole(ctx context.Context, subject, workspaceID, name string) (dolgoraev2.RoleDetail, error) {
+	ctx, err := e.SessionContext(ctx)
+	if err != nil {
+		return dolgoraev2.RoleDetail{}, err
+	}
 	if e.Client == nil {
 		return dolgoraev2.RoleDetail{}, ErrUnavailable
 	}
@@ -87,6 +95,10 @@ func (e *Engine) GetRole(ctx context.Context, subject, workspaceID, name string)
 // <workspace>/.dolgorae/roles/<name>.md, refusing symlinks or path escapes,
 // and reloads the parsed Role through Dolgorae v2.
 func (e *Engine) SaveWorkspaceRole(ctx context.Context, subject string, p SaveRoleParams) (dolgoraev2.RoleDetail, error) {
+	ctx, err := e.SessionContext(ctx)
+	if err != nil {
+		return dolgoraev2.RoleDetail{}, err
+	}
 	if e.Meta == nil {
 		return dolgoraev2.RoleDetail{}, ErrUnavailable
 	}

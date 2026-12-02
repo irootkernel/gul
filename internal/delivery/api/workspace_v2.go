@@ -59,7 +59,7 @@ func (h *WorkspaceV2Handler) List(ctx context.Context, _ *connect.Request[pb.Wor
 	return connect.NewResponse(out), nil
 }
 func (h *WorkspaceV2Handler) ListRoots(ctx context.Context, _ *connect.Request[pb.WorkspaceServiceListRootsRequest]) (*connect.Response[pb.ListWorkspaceRootsResponse], error) {
-	if _, err := h.Local.access(ctx); err != nil {
+	if _, err := h.local(ctx); err != nil {
 		return nil, err
 	}
 	ws := h.workspaces()
@@ -76,7 +76,7 @@ func (h *WorkspaceV2Handler) ListRoots(ctx context.Context, _ *connect.Request[p
 	return connect.NewResponse(out), nil
 }
 func (h *WorkspaceV2Handler) Browse(ctx context.Context, r *connect.Request[pb.WorkspaceServiceBrowseRequest]) (*connect.Response[pb.BrowseWorkspaceResponse], error) {
-	if _, err := h.Local.access(ctx); err != nil {
+	if _, err := h.local(ctx); err != nil {
 		return nil, err
 	}
 	ws := h.workspaces()
@@ -94,7 +94,7 @@ func (h *WorkspaceV2Handler) Browse(ctx context.Context, r *connect.Request[pb.W
 	return connect.NewResponse(out), nil
 }
 func (h *WorkspaceV2Handler) Register(ctx context.Context, r *connect.Request[pb.WorkspaceServiceRegisterRequest]) (*connect.Response[pb.WorkspaceResponse], error) {
-	subject, err := h.Local.access(ctx)
+	subject, err := h.local(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -115,9 +115,6 @@ func (h *WorkspaceV2Handler) RegisterFromNativePicker(ctx context.Context, r *co
 	}
 	if h.Local.Boundary == nil || !h.Local.Boundary.DesktopAllowed(ctx) {
 		return nil, accessError(connect.CodePermissionDenied, "desktop authority required")
-	}
-	if _, err := h.Local.access(ctx); err != nil {
-		return nil, err
 	}
 	if h.Settings == nil || h.Settings.Store == nil {
 		return nil, workspaceError(workspace.ErrHostSelectionUnavailable)

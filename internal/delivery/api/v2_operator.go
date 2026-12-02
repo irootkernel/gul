@@ -222,7 +222,7 @@ func (h *ReadHandler) GetInteraction(ctx context.Context, r *connect.Request[v2.
 }
 
 func (h *ReadHandler) ResolveInteraction(ctx context.Context, r *connect.Request[v2.ResolveInteractionRequest]) (*connect.Response[v2.ResolveInteractionResponse], error) {
-	subject, err := h.access(ctx)
+	ctx, subject, err := h.sessionAccess(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -307,7 +307,7 @@ func (h *ReadHandler) ResolveInteraction(ctx context.Context, r *connect.Request
 }
 
 func (h *ReadHandler) RecoverInteraction(ctx context.Context, r *connect.Request[v2.RecoverInteractionRequest]) (*connect.Response[v2.ResolveInteractionResponse], error) {
-	if _, err := h.access(ctx); err != nil {
+	if _, _, err := h.sessionAccess(ctx); err != nil {
 		return nil, err
 	}
 	return connect.NewResponse(&v2.ResolveInteractionResponse{
@@ -401,7 +401,7 @@ func (h *ReadHandler) RecoverRun(ctx context.Context, r *connect.Request[v2.Reco
 }
 
 func (h *ReadHandler) ReconcileRun(ctx context.Context, r *connect.Request[v2.ReconcileRunRequest]) (*connect.Response[v2.RunActionResponse], error) {
-	if _, err := h.access(ctx); err != nil {
+	if _, _, err := h.sessionAccess(ctx); err != nil {
 		return nil, err
 	}
 	return connect.NewResponse(&v2.RunActionResponse{

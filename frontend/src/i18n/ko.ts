@@ -162,6 +162,8 @@ export const ko = {
   sessionsPendingUnit: "개 세션 대기",
   openSession: "세션 열기",
   driverHealthTitle: "Dolgorae v2 프로바이더 상태",
+  dolgoraeDisabled: "Dolgorae가 비활성화되어 있습니다.",
+  dolgoraeStatusFailed: "Dolgorae 상태를 확인할 수 없습니다.",
   driverHealthUnavailable: "프로바이더 상태를 불러오지 못했습니다.",
   driverReady: "사용 가능",
   driverUnavailable: "사용 불가",

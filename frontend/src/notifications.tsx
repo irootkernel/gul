@@ -14,10 +14,10 @@ function notificationError(error: unknown): string {
     default: return "알림 설정을 확인하지 못했습니다. 연결과 브라우저 권한을 확인한 뒤 다시 시도해 주세요.";
   }
 }
-export function NotificationSettings({clients, desktop}: {clients: ReadClients;desktop: boolean}) {
-  return desktop ? null : <BrowserNotifications clients={clients} />;
+export function NotificationSettings({clients, desktop, dolgoraeEnabled = false}: {clients: ReadClients; desktop: boolean; dolgoraeEnabled?: boolean}) {
+  return desktop ? null : <BrowserNotifications clients={clients} dolgoraeEnabled={dolgoraeEnabled} />;
 }
-function BrowserNotifications({clients}: {clients: ReadClients}) {
+function BrowserNotifications({clients, dolgoraeEnabled}: {clients: ReadClients; dolgoraeEnabled: boolean}) {
   const support = pushSupport();
   const [permission, setPermission] = useState(notificationPermission);
   const [registration, setRegistration] = useState<ServiceWorkerRegistration>();
@@ -27,7 +27,7 @@ function BrowserNotifications({clients}: {clients: ReadClients}) {
   const pending = useRef(false);
   const status = useQuery({queryKey: ["push-registration"], queryFn: ({signal}) => clients.push.getVapidKey({}, {signal}), enabled: support === "ready", retry: 0});
   const id = status.data?.subscriptionId ?? "";
-  const sessions = useQuery({queryKey: ["push-test-sessions"], queryFn: ({signal}) => clients.sessions.listSessions({limit: 100}, {signal}), enabled: support === "ready" && Boolean(id), retry: 0});
+  const sessions = useQuery({queryKey: ["push-test-sessions"], queryFn: ({signal}) => clients.sessions.listSessions({limit: 100}, {signal}), enabled: dolgoraeEnabled && support === "ready" && Boolean(id), retry: 0});
   useEffect(() => {
     if (support !== "ready") return;
     let live = true;
@@ -38,9 +38,9 @@ function BrowserNotifications({clients}: {clients: ReadClients}) {
     return () => {live = false;};
   }, [support]);
   useEffect(() => {
-    if (!sessions.data || sessions.isFetching || sessions.isError) return;
+    if (!dolgoraeEnabled || !sessions.data || sessions.isFetching || sessions.isError) return;
     void attentionBadge(sessions.data.sessions.some(s => s.pendingApprovals > 0 || s.unread || s.state === SessionState.NEEDS_ATTENTION), !sessions.data.nextBeforeSessionId);
-  }, [sessions.dataUpdatedAt, sessions.isFetching]);
+  }, [dolgoraeEnabled, sessions.dataUpdatedAt, sessions.isFetching]);
   function action(work: () => Promise<void>) {
     if (pending.current) return;
     pending.current = true;setBusy(true);setError("");setNotice("");
@@ -87,7 +87,7 @@ function BrowserNotifications({clients}: {clients: ReadClients}) {
     });
   }
   function test() {
-    if (!id || !selected) return;
+    if (!dolgoraeEnabled || !id || !selected) return;
     action(async () => {
       const result = await clients.push.sendTest({subscriptionId: id, sessionId: selected});
       if (!result.queued) throw new Error("test notification unavailable");
@@ -109,7 +109,7 @@ function BrowserNotifications({clients}: {clients: ReadClients}) {
         <button type="button" disabled={busy || status.isFetching} onClick={refresh}>알림 상태 다시 확인</button>
         {permission === "granted" && !id && !subscription && <button type="button" disabled={busy || !registration || !status.data} onClick={enable}>이 브라우저에서 알림 켜기</button>}
         {(id || subscription) && <button type="button" disabled={busy} onClick={disable}>알림 끄기</button>}
-        {id && subscription && <div className="read-push-test">
+        {dolgoraeEnabled && id && subscription && <div className="read-push-test">
           <label className="read-field">테스트할 세션<select aria-label="테스트할 세션" value={selected} disabled={busy} onChange={e => setSelected(e.target.value)}><option value="">세션을 선택해 주세요</option>{sessions.data?.sessions.map(s => <option key={s.sessionId} value={s.sessionId}>{s.name}</option>)}</select></label>
           {sessions.data?.sessions.length === 0 && <p>세션을 만든 뒤 테스트 알림을 보낼 수 있습니다.</p>}
           {sessions.isError && <p role="alert">테스트할 세션을 불러오지 못했습니다. <button type="button" onClick={() => void sessions.refetch()}>다시 확인</button></p>}

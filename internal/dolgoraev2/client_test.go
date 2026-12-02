@@ -404,18 +404,8 @@ func TestManagerRechecksSocketBeforeAutoStart(t *testing.T) {
 }
 
 func TestManagerStartLaunchesFixtureWhenSocketIsMissing(t *testing.T) {
-	dir, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	executable, marker := filepath.Join(dir, "dolgorae"), filepath.Join(dir, "started")
-	t.Setenv("GUL_TEST_AUTOSTART_MARKER", marker)
-	t.Setenv("AQUARIUM_CONTEXT", "fixture-context")
-	t.Setenv("DOLGORAE_ACTOR_TOKEN", "fixture-token")
-	if err := os.WriteFile(executable, []byte("#!/bin/sh\nif [ \"${AQUARIUM_CONTEXT+x}${DOLGORAE_ACTOR_TOKEN+x}\" ]; then exit 1; fi\nprintf '%s\\n' \"$@\" > \"$GUL_TEST_AUTOSTART_MARKER\"\n"), 0700); err != nil {
-		t.Fatal(err)
-	}
-	socket := filepath.Join(dir, "missing.sock")
+	dir, socket, marker := fakeDolgoraeEnvironment(t)
+	executable := filepath.Join(dir, "dolgorae")
 	m := NewManager(ManagerConfig{SocketPath: socket, HomeDir: dir, Executable: executable, AutoStart: true})
 	if err := m.Start(t.Context()); err != nil {
 		t.Fatal(err)

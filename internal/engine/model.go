@@ -176,7 +176,7 @@ type CreateResult struct {
 type SubmitResult struct {
 	TurnID  string
 	Draft   Draft
-	Summary Summary
+	Summary *Summary
 }
 
 type CreationOptions struct {

@@ -172,11 +172,10 @@ function ToolEditor({row, revision, workspaces, disabled, refresh, save, close}:
   </form>;
 }
 
-export function ToolRegistry({clients, workspaces, disabled, settingsKey}: {
-  clients: ReadClients; workspaces: WorkspaceDetails[]; disabled: boolean; settingsKey: string[];
+export function ToolRegistry({clients, tools, providerDisabled = false, workspaces, disabled, settingsKey}: {
+  clients: ReadClients; tools: ReturnType<typeof useToolHealth>; providerDisabled?: boolean; workspaces: WorkspaceDetails[]; disabled: boolean; settingsKey: string[];
 }) {
   const query = useQueryClient();
-  const tools = useToolHealth(clients);
   const [editing, setEditing] = useState("");
   const [saved, setSaved] = useState(false);
   const [reviewing, setReviewing] = useState(false);
@@ -199,7 +198,7 @@ export function ToolRegistry({clients, workspaces, disabled, settingsKey}: {
     {saved && <p role="status">{copy.saved}</p>}
     {tools.data && <>
       {!tools.data.desktop && <p>{copy.desktopGuide}</p>}
-      {tools.data.tools.map(row => <section key={row.toolId}>
+      {tools.data.tools.filter(row => tools.data.desktop || !providerDisabled || row.toolId !== "dolgorae").map(row => <section key={row.toolId}>
         <ToolSummary row={row} />
         {tools.data.desktop && <StoredTool row={row} {...(reviewing && editing === row.toolId ? {open: true} : {})} />}
         {tools.data.desktop && !row.builtIn && (editing === row.toolId

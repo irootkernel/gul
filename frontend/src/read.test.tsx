@@ -3,8 +3,8 @@ import {create} from "@bufbuild/protobuf";
 import type {Transport} from "@connectrpc/connect";
 import {renderToStaticMarkup} from "react-dom/server";
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query";
-import {ConversationItemSchema, ConversationKind, DeltaKind, Health, ListConversationResponseSchema, SafeActivitySchema, SessionMode, SessionState, SessionSummarySchema, WatchResponseSchema} from "../../api/generated/ts/gul/v2/gul_pb";
-import {ChronoStepCard, composerTextareaRows, createDraftSaveMachine, groupActivitiesByTurn, isWorkspaceWriterActive, NewSessionView, resolveDetachedState, SessionLink, shouldSubmitComposerKey, sortActivitiesChronologically} from "./read-app";
+import {ConversationItemSchema, ConversationKind, DeltaKind, Health, ListConversationResponseSchema, SafeActivitySchema, SessionMode, SessionState, SessionSummarySchema, SettingsHealthCode, SettingsSnapshotSchema, WatchResponseSchema} from "../../api/generated/ts/gul/v2/gul_pb";
+import {ChronoStepCard, composerTextareaRows, createDraftSaveMachine, groupActivitiesByTurn, isWorkspaceWriterActive, NewSessionView, resolveDetachedState, SessionLink, sessionReadsAllowed, shouldSubmitComposerKey, sortActivitiesChronologically} from "./read-app";
 import {ReadMarkdown} from "./read-markdown";
 import {formatRoute, readRoute} from "./read-router";
 import {reduceDelta, type StreamState} from "./read-stream";
@@ -274,4 +274,18 @@ test("M9, M10, M11, M13, L1: writer active, relative time, markdown tables, and 
   expect(resolveDetachedState({detached: true, entry: "42"}, {entry: "", tab: undefined})).toEqual({detached: false, entry: ""});
   // Switching to a sub-tab preserves the detached cursor until returning or resetting.
   expect(resolveDetachedState({detached: true, entry: "42"}, {entry: "", tab: "changes"})).toEqual({detached: true, entry: "42"});
+});
+
+test("D50 session reads require successful Settings health and recover after a failed refetch", () => {
+  expect(sessionReadsAllowed(undefined)).toBe(false);
+  for (const [code, allowed] of [
+    [SettingsHealthCode.UNSPECIFIED, false],
+    [SettingsHealthCode.DISABLED, false],
+    [SettingsHealthCode.OFFLINE, true],
+    [SettingsHealthCode.READY, true],
+  ] as const) {
+    const data = create(SettingsSnapshotSchema, {desktop: false, health: {code}});
+    expect(sessionReadsAllowed({status: "error", data})).toBe(false);
+    expect(sessionReadsAllowed({status: "success", data})).toBe(allowed);
+  }
 });

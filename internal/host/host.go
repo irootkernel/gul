@@ -311,6 +311,7 @@ func (h *Host) Start(ctx context.Context) (err error) {
 	h.manager = assembled.manager
 	if h.config.Settings != nil && h.manager != nil {
 		mgr := h.manager
+		h.config.Settings.Manager = mgr
 		h.config.Settings.Capabilities = func(ctx context.Context, refresh bool) (*dolgoraev2.Capabilities, error) {
 			if refresh || mgr.Capabilities() == nil {
 				if err := mgr.Probe(ctx); err != nil {
@@ -456,9 +457,10 @@ func (h *Host) Start(ctx context.Context) (err error) {
 }
 func dolgoraeRow(manager *dolgoraev2.Manager) settings.ToolRow {
 	if manager == nil {
-		return settings.BuiltInDolgoraeRow("", dolgoraev2.APIVersion, dolgoraev2.ConsumerOpenAPIDigest, domain.ToolUnavailable)
+		return settings.BuiltInDolgoraeRow("", dolgoraev2.APIVersion, dolgoraev2.ConsumerOpenAPIDigest, domain.ToolUnavailable, true)
 	}
-	return settings.BuiltInDolgoraeRow(manager.SocketPath(), dolgoraev2.APIVersion, dolgoraev2.ConsumerOpenAPIDigest, manager.RegistryHealth())
+	enabled, _ := manager.Mode()
+	return settings.BuiltInDolgoraeRow(manager.SocketPath(), dolgoraev2.APIVersion, dolgoraev2.ConsumerOpenAPIDigest, manager.RegistryHealth(), enabled)
 }
 
 func (h *Host) nativeHandler(w http.ResponseWriter, r *http.Request) {

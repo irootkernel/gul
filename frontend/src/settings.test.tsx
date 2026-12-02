@@ -1,13 +1,13 @@
 import {create} from "@bufbuild/protobuf";
-import {ListToolsResponseSchema, ToolRowSchema} from "../../api/generated/ts/gul/v2/gul_pb";
+import {ListToolsResponseSchema, ListWorkspacesResponseSchema, SettingsHealthCode, SettingsSnapshotSchema, ToolRowSchema} from "../../api/generated/ts/gul/v2/gul_pb";
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query";
 import {newToolRegistration, parseToolEnvironment, ToolRegistry, ToolSummary} from "./tool-registry";
-import {toolsKey} from "./tool-health";
+import {toolsKey, useToolHealth} from "./tool-health";
 import type {ReadClients} from "./read-clients";
 import {test, expect} from "bun:test";
 import {renderToStaticMarkup} from "react-dom/server";
 import {Code, ConnectError} from "@connectrpc/connect";
-import {canSaveDefaultSettings, ConnectionGuide, normalizeTheme, safeConnectionURL, settingsError, type DefaultDraft} from "./settings";
+import {canSaveDefaultSettings, ConnectionGuide, normalizeTheme, safeConnectionURL, SettingsPanel, settingsError, settingsKey, workspacesKey, type DefaultDraft} from "./settings";
 
 test("connection guidance contains only the canonical credential-free HTTPS root", () => {
   for (const url of ["https://user:password@example.ts.net/", "http://example.ts.net/", "https://example.ts.net/?token=secret", "https://example.ts.net/#secret", "https://example.ts.net/private", "not a url"]) {
@@ -84,7 +84,7 @@ test("desktop tools display the saved Sorage root and Gaori binary with their pi
       tools: [sorage, gaori].map(registration => ({toolId: registration.toolId, health: "compatible", registration})),
     }));
     const html = renderToStaticMarkup(<QueryClientProvider client={client}>
-      <ToolRegistry clients={{} as ReadClients} workspaces={[]} disabled={false} settingsKey={["settings"]} />
+      <RegistryFixture />
     </QueryClientProvider>);
     expect(html).toContain("Sorage</strong> · 호환");
     expect(html).toContain("Gaori</strong> · 호환");
@@ -92,5 +92,51 @@ test("desktop tools display the saved Sorage root and Gaori binary with their pi
       if (desktop) expect(html).toContain(detail);
       else expect(html).not.toContain(detail);
     }
+  }
+});
+
+function RegistryFixture() {
+  const clients = {} as ReadClients;
+  const tools = useToolHealth(clients);
+  return <ToolRegistry clients={clients} tools={tools} workspaces={[]} disabled={false} settingsKey={settingsKey} />;
+}
+
+test("D50 desktop setup can finish with an enabled tool or visible Workspace while Dolgorae is disabled", () => {
+  const location = Object.getOwnPropertyDescriptor(globalThis, "location");
+  Object.defineProperty(globalThis, "location", {configurable: true, value: {search: ""}});
+  try {
+    for (const {workspace, enabled, restart, allowed} of [
+      {workspace: "visible", allowed: true},
+      {enabled: true, allowed: true},
+      {workspace: "hidden", allowed: false},
+      {enabled: false, allowed: false},
+      {enabled: true, restart: true, allowed: false},
+    ]) {
+      const query = new QueryClient();
+      query.setQueryData(settingsKey, create(SettingsSnapshotSchema, {
+        desktop: true, restartRequired: Boolean(restart), health: {code: SettingsHealthCode.DISABLED},
+        effectiveHost: {dolgoraeEnabled: false, dolgoraeAutoStart: true},
+      }));
+      query.setQueryData(workspacesKey, create(ListWorkspacesResponseSchema, {
+        workspaces: workspace ? [{workspaceId: "fixture", hidden: workspace === "hidden"}] : [],
+      }));
+      query.setQueryData(toolsKey, create(ListToolsResponseSchema, {
+        desktop: true, tools: [
+          {toolId: "dolgorae", builtIn: true, registration: {enabled: true}},
+          {toolId: "haeryong", health: "stopped", registration: {enabled: Boolean(enabled)}},
+        ],
+      }));
+      const html = renderToStaticMarkup(<QueryClientProvider client={query}>
+        <SettingsPanel clients={{} as ReadClients} wizard />
+      </QueryClientProvider>);
+      expect(html).toContain("Dolgorae가 비활성화되어 있습니다.");
+      expect(html.match(/role="switch"/g)).toHaveLength(2);
+      const complete = html.match(/<button[^>]*>초기 설정 마치기<\/button>/)?.[0];
+      expect(complete).toBeDefined();
+      expect(complete?.includes("disabled")).toBe(!allowed);
+    }
+  } finally {
+    if (location) Object.defineProperty(globalThis, "location", location);
+    else Reflect.deleteProperty(globalThis, "location");
   }
 });

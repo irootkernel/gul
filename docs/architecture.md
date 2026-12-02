@@ -6,7 +6,7 @@
 | Product | Gul |
 | Version | 0.1.0-dolgorae-consumer-v2-target |
 | Status | Shipped Dolgorae v2 baseline and approved cockpit target. Historical acceptance retains its original scope |
-| Last updated | 2026-12-02 |
+| Last updated | 2026-12-03 |
 
 
 ## E16-T16 usable-product completion amendment, approved 2026-11-17
@@ -1360,8 +1360,28 @@ step-up and remote-scope checks before routing to typed service or CLI
 adapters. The browser receives Gul projections and allowlisted errors and
 events. Event fan-in filters origin, remote exposure and handle before
 serializing snapshots, live events and replay. Tools retain state and
-operation authority. The Dolgorae v2 manager and client keep the shipped path
-under D32.
+operation authority. The Dolgorae v2 manager and client keep the shipped
+transport under D32. Under D50 the Mac desktop can change the live mode through
+Settings. The saved revision and Manager application are serialized. Port,
+Tailnet host, executable, and socket changes still take effect at startup
+subject to explicit CLI overrides.
+
+Automatic mode probes the verified Unix socket before resolving an executable
+and checks it again before spawning. Manual mode keeps socket probes active.
+Disablement and Manager shutdown close the current generation. They cancel
+probes, event readers and pending auto-start work. New session calls and
+follow-up transmissions from an old generation fail closed. A unary mutation
+already admitted to the transport keeps its request context and original
+response. Only the current enabled generation can register watchers and
+publish session events. Global health and heartbeats continue while Dolgorae
+is disabled.
+
+Workspace registration uses the local inspector behind the existing root,
+relative-path and identity checks. It identifies the canonical directory as
+`ws-` followed by the first 12 SHA-256 bytes encoded as lowercase hex.
+Existing attachment IDs and stored provider IDs are retained. Settings and the
+Workspace view share the local Workspace inventory. The Workspace view requests
+session-derived writer badges only after Settings confirms Dolgorae is enabled.
 
 Session creation looks up the registered Workspace once. Gul derives Git
 anchors from the opened canonical directory after checking its recorded device

@@ -49,6 +49,8 @@ type Record struct {
 	Port               int                                       `json:"port"`
 	TailnetHost        string                                    `json:"tailnet_host"`
 	DolgoraeExecutable string                                    `json:"dolgorae_executable"`
+	DolgoraeEnabled    *bool                                     `json:"dolgorae_enabled,omitempty"`
+	DolgoraeAutoStart  *bool                                     `json:"dolgorae_auto_start,omitempty"`
 	DolgoraeSocket     string                                    `json:"dolgorae_socket,omitempty"`
 	WorkspaceRoots     []string                                  `json:"workspace_roots"`
 	Policies           []string                                  `json:"policies"`
@@ -59,12 +61,25 @@ type Record struct {
 	// Zero preserves the default for existing host-local settings files.
 	ConversationRetentionDays uint32 `json:"conversation_retention_days,omitempty"`
 }
+
+func (r Record) DolgoraeMode() (enabled, autoStart bool) {
+	return r.DolgoraeEnabled == nil || *r.DolgoraeEnabled, r.DolgoraeAutoStart == nil || *r.DolgoraeAutoStart
+}
+
 type Store struct {
 	mu   sync.Mutex
 	root string
 }
 
 func clone(r Record) Record {
+	if r.DolgoraeEnabled != nil {
+		enabled := *r.DolgoraeEnabled
+		r.DolgoraeEnabled = &enabled
+	}
+	if r.DolgoraeAutoStart != nil {
+		autoStart := *r.DolgoraeAutoStart
+		r.DolgoraeAutoStart = &autoStart
+	}
 	r.WorkspaceRoots = slices.Clone(r.WorkspaceRoots)
 	r.Policies = slices.Clone(r.Policies)
 	if r.Tools != nil {

@@ -32,7 +32,7 @@ func (s *Service) ListToolSelection(dolgorae ToolRow, remote bool, tool domain.T
 		return 0, nil, err
 	}
 	var rows []ToolRow
-	if tool == "" || tool == domain.ToolDolgorae {
+	if enabled, _ := s.DolgoraeMode(); (!remote || enabled) && (tool == "" || tool == domain.ToolDolgorae) {
 		rows = append(rows, dolgorae)
 	}
 	for _, id := range domain.ToolIDs() {
@@ -128,11 +128,11 @@ func toolHealth(reg domain.ToolRegistration, stat func(string) (fs.FileInfo, err
 }
 
 // BuiltInDolgoraeRow projects the existing default instance without registering it.
-func BuiltInDolgoraeRow(socket, apiVersion, digest string, health domain.ToolHealth) ToolRow {
+func BuiltInDolgoraeRow(socket, apiVersion, digest string, health domain.ToolHealth, enabled bool) ToolRow {
 	return ToolRow{
 		ID: domain.ToolDolgorae, Health: health, BuiltIn: true, APIVersion: apiVersion,
 		Registration: &domain.ToolRegistration{
-			ID: domain.ToolDolgorae, Enabled: true, Remote: true,
+			ID: domain.ToolDolgorae, Enabled: enabled, Remote: true,
 			Locator: domain.ToolLocator{Kind: domain.LocatorSocket, Path: socket},
 			Pin:     domain.ToolPin{Kind: domain.PinDigest, Value: digest},
 		},

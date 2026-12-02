@@ -3,11 +3,12 @@ import type {ReactNode} from "react";
 import {create} from "@bufbuild/protobuf";
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query";
 import {renderToStaticMarkup} from "react-dom/server";
-import {Health, SessionMode, SessionState, SessionSummarySchema} from "../../api/generated/ts/gul/v2/gul_pb";
+import {Health, ListWorkspacesResponseSchema, SessionMode, SessionState, SessionSummarySchema} from "../../api/generated/ts/gul/v2/gul_pb";
 import {ApprovalQueue} from "./approval-queue";
 import {formatRoute, readRoute, type ReadRoute} from "./read-router";
 import {RolesView, hasOutputSchema, validateRoleDraft} from "./roles-view";
 import {buildSessionForest, SessionTreeView} from "./session-tree";
+import {workspacesKey} from "./settings";
 import {WorkspacesCockpitView} from "./workspaces-view";
 import type {ReadClients} from "./read-clients";
 
@@ -174,4 +175,25 @@ describe("Cockpit SSR smoke tests", () => {
     expect(wsHtml).toContain("워크스페이스 파일 &amp; Diff");
     expect(wsHtml).toContain("role=\"tablist\"");
   });
+});
+
+test("D50 local Workspace list hides cached Dolgorae writers and creation links when disabled", () => {
+  const qc = new QueryClient();
+  qc.setQueryData(workspacesKey, create(ListWorkspacesResponseSchema, {
+    workspaces: [
+      {workspaceId: "ws-1", displayName: "로컬 Workspace"},
+      {workspaceId: "hidden", displayName: "숨긴 Workspace", hidden: true},
+    ],
+  }));
+  qc.setQueryData(["sessions", "workspace-writers"], {sessions: [mkSession()]});
+  const render = (enabled: boolean) => renderToStaticMarkup(<QueryClientProvider client={qc}>
+    <WorkspacesCockpitView clients={{files: {}} as unknown as ReadClients} dolgoraeEnabled={enabled}
+      navigate={() => {}} onNavigateWorkspace={() => {}} />
+  </QueryClientProvider>);
+  const disabled = render(false);
+  expect(disabled).toContain("로컬 Workspace");
+  expect(disabled).not.toContain("숨긴 Workspace");
+  expect(disabled).not.toContain("에이전트 쓰기 활성");
+  expect(disabled).not.toContain("/new?workspace=");
+  expect(render(true)).toContain("에이전트 쓰기 활성");
 });

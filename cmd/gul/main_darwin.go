@@ -90,11 +90,6 @@ func runCommand(ctx context.Context, args []string, openDesktop func(host.Attach
 		Policies:           policies,
 		Defaults:           appconfig.Defaults{EnterToSend: true},
 	}
-	if initial.DolgoraeExecutable == "" && initial.DolgoraeSocket == "" {
-		if found, err := exec.LookPath("dolgorae"); err == nil {
-			initial.DolgoraeExecutable, _ = filepath.Abs(found)
-		}
-	}
 	saved, configErr := initial, error(nil)
 	if mode != "diagnose" {
 		saved, configErr = appconfig.Load(*data)
@@ -114,6 +109,12 @@ func runCommand(ctx context.Context, args []string, openDesktop func(host.Attach
 		logDirectory = filepath.Join(*data, "logs")
 	}
 	if mode == "launchd-plist" {
+		enabled, autoStart := effective.DolgoraeMode()
+		if enabled && autoStart && *executable == "" && *socketPath == "" {
+			if found, err := exec.LookPath("dolgorae"); err == nil {
+				*executable, _ = filepath.Abs(found)
+			}
+		}
 		binary, e := os.Executable()
 		if e != nil {
 			return e

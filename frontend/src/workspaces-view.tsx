@@ -4,6 +4,7 @@ import {SessionMode, SessionState} from "../../api/generated/ts/gul/v2/gul_pb";
 import {ChangesPane, isGitListingAuthoritative, workspaceChangedFilesKey} from "./changes-pane";
 import {FilePane, rootFileLocation, type FileLocation} from "./file-pane";
 import {ko} from "./i18n/ko";
+import {workspacesKey} from "./settings";
 import type {ReadClients} from "./read-clients";
 
 function locationFromPath(filePath?: string): FileLocation {
@@ -17,6 +18,7 @@ type WorkspaceSubtab = (typeof SUBTABS)[number];
 
 export function WorkspacesCockpitView({
   clients,
+  dolgoraeEnabled = false,
   navigate,
   workspaceId,
   tab = "changes",
@@ -24,6 +26,7 @@ export function WorkspacesCockpitView({
   onNavigateWorkspace,
 }: {
   clients: ReadClients;
+  dolgoraeEnabled?: boolean;
   navigate: (event: MouseEvent<HTMLAnchorElement>) => void;
   workspaceId?: string | undefined;
   tab?: WorkspaceSubtab | undefined;
@@ -31,18 +34,19 @@ export function WorkspacesCockpitView({
   onNavigateWorkspace: (workspaceId: string, tab: WorkspaceSubtab, filePath?: string) => void;
 }) {
   const workspacesQuery = useQuery({
-    queryKey: ["creation-workspaces"],
-    queryFn: ({signal}) => clients.sessions.listSessions({limit: 1}, {signal}),
+    queryKey: workspacesKey,
+    queryFn: ({signal}) => clients.workspaces.list({}, {signal}),
     retry: 0,
   });
   const activeSessionsQuery = useQuery({
     queryKey: ["sessions", "workspace-writers"],
     queryFn: ({signal}) => clients.sessions.listSessions({limit: 100}, {signal}),
+    enabled: dolgoraeEnabled,
     retry: 0,
     staleTime: 30000,
   });
 
-  const workspaces = workspacesQuery.data?.workspaces ?? [];
+  const workspaces = workspacesQuery.data?.workspaces.filter(w => !w.hidden) ?? [];
   const selectedId = (workspaceId && workspaces.some(w => w.workspaceId === workspaceId))
     ? workspaceId
     : (workspaces[0]?.workspaceId ?? workspaceId ?? "");
@@ -73,7 +77,7 @@ export function WorkspacesCockpitView({
     ? changedFiles.data.entries.length
     : undefined;
 
-  const writerActive = Boolean(
+  const writerActive = dolgoraeEnabled && Boolean(
     activeSessionsQuery.data?.sessions.some(
       s => s.workspaceId === selectedId && s.state === SessionState.ACTIVE && s.mode === SessionMode.CAN_EDIT,
     ),
@@ -107,7 +111,7 @@ export function WorkspacesCockpitView({
           <h1>{ko.workspacesCockpitTitle}</h1>
           <p className="read-subtitle">{ko.workspacesCockpitSubtitle}</p>
         </div>
-        {selectedId && (
+        {dolgoraeEnabled && selectedId && (
           <a className="read-new-btn" href={`/new?workspace=${encodeURIComponent(selectedId)}`} onClick={navigate}>
             + {ko.newSession}
           </a>

@@ -1366,8 +1366,15 @@ func TestCockpitWorkspaceScopeWithDolgoraeStopped(t *testing.T) {
 		t.Fatal(err)
 	}
 	workspaces := f.host.cockpitTools.workspaces
-	if _, err := workspaces.Revalidate(t.Context(), f.subject, id); !errors.Is(err, workspace.ErrProviderUnavailable) {
-		t.Fatalf("expected the Dolgorae workspace inspector to be unavailable: %v", err)
+	if _, err := workspaces.Revalidate(t.Context(), f.subject, id); err != nil {
+		t.Fatalf("Workspace revalidation after Dolgorae stopped: %v", err)
+	}
+	other := f.register(t, "Other")
+	if other == id {
+		t.Fatal("registration while Dolgorae was stopped reused a different Workspace ID")
+	}
+	if got, err := workspaces.Revalidate(t.Context(), f.subject, other); err != nil || filepath.Base(got.CanonicalRoot) != "Other" {
+		t.Fatalf("new Workspace after Dolgorae stopped: %+v, %v", got, err)
 	}
 
 	in := router.Request{Tool: domain.ToolSorage, Operation: "snapshot", Workspace: id}

@@ -30,6 +30,18 @@ func (h *ReadHandler) access(ctx context.Context) (string, error) {
 	return localAccess(ctx, h.Core, h.Principal)
 }
 
+func (h *ReadHandler) sessionAccess(ctx context.Context) (context.Context, string, error) {
+	subject, err := h.access(ctx)
+	if err != nil {
+		return ctx, "", err
+	}
+	bound, err := h.Engine.SessionContext(ctx)
+	if err != nil {
+		return ctx, "", readError(err)
+	}
+	return bound, subject, nil
+}
+
 func readError(err error) error {
 	code := connect.CodeUnavailable
 	kind := gulv2.ErrorCode_ERROR_CODE_SOURCE_UNAVAILABLE
@@ -513,7 +525,7 @@ func (h *ReadHandler) CreateSession(ctx context.Context, r *connect.Request[gulv
 }
 
 func (h *ReadHandler) RecoverCreation(ctx context.Context, r *connect.Request[gulv2.RecoverCreationRequest]) (*connect.Response[gulv2.RecoverCreationResponse], error) {
-	if _, err := h.access(ctx); err != nil {
+	if _, _, err := h.sessionAccess(ctx); err != nil {
 		return nil, err
 	}
 	return connect.NewResponse(&gulv2.RecoverCreationResponse{
@@ -534,7 +546,7 @@ func (h *ReadHandler) Submit(ctx context.Context, r *connect.Request[gulv2.Submi
 	if err != nil {
 		return nil, readError(err)
 	}
-	return connect.NewResponse(&gulv2.SubmitResponse{
+	result := &gulv2.SubmitResponse{
 		Attempt: &gulv2.SubmitAttemptSummary{
 			ClientAttemptId:       r.Msg.ClientAttemptId,
 			SessionId:             r.Msg.SessionId,
@@ -544,17 +556,23 @@ func (h *ReadHandler) Submit(ctx context.Context, r *connect.Request[gulv2.Submi
 			AcceptedTurnId:        res.TurnID,
 			UpdatedAt:             timestamppb.Now(),
 		},
-		Draft:   draftProto(res.Draft),
-		Session: summaryProto(res.Summary),
-	}), nil
+		Draft: draftProto(res.Draft),
+	}
+	if res.Summary != nil {
+		result.Session = summaryProto(*res.Summary)
+	}
+	return connect.NewResponse(result), nil
 }
 
 func (h *ReadHandler) ResolveUnknownSubmit(ctx context.Context, r *connect.Request[gulv2.ResolveUnknownSubmitRequest]) (*connect.Response[gulv2.ResolveUnknownSubmitResponse], error) {
-	subject, err := h.access(ctx)
+	ctx, subject, err := h.sessionAccess(ctx)
 	if err != nil {
 		return nil, err
 	}
-	draft, _ := h.Engine.GetDraft(ctx, subject, r.Msg.SessionId)
+	draft, err := h.Engine.GetDraft(ctx, subject, r.Msg.SessionId)
+	if errors.Is(err, engine.ErrProviderBlocked) {
+		return nil, readError(err)
+	}
 	return connect.NewResponse(&gulv2.ResolveUnknownSubmitResponse{
 		Attempt: &gulv2.SubmitAttemptSummary{
 			AttemptId: r.Msg.AttemptId,
@@ -651,7 +669,7 @@ func (h *ReadHandler) ListResults(ctx context.Context, r *connect.Request[gulv2.
 }
 
 func (h *ReadHandler) GetResult(ctx context.Context, r *connect.Request[gulv2.GetResultRequest]) (*connect.Response[gulv2.ResultDocument], error) {
-	if _, err := h.access(ctx); err != nil {
+	if _, _, err := h.sessionAccess(ctx); err != nil {
 		return nil, err
 	}
 	return connect.NewResponse(&gulv2.ResultDocument{
@@ -662,7 +680,7 @@ func (h *ReadHandler) GetResult(ctx context.Context, r *connect.Request[gulv2.Ge
 }
 
 func (h *ReadHandler) GetResultGroup(ctx context.Context, r *connect.Request[gulv2.GetResultGroupRequest]) (*connect.Response[gulv2.ResultGroupDocument], error) {
-	if _, err := h.access(ctx); err != nil {
+	if _, _, err := h.sessionAccess(ctx); err != nil {
 		return nil, err
 	}
 	return connect.NewResponse(&gulv2.ResultGroupDocument{
@@ -672,7 +690,7 @@ func (h *ReadHandler) GetResultGroup(ctx context.Context, r *connect.Request[gul
 }
 
 func (h *ReadHandler) GetMergedResult(ctx context.Context, r *connect.Request[gulv2.GetMergedResultRequest]) (*connect.Response[gulv2.MergedResultDocument], error) {
-	if _, err := h.access(ctx); err != nil {
+	if _, _, err := h.sessionAccess(ctx); err != nil {
 		return nil, err
 	}
 	return connect.NewResponse(&gulv2.MergedResultDocument{
@@ -682,7 +700,7 @@ func (h *ReadHandler) GetMergedResult(ctx context.Context, r *connect.Request[gu
 }
 
 func (h *ReadHandler) ReadResultChunk(ctx context.Context, r *connect.Request[gulv2.ReadResultChunkRequest]) (*connect.Response[gulv2.ReadResultChunkResponse], error) {
-	if _, err := h.access(ctx); err != nil {
+	if _, _, err := h.sessionAccess(ctx); err != nil {
 		return nil, err
 	}
 	return nil, readError(engine.ErrNotFound)
@@ -763,6 +781,11 @@ func (h *ReadHandler) Watch(ctx context.Context, r *connect.Request[gulv2.WatchR
 			if afterSeq > 0 && ev.Sequence > 0 && ev.Sequence <= afterSeq {
 				continue
 			}
+			if ev.SessionID != "" {
+				if _, err := h.Engine.SessionContext(ctx); err != nil {
+					continue
+				}
+			}
 			if err := stream.Send(&gulv2.WatchResponse{
 				Sequence:      ev.Sequence,
 				EntityVersion: ev.EntityVersion,
@@ -780,6 +803,12 @@ func (h *ReadHandler) Focus(ctx context.Context, r *connect.Request[gulv2.FocusR
 	subject, err := h.access(ctx)
 	if err != nil {
 		return nil, err
+	}
+	if r.Msg.Visible && len(r.Msg.SessionIds) != 0 {
+		ctx, err = h.Engine.SessionContext(ctx)
+		if err != nil {
+			return nil, readError(err)
+		}
 	}
 	h.Engine.Focus(ctx, subject, r.Msg.StreamId, r.Msg.SessionIds, r.Msg.Visible)
 	return connect.NewResponse(&gulv2.FocusResponse{}), nil

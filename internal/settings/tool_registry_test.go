@@ -47,7 +47,7 @@ func TestToolRegistryMetadataOnlyAndFailureIsolation(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	builtIn := BuiltInDolgoraeRow(filepath.Join(root, "provider.sock"), "v2", pin.Value, domain.ToolStopped)
+	builtIn := BuiltInDolgoraeRow(filepath.Join(root, "provider.sock"), "v2", pin.Value, domain.ToolStopped, true)
 	revision, rows, err := s.ListTools(builtIn, false)
 	if err != nil || revision != 5 {
 		t.Fatal(revision, err)

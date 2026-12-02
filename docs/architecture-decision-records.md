@@ -1254,3 +1254,23 @@ E20–E33 Epic's first Task owns its detailed area requirements and contract
 changes. The [interface set](aquarium-interfaces/README.md) and
 [Initiatives](initiatives/README.md) define the shared contracts and
 cross-tool acceptance.
+
+#### D50 addendum, Dolgorae runtime opt-out
+
+Each omitted Dolgorae switch defaults to true.
+Only the verified Mac desktop shell can save the two switches. Gul applies the
+new mode after a successful configuration revision check. Manual mode probes
+the verified local socket and leaves daemon startup to the operator. An
+explicit socket with no executable stays connect-only. Disabled mode leaves
+the daemon running and stops discovery, startup, polling and new session
+requests. Gul accepts the original response to an already dispatched mutation
+and fences its follow-up requests to the generation that admitted it.
+
+Gul owns Workspace inspection and registration. The local inspector keeps the
+existing canonical path-derived provider ID and the separate public attachment
+ID. The desktop setup wizard enables its completion button when there is a
+visible Workspace or an enabled non-Dolgorae registration and no restart is
+pending. The `CompleteSetup` RPC retains its desktop authority and revision
+check. The browser loads Workspace files
+and changes through Gul while Dolgorae is disabled, and the remote tool list
+omits the disabled Dolgorae entry.

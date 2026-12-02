@@ -24,7 +24,7 @@ import (
 
 type watcherEntry struct {
 	cancel context.CancelFunc
-	gen    uint64
+	ctx    context.Context
 }
 
 // Engine is Gul's thin Dolgorae v2 session orchestrator and live SSE bridge.
@@ -41,7 +41,7 @@ type Engine struct {
 	cancel       context.CancelFunc
 	wg           sync.WaitGroup
 	watchers     map[string]watcherEntry
-	nextWatchGen uint64
+	stopping     chan struct{}
 	submitting   map[string]bool
 	onPushSignal func()
 	pushRecorder func(ctx context.Context, sessionID, eventID, kind string) error
@@ -72,6 +72,9 @@ func (e *Engine) SetPushRecorder(fn func(ctx context.Context, sessionID, eventID
 }
 
 func (e *Engine) recordAndNotifyPush(ctx context.Context, sessionID, eventID, kind string) {
+	if ctx.Err() != nil || e.providerClosed(ctx) {
+		return
+	}
 	e.mu.Lock()
 	rec := e.pushRecorder
 	fn := e.onPushSignal
@@ -89,7 +92,7 @@ func (e *Engine) Start(ctx context.Context) error {
 		return err
 	}
 	e.mu.Lock()
-	if e.cancel != nil {
+	if e.cancel != nil || e.stopping != nil {
 		e.mu.Unlock()
 		return nil
 	}
@@ -100,22 +103,28 @@ func (e *Engine) Start(ctx context.Context) error {
 
 func (e *Engine) Stop(ctx context.Context) error {
 	e.mu.Lock()
-	cancel := e.cancel
-	e.cancel = nil
-	e.ctx = nil
-	for sid, wc := range e.watchers {
-		wc.cancel()
-		delete(e.watchers, sid)
+	if e.stopping == nil && e.cancel != nil {
+		e.cancel()
+		e.cancel, e.ctx = nil, nil
+		for sid, wc := range e.watchers {
+			wc.cancel()
+			delete(e.watchers, sid)
+		}
+		done := make(chan struct{})
+		e.stopping = done
+		go func() {
+			e.wg.Wait()
+			e.mu.Lock()
+			close(done)
+			e.stopping = nil
+			e.mu.Unlock()
+		}()
 	}
+	done := e.stopping
 	e.mu.Unlock()
-	if cancel != nil {
-		cancel()
+	if done == nil {
+		return nil
 	}
-	done := make(chan struct{})
-	go func() {
-		e.wg.Wait()
-		close(done)
-	}()
 	select {
 	case <-done:
 		return nil
@@ -124,12 +133,34 @@ func (e *Engine) Stop(ctx context.Context) error {
 	}
 }
 
+// SessionContext admits a session operation and pins its downstream requests.
+func (e *Engine) SessionContext(ctx context.Context) (context.Context, error) {
+	bound, err := e.Client.Bind(ctx)
+	return bound, mapAPIError(err)
+}
+
+func (e *Engine) providerClosed(ctx context.Context) bool {
+	_, err := e.Client.Bind(ctx)
+	return errors.Is(err, dolgoraev2.ErrDisabled)
+}
+
+func (e *Engine) publish(ctx context.Context, sessionID, kind string, revision uint64) {
+	e.Client.WhileEnabled(ctx, func() {
+		e.Hub.Publish(sessionID, kind, revision)
+	})
+}
+
 func (e *Engine) Viewed(subject, sessionID string) bool {
 	return e != nil && e.Hub != nil && e.Hub.Viewed(subject, sessionID)
 }
 
 func (e *Engine) Focus(ctx context.Context, subject, streamID string, sessionIDs []string, visible bool) {
 	if e == nil || e.Hub == nil {
+		return
+	}
+	ctx, err := e.SessionContext(ctx)
+	if err != nil {
+		e.Hub.Focus(subject, streamID, nil, false)
 		return
 	}
 	var allowed []string
@@ -150,43 +181,44 @@ func (e *Engine) Focus(ctx context.Context, subject, streamID string, sessionIDs
 			allowed = append(allowed, sid)
 		}
 	}
-	e.Hub.Focus(subject, streamID, allowed, visible && len(allowed) > 0)
+	e.Client.WhileEnabled(ctx, func() { e.Hub.Focus(subject, streamID, allowed, visible && len(allowed) > 0) })
 	for _, sid := range allowed {
-		e.ensureWatcher(sid)
+		e.ensureWatcher(ctx, sid)
 	}
 }
 
-func (e *Engine) ensureWatcher(sessionID string) {
+func (e *Engine) ensureWatcher(ctx context.Context, sessionID string) {
 	if e == nil || e.Client == nil || sessionID == "" || len(sessionID) > 256 {
 		return
 	}
-	e.mu.Lock()
-	if e.ctx == nil {
-		e.mu.Unlock()
-		return
-	}
-	if _, exists := e.watchers[sessionID]; exists {
-		e.mu.Unlock()
-		return
-	}
-	wctx, wcancel := context.WithCancel(e.ctx)
-	e.nextWatchGen++
-	gen := e.nextWatchGen
-	e.watchers[sessionID] = watcherEntry{cancel: wcancel, gen: gen}
-	e.wg.Add(1)
-	e.mu.Unlock()
-
-	go func() {
-		defer e.wg.Done()
-		defer func() {
-			e.mu.Lock()
-			if cur, ok := e.watchers[sessionID]; ok && cur.gen == gen {
-				delete(e.watchers, sessionID)
-			}
-			e.mu.Unlock()
+	e.Client.WhileEnabled(ctx, func() {
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		if e.ctx == nil {
+			return
+		}
+		if entry, exists := e.watchers[sessionID]; exists && entry.ctx.Err() == nil && dolgoraev2.SameGeneration(ctx, entry.ctx) {
+			return
+		}
+		// A watcher survives its initiating RPC, but not the Engine or provider generation.
+		watch, cancel := context.WithCancel(e.ctx)
+		wctx, cancelRead := e.Client.ReadContext(watch, ctx)
+		wcancel := func() { cancel(); cancelRead() }
+		e.watchers[sessionID] = watcherEntry{cancel: wcancel, ctx: wctx}
+		e.wg.Add(1)
+		go func() {
+			defer e.wg.Done()
+			defer wcancel()
+			defer func() {
+				e.mu.Lock()
+				if cur, ok := e.watchers[sessionID]; ok && cur.ctx == wctx {
+					delete(e.watchers, sessionID)
+				}
+				e.mu.Unlock()
+			}()
+			e.watchSessionLoop(wctx, sessionID)
 		}()
-		e.watchSessionLoop(wctx, sessionID)
-	}()
+	})
 }
 
 func (e *Engine) watchSessionLoop(ctx context.Context, sessionID string) {
@@ -205,7 +237,7 @@ func (e *Engine) watchSessionLoop(ctx context.Context, sessionID string) {
 				}
 				if apiErr.StatusCode == 410 {
 					afterCursor = ""
-					e.Hub.Publish(sessionID, "resync", 0)
+					e.publish(ctx, sessionID, "resync", 0)
 				}
 			}
 			select {
@@ -225,14 +257,18 @@ func (e *Engine) watchSessionLoop(ctx context.Context, sessionID string) {
 				_ = stream.Close()
 				if ctx.Err() != nil || errors.Is(err, io.EOF) {
 					if snap, serr := e.Client.GetSession(ctx, sessionID); serr == nil && snap.Status == "closed" {
-						e.Hub.Publish(sessionID, "state", snap.Revision)
+						e.publish(ctx, sessionID, "state", snap.Revision)
 						return
 					}
 				}
 				break
 			}
+			if ctx.Err() != nil {
+				_ = stream.Close()
+				return
+			}
 			if ev.IsHeartbeat() {
-				e.Hub.Publish(sessionID, "heartbeat", 0)
+				e.publish(ctx, sessionID, "heartbeat", 0)
 				continue
 			}
 			if ev.IsRefreshRequired() {
@@ -244,7 +280,7 @@ func (e *Engine) watchSessionLoop(ctx context.Context, sessionID string) {
 				} else {
 					afterCursor = ""
 				}
-				e.Hub.Publish(sessionID, "resync", 0)
+				e.publish(ctx, sessionID, "resync", 0)
 				continue
 			}
 			if ev.ID != "" {
@@ -252,8 +288,8 @@ func (e *Engine) watchSessionLoop(ctx context.Context, sessionID string) {
 			}
 			switch ev.Event {
 			case "interaction_requested", "interaction_resolved":
-				e.Hub.Publish(sessionID, "interaction", 0)
-				e.Hub.Publish(sessionID, "state", 0)
+				e.publish(ctx, sessionID, "interaction", 0)
+				e.publish(ctx, sessionID, "state", 0)
 				if ev.Event == "interaction_requested" {
 					pushID := ev.ID
 					var p struct {
@@ -265,12 +301,12 @@ func (e *Engine) watchSessionLoop(ctx context.Context, sessionID string) {
 					e.recordAndNotifyPush(ctx, sessionID, pushID, "interaction_requested")
 				}
 			case "assistant_message", "user_message", "timeline_item":
-				e.Hub.Publish(sessionID, "conversation", 0)
-				e.Hub.Publish(sessionID, "summary", 0)
+				e.publish(ctx, sessionID, "conversation", 0)
+				e.publish(ctx, sessionID, "summary", 0)
 			case "turn_started", "turn_completed", "turn_cancelled", "session_closed", "session_resumed":
-				e.Hub.Publish(sessionID, "state", 0)
-				e.Hub.Publish(sessionID, "conversation", 0)
-				e.Hub.Publish(sessionID, "summary", 0)
+				e.publish(ctx, sessionID, "state", 0)
+				e.publish(ctx, sessionID, "conversation", 0)
+				e.publish(ctx, sessionID, "summary", 0)
 				if ev.Event == "turn_completed" {
 					e.recordAndNotifyPush(ctx, sessionID, ev.ID, "turn_completed")
 				}
@@ -279,7 +315,7 @@ func (e *Engine) watchSessionLoop(ctx context.Context, sessionID string) {
 					return
 				}
 			default:
-				e.Hub.Publish(sessionID, "activity", 0)
+				e.publish(ctx, sessionID, "activity", 0)
 			}
 		}
 		select {
@@ -296,6 +332,9 @@ func mapAPIError(err error) error {
 	}
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return err
+	}
+	if errors.Is(err, dolgoraev2.ErrDisabled) {
+		return ErrProviderBlocked
 	}
 	if errors.Is(err, dolgoraev2.ErrUnavailable) {
 		return ErrUnavailable
@@ -452,6 +491,10 @@ func (e *Engine) workspaceMap(ctx context.Context, subject string) (map[string]w
 }
 
 func (e *Engine) List(ctx context.Context, subject string, params ListParams) ([]Summary, error) {
+	ctx, err := e.SessionContext(ctx)
+	if err != nil {
+		return nil, err
+	}
 	if e.Client == nil {
 		return nil, ErrUnavailable
 	}
@@ -489,7 +532,7 @@ func (e *Engine) List(ctx context.Context, subject string, params ListParams) ([
 		}
 		out = append(out, sum)
 		if snap.Status == "active" {
-			e.ensureWatcher(snap.SessionID)
+			e.ensureWatcher(ctx, snap.SessionID)
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool {
@@ -519,6 +562,10 @@ func (e *Engine) LastUsedWorkspace(ctx context.Context, subject string) (string,
 }
 
 func (e *Engine) GetCreationOptions(ctx context.Context, subject, workspaceID string) (CreationOptions, error) {
+	ctx, err := e.SessionContext(ctx)
+	if err != nil {
+		return CreationOptions{}, err
+	}
 	if e.Client == nil {
 		return CreationOptions{}, ErrUnavailable
 	}
@@ -533,6 +580,9 @@ func (e *Engine) GetCreationOptions(ctx context.Context, subject, workspaceID st
 		}
 	}
 	roles, err := e.Client.ListRoles(ctx, wsPath)
+	if errors.Is(err, dolgoraev2.ErrDisabled) {
+		return CreationOptions{}, ErrProviderBlocked
+	}
 	if err != nil {
 		// Non-fatal: still return drivers if workspace roles fail.
 		roles = nil
@@ -541,6 +591,10 @@ func (e *Engine) GetCreationOptions(ctx context.Context, subject, workspaceID st
 }
 
 func (e *Engine) CreateSession(ctx context.Context, subject string, params CreateParams) (CreateResult, error) {
+	ctx, err := e.SessionContext(ctx)
+	if err != nil {
+		return CreateResult{}, err
+	}
 	if e.Client == nil || e.Meta == nil {
 		return CreateResult{}, ErrUnavailable
 	}
@@ -627,9 +681,9 @@ func (e *Engine) CreateSession(ctx context.Context, subject string, params Creat
 		}
 	}
 
-	e.ensureWatcher(snap.SessionID)
-	e.Hub.Publish(snap.SessionID, "summary", snap.Revision)
-	e.Hub.Publish(snap.SessionID, "state", snap.Revision)
+	e.ensureWatcher(ctx, snap.SessionID)
+	e.publish(ctx, snap.SessionID, "summary", snap.Revision)
+	e.publish(ctx, snap.SessionID, "state", snap.Revision)
 
 	wsByPath := map[string]workspace.Attachment{ws.CanonicalRoot: ws}
 	draft, _ := e.Meta.GetDraft(ctx, subject, snap.SessionID)
@@ -642,12 +696,16 @@ func (e *Engine) CreateSession(ctx context.Context, subject string, params Creat
 }
 
 func (e *Engine) Get(ctx context.Context, subject, sessionID string) (SessionDetail, error) {
+	ctx, err := e.SessionContext(ctx)
+	if err != nil {
+		return SessionDetail{}, err
+	}
 	snap, ws, err := e.authorizeSession(ctx, subject, sessionID)
 	if err != nil {
 		return SessionDetail{}, err
 	}
 	if snap.Status == "active" {
-		e.ensureWatcher(sessionID)
+		e.ensureWatcher(ctx, sessionID)
 	}
 	wsByPath, _ := e.workspaceMap(ctx, subject)
 	wsByPath[ws.CanonicalRoot] = ws
@@ -706,6 +764,10 @@ func (e *Engine) Get(ctx context.Context, subject, sessionID string) (SessionDet
 }
 
 func (e *Engine) UpdateSession(ctx context.Context, subject, sessionID string, name *string, favorite, archived *bool) (Summary, error) {
+	ctx, err := e.SessionContext(ctx)
+	if err != nil {
+		return Summary{}, err
+	}
 	snap, ws, err := e.authorizeSession(ctx, subject, sessionID)
 	if err != nil {
 		return Summary{}, err
@@ -724,12 +786,16 @@ func (e *Engine) UpdateSession(ctx context.Context, subject, sessionID string, n
 	if err != nil {
 		return Summary{}, err
 	}
-	e.Hub.Publish(sessionID, "summary", snap.Revision)
+	e.publish(ctx, sessionID, "summary", snap.Revision)
 	sum, _ := e.buildSummary(snap, wsByPath, &meta)
 	return sum, nil
 }
 
 func (e *Engine) GetDraft(ctx context.Context, subject, sessionID string) (Draft, error) {
+	ctx, err := e.SessionContext(ctx)
+	if err != nil {
+		return Draft{}, err
+	}
 	if e.Meta == nil {
 		return Draft{}, ErrUnavailable
 	}
@@ -742,6 +808,10 @@ func (e *Engine) GetDraft(ctx context.Context, subject, sessionID string) (Draft
 }
 
 func (e *Engine) SaveDraft(ctx context.Context, subject, sessionID string, expectedRev uint64, content string, attachmentIDs []string, replaceAttachments bool) (Draft, bool, error) {
+	ctx, err := e.SessionContext(ctx)
+	if err != nil {
+		return Draft{}, false, err
+	}
 	if e.Meta == nil {
 		return Draft{}, false, ErrUnavailable
 	}
@@ -758,6 +828,10 @@ func (e *Engine) SaveDraft(ctx context.Context, subject, sessionID string, expec
 }
 
 func (e *Engine) StageAttachment(ctx context.Context, subject, sessionID string, expectedRev uint64, jpeg []byte, detail string) (Draft, error) {
+	ctx, err := e.SessionContext(ctx)
+	if err != nil {
+		return Draft{}, err
+	}
 	if e.Meta == nil {
 		return Draft{}, ErrUnavailable
 	}
@@ -800,6 +874,10 @@ func (e *Engine) StageAttachment(ctx context.Context, subject, sessionID string,
 }
 
 func (e *Engine) DiscardAttachment(ctx context.Context, subject, sessionID string, expectedRev uint64, attachmentID string) (Draft, error) {
+	ctx, err := e.SessionContext(ctx)
+	if err != nil {
+		return Draft{}, err
+	}
 	if e.Meta == nil {
 		return Draft{}, ErrUnavailable
 	}
@@ -816,6 +894,10 @@ func (e *Engine) DiscardAttachment(ctx context.Context, subject, sessionID strin
 }
 
 func (e *Engine) Submit(ctx context.Context, subject, sessionID string, consumedDraftRev uint64, effort string) (SubmitResult, error) {
+	ctx, err := e.SessionContext(ctx)
+	if err != nil {
+		return SubmitResult{}, err
+	}
 	_, ws, err := e.authorizeSession(ctx, subject, sessionID)
 	if err != nil {
 		return SubmitResult{}, err
@@ -866,12 +948,15 @@ func (e *Engine) Submit(ctx context.Context, subject, sessionID string, consumed
 	// Remove staged attachment files once Dolgorae has accepted the turn.
 	e.removeAttachmentFiles(removedPaths)
 	snap, err := e.Client.GetSession(ctx, sessionID)
+	if err != nil && e.providerClosed(ctx) {
+		return SubmitResult{TurnID: accepted.TurnID, Draft: nextDraft}, nil
+	}
 	if err != nil {
 		return SubmitResult{}, mapAPIError(err)
 	}
-	e.ensureWatcher(sessionID)
-	e.Hub.Publish(sessionID, "conversation", snap.Revision)
-	e.Hub.Publish(sessionID, "state", snap.Revision)
+	e.ensureWatcher(ctx, sessionID)
+	e.publish(ctx, sessionID, "conversation", snap.Revision)
+	e.publish(ctx, sessionID, "state", snap.Revision)
 	wsByPath := map[string]workspace.Attachment{ws.CanonicalRoot: ws}
 	var metaPtr *DirectSessionMetadata
 	if m, merr := e.Meta.GetSessionMeta(ctx, subject, sessionID); merr == nil {
@@ -883,11 +968,15 @@ func (e *Engine) Submit(ctx context.Context, subject, sessionID string, consumed
 	return SubmitResult{
 		TurnID:  accepted.TurnID,
 		Draft:   nextDraft,
-		Summary: sum,
+		Summary: &sum,
 	}, nil
 }
 
 func (e *Engine) ListConversation(ctx context.Context, subject, sessionID, beforeCursor, afterCursor string, limit int, filterKind string) ([]ConversationItem, string, string, error) {
+	ctx, err := e.SessionContext(ctx)
+	if err != nil {
+		return nil, "", "", err
+	}
 	if _, _, err := e.authorizeSession(ctx, subject, sessionID); err != nil {
 		return nil, "", "", err
 	}
@@ -960,6 +1049,10 @@ func (e *Engine) ListConversation(ctx context.Context, subject, sessionID, befor
 }
 
 func (e *Engine) ReadOriginal(ctx context.Context, subject, sessionID, cursor string) ([]byte, string, error) {
+	ctx, err := e.SessionContext(ctx)
+	if err != nil {
+		return nil, "", err
+	}
 	if _, _, err := e.authorizeSession(ctx, subject, sessionID); err != nil {
 		return nil, "", err
 	}
@@ -998,6 +1091,10 @@ func (e *Engine) ReadOriginal(ctx context.Context, subject, sessionID, cursor st
 }
 
 func (e *Engine) ListInteractions(ctx context.Context, subject, sessionID string) ([]dolgoraev2.InteractionRecord, error) {
+	ctx, err := e.SessionContext(ctx)
+	if err != nil {
+		return nil, err
+	}
 	if _, _, err := e.authorizeSession(ctx, subject, sessionID); err != nil {
 		return nil, err
 	}
@@ -1009,6 +1106,10 @@ func (e *Engine) ListInteractions(ctx context.Context, subject, sessionID string
 }
 
 func (e *Engine) GetInteraction(ctx context.Context, subject, sessionID, interactionID string) (dolgoraev2.InteractionRecord, error) {
+	ctx, err := e.SessionContext(ctx)
+	if err != nil {
+		return dolgoraev2.InteractionRecord{}, err
+	}
 	list, err := e.ListInteractions(ctx, subject, sessionID)
 	if err != nil {
 		return dolgoraev2.InteractionRecord{}, err
@@ -1027,6 +1128,10 @@ func (e *Engine) GetInteraction(ctx context.Context, subject, sessionID, interac
 // session_revision while the target interaction stayed pending at the same
 // interaction_revision (DF-V2-006), it retries once with the refreshed session_revision.
 func (e *Engine) ResolveInteraction(ctx context.Context, params ResolveParams) (dolgoraev2.InteractionRecord, error) {
+	ctx, err := e.SessionContext(ctx)
+	if err != nil {
+		return dolgoraev2.InteractionRecord{}, err
+	}
 	if params.ExpectedInteractionRevision == 0 || params.SessionGeneration == 0 {
 		return dolgoraev2.InteractionRecord{}, ErrInvalid
 	}
@@ -1065,7 +1170,7 @@ func (e *Engine) ResolveInteraction(ctx context.Context, params ResolveParams) (
 	}
 	_, err = e.Client.AnswerInteraction(ctx, params.SessionID, params.InteractionID, req)
 	var apiErr *dolgoraev2.APIError
-	if errors.As(err, &apiErr) && apiErr.IsConflict() {
+	if errors.As(err, &apiErr) && apiErr.IsConflict() && !e.providerClosed(ctx) {
 		// Re-fetch both session snapshot and interaction record; retry once iff
 		// interaction_revision is unchanged and interaction is still pending.
 		snap2, sErr := e.Client.GetSession(ctx, params.SessionID)
@@ -1086,8 +1191,8 @@ func (e *Engine) ResolveInteraction(ctx context.Context, params ResolveParams) (
 	if err != nil {
 		return rec, mapAPIError(err)
 	}
-	e.Hub.Publish(params.SessionID, "interaction", snap.Revision+1)
-	e.Hub.Publish(params.SessionID, "state", snap.Revision+1)
+	e.publish(ctx, params.SessionID, "interaction", snap.Revision+1)
+	e.publish(ctx, params.SessionID, "state", snap.Revision+1)
 	updated, uErr := e.GetInteraction(ctx, params.SubjectID, params.SessionID, params.InteractionID)
 	if uErr != nil {
 		rec.Status = "resolved"
@@ -1123,6 +1228,10 @@ func writerStateString(snap dolgoraev2.SessionSnapshot) string {
 }
 
 func (e *Engine) Interrupt(ctx context.Context, subject, sessionID string) error {
+	ctx, err := e.SessionContext(ctx)
+	if err != nil {
+		return err
+	}
 	snap, _, err := e.authorizeSession(ctx, subject, sessionID)
 	if err != nil {
 		return err
@@ -1134,11 +1243,15 @@ func (e *Engine) Interrupt(ctx context.Context, subject, sessionID string) error
 	if _, err := e.Client.InterruptTurn(ctx, sessionID, turnID); err != nil {
 		return mapAPIError(err)
 	}
-	e.Hub.Publish(sessionID, "state", snap.Revision)
+	e.publish(ctx, sessionID, "state", snap.Revision)
 	return nil
 }
 
 func (e *Engine) Close(ctx context.Context, subject, sessionID string) error {
+	ctx, err := e.SessionContext(ctx)
+	if err != nil {
+		return err
+	}
 	if _, _, err := e.authorizeSession(ctx, subject, sessionID); err != nil {
 		return err
 	}
@@ -1146,12 +1259,16 @@ func (e *Engine) Close(ctx context.Context, subject, sessionID string) error {
 	if err != nil {
 		return mapAPIError(err)
 	}
-	e.Hub.Publish(sessionID, "state", snap.Revision)
-	e.Hub.Publish(sessionID, "summary", snap.Revision)
+	e.publish(ctx, sessionID, "state", snap.Revision)
+	e.publish(ctx, sessionID, "summary", snap.Revision)
 	return nil
 }
 
 func (e *Engine) Resume(ctx context.Context, subject, sessionID, model, effort, approvalPolicy string) (Summary, error) {
+	ctx, err := e.SessionContext(ctx)
+	if err != nil {
+		return Summary{}, err
+	}
 	_, ws, err := e.authorizeSession(ctx, subject, sessionID)
 	if err != nil {
 		return Summary{}, err
@@ -1167,9 +1284,9 @@ func (e *Engine) Resume(ctx context.Context, subject, sessionID, model, effort, 
 	if err != nil {
 		return Summary{}, mapAPIError(err)
 	}
-	e.ensureWatcher(sessionID)
-	e.Hub.Publish(sessionID, "state", snap.Revision)
-	e.Hub.Publish(sessionID, "summary", snap.Revision)
+	e.ensureWatcher(ctx, sessionID)
+	e.publish(ctx, sessionID, "state", snap.Revision)
+	e.publish(ctx, sessionID, "summary", snap.Revision)
 	wsByPath := map[string]workspace.Attachment{ws.CanonicalRoot: ws}
 	var metaPtr *DirectSessionMetadata
 	if e.Meta != nil {
@@ -1182,6 +1299,10 @@ func (e *Engine) Resume(ctx context.Context, subject, sessionID, model, effort, 
 }
 
 func (e *Engine) ReleaseWriter(ctx context.Context, subject, sessionID string) error {
+	ctx, err := e.SessionContext(ctx)
+	if err != nil {
+		return err
+	}
 	snap, _, err := e.authorizeSession(ctx, subject, sessionID)
 	if err != nil {
 		return err
@@ -1189,7 +1310,7 @@ func (e *Engine) ReleaseWriter(ctx context.Context, subject, sessionID string) e
 	if _, err := e.Client.ReleaseWriterLease(ctx, snap.Workspace, sessionID); err != nil {
 		return mapAPIError(err)
 	}
-	e.Hub.Publish(sessionID, "state", snap.Revision)
+	e.publish(ctx, sessionID, "state", snap.Revision)
 	return nil
 }
 

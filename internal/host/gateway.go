@@ -2,6 +2,7 @@ package host
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 
 	"github.com/rootkernel/gul/internal/app"
@@ -39,10 +40,7 @@ func (p *productionLifecycle) Start(ctx context.Context) error {
 }
 
 func (p *productionLifecycle) Stop(ctx context.Context) error {
-	if err := p.reads.Stop(ctx); err != nil {
-		return err
-	}
-	return p.manager.Stop(ctx)
+	return errors.Join(p.manager.Stop(ctx), p.reads.Stop(ctx))
 }
 
 func (p *productionLifecycle) Features(core *app.Core) api.FeatureHandlers {
@@ -67,11 +65,18 @@ func productionAssembly(ctx context.Context, store *storage.Store, config Config
 	if socketPath == "" {
 		socketPath = config.SettingsEffective.DolgoraeSocket
 	}
+	executable := config.DolgoraeExecutable
+	if executable == "" && !config.FlagOverrides["dolgorae-executable"] {
+		executable = config.SettingsEffective.DolgoraeExecutable
+	}
+	enabled, autoStart := config.SettingsEffective.DolgoraeMode()
 	mgr := dolgoraev2.NewManager(dolgoraev2.ManagerConfig{
-		SocketPath: socketPath,
-		HomeDir:    config.ProviderHome,
-		Executable: config.DolgoraeExecutable,
-		AutoStart:  config.DolgoraeExecutable != "",
+		SocketPath:  socketPath,
+		HomeDir:     config.ProviderHome,
+		Executable:  executable,
+		AutoStart:   autoStart,
+		Disabled:    !enabled,
+		ConnectOnly: executable == "" && (socketPath != "" || config.FlagOverrides["dolgorae-socket"]),
 	})
 	inputRoot := filepath.Join(config.DataDirectory, "inputs")
 	_ = privateDirectory(inputRoot)
@@ -81,7 +86,7 @@ func productionAssembly(ctx context.Context, store *storage.Store, config Config
 	mgr.SetOnChange(func() {
 		reads.Hub.Publish("", "health", 0)
 	})
-	ws := workspace.NewService(dolgoraev2.WorkspaceInspector{Client: mgr.Client()}, store.Presentation(), config.DirectoryPicker, roots)
+	ws := workspace.NewService(workspace.LocalInspector{}, store.Presentation(), config.DirectoryPicker, roots)
 	lifetime := &productionLifecycle{
 		manager:    mgr,
 		store:      store,

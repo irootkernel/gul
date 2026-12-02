@@ -207,7 +207,7 @@ func run() (result error) {
 	proxy.StartTLS()
 	defer proxy.Close()
 
-	workspaces := workspace.NewService(dolgoraev2.WorkspaceInspector{Client: k1}, store.Presentation(), nil, record.WorkspaceRoots)
+	workspaces := workspace.NewService(workspace.LocalInspector{}, store.Presentation(), nil, record.WorkspaceRoots)
 	encode := json.NewEncoder(os.Stdout)
 	if err := encode.Encode(map[string]any{"ok": true, "origin": h.Origin(), "remote": "https://" + endpoint,
 		"desktop": view.DesktopCredential, "registrations": []any{tools.sorageRegistration(), tools.gaoriRegistration()}}); err != nil {

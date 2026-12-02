@@ -8,8 +8,9 @@ and peer UID before using HTTP/1.1 with JSON, SSE for events and binary
 artifact bodies. The browser and desktop shell connect to Gul's authenticated
 HTTPS/ConnectRPC host. Gul stores its own state in SQLite schema v24.
 
-Gul can start `dolgorae serve` detached when absent. Stopping or restarting Gul
-leaves the daemon and its active Turns running. Markdown Roles are read from
+With both Dolgorae switches enabled, Gul can start `dolgorae serve` detached
+when absent. Stopping or restarting Gul leaves the daemon and its active Turns
+running. Markdown Roles are read from
 `~/.dolgorae/roles/` and `<workspace>/.dolgorae/roles/` and are available in the
 `Role` tab.
 
@@ -31,10 +32,20 @@ tool status and continue to save user defaults.
 
 For registered tools, Gul checks the selected path's metadata. A usable path
 shows **등록됨 · 호환성 확인 전** until a contract reader supplies an observation.
-Dolgorae has one built-in row. It shows the active Manager's socket and v2 probe
-status alongside Gul's pinned consumer OpenAPI digest. Gul starts the selected
-`dolgorae serve` only if the socket is still absent or a verified socket refuses
-connections. Stopping Gul leaves the daemon running.
+Dolgorae has a built-in row. The Mac app shows the active Manager's socket and
+v2 probe status alongside Gul's pinned consumer OpenAPI digest. The remote
+registry omits Dolgorae while it is disabled.
+
+## Dolgorae runtime controls
+
+Open **설정 → Mac 호스트** in the Mac app. **Dolgorae 사용** controls session
+access and provider probing. **Dolgorae 자동 시작** controls executable discovery
+and startup when the verified local socket is absent or refuses connections.
+Both switches default to on and take effect when saved. Turn off only automatic
+startup to connect to a daemon you start separately. An explicit socket with no
+executable is also connect-only. Disabling Dolgorae leaves any existing daemon
+running and displays **Dolgorae가 비활성화되어 있습니다.** on session routes.
+Workspace browsing, files and changes remain available.
 
 ## Browser notifications and offline use
 
@@ -314,13 +325,13 @@ blocked throughout closure, including when counters are zero.
 ## Settings and first run
 
 Open the Mac app without launch flags for normal first-run setup. Set the
-password, sign in, confirm the detected Dolgorae path, choose a prepared Workspace,
-and select compatible defaults and a host-prepared Markdown Role/policy capture.
-The setup cannot be marked complete until its required inputs are valid. Use
-the session navigation to inspect existing work while setup is incomplete.
+password and sign in. Add a visible Workspace or register and enable another
+cockpit tool, then choose **초기 설정 마치기**. Apply any pending host changes
+by restarting Gul before completing setup. Dolgorae defaults and Markdown
+Roles can be configured when you plan to use sessions. Use session navigation
+to inspect existing work while setup is incomplete and Dolgorae is enabled.
 Completed first-run history stays complete after ordinary edits. Saved settings
-and Workspace attachments survive a restart; a missing or mismatched capture
-remains setup-required.
+and Workspace attachments survive a restart.
 
 Settings stores `config.json` under the selected data root, mode 0600 in a
 canonical owner-only 0700 directory. Updates carry an expected revision. A

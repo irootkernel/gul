@@ -1,8 +1,8 @@
-import {SettingsPanel, normalizeTheme, useSettings} from "./settings";
+import {SettingsPanel, normalizeTheme, sessionQueriesEnabled, settingsKey, useSettings} from "./settings";
 import {Fragment, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent} from "react";
-import {QueryClient, QueryClientProvider, useInfiniteQuery, useQuery, useQueryClient, type InfiniteData} from "@tanstack/react-query";
+import {QueryClient, QueryClientProvider, useInfiniteQuery, useQuery, useQueryClient, type InfiniteData, type QueryStatus} from "@tanstack/react-query";
 import {ConnectError} from "@connectrpc/connect";
-import {DomainErrorSchema, ErrorCode} from "../../api/generated/ts/gul/v2/gul_pb";
+import {DomainErrorSchema, ErrorCode, SettingsHealthCode, type SettingsSnapshot} from "../../api/generated/ts/gul/v2/gul_pb";
 import {ConversationKind, DeltaKind, Health, SessionMode, SessionState, AttemptStatus, SubmitRecoveryAction, type ConversationItem, type DraftAttachment, type GetSessionResponse, type ListConversationResponse, type SafeActivity, type SessionSummary} from "../../api/generated/ts/gul/v2/gul_pb";
 import {conversationCopy, formatApprovalPolicy, formatDriverName, formatObservedAccess, formatOfflineFreshness, formatRelativeTime, hasVerifiedAutonomousAccess, healthCopy, ko, modeCopy, stateCopy} from "./i18n/ko";
 import {useImeSubmitGuard} from "./ime-submit";
@@ -12,6 +12,7 @@ import {CockpitAreaView, CockpitNav} from "./cockpit-area";
 import {ReadMarkdown} from "./read-markdown";
 import {refreshConversation, type RefreshConversationOptions} from "./read-cache";
 import {StreamController} from "./read-stream";
+import {toolsKey} from "./tool-health";
 import {attentionBadge} from "./platform/pwa";
 import {NewSessionView, SubmitRecovery, writeErrorMessage} from "./read-write";
 import {OperatorPanel, useOperatorStateQuery} from "./read-operator";
@@ -304,6 +305,10 @@ export function ReadApp({clients, onSignOut}: {clients: ReadClients; onSignOut?:
   return <QueryClientProvider client={queries}><ReadShell clients={clients} {...(onSignOut ? {onSignOut} : {})} /></QueryClientProvider>;
 }
 
+export function sessionReadsAllowed(settings?: {status: QueryStatus; data: SettingsSnapshot | undefined}): boolean {
+  return settings?.status === "success" && sessionQueriesEnabled(settings.data);
+}
+
 function ReadShell({clients, onSignOut}: {clients: ReadClients; onSignOut?: () => Promise<void>}) {
   const query = useQueryClient();
   const [route, setRoute] = useState<ReadRoute>(() => readRoute(window.location));
@@ -313,9 +318,13 @@ function ReadShell({clients, onSignOut}: {clients: ReadClients; onSignOut?: () =
   const [now, setNow] = useState(() => Date.now());
   const [setupDismissed, setSetupDismissed] = useState(false);
   const settings = useSettings(clients);
+  const dolgoraeEnabled = sessionReadsAllowed(settings);
+  const providerDisabled = settings.isSuccess && settings.data.health?.code === SettingsHealthCode.DISABLED;
   const enterToSend = settings.data?.defaults?.enterToSend ?? false;
   const theme = normalizeTheme(settings.data?.defaults?.theme);
   const controller = useRef<StreamController | undefined>(undefined);
+  const healthRefresh = useRef<Promise<SettingsSnapshot | undefined> | undefined>(undefined);
+  const pendingResyncRef = useRef(false);
   const updates = useRef(new Map<string, RefreshConversationOptions | true>());
   const [updateErrors, setUpdateErrors] = useState<ReadonlySet<string>>(new Set());
 
@@ -329,7 +338,28 @@ function ReadShell({clients, onSignOut}: {clients: ReadClients; onSignOut?: () =
     return () => clearInterval(timer);
   }, []);
 
+  function canRefreshSessions() {
+    return !healthRefresh.current && sessionReadsAllowed(query.getQueryState<SettingsSnapshot>(settingsKey));
+  }
+
+  function flushResync() {
+    if (!pendingResyncRef.current || !canRefreshSessions()) return false;
+    pendingResyncRef.current = false;
+    void query.invalidateQueries({queryKey: ["sessions"]});
+    void query.invalidateQueries({queryKey: ["session"]});
+    void query.invalidateQueries({queryKey: ["operator-list"]});
+    void query.invalidateQueries({queryKey: ["operator-state"]});
+    const open = readRoute(window.location);
+    if (open.kind === "session") void refresh(open.id);
+    return true;
+  }
+
+  function invalidateWorkspaceWriters() {
+    void query.invalidateQueries({queryKey: ["sessions", "workspace-writers"], exact: true}, {cancelRefetch: false});
+  }
+
   async function refresh(id: string, opts?: RefreshConversationOptions) {
+    if (!canRefreshSessions()) return;
     const existing = updates.current.get(id);
     const mergeOpts = (prev: RefreshConversationOptions | true | undefined, next: RefreshConversationOptions | undefined): RefreshConversationOptions => {
       const a = typeof prev === "object" && prev ? prev : {};
@@ -345,14 +375,14 @@ function ReadShell({clients, onSignOut}: {clients: ReadClients; onSignOut?: () =
     }
     updates.current.set(id, mergeOpts(undefined, opts));
     try {
-      while (updates.current.has(id)) {
+      while (updates.current.has(id) && canRefreshSessions()) {
         const nextOpts = updates.current.get(id);
         updates.current.delete(id);
         const resolvedOpts = typeof nextOpts === "object" && nextOpts ? nextOpts : {};
         const cachedSession = query.getQueryData<GetSessionResponse>(["session", id]);
         const historyStatus = resolvedOpts.historyStatus ?? cachedSession?.session?.historyStatus;
         await refreshConversation(query, clients, id, {...resolvedOpts, ...(historyStatus ? {historyStatus} : {}), filterKind: ConversationKind.UNSPECIFIED});
-        if (query.getQueryData(["conversation", id, "prompts"])) {
+        if (canRefreshSessions() && query.getQueryData(["conversation", id, "prompts"])) {
           await refreshConversation(query, clients, id, {...resolvedOpts, ...(historyStatus ? {historyStatus} : {}), filterKind: ConversationKind.USER});
         }
       }
@@ -378,29 +408,51 @@ function ReadShell({clients, onSignOut}: {clients: ReadClients; onSignOut?: () =
     return () => window.removeEventListener("popstate", update);
   }, []);
   useEffect(() => {
-    const stream = new StreamController(clients, (changes, resync) => {
-      setLastConnectedAt(new Date());
-      void query.invalidateQueries({queryKey: ["sessions"]});
-      if (resync) {
-        void query.invalidateQueries({queryKey: ["session"]});
-        void query.invalidateQueries({queryKey: ["operator-list"]});
-        void query.invalidateQueries({queryKey: ["operator-state"]});
-        const refreshed = new Set<string>();
-        for (const [key] of query.getQueriesData({queryKey: ["conversation"]})) {
-          if (typeof key[1] === "string" && (key[2] === "" || key[2] === "prompts") && !refreshed.has(key[1])) {
-            refreshed.add(key[1]);
-            void refresh(key[1]);
-          }
-        }
+    let closed = false;
+    let healthCheck = 0;
+    const refreshProvider = () => {
+      const check = ++healthCheck;
+      const pending = (async () => {
+        await Promise.all([
+          query.cancelQueries({queryKey: settingsKey}),
+          query.cancelQueries({queryKey: toolsKey, exact: true}),
+        ]);
+        if (closed || check !== healthCheck) return;
+        void query.fetchQuery({queryKey: toolsKey, queryFn: ({signal}) => clients.settings.listTools({}, {signal}), staleTime: 0}).catch(() => {});
+        return query.fetchQuery({queryKey: settingsKey, queryFn: ({signal}) => clients.settings.get({}, {signal}), staleTime: 0});
+      })();
+      healthRefresh.current = pending;
+      void pending.finally(() => {if (healthRefresh.current === pending) healthRefresh.current = undefined;}).catch(() => {});
+      return pending;
+    };
+    const updateSessions = async (changes: ReadonlyMap<string, ReadonlySet<DeltaKind>>, resync: boolean, globalHealth: boolean) => {
+      if (resync) pendingResyncRef.current = true;
+      const pending = resync || globalHealth ? refreshProvider() : healthRefresh.current;
+      const check = healthCheck;
+      if (pending) await pending.catch(() => {});
+      if (closed || check !== healthCheck) return;
+      if (!canRefreshSessions()) {
+        const state = query.getQueryState<SettingsSnapshot>(settingsKey);
+        if (state?.status === "success" && state.data?.health?.code === SettingsHealthCode.DISABLED) pendingResyncRef.current = false;
+        return;
       }
+      const refreshed = flushResync();
+      if (globalHealth && !refreshed) invalidateWorkspaceWriters();
+      if (!refreshed && Array.from(changes.keys()).some(Boolean)) void query.invalidateQueries({queryKey: ["sessions"]});
       for (const [id, kinds] of changes) {
+        if (!id) continue;
         if ([DeltaKind.SUMMARY, DeltaKind.STATE, DeltaKind.INTERACTION, DeltaKind.ATTEMPT, DeltaKind.HEALTH, DeltaKind.ACTIVITY, DeltaKind.CONVERSATION].some(kind => kinds.has(kind))) void query.invalidateQueries({queryKey: ["session", id]});
         if (kinds.has(DeltaKind.INTERACTION) || kinds.has(DeltaKind.STATE)) {
           void query.invalidateQueries({queryKey: ["operator-list", id]});
           void query.invalidateQueries({queryKey: ["operator-state", id]});
         }
-        if (kinds.has(DeltaKind.CONVERSATION)) void refresh(id);
+        if (!resync && !refreshed && kinds.has(DeltaKind.CONVERSATION)) void refresh(id);
       }
+    };
+    const stream = new StreamController(clients, (changes, resync, reconnect) => {
+      setLastConnectedAt(new Date());
+      const globalHealth = changes.get("")?.has(DeltaKind.HEALTH) ?? false;
+      void updateSessions(new Map(changes), resync || reconnect, globalHealth);
     }, nextConnected => {
       setConnected(nextConnected);
       if (nextConnected) setLastConnectedAt(new Date());
@@ -410,13 +462,16 @@ function ReadShell({clients, onSignOut}: {clients: ReadClients; onSignOut?: () =
     const network = () => {setBrowserOnline(navigator.onLine);setConnected(false);stream.visible();};
     document.addEventListener("visibilitychange", visibility);
     window.addEventListener("online", network);window.addEventListener("offline", network);
-    return () => {stream.stop(); controller.current = undefined; document.removeEventListener("visibilitychange", visibility);window.removeEventListener("online", network);window.removeEventListener("offline", network);};
+    return () => {closed = true; stream.stop(); controller.current = undefined; document.removeEventListener("visibilitychange", visibility);window.removeEventListener("online", network);window.removeEventListener("offline", network);};
   }, [clients, query]);
+  useEffect(() => {flushResync();}, [dolgoraeEnabled, settings.dataUpdatedAt]);
+  useEffect(() => {if (dolgoraeEnabled) invalidateWorkspaceWriters();}, [dolgoraeEnabled, query]);
   useEffect(() => {
-    const focus = () => {const stream = controller.current; if (stream) void clients.events.focus({streamId: stream.id, sessionIds: sessionId ? [sessionId] : [], visible: document.visibilityState === "visible"}).catch(() => {});};
+    if (!dolgoraeEnabled) return;
+    const focus = () => {const stream = controller.current; if (stream && canRefreshSessions()) void clients.events.focus({streamId: stream.id, sessionIds: sessionId ? [sessionId] : [], visible: document.visibilityState === "visible"}).catch(() => {});};
     focus(); const timer = setInterval(focus, 30000); document.addEventListener("visibilitychange", focus);window.addEventListener("online", focus);
     return () => {clearInterval(timer); document.removeEventListener("visibilitychange", focus);window.removeEventListener("online", focus);};
-  }, [clients, sessionId]);
+  }, [clients, sessionId, dolgoraeEnabled]);
 
   function updateRoute(next: ReadRoute, mode: "push" | "replace" = "push", clearEntry = false) {
     const formatted = formatRoute(next);
@@ -441,13 +496,17 @@ function ReadShell({clients, onSignOut}: {clients: ReadClients; onSignOut?: () =
     const url = new URL(event.currentTarget.href); if (url.origin !== window.location.origin) return;
     event.preventDefault(); setSetupDismissed(true); window.history.pushState(null, "", url.pathname + url.search); setRoute(readRoute(window.location));
   }
+  const sessionRoute = route.kind === "inbox" || route.kind === "sessions" || route.kind === "session" || route.kind === "new" || route.kind === "roles";
+  const showSessionLinks = settings.data?.desktop || settings.data?.health?.code !== SettingsHealthCode.DISABLED;
   const workspacesNavActive = route.kind === "workspaces" || route.kind === "workspace-files";
   const links = <>
+    {showSessionLinks && <>
     <a href="/" aria-current={route.kind === "inbox" ? "page" : undefined} onClick={navigate}>{ko.inbox}</a>
     <a href="/sessions" aria-current={route.kind === "sessions" ? "page" : undefined} onClick={navigate}>{ko.navSessionTree}</a>
     <a href="/roles" aria-current={route.kind === "roles" ? "page" : undefined} onClick={navigate}>{ko.navRoles}</a>
+    </>}
     <a href="/workspaces" aria-current={workspacesNavActive ? "page" : undefined} onClick={navigate}>{ko.navWorkspaces}</a>
-    <a href="/new" aria-current={route.kind === "new" ? "page" : undefined} onClick={navigate}>{ko.newSession}</a>
+    {showSessionLinks && <a href="/new" aria-current={route.kind === "new" ? "page" : undefined} onClick={navigate}>{ko.newSession}</a>}
     <a href="/settings" aria-current={route.kind === "settings" ? "page" : undefined} onClick={navigate}>{ko.settings}</a>
   </>;
   const offlineAge = !browserOnline ? formatOfflineFreshness(lastConnectedAt, now) : "";
@@ -460,11 +519,15 @@ function ReadShell({clients, onSignOut}: {clients: ReadClients; onSignOut?: () =
         </div>
         <CockpitNav route={route} navigate={navigate} mobile />
       </div>
-      {settings.data?.desktop && !settings.data.setupComplete && route.kind === "inbox" && !setupDismissed ? <SettingsPanel clients={clients} wizard {...(onSignOut ? {onSignOut} : {})} /> : route.kind === "session" ? <SessionView key={route.id} id={route.id} entry={route.entry} routeTab={route.tab} routeFilePath={route.filePath} routeResultId={route.resultId} browserOnline={browserOnline} lastConnectedAt={lastConnectedAt} now={now} clients={clients} navigate={navigate} onRouteChange={updateRoute} enterToSend={enterToSend} updateError={updateErrors.has(route.id)} refresh={opts => void refresh(route.id, opts)} /> :
+      {settings.data?.desktop && !settings.data.setupComplete && route.kind === "inbox" && !setupDismissed ? <SettingsPanel clients={clients} wizard {...(onSignOut ? {onSignOut} : {})} /> : sessionRoute && !dolgoraeEnabled ?
+       <section className="read-list"><h1>{route.kind === "inbox" ? ko.inbox : route.kind === "sessions" ? ko.navSessionTree : route.kind === "roles" ? ko.navRoles : route.kind === "new" ? ko.newSession : ko.sessions}</h1>
+         {providerDisabled ? <p role="status">{ko.dolgoraeDisabled}</p> :
+          settings.isError ? <InlineError message={ko.dolgoraeStatusFailed} retry={() => void settings.refetch()} /> : <p role="status">{ko.loading}</p>}
+       </section> : route.kind === "session" ? <SessionView key={route.id} id={route.id} entry={route.entry} routeTab={route.tab} routeFilePath={route.filePath} routeResultId={route.resultId} browserOnline={browserOnline} lastConnectedAt={lastConnectedAt} now={now} clients={clients} navigate={navigate} onRouteChange={updateRoute} enterToSend={enterToSend} updateError={updateErrors.has(route.id)} refresh={opts => void refresh(route.id, opts)} /> :
        route.kind === "cockpit" ? <CockpitAreaView clients={clients} route={route} /> :
        route.kind === "roles" ? <RolesView clients={clients} navigate={navigate} initialWorkspaceId={route.workspaceId} initialRoleName={route.roleName} onSelect={(workspaceId, roleName) => updateRoute({kind: "roles", ...(workspaceId ? {workspaceId} : {}), ...(roleName ? {roleName} : {})}, "replace")} /> :
-       route.kind === "workspaces" ? <WorkspacesCockpitView clients={clients} navigate={navigate} workspaceId={route.workspaceId} tab={route.tab ?? "changes"} filePath={route.filePath} onNavigateWorkspace={(workspaceId, tab, filePath) => updateRoute({kind: "workspaces", workspaceId, tab, ...(filePath ? {filePath} : {})}, "push")} /> :
-       route.kind === "workspace-files" ? <WorkspacesCockpitView clients={clients} navigate={navigate} workspaceId={route.workspaceId} tab="files" filePath={route.filePath} onNavigateWorkspace={(workspaceId, tab, filePath) => updateRoute(tab === "files" ? {kind: "workspace-files", workspaceId, ...(filePath ? {filePath} : {})} : {kind: "workspaces", workspaceId, tab}, "push")} /> :
+       route.kind === "workspaces" ? <WorkspacesCockpitView clients={clients} dolgoraeEnabled={dolgoraeEnabled} navigate={navigate} workspaceId={route.workspaceId} tab={route.tab ?? "changes"} filePath={route.filePath} onNavigateWorkspace={(workspaceId, tab, filePath) => updateRoute({kind: "workspaces", workspaceId, tab, ...(filePath ? {filePath} : {})}, "push")} /> :
+       route.kind === "workspace-files" ? <WorkspacesCockpitView clients={clients} dolgoraeEnabled={dolgoraeEnabled} navigate={navigate} workspaceId={route.workspaceId} tab="files" filePath={route.filePath} onNavigateWorkspace={(workspaceId, tab, filePath) => updateRoute(tab === "files" ? {kind: "workspace-files", workspaceId, ...(filePath ? {filePath} : {})} : {kind: "workspaces", workspaceId, tab}, "push")} /> :
        route.kind === "new" ? <NewSessionView key={`${route.workspaceId ?? ""}:${route.roleName ?? ""}`} clients={clients} navigate={navigate} initialWorkspaceId={route.workspaceId} initialRoleName={route.roleName} onCreated={id => {void query.invalidateQueries({queryKey: ["sessions"]}); window.history.pushState(null, "", `/s/${encodeURIComponent(id)}`); setRoute(readRoute(window.location));}} /> :
        route.kind === "settings" ? <SettingsPanel clients={clients} section={route.section} wizard={Boolean(settings.data?.desktop && !settings.data.setupComplete)} {...(onSignOut ? {onSignOut} : {})} /> :
        <SessionList key={route.kind} inbox={route.kind === "inbox"} now={now} clients={clients} navigate={navigate} />}

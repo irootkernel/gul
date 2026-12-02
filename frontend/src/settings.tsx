@@ -9,9 +9,10 @@ import {NotificationSettings} from "./notifications";
 import {attentionBadge} from "./platform/pwa";
 import {DiagnosticSettings} from "./diagnostic-copy";
 import {ToolRegistry} from "./tool-registry";
-import {toolsKey} from "./tool-health";
+import {toolsKey, useToolHealth} from "./tool-health";
 
 export const settingsKey = ["settings"];
+export const workspacesKey = ["workspaces"];
 export function useSettings(clients: ReadClients) {
   return useQuery({queryKey: settingsKey, queryFn: ({signal}) => clients.settings.get({}, {signal}), retry: 0});
 }
@@ -32,8 +33,14 @@ export const settingsHealthCopy: Record<SettingsHealthCode, string> = {
   [SettingsHealthCode.SETUP_REQUIRED]: "Mac에서 Profile과 Markdown Role·정책 준비를 마쳐 주세요.",
   [SettingsHealthCode.RESTART_REQUIRED]: "저장한 호스트 설정을 적용하려면 Gul을 닫았다가 다시 열어 주세요.",
   [SettingsHealthCode.PROVIDER_MISSING]: "Dolgorae 실행 파일을 찾을 수 없습니다. Mac에서 다시 선택해 주세요.",
+  [SettingsHealthCode.DISABLED]: ko.dolgoraeDisabled,
   [SettingsHealthCode.INCOMPATIBLE]: "현재 Dolgorae가 Gul의 계약과 맞지 않습니다. Mac에서 실행 파일을 확인해 주세요.",
 };
+
+export function sessionQueriesEnabled(record: SettingsSnapshot | undefined): boolean {
+  const code = record?.health?.code;
+  return code !== undefined && code !== SettingsHealthCode.UNSPECIFIED && code !== SettingsHealthCode.DISABLED;
+}
 
 export function safeConnectionURL(value: string): string | undefined {
   try {
@@ -63,7 +70,7 @@ export function normalizeTheme(value: string | undefined): ThemePreference {
   return value === "light" || value === "dark" ? value : "system";
 }
 
-type Patch = Partial<Pick<SettingsServiceUpdateRequest, "profile" | "model" | "effort" | "role" | "policy" | "enterToSend" | "theme" | "tailnetHost" | "port">>;
+type Patch = Partial<Pick<SettingsServiceUpdateRequest, "profile" | "model" | "effort" | "role" | "policy" | "enterToSend" | "theme" | "tailnetHost" | "port" | "dolgoraeEnabled" | "dolgoraeAutoStart">>;
 export type DefaultDraft = {profile: string; model: string; effort: string; role: string; policy: string; enterToSend: boolean; theme: ThemePreference};
 
 function defaultValues(record: SettingsSnapshot): DefaultDraft {
@@ -100,10 +107,12 @@ function DefaultSettings({record, clients, disabled, save}: {record: SettingsSna
   const initialDraft = useRef<DefaultDraft>({...draft});
   const [base, setBase] = useState(record.revision);
   const [dirty, setDirty] = useState(false);
-  const profiles = useQuery({queryKey: ["settings-profiles"], queryFn: ({signal}) => clients.settings.listProfiles({}, {signal}), retry: 0});
+  const dolgoraeEnabled = sessionQueriesEnabled(record);
+  const profiles = useQuery({queryKey: ["settings-profiles"], queryFn: ({signal}) => clients.settings.listProfiles({}, {signal}), enabled: dolgoraeEnabled, retry: 0});
+  const availableProfiles = dolgoraeEnabled ? profiles.data?.profiles : undefined;
   function reset() {const next = defaultValues(record);setDraft(next);initialDraft.current = next;setBase(record.revision);setDirty(false);}
   useEffect(() => {if (!dirty) reset();}, [record.revision]);
-  const profile = profiles.data?.profiles.find(p => p.name === draft.profile);
+  const profile = availableProfiles?.find(p => p.name === draft.profile);
   const model = profile?.models.find(m => m.modelId === draft.model);
   const effortRequired = (model?.efforts.length ?? 0) > 0;
   const canSave = !disabled && canSaveDefaultSettings(draft, initialDraft.current, {desktop: record.desktop, profilesStale: Boolean(profiles.data?.stale), effortRequired});
@@ -118,14 +127,14 @@ function DefaultSettings({record, clients, disabled, save}: {record: SettingsSna
     <h2>새 세션 기본 설정</h2>
     <p>기본값 변경은 이미 요청한 작업이나 복구할 입력을 바꾸지 않습니다.</p>
     <p>저장된 기본값: {[record.defaults?.profile, record.defaults?.model, record.defaults?.effort].filter(Boolean).join(" · ") || "아직 없습니다."}</p>
-    {profiles.isError && <p role="alert">Profile을 확인하지 못했습니다. <button type="button" onClick={() => void profiles.refetch()}>다시 확인</button></p>}
-    {profiles.data?.stale && <p role="status">이전 연결에서 확인한 목록입니다. 새 Profile·모델 선택은 연결을 다시 확인한 뒤 저장할 수 있습니다.</p>}
+    {dolgoraeEnabled && profiles.isError && <p role="alert">Profile을 확인하지 못했습니다. <button type="button" onClick={() => void profiles.refetch()}>다시 확인</button></p>}
+    {dolgoraeEnabled && profiles.data?.stale && <p role="status">이전 연결에서 확인한 목록입니다. 새 Profile·모델 선택은 연결을 다시 확인한 뒤 저장할 수 있습니다.</p>}
     {base !== record.revision && dirty && <p role="alert">최신 설정이 바뀌었습니다. 입력을 유지하고 있습니다. <button type="button" onClick={reset}>입력 버리고 최신 설정 불러오기</button></p>}
     <label className="read-field">Profile<select value={draft.profile} disabled={disabled} onChange={e => {
-      const p = profiles.data?.profiles.find(p => p.name === e.target.value);
+      const p = availableProfiles?.find(p => p.name === e.target.value);
       const m = p?.models.find(m => m.isDefault);
       setDraft({...draft, profile: e.target.value, model: m?.modelId ?? "", effort: m?.efforts.includes("medium") ? "medium" : ""}); setDirty(true);
-    }}><option value="">선택해 주세요</option>{draft.profile && !profile && <option value={draft.profile}>{draft.profile} (저장됨)</option>}{profiles.data?.profiles.map(p => <option key={p.name} value={p.name}>{p.name}</option>)}</select></label>
+    }}><option value="">선택해 주세요</option>{draft.profile && !profile && <option value={draft.profile}>{draft.profile} (저장됨)</option>}{availableProfiles?.map(p => <option key={p.name} value={p.name}>{p.name}</option>)}</select></label>
     {profile && <p>{profile.name} {profile.runtimeVersion}{profile.runtimeUnverified ? " · 미검증 버전" : ""}</p>}
     <label className="read-field">모델<select value={draft.model} disabled={disabled} onChange={e => {const m = profile?.models.find(m => m.modelId === e.target.value);setDraft({...draft, model: e.target.value, effort: m?.efforts.includes(draft.effort) ? draft.effort : m?.efforts.includes("medium") ? "medium" : ""});setDirty(true);}}><option value="">선택해 주세요</option>{draft.model && !model && <option value={draft.model}>{draft.model} (저장됨)</option>}{profile?.models.map(m => <option key={m.modelId} value={m.modelId}>{m.modelId}{m.isDefault ? " (기본)" : ""}</option>)}</select></label>
     {(effortRequired || Boolean(draft.effort)) && <label className="read-field">추론 수준<select value={draft.effort} disabled={disabled || !effortRequired} onChange={e => {setDraft({...draft, effort: e.target.value});setDirty(true);}}><option value="">선택해 주세요</option>{draft.effort && !model?.efforts.includes(draft.effort) && <option value={draft.effort}>{draft.effort} (저장됨)</option>}{model?.efforts.map(e => <option key={e} value={e}>{e}</option>)}</select></label>}
@@ -181,7 +190,8 @@ function WorkspaceRow({w, disabled, update, remove}: {w: WorkspaceDetails; disab
 export function SettingsPanel({clients, wizard = false, section, onSignOut}: {clients: ReadClients; wizard?: boolean; section?: string | undefined; onSignOut?: () => Promise<void>}) {
   const query = useQueryClient();
   const settings = useSettings(clients);
-  const workspaces = useQuery({queryKey: ["settings-workspaces"], queryFn: ({signal}) => clients.workspaces.list({}, {signal}), retry: 0});
+  const tools = useToolHealth(clients);
+  const workspaces = useQuery({queryKey: workspacesKey, queryFn: ({signal}) => clients.workspaces.list({}, {signal}), retry: 0});
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -194,7 +204,7 @@ export function SettingsPanel({clients, wizard = false, section, onSignOut}: {cl
   }, [section, settings.dataUpdatedAt]);
   const [adding, setAdding] = useState(() => new URLSearchParams(location.search).has("addWorkspace"));
   const [tailnet, setTailnet] = useState("");
-  async function refresh() {await Promise.all([query.invalidateQueries({queryKey: settingsKey}), query.invalidateQueries({queryKey: toolsKey}), query.invalidateQueries({queryKey: ["settings-workspaces"]}), query.invalidateQueries({queryKey: ["workspace-roots"]}), query.invalidateQueries({queryKey: ["creation-workspaces"]})]);}
+  async function refresh() {await Promise.all([query.invalidateQueries({queryKey: settingsKey}), query.invalidateQueries({queryKey: toolsKey}), query.invalidateQueries({queryKey: workspacesKey}), query.invalidateQueries({queryKey: ["workspace-roots"]}), query.invalidateQueries({queryKey: ["creation-workspaces"]})]);}
   async function run<T,>(work: () => Promise<T>, refusal?: string): Promise<T | undefined> {
     if (pending.current) return undefined;
     pending.current = true;setBusy(true);setError("");setNotice("");
@@ -216,22 +226,26 @@ export function SettingsPanel({clients, wizard = false, section, onSignOut}: {cl
   if (settings.isError || !settings.data) return <section className="read-list"><h1>설정</h1><p role="alert">저장된 설정을 확인할 수 없습니다.</p><button type="button" onClick={() => void settings.refetch()}>다시 확인</button></section>;
   const record = settings.data;
   const visibleWorkspace = workspaces.data?.workspaces.some(w => !w.hidden);
+  const enabledNonDolgoraeTool = tools.data?.tools.some(row => row.toolId !== "dolgorae" && row.registration?.enabled);
+  const providerDisabled = record.health?.code === SettingsHealthCode.DISABLED;
   return <section className="read-list">
     <h1>{wizard ? "Gul 초기 설정" : "설정"}</h1>
-    {wizard && <><p>비밀번호 설정 후 이 Mac에서 준비를 마쳐 주세요. 창을 닫아도 저장한 설정과 Workspace는 남습니다.</p><ol className="read-setup-steps"><li>비밀번호 설정</li><li>Dolgorae 실행 파일·폴더 선택</li><li>기본 프로바이더·Markdown Role 확인</li><li>원격 연결 준비 (선택)</li></ol></>}
+    {wizard && <><p>비밀번호 설정 후 이 Mac에서 준비를 마쳐 주세요. 창을 닫아도 저장한 설정과 Workspace는 남습니다.</p><ol className="read-setup-steps"><li>비밀번호 설정</li><li>Workspace 또는 도구 등록</li><li>Dolgorae 설정 (선택)</li><li>원격 연결 준비 (선택)</li></ol></>}
     {error && <p ref={errorRef} role="alert" className="read-error">{error}</p>}
     {notice && <p role="status">{notice}</p>}
     <section id="settings-status" className="read-form-card"><h2>상태</h2><p role="status">{settingsHealthCopy[record.health?.code ?? SettingsHealthCode.UNSPECIFIED]}</p>
       {record.health?.providerVersion && <p>Dolgorae 버전: {record.health.providerVersion}</p>}
-      <button type="button" disabled={busy} onClick={() => void run(async () => {await clients.settings.retryProvider({});await query.invalidateQueries({queryKey: ["settings-profiles"]});})}>연결 상태 다시 확인</button>
+      <button type="button" disabled={busy || providerDisabled} onClick={() => void run(async () => {await clients.settings.retryProvider({});await query.invalidateQueries({queryKey: ["settings-profiles"]});})}>연결 상태 다시 확인</button>
     </section>
     {record.desktop ? <section id="settings-host" className="read-form-card"><h2>Mac 호스트</h2>
+      <label className="read-field"><input type="checkbox" role="switch" checked={record.effectiveHost?.dolgoraeEnabled ?? true} disabled={busy} onChange={e => void save(record.revision, {dolgoraeEnabled: e.target.checked})} />Dolgorae 사용</label>
+      <label className="read-field"><input type="checkbox" role="switch" checked={record.effectiveHost?.dolgoraeAutoStart ?? true} disabled={busy} onChange={e => void save(record.revision, {dolgoraeAutoStart: e.target.checked})} />Dolgorae 자동 시작</label>
       <p>실행 중인 파일: {record.effectiveHost?.dolgoraeExecutable || "PATH에서 찾기"}</p>
       <p>Dolgorae v2 소켓: {record.effectiveHost?.dolgoraeSocket || "~/.dolgorae/run/dolgorae.sock"}</p>
       <p>저장한 파일: {record.savedHost?.dolgoraeExecutable || "PATH에서 찾기"}</p>
       <p>저장한 포트: {record.savedHost?.port} · 사용 중인 포트: {record.effectiveHost?.port}</p>
       {record.flagOverrides.length > 0 && <p>실행 플래그가 우선 적용 중입니다: {record.flagOverrides.join(", ")}. 저장값은 플래그 없이 다시 실행하면 적용됩니다.</p>}
-      {record.restartRequired && <p role="status">실행 파일·포트·연결 주소 변경은 재시작 후 적용됩니다. 열려 있는 작업을 확인한 뒤 Gul을 닫았다가 다시 열어 주세요.</p>}
+      {record.restartRequired && <p role="status">실행 파일·소켓·포트·연결 주소 변경은 재시작 후 적용됩니다. 열려 있는 작업을 확인한 뒤 Gul을 닫았다가 다시 열어 주세요.</p>}
       {!record.nativeFilePickerAvailable && <p>현재 백그라운드 호스트에서는 파일 선택 창을 열 수 없습니다. 파일을 바꾸려면 작업을 정리한 뒤 Gul 데스크톱 호스트로 다시 열어 주세요.</p>}
       <button type="button" disabled={busy || !record.nativeFilePickerAvailable} onClick={() => void run(() => clients.settings.chooseHostFile({kind: HostFileKind.EXECUTABLE, expectedRevision: record.revision}))}>Dolgorae 실행 파일 선택</button>
       <label className="read-field">Tailnet 주소 (예: my-mac.example.ts.net)<input value={tailnet} autoCapitalize="none" autoCorrect="off" maxLength={253} disabled={busy} placeholder={record.savedHost?.tailnetHost || "Mac의 Tailnet 주소"} onChange={e => setTailnet(e.target.value)} /></label>
@@ -245,16 +259,16 @@ export function SettingsPanel({clients, wizard = false, section, onSignOut}: {cl
       {workspaces.data?.workspaces.map(w => <WorkspaceRow key={w.workspaceId} w={w} disabled={busy} update={patch => void run(() => clients.workspaces.update(patch))} remove={() => void run(() => clients.workspaces.remove({workspaceId: w.workspaceId}), "진행 중이거나 결과가 불확실한 작업이 있어 Workspace를 제거하지 못했습니다.")} />)}
       {workspaces.data && !workspaces.data.workspaces.length && <p>아직 Workspace가 없습니다.</p>}
     </section>
-    <ToolRegistry clients={clients} workspaces={workspaces.data?.workspaces ?? []} disabled={busy} settingsKey={settingsKey} />
+    <ToolRegistry clients={clients} tools={tools} providerDisabled={providerDisabled} workspaces={workspaces.data?.workspaces ?? []} disabled={busy} settingsKey={settingsKey} />
     <DefaultSettings record={record} clients={clients} disabled={busy} save={save} />
-    <div id="settings-notifications"><NotificationSettings clients={clients} desktop={record.desktop} /></div>
+    <div id="settings-notifications"><NotificationSettings clients={clients} desktop={record.desktop} dolgoraeEnabled={sessionQueriesEnabled(record)} /></div>
     <div id="settings-diagnostics"><DiagnosticSettings clients={clients} /></div>
     {record.desktop && <section id="settings-provisioning" className="read-form-card"><h2>Dolgorae v2 Markdown Role</h2>
       <p>Dolgorae v2는 별도 캡처 파일 없이 작업 폴더(<code>.dolgorae/roles/</code>)와 사용자 폴더(<code>~/.dolgorae/roles/</code>)의 Markdown Role을 직접 읽어 적용합니다. 상단 메뉴의 <strong>Role</strong> 탭에서 바로 탐색·작성할 수 있습니다.</p>
     </section>}
     {record.restartRequired && record.savedHost?.tailnetHost !== record.effectiveHost?.tailnetHost && <p>연결 주소를 저장했습니다. 재시작하면 적용됩니다. 아래 QR은 현재 사용 중인 주소입니다.</p>}
     {record.restartRequired && !record.connectionUrl ? <p>Gul을 다시 열면 저장한 연결 주소의 QR을 확인할 수 있습니다.</p> : <ConnectionGuide url={record.connectionUrl} />}
-    {wizard && record.desktop && <button type="button" className="read-primary-btn" disabled={busy || !visibleWorkspace || record.restartRequired || record.health?.code !== SettingsHealthCode.READY} onClick={() => void run(() => clients.settings.completeSetup({expectedRevision: record.revision}))}>초기 설정 마치기</button>}
+    {wizard && record.desktop && <button type="button" className="read-primary-btn" disabled={busy || record.restartRequired || !(visibleWorkspace || enabledNonDolgoraeTool)} onClick={() => void run(() => clients.settings.completeSetup({expectedRevision: record.revision}))}>초기 설정 마치기</button>}
     <button type="button" disabled={busy || !onSignOut} onClick={() => void signOut()}>로그아웃</button>
   </section>;
 }

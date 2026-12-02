@@ -361,3 +361,67 @@ func TestEngineLifecycleSpecialistTreeAndConflictRetry(t *testing.T) {
 		t.Fatalf("expected staged attachment file removed from disk, stat err=%v", err)
 	}
 }
+
+func TestDolgoraeTogglePreservesAcceptedOperationsAndFencesFollowups(t *testing.T) {
+	wsDir := t.TempDir()
+	snapshot := dolgoraev2.SessionSnapshot{
+		SessionID: "session", RootSessionID: "session", Driver: "codex-app", Workspace: wsDir,
+		Status: "active", Access: "workspace_write", SessionGeneration: 1, Revision: 1,
+	}
+	var manager *dolgoraev2.Manager
+	var submits, reads atomic.Int32
+	toggle := func() {
+		manager.SetMode(false, false)
+		manager.SetMode(true, false)
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /v2/sessions", func(w http.ResponseWriter, r *http.Request) {
+		toggle()
+		w.WriteHeader(http.StatusCreated)
+		_ = json.NewEncoder(w).Encode(snapshot)
+	})
+	mux.HandleFunc("POST /v2/sessions/session/turns", func(w http.ResponseWriter, r *http.Request) {
+		submits.Add(1)
+		toggle()
+		_ = json.NewEncoder(w).Encode(dolgoraev2.TurnAccepted{TurnID: "accepted-turn"})
+	})
+	mux.HandleFunc("GET /v2/sessions/session", func(w http.ResponseWriter, r *http.Request) {
+		reads.Add(1)
+		_ = json.NewEncoder(w).Encode(snapshot)
+	})
+	manager = dolgoraev2.NewManager(dolgoraev2.ManagerConfig{SocketPath: startMockDolgorae(t, mux)})
+	defer manager.Stop(context.Background())
+	meta := newMemMetaStore(wsDir)
+	e := New(meta, manager.Client(), nil, "")
+	if err := e.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	defer e.Stop(context.Background())
+	ctx, err := e.SessionContext(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	created, err := e.CreateSession(ctx, "owner", CreateParams{
+		WorkspaceID: "ws-1", Driver: "codex-app", Access: "workspace_write", InitialPrompt: "first turn",
+	})
+	if err != nil || created.Summary.ID != "session" || created.InitialTurnID != "" || submits.Load() != 0 {
+		t.Fatalf("accepted creation = %+v, %v, turn submissions = %d", created, err, submits.Load())
+	}
+	e.mu.Lock()
+	watchers := len(e.watchers)
+	e.mu.Unlock()
+	if e.Hub.CurrentSeq() != 0 || watchers != 0 {
+		t.Fatal("closed generation registered a watcher or published an event")
+	}
+	if _, err := e.GetDraft(ctx, "owner", "session"); !errors.Is(err, ErrProviderBlocked) {
+		t.Fatalf("old generation had access to a local draft: %v", err)
+	}
+	meta.drafts["session"] = Draft{Revision: 4, Content: "later turn"}
+	submitted, err := e.Submit(t.Context(), "owner", "session", 4, "")
+	if err != nil || submitted.TurnID != "accepted-turn" || submitted.Draft.Revision != 5 || submitted.Draft.Content != "" || submitted.Summary != nil {
+		t.Fatalf("accepted submit after toggle = %+v, %v", submitted, err)
+	}
+	if reads.Load() != 1 || submits.Load() != 1 || e.Hub.CurrentSeq() != 0 {
+		t.Fatalf("stale follow-up: reads=%d submits=%d events=%d", reads.Load(), submits.Load(), e.Hub.CurrentSeq())
+	}
+}
