@@ -3,8 +3,8 @@
 | Field | Value |
 | --- | --- |
 | Name | Aquarium interface set v1 |
-| Document revision | 1.2.0 |
-| Status | v1 baseline accepted by Master on 2026-11-29. Revision 1.2.0 specifies the E18-T8 wait baseline and resync rules |
+| Document revision | 1.3.0 |
+| Status | v1 baseline accepted by Master on 2026-11-29. Revision 1.3.0 specifies the E18-T9 context carrier rules |
 | Home | Gul repository (`irootkernel/gul`), `docs/aquarium-interfaces/README.md` (decision D6) |
 | Scope | Interfaces I1–I7 between Gul and Dolgorae, Sorage, Haeryong, Haepari, Podway, Gaori, Mulgae, Sanho and Gaebokchi |
 | Citation | Gul repository (`irootkernel/gul`), `docs/aquarium-interfaces/README.md`, "Aquarium interface set v1", plus the Gul commit the citing tool read |
@@ -946,10 +946,14 @@ AQUARIUM_CONTEXT='{"v":1,"refs":["aq:dolgorae:session:sess-0193…","aq:dolgorae
 
 ### 7.5 Merge and bounds (D10, D25)
 
-- A record holds at most 16 refs. Bounds are fixed: 16 refs, 256 bytes per
-  ref, 4,096 bytes for the serialized variable.
-- Merge order is explicit refs first in the order given, then ambient refs in
-  the order given, with duplicates removed and the first occurrence kept.
+- A record holds up to 16 refs of at most 256 bytes each. Merge explicit
+  refs first in the order given, then ambient refs in the order given,
+  keeping only the first occurrence of each ref.
+- The `Aquarium-Context` header and `AQUARIUM_CONTEXT` JSON each have a
+  4,096-byte limit on the received and serialized values. Count the raw
+  bytes before parsing, including separators and whitespace. The record
+  can keep all refs from a valid header even when those refs would exceed
+  the limit as JSON.
 - A malformed explicit ref, or more than 16 explicit refs, fails closed with
   the tool's usage error (exit 2 in Gaori and Haepari) before any effect.
 - A tool that adds refs of its own to what a caller supplies may accept
@@ -957,12 +961,20 @@ AQUARIUM_CONTEXT='{"v":1,"refs":["aq:dolgorae:session:sess-0193…","aq:dolgorae
   explicit review refs and rejects more: its Haepari lock attribution adds
   the project ref and the run ref, and Haepari's limit of 16 refs is
   unchanged (D37).
-- An unparseable variable, or one whose `v` is not `1`, is ignored as a whole.
-- Each ambient ref that fails the grammar or a bound, or that the tool's
-  redaction would alter, is dropped individually, and so are ambient refs
-  beyond the sixteenth slot. Valid ambient refs are kept.
-- In every ambient case the command proceeds and reports exactly one
-  diagnostic, on stderr or as a structured `warnings[]` entry in JSON mode.
+- Ignore the entire ambient value if it exceeds 4,096 bytes or contains
+  invalid UTF-8 or JSON. The top-level value must be an object with `v` set
+  to the integer `1` and `refs` set to an array. A missing or null `refs`
+  fails this check. Ignore unknown top-level keys.
+- Within a valid ambient array, drop non-string elements, refs that fail
+  the grammar or per-ref limit, and refs that the tool's redaction would
+  alter. Drop each unique ambient ref that would exceed the sixteenth
+  merged slot. If the tool ignores the ambient value or drops any entries,
+  the command proceeds with one diagnostic on stderr or as a structured
+  `warnings[]` entry in JSON mode.
+- Reject explicit input if its encoded carrier would exceed the byte limit.
+  When exporting a stored record, send the longest prefix that fits the
+  destination carrier's limits. Keep omitted refs on the record and report
+  one diagnostic for the truncated export.
 - Refs are stored outside any evidence or summary budget, so they never
   displace evidence.
 
@@ -1438,6 +1450,12 @@ in §5.2–§5.3 lets `local_only` entries omit `idempotency`. The
 R1-36 specifies marker-first capture, the wait wire pair, timeout behavior
 and per-tool resync (§3.4). E27-T1 and Haepari TASK-049 own producer
 verification.
+
+### Revision 1.3.0 (E18-T9)
+
+R1-26 specifies the 16-ref record limit, the 4,096-byte carrier limits,
+ambient diagnostics and prefix export (§7.5). These rules follow the
+Dolgorae context contract (§15.3 and §15.4).
 
 ## Appendix B: Changes from the direction draft
 

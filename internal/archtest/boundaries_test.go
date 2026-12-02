@@ -71,6 +71,16 @@ func forbiddenImport(owner, dep string) bool {
 	if !production(owner) {
 		return false
 	}
+	if dep == "database/sql" && !under(owner, "internal/storage") {
+		return true
+	}
+	if under(owner, "internal/cockpit/anchors") {
+		if dep == "golang.org/x/sys/unix" {
+			return false
+		}
+		pkg, err := build.Default.Import(dep, "", build.FindOnly)
+		return err != nil || !pkg.Goroot
+	}
 	if strings.HasPrefix(dep, "google.golang.org/grpc") {
 		return true
 	}
@@ -83,9 +93,6 @@ func forbiddenImport(owner, dep string) bool {
 		return true
 	}
 	if strings.HasPrefix(dep, "github.com/wailsapp/") && !under(owner, "internal/desktop") {
-		return true
-	}
-	if dep == "database/sql" && !under(owner, "internal/storage") {
 		return true
 	}
 	switch {
@@ -520,5 +527,55 @@ func TestCockpitImportBoundaryFixtures(t *testing.T) {
 		if forbiddenImport(fixture[0], fixture[1]) {
 			t.Error("allowed cockpit dependency refused", fixture)
 		}
+	}
+}
+
+func TestAnchorImportBoundaryFixtures(t *testing.T) {
+	const owner = "internal/cockpit/anchors/nested"
+	if !forbiddenImport("internal/cockpit/anchors", "database/sql") {
+		t.Error("anchors must reject direct imports of database/sql")
+	}
+	allowed := []string{"context", "os/exec", "golang.org/x/sys/unix"}
+	forbidden := []string{
+		module + "internal/domain", module + "internal/storage", module + "internal/delivery/web",
+		module + "internal/desktop", module + "internal/app", module + "internal/engine",
+		module + "internal/dolgoraev2", module + "api/generated/go/gul/v2",
+		module + "internal/cockpit/contracts", "github.com/google/uuid", "golang.org/x/sys/cpu", "database/sql",
+	}
+	for _, dep := range allowed {
+		if forbiddenImport(owner, dep) {
+			t.Errorf("allowed anchor dependency refused: %s", dep)
+		}
+	}
+	imports := append(allowed, forbidden...)
+	graph := graphViolations([]listedPackage{{ImportPath: module + owner, Imports: imports}})
+	// The graph has one additional transitive-storage report.
+	if len(graph) != len(forbidden)+1 {
+		t.Fatalf("unexpected anchor graph violations: %v", graph)
+	}
+	root := t.TempDir()
+	dir := filepath.Join(root, owner)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	var source strings.Builder
+	source.WriteString("//go:build fixture_excluded\n\npackage nested\n")
+	for _, dep := range imports {
+		fmt.Fprintf(&source, "import _ %q\n", dep)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "excluded.go"), []byte(source.String()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	violations, err := sourceViolations(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := make([]string, 0, len(forbidden))
+	for _, dep := range forbidden {
+		want = append(want, owner+"/excluded.go -> "+dep)
+	}
+	sort.Strings(want)
+	if strings.Join(violations, "\n") != strings.Join(want, "\n") {
+		t.Errorf("anchor source violations = %v, want %v", violations, want)
 	}
 }
