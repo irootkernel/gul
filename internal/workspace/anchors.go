@@ -21,22 +21,18 @@ func (s *Service) SessionAnchorRefs(ctx context.Context, subjectID, workspaceID 
 
 func withAnchorRoot[T any](ctx context.Context, s *Service, subjectID, workspaceID string, query func(context.Context, *os.File) (T, error)) (T, error) {
 	var zero T
-	entry, err := s.Revalidate(ctx, subjectID, workspaceID)
+	entry, root, err := s.openVerifiedAttachment(ctx, subjectID, workspaceID)
 	if err != nil {
 		return zero, err
 	}
-	dir, err := openDirectory(entry.CanonicalRoot)
-	if err != nil {
+	defer root.Close()
+	path, err := anchors.DirectoryPath(root)
+	if err != nil || !matchesAnchorAttachment(root, entry) {
 		return zero, ErrReattachRequired
 	}
-	defer dir.file.Close()
-	path, err := anchors.DirectoryPath(dir.file)
-	if err != nil || !matchesAnchorAttachment(dir.file, entry) {
-		return zero, ErrReattachRequired
-	}
-	result, queryErr := query(ctx, dir.file)
-	live, err := anchors.DirectoryPath(dir.file)
-	if err != nil || live != path || !matchesAnchorAttachment(dir.file, entry) {
+	result, queryErr := query(ctx, root)
+	live, err := anchors.DirectoryPath(root)
+	if err != nil || live != path || !matchesAnchorAttachment(root, entry) {
 		return zero, ErrReattachRequired
 	}
 	return result, queryErr
@@ -44,11 +40,7 @@ func withAnchorRoot[T any](ctx context.Context, s *Service, subjectID, workspace
 
 func matchesAnchorAttachment(root *os.File, entry Attachment) bool {
 	info, err := root.Stat()
-	if err != nil {
-		return false
-	}
-	device, inode, ok := fileIdentity(info)
-	if !ok || device != entry.FileDevice || inode != entry.FileInode {
+	if err != nil || !matchesFileIdentity(info, entry) {
 		return false
 	}
 	registered, err := os.Stat(entry.CanonicalRoot)

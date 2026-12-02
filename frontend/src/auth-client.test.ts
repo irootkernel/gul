@@ -1,7 +1,7 @@
 import {afterEach, describe, expect, test} from "bun:test";
 import {create, fromBinary, toBinary} from "@bufbuild/protobuf";
 import {createClient, Code, ConnectError} from "@connectrpc/connect";
-import {FirstRunSetupResponseSchema, AuthServiceGetSessionResponseSchema, LoginRequestSchema, LoginResponseSchema, LogoutResponseSchema, SessionService, ListSessionsResponseSchema, EventsService, WatchResponseSchema} from "../../api/generated/ts/gul/v2/gul_pb";
+import {FirstRunSetupResponseSchema, AuthServiceGetSessionResponseSchema, LoginRequestSchema, LoginResponseSchema, LogoutResponseSchema, StepUpRequestSchema, StepUpResponseSchema, SessionService, ListSessionsResponseSchema, EventsService, WatchResponseSchema} from "../../api/generated/ts/gul/v2/gul_pb";
 import {createBrowserAuth, AuthFailure} from "./auth-client";
 import {LocalSetupFailure} from "./first-run-setup";
 
@@ -259,6 +259,40 @@ describe("same-origin browser authentication transport", () => {
     expect(states).toEqual([true, false]);
     await createClient(SessionService, client.transport).listSessions({}).catch(() => {});
     expect(lastHeader).toBeNull(); unsubscribe();
+  });
+
+  test("step-up sends the exact password with session CSRF and clears its buffer", async () => {
+    origin();
+    const password = " exact 한글 😀 password ";
+    let passwordBuffer: Uint8Array | undefined;
+    TextEncoder.prototype.encode = function(value) {
+      const bytes = originalEncode.call(this, value);
+      if (value === password) passwordBuffer = bytes;
+      return bytes;
+    };
+    let calls = 0;
+    globalThis.fetch = (async (url, options) => {
+      if (String(url).endsWith("/Login")) return reply(LoginResponseSchema, {session: session()});
+      if (String(url).endsWith("/Logout")) return reply(LogoutResponseSchema, {});
+      expect(String(url)).toBe("https://gul.invalid/gul.v2.AuthService/StepUp");
+      const headers = new Headers(options?.headers);
+      expect(headers.get("X-Gul-Request")).toBe("1");
+      expect(headers.get("X-Gul-CSRF")).toBe(csrf);
+      const request = fromBinary(StepUpRequestSchema, new Uint8Array(await new Response(options?.body).arrayBuffer()));
+      expect(new TextDecoder().decode(request.password)).toBe(password);
+      return ++calls === 1 ? reply(StepUpResponseSchema, {}) : denied("unauthenticated");
+    }) as typeof globalThis.fetch;
+    const client = createBrowserAuth();
+    await expect(client.stepUp(password)).rejects.toMatchObject({kind: "credentials"});
+    expect(calls).toBe(0);
+    await client.login(password);
+    try {
+      await client.stepUp(password);
+      expect(passwordBuffer!.every(byte => byte === 0)).toBe(true);
+      await expect(client.stepUp(password)).rejects.toMatchObject({kind: "credentials", message: "Gul authentication failed"});
+      expect(passwordBuffer!.every(byte => byte === 0)).toBe(true);
+      expect(calls).toBe(2);
+    } finally { await client.logout(); }
   });
 
   test("converted password buffers are cleared after both successful and failed auth calls", async () => {

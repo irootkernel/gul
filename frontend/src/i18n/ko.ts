@@ -279,6 +279,10 @@ export const ko = {
   connecting: "다시 연결하는 중…", connected: "연결됨", authLoading: "로그인을 확인하는 중…", logout: "로그아웃",
   authError: "로그인을 확인할 수 없습니다", login: "Gul에 로그인", password: "비밀번호", signingIn: "로그인하는 중…",
   badPassword: "비밀번호를 확인해 주세요", rateLimit: "로그인 시도가 많습니다. 1분 후 다시 시도해 주세요.",
+  stepUpPrompt: "응답을 보내려면 Gul 비밀번호를 다시 입력해 주세요.",
+  stepUpConfirm: "비밀번호 확인", stepUpPending: "비밀번호 확인 중…",
+  stepUpRetry: "비밀번호를 확인했습니다. 보호 입력이 필요하면 다시 입력한 뒤 응답을 보내 주세요.",
+  stepUpError: "비밀번호를 확인하지 못했습니다. 다시 시도해 주세요.",
 } as const;
 
 // File components are also retained by the earlier English operator shell.

@@ -36,6 +36,7 @@ import (
 	configstore "github.com/rootkernel/gul/internal/config"
 	"github.com/rootkernel/gul/internal/delivery/api"
 	"github.com/rootkernel/gul/internal/domain"
+	"github.com/rootkernel/gul/internal/workspace"
 	"github.com/rootkernel/gul/test/acceptance/v2/mockdolgorae"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
@@ -67,18 +68,19 @@ func TestCockpitPlatformAcceptance(t *testing.T) {
 }
 
 type platformFixture struct {
-	host       *Host
-	local      platformBrowser
-	desktop    platformBrowser
-	remote     platformBrowser
-	dolgorae   *mockdolgorae.Mock
-	sorage     *platformSorage
-	gaori      platformGaori
-	subject    string
-	root       string
-	sessionAge atomic.Int64
-	markers    atomic.Int32
-	clock      *platformClock
+	host           *Host
+	local          platformBrowser
+	desktop        platformBrowser
+	remote         platformBrowser
+	dolgorae       *mockdolgorae.Mock
+	dolgoraeServer *http.Server
+	sorage         *platformSorage
+	gaori          platformGaori
+	subject        string
+	root           string
+	sessionAge     atomic.Int64
+	markers        atomic.Int32
+	clock          *platformClock
 }
 
 type platformBrowser struct {
@@ -109,8 +111,8 @@ func newPlatform(t *testing.T) *platformFixture {
 	c.DolgoraeSocket = filepath.Join(sockets, "d.sock")
 	c.DolgoraeExecutable = ""
 	f.dolgorae = mockdolgorae.New(workspaceRoot)
-	platformServeUnix(t, c.DolgoraeSocket, f.dolgorae.Handler())
-	f.sorage = newPlatformSorage(t, filepath.Join(sockets, "s.sock"), filepath.Join(f.root, "sorage"))
+	f.dolgoraeServer = platformServeUnix(t, c.DolgoraeSocket, f.dolgorae.Handler())
+	f.sorage = newPlatformSorage(t, filepath.Join(sockets, "s.sock"), filepath.Join(f.root, "sorage"), workspaceRoot)
 	f.gaori = newPlatformGaori(t, filepath.Join(f.root, "gaori"))
 
 	c.TailnetHost = "gul.tail123.ts.net:443"
@@ -343,6 +345,7 @@ type platformToolCall struct {
 }
 
 type platformSorage struct {
+	handler      http.Handler
 	binding      CockpitService
 	server       *http.Server
 	socket       string
@@ -355,7 +358,7 @@ type platformSorage struct {
 	redirect     string
 }
 
-func newPlatformSorage(t *testing.T, socket, root string) *platformSorage {
+func newPlatformSorage(t *testing.T, socket, root, workspaceRoot string) *platformSorage {
 	t.Helper()
 	platformMkdir(t, root)
 	s := &platformSorage{socket: socket, events: make(chan string, 16), opened: make(chan struct{}, 16)}
@@ -387,6 +390,15 @@ func newPlatformSorage(t *testing.T, socket, root string) *platformSorage {
 	}
 	// The provider manifest permits both routes. Gul's reviewed scope only permits the public feed.
 	policies["local-snapshot"] = router.Policy{ResponseSchemas: []string{schema}}
+	// Both fixture feeds describe the one workspace this fake serves.
+	workspaceScope := func(_ context.Context, target clirunner.Target, _ router.Arguments) bool {
+		return target.WorkspaceID == "" || target.Root == workspaceRoot
+	}
+	for _, id := range []string{"snapshot", "local-snapshot"} {
+		policy := policies[id]
+		policy.Scope = workspaceScope
+		policies[id] = policy
+	}
 	contract, err := json.Marshal(map[string]any{"openapi": "3.1.0", "paths": paths})
 	if err != nil {
 		t.Fatal(err)
@@ -416,12 +428,12 @@ func newPlatformSorage(t *testing.T, socket, root string) *platformSorage {
 		}}, Policies: policies,
 		Events: map[contracts.EventSource]CockpitEvent{
 			stream: {DataKey: "sorage.public", SnapshotOperation: "snapshot", Remote: true, PathReadID: "public-events",
-				PathPolicy: router.Policy{RemoteClass: "read", ResponseSchemas: []string{schema}, RemoteFields: []string{"title"}}},
+				PathPolicy: router.Policy{RemoteClass: "read", ResponseSchemas: []string{schema}, RemoteFields: []string{"title"}, Scope: workspaceScope}},
 			localStream: {DataKey: "sorage.local", SnapshotOperation: "local-snapshot", PathReadID: "local-events",
-				PathPolicy: router.Policy{ResponseSchemas: []string{schema}}},
+				PathPolicy: router.Policy{ResponseSchemas: []string{schema}, Scope: workspaceScope}},
 		},
 	}
-	s.server = platformServeUnix(t, socket, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	s.handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		s.mu.Lock()
 		s.calls = append(s.calls, platformToolCall{path: r.URL.Path, method: r.Method, header: r.Header.Clone(),
@@ -481,7 +493,10 @@ func newPlatformSorage(t *testing.T, socket, root string) *platformSorage {
 		default:
 			_, _ = io.WriteString(w, platformSorageData("completed-operation", ""))
 		}
-	}))
+	})
+	if socket != "" {
+		s.server = platformServeUnix(t, socket, s.handler)
+	}
 	return s
 }
 
@@ -1176,7 +1191,9 @@ func (b platformBrowser) focus(t *testing.T, stream *platformStream, focus fanin
 func platformFanIn(t *testing.T) {
 	f := newPlatform(t)
 	workspaceID := f.register(t, ".")
-	f.desktop.save(t, f.sorage.registration(true))
+	sorage := f.sorage.registration(true)
+	sorage.WorkspaceIds = []string{workspaceID}
+	f.desktop.save(t, sorage)
 	f.desktop.save(t, f.gaori.registration(false))
 	stream := f.local.watch(t, workspaceID, "", 12*time.Second)
 	seen := map[domain.ToolID]bool{}
@@ -1266,6 +1283,73 @@ func platformWorkspaceAnchors(t *testing.T) {
 	}
 	if worktrees[0] == worktrees[1] {
 		t.Fatal("linked worktrees received the same ref")
+	}
+}
+
+func TestCockpitWorkspaceScopeWithDolgoraeStopped(t *testing.T) {
+	f := newPlatform(t)
+	id := f.register(t, ".")
+	reg := f.sorage.registration(true)
+	reg.WorkspaceIds = []string{id}
+	f.desktop.save(t, reg)
+	if err := f.dolgoraeServer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	workspaces := f.host.cockpitTools.workspaces
+	if _, err := workspaces.Revalidate(t.Context(), f.subject, id); !errors.Is(err, workspace.ErrProviderUnavailable) {
+		t.Fatalf("expected the Dolgorae workspace inspector to be unavailable: %v", err)
+	}
+
+	in := router.Request{Tool: domain.ToolSorage, Operation: "snapshot", Workspace: id}
+	f.remote.invoke(t, in, http.StatusOK)
+	stream := f.remote.watch(t, id, "", 10*time.Second)
+	stream.until(t, func(frame fanin.Frame) bool {
+		return frame.Tool == domain.ToolSorage && frame.Type == "snapshot" && frame.Data["title"] == "sorage-initial"
+	})
+	f.sorage.events <- fmt.Sprintf("id: live\ndata: %s\n\n", platformSorageData("sorage-live", ""))
+	stream.until(t, func(frame fanin.Frame) bool {
+		return frame.Tool == domain.ToolSorage && frame.Type == "event" && frame.Data["title"] == "sorage-live"
+	})
+
+	root := filepath.Join(f.root, "Workspace")
+	if err := os.Rename(root, root+".old"); err != nil {
+		t.Fatal(err)
+	}
+	platformMkdir(t, root)
+	if _, err := workspaces.VerifyLocalIdentity(t.Context(), f.subject, id); !errors.Is(err, workspace.ErrReattachRequired) {
+		t.Fatalf("expected Workspace reattachment after directory replacement: %v", err)
+	}
+	f.sorage.events <- fmt.Sprintf("id: replaced\ndata: %s\n\n", platformSorageData("sorage-after-replacement", ""))
+	stream.assertQuiet(t)
+	body := f.remote.invoke(t, in, http.StatusForbidden)
+	platformStaticError(t, body, "denied", contracts.ActionDenied)
+	f.remote.request(t, platformWatch, map[string]string{"workspace": id}, http.StatusConflict, nil)
+	if len(f.sorage.received("/api/v1/snapshot")) != 2 || len(f.sorage.received("/api/v1/events")) != 1 {
+		t.Fatal("a replaced Workspace reached the upstream operation or event source")
+	}
+}
+
+func TestCockpitWatchOmitsServiceReadsWithoutWorkspaceScope(t *testing.T) {
+	f := newPlatform(t)
+	id := f.register(t, ".")
+	for decl, event := range f.sorage.binding.Events {
+		if event.Remote {
+			event.PathPolicy.Scope = nil
+			f.sorage.binding.Events[decl] = event
+		} else {
+			policy := f.sorage.binding.Policies[event.SnapshotOperation]
+			policy.Scope = nil
+			f.sorage.binding.Policies[event.SnapshotOperation] = policy
+		}
+	}
+	reg := f.sorage.registration(true)
+	reg.WorkspaceIds = []string{id}
+	f.desktop.save(t, reg)
+	f.local.watch(t, id, "", 3*time.Second).assertQuiet(t)
+	for _, path := range []string{"events", "local-events", "snapshot", "local-snapshot"} {
+		if len(f.sorage.received("/api/v1/"+path)) != 0 {
+			t.Fatalf("Watch contacted unscoped read or source %s", path)
+		}
 	}
 }
 

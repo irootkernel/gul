@@ -14,6 +14,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/rootkernel/gul/internal/cockpit/contracts"
 	"github.com/rootkernel/gul/internal/cockpit/fanin"
+	"github.com/rootkernel/gul/internal/workspace"
 )
 
 const (
@@ -84,7 +85,10 @@ func (b *BrowserBoundary) cockpitWatch(events *fanin.Broker) http.HandlerFunc {
 		sub, err := events.Subscribe(ctx, viewer, input.Focus, input.After)
 		if err != nil {
 			status := http.StatusServiceUnavailable
-			if errors.Is(err, fanin.ErrSelection) {
+			switch {
+			case errors.Is(err, workspace.ErrReattachRequired):
+				status = http.StatusConflict
+			case errors.Is(err, fanin.ErrSelection):
 				status = http.StatusBadRequest
 			}
 			http.Error(w, "cockpit watch unavailable", status)

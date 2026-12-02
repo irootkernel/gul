@@ -405,6 +405,47 @@ printf '%s\n' '{"name":"mulgae","version":"1.0.0","read_schemas":[{"command":"re
 	}
 }
 
+func TestSanhoCLIReadScrubsMacInternalFields(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(root, ".git"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	binary := filepath.Join(root, "sanho")
+	script := `#!/bin/sh
+if [ "$1" = version ]; then
+    printf '%s\n' '{"name":"sanho","version":"v0.2.10"}'
+else
+    printf '%s\n' '{"project":"gul","workspace_id":"/private/workspace","canonical":{"head":"abc123","publication_url":"git@example.invalid:private/repo"},"siblings":[{"workspace_id":"opaque-id","grant_id":"grant","request_key":"request","mutation_key":"mutation","plan_token":"plan","page_token":"page","notes":["at /private/file","safe note"]}],"paths":["dir /file.md","/Users/example/secret"],"conflicts":["dir /conflict.md","/tmp/conflict"]}'
+fi
+`
+	if err := os.WriteFile(binary, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	reg := domain.ToolRegistration{ID: domain.ToolSanho, Enabled: true,
+		Locator: domain.ToolLocator{Kind: domain.LocatorBinary, Path: binary},
+		Pin:     domain.ToolPin{Kind: domain.PinVersionRange, Min: "v0.2.10"},
+		CLI: &domain.ToolCLI{TargetMode: domain.TargetCWD,
+			Environment: map[string]string{"PATH": "", "GIT_OPTIONAL_LOCKS": "0", "SANHO_HOME": root}}}
+	cli, err := clirunner.New().Register(t.Context(), reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := New(func(context.Context, domain.ToolID, string, bool) (Target, error) {
+		return Target{Registration: reg, CLI: cli, Workspace: clirunner.Target{WorkspaceID: "ws", Root: root}}, nil
+	})
+	input := Input{Request: Request{Tool: reg.ID, Operation: "status", Workspace: "ws"}}
+	for _, origin := range []Ingress{Local, Desktop} {
+		got, failure := r.Invoke(t.Context(), access(origin, time.Time{}), input)
+		const want = `{"canonical":{"head":"abc123"},"conflicts":["dir /conflict.md"],"paths":["dir /file.md"],"project":"gul","siblings":[{"notes":["safe note"],"workspace_id":"opaque-id"}]}`
+		if failure != nil || string(got.Data) != want {
+			t.Fatalf("%s CLI read data=%s failure=%+v", origin, got.Data, failure)
+		}
+	}
+}
+
 func TestGaebokchiRefreshOnlyThrottlesSuccessfulRemoteCompletion(t *testing.T) {
 	binary := filepath.Join(t.TempDir(), "gaebokchi")
 	script := `#!/bin/sh

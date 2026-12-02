@@ -27,7 +27,7 @@ const profileCase = new URLSearchParams(location.search).get("profiles");
 const control = {settings: fixture.state, passwordSet: 0, login: 0, logout: 0, failNextLogout: false, create: 0, recover: 0, recoveredKey: "", unknownCreation: Boolean(profileCase), intent: undefined as unknown, profilesPending: profileCase === "pending", profilesFail: profileCase === "error", profilesCalls: 0, releaseProfiles: () => {}};
 Object.assign(window, {fixtureSetup: control});
 const session = () => create(BrowserSessionSchema, {accountConfigured: configured, authenticated, csrfToken: authenticated ? "c".repeat(43) : "", ...(authenticated ? {expiresAt: {seconds: BigInt(Math.floor(Date.now() / 1000) + 3600)}} : {})});
-const auth: AuthClient = {
+const auth: Omit<AuthClient, "stepUp"> = {
   localSetupAllowed: Boolean(setupCredential),
   async getSession() {return session();},
   async setup(password) {

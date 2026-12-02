@@ -4,6 +4,7 @@ import {ActionClass, DomainErrorSchema, ErrorCode} from "../../api/generated/ts/
 import {create, toBinary} from "@bufbuild/protobuf";
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query";
 import {renderToStaticMarkup} from "react-dom/server";
+import {fileURLToPath} from "node:url";
 import {AttemptStatus, InteractionAttemptSchema, InteractionDecision, InteractionKind, InteractionState, OperatorCardSchema, OperatorAction, RunActionStatus, RunActionResponseSchema} from "../../api/generated/ts/gul/v2/gul_pb";
 import {OperatorCardView, validateOperatorCard, isInteractionInputRejected, RunActionRejection, runActionRequiresRepair, safeWriterOwnerDisplay} from "./read-operator";
 import type {ReadClients} from "./read-clients";
@@ -72,6 +73,101 @@ test("interaction correction requires the typed pre-dispatch validation class", 
   const conflict = new ConnectError("conflict", Code.FailedPrecondition);
   conflict.details.push({type: DomainErrorSchema.typeName, value: toBinary(DomainErrorSchema, create(DomainErrorSchema, {code: ErrorCode.RUN_STATE_CONFLICT, action: ActionClass.REFRESH_SNAPSHOT}))});
   expect(isInteractionInputRejected(conflict)).toBe(false);
+});
+
+test("a remote protected refusal prompts for step-up and permits an explicit retry", () => {
+  // Run the card's handlers in a child so the hook stubs cannot affect the SSR tests.
+  const script = `
+    import {mock} from "bun:test";
+    import {strict as assert} from "node:assert";
+    import * as react from "react";
+    import * as queries from "@tanstack/react-query";
+    import {Code, ConnectError} from "@connectrpc/connect";
+    import {AttemptStatus, InteractionDecision, InteractionKind, InteractionState} from "./api/generated/ts/gul/v2/gul_pb";
+    import {ko} from "./frontend/src/i18n/ko";
+    let cursor = 0;
+    let slots = [];
+    const slot = value => {
+      const index = cursor++;
+      if (!(index in slots)) slots[index] = value;
+      return index;
+    };
+    const reactExports = {...react};
+    mock.module("react", () => ({...reactExports,
+      useState(value) {
+        const index = slot(value);
+        return [slots[index], next => {slots[index] = typeof next === "function" ? next(slots[index]) : next;}];
+      },
+      useRef(value) {return slots[slot({current: value})];},
+      useEffect() {},
+    }));
+    const card = {supported: true, kind: InteractionKind.INPUT, state: InteractionState.PENDING,
+      containsProtectedInput: true, detail: {case: "input", value: {questions: []}}, decisions: [InteractionDecision.ANSWER]};
+    const queryExports = {...queries};
+    mock.module("@tanstack/react-query", () => ({...queryExports,
+      useQuery: () => ({data: card, refetch: async () => {}}),
+      useQueryClient: () => ({}),
+    }));
+    const {OperatorCardView} = await import("./frontend/src/read-operator.tsx");
+    const message = "protected interaction requires step-up";
+    const nodes = value => Array.isArray(value) ? value.flatMap(nodes) : value?.props ? [value, ...nodes(value.props.children)] : [];
+    for (const [error, protectedInput, prompt] of [
+      [new ConnectError(message, Code.PermissionDenied), true, true],
+      [new ConnectError(message, Code.Unavailable), true, false],
+      [new ConnectError("permission denied", Code.PermissionDenied), true, false],
+      [new ConnectError(message, Code.PermissionDenied), false, false],
+    ]) {
+      slots = [];
+      card.containsProtectedInput = protectedInput;
+      const calls = [];
+      let verified = false;
+      const passwordInput = {value: "fixture password"};
+      const clients = {
+        operator: {async resolveInteraction(request) {
+          calls.push(request);
+          if (!verified) throw error;
+          return {attempt: {status: AttemptStatus.ACCEPTED, resolution: InteractionState.ANSWERED}};
+        }},
+        async stepUp(password) {
+          assert.equal(password, "fixture password");
+          assert.equal(passwordInput.value, "");
+          verified = true;
+        },
+      };
+      const render = () => {
+        cursor = 0;
+        return nodes(OperatorCardView({clients, sessionId: "session", interactionId: "input", allowed: true, changed() {}}));
+      };
+      const answer = tree => tree.find(node => node.type === "button" && node.props.children === "답변 보내기");
+      answer(render()).props.onClick();
+      await Promise.resolve();
+      const tree = render();
+      const form = tree.find(node => node.type === "form");
+      assert.equal(Boolean(form), prompt);
+      assert.equal(tree.some(node => node.props.children === ko.outcomeUnknown), !prompt);
+      assert.equal(answer(tree).props.disabled, true);
+      if (!prompt) continue;
+      const inputs = nodes(form).filter(node => node.type === "input");
+      assert.equal(inputs.length, 1);
+      assert.equal(inputs[0].props.type, "password");
+      assert.equal(inputs[0].props.value, undefined);
+      inputs[0].props.ref.current = passwordInput;
+      await form.props.onSubmit({preventDefault() {}});
+      assert.equal(calls.length, 1);
+      const retry = render();
+      assert.equal(retry.some(node => node.type === "form"), false);
+      assert.equal(answer(retry).props.disabled, false);
+      answer(retry).props.onClick();
+      await Promise.resolve();
+      assert.equal(calls.length, 2);
+      assert.notEqual(calls[0].clientAttemptId, calls[1].clientAttemptId);
+      assert.equal(render().some(node => node.props.children === "답변했습니다"), true);
+    }
+  `;
+  const child = Bun.spawnSync({cmd: [process.execPath, "--eval", script],
+    cwd: fileURLToPath(new URL("../../", import.meta.url)), timeout: 10_000,
+    stdout: "pipe", stderr: "pipe"});
+  expect({exit: child.exitCode, error: child.stderr.toString()}).toEqual({exit: 0, error: ""});
 });
 
 for (const status of [AttemptStatus.ACCEPTED, AttemptStatus.REJECTED]) test("cached pending card respects known attempt " + status, () => {

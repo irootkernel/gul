@@ -24,12 +24,6 @@ func (r anchorRepository) Attachment(_ context.Context, subject, id string) (Att
 	return r.entry, nil
 }
 
-type anchorProvider func(string, *string) (Inspection, error)
-
-func (p anchorProvider) InspectWorkspace(_ context.Context, path string, expected *string) (Inspection, error) {
-	return p(path, expected)
-}
-
 func anchorService(t *testing.T) (*Service, string, string) {
 	t.Helper()
 	dir, err := filepath.EvalSymlinks(t.TempDir())
@@ -66,13 +60,7 @@ func anchorService(t *testing.T) (*Service, string, string) {
 	}
 	entry := Attachment{SubjectID: "owner", ID: "workspace", CanonicalRoot: root,
 		ProviderID: "provisioned", FileDevice: device, FileInode: inode}
-	provider := anchorProvider(func(path string, expected *string) (Inspection, error) {
-		if path != root || expected == nil || *expected != entry.ProviderID {
-			t.Fatalf("unexpected workspace inspection path or identity")
-		}
-		return Inspection{CanonicalRoot: root, ProviderID: entry.ProviderID, Compatible: true}, nil
-	})
-	return NewService(provider, anchorRepository{entry: entry}, nil, nil), root, git
+	return NewService(nil, anchorRepository{entry: entry}, nil, nil), root, git
 }
 
 func TestWorkspaceAnchorEntryPoints(t *testing.T) {
@@ -94,19 +82,14 @@ func TestWorkspaceAnchorEntryPoints(t *testing.T) {
 	}
 }
 
-func TestWorkspaceAnchorsRejectReplacementAfterRevalidation(t *testing.T) {
+func TestWorkspaceAnchorsRejectReplacementBeforeGit(t *testing.T) {
 	service, root, _ := anchorService(t)
-	displaced := root + "-displaced"
-	service.provider = anchorProvider(func(_ string, expected *string) (Inspection, error) {
-		if err := os.Rename(root, displaced); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Mkdir(root, 0o700); err != nil {
-			t.Fatal(err)
-		}
-		// The provider still names the same directory Revalidate opened.
-		return Inspection{CanonicalRoot: displaced, ProviderID: *expected, Compatible: true}, nil
-	})
+	if err := os.Rename(root, root+"-displaced"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	_, err := withAnchorRoot(t.Context(), service, "owner", "workspace", func(context.Context, *os.File) (int, error) {
 		t.Fatal("replacement root reached Git query")
 		return 0, nil

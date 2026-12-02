@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -68,6 +69,8 @@ type Client struct {
 	http            *http.Client
 	oneShot         *http.Client
 	origin          string
+	describe        contracts.Describe
+	apiPin          contracts.APIPin
 	instanceID      string
 	credential      *CredentialBinding
 	required        http.Header
@@ -106,6 +109,12 @@ func Connect(ctx context.Context, reg Registration) (*Client, error) {
 		return nil, err
 	}
 	return c, nil
+}
+
+// SameDiscovery compares the Describe document and verified contract and
+// manifest pins of two connected clients. The instance ID may be absent.
+func (c *Client) SameDiscovery(other *Client) bool {
+	return c.apiPin == other.apiPin && reflect.DeepEqual(c.describe, other.describe)
 }
 
 // CheckHealth checks compatibility without a session or a process manager.
@@ -257,6 +266,7 @@ func (c *Client) discover(ctx context.Context, reg Registration) error {
 			c.operations[op.ID] = op
 		}
 	}
+	c.describe, c.apiPin = desc, reg.APIPin
 	c.instanceID = desc.InstanceID
 	c.version = desc.ToolVersion
 	c.capabilities = desc.Capabilities

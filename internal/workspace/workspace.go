@@ -354,32 +354,50 @@ func attachmentExact(entry Attachment, canonical, providerID, device, inode stri
 		entry.FileDevice == device && entry.FileInode == inode
 }
 
-// Revalidate supplies the only WorkspaceRef material that later scoped calls
-// may use. A browser-provided ID is a lookup key, never the provider identity.
-func (s *Service) Revalidate(ctx context.Context, subjectID, entryID string) (Attachment, error) {
-	if s.provider == nil || s.repo == nil || subjectID == "" || entryID == "" {
-		return Attachment{}, ErrReattachRequired
+// VerifyLocalIdentity checks a subject's saved attachment against the local
+// directory identity without consulting the provider.
+func (s *Service) VerifyLocalIdentity(ctx context.Context, subjectID, workspaceID string) (Attachment, error) {
+	entry, root, err := s.openVerifiedAttachment(ctx, subjectID, workspaceID)
+	if err != nil {
+		return Attachment{}, err
 	}
-	entry, err := s.repo.Attachment(ctx, subjectID, entryID)
+	defer root.Close()
+	return entry, nil
+}
+
+func (s *Service) openVerifiedAttachment(ctx context.Context, subjectID, workspaceID string) (Attachment, *os.File, error) {
+	if s.repo == nil || subjectID == "" || workspaceID == "" {
+		return Attachment{}, nil, ErrReattachRequired
+	}
+	entry, err := s.repo.Attachment(ctx, subjectID, workspaceID)
 	if err != nil {
 		if errors.Is(err, ErrAttachmentNotFound) {
-			return Attachment{}, ErrReattachRequired
+			return Attachment{}, nil, ErrReattachRequired
 		}
-		return Attachment{}, fmt.Errorf("%w: %v", ErrPersistenceUnavailable, err)
+		return Attachment{}, nil, fmt.Errorf("%w: %v", ErrPersistenceUnavailable, err)
 	}
 	selected, err := openDirectory(entry.CanonicalRoot)
 	if err != nil {
+		return Attachment{}, nil, ErrReattachRequired
+	}
+	info, err := selected.file.Stat()
+	if err != nil || selected.path != entry.CanonicalRoot || isPrivatePath(selected.path) || !matchesFileIdentity(info, entry) {
+		selected.file.Close()
+		return Attachment{}, nil, ErrReattachRequired
+	}
+	return entry, selected.file, nil
+}
+
+// Revalidate is for calls that need a currently compatible provider identity.
+func (s *Service) Revalidate(ctx context.Context, subjectID, entryID string) (Attachment, error) {
+	if s.provider == nil {
 		return Attachment{}, ErrReattachRequired
 	}
-	defer selected.file.Close()
-	selectedInfo, err := selected.file.Stat()
+	entry, root, err := s.openVerifiedAttachment(ctx, subjectID, entryID)
 	if err != nil {
-		return Attachment{}, ErrReattachRequired
+		return Attachment{}, err
 	}
-	device, inode, ok := fileIdentity(selectedInfo)
-	if !ok || device != entry.FileDevice || inode != entry.FileInode {
-		return Attachment{}, ErrReattachRequired
-	}
+	defer root.Close()
 	inspection, err := s.provider.InspectWorkspace(ctx, entry.CanonicalRoot, &entry.ProviderID)
 	if err != nil {
 		return Attachment{}, err
@@ -395,10 +413,15 @@ func (s *Service) Revalidate(ctx context.Context, subjectID, entryID string) (At
 		return Attachment{}, ErrReattachRequired
 	}
 	providerInfo, providerErr := os.Stat(canonical)
-	if providerErr != nil || !os.SameFile(selectedInfo, providerInfo) {
+	if providerErr != nil || !matchesFileIdentity(providerInfo, entry) {
 		return Attachment{}, ErrReattachRequired
 	}
 	return entry, nil
+}
+
+func matchesFileIdentity(info os.FileInfo, entry Attachment) bool {
+	device, inode, ok := fileIdentity(info)
+	return ok && device == entry.FileDevice && inode == entry.FileInode
 }
 
 func inspectionBlocker(inspection Inspection) error {

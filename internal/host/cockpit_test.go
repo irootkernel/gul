@@ -1,10 +1,13 @@
 package host
 
 import (
+	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -12,8 +15,11 @@ import (
 	"github.com/rootkernel/gul/internal/cockpit/contracts"
 	"github.com/rootkernel/gul/internal/cockpit/fanin"
 	"github.com/rootkernel/gul/internal/cockpit/serviceclient"
+	settingsconfig "github.com/rootkernel/gul/internal/config"
 	"github.com/rootkernel/gul/internal/domain"
+	"github.com/rootkernel/gul/internal/settings"
 	"github.com/rootkernel/gul/internal/storage"
+	"github.com/rootkernel/gul/internal/workspace"
 )
 
 func TestCockpitRegistryRetainsIncompatibleRegistrationAcrossExposureChanges(t *testing.T) {
@@ -88,6 +94,114 @@ fi
 	log, err := os.ReadFile(binary + ".calls")
 	if err != nil || string(log) != "hh" {
 		t.Fatalf("expected two handshakes and zero reads, got %q err=%v", log, err)
+	}
+}
+
+func TestCockpitRegistryChecksLoopbackHealthAndPins(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	platformMkdir(t, filepath.Join(root, "settings"))
+	s := newPlatformSorage(t, "", filepath.Join(root, "sorage"), root)
+	binding := s.binding
+	reg := binding.Registration.Tool
+	pin := binding.Registration.APIPin
+	var describeCalls atomic.Int32
+	var describeChanged atomic.Bool
+	credentialPath := filepath.Join(root, "client-token")
+	const token = "test-dedicated-client-token"
+	if err := os.WriteFile(credentialPath, []byte(token), 0600); err != nil {
+		t.Fatal(err)
+	}
+	listen := func(address string) (string, func()) {
+		t.Helper()
+		listener, err := net.Listen("tcp4", address)
+		if err != nil {
+			t.Fatal(err)
+		}
+		server := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Header.Get("Authorization") != "Bearer "+token {
+				http.Error(w, "credential required", http.StatusUnauthorized)
+				return
+			}
+			if r.URL.Path == toolDescribe {
+				describeCalls.Add(1)
+				version, digest := "v1.0.0", pin.ContractDigest
+				if describeChanged.Load() {
+					version = "v1.0.1"
+				}
+				if s.incompatible.Load() {
+					digest = contracts.RawDigest([]byte("incompatible contract"))
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_ = json.NewEncoder(w).Encode(contracts.Describe{Schema: "aquarium.describe/v1", Tool: reg.ID,
+					ToolVersion: version, Manifest: toolManifest,
+					API: []contracts.API{{Base: pin.Base, Contract: pin.ContractKind, Digest: digest, Envelope: pin.Envelope}}})
+				return
+			}
+			s.handler.ServeHTTP(w, r)
+		})}
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			_ = server.Serve(listener)
+		}()
+		stop := func() {
+			_ = listener.Close()
+			_ = server.Close()
+			<-done
+		}
+		t.Cleanup(stop)
+		return listener.Addr().String(), stop
+	}
+	address, stop := listen("127.0.0.1:0")
+	origin := "http://" + address
+	binding.Registration.Endpoint = serviceclient.Endpoint{Transport: serviceclient.LoopbackCredential, Origin: origin,
+		Credential: &serviceclient.CredentialBinding{Tool: reg.ID, Origin: origin, Kind: serviceclient.DedicatedClient,
+			Path: credentialPath, DescribePath: toolDescribe, AllowedManifestPaths: []string{toolManifest},
+			VerifyToken: func(candidate []byte) bool { return string(candidate) == token }}}
+	store, err := settingsconfig.Open(filepath.Join(root, "settings"), settingsconfig.Record{Port: 1,
+		Tools: map[domain.ToolID]domain.ToolRegistration{reg.ID: reg}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := newCockpitRegistry(store, nil, principalTools{}, map[domain.ToolID]CockpitService{reg.ID: binding}, nil)
+	t.Cleanup(r.close)
+	tools := settings.Service{Store: store}
+	check := func(want domain.ToolHealth) {
+		t.Helper()
+		_, rows, err := tools.ListToolSelection(settings.ToolRow{}, false, reg.ID, "", func(reg domain.ToolRegistration, metadata domain.ToolHealth) domain.ToolHealth {
+			return r.health(t.Context(), reg, workspace.Attachment{}, metadata)
+		})
+		if err != nil || len(rows) != 1 || rows[0].Health != want {
+			t.Fatalf("ListTools rows = %+v, want loopback health %s: %v", rows, want, err)
+		}
+	}
+	check(domain.ToolCompatible)
+	entry := r.registered[reg.ID]
+	generation, client := entry.generation, entry.service
+	if client == nil || client.InstanceID() != "" {
+		t.Fatal("expected a verified loopback client without an instance_id")
+	}
+	check(domain.ToolCompatible)
+	if entry.generation != generation || entry.service != client {
+		t.Fatal("unchanged Describe without instance_id replaced the active registration")
+	}
+	describeChanged.Store(true)
+	check(domain.ToolCompatible)
+	if entry.generation != generation+1 || entry.service == client {
+		t.Fatal("changed Describe did not advance the registration")
+	}
+	stop()
+	check(domain.ToolUnavailable)
+	s.incompatible.Store(true)
+	listen(address)
+	check(domain.ToolIncompatible)
+	s.incompatible.Store(false)
+	check(domain.ToolCompatible)
+	if describeCalls.Load() != 5 || len(s.received(toolManifest)) != 4 {
+		t.Fatal("live health did not re-verify the loopback service pins")
 	}
 }
 

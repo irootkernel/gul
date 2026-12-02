@@ -16,7 +16,6 @@ import (
 	"github.com/rootkernel/gul/internal/cockpit/router"
 	"github.com/rootkernel/gul/internal/cockpit/serviceclient"
 	"github.com/rootkernel/gul/internal/domain"
-	"github.com/rootkernel/gul/internal/workspace"
 )
 
 // CockpitEvent binds a verified Describe entry to its logical data, read
@@ -40,10 +39,10 @@ func (r *cockpitRegistry) sources(ctx context.Context, viewer fanin.Viewer, only
 	}
 	var worktree clirunner.Target
 	if viewer.Workspace != "" {
-		var ok bool
-		worktree, ok = r.cockpitWorkspace(ctx, viewer)
-		if !ok {
-			return nil, fanin.ErrSelection
+		var err error
+		worktree, err = r.cockpitWorkspace(ctx, viewer)
+		if err != nil {
+			return nil, err
 		}
 	}
 	if r.store == nil {
@@ -101,8 +100,8 @@ func (r *cockpitRegistry) sources(ctx context.Context, viewer fanin.Viewer, only
 				if viewer.Workspace == "" {
 					return len(reg.WorkspaceIDs) == 0
 				}
-				_, ok := r.cockpitWorkspace(ctx, viewer)
-				return ok && (len(reg.WorkspaceIDs) == 0 || slices.Contains(reg.WorkspaceIDs, viewer.Workspace))
+				_, err = r.cockpitWorkspace(ctx, viewer)
+				return err == nil && (len(reg.WorkspaceIDs) == 0 || slices.Contains(reg.WorkspaceIDs, viewer.Workspace))
 			},
 		}
 		switch {
@@ -118,23 +117,19 @@ func (r *cockpitRegistry) sources(ctx context.Context, viewer fanin.Viewer, only
 	return sources, nil
 }
 
-func (r *cockpitRegistry) cockpitWorkspace(ctx context.Context, viewer fanin.Viewer) (clirunner.Target, bool) {
+func (r *cockpitRegistry) cockpitWorkspace(ctx context.Context, viewer fanin.Viewer) (clirunner.Target, error) {
 	if r.principals.sessions == nil || r.workspaces == nil {
-		return clirunner.Target{}, false
+		return clirunner.Target{}, fanin.ErrSelection
 	}
 	session, err := r.principals.sessions.Current(ctx)
 	if err != nil || session.PrincipalRef != viewer.PrincipalRef {
-		return clirunner.Target{}, false
+		return clirunner.Target{}, fanin.ErrSelection
 	}
-	entries, err := r.workspaces.List(ctx, session.SubjectID)
+	attachment, err := r.workspaces.VerifyLocalIdentity(ctx, session.SubjectID, viewer.Workspace)
 	if err != nil {
-		return clirunner.Target{}, false
+		return clirunner.Target{}, err
 	}
-	index := slices.IndexFunc(entries, func(entry workspace.Attachment) bool { return entry.ID == viewer.Workspace })
-	if index < 0 {
-		return clirunner.Target{}, false
-	}
-	return clirunner.Target{WorkspaceID: viewer.Workspace, Root: entries[index].CanonicalRoot}, true
+	return clirunner.Target{WorkspaceID: viewer.Workspace, Root: attachment.CanonicalRoot}, nil
 }
 
 func (r *cockpitRegistry) refreshReplaced(tool domain.ToolID, entry *cockpitRegistration, generation uint64) {
@@ -189,6 +184,10 @@ func serviceSources(ctx context.Context, target router.Target, bindings map[cont
 			continue
 		}
 		stream, _ := json.Marshal(decl)
+		workspaceScope := ""
+		if len(target.Registration.WorkspaceIDs) != 0 {
+			workspaceScope = "\x00" + target.Workspace.WorkspaceID
+		}
 		for _, input := range inputs {
 			source := base
 			var resource string
@@ -198,9 +197,9 @@ func serviceSources(ctx context.Context, target router.Target, bindings map[cont
 			}
 			source.Stream, source.Resource = string(stream), resource
 			if decl.Mode == "wait" {
-				source.ScopeKey = input.Query.Encode()
+				source.ScopeKey = input.Query.Encode() + workspaceScope
 			} else {
-				source.Resource += "\x00" + input.Query.Encode()
+				source.Resource += "\x00" + input.Query.Encode() + workspaceScope
 			}
 			source.DataKey, source.PrincipalFields = binding.DataKey, slices.Clone(binding.PrincipalFields)
 			source.ResourceParams = maps.Clone(input.Params)
@@ -239,7 +238,7 @@ func eventRead(ctx context.Context, target router.Target, decl contracts.EventSo
 		return dto, local, remote && (decl.Mode == "wait" || contracts.HasRemoteProjection(dto))
 	}
 	policy := binding.PathPolicy
-	local := !strings.HasPrefix(decl.Path+"/", "/local/v1/") && scopedRead(ctx, target.Workspace, policy, input)
+	local := !strings.HasPrefix(decl.Path+"/", "/local/v1/") && scopedRead(ctx, target, policy, input)
 	remote := local && policy.RemoteClass == "read" && remoteEvents(target.Registration.ID)
 	dto := target.Service.ReadRegistration(binding.PathReadID, policy.NativeOperation, policy.ResponseSchemas, policy.RemoteFields, remote)
 	return dto, local, remote && binding.PathReadID != "" && contracts.HasRemoteProjection(dto)
@@ -251,15 +250,15 @@ func serviceRead(ctx context.Context, target router.Target, id string, input ser
 	local := declared && reviewed && op.Class == "read" && op.Cost == "" && len(op.Effects) == 0 &&
 		!op.PrincipalBound && op.Body != "stream" && !strings.HasPrefix(op.Path+"/", "/local/v1/") &&
 		(op.Method == http.MethodGet || op.Method == http.MethodHead || op.Method == http.MethodPost) &&
-		(op.Requires == "" || target.Service.HasCapability(op.Requires)) && scopedRead(ctx, target.Workspace, policy, input)
+		(op.Requires == "" || target.Service.HasCapability(op.Requires)) && scopedRead(ctx, target, policy, input)
 	remote := local && op.Remote != nil && *op.Remote && policy.RemoteClass == "read" && remoteEvents(target.Registration.ID)
 	dto := target.Service.ReadRegistration(id, policy.NativeOperation, policy.ResponseSchemas, policy.RemoteFields, remote)
 	return dto, local, remote
 }
 
-func scopedRead(ctx context.Context, target clirunner.Target, policy router.Policy, input serviceclient.Request) bool {
+func scopedRead(ctx context.Context, target router.Target, policy router.Policy, input serviceclient.Request) bool {
 	if policy.Scope == nil {
-		return true
+		return len(target.Registration.WorkspaceIDs) == 0
 	}
 	query := make(map[string]string, len(input.Query))
 	for key, values := range input.Query {
@@ -268,7 +267,7 @@ func scopedRead(ctx context.Context, target clirunner.Target, policy router.Poli
 		}
 		query[key] = values[0]
 	}
-	return policy.Scope(ctx, target, router.Arguments{Params: input.Params, Query: query})
+	return policy.Scope(ctx, target.Workspace, router.Arguments{Params: input.Params, Query: query})
 }
 
 func remoteEvents(tool domain.ToolID) bool {

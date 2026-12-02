@@ -45,6 +45,74 @@ func ProjectRemote(result ReadResult) (json.RawMessage, error) {
 	return rawJSON(dto), nil
 }
 
+// ProjectCLIRead applies the browser's §11 field ceiling to both origins.
+// LocalData remains available to native callers that need the original data.
+func ProjectCLIRead(result ReadResult, remote bool) (json.RawMessage, error) {
+	data := result.data
+	if remote {
+		projected, err := projectRemoteData(result)
+		if err != nil {
+			return nil, err
+		}
+		data = projected
+	} else if !result.hasData {
+		return nil, nil
+	}
+	clean, safe := cleanCLIRead(data, result.tool, "")
+	if !safe {
+		return nil, ErrIncompatible
+	}
+	return rawJSON(clean), nil
+}
+
+var cliFieldSeparators = strings.NewReplacer("_", "", "-", "")
+
+func cleanCLIRead(value any, tool domain.ToolID, field string) (any, bool) {
+	switch node := value.(type) {
+	case object:
+		out := make(object, len(node))
+		for key, child := range node {
+			if privateCLIField(key, tool) || ContainsAbsolutePath(key) {
+				continue
+			}
+			if clean, safe := cleanCLIRead(child, tool, key); safe {
+				out[key] = clean
+			}
+		}
+		return out, true
+	case []any:
+		out := make([]any, 0, len(node))
+		sanhoPaths := tool == domain.ToolSanho && (field == "paths" || field == "conflicts")
+		for _, child := range node {
+			// Sanho lists whole filenames, including whitespace in components.
+			if name, ok := child.(string); sanhoPaths && ok {
+				if !absolutePathPrefix.MatchString(name) {
+					out = append(out, name)
+				}
+				continue
+			}
+			if clean, safe := cleanCLIRead(child, tool, ""); safe {
+				out = append(out, clean)
+			}
+		}
+		return out, true
+	case string:
+		return node, !ContainsAbsolutePath(node)
+	default:
+		return node, true
+	}
+}
+
+func privateCLIField(name string, tool domain.ToolID) bool {
+	switch strings.ToLower(cliFieldSeparators.Replace(name)) {
+	case "grantid", "requestkey", "mutationkey", "plantoken", "pagetoken", "nextpagetoken", "publicationurl":
+		return true
+	case "actoremail", "docsrepourl":
+		return tool == domain.ToolSanho
+	}
+	return false
+}
+
 func projectRemoteData(result ReadResult) (object, error) {
 	if !result.remote || !result.hasData {
 		return nil, ErrRemoteProjection
@@ -231,7 +299,10 @@ func projectPodwayObserve(doc object) (object, bool) {
 	return out, true
 }
 
-var absolutePath = regexp.MustCompile(`(?i)(^|[\s=:()<>"'‘’“”\x60\[\],{}])(?:/|[a-z]:[\\/]|\\\\|~/)`)
+const pathRoot = `(?:/|[a-z]:[\\/]|\\\\|~/)`
+
+var absolutePath = regexp.MustCompile(`(?i)(^|[\s=:()<>"'‘’“”\x60\[\],{}])` + pathRoot)
+var absolutePathPrefix = regexp.MustCompile(`(?i)^` + pathRoot)
 
 // ContainsAbsolutePath recognizes host paths inside display text.
 func ContainsAbsolutePath(value string) bool { return absolutePath.MatchString(value) }

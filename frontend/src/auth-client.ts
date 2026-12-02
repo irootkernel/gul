@@ -12,6 +12,7 @@ export type AuthClient = {
   getSession(): Promise<BrowserSession>;
   setup(password: string): Promise<void>;
   login(password: string): Promise<void>;
+  stepUp(password: string): Promise<void>;
   logout(): Promise<void>;
   subscribe(listener: (authenticated: boolean) => void): () => void;
 };
@@ -118,6 +119,13 @@ export function createBrowserAuth(nativeSetupSecret?: string, nativeDesktopSecre
       const bytes = new TextEncoder().encode(password);
       try { accept((await client.login({password: bytes}, authCall)).session); }
       catch (error) { throw error instanceof AuthFailure ? error : failure(error); }
+      finally { bytes.fill(0); }
+    },
+    async stepUp(password) {
+      if (!csrf || !validSetupPassword(password)) throw new AuthFailure("credentials");
+      const bytes = new TextEncoder().encode(password);
+      try { await client.stepUp({password: bytes}, authCall); }
+      catch (error) { throw failure(error); }
       finally { bytes.fill(0); }
     },
     async logout() {

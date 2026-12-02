@@ -86,6 +86,15 @@ func TestProjectMulgaeAndPodwayKeepNativePrivateFieldsOnMac(t *testing.T) {
 		!strings.Contains(string(got.LocalWorkspace()), `"root":"/private/workspace"`) {
 		t.Fatalf("Podway local=%s workspace=%s remote=%s", got.LocalData(), got.LocalWorkspace(), raw)
 	}
+	if !bytes.Contains(got.LocalData(), []byte(`"next_page_token":"page"`)) {
+		t.Fatal("Podway fixture must include a native continuation token")
+	}
+	for _, remote := range []bool{false, true} {
+		raw, err := ProjectCLIRead(got, remote)
+		if err != nil || bytes.Contains(raw, []byte(`"next_page_token"`)) {
+			t.Fatalf("Podway CLI browser output (remote=%t) = %s, %v", remote, raw, err)
+		}
+	}
 }
 
 func TestMulgaePrivateReadsHaveNoRemoteDTO(t *testing.T) {

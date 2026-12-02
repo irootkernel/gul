@@ -1363,7 +1363,7 @@ No test requires Gul to parse raw App Server events or own runtime state.
 
 ## 17. Packaging
 
-The package identity is `Gul.app`, bundle identifier `xyz.rootkernel.gul`, and helper `gul` with production `gul serve`. Application Support, Logs, and Cache use the `Gul` directories defined in Required Specifications; Controller carriers live below the advertised `~/.dolgorae/controller-carriers/gul/<installation-id>/` root and the socket runtime parent lives under Gul Cache. A user `launchd` agent may own the headless core at login. Gul.app attaches to that verified core or starts the same core in-process while holding the same lock. Graceful upgrade drains the core and supervised child, replaces binaries externally, re-verifies them, and reconstructs state. Dolgorae remains an external dependency and is not silently bundled.
+The package identity is `Gul.app`, bundle identifier `xyz.rootkernel.gul`, and helper `gul` with production `gul serve`. Application Support, Logs, and Cache use the `Gul` directories defined in Required Specifications. A user `launchd` agent may own the headless core at login. Gul.app attaches to that verified core or starts the same core in-process while holding the same lock. A Gul upgrade drains the Gul core, replaces Gul binaries externally, and re-verifies the Dolgorae v2 socket on restart. The independent `dolgorae serve` daemon keeps serving active Turns across the upgrade. D32 and D33 preserve that lifecycle and leave other tools' services under their own control. Dolgorae remains an external dependency distributed separately from Gul.
 
 The packaging command is `make app`, implemented by
 `scripts/package-app.sh`. It checks the shared frontend and builds the real

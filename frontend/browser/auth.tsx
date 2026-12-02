@@ -14,7 +14,7 @@ const evidence = {calls: 0, logoutCalls: 0, matched: false, resolve: () => {}, e
   authenticated = false; for (const listener of listeners) listener(false);
 }};
 Object.assign(window, {fixture: evidence});
-const client: AuthClient = {
+const client: Omit<AuthClient, "stepUp"> = {
   localSetupAllowed: scenario.startsWith("setup"),
   async getSession() {
     if (scenario === "unavailable") throw new Error("private account detail");

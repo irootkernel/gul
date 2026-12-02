@@ -1,4 +1,4 @@
-import {useEffect, useId, useRef, useState, type MouseEvent, type ReactNode} from "react";
+import {useEffect, useId, useRef, useState, type FormEvent, type MouseEvent, type ReactNode} from "react";
 import {Code, ConnectError} from "@connectrpc/connect";
 import {ActionClass, DomainErrorSchema, ErrorCode} from "../../api/generated/ts/gul/v2/gul_pb";
 import {useQuery, useQueryClient, type InfiniteData} from "@tanstack/react-query";
@@ -7,6 +7,7 @@ import type {InteractionQuestionCard} from "../../api/generated/ts/gul/v2/gul_pb
 import type {ReadClients} from "./read-clients";
 import {useImeSubmitGuard} from "./ime-submit";
 import {ko} from "./i18n/ko";
+import {AuthFailure} from "./auth-client";
 
 export const interactionStateCopy: Record<InteractionState, string> = {
   [InteractionState.UNSPECIFIED]: "상태를 확인해 주세요",
@@ -109,6 +110,9 @@ export function OperatorCardView({clients, sessionId, interactionId, attempt, al
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string>();
   const [uncertain, setUncertain] = useState(false);
+  const [stepUp, setStepUp] = useState<"required" | "verified">();
+  const passwordInput = useRef<HTMLInputElement>(null);
+  const passwordPending = useRef(false);
   const answerMemory = useRef(answers);
   answerMemory.current = answers;
   useEffect(() => () => {for (const values of Object.values(answerMemory.current)) values.fill("");}, []);
@@ -132,7 +136,7 @@ export function OperatorCardView({clients, sessionId, interactionId, attempt, al
     const accepts = decision === InteractionDecision.ACCEPT_ONCE || decision === InteractionDecision.ANSWER;
     const values = accepts ? questions.map(q => ({questionId: q.questionId, values: [...(answers[q.questionId] ?? [])]})) : [];
     const grants = accepts ? [...permissions] : [];
-    setBusy(true); setFailure(undefined); setUncertain(true);
+    setBusy(true); setFailure(undefined); setUncertain(true); setStepUp(undefined);
     if (secret) clearSecrets();
     try {
       const result = recovery && currentAttempt ? await clients.operator.recoverInteraction({sessionId, attemptId: currentAttempt.attemptId, action: recovery, ...(recovery === InteractionRecoveryAction.REENTER ? {decision, answers: values, grantedPermissions: grants} : {})}) :
@@ -142,7 +146,12 @@ export function OperatorCardView({clients, sessionId, interactionId, attempt, al
       changed();
       void card.refetch();
     } catch (error) {
-      if (isInteractionInputRejected(error)) {
+      // Only this remote pre-dispatch refusal permits a fresh answer after step-up.
+      if (!recovery && secret && clients.stepUp && error instanceof ConnectError &&
+          error.code === Code.PermissionDenied && error.rawMessage === "protected interaction requires step-up") {
+        setUncertain(false);
+        setStepUp("required");
+      } else if (isInteractionInputRejected(error)) {
         setUncertain(false);
         setFailure(ko.writeInvalid);
       } else setFailure(ko.writeUnknown);
@@ -150,10 +159,29 @@ export function OperatorCardView({clients, sessionId, interactionId, attempt, al
     }
     finally {for (const value of values) value.values.fill(""); grants.fill(""); setBusy(false);}
   }
+  async function verifyPassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!clients.stepUp || !mutable || passwordPending.current || !passwordInput.current || ime.blocksSubmit()) return;
+    const password = passwordInput.current.value;
+    passwordInput.current.value = "";
+    passwordPending.current = true;
+    setBusy(true); setFailure(undefined);
+    try {
+      await clients.stepUp(password);
+      setStepUp("verified");
+    } catch (error) {
+      setFailure(error instanceof AuthFailure && error.kind === "credentials" ? ko.badPassword :
+        error instanceof AuthFailure && error.kind === "rate-limit" ? ko.rateLimit : ko.stepUpError);
+    } finally {
+      passwordPending.current = false;
+      setBusy(false);
+    }
+  }
   if (currentAttempt?.originalScopeUnavailable) return <article className="read-banner" role="status"><p>{ko.originalScopeUnavailable}</p></article>;
   if (!c) return <article className="read-approval">{card.isError ? <p role="alert">{ko.readError}</p> : <p>{ko.loading}</p>}</article>;
   const questions = c.detail.case === "input" ? c.detail.value.questions : c.detail.case === "mcp" ? c.detail.value.questions : [];
   const unknown = uncertain || currentAttempt?.status === AttemptStatus.UNKNOWN || currentAttempt?.status === AttemptStatus.PENDING;
+  const needsStepUp = stepUp === "required";
   const acceptedState = currentAttempt?.resolution && currentAttempt.resolution in interactionStateCopy ? currentAttempt.resolution : InteractionState.ACKNOWLEDGED;
   let displayedState = expired && c.state === InteractionState.PENDING ? InteractionState.EXPIRED : c.state;
   if (accepted && c.state === InteractionState.PENDING) displayedState = acceptedState;
@@ -162,7 +190,7 @@ export function OperatorCardView({clients, sessionId, interactionId, attempt, al
     {c.detail.case === "command" && <><p>{c.detail.value.message}</p><p>{c.detail.value.reason}</p><p>작업 경로: {c.detail.value.relativeWorkingDirectory}</p><pre className="read-diff-drawer">{c.detail.value.command.length === 1 ? c.detail.value.command[0] : c.detail.value.command.map(argument => /^[A-Za-z0-9_./-]+$/.test(argument) ? argument : JSON.stringify(argument)).join(" ")}</pre></>}
     {c.detail.case === "file" && <><p>{c.detail.value.message}</p><p>{c.detail.value.reason}</p>{c.detail.value.changes.map(change => <details key={change.relativePath}><summary>{change.relativePath}{change.relativeMovePath ? ` → ${change.relativeMovePath}` : ""}</summary><pre className="read-diff-drawer">{change.unifiedDiff}</pre></details>)}{c.detail.value.verifiedDiff && <pre className="read-diff-drawer">{c.detail.value.verifiedDiff}</pre>}</>}
     {c.detail.case === "mcp" && <p>외부 도구: {c.detail.value.serverName}</p>}
-    <fieldset disabled={accepted || busy || (!allowed && !currentAttempt?.reentryRequired) || card.isError || !c.supported || expired || c.state !== InteractionState.PENDING}>
+    <fieldset disabled={accepted || busy || needsStepUp || (!allowed && !currentAttempt?.reentryRequired) || card.isError || !c.supported || expired || c.state !== InteractionState.PENDING}>
       {questions.map(question => <Question key={question.questionId} question={question} values={answers[question.questionId] ?? []} single={c.detail.case === "mcp"} ime={ime} set={values => setAnswers(previous => ({...previous, [question.questionId]: values}))} />)}
       {c.detail.case === "permission" && <><p>{c.detail.value.reason}</p>{c.detail.value.requestedPermissions.map(permission => <label className="read-checkbox" key={permission}><input type="checkbox" checked={permissions.includes(permission)} onChange={event => setPermissions(previous => event.target.checked ? [...previous, permission] : previous.filter(value => value !== permission))} /><span>{permission}</span></label>)}</>}
     </fieldset>
@@ -171,9 +199,16 @@ export function OperatorCardView({clients, sessionId, interactionId, attempt, al
       {currentAttempt?.retryAllowed && <button type="button" disabled={busy} onClick={() => void resolve(InteractionDecision.UNSPECIFIED, InteractionRecoveryAction.RETRY_SAME_KEY)}>{ko.retryOriginal}</button>}
       {currentAttempt?.reentryRequired && <button type="button" disabled={busy || card.isError || expired || !c.supported} onKeyDown={ime.onSubmitButtonKeyDown} onClick={() => {ime.explicitSubmit(); void resolve(c.kind === InteractionKind.INPUT ? InteractionDecision.ANSWER : InteractionDecision.ACCEPT_ONCE, InteractionRecoveryAction.REENTER);}}>보호 입력 다시 보내기</button>}</div>
     </div>}
+    {needsStepUp && (mutable || busy) && <form aria-label={ko.stepUpConfirm} onSubmit={verifyPassword}>
+      <p>{ko.stepUpPrompt}</p>
+      <label className="read-field">{ko.password}<input ref={passwordInput} type="password" autoComplete="current-password" required disabled={busy}
+        onCompositionStart={ime.onCompositionStart} onCompositionEnd={ime.onCompositionEnd} onBlur={ime.onInputBlur} /></label>
+      <button type="submit" disabled={busy} onClick={ime.explicitSubmit} onKeyDown={ime.onSubmitButtonKeyDown}>{busy ? ko.stepUpPending : ko.stepUpConfirm}</button>
+    </form>}
+    {stepUp === "verified" && mutable && <p role="status">{ko.stepUpRetry}</p>}
     {failure && <p className="read-error" role="alert">{failure}</p>}
     {card.isError && <p role="alert">{ko.readError}</p>}
-    <div className="read-approval-actions">{c.decisions.filter(d => d in decisionCopy).map(decision => <button key={decision} type="button" disabled={!mutable} onKeyDown={ime.onSubmitButtonKeyDown} onClick={() => {ime.explicitSubmit(); void resolve(decision);}}>{decisionCopy[decision]}</button>)}</div>
+    <div className="read-approval-actions">{c.decisions.filter(d => d in decisionCopy).map(decision => <button key={decision} type="button" disabled={!mutable || needsStepUp} onKeyDown={ime.onSubmitButtonKeyDown} onClick={() => {ime.explicitSubmit(); void resolve(decision);}}>{decisionCopy[decision]}</button>)}</div>
   </article>;
 }
 

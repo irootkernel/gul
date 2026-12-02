@@ -33,7 +33,7 @@ export function startBrowser(root: HTMLElement | null) {
   try {
     const setup = consumeNativeBootstrap();
     const auth = createBrowserAuth(setup, consumeNativeDesktopCredential());
-    const clients = createReadClients(auth.transport);
+    const clients = createReadClients(auth.transport, auth.stepUp);
     applicationRoot(root).render(<StrictMode><AuthenticatedApp client={auth} locale="ko" logoutInContent>{signOut => <ReadApp clients={clients} onSignOut={signOut} />}</AuthenticatedApp></StrictMode>);
   } catch {
     mountFoundation(root);

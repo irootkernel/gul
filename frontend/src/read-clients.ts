@@ -3,9 +3,10 @@ import {ConversationKind, PushService, ConversationService, EventsService, Sessi
 import {conversationCopy, healthCopy, modeCopy, stateCopy} from "./i18n/ko";
 import {DiagnosticsService, FileService} from "../../api/generated/ts/gul/v2/gul_pb";
 import type {FileClient} from "./file-pane";
+import type {AuthClient} from "./auth-client";
 
-export interface ReadClients {diagnostics: Client<typeof DiagnosticsService>;push: Client<typeof PushService>;settings: Client<typeof SettingsService>;workspaces: Client<typeof WorkspaceService>;attachments: Pick<Client<typeof AttachmentService>, "stageAttachment" | "discardAttachment">;files: FileClient;operator: Client<typeof OperatorService>;sessions: Client<typeof SessionService>;conversation: Client<typeof ConversationService>;events: Client<typeof EventsService>}
-export function createReadClients(transport: Transport): ReadClients {
+export interface ReadClients {diagnostics: Client<typeof DiagnosticsService>;push: Client<typeof PushService>;settings: Client<typeof SettingsService>;workspaces: Client<typeof WorkspaceService>;attachments: Pick<Client<typeof AttachmentService>, "stageAttachment" | "discardAttachment">;files: FileClient;operator: Client<typeof OperatorService>;sessions: Client<typeof SessionService>;conversation: Client<typeof ConversationService>;events: Client<typeof EventsService>;stepUp?: AuthClient["stepUp"]}
+export function createReadClients(transport: Transport, stepUp?: AuthClient["stepUp"]): ReadClients {
   const files = createClient(FileService, transport);
   return {diagnostics: createClient(DiagnosticsService, transport),push: createClient(PushService, transport),settings: createClient(SettingsService, transport), workspaces: createClient(WorkspaceService, transport), attachments: createClient(AttachmentService, transport), files: {
     listDirectory: request => files.listDirectory({...request, relativePath: request.relativePath || "."}),
@@ -14,7 +15,7 @@ export function createReadClients(transport: Transport): ReadClients {
     compareFixedRevisions: request => files.compareFixedRevisions({...request, relativePath: request.relativePath || "."}),
     refreshFiles: request => files.refreshFiles(request),
     listChangedFiles: request => files.listChangedFiles(request),
-  }, operator: createClient(OperatorService, transport), sessions: createClient(SessionService, transport), conversation: createClient(ConversationService, transport), events: createClient(EventsService, transport)};
+  }, operator: createClient(OperatorService, transport), sessions: createClient(SessionService, transport), conversation: createClient(ConversationService, transport), events: createClient(EventsService, transport), ...(stepUp ? {stepUp} : {})};
 }
 export function validateSummary(s: SessionSummary): SessionSummary {
   if (!s.sessionId || s.sessionId.length > 256 || !s.workspaceId || !s.name || s.name.length > 256 ||

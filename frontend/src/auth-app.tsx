@@ -4,7 +4,7 @@ import {FirstRunSetup} from "./first-run-setup";
 import {ko} from "./i18n/ko";
 import {useImeSubmitGuard} from "./ime-submit";
 
-export function AuthenticatedApp({client, children, locale, logoutInContent = false}: {client: AuthClient; children: ReactNode | ((signOut: () => Promise<void>) => ReactNode); locale?: "ko"; logoutInContent?: boolean}) {
+export function AuthenticatedApp({client, children, locale, logoutInContent = false}: {client: Omit<AuthClient, "stepUp">; children: ReactNode | ((signOut: () => Promise<void>) => ReactNode); locale?: "ko"; logoutInContent?: boolean}) {
   const [state, setState] = useState<"loading" | "setup" | "login" | "authenticated" | "unavailable">("loading");
   const [reload, setReload] = useState(0);
   const [logoutError, setLogoutError] = useState(false);

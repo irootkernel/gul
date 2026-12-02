@@ -288,12 +288,9 @@ func (r *Router) readCLI(ctx context.Context, target Target, input Input, remote
 	if failure, ok := out.Read.Failure(); ok {
 		return Result{}, &Failure{Status: http.StatusBadGateway, Error: failure}
 	}
-	data := out.Read.LocalData()
-	if remote {
-		data, err = contracts.ProjectRemote(out.Read)
-		if err != nil {
-			return Result{}, classify(err)
-		}
+	data, err := contracts.ProjectCLIRead(out.Read, remote)
+	if err != nil {
+		return Result{}, classify(err)
 	}
 	completed = data != nil && !out.Read.Cancelled
 	return Result{Data: data}, nil

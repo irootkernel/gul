@@ -80,7 +80,8 @@ func (r *cockpitRegistry) health(ctx context.Context, reg domain.ToolRegistratio
 		return metadata
 	}
 	binding, hasService := r.services[reg.ID]
-	service, cli, verifyErr := r.verifyLocked(ctx, entry, reg, binding, hasService)
+	loopback := hasService && binding.Registration.Endpoint.Transport == serviceclient.LoopbackCredential
+	service, cli, verifyErr := r.verifyLocked(ctx, entry, reg, binding, hasService, loopback)
 	incompatible := errors.Is(verifyErr, contracts.ErrIncompatible) || errors.Is(verifyErr, domain.ErrInvalidTool)
 	if hasService && binding.Registration.Endpoint.Transport == serviceclient.UDS && (service != nil || incompatible) {
 		// An unchanged socket inode can outlive its listener. Use a fresh
@@ -127,19 +128,21 @@ func (r *cockpitRegistry) resolve(ctx context.Context, tool domain.ToolID, id st
 	}
 	target.Registration = reg
 	if id != "" {
-		session, err := r.principals.sessions.Current(ctx)
-		if err != nil || r.workspaces == nil {
+		if r.principals.sessions == nil || r.workspaces == nil {
 			return target, clirunner.ErrRemote
 		}
-		entries, err := r.workspaces.List(ctx, session.SubjectID)
+		session, err := r.principals.sessions.Current(ctx)
+		if err != nil {
+			return target, clirunner.ErrRemote
+		}
+		attachment, err := r.workspaces.VerifyLocalIdentity(ctx, session.SubjectID, id)
+		if errors.Is(err, workspace.ErrReattachRequired) {
+			return target, errors.Join(clirunner.ErrRemote, err)
+		}
 		if err != nil {
 			return target, err
 		}
-		index := slices.IndexFunc(entries, func(entry workspace.Attachment) bool { return entry.ID == id })
-		if index < 0 {
-			return target, clirunner.ErrRemote
-		}
-		target.Workspace = clirunner.Target{WorkspaceID: id, Root: entries[index].CanonicalRoot}
+		target.Workspace = clirunner.Target{WorkspaceID: id, Root: attachment.CanonicalRoot}
 	}
 	binding, hasService := r.services[tool]
 	service, cli, err := r.verify(ctx, entry, reg, binding, hasService)
@@ -177,10 +180,10 @@ func (r *cockpitRegistry) resolve(ctx context.Context, tool domain.ToolID, id st
 func (r *cockpitRegistry) verify(ctx context.Context, entry *cockpitRegistration, reg domain.ToolRegistration, binding CockpitService, hasService bool) (*serviceclient.Client, *clirunner.Tool, error) {
 	entry.mu.Lock()
 	defer entry.mu.Unlock()
-	return r.verifyLocked(ctx, entry, reg, binding, hasService)
+	return r.verifyLocked(ctx, entry, reg, binding, hasService, false)
 }
 
-func (r *cockpitRegistry) verifyLocked(ctx context.Context, entry *cockpitRegistration, reg domain.ToolRegistration, binding CockpitService, hasService bool) (*serviceclient.Client, *clirunner.Tool, error) {
+func (r *cockpitRegistry) verifyLocked(ctx context.Context, entry *cockpitRegistration, reg domain.ToolRegistration, binding CockpitService, hasService, refreshLoopback bool) (*serviceclient.Client, *clirunner.Tool, error) {
 	path := ""
 	switch {
 	case hasService:
@@ -190,21 +193,21 @@ func (r *cockpitRegistry) verifyLocked(ctx context.Context, entry *cockpitRegist
 	}
 	target := cockpitTarget(path, hasService)
 	sameTarget := entry.targetPath == path && sameCockpitTarget(entry.target, target)
-	if sameTarget && reflect.DeepEqual(entry.configured, reg) && (entry.service != nil || entry.cli != nil || entry.err != nil) {
+	sameRegistration := sameTarget && reflect.DeepEqual(entry.configured, reg)
+	if !refreshLoopback && sameRegistration && (entry.service != nil || entry.cli != nil || entry.err != nil) {
 		return entry.service, entry.cli, entry.err
 	}
-	if sameTarget && entry.err != nil {
+	if !refreshLoopback && sameTarget && entry.err != nil {
 		previous := entry.configured
 		previous.Remote, previous.WorkspaceIDs = reg.Remote, reg.WorkspaceIDs
 		if reflect.DeepEqual(previous, reg) {
 			return nil, nil, entry.err
 		}
 	}
-	entry.clear()
-	entry.generation++
-	entry.configured, entry.targetPath, entry.target = reg, path, target
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
+	var service *serviceclient.Client
+	var cli *clirunner.Tool
 	var err error
 	switch {
 	case hasService:
@@ -213,17 +216,30 @@ func (r *cockpitRegistry) verifyLocked(ctx context.Context, entry *cockpitRegist
 			err = contracts.ErrIncompatible
 		} else {
 			pinned.Tool = reg
-			entry.service, err = serviceclient.Connect(ctx, pinned)
+			service, err = serviceclient.Connect(ctx, pinned)
 		}
 	case reg.CLI != nil:
-		entry.cli, err = r.cli.Register(ctx, reg)
+		cli, err = r.cli.Register(ctx, reg)
 	default:
 		err = serviceclient.ErrUnavailable
 	}
+	if refreshLoopback && sameRegistration && service != nil && entry.service != nil &&
+		service.SameDiscovery(entry.service) {
+		// A fresh connection checked reachability, credentials and both pins.
+		// Keep active event sources when discovery is unchanged.
+		service.CloseIdleConnections()
+		return entry.service, nil, nil
+	}
+	entry.clear()
+	entry.generation++
+	entry.configured, entry.targetPath, entry.target = reg, path, target
 	if !sameCockpitTarget(target, cockpitTarget(path, hasService)) {
-		entry.clear()
+		if service != nil {
+			service.CloseIdleConnections()
+		}
 		return nil, nil, serviceclient.ErrUnavailable
 	}
+	entry.service, entry.cli = service, cli
 	if errors.Is(err, contracts.ErrIncompatible) {
 		entry.err = err
 	}
