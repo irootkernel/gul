@@ -68,13 +68,14 @@ type Input struct {
 }
 
 type Result struct {
-	Data         json.RawMessage `json:"data,omitempty"`
-	Impact       json.RawMessage `json:"impact,omitempty"`
-	Confirmation string          `json:"confirmation,omitempty"`
-	Key          string          `json:"key,omitempty"`
-	Header       http.Header     `json:"-"`
-	Download     io.ReadCloser   `json:"-"`
-	Status       int             `json:"-"`
+	Library      *LibraryCapabilities `json:"library,omitempty"`
+	Data         json.RawMessage      `json:"data,omitempty"`
+	Impact       json.RawMessage      `json:"impact,omitempty"`
+	Confirmation string               `json:"confirmation,omitempty"`
+	Key          string               `json:"key,omitempty"`
+	Header       http.Header          `json:"-"`
+	Download     io.ReadCloser        `json:"-"`
+	Status       int                  `json:"-"`
 	native       json.RawMessage
 }
 
@@ -156,6 +157,7 @@ type Resolver func(ctx context.Context, tool domain.ToolID, workspace string, re
 
 type Router struct {
 	resolve       Resolver
+	ownerPairing  bool
 	mu            sync.Mutex
 	confirmations map[string]confirmation
 	refreshUntil  time.Time
@@ -163,7 +165,11 @@ type Router struct {
 }
 
 func New(resolve Resolver) *Router {
-	return &Router{resolve: resolve, confirmations: make(map[string]confirmation)}
+	return NewWithHaeryongOwnerPairing(resolve, false)
+}
+
+func NewWithHaeryongOwnerPairing(resolve Resolver, enabled bool) *Router {
+	return &Router{resolve: resolve, ownerPairing: enabled, confirmations: make(map[string]confirmation)}
 }
 
 type purpose uint8
@@ -199,6 +205,14 @@ func (r *Router) route(ctx context.Context, access Access, input Input, why purp
 		return Result{}, failure
 	}
 	remote := access.Ingress == Remote
+	if r.ownerPairing && input.Tool == domain.ToolHaeryong {
+		read, allowed := serviceclient.HaeryongLibraryReadByID(input.Operation)
+		if !allowed || read.File != (why == download) || input.Plan != nil || input.Confirmed ||
+			input.Confirmation != "" || input.Recover || input.Key != "" || input.CLI != nil ||
+			input.Stream != nil || len(input.Arguments.Body) != 0 || !read.ValidArguments(input.Arguments.Params, input.Arguments.Query) {
+			return Result{}, denied()
+		}
+	}
 	if remote && macOnlyCLIRead(input.Tool, input.Operation) {
 		return Result{}, denied()
 	}
@@ -325,6 +339,10 @@ func (c invocation) operation(id string) (contracts.Operation, Policy, *Failure)
 	}
 	if !found || !bound || op.Blocking || op.PrincipalEnd || op.Class == "local_only" || op.Actor == "project" ||
 		strings.HasPrefix(op.Path, "/local/v1/") || op.Path == "/local/v1" {
+		return op, policy, denied()
+	}
+	if read, library := serviceclient.HaeryongLibraryReadByID(id); c.target.Registration.ID == domain.ToolHaeryong &&
+		library && !c.checkLibraryOperation(op, policy, read) {
 		return op, policy, denied()
 	}
 	if op.Requires != "" && !c.target.Service.HasCapability(op.Requires) {

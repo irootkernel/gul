@@ -49,7 +49,7 @@ export function startBrowser(root: HTMLElement | null) {
     window.addEventListener("gul-library-refresh", () => auth.openNativeLibrary());
     window.addEventListener("gul-library-logout", () => void auth.logout().catch(() => {}));
     const clients = createReadClients(auth.transport, auth.stepUp);
-    applicationRoot(root).render(<StrictMode><AuthenticatedApp client={auth} locale="ko" logoutInContent>{signOut => <ReadApp clients={clients} onSignOut={signOut} openNativeLibrary={auth.openNativeLibrary} />}</AuthenticatedApp></StrictMode>);
+    applicationRoot(root).render(<StrictMode><AuthenticatedApp client={auth} locale="ko" logoutInContent>{signOut => <ReadApp clients={clients} onSignOut={signOut} openNativeLibrary={auth.openNativeLibrary} libraryRequest={auth.libraryCockpit} />}</AuthenticatedApp></StrictMode>);
   } catch {
     mountFoundation(root);
   }

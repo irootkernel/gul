@@ -5,7 +5,7 @@
 | Role | Sole authority for task identity, order, status, dependencies, and phase |
 | Revision | 2026-12-02 Registered D50 and E20-T0 for Dolgorae-optional cockpit operation in INIT-02 after Epic E19 and INIT-01 completion (`6c33308`). E18..E33 were registered on 2026-11-29 under D31..D46 |
 | Active Task | None |
-| Next | E20-T3 |
+| Next | E21-T1 |
 | Required provider | Dolgorae v2 daemon over the verified local Unix socket by default (D32); from E20-T0 onward Dolgorae is optional at runtime and can be disabled or set to manual start without blocking other cockpit areas (D50) |
 
 The E14 assembly and E2-T0 published v0.1.3 qualification are historical. Section 6 records the cutover shipped in Gul v0.1.0.
@@ -788,7 +788,7 @@ credential enters a frame, a URL or a message.
 | E20-T0 | Post-release | Completed | E19-T2 | Dolgorae-optional cockpit foundation (D50): adopt REQ-COCKPIT-011 and the ADR-0058 addendum (D49); decouple Workspace browsing, local directory inspection (`LocalInspector`, preserving `Attachment.ProviderID` as `"ws-" + hex.EncodeToString(sha256(canonical)[:12])` — 24 lowercase hex chars, distinct from `Attachment.ID`) and registration from Dolgorae readiness; enable the desktop setup wizard completion button (`CompleteSetup`) once `!restartRequired` and at least one visible Workspace or one enabled non-Dolgorae cockpit tool is registered, without requiring Dolgorae `READY`; add desktop-only live-applied `dolgorae_enabled` and `dolgorae_auto_start` host controls with backward-compatible config defaults, zero discovery/spawn/polling, short-circuited `Manager.Probe` (disabled error) and `Settings` (`Get`, `CompleteSetup`, `ListProfiles`, `RetryProvider`) performing zero Dolgorae I/O (empty profiles from `ListProfiles`; `SETTINGS_HEALTH_CODE_DISABLED` on responses returning or embedding `SettingsHealth`), and fail-closed session RPCs when disabled, without ever terminating `dolgorae serve`; switch `/workspaces` from `listSessions` to `workspaces.list` and show explicit disabled states on Dolgorae-only routes |
 | E20-T1 | Post-release | Completed | E20-T0 | Streaming proxy for Haeryong: streamed uploads, downloads and context with backpressure and the allowed pass-through headers, against a fixture upstream; no body caps on content |
 | E20-T2 | Post-release | Completed | E20-T1 | Untrusted-content shell: fixed loopback origin for Gul.app and stable Tailnet shell origin; scoped frame and form-action policy from published content origins; host side of the viewer protocol against a fixture renderer; render sessions opened only on explicit action and closed when the principal ends |
-| E20-T3 | Post-release | Planned | E20-T2 | Library frame: a Gul implementation of the `HaeryongClient` interface over fixtures, the Library area frame with capability-gated areas, AI areas hidden without the capability and cost-marked operations never automatic; the interim owner-pairing transport against the installed Haeryong for registered read-only Library operations only |
+| E20-T3 | Post-release | Completed | E20-T2 | Library frame: a Gul implementation of the `HaeryongClient` interface over fixtures, the Library area frame with capability-gated areas, AI areas hidden without the capability and cost-marked operations never automatic; the interim owner-pairing transport against the installed Haeryong for registered read-only Library operations only |
 
 ### E21: Integrate the Haeryong service profile and accept INIT-02
 

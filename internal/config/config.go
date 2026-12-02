@@ -3,6 +3,7 @@ package config
 
 import (
 	"bytes"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -12,12 +13,14 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
 	"time"
 	"unicode/utf8"
 
+	"github.com/rootkernel/gul/internal/cockpit/contracts"
 	"github.com/rootkernel/gul/internal/deployment"
 	"github.com/rootkernel/gul/internal/domain"
 	"golang.org/x/sys/unix"
@@ -43,21 +46,43 @@ func ValidTheme(s string) bool {
 	return s == "" || s == "system" || s == "light" || s == "dark"
 }
 
+// HaeryongOwnerPairing is the temporary D18 Mac-local binding.
+type HaeryongOwnerPairing struct {
+	Profile          string `json:"profile"`
+	Origin           string `json:"origin"`
+	LibraryID        string `json:"library_id"`
+	CredentialFile   string `json:"credential_file"`
+	TokenFingerprint string `json:"token_fingerprint"`
+}
+
+func (b HaeryongOwnerPairing) valid() bool {
+	port, ok := strings.CutPrefix(b.Origin, "http://127.0.0.1:")
+	number, err := strconv.ParseUint(port, 10, 16)
+	if !ok || err != nil || number == 0 || port != strconv.FormatUint(number, 10) {
+		return false
+	}
+	sum, err := hex.DecodeString(strings.TrimPrefix(b.TokenFingerprint, "sha256:"))
+	return err == nil && len(sum) == 32 && contracts.LibraryID(b.Profile) && contracts.LibraryID(b.LibraryID) &&
+		filepath.IsAbs(b.CredentialFile) && filepath.Clean(b.CredentialFile) == b.CredentialFile &&
+		!strings.ContainsAny(b.CredentialFile, "\x00\r\n")
+}
+
 type Record struct {
-	Schema             string                                    `json:"schema"`
-	Revision           uint64                                    `json:"revision"`
-	Port               int                                       `json:"port"`
-	TailnetHost        string                                    `json:"tailnet_host"`
-	DolgoraeExecutable string                                    `json:"dolgorae_executable"`
-	DolgoraeEnabled    *bool                                     `json:"dolgorae_enabled,omitempty"`
-	DolgoraeAutoStart  *bool                                     `json:"dolgorae_auto_start,omitempty"`
-	DolgoraeSocket     string                                    `json:"dolgorae_socket,omitempty"`
-	WorkspaceRoots     []string                                  `json:"workspace_roots"`
-	Policies           []string                                  `json:"policies"`
-	Defaults           Defaults                                  `json:"defaults"`
-	ProvisioningFile   string                                    `json:"provisioning_file,omitempty"`
-	SetupComplete      bool                                      `json:"setup_complete"`
-	Tools              map[domain.ToolID]domain.ToolRegistration `json:"tools,omitempty"`
+	Schema               string                                    `json:"schema"`
+	Revision             uint64                                    `json:"revision"`
+	Port                 int                                       `json:"port"`
+	TailnetHost          string                                    `json:"tailnet_host"`
+	DolgoraeExecutable   string                                    `json:"dolgorae_executable"`
+	DolgoraeEnabled      *bool                                     `json:"dolgorae_enabled,omitempty"`
+	DolgoraeAutoStart    *bool                                     `json:"dolgorae_auto_start,omitempty"`
+	DolgoraeSocket       string                                    `json:"dolgorae_socket,omitempty"`
+	WorkspaceRoots       []string                                  `json:"workspace_roots"`
+	Policies             []string                                  `json:"policies"`
+	Defaults             Defaults                                  `json:"defaults"`
+	ProvisioningFile     string                                    `json:"provisioning_file,omitempty"`
+	SetupComplete        bool                                      `json:"setup_complete"`
+	Tools                map[domain.ToolID]domain.ToolRegistration `json:"tools,omitempty"`
+	HaeryongOwnerPairing *HaeryongOwnerPairing                     `json:"haeryong_owner_pairing,omitempty"`
 	// Zero preserves the default for existing host-local settings files.
 	ConversationRetentionDays uint32 `json:"conversation_retention_days,omitempty"`
 }
@@ -72,6 +97,9 @@ type Store struct {
 }
 
 func clone(r Record) Record {
+	if r.HaeryongOwnerPairing != nil {
+		r.HaeryongOwnerPairing = new(*r.HaeryongOwnerPairing)
+	}
 	if r.DolgoraeEnabled != nil {
 		enabled := *r.DolgoraeEnabled
 		r.DolgoraeEnabled = &enabled
@@ -139,6 +167,9 @@ func (r Record) ConversationRetention() (time.Duration, error) {
 }
 
 func Valid(r Record) bool {
+	if r.HaeryongOwnerPairing != nil && !r.HaeryongOwnerPairing.valid() {
+		return false
+	}
 	if _, err := r.ConversationRetention(); err != nil {
 		return false
 	}

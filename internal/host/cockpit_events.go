@@ -22,6 +22,7 @@ import (
 // operations and workspace scope. Inputs resolves typed resource selectors
 // from the authorized workspace. The browser never supplies upstream routes.
 type CockpitEvent struct {
+	invalidationOnly  bool
 	DataKey           string
 	SnapshotOperation string
 	BaselineOperation string
@@ -57,7 +58,7 @@ func (r *cockpitRegistry) sources(ctx context.Context, viewer fanin.Viewer, only
 	for _, tool := range domain.ToolIDs() {
 		reg, found := record.Tools[tool]
 		entry := r.registered[tool]
-		if only != "" && only != tool || !found || entry == nil || !reg.Enabled || viewer.Origin == fanin.Remote && !reg.Remote ||
+		if viewer.Tool != "" && viewer.Tool != tool || only != "" && only != tool || !found || entry == nil || !reg.Enabled || viewer.Origin == fanin.Remote && !reg.Remote ||
 			len(reg.WorkspaceIDs) != 0 && !slices.Contains(reg.WorkspaceIDs, viewer.Workspace) {
 			continue
 		}
@@ -106,7 +107,9 @@ func (r *cockpitRegistry) sources(ctx context.Context, viewer fanin.Viewer, only
 		}
 		switch {
 		case service != nil:
-			source.Owns = r.principalOwner(binding.PrincipalService, service.InstanceID())
+			if binding.ownerPairing == nil {
+				source.Owns = r.principalOwner(binding.PrincipalService, service.InstanceID())
+			}
 			sources = append(sources, serviceSources(ctx, router.Target{
 				Registration: reg, Service: service, Policies: binding.Policies, Workspace: worktree,
 			}, binding.Events, source)...)
@@ -207,7 +210,7 @@ func serviceSources(ctx context.Context, target router.Target, bindings map[cont
 			if !local {
 				continue
 			}
-			resolved := fanin.ServiceBinding{Event: event, Baseline: binding.BaselineOperation, ResumeQuery: binding.ResumeQuery}
+			resolved := fanin.ServiceBinding{Event: event, Baseline: binding.BaselineOperation, ResumeQuery: binding.ResumeQuery, InvalidationOnly: binding.invalidationOnly}
 			for _, op := range []string{binding.SnapshotOperation, binding.BaselineOperation} {
 				if op == "" {
 					continue
@@ -241,7 +244,7 @@ func eventRead(ctx context.Context, target router.Target, decl contracts.EventSo
 	local := !strings.HasPrefix(decl.Path+"/", "/local/v1/") && scopedRead(ctx, target, policy, input)
 	remote := local && policy.RemoteClass == "read" && remoteEvents(target.Registration.ID)
 	dto := target.Service.ReadRegistration(binding.PathReadID, policy.NativeOperation, policy.ResponseSchemas, policy.RemoteFields, remote)
-	return dto, local, remote && binding.PathReadID != "" && contracts.HasRemoteProjection(dto)
+	return dto, local, remote && (binding.invalidationOnly || binding.PathReadID != "" && contracts.HasRemoteProjection(dto))
 }
 
 func serviceRead(ctx context.Context, target router.Target, id string, input serviceclient.Request) (contracts.ReadRegistration, bool, bool) {

@@ -30,16 +30,6 @@ const (
 func (b *BrowserBoundary) cockpit(c *router.Router, download bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
-		if err := b.allowProduct(ctx, r.URL.Path); err != nil {
-			_ = connect.NewErrorWriter().Write(w, r, err)
-			return
-		}
-		release, err := b.reserveStream(ctx)
-		if err != nil {
-			_ = connect.NewErrorWriter().Write(w, r, err)
-			return
-		}
-		defer release()
 		state, ok := ctx.Value(authRequestKey{}).(*authRequest)
 		if !ok || state.owner != b || state.origin == "" {
 			_ = connect.NewErrorWriter().Write(w, r, authError(auth.ErrInvalidSession))
@@ -47,6 +37,31 @@ func (b *BrowserBoundary) cockpit(c *router.Router, download bool) http.Handler 
 		}
 		access := b.cockpitAccess(state)
 		input, status := cockpitInput(w, r, download)
+		// The closed Library Invoke path is a bounded, unary read. Download
+		// and ordinary cockpit operations retain the existing stream budget.
+		libraryRead := !download && status == 0 && c.LibraryInvoke(input)
+		var err error
+		if libraryRead {
+			err = b.chargeProduct(ctx, true)
+		} else {
+			err = b.allowProduct(ctx, r.URL.Path)
+		}
+		if err != nil {
+			_ = connect.NewErrorWriter().Write(w, r, err)
+			return
+		}
+		if libraryRead {
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithTimeout(ctx, 10*time.Second)
+			defer cancel()
+		} else {
+			release, err := b.reserveStream(ctx)
+			if err != nil {
+				_ = connect.NewErrorWriter().Write(w, r, err)
+				return
+			}
+			defer release()
+		}
 		if status != 0 {
 			writeCockpitJSON(w, status, contracts.RemoteError{Code: "invalid_request", Class: contracts.ActionFixRequest})
 			return
@@ -80,7 +95,7 @@ func (b *BrowserBoundary) cockpit(c *router.Router, download bool) http.Handler 
 			w.Header()[name] = values
 		}
 		if result.Download == nil {
-			if result.Status == http.StatusNotModified {
+			if result.Status == http.StatusNotModified || result.Status == http.StatusNoContent {
 				w.WriteHeader(result.Status)
 			} else {
 				writeCockpitJSON(w, http.StatusOK, result)

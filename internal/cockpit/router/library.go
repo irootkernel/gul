@@ -46,6 +46,9 @@ func (r *Router) libraryTarget(ctx context.Context, access Access, input RenderR
 	if failure != nil {
 		return Target{}, Identity{}, failure
 	}
+	if r.ownerPairing {
+		return Target{}, Identity{}, denied()
+	}
 	target, err := r.resolve(ctx, domain.ToolHaeryong, input.Workspace, access.Ingress == Remote)
 	if err != nil {
 		return Target{}, Identity{}, classify(err)

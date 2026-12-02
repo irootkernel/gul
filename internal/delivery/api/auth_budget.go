@@ -61,18 +61,7 @@ func (b *BrowserBoundary) budget(key [32]byte, now time.Time) (*sessionBudget, e
 	return window, nil
 }
 func (b *BrowserBoundary) allowProduct(ctx context.Context, procedure string) error {
-	key, err := b.productKey(ctx)
-	if err != nil {
-		return err
-	}
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	window, err := b.budget(key, b.now())
-	if err != nil {
-		return err
-	}
 	method := procedure[strings.LastIndex(procedure, "/")+1:]
-	tokens := &window.mutations
 	read := strings.HasPrefix(method, "Get") || strings.HasPrefix(method, "List") || strings.HasPrefix(method, "Read") || strings.HasPrefix(method, "Watch")
 	switch procedure {
 	case gulv2connect.FileServiceInspectPathProcedure,
@@ -84,6 +73,21 @@ func (b *BrowserBoundary) allowProduct(ctx context.Context, procedure string) er
 		gulv2connect.SettingsServiceRetryProviderProcedure:
 		read = true
 	}
+	return b.chargeProduct(ctx, read)
+}
+
+func (b *BrowserBoundary) chargeProduct(ctx context.Context, read bool) error {
+	key, err := b.productKey(ctx)
+	if err != nil {
+		return err
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	window, err := b.budget(key, b.now())
+	if err != nil {
+		return err
+	}
+	tokens := &window.mutations
 	if read {
 		tokens = &window.reads
 	}
@@ -93,6 +97,7 @@ func (b *BrowserBoundary) allowProduct(ctx context.Context, procedure string) er
 	*tokens -= 1
 	return nil
 }
+
 func (b *BrowserBoundary) reserveStream(ctx context.Context) (func(), error) {
 	key, err := b.productKey(ctx)
 	if err != nil {

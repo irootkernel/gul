@@ -1,9 +1,11 @@
 package config
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -322,5 +324,31 @@ func TestDolgoraeModeDefaultsAndExplicitFalseRoundTrip(t *testing.T) {
 	host := Effective(saved, Record{Port: 17425}, map[string]bool{"port": true})
 	if enabled, autoStart := host.DolgoraeMode(); enabled || autoStart || host.Port != 17425 {
 		t.Fatalf("saved mode = %v %v, effective port = %d", enabled, autoStart, host.Port)
+	}
+}
+
+func TestHaeryongOwnerPairingConfig(t *testing.T) {
+	record := initial()
+	unconfigured, err := json.Marshal(record)
+	if err != nil || strings.Contains(string(unconfigured), "haeryong_owner_pairing") {
+		t.Fatal("legacy config emitted a D18 binding")
+	}
+	path := filepath.Join(configRoot(t), "owner")
+	record.HaeryongOwnerPairing = &HaeryongOwnerPairing{
+		Profile: "fixture", Origin: "http://127.0.0.1:9750", LibraryID: "fixture-library",
+		CredentialFile: path, TokenFingerprint: "sha256:" + strings.Repeat("a", 64),
+	}
+	store, err := Open(filepath.Dir(path), record)
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved, err := store.Get()
+	if err != nil || saved.HaeryongOwnerPairing == nil || *saved.HaeryongOwnerPairing != *record.HaeryongOwnerPairing {
+		t.Fatal("D18 binding failed to round-trip")
+	}
+	copied := clone(saved)
+	copied.HaeryongOwnerPairing.Origin = "http://localhost:9750"
+	if Valid(copied) || !Valid(saved) {
+		t.Fatal("invalid D18 origin passed validation or changed the stored copy")
 	}
 }

@@ -3,6 +3,7 @@ package serviceclient
 import (
 	"errors"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"testing"
@@ -157,69 +158,90 @@ func TestLoopbackSorageTokenSwapSendsZeroRequests(t *testing.T) {
 	}
 }
 
-func TestLoopbackHaeryongOwnerPairingReadAndEventCeiling(t *testing.T) {
-	ops := []contracts.Operation{
-		operation("library", "GET", "/library", "read"),
-		operation("other", "GET", "/other", "read"),
-		operation("effect", "GET", "/effect", "read_with_effect"),
-		operation("mutate", "POST", "/mutate", "action"),
-		operation("configure", "POST", "/configure", "admin_config"),
-	}
-	f := fixture(t, domain.ToolHaeryong, ops,
-		contracts.EventSource{Mode: "sse", Scope: "resource", Path: "/library/{id}/events", ResyncEvent: "reset"},
-		contracts.EventSource{Mode: "sse", Scope: "tool", Path: "/admin/events", ResyncEvent: "reset"},
-	)
+func TestHaeryongOwnerPairingFinalSendBoundary(t *testing.T) {
 	const owner = "fixture-owner-pairing"
-	f.observe = func(_ http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer "+owner {
-			t.Error("wrong owner fixture identity")
-		}
-	}
-	b := loopbackFixture(t, f, func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.EscapedPath() {
-		case "/library":
-			w.WriteHeader(http.StatusNoContent)
-		case "/library/id%2Frest/events":
-			w.Header().Set("Content-Type", "text/event-stream")
-			_, _ = w.Write([]byte("event: heartbeat\ndata: 1\n\n"))
-		default:
-			t.Errorf("out-of-scope request %s", r.URL.EscapedPath())
-			w.WriteHeader(http.StatusForbidden)
-		}
-	})
-	b.Kind = OwnerPairing
-	b.VerifyToken = func(token []byte) bool { return string(token) == owner }
-	b.AllowedEventPaths = []string{"/library/{id}/events"}
-	// Even an overbroad registration cannot allow effects, actions or admin.
-	b.AllowedOperationIDs = []string{"library", "effect", "mutate", "configure"}
-	b.AllowedOperationClasses = []string{"read", "read_with_effect", "action", "admin_config"}
-	if err := os.WriteFile(b.Path, []byte(owner), 0o600); err != nil {
+	const origin = "http://127.0.0.1:31921"
+	path := filepath.Join(t.TempDir(), "credential")
+	if err := os.WriteFile(path, []byte(owner), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	c := connectFixture(t, f)
-	res, err := c.Do(testContext(t), "library", Request{})
+	binding := &CredentialBinding{
+		Tool: domain.ToolHaeryong, Origin: origin, Kind: OwnerPairing, Path: path,
+		DescribePath: "/api/v1/capabilities", VerifyToken: func(token []byte) bool { return string(token) == owner },
+	}
+	client, err := clientForEndpoint(domain.ToolHaeryong, Endpoint{Transport: LoopbackCredential, Origin: origin, Credential: binding})
 	if err != nil {
 		t.Fatal(err)
 	}
-	res.Body.Close()
-	for _, id := range []string{"other", "effect", "mutate", "configure"} {
-		if _, err := c.Do(testContext(t), id, Request{}); !errors.Is(err, ErrCredential) {
-			t.Errorf("%s credential ceiling: %v", id, err)
+	sent := 0
+	client.http.Transport = fixtureTransport{http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		sent++
+		if req.Header.Get("Haeryong-Passive-Read") != "1" || len(req.Header.Values("Haeryong-Passive-Read")) != 1 ||
+			req.Header.Get("Authorization") != "Bearer "+owner || req.Body != nil {
+			t.Error("invalid owner pairing wire policy")
+		}
+		_, _ = w.Write([]byte("{}"))
+	})}
+	read, _ := HaeryongLibraryReadByID("library-projects")
+	head, _ := HaeryongLibraryReadByID("library-projects-head")
+	file, _ := HaeryongLibraryReadByID("library-file")
+	header := http.Header{"Haeryong-Passive-Read": {"0", "0"}}
+	for _, request := range []struct {
+		op           contracts.Operation
+		method, path string
+		h            http.Header
+	}{
+		{read.Operation(), "GET", read.Path, header},
+		{head.Operation(), "HEAD", head.Path, nil},
+		{contracts.Operation{}, "GET", binding.DescribePath, http.Header{"Accept": {"application/json"}}},
+		{contracts.Operation{}, "GET", haeryongEventsPath, http.Header{"Accept": {"text/event-stream"}}},
+	} {
+		response, err := client.send(t.Context(), request.method, request.path, nil, request.h, nil, false, request.op, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		response.Body.Close()
+	}
+
+	charged := read.Operation()
+	charged.Cost = "provider"
+	effect := read.Operation()
+	effect.Effects = []string{"provider-network"}
+	unregistered := read.Operation()
+	unregistered.ID = "unregistered"
+	admin := read.Operation()
+	admin.Class = "admin_config"
+	for _, request := range []struct {
+		op           contracts.Operation
+		method, path string
+		params       map[string]string
+		query        url.Values
+		upload       *uploadBody
+	}{
+		{op: read.Operation(), method: "POST", path: read.Path},
+		{op: read.Operation(), method: "GET", path: "/api/v1/sessions"},
+		{op: charged, method: "GET", path: read.Path},
+		{op: effect, method: "GET", path: read.Path},
+		{op: unregistered, method: "GET", path: read.Path},
+		{op: admin, method: "GET", path: read.Path},
+		{op: read.Operation(), method: "GET", path: read.Path, upload: &uploadBody{}},
+		{op: read.Operation(), method: "GET", path: read.Path, query: url.Values{"unexpected": {"value"}}},
+		{op: file.Operation(), method: "GET", path: "/api/v1/versions/v/file", params: map[string]string{"id": "v"}, query: url.Values{"path": {"../private"}}},
+		{method: "GET", path: "/api/v1/events/private"},
+		{method: "GET", path: haeryongEventsPath, query: url.Values{"transport": {"poll"}}},
+	} {
+		if _, err := client.send(t.Context(), request.method, request.path, request.query,
+			http.Header{"Accept": {"text/event-stream"}}, request.upload, false, request.op, request.params); !errors.Is(err, ErrCredential) {
+			t.Errorf("send escaped the D18 gate: %s %s: %v", request.method, request.path, err)
 		}
 	}
-	if _, err := c.Do(testContext(t), "unknown", Request{}); !errors.Is(err, ErrOperation) {
-		t.Errorf("unknown operation: %v", err)
-	}
-	in := Request{Params: map[string]string{"id": "id/rest"}}
-	stream, err := c.OpenSSE(testContext(t), 0, in, "")
-	if err != nil {
+	if err := os.WriteFile(path, []byte("swapped-token"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	stream.Close()
-	if _, err := c.OpenSSE(testContext(t), 1, Request{}, ""); !errors.Is(err, ErrCredential) {
-		t.Errorf("unauthorized event: %v", err)
+	if _, err := client.send(t.Context(), "GET", read.Path, nil, nil, nil, false, read.Operation(), nil); !errors.Is(err, ErrCredential) {
+		t.Fatalf("swapped owner bearer was accepted: %v", err)
 	}
-	if got := f.requests.Load(); got != 4 {
-		t.Fatalf("requests=%d want 4 (discovery, manifest, read, stream)", got)
+	if sent != 4 {
+		t.Fatalf("observed %d sends, want four approved reads", sent)
 	}
 }

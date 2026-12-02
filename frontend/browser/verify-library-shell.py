@@ -179,6 +179,38 @@ def campaign(root, process, info, port):
         cli("open", info["origin"])
         cli("resize", "1100", "760")
         cli("snapshot")
+        private_values.add(info["desktop"])
+        run("""
+            await page.addInitScript(({origin, desktop}) => {
+              if (location.origin !== origin) return;
+              Object.defineProperty(window, '__GUL_NATIVE_BOOTSTRAP__', {value:{desktopCredential:desktop}, configurable:true});
+              window.webkit = {messageHandlers:{gulLibraryOpen:{postMessage: value => { window.fixtureLibraryOpen = value; }}}};
+            }, input);
+            await page.goto(input.origin + '/cockpit/library');
+            await page.locator('#login-password').fill(input.password);
+            await page.getByRole('button', {name:'Gul에 로그인', exact:true}).click();
+            const documentRow = page.getByRole('button', {name:'Fixture <b>Library</b>', exact:true});
+            await documentRow.waitFor();
+            if (await documentRow.locator('b').count()) throw Error('document title became markup');
+            await documentRow.click();
+            await page.getByText('메모', {exact:true}).click();
+            await page.getByText('<strong>fixture note</strong>', {exact:true}).waitFor();
+            await page.getByRole('link', {name:'뷰어로 이동', exact:true}).waitFor();
+            if (await page.evaluate(() => window.fixtureLibraryOpen)) throw Error('native grant before explicit handoff');
+            return true;
+        """, {"origin": info["origin"], "desktop": info["desktop"], "password": info["password"]})
+        assert control()["Opens"] == 0, "desktop Library frame pre-opened the renderer"
+        run("""
+            await page.getByRole('link', {name:'뷰어로 이동', exact:true}).click();
+            await page.waitForFunction(() => Boolean(window.fixtureLibraryOpen));
+            const handed = await page.evaluate(({path, origin}) => {
+              const opened = window.fixtureLibraryOpen;
+              return opened.path === path && opened.origin === origin && /^[A-Za-z0-9_-]{43}$/.test(opened.grant);
+            }, input);
+            if (!handed) throw Error('wrong native Library handoff');
+            return true;
+        """, {"path": VIEW, "origin": info["library"]})
+        assert control()["Opens"] == 0, "desktop handoff pre-opened the renderer"
         grant = desktop_grant(root, port, info)
         private_values.add(grant)
         run("""
@@ -222,15 +254,31 @@ def campaign(root, process, info, port):
         """, info["origin"])
         closed(previous)
 
+        previous_opens = control()["Opens"]
         run("""
-            const response = await page.goto(input.origin + input.view);
-            const csp = response.headers()['content-security-policy'];
-            if (!csp.includes('frame-src ' + input.remote) || csp.includes('http://127.0.0.1')) throw Error('wrong Tailnet CSP');
+            await page.goto(input.origin + '/cockpit/library');
             await page.locator('#login-password').fill(input.password);
             await page.getByRole('button', {name:'Gul에 로그인', exact:true}).click();
-            await open().waitFor();
+            await page.getByRole('button', {name:'Fixture <b>Library</b>', exact:true}).click();
+            await page.getByRole('link', {name:'뷰어로 이동', exact:true}).waitFor();
+            await page.getByLabel('문서 검색').fill('fixture');
+            await page.getByRole('button', {name:'검색', exact:true}).click();
+            const snippet = page.getByText('<em>fixture search</em>', {exact:true});
+            await snippet.waitFor();
+            if (await snippet.locator('em').count()) throw Error('search excerpt became markup');
             return true;
-        """, {"origin": info["tailnet"], "view": VIEW + "#stale-csp-fragment", "password": info["password"], "remote": info["render_origins"][0][1]})
+        """, {"origin": info["tailnet"], "password": info["password"]})
+        assert control()["Opens"] == previous_opens, "Tailnet Library frame pre-opened the renderer"
+        run("""
+            const navigation = page.waitForResponse(r => r.request().isNavigationRequest() && r.url() === input.origin + input.view);
+            await page.getByRole('link', {name:'뷰어로 이동', exact:true}).click();
+            const csp = (await navigation).headers()['content-security-policy'];
+            if (!csp.includes('frame-src ' + input.remote) || csp.includes('http://127.0.0.1')) throw Error('wrong Tailnet CSP');
+            await open().waitFor();
+            await page.evaluate(() => history.replaceState(null, '', '#stale-csp-fragment'));
+            return true;
+        """, {"origin": info["tailnet"], "view": VIEW, "remote": info["render_origins"][0][1]})
+        assert control()["Opens"] == previous_opens, "Tailnet handoff pre-opened the renderer"
         old = control("rotate")["Opens"]
         run("""
             const hasStaleFragment = () => {

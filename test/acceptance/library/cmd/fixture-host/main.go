@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rootkernel/gul/internal/cockpit/router"
 	"github.com/rootkernel/gul/internal/config"
 	"github.com/rootkernel/gul/internal/domain"
 	"github.com/rootkernel/gul/internal/host"
@@ -65,6 +66,7 @@ func run() error {
 		ServeInspector: serveProof{endpoint, *port}, SettingsInitial: &record, SettingsEffective: record,
 		CockpitServices: map[domain.ToolID]host.CockpitService{domain.ToolHaeryong: {
 			PrincipalService: host.PrincipalService{Registration: registration, LostOpenLease: fixturerenderer.Lease},
+			Policies:         router.HaeryongLibraryPolicies(), Events: host.HaeryongLibraryEvents(),
 		}},
 	})
 	if err := h.Start(ctx); err != nil {

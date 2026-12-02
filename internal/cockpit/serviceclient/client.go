@@ -99,6 +99,9 @@ func Connect(ctx context.Context, reg Registration) (*Client, error) {
 	if tool != pin.Tool || tool != index.Tool || pin.Base != index.Base || pin.ContractKind != index.Kind {
 		return nil, fmt.Errorf("%w: inconsistent API registration", contracts.ErrIncompatible)
 	}
+	if reg.Endpoint.Credential != nil && reg.Endpoint.Credential.Kind == OwnerPairing {
+		return nil, ErrCredential
+	}
 	c, err := clientForEndpoint(tool, reg.Endpoint)
 	if err != nil {
 		return nil, err
@@ -295,7 +298,7 @@ func (c *Client) control(ctx context.Context, route string, headers http.Header)
 	h := make(http.Header)
 	copyHeaders(h, headers, nil, nil, false)
 	h.Set("Accept", "application/json")
-	resp, err := c.send(ctx, http.MethodGet, route, nil, h, nil, false)
+	resp, err := c.send(ctx, http.MethodGet, route, nil, h, nil, false, contracts.Operation{}, nil)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -438,10 +441,10 @@ func (c *Client) call(ctx context.Context, op contracts.Operation, input Request
 		upload = &uploadBody{ReadCloser: input.Body, length: input.ContentLength, abort: input.AbortUpload}
 	}
 	oneShot := op.Body == "stream" || op.Idempotency == "none" || op.Idempotency == "key-replay-only"
-	return c.send(ctx, op.Method, path, input.Query, headers, upload, oneShot)
+	return c.send(ctx, op.Method, path, input.Query, headers, upload, oneShot, op, input.Params)
 }
 
-func (c *Client) send(ctx context.Context, method, path string, query url.Values, headers http.Header, upload *uploadBody, oneShot bool) (*http.Response, error) {
+func (c *Client) send(ctx context.Context, method, path string, query url.Values, headers http.Header, upload *uploadBody, oneShot bool, op contracts.Operation, params map[string]string) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, method, c.origin+path, nil)
 	if err != nil {
 		return nil, err
@@ -452,6 +455,11 @@ func (c *Client) send(ctx context.Context, method, path string, query url.Values
 		req.Header[name] = slices.Clone(values)
 	}
 	if c.credential != nil {
+		if c.credential.Kind == OwnerPairing {
+			if err := c.ownerPairingHeaders(req, op, params, upload); err != nil {
+				return nil, err
+			}
+		}
 		token, err := c.credential.authorization()
 		if err != nil {
 			return nil, err

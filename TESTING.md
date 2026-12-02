@@ -114,6 +114,31 @@ The native probe exercises the WKWebView document grant, reload, revocation
 and child-frame isolation. Socket-capable Go and browser runs require an
 environment that permits private loopback and Unix-socket binds.
 
+### E20-T3 Library frame and D18
+
+`make test-library-shell` starts at the Library frame for desktop and Tailnet
+ingress and checks that selecting a document and handing it to the viewer
+send zero render Open requests. The viewer exercises Open after handoff.
+The fixture also checks that Haeryong titles, excerpts and notes render as
+text. Run on the socket-capable host described above.
+
+Run the opt-in D18 test with a local checkout at Haeryong commit
+`fd7823b521b3e685c5e8799fd82bf606595e51a0` and its dependencies already
+present in the Go module cache.
+
+```sh
+GUL_HAERYONG_SOURCE=/absolute/path/to/haeryong \
+  bash scripts/with-test-go.sh go test -race -count=1 -timeout=10m \
+  ./internal/host -run '^TestHaeryongOwnerPairingLive$' -v
+```
+
+The test builds a Git archive with Go 1.27.1, `GOFLAGS=-mod=readonly`,
+offline module resolution and a temporary build cache. It pairs an owner
+against a daemon in an isolated profile, traces cold-cache refusal before
+any upstream HTTP, exercises GET, HEAD and SSE, and compares the project
+and document lists, event head and owner-session state. The test owns the
+daemon and removes its temporary state at teardown.
+
 ### E18-T2 registry checks
 
 The domain, config, settings, Dolgorae client, host and API suites cover I7 pin

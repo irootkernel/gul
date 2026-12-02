@@ -1292,6 +1292,36 @@ Diagnostics include Gul mode/owner, Wails, Go, frontend, database migration, sin
 
 Logs are structured, bounded, retained by policy, and keyed by Gul/provider/runtime references plus correlation IDs under `~/Library/Logs/Gul/`. A supervised-server stream is accepted only if it can be bounded and redacted under the pinned contract; otherwise the release is incompatible. Provider raw payloads and opaque path bytes are not ordinary log fields.
 
+### Library frame and interim owner pairing
+
+The Library frame at `/cockpit/library` uses authenticated same-origin
+`Cockpit/Invoke`, `Cockpit/Download` and `Cockpit/Watch` requests. Gul projects
+Library data for each ingress and returns its allowed operations separately
+from Haeryong's feature flags. Watch publishes change and resync hints with
+Gul broker cursors. The frame enables viewer navigation only for a binding
+that offers rendering. The D18 binding can serve downloads. Remote AI
+spending stays disabled in E20-T3. E21-T1 owns the R2-07 setting.
+
+To opt in, register Haeryong as a global tool with its absolute profile
+directory and profile name. Set its digest pin to
+`sha256:db3db640d7c93868f524601fd5c4e1c90dd8838b9d9422a57c34fae09c0e06a3`,
+the SHA-256 of the full reviewed Haeryong commit ID as text, without a
+newline. Tailnet exposure uses the existing registration flag. In Gul's
+Mac-local `config.json`, set `haeryong_owner_pairing` with `profile`,
+`origin` (`http://127.0.0.1:<port>`), `library_id`, `credential_file`
+(an absolute path to a current-user regular file with mode `0600`), and
+`token_fingerprint` (the SHA-256 of the trimmed bearer bytes). Store the
+bearer only in the credential file. Start Gul with the saved binding.
+Browser Settings cannot read or write this object.
+
+Gul verifies API `1.0` and the registered Library ID on that exact loopback
+endpoint. Requests outside the pinned read allowlist are refused before
+discovery. The transport checks the operation, path and method again before
+loading the credential and puts `Haeryong-Passive-Read: 1` on every allowed
+GET and HEAD, including discovery and SSE. The loopback transport rejects
+redirects and has no fallback. E21-T1 removes the optional config object,
+host binding and owner-pairing adapter at socket cutover (R3-15).
+
 ### Library viewer delivery
 
 The native Library shell runs in a nonpersistent WKWebView at

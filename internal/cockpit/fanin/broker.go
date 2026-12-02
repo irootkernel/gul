@@ -33,6 +33,7 @@ const (
 )
 
 type Viewer struct {
+	Tool         domain.ToolID
 	Origin       Origin
 	PrincipalRef string
 	Workspace    string
@@ -55,6 +56,7 @@ type Observation struct {
 }
 
 type Source struct {
+	InvalidationOnly bool
 	Key
 	DataKey    string
 	Generation uint64 // Verified host binding generation.
@@ -225,7 +227,7 @@ func (b *Broker) Subscribe(ctx context.Context, viewer Viewer, focus Focus, afte
 	for b.resolve != nil && b.ctx.Err() == nil && ctx.Err() == nil {
 		epoch := b.registrationEpoch
 		b.mu.Unlock()
-		resolved, err := b.resolve(ctx, viewer, "")
+		resolved, err := b.resolve(ctx, viewer, viewer.Tool)
 		b.mu.Lock()
 		if b.registrationEpoch != epoch {
 			continue
@@ -389,6 +391,9 @@ func (b *Broker) seed(sub *Subscription, after string) {
 }
 
 func (s *Subscription) matches(source Source) bool {
+	if s.viewer.Tool != "" && source.Tool != s.viewer.Tool {
+		return false
+	}
 	current, ok := s.sources[source.Key]
 	return ok && current.Generation == source.Generation && current.ScopeKey == source.ScopeKey &&
 		(s.viewer.Origin != Remote || source.Remote)
@@ -459,6 +464,9 @@ func (b *Broker) refresh(tool domain.ToolID) {
 	b.invalidate(tool, nil, false)
 	clear(state.incompatible)
 	for _, sub := range b.subs {
+		if sub.viewer.Tool != "" && sub.viewer.Tool != tool {
+			continue
+		}
 		for key := range sub.sources {
 			if key.Tool == tool {
 				delete(sub.sources, key)

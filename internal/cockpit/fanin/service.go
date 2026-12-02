@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/rootkernel/gul/internal/cockpit/contracts"
@@ -21,10 +23,11 @@ type ServiceRead struct {
 }
 
 type ServiceBinding struct {
-	Snapshot    ServiceRead
-	Event       contracts.ReadRegistration
-	Baseline    string // Empty only when a baseline probe is registered.
-	ResumeQuery string // Pinned NDJSON cursor field, if supported.
+	InvalidationOnly bool
+	Snapshot         ServiceRead
+	Event            contracts.ReadRegistration
+	Baseline         string // Empty only when a baseline probe is registered.
+	ResumeQuery      string // Pinned NDJSON cursor field, if supported.
 }
 
 func eligibleRead(client *serviceclient.Client, id string) bool {
@@ -41,6 +44,7 @@ func BindService(source Source, client *serviceclient.Client, index int, input s
 	}
 	decl := declarations[index]
 	source.Mode = decl.Mode
+	source.InvalidationOnly = binding.InvalidationOnly
 	if input.Body != nil || binding.Snapshot.Operation != "" && !eligibleRead(client, binding.Snapshot.Operation) ||
 		source.Mode != "poll" && binding.Snapshot.Operation == "" ||
 		binding.Baseline != "" && !eligibleRead(client, binding.Baseline) {
@@ -85,6 +89,12 @@ func BindService(source Source, client *serviceclient.Client, index int, input s
 		if len(raw) > serviceclient.MaxEventFrameBytes {
 			return Observation{}, contracts.ErrIncompatible
 		}
+		if binding.InvalidationOnly {
+			if _, err := observe(raw, dto, response.StatusCode, decl.Marker, false); err != nil {
+				return Observation{}, err
+			}
+			return Observation{Native: []byte("{}")}, nil
+		}
 		return observe(raw, dto, response.StatusCode, decl.Marker, source.Mode == "wait")
 	}
 	switch decl.Mode {
@@ -116,7 +126,16 @@ func BindService(source Source, client *serviceclient.Client, index int, input s
 			return result.ChangeMarker, err
 		}
 	case "sse":
+		// Haeryong provides the current head with resync.required. Keep it
+		// within this source so the broker can take a fresh snapshot and then
+		// resume at the new head without replaying the same resync.
+		var resyncCursor atomic.Pointer[string]
 		source.Open = func(ctx context.Context, resume string, opened func() error, emit func(Observation)) (string, error) {
+			if binding.InvalidationOnly && resume == "" {
+				if cursor := resyncCursor.Load(); cursor != nil {
+					resume = *cursor
+				}
+			}
 			stream, err := client.OpenSSE(ctx, index, eventInput, resume)
 			if err != nil {
 				return resume, err
@@ -131,9 +150,17 @@ func BindService(source Source, client *serviceclient.Client, index int, input s
 					return resume, err
 				}
 				if event.Resync {
+					if binding.InvalidationOnly && event.HasID && len(event.ID) <= 128 && !strings.ContainsAny(event.ID, "\x00\r\n") {
+						resyncCursor.Store(&event.ID)
+					}
 					return "", ErrResync
 				}
 				if event.Data != "" && event.Type != "heartbeat" {
+					if binding.InvalidationOnly {
+						emit(Observation{Native: []byte("{}"), Marker: event.ID})
+						resume = event.ID
+						continue
+					}
 					value, err := observe([]byte(event.Data), binding.Event, 200, decl.Marker, false)
 					if err != nil {
 						return "", err

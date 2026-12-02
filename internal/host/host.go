@@ -394,9 +394,18 @@ func (h *Host) Start(ctx context.Context) (err error) {
 		workspaces = features.Workspace.Workspaces
 	}
 	h.cockpitTools = newCockpitRegistry(tools.registry, workspaces, tools, h.config.CockpitServices, h.config.CockpitClock)
+	var ownerPairing bool
+	if tools.registry != nil {
+		record, err := tools.registry.Get()
+		if err != nil {
+			return err
+		}
+		h.cockpitTools.configureHaeryongOwnerPairing(record.HaeryongOwnerPairing)
+		ownerPairing = record.HaeryongOwnerPairing != nil
+	}
 	h.cockpitTools.gaoriMarker = h.config.CockpitGaoriMarker
-	features.Cockpit = router.New(h.cockpitTools.resolve)
-	features.Library = router.New(h.cockpitTools.resolveLibrary)
+	features.Cockpit = router.NewWithHaeryongOwnerPairing(h.cockpitTools.resolve, ownerPairing)
+	features.Library = router.NewWithHaeryongOwnerPairing(h.cockpitTools.resolveLibrary, ownerPairing)
 	h.Boundary.ConfigureLibrary(h.libraryOrigin)
 	features.CockpitEvents = h.cockpitTools.events
 	if features.Settings != nil {

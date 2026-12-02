@@ -1,8 +1,10 @@
 import {useId, useState, type MouseEvent} from "react";
 import {cockpitCopy as copy, toolRegistryCopy} from "./i18n/ko";
 import type {ReadClients} from "./read-clients";
-import {cockpitAreas, formatRoute, libraryViewPath, type ReadRoute} from "./read-router";
+import {cockpitAreas, formatRoute, type ReadRoute} from "./read-router";
 import {useToolHealth} from "./tool-health";
+import {LibraryFrame} from "./library-frame";
+import type {LibraryCockpitRequest} from "./platform/library-transport";
 
 type AreaRoute = Extract<ReadRoute, {kind: "cockpit"}>;
 export type CockpitAreaState = keyof typeof copy.state;
@@ -39,14 +41,17 @@ export function cockpitAreaState(health: string | undefined): Exclude<CockpitAre
   return health === "busy" ? "busy" : "unavailable";
 }
 
-export function CockpitAreaView({clients, route, navigate, libraryUnavailable}: {clients: ReadClients; route: AreaRoute; navigate: (event: MouseEvent<HTMLAnchorElement>) => void; libraryUnavailable: boolean}) {
+export function CockpitAreaView({clients, route, navigate, libraryUnavailable, libraryRequest}: {clients: ReadClients; route: AreaRoute; navigate: (event: MouseEvent<HTMLAnchorElement>) => void; libraryUnavailable: boolean; libraryRequest?: LibraryCockpitRequest | undefined}) {
+  if (route.area === "library" && libraryRequest) return <LibraryFrame key={route.workspaceId ?? ""} clients={clients} request={libraryRequest} workspace={route.workspaceId} navigate={navigate} libraryUnavailable={libraryUnavailable} />;
+  return <ToolArea clients={clients} route={route} />;
+}
+
+function ToolArea({clients, route}: {clients: ReadClients; route: AreaRoute}) {
   const {label, toolId} = copy.areas[route.area];
   const tools = useToolHealth(clients, toolId, route.workspaceId);
   const health = tools.isError ? undefined : tools.data?.tools.find(row => row.toolId === toolId)?.health;
   return <section className="read-form-card">
     <h1>{label}</h1>
-    {route.area === "library" && <p><a href={libraryViewPath} onClick={navigate}>Library 뷰어</a></p>}
-    {route.area === "library" && libraryUnavailable && <p role="alert">Gul 앱에서 Library를 열 수 없습니다.</p>}
     <button type="button" disabled={tools.isFetching} onClick={() => void tools.refetch()}>{toolRegistryCopy.retry}</button>
     {tools.isPending ? <p role="status">{toolRegistryCopy.loading}</p> :
       <CockpitAreaState state={cockpitAreaState(health)} unbuilt={health === "compatible"} />}

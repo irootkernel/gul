@@ -13,6 +13,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/rootkernel/gul/internal/cockpit/contracts"
 	"github.com/rootkernel/gul/internal/cockpit/fanin"
+	"github.com/rootkernel/gul/internal/domain"
 	"github.com/rootkernel/gul/internal/workspace"
 )
 
@@ -22,10 +23,11 @@ const (
 )
 
 type cockpitWatchRequest struct {
-	Workspace string      `json:"workspace"`
-	Review    string      `json:"review"`
-	After     string      `json:"after"`
-	Focus     fanin.Focus `json:"focus"`
+	Tool      domain.ToolID `json:"tool,omitempty"`
+	Workspace string        `json:"workspace"`
+	Review    string        `json:"review"`
+	After     string        `json:"after"`
+	Focus     fanin.Focus   `json:"focus"`
 }
 
 type cockpitFocusRequest struct {
@@ -60,7 +62,7 @@ func (b *BrowserBoundary) cockpitWatch(events *fanin.Broker) http.HandlerFunc {
 
 		var input cockpitWatchRequest
 		if !cockpitEventRequest(w, r, &input) || !cockpitSelector(input.Workspace) ||
-			!cockpitSelector(input.Review) || len(input.After) > 128 {
+			!cockpitSelector(input.Review) || len(input.After) > 128 || input.Tool != "" && input.Tool != domain.ToolHaeryong {
 			http.Error(w, "invalid cockpit watch request", http.StatusBadRequest)
 			return
 		}
@@ -76,7 +78,7 @@ func (b *BrowserBoundary) cockpitWatch(events *fanin.Broker) http.HandlerFunc {
 			http.Error(w, "cockpit events unavailable", http.StatusServiceUnavailable)
 			return
 		}
-		viewer.Workspace, viewer.Review = input.Workspace, input.Review
+		viewer.Workspace, viewer.Review, viewer.Tool = input.Workspace, input.Review, input.Tool
 		sub, err := events.Subscribe(ctx, viewer, input.Focus, input.After)
 		if err != nil {
 			status := http.StatusServiceUnavailable

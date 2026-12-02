@@ -1,9 +1,15 @@
 import {afterEach, describe, expect, test} from "bun:test";
 import {create, fromBinary, toBinary} from "@bufbuild/protobuf";
 import {createClient, Code, ConnectError} from "@connectrpc/connect";
+import {QueryClient, QueryClientProvider} from "@tanstack/react-query";
+import {createElement} from "react";
+import {renderToStaticMarkup} from "react-dom/server";
 import {FirstRunSetupResponseSchema, AuthServiceGetSessionResponseSchema, LoginRequestSchema, LoginResponseSchema, LogoutResponseSchema, StepUpRequestSchema, StepUpResponseSchema, SessionService, ListSessionsResponseSchema, EventsService, WatchResponseSchema} from "../../api/generated/ts/gul/v2/gul_pb";
 import {createBrowserAuth, AuthFailure} from "./auth-client";
 import {LocalSetupFailure} from "./first-run-setup";
+import {LibraryFrame} from "./library-frame";
+import {createHaeryongClient} from "./library/client";
+import {createReadClients} from "./read-clients";
 
 const originalFetch = globalThis.fetch;
 const originalEncode = TextEncoder.prototype.encode;
@@ -73,6 +79,40 @@ describe("same-origin browser authentication transport", () => {
     await createClient(SessionService, client.transport).listSessions({});
     expect(passwordMatches).toBe(true); expect(protectedCalls).toBe(1);
     await client.logout();
+  });
+  test("Haeryong unavailable is displayed without clearing the authenticated Gul session", async () => {
+    origin();
+    globalThis.fetch = (async (url, options) => {
+      if (String(url).endsWith("/Login")) return reply(LoginResponseSchema, {session: session()});
+      if (String(url).endsWith("/Logout")) return reply(LogoutResponseSchema, {});
+      expect(new Headers(options?.headers).get("X-Gul-CSRF")).toBe(csrf);
+      if (url === "/gul.v2.Cockpit/Invoke") return Response.json({code: "unavailable", class: "unavailable"}, {status: 503});
+      expect(String(url).endsWith("/ListSessions")).toBe(true);
+      return reply(ListSessionsResponseSchema, {});
+    }) as typeof globalThis.fetch;
+    const client = createBrowserAuth();
+    const states: boolean[] = [];
+    const unsubscribe = client.subscribe(value => states.push(value));
+    // Render the settled response without simulating a fresh mount retry.
+    const queries = new QueryClient({defaultOptions: {queries: {retry: false, retryOnMount: false}}});
+    await client.login(" exact 한글 😀 password ");
+    try {
+      queries.setQueryData(["settings-tools", "haeryong", undefined], {tools: [{toolId: "haeryong", health: "compatible"}]});
+      const library = createHaeryongClient(client.libraryCockpit);
+      await expect(queries.fetchQuery({queryKey: ["library", undefined, "bootstrap"], queryFn: library.libraryCapabilities})).rejects.toMatchObject({state: "unavailable"});
+      const frame = createElement(LibraryFrame, {
+        clients: createReadClients(client.transport), request: client.libraryCockpit, navigate: () => {}, libraryUnavailable: false,
+      });
+      const html = renderToStaticMarkup(createElement(QueryClientProvider, {client: queries, children: frame}));
+      expect(html).toContain('data-library-state="unavailable"');
+      expect(html).toContain("라이브러리를 사용할 수 없습니다.");
+      await createClient(SessionService, client.transport).listSessions({});
+      expect(states).toEqual([true]);
+    } finally {
+      queries.clear();
+      unsubscribe();
+      await client.logout();
+    }
   });
   test("checks saved setup after an uncertain response and forgets native authority", async () => {
     origin(); let setupCalls = 0;

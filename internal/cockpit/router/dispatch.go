@@ -30,6 +30,9 @@ func (c invocation) execute(ctx context.Context, input Input, planned bool) (Res
 	if failure != nil {
 		return Result{}, failure
 	}
+	if c.isLibraryRead(op, policy) && op.Cost != "" {
+		return Result{}, denied()
+	}
 	if op.Confirm != nil && !planned && !input.Recover {
 		return Result{}, denied()
 	}
@@ -99,6 +102,12 @@ func (c invocation) execute(ctx context.Context, input Input, planned bool) (Res
 		}
 		result, failure = c.execute(ctx, Input{Request: Request{Operation: op.OutcomeLookup, Arguments: args}}, false)
 	}
+	if c.isLibraryRead(op, policy) && op.ID == "library-capabilities" {
+		result.Library = c.libraryCapabilities()
+	}
+	if c.isLibraryRead(op, policy) && op.Method == http.MethodHead {
+		result.Status = http.StatusNoContent
+	}
 	result.Key = key
 	completed = failure == nil
 	return result, failure
@@ -138,6 +147,12 @@ func (c invocation) dispatch(ctx context.Context, op contracts.Operation, policy
 
 func (c invocation) consume(resp *serviceclient.Response, op contracts.Operation, policy Policy, registration contracts.ReadRegistration, wire serviceclient.Request) (Result, json.RawMessage, *Failure) {
 	status := resp.StatusCode
+	if status == http.StatusUnauthorized && c.isLibraryRead(op, policy) {
+		defer resp.Body.Close()
+		// The rejected credential belongs to Haeryong. HTTP 401 on the
+		// Gul browser route signals that the Gul session has ended.
+		return Result{}, nil, fail(http.StatusServiceUnavailable, "unavailable", contracts.ActionUnavailable)
+	}
 	headers := resp.Header
 	content := c.haeryongContent(op)
 	if content != 0 || c.purpose == download {
@@ -218,7 +233,9 @@ func (c invocation) consume(resp *serviceclient.Response, op contracts.Operation
 		}
 	}
 	data := native
-	if registration.Remote {
+	if c.isLibraryRead(op, policy) {
+		data, err = contracts.ProjectHaeryongLibrary(decoded)
+	} else if registration.Remote {
 		data, err = contracts.ProjectRemote(decoded)
 		if err != nil {
 			return Result{}, nil, classify(err)

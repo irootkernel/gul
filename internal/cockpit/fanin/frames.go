@@ -190,7 +190,7 @@ func (s *Subscription) project(item entry) (Frame, bool) {
 	if item.seq != 0 {
 		frame.Cursor = s.broker.id + "." + strconv.FormatUint(item.seq, 10)
 	}
-	if item.kind == "resync" || item.kind == "incompatible" {
+	if item.kind == "resync" || item.kind == "incompatible" || source.InvalidationOnly {
 		return frame, filter.owned(s.ctx, s.viewer)
 	}
 

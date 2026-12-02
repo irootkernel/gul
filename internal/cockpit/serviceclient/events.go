@@ -98,7 +98,7 @@ func (c *Client) sendEvent(ctx context.Context, source contracts.EventSource, in
 	for name, values := range headers {
 		merged[name] = values
 	}
-	return c.send(ctx, http.MethodGet, path, input.Query, merged, nil, false)
+	return c.send(ctx, http.MethodGet, path, input.Query, merged, nil, false, contracts.Operation{}, nil)
 }
 
 func (c *Client) openEvent(ctx context.Context, source contracts.EventSource, input Request, media, lastID string) (io.ReadCloser, error) {
@@ -176,7 +176,10 @@ func (s *SSEStream) Next() (SSEEvent, error) {
 			}
 			if name == s.resync {
 				s.lastID = ""
-				return SSEEvent{Type: name, Data: strings.TrimSuffix(data.String(), "\n"), Resync: true}, nil
+				if !gotID {
+					id = ""
+				}
+				return SSEEvent{ID: id, HasID: gotID, Type: name, Data: strings.TrimSuffix(data.String(), "\n"), Resync: true}, nil
 			}
 			if name == "" {
 				name = "message"

@@ -75,7 +75,7 @@ func bindCredential(tool domain.ToolID, endpoint Endpoint) (*CredentialBinding, 
 	default:
 		return nil, fmt.Errorf("%w: unsupported tool or credential kind", ErrCredential)
 	}
-	if err := validateDiscoveryPath(b.DescribePath); err != nil || len(b.AllowedManifestPaths) == 0 {
+	if err := validateDiscoveryPath(b.DescribePath); err != nil || b.Kind == DedicatedClient && len(b.AllowedManifestPaths) == 0 {
 		return nil, fmt.Errorf("%w: missing or invalid discovery paths", ErrCredential)
 	}
 	for _, route := range b.AllowedManifestPaths {

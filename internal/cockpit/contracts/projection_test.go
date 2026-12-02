@@ -178,3 +178,45 @@ func TestHaepariProjectionStripsPathsInWrappedReasons(t *testing.T) {
 		}
 	}
 }
+
+func TestHaeryongLibraryProjectsSafeDTOs(t *testing.T) {
+	raw := []byte(`{"data":{"items":[{"document_id":"doc","title":"<img src=x>","versions_url":"http://127.0.0.1:9000/internal","native_path":"/private/profile","bearer":"secret"}],"next_cursor":"opaque/+="}}`)
+	for _, remote := range []bool{false, true} {
+		reg := ReadRegistration{Tool: domain.ToolHaeryong, ID: "library-documents", Profile: ProfileHaeryong,
+			Schemas: []string{HaeryongLibrarySchema}, Remote: remote}
+		read, err := DecodeRead(reg, ReadInput{HTTPStatus: 200, Body: raw})
+		if err != nil {
+			t.Fatal(err)
+		}
+		projected, err := ProjectHaeryongLibrary(read)
+		if err != nil || string(projected) != `{"items":[{"document_id":"doc","title":"\u003cimg src=x\u003e"}],"next_cursor":"opaque/+="}` {
+			t.Fatalf("remote=%t: %s (%v)", remote, projected, err)
+		}
+	}
+	reg := ReadRegistration{Tool: domain.ToolHaeryong, ID: "library-capabilities", Profile: ProfileHaeryong, Schemas: []string{HaeryongLibrarySchema}}
+	read, err := DecodeRead(reg, ReadInput{HTTPStatus: 200, Body: []byte(`{"data":{"library_id":"library","api_version":"1.0","features":{"ai":false,"search":true,"secret":{"token":"private"}}}}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if data, err := ProjectHaeryongLibrary(read); err != nil || string(data) != `{"api_version":"1.0","features":{"ai":false,"search":true},"library_id":"library"}` {
+		t.Fatalf("capabilities: %s (%v)", data, err)
+	}
+}
+
+func TestHaeryongLibraryAnnotationProjectsBodyReferenceAsFlag(t *testing.T) {
+	raw := []byte(`{"data":{"items":[
+		{"annotation_id":"ref","body":null,"selected_text":"excerpt","body_ref":{"content_url":"http://127.0.0.1/private","path":"/private/body"}},
+		{"annotation_id":"inline","body":"note","body_ref":null}],"next_cursor":null}}`)
+	const want = `{"items":[{"annotation_id":"ref","body":null,"has_body_ref":true,"selected_text":"excerpt"},{"annotation_id":"inline","body":"note"}],"next_cursor":null}`
+	for _, remote := range []bool{false, true} {
+		reg := ReadRegistration{Tool: domain.ToolHaeryong, ID: "library-annotations", Profile: ProfileHaeryong,
+			Schemas: []string{HaeryongLibrarySchema}, Remote: remote}
+		read, err := DecodeRead(reg, ReadInput{HTTPStatus: 200, Body: raw})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if data, err := ProjectHaeryongLibrary(read); err != nil || string(data) != want {
+			t.Fatalf("remote=%t annotation projection: %s (%v)", remote, data, err)
+		}
+	}
+}

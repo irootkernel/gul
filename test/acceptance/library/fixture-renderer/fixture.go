@@ -97,6 +97,9 @@ func fixtureRegistration(root string, principalEnd bool) (*Fixture, serviceclien
 		{ID: "fixture-seal", Operation: "fixture-seal", Method: "POST", Path: router.FixtureContextPath, Class: "action", Remote: new(true), Body: "stream", Response: "json", Idempotency: "none", Shape: &contracts.RequestShape{ContentType: "application/octet-stream"}, RequestHeaders: []string{"Content-Type"}},
 		{ID: "fixture-proof", Method: "GET", Path: router.FixtureContextProofPath, Class: "read", Remote: new(true), Response: "none", RequestHeaders: []string{"Haeryong-Context-Binding", "If-None-Match"}, ResponseHeaders: []string{"ETag", "Haeryong-Context-Verified"}},
 	}
+	for _, read := range serviceclient.HaeryongLibraryReads() {
+		operations = append(operations, read.Operation())
+	}
 	if principalEnd {
 		operations = append(operations, contracts.Operation{ID: "principal-end", Method: "POST", Path: principalEndPath, Class: "action", Remote: new(false), Body: "none", Response: "none", PrincipalEnd: true, Idempotency: "natural"})
 	}
@@ -123,8 +126,9 @@ func fixtureRegistration(root string, principalEnd bool) (*Fixture, serviceclien
 	}
 	f.describe = contracts.Describe{Schema: "aquarium.describe/v1", Tool: tool, ToolVersion: "1.0.0",
 		InstanceID: "gul-library-fixture", Manifest: manifestPath,
-		API:    []contracts.API{{Base: pin.Base, Digest: pin.ContractDigest, Contract: pin.ContractKind, Envelope: pin.Envelope}},
-		Events: []contracts.EventSource{{Mode: "sse", Scope: "tool", Path: "/api/v1/events", ResyncEvent: "resync.required"}},
+		API:          []contracts.API{{Base: pin.Base, Digest: pin.ContractDigest, Contract: pin.ContractKind, Envelope: pin.Envelope}},
+		Events:       []contracts.EventSource{serviceclient.HaeryongLibraryEvents},
+		Capabilities: []string{"search", "annotations", "review", "revisit", "cursor_files", "streamed_files", "renderer"},
 	}
 	socket := filepath.Join(root, "library.sock")
 	return f, serviceclient.Registration{
@@ -228,6 +232,15 @@ func (f *Fixture) control(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write(f.manifest)
 		return
+	}
+	if r.Header.Get("Aquarium-Passive-Read") == "1" && r.URL.Path == "/api/v1/events" && r.Method == "GET" {
+		f.watch(w, r)
+		return
+	}
+	if r.Method == http.MethodGet || r.Method == http.MethodHead {
+		if f.libraryRead(w, r) {
+			return
+		}
 	}
 	principal, shell := r.Header.Get(serviceclient.PrincipalRefHeader), r.Header.Get("Aquarium-Shell-Origin")
 	if principal == "" || r.Header.Get("Cookie") != "" || r.Header.Get("Authorization") != "" || r.Header.Get("X-Gul-Library-Grant") != "" {
@@ -393,4 +406,66 @@ func artifactURL(raw string) (*url.URL, bool) {
 		return nil, false
 	}
 	return u, true
+}
+
+func (f *Fixture) libraryRead(w http.ResponseWriter, r *http.Request) bool {
+	doc := map[string]any{"document_id": DocumentID, "project_id": "fixture-project", "title": "Fixture <b>Library</b>", "latest_version_id": VersionID, "lifecycle": "active"}
+	version := map[string]any{"document_id": DocumentID, "version_id": VersionID, "sequence": 1, "title_snapshot": doc["title"], "default_page": "index.html"}
+	list := func(items ...map[string]any) any {
+		return map[string]any{"items": items, "next_cursor": nil}
+	}
+	var data any
+	switch r.URL.Path {
+	case "/api/v1/status":
+		data = map[string]any{"storage": map[string]any{"state": "ready"}}
+	case "/api/v1/capabilities":
+		features := map[string]bool{}
+		for _, capability := range f.describe.Capabilities {
+			features[capability] = true
+		}
+		data = map[string]any{"api_version": "1.0", "library_id": "fixture-library", "features": features}
+	case "/api/v1/projects":
+		data = list(map[string]any{"project_id": "fixture-project", "name": "Fixture project"})
+	case "/api/v1/documents":
+		f.mu.Lock()
+		hidden := f.hidden
+		f.mu.Unlock()
+		data = list()
+		if !hidden {
+			data = list(doc)
+		}
+	case "/api/v1/documents/" + DocumentID:
+		data = doc
+	case "/api/v1/documents/" + DocumentID + "/versions":
+		data = list(version)
+	case "/api/v1/versions/" + VersionID:
+		data = version
+	case "/api/v1/search":
+		data = map[string]any{"items": []map[string]any{{"project_id": "fixture-project", "document_id": DocumentID,
+			"version_id": VersionID, "kind": "page", "title": doc["title"], "page_path": "index.html", "snippet": "<em>fixture search</em>"}},
+			"next_cursor": nil, "total_matches": "1", "index": map[string]any{"state": "complete", "discovery_complete": true}}
+	case "/api/v1/versions/" + VersionID + "/annotations":
+		data = list(map[string]any{"annotation_id": "fixture-note", "document_id": DocumentID, "body": "<strong>fixture note</strong>"})
+	case "/api/v1/versions/" + VersionID + "/review":
+		data = map[string]any{"version_id": VersionID, "exists": false, "value": map[string]any{"state": "unreviewed"}}
+	case "/api/v1/documents/" + DocumentID + "/revisit":
+		data = map[string]any{"document_id": DocumentID, "exists": false, "value": map[string]any{"flag": false}}
+	case "/api/v1/versions/" + VersionID + "/files":
+		data = list(map[string]any{"path": "index.html", "kind": "file", "byte_size": "18"})
+	case "/api/v1/versions/" + VersionID + "/file":
+		if r.URL.Query().Get("path") != "index.html" {
+			w.WriteHeader(http.StatusNotFound)
+			return true
+		}
+		http.ServeContent(w, r, "index.html", time.Time{}, strings.NewReader("<p>fixture file</p>"))
+		return true
+	default:
+		return false
+	}
+	if r.Method == http.MethodHead {
+		w.WriteHeader(http.StatusOK)
+		return true
+	}
+	reply(w, http.StatusOK, renderEnvelope(r, data))
+	return true
 }

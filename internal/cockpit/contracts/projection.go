@@ -123,6 +123,11 @@ func projectRemoteData(result ReadResult) (object, error) {
 	}
 	project, ok := remoteProjections[projectionKey{result.tool, result.id, result.meta.Schema}]
 	if !ok {
+		if result.tool == domain.ToolHaeryong && result.meta.Schema == HaeryongLibrarySchema {
+			project, ok = haeryongLibraryProjections[result.id]
+		}
+	}
+	if !ok {
 		if len(result.remoteFields) == 0 {
 			return nil, ErrRemoteProjection
 		}
@@ -169,6 +174,9 @@ func ProjectHaepariEvent(doc map[string]any) (map[string]any, error) {
 }
 
 func HasRemoteProjection(reg ReadRegistration) bool {
+	if reg.Tool == domain.ToolHaeryong && slices.Contains(reg.Schemas, HaeryongLibrarySchema) && haeryongLibraryProjections[reg.ID] != nil {
+		return true
+	}
 	return len(reg.Schemas) > 0 && (len(reg.RemoteFields) > 0 || slices.ContainsFunc(reg.Schemas, func(schema string) bool {
 		return remoteProjections[projectionKey{reg.Tool, reg.ID, schema}] != nil
 	}))

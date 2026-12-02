@@ -31,3 +31,17 @@ export function connectLibraryFrame(frame: Window, origin: string, announcement_
 export function sendLibraryFrameEvent(port: MessagePort, event: object) {
   port.postMessage(event);
 }
+
+type CockpitOperation = "Invoke" | "Download" | "Watch";
+type CockpitInit = Pick<RequestInit, "signal"> & {range?: string; ifRange?: string};
+export type LibraryCockpitRequest = (operation: CockpitOperation, input: object, init?: CockpitInit) => Promise<Response>;
+
+export function requestLibraryCockpit(operation: CockpitOperation, input: object, headers: Record<string, string>, init?: CockpitInit) {
+  return fetch("/gul.v2.Cockpit/" + operation, {
+    method: "POST", mode: "same-origin", credentials: "same-origin", cache: "no-store", redirect: "error",
+    headers: {"Content-Type": "application/json", ...headers,
+      ...(init?.range ? {"Range": init.range} : {}), ...(init?.ifRange ? {"If-Range": init.ifRange} : {})},
+    body: JSON.stringify(input),
+    ...(init?.signal ? {signal: init.signal} : {}),
+  });
+}

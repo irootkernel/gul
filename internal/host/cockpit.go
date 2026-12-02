@@ -24,8 +24,9 @@ import (
 // controls selection and exposure; these policies come from reviewed pins.
 type CockpitService struct {
 	PrincipalService
-	Policies map[string]router.Policy
-	Events   map[contracts.EventSource]CockpitEvent
+	ownerPairing *serviceclient.HaeryongOwnerBinding
+	Policies     map[string]router.Policy
+	Events       map[contracts.EventSource]CockpitEvent
 }
 
 type cockpitRegistration struct {
@@ -182,7 +183,7 @@ func (r *cockpitRegistry) resolveMode(ctx context.Context, tool domain.ToolID, i
 			entry.err = contracts.ErrIncompatible
 		}
 	}
-	if service != nil {
+	if service != nil && binding.ownerPairing == nil {
 		bound := binding.PrincipalService
 		if owns := r.principalOwner(bound, service.InstanceID()); owns != nil {
 			target.OwnsPrincipal = func(ctx context.Context, handle string) (bool, error) {
@@ -209,6 +210,8 @@ func (r *cockpitRegistry) verify(ctx context.Context, entry *cockpitRegistration
 func (r *cockpitRegistry) verifyLocked(ctx context.Context, entry *cockpitRegistration, reg domain.ToolRegistration, binding CockpitService, hasService, refreshLoopback bool) (*serviceclient.Client, *clirunner.Tool, error) {
 	path := ""
 	switch {
+	case binding.ownerPairing != nil:
+		path = binding.ownerPairing.CredentialFile
 	case hasService:
 		path = binding.Registration.Endpoint.SocketPath
 	case reg.CLI != nil:
@@ -233,6 +236,8 @@ func (r *cockpitRegistry) verifyLocked(ctx context.Context, entry *cockpitRegist
 	var cli *clirunner.Tool
 	var err error
 	switch {
+	case binding.ownerPairing != nil:
+		service, err = connectHaeryongOwnerPairing(ctx, binding.ownerPairing, reg)
 	case hasService:
 		pinned := binding.Registration
 		if pinned.Tool.ID != reg.ID || pinned.Tool.Locator != reg.Locator || pinned.Tool.Pin != reg.Pin {
@@ -327,6 +332,9 @@ func (r *cockpitRegistry) close() {
 // Each Library document and explicit Open uses fresh, pin-verified discovery.
 // Its transient client is independent of the general cockpit event cache.
 func freshLibraryService(ctx context.Context, reg domain.ToolRegistration, binding CockpitService) (*serviceclient.Client, error) {
+	if binding.ownerPairing != nil {
+		return nil, serviceclient.ErrUnavailable
+	}
 	pinned := binding.Registration
 	if reg.ID != domain.ToolHaeryong || pinned.Tool.ID != reg.ID || pinned.Tool.Locator != reg.Locator || pinned.Tool.Pin != reg.Pin {
 		return nil, contracts.ErrIncompatible

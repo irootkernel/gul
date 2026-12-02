@@ -261,10 +261,17 @@ delivered Dolgorae EPIC-036 (Section 4.8) and runs the INIT-01 acceptance.
   socket and cockpit principal, the shell-origin registry, and the client
   transport with a consumable screen build. EPIC-014 closes on Haeryong's own
   deliverables and needs no Gul build (D39).
-- E20-T3 may use the interim owner-pairing transport against the installed
-  Haeryong. The bearer carries full owner authority, so Gul uses it for the
-  registered read-only Library operations only. The cockpit principal on the
-  socket replaces it in E21-T1, which retires the bearer.
+- The E20-T3 Library frame reads projects, documents, versions and search
+  through Gul's authenticated cockpit endpoints. Capabilities and the
+  ingress-specific operation list govern the notes, review, revisit and file
+  sections. Document selection loads metadata. The viewer receives the
+  document, version and page after an explicit handoff, and opens a render
+  session on its own explicit Open.
+- The Mac-local D18 binding admits the pinned Haeryong `fd7823b` Library
+  reads and change stream. Every upstream GET and HEAD is passive. The
+  frame offers file downloads when available and disables the viewer on
+  this binding. E21-T1 owns the socket cutover and D18 retirement.
+  [Binding and verification](../architecture.md#library-frame-and-interim-owner-pairing)
 - E20-T1 uses the authenticated cockpit routes against a Haeryong fixture.
   `POST /gul.v2.Cockpit/Invoke` takes an 8 KiB maximum
   `X-Gul-Cockpit-Request` JSON header and streams the body to the registered

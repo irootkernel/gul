@@ -128,6 +128,10 @@ func registerFixture(t *testing.T, opts fixtureOptions, handler http.HandlerFunc
 		API: []contracts.API{{Base: pin.Base, Contract: kind, Digest: pin.ContractDigest, Envelope: pin.Envelope}}}
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Owner pairing must be rejected before discovery, too.
+		if opts.ownerPairing || r.URL.Path != "/describe" && r.URL.Path != manifestPath {
+			calls.Add(1)
+		}
 		if r.Header.Get("Authorization") != "Bearer "+fixtureToken {
 			t.Error("wrong endpoint credential")
 		}
@@ -137,7 +141,6 @@ func registerFixture(t *testing.T, opts fixtureOptions, handler http.HandlerFunc
 		case manifestPath:
 			_, _ = w.Write(manifest)
 		default:
-			calls.Add(1)
 			checkI2Headers(t, r.Header)
 			handler(w, r)
 		}
@@ -1146,8 +1149,17 @@ func TestHaeryongContentPolicyBeforeDispatch(t *testing.T) {
 		t.Fatalf("authorized chunk failure=%+v tool calls=%d", failure, calls.Load())
 	}
 	opts.ownerPairing = true
-	r, calls = fixtureRouter(t, opts, handler)
-	if _, failure := r.Invoke(t.Context(), local, upload()); failure == nil || failure.Status != 403 || calls.Load() != 0 {
-		t.Fatalf("owner pairing write failure=%+v tool calls=%d", failure, calls.Load())
+	_, pairingCalls, err := registerFixture(t, opts, handler)
+	if !errors.Is(err, serviceclient.ErrCredential) || pairingCalls.Load() != 0 {
+		t.Fatalf("generic owner pairing connection error=%v tool calls=%d", err, pairingCalls.Load())
+	}
+	calls.Store(0)
+	resolves := 0
+	ownerPairing := NewWithHaeryongOwnerPairing(func(ctx context.Context, tool domain.ToolID, workspace string, remote bool) (Target, error) {
+		resolves++
+		return r.resolve(ctx, tool, workspace, remote)
+	}, true)
+	if _, failure := ownerPairing.Invoke(t.Context(), local, upload()); failure == nil || failure.Status != http.StatusForbidden || resolves != 0 || calls.Load() != 0 {
+		t.Fatalf("owner pairing write failure=%+v resolutions=%d tool calls=%d", failure, resolves, calls.Load())
 	}
 }
