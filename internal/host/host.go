@@ -463,7 +463,7 @@ func (h *Host) Start(ctx context.Context) (err error) {
 	h.server = &http.Server{Handler: handler, TLSConfig: &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{h.cert}}, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 * 1024, BaseContext: func(net.Listener) context.Context { return serverCtx }}
 	if libraryListener != nil {
 		h.library = &http.Server{
-			Handler:           libraryHandler(h.Boundary, features.Library, libraryDocuments, libraryListener.Addr().String()),
+			Handler:           libraryHandler(h.Boundary, features.Library, features.Cockpit, libraryDocuments, libraryListener.Addr().String()),
 			ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 * 1024,
 			BaseContext: func(net.Listener) context.Context { return serverCtx },
 		}

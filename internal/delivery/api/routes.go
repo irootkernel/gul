@@ -41,7 +41,10 @@ func NewAuthenticatedRoutes(boundary *BrowserBoundary, features FeatureHandlers)
 	mux := http.NewServeMux()
 	path, handler := gulv2connect.NewAuthServiceHandler(&AuthHandler{Boundary: boundary}, connect.WithReadMaxBytes(4096))
 	mux.Handle(path, handler)
-	mux.HandleFunc(libraryGrantPath, boundary.issueLibraryGrant)
+	mux.HandleFunc(libraryGrantPath, func(w http.ResponseWriter, r *http.Request) { boundary.issueScopedLibraryGrant(w, r, features.Cockpit) })
+	for _, path := range []string{LibraryConsolePath, LibraryConsoleIdentityPath, LibraryConsoleEventsPath, LibrarySavePositionPath} {
+		mux.Handle(path, boundary.LibraryConsole(features.Cockpit, features.CockpitEvents))
+	}
 	mux.Handle(LibraryPrefix, boundary.LibraryRoutes(features.Library))
 	mux.Handle(cockpitInvokePath, boundary.cockpit(features.Cockpit, false))
 	mux.Handle(cockpitDownloadPath, boundary.cockpit(features.Cockpit, true))

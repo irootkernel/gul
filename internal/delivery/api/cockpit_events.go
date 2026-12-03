@@ -8,7 +8,9 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"connectrpc.com/connect"
 	"github.com/rootkernel/gul/internal/cockpit/contracts"
@@ -152,7 +154,7 @@ func cockpitEventRequest(w http.ResponseWriter, r *http.Request, dst any) bool {
 	return boundedCockpitJSON(w, r, dst, 4096)
 }
 
-func boundedCockpitJSON(w http.ResponseWriter, r *http.Request, dst any, limit int64) bool {
+func boundedCockpitJSON(w http.ResponseWriter, r *http.Request, dst any, limit int64, fields ...string) bool {
 	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || media != "application/json" || len(r.Header.Values("Content-Type")) != 1 {
 		return false
@@ -162,8 +164,29 @@ func boundedCockpitJSON(w http.ResponseWriter, r *http.Request, dst any, limit i
 	if err != nil {
 		return false
 	}
-	if _, err := contracts.RequestObject(raw); err != nil {
+	if !utf8.Valid(raw) {
 		return false
+	}
+	object, err := contracts.RequestObject(raw)
+	if err != nil {
+		return false
+	}
+	if len(fields) > 0 {
+		for key := range object {
+			if !slices.Contains(fields, key) {
+				return false
+			}
+		}
+		if search, ok := object["search"].(map[string]any); ok {
+			if len(search) != 3 {
+				return false
+			}
+			for key := range search {
+				if key != "q" && key != "filters" && key != "cursor" {
+					return false
+				}
+			}
+		}
 	}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()

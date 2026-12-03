@@ -5,7 +5,7 @@ import {cockpitCopy} from "./i18n/ko";
 import {cockpitAreas, formatRoute, readRoute} from "./read-router";
 
 test("the eight cockpit links round-trip and retain the selected Workspace", () => {
-  const active = {kind: "cockpit", area: "checks", workspaceId: "workspace %7A"} as const;
+  const active = {kind: "cockpit", area: "checks", workspaceId: "workspace-7a"} as const;
   const nav = renderToStaticMarkup(<CockpitNav route={active} navigate={() => {}} />);
   expect(nav.match(/<a /g)).toHaveLength(8);
   for (const area of cockpitAreas) {

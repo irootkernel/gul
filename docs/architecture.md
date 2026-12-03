@@ -1325,6 +1325,37 @@ boundary alongside the pinned `features.ai` capability, remote exposure
 and Gul's operation policy. The five provider-cost operations have no
 production binding in E21-T1.
 
+The Library console mounts the pinned K2 Home, Library, Projects, Versions,
+and Reader on Gul's authenticated HTTPS app. Gul hosts Search, Notes and jobs
+beside the mount. It clears the K2 Search and annotation feature flags and
+keeps Search criteria in a POST body. Library entry strips legacy `q` before
+auth starts. Note bodies, excerpts and history are text nodes. An inline
+edit checks the native Note and its strong ETag before dispatch. Replaying
+a successful edit also checks the live outcome and verifies that the current
+Note is still editable at the confirmed ETag. A create with an uncertain
+response keeps its draft and original key for reconciliation.
+
+The `Console` endpoint admits the catalog, Reader bootstrap, references,
+backlinks, Review, Revisit, inline Notes, preferences, reading-position
+reads, jobs and bound write outcomes. Private Search uses the same endpoint.
+Each GET carries the server's passive-read marker. The router reserves a
+write key and compares its principal, workspace, target, body and CAS before
+resolution. It binds an admitted write to the verified producer registration,
+instance and socket generation. Responses preserve the declared status and
+use `data` and a Gul request ID. Errors carry `code`, `class` and `retryable`.
+The browser adapter translates `CURSOR_MISMATCH` and `METADATA_NOT_SUPPLIED`
+into the two compatibility reasons expected by K2.
+
+`ConsoleIdentity` returns domain-separated account and journal identifiers
+bound to the Library and workspace. `ConsoleEvents` uses one subscription
+per mount on the shared broker. It discards producer payloads and forwards a
+broker position after the Jobs panel refreshes for resync. An ordinary
+invalidation also waits for pending cancellation outcomes and authoritative
+job reads. A job refresh failure closes the stream before K2 can advance
+its cursor. A Note refresh failure stays in the Notes panel. A readable
+busy Library keeps its Jobs panel mounted. The five
+provider-cost rows stay outside the console table across both ingresses.
+
 ### Library viewer delivery
 
 The native Library shell runs in a nonpersistent WKWebView at
@@ -1346,6 +1377,21 @@ can close a confirmed session using its version and session IDs. The browser
 consumes the one-use form secret and uses a new private port for each rendered
 page. Page navigation retains the frame and its lease. Invalidation or an
 unsuccessful revalidation disposes of both and requests Close.
+
+The desktop grant carries its selected, verified workspace on the server.
+The scoped viewer returns through
+`/cockpit/library/route/w/<workspace>/<document>/<version>`. Gul requires
+the same workspace in the grant, the logical return and the viewer selection
+before admitting the navigation. The viewer's Library link returns to
+`/cockpit/library/w/<workspace>` after the same-window link receives a
+successful Close response. Reader routes carry document anchors in
+`page_fragment` and regions in `#region=…`. The loopback console admits
+`get-versions-id-reading-position` and
+`put-versions-id-reading-position`. The write uses `SaveReadingPosition`.
+An automatic K2 PUT for a null page receives the authoritative GET as a
+compatibility response. Explicit saves and validated location changes within
+a user-opened native viewer store page path, query and fragment using CAS.
+Scroll capture and restore belong to the subsequent renderer integration.
 
 The fixture producer and renderer exercise this boundary through the checked
 bundle. Fixture context objects are temporary and tied to the active render

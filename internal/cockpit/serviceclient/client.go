@@ -491,9 +491,13 @@ func (c *Client) Do(ctx context.Context, id string, input Request) (*Response, e
 	if connectionHeaders(resp.Header)["Content-Length"] {
 		length = -1
 	}
+	allowed := op.ResponseHeaders
+	if c.tool == domain.ToolHaeryong && (resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusServiceUnavailable) {
+		allowed = append(slices.Clone(allowed), "Retry-After")
+	}
 	return &Response{
 		StatusCode:      resp.StatusCode,
-		Header:          responseHeaders(resp.Header, op.ResponseHeaders),
+		Header:          responseHeaders(resp.Header, allowed),
 		Body:            resp.Body,
 		ContentType:     resp.Header.Values("Content-Type"),
 		ContentEncoding: resp.Header.Values("Content-Encoding"),

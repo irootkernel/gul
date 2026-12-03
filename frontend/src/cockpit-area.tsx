@@ -4,7 +4,7 @@ import type {ReadClients} from "./read-clients";
 import {cockpitAreas, formatRoute, type ReadRoute} from "./read-router";
 import {useToolHealth} from "./tool-health";
 import {LibraryFrame} from "./library-frame";
-import type {LibraryCockpitRequest} from "./platform/library-transport";
+import type {LibraryRequest} from "./platform/library-transport";
 
 type AreaRoute = Extract<ReadRoute, {kind: "cockpit"}>;
 export type CockpitAreaState = keyof typeof copy.state;
@@ -41,8 +41,8 @@ export function cockpitAreaState(health: string | undefined): Exclude<CockpitAre
   return health === "busy" ? "busy" : "unavailable";
 }
 
-export function CockpitAreaView({clients, route, navigate, libraryUnavailable, libraryRequest}: {clients: ReadClients; route: AreaRoute; navigate: (event: MouseEvent<HTMLAnchorElement>) => void; libraryUnavailable: boolean; libraryRequest?: LibraryCockpitRequest | undefined}) {
-  if (route.area === "library" && libraryRequest) return <LibraryFrame key={route.workspaceId ?? ""} clients={clients} request={libraryRequest} workspace={route.workspaceId} navigate={navigate} libraryUnavailable={libraryUnavailable} />;
+export function CockpitAreaView({clients, route, navigate, libraryUnavailable, libraryRequest, desktop}: {clients: ReadClients; route: AreaRoute; navigate: (event: MouseEvent<HTMLAnchorElement>) => void; libraryUnavailable: boolean; libraryRequest?: LibraryRequest | undefined; desktop?: boolean}) {
+  if (route.area === "library" && libraryRequest) return <LibraryFrame key={route.workspaceId ?? ""} clients={clients} request={libraryRequest} workspace={route.workspaceId} navigate={navigate} libraryUnavailable={libraryUnavailable} desktop={desktop === true} />;
   return <ToolArea clients={clients} route={route} />;
 }
 

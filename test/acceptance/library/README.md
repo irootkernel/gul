@@ -31,3 +31,13 @@ request headers on the shared Tailnet hostname. It records a boolean and
 discards the cookie value. Master accepted this residual risk on 2026-12-03
 under R1-01. Frame document data, URLs, storage and messages are checked
 separately for credential exposure.
+
+## K2 console fixture
+
+The same host serves the checked Korean console under its authenticated app
+origin and the dedicated renderer shell on its grant-protected listener.
+The stateful fixture supplies UUID catalog rows, Note revisions, Review and
+Revisit CAS, logical positions, and synchronous and accepted cancellation.
+Use the [Library shell command](../../../TESTING.md#e21-t2-k2-library-console)
+for browser coverage. The fixture uses a private temporary root and
+synthetic data. The profile-only pinned binary smoke runs separately.

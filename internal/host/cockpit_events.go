@@ -262,7 +262,9 @@ func serviceRead(ctx context.Context, target router.Target, id string, input ser
 
 func scopedRead(ctx context.Context, target router.Target, policy router.Policy, input serviceclient.Request) bool {
 	if policy.Scope == nil {
-		return len(target.Registration.WorkspaceIDs) == 0
+		return len(target.Registration.WorkspaceIDs) == 0 ||
+			target.Registration.ID == domain.ToolHaeryong && target.Workspace.WorkspaceID != "" &&
+				slices.Contains(target.Registration.WorkspaceIDs, target.Workspace.WorkspaceID)
 	}
 	query := make(map[string]string, len(input.Query))
 	for key, values := range input.Query {

@@ -98,12 +98,13 @@ func TestLibraryGrantBindsOriginalLiveSession(t *testing.T) {
 	}
 	b.now = func() time.Time { return now }
 	b.ConfigureLibrary(library)
-	grantHandler := b.Protect(http.HandlerFunc(b.issueLibraryGrant))
+	grantHandler := b.Protect(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { b.issueScopedLibraryGrant(w, r, nil) }))
 	issue := func(desktop, csrf string) *httptest.ResponseRecorder {
 		t.Helper()
 		req := httptest.NewRequest(http.MethodPost, origin+libraryGrantPath, strings.NewReader("{}"))
 		req.RemoteAddr = "127.0.0.1:10400"
 		req.Header.Set("Origin", origin)
+		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set(BrowserHeader, "1")
 		browserFetchMetadata(req.Header)
 		req.Header.Set(DesktopHeader, desktop)

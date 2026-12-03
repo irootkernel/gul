@@ -28,12 +28,13 @@ const DesktopHeader = "X-Gul-Desktop"
 
 type authRequestKey struct{}
 type authRequest struct {
-	owner         *BrowserBoundary
-	token         string
-	grant         *auth.LocalSetupGrant
-	ingress       ingress
-	origin        string
-	uploadSession context.Context
+	owner            *BrowserBoundary
+	token            string
+	grant            *auth.LocalSetupGrant
+	ingress          ingress
+	origin           string
+	uploadSession    context.Context
+	libraryWorkspace string
 }
 
 type requestWindow struct {
@@ -178,7 +179,13 @@ func (b *BrowserBoundary) Protect(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		deny := func(err error) { _ = connect.NewErrorWriter().Write(w, r, err) }
+		deny := func(err error) {
+			if IsLibraryConsole(r.URL.Path) {
+				denyConsoleAuth(w, err)
+				return
+			}
+			_ = connect.NewErrorWriter().Write(w, r, err)
+		}
 		origins := r.Header.Values("Origin")
 		if r.TLS == nil || r.Method != http.MethodPost || r.URL.RawQuery != "" || r.URL.ForceQuery || !fetchMetadata(r.Header, true) || len(origins) != 1 || !b.origins[origins[0]] || r.Header.Get(BrowserHeader) != "1" {
 			deny(accessError(connect.CodePermissionDenied, "browser request denied"))
@@ -269,7 +276,7 @@ func (b *BrowserBoundary) Protect(next http.Handler) http.Handler {
 			upload := r.URL.Path == cockpitInvokePath && len(r.Header.Values(cockpitStreamHeader)) != 0
 			stream := upload || r.URL.Path == gulv2connect.EventsServiceWatchProcedure ||
 				r.URL.Path == gulv2connect.FileServiceWatchFileChangesProcedure ||
-				r.URL.Path == cockpitDownloadPath || r.URL.Path == cockpitWatchPath || r.URL.Path == LibraryWatchPath
+				r.URL.Path == cockpitDownloadPath || r.URL.Path == cockpitWatchPath || r.URL.Path == LibraryWatchPath || r.URL.Path == LibraryConsoleEventsPath
 			bindingCtx := ctx
 			http1Upload := upload && r.ProtoMajor == 1
 			if http1Upload {

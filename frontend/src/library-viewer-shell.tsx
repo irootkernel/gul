@@ -1,7 +1,9 @@
+import {createHaeryongClient, createPositionSaver} from "./library/client";
+import {libraryConsoleCopy as copy} from "./i18n/ko";
 import {useEffect, useRef, useState, type MouseEvent} from "react";
 import {libraryNativeAction, type LibraryRequest} from "./platform/library-transport";
 import {libraryContexts, LibraryViewerChannel, librarySandbox} from "./library-viewer";
-import {libraryId, libraryLogicalPrefix, librarySelection, libraryViewURL, type LibrarySelection} from "./read-router";
+import {consoleFragment, k2Id, libraryConsoleBase, libraryId, libraryLogicalRoute, librarySelection, libraryViewURL, type LibrarySelection} from "./read-router";
 
 type SessionKey = {version_id: string; session_id: string; workspace: string};
 type Active = {
@@ -13,6 +15,7 @@ type Active = {
   renewDelay: number;
   renewal?: ReturnType<typeof setTimeout>;
   revalidating?: Promise<void>;
+  savePosition: ReturnType<typeof createPositionSaver> | undefined;
 };
 type Handoff = {url: string; secret: string; expires_at: string};
 type Opened = {version_id: string; session_id: string; render_origin: string; lease_expires_at: string; handoff: Handoff};
@@ -47,32 +50,56 @@ export function LibraryViewerShell({request, signOut}: {request: LibraryRequest;
   const container = useRef<HTMLDivElement>(null);
   const active = useRef<Active>(undefined);
   const opening = useRef<Promise<void>>(undefined);
+  const pendingClose = useRef<SessionKey>(undefined);
+  const closing = useRef<Promise<boolean>>(undefined);
+  const navigating = useRef(false);
   const generation = useRef(0);
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
   const [message, setMessage] = useState("");
   const [region, setRegion] = useState("");
+  const [positionState, setPositionState] = useState<"saved" | "conflict" | "uncertain">();
+
+  function closePending() {
+    const key = pendingClose.current;
+    if (!key) return Promise.resolve(true);
+    closing.current ??= request("Close", key, {keepalive: true, signal: AbortSignal.timeout(5000)})
+      .then(response => {
+        if (response.status !== 204) return false;
+        pendingClose.current = undefined;
+        return true;
+      }).catch(() => false).finally(() => {closing.current = undefined;});
+    return closing.current;
+  }
 
   function closeKey(key: SessionKey) {
-    return request("Close", key, {keepalive: true}).then(() => {}).catch(() => {});
+    pendingClose.current = key;
+    return closePending();
   }
 
   function retire(captured: Active) {
-    if (active.current !== captured) return Promise.resolve();
+    if (active.current !== captured) return closePending();
     active.current = undefined;
     captured.channel.dispose();
     captured.removeListener();
     captured.abort.abort();
     clearTimeout(captured.renewal);
     captured.frame.remove();
+    setReady(false);
     setRegion("");
+    setPositionState(undefined);
     return closeKey(captured.key);
   }
 
-  function stop() {
+  async function stop() {
     generation.current++;
-    const closing = active.current ? retire(active.current) : undefined;
-    return Promise.allSettled([closing, opening.current]);
+    const completion = active.current ? retire(active.current) : closePending();
+    const inFlight = opening.current;
+    if (inFlight) {
+      await inFlight;
+      return !pendingClose.current;
+    }
+    return completion;
   }
 
   function expired(captured: Active) {
@@ -141,10 +168,15 @@ export function LibraryViewerShell({request, signOut}: {request: LibraryRequest;
     }
   }
 
-  function open() {
+  async function open() {
     const pick = selection.current;
     const key = contentKey();
-    if (!pick || !key || active.current || opening.current || !container.current) return;
+    if (!pick || !key || active.current || opening.current || navigating.current || !container.current) return;
+    if (pendingClose.current && !await closePending()) {
+      setMessage("뷰어 연결을 닫지 못했습니다. 다시 시도해 주세요.");
+      return;
+    }
+    if (active.current || opening.current || navigating.current || !container.current) return;
     const run = ++generation.current;
     setBusy(true);
     setMessage("");
@@ -180,35 +212,53 @@ export function LibraryViewerShell({request, signOut}: {request: LibraryRequest;
         const frameWindow = frame.contentWindow;
         if (!frameWindow) {frame.remove(); throw new Error("missing frame window");}
         const abort = new AbortController();
+        let connected = false;
+        let openedByUser = false;
+        let pending: LibrarySelection | undefined;
+        const savePosition = k2Id(pick.version) && location.protocol === "http:" ?
+          createPositionSaver(createHaeryongClient(request,pick.workspace,abort.signal),pick.version,
+            state => {if(!abort.signal.aborted) setPositionState(state);}) : undefined;
         const channel = new LibraryViewerChannel({
           frame: frameWindow, origin: opened.render_origin, document: pick.document, version: pick.version, firstPage: pick.page,
-          logicalRoute: location.origin + libraryLogicalPrefix + pick.document + "/" + pick.version,
+          logicalRoute: location.origin + libraryLogicalRoute(pick),
           contexts: location.protocol === "http:" ? (binding, signal) => libraryContexts(request, {session_id: opened.session_id, workspace: pick.workspace}, binding, signal) : undefined,
           location: loc => {
             const selected = {...pick, ...loc};
+            const previous = selection.current;
             selection.current = selected;
+            if (openedByUser && previous && (previous.page !== loc.page || previous.query !== loc.query || previous.fragment !== loc.fragment)) {
+              if (connected) void savePosition?.(loc);
+              else pending = selected;
+            }
             const href = libraryViewURL(selected);
             if (href !== location.pathname + location.search + location.hash) history.replaceState(null, "", href);
           },
-          ready: connected => {setReady(connected); if (!connected) setRegion("");},
+          ready: ready => {
+            connected = ready;
+            setReady(ready);
+            if (ready) {
+              openedByUser = true;
+              if (pending) void savePosition?.(pending);
+              pending = undefined;
+            } else setRegion("");
+          },
           display: (type, payload) => {
-            if (type === "viewer.error") setMessage(payload.message as string);
-            if (type === "region.selected" || type === "state.changed") setRegion(typeof payload.region_id === "string" ? payload.region_id : "");
+            if (type === "viewer.error") setMessage("뷰어에서 문제가 발생했습니다.");
+            if (type === "region.selected" || type === "state.changed") setRegion(consoleFragment(payload.region_id) ? payload.region_id : "");
             if (type === "region.focused" && !payload.focused) setMessage("선택한 영역으로 이동할 수 없습니다.");
           },
         });
         const receive = (event: MessageEvent) => {channel.accept(event);};
         window.addEventListener("message", receive);
-        const captured: Active = {key: capturedKey, frame, channel, abort, renewDelay: 0, removeListener: () => window.removeEventListener("message", receive)};
+        const captured: Active = {key: capturedKey, frame, channel, abort, savePosition, renewDelay: 0, removeListener: () => window.removeEventListener("message", receive)};
         active.current = captured;
         submitHandoff(frame, opened, pick);
         schedule(captured, Date.parse(opened.lease_expires_at));
         if (active.current === captured) void watch(captured);
       } catch {
-        if (run !== generation.current) return;
-        if (active.current) void retire(active.current);
-        else if (capturedKey) void closeKey(capturedKey);
-        setMessage("Library 문서를 열 수 없습니다.");
+        if (active.current) await retire(active.current);
+        else if (capturedKey) await closeKey(capturedKey);
+        if (run === generation.current) setMessage("Library 문서를 열 수 없습니다.");
       }
     })().finally(() => {opening.current = undefined; setBusy(false);});
   }
@@ -232,14 +282,22 @@ export function LibraryViewerShell({request, signOut}: {request: LibraryRequest;
   function navigate(event: MouseEvent<HTMLAnchorElement>) {
     if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
+    if (navigating.current) return;
     const url = event.currentTarget.href;
-    void stop().then(() => window.location.assign(url));
+    navigating.current = true;
+    void stop().then(closed => {
+      if (closed) window.location.assign(url);
+      else {
+        navigating.current = false;
+        setMessage("뷰어 연결을 닫지 못했습니다. 다시 시도해 주세요.");
+      }
+    });
   }
 
   return <main className="read-form-card library-viewer">
     <header><h1>Library 뷰어</h1>
       <nav aria-label="Library">
-        <a href={returnOrigin() + "/cockpit/library"} onClick={navigate}>Library</a>{" · "}
+        <a href={returnOrigin() + libraryConsoleBase(selection.current?.workspace)} onClick={navigate}>Library</a>{" · "}
         <a href={returnOrigin() + "/settings"} onClick={navigate}>설정</a>
       </nav>
       <button type="button" onClick={() => void stop().then(() => signOut ? signOut() : libraryNativeAction("logout"))}>로그아웃</button>
@@ -252,6 +310,12 @@ export function LibraryViewerShell({request, signOut}: {request: LibraryRequest;
       active.current?.channel.focus(region);
     }}>선택 영역으로 이동</button>}
     {ready && <p role="status" data-library-ready>뷰어 연결됨</p>}
+    {positionState && <p role="status">{copy[positionState]}</p>}
+    {ready && (positionState === "conflict" || positionState === "uncertain") && active.current?.savePosition &&
+      <button type="button" onClick={() => {
+        const pick = selection.current;
+        if (pick) void active.current?.savePosition?.(pick,true);
+      }}>{copy.savePosition}</button>}
     {message && <p role="alert">{message}</p>}
     <div ref={container} />
   </main>;

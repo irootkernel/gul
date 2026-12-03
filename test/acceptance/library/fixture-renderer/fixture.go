@@ -26,11 +26,11 @@ import (
 	"github.com/rootkernel/gul/internal/domain"
 )
 
-const DocumentID = "fixture-doc"
-const VersionID = "fixture-v1"
+const DocumentID = "10000000-0000-0000-0000-000000000001"
+const VersionID = "10000000-0000-0000-0000-000000000002"
 const Lease = 20 * time.Second
 
-const unmappedVersionID = "fixture-unmapped"
+const unmappedVersionID = "10000000-0000-0000-0000-000000000008"
 const unmappedFile = "notes/unmapped.txt"
 const unmappedText = "fixture unmapped version\n"
 
@@ -39,9 +39,9 @@ const CloseOperation = "post-versions-id-render-sessions-session_id-close"
 const principalEndPath = serviceclient.HaeryongPrincipalEndPath
 
 type Counts struct {
-	Opens, Renews, Closes, Ends, Handoffs, Proofs, Watches, Active int
-	Business                                                       int
-	SharedCookie                                                   bool
+	Opens, Renews, Closes, Ends, Handoffs, Proofs, Watches, Active           int
+	Business, PassiveReads, NoteWrites, PositionWrites, ConsoleInvalidations int
+	SharedCookie, ProtectedIntact                                            bool
 }
 
 type delivery struct {
@@ -76,6 +76,7 @@ type Fixture struct {
 	afterContextPrefix func(context.Context)
 	failFirstEnd       bool
 	eventHead          uint64
+	console            consoleState
 }
 
 func StartProducer(root string, principalEnd bool) (*Fixture, serviceclient.Registration, error) {
@@ -129,7 +130,7 @@ func fixtureRegistration(root string, principalEnd bool) (*Fixture, serviceclien
 		InstanceID: "gul-library-fixture", Manifest: manifestPath,
 		API:          []contracts.API{{Base: pin.Base, Digest: pin.ContractDigest, Contract: pin.ContractKind, Envelope: pin.Envelope}},
 		Events:       []contracts.EventSource{serviceclient.HaeryongLibraryEvents},
-		Capabilities: []string{"features.search", "features.annotations", "features.review", "features.revisit", "features.cursor_files", "features.streamed_files", "features.renderer"},
+		Capabilities: []string{"features.search", "features.annotations", "features.review", "features.revisit", "features.cursor_files", "features.streamed_files", "features.renderer", "features.references", "features.backlinks"},
 	}
 	socket, err := serviceclient.HaeryongSocketPath(root)
 	if err != nil {
@@ -170,6 +171,10 @@ func (f *Fixture) Counts() Counts {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	result := f.counts
+	if note := f.console.notes[protectedNoteID]; note != nil {
+		result.ProtectedIntact = note["revision"] == 1 && note["body"] == fixturePrivate &&
+			note["context_ref"] == "10000000-0000-0000-0000-000000000009" && note["body_ref"] != nil
+	}
 	for _, session := range f.sessions {
 		if session.active && time.Now().Before(session.lease) {
 			result.Active++
@@ -244,9 +249,15 @@ func (f *Fixture) control(w http.ResponseWriter, r *http.Request) {
 	}
 	f.mu.Lock()
 	f.counts.Business++
+	if r.Method == http.MethodGet && r.Header.Get("Aquarium-Passive-Read") == "1" {
+		f.counts.PassiveReads++
+	}
 	f.mu.Unlock()
 	if r.Header.Get("Aquarium-Passive-Read") == "1" && r.URL.Path == "/api/v1/events" && r.Method == "GET" {
 		f.watch(w, r)
+		return
+	}
+	if f.consoleControl(w, r) {
 		return
 	}
 	if r.Method == http.MethodGet || r.Method == http.MethodHead {
@@ -481,24 +492,30 @@ func artifactURL(raw string) (*url.URL, bool) {
 }
 
 func (f *Fixture) libraryRead(w http.ResponseWriter, r *http.Request) bool {
-	doc := map[string]any{"document_id": DocumentID, "project_id": "fixture-project", "title": "Fixture <b>Library</b>", "latest_version_id": VersionID, "lifecycle": "active"}
-	version := map[string]any{"document_id": DocumentID, "version_id": VersionID, "sequence": 2, "title_snapshot": doc["title"], "default_page": "index.html"}
-	unmapped := map[string]any{"document_id": DocumentID, "version_id": unmappedVersionID, "sequence": 1, "title_snapshot": doc["title"], "default_page": unmappedFile}
+	doc := map[string]any{"document_id": DocumentID, "project_id": projectID, "title": "Fixture <b>Library</b>", "latest_version_id": VersionID, "lifecycle": "active", "review_state": "unreviewed", "revisit": false}
+	version := map[string]any{"document_id": DocumentID, "version_id": VersionID, "sequence": "2", "title_snapshot": doc["title"], "default_page": "index.html", "viewer_profile": "html_js_v1", "source_basis": "unverified", "payload_sha256": strings.Repeat("a", 64), "manifest_sha256": strings.Repeat("b", 64)}
+	unmapped := map[string]any{"document_id": DocumentID, "version_id": unmappedVersionID, "sequence": "1", "title_snapshot": doc["title"], "default_page": unmappedFile, "viewer_profile": "html_js_v1", "source_basis": "unverified", "payload_sha256": strings.Repeat("a", 64), "manifest_sha256": strings.Repeat("b", 64)}
 	list := func(items ...map[string]any) any {
 		return map[string]any{"items": items, "next_cursor": nil}
 	}
 	var data any
 	switch r.URL.Path {
 	case "/api/v1/status":
-		data = map[string]any{"storage": map[string]any{"state": "ready"}}
+		f.mu.Lock()
+		state := "ready"
+		if f.console.busy {
+			state = "busy"
+		}
+		f.mu.Unlock()
+		data = map[string]any{"storage": map[string]any{"state": state}}
 	case "/api/v1/capabilities":
 		features := map[string]bool{}
 		for _, capability := range f.describe.Capabilities {
 			features[strings.TrimPrefix(capability, "features.")] = true
 		}
-		data = map[string]any{"api_version": "1.0", "library_id": "fixture-library", "features": features, "private_path": "/Users/PRIVATE_K2_SNAPSHOT"}
+		data = map[string]any{"api_version": "1.0", "library_id": "fixture-library", "runtime_generation": "fixture-generation", "stream_epoch": "fixture-epoch", "features": features, "private_path": "/Users/PRIVATE_K2_SNAPSHOT"}
 	case "/api/v1/projects":
-		data = list(map[string]any{"project_id": "fixture-project", "name": "Fixture project"})
+		data = list(map[string]any{"project_id": projectID, "name": "Fixture project"})
 	case "/api/v1/documents":
 		f.mu.Lock()
 		hidden := f.hidden
@@ -516,7 +533,7 @@ func (f *Fixture) libraryRead(w http.ResponseWriter, r *http.Request) bool {
 	case "/api/v1/versions/" + unmappedVersionID:
 		data = unmapped
 	case "/api/v1/search":
-		data = map[string]any{"items": []map[string]any{{"project_id": "fixture-project", "document_id": DocumentID,
+		data = map[string]any{"items": []map[string]any{{"project_id": projectID, "document_id": DocumentID,
 			"version_id": VersionID, "kind": "page", "title": doc["title"], "page_path": "index.html", "snippet": "<em>fixture search</em>"}},
 			"next_cursor": nil, "total_matches": "1", "index": map[string]any{"state": "complete", "discovery_complete": true}}
 	case "/api/v1/versions/" + VersionID + "/annotations":

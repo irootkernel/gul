@@ -1,3 +1,4 @@
+@import "../vendor/haeryong-k2/consumable/screens.css";
 @layer base, tokens, read;
 
 @layer base {
@@ -143,4 +144,24 @@
   width: 100%;
   min-height: 65vh;
   border: 1px solid currentColor;
+}
+
+.library-console .library-panel {
+  margin-block: 1rem;
+  padding-block: 0.75rem;
+  border-block-start: 1px solid var(--border, #b8b8b8);
+}
+.library-console .library-panel :is(form, .library-reader-controls) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+.library-console .library-panel label {
+  display: inline-grid;
+  gap: 0.25rem;
+}
+.library-console .library-note-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }

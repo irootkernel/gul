@@ -1,0 +1,18 @@
+[
+  {"page":"index.html","query":"","fragment":"","valid":true},
+  {"page":"폴더/index.html","query":"mode=preview&part=a_2","fragment":"sec-1","valid":true},
+  {"page":"dir/sub/page.html","query":"chapter=1","fragment":"heading","valid":true},
+  {"page":"../secret","query":"","fragment":"","valid":false},
+  {"page":"dir//index.html","query":"","fragment":"","valid":false},
+  {"page":"%252e%252e%252fprivate","query":"","fragment":"","valid":false},
+  {"page":"C:/private","query":"","fragment":"","valid":false},
+  {"page":"dir\\page.html","query":"","fragment":"","valid":false},
+  {"page":"index.html","query":"token=canary","fragment":"","valid":false},
+  {"page":"index.html","query":"value=%252fUsers","fragment":"","valid":false},
+  {"page":"index.html","query":"chapter=1&name=two","fragment":"","valid":false},
+  {"page":"index.html","query":"mode=preview&mode=read","fragment":"","valid":false},
+  {"page":"index.html","query":"Mode=preview","fragment":"","valid":false},
+  {"page":"index.html","query":"part=..","fragment":"","valid":false},
+  {"page":"index.html","query":"","fragment":"region=sec-1","valid":false},
+  {"page":"index.html","query":"","fragment":"region=https://example.test","valid":false}
+]

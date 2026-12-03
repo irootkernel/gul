@@ -7,9 +7,9 @@ import {ConversationKind, DeltaKind, Health, SessionMode, SessionState, AttemptS
 import {conversationCopy, formatApprovalPolicy, formatDriverName, formatObservedAccess, formatOfflineFreshness, formatRelativeTime, hasVerifiedAutonomousAccess, healthCopy, ko, modeCopy, stateCopy} from "./i18n/ko";
 import {useImeSubmitGuard} from "./ime-submit";
 import {validateConversation, validateSummary, verifiedOriginal, type ReadClients} from "./read-clients";
-import {formatRoute, libraryViewPath, readRoute, type ReadRoute, type SessionRouteTab} from "./read-router";
+import {formatRoute, librarySelection, libraryViewPath, readRoute, type ReadRoute, type SessionRouteTab} from "./read-router";
 import {CockpitAreaView, CockpitNav} from "./cockpit-area";
-import type {LibraryCockpitRequest} from "./platform/library-transport";
+import type {LibraryRequest} from "./platform/library-transport";
 import {ReadMarkdown} from "./read-markdown";
 import {refreshConversation, type RefreshConversationOptions} from "./read-cache";
 import {StreamController} from "./read-stream";
@@ -300,7 +300,13 @@ export function createDraftSaveMachine(saveRpc: (req: {expectedRevision: bigint;
   };
 }
 
-export function ReadApp({clients, onSignOut, openNativeLibrary, libraryRequest}: {clients: ReadClients; onSignOut?: () => Promise<void>; openNativeLibrary?: (path: string) => boolean; libraryRequest?: LibraryCockpitRequest}) {
+export function openLibraryViewerEntry(url: URL, openNativeLibrary?: (path: string) => boolean) {
+  const region = librarySelection(url.search,url.hash)?.region;
+  const path = url.pathname + url.search + (region ? "#region="+region : "");
+  if (!openNativeLibrary?.(path)) window.location.assign(path);
+}
+
+export function ReadApp({clients, onSignOut, openNativeLibrary, libraryRequest}: {clients: ReadClients; onSignOut?: () => Promise<void>; openNativeLibrary?: (path: string) => boolean; libraryRequest?: LibraryRequest}) {
   const [queries] = useState(() => new QueryClient({defaultOptions: {queries: {retry: 0, staleTime: 30000, refetchOnWindowFocus: false}, mutations: {retry: 0}}}));
   useEffect(() => () => queries.clear(), [queries]);
   return <QueryClientProvider client={queries}><ReadShell clients={clients} {...(libraryRequest ? {libraryRequest} : {})} {...(openNativeLibrary ? {openNativeLibrary} : {})} {...(onSignOut ? {onSignOut} : {})} /></QueryClientProvider>;
@@ -505,8 +511,7 @@ function ReadShell({clients, onSignOut, openNativeLibrary, libraryRequest}: Para
     event.preventDefault();
     if (url.pathname === libraryViewPath) {
       setLibraryUnavailable(false);
-      const path = url.pathname + url.search;
-      if (!openNativeLibrary?.(path)) window.location.assign(path);
+      openLibraryViewerEntry(url,openNativeLibrary);
       return;
     }
     setSetupDismissed(true); window.history.pushState(null, "", url.pathname + url.search); setRoute(readRoute(window.location));
@@ -539,7 +544,7 @@ function ReadShell({clients, onSignOut, openNativeLibrary, libraryRequest}: Para
          {providerDisabled ? <p role="status">{ko.dolgoraeDisabled}</p> :
           settings.isError ? <InlineError message={ko.dolgoraeStatusFailed} retry={() => void settings.refetch()} /> : <p role="status">{ko.loading}</p>}
        </section> : route.kind === "session" ? <SessionView key={route.id} id={route.id} entry={route.entry} routeTab={route.tab} routeFilePath={route.filePath} routeResultId={route.resultId} browserOnline={browserOnline} lastConnectedAt={lastConnectedAt} now={now} clients={clients} navigate={navigate} onRouteChange={updateRoute} enterToSend={enterToSend} updateError={updateErrors.has(route.id)} refresh={opts => void refresh(route.id, opts)} /> :
-       route.kind === "cockpit" ? <CockpitAreaView clients={clients} route={route} navigate={navigate} libraryUnavailable={libraryUnavailable} libraryRequest={libraryRequest} /> :
+       route.kind === "cockpit" ? <CockpitAreaView clients={clients} route={route} navigate={navigate} libraryUnavailable={libraryUnavailable} libraryRequest={libraryRequest} desktop={settings.data?.desktop === true} /> :
        route.kind === "roles" ? <RolesView clients={clients} navigate={navigate} initialWorkspaceId={route.workspaceId} initialRoleName={route.roleName} onSelect={(workspaceId, roleName) => updateRoute({kind: "roles", ...(workspaceId ? {workspaceId} : {}), ...(roleName ? {roleName} : {})}, "replace")} /> :
        route.kind === "workspaces" ? <WorkspacesCockpitView clients={clients} dolgoraeEnabled={dolgoraeEnabled} navigate={navigate} workspaceId={route.workspaceId} tab={route.tab ?? "changes"} filePath={route.filePath} onNavigateWorkspace={(workspaceId, tab, filePath) => updateRoute({kind: "workspaces", workspaceId, tab, ...(filePath ? {filePath} : {})}, "push")} /> :
        route.kind === "workspace-files" ? <WorkspacesCockpitView clients={clients} dolgoraeEnabled={dolgoraeEnabled} navigate={navigate} workspaceId={route.workspaceId} tab="files" filePath={route.filePath} onNavigateWorkspace={(workspaceId, tab, filePath) => updateRoute(tab === "files" ? {kind: "workspace-files", workspaceId, ...(filePath ? {filePath} : {})} : {kind: "workspaces", workspaceId, tab}, "push")} /> :

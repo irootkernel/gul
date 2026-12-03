@@ -148,7 +148,7 @@ func haeryongRouterFixture(t *testing.T, handler http.HandlerFunc) serviceclient
 		case "/aquarium/v1/describe":
 			_ = json.NewEncoder(w).Encode(contracts.Describe{Schema: "aquarium.describe/v1", Tool: reg.ID, ToolVersion: "1", InstanceID: "fixture",
 				Manifest: contracts.HaeryongManifestPath, Events: []contracts.EventSource{serviceclient.HaeryongLibraryEvents},
-				Capabilities: []string{"features.streamed_files", "features.ai", "features.renderer"},
+				Capabilities: []string{"features.streamed_files", "features.ai", "features.renderer", "features.annotations", "features.review"},
 				API:          []contracts.API{{Base: pin.Base, Contract: pin.ContractKind, Envelope: pin.Envelope, Digest: pin.ContractDigest}},
 			})
 		case contracts.HaeryongManifestPath:

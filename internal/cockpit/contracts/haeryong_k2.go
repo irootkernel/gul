@@ -183,3 +183,17 @@ func DecodeHaeryongData(status int, raw []byte, dest any) error {
 	}
 	return json.Unmarshal(rawJSON(data), dest)
 }
+
+// HaeryongConsoleData retains JSON numbers for typed projection and canonical hashing.
+func HaeryongConsoleData(status int, raw []byte) (map[string]any, error) {
+	doc, err := jsonObject(raw)
+	if err != nil {
+		return nil, err
+	}
+	val, rejection, ok := haeryongEnvelope(doc, status)
+	data, objectOK := val.(object)
+	if !ok || rejection != nil || !objectOK {
+		return nil, ErrIncompatible
+	}
+	return data, nil
+}

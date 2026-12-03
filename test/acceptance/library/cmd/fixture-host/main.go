@@ -46,8 +46,11 @@ func run() error {
 	real, realErr := filepath.EvalSymlinks(*root)
 	scratch, scratchErr := filepath.EvalSymlinks("/tmp")
 	if err != nil || realErr != nil || scratchErr != nil || real != *root || filepath.Dir(real) != scratch ||
-		!strings.HasPrefix(filepath.Base(real), "gul-library-") || !info.IsDir() || info.Mode().Perm() != 0o700 || *port <= 0 {
+		!strings.HasPrefix(filepath.Base(real), "gul-e21-shell-") || !info.IsDir() || info.Mode().Perm() != 0o700 || *port <= 0 {
 		return errors.New("a private Gul Library scratch root and fixture port are required")
+	}
+	if err := os.MkdirAll(filepath.Join(*root, "workspaces", "library"), 0700); err != nil {
+		return err
 	}
 	ctx := context.Background()
 	fixture, registration, err := fixturerenderer.StartProducer(*root, true)
@@ -58,11 +61,11 @@ func run() error {
 	endpoint := net.JoinHostPort(tailnetName, strconv.Itoa(*port))
 	tailnet := "https://" + endpoint
 	record := config.Record{Schema: config.Schema, Revision: 1, Port: *port, TailnetHost: endpoint,
-		DolgoraeEnabled: new(false), DolgoraeAutoStart: new(false), SetupComplete: true,
+		WorkspaceRoots: []string{filepath.Join(*root, "workspaces")}, DolgoraeEnabled: new(false), DolgoraeAutoStart: new(false), SetupComplete: true,
 		Tools: map[domain.ToolID]domain.ToolRegistration{domain.ToolHaeryong: registration.Tool}}
 	h := host.New(host.Config{
 		DataDirectory: filepath.Join(*root, "gul"), Port: *port, LibraryPort: -1, TailnetHost: endpoint,
-		ProviderHome:   filepath.Join(*root, "provider"),
+		ProviderHome: filepath.Join(*root, "provider"), WorkspaceRoots: []string{filepath.Join(*root, "workspaces")},
 		ServeInspector: serveProof{endpoint, *port}, SettingsInitial: &record, SettingsEffective: record,
 		CockpitServices: map[domain.ToolID]host.CockpitService{domain.ToolHaeryong: {
 			PrincipalService: host.PrincipalService{Registration: registration, LostOpenLease: fixturerenderer.Lease},
@@ -118,6 +121,8 @@ func run() error {
 			fixture.RotateOrigins()
 		case "document.lifecycle_changed", "library.invalidated", "resource.invalidated", "restore", "drop", "resync.required":
 			fixture.Change(action)
+		case "console-terminal-fail", "console-resync-fail", "console-replay", "console-busy", "console-ready", "console-lose-note", "console-show-outcome", "console-notes-fail", "console-cancel-failure":
+			fixture.ConsoleChange(action)
 		case "counts":
 		default:
 			return errors.New("unknown Library fixture action")

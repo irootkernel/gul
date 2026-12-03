@@ -28,6 +28,7 @@ const (
 )
 
 type Identity struct {
+	SubjectID    string
 	PrincipalRef string
 	StepUpAt     time.Time // Zero unless the current session has valid step-up.
 }
@@ -154,6 +155,7 @@ type Target struct {
 	OwnsPrincipal       func(context.Context, string) (bool, error)
 	ClosePrincipal      func(context.Context, string, string) error
 	ObserveIncompatible func()
+	CurrentRegistration func() bool
 	RemoteAIEnabled     func() bool
 	WatchLibrary        func(context.Context, Access, string, string, func(string) error) error
 }
@@ -161,13 +163,14 @@ type Target struct {
 type Resolver func(ctx context.Context, tool domain.ToolID, workspace string, remote bool) (Target, error)
 
 type Router struct {
-	resolve       Resolver
-	contexts      map[string]stagedContext
-	renderLeases  map[renderContextKey]time.Time
-	mu            sync.Mutex
-	confirmations map[string]confirmation
-	refreshUntil  time.Time
-	refreshActive bool
+	resolve         Resolver
+	contexts        map[string]stagedContext
+	renderLeases    map[renderContextKey]time.Time
+	mu              sync.Mutex
+	confirmations   map[string]confirmation
+	refreshUntil    time.Time
+	refreshActive   bool
+	consoleAttempts map[consoleKey]*consoleAttempt
 }
 
 func New(resolve Resolver) *Router {
@@ -180,6 +183,7 @@ const (
 	invoke purpose = iota
 	download
 	background
+	console
 )
 
 func (r *Router) Invoke(ctx context.Context, access Access, input Input) (Result, *Failure) {
@@ -208,6 +212,9 @@ func (r *Router) route(ctx context.Context, access Access, input Input, why purp
 	}
 	remote := access.Ingress == Remote
 	if input.Tool == domain.ToolHaeryong {
+		if consoleOnlyOperation(input.Operation) {
+			return Result{}, denied()
+		}
 		switch input.Operation {
 		case "get-configuration", "head-configuration":
 			if access.Ingress != Desktop {

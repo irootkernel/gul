@@ -96,6 +96,9 @@ func BrowserHandler() http.Handler {
 			return
 		}
 
+		if name == "index.html" && (request.URL.Path == "/cockpit/library" || strings.HasPrefix(request.URL.Path, "/cockpit/library/")) {
+			response.Header().Set("Referrer-Policy", "no-referrer")
+		}
 		response.Header().Set("Content-Type", contentType(name))
 		variant := name
 		if _, ok := assetDigests[name+".gz"]; ok {
@@ -130,6 +133,8 @@ func LibraryDocument(w http.ResponseWriter, origins []string, key, returnOrigin 
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Security-Policy", policy)
 	w.Header().Set("Content-Type", contentType("index.html"))
+	// The renderer authenticates the handoff form by its Origin.
+	w.Header().Set("Referrer-Policy", "strict-origin")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	meta := `<meta name="gul-library-origins" content="` + html.EscapeString(key) + `">` +
 		`<meta name="gul-library-return" content="` + html.EscapeString(returnOrigin) + `">`

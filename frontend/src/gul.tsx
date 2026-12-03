@@ -32,6 +32,13 @@ export function mountFoundation(root: HTMLElement | null) {
 }
 
 export function startBrowser(root: HTMLElement | null) {
+  if (window.location.pathname.startsWith("/cockpit/library")) {
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("q")) {
+      url.searchParams.delete("q");
+      window.history.replaceState(window.history.state, "", url);
+    }
+  }
   const library = window.location.pathname === libraryViewPath;
   if (window.location.protocol === "http:" && library) {
     const grant = consumeLibraryGrant();
@@ -49,7 +56,7 @@ export function startBrowser(root: HTMLElement | null) {
     window.addEventListener("gul-library-refresh", () => auth.openNativeLibrary());
     window.addEventListener("gul-library-logout", () => void auth.logout().catch(() => {}));
     const clients = createReadClients(auth.transport, auth.stepUp);
-    applicationRoot(root).render(<StrictMode><AuthenticatedApp client={auth} locale="ko" logoutInContent>{signOut => <ReadApp clients={clients} onSignOut={signOut} openNativeLibrary={auth.openNativeLibrary} libraryRequest={auth.libraryCockpit} />}</AuthenticatedApp></StrictMode>);
+    applicationRoot(root).render(<StrictMode><AuthenticatedApp client={auth} locale="ko" logoutInContent>{signOut => <ReadApp clients={clients} onSignOut={signOut} openNativeLibrary={auth.openNativeLibrary} libraryRequest={auth.library} />}</AuthenticatedApp></StrictMode>);
   } catch {
     mountFoundation(root);
   }

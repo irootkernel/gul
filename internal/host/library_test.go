@@ -33,10 +33,13 @@ const alternateRenderer = "http://127.0.0.1:28427"
 
 func TestLibraryLogicalRedirect(t *testing.T) {
 	for _, tc := range []struct{ target, location string }{
-		{"/doc-1/ver-2?page=dir%2Fmain.html&page_query=a%3D%2520&page_fragment=%E3%85%8E",
-			"/cockpit/library/view?document_id=doc-1&page=dir%2Fmain.html&page_fragment=%E3%85%8E&page_query=a%3D%2520&version_id=ver-2"},
+		{"/doc-1/ver-2?page=dir%2Fmain.html&page_query=chapter%3D1&page_fragment=section",
+			"/cockpit/library/view?document_id=doc-1&page=dir%2Fmain.html&page_fragment=section&page_query=chapter%3D1&version_id=ver-2"},
 		{"/doc-1/ver-2?page=..%2Fsecret", ""},
 		{"/doc-1/ver-2?page=main.html&page=duplicate.html", ""},
+		{"/doc-1/ver-2?page=main.html&page_query=chapter%3D1%26extra%3Dsecret", ""},
+		{"/doc-1/ver-2?page=main.html&page_query=chapter%3D1%26chapter%3D2", ""},
+		{"/doc-1/ver-2?page=main.html&q=secret", ""},
 		{"/doc-1/ver-2?page=main.html&version_id=other", ""},
 	} {
 		w := httptest.NewRecorder()
@@ -109,6 +112,7 @@ func libraryGrantFor(t *testing.T, h *Host, session auth.Credentials) string {
 	t.Helper()
 	req, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, h.Origin()+api.LibraryPrefix+"Grant", strings.NewReader("{}"))
 	req.Header.Set("Origin", h.Origin())
+	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set(api.BrowserHeader, "1")
 	browserFetchMetadata(req.Header)
 	req.Header.Set(api.DesktopHeader, h.Boundary.GrantNativeDesktop())
@@ -565,5 +569,44 @@ func TestLibraryHostContextStreamingBackpressureAndClose(t *testing.T) {
 	if response.StatusCode != http.StatusForbidden || f.producer.Counts().Business != oldBusiness {
 		t.Fatalf("closed render could stage or prove Context: %d, producer requests %d -> %d",
 			response.StatusCode, oldBusiness, f.producer.Counts().Business)
+	}
+}
+
+func TestLibraryHostConsoleLoopback(t *testing.T) {
+	f := startLibraryFixture(t, true, nil)
+	path := "/api/v1/versions/" + fixturerenderer.VersionID + "/reading-position"
+	invoke := func(endpoint string, payload any, expected int) {
+		t.Helper()
+		raw, _ := json.Marshal(payload)
+		resp, err := f.request(t.Context(), http.MethodPost, endpoint, string(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != expected {
+			t.Fatalf("%s: HTTP %d, want %d", endpoint, resp.StatusCode, expected)
+		}
+	}
+	before := f.producer.Counts()
+	for _, endpoint := range []string{api.LibraryConsoleIdentityPath, api.LibraryConsoleEventsPath} {
+		invoke(endpoint, map[string]any{}, 403)
+	}
+	invoke(api.LibraryConsolePath, router.ConsoleRequest{Method: "GET", Path: "/api/v1/jobs"}, 403)
+	invoke(api.LibraryConsolePath, router.ConsoleRequest{Method: "GET", Path: path, Workspace: "wrong-workspace"}, 403)
+	invoke(api.LibraryConsolePath, router.ConsoleRequest{Method: "PUT", Path: path}, 403)
+	if f.producer.Counts().Business != before.Business {
+		t.Fatal("denied console request reached producer")
+	}
+	for _, passive := range []bool{false, true} {
+		invoke(api.LibraryConsolePath, router.ConsoleRequest{Method: "GET", Path: path, Passive: passive}, 200)
+	}
+	count := f.producer.Counts()
+	if count.PassiveReads != before.PassiveReads+2 {
+		t.Fatal("logical read lost its server-owned passive marker")
+	}
+	invoke(api.LibrarySavePositionPath, router.SaveReadingPosition{Version: fixturerenderer.VersionID, Page: "index.html",
+		Key: "10000000-0000-0000-0000-000000000001", IfNoneMatch: "*"}, 200)
+	if f.producer.Counts().PositionWrites != before.PositionWrites+1 {
+		t.Fatal("typed save missed producer")
 	}
 }

@@ -1,71 +1,87 @@
 import {expect, test} from "bun:test";
-import {createHaeryongClient, LibraryReadError, libraryAllows} from "./client";
-import type {LibraryCockpitRequest} from "../platform/library-transport";
+import {createHaeryongClient, createPositionSaver} from "./client";
+import {acknowledgeLibraryEvents, createLibraryTransport, type LibraryRequest} from "../platform/library-transport";
 
-test("maps fixed operations and opaque cursors through authenticated Gul transport", async () => {
-  const calls: unknown[][] = [];
-  const request: LibraryCockpitRequest = async (...args) => {
-    calls.push(args);
-    return Response.json({data: {items: [], next_cursor: "next/+"}});
+test("private Search sends term, filters and cursor only in the POST body", async () => {
+  const client = createHaeryongClient(async (operation, input) => {
+    expect(operation).toBe("Console");
+    expect(input).toEqual({workspace:"ws", method:"GET", path:"/api/v1/search", passive:true,
+      search:{q:"private phrase",filters:{versions:"all"},cursor:"cursor"}});
+    return Response.json({data:{items:[]}});
+  },"ws");
+  await expect(client.search("private phrase",{versions:"all"},"cursor")).resolves.toEqual({items:[]});
+});
+
+test("K2's automatic null-page PUT reads and returns the authoritative saved position", async () => {
+  const calls: object[] = [];
+  const data = {exists:true,value:{page_path:"existing.html",page_query:"",page_fragment:"",opened:true},revision:2,etag:'"saved"'};
+  const rpc: LibraryRequest = async (op,input) => {
+    expect(op).toBe("Console"); calls.push(input); return Response.json({data});
   };
-  const controller = new AbortController();
-  const client = createHaeryongClient(request, "selected-workspace", controller.signal);
-  const docs = await client.listDocuments({projectId: "p", cursor: "opaque/+?=", documentPurpose: "plan"});
-  expect(docs.next_cursor).toBe("next/+");
-  await client.versionDetail("v");
-  expect(calls).toEqual([
-    ["Invoke", {tool:"haeryong", operation:"library-documents", workspace:"selected-workspace",
-      arguments:{params:undefined, query:{project_id:"p", cursor:"opaque/+?=", document_purpose:"plan"}}}, {signal:controller.signal}],
-    ["Invoke", {tool:"haeryong", operation:"library-version", workspace:"selected-workspace",
-      arguments:{params:{id:"v"}, query:{}}}, {signal:controller.signal}],
-  ]);
-  await expect(client.versionDetail("../private")).rejects.toBeInstanceOf(LibraryReadError);
-  await expect(client.fileStream("v", "../private")).rejects.toBeInstanceOf(LibraryReadError);
-  expect(calls).toHaveLength(2);
+  const lifecycle = new AbortController();
+  const transport = createLibraryTransport(rpc,"ws",lifecycle.signal,async () => {});
+  const path = "/api/v1/versions/10000000-0000-0000-0000-000000000002/reading-position";
+  const input = {method:"PUT",path,headers:new Headers({"Content-Type":"application/json"}),
+    body:JSON.stringify({page_path:null,page_query:"",page_fragment:"",opened:true}),passive:false,signal:lifecycle.signal};
+  expect(await (await transport.request(input)).json()).toEqual({data});
+  expect(calls).toEqual([{workspace:"ws",method:"GET",path,headers:{},passive:true}]);
+  expect((await transport.request({...input,body:input.body.replace("null",'"new.html"')})).status).toBe(403);
 });
 
-test("keeps Gul capability metadata separate and fails closed on provider cost", async () => {
-  const availability = {viewer:false, events:true, operations:{"library-search":{cost:true}, "library-projects":{cost:false}}};
-  const data = {library_id:"library", api_version:"1.0", features:{search:true}};
-  const client = createHaeryongClient(async () => Response.json({data, library:availability}));
-  expect(await client.capabilities()).toEqual(data);
-  expect((await client.libraryCapabilities()).library).toEqual(availability);
-  expect(libraryAllows(availability, "library-search")).toBe(false);
-  expect(libraryAllows(availability, "library-projects")).toBe(true);
-  expect(libraryAllows(availability, "library-ask")).toBe(false);
+test("only the two fixed wire codes acquire K2-specific local details", async () => {
+  const abort = new AbortController();
+  const input = {method:"GET",path:"/api/v1/versions/10000000-0000-0000-0000-000000000002/metadata?kind=supplied",
+    headers:new Headers(),passive:true,signal:abort.signal};
+  for (const {status,code,expected} of [
+    {status:404,code:"METADATA_NOT_SUPPLIED",expected:{code:"NOT_FOUND",details:{reason:"metadata_not_supplied"}}},
+    {status:400,code:"CURSOR_MISMATCH",expected:{code:"INVALID_REQUEST",details:{reason:"cursor_mismatch"}}},
+  ]) {
+    const transport = createLibraryTransport(async () => Response.json(
+      {error:{code,class:"fix_request",retryable:false},request_id:"gul-id"}, {status}),
+      "",abort.signal,async () => {});
+    expect(await (await transport.request(input)).json()).toEqual({error:expected});
+  }
 });
 
-test("decodes only Library hints and broker cursors from split Watch frames", async () => {
-  const calls: unknown[] = [];
-  const wires = ['{"type":"ready"}\n{"type":"event","tool":"gaori","source":"library","cursor":"other.1"}\n',
-    '{"type":"event","tool":"haeryong","source":"library","cursor":"gul.2"}\n{"type":"res',
-    'ync","tool":"haeryong","source":"library","cursor":"upstream:4"}\n'];
-  const request: LibraryCockpitRequest = async (action, input, init) => {
-    calls.push([action, input, init?.signal instanceof AbortSignal]);
-    return new Response(new ReadableStream({
-      start(controller) {
-        for (const wire of wires) controller.enqueue(new TextEncoder().encode(wire));
-        controller.close();
-      },
-    }), {headers:{"Content-Type":"application/x-ndjson"}});
-  };
-  const stream = createHaeryongClient(request, undefined, undefined, "gul.1").subscribeEvents();
-  stream.onInvalidation?.(() => calls.push("event"));
-  stream.onResync?.(event => calls.push(event.reason));
-  stream.onCursor?.(cursor => calls.push(cursor));
-  await stream.closed;
-  expect(calls).toEqual([["Watch", {tool:"haeryong", workspace:undefined, after:"gul.1"}, true], "event", "gul.2", "gul_resync"]);
+test("failed job refresh holds the old cursor on both frame types and reconnect can deliver the terminal frame", async () => {
+  const encode = new TextEncoder();
+  const first = "id: gul.1\nevent: library.invalidated\ndata: {}\n\n";
+  for (const event of ["library.invalidated","resync.required"]) {
+    const terminal = "id: gul.2\nevent: "+event+"\ndata: {}\n\n";
+    let tries = 0;
+    const abort = new AbortController();
+    const reader = acknowledgeLibraryEvents(new Blob([encode.encode(first+terminal)]).stream(), async () => {
+      if (++tries === 2) throw Error("jobs refresh failed");
+    },abort).getReader();
+    expect(new TextDecoder().decode((await reader.read()).value)).toBe(first);
+    expect((await reader.read()).done).toBe(true);
+    expect(abort.signal.aborted).toBe(true);
+    const reconnect = acknowledgeLibraryEvents(new Blob([encode.encode(terminal)]).stream(),async () => {
+      tries++;
+    },new AbortController()).getReader();
+    expect(new TextDecoder().decode((await reconnect.read()).value)).toBe(terminal);
+    expect(tries).toBe(3);
+    await reconnect.cancel();
+  }
 });
 
-test("passes cancellation to the attachment body", async () => {
-  let signal: AbortSignal | undefined;
-  const client = createHaeryongClient(async (action, input, init) => {
-    signal = init?.signal ?? undefined;
-    expect(action).toBe("Download");
-    expect(input).toMatchObject({tool:"haeryong", operation:"library-file", arguments:{params:{id:"v"}, query:{path:"nested/file.html"}}});
-    return new Response(new ReadableStream(), {headers:{"Content-Type":"application/octet-stream"}});
+test("a position conflict refreshes CAS and waits for a deliberate repeat", async () => {
+  const version = "10000000-0000-0000-0000-000000000002";
+  const notices: string[] = [];
+  let reads = 0, writes = 0;
+  const client = createHaeryongClient(async (op,input) => {
+    if (op === "Console") return Response.json({data:{exists:true,etag:'"rev'+(++reads)+'"',value:{opened:false}}});
+    writes++;
+    expect(input).toMatchObject({version_id:version, if_match:'"rev'+writes+'"'});
+    if (writes === 1) return Response.json({error:{code:"PRECONDITION_FAILED"}},{status:412});
+    return Response.json({data:{exists:true,etag:'"updated"',value:{opened:true,page_path:"a.html",page_query:"",page_fragment:""}}});
   });
-  const stream = await client.fileStream("v", "nested/file.html");
-  stream.cancel();
-  expect(signal?.aborted).toBe(true);
+  const save = createPositionSaver(client,version,state => notices.push(state));
+  const position = {page:"a.html",query:"",fragment:""};
+  await save(position);
+  await save(position);
+  expect(writes).toBe(1);
+  await save(position,true);
+  expect(writes).toBe(2);
+  expect(notices).toEqual(["conflict","saved"]);
 });

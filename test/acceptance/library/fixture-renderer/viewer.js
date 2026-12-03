@@ -50,13 +50,18 @@
   });
   addEventListener("hashchange", () => send("viewer.location", locationReport()));
   addEventListener("pageshow", event => { if (event.persisted) announce(); });
-  document.getElementById("blank").onclick = event => {
+  function logicalReturn(event, target) {
     if (!logical) return;
     event.preventDefault();
     const url = new URL(event.currentTarget.href);
     const route = new URL(logical);
     route.search = new URLSearchParams({page: decodeURIComponent(url.pathname.slice(1)), page_query: url.search.slice(1), page_fragment: url.hash.slice(1)});
-    window.open(route.href, "_blank", "noopener");
+    if (target === "_blank") window.open(route.href, "_blank", "noopener");
+    else window.top.location = route.href;
+  }
+  document.getElementById("blank").onclick = event => logicalReturn(event, "_blank");
+  document.getElementById("top").onclick = event => {
+    if (logical?.includes("/route/w/")) logicalReturn(event, "_top");
   };
   document.getElementById("select").onclick = () => send("region.selected", {region_id: "region", selected_text: "Fixture selection"});
   document.getElementById("context").onclick = async () => {

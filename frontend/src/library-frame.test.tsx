@@ -1,51 +1,60 @@
+import {readFileSync} from "node:fs";
 import {expect, test} from "bun:test";
-import {QueryClient, QueryClientProvider} from "@tanstack/react-query";
 import {renderToStaticMarkup} from "react-dom/server";
-import {LibraryFrame, LibraryNote, libraryHandoff} from "./library-frame";
-import type {ReadClients} from "./read-clients";
-import type {VersionView} from "./library/types";
+import {NoteText} from "./library/notes";
+import {openLibraryViewerEntry} from "./read-app";
+import {consoleFragment, consolePage, consolePageQuery, libraryConsoleRoute, libraryViewURL} from "./read-router";
 
-function render(health?: string, documents?: object) {
-  const client = new QueryClient();
-  client.setQueryData(["settings-tools", "haeryong", undefined], {tools: health ? [{toolId:"haeryong", health}] : []});
-  client.setQueryData(["library", undefined, "bootstrap"], {
-    data:{features:{search:true}},
-    library:{viewer:false, events:false, operations:{"library-documents":{cost:false}, "library-search":{cost:true}}},
+const doc = "10000000-0000-0000-0000-000000000001";
+const ver = "10000000-0000-0000-0000-000000000002";
+
+test("a Note body and selection are plain text across reopened records", () => {
+  const html = renderToStaticMarkup(<NoteText note={{
+    body:'<a href="https://example.test">HTML</a> [web](https://example.test) [mail](mailto:a@example.test)',
+    selected_text:"<strong>selection</strong>",
+  }} />);
+  expect(html).toContain("&lt;a href=");
+  expect(html).toContain("[mail](mailto:a@example.test)");
+  expect(html).toContain("&lt;strong&gt;selection");
+  expect(html).not.toContain("<a ");
+  expect(html).not.toContain("<strong>");
+});
+
+test("keeps the scoped Reader route and strips private search from initial history", () => {
+  expect(libraryConsoleRoute({pathname:"/cockpit/library",search:"?workspace=ws&q=private"}))
+    .toEqual({scope:"ws",url:"/cockpit/library/w/ws"});
+  const pathname = "/cockpit/library/w/ws/documents/"+doc+"/versions/"+ver;
+  const reader = libraryConsoleRoute({pathname,search:"?page=dir%2Findex.html&page_query=mode%3Dpreview&page_fragment=heading",hash:"#region=section"});
+  expect(reader?.reader).toEqual({workspace:"ws",document:doc,version:ver,page:"dir/index.html",query:"mode=preview",fragment:"heading",region:"section"});
+  expect(reader?.url).toEndWith("&page_query=mode%3Dpreview&page_fragment=heading#region=section");
+  expect(libraryConsoleRoute({pathname,search:"?page=%252e%252e%252fprivate"})?.reader).toBeUndefined();
+  expect(libraryConsoleRoute({pathname,search:"?page=index.html&page_query=token%3Dabc"})?.reader).toBeUndefined();
+});
+
+test("the desktop viewer receives the Reader's verified region and separate anchor", () => {
+  const route = libraryConsoleRoute({
+    pathname:"/cockpit/library/w/ws/documents/"+doc+"/versions/"+ver,
+    search:"?page=index.html&page_fragment=heading",
+    hash:"#region=section",
   });
-  if (documents !== undefined) client.setQueryData(["library", undefined, "documents", undefined], {pages:[documents], pageParams:[undefined]});
-  const noRequest = async (): Promise<never> => {throw new Error("unexpected request");};
-  return renderToStaticMarkup(<QueryClientProvider client={client}><LibraryFrame
-    clients={{settings:{listTools:noRequest}} as unknown as ReadClients} request={noRequest} navigate={() => {}} libraryUnavailable={false} /></QueryClientProvider>);
-}
-
-test("distinguishes visibility, busy, incompatible and successful empty", () => {
-  expect(render("unregistered")).toContain('data-library-state="unregistered"');
-  expect(render()).toContain('data-library-state="unavailable"');
-  expect(render("busy")).toContain('data-library-state="busy"');
-  expect(render("incompatible")).toContain('data-library-state="incompatible"');
-  expect(render("compatible")).toContain('data-library-state="loading"');
-  expect(render("compatible", {items:[], next_cursor:null})).toContain('data-library-state="empty"');
-  expect(render("compatible", {items:[], next_cursor:"opaque"})).not.toContain('data-library-state="empty"');
+  const reader = route?.reader;
+  if (!reader?.page) throw Error("Expected a document page");
+  const url = new URL(libraryViewURL({...reader,page:reader.page}),"https://gul.test");
+  const received: string[] = [];
+  const open = (path: string) => {received.push(path); return true;};
+  openLibraryViewerEntry(url,open);
+  url.hash = "region=forbidden&extra=field";
+  openLibraryViewerEntry(url,open);
+  expect(received).toEqual([
+    url.pathname+url.search+"#region=section",
+    url.pathname+url.search,
+  ]);
 });
 
-test("keeps untrusted titles as text and hides unsupported or priced controls", () => {
-  const html = render("compatible", {items:[{document_id:"d", title:"<img src=x onerror=alert(1)>"}], next_cursor:null});
-  expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;");
-  expect(html).not.toContain("<img");
-  expect(html).not.toContain('role="search"');
-  expect(html).not.toContain("Ask");
-  expect(html).not.toContain("/cockpit/library/view");
-});
-
-test("builds only a validated, session-free viewer selection", () => {
-  const meta = {document_id:"doc", version_id:"v", default_page:"index.html"} as VersionView;
-  expect(libraryHandoff(meta, {document:"doc", title:"Title"}, "ws")).toBe("/cockpit/library/view?document_id=doc&version_id=v&page=index.html&workspace=ws");
-  expect(libraryHandoff(meta, {document:"different", title:"Title"})).toBeUndefined();
-  expect(libraryHandoff(meta, {document:"doc", title:"Title", page:"../private"})).toBeUndefined();
-});
-
-test("a referenced annotation displays a notice in place of the selected excerpt", () => {
-  const html = renderToStaticMarkup(<LibraryNote note={{body:null, has_body_ref:true, selected_text:"선택된 발췌"}} />);
-  expect(html).toBe("<li>본문 참조가 연결되어 있어 현재 읽기 범위에서 표시할 수 없습니다.</li>");
-  expect(renderToStaticMarkup(<LibraryNote note={{body:"메모 본문", selected_text:"선택된 발췌"}} />)).toBe("<li>메모 본문</li>");
+test("matches the server navigation fixtures", () => {
+  const fixtures = JSON.parse(readFileSync(new URL("../../test/acceptance/library/navigation.json",import.meta.url),"utf8")) as
+    {page:string; query:string; fragment:string; valid:boolean}[];
+  for (const {page, query, fragment, valid} of fixtures) {
+    expect(consolePage(page) && consolePageQuery(query) && consoleFragment(fragment)).toBe(valid);
+  }
 });

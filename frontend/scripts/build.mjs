@@ -5,6 +5,7 @@ import path from "node:path";
 import {fileURLToPath} from "node:url";
 import {validateOutputPath} from "./output-path.mjs";
 import {readTree} from "./bundle-tree.mjs";
+import {verifyHaeryongConsumable} from "./check-haeryong-consumable.mjs";
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repositoryRoot = path.resolve(scriptDir, "../..");
@@ -14,6 +15,7 @@ export async function buildFrontend({
   output = defaultOutput,
   entrypoint = path.join(repositoryRoot, "frontend/src/gul.tsx"),
 } = {}) {
+  verifyHaeryongConsumable();
   const requestedOutput = validateOutputPath(output, repositoryRoot, defaultOutput);
   const outputParent = path.dirname(requestedOutput);
   const stagingOutput = fs.mkdtempSync(path.join(outputParent, `.${path.basename(requestedOutput)}.build-`));

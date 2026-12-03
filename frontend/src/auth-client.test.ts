@@ -86,7 +86,7 @@ describe("same-origin browser authentication transport", () => {
       if (String(url).endsWith("/Login")) return reply(LoginResponseSchema, {session: session()});
       if (String(url).endsWith("/Logout")) return reply(LogoutResponseSchema, {});
       expect(new Headers(options?.headers).get("X-Gul-CSRF")).toBe(csrf);
-      if (url === "/gul.v2.Cockpit/Invoke") return Response.json({code: "unavailable", class: "unavailable"}, {status: 503});
+      if (url === "/gul.v2.Library/Console") return Response.json({error: {code: "unavailable", class: "unavailable"}}, {status: 503});
       expect(String(url).endsWith("/ListSessions")).toBe(true);
       return reply(ListSessionsResponseSchema, {});
     }) as typeof globalThis.fetch;
@@ -98,10 +98,10 @@ describe("same-origin browser authentication transport", () => {
     await client.login(" exact 한글 😀 password ");
     try {
       queries.setQueryData(["settings-tools", "haeryong", undefined], {tools: [{toolId: "haeryong", health: "compatible"}]});
-      const library = createHaeryongClient(client.libraryCockpit);
-      await expect(queries.fetchQuery({queryKey: ["library", undefined, "bootstrap"], queryFn: library.libraryCapabilities})).rejects.toMatchObject({state: "unavailable"});
+      const library = createHaeryongClient(client.library);
+      await expect(queries.fetchQuery({queryKey: ["library", undefined, "bootstrap"], queryFn: library.capabilities})).rejects.toMatchObject({state: "unavailable"});
       const frame = createElement(LibraryFrame, {
-        clients: createReadClients(client.transport), request: client.libraryCockpit, navigate: () => {}, libraryUnavailable: false,
+        clients: createReadClients(client.transport), request: client.library, navigate: () => {}, libraryUnavailable: false,
       });
       const html = renderToStaticMarkup(createElement(QueryClientProvider, {client: queries, children: frame}));
       expect(html).toContain('data-library-state="unavailable"');

@@ -4,8 +4,8 @@ import {librarySelection, libraryViewURL} from "./read-router";
 import type {LibraryRequest} from "./platform/library-transport";
 
 test("logical Library routes retain the exact document, version and page location", () => {
-  const selection = librarySelection("?document_id=d-1&version_id=v-1&page=dir%2Ftest.html&page_query=x%3D%2520", "#section");
-  expect(selection).toEqual({document: "d-1", version: "v-1", page: "dir/test.html", query: "x=%20", fragment: "section", workspace: ""});
+  const selection = librarySelection("?document_id=d-1&version_id=v-1&page=dir%2Ftest.html&page_query=chapter%3D1", "#section");
+  expect(selection).toEqual({document: "d-1", version: "v-1", page: "dir/test.html", query: "chapter=1", fragment: "section", workspace: ""});
   expect(libraryViewURL(selection!)).toContain("page_fragment=section");
   expect(librarySelection("?document_id=d&version_id=v&page=foo%2F..")).toBeUndefined();
   expect(librarySelection("?document_id=d&version_id=v&page=a&page=b")).toBeUndefined();
@@ -57,7 +57,7 @@ test("one active frame and page may speak the closed viewer protocol", async () 
     send(1, 1, "viewer.ready", {profile: "html_js_v1"});
     expect((await connections[1]!.reply).data.type).toBe("reader.logical_route");
     send(1, 2, "state.changed", {context_ref: "foreign"});
-    send(1, 3, "viewer.location", {page_path: "second.html", page_query: "x=1", page_fragment: "heading"});
+    send(1, 3, "viewer.location", {page_path: "second.html", page_query: "chapter=1", page_fragment: "heading"});
     send(1, 3, "region.selected", {region_id: "replayed"});
     send(1, 4, "region.selected", {region_id: "current", state: {step: 2}});
     await new Promise(resolve => setTimeout(resolve, 10));

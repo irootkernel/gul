@@ -163,6 +163,54 @@ disabled Workspace view, and health, resync and reconnect in an open remote
 view. Run `make test-e2e` on a host with loopback and Chrome. INIT-02 scenario
 12's Library reads and rendering are owned by E21-T5.
 
+### E21-T2 K2 Library console
+
+During implementation, run the console contract and race tests under
+`internal/cockpit/...`, `internal/delivery/api`, `internal/delivery/web`,
+`internal/host` and `internal/archtest`, plus `bun run typecheck` and
+`bun run test`. Generate the checked assets with `make generate-frontend`.
+Freeze all paths from `git status --porcelain=v1 -uall -z` before running
+the six final commands. Sort the changed paths bytewise, then hash the
+concatenation of each path, a NUL byte, the file's lowercase SHA-256 and
+a newline. Compare the path count and digest before and after the gates.
+
+```sh
+go test ./internal/archtest
+make frontend-check
+env GUL_HAERYONG_K2_ROOT=/Volumes/RootKernel/tmp/gul-init02-k2 \
+  bash scripts/with-test-go.sh env GOTOOLCHAIN=local go test -race -count=1 -timeout=3m \
+  ./internal/host -run '^TestHaeryongK2UDSSmoke$' -v
+bash scripts/with-test-go.sh make test-library-shell
+env -u GUL_HAERYONG_K2_ROOT make test
+bash scripts/check-sot.sh && node scripts/test-sot.mjs && git diff --check
+```
+
+The Library fixture uses UUIDs on the published screens. Search sends its term
+only in the POST body. A second-page cursor mismatch starts a fresh first
+page. Notes remain literal when reopened or edited, and an uncertain create
+reconciles its original key without repeating the write. Protected Notes
+retain their contents and references. An intervening write fails CAS, and
+a Note that becomes protected cannot be recovered from a previous edit
+receipt. Check storage, punctuation-adjacent absolute paths and the first
+request's Referrer on Library entry. A missing
+supplied-metadata record uses the Reader's metadata-absent state.
+
+The browser campaign enters a busy Library and checks 200 and 202 cancels,
+including a failed cancel that leaves its job running. A job refresh
+failure holds the exact acknowledged cursor, and replay delivers the
+terminal state without another producer invalidation. A Note refresh error
+leaves the stream open. A second tab shares the producer stream. A Reader
+reload preserves both its anchor and region. The viewer fixture checks
+same-window Close, rejects a forged workspace and exercises the loopback
+grant. The Go provider-cost matrix
+covers all five IDs, both ingresses and both toggle states.
+
+The pinned-binary smoke uses a short physical directory under `/tmp` and
+profile-only calls. Compare origin-state metadata before and after, and stop
+only the fixture daemon. The fixture covers deterministic cancellation when
+the binary's disposable profile has no eligible job. E21-T5 covers production
+renderer, lifecycle and principal-end integration in a separate account.
+
 ### E20-T1 Haeryong streaming proxy
 
 The authenticated HTTPS and verified Unix-socket fixture in

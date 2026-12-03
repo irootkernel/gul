@@ -63,6 +63,8 @@ func TestHaeryongK2UDSSmoke(t *testing.T) {
 	t.Cleanup(func() {
 		if after := originStateMetadata(t, originState); !reflect.DeepEqual(after, before) {
 			t.Error("real K2 origin-state metadata changed")
+		} else {
+			t.Log("origin-state metadata unchanged")
 		}
 	})
 
@@ -75,6 +77,10 @@ func TestHaeryongK2UDSSmoke(t *testing.T) {
 			t.Error(err)
 		}
 	})
+	profile, err = filepath.EvalSymlinks(profile)
+	if err != nil {
+		t.Fatal(err)
+	}
 	socket, err := serviceclient.HaeryongSocketPath(profile)
 	if err != nil || len(socket) > 103 {
 		t.Fatalf("invalid test socket length %d: %v", len(socket), err)
@@ -161,13 +167,7 @@ func TestHaeryongK2UDSSmoke(t *testing.T) {
 		raw, err := io.ReadAll(io.LimitReader(res.Body, serviceclient.MaxControlBytes+1))
 		if err != nil || !slices.Contains(statuses, res.StatusCode) {
 			rejection, _ := client.ClassifyError(res.StatusCode, raw)
-			var envelope struct {
-				Error struct {
-					Message string `json:"message"`
-				} `json:"error"`
-			}
-			_ = json.Unmarshal(raw, &envelope)
-			t.Fatalf("%s: HTTP %d, code %s, message %q, error %v", id, res.StatusCode, rejection.Code, envelope.Error.Message, err)
+			t.Fatalf("%s: HTTP %d, code %s, error %v", id, res.StatusCode, rejection.Code, err)
 		}
 		if id == "library-file" && res.StatusCode == http.StatusPartialContent && string(raw) != "Gul" {
 			t.Fatalf("incorrect K2 byte range payload %q", raw)
@@ -205,10 +205,10 @@ func TestHaeryongK2UDSSmoke(t *testing.T) {
 	call("get-configuration", serviceclient.Request{}, new(map[string]any), http.StatusOK)
 	call("head-configuration", serviceclient.Request{}, nil, http.StatusOK)
 
-	// Import only a text file to the isolated profile. This exercises the
+	// Import one static HTML file to the isolated profile. This exercises the
 	// same published data plane as the shipped client without render state.
-	const path = "e21-smoke.txt"
-	const body = "Gul K2 isolated smoke\n"
+	const path = "index.html"
+	const body = "Gul K2 isolated smoke <p>Reading location</p>\n"
 	var upload struct {
 		ID             string `json:"upload_id"`
 		TransportEntry string `json:"transport_entry"`
@@ -281,6 +281,115 @@ func TestHaeryongK2UDSSmoke(t *testing.T) {
 	}
 	file.Header = http.Header{"If-None-Match": {fileHeaders.Get("ETag")}}
 	call("library-file", file, nil, http.StatusNotModified)
+
+	t.Run("console", func(t *testing.T) {
+		routes := router.New(func(context.Context, domain.ToolID, string, bool) (router.Target, error) {
+			return router.Target{Registration: tool, Service: client, Policies: router.HaeryongLibraryPolicies()}, nil
+		})
+		access := router.Access{Ingress: router.Desktop, ShellOrigin: "https://gul.invalid",
+			Current: func(context.Context) (router.Identity, error) {
+				return router.Identity{PrincipalRef: principal, SubjectID: "isolated-owner"}, nil
+			}}
+		invoke := func(in router.ConsoleRequest, want int) map[string]any {
+			t.Helper()
+			call, failure := router.ParseConsole(in, access.Ingress)
+			if failure != nil {
+				t.Fatalf("parse %s: %+v", in.Path, failure)
+			}
+			result, failure := routes.Console(runCtx, access, call)
+			if failure != nil {
+				if failure.Status == want && want >= 400 {
+					return nil
+				}
+				t.Fatalf("%s %s: %+v", in.Method, in.Path, failure)
+			}
+			if result.Status != want {
+				t.Fatalf("%s %s returned %d, want %d", in.Method, in.Path, result.Status, want)
+			}
+			data, err := contracts.RequestObject(result.Data)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return data
+		}
+		identity, failure := routes.ConsoleIdentity(runCtx, access, "")
+		if failure != nil || identity.Principal == "" || identity.Library == "" {
+			t.Fatalf("console identity: %+v", failure)
+		}
+		v := "/api/v1/versions/" + doc.Version
+		d := "/api/v1/documents/" + doc.ID
+		read := func(path string) map[string]any {
+			t.Helper()
+			return invoke(router.ConsoleRequest{Method: "GET", Path: path}, 200)
+		}
+		write := func(method, path string, body map[string]any, match string, want int) map[string]any {
+			t.Helper()
+			headers := map[string]string{"Content-Type": "application/json", "Idempotency-Key": uuid.NewString()}
+			if match == "*" {
+				headers["If-None-Match"] = "*"
+			} else if match != "" {
+				headers["If-Match"] = match
+			}
+			raw, _ := json.Marshal(body)
+			return invoke(router.ConsoleRequest{Method: method, Path: path, Headers: headers, Body: raw}, want)
+		}
+		read("/api/v1/status")
+		read("/api/v1/projects")
+		read("/api/v1/documents")
+		read(d)
+		read(d + "/versions")
+		read(v)
+		read(v + "/files")
+		bootstrap := read(v + "/render-bootstrap?page_path=" + url.QueryEscape(path))
+		if bootstrap["renderer_available"] != false {
+			t.Fatal("console exposed renderer")
+		}
+		invoke(router.ConsoleRequest{Method: "GET", Path: v + "/metadata?kind=supplied"}, 404)
+		read(v + "/references")
+		read(v + "/backlinks")
+		read(v + "/review")
+		write("PUT", v+"/review", map[string]any{"action": "start", "state": "reviewing"}, "*", 200)
+		read(v + "/review/history")
+		read(d + "/revisit")
+		write("PUT", d+"/revisit", map[string]any{"flag": true}, "*", 200)
+		read(v + "/reader-preference")
+		read(v + "/reading-position")
+		call, failure := router.ConsoleSave(router.SaveReadingPosition{Version: doc.Version, Page: path, Key: uuid.NewString(), IfNoneMatch: "*"}, access.Ingress)
+		if failure != nil {
+			t.Fatal(failure)
+		}
+		if result, failure := routes.Console(runCtx, access, call); failure != nil || result.Status != 200 {
+			t.Fatalf("position save: status %d, %+v", result.Status, failure)
+		}
+		if read(v + "/reading-position")["exists"] != true {
+			t.Fatal("position was not saved")
+		}
+		read(v + "/page-position?page=" + url.QueryEscape(path))
+		plain := map[string]any{"body": "[literal](mailto:smoke@example.test)", "selected_text": nil, "body_ref": nil, "context": nil, "context_ref": nil}
+		create := map[string]any{"page_path": nil, "page_query": "", "page_fragment": "", "region_id": nil}
+		for field, value := range plain {
+			create[field] = value
+		}
+		note := write("POST", v+"/annotations", create, "", 201)
+		noteID, _ := note["annotation_id"].(string)
+		detail := read("/api/v1/annotations/" + noteID)
+		tag, _ := detail["etag"].(string)
+		if detail["editability"] != "editable" || tag == "" {
+			t.Fatal("inline Note did not project editability and revision")
+		}
+		plain["action"], plain["body"] = "edit", "<b>Gul smoke edit</b>"
+		write("PATCH", "/api/v1/annotations/"+noteID, plain, tag, 200)
+		read("/api/v1/annotations/" + noteID + "/history")
+		read(v + "/annotations")
+		jobs := read("/api/v1/jobs")
+		rows, _ := jobs["items"].([]any)
+		if len(rows) > 0 {
+			first, _ := rows[0].(map[string]any)
+			id, _ := first["job_id"].(string)
+			read("/api/v1/jobs/" + id)
+		}
+		t.Log("profile-only console shapes passed; deterministic cancel covered by isolated fixture")
+	})
 
 	if end, err := client.PrincipalEndOperation(); err != nil || end != "render-principal-end" {
 		t.Fatalf("K2 principal end: %q, %v", end, err)

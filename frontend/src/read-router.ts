@@ -10,7 +10,7 @@ export function libraryPage(value: unknown): value is string {
     value.split("/").every(segment => segment && segment !== "." && segment !== "..");
 }
 
-export type LibraryLocation = {page: string; query: string; fragment: string};
+export type LibraryLocation = {page: string; query: string; fragment: string; region?: string};
 export type LibrarySelection = LibraryLocation & {document: string; version: string; workspace: string};
 export function librarySelection(search: string, hash = ""): LibrarySelection | undefined {
   const p = new URLSearchParams(search);
@@ -18,13 +18,12 @@ export function librarySelection(search: string, hash = ""): LibrarySelection | 
     if (p.getAll(key).length > 1) return undefined;
   }
   const document = p.get("document_id"), version = p.get("version_id"), page = p.get("page");
-  const query = p.get("page_query") ?? "", fragment = p.get("page_fragment") ?? hash.slice(1), workspace = p.get("workspace") ?? "";
-  if (!libraryId(document) || !libraryId(version) || !libraryPage(page) || !pagePart(query) || !pagePart(fragment)) return undefined;
-  return {document, version, page, query, fragment, workspace};
-}
-
-export function pagePart(value: unknown): value is string {
-  return typeof value === "string" && value.length <= 4096 && !/[\x00-\x1f\x7f]/.test(value);
+  const region = consoleRegion(hash);
+  const query = p.get("page_query") ?? "", fragment = p.get("page_fragment") ?? (region ? "" : hash.slice(1)), workspace = p.get("workspace") ?? "";
+  if ([...p.keys()].some(key => !["document_id","version_id","page","page_query","page_fragment","workspace"].includes(key)) ||
+      !libraryId(document) || !libraryId(version) || !consolePage(page) || !consolePageQuery(query) || !consoleFragment(fragment) ||
+      workspace !== "" && (!libraryId(workspace) || !k2Id(document) || !k2Id(version))) return undefined;
+  return {document, version, page, query, fragment, workspace, ...(region ? {region} : {})};
 }
 
 export function libraryViewURL(selection: LibrarySelection) {
@@ -32,7 +31,103 @@ export function libraryViewURL(selection: LibrarySelection) {
   if (selection.workspace) p.set("workspace", selection.workspace);
   if (selection.query) p.set("page_query", selection.query);
   if (selection.fragment) p.set("page_fragment", selection.fragment);
-  return libraryViewPath + "?" + p.toString();
+  return libraryViewPath + "?" + p.toString() + (selection.region ? "#region=" + selection.region : "");
+}
+
+export function k2Id(value: unknown): value is string {
+  return typeof value === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value);
+}
+
+function locationToken(value: string, limit: number) {
+  return value.length <= limit && /^[A-Za-z0-9._-]+$/.test(value) && value !== "." && value !== "..";
+}
+
+export function consolePage(value: unknown): value is string {
+  if (!libraryPage(value) || /[:%?#~\p{Cc}]/u.test(value) || new TextEncoder().encode(value).length > 4096) return false;
+  try { encodeURIComponent(value); return true; } catch { return false; }
+}
+
+export function consolePageQuery(value: unknown): value is string {
+  if (value === "") return true;
+  if (typeof value !== "string" || value.length > 1024) return false;
+  const entries = value.split("&"), seen = new Set<string>();
+  return entries.length <= 16 && entries.every(entry => {
+    const [key, val, extra] = entry.split("=");
+    if (!key || !["answer","chapter","from","mode","part"].includes(key) || !val || extra !== undefined ||
+        !locationToken(val, 128) || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+export function consoleFragment(value: unknown): value is string {
+  return typeof value === "string" && (value === "" || locationToken(value, 128));
+}
+
+function consoleRegion(hash: string) {
+  const token = hash.slice(8);
+  return hash.startsWith("#region=") && locationToken(token,128) ? token : undefined;
+}
+
+export const libraryConsoleBase = (workspace = "") => "/cockpit/library" + (workspace ? "/w/" + workspace : "");
+export const libraryLogicalRoute = (pick: LibrarySelection) => libraryLogicalPrefix +
+  (pick.workspace ? "w/" + pick.workspace + "/" : "") + pick.document + "/" + pick.version;
+
+type ConsoleRoute = {scope: string; url: string; reader?: Omit<LibrarySelection,"page"> & {page?: string}};
+export function libraryConsoleRoute(input: {pathname: string; search: string; hash?: string}): ConsoleRoute | undefined {
+  const match = /^\/cockpit\/library(?:\/w\/([a-zA-Z0-9_-]{1,128}))?(\/.*)?$/.exec(input.pathname);
+  if (!match || match[2] === "/view" || match[2]?.startsWith("/route/")) return undefined;
+  if (!match[1] && match[2]?.startsWith("/w/")) return undefined;
+  const raw = new URLSearchParams(input.search);
+  const initial = raw.get("workspace");
+  if (!match[1] && initial !== null && (!libraryId(initial) || raw.getAll("workspace").length !== 1)) return undefined;
+  const legacy = !match[1] && !match[2] && raw.getAll("workspace").length === 1 && libraryId(initial) ? initial : "";
+  const scope = match[1] ?? legacy;
+  const base = libraryConsoleBase(scope);
+  const path = match[2] === "/" ? "" : match[2] ?? "";
+  const root = {scope, url: base};
+  const get = (key: string) => raw.getAll(key).length === 1 ? raw.get(key) : null;
+  const parts = path.split("/");
+  if (path === "/reader" || parts.length === 5 && parts[1] === "documents" && parts[3] === "versions") {
+    const document = path === "/reader" ? get("document_id") : parts[2];
+    const version = path === "/reader" ? get("version_id") : parts[4];
+    if (!k2Id(document) || !k2Id(version)) return root;
+    const page = get("page"), query = get("page_query") ?? "", fragment = get("page_fragment") ?? "";
+    const region = consoleRegion(input.hash ?? "");
+    if (page !== null && !consolePage(page) || !consolePageQuery(query) || !consoleFragment(fragment)) return root;
+    const p = new URLSearchParams({document_id: document, version_id: version});
+    if (page) p.set("page",page);
+    if (query) p.set("page_query",query);
+    if (fragment) p.set("page_fragment",fragment);
+    return {scope,url:base+"/reader?"+p+(region ? "#region="+region : ""),
+      reader:{workspace:scope,document,version,query,fragment,...(page ? {page} : {}),...(region ? {region} : {})}};
+  }
+  const versions = parts.length === 4 && parts[1] === "documents" && k2Id(parts[2]) && parts[3] === "versions";
+  if (versions || path === "/library") {
+    const query = new URLSearchParams();
+    if (versions) {
+      for (const key of ["from_version","to_version"]) {
+        const value = get(key);
+        if (k2Id(value)) query.set(key,value);
+      }
+    } else {
+      const project = get("project_id");
+      if (k2Id(project)) query.set("project_id",project);
+      for (const [key, allowed] of Object.entries({
+        lifecycle: ["active","archived","all"], review:["unreviewed","reviewing","reviewed"], revisit:["true","false"],
+        document_purpose:["plan","result_report","decision_request","investigation","explanation","unclassified"],
+      })) {
+        const value = get(key);
+        if (value && allowed.includes(value)) query.set(key,value);
+      }
+    }
+    return {scope,url:base+path+(query.size?"?"+query:"")};
+  }
+  if (["", "/projects", "/settings", "/maintenance", "/trash"].includes(path) ||
+      parts[1] === "projects" && k2Id(parts[2]) && (parts.length === 3 || parts.length === 4 && parts[3] === "sources") ||
+      parts.length === 4 && parts[1] === "maintenance" && parts[2] === "jobs" && k2Id(parts[3]) ||
+      /^\/settings\/(general|connection|projects|ai|maintenance|storage|retention|backup|about)$/.test(path)) return {scope,url:base+path};
+  return root;
 }
 
 export type SessionRouteTab = "conversation" | "changes" | "files" | "history" | "results";
@@ -120,7 +215,10 @@ export function readRoute(location: Pick<Location, "pathname" | "search">): Read
   }
   if (pathname === "/settings") return {kind: "settings"};
 
-  const area = cockpitAreas.find(value => pathname === `/cockpit/${value}`);
+  const console = libraryConsoleRoute(location);
+  if (console) return {kind:"cockpit",area:"library",...(console.scope ? {workspaceId:console.scope} : {})};
+
+  const area = cockpitAreas.find(value => value !== "library" && pathname === `/cockpit/${value}`);
   if (area) {
     const workspaceId = new URLSearchParams(location.search).get("workspace");
     if (workspaceId === null) return {kind: "cockpit", area};
@@ -212,6 +310,7 @@ export function formatRoute(route: ReadRoute): string {
     }
     case "settings": return route.section ? `/settings/${encodeURIComponent(route.section)}` : "/settings";
     case "cockpit": {
+      if (route.area === "library") return libraryConsoleBase(route.workspaceId);
       const base = `/cockpit/${route.area}`;
       return route.workspaceId ? `${base}?workspace=${encodeURIComponent(route.workspaceId)}` : base;
     }

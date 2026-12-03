@@ -7065,3 +7065,78 @@ artifact variable unset, and the SOT scripts with `git diff --check`, in
 that order. Pinned K2 smoke uses a disposable profile and checks
 origin-state metadata before and after. Render Open, Renew, Close and
 Context behavior run only against isolated fixtures.
+
+## E21-T2 K2 Library console
+
+The Gul base is `28815d32d1c1edb4d75af41f117357c294d97f66`. The K2
+producer is `93391dff79d65f6f696c8c6758d0d7abbe864d09`. Gul copied the
+five consumable files from the producer delivery. Normal builds and tests
+read the checked vendor directory.
+
+| Input | SHA-256 |
+| --- | --- |
+| Build digest | `c299906fed2f448ed40a9fbd5bdfc72de2d1f58e35a22b815caf55327fca5a03` |
+| Interface and `index.d.ts` | `3290fd084e869ff19dfd7843b3ddbd830de1a249957c45783c6bab9ad676a736` |
+| Producer `inputs_digest` | `b6ee80c0d489325b7eec8df63028f6754bda903023d4117202d8403dc35b9998` |
+| `index.mjs` | `3dfbddb502964bcd8f0f706fb2d073b00cda522213fa66d0502945736c931ba0` |
+| `screens.css` | `16caa5c1917673f81189eb8ae1c8caf7978e6f0420ad5520129985cfeaffdd8f` |
+| `screens.json` | `35958aa974920790aedd98598262a24bd27c04527a90228083ca0fab626232bf` |
+| Raw consumable `manifest.json` | `44fb005c74122a7a1534c641bf6aeb454fbf0bb58b6efb63f3a91c2114a4621a` |
+| Machine schema | `d1123e440f7d380ed75114e5de1ed77ecc53314c0887bd4706f9498f900af03f` |
+| Raw operation manifest | `cc9dfc8a3bbbeb0c784b2165828277b5689ad09e49fe97183bebbb92c9ba996c` |
+| Profile smoke binary | `9e9e92272a10fef2dfcb1c363b7c1a4f3c83687ab5fc18202dc9b51c5804f98d` |
+
+The Go and Bun checks compute the aggregate over the lexical filename, NUL,
+raw file digest and newline for each of the four payloads. The interface
+digest comes from the raw declarations. The verifier checks the producer's
+input digest against the delivered pin.
+
+CO scope decision N1 places private POST Search and plain-text Notes in Gul
+panels alongside the immutable K2 screens. K2 `index.mjs:25924` writes
+`?q=` into the URL, which conflicts with R3-09. The Note renderer at
+`index.mjs:28358–28470` interprets Markdown and makes `https:` and `mailto:`
+links active, which conflicts with I6 §8.1. The Gul panels use the same
+authenticated `Console` endpoint. Note editability is separate from its
+revision and ETag so E21-T4 can attach delete and remote step-up policy.
+
+The isolated profile check exercised the console's identity, catalog,
+metadata compatibility, references and backlinks, Note create/read/edit,
+Review, Revisit, logical position and jobs on the pinned binary. The
+disposable profile supplies no deterministic cancelable job. The focused
+browser fixture reaches Reader from a scoped catalog, opens a viewer
+through a workspace-bound grant, and checks the original session's Close
+204 before returning in the same window. A forged workspace returns 404.
+The Tailnet fixture checks legacy search Referrers, a Reader reload with
+both an anchor and a region, and rejected absolute paths in projected
+responses. A lost Note create response keeps the draft and key until
+reconciliation confirms the current Note. The router tests cover Review
+response loss and reject replay of an edit after its Note becomes protected.
+The browser enters a readable busy Library, cancels jobs, and checks both
+a failed cancel on a running job and replay from the exact acknowledged
+cursor without another producer invalidation. See [the fixture and final
+command order](../TESTING.md#e21-t2-k2-library-console).
+
+E21-T3 owns per-version remote rendering, attachment fallback and any
+scroll capture or restoration. E21-T4 owns lifecycle and step-up, admin
+configuration and native intake. E21-T5 owns live renderer and principal-end
+qualification in a separate account or VM.
+
+### Embedded bundle
+
+Bun still produces one checked bundle with `splitting: false`. The K2 JS
+input is 1,250,452 bytes and carries its React runtime. The app loads the
+embedded assets across routes and mounts the K2 React tree inside Library.
+
+| Asset | Baseline bytes | Candidate bytes | Delta bytes | Candidate SHA-256 |
+| --- | ---: | ---: | ---: | --- |
+| `gul.js` | 813,787 | 1,768,742 | +954,955 | `fec6bb98ca1cefbd699d73115d66d91c16283963c9fe1295e3c5080a1855c7c1` |
+| `gul.js.gz` | 250,081 | 520,908 | +270,827 | `537fb2d1ae734e7bf268aa1ce851af9ff6c53c0a5c454605ffc55d44fa0e4f94` |
+| `gul.css` | 29,687 | 56,712 | +27,025 | `252cf5a74b313847de86b8cfb21b75903f310b1498203571e3aff24026132f7b` |
+| `gul.css.gz` | 6,202 | 10,159 | +3,957 | `c9225b0aa32b86140dca44e394565a12c928cb0291eea468f4a12c6c8ead57cc` |
+
+Checked `bundle-manifest.json` SHA-256 is `2d69f86417d695ab3f8e38d965d082de09a8a535e1ffd31be0dc26b41781ef29`.
+
+Compared with `cand-v1`, `cand-v2` adds 1,618 raw bytes and 414 gzip bytes
+to `gul.js`.
+
+Compared with `cand-v2`, `cand-v3` adds 275 raw bytes and 130 gzip bytes to `gul.js`.

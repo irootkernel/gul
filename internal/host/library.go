@@ -3,10 +3,13 @@ package host
 import (
 	"errors"
 	"fmt"
+	"github.com/rootkernel/gul/internal/cockpit/fanin"
+	"github.com/rootkernel/gul/internal/domain"
 	"net"
 	"net/http"
 	"net/url"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -47,10 +50,11 @@ func isLibraryDocument(path string) bool {
 	return path == contracts.LibraryViewPath || strings.HasPrefix(path, contracts.LibraryLogicalPrefix)
 }
 
-func libraryHandler(boundary *api.BrowserBoundary, routes *router.Router, documents http.Handler, host string) http.Handler {
+func libraryHandler(boundary *api.BrowserBoundary, routes, console *router.Router, documents http.Handler, host string) http.Handler {
 	assets := web.BrowserHandler()
 	document := boundary.ProtectLibrary(documents, true)
 	rpc := boundary.ProtectLibrary(boundary.LibraryRoutes(routes), false)
+	consoleRPC := boundary.ProtectLibrary(boundary.LibraryConsole(console, nil), false)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Host != host || r.TLS != nil || !api.DirectLoopback(r) {
 			http.Error(w, "Library listener unavailable", http.StatusForbidden)
@@ -59,6 +63,8 @@ func libraryHandler(boundary *api.BrowserBoundary, routes *router.Router, docume
 		switch {
 		case isLibraryDocument(r.URL.Path):
 			document.ServeHTTP(w, r)
+		case api.IsLibraryConsole(r.URL.Path):
+			consoleRPC.ServeHTTP(w, r)
 		case strings.HasPrefix(r.URL.Path, api.LibraryPrefix):
 			rpc.ServeHTTP(w, r)
 		case strings.HasPrefix(r.URL.Path, "/assets/") && r.URL.Path == path.Clean(r.URL.Path) &&
@@ -77,6 +83,27 @@ func (r *cockpitRegistry) libraryDocuments(reserved []string, libraryOrigin, app
 		if req.Method != http.MethodGet || req.URL.RawPath != "" {
 			http.NotFound(w, req)
 			return
+		}
+		if scope := api.LibraryGrantWorkspace(req.Context()); scope != "" {
+			session, err := r.principals.sessions.Current(req.Context())
+			if err != nil {
+				http.NotFound(w, req)
+				return
+			}
+			record, err := r.store.Get()
+			if err != nil {
+				http.NotFound(w, req)
+				return
+			}
+			registration := record.Tools[domain.ToolHaeryong]
+			if !registration.Enabled || len(registration.WorkspaceIDs) != 0 && !slices.Contains(registration.WorkspaceIDs, scope) {
+				http.NotFound(w, req)
+				return
+			}
+			if _, err := r.cockpitWorkspace(req.Context(), fanin.Viewer{PrincipalRef: session.PrincipalRef, Workspace: scope}); err != nil {
+				http.NotFound(w, req)
+				return
+			}
 		}
 		if strings.HasPrefix(req.URL.Path, contracts.LibraryLogicalPrefix) {
 			libraryLogicalRedirect(w, req)
@@ -98,20 +125,29 @@ func (r *cockpitRegistry) libraryDocuments(reserved []string, libraryOrigin, app
 
 func libraryLogicalRedirect(w http.ResponseWriter, r *http.Request) {
 	parts := strings.Split(strings.TrimPrefix(r.URL.Path, contracts.LibraryLogicalPrefix), "/")
+	workspace := ""
+	if len(parts) == 4 && parts[0] == "w" && contracts.LibraryID(parts[1]) && api.DirectLoopback(r) && r.TLS == nil {
+		workspace = parts[1]
+		parts = parts[2:]
+	}
 	query, err := url.ParseQuery(r.URL.RawQuery)
 	if len(parts) != 2 || !contracts.LibraryID(parts[0]) || !contracts.LibraryID(parts[1]) ||
-		err != nil || !contracts.LibraryPage(query.Get("page")) {
+		workspace != "" && (!contracts.ConsoleUUID(parts[0]) || !contracts.ConsoleUUID(parts[1])) ||
+		r.URL.RawPath != "" || err != nil || !contracts.ConsolePage(query.Get("page")) ||
+		!contracts.ConsolePageQuery(query.Get("page_query")) || !contracts.ConsoleFragment(query.Get("page_fragment")) {
 		http.NotFound(w, r)
 		return
 	}
 	for name, values := range query {
-		if name != "page" && name != "page_query" && name != "page_fragment" || len(values) != 1 ||
-			len(values[0]) > 4096 || strings.ContainsFunc(values[0], func(r rune) bool { return r < 32 || r == 127 }) {
+		if name != "page" && name != "page_query" && name != "page_fragment" || len(values) != 1 {
 			http.NotFound(w, r)
 			return
 		}
 	}
 	query.Set("document_id", parts[0])
 	query.Set("version_id", parts[1])
+	if workspace != "" {
+		query.Set("workspace", workspace)
+	}
 	http.Redirect(w, r, contracts.LibraryViewPath+"?"+query.Encode(), http.StatusSeeOther)
 }

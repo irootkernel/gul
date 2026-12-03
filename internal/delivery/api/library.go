@@ -26,14 +26,15 @@ const LibraryGrantHeader = "X-Gul-Library-Grant"
 const libraryGrantTTL = 2 * time.Minute
 
 type libraryGrant struct {
-	session auth.SessionGrant
-	expires time.Time
+	session   auth.SessionGrant
+	expires   time.Time
+	workspace string
 }
 
 // ConfigureLibrary is called before serving either listener.
 func (b *BrowserBoundary) ConfigureLibrary(origin string) { b.libraryOrigin = origin }
 
-func (b *BrowserBoundary) issueLibraryGrant(w http.ResponseWriter, r *http.Request) {
+func (b *BrowserBoundary) issueScopedLibraryGrant(w http.ResponseWriter, r *http.Request, routes *router.Router) {
 	if b.libraryOrigin == "" || !b.DesktopAllowed(r.Context()) {
 		http.Error(w, "desktop Library unavailable", http.StatusForbidden)
 		return
@@ -46,6 +47,22 @@ func (b *BrowserBoundary) issueLibraryGrant(w http.ResponseWriter, r *http.Reque
 	if err != nil {
 		http.Error(w, "Library session unavailable", http.StatusUnauthorized)
 		return
+	}
+	var selection struct {
+		Workspace string `json:"workspace"`
+	}
+	if !boundedCockpitJSON(w, r, &selection, 4096, "workspace") {
+		http.Error(w, "invalid Library grant request", http.StatusBadRequest)
+		return
+	}
+	if selection.Workspace != "" {
+		state, _ := r.Context().Value(authRequestKey{}).(*authRequest)
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		if routes == nil || routes.ConsoleScope(ctx, b.cockpitAccess(state), selection.Workspace) != nil {
+			http.Error(w, "Library workspace denied", http.StatusForbidden)
+			return
+		}
 	}
 	token := auth.NewSecret()
 	now := b.now()
@@ -63,7 +80,7 @@ func (b *BrowserBoundary) issueLibraryGrant(w http.ResponseWriter, r *http.Reque
 		http.Error(w, "Library grant unavailable", http.StatusTooManyRequests)
 		return
 	}
-	b.libraryGrants[auth.SecretDigest(token)] = libraryGrant{grant, now.Add(libraryGrantTTL)}
+	b.libraryGrants[auth.SecretDigest(token)] = libraryGrant{grant, now.Add(libraryGrantTTL), selection.Workspace}
 	b.mu.Unlock()
 	writeCockpitJSON(w, http.StatusOK, struct {
 		Origin string `json:"origin"`
@@ -108,7 +125,7 @@ func (b *BrowserBoundary) ProtectLibrary(next http.Handler, document bool) http.
 			http.Error(w, "Library grant expired", http.StatusUnauthorized)
 			return
 		}
-		state := &authRequest{owner: b, ingress: ingress(router.DesktopLibrary), origin: b.libraryOrigin}
+		state := &authRequest{owner: b, ingress: ingress(router.DesktopLibrary), origin: b.libraryOrigin, libraryWorkspace: grant.workspace}
 		ctx := context.WithValue(r.Context(), authRequestKey{}, state)
 		bound, release, err := b.Sessions.BindGrant(ctx, grant.session, r.URL.Path == LibraryWatchPath || r.URL.Path == libraryContextStagePath)
 		if err != nil {
@@ -116,6 +133,10 @@ func (b *BrowserBoundary) ProtectLibrary(next http.Handler, document bool) http.
 			return
 		}
 		defer release()
+		if document && !libraryDocumentMatches(r, grant.workspace) {
+			http.NotFound(w, r)
+			return
+		}
 		b.mu.Lock()
 		if _, active := b.libraryGrants[key]; active {
 			grant.expires = now.Add(libraryGrantTTL)
@@ -166,7 +187,7 @@ func (b *BrowserBoundary) LibraryRoutes(routes *router.Router) http.Handler {
 			return
 		}
 		var input router.RenderRequest
-		if !cockpitEventRequest(w, r, &input) {
+		if !cockpitEventRequest(w, r, &input) || access.Ingress == router.DesktopLibrary && input.Workspace != state.libraryWorkspace {
 			http.Error(w, "invalid Library request", http.StatusBadRequest)
 			return
 		}
@@ -227,10 +248,11 @@ func (b *BrowserBoundary) libraryContext(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	var in router.LibraryContextRequest
+	state, _ := ctx.Value(authRequestKey{}).(*authRequest)
 	var upload router.ContextUpload
 	var aborted func() bool
 	if r.URL.Path == libraryContextStagePath {
-		if !libraryContextMetadata(r, &in) || in.Ref != "" {
+		if !libraryContextMetadata(r, &in) || in.Ref != "" || in.Workspace != state.libraryWorkspace {
 			http.Error(w, "invalid Library context", http.StatusBadRequest)
 			return
 		}
@@ -250,7 +272,7 @@ func (b *BrowserBoundary) libraryContext(w http.ResponseWriter, r *http.Request,
 			upload.ContentLength = &r.ContentLength
 		}
 	} else {
-		if !cockpitEventRequest(w, r, &in) || in.Ref == "" {
+		if !cockpitEventRequest(w, r, &in) || in.Ref == "" || in.Workspace != state.libraryWorkspace {
 			http.Error(w, "invalid Library context", http.StatusBadRequest)
 			return
 		}
@@ -298,11 +320,53 @@ func (b *BrowserBoundary) cockpitAccess(state *authRequest) router.Access {
 	return router.Access{Ingress: router.Ingress(state.ingress), ShellOrigin: state.origin,
 		Current: func(ctx context.Context) (router.Identity, error) {
 			session, err := b.Sessions.Current(ctx)
-			result := router.Identity{PrincipalRef: session.PrincipalRef}
+			result := router.Identity{PrincipalRef: session.PrincipalRef, SubjectID: session.SubjectID}
 			if session.StepUpValid {
 				result.StepUpAt = session.StepUpAt
 			}
 			return result, err
 		},
 	}
+}
+
+// LibraryGrantWorkspace is available only after ProtectLibrary binds a grant.
+func LibraryGrantWorkspace(ctx context.Context) string {
+	state, _ := ctx.Value(authRequestKey{}).(*authRequest)
+	if state == nil || state.ingress != ingress(router.DesktopLibrary) {
+		return ""
+	}
+	return state.libraryWorkspace
+}
+
+func libraryDocumentMatches(r *http.Request, workspace string) bool {
+	if r.URL.RawPath != "" {
+		return false
+	}
+	if r.URL.Path == contracts.LibraryViewPath {
+		query, err := url.ParseQuery(r.URL.RawQuery)
+		if err != nil || query.Get("workspace") != workspace {
+			return false
+		}
+		if len(query) == 0 {
+			return workspace == ""
+		}
+		for name, values := range query {
+			if len(values) != 1 {
+				return false
+			}
+			switch name {
+			case "workspace", "document_id", "version_id", "page", "page_query", "page_fragment":
+			default:
+				return false
+			}
+		}
+		return contracts.LibraryID(query.Get("document_id")) && contracts.LibraryID(query.Get("version_id")) &&
+			(workspace == "" || contracts.ConsoleUUID(query.Get("document_id")) && contracts.ConsoleUUID(query.Get("version_id"))) &&
+			contracts.ConsolePage(query.Get("page")) && contracts.ConsolePageQuery(query.Get("page_query")) && contracts.ConsoleFragment(query.Get("page_fragment"))
+	}
+	parts := strings.Split(strings.TrimPrefix(r.URL.Path, contracts.LibraryLogicalPrefix), "/")
+	if workspace == "" {
+		return len(parts) == 2
+	}
+	return len(parts) == 4 && parts[0] == "w" && parts[1] == workspace
 }

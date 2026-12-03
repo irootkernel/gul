@@ -1,5 +1,5 @@
 import {connectLibraryFrame, sendLibraryFrameEvent, type LibraryRequest} from "./platform/library-transport";
-import {libraryPage, pagePart, type LibraryLocation} from "./read-router";
+import {libraryPage, consolePage, consolePageQuery, consoleFragment, type LibraryLocation} from "./read-router";
 
 export const librarySandbox = "allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-same-origin allow-top-navigation-by-user-activation";
 
@@ -15,7 +15,7 @@ const uuid = (value: unknown): value is string => typeof value === "string" && /
 const sha256 = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
 
 export function viewerLocation(value: unknown): LibraryLocation | undefined {
-  if (!object(value) || !libraryPage(value.page_path) || !pagePart(value.page_query) || !pagePart(value.page_fragment)) return undefined;
+  if (!object(value) || !consolePage(value.page_path) || !consolePageQuery(value.page_query) || !consoleFragment(value.page_fragment)) return undefined;
   return {page: value.page_path, query: value.page_query, fragment: value.page_fragment};
 }
 

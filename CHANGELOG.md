@@ -2,6 +2,10 @@
 
 ## v0.1.1 - Unreleased
 
+### Added
+
+- Open Haeryong's Korean Library screens in Gul. Search privately, edit inline plain-text Notes, review and revisit documents, save a reading location, and request job cancellation.
+
 ## v0.1.0 - 2026-11-28
 
 ### Added

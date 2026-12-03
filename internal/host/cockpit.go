@@ -213,6 +213,10 @@ func (r *cockpitRegistry) resolveMode(ctx context.Context, tool domain.ToolID, i
 		return target, serviceclient.ErrUnavailable
 	}
 	target.Service, target.Policies, target.CLI = service, binding.Policies, cli
+	target.CurrentRegistration = func() bool {
+		current, err := r.store.Get()
+		return err == nil && reflect.DeepEqual(current.Tools[tool], reg)
+	}
 	target.ObserveIncompatible = func() {
 		entry.mu.Lock()
 		defer entry.mu.Unlock()

@@ -5,7 +5,7 @@
 | Role | Sole authority for task identity, order, status, dependencies, and phase |
 | Revision | 2026-12-02 Registered D50 and E20-T0 for Dolgorae-optional cockpit operation in INIT-02 after Epic E19 and INIT-01 completion (`6c33308`). E18..E33 were registered on 2026-11-29 under D31..D46 |
 | Active Task | None |
-| Next | E21-T2 |
+| Next | E21-T3 |
 | Required provider | Dolgorae v2 daemon over the verified local Unix socket by default (D32); from E20-T0 onward Dolgorae is optional at runtime and can be disabled or set to manual start without blocking other cockpit areas (D50) |
 
 The E14 assembly and E2-T0 published v0.1.3 qualification are historical. Section 6 records the cutover shipped in Gul v0.1.0.
@@ -804,7 +804,7 @@ INIT-08, against the Gul release that E32 produces (D45).
 | Task | Phase | Status | Predecessors | Owned result and verification |
 | --- | --- | --- | --- | --- |
 | E21-T1 | Post-release | Completed | E20-T3; K2: Haeryong service profile | Haeryong adapter on the delivered socket: native envelope and error table, cockpit principal, epoch-scoped event cursors with forwarded resync, capability-gated areas; the streaming proxy and shell connected to the delivered Haeryong with the shell origins registered by the owner; the interim owner-pairing transport retired at this cutover |
-| E21-T2 | Post-release | Planned | E21-T1 | Library console: Haeryong's published Korean screens mounted through the Gul client transport; reads, search, references, Review, Revisit, Notes, reading positions and job cancel |
+| E21-T2 | Post-release | Completed | E21-T1 | Library console: Haeryong's published Korean screens mounted through the Gul client transport; reads, search, references, Review, Revisit, Notes, reading positions and job cancel |
 | E21-T3 | Post-release | Planned | E21-T2 | Remote reading through per-version mapped origins with Gul's shell as the parent, and the attachment fallback for unmapped versions |
 | E21-T4 | Post-release | Planned | E21-T3 | Lifecycle and local intake: two-step plan and commit showing Haeryong's impact, step-up for trash, purge and note delete, configuration Mac-local only, local directory import and file download in Gul.app |
 | E21-T5 | Post-release | Planned | E21-T4 | INIT-02 acceptance (D42): Gul's shell against the pinned delivered real Haeryong EPIC-014 build in an isolated Haeryong profile, local and remote, through the INIT-02 scenarios; evidence retained in Gul |
