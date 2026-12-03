@@ -19,6 +19,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/rootkernel/gul/internal/cockpit/contracts"
+	"github.com/rootkernel/gul/internal/domain"
 )
 
 // MaxEventFrameBytes bounds one SSE frame or NDJSON record.
@@ -84,6 +85,14 @@ func (c *Client) event(index int, mode string) (contracts.EventSource, error) {
 }
 
 func (c *Client) sendEvent(ctx context.Context, source contracts.EventSource, input Request, headers http.Header) (*http.Response, error) {
+	if c.tool == domain.ToolHaeryong && source == HaeryongLibraryEvents {
+		op := c.operations["events"]
+		if len(input.Params) != 0 || len(input.Query) != 0 || input.Body != nil ||
+			input.TrustedHeader.Get(PrincipalRefHeader) != "" {
+			return nil, ErrOperation
+		}
+		return c.call(ctx, op, input, headers)
+	}
 	if source.Operation != "" {
 		return c.call(ctx, c.operations[source.Operation], input, headers)
 	}
@@ -98,7 +107,7 @@ func (c *Client) sendEvent(ctx context.Context, source contracts.EventSource, in
 	for name, values := range headers {
 		merged[name] = values
 	}
-	return c.send(ctx, http.MethodGet, path, input.Query, merged, nil, false, contracts.Operation{}, nil)
+	return c.send(ctx, http.MethodGet, path, input.Query, merged, nil, false)
 }
 
 func (c *Client) openEvent(ctx context.Context, source contracts.EventSource, input Request, media, lastID string) (io.ReadCloser, error) {
@@ -505,4 +514,23 @@ func DecodeChangeMarker(body []byte) (ChangeMarker, error) {
 		return ChangeMarker{}, invalid
 	}
 	return marker, nil
+}
+
+// HaeryongResyncCursor validates the K2 head before the shared worker adopts it.
+func HaeryongResyncCursor(event SSEEvent) (string, error) {
+	doc, err := contracts.RequestObject([]byte(event.Data))
+	epoch, _ := doc["stream_epoch"].(string)
+	head, _ := doc["head"].(string)
+	cursor, _ := doc["resume_cursor"].(string)
+	_, seqErr := strconv.ParseUint(head, 10, 64)
+	if err != nil || !event.Resync || !event.HasID || !contracts.LibraryID(epoch) ||
+		seqErr != nil || !decimalSequence(head) || cursor != epoch+":"+head || cursor != event.ID {
+		return "", contracts.ErrIncompatible
+	}
+	return cursor, nil
+}
+
+func decimalSequence(value string) bool {
+	return value != "" && (len(value) == 1 || value[0] != '0') &&
+		!strings.ContainsFunc(value, func(ch rune) bool { return ch < '0' || ch > '9' })
 }

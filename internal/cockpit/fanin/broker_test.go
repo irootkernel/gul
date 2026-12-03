@@ -332,7 +332,7 @@ func TestReplayRechecksExposureAndPrincipal(t *testing.T) {
 		reg := contracts.ReadRegistration{Tool: source.Tool, ID: "renders", Profile: contracts.ProfileHaeryong,
 			Schemas: []string{"fixture/v1"}, Remote: true, RemoteFields: []string{"render_session_id state path alias"}}
 		makeRead := func() Observation {
-			raw := []byte(`{"data":{"render_session_id":"render-private","state":"ok","path":"at /Volumes/private","request_key":"mac-key","alias":"aq:haeryong:render:mac-key"}}`)
+			raw := []byte(`{"request_id":"fixture","data":{"render_session_id":"render-private","state":"ok","path":"at /Volumes/private","request_key":"mac-key","alias":"aq:haeryong:render:mac-key"}}`)
 			read, err := contracts.DecodeRead(reg, contracts.ReadInput{Body: raw, HTTPStatus: 200})
 			if err != nil {
 				t.Fatal(err)
@@ -567,5 +567,104 @@ func TestRegistrationReplacementResyncFencesOldWorker(t *testing.T) {
 		if kinds := pending(s); len(kinds) != 0 {
 			t.Fatalf("unexpected resync delivery: %v", kinds)
 		}
+	})
+}
+
+func TestSSESharedResyncCursorSurvivesSubscriberDeparture(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const head = "epoch:15"
+		resyncRead, finishResync := make(chan struct{}), make(chan struct{})
+		resumed := make(chan string, 1)
+		first := fixtureSource(domain.ToolHaeryong, "/events", "sse")
+		second := first
+		first.Open = func(ctx context.Context, resume string, opened func() error, _ func(Observation)) (string, error) {
+			if err := opened(); err != nil {
+				return resume, err
+			}
+			close(resyncRead)
+			select {
+			case <-ctx.Done():
+				return resume, ctx.Err()
+			case <-finishResync:
+				return head, ErrResync
+			}
+		}
+		second.Open = func(ctx context.Context, resume string, opened func() error, emit func(Observation)) (string, error) {
+			resumed <- resume
+			return idleStream(ctx, resume, opened, emit)
+		}
+		b := New(func(_ context.Context, view Viewer, _ domain.ToolID) ([]Source, error) {
+			if view.PrincipalRef == localViewer.PrincipalRef {
+				return []Source{first}, nil
+			}
+			return []Source{second}, nil
+		}, nil)
+		defer b.Close()
+		initial := subscribe(t, b, localViewer, Visible, "")
+		frame := nextFrame(t, initial, "snapshot")
+		remaining := subscribe(t, b, Viewer{Origin: Local, PrincipalRef: "second"}, Visible, frame.Cursor)
+		defer remaining.Close()
+		<-resyncRead
+		// The first stream has read the resync. Remove its subscriber
+		// before the broker creates the replacement from the other source.
+		initial.Close()
+		close(finishResync)
+		nextFrame(t, remaining, "resync")
+		if cursor := <-resumed; cursor != head {
+			t.Fatalf("replacement stream Last-Event-ID = %q, want %q", cursor, head)
+		}
+		nextFrame(t, remaining, "snapshot")
+	})
+}
+
+func TestSSEResyncSnapshotRetriesAfterFailedReconnect(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const head = "epoch:19"
+		resync := make(chan struct{})
+		cursors := make(chan string, 3)
+		source := fixtureSource(domain.ToolHaeryong, "/events", "sse")
+		var reads atomic.Int32
+		source.Read = func(context.Context, string) (Observation, error) {
+			return Observation{Native: []byte(fmt.Sprintf(`{"snapshot":%d}`, reads.Add(1)))}, nil
+		}
+		attempts := 0
+		source.Open = func(ctx context.Context, resume string, opened func() error, emit func(Observation)) (string, error) {
+			attempts++
+			cursors <- resume
+			switch attempts {
+			case 1:
+				if err := opened(); err != nil {
+					return resume, err
+				}
+				<-resync
+				return head, ErrResync
+			case 2:
+				return resume, serviceclient.ErrUnavailable
+			default:
+				before := reads.Load()
+				if err := opened(); err != nil {
+					return resume, err
+				}
+				if reads.Load() <= before {
+					t.Error("verified reconnect skipped its replacement snapshot")
+				}
+				emit(Observation{Native: []byte(`{"live":true}`)})
+				<-ctx.Done()
+				return resume, ctx.Err()
+			}
+		}
+		b := fixtureBroker(source)
+		defer b.Close()
+		s := subscribe(t, b, localViewer, Visible, "")
+		nextFrame(t, s, "snapshot")
+		close(resync)
+		nextFrame(t, s, "resync")
+		for i, want := range []string{"", head, head} {
+			if cursor := <-cursors; cursor != want {
+				t.Fatalf("attempt %d Last-Event-ID = %q, want %q", i+1, cursor, want)
+			}
+		}
+		nextFrame(t, s, "snapshot")
+		nextFrame(t, s, "event")
 	})
 }

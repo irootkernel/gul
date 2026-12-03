@@ -42,7 +42,7 @@ type ChannelHost = {
   version: string;
   firstPage: string;
   logicalRoute: string;
-  contexts(binding: RenderBinding, signal: AbortSignal): Contexts;
+  contexts?: ((binding: RenderBinding, signal: AbortSignal) => Contexts) | undefined;
   location(location: LibraryLocation): void;
   ready(ready: boolean): void;
   display(type: string, payload: Payload): void;
@@ -50,7 +50,7 @@ type ChannelHost = {
 
 export class LibraryViewerChannel {
   #active: {binding: RenderBinding; port: MessagePort; abort: AbortController; incoming: number; outgoing: number;
-    contexts: Contexts; ready: boolean; displaySequence: number; focus: string | undefined} | undefined;
+    contexts: Contexts | undefined; ready: boolean; displaySequence: number; focus: string | undefined} | undefined;
   #announcements = new Set<string>();
   #instances = new Set<string>();
   #disposed = false;
@@ -72,7 +72,7 @@ export class LibraryViewerChannel {
     const {port1, port2} = new MessageChannel();
     const abort = new AbortController();
     this.#active = {binding, port: port1, abort, incoming: 0, outgoing: 0, ready: false, displaySequence: 0, focus: undefined,
-      contexts: this.host.contexts(binding, abort.signal)};
+      contexts: this.host.contexts?.(binding, abort.signal)};
     port1.onmessage = ({data}) => {void this.#receive(port1, data).catch(() => {});};
     port1.onmessageerror = () => {if (this.#active?.port === port1) this.#closePort();};
     this.host.location(location);
@@ -116,7 +116,7 @@ export class LibraryViewerChannel {
             payload.selected_text !== undefined && typeof payload.selected_text !== "string" ||
             payload.context_ref !== undefined && typeof payload.context_ref !== "string") return;
         active.incoming = active.displaySequence = sequence;
-        if (typeof payload.context_ref === "string" && !await active.contexts.verifies(payload.context_ref)) return;
+        if (typeof payload.context_ref === "string" && !await active.contexts?.verifies(payload.context_ref)) return;
         if (this.#active === active && active.displaySequence === sequence) this.host.display(type, payload);
         break;
       }
@@ -139,6 +139,7 @@ export class LibraryViewerChannel {
         if (!uuid(payload.transfer_id)) return;
         active.incoming = sequence;
         try {
+          if (!active.contexts) throw new Error("context unavailable");
           const reply = await active.contexts.transfer(type, payload);
           if (this.#active === active) this.#send(reply.type, reply.payload);
         } catch {
@@ -177,18 +178,15 @@ export class LibraryViewerChannel {
 }
 
 const credit = 65536;
-const fixtureContextLimit = 8 * 1024 * 1024;
 async function digest(bytes: ArrayBuffer) {
   return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), x => x.toString(16).padStart(2, "0")).join("");
 }
 
-// The fixture seals actual bytes against one active render and checks the
-// binding again for every ready or echoed ref. Closing the port aborts work.
-export function fixtureContexts(request: LibraryRequest, render: {session_id: string; workspace: string}, binding: RenderBinding, signal: AbortSignal): Contexts {
-  type Transfer = {media: string; chunks: ArrayBuffer[]; accepted: Map<number, string>; offset: number; ref?: string; digest?: string};
+// Stage bytes on the Mac and prove freshness before publishing a context ref.
+export function libraryContexts(request: LibraryRequest, render: {session_id: string; workspace: string}, binding: RenderBinding, signal: AbortSignal): Contexts {
+  type Transfer = {media: string; chunks: Blob[]; accepted: Map<number, string>; offset: number; ref?: string; digest?: string};
   const records = new Map<string, Transfer>();
   const sealed = new Map<string, string>();
-  let buffered = 0;
   let queue: Promise<unknown> = Promise.resolve();
   const scope = {...render, ...binding};
   signal.addEventListener("abort", () => {records.clear(); sealed.clear();}, {once: true});
@@ -196,7 +194,7 @@ export function fixtureContexts(request: LibraryRequest, render: {session_id: st
     const hash = sealed.get(ref);
     if (!hash || signal.aborted) return false;
     const response = await request("Context", {...scope, context_ref: ref, bytes_sha256: hash}, {signal});
-    return response.ok && !signal.aborted;
+    return response.status === 304 && !signal.aborted;
   }
   async function transfer(type: string, body: Payload) {
     if (signal.aborted) throw new Error("closed context");
@@ -204,16 +202,15 @@ export function fixtureContexts(request: LibraryRequest, render: {session_id: st
     const ack = (offset: number) => ({type: "context.transfer.ack", payload: {transfer_id: id, next_offset: offset, credit_bytes: credit}});
     let record = records.get(id);
     if (type === "context.transfer.begin") {
-      if (body.media_type !== "application/json" && body.media_type !== "text/plain" || record && record.media !== body.media_type) throw new Error("context media mismatch");
+      if (body.media_type !== "application/json" || record && record.media !== body.media_type) throw new Error("context media mismatch");
       if (!record) {
-        if (records.size >= 32) throw new Error("fixture transfer limit");
+        if (records.size >= 32) throw new Error("context transfer limit");
         record = {media: body.media_type, chunks: [], accepted: new Map(), offset: 0};
         records.set(id, record);
       }
       return ack(record.offset);
     }
     if (type === "context.transfer.abort") {
-      if (record && !record.ref) buffered -= record.offset;
       records.delete(id);
       return ack(record?.offset ?? 0);
     }
@@ -229,30 +226,26 @@ export function fixtureContexts(request: LibraryRequest, render: {session_id: st
         if (record.accepted.get(offset) !== hash) throw new Error("context replay mismatch");
         return ack(record.offset);
       }
-      if (record.ref || buffered + bytes.byteLength > fixtureContextLimit) throw new Error("fixture context limit");
+      if (record.ref || !Number.isSafeInteger(record.offset + bytes.byteLength)) throw new Error("invalid context offset");
       record.accepted.set(offset, hash);
-      record.chunks.push(bytes);
+      record.chunks.push(new Blob([bytes]));
       record.offset += bytes.byteLength;
-      buffered += bytes.byteLength;
       return ack(record.offset);
     }
     if (!record.ref) {
-      const bytes = await new Blob(record.chunks).arrayBuffer();
-      if (await digest(bytes) !== hash || signal.aborted) throw new Error("invalid final context digest");
-      const data = new Uint8Array(bytes);
-      let text = "";
-      for (let offset = 0; offset < data.length; offset += 8192) text += String.fromCharCode(...data.subarray(offset, offset + 8192));
-      const response = await request("Context", {...scope, bytes: btoa(text), bytes_sha256: hash, media_type: record.media}, {signal});
-      if (!response.ok || signal.aborted) throw new Error("fixture sealing failed");
+      // A Blob lets the browser stream the raw bytes over the loopback HTTP/1.1 connection.
+      const body = new Blob(record.chunks, {type: record.media});
+      const response = await request("ContextStage", {...scope, bytes_sha256: hash}, {signal, body});
+      if (!response.ok || signal.aborted) throw new Error("context staging failed");
       const receipt: unknown = await response.json();
-      if (!object(receipt) || typeof receipt.context_ref !== "string" || receipt.bytes_sha256 !== hash) throw new Error("fixture receipt mismatch");
+      if (!object(receipt) || typeof receipt.context_ref !== "string" || receipt.bytes_sha256 !== hash) throw new Error("context receipt mismatch");
       record.ref = receipt.context_ref;
       record.digest = hash;
       record.chunks = [];
-      buffered -= record.offset;
       sealed.set(record.ref, hash);
-    } else if (record.digest !== hash || !await verifies(record.ref)) {
-      throw new Error("fixture proof changed");
+    }
+    if (record.digest !== hash || !await verifies(record.ref)) {
+      throw new Error("context proof changed");
     }
     return {type: "context.transfer.ready", payload: {transfer_id: id, context_ref: record.ref, bytes_sha256: hash}};
   }

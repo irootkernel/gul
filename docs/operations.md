@@ -36,6 +36,31 @@ Dolgorae has a built-in row. The Mac app shows the active Manager's socket and
 v2 probe status alongside Gul's pinned consumer OpenAPI digest. The remote
 registry omits Dolgorae while it is disabled.
 
+## Register the Haeryong K2 profile
+
+In Mac desktop Settings, register the profile name and physical profile
+directory containing `cockpit/api.sock`. The schema pin is
+`sha256:d1123e440f7d380ed75114e5de1ed77ecc53314c0887bd4706f9498f900af03f`.
+The full physical socket path must fit in 103 bytes. An old E20 pin
+shows as incompatible. Saving the K2 pin and restarting the producer, when
+needed, are owner actions. Gul checks the running socket independently of
+Dolgorae.
+
+Use the Haeryong owner's `cli.md` authentication procedure to register the
+shell origins for the chosen profile. Use `http://127.0.0.1:17425` for Gul.app,
+`http://127.0.0.1:17426` for Gul-dev and the configured Tailnet HTTPS origin
+for remote viewers. Keep the Haeryong renderer origins distinct from those
+shell origins. The **Allow remote Haeryong AI** setting is off by default.
+It has no effect on operations that Gul has not separately approved.
+
+During startup Gul removes the retired `haeryong_owner_pairing` config key.
+For R3-15, authenticate as the Haeryong owner in the original profile, list
+the retained device sessions with `GET /api/v1/sessions` and identify the
+old Gul pairing. Revoke only that session with `DELETE /api/v1/sessions/{id}`.
+List sessions again to confirm revocation and that other devices are still
+active. Handle the retired credential file through the owner's existing
+secret management procedure.
+
 ## Dolgorae runtime controls
 
 Open **설정 → Mac 호스트** in the Mac app. **Dolgorae 사용** controls session

@@ -19,12 +19,14 @@ type worker struct {
 	marker  string
 	stopped bool
 	pollCooldown
-	reconnectAt  time.Time
-	detached     bool
-	waitRetry    time.Duration
-	waitScopes   []string
-	change       string
-	reviewActive bool
+	reconnectAt       time.Time
+	detached          bool
+	waitRetry         time.Duration
+	waitScopes        []string
+	change            string
+	reviewActive      bool
+	resumeCursor      string
+	snapshotCompleted bool
 }
 
 // reconcile runs under the broker lock. A canceled slot stays occupied until
@@ -64,6 +66,10 @@ func (b *Broker) reconcile() {
 			if wanted && node.sameBinding(source) && source.Mode == "wait" {
 				// Transport retry state belongs to the slot, across a tool resync.
 				b.nodes[key] = &worker{source: source, era: era, waitRetry: node.waitRetry}
+			} else if wanted && node.sameBinding(source) && source.Mode == "sse" {
+				// A new subscriber's source must resume the same verified stream.
+				// The new broker epoch still requires a replacement snapshot.
+				b.nodes[key] = &worker{source: source, era: era, resumeCursor: node.resumeCursor}
 			} else {
 				if node.source.Mode == "poll" {
 					b.saveCooldown(key, node.pollCooldown)
@@ -466,7 +472,7 @@ func (b *Broker) waitSnapshot(ctx context.Context, node *worker, source Source, 
 
 func (b *Broker) runStream(ctx context.Context, node *worker) error {
 	source := node.source
-	var resume string
+	resume := node.resumeCursor
 	backoff := 250 * time.Millisecond
 	capture := func() error {
 		value, err := source.Read(ctx, "")
@@ -488,8 +494,11 @@ func (b *Broker) runStream(ctx context.Context, node *worker) error {
 		}
 		received := false
 		next, err := source.Open(ctx, resume, func() error {
-			if resume == "" && source.Mode == "sse" {
-				return capture()
+			if source.Mode == "sse" && !node.snapshotCompleted {
+				if err := capture(); err != nil {
+					return err
+				}
+				node.snapshotCompleted = true
 			}
 			return nil
 		}, func(value Observation) {
@@ -499,7 +508,12 @@ func (b *Broker) runStream(ctx context.Context, node *worker) error {
 		if ctx.Err() != nil {
 			break
 		}
-		if err == nil || errors.Is(err, ErrResync) || errors.Is(err, contracts.ErrIncompatible) {
+		if errors.Is(err, ErrResync) {
+			node.resumeCursor, node.snapshotCompleted = next, false
+			return err
+		}
+		if err == nil || errors.Is(err, contracts.ErrIncompatible) {
+			node.resumeCursor, node.snapshotCompleted = "", false
 			return err
 		}
 		if received {
@@ -509,9 +523,10 @@ func (b *Broker) runStream(ctx context.Context, node *worker) error {
 			break
 		}
 		if (received || resume != "") && next == "" {
+			node.resumeCursor, node.snapshotCompleted = "", false
 			return ErrResync
 		}
-		resume = next
+		resume, node.resumeCursor = next, next
 		backoff = min(2*backoff, 5*time.Second)
 	}
 	return ctx.Err()

@@ -152,14 +152,18 @@ type Target struct {
 	Workspace           clirunner.Target
 	OpenPrincipal       PrincipalOpen
 	OwnsPrincipal       func(context.Context, string) (bool, error)
+	ClosePrincipal      func(context.Context, string, string) error
 	ObserveIncompatible func()
+	RemoteAIEnabled     func() bool
+	WatchLibrary        func(context.Context, Access, string, string, func(string) error) error
 }
 
 type Resolver func(ctx context.Context, tool domain.ToolID, workspace string, remote bool) (Target, error)
 
 type Router struct {
 	resolve       Resolver
-	ownerPairing  bool
+	contexts      map[string]stagedContext
+	renderLeases  map[renderContextKey]time.Time
 	mu            sync.Mutex
 	confirmations map[string]confirmation
 	refreshUntil  time.Time
@@ -167,11 +171,7 @@ type Router struct {
 }
 
 func New(resolve Resolver) *Router {
-	return NewWithHaeryongOwnerPairing(resolve, false)
-}
-
-func NewWithHaeryongOwnerPairing(resolve Resolver, enabled bool) *Router {
-	return &Router{resolve: resolve, ownerPairing: enabled, confirmations: make(map[string]confirmation)}
+	return &Router{resolve: resolve, confirmations: make(map[string]confirmation), contexts: make(map[string]stagedContext), renderLeases: make(map[renderContextKey]time.Time)}
 }
 
 type purpose uint8
@@ -207,11 +207,13 @@ func (r *Router) route(ctx context.Context, access Access, input Input, why purp
 		return Result{}, failure
 	}
 	remote := access.Ingress == Remote
-	if r.ownerPairing && input.Tool == domain.ToolHaeryong {
-		read, allowed := serviceclient.HaeryongLibraryReadByID(input.Operation)
-		if !allowed || read.File != (why == download) || input.Plan != nil || input.Confirmed ||
-			input.Confirmation != "" || input.Recover || input.Key != "" || input.CLI != nil ||
-			input.Stream != nil || len(input.Arguments.Body) != 0 || !read.ValidArguments(input.Arguments.Params, input.Arguments.Query) {
+	if input.Tool == domain.ToolHaeryong {
+		switch input.Operation {
+		case "get-configuration", "head-configuration":
+			if access.Ingress != Desktop {
+				return Result{}, denied()
+			}
+		case "context-create", "get-contexts-id":
 			return Result{}, denied()
 		}
 	}
@@ -336,7 +338,10 @@ func (c invocation) operation(id string) (contracts.Operation, Policy, *Failure)
 	op, found := c.target.Service.Operation(id)
 	policy, bound := c.target.Policies[id]
 	if c.target.Registration.ID == domain.ToolHaeryong &&
-		slices.Contains([]string{serviceclient.RenderOpenPath, serviceclient.RenderRenewPath, serviceclient.RenderClosePath, FixtureContextPath, FixtureContextProofPath}, op.Path) {
+		slices.Contains([]string{serviceclient.RenderOpenPath, serviceclient.RenderRenewPath, serviceclient.RenderClosePath, "/api/v1/contexts", "/api/v1/contexts/{id}"}, op.Path) {
+		return op, policy, denied()
+	}
+	if c.target.Registration.ID == domain.ToolHaeryong && op.Path == "/api/v1/configuration" && c.access.Ingress != Desktop {
 		return op, policy, denied()
 	}
 	if !found || !bound || op.Blocking || op.PrincipalEnd || op.Class == "local_only" || op.Actor == "project" ||
@@ -351,14 +356,14 @@ func (c invocation) operation(id string) (contracts.Operation, Policy, *Failure)
 		return op, policy, denied()
 	}
 	switch c.haeryongContent(op) {
-	case haeryongChunk, haeryongDirectContext:
+	case haeryongChunk:
 		if c.access.Ingress == Remote || c.purpose != invoke || op.Confirm != nil {
 			return op, policy, denied()
 		}
 		if op.Body != "stream" || op.Shape == nil || op.Response == "stream" || op.PrincipalBound {
 			return op, policy, incompatible()
 		}
-	case haeryongFile, haeryongContext:
+	case haeryongFile:
 		if c.purpose != download || op.Confirm != nil {
 			return op, policy, denied()
 		}
@@ -366,7 +371,12 @@ func (c invocation) operation(id string) (contracts.Operation, Policy, *Failure)
 			return op, policy, incompatible()
 		}
 	}
-	if c.access.Ingress == Remote && !remotePermitted(c.target.Registration.ID, op, policy) {
+	if c.access.Ingress == Remote && (c.target.Registration.ID == domain.ToolHaeryong &&
+		(op.Response == "stream" && op.ID != "library-file" ||
+			op.Path == "/api/v1/configuration" ||
+			op.Cost == "provider" && (op.Requires != "features.ai" || c.purpose != invoke ||
+				c.target.RemoteAIEnabled == nil || !c.target.RemoteAIEnabled())) ||
+		!remotePermitted(c.target.Registration.ID, op, policy)) {
 		return op, policy, denied()
 	}
 	if c.purpose == background && (op.Class != "read" || op.Cost != "" || len(op.Effects) != 0 ||
@@ -389,9 +399,7 @@ type haeryongContent uint8
 
 const (
 	haeryongChunk haeryongContent = iota + 1
-	haeryongDirectContext
 	haeryongFile
-	haeryongContext
 )
 
 func (c invocation) haeryongContent(op contracts.Operation) haeryongContent {
@@ -401,12 +409,8 @@ func (c invocation) haeryongContent(op contracts.Operation) haeryongContent {
 	switch {
 	case op.Method == http.MethodPut && op.Path == "/api/v1/uploads/{id}/entries":
 		return haeryongChunk
-	case op.Method == http.MethodPost && op.Path == "/api/v1/contexts" && op.Body == "stream":
-		return haeryongDirectContext
 	case op.Method == http.MethodGet && op.Path == "/api/v1/versions/{id}/file":
 		return haeryongFile
-	case op.Method == http.MethodGet && op.Path == "/api/v1/contexts/{id}":
-		return haeryongContext
 	}
 	return 0
 }
@@ -414,7 +418,9 @@ func (c invocation) haeryongContent(op contracts.Operation) haeryongContent {
 func remotePermitted(tool domain.ToolID, op contracts.Operation, policy Policy) bool {
 	usageRefresh := tool == domain.ToolGaebokchi && op.Class == "read_with_effect"
 	if op.Remote == nil || !*op.Remote || policy.RemoteClass != op.Class ||
-		op.Cost == "provider" || slices.Contains(op.Effects, "provider-network") && !usageRefresh {
+		op.Cost == "provider" && tool != domain.ToolHaeryong ||
+		slices.Contains(op.Effects, "provider-network") && !usageRefresh &&
+			!(tool == domain.ToolHaeryong && op.Cost == "provider") {
 		return false
 	}
 	switch tool {
@@ -425,7 +431,7 @@ func remotePermitted(tool domain.ToolID, op contracts.Operation, policy Policy) 
 	case domain.ToolGaebokchi:
 		return op.Class == "read" || op.Class == "read_with_effect"
 	case domain.ToolHaeryong:
-		if op.Method == http.MethodPost && op.Path == "/api/v1/contexts" {
+		if op.Path == "/api/v1/contexts" || op.Path == "/api/v1/contexts/{id}" || op.Path == "/api/v1/configuration" {
 			return false
 		}
 		fallthrough

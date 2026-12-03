@@ -115,3 +115,13 @@ AND j.open_pending=0 AND j.status='tracked' AND j.handle_id<>'' AND `+activeSess
 		target.ToolID, target.EndpointID, target.PinID, target.InstanceID, handle, timestamp(r.store.now())).Scan(&owner, &count)
 	return err == nil && count == 1 && owner == principal, err
 }
+
+// ClosePrincipalHandle drops the confirmed handle for an acknowledged explicit
+// close. Pending cleanup for other handles or principals stays available.
+func (r AuthRepository) ClosePrincipalHandle(ctx context.Context, principal string, target auth.CleanupTarget, handle string) error {
+	_, err := r.store.writer.ExecContext(ctx, `DELETE FROM principal_cleanup_jobs
+WHERE principal_ref=? AND tool_id=? AND endpoint_id=? AND pin_id=? AND instance_id=?
+AND handle_id=? AND open_pending=0 AND status='tracked'`,
+		principal, target.ToolID, target.EndpointID, target.PinID, target.InstanceID, handle)
+	return err
+}

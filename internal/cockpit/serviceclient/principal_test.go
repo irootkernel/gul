@@ -75,13 +75,13 @@ func TestPrincipalCleanupRejectionPolicy(t *testing.T) {
 		reason string
 		retry  bool
 	}{
-		{"denied even on 503", 503, `{"error":{"code":"DENIED","retryable":false,"message":"private native text"}}`, "tool_cleanup_denied", false},
-		{"fix request", 400, `{"error":{"code":"BAD_INPUT"}}`, "tool_cleanup_fix_request", false},
-		{"incompatible", 409, `{"error":{"code":"BAD_CONTRACT"}}`, "tool_cleanup_incompatible", false},
-		{"declared retry", 503, `{"error":{"code":"BUSY","retryable":true}}`, "", true},
-		{"retry bit disagreement", 503, `{"error":{"code":"BUSY","retryable":false}}`, "tool_cleanup_retry_not_authorized", false},
-		{"status disagreement", 500, `{"error":{"code":"BUSY","retryable":true}}`, "tool_cleanup_operator_repair", false},
-		{"unknown error", 503, `{"error":{"code":"UNKNOWN","retryable":true}}`, "tool_cleanup_operator_repair", false},
+		{"denied even on 503", 503, `{"request_id":"fixture","error":{"code":"DENIED","retryable":false,"message":"private native text","details":{}}}`, "tool_cleanup_denied", false},
+		{"fix request", 400, `{"request_id":"fixture","error":{"code":"BAD_INPUT","message":"fixture","retryable":false,"details":{}}}`, "tool_cleanup_fix_request", false},
+		{"incompatible", 409, `{"request_id":"fixture","error":{"code":"BAD_CONTRACT","message":"fixture","retryable":false,"details":{}}}`, "tool_cleanup_incompatible", false},
+		{"declared retry", 503, `{"request_id":"fixture","error":{"code":"BUSY","retryable":true,"message":"fixture","details":{}}}`, "", true},
+		{"retry bit disagreement", 503, `{"request_id":"fixture","error":{"code":"BUSY","retryable":false,"message":"fixture","details":{}}}`, "tool_cleanup_retry_not_authorized", false},
+		{"status disagreement", 500, `{"request_id":"fixture","error":{"code":"BUSY","retryable":true,"message":"fixture","details":{}}}`, "tool_cleanup_operator_repair", false},
+		{"unknown error", 503, `{"request_id":"fixture","error":{"code":"UNKNOWN","retryable":true,"message":"fixture","details":{}}}`, "tool_cleanup_operator_repair", false},
 		{"gateway outage", 503, "unavailable", "", true},
 		{"gateway JSON without tool envelope", 502, `{"error":"bad gateway"}`, "", true},
 		{"unstructured rejection", 403, "forbidden", "tool_cleanup_http_403", false},

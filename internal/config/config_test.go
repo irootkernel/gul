@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -327,28 +328,72 @@ func TestDolgoraeModeDefaultsAndExplicitFalseRoundTrip(t *testing.T) {
 	}
 }
 
-func TestHaeryongOwnerPairingConfig(t *testing.T) {
-	record := initial()
-	unconfigured, err := json.Marshal(record)
-	if err != nil || strings.Contains(string(unconfigured), "haeryong_owner_pairing") {
-		t.Fatal("legacy config emitted a D18 binding")
-	}
-	path := filepath.Join(configRoot(t), "owner")
-	record.HaeryongOwnerPairing = &HaeryongOwnerPairing{
-		Profile: "fixture", Origin: "http://127.0.0.1:9750", LibraryID: "fixture-library",
-		CredentialFile: path, TokenFingerprint: "sha256:" + strings.Repeat("a", 64),
-	}
-	store, err := Open(filepath.Dir(path), record)
+func TestHaeryongLegacyConfigMigration(t *testing.T) {
+	root := configRoot(t)
+	store, err := Open(root, initial())
 	if err != nil {
 		t.Fatal(err)
 	}
-	saved, err := store.Get()
-	if err != nil || saved.HaeryongOwnerPairing == nil || *saved.HaeryongOwnerPairing != *record.HaeryongOwnerPairing {
-		t.Fatal("D18 binding failed to round-trip")
+	reg := domain.ToolRegistration{ID: domain.ToolHaeryong, Enabled: true, Remote: true,
+		Locator: domain.ToolLocator{Kind: domain.LocatorRoot, Path: root, Profile: "fixture"},
+		Pin:     domain.ToolPin{Kind: domain.PinDigest, Value: "sha256:" + strings.Repeat("a", 64)}}
+	if _, err := store.Update(1, func(r *Record) error {
+		r.Tools = map[domain.ToolID]domain.ToolRegistration{reg.ID: reg}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
 	}
-	copied := clone(saved)
-	copied.HaeryongOwnerPairing.Origin = "http://localhost:9750"
-	if Valid(copied) || !Valid(saved) {
-		t.Fatal("invalid D18 origin passed validation or changed the stored copy")
+	path := filepath.Join(root, "config.json")
+	original, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	duplicate := append(original[:len(original)-1:len(original)-1], []byte(`,"haeryong_owner_pairing":null,"HAERYONG_OWNER_PAIRING":null}`)...)
+	if err := os.WriteFile(path, duplicate, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(root); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("Load accepted duplicate retired keys: %v", err)
+	}
+	if _, err := Open(root, initial()); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("Open accepted duplicate retired keys: %v", err)
+	}
+	if bytes, err := os.ReadFile(path); err != nil || string(bytes) != string(duplicate) {
+		t.Fatal("duplicate-key rejection rewrote config")
+	}
+	body := append(original[:len(original)-1:len(original)-1], []byte(`,"HAERYONG_OWNER_PAIRING":{"credential_file":"/fixture/never-open","origin":"http://127.0.0.1:1"}}`)...)
+	if err := os.WriteFile(path, body, 0600); err != nil {
+		t.Fatal(err)
+	}
+	before, err := Load(root)
+	if err != nil || before.Revision != 2 || !reflect.DeepEqual(before.Tools[reg.ID], reg) {
+		t.Fatalf("read-only legacy record: %+v, %v", before, err)
+	}
+	readback, _ := os.ReadFile(path)
+	if string(readback) != string(body) {
+		t.Fatal("Load changed config bytes")
+	}
+	store, err = Open(root, initial())
+	if err != nil {
+		t.Fatal(err)
+	}
+	after, err := store.Get()
+	if err != nil || after.Revision != 3 || !reflect.DeepEqual(after.Tools[reg.ID], reg) {
+		t.Fatalf("migrated record: %+v, %v", after, err)
+	}
+	raw, _ := os.ReadFile(path)
+	var got, want map[string]json.RawMessage
+	if json.Unmarshal(raw, &got) != nil || json.Unmarshal(original, &want) != nil {
+		t.Fatal("invalid config bytes")
+	}
+	want["revision"] = json.RawMessage("3")
+	if !reflect.DeepEqual(got, want) {
+		t.Fatal("migration changed another config field")
+	}
+	if _, err := Open(root, initial()); err != nil {
+		t.Fatal(err)
+	}
+	if after, err := store.Get(); err != nil || after.Revision != 3 {
+		t.Fatalf("reopen revision: %d, %v", after.Revision, err)
 	}
 }

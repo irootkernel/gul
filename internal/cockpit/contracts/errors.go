@@ -84,8 +84,14 @@ func ClassifyServiceError(profile EnvelopeProfile, entries []ErrorEntry, status 
 		return RemoteError{}, false
 	}
 	native, ok := doc["error"].(object)
-	if !ok {
+	if profile == ProfileHaeryong {
+		_, native, ok = haeryongEnvelope(doc, status)
+	}
+	if !ok || native == nil {
 		return RemoteError{}, false
+	}
+	if profile == ProfileHaeryong && !validHaeryongError(native) {
+		return unknownToolError(), true
 	}
 	switch profile {
 	case ProfileAquarium, ProfileSorage, ProfileHaeryong, ProfileHaepari:
@@ -112,7 +118,9 @@ func classifyError(profile EnvelopeProfile, entries []ErrorEntry, native errorEv
 	entry := entries[i]
 	finalRetryable := *entry.Retryable
 	switch profile {
-	case ProfileAquarium, ProfileGaori, ProfileHaeryong:
+	case ProfileHaeryong:
+		return RemoteError{Code: entry.Code, Class: entry.ActionClass, Retryable: finalRetryable && native.retryable != nil && *native.retryable}
+	case ProfileAquarium, ProfileGaori:
 		if native.retryable == nil || *native.retryable != finalRetryable {
 			finalRetryable = false
 		}

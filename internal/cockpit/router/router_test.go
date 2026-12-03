@@ -2,11 +2,11 @@ package router
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
 	"maps"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/http/httptrace"
@@ -85,7 +85,6 @@ func request(operation string) Input {
 
 type fixtureOptions struct {
 	tool            domain.ToolID
-	ownerPairing    bool
 	operations      []contracts.Operation
 	policies        map[string]Policy
 	index           []contracts.ContractOperation
@@ -95,13 +94,19 @@ type fixtureOptions struct {
 
 func registerFixture(t *testing.T, opts fixtureOptions, handler http.HandlerFunc) (Target, *atomic.Int32, error) {
 	t.Helper()
-	const manifestPath = "/aquarium/operations"
+	const manifestPath = contracts.HaeryongManifestPath
 	kind := "openapi-3.1"
 	contract := []byte(`{"openapi":"3.1.0","paths":{}}`)
 	index := contracts.ManifestContract{Tool: domain.ToolSorage, Base: "/api", Kind: kind, Operations: opts.index}
 	if opts.tool != "" {
 		index.Tool = opts.tool
 		index.Base = "/api/v1"
+		kind = "json-schema-2020-12"
+		index.Kind = kind
+		opts.operations = append(opts.operations, contracts.Operation{ID: "events", Method: "GET", Path: serviceclient.HaeryongLibraryEvents.Path, Body: "none", Response: "stream", Class: "read", Blocking: true, Remote: new(true)})
+		if opts.index != nil {
+			index.Operations = append(index.Operations, contracts.ContractOperation{Method: "GET", Path: serviceclient.HaeryongLibraryEvents.Path, OperationID: "events"})
+		}
 	}
 	ids, classes := []string{}, []string{}
 	for _, op := range opts.operations {
@@ -126,17 +131,20 @@ func registerFixture(t *testing.T, opts fixtureOptions, handler http.HandlerFunc
 	}
 	desc := contracts.Describe{Schema: "aquarium.describe/v1", Tool: index.Tool, ToolVersion: "1.0.0", Manifest: manifestPath,
 		API: []contracts.API{{Base: pin.Base, Contract: kind, Digest: pin.ContractDigest, Envelope: pin.Envelope}}}
+	if opts.tool == domain.ToolHaeryong {
+		desc.InstanceID = "fixture"
+		desc.Events = []contracts.EventSource{serviceclient.HaeryongLibraryEvents}
+	}
 	var calls atomic.Int32
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Owner pairing must be rejected before discovery, too.
-		if opts.ownerPairing || r.URL.Path != "/describe" && r.URL.Path != manifestPath {
+	wireHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/aquarium/v1/describe" && r.URL.Path != manifestPath {
 			calls.Add(1)
 		}
-		if r.Header.Get("Authorization") != "Bearer "+fixtureToken {
+		if opts.tool != domain.ToolHaeryong && r.Header.Get("Authorization") != "Bearer "+fixtureToken {
 			t.Error("wrong endpoint credential")
 		}
 		switch r.URL.Path {
-		case "/describe":
+		case "/aquarium/v1/describe":
 			_ = json.NewEncoder(w).Encode(desc)
 		case manifestPath:
 			_, _ = w.Write(manifest)
@@ -144,12 +152,15 @@ func registerFixture(t *testing.T, opts fixtureOptions, handler http.HandlerFunc
 			checkI2Headers(t, r.Header)
 			handler(w, r)
 		}
-	}))
-	t.Cleanup(server.Close)
+	})
 	root := t.TempDir()
-	tokenFile := filepath.Join(root, "token")
-	if err := os.WriteFile(tokenFile, []byte(fixtureToken), 0600); err != nil {
-		t.Fatal(err)
+	if opts.tool == domain.ToolHaeryong {
+		var err error
+		root, err = os.MkdirTemp("/tmp", "gul-e21-proxy-")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.RemoveAll(root) })
 	}
 	indexPin, err := serviceclient.ManifestContractDigest(pin.ContractDigest, index)
 	if err != nil {
@@ -161,13 +172,36 @@ func registerFixture(t *testing.T, opts fixtureOptions, handler http.HandlerFunc
 	if reg.ID == domain.ToolHaeryong {
 		reg.Locator.Profile = "test-profile"
 	}
-	endpoint := serviceclient.Endpoint{Transport: serviceclient.LoopbackCredential, Origin: server.URL,
-		Credential: &serviceclient.CredentialBinding{Tool: reg.ID, Origin: server.URL, Kind: serviceclient.DedicatedClient,
-			Path: tokenFile, DescribePath: "/describe", AllowedManifestPaths: []string{manifestPath},
-			AllowedOperationIDs: ids, AllowedOperationClasses: classes,
-			VerifyToken: func(token []byte) bool { return string(token) == fixtureToken }}}
-	if opts.ownerPairing {
-		endpoint.Credential.Kind = serviceclient.OwnerPairing
+	var endpoint serviceclient.Endpoint
+	if reg.ID == domain.ToolHaeryong {
+		socket, err := serviceclient.HaeryongSocketPath(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Mkdir(filepath.Dir(socket), 0700); err != nil {
+			t.Fatal(err)
+		}
+		listener, err := net.Listen("unix", socket)
+		if err != nil {
+			t.Fatal(err)
+		}
+		server := &http.Server{Handler: wireHandler}
+		go func() { _ = server.Serve(listener) }()
+		t.Cleanup(func() { _ = server.Close() })
+		endpoint = serviceclient.Endpoint{Transport: serviceclient.UDS, SocketPath: socket}
+	} else {
+		server := httptest.NewServer(wireHandler)
+		t.Cleanup(server.Close)
+		tokenFile := filepath.Join(root, "token")
+		if err := os.WriteFile(tokenFile, []byte(fixtureToken), 0600); err != nil {
+			t.Fatal(err)
+		}
+		endpoint = serviceclient.Endpoint{Transport: serviceclient.LoopbackCredential, Origin: server.URL,
+			Credential: &serviceclient.CredentialBinding{Tool: reg.ID, Origin: server.URL, Kind: serviceclient.DedicatedClient,
+				Path: tokenFile, DescribePath: "/aquarium/v1/describe", AllowedManifestPaths: []string{manifestPath},
+				AllowedOperationIDs: ids, AllowedOperationClasses: classes,
+				VerifyToken: func(token []byte) bool { return string(token) == fixtureToken },
+			}}
 	}
 	client, err := serviceclient.Connect(t.Context(), serviceclient.Registration{Tool: reg, Endpoint: endpoint, APIPin: pin,
 		ContractFiles: contracts.ContractFiles{Format: contracts.ContractSingle, Entrypoint: "api.json",
@@ -986,13 +1020,9 @@ func TestDownloadCancellationReachesTool(t *testing.T) {
 }
 
 func TestHaeryongContentHeaders(t *testing.T) {
-	validator := `"sha256-` + strings.Repeat("a", 64) + `"`
-	binding := base64.RawURLEncoding.EncodeToString([]byte(`{"version_id":"v1","page_path":null,"render_instance_id":"r1"}`))
-	badBinding := base64.RawURLEncoding.EncodeToString([]byte(`{"version_id":"v1","page_path":null,"page_path":"p","render_instance_id":null}`))
 	digest := strings.Repeat("a", 64)
 	file := contracts.Operation{RequestHeaders: []string{"range", "IF-RANGE", "etag", "If-Match", "Authorization", "X-Gul-*", "X-Other"}}
 	chunk := contracts.Operation{RequestHeaders: []string{"Haeryong-Upload-*"}}
-	proof := contracts.Operation{RequestHeaders: []string{contextBinding, "If-None-Match", "Range"}}
 	for _, tc := range []struct {
 		name string
 		kind haeryongContent
@@ -1005,7 +1035,7 @@ func TestHaeryongContentHeaders(t *testing.T) {
 		{"suffix and weak tag", haeryongFile, file, http.Header{"Range": {"bytes=-2"}, "If-Range": {`W/"r"`}}, http.Header{"Range": {"bytes=-2"}, "If-Range": {`W/"r"`}}},
 		{"manifest strips If-Range", haeryongFile, contracts.Operation{RequestHeaders: []string{"Range"}}, http.Header{"Range": {"bytes=1-2"}, "If-Range": {`"r"`}}, nil},
 		{"connection strips If-Range", haeryongFile, file, http.Header{"Connection": {"If-Range"}, "Range": {"bytes=1-2"}, "If-Range": {`"r"`}}, nil},
-		{"undeclared and nominated", haeryongFile, file, http.Header{"Connection": {"close, eTAG"}, "Etag": {`"r"`}, "Authorization": {"fake"}, "If-Match": {"revision"}, "X-Gul-Test": {"fake"}, "X-Other": {"fake"}}, http.Header{}},
+		{"undeclared and nominated", haeryongFile, file, http.Header{"Connection": {"close, eTAG"}, "Etag": {`"r"`}, "Authorization": {"fake"}, "If-Match": {`"revision"`}, "X-Gul-Test": {"fake"}, "X-Other": {"fake"}}, http.Header{"If-Match": {`"revision"`}}},
 		{"duplicate range", haeryongFile, file, http.Header{"Range": {"bytes=1-", "bytes=0-"}}, nil},
 		{"multiple ranges", haeryongFile, file, http.Header{"Range": {"bytes=0-1,2-3"}}, nil},
 		{"empty range", haeryongFile, file, http.Header{"Range": {""}}, nil},
@@ -1019,16 +1049,6 @@ func TestHaeryongContentHeaders(t *testing.T) {
 		{"chunk bad final", haeryongChunk, chunk, http.Header{uploadOffset: {"0"}, uploadDigest: {digest}, uploadFinal: {"false"}}, nil},
 		{"chunk nominated offset", haeryongChunk, chunk, http.Header{uploadOffset: {"0"}, uploadDigest: {digest}, "Connection": {uploadOffset}}, nil},
 		{"chunk nominated encoding", haeryongChunk, chunk, http.Header{uploadOffset: {"0"}, uploadDigest: {digest}, "Content-Encoding": {"gzip"}, "Connection": {"Content-Encoding"}}, nil},
-		{"direct context encoded", haeryongDirectContext, contracts.Operation{}, http.Header{"Content-Encoding": {"gzip"}}, nil},
-		{"direct context identity", haeryongDirectContext, contracts.Operation{}, http.Header{"Content-Encoding": {"Identity"}}, http.Header{}},
-		{"proof", haeryongContext, proof, http.Header{contextBinding: {binding}, "If-None-Match": {validator}}, http.Header{contextBinding: {binding}, "If-None-Match": {validator}}},
-		{"lone validator", haeryongContext, proof, http.Header{"If-None-Match": {validator}}, http.Header{}},
-		{"proof missing validator", haeryongContext, proof, http.Header{contextBinding: {binding}}, nil},
-		{"proof nominated binding", haeryongContext, proof, http.Header{contextBinding: {binding}, "If-None-Match": {validator}, "Connection": {contextBinding}}, nil},
-		{"proof with range", haeryongContext, proof, http.Header{contextBinding: {binding}, "If-None-Match": {validator}, "Range": {"bytes=0-1"}}, nil},
-		{"proof with weak tag", haeryongContext, proof, http.Header{contextBinding: {binding}, "If-None-Match": {"W/" + validator}}, nil},
-		{"proof with padded binding", haeryongContext, proof, http.Header{contextBinding: {binding + "="}, "If-None-Match": {validator}}, nil},
-		{"proof duplicate binding key", haeryongContext, proof, http.Header{contextBinding: {badBinding}, "If-None-Match": {validator}}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got, ok := tc.kind.requestHeaders(tc.in, tc.op)
@@ -1060,8 +1080,8 @@ func TestHaeryongFileJSONResponse(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			resp := &serviceclient.Response{StatusCode: tc.status, ContentType: []string{"application/json; charset=utf-8"},
 				ContentLength: 1, Header: http.Header{"Content-Range": {"bytes 0-0/1"}},
-				Body: io.NopCloser(strings.NewReader(`{"data":` + tc.data + `}`))}
-			result, _, failure := c.consume(resp, op, Policy{}, reg, serviceclient.Request{})
+				Body: io.NopCloser(strings.NewReader(`{"data":` + tc.data + `,"request_id":"fixture"}`))}
+			result, _, failure := c.consume(resp, op, Policy{}, reg)
 			if result.Download != nil {
 				_ = result.Download.Close()
 				t.Fatal("JSON response was exposed as an attachment")
@@ -1106,7 +1126,7 @@ func TestHaeryongContentPolicyBeforeDispatch(t *testing.T) {
 		policies: map[string]Policy{chunk.ID: policy("destructive", "kind", "path"), direct.ID: policy("action", "version_id"), plan.ID: policy("read")}}
 	handler := func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.Copy(io.Discard, r.Body)
-		_, _ = io.WriteString(w, `{"data":{"done":true}}`)
+		_, _ = io.WriteString(w, `{"data":{"done":true},"request_id":"fixture"}`)
 	}
 	upload := func() Input {
 		return Input{Request: Request{Tool: domain.ToolHaeryong, Operation: chunk.ID, Confirmed: true, Key: newKey(), Arguments: Arguments{
@@ -1148,18 +1168,5 @@ func TestHaeryongContentPolicyBeforeDispatch(t *testing.T) {
 	if _, failure := r.Invoke(t.Context(), local, upload()); failure != nil || calls.Load() != 1 {
 		t.Fatalf("authorized chunk failure=%+v tool calls=%d", failure, calls.Load())
 	}
-	opts.ownerPairing = true
-	_, pairingCalls, err := registerFixture(t, opts, handler)
-	if !errors.Is(err, serviceclient.ErrCredential) || pairingCalls.Load() != 0 {
-		t.Fatalf("generic owner pairing connection error=%v tool calls=%d", err, pairingCalls.Load())
-	}
-	calls.Store(0)
-	resolves := 0
-	ownerPairing := NewWithHaeryongOwnerPairing(func(ctx context.Context, tool domain.ToolID, workspace string, remote bool) (Target, error) {
-		resolves++
-		return r.resolve(ctx, tool, workspace, remote)
-	}, true)
-	if _, failure := ownerPairing.Invoke(t.Context(), local, upload()); failure == nil || failure.Status != http.StatusForbidden || resolves != 0 || calls.Load() != 0 {
-		t.Fatalf("owner pairing write failure=%+v resolutions=%d tool calls=%d", failure, resolves, calls.Load())
-	}
+
 }

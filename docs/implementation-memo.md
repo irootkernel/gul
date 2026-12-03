@@ -6986,3 +6986,82 @@ terminal settlement. The regression covers this scheduling boundary.
 The required launchd command fixture captures output in a temporary file,
 avoiding a blocked synchronous pipe write when task-owned temporary paths
 make the plist exceed the pipe buffer. This changes only verification capture.
+
+
+## E21-T1 Haeryong K2 adapter
+
+Gul vendors the K2 `schema.json` and `operation-manifest.json` byte for byte.
+The producer binary remains an external opt-in test input. The adapter
+tests the published operation index and error classification with the K2
+artifacts. The socket and registry tests check the immutable pins and
+observe behavior on isolated listeners.
+
+`TestHaeryongK2UDSSmoke` passed with the pinned K2 binary and an isolated
+profile. It checked discovery, configuration reads, text intake, document
+and version reads, Range/ETag, producer SSE resync and replay, empty-principal
+cleanup and stopped-tool health. The origin-state metadata matched before
+and after the run.
+
+The isolated UDS race tests exercised socket swap with zero stale business
+requests or upstream cursors, a legacy config canary with zero TCP accepts
+and zero credential reads, and off/on/off dispatch for all five provider-cost
+rows. They also checked bodyless Context proof, cross-principal refusal
+before resolution, shared SSE, replay filtering and principal-end retry
+after external session revocation. A second principal's render session
+survived. `make test-library-shell` passed against the checked browser bundle
+with Mac-local Context proof, Tailnet refusal and attachment fallback.
+
+The cand-v2 verification supersedes the cand-v1 gate record below and provides the baseline for the cand-v3 delta.
+
+The serial `make test` gate passed after the viewer callback type and the
+inherited principal and replay fixtures were updated. The final registration
+change persists the physical path used for the 103-byte check. Architecture,
+Settings and Settings RPC checks passed for that change.
+
+E21-T2 can use the operation IDs, DTO boundary, event source and verified
+client directly for HostTransport. E21-T3 inherits the shell-origin and
+attachment bindings for per-version remote rendering. E21-T4 owns the
+remaining lifecycle, native intake and management actions. E21-T5 runs the
+full INIT-02 campaign in a separate user account or VM because K2
+`origins.ProdBase()` uses the home directory returned by `getpwuid`.
+Owners handle any existing Haeryong pairing revocations through the
+[operations procedure](operations.md#register-the-haeryong-k2-profile).
+
+### E21-T1 cand-v2 corrections
+
+The Haeryong registry binds both cached and fresh clients to the saved tool
+registration and its generation. The verified UDS transport checks the
+binding before dispatch, at dial, and during reads and writes. The regression
+changes the registration after resolution and observes zero business
+requests on the old socket. Remote Library DTOs validate structured state,
+identifiers and ETags while preserving title and prose fields. Malformed K2
+error objects fail closed without retry advice.
+
+K2 resync stores its verified resume cursor on the shared fan-in worker.
+A reconnect must also complete its replacement snapshot before reading
+live events. Tests cover subscriber departure during resync and a failed
+first reconnect. Acknowledged render Close deletes that handle and its
+staged Context receipts. Context staging and proof reject an expired
+render lease. When Renew omits an absolute deadline, Gul keeps the last
+verified expiry for Context access.
+
+Config Load accepts case variants of the retired D18 key without writing.
+Open removes the key under lock with one revision bump and preserves the
+tool row. The canary uses the `db5d271` D18 pin and a complete pairing row.
+It checks zero TCP accepts and zero credential reads during migration,
+with the original pin, with the K2 pin and absent socket, and against
+explicit attempts to inject the retired credential transports.
+
+The Mac Library viewer sends a raw Blob built from validated renderer
+chunks. The loopback upload carries bounded control metadata in a header
+and streams its body to the fixture UDS while hashing it. Freshness proof
+uses a separate small JSON request. The host regression sends 9 MiB to a
+paused producer, observes the first byte before the remaining upload, and
+checks that the sender waits for the producer to resume.
+
+The frozen candidate runs architecture checks, opt-in pinned K2 UDS
+smoke, isolated Library browser acceptance, serial `make test` with the K2
+artifact variable unset, and the SOT scripts with `git diff --check`, in
+that order. Pinned K2 smoke uses a disposable profile and checks
+origin-state metadata before and after. Render Open, Renew, Close and
+Context behavior run only against isolated fixtures.

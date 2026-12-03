@@ -180,7 +180,7 @@ func TestHaepariProjectionStripsPathsInWrappedReasons(t *testing.T) {
 }
 
 func TestHaeryongLibraryProjectsSafeDTOs(t *testing.T) {
-	raw := []byte(`{"data":{"items":[{"document_id":"doc","title":"<img src=x>","versions_url":"http://127.0.0.1:9000/internal","native_path":"/private/profile","bearer":"secret"}],"next_cursor":"opaque/+="}}`)
+	raw := []byte(`{"request_id":"fixture","data":{"items":[{"document_id":"doc","title":"<img src=x>","versions_url":"http://127.0.0.1:9000/internal","native_path":"/private/profile","bearer":"secret"}],"next_cursor":"opaque/+="}}`)
 	for _, remote := range []bool{false, true} {
 		reg := ReadRegistration{Tool: domain.ToolHaeryong, ID: "library-documents", Profile: ProfileHaeryong,
 			Schemas: []string{HaeryongLibrarySchema}, Remote: remote}
@@ -194,7 +194,7 @@ func TestHaeryongLibraryProjectsSafeDTOs(t *testing.T) {
 		}
 	}
 	reg := ReadRegistration{Tool: domain.ToolHaeryong, ID: "library-capabilities", Profile: ProfileHaeryong, Schemas: []string{HaeryongLibrarySchema}}
-	read, err := DecodeRead(reg, ReadInput{HTTPStatus: 200, Body: []byte(`{"data":{"library_id":"library","api_version":"1.0","features":{"ai":false,"search":true,"secret":{"token":"private"}}}}`)})
+	read, err := DecodeRead(reg, ReadInput{HTTPStatus: 200, Body: []byte(`{"request_id":"fixture","data":{"library_id":"library","api_version":"1.0","features":{"ai":false,"search":true,"secret":{"token":"private"}}}}`)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -204,7 +204,7 @@ func TestHaeryongLibraryProjectsSafeDTOs(t *testing.T) {
 }
 
 func TestHaeryongLibraryAnnotationProjectsBodyReferenceAsFlag(t *testing.T) {
-	raw := []byte(`{"data":{"items":[
+	raw := []byte(`{"request_id":"fixture","data":{"items":[
 		{"annotation_id":"ref","body":null,"selected_text":"excerpt","body_ref":{"content_url":"http://127.0.0.1/private","path":"/private/body"}},
 		{"annotation_id":"inline","body":"note","body_ref":null}],"next_cursor":null}}`)
 	const want = `{"items":[{"annotation_id":"ref","body":null,"has_body_ref":true,"selected_text":"excerpt"},{"annotation_id":"inline","body":"note"}],"next_cursor":null}`
@@ -218,5 +218,58 @@ func TestHaeryongLibraryAnnotationProjectsBodyReferenceAsFlag(t *testing.T) {
 		if data, err := ProjectHaeryongLibrary(read); err != nil || string(data) != want {
 			t.Fatalf("remote=%t annotation projection: %s (%v)", remote, data, err)
 		}
+	}
+}
+
+func TestHaeryongLibraryProjectsMIMETypeAndUnicodeRegion(t *testing.T) {
+	for _, tc := range []struct{ operation, data string }{
+		{"library-file", `{"kind":"file","media_type":"text/plain; charset=utf-8","path":"docs/file"}`},
+		{"library-annotations", `{"items":[{"anchor":{"page_path":"index.html","region_id":"본문-段落","version_id":"version"},"annotation_id":"note"}],"next_cursor":null}`},
+		{"library-annotations", `{"items":[{"anchor":{"page_path":"index.html","region_id":"본문..요약","version_id":"version"},"annotation_id":"note"}],"next_cursor":null}`},
+	} {
+		t.Run(tc.operation, func(t *testing.T) {
+			reg := ReadRegistration{Tool: domain.ToolHaeryong, ID: tc.operation, Profile: ProfileHaeryong,
+				Schemas: []string{HaeryongLibrarySchema}, Remote: true}
+			raw := []byte(`{"data":` + tc.data + `,"request_id":"fixture"}`)
+			read, err := DecodeRead(reg, ReadInput{HTTPStatus: 200, Body: raw})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if out, err := ProjectRemote(read); err != nil || string(out) != tc.data {
+				t.Fatalf("projected DTO: %s (%v)", out, err)
+			}
+		})
+	}
+}
+
+func TestHaeryongLibraryRejectsStructuredHostPaths(t *testing.T) {
+	for _, tc := range []struct{ name, operation, data string }{
+		{"storage state", "library-status", `{"storage":{"state":"/Users/PRIVATE_STORAGE","ready":true}}`},
+		{"etag", "library-file", `{"path":"docs/file","kind":"file","etag":"\"/Volumes/PRIVATE_ETAG\""}`},
+		{"latest version", "library-document", `{"document_id":"doc","latest_version_id":"C:\\PRIVATE_ID"}`},
+		{"MIME host path", "library-file", `{"path":"docs/file","media_type":"/Users/PRIVATE_MEDIA"}`},
+		{"MIME URL", "library-file", `{"path":"docs/file","media_type":"https://example.com/private"}`},
+		{"MIME extra slash", "library-file", `{"path":"docs/file","media_type":"text/plain/private"}`},
+		{"MIME backslash", "library-file", `{"path":"docs/file","media_type":"text/plain; name=\"PRIVATE\\file\""}`},
+		{"MIME control", "library-file", `{"path":"docs/file","media_type":"text/plain\t"}`},
+		{"MIME encoded path", "library-file", `{"path":"docs/file","media_type":"text/plain; name*=utf-8''%2FPRIVATE_MEDIA"}`},
+		{"region host path", "library-annotations", `{"items":[{"annotation_id":"note","anchor":{"region_id":"/Volumes/PRIVATE_REGION"}}],"next_cursor":null}`},
+		{"region backslash", "library-annotations", `{"items":[{"annotation_id":"note","anchor":{"region_id":"private\\region"}}],"next_cursor":null}`},
+		{"region traversal", "library-annotations", `{"items":[{"annotation_id":"note","anchor":{"region_id":".."}}],"next_cursor":null}`},
+		{"region control", "library-annotations", `{"items":[{"annotation_id":"note","anchor":{"region_id":"region\u0000"}}],"next_cursor":null}`},
+		{"region scheme", "library-annotations", `{"items":[{"annotation_id":"note","anchor":{"region_id":"file:PRIVATE_REGION"}}],"next_cursor":null}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw := []byte(`{"data":` + tc.data + `,"request_id":"fixture"}`)
+			reg := ReadRegistration{Tool: domain.ToolHaeryong, ID: tc.operation, Profile: ProfileHaeryong,
+				Schemas: []string{HaeryongLibrarySchema}, Remote: true}
+			read, err := DecodeRead(reg, ReadInput{HTTPStatus: 200, Body: raw})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if out, err := ProjectRemote(read); err == nil || out != nil {
+				t.Fatalf("accepted invalid structured field: %s", out)
+			}
+		})
 	}
 }

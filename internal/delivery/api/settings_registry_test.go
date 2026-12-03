@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -27,7 +28,7 @@ type registryHTTPClient func(*http.Request) (*http.Response, error)
 
 func (f registryHTTPClient) Do(r *http.Request) (*http.Response, error) { return f(r) }
 
-func TestSettingsToolRegistryConnectRoundTripAndAuthority(t *testing.T) {
+func TestSettingsHaeryongRemoteAIAndToolRegistry(t *testing.T) {
 	ctx := t.Context()
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -110,6 +111,48 @@ func TestSettingsToolRegistryConnectRoundTripAndAuthority(t *testing.T) {
 	}
 	local := client(localOrigin, false)
 	remote := client(remoteOrigin, true)
+	t.Run("TestSettingsHaeryongRemoteAI", func(t *testing.T) {
+		get := func(client gulv2connect.SettingsServiceClient, origin string, desktop bool) *pb.SettingsSnapshot {
+			t.Helper()
+			read := connect.NewRequest(&pb.SettingsServiceGetRequest{})
+			req(read, origin, desktop)
+			res, err := client.Get(ctx, read)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return res.Msg
+		}
+		for _, tc := range []struct {
+			client gulv2connect.SettingsServiceClient
+			origin string
+		}{{local, localOrigin}, {remote, remoteOrigin}} {
+			if got := get(tc.client, tc.origin, false); got.SavedHost != nil || got.EffectiveHost != nil {
+				t.Fatal("non-desktop snapshot exposed host settings")
+			}
+			for _, flag := range []bool{false, true} {
+				write := connect.NewRequest(&pb.SettingsServiceUpdateRequest{ExpectedRevision: 1, HaeryongRemoteAiEnabled: new(flag)})
+				req(write, tc.origin, false)
+				if _, err := tc.client.Update(ctx, write); connect.CodeOf(err) != connect.CodePermissionDenied {
+					t.Fatalf("non-desktop write %t: %v", flag, err)
+				}
+			}
+		}
+		if runtime.GOOS == "darwin" {
+			desktop := get(local, localOrigin, true)
+			if desktop.SavedHost == nil || desktop.SavedHost.HaeryongRemoteAiEnabled == nil || desktop.SavedHost.GetHaeryongRemoteAiEnabled() {
+				t.Fatal("Mac toggle did not default off")
+			}
+		}
+	})
+	profile, err := os.MkdirTemp("/tmp", "gul-e21-api-registry-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(profile) })
+	profile, err = filepath.EvalSymlinks(profile)
+	if err != nil {
+		t.Fatal(err)
+	}
 	digest := strings.Repeat("a", 64)
 	loc := func(kind, filename string) *pb.ToolLocator {
 		return &pb.ToolLocator{Kind: kind, Path: filepath.Join(root, filename)}
@@ -122,7 +165,7 @@ func TestSettingsToolRegistryConnectRoundTripAndAuthority(t *testing.T) {
 		{ToolId: "gaebokchi", Enabled: true, Locator: loc("binary", "gaebokchi"), Pin: &pb.ToolIdentityPin{Kind: "exact-version", Value: "v0.1.0"}, Cli: &pb.ToolCliDeclaration{TargetMode: "none", DeadlineMillis: 25000, Environment: map[string]string{"HOME": "", "PATH": "", "TMPDIR": "", "HTTPS_PROXY": "", "HTTP_PROXY": "", "NO_PROXY": ""}}},
 		{ToolId: "gaori", Enabled: true, Locator: loc("binary", "gaori"), Pin: &pb.ToolIdentityPin{Kind: "schema-range", Min: "1", Max: "3"}, Cli: &pb.ToolCliDeclaration{TargetMode: "flag", TargetFlag: "--repo"}},
 		{ToolId: "mulgae", Enabled: true, Locator: loc("binary", "mulgae"), Pin: &pb.ToolIdentityPin{Kind: "schema-range", Min: "1"}, Cli: &pb.ToolCliDeclaration{TargetMode: "flag", TargetFlag: "--project-root"}},
-		{ToolId: "haeryong", Enabled: true, Remote: true, Locator: &pb.ToolLocator{Kind: "root", Path: root, Profile: "private-profile"}, Pin: &pb.ToolIdentityPin{Kind: "digest", Value: "sha256:" + digest}},
+		{ToolId: "haeryong", Enabled: true, Remote: true, Locator: &pb.ToolLocator{Kind: "root", Path: profile, Profile: "private-profile"}, Pin: &pb.ToolIdentityPin{Kind: "digest", Value: "sha256:" + digest}},
 	}
 	revision := uint64(1)
 	for _, reg := range regs {
@@ -241,4 +284,21 @@ func TestSettingsToolRegistryConnectRoundTripAndAuthority(t *testing.T) {
 		}
 		revision++
 	}
+	if runtime.GOOS == "darwin" {
+		current, err := store.Get()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, flag := range []bool{true, false} {
+			write := connect.NewRequest(&pb.SettingsServiceUpdateRequest{ExpectedRevision: current.Revision, HaeryongRemoteAiEnabled: new(flag)})
+			req(write, localOrigin, true)
+			response, err := local.Update(ctx, write)
+			if err != nil || response.Msg.EffectiveHost.GetHaeryongRemoteAiEnabled() != flag ||
+				response.Msg.SavedHost.GetHaeryongRemoteAiEnabled() != flag || response.Msg.Revision != current.Revision+1 {
+				t.Fatalf("Mac live toggle %t: %v, %v", flag, response, err)
+			}
+			current.Revision = response.Msg.Revision
+		}
+	}
+
 }

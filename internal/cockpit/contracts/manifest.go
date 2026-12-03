@@ -74,10 +74,12 @@ type ManifestContract struct {
 }
 
 type ContractOperation struct {
-	Method      string
-	Path        string
-	OperationID string
-	Requests    map[string]RequestMedia
+	Method         string
+	Path           string
+	OperationID    string
+	Requests       map[string]RequestMedia
+	Response       string          `json:",omitempty"`
+	ResponseSchema json.RawMessage `json:",omitempty"`
 }
 
 type RequestMedia struct {
@@ -279,6 +281,19 @@ func checkRequestShapes(group []Operation, operation ContractOperation, kind str
 			return false
 		}
 		if len(group) == 1 && group[0].ID != operation.OperationID {
+			return false
+		}
+	}
+	if operation.ResponseSchema != nil {
+		if len(group) != 1 || group[0].Response != "json" && group[0].Response != "stream" {
+			return false
+		}
+		if _, ok := requestVariant(operation.ResponseSchema, root); !ok {
+			return false
+		}
+	}
+	for _, entry := range group {
+		if operation.Response != "" && entry.Response != operation.Response {
 			return false
 		}
 	}

@@ -243,9 +243,9 @@ func TestCockpitPrincipalOwnerUsesConfirmedOpenAndVerifiedInstance(t *testing.T)
 	}}
 	registry := newCockpitRegistry(nil, nil, principalTools{sessions: sessions, repo: repo}, nil, nil)
 	defer registry.close()
-	owner := registry.principalOwner(binding, "instance-1")
-	replacement := registry.principalOwner(binding, "instance-2")
-	target := binding.target("instance-1")
+	owner := registry.principalOwner(binding.target("instance-1", ""))
+	replacement := registry.principalOwner(binding.target("instance-2", ""))
+	target := binding.target("instance-1", "")
 	job, err := repo.BeginPrincipalOpen(ctx, first.Session.PrincipalRef, target, auth.CleanupPrincipalEnd, time.Now(), time.Time{})
 	if err != nil {
 		t.Fatal(err)

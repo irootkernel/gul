@@ -27,7 +27,9 @@ func (c *Client) PrincipalEndOperation() (string, error) {
 		if !op.PrincipalEnd {
 			continue
 		}
-		if id != "" || !c.AllowsPrincipalCleanup(op.ID, "") {
+		if id != "" || !c.AllowsPrincipalCleanup(op.ID, "") ||
+			c.tool == domain.ToolHaeryong && (op.ID != "render-principal-end" || op.Method != http.MethodPost ||
+				op.Path != HaeryongPrincipalEndPath || op.Response != "none" || op.Remote == nil || *op.Remote) {
 			return "", ErrOperation
 		}
 		id = op.ID
@@ -87,7 +89,8 @@ func (c *Client) CleanupPrincipal(ctx context.Context, id, principal, handlePara
 	}
 	defer response.Body.Close()
 	status := response.StatusCode
-	if status >= 200 && status < 300 && status != http.StatusAccepted {
+	if status >= 200 && status < 300 && status != http.StatusAccepted &&
+		(c.tool != domain.ToolHaeryong || status == http.StatusNoContent) {
 		return "", nil
 	}
 	raw, _ := readControl(response.Body)

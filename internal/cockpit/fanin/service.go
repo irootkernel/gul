@@ -9,8 +9,6 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
-	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/rootkernel/gul/internal/cockpit/contracts"
@@ -126,15 +124,9 @@ func BindService(source Source, client *serviceclient.Client, index int, input s
 			return result.ChangeMarker, err
 		}
 	case "sse":
-		// Haeryong provides the current head with resync.required. Keep it
-		// within this source so the broker can take a fresh snapshot and then
-		// resume at the new head without replaying the same resync.
-		var resyncCursor atomic.Pointer[string]
 		source.Open = func(ctx context.Context, resume string, opened func() error, emit func(Observation)) (string, error) {
-			if binding.InvalidationOnly && resume == "" {
-				if cursor := resyncCursor.Load(); cursor != nil {
-					resume = *cursor
-				}
+			if err := client.VerifyBinding(); err != nil {
+				return "", err
 			}
 			stream, err := client.OpenSSE(ctx, index, eventInput, resume)
 			if err != nil {
@@ -150,8 +142,12 @@ func BindService(source Source, client *serviceclient.Client, index int, input s
 					return resume, err
 				}
 				if event.Resync {
-					if binding.InvalidationOnly && event.HasID && len(event.ID) <= 128 && !strings.ContainsAny(event.ID, "\x00\r\n") {
-						resyncCursor.Store(&event.ID)
+					if binding.InvalidationOnly {
+						marker, err := serviceclient.HaeryongResyncCursor(event)
+						if err != nil {
+							return "", err
+						}
+						return marker, ErrResync
 					}
 					return "", ErrResync
 				}

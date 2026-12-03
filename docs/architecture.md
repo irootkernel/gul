@@ -1292,35 +1292,38 @@ Diagnostics include Gul mode/owner, Wails, Go, frontend, database migration, sin
 
 Logs are structured, bounded, retained by policy, and keyed by Gul/provider/runtime references plus correlation IDs under `~/Library/Logs/Gul/`. A supervised-server stream is accepted only if it can be bounded and redacted under the pinned contract; otherwise the release is incompatible. Provider raw payloads and opaque path bytes are not ordinary log fields.
 
-### Library frame and interim owner pairing
+### Haeryong K2 adapter and Library frame
 
-The Library frame at `/cockpit/library` uses authenticated same-origin
-`Cockpit/Invoke`, `Cockpit/Download` and `Cockpit/Watch` requests. Gul projects
-Library data for each ingress and returns its allowed operations separately
-from Haeryong's feature flags. Watch publishes change and resync hints with
-Gul broker cursors. The frame enables viewer navigation only for a binding
-that offers rendering. The D18 binding can serve downloads. Remote AI
-spending stays disabled in E20-T3. E21-T1 owns the R2-07 setting.
+Settings registers the physical Haeryong profile root. The service client
+connects to `<profile>/cockpit/api.sock` over peer-UID-verified HTTP/1.1 and
+checks the macOS 103-byte socket limit at registration and dial. Discovery
+verifies the API declaration, the schema digest, the raw operation manifest
+digest and the bound operation index. The client checks the socket generation
+before and after dial and at the write boundary. If the socket changes, the
+new listener receives business requests after its own discovery. Its event
+stream begins without the old listener's cursor.
 
-To opt in, register Haeryong as a global tool with its absolute profile
-directory and profile name. Set its digest pin to
-`sha256:db3db640d7c93868f524601fd5c4e1c90dd8838b9d9422a57c34fae09c0e06a3`,
-the SHA-256 of the full reviewed Haeryong commit ID as text, without a
-newline. Tailnet exposure uses the existing registration flag. In Gul's
-Mac-local `config.json`, set `haeryong_owner_pairing` with `profile`,
-`origin` (`http://127.0.0.1:<port>`), `library_id`, `credential_file`
-(an absolute path to a current-user regular file with mode `0600`), and
-`token_fingerprint` (the SHA-256 of the trimmed bearer bytes). Store the
-bearer only in the credential file. Start Gul with the saved binding.
-Browser Settings cannot read or write this object.
+Gul projects registered Library reads into operation-specific DTOs and
+validates their logical paths. Configuration GET and HEAD require the verified
+Mac desktop. Remote downloads use `library-file`, an attachment name set by
+Gul and `nosniff`. Gul reports Haeryong authentication failures as upstream
+unavailability. The browser's Gul session stays active.
 
-Gul verifies API `1.0` and the registered Library ID on that exact loopback
-endpoint. Requests outside the pinned read allowlist are refused before
-discovery. The transport checks the operation, path and method again before
-loading the credential and puts `Haeryong-Passive-Read: 1` on every allowed
-GET and HEAD, including discovery and SSE. The loopback transport rejects
-redirects and has no fallback. E21-T1 removes the optional config object,
-host binding and owner-pairing adapter at socket cutover (R3-15).
+Library viewers subscribe to shared fan-in. The broker validates K2 resync
+epoch, head and cursor, discards the old replay position and sends a resync and
+a fresh snapshot. The viewer checks the current principal and render handle
+before forwarding an invalidation. The host journal binds a render to the
+producer instance and socket generation. Logout, revocation and expiry queue
+`POST /api/v1/render-delivery/principal-end` for that binding. The lost-open
+lease is 30 minutes. Mac-local Context staging records the principal, render
+session, page and digest in memory. Freshness proof can return 304 or 412
+without a body. Remote staging and proof remain closed.
+
+The Mac desktop can change `haeryong_remote_ai_enabled` by revision CAS.
+It defaults to false. The router checks the current value at the dispatch
+boundary alongside the pinned `features.ai` capability, remote exposure
+and Gul's operation policy. The five provider-cost operations have no
+production binding in E21-T1.
 
 ### Library viewer delivery
 
@@ -1446,8 +1449,8 @@ captured receipt or a safe 502 and release the stream slot. An error during
 attachment copying aborts the response after its headers have been sent.
 
 The router checks the registered operation, workspace, capability and ingress.
-The service client keeps the verified endpoint and credential ceiling for the
-call, including the read-only owner-pairing ceiling on loopback. Gul creates
+The service client keeps the verified K2 socket generation for the
+call. Gul creates
 the I2 headers from its session and ingress, strips reserved and
 Connection-nominated fields, and terminates upstream redirects. Attachments
 carry a sanitized filename, `application/octet-stream`, `nosniff`,

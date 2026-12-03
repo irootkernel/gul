@@ -6,7 +6,6 @@ import (
 	"io"
 	"mime"
 	"net/http"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -37,6 +36,9 @@ func (c invocation) execute(ctx context.Context, input Input, planned bool) (Res
 		return Result{}, denied()
 	}
 	if input.Recover {
+		if c.access.Ingress == Remote && c.target.Registration.ID == domain.ToolHaeryong && op.Cost == "provider" {
+			return Result{}, denied()
+		}
 		if op.Idempotency != "key-replay-only" || !keyPattern.MatchString(input.Key) || policy.Replay == nil ||
 			input.Stream != nil || c.purpose != invoke || op.PrincipalBound ||
 			op.OutcomeLookup != "" && policy.Outcome == nil {
@@ -105,7 +107,7 @@ func (c invocation) execute(ctx context.Context, input Input, planned bool) (Res
 	if c.isLibraryRead(op, policy) && op.ID == "library-capabilities" {
 		result.Library = c.libraryCapabilities()
 	}
-	if c.isLibraryRead(op, policy) && op.Method == http.MethodHead {
+	if c.target.Registration.ID == domain.ToolHaeryong && op.Method == http.MethodHead {
 		result.Status = http.StatusNoContent
 	}
 	result.Key = key
@@ -123,7 +125,7 @@ func (c invocation) dispatch(ctx context.Context, op contracts.Operation, policy
 		var rejected *Failure
 		err := c.target.OpenPrincipal(ctx, op.ID, wire, func(resp *serviceclient.Response) (string, error) {
 			var native json.RawMessage
-			result, native, rejected = c.consume(resp, op, policy, registration, wire)
+			result, native, rejected = c.consume(resp, op, policy, registration)
 			if rejected != nil {
 				return "", contracts.ErrIncompatible
 			}
@@ -137,28 +139,43 @@ func (c invocation) dispatch(ctx context.Context, op contracts.Operation, policy
 		}
 		return result, nil
 	}
+	if c.access.Ingress == Remote && c.target.Registration.ID == domain.ToolHaeryong && op.Cost == "provider" &&
+		(c.target.RemoteAIEnabled == nil || !c.target.RemoteAIEnabled()) {
+		return Result{}, denied()
+	}
 	resp, err := c.target.Service.Do(ctx, op.ID, wire)
 	if err != nil {
 		return Result{}, classify(err)
 	}
-	result, _, failure := c.consume(resp, op, policy, registration, wire)
+	result, _, failure := c.consume(resp, op, policy, registration)
 	return result, failure
 }
 
-func (c invocation) consume(resp *serviceclient.Response, op contracts.Operation, policy Policy, registration contracts.ReadRegistration, wire serviceclient.Request) (Result, json.RawMessage, *Failure) {
+func (c invocation) consume(resp *serviceclient.Response, op contracts.Operation, policy Policy, registration contracts.ReadRegistration) (Result, json.RawMessage, *Failure) {
 	status := resp.StatusCode
-	if status == http.StatusUnauthorized && c.isLibraryRead(op, policy) {
-		defer resp.Body.Close()
-		// The rejected credential belongs to Haeryong. HTTP 401 on the
-		// Gul browser route signals that the Gul session has ended.
-		return Result{}, nil, fail(http.StatusServiceUnavailable, "unavailable", contracts.ActionUnavailable)
-	}
 	headers := resp.Header
+	if c.target.Registration.ID == domain.ToolHaeryong {
+		headers = haeryongResponseHeaders(headers)
+		if status == http.StatusUnauthorized {
+			defer resp.Body.Close()
+			raw, _ := io.ReadAll(io.LimitReader(resp.Body, serviceclient.MaxControlBytes))
+			_, _ = c.target.Service.ClassifyError(status, raw)
+			return Result{}, nil, fail(http.StatusServiceUnavailable, "unavailable", contracts.ActionUnavailable)
+		}
+		if status == http.StatusNotModified && (op.Class == "read" && headers.Get("ETag") != "") {
+			resp.Body.Close()
+			return Result{Status: status, Header: headers}, nil, nil
+		}
+		if status == http.StatusNoContent && op.Response == "none" {
+			resp.Body.Close()
+			return Result{Status: status, Header: headers}, nil, nil
+		}
+	}
 	content := c.haeryongContent(op)
 	if content != 0 || c.purpose == download {
 		headers = downloadHeaders(headers)
 	}
-	result, failure := content.contentResponse(resp, headers, wire.Header)
+	result, failure := content.contentResponse(resp, headers)
 	if result.Status != 0 || failure != nil {
 		defer resp.Body.Close()
 		return result, nil, failure
@@ -201,10 +218,6 @@ func (c invocation) consume(resp *serviceclient.Response, op contracts.Operation
 	}
 	if status < 200 || status >= 300 {
 		failure, ok := c.target.Service.ClassifyError(status, raw)
-		if content == haeryongContext && wire.Header.Get(contextBinding) != "" && status == http.StatusPreconditionFailed &&
-			(!ok || failure.Code != "PRECONDITION_FAILED") {
-			return Result{}, nil, invalidToolResponse()
-		}
 		if ok {
 			return Result{}, nil, &Failure{Status: status, Error: failure}
 		}
@@ -254,6 +267,26 @@ func invalidToolResponse() *Failure {
 	return fail(http.StatusBadGateway, "invalid_tool_response", contracts.ActionOperatorRepair)
 }
 
+func haeryongResponseHeaders(source http.Header) http.Header {
+	headers := downloadHeaders(source)
+	if tag := headers.Get("ETag"); !validETag(tag) || strings.ContainsAny(tag, "/\\") {
+		headers.Del("ETag")
+	}
+	if value := headers.Get("Content-Range"); value != "" {
+		unit, total, _ := strings.Cut(value, " */")
+		if _, valid := partialContentLength(value); !valid && !(unit == "bytes" && decimalDigits(total)) {
+			headers.Del("Content-Range")
+		}
+	}
+	if value := headers.Get("Accept-Ranges"); value != "bytes" && value != "none" {
+		headers.Del("Accept-Ranges")
+	}
+	if _, err := http.ParseTime(headers.Get("Last-Modified")); err != nil {
+		headers.Del("Last-Modified")
+	}
+	return headers
+}
+
 func downloadHeaders(source http.Header) http.Header {
 	headers := make(http.Header)
 	for _, name := range []string{"ETag", "Content-Range", "Accept-Ranges", "Last-Modified"} {
@@ -266,7 +299,7 @@ func downloadHeaders(source http.Header) http.Header {
 
 // contentResponse handles the Haeryong status exceptions and checks byte
 // framing before the caller can commit attachment headers.
-func (kind haeryongContent) contentResponse(resp *serviceclient.Response, headers, request http.Header) (Result, *Failure) {
+func (kind haeryongContent) contentResponse(resp *serviceclient.Response, headers http.Header) (Result, *Failure) {
 	status := resp.StatusCode
 	switch kind {
 	case haeryongFile:
@@ -282,22 +315,6 @@ func (kind haeryongContent) contentResponse(resp *serviceclient.Response, header
 		if status == http.StatusPartialContent {
 			size, ok := partialContentLength(headers.Get("Content-Range"))
 			if !ok || resp.ContentLength >= 0 && size != resp.ContentLength {
-				return Result{}, invalidToolResponse()
-			}
-		} else if status >= 200 && status < 300 && status != http.StatusOK {
-			return Result{}, invalidToolResponse()
-		}
-	case haeryongContext:
-		if etag := request.Get("If-None-Match"); etag != "" {
-			if status == http.StatusNotModified {
-				if headers.Get("ETag") != etag || !slices.Equal(resp.Header.Values(contextVerified), []string{"fresh"}) {
-					return Result{}, invalidToolResponse()
-				}
-				return Result{Status: status, Header: http.Header{
-					"Etag": {etag}, contextVerified: {"fresh"},
-				}}, nil
-			}
-			if status >= 200 && status < 300 {
 				return Result{}, invalidToolResponse()
 			}
 		} else if status >= 200 && status < 300 && status != http.StatusOK {

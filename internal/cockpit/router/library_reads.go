@@ -9,14 +9,13 @@ import (
 	"github.com/rootkernel/gul/internal/domain"
 )
 
-// LibraryInvoke identifies requests that cannot dispatch an action. D18
-// refuses every unregistered operation before resolution.
+// LibraryInvoke identifies the bounded Library reads.
 func (r *Router) LibraryInvoke(input Input) bool {
 	if r == nil || input.Tool != domain.ToolHaeryong || input.Stream != nil {
 		return false
 	}
 	_, registered := serviceclient.HaeryongLibraryReadByID(input.Operation)
-	return r.ownerPairing || registered
+	return registered
 }
 
 type LibraryCapabilities struct {
@@ -29,7 +28,7 @@ type LibraryOperation struct {
 	Cost bool `json:"cost"`
 }
 
-// HaeryongLibraryPolicies is shared by the native D18 binding and Gul's fixture.
+// HaeryongLibraryPolicies binds Gul-reviewed K2 reads and local upload.
 func HaeryongLibraryPolicies() map[string]Policy {
 	policies := make(map[string]Policy)
 	for _, read := range serviceclient.HaeryongLibraryReads() {
@@ -39,6 +38,9 @@ func HaeryongLibraryPolicies() map[string]Policy {
 		}
 		policies[read.ID] = policy
 	}
+	policies["get-configuration"] = Policy{ResponseSchemas: []string{"haeryong.configuration/v1"}}
+	policies["head-configuration"] = Policy{}
+	policies["upload-entry-put"] = Policy{QueryFields: []string{"path", "kind"}, ResponseSchemas: []string{"haeryong.upload-entry/v1"}}
 	return policies
 }
 
@@ -66,7 +68,7 @@ func (c invocation) libraryCapabilities() *LibraryCapabilities {
 			info.Operations[read.ID] = LibraryOperation{Cost: op.Cost == "provider"}
 		}
 	}
-	if !c.router.ownerPairing && c.target.OpenPrincipal != nil {
+	if c.target.OpenPrincipal != nil {
 		op, found := c.target.Service.OperationAt(http.MethodPost, serviceclient.RenderOpenPath)
 		info.Viewer = found && op.Class == "action" && op.PrincipalBound && op.Cost == "" &&
 			(op.Requires == "" || c.target.Service.HasCapability(op.Requires)) &&

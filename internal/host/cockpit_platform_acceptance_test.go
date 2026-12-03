@@ -1506,7 +1506,7 @@ func platformEventPrivacy(t *testing.T) {
 func platformEventPrivacyWith(t *testing.T, f *platformFixture) {
 	f.desktop.save(t, f.sorage.registration(true))
 	repo := f.host.store.Auth()
-	target := f.sorage.binding.PrincipalService.target("fixture-sorage")
+	target := f.sorage.binding.PrincipalService.target("fixture-sorage", "")
 	job, err := repo.BeginPrincipalOpen(t.Context(), f.remote.session.Session.PrincipalRef, target, auth.CleanupPrincipalEnd, time.Now(), time.Time{})
 	if err != nil {
 		t.Fatal(err)

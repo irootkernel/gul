@@ -301,7 +301,10 @@ For tools with interactive or stateful features.
   it when a socket listener is not feasible (Sorage, if its probe fails), and
   the credential is then a dedicated client credential, never the tool's CLI
   or administrative token.
-- **Interim exception (D18).** For the first read-only Library slice Gul may
+- **Retired interim exception (D18, Gul E21-T1).** The K2 profile uses the
+  Unix socket. The following rule describes the historical E20 transport.
+
+  **Original D18 rule.** For the first read-only Library slice Gul may
   use a Haeryong owner-pairing bearer, which carries full owner authority.
   Gul uses it only for the registered read-only Library operations on the
   one registered loopback endpoint and routes no write, configuration change

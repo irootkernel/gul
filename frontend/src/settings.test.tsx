@@ -140,3 +140,23 @@ test("D50 desktop setup can finish with an enabled tool or visible Workspace whi
     else Reflect.deleteProperty(globalThis, "location");
   }
 });
+
+test("Mac-only Haeryong AI toggle uses the optional host field", () => {
+  const location = Object.getOwnPropertyDescriptor(globalThis, "location");
+  Object.defineProperty(globalThis, "location", {configurable: true, value: {search: ""}});
+  try {
+    for (const desktop of [false, true]) {
+      const query = new QueryClient();
+      query.setQueryData(settingsKey, create(SettingsSnapshotSchema, {
+        desktop, revision: 1n, savedHost: desktop ? {haeryongRemoteAiEnabled: false} : undefined,
+      }));
+      const html = renderToStaticMarkup(<QueryClientProvider client={query}>
+        <SettingsPanel clients={{} as ReadClients} />
+      </QueryClientProvider>);
+      expect(html.includes("원격 Haeryong AI 사용 허용")).toBe(desktop);
+    }
+  } finally {
+    if (location) Object.defineProperty(globalThis, "location", location);
+    else Reflect.deleteProperty(globalThis, "location");
+  }
+});

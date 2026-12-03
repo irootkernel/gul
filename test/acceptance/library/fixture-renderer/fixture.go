@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -34,11 +35,12 @@ const unmappedFile = "notes/unmapped.txt"
 const unmappedText = "fixture unmapped version\n"
 
 const manifestPath = "/aquarium/v1/operations"
-const closeOperation = "render-close"
-const principalEndPath = "/api/v1/principal-end"
+const CloseOperation = "post-versions-id-render-sessions-session_id-close"
+const principalEndPath = serviceclient.HaeryongPrincipalEndPath
 
 type Counts struct {
 	Opens, Renews, Closes, Ends, Handoffs, Proofs, Watches, Active int
+	Business                                                       int
 	SharedCookie                                                   bool
 }
 
@@ -52,7 +54,6 @@ type delivery struct {
 
 type sealed struct {
 	page   router.ContextPage
-	bytes  []byte
 	digest string
 }
 
@@ -71,12 +72,18 @@ type Fixture struct {
 
 	// BeforeOpenReply allows the native integration tests to stop a confirmed
 	// producer reply behind the end barrier or simulate a lost response.
-	BeforeOpenReply func(context.Context) bool
+	BeforeOpenReply    func(context.Context) bool
+	afterContextPrefix func(context.Context)
+	failFirstEnd       bool
+	eventHead          uint64
 }
 
 func StartProducer(root string, principalEnd bool) (*Fixture, serviceclient.Registration, error) {
 	f, reg, err := fixtureRegistration(root, principalEnd)
 	if err != nil {
+		return nil, serviceclient.Registration{}, err
+	}
+	if err := os.MkdirAll(filepath.Dir(reg.Endpoint.SocketPath), 0700); err != nil {
 		return nil, serviceclient.Registration{}, err
 	}
 	listener, err := net.Listen("unix", reg.Endpoint.SocketPath)
@@ -91,41 +98,29 @@ func StartProducer(root string, principalEnd bool) (*Fixture, serviceclient.Regi
 func fixtureRegistration(root string, principalEnd bool) (*Fixture, serviceclient.Registration, error) {
 	f := &Fixture{sessions: make(map[string]*delivery), subscribers: make(map[chan string]bool)}
 	tool := domain.ToolHaeryong
-	const api = "/api/v1"
-	const kind = "json-schema-2020-12"
-	contract := []byte(`{"$schema":"https://json-schema.org/draft/2020-12/schema"}`)
-	operations := []contracts.Operation{
-		{ID: "render-open", Method: "POST", Path: serviceclient.RenderOpenPath, Class: "action", Remote: new(true), Body: "none", Response: "json", PrincipalBound: true, Idempotency: "key-optional"},
-		{ID: "render-renew", Method: "POST", Path: serviceclient.RenderRenewPath, Class: "action", Remote: new(true), Body: "none", Response: "json", Idempotency: "natural"},
-		{ID: closeOperation, Method: "POST", Path: serviceclient.RenderClosePath, Class: "action", Remote: new(true), Body: "none", Response: "none", Idempotency: "natural"},
-		{ID: "fixture-seal", Operation: "fixture-seal", Method: "POST", Path: router.FixtureContextPath, Class: "action", Remote: new(true), Body: "stream", Response: "json", Idempotency: "none", Shape: &contracts.RequestShape{ContentType: "application/octet-stream"}, RequestHeaders: []string{"Content-Type"}},
-		{ID: "fixture-proof", Method: "GET", Path: router.FixtureContextProofPath, Class: "read", Remote: new(true), Response: "none", RequestHeaders: []string{"Haeryong-Context-Binding", "If-None-Match"}, ResponseHeaders: []string{"ETag", "Haeryong-Context-Verified"}},
-	}
-	for _, read := range serviceclient.HaeryongLibraryReads() {
-		operations = append(operations, read.Operation())
-	}
-	if principalEnd {
-		operations = append(operations, contracts.Operation{ID: "principal-end", Method: "POST", Path: principalEndPath, Class: "action", Remote: new(false), Body: "none", Response: "none", PrincipalEnd: true, Idempotency: "natural"})
-	}
-	index := contracts.ManifestContract{Tool: tool, Base: api, Kind: kind}
-	for _, op := range operations {
-		binding := contracts.ContractOperation{Method: op.Method, Path: op.Path, OperationID: op.ID}
-		if op.Shape != nil {
-			binding.Requests = map[string]contracts.RequestMedia{"application/octet-stream": {Schema: json.RawMessage(`{"type":"object"}`)}}
-		}
-		index.Operations = append(index.Operations, binding)
-	}
-	raw, err := json.Marshal(contracts.Manifest{Schema: "aquarium.operation-manifest/v1", Tool: tool, API: api, Operations: operations,
-		Errors: []contracts.ErrorEntry{
-			{Code: "RENDER_GONE", HTTPStatus: new(http.StatusGone), Retryable: new(false), ActionClass: contracts.ActionRefresh},
-			{Code: "RENDER_UNMAPPED", HTTPStatus: new(http.StatusForbidden), Retryable: new(false), ActionClass: contracts.ActionDenied},
-		}})
+	pin := contracts.HaeryongAPIPin()
+	index, err := contracts.HaeryongContract()
 	if err != nil {
 		return nil, serviceclient.Registration{}, err
 	}
-	f.manifest = raw
-	pin := contracts.APIPin{Tool: tool, Base: api, ContractKind: kind, Envelope: string(contracts.ProfileHaeryong),
-		ContractDigest: contracts.RawDigest(contract), ManifestDigest: contracts.RawDigest(raw)}
+	f.manifest = contracts.HaeryongManifestBytes()
+	if !principalEnd {
+		legacy, err := contracts.ReadManifest(f.manifest, index)
+		if err != nil {
+			return nil, serviceclient.Registration{}, err
+		}
+		for i, op := range legacy.Operations {
+			if op.PrincipalEnd {
+				legacy.Operations = append(legacy.Operations[:i], legacy.Operations[i+1:]...)
+				break
+			}
+		}
+		f.manifest, err = json.Marshal(legacy)
+		if err != nil {
+			return nil, serviceclient.Registration{}, err
+		}
+		pin.ManifestDigest = contracts.RawDigest(f.manifest)
+	}
 	indexPin, err := serviceclient.ManifestContractDigest(pin.ContractDigest, index)
 	if err != nil {
 		return nil, serviceclient.Registration{}, err
@@ -134,18 +129,26 @@ func fixtureRegistration(root string, principalEnd bool) (*Fixture, serviceclien
 		InstanceID: "gul-library-fixture", Manifest: manifestPath,
 		API:          []contracts.API{{Base: pin.Base, Digest: pin.ContractDigest, Contract: pin.ContractKind, Envelope: pin.Envelope}},
 		Events:       []contracts.EventSource{serviceclient.HaeryongLibraryEvents},
-		Capabilities: []string{"search", "annotations", "review", "revisit", "cursor_files", "streamed_files", "renderer"},
+		Capabilities: []string{"features.search", "features.annotations", "features.review", "features.revisit", "features.cursor_files", "features.streamed_files", "features.renderer"},
 	}
-	socket := filepath.Join(root, "library.sock")
+	socket, err := serviceclient.HaeryongSocketPath(root)
+	if err != nil {
+		return nil, serviceclient.Registration{}, err
+	}
 	return f, serviceclient.Registration{
 		Tool: domain.ToolRegistration{ID: tool, Enabled: true, Remote: true,
 			Locator: domain.ToolLocator{Kind: domain.LocatorRoot, Path: root, Profile: "gul-fixture"},
 			Pin:     domain.ToolPin{Kind: domain.PinDigest, Value: pin.ContractDigest}},
 		Endpoint: serviceclient.Endpoint{Transport: serviceclient.UDS, SocketPath: socket}, APIPin: pin,
-		ContractFiles: contracts.ContractFiles{Format: contracts.ContractSingle, Entrypoint: "schema.json",
-			Files: []contracts.ContractFile{{Path: "schema.json", Bytes: contract}}},
+		ContractFiles:    contracts.HaeryongFiles(),
 		ManifestContract: index, ManifestContractPin: indexPin,
 	}, nil
+}
+
+func (f *Fixture) FailFirstPrincipalEnd() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.failFirstEnd = true
 }
 
 func (f *Fixture) Close() error { return f.producer.Close() }
@@ -218,7 +221,7 @@ func renderEnvelope(r *http.Request, data any) any {
 }
 
 func gone(w http.ResponseWriter) {
-	reply(w, http.StatusGone, map[string]any{"error": map[string]any{"code": "RENDER_GONE", "retryable": false}})
+	reply(w, http.StatusGone, map[string]any{"request_id": "fixture", "error": map[string]any{"code": "TARGET_GONE", "retryable": false, "message": "target gone", "details": map[string]any{}}})
 }
 
 func (f *Fixture) control(w http.ResponseWriter, r *http.Request) {
@@ -239,6 +242,9 @@ func (f *Fixture) control(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write(f.manifest)
 		return
 	}
+	f.mu.Lock()
+	f.counts.Business++
+	f.mu.Unlock()
 	if r.Header.Get("Aquarium-Passive-Read") == "1" && r.URL.Path == "/api/v1/events" && r.Method == "GET" {
 		f.watch(w, r)
 		return
@@ -253,14 +259,18 @@ func (f *Fixture) control(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "fixture principal required", http.StatusForbidden)
 		return
 	}
-	if r.URL.Path == "/api/v1/events" && r.Method == "GET" {
-		f.watch(w, r)
+	if r.URL.Path == "/api/v1/contexts" || strings.HasPrefix(r.URL.Path, "/api/v1/contexts/") {
+		f.context(w, r, principal)
 		return
 	}
 	if r.URL.Path == principalEndPath && r.Method == "POST" {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		f.counts.Ends++
+		if f.failFirstEnd && f.counts.Ends == 1 {
+			http.Error(w, "fixture retry", http.StatusServiceUnavailable)
+			return
+		}
 		for _, delivery := range f.sessions {
 			if principal == delivery.principal {
 				delivery.active, delivery.closed = false, true
@@ -276,7 +286,7 @@ func (f *Fixture) control(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.URL.Path == "/api/v1/versions/"+unmappedVersionID+"/render-sessions" && r.Method == http.MethodPost {
-		reply(w, http.StatusForbidden, map[string]any{"error": map[string]any{"code": "RENDER_UNMAPPED", "retryable": false}})
+		reply(w, http.StatusForbidden, map[string]any{"request_id": "fixture", "error": map[string]any{"code": "FORBIDDEN", "retryable": false, "message": "forbidden", "details": map[string]any{}}})
 		return
 	}
 	path := strings.Split(strings.TrimPrefix(r.URL.Path, prefix+"/"), "/")
@@ -309,8 +319,6 @@ func (f *Fixture) control(w http.ResponseWriter, r *http.Request) {
 		f.counts.Renews++
 		delivery.lease = time.Now().Add(Lease)
 		reply(w, http.StatusOK, renderEnvelope(r, map[string]string{"session_id": path[0], "state": "active"}))
-	case path[1] == "fixture-contexts" && r.URL.Query().Get("document_id") == DocumentID:
-		f.context(w, r, delivery, path[2:])
 	default:
 		http.NotFound(w, r)
 	}
@@ -347,6 +355,11 @@ func (f *Fixture) watch(w http.ResponseWriter, r *http.Request) {
 	sub := make(chan string, 8)
 	f.mu.Lock()
 	f.counts.Watches++
+	if r.Header.Get(serviceclient.PrincipalRefHeader) != "" {
+		f.mu.Unlock()
+		http.Error(w, "viewer principal on shared stream", http.StatusForbidden)
+		return
+	}
 	f.subscribers[sub] = true
 	f.mu.Unlock()
 	defer func() { f.mu.Lock(); delete(f.subscribers, sub); f.mu.Unlock() }()
@@ -370,44 +383,93 @@ func (f *Fixture) watch(w http.ResponseWriter, r *http.Request) {
 			case "resource.invalidated":
 				resource = map[string]string{"type": "version", "id": VersionID}
 			}
-			data, _ := json.Marshal(map[string]any{"type": event, "resource": resource})
-			if _, err := fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event, data); err != nil || controller.Flush() != nil {
+			f.mu.Lock()
+			f.eventHead++
+			head := fmt.Sprint(f.eventHead)
+			f.mu.Unlock()
+			cursor := "fixture-epoch:" + head
+			payload := map[string]any{"type": event, "resource": resource, "private_path": "/Volumes/PRIVATE_K2_EVENT"}
+			if event == "resync.required" {
+				payload["stream_epoch"], payload["head"], payload["resume_cursor"] = "fixture-epoch", head, cursor
+			}
+			data, _ := json.Marshal(payload)
+			if _, err := fmt.Fprintf(w, "id: %s\nevent: %s\ndata: %s\n\n", cursor, event, data); err != nil || controller.Flush() != nil {
 				return
 			}
 		}
 	}
 }
 
-func (f *Fixture) context(w http.ResponseWriter, r *http.Request, delivery *delivery, path []string) {
-	if r.Method == "POST" && len(path) == 0 {
-		page := router.ContextPage{Version: VersionID, Page: r.URL.Query().Get("page_path"), Instance: r.URL.Query().Get("render_instance_id")}
-		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, router.MaxFixtureContext))
-		if err != nil || !contracts.LibraryPage(page.Page) || !contracts.LibraryID(page.Instance) {
+// PauseContextAfterPrefix lets the host test hold a slow producer reader.
+func (f *Fixture) PauseContextAfterPrefix(pause func(context.Context)) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.afterContextPrefix = pause
+}
+
+func (f *Fixture) context(w http.ResponseWriter, r *http.Request, principal string) {
+	if r.Method == http.MethodPost {
+		page := router.ContextPage{Version: r.URL.Query().Get("version_id"), Page: r.URL.Query().Get("page_path"), Instance: r.URL.Query().Get("render_instance_id")}
+		if r.Header.Get("Content-Type") != "application/json" ||
+			r.Header.Get("Idempotency-Key") == "" || r.URL.Query().Get("input") != "direct" ||
+			page.Version != VersionID || !contracts.LibraryPage(page.Page) || !contracts.LibraryID(page.Instance) {
 			http.Error(w, "invalid context", http.StatusBadRequest)
 			return
 		}
-		digest := sha256.Sum256(data)
-		ref := auth.NewSecret()
-		delivery.contexts[ref] = sealed{page, data, hex.EncodeToString(digest[:])}
-		reply(w, http.StatusCreated, map[string]string{"context_ref": ref, "bytes_sha256": hex.EncodeToString(digest[:])})
+		f.mu.Lock()
+		pause := f.afterContextPrefix
+		f.mu.Unlock()
+		sum := sha256.New()
+		if _, err := io.CopyN(sum, r.Body, 1); err != nil {
+			http.Error(w, "invalid context", http.StatusBadRequest)
+			return
+		}
+		if pause != nil {
+			pause(r.Context())
+		}
+		if _, err := io.Copy(sum, r.Body); err != nil {
+			http.Error(w, "invalid context", http.StatusBadRequest)
+			return
+		}
+		digest := hex.EncodeToString(sum.Sum(nil))
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		for _, delivery := range f.sessions {
+			if delivery.principal != principal || !delivery.active || !time.Now().Before(delivery.lease) {
+				continue
+			}
+			ref := auth.NewSecret()
+			delivery.contexts[ref] = sealed{page, digest}
+			reply(w, http.StatusCreated, renderEnvelope(r, map[string]string{"context_ref": ref, "bytes_sha256": digest}))
+			return
+		}
+		gone(w)
 		return
 	}
-	if r.Method != "GET" || len(path) != 1 {
-		http.NotFound(w, r)
-		return
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if r.Method == http.MethodGet {
+		ref := strings.TrimPrefix(r.URL.Path, "/api/v1/contexts/")
+		for _, delivery := range f.sessions {
+			value, ok := delivery.contexts[ref]
+			if !ok || !delivery.active || !time.Now().Before(delivery.lease) || delivery.principal != principal {
+				continue
+			}
+			var binding router.ContextPage
+			raw, err := base64.RawURLEncoding.DecodeString(r.Header.Get("Haeryong-Context-Binding"))
+			tag := `"sha256-` + value.digest + `"`
+			if err != nil || json.Unmarshal(raw, &binding) != nil || binding != value.page || r.Header.Get("If-None-Match") != tag {
+				break
+			}
+			f.counts.Proofs++
+			w.Header().Set("ETag", tag)
+			w.Header().Set("Haeryong-Context-Verified", "fresh")
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
 	}
-	value, ok := delivery.contexts[path[0]]
-	var binding router.ContextPage
-	raw, err := base64.RawURLEncoding.DecodeString(r.Header.Get("Haeryong-Context-Binding"))
-	tag := `"sha256-` + value.digest + `"`
-	if !ok || err != nil || json.Unmarshal(raw, &binding) != nil || binding != value.page || r.Header.Get("If-None-Match") != tag {
-		w.WriteHeader(http.StatusPreconditionFailed)
-		return
-	}
-	f.counts.Proofs++
-	w.Header().Set("ETag", tag)
-	w.Header().Set("Haeryong-Context-Verified", "fresh")
-	w.WriteHeader(http.StatusNotModified)
+	reply(w, http.StatusPreconditionFailed, map[string]any{"request_id": "fixture", "data": nil,
+		"error": map[string]any{"code": "PRECONDITION_FAILED", "retryable": false, "message": "precondition failed", "details": map[string]any{}}})
 }
 
 func artifactURL(raw string) (*url.URL, bool) {
@@ -432,9 +494,9 @@ func (f *Fixture) libraryRead(w http.ResponseWriter, r *http.Request) bool {
 	case "/api/v1/capabilities":
 		features := map[string]bool{}
 		for _, capability := range f.describe.Capabilities {
-			features[capability] = true
+			features[strings.TrimPrefix(capability, "features.")] = true
 		}
-		data = map[string]any{"api_version": "1.0", "library_id": "fixture-library", "features": features}
+		data = map[string]any{"api_version": "1.0", "library_id": "fixture-library", "features": features, "private_path": "/Users/PRIVATE_K2_SNAPSHOT"}
 	case "/api/v1/projects":
 		data = list(map[string]any{"project_id": "fixture-project", "name": "Fixture project"})
 	case "/api/v1/documents":

@@ -1,9 +1,12 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"mime"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -16,6 +19,8 @@ import (
 
 const LibraryPrefix = "/gul.v2.Library/"
 const libraryGrantPath = LibraryPrefix + "Grant"
+const libraryContextStagePath = LibraryPrefix + "ContextStage"
+const LibraryContextHeader = "X-Gul-Library-Context"
 const LibraryWatchPath = LibraryPrefix + "Watch"
 const LibraryGrantHeader = "X-Gul-Library-Grant"
 const libraryGrantTTL = 2 * time.Minute
@@ -105,7 +110,7 @@ func (b *BrowserBoundary) ProtectLibrary(next http.Handler, document bool) http.
 		}
 		state := &authRequest{owner: b, ingress: ingress(router.DesktopLibrary), origin: b.libraryOrigin}
 		ctx := context.WithValue(r.Context(), authRequestKey{}, state)
-		bound, release, err := b.Sessions.BindGrant(ctx, grant.session, r.URL.Path == LibraryWatchPath)
+		bound, release, err := b.Sessions.BindGrant(ctx, grant.session, r.URL.Path == LibraryWatchPath || r.URL.Path == libraryContextStagePath)
 		if err != nil {
 			http.Error(w, "Library session unavailable", http.StatusUnauthorized)
 			return
@@ -139,24 +144,8 @@ func (b *BrowserBoundary) LibraryRoutes(routes *router.Router) http.Handler {
 		}
 		access := b.cockpitAccess(state)
 		access.LibraryOrigin = b.libraryOrigin
-		if r.URL.Path == LibraryPrefix+"Context" {
-			if err := b.allowProduct(ctx, r.URL.Path); err != nil {
-				http.Error(w, "Library request unavailable", http.StatusTooManyRequests)
-				return
-			}
-			var in router.FixtureContextRequest
-			if !boundedCockpitJSON(w, r, &in, (router.MaxFixtureContext+2)/3*4+8192) {
-				http.Error(w, "invalid Library context", http.StatusBadRequest)
-				return
-			}
-			ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-			defer cancel()
-			result, failure := routes.FixtureContext(ctx, access, in)
-			if failure != nil {
-				writeCockpitJSON(w, failure.Status, failure.Error)
-			} else {
-				writeCockpitJSON(w, http.StatusOK, result)
-			}
+		if r.URL.Path == LibraryPrefix+"Context" || r.URL.Path == libraryContextStagePath {
+			b.libraryContext(w, r, routes, access)
 			return
 		}
 		var path string
@@ -192,13 +181,15 @@ func (b *BrowserBoundary) LibraryRoutes(routes *router.Router) http.Handler {
 			defer interruptResponseOnCancel(ctx, controller, false)()
 			w.Header().Set("Content-Type", "application/x-ndjson")
 			encoder := json.NewEncoder(w)
+			started := false
 			failure := routes.WatchRender(ctx, access, input, func(event string) error {
+				started = true
 				if err := encoder.Encode(event); err != nil {
 					return err
 				}
 				return controller.Flush()
 			})
-			if failure != nil {
+			if failure != nil && !started {
 				writeCockpitJSON(w, failure.Status, failure.Error)
 			}
 			return
@@ -223,6 +214,84 @@ func (b *BrowserBoundary) LibraryRoutes(routes *router.Router) http.Handler {
 			writeCockpitJSON(w, http.StatusOK, result)
 		}
 	})
+}
+
+func (b *BrowserBoundary) libraryContext(w http.ResponseWriter, r *http.Request, routes *router.Router, access router.Access) {
+	if access.Ingress != router.DesktopLibrary {
+		http.Error(w, "Library context denied", http.StatusForbidden)
+		return
+	}
+	ctx := r.Context()
+	if err := b.allowProduct(ctx, r.URL.Path); err != nil {
+		http.Error(w, "Library request unavailable", http.StatusTooManyRequests)
+		return
+	}
+	var in router.LibraryContextRequest
+	var upload router.ContextUpload
+	var aborted func() bool
+	if r.URL.Path == libraryContextStagePath {
+		if !libraryContextMetadata(r, &in) || in.Ref != "" {
+			http.Error(w, "invalid Library context", http.StatusBadRequest)
+			return
+		}
+		release, err := b.reserveStream(ctx)
+		if err != nil {
+			http.Error(w, "Library upload unavailable", http.StatusTooManyRequests)
+			return
+		}
+		defer release()
+		controller := http.NewResponseController(w)
+		_ = controller.EnableFullDuplex()
+		abort, isAborted, cleanup := watchCockpitStream(ctx, controller, true, nil)
+		defer cleanup()
+		aborted = isAborted
+		upload = router.ContextUpload{Body: r.Body, Abort: abort}
+		if r.ContentLength >= 0 {
+			upload.ContentLength = &r.ContentLength
+		}
+	} else {
+		if !cockpitEventRequest(w, r, &in) || in.Ref == "" {
+			http.Error(w, "invalid Library context", http.StatusBadRequest)
+			return
+		}
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+	}
+	result, status, failure := routes.LibraryContext(ctx, access, in, upload)
+	if aborted != nil && r.ProtoMajor == 1 && aborted() {
+		w.Header().Set("Connection", "close")
+	}
+	if failure != nil {
+		writeCockpitJSON(w, failure.Status, failure.Error)
+	} else if result == nil {
+		w.WriteHeader(status)
+	} else {
+		writeCockpitJSON(w, status, result)
+	}
+}
+
+func libraryContextMetadata(r *http.Request, dst *router.LibraryContextRequest) bool {
+	values := r.Header.Values(LibraryContextHeader)
+	if len(values) != 1 || len(values[0]) > cockpitStreamMetadataLimit ||
+		len(r.Header.Values("Content-Type")) != 1 || len(r.Header.Values("Content-Encoding")) != 0 {
+		return false
+	}
+	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || media != "application/json" {
+		return false
+	}
+	decoded, err := url.PathUnescape(values[0])
+	if err != nil {
+		return false
+	}
+	raw := []byte(decoded)
+	if _, err := contracts.RequestObject(raw); err != nil {
+		return false
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	return decoder.Decode(dst) == nil
 }
 
 func (b *BrowserBoundary) cockpitAccess(state *authRequest) router.Access {

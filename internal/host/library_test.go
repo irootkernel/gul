@@ -1,12 +1,16 @@
 package host
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,7 +19,9 @@ import (
 
 	"github.com/rootkernel/gul/internal/auth"
 	"github.com/rootkernel/gul/internal/cockpit/contracts"
+	"github.com/rootkernel/gul/internal/cockpit/fanin"
 	"github.com/rootkernel/gul/internal/cockpit/router"
+	"github.com/rootkernel/gul/internal/cockpit/serviceclient"
 	settingsconfig "github.com/rootkernel/gul/internal/config"
 	"github.com/rootkernel/gul/internal/delivery/api"
 	"github.com/rootkernel/gul/internal/domain"
@@ -77,8 +83,8 @@ func startLibraryFixture(t *testing.T, bulk bool, beforeReply func(context.Conte
 		Tools: map[domain.ToolID]domain.ToolRegistration{domain.ToolHaeryong: registration.Tool}}
 	config.SettingsInitial, config.SettingsEffective = &record, record
 	config.CockpitServices = map[domain.ToolID]CockpitService{domain.ToolHaeryong: {PrincipalService: PrincipalService{
-		Registration: registration, CloseOperation: "render-close", CloseHandleParam: "session_id", LostOpenLease: fixturerenderer.Lease,
-	}}}
+		Registration: registration, CloseOperation: fixturerenderer.CloseOperation, CloseHandleParam: "session_id", LostOpenLease: fixturerenderer.Lease,
+	}, Policies: router.HaeryongLibraryPolicies(), Events: HaeryongLibraryEvents()}}
 	h := started(t, config)
 	f.Wire(h.LibraryOrigin(), "", [2]string{renderer, ""}, [2]string{alternateRenderer, ""})
 	ap := h.Boundary.Accounts
@@ -94,6 +100,13 @@ func startLibraryFixture(t *testing.T, bulk bool, beforeReply func(context.Conte
 	if err != nil {
 		t.Fatal(err)
 	}
+	transport := &http.Transport{}
+	t.Cleanup(transport.CloseIdleConnections)
+	return libraryHostFixture{h, f, session, libraryGrantFor(t, h, session), &http.Client{Transport: transport, Timeout: 6 * time.Second}}
+}
+
+func libraryGrantFor(t *testing.T, h *Host, session auth.Credentials) string {
+	t.Helper()
 	req, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, h.Origin()+api.LibraryPrefix+"Grant", strings.NewReader("{}"))
 	req.Header.Set("Origin", h.Origin())
 	req.Header.Set(api.BrowserHeader, "1")
@@ -110,9 +123,7 @@ func startLibraryFixture(t *testing.T, bulk bool, beforeReply func(context.Conte
 	if resp.StatusCode != http.StatusOK || json.NewDecoder(resp.Body).Decode(&issue) != nil || !auth.ValidSecret(issue.Grant) {
 		t.Fatalf("grant response %d", resp.StatusCode)
 	}
-	transport := &http.Transport{}
-	t.Cleanup(transport.CloseIdleConnections)
-	return libraryHostFixture{h, f, session, issue.Grant, &http.Client{Transport: transport, Timeout: 6 * time.Second}}
+	return issue.Grant
 }
 
 func (f libraryHostFixture) request(ctx context.Context, method, path, body string) (*http.Response, error) {
@@ -281,5 +292,278 @@ func TestOccupiedLibraryPortKeepsHTTPSAvailable(t *testing.T) {
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("HTTPS host status %d", res.StatusCode)
+	}
+}
+
+func TestLibraryHostSharedWatchAndPrincipalRetry(t *testing.T) {
+	first := startLibraryFixture(t, true, nil)
+	first.producer.FailFirstPrincipalEnd()
+	second := first
+	session, err := first.host.Boundary.Sessions.Issue(t.Context(), first.session.Session.SubjectID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second.session, second.grant = session, libraryGrantFor(t, first.host, session)
+	open := func(f libraryHostFixture) string {
+		t.Helper()
+		response, err := f.request(t.Context(), http.MethodPost, api.LibraryPrefix+"Open", renderOpenPayload(renderer))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer response.Body.Close()
+		var session router.RenderSession
+		if response.StatusCode != 201 || json.NewDecoder(response.Body).Decode(&session) != nil || session.Session == "" {
+			t.Fatalf("Open HTTP %d", response.StatusCode)
+		}
+		tuple, _ := json.Marshal(router.RenderRequest{Version: session.Version, Session: session.Session})
+		return string(tuple)
+	}
+	firstTuple, secondTuple := open(first), open(second)
+	watch := func(f libraryHostFixture, tuple string) *http.Response {
+		t.Helper()
+		response, err := f.request(t.Context(), http.MethodPost, api.LibraryWatchPath, tuple)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = response.Body.Close() })
+		if response.StatusCode != 200 {
+			t.Fatalf("watch HTTP %d", response.StatusCode)
+		}
+		return response
+	}
+	firstWatch, secondWatch := watch(first, firstTuple), watch(second, secondTuple)
+	for _, response := range []*http.Response{firstWatch, secondWatch} {
+		var event string
+		if err := json.NewDecoder(response.Body).Decode(&event); err != nil || event != "ready" {
+			t.Fatalf("watch: %q %v", event, err)
+		}
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for first.producer.Counts().Watches == 0 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if count := first.producer.Counts().Watches; count != 1 {
+		t.Fatalf("upstream watches: %d", count)
+	}
+	if err := first.host.Boundary.Sessions.Revoke(t.Context(), first.session.Token); err != nil {
+		t.Fatal(err)
+	}
+	deadline = time.Now().Add(5 * time.Second)
+	for {
+		counts := first.producer.Counts()
+		if counts.Ends >= 2 && counts.Active == 1 {
+			if counts.Closes != 0 || counts.Watches != 1 {
+				t.Fatalf("cleanup or shared watch was bypassed: %+v", counts)
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("principal cleanup retry did not settle: %+v", counts)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	response, err := second.request(t.Context(), http.MethodPost, api.LibraryPrefix+"Renew", secondTuple)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != 200 {
+		t.Fatalf("other principal renew: HTTP %d", response.StatusCode)
+	}
+}
+
+func TestLibraryHostResyncDiscardsHaeryongPayloadAndReplay(t *testing.T) {
+	f := startLibraryFixture(t, true, nil)
+	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+	defer cancel()
+	bound, release, err := f.host.Boundary.Sessions.Bind(ctx, f.session.Token, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	broker := f.host.cockpitTools.events
+	viewer := fanin.Viewer{Tool: domain.ToolHaeryong, Origin: fanin.Remote, PrincipalRef: f.session.Session.PrincipalRef}
+	subscribe := func(after string) *fanin.Subscription {
+		t.Helper()
+		sub, err := broker.Subscribe(bound, viewer, fanin.Visible, after)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(sub.Close)
+		return sub
+	}
+	next := func(sub *fanin.Subscription, kind string) string {
+		t.Helper()
+		frame, err := sub.Next()
+		if err != nil || frame.Type != kind || frame.Tool != domain.ToolHaeryong ||
+			frame.Source != "library" || frame.Data != nil || strings.Contains(frame.Cursor, "fixture-epoch") {
+			t.Fatalf("expected content-free %s: %+v, %v", kind, frame, err)
+		}
+		return frame.Cursor
+	}
+	sub := subscribe("")
+	cursor := next(sub, "snapshot")
+	if cursor == "" {
+		t.Fatal("initial snapshot had no Gul cursor")
+	}
+	f.producer.Change("library.invalidated")
+	lastEvent := next(sub, "event")
+	replay := subscribe(cursor)
+	if got := next(replay, "event"); got != lastEvent {
+		t.Fatalf("replayed event cursor %q, want %q", got, lastEvent)
+	}
+	f.producer.Change("resync.required")
+	next(sub, "resync")
+	next(sub, "snapshot")
+	stale := subscribe(lastEvent)
+	next(stale, "resync")
+	next(stale, "snapshot")
+}
+
+func TestLibraryHostContextStreamingBackpressureAndClose(t *testing.T) {
+	f := startLibraryFixture(t, true, nil)
+	ctx, cancel := context.WithTimeout(t.Context(), 6*time.Second)
+	defer cancel()
+	openedResponse, err := f.request(ctx, http.MethodPost, api.LibraryPrefix+"Open", renderOpenPayload(renderer))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var opened router.RenderSession
+	err = json.NewDecoder(openedResponse.Body).Decode(&opened)
+	_ = openedResponse.Body.Close()
+	if err != nil || openedResponse.StatusCode != http.StatusCreated || opened.Session == "" {
+		t.Fatalf("open: %d, %v", openedResponse.StatusCode, err)
+	}
+	target, err := f.host.cockpitTools.resolveLibrary(ctx, domain.ToolHaeryong, "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer target.Service.CloseIdleConnections()
+	binding, _, err := f.host.cockpitTools.binding(target.Registration)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := f.session.Session.PrincipalRef
+	cleanupTarget := binding.clientTarget(target.Service)
+	handle := serviceclient.RenderHandle(opened.Version, opened.Session)
+	checkHandle := func(want bool) {
+		t.Helper()
+		tracked, err := f.host.store.Auth().OwnsPrincipalHandle(ctx, owner, cleanupTarget, handle)
+		if err != nil || tracked != want {
+			t.Fatalf("tracked handle = %v, want %v, err %v", tracked, want, err)
+		}
+	}
+	checkHandle(true)
+
+	observed, release := make(chan struct{}), make(chan struct{})
+	f.producer.PauseContextAfterPrefix(func(ctx context.Context) {
+		close(observed)
+		select {
+		case <-release:
+		case <-ctx.Done():
+		}
+	})
+	payload := bytes.Repeat([]byte{'a'}, 9<<20)
+	payload[0], payload[len(payload)-1] = '"', '"'
+	sum := sha256.Sum256(payload)
+	input := router.LibraryContextRequest{RenderRequest: router.RenderRequest{Version: opened.Version, Session: opened.Session},
+		Document: fixturerenderer.DocumentID, Page: "페이지.html", Instance: "fixture-render-instance", Digest: hex.EncodeToString(sum[:])}
+	stage := func(body io.Reader) (*http.Response, error) {
+		metadata, _ := json.Marshal(input)
+		request, err := http.NewRequestWithContext(ctx, http.MethodPost, f.host.LibraryOrigin()+api.LibraryPrefix+"ContextStage", body)
+		if err != nil {
+			return nil, err
+		}
+		request.Header.Set(api.LibraryGrantHeader, f.grant)
+		request.Header.Set("Origin", f.host.LibraryOrigin())
+		request.Header.Set("Content-Type", "application/json")
+		request.Header.Set(api.LibraryContextHeader, url.PathEscape(string(metadata)))
+		return f.http.Do(request)
+	}
+	reader, writer := io.Pipe()
+	defer reader.Close()
+	defer writer.Close()
+	type outcome struct {
+		ref    string
+		digest string
+		status int
+		err    error
+	}
+	result := make(chan outcome, 1)
+	go func() {
+		response, err := stage(reader)
+		if err != nil {
+			result <- outcome{err: err}
+			return
+		}
+		defer response.Body.Close()
+		var receipt struct {
+			Ref    string `json:"context_ref"`
+			Digest string `json:"bytes_sha256"`
+		}
+		err = json.NewDecoder(response.Body).Decode(&receipt)
+		result <- outcome{receipt.Ref, receipt.Digest, response.StatusCode, err}
+	}()
+	wrote := make(chan error, 1)
+	go func() {
+		_, err := writer.Write(payload[:1])
+		wrote <- err
+	}()
+	select {
+	case <-observed: // The UDS receiver got one byte while the rest was still withheld.
+	case premature := <-result:
+		t.Fatalf("upload ended before reaching producer: %+v", premature)
+	case <-ctx.Done():
+		t.Fatal("producer waited for the entire upload")
+	}
+	if err := <-wrote; err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		_, err := writer.Write(payload[1:])
+		_ = writer.CloseWithError(err)
+		wrote <- err
+	}()
+	select {
+	case err := <-wrote:
+		t.Fatalf("upload bypassed slow producer backpressure: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(release)
+	receipt := <-result
+	if receipt.err != nil || receipt.status != http.StatusCreated || receipt.ref == "" || receipt.digest != input.Digest {
+		t.Fatalf("streamed upload: %+v", receipt)
+	}
+	if err := <-wrote; err != nil {
+		t.Fatal(err)
+	}
+	f.producer.PauseContextAfterPrefix(nil)
+	call := func(operation string, input any, want int) {
+		t.Helper()
+		raw, _ := json.Marshal(input)
+		response, err := f.request(ctx, http.MethodPost, api.LibraryPrefix+operation, string(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = response.Body.Close()
+		if response.StatusCode != want {
+			t.Fatalf("%s = %d, want %d", operation, response.StatusCode, want)
+		}
+	}
+	proof := input
+	proof.Ref = receipt.ref
+	call("Context", proof, http.StatusNotModified)
+	call("Close", input.RenderRequest, http.StatusNoContent)
+	checkHandle(false)
+	oldBusiness := f.producer.Counts().Business
+	call("Context", proof, http.StatusForbidden)
+	response, err := stage(bytes.NewReader(payload[:2]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = response.Body.Close()
+	if response.StatusCode != http.StatusForbidden || f.producer.Counts().Business != oldBusiness {
+		t.Fatalf("closed render could stage or prove Context: %d, producer requests %d -> %d",
+			response.StatusCode, oldBusiness, f.producer.Counts().Business)
 	}
 }

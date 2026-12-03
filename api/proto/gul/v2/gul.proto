@@ -190,6 +190,7 @@ message HostSettings {
   string dolgorae_socket = 6;
   optional bool dolgorae_enabled = 7;
   optional bool dolgorae_auto_start = 8;
+  optional bool haeryong_remote_ai_enabled = 9;
 }
 message SettingsSnapshot {
   uint64 revision = 1; SettingsDefaults defaults = 2; SettingsDefaults resolved_defaults = 3;
@@ -209,6 +210,7 @@ message SettingsServiceUpdateRequest {
   optional string theme = 10;
   optional bool dolgorae_enabled = 11;
   optional bool dolgorae_auto_start = 12;
+  optional bool haeryong_remote_ai_enabled = 13;
 }
 enum SettingsHealthCode {
   SETTINGS_HEALTH_CODE_UNSPECIFIED = 0;

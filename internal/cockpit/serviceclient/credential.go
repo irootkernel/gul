@@ -24,6 +24,8 @@ const (
 )
 
 type Endpoint struct {
+	// Current fences an issued Haeryong client to its host registration.
+	Current    func() bool
 	Transport  TransportKind
 	SocketPath string
 	Origin     string
@@ -34,7 +36,6 @@ type CredentialKind string
 
 const (
 	DedicatedClient CredentialKind = "dedicated-client"
-	OwnerPairing    CredentialKind = "owner-pairing"
 )
 
 // CredentialBinding is trusted local registration. VerifyToken identifies the
@@ -69,13 +70,10 @@ func bindCredential(tool domain.ToolID, endpoint Endpoint) (*CredentialBinding, 
 	if b == nil || b.Tool != tool || b.Origin != endpoint.Origin || b.VerifyToken == nil || !filepath.IsAbs(b.Path) {
 		return nil, fmt.Errorf("%w: missing or mismatched endpoint binding", ErrCredential)
 	}
-	switch {
-	case b.Kind == DedicatedClient && (tool == domain.ToolSorage || tool == domain.ToolHaeryong):
-	case b.Kind == OwnerPairing && tool == domain.ToolHaeryong:
-	default:
+	if b.Kind != DedicatedClient || tool != domain.ToolSorage {
 		return nil, fmt.Errorf("%w: unsupported tool or credential kind", ErrCredential)
 	}
-	if err := validateDiscoveryPath(b.DescribePath); err != nil || b.Kind == DedicatedClient && len(b.AllowedManifestPaths) == 0 {
+	if err := validateDiscoveryPath(b.DescribePath); err != nil || len(b.AllowedManifestPaths) == 0 {
 		return nil, fmt.Errorf("%w: missing or invalid discovery paths", ErrCredential)
 	}
 	for _, route := range b.AllowedManifestPaths {
@@ -98,8 +96,7 @@ func bindCredential(tool domain.ToolID, endpoint Endpoint) (*CredentialBinding, 
 
 func (b *CredentialBinding) permitsOperation(op contracts.Operation) bool {
 	return slices.Contains(b.AllowedOperationIDs, op.ID) &&
-		slices.Contains(b.AllowedOperationClasses, op.Class) &&
-		(b.Kind != OwnerPairing || op.Class == "read" && (op.Method == "GET" || op.Method == "HEAD"))
+		slices.Contains(b.AllowedOperationClasses, op.Class)
 }
 
 const maxCredentialBytes = 64 * 1024

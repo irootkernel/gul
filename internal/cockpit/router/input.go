@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"io"
@@ -28,7 +27,6 @@ var (
 	principalRef = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}:[A-Za-z0-9_-]{16,128}$`)
 	shellOrigin  = regexp.MustCompile(`^https://[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?$`)
 	keyPattern   = regexp.MustCompile(`^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$`)
-	contextETag  = regexp.MustCompile(`^"sha256-[0-9a-fA-F]{64}"$`)
 	chunkDigest  = regexp.MustCompile(`^[0-9a-fA-F]{64}$`)
 )
 
@@ -161,6 +159,10 @@ func contentTypeNominated(headers http.Header) bool {
 
 func (c invocation) wire(op contracts.Operation, policy Policy, input Input, trusted http.Header) (serviceclient.Request, *Failure) {
 	args := input.Arguments
+	if read, ok := serviceclient.HaeryongLibraryReadByID(op.ID); ok && c.target.Registration.ID == domain.ToolHaeryong &&
+		!read.ValidArguments(args.Params, args.Query) {
+		return serviceclient.Request{}, invalid()
+	}
 	content := c.haeryongContent(op)
 	if content != 0 && (args.Headers != nil || len(args.Body) != 0) {
 		return serviceclient.Request{}, invalid()
@@ -195,9 +197,6 @@ func (c invocation) wire(op contracts.Operation, policy Policy, input Input, tru
 		if !ok {
 			return serviceclient.Request{}, invalid()
 		}
-	} else if c.target.Registration.ID == domain.ToolHaeryong && op.Method == http.MethodPost &&
-		op.Path == "/api/v1/contexts" && query.Get("input") != "upload" {
-		return serviceclient.Request{}, invalid()
 	}
 	var original, body map[string]any
 	wireBody := args.Body
@@ -316,18 +315,14 @@ func (kind haeryongContent) validQuery(query url.Values) bool {
 	case haeryongFile:
 		return validQueryValue(query.Get("path"))
 	case haeryongChunk:
-		return validQueryValue(query.Get("path")) && query.Get("kind") == "file"
-	case haeryongDirectContext:
-		return (!query.Has("input") || query.Get("input") == "direct") &&
-			validQueryValue(query.Get("version_id")) &&
-			(!query.Has("page_path") || validQueryValue(query.Get("page_path"))) &&
-			(!query.Has("render_instance_id") || validQueryValue(query.Get("render_instance_id")))
+		return contracts.LibraryPage(query.Get("path")) && query.Get("kind") == "file"
+
 	}
 	return true
 }
 
 func (kind haeryongContent) requestHeaders(original http.Header, op contracts.Operation) (http.Header, bool) {
-	if kind == haeryongChunk || kind == haeryongDirectContext {
+	if kind == haeryongChunk {
 		if values := original.Values("Content-Encoding"); len(values) != 0 &&
 			(len(values) != 1 || !strings.EqualFold(values[0], "identity")) {
 			return nil, false
@@ -336,11 +331,9 @@ func (kind haeryongContent) requestHeaders(original http.Header, op contracts.Op
 	var allow []string
 	switch kind {
 	case haeryongFile:
-		allow = []string{"Range", "If-Range", "ETag"}
+		allow = []string{"Range", "If-Range", "ETag", "If-Match", "If-None-Match"}
 	case haeryongChunk:
 		allow = []string{uploadOffset, uploadDigest, uploadLength, uploadFinal}
-	case haeryongContext:
-		allow = []string{contextBinding, "If-None-Match"}
 	}
 	if slices.ContainsFunc(op.Preconditions, func(pre contracts.Precondition) bool {
 		return pre.In == "header" && strings.EqualFold(pre.Name, "If-Match")
@@ -361,20 +354,15 @@ func (kind haeryongContent) requestHeaders(original http.Header, op contracts.Op
 			return nil, false
 		}
 		if rangeValue != "" && !validByteRange(rangeValue) || ifRange != "" && (rangeValue == "" || !validIfRange(ifRange)) ||
-			headers.Get("ETag") != "" && !validETag(headers.Get("ETag")) {
+			headers.Get("ETag") != "" && !validETag(headers.Get("ETag")) ||
+			headers.Get("If-Match") != "" && !validETag(headers.Get("If-Match")) ||
+			headers.Get("If-None-Match") != "" && !validETag(headers.Get("If-None-Match")) {
 			return nil, false
 		}
 	case haeryongChunk:
 		if !decimalDigits(headers.Get(uploadOffset)) || !chunkDigest.MatchString(headers.Get(uploadDigest)) ||
 			headers.Get(uploadLength) != "" && !decimalDigits(headers.Get(uploadLength)) ||
 			headers.Get(uploadFinal) != "" && headers.Get(uploadFinal) != "true" {
-			return nil, false
-		}
-	case haeryongContext:
-		if len(original.Values(contextBinding)) == 0 {
-			headers.Del("If-None-Match")
-		} else if len(original.Values("Range")) != 0 ||
-			!validContextBinding(headers.Get(contextBinding)) || !contextETag.MatchString(headers.Get("If-None-Match")) {
 			return nil, false
 		}
 	}
@@ -423,27 +411,6 @@ func validETag(value string) bool {
 	}
 	for _, b := range []byte(value[1 : len(value)-1]) {
 		if b <= ' ' || b == '"' || b == 0x7f {
-			return false
-		}
-	}
-	return true
-}
-
-func validContextBinding(value string) bool {
-	raw, err := base64.RawURLEncoding.Strict().DecodeString(value)
-	if err != nil || base64.RawURLEncoding.EncodeToString(raw) != value {
-		return false
-	}
-	doc, err := contracts.RequestObject(raw)
-	if err != nil || len(doc) != 3 {
-		return false
-	}
-	if _, ok := doc["version_id"].(string); !ok {
-		return false
-	}
-	for _, name := range []string{"page_path", "render_instance_id"} {
-		value, present := doc[name]
-		if _, text := value.(string); !present || value != nil && !text {
 			return false
 		}
 	}

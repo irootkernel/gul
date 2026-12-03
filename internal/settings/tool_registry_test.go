@@ -41,7 +41,12 @@ func TestToolRegistryMetadataOnlyAndFailureIsolation(t *testing.T) {
 		ID: domain.ToolHaepari, Enabled: true, Locator: domain.ToolLocator{Kind: domain.LocatorRoot, Path: filepath.Join(root, "missing")},
 		Pin: domain.ToolPin{Kind: domain.PinProtocolRange, Min: "2", InstallationID: "fixture"},
 	}
-	haeryong := domain.ToolRegistration{ID: domain.ToolHaeryong, Locator: domain.ToolLocator{Kind: domain.LocatorRoot, Path: root, Profile: "fixture"}, Pin: pin}
+	profile, err := os.MkdirTemp("/tmp", "gul-e21-registry-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(profile) })
+	haeryong := domain.ToolRegistration{ID: domain.ToolHaeryong, Locator: domain.ToolLocator{Kind: domain.LocatorRoot, Path: profile, Profile: "fixture"}, Pin: pin}
 	for i, reg := range []domain.ToolRegistration{gaori, sorage, haepari, haeryong} {
 		if err := s.SaveTool(t.Context(), uint64(i+1), reg, "owner", nil); err != nil {
 			t.Fatal(err)

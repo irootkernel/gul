@@ -2,7 +2,10 @@ package contracts
 
 import (
 	"encoding/json"
+	"mime"
+	"regexp"
 	"strings"
+	"unicode"
 )
 
 const HaeryongLibrarySchema = "haeryong.library/v1"
@@ -30,13 +33,115 @@ var haeryongLibraryProjections = map[string]readProjection{
 	"library-file":         libraryRecord("path", libraryFile),
 }
 
+var haeryongState = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,63}$`)
+var haeryongRegionScheme = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9+.-]*:`)
+
+// Check structured fields in the projected DTO. Titles and prose retain their
+// text semantics, and declared logical path fields have their own grammar.
+func validHaeryongFields(value any) bool {
+	switch node := value.(type) {
+	case object:
+		for key, value := range node {
+			if value == nil {
+				continue
+			}
+			switch key {
+			case "state", "status", "lifecycle", "review_state", "anchor_state", "body_state", "kind", "preview", "required_precondition":
+				if token, ok := value.(string); !ok || !haeryongState.MatchString(token) {
+					return false
+				}
+			case "etag":
+				if tag, ok := value.(string); !ok || !validHaeryongETag(tag) {
+					return false
+				}
+			case "media_type":
+				if media, ok := value.(string); !ok || !validHaeryongMediaType(media) {
+					return false
+				}
+			case "region_id":
+				if id, ok := value.(string); !ok || id == "" || strings.ContainsAny(id, `/\`) ||
+					id == ".." || strings.ContainsFunc(id, unicode.IsControl) ||
+					haeryongRegionScheme.MatchString(strings.TrimSpace(id)) {
+					return false
+				}
+			case "ready", "control_ready":
+				if _, ok := value.(bool); !ok {
+					return false
+				}
+			case "path", "page_path", "asset_path", "default_page":
+				if value != nil {
+					path, ok := value.(string)
+					if !ok || !LibraryPage(path) {
+						return false
+					}
+				}
+			case "changed_paths":
+				items, ok := value.([]any)
+				if value != nil && !ok {
+					return false
+				}
+				for _, item := range items {
+					if path, ok := item.(string); !ok || !LibraryPage(path) {
+						return false
+					}
+				}
+			default:
+				if strings.HasSuffix(key, "_id") {
+					if id, ok := value.(string); !ok || !LibraryID(id) {
+						return false
+					}
+				}
+				if !validHaeryongFields(value) {
+					return false
+				}
+			}
+		}
+	case []any:
+		for _, item := range node {
+			if !validHaeryongFields(item) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func validHaeryongETag(value string) bool {
+	return len(value) > 2 && value[0] == '"' && value[len(value)-1] == '"' &&
+		!strings.ContainsFunc(value[1:len(value)-1], func(c rune) bool {
+			return c <= ' ' || c == 127 || strings.ContainsRune(`"\/`, c)
+		})
+}
+
+func validHaeryongMediaType(value string) bool {
+	if strings.Count(value, "/") != 1 || strings.ContainsAny(value, `\:`) || strings.ContainsFunc(value, unicode.IsControl) {
+		return false
+	}
+	media, params, err := mime.ParseMediaType(value)
+	if err != nil || !strings.Contains(media, "/") || strings.ContainsRune(media, '*') {
+		return false
+	}
+	// Encoded MIME parameters can introduce separators after parsing.
+	for _, param := range params {
+		if strings.ContainsAny(param, `/\:`) || strings.ContainsFunc(param, unicode.IsControl) {
+			return false
+		}
+	}
+	return true
+}
+
+func safeHaeryongProjection(project readProjection, doc object) (object, bool) {
+	dto, ok := project(doc)
+	return dto, ok && validHaeryongFields(dto)
+}
+
 func ProjectHaeryongLibrary(result ReadResult) (json.RawMessage, error) {
 	project := haeryongLibraryProjections[result.id]
 	doc, ok := result.data.(object)
 	if project == nil || result.meta.Schema != HaeryongLibrarySchema || !result.hasData || !ok {
 		return nil, ErrIncompatible
 	}
-	out, ok := project(doc)
+	out, ok := safeHaeryongProjection(project, doc)
 	if !ok {
 		return nil, ErrIncompatible
 	}
@@ -46,8 +151,11 @@ func ProjectHaeryongLibrary(result ReadResult) (json.RawMessage, error) {
 func projectLibraryCapabilities(doc object) (object, bool) {
 	out := scalars(doc, "library_id api_version")
 	for _, field := range []string{"runtime_generation", "stream_epoch", "unfiled_project_id"} {
-		if id := textField(doc, field); LibraryID(id) {
-			out[field] = id
+		if value, present := doc[field]; present && value != nil {
+			if id, ok := value.(string); !ok || !LibraryID(id) {
+				return nil, false
+			}
+			out[field] = value
 		}
 	}
 	features, ok := doc["features"].(object)
@@ -73,11 +181,15 @@ func libraryRecord(identity string, row func(object) object) readProjection {
 	}
 }
 
+func opaqueLibraryCursor(value string) bool {
+	return len(value) <= 4096 && !ContainsAbsolutePath(value)
+}
+
 func libraryList(identity string, row func(object) object) readProjection {
 	return func(doc object) (object, bool) {
 		out := make(object)
 		cursor, present := doc["next_cursor"]
-		if text, ok := cursor.(string); ok {
+		if text, ok := cursor.(string); ok && opaqueLibraryCursor(text) {
 			out["next_cursor"] = text
 		} else if !present || cursor != nil {
 			return nil, false
@@ -109,11 +221,7 @@ func libraryDocument(doc object) object {
 }
 
 func libraryPageField(out, doc object, key string) {
-	if path := textField(doc, key); LibraryPage(path) {
-		out[key] = path
-	} else {
-		out[key] = nil
-	}
+	out[key] = doc[key]
 }
 
 func libraryVersion(doc object) object {

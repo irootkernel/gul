@@ -32,7 +32,7 @@ var (
 	ErrOperation            = errors.New("tool operation is outside the verified contract")
 	ErrInstanceChanged      = errors.New("tool instance identity changed")
 	ErrPinChanged           = errors.New("tool pin or contract digest changed")
-	ErrUpstreamUnauthorized = errors.New("tool rejected owner-pairing discovery")
+	ErrUpstreamUnauthorized = errors.New("tool rejected service authentication")
 )
 
 type Registration struct {
@@ -70,6 +70,7 @@ func ManifestContractDigest(sourceDigest string, index contracts.ManifestContrac
 type Client struct {
 	http            *http.Client
 	oneShot         *http.Client
+	socket          *socketBinding
 	origin          string
 	describe        contracts.Describe
 	apiPin          contracts.APIPin
@@ -100,8 +101,20 @@ func Connect(ctx context.Context, reg Registration) (*Client, error) {
 	if tool != pin.Tool || tool != index.Tool || pin.Base != index.Base || pin.ContractKind != index.Kind {
 		return nil, fmt.Errorf("%w: inconsistent API registration", contracts.ErrIncompatible)
 	}
-	if reg.Endpoint.Credential != nil && reg.Endpoint.Credential.Kind == OwnerPairing {
-		return nil, ErrCredential
+	if tool == domain.ToolHaeryong {
+		if reg.Endpoint.Transport != UDS || reg.Endpoint.Credential != nil || reg.Endpoint.Origin != "" {
+			return nil, ErrCredential
+		}
+		socket, err := HaeryongSocketPath(reg.Tool.Locator.Path)
+		if err != nil {
+			return nil, err
+		}
+		if reg.Endpoint.SocketPath != socket {
+			return nil, contracts.ErrIncompatible
+		}
+		if reg.Tool.Pin.Value != pin.ContractDigest {
+			return nil, errors.Join(contracts.ErrIncompatible, ErrPinChanged)
+		}
 	}
 	c, err := clientForEndpoint(tool, reg.Endpoint)
 	if err != nil {
@@ -137,6 +150,9 @@ func CheckHealth(ctx context.Context, reg Registration) (domain.ToolHealth, erro
 }
 
 func clientForEndpoint(tool domain.ToolID, ep Endpoint) (*Client, error) {
+	if tool == domain.ToolHaeryong && (ep.Transport != UDS || ep.Credential != nil || ep.Origin != "") {
+		return nil, ErrCredential
+	}
 	var transport *http.Transport
 	c := &Client{origin: ep.Origin, tool: tool}
 	switch ep.Transport {
@@ -146,6 +162,14 @@ func clientForEndpoint(tool domain.ToolID, ep Endpoint) (*Client, error) {
 		}
 		c.origin = unixOrigin
 		transport = NewUnixTransport(ep.SocketPath)
+		if tool == domain.ToolHaeryong {
+			var err error
+			c.socket, err = bindSocket(ep.SocketPath, ep.Current)
+			if err != nil {
+				return nil, err
+			}
+			transport = http11Transport(c.socket.dial)
+		}
 	case LoopbackCredential:
 		if ep.SocketPath != "" {
 			return nil, fmt.Errorf("%w: loopback endpoint includes a socket", ErrUnavailable)
@@ -175,14 +199,14 @@ func clientForEndpoint(tool domain.ToolID, ep Endpoint) (*Client, error) {
 	}
 
 	c.http = &http.Client{
-		Transport: endpointTransport{transport},
+		Transport: endpointTransport{Transport: transport},
 		CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse
 		},
 	}
 	oneShotTransport := transport.Clone()
 	oneShotTransport.DisableKeepAlives = true
-	c.oneShot = &http.Client{Transport: endpointTransport{oneShotTransport}, CheckRedirect: c.http.CheckRedirect}
+	c.oneShot = &http.Client{Transport: endpointTransport{Transport: oneShotTransport}, CheckRedirect: c.http.CheckRedirect}
 	return c, nil
 }
 
@@ -203,6 +227,20 @@ func (c *Client) discover(ctx context.Context, reg Registration) error {
 	desc, err := contracts.ReadDescribe(raw, reg.Tool.ID)
 	if err != nil {
 		return err
+	}
+	if reg.Tool.ID == domain.ToolHaeryong {
+		// The discovery route is itself a trust boundary.
+		pin := reg.APIPin
+		api := slices.IndexFunc(desc.API, func(declared contracts.API) bool {
+			return declared.Base == pin.Base && declared.Contract == pin.ContractKind && declared.Envelope == pin.Envelope
+		})
+		if desc.InstanceID == "" || desc.Manifest != contracts.HaeryongManifestPath || api < 0 ||
+			pin.Base != "/api/v1" || pin.ContractKind != "json-schema-2020-12" || pin.Envelope != string(contracts.ProfileHaeryong) {
+			return contracts.ErrIncompatible
+		}
+		if desc.API[api].Digest != pin.ContractDigest {
+			return errors.Join(contracts.ErrIncompatible, ErrPinChanged)
+		}
 	}
 	observation := domain.ToolObservation{Identity: reg.APIPin.ContractDigest, InstallationID: desc.InstanceID}
 	if reg.Tool.ID == domain.ToolHaepari {
@@ -278,6 +316,14 @@ func (c *Client) discover(ctx context.Context, reg Registration) error {
 	c.contract = reg.ManifestContract
 	c.errorProfile = contracts.EnvelopeProfile(reg.APIPin.Envelope)
 	c.operationErrors = manifest.Errors
+	if c.tool == domain.ToolHaeryong {
+		event, ok := c.Operation("events")
+		if !ok || event.Method != http.MethodGet || event.Path != HaeryongLibraryEvents.Path ||
+			!event.Blocking || event.Body != "none" || event.Response != "stream" ||
+			!slices.Equal(desc.Events, []contracts.EventSource{HaeryongLibraryEvents}) {
+			return contracts.ErrIncompatible
+		}
+	}
 	if err := c.bindEvents(desc.Events, reg.WaitEncodings); err != nil {
 		return err
 	}
@@ -299,22 +345,52 @@ func (c *Client) control(ctx context.Context, route string, headers http.Header)
 	h := make(http.Header)
 	copyHeaders(h, headers, nil, nil, false)
 	h.Set("Accept", "application/json")
-	resp, err := c.send(ctx, http.MethodGet, route, nil, h, nil, false, contracts.Operation{}, nil)
+	resp, err := c.send(ctx, http.MethodGet, route, nil, h, nil, false)
 	if err != nil {
 		return nil, nil, err
 	}
 	defer resp.Body.Close()
 	if err := checkStatus(resp); err != nil {
-		if resp.StatusCode == http.StatusUnauthorized && c.credential != nil && c.credential.Kind == OwnerPairing {
-			err = fmt.Errorf("%w: %w", ErrUpstreamUnauthorized, err)
+		if c.tool == domain.ToolHaeryong {
+			if body, readErr := readControl(resp.Body); readErr == nil {
+				if classified, ok := contracts.ClassifyHaeryongDiscoveryError(resp.StatusCode, body); ok {
+					err = fmt.Errorf("%w: %s", err, classified.Code)
+				}
+			}
+			if resp.StatusCode == http.StatusUnauthorized {
+				err = errors.Join(ErrUpstreamUnauthorized, err)
+			}
 		}
 		return nil, nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
 	}
+
 	body, err := readControl(resp.Body)
 	return body, resp.Header, err
 }
 
-func (c *Client) CloseIdleConnections() { c.http.CloseIdleConnections() }
+func (c *Client) CloseIdleConnections() {
+	c.http.CloseIdleConnections()
+	c.oneShot.CloseIdleConnections()
+}
+
+// BindingIdentity identifies a socket generation for principal journals.
+func (c *Client) BindingIdentity() string {
+	if c.socket == nil {
+		return ""
+	}
+	return c.socket.identity()
+}
+
+func (c *Client) VerifyBinding() error {
+	if c.socket == nil {
+		return nil
+	}
+	err := c.socket.verify()
+	if err != nil {
+		c.CloseIdleConnections()
+	}
+	return err
+}
 
 func (c *Client) ContentOrigins() []string { return slices.Clone(c.describe.ContentOrigins) }
 
@@ -445,10 +521,13 @@ func (c *Client) call(ctx context.Context, op contracts.Operation, input Request
 		upload = &uploadBody{ReadCloser: input.Body, length: input.ContentLength, abort: input.AbortUpload}
 	}
 	oneShot := op.Body == "stream" || op.Idempotency == "none" || op.Idempotency == "key-replay-only"
-	return c.send(ctx, op.Method, path, input.Query, headers, upload, oneShot, op, input.Params)
+	return c.send(ctx, op.Method, path, input.Query, headers, upload, oneShot)
 }
 
-func (c *Client) send(ctx context.Context, method, path string, query url.Values, headers http.Header, upload *uploadBody, oneShot bool, op contracts.Operation, params map[string]string) (*http.Response, error) {
+func (c *Client) send(ctx context.Context, method, path string, query url.Values, headers http.Header, upload *uploadBody, oneShot bool) (*http.Response, error) {
+	if err := c.VerifyBinding(); err != nil {
+		return nil, err
+	}
 	req, err := http.NewRequestWithContext(ctx, method, c.origin+path, nil)
 	if err != nil {
 		return nil, err
@@ -459,11 +538,6 @@ func (c *Client) send(ctx context.Context, method, path string, query url.Values
 		req.Header[name] = slices.Clone(values)
 	}
 	if c.credential != nil {
-		if c.credential.Kind == OwnerPairing {
-			if err := c.ownerPairingHeaders(req, op, params, upload); err != nil {
-				return nil, err
-			}
-		}
 		token, err := c.credential.authorization()
 		if err != nil {
 			return nil, err

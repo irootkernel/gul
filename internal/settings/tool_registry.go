@@ -5,8 +5,10 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"slices"
 
+	"github.com/rootkernel/gul/internal/cockpit/serviceclient"
 	"github.com/rootkernel/gul/internal/config"
 	"github.com/rootkernel/gul/internal/domain"
 	"github.com/rootkernel/gul/internal/workspace"
@@ -62,6 +64,14 @@ func (s *Service) ListToolSelection(dolgorae ToolRow, remote bool, tool domain.T
 func (s *Service) SaveTool(ctx context.Context, expected uint64, registration domain.ToolRegistration, subject string, workspaces *workspace.Service) error {
 	if expected == 0 || registration.Validate() != nil {
 		return config.ErrInvalid
+	}
+	if registration.ID == domain.ToolHaeryong {
+		socket, err := serviceclient.HaeryongSocketPath(registration.Locator.Path)
+		if err != nil {
+			return err
+		}
+		// Persist the same physical profile whose socket length was checked.
+		registration.Locator.Path = filepath.Dir(filepath.Dir(socket))
 	}
 	if len(registration.WorkspaceIDs) != 0 {
 		if workspaces == nil {

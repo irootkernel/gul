@@ -114,9 +114,12 @@ function ToolEditor({row, revision, workspaces, disabled, refresh, save, close}:
     try {
       await save(base, {...draft, cli: cli && {...cli, environment: declaredEnvironment!, handshakeArgv: argv === "" ? [] : argv.split("\n")}});
     } catch (error) {
-      if (ConnectError.from(error).code === Code.Aborted) {
+      const rejection = ConnectError.from(error);
+      if (rejection.code === Code.Aborted) {
         setConflict(true);
         setError(copy.conflict);
+      } else if (rejection.code === Code.InvalidArgument && rejection.rawMessage === "Haeryong cockpit socket path exceeds 103 bytes") {
+        setError("프로필의 실제 cockpit/api.sock 경로가 103바이트를 넘습니다. 더 짧은 프로필 경로를 선택해 주세요.");
       } else {
         setError(copy.saveFailed);
       }
@@ -147,7 +150,7 @@ function ToolEditor({row, revision, workspaces, disabled, refresh, save, close}:
       <legend>{toolNames[draft.toolId]} {copy.edit}</legend>
       <label><input type="checkbox" checked={draft.enabled} onChange={e => patch({enabled: e.target.checked})} /> {copy.enabled}</label>
       <label><input type="checkbox" checked={draft.remote} onChange={e => patch({remote: e.target.checked})} /> {copy.remote}</label>
-      <label className="read-field">{copy.path}<input required value={locator.path} onChange={e => patch({locator: {...locator, path: e.target.value}})} /></label>
+      <label className="read-field">{draft.toolId === "haeryong" ? "Haeryong 프로필 디렉터리" : copy.path}<input required value={locator.path} onChange={e => patch({locator: {...locator, path: e.target.value}})} /></label>
       {draft.toolId === "haeryong" && <label className="read-field">{copy.profile}<input required value={locator.profile} onChange={e => patch({locator: {...locator, profile: e.target.value}})} /></label>}
       <p>{copy.pin} · {copy.pins[pin.kind]}</p>
       {range ? <>

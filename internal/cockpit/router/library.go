@@ -2,7 +2,6 @@ package router
 
 import (
 	"context"
-	"encoding/json"
 	"io"
 	"mime"
 	"net/http"
@@ -35,6 +34,25 @@ type RenderSession struct {
 	Handoff      RenderHandoff `json:"handoff"`
 }
 
+type renderContextKey struct {
+	principal, producer, version, session string
+}
+
+func contextRenderKey(client *serviceclient.Client, identity Identity, version, session string) renderContextKey {
+	return renderContextKey{identity.PrincipalRef, client.InstanceID() + ":" + client.BindingIdentity(), version, session}
+}
+
+func (r *Router) revokeRenderContexts(key renderContextKey) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.renderLeases, key)
+	for ref, receipt := range r.contexts {
+		if receipt.render == key {
+			delete(r.contexts, ref)
+		}
+	}
+}
+
 func (r *Router) libraryTarget(ctx context.Context, access Access, input RenderRequest, existing bool) (Target, Identity, *Failure) {
 	if r == nil || r.resolve == nil || access.Ingress != DesktopLibrary && access.Ingress != Remote {
 		return Target{}, Identity{}, denied()
@@ -45,9 +63,6 @@ func (r *Router) libraryTarget(ctx context.Context, access Access, input RenderR
 	identity, failure := access.identity(ctx)
 	if failure != nil {
 		return Target{}, Identity{}, failure
-	}
-	if r.ownerPairing {
-		return Target{}, Identity{}, denied()
 	}
 	target, err := r.resolve(ctx, domain.ToolHaeryong, input.Workspace, access.Ingress == Remote)
 	if err != nil {
@@ -99,7 +114,7 @@ func (r *Router) Render(ctx context.Context, access Access, input RenderRequest,
 	if failure != nil {
 		return nil, failure
 	}
-	call := invocation{access: access, target: target, purpose: invoke}
+	call := invocation{router: r, access: access, target: target, purpose: invoke}
 	wire := serviceclient.Request{
 		Params:        map[string]string{"id": input.Version},
 		TrustedHeader: call.trusted(identity, key),
@@ -115,7 +130,11 @@ func (r *Router) Render(ctx context.Context, access Access, input RenderRequest,
 		if len(origins) == 0 || target.OpenPrincipal == nil || op.Response != "json" {
 			return nil, incompatible()
 		}
-		return call.openRenderSession(ctx, op.ID, wire, input.Version, origins)
+		return call.openRenderSession(ctx, identity, op.ID, wire, input.Version, origins)
+	}
+	render := contextRenderKey(target.Service, identity, input.Version, input.Session)
+	if path == serviceclient.RenderClosePath && target.ClosePrincipal == nil {
+		return nil, incompatible()
 	}
 	wire.Params["session_id"] = input.Session
 	resp, err := target.Service.Do(ctx, op.ID, wire)
@@ -127,15 +146,33 @@ func (r *Router) Render(ctx context.Context, access Access, input RenderRequest,
 		return nil, failure
 	}
 	if path == serviceclient.RenderClosePath && resp.StatusCode == http.StatusNoContent {
+		r.revokeRenderContexts(render)
+		// The tool already acknowledged Close. Complete the local deletion
+		// even if the browser disconnects before reading its response.
+		persist, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+		defer cancel()
+		if err := target.ClosePrincipal(persist, identity.PrincipalRef, serviceclient.RenderHandle(input.Version, input.Session)); err != nil {
+			return nil, classify(err)
+		}
 		return nil, nil
 	}
 	if path != serviceclient.RenderRenewPath || resp.StatusCode != http.StatusOK {
 		return nil, invalidToolResponse()
 	}
-	renewed, ok := decodeRenderRenewal(resp, input.Session, time.Now())
+	now := time.Now()
+	renewed, ok := decodeRenderRenewal(resp, input.Session, now)
 	if !ok {
 		return nil, invalidToolResponse()
 	}
+	expires := now.Add(serviceclient.LostOpenLease)
+	if renewed.LeaseExpires != nil {
+		expires = *renewed.LeaseExpires
+	}
+	r.mu.Lock()
+	if _, open := r.renderLeases[render]; open {
+		r.renderLeases[render] = expires
+	}
+	r.mu.Unlock()
 	return renewed, nil
 }
 
@@ -152,7 +189,7 @@ func decodeRenderRenewal(resp *serviceclient.Response, session string, now time.
 	return renewed, ok
 }
 
-func (c invocation) openRenderSession(ctx context.Context, operation string, wire serviceclient.Request, version string, origins []string) (any, *Failure) {
+func (c invocation) openRenderSession(ctx context.Context, identity Identity, operation string, wire serviceclient.Request, version string, origins []string) (any, *Failure) {
 	var dto RenderSession
 	var rejection *Failure
 	var published bool
@@ -194,22 +231,19 @@ func (c invocation) openRenderSession(ctx context.Context, operation string, wir
 	if _, failure := c.access.identity(ctx); failure != nil {
 		return nil, failure
 	}
+	c.router.mu.Lock()
+	now := time.Now()
+	for key, expires := range c.router.renderLeases {
+		if !now.Before(expires) {
+			delete(c.router.renderLeases, key)
+		}
+	}
+	c.router.renderLeases[contextRenderKey(c.target.Service, identity, version, dto.Session)] = dto.LeaseExpires
+	c.router.mu.Unlock()
 	return dto, nil
 }
 
 func renderData(resp *serviceclient.Response, dst any) bool {
-	var envelope struct {
-		Data      json.RawMessage `json:"data"`
-		RequestID string          `json:"request_id"`
-	}
-	if !renderJSON(resp, &envelope) || strings.TrimSpace(envelope.RequestID) == "" {
-		return false
-	}
-	_, err := contracts.RequestObject(envelope.Data)
-	return err == nil && json.Unmarshal(envelope.Data, dst) == nil
-}
-
-func renderJSON(resp *serviceclient.Response, dst any) bool {
 	if len(resp.ContentType) != 1 || len(resp.ContentEncoding) != 0 {
 		return false
 	}
@@ -218,11 +252,7 @@ func renderJSON(resp *serviceclient.Response, dst any) bool {
 		return false
 	}
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 16385))
-	if err != nil || len(raw) > 16384 {
-		return false
-	}
-	_, err = contracts.RequestObject(raw)
-	return err == nil && json.Unmarshal(raw, dst) == nil
+	return err == nil && len(raw) <= 16384 && contracts.DecodeHaeryongData(resp.StatusCode, raw, dst) == nil
 }
 
 func renderRejection(client *serviceclient.Client, resp *serviceclient.Response) *Failure {
@@ -230,7 +260,11 @@ func renderRejection(client *serviceclient.Client, resp *serviceclient.Response)
 		return nil
 	}
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 16384))
-	if remote, ok := client.ClassifyError(resp.StatusCode, raw); ok {
+	remote, ok := client.ClassifyError(resp.StatusCode, raw)
+	if resp.StatusCode == http.StatusUnauthorized {
+		return fail(http.StatusServiceUnavailable, "unavailable", contracts.ActionUnavailable)
+	}
+	if ok {
 		return &Failure{Status: resp.StatusCode, Error: remote}
 	}
 	return invalidToolResponse()
@@ -242,37 +276,21 @@ func (r *Router) WatchRender(ctx context.Context, access Access, input RenderReq
 		return failure
 	}
 	defer target.Service.CloseIdleConnections()
-	call := invocation{access: access, target: target, purpose: invoke}
-	for index, source := range target.Service.Events() {
-		if source.Mode != "sse" || source.Scope != "tool" || source.Path != "/api/v1/events" {
-			continue
-		}
-		stream, err := target.Service.OpenSSE(ctx, index, serviceclient.Request{TrustedHeader: call.trusted(identity, "")}, "")
-		if err != nil {
-			return classify(err)
-		}
-		defer stream.Close()
-		if emit("ready") != nil {
-			return nil
-		}
-		for ctx.Err() == nil {
-			event, err := stream.Next()
-			if err != nil {
-				return nil
-			}
-			if event.Resync {
-				err = emit("resync.required")
-			} else {
-				switch event.Type {
-				case "document.lifecycle_changed", "library.invalidated", "resource.invalidated", "policy.changed":
-					err = emit(event.Type)
-				}
-			}
-			if err != nil {
-				return nil
-			}
-		}
-		return nil
+	if target.WatchLibrary == nil {
+		return incompatible()
 	}
-	return incompatible()
+	err := target.WatchLibrary(ctx, access, identity.PrincipalRef, input.Workspace, func(event string) error {
+		if _, failure := access.identity(ctx); failure != nil {
+			return serviceclient.ErrUnavailable
+		}
+		owned, err := target.OwnsPrincipal(ctx, serviceclient.RenderHandle(input.Version, input.Session))
+		if err != nil || !owned || target.Service.VerifyBinding() != nil {
+			return serviceclient.ErrUnavailable
+		}
+		return emit(event)
+	})
+	if err != nil && ctx.Err() == nil {
+		return classify(err)
+	}
+	return nil
 }

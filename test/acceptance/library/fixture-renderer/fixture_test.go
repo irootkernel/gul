@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"strings"
 	"testing"
 
@@ -13,8 +14,18 @@ import (
 	"github.com/rootkernel/gul/internal/cockpit/serviceclient"
 )
 
+func shortProfile(t *testing.T) string {
+	t.Helper()
+	path, err := os.MkdirTemp("/tmp", "gul-e21-renderer-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(path) })
+	return path
+}
+
 func TestFixtureRegistrationAndRendererNavigation(t *testing.T) {
-	fixture, reg, err := fixtureRegistration(t.TempDir(), true)
+	fixture, reg, err := fixtureRegistration(shortProfile(t), true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +103,7 @@ func fixtureHandoff(handler http.Handler, result router.RenderSession, shell str
 }
 
 func TestFixtureRendererCookiesSurviveClosingOneTab(t *testing.T) {
-	fixture, _, err := fixtureRegistration(t.TempDir(), true)
+	fixture, _, err := fixtureRegistration(shortProfile(t), true)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -114,30 +114,29 @@ The native probe exercises the WKWebView document grant, reload, revocation
 and child-frame isolation. Socket-capable Go and browser runs require an
 environment that permits private loopback and Unix-socket binds.
 
-### E20-T3 Library frame and D18
+### E21-T1 Haeryong K2 adapter
 
-`make test-library-shell` starts at the Library frame for desktop and Tailnet
-ingress and checks that selecting a document and handing it to the viewer
-send zero render Open requests. The viewer exercises Open after handoff.
-The fixture also checks that Haeryong titles, excerpts and notes render as
-text. Run on the socket-capable host described above.
+Run `bash scripts/with-test-go.sh make test-library-shell` on a host that
+permits sockets and Playwright. The checked Gul bundle uses an isolated K2
+wire fixture for Open, renewal, session and CSP checks and Mac-local Context
+proof. It verifies remote Context denial and attachment delivery. Go fixtures
+cover shared fan-in, resync, socket swap and principal-end retry.
 
-Run the opt-in D18 test with a local checkout at Haeryong commit
-`fd7823b521b3e685c5e8799fd82bf606595e51a0` and its dependencies already
-present in the Go module cache.
+Run the opt-in smoke against the immutable K2 delivery root.
 
 ```sh
-GUL_HAERYONG_SOURCE=/absolute/path/to/haeryong \
-  bash scripts/with-test-go.sh go test -race -count=1 -timeout=10m \
-  ./internal/host -run '^TestHaeryongOwnerPairingLive$' -v
+GUL_HAERYONG_K2_ROOT=/Volumes/RootKernel/tmp/gul-init02-k2 \
+  bash scripts/with-test-go.sh env GOTOOLCHAIN=local go test -race -count=1 -timeout=3m \
+  ./internal/host -run '^TestHaeryongK2UDSSmoke$' -v
 ```
 
-The test builds a Git archive with Go 1.27.1, `GOFLAGS=-mod=readonly`,
-offline module resolution and a temporary build cache. It pairs an owner
-against a daemon in an isolated profile, traces cold-cache refusal before
-any upstream HTTP, exercises GET, HEAD and SSE, and compares the project
-and document lists, event head and owner-session state. The test owns the
-daemon and removes its temporary state at teardown.
+The smoke verifies the three artifact hashes and starts the delivered daemon
+on a short owned profile under `/tmp`. It exercises the UDS adapter, profile
+reads, text intake, byte range, events and principal-end without an open
+render. Cleanup stops the owned daemon, removes the profile and compares
+real origin-state metadata before and after. Live Open, renew and Close
+belong in an isolated macOS account or VM for E21-T5. The opt-in D18
+source-build test is historical and was removed with the pairing adapter.
 
 ### E18-T2 registry checks
 

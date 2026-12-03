@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState, type MouseEvent} from "react";
 import {libraryNativeAction, type LibraryRequest} from "./platform/library-transport";
-import {fixtureContexts, LibraryViewerChannel, librarySandbox} from "./library-viewer";
+import {libraryContexts, LibraryViewerChannel, librarySandbox} from "./library-viewer";
 import {libraryId, libraryLogicalPrefix, librarySelection, libraryViewURL, type LibrarySelection} from "./read-router";
 
 type SessionKey = {version_id: string; session_id: string; workspace: string};
@@ -183,7 +183,7 @@ export function LibraryViewerShell({request, signOut}: {request: LibraryRequest;
         const channel = new LibraryViewerChannel({
           frame: frameWindow, origin: opened.render_origin, document: pick.document, version: pick.version, firstPage: pick.page,
           logicalRoute: location.origin + libraryLogicalPrefix + pick.document + "/" + pick.version,
-          contexts: (binding, signal) => fixtureContexts(request, {session_id: opened.session_id, workspace: pick.workspace}, binding, signal),
+          contexts: location.protocol === "http:" ? (binding, signal) => libraryContexts(request, {session_id: opened.session_id, workspace: pick.workspace}, binding, signal) : undefined,
           location: loc => {
             const selected = {...pick, ...loc};
             selection.current = selected;

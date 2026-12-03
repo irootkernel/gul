@@ -133,7 +133,12 @@ func projectRemoteData(result ReadResult) (object, error) {
 		}
 		return scalars(doc, strings.Join(result.remoteFields, " ")), nil
 	}
-	dto, ok := project(doc)
+	var dto object
+	if result.tool == domain.ToolHaeryong {
+		dto, ok = safeHaeryongProjection(project, doc)
+	} else {
+		dto, ok = project(doc)
+	}
 	if !ok {
 		return nil, ErrRemoteProjection
 	}

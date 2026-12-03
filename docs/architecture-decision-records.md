@@ -1274,3 +1274,21 @@ pending. The `CompleteSetup` RPC retains its desktop authority and revision
 check. The browser loads Workspace files
 and changes through Gul while Dolgorae is disabled, and the remote tool list
 omits the disabled Dolgorae entry.
+
+
+#### E21-T1 addendum, Haeryong K2 socket cutover
+
+Retire the D18 owner bearer and use the K2 service profile. Gul pins the
+delivered schema and operation manifest independently and derives one
+operation index for Library and the forthcoming HostTransport. The adapter
+binds a physical profile, socket generation and producer instance. The
+service client verifies the peer UID before sending HTTP. Startup removes the
+old top-level pairing object while preserving the tool registration so I7
+can report the prior digest as incompatible.
+
+Use one upstream SSE connection per current binding through the shared
+broker. Project read DTOs and content-free invalidations before remote
+delivery. Verify Mac-local context freshness against the issuing principal,
+render session, page and digest. Keep provider spending off by default and
+require explicit remote Invoke with the current Mac setting and independently
+approved policy. D33 still leaves Haeryong lifecycle with its owner.

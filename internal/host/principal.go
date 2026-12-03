@@ -72,14 +72,20 @@ func (p principalTools) registration(tool domain.ToolID) (PrincipalService, stri
 	}
 }
 
-func (r PrincipalService) target(instance string) auth.CleanupTarget {
+func (r PrincipalService) target(instance, generation string) auth.CleanupTarget {
 	reg := r.Registration
+	// Keep the persisted endpoint hash shape for existing cleanup jobs.
+	var encodedGeneration []string
+	if generation != "" {
+		encodedGeneration = []string{generation}
+	}
 	endpoint, _ := json.Marshal(struct {
+		Generation []string `json:",omitempty"`
 		Transport  serviceclient.TransportKind
 		SocketPath string
 		Origin     string
 		Locator    domain.ToolLocator
-	}{reg.Endpoint.Transport, reg.Endpoint.SocketPath, reg.Endpoint.Origin, reg.Tool.Locator})
+	}{encodedGeneration, reg.Endpoint.Transport, reg.Endpoint.SocketPath, reg.Endpoint.Origin, reg.Tool.Locator})
 	pin, _ := json.Marshal(struct {
 		ToolPin          domain.ToolPin
 		APIPin           contracts.APIPin
@@ -88,6 +94,10 @@ func (r PrincipalService) target(instance string) auth.CleanupTarget {
 		CloseHandleParam string
 	}{reg.Tool.Pin, reg.APIPin, reg.ManifestContractPin, r.CloseOperation, r.CloseHandleParam})
 	return auth.CleanupTarget{ToolID: string(reg.Tool.ID), EndpointID: contracts.RawDigest(endpoint), PinID: contracts.RawDigest(pin), InstanceID: instance}
+}
+
+func (r PrincipalService) clientTarget(client *serviceclient.Client) auth.CleanupTarget {
+	return r.target(client.InstanceID(), client.BindingIdentity())
 }
 
 // Open is the host seam for a typed principal-bound consumer. The caller's
@@ -126,7 +136,7 @@ func (p principalTools) openVerified(ctx context.Context, reg PrincipalService, 
 		!client.AllowsPrincipalCleanup(reg.CloseOperation, reg.CloseHandleParam)) {
 		return serviceclient.ErrOperation
 	}
-	return p.sessions.OpenPrincipal(ctx, p.repo, reg.target(client.InstanceID()), endOperation != "", reg.LostOpenLease,
+	return p.sessions.OpenPrincipal(ctx, p.repo, reg.clientTarget(client), endOperation != "", reg.LostOpenLease,
 		func(openCtx context.Context, principal string) (string, error) {
 			if err := openCtx.Err(); err != nil {
 				return "", err
@@ -164,7 +174,8 @@ func (p principalTools) CleanupPrincipal(ctx context.Context, job auth.CleanupJo
 	if err != nil || reason != "" {
 		return reason, err
 	}
-	if reg.target(job.Target.InstanceID) != job.Target {
+	registered := reg.target(job.Target.InstanceID, "")
+	if registered.PinID != job.Target.PinID || reg.Registration.Tool.ID != domain.ToolHaeryong && registered != job.Target {
 		return "registration_changed", nil
 	}
 	if job.Mode == auth.CleanupLease {
@@ -183,6 +194,9 @@ func (p principalTools) CleanupPrincipal(ctx context.Context, job auth.CleanupJo
 	}
 	if client.InstanceID() != job.Target.InstanceID {
 		return "tool_instance_changed", nil
+	}
+	if reg.clientTarget(client) != job.Target {
+		return "registration_changed", nil
 	}
 	operation, handleParam := reg.CloseOperation, reg.CloseHandleParam
 	if job.Mode == auth.CleanupPrincipalEnd {

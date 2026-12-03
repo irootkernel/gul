@@ -8,8 +8,10 @@ import (
 	"reflect"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
+	"github.com/rootkernel/gul/internal/auth"
 	"github.com/rootkernel/gul/internal/cockpit/clirunner"
 	"github.com/rootkernel/gul/internal/cockpit/contracts"
 	"github.com/rootkernel/gul/internal/cockpit/fanin"
@@ -24,21 +26,21 @@ import (
 // controls selection and exposure; these policies come from reviewed pins.
 type CockpitService struct {
 	PrincipalService
-	ownerPairing *serviceclient.HaeryongOwnerBinding
-	Policies     map[string]router.Policy
-	Events       map[contracts.EventSource]CockpitEvent
+	Policies map[string]router.Policy
+	Events   map[contracts.EventSource]CockpitEvent
 }
 
 type cockpitRegistration struct {
-	mu         sync.Mutex
-	configured domain.ToolRegistration
-	generation uint64
-	replacing  uint64
-	targetPath string
-	target     os.FileInfo
-	service    *serviceclient.Client
-	cli        *clirunner.Tool
-	err        error
+	mu                sync.Mutex
+	configured        domain.ToolRegistration
+	generation        uint64
+	registrationEpoch atomic.Uint64
+	replacing         uint64
+	targetPath        string
+	target            os.FileInfo
+	service           *serviceclient.Client
+	cli               *clirunner.Tool
+	err               error
 }
 
 type cockpitRegistry struct {
@@ -64,10 +66,38 @@ func newCockpitRegistry(store *settingsconfig.Store, workspaces *workspace.Servi
 	return r
 }
 
+func (r *cockpitRegistry) binding(reg domain.ToolRegistration) (CockpitService, bool, error) {
+	binding, found := r.services[reg.ID]
+	if reg.ID != domain.ToolHaeryong {
+		return binding, found, nil
+	}
+	if !found {
+		var err error
+		binding, err = haeryongService(reg)
+		if err != nil {
+			return CockpitService{}, false, err
+		}
+	}
+	entry := r.registered[reg.ID]
+	epoch := entry.registrationEpoch.Load()
+	binding.Registration.Endpoint.Current = func() bool {
+		if entry.registrationEpoch.Load() != epoch {
+			return false
+		}
+		record, err := r.store.Get()
+		return err == nil && reflect.DeepEqual(record.Tools[reg.ID], reg) && entry.registrationEpoch.Load() == epoch
+	}
+	return binding, true, nil
+}
+
 func (r *cockpitRegistry) health(ctx context.Context, reg domain.ToolRegistration, target workspace.Attachment, metadata domain.ToolHealth) domain.ToolHealth {
 	entry := r.registered[reg.ID]
 	if entry == nil {
 		return domain.ToolUnavailable
+	}
+	if reg.ID == domain.ToolHaeryong && reg.Enabled && r.services[reg.ID].Registration.Tool.ID == "" &&
+		reg.Pin.Value != contracts.HaeryongSchemaPin {
+		return domain.ToolIncompatible
 	}
 	entry.mu.Lock()
 	defer entry.mu.Unlock()
@@ -80,7 +110,13 @@ func (r *cockpitRegistry) health(ctx context.Context, reg domain.ToolRegistratio
 		}
 		return metadata
 	}
-	binding, hasService := r.services[reg.ID]
+	binding, hasService, err := r.binding(reg)
+	if errors.Is(err, contracts.ErrIncompatible) {
+		return domain.ToolIncompatible
+	}
+	if err != nil {
+		return domain.ToolUnavailable
+	}
 	loopback := hasService && binding.Registration.Endpoint.Transport == serviceclient.LoopbackCredential
 	service, cli, verifyErr := r.verifyLocked(ctx, entry, reg, binding, hasService, loopback)
 	incompatible := errors.Is(verifyErr, contracts.ErrIncompatible) || errors.Is(verifyErr, domain.ErrInvalidTool)
@@ -153,7 +189,10 @@ func (r *cockpitRegistry) resolveMode(ctx context.Context, tool domain.ToolID, i
 		}
 		target.Workspace = clirunner.Target{WorkspaceID: id, Root: attachment.CanonicalRoot}
 	}
-	binding, hasService := r.services[tool]
+	binding, hasService, err := r.binding(reg)
+	if err != nil {
+		return target, err
+	}
 	var service *serviceclient.Client
 	var cli *clirunner.Tool
 	if fresh {
@@ -183,15 +222,29 @@ func (r *cockpitRegistry) resolveMode(ctx context.Context, tool domain.ToolID, i
 			entry.err = contracts.ErrIncompatible
 		}
 	}
-	if service != nil && binding.ownerPairing == nil {
+	if tool == domain.ToolHaeryong {
+		target.RemoteAIEnabled = func() bool {
+			current, err := r.store.Get()
+			return err == nil && current.HaeryongRemoteAIEnabled && reflect.DeepEqual(current.Tools[tool], reg)
+		}
+		target.WatchLibrary = r.watchLibrary
+	}
+	if service != nil {
 		bound := binding.PrincipalService
-		if owns := r.principalOwner(bound, service.InstanceID()); owns != nil {
+		if owns := r.principalOwner(bound.clientTarget(service)); owns != nil {
 			target.OwnsPrincipal = func(ctx context.Context, handle string) (bool, error) {
 				session, err := r.principals.sessions.Current(ctx)
 				if err != nil {
 					return false, err
 				}
 				return owns(ctx, fanin.Viewer{PrincipalRef: session.PrincipalRef}, handle), nil
+			}
+		}
+		if repo, ok := r.principals.repo.(interface {
+			ClosePrincipalHandle(context.Context, string, auth.CleanupTarget, string) error
+		}); ok {
+			target.ClosePrincipal = func(ctx context.Context, principal, handle string) error {
+				return repo.ClosePrincipalHandle(ctx, principal, bound.clientTarget(service), handle)
 			}
 		}
 		target.OpenPrincipal = func(ctx context.Context, op string, input serviceclient.Request, decode func(*serviceclient.Response) (string, error), publish func(string) error) error {
@@ -210,8 +263,6 @@ func (r *cockpitRegistry) verify(ctx context.Context, entry *cockpitRegistration
 func (r *cockpitRegistry) verifyLocked(ctx context.Context, entry *cockpitRegistration, reg domain.ToolRegistration, binding CockpitService, hasService, refreshLoopback bool) (*serviceclient.Client, *clirunner.Tool, error) {
 	path := ""
 	switch {
-	case binding.ownerPairing != nil:
-		path = binding.ownerPairing.CredentialFile
 	case hasService:
 		path = binding.Registration.Endpoint.SocketPath
 	case reg.CLI != nil:
@@ -220,7 +271,8 @@ func (r *cockpitRegistry) verifyLocked(ctx context.Context, entry *cockpitRegist
 	target := cockpitTarget(path, hasService)
 	sameTarget := entry.targetPath == path && sameCockpitTarget(entry.target, target)
 	sameRegistration := sameTarget && reflect.DeepEqual(entry.configured, reg)
-	if !refreshLoopback && sameRegistration && (entry.service != nil || entry.cli != nil || entry.err != nil) {
+	if !refreshLoopback && sameRegistration && (entry.service != nil || entry.cli != nil || entry.err != nil) &&
+		(entry.service == nil || entry.service.VerifyBinding() == nil) {
 		return entry.service, entry.cli, entry.err
 	}
 	if !refreshLoopback && sameTarget && entry.err != nil {
@@ -236,8 +288,6 @@ func (r *cockpitRegistry) verifyLocked(ctx context.Context, entry *cockpitRegist
 	var cli *clirunner.Tool
 	var err error
 	switch {
-	case binding.ownerPairing != nil:
-		service, err = connectHaeryongOwnerPairing(ctx, binding.ownerPairing, reg)
 	case hasService:
 		pinned := binding.Registration
 		if pinned.Tool.ID != reg.ID || pinned.Tool.Locator != reg.Locator || pinned.Tool.Pin != reg.Pin {
@@ -306,6 +356,7 @@ func (h *Host) InvalidateCockpitRegistration(tool domain.ToolID) {
 
 func (r *cockpitRegistry) invalidate(tool domain.ToolID) {
 	if entry := r.registered[tool]; entry != nil {
+		entry.registrationEpoch.Add(1)
 		entry.mu.Lock()
 		entry.clear()
 		entry.mu.Unlock()
@@ -323,6 +374,7 @@ func (entry *cockpitRegistration) clear() {
 func (r *cockpitRegistry) close() {
 	r.events.Close()
 	for _, entry := range r.registered {
+		entry.registrationEpoch.Add(1)
 		entry.mu.Lock()
 		entry.clear()
 		entry.mu.Unlock()
@@ -332,9 +384,6 @@ func (r *cockpitRegistry) close() {
 // Each Library document and explicit Open uses fresh, pin-verified discovery.
 // Its transient client is independent of the general cockpit event cache.
 func freshLibraryService(ctx context.Context, reg domain.ToolRegistration, binding CockpitService) (*serviceclient.Client, error) {
-	if binding.ownerPairing != nil {
-		return nil, serviceclient.ErrUnavailable
-	}
 	pinned := binding.Registration
 	if reg.ID != domain.ToolHaeryong || pinned.Tool.ID != reg.ID || pinned.Tool.Locator != reg.Locator || pinned.Tool.Pin != reg.Pin {
 		return nil, contracts.ErrIncompatible
@@ -354,7 +403,10 @@ func (r *cockpitRegistry) libraryOrigins(ctx context.Context, reserved []string,
 		return nil, err
 	}
 	reg := record.Tools[domain.ToolHaeryong]
-	binding, exists := r.services[domain.ToolHaeryong]
+	binding, exists, err := r.binding(reg)
+	if err != nil {
+		return nil, err
+	}
 	if !exists || !reg.Enabled || !desktop && !reg.Remote {
 		return nil, serviceclient.ErrUnavailable
 	}

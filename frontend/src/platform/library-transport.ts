@@ -1,11 +1,15 @@
-type LibraryOperation = "Grant" | "Open" | "Renew" | "Close" | "Watch" | "Context";
-type LibraryInit = Pick<RequestInit, "signal" | "keepalive">;
+type LibraryOperation = "Grant" | "Open" | "Renew" | "Close" | "Watch" | "Context" | "ContextStage";
+type LibraryInit = Pick<RequestInit, "signal" | "keepalive"> & {body?: Blob};
 export type LibraryRequest = (operation: LibraryOperation, input: object, init?: LibraryInit) => Promise<Response>;
 
 export function requestLibrary(operation: LibraryOperation, input: object, headers: Record<string, string>, credentials: RequestCredentials, init?: LibraryInit) {
+  const {body, ...options} = init ?? {};
+  const stage = operation === "ContextStage";
   return fetch("/gul.v2.Library/" + operation, {
     method: "POST", mode: "same-origin", credentials, cache: "no-store", redirect: "error",
-    headers: {"Content-Type": "application/json", ...headers}, body: JSON.stringify(input), ...init,
+    headers: {"Content-Type": "application/json", ...headers,
+      ...(stage ? {"X-Gul-Library-Context": encodeURIComponent(JSON.stringify(input))} : {})},
+    ...(stage ? {body: body ?? null} : {body: JSON.stringify(input)}), ...options,
   });
 }
 

@@ -244,6 +244,14 @@ def campaign(root, process, info, port):
         assert control()["Opens"] == 0, "desktop entry sent Open"
         open_ready()
         verify_frame_boundary(grant)
+        run("""
+            await frame().locator('#context').click();
+            await page.getByRole('button',{name:'선택 영역으로 이동'}).waitFor();
+            await page.getByRole('button',{name:'선택 영역으로 이동'}).click();
+            await frame().locator('#region:focus').waitFor();
+            return true;
+        """)
+        assert control()["Proofs"] >= 2, "desktop viewer skipped context freshness checks"
         previous = control()["Closes"]
         run("""
             const response = page.waitForResponse(r => r.url() === input + '/settings' && r.request().isNavigationRequest());
@@ -297,12 +305,19 @@ def campaign(root, process, info, port):
         assert control()["Opens"] == old, "stale document called upstream Open"
         open_ready()
         verify_frame_boundary(grant, tailnet=True)
+        proofs = control()["Proofs"]
 
         run("""
             await frame().locator('#context').click();
-            await page.getByRole('button',{name:'선택 영역으로 이동'}).waitFor();
-            await page.getByRole('button',{name:'선택 영역으로 이동'}).click();
-            await frame().locator('#region:focus').waitFor();
+            await frame().locator("body").evaluate(() => new Promise((resolve, reject) => {
+              const deadline = performance.now() + 3000;
+              const check = () => {
+                if (window.fixture.messages.some(m => m.type === 'context.transfer.error')) resolve(true);
+                else if (performance.now() > deadline) reject(Error('remote context denial missing'));
+                else setTimeout(check, 25);
+              };
+              check();
+            }));
             await frame().locator('#page').click();
             await frame().getByRole('heading', {name:'Artifact second.html'}).waitFor();
             await page.waitForURL(u => u.searchParams.get('page_query') === 'chapter=2' && u.searchParams.get('page_fragment') === 'section');
@@ -328,7 +343,7 @@ def campaign(root, process, info, port):
             return true;
         """)
         counts = control()
-        assert counts["Opens"] == old + 1 and counts["Proofs"] >= 2, "page/channel replaced session or skipped fresh context proof"
+        assert counts["Opens"] == old + 1 and counts["Proofs"] == proofs, "page/channel replaced session or remote context reached producer"
         print(f"R1-01 shared Tailnet cookie header observed={counts['SharedCookie']}", flush=True)
 
         for event in ("document.lifecycle_changed", "restore", "library.invalidated", "restore", "resource.invalidated", "restore", "resync.required", "drop"):

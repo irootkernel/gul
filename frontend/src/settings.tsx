@@ -70,7 +70,7 @@ export function normalizeTheme(value: string | undefined): ThemePreference {
   return value === "light" || value === "dark" ? value : "system";
 }
 
-type Patch = Partial<Pick<SettingsServiceUpdateRequest, "profile" | "model" | "effort" | "role" | "policy" | "enterToSend" | "theme" | "tailnetHost" | "port" | "dolgoraeEnabled" | "dolgoraeAutoStart">>;
+type Patch = Partial<Pick<SettingsServiceUpdateRequest, "profile" | "model" | "effort" | "role" | "policy" | "enterToSend" | "theme" | "tailnetHost" | "port" | "dolgoraeEnabled" | "dolgoraeAutoStart" | "haeryongRemoteAiEnabled">>;
 export type DefaultDraft = {profile: string; model: string; effort: string; role: string; policy: string; enterToSend: boolean; theme: ThemePreference};
 
 function defaultValues(record: SettingsSnapshot): DefaultDraft {
@@ -241,6 +241,7 @@ export function SettingsPanel({clients, wizard = false, section, onSignOut}: {cl
       <label className="read-field"><input type="checkbox" role="switch" checked={record.effectiveHost?.dolgoraeEnabled ?? true} disabled={busy} onChange={e => void save(record.revision, {dolgoraeEnabled: e.target.checked})} />Dolgorae 사용</label>
       <label className="read-field"><input type="checkbox" role="switch" checked={record.effectiveHost?.dolgoraeAutoStart ?? true} disabled={busy} onChange={e => void save(record.revision, {dolgoraeAutoStart: e.target.checked})} />Dolgorae 자동 시작</label>
       <p>실행 중인 파일: {record.effectiveHost?.dolgoraeExecutable || "PATH에서 찾기"}</p>
+      {record.savedHost?.haeryongRemoteAiEnabled !== undefined && <label className="read-field"><input type="checkbox" role="switch" checked={record.savedHost.haeryongRemoteAiEnabled} disabled={busy} onChange={e => void save(record.revision, {haeryongRemoteAiEnabled: e.target.checked})} />원격 Haeryong AI 사용 허용</label>}
       <p>Dolgorae v2 소켓: {record.effectiveHost?.dolgoraeSocket || "~/.dolgorae/run/dolgorae.sock"}</p>
       <p>저장한 파일: {record.savedHost?.dolgoraeExecutable || "PATH에서 찾기"}</p>
       <p>저장한 포트: {record.savedHost?.port} · 사용 중인 포트: {record.effectiveHost?.port}</p>

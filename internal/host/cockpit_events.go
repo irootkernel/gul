@@ -62,7 +62,10 @@ func (r *cockpitRegistry) sources(ctx context.Context, viewer fanin.Viewer, only
 			len(reg.WorkspaceIDs) != 0 && !slices.Contains(reg.WorkspaceIDs, viewer.Workspace) {
 			continue
 		}
-		binding, hasService := r.services[tool]
+		binding, hasService, err := r.binding(reg)
+		if err != nil {
+			continue
+		}
 		service, cli, err := r.verify(ctx, entry, reg, binding, hasService)
 		if err != nil {
 			continue
@@ -94,7 +97,7 @@ func (r *cockpitRegistry) sources(ctx context.Context, viewer fanin.Viewer, only
 				if !verified {
 					return false
 				}
-				if !sameCockpitTarget(file, cockpitTarget(path, hasService)) {
+				if service != nil && service.VerifyBinding() != nil || !sameCockpitTarget(file, cockpitTarget(path, hasService)) {
 					r.refreshReplaced(tool, entry, generation)
 					return false
 				}
@@ -107,9 +110,7 @@ func (r *cockpitRegistry) sources(ctx context.Context, viewer fanin.Viewer, only
 		}
 		switch {
 		case service != nil:
-			if binding.ownerPairing == nil {
-				source.Owns = r.principalOwner(binding.PrincipalService, service.InstanceID())
-			}
+			source.Owns = r.principalOwner(binding.clientTarget(service))
 			sources = append(sources, serviceSources(ctx, router.Target{
 				Registration: reg, Service: service, Policies: binding.Policies, Workspace: worktree,
 			}, binding.Events, source)...)
@@ -144,11 +145,11 @@ func (r *cockpitRegistry) refreshReplaced(tool domain.ToolID, entry *cockpitRegi
 	entry.mu.Unlock()
 }
 
-func (r *cockpitRegistry) principalOwner(binding PrincipalService, instance string) func(context.Context, fanin.Viewer, string) bool {
+func (r *cockpitRegistry) principalOwner(target auth.CleanupTarget) func(context.Context, fanin.Viewer, string) bool {
 	repo, ok := r.principals.repo.(interface {
 		OwnsPrincipalHandle(context.Context, string, auth.CleanupTarget, string) (bool, error)
 	})
-	if !ok || instance == "" {
+	if !ok || target.InstanceID == "" {
 		return nil
 	}
 	return func(ctx context.Context, viewer fanin.Viewer, handle string) bool {
@@ -156,7 +157,7 @@ func (r *cockpitRegistry) principalOwner(binding PrincipalService, instance stri
 		if err != nil || session.PrincipalRef != viewer.PrincipalRef {
 			return false
 		}
-		owned, err := repo.OwnsPrincipalHandle(ctx, session.PrincipalRef, binding.target(instance), handle)
+		owned, err := repo.OwnsPrincipalHandle(ctx, session.PrincipalRef, target, handle)
 		return err == nil && owned
 	}
 }
@@ -351,4 +352,37 @@ func mulgaeTerminal(ctx context.Context, cli *clirunner.Tool, request clirunner.
 		out = append(out, value)
 	}
 	return receipt, out
+}
+
+func (r *cockpitRegistry) watchLibrary(ctx context.Context, access router.Access, principal, workspace string, emit func(string) error) error {
+	origin := fanin.Desktop
+	if access.Ingress == router.Remote {
+		origin = fanin.Remote
+	}
+	sub, err := r.events.Subscribe(ctx, fanin.Viewer{Tool: domain.ToolHaeryong, Origin: origin,
+		PrincipalRef: principal, Workspace: workspace}, fanin.Visible, "")
+	if err != nil {
+		return err
+	}
+	defer sub.Close()
+	if err := emit("ready"); err != nil {
+		return nil
+	}
+	for {
+		frame, err := sub.Next()
+		if err != nil {
+			return err
+		}
+		switch frame.Type {
+		case "event":
+			err = emit("library.invalidated")
+		case "resync":
+			err = emit("resync.required")
+		case "incompatible":
+			return contracts.ErrIncompatible
+		}
+		if err != nil {
+			return nil
+		}
+	}
 }

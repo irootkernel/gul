@@ -1,5 +1,5 @@
 import {expect, test} from "bun:test";
-import {LibraryViewerChannel, fixtureContexts, type RenderBinding} from "./library-viewer";
+import {LibraryViewerChannel, libraryContexts, type RenderBinding} from "./library-viewer";
 import {librarySelection, libraryViewURL} from "./read-router";
 import type {LibraryRequest} from "./platform/library-transport";
 
@@ -70,12 +70,21 @@ test("one active frame and page may speak the closed viewer protocol", async () 
 
 test("fixture context is sealed for the current page and verified again on echo", async () => {
   const calls: object[] = [];
-  const request: LibraryRequest = async (_, body) => {
+  const request: LibraryRequest = async (operation, body, init) => {
     calls.push(body);
+    if (operation === "ContextStage") {
+      expect(init?.body).toBeInstanceOf(Blob);
+      expect(await init?.body?.text()).toBe('"café"');
+      expect(body).not.toHaveProperty("bytes");
+    } else {
+      expect(operation).toBe("Context");
+      expect(init?.body).toBeUndefined();
+    }
+    if ("context_ref" in (body as object)) return new Response(null, {status: 304});
     return Response.json({context_ref: "fixture-ref", bytes_sha256: (body as {bytes_sha256: string}).bytes_sha256});
   };
   const abort = new AbortController();
-  const channel = fixtureContexts(request, {session_id: "s", workspace: ""}, {
+  const channel = libraryContexts(request, {session_id: "s", workspace: ""}, {
     document_id: "d", version_id: "v", page_path: "one.html", render_instance_id: "r",
   }, abort.signal);
   const bytes = new TextEncoder().encode('"café"').buffer;

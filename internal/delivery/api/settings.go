@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"os"
+	"runtime"
 	"slices"
 
 	"connectrpc.com/connect"
 	pb "github.com/rootkernel/gul/api/generated/go/gul/v2"
 	"github.com/rootkernel/gul/api/generated/go/gul/v2/gulv2connect"
 	"github.com/rootkernel/gul/internal/app"
+	"github.com/rootkernel/gul/internal/cockpit/serviceclient"
 	"github.com/rootkernel/gul/internal/config"
 	"github.com/rootkernel/gul/internal/dolgoraev2"
 	"github.com/rootkernel/gul/internal/domain"
@@ -45,6 +47,9 @@ func (h *SettingsHandler) desktop(ctx context.Context) bool {
 }
 
 func settingsError(err error) error {
+	if errors.Is(err, serviceclient.ErrSocketPathLength) {
+		return connect.NewError(connect.CodeInvalidArgument, err)
+	}
 	if errors.Is(err, config.ErrConflict) {
 		return connect.NewError(connect.CodeAborted, errors.New("settings changed; reload before saving"))
 	}
@@ -74,7 +79,7 @@ func defaultMessage(d config.Defaults) *pb.SettingsDefaults {
 
 func hostMessage(r config.Record) *pb.HostSettings {
 	enabled, autoStart := r.DolgoraeMode()
-	return &pb.HostSettings{
+	out := &pb.HostSettings{
 		Port:               uint32(r.Port),
 		TailnetHost:        r.TailnetHost,
 		DolgoraeExecutable: r.DolgoraeExecutable,
@@ -84,6 +89,10 @@ func hostMessage(r config.Record) *pb.HostSettings {
 		WorkspaceRoots:     slices.Clone(r.WorkspaceRoots),
 		Policies:           slices.Clone(r.Policies),
 	}
+	if runtime.GOOS == "darwin" {
+		out.HaeryongRemoteAiEnabled = new(r.HaeryongRemoteAIEnabled)
+	}
+	return out
 }
 
 func restartRequired(saved, effective config.Record, explicit map[string]bool) bool {
@@ -181,6 +190,9 @@ func (h *SettingsHandler) Update(ctx context.Context, r *connect.Request[pb.Sett
 		return nil, err
 	}
 	m := r.Msg
+	if m.HaeryongRemoteAiEnabled != nil && (runtime.GOOS != "darwin" || !h.desktop(ctx)) {
+		return nil, accessError(connect.CodePermissionDenied, "Mac desktop authority required")
+	}
 	if !h.desktop(ctx) && (m.TailnetHost != nil || m.Port != nil || m.DolgoraeEnabled != nil || m.DolgoraeAutoStart != nil) {
 		return nil, accessError(connect.CodePermissionDenied, "desktop authority required")
 	}
@@ -188,6 +200,9 @@ func (h *SettingsHandler) Update(ctx context.Context, r *connect.Request[pb.Sett
 		return nil, settingsError(config.ErrInvalid)
 	}
 	err := h.Service.Update(m.ExpectedRevision, m.DolgoraeEnabled != nil || m.DolgoraeAutoStart != nil, func(rec *config.Record) error {
+		if m.HaeryongRemoteAiEnabled != nil {
+			rec.HaeryongRemoteAIEnabled = *m.HaeryongRemoteAiEnabled
+		}
 		if m.DolgoraeEnabled != nil {
 			rec.DolgoraeEnabled = m.DolgoraeEnabled
 		}

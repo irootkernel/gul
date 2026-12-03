@@ -63,9 +63,10 @@ type Source struct {
 	ScopeKey   string // Distinguishes different authorized read arguments for one wait key.
 	Mode       string
 	Read       func(context.Context, string) (Observation, error)
-	Open       func(context.Context, string, func() error, func(Observation)) (string, error)
-	Baseline   func(context.Context) (serviceclient.ChangeMarker, error)
-	Wait       func(context.Context, serviceclient.ChangeMarker) (serviceclient.ChangeMarker, error)
+	// Open may return a verified replacement cursor with ErrResync.
+	Open     func(context.Context, string, func() error, func(Observation)) (string, error)
+	Baseline func(context.Context) (serviceclient.ChangeMarker, error)
+	Wait     func(context.Context, serviceclient.ChangeMarker) (serviceclient.ChangeMarker, error)
 
 	CLIRead  string
 	Change   func(context.Context) (string, error) // Registered Gaori list change marker.

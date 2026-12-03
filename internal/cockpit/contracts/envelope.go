@@ -283,8 +283,14 @@ func (r ReadResult) decodeService(reg ReadRegistration, input ReadInput, doc obj
 	}
 	native, isError := doc["error"].(object)
 	if reg.Profile == ProfileHaeryong {
-		if isError {
-			return r.fail(reg, native), nil
+		_, rejection, ok := haeryongEnvelope(doc, input.HTTPStatus)
+		if !ok {
+			return ReadResult{}, ErrIncompatible
+		}
+		if rejection != nil {
+			failure, _ := ClassifyServiceError(reg.Profile, reg.Errors, input.HTTPStatus, input.Body)
+			r.failure, r.nativeError = &failure, rawJSON(rejection)
+			return r, nil
 		}
 	} else {
 		ok, declared := doc["ok"].(bool)

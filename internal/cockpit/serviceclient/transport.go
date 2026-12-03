@@ -10,6 +10,7 @@ import (
 	"net/http/httptrace"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -117,4 +118,105 @@ func VerifySocketPath(socketPath string) error {
 		return fmt.Errorf("socket parent directory has unsafe mode %o", mode.Perm())
 	}
 	return nil
+}
+
+// socketBinding fixes a client to one filesystem generation. Once invalidated
+// it cannot resume a request even if the original socket name reappears.
+type socketBinding struct {
+	path    string
+	file    os.FileInfo
+	dead    atomic.Bool
+	current func() bool
+}
+
+func bindSocket(path string, current func() bool) (*socketBinding, error) {
+	if len(path) > 103 {
+		return nil, ErrSocketPathLength
+	}
+	file, err := socketIdentity(path)
+	if err != nil {
+		return nil, err
+	}
+	return &socketBinding{path: path, file: file, current: current}, nil
+}
+
+func socketIdentity(path string) (os.FileInfo, error) {
+	parent := filepath.Dir(path)
+	physical, err := filepath.EvalSymlinks(parent)
+	if err != nil || physical != parent {
+		return nil, ErrUnavailable
+	}
+	if err := VerifySocketPath(path); err != nil {
+		return nil, errors.Join(ErrUnavailable, err)
+	}
+	return os.Lstat(path)
+}
+
+func (b *socketBinding) identity() string {
+	st := b.file.Sys().(*syscall.Stat_t)
+	return fmt.Sprintf("%d:%d:%d", st.Dev, st.Ino, b.file.ModTime().UnixNano())
+}
+
+func (b *socketBinding) verify() error {
+	if !b.dead.Load() && (b.current == nil || b.current()) {
+		current, err := socketIdentity(b.path)
+		if err == nil && os.SameFile(b.file, current) && b.file.ModTime().Equal(current.ModTime()) &&
+			b.file.Mode() == current.Mode() && !b.dead.Load() {
+			return nil
+		}
+	}
+	b.dead.Store(true)
+	return errors.Join(ErrUnavailable, ErrInstanceChanged)
+}
+
+func (b *socketBinding) dial(ctx context.Context, _, _ string) (net.Conn, error) {
+	if len(b.path) > 103 {
+		return nil, ErrSocketPathLength
+	}
+	if err := b.verify(); err != nil {
+		return nil, err
+	}
+	dialer := &net.Dialer{Timeout: 5 * time.Second}
+	conn, err := DialVerifiedUnix(ctx, dialer, b.path)
+	if err != nil {
+		return nil, err
+	}
+	if err := b.verify(); err != nil {
+		_ = conn.Close()
+		return nil, err
+	}
+	return &boundSocketConn{Conn: conn, binding: b}, nil
+}
+
+type boundSocketConn struct {
+	net.Conn
+	binding *socketBinding
+}
+
+func (c *boundSocketConn) Write(p []byte) (int, error) {
+	if err := c.binding.verify(); err != nil {
+		_ = c.Close()
+		return 0, err
+	}
+	return c.Conn.Write(p)
+}
+
+func (c *boundSocketConn) Read(p []byte) (int, error) {
+	// Retire an otherwise quiet SSE connection when its socket is replaced.
+	for {
+		if err := c.binding.verify(); err != nil {
+			_ = c.Close()
+			return 0, err
+		}
+		_ = c.Conn.SetReadDeadline(time.Now().Add(time.Second))
+		n, err := c.Conn.Read(p)
+		if bindingErr := c.binding.verify(); bindingErr != nil {
+			_ = c.Close()
+			return 0, bindingErr
+		}
+		var timeout net.Error
+		if n != 0 || !errors.As(err, &timeout) || !timeout.Timeout() {
+			return n, err
+		}
+	}
 }

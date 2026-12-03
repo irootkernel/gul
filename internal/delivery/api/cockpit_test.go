@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -353,8 +352,6 @@ func TestCockpitDownloadConcurrencyAndExternalRevocation(t *testing.T) {
 
 const (
 	haeryongChunkMeta   = `{"tool":"haeryong","operation":"chunk","arguments":{"params":{"id":"u1"},"query":{"kind":"file","path":"dir/a.txt"}}}`
-	haeryongDirectKey   = "b7b50114-a7c1-4def-86ce-31b8aeff0be1"
-	haeryongDirectMeta  = `{"tool":"haeryong","operation":"direct","key":"` + haeryongDirectKey + `","arguments":{"query":{"version_id":"v1","page_path":"dir/a.txt","render_instance_id":"r1"}}}`
 	haeryongContextMeta = `{"tool":"haeryong","operation":"context","arguments":{"params":{"id":"c1"}}}`
 )
 
@@ -394,27 +391,31 @@ func newHaeryongProxyFixture(t *testing.T, operation http.HandlerFunc) *haeryong
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(dir, "haeryong.sock")
+	path, err := serviceclient.HaeryongSocketPath(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
 	tool := domain.ToolHaeryong
 	const base, kind, envelope = "/api/v1", "json-schema-2020-12", string(contracts.ProfileHaeryong)
 	const manifestPath = "/aquarium/v1/operations"
 	contract := []byte(`{"$schema":"https://json-schema.org/draft/2020-12/schema"}`)
 	index := contracts.ManifestContract{Tool: tool, Base: base, Kind: kind}
 	policies := map[string]router.Policy{
-		"chunk":   {RemoteClass: "action", QueryFields: []string{"kind", "path"}, ResponseSchemas: []string{envelope}},
-		"direct":  {RemoteClass: "action", QueryFields: []string{"input", "version_id", "page_path", "render_instance_id"}, ResponseSchemas: []string{envelope}},
-		"file":    {RemoteClass: "read", QueryFields: []string{"path"}, DownloadName: "../private/report.txt", ResponseSchemas: []string{envelope}, RemoteFields: []string{"kind", "path"}},
-		"context": {RemoteClass: "read", DownloadName: "context.txt"},
+		"chunk":        {RemoteClass: "action", QueryFields: []string{"kind", "path"}, ResponseSchemas: []string{envelope}},
+		"library-file": {RemoteClass: "read", QueryFields: []string{"path"}, DownloadName: "library-file", ResponseSchemas: []string{contracts.HaeryongLibrarySchema}},
+		"context":      {RemoteClass: "read", DownloadName: "context.txt"},
 	}
-	responseHeaders := []string{"ETag", "Content-Range", "Accept-Ranges", "Last-Modified", "Haeryong-Context-Verified", "X-Other", "Authorization", "Set-Cookie", "X-Gul-*"}
+	responseHeaders := []string{"ETag", "Content-Range", "Accept-Ranges", "Last-Modified", "Haeryong-Requested-Path", "Haeryong-Resolved-Path", "X-Other", "Authorization", "Set-Cookie", "X-Gul-*"}
 	operations := []contracts.Operation{
 		{ID: "chunk", Method: http.MethodPut, Path: base + "/uploads/{id}/entries", Remote: new(true), Class: "action", Body: "stream", Response: "json", Idempotency: "none",
 			Shape:          &contracts.RequestShape{ContentType: "application/octet-stream"},
 			RequestHeaders: []string{"Haeryong-Upload-*", "X-Other", "Authorization", "Sec-*", "X-Gul-*"}},
-		{ID: "direct", Method: http.MethodPost, Path: base + "/contexts", Remote: new(true), Class: "action", Body: "stream", Response: "json", Idempotency: "key-required",
-			Shape: &contracts.RequestShape{ContentType: "text/plain"}},
-		{ID: "file", Method: http.MethodGet, Path: base + "/versions/{id}/file", Remote: new(true), Class: "read", Response: "stream",
+		{ID: "library-file", Method: http.MethodGet, Path: base + "/versions/{id}/file", Remote: new(true), Class: "read", Body: "none", Response: "stream",
 			RequestHeaders: []string{"Range", "If-Range", "ETag", "X-Other"}},
+		{ID: "events", Method: "GET", Path: serviceclient.HaeryongLibraryEvents.Path, Class: "read", Remote: new(true), Body: "none", Response: "stream", Blocking: true},
 		{ID: "context", Method: http.MethodGet, Path: base + "/contexts/{id}", Remote: new(true), Class: "read", Response: "stream",
 			RequestHeaders: []string{"Haeryong-Context-Binding", "If-None-Match"}},
 	}
@@ -436,7 +437,7 @@ func newHaeryongProxyFixture(t *testing.T, operation http.HandlerFunc) *haeryong
 	}
 	pin := contracts.APIPin{Tool: tool, Base: base, ContractKind: kind, Envelope: envelope,
 		ContractDigest: contracts.RawDigest(contract), ManifestDigest: contracts.RawDigest(raw)}
-	desc := contracts.Describe{Schema: "aquarium.describe/v1", Tool: tool, ToolVersion: "1.0.0", Manifest: manifestPath,
+	desc := contracts.Describe{Schema: "aquarium.describe/v1", Tool: tool, ToolVersion: "1.0.0", Manifest: manifestPath, InstanceID: "fixture", Events: []contracts.EventSource{serviceclient.HaeryongLibraryEvents},
 		API: []contracts.API{{Base: pin.Base, Digest: pin.ContractDigest, Contract: pin.ContractKind, Envelope: pin.Envelope}}}
 	listener, err := net.Listen("unix", path)
 	if err != nil {
@@ -561,7 +562,7 @@ func (f *haeryongProxyFixture) request(t *testing.T, ctx context.Context, route,
 }
 
 func haeryongFileMeta(path string) string {
-	return fmt.Sprintf(`{"tool":"haeryong","operation":"file","arguments":{"params":{"id":"v1"},"query":{"path":%q}}}`, path)
+	return fmt.Sprintf(`{"tool":"haeryong","operation":"library-file","arguments":{"params":{"id":"v1"},"query":{"path":%q}}}`, path)
 }
 
 func setHaeryongChunk(req *http.Request, digest [32]byte) {
@@ -579,9 +580,7 @@ func TestHaeryongProxyStreamingBackpressure(t *testing.T) {
 		fixed                 bool
 	}{
 		{"file chunk", cockpitInvokePath, haeryongChunkMeta, true},
-		{"direct context", cockpitInvokePath, haeryongDirectMeta, false},
 		{"file download", cockpitDownloadPath, haeryongFileMeta("dir/a.txt"), true},
-		{"context download", cockpitDownloadPath, haeryongContextMeta, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
@@ -603,11 +602,6 @@ func TestHaeryongProxyStreamingBackpressure(t *testing.T) {
 							r.Header.Get("Haeryong-Upload-Chunk-SHA256") != fmt.Sprintf("%x", digest) {
 							t.Error("incorrect chunk arguments")
 						}
-					} else if r.URL.Path != "/api/v1/contexts" || r.URL.Query().Get("version_id") != "v1" ||
-						r.URL.Query().Get("page_path") != "dir/a.txt" || r.URL.Query().Get("render_instance_id") != "r1" ||
-						r.Header.Get("Content-Type") != "text/plain" ||
-						!slices.Equal(r.Header.Values("Idempotency-Key"), []string{haeryongDirectKey}) {
-						t.Error("incorrect direct context arguments")
 					}
 					if r.ContentLength != wantLength || slices.Contains(r.TransferEncoding, "chunked") == tc.fixed {
 						t.Errorf("upload length=%d encoding=%v", r.ContentLength, r.TransferEncoding)
@@ -627,7 +621,7 @@ func TestHaeryongProxyStreamingBackpressure(t *testing.T) {
 					if err != nil || n+1 != int64(len(payload)) || !bytes.Equal(hash.Sum(nil), digest[:]) {
 						t.Errorf("upload n=%d err=%v digest=%x", n+1, err, hash.Sum(nil))
 					}
-					_, _ = io.WriteString(w, `{"data":{"done":true}}`)
+					_, _ = io.WriteString(w, `{"request_id":"fixture","data":{"done":true}}`)
 					return
 				}
 				if tc.fixed && (r.URL.Path != "/api/v1/versions/v1/file" || r.URL.Query().Get("path") != "dir/a.txt") ||
@@ -748,7 +742,7 @@ func TestHaeryongProxyEarlyUploadTermination(t *testing.T) {
 			if r.ContentLength != 0 || len(r.TransferEncoding) != 0 || r.Header.Get("Haeryong-Upload-Final") != "true" {
 				t.Error("incorrect framing or headers for an empty final chunk")
 			}
-			_, _ = io.WriteString(w, `{"data":{"done":true}}`)
+			_, _ = io.WriteString(w, `{"request_id":"fixture","data":{"done":true}}`)
 			return
 		}
 		if _, err := io.CopyN(io.Discard, r.Body, 1); err != nil {
@@ -771,7 +765,7 @@ func TestHaeryongProxyEarlyUploadTermination(t *testing.T) {
 			w.WriteHeader(http.StatusTemporaryRedirect)
 		default:
 			w.Header().Set("Connection", "close")
-			_, _ = io.WriteString(w, `{"data":{"done":true}}`)
+			_, _ = io.WriteString(w, `{"request_id":"fixture","data":{"done":true}}`)
 		}
 	})
 	for _, tc := range []struct {
@@ -838,13 +832,11 @@ func TestHaeryongProxyDownloadHeadersAndStatus(t *testing.T) {
 		file = "whole file"
 		tag  = `"rev1"`
 	)
-	validator := `"sha256-` + strings.Repeat("a", 64) + `"`
-	binding := base64.RawURLEncoding.EncodeToString([]byte(`{"version_id":"v1","page_path":"a.txt","render_instance_id":null}`))
 	f := newHaeryongProxyFixture(t, func(w http.ResponseWriter, r *http.Request) {
 		for name, value := range map[string]string{
 			"Authorization": "tool-credential", "Set-Cookie": "tool=secret", "X-Gul-Secret": "secret", "X-Other": "unreviewed",
 			"ETag": tag, "Last-Modified": "Thu, 01 Jan 2026 00:00:00 GMT", "Accept-Ranges": "bytes",
-			"Haeryong-Context-Verified": "fresh", "Content-Disposition": "inline", "Trailer": "X-Other-Trailer",
+			"Haeryong-Requested-Path": "/Volumes/PRIVATE_K2", "Haeryong-Resolved-Path": "/Users/PRIVATE_K2", "Content-Disposition": "inline", "Trailer": "X-Other-Trailer",
 		} {
 			w.Header().Set(name, value)
 		}
@@ -853,40 +845,11 @@ func TestHaeryongProxyDownloadHeadersAndStatus(t *testing.T) {
 			t.Error("redirect target was reached")
 			return
 		}
-		if strings.HasPrefix(r.URL.Path, "/api/v1/contexts/") {
-			if r.Header.Get("Haeryong-Context-Binding") == "" {
-				if r.Header.Get("If-None-Match") != "" {
-					t.Error("validator without binding reached upstream")
-				}
-				_, _ = io.WriteString(w, "context bytes")
-				return
-			}
-			if r.Header.Get("Haeryong-Context-Binding") != binding || r.Header.Get("If-None-Match") != validator {
-				t.Error("proof headers were altered")
-			}
-			switch filepath.Base(r.URL.Path) {
-			case "stale":
-				w.WriteHeader(http.StatusPreconditionFailed)
-				_, _ = io.WriteString(w, `{"error":{"code":"PRECONDITION_FAILED","message":"private reason","retryable":false}}`)
-			case "omits-fresh":
-				w.Header().Set("ETag", validator)
-				w.Header().Set("Connection", "close, Haeryong-Context-Verified")
-				w.WriteHeader(http.StatusNotModified)
-			case "wrong-tag":
-				w.WriteHeader(http.StatusNotModified)
-			case "wrong-status":
-				_, _ = io.WriteString(w, "private context bytes")
-			default:
-				w.Header().Set("ETag", validator)
-				w.WriteHeader(http.StatusNotModified)
-			}
-			return
-		}
 		w.Header().Set("Content-Type", "application/octet-stream")
 		switch path := r.URL.Query().Get("path"); path {
 		case "directory", "symlink":
 			w.Header().Set("Content-Type", "Application/JSON; charset=utf-8")
-			_, _ = fmt.Fprintf(w, `{"data":{"kind":%q,"path":"dir/a.txt","private":"secret"}}`, path)
+			_, _ = fmt.Fprintf(w, `{"request_id":"fixture","data":{"kind":%q,"path":"dir/a.txt","link_target":"/Users/PRIVATE_K2","private":"secret"}}`, path)
 		case "bad metadata":
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = io.WriteString(w, `{"schema":"wrong","data":{"name":"a.txt"}}`)
@@ -930,7 +893,7 @@ func TestHaeryongProxyDownloadHeadersAndStatus(t *testing.T) {
 		name                     string
 		meta                     string
 		byteRange, ifRange       string
-		proof, remote            bool
+		remote                   bool
 		attachment               bool
 		status                   int
 		body, contentRange, etag string
@@ -948,16 +911,6 @@ func TestHaeryongProxyDownloadHeadersAndStatus(t *testing.T) {
 		{name: "encoded stream", meta: haeryongFileMeta("encoded"), status: 502, body: `"code":"invalid_tool_response"`},
 		{name: "invalid partial", meta: haeryongFileMeta("malformed partial"), status: 502, body: `"code":"invalid_tool_response"`},
 		{name: "redirect", meta: haeryongFileMeta("redirect"), status: 502, body: `"code":"tool_redirect"`},
-		{name: "context bytes", meta: haeryongContextMeta, status: 200, body: "context bytes", attachment: true, etag: tag},
-		{name: "fresh proof", meta: haeryongContextMeta, proof: true, status: 304, etag: validator},
-		{name: "stale proof", meta: strings.Replace(haeryongContextMeta, "c1", "stale", 1), proof: true,
-			status: 412, body: `"code":"PRECONDITION_FAILED"`},
-		{name: "wrong proof tag", meta: strings.Replace(haeryongContextMeta, "c1", "wrong-tag", 1), proof: true,
-			status: 502, body: `"code":"invalid_tool_response"`},
-		{name: "nominated proof header", meta: strings.Replace(haeryongContextMeta, "c1", "omits-fresh", 1), proof: true,
-			status: 502, body: `"code":"invalid_tool_response"`},
-		{name: "proof returned bytes", meta: strings.Replace(haeryongContextMeta, "c1", "wrong-status", 1), proof: true,
-			status: 502, body: `"code":"invalid_tool_response"`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
@@ -970,10 +923,6 @@ func TestHaeryongProxyDownloadHeadersAndStatus(t *testing.T) {
 			}
 			if tc.ifRange != "" {
 				req.Header.Set("If-Range", tc.ifRange)
-			}
-			req.Header.Set("If-None-Match", validator)
-			if tc.proof {
-				req.Header.Set("Haeryong-Context-Binding", binding)
 			}
 			if tc.remote {
 				req.Host = strings.TrimPrefix(cockpitTestRemote, "https://")
@@ -990,18 +939,10 @@ func TestHaeryongProxyDownloadHeadersAndStatus(t *testing.T) {
 			if err != nil || resp.StatusCode != tc.status || !bytes.Contains(raw, []byte(tc.body)) || f.calls.Load() != before+1 {
 				t.Fatalf("status=%d body=%q err=%v calls=%d", resp.StatusCode, raw, err, f.calls.Load()-before)
 			}
-			wantVerified := ""
-			if tc.status == 304 {
-				wantVerified = "fresh"
-				if len(raw) != 0 || resp.Header.Get("Content-Length") != "" {
-					t.Fatal("304 proof included a body or Content-Length")
-				}
-			}
-			if resp.Header.Get("ETag") != tc.etag || resp.Header.Get("Content-Range") != tc.contentRange ||
-				resp.Header.Get("Haeryong-Context-Verified") != wantVerified {
+			if resp.Header.Get("ETag") != tc.etag || resp.Header.Get("Content-Range") != tc.contentRange {
 				t.Errorf("validator or range headers=%v", resp.Header)
 			}
-			for _, name := range []string{"Authorization", "Set-Cookie", "X-Gul-Secret", "X-Other", "X-Other-Trailer", "Location"} {
+			for _, name := range []string{"Authorization", "Set-Cookie", "X-Gul-Secret", "X-Other", "X-Other-Trailer", "Location", "Haeryong-Requested-Path", "Haeryong-Resolved-Path"} {
 				if resp.Header.Get(name) != "" || resp.Trailer.Get(name) != "" {
 					t.Errorf("upstream field reached browser: %s", name)
 				}
@@ -1018,7 +959,7 @@ func TestHaeryongProxyDownloadHeadersAndStatus(t *testing.T) {
 					t.Errorf("attachment headers=%v body=%q", resp.Header, raw)
 				}
 			} else if tc.status != 304 && (resp.Header.Get("Content-Type") != "application/json" ||
-				resp.Header.Get("Content-Disposition") != "" || bytes.Contains(raw, []byte("private")) || bytes.Contains(raw, []byte("secret"))) {
+				resp.Header.Get("Content-Disposition") != "" || bytes.Contains(raw, []byte("private")) || bytes.Contains(raw, []byte("secret")) || bytes.Contains(raw, []byte("PRIVATE_K2"))) {
 				t.Errorf("unsafe control response headers=%v body=%q", resp.Header, raw)
 			}
 		})
@@ -1028,8 +969,8 @@ func TestHaeryongProxyDownloadHeadersAndStatus(t *testing.T) {
 		edit       func(*http.Request)
 		status     int
 	}{
-		{"missing path", `{"tool":"haeryong","operation":"file","arguments":{"params":{"id":"v1"}}}`, func(*http.Request) {}, 400},
-		{"incomplete proof", haeryongContextMeta, func(r *http.Request) { r.Header.Set("Haeryong-Context-Binding", binding) }, 400},
+		{"missing path", `{"tool":"haeryong","operation":"library-file","arguments":{"params":{"id":"v1"}}}`, func(*http.Request) {}, 400},
+		{"generic context closed", haeryongContextMeta, func(*http.Request) {}, 403},
 		{"bad CSRF", haeryongContextMeta, func(r *http.Request) { r.Header.Set(CSRFHeader, "invalid") }, 403},
 		{"unverified remote", haeryongContextMeta, func(r *http.Request) {
 			r.Host = strings.TrimPrefix(cockpitTestRemote, "https://")

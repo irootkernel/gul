@@ -1,0 +1,362 @@
+package host
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"os/exec"
+	"os/user"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/rootkernel/gul/internal/cockpit/contracts"
+	"github.com/rootkernel/gul/internal/cockpit/router"
+	"github.com/rootkernel/gul/internal/cockpit/serviceclient"
+	"github.com/rootkernel/gul/internal/domain"
+)
+
+const haeryongBinaryPin = "sha256:9e9e92272a10fef2dfcb1c363b7c1a4f3c83687ab5fc18202dc9b51c5804f98d"
+
+// TestHaeryongK2UDSSmoke runs only profile-scoped calls. K2 resolves renderer
+// origin state through getpwuid; a temporary profile does not isolate it.
+func TestHaeryongK2UDSSmoke(t *testing.T) {
+	delivery := os.Getenv("GUL_HAERYONG_K2_ROOT")
+	if delivery == "" {
+		t.Skip("set GUL_HAERYONG_K2_ROOT to the immutable K2 delivery")
+	}
+	if !filepath.IsAbs(delivery) {
+		t.Fatal("K2 delivery must be an absolute path")
+	}
+	binary := filepath.Join(delivery, "bin", "haeryong")
+	for path, pin := range map[string]string{
+		binary: haeryongBinaryPin,
+		filepath.Join(delivery, "deliverables/tests/contracts/schema.json"):             contracts.HaeryongSchemaPin,
+		filepath.Join(delivery, "deliverables/tests/contracts/operation-manifest.json"): contracts.HaeryongManifestPin,
+	} {
+		raw, err := os.ReadFile(path)
+		if err != nil || contracts.RawDigest(raw) != pin {
+			t.Fatalf("K2 artifact pin mismatch for %s: %v", filepath.Base(path), err)
+		}
+	}
+	account, err := user.LookupId(strconv.Itoa(os.Getuid()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	originState := filepath.Join(account.HomeDir, "Library/Application Support/Haeryong/origin-state")
+	before := originStateMetadata(t, originState)
+	t.Cleanup(func() {
+		if after := originStateMetadata(t, originState); !reflect.DeepEqual(after, before) {
+			t.Error("real K2 origin-state metadata changed")
+		}
+	})
+
+	profile, err := os.MkdirTemp("/tmp", "gul-e21-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.RemoveAll(profile); err != nil {
+			t.Error(err)
+		}
+	})
+	socket, err := serviceclient.HaeryongSocketPath(profile)
+	if err != nil || len(socket) > 103 {
+		t.Fatalf("invalid test socket length %d: %v", len(socket), err)
+	}
+	runCtx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	command := func(args ...string) *exec.Cmd {
+		cmd := exec.CommandContext(runCtx, binary, append(args, "--profile", "e21", "--data-dir", profile, "--json", "--no-input")...)
+		cmd.Dir = profile
+		cmd.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + profile, "TMPDIR=" + profile}
+		return cmd
+	}
+	if raw, err := command("init").CombinedOutput(); err != nil {
+		t.Fatalf("isolated K2 init: %v (%s)", err, raw)
+	}
+	port, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	address := port.Addr().(*net.TCPAddr).Port
+	_ = port.Close()
+	log, err := os.Create(filepath.Join(profile, "daemon.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer log.Close()
+	daemon := command("daemon", "run", "--port", strconv.Itoa(address))
+	daemon.Stdout, daemon.Stderr = log, log
+	if err := daemon.Start(); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- daemon.Wait() }()
+	stopDaemon := sync.OnceFunc(func() {
+		_ = daemon.Process.Signal(syscall.SIGTERM)
+		select {
+		case <-done:
+		case <-time.After(3 * time.Second):
+			_ = daemon.Process.Kill()
+			<-done
+		}
+	})
+	t.Cleanup(stopDaemon)
+	for {
+		if info, err := os.Lstat(socket); err == nil && info.Mode()&os.ModeSocket != 0 {
+			break
+		}
+		select {
+		case <-runCtx.Done():
+			raw, _ := os.ReadFile(log.Name())
+			t.Fatalf("K2 socket did not become ready: %v (%s)", runCtx.Err(), raw)
+		case <-time.After(25 * time.Millisecond):
+		}
+	}
+
+	tool := domain.ToolRegistration{ID: domain.ToolHaeryong, Enabled: true, Remote: true,
+		Locator: domain.ToolLocator{Kind: domain.LocatorRoot, Path: profile, Profile: "e21"},
+		Pin:     domain.ToolPin{Kind: domain.PinDigest, Value: contracts.HaeryongSchemaPin}}
+	reg, err := serviceclient.HaeryongK2Registration(tool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, err := serviceclient.Connect(runCtx, reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.CloseIdleConnections()
+	principal := "gul-session:isolated-k2-smoke-principal"
+	trusted := http.Header{"Aquarium-Principal-Ref": {principal}, "Aquarium-Origin": {"local"},
+		"Aquarium-Client": {"gul/0.2.0"}, "Aquarium-Actor": {"user"}, "Aquarium-Actor-Via": {"gul"},
+		"Aquarium-Auth-Strength": {"session"}, "Aquarium-Request-Id": {"isolated-k2-smoke-request"}}
+	call := func(id string, input serviceclient.Request, output any, statuses ...int) http.Header {
+		t.Helper()
+		headers := trusted.Clone()
+		for name, values := range input.TrustedHeader {
+			headers[name] = values
+		}
+		input.TrustedHeader = headers
+		res, err := client.Do(runCtx, id, input)
+		if err != nil {
+			t.Fatalf("%s: %v", id, err)
+		}
+		defer res.Body.Close()
+		raw, err := io.ReadAll(io.LimitReader(res.Body, serviceclient.MaxControlBytes+1))
+		if err != nil || !slices.Contains(statuses, res.StatusCode) {
+			rejection, _ := client.ClassifyError(res.StatusCode, raw)
+			var envelope struct {
+				Error struct {
+					Message string `json:"message"`
+				} `json:"error"`
+			}
+			_ = json.Unmarshal(raw, &envelope)
+			t.Fatalf("%s: HTTP %d, code %s, message %q, error %v", id, res.StatusCode, rejection.Code, envelope.Error.Message, err)
+		}
+		if id == "library-file" && res.StatusCode == http.StatusPartialContent && string(raw) != "Gul" {
+			t.Fatalf("incorrect K2 byte range payload %q", raw)
+		}
+		if output != nil {
+			if err := contracts.DecodeHaeryongData(res.StatusCode, raw, output); err != nil {
+				t.Fatalf("%s: %v", id, err)
+			}
+		}
+		return res.Header
+	}
+	jsonRequest := func(body any, id string) serviceclient.Request {
+		raw, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		request := serviceclient.Request{Body: io.NopCloser(bytes.NewReader(raw)),
+			ContentLength: new(int64(len(raw))), TrustedHeader: http.Header{
+				"Content-Type": {"application/json"}, "Idempotency-Key": {uuid.NewString()},
+			}}
+		if id != "" {
+			request.Params = map[string]string{"id": id}
+		}
+		return request
+	}
+
+	var caps struct {
+		Unfiled string `json:"unfiled_project_id"`
+	}
+	call("library-capabilities", serviceclient.Request{}, &caps, http.StatusOK)
+	if !contracts.LibraryID(caps.Unfiled) {
+		t.Fatal("isolated profile did not expose the Unfiled project")
+	}
+	call("library-projects", serviceclient.Request{}, new(map[string]any), http.StatusOK)
+	call("get-configuration", serviceclient.Request{}, new(map[string]any), http.StatusOK)
+	call("head-configuration", serviceclient.Request{}, nil, http.StatusOK)
+
+	// Import only a text file to the isolated profile. This exercises the
+	// same published data plane as the shipped client without render state.
+	const path = "e21-smoke.txt"
+	const body = "Gul K2 isolated smoke\n"
+	var upload struct {
+		ID             string `json:"upload_id"`
+		TransportEntry string `json:"transport_entry"`
+	}
+	call("post-uploads", jsonRequest(map[string]any{"purpose": "result", "input_mode": "file", "selection_name": path,
+		"target": map[string]any{"project_id": caps.Unfiled, "document_id": nil}}, ""), &upload, http.StatusCreated)
+	if !contracts.LibraryID(upload.ID) || !contracts.LibraryPage(upload.TransportEntry) {
+		t.Fatal("missing isolated upload ID")
+	}
+	call("upload-entry-put", serviceclient.Request{
+		Params: map[string]string{"id": upload.ID}, Query: url.Values{"path": {upload.TransportEntry}, "kind": {"file"}},
+		TrustedHeader: http.Header{"Content-Type": {"application/octet-stream"}},
+		Header: http.Header{"Haeryong-Upload-Offset": {"0"}, "Haeryong-Upload-Chunk-SHA256": {strings.TrimPrefix(contracts.RawDigest([]byte(body)), "sha256:")},
+			"Haeryong-Upload-Length": {strconv.Itoa(len(body))}, "Haeryong-Upload-Final": {"true"}},
+		Body: io.NopCloser(strings.NewReader(body)), ContentLength: new(int64(len(body))),
+	}, new(map[string]any), http.StatusOK, http.StatusCreated)
+	var uploaded struct {
+		Checkpoint struct {
+			Generation uint64 `json:"generation"`
+			Inventory  string `json:"inventory_sha256"`
+			Accepted   string `json:"accepted_bytes"`
+			Complete   bool   `json:"complete_input"`
+		} `json:"checkpoint"`
+		State string `json:"state"`
+	}
+	uploadParams := serviceclient.Request{Params: map[string]string{"id": upload.ID}}
+	call("get-uploads-id", uploadParams, &uploaded, http.StatusOK)
+	uploaded.Checkpoint.Generation++
+	uploaded.Checkpoint.Complete = true
+	call("post-uploads-id-complete", jsonRequest(map[string]any{"checkpoint": uploaded.Checkpoint}, upload.ID),
+		new(map[string]any), http.StatusOK, http.StatusAccepted)
+	for uploaded.State != "sealed" {
+		select {
+		case <-runCtx.Done():
+			t.Fatalf("upload stayed %s", uploaded.State)
+		case <-time.After(25 * time.Millisecond):
+		}
+		call("get-uploads-id", uploadParams, &uploaded, http.StatusOK)
+	}
+	call("post-imports", jsonRequest(map[string]any{"upload_id": upload.ID, "document_id": nil,
+		"metadata": map[string]any{"document": map[string]string{"title": "Gul K2 Smoke"}}}, ""),
+		new(map[string]any), http.StatusOK, http.StatusCreated, http.StatusAccepted)
+	var documents struct {
+		Items []struct {
+			ID      string `json:"document_id"`
+			Version string `json:"latest_version_id"`
+		} `json:"items"`
+	}
+	for len(documents.Items) == 0 {
+		call("library-documents", serviceclient.Request{}, &documents, http.StatusOK)
+		if len(documents.Items) != 0 {
+			break
+		}
+		select {
+		case <-runCtx.Done():
+			t.Fatal("published smoke document unavailable")
+		case <-time.After(25 * time.Millisecond):
+		}
+	}
+	doc := documents.Items[0]
+	if !contracts.LibraryID(doc.ID) || !contracts.LibraryID(doc.Version) {
+		t.Fatal("invalid staged smoke document identity")
+	}
+	call("library-versions", serviceclient.Request{Params: map[string]string{"id": doc.ID}}, new(map[string]any), http.StatusOK)
+	file := serviceclient.Request{Params: map[string]string{"id": doc.Version}, Query: url.Values{"path": {path}},
+		Header: http.Header{"Range": {"bytes=0-2"}}}
+	fileHeaders := call("library-file", file, nil, http.StatusPartialContent)
+	if fileHeaders.Get("ETag") == "" || fileHeaders.Get("Content-Range") != fmt.Sprintf("bytes 0-2/%d", len(body)) {
+		t.Fatal("K2 file range or ETag missing")
+	}
+	file.Header = http.Header{"If-None-Match": {fileHeaders.Get("ETag")}}
+	call("library-file", file, nil, http.StatusNotModified)
+
+	if end, err := client.PrincipalEndOperation(); err != nil || end != "render-principal-end" {
+		t.Fatalf("K2 principal end: %q, %v", end, err)
+	}
+	call("render-principal-end", serviceclient.Request{}, nil, http.StatusNoContent)
+
+	// Trigger K2's resync frame against the isolated event stream.
+	streamCtx, stop := context.WithTimeout(runCtx, 5*time.Second)
+	defer stop()
+	stream, err := client.OpenSSE(streamCtx, 0, serviceclient.Request{}, "old-epoch:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stream.Close()
+	event, err := stream.Next()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cursor, err := serviceclient.HaeryongResyncCursor(event)
+	if err != nil {
+		t.Fatalf("K2 resync wire did not match: %+v: %v", event, err)
+	}
+
+	epoch, _, _ := strings.Cut(cursor, ":")
+	if err := stream.Close(); err != nil {
+		t.Fatal(err)
+	}
+	replay, err := client.OpenSSE(streamCtx, 0, serviceclient.Request{}, epoch+":0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer replay.Close()
+	profileEvent, err := replay.Next()
+	if err != nil || profileEvent.Resync || !profileEvent.HasID || !strings.HasPrefix(profileEvent.ID, epoch+":") {
+		t.Fatalf("no profile event replay: %+v (%v)", profileEvent, err)
+	}
+
+	routes := router.New(func(context.Context, domain.ToolID, string, bool) (router.Target, error) {
+		t.Fatal("remote configuration reached resolver")
+		return router.Target{}, nil
+	})
+	access := router.Access{Ingress: router.Remote, ShellOrigin: "https://gul.invalid",
+		Current: func(context.Context) (router.Identity, error) { return router.Identity{PrincipalRef: principal}, nil }}
+	for _, id := range []string{"get-configuration", "head-configuration", "get-contexts-id", "context-create"} {
+		if _, failure := routes.Invoke(runCtx, access, router.Input{Request: router.Request{Tool: tool.ID, Operation: id}}); failure == nil ||
+			failure.Status != http.StatusForbidden {
+			t.Fatalf("remote %s: %+v", id, failure)
+		}
+	}
+	stopDaemon()
+	if health, _ := serviceclient.CheckHealth(runCtx, reg); health != domain.ToolUnavailable {
+		t.Fatalf("stopped K2 Library health: %s", health)
+	}
+
+}
+
+func originStateMetadata(t *testing.T, path string) map[string]string {
+	t.Helper()
+	metadata := make(map[string]string)
+	err := filepath.WalkDir(path, func(name string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		stat, ok := info.Sys().(*syscall.Stat_t)
+		if !ok {
+			return errors.New("origin state did not expose file identity")
+		}
+		metadata[name] = fmt.Sprintf("%d:%d:%d:%d:%d:%d", stat.Dev, stat.Ino, stat.Uid, info.Mode(), info.Size(), info.ModTime().UnixNano())
+		return nil
+	})
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal(err)
+	}
+	return metadata
+}

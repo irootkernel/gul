@@ -293,19 +293,27 @@ func (h *Host) Start(ctx context.Context) (err error) {
 		return e
 	}
 	tools := principalTools{sessions: sessions, repo: h.store.Auth(), resolve: h.config.PrincipalServices}
-	if len(h.config.CockpitServices) != 0 {
-		tools.resolve = func(tool domain.ToolID) (PrincipalService, bool, error) {
-			if binding, ok := h.config.CockpitServices[tool]; ok {
-				return binding.PrincipalService, true, nil
-			}
-			if h.config.PrincipalServices != nil {
-				return h.config.PrincipalServices(tool)
-			}
-			return PrincipalService{}, false, nil
-		}
-	}
 	if h.config.Settings != nil {
 		tools.registry = h.config.Settings.Store
+	}
+	tools.resolve = func(tool domain.ToolID) (PrincipalService, bool, error) {
+		if binding, ok := h.config.CockpitServices[tool]; ok {
+			return binding.PrincipalService, true, nil
+		}
+		if h.config.PrincipalServices != nil {
+			if binding, found, err := h.config.PrincipalServices(tool); found || err != nil {
+				return binding, found, err
+			}
+		}
+		if tool == domain.ToolHaeryong && tools.registry != nil {
+			record, err := tools.registry.Get()
+			if err != nil {
+				return PrincipalService{}, false, err
+			}
+			binding, err := haeryongService(record.Tools[tool])
+			return binding.PrincipalService, err == nil, err
+		}
+		return PrincipalService{}, false, nil
 	}
 	h.Boundary, e = api.NewBrowserBoundary(accounts, sessions, h.record.Origin, remoteOrigins...)
 	if e != nil {
@@ -394,18 +402,9 @@ func (h *Host) Start(ctx context.Context) (err error) {
 		workspaces = features.Workspace.Workspaces
 	}
 	h.cockpitTools = newCockpitRegistry(tools.registry, workspaces, tools, h.config.CockpitServices, h.config.CockpitClock)
-	var ownerPairing bool
-	if tools.registry != nil {
-		record, err := tools.registry.Get()
-		if err != nil {
-			return err
-		}
-		h.cockpitTools.configureHaeryongOwnerPairing(record.HaeryongOwnerPairing)
-		ownerPairing = record.HaeryongOwnerPairing != nil
-	}
 	h.cockpitTools.gaoriMarker = h.config.CockpitGaoriMarker
-	features.Cockpit = router.NewWithHaeryongOwnerPairing(h.cockpitTools.resolve, ownerPairing)
-	features.Library = router.NewWithHaeryongOwnerPairing(h.cockpitTools.resolveLibrary, ownerPairing)
+	features.Cockpit = router.New(h.cockpitTools.resolve)
+	features.Library = router.New(h.cockpitTools.resolveLibrary)
 	h.Boundary.ConfigureLibrary(h.libraryOrigin)
 	features.CockpitEvents = h.cockpitTools.events
 	if features.Settings != nil {

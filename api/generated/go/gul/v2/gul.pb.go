@@ -3365,17 +3365,18 @@ func (x *SettingsDefaults) GetTheme() string {
 }
 
 type HostSettings struct {
-	state              protoimpl.MessageState `protogen:"open.v1"`
-	Port               uint32                 `protobuf:"varint,1,opt,name=port,proto3" json:"port,omitempty"`
-	TailnetHost        string                 `protobuf:"bytes,2,opt,name=tailnet_host,json=tailnetHost,proto3" json:"tailnet_host,omitempty"`
-	DolgoraeExecutable string                 `protobuf:"bytes,3,opt,name=dolgorae_executable,json=dolgoraeExecutable,proto3" json:"dolgorae_executable,omitempty"`
-	WorkspaceRoots     []string               `protobuf:"bytes,4,rep,name=workspace_roots,json=workspaceRoots,proto3" json:"workspace_roots,omitempty"`
-	Policies           []string               `protobuf:"bytes,5,rep,name=policies,proto3" json:"policies,omitempty"`
-	DolgoraeSocket     string                 `protobuf:"bytes,6,opt,name=dolgorae_socket,json=dolgoraeSocket,proto3" json:"dolgorae_socket,omitempty"`
-	DolgoraeEnabled    *bool                  `protobuf:"varint,7,opt,name=dolgorae_enabled,json=dolgoraeEnabled,proto3,oneof" json:"dolgorae_enabled,omitempty"`
-	DolgoraeAutoStart  *bool                  `protobuf:"varint,8,opt,name=dolgorae_auto_start,json=dolgoraeAutoStart,proto3,oneof" json:"dolgorae_auto_start,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	state                   protoimpl.MessageState `protogen:"open.v1"`
+	Port                    uint32                 `protobuf:"varint,1,opt,name=port,proto3" json:"port,omitempty"`
+	TailnetHost             string                 `protobuf:"bytes,2,opt,name=tailnet_host,json=tailnetHost,proto3" json:"tailnet_host,omitempty"`
+	DolgoraeExecutable      string                 `protobuf:"bytes,3,opt,name=dolgorae_executable,json=dolgoraeExecutable,proto3" json:"dolgorae_executable,omitempty"`
+	WorkspaceRoots          []string               `protobuf:"bytes,4,rep,name=workspace_roots,json=workspaceRoots,proto3" json:"workspace_roots,omitempty"`
+	Policies                []string               `protobuf:"bytes,5,rep,name=policies,proto3" json:"policies,omitempty"`
+	DolgoraeSocket          string                 `protobuf:"bytes,6,opt,name=dolgorae_socket,json=dolgoraeSocket,proto3" json:"dolgorae_socket,omitempty"`
+	DolgoraeEnabled         *bool                  `protobuf:"varint,7,opt,name=dolgorae_enabled,json=dolgoraeEnabled,proto3,oneof" json:"dolgorae_enabled,omitempty"`
+	DolgoraeAutoStart       *bool                  `protobuf:"varint,8,opt,name=dolgorae_auto_start,json=dolgoraeAutoStart,proto3,oneof" json:"dolgorae_auto_start,omitempty"`
+	HaeryongRemoteAiEnabled *bool                  `protobuf:"varint,9,opt,name=haeryong_remote_ai_enabled,json=haeryongRemoteAiEnabled,proto3,oneof" json:"haeryong_remote_ai_enabled,omitempty"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *HostSettings) Reset() {
@@ -3460,6 +3461,13 @@ func (x *HostSettings) GetDolgoraeEnabled() bool {
 func (x *HostSettings) GetDolgoraeAutoStart() bool {
 	if x != nil && x.DolgoraeAutoStart != nil {
 		return *x.DolgoraeAutoStart
+	}
+	return false
+}
+
+func (x *HostSettings) GetHaeryongRemoteAiEnabled() bool {
+	if x != nil && x.HaeryongRemoteAiEnabled != nil {
+		return *x.HaeryongRemoteAiEnabled
 	}
 	return false
 }
@@ -3614,21 +3622,22 @@ func (x *SettingsSnapshot) GetControllerAdoptionAvailable() bool {
 }
 
 type SettingsServiceUpdateRequest struct {
-	state             protoimpl.MessageState `protogen:"open.v1"`
-	ExpectedRevision  uint64                 `protobuf:"varint,1,opt,name=expected_revision,json=expectedRevision,proto3" json:"expected_revision,omitempty"`
-	Profile           *string                `protobuf:"bytes,2,opt,name=profile,proto3,oneof" json:"profile,omitempty"`
-	Model             *string                `protobuf:"bytes,3,opt,name=model,proto3,oneof" json:"model,omitempty"`
-	Effort            *string                `protobuf:"bytes,4,opt,name=effort,proto3,oneof" json:"effort,omitempty"`
-	Role              *string                `protobuf:"bytes,5,opt,name=role,proto3,oneof" json:"role,omitempty"`
-	Policy            *string                `protobuf:"bytes,6,opt,name=policy,proto3,oneof" json:"policy,omitempty"`
-	EnterToSend       *bool                  `protobuf:"varint,7,opt,name=enter_to_send,json=enterToSend,proto3,oneof" json:"enter_to_send,omitempty"`
-	TailnetHost       *string                `protobuf:"bytes,8,opt,name=tailnet_host,json=tailnetHost,proto3,oneof" json:"tailnet_host,omitempty"`
-	Port              *uint32                `protobuf:"varint,9,opt,name=port,proto3,oneof" json:"port,omitempty"`
-	Theme             *string                `protobuf:"bytes,10,opt,name=theme,proto3,oneof" json:"theme,omitempty"`
-	DolgoraeEnabled   *bool                  `protobuf:"varint,11,opt,name=dolgorae_enabled,json=dolgoraeEnabled,proto3,oneof" json:"dolgorae_enabled,omitempty"`
-	DolgoraeAutoStart *bool                  `protobuf:"varint,12,opt,name=dolgorae_auto_start,json=dolgoraeAutoStart,proto3,oneof" json:"dolgorae_auto_start,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	state                   protoimpl.MessageState `protogen:"open.v1"`
+	ExpectedRevision        uint64                 `protobuf:"varint,1,opt,name=expected_revision,json=expectedRevision,proto3" json:"expected_revision,omitempty"`
+	Profile                 *string                `protobuf:"bytes,2,opt,name=profile,proto3,oneof" json:"profile,omitempty"`
+	Model                   *string                `protobuf:"bytes,3,opt,name=model,proto3,oneof" json:"model,omitempty"`
+	Effort                  *string                `protobuf:"bytes,4,opt,name=effort,proto3,oneof" json:"effort,omitempty"`
+	Role                    *string                `protobuf:"bytes,5,opt,name=role,proto3,oneof" json:"role,omitempty"`
+	Policy                  *string                `protobuf:"bytes,6,opt,name=policy,proto3,oneof" json:"policy,omitempty"`
+	EnterToSend             *bool                  `protobuf:"varint,7,opt,name=enter_to_send,json=enterToSend,proto3,oneof" json:"enter_to_send,omitempty"`
+	TailnetHost             *string                `protobuf:"bytes,8,opt,name=tailnet_host,json=tailnetHost,proto3,oneof" json:"tailnet_host,omitempty"`
+	Port                    *uint32                `protobuf:"varint,9,opt,name=port,proto3,oneof" json:"port,omitempty"`
+	Theme                   *string                `protobuf:"bytes,10,opt,name=theme,proto3,oneof" json:"theme,omitempty"`
+	DolgoraeEnabled         *bool                  `protobuf:"varint,11,opt,name=dolgorae_enabled,json=dolgoraeEnabled,proto3,oneof" json:"dolgorae_enabled,omitempty"`
+	DolgoraeAutoStart       *bool                  `protobuf:"varint,12,opt,name=dolgorae_auto_start,json=dolgoraeAutoStart,proto3,oneof" json:"dolgorae_auto_start,omitempty"`
+	HaeryongRemoteAiEnabled *bool                  `protobuf:"varint,13,opt,name=haeryong_remote_ai_enabled,json=haeryongRemoteAiEnabled,proto3,oneof" json:"haeryong_remote_ai_enabled,omitempty"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *SettingsServiceUpdateRequest) Reset() {
@@ -3741,6 +3750,13 @@ func (x *SettingsServiceUpdateRequest) GetDolgoraeEnabled() bool {
 func (x *SettingsServiceUpdateRequest) GetDolgoraeAutoStart() bool {
 	if x != nil && x.DolgoraeAutoStart != nil {
 		return *x.DolgoraeAutoStart
+	}
+	return false
+}
+
+func (x *SettingsServiceUpdateRequest) GetHaeryongRemoteAiEnabled() bool {
+	if x != nil && x.HaeryongRemoteAiEnabled != nil {
+		return *x.HaeryongRemoteAiEnabled
 	}
 	return false
 }
@@ -13527,7 +13543,7 @@ const file_gul_v2_gul_proto_rawDesc = "" +
 	"\x04role\x18\x04 \x01(\tR\x04role\x12\x16\n" +
 	"\x06policy\x18\x05 \x01(\tR\x06policy\x12\"\n" +
 	"\renter_to_send\x18\x06 \x01(\bR\venterToSend\x12\x14\n" +
-	"\x05theme\x18\a \x01(\tR\x05theme\"\xf6\x02\n" +
+	"\x05theme\x18\a \x01(\tR\x05theme\"\xd7\x03\n" +
 	"\fHostSettings\x12\x12\n" +
 	"\x04port\x18\x01 \x01(\rR\x04port\x12!\n" +
 	"\ftailnet_host\x18\x02 \x01(\tR\vtailnetHost\x12/\n" +
@@ -13536,9 +13552,11 @@ const file_gul_v2_gul_proto_rawDesc = "" +
 	"\bpolicies\x18\x05 \x03(\tR\bpolicies\x12'\n" +
 	"\x0fdolgorae_socket\x18\x06 \x01(\tR\x0edolgoraeSocket\x12.\n" +
 	"\x10dolgorae_enabled\x18\a \x01(\bH\x00R\x0fdolgoraeEnabled\x88\x01\x01\x123\n" +
-	"\x13dolgorae_auto_start\x18\b \x01(\bH\x01R\x11dolgoraeAutoStart\x88\x01\x01B\x13\n" +
+	"\x13dolgorae_auto_start\x18\b \x01(\bH\x01R\x11dolgoraeAutoStart\x88\x01\x01\x12@\n" +
+	"\x1ahaeryong_remote_ai_enabled\x18\t \x01(\bH\x02R\x17haeryongRemoteAiEnabled\x88\x01\x01B\x13\n" +
 	"\x11_dolgorae_enabledB\x16\n" +
-	"\x14_dolgorae_auto_start\"\xc3\x05\n" +
+	"\x14_dolgorae_auto_startB\x1d\n" +
+	"\x1b_haeryong_remote_ai_enabled\"\xc3\x05\n" +
 	"\x10SettingsSnapshot\x12\x1a\n" +
 	"\brevision\x18\x01 \x01(\x04R\brevision\x124\n" +
 	"\bdefaults\x18\x02 \x01(\v2\x18.gul.v2.SettingsDefaultsR\bdefaults\x12E\n" +
@@ -13555,7 +13573,7 @@ const file_gul_v2_gul_proto_rawDesc = "" +
 	"\x16provisioning_available\x18\v \x01(\bR\x15provisioningAvailable\x12%\n" +
 	"\x0econnection_url\x18\f \x01(\tR\rconnectionUrl\x12?\n" +
 	"\x1cnative_file_picker_available\x18\r \x01(\bR\x19nativeFilePickerAvailable\x12B\n" +
-	"\x1dcontroller_adoption_available\x18\x0e \x01(\bR\x1bcontrollerAdoptionAvailable\"\xda\x04\n" +
+	"\x1dcontroller_adoption_available\x18\x0e \x01(\bR\x1bcontrollerAdoptionAvailable\"\xbb\x05\n" +
 	"\x1cSettingsServiceUpdateRequest\x12+\n" +
 	"\x11expected_revision\x18\x01 \x01(\x04R\x10expectedRevision\x12\x1d\n" +
 	"\aprofile\x18\x02 \x01(\tH\x00R\aprofile\x88\x01\x01\x12\x19\n" +
@@ -13570,7 +13588,8 @@ const file_gul_v2_gul_proto_rawDesc = "" +
 	" \x01(\tH\bR\x05theme\x88\x01\x01\x12.\n" +
 	"\x10dolgorae_enabled\x18\v \x01(\bH\tR\x0fdolgoraeEnabled\x88\x01\x01\x123\n" +
 	"\x13dolgorae_auto_start\x18\f \x01(\bH\n" +
-	"R\x11dolgoraeAutoStart\x88\x01\x01B\n" +
+	"R\x11dolgoraeAutoStart\x88\x01\x01\x12@\n" +
+	"\x1ahaeryong_remote_ai_enabled\x18\r \x01(\bH\vR\x17haeryongRemoteAiEnabled\x88\x01\x01B\n" +
 	"\n" +
 	"\b_profileB\b\n" +
 	"\x06_modelB\t\n" +
@@ -13582,7 +13601,8 @@ const file_gul_v2_gul_proto_rawDesc = "" +
 	"\x05_portB\b\n" +
 	"\x06_themeB\x13\n" +
 	"\x11_dolgorae_enabledB\x16\n" +
-	"\x14_dolgorae_auto_start\"\xc7\x01\n" +
+	"\x14_dolgorae_auto_startB\x1d\n" +
+	"\x1b_haeryong_remote_ai_enabled\"\xc7\x01\n" +
 	"\x0eSettingsHealth\x12.\n" +
 	"\x04code\x18\x01 \x01(\x0e2\x1a.gul.v2.SettingsHealthCodeR\x04code\x12)\n" +
 	"\x10provider_version\x18\x02 \x01(\tR\x0fproviderVersion\x12%\n" +

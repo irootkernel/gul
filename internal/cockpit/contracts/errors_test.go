@@ -134,7 +134,7 @@ func TestRemoteErrorHasOnlyThreeFieldsAndLocalDiagnosticsStayLocal(t *testing.T)
 	reg := ReadRegistration{Tool: domain.ToolHaeryong, ID: "docs", Profile: ProfileHaeryong,
 		Schemas: []string{"haeryong.v1"}, Errors: []ErrorEntry{{Code: "BUSY", HTTPStatus: new(503), ActionClass: ActionRetry, Retryable: new(true)}}}
 	got, err := DecodeRead(reg, ReadInput{HTTPStatus: 503, Stderr: []byte("PRIVATE stderr"), Body: []byte(
-		`{"request_id":"id","error":{"code":"BUSY","retryable":false,"message":"PRIVATE message","details":{"path":"PRIVATE path"},"recovery":["PRIVATE argv"]}}`)})
+		`{"request_id":"id","error":{"code":"BUSY","retryable":false,"message":"PRIVATE message","details":{"path":"PRIVATE path","recovery":["PRIVATE argv"]}}}`)})
 	if err != nil {
 		t.Fatal(err)
 	}

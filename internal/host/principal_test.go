@@ -6,11 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -22,16 +21,15 @@ import (
 )
 
 const (
-	openRender     = "render.open"
-	endRender      = "render.end"
-	closeRender    = "render.close"
-	toolAPIBase    = "/api/v1"
-	toolOpenPath   = toolAPIBase + "/render"
-	toolEndPath    = toolAPIBase + "/principal-ended"
-	toolClosePath  = toolOpenPath + "/{handle}"
-	toolDescribe   = "/aquarium/v1/describe"
-	toolManifest   = "/aquarium/v1/operations"
-	toolCredential = "fixture-issued-client"
+	openRender    = "render.open"
+	endRender     = "render-principal-end"
+	closeRender   = "render.close"
+	toolAPIBase   = "/api/v1"
+	toolOpenPath  = toolAPIBase + "/render"
+	toolEndPath   = serviceclient.HaeryongPrincipalEndPath
+	toolClosePath = toolOpenPath + "/{handle}"
+	toolDescribe  = "/aquarium/v1/describe"
+	toolManifest  = "/aquarium/v1/operations"
 )
 
 func principalToolFixture(t *testing.T, bulk bool, instance *atomic.Value, perform http.HandlerFunc,
@@ -47,7 +45,7 @@ func principalToolFixture(t *testing.T, bulk bool, instance *atomic.Value, perfo
 	if bulk {
 		operations = append(operations, contracts.Operation{
 			ID: endRender, Method: "POST", Path: toolEndPath, Class: "action", Remote: &remote,
-			PrincipalEnd: true, Idempotency: "key-required", Body: "none",
+			PrincipalEnd: true, Idempotency: "key-required", Body: "none", Response: "none",
 		})
 	} else {
 		operations = append(operations, contracts.Operation{
@@ -55,20 +53,15 @@ func principalToolFixture(t *testing.T, bulk bool, instance *atomic.Value, perfo
 			Idempotency: "natural", Body: "none",
 		})
 	}
-	const kind = "openapi-3.1"
+	operations = append(operations, contracts.Operation{ID: "events", Method: "GET", Path: serviceclient.HaeryongLibraryEvents.Path,
+		Class: "read", Remote: new(true), Body: "none", Response: "stream", Blocking: true})
+	const kind = "json-schema-2020-12"
 	tool := domain.ToolHaeryong
-	paths := map[string]map[string]any{}
-	var index []contracts.ContractOperation
-	var allowed []string
+	index := make([]contracts.ContractOperation, 0, len(operations))
 	for _, op := range operations {
-		paths[op.Path] = map[string]any{strings.ToLower(op.Method): map[string]string{"operationId": op.ID}}
 		index = append(index, contracts.ContractOperation{Method: op.Method, Path: op.Path, OperationID: op.ID})
-		allowed = append(allowed, op.ID)
 	}
-	contract, err := json.Marshal(map[string]any{"openapi": "3.1.0", "paths": paths})
-	if err != nil {
-		t.Fatal(err)
-	}
+	contract := []byte(`{"$schema":"https://json-schema.org/draft/2020-12/schema"}`)
 	manifest, err := json.Marshal(contracts.Manifest{Schema: "aquarium.operation-manifest/v1", Tool: tool, API: toolAPIBase, Operations: operations})
 	if err != nil {
 		t.Fatal(err)
@@ -80,11 +73,25 @@ func principalToolFixture(t *testing.T, bulk bool, instance *atomic.Value, perfo
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer "+toolCredential {
-			t.Error("tool transport did not use its own scoped credential")
-			w.WriteHeader(http.StatusUnauthorized)
-			return
+	root, err := os.MkdirTemp("/tmp", "gul-e21-principal-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(root) })
+	socket, err := serviceclient.HaeryongSocketPath(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Dir(socket), 0700); err != nil {
+		t.Fatal(err)
+	}
+	listener, err := net.Listen("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "" {
+			t.Error("Haeryong received a transport credential")
 		}
 		if r.Header.Get("Cookie") != "" || r.Header.Get("X-Gul-CSRF") != "" {
 			t.Error("tool received Gul browser authority")
@@ -93,7 +100,7 @@ func principalToolFixture(t *testing.T, bulk bool, instance *atomic.Value, perfo
 		case toolDescribe:
 			describe := contracts.Describe{
 				Schema: "aquarium.describe/v1", Tool: tool, ToolVersion: "v1.0.0", InstanceID: instance.Load().(string),
-				Manifest: toolManifest, API: []contracts.API{{Base: toolAPIBase, Contract: kind, Digest: pin.ContractDigest, Envelope: pin.Envelope}},
+				Manifest: toolManifest, Events: []contracts.EventSource{serviceclient.HaeryongLibraryEvents}, API: []contracts.API{{Base: toolAPIBase, Contract: kind, Digest: pin.ContractDigest, Envelope: pin.Envelope}},
 			}
 			if len(describeOverride) > 0 {
 				describeOverride[0](w, describe)
@@ -105,26 +112,27 @@ func principalToolFixture(t *testing.T, bulk bool, instance *atomic.Value, perfo
 		default:
 			perform(w, r)
 		}
-	}))
-	t.Cleanup(server.Close)
-	root := t.TempDir()
-	tokenPath := filepath.Join(root, "tool-token")
-	if err := os.WriteFile(tokenPath, []byte(toolCredential), 0600); err != nil {
-		t.Fatal(err)
-	}
-	credentials := &serviceclient.CredentialBinding{Tool: tool, Origin: server.URL, Path: tokenPath,
-		Kind: serviceclient.DedicatedClient, DescribePath: toolDescribe, AllowedManifestPaths: []string{toolManifest},
-		AllowedOperationIDs: allowed, AllowedOperationClasses: []string{"action"},
-		VerifyToken: func(token []byte) bool { return string(token) == toolCredential },
-	}
+	})}
+	go func() { _ = server.Serve(listener) }()
+	t.Cleanup(func() { _ = server.Close() })
 	return PrincipalService{Registration: serviceclient.Registration{
 		Tool: domain.ToolRegistration{ID: tool, Enabled: true, Locator: domain.ToolLocator{Kind: domain.LocatorRoot, Path: root, Profile: "test"},
 			Pin: domain.ToolPin{Kind: domain.PinDigest, Value: pin.ContractDigest}},
-		Endpoint: serviceclient.Endpoint{Transport: serviceclient.LoopbackCredential, Origin: server.URL, Credential: credentials},
+		Endpoint: serviceclient.Endpoint{Transport: serviceclient.UDS, SocketPath: socket},
 		APIPin:   pin, ContractFiles: contracts.ContractFiles{Format: contracts.ContractSingle, Entrypoint: "api.json",
 			Files: []contracts.ContractFile{{Path: "api.json", Bytes: contract}}},
 		ManifestContract: contractIndex, ManifestContractPin: indexPin,
 	}, CloseOperation: closeRender, CloseHandleParam: "handle", LostOpenLease: 30 * time.Second}
+}
+
+func principalFixtureTarget(t *testing.T, reg PrincipalService) auth.CleanupTarget {
+	t.Helper()
+	client, err := serviceclient.Connect(t.Context(), reg.Registration)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.CloseIdleConnections()
+	return reg.clientTarget(client)
 }
 
 func hostPasswordOwner(t *testing.T, h *Host) string {
@@ -364,7 +372,7 @@ func TestHostPrincipalCleanupCloseAndReplacement(t *testing.T) {
 		w.WriteHeader(http.StatusNoContent)
 		closed <- r.Header.Get(serviceclient.PrincipalRefHeader)
 	})
-	target := reg.target("fake-instance-a")
+	target := principalFixtureTarget(t, reg)
 	job := auth.CleanupJob{ID: 1, PrincipalRef: "gul-session:opaque-fixture-principal", Target: target,
 		Mode: auth.CleanupClose, HandleID: "confirmed"}
 	tools := principalTools{resolve: func(domain.ToolID) (PrincipalService, bool, error) { return reg, true, nil }}
@@ -388,7 +396,7 @@ func TestHostPrincipalCleanupCloseAndReplacement(t *testing.T) {
 		t.Fatal("pin replacement did not abandon cleanup", reason, err)
 	}
 	instance.Store("fake-instance-a")
-	job.Target = reg.target("fake-instance-a")
+	job.Target.PinID = reg.target("fake-instance-a", "").PinID
 	if reason, err := tools.CleanupPrincipal(t.Context(), job); reason != "tool_identity_changed" || err != nil {
 		t.Fatal("fetched manifest pin mismatch did not abandon cleanup", reason, err)
 	}
@@ -576,8 +584,12 @@ func TestHostPrincipalCleanupRetriesIncompleteDiscoveryAndDetectsVerifiedMismatc
 		_ = json.NewEncoder(w).Encode(doc)
 	})
 	tools := principalTools{resolve: func(domain.ToolID) (PrincipalService, bool, error) { return reg, true, nil }}
+	state.Store(validDescribe)
+	target := principalFixtureTarget(t, reg)
+	state.Store(invalidDescribe)
+
 	job := auth.CleanupJob{ID: 1, PrincipalRef: "gul-session:opaque-fixture-principal",
-		Target: reg.target("fake-instance-a"), Mode: auth.CleanupClose, HandleID: "confirmed"}
+		Target: target, Mode: auth.CleanupClose, HandleID: "confirmed"}
 	for _, next := range []int32{invalidDescribe, unavailableDescribe} {
 		state.Store(next)
 		if reason, err := tools.CleanupPrincipal(t.Context(), job); reason != "" || err == nil || closed.Load() != 0 {

@@ -3,7 +3,6 @@ package config
 
 import (
 	"bytes"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -13,14 +12,12 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"syscall"
 	"time"
 	"unicode/utf8"
 
-	"github.com/rootkernel/gul/internal/cockpit/contracts"
 	"github.com/rootkernel/gul/internal/deployment"
 	"github.com/rootkernel/gul/internal/domain"
 	"golang.org/x/sys/unix"
@@ -46,43 +43,22 @@ func ValidTheme(s string) bool {
 	return s == "" || s == "system" || s == "light" || s == "dark"
 }
 
-// HaeryongOwnerPairing is the temporary D18 Mac-local binding.
-type HaeryongOwnerPairing struct {
-	Profile          string `json:"profile"`
-	Origin           string `json:"origin"`
-	LibraryID        string `json:"library_id"`
-	CredentialFile   string `json:"credential_file"`
-	TokenFingerprint string `json:"token_fingerprint"`
-}
-
-func (b HaeryongOwnerPairing) valid() bool {
-	port, ok := strings.CutPrefix(b.Origin, "http://127.0.0.1:")
-	number, err := strconv.ParseUint(port, 10, 16)
-	if !ok || err != nil || number == 0 || port != strconv.FormatUint(number, 10) {
-		return false
-	}
-	sum, err := hex.DecodeString(strings.TrimPrefix(b.TokenFingerprint, "sha256:"))
-	return err == nil && len(sum) == 32 && contracts.LibraryID(b.Profile) && contracts.LibraryID(b.LibraryID) &&
-		filepath.IsAbs(b.CredentialFile) && filepath.Clean(b.CredentialFile) == b.CredentialFile &&
-		!strings.ContainsAny(b.CredentialFile, "\x00\r\n")
-}
-
 type Record struct {
-	Schema               string                                    `json:"schema"`
-	Revision             uint64                                    `json:"revision"`
-	Port                 int                                       `json:"port"`
-	TailnetHost          string                                    `json:"tailnet_host"`
-	DolgoraeExecutable   string                                    `json:"dolgorae_executable"`
-	DolgoraeEnabled      *bool                                     `json:"dolgorae_enabled,omitempty"`
-	DolgoraeAutoStart    *bool                                     `json:"dolgorae_auto_start,omitempty"`
-	DolgoraeSocket       string                                    `json:"dolgorae_socket,omitempty"`
-	WorkspaceRoots       []string                                  `json:"workspace_roots"`
-	Policies             []string                                  `json:"policies"`
-	Defaults             Defaults                                  `json:"defaults"`
-	ProvisioningFile     string                                    `json:"provisioning_file,omitempty"`
-	SetupComplete        bool                                      `json:"setup_complete"`
-	Tools                map[domain.ToolID]domain.ToolRegistration `json:"tools,omitempty"`
-	HaeryongOwnerPairing *HaeryongOwnerPairing                     `json:"haeryong_owner_pairing,omitempty"`
+	Schema                  string                                    `json:"schema"`
+	Revision                uint64                                    `json:"revision"`
+	Port                    int                                       `json:"port"`
+	TailnetHost             string                                    `json:"tailnet_host"`
+	DolgoraeExecutable      string                                    `json:"dolgorae_executable"`
+	DolgoraeEnabled         *bool                                     `json:"dolgorae_enabled,omitempty"`
+	DolgoraeAutoStart       *bool                                     `json:"dolgorae_auto_start,omitempty"`
+	DolgoraeSocket          string                                    `json:"dolgorae_socket,omitempty"`
+	WorkspaceRoots          []string                                  `json:"workspace_roots"`
+	Policies                []string                                  `json:"policies"`
+	Defaults                Defaults                                  `json:"defaults"`
+	ProvisioningFile        string                                    `json:"provisioning_file,omitempty"`
+	SetupComplete           bool                                      `json:"setup_complete"`
+	Tools                   map[domain.ToolID]domain.ToolRegistration `json:"tools,omitempty"`
+	HaeryongRemoteAIEnabled bool                                      `json:"haeryong_remote_ai_enabled,omitempty"`
 	// Zero preserves the default for existing host-local settings files.
 	ConversationRetentionDays uint32 `json:"conversation_retention_days,omitempty"`
 }
@@ -97,9 +73,6 @@ type Store struct {
 }
 
 func clone(r Record) Record {
-	if r.HaeryongOwnerPairing != nil {
-		r.HaeryongOwnerPairing = new(*r.HaeryongOwnerPairing)
-	}
 	if r.DolgoraeEnabled != nil {
 		enabled := *r.DolgoraeEnabled
 		r.DolgoraeEnabled = &enabled
@@ -167,9 +140,6 @@ func (r Record) ConversationRetention() (time.Duration, error) {
 }
 
 func Valid(r Record) bool {
-	if r.HaeryongOwnerPairing != nil && !r.HaeryongOwnerPairing.valid() {
-		return false
-	}
 	if _, err := r.ConversationRetention(); err != nil {
 		return false
 	}
@@ -237,36 +207,59 @@ func privateRoot(root string) error {
 
 // Load never creates files and is safe for diagnose/plist commands.
 func Load(root string) (Record, error) {
+	r, _, err := load(root)
+	return r, err
+}
+
+func load(root string) (Record, map[string]json.RawMessage, error) {
 	if _, err := os.Lstat(root); errors.Is(err, os.ErrNotExist) {
-		return Record{}, os.ErrNotExist
+		return Record{}, nil, os.ErrNotExist
 	}
 	if err := privateRoot(root); err != nil {
-		return Record{}, err
+		return Record{}, nil, err
 	}
 	f, err := openPrivate(filepath.Join(root, "config.json"), unix.O_RDONLY)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return Record{}, os.ErrNotExist
+			return Record{}, nil, os.ErrNotExist
 		}
-		return Record{}, ErrInvalid
+		return Record{}, nil, ErrInvalid
 	}
 	defer f.Close()
 	body, err := io.ReadAll(io.LimitReader(f, maximumBytes+1))
 	if err != nil || len(body) > maximumBytes {
-		return Record{}, ErrInvalid
+		return Record{}, nil, ErrInvalid
+	}
+	// Remove precisely the retired top-level key after checking the original
+	// document for duplicates. Strict typed decoding still covers every other key.
+	if err := uniqueJSON(json.NewDecoder(bytes.NewReader(body))); err != nil {
+		return Record{}, nil, ErrInvalid
+	}
+	var migrated map[string]json.RawMessage
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(body, &fields) != nil {
+		return Record{}, nil, ErrInvalid
+	}
+	for key := range fields {
+		if strings.EqualFold(key, "haeryong_owner_pairing") {
+			delete(fields, key)
+			migrated = fields
+			break
+		}
+	}
+	if migrated != nil {
+		body, err = json.Marshal(migrated)
+		if err != nil {
+			return Record{}, nil, ErrInvalid
+		}
 	}
 	var r Record
 	d := json.NewDecoder(bytes.NewReader(body))
 	d.DisallowUnknownFields()
 	if d.Decode(&r) != nil || d.Decode(new(any)) != io.EOF || !Valid(r) {
-		return Record{}, ErrInvalid
+		return Record{}, nil, ErrInvalid
 	}
-	// Duplicate keys are not accepted as implicit patches.
-	tokens := json.NewDecoder(bytes.NewReader(body))
-	if err := uniqueJSON(tokens); err != nil {
-		return Record{}, ErrInvalid
-	}
-	return clone(r), nil
+	return clone(r), migrated, nil
 }
 func uniqueJSON(d *json.Decoder) error {
 	t, err := d.Token()
@@ -329,9 +322,24 @@ func Open(root string, initial Record) (*Store, error) {
 	}
 	s := &Store{root: root}
 	err := s.locked(func() error {
-		_, err := Load(root)
+		record, migrated, err := load(root)
 		if err == nil {
-			return nil
+			if migrated == nil {
+				return nil
+			}
+			if record.Revision == math.MaxUint64 {
+				return ErrInvalid
+			}
+			for key := range migrated {
+				if strings.EqualFold(key, "revision") {
+					migrated[key], _ = json.Marshal(record.Revision + 1)
+				}
+			}
+			body, err := json.Marshal(migrated)
+			if err != nil {
+				return ErrInvalid
+			}
+			return s.writeBody(body)
 		}
 		if !errors.Is(err, os.ErrNotExist) {
 			return err
@@ -400,7 +408,14 @@ func (s *Store) write(r Record) error {
 		return ErrInvalid
 	}
 	body, err := json.Marshal(r)
-	if err != nil || len(body) > maximumBytes {
+	if err != nil {
+		return ErrInvalid
+	}
+	return s.writeBody(body)
+}
+
+func (s *Store) writeBody(body []byte) error {
+	if len(body) > maximumBytes {
 		return ErrInvalid
 	}
 	f, err := os.CreateTemp(s.root, ".config-*")

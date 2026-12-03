@@ -2,12 +2,15 @@ package router
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"io"
+	"net"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -31,43 +34,11 @@ func TestLibraryRenderRenewalRequiresNativeEnvelopeAndActiveTuple(t *testing.T) 
 		{"no request id", "{\"data\":{\"session_id\":\"session-one\",\"state\":\"active\"}}", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			resp := &serviceclient.Response{Body: io.NopCloser(strings.NewReader(tc.body)), ContentType: []string{"application/json"}}
+			resp := &serviceclient.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(tc.body)), ContentType: []string{"application/json"}}
 			if _, ok := decodeRenderRenewal(resp, "session-one", now); ok != tc.want {
 				t.Fatalf("renewal accepted=%t, want %t", ok, tc.want)
 			}
 		})
-	}
-}
-
-func TestHaeryongOwnerPairingRefusesBeforeResolution(t *testing.T) {
-	resolved := 0
-	r := NewWithHaeryongOwnerPairing(func(context.Context, domain.ToolID, string, bool) (Target, error) {
-		resolved++
-		return Target{}, serviceclient.ErrUnavailable
-	}, true)
-	access := Access{Ingress: Remote, ShellOrigin: "https://gul.test", Current: func(context.Context) (Identity, error) {
-		return Identity{PrincipalRef: "gul:abcdefghijklmnop"}, nil
-	}}
-	for _, req := range []Request{
-		{Operation: "project-create"},
-		{Operation: "admin-config-read"},
-		{Operation: "render-open"},
-		{Operation: "unregistered"},
-		{Operation: "library-version", Arguments: Arguments{Params: map[string]string{"id": "../private"}}},
-		{Operation: "library-projects", Arguments: Arguments{Query: map[string]string{"mutate": "true"}}},
-		{Operation: "library-projects", Arguments: Arguments{Body: []byte(`{"name":"new"}`)}},
-		{Operation: "library-file", Arguments: Arguments{Params: map[string]string{"id": "v"}, Query: map[string]string{"path": "index.html"}}},
-	} {
-		req.Tool = domain.ToolHaeryong
-		if _, failure := r.Invoke(t.Context(), access, Input{Request: req}); failure == nil || failure.Status != http.StatusForbidden {
-			t.Errorf("expected pre-resolve refusal for %s: %v", req.Operation, failure)
-		}
-	}
-	if _, failure := r.Render(t.Context(), access, RenderRequest{Version: "v"}, serviceclient.RenderOpenPath, nil); failure == nil || failure.Status != http.StatusForbidden {
-		t.Errorf("expected pre-resolve render refusal: %v", failure)
-	}
-	if resolved != 0 {
-		t.Fatalf("blocked requests resolved %d upstreams", resolved)
 	}
 }
 
@@ -81,42 +52,10 @@ func TestHaeryongLibraryCredentialRejectionIsUnavailable(t *testing.T) {
 			}
 			resp := &serviceclient.Response{StatusCode: http.StatusUnauthorized,
 				Header: http.Header{"Www-Authenticate": {"Bearer"}}, Body: io.NopCloser(strings.NewReader(`{"error":{"code":"UNAUTHORIZED"}}`))}
-			_, native, failure := call.consume(resp, read.Operation(), HaeryongLibraryPolicies()[id], contracts.ReadRegistration{}, serviceclient.Request{})
+			_, native, failure := call.consume(resp, read.Operation(), HaeryongLibraryPolicies()[id], contracts.ReadRegistration{})
 			if failure == nil || failure.Status != http.StatusServiceUnavailable || failure.Error.Code != "unavailable" ||
 				failure.Error.Class != contracts.ActionUnavailable || len(failure.Header) != 0 || native != nil {
 				t.Fatalf("upstream credential rejection escaped the Library boundary: %+v", failure)
-			}
-		})
-	}
-}
-
-func TestHaeryongOwnerPairingDiscoveryStatus(t *testing.T) {
-	for _, tc := range []struct {
-		upstream, want int
-	}{
-		{http.StatusUnauthorized, http.StatusServiceUnavailable},
-		{http.StatusInternalServerError, http.StatusBadGateway},
-	} {
-		t.Run(http.StatusText(tc.upstream), func(t *testing.T) {
-			binding, reg := ownerPairingLibraryFixture(t, func(w http.ResponseWriter, r *http.Request) {
-				if r.Method != http.MethodGet || r.URL.Path != "/api/v1/capabilities" {
-					t.Errorf("unexpected owner-pairing discovery request: %s %s", r.Method, r.URL.Path)
-				}
-				w.Header().Set("WWW-Authenticate", "Bearer")
-				w.WriteHeader(tc.upstream)
-			})
-			r := NewWithHaeryongOwnerPairing(func(ctx context.Context, _ domain.ToolID, _ string, _ bool) (Target, error) {
-				client, err := binding.Connect(ctx, reg)
-				if client != nil {
-					t.Cleanup(client.CloseIdleConnections)
-				}
-				return Target{Registration: reg, Service: client, Policies: HaeryongLibraryPolicies()}, err
-			}, true)
-			input := Input{Request: Request{Tool: domain.ToolHaeryong, Operation: "library-projects"}}
-			_, failure := r.Invoke(t.Context(), access(Remote, time.Time{}), input)
-			if failure == nil || failure.Status != tc.want || failure.Error.Code != "unavailable" ||
-				failure.Error.Class != contracts.ActionUnavailable || len(failure.Header) != 0 {
-				t.Fatalf("discovery HTTP %d: failure=%+v, want HTTP %d unavailable", tc.upstream, failure, tc.want)
 			}
 		})
 	}
@@ -145,7 +84,7 @@ func TestHaeryongLibraryProjectionFailsClosed(t *testing.T) {
 		},
 	} {
 		t.Run(tc.request.Operation, func(t *testing.T) {
-			binding, reg := ownerPairingLibraryFixture(t, func(w http.ResponseWriter, r *http.Request) {
+			binding := haeryongRouterFixture(t, func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
 				switch r.URL.Path {
 				case "/api/v1/capabilities":
@@ -157,16 +96,16 @@ func TestHaeryongLibraryProjectionFailsClosed(t *testing.T) {
 					http.NotFound(w, r)
 				}
 			})
-			client, err := binding.Connect(t.Context(), reg)
+			client, err := serviceclient.Connect(t.Context(), binding)
 			if err != nil {
 				t.Fatal(err)
 			}
 			t.Cleanup(client.CloseIdleConnections)
 			observed := 0
-			r := NewWithHaeryongOwnerPairing(func(context.Context, domain.ToolID, string, bool) (Target, error) {
-				return Target{Registration: reg, Service: client, Policies: HaeryongLibraryPolicies(),
+			r := New(func(context.Context, domain.ToolID, string, bool) (Target, error) {
+				return Target{Registration: binding.Tool, Service: client, Policies: HaeryongLibraryPolicies(),
 					ObserveIncompatible: func() { observed++ }}, nil
-			}, true)
+			})
 			input := Input{Request: tc.request}
 			input.Tool = domain.ToolHaeryong
 			call := r.Invoke
@@ -182,19 +121,232 @@ func TestHaeryongLibraryProjectionFailsClosed(t *testing.T) {
 	}
 }
 
-func ownerPairingLibraryFixture(t *testing.T, handler http.HandlerFunc) (serviceclient.HaeryongOwnerBinding, domain.ToolRegistration) {
+func haeryongRouterFixture(t *testing.T, handler http.HandlerFunc) serviceclient.Registration {
 	t.Helper()
-	server := httptest.NewServer(handler)
-	t.Cleanup(server.Close)
-	root := t.TempDir()
-	credential := filepath.Join(root, "token")
-	if err := os.WriteFile(credential, []byte(fixtureToken), 0600); err != nil {
+	root, err := os.MkdirTemp("/tmp", "gul-e21-router-")
+	if err != nil {
 		t.Fatal(err)
 	}
-	binding := serviceclient.HaeryongOwnerBinding{Profile: "fixture-profile", Origin: server.URL, LibraryID: "fixture-library",
-		CredentialFile: credential, TokenFingerprint: contracts.RawDigest([]byte(fixtureToken))}
+	t.Cleanup(func() { _ = os.RemoveAll(root) })
 	reg := domain.ToolRegistration{ID: domain.ToolHaeryong, Enabled: true, Remote: true,
-		Locator: domain.ToolLocator{Kind: domain.LocatorRoot, Path: root, Profile: binding.Profile},
-		Pin:     domain.ToolPin{Kind: domain.PinDigest, Value: contracts.RawDigest([]byte(serviceclient.HaeryongOwnerPairingSource))}}
-	return binding, reg
+		Locator: domain.ToolLocator{Kind: domain.LocatorRoot, Path: root, Profile: "fixture"},
+		Pin:     domain.ToolPin{Kind: domain.PinDigest, Value: contracts.HaeryongSchemaPin}}
+	binding, err := serviceclient.HaeryongK2Registration(reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Dir(binding.Endpoint.SocketPath), 0700); err != nil {
+		t.Fatal(err)
+	}
+	listener, err := net.Listen("unix", binding.Endpoint.SocketPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		pin := binding.APIPin
+		switch r.URL.Path {
+		case "/aquarium/v1/describe":
+			_ = json.NewEncoder(w).Encode(contracts.Describe{Schema: "aquarium.describe/v1", Tool: reg.ID, ToolVersion: "1", InstanceID: "fixture",
+				Manifest: contracts.HaeryongManifestPath, Events: []contracts.EventSource{serviceclient.HaeryongLibraryEvents},
+				Capabilities: []string{"features.streamed_files", "features.ai", "features.renderer"},
+				API:          []contracts.API{{Base: pin.Base, Contract: pin.ContractKind, Envelope: pin.Envelope, Digest: pin.ContractDigest}},
+			})
+		case contracts.HaeryongManifestPath:
+			_, _ = w.Write(contracts.HaeryongManifestBytes())
+		default:
+			handler(w, r)
+		}
+	})}
+	go func() { _ = server.Serve(listener) }()
+	t.Cleanup(func() { _ = server.Close() })
+	return binding
+}
+
+func TestHaeryongK2ContextReceiptAndProof(t *testing.T) {
+	var calls atomic.Int32
+	var proofStatus atomic.Int32
+	var explicitRenewal atomic.Bool
+	nativeExpiry := time.Now().Add(15 * time.Minute).UTC()
+	proofStatus.Store(http.StatusNotModified)
+	const tag = `"sha256-44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"`
+	const digest = "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+	binding := haeryongRouterFixture(t, func(w http.ResponseWriter, req *http.Request) {
+		calls.Add(1)
+		if req.Header.Get(serviceclient.PrincipalRefHeader) != testPrincipal {
+			t.Error("unexpected principal")
+		}
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case req.Method == http.MethodPost && req.URL.Path == "/api/v1/versions/version/render-sessions/session/renew":
+			data := renderRenewal{Session: "session", State: "active"}
+			if explicitRenewal.Load() {
+				data.LeaseExpires = &nativeExpiry
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"request_id": "fixture", "data": data})
+		case req.Method == http.MethodPost && req.URL.Path == "/api/v1/contexts":
+			if req.URL.Query().Get("page_path") != "page.html" || req.Header.Get("Content-Type") != "application/json" {
+				t.Error("incorrect context staging binding")
+			}
+			_, _ = io.Copy(io.Discard, req.Body)
+			w.WriteHeader(http.StatusCreated)
+			_, _ = io.WriteString(w, `{"request_id":"fixture","data":{"context_ref":"ref-one","bytes_sha256":"`+digest+`"}}`)
+		case req.Method == http.MethodGet && req.URL.Path == "/api/v1/contexts/ref-one":
+			raw, decodeErr := base64.RawURLEncoding.DecodeString(req.Header.Get(contextBinding))
+			var page ContextPage
+			if req.Header.Get("If-None-Match") != tag || decodeErr != nil || json.Unmarshal(raw, &page) != nil ||
+				page != (ContextPage{Version: "version", Page: "page.html", Instance: "render-instance"}) {
+				t.Error("invalid generated proof headers")
+			}
+			w.Header().Set("ETag", tag)
+			w.Header().Set(contextVerified, "fresh")
+			status := int(proofStatus.Load())
+			w.WriteHeader(status)
+			if status == http.StatusPreconditionFailed {
+				_, _ = io.WriteString(w, `{"request_id":"fixture","data":null,"error":{"code":"PRECONDITION_FAILED","retryable":false,"message":"precondition failed","details":{}}}`)
+			} else if status == http.StatusOK {
+				_, _ = io.WriteString(w, "PRIVATE_CONTEXT_BODY")
+			}
+		default:
+			t.Error("unexpected upstream operation")
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	})
+	client, err := serviceclient.Connect(t.Context(), binding)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.CloseIdleConnections()
+	resolves := 0
+	r := New(func(context.Context, domain.ToolID, string, bool) (Target, error) {
+		resolves++
+		return Target{Registration: binding.Tool, Service: client,
+			OwnsPrincipal: func(_ context.Context, handle string) (bool, error) { return handle == "version/session", nil }}, nil
+	})
+	local := access(DesktopLibrary, time.Time{})
+	local.LibraryOrigin, local.ShellOrigin = "http://127.0.0.1:17425", "http://127.0.0.1:17425"
+	in := LibraryContextRequest{RenderRequest: RenderRequest{Version: "version", Session: "session"},
+		Document: "doc", Page: "page.html", Instance: "render-instance", Digest: digest}
+	key := contextRenderKey(client, Identity{PrincipalRef: testPrincipal}, in.Version, in.Session)
+	r.renderLeases[key] = time.Now().Add(time.Minute)
+	upload := func() ContextUpload {
+		return ContextUpload{Body: io.NopCloser(strings.NewReader("{}")), ContentLength: new(int64(2))}
+	}
+	if got, status, failure := r.LibraryContext(t.Context(), local, in, upload()); got == nil || status != 201 || failure != nil {
+		t.Fatalf("staging: %v %d %+v", got, status, failure)
+	}
+	in.Ref = "ref-one"
+	other := local
+	other.Current = func(context.Context) (Identity, error) {
+		return Identity{PrincipalRef: "gul-session:another_principal"}, nil
+	}
+	for _, ingress := range []Access{other, access(Remote, time.Time{})} {
+		if _, _, failure := r.LibraryContext(t.Context(), ingress, in, ContextUpload{}); failure == nil || failure.Status != 403 {
+			t.Fatalf("ref reused across principal or ingress: %+v", failure)
+		}
+	}
+	if calls.Load() != 1 || resolves != 1 {
+		t.Fatalf("rejected proofs contacted upstream: calls=%d resolves=%d", calls.Load(), resolves)
+	}
+	for _, upstream := range []int{304, 412, 200} {
+		proofStatus.Store(int32(upstream))
+		got, code, failure := r.LibraryContext(t.Context(), local, in, ContextUpload{})
+		if got != nil || upstream == 200 && (failure == nil || failure.Status != 502) ||
+			upstream != 200 && (failure != nil || code != upstream) {
+			t.Fatalf("proof from HTTP %d: %v %d %+v", upstream, got, code, failure)
+		}
+	}
+	r.renderLeases[key] = time.Now()
+	before := calls.Load()
+	if _, _, failure := r.LibraryContext(t.Context(), local, in, ContextUpload{}); failure == nil || failure.Status != 403 {
+		t.Fatalf("proof after expiry: %+v", failure)
+	}
+	in.Ref = ""
+	if _, _, failure := r.LibraryContext(t.Context(), local, in, upload()); failure == nil || failure.Status != 403 {
+		t.Fatalf("staging after expiry: %+v", failure)
+	}
+	if calls.Load() != before {
+		t.Fatalf("expired render contacted producer: before=%d after=%d", before, calls.Load())
+	}
+
+	// A producer-confirmed Renew must also restore Context after the initial
+	// local deadline, even when the native reply omits the expiry.
+	beforeRenew := time.Now()
+	if _, failure := r.Render(t.Context(), local, in.RenderRequest, serviceclient.RenderRenewPath, nil); failure != nil {
+		t.Fatalf("renew without expiry: %+v", failure)
+	}
+	expires := r.renderLeases[key]
+	if expires.Before(beforeRenew.Add(serviceclient.LostOpenLease)) || expires.After(time.Now().Add(serviceclient.LostOpenLease)) {
+		t.Fatalf("renewed expiry = %v, want 30 minutes from Renew", expires)
+	}
+	proofStatus.Store(http.StatusNotModified)
+	in.Ref = "ref-one"
+	if _, status, failure := r.LibraryContext(t.Context(), local, in, ContextUpload{}); failure != nil || status != http.StatusNotModified {
+		t.Fatalf("proof after renewal: %d %+v", status, failure)
+	}
+	in.Ref = ""
+	if got, status, failure := r.LibraryContext(t.Context(), local, in, upload()); failure != nil || status != http.StatusCreated || got == nil {
+		t.Fatalf("staging after renewal: %v %d %+v", got, status, failure)
+	}
+	explicitRenewal.Store(true)
+	if _, failure := r.Render(t.Context(), local, in.RenderRequest, serviceclient.RenderRenewPath, nil); failure != nil {
+		t.Fatalf("renew with expiry: %+v", failure)
+	}
+	if expires := r.renderLeases[key]; !expires.Equal(nativeExpiry) {
+		t.Fatalf("renewed expiry = %v, want native expiry %v", expires, nativeExpiry)
+	}
+}
+
+func TestHaeryongK2RemoteAILivePolicy(t *testing.T) {
+	var calls atomic.Int32
+	binding := haeryongRouterFixture(t, func(w http.ResponseWriter, req *http.Request) {
+		calls.Add(1)
+		_, _ = io.WriteString(w, `{"data":{"state":"accepted"},"request_id":"fixture"}`)
+	})
+	client, err := serviceclient.Connect(t.Context(), binding)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.CloseIdleConnections()
+	policies := HaeryongLibraryPolicies()
+	remote := access(Remote, time.Time{})
+	enabled := false
+	r := New(func(context.Context, domain.ToolID, string, bool) (Target, error) {
+		return Target{Registration: binding.Tool, Service: client, Policies: policies,
+			RemoteAIEnabled: func() bool { return enabled }}, nil
+	})
+	for _, id := range []string{"post-drafts-id-retry", "post-generations", "post-jobs-id-resume", "post-scans", "post-versions-id-questions"} {
+		t.Run(id, func(t *testing.T) {
+			op, ok := client.Operation(id)
+			if !ok || op.Cost != "provider" || op.Requires != "features.ai" {
+				t.Fatal("provider gate drifted")
+			}
+			input := Input{Request: Request{Tool: binding.Tool.ID, Operation: id, Key: newKey(), Arguments: Arguments{Body: json.RawMessage("{}")}}}
+			if strings.Contains(op.Path, "{id}") {
+				input.Arguments.Params = map[string]string{"id": "fixture"}
+			}
+			if len(op.Preconditions) != 0 {
+				input.Header = http.Header{"If-Match": {`"fixture"`}}
+			}
+			enabled = true
+			if _, failure := r.Invoke(t.Context(), remote, input); failure == nil || failure.Status != 403 {
+				t.Fatalf("production binding exposed AI: %+v", failure)
+			}
+			policies[id] = Policy{RemoteClass: "action", ResponseSchemas: []string{"haeryong.ai-acceptance/v1"}, RemoteFields: []string{"state"}}
+			start := calls.Load()
+			for _, flag := range []bool{false, true, false} {
+				enabled = flag
+				result, failure := r.Invoke(t.Context(), remote, input)
+				if flag {
+					if failure != nil || string(result.Data) != `{"state":"accepted"}` {
+						t.Fatalf("enabled: %+v %+v", result, failure)
+					}
+				} else if failure == nil || failure.Status != 403 {
+					t.Fatalf("disabled: %+v", failure)
+				}
+			}
+			if _, failure := r.Read(t.Context(), remote, input); failure == nil || failure.Status != 403 || calls.Load() != start+1 {
+				t.Fatalf("background or disabled traffic: calls=%d failure=%+v", calls.Load()-start, failure)
+			}
+		})
+	}
 }

@@ -267,29 +267,14 @@ delivered Dolgorae EPIC-036 (Section 4.8) and runs the INIT-01 acceptance.
   sections. Document selection loads metadata. The viewer receives the
   document, version and page after an explicit handoff, and opens a render
   session on its own explicit Open.
-- The Mac-local D18 binding admits the pinned Haeryong `fd7823b` Library
-  reads and change stream. Every upstream GET and HEAD is passive. The
-  frame offers file downloads when available and disables the viewer on
-  this binding. E21-T1 owns the socket cutover and D18 retirement.
-  [Binding and verification](../architecture.md#library-frame-and-interim-owner-pairing)
-- E20-T1 uses the authenticated cockpit routes against a Haeryong fixture.
-  `POST /gul.v2.Cockpit/Invoke` takes an 8 KiB maximum
-  `X-Gul-Cockpit-Request` JSON header and streams the body to the registered
-  file-chunk or direct-context operation. `input=upload` uses the control
-  JSON form. `POST /gul.v2.Cockpit/Download` takes up to 256 KiB of JSON and
-  selects a registered file or context read. A file read requires a version ID
-  and a path. D16 keeps chunk uploads and direct context submission local.
-- The manifest and Gul's fixed lists must both allow a header. File reads can
-  pass `Range`, `If-Range` and `ETag`. Chunks require
-  `Haeryong-Upload-Offset` and `Haeryong-Upload-Chunk-SHA256` and may include
-  `Haeryong-Upload-Length` and `Haeryong-Upload-Final: true`. A freshness
-  proof requires `Haeryong-Context-Binding` and a strong SHA-256
-  `If-None-Match` validator. The proof returns an empty 304 with a matching
-  ETag and `Haeryong-Context-Verified: fresh`, or a mapped 412 on a mismatch.
-- File and ordinary context bytes are attachments. A file 206 needs a valid
-  Content-Range. A file 416 keeps a valid declared `bytes */N` range and
-  returns a Gul JSON error. File directory and link metadata use the pinned
-  JSON response and the safe projection.
+- Haeryong K2 uses the current profile's verified `cockpit/api.sock`.
+  Gul retains E20 registrations for I7 pin reporting and strips the old
+  pairing field at startup. The [owner procedure](../operations.md#register-the-haeryong-k2-profile)
+  covers revoking the retired Haeryong device session.
+- The authenticated cockpit routes stream reviewed local upload chunks and
+  file downloads with backpressure. Mac-local viewer Context staging and
+  proof use the dedicated Library route. Remote file downloads use
+  attachments and omit native path headers and link targets.
 - Untrusted-content shell: one fixed loopback HTTP origin for Gul.app's
   Library area and one stable Tailnet shell origin, both registered inside
   Haeryong by the owner; scoped `frame-src` and `form-action` from
@@ -595,7 +580,7 @@ The owning Task resolves each item or records why it stays open. Appendix A of t
 | R1-13, R2-11 | E18-T2 binds desktop registration to verified ingress. The router derives `Aquarium-Origin` from that classification and `Aquarium-Shell-Origin` from the origin verified by `Protect`. It takes the principal and step-up fields from the current session and sends the user actor | E18-T2, E18-T7 | None |
 | R1-19 | E18-T3 defines the contract bundle bytes and pins the original manifest bytes separately. Each describe Task supplies its declared contract and manifest | E18-T3, with each tool's describe Task | None |
 | R1-32 | E18-T3 enforces a server-side allowlist per read and verifies the initial sensitivity fixtures. Each area adds its own DTOs | E18-T3, then each area's first Task | None |
-| R2-12 | Gul's half was resolved in E18-T4. Loopback credentials require mode `0600`, `O_NOFOLLOW` and a verified credential binding. In `internal/cockpit/serviceclient/credential_test.go`, `TestLoopbackSorageTokenSwapSendsZeroRequests` covers token substitution with zero requests and `TestLoopbackHaeryongOwnerPairingReadAndEventCeiling` covers the owner pairing ceiling for reads and events. A socket failure never triggers a transport downgrade. The Haeryong and Sorage credential halves remain open in E21-T1 and E29-T1, respectively | E18-T4, E21-T1, E29-T1 | None |
+| R2-12 | E21-T1 closes the Haeryong path with UDS-only transport and socket-generation checks. E18-T4 retains Sorage dedicated-client credential protection (mode `0600`, `O_NOFOLLOW` and verified binding). E29-T1 owns the remaining Sorage producer work. | E18-T4, E21-T1, E29-T1 | None |
 | R2-02 | Gul sends one unpaged `GET /v2/sessions`. A response above the 8 MiB `MaxReceiveBytes` limit returns `ErrPayloadTooLarge`. [I1 §3.3](../aquarium-interfaces/README.md#33-lists-bodies-and-concurrency) deprecates the unpaged default. Dolgorae EPIC-037 is optional and unscheduled. Revisit paging when it is scheduled | E18-T4 | None |
 | R5-26 | Resolved. Stdout above the byte cap returns `OutputOverflow` before exit-code handling and preserves the previous snapshot and fetch time | E18-T5 | None |
 | R1-18 | E18-T6 commits local termination and push deletion, then cancels the session's bindings. The open barrier waits for local open calls and suppresses late handles. After a timeout or restart leaves an open unconfirmed, an early `principal_end` acknowledgement settles confirmed handles. The unconfirmed open remains pending until its recorded tool lease expires. `TestPrincipalEndAcknowledgementKeepsUnconfirmedLeaseAcrossRestart` checks the lease boundary. E20-T2 binds render Open to that barrier and exercises late and lost responses in `TestLibraryHostOpenRacingPrincipalEnd`. | E18-T6 (Gul lifecycle), E20-T2 (render-session open barrier) | None |
@@ -679,7 +664,7 @@ They keep display metadata and discard payloads for unsupported event kinds.
 | R2-10, R3-03 | E29-T3 claims parity with the retiring Web UI's journeys, but no E28 or E29 Task builds Handoff compose or upload, and creating a Handoff is outside the first remote set | E28-T1; Sorage TASK-177 | Item 14: whether compose and upload move to Gul, Mac-local or remote, or retire |
 | R1-14 | The manifest has no field that names how a `key-replay-only` recovery is sent. Sorage selects it through its `Idempotency-Mode` header | E29-T1; Sorage TASK-179 | None |
 | R1-41 | The Sorage mapping names no list continuation. Memo lists return `data.items` and `data.nextCursor` | E28-T1, E29-T1; Sorage TASK-179 | None |
-| R3-09 | Successful Sorage and Haeryong reads return host paths: Project bindings, the Vault path, and Haeryong's configuration view. Neither plan publishes the field sensitivity that the specification requires | E28-T1, E29-T1, E21-T1; Sorage TASK-177, Haeryong TASK-014-01 | None |
+| R3-09 | E21-T1 closes the Haeryong surface with operation-specific DTOs, logical paths, content-free events, attachment-only remote library-file and Mac-only configuration and Context proof. Sorage Project bindings and Vault fields remain in E28-T1 and E29-T1. | E28-T1, E29-T1, E21-T1; Sorage TASK-177, Haeryong TASK-014-01 | None |
 | R3-11 | Sorage's diagnostics read runs live probes against the daemon that serves it, so it is unsafe as a polled `read` | E28-T1; Sorage TASK-177 | None |
 | R2-20 | Memo recovery needs the client's retry material persisted before the request is sent. The memory-only rule covers tool data, and the boundary between the two is not drawn | E28-T3 | None |
 
@@ -687,10 +672,10 @@ They keep display metadata and discard payloads for unsupported event kinds.
 
 | Review | Item | Owning Task | Master question |
 | --- | --- | --- | --- |
-| R2-04 | A renderer result is not release parity. Haeryong's retirement needs the surfaces of its EPIC-012 in a Gul release, which E21-T5 cannot certify. E32 refreshes the package, runs the preflight and produces the Gul release | E21-T1, E32-T1..T3 | None |
+| R2-04 | E32-T1 through E32-T3 own the package refresh, retirement preflight and Gul release containing the Haeryong EPIC-012 surface. E21-T5 supplies INIT-02 integration evidence. | E32-T1..T3 | None |
 | R2-05, R3-05 | Haeryong's TASK-015-03 transfers its screen source to a receiving Gul revision. No Gul Task receives it. Recorded in INIT-08 (D45) | E32-T1, before Haeryong EPIC-015 starts | Item 11: a Gul Task after E21, or a deferred obligation |
-| R2-07 | Haeryong's manifest marks AI-spending operations with `cost: "provider"` and `requires: features.ai`. Gul gates remote AI spending through a Mac-local Settings toggle that defaults to `false`. | Gul E21-T1, Haeryong TASK-014-01 | Master resolved item 13 in [INIT-02](../initiatives/INIT-02-library.md#7-open-decisions-and-risks) |
-| R3-15 | No Task revokes or removes Gul's paired owner credential at the socket cutover, or forbids falling back to it | E21-T1 | None |
+| R2-07 | The five K2 operations with `cost: "provider"` and `requires: features.ai` are gated by the live Mac-local switch, default false, and Gul’s independent D16 policy. E21-T1 exposes no production bindings for these operations. | Gul E21-T1, Haeryong TASK-014-01 | Item 13 resolved in [INIT-02](../initiatives/INIT-02-library.md#7-open-decisions-and-risks) |
+| R3-15 | Gul removes the old owner-pairing key and uses the K2 socket exclusively. The owner follows Haeryong `cli.md` to authenticate, identifies the old Gul session with `GET /api/v1/sessions`, revokes that ID with `DELETE /api/v1/sessions/{id}` and rechecks the profile session list. | E21-T1 | [Owner procedure](../operations.md#register-the-haeryong-k2-profile) |
 | R1-01 | Gul-side closure. Master accepted the shared Tailnet hostname cookie-header risk on 2026-12-03. Gul enforces exact Origin and Fetch Metadata for HTTPS POST. The browser fixture checks renderer credential isolation and records the shared-host Cookie header separately. | E20-T2 (Gul), Haeryong TASK-014-03 (renderer) | Item 10 resolved |
 | R1-17 | Gul-side closure. The viewer uses newly discovered, ingress-specific CSP. A stale Open reloads without reaching the producer. The host fixture covers policy change before Open, and the browser fixture covers document replacement with Settings. | E20-T2 (Gul), Haeryong TASK-014-03 (renderer) | None |
 | R2-08 | Gul-side closure. The HTTP listener requires a session-bound main-frame grant and only mounts the Library API and document routes. Boundary tests cover invalid Host, Origin, Fetch Metadata, grants and revocation. The native Wails test covers delivery, reload and renderer isolation. | E20-T2 | None |

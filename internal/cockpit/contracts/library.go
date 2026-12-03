@@ -22,7 +22,7 @@ var libraryID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
 func LibraryID(id string) bool { return libraryID.MatchString(id) }
 
 func LibraryPage(page string) bool {
-	if len(page) > 4096 || strings.ContainsAny(page, "\\") || strings.ContainsFunc(page, func(r rune) bool { return r < 32 || r == 127 }) {
+	if len(page) > 4096 || strings.Contains(strings.SplitN(page, "/", 2)[0], ":") || strings.ContainsAny(page, "\\") || strings.ContainsFunc(page, func(r rune) bool { return r < 32 || r == 127 }) {
 		return false
 	}
 	for segment := range strings.SplitSeq(page, "/") {

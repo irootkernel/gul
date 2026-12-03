@@ -1,4 +1,4 @@
-// Browser-safe projections of the Haeryong fd7823b read DTOs.
+// Browser-safe projections of the Haeryong K2 read DTOs.
 export interface ListPage<T> {
   items: T[];
   next_cursor: string | null;
