@@ -114,6 +114,60 @@ The native probe exercises the WKWebView document grant, reload, revocation
 and child-frame isolation. Socket-capable Go and browser runs require an
 environment that permits private loopback and Unix-socket binds.
 
+### E21-T3 Library Reader and attachments
+
+Run focused Go race, Bun and TypeScript checks during iteration. Rebuild the
+embedded bundle with `make generate-frontend` before freezing. Freeze from
+`git status --porcelain=v1 -uall -z`. Sort changed paths by bytes and hash
+each path, NUL, the hex SHA-256 of its file bytes, and newline into the
+candidate digest. Record the count and digest in the local E21-T3 candidate
+manifest.
+
+Run these gates once in order on the frozen candidate and compare the
+manifest before and after the campaign.
+
+```sh
+go test ./internal/archtest
+make frontend-check
+env GUL_HAERYONG_K2_ROOT=/Volumes/RootKernel/tmp/gul-init02-k2 bash scripts/with-test-go.sh env GOTOOLCHAIN=local go test -race -count=1 -timeout=3m ./internal/host -run '^TestHaeryongK2UDSSmoke$' -v
+env GUL_RUN_NATIVE_WAILS_TEST=1 bash scripts/with-test-go.sh env GOTOOLCHAIN=local go test -race -count=1 -timeout=3m ./internal/desktop -run '^TestNativeWailsHTTPS$' -v
+bash scripts/with-test-go.sh make test-library-shell
+env -u GUL_HAERYONG_K2_ROOT make test
+bash scripts/check-sot.sh && node scripts/test-sot.mjs && git diff --check
+```
+
+The K2 smoke checks the delivered artifacts and runs only against an owned
+short scratch profile. The CLI pairs through the profile's loopback daemon.
+It uses a separate client directory and credential under that profile. The
+smoke reads the current configuration revision, applies shell registration
+and renderer mapping through separate plan/apply calls, and checks a fresh
+Describe on the verified socket. A renderer mapping plan or apply refusal
+fails the smoke with its stage and public code. The smoke dispatches zero
+render Open calls and compares the real origin-state metadata excluding
+access time.
+
+The browser target uses the actual Gul Serve admission, HTTPS auth and
+Library routes with a disposable UDS producer. Check the attachment's
+download event, filename and bytes in Chromium and use a worker-blocked
+context for the bounded Blob path. The worker tests reject a mismatched
+replacing client ID and consumed, expired and dead-client transfers. A K2
+file error after claim keeps the viewer URL, shows the Korean download
+alert and leaves the render Open count unchanged. Tailnet admission tests
+cover duplicate security headers, a revoked session and routes assigned to
+E21-T4. The local synthetic save route returns 404. The
+native Wails gate covers the main-frame grant on entry, raw return, reload
+and position requests.
+Record the engine and scope of each executed test. Live renderer and
+physical phone acceptance belong to E21-T5.
+The browser reports whether its worker exposes `FetchEvent.replacesClientId`
+and verifies top-level streaming even when the field is absent. The second
+tab tries an unregistered guess when the browser omits that field and tries
+the live ID when it supplies the field. Both cases exercise expiry and a
+replay of the consumed URL. The worker-blocked context checks the server's
+404 and Blob size ceiling. In Chrome 158, the private ID and live registering
+client are required. If an unused ID is disclosed, a same-origin tab can
+present it because Chrome omits the replacing client ID.
+
 ### E21-T1 Haeryong K2 adapter
 
 Run `bash scripts/with-test-go.sh make test-library-shell` on a host that

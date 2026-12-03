@@ -18,6 +18,8 @@ import (
 )
 
 const LibraryPrefix = "/gul.v2.Library/"
+const libraryOpenPath = LibraryPrefix + "Open"
+const libraryOpenDispatchedHeader = "X-Gul-Open-Dispatched"
 const libraryGrantPath = LibraryPrefix + "Grant"
 const libraryContextStagePath = LibraryPrefix + "ContextStage"
 const LibraryContextHeader = "X-Gul-Library-Context"
@@ -33,6 +35,13 @@ type libraryGrant struct {
 
 // ConfigureLibrary is called before serving either listener.
 func (b *BrowserBoundary) ConfigureLibrary(origin string) { b.libraryOrigin = origin }
+
+func rejectLibraryRequest(w http.ResponseWriter, r *http.Request, message string, status int) {
+	if r.URL.Path == libraryOpenPath {
+		w.Header().Set(libraryOpenDispatchedHeader, "false")
+	}
+	http.Error(w, message, status)
+}
 
 func (b *BrowserBoundary) issueScopedLibraryGrant(w http.ResponseWriter, r *http.Request, routes *router.Router) {
 	if b.libraryOrigin == "" || !b.DesktopAllowed(r.Context()) {
@@ -93,7 +102,7 @@ func (b *BrowserBoundary) ProtectLibrary(next http.Handler, document bool) http.
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		if b.libraryOrigin == "" || r.TLS != nil || r.Host != strings.TrimPrefix(b.libraryOrigin, "http://") || !DirectLoopback(r) {
-			http.Error(w, "Library origin denied", http.StatusForbidden)
+			rejectLibraryRequest(w, r, "Library origin denied", http.StatusForbidden)
 			return
 		}
 		origin := r.Header.Values("Origin")
@@ -107,13 +116,13 @@ func (b *BrowserBoundary) ProtectLibrary(next http.Handler, document bool) http.
 				(r.URL.Path == contracts.LibraryViewPath || strings.HasPrefix(r.URL.Path, contracts.LibraryLogicalPrefix))
 		}
 		if !admitted {
-			http.Error(w, "Library request denied", http.StatusForbidden)
+			rejectLibraryRequest(w, r, "Library request denied", http.StatusForbidden)
 			return
 		}
 		values := r.Header.Values(LibraryGrantHeader)
 		r.Header.Del(LibraryGrantHeader)
 		if len(values) != 1 || !auth.ValidSecret(values[0]) {
-			http.Error(w, "Library grant required", http.StatusUnauthorized)
+			rejectLibraryRequest(w, r, "Library grant required", http.StatusUnauthorized)
 			return
 		}
 		key := auth.SecretDigest(values[0])
@@ -122,14 +131,14 @@ func (b *BrowserBoundary) ProtectLibrary(next http.Handler, document bool) http.
 		grant, ok := b.libraryGrants[key]
 		b.mu.Unlock()
 		if !ok || !now.Before(grant.expires) {
-			http.Error(w, "Library grant expired", http.StatusUnauthorized)
+			rejectLibraryRequest(w, r, "Library grant expired", http.StatusUnauthorized)
 			return
 		}
 		state := &authRequest{owner: b, ingress: ingress(router.DesktopLibrary), origin: b.libraryOrigin, libraryWorkspace: grant.workspace}
 		ctx := context.WithValue(r.Context(), authRequestKey{}, state)
 		bound, release, err := b.Sessions.BindGrant(ctx, grant.session, r.URL.Path == LibraryWatchPath || r.URL.Path == libraryContextStagePath)
 		if err != nil {
-			http.Error(w, "Library session unavailable", http.StatusUnauthorized)
+			rejectLibraryRequest(w, r, "Library session unavailable", http.StatusUnauthorized)
 			return
 		}
 		defer release()
@@ -155,23 +164,67 @@ func (b *BrowserBoundary) LibraryRoutes(routes *router.Router) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
 		state, ok := ctx.Value(authRequestKey{}).(*authRequest)
-		if !ok || state.owner != b || state.ingress != remoteIngress && state.ingress != ingress(router.DesktopLibrary) {
-			http.Error(w, "Library ingress denied", http.StatusForbidden)
+		bootstrap := r.URL.Path == LibraryPrefix+"ReadBootstrap"
+		if !ok || state.owner != b || state.ingress != remoteIngress && state.ingress != ingress(router.DesktopLibrary) && !(bootstrap && state.ingress == desktopIngress) {
+			rejectLibraryRequest(w, r, "Library ingress denied", http.StatusForbidden)
 			return
 		}
 		if routes == nil {
-			http.NotFound(w, r)
+			rejectLibraryRequest(w, r, "404 page not found", http.StatusNotFound)
 			return
 		}
 		access := b.cockpitAccess(state)
 		access.LibraryOrigin = b.libraryOrigin
+		if r.URL.Path == LibraryPrefix+"ReadPagePosition" || r.URL.Path == LibraryPrefix+"SavePagePosition" {
+			var in router.PagePositionRequest
+			if !boundedCockpitJSON(w, r, &in, 8192, "workspace", "version_id", "session_id", "document_id", "page",
+				"page_query", "page_fragment", "position", "key", "if_match", "if_none_match") ||
+				access.Ingress == router.DesktopLibrary && in.Workspace != state.libraryWorkspace {
+				http.Error(w, "invalid Library position", http.StatusBadRequest)
+				return
+			}
+			if err := b.allowProduct(ctx, r.URL.Path); err != nil {
+				http.Error(w, "Library position unavailable", http.StatusTooManyRequests)
+				return
+			}
+			ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+			defer cancel()
+			out, failure := routes.LibraryPagePosition(ctx, access, in, r.URL.Path == LibraryPrefix+"SavePagePosition", b.LibraryReservedOrigins())
+			if failure != nil {
+				writeCockpitJSON(w, failure.Status, failure.Error)
+			} else {
+				writeCockpitJSON(w, http.StatusOK, out)
+			}
+			return
+		}
+		if bootstrap {
+			var input router.ReaderRequest
+			if !boundedCockpitJSON(w, r, &input, 8192, "workspace", "document_id", "version_id", "page", "cursor") ||
+				access.Ingress == router.DesktopLibrary && input.Workspace != state.libraryWorkspace {
+				http.Error(w, "invalid Library request", http.StatusBadRequest)
+				return
+			}
+			if err := b.allowProduct(ctx, r.URL.Path); err != nil {
+				http.Error(w, "Library request unavailable", http.StatusTooManyRequests)
+				return
+			}
+			ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+			defer cancel()
+			out, failure := routes.ReadBootstrap(ctx, access, input, b.LibraryReservedOrigins())
+			if failure != nil {
+				writeCockpitJSON(w, failure.Status, failure.Error)
+			} else {
+				writeCockpitJSON(w, http.StatusOK, out)
+			}
+			return
+		}
 		if r.URL.Path == LibraryPrefix+"Context" || r.URL.Path == libraryContextStagePath {
 			b.libraryContext(w, r, routes, access)
 			return
 		}
 		var path string
 		switch r.URL.Path {
-		case LibraryPrefix + "Open":
+		case libraryOpenPath:
 			path = serviceclient.RenderOpenPath
 		case LibraryPrefix + "Renew":
 			path = serviceclient.RenderRenewPath
@@ -183,12 +236,13 @@ func (b *BrowserBoundary) LibraryRoutes(routes *router.Router) http.Handler {
 			return
 		}
 		if err := b.allowProduct(ctx, r.URL.Path); err != nil {
-			http.Error(w, "Library request unavailable", http.StatusTooManyRequests)
+			rejectLibraryRequest(w, r, "Library request unavailable", http.StatusTooManyRequests)
 			return
 		}
 		var input router.RenderRequest
-		if !cockpitEventRequest(w, r, &input) || access.Ingress == router.DesktopLibrary && input.Workspace != state.libraryWorkspace {
-			http.Error(w, "invalid Library request", http.StatusBadRequest)
+		if !boundedCockpitJSON(w, r, &input, 8192, "workspace", "document_id", "version_id", "session_id", "content_origins_key", "page") ||
+			access.Ingress == router.DesktopLibrary && input.Workspace != state.libraryWorkspace {
+			rejectLibraryRequest(w, r, "invalid Library request", http.StatusBadRequest)
 			return
 		}
 		if r.URL.Path == LibraryWatchPath {
@@ -203,7 +257,7 @@ func (b *BrowserBoundary) LibraryRoutes(routes *router.Router) http.Handler {
 			w.Header().Set("Content-Type", "application/x-ndjson")
 			encoder := json.NewEncoder(w)
 			started := false
-			failure := routes.WatchRender(ctx, access, input, func(event string) error {
+			failure := routes.WatchRender(ctx, access, input, b.LibraryReservedOrigins(), func(event string) error {
 				started = true
 				if err := encoder.Encode(event); err != nil {
 					return err
@@ -215,14 +269,13 @@ func (b *BrowserBoundary) LibraryRoutes(routes *router.Router) http.Handler {
 			}
 			return
 		}
-		reserved := []string{b.libraryOrigin}
-		for origin := range b.origins {
-			reserved = append(reserved, origin)
-		}
 		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
-		result, failure := routes.Render(ctx, access, input, path, reserved)
+		result, failure := routes.Render(ctx, access, input, path, b.LibraryReservedOrigins())
 		if failure != nil {
+			if path == serviceclient.RenderOpenPath && failure.OpenNotDispatched {
+				w.Header().Set(libraryOpenDispatchedHeader, "false")
+			}
 			writeCockpitJSON(w, failure.Status, failure.Error)
 			return
 		}
@@ -235,6 +288,48 @@ func (b *BrowserBoundary) LibraryRoutes(routes *router.Router) http.Handler {
 			writeCockpitJSON(w, http.StatusOK, result)
 		}
 	})
+}
+
+func (b *BrowserBoundary) LibraryReservedOrigins() []string {
+	reserved := []string{b.libraryOrigin}
+	for origin := range b.origins {
+		reserved = append(reserved, origin)
+	}
+	return reserved
+}
+
+// BindLibraryDocument binds only a verified top-level HTTPS navigation.
+// Anonymous navigations can still receive the login shell with closed CSP.
+func (b *BrowserBoundary) BindLibraryDocument(r *http.Request) (*http.Request, router.Access, func(), bool) {
+	verified, _ := r.Context().Value(verifiedServeKey{}).(bool)
+	origin := "https://" + r.Host
+	h := r.Header
+	if !verified || r.TLS == nil || !b.origins[origin] || origin == b.localOrigin ||
+		!slices.Equal(h.Values("Sec-Fetch-Mode"), []string{"navigate"}) ||
+		!slices.Equal(h.Values("Sec-Fetch-Dest"), []string{"document"}) {
+		return r, router.Access{}, func() {}, false
+	}
+	token, err := cookieToken(r)
+	if err != nil || token == "" {
+		return r, router.Access{}, func() {}, false
+	}
+	state := &authRequest{owner: b, ingress: remoteIngress, origin: origin}
+	ctx := context.WithValue(r.Context(), authRequestKey{}, state)
+	ctx, release, err := b.Sessions.Bind(ctx, token, false)
+	if err != nil {
+		return r, router.Access{}, func() {}, false
+	}
+	return r.WithContext(ctx), b.cockpitAccess(state), release, true
+}
+
+func (b *BrowserBoundary) LocalLibraryDocumentAccess(ctx context.Context) router.Access {
+	state, _ := ctx.Value(authRequestKey{}).(*authRequest)
+	if state == nil || state.owner != b || state.ingress != ingress(router.DesktopLibrary) {
+		return router.Access{}
+	}
+	access := b.cockpitAccess(state)
+	access.LibraryOrigin = b.libraryOrigin
+	return access
 }
 
 func (b *BrowserBoundary) libraryContext(w http.ResponseWriter, r *http.Request, routes *router.Router, access router.Access) {
@@ -362,11 +457,8 @@ func libraryDocumentMatches(r *http.Request, workspace string) bool {
 		}
 		return contracts.LibraryID(query.Get("document_id")) && contracts.LibraryID(query.Get("version_id")) &&
 			(workspace == "" || contracts.ConsoleUUID(query.Get("document_id")) && contracts.ConsoleUUID(query.Get("version_id"))) &&
-			contracts.ConsolePage(query.Get("page")) && contracts.ConsolePageQuery(query.Get("page_query")) && contracts.ConsoleFragment(query.Get("page_fragment"))
+			(len(query["page"]) == 0 || contracts.ConsolePage(query.Get("page"))) && contracts.ConsolePageQuery(query.Get("page_query")) && contracts.ConsoleFragment(query.Get("page_fragment"))
 	}
 	parts := strings.Split(strings.TrimPrefix(r.URL.Path, contracts.LibraryLogicalPrefix), "/")
-	if workspace == "" {
-		return len(parts) == 2
-	}
-	return len(parts) == 4 && parts[0] == "w" && parts[1] == workspace
+	return len(parts) == 2 || len(parts) == 4 && parts[0] == "w" && parts[1] == workspace
 }

@@ -119,17 +119,17 @@ func BrowserHandler() http.Handler {
 
 // LibraryDocument serves the checked entry point with this response's
 // independently verified origin set. No viewer policy is shared with assets.
-func LibraryDocument(w http.ResponseWriter, origins []string, key, returnOrigin string) {
+func LibraryDocument(w http.ResponseWriter, origins []string, key, returnOrigin string, scopes ...string) {
 	content, err := fs.ReadFile(assets, "index.html")
 	if err != nil {
 		http.Error(w, "Library document unavailable", http.StatusServiceUnavailable)
 		return
 	}
-	policy := contentSecurityPolicy
+	sources := "'none'"
 	if len(origins) != 0 {
-		sources := strings.Join(origins, " ")
-		policy = strings.Replace(policy, "form-action 'none'", "form-action "+sources+"; frame-src "+sources, 1)
+		sources = strings.Join(origins, " ")
 	}
+	policy := strings.Replace(contentSecurityPolicy, "form-action 'none'", "form-action "+sources+"; frame-src "+sources, 1)
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Security-Policy", policy)
 	w.Header().Set("Content-Type", contentType("index.html"))
@@ -137,7 +137,8 @@ func LibraryDocument(w http.ResponseWriter, origins []string, key, returnOrigin 
 	w.Header().Set("Referrer-Policy", "strict-origin")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	meta := `<meta name="gul-library-origins" content="` + html.EscapeString(key) + `">` +
-		`<meta name="gul-library-return" content="` + html.EscapeString(returnOrigin) + `">`
+		`<meta name="gul-library-return" content="` + html.EscapeString(returnOrigin) + `">` +
+		`<meta name="gul-library-workspaces" content="` + html.EscapeString(strings.Join(scopes, " ")) + `">`
 	_, _ = w.Write(bytes.Replace(content, []byte("</head>"), []byte(meta+"</head>"), 1))
 }
 
@@ -148,6 +149,7 @@ func isSPAFallback(rawPath, name string) bool {
 		}
 	}
 	if name == "manifest.webmanifest" || name == "sw.js" || name == "bundle-manifest.json" ||
+		name == "_gul/library-save" || strings.HasPrefix(name, "_gul/library-save/") ||
 		strings.HasPrefix(name, "assets/") || strings.HasPrefix(name, "icons/") ||
 		strings.HasPrefix(name, "icon-") || strings.HasPrefix(name, "favicon") {
 		return false

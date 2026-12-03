@@ -49,10 +49,11 @@ type Key struct {
 }
 
 type Observation struct {
-	Native []byte
-	Read   *contracts.ReadResult
-	Marker string
-	Pair   *serviceclient.ChangeMarker
+	Native               []byte
+	Read                 *contracts.ReadResult
+	Marker               string
+	Pair                 *serviceclient.ChangeMarker
+	LibraryPolicyChanged bool
 }
 
 type Source struct {

@@ -48,8 +48,14 @@ func (f *Fixture) Renderer(origin, shell string) http.Handler {
 			http.NotFound(w, r)
 			return
 		}
+		f.mu.Lock()
+		version := VersionID
+		if origin == f.mapped[0] || origin == f.mapped[1] {
+			version = MappedVersionID
+		}
+		f.mu.Unlock()
 		if topLevelNavigation(r) && strings.HasSuffix(page, ".html") {
-			redirectDocument(w, shell, page)
+			redirectDocument(w, shell, page, version)
 			return
 		}
 		f.mu.Lock()
@@ -74,8 +80,13 @@ func (f *Fixture) Renderer(origin, shell string) http.Handler {
 			http.Error(w, "fixture render lease unavailable", http.StatusGone)
 			return
 		}
+		if page == "card.svg" {
+			w.Header().Set("Content-Type", "image/svg+xml")
+			_, _ = fmt.Fprint(w, `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="80"><text x="10" y="25">Fixture card</text></svg>`)
+			return
+		}
 		var out bytes.Buffer
-		if pageTemplate.Execute(&out, map[string]string{"Document": DocumentID, "Version": VersionID, "Page": page, "Shell": shell}) != nil {
+		if pageTemplate.Execute(&out, map[string]string{"Document": DocumentID, "Version": version, "Page": page, "Shell": shell}) != nil {
 			http.Error(w, "fixture page unavailable", http.StatusInternalServerError)
 			return
 		}
@@ -130,8 +141,8 @@ func topLevelNavigation(r *http.Request) bool {
 	return true
 }
 
-func redirectDocument(w http.ResponseWriter, shell, page string) {
-	route, _ := json.Marshal(shell + contracts.LibraryLogicalPrefix + DocumentID + "/" + VersionID)
+func redirectDocument(w http.ResponseWriter, shell, page, version string) {
+	route, _ := json.Marshal(shell + contracts.LibraryLogicalPrefix + DocumentID + "/" + version)
 	entry, _ := json.Marshal(page)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_, _ = fmt.Fprintf(w, `<!doctype html><meta charset="utf-8"><title>Library Reader</title><script>

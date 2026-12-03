@@ -88,7 +88,7 @@ func (read HaeryongLibraryRead) Operation() contracts.Operation {
 	}
 	if read.File {
 		op.Response = "stream"
-		op.RequestHeaders = []string{"Range", "If-Range"}
+		op.RequestHeaders = []string{"Range", "If-Range", "If-Match", "If-None-Match"}
 		op.ResponseHeaders = []string{"ETag", "Content-Range", "Accept-Ranges", "Last-Modified"}
 	}
 	return op

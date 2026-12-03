@@ -1,0 +1,43 @@
+import {expect, test} from "bun:test";
+import {prepareLibraryBlob, type LibraryRequest} from "./library-transport";
+
+const target = {workspace: "scope", version_id: "10000000-0000-0000-0000-000000000001"};
+const headers = {"Content-Type": "application/octet-stream", "X-Content-Type-Options": "nosniff",
+  "Content-Disposition": "attachment; filename=report.txt; filename*=UTF-8''%EC%9E%90%EB%A3%8C.txt"};
+
+test("the Blob path saves a complete verified attachment with its UTF-8 filename", async () => {
+  const request: LibraryRequest = async (op, input) => {
+    expect(op).toBe("Download");
+    expect(input).toEqual({workspace: target.workspace, tool: "haeryong", operation: "library-file",
+      arguments: {params: {id: target.version_id}, query: {path: "files/자료.txt"}}});
+    return new Response("file", {headers: {...headers, "Content-Length": "4"}});
+  };
+  const file = await prepareLibraryBlob(request, target, {path: "files/자료.txt", size_bytes: 4}, new AbortController().signal);
+  try {
+    expect(file.name).toBe("자료.txt");
+    expect(await (await fetch(file.url)).text()).toBe("file");
+  } finally {
+    URL.revokeObjectURL(file.url);
+  }
+});
+
+test("Blob limits reject a known large file before POST and cancel an oversized stream", async () => {
+  const limit = 16 * 1024 * 1024;
+  const signal = new AbortController().signal;
+  let calls = 0, cancelled = false, first = true;
+  const request: LibraryRequest = async () => {
+    calls++;
+    return new Response(new ReadableStream({
+      pull(controller) {
+        controller.enqueue(new Uint8Array(first ? limit : 1));
+        first = false;
+      },
+      cancel() { cancelled = true; },
+    }), {headers});
+  };
+  await expect(prepareLibraryBlob(request, target, {path: "file", size_bytes: limit + 1}, signal)).rejects.toThrow("too large");
+  expect(calls).toBe(0);
+  await expect(prepareLibraryBlob(request, target, {path: "file", size_bytes: limit}, signal)).rejects.toThrow("too large");
+  expect(calls).toBe(1);
+  expect(cancelled).toBe(true);
+});

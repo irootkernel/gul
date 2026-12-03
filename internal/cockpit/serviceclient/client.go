@@ -392,7 +392,9 @@ func (c *Client) VerifyBinding() error {
 	return err
 }
 
-func (c *Client) ContentOrigins() []string { return slices.Clone(c.describe.ContentOrigins) }
+func (c *Client) LibraryPolicy(shell, version string, reserved []string, local bool) (contracts.LibraryPolicy, error) {
+	return contracts.SelectLibraryPolicy(c.describe, shell, version, c.BindingIdentity(), reserved, local)
+}
 
 // OperationAt selects a single manifest operation for a fixed method and path.
 func (c *Client) OperationAt(method, path string) (contracts.Operation, bool) {

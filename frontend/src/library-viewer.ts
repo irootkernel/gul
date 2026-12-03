@@ -1,9 +1,13 @@
 import {connectLibraryFrame, sendLibraryFrameEvent, type LibraryRequest} from "./platform/library-transport";
-import {libraryPage, consolePage, consolePageQuery, consoleFragment, type LibraryLocation} from "./read-router";
+import {libraryPage, consolePage, consolePageQuery, consoleFragment, type LibraryLocation, type LibrarySelection} from "./read-router";
 
 export const librarySandbox = "allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-same-origin allow-top-navigation-by-user-activation";
 
 export type RenderBinding = { document_id: string; version_id: string; page_path: string; render_instance_id: string };
+export type ScrollPosition = {scroll_x: number; scroll_y: number};
+export const scrollPosition = (value: unknown): value is ScrollPosition =>
+  object(value) && typeof value.scroll_x === "number" && Number.isFinite(value.scroll_x) &&
+    typeof value.scroll_y === "number" && Number.isFinite(value.scroll_y);
 type Payload = Record<string, unknown>;
 type Contexts = {
   transfer(type: string, payload: Payload): Promise<{type: string; payload: Payload}>;
@@ -16,7 +20,29 @@ const sha256 = (value: unknown): value is string => typeof value === "string" &&
 
 export function viewerLocation(value: unknown): LibraryLocation | undefined {
   if (!object(value) || !consolePage(value.page_path) || !consolePageQuery(value.page_query) || !consoleFragment(value.page_fragment)) return undefined;
-  return {page: value.page_path, query: value.page_query, fragment: value.page_fragment};
+  if (value.region_id !== undefined && !consoleFragment(value.region_id)) return undefined;
+  return {page: value.page_path, query: value.page_query, fragment: value.page_fragment,
+    ...(value.region_id ? {region: value.region_id} : {})};
+}
+
+export function selectViewerLocation(current: LibrarySelection, next: LibraryLocation): LibrarySelection {
+  const {region: previousRegion, resume: _resume, ...base} = current;
+  const region = next.region || (next.page === current.page ? previousRegion : undefined);
+  return {...base, page: next.page, query: next.query, fragment: next.fragment, ...(region ? {region} : {})};
+}
+
+export function openRejectedWithoutSession(response?: Pick<Response, "status" | "headers">, code?: unknown) {
+  if (!response) return false;
+  const {status} = response;
+  return status === 401 ||
+    status >= 400 && status < 500 && response.headers.get("X-Gul-Open-Dispatched") === "false" ||
+    status === 409 && typeof code === "string" &&
+    ["renderer_bind_conflict", "renderer_remote_unmapped", "stale_content_origins", "renderer_tailnet_first_required"].includes(code);
+}
+
+export async function waitForLibraryClose(completion: Promise<boolean>, opening: Promise<void> | undefined, unresolved: () => boolean) {
+  if (opening) await opening;
+  return await completion && !unresolved();
 }
 
 function plainJSON(value: unknown): boolean {
@@ -45,6 +71,7 @@ type ChannelHost = {
   contexts?: ((binding: RenderBinding, signal: AbortSignal) => Contexts) | undefined;
   location(location: LibraryLocation): void;
   ready(ready: boolean): void;
+  positioned?(binding: RenderBinding, signal: AbortSignal): void;
   display(type: string, payload: Payload): void;
 };
 
@@ -54,6 +81,7 @@ export class LibraryViewerChannel {
   #announcements = new Set<string>();
   #instances = new Set<string>();
   #disposed = false;
+  #position?: {id: string; type: string; finish(value?: Payload): void} | undefined;
 
   constructor(private readonly host: ChannelHost) {}
 
@@ -99,10 +127,21 @@ export class LibraryViewerChannel {
       this.#send("reader.logical_route", {template: this.host.logicalRoute});
       this.#send("reference.navigation", {enabled: false});
       this.host.ready(true);
+      this.host.positioned?.(active.binding, active.abort.signal);
       return;
     }
     if (!active.ready) return;
     switch (type) {
+      case "reader.position.snapshot":
+      case "reader.position.applied": {
+        const request = this.#position;
+        if (!request || request.type !== type || request.id !== payload.correlation_id ||
+            (type === "reader.position.snapshot" && !scrollPosition(payload.position)) ||
+            (type === "reader.position.applied" && !["fragment", "scroll", "none"].includes(String(payload.applied)))) return;
+        active.incoming = sequence;
+        request.finish(payload);
+        break;
+      }
       case "viewer.location": {
         const loc = viewerLocation(payload);
         if (!loc || loc.page !== active.binding.page_path) return;
@@ -162,7 +201,32 @@ export class LibraryViewerChannel {
     this.#send("region.focus", {region_id: region});
   }
 
+  async snapshot() {
+    const result = await this.#positionRequest("request", "snapshot", {});
+    return scrollPosition(result?.position) ? result.position : undefined;
+  }
+
+  async apply(position: ScrollPosition) {
+    await this.#positionRequest("apply", "applied", {position});
+  }
+
+  #positionRequest(type: string, reply: string, payload: Payload) {
+    if (!this.#active?.ready || this.#position) return Promise.resolve(undefined);
+    const id = crypto.randomUUID();
+    return new Promise<Payload | undefined>(resolve => {
+      const timeout = setTimeout(() => finish(), 2000);
+      const finish = (value?: Payload) => {
+        clearTimeout(timeout);
+        this.#position = undefined;
+        resolve(value);
+      };
+      this.#position = {id, type: "reader.position." + reply, finish};
+      this.#send("reader.position." + type, {...payload, correlation_id: id, ...(type === "apply" ? {generation: 1} : {})});
+    });
+  }
+
   #closePort() {
+    this.#position?.finish();
     this.#active?.abort.abort();
     this.#active?.port.close();
     this.#active = undefined;

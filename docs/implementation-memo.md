@@ -7140,3 +7140,53 @@ Compared with `cand-v1`, `cand-v2` adds 1,618 raw bytes and 414 gzip bytes
 to `gul.js`.
 
 Compared with `cand-v2`, `cand-v3` adds 275 raw bytes and 130 gzip bytes to `gul.js`.
+
+## E21-T3 Library Reader and attachments
+
+The task started from Gul `e9a4dbbaac5c8cee300ef60f6abc068869de1e25`.
+The staged K2 producer is `93391dff79d65f6f696c8c6758d0d7abbe864d09`.
+The live smoke verifies the binary digest
+`9e9e92272a10fef2dfcb1c363b7c1a4f3c83687ab5fc18202dc9b51c5804f98d`
+and the checked schema and operation-manifest pins before opening the
+disposable profile.
+
+Tailnet CSP uses the single exact mapped origin for the selected version.
+Gul.app uses Describe's `local` set and asserts that the opened renderer
+origin belongs to it. E21-T5 must confirm the local interpretation with
+Master using the live renderer. Fresh mapped versions are Tailnet-first.
+The controlled download uses a top-level navigation with a private, random
+one-use ID. The worker verifies that the registering tab is alive and
+checks the replacing client ID when the browser supplies it. The authenticated
+file POST remains in the requesting tab. The separate Blob path caps memory
+at 16 MiB.
+
+The K2 profile smoke applies the owner mapping and checks a fresh typed
+Describe. It fails on mapping plan or apply rejection, makes zero render
+Open calls and compares real origin-state metadata excluding access time.
+The WKWebView test uses an isolated grant to check entry, raw return, reload
+and position RPC delivery.
+
+The focused fixture streamed both attachments, including a 17 MiB file,
+through the Gul worker in Chrome 158.0.8127.108. The second tab got 404 for a
+guessed ID, an expired ID and replay of either consumed URL. K2 saw one read
+per saved file. The worker-blocked context got a server 404, rejected the
+17 MiB file before requesting it and saved the smaller file via Blob.
+
+A file error after the worker claims the navigation returns bodyless 204,
+leaving the current viewer in place. The Download API forwards the four
+reviewed range and conditional headers only when filtering preserves them
+and forwards only K2 SHA-256 file ETags. Gul uses K2's canonical selected
+page for handoff and position requests. Explicit resume restores matching
+saved coordinates without an anchor. Each render binding retains its 64
+most recent position keys in insertion order.
+
+This Chrome exposes no `FetchEvent.replacesClientId`. The unused navigation
+ID stays private to the initiating tab and worker. If an unused ID is
+disclosed, the worker cannot distinguish a second tab on an engine that omits
+this field. Unit coverage verifies that a supplied mismatched client ID is
+rejected and that an omitted ID still requires a live registering client and
+atomic one-use consumption.
+
+The Writer handoff records the candidate digest and command exits in the
+[documented gate order](../TESTING.md#e21-t3-library-reader-and-attachments).
+E21-T5 owns live render and phone qualification.

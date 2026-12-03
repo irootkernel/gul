@@ -228,6 +228,142 @@ func authenticatedPost(ctx context.Context, origin, path string, body string, se
 	return r
 }
 
+func TestLibraryOpenMarksOnlyPreDispatchRejections(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("verified Unix peer credentials require Darwin")
+	}
+	root, err := os.MkdirTemp("/tmp", "gul-e21-open-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(root) })
+	root, err = filepath.EvalSymlinks(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tool := domain.ToolRegistration{ID: domain.ToolHaeryong, Enabled: true, Remote: true,
+		Locator: domain.ToolLocator{Kind: domain.LocatorRoot, Path: root, Profile: "fixture"},
+		Pin:     domain.ToolPin{Kind: domain.PinDigest, Value: contracts.HaeryongSchemaPin}}
+	reg, err := serviceclient.HaeryongK2Registration(tool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Dir(reg.Endpoint.SocketPath), 0700); err != nil {
+		t.Fatal(err)
+	}
+	listener, err := net.Listen("unix", reg.Endpoint.SocketPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const (
+		document       = "10000000-0000-0000-0000-000000000001"
+		version        = "10000000-0000-0000-0000-000000000002"
+		versionPath    = "/api/v1/versions/" + version
+		localRenderer  = "http://127.0.0.1:28561"
+		remoteRenderer = cockpitTestRemote + ":24443"
+	)
+	pin := reg.APIPin
+	describe := contracts.Describe{
+		Schema: "aquarium.describe/v1", Tool: tool.ID, ToolVersion: "1", InstanceID: "library-open-fixture",
+		Manifest: contracts.HaeryongManifestPath, Events: []contracts.EventSource{serviceclient.HaeryongLibraryEvents},
+		Capabilities: []string{"features.renderer"}, ContentOrigins: []string{localRenderer, remoteRenderer},
+		OriginBindings: json.RawMessage(fmt.Sprintf(`{"local":[%q],"upstream":[{"version_id":%q,"origin":%q}],"remote":[{"version_id":%q,"origin":%q}]}`,
+			localRenderer, version, localRenderer, version, remoteRenderer)),
+		API: []contracts.API{{Base: pin.Base, Digest: pin.ContractDigest, Contract: pin.ContractKind, Envelope: pin.Envelope}},
+	}
+	var calls, opens atomic.Int32
+	upstream := &httptest.Server{Listener: listener, Config: &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/aquarium/v1/describe":
+			_ = json.NewEncoder(w).Encode(describe)
+		case contracts.HaeryongManifestPath:
+			_, _ = w.Write(contracts.HaeryongManifestBytes())
+		case versionPath:
+			fmt.Fprintf(w, `{"request_id":"fixture","data":{"version_id":%q,"document_id":%q}}`, version, document)
+		case versionPath + "/render-bootstrap":
+			fmt.Fprintf(w, `{"request_id":"fixture","data":{"version_id":%q,"selected_page":"index.html"}}`, version)
+		case versionPath + "/render-sessions":
+			if r.Method != http.MethodPost {
+				t.Errorf("unexpected Open method: %s", r.Method)
+			}
+			opens.Add(1)
+			// K2 received Open, but Gul did not receive a usable result.
+			w.WriteHeader(http.StatusOK)
+		default:
+			t.Errorf("unexpected K2 request: %s %s", r.Method, r.URL)
+			http.NotFound(w, r)
+		}
+	})}}
+	upstream.Start()
+	t.Cleanup(upstream.Close)
+	client, err := serviceclient.Connect(t.Context(), reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(client.CloseIdleConnections)
+
+	f := newAuthFixture(t, true)
+	now := time.Now()
+	f.boundary.now = func() time.Time { return now }
+	creds, err := f.boundary.Sessions.Issue(t.Context(), "owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy, err := client.LibraryPolicy(cockpitTestRemote, version, f.boundary.LibraryReservedOrigins(), false)
+	if err != nil || policy.Key == "" || policy.Block != "" {
+		t.Fatalf("fixture renderer policy: %+v (%v)", policy, err)
+	}
+	routes := router.New(func(context.Context, domain.ToolID, string, bool) (router.Target, error) {
+		return router.Target{Registration: reg.Tool, Service: client,
+			OpenPrincipal: func(ctx context.Context, op string, in serviceclient.Request, decode func(*serviceclient.Response) (string, error), _ func(string) error) error {
+				result, err := client.Do(ctx, op, in)
+				if err != nil {
+					return err
+				}
+				defer result.Body.Close()
+				_, err = decode(result)
+				return err
+			}}, nil
+	})
+	handler := f.boundary.Protect(f.boundary.LibraryRoutes(routes))
+	post := func(body string, status int, dispatchedHeader string, wantOpens int32) {
+		t.Helper()
+		req := authenticatedPost(t.Context(), cockpitTestRemote, libraryOpenPath, body, creds)
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, WithVerifiedServe(req))
+		if recorder.Code != status || recorder.Header().Get(libraryOpenDispatchedHeader) != dispatchedHeader || opens.Load() != wantOpens {
+			t.Fatalf("Open status=%d headers=%v producer Opens=%d body=%q",
+				recorder.Code, recorder.Header(), opens.Load(), recorder.Body)
+		}
+	}
+	input := fmt.Sprintf(`{"document_id":%q,"version_id":%q,"page":"index.html","content_origins_key":%q}`,
+		document, version, policy.Key)
+	t.Run("Tailnet auth rejects before any K2 call", func(t *testing.T) {
+		for _, tc := range []struct{ path, header, value, want string }{
+			{libraryOpenPath, CSRFHeader, "mismatch", "false"},
+			{libraryOpenPath, "Origin", "https://wrong.example", "false"},
+			{LibraryPrefix + "Renew", CSRFHeader, "mismatch", ""},
+		} {
+			req := authenticatedPost(t.Context(), cockpitTestRemote, tc.path, input, creds)
+			req.Header.Set(tc.header, tc.value)
+			before := calls.Load()
+			recorder := httptest.NewRecorder()
+			handler.ServeHTTP(recorder, WithVerifiedServe(req))
+			if recorder.Code != http.StatusForbidden || recorder.Header().Get(libraryOpenDispatchedHeader) != tc.want || calls.Load() != before {
+				t.Fatalf("%s with bad %s: status=%d headers=%v K2 calls=%d",
+					tc.path, tc.header, recorder.Code, recorder.Header(), calls.Load()-before)
+			}
+		}
+	})
+	post("[", http.StatusBadRequest, "false", 0)
+	post(strings.Replace(input, policy.Key, "stale", 1), http.StatusConflict, "false", 0)
+	post(input, http.StatusTooManyRequests, "false", 0)
+	now = now.Add(time.Second)
+	post(input, http.StatusBadGateway, "", 1)
+}
+
 func TestCockpitRoutesUseProtectAndProductBudget(t *testing.T) {
 	f := newAuthFixture(t, true)
 	now := time.Now()
@@ -408,13 +544,13 @@ func newHaeryongProxyFixture(t *testing.T, operation http.HandlerFunc) *haeryong
 		"library-file": {RemoteClass: "read", QueryFields: []string{"path"}, DownloadName: "library-file", ResponseSchemas: []string{contracts.HaeryongLibrarySchema}},
 		"context":      {RemoteClass: "read", DownloadName: "context.txt"},
 	}
-	responseHeaders := []string{"ETag", "Content-Range", "Accept-Ranges", "Last-Modified", "Haeryong-Requested-Path", "Haeryong-Resolved-Path", "X-Other", "Authorization", "Set-Cookie", "X-Gul-*"}
+	responseHeaders := []string{"ETag", "Content-Range", "Accept-Ranges", "Last-Modified", "Repr-Digest", "Content-Digest", "Haeryong-Requested-Path", "Haeryong-Resolved-Path", "X-Other", "Authorization", "Set-Cookie", "X-Gul-*"}
 	operations := []contracts.Operation{
 		{ID: "chunk", Method: http.MethodPut, Path: base + "/uploads/{id}/entries", Remote: new(true), Class: "action", Body: "stream", Response: "json", Idempotency: "none",
 			Shape:          &contracts.RequestShape{ContentType: "application/octet-stream"},
 			RequestHeaders: []string{"Haeryong-Upload-*", "X-Other", "Authorization", "Sec-*", "X-Gul-*"}},
 		{ID: "library-file", Method: http.MethodGet, Path: base + "/versions/{id}/file", Remote: new(true), Class: "read", Body: "none", Response: "stream",
-			RequestHeaders: []string{"Range", "If-Range", "ETag", "X-Other"}},
+			RequestHeaders: []string{"Range", "If-Range", "If-Match", "If-None-Match", "ETag", "X-Other"}},
 		{ID: "events", Method: "GET", Path: serviceclient.HaeryongLibraryEvents.Path, Class: "read", Remote: new(true), Body: "none", Response: "stream", Blocking: true},
 		{ID: "context", Method: http.MethodGet, Path: base + "/contexts/{id}", Remote: new(true), Class: "read", Response: "stream",
 			RequestHeaders: []string{"Haeryong-Context-Binding", "If-None-Match"}},
@@ -562,7 +698,15 @@ func (f *haeryongProxyFixture) request(t *testing.T, ctx context.Context, route,
 }
 
 func haeryongFileMeta(path string) string {
-	return fmt.Sprintf(`{"tool":"haeryong","operation":"library-file","arguments":{"params":{"id":"v1"},"query":{"path":%q}}}`, path)
+	return fmt.Sprintf(`{"tool":"haeryong","operation":"library-file","arguments":{"params":{"id":%q},"query":{"path":%q}}}`, fileFixtureVersion, path)
+}
+
+const fileFixtureVersion = "10000000-0000-0000-0000-000000000001"
+
+func admitFixtureTailnet(req *http.Request) {
+	req.Host = strings.TrimPrefix(cockpitTestRemote, "https://")
+	req.Header.Set("Origin", cockpitTestRemote)
+	req.Header.Set("X-Gul-Fixture-Ingress", "verified")
 }
 
 func setHaeryongChunk(req *http.Request, digest [32]byte) {
@@ -624,7 +768,7 @@ func TestHaeryongProxyStreamingBackpressure(t *testing.T) {
 					_, _ = io.WriteString(w, `{"request_id":"fixture","data":{"done":true}}`)
 					return
 				}
-				if tc.fixed && (r.URL.Path != "/api/v1/versions/v1/file" || r.URL.Query().Get("path") != "dir/a.txt") ||
+				if tc.fixed && (r.URL.Path != "/api/v1/versions/"+fileFixtureVersion+"/file" || r.URL.Query().Get("path") != "dir/a.txt") ||
 					!tc.fixed && r.URL.Path != "/api/v1/contexts/c1" {
 					t.Error("incorrect download arguments")
 				}
@@ -655,6 +799,9 @@ func TestHaeryongProxyStreamingBackpressure(t *testing.T) {
 				defer body.Close()
 			}
 			req := f.request(t, ctx, tc.route, tc.metadata, reader)
+			if !upload && tc.fixed {
+				admitFixtureTailnet(req)
+			}
 			if upload && tc.fixed {
 				req.ContentLength = int64(len(payload))
 				setHaeryongChunk(req, digest)
@@ -830,13 +977,14 @@ func TestHaeryongProxyEarlyUploadTermination(t *testing.T) {
 func TestHaeryongProxyDownloadHeadersAndStatus(t *testing.T) {
 	const (
 		file = "whole file"
-		tag  = `"rev1"`
+		tag  = `"sha256-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"`
 	)
 	f := newHaeryongProxyFixture(t, func(w http.ResponseWriter, r *http.Request) {
 		for name, value := range map[string]string{
 			"Authorization": "tool-credential", "Set-Cookie": "tool=secret", "X-Gul-Secret": "secret", "X-Other": "unreviewed",
 			"ETag": tag, "Last-Modified": "Thu, 01 Jan 2026 00:00:00 GMT", "Accept-Ranges": "bytes",
 			"Haeryong-Requested-Path": "/Volumes/PRIVATE_K2", "Haeryong-Resolved-Path": "/Users/PRIVATE_K2", "Content-Disposition": "inline", "Trailer": "X-Other-Trailer",
+			"Repr-Digest": "sha-256=:dGVzdA==:", "Content-Digest": "sha-256=:dGVzdA==:",
 		} {
 			w.Header().Set(name, value)
 		}
@@ -847,6 +995,13 @@ func TestHaeryongProxyDownloadHeadersAndStatus(t *testing.T) {
 		}
 		w.Header().Set("Content-Type", "application/octet-stream")
 		switch path := r.URL.Query().Get("path"); path {
+		case "encoded validator", "arbitrary validator":
+			bad := `"%2FUsers%2FPRIVATE_K2%2Ffile.txt"`
+			if path == "arbitrary validator" {
+				bad = `"rev1"`
+			}
+			w.Header().Set("ETag", bad)
+			_, _ = io.WriteString(w, file)
 		case "directory", "symlink":
 			w.Header().Set("Content-Type", "Application/JSON; charset=utf-8")
 			_, _ = fmt.Fprintf(w, `{"request_id":"fixture","data":{"kind":%q,"path":"dir/a.txt","link_target":"/Users/PRIVATE_K2","private":"secret"}}`, path)
@@ -865,15 +1020,45 @@ func TestHaeryongProxyDownloadHeadersAndStatus(t *testing.T) {
 		case "malformed partial":
 			w.Header().Set("Content-Range", "bytes 2-1/10")
 			w.WriteHeader(http.StatusPartialContent)
+		case "stale validator", "weak validator", "missing validator":
+			switch path {
+			case "stale validator":
+				w.Header().Set("ETag", `"different"`)
+			case "weak validator":
+				w.Header().Set("ETag", "W/"+tag)
+			case "missing validator":
+				w.Header().Del("ETag")
+			}
+			w.Header().Set("Content-Range", "bytes 0-4/10")
+			w.Header().Set("Content-Length", "5")
+			w.WriteHeader(http.StatusPartialContent)
+			_, _ = io.WriteString(w, file[:5])
 		default:
 			if r.Header.Get("ETag") != "" {
 				t.Error("Connection-nominated ETag reached upstream")
+			}
+			if value := r.Header.Get("If-Match"); value != "" {
+				if value != `"wrong-revision"` {
+					t.Errorf("wrong If-Match forwarded: %q", value)
+				}
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusPreconditionFailed)
+				_, _ = io.WriteString(w, `{"request_id":"fixture","error":{"code":"PRECONDITION_FAILED","retryable":false,"message":"PRIVATE_K2","details":{"path":"/Users/PRIVATE_K2"}}}`)
+				return
+			}
+			if value := r.Header.Get("If-None-Match"); value != "" {
+				if value != tag {
+					t.Errorf("wrong If-None-Match forwarded: %q", value)
+				}
+				w.WriteHeader(http.StatusNotModified)
+				return
 			}
 			switch r.Header.Get("Range") {
 			case "bytes=0-4":
 				if r.Header.Get("If-Range") == tag {
 					w.Header().Set("Connection", "close, Last-Modified")
 					w.Header().Set("Content-Range", "bytes 0-4/10")
+					w.Header().Set("Content-Length", "5")
 					w.WriteHeader(http.StatusPartialContent)
 					_, _ = io.WriteString(w, file[:5])
 					return
@@ -893,7 +1078,7 @@ func TestHaeryongProxyDownloadHeadersAndStatus(t *testing.T) {
 		name                     string
 		meta                     string
 		byteRange, ifRange       string
-		remote                   bool
+		ifMatch, ifNoneMatch     string
 		attachment               bool
 		status                   int
 		body, contentRange, etag string
@@ -902,14 +1087,22 @@ func TestHaeryongProxyDownloadHeadersAndStatus(t *testing.T) {
 			status: 206, body: "whole", contentRange: "bytes 0-4/10", etag: tag},
 		{name: "weak range", meta: haeryongFileMeta("dir/a.txt"), byteRange: "bytes=0-4", ifRange: "W/" + tag, attachment: true,
 			status: 200, body: file, etag: tag},
+		{name: "bodyless not modified", meta: haeryongFileMeta("dir/a.txt"), ifNoneMatch: tag, status: 304, etag: tag},
+		{name: "sanitized precondition failure", meta: haeryongFileMeta("dir/a.txt"), ifMatch: `"wrong-revision"`, status: 412,
+			body: `"code":"PRECONDITION_FAILED"`},
+		{name: "percent-encoded path in ETag", meta: haeryongFileMeta("encoded validator"), status: 200, body: file, attachment: true},
+		{name: "arbitrary ETag", meta: haeryongFileMeta("arbitrary validator"), status: 200, body: file, attachment: true},
 		{name: "unsatisfied", meta: haeryongFileMeta("dir/a.txt"), byteRange: "bytes=20-", status: 416,
 			body: `"code":"range_not_satisfiable"`, contentRange: "bytes */10"},
-		{name: "directory JSON", meta: haeryongFileMeta("directory"), remote: true, status: 200, body: `"kind":"directory"`, etag: tag},
-		{name: "symlink JSON", meta: haeryongFileMeta("symlink"), remote: true, status: 200, body: `"kind":"symlink"`, etag: tag},
+		{name: "directory JSON", meta: haeryongFileMeta("directory"), status: 200, body: `"kind":"directory"`, etag: tag},
+		{name: "symlink JSON", meta: haeryongFileMeta("symlink"), status: 200, body: `"kind":"symlink"`, etag: tag},
 		{name: "metadata wrong schema", meta: haeryongFileMeta("bad metadata"), status: 502, body: `"code":"invalid_tool_response"`},
 		{name: "metadata too large", meta: haeryongFileMeta("large metadata"), status: 502, body: `"code":"invalid_tool_response"`},
 		{name: "encoded stream", meta: haeryongFileMeta("encoded"), status: 502, body: `"code":"invalid_tool_response"`},
 		{name: "invalid partial", meta: haeryongFileMeta("malformed partial"), status: 502, body: `"code":"invalid_tool_response"`},
+		{name: "stale partial ETag", meta: haeryongFileMeta("stale validator"), byteRange: "bytes=0-4", ifRange: tag, status: 502, body: `"code":"invalid_tool_response"`},
+		{name: "weak partial ETag", meta: haeryongFileMeta("weak validator"), byteRange: "bytes=0-4", ifRange: tag, status: 502, body: `"code":"invalid_tool_response"`},
+		{name: "missing partial ETag", meta: haeryongFileMeta("missing validator"), byteRange: "bytes=0-4", ifRange: tag, status: 502, body: `"code":"invalid_tool_response"`},
 		{name: "redirect", meta: haeryongFileMeta("redirect"), status: 502, body: `"code":"tool_redirect"`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -924,11 +1117,13 @@ func TestHaeryongProxyDownloadHeadersAndStatus(t *testing.T) {
 			if tc.ifRange != "" {
 				req.Header.Set("If-Range", tc.ifRange)
 			}
-			if tc.remote {
-				req.Host = strings.TrimPrefix(cockpitTestRemote, "https://")
-				req.Header.Set("Origin", cockpitTestRemote)
-				req.Header.Set("X-Gul-Fixture-Ingress", "verified")
+			if tc.ifMatch != "" {
+				req.Header.Set("If-Match", tc.ifMatch)
 			}
+			if tc.ifNoneMatch != "" {
+				req.Header.Set("If-None-Match", tc.ifNoneMatch)
+			}
+			admitFixtureTailnet(req)
 			before := f.calls.Load()
 			resp, err := f.server.Client().Do(req)
 			if err != nil {
@@ -942,7 +1137,7 @@ func TestHaeryongProxyDownloadHeadersAndStatus(t *testing.T) {
 			if resp.Header.Get("ETag") != tc.etag || resp.Header.Get("Content-Range") != tc.contentRange {
 				t.Errorf("validator or range headers=%v", resp.Header)
 			}
-			for _, name := range []string{"Authorization", "Set-Cookie", "X-Gul-Secret", "X-Other", "X-Other-Trailer", "Location", "Haeryong-Requested-Path", "Haeryong-Resolved-Path"} {
+			for _, name := range []string{"Authorization", "Set-Cookie", "X-Gul-Secret", "X-Other", "X-Other-Trailer", "Location", "Haeryong-Requested-Path", "Haeryong-Resolved-Path", "Repr-Digest", "Content-Digest"} {
 				if resp.Header.Get(name) != "" || resp.Trailer.Get(name) != "" {
 					t.Errorf("upstream field reached browser: %s", name)
 				}
@@ -958,8 +1153,12 @@ func TestHaeryongProxyDownloadHeadersAndStatus(t *testing.T) {
 					resp.Header.Get("Content-Security-Policy") != "default-src 'none'; sandbox; frame-ancestors 'none'" {
 					t.Errorf("attachment headers=%v body=%q", resp.Header, raw)
 				}
-			} else if tc.status != 304 && (resp.Header.Get("Content-Type") != "application/json" ||
-				resp.Header.Get("Content-Disposition") != "" || bytes.Contains(raw, []byte("private")) || bytes.Contains(raw, []byte("secret")) || bytes.Contains(raw, []byte("PRIVATE_K2"))) {
+			} else if tc.status == 304 {
+				if len(raw) != 0 || resp.Header.Get("Content-Disposition") != "" {
+					t.Errorf("304 carried attachment headers or body: %v %q", resp.Header, raw)
+				}
+			} else if resp.Header.Get("Content-Type") != "application/json" ||
+				resp.Header.Get("Content-Disposition") != "" || bytes.Contains(raw, []byte("private")) || bytes.Contains(raw, []byte("secret")) || bytes.Contains(raw, []byte("PRIVATE_K2")) {
 				t.Errorf("unsafe control response headers=%v body=%q", resp.Header, raw)
 			}
 		})
@@ -969,7 +1168,8 @@ func TestHaeryongProxyDownloadHeadersAndStatus(t *testing.T) {
 		edit       func(*http.Request)
 		status     int
 	}{
-		{"missing path", `{"tool":"haeryong","operation":"library-file","arguments":{"params":{"id":"v1"}}}`, func(*http.Request) {}, 400},
+		{"missing path", `{"tool":"haeryong","operation":"library-file","arguments":{"params":{"id":"v1"}}}`, admitFixtureTailnet, 400},
+		{"local file", haeryongFileMeta("dir/a.txt"), func(*http.Request) {}, 403},
 		{"generic context closed", haeryongContextMeta, func(*http.Request) {}, 403},
 		{"bad CSRF", haeryongContextMeta, func(r *http.Request) { r.Header.Set(CSRFHeader, "invalid") }, 403},
 		{"unverified remote", haeryongContextMeta, func(r *http.Request) {

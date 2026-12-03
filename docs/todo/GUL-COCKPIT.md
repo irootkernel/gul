@@ -212,6 +212,13 @@ delivered Dolgorae EPIC-036 (Section 4.8) and runs the INIT-01 acceptance.
 
 CO scope decision N1 keeps [plain-text Notes and private POST Search](../implementation-memo.md#e21-t2-k2-library-console) in Gul panels alongside immutable K2 screens for I6 §8.1 and R3-09.
 
+E21-T3 applies a per-version Tailnet renderer policy and guards the first
+Open on fresh mapped versions. Both Reader entry points use typed bootstrap.
+Explicit Open supports verified regular files in the isolated renderer.
+An unmapped Tailnet version offers an attachment download without an Open or
+frame. The viewer saves per-page scroll with a session-bound CAS and waits
+for exact Close confirmation before Gul-controlled navigation.
+
 - E20 opens with E20-T0 (D50) so Dolgorae is optional at runtime before Gul
   mounts the first non-Dolgorae service tool. Under D49, E20-T0 adopts
   `REQ-COCKPIT-011` and the `ADR-0058` addendum and removes the remaining
@@ -666,7 +673,7 @@ They keep display metadata and discard payloads for unsupported event kinds.
 | R2-10, R3-03 | E29-T3 claims parity with the retiring Web UI's journeys, but no E28 or E29 Task builds Handoff compose or upload, and creating a Handoff is outside the first remote set | E28-T1; Sorage TASK-177 | Item 14: whether compose and upload move to Gul, Mac-local or remote, or retire |
 | R1-14 | The manifest has no field that names how a `key-replay-only` recovery is sent. Sorage selects it through its `Idempotency-Mode` header | E29-T1; Sorage TASK-179 | None |
 | R1-41 | The Sorage mapping names no list continuation. Memo lists return `data.items` and `data.nextCursor` | E28-T1, E29-T1; Sorage TASK-179 | None |
-| R3-09 | E21-T2 checks console DTO values, encoded display text, reconstructed navigation and content-free events on both ingresses. E21-T1 covers attachment-only remote library-file and Mac-only configuration and Context proof. Sorage Project bindings and Vault fields remain in E28-T1 and E29-T1. | E28-T1, E29-T1, E21-T1; Sorage TASK-177, Haeryong TASK-014-01 | None |
+| R3-09 | E21-T2 checks console projections and content-free events. E21-T3 projects regular-file rows and derives attachment filenames from validated logical paths. Download discards K2 path headers, digest headers, cookies and trailers. See the [E21-T3 checks](../../TESTING.md#e21-t3-library-reader-and-attachments). Sorage Project bindings and Vault fields remain in E28-T1 and E29-T1. | E28-T1, E29-T1, E21-T1, E21-T3; Sorage TASK-177, Haeryong TASK-014-01 | None |
 | R3-11 | Sorage's diagnostics read runs live probes against the daemon that serves it, so it is unsafe as a polled `read` | E28-T1; Sorage TASK-177 | None |
 | R2-20 | Memo recovery needs the client's retry material persisted before the request is sent. The memory-only rule covers tool data, and the boundary between the two is not drawn | E28-T3 | None |
 
@@ -679,8 +686,8 @@ They keep display metadata and discard payloads for unsupported event kinds.
 | R2-07 | The five K2 operations with `cost: "provider"` and `requires: features.ai` are gated by the live Mac-local switch, default false, and Gul’s independent D16 policy. E21-T2 denies all five producer-cost rows in the production console on local and remote ingress with the switch off or on. | Gul E21-T1, Haeryong TASK-014-01 | Item 13 resolved in [INIT-02](../initiatives/INIT-02-library.md#7-open-decisions-and-risks) |
 | R3-15 | Gul removes the old owner-pairing key and uses the K2 socket exclusively. The owner follows Haeryong `cli.md` to authenticate, identifies the old Gul session with `GET /api/v1/sessions`, revokes that ID with `DELETE /api/v1/sessions/{id}` and rechecks the profile session list. | E21-T1 | [Owner procedure](../operations.md#register-the-haeryong-k2-profile) |
 | R1-01 | Gul-side closure. Master accepted the shared Tailnet hostname cookie-header risk on 2026-12-03. Gul enforces exact Origin and Fetch Metadata for HTTPS POST. The browser fixture checks renderer credential isolation and records the shared-host Cookie header separately. | E20-T2 (Gul), Haeryong TASK-014-03 (renderer) | Item 10 resolved |
-| R1-17 | Gul-side closure. The viewer uses newly discovered, ingress-specific CSP. A stale Open reloads without reaching the producer. The host fixture covers policy change before Open, and the browser fixture covers document replacement with Settings. | E20-T2 (Gul), Haeryong TASK-014-03 (renderer) | None |
-| R2-08 | Gul-side closure. The HTTP listener requires a session-bound main-frame grant and admits the dedicated viewer API and document routes. E21-T2 binds the workspace to the grant and admits exactly `get-versions-id-reading-position` and `put-versions-id-reading-position` from the new console table. Boundary tests cover invalid Host, Origin, Fetch Metadata, grants and revocation. The native Wails test covers delivery, reload and renderer isolation. | E20-T2 | None |
+| R1-17 | E21-T3 binds the CSP key to the ingress, shell, version and producer generation. The Tailnet HTML admits one exact renderer mapping. A stale Open reloads before K2 dispatch. The [E21-T3 checks](../../TESTING.md#e21-t3-library-reader-and-attachments) cover the host and browser edges. | E20-T2, E21-T3 (Gul), Haeryong TASK-014-03 (renderer) | E21-T5 live renderer |
+| R2-08 | The listener binds its main-frame grant to the original session and workspace. The Console retains `get-versions-id-reading-position` and `put-versions-id-reading-position`. E21-T3 adds typed bootstrap and active-session `ReadPagePosition` and `SavePagePosition`. The native Wails probe covers the grant, reload, raw return and child-frame isolation. | E20-T2, E21-T3 | None |
 
 ### E22, E23, E26 and E27 (Gaori, Mulgae)
 

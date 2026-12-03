@@ -180,6 +180,9 @@ func (b *BrowserBoundary) Protect(next http.Handler) http.Handler {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		deny := func(err error) {
+			if r.URL.Path == libraryOpenPath && connect.CodeOf(err) == connect.CodePermissionDenied {
+				w.Header().Set(libraryOpenDispatchedHeader, "false")
+			}
 			if IsLibraryConsole(r.URL.Path) {
 				denyConsoleAuth(w, err)
 				return
@@ -187,7 +190,7 @@ func (b *BrowserBoundary) Protect(next http.Handler) http.Handler {
 			_ = connect.NewErrorWriter().Write(w, r, err)
 		}
 		origins := r.Header.Values("Origin")
-		if r.TLS == nil || r.Method != http.MethodPost || r.URL.RawQuery != "" || r.URL.ForceQuery || !fetchMetadata(r.Header, true) || len(origins) != 1 || !b.origins[origins[0]] || r.Header.Get(BrowserHeader) != "1" {
+		if r.TLS == nil || r.Method != http.MethodPost || r.URL.RawQuery != "" || r.URL.ForceQuery || !fetchMetadata(r.Header, true) || len(origins) != 1 || !b.origins[origins[0]] || !slices.Equal(r.Header.Values(BrowserHeader), []string{"1"}) {
 			deny(accessError(connect.CodePermissionDenied, "browser request denied"))
 			return
 		}

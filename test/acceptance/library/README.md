@@ -41,3 +41,15 @@ Revisit CAS, logical positions, and synchronous and accepted cancellation.
 Use the [Library shell command](../../../TESTING.md#e21-t2-k2-library-console)
 for browser coverage. The fixture uses a private temporary root and
 synthetic data. The profile-only pinned binary smoke runs separately.
+
+## E21-T3 Reader and downloads
+
+The fixture offers a local renderer, a mapped Tailnet renderer and an
+unmapped version with a regular file. The browser uses the checked bundle
+against an isolated Gul HTTPS server with fixture Serve evidence. The test
+waits for the worker to control the viewer and observes top-level downloads,
+including a 17 MiB file. A second tab tests a guessed or mismatched transfer,
+expiry and replay. The harness compares filename and bytes, checks the
+producer's file dispatch count and exercises the worker-blocked Blob path.
+Run the native and live-profile
+gates from [TESTING.md](../../../TESTING.md#e21-t3-library-reader-and-attachments).

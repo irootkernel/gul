@@ -17,12 +17,13 @@ import (
 // Frame contains only browser-safe data. Cursor is a broker position, never
 // an upstream cursor, handle or epoch.
 type Frame struct {
-	Type         string         `json:"type"`
-	Tool         domain.ToolID  `json:"tool,omitempty"`
-	Source       string         `json:"source,omitempty"`
-	Cursor       string         `json:"cursor,omitempty"`
-	Subscription string         `json:"subscription,omitempty"`
-	Data         map[string]any `json:"data,omitempty"`
+	Type                 string         `json:"type"`
+	Tool                 domain.ToolID  `json:"tool,omitempty"`
+	Source               string         `json:"source,omitempty"`
+	Cursor               string         `json:"cursor,omitempty"`
+	Subscription         string         `json:"subscription,omitempty"`
+	Data                 map[string]any `json:"data,omitempty"`
+	LibraryPolicyChanged bool           `json:"-"`
 }
 
 // Next is called by one writer. A blocked writer cannot block the broker or
@@ -191,6 +192,7 @@ func (s *Subscription) project(item entry) (Frame, bool) {
 		frame.Cursor = s.broker.id + "." + strconv.FormatUint(item.seq, 10)
 	}
 	if item.kind == "resync" || item.kind == "incompatible" || source.InvalidationOnly {
+		frame.LibraryPolicyChanged = item.value.LibraryPolicyChanged
 		return frame, filter.owned(s.ctx, s.viewer)
 	}
 

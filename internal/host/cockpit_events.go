@@ -377,7 +377,11 @@ func (r *cockpitRegistry) watchLibrary(ctx context.Context, access router.Access
 		}
 		switch frame.Type {
 		case "event":
-			err = emit("library.invalidated")
+			if frame.LibraryPolicyChanged {
+				err = emit("policy.changed")
+			} else {
+				err = emit("library.invalidated")
+			}
 		case "resync":
 			err = emit("resync.required")
 		case "incompatible":

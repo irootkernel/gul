@@ -397,31 +397,3 @@ func freshLibraryService(ctx context.Context, reg domain.ToolRegistration, bindi
 	defer cancel()
 	return serviceclient.Connect(ctx, pinned)
 }
-
-func (r *cockpitRegistry) libraryOrigins(ctx context.Context, reserved []string, desktop bool) ([]string, error) {
-	if r.store == nil {
-		return nil, serviceclient.ErrUnavailable
-	}
-	record, err := r.store.Get()
-	if err != nil {
-		return nil, err
-	}
-	reg := record.Tools[domain.ToolHaeryong]
-	binding, exists, err := r.binding(reg)
-	if err != nil {
-		return nil, err
-	}
-	if !exists || !reg.Enabled || !desktop && !reg.Remote {
-		return nil, serviceclient.ErrUnavailable
-	}
-	service, err := freshLibraryService(ctx, reg, binding)
-	if err != nil {
-		return nil, err
-	}
-	defer service.CloseIdleConnections()
-	latest, err := r.store.Get()
-	if err != nil || !reflect.DeepEqual(latest.Tools[reg.ID], reg) {
-		return nil, serviceclient.ErrUnavailable
-	}
-	return contracts.LibraryOrigins(service.ContentOrigins(), reserved, desktop)
-}

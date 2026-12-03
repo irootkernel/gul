@@ -2,14 +2,14 @@ import {useCallback, useEffect, useRef, useState, type MouseEvent} from "react";
 import {useQuery} from "@tanstack/react-query";
 import {mountHaeryongScreens} from "../vendor/haeryong-k2/index.mjs";
 import {libraryCopy, libraryConsoleCopy as copy} from "./i18n/ko";
-import {createHaeryongClient, createPositionSaver, LibraryReadError, type ConsoleClient} from "./library/client";
+import {createHaeryongClient, createPositionSaver, readLibraryBootstrap, resumeLibrarySelection, LibraryReadError, type ConsoleClient} from "./library/client";
 import {LibraryJobs} from "./library/jobs";
 import {LibraryNotes} from "./library/notes";
 import {LibrarySearch} from "./library/search";
 import type {LibraryFeatures} from "./library/types";
 import {createLibraryTransport, type LibraryRequest} from "./platform/library-transport";
 import type {ReadClients} from "./read-clients";
-import {consoleFragment, consolePage, consolePageQuery, libraryConsoleBase, libraryConsoleRoute, libraryViewURL} from "./read-router";
+import {consolePage, libraryConsoleBase, libraryConsoleRoute, librarySelectionHash, libraryViewURL} from "./read-router";
 import {useToolHealth} from "./tool-health";
 
 type Navigate = (event: MouseEvent<HTMLAnchorElement>) => void;
@@ -120,7 +120,7 @@ function MountedLibrary({request,workspace,features,navigate,desktop,reset}: {
       const next = libraryConsoleRoute(url);
       if (next?.scope === workspace && next.reader) mounted.current?.navigate(path);
     }}/>}
-    {client && reader && <ReaderControls key={"position:"+reader.version} client={client} reader={reader} navigate={navigate}
+    {client && reader && <ReaderControls key={"position:"+reader.version} request={request} client={client} reader={reader} navigate={navigate}
       desktop={desktop} open={path => mounted.current?.navigate(path)}/>}
     {client && reader && features.annotations && <LibraryNotes key={"notes:"+reader.version} client={client} version={reader.version}
       document={reader.document} register={register}/>}
@@ -128,8 +128,8 @@ function MountedLibrary({request,workspace,features,navigate,desktop,reset}: {
   </>;
 }
 
-function ReaderControls({client,reader,navigate,desktop,open}: {
-  client: ConsoleClient; reader: Reader; navigate: Navigate; desktop: boolean; open(path: string): void;
+function ReaderControls({request,client,reader,navigate,desktop,open}: {
+  request: LibraryRequest; client: ConsoleClient; reader: Reader; navigate: Navigate; desktop: boolean; open(path: string): void;
 }) {
   const [notice,setNotice] = useState<"saved" | "conflict" | "uncertain">();
   const [version,setVersion] = useState<{version_id:string; document_id:string; default_page:string | null}>();
@@ -145,16 +145,15 @@ function ReaderControls({client,reader,navigate,desktop,open}: {
   },[client,reader.version]);
 
   useEffect(() => {
-    let mounted = true;
-    const query = reader.page ? "?"+new URLSearchParams({page_path:reader.page}) : "";
-    void client.read<{version_id:string; selected_page:string | null}>("/versions/"+reader.version+"/render-bootstrap"+query).then(result => {
-      if (mounted && result.version_id===reader.version) setSelectedPage({urlPage:reader.page,page:result.selected_page});
+    const controller = new AbortController();
+    void readLibraryBootstrap(request, {...reader, page:reader.page ?? ""}, controller.signal).then(result => {
+      if (!controller.signal.aborted) setSelectedPage({urlPage:reader.page,page:result.page});
     }).catch(() => {});
-    return () => {mounted=false;};
-  },[client,reader.version,reader.page]);
+    return () => controller.abort();
+  },[request,reader.document,reader.version,reader.workspace,reader.page]);
 
   function selection(pick: Reader | undefined) {
-    const page = pick?.page ?? (selectedPage && selectedPage.urlPage===pick?.page ? selectedPage.page : undefined);
+    const page = selectedPage?.urlPage === pick?.page ? selectedPage?.page : undefined;
     if (!pick || version?.document_id !== pick.document || version.version_id !== pick.version || !consolePage(page)) return undefined;
     return {...pick,page};
   }
@@ -165,24 +164,27 @@ function ReaderControls({client,reader,navigate,desktop,open}: {
   };
 
   async function resume() {
-    const active = current();
     const live = libraryConsoleRoute(location)?.reader;
     if (!live || live.version !== reader.version || live.workspace !== reader.workspace || version?.document_id !== live.document) return;
     try {
       const {value} = await client.position(reader.version);
-      if (!value.opened || !consolePage(value.page_path) || !consolePageQuery(value.page_query) || !consoleFragment(value.page_fragment) ||
-          libraryConsoleRoute(location)?.reader?.version !== reader.version) return;
-      const search = new URLSearchParams({page:value.page_path});
-      if (value.page_query) search.set("page_query",value.page_query);
-      if (value.page_fragment) search.set("page_fragment",value.page_fragment);
-      open("/documents/"+(active ?? live).document+"/versions/"+reader.version+"?"+search);
+      const route = libraryConsoleRoute(location)?.reader;
+      const target = resumeLibrarySelection(live, value);
+      if (!target || route?.version !== live.version || route.document !== live.document || route.workspace !== live.workspace) return;
+      const search = new URLSearchParams({page:target.page});
+      if (target.query) search.set("page_query",target.query);
+      if (target.fragment) search.set("page_fragment",target.fragment);
+      open("/documents/"+target.document+"/versions/"+target.version+"?"+search+librarySelectionHash(target));
     } catch { setNotice("uncertain"); }
   }
 
   return <section className="library-panel library-reader-controls">
     {pick && <button type="button" onClick={() => {const next=current();if(next) void saver.current?.(next,true);}}>{copy.savePosition}</button>}
     <button type="button" onClick={() => void resume()}>{copy.resume}</button>
-    {pick && desktop && <a href={libraryViewURL(pick)} onClick={event => {if (current()) navigate(event);else event.preventDefault();}}>{copy.openViewer}</a>}
+    {version?.document_id === reader.document && version.version_id === reader.version &&
+      <a href={libraryViewURL({...reader, page: reader.page ?? ""})} onClick={desktop ? navigate : undefined}>
+        {desktop ? copy.openViewer : libraryCopy.viewerEntry}
+      </a>}
     {notice && <p role="status">{copy[notice]}</p>}
   </section>;
 }

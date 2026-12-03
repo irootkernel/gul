@@ -1,5 +1,6 @@
 export const libraryViewPath = "/cockpit/library/view";
 export const libraryLogicalPrefix = "/cockpit/library/route/";
+const libraryResumeHash = "#gul-resume=1";
 
 export function libraryId(value: unknown): value is string {
   return typeof value === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(value);
@@ -11,27 +12,35 @@ export function libraryPage(value: unknown): value is string {
 }
 
 export type LibraryLocation = {page: string; query: string; fragment: string; region?: string};
-export type LibrarySelection = LibraryLocation & {document: string; version: string; workspace: string};
+export type LibrarySelection = LibraryLocation & {document: string; version: string; workspace: string; resume?: true};
+
+export function librarySelectionHash(selection?: Pick<LibrarySelection, "region" | "resume">) {
+  if (selection?.resume) return libraryResumeHash;
+  return selection?.region ? "#region=" + selection.region : "";
+}
+
 export function librarySelection(search: string, hash = ""): LibrarySelection | undefined {
   const p = new URLSearchParams(search);
   for (const key of ["document_id", "version_id", "page", "page_query", "page_fragment", "workspace"]) {
     if (p.getAll(key).length > 1) return undefined;
   }
   const document = p.get("document_id"), version = p.get("version_id"), page = p.get("page");
+  const resume = hash === libraryResumeHash;
   const region = consoleRegion(hash);
-  const query = p.get("page_query") ?? "", fragment = p.get("page_fragment") ?? (region ? "" : hash.slice(1)), workspace = p.get("workspace") ?? "";
+  const query = p.get("page_query") ?? "", fragment = p.get("page_fragment") ?? (region || resume ? "" : hash.slice(1)), workspace = p.get("workspace") ?? "";
   if ([...p.keys()].some(key => !["document_id","version_id","page","page_query","page_fragment","workspace"].includes(key)) ||
-      !libraryId(document) || !libraryId(version) || !consolePage(page) || !consolePageQuery(query) || !consoleFragment(fragment) ||
+      !libraryId(document) || !libraryId(version) || page !== null && !consolePage(page) || !consolePageQuery(query) || !consoleFragment(fragment) ||
       workspace !== "" && (!libraryId(workspace) || !k2Id(document) || !k2Id(version))) return undefined;
-  return {document, version, page, query, fragment, workspace, ...(region ? {region} : {})};
+  return {document, version, page: page ?? "", query, fragment, workspace, ...(region ? {region} : {}), ...(resume ? {resume: true} : {})};
 }
 
 export function libraryViewURL(selection: LibrarySelection) {
-  const p = new URLSearchParams({document_id: selection.document, version_id: selection.version, page: selection.page});
-  if (selection.workspace) p.set("workspace", selection.workspace);
+  const p = new URLSearchParams({document_id: selection.document, version_id: selection.version});
+  if (selection.page) p.set("page", selection.page);
+  if (selection.workspace || typeof location !== "undefined" && location.protocol === "https:") p.set("workspace", selection.workspace);
   if (selection.query) p.set("page_query", selection.query);
   if (selection.fragment) p.set("page_fragment", selection.fragment);
-  return libraryViewPath + "?" + p.toString() + (selection.region ? "#region=" + selection.region : "");
+  return libraryViewPath + "?" + p.toString() + librarySelectionHash(selection);
 }
 
 export function k2Id(value: unknown): value is string {
@@ -94,13 +103,15 @@ export function libraryConsoleRoute(input: {pathname: string; search: string; ha
     if (!k2Id(document) || !k2Id(version)) return root;
     const page = get("page"), query = get("page_query") ?? "", fragment = get("page_fragment") ?? "";
     const region = consoleRegion(input.hash ?? "");
+    const resume = input.hash === libraryResumeHash;
     if (page !== null && !consolePage(page) || !consolePageQuery(query) || !consoleFragment(fragment)) return root;
     const p = new URLSearchParams({document_id: document, version_id: version});
     if (page) p.set("page",page);
     if (query) p.set("page_query",query);
     if (fragment) p.set("page_fragment",fragment);
-    return {scope,url:base+"/reader?"+p+(region ? "#region="+region : ""),
-      reader:{workspace:scope,document,version,query,fragment,...(page ? {page} : {}),...(region ? {region} : {})}};
+    const reader: NonNullable<ConsoleRoute["reader"]> = {workspace:scope,document,version,query,fragment,
+      ...(page ? {page} : {}), ...(region ? {region} : {}), ...(resume ? {resume: true} : {})};
+    return {scope,url:base+"/reader?"+p+librarySelectionHash(reader),reader};
   }
   const versions = parts.length === 4 && parts[1] === "documents" && k2Id(parts[2]) && parts[3] === "versions";
   if (versions || path === "/library") {

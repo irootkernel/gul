@@ -14,9 +14,108 @@ function offlineResponse() {
     "Referrer-Policy": "no-referrer",
   }});
 }
+
+const librarySavePrefix = "/_gul/library-save/";
+const transferID = /^[0-9a-f]{32}$/;
+const libraryTransfers = new Map();
+const usedLibraryTransfers = new Map();
+
+function librarySaveError() {
+  return new Response("Library save unavailable\n", {status: 404, headers: {
+    "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+  }});
+}
+
+self.addEventListener("message", event => {
+  const {data, source, ports} = event;
+  if (data?.type !== "gul.library-save" || !transferID.test(data.id ?? "") || ports.length !== 1 ||
+      source?.type !== "window" || source.frameType !== "top-level") return;
+  const url = new URL(source.url);
+  const now = Date.now();
+  for (const [id, expires] of usedLibraryTransfers) {
+    if (expires <= now) usedLibraryTransfers.delete(id);
+  }
+  if (url.origin !== self.location.origin || !url.hostname.endsWith(".ts.net") || url.pathname !== "/cockpit/library/view" ||
+      libraryTransfers.size + usedLibraryTransfers.size >= 32 ||
+      libraryTransfers.has(data.id) || usedLibraryTransfers.has(data.id)) return;
+  const port = ports[0];
+  const transfer = {client: source.id, port, expires: Date.now() + 5000};
+  libraryTransfers.set(data.id, transfer);
+  const discard = () => {
+    if (libraryTransfers.get(data.id) !== transfer) return;
+    libraryTransfers.delete(data.id);
+    clearTimeout(transfer.timer);
+    port.close();
+  };
+  port.onmessage = ({data}) => { if (data === "cancel") discard(); };
+  transfer.timer = setTimeout(discard, 5000);
+  port.postMessage("registered");
+});
+
+async function saveLibraryNavigation(event, url) {
+  const id = url.pathname.slice(librarySavePrefix.length);
+  const site = event.request.headers.get("Sec-Fetch-Site");
+  if (!transferID.test(id) || url.search || event.request.mode !== "navigate" ||
+      event.request.destination && event.request.destination !== "document" || site && site !== "same-origin") return librarySaveError();
+  const transfer = libraryTransfers.get(id);
+  // Some engines omit the replacing client ID on navigation. Keep the
+  // short-lived ID private and validate the registering client in either case.
+  if (!transfer || transfer.expires <= Date.now() ||
+      event.replacesClientId && event.replacesClientId !== transfer.client) return librarySaveError();
+  const source = await self.clients.get(transfer.client);
+  if (!source || new URL(source.url).pathname !== "/cockpit/library/view" ||
+      transfer.expires <= Date.now() || libraryTransfers.get(id) !== transfer) return librarySaveError();
+  libraryTransfers.delete(id);
+  usedLibraryTransfers.set(id, transfer.expires);
+  clearTimeout(transfer.timer);
+  const port = transfer.port;
+  return new Promise(resolve => {
+    function finish(response) {
+      clearTimeout(timeout);
+      port.close();
+      resolve(response);
+    }
+    function fail() {
+      port.postMessage("failed");
+      finish(new Response(null, {status: 204, headers: {"Cache-Control": "no-store"}}));
+    }
+    const timeout = setTimeout(fail, 15000);
+    port.onmessage = ({data}) => {
+      if (data?.type !== "attachment" || !(data.body instanceof ReadableStream) ||
+          !/^attachment; filename=.+; filename\*=UTF-8''[^\r\n]+$/i.test(data.disposition ?? "") ||
+          data.length !== null && !/^\d+$/.test(data.length)) {
+        if (data?.body instanceof ReadableStream) void data.body.cancel().catch(() => {});
+        fail();
+        return;
+      }
+      const headers = {
+        "Content-Type": "application/octet-stream", "Content-Disposition": data.disposition,
+        "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store",
+      };
+      if (data.length !== null) headers["Content-Length"] = data.length;
+      let response;
+      try {
+        response = new Response(data.body, {headers});
+      } catch {
+        void data.body.cancel().catch(() => {});
+        fail();
+        return;
+      }
+      port.postMessage("accepted");
+      finish(response);
+    };
+    port.postMessage("start");
+  });
+}
+
 self.addEventListener("fetch", event => {
   const url = new URL(event.request.url);
   if (event.request.method !== "GET" || url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith(librarySavePrefix)) {
+    event.respondWith(saveLibraryNavigation(event, url));
+    return;
+  }
+  if (url.pathname === "/cockpit/library/view" || url.pathname.startsWith("/cockpit/library/route/")) return;
   if (event.request.mode === "navigate" && !url.pathname.startsWith("/gul.")) {
     event.respondWith(fetch(event.request).catch(() => offlineResponse()));
   } else if (url.pathname.startsWith("/assets/") || url.pathname.startsWith("/icons/")) {

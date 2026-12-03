@@ -413,6 +413,14 @@ export const libraryCopy = {
   busy: "라이브러리가 처리 중입니다.",
   retry: "라이브러리 다시 읽기",
   desktopUnavailable: "Gul 앱에서 뷰어를 열 수 없습니다.",
+  viewerEntry: "뷰어에서 열기",
+  remoteFirst: "이 버전은 Tailnet에서 먼저 열어야 합니다. Tailnet에서 한 번 연 뒤 Gul 앱에서 다시 열어 주세요.",
+  remoteUnmapped: "이 버전은 원격 렌더러가 연결되어 있지 않아 Tailnet에서 바로 읽을 수 없습니다. 파일을 내려받아 열어 주세요.",
+  rendererOtherHost: "이 버전의 렌더러는 현재 Tailnet 주소에서 사용할 수 없습니다. 파일을 내려받아 열어 주세요.",
+  rendererConflict: "렌더러 포트 예약이 충돌했습니다. 운영자에게 버전 매핑 확인을 요청해 주세요.",
+  download: "파일 다운로드",
+  downloadFailed: "파일을 다운로드할 수 없습니다.",
+  downloadLimit: "16 MiB를 넘는 파일은 스트리밍 저장을 지원하는 브라우저에서 다운로드해 주세요.",
 };
 
 export const libraryConsoleCopy = {

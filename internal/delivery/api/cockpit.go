@@ -15,6 +15,7 @@ import (
 	"github.com/rootkernel/gul/internal/auth"
 	"github.com/rootkernel/gul/internal/cockpit/contracts"
 	"github.com/rootkernel/gul/internal/cockpit/router"
+	"github.com/rootkernel/gul/internal/domain"
 )
 
 const (
@@ -37,6 +38,15 @@ func (b *BrowserBoundary) cockpit(c *router.Router, download bool) http.Handler 
 		}
 		access := b.cockpitAccess(state)
 		input, status := cockpitInput(w, r, download)
+		libraryDownload := download && input.Tool == domain.ToolHaeryong && input.Operation == "library-file"
+		if libraryDownload && access.Ingress != router.Remote {
+			writeCockpitJSON(w, http.StatusForbidden, contracts.RemoteError{Code: "denied", Class: contracts.ActionDenied})
+			return
+		}
+		if libraryDownload && (!contracts.ConsoleUUID(input.Arguments.Params["id"]) ||
+			len(input.Arguments.Params) != 1 || len(input.Arguments.Query) != 1 || !contracts.ConsolePage(input.Arguments.Query["path"])) {
+			status = http.StatusBadRequest
+		}
 		// The closed Library Invoke path is a bounded, unary read. Download
 		// and ordinary cockpit operations retain the existing stream budget.
 		libraryRead := !download && status == 0 && c.LibraryInvoke(input)
@@ -67,6 +77,14 @@ func (b *BrowserBoundary) cockpit(c *router.Router, download bool) http.Handler 
 			return
 		}
 		controller := http.NewResponseController(w)
+		var idle *time.Timer
+		if libraryDownload {
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithCancel(ctx)
+			defer cancel()
+			idle = time.AfterFunc(30*time.Second, cancel)
+			defer idle.Stop()
+		}
 		var uploadAborted func() bool
 		if input.Stream != nil {
 			_ = controller.EnableFullDuplex()
@@ -107,10 +125,27 @@ func (b *BrowserBoundary) cockpit(c *router.Router, download bool) http.Handler 
 		if err := controller.Flush(); err != nil {
 			panic(http.ErrAbortHandler)
 		}
-		if _, err := io.Copy(w, result.Download); err != nil {
+		var output io.Writer = w
+		if idle != nil {
+			output = downloadProgress{output, idle}
+		}
+		if _, err := io.Copy(output, result.Download); err != nil || ctx.Err() != nil {
 			panic(http.ErrAbortHandler)
 		}
 	})
+}
+
+type downloadProgress struct {
+	io.Writer
+	idle *time.Timer
+}
+
+func (d downloadProgress) Write(p []byte) (int, error) {
+	n, err := d.Writer.Write(p)
+	if n > 0 {
+		d.idle.Reset(30 * time.Second)
+	}
+	return n, err
 }
 
 // interruptResponseOnCancel unblocks stream I/O on cancellation. Its returned

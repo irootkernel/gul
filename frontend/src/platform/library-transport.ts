@@ -1,18 +1,123 @@
 import type {HostIdentity, HostRequest, HostTransport} from "../../vendor/haeryong-k2/index.mjs";
 
-type LibraryOperation = "Console" | "ConsoleIdentity" | "ConsoleEvents" | "SaveReadingPosition" | "Grant" | "Open" | "Renew" | "Close" | "Watch" | "Context" | "ContextStage";
+type LibraryOperation = "Console" | "ConsoleIdentity" | "ConsoleEvents" | "SaveReadingPosition" | "ReadBootstrap" | "ReadPagePosition" | "SavePagePosition" | "Download" | "Grant" | "Open" | "Renew" | "Close" | "Watch" | "Context" | "ContextStage";
 type LibraryInit = Pick<RequestInit, "signal" | "keepalive"> & {body?: Blob};
 export type LibraryRequest = (operation: LibraryOperation, input: object, init?: LibraryInit) => Promise<Response>;
 
 export function requestLibrary(operation: LibraryOperation, input: object, headers: Record<string, string>, credentials: RequestCredentials, init?: LibraryInit) {
   const {body, ...options} = init ?? {};
   const stage = operation === "ContextStage";
-  return fetch("/gul.v2.Library/" + operation, {
+  return fetch(operation === "Download" ? "/gul.v2.Cockpit/Download" : "/gul.v2.Library/" + operation, {
     method: "POST", mode: "same-origin", credentials, cache: "no-store", redirect: "error",
     headers: {"Content-Type": "application/json", ...headers,
       ...(stage ? {"X-Gul-Library-Context": encodeURIComponent(JSON.stringify(input))} : {})},
     ...(stage ? {body: body ?? null} : {body: JSON.stringify(input)}), ...options,
   });
+}
+
+const blobLimit = 16 * 1024 * 1024;
+
+type DownloadFile = {path: string; size_bytes?: number};
+type DownloadTarget = {workspace: string; version_id: string};
+
+async function libraryAttachment(request: LibraryRequest, target: DownloadTarget, file: DownloadFile, signal: AbortSignal) {
+  const response = await request("Download", {workspace: target.workspace, tool: "haeryong", operation: "library-file",
+    arguments: {params: {id: target.version_id}, query: {path: file.path}}}, {signal});
+  const disposition = response.headers.get("Content-Disposition");
+  const length = response.headers.get("Content-Length");
+  const encoded = disposition && /^attachment; filename=.+; filename\*=UTF-8''([^\r\n]+)$/i.exec(disposition)?.[1];
+  if (response.status !== 200 || response.headers.get("Content-Type") !== "application/octet-stream" ||
+      response.headers.get("X-Content-Type-Options") !== "nosniff" || !response.body || !encoded ||
+      length !== null && !/^\d+$/.test(length)) {
+    await response.body?.cancel();
+    throw Error("Library attachment unavailable");
+  }
+  return {body: response.body, disposition, length, name: decodeURIComponent(encoded)};
+}
+
+export async function navigateLibrarySave(request: LibraryRequest, target: DownloadTarget, file: DownloadFile, signal: AbortSignal) {
+  const worker = navigator.serviceWorker?.controller;
+  if (!worker || signal.aborted) return false;
+  const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, "0")).join("");
+  const {port1, port2} = new MessageChannel();
+  let started = false;
+  let navigated = false;
+  const controller = new AbortController();
+  const lifetime = AbortSignal.any([signal, controller.signal]);
+  const delivered = Promise.withResolvers<boolean>();
+  const acknowledged = await new Promise<boolean>(resolve => {
+    const timer = setTimeout(() => finish(false), 3000);
+    function finish(value: boolean) {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", cancel);
+      resolve(value);
+    }
+    function cancel() { finish(false); }
+    signal.addEventListener("abort", cancel, {once: true});
+    port1.onmessage = ({data}) => {
+      if (signal.aborted) return;
+      if (data === "registered" && !navigated) {
+        navigated = true;
+        location.assign("/_gul/library-save/" + id);
+      } else if (data === "start" && navigated && !started) {
+        started = true;
+        finish(true);
+      } else if (data === "failed" && started) {
+        controller.abort();
+      } else if (data === "accepted" && started) {
+        delivered.resolve(true);
+      }
+    };
+    try { worker.postMessage({type: "gul.library-save", id}, [port2]); }
+    catch { finish(false); }
+  });
+  const failDelivery = () => delivered.resolve(false);
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  try {
+    if (!acknowledged) {
+      port1.postMessage("cancel");
+      return false;
+    }
+    lifetime.throwIfAborted();
+    lifetime.addEventListener("abort", failDelivery, {once: true});
+    timeout = setTimeout(() => controller.abort(), 16000);
+    const {body, disposition, length} = await libraryAttachment(request, target, file, lifetime);
+    port1.postMessage({type: "attachment", body, disposition, length}, [body]);
+    if (!await delivered.promise) throw Error("Library attachment unavailable");
+    return true;
+  } catch (error) {
+    controller.abort();
+    port1.postMessage("cancel");
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+    lifetime.removeEventListener("abort", failDelivery);
+    port1.close();
+  }
+}
+
+export async function prepareLibraryBlob(request: LibraryRequest, target: DownloadTarget, file: DownloadFile, signal: AbortSignal) {
+  if (file.size_bytes !== undefined && file.size_bytes > blobLimit) throw Error("library download too large");
+  const {body, length, name} = await libraryAttachment(request, target, file, signal);
+  const reader = body.getReader();
+  const parts: BlobPart[] = [];
+  let received = 0;
+  try {
+    const expected = length === null ? file.size_bytes : Number(length);
+    if (expected === undefined || expected > blobLimit) throw Error("library download too large");
+    for (;;) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      received += value.byteLength;
+      if (received > blobLimit) throw Error("library download too large");
+      parts.push(value.slice());
+    }
+    if (signal.aborted || received !== expected) throw Error("incomplete library download");
+    return {url: URL.createObjectURL(new Blob(parts, {type: "application/octet-stream"})), name};
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
 }
 
 type ScriptHandler = { postMessage(value: unknown): void };

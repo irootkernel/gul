@@ -11,6 +11,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -170,7 +171,7 @@ func nativeWailsProbe(t *testing.T) {
 	rendered := make(chan struct{}, 1)
 	libraryDone, rendererSeen := make(chan struct{}, 1), make(chan struct{}, 1)
 	grant := auth.NewSecret()
-	var documents, libraryPosts atomic.Int32
+	var documents, positionReads, positionWrites, rawReturns atomic.Int32
 	var revoked atomic.Bool
 	renderer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get(api.LibraryGrantHeader) != "" || r.Header.Get("Cookie") != "" {
@@ -205,6 +206,9 @@ fetch("/renderer-seen", {method:"POST",body:isolated ? "isolated" : "exposed"});
 			return
 		}
 		switch r.URL.Path {
+		case contracts.LibraryLogicalPrefix + "doc/version":
+			rawReturns.Add(1)
+			http.Redirect(w, r, contracts.LibraryViewPath+"?workspace=owner-workspace", http.StatusSeeOther)
 		case contracts.LibraryViewPath:
 			documents.Add(1)
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -212,12 +216,30 @@ fetch("/renderer-seen", {method:"POST",body:isolated ? "isolated" : "exposed"});
 const grant=window.__GUL_LIBRARY_BOOTSTRAP__;
 delete window.__GUL_LIBRARY_BOOTSTRAP__;
 addEventListener("load", () => {
-  fetch("/library-rendered", {method:"POST",headers:{"X-Gul-Library-Grant":grant}})
-    .then(r => { if (r.ok) window.location.reload(); });
+  const options={method:"POST",headers:{"X-Gul-Library-Grant":grant,"Content-Type":"application/json"},
+    body:JSON.stringify({workspace:"owner-workspace"})};
+  fetch("/gul.v2.Library/ReadPagePosition", options)
+    .then(r => r.ok && fetch("/gul.v2.Library/SavePagePosition", options))
+    .then(r => {
+      if (!r?.ok) return;
+      if (!location.search) location.assign("/cockpit/library/route/doc/version");
+      else window.location.reload();
+    });
 }, {once:true});
 </script>`, renderer.URL)
-		case "/library-rendered":
-			if libraryPosts.Add(1) == 2 {
+		case api.LibraryPrefix + "ReadPagePosition", api.LibraryPrefix + "SavePagePosition":
+			if r.Method != http.MethodPost || r.Header.Get("Origin") != "http://"+r.Host {
+				http.Error(w, "position ingress", http.StatusForbidden)
+				return
+			}
+			var in struct{ Workspace string }
+			if json.NewDecoder(r.Body).Decode(&in) != nil || in.Workspace != "owner-workspace" {
+				http.NotFound(w, r)
+				return
+			}
+			if r.URL.Path == api.LibraryPrefix+"ReadPagePosition" {
+				positionReads.Add(1)
+			} else if positionWrites.Add(1) == 2 {
 				revoked.Store(true)
 			}
 			w.WriteHeader(http.StatusNoContent)
@@ -248,8 +270,8 @@ document.addEventListener("DOMContentLoaded", () => {
 }, {once:true});
 </script>`, library.URL, grant)
 		case "/library-revoked":
-			if documents.Load() != 2 || libraryPosts.Load() != 2 || !revoked.Load() {
-				t.Error("native Library did not attach the grant to entry, reload and main-frame API")
+			if documents.Load() != 2 || positionReads.Load() != 2 || positionWrites.Load() != 2 || rawReturns.Load() != 1 || !revoked.Load() {
+				t.Error("native Library did not bind entry, raw return, reload and the position requests")
 			}
 			w.WriteHeader(http.StatusNoContent)
 			select {

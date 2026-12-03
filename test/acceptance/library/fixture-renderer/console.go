@@ -21,6 +21,7 @@ type fixtureRecord = map[string]any
 type consoleState struct {
 	review, revisit                                                fixtureRecord
 	positions, preferences                                         map[string]fixtureRecord
+	scroll, scrollReplies                                          map[string]fixtureRecord
 	notes                                                          map[string]fixtureRecord
 	noteHistory                                                    map[string][]fixtureRecord
 	jobs, outcomes                                                 map[string]fixtureRecord
@@ -159,7 +160,7 @@ func (f *Fixture) consoleControl(w http.ResponseWriter, r *http.Request) bool {
 	defer f.mu.Unlock()
 	f.initConsole()
 	s := &f.console
-	if len(parts) == 3 && parts[0] == "versions" && slices.Contains([]string{VersionID, unmappedVersionID}, parts[1]) {
+	if len(parts) == 3 && parts[0] == "versions" && slices.Contains([]string{VersionID, MappedVersionID, unmappedVersionID}, parts[1]) {
 		version := parts[1]
 		id := fixtureRecord{"version_id": version}
 		page := any("index.html")
@@ -167,6 +168,29 @@ func (f *Fixture) consoleControl(w http.ResponseWriter, r *http.Request) bool {
 			page = nil
 		}
 		switch parts[2] {
+		case "page-position":
+			key := r.Header.Get("Aquarium-Principal-Ref") + ":" + version + ":" + r.URL.Query().Get("page")
+			if s.scroll == nil {
+				s.scroll = make(map[string]fixtureRecord)
+				s.scrollReplies = make(map[string]fixtureRecord)
+			}
+			id := r.Header.Get("Idempotency-Key")
+			if previous := s.scrollReplies[id]; method == http.MethodPut && previous != nil {
+				w.Header().Set("ETag", previous["etag"].(string))
+				reply(w, 200, renderEnvelope(r, previous))
+				return true
+			}
+			record := s.scroll[key]
+			before := ""
+			if record != nil {
+				before, _ = record["etag"].(string)
+			}
+			handled := fixtureCAS(w, r, &record, fixtureRecord{"page_query": "", "page_fragment": "", "position": fixtureRecord{}}, nil)
+			if method == http.MethodPut && record != nil && record["etag"] != before && record["exists"] == true {
+				s.scroll[key], s.scrollReplies[id] = record, record
+				f.counts.ScrollWrites++
+			}
+			return handled
 		case "review":
 			return fixtureCAS(w, r, &s.review, fixtureRecord{"state": "unreviewed", "reviewed_at": nil}, id)
 		case "reader-preference", "reading-position":
@@ -189,6 +213,10 @@ func (f *Fixture) consoleControl(w http.ResponseWriter, r *http.Request) bool {
 		case "render-bootstrap":
 			selected := page
 			if path := r.URL.Query().Get("page_path"); path != "" {
+				if !slices.Contains([]string{"index.html", "second.html", "submitted.html", "card.svg", unmappedFile}, path) {
+					consoleFixtureError(w, 404, "NOT_FOUND", "missing_page")
+					return true
+				}
 				selected = path
 			}
 			reply(w, 200, renderEnvelope(r, fixtureRecord{"version_id": version, "viewer_profile": "html_js_v1", "default_page": page,

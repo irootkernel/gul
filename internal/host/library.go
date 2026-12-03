@@ -1,10 +1,9 @@
 package host
 
 import (
+	"context"
 	"errors"
 	"fmt"
-	"github.com/rootkernel/gul/internal/cockpit/fanin"
-	"github.com/rootkernel/gul/internal/domain"
 	"net"
 	"net/http"
 	"net/url"
@@ -13,11 +12,13 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/rootkernel/gul/internal/cockpit/contracts"
 	"github.com/rootkernel/gul/internal/cockpit/router"
 	"github.com/rootkernel/gul/internal/delivery/api"
 	"github.com/rootkernel/gul/internal/delivery/web"
+	"github.com/rootkernel/gul/internal/domain"
 )
 
 const DefaultLibraryPort = 17425
@@ -76,7 +77,7 @@ func libraryHandler(boundary *api.BrowserBoundary, routes, console *router.Route
 	})
 }
 
-func (r *cockpitRegistry) libraryDocuments(reserved []string, libraryOrigin, appOrigin string) http.Handler {
+func (r *cockpitRegistry) libraryDocuments(boundary *api.BrowserBoundary, routes *router.Router, libraryOrigin, appOrigin string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; form-action 'none'; frame-ancestors 'none'")
@@ -84,70 +85,145 @@ func (r *cockpitRegistry) libraryDocuments(reserved []string, libraryOrigin, app
 			http.NotFound(w, req)
 			return
 		}
-		if scope := api.LibraryGrantWorkspace(req.Context()); scope != "" {
-			session, err := r.principals.sessions.Current(req.Context())
-			if err != nil {
-				http.NotFound(w, req)
-				return
-			}
-			record, err := r.store.Get()
-			if err != nil {
-				http.NotFound(w, req)
-				return
-			}
-			registration := record.Tools[domain.ToolHaeryong]
-			if !registration.Enabled || len(registration.WorkspaceIDs) != 0 && !slices.Contains(registration.WorkspaceIDs, scope) {
-				http.NotFound(w, req)
-				return
-			}
-			if _, err := r.cockpitWorkspace(req.Context(), fanin.Viewer{PrincipalRef: session.PrincipalRef, Workspace: scope}); err != nil {
-				http.NotFound(w, req)
-				return
-			}
-		}
-		if strings.HasPrefix(req.URL.Path, contracts.LibraryLogicalPrefix) {
-			libraryLogicalRedirect(w, req)
-			return
-		}
 		desktop := req.TLS == nil && "http://"+req.Host == libraryOrigin
-		origins, err := r.libraryOrigins(req.Context(), reserved, desktop)
-		key := ""
-		if err == nil && len(origins) != 0 {
-			key = contracts.LibraryOriginsKey(origins)
-		}
 		returnOrigin := ""
+		var access router.Access
+		authenticated := desktop
 		if desktop {
 			returnOrigin = appOrigin
+			access = boundary.LocalLibraryDocumentAccess(req.Context())
+		} else {
+			var release func()
+			req, access, release, authenticated = boundary.BindLibraryDocument(req)
+			defer release()
 		}
-		web.LibraryDocument(w, origins, key, returnOrigin)
+		logical := strings.HasPrefix(req.URL.Path, contracts.LibraryLogicalPrefix)
+		if logical {
+			if !authenticated {
+				http.NotFound(w, req)
+				return
+			}
+		}
+		if !authenticated {
+			web.LibraryDocument(w, nil, "", returnOrigin)
+			return
+		}
+		query, err := url.ParseQuery(req.URL.RawQuery)
+		if logical && err == nil {
+			query, err = libraryLogicalSelection(req, api.LibraryGrantWorkspace(req.Context()))
+		}
+		if err != nil || !validLibraryViewQuery(query) {
+			http.NotFound(w, req)
+			return
+		}
+		ctx, cancel := context.WithTimeout(req.Context(), 5*time.Second)
+		defer cancel()
+		in := router.ReaderRequest{Document: query.Get("document_id"), Version: query.Get("version_id"), Workspace: query.Get("workspace")}
+		if !desktop && !query.Has("workspace") && in.Version != "" {
+			scopes := r.libraryDocumentScopes(ctx)
+			switch len(scopes) {
+			case 0:
+			case 1:
+				in.Workspace = scopes[0]
+				query.Set("workspace", in.Workspace)
+				logical = true
+			default:
+				if logical {
+					http.Redirect(w, req, contracts.LibraryViewPath+"?"+query.Encode(), http.StatusSeeOther)
+					return
+				}
+				web.LibraryDocument(w, nil, "", returnOrigin, scopes...)
+				return
+			}
+		}
+		var policy contracts.LibraryPolicy
+		if in.Version != "" {
+			var failure *router.Failure
+			policy, failure = routes.LibraryDocumentPolicy(ctx, access, in, boundary.LibraryReservedOrigins())
+			if logical && failure != nil {
+				http.NotFound(w, req)
+				return
+			}
+		}
+		if logical {
+			http.Redirect(w, req, contracts.LibraryViewPath+"?"+query.Encode(), http.StatusSeeOther)
+			return
+		}
+		web.LibraryDocument(w, policy.Origins, policy.Key, returnOrigin)
 	})
 }
 
-func libraryLogicalRedirect(w http.ResponseWriter, r *http.Request) {
+func (r *cockpitRegistry) libraryDocumentScopes(ctx context.Context) []string {
+	if r.workspaces == nil {
+		return nil
+	}
+	session, err := r.principals.sessions.Current(ctx)
+	if err != nil {
+		return nil
+	}
+	record, err := r.store.Get()
+	if err != nil {
+		return nil
+	}
+	reg := record.Tools[domain.ToolHaeryong]
+	if !reg.Enabled || !reg.Remote {
+		return nil
+	}
+	attachments, err := r.workspaces.List(ctx, session.SubjectID)
+	if err != nil {
+		return nil
+	}
+	var scopes []string
+	for _, attachment := range attachments {
+		if contracts.LibraryID(attachment.ID) && (len(reg.WorkspaceIDs) == 0 || slices.Contains(reg.WorkspaceIDs, attachment.ID)) {
+			if _, err := r.workspaces.VerifyLocalIdentity(ctx, session.SubjectID, attachment.ID); err == nil {
+				scopes = append(scopes, attachment.ID)
+			}
+		}
+	}
+	slices.Sort(scopes)
+	return scopes
+}
+
+func validLibraryViewQuery(query url.Values) bool {
+	for name, values := range query {
+		if len(values) != 1 || !slices.Contains([]string{"workspace", "document_id", "version_id", "page", "page_query", "page_fragment"}, name) {
+			return false
+		}
+	}
+	return len(query) == 0 ||
+		(contracts.ConsoleUUID(query.Get("document_id")) && contracts.ConsoleUUID(query.Get("version_id")) &&
+			(query.Get("workspace") == "" || contracts.LibraryID(query.Get("workspace"))) &&
+			(!query.Has("page") || contracts.ConsolePage(query.Get("page"))) &&
+			contracts.ConsolePageQuery(query.Get("page_query")) && contracts.ConsoleFragment(query.Get("page_fragment")))
+}
+
+func libraryLogicalSelection(r *http.Request, grantWorkspace string) (url.Values, error) {
 	parts := strings.Split(strings.TrimPrefix(r.URL.Path, contracts.LibraryLogicalPrefix), "/")
 	workspace := ""
-	if len(parts) == 4 && parts[0] == "w" && contracts.LibraryID(parts[1]) && api.DirectLoopback(r) && r.TLS == nil {
+	if len(parts) == 4 && parts[0] == "w" && contracts.LibraryID(parts[1]) {
 		workspace = parts[1]
 		parts = parts[2:]
 	}
 	query, err := url.ParseQuery(r.URL.RawQuery)
 	if len(parts) != 2 || !contracts.LibraryID(parts[0]) || !contracts.LibraryID(parts[1]) ||
 		workspace != "" && (!contracts.ConsoleUUID(parts[0]) || !contracts.ConsoleUUID(parts[1])) ||
-		r.URL.RawPath != "" || err != nil || !contracts.ConsolePage(query.Get("page")) ||
+		r.URL.RawPath != "" || err != nil || query.Has("page") && !contracts.ConsolePage(query.Get("page")) ||
 		!contracts.ConsolePageQuery(query.Get("page_query")) || !contracts.ConsoleFragment(query.Get("page_fragment")) {
-		http.NotFound(w, r)
-		return
+		return nil, errors.New("invalid Library logical route")
 	}
 	for name, values := range query {
 		if name != "page" && name != "page_query" && name != "page_fragment" || len(values) != 1 {
-			http.NotFound(w, r)
-			return
+			return nil, errors.New("invalid Library logical query")
 		}
 	}
 	query.Set("document_id", parts[0])
 	query.Set("version_id", parts[1])
+	if workspace == "" {
+		workspace = grantWorkspace
+	}
 	if workspace != "" {
 		query.Set("workspace", workspace)
 	}
-	http.Redirect(w, r, contracts.LibraryViewPath+"?"+query.Encode(), http.StatusSeeOther)
+	return query, nil
 }

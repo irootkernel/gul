@@ -313,7 +313,7 @@ func (c invocation) wire(op contracts.Operation, policy Policy, input Input, tru
 func (kind haeryongContent) validQuery(query url.Values) bool {
 	switch kind {
 	case haeryongFile:
-		return validQueryValue(query.Get("path"))
+		return contracts.ConsolePage(query.Get("path"))
 	case haeryongChunk:
 		return contracts.LibraryPage(query.Get("path")) && query.Get("kind") == "file"
 
@@ -331,7 +331,7 @@ func (kind haeryongContent) requestHeaders(original http.Header, op contracts.Op
 	var allow []string
 	switch kind {
 	case haeryongFile:
-		allow = []string{"Range", "If-Range", "ETag", "If-Match", "If-None-Match"}
+		allow = []string{"Range", "If-Range", "If-Match", "If-None-Match"}
 	case haeryongChunk:
 		allow = []string{uploadOffset, uploadDigest, uploadLength, uploadFinal}
 	}
@@ -349,14 +349,14 @@ func (kind haeryongContent) requestHeaders(original http.Header, op contracts.Op
 	switch kind {
 	case haeryongFile:
 		rangeValue, ifRange := headers.Get("Range"), headers.Get("If-Range")
-		if rangeValue != "" && len(original.Values("If-Range")) != 0 && ifRange == "" {
-			// Filtering must not turn a conditional range into an unconditional one.
-			return nil, false
+		for _, name := range allow {
+			if !slices.Equal(original.Values(name), headers.Values(name)) {
+				return nil, false
+			}
 		}
 		if rangeValue != "" && !validByteRange(rangeValue) || ifRange != "" && (rangeValue == "" || !validIfRange(ifRange)) ||
-			headers.Get("ETag") != "" && !validETag(headers.Get("ETag")) ||
 			headers.Get("If-Match") != "" && !validETag(headers.Get("If-Match")) ||
-			headers.Get("If-None-Match") != "" && !validETag(headers.Get("If-None-Match")) {
+			headers.Get("If-None-Match") != "" && headers.Get("If-None-Match") != "*" && !validETag(headers.Get("If-None-Match")) {
 			return nil, false
 		}
 	case haeryongChunk:

@@ -1,8 +1,6 @@
 package contracts
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"net"
 	"net/url"
@@ -35,7 +33,7 @@ func LibraryPage(page string) bool {
 
 func normalizeOrigin(raw string) (string, error) {
 	u, err := url.Parse(raw)
-	if err != nil || u.User != nil || u.Path != "" || u.RawQuery != "" || u.ForceQuery ||
+	if err != nil || u.User != nil || u.Path != "" || u.RawQuery != "" || u.ForceQuery || strings.HasSuffix(u.Host, ":") ||
 		u.Fragment != "" || u.Opaque != "" || strings.Contains(raw, "#") ||
 		(u.Scheme != "http" && u.Scheme != "https") {
 		return "", errors.New("invalid content origin")
@@ -67,43 +65,6 @@ func normalizeOrigin(raw string) (string, error) {
 func DesktopLibraryOrigin(origin string) bool {
 	canonical, err := normalizeOrigin(origin)
 	return err == nil && origin == canonical && strings.HasPrefix(origin, "http://127.0.0.1:")
-}
-
-// LibraryOrigins validates Describe origins and selects only the current shell's
-// renderer topology. The returned set is safe to use as CSP source expressions.
-func LibraryOrigins(published, reserved []string, desktop bool) ([]string, error) {
-	blocked := make(map[string]bool, len(reserved))
-	for _, raw := range reserved {
-		if raw != "" {
-			origin, err := normalizeOrigin(raw)
-			if err != nil {
-				return nil, err
-			}
-			blocked[origin] = true
-		}
-	}
-	var result []string
-	for _, raw := range published {
-		origin, err := normalizeOrigin(raw)
-		if err != nil || blocked[origin] {
-			return nil, errors.New("invalid or Gul-owned renderer origin")
-		}
-		u, _ := url.Parse(origin)
-		ip := net.ParseIP(u.Hostname())
-		local := u.Hostname() == "localhost" || strings.HasSuffix(u.Hostname(), ".localhost") ||
-			ip != nil && (ip.IsLoopback() || ip.IsUnspecified())
-		if desktop && u.Scheme == "http" && u.Hostname() == "127.0.0.1" && u.Port() != "" ||
-			!desktop && u.Scheme == "https" && !local && (ip != nil || strings.Contains(u.Hostname(), ".")) {
-			result = append(result, origin)
-		}
-	}
-	slices.Sort(result)
-	return slices.Compact(result), nil
-}
-
-func LibraryOriginsKey(origins []string) string {
-	digest := sha256.Sum256([]byte(strings.Join(origins, " ")))
-	return hex.EncodeToString(digest[:])
 }
 
 func LibraryHandoff(renderOrigin, raw string, allowed []string) (string, string, bool) {

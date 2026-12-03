@@ -85,7 +85,7 @@ func TestHaeryongK2UDSSmoke(t *testing.T) {
 	if err != nil || len(socket) > 103 {
 		t.Fatalf("invalid test socket length %d: %v", len(socket), err)
 	}
-	runCtx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	runCtx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
 	defer cancel()
 	command := func(args ...string) *exec.Cmd {
 		cmd := exec.CommandContext(runCtx, binary, append(args, "--profile", "e21", "--data-dir", profile, "--json", "--no-input")...)
@@ -154,6 +154,13 @@ func TestHaeryongK2UDSSmoke(t *testing.T) {
 		"Aquarium-Auth-Strength": {"session"}, "Aquarium-Request-Id": {"isolated-k2-smoke-request"}}
 	call := func(id string, input serviceclient.Request, output any, statuses ...int) http.Header {
 		t.Helper()
+		switch id {
+		case "get-configuration", "head-configuration", "get-uploads-id", "library-capabilities",
+			"library-documents", "library-file", "library-projects", "library-versions",
+			"post-imports", "post-uploads", "post-uploads-id-complete", "upload-entry-put":
+		default:
+			t.Fatalf("operation outside profile smoke allowlist: %s", id)
+		}
 		headers := trusted.Clone()
 		for name, values := range input.TrustedHeader {
 			headers[name] = values
@@ -281,6 +288,11 @@ func TestHaeryongK2UDSSmoke(t *testing.T) {
 	}
 	file.Header = http.Header{"If-None-Match": {fileHeaders.Get("ETag")}}
 	call("library-file", file, nil, http.StatusNotModified)
+	file.Header = nil
+	fullFile := call("library-file", file, nil, http.StatusOK)
+	if !strings.HasPrefix(fullFile.Get("Accept-Ranges"), "bytes") {
+		t.Fatal("profile file did not support byte ranges")
+	}
 
 	t.Run("console", func(t *testing.T) {
 		routes := router.New(func(context.Context, domain.ToolID, string, bool) (router.Target, error) {
@@ -394,7 +406,6 @@ func TestHaeryongK2UDSSmoke(t *testing.T) {
 	if end, err := client.PrincipalEndOperation(); err != nil || end != "render-principal-end" {
 		t.Fatalf("K2 principal end: %q, %v", end, err)
 	}
-	call("render-principal-end", serviceclient.Request{}, nil, http.StatusNoContent)
 
 	// Trigger K2's resync frame against the isolated event stream.
 	streamCtx, stop := context.WithTimeout(runCtx, 5*time.Second)
@@ -439,11 +450,147 @@ func TestHaeryongK2UDSSmoke(t *testing.T) {
 			t.Fatalf("remote %s: %+v", id, failure)
 		}
 	}
+	haeryongMappingSmoke(t, runCtx, command, profile, reg, doc.Version, address)
+	t.Log("profile-only operation allowlist exercised with 0 render Open calls")
 	stopDaemon()
 	if health, _ := serviceclient.CheckHealth(runCtx, reg); health != domain.ToolUnavailable {
 		t.Fatalf("stopped K2 Library health: %s", health)
 	}
 
+}
+
+func haeryongMappingSmoke(t *testing.T, ctx context.Context, command func(...string) *exec.Cmd, profile string,
+	reg serviceclient.Registration, version string, managementPort int) {
+	t.Helper()
+	clientDir := filepath.Join(profile, "client")
+	credential := filepath.Join(clientDir, "credential.json")
+	endpoint := fmt.Sprintf("http://127.0.0.1:%d", managementPort)
+	run := func(input []byte, out any, args ...string) (string, error) {
+		if !slices.Contains([]string{"auth", "config"}, args[0]) {
+			t.Fatal("command outside profile config allowlist")
+		}
+		if args[0] == "config" || args[1] == "connect" {
+			args = append(args, "--client-dir", clientDir, "--credential", credential, "--endpoint", endpoint)
+		}
+		cmd := command(args...)
+		cmd.Stdin = bytes.NewReader(input)
+		raw, err := cmd.Output()
+		var envelope struct {
+			Data  json.RawMessage       `json:"data"`
+			Error struct{ Code string } `json:"error"`
+		}
+		_ = json.Unmarshal(raw, &envelope)
+		if err != nil {
+			code := envelope.Error.Code
+			if code != "" && !contracts.ConsoleToken(code, 96) {
+				code = ""
+			}
+			return code, err
+		}
+		if out != nil {
+			return "", json.Unmarshal(envelope.Data, out)
+		}
+		return "", nil
+	}
+	var pending struct {
+		ID     string `json:"pairing_id"`
+		Code   string `json:"code"`
+		Origin string `json:"origin"`
+		ETag   string `json:"etag"`
+	}
+	if code, err := run(nil, &pending, "auth", "connect"); err != nil || !contracts.ConsoleUUID(pending.ID) || pending.Origin != endpoint {
+		t.Fatalf("isolated owner pairing creation (%s): %v", code, err)
+	}
+	intent, _ := json.Marshal(map[string]string{"code": pending.Code, "origin": endpoint, "etag": pending.ETag, "operation_id": uuid.NewString()})
+	if code, err := run(intent, nil, "auth", "approve", pending.ID); err != nil {
+		t.Fatalf("isolated owner pairing approval (%s): %v", code, err)
+	}
+	var paired struct{ Connected bool }
+	if code, err := run(nil, &paired, "auth", "connect"); err != nil || !paired.Connected {
+		t.Fatalf("isolated owner pairing redemption (%s): %v", code, err)
+	}
+	const shell = "https://gul-k2-smoke.ts.net:443"
+	const remote = "https://gul-k2-smoke.ts.net:24443"
+	port, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	upstream := "http://" + port.Addr().String()
+	defer port.Close()
+	number := port.Addr().(*net.TCPAddr).Port
+	if number < 10000 || number == managementPort {
+		t.Fatal("test upstream overlaps a reserved or management port")
+	}
+	apply := func(stage string, patch any) error {
+		var config struct {
+			Revision int64 `json:"config_revision"`
+		}
+		if code, err := run(nil, &config, "config", "show"); err != nil || config.Revision < 1 {
+			t.Fatalf("isolated config revision for %s (%s): %v", stage, code, err)
+		}
+		filename := filepath.Join(profile, stage+".json")
+		raw, _ := json.Marshal(patch)
+		if err := os.WriteFile(filename, raw, 0600); err != nil {
+			t.Fatal(err)
+		}
+		rev := strconv.FormatInt(config.Revision, 10)
+		var plan struct {
+			Result struct {
+				ID string `json:"plan_id"`
+			} `json:"result"`
+		}
+		if code, err := run(nil, &plan, "config", "plan", filename, "--expected-config-revision", rev); err != nil {
+			return fmt.Errorf("isolated %s plan rejected (%s): %w", stage, code, err)
+		}
+		if !contracts.ConsoleUUID(plan.Result.ID) {
+			t.Fatal("config plan did not return a canonical plan ID")
+		}
+		if code, err := run(nil, nil, "config", "apply", plan.Result.ID, "--expected-config-revision", rev, "--confirmed"); err != nil {
+			return fmt.Errorf("isolated %s apply rejected (%s): %w", stage, code, err)
+		}
+		return nil
+	}
+	if err := apply("shell-origin", map[string]any{"shell_origins": []map[string]string{{"origin": shell, "scope": "remote",
+		"reader_route_template": "/cockpit/library/route/{document_id}/{version_id}"}}}); err != nil {
+		t.Log(err)
+	}
+	if err := apply("renderer-mapping", map[string]any{"network": map[string]any{"renderer_mappings": []map[string]any{{
+		"version_id": version, "origin": remote, "upstream": upstream, "reassignable": false,
+	}}}}); err != nil {
+		t.Fatalf("live K2 renderer mapping failed: %v", err)
+	}
+	var client *serviceclient.Client
+	for {
+		var err error
+		client, err = serviceclient.Connect(ctx, reg)
+		if err == nil {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatalf("reconnect to owned profile after mapping apply: %v", err)
+		case <-time.After(25 * time.Millisecond):
+		}
+	}
+	defer client.CloseIdleConnections()
+	policy, err := client.LibraryPolicy(shell, version, nil, false)
+	if err != nil || !slices.Equal(policy.Origins, []string{remote}) {
+		t.Fatalf("mapped Tailnet policy: %+v (%v)", policy, err)
+	}
+	for _, test := range []struct {
+		shell, version, block string
+		local                 bool
+	}{
+		{"https://different.ts.net", version, contracts.RendererRemoteUnmapped, false},
+		{shell, uuid.NewString(), contracts.RendererRemoteUnmapped, false},
+		{"http://127.0.0.1:17425", version, contracts.RendererTailnetFirst, true},
+	} {
+		policy, err := client.LibraryPolicy(test.shell, test.version, nil, test.local)
+		if err != nil || len(policy.Origins) != 0 || policy.Block != test.block {
+			t.Fatalf("expected %s: %+v (%v)", test.block, policy, err)
+		}
+	}
+	t.Log("mapping-only owner plan/apply and fresh typed Describe passed")
 }
 
 func originStateMetadata(t *testing.T, path string) map[string]string {

@@ -1369,10 +1369,12 @@ page in the pinned HTTPS app window. The Tailnet viewer stays on the admitted
 Serve HTTPS origin and uses the browser session with exact Origin and Fetch
 Metadata checks.
 
-The viewer route serves a fresh no-store HTML response with renderer
-`frame-src` and `form-action` derived from the pinned producer's describe
-response. An explicit Open compares the document's origin-set digest against
-fresh discovery. Gul journals Open under PrincipalService before dispatch and
+The viewer route serves no-store HTML with identical renderer `frame-src`
+and `form-action` sources. Fresh, peer-verified K2 Describe identifies the
+exact Tailnet mapping for the selected version and the verified local origin
+set for Gul.app. The policy key binds the shell, version, producer generation
+and ingress-specific origins. Open compares it with fresh discovery before
+dispatch. Gul journals Open under PrincipalService before dispatch and
 can close a confirmed session using its version and session IDs. The browser
 consumes the one-use form secret and uses a new private port for each rendered
 page. Page navigation retains the frame and its lease. Invalidation or an
@@ -1380,14 +1382,30 @@ unsuccessful revalidation disposes of both and requests Close.
 
 The desktop grant carries its selected, verified workspace on the server.
 The scoped viewer returns through
-`/cockpit/library/route/w/<workspace>/<document>/<version>`. Gul requires
-the same workspace in the grant, the logical return and the viewer selection
-before admitting the navigation. The viewer's Library link returns to
-`/cockpit/library/w/<workspace>` after the same-window link receives a
-successful Close response. Reader routes carry document anchors in
+`/cockpit/library/route/w/<workspace>/<document>/<version>`. A raw return
+recovers the grant workspace on the local listener. On Tailnet, Gul offers
+the currently verified scopes when more than one workspace can serve the
+return. Reader routes carry document anchors in
 `page_fragment` and regions in `#region=…`. The loopback console admits
 `get-versions-id-reading-position` and
 `put-versions-id-reading-position`. The write uses `SaveReadingPosition`.
+
+Gul-controlled navigation waits for Close. If the browser loses its 204, it
+can repeat the exact tuple. The router serializes Close and retains a short
+receipt after K2 acknowledges closure and Gul deletes the journal handle.
+`ReadPagePosition` and `SavePagePosition` require an active renderer lease.
+The shell restores and samples scroll through its current per-page channel.
+The first sample establishes a baseline. Changed samples use a page CAS and
+keep their key on retry.
+
+Tailnet attachments use the existing authenticated `Cockpit/Download` POST.
+The Service Worker claims a top-level navigation by its private, random,
+one-use transfer ID. It verifies the registering client is alive and checks
+the replacing client when the browser supplies it. The tab then starts the
+POST and transfers the response stream. The worker receives bytes and
+attachment headers.
+The application server returns 404 for the synthetic URL. Blob preparation
+uses a separate click and a 16 MiB memory ceiling.
 An automatic K2 PUT for a null page receives the authoritative GET as a
 compatibility response. Explicit saves and validated location changes within
 a user-opened native viewer store page path, query and fragment using CAS.

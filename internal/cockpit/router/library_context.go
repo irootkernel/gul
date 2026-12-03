@@ -92,6 +92,9 @@ func (r *Router) LibraryContext(ctx context.Context, access Access, in LibraryCo
 		return nil, 0, failure
 	}
 	defer target.Service.CloseIdleConnections()
+	if failure := ownsRender(ctx, target, in.RenderRequest); failure != nil {
+		return nil, 0, failure
+	}
 	key := contextRenderKey(target.Service, identity, in.Version, in.Session)
 	if !r.renderContextActive(key) {
 		return nil, 0, denied()

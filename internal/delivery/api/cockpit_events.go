@@ -187,6 +187,12 @@ func boundedCockpitJSON(w http.ResponseWriter, r *http.Request, dst any, limit i
 				}
 			}
 		}
+		if position, present := object["position"]; present {
+			point, ok := position.(map[string]any)
+			if !ok || len(point) != 2 || point["scroll_x"] == nil || point["scroll_y"] == nil {
+				return false
+			}
+		}
 	}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()

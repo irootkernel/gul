@@ -13,7 +13,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.dont_write_bytecode = True
@@ -21,6 +21,7 @@ helpers = runpy.run_path(str(ROOT / "frontend/browser/verify-v2-acceptance.py"))
 DOCUMENT = "10000000-0000-0000-0000-000000000001"
 VERSION = "10000000-0000-0000-0000-000000000002"
 UNMAPPED = "10000000-0000-0000-0000-000000000008"
+MAPPED = "10000000-0000-0000-0000-000000000012"
 VIEW = "/cockpit/library/view?" + urlencode({"document_id": DOCUMENT, "version_id": VERSION, "page": "index.html"})
 READER = "/reader?" + urlencode({"document_id": DOCUMENT, "version_id": VERSION})
 
@@ -64,7 +65,7 @@ def campaign(root, process, info, port):
     private_values = set()
     config.write_text(json.dumps({"browser": {
         "browserName": "chromium", "isolated": False, "userDataDir": str(root / "browser"),
-        "contextOptions": {"serviceWorkers": "block"},
+        "contextOptions": {"serviceWorkers": "allow", "acceptDownloads": True},
         "launchOptions": {"channel": "chrome", "headless": False, "args": [
             f"--ignore-certificate-errors-spki-list={pins}", "--no-proxy-server",
             f"--host-resolver-rules=MAP {info['tailnet_name']} 127.0.0.1, EXCLUDE 127.0.0.1, MAP * ~NOTFOUND",
@@ -127,6 +128,101 @@ def campaign(root, process, info, port):
             await open().click(); await watch; await ready();
             return (await (await opened).json()).session_id;
         """)
+
+    def verify_tailnet_admission():
+        credentials = run("""
+            await page.goto(input + '/settings');
+            const cookies = await page.context().cookies(input);
+            const response = await page.evaluate(() => fetch('/gul.v2.AuthService/GetSession',{method:'POST',
+              headers:{'Content-Type':'application/json','Connect-Protocol-Version':'1','X-Gul-Request':'1'},body:'{}'}).then(r=>r.json()));
+            const token = cookies.find(c=>c.name==='__Host-gul-session')?.value;
+            if (!token || !response.session?.csrfToken) throw Error('fixture session missing');
+            return [token,response.session.csrfToken];
+        """, info["tailnet"])
+        private_values.update(credentials)
+        origin = info["tailnet"]
+        headers = {"Host": origin.removeprefix("https://"), "Origin": origin, "Content-Type": "application/json",
+                   "X-Gul-Request": "1", "X-Gul-CSRF": credentials[1], "Cookie": "__Host-gul-session="+credentials[0],
+                   "Sec-Fetch-Site": "same-origin", "Sec-Fetch-Mode": "cors", "Sec-Fetch-Dest": "empty"}
+        render = {"version_id": VERSION, "workspace": "", "session_id": VERSION}
+        reader = {"version_id": VERSION, "workspace": "", "document_id": DOCUMENT, "page": "index.html"}
+        calls = {"/gul.v2.Library/"+op: render for op in ["Renew", "Close", "Watch"]}
+        calls.update({
+            "/gul.v2.Library/ReadBootstrap": reader,
+            "/gul.v2.Library/Open": {**reader, "content_origins_key": "0"*64},
+            "/gul.v2.Library/ReadPagePosition": {**render, **reader},
+            "/gul.v2.Library/SavePagePosition": {**render, **reader, "key": VERSION, "if_none_match": "*",
+                                                  "position": {"scroll_x": 0, "scroll_y": 25}},
+            "/gul.v2.Cockpit/Download": {"tool": "haeryong", "operation": "library-file",
+                                         "arguments": {"params": {"id": UNMAPPED}, "query": {"path": "notes/unmapped.txt"}}},
+        })
+        start = control()["Business"]
+        tls = ssl._create_unverified_context()
+        conn = http.client.HTTPSConnection("127.0.0.1", port, context=tls, timeout=5)
+        try:
+            for endpoint, body in calls.items():
+                for field, value in [
+                    ("Origin", None), ("Origin", info["render_origins"][0][1]),
+                    ("Sec-Fetch-Site", None), ("Sec-Fetch-Site", "same-site"),
+                    ("Sec-Fetch-Mode", None), ("Sec-Fetch-Mode", "navigate"),
+                    ("Sec-Fetch-Dest", None), ("Sec-Fetch-Dest", "iframe"),
+                    ("Sec-Fetch-User", "?1"), ("X-Gul-Request", None),
+                    ("X-Gul-CSRF", "wrong"), ("X-Gul-CSRF", None), ("Cookie", None),
+                ]:
+                    modified = dict(headers)
+                    if value is None:
+                        modified.pop(field, None)
+                    else:
+                        modified[field] = value
+                    conn.request("POST", endpoint, json.dumps(body), modified)
+                    denial = conn.getresponse()
+                    denial.read()
+                    if denial.status not in (401, 403):
+                        raise AssertionError(f"{endpoint} accepted changed {field}: HTTP {denial.status}")
+                payload = json.dumps(body).encode()
+                for field in ("Origin", "X-Gul-Request", "X-Gul-CSRF", "Cookie",
+                              "Sec-Fetch-Site", "Sec-Fetch-Mode", "Sec-Fetch-Dest"):
+                    conn.putrequest("POST", endpoint, skip_host=True, skip_accept_encoding=True)
+                    for name, value in headers.items():
+                        conn.putheader(name, value)
+                    conn.putheader(field, headers[field])
+                    conn.putheader("Content-Length", str(len(payload)))
+                    conn.endheaders(payload)
+                    denial = conn.getresponse()
+                    denial.read()
+                    assert denial.status in (401, 403), f"{endpoint} accepted duplicate {field}: HTTP {denial.status}"
+            for operation, arguments in {
+                "lifecycle-plan-create": {"params": {"id": DOCUMENT}, "body": {"action": "trash"}},
+                "delete-annotations-id": {"params": {"id": DOCUMENT}, "body": {}},
+                "configuration-plan-create": {"body": {"expected_config_revision": 1}},
+                "post-uploads": {"body": {}},
+            }.items():
+                # Invoke shares the two-per-second mutation budget.
+                time.sleep(0.55)
+                body = {"tool": "haeryong", "operation": operation, "key": VERSION, "arguments": arguments}
+                conn.request("POST", "/gul.v2.Cockpit/Invoke", json.dumps(body), headers)
+                denial = conn.getresponse()
+                denial.read()
+                assert denial.status in (403, 404), f"Tailnet {operation} returned HTTP {denial.status}"
+        finally:
+            conn.close()
+        assert control()["Business"] == start, "rejected Tailnet requests dispatched to K2"
+        return headers
+
+    def verify_local_save_denial():
+        start = control()["Business"]
+        local = urlsplit(info["library"])
+        conn = http.client.HTTPConnection(local.hostname, local.port, timeout=5)
+        try:
+            conn.request("GET", "/_gul/library-save/" + "0"*32, headers={
+                "Sec-Fetch-Site": "same-origin", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document",
+            })
+            denial = conn.getresponse()
+            denial.read()
+            assert denial.status == 404, f"local synthetic save returned HTTP {denial.status}"
+        finally:
+            conn.close()
+        assert control()["Business"] == start, "local synthetic save reached K2"
 
     def verify_frame_boundary(grant, tailnet=False):
         opens = control()["Opens"]
@@ -234,7 +330,8 @@ def campaign(root, process, info, port):
             }, input);
             if (!handed) throw Error('wrong scoped native Library handoff');
             return true;
-        """, {"origin": info["origin"], "base": base, "reader": READER, "path": scoped_view, "library": info["library"]})
+        """, {"origin": info["origin"], "base": base, "reader": READER,
+              "path": scoped_view.replace("&page=index.html", ""), "library": info["library"]})
         assert control()["Opens"] == 0, "desktop console pre-opened the renderer"
         grant = desktop_grant(root, port, info, workspace)
         private_values.add(grant)
@@ -270,7 +367,36 @@ def campaign(root, process, info, port):
         """, {"origin": info["library"], "grant": grant, "view": scoped_view,
               "renderer": info["render_origins"][0][0], "remote": info["render_origins"][0][1]})
         assert control()["Opens"] == 0, "desktop entry sent Open"
+        run("""
+            const cold = await page.goto(input.origin + input.cold);
+            if (!cold.headers()['content-security-policy'].includes("form-action 'none'; frame-src 'none'")) throw Error('cold local CSP was not closed');
+            await page.getByText('이 버전은 Tailnet에서 먼저 열어야 합니다.',{exact:false}).waitFor();
+            if (await open().count()) throw Error('cold local Open offered');
+            await page.goto(input.origin + input.current);
+            return true;
+        """, {"origin": info["library"], "current": scoped_view, "cold": scoped_view.replace(VERSION, MAPPED)})
+        assert control()["Opens"] == 0, "cold local version changed a producer reservation"
         original_session = open_ready()
+        scroll_before = control()["ScrollWrites"]
+        run("""
+            const body = frame().locator('body');
+            await body.evaluate(() => new Promise(resolve => {
+              const done = () => window.fixture.messages.some(m=>m.type==='reader.position.request');
+              const tick = () => done() ? resolve() : requestAnimationFrame(tick); tick();
+            }));
+            // The leading capture only establishes the baseline.
+            await page.waitForTimeout(200);
+            await page.route('**/gul.v2.Library/SavePagePosition', async route => {
+              const response = await route.fetch();
+              if (response.ok()) await route.abort('failed');
+              else await route.fulfill({response});
+            },{times:1});
+            await body.evaluate(() => scrollTo(0,320));
+            const saved = await page.waitForResponse(r=>r.url().endsWith('/gul.v2.Library/SavePagePosition') && r.ok());
+            if ((await saved.json()).value.position.scroll_y !== 320) throw Error('scroll correlation or retry mismatch');
+            return true;
+        """)
+        assert control()["ScrollWrites"] == scroll_before + 1, "initial scroll or lost receipt repeated the CAS"
         verify_frame_boundary(grant)
         run("""
             await frame().locator('#context').click();
@@ -320,6 +446,16 @@ def campaign(root, process, info, port):
                 const key = request.postDataJSON();
                 return key?.workspace === input.workspace && key.session_id === sessionId;
               });
+              if (sessionId === input.session) {
+                await page.route('**/gul.v2.Library/Close', async route => {
+                  const reply = await route.fetch();
+                  if (reply.status() !== 204) throw Error('producer Close was unconfirmed');
+                  await route.abort('failed');
+                },{times:1});
+                await link.click();
+                await page.getByRole('alert').filter({hasText:'뷰어 연결을 닫지 못했습니다'}).waitFor();
+                if (!page.url().startsWith(input.library)) throw Error('navigation proceeded without Close response');
+              }
               await link.click();
               if ((await close).status() !== 204) throw Error('scoped Library return did not complete Close');
               await page.waitForURL(destination);
@@ -346,6 +482,7 @@ def campaign(root, process, info, port):
         """, {"workspace": workspace, "grant": grant, "origin": info["origin"], "library": info["library"], "base": base,
               "session": original_session})
         closed(previous, count=2)
+        verify_local_save_denial()
 
         previous_opens = control()["Opens"]
         run("""
@@ -356,9 +493,45 @@ def campaign(root, process, info, port):
             return true;
         """, {"origin": info["tailnet"], "password": info["password"]})
         console_campaign(run, control, info)
+        tailnet_headers = verify_tailnet_admission()
         assert control()["Opens"] == previous_opens, "Tailnet console pre-opened the renderer"
         run("""
-            const response = await page.goto(input.origin + input.view);
+            const response = await page.goto(input.tailnet + input.mapped + '&workspace=');
+            const csp = response.headers()['content-security-policy'];
+            if (!csp.includes('form-action '+input.renderer+'; frame-src '+input.renderer) || csp.includes(input.other)) {
+              throw Error('version-specific Tailnet policy crossed mappings: '+response.status()+' '+csp);
+            }
+            await open().click();
+            await ready();
+            await page.getByRole('link',{name:'Library',exact:true}).click();
+            await page.waitForURL(input.tailnet + '/cockpit/library');
+            return true;
+        """, {"tailnet": info["tailnet"], "mapped": VIEW.replace(VERSION, MAPPED),
+              "renderer": info["render_origins"][2][1], "other": info["render_origins"][0][1]})
+        assert control()["Opens"] == previous_opens + 1, "mapped remote first Open did not dispatch exactly once"
+        run("""
+            const warmed = await page.goto(input.library + input.mapped);
+            if (!warmed.headers()['content-security-policy'].includes(input.upstream)) throw Error('remote first Open did not publish local overlap');
+            await open().click();
+            await ready();
+            if (!await frame().locator('body').evaluate((_,origin)=>location.origin===origin,input.upstream)) throw Error('local Open missed the registered upstream');
+            await page.getByRole('link',{name:'Library',exact:true}).click();
+            await page.waitForURL(input.destination);
+            return true;
+        """, {"library": info["library"], "mapped": scoped_view.replace(VERSION,MAPPED),
+              "upstream": info["render_origins"][2][0], "destination": info["origin"]+base})
+        run("""
+            await page.goto(input.view);
+            const opened = page.waitForResponse(r=>r.url().endsWith('/gul.v2.Library/Open') && r.status()===201);
+            await open().click();
+            if ((await (await opened).json()).render_origin !== input.renderer) throw Error('explicit non-HTML Open escaped its mapped origin');
+            await frame().locator('svg').waitFor();
+            await page.getByRole('link',{name:'Library',exact:true}).click();
+            return true;
+        """, {"view": info["tailnet"]+VIEW.replace("index.html", "card.svg")+"&workspace=",
+              "renderer": info["render_origins"][0][1]})
+        run("""
+            const response = await page.goto(input.origin + input.view + '&workspace=');
             const csp = response.headers()['content-security-policy'];
             if (!csp.includes('frame-src ' + input.remote) || csp.includes('http://127.0.0.1')) throw Error('wrong Tailnet CSP');
             return true;
@@ -414,6 +587,7 @@ def campaign(root, process, info, port):
             open_ready()
             before = control()["Closes"]
             control(event)
+            print(f"Library viewer revalidation on {event}", flush=True)
             run("""
                 await page.getByRole('alert').filter({hasText:'뷰어 연결이 종료되었습니다'}).waitFor();
                 await page.locator('iframe.library-viewer-frame').waitFor({state:'detached'});
@@ -424,50 +598,171 @@ def campaign(root, process, info, port):
 
         # INIT-02 Scenario 4: an unmapped Tailnet version remains downloadable.
         before_unmapped = control()["Opens"]
-        run("""
+        before_files = control()["FileReads"]
+        download_engine = run("""
             const mappedView = page.url();
-            await page.goto(input.origin + input.view);
-            const denied = page.waitForResponse(r => r.url() === input.origin + '/gul.v2.Library/Open' &&
-              r.request().method() === 'POST');
-            await open().click();
-            const refusal = await denied;
-            if (refusal.status() !== 403) {
-              throw Error('unmapped version did not return its render refusal');
-            }
-            await page.getByRole('alert').filter({hasText:'Library 문서를 열 수 없습니다.'}).waitFor();
-            if (await page.locator('iframe.library-viewer-frame').count()) throw Error('unmapped version rendered inline');
-
-            const attachment = await page.evaluate(async input => {
-              const headers = {'Content-Type':'application/json','Connect-Protocol-Version':'1','X-Gul-Request':'1'};
-              const session = await fetch('/gul.v2.AuthService/GetSession',{method:'POST',headers,body:'{}'});
-              headers['X-Gul-CSRF'] = (await session.json()).session.csrfToken;
-              const response = await fetch('/gul.v2.Cockpit/Download',{method:'POST',headers,body:JSON.stringify({
-                tool:'haeryong',operation:'library-file',arguments:{params:{id:input.version},query:{path:input.file}}
-              })});
-              return {status:response.status,disposition:response.headers.get('content-disposition'),
-                sniff:response.headers.get('x-content-type-options'),text:await response.text()};
-            },input);
-            if (attachment.status !== 200 || !/^attachment;[ ]*filename=/i.test(attachment.disposition ?? '') ||
-                attachment.sniff !== 'nosniff' || attachment.text !== 'fixture unmapped version\\n') throw Error('unmapped attachment regression');
+            const view = input.origin + input.view + '&workspace=';
+            const response = await page.goto(view);
+            if (!response.headers()['content-security-policy'].includes("form-action 'none'; frame-src 'none'")) throw Error('unmapped CSP');
+            const action = path => page.getByRole('listitem').filter({hasText:path})
+              .getByRole('button',{name:'파일 다운로드',exact:true});
+            await action('notes/unmapped.txt').waitFor();
+            const markup = page.getByRole('listitem').filter({hasText:'notes/<em>자료.txt'});
+            if (await markup.count() !== 1 || await markup.locator('em').count()) throw Error('filename rendered as markup');
+            if (await open().count() || await page.locator('iframe.library-viewer-frame').count()) throw Error('unmapped version rendered inline');
+            await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+            const worker = page.context().serviceWorkers().find(w=>w.url().endsWith('/service-worker.js'));
+            if (!worker) throw Error('active Library worker is missing from the browser context');
+            const support = await worker.evaluate(() => ({
+              replacingClient: 'replacesClientId' in FetchEvent.prototype,
+              engine: navigator.userAgent.split(' ').find(word => word.startsWith('Chrome/')) ?? 'unknown',
+            }));
+            const other = await page.context().newPage();
+            try {
+              const savePrefix = input.origin + '/_gul/library-save/';
+              async function denyInSecondTab(url) {
+                await other.goto(view);
+                await other.waitForFunction(() => !!navigator.serviceWorker.controller);
+                const response = other.waitForNavigation();
+                await other.evaluate(target => location.assign(target), url);
+                if ((await response)?.status() !== 404) throw Error('second tab unexpectedly admitted a transfer');
+              }
+              async function save(path, filename, verify) {
+                const saved = page.waitForEvent('download');
+                await action(path).click();
+                const file = await saved;
+                if (!file.url().startsWith(savePrefix) || file.suggestedFilename() !== filename || page.url() !== view) {
+                  throw Error('download did not use the current viewer and synthetic navigation');
+                }
+                await verify(await file.createReadStream());
+                await denyInSecondTab(file.url());
+              }
+              const id = await page.evaluate(async () => {
+                const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2,'0')).join('');
+                const channel = new MessageChannel();
+                const registered = Promise.race([new Promise(resolve => channel.port1.onmessage = e => resolve(e.data)),
+                  new Promise(resolve => setTimeout(() => resolve('timeout'), 3500))]);
+                navigator.serviceWorker.controller.postMessage({type:'gul.library-save',id},[channel.port2]);
+                if (await registered !== 'registered') throw Error('worker did not register test navigation');
+                return id;
+              });
+              // Chrome omits the replacing client ID. Exercise a guess while
+              // A's private ID is live, then replay A's actual URLs after use.
+              await denyInSecondTab(savePrefix + (support.replacingClient ? id : '0'.repeat(32)));
+              await page.waitForTimeout(5100);
+              await denyInSecondTab(savePrefix + id);
+              await save('notes/unmapped.txt', 'unmapped.txt', async stream => {
+                let bytes = '';
+                for await (const chunk of stream) bytes += chunk.toString();
+                if (bytes !== 'fixture unmapped version\\n') throw Error('streamed attachment bytes changed');
+              });
+              await save('notes/large.txt', 'large.txt', async stream => {
+                let size = 0;
+                for await (const chunk of stream) {
+                  size += chunk.length;
+                  if (!chunk.every(byte => byte === 65)) throw Error('large attachment bytes changed');
+                }
+                if (size !== 17 * 1024 * 1024) throw Error('large streamed attachment was truncated');
+              });
+              await page.evaluate(() => {
+                window.librarySavePagehides = 0;
+                window.addEventListener('pagehide', () => {window.librarySavePagehides++;});
+              });
+              const unavailable = page.waitForResponse(r => r.url().endsWith('/gul.v2.Cockpit/Download') && !r.ok());
+              await action('notes/unavailable.txt').click();
+              await unavailable;
+              await page.getByRole('alert').filter({hasText:'파일을 다운로드할 수 없습니다.'}).waitFor();
+              if (page.url() !== view || await page.evaluate(() => window.librarySavePagehides) !== 0 ||
+                  await page.locator('iframe.library-viewer-frame').count()) {
+                throw Error('failed K2 file read replaced the current viewer');
+              }
+            } finally { await other.close(); }
             await page.goto(mappedView);
-            return true;
+            return support;
         """, {"origin": info["tailnet"], "version": UNMAPPED, "file": "notes/unmapped.txt",
               "view": VIEW.replace(VERSION, UNMAPPED).replace("index.html","notes%2Funmapped.txt")})
         assert control()["Opens"] == before_unmapped, "unmapped Tailnet version created a render session"
+        assert control()["FileReads"] == before_files + 3, "expected two K2 streaming reads, one failed read and none for denials"
+        print(f"Library save {download_engine['engine']} replacing-client API={download_engine['replacingClient']} "
+              "path=navigation stream, including 17 MiB", flush=True)
 
         open_ready()
-        previous = control()["Closes"]
+        before_revoke = control()
         run("""
-            await page.getByRole('button',{name:'로그아웃',exact:true}).click();
+            const owner = await page.context().newPage();
+            try {
+              await owner.goto(input.local + '/settings');
+              const revoke = await owner.evaluate(async origin => {
+                const headers = {'Content-Type':'application/json','Connect-Protocol-Version':'1','X-Gul-Request':'1'};
+                const call = (op, value={}) => fetch('/gul.v2.AuthService/'+op,{method:'POST',headers,body:JSON.stringify(value)});
+                headers['X-Gul-CSRF'] = (await (await call('GetSession')).json()).session.csrfToken;
+                const rows = (await (await call('ListDeviceSessions')).json()).sessions;
+                const target = rows.find(row=>row.active && row.origin===origin);
+                if (!target || !(await call('RevokeDeviceSession',{sessionId:target.sessionId})).ok) return false;
+                const after = (await (await call('ListDeviceSessions')).json()).sessions;
+                return after.some(row=>row.current && row.active) && after.some(row=>row.sessionId===target.sessionId && !row.active);
+              }, input.remote);
+              if (!revoke) throw Error('independent owner session did not revoke Tailnet device');
+            } finally { await owner.close(); }
+            await page.locator('iframe.library-viewer-frame').waitFor({state:'detached'});
             await page.locator('#login-password').waitFor();
             const violations=await page.evaluate(async()=>{
               await window.inspectLibraryStorage();
               return window.consoleAudit.failures;
             });
-            if(violations) throw Error('logout retained forbidden Library storage');
+            if(violations) throw Error('revocation retained forbidden Library storage');
             return true;
-        """)
-        closed(previous)
+        """, {"local": info["origin"], "remote": info["tailnet"]})
+        deadline = time.monotonic() + 6
+        while control()["Ends"] <= before_revoke["Ends"] and time.monotonic() < deadline:
+            time.sleep(0.1)
+        after_revoke = control()
+        assert after_revoke["Ends"] > before_revoke["Ends"] and after_revoke["Closes"] == before_revoke["Closes"], "external revoke did not use principal-end"
+        conn = http.client.HTTPSConnection("127.0.0.1", port, context=ssl._create_unverified_context(), timeout=5)
+        try:
+            body = {"version_id": VERSION, "document_id": DOCUMENT, "workspace": "", "page": "index.html"}
+            conn.request("POST", "/gul.v2.Library/ReadBootstrap", json.dumps(body), tailnet_headers)
+            denial = conn.getresponse()
+            denial.read()
+            assert denial.status == 401, f"revoked Tailnet POST returned HTTP {denial.status}"
+        finally:
+            conn.close()
+        assert control()["Business"] == after_revoke["Business"], "revoked Tailnet POST reached K2"
+        cli("close")
+        blocked = json.loads(config.read_text())
+        blocked["browser"]["contextOptions"]["serviceWorkers"] = "block"
+        blocked["browser"]["userDataDir"] = str(root / "browser-blocked")
+        config.write_text(json.dumps(blocked))
+        cli("open", info["tailnet"])
+        before_blob_files = control()["FileReads"]
+        run("""
+            await page.goto(input.view);
+            await page.locator('#login-password').fill(input.password);
+            await page.getByRole('button',{name:'Gul에 로그인',exact:true}).click();
+            const files = page.getByRole('listitem');
+            const download = name => files.filter({hasText:name}).getByRole('button',{name:'파일 다운로드',exact:true});
+            await download('notes/unmapped.txt').waitFor();
+            if (await page.evaluate(()=>!!navigator.serviceWorker.controller)) throw Error('worker-controlled Blob fixture');
+            const second = await page.context().newPage();
+            const direct = await second.goto(originOf(input.view) + '/_gul/library-save/' + '0'.repeat(32));
+            if (direct.status() !== 404) throw Error('server served a synthetic transfer URL');
+            await second.close();
+            await download('notes/large.txt').click();
+            const prepare = page.getByRole('button',{name:'메모리로 파일 준비',exact:true});
+            await prepare.click();
+            await page.getByRole('alert').filter({hasText:'16 MiB'}).waitFor();
+            await download('notes/unmapped.txt').click();
+            await prepare.click();
+            const saved = page.waitForEvent('download');
+            await page.getByRole('link',{name:'파일 저장',exact:true}).click();
+            const artifact = await saved;
+            const chunks = [];
+            for await (const chunk of await artifact.createReadStream()) chunks.push(chunk);
+            if (artifact.suggestedFilename() !== 'unmapped.txt' ||
+                chunks.map(chunk=>chunk.toString()).join('') !== 'fixture unmapped version\\n') throw Error('Blob bytes or filename mismatch');
+            return true;
+        """, {"view": info["tailnet"]+VIEW.replace(VERSION,UNMAPPED)+"&workspace=", "password": info["password"]})
+        assert control()["FileReads"] == before_blob_files + 1, "Blob size or synthetic URL denial reached K2"
     finally:
         failed = sys.exc_info()[0] is not None
         try:

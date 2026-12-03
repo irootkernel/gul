@@ -42,14 +42,9 @@ func TestLibraryLogicalRedirect(t *testing.T) {
 		{"/doc-1/ver-2?page=main.html&q=secret", ""},
 		{"/doc-1/ver-2?page=main.html&version_id=other", ""},
 	} {
-		w := httptest.NewRecorder()
-		libraryLogicalRedirect(w, httptest.NewRequest(http.MethodGet, "https://test"+strings.TrimSuffix(contracts.LibraryLogicalPrefix, "/")+tc.target, nil))
-		want := http.StatusSeeOther
-		if tc.location == "" {
-			want = http.StatusNotFound
-		}
-		if w.Code != want || w.Header().Get("Location") != tc.location {
-			t.Errorf("%s: %d %q", tc.target, w.Code, w.Header().Get("Location"))
+		query, err := libraryLogicalSelection(httptest.NewRequest(http.MethodGet, "https://test"+strings.TrimSuffix(contracts.LibraryLogicalPrefix, "/")+tc.target, nil), "")
+		if tc.location == "" && err == nil || tc.location != "" && (err != nil || contracts.LibraryViewPath+"?"+query.Encode() != tc.location) {
+			t.Errorf("%s: %v %v", tc.target, query, err)
 		}
 	}
 }
@@ -143,8 +138,23 @@ func (f libraryHostFixture) request(ctx context.Context, method, path, body stri
 	return f.http.Do(req)
 }
 
-func renderOpenPayload(origin string) string {
-	raw, _ := json.Marshal(router.RenderRequest{Version: fixturerenderer.VersionID, Origins: contracts.LibraryOriginsKey([]string{origin})})
+const fixtureLibraryView = contracts.LibraryViewPath + "?document_id=" + fixturerenderer.DocumentID + "&version_id=" + fixturerenderer.VersionID + "&page=index.html"
+
+func (f libraryHostFixture) openPayload(t *testing.T) string {
+	t.Helper()
+	response, err := f.request(t.Context(), http.MethodGet, fixtureLibraryView, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	page, err := io.ReadAll(response.Body)
+	_, meta, found := strings.Cut(string(page), `<meta name="gul-library-origins" content="`)
+	key, _, _ := strings.Cut(meta, `"`)
+	if err != nil || response.StatusCode != 200 || !found || key == "" {
+		t.Fatalf("viewer policy missing: status=%d error=%v", response.StatusCode, err)
+	}
+	raw, _ := json.Marshal(router.RenderRequest{Version: fixturerenderer.VersionID, Document: fixturerenderer.DocumentID,
+		Page: "index.html", Origins: key})
 	return string(raw)
 }
 
@@ -168,25 +178,45 @@ func TestLibraryHostRenderLifecycle(t *testing.T) {
 				defer res.Body.Close()
 				raw, err := io.ReadAll(res.Body)
 				if err != nil || res.StatusCode != want {
-					t.Fatalf("%s %s status=%d err=%v", method, path, res.StatusCode, err)
+					t.Fatalf("%s %s status=%d err=%v body=%s", method, path, res.StatusCode, err, raw)
 				}
 				return raw, res.Header
 			}
-			_, headers := call("GET", contracts.LibraryViewPath, "", 200)
+			_, headers := call("GET", fixtureLibraryView, "", 200)
 			if !strings.Contains(headers.Get("Content-Security-Policy"), renderer) || f.producer.Counts().Opens != 0 {
 				t.Fatal("document policy or passive Open")
 			}
+			payload := f.openPayload(t)
 			f.producer.RotateOrigins()
-			call("POST", api.LibraryPrefix+"Open", renderOpenPayload(renderer), 409)
-			_, headers = call("GET", contracts.LibraryViewPath, "", 200)
+			call("POST", api.LibraryPrefix+"Open", payload, 409)
+			_, headers = call("GET", fixtureLibraryView, "", 200)
 			if csp := headers.Get("Content-Security-Policy"); !strings.Contains(csp, alternateRenderer) || strings.Contains(csp, renderer) || f.producer.Counts().Opens != 0 {
 				t.Fatal("document survived with stale renderer CSP or preopened a session")
 			}
-			raw, headers := call("POST", api.LibraryPrefix+"Open", renderOpenPayload(alternateRenderer), 201)
+			raw, headers := call("POST", api.LibraryPrefix+"Open", f.openPayload(t), 201)
 			var opened router.RenderSession
 			if json.Unmarshal(raw, &opened) != nil || opened.Session == "" || opened.Handoff.Secret == "" ||
 				headers.Get("Cache-Control") != "no-store" || strings.Contains(string(raw), "producer_only") {
 				t.Fatal("Open did not emit the typed no-store DTO")
+			}
+			position := map[string]any{"version_id": opened.Version, "session_id": opened.Session, "workspace": "",
+				"document_id": fixturerenderer.DocumentID, "page": "index.html"}
+			readPosition, _ := json.Marshal(position)
+			call("POST", api.LibraryPrefix+"ReadPagePosition", string(readPosition), 200)
+			position["position"] = map[string]int{"scroll_x": 0, "scroll_y": 320}
+			position["if_none_match"] = "*"
+			position["key"] = "10000000-0000-0000-0000-000000000081"
+			savePosition, _ := json.Marshal(position)
+			// The two Open attempts spend the session's initial mutation budget.
+			time.Sleep(time.Second)
+			for range 2 {
+				got, _ := call("POST", api.LibraryPrefix+"SavePagePosition", string(savePosition), 200)
+				if !bytes.Contains(got, []byte(`"scroll_y":320`)) {
+					t.Fatal("page-position did not retain the exact coordinates")
+				}
+			}
+			if f.producer.Counts().ScrollWrites != 1 {
+				t.Fatal("same page-position intent wrote more than once")
 			}
 			tuple, _ := json.Marshal(router.RenderRequest{Version: opened.Version, Session: opened.Session})
 			renewal, _ := call("POST", api.LibraryPrefix+"Renew", string(tuple), 200)
@@ -195,8 +225,8 @@ func TestLibraryHostRenderLifecycle(t *testing.T) {
 				State   string `json:"state"`
 			}
 			if json.Unmarshal(renewal, &renewed) != nil || renewed.Session != opened.Session || renewed.State != "active" ||
-				strings.Contains(string(renewal), "lease_expires_at") {
-				t.Fatal("Renew rejected the native expiry-less receipt")
+				!strings.Contains(string(renewal), "lease_expires_at") {
+				t.Fatal("Renew did not publish the lease expiry")
 			}
 			call("POST", api.LibraryPrefix+"Renew", `{"version_id":"other","session_id":"`+opened.Session+`"}`, 403)
 			call("GET", "/settings", "", 404)
@@ -235,7 +265,7 @@ func TestLibraryHostOpenRacingPrincipalEnd(t *testing.T) {
 			})
 			completed := make(chan error, 1)
 			go func() {
-				res, err := f.request(t.Context(), http.MethodPost, api.LibraryPrefix+"Open", renderOpenPayload(renderer))
+				res, err := f.request(t.Context(), http.MethodPost, api.LibraryPrefix+"Open", f.openPayload(t))
 				if err == nil {
 					defer res.Body.Close()
 					raw, _ := io.ReadAll(res.Body)
@@ -310,7 +340,7 @@ func TestLibraryHostSharedWatchAndPrincipalRetry(t *testing.T) {
 	second.session, second.grant = session, libraryGrantFor(t, first.host, session)
 	open := func(f libraryHostFixture) string {
 		t.Helper()
-		response, err := f.request(t.Context(), http.MethodPost, api.LibraryPrefix+"Open", renderOpenPayload(renderer))
+		response, err := f.request(t.Context(), http.MethodPost, api.LibraryPrefix+"Open", f.openPayload(t))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -428,7 +458,7 @@ func TestLibraryHostContextStreamingBackpressureAndClose(t *testing.T) {
 	f := startLibraryFixture(t, true, nil)
 	ctx, cancel := context.WithTimeout(t.Context(), 6*time.Second)
 	defer cancel()
-	openedResponse, err := f.request(ctx, http.MethodPost, api.LibraryPrefix+"Open", renderOpenPayload(renderer))
+	openedResponse, err := f.request(ctx, http.MethodPost, api.LibraryPrefix+"Open", f.openPayload(t))
 	if err != nil {
 		t.Fatal(err)
 	}

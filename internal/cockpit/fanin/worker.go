@@ -474,6 +474,7 @@ func (b *Broker) runStream(ctx context.Context, node *worker) error {
 	source := node.source
 	resume := node.resumeCursor
 	backoff := 250 * time.Millisecond
+	openedBefore := false
 	capture := func() error {
 		value, err := source.Read(ctx, "")
 		if err == nil {
@@ -500,6 +501,10 @@ func (b *Broker) runStream(ctx context.Context, node *worker) error {
 				}
 				node.snapshotCompleted = true
 			}
+			if source.InvalidationOnly && openedBefore {
+				b.emit(ctx, node, "event", Observation{Native: []byte("{}"), LibraryPolicyChanged: true}, false)
+			}
+			openedBefore = true
 			return nil
 		}, func(value Observation) {
 			received = true

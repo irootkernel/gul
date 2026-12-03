@@ -6,6 +6,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -13,6 +14,8 @@ import (
 	"github.com/rootkernel/gul/internal/cockpit/serviceclient"
 	"github.com/rootkernel/gul/internal/domain"
 )
+
+var libraryFileETag = regexp.MustCompile(`^"sha256-[0-9a-f]{64}"$`)
 
 func (c invocation) authorize(op contracts.Operation, identity Identity, confirmed bool) *Failure {
 	if op.Class == "admin_config" && (c.purpose != invoke || c.access.Ingress != Local && c.access.Ingress != Desktop) {
@@ -125,7 +128,7 @@ func (c invocation) dispatch(ctx context.Context, op contracts.Operation, policy
 		var rejected *Failure
 		err := c.target.OpenPrincipal(ctx, op.ID, wire, func(resp *serviceclient.Response) (string, error) {
 			var native json.RawMessage
-			result, native, rejected = c.consume(resp, op, policy, registration)
+			result, native, rejected = c.consume(resp, op, policy, registration, wire)
 			if rejected != nil {
 				return "", contracts.ErrIncompatible
 			}
@@ -147,23 +150,39 @@ func (c invocation) dispatch(ctx context.Context, op contracts.Operation, policy
 	if err != nil {
 		return Result{}, classify(err)
 	}
-	result, _, failure := c.consume(resp, op, policy, registration)
+	result, _, failure := c.consume(resp, op, policy, registration, wire)
 	return result, failure
 }
 
-func (c invocation) consume(resp *serviceclient.Response, op contracts.Operation, policy Policy, registration contracts.ReadRegistration) (Result, json.RawMessage, *Failure) {
+func (c invocation) consume(resp *serviceclient.Response, op contracts.Operation, policy Policy, registration contracts.ReadRegistration, wire serviceclient.Request) (Result, json.RawMessage, *Failure) {
 	status := resp.StatusCode
 	headers := resp.Header
+	content := c.haeryongContent(op)
 	if c.target.Registration.ID == domain.ToolHaeryong {
 		headers = haeryongResponseHeaders(headers)
+		if content == haeryongFile && !libraryFileETag.MatchString(headers.Get("ETag")) {
+			headers.Del("ETag")
+		}
 		if status == http.StatusUnauthorized {
 			defer resp.Body.Close()
 			raw, _ := io.ReadAll(io.LimitReader(resp.Body, serviceclient.MaxControlBytes))
 			_, _ = c.target.Service.ClassifyError(status, raw)
 			return Result{}, nil, fail(http.StatusServiceUnavailable, "unavailable", contracts.ActionUnavailable)
 		}
-		if status == http.StatusNotModified && (op.Class == "read" && headers.Get("ETag") != "") {
-			resp.Body.Close()
+		if status == http.StatusNotModified && op.Class == "read" && (content == haeryongFile || headers.Get("ETag") != "") {
+			defer resp.Body.Close()
+			if headers.Get("ETag") == "" {
+				return Result{}, nil, invalidToolResponse()
+			}
+			if content == haeryongFile && (!sameValidator(wire.Header.Get("If-None-Match"), headers.Get("ETag")) || resp.ContentLength > 0) {
+				return Result{}, nil, invalidToolResponse()
+			}
+			if content == haeryongFile {
+				var first [1]byte
+				if _, err := io.ReadFull(resp.Body, first[:]); err != io.EOF {
+					return Result{}, nil, invalidToolResponse()
+				}
+			}
 			return Result{Status: status, Header: headers}, nil, nil
 		}
 		if status == http.StatusNoContent && op.Response == "none" {
@@ -171,11 +190,10 @@ func (c invocation) consume(resp *serviceclient.Response, op contracts.Operation
 			return Result{Status: status, Header: headers}, nil, nil
 		}
 	}
-	content := c.haeryongContent(op)
 	if content != 0 || c.purpose == download {
 		headers = downloadHeaders(headers)
 	}
-	result, failure := content.contentResponse(resp, headers)
+	result, failure := content.contentResponse(resp, headers, wire.Header)
 	if result.Status != 0 || failure != nil {
 		defer resp.Body.Close()
 		return result, nil, failure
@@ -199,6 +217,9 @@ func (c invocation) consume(resp *serviceclient.Response, op contracts.Operation
 		}
 		headers.Set("Content-Type", "application/octet-stream")
 		headers.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": downloadFilename(policy.DownloadName)}))
+		if content == haeryongFile {
+			headers.Set("Content-Disposition", libraryDisposition(wire.Query.Get("path")))
+		}
 		headers.Set("X-Content-Type-Options", "nosniff")
 		headers.Set("Cache-Control", "no-store")
 		headers.Set("Content-Security-Policy", "default-src 'none'; sandbox; frame-ancestors 'none'")
@@ -299,7 +320,7 @@ func downloadHeaders(source http.Header) http.Header {
 
 // contentResponse handles the Haeryong status exceptions and checks byte
 // framing before the caller can commit attachment headers.
-func (kind haeryongContent) contentResponse(resp *serviceclient.Response, headers http.Header) (Result, *Failure) {
+func (kind haeryongContent) contentResponse(resp *serviceclient.Response, headers, request http.Header) (Result, *Failure) {
 	status := resp.StatusCode
 	switch kind {
 	case haeryongFile:
@@ -307,17 +328,18 @@ func (kind haeryongContent) contentResponse(resp *serviceclient.Response, header
 			failure := fail(status, "range_not_satisfiable", contracts.ActionFixRequest)
 			value := headers.Get("Content-Range")
 			unit, total, _ := strings.Cut(value, " */")
-			if strings.EqualFold(unit, "bytes") && decimalDigits(total) {
+			if _, ok := byteNumber(total); strings.EqualFold(unit, "bytes") && ok {
 				failure.Header = http.Header{"Content-Range": {value}}
 			}
 			return Result{}, failure
 		}
 		if status == http.StatusPartialContent {
 			size, ok := partialContentLength(headers.Get("Content-Range"))
-			if !ok || resp.ContentLength >= 0 && size != resp.ContentLength {
+			if !ok || size != resp.ContentLength || !matchesByteRange(request.Get("Range"), headers.Get("Content-Range")) ||
+				!validRangeETag(request.Get("If-Range"), headers.Get("ETag")) {
 				return Result{}, invalidToolResponse()
 			}
-		} else if status >= 200 && status < 300 && status != http.StatusOK {
+		} else if status >= 200 && status < 300 && (status != http.StatusOK || headers.Get("Content-Range") != "") {
 			return Result{}, invalidToolResponse()
 		}
 	default:

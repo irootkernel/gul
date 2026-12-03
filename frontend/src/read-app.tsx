@@ -7,7 +7,7 @@ import {ConversationKind, DeltaKind, Health, SessionMode, SessionState, AttemptS
 import {conversationCopy, formatApprovalPolicy, formatDriverName, formatObservedAccess, formatOfflineFreshness, formatRelativeTime, hasVerifiedAutonomousAccess, healthCopy, ko, modeCopy, stateCopy} from "./i18n/ko";
 import {useImeSubmitGuard} from "./ime-submit";
 import {validateConversation, validateSummary, verifiedOriginal, type ReadClients} from "./read-clients";
-import {formatRoute, librarySelection, libraryViewPath, readRoute, type ReadRoute, type SessionRouteTab} from "./read-router";
+import {formatRoute, librarySelection, librarySelectionHash, libraryViewPath, readRoute, type ReadRoute, type SessionRouteTab} from "./read-router";
 import {CockpitAreaView, CockpitNav} from "./cockpit-area";
 import type {LibraryRequest} from "./platform/library-transport";
 import {ReadMarkdown} from "./read-markdown";
@@ -301,8 +301,7 @@ export function createDraftSaveMachine(saveRpc: (req: {expectedRevision: bigint;
 }
 
 export function openLibraryViewerEntry(url: URL, openNativeLibrary?: (path: string) => boolean) {
-  const region = librarySelection(url.search,url.hash)?.region;
-  const path = url.pathname + url.search + (region ? "#region="+region : "");
+  const path = url.pathname + url.search + librarySelectionHash(librarySelection(url.search,url.hash));
   if (!openNativeLibrary?.(path)) window.location.assign(path);
 }
 

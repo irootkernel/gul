@@ -419,12 +419,16 @@ func (h *Host) Start(ctx context.Context) (err error) {
 	if len(remoteOrigins) != 0 {
 		tailnetOrigin = remoteOrigins[0]
 	}
-	reserved := []string{h.record.Origin, tailnetOrigin, h.libraryOrigin}
-	libraryDocuments := h.cockpitTools.libraryDocuments(reserved, h.libraryOrigin, h.record.Origin)
+	libraryDocuments := h.cockpitTools.libraryDocuments(h.Boundary, features.Library, h.libraryOrigin, h.record.Origin)
 	mux := http.NewServeMux()
 
 	// All RPCs share the same boundary; unmatched service names fail closed.
 	mux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == strings.TrimSuffix(contracts.LibrarySavePrefix, "/") || strings.HasPrefix(r.URL.Path, contracts.LibrarySavePrefix) {
+			w.Header().Set("Cache-Control", "no-store")
+			http.NotFound(w, r)
+			return
+		}
 		if strings.HasPrefix(r.URL.Path, "/gul.v1.") {
 			http.NotFound(w, r)
 			return

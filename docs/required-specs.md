@@ -1276,6 +1276,27 @@ E21-T2 mounts the pinned consumable screens and supplies the Gul console
 transport, plain-text Notes, private Search, job reconciliation and logical
 positions. Its [implementation evidence](implementation-memo.md#e21-t2-k2-library-console)
 covers the checked-bundle fixtures and the profile-only producer smoke.
-E21-T3 owns per-version remote renderer mapping and attachment fallback.
+E21-T3 verifies the typed renderer origins from fresh K2 discovery. A Tailnet
+viewer admits only the exact mapped origin for its selected version, on the
+same hostname and a different HTTPS origin from Gul. Both `frame-src` and
+`form-action` use that origin. Gul.app uses the verified Describe `local` set and
+requires the opened origin to be in that set. E21-T5 must confirm this local
+CSP interpretation with Master and the live K2 renderer.
+
+A fresh mapped version requires its first Open on Tailnet. Once K2 publishes
+its sticky upstream in `local`, Gul.app may reuse it. Entry, bootstrap and
+reload dispatch zero Open requests. The explicit page, personal default and
+K2 default selection take precedence in that order. Reading position is used
+on explicit resume. A mapped or local viewer may explicitly open a verified
+regular file, including a non-HTML file.
+
+Tailnet viewers without a usable mapping offer regular-file attachments
+without mounting a frame. A controlled browser streams the selected file
+through a single-use navigation registered by the initiating browser tab.
+The worker verifies the tab is alive and checks the replacing client ID
+when present. A browser without this path can prepare a Blob of at most
+16 MiB. Gul-controlled same-window navigation requires a Close acknowledgement for the exact
+principal, workspace, ingress, producer, version and session. Scroll writes
+use the same active session binding and a page-specific CAS.
 E21-T4 owns lifecycle controls, step-up and native intake. E21-T5 owns the full
 INIT-02 scenario campaign. E32-T1 through E32-T3 own release parity.

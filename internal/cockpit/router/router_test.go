@@ -1021,7 +1021,7 @@ func TestDownloadCancellationReachesTool(t *testing.T) {
 
 func TestHaeryongContentHeaders(t *testing.T) {
 	digest := strings.Repeat("a", 64)
-	file := contracts.Operation{RequestHeaders: []string{"range", "IF-RANGE", "etag", "If-Match", "Authorization", "X-Gul-*", "X-Other"}}
+	file := contracts.Operation{RequestHeaders: []string{"range", "IF-RANGE", "etag", "If-Match", "If-None-Match", "Authorization", "X-Gul-*", "X-Other"}}
 	chunk := contracts.Operation{RequestHeaders: []string{"Haeryong-Upload-*"}}
 	for _, tc := range []struct {
 		name string
@@ -1035,13 +1035,19 @@ func TestHaeryongContentHeaders(t *testing.T) {
 		{"suffix and weak tag", haeryongFile, file, http.Header{"Range": {"bytes=-2"}, "If-Range": {`W/"r"`}}, http.Header{"Range": {"bytes=-2"}, "If-Range": {`W/"r"`}}},
 		{"manifest strips If-Range", haeryongFile, contracts.Operation{RequestHeaders: []string{"Range"}}, http.Header{"Range": {"bytes=1-2"}, "If-Range": {`"r"`}}, nil},
 		{"connection strips If-Range", haeryongFile, file, http.Header{"Connection": {"If-Range"}, "Range": {"bytes=1-2"}, "If-Range": {`"r"`}}, nil},
+		{"manifest strips Range", haeryongFile, contracts.Operation{}, http.Header{"Range": {"bytes=1-2"}}, nil},
+		{"connection strips Range", haeryongFile, file, http.Header{"Connection": {"Range"}, "Range": {"bytes=1-2"}}, nil},
+		{"manifest strips If-Match", haeryongFile, contracts.Operation{}, http.Header{"If-Match": {`"r"`}}, nil},
+		{"connection strips If-Match", haeryongFile, file, http.Header{"Connection": {"If-Match"}, "If-Match": {`"r"`}}, nil},
+		{"manifest strips If-None-Match", haeryongFile, contracts.Operation{}, http.Header{"If-None-Match": {"*"}}, nil},
+		{"connection strips If-None-Match", haeryongFile, file, http.Header{"Connection": {"If-None-Match"}, "If-None-Match": {"*"}}, nil},
 		{"undeclared and nominated", haeryongFile, file, http.Header{"Connection": {"close, eTAG"}, "Etag": {`"r"`}, "Authorization": {"fake"}, "If-Match": {`"revision"`}, "X-Gul-Test": {"fake"}, "X-Other": {"fake"}}, http.Header{"If-Match": {`"revision"`}}},
 		{"duplicate range", haeryongFile, file, http.Header{"Range": {"bytes=1-", "bytes=0-"}}, nil},
 		{"multiple ranges", haeryongFile, file, http.Header{"Range": {"bytes=0-1,2-3"}}, nil},
 		{"empty range", haeryongFile, file, http.Header{"Range": {""}}, nil},
 		{"reversed range", haeryongFile, file, http.Header{"Range": {"bytes=3-2"}}, nil},
 		{"validator without range", haeryongFile, file, http.Header{"If-Range": {`"r"`}}, nil},
-		{"control in header", haeryongFile, file, http.Header{"Etag": {"\"a\tb\""}}, nil},
+		{"control in header", haeryongFile, file, http.Header{"If-Match": {"\"a\tb\""}}, nil},
 		{"chunk", haeryongChunk, chunk, http.Header{uploadOffset: {"0"}, uploadDigest: {digest}, uploadLength: {"65536"}, uploadFinal: {"true"}, "Haeryong-Upload-Unknown": {"fake"}}, http.Header{uploadOffset: {"0"}, uploadDigest: {digest}, uploadLength: {"65536"}, uploadFinal: {"true"}}},
 		{"chunk bad offset", haeryongChunk, chunk, http.Header{uploadOffset: {"-1"}, uploadDigest: {digest}}, nil},
 		{"chunk bad digest", haeryongChunk, chunk, http.Header{uploadOffset: {"1"}, uploadDigest: {"xyz"}}, nil},
@@ -1079,9 +1085,9 @@ func TestHaeryongFileJSONResponse(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			resp := &serviceclient.Response{StatusCode: tc.status, ContentType: []string{"application/json; charset=utf-8"},
-				ContentLength: 1, Header: http.Header{"Content-Range": {"bytes 0-0/1"}},
+				ContentLength: 1, Header: http.Header{},
 				Body: io.NopCloser(strings.NewReader(`{"data":` + tc.data + `,"request_id":"fixture"}`))}
-			result, _, failure := c.consume(resp, op, Policy{}, reg)
+			result, _, failure := c.consume(resp, op, Policy{}, reg, serviceclient.Request{})
 			if result.Download != nil {
 				_ = result.Download.Close()
 				t.Fatal("JSON response was exposed as an attachment")

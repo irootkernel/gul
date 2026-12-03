@@ -1,6 +1,39 @@
 import {expect, test} from "bun:test";
-import {createHaeryongClient, createPositionSaver} from "./client";
+import {createHaeryongClient, createPositionSaver, resumeLibrarySelection, trackLibraryScroll} from "./client";
 import {acknowledgeLibraryEvents, createLibraryTransport, type LibraryRequest} from "../platform/library-transport";
+import {librarySelection, libraryViewURL} from "../read-router";
+
+test("explicit resume prefers matching coordinates and keeps the saved anchor as fallback", async () => {
+  const selection = {document: "doc", version: "ver", workspace: "", page: "first.html", query: "", fragment: "old", region: "old-region"};
+  const saved = {page_path: "second.html", page_query: "chapter=reader", page_fragment: "saved-anchor", opened: true};
+  const resumed = resumeLibrarySelection(selection, saved)!;
+  expect(resumed).toEqual({document: "doc", version: "ver", workspace: "", page: "second.html", query: "chapter=reader",
+    fragment: "saved-anchor", resume: true});
+  const url = new URL(libraryViewURL(resumed), "https://gul.test");
+  expect(url.searchParams.get("page_fragment")).toBe("saved-anchor");
+  expect(librarySelection(url.search, url.hash)).toEqual(resumed);
+  const position = {scroll_x: 12, scroll_y: 731};
+  for (const [loc, resume, stored, restore] of [
+    [resumed, true, position, true],
+    [resumed, true, undefined, false],
+    [resumed, false, position, false],
+    [{...resumed, query: "chapter=other"}, true, position, false],
+    [{...resumed, page: "other.html"}, true, position, false],
+  ] as const) {
+    const abort = new AbortController();
+    const applied: unknown[][] = [];
+    await trackLibraryScroll(async op => {
+      expect(op).toBe("ReadPagePosition");
+      return Response.json({exists: true, value: {...saved, position: stored}});
+    }, {
+      async apply(...args) {applied.push(args);},
+      async snapshot() {abort.abort(); return position;},
+    }, {workspace: "", document_id: "doc", version_id: "ver", session_id: "session", page: "second.html"},
+    () => loc, abort.signal, state => {throw new Error(state);}, resume);
+    expect(applied).toEqual(restore ? [[position]] : []);
+    expect(loc.fragment).toBe("saved-anchor");
+  }
+});
 
 test("private Search sends term, filters and cursor only in the POST body", async () => {
   const client = createHaeryongClient(async (operation, input) => {

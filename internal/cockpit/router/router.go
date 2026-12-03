@@ -81,10 +81,12 @@ type Result struct {
 }
 
 type Failure struct {
-	Status           int
-	Error            contracts.RemoteError
-	Header           http.Header
-	contractMismatch bool
+	Status                int
+	Error                 contracts.RemoteError
+	Header                http.Header
+	OpenNotDispatched     bool
+	contractMismatch      bool
+	rendererRemoteIngress bool
 }
 
 func fail(status int, code string, class contracts.ActionClass) *Failure {
@@ -166,6 +168,8 @@ type Router struct {
 	resolve         Resolver
 	contexts        map[string]stagedContext
 	renderLeases    map[renderContextKey]time.Time
+	renderBindings  map[renderContextKey]*renderBinding
+	renderOpening   int
 	mu              sync.Mutex
 	confirmations   map[string]confirmation
 	refreshUntil    time.Time

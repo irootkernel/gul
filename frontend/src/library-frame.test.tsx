@@ -45,9 +45,17 @@ test("the desktop viewer receives the Reader's verified region and separate anch
   openLibraryViewerEntry(url,open);
   url.hash = "region=forbidden&extra=field";
   openLibraryViewerEntry(url,open);
+  const resumed = libraryConsoleRoute({
+    pathname:"/cockpit/library/w/ws/documents/"+doc+"/versions/"+ver,
+    search:"?page=index.html&page_fragment=heading",
+    hash:"#gul-resume=1",
+  })?.reader;
+  if (!resumed?.page || !resumed.resume) throw Error("Expected the Reader's explicit resume intent");
+  openLibraryViewerEntry(new URL(libraryViewURL({...resumed, page: resumed.page}), "https://gul.test"), open);
   expect(received).toEqual([
     url.pathname+url.search+"#region=section",
     url.pathname+url.search,
+    url.pathname+url.search+"#gul-resume=1",
   ]);
 });
 

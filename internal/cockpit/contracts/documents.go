@@ -35,18 +35,19 @@ func (e *PolicyError) Error() string { return "incompatible tool contract: unkno
 func (e *PolicyError) Unwrap() error { return ErrIncompatible }
 
 type Describe struct {
-	Schema          string        `json:"schema"`
-	Tool            domain.ToolID `json:"tool"`
-	ToolVersion     string        `json:"tool_version"`
-	InstanceID      string        `json:"instance_id,omitempty"`
-	PeerCheck       string        `json:"peer_check,omitempty"`
-	API             []API         `json:"api"`
-	Manifest        string        `json:"manifest"`
-	Events          []EventSource `json:"events"`
-	RequiredHeaders []string      `json:"required_headers"`
-	Capabilities    []string      `json:"capabilities"`
-	ContentOrigins  []string      `json:"content_origins"`
-	Errors          []ErrorEntry  `json:"errors,omitempty"`
+	Schema          string          `json:"schema"`
+	Tool            domain.ToolID   `json:"tool"`
+	ToolVersion     string          `json:"tool_version"`
+	InstanceID      string          `json:"instance_id,omitempty"`
+	PeerCheck       string          `json:"peer_check,omitempty"`
+	API             []API           `json:"api"`
+	Manifest        string          `json:"manifest"`
+	Events          []EventSource   `json:"events"`
+	RequiredHeaders []string        `json:"required_headers"`
+	Capabilities    []string        `json:"capabilities"`
+	ContentOrigins  []string        `json:"content_origins"`
+	OriginBindings  json.RawMessage `json:"content_origin_bindings,omitempty"`
+	Errors          []ErrorEntry    `json:"errors,omitempty"`
 }
 
 type API struct {
@@ -235,7 +236,7 @@ var (
 	describeFields = policyFields{
 		"schema": nil, "tool": nil, "tool_version": nil, "instance_id": nil,
 		"peer_check": nil, "api": &apiFields, "manifest": nil, "events": &eventFields,
-		"required_headers": nil, "capabilities": nil, "content_origins": nil, "errors": &httpErrFields,
+		"required_headers": nil, "capabilities": nil, "content_origins": nil, "content_origin_bindings": nil, "errors": &httpErrFields,
 	}
 	handshakeFields = policyFields{
 		"name": nil, "version": nil, "contract_manifest_digest": nil,

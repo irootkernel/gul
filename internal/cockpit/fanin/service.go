@@ -153,7 +153,7 @@ func BindService(source Source, client *serviceclient.Client, index int, input s
 				}
 				if event.Data != "" && event.Type != "heartbeat" {
 					if binding.InvalidationOnly {
-						emit(Observation{Native: []byte("{}"), Marker: event.ID})
+						emit(Observation{Native: []byte("{}"), Marker: event.ID, LibraryPolicyChanged: haeryongPolicyEvent(event)})
 						resume = event.ID
 						continue
 					}
@@ -215,6 +215,19 @@ func BindService(source Source, client *serviceclient.Client, index int, input s
 		}
 	}
 	return source, nil
+}
+
+func haeryongPolicyEvent(event serviceclient.SSEEvent) bool {
+	switch event.Type {
+	case "policy.changed", "document.lifecycle_changed":
+		return true
+	case "resource.invalidated":
+		data, err := contracts.RequestObject([]byte(event.Data))
+		resource, _ := data["resource"].(map[string]any)
+		return err == nil && (data["resource_type"] == "renderer_origin_binding" || resource["type"] == "renderer_origin_binding")
+	default:
+		return false
+	}
 }
 
 func cloneQuery(query url.Values) url.Values {

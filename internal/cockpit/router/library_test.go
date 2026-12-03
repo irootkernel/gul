@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -18,6 +19,81 @@ import (
 	"github.com/rootkernel/gul/internal/cockpit/serviceclient"
 	"github.com/rootkernel/gul/internal/domain"
 )
+
+func TestReaderPageAcceptsCanonicalK2Selection(t *testing.T) {
+	const version = "10000000-0000-0000-0000-000000000002"
+	const document = "10000000-0000-0000-0000-000000000001"
+	const requested, canonical = "cafe\u0301.html", "nested/café.html"
+	reg := haeryongRouterFixture(t, func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		data := map[string]any{"version_id": version, "document_id": document}
+		switch req.URL.Path {
+		case "/api/v1/versions/" + version:
+		case "/api/v1/versions/" + version + "/render-bootstrap":
+			switch page := req.URL.Query().Get("page_path"); page {
+			case requested:
+				data["selected_page"] = canonical
+			case "unsafe.html":
+				data["selected_page"] = "../host.html"
+			case "absent.html":
+				data["selected_page"] = nil
+			case "wrong-version.html":
+				data["selected_page"], data["version_id"] = canonical, document
+			default:
+				t.Errorf("unexpected page query %q", page)
+			}
+		default:
+			t.Errorf("unexpected K2 read %s", req.URL)
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"request_id": "fixture", "data": data})
+	})
+	client, err := serviceclient.Connect(t.Context(), reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.CloseIdleConnections()
+	a := access(Remote, time.Time{})
+	identity, failure := a.identity(t.Context())
+	if failure != nil {
+		t.Fatal(failure)
+	}
+	c := invocation{access: a, target: Target{Registration: reg.Tool, Service: client}}
+	if selected, failure := c.readerPage(t.Context(), identity, version, document, requested); failure != nil || selected != canonical {
+		t.Fatalf("canonical selection=%q failure=%+v", selected, failure)
+	}
+	for _, page := range []string{"unsafe.html", "absent.html", "wrong-version.html"} {
+		if selected, failure := c.readerPage(t.Context(), identity, version, document, page); failure == nil || selected != "" {
+			t.Fatalf("accepted invalid selection %q for %q: %+v", selected, page, failure)
+		}
+	}
+}
+
+func TestRenderPositionIntentKeepsRecentKeysInFIFOOrder(t *testing.T) {
+	var binding renderBinding
+	intent := func(i int) PagePositionRequest {
+		return PagePositionRequest{Key: fmt.Sprintf("10000000-0000-0000-0000-%012x", i), Query: "q=one"}
+	}
+	const total = 2100
+	for i := range total {
+		if !binding.acceptPositionIntent(intent(i)) || len(binding.positions) != min(i+1, 64) {
+			t.Fatalf("save %d failed or exceeded capacity: %d", i, len(binding.positions))
+		}
+	}
+	oldest := intent(total - 64)
+	if !binding.acceptPositionIntent(oldest) {
+		t.Fatal("exact retry was rejected")
+	}
+	oldest.Query = "q=changed"
+	if binding.acceptPositionIntent(oldest) {
+		t.Fatal("a recent key was rebound to different intent")
+	}
+	if !binding.acceptPositionIntent(intent(total)) || !binding.acceptPositionIntent(oldest) {
+		t.Fatal("an exact retry refreshed the oldest key's FIFO position")
+	}
+	if len(binding.positions) != 64 {
+		t.Fatalf("unexpected retained position count %d", len(binding.positions))
+	}
+}
 
 func TestLibraryRenderRenewalRequiresNativeEnvelopeAndActiveTuple(t *testing.T) {
 	now := time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC)
@@ -52,7 +128,7 @@ func TestHaeryongLibraryCredentialRejectionIsUnavailable(t *testing.T) {
 			}
 			resp := &serviceclient.Response{StatusCode: http.StatusUnauthorized,
 				Header: http.Header{"Www-Authenticate": {"Bearer"}}, Body: io.NopCloser(strings.NewReader(`{"error":{"code":"UNAUTHORIZED"}}`))}
-			_, native, failure := call.consume(resp, read.Operation(), HaeryongLibraryPolicies()[id], contracts.ReadRegistration{})
+			_, native, failure := call.consume(resp, read.Operation(), HaeryongLibraryPolicies()[id], contracts.ReadRegistration{}, serviceclient.Request{})
 			if failure == nil || failure.Status != http.StatusServiceUnavailable || failure.Error.Code != "unavailable" ||
 				failure.Error.Class != contracts.ActionUnavailable || len(failure.Header) != 0 || native != nil {
 				t.Fatalf("upstream credential rejection escaped the Library boundary: %+v", failure)
@@ -148,8 +224,10 @@ func haeryongRouterFixture(t *testing.T, handler http.HandlerFunc) serviceclient
 		case "/aquarium/v1/describe":
 			_ = json.NewEncoder(w).Encode(contracts.Describe{Schema: "aquarium.describe/v1", Tool: reg.ID, ToolVersion: "1", InstanceID: "fixture",
 				Manifest: contracts.HaeryongManifestPath, Events: []contracts.EventSource{serviceclient.HaeryongLibraryEvents},
-				Capabilities: []string{"features.streamed_files", "features.ai", "features.renderer", "features.annotations", "features.review"},
-				API:          []contracts.API{{Base: pin.Base, Contract: pin.ContractKind, Envelope: pin.Envelope, Digest: pin.ContractDigest}},
+				Capabilities:   []string{"features.streamed_files", "features.ai", "features.renderer", "features.annotations", "features.review"},
+				ContentOrigins: []string{"http://127.0.0.1:28426"},
+				OriginBindings: json.RawMessage(`{"local":["http://127.0.0.1:28426"],"remote":[],"upstream":[]}`),
+				API:            []contracts.API{{Base: pin.Base, Contract: pin.ContractKind, Envelope: pin.Envelope, Digest: pin.ContractDigest}},
 			})
 		case contracts.HaeryongManifestPath:
 			_, _ = w.Write(contracts.HaeryongManifestBytes())
@@ -228,6 +306,13 @@ func TestHaeryongK2ContextReceiptAndProof(t *testing.T) {
 		Document: "doc", Page: "page.html", Instance: "render-instance", Digest: digest}
 	key := contextRenderKey(client, Identity{PrincipalRef: testPrincipal}, in.Version, in.Session)
 	r.renderLeases[key] = time.Now().Add(time.Minute)
+	policy, err := client.LibraryPolicy(local.ShellOrigin, in.Version, nil, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.renderBindings = map[renderContextKey]*renderBinding{key: {
+		shell: local.ShellOrigin, ingress: local.Ingress, origin: policy.Origins[0], policy: policy.Key,
+	}}
 	upload := func() ContextUpload {
 		return ContextUpload{Body: io.NopCloser(strings.NewReader("{}")), ContentLength: new(int64(2))}
 	}
@@ -268,8 +353,11 @@ func TestHaeryongK2ContextReceiptAndProof(t *testing.T) {
 		t.Fatalf("expired render contacted producer: before=%d after=%d", before, calls.Load())
 	}
 
-	// A producer-confirmed Renew must also restore Context after the initial
-	// local deadline, even when the native reply omits the expiry.
+	if _, failure := r.Render(t.Context(), local, in.RenderRequest, serviceclient.RenderRenewPath, nil); failure == nil {
+		t.Fatal("expired lease was renewed")
+	}
+	// An active lease may be renewed even when K2 omits the expiry.
+	r.renderLeases[key] = time.Now().Add(time.Minute)
 	beforeRenew := time.Now()
 	if _, failure := r.Render(t.Context(), local, in.RenderRequest, serviceclient.RenderRenewPath, nil); failure != nil {
 		t.Fatalf("renew without expiry: %+v", failure)

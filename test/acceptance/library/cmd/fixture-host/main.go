@@ -88,7 +88,7 @@ func run() error {
 		return err
 	}
 
-	var origins [2][2]string
+	var origins [3][2]string
 	var remotePorts []int
 	for i := range origins {
 		local := httptest.NewUnstartedServer(nil)
@@ -105,6 +105,7 @@ func run() error {
 		defer remote.Close()
 	}
 	fixture.Wire(h.LibraryOrigin(), tailnet, origins[0], origins[1])
+	fixture.MapVersion(origins[2])
 	out := json.NewEncoder(os.Stdout)
 	if err := out.Encode(map[string]any{"origin": h.Origin(), "library": h.LibraryOrigin(), "tailnet": tailnet,
 		"tailnet_name": tailnetName, "render_ports": remotePorts, "render_origins": origins,

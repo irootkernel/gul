@@ -1,7 +1,61 @@
 import {expect, test} from "bun:test";
-import {LibraryViewerChannel, libraryContexts, type RenderBinding} from "./library-viewer";
+import {LibraryViewerChannel, libraryContexts, openRejectedWithoutSession, selectViewerLocation, waitForLibraryClose, type RenderBinding} from "./library-viewer";
 import {librarySelection, libraryViewURL} from "./read-router";
 import type {LibraryRequest} from "./platform/library-transport";
+
+test("a previous region stays on its page and drops from a different page URL", () => {
+  const current = {document: "doc", version: "ver", workspace: "", page: "first.html", query: "", fragment: "", region: "old"};
+  const next = {page: "second.html", query: "", fragment: "target"};
+  expect(libraryViewURL(selectViewerLocation(current, {...next, page: current.page}))).toEndWith("#region=old");
+  expect(libraryViewURL(selectViewerLocation(current, next))).toEndWith("page_fragment=target");
+});
+
+test("same-window navigation waits for Open and stays blocked after a lost response or failed Close", async () => {
+  const outcomes = [
+    {known: false, closed: false, leaves: false},
+    {known: true, closed: false, leaves: false},
+    {known: true, closed: true, leaves: true},
+  ];
+  for (const {known, closed, leaves} of outcomes) {
+    const dispatched = Promise.withResolvers<void>();
+    let uncertain = true, closePending = false, settled = false;
+    const opening = dispatched.promise.then(() => {
+      uncertain = !known;
+      closePending = known && !closed;
+    });
+    const canLeave = waitForLibraryClose(Promise.resolve(true), opening, () => uncertain || closePending)
+      .then(allowed => {settled = true; return allowed;});
+    await Promise.resolve();
+    expect(settled).toBeFalse();
+    dispatched.resolve();
+    expect(await canLeave).toBe(leaves);
+  }
+  expect(await waitForLibraryClose(Promise.resolve(true), Promise.resolve(), () => false)).toBeTrue();
+});
+
+test("pre-dispatch denials and explicit renderer rejections clear Open uncertainty", async () => {
+  const headers = {"X-Gul-Open-Dispatched": "false"};
+  const rendererRejections = [
+    "renderer_bind_conflict", "renderer_remote_unmapped", "stale_content_origins", "renderer_tailnet_first_required",
+  ];
+  for (const [response, canLeave] of [
+    [new Response(null, {status: 403, headers}), true],
+    [new Response(null, {status: 429, headers}), true],
+    [new Response(null, {status: 401}), true],
+    ...rendererRejections.map(code => [Response.json({code}, {status: 409}), true] as const),
+    [new Response(null, {status: 429}), false],
+    [Response.json({code: "unknown_conflict"}, {status: 409}), false],
+    [Response.json({code: "renderer_bind_conflict"}, {status: 502, headers}), false],
+    [undefined, false],
+  ] as const) {
+    let openUncertain = true;
+    const opening = Promise.resolve().then(async () => {
+      const failure = response?.status === 409 ? await response.json() : undefined;
+      if (openRejectedWithoutSession(response, failure?.code)) openUncertain = false;
+    });
+    expect(await waitForLibraryClose(Promise.resolve(true), opening, () => openUncertain)).toBe(canLeave);
+  }
+});
 
 test("logical Library routes retain the exact document, version and page location", () => {
   const selection = librarySelection("?document_id=d-1&version_id=v-1&page=dir%2Ftest.html&page_query=chapter%3D1", "#section");

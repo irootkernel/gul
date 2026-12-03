@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -28,11 +29,15 @@ import (
 
 const DocumentID = "10000000-0000-0000-0000-000000000001"
 const VersionID = "10000000-0000-0000-0000-000000000002"
+const MappedVersionID = "10000000-0000-0000-0000-000000000012"
 const Lease = 20 * time.Second
 
 const unmappedVersionID = "10000000-0000-0000-0000-000000000008"
 const unmappedFile = "notes/unmapped.txt"
 const unmappedText = "fixture unmapped version\n"
+const largeFile = "notes/large.txt"
+const markupFile = "notes/<em>자료.txt"
+const unavailableFile = "notes/unavailable.txt"
 
 const manifestPath = "/aquarium/v1/operations"
 const CloseOperation = "post-versions-id-render-sessions-session_id-close"
@@ -41,11 +46,13 @@ const principalEndPath = serviceclient.HaeryongPrincipalEndPath
 type Counts struct {
 	Opens, Renews, Closes, Ends, Handoffs, Proofs, Watches, Active           int
 	Business, PassiveReads, NoteWrites, PositionWrites, ConsoleInvalidations int
+	FileReads, ScrollWrites                                                  int
 	SharedCookie, ProtectedIntact                                            bool
 }
 
 type delivery struct {
 	principal, origin, shell, secret string
+	version                          string
 	cookie                           string
 	handoffExpires, lease            time.Time
 	active, closed                   bool
@@ -66,6 +73,8 @@ type Fixture struct {
 	current     int
 	shells      map[string][2]string
 	origins     [2][2]string
+	mapped      [2]string
+	mappedLocal bool
 	manifest    []byte
 	describe    contracts.Describe
 	producer    *http.Server
@@ -167,6 +176,12 @@ func (f *Fixture) RotateOrigins() {
 	f.current = 1 - f.current
 }
 
+func (f *Fixture) MapVersion(origins [2]string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.mapped = origins
+}
+
 func (f *Fixture) Counts() Counts {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -234,11 +249,30 @@ func (f *Fixture) control(w http.ResponseWriter, r *http.Request) {
 	case "/aquarium/v1/describe":
 		f.mu.Lock()
 		desc := f.describe
-		for _, origin := range f.origins[f.current] {
-			if origin != "" {
-				desc.ContentOrigins = append(desc.ContentOrigins, origin)
+		local, remote := f.origins[f.current][0], f.origins[f.current][1]
+		localOrigins := []string{}
+		remoteBindings, upstreamBindings := []map[string]string{}, []map[string]string{}
+		desc.ContentOrigins = []string{}
+		if local != "" {
+			desc.ContentOrigins = append(desc.ContentOrigins, local)
+			localOrigins = append(localOrigins, local)
+		}
+		if local != "" && remote != "" {
+			desc.ContentOrigins = append(desc.ContentOrigins, remote)
+			remoteBindings = append(remoteBindings, map[string]string{"version_id": VersionID, "origin": remote})
+			upstreamBindings = append(upstreamBindings, map[string]string{"version_id": VersionID, "origin": local})
+		}
+		if f.mapped[0] != "" && f.mapped[1] != "" {
+			desc.ContentOrigins = append(desc.ContentOrigins, f.mapped[:]...)
+			remoteBindings = append(remoteBindings, map[string]string{"version_id": MappedVersionID, "origin": f.mapped[1]})
+			upstreamBindings = append(upstreamBindings, map[string]string{"version_id": MappedVersionID, "origin": f.mapped[0]})
+			if f.mappedLocal {
+				localOrigins = append(localOrigins, f.mapped[0])
 			}
 		}
+		bindings := map[string]any{"local": localOrigins, "remote": remoteBindings, "upstream": upstreamBindings}
+		slices.Sort(desc.ContentOrigins)
+		desc.OriginBindings, _ = json.Marshal(bindings)
 		f.mu.Unlock()
 		reply(w, http.StatusOK, desc)
 		return
@@ -249,6 +283,9 @@ func (f *Fixture) control(w http.ResponseWriter, r *http.Request) {
 	}
 	f.mu.Lock()
 	f.counts.Business++
+	if r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/file") {
+		f.counts.FileReads++
+	}
 	if r.Method == http.MethodGet && r.Header.Get("Aquarium-Passive-Read") == "1" {
 		f.counts.PassiveReads++
 	}
@@ -291,9 +328,13 @@ func (f *Fixture) control(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	const prefix = "/api/v1/versions/" + VersionID + "/render-sessions"
+	version := VersionID
+	if strings.HasPrefix(r.URL.Path, "/api/v1/versions/"+MappedVersionID+"/") {
+		version = MappedVersionID
+	}
+	prefix := "/api/v1/versions/" + version + "/render-sessions"
 	if r.URL.Path == prefix && r.Method == "POST" {
-		f.open(w, r, principal, shell)
+		f.open(w, r, principal, shell, version)
 		return
 	}
 	if r.URL.Path == "/api/v1/versions/"+unmappedVersionID+"/render-sessions" && r.Method == http.MethodPost {
@@ -308,7 +349,7 @@ func (f *Fixture) control(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	delivery := f.sessions[path[0]]
-	if delivery == nil || delivery.principal != principal || shell != "" && delivery.shell != shell {
+	if delivery == nil || delivery.version != version || delivery.principal != principal || shell != "" && delivery.shell != shell {
 		gone(w)
 		return
 	}
@@ -329,15 +370,34 @@ func (f *Fixture) control(w http.ResponseWriter, r *http.Request) {
 	case path[1] == "renew" && len(path) == 2 && r.Method == "POST":
 		f.counts.Renews++
 		delivery.lease = time.Now().Add(Lease)
-		reply(w, http.StatusOK, renderEnvelope(r, map[string]string{"session_id": path[0], "state": "active"}))
+		reply(w, http.StatusOK, renderEnvelope(r, map[string]any{"session_id": path[0], "state": "active", "lease_expires_at": delivery.lease}))
 	default:
 		http.NotFound(w, r)
 	}
 }
 
-func (f *Fixture) open(w http.ResponseWriter, r *http.Request, principal, shell string) {
+func (f *Fixture) open(w http.ResponseWriter, r *http.Request, principal, shell, version string) {
 	f.mu.Lock()
 	origin := f.shells[shell][f.current]
+	if version == MappedVersionID {
+		switch r.Header.Get("Aquarium-Origin") {
+		case "remote":
+			origin = f.mapped[1]
+			f.mappedLocal = true
+			for sub := range f.subscribers {
+				select {
+				case sub <- "renderer_origin_binding":
+				default:
+				}
+			}
+		case "local":
+			if f.mappedLocal {
+				origin = f.mapped[0]
+			} else {
+				origin = ""
+			}
+		}
+	}
 	if f.hidden || origin == "" {
 		f.mu.Unlock()
 		gone(w)
@@ -345,11 +405,11 @@ func (f *Fixture) open(w http.ResponseWriter, r *http.Request, principal, shell 
 	}
 	id, secret := auth.NewSecret(), auth.NewSecret()
 	now := time.Now()
-	d := &delivery{principal: principal, origin: origin, shell: shell, secret: secret,
+	d := &delivery{principal: principal, origin: origin, shell: shell, secret: secret, version: version,
 		handoffExpires: now.Add(10 * time.Second), lease: now.Add(Lease), active: true, contexts: make(map[string]sealed)}
 	f.sessions[id] = d
 	f.counts.Opens++
-	dto := router.RenderSession{Version: VersionID, RenderOrigin: origin, Session: id,
+	dto := router.RenderSession{Version: version, RenderOrigin: origin, Session: id,
 		LeaseExpires: d.lease, Handoff: router.RenderHandoff{URL: origin + "/__haeryong/handoff", Secret: secret, ExpiresAt: d.handoffExpires}}
 	beforeReply := f.BeforeOpenReply
 	f.mu.Unlock()
@@ -393,6 +453,9 @@ func (f *Fixture) watch(w http.ResponseWriter, r *http.Request) {
 				resource = map[string]string{"type": "document", "id": DocumentID}
 			case "resource.invalidated":
 				resource = map[string]string{"type": "version", "id": VersionID}
+			case "renderer_origin_binding":
+				event = "resource.invalidated"
+				resource = map[string]string{"type": "renderer_origin_binding", "id": MappedVersionID}
 			}
 			f.mu.Lock()
 			f.eventHead++
@@ -530,6 +593,9 @@ func (f *Fixture) libraryRead(w http.ResponseWriter, r *http.Request) bool {
 		data = list(version, unmapped)
 	case "/api/v1/versions/" + VersionID:
 		data = version
+	case "/api/v1/versions/" + MappedVersionID:
+		version["version_id"] = MappedVersionID
+		data = version
 	case "/api/v1/versions/" + unmappedVersionID:
 		data = unmapped
 	case "/api/v1/search":
@@ -542,8 +608,9 @@ func (f *Fixture) libraryRead(w http.ResponseWriter, r *http.Request) bool {
 		data = map[string]any{"version_id": VersionID, "exists": false, "value": map[string]any{"state": "unreviewed"}}
 	case "/api/v1/documents/" + DocumentID + "/revisit":
 		data = map[string]any{"document_id": DocumentID, "exists": false, "value": map[string]any{"flag": false}}
-	case "/api/v1/versions/" + VersionID + "/files":
-		data = list(map[string]any{"path": "index.html", "kind": "file", "byte_size": "18"})
+	case "/api/v1/versions/" + VersionID + "/files", "/api/v1/versions/" + MappedVersionID + "/files":
+		data = list(map[string]any{"path": "index.html", "kind": "file", "byte_size": "18"},
+			map[string]any{"path": "card.svg", "kind": "file", "byte_size": "138"})
 	case "/api/v1/versions/" + VersionID + "/file":
 		if r.URL.Query().Get("path") != "index.html" {
 			w.WriteHeader(http.StatusNotFound)
@@ -552,13 +619,20 @@ func (f *Fixture) libraryRead(w http.ResponseWriter, r *http.Request) bool {
 		http.ServeContent(w, r, "index.html", time.Time{}, strings.NewReader("<p>fixture file</p>"))
 		return true
 	case "/api/v1/versions/" + unmappedVersionID + "/files":
-		data = list(map[string]any{"path": unmappedFile, "kind": "file", "byte_size": fmt.Sprint(len(unmappedText))})
+		data = list(map[string]any{"path": unmappedFile, "kind": "file", "byte_size": fmt.Sprint(len(unmappedText))},
+			map[string]any{"path": largeFile, "kind": "file", "byte_size": fmt.Sprint(17 * 1024 * 1024)},
+			map[string]any{"path": markupFile, "kind": "file", "byte_size": fmt.Sprint(len(unmappedText))},
+			map[string]any{"path": unavailableFile, "kind": "file", "byte_size": "12"})
 	case "/api/v1/versions/" + unmappedVersionID + "/file":
-		if r.URL.Query().Get("path") != unmappedFile {
+		switch r.URL.Query().Get("path") {
+		case unmappedFile, markupFile:
+			w.Header().Set("ETag", fmt.Sprintf(`"sha256-%x"`, sha256.Sum256([]byte(unmappedText))))
+			http.ServeContent(w, r, "unmapped.txt", time.Time{}, strings.NewReader(unmappedText))
+		case largeFile:
+			http.ServeContent(w, r, "large.txt", time.Time{}, strings.NewReader(strings.Repeat("A", 17*1024*1024)))
+		default:
 			w.WriteHeader(http.StatusNotFound)
-			return true
 		}
-		http.ServeContent(w, r, "unmapped.txt", time.Time{}, strings.NewReader(unmappedText))
 		return true
 	default:
 		return false

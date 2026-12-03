@@ -61,6 +61,37 @@ List sessions again to confirm revocation and that other devices are still
 active. Handle the retired credential file through the owner's existing
 secret management procedure.
 
+### Map a version for Tailnet reading
+
+Use the Haeryong owner CLI to configure `network.renderer_mappings`. Each
+entry names the exact version UUID, a renderer HTTPS origin on Gul's Tailnet
+hostname, and its dedicated `http://127.0.0.1:<port>` upstream. Use a different
+HTTPS port from the Gul shell and keep the upstream outside the renderer pool
+and other listeners. Apply shell-origin registry edits separately from the
+mapping plan.
+
+Configure Tailscale Serve on the same node to proxy each renderer HTTPS port
+to its exact loopback upstream. Inspect the Serve map and keep Funnel disabled.
+For a fresh mapped version, perform the first Open from the Tailnet Gul shell.
+Gul.app can reuse the upstream after K2 publishes it in Describe's `local`
+set. For a version already opened locally, find its sticky upstream in K2's
+owner records and map to that upstream. A `renderer_bind_conflict` requires
+reconciling the configured mapping with the existing reservation. Leave
+the ledger to Haeryong and confirm the corrected mapping in a fresh Describe.
+
+For a single-workspace registration, set the Tailnet K2 shell
+`reader_route_template` to
+`/cockpit/library/route/w/<workspace>/{document_id}/{version_id}` using the
+actual allowed workspace ID. In a multi-workspace installation, a raw
+unscoped return can prompt for workspace selection. Gul sends the dynamic
+scoped logical URL when the renderer connects to its page channel.
+
+Gul keeps active renderer bindings in memory. After a Gul restart, reload
+the Library viewer and open the document again. A renderer session from
+before the restart cannot resume through Gul. An unresolved Open blocks
+the viewer's Library and Settings links. Sign out to end the principal
+before opening the viewer again.
+
 ## Dolgorae runtime controls
 
 Open **설정 → Mac 호스트** in the Mac app. **Dolgorae 사용** controls session

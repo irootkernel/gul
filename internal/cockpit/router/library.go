@@ -5,7 +5,9 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/rootkernel/gul/internal/cockpit/contracts"
@@ -18,6 +20,8 @@ type RenderRequest struct {
 	Version   string `json:"version_id"`
 	Session   string `json:"session_id,omitempty"`
 	Origins   string `json:"content_origins_key,omitempty"`
+	Document  string `json:"document_id,omitempty"`
+	Page      string `json:"page,omitempty"`
 }
 
 type RenderHandoff struct {
@@ -28,6 +32,7 @@ type RenderHandoff struct {
 
 type RenderSession struct {
 	Version      string        `json:"version_id"`
+	Page         string        `json:"page"`
 	RenderOrigin string        `json:"render_origin"`
 	Session      string        `json:"session_id"`
 	LeaseExpires time.Time     `json:"lease_expires_at"`
@@ -36,6 +41,28 @@ type RenderSession struct {
 
 type renderContextKey struct {
 	principal, producer, version, session string
+}
+
+type renderBinding struct {
+	mu                                         sync.Mutex
+	workspace, shell, policy, origin, document string
+	ingress                                    Ingress
+	acknowledged                               bool
+	closed                                     time.Time
+	positions                                  map[string]string
+	positionKeys                               [64]string
+	nextPositionKey                            int
+	retireAfter                                time.Time // guarded by Router.mu
+}
+
+func (r *Router) renderBinding(key renderContextKey, access Access, workspace string) *renderBinding {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	binding := r.renderBindings[key]
+	if binding == nil || binding.workspace != workspace || binding.shell != access.ShellOrigin || binding.ingress != access.Ingress {
+		return nil
+	}
+	return binding
 }
 
 func contextRenderKey(client *serviceclient.Client, identity Identity, version, session string) renderContextKey {
@@ -73,26 +100,43 @@ func (r *Router) libraryTarget(ctx context.Context, access Access, input RenderR
 		return Target{}, Identity{}, denied()
 	}
 	if existing {
-		if target.OwnsPrincipal == nil {
-			return Target{}, Identity{}, denied()
-		}
-		ok, err := target.OwnsPrincipal(ctx, serviceclient.RenderHandle(input.Version, input.Session))
-		if err != nil {
-			return Target{}, Identity{}, classify(err)
-		}
-		if !ok {
+		key := contextRenderKey(target.Service, identity, input.Version, input.Session)
+		if r.renderBinding(key, access, input.Workspace) == nil {
+			target.Service.CloseIdleConnections()
 			return Target{}, Identity{}, denied()
 		}
 	}
 	return target, identity, nil
 }
 
+func ownsRender(ctx context.Context, target Target, input RenderRequest) *Failure {
+	if target.OwnsPrincipal == nil {
+		return denied()
+	}
+	ok, err := target.OwnsPrincipal(ctx, serviceclient.RenderHandle(input.Version, input.Session))
+	if err != nil {
+		return classify(err)
+	}
+	if !ok {
+		return denied()
+	}
+	return nil
+}
+
 // Render uses a dedicated router with a fresh resolver for the library API.
 // Only its Open route can obtain and publish a one-use handoff.
-func (r *Router) Render(ctx context.Context, access Access, input RenderRequest, path string, reserved []string) (any, *Failure) {
+func (r *Router) Render(ctx context.Context, access Access, input RenderRequest, path string, reserved []string) (result any, failure *Failure) {
 	open := path == serviceclient.RenderOpenPath
 	if !open && path != serviceclient.RenderRenewPath && path != serviceclient.RenderClosePath {
 		return nil, denied()
+	}
+	mayHaveDispatched := false
+	if open {
+		defer func() {
+			if !mayHaveDispatched && failure != nil && failure.Status >= 400 && failure.Status < 500 {
+				failure.OpenNotDispatched = true
+			}
+		}()
 	}
 	target, identity, failure := r.libraryTarget(ctx, access, input, !open)
 	if failure != nil {
@@ -120,32 +164,115 @@ func (r *Router) Render(ctx context.Context, access Access, input RenderRequest,
 		TrustedHeader: call.trusted(identity, key),
 	}
 	if open {
-		origins, err := contracts.LibraryOrigins(target.Service.ContentOrigins(), reserved, access.Ingress == DesktopLibrary)
-		if err != nil {
-			return nil, incompatible()
+		r.mu.Lock()
+		now := time.Now()
+		for key, entry := range r.renderBindings {
+			if !now.Before(entry.retireAfter) {
+				delete(r.renderBindings, key)
+			}
 		}
-		if input.Origins != contracts.LibraryOriginsKey(origins) {
+		full := len(r.renderBindings)+r.renderOpening >= 1024
+		if !full {
+			r.renderOpening++
+		}
+		r.mu.Unlock()
+		if full {
+			return nil, fail(http.StatusTooManyRequests, "busy", contracts.ActionRefresh)
+		}
+		defer func() {
+			r.mu.Lock()
+			r.renderOpening--
+			r.mu.Unlock()
+		}()
+		policy, failure := readerPolicy(target.Service, access, input.Version, reserved)
+		if failure != nil {
+			return nil, failure
+		}
+		if policy.Block != "" {
+			return nil, fail(http.StatusConflict, policy.Block, contracts.ActionRefresh)
+		}
+		if input.Origins != policy.Key {
 			return nil, fail(http.StatusConflict, "stale_content_origins", contracts.ActionRefresh)
 		}
-		if len(origins) == 0 || target.OpenPrincipal == nil || op.Response != "json" {
+		if len(policy.Origins) == 0 || target.OpenPrincipal == nil || op.Response != "json" {
 			return nil, incompatible()
 		}
-		return call.openRenderSession(ctx, identity, op.ID, wire, input.Version, origins)
+		if !contracts.ConsolePage(input.Page) || !contracts.ConsoleUUID(input.Document) {
+			return nil, invalid()
+		}
+		page, failure := call.readerPage(ctx, identity, input.Version, input.Document, input.Page)
+		if failure != nil {
+			return nil, failure
+		}
+		input.Page = page
+		if target.CurrentRegistration != nil && !target.CurrentRegistration() {
+			return nil, denied()
+		}
+		mayHaveDispatched = true
+		result, rejection := call.openRenderSession(ctx, identity, op.ID, wire, input, policy)
+		if rejection != nil && rejection.rendererRemoteIngress && access.Ingress == Remote {
+			fresh, _, failure := r.libraryTarget(ctx, access, input, false)
+			if failure == nil {
+				defer fresh.Service.CloseIdleConnections()
+				current, failure := readerPolicy(fresh.Service, access, input.Version, reserved)
+				if failure != nil {
+					return nil, failure
+				}
+				if current.Block == contracts.RendererRemoteUnmapped {
+					return nil, fail(http.StatusConflict, current.Block, contracts.ActionRefresh)
+				}
+			}
+		}
+		return result, rejection
 	}
 	render := contextRenderKey(target.Service, identity, input.Version, input.Session)
-	if path == serviceclient.RenderClosePath && target.ClosePrincipal == nil {
+	binding := r.renderBinding(render, access, input.Workspace)
+	if binding == nil {
+		return nil, denied()
+	}
+	binding.mu.Lock()
+	defer binding.mu.Unlock()
+	if current, failure := access.identity(ctx); failure != nil || current.PrincipalRef != identity.PrincipalRef {
+		return nil, denied()
+	}
+	if target.CurrentRegistration != nil && !target.CurrentRegistration() || target.Service.VerifyBinding() != nil {
+		return nil, denied()
+	}
+	closeSession := path == serviceclient.RenderClosePath
+	if !binding.closed.IsZero() {
+		if closeSession && time.Since(binding.closed) < time.Minute {
+			return nil, nil
+		}
+		return nil, denied()
+	}
+	if failure := ownsRender(ctx, target, input); failure != nil {
+		return nil, failure
+	}
+	if closeSession && target.ClosePrincipal == nil {
 		return nil, incompatible()
 	}
 	wire.Params["session_id"] = input.Session
-	resp, err := target.Service.Do(ctx, op.ID, wire)
-	if err != nil {
-		return nil, classify(err)
+	if !closeSession && !r.renderPolicyCurrent(target, access, input.Version, render, binding, reserved) {
+		return nil, fail(http.StatusConflict, "stale_content_origins", contracts.ActionRefresh)
 	}
-	defer resp.Body.Close()
-	if failure := renderRejection(target.Service, resp); failure != nil {
-		return nil, failure
+	now := time.Now()
+	var resp *serviceclient.Response
+	if !closeSession || !binding.acknowledged {
+		var err error
+		resp, err = target.Service.Do(ctx, op.ID, wire)
+		if err != nil {
+			return nil, classify(err)
+		}
+		defer resp.Body.Close()
+		if failure := renderRejection(target.Service, resp); failure != nil {
+			return nil, failure
+		}
+		if closeSession && resp.StatusCode != http.StatusNoContent {
+			return nil, invalidToolResponse()
+		}
 	}
-	if path == serviceclient.RenderClosePath && resp.StatusCode == http.StatusNoContent {
+	if closeSession {
+		binding.acknowledged = true
 		r.revokeRenderContexts(render)
 		// The tool already acknowledged Close. Complete the local deletion
 		// even if the browser disconnects before reading its response.
@@ -154,12 +281,15 @@ func (r *Router) Render(ctx context.Context, access Access, input RenderRequest,
 		if err := target.ClosePrincipal(persist, identity.PrincipalRef, serviceclient.RenderHandle(input.Version, input.Session)); err != nil {
 			return nil, classify(err)
 		}
+		binding.closed = time.Now()
+		r.mu.Lock()
+		binding.retireAfter = binding.closed.Add(time.Minute)
+		r.mu.Unlock()
 		return nil, nil
 	}
 	if path != serviceclient.RenderRenewPath || resp.StatusCode != http.StatusOK {
 		return nil, invalidToolResponse()
 	}
-	now := time.Now()
 	renewed, ok := decodeRenderRenewal(resp, input.Session, now)
 	if !ok {
 		return nil, invalidToolResponse()
@@ -168,12 +298,19 @@ func (r *Router) Render(ctx context.Context, access Access, input RenderRequest,
 	if renewed.LeaseExpires != nil {
 		expires = *renewed.LeaseExpires
 	}
+	renewed.LeaseExpires = &expires
 	r.mu.Lock()
 	if _, open := r.renderLeases[render]; open {
 		r.renderLeases[render] = expires
+		binding.retireAfter = expires.Add(serviceclient.LostOpenLease)
 	}
 	r.mu.Unlock()
 	return renewed, nil
+}
+
+func (r *Router) renderPolicyCurrent(target Target, access Access, version string, key renderContextKey, binding *renderBinding, reserved []string) bool {
+	policy, err := target.Service.LibraryPolicy(access.ShellOrigin, version, reserved, access.Ingress == DesktopLibrary)
+	return err == nil && r.renderContextActive(key) && policy.Key == binding.policy && slices.Contains(policy.Origins, binding.origin)
 }
 
 type renderRenewal struct {
@@ -189,7 +326,8 @@ func decodeRenderRenewal(resp *serviceclient.Response, session string, now time.
 	return renewed, ok
 }
 
-func (c invocation) openRenderSession(ctx context.Context, identity Identity, operation string, wire serviceclient.Request, version string, origins []string) (any, *Failure) {
+func (c invocation) openRenderSession(ctx context.Context, identity Identity, operation string, wire serviceclient.Request, input RenderRequest, policy contracts.LibraryPolicy) (any, *Failure) {
+	version := input.Version
 	var dto RenderSession
 	var rejection *Failure
 	var published bool
@@ -203,7 +341,7 @@ func (c invocation) openRenderSession(ctx context.Context, identity Identity, op
 			rejection = invalidToolResponse()
 			return "", contracts.ErrIncompatible
 		}
-		origin, handoff, ok := contracts.LibraryHandoff(dto.RenderOrigin, dto.Handoff.URL, origins)
+		origin, handoff, ok := contracts.LibraryHandoff(dto.RenderOrigin, dto.Handoff.URL, policy.Origins)
 		if !ok || len(dto.Handoff.Secret) > 1024 || !validHeaderValue(dto.Handoff.Secret) ||
 			strings.ContainsAny(dto.Handoff.Secret, " ") || !dto.Handoff.ExpiresAt.After(time.Now()) || dto.LeaseExpires.Before(dto.Handoff.ExpiresAt) {
 			rejection = invalidToolResponse()
@@ -226,6 +364,21 @@ func (c invocation) openRenderSession(ctx context.Context, identity Identity, op
 		return nil, classify(err)
 	}
 	if !published {
+		if dto.Session != "" && c.target.ClosePrincipal != nil {
+			cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+			defer cancel()
+			if op, ok := c.target.Service.OperationAt(http.MethodPost, serviceclient.RenderClosePath); ok {
+				req := serviceclient.Request{Params: map[string]string{"id": version, "session_id": dto.Session},
+					TrustedHeader: c.trusted(identity, "")}
+				response, err := c.target.Service.Do(cleanup, op.ID, req)
+				if err == nil {
+					response.Body.Close()
+					if response.StatusCode == http.StatusNoContent {
+						_ = c.target.ClosePrincipal(cleanup, identity.PrincipalRef, serviceclient.RenderHandle(version, dto.Session))
+					}
+				}
+			}
+		}
 		return nil, rejection
 	}
 	if _, failure := c.access.identity(ctx); failure != nil {
@@ -238,8 +391,17 @@ func (c invocation) openRenderSession(ctx context.Context, identity Identity, op
 			delete(c.router.renderLeases, key)
 		}
 	}
-	c.router.renderLeases[contextRenderKey(c.target.Service, identity, version, dto.Session)] = dto.LeaseExpires
+	key := contextRenderKey(c.target.Service, identity, version, dto.Session)
+	c.router.renderLeases[key] = dto.LeaseExpires
+	if c.router.renderBindings == nil {
+		c.router.renderBindings = make(map[renderContextKey]*renderBinding)
+	}
+	c.router.renderBindings[key] = &renderBinding{
+		workspace: input.Workspace, shell: c.access.ShellOrigin, ingress: c.access.Ingress,
+		policy: policy.Key, origin: dto.RenderOrigin, document: input.Document, retireAfter: dto.LeaseExpires.Add(serviceclient.LostOpenLease),
+	}
 	c.router.mu.Unlock()
+	dto.Page = input.Page
 	return dto, nil
 }
 
@@ -265,17 +427,36 @@ func renderRejection(client *serviceclient.Client, resp *serviceclient.Response)
 		return fail(http.StatusServiceUnavailable, "unavailable", contracts.ActionUnavailable)
 	}
 	if ok {
-		return &Failure{Status: resp.StatusCode, Error: remote}
+		rejection := &Failure{Status: resp.StatusCode, Error: remote}
+		if resp.StatusCode == http.StatusConflict && remote.Code == "INVALID_TRANSITION" ||
+			resp.StatusCode == http.StatusServiceUnavailable && remote.Code == "FEATURE_NOT_READY" {
+			envelope, _ := contracts.RequestObject(raw)
+			native, _ := envelope["error"].(map[string]any)
+			details, _ := native["details"].(map[string]any)
+			if remote.Code == "INVALID_TRANSITION" && details["reason"] == "renderer_bind_conflict" {
+				return fail(http.StatusConflict, "renderer_bind_conflict", contracts.ActionOperatorRepair)
+			}
+			rejection.rendererRemoteIngress = remote.Code == "FEATURE_NOT_READY" && details["reason"] == "renderer_remote_ingress"
+		}
+		return rejection
 	}
 	return invalidToolResponse()
 }
 
-func (r *Router) WatchRender(ctx context.Context, access Access, input RenderRequest, emit func(string) error) *Failure {
+func (r *Router) WatchRender(ctx context.Context, access Access, input RenderRequest, reserved []string, emit func(string) error) *Failure {
 	target, identity, failure := r.libraryTarget(ctx, access, input, true)
 	if failure != nil {
 		return failure
 	}
 	defer target.Service.CloseIdleConnections()
+	if failure := ownsRender(ctx, target, input); failure != nil {
+		return failure
+	}
+	key := contextRenderKey(target.Service, identity, input.Version, input.Session)
+	binding := r.renderBinding(key, access, input.Workspace)
+	if binding == nil || !r.renderPolicyCurrent(target, access, input.Version, key, binding, reserved) {
+		return denied()
+	}
 	if target.WatchLibrary == nil {
 		return incompatible()
 	}
@@ -284,8 +465,20 @@ func (r *Router) WatchRender(ctx context.Context, access Access, input RenderReq
 			return serviceclient.ErrUnavailable
 		}
 		owned, err := target.OwnsPrincipal(ctx, serviceclient.RenderHandle(input.Version, input.Session))
-		if err != nil || !owned || target.Service.VerifyBinding() != nil {
+		if err != nil || !owned || target.Service.VerifyBinding() != nil ||
+			target.CurrentRegistration != nil && !target.CurrentRegistration() {
 			return serviceclient.ErrUnavailable
+		}
+		if event == "policy.changed" || event == "resync.required" {
+			fresh, current, failure := r.libraryTarget(ctx, access, input, true)
+			if failure != nil {
+				return serviceclient.ErrUnavailable
+			}
+			defer fresh.Service.CloseIdleConnections()
+			currentKey := contextRenderKey(fresh.Service, current, input.Version, input.Session)
+			if currentKey != key || !r.renderPolicyCurrent(fresh, access, input.Version, key, binding, reserved) {
+				return serviceclient.ErrUnavailable
+			}
 		}
 		return emit(event)
 	})

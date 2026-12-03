@@ -31,6 +31,16 @@
       fixture.messages.push(data);
       const payload = data.payload;
       if (data.type === "reader.logical_route") logical = payload.template;
+      if (data.type === "reader.position.request") {
+        send("reader.position.snapshot", {correlation_id: "unrelated", position: {scroll_x: 999, scroll_y: 999}});
+        send("reader.position.snapshot", {correlation_id: payload.correlation_id, position: {scroll_x: scrollX, scroll_y: scrollY}});
+      }
+      if (data.type === "reader.position.apply") {
+        const fragment = document.getElementById(payload.fragment);
+        if (fragment) fragment.scrollIntoView();
+        else scrollTo(payload.position.scroll_x, payload.position.scroll_y);
+        send("reader.position.applied", {correlation_id: payload.correlation_id, applied: fragment ? "fragment" : "scroll"});
+      }
       if (data.type === "region.focus") {
         const target = document.getElementById(payload.region_id);
         if (target) { target.tabIndex = -1; target.focus(); }
