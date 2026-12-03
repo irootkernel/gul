@@ -28,10 +28,11 @@ const (
 )
 
 var (
-	ErrPayloadTooLarge = errors.New("tool control document or event frame exceeds size bound")
-	ErrOperation       = errors.New("tool operation is outside the verified contract")
-	ErrInstanceChanged = errors.New("tool instance identity changed")
-	ErrPinChanged      = errors.New("tool pin or contract digest changed")
+	ErrPayloadTooLarge      = errors.New("tool control document or event frame exceeds size bound")
+	ErrOperation            = errors.New("tool operation is outside the verified contract")
+	ErrInstanceChanged      = errors.New("tool instance identity changed")
+	ErrPinChanged           = errors.New("tool pin or contract digest changed")
+	ErrUpstreamUnauthorized = errors.New("tool rejected owner-pairing discovery")
 )
 
 type Registration struct {
@@ -304,6 +305,9 @@ func (c *Client) control(ctx context.Context, route string, headers http.Header)
 	}
 	defer resp.Body.Close()
 	if err := checkStatus(resp); err != nil {
+		if resp.StatusCode == http.StatusUnauthorized && c.credential != nil && c.credential.Kind == OwnerPairing {
+			err = fmt.Errorf("%w: %w", ErrUpstreamUnauthorized, err)
+		}
 		return nil, nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
 	}
 	body, err := readControl(resp.Body)

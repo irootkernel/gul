@@ -1352,9 +1352,12 @@ owner and any decision already made.
     step-up before dispatching a Dolgorae `protected` interaction answer from
     `remote` and blocks dispatch if step-up is missing or expired. Mac-local
     answers follow existing policy. Implementation owner is Gul E18-T7.
-13. **Remote AI spending (R2-07).** Where Master's permission for remote
-    AI-spending operations (§10) is recorded: in Haeryong's manifest, or in a
-    Gul-side toggle. Owners: Gul E21-T1 and Haeryong TASK-014-01.
+13. **Remote AI spending (R2-07).** Master resolved this in
+    [INIT-02](../initiatives/INIT-02-library.md#7-open-decisions-and-risks).
+    Haeryong's manifest marks AI-spending operations with `cost: "provider"` and
+    `requires: features.ai`. Gul gates remote AI spending through a Mac-local
+    Settings toggle that defaults to `false`. Implementation owners are Gul
+    E21-T1 and Haeryong TASK-014-01.
 14. **Handoff compose and upload (R2-10, R3-03).** Whether composing and
     uploading a Handoff moves to Gul, Mac-local or remote, or retires with
     Sorage's Web UI. A remote compose would extend D16. Owners: Gul E28-T1

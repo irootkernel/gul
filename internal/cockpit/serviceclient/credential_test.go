@@ -158,6 +158,31 @@ func TestLoopbackSorageTokenSwapSendsZeroRequests(t *testing.T) {
 	}
 }
 
+func TestHaeryongOwnerPairingDiscoveryUnauthorized(t *testing.T) {
+	for _, status := range []int{http.StatusUnauthorized, http.StatusInternalServerError} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			f := fixture(t, domain.ToolHaeryong, nil)
+			credential := loopbackFixture(t, f, func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodGet || r.URL.Path != "/api/v1/capabilities" ||
+					r.Header.Get("Haeryong-Passive-Read") != "1" || r.Header.Get("Authorization") != "Bearer "+validToken {
+					t.Error("unexpected owner-pairing discovery request")
+				}
+				w.WriteHeader(status)
+			})
+			binding := HaeryongOwnerBinding{Profile: f.reg.Tool.Locator.Profile, LibraryID: "fixture-library",
+				Origin: credential.Origin, CredentialFile: credential.Path, TokenFingerprint: contracts.RawDigest([]byte(validToken))}
+			client, err := binding.Connect(testContext(t), f.reg.Tool)
+			if client != nil {
+				t.Cleanup(client.CloseIdleConnections)
+			}
+			if client != nil || !errors.Is(err, ErrUnavailable) ||
+				errors.Is(err, ErrUpstreamUnauthorized) != (status == http.StatusUnauthorized) || f.requests.Load() != 1 {
+				t.Fatalf("discovery HTTP %d: client=%t requests=%d err=%v", status, client != nil, f.requests.Load(), err)
+			}
+		})
+	}
+}
+
 func TestHaeryongOwnerPairingFinalSendBoundary(t *testing.T) {
 	const owner = "fixture-owner-pairing"
 	const origin = "http://127.0.0.1:31921"

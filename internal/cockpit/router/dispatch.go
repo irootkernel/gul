@@ -235,6 +235,12 @@ func (c invocation) consume(resp *serviceclient.Response, op contracts.Operation
 	data := native
 	if c.isLibraryRead(op, policy) {
 		data, err = contracts.ProjectHaeryongLibrary(decoded)
+		if err != nil {
+			if fileMetadata {
+				return Result{}, nil, invalidToolResponse()
+			}
+			return Result{}, nil, classify(err)
+		}
 	} else if registration.Remote {
 		data, err = contracts.ProjectRemote(decoded)
 		if err != nil {

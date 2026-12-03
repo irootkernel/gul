@@ -109,6 +109,8 @@ func classify(err error) *Failure {
 		return failure
 	case errors.Is(err, contracts.ErrRemoteProjection):
 		return incompatible()
+	case errors.Is(err, serviceclient.ErrUpstreamUnauthorized):
+		return fail(http.StatusServiceUnavailable, "unavailable", contracts.ActionUnavailable)
 	case errors.Is(err, serviceclient.ErrOperation), errors.Is(err, clirunner.ErrRead), errors.Is(err, clirunner.ErrTarget):
 		return invalid()
 	case errors.Is(err, serviceclient.ErrCredential), errors.Is(err, clirunner.ErrRemote), errors.Is(err, clirunner.ErrPurpose):

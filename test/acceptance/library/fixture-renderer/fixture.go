@@ -29,6 +29,10 @@ const DocumentID = "fixture-doc"
 const VersionID = "fixture-v1"
 const Lease = 20 * time.Second
 
+const unmappedVersionID = "fixture-unmapped"
+const unmappedFile = "notes/unmapped.txt"
+const unmappedText = "fixture unmapped version\n"
+
 const manifestPath = "/aquarium/v1/operations"
 const closeOperation = "render-close"
 const principalEndPath = "/api/v1/principal-end"
@@ -111,9 +115,11 @@ func fixtureRegistration(root string, principalEnd bool) (*Fixture, serviceclien
 		}
 		index.Operations = append(index.Operations, binding)
 	}
-	status := http.StatusGone
 	raw, err := json.Marshal(contracts.Manifest{Schema: "aquarium.operation-manifest/v1", Tool: tool, API: api, Operations: operations,
-		Errors: []contracts.ErrorEntry{{Code: "RENDER_GONE", HTTPStatus: &status, Retryable: new(false), ActionClass: contracts.ActionRefresh}}})
+		Errors: []contracts.ErrorEntry{
+			{Code: "RENDER_GONE", HTTPStatus: new(http.StatusGone), Retryable: new(false), ActionClass: contracts.ActionRefresh},
+			{Code: "RENDER_UNMAPPED", HTTPStatus: new(http.StatusForbidden), Retryable: new(false), ActionClass: contracts.ActionDenied},
+		}})
 	if err != nil {
 		return nil, serviceclient.Registration{}, err
 	}
@@ -269,6 +275,10 @@ func (f *Fixture) control(w http.ResponseWriter, r *http.Request) {
 		f.open(w, r, principal, shell)
 		return
 	}
+	if r.URL.Path == "/api/v1/versions/"+unmappedVersionID+"/render-sessions" && r.Method == http.MethodPost {
+		reply(w, http.StatusForbidden, map[string]any{"error": map[string]any{"code": "RENDER_UNMAPPED", "retryable": false}})
+		return
+	}
 	path := strings.Split(strings.TrimPrefix(r.URL.Path, prefix+"/"), "/")
 	if len(path) < 2 || !strings.HasPrefix(r.URL.Path, prefix+"/") {
 		http.NotFound(w, r)
@@ -410,7 +420,8 @@ func artifactURL(raw string) (*url.URL, bool) {
 
 func (f *Fixture) libraryRead(w http.ResponseWriter, r *http.Request) bool {
 	doc := map[string]any{"document_id": DocumentID, "project_id": "fixture-project", "title": "Fixture <b>Library</b>", "latest_version_id": VersionID, "lifecycle": "active"}
-	version := map[string]any{"document_id": DocumentID, "version_id": VersionID, "sequence": 1, "title_snapshot": doc["title"], "default_page": "index.html"}
+	version := map[string]any{"document_id": DocumentID, "version_id": VersionID, "sequence": 2, "title_snapshot": doc["title"], "default_page": "index.html"}
+	unmapped := map[string]any{"document_id": DocumentID, "version_id": unmappedVersionID, "sequence": 1, "title_snapshot": doc["title"], "default_page": unmappedFile}
 	list := func(items ...map[string]any) any {
 		return map[string]any{"items": items, "next_cursor": nil}
 	}
@@ -437,9 +448,11 @@ func (f *Fixture) libraryRead(w http.ResponseWriter, r *http.Request) bool {
 	case "/api/v1/documents/" + DocumentID:
 		data = doc
 	case "/api/v1/documents/" + DocumentID + "/versions":
-		data = list(version)
+		data = list(version, unmapped)
 	case "/api/v1/versions/" + VersionID:
 		data = version
+	case "/api/v1/versions/" + unmappedVersionID:
+		data = unmapped
 	case "/api/v1/search":
 		data = map[string]any{"items": []map[string]any{{"project_id": "fixture-project", "document_id": DocumentID,
 			"version_id": VersionID, "kind": "page", "title": doc["title"], "page_path": "index.html", "snippet": "<em>fixture search</em>"}},
@@ -458,6 +471,15 @@ func (f *Fixture) libraryRead(w http.ResponseWriter, r *http.Request) bool {
 			return true
 		}
 		http.ServeContent(w, r, "index.html", time.Time{}, strings.NewReader("<p>fixture file</p>"))
+		return true
+	case "/api/v1/versions/" + unmappedVersionID + "/files":
+		data = list(map[string]any{"path": unmappedFile, "kind": "file", "byte_size": fmt.Sprint(len(unmappedText))})
+	case "/api/v1/versions/" + unmappedVersionID + "/file":
+		if r.URL.Query().Get("path") != unmappedFile {
+			w.WriteHeader(http.StatusNotFound)
+			return true
+		}
+		http.ServeContent(w, r, "unmapped.txt", time.Time{}, strings.NewReader(unmappedText))
 		return true
 	default:
 		return false

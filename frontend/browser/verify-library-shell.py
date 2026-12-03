@@ -346,6 +346,50 @@ def campaign(root, process, info, port):
             """)
             closed(before)
 
+        # INIT-02 Scenario 4: an unmapped Tailnet version remains downloadable.
+        before_unmapped = control()["Opens"]
+        run("""
+            const mappedView = page.url();
+            const selectUnmapped = async () => {
+              await page.goto(input.origin + '/cockpit/library');
+              await page.getByRole('button', {name:'Fixture <b>Library</b>', exact:true}).click();
+              const versionPicker = page.getByRole('combobox')
+                .filter({has:page.locator('option[value="' + input.version + '"]')});
+              await versionPicker.selectOption({value:input.version});
+            };
+            await selectUnmapped();
+            const unmappedLink = page.getByRole('link', {name:'뷰어로 이동', exact:true})
+              .and(page.locator('a[href*="version_id=' + input.version + '"]'));
+            await unmappedLink.click();
+            const denied = page.waitForResponse(r => r.url() === input.origin + '/gul.v2.Library/Open' &&
+              r.request().method() === 'POST');
+            await open().click();
+            const refusal = await denied;
+            if (refusal.status() !== 403) {
+              throw Error('unmapped version did not return its render refusal');
+            }
+            await page.getByRole('alert').filter({hasText:'Library 문서를 열 수 없습니다.'}).waitFor();
+            if (await page.locator('iframe.library-viewer-frame').count()) throw Error('unmapped version rendered inline');
+
+            await selectUnmapped();
+            await page.getByText('판본 파일', {exact:true}).click();
+            const downloadButton = page.getByRole('listitem').filter({hasText:input.file})
+              .getByRole('button', {name:'다운로드', exact:true});
+            const attachment = page.waitForResponse(r => r.url() === input.origin + '/gul.v2.Cockpit/Download' &&
+              r.request().method() === 'POST');
+            const saved = page.waitForEvent('download');
+            await downloadButton.click();
+            const response = await attachment;
+            const headers = response.headers();
+            if (response.status() !== 200 || !/^attachment;[ ]*filename=/i.test(headers['content-disposition'] ?? '') ||
+                headers['x-content-type-options'] !== 'nosniff') throw Error('unmapped file lacked attachment protection');
+            if ((await saved).suggestedFilename() !== input.file.split('/').pop() ||
+                await page.locator('iframe.library-viewer-frame').count()) throw Error('unmapped file did not download as an attachment');
+            await page.goto(mappedView);
+            return true;
+        """, {"origin": info["tailnet"], "version": "fixture-unmapped", "file": "notes/unmapped.txt"})
+        assert control()["Opens"] == before_unmapped, "unmapped Tailnet version created a render session"
+
         open_ready()
         previous = control()["Closes"]
         run("""

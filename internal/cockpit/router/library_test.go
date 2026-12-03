@@ -4,6 +4,9 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -85,4 +88,113 @@ func TestHaeryongLibraryCredentialRejectionIsUnavailable(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestHaeryongOwnerPairingDiscoveryStatus(t *testing.T) {
+	for _, tc := range []struct {
+		upstream, want int
+	}{
+		{http.StatusUnauthorized, http.StatusServiceUnavailable},
+		{http.StatusInternalServerError, http.StatusBadGateway},
+	} {
+		t.Run(http.StatusText(tc.upstream), func(t *testing.T) {
+			binding, reg := ownerPairingLibraryFixture(t, func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodGet || r.URL.Path != "/api/v1/capabilities" {
+					t.Errorf("unexpected owner-pairing discovery request: %s %s", r.Method, r.URL.Path)
+				}
+				w.Header().Set("WWW-Authenticate", "Bearer")
+				w.WriteHeader(tc.upstream)
+			})
+			r := NewWithHaeryongOwnerPairing(func(ctx context.Context, _ domain.ToolID, _ string, _ bool) (Target, error) {
+				client, err := binding.Connect(ctx, reg)
+				if client != nil {
+					t.Cleanup(client.CloseIdleConnections)
+				}
+				return Target{Registration: reg, Service: client, Policies: HaeryongLibraryPolicies()}, err
+			}, true)
+			input := Input{Request: Request{Tool: domain.ToolHaeryong, Operation: "library-projects"}}
+			_, failure := r.Invoke(t.Context(), access(Remote, time.Time{}), input)
+			if failure == nil || failure.Status != tc.want || failure.Error.Code != "unavailable" ||
+				failure.Error.Class != contracts.ActionUnavailable || len(failure.Header) != 0 {
+				t.Fatalf("discovery HTTP %d: failure=%+v, want HTTP %d unavailable", tc.upstream, failure, tc.want)
+			}
+		})
+	}
+}
+
+func TestHaeryongLibraryProjectionFailsClosed(t *testing.T) {
+	for _, tc := range []struct {
+		request    Request
+		path, body string
+		status     int
+		code       string
+		class      contracts.ActionClass
+		observed   int
+	}{
+		{
+			request: Request{Operation: "library-projects"}, path: "/api/v1/projects",
+			body:   `{"data":{"items":[{"name":"missing project ID"}],"next_cursor":null},"request_id":"fixture-request"}`,
+			status: http.StatusConflict, code: "incompatible", class: contracts.ActionIncompatible, observed: 1,
+		},
+		{
+			request: Request{Operation: "library-file", Arguments: Arguments{
+				Params: map[string]string{"id": "fixture-version"}, Query: map[string]string{"path": "notes"},
+			}}, path: "/api/v1/versions/fixture-version/file",
+			body:   `{"data":{"path":"../escape","kind":"directory"},"request_id":"fixture-request"}`,
+			status: http.StatusBadGateway, code: "invalid_tool_response", class: contracts.ActionOperatorRepair,
+		},
+	} {
+		t.Run(tc.request.Operation, func(t *testing.T) {
+			binding, reg := ownerPairingLibraryFixture(t, func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				switch r.URL.Path {
+				case "/api/v1/capabilities":
+					_, _ = io.WriteString(w, `{"data":{"api_version":"1.0","library_id":"fixture-library","features":{"streamed_files":true}}}`)
+				case tc.path:
+					_, _ = io.WriteString(w, tc.body)
+				default:
+					t.Errorf("unexpected Library request: %s", r.URL.Path)
+					http.NotFound(w, r)
+				}
+			})
+			client, err := binding.Connect(t.Context(), reg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(client.CloseIdleConnections)
+			observed := 0
+			r := NewWithHaeryongOwnerPairing(func(context.Context, domain.ToolID, string, bool) (Target, error) {
+				return Target{Registration: reg, Service: client, Policies: HaeryongLibraryPolicies(),
+					ObserveIncompatible: func() { observed++ }}, nil
+			}, true)
+			input := Input{Request: tc.request}
+			input.Tool = domain.ToolHaeryong
+			call := r.Invoke
+			if input.Operation == "library-file" {
+				call = r.Download
+			}
+			result, failure := call(t.Context(), access(Remote, time.Time{}), input)
+			if failure == nil || failure.Status != tc.status || failure.Error.Code != tc.code || failure.Error.Class != tc.class ||
+				failure.contractMismatch != (tc.observed > 0) || observed != tc.observed || result.Data != nil || result.Download != nil {
+				t.Fatalf("malformed Library DTO: result=%+v failure=%+v observed=%d", result, failure, observed)
+			}
+		})
+	}
+}
+
+func ownerPairingLibraryFixture(t *testing.T, handler http.HandlerFunc) (serviceclient.HaeryongOwnerBinding, domain.ToolRegistration) {
+	t.Helper()
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+	root := t.TempDir()
+	credential := filepath.Join(root, "token")
+	if err := os.WriteFile(credential, []byte(fixtureToken), 0600); err != nil {
+		t.Fatal(err)
+	}
+	binding := serviceclient.HaeryongOwnerBinding{Profile: "fixture-profile", Origin: server.URL, LibraryID: "fixture-library",
+		CredentialFile: credential, TokenFingerprint: contracts.RawDigest([]byte(fixtureToken))}
+	reg := domain.ToolRegistration{ID: domain.ToolHaeryong, Enabled: true, Remote: true,
+		Locator: domain.ToolLocator{Kind: domain.LocatorRoot, Path: root, Profile: binding.Profile},
+		Pin:     domain.ToolPin{Kind: domain.PinDigest, Value: contracts.RawDigest([]byte(serviceclient.HaeryongOwnerPairingSource))}}
+	return binding, reg
 }
