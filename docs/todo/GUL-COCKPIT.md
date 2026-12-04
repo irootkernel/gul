@@ -212,6 +212,12 @@ delivered Dolgorae EPIC-036 (Section 4.8) and runs the INIT-01 acceptance.
 
 CO scope decision N1 keeps [plain-text Notes and private POST Search](../implementation-memo.md#e21-t2-k2-library-console) in Gul panels alongside immutable K2 screens for I6 §8.1 and R3-09.
 
+E21-T4 adds Gul-owned lifecycle and Note deletion confirmations to the
+authenticated Library shell. The verified Desktop shell also exposes
+retention settings and native file transfer. The panel keeps
+[R2-07 provider-cost policy and R3-09 response filtering](../../TESTING.md#e21-t4-library-panels)
+at the HTTPS boundary. E21-T5 owns the full INIT-02 acceptance campaign.
+
 E21-T3 applies a per-version Tailnet renderer policy and guards the first
 Open on fresh mapped versions. Both Reader entry points use typed bootstrap.
 Explicit Open supports verified regular files in the isolated renderer.

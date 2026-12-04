@@ -735,6 +735,13 @@ to tool-performed actions requested by a confirmed, stepped-up Mac-local user.
 | REQ-CONTEXT-001 | Under D13, send up to 16 refs of at most 256 bytes in the Dolgorae creation JSON body. Keep explicit refs first and add live Git and optional repository-scoped Task/Epic anchors. Require advertised support for explicit refs, explicit anchors and filters. Preserve ordinary creation when correlation is unavailable. | Created and read-back refs follow I5 bounds and order. The Sessions tree combines authorized Workspace and exact ref filters. Inbox and badges use the unfiltered list. Reject private or credential-bearing input and omit those refs from browser responses. Both filters select the correct sessions. Refs to other Dolgorae instances remain unresolved. Render returned refs as inert text. | E19-T1 |
 | REQ-CONTEXT-002 | Verify INIT-01 against the delivered Dolgorae EPIC-036 build pinned by commit and binary digest. Observe Dolgorae's `AQUARIUM_CONTEXT` in the provider process environment under D13. | E19-T2 passed INIT-01 scenario 11 in Go and through the dashboard. Both observed the session and root-session refs and the bounded explicit refs in stored order in the same provider process environment. The campaign preserved baseline Dolgorae flows and recorded the pin and scenario results. [Promoted evidence](../evidence/aquarium/E19-T2/external-handoff/c4752d5b85675c5732dfdb5b2a173a47c3e31e6f3ee1e02721d102a04b810cc2/manifest.json) | E19-T2 |
 
+E21-T4 extends REQ-COCKPIT-006 and REQ-COCKPIT-007 with step-up at the
+handoff for a single consumed, principal-bound Library confirmation.
+REQ-COCKPIT-013 keeps provider-cost operations outside the panel allowlist.
+REQ-COCKPIT-014 covers the panel's three-field public errors, Desktop-only
+settings and outcome, descriptor-only intake, and exclusive save after byte
+and validator checks. Acceptance uses the [Library panel checks](../TESTING.md#e21-t4-library-panels).
+
 ### 5.12 Podway observations
 
 | ID | Requirement | Acceptance | Owner |

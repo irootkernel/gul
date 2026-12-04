@@ -57,22 +57,33 @@ func ClassifyHaeryongDiscoveryError(status int, raw []byte) (RemoteError, bool) 
 // The K2 schema publishes selected definitions. Bind the definitions Gul's
 // adapter consumes and use the manifest's body/response kinds for all routes.
 var haeryongDefinitions = map[string]struct{ request, response string }{
-	"library-projects":    {response: "query_project_list"},
-	"library-documents":   {response: "query_document_list"},
-	"library-document":    {response: "query_document"},
-	"library-versions":    {response: "query_version_list"},
-	"library-version":     {response: "query_version"},
-	"library-files":       {response: "query_file_list"},
-	"library-file":        {response: "query_file"}, // JSON directory or symlink metadata.
-	"library-search":      {response: "search_response"},
-	"library-annotations": {response: "annotation_page"},
-	"library-review":      {response: "review_view"},
-	"library-revisit":     {response: "revisit_view"},
-	"get-configuration":   {response: "configuration_view"},
-	"post-uploads":        {request: "upload_create", response: "upload_detail"},
-	"get-uploads-id":      {response: "upload_detail"},
-	"post-imports":        {request: "import_request"},
+	"library-projects":             {response: "query_project_list"},
+	"library-documents":            {response: "query_document_list"},
+	"library-document":             {response: "query_document"},
+	"library-versions":             {response: "query_version_list"},
+	"library-version":              {response: "query_version"},
+	"library-files":                {response: "query_file_list"},
+	"library-file":                 {response: "query_file"}, // JSON directory or symlink metadata.
+	"library-search":               {response: "search_response"},
+	"library-annotations":          {response: "annotation_page"},
+	"library-review":               {response: "review_view"},
+	"library-revisit":              {response: "revisit_view"},
+	"get-configuration":            {response: "configuration_view"},
+	"post-uploads":                 {request: "upload_create", response: "upload_detail"},
+	"get-uploads-id":               {response: "upload_detail"},
+	"post-imports":                 {request: "import_request"},
+	"get-trash":                    {response: "trash_page"},
+	"lifecycle-plan-create":        {request: "lifecycle_plan_request", response: "lifecycle_plan_page"},
+	"get-lifecycle-plans-id":       {response: "lifecycle_plan_page"},
+	"lifecycle-plan-commit":        {request: "lifecycle_commit_request", response: "lifecycle_result"},
+	"get-annotations-id":           {response: "annotation_view"},
+	"post-versions-id-annotations": {response: "annotation_view"},
+	"patch-annotations-id":         {response: "annotation_view"},
+	"delete-annotations-id":        {response: "annotation_view"},
 }
+
+var haeryongImportReceipt = json.RawMessage(`{"oneOf":[{"$ref":"#/$defs/import_accepted"},{"$ref":"#/$defs/import_deduplicated"}]}`)
+var haeryongCompleteUpload = json.RawMessage(`{"type":"object","required":["checkpoint"],"properties":{"checkpoint":{"$ref":"#/$defs/checkpoint"}},"additionalProperties":false}`)
 
 func haeryongDefinition(name string) json.RawMessage {
 	if name == "" {
@@ -106,6 +117,12 @@ var loadHaeryongContract = sync.OnceValues(func() (ManifestContract, error) {
 			Response: op.Response, ResponseSchema: haeryongDefinition(defs.response)}
 		if defs.request != "" {
 			binding.Requests = map[string]RequestMedia{"application/json": {Schema: haeryongDefinition(defs.request)}}
+		}
+		switch op.ID {
+		case "post-imports":
+			binding.ResponseSchema = haeryongImportReceipt
+		case "post-uploads-id-complete":
+			binding.Requests = map[string]RequestMedia{"application/json": {Schema: haeryongCompleteUpload}}
 		}
 		if op.Shape != nil {
 			shape := json.RawMessage(`{"type":"object"}`)

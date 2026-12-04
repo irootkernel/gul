@@ -78,3 +78,44 @@ func TestHaeryongK2MalformedErrorIsNeverRetryable(t *testing.T) {
 		})
 	}
 }
+
+func TestHaeryongPanelClosedDefinitions(t *testing.T) {
+	const id = "10000000-0000-0000-0000-000000000001"
+	known := []struct{ name, raw string }{
+		{"import_accepted", fmt.Sprintf(`{"operation_id":%q,"job_id":%q,"context_refs":[]}`, id, id)},
+		{"import_deduplicated", fmt.Sprintf(`{"document_id":%q,"version_id":%q,"context_refs":[]}`, id, id)},
+		{"checkpoint", fmt.Sprintf(`{"generation":1,"inventory_sha256":%q,"accepted_bytes":"0","complete_input":true}`,
+			"0000000000000000000000000000000000000000000000000000000000000000")},
+	}
+	for _, pair := range known {
+		doc, err := RequestObject([]byte(pair.raw))
+		if err != nil || !ValidateHaeryongDefinition(pair.name, doc) {
+			t.Fatalf("%s rejected its pinned shape", pair.name)
+		}
+		if pair.name == "checkpoint" && !ValidateHaeryongPanelRequest("post-uploads-id-complete", object{"checkpoint": doc}) {
+			t.Fatal("complete request did not bind checkpoint")
+		}
+		doc["extra"] = true
+		if ValidateHaeryongDefinition(pair.name, doc) ||
+			pair.name == "checkpoint" && ValidateHaeryongPanelRequest("post-uploads-id-complete", object{"checkpoint": doc}) {
+			t.Fatalf("%s accepted extra field", pair.name)
+		}
+	}
+	for _, kind := range []string{"annotation_value", "annotation_revision", "unknown"} {
+		doc, _ := RequestObject(fmt.Appendf(nil, `{"kind":%q,"id":"annotation","version_id":null,"page_path":null,"region_id":null,"revision":0,"source_document_id":null,"resolution":null}`, kind))
+		if ValidateHaeryongDefinition("lifecycle_impact_item", doc) != (kind != "unknown") {
+			t.Fatalf("unexpected impact kind decision for %s", kind)
+		}
+		doc["extra"] = true
+		if ValidateHaeryongDefinition("lifecycle_impact_item", doc) {
+			t.Fatal("impact kind exception changed closed object validation")
+		}
+	}
+	index, err := HaeryongContract()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if RawDigest(index.Document) != HaeryongSchemaPin || RawDigest(HaeryongManifestBytes()) != HaeryongManifestPin {
+		t.Fatal("runtime validation replaced an embedded pin")
+	}
+}

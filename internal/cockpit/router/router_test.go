@@ -809,39 +809,39 @@ func TestPlanCommitAndAdminIngress(t *testing.T) {
 	input := request(commit.ID)
 	input.Plan = &Arguments{}
 	local, desktop := access(Local, time.Now()), access(Desktop, time.Now())
-	result, failure := r.Invoke(t.Context(), local, input)
+	result, failure := r.Invoke(t.Context(), desktop, input)
 	if failure != nil || !keyPattern.MatchString(result.Confirmation) || !keyPattern.MatchString(result.Key) ||
 		string(result.Impact) != `"one service restarts"` || result.Data != nil {
 		t.Fatalf("plan=%+v failure=%+v", result, failure)
 	}
 	input = request(commit.ID)
 	input.Confirmed = true
-	if _, failure := r.Invoke(t.Context(), local, input); failure == nil {
+	if _, failure := r.Invoke(t.Context(), desktop, input); failure == nil {
 		t.Fatal("direct commit accepted")
 	}
 	input.Confirmation = result.Confirmation
-	for _, wrong := range []Access{desktop, access(Remote, time.Now()), access(Local, time.Time{}), access("", time.Now())} {
+	for _, wrong := range []Access{access(Remote, time.Now()), access(Desktop, time.Time{}), access("", time.Now())} {
 		if _, failure := r.Invoke(t.Context(), wrong, input); failure == nil {
 			t.Fatal("wrong ingress or missing step-up accepted")
 		}
 	}
 	input.Arguments.Body = json.RawMessage(`{"plan_id":"p2"}`)
-	if _, failure := r.Invoke(t.Context(), local, input); failure == nil {
+	if _, failure := r.Invoke(t.Context(), desktop, input); failure == nil {
 		t.Fatal("plan substitution accepted")
 	}
 	input.Arguments = Arguments{}
 	input.Key = "ab000000-0000-4000-8000-000000000099"
-	if _, failure := r.Invoke(t.Context(), local, input); failure == nil {
+	if _, failure := r.Invoke(t.Context(), desktop, input); failure == nil {
 		t.Fatal("substituted commit key accepted")
 	}
 	input.Key = result.Key
-	if _, failure := r.Invoke(t.Context(), local, input); failure != nil {
+	if _, failure := r.Invoke(t.Context(), desktop, input); failure != nil {
 		t.Fatalf("valid commit failed: %+v", failure)
 	}
 	if got := <-commitKey; got != result.Key {
 		t.Fatalf("commit key=%q, plan key=%q", got, result.Key)
 	}
-	if _, failure := r.Invoke(t.Context(), local, input); failure == nil {
+	if _, failure := r.Invoke(t.Context(), desktop, input); failure == nil {
 		t.Fatal("confirmation replay accepted")
 	}
 	input = request(admin.ID)
@@ -854,6 +854,9 @@ func TestPlanCommitAndAdminIngress(t *testing.T) {
 	}
 	if _, failure := r.Invoke(t.Context(), desktop, input); failure != nil || calls.Load() != 3 {
 		t.Fatalf("desktop admin failure=%+v calls=%d", failure, calls.Load())
+	}
+	if _, failure := r.Invoke(t.Context(), local, input); failure != nil || calls.Load() != 4 {
+		t.Fatalf("local admin failure=%+v calls=%d", failure, calls.Load())
 	}
 }
 

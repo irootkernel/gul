@@ -22,6 +22,7 @@ type confirmation struct {
 	origin    string
 	ingress   Ingress
 	request   Request
+	panel     *panelConfirmation
 }
 
 func (c invocation) plan(ctx context.Context, identity Identity, input Input) (Result, *Failure) {
@@ -84,7 +85,7 @@ func (c invocation) plan(ctx context.Context, identity Identity, input Input) (R
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for ref, saved := range r.confirmations {
-		if !now.Before(saved.expires) {
+		if !saved.retained(now) {
 			delete(r.confirmations, ref)
 		}
 	}
@@ -116,7 +117,7 @@ func (c invocation) commit(ctx context.Context, identity Identity, input Input) 
 	r := c.router
 	r.mu.Lock()
 	saved, ok := r.confirmations[input.Confirmation]
-	ok = ok && time.Now().Before(saved.expires) && saved.client == c.target.Service &&
+	ok = ok && saved.panel == nil && time.Now().Before(saved.expires) && saved.client == c.target.Service &&
 		saved.workspace == c.target.Workspace && saved.principal == identity.PrincipalRef &&
 		saved.origin == c.access.ShellOrigin && saved.ingress == c.access.Ingress && saved.request.Operation == input.Operation &&
 		(input.Key == "" || input.Key == saved.request.Key)

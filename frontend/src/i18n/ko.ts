@@ -431,6 +431,7 @@ export const libraryConsoleCopy = {
   noteProtected:"보호된 메모입니다.", notesFailed:"메모를 불러오거나 저장할 수 없습니다.", cancel:"취소",
   jobs:"작업", refreshJobs:"작업 새로 고침", cancelJob:"작업 취소", awaitingCancel:"취소 결과 확인 중", cancelFailed:"작업을 취소하지 못했습니다.", jobsFailed:"작업 상태를 불러오지 못했습니다.",
   jobState: {queued:"대기 중", running:"실행 중", paused:"일시 정지", interrupted:"중단됨", reconciling:"확인 중", cancelling:"취소 중", completed:"완료", failed:"실패", cancelled:"취소됨"} as Record<string,string>,
+  purgeProtected: "문서가 휴지통에서 제거되었습니다. 보호 기간이 끝나면 남은 파일 데이터를 정리합니다.",
   writeUncertain:"처리 결과를 아직 확인할 수 없습니다. 현재 상태를 확인해 주세요.",
   savePosition:"읽는 위치 저장", saved:"읽는 위치를 저장했습니다.", conflict:"읽는 위치가 바뀌었습니다. 현재 위치로 저장하려면 다시 눌러 주세요.",
   uncertain:"읽는 위치의 저장 결과를 확인할 수 없습니다.", resume:"저장한 위치에서 계속 읽기", openViewer:"Gul 뷰어에서 열기",

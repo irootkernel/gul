@@ -1,13 +1,18 @@
 import type {HostIdentity, HostRequest, HostTransport} from "../../vendor/haeryong-k2/index.mjs";
 
-type LibraryOperation = "Console" | "ConsoleIdentity" | "ConsoleEvents" | "SaveReadingPosition" | "ReadBootstrap" | "ReadPagePosition" | "SavePagePosition" | "Download" | "Grant" | "Open" | "Renew" | "Close" | "Watch" | "Context" | "ContextStage";
+export type LibraryPanelMethod = "GetBootstrap" | "GetTrash" | "LifecyclePlan" | "GetLifecycleImpactPage" | "LifecycleCommit" |
+  "NoteDeletePreview" | "DeleteNote" | "GetMutationOutcome" | "GetConfiguration" | "ConfigurationPlan" | "ConfigurationCommit" |
+  "GetConfigurationOutcome" | "NativeImport" | "NativeSave" | "CancelNativeTransfer";
+type LibraryOperation = "Console" | "ConsoleIdentity" | "ConsoleEvents" | "SaveReadingPosition" | "ReadBootstrap" | "ReadPagePosition" | "SavePagePosition" | "Download" | "Grant" | "Open" | "Renew" | "Close" | "Watch" | "Context" | "ContextStage" | `Panel${LibraryPanelMethod}`;
 type LibraryInit = Pick<RequestInit, "signal" | "keepalive"> & {body?: Blob};
 export type LibraryRequest = (operation: LibraryOperation, input: object, init?: LibraryInit) => Promise<Response>;
 
 export function requestLibrary(operation: LibraryOperation, input: object, headers: Record<string, string>, credentials: RequestCredentials, init?: LibraryInit) {
   const {body, ...options} = init ?? {};
   const stage = operation === "ContextStage";
-  return fetch(operation === "Download" ? "/gul.v2.Cockpit/Download" : "/gul.v2.Library/" + operation, {
+  const path = operation.startsWith("Panel") ? "/gul.v2.LibraryPanel/" + operation.slice(5) :
+    operation === "Download" ? "/gul.v2.Cockpit/Download" : "/gul.v2.Library/" + operation;
+  return fetch(path, {
     method: "POST", mode: "same-origin", credentials, cache: "no-store", redirect: "error",
     headers: {"Content-Type": "application/json", ...headers,
       ...(stage ? {"X-Gul-Library-Context": encodeURIComponent(JSON.stringify(input))} : {})},
@@ -186,7 +191,7 @@ export function createLibraryTransport(request: LibraryRequest, workspace: strin
       if (response.ok && path === "/api/v1/capabilities") {
         const envelope = await response.json();
         return Response.json({...envelope, data: {...envelope.data, features: {
-          ...envelope.data.features, search: false, annotations: false,
+          ...envelope.data.features, search: false, annotations: false, lifecycle: false, purge: false,
         }}}, {status: response.status, headers: response.headers});
       }
       if (response.status === 400 || response.status === 404) {

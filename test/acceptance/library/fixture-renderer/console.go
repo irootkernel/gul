@@ -42,7 +42,7 @@ func (f *Fixture) initConsole() {
 	}
 	protected := s.notes[protectedNoteID]
 	protected["context_ref"] = "10000000-0000-0000-0000-000000000009"
-	protected["body_ref"] = fixtureRecord{"path": fixturePrivate}
+	protected["body_ref"] = fixtureRecord{"bytes_sha256": strings.Repeat("a", 64), "byte_size": "7", "media_type": "text/plain", "content_url": fixturePrivate}
 	s.noteHistory = make(map[string][]fixtureRecord)
 	s.jobs = map[string]fixtureRecord{
 		jobOK:       {"job_id": jobOK, "kind": "import", "state": "running", "revision": 1, "cancel_requested": false},
@@ -103,7 +103,8 @@ func fixtureNote(id, body string, rev int) fixtureRecord {
 	anchor := fixtureRecord{"version_id": VersionID, "page_path": nil, "region_id": nil, "page_query": "", "page_fragment": ""}
 	return fixtureRecord{"annotation_id": id, "document_id": DocumentID, "body": body, "selected_text": nil,
 		"created_at": fixtureTime, "updated_at": fixtureTime, "revision": rev, "etag": fmt.Sprintf(`"note-%d"`, rev),
-		"anchor": anchor, "original_anchor": anchor, "resolution": fixtureRecord{"status": "resolved"},
+		"anchor": anchor, "original_anchor": anchor, "resolution": fixtureRecord{"status": "resolved", "reason": nil},
+		"history_url": "/api/v1/annotations/" + id + "/history", "actor_session": DocumentID,
 		"context_ref": nil, "body_ref": nil, "deleted_at": nil, "action": "create"}
 }
 

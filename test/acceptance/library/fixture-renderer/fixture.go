@@ -44,6 +44,8 @@ const CloseOperation = "post-versions-id-render-sessions-session_id-close"
 const principalEndPath = serviceclient.HaeryongPrincipalEndPath
 
 type Counts struct {
+	PanelWrites, ConfigurationCalls, NativeUploadCalls                       int
+	NativeAbandons, NativeImportJobReads                                     int
 	Opens, Renews, Closes, Ends, Handoffs, Proofs, Watches, Active           int
 	Business, PassiveReads, NoteWrites, PositionWrites, ConsoleInvalidations int
 	FileReads, ScrollWrites                                                  int
@@ -86,6 +88,7 @@ type Fixture struct {
 	failFirstEnd       bool
 	eventHead          uint64
 	console            consoleState
+	panel              libraryPanelState
 }
 
 func StartProducer(root string, principalEnd bool) (*Fixture, serviceclient.Registration, error) {
@@ -139,7 +142,7 @@ func fixtureRegistration(root string, principalEnd bool) (*Fixture, serviceclien
 		InstanceID: "gul-library-fixture", Manifest: manifestPath,
 		API:          []contracts.API{{Base: pin.Base, Digest: pin.ContractDigest, Contract: pin.ContractKind, Envelope: pin.Envelope}},
 		Events:       []contracts.EventSource{serviceclient.HaeryongLibraryEvents},
-		Capabilities: []string{"features.search", "features.annotations", "features.review", "features.revisit", "features.cursor_files", "features.streamed_files", "features.renderer", "features.references", "features.backlinks"},
+		Capabilities: []string{"features.search", "features.annotations", "features.review", "features.revisit", "features.cursor_files", "features.streamed_files", "features.renderer", "features.references", "features.backlinks", "features.lifecycle", "features.purge", "features.resumable_uploads", "features.atomic_import"},
 	}
 	socket, err := serviceclient.HaeryongSocketPath(root)
 	if err != nil {
@@ -294,7 +297,7 @@ func (f *Fixture) control(w http.ResponseWriter, r *http.Request) {
 		f.watch(w, r)
 		return
 	}
-	if f.consoleControl(w, r) {
+	if f.panelControl(w, r) || f.consoleControl(w, r) {
 		return
 	}
 	if r.Method == http.MethodGet || r.Method == http.MethodHead {
@@ -555,7 +558,11 @@ func artifactURL(raw string) (*url.URL, bool) {
 }
 
 func (f *Fixture) libraryRead(w http.ResponseWriter, r *http.Request) bool {
-	doc := map[string]any{"document_id": DocumentID, "project_id": projectID, "title": "Fixture <b>Library</b>", "latest_version_id": VersionID, "lifecycle": "active", "review_state": "unreviewed", "revisit": false}
+	f.mu.Lock()
+	lifecycle, revision := f.panel.document()
+	f.mu.Unlock()
+	doc := map[string]any{"document_id": DocumentID, "project_id": projectID, "title": "Fixture <b>Library</b>", "latest_version_id": VersionID, "lifecycle": lifecycle, "review_state": "unreviewed", "revisit": false,
+		"revision": revision, "updated_at": fixtureTime, "versions_url": "/api/v1/documents/" + DocumentID + "/versions", "etag": fmt.Sprintf("\"doc-%d\"", revision)}
 	version := map[string]any{"document_id": DocumentID, "version_id": VersionID, "sequence": "2", "title_snapshot": doc["title"], "default_page": "index.html", "viewer_profile": "html_js_v1", "source_basis": "unverified", "payload_sha256": strings.Repeat("a", 64), "manifest_sha256": strings.Repeat("b", 64)}
 	unmapped := map[string]any{"document_id": DocumentID, "version_id": unmappedVersionID, "sequence": "1", "title_snapshot": doc["title"], "default_page": unmappedFile, "viewer_profile": "html_js_v1", "source_basis": "unverified", "payload_sha256": strings.Repeat("a", 64), "manifest_sha256": strings.Repeat("b", 64)}
 	list := func(items ...map[string]any) any {
@@ -588,6 +595,10 @@ func (f *Fixture) libraryRead(w http.ResponseWriter, r *http.Request) bool {
 			data = list(doc)
 		}
 	case "/api/v1/documents/" + DocumentID:
+		if lifecycle == "trash" {
+			consoleFixtureError(w, http.StatusNotFound, "NOT_FOUND", "document")
+			return true
+		}
 		data = doc
 	case "/api/v1/documents/" + DocumentID + "/versions":
 		data = list(version, unmapped)
@@ -609,14 +620,14 @@ func (f *Fixture) libraryRead(w http.ResponseWriter, r *http.Request) bool {
 	case "/api/v1/documents/" + DocumentID + "/revisit":
 		data = map[string]any{"document_id": DocumentID, "exists": false, "value": map[string]any{"flag": false}}
 	case "/api/v1/versions/" + VersionID + "/files", "/api/v1/versions/" + MappedVersionID + "/files":
-		data = list(map[string]any{"path": "index.html", "kind": "file", "byte_size": "18"},
-			map[string]any{"path": "card.svg", "kind": "file", "byte_size": "138"})
+		data = list(nativeFixtureFile("index.html", fixtureDownload), nativeFixtureFile("card.svg", fixtureDownload))
 	case "/api/v1/versions/" + VersionID + "/file":
 		if r.URL.Query().Get("path") != "index.html" {
 			w.WriteHeader(http.StatusNotFound)
 			return true
 		}
-		http.ServeContent(w, r, "index.html", time.Time{}, strings.NewReader("<p>fixture file</p>"))
+		w.Header().Set("ETag", nativeFixtureFile("index.html", fixtureDownload)["etag"].(string))
+		http.ServeContent(w, r, "index.html", time.Time{}, strings.NewReader(fixtureDownload))
 		return true
 	case "/api/v1/versions/" + unmappedVersionID + "/files":
 		data = list(map[string]any{"path": unmappedFile, "kind": "file", "byte_size": fmt.Sprint(len(unmappedText))},

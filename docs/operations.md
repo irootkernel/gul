@@ -61,6 +61,32 @@ List sessions again to confirm revocation and that other devices are still
 active. Handle the retired credential file through the owner's existing
 secret management procedure.
 
+### Library lifecycle, configuration, and native files
+
+Choose the lifecycle action in Reader or the trash list. Review the impact
+returned by Haeryong and confirm the displayed plan. Inline Note deletion
+has its own confirmation. A Gul password check grants five minutes of
+step-up to that session, so later confirmations can reuse the grant. If a
+revision or plan expires, refresh and preview it again. Use the result check
+when a confirmed request loses its response.
+
+When permanent deletion removes a document during Haeryong's GC protection
+period, Gul refreshes Trash and shows that cleanup of the remaining file data
+will resume when the protection period ends.
+
+Open Haeryong settings in Gul.app to edit the retention fields. Select
+`변경 영향 보기`, verify the producer impact, and apply the plan. The
+settings view reloads with the producer's new revision.
+
+Gul.app can offer the folder and save pickers when it owns the core.
+Attaching a window to a headless core can leave the pickers unavailable.
+To import, pick a project and title before selecting a folder. A selection
+with empty directories needs adjustment before upload. Cancel an intake
+before publication to abandon the upload. Once accepted, cancellation
+requests go to the original Haeryong job. To save a file from the separate
+viewer, close it and return to the HTTPS Reader. Use another name if the
+destination exists. Tailnet readers continue to use attachment downloads.
+
 ### Map a version for Tailnet reading
 
 Use the Haeryong owner CLI to configure `network.renderer_mappings`. Each

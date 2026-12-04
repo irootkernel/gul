@@ -412,14 +412,21 @@ func libraryContextMetadata(r *http.Request, dst *router.LibraryContextRequest) 
 }
 
 func (b *BrowserBoundary) cockpitAccess(state *authRequest) router.Access {
+	identity := func(session auth.Session) router.Identity {
+		result := router.Identity{PrincipalRef: session.PrincipalRef, SubjectID: session.SubjectID}
+		if session.StepUpValid {
+			result.StepUpAt = session.StepUpAt
+			result.StepUpValid = func() bool { return b.Sessions.StepUpStillValid(session) }
+		}
+		return result
+	}
 	return router.Access{Ingress: router.Ingress(state.ingress), ShellOrigin: state.origin,
 		Current: func(ctx context.Context) (router.Identity, error) {
 			session, err := b.Sessions.Current(ctx)
-			result := router.Identity{PrincipalRef: session.PrincipalRef, SubjectID: session.SubjectID}
-			if session.StepUpValid {
-				result.StepUpAt = session.StepUpAt
-			}
-			return result, err
+			return identity(session), err
+		},
+		Handoff: func(ctx context.Context, send func(router.Identity)) error {
+			return b.Sessions.WithCurrent(ctx, func(session auth.Session) { send(identity(session)) })
 		},
 	}
 }

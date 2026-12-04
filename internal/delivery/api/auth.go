@@ -183,6 +183,10 @@ func (b *BrowserBoundary) Protect(next http.Handler) http.Handler {
 			if r.URL.Path == libraryOpenPath && connect.CodeOf(err) == connect.CodePermissionDenied {
 				w.Header().Set(libraryOpenDispatchedHeader, "false")
 			}
+			if strings.HasPrefix(r.URL.Path, LibraryPanelPrefix) {
+				denyPanelAuth(w, err)
+				return
+			}
 			if IsLibraryConsole(r.URL.Path) {
 				denyConsoleAuth(w, err)
 				return
@@ -279,7 +283,7 @@ func (b *BrowserBoundary) Protect(next http.Handler) http.Handler {
 			upload := r.URL.Path == cockpitInvokePath && len(r.Header.Values(cockpitStreamHeader)) != 0
 			stream := upload || r.URL.Path == gulv2connect.EventsServiceWatchProcedure ||
 				r.URL.Path == gulv2connect.FileServiceWatchFileChangesProcedure ||
-				r.URL.Path == cockpitDownloadPath || r.URL.Path == cockpitWatchPath || r.URL.Path == LibraryWatchPath || r.URL.Path == LibraryConsoleEventsPath
+				r.URL.Path == cockpitDownloadPath || r.URL.Path == cockpitWatchPath || r.URL.Path == LibraryWatchPath || r.URL.Path == LibraryConsoleEventsPath || panelStream(r.URL.Path)
 			bindingCtx := ctx
 			http1Upload := upload && r.ProtoMajor == 1
 			if http1Upload {

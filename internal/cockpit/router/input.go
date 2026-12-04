@@ -202,7 +202,12 @@ func (c invocation) wire(op contracts.Operation, policy Policy, input Input, tru
 	wireBody := args.Body
 	wireType := ""
 	var reader io.ReadCloser
-	switch op.Body {
+	bodyKind := op.Body
+	// CO-K2-Q1: the verified K2 handler accepts only a bodyless DELETE.
+	if c.target.Registration.ID == domain.ToolHaeryong && op.ID == "delete-annotations-id" && op.Method == http.MethodDelete && op.Path == "/api/v1/annotations/{id}" {
+		bodyKind = "none"
+	}
+	switch bodyKind {
 	case "stream":
 		if input.Stream == nil || len(args.Body) != 0 || len(originalHeaders.Values("Content-Type")) != 1 {
 			return serviceclient.Request{}, invalid()
@@ -315,7 +320,7 @@ func (kind haeryongContent) validQuery(query url.Values) bool {
 	case haeryongFile:
 		return contracts.ConsolePage(query.Get("path"))
 	case haeryongChunk:
-		return contracts.LibraryPage(query.Get("path")) && query.Get("kind") == "file"
+		return len(query) == 2 && len(query["path"]) == 1 && len(query["kind"]) == 1 && contracts.LibraryPage(query.Get("path")) && query.Get("kind") == "file"
 
 	}
 	return true

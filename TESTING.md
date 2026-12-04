@@ -1300,3 +1300,51 @@ After its accepted commit, the existing exporter emits
 historical or corrected candidate, and `--verify <path>` checks the entire export.
 The export binds committed bytes only and cannot establish tests, review or
 Gate A acceptance by itself.
+
+### E21-T4 Library panels
+
+Freeze candidate bytes before these eight gates and run them in order.
+
+```sh
+go test ./internal/archtest
+make frontend-check
+bun run typecheck && bun run test
+env GUL_HAERYONG_K2_ROOT=/Volumes/RootKernel/tmp/gul-init02-k2 bash scripts/with-test-go.sh env GOTOOLCHAIN=local go test -race -count=1 -timeout=3m ./internal/host -run '^TestHaeryongK2UDSSmoke$' -v
+env GUL_RUN_NATIVE_WAILS_TEST=1 bash scripts/with-test-go.sh env GOTOOLCHAIN=local go test -race -count=1 -timeout=3m ./internal/desktop -run '^TestNativeWailsHTTPS$' -v
+bash scripts/with-test-go.sh make test-library-shell
+env -u GUL_HAERYONG_K2_ROOT make test
+bash scripts/check-sot.sh && node scripts/test-sot.mjs && git diff --check
+```
+
+`TestHaeryongK2UDSSmoke` verifies the binary, schema, and manifest pins before
+launching a disposable profile. Enforce the UID check, a physical socket
+path of at most 103 bytes, and zero render Opens. After stopping the child,
+compare the real user's origin-state entry set, device, inode, UID, GID,
+mode, size, mtime, and ctime. Exclude atime.
+
+The smoke transport admits these two discovery reads
+(`GET /aquarium/v1/describe` and `GET /aquarium/v1/operations`) and these
+manifest operation IDs.
+
+| Area | Operations |
+|---|---|
+| Lifecycle and Notes | `get-trash`, `lifecycle-plan-create`, `get-lifecycle-plans-id`, `lifecycle-plan-commit`, `post-versions-id-annotations`, `get-annotations-id`, `patch-annotations-id`, `get-annotations-id-history`, `library-annotations`, `delete-annotations-id` |
+| Configuration and outcomes | `get-configuration`, `head-configuration`, `configuration-plan-create`, `configuration-plan-commit`, `operation-outcome` |
+| Intake and files | `post-uploads`, `upload-entry-put`, `get-uploads-id`, `get-uploads-id-ranges`, `post-uploads-id-complete`, `post-uploads-id-abandon`, `post-imports`, `library-files`, `library-file` |
+| Catalog and Reader | `library-capabilities`, `library-status`, `library-projects`, `library-documents`, `library-document`, `library-versions`, `library-version`, `get-versions-id-render-bootstrap`, `get-versions-id-metadata`, `get-versions-id-references`, `get-versions-id-backlinks` |
+| Review, Revisit and position | `library-review`, `put-versions-id-review`, `get-versions-id-review-history`, `library-revisit`, `put-documents-id-revisit`, `get-versions-id-reader-preference`, `get-versions-id-reading-position`, `put-versions-id-reading-position`, `get-versions-id-page-position` |
+| Jobs and events | `get-jobs`, `get-jobs-id`, `post-jobs-id-cancel`, `events` |
+
+CO-K2-Q1 records the manifest's JSON declaration for annotation DELETE and
+K2's rejection of `{}` with `400 INVALID_REQUEST` / `invalid_body`. The
+positive case sends no body with the exact ETag and key. CO-K2-Q2 records
+the two extra purge impact kinds, `annotation_value` and
+`annotation_revision`. The validator tests keep extra properties and
+other enum values closed. Both tests use the original embedded pins.
+
+The Chrome 158 fixture covers Tailnet confirmation and reuse of a Gul
+step-up grant, Desktop-only configuration, and the injected Desktop import
+and save flow. Gate 5 loads the authenticated HTTPS app in WKWebView with
+injected picker results. Real AppKit `NSOpenPanel` and `NSSavePanel` selection
+and cancellation remain `unverified` pending Master's manual verification in
+an isolated Gul.app.

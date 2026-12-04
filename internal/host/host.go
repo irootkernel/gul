@@ -57,15 +57,17 @@ type Assembly struct {
 }
 
 type Config struct {
-	SettingsInitial   *settingsconfig.Record
-	SettingsEffective settingsconfig.Record
-	FlagOverrides     map[string]bool
-	Settings          *settings.Service
-	DirectoryPicker   workspace.Picker
-	FilePicker        settings.Picker
-	DataDirectory     string
-	Port              int
-	LibraryPort       int // 0 disables the listener; -1 requests an ephemeral fixture port.
+	SettingsInitial     *settingsconfig.Record
+	SettingsEffective   settingsconfig.Record
+	FlagOverrides       map[string]bool
+	Settings            *settings.Service
+	DirectoryPicker     workspace.Picker
+	FilePicker          settings.Picker
+	LibraryImportPicker api.LibraryImportPicker
+	LibrarySavePicker   api.LibrarySavePicker
+	DataDirectory       string
+	Port                int
+	LibraryPort         int // 0 disables the listener; -1 requests an ephemeral fixture port.
 	// Remote origins require the host's fresh background Serve proof.
 	TailnetHost    string
 	ServeInspector ServeInspector
@@ -405,6 +407,9 @@ func (h *Host) Start(ctx context.Context) (err error) {
 	h.cockpitTools.gaoriMarker = h.config.CockpitGaoriMarker
 	features.Cockpit = router.New(h.cockpitTools.resolve)
 	features.Library = router.New(h.cockpitTools.resolveLibrary)
+	features.LibraryImportPicker = h.config.LibraryImportPicker
+	features.LibrarySavePicker = h.config.LibrarySavePicker
+	features.LibraryPrivatePaths = []string{h.config.DataDirectory}
 	h.Boundary.ConfigureLibrary(h.libraryOrigin)
 	features.CockpitEvents = h.cockpitTools.events
 	if features.Settings != nil {

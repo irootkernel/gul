@@ -188,6 +188,11 @@ func (r *cockpitRegistry) resolveMode(ctx context.Context, tool domain.ToolID, i
 			return target, err
 		}
 		target.Workspace = clirunner.Target{WorkspaceID: id, Root: attachment.CanonicalRoot}
+		target.CurrentWorkspace = func(ctx context.Context, subject string) bool {
+			current, err := r.workspaces.VerifyLocalIdentity(ctx, subject, id)
+			return err == nil && current.CanonicalRoot == attachment.CanonicalRoot && current.ProviderID == attachment.ProviderID &&
+				current.FileDevice == attachment.FileDevice && current.FileInode == attachment.FileInode
+		}
 	}
 	binding, hasService, err := r.binding(reg)
 	if err != nil {

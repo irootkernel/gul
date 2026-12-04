@@ -52,6 +52,9 @@ type Registration struct {
 	ObserveProtocol func(describe []byte, headers http.Header) string
 	WaitEncodings   map[contracts.EventSource]WaitEncoding
 	WaitPolicies    map[contracts.EventSource]WaitPolicy
+	// RequestGuard can narrow outgoing methods and paths, including discovery
+	// and streaming. Production registrations use the verified manifest.
+	RequestGuard func(method, path string) error
 }
 
 // ManifestContractDigest pins an operation index together with the digest of
@@ -87,6 +90,7 @@ type Client struct {
 	events          []contracts.EventSource
 	wait            map[contracts.EventSource]WaitEncoding
 	waitPolicies    map[contracts.EventSource]WaitPolicy
+	requestGuard    func(method, path string) error
 }
 
 // Connect verifies the endpoint and contract before exposing any operation.
@@ -120,6 +124,7 @@ func Connect(ctx context.Context, reg Registration) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
+	c.requestGuard = reg.RequestGuard
 
 	err = c.discover(ctx, reg)
 	if err != nil {
@@ -494,6 +499,9 @@ func (c *Client) Do(ctx context.Context, id string, input Request) (*Response, e
 		length = -1
 	}
 	allowed := op.ResponseHeaders
+	if c.tool == domain.ToolHaeryong && op.ID == "delete-annotations-id" {
+		allowed = append(slices.Clone(allowed), "ETag")
+	}
 	if c.tool == domain.ToolHaeryong && (resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusServiceUnavailable) {
 		allowed = append(slices.Clone(allowed), "Retry-After")
 	}
@@ -514,6 +522,9 @@ func (c *Client) call(ctx context.Context, op contracts.Operation, input Request
 	if op.Body == "none" && input.Body != nil {
 		return nil, fmt.Errorf("%w: operation does not accept a body", ErrOperation)
 	}
+	if c.tool == domain.ToolHaeryong && op.ID == "delete-annotations-id" && op.Method == http.MethodDelete && op.Path == "/api/v1/annotations/{id}" && input.Body != nil {
+		return nil, fmt.Errorf("%w: K2 annotation DELETE requires a bodyless request", ErrOperation)
+	}
 	path, err := routePath(op.Path, input.Params)
 	if err != nil {
 		return nil, err
@@ -526,11 +537,20 @@ func (c *Client) call(ctx context.Context, op contracts.Operation, input Request
 	if input.Body != nil {
 		upload = &uploadBody{ReadCloser: input.Body, length: input.ContentLength, abort: input.AbortUpload}
 	}
-	oneShot := op.Body == "stream" || op.Idempotency == "none" || op.Idempotency == "key-replay-only"
+	oneShot := op.Body == "stream" || op.Idempotency == "none" || op.Idempotency == "key-replay-only" ||
+		c.tool == domain.ToolHaeryong && op.ID == "delete-annotations-id"
 	return c.send(ctx, op.Method, path, input.Query, headers, upload, oneShot)
 }
 
 func (c *Client) send(ctx context.Context, method, path string, query url.Values, headers http.Header, upload *uploadBody, oneShot bool) (*http.Response, error) {
+	if c.requestGuard != nil {
+		if err := c.requestGuard(method, path); err != nil {
+			if upload != nil {
+				_ = upload.Close()
+			}
+			return nil, err
+		}
+	}
 	if err := c.VerifyBinding(); err != nil {
 		return nil, err
 	}

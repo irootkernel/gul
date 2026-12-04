@@ -29,6 +29,7 @@ import (
 	"github.com/rootkernel/gul/internal/cockpit/router"
 	"github.com/rootkernel/gul/internal/cockpit/serviceclient"
 	"github.com/rootkernel/gul/internal/domain"
+	"golang.org/x/sys/unix"
 )
 
 const haeryongBinaryPin = "sha256:9e9e92272a10fef2dfcb1c363b7c1a4f3c83687ab5fc18202dc9b51c5804f98d"
@@ -143,6 +144,8 @@ func TestHaeryongK2UDSSmoke(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	guard := newK2SmokeGuard(t)
+	reg.RequestGuard = guard.check
 	client, err := serviceclient.Connect(runCtx, reg)
 	if err != nil {
 		t.Fatal(err)
@@ -157,7 +160,7 @@ func TestHaeryongK2UDSSmoke(t *testing.T) {
 		switch id {
 		case "get-configuration", "head-configuration", "get-uploads-id", "library-capabilities",
 			"library-documents", "library-file", "library-projects", "library-versions",
-			"post-imports", "post-uploads", "post-uploads-id-complete", "upload-entry-put":
+			"post-imports", "post-uploads", "post-uploads-id-complete", "upload-entry-put", "get-uploads-id-ranges":
 		default:
 			t.Fatalf("operation outside profile smoke allowlist: %s", id)
 		}
@@ -243,6 +246,8 @@ func TestHaeryongK2UDSSmoke(t *testing.T) {
 	}
 	uploadParams := serviceclient.Request{Params: map[string]string{"id": upload.ID}}
 	call("get-uploads-id", uploadParams, &uploaded, http.StatusOK)
+	call("get-uploads-id-ranges", serviceclient.Request{Params: uploadParams.Params,
+		Query: url.Values{"path": {upload.TransportEntry}}}, new(map[string]any), http.StatusOK)
 	uploaded.Checkpoint.Generation++
 	uploaded.Checkpoint.Complete = true
 	call("post-uploads-id-complete", jsonRequest(map[string]any{"checkpoint": uploaded.Checkpoint}, upload.ID),
@@ -450,7 +455,9 @@ func TestHaeryongK2UDSSmoke(t *testing.T) {
 			t.Fatalf("remote %s: %+v", id, failure)
 		}
 	}
+	haeryongPanelSmoke(t, runCtx, profile, reg, caps.Unfiled)
 	haeryongMappingSmoke(t, runCtx, command, profile, reg, doc.Version, address)
+	guard.verify(t)
 	t.Log("profile-only operation allowlist exercised with 0 render Open calls")
 	stopDaemon()
 	if health, _ := serviceclient.CheckHealth(runCtx, reg); health != domain.ToolUnavailable {
@@ -604,11 +611,11 @@ func originStateMetadata(t *testing.T, path string) map[string]string {
 		if err != nil {
 			return err
 		}
-		stat, ok := info.Sys().(*syscall.Stat_t)
-		if !ok {
-			return errors.New("origin state did not expose file identity")
+		var stat unix.Stat_t
+		if err := unix.Lstat(name, &stat); err != nil {
+			return err
 		}
-		metadata[name] = fmt.Sprintf("%d:%d:%d:%d:%d:%d", stat.Dev, stat.Ino, stat.Uid, info.Mode(), info.Size(), info.ModTime().UnixNano())
+		metadata[name] = fmt.Sprintf("%d:%d:%d:%d:%d:%d:%d:%v", stat.Dev, stat.Ino, stat.Uid, stat.Gid, info.Mode(), info.Size(), info.ModTime().UnixNano(), stat.Ctim)
 		return nil
 	})
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {

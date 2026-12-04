@@ -165,3 +165,14 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.library-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.library-impact {
+  max-width: 100%;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

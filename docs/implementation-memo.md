@@ -7190,3 +7190,56 @@ atomic one-use consumption.
 The Writer handoff records the candidate digest and command exits in the
 [documented gate order](../TESTING.md#e21-t3-library-reader-and-attachments).
 E21-T5 owns live render and phone qualification.
+
+## E21-T4 Library lifecycle, settings, and native files
+
+The verified Desktop shell and Tailnet use the Gul Library panels for
+trash, purge, and inline Note deletion. The server binds a preview to its
+Gul principal, Workspace, ingress, HTTPS origin, registration, socket
+generation, target, and revisions. It retains the exact producer plan and
+impact as JSON bytes. A final confirmation consumes that reference at
+dispatch handoff after checking the live D47 grant again. An uncertain
+dispatch uses the original operation outcome lookup.
+
+The isolated wire diagnostic used the K2 producer revision
+`93391dff79d65f6f696c8c6758d0d7abbe864d09` and binary SHA-256
+`9e9e92272a10fef2dfcb1c363b7c1a4f3c83687ab5fc18202dc9b51c5804f98d`.
+
+| Decision | K2 wire result | Gul binding |
+|---|---|---|
+| CO-K2-Q1 | `delete-annotations-id` declares JSON in the manifest. K2 returned `400 INVALID_REQUEST` with `invalid_body` for `{}`. The consumable's bodyless DELETE returned `200`, a deleted annotation view, and a new ETag. Outcome by the original key returned `200`. | The router sends a bodyless DELETE with one strong `If-Match` and the reference's idempotency key. The exception selects this operation alone. |
+| CO-K2-Q2 | K2 returned `201` for a purge plan whose `items[].kind` included `annotation_value` and `annotation_revision`. The pinned enum omits those values. | The validator adds those two values to its private copy of that enum. The rest of the item schema remains closed. |
+
+The embedded schema, manifest, and consumable retain their original bytes.
+Trash plan, commit, and outcome returned 201, 200, and 200. A later trash
+read returned the new revision. The wire diagnostic observed 200 for both
+keyless configuration requests. Gul supplies a fresh idempotency key for
+each configuration preview and uses the natural, keyless commit. Outcome by
+the original plan ID returned 200 and the settings read returned the new
+revision. Configuration and its outcome stay on the verified HTTPS Desktop
+ingress. The configuration impact object can include producer loopback
+endpoints, so Gul admits those values only in their Desktop preview fields.
+
+The isolated K2 profile returned HTTP 202 for purge. Its operation outcome
+reported `completed` with `original_status: 202`, and the background Job
+continued separately. While the Job was running, K2 returned
+`next_retry_at: ""` when it had no retry scheduled. Gul accepts that empty
+timestamp in purge progress and validates nonempty values as RFC 3339.
+During the blob GC grace window the Job reported `paused`, `stage: "gc"`,
+`reason: "protected"`, and `metadata_removed: true`. The live smoke accepts
+that combination or a completed Job and checks that a fresh Trash listing
+omits the purged document. Gul refreshes Trash and tells the user that the
+remaining file data will be cleaned up after the protection period. The Jobs
+panel displays `paused` as `일시 정지`.
+
+The intake diagnostic sealed a nested directory using the binary file-entry
+shape and retrieved the nested bytes after import. It also observed a separate
+upload abandon. Gul.app keeps picker paths local, reads one acknowledged
+chunk at a time, and writes saves through an exclusive publication on the
+selected directory descriptor. The browser receives a transfer reference,
+public state, and progress counts.
+
+Gate 5 exercises the authenticated WKWebView flow with injected picker
+results. Real AppKit `NSOpenPanel` and `NSSavePanel` selection and
+cancellation remain `unverified` pending Master's manual verification in
+an isolated Gul.app. See the [Library panel checks](../TESTING.md#e21-t4-library-panels).

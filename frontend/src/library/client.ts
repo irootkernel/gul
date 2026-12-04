@@ -206,3 +206,88 @@ export async function trackLibraryScroll(request: LibraryRequest, channel: Pick<
     if (!signal.aborted) notice("uncertain");
   }
 }
+
+export type LibraryPanelCapabilities = {
+  lifecycle: boolean; purge: boolean; note_delete: boolean; admin_config: boolean;
+  native_import: boolean; native_save: boolean; native_picker_available: boolean;
+};
+export type Retention = {
+  trash: string; backups: string; completed_job_detail: string; diagnostic_data: string; auto_purge_enabled: boolean;
+};
+export type PanelImpact = {
+  reference: string; impact_json: string; from_lifecycle?: string; to_lifecycle?: string;
+  items?: {kind: string; id: string; revision: number}[]; next_cursor?: string | null;
+};
+export type NativeProgress = {
+  reference: string; phase: string; accepted_bytes?: string; files?: number; job_id?: string; code?: string;
+};
+
+type PanelRequests = {
+  GetBootstrap: [object, LibraryPanelCapabilities];
+  GetTrash: [{cursor?: string}, {items: {document_id: string; title: string; revision: number; purge_eligible_at: string | null}[]; next_cursor: string | null}];
+  LifecyclePlan: [{document_id: string; operation: "trash" | "purge"}, PanelImpact];
+  GetLifecycleImpactPage: [{reference: string; cursor: string}, Omit<PanelImpact,"reference">];
+  LifecycleCommit: [{reference: string; confirmed: true}, {job_id?: string; lifecycle: string}];
+  NoteDeletePreview: [{annotation_id: string}, {reference: string; body: string; revision: number}];
+  DeleteNote: [{reference: string; confirmed: true}, {annotation_id: string}];
+  GetMutationOutcome: [{reference: string}, PanelMutationOutcome];
+  GetConfiguration: [object, {config_revision: number; retention: Retention}];
+  ConfigurationPlan: [{config_revision: number; retention: Retention; confirmed: false}, PanelImpact & {normalized_changes: {retention: Retention}}];
+  ConfigurationCommit: [{reference: string; confirmed: true}, {config_revision: number}];
+  GetConfigurationOutcome: [{reference: string}, PanelMutationOutcome];
+  CancelNativeTransfer: [{reference: string}, NativeProgress];
+};
+type PanelMutationOutcome = {state: string; job?: {job_id: string; state: string;
+  result?: {stage: string; reason?: string; metadata_removed: boolean}}};
+type NativeRequests = {
+  NativeImport: {project_id: string; title: string};
+  NativeSave: {document_id: string; version_id: string; path: string};
+};
+
+export function createLibraryPanelClient(request: LibraryRequest, workspace: string, signal: AbortSignal) {
+  async function check(response: Response) {
+    if (!response.ok) {
+      const error = await response.json().catch(() => undefined);
+      throw new LibraryReadError(response.status === 429 ? "busy" : "unavailable",
+        typeof error?.code === "string" ? error.code : "", response.status);
+    }
+    return response;
+  }
+  return {
+    async call<M extends keyof PanelRequests>(method: M, input: PanelRequests[M][0], scope?: AbortSignal): Promise<PanelRequests[M][1]> {
+      const result = await check(await request(`Panel${method}`, {workspace, ...input}, {signal: scope ? AbortSignal.any([signal, scope]) : signal}));
+      return await result.json() as PanelRequests[M][1];
+    },
+    async transfer<M extends keyof NativeRequests>(method: M, input: NativeRequests[M], progress: (event: NativeProgress) => void) {
+      const response = await check(await request(`Panel${method}`, {workspace, ...input}, {signal}));
+      if (!response.body || response.headers.get("Content-Type") !== "application/x-ndjson") throw new LibraryReadError("unavailable");
+      const reader = response.body.pipeThrough(new TextDecoderStream("utf-8", {fatal:true})).getReader();
+      let buffer = "";
+      let final: NativeProgress | undefined;
+      try {
+        for (;;) {
+          const chunk = await reader.read();
+          if (chunk.done) break;
+          buffer += chunk.value;
+          const lines = buffer.split("\n");
+          buffer = lines.pop() ?? "";
+          for (const line of lines) {
+            const event = JSON.parse(line) as NativeProgress;
+            if (!event.reference || typeof event.phase !== "string") throw new LibraryReadError("incompatible");
+            final = event;
+            progress(event);
+          }
+          if (buffer.length > 8192) throw new LibraryReadError("incompatible");
+        }
+      } finally {
+        await reader.cancel().catch(() => {});
+      }
+      if (!final || buffer !== "" || !["saved","imported","cancelled","cancel_requested","error"].includes(final.phase)) {
+        throw new LibraryReadError("unavailable", "TRANSFER_INTERRUPTED");
+      }
+      return final;
+    },
+  };
+}
+
+export type LibraryPanelClient = ReturnType<typeof createLibraryPanelClient>;

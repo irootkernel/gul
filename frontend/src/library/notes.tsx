@@ -15,8 +15,8 @@ export function NoteText({note}: {note: Pick<ConsoleNote,"body" | "selected_text
   </div>;
 }
 
-export function LibraryNotes({client, version, document, register}: {
-  client: ConsoleClient; version: string; document: string; register: LibraryRefresh;
+export function LibraryNotes({client, version, document, register, onDelete}: {
+  client: ConsoleClient; version: string; document: string; register: LibraryRefresh; onDelete?: ((id:string) => void) | undefined;
 }) {
   const [page,setPage] = useState<ConsolePage<ConsoleNote>>();
   const [history,setHistory] = useState<{id: string; page: ConsolePage<ConsoleNote>}>();
@@ -155,6 +155,7 @@ export function LibraryNotes({client, version, document, register}: {
   return <section className="library-panel"><h2>{copy.notes}</h2>
     <ul>{page?.items.map(note => <li key={note.annotation_id}><NoteText note={note}/>
       <button type="button" disabled={busy || !!pendingCreate || note.editability !== "editable"} onClick={() => void edit(note.annotation_id)}>{copy.editNote}</button>
+      {onDelete && note.editability === "editable" && <button type="button" disabled={busy || !!pendingCreate} onClick={() => onDelete(note.annotation_id)}>노트 삭제</button>}
       <button type="button" onClick={() => void showHistory(note.annotation_id)}>{copy.noteHistory}</button>
       {history?.id === note.annotation_id && <ul>{history.page.items.map(item => <li key={item.revision}><NoteText note={item}/></li>)}
         {history.page.next_cursor && <li><button type="button" onClick={() => void showHistory(note.annotation_id,history.page.next_cursor ?? undefined)}>{copy.more}</button></li>}

@@ -610,7 +610,7 @@ func (c invocation) consoleNativeRead(ctx context.Context, identity Identity, id
 	if failure != nil {
 		return nil, "", failure
 	}
-	_, data, headers, failure := c.consoleSend(ctx, identity, op, row, wire, false)
+	_, data, headers, failure := c.consoleSend(ctx, identity, op, row, wire, false, nil)
 	return data, headers.Get("ETag"), failure
 }
 
@@ -629,9 +629,8 @@ func (c invocation) consoleDispatch(ctx context.Context, identity Identity, row 
 		if !reflect.DeepEqual(attempt.binding, c.consoleBinding()) || c.target.Service.VerifyBinding() != nil {
 			return Result{}, outcomeUnknown()
 		}
-		attempt.sent = true
 	}
-	status, data, headers, failure := c.consoleSend(ctx, identity, op, row, wire, input.Arguments.Query["cursor"] != "")
+	status, data, headers, failure := c.consoleSend(ctx, identity, op, row, wire, input.Arguments.Query["cursor"] != "", attempt)
 	if failure != nil {
 		return Result{}, failure
 	}
@@ -662,13 +661,16 @@ func (c invocation) consoleDispatch(ctx context.Context, identity Identity, row 
 	return Result{Status: status, Data: projected, Header: headers}, nil
 }
 
-func (c invocation) consoleSend(ctx context.Context, identity Identity, op contracts.Operation, row consoleRow, wire serviceclient.Request, cursor bool) (int, map[string]any, http.Header, *Failure) {
-	current, failure := c.access.identity(ctx)
-	if failure != nil || current.PrincipalRef != identity.PrincipalRef {
-		return 0, nil, nil, denied()
-	}
-	if c.target.CurrentRegistration != nil && !c.target.CurrentRegistration() {
-		return 0, nil, nil, outcomeUnknown()
+func (c invocation) consoleSend(ctx context.Context, identity Identity, op contracts.Operation, row consoleRow, wire serviceclient.Request, cursor bool, attempt *consoleAttempt) (int, map[string]any, http.Header, *Failure) {
+	key := wire.TrustedHeader.Get("Idempotency-Key")
+	wire.TrustedHeader.Del("Aquarium-Step-Up-At")
+	if failure := c.panelHandoff(ctx, identity, op, &wire, key, op.Class == "destructive", func(Identity) *Failure {
+		if attempt != nil {
+			attempt.sent = true
+		}
+		return nil
+	}); failure != nil {
+		return 0, nil, nil, failure
 	}
 	response, err := c.target.Service.Do(ctx, op.ID, wire)
 	if err != nil {

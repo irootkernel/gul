@@ -175,6 +175,9 @@ func runCommand(ctx context.Context, args []string, openDesktop func(host.Attach
 	if mode == "desktop" {
 		hostConfig.DirectoryPicker = desktop.WailsDirectoryPicker{}
 		hostConfig.FilePicker = desktop.WailsFilePicker{}
+		libraryPicker := &desktop.WailsLibraryPicker{}
+		hostConfig.LibraryImportPicker = libraryPicker
+		hostConfig.LibrarySavePicker = libraryPicker
 	}
 	h := host.New(hostConfig)
 	e = h.Start(ctx)

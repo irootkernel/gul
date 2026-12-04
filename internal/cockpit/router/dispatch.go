@@ -18,8 +18,11 @@ import (
 var libraryFileETag = regexp.MustCompile(`^"sha256-[0-9a-f]{64}"$`)
 
 func (c invocation) authorize(op contracts.Operation, identity Identity, confirmed bool) *Failure {
-	if op.Class == "admin_config" && (c.purpose != invoke || c.access.Ingress != Local && c.access.Ingress != Desktop) {
-		return denied()
+	if op.Class == "admin_config" {
+		localAllowed := c.access.Ingress == Local && c.target.Registration.ID != domain.ToolHaeryong
+		if c.purpose != invoke && c.purpose != libraryPanel || c.access.Ingress != Desktop && !localAllowed {
+			return denied()
+		}
 	}
 	if (op.Class == "admin_config" || op.Class == "destructive") && (identity.StepUpAt.IsZero() || !confirmed) {
 		return denied()

@@ -23,15 +23,18 @@ type fileHandlers struct {
 var _ gulv2connect.FileServiceHandler = (*fileHandlers)(nil)
 
 type FeatureHandlers struct {
-	Workspace     *WorkspaceHandler
-	Files         *FileHandler
-	Diagnostics   *DiagnosticsHandler
-	Reads         *ReadHandler
-	Settings      *SettingsHandler
-	Push          *PushHandler
-	Cockpit       *router.Router
-	CockpitEvents *fanin.Broker
-	Library       *router.Router
+	Workspace           *WorkspaceHandler
+	Files               *FileHandler
+	Diagnostics         *DiagnosticsHandler
+	Reads               *ReadHandler
+	Settings            *SettingsHandler
+	Push                *PushHandler
+	Cockpit             *router.Router
+	CockpitEvents       *fanin.Broker
+	Library             *router.Router
+	LibraryImportPicker LibraryImportPicker
+	LibrarySavePicker   LibrarySavePicker
+	LibraryPrivatePaths []string
 }
 
 func NewAuthenticatedRoutes(boundary *BrowserBoundary, features FeatureHandlers) (http.Handler, error) {
@@ -44,6 +47,10 @@ func NewAuthenticatedRoutes(boundary *BrowserBoundary, features FeatureHandlers)
 	mux.HandleFunc(libraryGrantPath, func(w http.ResponseWriter, r *http.Request) { boundary.issueScopedLibraryGrant(w, r, features.Cockpit) })
 	for _, path := range []string{LibraryConsolePath, LibraryConsoleIdentityPath, LibraryConsoleEventsPath, LibrarySavePositionPath} {
 		mux.Handle(path, boundary.LibraryConsole(features.Cockpit, features.CockpitEvents))
+	}
+	native := newLibraryNative(features.Cockpit, boundary.Sessions, features.LibraryImportPicker, features.LibrarySavePicker, features.LibraryPrivatePaths)
+	for method, route := range libraryPanelRoutes {
+		mux.Handle(LibraryPanelPrefix+method, boundary.libraryPanel(method, route, features.Cockpit, native))
 	}
 	mux.Handle(LibraryPrefix, boundary.LibraryRoutes(features.Library))
 	mux.Handle(cockpitInvokePath, boundary.cockpit(features.Cockpit, false))

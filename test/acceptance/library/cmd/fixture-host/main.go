@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/rootkernel/gul/internal/cockpit/router"
@@ -26,6 +27,25 @@ import (
 
 const tailnetName = "gul-library.fixture.ts.net"
 const password = "gul-library-fixture-password"
+
+type nativePicker struct {
+	root   string
+	cancel atomic.Bool
+}
+
+func (p *nativePicker) PickLibraryFolder(context.Context) (string, error) {
+	if p.cancel.Load() {
+		return "", nil
+	}
+	return filepath.Join(p.root, "PRIVATE_K2_NATIVE_INPUT"), nil
+}
+
+func (p *nativePicker) PickLibrarySave(context.Context, string) (string, error) {
+	if p.cancel.Load() {
+		return "", nil
+	}
+	return filepath.Join(p.root, "PRIVATE_K2_NATIVE_OUTPUT"), nil
+}
 
 type serveProof struct {
 	endpoint string
@@ -53,6 +73,17 @@ func run() error {
 		return err
 	}
 	ctx := context.Background()
+	picker := &nativePicker{root: *root}
+	intake := filepath.Join(*root, "PRIVATE_K2_NATIVE_INPUT")
+	if err := os.MkdirAll(filepath.Join(intake, "nested"), 0700); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(intake, "index.html"), []byte("<p>input</p>"), 0600); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(intake, "nested", "empty.txt"), nil, 0600); err != nil {
+		return err
+	}
 	fixture, registration, err := fixturerenderer.StartProducer(*root, true)
 	if err != nil {
 		return err
@@ -64,6 +95,7 @@ func run() error {
 		WorkspaceRoots: []string{filepath.Join(*root, "workspaces")}, DolgoraeEnabled: new(false), DolgoraeAutoStart: new(false), SetupComplete: true,
 		Tools: map[domain.ToolID]domain.ToolRegistration{domain.ToolHaeryong: registration.Tool}}
 	h := host.New(host.Config{
+		LibraryImportPicker: picker, LibrarySavePicker: picker,
 		DataDirectory: filepath.Join(*root, "gul"), Port: *port, LibraryPort: -1, TailnetHost: endpoint,
 		ProviderHome: filepath.Join(*root, "provider"), WorkspaceRoots: []string{filepath.Join(*root, "workspaces")},
 		ServeInspector: serveProof{endpoint, *port}, SettingsInitial: &record, SettingsEffective: record,
@@ -125,6 +157,8 @@ func run() error {
 		case "console-terminal-fail", "console-resync-fail", "console-replay", "console-busy", "console-ready", "console-lose-note", "console-show-outcome", "console-notes-fail", "console-cancel-failure":
 			fixture.ConsoleChange(action)
 		case "counts":
+		case "native-cancel", "native-select":
+			picker.cancel.Store(action == "native-cancel")
 		default:
 			return errors.New("unknown Library fixture action")
 		}

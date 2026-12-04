@@ -5,6 +5,7 @@ import {libraryCopy, libraryConsoleCopy as copy} from "./i18n/ko";
 import {createHaeryongClient, createPositionSaver, readLibraryBootstrap, resumeLibrarySelection, LibraryReadError, type ConsoleClient} from "./library/client";
 import {LibraryJobs} from "./library/jobs";
 import {LibraryNotes} from "./library/notes";
+import {LibraryPanels, useLibraryPanel} from "./library/panels";
 import {LibrarySearch} from "./library/search";
 import type {LibraryFeatures} from "./library/types";
 import {createLibraryTransport, type LibraryRequest} from "./platform/library-transport";
@@ -46,7 +47,7 @@ export function LibraryFrame({clients, request, workspace, navigate, libraryUnav
     {libraryUnavailable && <p role="alert">{libraryCopy.desktopUnavailable}</p>}
     {connect && bootstrap.data && !bootstrap.isError ?
       <>{(health === "busy" || bootstrap.data.busy) && <p role="status" data-library-state="busy">{libraryCopy.busy}</p>}
-        <MountedLibrary key={bootstrap.data.library_id+":"+bootstrap.data.runtime_generation} request={request} workspace={workspace ?? ""}
+        <MountedLibrary key={bootstrap.data.library_id+":"+bootstrap.data.runtime_generation+":"+(workspace ?? "")} request={request} workspace={workspace ?? ""} clients={clients}
           features={bootstrap.data.features} navigate={navigate} desktop={desktop === true} reset={() => void bootstrap.refetch()} /></> :
       <><h1>{libraryCopy.title}</h1><p role="status" data-library-state={state}>{libraryCopy[state]}</p>
         <button type="button" onClick={() => {void tools.refetch();if(connect) void bootstrap.refetch();}}
@@ -54,8 +55,8 @@ export function LibraryFrame({clients, request, workspace, navigate, libraryUnav
   </section>;
 }
 
-function MountedLibrary({request,workspace,features,navigate,desktop,reset}: {
-  request: LibraryRequest; workspace: string; features: LibraryFeatures; navigate: Navigate; desktop: boolean; reset(): void;
+function MountedLibrary({request,workspace,features,navigate,desktop,reset,clients}: {
+  request: LibraryRequest; workspace: string; features: LibraryFeatures; navigate: Navigate; desktop: boolean; reset(): void; clients: ReadClients;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const mounted = useRef<ReturnType<typeof mountHaeryongScreens>>(undefined);
@@ -65,6 +66,9 @@ function MountedLibrary({request,workspace,features,navigate,desktop,reset}: {
   const resetRef = useRef(reset);
   resetRef.current = reset;
   const base = libraryConsoleBase(workspace);
+  const reader = route?.reader;
+  const readerKey = reader ? `${reader.document}:${reader.version}` : "";
+  const panels = useLibraryPanel(request, workspace, readerKey);
   const register = useCallback((work: (type: string) => Promise<void>) => {
     refresh.current.add(work);
     return () => {refresh.current.delete(work);};
@@ -110,7 +114,6 @@ function MountedLibrary({request,workspace,features,navigate,desktop,reset}: {
     };
   }, [request,workspace,base]);
 
-  const reader = route?.reader;
   const isCatalog = route?.url.startsWith(base+"/library");
   return <>
     <div ref={host} />
@@ -123,7 +126,12 @@ function MountedLibrary({request,workspace,features,navigate,desktop,reset}: {
     {client && reader && <ReaderControls key={"position:"+reader.version} request={request} client={client} reader={reader} navigate={navigate}
       desktop={desktop} open={path => mounted.current?.navigate(path)}/>}
     {client && reader && features.annotations && <LibraryNotes key={"notes:"+reader.version} client={client} version={reader.version}
-      document={reader.document} register={register}/>}
+      document={reader.document} register={register} onDelete={panels.panel?.caps.note_delete ? panels.deleteNote : undefined}/>}
+    {client && panels.panel && <LibraryPanels key={readerKey} panel={panels.panel} client={client} reader={reader} note={panels.note}
+      desktop={desktop} register={register} stepUp={clients.stepUp} changed={intent => {
+        if (intent?.kind === "trash") mounted.current?.navigate("/library");
+        void Promise.all([...refresh.current].map(work => work("library.invalidated")));
+      }}/>}
     {client && <LibraryJobs client={client} register={register}/>}
   </>;
 }

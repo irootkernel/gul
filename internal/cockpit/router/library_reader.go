@@ -69,7 +69,7 @@ func (c invocation) readerRead(ctx context.Context, identity Identity, id, versi
 	if failure != nil {
 		return nil, failure
 	}
-	_, data, _, failure := c.consoleSend(ctx, identity, op, row, wire, query["cursor"] != "")
+	_, data, _, failure := c.consoleSend(ctx, identity, op, row, wire, query["cursor"] != "", nil)
 	return data, failure
 }
 

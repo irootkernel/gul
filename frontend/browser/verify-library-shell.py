@@ -763,6 +763,7 @@ def campaign(root, process, info, port):
             return true;
         """, {"view": info["tailnet"]+VIEW.replace(VERSION,UNMAPPED)+"&workspace=", "password": info["password"]})
         assert control()["FileReads"] == before_blob_files + 1, "Blob size or synthetic URL denial reached K2"
+        panel_campaign(run, control, info, root)
     finally:
         failed = sys.exc_info()[0] is not None
         try:
@@ -771,6 +772,129 @@ def campaign(root, process, info, port):
             if not failed:
                 raise
             print(f"Playwright cleanup: {redact(str(error))}", file=sys.stderr)
+
+
+def panel_campaign(run, control, info, root):
+    before = control()
+    version = run(r"""
+        const cdp = await page.context().newCDPSession(page);
+        return (await cdp.send('Browser.getVersion')).product;
+    """)
+    assert version.startswith("Chrome/158."), f"Library scenario 6–8 requires Chrome 158, got {version}"
+    print(f"Library scenarios 6–8 browser {version}", flush=True)
+    run(r"""
+        await page.goto(input.origin+'/cockpit/library/library');
+        await page.getByRole('button',{name:'휴지통',exact:true}).waitFor();
+        if (await page.getByRole('button',{name:'Haeryong 설정',exact:true}).count() ||
+            await page.getByRole('button',{name:'폴더 가져오기',exact:true}).count()) throw Error('Desktop panel entered Tailnet UI');
+        await page.evaluate(async ({password,doc,note,project}) => {
+          const auth = async (method, body, csrf) => fetch('/gul.v2.AuthService/'+method,{method:'POST',
+            headers:{'X-Gul-Request':'1','Content-Type':'application/json','Connect-Protocol-Version':'1',
+              ...(csrf ? {'X-Gul-CSRF':csrf} : {})},body:JSON.stringify(body)});
+          const csrf = (await (await auth('GetSession',{})).json()).session.csrfToken;
+          const call = async (method, body={}, wanted=200) => {
+            const res=await fetch('/gul.v2.LibraryPanel/'+method,{method:'POST',
+              headers:{'X-Gul-Request':'1','Content-Type':'application/json','X-Gul-CSRF':csrf},body:JSON.stringify(body)});
+            const data=await res.json();
+            if(res.status!==wanted || JSON.stringify(data).includes('PRIVATE_K2')) throw Error(method+' '+res.status+' '+JSON.stringify(data));
+            return data;
+          };
+          const forged=await call('LifecycleCommit',{confirmed:true,reference:doc},403);
+          if(forged.code!=='STEP_UP_REQUIRED') throw Error('missing grant incorrectly rejected');
+          const step=await auth('StepUp',{password:btoa(password)},csrf);
+          if(!step.ok) throw Error('Gul step-up failed');
+          for(const [method,body] of [['GetConfiguration',{}],['ConfigurationPlan',{}],['ConfigurationCommit',{}],
+            ['GetConfigurationOutcome',{}],['NativeImport',{project_id:project,title:'Fixture'}],['NativeSave',{}],['CancelNativeTransfer',{}]]) {
+            await call(method,body,403);
+          }
+          const waitBudget=()=>new Promise(resolve=>setTimeout(resolve,550));
+          await waitBudget();
+          const trash=await call('LifecyclePlan',{document_id:doc,operation:'trash'});
+          if(trash.impact_json!=='{"10":9007199254740993,"2":0}') throw Error('impact tokens changed');
+          const page=await call('GetLifecycleImpactPage',{reference:trash.reference,cursor:trash.next_cursor});
+          if(page.items.length!==1 || page.impact_json!==trash.impact_json) throw Error('lifecycle impact page binding changed');
+          await waitBudget();
+          await call('LifecycleCommit',{reference:trash.reference,workspace:project,confirmed:true},403);
+          await waitBudget();
+          await call('LifecycleCommit',{reference:trash.reference,confirmed:true});
+          const trashed=await call('GetTrash');
+          if(!trashed.items.some(row=>row.document_id===doc)) throw Error('document absent from trash');
+          await waitBudget();
+          await call('NoteDeletePreview',{annotation_id:'10000000-0000-0000-0000-000000000005'},403);
+          await waitBudget();
+          const deletion=await call('NoteDeletePreview',{annotation_id:note});
+          await waitBudget();
+          await call('DeleteNote',{reference:deletion.reference,confirmed:true});
+          await waitBudget();
+          const purge=await call('LifecyclePlan',{document_id:doc,operation:'purge'});
+          await waitBudget();
+          await call('LifecycleCommit',{reference:purge.reference,confirmed:true});
+          const result=await call('GetMutationOutcome',{reference:purge.reference});
+          if(result.job?.state!=='completed') throw Error('purge job did not terminate');
+        },input);
+        return true;
+    """, {"origin": info["tailnet"], "password": info["password"], "doc": DOCUMENT,
+          "note": "10000000-0000-0000-0000-000000000004", "project": "10000000-0000-0000-0000-000000000003"})
+    after = control()
+    assert after["PanelWrites"] == before["PanelWrites"] + 3, "unexpected mutation dispatch"
+    assert after["ConfigurationCalls"] == before["ConfigurationCalls"], "Tailnet configuration reached K2"
+    assert after["NativeUploadCalls"] == before["NativeUploadCalls"], "Tailnet intake reached K2"
+
+    def desktop(panel, cancelled=False):
+        return run(r"""
+          await page.goto(input.origin+'/settings');
+          return await page.evaluate(async input=>{
+            const base={'X-Gul-Request':'1','Content-Type':'application/json','X-Gul-Desktop':input.desktop,
+              'Connect-Protocol-Version':'1'};
+            const current=await fetch('/gul.v2.AuthService/GetSession',{method:'POST',headers:base,body:'{}'});
+            let session=(await current.json()).session;
+            if(!session?.authenticated) {
+              const login=await fetch('/gul.v2.AuthService/Login',{method:'POST',headers:base,
+                body:JSON.stringify({password:btoa(input.password)})});
+              session=(await login.json()).session;
+              if(!login.ok || !session?.csrfToken) throw Error('Desktop fixture login failed');
+            }
+            const headers={...base,'X-Gul-CSRF':session.csrfToken};
+            const call=async(method,body={})=>{
+              const response=await fetch('/gul.v2.LibraryPanel/'+method,{method:'POST',headers,body:JSON.stringify(body)});
+              const raw=await response.text();
+              if(!response.ok || raw.includes('PRIVATE_K2')) throw Error(method+' '+response.status+' '+raw);
+              return response.headers.get('Content-Type')==='application/x-ndjson' ?
+                raw.trim().split('\n').map(row=>JSON.parse(row)).at(-1) : JSON.parse(raw);
+            };
+            if(input.panel==='config') {
+              const grant=await fetch('/gul.v2.AuthService/StepUp',{method:'POST',headers,body:JSON.stringify({password:btoa(input.password)})});
+              if(!grant.ok) throw Error('Desktop step-up failed');
+              const initial=await call('GetConfiguration');
+              const plan=await call('ConfigurationPlan',{config_revision:initial.config_revision,
+                retention:{...initial.retention,trash:'7d'},confirmed:false});
+              if(JSON.parse(plan.impact_json).retention.duration_reduced!==true) throw Error('Desktop impact missing');
+              const commit=await call('ConfigurationCommit',{reference:plan.reference,confirmed:true});
+              const current=await call('GetConfiguration');
+              if(commit.config_revision!==initial.config_revision+1 || current.retention.trash!=='7d') throw Error('Desktop config changed incorrectly');
+              return 'configured';
+            }
+            const importer=input.panel==='import';
+            const result=await call(importer?'NativeImport':'NativeSave',importer?{project_id:input.project,title:'Fixture import'}:
+              {document_id:input.doc,version_id:input.version,path:'index.html'});
+            return result.phase==='error' ? result.code : result.phase;
+          },input);
+        """, {"origin": info["origin"], "desktop": info["desktop"], "password": info["password"],
+              "doc": DOCUMENT, "version": VERSION, "project": "10000000-0000-0000-0000-000000000003",
+              "panel": panel, "cancelled": cancelled})
+
+    assert desktop("config") == "configured"
+    assert desktop("import") == "imported"
+    assert desktop("save") == "saved"
+    output = root / "PRIVATE_K2_NATIVE_OUTPUT"
+    assert output.read_bytes() == b"<p>fixture file</p>"
+    assert desktop("save") == "FILE_EXISTS"
+    assert output.read_bytes() == b"<p>fixture file</p>", "conflicting save overwrote bytes"
+    counts = control("native-cancel")
+    assert desktop("import", cancelled=True) == "cancelled"
+    assert desktop("save", cancelled=True) == "cancelled"
+    assert control()["NativeUploadCalls"] == counts["NativeUploadCalls"], "cancelled selection reached the upload endpoint"
+    control("native-select")
 
 
 CONSOLE_TERM = "fixture-private-query-6ad7"

@@ -296,6 +296,28 @@ func (s *Sessions) Current(ctx context.Context) (Session, error) {
 	return s.currentLocked(ctx, binding.digest, binding.session, gate)
 }
 
+// WithCurrent serializes a local dispatch handoff with principal revocation.
+// The callback must be bounded and must not call back into Sessions.
+func (s *Sessions) WithCurrent(ctx context.Context, handoff func(Session)) error {
+	binding, err := s.binding(ctx)
+	if err != nil {
+		return err
+	}
+	gate, unlock := s.lockPrincipal(binding.session.PrincipalRef)
+	defer unlock()
+	current, err := s.currentLocked(ctx, binding.digest, binding.session, gate)
+	if err == nil {
+		handoff(current)
+	}
+	return err
+}
+
+// StepUpStillValid checks a captured grant against the session clock. A
+// dispatch callback can use it while WithCurrent holds the principal gate.
+func (s *Sessions) StepUpStillValid(session Session) bool {
+	return session.StepUpValid && s.now().Before(session.StepUpUntil)
+}
+
 func (s *Sessions) currentLocked(ctx context.Context, digest string, original Session, gate *principalGate) (Session, error) {
 	if ctx.Err() != nil || gate.ending != nil {
 		return Session{}, ErrInvalidSession

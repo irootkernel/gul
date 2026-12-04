@@ -32,7 +32,12 @@ import (
 
 	"github.com/rootkernel/gul/internal/auth"
 	"github.com/rootkernel/gul/internal/cockpit/contracts"
+	"github.com/rootkernel/gul/internal/cockpit/router"
+	"github.com/rootkernel/gul/internal/cockpit/serviceclient"
 	"github.com/rootkernel/gul/internal/delivery/api"
+	"github.com/rootkernel/gul/internal/domain"
+	"github.com/rootkernel/gul/internal/storage"
+	fixturerenderer "github.com/rootkernel/gul/test/acceptance/library/fixture-renderer"
 )
 
 type nativeInvocation struct {
@@ -41,6 +46,13 @@ type nativeInvocation struct {
 }
 
 var nativeMain = make(chan nativeInvocation)
+
+type nativeWailsPicker struct{ input, output string }
+
+func (p nativeWailsPicker) PickLibraryFolder(context.Context) (string, error) { return p.input, nil }
+func (p nativeWailsPicker) PickLibrarySave(context.Context, string) (string, error) {
+	return p.output, nil
+}
 
 func init() {
 	if os.Getenv("GUL_RUN_NATIVE_WAILS_TEST") == "1" {
@@ -167,7 +179,9 @@ func TestNativeWailsHTTPS(t *testing.T) {
 
 func nativeWailsProbe(t *testing.T) {
 	cert := nativeProbeCertificate(t)
-	setup, desktop := auth.NewSecret(), auth.NewSecret()
+	setup := auth.NewSecret()
+	var desktop string
+	var panels http.Handler
 	rendered := make(chan struct{}, 1)
 	libraryDone, rendererSeen := make(chan struct{}, 1), make(chan struct{}, 1)
 	grant := auth.NewSecret()
@@ -220,6 +234,10 @@ addEventListener("load", () => {
     body:JSON.stringify({workspace:"owner-workspace"})};
   fetch("/gul.v2.Library/ReadPagePosition", options)
     .then(r => r.ok && fetch("/gul.v2.Library/SavePagePosition", options))
+    .then(async r => {
+      const isolated = await fetch("/gul.v2.LibraryPanel/GetBootstrap", options);
+      return !isolated.ok && r;
+    })
     .then(r => {
       if (!r?.ok) return;
       if (!location.search) location.assign("/cockpit/library/route/doc/version");
@@ -256,6 +274,26 @@ addEventListener("load", () => {
 			w.Header().Set("Cache-Control", "no-store")
 			_, _ = fmt.Fprintf(w, `<!doctype html><main id="probe">Gul native probe</main><script>
 const native = window.webkit?.messageHandlers?.gulLibraryOpen;
+async function checkPanels(boot) {
+  const headers={"X-Gul-Request":"1","X-Gul-Desktop":boot.desktopCredential,"Content-Type":"application/json","Connect-Protocol-Version":"1"};
+  const login=await fetch("/gul.v2.AuthService/Login",{method:"POST",headers,body:JSON.stringify({password:btoa("native Wails fixture password")})});
+  const session=(await login.json()).session;
+  if(!login.ok || !session?.csrfToken) throw Error("native login");
+  headers["X-Gul-CSRF"]=session.csrfToken;
+  const call=async (method,body)=>{
+    const response=await fetch("/gul.v2.LibraryPanel/"+method,{method:"POST",headers,body:JSON.stringify(body)});
+    if(!response.ok) throw Error(method+" "+response.status);
+    return await response.text();
+  };
+  const caps=JSON.parse(await call("GetBootstrap",{}));
+  if(!caps.native_import || !caps.native_save) throw Error("native capabilities");
+  const imported=await call("NativeImport",{project_id:"10000000-0000-0000-0000-000000000003",title:"Native Wails"});
+  const saved=await call("NativeSave",{document_id:"10000000-0000-0000-0000-000000000001",version_id:"10000000-0000-0000-0000-000000000002",path:"index.html"});
+  for(const [raw,expected] of [[imported,"imported"],[saved,"saved"]]) {
+    const final=JSON.parse(raw.trim().split("\n").at(-1));
+    if(final.phase!==expected) throw Error(expected+" "+final.phase+" "+final.code);
+  }
+}
 addEventListener("gul-library-refresh", () => {
   fetch("/library-revoked", {method:"POST"}).then(() => native.postMessage({unavailable:true}));
 });
@@ -265,8 +303,9 @@ document.addEventListener("DOMContentLoaded", () => {
   const boot = window.__GUL_NATIVE_BOOTSTRAP__;
   const layout = node.textContent === "Gul native probe" && node.getBoundingClientRect().height > 0;
   const headers = boot ? {"X-Probe-Setup":boot.setupCredential,"X-Gul-Desktop":boot.desktopCredential} : {};
-  fetch("/rendered", {method:"POST", headers, body:layout ? "laid-out" : "missing-layout"})
-    .then(r => { if (r.ok) native.postMessage({origin:%q, grant:%q, path:"/cockpit/library/view"}); });
+  checkPanels(boot).then(()=>fetch("/rendered", {method:"POST", headers, body:layout ? "laid-out" : "missing-layout"}))
+    .then(r => { if (r.ok) native.postMessage({origin:%q, grant:%q, path:"/cockpit/library/view"}); })
+    .catch(error=>fetch("/panel-failed", {method:"POST",body:String(error)}));
 }, {once:true});
 </script>`, library.URL, grant)
 		case "/library-revoked":
@@ -281,6 +320,10 @@ document.addEventListener("DOMContentLoaded", () => {
 		case "/unexpected-library-logout":
 			t.Error("renderer called the native Library handler")
 			w.WriteHeader(http.StatusForbidden)
+		case "/panel-failed":
+			body, _ := io.ReadAll(http.MaxBytesReader(w, r.Body, 256))
+			t.Errorf("WebKit native transfer failed: %s", body)
+			w.WriteHeader(http.StatusNoContent)
 		case "/rendered":
 			if r.Method != http.MethodPost || r.TLS == nil {
 				t.Log("native probe callback used unexpected transport")
@@ -301,9 +344,11 @@ document.addEventListener("DOMContentLoaded", () => {
 			default:
 			}
 		default:
-			http.NotFound(w, r)
+			panels.ServeHTTP(w, r)
 		}
 	}))
+	var picker nativeWailsPicker
+	panels, desktop, picker = nativeWailsPanelFixture(t, "https://"+server.Listener.Addr().String())
 	server.Config.ErrorLog = log.New(os.Stderr, "native probe TLS: ", 0)
 	server.TLS = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
 	server.StartTLS()
@@ -363,6 +408,10 @@ wait:
 		t.Fatal("native shutdown callback was not delivered")
 	}
 	if renderedOK && shownOK {
+		data, err := os.ReadFile(picker.output)
+		if err != nil || string(data) != "<p>fixture file</p>" {
+			t.Fatal("injected WebKit save bytes did not match", err)
+		}
 		t.Log("pinned loopback HTTPS bootstrap rendered and native window closed")
 	}
 }
@@ -389,4 +438,59 @@ func nativeProbeCertificate(t *testing.T) tls.Certificate {
 		t.Fatal(fmt.Errorf("native loopback leaf: %w", err))
 	}
 	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}
+}
+
+func nativeWailsPanelFixture(t *testing.T, origin string) (http.Handler, string, nativeWailsPicker) {
+	t.Helper()
+	root, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	fixture, registration, err := fixturerenderer.StartProducer(root, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = fixture.Close() })
+	client, err := serviceclient.Connect(t.Context(), registration)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(client.CloseIdleConnections)
+	picker := nativeWailsPicker{input: filepath.Join(root, "input"), output: filepath.Join(root, "saved.html")}
+	if err := os.Mkdir(picker.input, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(picker.input, "index.html"), []byte("fixture intake"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	private := filepath.Join(root, "auth")
+	if err := os.Mkdir(private, 0700); err != nil {
+		t.Fatal(err)
+	}
+	store, err := storage.Open(t.Context(), filepath.Join(private, "gul.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	accounts := auth.NewService(store.Auth())
+	grant, err := accounts.GrantLocalSetup(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := accounts.FirstRunSetup(t.Context(), grant, []byte("native Wails fixture password")); err != nil {
+		t.Fatal(err)
+	}
+	boundary, err := api.NewBrowserBoundary(accounts, auth.NewSessions(store.Auth()), origin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	routes := router.New(func(context.Context, domain.ToolID, string, bool) (router.Target, error) {
+		return router.Target{Registration: registration.Tool, Service: client, Policies: router.HaeryongLibraryPolicies()}, nil
+	})
+	handler, err := api.NewAuthenticatedRoutes(boundary, api.FeatureHandlers{Cockpit: routes, Library: routes,
+		LibraryImportPicker: picker, LibrarySavePicker: picker, LibraryPrivatePaths: []string{private}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return handler, boundary.GrantNativeDesktop(), picker
 }

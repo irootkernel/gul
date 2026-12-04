@@ -94,7 +94,7 @@ func (r *Router) LibraryPagePosition(ctx context.Context, access Access, in Page
 	if failure != nil {
 		return out, failure
 	}
-	status, data, headers, failure := call.consoleSend(ctx, identity, op, row, wire, false)
+	status, data, headers, failure := call.consoleSend(ctx, identity, op, row, wire, false, nil)
 	if failure != nil {
 		return out, failure
 	}

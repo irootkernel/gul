@@ -1356,6 +1356,31 @@ its cursor. A Note refresh failure stays in the Notes panel. A readable
 busy Library keeps its Jobs panel mounted. The five
 provider-cost rows stay outside the console table across both ingresses.
 
+### Library confirmation and native transfer
+
+`/gul.v2.LibraryPanel/` is mounted on the authenticated HTTPS application.
+The panel API verifies same-origin Fetch Metadata, session and CSRF, then
+charges the operation budget. Only verified Desktop or Tailnet ingress can
+reach the panel router. Configuration, configuration outcomes, and native
+file operations require Desktop at both boundaries. The dedicated HTTP
+Library viewer has no panel routes.
+
+A confirmation moves from pending to in flight when reserved. Before UDS
+handoff, Gul revalidates the Workspace attachment, registration and socket
+binding. The session gate serializes the final D47 check and the transition
+to consumed with revocation. A pre-handoff failure releases the reservation.
+After handoff Gul looks up the original plan ID or Note key when an outcome
+is uncertain. Raw K2 impact is retained as an `impact_json` string. The
+browser displays the original JSON tokens as text.
+
+Native import and save use revocation-bound streaming leases. The I/O timer
+starts after the picker and advances with accepted bytes or chunk
+acknowledgments. Import walks directory descriptors with `O_NOFOLLOW` and
+streams relative file paths with offsets and digests. Save walks and
+revalidates the selected parent from its descriptor. A complete stream with
+matching length and validator is published exclusively in that directory.
+The temporary file is removed on failure.
+
 ### Library viewer delivery
 
 The native Library shell runs in a nonpersistent WKWebView at

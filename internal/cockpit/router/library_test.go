@@ -197,7 +197,7 @@ func TestHaeryongLibraryProjectionFailsClosed(t *testing.T) {
 	}
 }
 
-func haeryongRouterFixture(t *testing.T, handler http.HandlerFunc) serviceclient.Registration {
+func haeryongRouterFixture(t *testing.T, handler http.HandlerFunc, extraCapabilities ...string) serviceclient.Registration {
 	t.Helper()
 	root, err := os.MkdirTemp("/tmp", "gul-e21-router-")
 	if err != nil {
@@ -224,7 +224,7 @@ func haeryongRouterFixture(t *testing.T, handler http.HandlerFunc) serviceclient
 		case "/aquarium/v1/describe":
 			_ = json.NewEncoder(w).Encode(contracts.Describe{Schema: "aquarium.describe/v1", Tool: reg.ID, ToolVersion: "1", InstanceID: "fixture",
 				Manifest: contracts.HaeryongManifestPath, Events: []contracts.EventSource{serviceclient.HaeryongLibraryEvents},
-				Capabilities:   []string{"features.streamed_files", "features.ai", "features.renderer", "features.annotations", "features.review"},
+				Capabilities:   append([]string{"features.streamed_files", "features.ai", "features.renderer", "features.annotations", "features.review"}, extraCapabilities...),
 				ContentOrigins: []string{"http://127.0.0.1:28426"},
 				OriginBindings: json.RawMessage(`{"local":["http://127.0.0.1:28426"],"remote":[],"upstream":[]}`),
 				API:            []contracts.API{{Base: pin.Base, Contract: pin.ContractKind, Envelope: pin.Envelope, Digest: pin.ContractDigest}},

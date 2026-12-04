@@ -30,7 +30,8 @@ const (
 type Identity struct {
 	SubjectID    string
 	PrincipalRef string
-	StepUpAt     time.Time // Zero unless the current session has valid step-up.
+	StepUpAt     time.Time   // Zero unless the current session has valid step-up.
+	StepUpValid  func() bool // Rechecks a captured grant without reacquiring the principal gate.
 }
 
 type Access struct {
@@ -38,6 +39,7 @@ type Access struct {
 	ShellOrigin   string
 	LibraryOrigin string // Exact server-owned HTTP origin, only set by the Library listener.
 	Current       func(context.Context) (Identity, error)
+	Handoff       func(context.Context, func(Identity)) error
 }
 
 type Arguments struct {
@@ -158,6 +160,7 @@ type Target struct {
 	ClosePrincipal      func(context.Context, string, string) error
 	ObserveIncompatible func()
 	CurrentRegistration func() bool
+	CurrentWorkspace    func(context.Context, string) bool
 	RemoteAIEnabled     func() bool
 	WatchLibrary        func(context.Context, Access, string, string, func(string) error) error
 }
@@ -188,6 +191,7 @@ const (
 	download
 	background
 	console
+	libraryPanel
 )
 
 func (r *Router) Invoke(ctx context.Context, access Access, input Input) (Result, *Failure) {
@@ -216,7 +220,7 @@ func (r *Router) route(ctx context.Context, access Access, input Input, why purp
 	}
 	remote := access.Ingress == Remote
 	if input.Tool == domain.ToolHaeryong {
-		if consoleOnlyOperation(input.Operation) {
+		if consoleOnlyOperation(input.Operation) || libraryPanelOnly(input.Operation) {
 			return Result{}, denied()
 		}
 		switch input.Operation {
@@ -352,7 +356,7 @@ func (c invocation) operation(id string) (contracts.Operation, Policy, *Failure)
 		slices.Contains([]string{serviceclient.RenderOpenPath, serviceclient.RenderRenewPath, serviceclient.RenderClosePath, "/api/v1/contexts", "/api/v1/contexts/{id}"}, op.Path) {
 		return op, policy, denied()
 	}
-	if c.target.Registration.ID == domain.ToolHaeryong && op.Path == "/api/v1/configuration" && c.access.Ingress != Desktop {
+	if c.target.Registration.ID == domain.ToolHaeryong && (op.Path == "/api/v1/configuration" || op.Class == "admin_config") && c.access.Ingress != Desktop {
 		return op, policy, denied()
 	}
 	if !found || !bound || op.Blocking || op.PrincipalEnd || op.Class == "local_only" || op.Actor == "project" ||
@@ -368,7 +372,7 @@ func (c invocation) operation(id string) (contracts.Operation, Policy, *Failure)
 	}
 	switch c.haeryongContent(op) {
 	case haeryongChunk:
-		if c.access.Ingress == Remote || c.purpose != invoke || op.Confirm != nil {
+		if c.access.Ingress == Remote || c.purpose != invoke && c.purpose != libraryPanel || op.Confirm != nil {
 			return op, policy, denied()
 		}
 		if op.Body != "stream" || op.Shape == nil || op.Response == "stream" || op.PrincipalBound {
