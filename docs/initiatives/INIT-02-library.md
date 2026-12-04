@@ -111,7 +111,10 @@ produces (D45).
    carried out by Haeryong locally (D33).
 8. **Local intake.** In Gul.app, import a fixture directory and download a
    file through native dialogs. Expected: Haeryong ingests the directory;
-   the download streams with `Range` and `ETag` passed through.
+   the download streams with `Range` and `ETag` passed through. The campaign
+   verifies import and save with WKWebView injected pickers and verifies
+   `Range` and `ETag` through the remote download API. AppKit dialog clicks
+   and physical handset checks remain unverified.
 9. **Interim transport retired.** Before the cutover (as E20-T3 recorded),
    the owner-pairing bearer served reads and Gul refused writes. After E21-T1,
    the bearer is no longer used and no fallback to it occurs, even when the
@@ -148,7 +151,9 @@ produces (D45).
   to specification item 10 (R1-01); without an answer, the scenario records
   the residual exposure instead of passing it.
 - Host paths in Haeryong's configuration view and other reads do not reach a
-  remote response (R3-09).
+  remote response (R3-09). Both remote `library-annotations` reads,
+  `Cockpit.Invoke` and `Library.Console`, suppress all six path canaries
+  confirmed in K2 while preserving clean Note text and page locations.
 - Untrusted text in the Library is rendered escaped in Gul's own frame.
 
 ### 5.4 Absence, busy and incompatibility states
@@ -161,12 +166,13 @@ working. A job in progress shows busy and can be cancelled.
 
 The pre-commit package binds Candidate.app to the E21-T5 working inventory
 through `git_head` and the per-path SHA-256 values in `tracked_files` and
-`untracked_files`. E21 closeout records how that inventory corresponds to
-the final E21-T5 commit. The package also records the companion and tagged
-WKWebView test digests, producer pins, scenario results, frame policies,
-and redacted observations.
+`untracked_files`. The remediation campaign uses committed E21-T5 HEAD
+`7e9119e` as its build baseline. E21 closeout records how that inventory
+corresponds to the final committed candidate. The package also records the
+companion and tagged WKWebView test digests, producer pins, scenario results,
+frame policies and redacted observations.
 
-[E21-T5 live acceptance evidence](../../evidence/aquarium/E21-T5/external-handoff/6fb353d866cb5db408a1c76c5659622734b953823f3bd8a4f5567744444e9777/manifest.json)
+[E21-T5 live acceptance evidence](../../evidence/aquarium/E21-T5/external-handoff/9c3a9ebcf6bd3d1cf182fd03f357f0357e7a7035b9d1308d6d4b28d308c37613/manifest.json)
 
 ## 6. Completion criteria
 
@@ -224,4 +230,4 @@ and E21-T5 has passed (D44).
 | 2026-12-03 | Completed Phase 1 (`Gul E20`): member Tasks `E20-T0` (`430eea61`), `E20-T1` (`b825331d`), `E20-T2` (`4b1a31f6`), `E20-T3` (`4212ac22`), and assembled integration validation remediation (`9c44dbb8`), verified with full `make test`, `make test-library-shell` (scenarios 2–4 and 10, R1-01 shared Tailnet cookie header observed with zero frame/URL/postMessage credential leaks), and isolated live D18 read-only verification against Haeryong `fd7823b` (`internal/host/haeryong_owner_pairing_live_test.go`). Confirmed E20-T2 shell origins for Haeryong `EPIC-014`: desktop `Gul.app` fixed loopback HTTP `http://127.0.0.1:17425` (`Gul-dev` `17426`) and installation-configured Tailnet Serve HTTPS origin; Spec item 13 (R2-07) §5.2 wire notation recorded as `cost: "provider"` with `requires: features.ai`. Reusable fixture renderer and acceptance harness coordinates for `EPIC-014`: `test/acceptance/library/README.md`, `test/acceptance/library/fixture-renderer/`, `test/acceptance/library/cmd/fixture-host/main.go`, `frontend/browser/verify-library-shell.py`, `make test-library-shell`, and opt-in native Wails probe `internal/desktop/native_wails_test.go` (`GUL_RUN_NATIVE_WAILS_TEST=1`). Ready for Phase 2 (`Haeryong EPIC-014`) handoff. |
 | 2026-12-03 | Completed Phase 2 (`Haeryong EPIC-014`) and satisfied Gate K2: sent Gul → Haeryong Sorage Handoff (`2b4ad696-36f0-40b7-bf72-d6d0ccc786a0`, rev 1); Haeryong completed all five member Tasks (`TASK-014-01` `7491800`, `TASK-014-02` `ec4b233`, `TASK-014-03` `6d302d2`, `TASK-014-04` `4bab904`, `TASK-014-05` `93391df`) and assembled offline validation (`docs/testing/epic-014-cockpit-gate.md`, docs-only closeout `1f612e7da5cbdeea94d9fe9283815ca9e07501f1`). Pinned immutable K2 deliverables verified from clean archive `93391dff79d65f6f696c8c6758d0d7abbe864d09`: (1) isolated release-mode `haeryong` binary (`0.1.1-epic014`, `darwin/arm64`, `CGO_ENABLED=0`, SQLite schema rev 31, skill `1.4.0`) SHA-256 `9e9e92272a10fef2dfcb1c363b7c1a4f3c83687ab5fc18202dc9b51c5804f98d`; (2) R1-19 machine contract (`tests/contracts/schema.json`) `sha256:d1123e440f7d380ed75114e5de1ed77ecc53314c0887bd4706f9498f900af03f`; (3) operation manifest & static error table (`tests/contracts/operation-manifest.json`) `sha256:cc9dfc8a3bbbeb0c784b2165828277b5689ad09e49fe97183bebbb92c9ba996c`; (4) consumable screen & viewer build `frontend/consumable/` (`haeryong-consumable/v1` `1.0.0`, `build_sha256` `sha256:c299906fed2f448ed40a9fbd5bdfc72de2d1f58e35a22b815caf55327fca5a03`, `interface_sha256` `sha256:3290fd084e869ff19dfd7843b3ddbd830de1a249957c45783c6bab9ad676a736`, `inputs_digest` `b6ee80c0d489325b7eec8df63028f6754bda903023d4117202d8403dc35b9998`). Gate K2 satisfied; opening Phase 3 (`Gul E21` and `E21-T5` INIT-02 acceptance). |
 | 2026-12-04 | E21-T1 completed the K2 socket cutover from D18. E21-T2 completed the Library console, E21-T3 the mapped renderer and attachment path, and E21-T4 the lifecycle, configuration and local intake panels. See the [implementation memo](../implementation-memo.md#e21-t1-haeryong-k2-adapter). |
-| 2026-12-04 | E21-T5 cand-v3 passed S1–S12 and §5.3–§5.4 in one live campaign against both K2 pins. The [promoted evidence](../../evidence/aquarium/E21-T5/external-handoff/6fb353d866cb5db408a1c76c5659622734b953823f3bd8a4f5567744444e9777/manifest.json) records the build-time file inventory, zero Track A version and draft Opens, and both protected-tree comparisons. |
+| 2026-12-04 | E21-T5 passed S1–S12 and §5.3–§5.4 in one live campaign against both K2 pins. The [promoted evidence](../../evidence/aquarium/E21-T5/external-handoff/9c3a9ebcf6bd3d1cf182fd03f357f0357e7a7035b9d1308d6d4b28d308c37613/manifest.json) records the build-time file inventory, zero Track A version and draft Opens, and both protected-tree comparisons. |

@@ -125,22 +125,6 @@ func consoleNote(doc object) object {
 	if ConsoleNoteEditable(doc) {
 		out["editability"] = "editable"
 	}
-	for _, field := range []string{"body", "selected_text"} {
-		value, ok := doc[field].(string)
-		if !ok || !ConsoleText(value) {
-			out[field] = nil
-		}
-	}
-	for _, field := range []string{"anchor", "original_anchor"} {
-		if anchor, ok := out[field].(object); ok {
-			consoleLocationParts(anchor)
-		}
-	}
-	if resolution, ok := out["resolution"].(object); ok {
-		if !ConsoleToken(textField(resolution, "reason"), 96) {
-			delete(resolution, "reason")
-		}
-	}
 	return out
 }
 

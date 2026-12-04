@@ -277,14 +277,24 @@ func libraryAnnotation(doc object) object {
 	if body, present := doc["body"]; present && body == nil && doc["body_ref"] != nil {
 		out["has_body_ref"] = true
 	}
+	for _, field := range []string{"body", "selected_text"} {
+		value, ok := doc[field].(string)
+		if !ok || !ConsoleText(value) {
+			out[field] = nil
+		}
+	}
 	for _, field := range []string{"anchor", "original_anchor"} {
 		if anchor, ok := doc[field].(object); ok {
 			safe := scalars(anchor, "version_id region_id page_query page_fragment")
 			libraryPageField(safe, anchor, "page_path")
+			consoleLocationParts(safe)
 			out[field] = safe
 		}
 	}
 	nestedScalars(out, doc, "resolution", "status reason")
+	if resolution, ok := out["resolution"].(object); ok && !ConsoleToken(textField(resolution, "reason"), 96) {
+		delete(resolution, "reason")
+	}
 	return out
 }
 

@@ -1291,7 +1291,7 @@ requires the opened origin to be in that set. E21-T5 observed that policy
 against the pinned K2 renderer in Chrome and WKWebView. The same campaign
 confirmed the Tailnet singleton policy and replayed the renderer's previously
 valid delivery cookie after logout to verify revocation.
-See the [E21-T5 live acceptance evidence](../evidence/aquarium/E21-T5/external-handoff/6fb353d866cb5db408a1c76c5659622734b953823f3bd8a4f5567744444e9777/manifest.json).
+See the [E21-T5 live acceptance evidence](../evidence/aquarium/E21-T5/external-handoff/9c3a9ebcf6bd3d1cf182fd03f357f0357e7a7035b9d1308d6d4b28d308c37613/manifest.json).
 
 A fresh mapped version requires its first Open on Tailnet. Once K2 publishes
 its sticky upstream in `local`, Gul.app may reuse it. Entry, bootstrap and
@@ -1308,6 +1308,10 @@ when present. A browser without this path can prepare a Blob of at most
 16 MiB. Gul-controlled same-window navigation requires a Close acknowledgement for the exact
 principal, workspace, ingress, producer, version and session. Scroll writes
 use the same active session binding and a page-specific CAS.
-E21-T4 supplies lifecycle controls, step-up and native intake. The E21-T5
-package records S1–S12 and the §5.3 and §5.4 observations. E32-T1 through
-E32-T3 own release parity.
+E21-T4 supplies lifecycle controls, step-up and native intake. In §5.3 of
+E21-T5, both remote `library-annotations` reads (`Cockpit.Invoke` and
+`Library.Console`) passed the R3-09 canary and clean-value checks. S8 covered
+import and save with WKWebView injected pickers. The remote download API
+supplied the `Range` and `ETag` observations. AppKit dialog clicks and
+physical handset checks remain unverified. E32-T1 through E32-T3 own
+release parity.

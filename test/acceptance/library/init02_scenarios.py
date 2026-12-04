@@ -539,26 +539,66 @@ class CampaignChecks:
         }]}}})
         raw = k2.command("config", "show")
         require(str(canary) in json.dumps(raw), "K2 owner view does not contain the private-path positive control")
+        notes_path = f"/api/v1/versions/{row['version']}/annotations"
+        clean = {"body": "INIT02 메모 and ASCII text", "selected_text": "INIT02 선택 text",
+                 "page_query": "chapter=two&mode=read", "page_fragment": "part-2"}
+        private = {"body": f"INIT02 memo {canary}/body", "selected_text": f"file://{canary}/selection",
+                   "page_query": f"chapter={canary}/query", "page_fragment": f"{canary}/fragment"}
+        fixture_fields = {"body_ref": None, "context": None, "context_ref": None,
+                          "page_path": row["file"], "region_id": None}
+        clean_note = k2.write("POST", notes_path, {**fixture_fields, **clean})["annotation_id"]
+        private_note = k2.write("POST", notes_path, {**fixture_fields, **private})["annotation_id"]
+        native = next((note for note in k2.read(notes_path)["items"] if note["annotation_id"] == private_note), {})
+        require(all(native.get(field) == private[field] for field in ("body", "selected_text"))
+                and all(native.get(anchor, {}).get(field) == private[field]
+                        for anchor in ("anchor", "original_anchor") for field in ("page_query", "page_fragment")),
+                "K2 annotation list does not contain the six private-path positive controls")
         result = remote.run("private path and literal text boundary", """
             const body={method:'GET',path:'/api/v1/documents',workspace:''};
             await page.goto(input.origin+'/cockpit/library/library');
             const literal=page.getByText('INIT02 <b>literal annotated</b>',{exact:true});
             await literal.first().waitFor();
             if(await literal.first().locator('b').count())throw Error('markup escaped incorrectly');
-            const checked=await page.evaluate(async ({body,canary,privateHeaders})=>{
+            const checked=await page.evaluate(async ({body,canary,privateHeaders,notes})=>{
               const h={'X-Gul-Request':'1','Content-Type':'application/json','Connect-Protocol-Version':'1'};
               const call=(p,b)=>fetch(p,{method:'POST',headers:h,body:JSON.stringify(b)});
               h['X-Gul-CSRF']=(await (await call('/gul.v2.AuthService/GetSession',{})).json()).session.csrfToken;
               const catalog=await call('/gul.v2.Library/Console',body);
               const refused=await call('/gul.v2.LibraryPanel/GetConfiguration',{});
               const safe=async response=>![...response.headers].some(([name,value])=>
-                privateHeaders.includes(name)||value.includes(canary))&&!(await response.text()).includes(canary);
-              return catalog.ok&&refused.status===403&&await safe(catalog)&&await safe(refused);
-            },{body,canary:input.canary,privateHeaders:input.privateHeaders});
-            if(!checked)throw Error('remote API path exposure');
-            return true;
-        """, {"origin": REMOTE, "canary": str(canary), "privateHeaders": sorted(PRIVATE_PATH_HEADERS)})
-        require(result, "remote path boundary did not verify")
+                privateHeaders.includes(name)||value.includes(canary))&&!(await response.clone().text()).includes(canary);
+              if(!catalog.ok||refused.status!==403||!await safe(catalog)||!await safe(refused))
+                throw Error('remote catalog or configuration boundary failed');
+
+              const entries=[
+                ['Library.Console','/gul.v2.Library/Console',{...body,path:notes.path}],
+                ['Cockpit.Invoke','/gul.v2.Cockpit/Invoke',{tool:'haeryong',operation:'library-annotations',
+                  arguments:{params:{id:notes.version}}}],
+              ];
+              const occurrences={};
+              for(const [surface,path,request] of entries){
+                const reply=await call(path,request);
+                if(!reply.ok)throw Error(surface+' annotation read HTTP '+reply.status);
+                if(!await safe(reply))throw Error(surface+' annotation response leaked a path');
+                const {data:{items}}=await reply.json();
+                const hidden=items.find(note=>note.annotation_id===notes.privateId);
+                const clean=items.find(note=>note.annotation_id===notes.cleanId);
+                if(hidden?.body!==null||hidden?.selected_text!==null||clean?.body!==notes.clean.body||
+                  clean?.selected_text!==notes.clean.selected_text)
+                  throw Error(surface+' annotation text projection differs');
+                for(const anchor of ['anchor','original_anchor']){
+                  if(hidden[anchor]?.page_query!==''||hidden[anchor]?.page_fragment!==''||
+                    clean[anchor]?.page_query!==notes.clean.page_query||clean[anchor]?.page_fragment!==notes.clean.page_fragment)
+                    throw Error(surface+' annotation location projection differs');
+                }
+                occurrences[surface]=0;
+              }
+              return occurrences;
+            },{body,canary:input.canary,privateHeaders:input.privateHeaders,notes:input.notes});
+            return checked;
+        """, {"origin": REMOTE, "canary": str(canary), "privateHeaders": sorted(PRIVATE_PATH_HEADERS),
+              "notes": {"path": notes_path, "version": row["version"], "clean": clean,
+                        "cleanId": clean_note, "privateId": private_note}})
         downloaded, headers = self.download(gul, row, remote=remote.session_values())
         _, producer_headers = k2.request("GET", "/api/v1/versions/" + row["version"] + "/file",
                                         query={"path": row["file"]})
@@ -599,7 +639,8 @@ class CampaignChecks:
         require(runtime.counts()["forwarded"].get("library-documents", 0) == previous, "invalid requests reached K2")
         return {"strict_origin_and_fetch_metadata_denials": rejected, "raw_owner_path_present": True,
                 "remote_path_occurrences": 0, "private_path_header_occurrences": 0,
-                "remote_sse_frames_inspected": frames, "literal_text": True}
+                "remote_sse_frames_inspected": frames, "literal_text": True,
+                "annotation_r3_09": {"native_canary_fields": 6, "clean_fields_preserved": True, "path_occurrences": result}}
 
     def audit_library_events(self, gul, k2, headers, row, canary):
         with closing(http.client.HTTPSConnection("127.0.0.1", 24443, context=gul.context, timeout=8)) as conn:

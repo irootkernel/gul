@@ -1,5 +1,13 @@
 {
   "5.3": {
+    "annotation_r3_09": {
+      "clean_fields_preserved": true,
+      "native_canary_fields": 6,
+      "path_occurrences": {
+        "Cockpit.Invoke": 0,
+        "Library.Console": 0
+      }
+    },
     "literal_text": true,
     "private_path_header_occurrences": 0,
     "raw_owner_path_present": true,

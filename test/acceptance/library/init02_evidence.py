@@ -16,7 +16,7 @@ EVIDENCE = Path("evidence/aquarium/E21-T5/external-handoff")
 TASK = {"kind": "task", "id": "E21-T5"}
 SOURCE = {"tool": "gul-init02-acceptance"}
 SCHEMA = "aquarium.promoted-evidence/v1"
-BASE = "574f509b9728ccee14dc0b09be3eadfab3041a0b"
+BASE = "7e9119ea9eac08f37ed1d3b622fdc3cbee46541c"
 K2 = {
     "commit": "93391dff79d65f6f696c8c6758d0d7abbe864d09",
     "docs_closeout": "1f612e7da5cbdeea94d9fe9283815ca9e07501f1",
@@ -276,6 +276,10 @@ def verify_package(directory, *, placed, private_values=()):
             "scenario evidence contains an unsuccessful result")
     require(all(scenarios[row].get("physical_handset") == "unverified" for row in ("S3", "S4", "S5", "S6", "S7", "S10")),
             "a remote scenario omitted the physical handset disposition")
+    require(scenarios["5.3"].get("annotation_r3_09") == {
+        "native_canary_fields": 6, "clean_fields_preserved": True,
+        "path_occurrences": {"Cockpit.Invoke": 0, "Library.Console": 0},
+    }, "remote annotation projection evidence is incomplete")
     cookies = scenarios["5.3"].get("same_origin_cookie_controls", {})
     require(cookies == scenarios["S10"].get("same_origin_cookie_controls") and cookies.get("retained_before_logout") == 200
             and cookies.get("retained_after_logout") in (401, 403) and cookies.get("gul_cookie_only") in (401, 403),

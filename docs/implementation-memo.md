@@ -7011,7 +7011,8 @@ after external session revocation. A second principal's render session
 survived. `make test-library-shell` passed against the checked browser bundle
 with Mac-local Context proof, Tailnet refusal and attachment fallback.
 
-The cand-v2 verification supersedes the cand-v1 gate record below and provides the baseline for the cand-v3 delta.
+E21-T1 reran the gates after the adapter corrections below and used those
+results to check the final adapter changes.
 
 The serial `make test` gate passed after the viewer callback type and the
 inherited principal and replay fixtures were updated. The final registration
@@ -7027,7 +7028,7 @@ full INIT-02 campaign in a separate user account or VM because K2
 Owners handle any existing Haeryong pairing revocations through the
 [operations procedure](operations.md#register-the-haeryong-k2-profile).
 
-### E21-T1 cand-v2 corrections
+### E21-T1 adapter corrections
 
 The Haeryong registry binds both cached and fresh clients to the saved tool
 registration and its generation. The verified UDS transport checks the
@@ -7136,10 +7137,8 @@ embedded assets across routes and mounts the K2 React tree inside Library.
 
 Checked `bundle-manifest.json` SHA-256 is `2d69f86417d695ab3f8e38d965d082de09a8a535e1ffd31be0dc26b41781ef29`.
 
-Compared with `cand-v1`, `cand-v2` adds 1,618 raw bytes and 414 gzip bytes
-to `gul.js`.
-
-Compared with `cand-v2`, `cand-v3` adds 275 raw bytes and 130 gzip bytes to `gul.js`.
+The first E21-T2 follow-up added 1,618 raw bytes and 414 gzip bytes to
+`gul.js`. The final follow-up added another 275 raw bytes and 130 gzip bytes.
 
 ## E21-T3 Library Reader and attachments
 
@@ -7272,15 +7271,21 @@ attempts alongside the zero-spawn check.
 The [acceptance command](../TESTING.md#e21-t5-init-02-acceptance) records
 the exercised application digest and the producer pins.
 
-The cand-v3 live campaign passed S1–S12, §5.3 and §5.4. In S1, the Candidate.app
-WKWebView followed the reference, saved the target page with the current
+The refreshed E21-T5 live campaign passed S1–S12, §5.3 and §5.4. In S1,
+WKWebView in Candidate.app followed the reference, saved the target page with the current
 CAS precondition, and read the same ETag and revision after a document
 reload. The direct K2 readback matched. The release binary audit found
 zero probe markers and the tagged WKWebView test supplied the positive
 control. Track A recorded zero attempted and forwarded version and draft
 Opens. The five protected directory trees matched before
 and after both tracks. Physical handset and human AppKit picker checks
-remain unverified. See the [promoted evidence manifest](../evidence/aquarium/E21-T5/external-handoff/6fb353d866cb5db408a1c76c5659622734b953823f3bd8a4f5567744444e9777/manifest.json).
+remain unverified. See the [promoted evidence manifest](../evidence/aquarium/E21-T5/external-handoff/9c3a9ebcf6bd3d1cf182fd03f357f0357e7a7035b9d1308d6d4b28d308c37613/manifest.json).
+
+In §5.3, both remote `library-annotations` reads apply the same R3-09 filter.
+The campaign found six path canaries in K2 and zero in the responses from
+`Cockpit.Invoke` and `Library.Console`. Both returned clean Note text and
+page locations. S8 exercised import and save through injected pickers in
+WKWebView and checked `Range` and `ETag` through the remote download API.
 
 S7 exercises the retention change with the renderer mapping active and
 checks that it persists after the commit. The remote SSE check inspects a
@@ -7291,7 +7296,7 @@ alone in the same request context. The runtime regression commands
 and frozen-candidate gate order are in the
 [testing guide](../TESTING.md#e21-t5-init-02-acceptance).
 
-The frozen E21-T5 candidate completed the post-placement gates in order.
+The original E21-T5 candidate completed the post-placement gates in order.
 
 | Gate | Check | Exit code |
 |---|---|---|

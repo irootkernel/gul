@@ -207,7 +207,7 @@ func TestHaeryongLibraryAnnotationProjectsBodyReferenceAsFlag(t *testing.T) {
 	raw := []byte(`{"request_id":"fixture","data":{"items":[
 		{"annotation_id":"ref","body":null,"selected_text":"excerpt","body_ref":{"content_url":"http://127.0.0.1/private","path":"/private/body"}},
 		{"annotation_id":"inline","body":"note","body_ref":null}],"next_cursor":null}}`)
-	const want = `{"items":[{"annotation_id":"ref","body":null,"has_body_ref":true,"selected_text":"excerpt"},{"annotation_id":"inline","body":"note"}],"next_cursor":null}`
+	const want = `{"items":[{"annotation_id":"ref","body":null,"has_body_ref":true,"selected_text":"excerpt"},{"annotation_id":"inline","body":"note","selected_text":null}],"next_cursor":null}`
 	for _, remote := range []bool{false, true} {
 		reg := ReadRegistration{Tool: domain.ToolHaeryong, ID: "library-annotations", Profile: ProfileHaeryong,
 			Schemas: []string{HaeryongLibrarySchema}, Remote: remote}
@@ -221,11 +221,58 @@ func TestHaeryongLibraryAnnotationProjectsBodyReferenceAsFlag(t *testing.T) {
 	}
 }
 
+func TestHaeryongLibraryAnnotationR309Parity(t *testing.T) {
+	const version = "f18e8662-8647-44b4-93bf-dc3e51016f17"
+	const operation = "library-annotations"
+	reg := ReadRegistration{Tool: domain.ToolHaeryong, ID: operation, Profile: ProfileHaeryong,
+		Schemas: []string{HaeryongLibrarySchema}, Remote: true}
+	for _, tc := range []struct {
+		name, body, selected, query, fragment, reason string
+	}{
+		{"host path", "Memo /Users/fixture/body", `C:\fixture\selection`, "chapter=/Volumes/fixture/query", "/private/fixture/fragment", "~/fixture/reason"},
+		{"URL", "file:///tmp/fixture/body", "file:%2F%2F%2Ftmp%2Ffixture%2Fselection", "from=https://example.com/query", "https://example.com/fragment", "https://example.com/reason"},
+		{"control character", "memo\x00", "selection\x1b", "mode=read\x7f", "part\x00", "region\x01"},
+		{"clean", "메모와 ASCII text\n둘째 줄", "Selected 한국어 text", "chapter=two&mode=read", "part-2", "region_unavailable"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			anchor := object{"version_id": version, "page_path": "index.html", "page_query": tc.query, "page_fragment": tc.fragment}
+			reason := object{"status": "unresolved", "reason": tc.reason}
+			note := object{"annotation_id": "e08ee27c-cce4-47c1-a80b-150d7df2ad21", "body": tc.body, "selected_text": tc.selected,
+				"anchor": anchor, "original_anchor": anchor, "resolution": reason, "etag": `"note-v1"`,
+				"body_ref": nil, "context_ref": nil, "deleted_at": nil}
+			doc := object{"items": []object{note}, "next_cursor": nil}
+			read, err := DecodeRead(reg, ReadInput{HTTPStatus: 200, Body: rawJSON(object{"data": doc, "request_id": "fixture"})})
+			if err != nil {
+				t.Fatal(err)
+			}
+			invoke, invokeErr := ProjectHaeryongLibrary(read)
+			console, consoleErr := ConsoleProject(operation, version, "", read.data.(object))
+
+			delete(note, "body_ref")
+			delete(note, "context_ref")
+			editability := "editable"
+			if tc.name != "clean" {
+				note["body"], note["selected_text"] = nil, nil
+				anchor["page_query"], anchor["page_fragment"] = "", ""
+				delete(reason, "reason")
+				editability = "protected"
+			}
+			if invokeErr != nil || !bytes.Equal(invoke, rawJSON(doc)) {
+				t.Fatalf("Cockpit.Invoke projection: %s (%v)", invoke, invokeErr)
+			}
+			note["editability"] = editability
+			if consoleErr != nil || !bytes.Equal(console, rawJSON(doc)) {
+				t.Fatalf("Library.Console projection: %s (%v)", console, consoleErr)
+			}
+		})
+	}
+}
+
 func TestHaeryongLibraryProjectsMIMETypeAndUnicodeRegion(t *testing.T) {
 	for _, tc := range []struct{ operation, data string }{
 		{"library-file", `{"kind":"file","media_type":"text/plain; charset=utf-8","path":"docs/file"}`},
-		{"library-annotations", `{"items":[{"anchor":{"page_path":"index.html","region_id":"본문-段落","version_id":"version"},"annotation_id":"note"}],"next_cursor":null}`},
-		{"library-annotations", `{"items":[{"anchor":{"page_path":"index.html","region_id":"본문..요약","version_id":"version"},"annotation_id":"note"}],"next_cursor":null}`},
+		{"library-annotations", `{"items":[{"anchor":{"page_path":"index.html","region_id":"본문-段落","version_id":"version"},"annotation_id":"note","body":null,"selected_text":null}],"next_cursor":null}`},
+		{"library-annotations", `{"items":[{"anchor":{"page_path":"index.html","region_id":"본문..요약","version_id":"version"},"annotation_id":"note","body":null,"selected_text":null}],"next_cursor":null}`},
 	} {
 		t.Run(tc.operation, func(t *testing.T) {
 			reg := ReadRegistration{Tool: domain.ToolHaeryong, ID: tc.operation, Profile: ProfileHaeryong,

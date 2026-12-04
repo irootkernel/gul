@@ -129,7 +129,7 @@ manifest before and after the campaign.
 ```sh
 go test ./internal/archtest
 make frontend-check
-env GUL_HAERYONG_K2_ROOT=/Volumes/RootKernel/tmp/gul-init02-k2 bash scripts/with-test-go.sh env GOTOOLCHAIN=local go test -race -count=1 -timeout=3m ./internal/host -run '^TestHaeryongK2UDSSmoke$' -v
+env GUL_HAERYONG_K2_ROOT="$K2_ROOT" bash scripts/with-test-go.sh env GOTOOLCHAIN=local go test -race -count=1 -timeout=3m ./internal/host -run '^TestHaeryongK2UDSSmoke$' -v
 env GUL_RUN_NATIVE_WAILS_TEST=1 bash scripts/with-test-go.sh env GOTOOLCHAIN=local go test -race -count=1 -timeout=3m ./internal/desktop -run '^TestNativeWailsHTTPS$' -v
 bash scripts/with-test-go.sh make test-library-shell
 env -u GUL_HAERYONG_K2_ROOT make test
@@ -179,7 +179,7 @@ cover shared fan-in, resync, socket swap and principal-end retry.
 Run the opt-in smoke against the immutable K2 delivery root.
 
 ```sh
-GUL_HAERYONG_K2_ROOT=/Volumes/RootKernel/tmp/gul-init02-k2 \
+GUL_HAERYONG_K2_ROOT="$K2_ROOT" \
   bash scripts/with-test-go.sh env GOTOOLCHAIN=local go test -race -count=1 -timeout=3m \
   ./internal/host -run '^TestHaeryongK2UDSSmoke$' -v
 ```
@@ -231,7 +231,7 @@ a newline. Compare the path count and digest before and after the gates.
 ```sh
 go test ./internal/archtest
 make frontend-check
-env GUL_HAERYONG_K2_ROOT=/Volumes/RootKernel/tmp/gul-init02-k2 \
+env GUL_HAERYONG_K2_ROOT="$K2_ROOT" \
   bash scripts/with-test-go.sh env GOTOOLCHAIN=local go test -race -count=1 -timeout=3m \
   ./internal/host -run '^TestHaeryongK2UDSSmoke$' -v
 bash scripts/with-test-go.sh make test-library-shell
@@ -1309,7 +1309,7 @@ Freeze candidate bytes before these eight gates and run them in order.
 go test ./internal/archtest
 make frontend-check
 bun run typecheck && bun run test
-env GUL_HAERYONG_K2_ROOT=/Volumes/RootKernel/tmp/gul-init02-k2 bash scripts/with-test-go.sh env GOTOOLCHAIN=local go test -race -count=1 -timeout=3m ./internal/host -run '^TestHaeryongK2UDSSmoke$' -v
+env GUL_HAERYONG_K2_ROOT="$K2_ROOT" bash scripts/with-test-go.sh env GOTOOLCHAIN=local go test -race -count=1 -timeout=3m ./internal/host -run '^TestHaeryongK2UDSSmoke$' -v
 env GUL_RUN_NATIVE_WAILS_TEST=1 bash scripts/with-test-go.sh env GOTOOLCHAIN=local go test -race -count=1 -timeout=3m ./internal/desktop -run '^TestNativeWailsHTTPS$' -v
 bash scripts/with-test-go.sh make test-library-shell
 env -u GUL_HAERYONG_K2_ROOT make test
@@ -1377,13 +1377,19 @@ before starting the campaign. The full run compares the protected directory
 trees before and after each track. It keeps private diagnostics in scratch.
 Promote the six-file package only after the campaign succeeds. The package
 directory name is the SHA-256 of the exercised Candidate.app executable.
-The [E21-T5 acceptance package](evidence/aquarium/E21-T5/external-handoff/6fb353d866cb5db408a1c76c5659622734b953823f3bd8a4f5567744444e9777/manifest.json) records the live S1–S12, §5.3 and §5.4 results.
+The [E21-T5 acceptance package](evidence/aquarium/E21-T5/external-handoff/9c3a9ebcf6bd3d1cf182fd03f357f0357e7a7035b9d1308d6d4b28d308c37613/manifest.json) records the live S1–S12, §5.3 and §5.4 results.
+In §5.3, K2 returns six host-path canaries in a Note. The remote
+`Cockpit.Invoke` and `Library.Console` `library-annotations` reads both remove
+the canaries and preserve the clean Note's text and page location fields.
+S8 uses injected pickers in WKWebView for import and save. The remote
+download API verifies `Range` and `ETag` against direct K2 reads. AppKit
+dialog clicks and physical handset checks remain unverified.
 
 Place the package and its INIT-02 evidence link before freezing the changed
 path inventory and file digests. Run these commands in order from Gul's root
 against the frozen bytes. Launch Chrome directly for Gates 5 and 6 so its
-own sandbox can initialize. The frozen E21-T5 candidate's gate record
-reports exit code `0` for each of Gates 1–8 in the order below.
+own sandbox can initialize. Record each gate's exit code for the frozen
+candidate.
 
 ```sh
 go test ./internal/archtest
