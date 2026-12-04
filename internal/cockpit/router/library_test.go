@@ -199,6 +199,12 @@ func TestHaeryongLibraryProjectionFailsClosed(t *testing.T) {
 
 func haeryongRouterFixture(t *testing.T, handler http.HandlerFunc, extraCapabilities ...string) serviceclient.Registration {
 	t.Helper()
+	return haeryongRouterFixtureWithCapabilities(t, handler, append([]string{"features.streamed_files", "features.ai",
+		"features.renderer", "features.annotations", "features.review"}, extraCapabilities...))
+}
+
+func haeryongRouterFixtureWithCapabilities(t *testing.T, handler http.HandlerFunc, capabilities []string) serviceclient.Registration {
+	t.Helper()
 	root, err := os.MkdirTemp("/tmp", "gul-e21-router-")
 	if err != nil {
 		t.Fatal(err)
@@ -224,7 +230,7 @@ func haeryongRouterFixture(t *testing.T, handler http.HandlerFunc, extraCapabili
 		case "/aquarium/v1/describe":
 			_ = json.NewEncoder(w).Encode(contracts.Describe{Schema: "aquarium.describe/v1", Tool: reg.ID, ToolVersion: "1", InstanceID: "fixture",
 				Manifest: contracts.HaeryongManifestPath, Events: []contracts.EventSource{serviceclient.HaeryongLibraryEvents},
-				Capabilities:   append([]string{"features.streamed_files", "features.ai", "features.renderer", "features.annotations", "features.review"}, extraCapabilities...),
+				Capabilities:   capabilities,
 				ContentOrigins: []string{"http://127.0.0.1:28426"},
 				OriginBindings: json.RawMessage(`{"local":["http://127.0.0.1:28426"],"remote":[],"upstream":[]}`),
 				API:            []contracts.API{{Base: pin.Base, Contract: pin.ContractKind, Envelope: pin.Envelope, Digest: pin.ContractDigest}},
@@ -386,6 +392,7 @@ func TestHaeryongK2ContextReceiptAndProof(t *testing.T) {
 
 func TestHaeryongK2RemoteAILivePolicy(t *testing.T) {
 	var calls atomic.Int32
+	var absentCalls atomic.Int32
 	binding := haeryongRouterFixture(t, func(w http.ResponseWriter, req *http.Request) {
 		calls.Add(1)
 		_, _ = io.WriteString(w, `{"data":{"state":"accepted"},"request_id":"fixture"}`)
@@ -395,12 +402,25 @@ func TestHaeryongK2RemoteAILivePolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer client.CloseIdleConnections()
+	absent := haeryongRouterFixtureWithCapabilities(t, func(w http.ResponseWriter, _ *http.Request) {
+		absentCalls.Add(1)
+		http.Error(w, "unexpected provider dispatch", http.StatusInternalServerError)
+	}, []string{"features.streamed_files"})
+	absentClient, err := serviceclient.Connect(t.Context(), absent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer absentClient.CloseIdleConnections()
 	policies := HaeryongLibraryPolicies()
 	remote := access(Remote, time.Time{})
 	enabled := false
 	r := New(func(context.Context, domain.ToolID, string, bool) (Target, error) {
 		return Target{Registration: binding.Tool, Service: client, Policies: policies,
 			RemoteAIEnabled: func() bool { return enabled }}, nil
+	})
+	withoutAI := New(func(context.Context, domain.ToolID, string, bool) (Target, error) {
+		return Target{Registration: absent.Tool, Service: absentClient, Policies: policies,
+			RemoteAIEnabled: func() bool { return true }}, nil
 	})
 	for _, id := range []string{"post-drafts-id-retry", "post-generations", "post-jobs-id-resume", "post-scans", "post-versions-id-questions"} {
 		t.Run(id, func(t *testing.T) {
@@ -420,6 +440,11 @@ func TestHaeryongK2RemoteAILivePolicy(t *testing.T) {
 				t.Fatalf("production binding exposed AI: %+v", failure)
 			}
 			policies[id] = Policy{RemoteClass: "action", ResponseSchemas: []string{"haeryong.ai-acceptance/v1"}, RemoteFields: []string{"state"}}
+			t.Run("features_ai_absent_toggle_true", func(t *testing.T) {
+				if _, failure := withoutAI.Invoke(t.Context(), remote, input); failure == nil || failure.Status != 403 || absentCalls.Load() != 0 {
+					t.Fatalf("missing AI capability: dispatches=%d failure=%+v", absentCalls.Load(), failure)
+				}
+			})
 			start := calls.Load()
 			for _, flag := range []bool{false, true, false} {
 				enabled = flag

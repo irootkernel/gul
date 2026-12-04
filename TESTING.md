@@ -1348,3 +1348,51 @@ and save flow. Gate 5 loads the authenticated HTTPS app in WKWebView with
 injected picker results. Real AppKit `NSOpenPanel` and `NSSavePanel` selection
 and cancellation remain `unverified` pending Master's manual verification in
 an isolated Gul.app.
+
+### E21-T5 INIT-02 acceptance
+
+Run on interactive macOS arm64 with the pinned Go toolchain, Python 3.11 or
+newer, Chrome 158, `playwright-cli`, and `lsof`. Set `K2_ROOT` and
+`DOLGORAE_BIN` to absolute paths for the approved artifacts. The runner
+checks the executable digests and requires Dolgorae's version response
+to advertise `api_version` as `v2`.
+
+Use Dolgorae `v0.2.0` (`b11095c2dc` prefix) for S12c. The approved binary
+serves v2 HTTP over the local socket. The original `v0.1.3` pin offered
+the v1 machine CLI and local gRPC interfaces. The runner builds the
+WKWebView test with `gul_test_probe`, records its executable digest, and
+checks that Candidate.app has no probe sources or probe markers.
+
+```sh
+receipt_dir=$(mktemp -d /tmp/gul-init02-receipt.XXXXXX)
+bash scripts/with-test-go.sh env GOTOOLCHAIN=local \
+  python3 -B test/acceptance/library/run-init02.py \
+  --k2-root "$K2_ROOT" --dolgorae-bin "$DOLGORAE_BIN" \
+  --receipt "$receipt_dir/receipt.json" --allow-dirty
+```
+
+Use `--allow-dirty` for a pre-commit candidate. Use `--preflight` with the
+two artifact arguments to check pins, ports and the real renderer ledger
+before starting the campaign. The full run compares the protected directory
+trees before and after each track. It keeps private diagnostics in scratch.
+Promote the six-file package only after the campaign succeeds. The package
+directory name is the SHA-256 of the exercised Candidate.app executable.
+The [E21-T5 acceptance package](evidence/aquarium/E21-T5/external-handoff/6fb353d866cb5db408a1c76c5659622734b953823f3bd8a4f5567744444e9777/manifest.json) records the live S1–S12, §5.3 and §5.4 results.
+
+Place the package and its INIT-02 evidence link before freezing the changed
+path inventory and file digests. Run these commands in order from Gul's root
+against the frozen bytes. Launch Chrome directly for Gates 5 and 6 so its
+own sandbox can initialize. The frozen E21-T5 candidate's gate record
+reports exit code `0` for each of Gates 1–8 in the order below.
+
+```sh
+go test ./internal/archtest
+make frontend-check
+bun run typecheck && bun run test
+env GUL_RUN_NATIVE_WAILS_TEST=1 bash scripts/with-test-go.sh env GOTOOLCHAIN=local \
+  go test -race -count=1 -timeout=3m ./internal/desktop -run '^TestNativeWailsHTTPS$' -v
+bash scripts/with-test-go.sh make test-library-shell
+env -u GUL_HAERYONG_K2_ROOT -u HAERYONG_TEST_STATE_DIR make test
+bash scripts/check-sot.sh && node scripts/test-sot.mjs && git diff --check
+python3 -B test/acceptance/library/run-init02.py --verify "$placed_package"
+```

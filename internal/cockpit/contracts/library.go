@@ -62,6 +62,12 @@ func normalizeOrigin(raw string) (string, error) {
 	return u.Scheme + "://" + name + port, nil
 }
 
+// ValidLibraryOrigin accepts a bare HTTP(S) origin without credentials or a path.
+func ValidLibraryOrigin(origin string) bool {
+	_, err := normalizeOrigin(origin)
+	return err == nil
+}
+
 func DesktopLibraryOrigin(origin string) bool {
 	canonical, err := normalizeOrigin(origin)
 	return err == nil && origin == canonical && strings.HasPrefix(origin, "http://127.0.0.1:")

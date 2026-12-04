@@ -53,3 +53,19 @@ expiry and replay. The harness compares filename and bytes, checks the
 producer's file dispatch count and exercises the worker-blocked Blob path.
 Run the native and live-profile
 gates from [TESTING.md](../../../TESTING.md#e21-t3-library-reader-and-attachments).
+
+## INIT-02 live campaign
+
+Use the [INIT-02 acceptance command](../../../TESTING.md#e21-t5-init-02-acceptance)
+on interactive macOS. Supply the two-binary K2 delivery and the approved
+Dolgorae v2 executable as command inputs. The untagged K2 profile serves
+non-render checks through a same-user relay that denies render Opens before
+dispatch. The tagged K2 profile keeps the renderer ledger in the campaign's
+private directory. Both tracks bind TCP listeners to IPv4 loopback.
+
+The WKWebView probe attaches to the running Gul owner. It uses the release-tagged
+Candidate.app owner for the search, reference and reading-position check, and
+the companion owner for the injected pickers and local K2 renderer. Human
+AppKit picker interactions and a physical handset require separate observations.
+The test executable uses the `gul_test_probe` build tag. The campaign
+checks the release application for probe markers before starting either track.

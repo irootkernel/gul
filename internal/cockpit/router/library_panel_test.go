@@ -168,7 +168,24 @@ func TestLibraryPanelConfigurationPreviewKeyAndNaturalCommit(t *testing.T) {
 		if req.Header.Get("Aquarium-Auth-Strength") != "step-up" {
 			t.Error("configuration call missing step-up")
 		}
-		impact := map[string]any{"requires_confirmation": true}
+		exposure := map[string]any{
+			"management_origin":         "https://mgmt.fixture.ts.net:24445",
+			"configured_local_endpoint": "http://127.0.0.1:23481",
+			"local_forwarding_endpoint": "http://127.0.0.1:23482",
+			"renderer_mappings": []any{map[string]any{
+				"origin": "https://mapped.fixture.ts.net:24444", "upstream": "http://127.0.0.1:23480",
+				"version_id": consoleID, "reassignable": false,
+			}},
+		}
+		shellOrigins := []any{map[string]any{
+			"origin": "https://shell.fixture.ts.net:24443", "scope": "remote",
+			"reader_route_template": contracts.LibraryLogicalPrefix + "{document_id}/{version_id}",
+		}}
+		impact := map[string]any{
+			"requires_confirmation": true,
+			"exposure":              map[string]any{"before": exposure, "after": exposure},
+			"shell_origins":         map[string]any{"before": shellOrigins, "after": shellOrigins},
+		}
 		var data map[string]any
 		switch req.Method + " " + req.URL.Path {
 		case "POST /api/v1/configuration/plans":
@@ -212,10 +229,14 @@ func TestLibraryPanelConfigurationPreviewKeyAndNaturalCommit(t *testing.T) {
 	}}
 	var view struct {
 		Reference string `json:"reference"`
+		Impact    string `json:"impact_json"`
 	}
 	for range 2 {
 		result, failure := routes.LibraryPanel(t.Context(), desktop, "ConfigurationPlan", input, false, false)
-		if failure != nil || json.Unmarshal(result.Data, &view) != nil || view.Reference == "" {
+		if failure != nil || json.Unmarshal(result.Data, &view) != nil || view.Reference == "" ||
+			!strings.Contains(view.Impact, "https://mapped.fixture.ts.net:24444") ||
+			!strings.Contains(view.Impact, "https://shell.fixture.ts.net:24443") ||
+			!strings.Contains(view.Impact, "https://mgmt.fixture.ts.net:24445") {
 			t.Fatalf("configuration preview: %s, %+v", result.Data, failure)
 		}
 	}
@@ -226,6 +247,36 @@ func TestLibraryPanelConfigurationPreviewKeyAndNaturalCommit(t *testing.T) {
 		LibraryPanelRequest{Reference: view.Reference, Confirmed: new(true)}, false, false)
 	if failure != nil || result.Status != http.StatusOK || commits.Load() != 1 {
 		t.Fatalf("configuration commit: %s, %+v", result.Data, failure)
+	}
+}
+
+func TestConfigurationImpactRejectsPrivatePathsAndUnscopedURLs(t *testing.T) {
+	for _, tc := range []struct{ path, value string }{
+		{"/exposure/before/management_origin", "http://mgmt.fixture.ts.net:24445"},
+		{"/exposure/before/management_origin", "https://user:secret@mgmt.fixture.ts.net"},
+		{"/exposure/before/management_origin", "https://mgmt.fixture.ts.net/var/private"},
+		{"/exposure/after/management_origin", "https://mgmt.fixture.ts.net?token=private"},
+		{"/exposure/after/management_origin", "https://mgmt.fixture.ts.net?"},
+		{"/exposure/after/configured_local_endpoint", "http://fixture.ts.net:23481"},
+		{"/exposure/after/local_forwarding_endpoint", "http://127.0.0.1:23482/var/private"},
+		{"/exposure/before/renderer_mappings/origin", "https://fixture.ts.net/var/private"},
+		{"/exposure/after/renderer_mappings/origin", "https://user:secret@fixture.ts.net"},
+		{"/exposure/after/renderer_mappings/upstream", "http://fixture.ts.net:23480"},
+		{"/shell_origins/after/origin", "https://fixture.ts.net?"},
+		{"/shell_origins/after/reader_route_template", "/var/private"},
+		{"/exposure/before/external_base_url", "https://fixture.ts.net"},
+		{"/exposure/before/allowed_origins", "https://fixture.ts.net"},
+		{"/exposure/before/network/renderer_mappings/origin", "https://fixture.ts.net"},
+		{"/exposure/before/shell_origins/origin", "https://fixture.ts.net"},
+		{"/exposure/before/shell_origins/reader_route_template", contracts.LibraryLogicalPrefix + "{document_id}/{version_id}"},
+		{"/other/configured_local_endpoint", "http://127.0.0.1:23481"},
+		{"/other/local_forwarding_endpoint", "http://127.0.0.1:23482"},
+		{"/unrelated/renderer_mappings/origin", "https://fixture.ts.net"},
+		{"/private_source", "/var/private"},
+	} {
+		if safeConfigurationImpact(tc.value, tc.path) {
+			t.Errorf("accepted %q at %s", tc.value, tc.path)
+		}
 	}
 }
 

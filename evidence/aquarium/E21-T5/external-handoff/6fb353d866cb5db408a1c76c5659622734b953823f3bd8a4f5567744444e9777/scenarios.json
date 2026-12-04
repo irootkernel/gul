@@ -1,0 +1,265 @@
+{
+  "5.3": {
+    "literal_text": true,
+    "private_path_header_occurrences": 0,
+    "raw_owner_path_present": true,
+    "remote_path_occurrences": 0,
+    "remote_sse_frames_inspected": 3,
+    "renderer_credential_exposure_count": 0,
+    "same_origin_cookie_controls": {
+      "gul_cookie_only": 401,
+      "retained_after_logout": 401,
+      "retained_before_logout": 200
+    },
+    "shared_host_gul_cookie_observed": true,
+    "status": "pass",
+    "strict_origin_and_fetch_metadata_denials": 12,
+    "viewer_message_count": 26
+  },
+  "5.4": {
+    "attempt_pages": 128,
+    "dolgorae_and_settings_usable": true,
+    "incompatible": true,
+    "library_recovered": true,
+    "missed_windows": [],
+    "running_job_cancelled": true,
+    "status": "pass",
+    "unavailable": true
+  },
+  "S1": {
+    "attempted_open": 0,
+    "fixture_count": 9,
+    "fixture_file_readbacks": {
+      "fixture_count": 9,
+      "status": "pass"
+    },
+    "forwarded_open": 0,
+    "position_revision": 1,
+    "status": "pass",
+    "wkwebview": true
+  },
+  "S10": {
+    "physical_handset": "unverified",
+    "principal_end_acknowledged": true,
+    "retained_renderer_cookie_refused": true,
+    "same_origin_cookie_controls": {
+      "gul_cookie_only": 401,
+      "retained_after_logout": 401,
+      "retained_before_logout": 200
+    },
+    "status": "pass"
+  },
+  "S11": {
+    "capability_absent_toggle_enabled": {
+      "producer_dispatches": {
+        "post-drafts-id-retry": 0,
+        "post-generations": 0,
+        "post-jobs-id-resume": 0,
+        "post-scans": 0,
+        "post-versions-id-questions": 0
+      },
+      "test": "TestHaeryongK2RemoteAILivePolicy/features_ai_absent_toggle_true"
+    },
+    "describe_without_and_with_ai": true,
+    "pre_filter_attempts": {
+      "post-drafts-id-retry": 0,
+      "post-generations": 0,
+      "post-jobs-id-resume": 0,
+      "post-scans": 0,
+      "post-versions-id-questions": 0
+    },
+    "status": "pass",
+    "ui_hidden_without_ai": true
+  },
+  "S12": {
+    "live_render": {
+      "cases": {
+        "absent": {
+          "health": "SETTINGS_HEALTH_CODE_OFFLINE",
+          "local_and_remote_library": true,
+          "real_renders": true,
+          "resolved_isolated_default_socket": true,
+          "socket_override_omitted": true,
+          "spawns": 0,
+          "status": "pass",
+          "workspace": true
+        },
+        "disabled": {
+          "default_socket_connect_attempts": 0,
+          "health": "SETTINGS_HEALTH_CODE_DISABLED",
+          "local_and_remote_library": true,
+          "real_renders": true,
+          "resolved_isolated_default_socket": true,
+          "socket_override_omitted": true,
+          "spawns": 0,
+          "status": "pass",
+          "workspace": true
+        },
+        "manual": {
+          "health": "SETTINGS_HEALTH_CODE_OFFLINE",
+          "local_and_remote_library": true,
+          "real_renders": true,
+          "resolved_isolated_default_socket": true,
+          "socket_override_omitted": true,
+          "spawns": 0,
+          "status": "pass",
+          "workspace": true
+        }
+      },
+      "status": "pass"
+    },
+    "non_render": {
+      "cases": {
+        "absent": {
+          "health": "SETTINGS_HEALTH_CODE_OFFLINE",
+          "local_and_remote_library": true,
+          "real_renders": false,
+          "resolved_isolated_default_socket": true,
+          "socket_override_omitted": true,
+          "spawns": 0,
+          "status": "pass",
+          "workspace": true
+        },
+        "disabled": {
+          "default_socket_connect_attempts": 0,
+          "health": "SETTINGS_HEALTH_CODE_DISABLED",
+          "local_and_remote_library": true,
+          "real_renders": false,
+          "resolved_isolated_default_socket": true,
+          "socket_override_omitted": true,
+          "spawns": 0,
+          "status": "pass",
+          "workspace": true
+        },
+        "external": {
+          "live_mac_disable": true,
+          "passive_mobile_session_calls": 0,
+          "post_disable_provider_calls": 0,
+          "status": "pass",
+          "survived_gul_exit": true
+        },
+        "manual": {
+          "health": "SETTINGS_HEALTH_CODE_OFFLINE",
+          "local_and_remote_library": true,
+          "real_renders": false,
+          "resolved_isolated_default_socket": true,
+          "socket_override_omitted": true,
+          "spawns": 0,
+          "status": "pass",
+          "workspace": true
+        }
+      },
+      "status": "pass"
+    },
+    "status": "pass"
+  },
+  "S2": {
+    "chrome": true,
+    "describe_origin_count": 8,
+    "status": "pass",
+    "wkwebview": true
+  },
+  "S3": {
+    "chrome_mobile": true,
+    "exposed_values": 0,
+    "first_open_tailnet": true,
+    "handoff_posts": 1,
+    "k2_frame_ancestors": [
+      [
+        "https://gul-e21.fixture.ts.net:24443"
+      ],
+      [
+        "'self'",
+        "https://gul-e21.fixture.ts.net:24443"
+      ]
+    ],
+    "opened_origin": "https://gul-e21.fixture.ts.net:24444",
+    "physical_handset": "unverified",
+    "policy": {
+      "form-action": [
+        "https://gul-e21.fixture.ts.net:24444"
+      ],
+      "frame-src": [
+        "https://gul-e21.fixture.ts.net:24444"
+      ]
+    },
+    "private_delivery_cookie_observed": true,
+    "requests": 2,
+    "shared_gul_cookie": true,
+    "status": "pass",
+    "viewer_messages": 26
+  },
+  "S4": {
+    "byte_count": 74,
+    "guessed_and_replayed_refused": true,
+    "physical_handset": "unverified",
+    "replaces_client_id": false,
+    "sha256": "742b39b13b755f0d703c26a7e058fd44111b4abdc6be8aef807cfd3df9e66162",
+    "status": "pass"
+  },
+  "S5": {
+    "literal_note": true,
+    "physical_handset": "unverified",
+    "review": "reviewing",
+    "revisit": true,
+    "sqlite_wal_visible": true,
+    "status": "pass"
+  },
+  "S6": {
+    "cancelled_plan_dispatches": {
+      "purge": 0,
+      "trash": 0
+    },
+    "physical_handset": "unverified",
+    "pre_step_up_commit_dispatches": 0,
+    "producer_note_tombstone": {
+      "action": "delete",
+      "body": null,
+      "deleted_at_present": true
+    },
+    "purge": {
+      "metadata_removed": true,
+      "phase": "gc",
+      "purge": "paused",
+      "reason": "protected"
+    },
+    "status": "pass",
+    "step_up_boundary_seconds": 300,
+    "valid_immediately_before": true
+  },
+  "S7": {
+    "desktop_configuration_commits": 1,
+    "physical_handset": "unverified",
+    "pre_step_up_commit_dispatches": 0,
+    "remote_configuration_dispatches": 0,
+    "renderer_mappings_active": true,
+    "retention": "7d",
+    "status": "pass"
+  },
+  "S8": {
+    "human_appkit_dialogs": "unverified",
+    "native_injected_pickers": true,
+    "producer_empty_file_bytes": 0,
+    "range_statuses": {
+      "bare_range": 206,
+      "matched_if_range": 206,
+      "missed_if_range": 200,
+      "none_match": 304
+    },
+    "ranges_and_etag_match_direct_k2": true,
+    "status": "pass"
+  },
+  "S9": {
+    "atime_excluded": "macOS APFS relatime does not provide a reliable positive read control",
+    "go_retired_credential_read_observer": {
+      "exit_code": 0,
+      "file": "internal/host/haeryong_migration_test.go",
+      "test": "TestHaeryongK2LegacyMigration"
+    },
+    "legacy_credential_reads": 0,
+    "legacy_migration_preserved": true,
+    "legacy_tcp_accepts": 0,
+    "status": "pass",
+    "unreadable_same_uid_canary": true
+  }
+}

@@ -5,7 +5,7 @@
 | Role | Sole authority for task identity, order, status, dependencies, and phase |
 | Revision | 2026-12-02 Registered D50 and E20-T0 for Dolgorae-optional cockpit operation in INIT-02 after Epic E19 and INIT-01 completion (`6c33308`). E18..E33 were registered on 2026-11-29 under D31..D46 |
 | Active Task | None |
-| Next | E21-T5 |
+| Next | E22-T1 |
 | Required provider | Dolgorae v2 daemon over the verified local Unix socket by default (D32); from E20-T0 onward Dolgorae is optional at runtime and can be disabled or set to manual start without blocking other cockpit areas (D50) |
 
 The E14 assembly and E2-T0 published v0.1.3 qualification are historical. Section 6 records the cutover shipped in Gul v0.1.0.
@@ -333,7 +333,7 @@ the roadmap owns membership, order and status.
 | E18 | Completed | [INIT-01](initiatives/INIT-01-cockpit-foundation.md) Preparation: cockpit adoption record and platform foundation: registry, adapters, service client, CLI runner, step-up and device audit, router, event fan-in, Workspace anchors and cockpit shell, on fake tools | [Cockpit](todo/GUL-COCKPIT.md) |
 | E19 | Completed | [INIT-01](initiatives/INIT-01-cockpit-foundation.md) Integration: Dolgorae correlation context consumed; INIT-01 acceptance | [Cockpit](todo/GUL-COCKPIT.md) |
 | E20 | Completed | [INIT-02](initiatives/INIT-02-library.md) Preparation: Dolgorae-optional cockpit decoupling (D50), untrusted-content shell, viewer protocol host side, streaming proxy and Library frame on fixtures | [Cockpit](todo/GUL-COCKPIT.md) |
-| E21 | Planned | [INIT-02](initiatives/INIT-02-library.md) Integration: Haeryong service profile, published screens, remote reading, lifecycle and intake; INIT-02 acceptance | [Cockpit](todo/GUL-COCKPIT.md) |
+| E21 | In Progress | [INIT-02](initiatives/INIT-02-library.md) Integration: Haeryong service profile, published screens, remote reading, lifecycle and intake; INIT-02 acceptance | [Cockpit](todo/GUL-COCKPIT.md) |
 | E22 | Planned | [INIT-03](initiatives/INIT-03-workflows-and-checks.md) Preparation: read-only Podway observation on the exact pin and Gaori Checks on current output; promoted from Deferred-Podway | [Cockpit](todo/GUL-COCKPIT.md) |
 | E23 | Planned | [INIT-03](initiatives/INIT-03-workflows-and-checks.md) Integration: Podway PANEL handshake, Gaori envelope and running marker; INIT-03 acceptance | [Cockpit](todo/GUL-COCKPIT.md) |
 | E24 | Planned | [INIT-04](initiatives/INIT-04-docs-sync-and-usage.md) Preparation: read-only Sanho docs sync on v0.2.10 and Gaebokchi usage on current output | [Cockpit](todo/GUL-COCKPIT.md) |
@@ -807,7 +807,7 @@ INIT-08, against the Gul release that E32 produces (D45).
 | E21-T2 | Post-release | Completed | E21-T1 | Library console: Haeryong's published Korean screens mounted through the Gul client transport; reads, search, references, Review, Revisit, Notes, reading positions and job cancel |
 | E21-T3 | Post-release | Completed | E21-T2 | Remote reading through per-version mapped origins with Gul's shell as the parent, and the attachment fallback for unmapped versions |
 | E21-T4 | Post-release | Completed | E21-T3 | Lifecycle and local intake: two-step plan and commit showing Haeryong's impact, step-up for trash, purge and note delete, configuration Mac-local only, local directory import and file download in Gul.app |
-| E21-T5 | Post-release | Planned | E21-T4 | INIT-02 acceptance (D42): Gul's shell against the pinned delivered real Haeryong EPIC-014 build in an isolated Haeryong profile, local and remote, through the INIT-02 scenarios; evidence retained in Gul |
+| E21-T5 | Post-release | Completed | E21-T4 | INIT-02 acceptance (D42): Gul's shell against the pinned delivered real Haeryong EPIC-014 build in an isolated Haeryong profile, local and remote, through the INIT-02 scenarios; evidence retained in Gul |
 
 ### E22: Prepare Workflows and Checks (INIT-03)
 

@@ -70,16 +70,20 @@ produces (D45).
 
 - Gul: the E21 candidate with isolated data directory and port. E20 has
   already passed scenarios 2–4 and 10 against the fixture renderer.
-- Haeryong: the delivered EPIC-014 build, pinned by revision, machine
-  contract digest and screen-build digest, with an isolated Haeryong profile
-  and a fixture Library (text, Markdown, PDF, an image, a document with notes
-  and review state, one version mapped for remote reading and one unmapped).
+- Haeryong: the delivered EPIC-014 binaries and their pinned machine contract
+  and screen build. Master approved the release `haeryong` binary (`9e9e9227`)
+  for Track A and the `haeryong-test-state` twin (`ccc83147`) for Track B.
+  Both use an isolated profile and the same fixture Library. Track A denies
+  version and draft render Opens before dispatch.
 - The cockpit principal on the K2 Unix socket. Scenario 9 uses the E20
   record for prior behavior and a legacy-config canary for the cutover.
 - An owner registers `http://127.0.0.1:17425` for Gul.app,
   `http://127.0.0.1:17426` for Gul-dev and the installation's Tailnet HTTPS
-  origin. Use a separate macOS user or VM for live K2 rendering. The release
-  binary resolves `origin-state` from the account returned by `getpwuid`.
+  origin. The release binary uses `cmd/haeryong/state_prod.go` and resolves
+  `origin-state` from the account returned by `getpwuid`. For this campaign
+  the twin uses `cmd/haeryong/state_test_state.go` and points
+  `HAERYONG_TEST_STATE_DIR` to the isolated Track B directory. Both tracks
+  bind to loopback and compare the protected directory trees before and after.
 
 ### 5.2 Scenarios
 
@@ -155,8 +159,14 @@ working. A job in progress shows busy and can be cancelled.
 
 ### 5.5 Evidence
 
-The pinned Haeryong identities, the Gul candidate commit, per-scenario
-results, frame-policy captures and redacted logs, kept in Gul.
+The pre-commit package binds Candidate.app to the E21-T5 working inventory
+through `git_head` and the per-path SHA-256 values in `tracked_files` and
+`untracked_files`. E21 closeout records how that inventory corresponds to
+the final E21-T5 commit. The package also records the companion and tagged
+WKWebView test digests, producer pins, scenario results, frame policies,
+and redacted observations.
+
+[E21-T5 live acceptance evidence](../../evidence/aquarium/E21-T5/external-handoff/6fb353d866cb5db408a1c76c5659622734b953823f3bd8a4f5567744444e9777/manifest.json)
 
 ## 6. Completion criteria
 
@@ -213,4 +223,5 @@ and E21-T5 has passed (D44).
 | 2026-12-03 | Master authorized INIT-02 (`Active`), confirmed Haeryong non-member predecessor `EPIC-013` Completed (`fd7823b`), settled Spec item 10 (R1-01: accept shared-Tailnet-hostname residual cookie risk with strict `Origin`/`Sec-Fetch-*` checks) and Spec item 13 (R2-07: Haeryong manifest `cost: "provider"` + `requires: features.ai` paired with Gul Mac-local remote-AI toggle defaulting `false`), authorized Sorage Handoff after E20 and isolated Haeryong `fd7823b` build for E20-T3, and opened Phase 1 (`Gul E20`). |
 | 2026-12-03 | Completed Phase 1 (`Gul E20`): member Tasks `E20-T0` (`430eea61`), `E20-T1` (`b825331d`), `E20-T2` (`4b1a31f6`), `E20-T3` (`4212ac22`), and assembled integration validation remediation (`9c44dbb8`), verified with full `make test`, `make test-library-shell` (scenarios 2–4 and 10, R1-01 shared Tailnet cookie header observed with zero frame/URL/postMessage credential leaks), and isolated live D18 read-only verification against Haeryong `fd7823b` (`internal/host/haeryong_owner_pairing_live_test.go`). Confirmed E20-T2 shell origins for Haeryong `EPIC-014`: desktop `Gul.app` fixed loopback HTTP `http://127.0.0.1:17425` (`Gul-dev` `17426`) and installation-configured Tailnet Serve HTTPS origin; Spec item 13 (R2-07) §5.2 wire notation recorded as `cost: "provider"` with `requires: features.ai`. Reusable fixture renderer and acceptance harness coordinates for `EPIC-014`: `test/acceptance/library/README.md`, `test/acceptance/library/fixture-renderer/`, `test/acceptance/library/cmd/fixture-host/main.go`, `frontend/browser/verify-library-shell.py`, `make test-library-shell`, and opt-in native Wails probe `internal/desktop/native_wails_test.go` (`GUL_RUN_NATIVE_WAILS_TEST=1`). Ready for Phase 2 (`Haeryong EPIC-014`) handoff. |
 | 2026-12-03 | Completed Phase 2 (`Haeryong EPIC-014`) and satisfied Gate K2: sent Gul → Haeryong Sorage Handoff (`2b4ad696-36f0-40b7-bf72-d6d0ccc786a0`, rev 1); Haeryong completed all five member Tasks (`TASK-014-01` `7491800`, `TASK-014-02` `ec4b233`, `TASK-014-03` `6d302d2`, `TASK-014-04` `4bab904`, `TASK-014-05` `93391df`) and assembled offline validation (`docs/testing/epic-014-cockpit-gate.md`, docs-only closeout `1f612e7da5cbdeea94d9fe9283815ca9e07501f1`). Pinned immutable K2 deliverables verified from clean archive `93391dff79d65f6f696c8c6758d0d7abbe864d09`: (1) isolated release-mode `haeryong` binary (`0.1.1-epic014`, `darwin/arm64`, `CGO_ENABLED=0`, SQLite schema rev 31, skill `1.4.0`) SHA-256 `9e9e92272a10fef2dfcb1c363b7c1a4f3c83687ab5fc18202dc9b51c5804f98d`; (2) R1-19 machine contract (`tests/contracts/schema.json`) `sha256:d1123e440f7d380ed75114e5de1ed77ecc53314c0887bd4706f9498f900af03f`; (3) operation manifest & static error table (`tests/contracts/operation-manifest.json`) `sha256:cc9dfc8a3bbbeb0c784b2165828277b5689ad09e49fe97183bebbb92c9ba996c`; (4) consumable screen & viewer build `frontend/consumable/` (`haeryong-consumable/v1` `1.0.0`, `build_sha256` `sha256:c299906fed2f448ed40a9fbd5bdfc72de2d1f58e35a22b815caf55327fca5a03`, `interface_sha256` `sha256:3290fd084e869ff19dfd7843b3ddbd830de1a249957c45783c6bab9ad676a736`, `inputs_digest` `b6ee80c0d489325b7eec8df63028f6754bda903023d4117202d8403dc35b9998`). Gate K2 satisfied; opening Phase 3 (`Gul E21` and `E21-T5` INIT-02 acceptance). |
-| 2026-12-04 | E21-T1 candidate adopts the K2 UDS adapter and retires the D18 runtime path. See the [implementation memo](../implementation-memo.md#e21-t1-haeryong-k2-adapter) for profile smoke and isolated fixture evidence. E21-T5 still owns the 12-scenario campaign in an account isolated from the real Haeryong origin store. |
+| 2026-12-04 | E21-T1 completed the K2 socket cutover from D18. E21-T2 completed the Library console, E21-T3 the mapped renderer and attachment path, and E21-T4 the lifecycle, configuration and local intake panels. See the [implementation memo](../implementation-memo.md#e21-t1-haeryong-k2-adapter). |
+| 2026-12-04 | E21-T5 cand-v3 passed S1–S12 and §5.3–§5.4 in one live campaign against both K2 pins. The [promoted evidence](../../evidence/aquarium/E21-T5/external-handoff/6fb353d866cb5db408a1c76c5659622734b953823f3bd8a4f5567744444e9777/manifest.json) records the build-time file inventory, zero Track A version and draft Opens, and both protected-tree comparisons. |

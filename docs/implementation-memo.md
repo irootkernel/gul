@@ -7217,8 +7217,9 @@ keyless configuration requests. Gul supplies a fresh idempotency key for
 each configuration preview and uses the natural, keyless commit. Outcome by
 the original plan ID returned 200 and the settings read returned the new
 revision. Configuration and its outcome stay on the verified HTTPS Desktop
-ingress. The configuration impact object can include producer loopback
-endpoints, so Gul admits those values only in their Desktop preview fields.
+ingress. The Desktop projection validates the exposure impact's renderer
+mapping origins, loopback upstreams and shell origins in their known fields.
+Host filesystem paths remain private under R3-09.
 
 The isolated K2 profile returned HTTP 202 for purge. Its operation outcome
 reported `completed` with `original_status: 202`, and the background Job
@@ -7243,3 +7244,62 @@ Gate 5 exercises the authenticated WKWebView flow with injected picker
 results. Real AppKit `NSOpenPanel` and `NSSavePanel` selection and
 cancellation remain `unverified` pending Master's manual verification in
 an isolated Gul.app. See the [Library panel checks](../TESTING.md#e21-t4-library-panels).
+
+### E21-T5 INIT-02 live acceptance
+
+The campaign uses the untagged K2 executable for non-render operations and
+the `haeryong_test_state` twin for render operations. The twin comes from
+the same producer archive and release flags. Its build tag changes how K2
+chooses the renderer ledger directory. The campaign checks the embedded
+schema, operation manifest and consumable against the delivered bytes.
+
+The untagged-track relay checks the peer UID on both sides, admits a
+closed set of non-render paths from the pinned manifest and counts Opens
+before filtering. The local render CSP uses K2's declared local origin
+set. The Tailnet CSP uses the selected version's mapped origin. The
+loopback TLS relay preserves the renderer's Host, Fetch Metadata,
+handoff body and individual Set-Cookie headers.
+
+S12c uses the real Dolgorae v0.2.0 executable supplied at runtime (SHA-256
+`b11095c2dc5e629448dff16e4d6a6696ed51f492320a8abd216f1215b0dd4912`).
+The original v0.1.3 pin offered v1 machine CLI and local gRPC. Gul uses the
+v2 HTTP interface over the local socket.
+The campaign owns its scratch daemon and measures direct health
+separately from Gul's provider traffic. Manual and absent mode omit the
+socket override so the production manager resolves the default socket.
+Disabled mode listens passively at that socket and records zero connection
+attempts alongside the zero-spawn check.
+The [acceptance command](../TESTING.md#e21-t5-init-02-acceptance) records
+the exercised application digest and the producer pins.
+
+The cand-v3 live campaign passed S1–S12, §5.3 and §5.4. In S1, the Candidate.app
+WKWebView followed the reference, saved the target page with the current
+CAS precondition, and read the same ETag and revision after a document
+reload. The direct K2 readback matched. The release binary audit found
+zero probe markers and the tagged WKWebView test supplied the positive
+control. Track A recorded zero attempted and forwarded version and draft
+Opens. The five protected directory trees matched before
+and after both tracks. Physical handset and human AppKit picker checks
+remain unverified. See the [promoted evidence manifest](../evidence/aquarium/E21-T5/external-handoff/6fb353d866cb5db408a1c76c5659622734b953823f3bd8a4f5567744444e9777/manifest.json).
+
+S7 exercises the retention change with the renderer mapping active and
+checks that it persists after the commit. The remote SSE check inspects a
+real invalidation and audits the path canary and private path headers.
+S10 verifies HTTP 200 for the renderer delivery cookie before logout,
+then verifies refusal of that cookie after logout and of the Gul cookie
+alone in the same request context. The runtime regression commands
+and frozen-candidate gate order are in the
+[testing guide](../TESTING.md#e21-t5-init-02-acceptance).
+
+The frozen E21-T5 candidate completed the post-placement gates in order.
+
+| Gate | Check | Exit code |
+|---|---|---|
+| 1 | `go test ./internal/archtest` | 0 |
+| 2 | `make frontend-check` | 0 |
+| 3 | `bun run typecheck && bun run test` | 0 |
+| 4 | `TestNativeWailsHTTPS` | 0 |
+| 5 | `make test-library-shell` | 0 |
+| 6 | `env -u GUL_HAERYONG_K2_ROOT -u HAERYONG_TEST_STATE_DIR make test` | 0 |
+| 7 | `bash scripts/check-sot.sh && node scripts/test-sot.mjs && git diff --check` | 0 |
+| 8 | `run-init02.py --verify` | 0 |

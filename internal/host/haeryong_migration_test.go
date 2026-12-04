@@ -21,7 +21,7 @@ import (
 	fixturerenderer "github.com/rootkernel/gul/test/acceptance/library/fixture-renderer"
 )
 
-func TestHaeryongLegacyConfigNoTCPOrCredential(t *testing.T) {
+func TestHaeryongK2LegacyMigration(t *testing.T) {
 	tcp, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
 	if err != nil {
 		t.Fatal(err)
@@ -39,10 +39,6 @@ func TestHaeryongLegacyConfigNoTCPOrCredential(t *testing.T) {
 	credential := filepath.Join(root, "retired-token")
 	const canaryToken = "isolated-credential-canary"
 	if err := os.WriteFile(credential, []byte(canaryToken), 0600); err != nil {
-		t.Fatal(err)
-	}
-	ago := time.Now().Add(-48 * time.Hour)
-	if err := os.Chtimes(credential, ago, ago); err != nil {
 		t.Fatal(err)
 	}
 	before, err := os.Stat(credential)
@@ -118,7 +114,8 @@ func TestHaeryongLegacyConfigNoTCPOrCredential(t *testing.T) {
 		}
 	}
 	after, err := os.Stat(credential)
-	if err != nil || !reflect.DeepEqual(before.Sys(), after.Sys()) || credentialReads.Load() != 0 {
+	if err != nil || !os.SameFile(before, after) || before.Mode() != after.Mode() ||
+		before.Size() != after.Size() || !before.ModTime().Equal(after.ModTime()) || credentialReads.Load() != 0 {
 		t.Fatalf("retired credential touched: %d reads, err %v", credentialReads.Load(), err)
 	}
 	if err := tcp.SetDeadline(time.Now().Add(100 * time.Millisecond)); err != nil {

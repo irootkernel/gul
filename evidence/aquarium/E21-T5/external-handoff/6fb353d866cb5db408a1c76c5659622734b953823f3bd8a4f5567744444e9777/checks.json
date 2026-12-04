@@ -1,0 +1,74 @@
+{
+  "chrome": "158.0.8127.108",
+  "commands": {
+    "TestHaeryongK2LegacyMigration": 0,
+    "TestHaeryongK2RemoteAILivePolicy": 0,
+    "TestInit02NativeWailsK2 configuration": 0,
+    "TestInit02NativeWailsK2 disable": 0,
+    "TestInit02NativeWailsK2 intake": 0,
+    "TestInit02NativeWailsK2 read": 0,
+    "TestInit02NativeWailsK2 render": 0,
+    "go build -race init02-host": 0,
+    "go test -c -race -tags gul_test_probe ./internal/desktop": 0,
+    "make app APP_CHANNEL=candidate": 0
+  },
+  "compatibility": {
+    "CO-K2-Q1": {
+      "bodyless_delete": true,
+      "operation_key_observed": true,
+      "strong_if_match": true
+    },
+    "CO-K2-Q2": {
+      "adapter_fields": [
+        "annotation_value",
+        "annotation_revision",
+        "next_retry_at"
+      ],
+      "purge": {
+        "metadata_removed": true,
+        "phase": "gc",
+        "purge": "paused",
+        "reason": "protected"
+      }
+    }
+  },
+  "release_probe_audit": {
+    "release_binary_markers": 0,
+    "release_sources": 0,
+    "tagged_test_binary_markers": 4
+  },
+  "tracks": {
+    "A": {
+      "owned_processes": 0,
+      "protected_trees": {
+        "dolgorae": "unchanged",
+        "gul": "unchanged",
+        "haepari": "unchanged",
+        "haeryong": "unchanged",
+        "sorage": "unchanged"
+      },
+      "scratch_leftovers": 0
+    },
+    "A_proxy": {
+      "draft": {
+        "attempted": 0,
+        "forwarded": 0
+      },
+      "version": {
+        "attempted": 0,
+        "forwarded": 0
+      }
+    },
+    "B": {
+      "owned_processes": 0,
+      "protected_trees": {
+        "dolgorae": "unchanged",
+        "gul": "unchanged",
+        "haepari": "unchanged",
+        "haeryong": "unchanged",
+        "sorage": "unchanged"
+      },
+      "scratch_leftovers": 0
+    }
+  }
+}

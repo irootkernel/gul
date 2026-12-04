@@ -1,0 +1,89 @@
+{
+  "local": {
+    "describe_origins": [
+      "http://127.0.0.1:23488",
+      "http://127.0.0.1:23489",
+      "http://127.0.0.1:23490",
+      "http://127.0.0.1:23491",
+      "http://127.0.0.1:23492",
+      "http://127.0.0.1:23493",
+      "http://127.0.0.1:23494",
+      "http://127.0.0.1:23495"
+    ],
+    "k2_frame_ancestors": [
+      [
+        "http://127.0.0.1:17425"
+      ],
+      [
+        "'self'",
+        "http://127.0.0.1:17425"
+      ]
+    ],
+    "opened_origin": "http://127.0.0.1:23488",
+    "policy": {
+      "form-action": [
+        "http://127.0.0.1:23488",
+        "http://127.0.0.1:23489",
+        "http://127.0.0.1:23490",
+        "http://127.0.0.1:23491",
+        "http://127.0.0.1:23492",
+        "http://127.0.0.1:23493",
+        "http://127.0.0.1:23494",
+        "http://127.0.0.1:23495"
+      ],
+      "frame-src": [
+        "http://127.0.0.1:23488",
+        "http://127.0.0.1:23489",
+        "http://127.0.0.1:23490",
+        "http://127.0.0.1:23491",
+        "http://127.0.0.1:23492",
+        "http://127.0.0.1:23493",
+        "http://127.0.0.1:23494",
+        "http://127.0.0.1:23495"
+      ]
+    },
+    "requests": 2,
+    "shared_gul_cookie": false,
+    "wkwebview_origin": "http://127.0.0.1:23488"
+  },
+  "logout": {
+    "principal_end_acknowledged": true,
+    "retained_renderer_cookie_refused": true,
+    "same_origin_cookie_controls": {
+      "gul_cookie_only": 401,
+      "retained_after_logout": 401,
+      "retained_before_logout": 200
+    }
+  },
+  "remote": {
+    "exposed_values": 0,
+    "handoff_posts": 1,
+    "k2_frame_ancestors": [
+      [
+        "https://gul-e21.fixture.ts.net:24443"
+      ],
+      [
+        "'self'",
+        "https://gul-e21.fixture.ts.net:24443"
+      ]
+    ],
+    "opened_origin": "https://gul-e21.fixture.ts.net:24444",
+    "policy": {
+      "form-action": [
+        "https://gul-e21.fixture.ts.net:24444"
+      ],
+      "frame-src": [
+        "https://gul-e21.fixture.ts.net:24444"
+      ]
+    },
+    "private_delivery_cookie_observed": true,
+    "requests": 2,
+    "shared_gul_cookie": true,
+    "viewer_messages": 26
+  },
+  "unmapped": {
+    "form_action": [],
+    "frame_src": [],
+    "no_iframe": true
+  }
+}

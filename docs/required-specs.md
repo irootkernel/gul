@@ -1287,8 +1287,11 @@ E21-T3 verifies the typed renderer origins from fresh K2 discovery. A Tailnet
 viewer admits only the exact mapped origin for its selected version, on the
 same hostname and a different HTTPS origin from Gul. Both `frame-src` and
 `form-action` use that origin. Gul.app uses the verified Describe `local` set and
-requires the opened origin to be in that set. E21-T5 must confirm this local
-CSP interpretation with Master and the live K2 renderer.
+requires the opened origin to be in that set. E21-T5 observed that policy
+against the pinned K2 renderer in Chrome and WKWebView. The same campaign
+confirmed the Tailnet singleton policy and replayed the renderer's previously
+valid delivery cookie after logout to verify revocation.
+See the [E21-T5 live acceptance evidence](../evidence/aquarium/E21-T5/external-handoff/6fb353d866cb5db408a1c76c5659622734b953823f3bd8a4f5567744444e9777/manifest.json).
 
 A fresh mapped version requires its first Open on Tailnet. Once K2 publishes
 its sticky upstream in `local`, Gul.app may reuse it. Entry, bootstrap and
@@ -1305,5 +1308,6 @@ when present. A browser without this path can prepare a Blob of at most
 16 MiB. Gul-controlled same-window navigation requires a Close acknowledgement for the exact
 principal, workspace, ingress, producer, version and session. Scroll writes
 use the same active session binding and a page-specific CAS.
-E21-T4 owns lifecycle controls, step-up and native intake. E21-T5 owns the full
-INIT-02 scenario campaign. E32-T1 through E32-T3 own release parity.
+E21-T4 supplies lifecycle controls, step-up and native intake. The E21-T5
+package records S1–S12 and the §5.3 and §5.4 observations. E32-T1 through
+E32-T3 own release parity.

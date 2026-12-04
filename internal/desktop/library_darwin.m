@@ -8,6 +8,11 @@ static NSString *const GulLibraryView = @"/cockpit/library/view";
 static NSString *const GulLibraryRoute = @"/cockpit/library/route/";
 static NSString *const GulGrant = @"X-Gul-Library-Grant";
 
+#ifdef GUL_TEST_PROBE
+void gulRegisterLibraryProbe(WKUserContentController *scripts);
+void gulAddLibraryProbeScript(WKUserContentController *scripts);
+#endif
+
 static BOOL sameOrigin(NSURL *a, NSURL *b) {
     return a && b && [a.scheme isEqual:b.scheme] && [a.host isEqual:b.host] &&
         ((!a.port && !b.port) || [a.port isEqual:b.port]) && !a.user && !a.password;
@@ -66,6 +71,9 @@ static BOOL librarySender(WKFrameInfo *frame, NSURL *origin) {
         WKWebViewConfiguration *config = [[[WKWebViewConfiguration alloc] init] autorelease];
         config.websiteDataStore = [WKWebsiteDataStore nonPersistentDataStore];
         [config.userContentController addScriptMessageHandler:self name:@"gulLibraryShell"];
+#ifdef GUL_TEST_PROBE
+        gulRegisterLibraryProbe(config.userContentController);
+#endif
         self.view = [[[WKWebView alloc] initWithFrame:NSMakeRect(0, 0, 1100, 760) configuration:config] autorelease];
         self.view.navigationDelegate = self;
         self.view.UIDelegate = self;
@@ -85,6 +93,9 @@ static BOOL librarySender(WKFrameInfo *frame, NSURL *origin) {
         @"if(location.origin==='%@'&&location.pathname==='%@')Object.defineProperty(window,'__GUL_LIBRARY_BOOTSTRAP__',{value:'%@',configurable:true});",
         self.origin.absoluteString, GulLibraryView, grant];
     [scripts addUserScript:[[[WKUserScript alloc] initWithSource:source injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES] autorelease]];
+#ifdef GUL_TEST_PROBE
+    gulAddLibraryProbeScript(scripts);
+#endif
     [self load:url];
 }
 

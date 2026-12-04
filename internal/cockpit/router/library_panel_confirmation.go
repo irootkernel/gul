@@ -421,7 +421,7 @@ func panelMutationView(panel *panelConfirmation, data map[string]any) (map[strin
 			data["operation_id"] == panel.producerID && anchor["version_id"] == panel.versionID && data["deleted_at"] != nil && panelTime(data["deleted_at"])
 		return selectPanelFields(data, "annotation_id document_id deleted_at revision"), "", valid
 	case "ConfigurationCommit":
-		_, valid := safeConfigurationImpact(data["impact"], "")
+		valid := safeConfigurationImpact(data["impact"], "")
 		return selectPanelFields(data, "config_revision plan_id"), "", valid && data["plan_id"] == panel.producerID &&
 			positivePanelInteger(data["config_revision"])
 	}
@@ -462,8 +462,7 @@ func panelImpact(native panelNative, configuration bool) (json.RawMessage, bool)
 		return nil, false
 	}
 	if configuration {
-		_, ok = safeConfigurationImpact(impact, "")
-		return raw["impact"], ok
+		return raw["impact"], safeConfigurationImpact(impact, "")
 	}
 	for key, value := range impact {
 		if _, ok := value.(json.Number); !ok || !contracts.ConsoleToken(key, 96) || !contracts.ConsoleText(key) {
@@ -473,36 +472,48 @@ func panelImpact(native panelNative, configuration bool) (json.RawMessage, bool)
 	return raw["impact"], true
 }
 
-func safeConfigurationImpact(value any, field string) (any, bool) {
+func safeConfigurationImpact(value any, path string) bool {
 	switch v := value.(type) {
 	case map[string]any:
 		for key, item := range v {
 			if !contracts.ConsoleToken(key, 96) || !contracts.ConsoleText(key) {
-				return nil, false
+				return false
 			}
-			if _, valid := safeConfigurationImpact(item, key); !valid {
-				return nil, false
+			if !safeConfigurationImpact(item, path+"/"+key) {
+				return false
 			}
 		}
 	case []any:
 		for _, item := range v {
-			if _, valid := safeConfigurationImpact(item, field); !valid {
-				return nil, false
+			if !safeConfigurationImpact(item, path) {
+				return false
 			}
 		}
 	case string:
-		if strings.Contains(v, "://") {
-			u, err := url.Parse(v)
-			return v, err == nil && slices.Contains([]string{"configured_local_endpoint", "local_forwarding_endpoint"}, field) &&
-				(u.Scheme == "http" || u.Scheme == "https") && u.Hostname() == "127.0.0.1" &&
-				u.Port() != "" && u.User == nil && u.Path == "" && u.RawQuery == "" && u.Fragment == ""
+		parts := strings.SplitN(path, "/", 4)
+		if len(parts) == 4 && parts[0] == "" && (parts[2] == "before" || parts[2] == "after") {
+			switch parts[1] + "/" + parts[3] {
+			case "exposure/management_origin", "exposure/renderer_mappings/origin":
+				return strings.HasPrefix(v, "https://") && contracts.ValidLibraryOrigin(v)
+			case "exposure/configured_local_endpoint", "exposure/local_forwarding_endpoint", "exposure/renderer_mappings/upstream":
+				return configurationLoopbackOrigin(v)
+			case "shell_origins/origin":
+				return contracts.ValidLibraryOrigin(v)
+			case "shell_origins/reader_route_template":
+				return v == contracts.LibraryLogicalPrefix+"{document_id}/{version_id}"
+			}
 		}
-		return v, contracts.ConsoleText(v)
+		return !strings.Contains(v, "://") && contracts.ConsoleText(v)
 	case nil, bool, json.Number:
 	default:
-		return nil, false
+		return false
 	}
-	return value, true
+	return true
+}
+
+func configurationLoopbackOrigin(value string) bool {
+	u, err := url.Parse(value)
+	return err == nil && u.Hostname() == "127.0.0.1" && u.Port() != "" && contracts.ValidLibraryOrigin(value)
 }
 
 var panelRetentionDuration = regexp.MustCompile(`^(indefinite|[1-9][0-9]*[smhdw])$`)
