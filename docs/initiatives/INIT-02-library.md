@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Order | 2 of 8 |
-| Status | Active |
+| Status | Completed |
 | Package | Gul E20 (preparation) → Haeryong EPIC-014 → Gul E21 (integration and verification) |
 | Acceptance Task | Gul E21-T5 |
 | Index | [Initiatives](README.md) |
@@ -164,13 +164,7 @@ working. A job in progress shows busy and can be cancelled.
 
 ### 5.5 Evidence
 
-The pre-commit package binds Candidate.app to the E21-T5 working inventory
-through `git_head` and the per-path SHA-256 values in `tracked_files` and
-`untracked_files`. The remediation campaign uses committed E21-T5 HEAD
-`7e9119e` as its build baseline. E21 closeout records how that inventory
-corresponds to the final committed candidate. The package also records the
-companion and tagged WKWebView test digests, producer pins, scenario results,
-frame policies and redacted observations.
+The pre-commit package binds Candidate.app (`9c3a9ebcf6bd3d1cf182fd03f357f0357e7a7035b9d1308d6d4b28d308c37613`) to the E21-T5 working inventory through `git_head` (`7e9119ea9eac08f37ed1d3b622fdc3cbee46541c`) and the per-path SHA-256 values in `tracked_files` and `untracked_files`. Committed assembled validation remediation `4504bfa96d62ff2178460262c60f1901c14b5e6c` preserves all five built product and harness files byte-for-byte relative to that `Candidate.app` build, changing only the five documentation files and the placed six-file promoted evidence package post-build. The package also records the companion and tagged WKWebView test digests, producer pins, scenario results, frame policies and redacted observations.
 
 [E21-T5 live acceptance evidence](../../evidence/aquarium/E21-T5/external-handoff/9c3a9ebcf6bd3d1cf182fd03f357f0357e7a7035b9d1308d6d4b28d308c37613/manifest.json)
 
@@ -231,3 +225,4 @@ and E21-T5 has passed (D44).
 | 2026-12-03 | Completed Phase 2 (`Haeryong EPIC-014`) and satisfied Gate K2: sent Gul → Haeryong Sorage Handoff (`2b4ad696-36f0-40b7-bf72-d6d0ccc786a0`, rev 1); Haeryong completed all five member Tasks (`TASK-014-01` `7491800`, `TASK-014-02` `ec4b233`, `TASK-014-03` `6d302d2`, `TASK-014-04` `4bab904`, `TASK-014-05` `93391df`) and assembled offline validation (`docs/testing/epic-014-cockpit-gate.md`, docs-only closeout `1f612e7da5cbdeea94d9fe9283815ca9e07501f1`). Pinned immutable K2 deliverables verified from clean archive `93391dff79d65f6f696c8c6758d0d7abbe864d09`: (1) isolated release-mode `haeryong` binary (`0.1.1-epic014`, `darwin/arm64`, `CGO_ENABLED=0`, SQLite schema rev 31, skill `1.4.0`) SHA-256 `9e9e92272a10fef2dfcb1c363b7c1a4f3c83687ab5fc18202dc9b51c5804f98d`; (2) R1-19 machine contract (`tests/contracts/schema.json`) `sha256:d1123e440f7d380ed75114e5de1ed77ecc53314c0887bd4706f9498f900af03f`; (3) operation manifest & static error table (`tests/contracts/operation-manifest.json`) `sha256:cc9dfc8a3bbbeb0c784b2165828277b5689ad09e49fe97183bebbb92c9ba996c`; (4) consumable screen & viewer build `frontend/consumable/` (`haeryong-consumable/v1` `1.0.0`, `build_sha256` `sha256:c299906fed2f448ed40a9fbd5bdfc72de2d1f58e35a22b815caf55327fca5a03`, `interface_sha256` `sha256:3290fd084e869ff19dfd7843b3ddbd830de1a249957c45783c6bab9ad676a736`, `inputs_digest` `b6ee80c0d489325b7eec8df63028f6754bda903023d4117202d8403dc35b9998`). Gate K2 satisfied; opening Phase 3 (`Gul E21` and `E21-T5` INIT-02 acceptance). |
 | 2026-12-04 | E21-T1 completed the K2 socket cutover from D18. E21-T2 completed the Library console, E21-T3 the mapped renderer and attachment path, and E21-T4 the lifecycle, configuration and local intake panels. See the [implementation memo](../implementation-memo.md#e21-t1-haeryong-k2-adapter). |
 | 2026-12-04 | E21-T5 passed S1–S12 and §5.3–§5.4 in one live campaign against both K2 pins. The [promoted evidence](../../evidence/aquarium/E21-T5/external-handoff/9c3a9ebcf6bd3d1cf182fd03f357f0357e7a7035b9d1308d6d4b28d308c37613/manifest.json) records the build-time file inventory, zero Track A version and draft Opens, and both protected-tree comparisons. |
+| 2026-12-04 | Completed Phase 3 (`Gul E21`) and `INIT-02`: member Tasks `E21-T1` (`28815d32`), `E21-T2` (`e9a4dbba`), `E21-T3` (`4d63b08a`), `E21-T4` (`574f509b`), `E21-T5` (`7e9119ea`), and assembled integration validation remediation (`4504bfa9`, unifying R3-09 `library-annotations` filtering across `Cockpit.Invoke` and `Library.Console` and refreshing [E21-T5 live acceptance evidence](../../evidence/aquarium/E21-T5/external-handoff/9c3a9ebcf6bd3d1cf182fd03f357f0357e7a7035b9d1308d6d4b28d308c37613/manifest.json)). All 12 scenarios, §5.3, §5.4, and post-placement verification gates passed; physical handset and manual AppKit `NSOpenPanel`/`NSSavePanel` dialog clicks remain honestly recorded as `unverified`. |
