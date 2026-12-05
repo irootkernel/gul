@@ -1,6 +1,7 @@
 package host
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/rootkernel/gul/internal/auth"
+	"github.com/rootkernel/gul/internal/cockpit/clirunner"
 	"github.com/rootkernel/gul/internal/cockpit/contracts"
 	"github.com/rootkernel/gul/internal/cockpit/fanin"
 	"github.com/rootkernel/gul/internal/cockpit/serviceclient"
@@ -69,7 +71,11 @@ fi
 			t.Fatal(err)
 		}
 	}
-	write(binary, `{"name":"mulgae","version":"1.0.0","read_schemas":[],"errors":[]}`)
+	write(binary, `{"name":"mulgae","version":"1.0.0","read_schemas":[
+{"command":"runs list","schema":"mulgae.runs/v1","remote":false},
+{"command":"status","schema":"mulgae.run-status/v1","remote":true},
+{"command":"inspect","schema":"mulgae.review-run-inspection/v2","remote":false},
+{"command":"findings","schema":"mulgae.review-findings/v2","remote":false}],"errors":[]}`)
 	reg := domain.ToolRegistration{ID: domain.ToolMulgae, Enabled: true, Locator: domain.ToolLocator{Kind: domain.LocatorBinary, Path: binary},
 		Pin: domain.ToolPin{Kind: domain.PinSchemaRange, Min: "1"}, CLI: &domain.ToolCLI{TargetMode: domain.TargetFlag, TargetFlag: "--project-root"}}
 	registry := newCockpitRegistry(nil, nil, principalTools{}, nil, nil)
@@ -278,5 +284,54 @@ func TestCockpitPrincipalOwnerUsesConfirmedOpenAndVerifiedInstance(t *testing.T)
 	}
 	if owner(current, viewer, "render-id") {
 		t.Fatal("revoked session still owns a browser-visible handle")
+	}
+}
+
+func TestCockpitTargetlessPollKeepsWorkspaceScope(t *testing.T) {
+	worktree, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	binary := filepath.Join(worktree, "gaori")
+	script := `#!/bin/sh
+[ "$PWD" = / ] || exit 90
+case "$*" in
+"version --json")
+    printf '%s\n' '{"name":"gaori","version":"v1.0.0","read_schemas":[{"command":"runs list","schema":"gaori.runs-list/v1","remote":false,"target":"none"}],"errors":[]}' ;;
+"runs list --json")
+    printf '%s\n' '{"schema":"gaori.runs-list/v1","tool_version":"v1.0.0","source":{"revision":"workspace-read"},"data":{"title":"ready"}}' ;;
+*) exit 91 ;;
+esac
+`
+	if err := os.WriteFile(binary, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	reg := domain.ToolRegistration{ID: domain.ToolGaori, Enabled: true, WorkspaceIDs: []string{"attached"},
+		Locator: domain.ToolLocator{Kind: domain.LocatorBinary, Path: binary}, Pin: domain.ToolPin{Kind: domain.PinSchemaRange, Min: "1"},
+		CLI: &domain.ToolCLI{TargetMode: domain.TargetFlag, TargetFlag: "--repo"}}
+	cli, err := clirunner.New().Register(t.Context(), reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := clirunner.Target{WorkspaceID: "attached", Root: worktree}
+	r := &cockpitRegistry{gaoriMarker: func(_ context.Context, got clirunner.Target) (string, error) {
+		if got != target {
+			t.Fatalf("marker lost its Workspace: %+v", got)
+		}
+		return "change", nil
+	}}
+	base := fanin.Source{Key: fanin.Key{Tool: reg.ID}, Allowed: func(_ context.Context, viewer fanin.Viewer) bool {
+		return viewer.Workspace == target.WorkspaceID
+	}}
+	sources := r.cliSources(cli, target, "", base)
+	if len(sources) != 1 || sources[0].Resource != worktree || sources[0].Allowed(t.Context(), fanin.Viewer{Workspace: "other"}) {
+		t.Fatalf("target-less poll lost its scope: %+v", sources)
+	}
+	if _, err := sources[0].Change(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	read, err := sources[0].Read(t.Context(), "")
+	if err != nil || read.Marker != "workspace-read" {
+		t.Fatalf("target-less poll: %+v, %v", read, err)
 	}
 }

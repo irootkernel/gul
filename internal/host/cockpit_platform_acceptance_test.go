@@ -577,7 +577,7 @@ type platformGaori struct {
 func newPlatformGaori(t *testing.T, binary string) platformGaori {
 	t.Helper()
 	g := platformGaori{binary: binary}
-	g.install(t, false)
+	g.install(t, false, false)
 	g.write(t, ".marker", "initial")
 	g.output(t, "gaori-initial")
 	return g
@@ -602,7 +602,7 @@ func (g platformGaori) output(t *testing.T, label string) {
 	g.write(t, ".output", fmt.Sprintf(`{"schema":"gaori.runs-list/v1","tool_version":"v0.2.10","source":{"revision":%q},"data":{"title":%q}}`, label, label))
 }
 
-func (g platformGaori) install(t *testing.T, incompatible bool) {
+func (g platformGaori) install(t *testing.T, incompatible, targetless bool) {
 	t.Helper()
 	major := 1
 	if incompatible {
@@ -611,7 +611,7 @@ func (g platformGaori) install(t *testing.T, incompatible bool) {
 	handshake := fmt.Sprintf(`{"name":"gaori","version":"v0.2.10","read_schemas":[{"command":"runs list","schema":"gaori.runs-list/v%d","remote":true,"local_effects":["cache","lock"],"network_flags":["--refresh"]}],"errors":[{"code":"BUSY","exit_code":4,"action_class":"retry","retryable":true},{"code":"TARGET","exit_code":5,"action_class":"target_incompatible","retryable":false}]}`, major)
 	const script = `#!/bin/sh
 if [ "$1" = version ]; then
-    [ "$*" = "version --contract --json" ] || exit 90
+    [ "$*" = "version --contract --json" ] && [ "$PWD" = / ] || exit 90
     printf 'h\n' >> "$0.handshakes"
     printf '%s\n' '` + "HANDSHAKE_PLACEHOLDER" + `'
     exit 0
@@ -637,8 +637,14 @@ if [ -f "$0.error" ]; then
 fi
 /bin/cat "$0.output"
 `
+	body := strings.Replace(script, "HANDSHAKE_PLACEHOLDER", handshake, 1)
+	if targetless {
+		body = strings.Replace(body, `"command":"runs list",`, `"command":"runs list","target":"none",`, 1)
+		body = strings.Replace(body, `[ "$#" -eq 5 ] && [ "$1 $2" = "runs list" ] && [ "$3" = --json ] && [ "$4" = --repo ] && [ -d "$5" ] || exit 91`,
+			`[ "$*" = "runs list --json" ] && [ "$PWD" = / ] || exit 91`, 1)
+	}
 	newBinary := g.binary + ".new"
-	if err := os.WriteFile(newBinary, []byte(strings.Replace(script, "HANDSHAKE_PLACEHOLDER", handshake, 1)), 0o700); err != nil {
+	if err := os.WriteFile(newBinary, []byte(body), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Rename(newBinary, g.binary); err != nil {
@@ -830,7 +836,7 @@ func platformIncompatibilityWith(t *testing.T, f *platformFixture) {
 	f.desktop.save(t, f.sorage.registration(true))
 	f.desktop.save(t, f.gaori.registration(false))
 	f.sorage.restart(t, true)
-	f.gaori.install(t, true)
+	f.gaori.install(t, true, false)
 	bad := f.desktop.list(t, "", "")
 	platformRow(t, bad, domain.ToolSorage, domain.ToolIncompatible)
 	platformRow(t, bad, domain.ToolGaori, domain.ToolIncompatible)
@@ -845,7 +851,7 @@ func platformIncompatibilityWith(t *testing.T, f *platformFixture) {
 	}
 
 	f.sorage.restart(t, false)
-	f.gaori.install(t, false)
+	f.gaori.install(t, false, false)
 	f.gaori.write(t, ".error", `{"schema":"gaori.error/v1","tool_version":"v0.2.10","error":{"code":"TARGET","retryable":false}}`)
 	f.gaori.write(t, ".exit", "5\n")
 	read := router.Request{Tool: domain.ToolGaori, Operation: "runs list", Workspace: first}
@@ -1249,7 +1255,14 @@ func platformFanInWith(t *testing.T, f *platformFixture, checkResume bool) {
 	sorage := f.sorage.registration(true)
 	sorage.WorkspaceIds = []string{workspaceID}
 	f.desktop.save(t, sorage)
-	f.desktop.save(t, f.gaori.registration(false))
+	f.gaori.install(t, false, true)
+	gaori := f.gaori.registration(false)
+	gaori.WorkspaceIds = []string{workspaceID}
+	f.desktop.save(t, gaori)
+	f.local.invoke(t, router.Request{Tool: domain.ToolGaori, Operation: "runs list", Workspace: "unattached"}, 403)
+	if f.gaori.count(t, ".reads") != 0 {
+		t.Fatal("target-less Gaori read escaped Workspace admission")
+	}
 	stream := f.local.watch(t, workspaceID, "", 12*time.Second)
 	seen := map[domain.ToolID]bool{}
 	for !seen[domain.ToolSorage] || !seen[domain.ToolGaori] {

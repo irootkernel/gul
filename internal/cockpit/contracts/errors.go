@@ -138,7 +138,7 @@ func exitEntry(code string, exit int, class ActionClass) ErrorEntry {
 	return ErrorEntry{Code: code, ExitCode: &exit, ActionClass: class, Retryable: &retry}
 }
 
-// The interim tables apply only to the registered Podway and Sanho identities.
+// This table belongs to the PodwayV0219Digest contract mapping.
 func podwayErrors() []ErrorEntry {
 	return []ErrorEntry{
 		exitEntry("WORKSPACE_NOT_INITIALIZED", 5, ActionEmpty),
@@ -208,8 +208,6 @@ func (r ReadRegistration) errorTable() []ErrorEntry {
 		return r.Errors
 	}
 	switch r.Tool {
-	case domain.ToolPodway:
-		return podwayErrors()
 	case domain.ToolSanho:
 		return sanhoErrors()
 	default:

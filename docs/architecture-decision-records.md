@@ -724,6 +724,20 @@ attempt and at most one selected group execution. Gul keeps execution
 identity, change markers and freshness distinct from session identity.
 Duplicates and reconnect preserve the observed values.
 
+The v0.2.19 manifest digest binds the twelve generation-2 read schemas and
+the static error table. For `history dag`, the CLI runner checks each page
+against the selected session, session revision, scope and definition digest.
+It joins the original UTF-8 fragments and checks their projection digest
+before parsing. A stale page token starts the same query again from its
+first page within the original deadline. Failed reads retain the previous
+complete snapshot.
+
+Invoke and SSE use the same eleven remote DTOs, which keep native page
+tokens, private refs and item values on the Mac. Both browser origins omit
+mutation templates, allowed actions, recovery and guidance operations.
+Allowed remote Podway display text retains its surrounding text when Gul
+redacts an absolute path.
+
 Gul's UI, backend and API forbid FSM editing, jumping, skipping,
 force-completing, rerunning and count resets. A user may request changes in an
 ordinary prompt judged by the executing LLM under Podway rules. Actual Podway
@@ -1254,6 +1268,20 @@ E20–E33 Epic's first Task owns its detailed area requirements and contract
 changes. The [interface set](aquarium-interfaces/README.md) and
 [Initiatives](initiatives/README.md) define the shared contracts and
 cross-tool acceptance.
+
+#### D51 addendum, CLI handshake policy
+
+Interface Set Rev 1.5.0 specifies per-read targets, unique `(route, command)`
+bindings and closed schema variants. Gul intersects the selected declaration
+with its registered schema policy and requires the tool's full required read
+set. Target-less commands and the handshake probe run in `/`, after checking
+the absence of `/.git`. Invoke and SSE retain the requested Workspace for
+access checks and event scope.
+
+Until the later producer integrations, Gaori requires `runs list`. Mulgae
+Watch requires `runs list`, `status`, `inspect` and `findings`. For both tools
+the registered schema range determines which declared schemas Gul consumes.
+Gaori's flat compatibility schemas remain through E22-T5.
 
 #### D50 addendum, Dolgorae runtime opt-out
 

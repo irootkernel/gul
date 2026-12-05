@@ -429,7 +429,7 @@ func TestRemoteCLICeilingRejectsMacOnlyReadsBeforeResolve(t *testing.T) {
 	binary := filepath.Join(t.TempDir(), "mulgae")
 	script := `#!/bin/sh
 printf x >> "$0.calls"
-printf '%s\n' '{"name":"mulgae","version":"1.0.0","read_schemas":[{"command":"read-finding","schema":"mulgae.finding/v1","remote":true},{"command":"read-report","schema":"mulgae.report/v1","remote":true}],"errors":[]}'
+printf '%s\n' '{"name":"mulgae","version":"1.0.0","read_schemas":[{"command":"runs list","schema":"mulgae.runs/v1","remote":false},{"command":"status","schema":"mulgae.run-status/v1","remote":true},{"command":"inspect","schema":"mulgae.review-run-inspection/v2","remote":false},{"command":"findings","schema":"mulgae.review-findings/v2","remote":false},{"command":"read-finding","schema":"mulgae.finding/v1","remote":true},{"command":"read-report","schema":"mulgae.report/v1","remote":true}],"errors":[]}'
 `
 	if err := os.WriteFile(binary, []byte(script), 0700); err != nil {
 		t.Fatal(err)
@@ -1178,4 +1178,64 @@ func TestHaeryongContentPolicyBeforeDispatch(t *testing.T) {
 		t.Fatalf("authorized chunk failure=%+v tool calls=%d", failure, calls.Load())
 	}
 
+}
+
+func TestPodwayRemoteInvokeProjectionAndMacOnlyAdmission(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	binary := filepath.Join(root, "podway")
+	script := `#!/bin/sh
+if [ "$1" = version ]; then
+    [ "$PWD" = / ] || exit 88
+    printf '%s\n' '{"name":"podway","version":"v0.2.19","contract_manifest_digest":"` + contracts.PodwayV0219Digest + `"}'
+    exit
+fi
+printf x >> "$0.calls"
+if [ "$3 $4" = "history item" ]; then
+    printf '%s\n' '{"schema":"podway.output/v4","generated_at":"now","workspace":{"uuid":"w","latest_workspace_sequence":1},"result":{"schema":"podway.successor-history-item-result/v1","data":"local proof","allowed_actions":["secret"]}}'
+else
+    printf '%s\n' '{"schema":"podway.output/v4","generated_at":"now","workspace":{"uuid":"w","latest_workspace_sequence":1},"result":{"schema":"podway.observation-result/v8","title":"See /private/project and https://example.invalid/doc","cursor":{"session":"aq%3Apodway%3Aplan-token%3APRIVATE","aq:podway:token:PRIVATE":"secret"},"goal":{"statement":"plain text","criteria":[{"id":"safe","actor":"secret"}]}}}'
+fi
+`
+	if err := os.WriteFile(binary, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	reg := domain.ToolRegistration{ID: domain.ToolPodway, Enabled: true, Remote: true, WorkspaceIDs: []string{"workspace"},
+		Locator: domain.ToolLocator{Kind: domain.LocatorBinary, Path: binary}, Pin: domain.ToolPin{Kind: domain.PinDigest, Value: contracts.PodwayV0219Digest},
+		CLI: &domain.ToolCLI{TargetMode: domain.TargetFlag, TargetFlag: "--worktree", HandshakeArgv: []string{"version", "--json", "--identity"}}}
+	tool, err := clirunner.New().Register(t.Context(), reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolves := 0
+	router := New(func(_ context.Context, _ domain.ToolID, ws string, _ bool) (Target, error) {
+		resolves++
+		return Target{CLI: tool, Registration: reg, Workspace: clirunner.Target{WorkspaceID: ws, Root: root}}, nil
+	})
+	item := Input{Request: Request{Tool: reg.ID, Operation: "history item", Workspace: "workspace", CLI: &clirunner.ReadParams{
+		SessionID: "session", ItemID: "proof", Attempt: &clirunner.PodwayAttempt{BaseDigest: "sha256:base", Node: "work", AttemptID: "attempt"},
+	}}}
+	if _, f := router.Invoke(t.Context(), access(Remote, time.Time{}), item); f == nil || f.Status != http.StatusForbidden || resolves != 0 {
+		t.Fatalf("Mac-local history item reached remote resolution: %+v, resolves=%d", f, resolves)
+	}
+	got, f := router.Invoke(t.Context(), access(Local, time.Time{}), item)
+	if f != nil || !strings.Contains(string(got.Data), "local proof") || strings.Contains(string(got.Data), "secret") {
+		t.Fatalf("local history item: %s, %+v", got.Data, f)
+	}
+	observe := Input{Request: Request{Tool: reg.ID, Operation: contracts.PodwayObserveID, Workspace: "unattached"}}
+	if _, f := router.Invoke(t.Context(), access(Remote, time.Time{}), observe); f == nil || f.Status != http.StatusForbidden {
+		t.Fatalf("unregistered Workspace: %+v", f)
+	}
+	observe.Workspace = "workspace"
+	got, f = router.Invoke(t.Context(), access(Remote, time.Time{}), observe)
+	raw := string(got.Data)
+	if f != nil || !strings.Contains(raw, "See [path redacted] and https://example.invalid/doc") || strings.Contains(raw, "PRIVATE") || strings.Contains(raw, "secret") {
+		t.Fatalf("remote observe: %s, %+v", raw, f)
+	}
+	calls, err := os.ReadFile(binary + ".calls")
+	if err != nil || string(calls) != "xx" {
+		t.Fatalf("Podway dispatched unauthorized calls: %q, %v", calls, err)
+	}
 }

@@ -668,3 +668,43 @@ func TestSSEResyncSnapshotRetriesAfterFailedReconnect(t *testing.T) {
 		nextFrame(t, s, "event")
 	})
 }
+
+func TestPodwaySSEUsesTheBrowserProjection(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		source := fixtureSource(domain.ToolPodway, contracts.PodwayObserveID, "sse")
+		source.Remote, source.Open = true, idleStream
+		source.Read = func(context.Context, string) (Observation, error) {
+			read, err := contracts.DecodeRead(contracts.ReadRegistration{Tool: source.Tool, ID: source.Stream, Profile: contracts.ProfilePodway,
+				Schemas: []string{"podway.observation-result/v8"}, Remote: true}, contracts.ReadInput{ExitCode: new(0), Body: []byte(
+				`{"schema":"podway.output/v4","generated_at":"now","workspace":{"uuid":"w","latest_workspace_sequence":1,"root":"/secret"},
+				"result":{"schema":"podway.observation-result/v8","title":"See /Volumes/secret/file and %2FUsers%2Fprivate%20file then https://example.invalid/docs%2Fread",
+				"cursor":{"session":"aq%3Apodway%3Arequest-key%3APRIVATE","aq:podway:mutation-key:PRIVATE":"hidden"},
+				"guidance":{"ready":true,"available_operations":["SECRET"]},"allowed_actions":["SECRET"],
+				"lifecycle_guidance":{"activity":"current","current_terminal_disposition":true,
+					"operations":[{"command":"session.reset","requires_explicit_authorization":true}]},
+				"mutation_templates":["SECRET"],"recovery":["SECRET"]}}`)})
+			if err != nil {
+				return Observation{}, err
+			}
+			return FromRead(read)
+		}
+		b := fixtureBroker(source)
+		defer b.Close()
+		for _, origin := range []Origin{Local, Remote} {
+			s := subscribe(t, b, Viewer{Origin: origin, PrincipalRef: "owner"}, Visible, "")
+			frame := nextFrame(t, s, "snapshot")
+			raw, err := json.Marshal(frame)
+			if err != nil || strings.Contains(string(raw), "SECRET") || strings.Contains(string(raw), "PRIVATE") ||
+				strings.Contains(string(raw), "Volumes/secret") || strings.Contains(string(raw), "session.reset") ||
+				!strings.Contains(string(raw), `"ready":true`) {
+				t.Fatalf("origin=%v frame=%s err=%v", origin, raw, err)
+			}
+			if !strings.Contains(string(raw), "See [path redacted] and [path redacted] then https://example.invalid/docs%2Fread") {
+				t.Fatalf("origin=%v redacted text: %s", origin, raw)
+			}
+			if origin == Local && !strings.Contains(string(raw), `"activity":"current"`) {
+				t.Fatalf("local lifecycle metadata: %s", raw)
+			}
+		}
+	})
+}

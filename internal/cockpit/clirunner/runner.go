@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -86,7 +87,7 @@ func (r *Runner) Register(ctx context.Context, registration domain.ToolRegistrat
 	if err != nil {
 		return nil, err
 	}
-	t.reads, err = registeredReads(reg, handshake, out.stdout)
+	t.reads, err = registeredReads(reg, handshake)
 	if err != nil {
 		return nil, err
 	}
@@ -134,7 +135,12 @@ func (t *Tool) Read(ctx context.Context, req Request, previous Snapshot) (Result
 		} else {
 			ctx, cancel := context.WithTimeout(ctx, t.deadline)
 			defer cancel()
-			completed = t.read(ctx, call, req.Purpose != PurposePoll && req.Purpose != PurposeTerminal)
+			retry := req.Purpose != PurposePoll && req.Purpose != PurposeTerminal
+			if t.reg.ID == domain.ToolPodway && req.ReadID == "history dag" {
+				completed = t.readPodwayDAG(ctx, call, req.Params, retry)
+			} else {
+				completed = t.read(ctx, call, retry)
+			}
 		}
 	}
 	if data := completed.result.LocalData(); completed.err == nil && data != nil {
@@ -250,7 +256,14 @@ func (t *Tool) execute(ctx context.Context, call invocation) processOutput {
 			t.mu.Unlock()
 		}()
 	}
-	out := t.runner.runProcess(ctx, t.reg.Locator.Path, call.argv, env, call.dir)
+	dir := call.dir
+	if call.targetless {
+		if _, err := os.Lstat(filepath.Join(neutralCLIWorkingDirectory, ".git")); !errors.Is(err, os.ErrNotExist) {
+			return processOutput{err: ErrTarget}
+		}
+		dir = neutralCLIWorkingDirectory
+	}
+	out := t.runner.runProcess(ctx, t.reg.Locator.Path, call.argv, env, dir)
 	if out.pendingGroup != 0 {
 		go t.runner.reapGroup(out.pendingGroup, release)
 		release = nil

@@ -291,7 +291,11 @@ func (r *cockpitRegistry) cliSources(cli *clirunner.Tool, worktree clirunner.Tar
 	base.Resource = worktree.Root
 	add := func(id, dataKey string, params clirunner.ReadParams, change func(context.Context) (string, error)) {
 		request := clirunner.Request{ReadID: id, Params: params, Target: worktree, Purpose: clirunner.PurposePoll}
-		dto, err := cli.BackgroundRead(request)
+		validation := request
+		if cli.Targetless(id) {
+			validation.Target = clirunner.Target{}
+		}
+		dto, err := cli.BackgroundRead(validation)
 		if err != nil {
 			return
 		}
@@ -329,6 +333,9 @@ func (r *cockpitRegistry) cliSources(cli *clirunner.Tool, worktree clirunner.Tar
 }
 
 func cliObservation(ctx context.Context, cli *clirunner.Tool, request clirunner.Request) (fanin.Observation, error) {
+	if cli.Targetless(request.ReadID) {
+		request.Target = clirunner.Target{}
+	}
 	result, err := cli.Read(ctx, request, clirunner.Snapshot{})
 	if err != nil {
 		return fanin.Observation{}, err

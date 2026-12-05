@@ -320,7 +320,11 @@ func (r *Router) readCLI(ctx context.Context, target Target, input Input, remote
 	if why == background {
 		mode = clirunner.PurposePoll
 	}
-	out, err := target.CLI.Read(ctx, clirunner.Request{ReadID: input.Operation, Params: params, Target: target.Workspace, Remote: remote, Purpose: mode}, clirunner.Snapshot{})
+	workspace := target.Workspace
+	if target.CLI.Targetless(input.Operation) {
+		workspace = clirunner.Target{}
+	}
+	out, err := target.CLI.Read(ctx, clirunner.Request{ReadID: input.Operation, Params: params, Target: workspace, Remote: remote, Purpose: mode}, clirunner.Snapshot{})
 	if err != nil {
 		return Result{}, classify(err)
 	}

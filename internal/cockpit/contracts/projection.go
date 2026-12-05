@@ -5,7 +5,10 @@ import (
 	"errors"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/rootkernel/gul/internal/domain"
 )
@@ -21,15 +24,24 @@ type projectionKey struct {
 type readProjection func(object) (object, bool)
 
 var remoteProjections = map[projectionKey]readProjection{
-	{domain.ToolSanho, "status", sanhoStatusSchema}:                            projectSanhoStatus,
-	{domain.ToolSanho, "log", sanhoLogSchema}:                                  projectSanhoLog,
-	{domain.ToolSanho, "state --all", sanhoStateSchema}:                        projectSanhoState,
-	{domain.ToolGaebokchi, "", usageSchema}:                                    projectUsage,
-	{domain.ToolMulgae, "status", "mulgae.run-status/v1"}:                      projectMulgaeStatus,
-	{domain.ToolPodway, "--contract-generation 2 observe", podwayObserveV6}:    projectPodwayObserve,
-	{domain.ToolPodway, "status --compact", "podway.compact-status-result/v5"}: projectPodwayStatus,
-	{domain.ToolHaepari, "events", haepariSchema}:                              projectHaepariBatch,
-	{domain.ToolHaepari, "events", observerSchema}:                             projectHaepariRecord,
+	{domain.ToolSanho, "status", sanhoStatusSchema}:              projectSanhoStatus,
+	{domain.ToolSanho, "log", sanhoLogSchema}:                    projectSanhoLog,
+	{domain.ToolSanho, "state --all", sanhoStateSchema}:          projectSanhoState,
+	{domain.ToolGaebokchi, "", usageSchema}:                      projectUsage,
+	{domain.ToolMulgae, "status", "mulgae.run-status/v1"}:        projectMulgaeStatus,
+	{domain.ToolPodway, "status --compact", podwayStatusV1}:      projectPodwayStatus,
+	{domain.ToolPodway, PodwayObserveID, podwayObserveV8}:        projectPodwayObserve,
+	{domain.ToolPodway, "history dag", podwayDAGV1}:              projectPodwayDAG,
+	{domain.ToolPodway, "history attempts", podwayAttemptsV1}:    projectPodwayAttempts,
+	{domain.ToolPodway, "history blockers", podwayBlockersV1}:    projectPodwayBlockers,
+	{domain.ToolPodway, "history goal-revisions", podwayGoalsV1}: projectPodwayGoals,
+	{domain.ToolPodway, "group list", podwayGroupListV1}:         projectPodwayGroups,
+	{domain.ToolPodway, "group show", podwayGroupShowV1}:         projectPodwayGroup,
+	{domain.ToolPodway, "group prior-work", podwayPriorWorkV1}:   projectPodwayPriorWork,
+	{domain.ToolPodway, "archive list", podwayArchiveListV2}:     projectPodwayArchiveList,
+	{domain.ToolPodway, "archive show", podwayArchiveShowV1}:     projectPodwayArchiveShow,
+	{domain.ToolHaepari, "events", haepariSchema}:                projectHaepariBatch,
+	{domain.ToolHaepari, "events", observerSchema}:               projectHaepariRecord,
 }
 
 // ProjectRemote admits only successful data with a per-read DTO. Failure()
@@ -54,6 +66,9 @@ func ProjectCLIRead(result ReadResult, remote bool) (json.RawMessage, error) {
 		if err != nil {
 			return nil, err
 		}
+		if result.tool == domain.ToolPodway {
+			return rawJSON(projected), nil
+		}
 		data = projected
 	} else if !result.hasData {
 		return nil, nil
@@ -72,7 +87,9 @@ func cleanCLIRead(value any, tool domain.ToolID, field string) (any, bool) {
 	case object:
 		out := make(object, len(node))
 		for key, child := range node {
-			if privateCLIField(key, tool) || ContainsAbsolutePath(key) {
+			podwayCommand := tool == domain.ToolPodway &&
+				(field == "guidance" && key == "available_operations" || field == "lifecycle_guidance" && key == "operations")
+			if privateCLIField(key, tool) || podwayCommand || IsPrivateRef(key) || containsCLIPath(key, tool) {
 				continue
 			}
 			if clean, safe := cleanCLIRead(child, tool, key); safe {
@@ -86,7 +103,7 @@ func cleanCLIRead(value any, tool domain.ToolID, field string) (any, bool) {
 		for _, child := range node {
 			// Sanho lists whole filenames, including whitespace in components.
 			if name, ok := child.(string); sanhoPaths && ok {
-				if !absolutePathPrefix.MatchString(name) {
+				if !absolutePathPrefix.MatchString(name) && !IsPrivateRef(name) {
 					out = append(out, name)
 				}
 				continue
@@ -97,7 +114,13 @@ func cleanCLIRead(value any, tool domain.ToolID, field string) (any, bool) {
 		}
 		return out, true
 	case string:
-		return node, !ContainsAbsolutePath(node)
+		if IsPrivateRef(node) {
+			return nil, false
+		}
+		if tool == domain.ToolPodway && oneOf(field, "title", "task_title", "statement", "summary", "reason", "rationale", "text") {
+			return redactPodwayPaths(node), true
+		}
+		return node, !containsCLIPath(node, tool)
 	default:
 		return node, true
 	}
@@ -107,6 +130,8 @@ func privateCLIField(name string, tool domain.ToolID) bool {
 	switch strings.ToLower(cliFieldSeparators.Replace(name)) {
 	case "grantid", "requestkey", "mutationkey", "plantoken", "pagetoken", "nextpagetoken", "publicationurl":
 		return true
+	case "mutationtemplates", "allowedactions", "recovery":
+		return tool == domain.ToolPodway
 	case "actoremail", "docsrepourl":
 		return tool == domain.ToolSanho
 	}
@@ -128,7 +153,7 @@ func projectRemoteData(result ReadResult) (object, error) {
 		}
 	}
 	if !ok {
-		if len(result.remoteFields) == 0 {
+		if result.tool == domain.ToolPodway || len(result.remoteFields) == 0 {
 			return nil, ErrRemoteProjection
 		}
 		return scalars(doc, strings.Join(result.remoteFields, " ")), nil
@@ -141,6 +166,10 @@ func projectRemoteData(result ReadResult) (object, error) {
 	}
 	if !ok {
 		return nil, ErrRemoteProjection
+	}
+	if result.tool == domain.ToolPodway {
+		clean, _ := cleanCLIRead(dto, result.tool, "")
+		return clean.(object), nil
 	}
 	return dto, nil
 }
@@ -155,6 +184,10 @@ func EventReadData(result ReadResult, remote bool) (map[string]any, error) {
 	doc, ok := result.data.(object)
 	if !result.hasData || !ok {
 		return nil, ErrIncompatible
+	}
+	if result.tool == domain.ToolPodway {
+		clean, _ := cleanCLIRead(doc, result.tool, "")
+		return clean.(object), nil
 	}
 	return doc, nil
 }
@@ -182,7 +215,7 @@ func HasRemoteProjection(reg ReadRegistration) bool {
 	if reg.Tool == domain.ToolHaeryong && slices.Contains(reg.Schemas, HaeryongLibrarySchema) && haeryongLibraryProjections[reg.ID] != nil {
 		return true
 	}
-	return len(reg.Schemas) > 0 && (len(reg.RemoteFields) > 0 || slices.ContainsFunc(reg.Schemas, func(schema string) bool {
+	return len(reg.Schemas) > 0 && (reg.Tool != domain.ToolPodway && len(reg.RemoteFields) > 0 || slices.ContainsFunc(reg.Schemas, func(schema string) bool {
 		return remoteProjections[projectionKey{reg.Tool, reg.ID, schema}] != nil
 	}))
 }
@@ -298,27 +331,134 @@ func projectMulgaeStatus(doc object) (object, bool) {
 	return out, ok
 }
 
-func projectPodwayStatus(doc object) (object, bool) {
-	out := scalars(doc, "schema")
-	nestedScalars(out, doc, "session", "id lifecycle")
-	return out, true
-}
-
-func projectPodwayObserve(doc object) (object, bool) {
-	out := scalars(doc, "schema active_items_total active_items_truncated")
-	if status, ok := doc["status"].(object); ok {
-		out["status"], _ = projectPodwayStatus(status)
-	}
-	return out, true
-}
-
 const pathRoot = `(?:/|[a-z]:[\\/]|\\\\|~/)`
 
 var absolutePath = regexp.MustCompile(`(?i)(^|[\s=:()<>"'‘’“”\x60\[\],{}])` + pathRoot)
 var absolutePathPrefix = regexp.MustCompile(`(?i)^` + pathRoot)
+var webURLScheme = regexp.MustCompile(`(?i)(?:^|[^a-z0-9+.-])https?$`)
+var closingTag = regexp.MustCompile(`^/([a-zA-Z][a-zA-Z0-9-]*)>`)
+var pathEnd = regexp.MustCompile(`[\s<>"'‘’“”\x60\[\],{}();]`)
 
 // ContainsAbsolutePath recognizes host paths inside display text.
-func ContainsAbsolutePath(value string) bool { return absolutePath.MatchString(value) }
+func ContainsAbsolutePath(value string) bool {
+	return len(displayPaths(value)) != 0
+}
+
+func displayPaths(value string) [][2]int {
+	var paths [][2]int
+	for _, match := range absolutePath.FindAllStringSubmatchIndex(value, -1) {
+		start, end := match[3], match[1]
+		if len(paths) > 0 && start < paths[len(paths)-1][1] {
+			continue
+		}
+		if start > 0 && value[start-1] == ':' && strings.HasPrefix(value[start:], "//") &&
+			webURLScheme.MatchString(value[:start-1]) {
+			continue
+		}
+		if start > 0 {
+			if value[start-1] == '<' {
+				tag := closingTag.FindStringSubmatch(value[start:])
+				if len(tag) != 0 && strings.Contains(value[:start-1], "<"+tag[1]+">") {
+					continue
+				}
+			}
+			open, _ := utf8.DecodeLastRuneInString(value[:start])
+			close := map[rune]rune{'"': '"', '\'': '\'', '`': '`', '‘': '’', '“': '”'}[open]
+			if close != 0 {
+				if at := strings.IndexRune(value[end:], close); at >= 0 {
+					paths = append(paths, [2]int{start, end + at})
+					continue
+				}
+			}
+		}
+		stop := len(value)
+		if at := pathEnd.FindStringIndex(value[end:]); at != nil {
+			stop = end + at[0]
+		}
+		stop = end + len(strings.TrimRight(value[end:stop], ".:!?"))
+		paths = append(paths, [2]int{start, stop})
+	}
+	return paths
+}
+
+func containsCLIPath(value string, tool domain.ToolID) bool {
+	if tool == domain.ToolPodway {
+		return len(podwayDisplayPaths(value)) != 0
+	}
+	return ContainsAbsolutePath(value)
+}
+
+// Scan percent escapes as decoded text, but replace spans in the original
+// string so other text and URLs keep their original encoding.
+func podwayDisplayPaths(value string) [][2]int {
+	decoded := value
+	var offsets []int
+	for range 2 {
+		if !strings.Contains(decoded, "%") {
+			break
+		}
+		var next strings.Builder
+		next.Grow(len(decoded))
+		starts := make([]int, 0, len(decoded)+1)
+		for i := 0; i < len(decoded); {
+			start, b := i, decoded[i]
+			i++
+			if b == '%' && i+1 < len(decoded) {
+				if code, err := strconv.ParseUint(decoded[i:i+2], 16, 8); err == nil {
+					b, i = byte(code), i+2
+				}
+			}
+			if offsets != nil {
+				start = offsets[start]
+			}
+			starts = append(starts, start)
+			next.WriteByte(b)
+		}
+		if next.Len() == len(decoded) {
+			break
+		}
+		decoded, offsets = next.String(), append(starts, len(value))
+	}
+	paths := displayPaths(decoded)
+	if offsets == nil {
+		return paths
+	}
+	var spans [][2]int
+	for _, path := range paths {
+		start, end := offsets[path[0]], offsets[path[1]]
+		if len(spans) != 0 && start < spans[len(spans)-1][1] {
+			continue
+		}
+		// Encoded spaces inside an unquoted path are part of its token.
+		if path[1] < len(decoded) && value[end] == '%' {
+			r, _ := utf8.DecodeRuneInString(decoded[path[1]:])
+			if unicode.IsSpace(r) {
+				stop := len(value)
+				if at := pathEnd.FindStringIndex(value[end:]); at != nil {
+					stop = end + at[0]
+				}
+				end = end + len(strings.TrimRight(value[end:stop], ".:!?"))
+			}
+		}
+		spans = append(spans, [2]int{start, end})
+	}
+	return spans
+}
+
+func redactPodwayPaths(value string) string {
+	var out strings.Builder
+	last := 0
+	for _, match := range podwayDisplayPaths(value) {
+		out.WriteString(value[last:match[0]])
+		out.WriteString("[path redacted]")
+		last = match[1]
+	}
+	if last == 0 {
+		return value
+	}
+	out.WriteString(value[last:])
+	return out.String()
+}
 
 func haepariScalars(doc object, names string) object {
 	out := scalars(doc, names)

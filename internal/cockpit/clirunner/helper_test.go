@@ -16,12 +16,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rootkernel/gul/internal/cockpit/contracts"
 	"github.com/rootkernel/gul/internal/domain"
 )
 
 const fixtureName = "gul-cli-fixture"
 const fixtureVersion = "v0.2.10"
-const podwayPin = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+const podwayPin = contracts.PodwayV0219Digest
 
 type fixtureSpec struct {
 	HandshakeArgv []string
@@ -30,7 +31,13 @@ type fixtureSpec struct {
 	Body, Stderr  string
 	Exit          int
 	NextBody      string
+	Scripted      []fixtureReply
 	TermDelay     time.Duration
+}
+
+type fixtureReply struct {
+	Body string
+	Exit int
 }
 
 type fixtureEvent struct {
@@ -147,6 +154,18 @@ func TestHelperProcess(t *testing.T) {
 		exitWith(spec.Body, spec.Exit)
 	default:
 		logEvent("read")
+		if len(spec.Scripted) > 0 {
+			raw, err := os.ReadFile(filepath.Join(dir, "events"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			index := strings.Count(string(raw), `"Kind":"read"`) - 1
+			if index < 0 || index >= len(spec.Scripted) {
+				t.Fatalf("unexpected scripted read %d", index)
+			}
+			reply := spec.Scripted[index]
+			exitWith(reply.Body, reply.Exit)
+		}
 		if spec.NextBody != "" {
 			flag, err := os.OpenFile(filepath.Join(dir, "first"), os.O_CREATE|os.O_EXCL, 0600)
 			if os.IsExist(err) {

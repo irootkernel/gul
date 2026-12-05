@@ -129,19 +129,32 @@ func TestLastWaiterCancelsAndFlightRemainsDuringCleanup(t *testing.T) {
 
 func TestDifferentEffectArgumentsSerializePerTool(t *testing.T) {
 	r := testRunner()
-	reads := `[{"command":"status --compact","schema":"podway.compact-status-result/v5","remote":true,"class":"read_with_effect","effects":["network"]}]`
-	f := newFixture(t, domain.ToolPodway, fixtureSpec{
-		Handshake: published(domain.ToolPodway, reads, "[]"), Mode: "gate",
-		Body: `{"schema":"podway.output/v4","workspace":{"uuid":"u","latest_workspace_sequence":1},"generated_at":"now","result":{"schema":"podway.compact-status-result/v5"}}`,
+	var reads []contracts.CLIRead
+	for _, id := range requiredReads[domain.ToolSanho] {
+		read := contracts.CLIRead{Command: id, Schema: nativeReadSchemas[domain.ToolSanho][id], Class: "read", Remote: new(true)}
+		if id == "status" {
+			read.Class, read.Effects = "read_with_effect", []string{"network"}
+		}
+		reads = append(reads, read)
+	}
+	f := newFixture(t, domain.ToolSanho, fixtureSpec{
+		Handshake: published(domain.ToolSanho, string(jsonValue(t, reads)), "[]"), Mode: "gate",
+		Body: `{"project":"gul"}`,
 	})
 	tool := registerFixture(t, r, f)
-	a := asyncRead(t, t.Context(), tool, userRead("status --compact", newTarget(t)), Snapshot{})
+	first, second := newTarget(t), newTarget(t)
+	for _, target := range []Target{first, second} {
+		if err := os.Mkdir(filepath.Join(target.Root, ".git"), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a := asyncRead(t, t.Context(), tool, userRead("status", first), Snapshot{})
 	f.waitEvents(t, "read", 1)
-	b := asyncRead(t, t.Context(), tool, userRead("status --compact", newTarget(t)), Snapshot{})
+	b := asyncRead(t, t.Context(), tool, userRead("status", second), Snapshot{})
 	eventually(t, func() bool {
 		r.mu.Lock()
 		defer r.mu.Unlock()
-		return len(r.flights) == 2 && r.active[domain.ToolPodway] == 1
+		return len(r.flights) == 2 && r.active[domain.ToolSanho] == 1
 	}, "separate effect flights")
 	if len(f.events(t, "read")) != 1 {
 		t.Fatal("concurrent effect reads ran for one tool")
@@ -153,7 +166,7 @@ func TestDifferentEffectArgumentsSerializePerTool(t *testing.T) {
 }
 
 func TestToolConcurrencyCaps(t *testing.T) {
-	const podwaySuccess = `{"schema":"podway.output/v4","workspace":{"uuid":"u","latest_workspace_sequence":1},"generated_at":"now","result":{"schema":"podway.compact-status-result/v5"}}`
+	const podwaySuccess = `{"schema":"podway.output/v4","workspace":{"uuid":"u","latest_workspace_sequence":1},"generated_at":"now","result":{"schema":"podway.scoped-compact-status-result/v1"}}`
 	for _, tc := range []struct {
 		id                    domain.ToolID
 		cap                   int

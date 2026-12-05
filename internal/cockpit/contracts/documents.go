@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -75,16 +77,24 @@ type Handshake struct {
 }
 
 type CLIRead struct {
-	Command      string   `json:"command"`
-	Schema       string   `json:"schema,omitempty"`
-	Schemas      []string `json:"schemas,omitempty"`
-	Remote       *bool    `json:"remote"`
-	LocalFlags   []string `json:"local_flags,omitempty"`
-	NetworkFlags []string `json:"network_flags,omitempty"`
-	LocalEffects []string `json:"local_effects,omitempty"`
-	Class        string   `json:"class,omitempty"`
-	Effects      []string `json:"effects,omitempty"`
-	Selector     string   `json:"selector,omitempty"`
+	Command      string           `json:"command"`
+	Schema       string           `json:"schema,omitempty"`
+	Schemas      []string         `json:"schemas,omitempty"`
+	Remote       *bool            `json:"remote"`
+	LocalFlags   []string         `json:"local_flags,omitempty"`
+	NetworkFlags []string         `json:"network_flags,omitempty"`
+	LocalEffects []string         `json:"local_effects,omitempty"`
+	Class        string           `json:"class,omitempty"`
+	Effects      []string         `json:"effects,omitempty"`
+	Selector     string           `json:"selector,omitempty"`
+	Target       *string          `json:"target,omitempty"`
+	Route        *string          `json:"route,omitempty"`
+	Variants     []CLIReadVariant `json:"variants,omitempty"`
+}
+
+type CLIReadVariant struct {
+	Schema        string          `json:"schema"`
+	SelectorValue json.RawMessage `json:"selector_value"`
 }
 
 type object = map[string]any
@@ -232,7 +242,8 @@ var (
 	eventFields    = fields("mode scope path operation marker resync_event")
 	httpErrFields  = fields("code http_status action_class retryable")
 	cliErrFields   = fields("code exit_code action_class retryable")
-	readFields     = fields("command schema schemas remote local_flags network_flags local_effects class effects selector")
+	variantFields  = fields("schema selector_value")
+	readFields     = cliReadFields()
 	describeFields = policyFields{
 		"schema": nil, "tool": nil, "tool_version": nil, "instance_id": nil,
 		"peer_check": nil, "api": &apiFields, "manifest": nil, "events": &eventFields,
@@ -243,6 +254,12 @@ var (
 		"read_schemas": &readFields, "errors": &cliErrFields,
 	}
 )
+
+func cliReadFields() policyFields {
+	out := fields("command schema schemas remote local_flags network_flags local_effects class effects selector target route")
+	out["variants"] = &variantFields
+	return out
+}
 
 func ReadDescribe(raw []byte, expected domain.ToolID) (Describe, error) {
 	doc, err := policyDocument(raw, describeFields, true)
@@ -304,6 +321,12 @@ func ReadHandshake(raw []byte, reg domain.ToolRegistration) (Handshake, error) {
 		doc["name"] = string(reg.ID)
 		policyPath = "/result"
 	}
+	if reg.ID == domain.ToolPodway {
+		// The pre-PANEL probe identifies the binary contract. Its output
+		// cannot supply policy for the digest-bound reads.
+		delete(doc, "read_schemas")
+		delete(doc, "errors")
+	}
 	doc, err = validatedPolicy(doc, handshakeFields, policyPath, true)
 	if err != nil {
 		return Handshake{}, err
@@ -328,36 +351,177 @@ func ReadHandshake(raw []byte, reg domain.ToolRegistration) (Handshake, error) {
 		return Handshake{}, fmt.Errorf("%w: incomplete published handshake", ErrIncompatible)
 	}
 	readEntries, _ := doc["read_schemas"].([]any)
+	seen := map[[2]string]bool{}
 	for i := range handshake.ReadSchemas {
 		read := &handshake.ReadSchemas[i]
 		entry, _ := readEntries[i].(object)
-		if _, ok := entry["command"].(string); !ok {
-			return Handshake{}, fmt.Errorf("%w: missing CLI command", ErrIncompatible)
+		if err := read.validate(entry, reg.CLITargetKind()); err != nil {
+			return Handshake{}, err
 		}
-		if _, present := entry["class"]; !present {
-			read.Class = "read"
+		key := read.Binding()
+		if seen[key] {
+			return Handshake{}, fmt.Errorf("%w: duplicate CLI route and command", ErrIncompatible)
 		}
-		if read.Remote == nil || (read.Schema == "") == (len(read.Schemas) == 0) ||
-			!oneOf(read.Class, "read", "read_with_effect") || !validEffects(read.Effects) ||
-			read.Class == "read_with_effect" && len(read.Effects) == 0 ||
-			!allOf(read.LocalEffects, "cache", "lock") {
-			return Handshake{}, fmt.Errorf("%w: CLI read policy", ErrIncompatible)
-		}
-		schemas := read.Schemas
-		if read.Schema != "" {
-			schemas = []string{read.Schema}
-		}
-		for _, schema := range schemas {
-			if schema == "" || reg.Pin.Kind == domain.PinSchemaRange &&
-				reg.ObservedHealth(domain.ToolObservation{Identity: schema}) != domain.ToolCompatible {
-				return Handshake{}, fmt.Errorf("%w: CLI read schema", ErrIncompatible)
-			}
-		}
+		seen[key] = true
 	}
 	if err := validateErrors(handshake.Errors, false, reg.ID == domain.ToolGaebokchi); err != nil {
 		return Handshake{}, err
 	}
 	return handshake, nil
+}
+
+var (
+	cliRoute        = regexp.MustCompile(`^[a-z][a-z0-9._-]{0,127}$`)
+	decimalSelector = regexp.MustCompile(`^-?[0-9]+$`)
+)
+
+// Binding identifies a distinct handshake entry before Gul assigns a read ID.
+func (read CLIRead) Binding() [2]string {
+	var route string
+	if read.Route != nil {
+		route = *read.Route
+	}
+	return [2]string{route, read.Command}
+}
+
+func (read CLIRead) ValidRoute() bool {
+	return read.Route == nil || cliRoute.MatchString(*read.Route)
+}
+
+func (read *CLIRead) validate(entry object, targetKind string) error {
+	if _, ok := entry["command"].(string); !ok {
+		return fmt.Errorf("%w: missing CLI command", ErrIncompatible)
+	}
+	if _, present := entry["class"]; !present {
+		read.Class = "read"
+	}
+	_, route := entry["route"]
+	_, target := entry["target"]
+	_, schema := entry["schema"]
+	_, schemas := entry["schemas"]
+	_, variants := entry["variants"]
+	_, selector := entry["selector"]
+	if read.Remote == nil || !oneOf(read.Class, "read", "read_with_effect") ||
+		!validEffects(read.Effects) || read.Class == "read_with_effect" && len(read.Effects) == 0 ||
+		!allOf(read.LocalEffects, "cache", "lock") || route && read.Route == nil || !read.ValidRoute() ||
+		target && (read.Target == nil || *read.Target != domain.TargetNone && *read.Target != targetKind) {
+		return fmt.Errorf("%w: CLI read policy", ErrIncompatible)
+	}
+	switch {
+	case schema && !schemas && !variants && !selector && read.Schema != "":
+		return nil
+	case schemas && !schema && !variants && len(read.Schemas) != 0 && !slices.Contains(read.Schemas, ""):
+		return nil
+	case variants && !schema && !schemas && strings.TrimSpace(read.Selector) != "" && len(read.Variants) != 0:
+		seen := map[struct {
+			schema   string
+			value    selectorValue
+			wildcard bool
+		}]bool{}
+		for _, variant := range read.Variants {
+			value, wildcard, ok := variant.selector()
+			key := struct {
+				schema   string
+				value    selectorValue
+				wildcard bool
+			}{variant.Schema, value, wildcard}
+			if variant.Schema == "" || !ok || seen[key] {
+				return fmt.Errorf("%w: invalid or duplicate CLI read variant", ErrIncompatible)
+			}
+			seen[key] = true
+		}
+		return nil
+	default:
+		return fmt.Errorf("%w: CLI read schemas", ErrIncompatible)
+	}
+}
+
+type selectorValue struct {
+	literal string
+	digits  string
+	zeroes  int64
+}
+
+func selectorString(value string) selectorValue {
+	if decimalSelector.MatchString(value) {
+		integer, _ := selectorInteger(value)
+		return integer
+	}
+	return selectorValue{literal: value}
+}
+
+// selectorInteger keeps the sign and significant digits separate from the
+// trailing-zero count, so the exponent cannot expand the mantissa.
+func selectorInteger(token string) (selectorValue, bool) {
+	negative := strings.HasPrefix(token, "-")
+	mantissa := strings.TrimPrefix(token, "-")
+	var exponentText string
+	if i := strings.IndexAny(mantissa, "eE"); i >= 0 {
+		mantissa, exponentText = mantissa[:i], mantissa[i+1:]
+	}
+	whole, fraction, _ := strings.Cut(mantissa, ".")
+	digits := strings.TrimLeft(whole+fraction, "0")
+	if digits == "" {
+		return selectorValue{digits: "0"}, true
+	}
+	significant := strings.TrimRight(digits, "0")
+	offset := int64(len(digits) - len(significant) - len(fraction))
+	var exponent int64
+	if exponentText != "" {
+		var err error
+		exponent, err = strconv.ParseInt(exponentText, 10, 64)
+		if err != nil {
+			return selectorValue{}, false
+		}
+	}
+	if exponent < -offset || offset > 0 && exponent > math.MaxInt64-offset {
+		return selectorValue{}, false
+	}
+	if negative {
+		significant = "-" + significant
+	}
+	return selectorValue{digits: significant, zeroes: offset + exponent}, true
+}
+
+func (v CLIReadVariant) selector() (value selectorValue, wildcard, ok bool) {
+	if len(v.SelectorValue) == 0 {
+		return selectorValue{}, false, false
+	}
+	if bytes.Equal(v.SelectorValue, []byte("null")) {
+		return selectorValue{}, true, true
+	}
+	if v.SelectorValue[0] == '"' {
+		var literal string
+		if json.Unmarshal(v.SelectorValue, &literal) != nil {
+			return selectorValue{}, false, false
+		}
+		return selectorString(literal), false, true
+	}
+	first := v.SelectorValue[0]
+	if first != '-' && (first < '0' || first > '9') {
+		return selectorValue{}, false, false
+	}
+	value, ok = selectorInteger(string(v.SelectorValue))
+	return value, false, ok
+}
+
+// DeclaredSchemas selects a consumer value or an explicitly shared variant.
+func (read CLIRead) DeclaredSchemas(selector, value string) []string {
+	if len(read.Variants) == 0 {
+		if read.Schema != "" {
+			return []string{read.Schema}
+		}
+		return read.Schemas
+	}
+	var schemas []string
+	selected := selectorString(value)
+	for _, variant := range read.Variants {
+		normalized, wildcard, ok := variant.selector()
+		if ok && (wildcard || selector != "" && read.Selector == selector && selected == normalized) && !slices.Contains(schemas, variant.Schema) {
+			schemas = append(schemas, variant.Schema)
+		}
+	}
+	return schemas
 }
 
 func checkCLIIdentity(reg domain.ToolRegistration, handshake Handshake) error {
@@ -389,34 +553,25 @@ func interimHandshake(tool domain.ToolID) ([]CLIRead, []ErrorEntry, error) {
 	}
 	switch tool {
 	case domain.ToolPodway:
-		reads := []CLIRead{
-			read("status --compact", "podway.compact-status-result/v5", true),
-			read("--contract-generation 2 observe", podwayObserveV6, true),
-			read("history dag", "podway.successor-history-dag-result/v1", true),
-			read("history attempts", "podway.successor-history-attempts-result/v1", true),
-			read("history blockers", "podway.successor-history-blockers-result/v1", true),
-			read("history goal-revisions", "podway.successor-goal-revision-history-result/v1", true),
-			read("group list", "podway.successor-group-list-result/v1", true),
-			read("group show", "podway.successor-group-show-result/v1", true),
-			read("group prior-work", "podway.successor-history-prior-work-result/v1", true),
-			read("archive list", "podway.session-archive-list-result/v2", true),
-			read("archive show", "podway.session-archive-show-result/v3", true),
-			read("history item", "podway.successor-history-item-result/v1", false),
-		}
-		return reads, podwayErrors(), nil
+		return podwayReads(), podwayErrors(), nil
 	case domain.ToolSanho:
 		return []CLIRead{
 			read("status", sanhoStatusSchema, true), read("log", sanhoLogSchema, true),
 			read("preview", "sanho.preview", true), read("sync --inspect", "sanho.sync-inspect", true),
-			read("version", "sanho.version", false), read("state --all", sanhoStateSchema, false),
+			targetlessRead(read("version", "sanho.version", false)), targetlessRead(read("state --all", sanhoStateSchema, false)),
 		}, sanhoErrors(), nil
 	case domain.ToolGaebokchi:
 		usage := read("", usageSchema, true)
 		usage.Class, usage.Effects = "read_with_effect", []string{"provider-network"}
-		return []CLIRead{usage, read("version", "gaebokchi.version", false)}, nil, nil
+		return []CLIRead{targetlessRead(usage), targetlessRead(read("version", "gaebokchi.version", false))}, nil, nil
 	default:
 		return nil, nil, fmt.Errorf("%w: no registered interim handshake", ErrIncompatible)
 	}
+}
+
+func targetlessRead(read CLIRead) CLIRead {
+	read.Target = new(domain.TargetNone)
+	return read
 }
 
 func validRoute(route string) bool {

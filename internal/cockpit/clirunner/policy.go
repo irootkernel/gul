@@ -122,6 +122,8 @@ func commandEnvironment(declared map[string]string, lookupEnv func(string) (stri
 	return env
 }
 
+const neutralCLIWorkingDirectory = "/"
+
 func validateTarget(reg domain.ToolRegistration, target Target, targetless bool) (rootID, error) {
 	if targetless || reg.CLI.TargetMode == domain.TargetNone {
 		if target != (Target{}) {
@@ -157,34 +159,75 @@ type readPolicy struct {
 	entry        contracts.CLIRead
 }
 
-func registeredReads(reg domain.ToolRegistration, handshake contracts.Handshake, raw []byte) (map[string]readPolicy, error) {
+var requiredReads = map[domain.ToolID][]string{
+	domain.ToolPodway:    contracts.PodwayReadIDs(),
+	domain.ToolSanho:     {"status", "log", "preview", "sync --inspect", "state --all"},
+	domain.ToolGaebokchi: {""},
+	domain.ToolGaori:     {"runs list"},
+	domain.ToolMulgae:    {"runs list", "status", "inspect", "findings"},
+}
+
+var nativeReadSchemas = map[domain.ToolID]map[string]string{
+	domain.ToolSanho: {
+		"status": "sanho.status", "log": "sanho.log", "preview": "sanho.preview",
+		"sync --inspect": "sanho.sync-inspect", "state --all": "sanho.state", "version": "sanho.version",
+	},
+	domain.ToolGaebokchi: {"": "gaebokchi.usage-snapshot/v1"},
+}
+
+func registeredReads(reg domain.ToolRegistration, handshake contracts.Handshake) (map[string]readPolicy, error) {
 	profile := map[domain.ToolID]contracts.EnvelopeProfile{
 		domain.ToolPodway: contracts.ProfilePodway, domain.ToolGaori: contracts.ProfileGaori,
 		domain.ToolMulgae: contracts.ProfileAquarium, domain.ToolSanho: contracts.ProfileSanho,
 		domain.ToolGaebokchi: contracts.ProfileGaebokchi,
 	}[reg.ID]
 	reads := make(map[string]readPolicy)
+	bindings := make(map[[2]string]bool)
 	for _, entry := range handshake.ReadSchemas {
-		id := entry.Command
-		if reg.ID == domain.ToolPodway &&
-			(id == "observe" || id == "--contract-generation 2 observe" && publishedPodwayReads(raw)) {
-			if entry.Selector != "contract_generation" && entry.Selector != "2" {
-				return nil, fmt.Errorf("%w: Podway observe contract generation selector", contracts.ErrIncompatible)
-			}
-			id = "--contract-generation 2 observe"
+		binding := entry.Binding()
+		if !entry.ValidRoute() || bindings[binding] {
+			return nil, fmt.Errorf("%w: invalid or duplicate CLI read binding", contracts.ErrIncompatible)
 		}
-		if !knownRead(reg.ID, id) {
+		bindings[binding] = true
+
+		id, schema, remote := binding[1], nativeReadSchemas[reg.ID][binding[1]], true
+		var selector, value string
+		switch reg.ID {
+		case domain.ToolPodway:
+			var valid bool
+			id, schema, remote, valid = contracts.PodwayReadBinding(entry)
+			if !valid || id == "" {
+				continue
+			}
+			selector, value = "contract_generation", contracts.PodwayGeneration
+		case domain.ToolGaori:
+			if !slices.Contains([]string{"runs list", "runs show", "runs stats", "runs estimate", "excerpt",
+				"config check", "parsers list", "parsers catalog"}, id) {
+				continue
+			}
+		case domain.ToolMulgae:
+			if !slices.Contains([]string{"status", "runs list", "inspect", "findings", "read-finding", "read-report"}, id) {
+				continue
+			}
+		default:
+			if schema == "" {
+				continue
+			}
+		}
+		var schemas []string
+		for _, declared := range entry.DeclaredSchemas(selector, value) {
+			if declared == schema || reg.Pin.Kind == domain.PinSchemaRange &&
+				reg.ObservedHealth(domain.ToolObservation{Identity: declared}) == domain.ToolCompatible {
+				schemas = append(schemas, declared)
+			}
+		}
+		if len(schemas) == 0 {
 			continue
 		}
-		if _, duplicate := reads[id]; duplicate {
-			return nil, fmt.Errorf("%w: duplicate CLI read", contracts.ErrIncompatible)
+		if _, exists := reads[id]; exists {
+			return nil, fmt.Errorf("%w: CLI bindings collide on read %q", contracts.ErrIncompatible, id)
 		}
-		schemas := entry.Schemas
-		if entry.Schema != "" {
-			schemas = []string{entry.Schema}
-		}
-		// The native usage read always contacts providers, even on producers
-		// that advertise the default read class.
+		// The native usage read always contacts providers.
 		if reg.ID == domain.ToolGaebokchi {
 			entry.Class = "read_with_effect"
 		}
@@ -199,55 +242,15 @@ func registeredReads(reg domain.ToolRegistration, handshake contracts.Handshake,
 		}
 		reads[id] = readPolicy{entry: entry, registration: contracts.ReadRegistration{
 			Tool: reg.ID, ID: id, Profile: profile, Schemas: schemas, FlatSchemas: flatSchemas, ToolVersion: handshake.Version,
-			Remote: *entry.Remote && reg.Remote, Errors: handshake.Errors,
+			Remote: remote && *entry.Remote && reg.Remote, Errors: handshake.Errors,
 		}}
 	}
+	for _, id := range requiredReads[reg.ID] {
+		if _, ok := reads[id]; !ok {
+			return nil, fmt.Errorf("%w: missing compatible CLI read %q", contracts.ErrIncompatible, id)
+		}
+	}
 	return reads, nil
-}
-
-// ReadHandshake supplies an interim read set when the verified document omits read_schemas.
-func publishedPodwayReads(raw []byte) bool {
-	var doc map[string]json.RawMessage
-	_ = json.Unmarshal(raw, &doc)
-	var schema string
-	_ = json.Unmarshal(doc["schema"], &schema)
-	if schema == string(contracts.ProfilePodway) {
-		result := doc["result"]
-		doc = nil
-		_ = json.Unmarshal(result, &doc)
-	}
-	return doc["read_schemas"] != nil
-}
-
-func knownRead(tool domain.ToolID, id string) bool {
-	switch tool {
-	case domain.ToolPodway:
-		switch id {
-		case "status --compact", "--contract-generation 2 observe", "history dag", "history attempts",
-			"history blockers", "history goal-revisions", "history item", "group list", "group show",
-			"group prior-work", "archive list", "archive show":
-			return true
-		}
-	case domain.ToolSanho:
-		switch id {
-		case "status", "log", "preview", "sync --inspect", "state --all", "version":
-			return true
-		}
-	case domain.ToolGaebokchi:
-		return id == ""
-	case domain.ToolGaori:
-		switch id {
-		case "runs list", "runs show", "runs stats", "runs estimate", "excerpt",
-			"config check", "parsers list", "parsers catalog":
-			return true
-		}
-	case domain.ToolMulgae:
-		switch id {
-		case "status", "runs list", "inspect", "findings", "read-finding", "read-report":
-			return true
-		}
-	}
-	return false
 }
 
 func carriesFlag(argv, flags []string) bool {
@@ -295,6 +298,19 @@ func (t *Tool) BackgroundRead(req Request) (contracts.ReadRegistration, error) {
 	return call.policy.registration, err
 }
 
+// Targetless reports the effective target from the verified read policy.
+func (t *Tool) Targetless(id string) bool {
+	policy, ok := t.reads[id]
+	if !ok {
+		return false
+	}
+	if policy.entry.Target != nil {
+		return *policy.entry.Target == domain.TargetNone
+	}
+	return t.reg.CLI.TargetMode == domain.TargetNone ||
+		t.reg.ID == domain.ToolSanho && (id == "version" || id == "state --all")
+}
+
 func (t *Tool) prepare(req Request) (invocation, error) {
 	policy, ok := t.reads[req.ReadID]
 	if !ok {
@@ -317,8 +333,7 @@ func (t *Tool) prepare(req Request) (invocation, error) {
 		return invocation{}, ErrPurpose
 	}
 
-	targetless := t.reg.ID == domain.ToolGaebokchi ||
-		t.reg.ID == domain.ToolSanho && (req.ReadID == "version" || req.ReadID == "state --all")
+	targetless := t.Targetless(req.ReadID)
 	root, err := validateTarget(t.reg, req.Target, targetless)
 	if err != nil {
 		return invocation{}, err
@@ -352,7 +367,10 @@ func (t *Tool) prepare(req Request) (invocation, error) {
 func readArgv(policy readPolicy, p ReadParams, purpose Purpose) ([]string, error) {
 	id, tool := policy.registration.ID, policy.registration.Tool
 	var args arguments
-	if id != "" {
+	if tool == domain.ToolPodway {
+		args.argv = append([]string{"--contract-generation", contracts.PodwayGeneration},
+			strings.Fields(strings.TrimPrefix(id, "--contract-generation "+contracts.PodwayGeneration+" "))...)
+	} else if id != "" {
 		args.argv = strings.Fields(id)
 	}
 	switch tool {
@@ -364,7 +382,7 @@ func readArgv(policy readPolicy, p ReadParams, purpose Purpose) ([]string, error
 			}
 		case "archive show":
 			args.token("--session-id", &p.SessionID, true)
-		case "archive list", "--contract-generation 2 observe":
+		case "archive list", contracts.PodwayObserveID:
 		default:
 			session := p.SessionID
 			args.token("--session", &p.SessionID, true)
@@ -384,9 +402,11 @@ func readArgv(policy readPolicy, p ReadParams, purpose Purpose) ([]string, error
 				args.token("--item", &p.ItemID, true)
 			}
 			args.toggle("--archived", &p.Archived)
-			args.token("--page-token", &p.Cursor, false)
+			if id != "history dag" {
+				args.token("--page-token", &p.Cursor, false)
+			}
 			if id != "history dag" && id != "history item" {
-				args.number("--limit", &p.Limit, 100, 0)
+				args.number("--limit", &p.Limit, 64, 32)
 			}
 		}
 	case domain.ToolSanho:

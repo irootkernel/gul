@@ -1490,11 +1490,23 @@ A foundation Task never claims complete authenticated or live assembly evidence.
 
 ## 15.2 Read-only Podway observations
 
-E22 reads Podway directly through public CLI JSON on an exact contract pin.
-Gul displays the pinned graph with one cursor for the active attempt and at
-most one selected group execution, alongside workflow execution identity,
-change markers and freshness. Duplicate reads and reconnect preserve
-observations. Missing or stale data is displayed explicitly.
+The CLI runner verifies the Podway v0.2.19 identity before binding its
+twelve reads to generation 2, exact result schemas and the static error
+table. Workspace-attached reads get an explicit physical worktree flag.
+The runner executes target-less reads and identity probes in `/` after
+confirming `/.git` is absent.
+
+The runner binds DAG pages to the requested session, location, definition
+and scope and checks their session revision, scalar offsets and total. It
+checks the digest of the joined UTF-8 graph before parsing. A stale token
+restarts the query once within the original deadline. Other failures leave
+the last complete snapshot available.
+
+Invoke and SSE share the DTOs for the eleven remote reads. Both browser
+origins strip native mutation guidance. The remote DTOs omit private refs
+and redact absolute paths in approved display fields. E22-T3 uses the graph
+and observed cursor for the active attempt and selected group, alongside
+workflow identity, change markers and freshness.
 
 Gul's UI, backend and API expose no FSM edit, jump, skip, force-complete, rerun
 or count reset. Users may ask through ordinary prompts judged by the

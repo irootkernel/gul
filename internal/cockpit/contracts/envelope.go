@@ -23,16 +23,27 @@ const (
 )
 
 const (
-	sorageSchema      = "sorage.envelope/v1"
-	haepariSchema     = "haepari.envelope/v1"
-	observerSchema    = "haepari.observer/v1"
-	podwaySchema      = "podway.output/v4"
-	podwayErrorSchema = "podway.error/v2"
-	usageSchema       = "gaebokchi.usage-snapshot/v1"
-	sanhoStatusSchema = "sanho.status"
-	sanhoLogSchema    = "sanho.log"
-	sanhoStateSchema  = "sanho.state"
-	podwayObserveV6   = "podway.observation-result/v6"
+	sorageSchema        = "sorage.envelope/v1"
+	haepariSchema       = "haepari.envelope/v1"
+	observerSchema      = "haepari.observer/v1"
+	podwaySchema        = "podway.output/v4"
+	podwayErrorSchema   = "podway.error/v2"
+	usageSchema         = "gaebokchi.usage-snapshot/v1"
+	sanhoStatusSchema   = "sanho.status"
+	sanhoLogSchema      = "sanho.log"
+	sanhoStateSchema    = "sanho.state"
+	podwayStatusV1      = "podway.scoped-compact-status-result/v1"
+	podwayObserveV8     = "podway.observation-result/v8"
+	podwayDAGV1         = "podway.successor-history-dag-result/v1"
+	podwayAttemptsV1    = "podway.successor-history-attempts-result/v1"
+	podwayBlockersV1    = "podway.successor-history-blockers-result/v1"
+	podwayGoalsV1       = "podway.successor-goal-revision-history-result/v1"
+	podwayItemV1        = "podway.successor-history-item-result/v1"
+	podwayGroupListV1   = "podway.successor-group-list-result/v1"
+	podwayGroupShowV1   = "podway.successor-group-show-result/v1"
+	podwayPriorWorkV1   = "podway.successor-history-prior-work-result/v1"
+	podwayArchiveListV2 = "podway.session-archive-list-result/v2"
+	podwayArchiveShowV1 = "podway.successor-session-archive-show-result/v1"
 )
 
 // ReadRegistration comes from Gul's allowlist and a verified producer
@@ -49,7 +60,7 @@ type ReadRegistration struct {
 	Remote       bool
 	RemoteFields []string // Optional pinned scalar DTO, scoped to this exact operation and schema.
 	ToolVersion  string
-	Errors       []ErrorEntry // A non-nil published table supersedes an interim table.
+	Errors       []ErrorEntry // Verified published or pin-bound error table.
 }
 
 type ReadInput struct {
@@ -355,6 +366,12 @@ func (r ReadResult) decodePodway(reg ReadRegistration, input ReadInput, doc obje
 		return r.fail(reg, doc), nil
 	case podwaySchema:
 		result, _ := doc["result"].(object)
+		if r.id == "archive list" {
+			rows, ok := result["sessions"].([]any)
+			if !ok || len(rows) > 256 {
+				return ReadResult{}, fmt.Errorf("%w: Podway archive window", ErrIncompatible)
+			}
+		}
 		r.meta.Schema = textField(result, "schema")
 		if r.meta.Schema == "" || !slices.Contains(reg.Schemas, r.meta.Schema) || unsuccessful(input) {
 			return ReadResult{}, fmt.Errorf("%w: unregistered Podway result", ErrIncompatible)
@@ -372,6 +389,26 @@ func (r ReadResult) decodePodway(reg ReadRegistration, input ReadInput, doc obje
 		return r.success(doc, "result")
 	}
 	return ReadResult{}, fmt.Errorf("%w: unregistered Podway envelope", ErrIncompatible)
+}
+
+// WithPodwayDAGGraph replaces transport framing with an assembled graph.
+func (r ReadResult) WithPodwayDAGGraph(raw []byte) (ReadResult, error) {
+	page, ok := r.data.(object)
+	if r.tool != domain.ToolPodway || r.id != "history dag" || r.meta.Schema != podwayDAGV1 || !ok {
+		return ReadResult{}, ErrIncompatible
+	}
+	graph, err := jsonObject(raw)
+	if err != nil {
+		return ReadResult{}, err
+	}
+	detail, _ := page["detail"].(object)
+	if textField(graph, "definition_digest") != textField(detail, "definition_digest") {
+		return ReadResult{}, ErrIncompatible
+	}
+	data := scalars(page, "schema workspace session session_location session_revision")
+	data["detail"], data["graph"] = detail, graph
+	r.data, r.meta.NextCursor = data, nil
+	return r, nil
 }
 
 func (r ReadResult) decodeSanho(reg ReadRegistration, doc object) (ReadResult, error) {

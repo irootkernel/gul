@@ -81,7 +81,7 @@ func TestProjectMulgaeAndPodwayKeepNativePrivateFieldsOnMac(t *testing.T) {
 		t.Fatalf("Mulgae local=%s remote=%s", got.LocalData(), raw)
 	}
 	got = readFixture(t, podwayRead(), podwayResponse, new(0))
-	if raw := remoteFixture(t, got); raw != `{"active_items_total":3,"schema":"podway.observation-result/v6","status":{"schema":"podway.compact-status-result/v5","session":{"id":"session","lifecycle":"running"}}}` ||
+	if raw := remoteFixture(t, got); raw != `{"cursor":{"session":"session","session_revision":12},"lifecycle":"running","retained_group_count":3,"schema":"podway.observation-result/v8"}` ||
 		!strings.Contains(string(got.LocalData()), `"argv":["--worktree","/private/workspace"]`) ||
 		!strings.Contains(string(got.LocalWorkspace()), `"root":"/private/workspace"`) {
 		t.Fatalf("Podway local=%s workspace=%s remote=%s", got.LocalData(), got.LocalWorkspace(), raw)
@@ -318,5 +318,78 @@ func TestHaeryongLibraryRejectsStructuredHostPaths(t *testing.T) {
 				t.Fatalf("accepted invalid structured field: %s", out)
 			}
 		})
+	}
+}
+
+func TestPodwayRemoteReadAllowlists(t *testing.T) {
+	for _, tc := range []struct{ id, schema, fields, keep string }{
+		{"status --compact", podwayStatusV1, `"cursor":{"session":"session","attempt":{"node":"step","value":"CANARY","scope":{"kind":"base","root":"CANARY"}}},"items":[{"item":"safe","value":"CANARY"}]`, `"scope":{"kind":"base"}`},
+		{PodwayObserveID, podwayObserveV8, `"guidance":{"ready":true,"items":[{"item":"safe","satisfied":false,"value":"CANARY"}],"available_operations":"CANARY"},"goal":{"criteria":[{"id":"safe","actor":"CANARY"}]},"open_blockers":["id",{"value":"CANARY"},"aq%3Apodway%3Apage-token%3APRIVATE"]`, `"open_blockers":["id"]`},
+		{"history dag", podwayDAGV1, `"detail":{"scope":{"kind":"base","root":"CANARY"},"definition_digest":"digest","projection_digest":"digest"},"graph":{"nodes":[{"id":"safe","definition":"CANARY"}],"edges":[{"effect":"advance","argv":"CANARY"}],"execution_group":{"anchor":"safe","source":"CANARY"}}`, `"execution_group":{"anchor":"safe"}`},
+		{"history attempts", podwayAttemptsV1, `"total":2,"truncated":true,"rows":[{"decision":{"option":"safe","goal_assessment":{"revision":1,"actor":"CANARY"}},"items":[{"item":"safe","location":"CANARY"}]}]`, `"goal_assessment":{"revision":1}`},
+		{"history blockers", podwayBlockersV1, `"attempt":{"node":"safe","scope":{"kind":"base","root":"CANARY"}},"rows":[{"blocker_id":"safe","data":"CANARY"}]`, `"blocker_id":"safe"`},
+		{"history goal-revisions", podwayGoalsV1, `"rows":[{"closure":{"cause":"goal_revision","source":{"node":"safe","argv":"CANARY"},"feedback":{"text":"safe","working_copy_basis":"CANARY"}}}]`, `"feedback":{"text":"safe"}`},
+		{"group list", podwayGroupListV1, `"rows":[{"execution":"safe","working_copy_basis":"CANARY","decision_entries_total":4}]`, `"decision_entries_total":4`},
+		{"group show", podwayGroupShowV1, `"total":64,"truncated":true,"group":{"summary":{"execution":"safe","plan":"CANARY"}},"rows":[{"assessment":[{"source":{"node":"safe","actor":"CANARY"},"items":[{"binding":{"item":"safe","location":"CANARY"},"scalar":"CANARY"}]}],"guard_bindings":[{"binding":{"item":"safe","location":"CANARY"}}]}]`, `"truncated":true`},
+		{"group prior-work", podwayPriorWorkV1, `"total":13,"truncated":true,"group":{"predecessor":{"execution":"safe","root":"CANARY"}},"rows":[{"source":{"item":{"item":"safe","value":"CANARY"},"attempt":{"node":"safe","root":"CANARY"}}}]`, `"total":13`},
+		{"archive list", podwayArchiveListV2, `"count":256,"truncated":true,"oldest":{"archive_slot":1,"root":"CANARY"},"sessions":[{"session_id":"safe","archived_at_ms":9,"actor":"CANARY"}]`, `"count":256`},
+		{"archive show", podwayArchiveShowV1, `"archive":{"session_id":"safe","root":"CANARY"},"disposition":{"kind":"not_required","reason":"safe","reference":"CANARY"},"observation":{"schema":"podway.observation-result/v8","items":null,"guidance":{"ready":true,"available_operations":"CANARY"}},"attempt_history":{"attempts":[{"items":[{"item":"safe","value":"CANARY"}]}]}`, `"items":[{"item":"safe"}]`},
+	} {
+		t.Run(tc.id, func(t *testing.T) {
+			result, err := jsonObject([]byte(`{"schema":"` + tc.schema + `","next_page_token":"CANARY",` + tc.fields + `}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			reg := ReadRegistration{Tool: domain.ToolPodway, ID: tc.id, Profile: ProfilePodway, Schemas: []string{tc.schema}, Remote: true}
+			envelope := object{"schema": podwaySchema, "generated_at": "now", "result": result,
+				"workspace": object{"uuid": "workspace", "latest_workspace_sequence": 1, "root": "/CANARY"}}
+			got := readFixture(t, reg, string(rawJSON(envelope)), new(0))
+			raw := remoteFixture(t, got)
+			if !strings.Contains(raw, tc.keep) || strings.Contains(raw, "CANARY") || strings.Contains(raw, "PRIVATE") {
+				t.Fatalf("remote projection: %s", raw)
+			}
+		})
+	}
+}
+
+func TestPodwayBrowserProjectionStripsNativeCommandsAndRedactsOnlyDTOText(t *testing.T) {
+	const source = `{"schema":"podway.output/v4","workspace":{"uuid":"w","latest_workspace_sequence":1},
+		"generated_at":"now","result":{"schema":"podway.observation-result/v8",
+		"title":"<b>Read \"/Users/a/file name.md\" then /Volumes/project/run.txt, %2FUsers%2Fencoded%20file.md, and %252FUsers%252Ftwice.md. See https://example.invalid/doc%2Fpage.</b>",
+		"cursor":{"session":"aq%3Apodway%3Aplan-token%3APRIVATE","attempt":{"node":"safe","aq:podway:token:PRIVATE":"safe"}},
+		"guidance":{"ready":true,"available_operations":[{"argv":["secret"]}]},
+		"lifecycle_guidance":{"activity":"current","current_terminal_disposition":true,
+			"operations":[{"command":"session.reset","requires_explicit_authorization":true}]},
+		"mutation_templates":[{"argv":["secret"]}],"nested":{"allowed_actions":["secret"],"recovery":{"argv":["secret"]}}}}`
+	read := readFixture(t, podwayRead(), source, new(0))
+	native := read.LocalData()
+	const want = `\u003cb\u003eRead \"[path redacted]\" then [path redacted], [path redacted], and [path redacted]. See https://example.invalid/doc%2Fpage.\u003c/b\u003e`
+	for _, remote := range []bool{false, true} {
+		browser, err := ProjectCLIRead(read, remote)
+		events, eventErr := EventReadData(read, remote)
+		for _, raw := range []string{string(browser), string(rawJSON(events))} {
+			if err != nil || eventErr != nil || !strings.Contains(raw, want) || !strings.Contains(raw, `"ready":true`) ||
+				strings.Contains(raw, "PRIVATE") || strings.Contains(raw, "secret") || strings.Contains(raw, "session.reset") ||
+				strings.Contains(raw, `"operations"`) {
+				t.Fatalf("remote=%t browser=%s err=%v event err=%v", remote, raw, err, eventErr)
+			}
+			if !remote && !strings.Contains(raw, `"activity":"current"`) {
+				t.Fatalf("local browser dropped lifecycle metadata: %s", raw)
+			}
+		}
+	}
+	if !bytes.Equal(read.LocalData(), native) || !bytes.Contains(native, []byte("session.reset")) {
+		t.Fatal("browser projection mutated Mac-native data")
+	}
+	itemRegistration := ReadRegistration{Tool: domain.ToolPodway, ID: "history item", Profile: ProfilePodway,
+		Schemas: []string{podwayItemV1}, Remote: true, RemoteFields: []string{"data"}}
+	item := readFixture(t, itemRegistration, `{"schema":"podway.output/v4","generated_at":"now",
+		"workspace":{"uuid":"w","latest_workspace_sequence":1},
+		"result":{"schema":"podway.successor-history-item-result/v1","data":"local item"}}`, new(0))
+	if raw, err := ProjectCLIRead(item, false); err != nil || !bytes.Contains(raw, []byte("local item")) {
+		t.Fatalf("local history item: %s, %v", raw, err)
+	}
+	if raw, err := ProjectCLIRead(item, true); !errors.Is(err, ErrRemoteProjection) || raw != nil {
+		t.Fatalf("remote history item: %s, %v", raw, err)
 	}
 }

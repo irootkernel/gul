@@ -143,19 +143,19 @@ func TestHaepariMatchesRegisteredOperation(t *testing.T) {
 
 const podwayResponse = `{"schema":"podway.output/v4","request_id":"p","generated_at":"2026-12-02T00:00:00Z",
  "workspace":{"uuid":"workspace","latest_workspace_sequence":9007199254740993,"root":"/private/workspace"},
- "result":{"schema":"podway.observation-result/v6","next_page_token":"page","active_items_total":3,
- "status":{"schema":"podway.compact-status-result/v5","session":{"id":"session","lifecycle":"running"}},
+ "result":{"schema":"podway.observation-result/v8","next_page_token":"page","retained_group_count":3,"lifecycle":"running",
+ "cursor":{"session":"session","session_revision":12,"future":"PRIVATE"},
  "recovery":{"argv":["--worktree","/private/workspace"]},"extra":true}}`
 
 func podwayRead() ReadRegistration {
-	return ReadRegistration{Tool: domain.ToolPodway, ID: "--contract-generation 2 observe", Profile: ProfilePodway, Remote: true, Schemas: []string{podwayObserveV6}}
+	return ReadRegistration{Tool: domain.ToolPodway, ID: PodwayObserveID, Profile: ProfilePodway, Remote: true, Schemas: []string{podwayObserveV8}, Errors: podwayErrors()}
 }
 
 func TestDecodePodwayAndIncompatibilityScope(t *testing.T) {
 	reg := podwayRead()
 	got := readFixture(t, reg, podwayResponse, new(0))
 	meta := got.Metadata()
-	if meta.Schema != podwayObserveV6 || meta.Sequence == nil || *meta.Sequence != 9007199254740993 ||
+	if meta.Schema != podwayObserveV8 || meta.Sequence == nil || *meta.Sequence != 9007199254740993 ||
 		meta.Revision != "workspace:9007199254740993" || meta.GeneratedAt != "2026-12-02T00:00:00Z" ||
 		meta.RequestID != "p" || string(meta.NextCursor) != `"page"` || !strings.Contains(string(got.LocalData()), `"extra":true`) {
 		t.Fatalf("Podway metadata=%+v data=%s", meta, got.LocalData())
@@ -166,8 +166,8 @@ func TestDecodePodwayAndIncompatibilityScope(t *testing.T) {
 	}
 	for _, incompatible := range []string{
 		strings.Replace(podwayResponse, "podway.output/v4", "podway.output/v5", 1),
-		strings.Replace(podwayResponse, podwayObserveV6, "podway.observation-result/v99", 1),
-		strings.Replace(podwayResponse, podwayObserveV6, "podway.other-result/v6", 1),
+		strings.Replace(podwayResponse, podwayObserveV8, "podway.observation-result/v99", 1),
+		strings.Replace(podwayResponse, podwayObserveV8, "podway.other-result/v6", 1),
 	} {
 		got, err := DecodeRead(reg, ReadInput{Body: []byte(incompatible), ExitCode: new(0)})
 		if !errors.Is(err, ErrIncompatible) || got.LocalData() != nil || got.Metadata().Schema != "" {

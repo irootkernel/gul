@@ -3,6 +3,7 @@
 package clirunner
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -17,7 +18,10 @@ import (
 )
 
 const listReads = `[{"command":"runs list","schema":"gaori.runs-list/v1","remote":true,"local_effects":["cache","lock"],"network_flags":["--refresh"]}]`
-const mulgaeStatus = `[{"command":"status","schema":"mulgae.run-status/v1","remote":true}]`
+const mulgaeOtherReads = `{"command":"runs list","schema":"mulgae.runs/v1","remote":false},
+	{"command":"inspect","schema":"mulgae.review-run-inspection/v2","remote":false},
+	{"command":"findings","schema":"mulgae.review-findings/v2","remote":false}`
+const mulgaeStatus = `[{"command":"status","schema":"mulgae.run-status/v1","remote":true},` + mulgaeOtherReads + `]`
 const usageReads = `[{"command":"","schema":"gaebokchi.usage-snapshot/v1","remote":true}]`
 
 func TestHandshakeArgvUsesOnlyToolAllowlist(t *testing.T) {
@@ -32,9 +36,16 @@ func TestHandshakeArgvUsesOnlyToolAllowlist(t *testing.T) {
 				approved, foreign = [][]string{identity}, [][]string{standard, contract}
 			}
 			for _, argv := range approved {
-				f := newFixture(t, id, fixtureSpec{HandshakeArgv: argv, Handshake: published(id, "[]", "[]")})
+				spec := fixtureSpec{HandshakeArgv: argv}
+				switch id {
+				case domain.ToolGaori:
+					spec.Handshake = published(id, listReads, "[]")
+				case domain.ToolMulgae:
+					spec.Handshake = published(id, mulgaeStatus, "[]")
+				}
+				f := newFixture(t, id, spec)
 				registerFixture(t, testRunner(), f)
-				if events := f.events(t, "handshake"); len(events) != 1 || !slices.Equal(events[0].Argv, argv) {
+				if events := f.events(t, "handshake"); len(events) != 1 || !slices.Equal(events[0].Argv, argv) || events[0].Dir != "/" {
 					t.Fatalf("approved argv %q, events %+v", argv, events)
 				}
 			}
@@ -155,8 +166,8 @@ func TestTargetFlagsScopeAndCanonicalRoots(t *testing.T) {
 		req    Request
 		prefix []string
 	}{
-		{domain.ToolPodway, fixtureSpec{Body: `{"schema":"podway.output/v4","workspace":{"uuid":"u","latest_workspace_sequence":1},"generated_at":"now","result":{"schema":"podway.compact-status-result/v5"}}`},
-			userRead("status --compact", target), []string{"status", "--compact", "--json", "--worktree"}},
+		{domain.ToolPodway, fixtureSpec{Body: `{"schema":"podway.output/v4","workspace":{"uuid":"u","latest_workspace_sequence":1},"generated_at":"now","result":{"schema":"podway.scoped-compact-status-result/v1"}}`},
+			userRead("status --compact", target), []string{"--contract-generation", "2", "status", "--compact", "--json", "--worktree"}},
 		{domain.ToolGaori, fixtureSpec{Handshake: published(domain.ToolGaori, listReads, "[]"), Body: aquariumSuccess("gaori.runs-list/v1")},
 			userRead("runs list", target), []string{"runs", "list", "--json", "--repo"}},
 		{domain.ToolMulgae, fixtureSpec{Handshake: published(domain.ToolMulgae, mulgaeStatus, "[]"), Body: aquariumSuccess("mulgae.run-status/v1")},
@@ -245,7 +256,7 @@ func TestSanhoWorktreeCWDAndTargetlessReads(t *testing.T) {
 		}
 	}
 	all := f.events(t, "read")
-	if len(all) != 4 || all[2].Dir != f.events(t, "handshake")[0].Dir ||
+	if len(all) != 4 || all[2].Dir != "/" || all[3].Dir != "/" ||
 		!slices.Equal(all[3].Argv, []string{"state", "--all", "--json"}) {
 		t.Fatalf("targetless reads: %+v", all)
 	}
@@ -259,6 +270,12 @@ func TestSanhoWorktreeCWDAndTargetlessReads(t *testing.T) {
 	}
 	if len(g.events(t, "read")) != 0 {
 		t.Fatal("targetful Gaebokchi process started")
+	}
+	if _, err := usage.Read(t.Context(), userRead("", Target{}), Snapshot{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := g.events(t, "read")[0]; got.Dir != "/" || !slices.Equal(got.Argv, []string{"--json"}) {
+		t.Fatalf("Gaebokchi invocation: %+v", got)
 	}
 }
 
@@ -289,21 +306,15 @@ func TestHandshakeBindsPinSchemaVersionAndErrors(t *testing.T) {
 			t.Fatalf("expected one incompatible response: %v", err)
 		}
 	}
-	for _, empty := range []bool{false, true} {
-		spec := fixtureSpec{Body: `{"schema":"podway.error/v2","code":"WORKSPACE_BUSY"}`, Exit: 4}
-		if empty {
-			spec.Handshake = published(domain.ToolPodway, `[{"command":"status --compact","schema":"podway.compact-status-result/v5","remote":true}]`, "[]")
-		}
-		f := newFixture(t, domain.ToolPodway, spec)
+	for _, handshake := range []string{"", published(domain.ToolPodway, string(jsonValue(t, podwayDeclarations(t))),
+		`[{"code":"WORKSPACE_BUSY","exit_code":4,"action_class":"empty","retryable":false}]`)} {
+		f := newFixture(t, domain.ToolPodway, fixtureSpec{Handshake: handshake,
+			Body: `{"schema":"podway.error/v2","code":"WORKSPACE_BUSY","retryable":false}`, Exit: 4})
 		tool := registerFixture(t, r, f)
 		result, err := tool.Read(t.Context(), userRead("status --compact", newTarget(t)), Snapshot{})
 		failure, ok := result.Read.Failure()
-		want, calls := "WORKSPACE_BUSY", 2
-		if empty {
-			want, calls = "UNKNOWN_TOOL_ERROR", 1
-		}
-		if err != nil || !ok || failure.Code != want || len(f.events(t, "read")) != calls {
-			t.Fatalf("published empty=%t failure=%+v err=%v calls=%v", empty, failure, err, f.events(t, "read"))
+		if err != nil || !ok || failure.Code != "WORKSPACE_BUSY" || !failure.Retryable || len(f.events(t, "read")) != 2 {
+			t.Fatalf("failure=%+v err=%v calls=%v", failure, err, f.events(t, "read"))
 		}
 	}
 }
@@ -410,7 +421,7 @@ func TestInterimTypedReads(t *testing.T) {
 		t.Fatal(err)
 	}
 	args := pod.events(t, "read")[0].Argv
-	if !slices.Equal(args, []string{"history", "item", "--session", "session", "--attempt", `{"session":"session","base_digest":"sha256:abc","scope":{"kind":"base"},"node":"step","attempt":"attempt"}`, "--item", "finding", "--json", "--worktree", req.Target.Root}) {
+	if !slices.Equal(args, []string{"--contract-generation", "2", "history", "item", "--session", "session", "--attempt", `{"session":"session","base_digest":"sha256:abc","scope":{"kind":"base"},"node":"step","attempt":"attempt"}`, "--item", "finding", "--json", "--worktree", req.Target.Root}) {
 		t.Fatalf("history argv: %q", args)
 	}
 	sanho := newFixture(t, domain.ToolSanho, fixtureSpec{Body: `{"entries":[]}`})
@@ -433,81 +444,158 @@ func TestInterimTypedReads(t *testing.T) {
 	}
 }
 
-func TestPublishedPodwayObserveKeepsSelectorAndSchemas(t *testing.T) {
-	for _, tc := range []struct{ command, selector string }{
-		{"observe", "contract_generation"},
-		{"observe", "2"},
-		{"--contract-generation 2 observe", "contract_generation"},
+func podwayDeclarations(t *testing.T) []contracts.CLIRead {
+	t.Helper()
+	doc, err := contracts.ReadHandshake([]byte(fmt.Sprintf(`{"name":"podway","version":"v0.2.19","contract_manifest_digest":%q}`, podwayPin)),
+		domain.ToolRegistration{ID: domain.ToolPodway, Enabled: true, Pin: domain.ToolPin{Kind: domain.PinDigest, Value: podwayPin}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return doc.ReadSchemas
+}
+
+func TestPodwayIdentityCannotOverridePinnedPolicy(t *testing.T) {
+	for _, tc := range []struct {
+		id, schema string
+		params     ReadParams
+		row        int
+		alter      func(*contracts.CLIRead)
+	}{
+		{"status --compact", "podway.scoped-compact-status-result/v1", ReadParams{}, 0,
+			func(read *contracts.CLIRead) { read.Target = new("none") }},
+		{"history dag", "podway.successor-history-dag-result/v1", ReadParams{SessionID: "session", DefinitionDigest: "sha256:digest"}, 2,
+			func(read *contracts.CLIRead) { read.Class, read.Effects = "read_with_effect", []string{"network"} }},
 	} {
-		t.Run(tc.command+"/"+tc.selector, func(t *testing.T) {
-			reads := fmt.Sprintf(`[{"command":%q,"schemas":["podway.observation-result/v6","podway.observation-result/v8"],"selector":%q,"remote":true}]`, tc.command, tc.selector)
+		t.Run(tc.id, func(t *testing.T) {
+			reads := podwayDeclarations(t)
+			tc.alter(&reads[tc.row])
 			f := newFixture(t, domain.ToolPodway, fixtureSpec{
-				Handshake: published(domain.ToolPodway, reads, "[]"),
-				Body:      `{"schema":"podway.output/v4","workspace":{"uuid":"u","latest_workspace_sequence":3},"generated_at":"now","result":{"schema":"podway.observation-result/v6","phase":"ready"}}`,
+				Handshake: fmt.Sprintf(`{"schema":"podway.output/v4","command":"version","result":{"schema":"podway.version-result/v2","product":"podway","version":"v0.2.19","contract_manifest_digest":%q,"read_schemas":%s,"errors":[]}}`, podwayPin, jsonValue(t, reads)),
+				Body:      fmt.Sprintf(`{"schema":"podway.output/v4","workspace":{"uuid":"w","latest_workspace_sequence":1},"generated_at":"now","result":{"schema":%q}}`, tc.schema),
 			})
 			tool := registerFixture(t, testRunner(), f)
-			req := userRead("--contract-generation 2 observe", newTarget(t))
-			req.Remote = true
-			result, err := tool.Read(t.Context(), req, Snapshot{})
-			if err != nil {
-				t.Fatal(err)
+			req := userRead(tc.id, newTarget(t))
+			req.Params = tc.params
+			got, err := tool.Read(t.Context(), req, Snapshot{})
+			events := f.events(t, "read")
+			if len(events) != 1 || !slices.Contains(events[0].Argv, "--worktree") || events[0].Argv[len(events[0].Argv)-1] != req.Target.Root {
+				t.Fatalf("pinned worktree missing: %+v, %v", events, err)
 			}
-			if result.Read.Metadata().Schema != "podway.observation-result/v6" ||
-				!slices.Equal(tool.reads[req.ReadID].registration.Schemas, []string{"podway.observation-result/v6", "podway.observation-result/v8"}) ||
-				!slices.Equal(f.events(t, "read")[0].Argv, []string{"--contract-generation", "2", "observe", "--json", "--worktree", req.Target.Root}) {
-				t.Fatalf("observe response or argv: %+v %+v", result, f.events(t, "read"))
-			}
-			if _, err := result.ProjectRemote(); err != nil {
-				t.Fatal(err)
+			if tc.id == "history dag" {
+				// A native page without DAG framing must reach the assembler
+				// and fail, rather than being accepted as a shared effect read.
+				if !errors.Is(err, contracts.ErrIncompatible) || got.Snapshot.Data != nil {
+					t.Fatalf("unassembled DAG accepted: %s, %v", got.Snapshot.Data, err)
+				}
+			} else if err != nil || got.Snapshot.Data == nil {
+				t.Fatalf("status read: %s, %v", got.Snapshot.Data, err)
 			}
 		})
 	}
 }
 
-func TestPublishedPodwayObserveRejectsMissingOrMismatchedSelector(t *testing.T) {
-	for _, tc := range []struct{ name, field string }{
-		{"missing", ""},
-		{"empty", `,"selector":""`},
-		{"wrong name", `,"selector":"other_generation"`},
-		{"wrong generation", `,"selector":"3"`},
+func TestRegisteredPodwayVariantBindings(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		selector string
+		variants string
+		valid    bool
+	}{
+		{"normalized", "contract_generation", `[{"schema":"podway.observation-result/v6","selector_value":1},{"schema":"podway.observation-result/v8","selector_value":2e0}]`, true},
+		{"wildcard", "contract_generation", `[{"schema":"podway.observation-result/v8","selector_value":null}]`, true},
+		{"wrong generation", "contract_generation", `[{"schema":"podway.observation-result/v8","selector_value":1}]`, false},
+		{"wrong schema", "contract_generation", `[{"schema":"podway.observation-result/v6","selector_value":2}]`, false},
+		{"wrong selector", "2", `[{"schema":"podway.observation-result/v8","selector_value":2}]`, false},
 	} {
-		for _, command := range []string{"observe", "--contract-generation 2 observe"} {
-			t.Run(tc.name+"/"+command, func(t *testing.T) {
-				reads := fmt.Sprintf(`[{"command":%q,"schema":"podway.observation-result/v6","remote":true%s}]`, command, tc.field)
-				f := newFixture(t, domain.ToolPodway, fixtureSpec{Handshake: published(domain.ToolPodway, reads, "[]")})
-				tool, err := testRunner().Register(t.Context(), f.reg)
-				if tool != nil || !errors.Is(err, contracts.ErrIncompatible) {
-					t.Fatalf("observe entry accepted: %s, %v", reads, err)
+		t.Run(tc.name, func(t *testing.T) {
+			reads := podwayDeclarations(t)
+			read := &reads[1]
+			read.Schema, read.Selector = "", tc.selector
+			if err := json.Unmarshal([]byte(tc.variants), &read.Variants); err != nil {
+				t.Fatal(err)
+			}
+			reg := domain.ToolRegistration{ID: domain.ToolPodway}
+			policies, err := registeredReads(reg, contracts.Handshake{ReadSchemas: reads})
+			if !tc.valid {
+				if !errors.Is(err, contracts.ErrIncompatible) {
+					t.Fatalf("unexpected registration: %v", err)
 				}
-				if len(f.events(t, "handshake")) != 1 || len(f.events(t, "read")) != 0 {
-					t.Fatal("expected only the handshake to execute")
-				}
-			})
-		}
+				return
+			}
+			if err != nil || !slices.Equal(policies[contracts.PodwayObserveID].registration.Schemas, []string{"podway.observation-result/v8"}) {
+				t.Fatalf("observe binding %+v, %v", policies[contracts.PodwayObserveID], err)
+			}
+		})
 	}
 }
 
-func TestWrappedPodwayObserveDistinguishesPublishedAndInterimReadSets(t *testing.T) {
-	const observe = "--contract-generation 2 observe"
-	const wrapped = `{"schema":"podway.output/v4","command":"version","result":{"schema":"podway.version-result/v2","product":"podway","version":%q,"contract_manifest_digest":%q%s}}`
-	for _, fields := range []string{
-		"",
-		`,"read_schemas":[{"command":"--contract-generation 2 observe","schema":"podway.observation-result/v6","remote":true}],"errors":[]`,
-	} {
-		f := newFixture(t, domain.ToolPodway, fixtureSpec{Handshake: fmt.Sprintf(wrapped, fixtureVersion, podwayPin, fields)})
-		tool, err := testRunner().Register(t.Context(), f.reg)
-		if fields == "" {
-			if err != nil || tool.reads[observe].entry.Command != observe {
-				t.Fatalf("interim observe unavailable: %v", err)
-			}
-		} else if !errors.Is(err, contracts.ErrIncompatible) {
-			t.Fatalf("published observe accepted without selector: %v", err)
+func TestRequiredReadCompletenessAndRouteCollisions(t *testing.T) {
+	// Podway identity always supplies Gul's fixed policy. The binding
+	// layer still rejects an incomplete policy if one reaches it.
+	podwayReg := domain.ToolRegistration{ID: domain.ToolPodway}
+	if _, err := registeredReads(podwayReg, contracts.Handshake{}); !errors.Is(err, contracts.ErrIncompatible) {
+		t.Fatalf("accepted empty Podway binding policy: %v", err)
+	}
+	for _, id := range []domain.ToolID{domain.ToolSanho, domain.ToolGaori, domain.ToolMulgae, domain.ToolGaebokchi} {
+		f := newFixture(t, id, fixtureSpec{Handshake: published(id, "[]", "[]")})
+		if _, err := testRunner().Register(t.Context(), f.reg); !errors.Is(err, contracts.ErrIncompatible) {
+			t.Fatalf("%s registered an empty read set: %v", id, err)
 		}
+	}
+	for _, route := range []string{"", `"route":"runs.other",`} {
+		colliding := `[{"command":"runs list","route":"gaori.runs.list","schema":"gaori.runs-list/v1","remote":true},
+		               {"command":"runs list",` + route + `"schema":"gaori.runs-list/v2","remote":true}]`
+		collision := newFixture(t, domain.ToolGaori, fixtureSpec{Handshake: published(domain.ToolGaori, colliding, "[]")})
+		if _, err := testRunner().Register(t.Context(), collision.reg); !errors.Is(err, contracts.ErrIncompatible) ||
+			!strings.Contains(err.Error(), "CLI bindings collide on read") {
+			t.Fatalf("read ID collision was accepted for %q: %v", route, err)
+		}
+	}
+	reads := `[{"command":"runs list","route":"gaori.runs.list","schemas":["gaori.runs-list/v1","gaori.runs-list/v2","gaori.runs-list/v3","mulgae.runs/v2"],"remote":true,"target":"none"},
+	          {"command":"runs list","route":"runs.other","schema":"gaori.runs-list/v99","remote":false},
+	          {"command":"runs list","schema":"gaori.runs-list/v99","remote":false},
+	          {"command":"runs show","route":"runs.show","schema":"gaori.other/v9","remote":true}]`
+	f := newFixture(t, domain.ToolGaori, fixtureSpec{Handshake: published(domain.ToolGaori, reads, "[]"), Body: aquariumSuccess("gaori.runs-list/v2")})
+	tool := registerFixture(t, testRunner(), f)
+	read := tool.reads["runs list"].registration
+	if !slices.Equal(read.Schemas, []string{"gaori.runs-list/v1", "gaori.runs-list/v2"}) || len(tool.reads) != 1 {
+		t.Fatalf("range intersection %+v", tool.reads)
+	}
+	if _, err := tool.Read(t.Context(), userRead("runs list", Target{}), Snapshot{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.events(t, "read")[0]; got.Dir != "/" || !slices.Equal(got.Argv, []string{"runs", "list", "--json"}) {
+		t.Fatalf("explicit target:none invocation: %+v", got)
+	}
+
+	podway := podwayDeclarations(t)
+	alias := podway[1]
+	alias.Route = new("unrelated.observe")
+	reg := domain.ToolRegistration{ID: domain.ToolPodway}
+	if reads, err := registeredReads(reg, contracts.Handshake{ReadSchemas: append(podway, alias)}); err != nil || len(reads) != 12 {
+		t.Fatalf("unrecognized Podway binding interfered with the required read: %v", err)
+	}
+	alias.Route, alias.Command = nil, contracts.PodwayObserveID
+	if _, err := registeredReads(reg, contracts.Handshake{ReadSchemas: append(podway, alias)}); !errors.Is(err, contracts.ErrIncompatible) {
+		t.Fatalf("Podway alias duplicated the observe read ID: %v", err)
+	}
+}
+
+func TestGaebokchiRootReadAcceptsExplicitRoute(t *testing.T) {
+	reads := `[{"command":"","route":"usage.snapshot","schema":"gaebokchi.usage-snapshot/v1","remote":true}]`
+	f := newFixture(t, domain.ToolGaebokchi, fixtureSpec{
+		Handshake: published(domain.ToolGaebokchi, reads, "[]"), Body: `{"results":[]}`,
+	})
+	tool := registerFixture(t, testRunner(), f)
+	got, err := tool.Read(t.Context(), userRead("", Target{}), Snapshot{})
+	if err != nil || got.Snapshot.Data == nil {
+		t.Fatalf("explicit root route: %s, %v", got.Snapshot.Data, err)
 	}
 }
 
 func TestGaoriTransitionalFlatReadSchemas(t *testing.T) {
 	const reads = `[
+		{"command":"runs list","schema":"gaori.runs-list/v1","remote":true},
 		{"command":"runs stats","schema":"gaori.runs-stats/v1","remote":true},
 		{"command":"runs estimate","schema":"gaori.runs-estimate/v1","remote":true}
 	]`

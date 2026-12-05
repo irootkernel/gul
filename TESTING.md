@@ -192,6 +192,21 @@ real origin-state metadata before and after. Live Open, renew and Close
 belong in an isolated macOS account or VM for E21-T5. The opt-in D18
 source-build test is historical and was removed with the pairing adapter.
 
+### E22-T1 Podway CLI contract
+
+Run the affected Go race suite with the isolated Podway v0.2.19 binary, then
+check the source-of-truth documents.
+
+```bash
+GUL_E22_PODWAY_BIN=/tmp/gul-e22-isolated-builds/bin/podway bash scripts/with-test-go.sh go test -race -count=1 ./internal/domain ./internal/cockpit/... ./internal/host
+bash scripts/check-sot.sh && node scripts/test-sot.mjs
+```
+
+`TestPodwayV0219Contract` checks the binary SHA-256 and manifest digest,
+creates a disposable Git repository with isolated HOME, TMPDIR and XDG
+directories, and reads all twelve results through Gul. The real-binary test
+skips when `GUL_E22_PODWAY_BIN` is unset.
+
 ### E18-T2 registry checks
 
 The domain, config, settings, Dolgorae client, host and API suites cover I7 pin

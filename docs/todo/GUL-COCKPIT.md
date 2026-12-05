@@ -146,19 +146,15 @@ delivered Dolgorae EPIC-036 (Section 4.8) and runs the INIT-01 acceptance.
 
 ### 4.1 E22 and E23: Workflows (Podway)
 
-- E22, the INIT-03 preparation Epic, does not wait for Podway's `PANEL`
-  (D23). Automated development, testing and acceptance in E22 never depend
-  on a host-installed binary: Gul builds and pins an isolated clean `podway
-  v0.2.19` (`669c6f86`) binary by its exact `contract_manifest_digest` from
-  `podway version --json --identity`, reconciles E18's outdated interim
-  schemas to `v0.2.19`'s actual schemas
-  (`podway.scoped-compact-status-result/v1`, `podway.observation-result/v8`,
-  `podway.successor-session-archive-show-result/v1`, the eight other
-  `successor-*` families and `podway.session-archive-list-result/v2`),
-  adopts Interface Set v1 Rev 1.5.0 `read_schemas[]` parsing (`target`,
-  `(route, command)`, `variants`, D51), enforces required-read completeness
-  and redacts embedded path substrings after R1-32 DTO projection, invokes
-  only the registered read set, and obeys Podway's proposed polling limits.
+- E22-T1 binds the isolated Podway `v0.2.19` binary from `669c6f86` to its
+  manifest digest `sha256:5adf1b330eadafaf6f5e72f3741d0289c76a6d1753fb39a88ee0fd3ccae0c5ea`.
+  The binary SHA-256 is
+  `03d8817bec6969c53c739acfefe36978d2334478b268d67897357c08c428eab4`.
+  `version --json --identity` must match the configured digest and the
+  digest for Gul's twelve generation-2 argv and result-schema mappings
+  (R5-07). Rev 1.5.0 read binding enforces required reads, closes nested
+  policy keys and normalizes exact integer selector values (R1-34).
+  Invoke and SSE share eleven allowlisted projection rules (R1-32).
   In E23-T1, Gul uses two-step probing (`--identity` first; exact-pin
   fallback only for a recognized pre-`PANEL` `v0.2.19` identity; otherwise
   `podway version --json --read-schemas` with digest parity across
@@ -181,15 +177,16 @@ delivered Dolgorae EPIC-036 (Section 4.8) and runs the INIT-01 acceptance.
   `remote: false`: Gul runs it only for a Mac-local view, and its output
   never reaches a remote browser.
 - `HISTORY_PAGE_TOKEN_STALE` is class `refresh`: Gul discards the partial
-  pages and restarts from the first page. Podway's native `retryable` bit is
-  not a permission to resend, so Gul follows the interim table (and in
-  E23-T1 the published `PANEL` table).
-- Before `PANEL`, `archive list` returns the latest 256 entries with no
-  continuation. Gul shows that window as truncated (R2-22); E23-T1 switches
-  to keyset-paged `podway.session-archive-list-result/v3`.
-- `history dag` returns a paged string. Gul follows the token with an
-  unchanged query, joins the pages, checks the projection digest, then
-  parses. The graph holds no live state; Gul overlays `observe` on it.
+  pages and restarts once from the first page within the same deadline.
+  The digest-bound error table determines retry behavior (R5-01). E23-T1
+  consumes the published `PANEL` table.
+- Before `PANEL`, `archive list` returns up to 256 sessions. Gul forwards the
+  producer's count and truncation flag. E22-T3 owns the truncation notice
+  (R2-22). E23-T1 switches to keyset-paged `podway.session-archive-list-result/v3`.
+- `history dag` returns Unicode scalar pages. Gul verifies the session,
+  location, scope, definition, revision and page framing. It checks the
+  projection digest of the joined UTF-8 bytes before parsing the graph.
+  E22-T3 overlays the observed state.
 - A Store is readable only by the exact Podway release that wrote it. Gul
   pins the exact contract manifest digest and renders an unreadable Store as
   "written by another Podway release" for that worktree only.
@@ -618,6 +615,7 @@ The interface specification keeps its own open-items list. Section 10 links the 
 | 2026-12-02 | E19 assembled validation passed on `c482702` (clean-tree `Gul Candidate.app` executable SHA-256 `7a4c7e07126bec3eb12cfe05e76ab4ec27a1f19edc54efe5b84250ef0c7902a6`, fresh full serial `make test`, SOT gates, continuous EE PASS, and independent two-reviewer audit). Master accepted Checkpoint 2; `E19` and `INIT-01` are now `Completed`, and `INIT-02` awaits separate Master authorization. |
 | 2026-12-02 | Master approved D50 (interface set revision 1.4.0) and registered `E20-T0` ahead of `E20-T1` so INIT-02 removes the four remaining Dolgorae hard dependencies (Workspace registration, desktop setup completion, live-applied `dolgorae_enabled`/`dolgorae_auto_start` opt-out controls, and `/workspaces` session decoupling) before mounting Haeryong. |
 | 2026-12-03 | E20-T0 added local Workspace inspection and registration, Dolgorae-independent desktop setup, and live D50 controls. The implementation records REQ-COCKPIT-011 and the ADR-0058 addendum. Fixture coverage includes disabled Workspace reads and open-browser mode changes. E21-T5 owns live Haeryong Library reads and rendering in INIT-02 scenario 12. |
+| 2026-12-05 | The Coordinator's unsandboxed Go race run passed across all eight E22-T1 packages (exit 0). The run included `TestPodwayV0219Contract` against isolated Podway v0.2.19 (`669c6f86`), all twelve pinned reads, and the router, serviceclient and host socket tests. It followed an earlier socket bind restriction in the sandbox. The SOT checks and `git diff --check` also passed (exit 0). E23-T1 owns PANEL adoption. |
 
 ## 10. Review items for first Tasks
 
@@ -714,9 +712,10 @@ They keep display metadata and discard payloads for unsupported event kinds.
 | Review | Item | Owning Task | Master question |
 | --- | --- | --- | --- |
 | R1-21, R5-06, R2-21 | The registration names only Podway's interim identity argv. The `PANEL` handshake is `version --json --read-schemas`, with the profile inside `result`, and no Task owned the switch once the observation Epic had closed. Sanho's and Gaebokchi's handshake switches had the same gap. The integration Epics now own the switches (including Settings UI and registry validation in E23-T1) | E22-T1, E23-T1, E24-T1, E25-T1 | None |
-| R5-07 | A self-reported digest does not bind the read set. A Podway binary older than v0.2.18 lacks the group and history reads, and E18 hardcoded outdated chimeric Podway schemas (`compact-status-result/v5`, `observation-result/v6`, `session-archive-show-result/v3`). E22-T1 reconciles them to isolated `podway v0.2.19` (`scoped-compact-status-result/v1`, `observation-result/v8`, `successor-session-archive-show-result/v1`) and binds each supported digest to the families and argv qualified with it | E22-T1 | None |
-| R1-34 (`Rev 1.5.0`, D51) | Podway `PANEL` needs per-command targetability, canonical dotted route ID and per-generation schema bindings inside `read_schemas[]`, which strict R1-34 policy-key validation would otherwise reject. Interface Set v1 Rev 1.5.0 (D51) adds closed optional `target` (fixed neutral `cwd` for `"none"`, retaining pre-Rev-1.5.0 omission fallbacks for Sanho/Gaebokchi while populating `"none"` in `interimHandshake`), `route` (unique on `(route, command)`) and non-empty `variants` (normalized string, integer or `null` `selector_value`, `declared ∩ registered` schema intersection, registration-time fail-closed) alongside required-read completeness checks so R1-34 stays strict and `--contract-generation 2` admits only generation-2 schemas | E22-T1, E23-T1; Podway PANEL-001, Gaori OBSRV-001 | Resolved by Interface Set Rev 1.5.0 (D51) |
-| R5-01 | Fifteen released Podway codes are natively `retryable: true` outside class `retry`. Interface Set §2.4 settles that for Podway Gul ignores the native bit and follows the static table alone; Podway `PANEL-001` (`ADR-0045`) fixes how the published table represents the fifteen without changing released Error v2 values | E22-T1; Podway PANEL-001 | None (settled in Interface Set §2.4 and Podway `6de01cc4`) |
+| R5-07 | The E22-T1 identity probe binds the configured v0.2.19 manifest digest to Gul's twelve exact generation-2 read schemas and argv | E22-T1 | None |
+| R1-34 (Rev 1.5.0, D51) | Gul validates target kinds and closed variants, rejects route and read-ID collisions, and requires declared schemas to intersect the registered policy for each required read. Target-less reads and probes use `/` | E22-T1, E23-T1, Podway PANEL-001, Gaori OBSRV-001 | None |
+| R5-01 | The v0.2.19 digest-bound table supplies Podway's error class and retry decision. `WORKSPACE_BUSY` permits a retry and stale DAG tokens restart paging once. Published table adoption belongs to PANEL-001 and E23-T1 | E22-T1, E23-T1, Podway PANEL-001 | None |
+| R1-32 | The server uses eleven exact-schema Podway DTOs for Invoke and SSE. Native item history stays Mac-local and browser output omits mutation guidance | E22-T1 | None |
 | R2-22 | The views must show that a pre-`PANEL` `archive list` is truncated at 256 entries, cleared once E23-T1 integrates keyset-paged `podway.session-archive-list-result/v3` | E22-T3, E23-T1 | None |
 
 ### E28 and E29 (Sorage)

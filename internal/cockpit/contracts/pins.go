@@ -336,8 +336,62 @@ func VerifyDolgoraePin(openAPI []byte, apiVersion, expectedDigest, expectedVersi
 	return nil
 }
 
+const (
+	PodwayV0219Digest = "sha256:5adf1b330eadafaf6f5e72f3741d0289c76a6d1753fb39a88ee0fd3ccae0c5ea"
+	PodwayGeneration  = "2"
+	PodwayObserveID   = "--contract-generation " + PodwayGeneration + " observe"
+)
+
+type podwayReadContract struct {
+	id, route, command, schema string
+	remote                     bool
+}
+
+// These read IDs, schemas, generation and podwayErrors form the contract
+// mapping for PodwayV0219Digest.
+var podwayReadSet = [...]podwayReadContract{
+	{"status --compact", "session.status", "status --compact", podwayStatusV1, true},
+	{PodwayObserveID, "session.observe", "observe", podwayObserveV8, true},
+	{"history dag", "history.dag", "history dag", podwayDAGV1, true},
+	{"history attempts", "history.attempts", "history attempts", podwayAttemptsV1, true},
+	{"history blockers", "history.blockers", "history blockers", podwayBlockersV1, true},
+	{"history goal-revisions", "history.goal_revisions", "history goal-revisions", podwayGoalsV1, true},
+	{"history item", "history.item", "history item", podwayItemV1, false},
+	{"group list", "group.list", "group list", podwayGroupListV1, true},
+	{"group show", "group.show", "group show", podwayGroupShowV1, true},
+	{"group prior-work", "group.prior_work", "group prior-work", podwayPriorWorkV1, true},
+	{"archive list", "session.archive_list", "archive list", podwayArchiveListV2, true},
+	{"archive show", "session.archive_show", "archive show", podwayArchiveShowV1, true},
+}
+
+func podwayReads() []CLIRead {
+	reads := make([]CLIRead, 0, len(podwayReadSet))
+	for _, row := range podwayReadSet {
+		reads = append(reads, CLIRead{Command: row.command, Route: new(row.route), Schema: row.schema,
+			Remote: new(row.remote), Class: "read"})
+	}
+	return reads
+}
+
+func PodwayReadIDs() []string {
+	ids := make([]string, 0, len(podwayReadSet))
+	for _, row := range podwayReadSet {
+		ids = append(ids, row.id)
+	}
+	return ids
+}
+
+func PodwayReadBinding(entry CLIRead) (id, schema string, remote, valid bool) {
+	for _, row := range podwayReadSet {
+		if entry.Command == row.command || entry.Command == row.id {
+			return row.id, row.schema, row.remote, entry.Route == nil || *entry.Route == row.route
+		}
+	}
+	return "", "", false, true
+}
+
 func VerifyPodwayPin(observed, expected string) error {
-	if expected == "" || observed != expected {
+	if observed != expected || expected != PodwayV0219Digest {
 		return fmt.Errorf("%w: Podway contract manifest identity", ErrIncompatible)
 	}
 	return nil

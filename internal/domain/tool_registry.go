@@ -200,6 +200,22 @@ func (c *ToolCLI) valid(mode, flag string) bool {
 	return true
 }
 
+// CLITargetKind is the Interface Set target declared by a CLI tool.
+func (r ToolRegistration) CLITargetKind() string {
+	switch r.ID {
+	case ToolPodway, ToolSanho:
+		return "worktree"
+	case ToolGaori:
+		return "repo"
+	case ToolMulgae:
+		return "project"
+	case ToolGaebokchi:
+		return TargetNone
+	default:
+		return ""
+	}
+}
+
 func (r ToolRegistration) Validate() error {
 	if !validToolPath(r.Locator.Path) || !r.Pin.valid() ||
 		(r.ID != ToolHaeryong && r.Locator.Profile != "") ||

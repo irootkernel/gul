@@ -138,3 +138,14 @@ func TestHaepariInstallationMismatchPrecedesProtocol(t *testing.T) {
 		}
 	}
 }
+
+func TestCLITargetKinds(t *testing.T) {
+	want := map[ToolID]string{
+		ToolPodway: "worktree", ToolSanho: "worktree", ToolGaori: "repo", ToolMulgae: "project", ToolGaebokchi: TargetNone,
+	}
+	for _, tool := range ToolIDs() {
+		if got := (ToolRegistration{ID: tool}).CLITargetKind(); got != want[tool] {
+			t.Errorf("%s CLI target kind = %q, want %q", tool, got, want[tool])
+		}
+	}
+}

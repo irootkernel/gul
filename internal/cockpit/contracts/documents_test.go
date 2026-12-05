@@ -125,15 +125,15 @@ func TestDocumentUnknownPolicyKeys(t *testing.T) {
 		UnknownPolicyKey{"future_effect", "/read_schemas/0/future_effect"})
 }
 
-func TestWrappedPodwayHandshakePolicyPaths(t *testing.T) {
-	reg := domain.ToolRegistration{ID: domain.ToolPodway, Enabled: true, Pin: domain.ToolPin{Kind: domain.PinDigest, Value: "opaque-pin"}}
-	raw := []byte(`{"schema":"podway.output/v4","command":"version","result":{
-		"schema":"podway.version-result/v2","product":"podway","version":"v0.2.0","contract_manifest_digest":"opaque-pin",
-		"read_schemas":[{"command":"observe","schema":"podway.observation-result/v6","remote":true,"new/read~":true}],
-		"errors":[{"code":"BUSY","exit_code":4,"action_class":"retry","retryable":true,"new_error":true}]}}`)
-	_, err := ReadHandshake(raw, reg)
-	expectPolicyKeys(t, err, UnknownPolicyKey{"new_error", "/result/errors/0/new_error"},
-		UnknownPolicyKey{"new/read~", "/result/read_schemas/0/new~1read~0"})
+func TestWrappedPodwayIdentityIgnoresPolicyFields(t *testing.T) {
+	reg := domain.ToolRegistration{ID: domain.ToolPodway, Enabled: true, Pin: domain.ToolPin{Kind: domain.PinDigest, Value: PodwayV0219Digest}}
+	raw := []byte(`{"schema":"podway.output/v4","command":"version","read_schemas":false,"result":{
+		"schema":"podway.version-result/v2","product":"podway","version":"v0.2.19","contract_manifest_digest":"` + PodwayV0219Digest + `",
+		"read_schemas":{"new/read~":true},"errors":false}}`)
+	got, err := ReadHandshake(raw, reg)
+	if err != nil || !reflect.DeepEqual(got.ReadSchemas, podwayReads()) || !reflect.DeepEqual(got.Errors, podwayErrors()) {
+		t.Fatalf("identity did not select the pinned policy: %+v, %v", got, err)
+	}
 }
 
 const gaebokchiHandshakeFixture = `{"name":"gaebokchi","version":"0.5.9",
@@ -177,7 +177,7 @@ func TestDocumentsRejectBadVocabularyAndDuplicateKeys(t *testing.T) {
 	}
 	for _, tc := range []struct{ from, to string }{
 		{"read_with_effect", "action"}, {"provider-network", "network-v2"}, {"cache", "overwrite"},
-		{"gaori.second/v2", "gaori.second/v3"}, {"gaori.second/v2", "mulgae.second/v2"},
+		{"gaori.second/v2", ""},
 		{`"remote":true`, `"remote":true,"remote":false`}, {`"command":"runs list"`, `"command":null`},
 	} {
 		t.Run(tc.to, func(t *testing.T) {
@@ -212,17 +212,77 @@ func TestInterimHandshakeIdentitiesAndReadSets(t *testing.T) {
 			t.Fatalf("accepted Gaebokchi %s", version)
 		}
 	}
-	pod := domain.ToolRegistration{ID: domain.ToolPodway, Enabled: true, Pin: domain.ToolPin{Kind: domain.PinDigest, Value: "opaque-pin"}}
+	pod := domain.ToolRegistration{ID: domain.ToolPodway, Enabled: true, Pin: domain.ToolPin{Kind: domain.PinDigest, Value: PodwayV0219Digest}}
 	for _, raw := range []string{
 		`{"name":"podway","version":"v0.1.0","contract_manifest_digest":"opaque-pin"}`,
 		`{"schema":"podway.output/v4","command":"version","result":{"schema":"podway.version-result/v2","product":"podway","version":"v0.2.0","contract_manifest_digest":"opaque-pin"}}`,
 	} {
+		raw = strings.Replace(raw, "opaque-pin", PodwayV0219Digest, 1)
 		got, err := ReadHandshake([]byte(raw), pod)
-		if err != nil || len(got.ReadSchemas) != 12 || *got.ReadSchemas[11].Remote || got.ReadSchemas[1].Schema != podwayObserveV6 {
+		if err != nil || len(got.ReadSchemas) != 12 || *got.ReadSchemas[6].Remote || got.ReadSchemas[1].Schema != podwayObserveV8 {
 			t.Fatalf("Podway: %+v %v", got, err)
 		}
-		if _, err := ReadHandshake([]byte(strings.Replace(raw, "opaque-pin", "other", 1)), pod); !errors.Is(err, ErrIncompatible) {
+		if _, err := ReadHandshake([]byte(strings.Replace(raw, PodwayV0219Digest, "other", 1)), pod); !errors.Is(err, ErrIncompatible) {
 			t.Fatal("accepted changed Podway pin")
 		}
 	}
+}
+
+func TestRev150SelectorsAndClosedPolicies(t *testing.T) {
+	document := func(entry string) string {
+		return `{"name":"gaori","version":"v1.2.3","read_schemas":[{"command":"runs list","remote":true,` + entry + `}],"errors":[]}`
+	}
+	for _, tc := range []struct{ token, value string }{
+		{"2", "2"}, {"2.0", "2"}, {"2e0", "2"}, {"20e-1", "2"}, {"-0", "0"}, {`"0002"`, "2"},
+		{`"-0"`, "0"}, {`"v2"`, "v2"}, {"null", "any"}, {"1e257", "1" + strings.Repeat("0", 257)},
+		{"-1200.00e257", "-12" + strings.Repeat("0", 259)}, {"200e-2", "2"},
+	} {
+		raw := document(`"target":"none","route":"runs.list-v1","selector":"generation","variants":[{"schema":"gaori.runs-list/v1","selector_value":` + tc.token + `}]`)
+		result, err := ReadHandshake([]byte(raw), gaoriRegistration())
+		if err != nil {
+			t.Fatalf("%s: %v", tc.token, err)
+		}
+		read := result.ReadSchemas[0]
+		if got := read.DeclaredSchemas("generation", tc.value); !reflect.DeepEqual(got, []string{"gaori.runs-list/v1"}) ||
+			read.Target == nil || *read.Target != "none" || read.Route == nil || *read.Route != "runs.list-v1" {
+			t.Fatalf("%s: read=%+v, matching=%v", tc.token, read, got)
+		}
+	}
+	for _, token := range []string{"2.5", "1e-1", "1e-1000000", "1.00001e-1", "true", "[]", "{}"} {
+		raw := document(`"selector":"generation","variants":[{"schema":"gaori.runs-list/v1","selector_value":` + token + `}]`)
+		if _, err := ReadHandshake([]byte(raw), gaoriRegistration()); !errors.Is(err, ErrIncompatible) {
+			t.Fatalf("accepted selector %s: %v", token, err)
+		}
+	}
+	for _, entry := range []string{
+		`"schema":"gaori.runs-list/v1","schemas":[]`,
+		`"schema":"gaori.runs-list/v1","variants":null`,
+		`"schema":"gaori.runs-list/v1","selector":"generation"`,
+		`"schema":"gaori.runs-list/v1","target":null`,
+		`"schema":"gaori.runs-list/v1","target":"worktree"`,
+		`"schema":"gaori.runs-list/v1","route":"Runs.List"`,
+		`"schema":"gaori.runs-list/v1","route":null`,
+		`"schemas":[]`, `"variants":[],"selector":"generation"`,
+		`"selector":"","variants":[{"schema":"gaori.runs-list/v1","selector_value":null}]`,
+		`"selector":" ","variants":[{"schema":"gaori.runs-list/v1","selector_value":null}]`,
+		`"selector":"generation","variants":[{"schema":"gaori.runs-list/v1"}]`,
+		`"selector":"generation","variants":[{"schema":"gaori.runs-list/v1","selector_value":2},{"schema":"gaori.runs-list/v1","selector_value":"02"}]`,
+	} {
+		if _, err := ReadHandshake([]byte(document(entry)), gaoriRegistration()); !errors.Is(err, ErrIncompatible) {
+			t.Fatalf("accepted %s: %v", entry, err)
+		}
+	}
+	for _, suffix := range []string{"", `,"selector":""`, `,"selector":"generation"`} {
+		got, err := ReadHandshake([]byte(document(`"schemas":["gaori.runs-list/v1"]`+suffix)), gaoriRegistration())
+		if err != nil || !reflect.DeepEqual(got.ReadSchemas[0].DeclaredSchemas("", ""), []string{"gaori.runs-list/v1"}) {
+			t.Fatalf("informational selector %q: %+v, %v", suffix, got, err)
+		}
+	}
+	huge := CLIReadVariant{SelectorValue: []byte("1e1000000")}
+	if got, wildcard, ok := huge.selector(); !ok || wildcard || got != (selectorValue{digits: "1", zeroes: 1000000}) {
+		t.Fatalf("large exponent did not retain a compact identity: %+v", got)
+	}
+	raw := document(`"selector":"generation","variants":[{"schema":"gaori.runs-list/v1","selector_value":null,"policy/extra~":true}]`)
+	_, err := ReadHandshake([]byte(raw), gaoriRegistration())
+	expectPolicyKeys(t, err, UnknownPolicyKey{"policy/extra~", "/read_schemas/0/variants/0/policy~1extra~0"})
 }
