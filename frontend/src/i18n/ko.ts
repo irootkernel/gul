@@ -501,6 +501,7 @@ export const checksCopy = {
     target_incompatible: "워크트리 비호환", resync: "재동기화 중", reattach: "워크스페이스 재연결 필요",
     unavailable: "Gaori 데이터를 읽을 수 없습니다", incompatible: "Gaori 바이너리 비호환",
     missing: "Gaori를 찾을 수 없습니다", disabled: "Gaori가 비활성화되어 있습니다", busy: "Gaori 사용 중",
+    BUSY: "Gaori 사용 중", retry: "잠시 후 다시 시도해 주세요",
     invalid_request: "조회 조건을 확인해 주세요",
   } as Record<string, string>,
 };

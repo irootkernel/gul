@@ -366,8 +366,9 @@ func (b *Broker) seed(sub *Subscription, after string) {
 	prefix, serial, _ := strings.Cut(after, ".")
 	seq, err := strconv.ParseUint(serial, 10, 64)
 	valid := err == nil && prefix == b.id && seq <= b.sequence
-	var pending []entry
+	var pending, baselines []entry
 	seen := make(map[domain.ToolID]bool)
+	replayedGaori := make(map[snapshotKey]bool)
 	for key, source := range sub.sources {
 		if source.Podway != nil || !sub.matches(source) {
 			continue
@@ -380,14 +381,21 @@ func (b *Broker) seed(sub *Subscription, after string) {
 		snapshot, cached := state.snapshots[source.snapshotKey()]
 		// A cursor from another tool may advance while this registration
 		// is rebuilding. Require a baseline in the current epoch too.
-		if valid && seq >= state.floor && (state.resyncEpoch == 0 || cached && snapshot.seq <= seq) {
+		if valid && seq >= state.floor && (state.resyncEpoch == 0 || cached && snapshot.era == state.resyncEpoch) {
 			sub.seenResyncEpoch[key.Tool] = state.resyncEpoch
 			if !seen[key.Tool] {
 				for _, item := range state.replay {
 					if item.value.Podway == nil && item.seq > seq && sub.matches(item.source) {
 						pending = append(pending, item)
+						if item.source.Gaori != nil {
+							replayedGaori[item.source.snapshotKey()] = true
+						}
 					}
 				}
+			}
+			if source.Gaori != nil && cached && snapshot.seq <= seq && !replayedGaori[source.snapshotKey()] {
+				snapshot.seq = 0
+				baselines = append(baselines, snapshot)
 			}
 		} else if after != "" {
 			sub.recover[key.Tool] = true
@@ -414,14 +422,19 @@ func (b *Broker) seed(sub *Subscription, after string) {
 		}
 		seen[key.Tool] = true
 	}
-	podwayReplay, baselines := sub.seedPodway(after, valid, seq)
+	podwayReplay, podwayBaselines := sub.seedPodway(after, valid, seq)
 	pending = append(pending, podwayReplay...)
+	baselines = append(baselines, podwayBaselines...)
 	slices.SortStableFunc(pending, func(a, c entry) int { return cmp.Compare(a.seq, c.seq) })
 	for _, item := range pending {
 		sub.enqueue(item)
 	}
-	if len(baselines) != 0 && !sub.recover[domain.ToolPodway] {
-		sub.baselines = append(sub.baselines, baselines...)
+	for _, baseline := range baselines {
+		if !sub.recover[baseline.source.Tool] {
+			sub.baselines = append(sub.baselines, baseline)
+		}
+	}
+	if len(sub.baselines) != 0 {
 		sub.signal()
 	}
 }
@@ -561,7 +574,7 @@ func (s *Subscription) enqueue(item entry) {
 	if s.focus == Hidden || !s.matches(item.source) || s.recover[item.source.Tool] {
 		return
 	}
-	if item.value.Podway != nil {
+	if item.value.Podway != nil || item.source.Gaori != nil && item.kind == "snapshot" {
 		s.baselines = slices.DeleteFunc(s.baselines, func(old entry) bool { return old.source.Key == item.source.Key })
 	}
 	count := 0

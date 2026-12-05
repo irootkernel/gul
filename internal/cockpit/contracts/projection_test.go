@@ -407,3 +407,23 @@ func TestRedactDisplayPathsAfterStackAndANSIPrefixes(t *testing.T) {
 		})
 	}
 }
+
+func TestRedactDisplayPathsAttachedToCompilerFlags(t *testing.T) {
+	for _, tc := range []struct{ input, want string }{
+		{"clang -I/Users/operator/private/include", "clang -I[path redacted]"},
+		{"-L/Users/operator/private/lib", "-L[path redacted]"},
+		{"clang '-F/Users/operator/private/frameworks'", "clang '-F[path redacted]'"},
+		{`clang "-I/Users/operator/Private Project/include"`, `clang "-I[path redacted]"`},
+		{"pkg/sub/file.go a-b/c -Ipkg/sub", "pkg/sub/file.go a-b/c -Ipkg/sub"},
+		{"http://example.test/-I/path https://example.test/pkg/sub", "http://example.test/-I/path https://example.test/pkg/sub"},
+		{"https://example.test/?q=-I/include", "https://example.test/?q=-I/include"},
+		{"https://example.test/docs/(-I/path)", "https://example.test/docs/(-I/path)"},
+	} {
+		if got := redactDisplayPaths(tc.input); got != tc.want {
+			t.Errorf("redactDisplayPaths(%q) = %q, want %q", tc.input, got, tc.want)
+		}
+		if got := ContainsAbsolutePath(tc.input); got != (tc.input != tc.want) {
+			t.Errorf("ContainsAbsolutePath(%q) = %v", tc.input, got)
+		}
+	}
+}

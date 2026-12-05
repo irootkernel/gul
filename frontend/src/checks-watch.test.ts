@@ -152,7 +152,7 @@ test("only a Gaori resync revalidates inventory and consumes a cursorless baseli
   } finally {h.watch.stop();}
 });
 
-test("a cursor-resumed ready restores only transport-staled observations", async () => {
+for (const expired of [false, true]) test(`ready leaves rows stale until ${expired ? "resync" : "an authoritative snapshot"}`, async () => {
   const h = harness([main, sibling]);
   try {
     h.watch.start();
@@ -162,22 +162,29 @@ test("a cursor-resumed ready restores only transport-staled observations", async
     first.send(snapshot(main, "b.1"));
     first.send(snapshot(sibling, "b.2", "stale"));
     await until(() => h.state().observations.has(sibling));
-    const current = h.state().observations.get(main);
     const serverStale = h.state().observations.get(sibling);
     first.close();
     await until(() => h.state().status === "unavailable");
-    expect(h.state().observations.get(main)?.state).toBe("stale");
+    const transportStale = h.state().observations.get(main);
+    expect(transportStale?.state).toBe("stale");
     await until(() => h.watched.length === 2);
     const resumed = h.watched[1]!;
     expect(resumed.input).toMatchObject({worktree_refs: [main, sibling], after: "b.2"});
     resumed.send(ready);
     await until(() => h.state().status === "ready");
-    expect(h.state().observations.get(main)).toEqual(current);
+    expect(h.state().observations.get(main)).toBe(transportStale);
     expect(h.state().observations.get(sibling)).toBe(serverStale);
 
-    resumed.send(snapshot(main, "b.3", "stale"));
-    await until(() => h.state().observations.get(main)?.state === "stale");
-    resumed.send(snapshot(main, "b.4", "empty"));
-    await until(() => h.state().observations.get(main)?.state === "empty");
+    if (expired) {
+      resumed.send(resync);
+      await until(() => h.watched.length === 3);
+      expect(h.state().status).toBe("resync");
+      expect(h.state().observations.get(main)).toEqual({state: "resync"});
+      expect(h.watched[2]!.input).not.toHaveProperty("after");
+    } else {
+      resumed.send(snapshot(main, ""));
+      await until(() => h.state().observations.get(main)?.state === "current");
+      expect(h.state().observations.get(sibling)).toBe(serverStale);
+    }
   } finally {h.watch.stop();}
 });

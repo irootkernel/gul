@@ -209,7 +209,7 @@ export function ChecksView({clients, client, workspace, onWorkspaceChange}: {
   else if (row?.registration?.enabled === false) state = "disabled";
   else if (row?.health === "absent" || row?.health === "unregistered") state = "missing";
   else if (row && row.health !== "compatible" && row.health !== "registered") state = row.health;
-  const blocked = state !== undefined && state !== "busy";
+  const blocked = state !== undefined && state !== "busy" && state !== "target_incompatible";
 
   return <section className="read-form-card">
     <h1>{cockpitCopy.areas.checks.label}</h1>

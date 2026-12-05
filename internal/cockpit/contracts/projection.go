@@ -376,7 +376,8 @@ func projectMulgaeStatus(doc object) (object, bool) {
 
 const pathRoot = `(?:/|[a-z]:[\\/]|\\\\|~/)`
 
-var absolutePath = regexp.MustCompile(`(?i)(^|[\s@=:()<>"'‘’“”\x60\[\],{}]|\x1b\[[0-?]*[ -/]*[@-~])` + pathRoot)
+var absolutePath = regexp.MustCompile(`(?i)(^|[\s@=:()<>"'‘’“”\x60\[\],{}]|\x1b\[[0-?]*[ -/]*[@-~])` + pathRoot +
+	`|(?:^|[\s"'‘’“”\x60])(-[a-z])/`)
 var absolutePathPrefix = regexp.MustCompile(`(?i)^` + pathRoot)
 var webURLScheme = regexp.MustCompile(`(?i)(?:^|[^a-z0-9+.-])https?$`)
 var closingTag = regexp.MustCompile(`^/([a-zA-Z][a-zA-Z0-9-]*)>`)
@@ -391,6 +392,10 @@ func displayPaths(value string) [][2]int {
 	var paths [][2]int
 	for _, match := range absolutePath.FindAllStringSubmatchIndex(value, -1) {
 		start, end := match[3], match[1]
+		prefixEnd := start
+		if match[4] >= 0 {
+			prefixEnd, start = match[4], match[5]
+		}
 		if len(paths) > 0 && start < paths[len(paths)-1][1] {
 			continue
 		}
@@ -405,7 +410,7 @@ func displayPaths(value string) [][2]int {
 					continue
 				}
 			}
-			open, _ := utf8.DecodeLastRuneInString(value[:start])
+			open, _ := utf8.DecodeLastRuneInString(value[:prefixEnd])
 			close := map[rune]rune{'"': '"', '\'': '\'', '`': '`', '‘': '’', '“': '”'}[open]
 			if close != 0 {
 				if at := strings.IndexRune(value[end:], close); at >= 0 {

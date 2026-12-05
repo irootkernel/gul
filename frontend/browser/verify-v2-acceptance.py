@@ -204,7 +204,7 @@ def campaign(binary, work, width, height, engine="chromium"):
                 await menu.click(); await nav.getByRole('link',{name:'점검',exact:true}).click();
                 await page.waitForURL('**/cockpit/checks');
                 await page.reload();
-                await page.getByText('도구를 사용할 수 없습니다',{exact:true}).waitFor();
+                await page.getByText('Gaori를 찾을 수 없습니다',{exact:true}).waitFor();
                 await page.goBack();
                 await page.getByRole('heading',{name:'받은함',exact:true}).waitFor();
                 await checkBottom();

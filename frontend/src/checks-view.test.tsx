@@ -1,6 +1,7 @@
 import {expect, test} from "bun:test";
 import {fileURLToPath} from "node:url";
 import {renderToStaticMarkup} from "react-dom/server";
+import {ChecksError} from "./checks-client";
 import {CheckExcerpt, ChecksReadNotice} from "./checks-detail";
 import {ChecksRunList, ChecksWorktrees} from "./checks-view";
 import {checksCopy as copy} from "./i18n/ko";
@@ -34,6 +35,13 @@ test("worktree states remain scoped, and config_not_found is an empty result", (
   expect(html).toContain('aria-pressed="true"><strong><span>current</span>');
   expect(renderToStaticMarkup(<ChecksReadNotice read={{result: {state: "empty", observed_at: ""}}} />))
     .toContain("설정된 명령이 없습니다");
+});
+
+test("explicit Gaori Invoke errors show BUSY and retry copy", () => {
+  expect(renderToStaticMarkup(<ChecksReadNotice read={{error: new ChecksError(503, "BUSY", "retry")}} />))
+    .toContain('data-checks-state="BUSY">Gaori 사용 중');
+  expect(renderToStaticMarkup(<ChecksReadNotice read={{error: new ChecksError(503, "UNKNOWN", "retry")}} />))
+    .toContain('data-checks-state="retry">잠시 후 다시 시도해 주세요');
 });
 
 test("a verified excerpt is inert text and a legacy excerpt never exposes its body", () => {
@@ -338,5 +346,19 @@ test("busy tool health preserves the sibling selection, Watch and pending excerp
     assert.ok((await draw(app)).includes(copy.state.incompatible));
     assert.equal(streams[1].signal.aborted, true);
     assert.ok(!controls.has(copy.closeDetail));
+  `);
+});
+
+test("an incompatible attached checkout leaves the healthy sibling selectable", () => {
+  runChecksHooks(`${workspaceHarness}
+    await draw(app);
+    health = "target_incompatible";
+    assert.ok((await draw(app)).includes(copy.state.target_incompatible));
+    assert.equal(streams[0].signal.aborted, false);
+    assert.equal(controls.get("main")["aria-pressed"], true);
+    click("sibling");
+    assert.match(await draw(app), /watch-run/);
+    assert.equal(controls.get("sibling")["aria-pressed"], true);
+    assert.equal(streams[1].ref, sibling);
   `);
 });

@@ -247,7 +247,8 @@ func (s *Subscription) project(item entry) (Frame, bool) {
 		return frame, true
 	}
 	if source.Gaori != nil {
-		if !source.Gaori.Target.WorktreeValid() {
+		// The missing-target frame carries only the previously selected ref and status.
+		if (value.gaoriState != "target_missing" || value.Read != nil) && !source.Gaori.Target.WorktreeValid() {
 			return Frame{}, false
 		}
 		frame.WorktreeRef = anchors.Ref(source.Resource)

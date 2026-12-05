@@ -232,41 +232,57 @@ func (b *Broker) pollGaori(ctx context.Context, node *worker) error {
 		visible, _, _ := b.authorizedDemand(source, false)
 		return visible && ctx.Err() == nil
 	}
+	failureObservation := func(err error, state string) (Observation, error) {
+		if errors.Is(err, clirunner.ErrDemand) || errors.Is(err, contracts.ErrIncompatible) {
+			return Observation{}, err
+		}
+		if errors.Is(err, clirunner.ErrTarget) {
+			state = "target_missing"
+		}
+		if state != "" {
+			return Observation{gaoriState: state, observedAt: b.clock.Now().UTC()}, err
+		}
+		b.mu.Lock()
+		previous := b.tool(source.Tool).snapshots[source.snapshotKey()].value
+		b.mu.Unlock()
+		if previous.Read == nil {
+			return Observation{}, err
+		}
+		return Observation{Read: previous.Read, gaoriState: "stale", observedAt: previous.observedAt}, err
+	}
 	read := func(limit int) (Observation, error) {
 		result, err := source.Gaori.Read(ctx, clirunner.ReadParams{IncludeRunning: true, Limit: limit}, authorize)
 		if err != nil {
-			return Observation{}, err
+			return failureObservation(err, "")
 		}
 		observed := b.clock.Now().UTC()
-		if failure, failed := result.Failure(); failed && failure.Class == contracts.ActionEmpty && failure.Code == "config_not_found" {
-			return Observation{gaoriState: "empty", Marker: "empty", observedAt: observed}, nil
+		if failure, failed := result.Failure(); failed {
+			switch {
+			case failure.Class == contracts.ActionEmpty && failure.Code == "config_not_found":
+				return Observation{gaoriState: "empty", Marker: "empty", observedAt: observed}, nil
+			case failure.Class == contracts.ActionTargetIncompatible:
+				return failureObservation(pollFailure(failure.Code), "target_incompatible")
+			}
 		}
 		if limit == 1 && result.HasData() {
 			return Observation{Marker: "revision:" + result.Metadata().Revision}, nil
 		}
 		value, err := FromRead(result)
-		if err == nil {
-			value.Marker = "revision:" + value.Marker
-			value.gaoriState, value.observedAt = "current", observed
+		if err != nil {
+			return failureObservation(err, "")
 		}
-		return value, err
+		value.Marker = "revision:" + value.Marker
+		value.gaoriState, value.observedAt = "current", observed
+		return value, nil
 	}
-	probe, err := read(1)
-	if err != nil {
-		return err
+	value, err := read(1)
+	if err == nil && value.Marker == node.marker {
+		value = Observation{}
+	} else if err == nil && value.gaoriState == "" {
+		value, err = read(0)
 	}
-	if probe.Marker == node.marker {
-		b.emit(ctx, node, "snapshot", Observation{}, false)
-		return nil
+	if err == nil || value.gaoriState != "" {
+		b.emit(ctx, node, "snapshot", value, false)
 	}
-	if probe.gaoriState == "empty" {
-		b.emit(ctx, node, "snapshot", probe, false)
-		return nil
-	}
-	value, err := read(0)
-	if err != nil {
-		return err
-	}
-	b.emit(ctx, node, "snapshot", value, false)
-	return nil
+	return err
 }

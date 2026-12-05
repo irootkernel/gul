@@ -100,15 +100,10 @@ export class ChecksWatch {
     let reopenedForResync = false;
     let repairedSelection = false;
     let delay = 500;
-    // Keep the original observation only for rows staled by this transport.
-    let transportStale = new WeakMap<ChecksSnapshot, ChecksSnapshot>();
     while (!signal.aborted && this.state.selected) {
       const {selected, visible} = this.state;
       const refs = visible.map(row => row.ref);
-      if (!sameRefs(this.refs, refs)) {
-        this.cursor = "";
-        transportStale = new WeakMap();
-      }
+      if (!sameRefs(this.refs, refs)) this.cursor = "";
       this.refs = refs;
       const after = this.cursor;
 
@@ -156,11 +151,7 @@ export class ChecksWatch {
               subscription = frame.subscription;
               focus();
               repairedSelection = false;
-              if (this.state.status !== "resync") {
-                const observations = after ? new Map([...this.state.observations].map(([ref, row]) =>
-                  [ref, "type" in row ? transportStale.get(row) ?? row : row] as const)) : this.state.observations;
-                this.publish({status: "ready", observations});
-              }
+              if (this.state.status !== "resync") this.publish({status: "ready"});
             } else if (frame.type === "incompatible") {
               this.publish({status: "incompatible", observations: new Map()});
               return;
@@ -192,9 +183,7 @@ export class ChecksWatch {
       const observations = new Map(this.state.observations);
       for (const [ref, row] of observations) {
         if (!("type" in row) || row.state !== "current") continue;
-        const stale = {...row, state: "stale"};
-        transportStale.set(stale, row);
-        observations.set(ref, stale);
+        observations.set(ref, {...row, state: "stale"});
       }
       this.publish({status: "unavailable", observations});
       await pause(delay, signal);
