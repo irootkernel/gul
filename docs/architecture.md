@@ -1505,8 +1505,12 @@ the last complete snapshot available.
 Authenticated `POST /gul.v2.Cockpit/ListWorktrees` takes `tool: "podway"`
 and a registered `workspace`. Gul checks the tool's exposure and Workspace
 scope before Git discovery. The response has `workspace`, `repo_ref`,
-`current_worktree_ref` and `worktrees`. Each row carries `worktree_ref`,
-`branch` and `head_oid` (nullable), `detached` and `primary`. Gul keeps
+`current_worktree_ref` and `worktrees`. The HTTP response also includes
+`local_ingress`, which is true for a verified Mac-local browser or desktop
+session. Workflows offers item details only after receiving an explicit
+true. Invoke verifies ingress again for each `history item` request. Each
+row carries `worktree_ref`, `branch` and `head_oid` (nullable), `detached`
+and `primary`. Gul keeps
 Git's order and omits bare, prunable, missing and private checkouts and paths
 with CR or LF. The current checkout is the one containing the attachment.
 The project and worktree refs hash the physical Git common directory and
@@ -1530,8 +1534,13 @@ current while giving the focused row a 2-second cadence. Other visible rows
 poll every 10 seconds. With just `worktree_ref`, the Watch follows that one
 row. Omitting both fields follows the attachment's checkout. Focus controls
 visibility and focus. Changing the selected row reconnects Watch with its
-cursor. The poll interval starts when the prior attempt completes. Busy
-doubles the delay up to 30 seconds. Maintenance waits 30 seconds and then
+cursor. A tool-level `resync` has no worktree ref. Workflows marks the
+subscribed rows as resyncing, refreshes `ListWorktrees` and starts from a
+fresh baseline. If a selected sibling disappears, Workflows falls back to
+the verified attachment checkout. A Watch conflict displays the reconnect
+status while the inventory is checked. The poll interval starts when the
+prior attempt completes. Busy doubles the delay up to 30 seconds.
+Maintenance waits 30 seconds and then
 60 seconds on repeated failures. The runner shares the one-process-per-worktree
 and four-process Podway limits across poll, marker and explicit reads.
 
@@ -1555,8 +1564,10 @@ session, an uninitialized workspace or a new workspace UUID clears that
 observation. Gul retains bounded snapshots for reconnects, keyed by worktree
 ref, registration generation and directory identity. It replays frames after
 the cursor first, then supplies a baseline for each selected row whose latest
-snapshot was absent from replay. E22-T3 uses `observe.cursor` and the DAG
-for the active attempt and selected group.
+snapshot was absent from replay. Workflows highlights the active attempt
+only when `observe.cursor` matches the DAG's session, revision, scope and
+definition. It uses history from the same revision for node status and
+preserves Podway's exact JSON integers when displaying counters and revisions.
 
 Gul's UI, backend and API expose no FSM edit, jump, skip, force-complete, rerun
 or count reset. Users may ask through ordinary prompts judged by the

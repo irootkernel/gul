@@ -188,8 +188,10 @@ delivered Dolgorae EPIC-036 (Section 4.8) and runs the INIT-01 acceptance.
   projection digest of the joined UTF-8 bytes before parsing the graph.
   E22-T3 overlays the observed state.
 - A Store is readable only by the exact Podway release that wrote it. Gul
-  pins the exact contract manifest digest and renders an unreadable Store as
-  "written by another Podway release" for that worktree only.
+  pins the exact contract manifest digest. For the affected worktree,
+  `WORKSPACE_CONTRACT_MISMATCH` reports that another Podway release wrote the
+  Store. `WORKSPACE_STATE_UNREADABLE` reports that the worktree state could
+  not be read.
 - Views carried over from Podway's retired console candidate: worktree
   inventory, session and graph detail, trace, decisions, rework, goal,
   blockers, item metadata, retained sessions, and honest missing, busy,
@@ -617,6 +619,7 @@ The interface specification keeps its own open-items list. Section 10 links the 
 | 2026-12-03 | E20-T0 added local Workspace inspection and registration, Dolgorae-independent desktop setup, and live D50 controls. The implementation records REQ-COCKPIT-011 and the ADR-0058 addendum. Fixture coverage includes disabled Workspace reads and open-browser mode changes. E21-T5 owns live Haeryong Library reads and rendering in INIT-02 scenario 12. |
 | 2026-12-05 | The Coordinator's unsandboxed Go race run passed across all eight E22-T1 packages (exit 0). The run included `TestPodwayV0219Contract` against isolated Podway v0.2.19 (`669c6f86`), all twelve pinned reads, and the router, serviceclient and host socket tests. It followed an earlier socket bind restriction in the sandbox. The SOT checks and `git diff --check` also passed (exit 0). E23-T1 owns PANEL adoption. |
 | 2026-12-05 | E22-T2 added authorized linked-worktree inventory, per-worktree CLI validation and marker-driven Podway Watch with cached reconnect baselines. Before independent review, the unsandboxed Go race run passed (exit 0) for `./internal/cockpit/...`, `./internal/workspace`, `./internal/delivery/api` and the cockpit, Podway and worktree tests in `./internal/host`. The run used isolated Podway v0.2.19. The SOT checks and `git diff --check` also passed. |
+| 2026-12-05 | E22-T3 added read-only Workflow views, worktree inventory revalidation on Watch resync and the pre-PANEL archive cap notice. Unsandboxed checks passed: `make frontend-check`, `bun run typecheck`, Bun frontend tests, `go test -race ./internal/delivery/api`, `TestBrowserAndHTML`, SOT checks and `git diff --check`. The seven `TestProductionBoundaries` failures for `router`/`fanin` importing `internal/cockpit/anchors` were already present at `ae2028c`. |
 
 ## 10. Review items for first Tasks
 
@@ -717,7 +720,7 @@ They keep display metadata and discard payloads for unsupported event kinds.
 | R1-34 (Rev 1.5.0, D51) | Gul validates target kinds and closed variants, rejects route and read-ID collisions, and requires declared schemas to intersect the registered policy for each required read. Target-less reads and probes use `/` | E22-T1, E23-T1, Podway PANEL-001, Gaori OBSRV-001 | None |
 | R5-01 | The v0.2.19 digest-bound table supplies Podway's error class and retry decision. `WORKSPACE_BUSY` permits a retry and stale DAG tokens restart paging once. Published table adoption belongs to PANEL-001 and E23-T1 | E22-T1, E23-T1, Podway PANEL-001 | None |
 | R1-32 | The server uses eleven exact-schema Podway DTOs for Invoke and SSE. Native item history stays Mac-local and browser output omits mutation guidance | E22-T1 | None |
-| R2-22 | The views must show that a pre-`PANEL` `archive list` is truncated at 256 entries, cleared once E23-T1 integrates keyset-paged `podway.session-archive-list-result/v3` | E22-T3, E23-T1 | None |
+| R2-22 | E22-T3 shows the original count and “최근 256개만 표시됩니다” when the pre-`PANEL` `archive list` reports `truncated: true` or `count > 256`. At `count: 256` with `truncated: false`, it reports that the list reached its cap. E23-T1 removes these notices when it integrates keyset-paged `podway.session-archive-list-result/v3`. | E22-T3, E23-T1 | None |
 
 ### E28 and E29 (Sorage)
 

@@ -2,7 +2,7 @@ import {Code, ConnectError, createClient, type Interceptor, type Transport} from
 import {createConnectTransport} from "@connectrpc/connect-web";
 import {AuthService, type BrowserSession} from "../../api/generated/ts/gul/v2/gul_pb";
 import {librarySelection, libraryViewURL} from "./read-router";
-import {libraryNativeOpener, requestLibrary, type LibraryRequest} from "./platform/library-transport";
+import {libraryNativeOpener, requestCockpit, requestLibrary, type CockpitRequest, type LibraryRequest} from "./platform/library-transport";
 import {LocalSetupFailure, validSetupPassword} from "./first-run-setup";
 
 export class AuthFailure extends Error {
@@ -22,18 +22,20 @@ export type AuthClient = {
 // The browser shares this transport with every feature client. Cookies are
 // browser-owned and same-origin; CSRF and native setup authority stay in memory.
 // T3 mounts this factory on the verified HTTPS origin after native bootstrap.
-export function createBrowserAuth(nativeSetupSecret?: string, nativeDesktopSecret?: string): AuthClient & {transport: Transport; library: LibraryRequest; openNativeLibrary(path?: string): boolean} {
+export function createBrowserAuth(nativeSetupSecret?: string, nativeDesktopSecret?: string): AuthClient & {transport: Transport; library: LibraryRequest; cockpit: CockpitRequest; openNativeLibrary(path?: string): boolean} {
   if (location.protocol !== "https:") throw new AuthFailure("unavailable");
   if (nativeSetupSecret !== undefined && !/^[A-Za-z0-9_-]{43}$/.test(nativeSetupSecret)) throw new LocalSetupFailure("denied");
   if (nativeDesktopSecret !== undefined && (!/^[A-Za-z0-9_-]{43}$/.test(nativeDesktopSecret) || location.hostname !== "127.0.0.1")) throw new AuthFailure("unavailable");
   let setupSecret = nativeSetupSecret;
   let csrf = "";
+  let authenticated = false;
   let active = new AbortController();
   let viewerWorkspace = "";
   let generation = 0;
   let expiry: ReturnType<typeof setTimeout> | undefined;
   const listeners = new Set<(authenticated: boolean) => void>();
   function clear(keepLogoutCSRF = false) {
+    authenticated = false;
     active.abort(); active = new AbortController(); if (!keepLogoutCSRF) csrf = ""; generation++;
     viewerWorkspace = "";
     clearTimeout(expiry);
@@ -48,6 +50,7 @@ export function createBrowserAuth(nativeSetupSecret?: string, nativeDesktopSecre
     if (!Number.isFinite(expires) || expires <= Date.now()) { clear(); throw new AuthFailure("credentials"); }
     if (csrf !== session.csrfToken) { active.abort(); active = new AbortController(); generation++; }
     csrf = session.csrfToken;
+    authenticated = true;
     clearTimeout(expiry);
     expiry = setTimeout(() => clear(), Math.min(expires - Date.now(), 7 * 24 * 60 * 60 * 1000));
     for (const listener of listeners) listener(true);
@@ -99,14 +102,24 @@ export function createBrowserAuth(nativeSetupSecret?: string, nativeDesktopSecre
   async function getSession() {
     try { return accept((await client.getSession({}, authCall)).session); } catch (error) { throw error instanceof AuthFailure ? error : failure(error); }
   }
-  const libraryHeaders = () => ({
+  const productHeaders = () => ({
     "X-Gul-Request": "1", "X-Gul-CSRF": csrf, ...(nativeDesktopSecret ? {"X-Gul-Desktop": nativeDesktopSecret} : {}),
   });
   const library: LibraryRequest = async (operation, input, init) => {
     const signal = init?.signal ? AbortSignal.any([active.signal, init.signal]) : active.signal;
     const captured = generation;
-    const response = await requestLibrary(operation, input, libraryHeaders(), "same-origin", {...init, signal});
+    const response = await requestLibrary(operation, input, productHeaders(), "same-origin", {...init, signal});
     if (response.status === 401 && captured === generation) clear();
+    return response;
+  };
+  const cockpit: CockpitRequest = async (operation, input, signal) => {
+    if (!authenticated) throw new DOMException("Gul session ended", "AbortError");
+    const captured = generation;
+    const lifetime = AbortSignal.any([active.signal, signal]);
+    lifetime.throwIfAborted();
+    const response = await requestCockpit(operation, input, productHeaders(), lifetime);
+    if (response.status === 401 && captured === generation) clear();
+    lifetime.throwIfAborted();
     return response;
   };
   function openNativeLibrary(path?: string) {
@@ -136,7 +149,7 @@ export function createBrowserAuth(nativeSetupSecret?: string, nativeDesktopSecre
     return true;
   }
   return {
-    transport, library, openNativeLibrary,
+    transport, library, cockpit, openNativeLibrary,
     get localSetupAllowed() { return setupSecret !== undefined; },
     getSession,
     async setup(password) {

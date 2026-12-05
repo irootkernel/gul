@@ -36,6 +36,9 @@ func (b *BrowserBoundary) cockpitListWorktrees(c *router.Router) http.HandlerFun
 			writeCockpitJSON(w, failure.Status, failure.Error)
 			return
 		}
-		writeCockpitJSON(w, http.StatusOK, rows)
+		writeCockpitJSON(w, http.StatusOK, struct {
+			router.Worktrees
+			LocalIngress bool `json:"local_ingress"`
+		}{rows, b.localRequest(ctx)})
 	}
 }

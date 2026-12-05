@@ -246,3 +246,22 @@
   .cockpit-subtabs [role=tab][aria-selected=true]::after { content:""; position:absolute; inset-inline:0; bottom:0; height:3px; background:var(--read-accent); }
   .cockpit-subpanel { min-width:0; }
 }
+
+.workflows-layout { display:grid; grid-template-columns:minmax(180px,1fr) minmax(0,3fr); gap:16px; }
+.workflows-detail { min-width:0; overflow-wrap:anywhere; }
+.workflows-controls { display:flex; flex-wrap:wrap; gap:8px; margin-block:8px; }
+.workflows-worktrees { display:grid; gap:8px; padding:0; list-style:none; }
+.workflows-worktrees li { display:grid; gap:4px; overflow-wrap:anywhere; }
+.workflows-worktrees button { display:flex; flex-wrap:wrap; align-items:baseline; gap:8px; text-align:start; }
+.workflows-layout button[aria-pressed="true"] { outline:2px solid currentColor; outline-offset:-2px; }
+.workflows-badge { font-size:.875rem; }
+.workflows-fields { display:flex; flex-wrap:wrap; gap:4px 14px; margin-block:6px; }
+.workflows-fields dt { font-size:.875rem; }
+.workflows-fields dd { margin:0; }
+.workflows-records { padding-inline-start:1.5rem; }
+.workflows-records > li { padding:8px; border-block-end:1px solid var(--read-line); }
+.workflows-records [aria-current="step"] { border:2px solid currentColor; border-radius:6px; }
+.workflows-item { white-space:pre-wrap; }
+@media (max-width:720px) {
+  .workflows-layout { grid-template-columns:minmax(0,1fr); }
+}

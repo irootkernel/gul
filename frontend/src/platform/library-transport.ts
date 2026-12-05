@@ -1,5 +1,41 @@
 import type {HostIdentity, HostRequest, HostTransport} from "../../vendor/haeryong-k2/index.mjs";
 
+export type CockpitFocus = "focused" | "visible" | "hidden";
+type PodwayWorkspace = {tool: "podway"; workspace: string};
+type SessionSelector = {SessionID: string; Archived?: true};
+type DefinitionSelector = SessionSelector & {DefinitionDigest: string; ExecutionID?: string};
+type GroupSelector = SessionSelector & {ExecutionID: string};
+type AttemptSelector = SessionSelector & {Attempt: {BaseDigest: string; Node: string; AttemptID: string; GroupExecutionID?: string; GroupDigest?: string}};
+export type PodwayReads = {
+  "history dag": DefinitionSelector;
+  "history attempts": DefinitionSelector;
+  "history blockers": AttemptSelector;
+  "history goal-revisions": SessionSelector;
+  "history item": AttemptSelector & {ItemID: string};
+  "group list": SessionSelector;
+  "group show": GroupSelector;
+  "group prior-work": GroupSelector & {DefinitionDigest: string};
+  "archive list": undefined;
+  "archive show": {SessionID: string};
+};
+export type CockpitRead = {
+  [K in keyof PodwayReads]: {operation: K; cli: PodwayReads[K]};
+}[keyof PodwayReads];
+type CockpitInputs = {
+  ListWorktrees: PodwayWorkspace;
+  Invoke: PodwayWorkspace & {worktree_ref: string} & CockpitRead;
+  Watch: PodwayWorkspace & {review: ""; worktree_ref: string; worktree_refs: string[]; after: string; focus: CockpitFocus};
+  Focus: {subscription: string; focus: CockpitFocus};
+};
+export type CockpitRequest = <K extends keyof CockpitInputs>(operation: K, input: CockpitInputs[K], signal: AbortSignal) => Promise<Response>;
+
+export function requestCockpit<K extends keyof CockpitInputs>(operation: K, input: CockpitInputs[K], headers: Record<string, string>, signal: AbortSignal) {
+  return fetch("/gul.v2.Cockpit/" + operation, {
+    method: "POST", mode: "same-origin", credentials: "same-origin", cache: "no-store", redirect: "error",
+    headers: {"Content-Type": "application/json", ...headers}, body: JSON.stringify(input), signal,
+  });
+}
+
 export type LibraryPanelMethod = "GetBootstrap" | "GetTrash" | "LifecyclePlan" | "GetLifecycleImpactPage" | "LifecycleCommit" |
   "NoteDeletePreview" | "DeleteNote" | "GetMutationOutcome" | "GetConfiguration" | "ConfigurationPlan" | "ConfigurationCommit" |
   "GetConfigurationOutcome" | "NativeImport" | "NativeSave" | "CancelNativeTransfer";

@@ -10,6 +10,7 @@ import {LocalSetupFailure} from "./first-run-setup";
 import {LibraryFrame} from "./library-frame";
 import {createHaeryongClient} from "./library/client";
 import {createReadClients} from "./read-clients";
+import {createWorkflowsClient} from "./workflows-client";
 
 const originalFetch = globalThis.fetch;
 const originalEncode = TextEncoder.prototype.encode;
@@ -30,6 +31,51 @@ function reply(schema: Parameters<typeof create>[0], value: Record<string, unkno
 function denied(code: string) { return new Response(JSON.stringify({code, message: "private transport detail"}), {status: code === "unavailable" ? 503 : 401, headers: {"Content-Type": "application/json"}}); }
 
 describe("same-origin browser authentication transport", () => {
+  test("Cockpit POSTs share browser and desktop authority and stop with logout", async () => {
+    Object.defineProperty(globalThis, "location", {configurable: true, value: {protocol: "https:", origin: "https://127.0.0.1:17423", hostname: "127.0.0.1"}});
+    const ref = "aq:git:worktree:" + "a".repeat(64);
+    const desktop = "d".repeat(43);
+    const calls: unknown[] = [];
+    const pendingWatch = Promise.withResolvers<Response>();
+    let watchSignal: AbortSignal | null | undefined;
+    globalThis.fetch = (async (url, options) => {
+      const path = String(url);
+      if (path.endsWith("/Login")) return reply(LoginResponseSchema, {session: session()});
+      if (path.endsWith("/Logout")) return reply(LogoutResponseSchema, {});
+      const headers = new Headers(options?.headers);
+      expect(headers.get("X-Gul-Request")).toBe("1");
+      expect(headers.get("X-Gul-CSRF")).toBe(csrf);
+      expect(headers.get("X-Gul-Desktop")).toBe(desktop);
+      expect(options).toMatchObject({method: "POST", mode: "same-origin", credentials: "same-origin", cache: "no-store", redirect: "error"});
+      calls.push([path, JSON.parse(String(options?.body))]);
+      if (path.endsWith("/ListWorktrees")) return Response.json({workspace: "work", current_worktree_ref: ref, local_ingress: true,
+        worktrees: [{worktree_ref: ref}]});
+      if (path.endsWith("/Watch")) {
+        watchSignal = options?.signal;
+        watchSignal?.addEventListener("abort", () => pendingWatch.reject(watchSignal?.reason), {once: true});
+        return pendingWatch.promise;
+      }
+      return path.endsWith("/Focus") ? new Response(null, {status: 204}) : Response.json({data: {count: 0}});
+    }) as typeof globalThis.fetch;
+    const auth = createBrowserAuth(undefined, desktop);
+    const client = createWorkflowsClient(auth.cockpit);
+    const signal = new AbortController().signal;
+    await auth.login("cockpit browser password");
+    const inventory = await client.list("work", signal);
+    await client.invoke({inventory, ref}, {operation: "archive list", cli: undefined}, signal);
+    const watched = client.watch("work", ref, [ref], "broker.17", "visible", signal).catch(error => error);
+    await client.focus("sub", "hidden", signal);
+    await auth.logout();
+    expect(await watched).toMatchObject({name: "AbortError"});
+    expect(watchSignal?.aborted).toBe(true);
+    await expect(client.list("work", signal)).rejects.toMatchObject({name: "AbortError"});
+    expect(calls).toEqual([
+      ["/gul.v2.Cockpit/ListWorktrees", {tool: "podway", workspace: "work"}],
+      ["/gul.v2.Cockpit/Invoke", {tool: "podway", workspace: "work", worktree_ref: ref, operation: "archive list"}],
+      ["/gul.v2.Cockpit/Watch", {tool: "podway", workspace: "work", review: "", worktree_ref: ref, worktree_refs: [ref], after: "broker.17", focus: "visible"}],
+      ["/gul.v2.Cockpit/Focus", {subscription: "sub", focus: "hidden"}],
+    ]);
+  });
   test("rejects malformed native setup authority before any request", () => {
     origin(); let calls = 0;
     globalThis.fetch = (async _url => { calls++; return denied("unavailable"); }) as typeof globalThis.fetch;

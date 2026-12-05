@@ -1,8 +1,11 @@
 import {expect, test} from "bun:test";
+import {QueryClient, QueryClientProvider} from "@tanstack/react-query";
 import {renderToStaticMarkup} from "react-dom/server";
-import {CockpitAreaState, CockpitNav, cockpitAreaState} from "./cockpit-area";
-import {cockpitCopy} from "./i18n/ko";
+import {CockpitAreaState, CockpitAreaView, CockpitNav, cockpitAreaState} from "./cockpit-area";
+import {cockpitCopy, workflowsCopy} from "./i18n/ko";
+import type {ReadClients} from "./read-clients";
 import {cockpitAreas, formatRoute, readRoute} from "./read-router";
+import {createWorkflowsClient} from "./workflows-client";
 
 test("the eight cockpit links round-trip and retain the selected Workspace", () => {
   const active = {kind: "cockpit", area: "checks", workspaceId: "workspace-7a"} as const;
@@ -35,4 +38,23 @@ test("each area state has distinct copy and compatible unbuilt tools remain unav
   const unbuilt = renderToStaticMarkup(<CockpitAreaState state={cockpitAreaState("compatible")} unbuilt />);
   expect(unbuilt).toContain(cockpitCopy.unbuilt);
   expect(unbuilt).not.toContain(cockpitCopy.state.empty);
+});
+
+test("the Workflows route mounts the Workspace selector and keeps tool failures at tool scope", () => {
+  const query = new QueryClient();
+  query.setQueryData(["workspaces"], {workspaces: [{workspaceId: "work", displayName: "Repository <test>"}]});
+  const clients = {workflows: createWorkflowsClient(async () => {throw Error("unexpected request");})} as ReadClients;
+  const route = {kind: "cockpit", area: "workflows", workspaceId: "work"} as const;
+  const view = () => renderToStaticMarkup(<QueryClientProvider client={query}>
+    <CockpitAreaView clients={clients} route={route} navigate={() => {}} libraryUnavailable={false} onWorkspaceChange={() => {}} />
+  </QueryClientProvider>);
+  for (const health of ["compatible", "unregistered", "absent", "incompatible", "unavailable"] as const) {
+    query.setQueryData(["settings-tools", "podway", undefined], {tools: [{toolId: "podway", health}]});
+    const markup = view();
+    expect(markup).toContain('value="work" selected=""');
+    expect(markup).toContain("Repository &lt;test&gt;");
+    expect(markup).toContain(health === "compatible" ? workflowsCopy.loading : workflowsCopy[health]);
+    if (health === "unavailable") expect(markup).not.toContain(workflowsCopy.loading);
+    expect(markup).not.toContain(cockpitCopy.unbuilt);
+  }
 });

@@ -6,11 +6,16 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/rootkernel/gul/internal/auth"
 	"github.com/rootkernel/gul/internal/cockpit/fanin"
+	"github.com/rootkernel/gul/internal/cockpit/router"
+	"github.com/rootkernel/gul/internal/domain"
+	"github.com/rootkernel/gul/internal/storage"
 )
 
 type watchRecorder struct {
@@ -131,5 +136,68 @@ func TestCockpitWatchFocusProtectBudgetsAndRevocation(t *testing.T) {
 	cancel()
 	for range 10 {
 		<-done
+	}
+}
+
+func TestCockpitListWorktreesReturnsVerifiedLocalIngress(t *testing.T) {
+	ctx := t.Context()
+	root := t.TempDir()
+	if err := os.Chmod(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	db, err := storage.Open(ctx, filepath.Join(root, "gul.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	accounts, subject := cockpitFixtureAccount(t, db)
+	const local = "https://127.0.0.1:17423"
+	boundary, err := NewBrowserBoundary(accounts, auth.NewSessions(db.Auth()), local, cockpitTestRemote)
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := boundary.Sessions.Issue(ctx, subject)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cockpit := router.NewWithWorktrees(nil, nil, func(_ context.Context, tool domain.ToolID, workspace string, remote bool) (router.Worktrees, error) {
+		if tool != domain.ToolPodway || workspace != "example" {
+			t.Fatalf("unexpected request: %q %q", tool, workspace)
+		}
+		return router.Worktrees{Workspace: workspace, Worktrees: []router.WorktreeRow{}}, nil
+	})
+	handler, err := NewAuthenticatedRoutes(boundary, FeatureHandlers{Cockpit: cockpit})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		name, origin string
+		desktop      bool
+		wantLocal    bool
+	}{
+		{"local browser", local, false, true},
+		{"desktop", local, true, true},
+		{"remote browser", cockpitTestRemote, false, false},
+		{"remote with desktop header", cockpitTestRemote, true, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			r := authenticatedPost(ctx, test.origin, cockpitListWorktreesPath, `{"tool":"podway","workspace":"example"}`, session)
+			if test.desktop {
+				r.Header.Set(DesktopHeader, boundary.GrantNativeDesktop())
+			}
+			if test.origin == cockpitTestRemote {
+				r = WithVerifiedServe(r)
+			}
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, r)
+			var envelope struct {
+				router.Worktrees
+				LocalIngress *bool `json:"local_ingress"`
+			}
+			if err := json.Unmarshal(w.Body.Bytes(), &envelope); err != nil || w.Code != http.StatusOK ||
+				envelope.Workspace != "example" || envelope.LocalIngress == nil || *envelope.LocalIngress != test.wantLocal {
+				t.Fatalf("ListWorktrees: HTTP %d: %s, %v", w.Code, w.Body, err)
+			}
+		})
 	}
 }

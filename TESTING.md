@@ -219,6 +219,30 @@ bash scripts/check-sot.sh && node scripts/test-sot.mjs
 git diff --check
 ```
 
+### E22-T3 Workflow views
+
+Run the Bun suite, rebuild the embedded bundle and compare it to a fresh build.
+
+```bash
+bun run typecheck
+bun test frontend
+make generate-frontend
+make frontend-check
+bash scripts/check-sot.sh && node scripts/test-sot.mjs
+git diff --check
+```
+
+The Workflow fixtures check the four authenticated Cockpit POSTs, Watch
+replay and inventory refresh on resync, revision-bound graph overlays, and
+exact integers beyond the JavaScript safe range. They cover the archive cap,
+one Invoke per archive detail click, and escaped structured values in the
+Mac-local item detail. The item detail control requires `local_ingress`.
+`TestCockpitListWorktreesReturnsVerifiedLocalIngress` checks the HTTP response
+for a local browser, the desktop and verified remote ingress.
+Run `bash scripts/with-test-go.sh make test-unit` for the full unit gate.
+Set `GUL_E22_PODWAY_BIN` to the isolated v0.2.19 executable to include the
+pinned real-binary CLI test.
+
 ### E18-T2 registry checks
 
 The domain, config, settings, Dolgorae client, host and API suites cover I7 pin
