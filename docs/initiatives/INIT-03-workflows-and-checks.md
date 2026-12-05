@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Order | 3 of 8 |
-| Status | Planned |
+| Status | Active |
 | Package | Gul E22 (preparation) → Podway PANEL; Gaori LIVEM → Gaori OBSRV; `irootkernel/aquarium` four-host Gaori dual-read update → Gul E23 (integration and verification) |
 | Acceptance Task | Gul E23-T4 |
 | Index | [Initiatives](README.md) |
@@ -297,3 +297,4 @@ Completed and E23-T4 has passed (D44).
 | --- | --- |
 | 2026-11-29 | Registered under D40–D46 |
 | 2026-12-05 | Revised pre-execution against current E18–E21 code, sibling repositories and D49–D51 (hardened via Herdr Opus 5.5 review): adopted Interface Set v1 Rev 1.5.0 (`read_schemas[]` `target` with neutral `cwd`, `(route, command)` uniqueness, `variants` with normalized string, integer or `null` `selector_value` and `declared ∩ registered` intersection, required-read fail-closed checks); switched E22 to isolated `podway v0.2.19` (`669c6f86`) with `--contract-generation 2` across all reads, per-worktree `clirunner` rejection/health isolation, `cleanCLIRead` path redaction and two-step `PANEL` probing in E23-T1, plus non-normative final I4 `OBSRV`+`LIVEM` Gaori contract fixtures (`test/acceptance/checks/`, retiring E18 `FlatSchemas`, with isolated `gaori v0.1.20` handshake fail-closed and unit R1-07 checks); replaced deprecated `aquarium-for-claude` with four-host `irootkernel/aquarium` (AGY, Claude Code, Codex, ZCode) owning the repo-wide Gaori audit; updated registration pins to `podway 6de01cc4` and `gaori 1624abf` |
+| 2026-12-05 | Master authorized INIT-03 (`Active`) with linear `main`-branch development across all four repositories (`gul`, `podway`, `gaori`, `irootkernel/aquarium`), isolated development/candidate binary verification, and an explicit Hard Stop right before modifying `irootkernel/aquarium` (after `Gul E22` → `Podway PANEL` → `Gaori LIVEM` → `Gaori OBSRV-001..005`) while `aquarium` `EPIC-054` finishes. Opening Phase 1 (`Gul E22`). |

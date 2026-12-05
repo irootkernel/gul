@@ -7,7 +7,7 @@
 | Authority | This directory owns Initiative membership, order, entry and completion criteria, acceptance scenarios and coordination. Each repository's roadmap owns its Epic and Task identity, status and lifecycle; Gul's [roadmap](../roadmap.md) owns the Gul Epics and their acceptance Tasks |
 | Interfaces | [Aquarium interface set v1](../aquarium-interfaces/README.md); decisions in its Appendix A |
 | Dossier | [Cockpit](../todo/GUL-COCKPIT.md) |
-| Active Initiative | None |
+| Active Initiative | INIT-03 (Workflows and Checks) |
 
 An Initiative is the level above Epics. It groups whole Epics, in Gul and in
 the tool repositories, that together deliver one user-visible capability of
@@ -86,7 +86,7 @@ they keep their own Epics, Tasks and gates (D41).
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | [INIT-01 Cockpit foundation](INIT-01-cockpit-foundation.md) | E18 | Dolgorae EPIC-036 | E19 | E19-T2 | Completed |
 | 2 | [INIT-02 Library](INIT-02-library.md) | E20 | Haeryong EPIC-014 | E21 | E21-T5 | Completed |
-| 3 | [INIT-03 Workflows and Checks](INIT-03-workflows-and-checks.md) | E22 | Podway PANEL; Gaori LIVEM → Gaori OBSRV; `irootkernel/aquarium` four-host Gaori dual-read update (external, AGY/Claude/Codex/ZCode), which Gaori's OBSRV cutover waits on | E23 | E23-T4 | Planned |
+| 3 | [INIT-03 Workflows and Checks](INIT-03-workflows-and-checks.md) | E22 | Podway PANEL; Gaori LIVEM → Gaori OBSRV; `irootkernel/aquarium` four-host Gaori dual-read update (external, AGY/Claude/Codex/ZCode), which Gaori's OBSRV cutover waits on | E23 | E23-T4 | Active |
 | 4 | [INIT-04 Docs sync and Usage](INIT-04-docs-sync-and-usage.md) | E24 | Sanho EPIC-004; Gaebokchi EPIC-016 | E25 | E25-T2 | Planned |
 | 5 | [INIT-05 Resources and Reviews](INIT-05-resources-and-reviews.md) | E26 | Haepari EPIC-011; Mulgae EPIC-021 → Mulgae EPIC-022 | E27 | E27-T5 | Planned |
 | 6 | [INIT-06 Handoffs and Memos](INIT-06-handoffs-and-memos.md) | E28 | Sorage EPIC-026 | E29 | E29-T3 | Planned |
