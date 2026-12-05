@@ -1633,6 +1633,22 @@ either read publishes `empty` at first observation or after a previously
 configured snapshot. Producers classify liveness. Gul records the local
 read completion time and never infers liveness from a run's age.
 
+The authenticated `/cockpit/checks` view subscribes once for the visible
+worktrees in the selected Workspace and sends Focus with the Watch
+subscription ID. It resumes with a broker cursor only for the same ref set.
+A Gaori resync revalidates the inventory and starts a cursorless Watch.
+On Watch 400, the view refreshes the inventory and falls back to the attached
+checkout if the selected sibling disappeared. Attachment loss or Watch 409
+requires reconnection.
+
+The Watch list shows Gul's observation time and labels producer liveness as
+advisory (`active` for `running`, `abandoned`, or `unknown`). Explicit list
+filters and cursors belong to the selected worktree and query. Excerpt buttons
+require a detail attempt ID. An evidence conflict clears the displayed
+excerpt and prompts for a fresh detail read. The statistics view labels its
+Workspace scope and explains the attached-checkout target when viewing a
+sibling. Excerpt and estimate each require a button activation.
+
 ## 15.3 Cockpit target
 
 ADR-0058 adopts the [Aquarium interface set](aquarium-interfaces/README.md).

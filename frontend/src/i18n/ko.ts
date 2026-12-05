@@ -481,3 +481,26 @@ export const workflowsCopy = {
     anchor: "그룹 진입", success_return: "그룹 성공 시 복귀", location: "기록 위치",
   },
 };
+
+export const checksCopy = {
+  runs: "실행 목록", stats: "통계", list: "실행 조회", liveList: "관측 목록", nextRuns: "다음 실행 페이지",
+  scope: "실행 범위", all: "전체", standalone: "독립 실행", scoped: "범위 지정 실행", runId: "Run ID",
+  observedAt: "Gul 관측 시각", liveness: "실행 관측(참고용)", unnamedRun: "ID 없는 실행",
+  noRuns: "표시할 실행이 없습니다", noWorkspaces: "선택할 워크스페이스가 없습니다",
+  detail: "실행 상세", closeDetail: "상세 닫기", excerpt: "발췌 보기", refreshDetail: "상세 다시 읽기",
+  evidenceChanged: "발췌 근거가 바뀌었습니다. 상세를 다시 읽어 주세요.",
+  redaction: "Gaori 문서에 마스킹이 설정되어 있지 않습니다.",
+  unverified: "발췌 본문을 검증할 수 없습니다.",
+  workspaceStats: "워크스페이스 통계", attachedStats: "저장소 대상 조회는 연결된 체크아웃 기준",
+  command: "명령 ID", readStats: "통계 조회", estimate: "예상 시간 조회", elapsed: "경과 시간(ms)",
+  availability: "조회 상태", samples: "종료 실행 수", failureRuns: "실패가 발생한 실행 수",
+  successSamples: "성공 표본 수", medianRemaining: "중앙값 기준 남은 시간(ms)",
+  state: {
+    loading: "불러오는 중", current: "관측됨", empty: "설정된 명령이 없습니다", unknown: "관측 대기",
+    config_not_found: "설정된 명령이 없습니다", stale: "이전 관측", target_missing: "워크트리 없음",
+    target_incompatible: "워크트리 비호환", resync: "재동기화 중", reattach: "워크스페이스 재연결 필요",
+    unavailable: "Gaori 데이터를 읽을 수 없습니다", incompatible: "Gaori 바이너리 비호환",
+    missing: "Gaori를 찾을 수 없습니다", disabled: "Gaori가 비활성화되어 있습니다", busy: "Gaori 사용 중",
+    invalid_request: "조회 조건을 확인해 주세요",
+  } as Record<string, string>,
+};

@@ -265,3 +265,19 @@
 @media (max-width:720px) {
   .workflows-layout { grid-template-columns:minmax(0,1fr); }
 }
+
+.checks-layout { display:grid; grid-template-columns:minmax(180px,1fr) minmax(0,3fr); gap:16px; }
+.checks-panel, .checks-worktrees { min-width:0; overflow-wrap:anywhere; }
+.checks-layout button[aria-pressed="true"] { outline:2px solid currentColor; outline-offset:-2px; }
+.checks-controls, .checks-run-status, .checks-fields { display:flex; flex-wrap:wrap; align-items:baseline; gap:8px 14px; }
+.checks-controls { margin-block:8px; }
+.checks-records { padding-inline-start:1.5rem; }
+.checks-records > li { padding:8px; border-block-end:1px solid var(--read-line); }
+.checks-records > li > * + * { margin-inline-start:8px; }
+.checks-fields dd { margin-inline-start:0; }
+.checks-observed, .checks-run-status { font-size:.875rem; }
+.checks-worktrees .read-banner { padding:4px 8px; font-size:.875rem; }
+.checks-excerpt { white-space:pre-wrap; overflow-wrap:anywhere; }
+@media (max-width:760px) {
+  .checks-layout { grid-template-columns:minmax(0,1fr); }
+}

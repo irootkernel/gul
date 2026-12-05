@@ -2,6 +2,7 @@ import type {HostIdentity, HostRequest, HostTransport} from "../../vendor/haeryo
 
 export type CockpitFocus = "focused" | "visible" | "hidden";
 type PodwayWorkspace = {tool: "podway"; workspace: string};
+type GaoriWorkspace = {tool: "gaori"; workspace: string};
 type SessionSelector = {SessionID: string; Archived?: true};
 type DefinitionSelector = SessionSelector & {DefinitionDigest: string; ExecutionID?: string};
 type GroupSelector = SessionSelector & {ExecutionID: string};
@@ -21,10 +22,24 @@ export type PodwayReads = {
 export type CockpitRead = {
   [K in keyof PodwayReads]: {operation: K; cli: PodwayReads[K]};
 }[keyof PodwayReads];
+export type GaoriReads = {
+  "runs list": {Scope?: "standalone" | "scoped" | "all"; RunID?: string; IncludeRunning?: boolean; Limit?: number; Cursor?: string};
+  "runs show": {RunID: string; AttemptID?: string};
+  "excerpt": {RunID: string; FindingID: string; AttemptID: string};
+  "runs stats": {CommandID: string; Limit?: number};
+  "runs estimate": {CommandID: string; ElapsedMillis: number; Limit?: number};
+};
+export type ChecksReads = {
+  [K in keyof GaoriReads]: {operation: K; cli: GaoriReads[K]};
+}[keyof GaoriReads];
+type ChecksInvoke = GaoriWorkspace & (
+  (Extract<ChecksReads, Record<"operation", "runs list" | "runs show" | "excerpt">> & {worktree_ref: string}) |
+  (Extract<ChecksReads, Record<"operation", "runs stats" | "runs estimate">> & {worktree_ref?: never})
+);
 type CockpitInputs = {
-  ListWorktrees: PodwayWorkspace;
-  Invoke: PodwayWorkspace & {worktree_ref: string} & CockpitRead;
-  Watch: PodwayWorkspace & {review: ""; worktree_ref: string; worktree_refs: string[]; after: string; focus: CockpitFocus};
+  ListWorktrees: PodwayWorkspace | GaoriWorkspace;
+  Invoke: (PodwayWorkspace & {worktree_ref: string} & CockpitRead) | ChecksInvoke;
+  Watch: (PodwayWorkspace | GaoriWorkspace) & {review: ""; worktree_ref: string; worktree_refs: string[]; after?: string; focus: CockpitFocus};
   Focus: {subscription: string; focus: CockpitFocus};
 };
 export type CockpitRequest = <K extends keyof CockpitInputs>(operation: K, input: CockpitInputs[K], signal: AbortSignal) => Promise<Response>;
@@ -34,6 +49,49 @@ export function requestCockpit<K extends keyof CockpitInputs>(operation: K, inpu
     method: "POST", mode: "same-origin", credentials: "same-origin", cache: "no-store", redirect: "error",
     headers: {"Content-Type": "application/json", ...headers}, body: JSON.stringify(input), signal,
   });
+}
+
+export const object = (value: unknown): Record<string, unknown> | undefined =>
+  value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
+export const rows = (value: unknown): Record<string, unknown>[] =>
+  Array.isArray(value) ? value.filter((row): row is Record<string, unknown> => object(row) !== undefined) : [];
+export const text = (value: unknown): string => typeof value === "string" ? value : "";
+
+export async function* readCockpitLines(body: ReadableStream<Uint8Array>, signal: AbortSignal) {
+  const reader = body.getReader();
+  const decoder = new TextDecoder("utf-8", {fatal: true});
+  const cancel = () => {void reader.cancel().catch(() => {});};
+  signal.addEventListener("abort", cancel, {once: true});
+  let pending = "";
+  // Fan-in caps the joined snapshot at 32 MiB. Allow its frame metadata.
+  const limit = 33 * 1024 * 1024;
+  try {
+    signal.throwIfAborted();
+    for (;;) {
+      const {done, value} = await reader.read();
+      signal.throwIfAborted();
+      pending += decoder.decode(value, {stream: !done});
+      let start = 0;
+      let end: number;
+      while ((end = pending.indexOf("\n", start)) !== -1) {
+        if (end - start > limit) throw Error("Cockpit frame exceeds limit");
+        const line = pending.slice(start, end);
+        start = end + 1;
+        if (line.trim()) yield line;
+        signal.throwIfAborted();
+      }
+      pending = pending.slice(start);
+      if (pending.length > limit) throw Error("Cockpit frame exceeds limit");
+      if (done) {
+        if (pending.trim()) yield pending;
+        return;
+      }
+    }
+  } finally {
+    signal.removeEventListener("abort", cancel);
+    cancel();
+    reader.releaseLock();
+  }
 }
 
 export type LibraryPanelMethod = "GetBootstrap" | "GetTrash" | "LifecyclePlan" | "GetLifecycleImpactPage" | "LifecycleCommit" |

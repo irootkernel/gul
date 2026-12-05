@@ -1,11 +1,7 @@
-import type {CockpitFocus, CockpitRead, CockpitRequest} from "./platform/library-transport";
+import {object, rows, text, readCockpitLines, type CockpitFocus, type CockpitRead, type CockpitRequest} from "./platform/library-transport";
 
 export type PodwayData = Record<string, unknown>;
-export const object = (value: unknown): PodwayData | undefined =>
-  value && typeof value === "object" && !Array.isArray(value) ? value as PodwayData : undefined;
-export const rows = (value: unknown): PodwayData[] =>
-  Array.isArray(value) ? value.filter((row): row is PodwayData => object(row) !== undefined) : [];
-export const text = (value: unknown): string => typeof value === "string" ? value : "";
+export {object, rows, text};
 export const integer = (value: unknown): string | undefined =>
   typeof value === "number" && Number.isSafeInteger(value) || typeof value === "string" && /^-?\d+$/.test(value) ? String(value) : undefined;
 
@@ -50,41 +46,9 @@ async function requireOK(response: Response) {
 }
 
 export async function* readWorkflowFrames(body: ReadableStream<Uint8Array>, signal: AbortSignal) {
-  const reader = body.getReader();
-  const decoder = new TextDecoder("utf-8", {fatal: true});
-  const cancel = () => {void reader.cancel().catch(() => {});};
-  signal.addEventListener("abort", cancel, {once: true});
-  let pending = "";
-  // Fan-in caps the joined snapshot at 32 MiB. Allow its frame metadata.
-  const limit = 33 * 1024 * 1024;
-  try {
-    signal.throwIfAborted();
-    for (;;) {
-      const {done, value} = await reader.read();
-      signal.throwIfAborted();
-      pending += decoder.decode(value, {stream: !done});
-      let start = 0;
-      let end: number;
-      while ((end = pending.indexOf("\n", start)) !== -1) {
-        if (end - start > limit) throw new WorkflowError(0);
-        const line = pending.slice(start, end);
-        start = end + 1;
-        const frame = line.trim() ? watchFrame(line) : undefined;
-        if (frame) yield frame;
-        signal.throwIfAborted();
-      }
-      pending = pending.slice(start);
-      if (pending.length > limit) throw new WorkflowError(0);
-      if (done) {
-        const frame = pending.trim() ? watchFrame(pending) : undefined;
-        if (frame) yield frame;
-        return;
-      }
-    }
-  } finally {
-    signal.removeEventListener("abort", cancel);
-    void reader.cancel().catch(() => {});
-    reader.releaseLock();
+  for await (const line of readCockpitLines(body, signal)) {
+    const frame = watchFrame(line);
+    if (frame) yield frame;
   }
 }
 

@@ -1,0 +1,128 @@
+import {useCallback, useEffect, useRef, useState} from "react";
+import {ChecksError, type ChecksClient, type ChecksData, type ChecksReads, type ChecksResult, type ChecksTarget} from "./checks-client";
+import {checksCopy as copy} from "./i18n/ko";
+import {rows, text} from "./platform/library-transport";
+import {UntrustedText} from "./untrusted-text";
+
+type ReadState = {pending?: true; result?: ChecksResult; error?: ChecksError};
+
+export function useChecksRead(client: ChecksClient, {workspace, ref}: ChecksTarget) {
+  const [state, setState] = useState<ReadState>({});
+  const active = useRef<AbortController>(undefined);
+  const reset = useCallback(() => {
+    active.current?.abort();
+    setState({});
+  }, []);
+  useEffect(() => () => active.current?.abort(), [client, workspace, ref]);
+  const load = useCallback(async (read: ChecksReads) => {
+    active.current?.abort();
+    const controller = new AbortController();
+    active.current = controller;
+    const {signal} = controller;
+    setState({pending: true});
+    try {
+      const result = await client.invoke({workspace, ref}, read, signal);
+      if (!signal.aborted) setState({result});
+    } catch (error) {
+      if (!signal.aborted) setState({error: error instanceof ChecksError ? error : new ChecksError(0)});
+    }
+  }, [client, workspace, ref]);
+  return {...state, load, reset};
+}
+
+export function ChecksState({state}: {state: string}) {
+  const label = Object.hasOwn(copy.state, state) ? copy.state[state] : copy.state.unavailable;
+  return <p className="read-banner" role="status" data-checks-state={state}>{label}</p>;
+}
+
+export function ChecksReadNotice({read}: {read: ReadState}) {
+  if (read.pending) return <ChecksState state="loading" />;
+  if (read.result?.state === "empty") return <ChecksState state="empty" />;
+  if (read.error) {
+    const state = [read.error.code, read.error.action].find(value => Object.hasOwn(copy.state, value));
+    return <ChecksState state={state ?? "unavailable"} />;
+  }
+  return null;
+}
+
+export function ChecksObservedAt({value}: {value: string}) {
+  return value && <p className="checks-observed">{copy.observedAt} <time dateTime={value}><UntrustedText text={value} /></time></p>;
+}
+
+export function CheckRunStatus({run}: {run: ChecksData}) {
+  const liveness = run.liveness === "running" ? "active" : run.liveness === "abandoned" ? "abandoned" : "unknown";
+  return <span className="checks-run-status">
+    {text(run.status) && <UntrustedText text={text(run.status)} />}
+    <span>{copy.liveness} <span lang="en">{liveness}</span></span>
+  </span>;
+}
+
+function RedactionWarning({data}: {data: ChecksData}) {
+  return data.redaction_configured === false && <p className="read-banner" role="status">{copy.redaction}</p>;
+}
+
+export function CheckExcerpt({data}: {data: ChecksData}) {
+  return <>
+    <RedactionWarning data={data} />
+    {data.digest_status === "verified" && typeof data.content === "string"
+      ? <pre className="checks-excerpt"><UntrustedText text={data.content} /></pre>
+      : <p role="status">{copy.unverified}</p>}
+  </>;
+}
+
+export type RunSelection = {nativeId: string; attemptId: string};
+
+export function ChecksDetail({client, target, selection, close}: {
+  client: ChecksClient; target: ChecksTarget; selection: RunSelection; close: () => void;
+}) {
+  const detail = useChecksRead(client, target);
+  const excerpt = useChecksRead(client, target);
+  const [finding, setFinding] = useState("");
+  const {load: loadDetail} = detail;
+  const {nativeId, attemptId} = selection;
+  useEffect(() => {
+    // The authenticated shell can replay mount effects in development.
+    let retired = false;
+    queueMicrotask(() => {
+      if (!retired) void loadDetail({operation: "runs show", cli: {RunID: nativeId, ...(attemptId ? {AttemptID: attemptId} : {})}});
+    });
+    return () => {retired = true;};
+  }, [loadDetail, nativeId, attemptId]);
+
+  const data = detail.result?.data;
+  const attempt = text(data?.attempt_id);
+  const changed = [detail.error, excerpt.error].some(error => error?.status === 409 && error.code === "excerpt_evidence_changed");
+  const excerptData = excerpt.result?.data;
+  const refresh = () => {
+    excerpt.reset();
+    setFinding("");
+    void loadDetail({operation: "runs show", cli: {RunID: nativeId, ...(!changed && attemptId ? {AttemptID: attemptId} : {})}});
+  };
+
+  return <section className="checks-panel">
+    <h3>{copy.detail} <UntrustedText text={nativeId} /></h3>
+    <button type="button" onClick={close}>{copy.closeDetail}</button>
+    {changed ? <p className="read-banner" role="status">{copy.evidenceChanged}</p> : <ChecksReadNotice read={detail} />}
+    {(changed || detail.error) && <button type="button" onClick={refresh}>{copy.refreshDetail}</button>}
+    {data && <>
+      <CheckRunStatus run={data} />
+      <ChecksObservedAt value={detail.result?.observed_at ?? ""} />
+      <RedactionWarning data={data} />
+      <ul className="checks-records">{rows(data.failures).map(failure => {
+        const id = text(failure.id);
+        return <li key={id}>
+          <UntrustedText text={text(failure.signature) || text(failure.test_name) || id} />
+          <button type="button" disabled={!id || !attempt || changed || excerpt.pending} onClick={() => {
+            if (!id || !attempt || changed || excerpt.pending) return;
+            setFinding(id);
+            void excerpt.load({operation: "excerpt", cli: {RunID: nativeId, FindingID: id, AttemptID: attempt}});
+          }}>{copy.excerpt}</button>
+          {finding === id && !changed && <>
+            <ChecksReadNotice read={excerpt} />
+            {excerptData && excerptData.attempt_id === attempt && excerptData.failure_id === id && <CheckExcerpt data={excerptData} />}
+          </>}
+        </li>;
+      })}</ul>
+    </>}
+  </section>;
+}

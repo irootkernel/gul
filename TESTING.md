@@ -310,6 +310,24 @@ for the v0.1.20 build at `671b08e`. An unset variable skips the test.
 Use the [Checks fixture README](test/acceptance/checks/README.md) to
 reuse the producer fixture with E22-T6 or test a different schema handoff.
 
+### E22-T6 Checks views
+
+Run the frontend tests from the repository root with `bun run typecheck`
+and `bun test`. Regenerate and verify the checked bundle with
+`make generate-frontend && make frontend-check`.
+
+To reproduce the authenticated HTTP contract outside the sandbox, run the
+command below. `TestCockpitGaoriChecks` builds `cmd/gaori-fixture` in a
+temporary directory, registers it in an isolated home and drives two linked
+worktrees. See the [fixture README](test/acceptance/checks/README.md) for the
+scripted responses and recorded CLI calls.
+
+```sh
+env -u GUL_E22_GAORI_BIN bash scripts/with-test-go.sh go test -race -count=1 \
+  ./internal/archtest ./internal/host \
+  -run '^(TestCockpitGaoriChecks|TestToolReadOnly|TestGaoriReadOnlyFixtures|TestProductionBoundaries)$'
+```
+
 ### E18-T2 registry checks
 
 The domain, config, settings, Dolgorae client, host and API suites cover I7 pin

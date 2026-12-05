@@ -689,6 +689,8 @@ func TestGaoriReadOnlyFixtures(t *testing.T) {
 		{"CLI mutation", cliPolicySource, `var op = Request{Tool: domain.ToolGaori, ReadID: "run"}`, true},
 		{"unknown browser read", "frontend/src/checks-detail.tsx", `client.invoke(target, {operation: "clean"})`, true},
 		{"registered browser read", "frontend/src/checks-detail.tsx", `client.invoke(target, {operation: "runs show"})`, false},
+		{"closed browser reads", "frontend/src/platform/library-transport.ts", `type GaoriReads = {"runs list": Params}; type ChecksReads = {[K in keyof GaoriReads]: {operation: K; cli: GaoriReads[K]}}[keyof GaoriReads]`, false},
+		{"mapped operation outside transport", "frontend/src/checks-client.ts", `type ChecksReads = {[K in keyof GaoriReads]: {operation: K; cli: GaoriReads[K]}}[keyof GaoriReads]`, true},
 		{"unrelated open", "internal/added.go", `import "os"; var f, _ = os.Open("artifact.json")`, false},
 		{"literal artifact", "internal/added.go", `import "os"; var f, _ = os.Open(".gaori/runs/attempt/summary.json")`, true},
 		{"path builder", "internal/added.go", `import fs "os"; func f() { name := filepath.Join(root, ".gaori", "runs"); fs.ReadFile(name) }`, true},
