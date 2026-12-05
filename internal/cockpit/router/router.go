@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/rootkernel/gul/internal/cockpit/anchors"
 	"github.com/rootkernel/gul/internal/cockpit/clirunner"
 	"github.com/rootkernel/gul/internal/cockpit/contracts"
 	"github.com/rootkernel/gul/internal/cockpit/serviceclient"
@@ -53,6 +54,7 @@ type Request struct {
 	Tool         domain.ToolID         `json:"tool"`
 	Operation    string                `json:"operation"`
 	Workspace    string                `json:"workspace,omitempty"`
+	WorktreeRef  string                `json:"worktree_ref,omitempty"`
 	Arguments    Arguments             `json:"arguments,omitempty"`
 	CLI          *clirunner.ReadParams `json:"cli,omitempty"`
 	Key          string                `json:"key,omitempty"`
@@ -118,7 +120,7 @@ func classify(err error) *Failure {
 		return fail(http.StatusServiceUnavailable, "unavailable", contracts.ActionUnavailable)
 	case errors.Is(err, serviceclient.ErrOperation), errors.Is(err, clirunner.ErrRead), errors.Is(err, clirunner.ErrTarget):
 		return invalid()
-	case errors.Is(err, serviceclient.ErrCredential), errors.Is(err, clirunner.ErrRemote), errors.Is(err, clirunner.ErrPurpose):
+	case errors.Is(err, serviceclient.ErrCredential), errors.Is(err, clirunner.ErrRemote), errors.Is(err, clirunner.ErrPurpose), errors.Is(err, clirunner.ErrDemand):
 		return denied()
 	default:
 		return fail(http.StatusBadGateway, "unavailable", contracts.ActionUnavailable)
@@ -169,6 +171,8 @@ type Resolver func(ctx context.Context, tool domain.ToolID, workspace string, re
 
 type Router struct {
 	resolve         Resolver
+	worktree        ResolveWorktree
+	worktrees       ListWorktrees
 	contexts        map[string]stagedContext
 	renderLeases    map[renderContextKey]time.Time
 	renderBindings  map[renderContextKey]*renderBinding
@@ -235,7 +239,17 @@ func (r *Router) route(ctx context.Context, access Access, input Input, why purp
 	if remote && macOnlyCLIRead(input.Tool, input.Operation) {
 		return Result{}, denied()
 	}
-	target, err := r.resolve(ctx, input.Tool, input.Workspace, remote)
+	var target Target
+	var err error
+	if input.WorktreeRef == "" {
+		target, err = r.resolve(ctx, input.Tool, input.Workspace, remote)
+	} else {
+		ref, parseErr := anchors.ParseWorktreeRef(input.WorktreeRef)
+		if parseErr != nil || !WorktreeTools(input.Tool) || why != invoke || input.Workspace == "" || r.worktree == nil {
+			return Result{}, invalid()
+		}
+		target, err = r.worktree(ctx, input.Tool, input.Workspace, ref, remote)
+	}
 	if err != nil {
 		return Result{}, classify(err)
 	}
@@ -253,9 +267,9 @@ func (r *Router) route(ctx context.Context, access Access, input Input, why purp
 		}()
 	}
 	if target.Service == nil {
-		return r.readCLI(ctx, target, input, remote, why)
+		return r.readCLI(ctx, target, input, access, identity, why)
 	}
-	if input.CLI != nil || input.Operation == "" {
+	if input.CLI != nil || input.WorktreeRef != "" || input.Operation == "" {
 		return Result{}, invalid()
 	}
 	call := invocation{router: r, target: target, access: access, purpose: why}
@@ -284,7 +298,8 @@ func macOnlyCLIRead(tool domain.ToolID, id string) bool {
 	}
 }
 
-func (r *Router) readCLI(ctx context.Context, target Target, input Input, remote bool, why purpose) (Result, *Failure) {
+func (r *Router) readCLI(ctx context.Context, target Target, input Input, access Access, identity Identity, why purpose) (Result, *Failure) {
+	remote := access.Ingress == Remote
 	if target.CLI == nil {
 		return Result{}, fail(http.StatusServiceUnavailable, "unavailable", contracts.ActionUnavailable)
 	}
@@ -322,9 +337,21 @@ func (r *Router) readCLI(ctx context.Context, target Target, input Input, remote
 	}
 	workspace := target.Workspace
 	if target.CLI.Targetless(input.Operation) {
+		if input.WorktreeRef != "" {
+			return Result{}, invalid()
+		}
 		workspace = clirunner.Target{}
 	}
-	out, err := target.CLI.Read(ctx, clirunner.Request{ReadID: input.Operation, Params: params, Target: workspace, Remote: remote, Purpose: mode}, clirunner.Snapshot{})
+	request := clirunner.Request{ReadID: input.Operation, Params: params, Target: workspace, Remote: remote, Purpose: mode}
+	if why == invoke && workspace.Root != "" && WorktreeTools(input.Tool) {
+		request.Authorize = func(ctx context.Context) bool {
+			current, failure := access.identity(ctx)
+			return failure == nil && current.SubjectID == identity.SubjectID && current.PrincipalRef == identity.PrincipalRef &&
+				(target.CurrentRegistration == nil || target.CurrentRegistration()) &&
+				(target.CurrentWorkspace == nil || target.CurrentWorkspace(ctx, identity.SubjectID))
+		}
+	}
+	out, err := target.CLI.Read(ctx, request, clirunner.Snapshot{})
 	if err != nil {
 		return Result{}, classify(err)
 	}

@@ -3,6 +3,7 @@ package host
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"maps"
 	"net/http"
 	"reflect"
@@ -10,12 +11,14 @@ import (
 	"strings"
 
 	"github.com/rootkernel/gul/internal/auth"
+	"github.com/rootkernel/gul/internal/cockpit/anchors"
 	"github.com/rootkernel/gul/internal/cockpit/clirunner"
 	"github.com/rootkernel/gul/internal/cockpit/contracts"
 	"github.com/rootkernel/gul/internal/cockpit/fanin"
 	"github.com/rootkernel/gul/internal/cockpit/router"
 	"github.com/rootkernel/gul/internal/cockpit/serviceclient"
 	"github.com/rootkernel/gul/internal/domain"
+	"github.com/rootkernel/gul/internal/workspace"
 )
 
 // CockpitEvent binds a verified Describe entry to its logical data, read
@@ -35,16 +38,26 @@ type CockpitEvent struct {
 }
 
 func (r *cockpitRegistry) sources(ctx context.Context, viewer fanin.Viewer, only domain.ToolID) ([]fanin.Source, error) {
-	if viewer.Review != "" && viewer.Workspace == "" {
+	if viewer.Workspace == "" && (viewer.Review != "" || viewer.Tool == domain.ToolPodway) {
 		return nil, fanin.ErrSelection
 	}
+	var attachment workspace.Attachment
 	var worktree clirunner.Target
 	if viewer.Workspace != "" {
 		var err error
-		worktree, err = r.cockpitWorkspace(ctx, viewer)
+		attachment, err = r.cockpitWorkspace(ctx, viewer)
 		if err != nil {
+			if only == domain.ToolPodway && (errors.Is(err, workspace.ErrReattachRequired) || errors.Is(err, fanin.ErrSelection)) {
+				if errors.Is(err, workspace.ErrReattachRequired) {
+					if _, owned := r.savedCockpitWorkspace(ctx, viewer); owned {
+						return nil, fanin.ErrSelection
+					}
+				}
+				return nil, clirunner.ErrDemand
+			}
 			return nil, err
 		}
+		worktree = clirunner.Target{WorkspaceID: attachment.ID, Root: attachment.CanonicalRoot}
 	}
 	if r.store == nil {
 		return nil, nil
@@ -61,6 +74,23 @@ func (r *cockpitRegistry) sources(ctx context.Context, viewer fanin.Viewer, only
 		if viewer.Tool != "" && viewer.Tool != tool || only != "" && only != tool || !found || entry == nil || !reg.Enabled || viewer.Origin == fanin.Remote && !reg.Remote ||
 			len(reg.WorkspaceIDs) != 0 && !slices.Contains(reg.WorkspaceIDs, viewer.Workspace) {
 			continue
+		}
+		var rows []anchors.Worktree
+		var anchor anchors.Worktree
+		if router.WorktreeTools(tool) && worktree.Root != "" {
+			rows, anchor, err = r.watchWorktrees(ctx, viewer, attachment, only == "")
+			if err != nil {
+				if viewer.Tool == tool || only == tool {
+					return nil, err
+				}
+				continue
+			}
+			if len(rows) == 0 {
+				if only == domain.ToolPodway {
+					return nil, fanin.ErrSelection
+				}
+				continue
+			}
 		}
 		binding, hasService, err := r.binding(reg)
 		if err != nil {
@@ -104,8 +134,25 @@ func (r *cockpitRegistry) sources(ctx context.Context, viewer fanin.Viewer, only
 				if viewer.Workspace == "" {
 					return len(reg.WorkspaceIDs) == 0
 				}
-				_, err = r.cockpitWorkspace(ctx, viewer)
-				return err == nil && (len(reg.WorkspaceIDs) == 0 || slices.Contains(reg.WorkspaceIDs, viewer.Workspace))
+				if len(reg.WorkspaceIDs) != 0 && !slices.Contains(reg.WorkspaceIDs, viewer.Workspace) {
+					return false
+				}
+				current, err := r.cockpitWorkspace(ctx, viewer)
+				if tool == domain.ToolPodway {
+					// An owned attachment can lose its directory. Keep permission
+					// to report the loss while the read path checks disk identity.
+					if errors.Is(err, workspace.ErrReattachRequired) {
+						var owned bool
+						current, owned = r.savedCockpitWorkspace(ctx, viewer)
+						if !owned {
+							return false
+						}
+					} else if err != nil {
+						return false
+					}
+					return current.ID == attachment.ID && current.SubjectID == attachment.SubjectID
+				}
+				return err == nil && sameAttachment(current, attachment)
 			},
 		}
 		switch {
@@ -114,6 +161,17 @@ func (r *cockpitRegistry) sources(ctx context.Context, viewer fanin.Viewer, only
 			sources = append(sources, serviceSources(ctx, router.Target{
 				Registration: reg, Service: service, Policies: binding.Policies, Workspace: worktree,
 			}, binding.Events, source)...)
+		case cli != nil && tool == domain.ToolPodway:
+			attached := func(ctx context.Context) bool {
+				current, err := r.workspaces.VerifyLocalIdentity(ctx, attachment.SubjectID, attachment.ID)
+				return err == nil && sameAttachment(current, attachment)
+			}
+			for _, row := range rows {
+				target := cliWorktree(attachment.ID, row, anchor)
+				rowSource := podwaySource(cli, row.Ref, target, source, reg.Remote)
+				rowSource.Podway.AttachmentCurrent = attached
+				sources = append(sources, rowSource)
+			}
 		case cli != nil && worktree.Root != "":
 			sources = append(sources, r.cliSources(cli, worktree, viewer.Review, source)...)
 		}
@@ -121,19 +179,108 @@ func (r *cockpitRegistry) sources(ctx context.Context, viewer fanin.Viewer, only
 	return sources, nil
 }
 
-func (r *cockpitRegistry) cockpitWorkspace(ctx context.Context, viewer fanin.Viewer) (clirunner.Target, error) {
+func (r *cockpitRegistry) cockpitWorkspace(ctx context.Context, viewer fanin.Viewer) (workspace.Attachment, error) {
+	subject, err := r.cockpitWorkspaceSubject(ctx, viewer)
+	if err != nil {
+		return workspace.Attachment{}, err
+	}
+	return r.workspaces.VerifyLocalIdentity(ctx, subject, viewer.Workspace)
+}
+
+func (r *cockpitRegistry) cockpitWorkspaceSubject(ctx context.Context, viewer fanin.Viewer) (string, error) {
 	if r.principals.sessions == nil || r.workspaces == nil {
-		return clirunner.Target{}, fanin.ErrSelection
+		return "", fanin.ErrSelection
 	}
 	session, err := r.principals.sessions.Current(ctx)
 	if err != nil || session.PrincipalRef != viewer.PrincipalRef {
-		return clirunner.Target{}, fanin.ErrSelection
+		return "", fanin.ErrSelection
 	}
-	attachment, err := r.workspaces.VerifyLocalIdentity(ctx, session.SubjectID, viewer.Workspace)
+	return session.SubjectID, nil
+}
+
+func (r *cockpitRegistry) savedCockpitWorkspace(ctx context.Context, viewer fanin.Viewer) (workspace.Attachment, bool) {
+	subject, err := r.cockpitWorkspaceSubject(ctx, viewer)
 	if err != nil {
-		return clirunner.Target{}, err
+		return workspace.Attachment{}, false
 	}
-	return clirunner.Target{WorkspaceID: viewer.Workspace, Root: attachment.CanonicalRoot}, nil
+	entries, err := r.workspaces.List(ctx, subject)
+	if err == nil {
+		for _, entry := range entries {
+			if entry.ID == viewer.Workspace {
+				return entry, true
+			}
+		}
+	}
+	return workspace.Attachment{}, false
+}
+
+func (r *cockpitRegistry) watchWorktrees(ctx context.Context, viewer fanin.Viewer, attachment workspace.Attachment, connect bool) ([]anchors.Worktree, anchors.Worktree, error) {
+	var inventory anchors.Inventory
+	if connect {
+		var err error
+		inventory, err = r.worktreeInventory(ctx, attachment)
+		if err != nil {
+			return nil, anchors.Worktree{}, err
+		}
+	} else {
+		cached := r.cachedWorktrees(inventoryKey{attachment.SubjectID, attachment.ID})
+		if sameAttachment(attachment, cached.attachment) {
+			inventory = cached.inventory
+		} else {
+			current, err := attachment.CurrentWorktree(ctx)
+			if err != nil {
+				return nil, anchors.Worktree{}, err
+			}
+			if current.Ref != "" && !slices.ContainsFunc(current.Binding.PrivatePaths(), workspace.IsPrivatePath) {
+				inventory.Worktree, inventory.Current, inventory.Rows = current.Ref, current, []anchors.Worktree{current}
+			}
+		}
+	}
+	refs := viewer.WorktreeRefs
+	if len(refs) == 0 {
+		switch {
+		case viewer.WorktreeRef != "":
+			refs = []anchors.Ref{viewer.WorktreeRef}
+		case inventory.Worktree != "":
+			refs = []anchors.Ref{inventory.Worktree}
+		}
+	}
+	anchor := inventory.Current
+	byRef := make(map[anchors.Ref]anchors.Worktree, len(refs))
+	for _, row := range inventory.Rows {
+		if slices.Contains(refs, row.Ref) {
+			byRef[row.Ref] = row
+		}
+	}
+	if len(refs) != 0 && (anchor.Ref == "" || !anchor.Binding.Valid() || slices.ContainsFunc(anchor.Binding.PrivatePaths(), workspace.IsPrivatePath)) {
+		return nil, anchors.Worktree{}, fanin.ErrSelection
+	}
+	selected := make([]anchors.Worktree, 0, len(refs))
+	for _, ref := range refs {
+		row, exists := byRef[ref]
+		if !exists || !row.Binding.Valid() {
+			return nil, anchors.Worktree{}, fanin.ErrSelection
+		}
+		selected = append(selected, row)
+	}
+	return selected, anchor, nil
+}
+
+func podwaySource(cli *clirunner.Tool, ref anchors.Ref, target clirunner.Target, source fanin.Source, remote bool) fanin.Source {
+	source.Stream, source.Resource, source.Mode, source.CLIRead, source.DataKey = "status --compact", string(ref), "poll", "status --compact", "podway.status"
+	// E22-T1 verifies all three remote read bindings during the handshake.
+	source.Remote = remote
+	source.Podway = &fanin.PodwaySource{Ref: ref, Target: target,
+		Read: func(ctx context.Context, id string, params clirunner.ReadParams, authorize func(context.Context) bool) (contracts.ReadResult, error) {
+			purpose := clirunner.PurposeMarker
+			if id == "status --compact" {
+				purpose = clirunner.PurposePoll
+			}
+			result, err := cli.Read(ctx, clirunner.Request{ReadID: id, Params: params, Target: target, Purpose: purpose, Authorize: authorize}, clirunner.Snapshot{})
+			return result.Read, err
+		},
+	}
+	return source
 }
 
 func (r *cockpitRegistry) refreshReplaced(tool domain.ToolID, entry *cockpitRegistration, generation uint64) {
@@ -288,7 +435,7 @@ func remoteEvents(tool domain.ToolID) bool {
 
 func (r *cockpitRegistry) cliSources(cli *clirunner.Tool, worktree clirunner.Target, review string, base fanin.Source) []fanin.Source {
 	var sources []fanin.Source
-	base.Resource = worktree.Root
+	base.Resource = worktree.WorkspaceID
 	add := func(id, dataKey string, params clirunner.ReadParams, change func(context.Context) (string, error)) {
 		request := clirunner.Request{ReadID: id, Params: params, Target: worktree, Purpose: clirunner.PurposePoll}
 		validation := request
@@ -315,8 +462,6 @@ func (r *cockpitRegistry) cliSources(cli *clirunner.Tool, worktree clirunner.Tar
 		sources = append(sources, source)
 	}
 	switch base.Tool {
-	case domain.ToolPodway:
-		add("status --compact", "podway.status", clirunner.ReadParams{}, nil)
 	case domain.ToolMulgae:
 		add("runs list", "mulgae.runs", clirunner.ReadParams{}, nil)
 		if review != "" {

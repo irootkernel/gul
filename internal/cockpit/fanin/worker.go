@@ -80,10 +80,13 @@ func (b *Broker) reconcile() {
 	}
 	for _, state := range b.tools {
 		for key := range state.snapshots {
-			if !snapshotKeys[key] {
+			if !snapshotKeys[key] && state.snapshots[key].value.Podway == nil {
 				delete(state.snapshots, key)
 			}
 		}
+	}
+	if state := b.tools[domain.ToolPodway]; state != nil {
+		b.trimPodwaySnapshots(state)
 	}
 	for key, source := range current {
 		node := b.nodes[key]
@@ -325,6 +328,9 @@ func (b *Broker) publish(item entry) {
 }
 
 func observationBytes(value Observation) int {
+	if value.Podway != nil {
+		return value.Podway.size()
+	}
 	if len(value.Native) != 0 {
 		return len(value.Native)
 	}

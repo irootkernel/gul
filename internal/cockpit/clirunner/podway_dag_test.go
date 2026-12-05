@@ -3,6 +3,7 @@
 package clirunner
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -61,12 +62,18 @@ func TestPodwayDAGAssemblesAndRestarts(t *testing.T) {
 		{"digest mismatch", []fixtureReply{first, page(back, 41, 5, offset, map[string]any{"data": strings.Replace(back, "edges", "other", 1)})}, "invalid"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			f := newFixture(t, domain.ToolPodway, fixtureSpec{Scripted: tc.replies})
+			f := newFixture(t, domain.ToolPodway, fixtureSpec{Scripted: append([]fixtureReply{{rejectedPodwayTarget, 5}}, tc.replies...)})
 			tool := registerFixture(t, testRunner(), f)
-			req := userRead("history dag", newTarget(t))
+			target := newPodwayTarget(t)
+			if _, err := tool.Read(t.Context(), userRead("status --compact", target), Snapshot{}); err != nil ||
+				tool.Health(target) != domain.ToolTargetIncompatible {
+				t.Fatalf("fixture target rejection: %v", err)
+			}
+			req := userRead("history dag", target)
+			req.Purpose, req.Authorize = PurposeMarker, func(context.Context) bool { return true }
 			req.Params = ReadParams{SessionID: "session", DefinitionDigest: definition, Cursor: "caller-token"}
 			previous := Snapshot{Data: json.RawMessage(`{"old":true}`)}
-			if _, err := tool.Read(t.Context(), req, previous); !errors.Is(err, ErrRead) || len(f.events(t, "read")) != 0 {
+			if _, err := tool.Read(t.Context(), req, previous); !errors.Is(err, ErrRead) || len(f.events(t, "read")) != 1 {
 				t.Fatalf("caller token reached the producer: %v", err)
 			}
 			req.Params.Cursor = ""
@@ -90,7 +97,14 @@ func TestPodwayDAGAssemblesAndRestarts(t *testing.T) {
 			if tc.want != "complete" && string(got.Snapshot.Data) != string(previous.Data) {
 				t.Fatalf("partial graph replaced snapshot: %s", got.Snapshot.Data)
 			}
-			events := f.events(t, "read")
+			health := domain.ToolTargetIncompatible
+			if tc.want == "complete" {
+				health = domain.ToolCompatible
+			}
+			if got := tool.Health(target); got != health {
+				t.Fatalf("DAG assembly changed rejection early: %s, want %s", got, health)
+			}
+			events := f.events(t, "read")[1:]
 			if len(events) != len(tc.replies) {
 				t.Fatalf("read invocations=%+v", events)
 			}

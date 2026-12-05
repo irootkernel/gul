@@ -405,7 +405,7 @@ func (h *Host) Start(ctx context.Context) (err error) {
 	}
 	h.cockpitTools = newCockpitRegistry(tools.registry, workspaces, tools, h.config.CockpitServices, h.config.CockpitClock)
 	h.cockpitTools.gaoriMarker = h.config.CockpitGaoriMarker
-	features.Cockpit = router.New(h.cockpitTools.resolve)
+	features.Cockpit = router.NewWithWorktrees(h.cockpitTools.resolve, h.cockpitTools.resolveWorktree, h.cockpitTools.listWorktrees)
 	features.Library = router.New(h.cockpitTools.resolveLibrary)
 	features.LibraryImportPicker = h.config.LibraryImportPicker
 	features.LibrarySavePicker = h.config.LibrarySavePicker

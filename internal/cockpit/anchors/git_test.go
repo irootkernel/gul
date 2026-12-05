@@ -343,3 +343,46 @@ esac
 		})
 	}
 }
+
+func TestListWorktreeLabelsAndBindings(t *testing.T) {
+	root := diskFixturePath(t, t.TempDir())
+	initRepository(t, root)
+	unborn, err := ListWorktrees(t.Context(), openFixture(t, root))
+	if err != nil || len(unborn.Rows) != 1 || unborn.Rows[0].HeadOID != "" || unborn.Rows[0].Branch != "main" {
+		t.Fatalf("unborn inventory: %+v, %v", unborn, err)
+	}
+	oid := fixtureCommit(t, root, "initial")
+	parent := diskFixturePath(t, t.TempDir())
+	linked := filepath.Join(parent, "linked worktree")
+	fixtureGit(t, root, "worktree", "add", "-q", "--detach", linked)
+	fixtureGit(t, root, "worktree", "lock", linked)
+	fixtureGit(t, root, "worktree", "add", "-q", "--detach", filepath.Join(parent, "excluded\npath"))
+	nested := filepath.Join(linked, "nested")
+	if err := os.Mkdir(nested, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	inventory, err := ListWorktrees(t.Context(), openFixture(t, nested))
+	if err != nil || len(inventory.Rows) != 2 || inventory.Worktree != expectedPathRef("worktree", linked) {
+		t.Fatalf("linked inventory: %+v, %v", inventory, err)
+	}
+	main, detached := inventory.Rows[0], inventory.Rows[1]
+	if !main.Primary || main.Detached || main.Branch != "main" || main.HeadOID != oid ||
+		detached.Primary || !detached.Detached || detached.Branch != "" || detached.HeadOID != oid ||
+		!detached.Binding.SameRepository(main.Binding) {
+		t.Fatalf("inventory labels/bindings: %+v", inventory.Rows)
+	}
+
+	foreign := diskFixturePath(t, t.TempDir())
+	initRepository(t, foreign)
+	if err := os.WriteFile(filepath.Join(linked, ".git"), []byte("gitdir: "+filepath.Join(foreign, ".git")+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if id, _ := DirectoryID(linked); id != detached.Binding.RootID || detached.Binding.Valid() || !main.Binding.Valid() {
+		t.Fatal("rewriting a linked gitfile did not invalidate only its binding")
+	}
+	nonGit, err := ListWorktrees(t.Context(), openFixture(t, t.TempDir()))
+	if err != nil || len(nonGit.Rows) != 0 || nonGit.Repo != "" || nonGit.Worktree != "" {
+		t.Fatalf("non-Git inventory: %+v, %v", nonGit, err)
+	}
+}

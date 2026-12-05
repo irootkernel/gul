@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rootkernel/gul/internal/cockpit/anchors"
 	"github.com/rootkernel/gul/internal/cockpit/contracts"
 	"github.com/rootkernel/gul/internal/domain"
 )
@@ -17,13 +18,19 @@ import (
 // Frame contains only browser-safe data. Cursor is a broker position, never
 // an upstream cursor, handle or epoch.
 type Frame struct {
-	Type                 string         `json:"type"`
-	Tool                 domain.ToolID  `json:"tool,omitempty"`
-	Source               string         `json:"source,omitempty"`
-	Cursor               string         `json:"cursor,omitempty"`
-	Subscription         string         `json:"subscription,omitempty"`
-	Data                 map[string]any `json:"data,omitempty"`
-	LibraryPolicyChanged bool           `json:"-"`
+	Type                 string                 `json:"type"`
+	Tool                 domain.ToolID          `json:"tool,omitempty"`
+	Source               string                 `json:"source,omitempty"`
+	Cursor               string                 `json:"cursor,omitempty"`
+	Subscription         string                 `json:"subscription,omitempty"`
+	Data                 map[string]any         `json:"data,omitempty"`
+	WorktreeRef          anchors.Ref            `json:"worktree_ref,omitempty"`
+	State                string                 `json:"state,omitempty"`
+	ObservedAt           *time.Time             `json:"observed_at,omitempty"`
+	Observe              json.RawMessage        `json:"observe,omitempty"`
+	DAG                  json.RawMessage        `json:"dag,omitempty"`
+	Error                *contracts.RemoteError `json:"error,omitempty"`
+	LibraryPolicyChanged bool                   `json:"-"`
 }
 
 // Next is called by one writer. A blocked writer cannot block the broker or
@@ -36,6 +43,14 @@ func (s *Subscription) Next() (Frame, error) {
 			b.mu.Unlock()
 			return Frame{}, err
 		}
+		if epoch := s.podwayResync; epoch != 0 && s.focus != Hidden {
+			s.podwayResync = 0
+			if epoch == b.tool(domain.ToolPodway).resyncEpoch {
+				s.seenResyncEpoch[domain.ToolPodway] = epoch
+				b.mu.Unlock()
+				return Frame{Type: "resync", Tool: domain.ToolPodway, Source: "podway.status"}, nil
+			}
+		}
 		var item entry
 		var recoverTool domain.ToolID
 		switch {
@@ -45,6 +60,9 @@ func (s *Subscription) Next() (Frame, error) {
 		case len(s.queue) > 0:
 			item = s.queue[0]
 			s.queue[0], s.queue = entry{}, s.queue[1:]
+		case len(s.baselines) > 0:
+			item = s.baselines[0]
+			s.baselines[0], s.baselines = entry{}, s.baselines[1:]
 		default:
 			for tool, started := range s.recover {
 				recoverTool = tool
@@ -63,13 +81,19 @@ func (s *Subscription) Next() (Frame, error) {
 		}
 		valid := item.kind != "" && s.focus != Hidden && s.matches(item.source) &&
 			item.era == b.tool(item.source.Tool).resyncEpoch
+		delivery := s.sources[item.source.Key]
 		b.mu.Unlock()
 		if valid {
+			item.source = delivery
 			frame, ok := s.project(item)
 			if ok && item.source.permits(s.ctx, s.viewer) {
 				b.mu.Lock()
 				// A registration or visibility change can race the ownership lookup.
 				current := s.focus != Hidden && s.matches(item.source) && item.era == b.tool(item.source.Tool).resyncEpoch
+				if current && item.value.Podway != nil && item.value.Podway.data != nil {
+					latest := b.tool(item.source.Tool).snapshots[item.source.snapshotKey()].value.Podway
+					current = latest != nil && latest.lineage == item.value.Podway.lineage
+				}
 				if current {
 					tool := item.source.Tool
 					switch {
@@ -127,6 +151,13 @@ func (s *Subscription) rebuild(tool domain.ToolID) {
 		}
 		b.mu.Lock()
 		if era != b.tool(tool).resyncEpoch || s.visible != visible || visible.Err() != nil || s.recover[tool] {
+			b.mu.Unlock()
+			continue
+		}
+		if source.Podway != nil {
+			s.repair[source.Key] = true
+			s.dropBeforeSnapshot(source)
+			s.fresh = append(s.fresh, b.podwayBaseline(source))
 			b.mu.Unlock()
 			continue
 		}
@@ -197,6 +228,24 @@ func (s *Subscription) project(item entry) (Frame, bool) {
 	}
 
 	value := item.value
+	if observation := value.Podway; observation != nil {
+		if observation.data != nil {
+			if !source.Podway.live(s.ctx) {
+				return Frame{}, false
+			}
+			data, err := contracts.RequestObject(observation.data)
+			if err != nil {
+				return Frame{}, false
+			}
+			frame.Data, frame.Observe, frame.DAG = data, slices.Clone(observation.observe), slices.Clone(observation.dag)
+			frame.ObservedAt = new(observation.observedAt)
+		}
+		frame.WorktreeRef, frame.State = source.Podway.Ref, observation.state
+		if observation.failure != nil {
+			frame.Error = new(*observation.failure)
+		}
+		return frame, true
+	}
 	var native, data map[string]any
 	var err error
 	if len(value.Native) > 0 {

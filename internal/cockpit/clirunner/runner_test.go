@@ -185,7 +185,11 @@ func TestToolConcurrencyCaps(t *testing.T) {
 			tool := registerFixture(t, r, f)
 			req := func() Request {
 				var target Target
-				if tc.id != domain.ToolGaebokchi {
+				switch tc.id {
+				case domain.ToolPodway:
+					target = newPodwayTarget(t)
+				case domain.ToolGaebokchi:
+				default:
 					target = newTarget(t)
 				}
 				if tc.id == domain.ToolSanho {
@@ -195,6 +199,10 @@ func TestToolConcurrencyCaps(t *testing.T) {
 				}
 				request := userRead(tc.read, target)
 				request.Params = tc.params
+				if tc.id == domain.ToolPodway {
+					request.Purpose = PurposePoll
+					request.Authorize = func(context.Context) bool { return true }
+				}
 				return request
 			}
 			runs := make([]<-chan readResponse, 0, tc.cap)
@@ -204,7 +212,11 @@ func TestToolConcurrencyCaps(t *testing.T) {
 			f.waitEvents(t, "read", tc.cap)
 			ctx, cancel := context.WithTimeout(t.Context(), 60*time.Millisecond)
 			defer cancel()
-			extra := awaitRead(t, asyncRead(t, ctx, tool, req(), Snapshot{}))
+			queued := req()
+			if tc.id == domain.ToolPodway {
+				queued.ReadID, queued.Purpose = contracts.PodwayObserveID, PurposeMarker
+			}
+			extra := awaitRead(t, asyncRead(t, ctx, tool, queued, Snapshot{}))
 			if !errors.Is(extra.err, ErrTimeout) || len(f.events(t, "read")) != tc.cap {
 				t.Fatalf("cap exceeded or queue timeout lost: reads=%d err=%v", len(f.events(t, "read")), extra.err)
 			}

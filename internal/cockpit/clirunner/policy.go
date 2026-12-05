@@ -1,6 +1,7 @@
 package clirunner
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,7 +12,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
+
+	"github.com/rootkernel/gul/internal/cockpit/anchors"
 
 	"github.com/rootkernel/gul/internal/cockpit/contracts"
 	"github.com/rootkernel/gul/internal/domain"
@@ -21,6 +23,7 @@ var (
 	ErrTarget  = errors.New("invalid CLI target")
 	ErrRead    = errors.New("unregistered CLI read or parameters")
 	ErrPurpose = errors.New("CLI read requires an explicit user request")
+	ErrDemand  = errors.New("CLI read has no current authorized demand")
 	ErrRemote  = errors.New("CLI read is unavailable remotely")
 )
 
@@ -28,6 +31,13 @@ var (
 type Target struct {
 	WorkspaceID string
 	Root        string
+	Git         anchors.WorktreeBinding
+	Anchor      anchors.WorktreeBinding // Checkout containing the registered attachment.
+}
+
+func (t Target) WorktreeValid() bool {
+	return t.Git.Root == t.Root && t.Git.Valid() &&
+		(t.Anchor == t.Git || t.Anchor.SameRepository(t.Git) && t.Anchor.Valid())
 }
 
 type Purpose uint8
@@ -36,15 +46,17 @@ const (
 	PurposeUserRequest Purpose = iota + 1
 	PurposePoll
 	PurposePrefetch
+	PurposeMarker   // A Podway detail read after a verified marker change.
 	PurposeTerminal // A one-shot Mulgae read after a known terminal transition.
 )
 
 type Request struct {
-	ReadID  string // The registered command name. The Gaebokchi snapshot uses "".
-	Params  ReadParams
-	Target  Target
-	Remote  bool
-	Purpose Purpose
+	ReadID    string // The registered command name. The Gaebokchi snapshot uses "".
+	Params    ReadParams
+	Target    Target
+	Remote    bool
+	Purpose   Purpose
+	Authorize func(context.Context) bool // Recheck demand or request authority after queueing.
 }
 
 // ReadParams holds non-path selectors. Each read accepts only its own fields.
@@ -62,10 +74,7 @@ type PodwayAttempt struct {
 	GroupExecutionID, GroupDigest string
 }
 
-type rootID struct {
-	device uint64
-	inode  uint64
-}
+type rootID = anchors.FileID
 
 func validatedRegistration(reg domain.ToolRegistration, lookupEnv func(string) (string, bool)) (domain.ToolRegistration, []string, error) {
 	reg = reg.Clone()
@@ -140,8 +149,8 @@ func validateTarget(reg domain.ToolRegistration, target Target, targetless bool)
 	if err != nil || physical != root {
 		return rootID{}, ErrTarget
 	}
-	info, err := os.Lstat(root)
-	if err != nil || !info.IsDir() {
+	id, err := anchors.DirectoryID(root)
+	if err != nil {
 		return rootID{}, ErrTarget
 	}
 	if reg.CLI.TargetMode == domain.TargetCWD {
@@ -150,8 +159,12 @@ func validateTarget(reg domain.ToolRegistration, target Target, targetless bool)
 			return rootID{}, ErrTarget
 		}
 	}
-	stat := info.Sys().(*syscall.Stat_t)
-	return rootID{device: uint64(stat.Dev), inode: stat.Ino}, nil
+	if target.Git != (anchors.WorktreeBinding{}) || reg.ID == domain.ToolPodway {
+		if target.Git.RootID != id || !target.WorktreeValid() {
+			return rootID{}, ErrTarget
+		}
+	}
+	return id, nil
 }
 
 type readPolicy struct {
@@ -271,6 +284,7 @@ type invocation struct {
 	targetless bool
 	effect     bool
 	policy     readPolicy
+	authorize  func(context.Context) bool
 }
 
 // PollAllowed is shared by source registration and execution. A Gaori list
@@ -291,7 +305,7 @@ func PollAllowed(tool domain.ToolID, id string) bool {
 // BackgroundRead verifies the command, selectors and target without starting
 // a process. It also tells the broker whether a remote DTO is available.
 func (t *Tool) BackgroundRead(req Request) (contracts.ReadRegistration, error) {
-	if req.Purpose != PurposePoll && req.Purpose != PurposeTerminal {
+	if req.Purpose != PurposePoll && req.Purpose != PurposeMarker && req.Purpose != PurposeTerminal {
 		return contracts.ReadRegistration{}, ErrPurpose
 	}
 	call, err := t.prepare(req)
@@ -325,6 +339,10 @@ func (t *Tool) prepare(req Request) (invocation, error) {
 		if !PollAllowed(t.reg.ID, req.ReadID) || t.reg.ID == domain.ToolGaori && req.Params.Refresh {
 			return invocation{}, ErrPurpose
 		}
+	case PurposeMarker:
+		if t.reg.ID != domain.ToolPodway || req.ReadID != contracts.PodwayObserveID && req.ReadID != "history dag" {
+			return invocation{}, ErrPurpose
+		}
 	case PurposeTerminal:
 		if t.reg.ID != domain.ToolMulgae || !slices.Contains([]string{"inspect", "findings", "read-finding", "read-report"}, req.ReadID) || req.Remote {
 			return invocation{}, ErrPurpose
@@ -334,6 +352,9 @@ func (t *Tool) prepare(req Request) (invocation, error) {
 	}
 
 	targetless := t.Targetless(req.ReadID)
+	if t.reg.ID == domain.ToolPodway && (req.Purpose == PurposePoll || req.Purpose == PurposeMarker) && req.Authorize == nil {
+		return invocation{}, ErrDemand
+	}
 	root, err := validateTarget(t.reg, req.Target, targetless)
 	if err != nil {
 		return invocation{}, err
@@ -361,7 +382,7 @@ func (t *Tool) prepare(req Request) (invocation, error) {
 	if effect && req.Purpose != PurposeUserRequest {
 		return invocation{}, ErrPurpose
 	}
-	return invocation{argv: argv, dir: dir, target: req.Target, root: root, targetless: targetless, effect: effect, policy: policy}, nil
+	return invocation{argv: argv, dir: dir, target: req.Target, root: root, targetless: targetless, effect: effect, policy: policy, authorize: req.Authorize}, nil
 }
 
 func readArgv(policy readPolicy, p ReadParams, purpose Purpose) ([]string, error) {

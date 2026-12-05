@@ -207,6 +207,18 @@ creates a disposable Git repository with isolated HOME, TMPDIR and XDG
 directories, and reads all twelve results through Gul. The real-binary test
 skips when `GUL_E22_PODWAY_BIN` is unset.
 
+### E22-T2 linked worktrees and Podway Watch
+
+Run the Go race suite outside the sandbox so the host and delivery API
+fixtures can bind sockets. Use the isolated Podway v0.2.19 binary and check
+the source-of-truth documents.
+
+```bash
+GUL_E22_PODWAY_BIN=/tmp/gul-e22-isolated-builds/bin/podway bash scripts/with-test-go.sh go test -race -count=1 ./internal/cockpit/... ./internal/workspace ./internal/host ./internal/delivery/api
+bash scripts/check-sot.sh && node scripts/test-sot.mjs
+git diff --check
+```
+
 ### E18-T2 registry checks
 
 The domain, config, settings, Dolgorae client, host and API suites cover I7 pin

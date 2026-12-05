@@ -324,7 +324,7 @@ esac
 		return viewer.Workspace == target.WorkspaceID
 	}}
 	sources := r.cliSources(cli, target, "", base)
-	if len(sources) != 1 || sources[0].Resource != worktree || sources[0].Allowed(t.Context(), fanin.Viewer{Workspace: "other"}) {
+	if len(sources) != 1 || sources[0].Resource != target.WorkspaceID || sources[0].Allowed(t.Context(), fanin.Viewer{Workspace: "other"}) {
 		t.Fatalf("target-less poll lost its scope: %+v", sources)
 	}
 	if _, err := sources[0].Change(t.Context()); err != nil {

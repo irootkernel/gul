@@ -1502,11 +1502,61 @@ checks the digest of the joined UTF-8 graph before parsing. A stale token
 restarts the query once within the original deadline. Other failures leave
 the last complete snapshot available.
 
-Invoke and SSE share the DTOs for the eleven remote reads. Both browser
-origins strip native mutation guidance. The remote DTOs omit private refs
-and redact absolute paths in approved display fields. E22-T3 uses the graph
-and observed cursor for the active attempt and selected group, alongside
-workflow identity, change markers and freshness.
+Authenticated `POST /gul.v2.Cockpit/ListWorktrees` takes `tool: "podway"`
+and a registered `workspace`. Gul checks the tool's exposure and Workspace
+scope before Git discovery. The response has `workspace`, `repo_ref`,
+`current_worktree_ref` and `worktrees`. Each row carries `worktree_ref`,
+`branch` and `head_oid` (nullable), `detached` and `primary`. Gul keeps
+Git's order and omits bare, prunable, missing and private checkouts and paths
+with CR or LF. The current checkout is the one containing the attachment.
+The project and worktree refs hash the physical Git common directory and
+checkout paths under I5. The list operation starts no Podway process.
+
+Watch and ListWorktrees refresh the shared inventory. Invoke accepts an
+optional `worktree_ref` from the authorized inventory and defaults to the
+current checkout. After an app restart, Invoke returns `invalid_request` for a
+sibling `worktree_ref` until ListWorktrees or Watch rebuilds the inventory, so
+the E22-T3 UI refreshes the worktree list before using a saved sibling ref.
+Before each spawn, the runner rechecks the captured device
+and inode and reads `.git` and `commondir` to confirm Git membership. Background
+reads require active authorized demand at that point. CLI target rejection
+and health use the Workspace ID and the physical directory identity.
+Only a fully assembled and digest-verified DAG counts as a successful DAG
+read for target health.
+
+A Podway Watch can send `worktree_refs` with the visible rows and
+`worktree_ref` with the focused row. The list lets Gul keep sibling rows
+current while giving the focused row a 2-second cadence. Other visible rows
+poll every 10 seconds. With just `worktree_ref`, the Watch follows that one
+row. Omitting both fields follows the attachment's checkout. Focus controls
+visibility and focus. Changing the selected row reconnects Watch with its
+cursor. The poll interval starts when the prior attempt completes. Busy
+doubles the delay up to 30 seconds. Maintenance waits 30 seconds and then
+60 seconds on repeated failures. The runner shares the one-process-per-worktree
+and four-process Podway limits across poll, marker and explicit reads.
+
+A changed compact-status marker (workspace UUID and exact sequence) triggers
+`observe` and the current `history dag`. Gul publishes the joined observation
+when the workspace, session, revision and selected graph scope agree. The
+`podway.status` NDJSON snapshot includes `type: "snapshot"`, `tool: "podway"`,
+`source: "podway.status"`, `worktree_ref` and `state`. `cursor` is the
+broker's replay position and may be omitted on a baseline or during resync.
+`data` holds the compact-status DTO directly. `observe` holds the observation
+DTO, and `dag` holds the assembled DAG DTO with its `graph`. These three
+fields and the RFC 3339 `observed_at` appear only when a complete observation
+is available. `state` is `unknown`, `current`, `stale`, `empty`,
+`target_missing` or `target_incompatible`. On failure, `error` contains
+only `code`, `class` and `retryable`. Both origins receive projected Watch
+data without native mutation guidance or physical paths.
+
+A stale read can retain the last completed observation. Recovery on the same
+marker keeps its counters and `observed_at`. A missing target, a missing
+session, an uninitialized workspace or a new workspace UUID clears that
+observation. Gul retains bounded snapshots for reconnects, keyed by worktree
+ref, registration generation and directory identity. It replays frames after
+the cursor first, then supplies a baseline for each selected row whose latest
+snapshot was absent from replay. E22-T3 uses `observe.cursor` and the DAG
+for the active attempt and selected group.
 
 Gul's UI, backend and API expose no FSM edit, jump, skip, force-complete, rerun
 or count reset. Users may ask through ordinary prompts judged by the

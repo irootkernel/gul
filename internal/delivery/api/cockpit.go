@@ -243,6 +243,10 @@ func decodeCockpitRequest(raw []byte, request *router.Request) bool {
 	}
 	for name := range object {
 		switch name {
+		case "worktree_ref":
+			if value, ok := object[name].(string); !ok || value == "" {
+				return false
+			}
 		case "tool", "operation", "workspace", "arguments", "cli", "key", "recover", "confirmed", "confirmation", "plan":
 		default:
 			return false

@@ -53,13 +53,24 @@ func New() *Runner {
 // Tool binds the active registration to its verified handshake. Register
 // again when the active registration or executable changes.
 type Tool struct {
-	runner   *Runner
-	reg      domain.ToolRegistration
-	reads    map[string]readPolicy
-	deadline time.Duration
-	mu       sync.Mutex
-	active   map[rootID]int
-	rejected map[string]rootID
+	runner       *Runner
+	reg          domain.ToolRegistration
+	reads        map[string]readPolicy
+	deadline     time.Duration
+	mu           sync.Mutex
+	active       map[targetKey]int
+	observed     map[targetKey]targetObservation
+	readSequence uint64
+}
+
+type targetKey struct {
+	workspace string
+	root      rootID
+}
+
+type targetObservation struct {
+	sequence uint64
+	rejected bool
 }
 
 // Register runs the target-independent handshake using the same process limits
@@ -73,7 +84,7 @@ func (r *Runner) Register(ctx context.Context, registration domain.ToolRegistrat
 	if deadline == 0 {
 		deadline = defaultDeadline
 	}
-	t := &Tool{runner: r, reg: reg, deadline: deadline, active: make(map[rootID]int), rejected: make(map[string]rootID)}
+	t := &Tool{runner: r, reg: reg, deadline: deadline, active: make(map[targetKey]int), observed: make(map[targetKey]targetObservation)}
 	ctx, cancel := context.WithTimeout(ctx, deadline)
 	defer cancel()
 	out := t.execute(ctx, invocation{argv: argv, targetless: true})
@@ -135,12 +146,14 @@ func (t *Tool) Read(ctx context.Context, req Request, previous Snapshot) (Result
 		} else {
 			ctx, cancel := context.WithTimeout(ctx, t.deadline)
 			defer cancel()
-			retry := req.Purpose != PurposePoll && req.Purpose != PurposeTerminal
+			call, record := t.trackTargetRead(call)
+			retry := req.Purpose != PurposePoll && req.Purpose != PurposeMarker && req.Purpose != PurposeTerminal
 			if t.reg.ID == domain.ToolPodway && req.ReadID == "history dag" {
 				completed = t.readPodwayDAG(ctx, call, req.Params, retry)
 			} else {
 				completed = t.read(ctx, call, retry)
 			}
+			record(completed)
 		}
 	}
 	if data := completed.result.LocalData(); completed.err == nil && data != nil {
@@ -165,15 +178,6 @@ func (t *Tool) read(ctx context.Context, call invocation, retry bool) readComple
 		failure, failed := completed.result.Failure()
 		if completed.err != nil || !retry || call.effect || attempt == 1 || !failed ||
 			failure.Class != contracts.ActionRetry || !failure.Retryable {
-			if id := call.target.WorkspaceID; id != "" && completed.err == nil {
-				t.mu.Lock()
-				if failed && failure.Class == contracts.ActionTargetIncompatible {
-					t.rejected[id] = call.root
-				} else if completed.result.LocalData() != nil {
-					delete(t.rejected, id)
-				}
-				t.mu.Unlock()
-			}
 			completed.fetchedAt = time.Now()
 			return completed
 		}
@@ -184,6 +188,46 @@ func (t *Tool) read(ctx context.Context, call invocation, retry bool) readComple
 			timer.Stop()
 			return readCompletion{stderr: out.stderr, err: interrupted(ctx.Err())}
 		}
+	}
+}
+
+// Assign the order at the first subprocess admission, while the target slot
+// is held. Retries and DAG pages belong to the same logical read.
+func (t *Tool) trackTargetRead(call invocation) (invocation, func(readCompletion)) {
+	key := targetKey{call.target.WorkspaceID, call.root}
+	if key.workspace == "" {
+		return call, func(readCompletion) {}
+	}
+	var sequence uint64
+	authorize := call.authorize
+	call.authorize = func(ctx context.Context) bool {
+		if authorize != nil && !authorize(ctx) {
+			return false
+		}
+		if sequence == 0 {
+			t.mu.Lock()
+			t.readSequence++
+			sequence = t.readSequence
+			t.mu.Unlock()
+		}
+		return true
+	}
+	return call, func(completed readCompletion) { t.recordTargetRead(key, sequence, completed) }
+}
+
+func (t *Tool) recordTargetRead(key targetKey, sequence uint64, completed readCompletion) {
+	if sequence == 0 || completed.err != nil {
+		return
+	}
+	failure, failed := completed.result.Failure()
+	rejected := failed && failure.Class == contracts.ActionTargetIncompatible
+	if !rejected && !completed.result.HasData() {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if sequence > t.observed[key].sequence {
+		t.observed[key] = targetObservation{sequence, rejected}
 	}
 }
 
@@ -199,14 +243,12 @@ func (t *Tool) Health(target Target) domain.ToolHealth {
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if t.active[root] != 0 || target.WorkspaceID == "" && len(t.active) != 0 {
+	key := targetKey{target.WorkspaceID, root}
+	if t.active[key] != 0 || target.WorkspaceID == "" && len(t.active) != 0 {
 		return domain.ToolBusy
 	}
-	if rejected, ok := t.rejected[target.WorkspaceID]; ok {
-		if rejected == root {
-			return domain.ToolTargetIncompatible
-		}
-		delete(t.rejected, target.WorkspaceID)
+	if t.observed[key].rejected {
+		return domain.ToolTargetIncompatible
 	}
 	return domain.ToolCompatible
 }
@@ -237,25 +279,22 @@ func (t *Tool) execute(ctx context.Context, call invocation) processOutput {
 		}
 	}()
 
-	// Targets may change while queued behind another invocation.
-	root, err := validateTarget(t.reg, call.target, call.targetless)
-	if err != nil || root != call.root {
-		return processOutput{err: ErrTarget}
-	}
 	env := commandEnvironment(t.reg.CLI.Environment, t.runner.lookupEnv)
+	key := targetKey{call.target.WorkspaceID, call.root}
 	if call.policy.registration.Tool != "" {
 		t.mu.Lock()
-		t.active[root]++
+		t.active[key]++
 		t.mu.Unlock()
 		defer func() {
 			t.mu.Lock()
-			t.active[root]--
-			if t.active[root] == 0 {
-				delete(t.active, root)
+			t.active[key]--
+			if t.active[key] == 0 {
+				delete(t.active, key)
 			}
 			t.mu.Unlock()
 		}()
 	}
+
 	dir := call.dir
 	if call.targetless {
 		if _, err := os.Lstat(filepath.Join(neutralCLIWorkingDirectory, ".git")); !errors.Is(err, os.ErrNotExist) {
@@ -263,7 +302,18 @@ func (t *Tool) execute(ctx context.Context, call invocation) processOutput {
 		}
 		dir = neutralCLIWorkingDirectory
 	}
-	out := t.runner.runProcess(ctx, t.reg.Locator.Path, call.argv, env, dir)
+	// Run this check on every attempt and every DAG page, after admission
+	// to the process slot and immediately before starting the child.
+	out := t.runner.runProcess(ctx, t.reg.Locator.Path, call.argv, env, dir, func() error {
+		if call.authorize != nil && !call.authorize(ctx) {
+			return ErrDemand
+		}
+		root, err := validateTarget(t.reg, call.target, call.targetless)
+		if err != nil || root != call.root {
+			return ErrTarget
+		}
+		return nil
+	})
 	if out.pendingGroup != 0 {
 		go t.runner.reapGroup(out.pendingGroup, release)
 		release = nil
@@ -353,7 +403,9 @@ func (t *Tool) sharedRead(ctx context.Context, call invocation) readCompletion {
 			r.flights[key] = f
 			go func(f *flight) {
 				defer cancel()
-				completed := t.read(runCtx, call, false)
+				tracked, record := t.trackTargetRead(call)
+				completed := t.read(runCtx, tracked, false)
+				record(completed)
 				r.mu.Lock()
 				f.completed = completed
 				delete(r.flights, key)

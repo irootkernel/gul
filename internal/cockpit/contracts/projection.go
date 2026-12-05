@@ -138,8 +138,28 @@ func privateCLIField(name string, tool domain.ToolID) bool {
 	return false
 }
 
+// ProjectPodwayWatch uses the same closed DTOs for local and remote watches.
+// Registration exposure and subscriber authority are checked by the broker.
+func ProjectPodwayWatch(result ReadResult) (json.RawMessage, error) {
+	if result.tool != domain.ToolPodway || !oneOf(result.id, "status --compact", PodwayObserveID, "history dag") {
+		return nil, ErrRemoteProjection
+	}
+	dto, err := projectReadData(result)
+	if err != nil {
+		return nil, err
+	}
+	return rawJSON(dto), nil
+}
+
 func projectRemoteData(result ReadResult) (object, error) {
-	if !result.remote || !result.hasData {
+	if !result.remote {
+		return nil, ErrRemoteProjection
+	}
+	return projectReadData(result)
+}
+
+func projectReadData(result ReadResult) (object, error) {
+	if !result.hasData {
 		return nil, ErrRemoteProjection
 	}
 	doc, ok := result.data.(object)

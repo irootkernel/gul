@@ -128,6 +128,8 @@ func (r ReadResult) Failure() (RemoteError, bool) {
 
 func (r ReadResult) KeepSnapshot() bool { return r.Cancelled }
 
+func (r ReadResult) HasData() bool { return r.hasData }
+
 // LocalData returns a fresh JSON document for Mac-local rendering.
 func (r ReadResult) LocalData() json.RawMessage {
 	if !r.hasData {

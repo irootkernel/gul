@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/rootkernel/gul/internal/auth"
+	"github.com/rootkernel/gul/internal/cockpit/anchors"
 	"github.com/rootkernel/gul/internal/cockpit/clirunner"
 	"github.com/rootkernel/gul/internal/cockpit/contracts"
 	"github.com/rootkernel/gul/internal/cockpit/fanin"
@@ -44,19 +45,22 @@ type cockpitRegistration struct {
 }
 
 type cockpitRegistry struct {
-	store       *settingsconfig.Store
-	workspaces  *workspace.Service
-	principals  principalTools
-	services    map[domain.ToolID]CockpitService
-	cli         *clirunner.Runner
-	registered  map[domain.ToolID]*cockpitRegistration
-	events      *fanin.Broker
-	gaoriMarker func(context.Context, clirunner.Target) (string, error)
+	store          *settingsconfig.Store
+	workspaces     *workspace.Service
+	principals     principalTools
+	services       map[domain.ToolID]CockpitService
+	cli            *clirunner.Runner
+	registered     map[domain.ToolID]*cockpitRegistration
+	events         *fanin.Broker
+	gaoriMarker    func(context.Context, clirunner.Target) (string, error)
+	inventoryMu    sync.Mutex
+	inventories    map[inventoryKey]cachedInventory
+	inventoryOrder []inventoryKey
 }
 
 func newCockpitRegistry(store *settingsconfig.Store, workspaces *workspace.Service, principals principalTools, services map[domain.ToolID]CockpitService, clock fanin.Clock) *cockpitRegistry {
 	r := &cockpitRegistry{store: store, workspaces: workspaces, principals: principals, services: services,
-		cli: clirunner.New(), registered: make(map[domain.ToolID]*cockpitRegistration)}
+		cli: clirunner.New(), inventories: make(map[inventoryKey]cachedInventory), registered: make(map[domain.ToolID]*cockpitRegistration)}
 	for _, tool := range domain.ToolIDs() {
 		if tool != domain.ToolDolgorae {
 			r.registered[tool] = new(cockpitRegistration)
@@ -143,7 +147,14 @@ func (r *cockpitRegistry) health(ctx context.Context, reg domain.ToolRegistratio
 		return domain.ToolUnavailable
 	}
 	if cli != nil {
-		return cli.Health(clirunner.Target{WorkspaceID: target.ID, Root: target.CanonicalRoot})
+		resolved := clirunner.Target{WorkspaceID: target.ID, Root: target.CanonicalRoot}
+		if router.WorktreeTools(reg.ID) && target.ID != "" {
+			resolved, err = r.worktreeTarget(ctx, target, "")
+			if err != nil {
+				return domain.ToolUnavailable
+			}
+		}
+		return cli.Health(resolved)
 	}
 	return domain.ToolCompatible
 }
@@ -157,20 +168,39 @@ func (r *cockpitRegistry) resolveLibrary(ctx context.Context, tool domain.ToolID
 }
 
 func (r *cockpitRegistry) resolveMode(ctx context.Context, tool domain.ToolID, id string, remote, fresh bool) (router.Target, error) {
-	var target router.Target
-	entry := r.registered[tool]
-	if r.store == nil || entry == nil {
-		return target, serviceclient.ErrUnavailable
+	return r.resolveTarget(ctx, tool, id, "", remote, fresh)
+}
+
+func (r *cockpitRegistry) resolveWorktree(ctx context.Context, tool domain.ToolID, id string, ref anchors.Ref, remote bool) (router.Target, error) {
+	if !router.WorktreeTools(tool) || id == "" {
+		return router.Target{}, clirunner.ErrTarget
+	}
+	return r.resolveTarget(ctx, tool, id, ref, remote, false)
+}
+
+func (r *cockpitRegistry) scopedRegistration(tool domain.ToolID, id string, remote bool) (domain.ToolRegistration, error) {
+	if r.store == nil || r.registered[tool] == nil {
+		return domain.ToolRegistration{}, serviceclient.ErrUnavailable
 	}
 	record, err := r.store.Get()
 	if err != nil {
-		return target, err
+		return domain.ToolRegistration{}, err
 	}
 	reg, ok := record.Tools[tool]
 	if !ok || !reg.Enabled || remote && !reg.Remote ||
 		len(reg.WorkspaceIDs) != 0 && !slices.Contains(reg.WorkspaceIDs, id) {
-		return target, clirunner.ErrRemote
+		return domain.ToolRegistration{}, clirunner.ErrRemote
 	}
+	return reg, nil
+}
+
+func (r *cockpitRegistry) resolveTarget(ctx context.Context, tool domain.ToolID, id string, ref anchors.Ref, remote, fresh bool) (router.Target, error) {
+	var target router.Target
+	reg, err := r.scopedRegistration(tool, id, remote)
+	if err != nil {
+		return target, err
+	}
+	entry := r.registered[tool]
 	target.Registration = reg
 	if id != "" {
 		if r.principals.sessions == nil || r.workspaces == nil {
@@ -188,10 +218,15 @@ func (r *cockpitRegistry) resolveMode(ctx context.Context, tool domain.ToolID, i
 			return target, err
 		}
 		target.Workspace = clirunner.Target{WorkspaceID: id, Root: attachment.CanonicalRoot}
+		if router.WorktreeTools(tool) {
+			target.Workspace, err = r.worktreeTarget(ctx, attachment, ref)
+			if err != nil {
+				return target, err
+			}
+		}
 		target.CurrentWorkspace = func(ctx context.Context, subject string) bool {
 			current, err := r.workspaces.VerifyLocalIdentity(ctx, subject, id)
-			return err == nil && current.CanonicalRoot == attachment.CanonicalRoot && current.ProviderID == attachment.ProviderID &&
-				current.FileDevice == attachment.FileDevice && current.FileInode == attachment.FileInode
+			return err == nil && sameAttachment(current, attachment)
 		}
 	}
 	binding, hasService, err := r.binding(reg)

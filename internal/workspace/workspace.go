@@ -109,10 +109,10 @@ func NewService(provider Provider, repo Repository, picker Picker, configuredRoo
 	s := &Service{provider: provider, repo: repo, picker: picker}
 	for index, configured := range configuredRoots {
 		root, err := openDirectory(configured)
-		if errors.Is(err, os.ErrNotExist) && !isPrivatePath(configured) {
+		if errors.Is(err, os.ErrNotExist) && !IsPrivatePath(configured) {
 			continue // An unavailable selection does not block other configured roots.
 		}
-		if err != nil || isPrivatePath(root.path) {
+		if err != nil || IsPrivatePath(root.path) {
 			if root.file != nil {
 				root.file.Close()
 			}
@@ -231,7 +231,7 @@ func (s *Service) RegisterApprovedHostSelection(ctx context.Context, subjectID s
 		return Attachment{}, ErrHostSelectionUnavailable
 	}
 	selected, err := openDirectory(path)
-	if err != nil || isPrivatePath(selected.path) {
+	if err != nil || IsPrivatePath(selected.path) {
 		if selected.file != nil {
 			selected.file.Close()
 		}
@@ -270,7 +270,7 @@ func (s *Service) register(ctx context.Context, subjectID string, selected direc
 		return Attachment{}, inspectionBlocker(inspection)
 	}
 	canonical, err := filepath.EvalSymlinks(inspection.CanonicalRoot)
-	if err != nil || !filepath.IsAbs(canonical) || isPrivatePath(canonical) {
+	if err != nil || !filepath.IsAbs(canonical) || IsPrivatePath(canonical) {
 		return Attachment{}, ErrIdentityMismatch
 	}
 	if root != nil && !contained(root.path, canonical) {
@@ -381,7 +381,7 @@ func (s *Service) openVerifiedAttachment(ctx context.Context, subjectID, workspa
 		return Attachment{}, nil, ErrReattachRequired
 	}
 	info, err := selected.file.Stat()
-	if err != nil || selected.path != entry.CanonicalRoot || isPrivatePath(selected.path) || !matchesFileIdentity(info, entry) {
+	if err != nil || selected.path != entry.CanonicalRoot || IsPrivatePath(selected.path) || !matchesFileIdentity(info, entry) {
 		selected.file.Close()
 		return Attachment{}, nil, ErrReattachRequired
 	}
@@ -409,7 +409,7 @@ func (s *Service) Revalidate(ctx context.Context, subjectID, entryID string) (At
 		return Attachment{}, ErrReattachRequired
 	}
 	canonical, err := filepath.EvalSymlinks(inspection.CanonicalRoot)
-	if err != nil || !filepath.IsAbs(canonical) || isPrivatePath(canonical) {
+	if err != nil || !filepath.IsAbs(canonical) || IsPrivatePath(canonical) {
 		return Attachment{}, ErrReattachRequired
 	}
 	providerInfo, providerErr := os.Stat(canonical)
@@ -469,7 +469,7 @@ func openDirectory(value string) (directory, error) {
 }
 
 func (s *Service) openAllowlisted(rootID, relative string) (directory, error) {
-	if !fs.ValidPath(relative) || strings.ContainsRune(relative, '\\') || isPrivatePath(relative) {
+	if !fs.ValidPath(relative) || strings.ContainsRune(relative, '\\') || IsPrivatePath(relative) {
 		return directory{}, ErrSelectionUnavailable
 	}
 	for _, root := range s.roots {
@@ -516,7 +516,8 @@ func contained(root, candidate string) bool {
 	return len(candidate) >= len(prefix) && strings.EqualFold(candidate[:len(prefix)], prefix)
 }
 
-func isPrivatePath(value string) bool {
+// IsPrivatePath identifies paths reserved for private provider state.
+func IsPrivatePath(value string) bool {
 	for _, component := range strings.FieldsFunc(value, func(r rune) bool { return r == '/' || r == '\\' }) {
 		if strings.EqualFold(component, ".dolgorae") {
 			return true

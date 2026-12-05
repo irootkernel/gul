@@ -38,23 +38,44 @@ type pollFailure string
 func (e pollFailure) Error() string { return string(e) }
 
 type pollCooldown struct {
-	polledAt      time.Time
+	lastCompleted time.Time
 	nextAllowedAt time.Time
 	backoff       time.Duration
+	reason        pollFailure
+}
+
+func (saved pollCooldown) retainedUntil(key Key) time.Time {
+	if key.Tool == domain.ToolPodway && !saved.lastCompleted.IsZero() {
+		interval, _ := cadence(Source{Key: key}, false)
+		if unfocused := saved.lastCompleted.Add(interval); unfocused.After(saved.nextAllowedAt) {
+			return unfocused
+		}
+	}
+	return saved.nextAllowedAt
+}
+
+func (n *worker) pollDue(focused bool) time.Time {
+	if !n.lastCompleted.IsZero() {
+		interval, _ := cadence(n.source, focused)
+		if due := n.lastCompleted.Add(max(interval, n.backoff)); due.After(n.reconnectAt) {
+			return due
+		}
+	}
+	return n.reconnectAt
 }
 
 // Cooldowns retain only timing state. Expired entries are pruned and the
 // oldest deadline is evicted if the retained set reaches its bound.
 func (b *Broker) saveCooldown(key Key, cooldown pollCooldown) {
 	now := b.clock.Now()
-	if !cooldown.nextAllowedAt.After(now) {
+	if !cooldown.retainedUntil(key).After(now) {
 		return
 	}
 	var earliest Key
 	for candidate, saved := range b.cooldowns {
-		if !saved.nextAllowedAt.After(now) {
+		if !saved.retainedUntil(candidate).After(now) {
 			delete(b.cooldowns, candidate)
-		} else if earliest.Tool == "" || saved.nextAllowedAt.Before(b.cooldowns[earliest].nextAllowedAt) {
+		} else if earliest.Tool == "" || saved.retainedUntil(candidate).Before(b.cooldowns[earliest].retainedUntil(earliest)) {
 			earliest = candidate
 		}
 	}
@@ -67,7 +88,7 @@ func (b *Broker) saveCooldown(key Key, cooldown pollCooldown) {
 func (b *Broker) takeCooldown(key Key) pollCooldown {
 	saved := b.cooldowns[key]
 	delete(b.cooldowns, key)
-	if saved.nextAllowedAt.After(b.clock.Now()) {
+	if saved.retainedUntil(key).After(b.clock.Now()) {
 		return saved
 	}
 	return pollCooldown{}
@@ -76,7 +97,15 @@ func (b *Broker) takeCooldown(key Key) pollCooldown {
 func (b *Broker) runPoll(ctx context.Context, node *worker) error {
 	source := node.source
 	for ctx.Err() == nil {
-		visible, focused, changed := b.authorizedDemand(source, false)
+		var binding Source
+		var visible, focused bool
+		var changed <-chan struct{}
+		if source.Podway != nil {
+			binding, focused, changed = b.pollDemand(ctx, source, nil)
+			visible = binding.Podway != nil
+		} else {
+			visible, focused, changed = b.authorizedDemand(source, false)
+		}
 		if !visible {
 			select {
 			case <-ctx.Done():
@@ -85,14 +114,7 @@ func (b *Broker) runPoll(ctx context.Context, node *worker) error {
 			continue
 		}
 		interval, cap := cadence(source, focused)
-		due := node.reconnectAt
-		if !node.nextAllowedAt.IsZero() {
-			computed := node.polledAt.Add(max(interval, node.backoff))
-			if computed.After(due) {
-				due = computed
-			}
-		}
-		delay := due.Sub(b.clock.Now())
+		delay := node.pollDue(focused).Sub(b.clock.Now())
 		if delay > 0 {
 			timer := b.clock.NewTimer(delay)
 			select {
@@ -104,24 +126,41 @@ func (b *Broker) runPoll(ctx context.Context, node *worker) error {
 			continue
 		}
 
-		node.polledAt, node.reconnectAt = b.clock.Now(), time.Time{}
-		node.nextAllowedAt = node.polledAt.Add(max(interval, node.backoff))
-		done, err := b.poll(ctx, node)
-		if done || errors.Is(err, contracts.ErrIncompatible) || errors.Is(err, ErrResync) {
-			return err
+		var done bool
+		var err error
+		if source.Podway != nil {
+			err = b.pollPodway(ctx, node, binding)
+			if errors.Is(err, clirunner.ErrDemand) {
+				continue // The compact subprocess never started.
+			}
+		} else {
+			done, err = b.poll(ctx, node)
 		}
+		node.lastCompleted, node.reconnectAt = b.clock.Now(), time.Time{}
 		var failure pollFailure
+		_ = errors.As(err, &failure)
 		switch {
-		case errors.As(err, &failure) && failure == "WORKSPACE_MAINTENANCE":
-			node.backoff = min(time.Minute, max(30*time.Second, 2*node.backoff))
-		case ctx.Err() != nil:
-			return ctx.Err()
-		case err == nil:
+		case failure == "WORKSPACE_MAINTENANCE":
+			if node.reason == failure {
+				node.backoff = time.Minute
+			} else {
+				node.backoff = 30 * time.Second
+			}
+		case failure == "WORKSPACE_BUSY" && source.Tool == domain.ToolPodway:
+			if node.reason != failure {
+				node.backoff = 0
+			}
+			node.backoff = min(cap, 2*max(interval, node.backoff))
+		case err == nil || source.Podway != nil:
 			node.backoff = 0
 		default:
 			node.backoff = min(cap, 2*max(interval, node.backoff))
 		}
-		node.nextAllowedAt = node.polledAt.Add(max(interval, node.backoff))
+		node.reason = failure
+		node.nextAllowedAt = node.lastCompleted.Add(max(interval, node.backoff))
+		if done || errors.Is(err, contracts.ErrIncompatible) || errors.Is(err, ErrResync) {
+			return err
+		}
 	}
 	return ctx.Err()
 }

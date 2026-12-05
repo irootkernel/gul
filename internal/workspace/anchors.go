@@ -21,25 +21,40 @@ func (s *Service) SessionAnchorRefs(ctx context.Context, subjectID, workspaceID 
 
 // CreationAnchorRefs reads advisory refs from an already authorized attachment.
 func (entry Attachment) CreationAnchorRefs(ctx context.Context, roadmap anchors.RoadmapAnchors) ([]anchors.Ref, error) {
+	return withAttachmentAnchorRoot(ctx, entry, func(ctx context.Context, root *os.File) ([]anchors.Ref, error) {
+		return anchors.SessionRefs(ctx, root, roadmap)
+	})
+}
+
+func (entry Attachment) ListWorktrees(ctx context.Context) (anchors.Inventory, error) {
+	return withAttachmentAnchorRoot(ctx, entry, anchors.ListWorktrees)
+}
+
+func (entry Attachment) CurrentWorktree(ctx context.Context) (anchors.Worktree, error) {
+	return withAttachmentAnchorRoot(ctx, entry, anchors.CurrentWorktree)
+}
+
+func withAttachmentAnchorRoot[T any](ctx context.Context, entry Attachment, query func(context.Context, *os.File) (T, error)) (T, error) {
+	var zero T
 	root, err := openDirectory(entry.CanonicalRoot)
 	if err != nil {
-		return nil, ErrReattachRequired
+		return zero, ErrReattachRequired
 	}
 	defer root.file.Close()
 	info, err := root.file.Stat()
 	if err != nil || root.path != entry.CanonicalRoot {
-		return nil, ErrReattachRequired
+		return zero, ErrReattachRequired
 	}
 	device, inode, ok := fileIdentity(info)
 	if !ok || (entry.FileDevice != "" && entry.FileDevice != "0" && entry.FileDevice != device) ||
 		(entry.FileInode != "" && entry.FileInode != "0" && entry.FileInode != inode) {
-		return nil, ErrReattachRequired
+		return zero, ErrReattachRequired
 	}
-	refs, err := anchors.SessionRefs(ctx, root.file, roadmap)
+	result, err := query(ctx, root.file)
 	if live, pathErr := anchors.DirectoryPath(root.file); pathErr != nil || live != entry.CanonicalRoot {
-		return nil, ErrReattachRequired
+		return zero, ErrReattachRequired
 	}
-	return refs, err
+	return result, err
 }
 
 func withAnchorRoot[T any](ctx context.Context, s *Service, subjectID, workspaceID string, query func(context.Context, *os.File) (T, error)) (T, error) {

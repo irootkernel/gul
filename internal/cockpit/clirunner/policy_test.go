@@ -167,7 +167,7 @@ func TestTargetFlagsScopeAndCanonicalRoots(t *testing.T) {
 		prefix []string
 	}{
 		{domain.ToolPodway, fixtureSpec{Body: `{"schema":"podway.output/v4","workspace":{"uuid":"u","latest_workspace_sequence":1},"generated_at":"now","result":{"schema":"podway.scoped-compact-status-result/v1"}}`},
-			userRead("status --compact", target), []string{"--contract-generation", "2", "status", "--compact", "--json", "--worktree"}},
+			userRead("status --compact", newPodwayTarget(t)), []string{"--contract-generation", "2", "status", "--compact", "--json", "--worktree"}},
 		{domain.ToolGaori, fixtureSpec{Handshake: published(domain.ToolGaori, listReads, "[]"), Body: aquariumSuccess("gaori.runs-list/v1")},
 			userRead("runs list", target), []string{"runs", "list", "--json", "--repo"}},
 		{domain.ToolMulgae, fixtureSpec{Handshake: published(domain.ToolMulgae, mulgaeStatus, "[]"), Body: aquariumSuccess("mulgae.run-status/v1")},
@@ -179,10 +179,10 @@ func TestTargetFlagsScopeAndCanonicalRoots(t *testing.T) {
 			f.reg.WorkspaceIDs = []string{target.WorkspaceID}
 			tool := registerFixture(t, r, f)
 			for _, bad := range []Target{
-				{"other", target.Root}, {"", target.Root}, {target.WorkspaceID, ""},
-				{target.WorkspaceID, "relative"}, {target.WorkspaceID, target.Root + "/."},
-				{target.WorkspaceID, alias}, {target.WorkspaceID, file},
-				{target.WorkspaceID, filepath.Join(target.Root, "missing")},
+				{WorkspaceID: "other", Root: target.Root}, {Root: target.Root}, {WorkspaceID: target.WorkspaceID},
+				{WorkspaceID: target.WorkspaceID, Root: "relative"}, {WorkspaceID: target.WorkspaceID, Root: target.Root + "/."},
+				{WorkspaceID: target.WorkspaceID, Root: alias}, {WorkspaceID: target.WorkspaceID, Root: file},
+				{WorkspaceID: target.WorkspaceID, Root: filepath.Join(target.Root, "missing")},
 			} {
 				req := tc.req
 				req.Target = bad
@@ -197,7 +197,7 @@ func TestTargetFlagsScopeAndCanonicalRoots(t *testing.T) {
 				t.Fatal(err)
 			}
 			event := f.events(t, "read")[0]
-			if want := append(tc.prefix, target.Root); !slices.Equal(event.Argv, want) {
+			if want := append(tc.prefix, tc.req.Target.Root); !slices.Equal(event.Argv, want) {
 				t.Fatalf("argv %q, want %q", event.Argv, want)
 			}
 		})
@@ -234,7 +234,7 @@ func TestSanhoWorktreeCWDAndTargetlessReads(t *testing.T) {
 			t.Fatalf("Sanho cwd/argv: %+v", event)
 		}
 	}
-	bad := userRead("status", Target{target.WorkspaceID, subdir})
+	bad := userRead("status", Target{WorkspaceID: target.WorkspaceID, Root: subdir})
 	if _, err := tool.Read(t.Context(), bad, Snapshot{}); !errors.Is(err, ErrTarget) {
 		t.Fatalf("worktree subdirectory accepted: %v", err)
 	}
@@ -311,7 +311,7 @@ func TestHandshakeBindsPinSchemaVersionAndErrors(t *testing.T) {
 		f := newFixture(t, domain.ToolPodway, fixtureSpec{Handshake: handshake,
 			Body: `{"schema":"podway.error/v2","code":"WORKSPACE_BUSY","retryable":false}`, Exit: 4})
 		tool := registerFixture(t, r, f)
-		result, err := tool.Read(t.Context(), userRead("status --compact", newTarget(t)), Snapshot{})
+		result, err := tool.Read(t.Context(), userRead("status --compact", newPodwayTarget(t)), Snapshot{})
 		failure, ok := result.Read.Failure()
 		if err != nil || !ok || failure.Code != "WORKSPACE_BUSY" || !failure.Retryable || len(f.events(t, "read")) != 2 {
 			t.Fatalf("failure=%+v err=%v calls=%v", failure, err, f.events(t, "read"))
@@ -410,7 +410,7 @@ func TestInterimTypedReads(t *testing.T) {
 	r := testRunner()
 	pod := newFixture(t, domain.ToolPodway, fixtureSpec{Body: `{"schema":"podway.output/v4","workspace":{"uuid":"u","latest_workspace_sequence":1},"generated_at":"now","result":{"schema":"podway.successor-history-item-result/v1"}}`})
 	tool := registerFixture(t, r, pod)
-	req := userRead("history item", newTarget(t))
+	req := userRead("history item", newPodwayTarget(t))
 	req.Params = ReadParams{SessionID: "session", ItemID: "finding", Attempt: &PodwayAttempt{BaseDigest: "sha256:abc", Node: "step", AttemptID: "attempt"}}
 	req.Remote = true
 	if _, err := tool.Read(t.Context(), req, Snapshot{}); !errors.Is(err, ErrRemote) {
@@ -474,7 +474,7 @@ func TestPodwayIdentityCannotOverridePinnedPolicy(t *testing.T) {
 				Body:      fmt.Sprintf(`{"schema":"podway.output/v4","workspace":{"uuid":"w","latest_workspace_sequence":1},"generated_at":"now","result":{"schema":%q}}`, tc.schema),
 			})
 			tool := registerFixture(t, testRunner(), f)
-			req := userRead(tc.id, newTarget(t))
+			req := userRead(tc.id, newPodwayTarget(t))
 			req.Params = tc.params
 			got, err := tool.Read(t.Context(), req, Snapshot{})
 			events := f.events(t, "read")

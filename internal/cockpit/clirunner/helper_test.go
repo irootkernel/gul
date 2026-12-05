@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rootkernel/gul/internal/cockpit/anchors"
 	"github.com/rootkernel/gul/internal/cockpit/contracts"
 	"github.com/rootkernel/gul/internal/domain"
 )
@@ -318,6 +319,31 @@ func aquariumSuccess(schema string) string {
 func newTarget(t *testing.T) Target {
 	t.Helper()
 	return Target{WorkspaceID: "workspace", Root: scratchDir(t)}
+}
+
+func newPodwayTarget(t *testing.T) Target {
+	t.Helper()
+	target := newTarget(t)
+	cmd := exec.Command("/usr/bin/git", "-C", target.Root, "init", "-q")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("init Podway fixture: %v: %s", err, out)
+	}
+	return bindPodwayTarget(t, target)
+}
+
+func bindPodwayTarget(t *testing.T, target Target) Target {
+	t.Helper()
+	dir, err := os.Open(target.Root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dir.Close()
+	row, err := anchors.CurrentWorktree(t.Context(), dir)
+	if err != nil || row.Ref == "" {
+		t.Fatalf("resolve Podway fixture: %v", err)
+	}
+	target.Git, target.Anchor = row.Binding, row.Binding
+	return target
 }
 
 func userRead(id string, target Target) Request {

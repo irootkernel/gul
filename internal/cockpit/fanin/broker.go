@@ -2,6 +2,7 @@
 package fanin
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"errors"
@@ -11,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/rootkernel/gul/internal/cockpit/anchors"
 	"github.com/rootkernel/gul/internal/cockpit/contracts"
 	"github.com/rootkernel/gul/internal/cockpit/serviceclient"
 	"github.com/rootkernel/gul/internal/domain"
@@ -38,6 +40,8 @@ type Viewer struct {
 	PrincipalRef string
 	Workspace    string
 	Review       string
+	WorktreeRef  anchors.Ref
+	WorktreeRefs []anchors.Ref
 }
 
 // Key identifies a declared stream and its normalized, host-resolved resource.
@@ -46,11 +50,13 @@ type Key struct {
 	Tool     domain.ToolID
 	Stream   string
 	Resource string
+	worktree anchors.WorktreeBinding // Separates replaced Git bindings with the same ref.
 }
 
 type Observation struct {
 	Native               []byte
 	Read                 *contracts.ReadResult
+	Podway               *podwaySnapshot
 	Marker               string
 	Pair                 *serviceclient.ChangeMarker
 	LibraryPolicyChanged bool
@@ -70,6 +76,7 @@ type Source struct {
 	Wait     func(context.Context, serviceclient.ChangeMarker) (serviceclient.ChangeMarker, error)
 
 	CLIRead  string
+	Podway   *PodwaySource
 	Change   func(context.Context) (string, error) // Registered Gaori list change marker.
 	Terminal func(context.Context, string) (string, []Observation)
 
@@ -174,9 +181,11 @@ type Subscription struct {
 	queue           []entry
 	recover         map[domain.ToolID]bool
 	fresh           []entry
+	baselines       []entry
 	waiting         map[Key]uint64
 	repair          map[Key]bool
 	seenResyncEpoch map[domain.ToolID]uint64
+	podwayResync    uint64 // Reset signal for a selection that no longer resolves.
 }
 
 func New(resolve Resolver, clock Clock) *Broker {
@@ -220,16 +229,17 @@ func validFocus(focus Focus) bool {
 
 func (b *Broker) Subscribe(ctx context.Context, viewer Viewer, focus Focus, after string) (*Subscription, error) {
 	if b == nil || viewer.PrincipalRef == "" ||
-		viewer.Origin != Local && viewer.Origin != Desktop && viewer.Origin != Remote || !validFocus(focus) {
+		viewer.Origin != Local && viewer.Origin != Desktop && viewer.Origin != Remote || !validFocus(focus) || !validWorktreeSelection(viewer) {
 		return nil, ErrSelection
 	}
+	viewer.WorktreeRefs = slices.Clone(viewer.WorktreeRefs)
 	var sources []Source
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	for b.resolve != nil && b.ctx.Err() == nil && ctx.Err() == nil {
 		epoch := b.registrationEpoch
 		b.mu.Unlock()
-		resolved, err := b.resolve(ctx, viewer, viewer.Tool)
+		resolved, err := b.resolve(ctx, viewer, "")
 		b.mu.Lock()
 		if b.registrationEpoch != epoch {
 			continue
@@ -266,6 +276,9 @@ func (b *Broker) install(sub *Subscription, sources []Source) {
 		if len(sub.sources) >= sourceLimit || !source.valid() {
 			continue
 		}
+		if source.Podway != nil {
+			source.Key.worktree = source.Podway.Target.Git
+		}
 		state := b.tool(source.Tool)
 		if state.generation > source.Generation {
 			continue
@@ -273,11 +286,19 @@ func (b *Broker) install(sub *Subscription, sources []Source) {
 		if state.generation < source.Generation {
 			if b.hasOlderSource(source) {
 				b.refresh(source.Tool)
-			} else if state.generation != 0 && len(state.replay) != 0 {
+			} else if state.generation != 0 && (len(state.replay) != 0 || len(state.snapshots) != 0) {
 				b.invalidate(source.Tool, nil, false)
 			}
 			clear(state.incompatible)
 			state.generation = source.Generation
+		}
+		if source.Podway != nil {
+			for key := range state.snapshots {
+				if key.Tool == source.Tool && key.Resource == source.Resource && key.Key != source.Key {
+					delete(state.snapshots, key)
+					b.dropPodwayRow(state, key.Key)
+				}
+			}
 		}
 		sub.sources[source.Key] = source
 	}
@@ -296,8 +317,13 @@ func (b *Broker) hasOlderSource(source Source) bool {
 
 func (s Source) valid() bool {
 	if !slices.Contains(domain.ToolIDs(), s.Tool) || s.Tool == domain.ToolDolgorae || s.Stream == "" ||
-		!safeLabel(s.DataKey) || s.Read == nil {
+		!safeLabel(s.DataKey) || s.Read == nil && s.Podway == nil {
 		return false
+	}
+	if s.Podway != nil {
+		ref, err := anchors.ParseWorktreeRef(string(s.Podway.Ref))
+		return err == nil && string(ref) == s.Resource && s.Tool == domain.ToolPodway &&
+			s.Mode == "poll" && s.CLIRead == "status --compact" && s.Podway.Read != nil
 	}
 	switch s.Mode {
 	case "sse", "ndjson":
@@ -333,7 +359,7 @@ func (b *Broker) seed(sub *Subscription, after string) {
 	var pending []entry
 	seen := make(map[domain.ToolID]bool)
 	for key, source := range sub.sources {
-		if !sub.matches(source) {
+		if source.Podway != nil || !sub.matches(source) {
 			continue
 		}
 		state := b.tool(key.Tool)
@@ -348,7 +374,7 @@ func (b *Broker) seed(sub *Subscription, after string) {
 			sub.seenResyncEpoch[key.Tool] = state.resyncEpoch
 			if !seen[key.Tool] {
 				for _, item := range state.replay {
-					if item.seq > seq && sub.matches(item.source) {
+					if item.value.Podway == nil && item.seq > seq && sub.matches(item.source) {
 						pending = append(pending, item)
 					}
 				}
@@ -378,17 +404,15 @@ func (b *Broker) seed(sub *Subscription, after string) {
 		}
 		seen[key.Tool] = true
 	}
-	slices.SortStableFunc(pending, func(a, c entry) int {
-		if a.seq < c.seq {
-			return -1
-		}
-		if a.seq > c.seq {
-			return 1
-		}
-		return 0
-	})
+	podwayReplay, baselines := sub.seedPodway(after, valid, seq)
+	pending = append(pending, podwayReplay...)
+	slices.SortStableFunc(pending, func(a, c entry) int { return cmp.Compare(a.seq, c.seq) })
 	for _, item := range pending {
 		sub.enqueue(item)
+	}
+	if len(baselines) != 0 && !sub.recover[domain.ToolPodway] {
+		sub.baselines = append(sub.baselines, baselines...)
+		sub.signal()
 	}
 }
 
@@ -418,13 +442,17 @@ func (b *Broker) Focus(id string, viewer Viewer, focus Focus) bool {
 		if sub.hide != nil {
 			sub.hide()
 		}
-		sub.queue, sub.fresh = nil, nil
+		sub.queue, sub.fresh, sub.baselines = nil, nil, nil
 		clear(sub.recover)
 		clear(sub.waiting)
 		clear(sub.repair)
 	case previous == Hidden:
 		sub.visible, sub.hide = context.WithCancel(sub.ctx)
 		for key := range sub.sources {
+			if source := sub.sources[key]; source.Podway != nil {
+				sub.baselines = append(sub.baselines, b.podwayBaseline(source))
+				continue
+			}
 			if _, known := sub.recover[key.Tool]; !known {
 				sub.enqueueResync(key.Tool, nil)
 				sub.recover[key.Tool] = false
@@ -469,8 +497,10 @@ func (b *Broker) refresh(tool domain.ToolID) {
 		if sub.viewer.Tool != "" && sub.viewer.Tool != tool {
 			continue
 		}
-		for key := range sub.sources {
+		var hadPodwaySource bool
+		for key, source := range sub.sources {
 			if key.Tool == tool {
+				hadPodwaySource = hadPodwaySource || source.Podway != nil && sub.matches(source)
 				delete(sub.sources, key)
 			}
 		}
@@ -478,10 +508,17 @@ func (b *Broker) refresh(tool domain.ToolID) {
 			sources, err := b.resolve(sub.ctx, sub.viewer, tool)
 			b.mu.Lock()
 			defer b.mu.Unlock()
-			if err == nil && b.ctx.Err() == nil && b.subs[sub.ID] == sub && b.tool(tool).refreshing == refresh {
+			if b.ctx.Err() != nil || sub.ctx.Err() != nil || b.subs[sub.ID] != sub || b.tool(tool).refreshing != refresh {
+				return
+			}
+			switch {
+			case err == nil:
 				b.install(sub, sources)
 				sub.enqueueResync(tool, nil)
 				b.reconcile()
+			case hadPodwaySource && errors.Is(err, ErrSelection):
+				sub.podwayResync = b.tool(tool).resyncEpoch
+				sub.signal()
 			}
 		})
 	}
@@ -514,6 +551,9 @@ func (s *Subscription) enqueue(item entry) {
 	if s.focus == Hidden || !s.matches(item.source) || s.recover[item.source.Tool] {
 		return
 	}
+	if item.value.Podway != nil {
+		s.baselines = slices.DeleteFunc(s.baselines, func(old entry) bool { return old.source.Key == item.source.Key })
+	}
 	count := 0
 	for _, queued := range s.queue {
 		if queued.source.Tool == item.source.Tool {
@@ -533,6 +573,7 @@ func (s *Subscription) drop(tool domain.ToolID) {
 	ofTool := func(item entry) bool { return item.source.Tool == tool }
 	s.queue = slices.DeleteFunc(s.queue, ofTool)
 	s.fresh = slices.DeleteFunc(s.fresh, ofTool)
+	s.baselines = slices.DeleteFunc(s.baselines, ofTool)
 	delete(s.recover, tool)
 	for key := range s.waiting {
 		if key.Tool == tool {

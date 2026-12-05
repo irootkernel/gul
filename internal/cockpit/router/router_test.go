@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"net/http/httptrace"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -19,6 +20,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rootkernel/gul/internal/cockpit/anchors"
 	"github.com/rootkernel/gul/internal/cockpit/clirunner"
 	"github.com/rootkernel/gul/internal/cockpit/contracts"
 	"github.com/rootkernel/gul/internal/cockpit/serviceclient"
@@ -1185,6 +1187,18 @@ func TestPodwayRemoteInvokeProjectionAndMacOnlyAdmission(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if out, err := exec.Command("/usr/bin/git", "-C", root, "init", "-q").CombinedOutput(); err != nil {
+		t.Fatalf("init worktree fixture: %v: %s", err, out)
+	}
+	dir, err := os.Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dir.Close()
+	row, err := anchors.CurrentWorktree(t.Context(), dir)
+	if err != nil || row.Ref == "" {
+		t.Fatalf("resolve worktree fixture: %v", err)
+	}
 	binary := filepath.Join(root, "podway")
 	script := `#!/bin/sh
 if [ "$1" = version ]; then
@@ -1212,7 +1226,7 @@ fi
 	resolves := 0
 	router := New(func(_ context.Context, _ domain.ToolID, ws string, _ bool) (Target, error) {
 		resolves++
-		return Target{CLI: tool, Registration: reg, Workspace: clirunner.Target{WorkspaceID: ws, Root: root}}, nil
+		return Target{CLI: tool, Registration: reg, Workspace: clirunner.Target{WorkspaceID: ws, Root: root, Git: row.Binding, Anchor: row.Binding}}, nil
 	})
 	item := Input{Request: Request{Tool: reg.ID, Operation: "history item", Workspace: "workspace", CLI: &clirunner.ReadParams{
 		SessionID: "session", ItemID: "proof", Attempt: &clirunner.PodwayAttempt{BaseDigest: "sha256:base", Node: "work", AttemptID: "attempt"},

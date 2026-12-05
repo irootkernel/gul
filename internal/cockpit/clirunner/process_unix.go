@@ -76,7 +76,7 @@ type processOutput struct {
 
 // runProcess owns the pipe read ends so reaping the leader never closes a pipe
 // that a descendant is still writing. Each drain retains only its capped prefix.
-func (r *Runner) runProcess(ctx context.Context, binary string, argv, env []string, dir string) processOutput {
+func (r *Runner) runProcess(ctx context.Context, binary string, argv, env []string, dir string, beforeStart func() error) processOutput {
 	if err := ctx.Err(); err != nil {
 		return processOutput{interruption: err}
 	}
@@ -97,6 +97,9 @@ func (r *Runner) runProcess(ctx context.Context, binary string, argv, env []stri
 	defer stderr.Close()
 	defer stderrChild.Close()
 	cmd.Stdout, cmd.Stderr = stdoutChild, stderrChild
+	if err := beforeStart(); err != nil {
+		return processOutput{err: err}
+	}
 	if err := ctx.Err(); err != nil {
 		return processOutput{interruption: err}
 	}

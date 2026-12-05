@@ -134,61 +134,130 @@ func (git gitCommand) workspace(ctx context.Context, root *os.File, path string)
 	return dirs, nil
 }
 
-// Discover returns the registered root's Git refs and the live worktrees of
-// its repository in Git's discovery order.
+// Discover returns the registered root's Git refs and its live worktree refs.
 func Discover(parent context.Context, root *os.File) (Discovery, error) {
-	ctx, cancel := context.WithTimeout(parent, gitTimeout)
-	defer cancel()
-	path, err := DirectoryPath(root)
+	inventory, err := discover(parent, root, false)
 	if err != nil {
 		return Discovery{}, err
+	}
+	refs := Discovery{GitRefs: inventory.GitRefs}
+	for _, row := range inventory.Rows {
+		refs.Worktrees = append(refs.Worktrees, row.Ref)
+	}
+	if refs.Worktree != "" && !slices.Contains(refs.Worktrees, refs.Worktree) {
+		refs.Worktrees = append(refs.Worktrees, refs.Worktree)
+	}
+	return refs, nil
+}
+
+type Worktree struct {
+	Ref      Ref
+	Binding  WorktreeBinding
+	Branch   string
+	HeadOID  string
+	Detached bool
+	Primary  bool
+}
+
+type Inventory struct {
+	GitRefs
+	Rows    []Worktree
+	Current Worktree
+}
+
+// ListWorktrees returns the live CLI-addressable checkouts in Git's order.
+func ListWorktrees(parent context.Context, root *os.File) (Inventory, error) {
+	return discover(parent, root, true)
+}
+
+// CurrentWorktree resolves the checkout containing the attachment without
+// enumerating sibling worktrees.
+func CurrentWorktree(parent context.Context, root *os.File) (Worktree, error) {
+	ctx, cancel := context.WithTimeout(parent, gitTimeout)
+	defer cancel()
+	_, path, dirs, err := workspaceDirectories(ctx, root)
+	if err != nil || dirs.top == "" {
+		return Worktree{}, err
+	}
+	binding, err := bindWorktree(dirs.top, dirs.common)
+	if err != nil {
+		return Worktree{}, errDirectoryIdentity
+	}
+	if live, err := DirectoryPath(root); err != nil || live != path {
+		return Worktree{}, errDirectoryIdentity
+	}
+	return Worktree{Ref: dirs.refs().Worktree, Binding: binding}, nil
+}
+
+func workspaceDirectories(ctx context.Context, root *os.File) (gitCommand, string, gitDirectories, error) {
+	path, err := DirectoryPath(root)
+	if err != nil {
+		return gitCommand{}, "", gitDirectories{}, err
 	}
 	git, err := newGitCommand()
 	if err != nil {
-		return Discovery{}, err
+		return gitCommand{}, "", gitDirectories{}, err
 	}
 	dirs, err := git.workspace(ctx, root, path)
+	return git, path, dirs, err
+}
+
+func discover(parent context.Context, root *os.File, inventory bool) (Inventory, error) {
+	ctx, cancel := context.WithTimeout(parent, gitTimeout)
+	defer cancel()
+	git, path, dirs, err := workspaceDirectories(ctx, root)
 	if err != nil || dirs.top == "" {
-		return Discovery{}, err
+		return Inventory{}, err
+	}
+	var current WorktreeBinding
+	if inventory {
+		current, err = bindWorktree(dirs.top, dirs.common)
+		if err != nil {
+			return Inventory{}, err
+		}
 	}
 	list, err := git.run(ctx, path, gitListLimit, "worktree", "list", "--porcelain", "-z")
 	if err != nil {
-		return Discovery{}, err
+		return Inventory{}, err
 	}
 	if list.status != 0 {
-		return Discovery{}, errGitFailed
+		return Inventory{}, errGitFailed
 	}
-	worktrees, err := git.worktrees(ctx, dirs.common, string(list.stdout))
+	rows, err := git.worktrees(ctx, dirs.common, current.commonID, string(list.stdout), inventory)
 	if err != nil {
-		return Discovery{}, err
+		return Inventory{}, err
 	}
-	if live, err := DirectoryPath(root); err != nil || live != path {
-		return Discovery{}, errDirectoryIdentity
+	if live, err := DirectoryPath(root); err != nil || live != path || inventory && !current.Valid() {
+		return Inventory{}, errDirectoryIdentity
 	}
 	refs := dirs.refs()
-	if !slices.Contains(worktrees, refs.Worktree) {
-		worktrees = append(worktrees, refs.Worktree)
-	}
-	return Discovery{GitRefs: refs, Worktrees: worktrees}, nil
+	return Inventory{GitRefs: refs, Rows: rows, Current: Worktree{Ref: refs.Worktree, Binding: current}}, nil
 }
 
-func (git gitCommand) worktrees(ctx context.Context, common, list string) ([]Ref, error) {
-	var refs []Ref
+func (git gitCommand) worktrees(ctx context.Context, common string, commonID FileID, list string, inventory bool) ([]Worktree, error) {
+	var rows []Worktree
 	seen := make(map[Ref]bool)
-	for list != "" {
+	for primary := true; list != ""; primary = false {
 		record, rest, ok := strings.Cut(list, "\x00\x00")
 		if !ok {
 			return nil, errGitFailed
 		}
 		list = rest
-		entry, rest, _ := strings.Cut(record, "\x00")
+		entry, fields, _ := strings.Cut(record, "\x00")
 		path, ok := strings.CutPrefix(entry, "worktree ")
-		if !ok || excludedWorktree(rest) {
+		if !ok || excludedWorktree(fields) || inventory && strings.ContainsAny(path, "\r\n") {
 			continue
 		}
 		canonical, err := canonicalDirectory(path)
-		if err != nil {
+		if err != nil || inventory && strings.ContainsAny(canonical, "\r\n") {
 			continue
+		}
+		var binding WorktreeBinding
+		if inventory {
+			binding, err = bindWorktree(canonical, common)
+			if err != nil || binding.commonID != commonID {
+				continue
+			}
 		}
 		dirs, err := git.directories(ctx, canonical)
 		if errors.Is(err, errDirectoryIdentity) || errors.Is(err, errGitFailed) {
@@ -197,15 +266,48 @@ func (git gitCommand) worktrees(ctx context.Context, common, list string) ([]Ref
 		if err != nil {
 			return nil, err
 		}
-		if dirs.top == canonical && dirs.common == common {
-			ref := pathRef("worktree", dirs.top)
-			if !seen[ref] {
-				seen[ref] = true
-				refs = append(refs, ref)
+		ref := pathRef("worktree", canonical)
+		if dirs.top != canonical || dirs.common != common || seen[ref] {
+			continue
+		}
+		row := Worktree{Ref: ref, Binding: binding, Primary: primary}
+		if inventory {
+			if err := git.worktreeLabels(ctx, canonical, fields, &row); err != nil {
+				return nil, err
 			}
 		}
+		if inventory && !binding.Valid() {
+			continue
+		}
+		seen[ref] = true
+		rows = append(rows, row)
 	}
-	return refs, ctx.Err()
+	return rows, ctx.Err()
+}
+
+func (git gitCommand) worktreeLabels(ctx context.Context, path, fields string, row *Worktree) error {
+	for field := range strings.SplitSeq(fields, "\x00") {
+		key, value, _ := strings.Cut(field, " ")
+		switch key {
+		case "HEAD":
+			if _, err := ParseRef("aq:git:commit:" + value); err == nil && strings.Trim(value, "0") != "" {
+				row.HeadOID = value
+			}
+		case "branch":
+			if branch, ok := strings.CutPrefix(value, "refs/heads/"); ok && branch != "" {
+				result, err := git.run(ctx, path, gitHeadLimit, "check-ref-format", value)
+				if err != nil {
+					return err
+				}
+				if result.status == 0 {
+					row.Branch = branch
+				}
+			}
+		case "detached":
+			row.Detached = true
+		}
+	}
+	return nil
 }
 
 func excludedWorktree(fields string) bool {

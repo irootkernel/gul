@@ -1617,3 +1617,147 @@ func platformBusyWith(t *testing.T, f *platformFixture) {
 		t.Fatal("busy recovery duplicated the in-flight read")
 	}
 }
+
+func TestCockpitPodwayWorktreeInventoryAndInvoke(t *testing.T) {
+	f := newPlatform(t)
+	root := filepath.Join(f.root, "Workspace")
+	main, linked := filepath.Join(root, "repo"), filepath.Join(root, "linked worktree")
+	platformMkdir(t, main)
+	git := func(args ...string) {
+		t.Helper()
+		cmd := exec.CommandContext(t.Context(), "/usr/bin/git", append([]string{"-C", main, "-c", "core.hooksPath=/dev/null",
+			"-c", "user.name=Gul fixture", "-c", "user.email=fixture@gul.invalid"}, args...)...)
+		cmd.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + f.root, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null"}
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	git("init", "-q", "--initial-branch=main")
+	git("commit", "-q", "--allow-empty", "-m", "Podway fixture")
+	git("worktree", "add", "-q", "-b", "branch/%2Fprivate%2Ftmp%2Fpath-canary", linked)
+	id := f.register(t, "repo")
+	outside := f.register(t, "Other")
+
+	binary := filepath.Join(f.root, "podway")
+	const base = `"workspace":"workspace","workspace_sequence":1,"base":{"digest":"sha256:base"},"cursor":{"session":"session","session_revision":0,"selected_group":null}`
+	const graph = `{"definition_digest":"sha256:base","nodes":[],"edges":[]}`
+	dag := fmt.Sprintf(`"workspace":"workspace","session":"session","session_revision":0,"session_location":"current","detail":{"scope":{"kind":"base"},"definition_digest":"sha256:base","projection_digest":%q,"encoding":"canonical_json"},"offset":0,"total":%d,"size":%d,"unit":"unicode_scalar","truncated":false,"next_page_token":null,"data":%q`,
+		contracts.RawDigest([]byte(graph)), len(graph), len(graph), graph)
+	envelope := func(schema, fields string) string {
+		return fmt.Sprintf(`{"schema":"podway.output/v4","workspace":{"uuid":"workspace","latest_workspace_sequence":1,"root":"/private/tmp/path-canary"},"generated_at":"now","result":{"schema":%q,%s}}`, schema, fields)
+	}
+	script := fmt.Sprintf(`#!/bin/sh
+printf '%%s\n' "$*" >> "$0.calls"
+case "$1 $3" in
+    "version --identity") printf '%%s\n' '{"name":"podway","version":"0.2.19","contract_manifest_digest":%q}' ;;
+    "--contract-generation status") printf '%%s\n' '%s' ;;
+    "--contract-generation observe") printf '%%s\n' '%s' ;;
+    "--contract-generation history") printf '%%s\n' '%s' ;;
+    *) exit 90 ;;
+esac
+`, contracts.PodwayV0219Digest,
+		envelope("podway.scoped-compact-status-result/v1", base),
+		envelope("podway.observation-result/v8", base+`,"title":"%2Fprivate%2Ftmp%2Fpath-canary"`),
+		envelope("podway.successor-history-dag-result/v1", dag))
+	if err := os.WriteFile(binary, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	reg := domain.ToolRegistration{ID: domain.ToolPodway, Enabled: true, WorkspaceIDs: []string{id},
+		Locator: domain.ToolLocator{Kind: domain.LocatorBinary, Path: binary},
+		Pin:     domain.ToolPin{Kind: domain.PinDigest, Value: contracts.PodwayV0219Digest},
+		CLI: &domain.ToolCLI{TargetMode: domain.TargetFlag, TargetFlag: "--worktree",
+			HandshakeArgv: []string{"version", "--json", "--identity"}}}
+	// The Settings RPC observes tool health. Seed the store directly so the
+	// inventory requests exercise a registration that has never been probed.
+	save := func() {
+		t.Helper()
+		store := f.host.cockpitTools.store
+		current, err := store.Get()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := store.Update(current.Revision, func(record *configstore.Record) error {
+			if record.Tools == nil {
+				record.Tools = make(map[domain.ToolID]domain.ToolRegistration)
+			}
+			record.Tools[reg.ID] = reg
+			return nil
+		}); err != nil {
+			t.Fatalf("save Podway fixture registration: %v", err)
+		}
+	}
+	save()
+	const list = "/gul.v2.Cockpit/ListWorktrees"
+	input := map[string]string{"tool": "podway", "workspace": id}
+	f.remote.request(t, list, input, http.StatusForbidden, nil)
+	f.local.request(t, list, map[string]string{"tool": "podway", "workspace": outside}, http.StatusForbidden, nil)
+	reg.Remote = true
+	save()
+	var dto router.Worktrees
+	for _, browser := range []platformBrowser{f.local, f.remote} {
+		body := browser.request(t, list, input, http.StatusOK, nil)
+		if strings.Contains(string(body), "path-canary") || bytes.Contains(body, []byte(root)) ||
+			json.Unmarshal(body, &dto) != nil || len(dto.Worktrees) != 2 ||
+			dto.CurrentWorktreeRef != dto.Worktrees[0].WorktreeRef || !dto.Worktrees[0].Primary || dto.Worktrees[1].Branch != nil {
+			t.Fatalf("unsafe or incomplete inventory: %s", body)
+		}
+	}
+	if _, err := os.Stat(binary + ".calls"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("inventory started a CLI process: %v", err)
+	}
+
+	selected := router.Request{Tool: reg.ID, Workspace: id, WorktreeRef: string(dto.Worktrees[1].WorktreeRef), Operation: "status --compact"}
+	body := f.remote.invoke(t, selected, http.StatusOK)
+	if strings.Contains(string(body), "path-canary") || bytes.Contains(body, []byte(linked)) {
+		t.Fatalf("Invoke leaked physical identity: %s", body)
+	}
+	watch := func(after string) fanin.Frame {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+		defer cancel()
+		input := map[string]any{"tool": "podway", "workspace": id, "worktree_ref": selected.WorktreeRef,
+			"worktree_refs": []string{selected.WorktreeRef}, "focus": "focused", "after": after}
+		response, err := f.remote.post(ctx, t, platformWatch, input, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer response.Body.Close()
+		if response.StatusCode != http.StatusOK || response.Header.Get("Content-Type") != "application/x-ndjson" {
+			t.Fatalf("Watch response: %s, %v", response.Status, response.Header)
+		}
+		decoder := json.NewDecoder(response.Body)
+		for {
+			var raw json.RawMessage
+			if err := decoder.Decode(&raw); err != nil {
+				t.Fatalf("Watch NDJSON: %v", err)
+			}
+			var frame fanin.Frame
+			if strings.Contains(string(raw), "path-canary") || bytes.Contains(raw, []byte(linked)) || json.Unmarshal(raw, &frame) != nil {
+				t.Fatalf("unsafe Watch frame: %s", raw)
+			}
+			if frame.State == "current" {
+				if string(frame.WorktreeRef) != selected.WorktreeRef || frame.ObservedAt == nil || frame.Data == nil ||
+					frame.Observe == nil || frame.DAG == nil {
+					t.Fatalf("incomplete Watch frame: %s", raw)
+				}
+				return frame
+			}
+		}
+	}
+	first := watch("")
+	if first.Cursor == "" {
+		t.Fatal("complete Watch observation lacked a cursor")
+	}
+	if replay := watch(first.Cursor); !replay.ObservedAt.Equal(*first.ObservedAt) {
+		t.Fatal("Watch reconnect changed observation time")
+	}
+	if err := os.Rename(linked, linked+".gone"); err != nil {
+		t.Fatal(err)
+	}
+	platformMkdir(t, linked)
+	f.remote.invoke(t, selected, http.StatusBadRequest)
+	calls, err := os.ReadFile(binary + ".calls")
+	if err != nil || strings.Count(string(calls), "\n") != 5 || strings.Count(string(calls), "--worktree "+linked+"\n") != 4 {
+		t.Fatalf("wanted one handshake and four bound reads: %s, %v", calls, err)
+	}
+}
