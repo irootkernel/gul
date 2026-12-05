@@ -83,7 +83,7 @@ Initiative index records that evaluation.
 | E19 | INIT-01 integration | Dolgorae correlation context consumed; INIT-01 acceptance | K1: Dolgorae EPIC-036 | 2 |
 | E20 | INIT-02 preparation | Dolgorae-optional cockpit decoupling (D50), untrusted-content shell, host side of the viewer protocol, streaming proxy and Library frame on fixtures | None | 4 |
 | E21 | INIT-02 integration | Haeryong adapter and cockpit principal, published screens, remote reading, lifecycle and intake; INIT-02 acceptance | K2: Haeryong EPIC-014 | 5 |
-| E22 | INIT-03 preparation | Podway observation on the exact contract pin (D23) and Gaori Checks on today's flat JSON | None | 6 |
+| E22 | INIT-03 preparation | Podway observation on the exact contract pin (D23) with linked-worktree inventory and Rev 1.5.0 handshakes; Gaori Checks on final I4 contract fixtures | None | 6 |
 | E23 | INIT-03 integration | `PANEL` handshake, Gaori envelope and running marker; INIT-03 acceptance | K3: Podway PANEL, Gaori LIVEM and OBSRV | 4 |
 | E24 | INIT-04 preparation | Sanho on v0.2.10 with on-request reads (D27, D34) and Gaebokchi on current `--json` (D28); views | None | 4 |
 | E25 | INIT-04 integration | Both handshakes, Sanho polling after TASK-015, period and reset; INIT-04 acceptance | K4: Sanho EPIC-004, Gaebokchi EPIC-016 | 2 |
@@ -147,15 +147,34 @@ delivered Dolgorae EPIC-036 (Section 4.8) and runs the INIT-01 acceptance.
 ### 4.1 E22 and E23: Workflows (Podway)
 
 - E22, the INIT-03 preparation Epic, does not wait for Podway's `PANEL`
-  (D23). Gul pins the exact contract manifest digest from
-  `podway version --json --identity`, invokes only the read set registered
-  in the interface set, and obeys Podway's proposed polling limits.
-  `PANEL`'s handshake replaces the pin in E23-T1 with
-  `podway version --json --read-schemas`; the pin
-  stays only for a recognized pre-`PANEL` identity, and a malformed new
-  handshake is incompatible (Podway's R5-06 rule).
-- Read set, always with `--json --worktree <absolute path>`:
-  `status --compact` as the change marker; `--contract-generation 2 observe`;
+  (D23). Automated development, testing and acceptance in E22 never depend
+  on a host-installed binary: Gul builds and pins an isolated clean `podway
+  v0.2.19` (`669c6f86`) binary by its exact `contract_manifest_digest` from
+  `podway version --json --identity`, reconciles E18's outdated interim
+  schemas to `v0.2.19`'s actual schemas
+  (`podway.scoped-compact-status-result/v1`, `podway.observation-result/v8`,
+  `podway.successor-session-archive-show-result/v1`, the eight other
+  `successor-*` families and `podway.session-archive-list-result/v2`),
+  adopts Interface Set v1 Rev 1.5.0 `read_schemas[]` parsing (`target`,
+  `(route, command)`, `variants`, D51), enforces required-read completeness
+  and redacts embedded path substrings after R1-32 DTO projection, invokes
+  only the registered read set, and obeys Podway's proposed polling limits.
+  In E23-T1, Gul uses two-step probing (`--identity` first; exact-pin
+  fallback only for a recognized pre-`PANEL` `v0.2.19` identity; otherwise
+  `podway version --json --read-schemas` with digest parity across
+  `--identity`, `--read-schemas` and the operator-adopted pin, implemented
+  across registry, runner, contracts and Settings UI, including
+  operator-confirmed observed-digest adoption under DF-057), and a malformed
+  or incomplete handshake is `incompatible` (Podway's R5-06 rule).
+- E22-T2 adds a server-side linked-worktree inventory across `anchors`,
+  `host`, `router`, `fanin` and `clirunner`, exposing opaque `worktree_ref`
+  (`aq:git:worktree:<sha256>`) and safe branch/head metadata while keeping
+  physical worktree paths on the Mac (reused by Gaori in E22-T5), and keys
+  `clirunner` per-worktree `target_incompatible` rejection and `Health` by
+  `(WorkspaceID, rootID)` (or `worktree_ref`) so sibling worktrees never
+  clear each other's incompatibility state.
+- Read set, always with `--json --contract-generation 2 --worktree <absolute path>`:
+  `status --compact` as the change marker; `observe`;
   `history dag`, `history attempts|blockers|goal-revisions`;
   `group list|show|prior-work`; `archive list|show`.
 - `history item` returns full recorded item values and locations. It is
@@ -163,9 +182,11 @@ delivered Dolgorae EPIC-036 (Section 4.8) and runs the INIT-01 acceptance.
   never reaches a remote browser.
 - `HISTORY_PAGE_TOKEN_STALE` is class `refresh`: Gul discards the partial
   pages and restarts from the first page. Podway's native `retryable` bit is
-  not a permission to resend, so Gul follows the interim table.
+  not a permission to resend, so Gul follows the interim table (and in
+  E23-T1 the published `PANEL` table).
 - Before `PANEL`, `archive list` returns the latest 256 entries with no
-  continuation. Gul shows that window as truncated.
+  continuation. Gul shows that window as truncated (R2-22); E23-T1 switches
+  to keyset-paged `podway.session-archive-list-result/v3`.
 - `history dag` returns a paged string. Gul follows the token with an
   unchanged query, joins the pages, checks the projection digest, then
   parses. The graph holds no live state; Gul overlays `observe` on it.
@@ -179,9 +200,11 @@ delivered Dolgorae EPIC-036 (Section 4.8) and runs the INIT-01 acceptance.
 - Gul displays Podway's counters and never derives, sums or resets them. It
   never runs or renders `mutation_templates`, `allowed_actions` or recovery
   recipes.
-- Acceptance: the rewritten REQ-PODWAY requirements; an architecture test
-  that no Gul API can mutate an FSM; absence of Podway never blocks chat,
-  approval, close or history.
+- Acceptance: the rewritten REQ-PODWAY requirements on isolated `v0.2.19`
+  fixtures; an architecture test that no Gul API can mutate an FSM; D50
+  cross-isolation proving Podway absence never blocks chat, approval, close,
+  history, Library or Workspaces, and Workflows keeps working with Dolgorae
+  disabled or absent.
 
 ### 4.2 E28 and E29: Handoffs and Memos (Sorage)
 
@@ -317,12 +340,29 @@ for exact Close confirmation before Gul-controlled navigation.
 
 ### 4.4 E22 and E23: Checks (Gaori)
 
-- E22 reads the installed Gaori's current flat `--json` with `--repo`. E23
-  switches to the envelope, and from then Gul reads only commands that
-  `read_schemas` lists as `remote: true`.
+- Following the E20 fixture-harness pattern, E22-T5 and E22-T6 build the
+  final I4 `OBSRV`+`LIVEM` Gaori adapter and complete Checks views once
+  against a reusable Gaori I4 contract fixture binary and acceptance harness
+  (`test/acceptance/checks/`, explicitly marked as non-normative consumer
+  expectations with parameterized schema names for the Gaori handoff),
+  retiring E18's unused `FlatSchemas` fallback and avoiding throwaway
+  pre-`OBSRV` `v0.1.20` registration code. Gul reads only commands that
+  `read_schemas` lists as `remote: true`, under `PinSchemaRange`,
+  required-read completeness validation (failing closed as `incompatible` on
+  pre-`OBSRV` or intermediate pre-cutover Gaori releases missing required
+  reads such as `runs list`), and exact-schema-value envelope selection
+  (R1-07, D51).
+- Against an isolated clean `gaori v0.1.20` (`671b08e`) build, E22-T5
+  verifies fail-closed `incompatible` registration at handshake (leaving
+  other cockpit areas usable), and unit tests separately confirm that flat
+  `gaori-command-stats.v1` and `gaori-command-estimate.v1` outputs never
+  mis-trigger envelope decoding. E23-T2 reconciles any final wire
+  differences in the E22-T5 adapter/DTOs/harness and affected E22-T6 views
+  against the delivered `LIVEM`+`OBSRV` cutover build and cuts Checks over
+  to the pinned real binary.
 - Gaori allocates runs per checkout, and linked worktrees share one project
-  ref. Gul keys Gaori refs by worktree and uses the project ref for grouping
-  only.
+  ref. Gul reuses E22-T2's server-side linked-worktree inventory, keys Gaori
+  refs by worktree and uses the project ref for grouping only.
 - Liveness is a lock probe made at read time. Gul shows the returned
   classification with the time it observed it and never infers staleness
   from the run's start time.
@@ -330,9 +370,11 @@ for exact Close confirmation before Gul-controlled navigation.
 - Lists stay at `runs list` level. Running state comes from the opt-in
   `liveness` field and is labelled non-authoritative. Estimates are fetched
   on demand.
-- Failure text expands only on an explicit action, is rendered escaped, and
-  is flagged when `redaction_configured` is false. Gul never opens a raw log
-  and never shows `--output-dir` runs.
+- Failure text expands only on an explicit action, is rendered escaped, is
+  verified against `excerpt_sha256` for the selected `attempt_id`, and is
+  flagged when `redaction_configured` is false. `failure.file` and other
+  host paths stay on the Mac (R4-19). Gul never opens a raw log, never
+  passes `--summary <path>` and never shows `--output-dir` runs.
 
 ### 4.5 E26 and E27: Reviews (Mulgae)
 
@@ -671,10 +713,11 @@ They keep display metadata and discard payloads for unsupported event kinds.
 
 | Review | Item | Owning Task | Master question |
 | --- | --- | --- | --- |
-| R1-21, R5-06, R2-21 | The registration names only Podway's interim identity argv. The `PANEL` handshake is `version --json --read-schemas`, with the profile inside `result`, and no Task owned the switch once the observation Epic had closed. Sanho's and Gaebokchi's handshake switches had the same gap. The integration Epics now own the switches | E22-T1, E23-T1, E24-T1, E25-T1 | None |
-| R5-07 | A self-reported digest does not bind the read set. A Podway binary older than v0.2.18 lacks the group and history reads. E22-T1 binds each supported digest to the families and argv qualified with it | E22-T1 | None |
-| R5-01 | Fifteen released Podway codes are natively `retryable: true` outside class `retry`. Gul follows its interim table. How Podway's published table represents them is not settled | E22-T1; Podway PANEL-001 | Raised by the review and not yet put to Master: relax body and table agreement for native envelopes, or publish `retryable: false` with a declared exception |
-| R2-22 | The views do not yet show that a pre-`PANEL` `archive list` is truncated at 256 entries | E22-T3 | None |
+| R1-21, R5-06, R2-21 | The registration names only Podway's interim identity argv. The `PANEL` handshake is `version --json --read-schemas`, with the profile inside `result`, and no Task owned the switch once the observation Epic had closed. Sanho's and Gaebokchi's handshake switches had the same gap. The integration Epics now own the switches (including Settings UI and registry validation in E23-T1) | E22-T1, E23-T1, E24-T1, E25-T1 | None |
+| R5-07 | A self-reported digest does not bind the read set. A Podway binary older than v0.2.18 lacks the group and history reads, and E18 hardcoded outdated chimeric Podway schemas (`compact-status-result/v5`, `observation-result/v6`, `session-archive-show-result/v3`). E22-T1 reconciles them to isolated `podway v0.2.19` (`scoped-compact-status-result/v1`, `observation-result/v8`, `successor-session-archive-show-result/v1`) and binds each supported digest to the families and argv qualified with it | E22-T1 | None |
+| R1-34 (`Rev 1.5.0`, D51) | Podway `PANEL` needs per-command targetability, canonical dotted route ID and per-generation schema bindings inside `read_schemas[]`, which strict R1-34 policy-key validation would otherwise reject. Interface Set v1 Rev 1.5.0 (D51) adds closed optional `target` (fixed neutral `cwd` for `"none"`, retaining pre-Rev-1.5.0 omission fallbacks for Sanho/Gaebokchi while populating `"none"` in `interimHandshake`), `route` (unique on `(route, command)`) and non-empty `variants` (normalized string, integer or `null` `selector_value`, `declared ∩ registered` schema intersection, registration-time fail-closed) alongside required-read completeness checks so R1-34 stays strict and `--contract-generation 2` admits only generation-2 schemas | E22-T1, E23-T1; Podway PANEL-001, Gaori OBSRV-001 | Resolved by Interface Set Rev 1.5.0 (D51) |
+| R5-01 | Fifteen released Podway codes are natively `retryable: true` outside class `retry`. Interface Set §2.4 settles that for Podway Gul ignores the native bit and follows the static table alone; Podway `PANEL-001` (`ADR-0045`) fixes how the published table represents the fifteen without changing released Error v2 values | E22-T1; Podway PANEL-001 | None (settled in Interface Set §2.4 and Podway `6de01cc4`) |
+| R2-22 | The views must show that a pre-`PANEL` `archive list` is truncated at 256 entries, cleared once E23-T1 integrates keyset-paged `podway.session-archive-list-result/v3` | E22-T3, E23-T1 | None |
 
 ### E28 and E29 (Sorage)
 
@@ -703,11 +746,11 @@ They keep display metadata and discard payloads for unsupported event kinds.
 
 | Review | Item | Owning Task | Master question |
 | --- | --- | --- | --- |
-| R1-16 | The specification body does not carry D5's `excerpt_sha256` verification, and the handling of a legacy record without a digest is undefined | E23-T2; Gaori OBSRV-001 | None |
-| R1-27 | A valid Gaori `scoped.<run-id>.<command-id>` can exceed the 187 characters a ref allows | E23-T2, E30-T1; Gaori CTXRF-001 | None |
-| R4-19 | Gaori's `failure.file` can hold an absolute path taken from raw output. The field needs a place in the remote projection | E22-T5; Gaori OBSRV-001 | None |
-| R2-24, R4-22 | A scoped ref names a slot that can be rerun, and the digest check binds to the current attempt. A selection must carry `attempt_id` from the row to the detail and the excerpt | E23-T2, E23-T3; Gaori OBSRV-001 | None |
-| R1-39 | The commit join keys named for the time before refs are still planned fields. For a workspace or staged target Mulgae's `head_oid` is HEAD at admission, not the reviewed content | E22-T5, E26-T2; Gaori OBSRV-001, Mulgae TASK-113 | None |
+| R1-16 | The specification body does not carry D5's `excerpt_sha256` verification, and the handling of a legacy record without a digest is undefined | E22-T5, E23-T2; Gaori OBSRV-001 | None |
+| R1-27 | A valid Gaori `scoped.<run-id>.<command-id>` can exceed the 187 characters a ref allows | E22-T5, E23-T2, E30-T1; Gaori CTXRF-001 | None |
+| R4-19 | Gaori's `failure.file` can hold an absolute path taken from raw output. The field needs a place in the remote projection | E22-T5, E23-T2; Gaori OBSRV-001 | None |
+| R2-24, R4-22 | A scoped ref names a slot that can be rerun, and the digest check binds to the current attempt. A selection must carry `attempt_id` from the row to the detail and the excerpt | E22-T5, E23-T2, E23-T3; Gaori OBSRV-001 | None |
+| R1-39 | The commit join keys named for the time before refs are still planned fields. For a workspace or staged target Mulgae's `head_oid` is HEAD at admission, not the reviewed content | E22-T5, E23-T2, E26-T2; Gaori OBSRV-001, Mulgae TASK-113 | None |
 
 ### E26 and E27 (Haepari)
 

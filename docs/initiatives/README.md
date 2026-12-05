@@ -23,7 +23,7 @@ they keep their own Epics, Tasks and gates (D41).
 | Gul preparation Epic | An optional Gul Epic at the start of an Initiative. Gul builds what it can before the tool delivers: adapters against today's installed tool versions or fixtures, the area's views on current or fixture data, contract fixtures and the acceptance harness the tool can test against |
 | Tool Epic | An Epic in a tool repository that implements the new or changed tool features. Its Tasks and their order are the tool's business |
 | Gul integration and verification Epic | A Gul Epic that connects to delivered tool features, switches from fixtures or legacy surfaces to the delivered contract, and verifies them in Gul. It may cover several tools' Epics. Every Initiative ends with one, and its last Task is the Initiative acceptance |
-| External member | A whole Epic outside the nine Aquarium tool repositories, assigned by Master (INIT-03's Aquarium plugin update) |
+| External member | A whole Epic outside the nine Aquarium tool repositories, assigned by Master (INIT-03's four-host `irootkernel/aquarium` plugin update) |
 | Non-member predecessor | A tool Epic that must complete before a member starts, but delivers nothing the Initiative verifies, such as Haeryong EPIC-013 or Mulgae EPIC-020 |
 | Complete | An Epic is Completed in its owning roadmap at an identified commit, and the build Gul pins (exact version, commit or digest) is available to install in an isolated home. A plan, a sibling checkout or an unreleased branch is not a delivery |
 
@@ -86,7 +86,7 @@ they keep their own Epics, Tasks and gates (D41).
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | [INIT-01 Cockpit foundation](INIT-01-cockpit-foundation.md) | E18 | Dolgorae EPIC-036 | E19 | E19-T2 | Completed |
 | 2 | [INIT-02 Library](INIT-02-library.md) | E20 | Haeryong EPIC-014 | E21 | E21-T5 | Completed |
-| 3 | [INIT-03 Workflows and Checks](INIT-03-workflows-and-checks.md) | E22 | Podway PANEL; Gaori LIVEM → Gaori OBSRV; Aquarium plugin dual-read update (external), which Gaori's OBSRV cutover waits on | E23 | E23-T4 | Planned |
+| 3 | [INIT-03 Workflows and Checks](INIT-03-workflows-and-checks.md) | E22 | Podway PANEL; Gaori LIVEM → Gaori OBSRV; `irootkernel/aquarium` four-host Gaori dual-read update (external, AGY/Claude/Codex/ZCode), which Gaori's OBSRV cutover waits on | E23 | E23-T4 | Planned |
 | 4 | [INIT-04 Docs sync and Usage](INIT-04-docs-sync-and-usage.md) | E24 | Sanho EPIC-004; Gaebokchi EPIC-016 | E25 | E25-T2 | Planned |
 | 5 | [INIT-05 Resources and Reviews](INIT-05-resources-and-reviews.md) | E26 | Haepari EPIC-011; Mulgae EPIC-021 → Mulgae EPIC-022 | E27 | E27-T5 | Planned |
 | 6 | [INIT-06 Handoffs and Memos](INIT-06-handoffs-and-memos.md) | E28 | Sorage EPIC-026 | E29 | E29-T3 | Planned |
@@ -109,7 +109,7 @@ sequence yet.
 | --- | --- | --- | --- |
 | INIT-01 | E18 is the whole platform, verified on fake tools with Dolgorae unchanged (D32) | E19: one tool | Not needed |
 | INIT-02 | E20 decouples the cockpit from mandatory Dolgorae (E20-T0, D50) and builds the shell, viewer-protocol host side and streaming proxy against a fixture renderer before EPIC-014 lands | E21: one tool | Not needed |
-| INIT-03 | E22 carries the D23 Podway observation and Checks on Gaori's current output | E23 integrates Podway and Gaori together | Considered: integrating `PANEL` before Gaori's long OBSRV chain would surface Podway issues earlier. Not adopted, because `PANEL` overlaps LIVEM and OBSRV and an extra Gul Epic would only wait; Master may amend |
+| INIT-03 | E22 carries D23 Podway observation against an isolated `podway v0.2.19` build, shared linked-worktree inventory, and the final I4 Gaori adapter and Checks views against reusable contract fixtures (plus `v0.1.20` fail-closed checks) | E23 integrates Podway and Gaori together | Considered: integrating `PANEL` before Gaori's long OBSRV chain would surface Podway issues earlier. Not adopted, because `PANEL` overlaps LIVEM and OBSRV and an extra Gul Epic would only wait; Master may amend |
 | INIT-04 | E24 carries D27, D28 and D34 on the installed tools | E25 integrates Sanho and Gaebokchi together | Not needed |
 | INIT-05 | E26 builds both adapters and views on today's Haepari socket API and Mulgae v27 CLI | E27 integrates Haepari and both Mulgae Epics together | Not needed: Mulgae EPIC-022 already waits on Haepari EPIC-011 |
 | INIT-06 | E28 builds the Handoff and Memo views and the recovery logic on the current `/api/v1` | E29: one tool | Not needed |
@@ -123,10 +123,12 @@ Master chooses (rule 4). Non-member predecessors are in brackets.
 
 1. INIT-01: Gul E18 → Dolgorae EPIC-036 → Gul E19.
 2. INIT-02: Gul E20 → [Haeryong EPIC-013] → Haeryong EPIC-014 → Gul E21.
-3. INIT-03: Gul E22 → Podway PANEL; Gaori LIVEM → Gaori OBSRV; Aquarium
-   plugin dual-read update → Gul E23. Gaori's own OBSRV-006 waits inside OBSRV
-   for the plugin update, so OBSRV completes only after it; that wait is
-   Gaori's internal gate.
+3. INIT-03: Gul E22 → Podway PANEL; Gaori LIVEM → Gaori OBSRV;
+   `irootkernel/aquarium` four-host Gaori dual-read update → Gul E23. The
+   four-host plugin update uses the schema names locked by `OBSRV-001`, and
+   Gaori's own `OBSRV-006` waits inside `OBSRV` for both that plugin release
+   and a prior Gaori release carrying `OBSRV-005`'s dual-read paired skills,
+   so `OBSRV` completes only after both; that wait is Gaori's internal gate.
 4. INIT-04: Gul E24 → Sanho EPIC-004; [Gaebokchi EPIC-015] → Gaebokchi
    EPIC-016 → Gul E25.
 5. INIT-05: Gul E26 → Haepari EPIC-011; [Mulgae EPIC-020, accepted] → Mulgae
@@ -209,7 +211,7 @@ order. Content, acceptance and review items carried over by phase.
 | E21-T2 | E20-T3 (Library frame on fixtures); E21-T2 (published screens) |
 | E21-T3 | E20-T2 |
 | E21-T4, E21-T5, E21-T6 | E21-T3, E21-T4, E21-T5 |
-| E22-T1 | E22-T5 (current output); E23-T2 (envelope) |
+| E22-T1 | E22-T5 (I4 contract fixtures); E23-T2 (live cutover) |
 | E22-T2 | E22-T6 (views); E23-T2 (liveness) |
 | E22-T3 | E23-T3 |
 | E22-T4 | E23-T1 (`PANEL` switch); E23-T4 (acceptance) |
@@ -235,9 +237,11 @@ order. Content, acceptance and review items carried over by phase.
 2. **Haeryong's plan.** Its TASK-015-05 still pairs with the earlier Gul
    E21-T6 against an E21 build; under D45 it runs inside EPIC-015 against the
    Gul release E32-T3 produces. Haeryong corrects it in its own amend.
-3. **Gaori cutover inside OBSRV.** The plugin update gates one Task of
-   Gaori's OBSRV. At Initiative level only "OBSRV complete" is a gate; the
-   coordinator tracks the plugin Epic beside OBSRV so OBSRV is not left
+3. **Gaori cutover inside OBSRV.** The four-host `irootkernel/aquarium`
+   plugin update (AGY, Claude Code, Codex, ZCode) consumes `OBSRV-001`'s
+   locked schema names and gates `OBSRV-006` inside Gaori's `OBSRV`. At
+   Initiative level only "OBSRV complete" is a gate; the coordinator tracks
+   the `irootkernel/aquarium` Epic beside `OBSRV` so `OBSRV` is not left
    waiting unseen.
 4. **Mulgae's plan location.** Mulgae's cockpit plan is on branch
    `plan/gul-cockpit` at `59f8d81`, not on main. Main has since closed

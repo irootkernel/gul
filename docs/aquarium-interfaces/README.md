@@ -3,8 +3,8 @@
 | Field | Value |
 | --- | --- |
 | Name | Aquarium interface set v1 |
-| Document revision | 1.4.0 |
-| Status | v1 baseline accepted by Master on 2026-11-29. Revision 1.4.0 records D50 for Dolgorae runtime opt-out controls |
+| Document revision | 1.5.0 |
+| Status | v1 baseline accepted by Master on 2026-11-29. Revision 1.5.0 (decision D51) adds closed I4 `read_schemas[]` fields `target`, `route` and `variants` for per-command targetability, catalog binding and selector-bound schemas |
 | Home | Gul repository (`irootkernel/gul`), `docs/aquarium-interfaces/README.md` (decision D6) |
 | Scope | Interfaces I1–I7 between Gul and Dolgorae, Sorage, Haeryong, Haepari, Podway, Gaori, Mulgae, Sanho and Gaebokchi |
 | Citation | Gul repository (`irootkernel/gul`), `docs/aquarium-interfaces/README.md`, "Aquarium interface set v1", plus the Gul commit the citing tool read |
@@ -75,9 +75,9 @@ follow D27 and D28, and the I4 amendments they asked for are D29.
   Describe and handshake documents. Unrecognized policy keys make the
   tool incompatible (R1-34). Reject them at
   the manifest root, in `api[]`, `events[]`, `read_schemas[]`, `errors[]` and
-  `operations[]`, and inside operation `shape`, `preconditions[]` and
-  `confirm` objects. Unknown values of a closed vocabulary follow the rule
-  in the section that defines it.
+  `operations[]`, inside `read_schemas[].variants[]`, and inside operation
+  `shape`, `preconditions[]` and `confirm` objects. Unknown values of a closed
+  vocabulary follow the rule in the section that defines it.
 
 ## 2. Envelopes, errors and versions
 
@@ -726,9 +726,71 @@ the I7 registration names (Sanho: `sanho version --contract --json`).
  ]}
 ```
 
-- An entry MAY list several `schemas` for one command and a `selector`, such
-  as Podway's `contract_generation`. `command` is the empty string for a tool
-  whose read is its root command.
+- Each `read_schemas[]` entry declares **exactly one** of `schema` (one
+  schema string), `schemas` (an array of schema strings) or `variants` (a
+  non-empty closed array of `{"schema": "<id>", "selector_value": <string |
+  integer | null>}` objects; empty `variants: []` makes the tool
+  `incompatible`). `command` is the empty string for a tool whose read is its
+  root command.
+- `selector` (for example Podway's `"contract_generation"`) MAY appear
+  alongside `variants` or `schemas`, and MUST NOT be paired with single
+  `schema`. When `selector` is paired with `schemas` (without `variants`,
+  preserved for Rev 1.0–1.4 compatibility), `selector` is informational with
+  no per-value binding and decode-time admission applies the intersection of
+  the entry's declared `schemas` and the consumer's registered schemas for
+  that read ID. When `variants` is present,
+  `selector` MUST be a non-empty string, each variant object MUST contain
+  only `schema` and `selector_value` (R1-34), `selector_value` MUST be a
+  string, integer or `null` (rejecting booleans, non-integer floats, arrays
+  and objects; string and integer values are compared by canonical decimal
+  representation), and `(schema, normalized selector_value)` pairs MUST be
+  unique within the entry. The CLI flag form for `selector` is declared in
+  §9 (for Podway, global `--contract-generation <n>` before the subcommand).
+  When a consumer requires a specific selector value, at least one variant
+  MUST match that normalized value or `null` (shared across selector values)
+  at registration time, or the tool is `incompatible`; at decode time the
+  consumer admits only the intersection of the matching handshake schemas and
+  its own registered schemas for that read ID. Invoking a selector-bound
+  command without the selector uses the producer's documented default
+  (Podway defaults to deprecated generation `1`, so Gul passes
+  `--contract-generation 2` across all Podway reads):
+
+  ```json
+  {"command": "observe", "route": "session.observe", "target": "worktree",
+   "remote": true, "local_effects": ["lock"], "selector": "contract_generation",
+   "variants": [
+     {"schema": "podway.observation-result/v7", "selector_value": 1},
+     {"schema": "podway.observation-result/v8", "selector_value": 2}
+   ]}
+  ```
+
+- An entry MAY declare `target` from the closed vocabulary `"none"`,
+  `"worktree"`, `"repo"` or `"project"`. When omitted (including in
+  pre-Rev-1.5.0 handshakes), the entry inherits the tool's registered target
+  kind and target mode (§9), and Gul retains registered per-tool fallback
+  defaults for pre-Rev-1.5.0 target-less commands (such as Sanho `state
+  --all` and `version`) until those tools adopt Rev 1.5.0. `"none"` marks a
+  target-less command (for example Sanho `state --all` or `version`, or any
+  read a tool's `read_schemas` declares target-less): the runner MUST NOT
+  pass a target flag and MUST invoke the command with a fixed neutral
+  non-repository working directory so tools that default to `cwd` cannot
+  silently bind a checkout. Any non-`"none"` value MUST match the tool's
+  registered target kind in §9 (`worktree` for Podway and Sanho, `repo` for
+  Gaori — scoped per linked worktree by Gul — `project` for Mulgae;
+  Gaebokchi has target kind `none`, so only `"none"` or omission is valid);
+  a mismatch or unknown value makes the tool `incompatible`.
+- An entry MAY declare `route`, a canonical catalog identifier matching
+  `^[a-z][a-z0-9._-]{0,127}$` (such as Podway's dotted route name). Because
+  one catalog route can expose distinct flag-selected command families (such
+  as Podway `session.status` with `status` versus `status --compact`, or
+  `session.archive_list` with unpaged versus paged flags), uniqueness within
+  `read_schemas[]` applies to the `(route, command)` pair (and to `command`
+  alone when `route` is omitted). When a consumer binds a read ID to an
+  entry, it admits only the intersection of the entry's declared schemas and
+  its own registered schemas for that read ID. `route` supports catalog
+  parity, read-ID mapping and audit without widening routing policy.
+- `target`, `route` and `variants` are additive under §1.3 (decision D51);
+  v1 tools that omit them remain conforming.
 - An entry MAY carry `class`, with the I3 meaning (§5.4). The default is
   `read`. A `read_with_effect` entry lists its `effects` (§5.2), and Gul runs
   it only on an explicit user action, never polled or prefetched:
@@ -747,15 +809,25 @@ the I7 registration names (Sanho: `sanho version --contract --json`).
 - `read_schemas` lists exactly the commands that emit a declared envelope in
   that binary. A new command may be born enveloped and listed before any
   cutover of older commands.
+- A consumer validates that every required read for its registered area is
+  present in `read_schemas` (or its recognized interim read set); a
+  handshake omitting required reads (including `read_schemas: []` or an
+  intermediate pre-cutover release missing required enveloped reads) makes
+  the tool `incompatible` rather than silently skipping reads.
 - A tool whose `version --json` output is a closed family adds these keys by
   its own versioning rule.
 - `capabilities --json` is optional.
 - Until a tool's handshake ships, a registered identity and read set stand in
-  for it. A tool's handshake replaces both when it ships.
+  for it. When a tool's handshake ships, it becomes the primary registration
+  path; where a recognized legacy identity keeps an exact-pin fallback (such
+  as pre-`PANEL` Podway `v0.2.19`), Gul probes `--identity` first, uses the
+  interim read set only on an exact recognized legacy digest match, and
+  otherwise runs the handshake argv and verifies digest parity across
+  identity, handshake and pin.
 
 | Tool | Identity until the handshake | Registered read set |
 | --- | --- | --- |
-| Podway (D23) | The exact `contract_manifest_digest` that `podway version --json --identity` reports. Any other digest makes Podway `incompatible` | Each with `--json --worktree <absolute path>`: `status --compact`; `--contract-generation 2 observe`; `history dag`, `history attempts`, `history blockers`, `history goal-revisions`; `group list`, `group show`, `group prior-work`; `archive list`, `archive show`. `history item` is in the set as `remote: false` only: it returns full recorded item values and locations, so Gul runs it only for a Mac-local view and its output never crosses the remote boundary |
+| Podway (D23) | The exact `contract_manifest_digest` that `podway version --json --identity` reports. Any other digest makes Podway `incompatible` | Each with `--json --contract-generation 2 --worktree <absolute path>`: `status --compact`; `observe`; `history dag`, `history attempts`, `history blockers`, `history goal-revisions`; `group list`, `group show`, `group prior-work`; `archive list`, `archive show`. `history item` is in the set as `remote: false` only: it returns full recorded item values and locations, so Gul runs it only for a Mac-local view and its output never crosses the remote boundary |
 | Sanho (D27) | Version `>= v0.2.10` from `sanho version --json`, with no upper bound, compared by the order in §2.5 | With the worktree root as working directory: `status --json`; `log --json --max-count <n>` with `n` at most 50; `preview --json`; `sync --inspect --json`. Target-less: `version --json`, and `state --all --json` as a Mac-side inventory only (`remote: false`). Never `--refresh`, `--workspace`, `doctor`, `show`, `check`, `diff` or a mutating command. Until Sanho's TASK-015 ships, `status`, `state` and any other read that opens the registry run only on an explicit user request (D34) |
 | Gaebokchi (D28) | Exact version from `gaebokchi version --json` | `gaebokchi --json`, class `read_with_effect` with effect `provider-network`; `version --json` as the only health probe |
 
@@ -1147,9 +1219,11 @@ today's Dolgorae executable selection.
   documents additive in every later release. A breaking change needs a new
   schema major, announced through its handshake and coordinated with Gul
   first.
-- I4 fields: the target mode and flag name (§6.1); the handshake argv when it
-  is not `version --json` (§6.4); the declared environment (§6.1); the
-  runner deadline of a read whose duration Gul cannot derive (Gaebokchi,
+- I4 fields: the target mode, target kind and flag name (§6.1, §6.4); any
+  selector-to-argv mapping (for example Podway's global
+  `--contract-generation <n>` before the subcommand); the handshake argv
+  when it is not `version --json` (§6.4); the declared environment (§6.1);
+  the runner deadline of a read whose duration Gul cannot derive (Gaebokchi,
   §6.8).
 - An identity mismatch makes the tool unavailable. A tool that is
   unregistered, stopped or incompatible makes only its own areas unavailable.
@@ -1160,17 +1234,17 @@ today's Dolgorae executable selection.
   configuration only by forwarding an `admin_config` request that the tool
   carries out itself (§5.4).
 
-| Tool | Locator | Pinned identity | Scope and notes |
-| --- | --- | --- | --- |
-| Dolgorae | Socket of the default instance. Recorded exception (D32, D50): when enabled and set to auto-start (the defaults), Gul keeps executable selection and discovery and starts `dolgorae serve` when the daemon is absent. The Mac desktop shell can toggle `dolgorae_enabled` and `dolgorae_auto_start` live | OpenAPI digest and `api_version` | Sessions of other instances, such as a Haeryong-owned daemon, are not shown and their refs stay unresolved. Gul never terminates `dolgorae serve`. When Dolgorae is disabled, stopped or absent, initial setup, Workspace browsing and registration, local Workspace views and all other registered tools keep working, and Dolgorae session RPCs fail closed when disabled. Describe and manifest are Dolgorae's optional EPIC-037; until then Gul's built-in v2 client routes its current operations (§5.1) |
-| Sorage | Sorage home; the socket is found through `<home>/run/daemon.json`, which honours `SORAGE_HOME` | Contract digest from describe | `uds`, or `loopback-credential` with a dedicated 0600 client credential |
-| Haeryong | Profile and its runtime directory | Contract digest from describe | Several profiles can exist; Gul registers one. Shell origins are registered inside Haeryong (§8.4) |
-| Haepari | Absolute state root; the socket is `<root>/control.sock` | `installation_id` and protocol range | No workspace scope. A mismatched `installation_id` means unavailable. Gul never passes `HAEPARI_PARENT_CONTEXT` or `HAEPARI_LOCK_GRANT`. Which installation Gul binds is open (§12) |
-| Podway | Absolute binary path | Exact `contract_manifest_digest` from `version --json --identity`, not a version range. Podway's handshake replaces the pin when it ships (D23) | Targets are worktrees that Gul discovers with Git for each registered Workspace; flag `--worktree` |
-| Gaori | Binary path | Accepted schema range | Flag `--repo` |
-| Mulgae | Binary path | Accepted schema range | Flag `--project-root`, the canonical absolute project root. Mulgae has no cross-project index; Gul supplies every root |
-| Sanho | Binary path and the `SANHO_HOME` selector | Version `>= v0.2.10`, no upper bound (D27), by the order in §2.5. The version string names no build; the handshake `version --contract --json` adds the contract identity when it ships | Each worktree of a registered Workspace, found by the same Git discovery as Podway. Target mode: working directory at the exact worktree root, moving to `-C` when Sanho ships it. Declared environment: `PATH` with Git 2.38 or later, `HOME` or an absolute `SANHO_HOME`, and `GIT_OPTIONAL_LOCKS=0`. Git 2.38 is a floor, not a qualification of every worktree: some reads also need `--no-lazy-fetch` and `show-ref --exists`, and Sanho reports a typed failure where Git lacks them. No background polling of registry-opening reads before TASK-015 (D34) |
-| Gaebokchi | Absolute binary path | Exact version now; the accepted schema range once its handshake ships | Global: no target and no workspace scope. Declared environment: `HOME`, `PATH`, `TMPDIR`, the proxy variables and the login session the Keychain needs. A registered runner deadline (§6.8). Gul never reads or writes Gaebokchi's `config.yaml` |
+| Tool | Locator | Pinned identity | Target kind | Scope and notes |
+| --- | --- | --- | --- | --- |
+| Dolgorae | Socket of the default instance. Recorded exception (D32, D50): when enabled and set to auto-start (the defaults), Gul keeps executable selection and discovery and starts `dolgorae serve` when the daemon is absent. The Mac desktop shell can toggle `dolgorae_enabled` and `dolgorae_auto_start` live | OpenAPI digest and `api_version` | — | Sessions of other instances, such as a Haeryong-owned daemon, are not shown and their refs stay unresolved. Gul never terminates `dolgorae serve`. When Dolgorae is disabled, stopped or absent, initial setup, Workspace browsing and registration, local Workspace views and all other registered tools keep working, and Dolgorae session RPCs fail closed when disabled. Describe and manifest are Dolgorae's optional EPIC-037; until then Gul's built-in v2 client routes its current operations (§5.1) |
+| Sorage | Sorage home; the socket is found through `<home>/run/daemon.json`, which honours `SORAGE_HOME` | Contract digest from describe | — | `uds`, or `loopback-credential` with a dedicated 0600 client credential |
+| Haeryong | Profile and its runtime directory | Contract digest from describe | — | Several profiles can exist; Gul registers one. Shell origins are registered inside Haeryong (§8.4) |
+| Haepari | Absolute state root; the socket is `<root>/control.sock` | `installation_id` and protocol range | — | No workspace scope. A mismatched `installation_id` means unavailable. Gul never passes `HAEPARI_PARENT_CONTEXT` or `HAEPARI_LOCK_GRANT`. Which installation Gul binds is open (§12) |
+| Podway | Absolute binary path | Exact `contract_manifest_digest` from `version --json --identity`, not a version range. Once `PANEL` ships, Gul probes `--identity` first, keeps the exact-pin interim read set only for a recognized pre-`PANEL` `v0.2.19` digest, and otherwise runs `version --json --read-schemas` and verifies digest parity across identity, handshake and pin (D23, D51) | `worktree` | Targets are worktrees that Gul discovers with Git for each registered Workspace; target mode `flag` (`--worktree`); selector `contract_generation` maps to global flag `--contract-generation <n>` before the subcommand |
+| Gaori | Binary path | Accepted schema range | `repo` | Target mode `flag` (`--repo`); Gul scopes invocations per linked worktree from its worktree inventory and uses a fixed neutral non-repo `cwd` for `target: "none"` reads |
+| Mulgae | Binary path | Accepted schema range | `project` | Target mode `flag` (`--project-root`), the canonical absolute project root. Mulgae has no cross-project index; Gul supplies every root |
+| Sanho | Binary path and the `SANHO_HOME` selector | Version `>= v0.2.10`, no upper bound (D27), by the order in §2.5. The version string names no build; the handshake `version --contract --json` adds the contract identity when it ships | `worktree` | Each worktree of a registered Workspace, found by the same Git discovery as Podway. Target mode: `cwd` at the exact worktree root, moving to `flag` (`-C`) when Sanho ships it (fixed neutral `cwd` for `target: "none"` reads). Declared environment: `PATH` with Git 2.38 or later, `HOME` or an absolute `SANHO_HOME`, and `GIT_OPTIONAL_LOCKS=0`. Git 2.38 is a floor, not a qualification of every worktree: some reads also need `--no-lazy-fetch` and `show-ref --exists`, and Sanho reports a typed failure where Git lacks them. No background polling of registry-opening reads before TASK-015 (D34) |
+| Gaebokchi | Absolute binary path | Exact version now; the accepted schema range once its handshake ships | `none` | Global: target mode `none`, no workspace scope, invoked in a fixed neutral `cwd`. Declared environment: `HOME`, `PATH`, `TMPDIR`, the proxy variables and the login session the Keychain needs. A registered runner deadline (§6.8). Gul never reads or writes Gaebokchi's `config.yaml` |
 
 ### 9.1 Contract and manifest digest bytes
 
@@ -1382,7 +1456,7 @@ owner and any decision already made.
 Master's decisions, recorded as made. They are final for v1. D31–D39 were
 made after an independent review of the ten registration commits and are
 applied in this text. D40–D46 organize the delivery of the work into
-Initiatives. D47–D49 settle the step-up window, protected answers and requirement ownership. D50 adds Mac-local runtime opt-out controls for Dolgorae.
+Initiatives. D47–D49 settle the step-up window, protected answers and requirement ownership. D50 adds Mac-local runtime opt-out controls for Dolgorae. D51 adds Interface Set v1 Rev 1.5.0 fields, amends D23 for post-`PANEL` operator-adopted digest pinning, and clarifies D49 for two-area preparation Epics.
 
 | ID | Date | Decision |
 | --- | --- | --- |
@@ -1436,6 +1510,7 @@ Initiatives. D47–D49 settle the step-up window, protected answers and requirem
 | D48 | 2026-12-02 | Gul checks valid step-up before dispatching a remote Dolgorae `protected` interaction answer. It refuses missing or expired step-up. Mac-local answers follow existing policy |
 | D49 | 2026-12-02 | After rebaselining shipped v2, E18-T1 owns the shared bridge, detailed E18/E19 requirements and transfer of the four existing Podway rows to E22-T1..T4. Each E20–E33 Epic's first Task owns its detailed area requirements and contract changes |
 | D50 | 2026-12-02 | Dolgorae runtime opt-out: D32 remains the default when enabled (`dolgorae_enabled=true`, `dolgorae_auto_start=true`), and Gul still never terminates `dolgorae serve`. The Mac desktop shell exposes live-applied `dolgorae_enabled` and `dolgorae_auto_start` host controls. Disabling Dolgorae skips executable discovery, auto-start and health polling and fails closed on Dolgorae session RPCs; Dolgorae absence or disablement never blocks initial setup, Workspace browsing and registration, local Workspace views or any other registered cockpit tool |
+| D51 | 2026-12-05 | Interface Set v1 Rev 1.5.0, D23 post-`PANEL` pin amendment and two-area preparation ownership: adds closed additive I4 `read_schemas[]` fields `target`, `route` and `variants` with `(route, command)` uniqueness, non-empty `variants` (preserving `schemas` + informational `selector` with `declared ∩ registered` intersection for Rev 1.0–1.4 compatibility while forbidding `selector` with single `schema`), normalized string, integer or `null` `selector_value` matching, `declared ∩ registered` schema intersection, fixed neutral non-repo `cwd` for `target: "none"`, and required-read completeness fail-closed checks. Amends D23's closing sentence: once `PANEL` ships, `podway version --json --read-schemas` replaces the hardcoded interim read set (retaining exact-pin interim fallback only for a recognized pre-`PANEL` `v0.2.19` identity via two-step `--identity` probing), while Gul continues to retain an operator-adopted `contract_manifest_digest` pin verified against both `--identity` and `--read-schemas` (updated via Settings UI's operator-confirmed digest-adoption flow under DF-057). Clarifies D49 for two-area preparation Epics such as E22: the first Task of each area owns that area's detailed requirements and contract adoption (`E22-T1` for Workflows/Podway and shared Rev 1.5.0 contracts; `E22-T5` for Checks/Gaori) |
 
 D11 stands for explicit refs as well: Podway accepted excluding them from its
 request identity. The area order of Gul's cockpit Epics (replaced by the
@@ -1486,6 +1561,31 @@ D50 amends the D32 Dolgorae exception in §3.1 and §9 with Mac desktop
 applied live) and guarantees that Dolgorae absence or disablement never blocks
 initial setup, Workspace management or other registered cockpit tools. Gul
 still never terminates `dolgorae serve`.
+
+### Revision 1.5.0 (D51, INIT-03)
+
+Adds closed optional fields `target`, `route` and `variants` to I4
+`read_schemas[]` (§1.3, §6.4, §9). `target` (`none`, `worktree`, `repo`,
+`project`) declares per-command targetability, invokes `"none"` reads in a
+fixed neutral non-repository `cwd`, fails closed on a mismatch with the
+tool's registered §9 target kind, and retains registered target-omission
+fallbacks for pre-Rev-1.5.0 tools. Non-empty `variants` binds each closed
+result schema to a normalized `string | integer | null` `selector_value`,
+fails closed at registration when a required selector value has no matching
+variant, and admits `declared ∩ registered` schemas at decode time; Rev
+1.0–1.4 `schemas` + `selector` remains conforming (with `selector` treated
+as informational and `declared ∩ registered` applied at decode time), while
+`selector` with single `schema` is rejected. `route` carries a canonical
+catalog identifier unique on `(route, command)` for catalog parity, read-ID
+mapping and audit without widening policy. Consumers also fail closed as
+`incompatible` when a handshake omits required area reads. D51 amends D23's
+closing sentence so `PANEL`'s handshake replaces the hardcoded interim read
+set via two-step `--identity` probing (keeping exact-pin interim fallback
+only for a recognized pre-`PANEL` `v0.2.19` digest) while retaining an
+operator-adopted `contract_manifest_digest` pin verified against both
+`--identity` and `--read-schemas`. All three new `read_schemas[]` fields
+are strictly additive under §1.3 and keep R1-34 closed policy validation
+intact across `read_schemas[]` and `read_schemas[].variants[]`.
 
 ## Appendix B: Changes from the direction draft
 
