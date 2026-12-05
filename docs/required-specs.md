@@ -281,8 +281,8 @@ registration, drafts, presentation and contained FileService reads.
 The cockpit target in ADR-0058 extends this interface to the registered
 Aquarium tools over their versioned public APIs. Each tool owns its data,
 rules and effects. Gul authenticates the user, routes permitted operations
-and projects tool state. Sections 5.11 and 5.12 record the requirements
-adopted at E18-T1.
+and projects tool state. Sections 5.11 through 5.13 record the shared
+cockpit, Podway and Gaori requirements.
 
 | Item | Value |
 |---|---|
@@ -750,6 +750,14 @@ and validator checks. Acceptance uses the [Library panel checks](../TESTING.md#e
 | REQ-PODWAY-002 | Preserve observation identity, change markers and freshness per worktree. Keep workflow execution identity distinct from Gul and Dolgorae session identities. | List and select authorized linked checkouts by opaque Git ref. Recheck directory identity and Git membership before each CLI spawn, and isolate target health by Workspace and directory identity. Marker-driven reads obey the per-row cadence and process caps. Reconnect replays changed rows and supplies cached baselines for other selected rows. Duplicate markers and stale recovery preserve counts and freshness. Empty, missing, incompatible and stale observations stay distinct from zero and completed states. | E22-T2 |
 | REQ-PODWAY-003 | Display the graph and live overlay as observations under invariant 49. Gul UI, backend, and API MUST prohibit FSM edits, jumping, skipping, force-completing, rerunning nodes, and resetting counts. Users may request changes only through ordinary prompts judged by the executing LLM under Podway rules. | Guidance is inert in the UI. Prompt requests and model consent do not move the cursor or change counts. Only fresh observed Podway state updates the graph. | E22-T3 |
 | REQ-PODWAY-004 | Keep chat, history, approval and close usable without Podway and verify the absence of a Podway mutation surface. | Exercise Workflows on the pinned Podway v0.2.19 binary, including per-worktree health, live observations, retained history and Mac-local item values. For each Podway failure mode (unregistered, missing binary, digest mismatch and worktree writer mismatch), verify Dolgorae create, draft and submit, approval, close and closed history, plus Library bootstrap and Workspace listing. Verify Workflows inventory, Invoke, Watch, Focus and live updates both with Dolgorae disabled and with its socket absent while enabled. Guard the HTTP routes, router operations, CLI commands and flags, and frontend calls and guidance fields. See [E22-T4 Podway qualification](../TESTING.md#e22-t4-podway-qualification). | E22-T4 |
+
+### 5.13 Gaori observations
+
+| ID | Requirement | Acceptance | Owner |
+|---|---|---|---|
+| REQ-GAORI-001 | Observe Checks through Gaori's public read-only I4 CLI under Interface Set Rev 1.5.0. | Require `remote: true` and an exact schema supported by both `PinSchemaRange` and Gul's DTO for `runs list`, `runs show`, `excerpt`, `runs stats` and `runs estimate`. Accept the declared short names for stats and estimate. A missing or incompatible declaration fails the handshake. Require `target: "repo"` or omission for list, detail and excerpt. Stats and estimate may also declare `"none"`. Run targeted reads with the verified physical checkout via `--repo` and target-less reads in `/`. Verify that isolated v0.1.20 is incompatible and that Workflows, Library, Dolgorae and Workspaces remain usable. | E22-T5 |
+| REQ-GAORI-002 | Preserve per-worktree run identity, observed liveness and pagination. | Reuse authorized linked-worktree selection and recheck Git membership and directory identity before dispatch. Use `runs list --include-running` for Watch, adding `--limit 1` to the marker probe. Duplicate markers preserve the snapshot and `observed_at`. Publish `empty` on `config_not_found` during initial observation or after a configured snapshot. Pass through `page.next_cursor` on Invoke. Keep valid native IDs usable within the selected worktree when the 187-character I5 bound prevents issuing a ref. Only a valid nonzero producer `git_revision` establishes a commit join. | E22-T5 |
+| REQ-GAORI-003 | Bind explicit excerpt reads to the selected attempt and expose only the approved DTO. | Fetch `runs show` for the same checkout and native run ID. Verify `attempt_id` on a detail read when an attempt is selected and on both reads for an excerpt. Compare the authoritative excerpt digest with the SHA-256 of the decoded text bytes. Withhold content on mismatch and on legacy records without a digest. Expose `digest_status`, `attempt_id` and `redaction_configured` when available. Strip `failure.file` and host paths and render text escaped. Stats and estimates are explicit reads. Guard the HTTP operations, CLI arguments and direct raw log opens. | E22-T5 |
 
 ## 6. Deferred State ledger
 

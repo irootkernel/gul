@@ -48,15 +48,12 @@ const (
 
 // ReadRegistration comes from Gul's allowlist and a verified producer
 // declaration. Schemas are per-read, including the inner schema for Podway.
-// FlatSchemas lists Gaori's accepted pre-envelope values. An empty string
-// there admits the registered read's schema-less flat form.
 type ReadRegistration struct {
 	Tool         domain.ToolID
 	ID           string
 	Profile      EnvelopeProfile
 	Operation    string // Native Haepari operation. The events read defaults to "events".
 	Schemas      []string
-	FlatSchemas  []string
 	Remote       bool
 	RemoteFields []string // Optional pinned scalar DTO, scoped to this exact operation and schema.
 	ToolVersion  string
@@ -86,17 +83,18 @@ type ReadMetadata struct {
 }
 
 type ReadResult struct {
-	remoteFields []string
-	tool         domain.ToolID
-	id           string
-	remote       bool
-	meta         ReadMetadata
-	data         any
-	hasData      bool
-	failure      *RemoteError
-	nativeError  json.RawMessage
-	workspace    json.RawMessage
-	stderr       []byte
+	remoteFields      []string
+	tool              domain.ToolID
+	id                string
+	remote            bool
+	meta              ReadMetadata
+	data              any
+	hasData           bool
+	gaoriExcerptBound bool
+	failure           *RemoteError
+	nativeError       json.RawMessage
+	workspace         json.RawMessage
+	stderr            []byte
 	// Cancelled marks an interrupted usage read with no replacement snapshot.
 	Cancelled bool `json:"-"`
 }
@@ -186,13 +184,9 @@ func DecodeRead(reg ReadRegistration, input ReadInput) (ReadResult, error) {
 
 func (r ReadResult) decodeAquarium(reg ReadRegistration, input ReadInput, doc object) (ReadResult, error) {
 	schema := textField(doc, "schema")
-	if reg.Profile == ProfileGaori && slices.Contains(reg.FlatSchemas, schema) && !strings.Contains(schema, "/") {
-		if _, explicit := doc["schema"]; explicit && schema == "" || unsuccessful(input) {
-			return ReadResult{}, ErrIncompatible
-		}
-		r.meta.Schema = schema
-		r.data, r.hasData = doc, true
-		return r, nil
+	isError := schema == string(reg.Tool)+".error/v1"
+	if !isError && (!aquariumSchema(reg.Tool, schema) || !slices.Contains(reg.Schemas, schema) || unsuccessful(input)) {
+		return ReadResult{}, fmt.Errorf("%w: unregistered Aquarium response", ErrIncompatible)
 	}
 	r.meta.Schema = schema
 	r.meta.RequestID = textField(doc, "request_id")
@@ -203,15 +197,12 @@ func (r ReadResult) decodeAquarium(reg ReadRegistration, input ReadInput, doc ob
 			return ReadResult{}, fmt.Errorf("%w: CLI response version", ErrIncompatible)
 		}
 	}
-	if schema == string(reg.Tool)+".error/v1" {
+	if isError {
 		if input.ExitCode != nil && *input.ExitCode == 0 {
 			return ReadResult{}, fmt.Errorf("%w: CLI error envelope with exit code 0", ErrIncompatible)
 		}
 		native, _ := doc["error"].(object)
 		return r.fail(reg, native), nil
-	}
-	if !aquariumSchema(reg.Tool, schema) || !slices.Contains(reg.Schemas, schema) || unsuccessful(input) {
-		return ReadResult{}, fmt.Errorf("%w: unregistered Aquarium response", ErrIncompatible)
 	}
 	if _, present := doc["error"]; present {
 		return ReadResult{}, ErrIncompatible
@@ -228,7 +219,17 @@ func (r ReadResult) decodeAquarium(reg ReadRegistration, input ReadInput, doc ob
 		r.meta.Stale = boolField(source, "stale")
 		r.meta.GeneratedAt = textField(doc, "generated_at")
 		page, _ := doc["page"].(object)
-		r.meta.NextCursor = cursorField(page, "next_cursor")
+		if reg.Tool == domain.ToolGaori {
+			if value, present := page["next_cursor"]; present {
+				cursor, err := gaoriPageCursor(value)
+				if err != nil {
+					return ReadResult{}, err
+				}
+				r.meta.NextCursor = cursor
+			}
+		} else {
+			r.meta.NextCursor = cursorField(page, "next_cursor")
+		}
 	} else {
 		r.meta.NextCursor = cursorField(doc, "next_cursor")
 	}

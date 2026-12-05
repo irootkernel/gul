@@ -46,10 +46,26 @@ var readOnlyPolicies = []readOnlyPolicy{
 		},
 		aliases: map[string]string{"PodwayObserveID": "observe"},
 	},
+	{
+		tool: "gaori", goID: "ToolGaori", area: "checks", readTable: "gaoriReadSet", browserReads: "GaoriReads",
+		routes: []string{"ListWorktrees", "Invoke", "Watch", "Focus"},
+		probes: []string{"version --json", "version --contract --json"},
+		flags:  []string{"", "--repo", "--json", "--limit", "--scope", "--run-id", "--cursor", "--include-running", "--elapsed-ms"},
+		reads: map[string]string{
+			"runs list": "", "runs show": "", "excerpt": "", "runs stats": "stats", "runs estimate": "estimate",
+		},
+	},
 }
 
 func (p readOnlyPolicy) read(op string) bool {
 	_, ok := p.reads[strings.TrimPrefix(op, p.commandPrefix)]
+	if !ok && p.tool == "gaori" && op != "" {
+		for _, alias := range p.reads {
+			if alias == op {
+				return true
+			}
+		}
+	}
 	return ok
 }
 
@@ -150,13 +166,17 @@ func (p readOnlyPolicy) checkGoTable(value ast.Expr, reject func(ast.Node, strin
 	seen := make(map[string]bool)
 	for _, field := range table.Elts {
 		row, ok := field.(*ast.CompositeLit)
-		if !ok || len(row.Elts) != 5 {
+		width, commandIndex := 5, 2
+		if p.tool == "gaori" {
+			width, commandIndex = 4, 0
+		}
+		if !ok || len(row.Elts) != width {
 			reject(field, "invalid CLI read row")
 			continue
 		}
-		command := goString(row.Elts[2])
-		if !p.read(command) || seen[command] || p.goRead(row.Elts[0]) != command ||
-			goString(row.Elts[1]) != p.reads[command] {
+		command := goString(row.Elts[commandIndex])
+		binding, allowed := p.reads[command]
+		if !allowed || seen[command] || p.goRead(row.Elts[0]) != command || goString(row.Elts[1]) != binding {
 			reject(field, "unapproved CLI command or native route")
 		}
 		seen[command] = true
@@ -217,6 +237,56 @@ func (p readOnlyPolicy) goOperationAllowed(name, function, field string, expr as
 	return false
 }
 
+var rawLogPath = regexp.MustCompile(`(?i)(^|[/\\])(?:\.gaori(?:$|[/\\])|raw[-_.]?logs?(?:$|[./\\]))|\.raw\.log(?:$|[/\\])`)
+
+// Inspect literal path segments, concatenations and locals passed into a path
+// builder. This is a guard on direct file opens, not a general dataflow engine.
+func gaoriArtifactPath(expr ast.Expr) bool {
+	seen := make(map[*ast.Object]bool)
+	var walk func(ast.Node) bool
+	found := false
+	walk = func(node ast.Node) bool {
+		if found || node == nil {
+			return false
+		}
+		if expr, ok := node.(ast.Expr); ok && rawLogPath.MatchString(goString(expr)) {
+			found = true
+			return false
+		}
+		ident, ok := node.(*ast.Ident)
+		if !ok {
+			return true
+		}
+		name := strings.ToLower(ident.Name)
+		if name == "rawlog" || name == "rawlogpath" {
+			found = true
+			return false
+		}
+		obj := ident.Obj
+		if obj == nil || seen[obj] {
+			return false
+		}
+		seen[obj] = true
+		switch decl := obj.Decl.(type) {
+		case *ast.ValueSpec:
+			for i, lhs := range decl.Names {
+				if lhs.Name == ident.Name && i < len(decl.Values) {
+					ast.Inspect(decl.Values[i], walk)
+				}
+			}
+		case *ast.AssignStmt:
+			for i, lhs := range decl.Lhs {
+				if goName(lhs) == ident.Name && i < len(decl.Rhs) {
+					ast.Inspect(decl.Rhs[i], walk)
+				}
+			}
+		}
+		return false
+	}
+	ast.Inspect(expr, walk)
+	return found
+}
+
 func (p readOnlyPolicy) goViolations(name string, src []byte) ([]string, error) {
 	fset := token.NewFileSet()
 	file, err := parser.ParseFile(fset, name, src, 0)
@@ -228,6 +298,7 @@ func (p readOnlyPolicy) goViolations(name string, src []byte) ([]string, error) 
 		out = append(out, fmt.Sprintf("%s: %s %s", fset.Position(n.Pos()), p.tool, why))
 	}
 	processImports := make(map[string]bool)
+	osAlias := ""
 	for _, spec := range file.Imports {
 		path := goString(spec.Path)
 		switch path {
@@ -237,6 +308,9 @@ func (p readOnlyPolicy) goViolations(name string, src []byte) ([]string, error) 
 				alias = spec.Name.Name
 			}
 			processImports[alias] = true
+			if path == "os" {
+				osAlias = alias
+			}
 		}
 	}
 	toolFile := strings.Contains(strings.ToLower(filepath.Base(name)), p.tool)
@@ -266,6 +340,14 @@ func (p readOnlyPolicy) goViolations(name string, src []byte) ([]string, error) 
 		switch v := n.(type) {
 		case *ast.BasicLit, *ast.BinaryExpr:
 			path := goString(n.(ast.Expr))
+			if p.tool == "gaori" && (scoped || cliPackage) {
+				command, _, _ := strings.Cut(path, " ")
+				flag, _, _ := strings.Cut(path, "=")
+				if scoped && slices.Contains([]string{"run", "summarize", "clean", "rules"}, command) ||
+					slices.Contains([]string{"--output-dir", "--summary", "--refresh"}, flag) {
+					reject(n, "forbidden Gaori command or flag")
+				}
+			}
 			if strings.HasPrefix(path, "/") && !p.route(path) {
 				// Check a constant concatenation as one route.
 				if len(stack) == 0 || goString(exprNode(stack[len(stack)-1])) == "" {
@@ -344,6 +426,13 @@ func (p readOnlyPolicy) goViolations(name string, src []byte) ([]string, error) 
 			}
 		case *ast.CallExpr:
 			selector, selected := v.Fun.(*ast.SelectorExpr)
+			if p.tool == "gaori" && osAlias != "" && len(v.Args) > 0 {
+				open := selected && goName(selector.X) == osAlias && slices.Contains([]string{"Open", "ReadFile", "OpenFile"}, selector.Sel.Name) ||
+					osAlias == "." && !selected && slices.Contains([]string{"Open", "ReadFile", "OpenFile"}, goName(v.Fun))
+				if open && gaoriArtifactPath(v.Args[0]) {
+					reject(v, "direct Gaori artifact or raw log read")
+				}
+			}
 			process := selected && processImports[goName(selector.X)] &&
 				slices.Contains([]string{"Command", "CommandContext", "StartProcess", "Exec", "ForkExec"}, selector.Sel.Name)
 			if process && (scoped || cliPackage || p.toolRef(v)) &&
@@ -359,7 +448,7 @@ func (p readOnlyPolicy) goViolations(name string, src []byte) ([]string, error) 
 				len(v.Args) > 0 && !slices.Contains(p.flags, goString(v.Args[0])) {
 				reject(v, "unapproved or dynamic CLI flag")
 			}
-			if scoped && !selected && callee == "read" && len(v.Args) > 0 && !p.read(p.goRead(v.Args[0])) {
+			if p.tool == "podway" && scoped && !selected && callee == "read" && len(v.Args) > 0 && !p.read(p.goRead(v.Args[0])) {
 				reject(v, "unapproved or dynamic Podway read")
 			}
 			switch callee {
@@ -582,7 +671,54 @@ func TestToolReadOnlyFixtures(t *testing.T) {
 		t.Fatal(err)
 	}
 	bad, err := readOnlyViolations(root)
-	if err != nil || len(bad) != 1 || !strings.Contains(bad[0], "pkg/nested/platform.go") {
+	if err != nil || len(bad) != len(readOnlyPolicies) || slices.ContainsFunc(bad, func(issue string) bool {
+		return !strings.Contains(issue, "pkg/nested/platform.go")
+	}) {
 		t.Fatalf("build-tagged file coverage: %v, %v", bad, err)
+	}
+}
+
+func TestGaoriReadOnlyFixtures(t *testing.T) {
+	policy := readOnlyPolicies[1]
+	for _, tc := range []struct {
+		name, path, source string
+		bad                bool
+	}{
+		{"registered read", cliPolicySource, `var op = Request{Tool: domain.ToolGaori, ReadID: "runs list"}`, false},
+		{"allowed flags", "internal/cockpit/clirunner/gaori.go", `func f() { args.token("--scope", &scope, false) }`, false},
+		{"CLI mutation", cliPolicySource, `var op = Request{Tool: domain.ToolGaori, ReadID: "run"}`, true},
+		{"unknown browser read", "frontend/src/checks-detail.tsx", `client.invoke(target, {operation: "clean"})`, true},
+		{"registered browser read", "frontend/src/checks-detail.tsx", `client.invoke(target, {operation: "runs show"})`, false},
+		{"unrelated open", "internal/added.go", `import "os"; var f, _ = os.Open("artifact.json")`, false},
+		{"literal artifact", "internal/added.go", `import "os"; var f, _ = os.Open(".gaori/runs/attempt/summary.json")`, true},
+		{"path builder", "internal/added.go", `import fs "os"; func f() { name := filepath.Join(root, ".gaori", "runs"); fs.ReadFile(name) }`, true},
+		{"raw log filename suffix", "internal/added.go", `import "os"; var _, _ = os.ReadFile("/tmp/unit.raw.log")`, true},
+		{"concatenated raw log", "internal/added.go", `import "os"; const log = "/tmp/raw" + ".log"; var f, _ = os.OpenFile(log, 0, 0)`, true},
+		{"path parameter", "internal/added.go", `import "os"; func f(rawLogPath string) { os.ReadFile(rawLogPath) }`, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var violations []string
+			if strings.HasSuffix(tc.path, ".go") {
+				var err error
+				violations, err = policy.goViolations(tc.path, []byte("package fixture\n"+tc.source))
+				if err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				violations = policy.frontendViolations(tc.path, []byte(tc.source))
+			}
+			if (len(violations) > 0) != tc.bad {
+				t.Fatalf("violations=%v want flagged=%t", violations, tc.bad)
+			}
+		})
+	}
+	for _, arg := range []string{"run", "summarize", "clean", "rules", "--output-dir", "--summary", "--refresh"} {
+		t.Run(arg, func(t *testing.T) {
+			raw := fmt.Appendf(nil, "package fixture\nvar argv = []string{%q}", arg)
+			violations, err := policy.goViolations("internal/cockpit/clirunner/gaori.go", raw)
+			if err != nil || len(violations) == 0 {
+				t.Fatalf("unflagged argv %q: %v, %v", arg, violations, err)
+			}
+		})
 	}
 }

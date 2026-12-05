@@ -89,7 +89,7 @@ func TestTerminationGraceAndSignalClassification(t *testing.T) {
 			r := testRunner()
 			f := newFixture(t, domain.ToolGaori, fixtureSpec{
 				Handshake: published(domain.ToolGaori, listReads, "[]"), Mode: tc.mode,
-				Body: aquariumSuccess("gaori.runs-list/v1"), Stderr: "termination detail",
+				Body: aquariumSuccess(gaoriListSchema), Stderr: "termination detail",
 			})
 			tool := registerFixture(t, r, f)
 			ctx := t.Context()
@@ -101,7 +101,7 @@ func TestTerminationGraceAndSignalClassification(t *testing.T) {
 				ctx, cancel = context.WithTimeout(ctx, 300*time.Millisecond)
 				defer cancel()
 			}
-			done := asyncRead(t, ctx, tool, userRead("runs list", newTarget(t)), priorSnapshot)
+			done := asyncRead(t, ctx, tool, userRead("runs list", newGitTarget(t)), priorSnapshot)
 			f.waitEvents(t, "read", 1)
 			start := time.Now()
 			if tc.cancel {
@@ -179,11 +179,11 @@ func TestOrphanGroupCleanupHoldsPhysicalRootUntilDrain(t *testing.T) {
 	r := testRunner()
 	r.grace = 100 * time.Millisecond
 	f := newFixture(t, domain.ToolGaori, fixtureSpec{Handshake: published(domain.ToolGaori, listReads, "[]"),
-		Mode: "orphan", Body: aquariumSuccess("gaori.runs-list/v1")})
+		Mode: "orphan", Body: aquariumSuccess(gaoriListSchema)})
 	g := newFixture(t, domain.ToolMulgae, fixtureSpec{Handshake: published(domain.ToolMulgae, mulgaeStatus, "[]"),
 		Body: aquariumSuccess("mulgae.run-status/v1")})
 	first, second := registerFixture(t, r, f), registerFixture(t, r, g)
-	target := newTarget(t)
+	target := newGitTarget(t)
 	start := time.Now()
 	initial := asyncRead(t, t.Context(), first, userRead("runs list", target), Snapshot{})
 	f.waitEvents(t, "read", 1)
@@ -219,14 +219,14 @@ func TestClosedPipesDoNotReleaseSlotBeforeProcessGroupExits(t *testing.T) {
 	f := newFixture(t, domain.ToolGaori, fixtureSpec{
 		Handshake: published(domain.ToolGaori, listReads, "[]"),
 		Mode:      "orphan-closed-pipes",
-		Body:      aquariumSuccess("gaori.runs-list/v1"),
+		Body:      aquariumSuccess(gaoriListSchema),
 	})
 	g := newFixture(t, domain.ToolMulgae, fixtureSpec{
 		Handshake: published(domain.ToolMulgae, mulgaeStatus, "[]"),
 		Body:      aquariumSuccess("mulgae.run-status/v1"),
 	})
 	first, second := registerFixture(t, r, f), registerFixture(t, r, g)
-	target := newTarget(t)
+	target := newGitTarget(t)
 	initial := asyncRead(t, t.Context(), first, userRead("runs list", target), Snapshot{})
 	child := f.waitEvents(t, "child", 1)[0]
 	delivered := false
@@ -278,10 +278,10 @@ func TestGroupExitWaitCapRetainsSlotsUntilReaped(t *testing.T) {
 	f := newFixture(t, domain.ToolGaori, fixtureSpec{
 		Handshake: published(domain.ToolGaori, listReads, "[]"),
 		Mode:      "orphan-closed-pipes",
-		Body:      aquariumSuccess("gaori.runs-list/v1"),
+		Body:      aquariumSuccess(gaoriListSchema),
 	})
 	tool := registerFixture(t, r, f)
-	target := newTarget(t)
+	target := newGitTarget(t)
 	root, err := validateTarget(tool.reg, target, false)
 	if err != nil {
 		t.Fatal(err)
@@ -341,10 +341,10 @@ func TestConfiguredGaebokchiDeadline(t *testing.T) {
 func TestOverflowPrecedesSignalKill(t *testing.T) {
 	r := testRunner()
 	f := newFixture(t, domain.ToolGaori, fixtureSpec{Handshake: published(domain.ToolGaori, listReads, "[]"), Mode: "signal",
-		Body: fmt.Sprintf("%s%s", aquariumSuccess("gaori.runs-list/v1"), strings.Repeat(" ", 8192))})
+		Body: fmt.Sprintf("%s%s", aquariumSuccess(gaoriListSchema), strings.Repeat(" ", 8192))})
 	tool := registerFixture(t, r, f)
 	r.stdoutLimit = 1024
-	got, err := tool.Read(t.Context(), userRead("runs list", newTarget(t)), priorSnapshot)
+	got, err := tool.Read(t.Context(), userRead("runs list", newGitTarget(t)), priorSnapshot)
 	if !errors.Is(err, ErrOutputOverflow) || len(f.events(t, "read")) != 1 {
 		t.Fatalf("overflow after signal kill: %v", err)
 	}

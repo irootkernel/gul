@@ -17,7 +17,7 @@ const compactPodwayStatus = `{"schema":"podway.output/v4","workspace":{"uuid":"u
 func TestPodwayPollAndMarkerPolicy(t *testing.T) {
 	f := newFixture(t, domain.ToolPodway, fixtureSpec{Body: `{"schema":"podway.error/v2","code":"WORKSPACE_BUSY"}`, Exit: 4})
 	tool := registerFixture(t, testRunner(), f)
-	target := newPodwayTarget(t)
+	target := newGitTarget(t)
 	allow := func(context.Context) bool { return true }
 	for _, id := range []string{contracts.PodwayObserveID, "history dag"} {
 		params := ReadParams{}
@@ -52,7 +52,7 @@ func TestQueuedPodwayReadRechecksTargetAndDemand(t *testing.T) {
 		want    error
 	}{
 		{"archive Git reassignment", "archive show", PurposeUserRequest, func(t *testing.T, target Target) {
-			foreign := newPodwayTarget(t)
+			foreign := newGitTarget(t)
 			gitdir := filepath.Join(target.Root, ".git")
 			if err := os.Rename(gitdir, gitdir+".old"); err != nil {
 				t.Fatal(err)
@@ -75,7 +75,7 @@ func TestQueuedPodwayReadRechecksTargetAndDemand(t *testing.T) {
 			r := testRunner()
 			f := newFixture(t, domain.ToolPodway, fixtureSpec{})
 			tool := registerFixture(t, r, f)
-			target := newPodwayTarget(t)
+			target := newGitTarget(t)
 			demand := make(chan struct{})
 			req := Request{ReadID: tc.id, Target: target, Purpose: tc.purpose, Authorize: func(context.Context) bool {
 				select {
@@ -115,7 +115,7 @@ func TestPodwayHealthIsolatesWorkspaceAndRoot(t *testing.T) {
 		{rejectedPodwayTarget, 5}, {compactPodwayStatus, 0}, {compactPodwayStatus, 0}, {compactPodwayStatus, 0},
 	}})
 	tool := registerFixture(t, testRunner(), f)
-	first, sibling := newPodwayTarget(t), newPodwayTarget(t)
+	first, sibling := newGitTarget(t), newGitTarget(t)
 	otherWorkspace := first
 	otherWorkspace.WorkspaceID = "other"
 	for _, target := range []Target{first, sibling, otherWorkspace} {
@@ -138,7 +138,7 @@ func TestPodwayOlderCompletionCannotClearNewerRejection(t *testing.T) {
 		{compactPodwayStatus, 0}, {rejectedPodwayTarget, 5}, {compactPodwayStatus, 0},
 	}})
 	tool := registerFixture(t, testRunner(), f)
-	target := newPodwayTarget(t)
+	target := newGitTarget(t)
 	req := userRead("status --compact", target)
 	call, err := tool.prepare(req)
 	if err != nil {

@@ -61,6 +61,13 @@ func ProjectRemote(result ReadResult) (json.RawMessage, error) {
 // LocalData remains available to native callers that need the original data.
 func ProjectCLIRead(result ReadResult, remote bool) (json.RawMessage, error) {
 	data := result.data
+	if result.tool == domain.ToolGaori {
+		dto, err := EventReadData(result, remote)
+		if err != nil {
+			return nil, err
+		}
+		return rawJSON(dto), nil
+	}
 	if remote {
 		projected, err := projectRemoteData(result)
 		if err != nil {
@@ -114,11 +121,14 @@ func cleanCLIRead(value any, tool domain.ToolID, field string) (any, bool) {
 		}
 		return out, true
 	case string:
+		if tool == domain.ToolGaori {
+			return gaoriDisplayText(field, node)
+		}
 		if IsPrivateRef(node) {
 			return nil, false
 		}
 		if tool == domain.ToolPodway && oneOf(field, "title", "task_title", "statement", "summary", "reason", "rationale", "text") {
-			return redactPodwayPaths(node), true
+			return redactDisplayPaths(node), true
 		}
 		return node, !containsCLIPath(node, tool)
 	default:
@@ -167,13 +177,20 @@ func projectReadData(result ReadResult) (object, error) {
 		return nil, ErrRemoteProjection
 	}
 	project, ok := remoteProjections[projectionKey{result.tool, result.id, result.meta.Schema}]
+	if result.tool == domain.ToolGaori {
+		if result.id == "excerpt" && !result.gaoriExcerptBound {
+			return nil, ErrRemoteProjection
+		}
+		project = gaoriProjection(result.id, result.meta.Schema)
+		ok = project != nil
+	}
 	if !ok {
 		if result.tool == domain.ToolHaeryong && result.meta.Schema == HaeryongLibrarySchema {
 			project, ok = haeryongLibraryProjections[result.id]
 		}
 	}
 	if !ok {
-		if result.tool == domain.ToolPodway || len(result.remoteFields) == 0 {
+		if result.tool == domain.ToolPodway || result.tool == domain.ToolGaori || len(result.remoteFields) == 0 {
 			return nil, ErrRemoteProjection
 		}
 		return scalars(doc, strings.Join(result.remoteFields, " ")), nil
@@ -187,7 +204,7 @@ func projectReadData(result ReadResult) (object, error) {
 	if !ok {
 		return nil, ErrRemoteProjection
 	}
-	if result.tool == domain.ToolPodway {
+	if result.tool == domain.ToolPodway || result.tool == domain.ToolGaori {
 		clean, _ := cleanCLIRead(dto, result.tool, "")
 		return clean.(object), nil
 	}
@@ -200,6 +217,9 @@ func projectReadData(result ReadResult) (object, error) {
 func EventReadData(result ReadResult, remote bool) (map[string]any, error) {
 	if remote {
 		return projectRemoteData(result)
+	}
+	if result.tool == domain.ToolGaori {
+		return projectReadData(result)
 	}
 	doc, ok := result.data.(object)
 	if !result.hasData || !ok {
@@ -232,6 +252,9 @@ func ProjectHaepariEvent(doc map[string]any) (map[string]any, error) {
 }
 
 func HasRemoteProjection(reg ReadRegistration) bool {
+	if reg.Tool == domain.ToolGaori {
+		return slices.ContainsFunc(reg.Schemas, func(schema string) bool { return gaoriProjection(reg.ID, schema) != nil })
+	}
 	if reg.Tool == domain.ToolHaeryong && slices.Contains(reg.Schemas, HaeryongLibrarySchema) && haeryongLibraryProjections[reg.ID] != nil {
 		return true
 	}
@@ -353,11 +376,11 @@ func projectMulgaeStatus(doc object) (object, bool) {
 
 const pathRoot = `(?:/|[a-z]:[\\/]|\\\\|~/)`
 
-var absolutePath = regexp.MustCompile(`(?i)(^|[\s=:()<>"'‘’“”\x60\[\],{}])` + pathRoot)
+var absolutePath = regexp.MustCompile(`(?i)(^|[\s@=:()<>"'‘’“”\x60\[\],{}]|\x1b\[[0-?]*[ -/]*[@-~])` + pathRoot)
 var absolutePathPrefix = regexp.MustCompile(`(?i)^` + pathRoot)
 var webURLScheme = regexp.MustCompile(`(?i)(?:^|[^a-z0-9+.-])https?$`)
 var closingTag = regexp.MustCompile(`^/([a-zA-Z][a-zA-Z0-9-]*)>`)
-var pathEnd = regexp.MustCompile(`[\s<>"'‘’“”\x60\[\],{}();]`)
+var pathEnd = regexp.MustCompile(`[\s\x1b<>"'‘’“”\x60\[\],{}();]`)
 
 // ContainsAbsolutePath recognizes host paths inside display text.
 func ContainsAbsolutePath(value string) bool {
@@ -402,7 +425,7 @@ func displayPaths(value string) [][2]int {
 }
 
 func containsCLIPath(value string, tool domain.ToolID) bool {
-	if tool == domain.ToolPodway {
+	if tool == domain.ToolPodway || tool == domain.ToolGaori {
 		return len(podwayDisplayPaths(value)) != 0
 	}
 	return ContainsAbsolutePath(value)
@@ -465,7 +488,7 @@ func podwayDisplayPaths(value string) [][2]int {
 	return spans
 }
 
-func redactPodwayPaths(value string) string {
+func redactDisplayPaths(value string) string {
 	var out strings.Builder
 	last := 0
 	for _, match := range podwayDisplayPaths(value) {

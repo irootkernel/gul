@@ -24,7 +24,9 @@ type WorktreeRow struct {
 }
 
 // WorktreeTools is the current caller-selectable worktree allowlist.
-func WorktreeTools(tool domain.ToolID) bool { return tool == domain.ToolPodway }
+func WorktreeTools(tool domain.ToolID) bool {
+	return tool == domain.ToolPodway || tool == domain.ToolGaori
+}
 
 type ResolveWorktree func(context.Context, domain.ToolID, string, anchors.Ref, bool) (Target, error)
 type ListWorktrees func(context.Context, domain.ToolID, string, bool) (Worktrees, error)

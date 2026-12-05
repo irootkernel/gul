@@ -1574,6 +1574,65 @@ or count reset. Users may ask through ordinary prompts judged by the
 executing LLM under Podway rules. Only observed Podway state updates the view.
 Podway absence leaves chat, history, approval and close available.
 
+### 15.2.1 Checks HTTP contract
+
+Checks uses four authenticated JSON POST operations under
+`/gul.v2.Cockpit/`. E22-T6 uses the following inputs and responses.
+
+| Operation | Request | Response |
+| --- | --- | --- |
+| `ListWorktrees` | `tool: "gaori"` and `workspace` | `workspace`, `repo_ref`, `current_worktree_ref`, `worktrees` and `local_ingress`, with the shared inventory row fields above |
+| `Invoke` | `tool: "gaori"`, `workspace`, optional `worktree_ref`, `operation` and `cli` | `data` contains the read DTO. List and detail carry Gul's RFC 3339 `observed_at`. A list carries `page.next_cursor` when the producer supplies an opaque cursor token or an explicit null. A `config_not_found` empty response is HTTP 200 with `state: "empty"`. |
+| `Watch` | `tool: "gaori"`, `workspace`, optional `worktree_refs` and `worktree_ref`, optional `after` and `focus` | NDJSON `ready` with `subscription`, then `snapshot` frames with `tool: "gaori"`, `source: "gaori.runs"`, `worktree_ref`, `state`, `observed_at` and optional broker `cursor`. `current` includes the list DTO in `data`. `empty` omits `data`. A tool-level `resync` instructs the browser to refresh the inventory and reconnect. |
+| `Focus` | `subscription` from Watch and `focus` of `focused`, `visible` or `hidden` | HTTP 204. A hidden Watch pauses its reads. |
+
+`Invoke.cli` accepts the following selectors.
+
+| Operation | Selectors |
+| --- | --- |
+| `runs list` | Optional `Scope` (`standalone`, `scoped` or `all`), `RunID` for `--run-id`, `IncludeRunning`, `Limit` (1–50) and `Cursor` copied from the prior `page.next_cursor` |
+| `runs show` | `RunID` from the row's `native_id` and optional `AttemptID` from its `attempt_id` |
+| `excerpt` | `RunID`, `FindingID` from the detail's `failures[].id`, and the selected `AttemptID` |
+| `runs stats` or `stats` | `CommandID` and optional `Limit` (1–50) |
+| `runs estimate` or `estimate` | `CommandID`, `ElapsedMillis` (1–86400000) and optional `Limit` (1–50). Fetch on explicit request. |
+
+Use the same Workspace and worktree ref across list, detail and excerpt.
+These reads require a repo target and default to the attached checkout.
+Stats and estimate may declare `target: "none"`. Those Invoke requests
+omit `worktree_ref` and run in `/` after Workspace admission. Targeted reads
+use `--repo` with the verified physical checkout. `repo_ref`
+groups related worktrees for display. Identify runs by `worktree_ref`
+and `native_id`, and use `attempt_id` to distinguish scoped reruns.
+`run_ref` is present only when the ID fits I5. A commit join uses the
+producer's valid full, nonzero `git_revision`. Lists carry `data.runs` and
+optional `skipped_runs`. A run row or detail can include its status,
+`liveness`, timestamps, duration, command ID, tags and
+`redaction_configured`. Detail adds the projected `failures` array.
+Stats and estimate keep the producer's document schema in `data.schema`.
+
+When `AttemptID` is supplied to `runs show`, Gul requires the returned
+`attempt_id` to match. Excerpt Invoke always binds its initial `runs show`
+read to the selected attempt. When that response supplies a digest, Gul
+runs `excerpt` on the same checkout and run ID. The excerpt response must
+carry the matching `attempt_id`. Gul checks the SHA-256 of the decoded
+bytes before redacting paths and encoding the text as JSON.
+`digest_status: "verified"` includes `content`. Render it as text and
+surface `redaction_configured: false`. `legacy_unverified` omits
+`content`. An attempt or digest mismatch returns HTTP 409 with
+`code: "excerpt_evidence_changed"` and `class: "refresh"`. Reload the
+detail before selecting an excerpt again. Both origins receive the DTO
+with host paths and `failure.file` removed.
+
+Each visible Watch polls its verified worktree with
+`runs list --include-running --limit 1` and compares `source.revision`.
+A new marker fetches `runs list --include-running`. A duplicate retains
+the previous snapshot and observed time. The fixture assumes the marker
+covers the full filtered listing scope, including changes beyond the
+first page and liveness transitions. A `config_not_found` result from
+either read publishes `empty` at first observation or after a previously
+configured snapshot. Producers classify liveness. Gul records the local
+read completion time and never infers liveness from a run's age.
+
 ## 15.3 Cockpit target
 
 ADR-0058 adopts the [Aquarium interface set](aquarium-interfaces/README.md).

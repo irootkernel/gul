@@ -12,8 +12,7 @@ import (
 )
 
 func validCLIPoll(source Source) bool {
-	return clirunner.PollAllowed(source.Tool, source.CLIRead) &&
-		(source.Tool != domain.ToolGaori || source.Change != nil)
+	return clirunner.PollAllowed(source.Tool, source.CLIRead)
 }
 
 func cadence(source Source, focused bool) (interval, cap time.Duration) {
@@ -133,6 +132,11 @@ func (b *Broker) runPoll(ctx context.Context, node *worker) error {
 			if errors.Is(err, clirunner.ErrDemand) {
 				continue // The compact subprocess never started.
 			}
+		} else if source.Gaori != nil {
+			err = b.pollGaori(ctx, node)
+			if errors.Is(err, clirunner.ErrDemand) {
+				continue
+			}
 		} else {
 			done, err = b.poll(ctx, node)
 		}
@@ -167,24 +171,11 @@ func (b *Broker) runPoll(ctx context.Context, node *worker) error {
 
 func (b *Broker) poll(ctx context.Context, node *worker) (bool, error) {
 	source := node.source
-	var change string
-	if source.Change != nil {
-		var err error
-		change, err = source.Change(ctx)
-		if err != nil || change == "" {
-			return false, err
-		}
-		if change == node.change {
-			b.emit(ctx, node, "snapshot", Observation{}, false)
-			return false, nil
-		}
-	}
 	marker := b.pollMarker(node)
 	value, err := source.Read(ctx, marker)
 	if err != nil {
 		return false, err
 	}
-	node.change = change
 	kind := "snapshot"
 	if marker != "" {
 		kind = "event"
@@ -226,4 +217,56 @@ func (b *Broker) pollMarker(node *worker) string {
 		}
 	}
 	return node.marker
+}
+
+// GaoriSource reads the same worktree and selector scope for probes and
+// snapshots. Only the probe adds a one-row limit.
+type GaoriSource struct {
+	Target clirunner.Target
+	Read   func(context.Context, clirunner.ReadParams, func(context.Context) bool) (contracts.ReadResult, error)
+}
+
+func (b *Broker) pollGaori(ctx context.Context, node *worker) error {
+	source := node.source
+	authorize := func(ctx context.Context) bool {
+		visible, _, _ := b.authorizedDemand(source, false)
+		return visible && ctx.Err() == nil
+	}
+	read := func(limit int) (Observation, error) {
+		result, err := source.Gaori.Read(ctx, clirunner.ReadParams{IncludeRunning: true, Limit: limit}, authorize)
+		if err != nil {
+			return Observation{}, err
+		}
+		observed := b.clock.Now().UTC()
+		if failure, failed := result.Failure(); failed && failure.Class == contracts.ActionEmpty && failure.Code == "config_not_found" {
+			return Observation{gaoriState: "empty", Marker: "empty", observedAt: observed}, nil
+		}
+		if limit == 1 && result.HasData() {
+			return Observation{Marker: "revision:" + result.Metadata().Revision}, nil
+		}
+		value, err := FromRead(result)
+		if err == nil {
+			value.Marker = "revision:" + value.Marker
+			value.gaoriState, value.observedAt = "current", observed
+		}
+		return value, err
+	}
+	probe, err := read(1)
+	if err != nil {
+		return err
+	}
+	if probe.Marker == node.marker {
+		b.emit(ctx, node, "snapshot", Observation{}, false)
+		return nil
+	}
+	if probe.gaoriState == "empty" {
+		b.emit(ctx, node, "snapshot", probe, false)
+		return nil
+	}
+	value, err := read(0)
+	if err != nil {
+		return err
+	}
+	b.emit(ctx, node, "snapshot", value, false)
+	return nil
 }

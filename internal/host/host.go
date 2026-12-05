@@ -22,7 +22,6 @@ import (
 
 	"github.com/rootkernel/gul/internal/app"
 	"github.com/rootkernel/gul/internal/auth"
-	"github.com/rootkernel/gul/internal/cockpit/clirunner"
 	"github.com/rootkernel/gul/internal/cockpit/contracts"
 	"github.com/rootkernel/gul/internal/cockpit/fanin"
 	"github.com/rootkernel/gul/internal/cockpit/router"
@@ -83,12 +82,11 @@ type Config struct {
 	Provider             app.ProviderPort
 	Lifecycle            app.LifecyclePort
 	// PushTransport is a trusted typed transport seam; production uses the pinned public HTTPS dialer.
-	PushTransport      http.RoundTripper
-	SessionClock       func() time.Time
-	PrincipalServices  PrincipalServiceResolver
-	CockpitServices    map[domain.ToolID]CockpitService
-	CockpitGaoriMarker func(context.Context, clirunner.Target) (string, error)
-	CockpitClock       fanin.Clock
+	PushTransport     http.RoundTripper
+	SessionClock      func() time.Time
+	PrincipalServices PrincipalServiceResolver
+	CockpitServices   map[domain.ToolID]CockpitService
+	CockpitClock      fanin.Clock
 	// Features supplies handlers after startup. Assemble.Features takes precedence.
 	// Assemble overrides Provider/Lifecycle before startup; neither selects a fake.
 	Features func(*app.Core, *storage.Store) api.FeatureHandlers
@@ -404,7 +402,6 @@ func (h *Host) Start(ctx context.Context) (err error) {
 		workspaces = features.Workspace.Workspaces
 	}
 	h.cockpitTools = newCockpitRegistry(tools.registry, workspaces, tools, h.config.CockpitServices, h.config.CockpitClock)
-	h.cockpitTools.gaoriMarker = h.config.CockpitGaoriMarker
 	features.Cockpit = router.NewWithWorktrees(h.cockpitTools.resolve, h.cockpitTools.resolveWorktree, h.cockpitTools.listWorktrees)
 	features.Library = router.New(h.cockpitTools.resolveLibrary)
 	features.LibraryImportPicker = h.config.LibraryImportPicker

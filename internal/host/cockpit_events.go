@@ -38,7 +38,7 @@ type CockpitEvent struct {
 }
 
 func (r *cockpitRegistry) sources(ctx context.Context, viewer fanin.Viewer, only domain.ToolID) ([]fanin.Source, error) {
-	if viewer.Workspace == "" && (viewer.Review != "" || viewer.Tool == domain.ToolPodway) {
+	if viewer.Workspace == "" && (viewer.Review != "" || router.WorktreeTools(viewer.Tool)) {
 		return nil, fanin.ErrSelection
 	}
 	var attachment workspace.Attachment
@@ -172,8 +172,14 @@ func (r *cockpitRegistry) sources(ctx context.Context, viewer fanin.Viewer, only
 				rowSource.Podway.AttachmentCurrent = attached
 				sources = append(sources, rowSource)
 			}
+		case cli != nil && tool == domain.ToolGaori:
+			for _, row := range rows {
+				target := cliWorktree(attachment.ID, row, anchor)
+				rowSource := gaoriSource(cli, row.Ref, target, source, reg.Remote)
+				sources = append(sources, rowSource)
+			}
 		case cli != nil && worktree.Root != "":
-			sources = append(sources, r.cliSources(cli, worktree, viewer.Review, source)...)
+			sources = append(sources, cliSources(cli, worktree, viewer.Review, source)...)
 		}
 	}
 	return sources, nil
@@ -433,10 +439,26 @@ func remoteEvents(tool domain.ToolID) bool {
 	}
 }
 
-func (r *cockpitRegistry) cliSources(cli *clirunner.Tool, worktree clirunner.Target, review string, base fanin.Source) []fanin.Source {
+func gaoriSource(cli *clirunner.Tool, ref anchors.Ref, target clirunner.Target, source fanin.Source, remote bool) fanin.Source {
+	source.Stream, source.Resource, source.Mode, source.CLIRead, source.DataKey = "runs list", string(ref), "poll", "runs list", "gaori.runs"
+	source.Remote = remote
+	source.Gaori = &fanin.GaoriSource{Target: target,
+		Read: func(ctx context.Context, params clirunner.ReadParams, authorize func(context.Context) bool) (contracts.ReadResult, error) {
+			req := clirunner.Request{ReadID: "runs list", Params: params, Target: target, Purpose: clirunner.PurposePoll, Authorize: authorize}
+			if params.Limit == 1 {
+				req.Purpose = clirunner.PurposeMarker
+			}
+			result, err := cli.Read(ctx, req, clirunner.Snapshot{})
+			return result.Read, err
+		},
+	}
+	return source
+}
+
+func cliSources(cli *clirunner.Tool, worktree clirunner.Target, review string, base fanin.Source) []fanin.Source {
 	var sources []fanin.Source
 	base.Resource = worktree.WorkspaceID
-	add := func(id, dataKey string, params clirunner.ReadParams, change func(context.Context) (string, error)) {
+	add := func(id, dataKey string, params clirunner.ReadParams) {
 		request := clirunner.Request{ReadID: id, Params: params, Target: worktree, Purpose: clirunner.PurposePoll}
 		validation := request
 		if cli.Targetless(id) {
@@ -449,7 +471,6 @@ func (r *cockpitRegistry) cliSources(cli *clirunner.Tool, worktree clirunner.Tar
 		source := base
 		source.Stream, source.Mode, source.CLIRead, source.DataKey = id, "poll", id, dataKey
 		source.Remote = dto.Remote && contracts.HasRemoteProjection(dto)
-		source.Change = change
 		source.Read = func(ctx context.Context, _ string) (fanin.Observation, error) {
 			return cliObservation(ctx, cli, request)
 		}
@@ -463,16 +484,11 @@ func (r *cockpitRegistry) cliSources(cli *clirunner.Tool, worktree clirunner.Tar
 	}
 	switch base.Tool {
 	case domain.ToolMulgae:
-		add("runs list", "mulgae.runs", clirunner.ReadParams{}, nil)
+		add("runs list", "mulgae.runs", clirunner.ReadParams{})
 		if review != "" {
-			add("status", "mulgae.status", clirunner.ReadParams{RunID: review}, nil)
+			add("status", "mulgae.status", clirunner.ReadParams{RunID: review})
 		}
-	case domain.ToolGaori:
-		if r.gaoriMarker != nil {
-			add("runs list", "gaori.runs", clirunner.ReadParams{}, func(ctx context.Context) (string, error) {
-				return r.gaoriMarker(ctx, worktree)
-			})
-		}
+
 	}
 	return sources
 }

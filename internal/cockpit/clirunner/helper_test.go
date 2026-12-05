@@ -321,17 +321,17 @@ func newTarget(t *testing.T) Target {
 	return Target{WorkspaceID: "workspace", Root: scratchDir(t)}
 }
 
-func newPodwayTarget(t *testing.T) Target {
+func newGitTarget(t *testing.T) Target {
 	t.Helper()
 	target := newTarget(t)
 	cmd := exec.Command("/usr/bin/git", "-C", target.Root, "init", "-q")
 	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("init Podway fixture: %v: %s", err, out)
+		t.Fatalf("init Git fixture: %v: %s", err, out)
 	}
-	return bindPodwayTarget(t, target)
+	return bindGitTarget(t, target)
 }
 
-func bindPodwayTarget(t *testing.T, target Target) Target {
+func bindGitTarget(t *testing.T, target Target) Target {
 	t.Helper()
 	dir, err := os.Open(target.Root)
 	if err != nil {
@@ -340,7 +340,7 @@ func bindPodwayTarget(t *testing.T, target Target) Target {
 	defer dir.Close()
 	row, err := anchors.CurrentWorktree(t.Context(), dir)
 	if err != nil || row.Ref == "" {
-		t.Fatalf("resolve Podway fixture: %v", err)
+		t.Fatalf("resolve Git fixture: %v", err)
 	}
 	target.Git, target.Anchor = row.Binding, row.Binding
 	return target

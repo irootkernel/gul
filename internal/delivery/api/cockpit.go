@@ -116,6 +116,7 @@ func (b *BrowserBoundary) cockpit(c *router.Router, download bool) http.Handler 
 			if result.Status == http.StatusNotModified || result.Status == http.StatusNoContent {
 				w.WriteHeader(result.Status)
 			} else {
+				// Keep the typed page on Invoke, including an explicit null cursor.
 				writeCockpitJSON(w, http.StatusOK, result)
 			}
 			return

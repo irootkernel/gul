@@ -29,7 +29,6 @@ import (
 	"time"
 
 	"github.com/rootkernel/gul/internal/app"
-	"github.com/rootkernel/gul/internal/cockpit/clirunner"
 	"github.com/rootkernel/gul/internal/cockpit/contracts"
 	"github.com/rootkernel/gul/internal/cockpit/router"
 	"github.com/rootkernel/gul/internal/cockpit/serviceclient"
@@ -40,6 +39,7 @@ import (
 	"github.com/rootkernel/gul/internal/host"
 	"github.com/rootkernel/gul/internal/storage"
 	"github.com/rootkernel/gul/internal/workspace"
+	"github.com/rootkernel/gul/test/acceptance/checks"
 )
 
 const remoteName = "gul-init01.fixture.ts.net"
@@ -144,7 +144,6 @@ func run() (result error) {
 	record := config.Record{Schema: config.Schema, Revision: 1, Port: *port, TailnetHost: endpoint,
 		WorkspaceRoots: []string{workspaceRoot}, SetupComplete: true}
 	var elapsed atomic.Int64
-	var markerReads atomic.Int64
 	start := time.Now().UTC().Truncate(time.Second)
 	var store *storage.Store
 	h := host.New(host.Config{DataDirectory: data, Port: *port, TailnetHost: endpoint,
@@ -154,11 +153,7 @@ func run() (result error) {
 		SettingsInitial: &record, SettingsEffective: record,
 		SessionClock:    func() time.Time { return start.Add(time.Duration(elapsed.Load())) },
 		CockpitServices: map[domain.ToolID]host.CockpitService{domain.ToolSorage: tools.binding},
-		CockpitGaoriMarker: func(context.Context, clirunner.Target) (string, error) {
-			markerReads.Add(1)
-			raw, err := os.ReadFile(tools.gaori + ".marker")
-			return string(raw), err
-		},
+
 		Features: func(_ *app.Core, s *storage.Store) api.FeatureHandlers {
 			store = s
 			return api.FeatureHandlers{}
@@ -268,7 +263,7 @@ func run() (result error) {
 			case "counters":
 				response["gaoriReads"] = tools.count(".reads")
 				response["gaoriHandshakes"] = tools.count(".handshakes")
-				response["markerReads"] = markerReads.Load()
+				response["markerReads"] = tools.count(".markers")
 				response["adminState"] = tools.admin.Load()
 				response["redirectHits"] = redirectHits.Load()
 				tools.mu.Lock()
@@ -540,19 +535,34 @@ func (s *demoTools) setGaori(state string) error {
 		if err := os.Remove(s.gaori + ".target"); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
-		major := 1
+		handshake := checks.Handshake(nil)
 		if state == "incompatible" {
-			major = 999
+			handshake.ReadSchemas[0].Schema = "gaori.runs-list/v999"
 		}
-		handshake := fmt.Sprintf(`{"name":"gaori","version":"v0.2.10","read_schemas":[{"command":"runs list","schema":"gaori.runs-list/v%d","remote":true,"local_effects":["cache","lock"],"network_flags":["--refresh"]}],"errors":[{"code":"TARGET","exit_code":5,"action_class":"target_incompatible","retryable":false}]}`, major)
+		handshake.Errors = append(handshake.Errors, contracts.ErrorEntry{Code: "TARGET", ExitCode: new(5), ActionClass: contracts.ActionTargetIncompatible, Retryable: new(false)})
+		wire, err := json.Marshal(handshake)
+		if err != nil {
+			return err
+		}
 		const script = `#!/bin/sh
 if [ "$*" = "version --contract --json" ]; then
     printf 'h\n' >> "$0.handshakes"
     printf '%s\n' 'HANDSHAKE'
     exit 0
 fi
-[ "$#" -eq 5 ] && [ "$1 $2" = "runs list" ] && [ "$3" = --json ] && [ "$4" = --repo ] && [ -d "$5" ] || exit 91
-printf '%s\n' "$5" >> "$0.reads"
+[ "$1 $2" = "runs list" ] || exit 91
+shift 2
+if [ "$1 $2 $3" = "--limit 1 --include-running" ]; then
+    shift 3
+    [ "$#" -eq 3 ] && [ "$1 $2" = "--json --repo" ] && [ -d "$3" ] || exit 91
+    printf 'p\n' >> "$0.markers"
+    /bin/cat "$0.output"
+    exit 0
+elif [ "$1" = "--include-running" ]; then
+    shift
+fi
+[ "$#" -eq 3 ] && [ "$1 $2" = "--json --repo" ] && [ -d "$3" ] || exit 91
+printf '%s\n' "$3" >> "$0.reads"
 while [ -f "$0.busy" ]; do /bin/sleep 0.02; done
 if [ -f "$0.target" ]; then
     printf '%s\n' '{"schema":"gaori.error/v1","tool_version":"v0.2.10","error":{"code":"TARGET","retryable":false}}'
@@ -560,7 +570,7 @@ if [ -f "$0.target" ]; then
 fi
 /bin/cat "$0.output"
 `
-		if err := os.WriteFile(s.gaori+".new", []byte(strings.Replace(script, "HANDSHAKE", handshake, 1)), 0o700); err != nil {
+		if err := os.WriteFile(s.gaori+".new", []byte(strings.Replace(script, "HANDSHAKE", string(wire), 1)), 0o700); err != nil {
 			return err
 		}
 		return os.Rename(s.gaori+".new", s.gaori)
@@ -570,11 +580,9 @@ fi
 }
 
 func (s *demoTools) marker(title string) error {
-	raw := fmt.Sprintf(`{"schema":"gaori.runs-list/v1","tool_version":"v0.2.10","source":{"revision":%q},"data":{"title":%q}}`, title, title)
-	if err := os.WriteFile(s.gaori+".output", []byte(raw), 0o600); err != nil {
-		return err
-	}
-	return os.WriteFile(s.gaori+".marker", []byte(title), 0o600)
+	_, schema := contracts.GaoriReadBinding("runs list")
+	raw := fmt.Sprintf(`{"schema":%q,"tool_version":%q,"source":{"revision":%q},"data":{"runs":[{"command_id":%q}]}}`, schema, checks.Version, title, title)
+	return os.WriteFile(s.gaori+".output", []byte(raw), 0o600)
 }
 
 func (s *demoTools) count(suffix string) int {

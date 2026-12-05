@@ -22,7 +22,7 @@ const describeFixture = `{
 const handshakeFixture = `{
  "name":"gaori","version":"v1.2.3","future":{"arbitrary":true},"NAME":"ignored",
  "read_schemas":[
-  {"command":"runs list","schema":"gaori.runs-list/v1","remote":true,"local_flags":["--config"],"network_flags":["--refresh"],"local_effects":["lock","cache"]},
+  {"command":"runs list","schema":"gaori.runs-list/v1","remote":true,"local_flags":["--config"],"network_flags":["--network"],"local_effects":["lock","cache"]},
   {"command":"","schemas":["gaori.first/v1","gaori.second/v2"],"selector":"contract_generation","remote":false,"class":"read_with_effect","effects":["provider-network"]}
  ],
  "errors":[{"code":"config_not_found","exit_code":2,"action_class":"empty","retryable":false}]
@@ -89,7 +89,7 @@ func TestReadHandshakePreservesFields(t *testing.T) {
 		Name: domain.ToolGaori, Version: "v1.2.3",
 		ReadSchemas: []CLIRead{
 			{Command: "runs list", Schema: "gaori.runs-list/v1", Remote: new(true), Class: "read",
-				LocalFlags: []string{"--config"}, NetworkFlags: []string{"--refresh"}, LocalEffects: []string{"lock", "cache"}},
+				LocalFlags: []string{"--config"}, NetworkFlags: []string{"--network"}, LocalEffects: []string{"lock", "cache"}},
 			{Command: "", Schemas: []string{"gaori.first/v1", "gaori.second/v2"}, Remote: new(false),
 				Class: "read_with_effect", Effects: []string{"provider-network"}, Selector: "contract_generation"},
 		},

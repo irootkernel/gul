@@ -150,8 +150,14 @@ func (t *Tool) Read(ctx context.Context, req Request, previous Snapshot) (Result
 			retry := req.Purpose != PurposePoll && req.Purpose != PurposeMarker && req.Purpose != PurposeTerminal
 			if t.reg.ID == domain.ToolPodway && req.ReadID == "history dag" {
 				completed = t.readPodwayDAG(ctx, call, req.Params, retry)
+			} else if t.reg.ID == domain.ToolGaori && req.ReadID == "excerpt" {
+				completed = t.readGaoriExcerpt(ctx, req, call)
 			} else {
 				completed = t.read(ctx, call, retry)
+				if t.reg.ID == domain.ToolGaori && req.ReadID == "runs show" && req.Params.AttemptID != "" &&
+					completed.err == nil && completed.result.HasData() && !completed.result.MatchesGaoriAttempt(req.Params.AttemptID) {
+					completed = readCompletion{err: contracts.ErrGaoriExcerptEvidence}
+				}
 			}
 			record(completed)
 		}

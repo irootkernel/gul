@@ -33,7 +33,7 @@ func validWorktreeSelection(viewer Viewer) bool {
 	if viewer.WorktreeRef == "" && len(viewer.WorktreeRefs) == 0 {
 		return true
 	}
-	if viewer.Tool != domain.ToolPodway || viewer.Workspace == "" || viewer.Review != "" || len(viewer.WorktreeRefs) > sourceLimit {
+	if (viewer.Tool != domain.ToolPodway && viewer.Tool != domain.ToolGaori) || viewer.Workspace == "" || viewer.Review != "" || len(viewer.WorktreeRefs) > sourceLimit {
 		return false
 	}
 	seen := make(map[anchors.Ref]bool)

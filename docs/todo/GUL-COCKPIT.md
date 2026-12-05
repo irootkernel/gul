@@ -339,26 +339,15 @@ for exact Close confirmation before Gul-controlled navigation.
 
 ### 4.4 E22 and E23: Checks (Gaori)
 
-- Following the E20 fixture-harness pattern, E22-T5 and E22-T6 build the
-  final I4 `OBSRV`+`LIVEM` Gaori adapter and complete Checks views once
-  against a reusable Gaori I4 contract fixture binary and acceptance harness
-  (`test/acceptance/checks/`, explicitly marked as non-normative consumer
-  expectations with parameterized schema names for the Gaori handoff),
-  retiring E18's unused `FlatSchemas` fallback and avoiding throwaway
-  pre-`OBSRV` `v0.1.20` registration code. Gul reads only commands that
-  `read_schemas` lists as `remote: true`, under `PinSchemaRange`,
-  required-read completeness validation (failing closed as `incompatible` on
-  pre-`OBSRV` or intermediate pre-cutover Gaori releases missing required
-  reads such as `runs list`), and exact-schema-value envelope selection
-  (R1-07, D51).
-- Against an isolated clean `gaori v0.1.20` (`671b08e`) build, E22-T5
-  verifies fail-closed `incompatible` registration at handshake (leaving
-  other cockpit areas usable), and unit tests separately confirm that flat
-  `gaori-command-stats.v1` and `gaori-command-estimate.v1` outputs never
-  mis-trigger envelope decoding. E23-T2 reconciles any final wire
-  differences in the E22-T5 adapter/DTOs/harness and affected E22-T6 views
-  against the delivered `LIVEM`+`OBSRV` cutover build and cuts Checks over
-  to the pinned real binary.
+- E22-T5 adds the I4 `OBSRV`+`LIVEM` adapter and a reusable contract
+  fixture for E22-T6. The fixture is a non-normative set of Gul consumer
+  expectations. Schema names are configurable for the Gaori handoff. The
+  adapter requires all five Checks reads to declare `remote: true` and
+  match both `PinSchemaRange` and an exact Gul DTO (R1-07, D51).
+- The isolated v0.1.20 (`671b08e`) test checks that Gaori fails at
+  handshake while Workflows, Library, Dolgorae and Workspaces remain
+  usable. E23-T2 reconciles the adapter, fixture and affected Checks views
+  against the delivered `LIVEM`+`OBSRV` build and pins that binary.
 - Gaori allocates runs per checkout, and linked worktrees share one project
   ref. Gul reuses E22-T2's server-side linked-worktree inventory, keys Gaori
   refs by worktree and uses the project ref for grouping only.
@@ -621,6 +610,7 @@ The interface specification keeps its own open-items list. Section 10 links the 
 | 2026-12-05 | E22-T2 added authorized linked-worktree inventory, per-worktree CLI validation and marker-driven Podway Watch with cached reconnect baselines. Before independent review, the unsandboxed Go race run passed (exit 0) for `./internal/cockpit/...`, `./internal/workspace`, `./internal/delivery/api` and the cockpit, Podway and worktree tests in `./internal/host`. The run used isolated Podway v0.2.19. The SOT checks and `git diff --check` also passed. |
 | 2026-12-05 | E22-T3 added read-only Workflow views, worktree inventory revalidation on Watch resync and the pre-PANEL archive cap notice. Unsandboxed checks passed: `make frontend-check`, `bun run typecheck`, Bun frontend tests, `go test -race ./internal/delivery/api`, `TestBrowserAndHTML`, SOT checks and `git diff --check`. The seven `TestProductionBoundaries` failures for `router`/`fanin` importing `internal/cockpit/anchors` were already present at `ae2028c`. |
 | 2026-12-05 | E22-T4 added isolated Podway v0.2.19 (`669c6f86`) host qualification, bidirectional D50 subtests, and `TestToolReadOnly`. `TestProductionBoundaries` allows `router` and `fanin` to import `anchors`. With `GUL_E22_PODWAY_BIN` unset, the full Go race run passed for `./internal/archtest`, `./internal/cockpit/...`, `./internal/host`, and `./test/acceptance/...`. With the variable set to the isolated v0.2.19 binary, the focused race run passed `TestPodwayV0219Contract`, `TestCockpitPodwayV0219Qualification`, and all six `TestCockpitPodwayD50` subtests. `make frontend-check`, the SOT checks, and `git diff --check` also passed. |
+| 2026-12-05 | E22-T5 added the five-read Gaori I4 adapter, linked-worktree Watch, verified excerpt delivery, the reusable non-normative Checks fixture (`test/acceptance/checks/`), and the Gaori read-only architecture guard. Unsandboxed Go race runs passed for `./internal/archtest`, `./internal/domain`, `./internal/cockpit/...`, `./internal/workspace`, `./internal/settings`, `./internal/config`, `./internal/delivery/api`, and `./internal/host` (`TestCockpitGaoriChecks`, `TestCockpitGaoriHandshakePolicy`, `TestCockpitGaoriV0120Incompatible` against isolated `gaori v0.1.20`, `TestCockpitPlatformAcceptance`, and `TestCockpitPodwayD50`), along with SOT checks and `git diff --check`. |
 
 ## 10. Review items for first Tasks
 
@@ -750,11 +740,11 @@ They keep display metadata and discard payloads for unsupported event kinds.
 
 | Review | Item | Owning Task | Master question |
 | --- | --- | --- | --- |
-| R1-16 | The specification body does not carry D5's `excerpt_sha256` verification, and the handling of a legacy record without a digest is undefined | E22-T5, E23-T2; Gaori OBSRV-001 | None |
-| R1-27 | A valid Gaori `scoped.<run-id>.<command-id>` can exceed the 187 characters a ref allows | E22-T5, E23-T2, E30-T1; Gaori CTXRF-001 | None |
-| R4-19 | Gaori's `failure.file` can hold an absolute path taken from raw output. The field needs a place in the remote projection | E22-T5, E23-T2; Gaori OBSRV-001 | None |
-| R2-24, R4-22 | A scoped ref names a slot that can be rerun, and the digest check binds to the current attempt. A selection must carry `attempt_id` from the row to the detail and the excerpt | E22-T5, E23-T2, E23-T3; Gaori OBSRV-001 | None |
-| R1-39 | The commit join keys named for the time before refs are still planned fields. For a workspace or staged target Mulgae's `head_oid` is HEAD at admission, not the reviewed content | E22-T5, E23-T2, E26-T2; Gaori OBSRV-001, Mulgae TASK-113 | None |
+| R1-16 | Gul verifies the decoded excerpt bytes against the current attempt's producer digest. For a legacy record without a digest, Invoke returns `legacy_unverified` and omits the content. | E22-T5, E23-T2; Gaori OBSRV-001 | None |
+| R1-27 | Gul issues an I5 run ref only when the native ID fits the 187-character limit and matches the I5 grammar. Oversize IDs remain usable as operands in the verified checkout. | E22-T5, E23-T2, E30-T1; Gaori CTXRF-001 | None |
+| R4-19 | The Checks DTO omits `failure.file`, artifact locators and host paths. Excerpt text is path-redacted and JSON-escaped after digest verification. | E22-T5, E23-T2; Gaori OBSRV-001 | None |
+| R2-24, R4-22 | The selected checkout and native run ID bind list and detail. `runs show` checks the selected `AttemptID` when supplied. Excerpt requires it and checks the attempt on both producer reads. A missing or changed attempt yields a conflict without content. | E22-T5, E23-T2, E23-T3; Gaori OBSRV-001 | None |
+| R1-39 | Gul accepts only a full lowercase 40- or 64-character nonzero producer `git_revision` for Gaori commit joins. Missing or invalid revisions remain unknown. The Mulgae `head_oid` still records HEAD at admission for workspace and staged targets. | E22-T5, E23-T2, E26-T2; Gaori OBSRV-001, Mulgae TASK-113 | None |
 
 ### E26 and E27 (Haepari)
 

@@ -16,6 +16,7 @@ import (
 	"github.com/rootkernel/gul/internal/cockpit/anchors"
 	"github.com/rootkernel/gul/internal/cockpit/contracts"
 	"github.com/rootkernel/gul/internal/cockpit/fanin"
+	"github.com/rootkernel/gul/internal/cockpit/router"
 	"github.com/rootkernel/gul/internal/domain"
 	"github.com/rootkernel/gul/internal/workspace"
 )
@@ -67,7 +68,7 @@ func (b *BrowserBoundary) cockpitWatch(events *fanin.Broker) http.HandlerFunc {
 
 		var input cockpitWatchRequest
 		if !cockpitEventRequest(w, r, &input) || !cockpitSelector(input.Workspace) ||
-			!cockpitSelector(input.Review) || len(input.After) > 128 || input.Tool != "" && input.Tool != domain.ToolHaeryong && input.Tool != domain.ToolPodway {
+			!cockpitSelector(input.Review) || len(input.After) > 128 || input.Tool != "" && input.Tool != domain.ToolHaeryong && !router.WorktreeTools(input.Tool) {
 			http.Error(w, "invalid cockpit watch request", http.StatusBadRequest)
 			return
 		}

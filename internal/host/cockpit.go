@@ -52,7 +52,6 @@ type cockpitRegistry struct {
 	cli            *clirunner.Runner
 	registered     map[domain.ToolID]*cockpitRegistration
 	events         *fanin.Broker
-	gaoriMarker    func(context.Context, clirunner.Target) (string, error)
 	inventoryMu    sync.Mutex
 	inventories    map[inventoryKey]cachedInventory
 	inventoryOrder []inventoryKey
@@ -219,10 +218,14 @@ func (r *cockpitRegistry) resolveTarget(ctx context.Context, tool domain.ToolID,
 		}
 		target.Workspace = clirunner.Target{WorkspaceID: id, Root: attachment.CanonicalRoot}
 		if router.WorktreeTools(tool) {
-			target.Workspace, err = r.worktreeTarget(ctx, attachment, ref)
-			if err != nil {
+			selected, err := r.worktreeTarget(ctx, attachment, ref)
+			if err == nil {
+				target.Workspace = selected
+			} else if tool != domain.ToolGaori || ref != "" {
 				return target, err
 			}
+			// A target-less Gaori read only needs the authorized attachment.
+			// The runner rejects a targeted read without a Git binding.
 		}
 		target.CurrentWorkspace = func(ctx context.Context, subject string) bool {
 			current, err := r.workspaces.VerifyLocalIdentity(ctx, subject, id)

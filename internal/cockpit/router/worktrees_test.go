@@ -32,17 +32,24 @@ func TestWorktreeRequestsFailBeforeDispatch(t *testing.T) {
 	if _, failure := r.Download(t.Context(), remote, input); failure == nil || calls != 0 {
 		t.Fatalf("download accepted a worktree ref: %+v", failure)
 	}
-	input.Tool = domain.ToolGaori
+	input.Tool = domain.ToolMulgae
 	if _, failure := r.Invoke(t.Context(), remote, input); failure == nil || calls != 0 {
-		t.Fatalf("Gaori accepted a worktree ref: %+v", failure)
+		t.Fatalf("Mulgae accepted a worktree ref: %+v", failure)
 	}
 	input.Tool, input.WorktreeRef = domain.ToolPodway, "aq:git:repo:"+strings.Repeat("a", 64)
 	if _, failure := r.Invoke(t.Context(), remote, input); failure == nil || calls != 0 {
 		t.Fatalf("non-worktree ref reached resolution: %+v", failure)
 	}
 	input.WorktreeRef = ref
-	if _, failure := r.Invoke(t.Context(), remote, input); failure == nil || calls != 1 {
-		t.Fatalf("valid ref did not use worktree resolution: %+v", failure)
+	for i, tool := range []domain.ToolID{domain.ToolPodway, domain.ToolGaori} {
+		input.Tool = tool
+		if _, failure := r.Invoke(t.Context(), remote, input); failure == nil || calls != i+1 {
+			t.Fatalf("%s did not use worktree resolution: %+v", tool, failure)
+		}
+	}
+	input.Workspace, input.WorktreeRef = "", ""
+	if _, failure := r.Invoke(t.Context(), remote, input); failure == nil || calls != 2 {
+		t.Fatalf("Gaori read without an authorized Workspace reached resolution: %+v", failure)
 	}
 	if _, failure := r.ListWorktrees(t.Context(), Access{}, domain.ToolPodway, "workspace"); failure == nil {
 		t.Fatal("unauthenticated inventory request passed")

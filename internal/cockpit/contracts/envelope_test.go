@@ -2,6 +2,7 @@ package contracts
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -179,30 +180,35 @@ func TestDecodePodwayAndIncompatibilityScope(t *testing.T) {
 }
 
 func TestGaoriBranchesByRegisteredSchemaValue(t *testing.T) {
-	reg := ReadRegistration{Tool: domain.ToolGaori, ID: "runs stats", Profile: ProfileGaori, ToolVersion: "0.2.0",
-		Schemas: []string{"gaori.runs-stats/v1"}, FlatSchemas: []string{"gaori-command-stats.v1"},
-		Errors: []ErrorEntry{exitEntry("config_not_found", 2, ActionEmpty)}}
-	for _, raw := range []string{
-		`{"schema":"gaori.runs-stats/v1","tool_version":"v0.2.0","source":{"revision":"r"},"data":{"schema":"gaori-command-stats.v1","new":true}}`,
-		`{"schema":"gaori-command-stats.v1","new":true}`,
+	for _, tc := range []struct{ read, flat string }{
+		{"runs stats", "gaori-command-stats.v1"},
+		{"runs estimate", "gaori-command-estimate.v1"},
 	} {
-		got := readFixture(t, reg, raw, new(0))
-		if string(got.LocalData()) != `{"new":true,"schema":"gaori-command-stats.v1"}` {
-			t.Fatalf("unexpected data %s", got.LocalData())
-		}
-	}
-	got := readFixture(t, reg, `{"schema":"gaori.error/v1","tool_version":"v0.2.0","error":{"code":"config_not_found","retryable":false}}`, new(2))
-	if failure, ok := got.Failure(); !ok || failure.Class != ActionEmpty {
-		t.Fatalf("Gaori failure=%+v", failure)
-	}
-	for _, raw := range []string{`{"schema":"gaori-command-estimate.v1"}`, `{"schema":"gaori.runs-stats/v2","data":{}}`, `{"new":true}`} {
-		if got, err := DecodeRead(reg, ReadInput{Body: []byte(raw), ExitCode: new(0)}); !errors.Is(err, ErrIncompatible) || got.LocalData() != nil {
-			t.Fatalf("accepted unregistered Gaori shape %q: %v", raw, err)
-		}
-	}
-	reg.ID, reg.FlatSchemas = "runs list", []string{""}
-	if got := readFixture(t, reg, `{"runs":[]}`, new(0)); string(got.LocalData()) != `{"runs":[]}` {
-		t.Fatal("schema-less registered flat read lost")
+		t.Run(tc.read, func(t *testing.T) {
+			_, schema := GaoriReadBinding(tc.read)
+			reg := ReadRegistration{Tool: domain.ToolGaori, ID: tc.read, Profile: ProfileGaori,
+				ToolVersion: "v0.2.0", Schemas: []string{schema},
+				Errors: []ErrorEntry{exitEntry("config_not_found", 2, ActionEmpty)}}
+			envelope := fmt.Sprintf(`{"schema":%q,"tool_version":"v0.2.0","source":{"revision":"r"},"data":{"schema":%q}}`, schema, tc.flat)
+			got := readFixture(t, reg, envelope, new(0))
+			if string(got.LocalData()) != fmt.Sprintf(`{"schema":%q}`, tc.flat) {
+				t.Fatalf("unexpected data %s", got.LocalData())
+			}
+			for _, raw := range []string{
+				strings.Replace(envelope, schema, tc.flat, 1),
+				fmt.Sprintf(`{"schema":%q}`, tc.flat),
+				strings.Replace(envelope, schema, schema+"0", 1),
+				`{"new":true}`,
+			} {
+				if got, err := DecodeRead(reg, ReadInput{Body: []byte(raw), ExitCode: new(0)}); !errors.Is(err, ErrIncompatible) || got.LocalData() != nil {
+					t.Fatalf("accepted unregistered Gaori shape %q: %v", raw, err)
+				}
+			}
+			got = readFixture(t, reg, `{"schema":"gaori.error/v1","tool_version":"v0.2.0","error":{"code":"config_not_found","retryable":false}}`, new(2))
+			if failure, ok := got.Failure(); !ok || failure.Class != ActionEmpty {
+				t.Fatalf("Gaori failure=%+v", failure)
+			}
+		})
 	}
 }
 
@@ -271,6 +277,37 @@ func TestGaebokchiPublishedExitErrorsAndCancellation(t *testing.T) {
 		got = readFixture(t, reg, `{"results":[]}`, &tc.exit)
 		if _, failed := got.Failure(); failed || got.Cancelled || got.KeepSnapshot() || got.LocalData() == nil {
 			t.Fatalf("exit %d with snapshot: %+v", tc.exit, got)
+		}
+	}
+}
+
+func TestGaoriListPreservesCursorAndIdentity(t *testing.T) {
+	_, schema := GaoriReadBinding("runs list")
+	reg := ReadRegistration{Tool: domain.ToolGaori, ID: "runs list", Profile: ProfileGaori, Remote: true, Schemas: []string{schema}}
+	valid, oversize := strings.Repeat("a", 187), strings.Repeat("b", 188)
+	oid := strings.Repeat("c", 40)
+	wire := fmt.Sprintf(`{"schema":%q,"tool_version":"v1","source":{"revision":%q},"data":{"runs":[{"native_id":%q,"git_revision":%q},{"native_id":%q,"git_revision":"invalid"}]},"page":{"next_cursor":"next-2"}}`,
+		schema, oid, valid, oid, oversize)
+	got := readFixture(t, reg, wire, new(0))
+	data, err := ProjectRemote(got)
+	if err != nil || string(got.Metadata().NextCursor) != `"next-2"` ||
+		string(data) != fmt.Sprintf(`{"runs":[{"git_revision":%q,"native_id":%q,"run_ref":%q},{"native_id":%q}]}`, oid, valid, "aq:gaori:run:"+valid, oversize) {
+		t.Fatalf("list cursor or identity: %s, %+v, %v", data, got.Metadata(), err)
+	}
+	nullPage := strings.Replace(wire, `"next-2"`, "null", 1)
+	if got := readFixture(t, reg, nullPage, new(0)); string(got.Metadata().NextCursor) != "null" {
+		t.Fatal("explicit null cursor lost")
+	}
+	badPage := strings.Replace(wire, `"next-2"`, `"/private/tmp/secret"`, 1)
+	if got, err := DecodeRead(reg, ReadInput{Body: []byte(badPage), ExitCode: new(0)}); !errors.Is(err, ErrIncompatible) || got.HasData() {
+		t.Fatalf("unsafe cursor did not fail closed: %v", err)
+	}
+}
+
+func TestGaoriGitRevisionOmitsNullOID(t *testing.T) {
+	for _, length := range []int{40, 64} {
+		if out := projectGaoriRun(object{"git_revision": strings.Repeat("0", length)}); out["git_revision"] != nil {
+			t.Fatalf("projected %d-character null OID: %v", length, out)
 		}
 	}
 }

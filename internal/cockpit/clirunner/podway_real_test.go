@@ -32,7 +32,7 @@ func TestPodwayV0219Contract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	target := bindPodwayTarget(t, Target{Root: worktree, WorkspaceID: "fixture"})
+	target := bindGitTarget(t, Target{Root: worktree, WorkspaceID: "fixture"})
 	read := func(id, schema string, params ReadParams, remote bool) Result {
 		t.Helper()
 		got, err := tool.Read(t.Context(), Request{ReadID: id, Target: target,
@@ -78,7 +78,7 @@ func TestPodwayV0219Contract(t *testing.T) {
 func TestPodwayGenerationTwoArgv(t *testing.T) {
 	f := newFixture(t, domain.ToolPodway, fixtureSpec{})
 	tool := registerFixture(t, testRunner(), f)
-	target := newPodwayTarget(t)
+	target := newGitTarget(t)
 	attempt := &PodwayAttempt{BaseDigest: "sha256:base", Node: "work", AttemptID: "attempt", GroupExecutionID: "group", GroupDigest: "sha256:group"}
 	const scoped = `{"session":"s","base_digest":"sha256:base","scope":{"definition_digest":"sha256:group","group_execution_id":"group","kind":"group"},"node":"work","attempt":"attempt"}`
 	cases := []struct {

@@ -11,6 +11,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/rootkernel/gul/internal/cockpit/clirunner"
 	"github.com/rootkernel/gul/internal/cockpit/contracts"
 	"github.com/rootkernel/gul/internal/cockpit/serviceclient"
 	"github.com/rootkernel/gul/internal/domain"
@@ -406,16 +407,20 @@ func TestGaoriListRequiresChangeAndPodwayBusyBacksOff(t *testing.T) {
 		var listCalls, busyCalls atomic.Int32
 		gaori := fixtureSource(domain.ToolGaori, "runs list", "poll")
 		gaori.CLIRead = "runs list"
-		gaori.Change = func(context.Context) (string, error) {
+		gaori.Resource = "aq:git:worktree:" + strings.Repeat("a", 64)
+		gaori.Gaori = &GaoriSource{Read: func(_ context.Context, params clirunner.ReadParams, _ func(context.Context) bool) (contracts.ReadResult, error) {
+			revision := "initial"
 			if committed.Load() {
-				return "committed", nil
+				revision = "committed"
 			}
-			return "initial", nil
-		}
-		gaori.Read = func(context.Context, string) (Observation, error) {
-			listCalls.Add(1)
-			return Observation{}, nil
-		}
+			if params.Limit == 0 {
+				listCalls.Add(1)
+			}
+			_, schema := contracts.GaoriReadBinding("runs list")
+			reg := contracts.ReadRegistration{Tool: domain.ToolGaori, ID: "runs list", Profile: contracts.ProfileGaori, Schemas: []string{schema}}
+			body := fmt.Appendf(nil, `{"schema":%q,"tool_version":"v1","source":{"revision":%q},"data":{"runs":[]}}`, schema, revision)
+			return contracts.DecodeRead(reg, contracts.ReadInput{Body: body, ExitCode: new(0)})
+		}}
 		podway := fixtureSource(domain.ToolPodway, "status --compact", "poll")
 		podway.CLIRead = "status --compact"
 		podway.Read = func(context.Context, string) (Observation, error) {

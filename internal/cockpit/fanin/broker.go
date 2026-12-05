@@ -47,16 +47,19 @@ type Viewer struct {
 // Key identifies a declared stream and its normalized, host-resolved resource.
 // Resource is internal and is never copied into browser frames.
 type Key struct {
-	Tool     domain.ToolID
-	Stream   string
-	Resource string
-	worktree anchors.WorktreeBinding // Separates replaced Git bindings with the same ref.
+	Tool      domain.ToolID
+	Stream    string
+	Resource  string
+	worktree  anchors.WorktreeBinding // Separates replaced Git bindings with the same ref.
+	workspace string                  // Gaori authorization is bound to the attached Workspace.
 }
 
 type Observation struct {
 	Native               []byte
 	Read                 *contracts.ReadResult
 	Podway               *podwaySnapshot
+	gaoriState           string
+	observedAt           time.Time
 	Marker               string
 	Pair                 *serviceclient.ChangeMarker
 	LibraryPolicyChanged bool
@@ -77,7 +80,7 @@ type Source struct {
 
 	CLIRead  string
 	Podway   *PodwaySource
-	Change   func(context.Context) (string, error) // Registered Gaori list change marker.
+	Gaori    *GaoriSource
 	Terminal func(context.Context, string) (string, []Observation)
 
 	Remote          bool // Includes verified event/read policy and an exact DTO.
@@ -278,6 +281,9 @@ func (b *Broker) install(sub *Subscription, sources []Source) {
 		}
 		if source.Podway != nil {
 			source.Key.worktree = source.Podway.Target.Git
+		} else if source.Gaori != nil {
+			source.Key.worktree = source.Gaori.Target.Git
+			source.Key.workspace = source.Gaori.Target.WorkspaceID
 		}
 		state := b.tool(source.Tool)
 		if state.generation > source.Generation {
@@ -317,13 +323,17 @@ func (b *Broker) hasOlderSource(source Source) bool {
 
 func (s Source) valid() bool {
 	if !slices.Contains(domain.ToolIDs(), s.Tool) || s.Tool == domain.ToolDolgorae || s.Stream == "" ||
-		!safeLabel(s.DataKey) || s.Read == nil && s.Podway == nil {
+		!safeLabel(s.DataKey) || s.Read == nil && s.Podway == nil && s.Gaori == nil {
 		return false
 	}
 	if s.Podway != nil {
 		ref, err := anchors.ParseWorktreeRef(string(s.Podway.Ref))
 		return err == nil && string(ref) == s.Resource && s.Tool == domain.ToolPodway &&
 			s.Mode == "poll" && s.CLIRead == "status --compact" && s.Podway.Read != nil
+	}
+	if s.Tool == domain.ToolGaori {
+		_, err := anchors.ParseWorktreeRef(s.Resource)
+		return err == nil && s.Gaori != nil && s.Gaori.Read != nil && s.Mode == "poll" && validCLIPoll(s)
 	}
 	switch s.Mode {
 	case "sse", "ndjson":
@@ -332,7 +342,7 @@ func (s Source) valid() bool {
 		return s.Baseline != nil && s.Wait != nil
 	case "poll":
 		return s.Tool != domain.ToolSanho && s.Tool != domain.ToolGaebokchi &&
-			(s.Tool != domain.ToolGaori || s.Change != nil) && (s.CLIRead == "" || validCLIPoll(s))
+			(s.CLIRead == "" || validCLIPoll(s))
 	default:
 		return false
 	}

@@ -1278,10 +1278,19 @@ set. Target-less commands and the handshake probe run in `/`, after checking
 the absence of `/.git`. Invoke and SSE retain the requested Workspace for
 access checks and event scope.
 
-Until the later producer integrations, Gaori requires `runs list`. Mulgae
-Watch requires `runs list`, `status`, `inspect` and `findings`. For both tools
-the registered schema range determines which declared schemas Gul consumes.
-Gaori's flat compatibility schemas remain through E22-T5.
+Gaori Checks requires `runs list`, `runs show`, `excerpt`, `runs stats`
+and `runs estimate`. A producer may declare `stats` or `estimate` as
+the native command. Each required read must declare `remote: true` and
+match both `PinSchemaRange` and an exact Gul envelope schema with a DTO.
+`runs list`, `runs show` and `excerpt` require `target: "repo"` or
+omission. Stats and estimate may also declare `"none"`. Targeted reads
+take `--repo` with the verified physical checkout and use worktree
+identity for caching and health. An absent or incompatible read
+makes the registration incompatible. Gaori's flat stats and estimate
+schema values are valid only inside their matching I4 envelopes.
+
+Mulgae Watch requires `runs list`, `status`, `inspect` and `findings`
+under the registered schema range.
 
 #### D50 addendum, Dolgorae runtime opt-out
 

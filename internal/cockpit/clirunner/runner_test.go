@@ -18,28 +18,20 @@ import (
 	"github.com/rootkernel/gul/internal/domain"
 )
 
-func TestReadPurposeWithLocalEffectsAndNetworkFlags(t *testing.T) {
-	r := testRunner()
-	f := newFixture(t, domain.ToolGaori, fixtureSpec{Handshake: published(domain.ToolGaori, listReads, "[]"), Body: aquariumSuccess("gaori.runs-list/v1")})
-	tool := registerFixture(t, r, f)
-	req := userRead("runs list", newTarget(t))
-	for _, purpose := range []Purpose{PurposePoll, PurposePrefetch} {
-		req.Purpose, req.Params.Refresh = purpose, false
-		if _, err := tool.Read(t.Context(), req, Snapshot{}); err != nil {
-			t.Fatalf("local effects %d: %v", purpose, err)
-		}
-		req.Params.Refresh = true
-		if _, err := tool.Read(t.Context(), req, Snapshot{}); !errors.Is(err, ErrPurpose) {
-			t.Fatalf("network flag %d: %v", purpose, err)
-		}
+func TestGaoriWatchReadRequiresAuthorizedDemand(t *testing.T) {
+	f := newFixture(t, domain.ToolGaori, fixtureSpec{Handshake: published(domain.ToolGaori, listReads, "[]"), Body: aquariumSuccess(gaoriListSchema)})
+	tool := registerFixture(t, testRunner(), f)
+	req := userRead("runs list", newGitTarget(t))
+	req.Purpose = PurposePoll
+	if _, err := tool.Read(t.Context(), req, Snapshot{}); !errors.Is(err, ErrDemand) {
+		t.Fatalf("poll without authorized demand: %v", err)
 	}
-	req.Purpose = PurposeUserRequest
+	req.Authorize = func(context.Context) bool { return true }
 	if _, err := tool.Read(t.Context(), req, Snapshot{}); err != nil {
 		t.Fatal(err)
 	}
-	events := f.events(t, "read")
-	if len(events) != 3 || !slices.Contains(events[2].Argv, "--refresh") {
-		t.Fatalf("effect argv: %+v", events)
+	if events := f.events(t, "read"); len(events) != 1 {
+		t.Fatalf("poll argv: %+v", events)
 	}
 }
 
@@ -175,7 +167,7 @@ func TestToolConcurrencyCaps(t *testing.T) {
 	}{
 		{domain.ToolPodway, 4, "status --compact", "", podwaySuccess, ReadParams{}},
 		{domain.ToolSanho, 2, "status", "", `{"project":"gul"}`, ReadParams{}},
-		{domain.ToolGaori, 1, "runs list", published(domain.ToolGaori, listReads, "[]"), aquariumSuccess("gaori.runs-list/v1"), ReadParams{}},
+		{domain.ToolGaori, 1, "runs list", published(domain.ToolGaori, listReads, "[]"), aquariumSuccess(gaoriListSchema), ReadParams{}},
 		{domain.ToolMulgae, 1, "status", published(domain.ToolMulgae, mulgaeStatus, "[]"), aquariumSuccess("mulgae.run-status/v1"), ReadParams{RunID: "run"}},
 		{domain.ToolGaebokchi, 1, "", "", usageBody, ReadParams{}},
 	} {
@@ -186,8 +178,8 @@ func TestToolConcurrencyCaps(t *testing.T) {
 			req := func() Request {
 				var target Target
 				switch tc.id {
-				case domain.ToolPodway:
-					target = newPodwayTarget(t)
+				case domain.ToolPodway, domain.ToolGaori:
+					target = newGitTarget(t)
 				case domain.ToolGaebokchi:
 				default:
 					target = newTarget(t)
@@ -236,22 +228,19 @@ const retryBody = `{"schema":"gaori.error/v1","tool_version":"v0.2.10","error":{
 func TestRetryUsesOnlyTypedRetryableReadResult(t *testing.T) {
 	for _, tc := range []struct {
 		name, body, table string
-		refresh           bool
 		wantCount         int
 	}{
-		{"retry", retryBody, retryTable, false, 2},
-		{"retryable mismatch", strings.ReplaceAll(retryBody, "true", "false"), retryTable, false, 1},
-		{"non-retry action", retryBody, strings.Replace(retryTable, `"retry"`, `"refresh"`, 1), false, 1},
-		{"unpublished error", retryBody, "[]", false, 1},
-		{"network flag effect", retryBody, retryTable, true, 1},
+		{"retry", retryBody, retryTable, 2},
+		{"retryable mismatch", strings.ReplaceAll(retryBody, "true", "false"), retryTable, 1},
+		{"non-retry action", retryBody, strings.Replace(retryTable, `"retry"`, `"refresh"`, 1), 1},
+		{"unpublished error", retryBody, "[]", 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := testRunner()
 			f := newFixture(t, domain.ToolGaori, fixtureSpec{Handshake: published(domain.ToolGaori, listReads, tc.table),
-				Body: tc.body, Exit: 4, NextBody: aquariumSuccess("gaori.runs-list/v1"), Stderr: "private-stderr"})
+				Body: tc.body, Exit: 4, NextBody: aquariumSuccess(gaoriListSchema), Stderr: "private-stderr"})
 			tool := registerFixture(t, r, f)
-			req := userRead("runs list", newTarget(t))
-			req.Params.Refresh = tc.refresh
+			req := userRead("runs list", newGitTarget(t))
 			got, err := tool.Read(t.Context(), req, priorSnapshot)
 			events := f.events(t, "read")
 			if err != nil || len(events) != tc.wantCount {
@@ -265,7 +254,7 @@ func TestRetryUsesOnlyTypedRetryableReadResult(t *testing.T) {
 				}
 			} else {
 				assertPrior(t, got)
-				if !failed || failure.Retryable != tc.refresh || !strings.Contains(string(native), "private-error-text") ||
+				if !failed || failure.Retryable || !strings.Contains(string(native), "private-error-text") ||
 					string(stderr) != "private-stderr" {
 					t.Fatalf("native or typed failure mismatch: %+v %s %s", failure, native, stderr)
 				}
@@ -296,7 +285,7 @@ func TestRetryBackoffObeysContext(t *testing.T) {
 	tool := registerFixture(t, r, f)
 	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
 	defer cancel()
-	got, err := tool.Read(ctx, userRead("runs list", newTarget(t)), priorSnapshot)
+	got, err := tool.Read(ctx, userRead("runs list", newGitTarget(t)), priorSnapshot)
 	if !errors.Is(err, ErrTimeout) || len(f.events(t, "read")) != 1 {
 		t.Fatalf("backoff did not stop: %v", err)
 	}

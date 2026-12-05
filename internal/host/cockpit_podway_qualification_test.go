@@ -62,7 +62,7 @@ func TestCockpitPodwayD50(t *testing.T) {
 						case domain.ToolTargetIncompatible:
 							podwayScript(t, binary, contracts.PodwayV0219Digest, true)
 						}
-						savePodwayRegistration(t, f, podwayRegistration(binary), id)
+						savePlatformCLIRegistration(t, f, podwayRegistration(binary), id)
 					}
 					if mode.health == domain.ToolTargetIncompatible {
 						request := podwayRequest(id, podwayInventory(t, f.local, id, true).CurrentWorktreeRef)
@@ -98,7 +98,7 @@ func TestCockpitPodwayD50(t *testing.T) {
 			id := f.register(t, ".")
 			binary := filepath.Join(f.root, "podway")
 			podwayScript(t, binary, contracts.PodwayV0219Digest, false)
-			savePodwayRegistration(t, f, podwayRegistration(binary), id)
+			savePlatformCLIRegistration(t, f, podwayRegistration(binary), id)
 			inventory := podwayInventory(t, f.remote, id, false, repo)
 			if len(inventory.Worktrees) != 1 {
 				t.Fatalf("expected one fixture worktree: %+v", inventory)
@@ -139,7 +139,7 @@ func TestCockpitPodwayV0219Qualification(t *testing.T) {
 	rewritePodwayFixtureWriter(t, incompatible)
 
 	id := f.register(t, "repo")
-	savePodwayRegistration(t, f, fixture.Registration(), id)
+	savePlatformCLIRegistration(t, f, fixture.Registration(), id)
 	private := []string{fixture.Root, podwayfixture.ItemCanary}
 	local := podwayInventory(t, f.desktop, id, true)
 	remote := podwayInventory(t, f.remote, id, false, private...)
@@ -296,7 +296,7 @@ func podwayRegistration(binary string) domain.ToolRegistration {
 	}
 }
 
-func savePodwayRegistration(t *testing.T, f *platformFixture, reg domain.ToolRegistration, workspace string) {
+func savePlatformCLIRegistration(t *testing.T, f *platformFixture, reg domain.ToolRegistration, workspace string) {
 	t.Helper()
 	reg.WorkspaceIDs = []string{workspace}
 	store := f.host.cockpitTools.store

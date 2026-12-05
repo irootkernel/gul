@@ -65,7 +65,8 @@ type ReadParams struct {
 	Cursor, SessionID, ExecutionID, DefinitionDigest string
 	RunID, CommandID, FindingID, ItemID, Role        string
 	Attempt                                          *PodwayAttempt
-	Archived, IncludeRunning, Refresh                bool
+	Archived, IncludeRunning                         bool
+	Scope, AttemptID                                 string
 }
 
 // PodwayAttempt is the closed native scoped-attempt selector.
@@ -159,7 +160,7 @@ func validateTarget(reg domain.ToolRegistration, target Target, targetless bool)
 			return rootID{}, ErrTarget
 		}
 	}
-	if target.Git != (anchors.WorktreeBinding{}) || reg.ID == domain.ToolPodway {
+	if target.Git != (anchors.WorktreeBinding{}) || reg.ID == domain.ToolPodway || reg.ID == domain.ToolGaori {
 		if target.Git.RootID != id || !target.WorktreeValid() {
 			return rootID{}, ErrTarget
 		}
@@ -176,7 +177,7 @@ var requiredReads = map[domain.ToolID][]string{
 	domain.ToolPodway:    contracts.PodwayReadIDs(),
 	domain.ToolSanho:     {"status", "log", "preview", "sync --inspect", "state --all"},
 	domain.ToolGaebokchi: {""},
-	domain.ToolGaori:     {"runs list"},
+	domain.ToolGaori:     contracts.GaoriReadIDs(),
 	domain.ToolMulgae:    {"runs list", "status", "inspect", "findings"},
 }
 
@@ -214,9 +215,18 @@ func registeredReads(reg domain.ToolRegistration, handshake contracts.Handshake)
 			}
 			selector, value = "contract_generation", contracts.PodwayGeneration
 		case domain.ToolGaori:
-			if !slices.Contains([]string{"runs list", "runs show", "runs stats", "runs estimate", "excerpt",
-				"config check", "parsers list", "parsers catalog"}, id) {
+			id, schema = contracts.GaoriReadBinding(id)
+			if schema == "" {
 				continue
+			}
+			if entry.Remote == nil || !*entry.Remote || entry.Class != "read" {
+				return nil, fmt.Errorf("%w: required Gaori CLI read %q lacks remote read policy", contracts.ErrIncompatible, id)
+			}
+			if entry.Target != nil && *entry.Target == domain.TargetNone {
+				switch id {
+				case "runs list", "runs show", "excerpt":
+					return nil, fmt.Errorf("%w: Gaori CLI read %q requires a repository target", contracts.ErrIncompatible, id)
+				}
 			}
 		case domain.ToolMulgae:
 			if !slices.Contains([]string{"status", "runs list", "inspect", "findings", "read-finding", "read-report"}, id) {
@@ -229,10 +239,15 @@ func registeredReads(reg domain.ToolRegistration, handshake contracts.Handshake)
 		}
 		var schemas []string
 		for _, declared := range entry.DeclaredSchemas(selector, value) {
-			if declared == schema || reg.Pin.Kind == domain.PinSchemaRange &&
-				reg.ObservedHealth(domain.ToolObservation{Identity: declared}) == domain.ToolCompatible {
-				schemas = append(schemas, declared)
+			if reg.Pin.Kind == domain.PinSchemaRange {
+				if reg.ObservedHealth(domain.ToolObservation{Identity: declared}) != domain.ToolCompatible ||
+					reg.ID == domain.ToolGaori && declared != schema {
+					continue
+				}
+			} else if declared != schema {
+				continue
 			}
+			schemas = append(schemas, declared)
 		}
 		if len(schemas) == 0 {
 			continue
@@ -244,17 +259,8 @@ func registeredReads(reg domain.ToolRegistration, handshake contracts.Handshake)
 		if reg.ID == domain.ToolGaebokchi {
 			entry.Class = "read_with_effect"
 		}
-		var flatSchemas []string
-		if reg.ID == domain.ToolGaori {
-			switch id {
-			case "runs stats":
-				flatSchemas = []string{"gaori-command-stats.v1"}
-			case "runs estimate":
-				flatSchemas = []string{"gaori-command-estimate.v1"}
-			}
-		}
 		reads[id] = readPolicy{entry: entry, registration: contracts.ReadRegistration{
-			Tool: reg.ID, ID: id, Profile: profile, Schemas: schemas, FlatSchemas: flatSchemas, ToolVersion: handshake.Version,
+			Tool: reg.ID, ID: id, Profile: profile, Schemas: schemas, ToolVersion: handshake.Version,
 			Remote: remote && *entry.Remote && reg.Remote, Errors: handshake.Errors,
 		}}
 	}
@@ -314,6 +320,9 @@ func (t *Tool) BackgroundRead(req Request) (contracts.ReadRegistration, error) {
 
 // Targetless reports the effective target from the verified read policy.
 func (t *Tool) Targetless(id string) bool {
+	if t.reg.ID == domain.ToolGaori {
+		id, _ = contracts.GaoriReadBinding(id)
+	}
 	policy, ok := t.reads[id]
 	if !ok {
 		return false
@@ -326,6 +335,9 @@ func (t *Tool) Targetless(id string) bool {
 }
 
 func (t *Tool) prepare(req Request) (invocation, error) {
+	if t.reg.ID == domain.ToolGaori {
+		req.ReadID, _ = contracts.GaoriReadBinding(req.ReadID)
+	}
 	policy, ok := t.reads[req.ReadID]
 	if !ok {
 		return invocation{}, ErrRead
@@ -336,11 +348,13 @@ func (t *Tool) prepare(req Request) (invocation, error) {
 	switch req.Purpose {
 	case PurposeUserRequest, PurposePrefetch:
 	case PurposePoll:
-		if !PollAllowed(t.reg.ID, req.ReadID) || t.reg.ID == domain.ToolGaori && req.Params.Refresh {
+		if !PollAllowed(t.reg.ID, req.ReadID) {
 			return invocation{}, ErrPurpose
 		}
 	case PurposeMarker:
-		if t.reg.ID != domain.ToolPodway || req.ReadID != contracts.PodwayObserveID && req.ReadID != "history dag" {
+		podway := t.reg.ID == domain.ToolPodway && (req.ReadID == contracts.PodwayObserveID || req.ReadID == "history dag")
+		gaori := t.reg.ID == domain.ToolGaori && req.ReadID == "runs list" && req.Params == (ReadParams{Limit: 1, IncludeRunning: true})
+		if !podway && !gaori {
 			return invocation{}, ErrPurpose
 		}
 	case PurposeTerminal:
@@ -352,7 +366,7 @@ func (t *Tool) prepare(req Request) (invocation, error) {
 	}
 
 	targetless := t.Targetless(req.ReadID)
-	if t.reg.ID == domain.ToolPodway && (req.Purpose == PurposePoll || req.Purpose == PurposeMarker) && req.Authorize == nil {
+	if (t.reg.ID == domain.ToolPodway || t.reg.ID == domain.ToolGaori) && (req.Purpose == PurposePoll || req.Purpose == PurposeMarker) && req.Authorize == nil {
 		return invocation{}, ErrDemand
 	}
 	root, err := validateTarget(t.reg, req.Target, targetless)
@@ -379,7 +393,7 @@ func (t *Tool) prepare(req Request) (invocation, error) {
 		policy.registration.Remote = false
 	}
 	effect := policy.entry.Class == "read_with_effect" || carriesFlag(argv, policy.entry.NetworkFlags)
-	if effect && req.Purpose != PurposeUserRequest {
+	if effect && (t.reg.ID == domain.ToolGaori || req.Purpose != PurposeUserRequest) {
 		return invocation{}, ErrPurpose
 	}
 	return invocation{argv: argv, dir: dir, target: req.Target, root: root, targetless: targetless, effect: effect, policy: policy, authorize: req.Authorize}, nil
@@ -392,7 +406,7 @@ func readArgv(policy readPolicy, p ReadParams, purpose Purpose) ([]string, error
 		args.argv = append([]string{"--contract-generation", contracts.PodwayGeneration},
 			strings.Fields(strings.TrimPrefix(id, "--contract-generation "+contracts.PodwayGeneration+" "))...)
 	} else if id != "" {
-		args.argv = strings.Fields(id)
+		args.argv = strings.Fields(policy.entry.Command)
 	}
 	switch tool {
 	case domain.ToolPodway:
@@ -440,19 +454,28 @@ func readArgv(policy readPolicy, p ReadParams, purpose Purpose) ([]string, error
 			args.number("--limit", &p.Limit, 50, 0)
 			args.token("--cursor", &p.Cursor, false)
 			args.toggle("--include-running", &p.IncludeRunning)
-			if slices.Contains(policy.entry.NetworkFlags, "--refresh") {
-				args.toggle("--refresh", &p.Refresh)
+			if p.Scope != "" && !slices.Contains([]string{"standalone", "scoped", "all"}, p.Scope) {
+				return nil, ErrRead
 			}
+			args.token("--scope", &p.Scope, false)
+			args.token("--run-id", &p.RunID, false)
 		case "runs show", "excerpt":
 			args.token("", &p.RunID, true)
+			if p.AttemptID != "" && !validToken(p.AttemptID) {
+				return nil, ErrRead
+			}
 			if id == "excerpt" {
+				if purpose != PurposeUserRequest || p.AttemptID == "" {
+					return nil, ErrRead
+				}
 				args.token("", &p.FindingID, true)
 			}
+			p.AttemptID = "" // Checked against the response by Gul.
 		case "runs stats", "runs estimate":
 			args.token("", &p.CommandID, true)
 			args.number("--limit", &p.Limit, 50, 0)
 			if id == "runs estimate" {
-				if p.ElapsedMillis == 0 {
+				if purpose != PurposeUserRequest || p.ElapsedMillis == 0 {
 					return nil, ErrRead
 				}
 				args.number("--elapsed-ms", &p.ElapsedMillis, 86400000, 0)

@@ -246,6 +246,21 @@ func (s *Subscription) project(item entry) (Frame, bool) {
 		}
 		return frame, true
 	}
+	if source.Gaori != nil {
+		if !source.Gaori.Target.WorktreeValid() {
+			return Frame{}, false
+		}
+		frame.WorktreeRef = anchors.Ref(source.Resource)
+		frame.State, frame.ObservedAt = value.gaoriState, new(value.observedAt)
+		if value.Read != nil {
+			data, err := contracts.EventReadData(*value.Read, remote)
+			if err != nil {
+				return Frame{}, false
+			}
+			frame.Data = data
+		}
+		return frame, frame.State != ""
+	}
 	var native, data map[string]any
 	var err error
 	if len(value.Native) > 0 {

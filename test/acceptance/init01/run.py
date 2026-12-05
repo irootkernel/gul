@@ -822,8 +822,12 @@ class Browser:
 def frame(client, key, *, tool=None, type=None, title=None, timeout=25):
     def match():
         for entry in client.stream(key)["frames"]:
+            data = entry.get("data", {})
+            label = data.get("title")
+            if entry.get("tool") == "gaori" and data.get("runs"):
+                label = data["runs"][0].get("command_id")
             if ((tool is None or entry.get("tool") == tool) and (type is None or entry.get("type") == type)
-                    and (title is None or entry.get("data", {}).get("title") == title)):
+                    and (title is None or label == title)):
                 return entry
         return None
     return eventually(match, "cockpit Watch did not emit its expected frame", timeout=timeout)
@@ -1053,10 +1057,12 @@ def approved_workspace(root, build_env):
            "GIT_TEMPLATE_DIR": str(root / "empty-template")}
     (root / "empty-template").mkdir(mode=0o700)
 
-    def git(*args):
+    def git(*args, directory=repo):
         execute(["/usr/bin/git", "-c", "core.hooksPath=/dev/null", "-c", "user.name=Gul fixture",
-                 "-c", "user.email=fixture@gul.invalid", *args], env, cwd=repo)
+                 "-c", "user.email=fixture@gul.invalid", *args], env, cwd=directory)
 
+    git("init", "--quiet", directory=work)
+    git("init", "--quiet", directory=work / "Other")
     git("init", "--quiet")
     git("commit", "--quiet", "--allow-empty", "-m", "Anchor fixture")
     for name in ("First-Worktree", "Second-Worktree"):

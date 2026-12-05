@@ -64,7 +64,7 @@ func TestPodwayDAGAssemblesAndRestarts(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFixture(t, domain.ToolPodway, fixtureSpec{Scripted: append([]fixtureReply{{rejectedPodwayTarget, 5}}, tc.replies...)})
 			tool := registerFixture(t, testRunner(), f)
-			target := newPodwayTarget(t)
+			target := newGitTarget(t)
 			if _, err := tool.Read(t.Context(), userRead("status --compact", target), Snapshot{}); err != nil ||
 				tool.Health(target) != domain.ToolTargetIncompatible {
 				t.Fatalf("fixture target rejection: %v", err)

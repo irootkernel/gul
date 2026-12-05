@@ -75,6 +75,9 @@ type Input struct {
 type Result struct {
 	Library      *LibraryCapabilities `json:"library,omitempty"`
 	Data         json.RawMessage      `json:"data,omitempty"`
+	Page         *ReadPage            `json:"page,omitempty"`
+	State        string               `json:"state,omitempty"`
+	ObservedAt   *time.Time           `json:"observed_at,omitempty"`
 	Impact       json.RawMessage      `json:"impact,omitempty"`
 	Confirmation string               `json:"confirmation,omitempty"`
 	Key          string               `json:"key,omitempty"`
@@ -82,6 +85,10 @@ type Result struct {
 	Download     io.ReadCloser        `json:"-"`
 	Status       int                  `json:"-"`
 	native       json.RawMessage
+}
+
+type ReadPage struct {
+	NextCursor json.RawMessage `json:"next_cursor"`
 }
 
 type Failure struct {
@@ -114,6 +121,8 @@ func classify(err error) *Failure {
 		failure := incompatible()
 		failure.contractMismatch = true
 		return failure
+	case errors.Is(err, contracts.ErrGaoriExcerptEvidence):
+		return fail(http.StatusConflict, "excerpt_evidence_changed", contracts.ActionRefresh)
 	case errors.Is(err, contracts.ErrRemoteProjection):
 		return incompatible()
 	case errors.Is(err, serviceclient.ErrUpstreamUnauthorized):
@@ -223,6 +232,9 @@ func (r *Router) route(ctx context.Context, access Access, input Input, why purp
 		return Result{}, failure
 	}
 	remote := access.Ingress == Remote
+	if input.Tool == domain.ToolGaori && input.Workspace == "" {
+		return Result{}, invalid()
+	}
 	if input.Tool == domain.ToolHaeryong {
 		if consoleOnlyOperation(input.Operation) || libraryPanelOnly(input.Operation) {
 			return Result{}, denied()
@@ -311,9 +323,6 @@ func (r *Router) readCLI(ctx context.Context, target Target, input Input, access
 	if input.CLI != nil {
 		params = *input.CLI
 	}
-	if params.Refresh && (input.Tool == domain.ToolSanho || remote && input.Tool != domain.ToolGaebokchi) {
-		return Result{}, denied()
-	}
 	if input.Tool == domain.ToolSanho && why == background && input.Operation != "version" {
 		return Result{}, denied()
 	}
@@ -343,7 +352,7 @@ func (r *Router) readCLI(ctx context.Context, target Target, input Input, access
 		workspace = clirunner.Target{}
 	}
 	request := clirunner.Request{ReadID: input.Operation, Params: params, Target: workspace, Remote: remote, Purpose: mode}
-	if why == invoke && workspace.Root != "" && WorktreeTools(input.Tool) {
+	if why == invoke && WorktreeTools(input.Tool) && target.Workspace.WorkspaceID != "" {
 		request.Authorize = func(ctx context.Context) bool {
 			current, failure := access.identity(ctx)
 			return failure == nil && current.SubjectID == identity.SubjectID && current.PrincipalRef == identity.PrincipalRef &&
@@ -356,6 +365,9 @@ func (r *Router) readCLI(ctx context.Context, target Target, input Input, access
 		return Result{}, classify(err)
 	}
 	if failure, ok := out.Read.Failure(); ok {
+		if input.Tool == domain.ToolGaori && failure.Class == contracts.ActionEmpty && failure.Code == "config_not_found" {
+			return Result{State: "empty"}, nil
+		}
 		return Result{}, &Failure{Status: http.StatusBadGateway, Error: failure}
 	}
 	data, err := contracts.ProjectCLIRead(out.Read, remote)
@@ -363,7 +375,18 @@ func (r *Router) readCLI(ctx context.Context, target Target, input Input, access
 		return Result{}, classify(err)
 	}
 	completed = data != nil && !out.Read.Cancelled
-	return Result{Data: data}, nil
+	result := Result{Data: data}
+	if input.Tool == domain.ToolGaori {
+		if input.Operation == "runs list" {
+			if cursor := out.Read.Metadata().NextCursor; len(cursor) != 0 {
+				result.Page = &ReadPage{NextCursor: cursor}
+			}
+		}
+		if input.Operation == "runs list" || input.Operation == "runs show" {
+			result.ObservedAt = new(out.Snapshot.FetchedAt.UTC())
+		}
+	}
+	return result, nil
 }
 
 type invocation struct {

@@ -281,6 +281,35 @@ bash scripts/check-sot.sh && node scripts/test-sot.mjs
 git diff --check
 ```
 
+### E22-T5 Gaori Checks contract
+
+Run outside the sandbox for the HTTPS and Unix socket tests. The fixture
+and host acceptance exercise ListWorktrees, Invoke, Watch and Focus with
+two linked worktrees. The archived v0.1.20 binary has a separate opt-in
+test. It must fail at the handshake while the other cockpit areas remain
+usable.
+
+```sh
+env -u GUL_E22_GAORI_BIN bash scripts/with-test-go.sh go test -race -count=1 \
+  ./internal/domain ./internal/cockpit/... ./internal/workspace \
+  ./internal/host ./internal/delivery/api ./internal/settings ./internal/config \
+  ./test/acceptance/checks/...
+
+GUL_E22_GAORI_BIN=/tmp/gul-e22-isolated-builds/bin/gaori \
+  bash scripts/with-test-go.sh go test -v -race -count=1 ./internal/host \
+  -run '^TestCockpitGaoriV0120Incompatible$'
+
+bash scripts/with-test-go.sh go test -count=1 ./internal/archtest
+bash scripts/check-sot.sh && node scripts/test-sot.mjs
+git diff --check
+```
+
+The opt-in test requires an absolute path and verifies SHA-256
+`67a25e38cae89e8558bc468904f8042734f78fc1981c66ae0d194067973df2b8`
+for the v0.1.20 build at `671b08e`. An unset variable skips the test.
+Use the [Checks fixture README](test/acceptance/checks/README.md) to
+reuse the producer fixture with E22-T6 or test a different schema handoff.
+
 ### E18-T2 registry checks
 
 The domain, config, settings, Dolgorae client, host and API suites cover I7 pin

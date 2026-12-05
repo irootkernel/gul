@@ -393,3 +393,17 @@ func TestPodwayBrowserProjectionStripsNativeCommandsAndRedactsOnlyDTOText(t *tes
 		t.Fatalf("remote history item: %s, %v", raw, err)
 	}
 }
+
+func TestRedactDisplayPathsAfterStackAndANSIPrefixes(t *testing.T) {
+	const path = "/Users/alice/project/test.js:17"
+	for _, tc := range []struct{ name, input, want string }{
+		{"stack frame", "test@" + path, "test@[path redacted]"},
+		{"ANSI color", "test\x1b[1;31m" + path + "\x1b[0m", "test\x1b[1;31m[path redacted]\x1b[0m"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := redactDisplayPaths(tc.input); got != tc.want {
+				t.Fatalf("redacted path = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

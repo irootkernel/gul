@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/rootkernel/gul/internal/auth"
+	"github.com/rootkernel/gul/internal/cockpit/anchors"
 	"github.com/rootkernel/gul/internal/cockpit/clirunner"
 	"github.com/rootkernel/gul/internal/cockpit/contracts"
 	"github.com/rootkernel/gul/internal/cockpit/fanin"
@@ -287,51 +288,39 @@ func TestCockpitPrincipalOwnerUsesConfirmedOpenAndVerifiedInstance(t *testing.T)
 	}
 }
 
-func TestCockpitTargetlessPollKeepsWorkspaceScope(t *testing.T) {
-	worktree, err := filepath.EvalSymlinks(t.TempDir())
+func TestCockpitGaoriPollKeepsWorktreeScope(t *testing.T) {
+	worktree := platformSockets(t)
+	platformFixtureGit(t, worktree, worktree, "init", "-q")
+	dir, err := os.Open(worktree)
 	if err != nil {
 		t.Fatal(err)
 	}
-	binary := filepath.Join(worktree, "gaori")
-	script := `#!/bin/sh
-[ "$PWD" = / ] || exit 90
-case "$*" in
-"version --json")
-    printf '%s\n' '{"name":"gaori","version":"v1.0.0","read_schemas":[{"command":"runs list","schema":"gaori.runs-list/v1","remote":false,"target":"none"}],"errors":[]}' ;;
-"runs list --json")
-    printf '%s\n' '{"schema":"gaori.runs-list/v1","tool_version":"v1.0.0","source":{"revision":"workspace-read"},"data":{"title":"ready"}}' ;;
-*) exit 91 ;;
-esac
-`
-	if err := os.WriteFile(binary, []byte(script), 0700); err != nil {
-		t.Fatal(err)
+	defer dir.Close()
+	row, err := anchors.CurrentWorktree(t.Context(), dir)
+	if err != nil || row.Ref == "" {
+		t.Fatalf("fixture worktree: %+v, %v", row, err)
 	}
+	g := newPlatformGaori(t, filepath.Join(worktree, "gaori"))
 	reg := domain.ToolRegistration{ID: domain.ToolGaori, Enabled: true, WorkspaceIDs: []string{"attached"},
-		Locator: domain.ToolLocator{Kind: domain.LocatorBinary, Path: binary}, Pin: domain.ToolPin{Kind: domain.PinSchemaRange, Min: "1"},
-		CLI: &domain.ToolCLI{TargetMode: domain.TargetFlag, TargetFlag: "--repo"}}
+		Locator: domain.ToolLocator{Kind: domain.LocatorBinary, Path: g.binary}, Pin: domain.ToolPin{Kind: domain.PinSchemaRange, Min: "1"},
+		CLI: &domain.ToolCLI{TargetMode: domain.TargetFlag, TargetFlag: "--repo", HandshakeArgv: []string{"version", "--contract", "--json"}}}
 	cli, err := clirunner.New().Register(t.Context(), reg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	target := clirunner.Target{WorkspaceID: "attached", Root: worktree}
-	r := &cockpitRegistry{gaoriMarker: func(_ context.Context, got clirunner.Target) (string, error) {
-		if got != target {
-			t.Fatalf("marker lost its Workspace: %+v", got)
-		}
-		return "change", nil
-	}}
+	target := cliWorktree("attached", row, row)
 	base := fanin.Source{Key: fanin.Key{Tool: reg.ID}, Allowed: func(_ context.Context, viewer fanin.Viewer) bool {
 		return viewer.Workspace == target.WorkspaceID
 	}}
-	sources := r.cliSources(cli, target, "", base)
-	if len(sources) != 1 || sources[0].Resource != target.WorkspaceID || sources[0].Allowed(t.Context(), fanin.Viewer{Workspace: "other"}) {
-		t.Fatalf("target-less poll lost its scope: %+v", sources)
+	source := gaoriSource(cli, row.Ref, target, base, false)
+	if source.Resource != string(row.Ref) || source.Gaori.Target != target || source.Allowed(t.Context(), fanin.Viewer{Workspace: "other"}) {
+		t.Fatalf("Gaori poll lost its worktree scope: %+v", source)
 	}
-	if _, err := sources[0].Change(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	read, err := sources[0].Read(t.Context(), "")
-	if err != nil || read.Marker != "workspace-read" {
-		t.Fatalf("target-less poll: %+v, %v", read, err)
+	for _, limit := range []int{1, 0} {
+		read, err := source.Gaori.Read(t.Context(), clirunner.ReadParams{Limit: limit, IncludeRunning: true},
+			func(context.Context) bool { return true })
+		if err != nil || read.Metadata().Revision != "gaori-initial" {
+			t.Fatalf("Gaori read limit %d: %+v, %v", limit, read, err)
+		}
 	}
 }
