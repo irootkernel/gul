@@ -105,7 +105,8 @@ func forbiddenImport(owner, dep string) bool {
 	case under(owner, "internal/cockpit/router") || under(owner, "internal/cockpit/fanin"):
 		switch dep {
 		case module + "internal/domain", module + "internal/cockpit/contracts",
-			module + "internal/cockpit/serviceclient", module + "internal/cockpit/clirunner":
+			module + "internal/cockpit/serviceclient", module + "internal/cockpit/clirunner",
+			module + "internal/cockpit/anchors":
 			return false
 		}
 		pkg, err := build.Default.Import(dep, "", build.FindOnly)
@@ -521,11 +522,13 @@ func TestCockpitImportBoundaryFixtures(t *testing.T) {
 		{"internal/cockpit/fanin", module + "internal/cockpit/contracts"},
 		{"internal/cockpit/fanin", module + "internal/cockpit/serviceclient"},
 		{"internal/cockpit/fanin", module + "internal/cockpit/clirunner"},
+		{"internal/cockpit/fanin", module + "internal/cockpit/anchors"},
 		{"internal/cockpit/router", "net/http"},
 		{"internal/cockpit/router", module + "internal/domain"},
 		{"internal/cockpit/router", module + "internal/cockpit/contracts"},
 		{"internal/cockpit/router", module + "internal/cockpit/serviceclient"},
 		{"internal/cockpit/router", module + "internal/cockpit/clirunner"},
+		{"internal/cockpit/router", module + "internal/cockpit/anchors"},
 		{"internal/cockpit/serviceclient", "net/http"},
 		{"internal/cockpit/serviceclient", "golang.org/x/sys/unix"},
 		{"internal/cockpit/serviceclient", module + "internal/domain"},

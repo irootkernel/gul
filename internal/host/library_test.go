@@ -80,9 +80,7 @@ func startLibraryFixture(t *testing.T, bulk bool, beforeReply func(context.Conte
 		DolgoraeEnabled: new(false), DolgoraeAutoStart: new(false),
 		Tools: map[domain.ToolID]domain.ToolRegistration{domain.ToolHaeryong: registration.Tool}}
 	config.SettingsInitial, config.SettingsEffective = &record, record
-	config.CockpitServices = map[domain.ToolID]CockpitService{domain.ToolHaeryong: {PrincipalService: PrincipalService{
-		Registration: registration, CloseOperation: fixturerenderer.CloseOperation, CloseHandleParam: "session_id", LostOpenLease: fixturerenderer.Lease,
-	}, Policies: router.HaeryongLibraryPolicies(), Events: HaeryongLibraryEvents()}}
+	config.CockpitServices = map[domain.ToolID]CockpitService{domain.ToolHaeryong: platformLibraryBinding(registration)}
 	h := started(t, config)
 	f.Wire(h.LibraryOrigin(), "", [2]string{renderer, ""}, [2]string{alternateRenderer, ""})
 	ap := h.Boundary.Accounts
@@ -101,6 +99,13 @@ func startLibraryFixture(t *testing.T, bulk bool, beforeReply func(context.Conte
 	transport := &http.Transport{}
 	t.Cleanup(transport.CloseIdleConnections)
 	return libraryHostFixture{h, f, session, libraryGrantFor(t, h, session), &http.Client{Transport: transport, Timeout: 6 * time.Second}}
+}
+
+func platformLibraryBinding(registration serviceclient.Registration) CockpitService {
+	return CockpitService{PrincipalService: PrincipalService{
+		Registration: registration, CloseOperation: fixturerenderer.CloseOperation,
+		CloseHandleParam: "session_id", LostOpenLease: fixturerenderer.Lease,
+	}, Policies: router.HaeryongLibraryPolicies(), Events: HaeryongLibraryEvents()}
 }
 
 func libraryGrantFor(t *testing.T, h *Host, session auth.Credentials) string {

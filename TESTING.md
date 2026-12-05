@@ -239,9 +239,47 @@ one Invoke per archive detail click, and escaped structured values in the
 Mac-local item detail. The item detail control requires `local_ingress`.
 `TestCockpitListWorktreesReturnsVerifiedLocalIngress` checks the HTTP response
 for a local browser, the desktop and verified remote ingress.
-Run `bash scripts/with-test-go.sh make test-unit` for the full unit gate.
-Set `GUL_E22_PODWAY_BIN` to the isolated v0.2.19 executable to include the
-pinned real-binary CLI test.
+
+### E22-T4 Podway qualification
+
+Run outside the sandbox so the host fixtures can bind loopback and Unix
+sockets. Run the unit gate with and without the isolated Podway executable.
+
+```bash
+env -u GUL_E22_PODWAY_BIN bash scripts/with-test-go.sh make test-unit
+GUL_E22_PODWAY_BIN=/tmp/gul-e22-isolated-builds/bin/podway \
+  bash scripts/with-test-go.sh make test-unit
+```
+
+Both runs include `TestCockpitPodwayD50`. Its fixtures cover an unregistered
+Podway, a missing binary, a mismatched identity digest and an incompatible
+worktree writer. Each case exercises the Dolgorae session lifecycle, Library
+bootstrap and Workspace listing on the same host. Separate cases exercise
+Workflows with Dolgorae disabled and with Dolgorae enabled and its socket absent.
+
+The opt-in run also includes `TestPodwayV0219Contract` and
+`TestCockpitPodwayV0219Qualification`. Run them directly to see each result.
+
+```bash
+GUL_E22_PODWAY_BIN=/tmp/gul-e22-isolated-builds/bin/podway \
+  bash scripts/with-test-go.sh go test -v -race -count=1 \
+  ./internal/cockpit/clirunner ./internal/host \
+  -run '^(TestPodwayV0219Contract|TestCockpitPodwayV0219Qualification)$'
+```
+
+The opt-in tests require an absolute path to the pinned v0.2.19 build from
+`669c6f86`. They verify its SHA-256
+`03d8817bec6969c53c739acfefe36978d2334478b268d67897357c08c428eab4`
+and compare the reported manifest digest to Gul's pin. They create disposable
+Git worktrees and isolated HOME, XDG and TMPDIR directories under `/tmp`.
+An unset variable skips the two real-binary tests. A set but empty, relative
+or incorrect path fails them.
+
+```bash
+bash scripts/with-test-go.sh go test -count=1 ./internal/archtest
+bash scripts/check-sot.sh && node scripts/test-sot.mjs
+git diff --check
+```
 
 ### E18-T2 registry checks
 

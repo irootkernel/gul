@@ -94,8 +94,12 @@ type platformBrowser struct {
 
 func newPlatform(t *testing.T) *platformFixture {
 	t.Helper()
-	c := config(t)
-	sockets, err := os.MkdirTemp("/tmp", "gul-e18-")
+	return platformWithProvider(t, config(t), platformSockets(t), "")
+}
+
+func platformSockets(t *testing.T) string {
+	t.Helper()
+	sockets, err := os.MkdirTemp("/tmp", "gul-cockpit-")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,10 +108,15 @@ func newPlatform(t *testing.T) *platformFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return platformWithProvider(t, c, sockets, "")
+	return sockets
 }
 
 func platformWithProvider(t *testing.T, c Config, sockets, liveSocket string) *platformFixture {
+	t.Helper()
+	return platformConfigured(t, c, sockets, liveSocket, nil)
+}
+
+func platformConfigured(t *testing.T, c Config, sockets, liveSocket string, configure func(*Config)) *platformFixture {
 	t.Helper()
 	f := &platformFixture{root: filepath.Dir(c.DataDirectory), clock: newPlatformClock()}
 	workspaceRoot := filepath.Join(f.root, "Workspace")
@@ -143,6 +152,9 @@ func platformWithProvider(t *testing.T, c Config, sockets, liveSocket string) *p
 	}
 	start := time.Now().UTC().Truncate(time.Second)
 	c.SessionClock = func() time.Time { return start.Add(time.Duration(f.sessionAge.Load())) }
+	if configure != nil {
+		configure(&c)
+	}
 	f.host = started(t, c)
 	grant, err := f.host.Boundary.Accounts.GrantLocalSetup(t.Context())
 	if err != nil {
@@ -725,8 +737,11 @@ func platformRegistrationWith(t *testing.T, f *platformFixture) {
 
 func platformAbsence(t *testing.T) {
 	f := newPlatform(t)
-	workspaceID := platformAbsenceWith(t, f)
+	platformDolgoraeLifecycle(t, f, platformAbsenceWith(t, f))
+}
 
+func platformDolgoraeLifecycle(t *testing.T, f *platformFixture, workspaceID string) {
+	t.Helper()
 	id := f.createDolgorae(t, workspaceID)
 	draft := new(pb.GetDraftResponse)
 	f.local.rpc(t, rpc.SessionServiceGetDraftProcedure, &pb.GetDraftRequest{SessionId: id}, draft)
@@ -1177,12 +1192,17 @@ type platformStream struct {
 
 func (b platformBrowser) watch(t *testing.T, workspaceID, after string, timeout time.Duration) *platformStream {
 	t.Helper()
+	return b.openCockpitWatch(t, map[string]string{"workspace": workspaceID, "after": after, "focus": "focused"}, timeout)
+}
+
+func (b platformBrowser) openCockpitWatch(t *testing.T, input any, timeout time.Duration) *platformStream {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), timeout)
 	// The stream owns its timeout; ordinary RPCs keep their separate budget.
 	streamClient := *b.client
 	streamClient.Timeout = 0
 	b.client = &streamClient
-	resp, err := b.post(ctx, t, platformWatch, map[string]string{"workspace": workspaceID, "after": after, "focus": "focused"}, nil)
+	resp, err := b.post(ctx, t, platformWatch, input, nil)
 	if err != nil {
 		cancel()
 		t.Fatal(err)
