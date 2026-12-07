@@ -2,12 +2,9 @@ package host
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -30,7 +27,11 @@ import (
 )
 
 const gaoriRun = "scoped.run.unit"
-const gaoriAttempt = "attempt-a"
+
+var gaoriLongRun = "scoped." + strings.Repeat("a", 190) + ".unit"
+
+const gaoriAttempt = "a5df5b2f-94fa-48f7-8012-c916103c23c4"
+const gaoriOtherAttempt = "64b2ed75-b2ba-475d-b2d5-d2cd801f1a88"
 const gaoriContent = "<b>failure</b>\n/private/tmp/gaori-host-canary.log"
 const gaoriRevision = "0123456789abcdef0123456789abcdef01234567"
 
@@ -42,25 +43,9 @@ func TestCockpitGaoriChecks(t *testing.T) {
 	id := f.register(t, ".")
 	binary := checks.Build(t, platformSockets(t))
 	reg := checks.Registration(binary, f.root)
-	state := checks.Config{Handshake: checks.Handshake(nil), Targets: map[string]checks.Checkout{
+	state := checks.Config{Handshake: checks.Handshake(), Targets: map[string]checks.Checkout{
 		repo:   gaoriCheckout("revision-1", "running", gaoriAttempt),
 		linked: {Empty: true},
-	}}
-	// The remote consumer calls either logical ID while Gul dispatches the
-	// native spelling advertised by the producer.
-	for i := range state.Handshake.ReadSchemas {
-		entry := &state.Handshake.ReadSchemas[i]
-		switch entry.Command {
-		case "runs stats":
-			entry.Command = "stats"
-		case "runs estimate":
-			entry.Command, entry.Target = "estimate", new("none")
-		case "runs list":
-			entry.Target = new("repo")
-		}
-	}
-	state.Targets[""] = checks.Checkout{Revision: "estimate", Responses: map[string]json.RawMessage{
-		"estimate": json.RawMessage(`{"schema":"gaori-command-estimate.v1","command_id":"unit","elapsed_ms":150,"availability":"available"}`),
 	}}
 	checks.Write(t, binary, state)
 	savePlatformCLIRegistration(t, f, reg, id)
@@ -88,23 +73,24 @@ func TestCockpitGaoriChecks(t *testing.T) {
 
 func gaoriCheckout(marker, liveness, attempt string) checks.Checkout {
 	return checks.Checkout{
-		Revision: marker, Cursor: "page-2",
+		Revision: marker, Cursor: "v1.cGFnZS0y",
 		Responses: map[string]json.RawMessage{
-			"runs list": json.RawMessage(fmt.Sprintf(`{"runs":[{"native_id":%q,"command_id":"unit","attempt_id":%q,"status":null,"liveness":%q,"started_at":"2000-01-01T00:00:00Z","redaction_configured":false,"git_revision":%q,"raw_log_path":"/private/tmp/gaori-host-canary.log"}]}`, gaoriRun, attempt, liveness, gaoriRevision)),
-			"runs show": gaoriShow(gaoriRun, attempt, strings.TrimPrefix(contracts.RawDigest([]byte(gaoriContent)), "sha256:")),
-			"excerpt":   json.RawMessage(fmt.Sprintf(`{"attempt_id":%q,"failure_id":"failure-1","content":%q,"excerpt_path":"/private/tmp/gaori-host-canary.log"}`, attempt, gaoriContent)),
-			"stats":     json.RawMessage(`{"schema":"gaori-command-stats.v1","command_id":"unit","observed_terminal_count":2,"recurring_failures":[{"signature":"boom","latest_summary_path":"/private/tmp/gaori-host-canary.log"}]}`),
+			"runs list":     json.RawMessage(fmt.Sprintf(`{"runs":[{"native_id":"20261207T142401","scope":"standalone","command_id":"stable","tags":[],"status":"passed","liveness":null,"run_id":null,"exit_code":0,"failure_count":0},{"native_id":%q,"command_id":"unit","attempt_id":%q,"status":null,"liveness":%q,"started_at":"2000-01-01T00:00:00Z","scope":"scoped","run_id":"run","tags":[],"git_revision":%q,"git_dirty":false,"run_dir":"/private/tmp/gaori-host-canary.log","exit_code":null,"failure_count":null,"extractor_status":null,"updated_at":null}],"skipped_runs":0}`, gaoriRun, attempt, liveness, gaoriRevision)),
+			"runs show":     gaoriShow(gaoriRun, attempt, contracts.RawDigest([]byte(gaoriContent))),
+			"excerpt":       json.RawMessage(fmt.Sprintf(`{"native_id":%q,"attempt_id":%q,"failure_id":"F001","digest_status":"verified","excerpt_sha256":%q,"content":%q}`, gaoriRun, attempt, contracts.RawDigest([]byte(gaoriContent)), gaoriContent)),
+			"runs stats":    json.RawMessage(`{"schema":"gaori-command-stats.v1","command_id":"unit","observed_terminal_count":2,"recurring_failures":[{"signature":"boom","latest_summary_path":"/private/tmp/gaori-host-canary.log"}]}`),
+			"runs estimate": json.RawMessage(`{"schema":"gaori-command-estimate.v1","command_id":"unit","elapsed_ms":150,"availability":"insufficient_samples","conditional_remaining":{"availability":"insufficient_samples","count":0}}`),
 		},
-		NextPage: json.RawMessage(fmt.Sprintf(`{"runs":[{"native_id":%q,"command_id":"page-two","git_revision":"bad-oid"}]}`, strings.Repeat("a", 188))),
+		NextPage: json.RawMessage(fmt.Sprintf(`{"runs":[{"native_id":%q,"command_id":"page-two","git_revision":"bad-oid","git_dirty":false}],"skipped_runs":0}`, gaoriLongRun)),
 	}
 }
 
 func gaoriShow(run, attempt, digest string) json.RawMessage {
-	failure := map[string]any{"id": "failure-1", "kind": "assertion", "file": "/private/tmp/gaori-host-canary.log", "line": 17}
+	failure := map[string]any{"id": "F001", "kind": "assertion", "file": "/private/tmp/gaori-host-canary.log", "line": 17, "raw_span": map[string]int{"start_line": 1}, "stack_top": []string{"/private/tmp/gaori-host-canary.log"}, "excerpt": "excerpts/F001.log"}
 	if digest != "" {
 		failure["excerpt_sha256"] = digest
 	}
-	raw, err := json.Marshal(map[string]any{"native_id": run, "attempt_id": attempt, "redaction_configured": false,
+	raw, err := json.Marshal(map[string]any{"native_id": run, "attempt_id": attempt, "status": "failed", "liveness": nil, "duration_ms": nil, "redaction_configured": false,
 		"failures": []any{failure}})
 	if err != nil {
 		panic(err)
@@ -135,7 +121,7 @@ func gaoriWatchContract(t *testing.T, f *platformFixture, binary string, state *
 		}
 	}
 	running, empty := seen[first], seen[second]
-	if running.ObservedAt == nil || gaoriFirstRun(t, running.Data)["liveness"] != "running" ||
+	if running.ObservedAt == nil || gaoriRunAt(t, running.Data, 1)["liveness"] != "running" ||
 		empty.State != "empty" || empty.Data != nil || empty.ObservedAt == nil {
 		t.Fatalf("initial Watch frames: %+v %+v", running, empty)
 	}
@@ -149,14 +135,16 @@ func gaoriWatchContract(t *testing.T, f *platformFixture, binary string, state *
 	waitTimers()
 	initial := gaoriReads(checks.Calls(t, binary))
 	if len(initial) != 3 {
-		t.Fatalf("first observation has %d reads, want two probes and one snapshot", len(initial))
+		t.Fatalf("first observation has %d reads, want two lists and one config check", len(initial))
 	}
 	f.clock.advance(10 * time.Second)
-	platformEventually(t, func() bool { return len(gaoriReads(checks.Calls(t, binary))) == 5 })
+	platformEventually(t, func() bool { return len(gaoriReads(checks.Calls(t, binary))) == 6 })
 	waitTimers()
 	for _, call := range gaoriReads(checks.Calls(t, binary)) {
 		root := gaoriFlag(call.Argv, "--repo")
-		if (root != repo && root != linked) || !slices.Contains(call.Argv, "--include-running") {
+		if root != repo && root != linked ||
+			slices.Equal(call.Argv[:2], []string{"runs", "list"}) &&
+				(!slices.Contains(call.Argv, "--include-running") || gaoriFlag(call.Argv, "--scope") != "all" || gaoriFlag(call.Argv, "--limit") != "50") {
 			t.Fatalf("Watch escaped checkout or running selector: %v", call.Argv)
 		}
 	}
@@ -169,7 +157,7 @@ func gaoriWatchContract(t *testing.T, f *platformFixture, binary string, state *
 
 	// A newer producer observation revises liveness despite the same start time.
 	state.Targets[repo] = gaoriCheckout("revision-2", "abandoned", gaoriAttempt)
-	state.Targets[linked] = gaoriCheckout("linked-revision", "unknown", "linked-attempt")
+	state.Targets[linked] = checks.Checkout{InvalidConfig: true}
 	checks.Write(t, binary, *state)
 	f.clock.advance(10 * time.Second)
 	seen = map[anchors.Ref]fanin.Frame{}
@@ -181,12 +169,12 @@ func gaoriWatchContract(t *testing.T, f *platformFixture, binary string, state *
 	}
 	abandoned := seen[first]
 	if abandoned.ObservedAt == nil || !abandoned.ObservedAt.After(*running.ObservedAt) ||
-		gaoriFirstRun(t, abandoned.Data)["liveness"] != "abandoned" ||
-		gaoriFirstRun(t, seen[second].Data)["attempt_id"] != "linked-attempt" {
+		gaoriRunAt(t, abandoned.Data, 1)["liveness"] != "abandoned" ||
+		len(seen[second].Data["runs"].([]any)) != 0 {
 		t.Fatalf("changed Watch frames: %+v", seen)
 	}
 	waitTimers()
-	state.Targets[repo] = checks.Checkout{Revision: "race", ProbeOnly: true}
+	state.Targets[repo] = checks.Checkout{Empty: true}
 	state.Targets[linked] = checks.Checkout{Empty: true}
 	checks.Write(t, binary, *state)
 	f.clock.advance(10 * time.Second)
@@ -206,12 +194,20 @@ func gaoriWatchContract(t *testing.T, f *platformFixture, binary string, state *
 func gaoriInvokeContract(t *testing.T, f *platformFixture, binary string, state *checks.Config, id, repo, linked string, first, second anchors.Ref) {
 	t.Helper()
 	request := router.Request{Tool: domain.ToolGaori, Workspace: id, WorktreeRef: string(first), Operation: "runs list", CLI: &clirunner.ReadParams{IncludeRunning: true}}
+	internal := request
+	internal.Operation, internal.CLI = "config check", nil
+	beforeConfig := len(checks.Calls(t, binary))
+	f.remote.invoke(t, internal, http.StatusForbidden)
+	f.local.invoke(t, internal, http.StatusForbidden)
+	if len(checks.Calls(t, binary)) != beforeConfig {
+		t.Fatal("direct config check reached the producer")
+	}
 	empty := podwayJSON[router.Result](t, f.remote.invoke(t, request, 200))
 	if empty.State != "empty" || empty.Data != nil {
 		t.Fatalf("unconfigured Invoke: %+v", empty)
 	}
 	work := gaoriCheckout("for-invoke", "abandoned", gaoriAttempt)
-	state.Targets[repo], state.Targets[linked] = work, gaoriCheckout("linked-invoke", "unknown", "linked-attempt")
+	state.Targets[repo], state.Targets[linked] = work, gaoriCheckout("linked-invoke", "unknown", gaoriOtherAttempt)
 	checks.Write(t, binary, *state)
 	request.CLI = &clirunner.ReadParams{Scope: "all", RunID: "run", IncludeRunning: true}
 	invoke := func() (router.Result, []byte) {
@@ -223,22 +219,24 @@ func gaoriInvokeContract(t *testing.T, f *platformFixture, binary string, state 
 		return podwayJSON[router.Result](t, raw), raw
 	}
 	firstPage, _ := invoke()
-	row := gaoriFirstRun(t, podwayJSON[map[string]any](t, firstPage.Data))
-	if firstPage.Page == nil || string(firstPage.Page.NextCursor) != `"page-2"` || firstPage.ObservedAt == nil ||
-		row["run_ref"] != "aq:gaori:run:"+gaoriRun || row["git_revision"] != gaoriRevision || row["redaction_configured"] != false {
+	row := gaoriRunAt(t, podwayJSON[map[string]any](t, firstPage.Data), 1)
+	if firstPage.Page == nil || string(firstPage.Page.NextCursor) != `"v1.cGFnZS0y"` || firstPage.ObservedAt == nil ||
+		row["run_ref"] != "aq:gaori:run:"+gaoriRun || row["git_revision"] != gaoriRevision || row["redaction_configured"] != nil {
 		t.Fatalf("first page lost data: %+v %+v", firstPage, row)
 	}
+	request.CLI.Cursor = "v1.aW52YWxpZA"
+	platformStaticError(t, f.remote.invoke(t, request, http.StatusBadRequest), "cursor_invalid", contracts.ActionRefresh)
 	request.CLI.Cursor = podwayJSON[string](t, firstPage.Page.NextCursor)
 	pageTwo, _ := invoke()
 	row = gaoriFirstRun(t, podwayJSON[map[string]any](t, pageTwo.Data))
-	long := strings.Repeat("a", 188)
+	long := gaoriLongRun
 	if pageTwo.Page == nil || string(pageTwo.Page.NextCursor) != "null" ||
 		row["native_id"] != long || row["run_ref"] != nil || row["git_revision"] != nil {
 		t.Fatalf("invalid ref or Git revision on page two: %+v %+v", pageTwo, row)
 	}
 	calls := gaoriReads(checks.Calls(t, binary))
 	last := calls[len(calls)-1]
-	if gaoriFlag(last.Argv, "--cursor") != "page-2" || gaoriFlag(last.Argv, "--scope") != "all" ||
+	if gaoriFlag(last.Argv, "--cursor") != "v1.cGFnZS0y" || gaoriFlag(last.Argv, "--scope") != "all" ||
 		gaoriFlag(last.Argv, "--run-id") != "run" || gaoriFlag(last.Argv, "--repo") != repo {
 		t.Fatalf("list selectors failed to round-trip: %v", last.Argv)
 	}
@@ -254,9 +252,9 @@ func gaoriInvokeContract(t *testing.T, f *platformFixture, binary string, state 
 	if failure["file"] != nil || failure["line"] != float64(17) {
 		t.Fatalf("failure DTO: %+v", failure)
 	}
-	work.Responses["runs show"] = gaoriShow(gaoriRun, gaoriAttempt, strings.TrimPrefix(contracts.RawDigest([]byte(gaoriContent)), "sha256:"))
+	work.Responses["runs show"] = gaoriShow(gaoriRun, gaoriAttempt, contracts.RawDigest([]byte(gaoriContent)))
 	checks.Write(t, binary, *state)
-	request.Operation, request.CLI = "excerpt", &clirunner.ReadParams{RunID: gaoriRun, FindingID: "failure-1", AttemptID: gaoriAttempt}
+	request.Operation, request.CLI = "excerpt", &clirunner.ReadParams{RunID: gaoriRun, FindingID: "F001", AttemptID: gaoriAttempt}
 	excerpt, raw := invoke()
 	data := podwayJSON[map[string]any](t, excerpt.Data)
 	if data["digest_status"] != "verified" || data["attempt_id"] != gaoriAttempt || data["redaction_configured"] != false ||
@@ -264,8 +262,8 @@ func gaoriInvokeContract(t *testing.T, f *platformFixture, binary string, state 
 		t.Fatalf("verified excerpt: %s", raw)
 	}
 	calls = gaoriReads(checks.Calls(t, binary))
-	if !slices.Equal(calls[len(calls)-2].Argv, []string{"runs", "show", gaoriRun, "--json", "--repo", repo}) ||
-		!slices.Equal(calls[len(calls)-1].Argv, []string{"excerpt", gaoriRun, "failure-1", "--json", "--repo", repo}) {
+	if !slices.Equal(calls[len(calls)-2].Argv, []string{"runs", "show", "--attempt-id", gaoriAttempt, gaoriRun, "--json", "--repo", repo}) ||
+		!slices.Equal(calls[len(calls)-1].Argv, []string{"excerpt", "--attempt-id", gaoriAttempt, gaoriRun, "F001", "--json", "--repo", repo}) {
 		t.Fatalf("show and excerpt were not bound to the same target: %v", calls[len(calls)-2:])
 	}
 
@@ -274,16 +272,16 @@ func gaoriInvokeContract(t *testing.T, f *platformFixture, binary string, state 
 	staleDetail := request
 	staleDetail.Operation = "runs show"
 	staleDetail.CLI = &clirunner.ReadParams{RunID: gaoriRun, AttemptID: gaoriAttempt}
-	platformStaticError(t, f.remote.invoke(t, staleDetail, http.StatusConflict), "excerpt_evidence_changed", contracts.ActionRefresh)
+	platformStaticError(t, f.remote.invoke(t, staleDetail, http.StatusConflict), "attempt_mismatch", contracts.ActionRefresh)
 	before++
 	body := f.remote.invoke(t, request, http.StatusConflict)
-	platformStaticError(t, body, "excerpt_evidence_changed", contracts.ActionRefresh)
+	platformStaticError(t, body, "attempt_mismatch", contracts.ActionRefresh)
 	calls = gaoriReads(checks.Calls(t, binary))
 	if len(calls) != before+1 || gaoriFlag(calls[before].Argv, "--repo") != linked {
 		t.Fatalf("attempt mismatch did not stop at the linked worktree show: %v", calls[before:])
 	}
 	request.WorktreeRef = string(first)
-	work.Responses["runs show"] = gaoriShow(gaoriRun, gaoriAttempt, strings.Repeat("0", 64))
+	work.Responses["runs show"] = gaoriShow(gaoriRun, gaoriAttempt, "sha256:"+strings.Repeat("0", 64))
 	checks.Write(t, binary, *state)
 	platformStaticError(t, f.remote.invoke(t, request, http.StatusConflict), "excerpt_evidence_changed", contracts.ActionRefresh)
 	platformRow(t, f.remote.list(t, "gaori", id), domain.ToolGaori, domain.ToolCompatible)
@@ -298,28 +296,33 @@ func gaoriInvokeContract(t *testing.T, f *platformFixture, binary string, state 
 		t.Fatalf("legacy response disclosed or fetched content: %s", legacy.Data)
 	}
 	f.remote.request(t, platformInvoke, map[string]any{"tool": "gaori", "workspace": id, "worktree_ref": first,
-		"operation": "excerpt", "cli": map[string]string{"RunID": gaoriRun, "AttemptID": gaoriAttempt, "FindingID": "failure-1", "excerpt_sha256": "client-digest"}}, 400, nil)
+		"operation": "excerpt", "cli": map[string]string{"RunID": gaoriRun, "AttemptID": gaoriAttempt, "FindingID": "F001", "excerpt_sha256": "client-digest"}}, 400, nil)
 
 	request.Operation, request.CLI = "runs stats", &clirunner.ReadParams{CommandID: "unit"}
 	stats, _ := invoke()
 	if podwayJSON[map[string]any](t, stats.Data)["schema"] != "gaori-command-stats.v1" {
 		t.Fatalf("stats lost the inner schema: %s", stats.Data)
 	}
-	request.Operation, request.WorktreeRef = "estimate", ""
+	request.Operation, request.WorktreeRef = "runs estimate", ""
 	request.CLI.ElapsedMillis = 150
 	estimate, _ := invoke()
 	calls = gaoriReads(checks.Calls(t, binary))
 	last = calls[len(calls)-1]
-	if podwayJSON[map[string]any](t, estimate.Data)["elapsed_ms"] != float64(150) || last.Dir != "/" ||
-		!slices.Equal(last.Argv, []string{"estimate", "unit", "--elapsed-ms", "150", "--json"}) {
-		t.Fatalf("target-less explicit estimate: %s, %+v", estimate.Data, last)
+	if podwayJSON[map[string]any](t, estimate.Data)["elapsed_ms"] != float64(150) ||
+		!slices.Equal(last.Argv, []string{"runs", "estimate", "unit", "--elapsed-ms", "150", "--json", "--repo", repo}) {
+		t.Fatalf("attached checkout estimate: %s, %+v", estimate.Data, last)
 	}
 }
 
 func gaoriFirstRun(t *testing.T, data map[string]any) map[string]any {
 	t.Helper()
-	if rows, ok := data["runs"].([]any); ok && len(rows) != 0 {
-		if row, ok := rows[0].(map[string]any); ok {
+	return gaoriRunAt(t, data, 0)
+}
+
+func gaoriRunAt(t *testing.T, data map[string]any, index int) map[string]any {
+	t.Helper()
+	if rows, ok := data["runs"].([]any); ok && len(rows) > index {
+		if row, ok := rows[index].(map[string]any); ok {
 			return row
 		}
 	}
@@ -349,16 +352,16 @@ func TestCockpitGaoriHandshakePolicy(t *testing.T) {
 			if err := os.Link(original, binary); err != nil {
 				t.Fatal(err)
 			}
-			h := checks.Handshake(nil)
+			h := checks.Handshake()
 			switch mode {
 			case "worktree-target":
 				h.ReadSchemas[0].Target = new("worktree")
 			case "missing-read":
-				h.ReadSchemas = h.ReadSchemas[:len(h.ReadSchemas)-1]
+				h.ReadSchemas = slices.Delete(h.ReadSchemas, 6, 7) // runs list
 			case "non-remote-read":
 				h.ReadSchemas[1].Remote = new(false)
 			case "unsupported-schema":
-				h.ReadSchemas[0].Schema = "gaori.runs-list/v2" // Pin accepts it, Gul has no DTO for it.
+				h.ReadSchemas[6].Schema = "gaori.runs-list/v2" // Pin accepts it, Gul has no DTO for it.
 			}
 			checks.Write(t, binary, checks.Config{Handshake: h})
 			savePlatformCLIRegistration(t, f, checks.Registration(binary, f.root), id)
@@ -374,39 +377,70 @@ func TestCockpitGaoriHandshakePolicy(t *testing.T) {
 }
 
 func TestCockpitGaoriV0120Incompatible(t *testing.T) {
-	binary, set := os.LookupEnv("GUL_E22_GAORI_BIN")
-	if !set {
-		t.Skip("GUL_E22_GAORI_BIN is unset")
+	gaoriIncompatible(t, checks.V0120, "v0.1.20", nil)
+}
+
+func TestCockpitGaoriOBSRV005Incompatible(t *testing.T) {
+	gaoriIncompatible(t, checks.OBSRV005, "v0.1.21", []string{"excerpt", "runs show"})
+}
+
+func gaoriIncompatible(t *testing.T, pin checks.BinaryPin, version string, commands []string) {
+	t.Helper()
+	binary := pin.Require(t)
+	env := checks.IsolatedEnvironment(t)
+	var native contracts.Handshake
+	raw, err := checks.Command(t, env, binary, "version", "--json").Output()
+	if err != nil || json.Unmarshal(raw, &native) != nil || native.Name != domain.ToolGaori || native.Version != version {
+		t.Fatalf("unexpected Gaori handshake: %s (%v)", raw, err)
 	}
-	if !filepath.IsAbs(binary) {
-		t.Fatal("GUL_E22_GAORI_BIN must be an absolute path")
+	if len(native.ReadSchemas) != len(commands) {
+		t.Fatalf("unexpected Gaori read declarations: %+v", native.ReadSchemas)
 	}
-	file, err := os.Open(binary)
-	if err != nil {
+	for i, read := range native.ReadSchemas {
+		if read.Command != commands[i] {
+			t.Fatalf("unexpected Gaori read declaration: %+v", read)
+		}
+	}
+
+	// Record each host invocation before handing it to the hash-verified binary.
+	trace := filepath.Join(env["TMPDIR"], "gaori.calls")
+	wrapper := filepath.Join(env["TMPDIR"], "gaori-trace")
+	env["GUL_GAORI_FIXTURE_BIN"], env["GUL_GAORI_FIXTURE_TRACE"] = binary, trace
+	const script = `#!/bin/sh
+printf '%s\n' "$*" >> "$GUL_GAORI_FIXTURE_TRACE"
+exec "$GUL_GAORI_FIXTURE_BIN" "$@"
+`
+	if err := os.WriteFile(wrapper, []byte(script), 0700); err != nil {
 		t.Fatal(err)
-	}
-	defer file.Close()
-	hash := sha256.New()
-	const expected = "67a25e38cae89e8558bc468904f8042734f78fc1981c66ae0d194067973df2b8"
-	if _, err := io.Copy(hash, file); err != nil || hex.EncodeToString(hash.Sum(nil)) != expected {
-		t.Fatalf("isolated Gaori v0.1.20 digest mismatch: %v", err)
 	}
 
 	f := podwayD50LibraryHost(t)
 	platformFixtureGit(t, filepath.Join(f.root, "Workspace"), f.root, "commit", "-q", "--allow-empty", "-m", "Isolated Gaori fixture")
 	id := f.register(t, ".")
-	home := platformSockets(t)
-	savePlatformCLIRegistration(t, f, checks.Registration(binary, home), id)
+	reg := checks.Registration(wrapper, env["HOME"])
+	reg.CLI.Environment = env
+	savePlatformCLIRegistration(t, f, reg, id)
 	platformRow(t, f.remote.list(t, "gaori", id), domain.ToolGaori, domain.ToolIncompatible)
 	entry := f.host.cockpitTools.registered[domain.ToolGaori]
 	entry.mu.Lock()
 	active, registrationErr := entry.cli, entry.err
 	entry.mu.Unlock()
-	if active != nil || !errors.Is(registrationErr, contracts.ErrIncompatible) {
+	if active != nil || !errors.Is(registrationErr, contracts.ErrIncompatible) ||
+		version == "v0.1.21" && !strings.Contains(registrationErr.Error(), `missing compatible CLI read "runs list"`) {
 		t.Fatal("expected Gaori to fail at registration before any read could dispatch")
 	}
 	platformStaticError(t, f.remote.invoke(t, router.Request{Tool: domain.ToolGaori, Workspace: id, Operation: "runs list"}, 409),
 		"incompatible", contracts.ActionIncompatible)
+
+	calls, err := os.ReadFile(trace)
+	if err != nil || len(calls) == 0 {
+		t.Fatalf("missing Gaori probe trace: %s (%v)", calls, err)
+	}
+	for _, call := range strings.Split(strings.TrimSpace(string(calls)), "\n") {
+		if call != "version --json" {
+			t.Fatalf("incompatible Gaori executed %q", call)
+		}
+	}
 
 	podway := filepath.Join(f.root, "podway")
 	podwayScript(t, podway, contracts.PodwayV0219Digest, false)

@@ -222,8 +222,8 @@ func TestToolConcurrencyCaps(t *testing.T) {
 	}
 }
 
-const retryTable = `[{"code":"BUSY","exit_code":4,"action_class":"retry","retryable":true}]`
-const retryBody = `{"schema":"gaori.error/v1","tool_version":"v0.2.10","error":{"code":"BUSY","retryable":true,"message":"private-error-text"}}`
+const retryTable = `[{"code":"publish_in_progress","exit_code":4,"action_class":"retry","retryable":true}]`
+const retryBody = `{"schema":"gaori.error/v1","tool_version":"v0.2.10","error":{"code":"publish_in_progress","retryable":true,"message":"private-error-text"}}`
 
 func TestRetryUsesOnlyTypedRetryableReadResult(t *testing.T) {
 	for _, tc := range []struct {

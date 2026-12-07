@@ -263,7 +263,6 @@ func run() (result error) {
 			case "counters":
 				response["gaoriReads"] = tools.count(".reads")
 				response["gaoriHandshakes"] = tools.count(".handshakes")
-				response["markerReads"] = tools.count(".markers")
 				response["adminState"] = tools.admin.Load()
 				response["redirectHits"] = redirectHits.Load()
 				tools.mu.Lock()
@@ -518,7 +517,7 @@ func (s *demoTools) gaoriRegistration() map[string]any {
 	return map[string]any{"toolId": "gaori", "enabled": true, "remote": false,
 		"locator": map[string]string{"kind": "binary", "path": s.gaori},
 		"pin":     map[string]string{"kind": "schema-range", "min": "1", "max": "2"},
-		"cli":     map[string]any{"targetMode": "flag", "targetFlag": "--repo", "handshakeArgv": []string{"version", "--contract", "--json"}, "deadlineMillis": 8000}}
+		"cli":     map[string]any{"targetMode": "flag", "targetFlag": "--repo", "deadlineMillis": 8000}}
 }
 
 func (s *demoTools) setGaori(state string) error {
@@ -535,29 +534,25 @@ func (s *demoTools) setGaori(state string) error {
 		if err := os.Remove(s.gaori + ".target"); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
-		handshake := checks.Handshake(nil)
+		handshake := checks.Handshake()
 		if state == "incompatible" {
-			handshake.ReadSchemas[0].Schema = "gaori.runs-list/v999"
+			handshake.ReadSchemas[6].Schema = "gaori.runs-list/v999"
 		}
-		handshake.Errors = append(handshake.Errors, contracts.ErrorEntry{Code: "TARGET", ExitCode: new(5), ActionClass: contracts.ActionTargetIncompatible, Retryable: new(false)})
+		handshake.Errors = append(handshake.Errors, contracts.ErrorEntry{Code: "checkout_incompatible", ExitCode: new(5), ActionClass: contracts.ActionTargetIncompatible, Retryable: new(false)})
 		wire, err := json.Marshal(handshake)
 		if err != nil {
 			return err
 		}
 		const script = `#!/bin/sh
-if [ "$*" = "version --contract --json" ]; then
+if [ "$*" = "version --json" ]; then
     printf 'h\n' >> "$0.handshakes"
     printf '%s\n' 'HANDSHAKE'
     exit 0
 fi
 [ "$1 $2" = "runs list" ] || exit 91
 shift 2
-if [ "$1 $2 $3" = "--limit 1 --include-running" ]; then
-    shift 3
-    [ "$#" -eq 3 ] && [ "$1 $2" = "--json --repo" ] && [ -d "$3" ] || exit 91
-    printf 'p\n' >> "$0.markers"
-    /bin/cat "$0.output"
-    exit 0
+if [ "$1 $2 $3 $4 $5" = "--limit 50 --include-running --scope all" ]; then
+    shift 5
 elif [ "$1" = "--include-running" ]; then
     shift
 fi
@@ -565,7 +560,7 @@ fi
 printf '%s\n' "$3" >> "$0.reads"
 while [ -f "$0.busy" ]; do /bin/sleep 0.02; done
 if [ -f "$0.target" ]; then
-    printf '%s\n' '{"schema":"gaori.error/v1","tool_version":"v0.2.10","error":{"code":"TARGET","retryable":false}}'
+    printf '%s\n' '{"schema":"gaori.error/v1","tool_version":"v0.2.0","error":{"code":"checkout_incompatible","retryable":false}}'
     exit 5
 fi
 /bin/cat "$0.output"
@@ -581,7 +576,7 @@ fi
 
 func (s *demoTools) marker(title string) error {
 	_, schema := contracts.GaoriReadBinding("runs list")
-	raw := fmt.Sprintf(`{"schema":%q,"tool_version":%q,"source":{"revision":%q},"data":{"runs":[{"command_id":%q}]}}`, schema, checks.Version, title, title)
+	raw := fmt.Sprintf(`{"schema":%q,"tool_version":%q,"source":{"revision":%q},"data":{"runs":[{"command_id":%q}],"skipped_runs":0},"page":{"next_cursor":null}}`, schema, checks.Version, title, title)
 	return os.WriteFile(s.gaori+".output", []byte(raw), 0o600)
 }
 

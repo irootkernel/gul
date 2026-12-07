@@ -445,9 +445,6 @@ func gaoriSource(cli *clirunner.Tool, ref anchors.Ref, target clirunner.Target, 
 	source.Gaori = &fanin.GaoriSource{Target: target,
 		Read: func(ctx context.Context, params clirunner.ReadParams, authorize func(context.Context) bool) (contracts.ReadResult, error) {
 			req := clirunner.Request{ReadID: "runs list", Params: params, Target: target, Purpose: clirunner.PurposePoll, Authorize: authorize}
-			if params.Limit == 1 {
-				req.Purpose = clirunner.PurposeMarker
-			}
 			result, err := cli.Read(ctx, req, clirunner.Snapshot{})
 			return result.Read, err
 		},

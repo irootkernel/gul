@@ -15,12 +15,12 @@ test("Checks sends five fixed reads, preserves pages, time and digest status, an
   ];
   const calls: unknown[] = [];
   const responses = [
-    {data: {runs: []}, page: {next_cursor: "p-3"}, observed_at},
+    {data: {runs: [], skipped_runs: 0}, page: {next_cursor: "p-3"}, observed_at},
     {data: {attempt_id: "a1"}, observed_at},
     {data: {attempt_id: "a1", digest_status: "legacy_unverified"}},
     {data: {schema: "gaori-command-stats.v1"}},
-    {data: {schema: "gaori-estimate.v1"}},
-    {data: {runs: []}, page: {next_cursor: null}, observed_at},
+    {data: {schema: "gaori-command-estimate.v1"}},
+    {data: {runs: [], skipped_runs: 0}, page: {next_cursor: null}, observed_at},
     {state: "empty", code: "config_not_found", observed_at},
   ];
   const client = createChecksClient(async (method, input) => {
@@ -34,7 +34,7 @@ test("Checks sends five fixed reads, preserves pages, time and digest status, an
   expect(calls).toEqual(reads.map((read, index) => ({
     tool: "gaori", workspace: "workspace", ...(index < 3 ? {worktree_ref: ref} : {}), ...read,
   })));
-  expect(results[0]).toEqual({state: "current", data: {runs: []}, page: {next_cursor: "p-3"}, observed_at});
+  expect(results[0]).toEqual({state: "current", data: {runs: [], skipped_runs: 0}, page: {next_cursor: "p-3"}, observed_at});
   expect(results[1]).toMatchObject({observed_at, data: {attempt_id: "a1"}});
   expect(results[2]?.data?.digest_status).toBe("legacy_unverified");
   const list = {operation: "runs list", cli: {}} as const;

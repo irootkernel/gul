@@ -8,12 +8,14 @@ import {checksCopy as copy} from "./i18n/ko";
 
 test("Gaori rows show Gul observation time and non-authoritative liveness regardless of start time", () => {
   const observedAt = "2026-12-05T05:00:00Z";
-  const runs = ["running", "abandoned", undefined].map((liveness, index) => ({
-    native_id: "run-" + index, command_id: "<b>unit</b>", liveness, started_at: "2001-01-01T00:00:00Z",
+  const runs = ["running", "abandoned", "unknown"].map((liveness, index) => ({
+    status: null, native_id: "run-" + index, command_id: "<b>unit</b>", liveness, started_at: "2001-01-01T00:00:00Z",
   }));
-  const html = renderToStaticMarkup(<ChecksRunList data={{runs}} observedAt={observedAt} />);
+  const html = renderToStaticMarkup(<ChecksRunList data={{runs: [...runs, {native_id: "terminal", status: "passed", liveness: null}], skipped_runs: 1}} observedAt={observedAt} />);
   expect(html).toContain('<time dateTime="' + observedAt + '">');
-  expect(html).toContain(copy.liveness);
+  expect(html.split(copy.liveness).length - 1).toBe(3);
+  expect(html).toContain("passed");
+  expect(html).toContain(copy.skippedRuns + " 1");
   for (const liveness of ["active", "abandoned", "unknown"]) expect(html).toContain(">" + liveness + "</span>");
   expect(html).not.toContain("2001-01-01");
   expect(html).not.toContain(copy.state.stale!);
@@ -37,9 +39,9 @@ test("worktree states remain scoped, and config_not_found is an empty result", (
     .toContain("설정된 명령이 없습니다");
 });
 
-test("explicit Gaori Invoke errors show BUSY and retry copy", () => {
-  expect(renderToStaticMarkup(<ChecksReadNotice read={{error: new ChecksError(503, "BUSY", "retry")}} />))
-    .toContain('data-checks-state="BUSY">Gaori 사용 중');
+test("explicit Gaori Invoke errors show producer codes and retry copy", () => {
+  expect(renderToStaticMarkup(<ChecksReadNotice read={{error: new ChecksError(503, "publish_in_progress", "retry")}} />))
+    .toContain('data-checks-state="publish_in_progress">Gaori가 실행 결과를 저장 중입니다');
   expect(renderToStaticMarkup(<ChecksReadNotice read={{error: new ChecksError(503, "UNKNOWN", "retry")}} />))
     .toContain('data-checks-state="retry">잠시 후 다시 시도해 주세요');
 });
@@ -147,6 +149,7 @@ test("list and detail stay bound to the selection, while excerpt and estimate re
     let missingAttempt = false;
     let latePage;
     let holdPage = false;
+    let staleCursor = true;
     const client = createChecksClient(async (method, input, signal) => {
       assert.equal(method, "Invoke");
       calls.push(input);
@@ -155,18 +158,22 @@ test("list and detail stay bound to the selection, while excerpt and estimate re
           if (!input.cli.AttemptID && !missingAttempt) refreshed = true;
           return Response.json({observed_at: "detail-time", data: {
             native_id: "same-slot", ...(missingAttempt ? {} : {attempt_id: refreshed ? "a2" : "a1"}),
-            redaction_configured: false, failures: [{id: "f1", signature: "Failure <b>x</b>", file: "/do-not-show"}],
+            redaction_configured: false, duration_ms: refreshed ? 0 : null, failures: [{id: "f1", signature: "Failure <b>x</b>", file: "/do-not-show"}],
           }});
         case "excerpt":
-          if (++excerpt === 2) return Response.json({code: "excerpt_evidence_changed"}, {status: 409});
+          if (++excerpt === 2) return Response.json({code: "attempt_mismatch"}, {status: 409});
           return Response.json({data: {digest_status: "verified", attempt_id: input.cli.AttemptID, failure_id: "f1", content: "<b>evidence</b>"}});
         case "runs list":
           if (holdPage) return new Promise(resolve => {latePage = {resolve, signal};});
-          return Response.json({data: {runs: [{native_id: "page-run"}]}, page: {next_cursor: input.cli.Cursor ? null : "next-page"}});
+          if (input.cli.Cursor && staleCursor) {
+            staleCursor = false;
+            return Response.json({code: "cursor_invalid", class: "refresh"}, {status: 400});
+          }
+          return Response.json({data: {runs: [{native_id: "page-run"}], skipped_runs: 0}, page: {next_cursor: input.cli.Cursor ? null : "next-page"}});
         case "runs stats":
           return Response.json({data: {observed_terminal_count: 2}});
         case "runs estimate":
-          return Response.json({data: {targets: {median: {remaining_ms: 300}}}});
+          return Response.json({data: {targets: {median: {target_reached: true}}}});
       }
     });
     const target = {workspace: "work", ref: "sibling"};
@@ -178,7 +185,7 @@ test("list and detail stay bound to the selection, while excerpt and estimate re
     assert.match(page, /watch-time/);
     click("same-slot");
     page = await draw(runs());
-    assert.ok(page.includes(copy.redaction) && page.includes("detail-time") && !page.includes("/do-not-show"));
+    assert.ok(page.includes(copy.redaction) && page.includes(copy.durationUnknown) && page.includes("detail-time") && !page.includes("/do-not-show"));
     assert.deepEqual(calls.map(({operation, worktree_ref, cli}) => [operation, worktree_ref, cli]), [
       ["runs show", "sibling", {RunID: "same-slot", AttemptID: "a1"}],
     ]);
@@ -191,7 +198,7 @@ test("list and detail stay bound to the selection, while excerpt and estimate re
     assert.ok(page.includes(copy.evidenceChanged) && !page.includes("<b>evidence</b>"));
     assert.equal(controls.get(copy.excerpt).disabled, true);
     click(copy.refreshDetail);
-    await draw(runs());
+    assert.ok((await draw(runs())).includes(copy.duration + "0"));
     assert.deepEqual(calls.at(-1).cli, {RunID: "same-slot"});
     assert.equal(calls.filter(row => row.operation === "excerpt").length, 2);
     click(copy.excerpt);
@@ -215,12 +222,20 @@ test("list and detail stay bound to the selection, while excerpt and estimate re
     await draw(runs());
     assert.deepEqual(calls.at(-1).cli, {Scope: "scoped", IncludeRunning: true, RunID: "query-id", Cursor: "next-page"});
     assert.equal(controls.has(copy.nextRuns), false);
+    click(copy.firstRuns);
+    await draw(runs());
+    assert.deepEqual(calls.at(-1).cli, {Scope: "scoped", IncludeRunning: true, RunID: "query-id"});
+    fill(copy.scope + " " + copy.all + copy.standalone + copy.scoped, "standalone");
+    await draw(runs());
+    assert.equal(controls.get(copy.runId + " ").disabled, true);
+    assert.equal(controls.get(copy.runId + " ").value, "");
+    assert.equal(controls.has(copy.nextRuns), false);
     holdPage = true;
     submit();
     const other = {...target, ref: "main"};
     await draw(runs(other));
     assert.equal(latePage.signal.aborted, true);
-    latePage.resolve(Response.json({data: {runs: [{native_id: "wrong-checkout"}]}, page: {next_cursor: "wrong"}}));
+    latePage.resolve(Response.json({data: {runs: [{native_id: "wrong-checkout"}], skipped_runs: 0}, page: {next_cursor: "wrong"}}));
     page = await draw(runs(other));
     assert.ok(!page.includes("wrong-checkout") && !controls.has(copy.nextRuns));
 
@@ -240,7 +255,7 @@ test("list and detail stay bound to the selection, while excerpt and estimate re
     assert.deepEqual(calls.at(-1).cli, {CommandID: "unit"});
     assert.equal(calls.filter(row => row.operation === "runs estimate").length, 0);
     click(copy.estimate);
-    assert.match(await draw(stats), /300/);
+    assert.ok((await draw(stats)).includes(copy.targetReached));
     assert.deepEqual(calls.at(-1).cli, {CommandID: "unit", ElapsedMillis: 500});
     assert.equal(calls.filter(row => row.operation === "runs estimate").length, 1);
     assert.ok(calls.slice(-2).every(row => !Object.hasOwn(row, "worktree_ref")));
@@ -286,7 +301,7 @@ const workspaceHarness = `
       }
       switch (input.operation) {
         case "runs list":
-          return Response.json({data: {runs: [run("invoke-run")]}, page: {next_cursor: "next-page"}});
+          return Response.json({data: {runs: [run("invoke-run")], skipped_runs: 0}, page: {next_cursor: "next-page"}});
         case "runs show":
           return Response.json({data: {...run(input.cli.RunID), failures: [{id: "f1", signature: "test failed"}]}});
         case "excerpt":

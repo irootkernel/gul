@@ -50,10 +50,10 @@ export function ChecksObservedAt({value}: {value: string}) {
 }
 
 export function CheckRunStatus({run}: {run: ChecksData}) {
+  if (text(run.status)) return <span className="checks-run-status"><UntrustedText text={text(run.status)} /></span>;
   const liveness = run.liveness === "running" ? "active" : run.liveness === "abandoned" ? "abandoned" : "unknown";
   return <span className="checks-run-status">
-    {text(run.status) && <UntrustedText text={text(run.status)} />}
-    <span>{copy.liveness} <span lang="en">{liveness}</span></span>
+    {run.status === null && <span>{copy.liveness} <span lang="en">{liveness}</span></span>}
   </span>;
 }
 
@@ -91,7 +91,8 @@ export function ChecksDetail({client, target, selection, close}: {
 
   const data = detail.result?.data;
   const attempt = text(data?.attempt_id);
-  const changed = [detail.error, excerpt.error].some(error => error?.status === 409 && error.code === "excerpt_evidence_changed");
+  const changed = [detail.error, excerpt.error].some(error =>
+    error?.status === 409 && (error.code === "attempt_mismatch" || error.code === "excerpt_evidence_changed"));
   const excerptData = excerpt.result?.data;
   const refresh = () => {
     excerpt.reset();
@@ -107,6 +108,9 @@ export function ChecksDetail({client, target, selection, close}: {
     {data && <>
       <CheckRunStatus run={data} />
       <ChecksObservedAt value={detail.result?.observed_at ?? ""} />
+      {(data.duration_ms === null || typeof data.duration_ms === "number") && <dl className="checks-fields">
+        <dt>{copy.duration}</dt><dd>{data.duration_ms ?? copy.durationUnknown}</dd>
+      </dl>}
       <RedactionWarning data={data} />
       <ul className="checks-records">{rows(data.failures).map(failure => {
         const id = text(failure.id);

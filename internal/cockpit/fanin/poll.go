@@ -219,8 +219,7 @@ func (b *Broker) pollMarker(node *worker) string {
 	return node.marker
 }
 
-// GaoriSource reads the same worktree and selector scope for probes and
-// snapshots. Only the probe adds a one-row limit.
+// GaoriSource reads a bounded page from the selected worktree.
 type GaoriSource struct {
 	Target clirunner.Target
 	Read   func(context.Context, clirunner.ReadParams, func(context.Context) bool) (contracts.ReadResult, error)
@@ -250,8 +249,8 @@ func (b *Broker) pollGaori(ctx context.Context, node *worker) error {
 		}
 		return Observation{Read: previous.Read, gaoriState: "stale", observedAt: previous.observedAt}, err
 	}
-	read := func(limit int) (Observation, error) {
-		result, err := source.Gaori.Read(ctx, clirunner.ReadParams{IncludeRunning: true, Limit: limit}, authorize)
+	read := func() (Observation, error) {
+		result, err := source.Gaori.Read(ctx, clirunner.ReadParams{Scope: "all", IncludeRunning: true, Limit: 50}, authorize)
 		if err != nil {
 			return failureObservation(err, "")
 		}
@@ -264,9 +263,6 @@ func (b *Broker) pollGaori(ctx context.Context, node *worker) error {
 				return failureObservation(pollFailure(failure.Code), "target_incompatible")
 			}
 		}
-		if limit == 1 && result.HasData() {
-			return Observation{Marker: "revision:" + result.Metadata().Revision}, nil
-		}
 		value, err := FromRead(result)
 		if err != nil {
 			return failureObservation(err, "")
@@ -275,12 +271,7 @@ func (b *Broker) pollGaori(ctx context.Context, node *worker) error {
 		value.gaoriState, value.observedAt = "current", observed
 		return value, nil
 	}
-	value, err := read(1)
-	if err == nil && value.Marker == node.marker {
-		value = Observation{}
-	} else if err == nil && value.gaoriState == "" {
-		value, err = read(0)
-	}
+	value, err := read()
 	if err == nil || value.gaoriState != "" {
 		b.emit(ctx, node, "snapshot", value, false)
 	}

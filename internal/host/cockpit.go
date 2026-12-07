@@ -225,11 +225,9 @@ func (r *cockpitRegistry) resolveTarget(ctx context.Context, tool domain.ToolID,
 			selected, err := r.worktreeTarget(ctx, attachment, ref)
 			if err == nil {
 				target.Workspace = selected
-			} else if tool != domain.ToolGaori || ref != "" {
+			} else {
 				return target, err
 			}
-			// A target-less Gaori read only needs the authorized attachment.
-			// The runner rejects a targeted read without a Git binding.
 		}
 		target.CurrentWorkspace = func(ctx context.Context, subject string) bool {
 			current, err := r.workspaces.VerifyLocalIdentity(ctx, subject, id)

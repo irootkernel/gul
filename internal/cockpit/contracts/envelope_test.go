@@ -286,12 +286,12 @@ func TestGaoriListPreservesCursorAndIdentity(t *testing.T) {
 	reg := ReadRegistration{Tool: domain.ToolGaori, ID: "runs list", Profile: ProfileGaori, Remote: true, Schemas: []string{schema}}
 	valid, oversize := strings.Repeat("a", 187), strings.Repeat("b", 188)
 	oid := strings.Repeat("c", 40)
-	wire := fmt.Sprintf(`{"schema":%q,"tool_version":"v1","source":{"revision":%q},"data":{"runs":[{"native_id":%q,"git_revision":%q},{"native_id":%q,"git_revision":"invalid"}]},"page":{"next_cursor":"next-2"}}`,
+	wire := fmt.Sprintf(`{"schema":%q,"tool_version":"v1","source":{"revision":%q},"data":{"runs":[{"native_id":%q,"git_revision":%q,"git_dirty":false},{"native_id":%q,"git_revision":"invalid"}],"skipped_runs":0},"page":{"next_cursor":"next-2"}}`,
 		schema, oid, valid, oid, oversize)
 	got := readFixture(t, reg, wire, new(0))
 	data, err := ProjectRemote(got)
 	if err != nil || string(got.Metadata().NextCursor) != `"next-2"` ||
-		string(data) != fmt.Sprintf(`{"runs":[{"git_revision":%q,"native_id":%q,"run_ref":%q},{"native_id":%q}]}`, oid, valid, "aq:gaori:run:"+valid, oversize) {
+		string(data) != fmt.Sprintf(`{"runs":[{"git_dirty":false,"git_revision":%q,"native_id":%q,"run_ref":%q},{"native_id":%q}],"skipped_runs":0}`, oid, valid, "aq:gaori:run:"+valid, oversize) {
 		t.Fatalf("list cursor or identity: %s, %+v, %v", data, got.Metadata(), err)
 	}
 	nullPage := strings.Replace(wire, `"next-2"`, "null", 1)
@@ -306,7 +306,7 @@ func TestGaoriListPreservesCursorAndIdentity(t *testing.T) {
 
 func TestGaoriGitRevisionOmitsNullOID(t *testing.T) {
 	for _, length := range []int{40, 64} {
-		if out := projectGaoriRun(object{"git_revision": strings.Repeat("0", length)}); out["git_revision"] != nil {
+		if out := projectGaoriRun(object{"git_revision": strings.Repeat("0", length), "git_dirty": false}, ""); out["git_revision"] != nil {
 			t.Fatalf("projected %d-character null OID: %v", length, out)
 		}
 	}

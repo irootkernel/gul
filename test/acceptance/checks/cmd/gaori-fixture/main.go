@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/rootkernel/gul/internal/cockpit/contracts"
 	"github.com/rootkernel/gul/test/acceptance/checks"
 )
 
@@ -81,33 +82,61 @@ func read(config checks.Config, command, schema string, target *string, dir stri
 	if !found {
 		return 91
 	}
-	marker := command == "runs list" && flag(args, "--limit") == "1" && slices.Contains(args, "--include-running")
-	if checkout.Empty || checkout.ProbeOnly && !marker {
-		return output(map[string]any{"schema": "gaori.error/v1", "tool_version": config.Handshake.Version,
-			"error": map[string]any{"code": "config_not_found", "retryable": false}}, 2)
-	}
 	data := checkout.Responses[command]
+	if command == contracts.GaoriConfigCheckID {
+		switch {
+		case checkout.Empty:
+			return failure(config, "config_not_found", 2)
+		case checkout.InvalidConfig:
+			return failure(config, "config_invalid", 2)
+		}
+		data = json.RawMessage(`{"config_path":".gaori/tester.yaml","schema_version":2,"command_count":1}`)
+	}
 	reply := map[string]any{"schema": schema, "tool_version": config.Handshake.Version,
 		"source": map[string]string{"revision": checkout.Revision}}
 	if command == "runs list" {
 		cursor := flag(args, "--cursor")
+		var next *string
 		switch {
-		case marker:
-			data = json.RawMessage(`{"runs":[]}`)
 		case cursor != "" && cursor == checkout.Cursor:
 			data = checkout.NextPage
-			reply["page"] = map[string]any{"next_cursor": nil}
 		case cursor != "":
-			return 91
-		case checkout.Cursor != "":
-			reply["page"] = map[string]string{"next_cursor": checkout.Cursor}
+			return failure(config, "cursor_invalid", 2)
+		case checkout.Cursor != "" && flag(args, "--limit") != "50":
+			next = &checkout.Cursor
 		}
+		if len(data) == 0 {
+			data = json.RawMessage(`{"runs":[],"skipped_runs":0}`)
+		}
+		page := map[string]any{"next_cursor": next}
+		reply["page"] = page
+		encodedPage, _ := json.Marshal(page)
+		reply["source"] = map[string]string{"revision": contracts.RawDigest([]byte(string(data) + "\n" + string(encodedPage)))}
 	}
 	if len(data) == 0 {
 		return 91
 	}
+	if attempt := flag(args, "--attempt-id"); attempt != "" {
+		var observed struct {
+			AttemptID string `json:"attempt_id"`
+		}
+		if json.Unmarshal(data, &observed) != nil {
+			return 91
+		}
+		if attempt != observed.AttemptID {
+			return failure(config, "attempt_mismatch", 3)
+		}
+	}
+	if checkout.Revision == "" && command != "runs list" {
+		reply["source"] = map[string]string{"revision": contracts.RawDigest(data)}
+	}
 	reply["data"] = data
 	return output(reply, 0)
+}
+
+func failure(config checks.Config, code string, status int) int {
+	return output(map[string]any{"schema": "gaori.error/v1", "tool_version": config.Handshake.Version,
+		"error": map[string]any{"code": code, "retryable": false}}, status)
 }
 
 func flag(args []string, name string) string {

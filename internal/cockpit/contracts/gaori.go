@@ -10,16 +10,18 @@ import (
 	"github.com/rootkernel/gul/internal/domain"
 )
 
-// gaoriReadSet owns the exact envelope schema and DTO for each Checks read.
+const GaoriConfigCheckID = "config check"
+
+// gaoriReadSet owns the exact envelope schema and DTO for each browser read.
 var gaoriReadSet = [...]struct {
-	id, alias, schema string
-	project           readProjection
+	id, schema string
+	project    readProjection
 }{
-	{"runs list", "", "gaori.runs-list/v1", projectGaoriList},
-	{"runs show", "", "gaori.runs-show/v1", projectGaoriShow},
-	{"excerpt", "", "gaori.excerpt/v1", projectGaoriExcerpt},
-	{"runs stats", "stats", "gaori.runs-stats/v1", projectGaoriStats},
-	{"runs estimate", "estimate", "gaori.runs-estimate/v1", projectGaoriEstimate},
+	{"runs list", "gaori.runs-list/v1", projectGaoriList},
+	{"runs show", "gaori.runs-show/v1", projectGaoriShow},
+	{"excerpt", "gaori.excerpt/v1", projectGaoriExcerpt},
+	{"runs stats", "gaori.runs-stats/v1", projectGaoriStats},
+	{"runs estimate", "gaori.runs-estimate/v1", projectGaoriEstimate},
 }
 
 func GaoriReadIDs() []string {
@@ -31,8 +33,11 @@ func GaoriReadIDs() []string {
 }
 
 func GaoriReadBinding(command string) (id, schema string) {
+	if command == GaoriConfigCheckID {
+		return GaoriConfigCheckID, "gaori.config-check/v1"
+	}
 	for _, row := range gaoriReadSet {
-		if command == row.id || row.alias != "" && command == row.alias {
+		if command == row.id {
 			return row.id, row.schema
 		}
 	}
@@ -51,15 +56,17 @@ func gaoriProjection(id, schema string) readProjection {
 func projectGaoriList(doc object) (object, bool) {
 	out := scalars(doc, "skipped_runs")
 	_, present := doc["runs"].([]any)
-	return out, present && projectRows(out, doc, "runs", projectGaoriRun)
+	return out, present && projectRows(out, doc, "runs", func(row object) object {
+		return projectGaoriRun(row, "")
+	})
 }
 
 var ErrGaoriExcerptEvidence = errors.New("Gaori excerpt evidence changed or is invalid")
 
 var gaoriNativeID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 
-func projectGaoriRun(doc object) object {
-	out := scalars(doc, "attempt_id command_id scope run_id status liveness mode started_at ended_at updated_at timeout_sec duration_ms git_dirty exit_code extractor_status failure_count warning_count redaction_configured")
+func projectGaoriRun(doc object, detailFields string) object {
+	out := scalars(doc, "attempt_id command_id scope run_id status liveness started_at updated_at exit_code extractor_status failure_count "+detailFields)
 	id := textField(doc, "native_id")
 	if gaoriNativeID.MatchString(id) && len(id) <= 4096 {
 		out["native_id"] = id
@@ -67,7 +74,10 @@ func projectGaoriRun(doc object) object {
 			out["run_ref"] = string(ref)
 		}
 	}
-	gaoriGitRevision(out, doc)
+	if dirty := boolField(doc, "git_dirty"); dirty != nil {
+		out["git_dirty"] = *dirty
+		gaoriGitRevision(out, doc)
+	}
 	if tags, ok := doc["tags"].([]any); ok {
 		labels := make([]any, 0, len(tags))
 		for _, tag := range tags {
@@ -81,7 +91,7 @@ func projectGaoriRun(doc object) object {
 }
 
 func projectGaoriShow(doc object) (object, bool) {
-	out := projectGaoriRun(doc)
+	out := projectGaoriRun(doc, "mode timeout_sec ended_at duration_ms redaction_configured warning_count failures_truncated warnings_truncated")
 	return out, projectRows(out, doc, "failures", func(row object) object {
 		return scalars(row, "id kind signature line test_name")
 	})
@@ -109,7 +119,7 @@ func projectGaoriStats(doc object) (object, bool) {
 func projectGaoriEstimate(doc object) (object, bool) {
 	out := scalars(doc, "schema command_id elapsed_ms successful_sample_count availability historical_completed_count historical_completed_percent")
 	projectGaoriInsights(out, doc)
-	nestedScalars(out, doc, "conditional", "availability count mean_ms median_ms p80_ms")
+	nestedScalars(out, doc, "conditional_remaining", "availability count mean_ms median_ms p80_ms")
 	if targets, ok := doc["targets"].(object); ok {
 		byPercentile := object{}
 		for _, percentile := range []string{"mean", "median", "p80", "p90"} {
@@ -147,10 +157,17 @@ func projectGaoriExcerpt(doc object) (object, bool) {
 	}
 }
 
-// MatchesGaoriAttempt requires the producer to identify the selected attempt.
-func (r ReadResult) MatchesGaoriAttempt(attempt string) bool {
+// MatchesGaoriRun binds the response to the addressed run and optional attempt.
+func (r ReadResult) MatchesGaoriRun(id, attempt string) bool {
 	doc, _ := r.data.(object)
-	return attempt != "" && textField(doc, "attempt_id") == attempt
+	return textField(doc, "native_id") == id && (attempt == "" || textField(doc, "attempt_id") == attempt)
+}
+
+func (r ReadResult) EmptyGaoriList() bool {
+	doc, _ := r.data.(object)
+	runs, ok := doc["runs"].([]any)
+	skipped := uintField(doc, "skipped_runs")
+	return ok && len(runs) == 0 && skipped != nil && *skipped == 0
 }
 
 // SelectGaoriExcerpt obtains the digest for the requested failure from an
@@ -160,29 +177,25 @@ func SelectGaoriExcerpt(show ReadResult, finding string) (string, error) {
 	if !ok {
 		return "", ErrGaoriExcerptEvidence
 	}
-	evidence := doc
-	if rows, present := doc["failures"]; present {
-		failures, _ := rows.([]any)
-		evidence = nil
-		for _, row := range failures {
-			failure, _ := row.(object)
-			if textField(failure, "id") == finding {
-				if evidence != nil {
-					return "", ErrGaoriExcerptEvidence
-				}
-				evidence = failure
+	var evidence object
+	failures, _ := doc["failures"].([]any)
+	for _, row := range failures {
+		failure, _ := row.(object)
+		if textField(failure, "id") == finding {
+			if evidence != nil {
+				return "", ErrGaoriExcerptEvidence
 			}
-		}
-		if evidence == nil {
-			return "", ErrGaoriExcerptEvidence
+			evidence = failure
 		}
 	}
-	value := evidence["excerpt_sha256"]
-	if value == nil || value == "" {
+	if evidence == nil {
+		return "", ErrGaoriExcerptEvidence
+	}
+	if evidence["excerpt_sha256"] == nil {
 		return "", nil
 	}
-	digest, _ := value.(string)
-	if !validDigest("sha256:" + digest) {
+	digest := textField(evidence, "excerpt_sha256")
+	if !validDigest(digest) {
 		return "", ErrGaoriExcerptEvidence
 	}
 	return digest, nil
@@ -190,7 +203,7 @@ func SelectGaoriExcerpt(show ReadResult, finding string) (string, error) {
 
 // VerifyGaoriExcerpt assembles a response only after checking the decoded
 // bytes. Path redaction and JSON escaping happen after the digest comparison.
-func VerifyGaoriExcerpt(show, excerpt ReadResult, attempt, finding, digest string) (ReadResult, error) {
+func VerifyGaoriExcerpt(show, excerpt ReadResult, id, attempt, finding, digest string) (ReadResult, error) {
 	data := object{"attempt_id": attempt, "failure_id": finding, "digest_status": "legacy_unverified"}
 	showData := show.data.(object)
 	if redaction := boolField(showData, "redaction_configured"); redaction != nil {
@@ -199,9 +212,9 @@ func VerifyGaoriExcerpt(show, excerpt ReadResult, attempt, finding, digest strin
 	if digest != "" {
 		doc, _ := excerpt.data.(object)
 		content, ok := doc["content"].(string)
-		if !ok || textField(doc, "failure_id") != finding ||
-			!excerpt.MatchesGaoriAttempt(attempt) ||
-			RawDigest([]byte(content)) != "sha256:"+digest {
+		if !ok || textField(doc, "failure_id") != finding || !excerpt.MatchesGaoriRun(id, attempt) ||
+			textField(doc, "digest_status") != "verified" || textField(doc, "excerpt_sha256") != digest ||
+			RawDigest([]byte(content)) != digest {
 			return ReadResult{}, ErrGaoriExcerptEvidence
 		}
 		if redaction := boolField(doc, "redaction_configured"); redaction != nil {

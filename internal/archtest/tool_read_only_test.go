@@ -50,22 +50,15 @@ var readOnlyPolicies = []readOnlyPolicy{
 		tool: "gaori", goID: "ToolGaori", area: "checks", readTable: "gaoriReadSet", browserReads: "GaoriReads",
 		routes: []string{"ListWorktrees", "Invoke", "Watch", "Focus"},
 		probes: []string{"version --json", "version --contract --json"},
-		flags:  []string{"", "--repo", "--json", "--limit", "--scope", "--run-id", "--cursor", "--include-running", "--elapsed-ms"},
+		flags:  []string{"", "--repo", "--json", "--limit", "--scope", "--run-id", "--cursor", "--include-running", "--elapsed-ms", "--attempt-id"},
 		reads: map[string]string{
-			"runs list": "", "runs show": "", "excerpt": "", "runs stats": "stats", "runs estimate": "estimate",
+			"runs list": "", "runs show": "", "excerpt": "", "runs stats": "", "runs estimate": "",
 		},
 	},
 }
 
 func (p readOnlyPolicy) read(op string) bool {
 	_, ok := p.reads[strings.TrimPrefix(op, p.commandPrefix)]
-	if !ok && p.tool == "gaori" && op != "" {
-		for _, alias := range p.reads {
-			if alias == op {
-				return true
-			}
-		}
-	}
 	return ok
 }
 
@@ -168,7 +161,7 @@ func (p readOnlyPolicy) checkGoTable(value ast.Expr, reject func(ast.Node, strin
 		row, ok := field.(*ast.CompositeLit)
 		width, commandIndex := 5, 2
 		if p.tool == "gaori" {
-			width, commandIndex = 4, 0
+			width, commandIndex = 3, 0
 		}
 		if !ok || len(row.Elts) != width {
 			reject(field, "invalid CLI read row")
@@ -180,7 +173,7 @@ func (p readOnlyPolicy) checkGoTable(value ast.Expr, reject func(ast.Node, strin
 		if p.tool == "podway" && command == "archive list --limit" && goName(row.Elts[3]) == "PodwayArchiveListV3" {
 			id, binding, allowed = "archive list", "session.archive_list", true
 		}
-		if !allowed || seen[command] || p.goRead(row.Elts[0]) != id || goString(row.Elts[1]) != binding {
+		if !allowed || seen[command] || p.goRead(row.Elts[0]) != id || p.tool == "podway" && goString(row.Elts[1]) != binding {
 			reject(field, "unapproved CLI command or native route")
 		}
 		seen[command] = true
@@ -239,6 +232,8 @@ func (p readOnlyPolicy) goOperationAllowed(name, function, field string, expr as
 	}
 	// These sites forward IDs from the checked table or the marker reader.
 	switch {
+	case p.tool == "gaori" && name == "internal/cockpit/clirunner/gaori.go" && function == "readGaoriList" && field == "ReadID":
+		return goText(expr) == "contracts.GaoriConfigCheckID"
 	case name == "internal/cockpit/contracts/pins.go" && function == p.tool+"Reads" && field == "Command":
 		return goText(expr) == "row.command"
 	case name == "internal/host/cockpit_events.go" && function == p.tool+"Source" && field == "ReadID":
@@ -354,7 +349,7 @@ func (p readOnlyPolicy) goViolations(name string, src []byte) ([]string, error) 
 				command, _, _ := strings.Cut(path, " ")
 				flag, _, _ := strings.Cut(path, "=")
 				if scoped && slices.Contains([]string{"run", "summarize", "clean", "rules"}, command) ||
-					slices.Contains([]string{"--output-dir", "--summary", "--refresh"}, flag) {
+					slices.Contains([]string{"--output-dir", "--summary", "--refresh", "--config", "--sample"}, flag) {
 					reject(n, "forbidden Gaori command or flag")
 				}
 			}
@@ -696,6 +691,10 @@ func TestGaoriReadOnlyFixtures(t *testing.T) {
 	}{
 		{"registered read", cliPolicySource, `var op = Request{Tool: domain.ToolGaori, ReadID: "runs list"}`, false},
 		{"allowed flags", "internal/cockpit/clirunner/gaori.go", `func f() { args.token("--scope", &scope, false) }`, false},
+		{"attempt flag", cliPolicySource, `func gaoriRead() { args.token("--attempt-id", &attempt, false) }`, false},
+		{"internal config check", "internal/cockpit/clirunner/gaori.go", `func (t Tool) readGaoriList() { t.prepare(Request{ReadID: contracts.GaoriConfigCheckID, Purpose: purposeGaoriConfig}) }`, false},
+		{"router config check", "internal/cockpit/router/added.go", `var op = Request{Tool: domain.ToolGaori, Operation: "config check"}`, true},
+		{"browser config check", "frontend/src/checks-client.ts", `client.invoke(target, {operation: "config check"})`, true},
 		{"CLI mutation", cliPolicySource, `var op = Request{Tool: domain.ToolGaori, ReadID: "run"}`, true},
 		{"unknown browser read", "frontend/src/checks-detail.tsx", `client.invoke(target, {operation: "clean"})`, true},
 		{"registered browser read", "frontend/src/checks-detail.tsx", `client.invoke(target, {operation: "runs show"})`, false},
@@ -724,7 +723,7 @@ func TestGaoriReadOnlyFixtures(t *testing.T) {
 			}
 		})
 	}
-	for _, arg := range []string{"run", "summarize", "clean", "rules", "--output-dir", "--summary", "--refresh"} {
+	for _, arg := range []string{"run", "summarize", "clean", "rules", "--output-dir", "--summary", "--refresh", "--config", "--sample"} {
 		t.Run(arg, func(t *testing.T) {
 			raw := fmt.Appendf(nil, "package fixture\nvar argv = []string{%q}", arg)
 			violations, err := policy.goViolations("internal/cockpit/clirunner/gaori.go", raw)

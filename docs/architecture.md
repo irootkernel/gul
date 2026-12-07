@@ -1600,77 +1600,78 @@ Podway absence leaves chat, history, approval and close available.
 ### 15.2.1 Checks HTTP contract
 
 Checks uses four authenticated JSON POST operations under
-`/gul.v2.Cockpit/`. E22-T6 uses the following inputs and responses.
+`/gul.v2.Cockpit/`. The Gaori adapter probes `version --json` from `/` and
+binds the five public reads plus server-only `config check` by exact command
+and envelope schema. The probe requires repository targeting or an omitted
+target and `remote: true` for each required read. Each success envelope
+carries a non-empty `source.revision`. The pinned OBSRV-006 binary computes
+this as SHA-256 over the encoded data and, for list pages, a newline and the
+encoded page. The runtime uses the revision as an opaque value.
+Gaori defaults to `version --json`, and any saved `--contract` argument
+must be removed before switching to `OBSRV-006`.
 
 | Operation | Request | Response |
 | --- | --- | --- |
 | `ListWorktrees` | `tool: "gaori"` and `workspace` | `workspace`, `repo_ref`, `current_worktree_ref`, `worktrees` and `local_ingress`, with the shared inventory row fields above |
-| `Invoke` | `tool: "gaori"`, `workspace`, optional `worktree_ref`, `operation` and `cli` | `data` contains the read DTO. List and detail carry Gul's RFC 3339 `observed_at`. A list carries `page.next_cursor` when the producer supplies an opaque cursor token or an explicit null. A `config_not_found` empty response is HTTP 200 with `state: "empty"`. |
-| `Watch` | `tool: "gaori"`, `workspace`, optional `worktree_refs` and `worktree_ref`, optional `after` and `focus` | NDJSON `ready` with `subscription`, then `snapshot` frames with `tool: "gaori"`, `source: "gaori.runs"`, `worktree_ref`, `state`, `observed_at` and optional broker `cursor`. `current` includes the list DTO in `data`. `empty` omits `data`. A tool-level `resync` instructs the browser to refresh the inventory and reconnect. |
+| `Invoke` | `tool: "gaori"`, `workspace`, optional `worktree_ref`, `operation` and `cli` | List and detail carry the DTO and Gul's RFC 3339 `observed_at`. A successful list also carries the native continuation or null as `page.next_cursor`. An unconfigured checkout returns HTTP 200 with `state: "empty"`. |
+| `Watch` | `tool: "gaori"`, `workspace`, optional `worktree_refs` and `worktree_ref`, optional `after` and `focus` | NDJSON `ready` with `subscription`, then `snapshot` frames with `tool: "gaori"`, `source: "gaori.runs"`, `worktree_ref`, `state`, `observed_at` and optional broker `cursor`. `current` includes the list DTO in `data`. `empty` omits `data`. A tool-level `resync` asks the browser to refresh inventory and reconnect. |
 | `Focus` | `subscription` from Watch and `focus` of `focused`, `visible` or `hidden` | HTTP 204. A hidden Watch pauses its reads. |
 
-`Invoke.cli` accepts the following selectors.
-
-| Operation | Selectors |
+| Invoke operation | Selectors |
 | --- | --- |
-| `runs list` | Optional `Scope` (`standalone`, `scoped` or `all`), `RunID` for `--run-id`, `IncludeRunning`, `Limit` (1–50) and `Cursor` copied from the prior `page.next_cursor` |
+| `runs list` | Optional `Scope` (`standalone`, `scoped` or `all`), `RunID` in explicit `scoped` or `all`, `IncludeRunning`, `Limit` (1–50, default 20) and `Cursor` copied from the prior `page.next_cursor` |
 | `runs show` | `RunID` from the row's `native_id` and optional `AttemptID` from its `attempt_id` |
 | `excerpt` | `RunID`, `FindingID` from the detail's `failures[].id`, and the selected `AttemptID` |
-| `runs stats` or `stats` | `CommandID` and optional `Limit` (1–50) |
-| `runs estimate` or `estimate` | `CommandID`, `ElapsedMillis` (1–86400000) and optional `Limit` (1–50). Fetch on explicit request. |
+| `runs stats` | `CommandID` and optional `Limit` (1–50) |
+| `runs estimate` | `CommandID`, `ElapsedMillis` (1–86400000) and optional `Limit` (1–50) |
 
-Use the same Workspace and worktree ref across list, detail and excerpt.
-These reads require a repo target and default to the attached checkout.
-Stats and estimate may declare `target: "none"`. Those Invoke requests
-omit `worktree_ref` and run in `/` after Workspace admission. Targeted reads
-use `--repo` with the verified physical checkout. `repo_ref`
-groups related worktrees for display. Identify runs by `worktree_ref`
-and `native_id`, and use `attempt_id` to distinguish scoped reruns.
-`run_ref` is present only when the ID fits I5. A commit join uses the
-producer's valid full, nonzero `git_revision`. Lists carry `data.runs` and
-optional `skipped_runs`. A run row or detail can include its status,
-`liveness`, timestamps, duration, command ID, tags and
-`redaction_configured`. Detail adds the projected `failures` array.
-Stats and estimate keep the producer's document schema in `data.schema`.
+Each read uses `--repo` with a verified physical checkout. The browser
+uses the selected worktree for list, detail and excerpt and the attached
+checkout for stats and estimate. Runs are identified by `worktree_ref` and
+`native_id`. Use `attempt_id` to distinguish scoped reruns. `run_ref` is
+present only when the ID fits I5. A commit join requires the producer's
+full nonzero `git_revision` and boolean `git_dirty`.
 
-When `AttemptID` is supplied to `runs show`, Gul requires the returned
-`attempt_id` to match. Excerpt Invoke always binds its initial `runs show`
-read to the selected attempt. When that response supplies a digest, Gul
-runs `excerpt` on the same checkout and run ID. The excerpt response must
-carry the matching `attempt_id`. Gul checks the SHA-256 of the decoded
-bytes before redacting paths and encoding the text as JSON.
-`digest_status: "verified"` includes `content`. Render it as text and
-surface `redaction_configured: false`. `legacy_unverified` omits
-`content`. An attempt or digest mismatch returns HTTP 409 with
-`code: "excerpt_evidence_changed"` and `class: "refresh"`. Reload the
-detail before selecting an excerpt again. Both origins receive the DTO
-with host paths and `failure.file` removed.
+Lists include `data.runs` and `skipped_runs`. Terminal rows show `status`.
+Marker rows carry `status: null` and show the producer's advisory
+`liveness`. Detail includes the allowlisted failures, nullable
+`duration_ms` and optional `redaction_configured`. OBSRV-006 omits
+`command_argv` from run detail. Stats and estimate retain their document
+schema in `data.schema`. Estimate includes `conditional_remaining`.
 
-Each visible Watch polls its verified worktree with
-`runs list --include-running --limit 1` and compares `source.revision`.
-A new marker fetches `runs list --include-running`. A duplicate retains
-the previous snapshot and observed time. The fixture assumes the marker
-covers the full filtered listing scope, including changes beyond the
-first page and liveness transitions. A `config_not_found` result from
-either read publishes `empty` at first observation or after a previously
-configured snapshot. Producers classify liveness. Gul records the local
-read completion time and never infers liveness from a run's age.
+Gul passes the optional `--attempt-id` to `runs show` and checks that the
+response identifies the requested run and attempt. An explicit excerpt
+request first reads detail with the selected attempt. If the selected
+failure has a digest, Gul calls `excerpt` with the same checkout, run and
+attempt. The result must identify the same run, attempt and failure, report
+`digest_status: "verified"` and carry the same `sha256:<64 lowercase hex>`
+digest as the detail and the decoded text bytes. Gul then redacts paths
+and JSON-encodes the text. Both browser ingresses omit `failure.file`,
+host paths and artifact locators. Missing digests and
+`excerpt_unverified_legacy` yield `digest_status: "legacy_unverified"`
+without content. `attempt_mismatch` and `excerpt_evidence_changed` return
+HTTP 409 and prompt the view to discard the excerpt and reload detail
+without an attempt selector.
 
-The authenticated `/cockpit/checks` view subscribes once for the visible
-worktrees in the selected Workspace and sends Focus with the Watch
-subscription ID. It resumes with a broker cursor only for the same ref set.
-A Gaori resync revalidates the inventory and starts a cursorless Watch.
-On Watch 400, the view refreshes the inventory and falls back to the attached
-checkout if the selected sibling disappeared. Attachment loss or Watch 409
-requires reconnection.
+Each visible Watch polls `runs list --scope all --include-running --limit 50`
+once and compares the revision of that bounded page. Matching markers retain
+the snapshot and Gul observation time. This includes liveness changes in
+later rows of the page when the producer revises the page. Watch and
+unfiltered first-page Invoke run an internal `config check --json --repo ROOT`
+only when both the run count and `skipped_runs` are zero. This precedes Watch
+deduplication so adding or removing config can change the state without
+changing the list revision. Only `config_not_found` produces `empty`.
+`config_invalid` leaves Watch at an empty `current` snapshot and reports
+`operator_repair` on Invoke. Browser Invoke rejects `config check` on both
+ingresses.
 
-The Watch list shows Gul's observation time and labels producer liveness as
-advisory (`active` for `running`, `abandoned`, or `unknown`). Explicit list
-filters and cursors belong to the selected worktree and query. Excerpt buttons
-require a detail attempt ID. An evidence conflict clears the displayed
-excerpt and prompts for a fresh detail read. The statistics view labels its
-Workspace scope and explains the attached-checkout target when viewing a
-sibling. Excerpt and estimate each require a button activation.
+The Checks view resumes Watch with a broker cursor only for the same visible
+worktree set. A Gaori resync refreshes inventory and starts a cursorless
+Watch. Watch 400 refreshes inventory and falls back to the attached checkout
+if the selected sibling disappeared. Watch 409 requires attachment
+reconnection. On Invoke, `cursor_invalid` returns HTTP 400 with a refresh
+action. The list can then reload page one using the same worktree and
+filters. Excerpts and estimates each require a button activation.
 
 ## 15.3 Cockpit target
 

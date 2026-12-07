@@ -413,12 +413,12 @@ func TestGaoriListRequiresChangeAndPodwayBusyBacksOff(t *testing.T) {
 			if committed.Load() {
 				revision = "committed"
 			}
-			if params.Limit == 0 {
+			if params.Limit == 50 && params.Scope == "all" && params.IncludeRunning {
 				listCalls.Add(1)
 			}
 			_, schema := contracts.GaoriReadBinding("runs list")
 			reg := contracts.ReadRegistration{Tool: domain.ToolGaori, ID: "runs list", Profile: contracts.ProfileGaori, Schemas: []string{schema}}
-			body := fmt.Appendf(nil, `{"schema":%q,"tool_version":"v1","source":{"revision":%q},"data":{"runs":[]}}`, schema, revision)
+			body := fmt.Appendf(nil, `{"schema":%q,"tool_version":"v1","source":{"revision":%q},"data":{"runs":[],"skipped_runs":0},"page":{"next_cursor":null}}`, schema, revision)
 			return contracts.DecodeRead(reg, contracts.ReadInput{Body: body, ExitCode: new(0)})
 		}}
 		podway := fixtureSource(domain.ToolPodway, "status --compact", "poll")
@@ -431,10 +431,11 @@ func TestGaoriListRequiresChangeAndPodwayBusyBacksOff(t *testing.T) {
 		defer b.Close()
 		subscribe(t, b, localViewer, Focused, "")
 		synctest.Wait()
+		start := time.Now()
 		for i, delay := range []time.Duration{4, 8, 16, 30, 30} {
 			time.Sleep(delay*time.Second - time.Millisecond)
 			synctest.Wait()
-			if busy, list := int(busyCalls.Load()), listCalls.Load(); busy != i+1 || list != 1 {
+			if busy, list := int(busyCalls.Load()), listCalls.Load(); busy != i+1 || list != int32(time.Now().Sub(start)/(10*time.Second))+1 {
 				t.Fatalf("early poll: busy=%d list=%d", busy, list)
 			}
 			time.Sleep(time.Millisecond)
@@ -443,7 +444,7 @@ func TestGaoriListRequiresChangeAndPodwayBusyBacksOff(t *testing.T) {
 		committed.Store(true)
 		time.Sleep(10 * time.Second)
 		synctest.Wait()
-		if busy, list := busyCalls.Load(), listCalls.Load(); busy != 6 || list != 2 {
+		if busy, list := busyCalls.Load(), listCalls.Load(); busy != 6 || list != int32(time.Now().Sub(start)/(10*time.Second))+1 {
 			t.Fatalf("poll cadence: busy=%d list=%d", busy, list)
 		}
 	})

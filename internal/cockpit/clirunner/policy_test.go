@@ -24,7 +24,7 @@ var (
 
 func gaoriTestReads() string {
 	var reads []contracts.CLIRead
-	for _, id := range contracts.GaoriReadIDs() {
+	for _, id := range append(contracts.GaoriReadIDs(), contracts.GaoriConfigCheckID) {
 		_, schema := contracts.GaoriReadBinding(id)
 		entry := contracts.CLIRead{Command: id, Schema: schema, Remote: new(true)}
 		if id == "runs list" {
@@ -344,7 +344,6 @@ func TestHandshakeBindsPinSchemaVersionAndErrors(t *testing.T) {
 func TestFixedArgvAndTypedSelectors(t *testing.T) {
 	r := testRunner()
 	reads := strings.TrimSuffix(listReads, "]") + `,
-		{"command":"config check","schema":"gaori.config/v1","remote":true},
 		{"command":"parsers list","schema":"gaori.parsers/v1","remote":true},
 		{"command":"parsers catalog","schema":"gaori.catalog/v1","remote":true},
 		{"command":"runs list --output-dir","schema":"gaori.other/v1","remote":true},
@@ -353,7 +352,7 @@ func TestFixedArgvAndTypedSelectors(t *testing.T) {
 	tool := registerFixture(t, r, f)
 	target := newGitTarget(t)
 	for _, req := range []Request{
-		userRead("clean", target), userRead("parsers detect", target), userRead("parsers list", target),
+		userRead("stats", target), userRead("estimate", target), userRead("clean", target), userRead("parsers detect", target), userRead("parsers list", target),
 		userRead("runs list --output-dir", target), userRead("runs list --summary /a", target),
 		{ReadID: "runs show", Target: target, Purpose: PurposeUserRequest, Params: ReadParams{RunID: "/raw/test.log"}},
 		{ReadID: "runs show", Target: target, Purpose: PurposeUserRequest, Params: ReadParams{RunID: "../artifact.json"}},
@@ -573,21 +572,20 @@ func TestRequiredReadCompletenessAndRouteCollisions(t *testing.T) {
 	_, listSchema := contracts.GaoriReadBinding("runs list")
 	reads := strings.Replace(listReads, fmt.Sprintf(`"schema":%q`, listSchema),
 		fmt.Sprintf(`"target":"repo","schemas":[%q,"gaori.runs-list/v2","gaori.runs-list/v3","mulgae.runs/v2"]`, listSchema), 1)
-	reads = strings.Replace(reads, `"command":"runs stats",`, `"command":"runs stats","target":"none",`, 1)
 	_, statsSchema := contracts.GaoriReadBinding("runs stats")
 	f := newFixture(t, domain.ToolGaori, fixtureSpec{Handshake: published(domain.ToolGaori, reads, "[]"), Body: aquariumSuccess(statsSchema)})
 	tool := registerFixture(t, testRunner(), f)
 	read := tool.reads["runs list"].registration
-	if !slices.Equal(read.Schemas, []string{listSchema}) || len(tool.reads) != 5 {
+	if !slices.Equal(read.Schemas, []string{listSchema}) || len(tool.reads) != 6 {
 		t.Fatalf("range intersection %+v", tool.reads)
 	}
-	req := userRead("runs stats", Target{})
+	req := userRead("runs stats", newGitTarget(t))
 	req.Params.CommandID = "unit"
 	if _, err := tool.Read(t.Context(), req, Snapshot{}); err != nil {
 		t.Fatal(err)
 	}
-	if got := f.events(t, "read")[0]; got.Dir != "/" || !slices.Equal(got.Argv, []string{"runs", "stats", "unit", "--json"}) {
-		t.Fatalf("explicit target:none invocation: %+v", got)
+	if got := f.events(t, "read")[0]; !slices.Equal(got.Argv, []string{"runs", "stats", "unit", "--json", "--repo", req.Target.Root}) {
+		t.Fatalf("repository-targeted stats invocation: %+v", got)
 	}
 
 	podway := podwayDeclarations(t)

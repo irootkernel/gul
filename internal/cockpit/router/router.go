@@ -236,8 +236,13 @@ func (r *Router) route(ctx context.Context, access Access, input Input, why purp
 		return Result{}, failure
 	}
 	remote := access.Ingress == Remote
-	if input.Tool == domain.ToolGaori && input.Workspace == "" {
-		return Result{}, invalid()
+	if input.Tool == domain.ToolGaori {
+		if input.Operation == contracts.GaoriConfigCheckID {
+			return Result{}, denied()
+		}
+		if input.Workspace == "" {
+			return Result{}, invalid()
+		}
 	}
 	if input.Tool == domain.ToolHaeryong {
 		if consoleOnlyOperation(input.Operation) || libraryPanelOnly(input.Operation) {
@@ -386,10 +391,18 @@ func (r *Router) readCLI(ctx context.Context, target Target, input Input, access
 		return Result{}, classify(err)
 	}
 	if failure, ok := out.Read.Failure(); ok {
-		if input.Tool == domain.ToolGaori && failure.Class == contracts.ActionEmpty && failure.Code == "config_not_found" {
-			return Result{State: "empty"}, nil
+		status := http.StatusBadGateway
+		if input.Tool == domain.ToolGaori {
+			switch {
+			case failure.Class == contracts.ActionEmpty && failure.Code == "config_not_found":
+				return Result{State: "empty"}, nil
+			case failure.Class == contracts.ActionRefresh && failure.Code == "attempt_mismatch":
+				status = http.StatusConflict
+			case failure.Class == contracts.ActionRefresh && failure.Code == "cursor_invalid":
+				status = http.StatusBadRequest
+			}
 		}
-		return Result{}, &Failure{Status: http.StatusBadGateway, Error: failure}
+		return Result{}, &Failure{Status: status, Error: failure}
 	}
 	data, err := contracts.ProjectCLIRead(out.Read, remote)
 	if err != nil {

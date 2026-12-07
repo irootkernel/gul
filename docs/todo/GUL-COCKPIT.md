@@ -340,30 +340,26 @@ for exact Close confirmation before Gul-controlled navigation.
 
 ### 4.4 E22 and E23: Checks (Gaori)
 
-- E22-T5 adds the I4 `OBSRV`+`LIVEM` adapter and a reusable contract
-  fixture for E22-T6. The fixture is a non-normative set of Gul consumer
-  expectations. Schema names are configurable for the Gaori handoff. The
-  adapter requires all five Checks reads to declare `remote: true` and
-  match both `PinSchemaRange` and an exact Gul DTO (R1-07, D51).
-- The isolated v0.1.20 (`671b08e`) test checks that Gaori fails at
-  handshake while Workflows, Library, Dolgorae and Workspaces remain
-  usable. E23-T2 reconciles the adapter, fixture and affected Checks views
-  against the delivered `LIVEM`+`OBSRV` build and pins that binary.
-- Gaori allocates runs per checkout, and linked worktrees share one project
-  ref. Gul reuses E22-T2's server-side linked-worktree inventory, keys Gaori
-  refs by worktree and uses the project ref for grouping only.
-- Liveness is a lock probe made at read time. Gul shows the returned
-  classification with the time it observed it and never infers staleness
-  from the run's start time.
-- `config_not_found` renders as "no configured commands".
-- Lists stay at `runs list` level. Running state comes from the opt-in
-  `liveness` field and is labelled non-authoritative. Estimates are fetched
-  on demand.
-- Failure text expands only on an explicit action, is rendered escaped, is
-  verified against `excerpt_sha256` for the selected `attempt_id`, and is
-  flagged when `redaction_configured` is false. `failure.file` and other
-  host paths stay on the Mac (R4-19). Gul never opens a raw log, never
-  passes `--summary <path>` and never shows `--output-dir` runs.
+- E23-T2 uses the OBSRV-006 envelope and handshake. Gul requires the five
+  public Checks reads and internal `config check` by exact schema within
+  the registered range (R1-07, D51). The v0.1.21 and v0.1.20 builds fail
+  registration. The fixture and binary pins are in [TESTING.md](../../TESTING.md#e23-t2-gaori-cutover).
+- Gaori allocates runs per checkout. Gul uses E22-T2's linked-worktree
+  inventory, keys run refs by worktree and uses the common project ref
+  for grouping.
+- Watch reads up to 50 rows per visible checkout, including liveness
+  from the producer's lock probe. Gul retains the observation time while
+  the page revision is unchanged. Liveness is advisory and applies to
+  marker rows. Explicit Invoke pages carry the producer's keyset cursor.
+- When Watch or an unfiltered first page has zero runs and zero skipped
+  runs, Gul checks configuration server-side. Only `config_not_found`
+  renders as "no configured commands". Invalid config supplies an empty
+  `current` Watch snapshot.
+- Excerpts require an explicit request and a selected `attempt_id`. Gul
+  verifies the digest chain before redacting paths and rendering escaped
+  text. The browser DTO omits `failure.file` and artifact paths (R4-19).
+  Checks reads estimates on demand and distinguishes missing duration
+  from a recorded zero.
 
 ### 4.5 E26 and E27: Reviews (Mulgae)
 
@@ -615,6 +611,7 @@ The interface specification keeps its own open-items list. Section 10 links the 
 | 2026-12-05 | E22-T6 added the read-only Checks view on the Gaori I4 fixture. Watch observes visible worktrees, list and detail reads use the selected checkout, excerpts bind to the selected attempt, and estimates require an explicit request. Unsandboxed checks passed: `bun run typecheck`, `bun test` (245 tests, 0 failures), `make frontend-check`, `env -u GUL_E22_GAORI_BIN bash scripts/with-test-go.sh go test -race -count=1 ./internal/archtest ./internal/host -run 'TestCockpitGaori|TestToolReadOnly|TestGaoriReadOnlyFixtures|TestProductionBoundaries'`, SOT checks, and `git diff --check`. |
 | 2026-12-05 | Assembled E22 integration validation (`cf3c072`) remediated Gaori Watch `target_missing`/`target_incompatible`/stale-`BUSY` handling (preserving prior `observed_at`), valid-cursor Gaori reconnect baseline seeding across post-resync worktrees, whitespace/quote-delimited compiler-flag path redaction, non-blocking `target_incompatible` attached-checkout health, `BUSY`/`retry` copy, and the `/cockpit/checks` E2E absent-Gaori expectation. Full serial `make test` with isolated `podway v0.2.19` (`669c6f86`) and `gaori v0.1.20` (`671b08e`) passed across all Go `-race` packages, 248 Bun tests, checked bundle reproducibility, and all five browser E2E campaigns, along with `bash scripts/check-sot.sh`, `node scripts/test-sot.mjs`, and `git diff --check`. |
 | 2026-12-07 | E23-T1 integrated Podway `PANEL` two-step probing (`--identity` -> recognized `v0.2.19` exact-pin fallback vs `--read-schemas` with 3-way digest parity and R5-06 fail-closed), published `PANEL` static error table with 3-way exit-code matching (R5-01), Mac-desktop operator-confirmed observed-digest adoption via existing `SaveTool` CAS (DF-057), and keyset-paged `archive list` v3 with host-only native tokens and `domain.PageTokens` cursors (R2-22). Unsandboxed Go `-race` runs against isolated `podway-panel` (`0526c495`) and `podway-v0.2.19` (`03d8817b`) passed across `domain`, `cockpit/...`, `settings`, `delivery/api`, `host` (`TestCockpitPodway*`, `TestCockpitGaori*`, `TestCockpitPlatformAcceptance`), and `archtest`; `bash scripts/with-test-go.sh make check`, 250 Bun tests, `python3 -B frontend/browser/verify-settings.py`, `bash scripts/check-sot.sh`, `node scripts/test-sot.mjs`, and `git diff --check` all passed. |
+| 2026-12-07 | E23-T2 cut over Checks to delivered `gaori-obsrv006` (`v0.2.0`, `1212df7a`): reconciled `--attempt-id` operand ordering, `sha256:<64hex>` `excerpt_sha256` 3-way verification, `excerpt_unverified_legacy` no-body DTO isolation, `attempt_mismatch` HTTP 409 refresh, `conditional_remaining` estimates, single-call `--scope all --include-running --limit 50` Watch polling with server-only `config check` empty-vs-configured marker transitions, R4-19 `failure.file`/path stripping on both browser ingresses, and reusable real-binary helpers (`test/acceptance/checks/real.go`). Unsandboxed Go `-race` runs against isolated `gaori-obsrv006`, `gaori-obsrv005` (`4583d287`), `gaori-v0.1.20` (`6f9b60e1`), and `podway-panel` (`0526c495`) passed across `domain`, `cockpit/...`, `archtest`, and `host` (`TestCockpitGaori*`, `TestCockpitPlatformAcceptance`, `TestCockpitPodwayPanelArchive`, `TestCockpitGaoriPollKeepsWorktreeScope`); `bash scripts/with-test-go.sh make check`, 250 Bun tests, `bash scripts/check-sot.sh`, `node scripts/test-sot.mjs`, and `git diff --check` all passed. |
 
 ## 10. Review items for first Tasks
 
@@ -745,11 +742,11 @@ They keep display metadata and discard payloads for unsupported event kinds.
 
 | Review | Item | Owning Task | Master question |
 | --- | --- | --- | --- |
-| R1-16 | Gul verifies the decoded excerpt bytes against the current attempt's producer digest. For a legacy record without a digest, Invoke returns `legacy_unverified` and omits the content. | E22-T5, E23-T2; Gaori OBSRV-001 | None |
+| R1-16 | Gul compares the selected detail digest and the verified excerpt digest with the SHA-256 of the decoded bytes. A missing digest or `excerpt_unverified_legacy` yields a bodyless `legacy_unverified` result. | E22-T5, E23-T2; Gaori OBSRV-001 | None |
 | R1-27 | Gul issues an I5 run ref only when the native ID fits the 187-character limit and matches the I5 grammar. Oversize IDs remain usable as operands in the verified checkout. | E22-T5, E23-T2, E30-T1; Gaori CTXRF-001 | None |
-| R4-19 | The Checks DTO omits `failure.file`, artifact locators and host paths. Excerpt text is path-redacted and JSON-escaped after digest verification. | E22-T5, E23-T2; Gaori OBSRV-001 | None |
-| R2-24, R4-22 | The selected checkout and native run ID bind list and detail. `runs show` checks the selected `AttemptID` when supplied. Excerpt requires it and checks the attempt on both producer reads. A missing or changed attempt yields a conflict without content. | E22-T5, E23-T2, E23-T3; Gaori OBSRV-001 | None |
-| R1-39 | Gul accepts only a full lowercase 40- or 64-character nonzero producer `git_revision` for Gaori commit joins. Missing or invalid revisions remain unknown. The Mulgae `head_oid` still records HEAD at admission for workspace and staged targets. | E22-T5, E23-T2, E26-T2; Gaori OBSRV-001, Mulgae TASK-113 | None |
+| R4-19 | Both browser ingresses omit `failure.file`, raw spans, stacks, artifact locators and host paths. Excerpt text is path-redacted and JSON-escaped after digest verification. | E22-T5, E23-T2; Gaori OBSRV-001 | None |
+| R2-24, R4-22 | The selected checkout and native run ID bind list and detail. `runs show` sends and verifies the selected `AttemptID` when supplied. Excerpt binds both producer reads with `--attempt-id`. A producer `attempt_mismatch` or Gul evidence conflict yields HTTP 409 and allows an attempt-less detail refresh. | E22-T5, E23-T2, E23-T3; Gaori OBSRV-001 | None |
+| R1-39 | Gul accepts only a full lowercase 40- or 64-character nonzero producer `git_revision` paired with boolean `git_dirty` for Gaori commit joins. The Mulgae `head_oid` still records HEAD at admission for workspace and staged targets. | E22-T5, E23-T2, E26-T2; Gaori OBSRV-001, Mulgae TASK-113 | None |
 
 ### E26 and E27 (Haepari)
 

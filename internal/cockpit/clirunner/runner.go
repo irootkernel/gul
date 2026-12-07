@@ -187,10 +187,12 @@ func (t *Tool) Read(ctx context.Context, req Request, previous Snapshot) (Result
 				completed = t.readPodwayDAG(ctx, call, req.Params, retry)
 			} else if t.reg.ID == domain.ToolGaori && req.ReadID == "excerpt" {
 				completed = t.readGaoriExcerpt(ctx, req, call)
+			} else if t.reg.ID == domain.ToolGaori && req.ReadID == "runs list" {
+				completed = t.readGaoriList(ctx, req, call, retry)
 			} else {
 				completed = t.read(ctx, call, retry)
-				if t.reg.ID == domain.ToolGaori && req.ReadID == "runs show" && req.Params.AttemptID != "" &&
-					completed.err == nil && completed.result.HasData() && !completed.result.MatchesGaoriAttempt(req.Params.AttemptID) {
+				if t.reg.ID == domain.ToolGaori && req.ReadID == "runs show" &&
+					completed.err == nil && completed.result.HasData() && !completed.result.MatchesGaoriRun(req.Params.RunID, req.Params.AttemptID) {
 					completed = readCompletion{err: contracts.ErrGaoriExcerptEvidence}
 				}
 			}
@@ -218,7 +220,8 @@ func (t *Tool) read(ctx context.Context, call invocation, retry bool) readComple
 			contracts.ReadInput{Body: out.stdout, Stderr: out.stderr, ExitCode: &out.exit, PodwayArchiveLimit: call.archiveLimit})
 		failure, failed := completed.result.Failure()
 		if completed.err != nil || !retry || call.effect || attempt == 1 || !failed ||
-			failure.Class != contracts.ActionRetry || !failure.Retryable {
+			failure.Class != contracts.ActionRetry || !failure.Retryable ||
+			t.reg.ID == domain.ToolGaori && failure.Code != "publish_in_progress" {
 			completed.fetchedAt = time.Now()
 			return completed
 		}

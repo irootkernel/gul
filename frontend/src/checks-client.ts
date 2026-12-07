@@ -72,9 +72,14 @@ export function createChecksClient(request: CockpitRequest) {
       if (value?.state === "empty") return {state: "empty", observed_at};
       const data = object(value?.data);
       if (!data) throw new ChecksError(0);
-      const cursor = object(value?.page)?.next_cursor;
-      return {state: "current", data, observed_at,
-        ...(cursor === null || typeof cursor === "string" ? {page: {next_cursor: cursor}} : {})};
+      if (read.operation === "runs list") {
+        const cursor = object(value?.page)?.next_cursor;
+        const skipped = data.skipped_runs;
+        if (!Array.isArray(data.runs) || typeof skipped !== "number" || !Number.isInteger(skipped) || skipped < 0 ||
+          !(cursor === null || typeof cursor === "string" && cursor.length > 0)) throw new ChecksError(0);
+        return {state: "current", data, observed_at, page: {next_cursor: cursor}};
+      }
+      return {state: "current", data, observed_at};
     },
 
     watch(workspace: string, selected: string, refs: string[], after: string, focus: CockpitFocus, signal: AbortSignal) {

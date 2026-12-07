@@ -1220,7 +1220,7 @@ def dashboard_fanin(browser, control, workspace, details):
         initial = control.counters()["gaoriReads"]
         control.call("marker", title="gaori-after-marker")
         frame(browser, "fan-in", tool="gaori", title="gaori-after-marker")
-        require(control.counters()["gaoriReads"] == initial + 1, "I4 marker did not cause exactly one reread")
+        require(control.counters()["gaoriReads"] == initial + 1, "Gaori page change did not arrive on the next poll")
         browser.js("""
             const devtools = await page.context().newCDPSession(page);
             try {
@@ -1240,8 +1240,8 @@ def dashboard_fanin(browser, control, workspace, details):
         control.call("marker", title="gaori-hidden-change")
         time.sleep(11)
         after = control.counters()
-        require(before["gaoriReads"] == after["gaoriReads"] and before["markerReads"] == after["markerReads"],
-                "hidden Chrome tab continued marker or data polling")
+        require(before["gaoriReads"] == after["gaoriReads"],
+                "hidden Chrome tab continued Gaori polling")
         browser.cli("tab-select", "0", step="reactivate the Checks tab")
         browser.cli("tab-close", "1", step="close the second Chrome tab")
         browser.wait_watch_focus("fan-in", "focused")

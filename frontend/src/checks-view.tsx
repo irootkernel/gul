@@ -89,6 +89,7 @@ export function ChecksRunList({data, observedAt, select}: {data: ChecksData | un
   return <>
     <ChecksObservedAt value={observedAt} />
     {data && runs.length === 0 && <p role="status">{copy.noRuns}</p>}
+    {typeof data?.skipped_runs === "number" && data.skipped_runs > 0 && <p role="status">{copy.skippedRuns} {data.skipped_runs}</p>}
     {runs.length > 0 && <ul className="checks-records">{runs.map((run, index) => {
       const nativeId = text(run.native_id);
       const attemptId = text(run.attempt_id);
@@ -115,7 +116,7 @@ export function ChecksRuns({client, target, snapshot}: {
   const reset = () => {list.reset(); select(undefined);};
   const load = (cursor?: string) => {
     select(undefined);
-    const id = runId.trim();
+    const id = scope === "standalone" ? "" : runId.trim();
     void list.load({operation: "runs list", cli: {Scope: scope, IncludeRunning: true, ...(id ? {RunID: id} : {}), ...(cursor ? {Cursor: cursor} : {})}});
   };
   const cursor = list.result?.page?.next_cursor;
@@ -123,15 +124,21 @@ export function ChecksRuns({client, target, snapshot}: {
     <form className="checks-controls" onSubmit={event => {event.preventDefault(); load();}}>
       <label>{copy.scope} <select value={scope} onChange={event => {
         const value = event.target.value;
-        if (value === "all" || value === "standalone" || value === "scoped") {setScope(value); reset();}
+        if (value === "all" || value === "standalone" || value === "scoped") {
+          setScope(value);
+          if (value === "standalone") setRunId("");
+          reset();
+        }
       }}>
         <option value="all">{copy.all}</option><option value="standalone">{copy.standalone}</option><option value="scoped">{copy.scoped}</option>
       </select></label>
-      <label>{copy.runId} <input value={runId} maxLength={4096} onChange={event => {setRunId(event.target.value); reset();}} /></label>
+      <label>{copy.runId} <input value={runId} maxLength={4096} disabled={scope === "standalone"}
+        onChange={event => {setRunId(event.target.value); reset();}} /></label>
       <button type="submit" disabled={list.pending}>{copy.list}</button>
       {explicit && <button type="button" onClick={reset}>{copy.liveList}</button>}
     </form>
     {explicit && <ChecksReadNotice read={list} />}
+    {list.error?.code === "cursor_invalid" && <button type="button" onClick={() => load()}>{copy.firstRuns}</button>}
     <ChecksRunList data={explicit ? list.result?.data : snapshot?.state === "current" || snapshot?.state === "stale" ? snapshot.data : undefined}
       observedAt={(explicit ? list.result?.observed_at : snapshot?.observed_at) ?? ""} select={select} />
     {cursor && <button type="button" onClick={() => load(cursor)}>{copy.nextRuns}</button>}
@@ -190,7 +197,7 @@ export function ChecksStats({client, target, sibling}: {client: ChecksClient; ta
     {forecast && <dl className="checks-fields">
       <StatValue label={copy.availability} value={forecast.availability} />
       <StatValue label={copy.successSamples} value={forecast.successful_sample_count} />
-      <StatValue label={copy.medianRemaining} value={median?.remaining_ms} />
+      <StatValue label={copy.medianRemaining} value={median?.target_reached === true ? copy.targetReached : median?.remaining_ms} />
     </dl>}
   </>;
 }

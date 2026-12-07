@@ -619,14 +619,7 @@ func (g platformGaori) remove(t *testing.T, suffix string) {
 func (g platformGaori) output(t *testing.T, label string) {
 	t.Helper()
 	_, schema := contracts.GaoriReadBinding("runs list")
-	g.write(t, ".output", fmt.Sprintf(`{"schema":%q,"tool_version":%q,"source":{"revision":%q},"data":{"runs":[{"command_id":%q}]}}`, schema, checks.Version, label, label))
-	g.write(t, ".probe", fmt.Sprintf(`{"schema":%q,"tool_version":%q,"source":{"revision":%q},"data":{"runs":[]}}`, schema, checks.Version, label))
-}
-
-func (g platformGaori) seedProbe(t *testing.T, label string) {
-	t.Helper()
-	_, schema := contracts.GaoriReadBinding("runs list")
-	g.write(t, ".probe", fmt.Sprintf(`{"schema":%q,"tool_version":%q,"source":{"revision":%q},"data":{"runs":[]}}`, schema, checks.Version, label))
+	g.write(t, ".output", fmt.Sprintf(`{"schema":%q,"tool_version":%q,"source":{"revision":%q},"data":{"runs":[{"command_id":%q}],"skipped_runs":0},"page":{"next_cursor":null}}`, schema, checks.Version, label, label))
 }
 
 func platformFrameTitle(frame fanin.Frame) any {
@@ -640,40 +633,33 @@ func platformFrameTitle(frame fanin.Frame) any {
 
 func (g platformGaori) install(t *testing.T, incompatible bool) {
 	t.Helper()
-	handshake := checks.Handshake(nil)
+	handshake := checks.Handshake()
 	if incompatible {
-		handshake.ReadSchemas[0].Schema = "gaori.runs-list/v999"
+		handshake.ReadSchemas[6].Schema = "gaori.runs-list/v999"
 	}
-	handshake.Errors = append(handshake.Errors,
-		contracts.ErrorEntry{Code: "BUSY", ExitCode: new(4), ActionClass: contracts.ActionRetry, Retryable: new(true)},
-		contracts.ErrorEntry{Code: "TARGET", ExitCode: new(5), ActionClass: contracts.ActionTargetIncompatible, Retryable: new(false)},
-	)
+	// A synthetic additive code exercises checkout-level health isolation.
+	handshake.Errors = append(handshake.Errors, contracts.ErrorEntry{
+		Code: "checkout_incompatible", ExitCode: new(5), ActionClass: contracts.ActionTargetIncompatible, Retryable: new(false),
+	})
 	wire, err := json.Marshal(handshake)
 	if err != nil {
 		t.Fatal(err)
 	}
 	const script = `#!/bin/sh
 if [ "$1" = version ]; then
-    [ "$*" = "version --contract --json" ] && [ "$PWD" = / ] || exit 90
+    [ "$*" = "version --json" ] && [ "$PWD" = / ] || exit 90
     printf 'h\n' >> "$0.handshakes"
     printf '%s\n' '` + "HANDSHAKE_PLACEHOLDER" + `'
     exit 0
 fi
 [ "$1 $2" = "runs list" ] || exit 91
 shift 2
-probe=
-if [ "$1 $2 $3" = "--limit 1 --include-running" ]; then
-    probe=1
-    shift 3
+if [ "$1 $2 $3 $4 $5" = "--limit 50 --include-running --scope all" ]; then
+    shift 5
 elif [ "$1" = "--include-running" ]; then
     shift
 fi
 [ "$#" -eq 3 ] && [ "$1 $2" = "--json --repo" ] && [ -d "$3" ] || exit 91
-if [ -n "$probe" ]; then
-    printf 'p\n' >> "$0.markers"
-    /bin/cat "$0.probe"
-    exit 0
-fi
 printf 'r\n' >> "$0.reads"
 if [ -f "$0.timeout" ]; then
     if [ -x "$0.timeout-probe" ]; then
@@ -688,7 +674,7 @@ if [ -f "$0.error" ]; then
     /bin/cat "$0.error"
     IFS= read -r code < "$0.exit"
     case "$code" in
-        4) /bin/rm -f "$0.error";;
+        3) /bin/rm -f "$0.error";;
     esac
     exit "$code"
 fi
@@ -707,7 +693,7 @@ fi
 func (g platformGaori) registration(remote bool) *pb.ToolRegistration {
 	return &pb.ToolRegistration{ToolId: "gaori", Enabled: true, Remote: remote,
 		Locator: &pb.ToolLocator{Kind: "binary", Path: g.binary}, Pin: &pb.ToolIdentityPin{Kind: "schema-range", Min: "1", Max: "2"},
-		Cli: &pb.ToolCliDeclaration{TargetMode: "flag", TargetFlag: "--repo", HandshakeArgv: []string{"version", "--contract", "--json"},
+		Cli: &pb.ToolCliDeclaration{TargetMode: "flag", TargetFlag: "--repo",
 			DeadlineMillis: 1200}}
 }
 
@@ -907,11 +893,11 @@ func platformIncompatibilityWith(t *testing.T, f *platformFixture) {
 
 	f.sorage.restart(t, false)
 	f.gaori.install(t, false)
-	f.gaori.write(t, ".error", `{"schema":"gaori.error/v1","tool_version":"v0.2.10","error":{"code":"TARGET","retryable":false}}`)
+	f.gaori.write(t, ".error", `{"schema":"gaori.error/v1","tool_version":"v0.2.0","error":{"code":"checkout_incompatible","retryable":false}}`)
 	f.gaori.write(t, ".exit", "5\n")
 	read := router.Request{Tool: domain.ToolGaori, Operation: "runs list", Workspace: first}
 	body := f.local.invoke(t, read, 502)
-	platformStaticError(t, body, "TARGET", contracts.ActionTargetIncompatible)
+	platformStaticError(t, body, "checkout_incompatible", contracts.ActionTargetIncompatible)
 	platformRow(t, f.desktop.list(t, "gaori", first), domain.ToolGaori, domain.ToolTargetIncompatible)
 	platformRow(t, f.desktop.list(t, "gaori", second), domain.ToolGaori, domain.ToolCompatible)
 	platformRow(t, f.desktop.list(t, "gaori", ""), domain.ToolGaori, domain.ToolCompatible)
@@ -1073,7 +1059,7 @@ func platformCLIWith(t *testing.T, f *platformFixture) {
 	}
 
 	// A complete but unpaged document exceeds the 8 MiB production cap.
-	f.gaori.write(t, ".output", `{"schema":"gaori.runs-list/v1","tool_version":"v0.2.10","source":{"revision":"r"},"data":{"title":"`+
+	f.gaori.write(t, ".output", `{"schema":"gaori.runs-list/v1","tool_version":"v0.2.0","source":{"revision":"r"},"data":{"title":"`+
 		strings.Repeat("z", 8<<20)+`"}}`)
 	overflow := f.local.invoke(t, input, 502)
 	platformStaticError(t, overflow, "output_overflow", contracts.ActionOperatorRepair)
@@ -1085,11 +1071,10 @@ func platformCLIWith(t *testing.T, f *platformFixture) {
 	}
 
 	// The broker must keep the same complete observation after its own overflow.
-	f.gaori.seedProbe(t, "overflow")
-	markers, reads := f.gaori.count(t, ".markers"), f.gaori.count(t, ".reads")
+	reads := f.gaori.count(t, ".reads")
 	platformEventually(t, f.clock.hasTimer)
 	f.clock.advance(10 * time.Second)
-	platformEventually(t, func() bool { return f.gaori.count(t, ".markers") == markers+1 && f.gaori.count(t, ".reads") == reads+1 })
+	platformEventually(t, func() bool { return f.gaori.count(t, ".reads") == reads+1 })
 	platformEventually(t, func() bool { return f.clock.hasTimer() })
 	retainedWatch := f.local.watch(t, workspaceID, "", 5*time.Second)
 	cached := retainedWatch.until(t, func(frame fanin.Frame) bool {
@@ -1107,8 +1092,8 @@ func platformCLIWith(t *testing.T, f *platformFixture) {
 		wantReads  int
 		wantStatus int
 	}{{true, 2, 200}, {false, 1, 502}} {
-		f.gaori.write(t, ".error", fmt.Sprintf(`{"schema":"gaori.error/v1","tool_version":"v0.2.10","error":{"code":"BUSY","retryable":%t}}`, test.retry))
-		f.gaori.write(t, ".exit", "4\n")
+		f.gaori.write(t, ".error", fmt.Sprintf(`{"schema":"gaori.error/v1","tool_version":"v0.2.0","error":{"code":"publish_in_progress","retryable":%t}}`, test.retry))
+		f.gaori.write(t, ".exit", "3\n")
 		before := f.gaori.count(t, ".reads")
 		f.local.invoke(t, input, test.wantStatus)
 		if got := f.gaori.count(t, ".reads") - before; got != test.wantReads {
@@ -1353,10 +1338,8 @@ func platformFanInWith(t *testing.T, f *platformFixture, checkResume bool) {
 	}
 	f.local.focus(t, stream, fanin.Hidden)
 	platformEventually(t, func() bool { return !f.clock.hasTimer() })
-	markers := f.gaori.count(t, ".markers")
-	f.gaori.seedProbe(t, "hidden-change")
 	f.clock.advance(time.Hour)
-	if f.clock.hasTimer() || f.gaori.count(t, ".markers") != markers || f.gaori.count(t, ".reads") != 2 {
+	if f.clock.hasTimer() || f.gaori.count(t, ".reads") != 2 {
 		t.Fatal("hidden view continued marker or area polling")
 	}
 	if !checkResume {
@@ -1660,7 +1643,7 @@ func platformBusyWith(t *testing.T, f *platformFixture) {
 	for range 2 {
 		platformRow(t, f.desktop.list(t, "gaori", workspaceID), domain.ToolGaori, domain.ToolBusy)
 	}
-	if f.gaori.count(t, ".reads") != 1 || f.gaori.count(t, ".markers") != 1 || f.gaori.count(t, ".handshakes") != 1 {
+	if f.gaori.count(t, ".reads") != 1 || f.gaori.count(t, ".handshakes") != 1 {
 		t.Fatal("Watch, Focus or registry health issued a duplicate read")
 	}
 	f.gaori.remove(t, ".busy")

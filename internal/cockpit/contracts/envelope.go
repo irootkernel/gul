@@ -223,13 +223,23 @@ func (r ReadResult) decodeAquarium(reg ReadRegistration, input ReadInput, doc ob
 		r.meta.Stale = boolField(source, "stale")
 		r.meta.GeneratedAt = textField(doc, "generated_at")
 		page, _ := doc["page"].(object)
-		if reg.Tool == domain.ToolGaori {
-			if value, present := page["next_cursor"]; present {
+		if reg.Profile == ProfileGaori {
+			data, _ := doc["data"].(object)
+			switch reg.ID {
+			case "runs list":
+				value, present := page["next_cursor"]
+				if _, runs := data["runs"].([]any); !runs || !present || uintField(data, "skipped_runs") == nil {
+					return ReadResult{}, fmt.Errorf("%w: incomplete Gaori list page", ErrIncompatible)
+				}
 				cursor, err := gaoriPageCursor(value)
 				if err != nil {
 					return ReadResult{}, err
 				}
 				r.meta.NextCursor = cursor
+			case GaoriConfigCheckID:
+				if uintField(data, "schema_version") == nil {
+					return ReadResult{}, fmt.Errorf("%w: invalid Gaori config schema version", ErrIncompatible)
+				}
 			}
 		} else {
 			r.meta.NextCursor = cursorField(page, "next_cursor")

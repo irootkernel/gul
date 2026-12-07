@@ -29,7 +29,7 @@ func TestGaoriPollReplacesCurrentWithTypedEmpty(t *testing.T) {
 	reg := contracts.ReadRegistration{Tool: domain.ToolGaori, ID: "runs list", Profile: contracts.ProfileGaori, Remote: true,
 		Schemas: []string{schema},
 		Errors:  []contracts.ErrorEntry{{Code: "config_not_found", ActionClass: contracts.ActionEmpty, ExitCode: new(2), Retryable: new(false)}}}
-	body := fmt.Appendf(nil, `{"schema":%q,"tool_version":"v1","source":{"revision":"r"},"data":{"runs":[]}}`, schema)
+	body := fmt.Appendf(nil, `{"schema":%q,"tool_version":"v1","source":{"revision":"r"},"data":{"runs":[],"skipped_runs":0},"page":{"next_cursor":null}}`, schema)
 	current, err := contracts.DecodeRead(reg, contracts.ReadInput{Body: body, ExitCode: new(0)})
 	if err != nil {
 		t.Fatal(err)
@@ -40,13 +40,13 @@ func TestGaoriPollReplacesCurrentWithTypedEmpty(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, emptyAt := range []string{"probe", "snapshot"} {
+	for _, emptyAt := range []string{"configured-first", "empty-first"} {
 		t.Run(emptyAt, func(t *testing.T) {
 			source := gaoriTestSource(t)
 			var reads []int
 			source.Gaori.Read = func(_ context.Context, p clirunner.ReadParams, _ func(context.Context) bool) (contracts.ReadResult, error) {
 				reads = append(reads, p.Limit)
-				if emptyAt == "probe" || p.Limit == 0 {
+				if len(reads) == 1 && emptyAt == "empty-first" || len(reads) == 2 && emptyAt == "configured-first" {
 					return empty, nil
 				}
 				return current, nil
@@ -56,25 +56,23 @@ func TestGaoriPollReplacesCurrentWithTypedEmpty(t *testing.T) {
 			node := &worker{source: source}
 			state := b.tool(source.Tool)
 			key := source.snapshotKey()
-			for _, configured := range []bool{false, true} {
-				node.marker = ""
-				reads = nil
-				if configured {
-					b.emit(t.Context(), node, "snapshot", Observation{
-						Read: &current, Marker: "revision:older", gaoriState: "current", observedAt: time.Unix(1, 0),
-					}, false)
-				}
+			firstState, secondState := "current", "empty"
+			if emptyAt == "empty-first" {
+				firstState, secondState = secondState, firstState
+			}
+			for _, want := range []string{firstState, secondState} {
 				if err := b.pollGaori(t.Context(), node); err != nil {
 					t.Fatal(err)
 				}
 				sub := Subscription{broker: b, ctx: t.Context(), viewer: Viewer{Origin: Remote}}
 				frame, ok := sub.project(state.snapshots[key])
-				if !ok || frame.State != "empty" || string(frame.WorktreeRef) != source.Resource || frame.ObservedAt == nil || frame.Data != nil {
-					t.Fatalf("configured=%v: %+v", configured, frame)
+				if !ok || frame.State != want || string(frame.WorktreeRef) != source.Resource ||
+					frame.ObservedAt == nil || (frame.Data == nil) != (want == "empty") {
+					t.Fatalf("want %s: %+v", want, frame)
 				}
-				if reads[0] != 1 || (len(reads) == 2) != (emptyAt == "snapshot") {
-					t.Fatalf("unexpected reads: %v", reads)
-				}
+			}
+			if !slices.Equal(reads, []int{50, 50}) {
+				t.Fatalf("unexpected reads: %v", reads)
 			}
 		})
 	}
@@ -85,8 +83,8 @@ func TestGaoriPollFailureSnapshotAndRecovery(t *testing.T) {
 	reg := contracts.ReadRegistration{Tool: domain.ToolGaori, ID: "runs list", Profile: contracts.ProfileGaori, Remote: true,
 		Schemas: []string{schema},
 		Errors: []contracts.ErrorEntry{
-			{Code: "BUSY", ActionClass: contracts.ActionRetry, ExitCode: new(2), Retryable: new(true)},
-			{Code: "TARGET", ActionClass: contracts.ActionTargetIncompatible, ExitCode: new(2), Retryable: new(false)},
+			{Code: "publish_in_progress", ActionClass: contracts.ActionRetry, ExitCode: new(2), Retryable: new(true)},
+			{Code: "excerpt_unverified_legacy", ActionClass: contracts.ActionTargetIncompatible, ExitCode: new(2), Retryable: new(false)},
 		}}
 	decode := func(body string, exit int) contracts.ReadResult {
 		t.Helper()
@@ -96,104 +94,95 @@ func TestGaoriPollFailureSnapshotAndRecovery(t *testing.T) {
 		}
 		return read
 	}
-	const list = `{"schema":%q,"tool_version":"v1","source":{"revision":%q},"data":{"runs":[]}}`
+	const list = `{"schema":%q,"tool_version":"v1","source":{"revision":%q},"data":{"runs":[],"skipped_runs":0},"page":{"next_cursor":null}}`
 	current := decode(fmt.Sprintf(list, schema, "r"), 0)
-	changed := decode(fmt.Sprintf(list, schema, "next"), 0)
-	busy := decode(`{"schema":"gaori.error/v1","tool_version":"v1","error":{"code":"BUSY","retryable":true}}`, 2)
-	incompatible := decode(`{"schema":"gaori.error/v1","tool_version":"v1","error":{"code":"TARGET","retryable":false}}`, 2)
+	busy := decode(`{"schema":"gaori.error/v1","tool_version":"v1","error":{"code":"publish_in_progress","retryable":true}}`, 2)
+	incompatible := decode(`{"schema":"gaori.error/v1","tool_version":"v1","error":{"code":"excerpt_unverified_legacy","retryable":false}}`, 2)
 	for _, tc := range []struct {
 		state string
 		read  contracts.ReadResult
 		err   error
 	}{
 		{state: "target_missing", err: clirunner.ErrTarget},
-		{state: "target_incompatible", read: incompatible, err: pollFailure("TARGET")},
-		{state: "stale", read: busy, err: pollFailure("BUSY")},
+		{state: "target_incompatible", read: incompatible, err: pollFailure("excerpt_unverified_legacy")},
+		{state: "stale", read: busy, err: pollFailure("publish_in_progress")},
 	} {
-		for _, failureAt := range []int{1, 0} {
-			t.Run(fmt.Sprintf("%s/limit=%d", tc.state, failureAt), func(t *testing.T) {
-				source := gaoriTestSource(t)
-				var reads []int
-				source.Gaori.Read = func(_ context.Context, p clirunner.ReadParams, _ func(context.Context) bool) (contracts.ReadResult, error) {
-					reads = append(reads, p.Limit)
-					if p.Limit != failureAt {
-						return changed, nil
+		t.Run(tc.state, func(t *testing.T) {
+			source := gaoriTestSource(t)
+			var reads []int
+			source.Gaori.Read = func(_ context.Context, p clirunner.ReadParams, _ func(context.Context) bool) (contracts.ReadResult, error) {
+				reads = append(reads, p.Limit)
+				if errors.Is(tc.err, clirunner.ErrTarget) {
+					root := source.Gaori.Target.Root
+					if err := os.Rename(filepath.Join(root, ".git"), filepath.Join(root, "retired-git")); err != nil {
+						t.Fatal(err)
 					}
-					if errors.Is(tc.err, clirunner.ErrTarget) {
-						root := source.Gaori.Target.Root
-						if err := os.Rename(filepath.Join(root, ".git"), filepath.Join(root, "retired-git")); err != nil {
-							t.Fatal(err)
-						}
-						return contracts.ReadResult{}, tc.err
-					}
-					return tc.read, nil
+					return contracts.ReadResult{}, tc.err
 				}
-				b := New(nil, nil)
-				defer b.Close()
-				node := &worker{source: source}
-				oldTime := time.Unix(1, 0)
-				b.emit(t.Context(), node, "snapshot", Observation{
-					Read: &current, Marker: "revision:r", gaoriState: "current", observedAt: oldTime,
-				}, false)
-				if err := b.pollGaori(t.Context(), node); !errors.Is(err, tc.err) {
-					t.Fatalf("poll = %v, want %v", err, tc.err)
+				return tc.read, nil
+			}
+			b := New(nil, nil)
+			defer b.Close()
+			node := &worker{source: source}
+			oldTime := time.Unix(1, 0)
+			b.emit(t.Context(), node, "snapshot", Observation{
+				Read: &current, Marker: "revision:r", gaoriState: "current", observedAt: oldTime,
+			}, false)
+			if err := b.pollGaori(t.Context(), node); !errors.Is(err, tc.err) {
+				t.Fatalf("poll = %v, want %v", err, tc.err)
+			}
+			wantReads := []int{50}
+			if !slices.Equal(reads, wantReads) {
+				t.Fatalf("unexpected reads: %v", reads)
+			}
+			state, key := b.tool(source.Tool), source.snapshotKey()
+			item := state.snapshots[key]
+			var wantRead *contracts.ReadResult
+			if tc.state == "stale" {
+				wantRead = &current
+			}
+			if item.value.Read != wantRead || item.value.Marker != "" || node.marker != "" {
+				t.Fatalf("failure retained wrong read or marker: %+v, marker %q", item.value, node.marker)
+			}
+			sub := Subscription{broker: b, ctx: t.Context(), viewer: Viewer{Origin: Remote}}
+			frame, ok := sub.project(item)
+			if !ok || frame.State != tc.state || string(frame.WorktreeRef) != source.Resource ||
+				frame.ObservedAt == nil || (frame.Data != nil) != (wantRead != nil) {
+				t.Fatalf("failure snapshot: %+v", frame)
+			}
+			if tc.state != "stale" {
+				if !frame.ObservedAt.After(oldTime) {
+					t.Fatalf("target failure time = %v, want after %v", frame.ObservedAt, oldTime)
 				}
-				wantReads := []int{1}
-				if failureAt == 0 {
-					wantReads = append(wantReads, 0)
-				}
-				if !slices.Equal(reads, wantReads) {
-					t.Fatalf("unexpected reads: %v", reads)
-				}
-				state, key := b.tool(source.Tool), source.snapshotKey()
-				item := state.snapshots[key]
-				var wantRead *contracts.ReadResult
-				if tc.state == "stale" {
-					wantRead = &current
-				}
-				if item.value.Read != wantRead || item.value.Marker != "" || node.marker != "" {
-					t.Fatalf("failure retained wrong read or marker: %+v, marker %q", item.value, node.marker)
-				}
-				sub := Subscription{broker: b, ctx: t.Context(), viewer: Viewer{Origin: Remote}}
-				frame, ok := sub.project(item)
-				if !ok || frame.State != tc.state || string(frame.WorktreeRef) != source.Resource ||
-					frame.ObservedAt == nil || (frame.Data != nil) != (wantRead != nil) {
-					t.Fatalf("failure snapshot: %+v", frame)
-				}
-				if tc.state != "stale" {
-					if !frame.ObservedAt.After(oldTime) {
-						t.Fatalf("target failure time = %v, want after %v", frame.ObservedAt, oldTime)
-					}
-					return
-				}
-				if !frame.ObservedAt.Equal(oldTime) {
-					t.Fatalf("stale time = %v, want cached time %v", frame.ObservedAt, oldTime)
-				}
+				return
+			}
+			if !frame.ObservedAt.Equal(oldTime) {
+				t.Fatalf("stale time = %v, want cached time %v", frame.ObservedAt, oldTime)
+			}
 
-				reads = nil
-				source.Gaori.Read = func(_ context.Context, p clirunner.ReadParams, _ func(context.Context) bool) (contracts.ReadResult, error) {
-					reads = append(reads, p.Limit)
-					return current, nil
-				}
-				if err := b.pollGaori(t.Context(), node); err != nil {
-					t.Fatal(err)
-				}
-				recovered := state.snapshots[key]
-				frame, ok = sub.project(recovered)
-				if !slices.Equal(reads, []int{1, 0}) || !ok || frame.State != "current" ||
-					frame.ObservedAt == nil || !frame.ObservedAt.After(oldTime) || frame.Data == nil ||
-					recovered.seq <= item.seq || node.marker != "revision:r" {
-					t.Fatalf("same-revision recovery: %+v, reads %v, marker %q", frame, reads, node.marker)
-				}
-			})
-		}
+			reads = nil
+			source.Gaori.Read = func(_ context.Context, p clirunner.ReadParams, _ func(context.Context) bool) (contracts.ReadResult, error) {
+				reads = append(reads, p.Limit)
+				return current, nil
+			}
+			if err := b.pollGaori(t.Context(), node); err != nil {
+				t.Fatal(err)
+			}
+			recovered := state.snapshots[key]
+			frame, ok = sub.project(recovered)
+			if !slices.Equal(reads, []int{50}) || !ok || frame.State != "current" ||
+				frame.ObservedAt == nil || !frame.ObservedAt.After(oldTime) || frame.Data == nil ||
+				recovered.seq <= item.seq || node.marker != "revision:r" {
+				t.Fatalf("same-revision recovery: %+v, reads %v, marker %q", frame, reads, node.marker)
+			}
+		})
 	}
 }
 
 func TestGaoriReconnectSeedsOnlyValidCursorBaselines(t *testing.T) {
 	source := gaoriTestSource(t)
 	_, schema := contracts.GaoriReadBinding("runs list")
-	body := fmt.Appendf(nil, `{"schema":%q,"tool_version":"v1","source":{"revision":"r"},"data":{"runs":[]}}`, schema)
+	body := fmt.Appendf(nil, `{"schema":%q,"tool_version":"v1","source":{"revision":"r"},"data":{"runs":[],"skipped_runs":0},"page":{"next_cursor":null}}`, schema)
 	current, err := contracts.DecodeRead(contracts.ReadRegistration{Tool: source.Tool, ID: source.CLIRead,
 		Profile: contracts.ProfileGaori, Remote: true, Schemas: []string{schema}}, contracts.ReadInput{Body: body, ExitCode: new(0)})
 	if err != nil {

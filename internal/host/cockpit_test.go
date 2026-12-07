@@ -303,7 +303,7 @@ func TestCockpitGaoriPollKeepsWorktreeScope(t *testing.T) {
 	g := newPlatformGaori(t, filepath.Join(worktree, "gaori"))
 	reg := domain.ToolRegistration{ID: domain.ToolGaori, Enabled: true, WorkspaceIDs: []string{"attached"},
 		Locator: domain.ToolLocator{Kind: domain.LocatorBinary, Path: g.binary}, Pin: domain.ToolPin{Kind: domain.PinSchemaRange, Min: "1"},
-		CLI: &domain.ToolCLI{TargetMode: domain.TargetFlag, TargetFlag: "--repo", HandshakeArgv: []string{"version", "--contract", "--json"}}}
+		CLI: &domain.ToolCLI{TargetMode: domain.TargetFlag, TargetFlag: "--repo", HandshakeArgv: []string{"version", "--json"}}}
 	cli, err := clirunner.New().Register(t.Context(), reg)
 	if err != nil {
 		t.Fatal(err)
@@ -316,11 +316,9 @@ func TestCockpitGaoriPollKeepsWorktreeScope(t *testing.T) {
 	if source.Resource != string(row.Ref) || source.Gaori.Target != target || source.Allowed(t.Context(), fanin.Viewer{Workspace: "other"}) {
 		t.Fatalf("Gaori poll lost its worktree scope: %+v", source)
 	}
-	for _, limit := range []int{1, 0} {
-		read, err := source.Gaori.Read(t.Context(), clirunner.ReadParams{Limit: limit, IncludeRunning: true},
-			func(context.Context) bool { return true })
-		if err != nil || read.Metadata().Revision != "gaori-initial" {
-			t.Fatalf("Gaori read limit %d: %+v, %v", limit, read, err)
-		}
+	read, err := source.Gaori.Read(t.Context(), clirunner.ReadParams{Scope: "all", Limit: 50, IncludeRunning: true},
+		func(context.Context) bool { return true })
+	if err != nil || read.Metadata().Revision != "gaori-initial" {
+		t.Fatalf("Gaori Watch page: %+v, %v", read, err)
 	}
 }

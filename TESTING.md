@@ -323,50 +323,53 @@ explicit confirmation and stale revision recovery.
 
 ### E22-T5 Gaori Checks contract
 
-Run outside the sandbox for the HTTPS and Unix socket tests. The fixture
-and host acceptance exercise ListWorktrees, Invoke, Watch and Focus with
-two linked worktrees. The archived v0.1.20 binary has a separate opt-in
-test. It must fail at the handshake while the other cockpit areas remain
-usable.
-
-```sh
-env -u GUL_E22_GAORI_BIN bash scripts/with-test-go.sh go test -race -count=1 \
-  ./internal/domain ./internal/cockpit/... ./internal/workspace \
-  ./internal/host ./internal/delivery/api ./internal/settings ./internal/config \
-  ./test/acceptance/checks/...
-
-GUL_E22_GAORI_BIN=/tmp/gul-e22-isolated-builds/bin/gaori \
-  bash scripts/with-test-go.sh go test -v -race -count=1 ./internal/host \
-  -run '^TestCockpitGaoriV0120Incompatible$'
-
-bash scripts/with-test-go.sh go test -count=1 ./internal/archtest
-bash scripts/check-sot.sh && node scripts/test-sot.mjs
-git diff --check
-```
-
-The opt-in test requires an absolute path and verifies SHA-256
-`67a25e38cae89e8558bc468904f8042734f78fc1981c66ae0d194067973df2b8`
-for the v0.1.20 build at `671b08e`. An unset variable skips the test.
-Use the [Checks fixture README](test/acceptance/checks/README.md) to
-reuse the producer fixture with E22-T6 or test a different schema handoff.
+`TestCockpitGaoriChecks` builds the scripted [Checks fixture](test/acceptance/checks/README.md)
+and drives ListWorktrees, Invoke, Watch and Focus over the authenticated
+host with two linked worktrees. The E23-T2 commands below exercise the
+same fixture with the OBSRV-006 wire shapes.
 
 ### E22-T6 Checks views
 
-Run the frontend tests from the repository root with `bun run typecheck`
-and `bun test`. Regenerate and verify the checked bundle with
-`make generate-frontend && make frontend-check`.
+Run `bun run typecheck` and `bun run test` from the repository root.
+Regenerate and verify the checked bundle with `make generate-frontend` and
+`make frontend-check`.
 
-To reproduce the authenticated HTTP contract outside the sandbox, run the
-command below. `TestCockpitGaoriChecks` builds `cmd/gaori-fixture` in a
-temporary directory, registers it in an isolated home and drives two linked
-worktrees. See the [fixture README](test/acceptance/checks/README.md) for the
-scripted responses and recorded CLI calls.
+### E23-T2 Gaori cutover
+
+Run the Go suite below outside the sandbox for the HTTPS and Unix socket
+cases. The three opt-in tests skip when their individual variables are
+unset. The qualification command sets all three. Set variables to
+absolute paths of the pinned executables. A missing file, wrong hash or
+relative path fails the corresponding test.
+
+| Variable | Build | SHA-256 |
+| --- | --- | --- |
+| `GUL_E23_GAORI_BIN` | gaori-obsrv006 v0.2.0 | `1212df7a28bcbf949410691d062966044e6c3192514945c6b1233f1380a85de1` |
+| `GUL_E23_GAORI_OBSRV005_BIN` | gaori-obsrv005 v0.1.21 | `4583d287b8892aa68ed2482cace76d13d036f711933d7d90dd2767c45b5e6392` |
+| `GUL_E22_GAORI_BIN` | K3 gaori-v0.1.20 | `6f9b60e12d8903b971e9e75ea9ab6a8aea695dae955c35bd2801080e82023360` |
 
 ```sh
-env -u GUL_E22_GAORI_BIN bash scripts/with-test-go.sh go test -race -count=1 \
-  ./internal/archtest ./internal/host \
-  -run '^(TestCockpitGaoriChecks|TestToolReadOnly|TestGaoriReadOnlyFixtures|TestProductionBoundaries)$'
+bash scripts/with-test-go.sh go test -race -count=1 \
+  ./internal/domain ./internal/cockpit/... ./internal/archtest ./test/acceptance/checks/...
+
+GUL_E23_GAORI_BIN=/tmp/init03-isolated-bins/gaori-obsrv006 \
+GUL_E23_GAORI_OBSRV005_BIN=/tmp/init03-isolated-bins/gaori-obsrv005 \
+GUL_E22_GAORI_BIN=/tmp/init03-isolated-bins/gaori-v0.1.20 \
+  bash scripts/with-test-go.sh go test -v -race -count=1 ./internal/host \
+    -run '^(TestCockpitGaori.*|TestCockpitPlatformAcceptance)$'
+bash scripts/with-test-go.sh make check
+bash scripts/check-sot.sh
+node scripts/test-sot.mjs
+git diff --check
 ```
+
+`TestCockpitGaoriOBSRV006` checks the exact nine reads and fourteen errors,
+then seeds one successful and one failing terminal run in an isolated
+checkout. The host test verifies two keyset pages, terminal Watch, the
+attempt and excerpt digest chain, stats, estimate and an unconfigured
+sibling. The v0.1.21 and v0.1.20 tests verify incompatible registration
+and zero producer reads after the probe. E23-T3 owns live marker, abandoned
+run, scoped rerun collision and digest tamper qualification.
 
 ### E18-T2 registry checks
 

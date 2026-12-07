@@ -48,6 +48,7 @@ const (
 	PurposePrefetch
 	PurposeMarker   // A Podway detail read after a verified marker change.
 	PurposeTerminal // A one-shot Mulgae read after a known terminal transition.
+	purposeGaoriConfig
 )
 
 type Request struct {
@@ -177,7 +178,7 @@ var requiredReads = map[domain.ToolID][]string{
 	domain.ToolPodway:    contracts.PodwayReadIDs(),
 	domain.ToolSanho:     {"status", "log", "preview", "sync --inspect", "state --all"},
 	domain.ToolGaebokchi: {""},
-	domain.ToolGaori:     contracts.GaoriReadIDs(),
+	domain.ToolGaori:     append(contracts.GaoriReadIDs(), contracts.GaoriConfigCheckID),
 	domain.ToolMulgae:    {"runs list", "status", "inspect", "findings"},
 }
 
@@ -225,11 +226,8 @@ func registeredReads(reg domain.ToolRegistration, handshake contracts.Handshake)
 			if entry.Remote == nil || !*entry.Remote || entry.Class != "read" {
 				return nil, fmt.Errorf("%w: required Gaori CLI read %q lacks remote read policy", contracts.ErrIncompatible, id)
 			}
-			if entry.Target != nil && *entry.Target == domain.TargetNone {
-				switch id {
-				case "runs list", "runs show", "excerpt":
-					return nil, fmt.Errorf("%w: Gaori CLI read %q requires a repository target", contracts.ErrIncompatible, id)
-				}
+			if entry.Target != nil && *entry.Target != "repo" {
+				return nil, fmt.Errorf("%w: Gaori CLI read %q requires a repository target", contracts.ErrIncompatible, id)
 			}
 		case domain.ToolMulgae:
 			if !slices.Contains([]string{"status", "runs list", "inspect", "findings", "read-finding", "read-report"}, id) {
@@ -325,9 +323,6 @@ func (t *Tool) BackgroundRead(req Request) (contracts.ReadRegistration, error) {
 
 // Targetless reports the effective target from the verified read policy.
 func (t *Tool) Targetless(id string) bool {
-	if t.reg.ID == domain.ToolGaori {
-		id, _ = contracts.GaoriReadBinding(id)
-	}
 	policy, ok := t.reads[id]
 	if !ok {
 		return false
@@ -340,8 +335,8 @@ func (t *Tool) Targetless(id string) bool {
 }
 
 func (t *Tool) prepare(req Request) (invocation, error) {
-	if t.reg.ID == domain.ToolGaori {
-		req.ReadID, _ = contracts.GaoriReadBinding(req.ReadID)
+	if t.reg.ID == domain.ToolGaori && (req.ReadID == contracts.GaoriConfigCheckID) != (req.Purpose == purposeGaoriConfig) {
+		return invocation{}, ErrPurpose
 	}
 	policy, ok := t.reads[req.ReadID]
 	if !ok {
@@ -351,15 +346,14 @@ func (t *Tool) prepare(req Request) (invocation, error) {
 		return invocation{}, ErrRemote
 	}
 	switch req.Purpose {
-	case PurposeUserRequest, PurposePrefetch:
+	case PurposeUserRequest, PurposePrefetch, purposeGaoriConfig:
 	case PurposePoll:
 		if !PollAllowed(t.reg.ID, req.ReadID) {
 			return invocation{}, ErrPurpose
 		}
 	case PurposeMarker:
 		podway := t.reg.ID == domain.ToolPodway && (req.ReadID == contracts.PodwayObserveID || req.ReadID == "history dag")
-		gaori := t.reg.ID == domain.ToolGaori && req.ReadID == "runs list" && req.Params == (ReadParams{Limit: 1, IncludeRunning: true})
-		if !podway && !gaori {
+		if !podway {
 			return invocation{}, ErrPurpose
 		}
 	case PurposeTerminal:
@@ -468,20 +462,21 @@ func readArgv(policy readPolicy, p ReadParams, purpose Purpose) ([]string, error
 			if p.Scope != "" && !slices.Contains([]string{"standalone", "scoped", "all"}, p.Scope) {
 				return nil, ErrRead
 			}
+			if p.RunID != "" && p.Scope != "scoped" && p.Scope != "all" {
+				return nil, ErrRead
+			}
 			args.token("--scope", &p.Scope, false)
 			args.token("--run-id", &p.RunID, false)
 		case "runs show", "excerpt":
-			args.token("", &p.RunID, true)
-			if p.AttemptID != "" && !validToken(p.AttemptID) {
+			excerpt := id == "excerpt"
+			if excerpt && purpose != PurposeUserRequest {
 				return nil, ErrRead
 			}
-			if id == "excerpt" {
-				if purpose != PurposeUserRequest || p.AttemptID == "" {
-					return nil, ErrRead
-				}
+			args.token("--attempt-id", &p.AttemptID, excerpt)
+			args.token("", &p.RunID, true)
+			if excerpt {
 				args.token("", &p.FindingID, true)
 			}
-			p.AttemptID = "" // Checked against the response by Gul.
 		case "runs stats", "runs estimate":
 			args.token("", &p.CommandID, true)
 			args.number("--limit", &p.Limit, 50, 0)
