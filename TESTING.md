@@ -368,8 +368,44 @@ then seeds one successful and one failing terminal run in an isolated
 checkout. The host test verifies two keyset pages, terminal Watch, the
 attempt and excerpt digest chain, stats, estimate and an unconfigured
 sibling. The v0.1.21 and v0.1.20 tests verify incompatible registration
-and zero producer reads after the probe. E23-T3 owns live marker, abandoned
-run, scoped rerun collision and digest tamper qualification.
+and zero producer reads after the probe.
+
+### E23-T3 Gaori qualification
+
+Run this command outside the sandbox for the HTTPS and Unix socket fixtures.
+It uses the OBSRV-006 pin from the table above and skips when
+`GUL_E23_GAORI_BIN` is unset. The held checks use `python3` from `PATH`.
+
+```sh
+GUL_E23_GAORI_BIN=/tmp/init03-isolated-bins/gaori-obsrv006 \
+  bash scripts/with-test-go.sh go test -v -race -count=1 ./internal/host \
+    -run '^TestCockpitGaoriOBSRV006Qualification$'
+```
+
+Each subtest uses its own checkout, host and Gaori environment.
+
+- `RunningToPassed` holds a real check while CLI list and Gul list and Watch
+  report it as running. Releasing it changes the same attempt to passed.
+- `KilledToAbandoned` kills Gaori and verifies the producer's abandoned
+  classification in Gul list and Watch while the check is still held.
+- `ExcerptIntegrity` compares the producer digests with the excerpt bytes,
+  checks path redaction and markup escaping, and expects a content-free
+  HTTP 502 after tampering with the excerpt file.
+- `ScopedRerunCollision` replaces a scoped slot. Its stale attempt returns
+  HTTP 409 for detail and excerpt, and the latest attempt returns the new
+  verified excerpt.
+- `FailureFilePrivacy` checks for two absolute-path canaries in both browser
+  ingresses across worktree inventory, Watch, list, detail and excerpt.
+- `UnconfiguredToConfiguredEmpty` adds valid configuration to the same
+  checkout and checks that its open Watch changes from empty to current
+  with zero runs and a later observation time.
+
+For E23-T4, reuse `checks.StartGatedRun` or invoke
+`test/acceptance/checks/testdata/ready-release.py` with an owned gate directory
+as its argument. The check publishes `ready` atomically with its PID and PGID,
+waits for `release`, and exits if the directory disappears or 30 seconds
+elapse. The Go fixture verifies ESRCH for both process groups and their leaders,
+then checks that each physical fixture root was removed after subtest cleanup.
 
 ### E18-T2 registry checks
 

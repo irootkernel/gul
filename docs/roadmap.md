@@ -5,7 +5,7 @@
 | Role | Sole authority for task identity, order, status, dependencies, and phase |
 | Revision | 2026-12-02 Registered D50 and E20-T0 for Dolgorae-optional cockpit operation in INIT-02 after Epic E19 and INIT-01 completion (`6c33308`). E18..E33 were registered on 2026-11-29 under D31..D46 |
 | Active Task | None |
-| Next | E23-T3 |
+| Next | E23-T4 |
 | Required provider | Dolgorae v2 daemon over the verified local Unix socket by default (D32); from E20-T0 onward Dolgorae is optional at runtime and can be disabled or set to manual start without blocking other cockpit areas (D50) |
 
 The E14 assembly and E2-T0 published v0.1.3 qualification are historical. Section 6 records the cutover shipped in Gul v0.1.0.
@@ -853,7 +853,7 @@ marker against real artifacts, and E23-T4 passes.
 | --- | --- | --- | --- | --- |
 | E23-T1 | Post-release | Completed | E22-T6; K3: Podway and Gaori observation profiles | Update integration requirements under D49 and switch Gul's Podway registration, runner, contracts and Settings UI (`domain/tool_registry.go`, `clirunner/policy.go`, `contracts/documents.go`, `frontend/src/tool-registry.tsx`) to two-step probing (`--identity` first; recognized `v0.2.19` digest selects the exact-pin interim read set; other builds invoke `podway version --json --read-schemas`, `podway.read-profile-result/v1`, verifying digest parity across `--identity`, `--read-schemas` and the pin); bind Podway `(route, command)` entries to Gul read IDs with required-read fail-closed checks and malformed-handshake rejection (R5-06); add an operator-confirmed "adopt observed digest" flow in Settings UI for production release alignment under DF-057; integrate keyset-paged `archive list --limit`/`--page-token` (`podway.session-archive-list-result/v3`) and clear the pre-`PANEL` truncation notice when paged |
 | E23-T2 | Post-release | Completed | E23-T1 | Reconcile Gul's E22-T5 I4 Gaori adapter, DTOs, harness and any affected E22-T6 Checks views against the delivered `LIVEM`+`OBSRV` cutover build's exact `read_schemas`, `attempt_id` wire shape, `duration_ms` representation, `excerpt_sha256` legacy rule, `git_revision`/`source.revision` marker, `failure.file` sensitivity contract and `liveness` probe; cut over Checks from fixtures to the pinned delivered real Gaori binary |
-| E23-T3 | Post-release | Planned | E23-T2 | Gaori qualification on isolated real `LIVEM`+`OBSRV` cutover artifacts, including a live running check, a killed abandoned marker, verified excerpt and digest-mismatch fail-closed, scoped rerun `attempt_id` collision, `failure.file` remote canary, and unconfigured repository empty state |
+| E23-T3 | Post-release | Completed | E23-T2 | Gaori qualification on isolated real `LIVEM`+`OBSRV` cutover artifacts, including a live running check, a killed abandoned marker, verified excerpt and digest-mismatch fail-closed, scoped rerun `attempt_id` collision, `failure.file` remote canary, and unconfigured repository empty state |
 | E23-T4 | Post-release | Planned | E23-T3 | INIT-03 acceptance (D42): E21-T5-aligned live acceptance campaign (`Candidate.app` SHA-256 binding, protected-tree comparisons, `evidence/aquarium/E23-T4/...` promoted evidence, isolated remote-mode browser and `Gul.app` with honest `unverified` disclosure for any unexercised physical handset) running all INIT-03 scenarios and D50 cross-isolation against pinned isolated real Podway (`PANEL` and pre-`PANEL` `v0.2.19`) and Gaori (`OBSRV-006`) builds in isolated worktrees and repositories |
 
 ### E24: Prepare Docs sync and Usage (INIT-04)

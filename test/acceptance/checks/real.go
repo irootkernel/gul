@@ -1,6 +1,7 @@
 package checks
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"io"
@@ -82,7 +83,11 @@ func IsolatedEnvironment(t testing.TB) map[string]string {
 
 func Command(t testing.TB, env map[string]string, binary string, args ...string) *exec.Cmd {
 	t.Helper()
-	cmd := exec.CommandContext(t.Context(), binary, args...)
+	return command(t.Context(), env, binary, args...)
+}
+
+func command(ctx context.Context, env map[string]string, binary string, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, binary, args...)
 	cmd.Dir = "/"
 	cmd.Env = make([]string, 0, len(env))
 	for key, value := range env {

@@ -28,6 +28,8 @@ binary with that environment, and `checks.WriteTester` to configure a
 fixture-owned checkout. Declare the same environment on Gul's CLI
 registration. The test owns each repository and Gaori store.
 
+For E23-T4, reuse `checks.StartGatedRun` as shown in [the OBSRV-006 qualification test](../../../internal/host/cockpit_gaori_qualification_test.go).
+
 See [the host fixture](../../../internal/host/cockpit_gaori_acceptance_test.go),
 [the pinned OBSRV-006 test](../../../internal/host/cockpit_gaori_real_test.go),
 and [the qualification commands](../../../TESTING.md#e23-t2-gaori-cutover).
