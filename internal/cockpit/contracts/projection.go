@@ -39,6 +39,7 @@ var remoteProjections = map[projectionKey]readProjection{
 	{domain.ToolPodway, "group show", podwayGroupShowV1}:         projectPodwayGroup,
 	{domain.ToolPodway, "group prior-work", podwayPriorWorkV1}:   projectPodwayPriorWork,
 	{domain.ToolPodway, "archive list", podwayArchiveListV2}:     projectPodwayArchiveList,
+	{domain.ToolPodway, "archive list", PodwayArchiveListV3}:     projectPodwayArchivePage,
 	{domain.ToolPodway, "archive show", podwayArchiveShowV1}:     projectPodwayArchiveShow,
 	{domain.ToolHaepari, "events", haepariSchema}:                projectHaepariBatch,
 	{domain.ToolHaepari, "events", observerSchema}:               projectHaepariRecord,
@@ -60,6 +61,16 @@ func ProjectRemote(result ReadResult) (json.RawMessage, error) {
 // ProjectCLIRead applies the browser's §11 field ceiling to both origins.
 // LocalData remains available to native callers that need the original data.
 func ProjectCLIRead(result ReadResult, remote bool) (json.RawMessage, error) {
+	if result.tool == domain.ToolPodway && result.id == "archive list" && result.meta.Schema == PodwayArchiveListV3 {
+		if remote {
+			return ProjectRemote(result)
+		}
+		dto, err := projectReadData(result)
+		if err != nil {
+			return nil, err
+		}
+		return rawJSON(dto), nil
+	}
 	data := result.data
 	if result.tool == domain.ToolGaori {
 		dto, err := EventReadData(result, remote)

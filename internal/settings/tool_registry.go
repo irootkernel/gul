@@ -15,11 +15,12 @@ import (
 )
 
 type ToolRow struct {
-	ID           domain.ToolID
-	Health       domain.ToolHealth
-	Registration *domain.ToolRegistration
-	BuiltIn      bool
-	APIVersion   string
+	ID                             domain.ToolID
+	Health                         domain.ToolHealth
+	Registration                   *domain.ToolRegistration
+	BuiltIn                        bool
+	APIVersion                     string
+	ObservedContractManifestDigest string
 }
 
 func (s *Service) ListTools(dolgorae ToolRow, remote bool) (uint64, []ToolRow, error) {
@@ -28,7 +29,7 @@ func (s *Service) ListTools(dolgorae ToolRow, remote bool) (uint64, []ToolRow, e
 
 // ListToolSelection applies visibility and workspace scope before observing a
 // registration. Without an observer, the rows contain only local metadata.
-func (s *Service) ListToolSelection(dolgorae ToolRow, remote bool, tool domain.ToolID, workspaceID string, observe func(domain.ToolRegistration, domain.ToolHealth) domain.ToolHealth) (uint64, []ToolRow, error) {
+func (s *Service) ListToolSelection(dolgorae ToolRow, remote bool, tool domain.ToolID, workspaceID string, observe func(domain.ToolRegistration, domain.ToolHealth) (domain.ToolHealth, string)) (uint64, []ToolRow, error) {
 	rec, err := s.Store.Get()
 	if err != nil {
 		return 0, nil, err
@@ -53,7 +54,7 @@ func (s *Service) ListToolSelection(dolgorae ToolRow, remote bool, tool domain.T
 			row.Registration = &reg
 			row.Health = toolHealth(reg, os.Stat, nil)
 			if observe != nil {
-				row.Health = observe(reg, row.Health)
+				row.Health, row.ObservedContractManifestDigest = observe(reg, row.Health)
 			}
 		}
 		rows = append(rows, row)

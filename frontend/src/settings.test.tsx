@@ -95,6 +95,23 @@ test("desktop tools display the saved Sorage root and Gaori binary with their pi
   }
 });
 
+test("only the desktop registry offers adoption of an observed Podway digest", () => {
+  const registration = newToolRegistration("podway");
+  registration.pin!.value = "sha256:" + "a".repeat(64);
+  const observed = "sha256:" + "b".repeat(64);
+  const query = new QueryClient();
+  for (const desktop of [true, false]) {
+    query.setQueryData(toolsKey, create(ListToolsResponseSchema, {desktop, revision: 2n,
+      tools: [{toolId: "podway", health: "incompatible", registration, observedContractManifestDigest: observed}],
+    }));
+    const html = renderToStaticMarkup(<QueryClientProvider client={query}><RegistryFixture /></QueryClientProvider>);
+    expect(html.includes(registration.pin!.value)).toBe(desktop);
+    expect(html.includes(observed)).toBe(desktop);
+    expect(html.includes("관측된 다이제스트 채택")).toBe(desktop);
+    expect(html).not.toContain("다이제스트 채택 확인");
+  }
+});
+
 function RegistryFixture() {
   const clients = {} as ReadClients;
   const tools = useToolHealth(clients);

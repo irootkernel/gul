@@ -125,14 +125,79 @@ func TestDocumentUnknownPolicyKeys(t *testing.T) {
 		UnknownPolicyKey{"future_effect", "/read_schemas/0/future_effect"})
 }
 
+const podwayIdentityFixture = `{"command":"version","generated_at":"2026-12-07T13:31:02.190Z","request_id":"c4cbbad4-e135-40fa-93e1-9c8ec5bcb3c4","result":{"build_identity":"sha256:4faa324d9f48e4966c3d5974f258deb7157c27c54a4bdd7c4fbbfe4bf20e34b7","contract_manifest_digest":"` + PodwayV0219Digest + `","contract_manifest_schema":"podway.contract-manifest/v2","product":"podway","schema":"podway.version-result/v2","source_commit":null,"read_schemas":{"new/read~":true},"errors":false,"target":"aarch64-apple-darwin","version":"v0.2.19"},"schema":"podway.output/v4","warnings":[]}`
+
+const podwayProfileFixture = `{"command":"version","generated_at":"2026-12-07T13:31:02Z","request_id":"554dc15a-a85e-4370-9e21-6adf2ef0bfdc","schema":"podway.output/v4","warnings":[],"result":{
+	"schema":"podway.read-profile-result/v1","product":"podway","version":"v0.2.19",
+	"contract_manifest_schema":"podway.contract-manifest/v2","contract_manifest_digest":"` + PodwayV0219Digest + `",
+	"default_contract_generation":1,"envelopes":{"success":"podway.output/v4","error":"podway.error/v2"},
+	"read_schemas":[{"command":"observe","route":"session.observe","target":"worktree","remote":true,"local_effects":["lock"],
+		"selector":"contract_generation","variants":[{"schema":"podway.observation-result/v8","selector_value":2}]}],
+	"errors":[{"code":"WORKSPACE_BUSY","exit_code":4,"action_class":"retry","retryable":true}]}}`
+
 func TestWrappedPodwayIdentityIgnoresPolicyFields(t *testing.T) {
-	reg := domain.ToolRegistration{ID: domain.ToolPodway, Enabled: true, Pin: domain.ToolPin{Kind: domain.PinDigest, Value: PodwayV0219Digest}}
-	raw := []byte(`{"schema":"podway.output/v4","command":"version","read_schemas":false,"result":{
-		"schema":"podway.version-result/v2","product":"podway","version":"v0.2.19","contract_manifest_digest":"` + PodwayV0219Digest + `",
-		"read_schemas":{"new/read~":true},"errors":false}}`)
-	got, err := ReadHandshake(raw, reg)
-	if err != nil || !reflect.DeepEqual(got.ReadSchemas, podwayReads()) || !reflect.DeepEqual(got.Errors, podwayErrors()) {
-		t.Fatalf("identity did not select the pinned policy: %+v, %v", got, err)
+	identity, err := ReadPodwayIdentity([]byte(podwayIdentityFixture))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, ok := identity.InterimHandshake()
+	if !ok || !reflect.DeepEqual(got.ReadSchemas, podwayReads()) || !reflect.DeepEqual(got.Errors, podwayErrors()) {
+		t.Fatalf("identity did not select the pinned policy: %+v", got)
+	}
+}
+
+func TestPodwayTargetlessProbeEnvelope(t *testing.T) {
+	identity, err := ReadPodwayIdentity([]byte(podwayIdentityFixture))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, probe := range []struct {
+		name, raw string
+		read      func([]byte) error
+	}{
+		{"identity", podwayIdentityFixture, func(raw []byte) error { _, err := ReadPodwayIdentity(raw); return err }},
+		{"profile", podwayProfileFixture, func(raw []byte) error { _, err := ReadPodwayProfile(raw, identity); return err }},
+	} {
+		t.Run(probe.name, func(t *testing.T) {
+			for _, bad := range []string{
+				`"workspace":null,"warnings":[]`,
+				`"session":{},"warnings":[]`,
+				`"warnings":[{}]`,
+				`"warnings":[{"code":1,"path":"version","message":"warning"}]`,
+				`"warnings":[{"code":"TEST","path":"","message":"warning"}]`,
+				`"warnings":[{"code":"TEST","path":"version"}]`,
+			} {
+				if err := probe.read([]byte(strings.Replace(probe.raw, `"warnings":[]`, bad, 1))); !errors.Is(err, ErrIncompatible) {
+					t.Fatalf("accepted %s: %v", bad, err)
+				}
+			}
+			valid := strings.Replace(probe.raw, `"warnings":[]`, `"warnings":[{"code":"TEST","path":"version","message":"warning"}]`, 1)
+			if err := probe.read([]byte(valid)); err != nil {
+				t.Fatalf("valid warning rejected: %v", err)
+			}
+		})
+	}
+}
+
+func TestPodwayPanelProfileClosesRootAndRequiresNumericSelectors(t *testing.T) {
+	identity, err := ReadPodwayIdentity([]byte(podwayIdentityFixture))
+	if err != nil {
+		t.Fatal(err)
+	}
+	unknown := strings.Replace(podwayProfileFixture, `"default_contract_generation":1`, `"future_policy":true,"default_contract_generation":1`, 1)
+	_, err = ReadPodwayProfile([]byte(unknown), identity)
+	expectPolicyKeys(t, err, UnknownPolicyKey{"future_policy", "/result/future_policy"})
+	for _, raw := range []string{`"2"`, "0", "-1", "2.5"} {
+		doc := strings.Replace(podwayProfileFixture, `"selector_value":2`, `"selector_value":`+raw, 1)
+		if _, err := ReadPodwayProfile([]byte(doc), identity); !errors.Is(err, ErrIncompatible) {
+			t.Fatalf("accepted selector %s: %v", raw, err)
+		}
+	}
+	for _, raw := range []string{"2", "null"} {
+		doc := strings.Replace(podwayProfileFixture, `"selector_value":2`, `"selector_value":`+raw, 1)
+		if _, err := ReadPodwayProfile([]byte(doc), identity); err != nil {
+			t.Fatalf("rejected selector %s: %v", raw, err)
+		}
 	}
 }
 
@@ -212,19 +277,8 @@ func TestInterimHandshakeIdentitiesAndReadSets(t *testing.T) {
 			t.Fatalf("accepted Gaebokchi %s", version)
 		}
 	}
-	pod := domain.ToolRegistration{ID: domain.ToolPodway, Enabled: true, Pin: domain.ToolPin{Kind: domain.PinDigest, Value: PodwayV0219Digest}}
-	for _, raw := range []string{
-		`{"name":"podway","version":"v0.1.0","contract_manifest_digest":"opaque-pin"}`,
-		`{"schema":"podway.output/v4","command":"version","result":{"schema":"podway.version-result/v2","product":"podway","version":"v0.2.0","contract_manifest_digest":"opaque-pin"}}`,
-	} {
-		raw = strings.Replace(raw, "opaque-pin", PodwayV0219Digest, 1)
-		got, err := ReadHandshake([]byte(raw), pod)
-		if err != nil || len(got.ReadSchemas) != 12 || *got.ReadSchemas[6].Remote || got.ReadSchemas[1].Schema != podwayObserveV8 {
-			t.Fatalf("Podway: %+v %v", got, err)
-		}
-		if _, err := ReadHandshake([]byte(strings.Replace(raw, PodwayV0219Digest, "other", 1)), pod); !errors.Is(err, ErrIncompatible) {
-			t.Fatal("accepted changed Podway pin")
-		}
+	if _, err := ReadPodwayIdentity([]byte(`{"name":"podway","version":"v0.2.19","contract_manifest_digest":"` + PodwayV0219Digest + `"}`)); !errors.Is(err, ErrIncompatible) {
+		t.Fatal("accepted bare Podway identity")
 	}
 }
 

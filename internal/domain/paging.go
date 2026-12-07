@@ -38,6 +38,7 @@ const (
 	PromptHistoryQuery QueryKind = iota + 1
 	SpecialistResultsQuery
 	ConversationQuery
+	PodwayArchiveQuery
 )
 
 // PageScope is the authorization and projection context of one traversal.
@@ -149,5 +150,6 @@ func validScope(scope PageScope) bool {
 
 func validBinding(binding PageBinding) bool {
 	return binding.AccountID != "" && binding.SessionID != "" && binding.ProjectionVersion != 0 &&
-		(binding.Query == PromptHistoryQuery || binding.Query == SpecialistResultsQuery || binding.Query == ConversationQuery)
+		(binding.Query == PromptHistoryQuery || binding.Query == SpecialistResultsQuery || binding.Query == ConversationQuery ||
+			binding.Query == PodwayArchiveQuery)
 }

@@ -32,7 +32,7 @@ var readOnlyPolicies = []readOnlyPolicy{
 	{
 		tool: "podway", goID: "ToolPodway", area: "workflows", readTable: "podwayReadSet", browserReads: "PodwayReads",
 		routes:     []string{"ListWorktrees", "Invoke", "Watch", "Focus"},
-		probes:     []string{"version --json --identity"},
+		probes:     []string{"version --json --identity", "version --json --read-schemas"},
 		generation: "PodwayGeneration", commandPrefix: "--contract-generation 2 ",
 		flags: []string{"--compact", "--timeout", "--session-id", "--session", "--execution",
 			"--group-execution", "--definition-digest", "--attempt", "--item", "--archived", "--page-token", "--limit",
@@ -176,10 +176,20 @@ func (p readOnlyPolicy) checkGoTable(value ast.Expr, reject func(ast.Node, strin
 		}
 		command := goString(row.Elts[commandIndex])
 		binding, allowed := p.reads[command]
-		if !allowed || seen[command] || p.goRead(row.Elts[0]) != command || goString(row.Elts[1]) != binding {
+		id := command
+		if p.tool == "podway" && command == "archive list --limit" && goName(row.Elts[3]) == "PodwayArchiveListV3" {
+			id, binding, allowed = "archive list", "session.archive_list", true
+		}
+		if !allowed || seen[command] || p.goRead(row.Elts[0]) != id || goString(row.Elts[1]) != binding {
 			reject(field, "unapproved CLI command or native route")
 		}
 		seen[command] = true
+	}
+	if p.tool == "podway" {
+		if !seen["archive list --limit"] {
+			reject(table, "missing paged Podway archive binding")
+		}
+		delete(seen, "archive list --limit")
 	}
 	if len(seen) != len(p.reads) {
 		reject(table, "incomplete CLI read allowlist")

@@ -1,11 +1,31 @@
 import {expect, test} from "bun:test";
 import type {CockpitRead, CockpitRequest} from "./platform/library-transport";
-import {createWorkflowsClient, parsePodwayJSON, readWorkflowFrames} from "./workflows-client";
+import {archivePageSchema, createWorkflowsClient, parsePodwayJSON, readWorkflowFrames} from "./workflows-client";
 
 const ref = "aq:git:worktree:" + "a".repeat(64);
 const target = {ref, inventory: {workspace: "workspace", current: ref, rows: [], localIngress: true}};
 const signal = new AbortController().signal;
 const Attempt = {BaseDigest: "sha256:base", Node: "step", AttemptID: "attempt", GroupExecutionID: "group", GroupDigest: "sha256:group"};
+
+test("archive traversal sends no initial selectors and only the Gul cursor on the next page", async () => {
+  const calls: unknown[] = [];
+  const next = "a".repeat(43);
+  const client = createWorkflowsClient(async (operation, input) => {
+    expect(String(operation)).toBe("Invoke");
+    calls.push(JSON.parse(JSON.stringify(input)));
+    return calls.length === 1
+      ? Response.json({data: {schema: archivePageSchema, total: 300, truncated: true}, page: {next_cursor: next}})
+      : Response.json({data: {schema: archivePageSchema, total: 300, truncated: false}});
+  });
+  const first = await client.archives(target, "", signal);
+  expect(first.nextCursor).toBe(next);
+  const last = await client.archives(target, first.nextCursor, signal);
+  expect(last).toEqual({data: {schema: archivePageSchema, total: 300, truncated: false}, nextCursor: ""});
+  expect(calls).toEqual([
+    {tool: "podway", workspace: "workspace", worktree_ref: ref, operation: "archive list"},
+    {tool: "podway", workspace: "workspace", worktree_ref: ref, operation: "archive list", cli: {Cursor: next}},
+  ]);
+});
 
 test("Podway JSON preserves exact unsafe integer tokens in Bun without rewriting quoted values", () => {
   const raw = String.raw`{"revision":18446744073709551615,"next":9007199254740993,"negative":-9007199254740995,"safe":9007199254740991,"zero":0,"rows":[9007199254740995],"fraction":12.25,"sample":"quoted \"9007199254740993\" text","escaped":"\\9007199254740993"}`;

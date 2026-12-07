@@ -21,7 +21,7 @@ func TestPodwayDAGAssemblesAndRestarts(t *testing.T) {
 	const front = `{"definition_digest":"sha256:definition","entry":"🧭",`
 	const back = `"nodes":[],"edges":[]}`
 	token := "sha256:" + strings.Repeat("a", 64) + ":" + strings.Repeat("b", 16)
-	stale := fixtureReply{`{"schema":"podway.error/v2","code":"HISTORY_PAGE_TOKEN_STALE","retryable":true}`, 4}
+	stale := fixtureReply{`{"schema":"podway.error/v2","code":"HISTORY_PAGE_TOKEN_STALE","exit_code":4,"retryable":true}`, 4}
 	page := func(data string, sequence, revision, offset int, changes map[string]any) fixtureReply {
 		result := map[string]any{
 			"schema": "podway.successor-history-dag-result/v1", "workspace": "workspace", "session": "session",

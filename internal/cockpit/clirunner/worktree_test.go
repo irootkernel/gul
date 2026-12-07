@@ -11,11 +11,11 @@ import (
 	"github.com/rootkernel/gul/internal/domain"
 )
 
-const rejectedPodwayTarget = `{"schema":"podway.error/v2","code":"WORKSPACE_CONTRACT_MISMATCH","retryable":false}`
+const rejectedPodwayTarget = `{"schema":"podway.error/v2","code":"WORKSPACE_CONTRACT_MISMATCH","exit_code":5,"retryable":false}`
 const compactPodwayStatus = `{"schema":"podway.output/v4","workspace":{"uuid":"u","latest_workspace_sequence":1},"generated_at":"now","result":{"schema":"podway.scoped-compact-status-result/v1"}}`
 
 func TestPodwayPollAndMarkerPolicy(t *testing.T) {
-	f := newFixture(t, domain.ToolPodway, fixtureSpec{Body: `{"schema":"podway.error/v2","code":"WORKSPACE_BUSY"}`, Exit: 4})
+	f := newFixture(t, domain.ToolPodway, fixtureSpec{Body: `{"schema":"podway.error/v2","code":"WORKSPACE_BUSY","exit_code":4}`, Exit: 4})
 	tool := registerFixture(t, testRunner(), f)
 	target := newGitTarget(t)
 	allow := func(context.Context) bool { return true }

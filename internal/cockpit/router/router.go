@@ -5,9 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -191,10 +193,12 @@ type Router struct {
 	refreshUntil    time.Time
 	refreshActive   bool
 	consoleAttempts map[consoleKey]*consoleAttempt
+	archivePages    *domain.PageTokens
 }
 
 func New(resolve Resolver) *Router {
-	return &Router{resolve: resolve, confirmations: make(map[string]confirmation), contexts: make(map[string]stagedContext), renderLeases: make(map[renderContextKey]time.Time)}
+	return &Router{resolve: resolve, confirmations: make(map[string]confirmation), contexts: make(map[string]stagedContext),
+		renderLeases: make(map[renderContextKey]time.Time), archivePages: domain.NewPageTokens()}
 }
 
 type purpose uint8
@@ -351,6 +355,23 @@ func (r *Router) readCLI(ctx context.Context, target Target, input Input, access
 		}
 		workspace = clirunner.Target{}
 	}
+	var archiveBinding domain.PageBinding
+	if input.Tool == domain.ToolPodway && input.Operation == "archive list" {
+		root := workspace.Git.RootID
+		archiveBinding = domain.PageBinding{
+			SourceIdentity: fmt.Sprintf("%q %q %q %q %d:%d", access.Ingress, workspace.WorkspaceID,
+				target.Registration.Pin.Value, workspace.Root, root.Device, root.Inode),
+			AccountID: identity.SubjectID, SessionID: identity.PrincipalRef,
+			Query: domain.PodwayArchiveQuery, ProjectionVersion: 3,
+		}
+		if params.Cursor != "" {
+			page, err := r.archivePages.Resolve(archiveBinding, params.Cursor, time.Now())
+			if err != nil {
+				return Result{}, fail(http.StatusBadRequest, "archive_cursor_invalid", contracts.ActionRefresh)
+			}
+			params.Cursor = page.Position.ProviderCursor
+		}
+	}
 	request := clirunner.Request{ReadID: input.Operation, Params: params, Target: workspace, Remote: remote, Purpose: mode}
 	if why == invoke && WorktreeTools(input.Tool) && target.Workspace.WorkspaceID != "" {
 		request.Authorize = func(ctx context.Context) bool {
@@ -376,6 +397,22 @@ func (r *Router) readCLI(ctx context.Context, target Target, input Input, access
 	}
 	completed = data != nil && !out.Read.Cancelled
 	result := Result{Data: data}
+	if archiveBinding.Query == domain.PodwayArchiveQuery {
+		meta := out.Read.Metadata()
+		if meta.Schema == contracts.PodwayArchiveListV3 && string(meta.NextCursor) != "null" {
+			var native string
+			if err := json.Unmarshal(meta.NextCursor, &native); err != nil || native == "" {
+				return Result{}, classify(contracts.ErrIncompatible)
+			}
+			now := time.Now()
+			cursor, err := r.archivePages.Issue(domain.PageScope{PageBinding: archiveBinding, SnapshotID: meta.Revision},
+				domain.PagePosition{ProviderCursor: native}, now, now.Add(10*time.Minute))
+			if err != nil {
+				return Result{}, fail(http.StatusServiceUnavailable, "archive_cursor_unavailable", contracts.ActionUnavailable)
+			}
+			result.Page = &ReadPage{NextCursor: json.RawMessage(strconv.Quote(cursor))}
+		}
+	}
 	if input.Tool == domain.ToolGaori {
 		if input.Operation == "runs list" {
 			if cursor := out.Read.Metadata().NextCursor; len(cursor) != 0 {

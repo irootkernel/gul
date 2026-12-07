@@ -6,6 +6,7 @@ package podwayfixture
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"os"
 	"os/exec"
@@ -18,32 +19,47 @@ import (
 	"github.com/rootkernel/gul/internal/domain"
 )
 
-const binarySHA = "sha256:03d8817bec6969c53c739acfefe36978d2334478b268d67897357c08c428eab4"
+const (
+	LegacyBinarySHA = "sha256:03d8817bec6969c53c739acfefe36978d2334478b268d67897357c08c428eab4"
+	PanelBinarySHA  = "sha256:0526c49568071d3b82412b8e7a28937fdc6b485e765cd3cbbeb6e4d5b63bc727"
+	PanelManifest   = "sha256:59ac63a58840bf78726d8c4b5e33318344a06b2ed09bdea00e275e797a8a90af"
+)
 const ItemCanary = "Retained proof"
 
 type Fixture struct {
-	Root   string
-	binary string
-	env    map[string]string
+	Root     string
+	binary   string
+	manifest string
+	env      map[string]string
 }
 
 func Open(t *testing.T) Fixture {
 	t.Helper()
-	binary, set := os.LookupEnv("GUL_E22_PODWAY_BIN")
+	return open(t, "GUL_E22_PODWAY_BIN", LegacyBinarySHA, contracts.PodwayV0219Digest)
+}
+
+func OpenPanel(t *testing.T) Fixture {
+	t.Helper()
+	return open(t, "GUL_E23_PODWAY_PANEL_BIN", PanelBinarySHA, PanelManifest)
+}
+
+func open(t *testing.T, envKey, sha, manifest string) Fixture {
+	t.Helper()
+	binary, set := os.LookupEnv(envKey)
 	if !set {
-		t.Skip("GUL_E22_PODWAY_BIN is unset")
+		t.Skipf("%s is unset", envKey)
 	}
 	if !filepath.IsAbs(binary) {
-		t.Fatal("GUL_E22_PODWAY_BIN must be absolute")
+		t.Fatalf("%s must be absolute", envKey)
 	}
 	raw, err := os.ReadFile(binary)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := contracts.RawDigest(raw); got != binarySHA {
-		t.Fatalf("binary SHA-256 = %s, want %s", got, binarySHA)
+	if got := contracts.RawDigest(raw); got != sha {
+		t.Fatalf("binary SHA-256 = %s, want %s", got, sha)
 	}
-	root, err := os.MkdirTemp("/tmp", "gul-e22-podway-")
+	root, err := os.MkdirTemp("/tmp", "gul-podway-")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +68,7 @@ func Open(t *testing.T) Fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := Fixture{Root: physical, binary: binary}
+	f := Fixture{Root: physical, binary: binary, manifest: manifest}
 	f.env = map[string]string{
 		"PATH": "/usr/bin:/bin", "GIT_CONFIG_NOSYSTEM": "1",
 	}
@@ -64,10 +80,15 @@ func Open(t *testing.T) Fixture {
 		f.env[name] = dir
 	}
 	identity := f.run(t, "/", f.binary, nil, "version", "--json", "--identity")
-	handshake, err := contracts.ReadHandshake(identity, f.Registration())
-	if err != nil || handshake.Version != "0.2.19" && handshake.Version != "v0.2.19" ||
-		handshake.ContractManifestDigest != contracts.PodwayV0219Digest {
+	observed, err := contracts.ReadPodwayIdentity(identity)
+	if err != nil || observed.Version != "v0.2.19" || observed.ManifestDigest != manifest {
 		t.Fatalf("binary contract identity: %s, %v", identity, err)
+	}
+	if manifest == PanelManifest {
+		raw := f.run(t, "/", f.binary, nil, "version", "--json", "--read-schemas")
+		if _, err := contracts.ReadPodwayProfile(raw, observed); err != nil {
+			t.Fatalf("binary read profile: %v", err)
+		}
 	}
 	return f
 }
@@ -75,7 +96,7 @@ func Open(t *testing.T) Fixture {
 func (f Fixture) Registration() domain.ToolRegistration {
 	return domain.ToolRegistration{
 		ID: domain.ToolPodway, Enabled: true, Remote: true,
-		Pin:     domain.ToolPin{Kind: domain.PinDigest, Value: contracts.PodwayV0219Digest},
+		Pin:     domain.ToolPin{Kind: domain.PinDigest, Value: f.manifest},
 		Locator: domain.ToolLocator{Kind: domain.LocatorBinary, Path: f.binary},
 		CLI: &domain.ToolCLI{TargetMode: domain.TargetFlag, TargetFlag: "--worktree",
 			HandshakeArgv: []string{"version", "--json", "--identity"}, Environment: maps.Clone(f.env)},
@@ -152,6 +173,11 @@ type Session struct {
 
 func (f Fixture) Seed(t *testing.T, worktree string) Session {
 	t.Helper()
+	return f.seed(t, worktree, "")
+}
+
+func (f Fixture) seed(t *testing.T, worktree, keyPrefix string) Session {
+	t.Helper()
 	pod := func(stdin []byte, args ...string) map[string]any {
 		t.Helper()
 		return f.Pod(t, worktree, stdin, args...)
@@ -159,10 +185,10 @@ func (f Fixture) Seed(t *testing.T, worktree string) Session {
 	write(t, filepath.Join(worktree, "base.json"), []byte(baseProcedure))
 	baseDigest := pod(nil, "procedure", "preview", "base.json")["digest"].(string)
 	pod(nil, "start", "--procedure", "base.json", "--expect-procedure-digest", baseDigest,
-		"--task", "Gul contract fixture", "--idempotency-key", "start")
+		"--task", "Gul contract fixture", "--idempotency-key", keyPrefix+"start")
 	pod(nil, "begin", "--goal", "Verify Gul reads", "--criterion", "read=Observe the retained state.",
-		"--actor", "fixture", "--idempotency-key", "begin")
-	pod(nil, "set", "plan-note", "Record a plan", "--idempotency-key", "plan-note")
+		"--actor", "fixture", "--idempotency-key", keyPrefix+"begin")
+	pod(nil, "set", "plan-note", "Record a plan", "--idempotency-key", keyPrefix+"plan-note")
 
 	write(t, filepath.Join(worktree, "group.json"), []byte(groupProcedure))
 	groupDigest := pod(nil, "procedure", "preview", "group.json")["digest"].(string)
@@ -182,7 +208,7 @@ func (f Fixture) Seed(t *testing.T, worktree string) Session {
 	if activation == nil {
 		t.Fatal("fixture is missing the group activation template")
 	}
-	activation["context"].(map[string]any)["idempotency_key"] = "activate"
+	activation["context"].(map[string]any)["idempotency_key"] = keyPrefix + "activate"
 	activation["source"] = map[string]string{"kind": "document", "format": "json", "source": groupProcedure}
 	activation["expected_definition"] = groupDigest
 	activation["working_copy_basis"] = map[string]string{"descriptor": "Fixture base document", "digest": contracts.RawDigest([]byte(baseProcedure))}
@@ -199,9 +225,25 @@ func (f Fixture) Seed(t *testing.T, worktree string) Session {
 
 func (f Fixture) Archive(t *testing.T, worktree string) {
 	t.Helper()
-	f.Pod(t, worktree, nil, "cancel", "--reason", "Retain the test group", "--idempotency-key", "cancel")
-	f.Pod(t, worktree, nil, "disposition", "not-required", "--reason", "Fixture", "--idempotency-key", "disposition")
-	f.Pod(t, worktree, nil, "archive", "--idempotency-key", "archive")
+	f.archive(t, worktree, "")
+}
+
+func (f Fixture) archive(t *testing.T, worktree, keyPrefix string) {
+	t.Helper()
+	f.Pod(t, worktree, nil, "cancel", "--reason", "Retain the test group", "--idempotency-key", keyPrefix+"cancel")
+	f.Pod(t, worktree, nil, "disposition", "not-required", "--reason", "Fixture", "--idempotency-key", keyPrefix+"disposition")
+	f.Pod(t, worktree, nil, "archive", "--idempotency-key", keyPrefix+"archive")
+}
+
+func (f Fixture) SeedArchives(t *testing.T, worktree string, count int) []Session {
+	t.Helper()
+	sessions := make([]Session, 0, count)
+	for index := range count {
+		prefix := fmt.Sprintf("archive-%d-", index+1)
+		sessions = append(sessions, f.seed(t, worktree, prefix))
+		f.archive(t, worktree, prefix)
+	}
+	return sessions
 }
 
 func write(t *testing.T, path string, data []byte) {

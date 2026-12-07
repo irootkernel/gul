@@ -23,27 +23,30 @@ const (
 )
 
 const (
-	sorageSchema        = "sorage.envelope/v1"
-	haepariSchema       = "haepari.envelope/v1"
-	observerSchema      = "haepari.observer/v1"
-	podwaySchema        = "podway.output/v4"
-	podwayErrorSchema   = "podway.error/v2"
-	usageSchema         = "gaebokchi.usage-snapshot/v1"
-	sanhoStatusSchema   = "sanho.status"
-	sanhoLogSchema      = "sanho.log"
-	sanhoStateSchema    = "sanho.state"
-	podwayStatusV1      = "podway.scoped-compact-status-result/v1"
-	podwayObserveV8     = "podway.observation-result/v8"
-	podwayDAGV1         = "podway.successor-history-dag-result/v1"
-	podwayAttemptsV1    = "podway.successor-history-attempts-result/v1"
-	podwayBlockersV1    = "podway.successor-history-blockers-result/v1"
-	podwayGoalsV1       = "podway.successor-goal-revision-history-result/v1"
-	podwayItemV1        = "podway.successor-history-item-result/v1"
-	podwayGroupListV1   = "podway.successor-group-list-result/v1"
-	podwayGroupShowV1   = "podway.successor-group-show-result/v1"
-	podwayPriorWorkV1   = "podway.successor-history-prior-work-result/v1"
-	podwayArchiveListV2 = "podway.session-archive-list-result/v2"
-	podwayArchiveShowV1 = "podway.successor-session-archive-show-result/v1"
+	sorageSchema              = "sorage.envelope/v1"
+	haepariSchema             = "haepari.envelope/v1"
+	observerSchema            = "haepari.observer/v1"
+	podwaySchema              = "podway.output/v4"
+	podwayErrorSchema         = "podway.error/v2"
+	usageSchema               = "gaebokchi.usage-snapshot/v1"
+	sanhoStatusSchema         = "sanho.status"
+	sanhoLogSchema            = "sanho.log"
+	sanhoStateSchema          = "sanho.state"
+	podwayStatusV1            = "podway.scoped-compact-status-result/v1"
+	podwayObserveV8           = "podway.observation-result/v8"
+	podwayDAGV1               = "podway.successor-history-dag-result/v1"
+	podwayAttemptsV1          = "podway.successor-history-attempts-result/v1"
+	podwayBlockersV1          = "podway.successor-history-blockers-result/v1"
+	podwayGoalsV1             = "podway.successor-goal-revision-history-result/v1"
+	podwayItemV1              = "podway.successor-history-item-result/v1"
+	podwayGroupListV1         = "podway.successor-group-list-result/v1"
+	podwayGroupShowV1         = "podway.successor-group-show-result/v1"
+	podwayPriorWorkV1         = "podway.successor-history-prior-work-result/v1"
+	podwayArchiveListV2       = "podway.session-archive-list-result/v2"
+	PodwayArchiveListV3       = "podway.session-archive-list-result/v3"
+	podwayArchiveShowV1       = "podway.successor-session-archive-show-result/v1"
+	PodwayArchiveDefaultLimit = 32
+	PodwayArchiveMaxLimit     = 64
 )
 
 // ReadRegistration comes from Gul's allowlist and a verified producer
@@ -61,10 +64,11 @@ type ReadRegistration struct {
 }
 
 type ReadInput struct {
-	Body       []byte
-	Stderr     []byte
-	HTTPStatus int
-	ExitCode   *int // nil for a service response
+	Body               []byte
+	Stderr             []byte
+	HTTPStatus         int
+	ExitCode           *int // nil for a service response
+	PodwayArchiveLimit int  // Zero uses the archive v3 default.
 }
 
 type ReadMetadata struct {
@@ -366,15 +370,21 @@ func (r ReadResult) decodePodway(reg ReadRegistration, input ReadInput, doc obje
 	switch textField(doc, "schema") {
 	case podwayErrorSchema:
 		r.meta.Schema = podwayErrorSchema
-		return r.fail(reg, doc), nil
-	case podwaySchema:
-		result, _ := doc["result"].(object)
-		if r.id == "archive list" {
-			rows, ok := result["sessions"].([]any)
-			if !ok || len(rows) > 256 {
-				return ReadResult{}, fmt.Errorf("%w: Podway archive window", ErrIncompatible)
+		r.nativeError = rawJSON(doc)
+		failure := unknownToolError()
+		code, bodyExit := textField(doc, "code"), uintField(doc, "exit_code")
+		if *input.ExitCode > 0 && bodyExit != nil && *bodyExit == uint64(*input.ExitCode) {
+			for _, entry := range reg.Errors {
+				if entry.Code == code && entry.ExitCode != nil && *entry.ExitCode == *input.ExitCode {
+					failure = classifyError(ProfilePodway, []ErrorEntry{entry}, errorEvidence{code: code})
+					break
+				}
 			}
 		}
+		r.failure = &failure
+		return r, nil
+	case podwaySchema:
+		result, _ := doc["result"].(object)
 		r.meta.Schema = textField(result, "schema")
 		if r.meta.Schema == "" || !slices.Contains(reg.Schemas, r.meta.Schema) || unsuccessful(input) {
 			return ReadResult{}, fmt.Errorf("%w: unregistered Podway result", ErrIncompatible)
@@ -389,9 +399,43 @@ func (r ReadResult) decodePodway(reg ReadRegistration, input ReadInput, doc obje
 		r.meta.Sequence = sequence
 		r.meta.Revision = fmt.Sprintf("%s:%d", uuid, *sequence)
 		r.meta.NextCursor = cursorField(result, "next_page_token")
+		if r.id == "archive list" {
+			if err := validatePodwayArchive(doc, result, r.meta.Schema, input.PodwayArchiveLimit); err != nil {
+				return ReadResult{}, err
+			}
+			if r.meta.Schema == PodwayArchiveListV3 {
+				delete(result, "next_page_token")
+			}
+		}
 		return r.success(doc, "result")
 	}
 	return ReadResult{}, fmt.Errorf("%w: unregistered Podway envelope", ErrIncompatible)
+}
+
+func validatePodwayArchive(doc, result object, schema string, limit int) error {
+	if textField(doc, "command") != "session.archive_list" {
+		return fmt.Errorf("%w: Podway archive command", ErrIncompatible)
+	}
+	rows, rowsOK := result["sessions"].([]any)
+	if schema == podwayArchiveListV2 {
+		if !rowsOK || len(rows) > 256 {
+			return fmt.Errorf("%w: Podway archive window", ErrIncompatible)
+		}
+		return nil
+	}
+	if limit == 0 {
+		limit = PodwayArchiveDefaultLimit
+	}
+	truncated := boolField(result, "truncated")
+	token, present := result["next_page_token"]
+	cursor, isString := token.(string)
+	if !rowsOK ||
+		limit < 1 || limit > PodwayArchiveMaxLimit || len(rows) > limit ||
+		uintField(result, "total") == nil || truncated == nil || !present ||
+		(token != nil && (!isString || len(cursor) > 256 || !podwayArchiveToken.MatchString(cursor))) || *truncated != isString {
+		return fmt.Errorf("%w: Podway archive page", ErrIncompatible)
+	}
+	return nil
 }
 
 // WithPodwayDAGGraph replaces transport framing with an assembled graph.

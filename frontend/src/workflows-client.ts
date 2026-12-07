@@ -53,11 +53,23 @@ export async function* readWorkflowFrames(body: ReadableStream<Uint8Array>, sign
 }
 
 export type WorkflowTarget = {inventory: WorktreeInventory; ref: string};
+export const archivePageSchema = "podway.session-archive-list-result/v3";
+const archiveWindowSchema = "podway.session-archive-list-result/v2";
 
 export function createWorkflowsClient(request: CockpitRequest) {
   const localInventories = new WeakSet<WorktreeInventory>();
   function canReadItem({inventory, ref}: WorkflowTarget) {
     return localInventories.has(inventory) && inventory.rows.some(row => row.ref === ref);
+  }
+  async function invokeResult(target: WorkflowTarget, read: CockpitRead, signal: AbortSignal) {
+    signal.throwIfAborted();
+    if (read.operation === "history item" && !canReadItem(target)) throw new WorkflowError(403);
+    const response = await requireOK(await request("Invoke", {tool: "podway", workspace: target.inventory.workspace, worktree_ref: target.ref, ...read}, signal));
+    const result = object(parsePodwayJSON(await response.text()));
+    signal.throwIfAborted();
+    const data = object(result?.data);
+    if (!data) throw new WorkflowError(0);
+    return {data, page: object(result?.page)};
   }
   return {
     async list(workspace: string, signal: AbortSignal): Promise<WorktreeInventory> {
@@ -80,13 +92,15 @@ export function createWorkflowsClient(request: CockpitRequest) {
     },
     canReadItem,
     async invoke(target: WorkflowTarget, read: CockpitRead, signal: AbortSignal): Promise<PodwayData> {
-      signal.throwIfAborted();
-      if (read.operation === "history item" && !canReadItem(target)) throw new WorkflowError(403);
-      const response = await requireOK(await request("Invoke", {tool: "podway", workspace: target.inventory.workspace, worktree_ref: target.ref, ...read}, signal));
-      const data = object(object(parsePodwayJSON(await response.text()))?.data);
-      signal.throwIfAborted();
-      if (!data) throw new WorkflowError(0);
-      return data;
+      return (await invokeResult(target, read, signal)).data;
+    },
+    async archives(target: WorkflowTarget, cursor: string, signal: AbortSignal) {
+      const {data, page} = await invokeResult(target, {operation: "archive list", cli: cursor ? {Cursor: cursor} : undefined}, signal);
+      if (data.schema === archiveWindowSchema && !cursor && !page) return {data, nextCursor: ""};
+      const nextCursor = text(page?.next_cursor);
+      if (data.schema !== archivePageSchema || data.truncated !== Boolean(nextCursor) ||
+          nextCursor && !/^[A-Za-z0-9_-]{43}$/.test(nextCursor)) throw new WorkflowError(0);
+      return {data, nextCursor};
     },
     watch(workspace: string, selected: string, refs: string[], after: string, focus: CockpitFocus, signal: AbortSignal) {
       return request("Watch", {tool: "podway", workspace, review: "", worktree_ref: selected, worktree_refs: refs, after, focus}, signal);

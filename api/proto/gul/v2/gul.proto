@@ -1231,6 +1231,7 @@ message ToolRow {
   bool built_in = 4;
   string api_version = 5;
   string consumer_openapi_commit = 6;
+  string observed_contract_manifest_digest = 7;
 }
 message ToolRegistration {
   string tool_id = 1;

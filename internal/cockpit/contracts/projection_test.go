@@ -343,6 +343,9 @@ func TestPodwayRemoteReadAllowlists(t *testing.T) {
 			reg := ReadRegistration{Tool: domain.ToolPodway, ID: tc.id, Profile: ProfilePodway, Schemas: []string{tc.schema}, Remote: true}
 			envelope := object{"schema": podwaySchema, "generated_at": "now", "result": result,
 				"workspace": object{"uuid": "workspace", "latest_workspace_sequence": 1, "root": "/CANARY"}}
+			if tc.schema == podwayArchiveListV2 {
+				envelope["command"] = "session.archive_list"
+			}
 			got := readFixture(t, reg, string(rawJSON(envelope)), new(0))
 			raw := remoteFixture(t, got)
 			if !strings.Contains(raw, tc.keep) || strings.Contains(raw, "CANARY") || strings.Contains(raw, "PRIVATE") {

@@ -93,14 +93,14 @@ func (r *cockpitRegistry) binding(reg domain.ToolRegistration) (CockpitService, 
 	return binding, true, nil
 }
 
-func (r *cockpitRegistry) health(ctx context.Context, reg domain.ToolRegistration, target workspace.Attachment, metadata domain.ToolHealth) domain.ToolHealth {
+func (r *cockpitRegistry) health(ctx context.Context, reg domain.ToolRegistration, target workspace.Attachment, metadata domain.ToolHealth) (domain.ToolHealth, string) {
 	entry := r.registered[reg.ID]
 	if entry == nil {
-		return domain.ToolUnavailable
+		return domain.ToolUnavailable, ""
 	}
 	if reg.ID == domain.ToolHaeryong && reg.Enabled && r.services[reg.ID].Registration.Tool.ID == "" &&
 		reg.Pin.Value != contracts.HaeryongSchemaPin {
-		return domain.ToolIncompatible
+		return domain.ToolIncompatible, ""
 	}
 	entry.mu.Lock()
 	defer entry.mu.Unlock()
@@ -108,17 +108,17 @@ func (r *cockpitRegistry) health(ctx context.Context, reg domain.ToolRegistratio
 		if reflect.DeepEqual(entry.configured, reg) {
 			entry.clear()
 			if metadata == domain.ToolAbsent && reg.CLI != nil && entry.target != nil {
-				return domain.ToolUnavailable
+				return domain.ToolUnavailable, ""
 			}
 		}
-		return metadata
+		return metadata, ""
 	}
 	binding, hasService, err := r.binding(reg)
 	if errors.Is(err, contracts.ErrIncompatible) {
-		return domain.ToolIncompatible
+		return domain.ToolIncompatible, ""
 	}
 	if err != nil {
-		return domain.ToolUnavailable
+		return domain.ToolUnavailable, ""
 	}
 	loopback := hasService && binding.Registration.Endpoint.Transport == serviceclient.LoopbackCredential
 	service, cli, verifyErr := r.verifyLocked(ctx, entry, reg, binding, hasService, loopback)
@@ -131,31 +131,35 @@ func (r *cockpitRegistry) health(ctx context.Context, reg domain.ToolRegistratio
 			if ctx.Err() == nil {
 				entry.clear()
 			}
-			return domain.ToolUnavailable
+			return domain.ToolUnavailable, ""
 		}
 		_ = conn.Close()
 	}
 	record, err := r.store.Get()
 	if err != nil || !reflect.DeepEqual(record.Tools[reg.ID], reg) {
-		return domain.ToolUnavailable
+		return domain.ToolUnavailable, ""
 	}
 	if incompatible {
-		return domain.ToolIncompatible
+		var mismatch *contracts.PodwayPinMismatch
+		if errors.As(verifyErr, &mismatch) {
+			return domain.ToolIncompatible, mismatch.ObservedDigest
+		}
+		return domain.ToolIncompatible, ""
 	}
 	if verifyErr != nil {
-		return domain.ToolUnavailable
+		return domain.ToolUnavailable, ""
 	}
 	if cli != nil {
 		resolved := clirunner.Target{WorkspaceID: target.ID, Root: target.CanonicalRoot}
 		if router.WorktreeTools(reg.ID) && target.ID != "" {
 			resolved, err = r.worktreeTarget(ctx, target, "")
 			if err != nil {
-				return domain.ToolUnavailable
+				return domain.ToolUnavailable, ""
 			}
 		}
-		return cli.Health(resolved)
+		return cli.Health(resolved), ""
 	}
-	return domain.ToolCompatible
+	return domain.ToolCompatible, ""
 }
 
 func (r *cockpitRegistry) resolve(ctx context.Context, tool domain.ToolID, id string, remote bool) (router.Target, error) {

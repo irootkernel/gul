@@ -78,6 +78,41 @@ function StoredTool({row, open}: {row: ToolRow; open?: boolean}) {
   </details>;
 }
 
+function AdoptPodwayDigest({registration, observed, revision, disabled, save, refresh}: {
+  registration: ToolRegistration; observed: string; revision: bigint; disabled: boolean;
+  save: (revision: bigint, registration: ToolRegistration) => Promise<void>; refresh: () => Promise<unknown>;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [conflict, setConflict] = useState(false);
+  const [error, setError] = useState("");
+  const pin = registration.pin!;
+  async function adopt() {
+    setBusy(true);
+    setError("");
+    try {
+      await save(revision, {...registration, pin: {...pin, value: observed}});
+    } catch (cause) {
+      const stale = ConnectError.from(cause).code === Code.Aborted;
+      setConflict(stale);
+      setError(stale ? copy.digestConflict : copy.saveFailed);
+      setConfirming(false);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <div>
+    <p style={{overflowWrap: "anywhere"}}>{copy.savedDigest} · <code>{pin.value}</code></p>
+    <p style={{overflowWrap: "anywhere"}}>{copy.observedDigest} · <code>{observed}</code></p>
+    {error && <p role="alert">{error}</p>}
+    {conflict ? <button type="button" disabled={disabled} onClick={() => void refresh()}>{copy.reviewLatest}</button>
+      : confirming ? <>
+        <button type="button" disabled={disabled || busy} onClick={() => void adopt()}>{copy.confirmDigest}</button>
+        <button type="button" disabled={busy} onClick={() => {setConfirming(false);setError("");}}>{copy.cancelDigest}</button>
+      </> : <button type="button" disabled={disabled} onClick={() => setConfirming(true)}>{copy.adoptDigest}</button>}
+  </div>;
+}
+
 function ToolEditor({row, revision, workspaces, disabled, refresh, save, close}: {
   row: ToolRow; revision: bigint; workspaces: WorkspaceDetails[]; disabled: boolean;
   refresh: () => Promise<bigint | undefined>;
@@ -204,6 +239,12 @@ export function ToolRegistry({clients, tools, providerDisabled = false, workspac
       {tools.data.tools.filter(row => tools.data.desktop || !providerDisabled || row.toolId !== "dolgorae").map(row => <section key={row.toolId}>
         <ToolSummary row={row} />
         {tools.data.desktop && <StoredTool row={row} {...(reviewing && editing === row.toolId ? {open: true} : {})} />}
+        {tools.data.desktop && row.toolId === "podway" && row.health === "incompatible" &&
+          row.registration?.pin && row.observedContractManifestDigest &&
+          row.registration.pin.value !== row.observedContractManifestDigest && !editing &&
+          <AdoptPodwayDigest key={JSON.stringify([String(tools.data.revision), row.registration.pin.value, row.observedContractManifestDigest])}
+            registration={row.registration} observed={row.observedContractManifestDigest} revision={tools.data.revision}
+            disabled={disabled || tools.isFetching} save={save} refresh={() => tools.refetch()} />}
         {tools.data.desktop && !row.builtIn && (editing === row.toolId
           ? <ToolEditor row={row} revision={tools.data.revision} workspaces={workspaces} disabled={disabled}
               save={save} close={() => {setEditing("");setReviewing(false);}} refresh={async () => {

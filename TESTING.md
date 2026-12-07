@@ -281,6 +281,46 @@ bash scripts/check-sot.sh && node scripts/test-sot.mjs
 git diff --check
 ```
 
+### E23-T1 PANEL integration
+
+Use the two isolated K3 executables below. The fixtures verify each SHA-256
+and version/manifest identity before seeding a disposable repository and Store
+with physical temporary paths and isolated HOME, XDG and TMPDIR. The PANEL
+fixture also verifies the published profile against its identity.
+
+| Executable | SHA-256 | Contract manifest digest |
+|---|---|---|
+| `/tmp/init03-isolated-bins/podway-panel` | `0526c49568071d3b82412b8e7a28937fdc6b485e765cd3cbbeb6e4d5b63bc727` | `sha256:59ac63a58840bf78726d8c4b5e33318344a06b2ed09bdea00e275e797a8a90af` |
+| `/tmp/init03-isolated-bins/podway-v0.2.19` | `03d8817bec6969c53c739acfefe36978d2334478b268d67897357c08c428eab4` | `sha256:5adf1b330eadafaf6f5e72f3741d0289c76a6d1753fb39a88ee0fd3ccae0c5ea` |
+
+After updating generated API and frontend artifacts, run the integrated
+checks in an environment that permits loopback, Unix sockets and Chrome.
+
+```bash
+make generate-api
+make generate-frontend
+make api-check
+make frontend-check
+bun run typecheck
+bun run test
+GUL_E22_PODWAY_BIN=/tmp/init03-isolated-bins/podway-v0.2.19 \
+GUL_E23_PODWAY_PANEL_BIN=/tmp/init03-isolated-bins/podway-panel \
+  bash scripts/with-test-go.sh go test -race -count=1 ./internal/domain ./internal/cockpit/... ./internal/settings ./internal/delivery/api ./internal/host ./internal/archtest
+python3 -B frontend/browser/verify-settings.py
+make check
+bash scripts/check-sot.sh
+node scripts/test-sot.mjs
+git diff --check
+```
+
+The CLI fixtures cover malformed probes, missing required reads, pin mismatch
+and the static error table's exit matching. The two legacy qualification tests
+cover the interim twelve reads and flagless v2 archive list.
+`TestCockpitPodwayPanelArchive` covers desktop adoption, PANEL observation and
+two real archive pages on one worktree, including foreign cursor rejection and
+native token redaction. The Settings browser fixture exercises cancellation,
+explicit confirmation and stale revision recovery.
+
 ### E22-T5 Gaori Checks contract
 
 Run outside the sandbox for the HTTPS and Unix socket tests. The fixture

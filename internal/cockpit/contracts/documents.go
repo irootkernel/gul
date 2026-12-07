@@ -306,28 +306,7 @@ func ReadDescribe(raw []byte, expected domain.ToolID) (Describe, error) {
 }
 
 func ReadHandshake(raw []byte, reg domain.ToolRegistration) (Handshake, error) {
-	doc, err := jsonObject(raw)
-	if err != nil {
-		return Handshake{}, err
-	}
-	policyPath := ""
-	if reg.ID == domain.ToolPodway && strings.HasPrefix(textField(doc, "schema"), "podway.output/") {
-		result, _ := doc["result"].(object)
-		if textField(doc, "schema") != podwaySchema || textField(doc, "command") != "version" ||
-			textField(result, "schema") != "podway.version-result/v2" || textField(result, "product") != string(reg.ID) {
-			return Handshake{}, fmt.Errorf("%w: Podway identity envelope", ErrIncompatible)
-		}
-		doc = result
-		doc["name"] = string(reg.ID)
-		policyPath = "/result"
-	}
-	if reg.ID == domain.ToolPodway {
-		// The pre-PANEL probe identifies the binary contract. Its output
-		// cannot supply policy for the digest-bound reads.
-		delete(doc, "read_schemas")
-		delete(doc, "errors")
-	}
-	doc, err = validatedPolicy(doc, handshakeFields, policyPath, true)
+	doc, err := policyDocument(raw, handshakeFields, true)
 	if err != nil {
 		return Handshake{}, err
 	}
@@ -526,11 +505,6 @@ func (read CLIRead) DeclaredSchemas(selector, value string) []string {
 
 func checkCLIIdentity(reg domain.ToolRegistration, handshake Handshake) error {
 	switch reg.ID {
-	case domain.ToolPodway:
-		if !reg.Enabled || reg.Pin.Kind != domain.PinDigest {
-			return fmt.Errorf("%w: Podway registration", ErrIncompatible)
-		}
-		return VerifyPodwayPin(handshake.ContractManifestDigest, reg.Pin.Value)
 	case domain.ToolSanho, domain.ToolGaebokchi:
 		profile := reg.Pin.Kind == domain.PinExactVersion
 		if reg.ID == domain.ToolSanho {
@@ -552,8 +526,6 @@ func interimHandshake(tool domain.ToolID) ([]CLIRead, []ErrorEntry, error) {
 		return CLIRead{Command: command, Schema: schema, Remote: &remote, Class: "read"}
 	}
 	switch tool {
-	case domain.ToolPodway:
-		return podwayReads(), podwayErrors(), nil
 	case domain.ToolSanho:
 		return []CLIRead{
 			read("status", sanhoStatusSchema, true), read("log", sanhoLogSchema, true),

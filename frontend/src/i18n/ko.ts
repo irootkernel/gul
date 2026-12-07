@@ -363,6 +363,12 @@ export const toolRegistryCopy = {
   environment: "환경 변수 (한 줄에 이름 또는 이름=값)",
   deadline: "실행 시간 제한 (밀리초)",
   consumerPin: "소비자 OpenAPI 계약 SHA-256",
+  savedDigest: "저장된 다이제스트",
+  observedDigest: "관측된 다이제스트",
+  adoptDigest: "관측된 다이제스트 채택",
+  confirmDigest: "다이제스트 채택 확인",
+  cancelDigest: "채택 취소",
+  digestConflict: "도구 설정이 변경되었습니다. 최신 다이제스트를 확인해 주세요.",
   builtIn: "기본 인스턴스",
   health: {
     unregistered: "미등록",
@@ -449,6 +455,7 @@ export const workflowsCopy = {
   archive: "보관 세션", current: "현재 세션", showRecord: "항목 상세", priorWork: "이전 작업 근거",
   none: "표시할 기록이 없습니다", unobserved: "미관측", untitled: "제목 없는 세션",
   archiveTruncated: "최근 256개만 표시됩니다", archiveCap: "보관 목록 상한(256개)에 도달했습니다",
+  archiveNext: "다음 보관 세션", archiveRestart: "처음부터",
   state: {
     current: "관측됨", empty: "세션 없음", unknown: "관측 대기", stale: "이전 관측",
     target_missing: "워크트리 없음", target_incompatible: "워크트리 비호환", resync: "재동기화 중",

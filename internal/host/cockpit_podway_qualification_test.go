@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/protobuf/proto"
+
 	pb "github.com/rootkernel/gul/api/generated/go/gul/v2"
 	rpc "github.com/rootkernel/gul/api/generated/go/gul/v2/gulv2connect"
 	"github.com/rootkernel/gul/internal/cockpit/anchors"
@@ -234,6 +236,127 @@ func TestCockpitPodwayV0219Qualification(t *testing.T) {
 	if archive.Archive["session_id"] != session.ID || archive.Archive["lifecycle"] != "cancelled" ||
 		archive.Disposition["kind"] != "not_required" {
 		t.Fatalf("archive show missing retained session or disposition: %s", body)
+	}
+}
+
+func TestCockpitPodwayPanelArchive(t *testing.T) {
+	fixture := podwayfixture.OpenPanel(t)
+	c := config(t)
+	c.DataDirectory = filepath.Join(fixture.Root, "Gul")
+	c.ProviderHome = filepath.Join(fixture.Root, "provider-home")
+	f := podwayHostWithoutDolgorae(t, c, false)
+	repo, sibling := filepath.Join(f.root, "Workspace", "repo"), filepath.Join(f.root, "Workspace", "sibling")
+	fixture.NewRepository(t, repo)
+	fixture.LinkedWorktree(t, repo, sibling, "sibling")
+	fixture.Init(t, repo)
+	fixture.Init(t, sibling)
+	sessions := fixture.SeedArchives(t, repo, 2)
+	current := fixture.Seed(t, sibling)
+	id := f.register(t, "repo")
+	reg := fixture.Registration()
+	reg.Pin.Value = contracts.PodwayV0219Digest
+	savePlatformCLIRegistration(t, f, reg, id)
+
+	list := f.desktop.list(t, "podway", id)
+	row := platformRow(t, list, domain.ToolPodway, domain.ToolIncompatible)
+	if row.ObservedContractManifestDigest != podwayfixture.PanelManifest {
+		t.Fatalf("PANEL was not offered for explicit adoption: %v", row)
+	}
+	for _, browser := range []platformBrowser{f.local, f.remote} {
+		hidden := platformRow(t, browser.list(t, "podway", id), domain.ToolPodway, domain.ToolIncompatible)
+		if hidden.ObservedContractManifestDigest != "" || hidden.Registration != nil {
+			t.Fatalf("browser received desktop registration metadata: %v", hidden)
+		}
+	}
+	adopted := proto.CloneOf(row.Registration)
+	adopted.Pin.Value = row.ObservedContractManifestDigest
+	saved := new(pb.ListToolsResponse)
+	f.desktop.rpc(t, rpc.SettingsServiceSaveToolProcedure,
+		&pb.SaveToolRequest{ExpectedRevision: list.Revision, Registration: adopted}, saved)
+	after := platformRow(t, saved, domain.ToolPodway, domain.ToolCompatible)
+	if !proto.Equal(after.Registration, adopted) || after.ObservedContractManifestDigest != "" ||
+		saved.Revision != list.Revision+1 {
+		t.Fatalf("adoption did not update just the pin and reverify: %v", after)
+	}
+
+	inventory := podwayInventory(t, f.remote, id, false, fixture.Root)
+	other := slices.IndexFunc(inventory.Worktrees, func(row router.WorktreeRow) bool { return row.Branch != nil && *row.Branch == "sibling" })
+	if other < 0 {
+		t.Fatal("sibling worktree missing")
+	}
+	request := podwayRequest(id, inventory.Worktrees[other].WorktreeRef)
+	if body := f.remote.invoke(t, request, http.StatusOK); !bytes.Contains(body, []byte(current.ID)) {
+		t.Fatalf("PANEL observe response: %s", body)
+	}
+	request.WorktreeRef = string(inventory.CurrentWorktreeRef)
+	request.Operation = "archive list"
+	request.CLI = &clirunner.ReadParams{Limit: 1}
+	native := fixture.Pod(t, repo, nil, "archive", "list", "--limit", "1")["next_page_token"].(string)
+	type archivePage struct {
+		Schema    string `json:"schema"`
+		Total     int    `json:"total"`
+		Truncated bool   `json:"truncated"`
+		Sessions  []struct {
+			ID string `json:"session_id"`
+		} `json:"sessions"`
+	}
+	first := f.remote.invoke(t, request, http.StatusOK)
+	assertPodwayPrivacy(t, first, fixture.Root, native, "next_page_token")
+	result := podwayJSON[router.Result](t, first)
+	page := podwayResult[archivePage](t, first)
+	if result.Page == nil || result.ObservedAt != nil || page.Schema != contracts.PodwayArchiveListV3 ||
+		page.Total != 2 || !page.Truncated || len(page.Sessions) != 1 {
+		t.Fatalf("first archive page: %s", first)
+	}
+	cursor := podwayJSON[string](t, result.Page.NextCursor)
+	foreign := request
+	foreign.WorktreeRef = string(inventory.Worktrees[other].WorktreeRef)
+	foreign.CLI = &clirunner.ReadParams{Limit: 1, Cursor: cursor}
+	f.remote.invoke(t, foreign, http.StatusBadRequest)
+	request.CLI = &clirunner.ReadParams{Limit: 1, Cursor: native}
+	f.remote.invoke(t, request, http.StatusBadRequest)
+	request.CLI = &clirunner.ReadParams{Limit: 1, Cursor: cursor}
+	f.local.invoke(t, request, http.StatusBadRequest)
+	last := f.remote.invoke(t, request, http.StatusOK)
+	assertPodwayPrivacy(t, last, fixture.Root, native, "next_page_token")
+	end := podwayResult[archivePage](t, last)
+	if podwayJSON[router.Result](t, last).Page != nil || end.Schema != page.Schema || end.Total != 2 ||
+		end.Truncated || len(end.Sessions) != 1 || end.Sessions[0].ID == page.Sessions[0].ID {
+		t.Fatalf("last archive page: %s", last)
+	}
+	for _, session := range sessions {
+		if session.ID != page.Sessions[0].ID && session.ID != end.Sessions[0].ID {
+			t.Fatalf("archived session %s missing from both pages", session.ID)
+		}
+	}
+	request.CLI = &clirunner.ReadParams{Limit: 2, Cursor: cursor}
+	f.remote.invoke(t, request, http.StatusOK)
+}
+
+func TestCockpitPodwayDigestAdoptionReprobesAfterSave(t *testing.T) {
+	f := podwayHostWithoutDolgorae(t, config(t), false)
+	repo := filepath.Join(f.root, "Workspace")
+	podwayfixture.NewRepository(t, repo, f.root)
+	id := f.register(t, ".")
+	binary := filepath.Join(f.root, "podway")
+	podwayScript(t, binary, contracts.PodwayV0219Digest, false)
+	reg := podwayRegistration(binary)
+	reg.Pin.Value = strings.Repeat("a", 64)
+	savePlatformCLIRegistration(t, f, reg, id)
+	list := f.desktop.list(t, "podway", id)
+	row := platformRow(t, list, domain.ToolPodway, domain.ToolIncompatible)
+	if row.ObservedContractManifestDigest != contracts.PodwayV0219Digest {
+		t.Fatalf("legacy identity must be adoptable after a pin typo: %v", row)
+	}
+	adopted := proto.CloneOf(row.Registration)
+	adopted.Pin.Value = row.ObservedContractManifestDigest
+	podwayScript(t, binary, "sha256:"+strings.Repeat("0", 64), false)
+	saved := new(pb.ListToolsResponse)
+	f.desktop.rpc(t, rpc.SettingsServiceSaveToolProcedure,
+		&pb.SaveToolRequest{ExpectedRevision: list.Revision, Registration: adopted}, saved)
+	after := platformRow(t, saved, domain.ToolPodway, domain.ToolIncompatible)
+	if !proto.Equal(after.Registration, adopted) || after.ObservedContractManifestDigest != "" {
+		t.Fatalf("changed executable was admitted or exposed a malformed profile: %v", after)
 	}
 }
 
@@ -576,12 +699,12 @@ func podwayScript(t *testing.T, binary, digest string, foreign bool) {
 	t.Helper()
 	header := fmt.Sprintf(`#!/bin/sh
 if [ "$1 $2 $3" = "version --json --identity" ]; then
-  printf '%%s\n' '{"name":"podway","version":"0.2.19","contract_manifest_digest":%q}'
+  printf '%%s\n' '{"command":"version","generated_at":"2026-12-07T13:31:02.190Z","request_id":"c4cbbad4-e135-40fa-93e1-9c8ec5bcb3c4","result":{"build_identity":"sha256:4faa324d9f48e4966c3d5974f258deb7157c27c54a4bdd7c4fbbfe4bf20e34b7","contract_manifest_digest":%q,"contract_manifest_schema":"podway.contract-manifest/v2","product":"podway","schema":"podway.version-result/v2","source_commit":null,"target":"aarch64-apple-darwin","version":"v0.2.19"},"schema":"podway.output/v4","warnings":[]}'
   exit 0
 fi
 `, digest)
 	if foreign {
-		writePodwayFixture(t, binary, header+`printf '%s\n' '{"schema":"podway.error/v2","code":"WORKSPACE_CONTRACT_MISMATCH","retryable":false}'
+		writePodwayFixture(t, binary, header+`printf '%s\n' '{"schema":"podway.error/v2","code":"WORKSPACE_CONTRACT_MISMATCH","exit_code":5,"retryable":false}'
 exit 5
 `, 0700)
 		return

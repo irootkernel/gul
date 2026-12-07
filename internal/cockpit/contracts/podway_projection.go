@@ -1,5 +1,9 @@
 package contracts
 
+import "regexp"
+
+var podwayArchiveToken = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+
 const (
 	podwayHeader  = "schema workspace session session_location session_revision"
 	podwayStatus  = "schema workspace workspace_sequence lifecycle retained_group_count trace_length"
@@ -218,6 +222,13 @@ func projectPodwayArchiveList(doc object) (object, bool) {
 	}
 	out := scalars(doc, "schema count truncated")
 	nestedScalars(out, doc, "oldest", podwayArchive)
+	return out, projectRows(out, doc, "sessions", func(row object) object {
+		return scalars(row, podwayArchive)
+	})
+}
+
+func projectPodwayArchivePage(doc object) (object, bool) {
+	out := scalars(doc, "schema total truncated")
 	return out, projectRows(out, doc, "sessions", func(row object) object {
 		return scalars(row, podwayArchive)
 	})

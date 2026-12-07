@@ -178,7 +178,7 @@ func TestCockpitRegistryChecksLoopbackHealthAndPins(t *testing.T) {
 	tools := settings.Service{Store: store}
 	check := func(want domain.ToolHealth) {
 		t.Helper()
-		_, rows, err := tools.ListToolSelection(settings.ToolRow{}, false, reg.ID, "", func(reg domain.ToolRegistration, metadata domain.ToolHealth) domain.ToolHealth {
+		_, rows, err := tools.ListToolSelection(settings.ToolRow{}, false, reg.ID, "", func(reg domain.ToolRegistration, metadata domain.ToolHealth) (domain.ToolHealth, string) {
 			return r.health(t.Context(), reg, workspace.Attachment{}, metadata)
 		})
 		if err != nil || len(rows) != 1 || rows[0].Health != want {

@@ -159,12 +159,12 @@ func TestDolgoraeAndPodwayPinSemantics(t *testing.T) {
 	if err := VerifyDolgoraePin([]byte("{ }"), "v2", singleVectorDigest, "v2"); !errors.Is(err, ErrIncompatible) {
 		t.Fatalf("accepted different OpenAPI bytes: %v", err)
 	}
-	if err := VerifyPodwayPin(PodwayV0219Digest, PodwayV0219Digest); err != nil {
+	identity := PodwayIdentity{Version: "v0.2.19", ManifestDigest: PodwayV0219Digest}
+	if err := identity.CheckPin(PodwayV0219Digest); err != nil {
 		t.Fatal(err)
 	}
-	for _, observed := range []string{"Opaque", "vopaque", ""} {
-		if err := VerifyPodwayPin(observed, observed); !errors.Is(err, ErrIncompatible) {
-			t.Fatalf("accepted unsupported Podway digest %q: %v", observed, err)
-		}
+	var mismatch *PodwayPinMismatch
+	if err := identity.CheckPin("other"); !errors.As(err, &mismatch) || !errors.Is(err, ErrIncompatible) || mismatch.ObservedDigest != PodwayV0219Digest {
+		t.Fatalf("pin mismatch: %v", err)
 	}
 }

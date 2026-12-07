@@ -18,6 +18,7 @@ import (
 	"github.com/rootkernel/gul/internal/app"
 	"github.com/rootkernel/gul/internal/auth"
 	"github.com/rootkernel/gul/internal/config"
+	"github.com/rootkernel/gul/internal/domain"
 	"github.com/rootkernel/gul/internal/settings"
 	"github.com/rootkernel/gul/internal/storage"
 	"github.com/rootkernel/gul/internal/workspace"
@@ -76,8 +77,21 @@ func TestSettingsHaeryongRemoteAIAndToolRegistry(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer core.Stop(context.Background())
+	observed := "sha256:" + strings.Repeat("b", 64)
+	settingsHandler := &SettingsHandler{
+		Core: core, Service: &settings.Service{Store: store},
+		ToolHealth: func(_ context.Context, reg domain.ToolRegistration, _ workspace.Attachment, metadata domain.ToolHealth) (domain.ToolHealth, string) {
+			if reg.ID != domain.ToolPodway || metadata != domain.ToolRegistered {
+				return metadata, ""
+			}
+			if reg.Pin.Value != observed {
+				return domain.ToolIncompatible, observed
+			}
+			return domain.ToolCompatible, ""
+		},
+	}
 	routes, err := NewAuthenticatedRoutes(b, FeatureHandlers{
-		Settings:  &SettingsHandler{Core: core, Service: &settings.Service{Store: store}},
+		Settings:  settingsHandler,
 		Workspace: &WorkspaceHandler{Core: core, Workspaces: workspace.NewService(nil, db.Presentation(), nil, nil)},
 	})
 	if err != nil {
@@ -298,6 +312,45 @@ func TestSettingsHaeryongRemoteAIAndToolRegistry(t *testing.T) {
 				t.Fatalf("Mac live toggle %t: %v, %v", flag, response, err)
 			}
 			current.Revision = response.Msg.Revision
+		}
+		podway := proto.CloneOf(regs[1])
+		if err := os.WriteFile(podway.Locator.Path, []byte("#!/bin/sh\nexit 0\n"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		podway.Remote = true
+		if err := save(local, localOrigin, true, current.Revision, podway, nil); err != nil {
+			t.Fatal(err)
+		}
+		current.Revision++
+		lookup := func(client gulv2connect.SettingsServiceClient, origin string, desktop bool) *pb.ToolRow {
+			t.Helper()
+			read := connect.NewRequest(&pb.ListToolsRequest{ToolId: new("podway")})
+			req(read, origin, desktop)
+			result, err := client.ListTools(ctx, read)
+			if err != nil || len(result.Msg.Tools) != 1 {
+				t.Fatalf("Podway Settings row: %v, %v", result, err)
+			}
+			return result.Msg.Tools[0]
+		}
+		if row := lookup(local, localOrigin, true); row.ObservedContractManifestDigest != observed || row.Health != "incompatible" {
+			t.Fatalf("verified digest missing from desktop row: %v", row)
+		}
+		if row := lookup(local, localOrigin, false); row.ObservedContractManifestDigest != "" {
+			t.Fatalf("local browser received observed digest: %v", row)
+		}
+		if row := lookup(remote, remoteOrigin, true); row.ObservedContractManifestDigest != "" {
+			t.Fatalf("remote browser received observed digest: %v", row)
+		}
+		podway.Pin.Value = observed
+		if err := save(local, localOrigin, true, current.Revision-1, podway, nil); connect.CodeOf(err) != connect.CodeAborted {
+			t.Fatalf("stale adoption: %v", err)
+		}
+		if err := save(local, localOrigin, true, current.Revision, podway, nil); err != nil {
+			t.Fatal(err)
+		}
+		if row := lookup(local, localOrigin, true); row.Health != "compatible" ||
+			!proto.Equal(row.Registration, podway) || row.ObservedContractManifestDigest != "" {
+			t.Fatalf("unexpected adoption result: %v", row)
 		}
 	}
 

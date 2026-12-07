@@ -2,7 +2,7 @@ import {useEffect, useState, type ReactNode} from "react";
 import {workflowsCopy as copy} from "./i18n/ko";
 import type {CockpitRead, PodwayReads} from "./platform/library-transport";
 import {UntrustedText} from "./untrusted-text";
-import {integer, object, rows, text, WorkflowError, type PodwayData, type Snapshot, type WorkflowsClient, type WorkflowTarget} from "./workflows-client";
+import {archivePageSchema, integer, object, rows, text, WorkflowError, type PodwayData, type Snapshot, type WorkflowsClient, type WorkflowTarget} from "./workflows-client";
 
 type Field = keyof typeof copy.labels;
 type SessionScope = {
@@ -307,6 +307,7 @@ function Groups({reader, scope}: {reader: Reader; scope: SessionScope}) {
 
 const archiveFields: Field[] = ["session_id", "lifecycle", "session_revision", "archive_slot", "archived_at_ms", "archived_workspace_revision"];
 export function ArchiveNotice({data}: {data: PodwayData}) {
+  if (data.schema === archivePageSchema) return <Fields data={data} fields={["total"]} />;
   const count = integer(data.count);
   const reached = count !== undefined && BigInt(count) >= 256n;
   const truncated = data.truncated === true || count !== undefined && BigInt(count) > 256n;
@@ -334,20 +335,47 @@ function ArchivedSession({reader, entry}: {reader: Reader; entry: PodwayData}) {
 }
 
 function Archives({reader}: {reader: Reader}) {
-  const {selected, toggle} = useSelection();
-  return <Load {...reader} read={{operation: "archive list", cli: undefined}}>{data => <>
+  const {client, target} = reader;
+  const [selected, setSelected] = useState("");
+  const [cursor, setCursor] = useState("");
+  const [page, setPage] = useState<{data: PodwayData; nextCursor: string}>();
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const controller = new AbortController();
+    void client.archives(target, cursor, controller.signal).then(result => {
+      if (!controller.signal.aborted) setPage(result);
+    }).catch(error => {
+      if (!controller.signal.aborted) setError(error instanceof WorkflowError ? workflowError(error.code) ?? copy.unavailable : copy.unavailable);
+    });
+    return () => controller.abort();
+  }, [client, cursor]);
+
+  function load(next: string) {
+    setSelected("");
+    setPage(undefined);
+    setError("");
+    setCursor(next);
+  }
+
+  if (error) return <><p role="status">{error}</p>
+    {cursor && <button type="button" onClick={() => load("")}>{copy.archiveRestart}</button>}
+  </>;
+  if (!page) return <p role="status">{copy.loading}</p>;
+  const {data, nextCursor} = page;
+  return <>
     <ArchiveNotice data={data} />
     {rows(data.sessions).length ? <ul className="workflows-records">{rows(data.sessions).slice(0, 256).map((entry, index) => {
       const id = text(entry.session_id);
       return <li key={index}>
         <Fields data={entry} fields={archiveFields} />
-        {id && <button type="button" aria-expanded={selected === id} onClick={() => toggle(id)}>
+        {id && <button type="button" aria-expanded={selected === id} onClick={() => setSelected(selected === id ? "" : id)}>
           <UntrustedText text={text(entry.task_title) || id} />
         </button>}
         {id && selected === id && <ArchivedSession reader={reader} entry={entry} />}
       </li>;
     })}</ul> : <p>{copy.none}</p>}
-  </>}</Load>;
+    {nextCursor && <button type="button" onClick={() => load(nextCursor)}>{copy.archiveNext}</button>}
+  </>;
 }
 
 function SessionDetails({reader, scope, observe, dag, snapshot}: {reader: Reader; scope: SessionScope; observe: PodwayData;
@@ -387,7 +415,7 @@ export function WorkflowDetail({client, target, snapshot}: {client: WorkflowsCli
       <button type="button" aria-pressed={!archived} onClick={() => setArchived(false)}>{copy.current}</button>
       <button type="button" aria-pressed={archived} onClick={() => setArchived(true)}>{copy.archive}</button>
     </div>}
-    {archived && target ? <Archives reader={{client, target}} /> :
+    {archived && target ? <Archives key={JSON.stringify([target.inventory.workspace, target.ref, target.inventory.localIngress])} reader={{client, target}} /> :
       observe && scope && target && snapshot?.state === "current" ?
         <SessionDetails key={sessionKey(scope)} reader={{client, target}} scope={scope} observe={observe} dag={snapshot.dag} snapshot={snapshot} /> :
       snapshot && observe ? <><Observation snapshot={snapshot} observe={observe} />{snapshot.dag && <WorkflowGraph dag={snapshot.dag} observe={observe} highlight={false} />}</> :

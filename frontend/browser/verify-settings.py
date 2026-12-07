@@ -202,6 +202,34 @@ with tempfile.TemporaryDirectory(prefix="gul-settings-", dir="/tmp") as temporar
           await page.evaluate(() => {window.fixtureSetup.settings.toolsFail=false;});
           await registry.getByRole('button',{name:'도구 상태 다시 확인',exact:true}).click();
           await registry.locator('p').filter({hasText:/Podway.*등록됨 · 호환성 확인 전/}).waitFor();
+          const before = await page.evaluate(() => {
+            const settings=window.fixtureSetup.settings;
+            settings.digest.podway='sha256:'+'b'.repeat(64);
+            return JSON.stringify(settings.registeredTools.podway);
+          });
+          await registry.getByRole('button',{name:'도구 상태 다시 확인',exact:true}).click();
+          const adopt = registry.getByRole('button',{name:'관측된 다이제스트 채택',exact:true});
+          const confirmDigest = registry.getByRole('button',{name:'다이제스트 채택 확인',exact:true});
+          await adopt.click();
+          await registry.getByRole('button',{name:'채택 취소',exact:true}).click();
+          if (!await page.evaluate(() => window.fixtureSetup.settings.toolWrites===1))
+            throw Error('Cancelling observed digest adoption wrote to the registry');
+          await adopt.click();
+          await page.evaluate(() => {window.fixtureSetup.settings.conflictNext=true;});
+          await confirmDigest.click();
+          await registry.getByText('도구 설정이 변경되었습니다. 최신 다이제스트를 확인해 주세요.',{exact:true}).waitFor();
+          if (!await page.evaluate(() => window.fixtureSetup.settings.toolWrites===1))
+            throw Error('Stale digest adoption wrote to the registry');
+          await page.evaluate(() => {window.fixtureSetup.settings.digest.podway='sha256:'+'c'.repeat(64);});
+          await registry.getByRole('button',{name:'최신 도구 설정 확인',exact:true}).click();
+          await adopt.click();
+          await confirmDigest.click();
+          await registry.locator('p').filter({hasText:/Podway · 호환$/}).waitFor();
+          const after = await page.evaluate(() => JSON.stringify(window.fixtureSetup.settings.registeredTools.podway));
+          const expected = JSON.parse(before);
+          expected.pin.value='sha256:'+'c'.repeat(64);
+          if (after!==JSON.stringify(expected))
+            throw Error('Digest adoption changed registration fields other than the pin');
           for (const [name, id, pinLabel, pin, kind] of [
             ['Sorage','sorage','고정 값','b'.repeat(64),'root'],
             ['Gaori','gaori','최솟값 (포함)','1','binary'],

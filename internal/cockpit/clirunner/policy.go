@@ -208,10 +208,13 @@ func registeredReads(reg domain.ToolRegistration, handshake contracts.Handshake)
 		var selector, value string
 		switch reg.ID {
 		case domain.ToolPodway:
-			var valid bool
-			id, schema, remote, valid = contracts.PodwayReadBinding(entry)
-			if !valid || id == "" {
+			interim := handshake.Version == "v0.2.19" && handshake.ContractManifestDigest == contracts.PodwayV0219Digest
+			id, schema, remote = contracts.PodwayReadBinding(entry, interim)
+			if id == "" {
 				continue
+			}
+			if entry.Target == nil || *entry.Target != reg.CLITargetKind() || entry.Class != "read" || entry.Remote == nil {
+				return nil, fmt.Errorf("%w: Podway read %q policy", contracts.ErrIncompatible, id)
 			}
 			selector, value = "contract_generation", contracts.PodwayGeneration
 		case domain.ToolGaori:
@@ -283,14 +286,16 @@ func carriesFlag(argv, flags []string) bool {
 }
 
 type invocation struct {
-	argv       []string
-	dir        string
-	target     Target
-	root       rootID
-	targetless bool
-	effect     bool
-	policy     readPolicy
-	authorize  func(context.Context) bool
+	argv         []string
+	env          []string
+	dir          string
+	target       Target
+	root         rootID
+	targetless   bool
+	effect       bool
+	policy       readPolicy
+	archiveLimit int
+	authorize    func(context.Context) bool
 }
 
 // PollAllowed is shared by source registration and execution. A Gaori list
@@ -396,7 +401,8 @@ func (t *Tool) prepare(req Request) (invocation, error) {
 	if effect && (t.reg.ID == domain.ToolGaori || req.Purpose != PurposeUserRequest) {
 		return invocation{}, ErrPurpose
 	}
-	return invocation{argv: argv, dir: dir, target: req.Target, root: root, targetless: targetless, effect: effect, policy: policy, authorize: req.Authorize}, nil
+	return invocation{argv: argv, dir: dir, target: req.Target, root: root, targetless: targetless, effect: effect,
+		policy: policy, archiveLimit: req.Params.Limit, authorize: req.Authorize}, nil
 }
 
 func readArgv(policy readPolicy, p ReadParams, purpose Purpose) ([]string, error) {
@@ -417,7 +423,12 @@ func readArgv(policy readPolicy, p ReadParams, purpose Purpose) ([]string, error
 			}
 		case "archive show":
 			args.token("--session-id", &p.SessionID, true)
-		case "archive list", contracts.PodwayObserveID:
+		case "archive list":
+			if slices.Contains(policy.registration.Schemas, contracts.PodwayArchiveListV3) {
+				args.number("--limit", &p.Limit, contracts.PodwayArchiveMaxLimit, contracts.PodwayArchiveDefaultLimit)
+				args.token("--page-token", &p.Cursor, false)
+			}
+		case contracts.PodwayObserveID:
 		default:
 			session := p.SessionID
 			args.token("--session", &p.SessionID, true)

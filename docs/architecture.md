@@ -1490,11 +1490,34 @@ A foundation Task never claims complete authenticated or live assembly evidence.
 
 ## 15.2 Read-only Podway observations
 
-The CLI runner verifies the Podway v0.2.19 identity before binding its
-twelve reads to generation 2, exact result schemas and the static error
-table. Workspace-attached reads get an explicit physical worktree flag.
-The runner executes target-less reads and identity probes in `/` after
-confirming `/.git` is absent.
+The CLI runner probes `version --json --identity` in `/` after confirming
+`/.git` is absent. The exact pre-PANEL v0.2.19 version and digest identify the
+interim read set, error table and flagless archive list. For other identities,
+`version --json --read-schemas` uses the same binary path, scrubbed environment
+and deadline. The runner checks both Output v4 results for product, version,
+manifest schema and digest parity. It binds twelve generation-2 reads from the
+closed PANEL rows by exact route and command, worktree target and schema
+intersection. Remote calls also need the producer's remote flag and Gul's
+registration and read policy. Workspace-attached reads receive the physical
+checkout through `--worktree`.
+
+A tool is incompatible until its saved pin matches the verified identity.
+The authenticated Mac desktop registry can display the observed digest when
+the pin alone differs. Settings shows both digests and requires confirmation
+before saving the replacement value through the existing `SaveTool` revision
+check. The host invalidates the cached registration and probes again as it
+builds the save response. A Store writer mismatch marks the affected worktree.
+Native Podway errors map through the admitted static table after the subprocess,
+body and table exit codes agree. The table controls retries. Unknown codes or
+classes map to `UNKNOWN_TOOL_ERROR`.
+
+PANEL `archive list` calls `archive list --limit` with a default of 32 and a
+maximum of 64. The reader verifies the v3 route, limit and continuation framing.
+The router holds the native token in `domain.PageTokens` and returns an opaque
+ten-minute `page.next_cursor` scoped to the principal, ingress, Workspace,
+physical worktree and manifest pin. Workflows displays the producer's total and
+offers a restart from page one after a continuation error. The v0.2.19 v2
+window keeps its count and cap notices.
 
 The runner binds DAG pages to the requested session, location, definition
 and scope and checks their session revision, scalar offsets and total. It

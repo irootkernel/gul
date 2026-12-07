@@ -1708,7 +1708,7 @@ func TestCockpitPodwayWorktreeInventoryAndInvoke(t *testing.T) {
 	script := fmt.Sprintf(`#!/bin/sh
 printf '%%s\n' "$*" >> "$0.calls"
 case "$1 $3" in
-    "version --identity") printf '%%s\n' '{"name":"podway","version":"0.2.19","contract_manifest_digest":%q}' ;;
+    "version --identity") printf '%%s\n' '{"command":"version","generated_at":"2026-12-07T13:31:02.190Z","request_id":"c4cbbad4-e135-40fa-93e1-9c8ec5bcb3c4","result":{"build_identity":"sha256:4faa324d9f48e4966c3d5974f258deb7157c27c54a4bdd7c4fbbfe4bf20e34b7","contract_manifest_digest":%q,"contract_manifest_schema":"podway.contract-manifest/v2","product":"podway","schema":"podway.version-result/v2","source_commit":null,"target":"aarch64-apple-darwin","version":"v0.2.19"},"schema":"podway.output/v4","warnings":[]}' ;;
     "--contract-generation status") printf '%%s\n' '%s' ;;
     "--contract-generation observe") printf '%%s\n' '%s' ;;
     "--contract-generation history") printf '%%s\n' '%s' ;;

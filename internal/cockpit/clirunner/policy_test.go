@@ -327,10 +327,11 @@ func TestHandshakeBindsPinSchemaVersionAndErrors(t *testing.T) {
 			t.Fatalf("expected one incompatible response: %v", err)
 		}
 	}
-	for _, handshake := range []string{"", published(domain.ToolPodway, string(jsonValue(t, podwayDeclarations(t))),
-		`[{"code":"WORKSPACE_BUSY","exit_code":4,"action_class":"empty","retryable":false}]`)} {
+	advertised := strings.Replace(fixturePodwayIdentity("v0.2.19", podwayPin), `"source_commit":null`,
+		`"source_commit":null,"errors":[{"code":"WORKSPACE_BUSY","exit_code":4,"action_class":"empty","retryable":false}]`, 1)
+	for _, handshake := range []string{"", advertised} {
 		f := newFixture(t, domain.ToolPodway, fixtureSpec{Handshake: handshake,
-			Body: `{"schema":"podway.error/v2","code":"WORKSPACE_BUSY","retryable":false}`, Exit: 4})
+			Body: `{"schema":"podway.error/v2","code":"WORKSPACE_BUSY","exit_code":4,"retryable":false}`, Exit: 4})
 		tool := registerFixture(t, r, f)
 		result, err := tool.Read(t.Context(), userRead("status --compact", newGitTarget(t)), Snapshot{})
 		failure, ok := result.Read.Failure()
@@ -466,10 +467,9 @@ func TestInterimTypedReads(t *testing.T) {
 
 func podwayDeclarations(t *testing.T) []contracts.CLIRead {
 	t.Helper()
-	doc, err := contracts.ReadHandshake([]byte(fmt.Sprintf(`{"name":"podway","version":"v0.2.19","contract_manifest_digest":%q}`, podwayPin)),
-		domain.ToolRegistration{ID: domain.ToolPodway, Enabled: true, Pin: domain.ToolPin{Kind: domain.PinDigest, Value: podwayPin}})
-	if err != nil {
-		t.Fatal(err)
+	doc, ok := (contracts.PodwayIdentity{Version: "v0.2.19", ManifestDigest: podwayPin}).InterimHandshake()
+	if !ok {
+		t.Fatal("missing interim Podway reads")
 	}
 	return doc.ReadSchemas
 }
@@ -490,7 +490,7 @@ func TestPodwayIdentityCannotOverridePinnedPolicy(t *testing.T) {
 			reads := podwayDeclarations(t)
 			tc.alter(&reads[tc.row])
 			f := newFixture(t, domain.ToolPodway, fixtureSpec{
-				Handshake: fmt.Sprintf(`{"schema":"podway.output/v4","command":"version","result":{"schema":"podway.version-result/v2","product":"podway","version":"v0.2.19","contract_manifest_digest":%q,"read_schemas":%s,"errors":[]}}`, podwayPin, jsonValue(t, reads)),
+				Handshake: strings.Replace(fixturePodwayIdentity("v0.2.19", podwayPin), `"source_commit":null`, fmt.Sprintf(`"source_commit":null,"read_schemas":%s,"errors":[]`, jsonValue(t, reads)), 1),
 				Body:      fmt.Sprintf(`{"schema":"podway.output/v4","workspace":{"uuid":"w","latest_workspace_sequence":1},"generated_at":"now","result":{"schema":%q}}`, tc.schema),
 			})
 			tool := registerFixture(t, testRunner(), f)
@@ -535,7 +535,7 @@ func TestRegisteredPodwayVariantBindings(t *testing.T) {
 				t.Fatal(err)
 			}
 			reg := domain.ToolRegistration{ID: domain.ToolPodway}
-			policies, err := registeredReads(reg, contracts.Handshake{ReadSchemas: reads})
+			policies, err := registeredReads(reg, contracts.Handshake{Version: "v0.2.19", ContractManifestDigest: podwayPin, ReadSchemas: reads})
 			if !tc.valid {
 				if !errors.Is(err, contracts.ErrIncompatible) {
 					t.Fatalf("unexpected registration: %v", err)
@@ -550,8 +550,6 @@ func TestRegisteredPodwayVariantBindings(t *testing.T) {
 }
 
 func TestRequiredReadCompletenessAndRouteCollisions(t *testing.T) {
-	// Podway identity always supplies Gul's fixed policy. The binding
-	// layer still rejects an incomplete policy if one reaches it.
 	podwayReg := domain.ToolRegistration{ID: domain.ToolPodway}
 	if _, err := registeredReads(podwayReg, contracts.Handshake{}); !errors.Is(err, contracts.ErrIncompatible) {
 		t.Fatalf("accepted empty Podway binding policy: %v", err)
@@ -596,12 +594,18 @@ func TestRequiredReadCompletenessAndRouteCollisions(t *testing.T) {
 	alias := podway[1]
 	alias.Route = new("unrelated.observe")
 	reg := domain.ToolRegistration{ID: domain.ToolPodway}
-	if reads, err := registeredReads(reg, contracts.Handshake{ReadSchemas: append(podway, alias)}); err != nil || len(reads) != 12 {
+	interim := contracts.Handshake{Version: "v0.2.19", ContractManifestDigest: podwayPin, ReadSchemas: append(podway, alias)}
+	if reads, err := registeredReads(reg, interim); err != nil || len(reads) != 12 {
 		t.Fatalf("unrecognized Podway binding interfered with the required read: %v", err)
 	}
 	alias.Route, alias.Command = nil, contracts.PodwayObserveID
-	if _, err := registeredReads(reg, contracts.Handshake{ReadSchemas: append(podway, alias)}); !errors.Is(err, contracts.ErrIncompatible) {
-		t.Fatalf("Podway alias duplicated the observe read ID: %v", err)
+	interim.ReadSchemas = append(podway, alias)
+	if reads, err := registeredReads(reg, interim); err != nil || len(reads) != 12 {
+		t.Fatalf("Gul's internal observe ID was treated as a native binding: %v", err)
+	}
+	interim.ReadSchemas = append(podway, podway[1])
+	if _, err := registeredReads(reg, interim); !errors.Is(err, contracts.ErrIncompatible) {
+		t.Fatalf("duplicate native pair was accepted: %v", err)
 	}
 }
 

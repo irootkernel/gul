@@ -124,7 +124,7 @@ test("opening an archive row reads its summary, then each graph or trace click i
     import {strict as assert} from "node:assert";
     import * as react from "react";
     import {workflowsCopy as copy} from "./frontend/src/i18n/ko";
-    import {createWorkflowsClient} from "./frontend/src/workflows-client";
+    import {archivePageSchema, createWorkflowsClient} from "./frontend/src/workflows-client";
     const frames = new Map(), buttons = new Map();
     let frame, cursor;
     const exports = {...react};
@@ -146,11 +146,23 @@ test("opening an archive row reads its summary, then each graph or trace click i
     const archive = {session_id: "saved", session_revision: 2, task_title: "Saved workflow"};
     const session = {workspace: "work", session: "saved", session_revision: 2, session_location: "archived"};
     const calls = [];
+    const pageCalls = [];
+    const token = "p".repeat(43);
+    let rejectPage = true;
     const client = createWorkflowsClient(async (operation, input) => {
       assert.equal(operation, "Invoke");
+      if (input.operation === "archive list" && input.worktree_ref !== "ref") {
+        pageCalls.push([input.worktree_ref, input.cli?.Cursor]);
+        if (input.cli?.Cursor && rejectPage) return Response.json({code: "REQUEST_INVALID"}, {status: 400});
+        const continued = Boolean(input.cli?.Cursor);
+        return Response.json({
+          data: {schema: archivePageSchema, total: 300, truncated: !continued, sessions: [continued ? {...archive, task_title: "Last archive"} : archive]},
+          ...(continued ? {} : {page: {next_cursor: token}}),
+        });
+      }
       calls.push(input.operation);
       const results = {
-        "archive list": {count: 1, truncated: false, sessions: [archive]},
+        "archive list": {schema: "podway.session-archive-list-result/v2", count: 1, truncated: false, sessions: [archive]},
         "archive show": {archive, disposition: {reason: "Retained evidence"},
           observation: {workspace: "work", title: archive.task_title, cursor: {session: "saved", session_revision: 2}, base: {digest: "sha256:base"}}},
         "history dag": {...session, detail: {scope: {kind: "base"}, definition_digest: "sha256:base"},
@@ -174,12 +186,12 @@ test("opening an archive row reads its summary, then each graph or trace click i
       if (node.type === "button") buttons.set(label, node.props.onClick);
       return label;
     }
-    const app = react.createElement(WorkflowDetail, {client, target: {ref: "ref", inventory: {workspace: "work"}}});
-    async function draw() {
+    const app = ref => react.createElement(WorkflowDetail, {client, target: {ref, inventory: {workspace: "work"}}});
+    async function draw(ref = "ref") {
       let page;
       for (let i = 0; i < 3; i++) {
         buttons.clear();
-        page = walk(app, "root");
+        page = walk(app(ref), "root");
         await new Promise(resolve => setImmediate(resolve));
       }
       return page;
@@ -197,6 +209,21 @@ test("opening an archive row reads its summary, then each graph or trace click i
     buttons.get(copy.trace)();
     await draw();
     assert.deepEqual(calls, ["archive list", "archive show", "history dag", "history attempts"]);
+    let page = await draw("panel");
+    assert.doesNotMatch(page, /256/);
+    buttons.get(copy.archiveNext)();
+    await draw("panel");
+    assert(!buttons.has(copy.archiveNext));
+    buttons.get(copy.archiveRestart)();
+    await draw("panel");
+    rejectPage = false;
+    buttons.get(copy.archiveNext)();
+    page = await draw("panel");
+    assert.match(page, /Last archive/);
+    assert.doesNotMatch(page, /256/);
+    assert(!buttons.has(copy.archiveNext));
+    await draw("another");
+    assert.deepEqual(pageCalls, [["panel", undefined], ["panel", token], ["panel", undefined], ["panel", token], ["another", undefined]]);
   `;
   const child = Bun.spawnSync({cmd: [process.execPath, "--eval", script], cwd: fileURLToPath(new URL("../../", import.meta.url)),
     timeout: 5_000, stdout: "pipe", stderr: "pipe"});

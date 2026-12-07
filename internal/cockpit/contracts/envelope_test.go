@@ -161,7 +161,7 @@ func TestDecodePodwayAndIncompatibilityScope(t *testing.T) {
 		meta.RequestID != "p" || string(meta.NextCursor) != `"page"` || !strings.Contains(string(got.LocalData()), `"extra":true`) {
 		t.Fatalf("Podway metadata=%+v data=%s", meta, got.LocalData())
 	}
-	target := readFixture(t, reg, `{"schema":"podway.error/v2","code":"WORKSPACE_SCHEMA_UNSUPPORTED","retryable":true,"result":{"partial":true}}`, new(5))
+	target := readFixture(t, reg, `{"schema":"podway.error/v2","code":"WORKSPACE_SCHEMA_UNSUPPORTED","exit_code":5,"retryable":true,"result":{"partial":true}}`, new(5))
 	if failure, ok := target.Failure(); !ok || failure.Class != ActionTargetIncompatible || failure.Retryable || target.LocalData() != nil {
 		t.Fatalf("target failure=%+v data=%s", failure, target.LocalData())
 	}
@@ -308,6 +308,52 @@ func TestGaoriGitRevisionOmitsNullOID(t *testing.T) {
 	for _, length := range []int{40, 64} {
 		if out := projectGaoriRun(object{"git_revision": strings.Repeat("0", length)}); out["git_revision"] != nil {
 			t.Fatalf("projected %d-character null OID: %v", length, out)
+		}
+	}
+}
+
+func TestPodwayArchiveV2RequiresArchiveListCommand(t *testing.T) {
+	const raw = `{"schema":"podway.output/v4","command":"session.archive_list","generated_at":"now","workspace":{"uuid":"w","latest_workspace_sequence":7},"result":{"schema":"podway.session-archive-list-result/v2","count":0,"truncated":false,"oldest":null,"sessions":[]}}`
+	reg := ReadRegistration{Tool: domain.ToolPodway, ID: "archive list", Profile: ProfilePodway, Schemas: []string{podwayArchiveListV2}}
+	if got := readFixture(t, reg, raw, new(0)); !got.HasData() {
+		t.Fatal("valid v2 archive list returned no data")
+	}
+	input := ReadInput{Body: []byte(strings.Replace(raw, "session.archive_list", "session.archive_show", 1)), ExitCode: new(0)}
+	if got, err := DecodeRead(reg, input); !errors.Is(err, ErrIncompatible) || got.HasData() {
+		t.Fatalf("accepted v2 archive list with the wrong command: %v", err)
+	}
+}
+
+func TestPodwayArchiveV3FramingAndProjection(t *testing.T) {
+	const valid = `{"schema":"podway.output/v4","command":"session.archive_list","generated_at":"now","workspace":{"uuid":"w","latest_workspace_sequence":7},"result":{"schema":"podway.session-archive-list-result/v3","total":300,"truncated":true,"next_page_token":"native-token","sessions":[{"session_id":"s","root":"/private/row"}]}}`
+	reg := ReadRegistration{Tool: domain.ToolPodway, ID: "archive list", Profile: ProfilePodway, Remote: true, Schemas: []string{PodwayArchiveListV3}}
+	for _, raw := range []string{valid, strings.Replace(valid, `true,"next_page_token":"native-token"`, `false,"next_page_token":null`, 1)} {
+		read, err := DecodeRead(reg, ReadInput{Body: []byte(raw), ExitCode: new(0), PodwayArchiveLimit: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(read.LocalData()), "native-token") {
+			t.Fatal("native token leaked into the data document")
+		}
+		for _, remote := range []bool{false, true} {
+			projected, err := ProjectCLIRead(read, remote)
+			if err != nil || strings.Contains(string(projected), "native-token") || strings.Contains(string(projected), "/private/row") ||
+				!strings.Contains(string(projected), `"total":300`) {
+				t.Fatalf("remote=%t projected=%s err=%v", remote, projected, err)
+			}
+		}
+	}
+	for _, raw := range []string{
+		strings.Replace(valid, "session.archive_list", "session.archive_show", 1),
+		strings.Replace(valid, `"total":300,`, "", 1),
+		strings.Replace(valid, `"next_page_token":"native-token",`, "", 1),
+		strings.Replace(valid, `"native-token"`, "null", 1),
+		strings.Replace(valid, `"native-token"`, `"--unsafe/argument"`, 1),
+		strings.Replace(valid, `"truncated":true`, `"truncated":false`, 1),
+		strings.Replace(valid, `"sessions":[{`, `"sessions":[{}, {`, 1),
+	} {
+		if _, err := DecodeRead(reg, ReadInput{Body: []byte(raw), ExitCode: new(0), PodwayArchiveLimit: 1}); !errors.Is(err, ErrIncompatible) {
+			t.Fatalf("accepted malformed archive page: %s (%v)", raw, err)
 		}
 	}
 }

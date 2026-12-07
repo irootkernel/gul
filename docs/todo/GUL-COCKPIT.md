@@ -150,18 +150,17 @@ delivered Dolgorae EPIC-036 (Section 4.8) and runs the INIT-01 acceptance.
   manifest digest `sha256:5adf1b330eadafaf6f5e72f3741d0289c76a6d1753fb39a88ee0fd3ccae0c5ea`.
   The binary SHA-256 is
   `03d8817bec6969c53c739acfefe36978d2334478b268d67897357c08c428eab4`.
-  `version --json --identity` must match the configured digest and the
-  digest for Gul's twelve generation-2 argv and result-schema mappings
-  (R5-07). Rev 1.5.0 read binding enforces required reads, closes nested
-  policy keys and normalizes exact integer selector values (R1-34).
-  Invoke and SSE share eleven allowlisted projection rules (R1-32).
-  In E23-T1, Gul uses two-step probing (`--identity` first; exact-pin
-  fallback only for a recognized pre-`PANEL` `v0.2.19` identity; otherwise
-  `podway version --json --read-schemas` with digest parity across
-  `--identity`, `--read-schemas` and the operator-adopted pin, implemented
-  across registry, runner, contracts and Settings UI, including
-  operator-confirmed observed-digest adoption under DF-057), and a malformed
-  or incomplete handshake is `incompatible` (Podway's R5-06 rule).
+  `version --json --identity` must report that exact version and digest to
+  select the interim generation-2 mapping (R5-07). For other identities,
+  REQ-PODWAY-005 requires `version --json --read-schemas` in the same probe
+  context. Both envelopes must agree on product, version, manifest schema
+  and digest. The observed digest must match the configured pin.
+  Admission checks the required reads, closed policy keys and generation
+  variants (R1-34, R5-06). Invoke and SSE share exact-schema projections
+  for eleven remote reads (R1-32).
+  Under DF-057 the Mac desktop registry offers a digest only after validating
+  the profile or recognizing the exact interim identity. The operator reviews
+  both values and confirms before the revision-checked save.
 - E22-T2 adds a server-side linked-worktree inventory across `anchors`,
   `host`, `router`, `fanin` and `clirunner`, exposing opaque `worktree_ref`
   (`aq:git:worktree:<sha256>`) and safe branch/head metadata while keeping
@@ -178,11 +177,13 @@ delivered Dolgorae EPIC-036 (Section 4.8) and runs the INIT-01 acceptance.
   never reaches a remote browser.
 - `HISTORY_PAGE_TOKEN_STALE` is class `refresh`: Gul discards the partial
   pages and restarts once from the first page within the same deadline.
-  The digest-bound error table determines retry behavior (R5-01). E23-T1
-  consumes the published `PANEL` table.
+  The verified PANEL table or the interim digest-bound table determines retry
+  behavior after matching the subprocess, body and table exit codes (R5-01).
 - Before `PANEL`, `archive list` returns up to 256 sessions. Gul forwards the
   producer's count and truncation flag. E22-T3 owns the truncation notice
-  (R2-22). E23-T1 switches to keyset-paged `podway.session-archive-list-result/v3`.
+  (R2-22). PANEL uses keyset-paged `podway.session-archive-list-result/v3`.
+  Workflows shows the producer's total and uses a scoped Gul cursor to continue.
+  A failed continuation offers “처음부터”.
 - `history dag` returns Unicode scalar pages. Gul verifies the session,
   location, scope, definition, revision and page framing. It checks the
   projection digest of the joined UTF-8 bytes before parsing the graph.
@@ -613,6 +614,7 @@ The interface specification keeps its own open-items list. Section 10 links the 
 | 2026-12-05 | E22-T5 added the five-read Gaori I4 adapter, linked-worktree Watch, verified excerpt delivery, the reusable non-normative Checks fixture (`test/acceptance/checks/`), and the Gaori read-only architecture guard. Unsandboxed Go race runs passed for `./internal/archtest`, `./internal/domain`, `./internal/cockpit/...`, `./internal/workspace`, `./internal/settings`, `./internal/config`, `./internal/delivery/api`, and `./internal/host` (`TestCockpitGaoriChecks`, `TestCockpitGaoriHandshakePolicy`, `TestCockpitGaoriV0120Incompatible` against isolated `gaori v0.1.20`, `TestCockpitPlatformAcceptance`, and `TestCockpitPodwayD50`), along with SOT checks and `git diff --check`. |
 | 2026-12-05 | E22-T6 added the read-only Checks view on the Gaori I4 fixture. Watch observes visible worktrees, list and detail reads use the selected checkout, excerpts bind to the selected attempt, and estimates require an explicit request. Unsandboxed checks passed: `bun run typecheck`, `bun test` (245 tests, 0 failures), `make frontend-check`, `env -u GUL_E22_GAORI_BIN bash scripts/with-test-go.sh go test -race -count=1 ./internal/archtest ./internal/host -run 'TestCockpitGaori|TestToolReadOnly|TestGaoriReadOnlyFixtures|TestProductionBoundaries'`, SOT checks, and `git diff --check`. |
 | 2026-12-05 | Assembled E22 integration validation (`cf3c072`) remediated Gaori Watch `target_missing`/`target_incompatible`/stale-`BUSY` handling (preserving prior `observed_at`), valid-cursor Gaori reconnect baseline seeding across post-resync worktrees, whitespace/quote-delimited compiler-flag path redaction, non-blocking `target_incompatible` attached-checkout health, `BUSY`/`retry` copy, and the `/cockpit/checks` E2E absent-Gaori expectation. Full serial `make test` with isolated `podway v0.2.19` (`669c6f86`) and `gaori v0.1.20` (`671b08e`) passed across all Go `-race` packages, 248 Bun tests, checked bundle reproducibility, and all five browser E2E campaigns, along with `bash scripts/check-sot.sh`, `node scripts/test-sot.mjs`, and `git diff --check`. |
+| 2026-12-07 | E23-T1 integrated Podway `PANEL` two-step probing (`--identity` -> recognized `v0.2.19` exact-pin fallback vs `--read-schemas` with 3-way digest parity and R5-06 fail-closed), published `PANEL` static error table with 3-way exit-code matching (R5-01), Mac-desktop operator-confirmed observed-digest adoption via existing `SaveTool` CAS (DF-057), and keyset-paged `archive list` v3 with host-only native tokens and `domain.PageTokens` cursors (R2-22). Unsandboxed Go `-race` runs against isolated `podway-panel` (`0526c495`) and `podway-v0.2.19` (`03d8817b`) passed across `domain`, `cockpit/...`, `settings`, `delivery/api`, `host` (`TestCockpitPodway*`, `TestCockpitGaori*`, `TestCockpitPlatformAcceptance`), and `archtest`; `bash scripts/with-test-go.sh make check`, 250 Bun tests, `python3 -B frontend/browser/verify-settings.py`, `bash scripts/check-sot.sh`, `node scripts/test-sot.mjs`, and `git diff --check` all passed. |
 
 ## 10. Review items for first Tasks
 
@@ -708,12 +710,13 @@ They keep display metadata and discard payloads for unsupported event kinds.
 
 | Review | Item | Owning Task | Master question |
 | --- | --- | --- | --- |
-| R1-21, R5-06, R2-21 | The registration names only Podway's interim identity argv. The `PANEL` handshake is `version --json --read-schemas`, with the profile inside `result`, and no Task owned the switch once the observation Epic had closed. Sanho's and Gaebokchi's handshake switches had the same gap. The integration Epics now own the switches (including Settings UI and registry validation in E23-T1) | E22-T1, E23-T1, E24-T1, E25-T1 | None |
+| R1-21, R5-06, R2-21 | The Podway registration declares the identity argv. The runner selects the exact interim pin or probes the closed PANEL profile with fixed `version --json --read-schemas`. Failed framing, identity parity or required-read checks block dispatch. Sanho and Gaebokchi retain their separate integration owners. | E22-T1, E23-T1, E24-T1, E25-T1 | None |
 | R5-07 | The E22-T1 identity probe binds the configured v0.2.19 manifest digest to Gul's twelve exact generation-2 read schemas and argv | E22-T1 | None |
 | R1-34 (Rev 1.5.0, D51) | Gul validates target kinds and closed variants, rejects route and read-ID collisions, and requires declared schemas to intersect the registered policy for each required read. Target-less reads and probes use `/` | E22-T1, E23-T1, Podway PANEL-001, Gaori OBSRV-001 | None |
-| R5-01 | The v0.2.19 digest-bound table supplies Podway's error class and retry decision. `WORKSPACE_BUSY` permits a retry and stale DAG tokens restart paging once. Published table adoption belongs to PANEL-001 and E23-T1 | E22-T1, E23-T1, Podway PANEL-001 | None |
-| R1-32 | The server uses eleven exact-schema Podway DTOs for Invoke and SSE. Native item history stays Mac-local and browser output omits mutation guidance | E22-T1 | None |
-| R2-22 | E22-T3 shows the original count and “최근 256개만 표시됩니다” when the pre-`PANEL` `archive list` reports `truncated: true` or `count > 256`. At `count: 256` with `truncated: false`, it reports that the list reached its cap. E23-T1 removes these notices when it integrates keyset-paged `podway.session-archive-list-result/v3`. | E22-T3, E23-T1 | None |
+| R5-01 | The interim or published PANEL table supplies the error class and retry decision when the process, body and table exit codes agree. `WORKSPACE_BUSY` permits a retry and stale DAG tokens restart paging once. | E22-T1, E23-T1, Podway PANEL-001 | None |
+| R1-32 | The server uses exact-schema projections for eleven remote Podway reads across Invoke and SSE, with the admitted PANEL profile defined by REQ-PODWAY-005. Native item history stays Mac-local and browser output omits mutation guidance. | E22-T1 | None |
+| R2-22 | The v2 archive window shows count, truncation and the 256-entry cap. V3 shows the producer total and offers continuation with a scoped Gul cursor, including first-page recovery after errors. | E22-T3, E23-T1 | None |
+| DF-057 | Authenticated Mac desktop Settings offers a verified mismatched Podway digest for explicit adoption through the existing revision-checked `SaveTool` request. | E23-T1 | None |
 
 ### E28 and E29 (Sorage)
 

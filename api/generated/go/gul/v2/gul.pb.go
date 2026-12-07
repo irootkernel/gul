@@ -13002,12 +13002,13 @@ type ToolRow struct {
 	ToolId string                 `protobuf:"bytes,1,opt,name=tool_id,json=toolId,proto3" json:"tool_id,omitempty"`
 	Health string                 `protobuf:"bytes,2,opt,name=health,proto3" json:"health,omitempty"`
 	// The following fields are populated only for authenticated desktop requests.
-	Registration          *ToolRegistration `protobuf:"bytes,3,opt,name=registration,proto3" json:"registration,omitempty"`
-	BuiltIn               bool              `protobuf:"varint,4,opt,name=built_in,json=builtIn,proto3" json:"built_in,omitempty"`
-	ApiVersion            string            `protobuf:"bytes,5,opt,name=api_version,json=apiVersion,proto3" json:"api_version,omitempty"`
-	ConsumerOpenapiCommit string            `protobuf:"bytes,6,opt,name=consumer_openapi_commit,json=consumerOpenapiCommit,proto3" json:"consumer_openapi_commit,omitempty"`
-	unknownFields         protoimpl.UnknownFields
-	sizeCache             protoimpl.SizeCache
+	Registration                   *ToolRegistration `protobuf:"bytes,3,opt,name=registration,proto3" json:"registration,omitempty"`
+	BuiltIn                        bool              `protobuf:"varint,4,opt,name=built_in,json=builtIn,proto3" json:"built_in,omitempty"`
+	ApiVersion                     string            `protobuf:"bytes,5,opt,name=api_version,json=apiVersion,proto3" json:"api_version,omitempty"`
+	ConsumerOpenapiCommit          string            `protobuf:"bytes,6,opt,name=consumer_openapi_commit,json=consumerOpenapiCommit,proto3" json:"consumer_openapi_commit,omitempty"`
+	ObservedContractManifestDigest string            `protobuf:"bytes,7,opt,name=observed_contract_manifest_digest,json=observedContractManifestDigest,proto3" json:"observed_contract_manifest_digest,omitempty"`
+	unknownFields                  protoimpl.UnknownFields
+	sizeCache                      protoimpl.SizeCache
 }
 
 func (x *ToolRow) Reset() {
@@ -13078,6 +13079,13 @@ func (x *ToolRow) GetApiVersion() string {
 func (x *ToolRow) GetConsumerOpenapiCommit() string {
 	if x != nil {
 		return x.ConsumerOpenapiCommit
+	}
+	return ""
+}
+
+func (x *ToolRow) GetObservedContractManifestDigest() string {
+	if x != nil {
+		return x.ObservedContractManifestDigest
 	}
 	return ""
 }
@@ -14378,7 +14386,7 @@ const file_gul_v2_gul_proto_rawDesc = "" +
 	"\adesktop\x18\x03 \x01(\bR\adesktop\"|\n" +
 	"\x0fSaveToolRequest\x12+\n" +
 	"\x11expected_revision\x18\x01 \x01(\x04R\x10expectedRevision\x12<\n" +
-	"\fregistration\x18\x02 \x01(\v2\x18.gul.v2.ToolRegistrationR\fregistration\"\xec\x01\n" +
+	"\fregistration\x18\x02 \x01(\v2\x18.gul.v2.ToolRegistrationR\fregistration\"\xb7\x02\n" +
 	"\aToolRow\x12\x17\n" +
 	"\atool_id\x18\x01 \x01(\tR\x06toolId\x12\x16\n" +
 	"\x06health\x18\x02 \x01(\tR\x06health\x12<\n" +
@@ -14386,7 +14394,8 @@ const file_gul_v2_gul_proto_rawDesc = "" +
 	"\bbuilt_in\x18\x04 \x01(\bR\abuiltIn\x12\x1f\n" +
 	"\vapi_version\x18\x05 \x01(\tR\n" +
 	"apiVersion\x126\n" +
-	"\x17consumer_openapi_commit\x18\x06 \x01(\tR\x15consumerOpenapiCommit\"\x8a\x02\n" +
+	"\x17consumer_openapi_commit\x18\x06 \x01(\tR\x15consumerOpenapiCommit\x12I\n" +
+	"!observed_contract_manifest_digest\x18\a \x01(\tR\x1eobservedContractManifestDigest\"\x8a\x02\n" +
 	"\x10ToolRegistration\x12\x17\n" +
 	"\atool_id\x18\x01 \x01(\tR\x06toolId\x12\x18\n" +
 	"\aenabled\x18\x02 \x01(\bR\aenabled\x12-\n" +

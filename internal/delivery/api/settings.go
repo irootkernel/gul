@@ -30,7 +30,7 @@ type SettingsHandler struct {
 	RetryProbe        func(context.Context) error
 	DolgoraeRow       func() settings.ToolRow
 	ToolChanged       func(domain.ToolID)
-	ToolHealth        func(context.Context, domain.ToolRegistration, workspace.Attachment, domain.ToolHealth) domain.ToolHealth
+	ToolHealth        func(context.Context, domain.ToolRegistration, workspace.Attachment, domain.ToolHealth) (domain.ToolHealth, string)
 }
 
 var _ gulv2connect.SettingsServiceHandler = (*SettingsHandler)(nil)
@@ -414,9 +414,9 @@ func (h *SettingsHandler) listTools(ctx context.Context, tool domain.ToolID, tar
 		builtIn = h.DolgoraeRow()
 	}
 	remote := h.Boundary.requestIngress(ctx) == remoteIngress
-	var observe func(domain.ToolRegistration, domain.ToolHealth) domain.ToolHealth
+	var observe func(domain.ToolRegistration, domain.ToolHealth) (domain.ToolHealth, string)
 	if h.ToolHealth != nil {
-		observe = func(reg domain.ToolRegistration, metadata domain.ToolHealth) domain.ToolHealth {
+		observe = func(reg domain.ToolRegistration, metadata domain.ToolHealth) (domain.ToolHealth, string) {
 			return h.ToolHealth(ctx, reg, target, metadata)
 		}
 	}
@@ -435,6 +435,9 @@ func (h *SettingsHandler) listTools(ctx context.Context, tool domain.ToolID, tar
 			message.BuiltIn, message.ApiVersion = row.BuiltIn, row.APIVersion
 			if row.ID == domain.ToolDolgorae && row.BuiltIn {
 				message.ConsumerOpenapiCommit = dolgoraev2.ConsumerOpenAPICommit
+			}
+			if runtime.GOOS == "darwin" && row.ID == domain.ToolPodway && row.Health == domain.ToolIncompatible {
+				message.ObservedContractManifestDigest = row.ObservedContractManifestDigest
 			}
 			if row.Registration != nil {
 				message.Registration = toolRegistrationMessage(*row.Registration)

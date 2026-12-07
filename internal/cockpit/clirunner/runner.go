@@ -87,20 +87,55 @@ func (r *Runner) Register(ctx context.Context, registration domain.ToolRegistrat
 	t := &Tool{runner: r, reg: reg, deadline: deadline, active: make(map[targetKey]int), observed: make(map[targetKey]targetObservation)}
 	ctx, cancel := context.WithTimeout(ctx, deadline)
 	defer cancel()
-	out := t.execute(ctx, invocation{argv: argv, targetless: true})
-	if err := r.processError(out, false); err != nil {
+	env := commandEnvironment(reg.CLI.Environment, r.lookupEnv)
+	probe := func(argv []string) ([]byte, error) {
+		out := t.execute(ctx, invocation{argv: argv, env: env, targetless: true})
+		if err := r.processError(out, false); err != nil {
+			return nil, err
+		}
+		if out.exit != 0 {
+			return nil, contracts.ErrIncompatible
+		}
+		return out.stdout, nil
+	}
+	raw, err := probe(argv)
+	if err != nil {
 		return nil, err
 	}
-	if out.exit != 0 {
-		return nil, contracts.ErrIncompatible
+	var handshake contracts.Handshake
+	var identity contracts.PodwayIdentity
+	if reg.ID == domain.ToolPodway {
+		identity, err = contracts.ReadPodwayIdentity(raw)
+		if err != nil {
+			return nil, err
+		}
+		var interim bool
+		handshake, interim = identity.InterimHandshake()
+		if !interim {
+			raw, err = probe([]string{"version", "--json", "--read-schemas"})
+			if err != nil {
+				var overflow *OutputOverflow
+				if errors.As(err, &overflow) {
+					return nil, contracts.ErrIncompatible
+				}
+				return nil, err
+			}
+			handshake, err = contracts.ReadPodwayProfile(raw, identity)
+		}
+	} else {
+		handshake, err = contracts.ReadHandshake(raw, reg)
 	}
-	handshake, err := contracts.ReadHandshake(out.stdout, reg)
 	if err != nil {
 		return nil, err
 	}
 	t.reads, err = registeredReads(reg, handshake)
 	if err != nil {
 		return nil, err
+	}
+	if reg.ID == domain.ToolPodway {
+		if err := identity.CheckPin(reg.Pin.Value); err != nil {
+			return nil, err
+		}
 	}
 	return t, nil
 }
@@ -180,7 +215,7 @@ func (t *Tool) read(ctx context.Context, call invocation, retry bool) readComple
 			return completed
 		}
 		completed.result, completed.err = contracts.DecodeRead(call.policy.registration,
-			contracts.ReadInput{Body: out.stdout, Stderr: out.stderr, ExitCode: &out.exit})
+			contracts.ReadInput{Body: out.stdout, Stderr: out.stderr, ExitCode: &out.exit, PodwayArchiveLimit: call.archiveLimit})
 		failure, failed := completed.result.Failure()
 		if completed.err != nil || !retry || call.effect || attempt == 1 || !failed ||
 			failure.Class != contracts.ActionRetry || !failure.Retryable {
@@ -285,7 +320,10 @@ func (t *Tool) execute(ctx context.Context, call invocation) processOutput {
 		}
 	}()
 
-	env := commandEnvironment(t.reg.CLI.Environment, t.runner.lookupEnv)
+	env := call.env
+	if env == nil {
+		env = commandEnvironment(t.reg.CLI.Environment, t.runner.lookupEnv)
+	}
 	key := targetKey{call.target.WorkspaceID, call.root}
 	if call.policy.registration.Tool != "" {
 		t.mu.Lock()

@@ -42,15 +42,19 @@ export function createSettingsFixture({desktop = false, firstRun = false, option
   function native() {if (!state.desktop) throw new ConnectError("native required", Code.PermissionDenied);}
   const observedTools: Record<string, string> = {};
   const toolSelections: {toolId: string | undefined; workspaceId: string | undefined}[] = [];
-  Object.assign(state, {observedTools, toolSelections});
+  const digest = {podway: ""};
+  Object.assign(state, {observedTools, toolSelections, digest});
   const toolsSnapshot = (tool?: string, workspace?: string) => create(ListToolsResponseSchema, {
     desktop: state.desktop, revision: state.desktop ? state.revision : 0n,
     tools: [
       ...(state.desktop || state.dolgoraeEnabled ? [{toolId: "dolgorae", health: !state.dolgoraeEnabled ? "unavailable" : state.toolsOffline ? "stopped" : "compatible", builtIn: state.desktop}] : []),
       ...["podway", "haeryong", "sorage", "gaori"].filter(id => state.desktop || state.registeredTools[id]?.remote || id === "haeryong").map(toolId => {
         const registration = state.registeredTools[toolId];
-        return {toolId, health: observedTools[`${toolId}:${workspace ?? ""}`] ?? observedTools[toolId] ??
+        const observed = toolId === "podway" && digest.podway && registration?.pin?.value !== digest.podway ? digest.podway : "";
+        return {toolId, health: observed ? "incompatible" : toolId === "podway" && digest.podway ? "compatible" :
+          observedTools[`${toolId}:${workspace ?? ""}`] ?? observedTools[toolId] ??
             (registration ? "registered" : toolId === "haeryong" ? "absent" : "unregistered"),
+          observedContractManifestDigest: state.desktop ? observed : "",
           ...(registration && state.desktop ? {registration} : {})};
       }),
     ].filter(row => !tool || row.toolId === tool),

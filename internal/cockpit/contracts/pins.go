@@ -347,8 +347,7 @@ type podwayReadContract struct {
 	remote                     bool
 }
 
-// These read IDs, schemas, generation and podwayErrors form the contract
-// mapping for PodwayV0219Digest.
+// Gul read IDs and their exact producer bindings.
 var podwayReadSet = [...]podwayReadContract{
 	{"status --compact", "session.status", "status --compact", podwayStatusV1, true},
 	{PodwayObserveID, "session.observe", "observe", podwayObserveV8, true},
@@ -361,14 +360,18 @@ var podwayReadSet = [...]podwayReadContract{
 	{"group show", "group.show", "group show", podwayGroupShowV1, true},
 	{"group prior-work", "group.prior_work", "group prior-work", podwayPriorWorkV1, true},
 	{"archive list", "session.archive_list", "archive list", podwayArchiveListV2, true},
+	{"archive list", "session.archive_list", "archive list --limit", PodwayArchiveListV3, true},
 	{"archive show", "session.archive_show", "archive show", podwayArchiveShowV1, true},
 }
 
 func podwayReads() []CLIRead {
 	reads := make([]CLIRead, 0, len(podwayReadSet))
 	for _, row := range podwayReadSet {
+		if row.schema == PodwayArchiveListV3 {
+			continue
+		}
 		reads = append(reads, CLIRead{Command: row.command, Route: new(row.route), Schema: row.schema,
-			Remote: new(row.remote), Class: "read"})
+			Target: new("worktree"), Remote: new(row.remote), Class: "read"})
 	}
 	return reads
 }
@@ -376,23 +379,24 @@ func podwayReads() []CLIRead {
 func PodwayReadIDs() []string {
 	ids := make([]string, 0, len(podwayReadSet))
 	for _, row := range podwayReadSet {
+		if row.schema == PodwayArchiveListV3 {
+			continue
+		}
 		ids = append(ids, row.id)
 	}
 	return ids
 }
 
-func PodwayReadBinding(entry CLIRead) (id, schema string, remote, valid bool) {
+func PodwayReadBinding(entry CLIRead, interim bool) (id, schema string, remote bool) {
+	binding := entry.Binding()
 	for _, row := range podwayReadSet {
-		if entry.Command == row.command || entry.Command == row.id {
-			return row.id, row.schema, row.remote, entry.Route == nil || *entry.Route == row.route
+		if row.id == "archive list" && (interim && row.schema == PodwayArchiveListV3 ||
+			!interim && row.schema == podwayArchiveListV2) {
+			continue
+		}
+		if binding == [2]string{row.route, row.command} {
+			return row.id, row.schema, row.remote
 		}
 	}
-	return "", "", false, true
-}
-
-func VerifyPodwayPin(observed, expected string) error {
-	if observed != expected || expected != PodwayV0219Digest {
-		return fmt.Errorf("%w: Podway contract manifest identity", ErrIncompatible)
-	}
-	return nil
+	return "", "", false
 }

@@ -75,14 +75,12 @@ func testPodwayRead(t *testing.T, id, uuid string, seq uint64, code string) cont
 		exit = 1
 	}
 	if code != "" {
-		pin := contracts.PodwayV0219Digest
-		hs, err := contracts.ReadHandshake(fmt.Appendf(nil, `{"name":"podway","version":"0.2.19","contract_manifest_digest":%q}`, pin),
-			domain.ToolRegistration{ID: domain.ToolPodway, Enabled: true, Pin: domain.ToolPin{Kind: domain.PinDigest, Value: pin}})
-		if err != nil {
-			t.Fatal(err)
+		hs, ok := (contracts.PodwayIdentity{Version: "v0.2.19", ManifestDigest: contracts.PodwayV0219Digest}).InterimHandshake()
+		if !ok {
+			t.Fatal("missing interim Podway error table")
 		}
 		errorTable = hs.Errors
-		body = fmt.Sprintf(`{"schema":"podway.error/v2","code":%q,"diagnostics":"/private/tmp/path-canary"}`, code)
+		body = fmt.Sprintf(`{"schema":"podway.error/v2","code":%q,"exit_code":%d,"diagnostics":"/private/tmp/path-canary"}`, code, exit)
 	}
 	read, err := contracts.DecodeRead(contracts.ReadRegistration{Tool: domain.ToolPodway, ID: id, Profile: contracts.ProfilePodway,
 		Schemas: []string{schema}, Errors: errorTable}, contracts.ReadInput{Body: []byte(body), ExitCode: &exit})

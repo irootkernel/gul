@@ -1203,7 +1203,7 @@ func TestPodwayRemoteInvokeProjectionAndMacOnlyAdmission(t *testing.T) {
 	script := `#!/bin/sh
 if [ "$1" = version ]; then
     [ "$PWD" = / ] || exit 88
-    printf '%s\n' '{"name":"podway","version":"v0.2.19","contract_manifest_digest":"` + contracts.PodwayV0219Digest + `"}'
+    printf '%s\n' '{"command":"version","generated_at":"2026-12-07T13:31:02.190Z","request_id":"c4cbbad4-e135-40fa-93e1-9c8ec5bcb3c4","result":{"build_identity":"sha256:4faa324d9f48e4966c3d5974f258deb7157c27c54a4bdd7c4fbbfe4bf20e34b7","contract_manifest_digest":"` + contracts.PodwayV0219Digest + `","contract_manifest_schema":"podway.contract-manifest/v2","product":"podway","schema":"podway.version-result/v2","source_commit":null,"target":"aarch64-apple-darwin","version":"v0.2.19"},"schema":"podway.output/v4","warnings":[]}'
     exit
 fi
 printf x >> "$0.calls"

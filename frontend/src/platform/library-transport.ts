@@ -16,7 +16,7 @@ export type PodwayReads = {
   "group list": SessionSelector;
   "group show": GroupSelector;
   "group prior-work": GroupSelector & {DefinitionDigest: string};
-  "archive list": undefined;
+  "archive list": {Cursor: string} | undefined;
   "archive show": {SessionID: string};
 };
 export type CockpitRead = {
