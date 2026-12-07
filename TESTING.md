@@ -1617,3 +1617,31 @@ env -u GUL_HAERYONG_K2_ROOT -u HAERYONG_TEST_STATE_DIR make test
 bash scripts/check-sot.sh && node scripts/test-sot.mjs && git diff --check
 python3 -B test/acceptance/library/run-init02.py --verify "$placed_package"
 ```
+
+### E23-T4 INIT-03 acceptance
+
+Run on an interactive macOS arm64 host that can start the packaged desktop
+window, bind loopback and Unix sockets, and launch Chrome 158 directly.
+Use the Gate K3 binaries and grant the runner macOS Accessibility access.
+The [INIT-03 runner guide](test/acceptance/init03/README.md) lists the
+fixture and evidence boundaries.
+
+```sh
+bash scripts/with-test-go.sh python3 -B test/acceptance/init03/run.py --preflight
+
+receipt_dir=$(mktemp -d /tmp/gul-init03-receipt.XXXXXX)
+bash scripts/with-test-go.sh python3 -B test/acceptance/init03/run.py \
+  --bins-dir /tmp/init03-isolated-bins \
+  --receipt "$receipt_dir/receipt.json" --allow-dirty \
+  --expected-head 4be26955e03853aeb933de1ab77d7103d02dfda5 \
+  --promote-dir "$PWD/evidence/aquarium/E23-T4"
+
+python3 -B test/acceptance/init03/run.py \
+  --verify "evidence/aquarium/E23-T4/external-handoff/$candidate_sha256" \
+  --expected-head 4be26955e03853aeb933de1ab77d7103d02dfda5
+```
+
+Set `candidate_sha256` from the successful receipt and omit the `sha256:`
+prefix. The live watchdog stops the campaign at 600 seconds and starts
+teardown. A passing campaign includes teardown in its measured time.
+App packaging and repository gates have separate time limits.

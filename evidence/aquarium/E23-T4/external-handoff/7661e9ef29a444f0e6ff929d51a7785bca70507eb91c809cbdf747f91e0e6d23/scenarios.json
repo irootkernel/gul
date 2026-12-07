@@ -1,0 +1,256 @@
+{
+  "physical_handset": "unverified",
+  "producers": {
+    "dolgorae": "fixture",
+    "haeryong": "fixture"
+  },
+  "results": {
+    "S1": {
+      "adopted_revision_delta": 1,
+      "config_changes": [
+        "revision",
+        "tools.podway.pin.value"
+      ],
+      "invalid_handshakes": 2,
+      "invalid_read_dispatches": 0,
+      "legacy_digest": "sha256:5adf1b330eadafaf6f5e72f3741d0289c76a6d1753fb39a88ee0fd3ccae0c5ea",
+      "legacy_generation": 2,
+      "legacy_probes": [
+        "--identity"
+      ],
+      "panel_archive_schema": "podway.session-archive-list-result/v3",
+      "panel_digest": "sha256:59ac63a58840bf78726d8c4b5e33318344a06b2ed09bdea00e275e797a8a90af",
+      "panel_probes": [
+        "--identity",
+        "--read-schemas"
+      ],
+      "status": "passed"
+    },
+    "S2": {
+      "mismatch": "WORKSPACE_CONTRACT_MISMATCH",
+      "states": {
+        "active": "current",
+        "foreign": "target_incompatible",
+        "idle": "empty"
+      },
+      "status": "passed",
+      "worktree_count": 3
+    },
+    "S3": {
+      "cursor_moves": [
+        {
+          "from": "first",
+          "seconds": 5.144,
+          "to": "second",
+          "workspace_sequence": 170
+        },
+        {
+          "from": "second",
+          "seconds": 5.224,
+          "to": "review",
+          "workspace_sequence": 172
+        }
+      ],
+      "definition_digest": "sha256:c30fdab220563ef8cfe2bf1cdb6524a0ef5e267064547f904195d5e6aeb6402c",
+      "edges": 1048,
+      "nodes": 136,
+      "producer_pages": 2,
+      "projection_sha256": "sha256:56bfc44511b1ce96f11f6d893cdda81f4d485638fdcafbd485a5a31f0f4933fa",
+      "session_revision": 5,
+      "status": "passed"
+    },
+    "S4": {
+      "archive": {
+        "duplicates": 0,
+        "pages": [
+          32,
+          1
+        ],
+        "retained_disposition": "not_required",
+        "total": 33,
+        "truncation_notice": false
+      },
+      "blocker": "INIT-03 open blocker",
+      "decision": "revise",
+      "goal": "Verify retained Workflows",
+      "history_totals": {
+        "history attempts": 5,
+        "history blockers": 1,
+        "history goal-revisions": 1
+      },
+      "item_metadata": true,
+      "status": "passed"
+    },
+    "S5": {
+      "after_observed_at": "2026-12-07T19:13:05.253548Z",
+      "before_observed_at": "2026-12-07T19:12:55.232789Z",
+      "check_held_when_abandoned": false,
+      "non_authoritative_running": true,
+      "producer_state": "passed",
+      "same_attempt": true,
+      "status": "passed"
+    },
+    "S6": {
+      "after_observed_at": "2026-12-07T19:13:35.313532Z",
+      "before_observed_at": "2026-12-07T19:13:25.2938Z",
+      "check_held_when_abandoned": true,
+      "non_authoritative_running": true,
+      "producer_state": "abandoned",
+      "same_attempt": true,
+      "status": "passed"
+    },
+    "S7": {
+      "escaped": true,
+      "excerpt_sha256": "sha256:39424daa009237410a0e2f0f1d2c253cb0e8947d9440e201cf581378970f76d7",
+      "explicit_reads": 1,
+      "observed_controls": 20,
+      "pre_action_reads": 0,
+      "raw_log_read_guard": "sandbox-exec file-read-data",
+      "raw_logs_mode_000": 3,
+      "read_only_source_check": "TestToolReadOnly",
+      "redaction_configured": false,
+      "rerun_excerpt_sha256": "sha256:3b97dddd7a95f44266627cf2eae997f4c2758bec537c30c9d17e0c3cdd25a83c",
+      "stale_attempt_status": 409,
+      "status": "passed",
+      "tamper_status": 502,
+      "verification": "verified"
+    },
+    "S8": {
+      "code": "config_not_found",
+      "configured_run_count": 0,
+      "status": "passed",
+      "text": "\uc124\uc815\ub41c \uba85\ub839\uc774 \uc5c6\uc2b5\ub2c8\ub2e4"
+    },
+    "both-removed": {
+      "dolgorae": {
+        "approved": 1,
+        "closed": 1,
+        "created": 1,
+        "history_read": true,
+        "submitted": 1
+      },
+      "library_renderer": true,
+      "removed": [
+        "podway",
+        "gaori"
+      ],
+      "status": "passed",
+      "workspaces": true
+    },
+    "busy": {
+      "concurrent_invoke": 200,
+      "health": "busy",
+      "held_seconds": 10.614,
+      "max_in_flight": 1,
+      "status": "passed",
+      "watch_recovered": true
+    },
+    "dolgorae-absent": {
+      "auto_starts": 0,
+      "checks": true,
+      "executable_and_socket_absent": true,
+      "haeryong": "running",
+      "status": "passed",
+      "workflows": true
+    },
+    "dolgorae-disabled": {
+      "auto_starts": 0,
+      "checks": true,
+      "haeryong": "running",
+      "status": "passed",
+      "workflows": true
+    },
+    "gaori-obsrv005": {
+      "cli_reads": 0,
+      "code": "incompatible",
+      "empty_state_displays": 0,
+      "http_status": 409,
+      "pin_accepts_major_2": true,
+      "status": "passed"
+    },
+    "gaori-removed": {
+      "dolgorae": {
+        "approved": 1,
+        "closed": 1,
+        "created": 1,
+        "history_read": true,
+        "submitted": 1
+      },
+      "library_renderer": true,
+      "removed": [
+        "gaori"
+      ],
+      "status": "passed",
+      "workspaces": true
+    },
+    "gaori-unknown-major": {
+      "cli_reads": 0,
+      "code": "incompatible",
+      "empty_state_displays": 0,
+      "http_status": 409,
+      "pin_accepts_major_2": true,
+      "status": "passed"
+    },
+    "gaori-v0.1.20": {
+      "cli_reads": 0,
+      "code": "incompatible",
+      "empty_state_displays": 0,
+      "http_status": 409,
+      "pin_accepts_major_2": true,
+      "status": "passed"
+    },
+    "haeryong-stopped": {
+      "auto_starts": 0,
+      "checks": true,
+      "dolgorae": "running",
+      "status": "passed",
+      "workflows": true
+    },
+    "podway-removed": {
+      "dolgorae": {
+        "approved": 1,
+        "closed": 1,
+        "created": 1,
+        "history_read": true,
+        "submitted": 1
+      },
+      "library_renderer": true,
+      "removed": [
+        "podway"
+      ],
+      "status": "passed",
+      "workspaces": true
+    },
+    "remote-privacy": {
+      "controls": [
+        "workspace.root",
+        "failure.file",
+        "history item",
+        "remote:false"
+      ],
+      "native_gaori_cursor_observed": true,
+      "observed_remote_samples": 47,
+      "status": "passed"
+    },
+    "remote-read-only": {
+      "denied_operations": 5,
+      "external_output_visible": false,
+      "forbidden_argv": 0,
+      "forbidden_dispatches": 0,
+      "http_rejections": {
+        "cancel": 400,
+        "complete": 400,
+        "history item": 403,
+        "parsers detect": 400,
+        "run": 400
+      },
+      "inspected_controls": {
+        "checks": 14,
+        "workflows": 19
+      },
+      "mutation_controls": 0,
+      "status": "passed",
+      "traced_calls": 13
+    }
+  }
+}

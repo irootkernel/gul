@@ -172,6 +172,8 @@ directory before/after comparisons, per-scenario results, remote and desktop
 captures, redacted logs, and honest `unverified` disclosure for any
 unexercised surface (such as a physical handset).
 
+[Promoted E23-T4 evidence](../../evidence/aquarium/E23-T4/external-handoff/7661e9ef29a444f0e6ff929d51a7785bca70507eb91c809cbdf747f91e0e6d23/manifest.json)
+
 ## 6. Completion criteria
 
 INIT-03 completes when Gul E22, Podway `PANEL`, Gaori `LIVEM` and `OBSRV`,

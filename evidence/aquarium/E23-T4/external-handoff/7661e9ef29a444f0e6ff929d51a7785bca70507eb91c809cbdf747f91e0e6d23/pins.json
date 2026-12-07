@@ -1,0 +1,906 @@
+{
+  "app": {
+    "build_tags": [
+      "release"
+    ],
+    "channel": "candidate",
+    "files": {
+      "Gul Candidate.app/Contents/Info.plist": {
+        "mode": "0644",
+        "path": "Gul Candidate.app/Contents/Info.plist",
+        "sha256": "23960846f73663b54ba4be47a9a189f005c17008c8bec4bddbe3acf08be3e268"
+      },
+      "Gul Candidate.app/Contents/MacOS/gul": {
+        "mode": "0755",
+        "path": "Gul Candidate.app/Contents/MacOS/gul",
+        "sha256": "7661e9ef29a444f0e6ff929d51a7785bca70507eb91c809cbdf747f91e0e6d23"
+      }
+    },
+    "manifest_sha256": "sha256:33682516fb4a7e840d598684ad2d981cd0df502f1752fbec1f52bc2455d61947"
+  },
+  "argv_trace": {
+    "verified_binary_sha256": {
+      "gaori-obsrv005": "sha256:4583d287b8892aa68ed2482cace76d13d036f711933d7d90dd2767c45b5e6392",
+      "gaori-obsrv006": "sha256:1212df7a28bcbf949410691d062966044e6c3192514945c6b1233f1380a85de1",
+      "gaori-v0.1.20": "sha256:6f9b60e12d8903b971e9e75ea9ab6a8aea695dae955c35bd2801080e82023360",
+      "podway-panel": "sha256:0526c49568071d3b82412b8e7a28937fdc6b485e765cd3cbbeb6e4d5b63bc727",
+      "podway-v0.2.19": "sha256:03d8817bec6969c53c739acfefe36978d2334478b268d67897357c08c428eab4"
+    }
+  },
+  "candidate_sha256": "sha256:7661e9ef29a444f0e6ff929d51a7785bca70507eb91c809cbdf747f91e0e6d23",
+  "cli": {
+    "gaori-obsrv005": {
+      "errors": [
+        {
+          "action_class": "operator_repair",
+          "code": "artifact_integrity_error",
+          "exit_code": 3,
+          "retryable": false
+        },
+        {
+          "action_class": "refresh",
+          "code": "attempt_mismatch",
+          "exit_code": 3,
+          "retryable": false
+        },
+        {
+          "action_class": "operator_repair",
+          "code": "config_invalid",
+          "exit_code": 2,
+          "retryable": false
+        },
+        {
+          "action_class": "empty",
+          "code": "config_not_found",
+          "exit_code": 2,
+          "retryable": false
+        },
+        {
+          "action_class": "fix_request",
+          "code": "config_path_not_found",
+          "exit_code": 2,
+          "retryable": false
+        },
+        {
+          "action_class": "refresh",
+          "code": "cursor_invalid",
+          "exit_code": 2,
+          "retryable": false
+        },
+        {
+          "action_class": "target_incompatible",
+          "code": "excerpt_unverified_legacy",
+          "exit_code": 3,
+          "retryable": false
+        },
+        {
+          "action_class": "target_missing",
+          "code": "failure_not_found",
+          "exit_code": 3,
+          "retryable": false
+        },
+        {
+          "action_class": "fix_request",
+          "code": "input_unreadable",
+          "exit_code": 2,
+          "retryable": false
+        },
+        {
+          "action_class": "operator_repair",
+          "code": "internal_error",
+          "exit_code": 4,
+          "retryable": false
+        },
+        {
+          "action_class": "fix_request",
+          "code": "invalid_arguments",
+          "exit_code": 2,
+          "retryable": false
+        },
+        {
+          "action_class": "retry",
+          "code": "publish_in_progress",
+          "exit_code": 3,
+          "retryable": true
+        },
+        {
+          "action_class": "unavailable",
+          "code": "run_not_finished",
+          "exit_code": 3,
+          "retryable": false
+        },
+        {
+          "action_class": "target_missing",
+          "code": "run_not_found",
+          "exit_code": 3,
+          "retryable": false
+        }
+      ],
+      "read_schemas": [
+        {
+          "command": "excerpt",
+          "local_effects": [
+            "lock"
+          ],
+          "local_flags": [
+            "--summary"
+          ],
+          "remote": true,
+          "schema": "gaori.excerpt/v1",
+          "target": "repo"
+        },
+        {
+          "command": "runs show",
+          "local_effects": [
+            "lock"
+          ],
+          "remote": true,
+          "schema": "gaori.runs-show/v1",
+          "target": "repo"
+        }
+      ],
+      "sha256": "sha256:4583d287b8892aa68ed2482cace76d13d036f711933d7d90dd2767c45b5e6392",
+      "version": "v0.1.21"
+    },
+    "gaori-obsrv006": {
+      "errors": [
+        {
+          "action_class": "operator_repair",
+          "code": "artifact_integrity_error",
+          "exit_code": 3,
+          "retryable": false
+        },
+        {
+          "action_class": "refresh",
+          "code": "attempt_mismatch",
+          "exit_code": 3,
+          "retryable": false
+        },
+        {
+          "action_class": "operator_repair",
+          "code": "config_invalid",
+          "exit_code": 2,
+          "retryable": false
+        },
+        {
+          "action_class": "empty",
+          "code": "config_not_found",
+          "exit_code": 2,
+          "retryable": false
+        },
+        {
+          "action_class": "fix_request",
+          "code": "config_path_not_found",
+          "exit_code": 2,
+          "retryable": false
+        },
+        {
+          "action_class": "refresh",
+          "code": "cursor_invalid",
+          "exit_code": 2,
+          "retryable": false
+        },
+        {
+          "action_class": "target_incompatible",
+          "code": "excerpt_unverified_legacy",
+          "exit_code": 3,
+          "retryable": false
+        },
+        {
+          "action_class": "target_missing",
+          "code": "failure_not_found",
+          "exit_code": 3,
+          "retryable": false
+        },
+        {
+          "action_class": "fix_request",
+          "code": "input_unreadable",
+          "exit_code": 2,
+          "retryable": false
+        },
+        {
+          "action_class": "operator_repair",
+          "code": "internal_error",
+          "exit_code": 4,
+          "retryable": false
+        },
+        {
+          "action_class": "fix_request",
+          "code": "invalid_arguments",
+          "exit_code": 2,
+          "retryable": false
+        },
+        {
+          "action_class": "retry",
+          "code": "publish_in_progress",
+          "exit_code": 3,
+          "retryable": true
+        },
+        {
+          "action_class": "unavailable",
+          "code": "run_not_finished",
+          "exit_code": 3,
+          "retryable": false
+        },
+        {
+          "action_class": "target_missing",
+          "code": "run_not_found",
+          "exit_code": 3,
+          "retryable": false
+        }
+      ],
+      "read_schemas": [
+        {
+          "command": "config check",
+          "local_flags": [
+            "--config",
+            "--sample"
+          ],
+          "remote": true,
+          "schema": "gaori.config-check/v1",
+          "target": "repo"
+        },
+        {
+          "command": "excerpt",
+          "local_effects": [
+            "lock"
+          ],
+          "local_flags": [
+            "--summary"
+          ],
+          "remote": true,
+          "schema": "gaori.excerpt/v1",
+          "target": "repo"
+        },
+        {
+          "command": "parsers catalog",
+          "remote": true,
+          "schema": "gaori.parsers-catalog/v1",
+          "target": "none"
+        },
+        {
+          "command": "parsers detect",
+          "remote": false,
+          "schema": "gaori.parsers-detect/v1",
+          "target": "repo"
+        },
+        {
+          "command": "parsers list",
+          "remote": true,
+          "schema": "gaori.parsers-list/v1",
+          "target": "none"
+        },
+        {
+          "command": "runs estimate",
+          "local_flags": [
+            "--config"
+          ],
+          "remote": true,
+          "schema": "gaori.runs-estimate/v1",
+          "target": "repo"
+        },
+        {
+          "command": "runs list",
+          "local_effects": [
+            "lock"
+          ],
+          "remote": true,
+          "schema": "gaori.runs-list/v1",
+          "target": "repo"
+        },
+        {
+          "command": "runs show",
+          "local_effects": [
+            "lock"
+          ],
+          "remote": true,
+          "schema": "gaori.runs-show/v1",
+          "target": "repo"
+        },
+        {
+          "command": "runs stats",
+          "local_flags": [
+            "--config"
+          ],
+          "remote": true,
+          "schema": "gaori.runs-stats/v1",
+          "target": "repo"
+        }
+      ],
+      "sha256": "sha256:1212df7a28bcbf949410691d062966044e6c3192514945c6b1233f1380a85de1",
+      "version": "v0.2.0"
+    },
+    "gaori-v0.1.20": {
+      "errors": [],
+      "read_schemas": [],
+      "sha256": "sha256:6f9b60e12d8903b971e9e75ea9ab6a8aea695dae955c35bd2801080e82023360",
+      "version": "v0.1.20"
+    },
+    "podway-panel": {
+      "contract_manifest_digest": "sha256:59ac63a58840bf78726d8c4b5e33318344a06b2ed09bdea00e275e797a8a90af",
+      "read_schemas": [
+        {
+          "command": "delegation package",
+          "local_effects": [
+            "lock"
+          ],
+          "remote": false,
+          "route": "delegation.package",
+          "selector": "contract_generation",
+          "target": "worktree",
+          "variants": [
+            {
+              "schema": "podway.delegation-package-result/v2",
+              "selector_value": null
+            }
+          ]
+        },
+        {
+          "command": "delegation receipt",
+          "local_effects": [
+            "lock"
+          ],
+          "remote": false,
+          "route": "delegation.receipt",
+          "selector": "contract_generation",
+          "target": "worktree",
+          "variants": [
+            {
+              "schema": "podway.delegation-receipt-result/v2",
+              "selector_value": null
+            }
+          ]
+        },
+        {
+          "command": "evidence read",
+          "local_effects": [
+            "lock"
+          ],
+          "remote": false,
+          "route": "evidence.read",
+          "selector": "contract_generation",
+          "target": "worktree",
+          "variants": [
+            {
+              "schema": "podway.scoped-evidence-read-result/v1",
+              "selector_value": null
+            }
+          ]
+        },
+        {
+          "command": "group list",
+          "local_effects": [
+            "lock"
+          ],
+          "remote": true,
+          "route": "group.list",
+          "selector": "contract_generation",
+          "target": "worktree",
+          "variants": [
+            {
+              "schema": "podway.successor-group-list-result/v1",
+              "selector_value": null
+            }
+          ]
+        },
+        {
+          "command": "group prior-work",
+          "local_effects": [
+            "lock"
+          ],
+          "remote": true,
+          "route": "group.prior_work",
+          "selector": "contract_generation",
+          "target": "worktree",
+          "variants": [
+            {
+              "schema": "podway.successor-history-prior-work-result/v1",
+              "selector_value": null
+            }
+          ]
+        },
+        {
+          "command": "group show",
+          "local_effects": [
+            "lock"
+          ],
+          "remote": true,
+          "route": "group.show",
+          "selector": "contract_generation",
+          "target": "worktree",
+          "variants": [
+            {
+              "schema": "podway.successor-group-show-result/v1",
+              "selector_value": null
+            }
+          ]
+        },
+        {
+          "command": "history attempts",
+          "local_effects": [
+            "lock"
+          ],
+          "remote": true,
+          "route": "history.attempts",
+          "selector": "contract_generation",
+          "target": "worktree",
+          "variants": [
+            {
+              "schema": "podway.successor-history-attempts-result/v1",
+              "selector_value": null
+            }
+          ]
+        },
+        {
+          "command": "history blockers",
+          "local_effects": [
+            "lock"
+          ],
+          "remote": true,
+          "route": "history.blockers",
+          "selector": "contract_generation",
+          "target": "worktree",
+          "variants": [
+            {
+              "schema": "podway.successor-history-blockers-result/v1",
+              "selector_value": null
+            }
+          ]
+        },
+        {
+          "command": "history dag",
+          "local_effects": [
+            "lock"
+          ],
+          "remote": true,
+          "route": "history.dag",
+          "selector": "contract_generation",
+          "target": "worktree",
+          "variants": [
+            {
+              "schema": "podway.successor-history-dag-result/v1",
+              "selector_value": null
+            }
+          ]
+        },
+        {
+          "command": "history goal-revisions",
+          "local_effects": [
+            "lock"
+          ],
+          "remote": true,
+          "route": "history.goal_revisions",
+          "selector": "contract_generation",
+          "target": "worktree",
+          "variants": [
+            {
+              "schema": "podway.successor-goal-revision-history-result/v1",
+              "selector_value": null
+            }
+          ]
+        },
+        {
+          "command": "history item",
+          "local_effects": [
+            "lock"
+          ],
+          "remote": false,
+          "route": "history.item",
+          "selector": "contract_generation",
+          "target": "worktree",
+          "variants": [
+            {
+              "schema": "podway.successor-history-item-result/v1",
+              "selector_value": null
+            }
+          ]
+        },
+        {
+          "command": "integration show dolgorae",
+          "local_effects": [],
+          "remote": false,
+          "route": "integration.show",
+          "selector": "contract_generation",
+          "target": "worktree",
+          "variants": [
+            {
+              "schema": "podway.integration-settings-result/v1",
+              "selector_value": null
+            }
+          ]
+        },
+        {
+          "command": "outcome lookup",
+          "local_effects": [
+            "lock"
+          ],
+          "remote": false,
+          "route": "outcome.lookup",
+          "selector": "contract_generation",
+          "target": "worktree",
+          "variants": [
+            {
+              "schema": "podway.outcome-lookup-result/v1",
+              "selector_value": null
+            }
+          ]
+        },
+        {
+          "command": "preset explain",
+          "local_effects": [],
+          "remote": false,
+          "route": "preset.explain",
+          "selector": "contract_generation",
+          "target": "none",
+          "variants": [
+            {
+              "schema": "podway.successor-preset-result/v1",
+              "selector_value": null
+            }
+          ]
+        },
+        {
+          "command": "preset list",
+          "local_effects": [],
+          "remote": false,
+          "route": "preset.list",
+          "selector": "contract_generation",
+          "target": "none",
+          "variants": [
+            {
+              "schema": "podway.successor-preset-result/v1",
+              "selector_value": null
+            }
+          ]
+        },
+        {
+          "command": "preset show",
+          "local_effects": [],
+          "remote": false,
+          "route": "preset.show",
+          "selector": "contract_generation",
+          "target": "none",
+          "variants": [
+            {
+              "schema": "podway.successor-preset-result/v1",
+              "selector_value": null
+            }
+          ]
+        },
+        {
+          "command": "procedure check",
+          "local_effects": [],
+          "remote": false,
+          "route": "procedure.check",
+          "selector": "contract_generation",
+          "target": "none",
+          "variants": [
+            {
+              "schema": "podway.successor-authoring-result/v1",
+              "selector_value": null
+            }
+          ]
+        },
+        {
+          "command": "procedure format",
+          "local_effects": [],
+          "remote": false,
+          "route": "procedure.format",
+          "selector": "contract_generation",
+          "target": "none",
+          "variants": [
+            {
+              "schema": "podway.successor-authoring-result/v1",
+              "selector_value": null
+            }
+          ]
+        },
+        {
+          "command": "procedure graph",
+          "local_effects": [],
+          "remote": false,
+          "route": "procedure.graph",
+          "selector": "contract_generation",
+          "target": "none",
+          "variants": [
+            {
+              "schema": "podway.successor-authoring-result/v1",
+              "selector_value": null
+            }
+          ]
+        },
+        {
+          "command": "procedure lint",
+          "local_effects": [],
+          "remote": false,
+          "route": "procedure.lint",
+          "selector": "contract_generation",
+          "target": "none",
+          "variants": [
+            {
+              "schema": "podway.successor-authoring-result/v1",
+              "selector_value": null
+            }
+          ]
+        },
+        {
+          "command": "procedure preview",
+          "local_effects": [],
+          "remote": false,
+          "route": "procedure.preview",
+          "selector": "contract_generation",
+          "target": "none",
+          "variants": [
+            {
+              "schema": "podway.successor-authoring-result/v1",
+              "selector_value": null
+            }
+          ]
+        },
+        {
+          "command": "procedure scaffold",
+          "local_effects": [],
+          "remote": false,
+          "route": "procedure.scaffold",
+          "selector": "contract_generation",
+          "target": "none",
+          "variants": [
+            {
+              "schema": "podway.successor-authoring-result/v1",
+              "selector_value": null
+            }
+          ]
+        },
+        {
+          "command": "procedure show",
+          "local_effects": [],
+          "remote": false,
+          "route": "procedure.show",
+          "selector": "contract_generation",
+          "target": "none",
+          "variants": [
+            {
+              "schema": "podway.successor-authoring-result/v1",
+              "selector_value": null
+            }
+          ]
+        },
+        {
+          "command": "procedure validate",
+          "local_effects": [],
+          "remote": false,
+          "route": "procedure.validate",
+          "selector": "contract_generation",
+          "target": "none",
+          "variants": [
+            {
+              "schema": "podway.successor-authoring-result/v1",
+              "selector_value": null
+            }
+          ]
+        },
+        {
+          "command": "procedure vet",
+          "local_effects": [],
+          "remote": false,
+          "route": "procedure.vet",
+          "selector": "contract_generation",
+          "target": "none",
+          "variants": [
+            {
+              "schema": "podway.successor-authoring-result/v1",
+              "selector_value": null
+            }
+          ]
+        },
+        {
+          "command": "archive list",
+          "local_effects": [
+            "lock"
+          ],
+          "remote": true,
+          "route": "session.archive_list",
+          "selector": "contract_generation",
+          "target": "worktree",
+          "variants": [
+            {
+              "schema": "podway.session-archive-list-result/v2",
+              "selector_value": null
+            }
+          ]
+        },
+        {
+          "command": "archive list --limit",
+          "local_effects": [
+            "lock"
+          ],
+          "remote": true,
+          "route": "session.archive_list",
+          "selector": "contract_generation",
+          "target": "worktree",
+          "variants": [
+            {
+              "schema": "podway.session-archive-list-result/v3",
+              "selector_value": null
+            }
+          ]
+        },
+        {
+          "command": "archive show",
+          "local_effects": [
+            "lock"
+          ],
+          "remote": true,
+          "route": "session.archive_show",
+          "selector": "contract_generation",
+          "target": "worktree",
+          "variants": [
+            {
+              "schema": "podway.successor-session-archive-show-result/v1",
+              "selector_value": null
+            }
+          ]
+        },
+        {
+          "command": "next",
+          "local_effects": [
+            "lock"
+          ],
+          "remote": false,
+          "route": "session.next",
+          "selector": "contract_generation",
+          "target": "worktree",
+          "variants": [
+            {
+              "schema": "podway.observation-result/v7",
+              "selector_value": null
+            }
+          ]
+        },
+        {
+          "command": "observe",
+          "local_effects": [
+            "lock"
+          ],
+          "remote": true,
+          "route": "session.observe",
+          "selector": "contract_generation",
+          "target": "worktree",
+          "variants": [
+            {
+              "schema": "podway.observation-result/v7",
+              "selector_value": 1
+            },
+            {
+              "schema": "podway.observation-result/v8",
+              "selector_value": 2
+            }
+          ]
+        },
+        {
+          "command": "status",
+          "local_effects": [
+            "lock"
+          ],
+          "remote": true,
+          "route": "session.status",
+          "selector": "contract_generation",
+          "target": "worktree",
+          "variants": [
+            {
+              "schema": "podway.observation-result/v7",
+              "selector_value": null
+            }
+          ]
+        },
+        {
+          "command": "status --compact",
+          "local_effects": [
+            "lock"
+          ],
+          "remote": true,
+          "route": "session.status",
+          "selector": "contract_generation",
+          "target": "worktree",
+          "variants": [
+            {
+              "schema": "podway.scoped-compact-status-result/v1",
+              "selector_value": null
+            }
+          ]
+        },
+        {
+          "command": "status --verbose",
+          "local_effects": [
+            "lock"
+          ],
+          "remote": true,
+          "route": "session.status",
+          "selector": "contract_generation",
+          "target": "worktree",
+          "variants": [
+            {
+              "schema": "podway.scoped-verbose-status-result/v1",
+              "selector_value": null
+            }
+          ]
+        },
+        {
+          "command": "version --identity",
+          "local_effects": [],
+          "remote": false,
+          "route": "version",
+          "selector": "contract_generation",
+          "target": "none",
+          "variants": [
+            {
+              "schema": "podway.version-result/v2",
+              "selector_value": null
+            }
+          ]
+        },
+        {
+          "command": "version --read-schemas",
+          "local_effects": [],
+          "remote": false,
+          "route": "version",
+          "selector": "contract_generation",
+          "target": "none",
+          "variants": [
+            {
+              "schema": "podway.read-profile-result/v1",
+              "selector_value": null
+            }
+          ]
+        }
+      ],
+      "sha256": "sha256:0526c49568071d3b82412b8e7a28937fdc6b485e765cd3cbbeb6e4d5b63bc727",
+      "version": "v0.2.19"
+    },
+    "podway-v0.2.19": {
+      "contract_manifest_digest": "sha256:5adf1b330eadafaf6f5e72f3741d0289c76a6d1753fb39a88ee0fd3ccae0c5ea",
+      "sha256": "sha256:03d8817bec6969c53c739acfefe36978d2334478b268d67897357c08c428eab4",
+      "version": "v0.2.19"
+    }
+  },
+  "direct_registrations": [
+    "podway-panel",
+    "gaori-obsrv006"
+  ],
+  "fixture_sha256": "sha256:edc30bc48e3948752f3a69ceb0925f79d35a4f095af95420e62440a98f448221",
+  "git_head": "4be26955e03853aeb933de1ab77d7103d02dfda5",
+  "source": {
+    "dirty": true,
+    "git_head": "4be26955e03853aeb933de1ab77d7103d02dfda5",
+    "production_files_changed": 0,
+    "tracked_changes": [
+      {
+        "path": "TESTING.md",
+        "sha256": "12a589688ee5727c99c65a1c1d695fa47bfdfd9032af22670d29efa3b4c98ef6"
+      }
+    ],
+    "untracked_files": [
+      {
+        "path": "test/acceptance/init03/README.md",
+        "sha256": "af5374fbe3edd1404ce47aeab9983fc01fd5a267fa97c28805faea1d5a5ef8a8"
+      },
+      {
+        "path": "test/acceptance/init03/cmd/fixture/main.go",
+        "sha256": "c1dc7b19d0293c9c248ee37b1fc0e8249ffbbd27b58b7ff8619b0605fca1e685"
+      },
+      {
+        "path": "test/acceptance/init03/evidence.py",
+        "sha256": "f143d55d04891b29144f3f84c4a3507926da7800c8162dc06eff98f6882089e2"
+      },
+      {
+        "path": "test/acceptance/init03/run.py",
+        "sha256": "bfd1543ba0881c3e576c8d08452affb2bdf969ec9083f3d3217c9b942700ebfd"
+      },
+      {
+        "path": "test/acceptance/init03/scenarios.py",
+        "sha256": "0e857a92f0622b94e1c687f5d091b0c564b21a7ef7b134c70e8dfe0809d766cf"
+      }
+    ],
+    "working_diff_sha256": "29f24da8d81554b46833b72ee23d186e5bc8409898e1d888e051c290bfe37c5f"
+  }
+}

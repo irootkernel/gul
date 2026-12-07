@@ -1,0 +1,71 @@
+{
+  "chrome_version": "Google Chrome 158.0.8127.108",
+  "cleanup": {
+    "open_files": 0,
+    "remaining_processes": 0,
+    "remaining_scratch": 0
+  },
+  "commands": {
+    "TestToolReadOnly": 0,
+    "git diff --check": 0,
+    "make app": 0,
+    "make check": 0,
+    "scripts/check-sot.sh": 0,
+    "scripts/test-sot.mjs": 0
+  },
+  "live_seconds": 579.239,
+  "protected_after": {
+    ".dolgorae": {
+      "entries": 414,
+      "exists": true,
+      "metadata_sha256": "sha256:be5d69365eabad214975aae3f0f8cdc01830f56d136ba06cf75654e3337ca400"
+    },
+    ".haepari": {
+      "entries": 0,
+      "exists": false,
+      "metadata_sha256": "sha256:37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+    },
+    ".sorage": {
+      "entries": 1173,
+      "exists": true,
+      "metadata_sha256": "sha256:3e1f63b11e05046f66e462e20bdb6966611e2c5631132bce7d7b906511f6e66f"
+    },
+    "Gul": {
+      "entries": 7,
+      "exists": true,
+      "metadata_sha256": "sha256:22d9b6120530d05663309420e51f1da0143d92647c056d7905389e21d7556015"
+    },
+    "Haeryong": {
+      "entries": 18,
+      "exists": true,
+      "metadata_sha256": "sha256:bcec374d760f7529f2a609e2d5129281a39421ff721fa006b36f89834837db01"
+    }
+  },
+  "protected_before": {
+    ".dolgorae": {
+      "entries": 414,
+      "exists": true,
+      "metadata_sha256": "sha256:be5d69365eabad214975aae3f0f8cdc01830f56d136ba06cf75654e3337ca400"
+    },
+    ".haepari": {
+      "entries": 0,
+      "exists": false,
+      "metadata_sha256": "sha256:37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+    },
+    ".sorage": {
+      "entries": 1173,
+      "exists": true,
+      "metadata_sha256": "sha256:3e1f63b11e05046f66e462e20bdb6966611e2c5631132bce7d7b906511f6e66f"
+    },
+    "Gul": {
+      "entries": 7,
+      "exists": true,
+      "metadata_sha256": "sha256:22d9b6120530d05663309420e51f1da0143d92647c056d7905389e21d7556015"
+    },
+    "Haeryong": {
+      "entries": 18,
+      "exists": true,
+      "metadata_sha256": "sha256:bcec374d760f7529f2a609e2d5129281a39421ff721fa006b36f89834837db01"
+    }
+  }
+}

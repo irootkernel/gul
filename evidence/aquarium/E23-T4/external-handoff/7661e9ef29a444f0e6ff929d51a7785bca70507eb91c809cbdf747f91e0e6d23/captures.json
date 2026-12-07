@@ -1,0 +1,63 @@
+{
+  "desktop": {
+    "areas": {
+      "Checks": [
+        "\uc810\uac80",
+        "\uc2e4\ud589 \ubaa9\ub85d"
+      ],
+      "Settings": [
+        "\uc124\uc815",
+        "\uad00\uce21\ub41c \ub2e4\uc774\uc81c\uc2a4\ud2b8 \ucc44\ud0dd",
+        "\ub2e4\uc774\uc81c\uc2a4\ud2b8 \ucc44\ud0dd \ud655\uc778"
+      ],
+      "Workflows": [
+        "\uc6cc\ud06c\ud50c\ub85c",
+        "\uc6cc\ud06c\ud2b8\ub9ac"
+      ],
+      "Workspaces": [
+        "\uc6cc\ud06c\uc2a4\ud398\uc774\uc2a4 \ud30c\uc77c & Diff",
+        "Active"
+      ]
+    },
+    "candidate_ax": "unverified",
+    "candidate_native_started": true,
+    "kind": "gul_test_probe WKWebView",
+    "probe_sha256": "sha256:decb4f97b65b4819f523a4b2356de94d257245d695dff5ed73b29817cf4bf65e"
+  },
+  "remote": {
+    "areas": {
+      "Checks": [
+        "\uc810\uac80"
+      ],
+      "Settings": [
+        "\uc124\uc815"
+      ],
+      "Workflows": [
+        "\uc6cc\ud06c\ud50c\ub85c"
+      ],
+      "Workspaces": [
+        "\uc6cc\ud06c\uc2a4\ud398\uc774\uc2a4 \ud30c\uc77c & Diff"
+      ]
+    },
+    "desktop_authority": false,
+    "excerpt": {
+      "redaction_warning": "Gaori \ubb38\uc11c\uc5d0 \ub9c8\uc2a4\ud0b9\uc774 \uc124\uc815\ub418\uc5b4 \uc788\uc9c0 \uc54a\uc2b5\ub2c8\ub2e4.",
+      "text": "<b>INIT-03 excerpt</b>",
+      "verified": true
+    },
+    "fresh_reads": {
+      "checks_status": "failed",
+      "workflows_revision": 8
+    },
+    "kind": "Chrome 158 remote",
+    "viewport": [
+      390,
+      844
+    ],
+    "workflows_graph": {
+      "active_node": "review",
+      "edges": 1048,
+      "nodes": 136
+    }
+  }
+}
