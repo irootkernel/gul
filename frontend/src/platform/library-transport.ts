@@ -3,6 +3,7 @@ import type {HostIdentity, HostRequest, HostTransport} from "../../vendor/haeryo
 export type CockpitFocus = "focused" | "visible" | "hidden";
 type PodwayWorkspace = {tool: "podway"; workspace: string};
 type GaoriWorkspace = {tool: "gaori"; workspace: string};
+type SanhoWorkspace = {tool: "sanho"; workspace: string};
 type SessionSelector = {SessionID: string; Archived?: true};
 type DefinitionSelector = SessionSelector & {DefinitionDigest: string; ExecutionID?: string};
 type GroupSelector = SessionSelector & {ExecutionID: string};
@@ -36,9 +37,13 @@ type ChecksInvoke = GaoriWorkspace & (
   (Extract<ChecksReads, Record<"operation", "runs list" | "runs show" | "excerpt">> & {worktree_ref: string}) |
   (Extract<ChecksReads, Record<"operation", "runs stats" | "runs estimate">> & {worktree_ref?: never})
 );
+export type SanhoRead = {operation: "status" | "preview" | "sync --inspect"; cli?: never} |
+  {operation: "log"; cli: {Limit: number}};
+type SanhoInvoke = SanhoWorkspace & {worktree_ref: string} & SanhoRead;
+type UsageInvoke = {tool: "gaebokchi"; operation: "snapshot" | ""; workspace?: never; worktree_ref?: never; cli?: never};
 type CockpitInputs = {
-  ListWorktrees: PodwayWorkspace | GaoriWorkspace;
-  Invoke: (PodwayWorkspace & {worktree_ref: string} & CockpitRead) | ChecksInvoke;
+  ListWorktrees: PodwayWorkspace | GaoriWorkspace | SanhoWorkspace;
+  Invoke: (PodwayWorkspace & {worktree_ref: string} & CockpitRead) | ChecksInvoke | SanhoInvoke | UsageInvoke;
   Watch: (PodwayWorkspace | GaoriWorkspace) & {review: ""; worktree_ref: string; worktree_refs: string[]; after?: string; focus: CockpitFocus};
   Focus: {subscription: string; focus: CockpitFocus};
 };
@@ -56,6 +61,10 @@ export const object = (value: unknown): Record<string, unknown> | undefined =>
 export const rows = (value: unknown): Record<string, unknown>[] =>
   Array.isArray(value) ? value.filter((row): row is Record<string, unknown> => object(row) !== undefined) : [];
 export const text = (value: unknown): string => typeof value === "string" ? value : "";
+export function cockpitObservedAt(value: unknown): value is string {
+  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/.test(value) &&
+    Number.isFinite(Date.parse(value));
+}
 
 export async function* readCockpitLines(body: ReadableStream<Uint8Array>, signal: AbortSignal) {
   const reader = body.getReader();

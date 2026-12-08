@@ -7,8 +7,10 @@ import type {AuthClient} from "./auth-client";
 import type {CockpitRequest} from "./platform/library-transport";
 import {createWorkflowsClient, type WorkflowsClient} from "./workflows-client";
 import {createChecksClient, type ChecksClient} from "./checks-client";
+import {createDocsSyncClient, type DocsSyncClient} from "./docs-sync-client";
+import {createUsageClient, type UsageClient} from "./usage-client";
 
-export interface ReadClients {diagnostics: Client<typeof DiagnosticsService>;push: Client<typeof PushService>;settings: Client<typeof SettingsService>;workspaces: Client<typeof WorkspaceService>;attachments: Pick<Client<typeof AttachmentService>, "stageAttachment" | "discardAttachment">;files: FileClient;operator: Client<typeof OperatorService>;sessions: Client<typeof SessionService>;conversation: Client<typeof ConversationService>;events: Client<typeof EventsService>;stepUp?: AuthClient["stepUp"];workflows?: WorkflowsClient;checks?: ChecksClient}
+export interface ReadClients {diagnostics: Client<typeof DiagnosticsService>;push: Client<typeof PushService>;settings: Client<typeof SettingsService>;workspaces: Client<typeof WorkspaceService>;attachments: Pick<Client<typeof AttachmentService>, "stageAttachment" | "discardAttachment">;files: FileClient;operator: Client<typeof OperatorService>;sessions: Client<typeof SessionService>;conversation: Client<typeof ConversationService>;events: Client<typeof EventsService>;stepUp?: AuthClient["stepUp"];workflows?: WorkflowsClient;checks?: ChecksClient;docsSync?: DocsSyncClient;usage?: UsageClient}
 export function createReadClients(transport: Transport, stepUp?: AuthClient["stepUp"], cockpit?: CockpitRequest): ReadClients {
   const files = createClient(FileService, transport);
   return {diagnostics: createClient(DiagnosticsService, transport),push: createClient(PushService, transport),settings: createClient(SettingsService, transport), workspaces: createClient(WorkspaceService, transport), attachments: createClient(AttachmentService, transport), files: {
@@ -19,7 +21,8 @@ export function createReadClients(transport: Transport, stepUp?: AuthClient["ste
     refreshFiles: request => files.refreshFiles(request),
     listChangedFiles: request => files.listChangedFiles(request),
   }, operator: createClient(OperatorService, transport), sessions: createClient(SessionService, transport), conversation: createClient(ConversationService, transport), events: createClient(EventsService, transport), ...(stepUp ? {stepUp} : {}),
-    ...(cockpit ? {workflows: createWorkflowsClient(cockpit), checks: createChecksClient(cockpit)} : {})};
+    ...(cockpit ? {workflows: createWorkflowsClient(cockpit), checks: createChecksClient(cockpit),
+      docsSync: createDocsSyncClient(cockpit), usage: createUsageClient(cockpit)} : {})};
 }
 export function validateSummary(s: SessionSummary): SessionSummary {
   if (!s.sessionId || s.sessionId.length > 256 || !s.workspaceId || !s.name || s.name.length > 256 ||

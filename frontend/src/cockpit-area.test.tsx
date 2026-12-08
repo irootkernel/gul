@@ -6,6 +6,7 @@ import {checksCopy, cockpitCopy, workflowsCopy} from "./i18n/ko";
 import {createReadClients, type ReadClients} from "./read-clients";
 import {cockpitAreas, formatRoute, readRoute} from "./read-router";
 import {createWorkflowsClient} from "./workflows-client";
+import {runCockpitView} from "./cockpit-view-test-fixture";
 
 test("the eight cockpit links round-trip and retain the selected Workspace", () => {
   const active = {kind: "cockpit", area: "checks", workspaceId: "workspace-7a"} as const;
@@ -90,4 +91,50 @@ test("the authenticated cockpit client mounts Checks for the selected Workspace 
   expect(calls).toHaveLength(0);
   await clients.checks!.list("work", new AbortController().signal);
   expect(calls).toEqual([{operation: "ListWorktrees", input: {tool: "gaori", workspace: "work"}}]);
+});
+
+test("Docs sync and Usage ignore the other client's absence, health and request failures", () => {
+  runCockpitView(`
+    const {CockpitAreaView} = await import("./frontend/src/cockpit-area.tsx");
+    const {createDocsSyncClient} = await import("./frontend/src/docs-sync-client.ts");
+    const {createUsageClient} = await import("./frontend/src/usage-client.ts");
+    const {cockpitCopy} = await import("./frontend/src/i18n/ko.ts");
+    const cases = ["missing client", "absent", "unregistered", "disabled", "incompatible", "unavailable", "request failure"];
+    for (const area of ["docs-sync", "usage"]) for (const scenario of cases) {
+      healthQueries.clear();
+      const goodTool = area === "docs-sync" ? "sanho" : "gaebokchi";
+      const other = area === "docs-sync" ? "gaebokchi" : "sanho";
+      const calls = [], health = [];
+      const client = async (method, input) => {
+        calls.push(input);
+        if (input.tool === other) return Response.json({code: "unavailable"}, {status: 503});
+        if (method === "ListWorktrees") return Response.json({workspace: "work", current_worktree_ref: ref("a"), worktrees: [{worktree_ref: ref("a")}]});
+        if (input.tool === "gaebokchi") return usageReply("ready", "available-usage");
+        return Response.json({observed_at: observed("00"), data: {base: {commit: "available-docs"}}});
+      };
+      const clients = {settings: {async listTools(input) {
+        health.push(input);
+        if (input.toolId === other && scenario === "request failure") throw Error("other failed");
+        return {tools: [{toolId: goodTool, health: "compatible"}, {toolId: other, health: scenario, registration: {enabled: scenario !== "disabled"}}]};
+      }}};
+      if (goodTool === "sanho" || scenario !== "missing client") clients.docsSync = createDocsSyncClient(client);
+      if (goodTool === "gaebokchi" || scenario !== "missing client") clients.usage = createUsageClient(client);
+      const app = react.createElement(CockpitAreaView, {clients, route: {kind: "cockpit", area, workspaceId: "work"},
+        navigate() {}, libraryUnavailable: false, onWorkspaceChange() {}});
+      let page = await draw(app);
+      assert.ok(page.includes(cockpitCopy.areas[area].label));
+      assert.equal(health.length, 1);
+      assert.deepEqual(health[0], {toolId: goodTool, workspaceId: area === "docs-sync" ? "work" : undefined});
+      if (area === "docs-sync") {
+        click(docs.reads.status);
+        page = await draw(app);
+        assert.ok(page.includes("available-docs"));
+        assert.deepEqual(calls, [{tool: "sanho", workspace: "work"}, {tool: "sanho", workspace: "work", worktree_ref: ref("a"), operation: "status"}]);
+      } else {
+        assert.ok(page.includes("available-usage"));
+        assert.deepEqual(calls, [{tool: "gaebokchi", operation: "snapshot"}]);
+      }
+      await draw(null);
+    }
+  `);
 });

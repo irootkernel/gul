@@ -518,3 +518,67 @@ export const checksCopy = {
     invalid_request: "조회 조건을 확인해 주세요",
   } as Record<string, string>,
 };
+
+export const docsSyncCopy = {
+  reads: {status: "상태 조회", log: "로그 조회", preview: "미리보기", "sync --inspect": "동기화 점검"},
+  refresh: "현재 결과 새로고침", refreshWorktrees: "워크트리 새로고침",
+  worktreesFailed: "워크트리 목록을 읽지 못했습니다.", noWorktrees: "선택할 워크트리가 없습니다.",
+  workspacesFailed: "워크스페이스 목록을 읽지 못했습니다.", noWorkspaces: "선택할 워크스페이스가 없습니다.",
+  empty: "Sanho가 관리하는 워크트리가 아니거나 Git 루트의 하위 디렉터리입니다.",
+  noneReported: "보고된 항목 없음", noBase: "기준 커밋 없음", observedAt: "Gul 관측 시각 (UTC)",
+  base: "기준 커밋", canonicalHead: "표준 문서 HEAD", age: "마지막 가져오기 후 경과(초)",
+  behind: "뒤처진 커밋", ahead: "앞선 커밋", publication: "게시 대기", syncPreview: "동기화 미리보기",
+  workingCopy: "작업본 문서", clean: "변경 없음", changed: "변경 있음", pending: "대기 중", noPending: "대기 없음",
+  noConflicts: "충돌 없음", hasConflicts: "충돌 있음",
+  siblings: "다른 워크트리", siblingBase: "다른 워크트리 기준 커밋", siblingMine: "이 워크트리와 비교",
+  siblingHead: "표준 문서 HEAD와 비교", siblingUpdated: "마지막 업데이트", blocked: "차단됨", verdict: "판정",
+  conflicts: "충돌 경로", commit: "문서 커밋", applicationCommit: "애플리케이션 커밋", tip: "애플리케이션 브랜치 끝 커밋",
+  logCap: (limit: number) => `로그 조회 상한 ${limit}개에 도달했습니다.`,
+  inspect: {
+    state: "점검 상태", head: "애플리케이션 HEAD", note: "동기화 기록", checks: "점검 항목",
+    entryHead: "동기화 시작 시 애플리케이션 HEAD", entryTree: "동기화 시작 시 문서 트리", mergedTree: "병합 문서 트리",
+    previousBase: "이전 기준 커밋", previousBaseTree: "이전 기준 트리", target: "대상 문서 커밋", targetTree: "대상 문서 트리",
+    reason: "사유", paths: "경로", comparison: "문서 트리 비교", expectedTree: "예상 트리", actualTree: "실제 트리",
+    allowedChanges: "허용된 변경", unexpectedChanges: "예상 밖의 변경", continuation: "동기화 재개 상태",
+    ready: "재개 가능", notReady: "재개할 수 없음", recoveryId: "복구 ID",
+  },
+  errors: {
+    invalid: "워크트리 참조를 확인할 수 없습니다. 워크트리 새로고침을 눌러 주세요.",
+    denied: "이 워크트리의 문서 상태를 조회할 권한이 없습니다.",
+    incompatible: "Sanho 또는 선택한 워크트리가 호환되지 않습니다.",
+    v1Workspace: "이 워크트리는 이전 Sanho 형식을 사용합니다.",
+    registryLock: "Sanho 레지스트리가 사용 중입니다. 잠시 후 다시 조회해 주세요.",
+    overflow: "Sanho 응답이 크기 한도를 초과했습니다.",
+    upstream: "Sanho에서 문서 상태를 읽지 못했습니다.",
+    unavailable: "Sanho를 사용할 수 없습니다.", failed: "문서 상태를 불러오지 못했습니다.",
+  },
+};
+
+export const usageCopy = {
+  refresh: "사용량 새로고침", loading: "저장된 사용량을 읽는 중입니다.", refreshing: "사용량을 조회하는 중입니다.",
+  empty: "저장된 사용량이 없습니다. 사용량 새로고침을 눌러 주세요.", noResults: "보고된 사용량 항목이 없습니다.",
+  fetchedAt: "사용량 조회 시각 (UTC)", lastFetchedAt: "마지막 사용량 조회 시각 (UTC)",
+  period: "집계 기간", periodUnreported: "집계 기간 미보고", resetAt: "초기화 시각",
+  measurement: "사용량", measurementMissing: "측정값 미보고",
+  timeout: "사용량 조회 시간이 초과되었습니다.", cancelled: "사용량 조회가 취소되었습니다.",
+  busy: "다른 사용량 조회가 진행 중입니다.", cooldown: "원격 사용량은 5분에 한 번 조회할 수 있습니다.",
+  errors: {
+    denied: "사용량을 조회할 권한이 없습니다.", incompatible: "Gaebokchi가 호환되지 않습니다.",
+    unavailable: "Gaebokchi를 사용할 수 없습니다.", queryFailed: "Gaebokchi 사용량 조회에 실패했습니다.",
+    overflow: "Gaebokchi 응답이 크기 한도를 초과했습니다.", failed: "사용량을 불러오지 못했습니다.",
+  },
+  status: {
+    ok: "측정됨", not_measured: "측정값 아님", unknown_status: "인식할 수 없는 상태", cancelled: "취소됨",
+    "not_applicable/monthly": "월간 요금제에는 적용되지 않음", "not_applicable/api_key": "API 키 계정에는 적용되지 않음",
+    "unavailable/no_weekly": "주간 사용량을 제공하지 않음", "unavailable/period": "집계 기간의 사용량을 확인할 수 없음",
+    "unavailable/no_data": "사용량 데이터 없음", auth_required: "인증 필요", unsupported: "지원하지 않음",
+    cli_not_found: "제공자 CLI를 찾을 수 없음", home_not_found: "계정 홈을 찾을 수 없음", home_error: "계정 홈 오류",
+    timeout: "시간 초과", protocol_error: "프로토콜 오류", provider_error: "제공자 오류", cleanup_failed: "정리 실패",
+  },
+};
+
+export const manualToolCopy = {
+  loading: toolRegistryCopy.loading, disabled: "도구가 비활성화되어 있습니다.", missing: "도구를 찾을 수 없습니다.",
+  busy: cockpitCopy.state.busy, incompatible: cockpitCopy.state.incompatible, unavailable: cockpitCopy.state.unavailable,
+  target_incompatible: "연결된 워크트리가 호환되지 않습니다.",
+};

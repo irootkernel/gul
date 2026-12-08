@@ -7,6 +7,8 @@ import {LibraryFrame} from "./library-frame";
 import type {LibraryRequest} from "./platform/library-transport";
 import {WorkflowsView} from "./workflows-view";
 import {ChecksView} from "./checks-view";
+import {DocsSyncView} from "./docs-sync-view";
+import {UsageView} from "./usage-view";
 
 type AreaRoute = Extract<ReadRoute, {kind: "cockpit"}>;
 export type CockpitAreaState = keyof typeof copy.state;
@@ -47,6 +49,12 @@ export function CockpitAreaView({clients, route, navigate, libraryUnavailable, l
   if (route.area === "library" && libraryRequest) return <LibraryFrame key={route.workspaceId ?? ""} clients={clients} request={libraryRequest} workspace={route.workspaceId} navigate={navigate} libraryUnavailable={libraryUnavailable} desktop={desktop === true} />;
   if (route.area === "workflows" && clients.workflows) return <WorkflowsView clients={clients} client={clients.workflows} workspace={route.workspaceId} onWorkspaceChange={onWorkspaceChange} />;
   if (route.area === "checks" && clients.checks) return <ChecksView clients={clients} client={clients.checks} workspace={route.workspaceId} onWorkspaceChange={onWorkspaceChange} />;
+  if (route.area === "docs-sync") return clients.docsSync
+    ? <DocsSyncView clients={clients} client={clients.docsSync} workspace={route.workspaceId} onWorkspaceChange={onWorkspaceChange} />
+    : <section className="read-form-card"><h1>{copy.areas["docs-sync"].label}</h1><CockpitAreaState state="unavailable" /></section>;
+  if (route.area === "usage") return clients.usage
+    ? <UsageView clients={clients} client={clients.usage} />
+    : <section className="read-form-card"><h1>{copy.areas.usage.label}</h1><CockpitAreaState state="unavailable" /></section>;
   return <ToolArea clients={clients} route={route} />;
 }
 

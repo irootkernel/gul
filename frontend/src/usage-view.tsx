@@ -1,0 +1,121 @@
+import {useCallback, useEffect, useRef, useState} from "react";
+import {cockpitCopy, manualToolCopy, toolRegistryCopy, usageCopy as copy} from "./i18n/ko";
+import {text} from "./platform/library-transport";
+import type {ReadClients} from "./read-clients";
+import {readToolState, useToolHealth} from "./tool-health";
+import {UntrustedText} from "./untrusted-text";
+import {UsageError, type UsageClient, type UsageResult, type UsageSnapshot} from "./usage-client";
+
+function errorMessage(error: UsageError) {
+  switch (error.status) {
+    case 403: return copy.errors.denied;
+    case 409: return copy.errors.incompatible;
+    case 429:
+      if (error.code === "busy") return copy.busy;
+      if (error.code === "usage_cooldown") return copy.cooldown;
+      return copy.errors.failed;
+    case 502:
+      if (error.code === "output_overflow") return copy.errors.overflow;
+      if (error.code === "USAGE_QUERY_FAILED") return copy.errors.queryFailed;
+      return copy.errors.failed;
+    case 503: return copy.errors.unavailable;
+    default: return copy.errors.failed;
+  }
+}
+
+export function UsageRows({snapshot}: {snapshot: UsageSnapshot}) {
+  return <>
+    <p className="checks-observed">{copy.fetchedAt} <time dateTime={snapshot.observed_at}><UntrustedText text={snapshot.observed_at} /></time></p>
+    {snapshot.rows.length === 0 ? <p>{copy.noResults}</p> : <ul className="checks-records">{snapshot.rows.map((row, i) => {
+      const status = text(row.status) as keyof typeof copy.status;
+      const percent = row.used_percent;
+      const period = text(row.period);
+      const reset = text(row.reset_at);
+      const account = text(row.account);
+      return <li key={i}>
+        <strong><UntrustedText text={text(row.provider)} /></strong>{account && <> <UntrustedText text={account} /></>}
+        <dl className="read-observation-fields">
+          <dt>{copy.measurement}</dt><dd>{status === "ok" ?
+            (typeof percent === "number" && Number.isFinite(percent) ? `${percent}%` : copy.measurementMissing) :
+            Object.hasOwn(copy.status, status) ? copy.status[status] : copy.status.unknown_status}</dd>
+          <dt>{copy.period}</dt><dd>{period ? <UntrustedText text={period} /> : copy.periodUnreported}</dd>
+          {period && reset && <><dt>{copy.resetAt}</dt><dd><UntrustedText text={reset} /></dd></>}
+        </dl>
+        {row.cleanup_failed === true && <p>{copy.status.cleanup_failed}</p>}
+      </li>;
+    })}</ul>}
+  </>;
+}
+
+export function UsageView({clients, client}: {clients: ReadClients; client: UsageClient}) {
+  const tools = useToolHealth(clients, "gaebokchi", undefined, {manual: true});
+  const health = readToolState(tools, "gaebokchi");
+  const readable = health === undefined || health === "busy";
+  const canLoadSnapshot = readable && !tools.isFetching && (tools.isFetchedAfterMount ?? !tools.isFetching);
+  const [snapshot, setSnapshot] = useState<UsageSnapshot>();
+  const [notice, setNotice] = useState<UsageResult["state"] | UsageError>();
+  const [pending, setPending] = useState<"snapshot" | "refresh">();
+  const started = useRef(false);
+  const sequence = useRef(0);
+  const active = useRef<{controller: AbortController; kind: "snapshot" | "refresh"}>(undefined);
+
+  const load = useCallback(async (kind: "snapshot" | "refresh") => {
+    if (active.current?.kind === "refresh") return;
+    started.current = true;
+    const token = ++sequence.current;
+    active.current?.controller.abort();
+    const controller = new AbortController();
+    active.current = {controller, kind};
+    const {signal} = controller;
+    const current = () => token === sequence.current && !signal.aborted;
+    setNotice(undefined);
+    setPending(kind);
+    try {
+      const result = await client[kind](signal);
+      if (!current()) return;
+      if ("snapshot" in result && result.snapshot) setSnapshot(result.snapshot);
+      setNotice(result.state);
+    } catch (error) {
+      if (current()) setNotice(error instanceof UsageError ? error : new UsageError(0));
+    } finally {
+      if (current()) {
+        active.current = undefined;
+        setPending(undefined);
+      }
+    }
+  }, [client]);
+
+  useEffect(() => () => {
+    started.current = false;
+    active.current?.controller.abort();
+    active.current = undefined;
+  }, [client]);
+
+  useEffect(() => {
+    if (!canLoadSnapshot) return;
+    let retired = false;
+    queueMicrotask(() => {
+      if (!retired && !started.current) void load("snapshot");
+    });
+    return () => {retired = true;};
+  }, [canLoadSnapshot, load]);
+
+  return <section className="read-form-card read-observation">
+    <h1>{cockpitCopy.areas.usage.label}</h1>
+    <div className="checks-controls">
+      <button type="button" disabled={tools.isFetching} onClick={() => void tools.refetch()}>{toolRegistryCopy.retry}</button>
+      <button type="button" disabled={!readable || pending === "refresh"} onClick={() => void load("refresh")}>{copy.refresh}</button>
+    </div>
+    {health && <p className="read-banner" role="status">{manualToolCopy[health]}</p>}
+    {pending && <p role="status">{pending === "refresh" ? copy.refreshing : copy.loading}</p>}
+    {!snapshot && notice === "empty" && <p role="status">{copy.empty}</p>}
+    {(notice === "timeout" || notice === "cancelled") && <p className="read-banner" role="status">{copy[notice]}</p>}
+    {notice instanceof UsageError && <p className="read-error" role="status">
+      {errorMessage(notice)}
+      {notice.status === 429 && notice.code === "usage_cooldown" && notice.fetchedAt && <><br />{copy.lastFetchedAt}{" "}
+        <time dateTime={notice.fetchedAt}><UntrustedText text={notice.fetchedAt} /></time>
+      </>}
+    </p>}
+    {snapshot && <UsageRows snapshot={snapshot} />}
+  </section>;
+}

@@ -278,6 +278,11 @@
 .checks-observed, .checks-run-status { font-size:.875rem; }
 .checks-worktrees .read-banner { padding:4px 8px; font-size:.875rem; }
 .checks-excerpt { white-space:pre-wrap; overflow-wrap:anywhere; }
+.read-observation { min-width:0; grid-template-columns:minmax(0,1fr); overflow-wrap:anywhere; }
+.read-observation select { max-width:100%; }
+.read-observation-fields { display:grid; grid-template-columns:fit-content(40%) minmax(0,1fr); gap:4px 12px; }
+.read-observation-fields dt { color:var(--read-muted); }
+.read-observation-fields dd, .read-observation-fields ul { margin:0; }
 @media (max-width:760px) {
   .checks-layout { grid-template-columns:minmax(0,1fr); }
 }

@@ -419,18 +419,24 @@ Sanho:
   its code is classified by the static table. Completed reads use the
   document without requiring exit 0. A blocked preview is a successful
   observation with `blocked: true` and its own `verdict`.
-- Every number is gated on its own flag: `data_age_seconds` on
-  `fetched_ever`, `canonical.head` on `empty`, `behind` and `ahead` on
-  `relation.known`. `siblings: []` can mean "none" or "registry unreadable"
-  until Sanho adds a signal, so Gul words it as "none reported".
+- Docs sync shows `data_age_seconds` only after `fetched_ever`,
+  `canonical.head` only when `empty` is false, and `behind` and `ahead` only
+  when `relation.known` is true. `publication`, `sync_preview` and
+  `working_copy` each use their own `known` flag. The view reports an absent
+  base when `base` is null and labels `siblings: []` "보고된 항목 없음".
+  Until Sanho reports lookup failures, `siblings: []` can mean either no
+  siblings or an unreadable registry. Canonical docs staleness uses
+  `fetched_ever` and `data_age_seconds`.
 - Reads are not free of effects: they take a registry lock and may write
   derived objects. At v0.2.10, `status`, `state` and any other read that
   opens the registry can also create the Sanho home, change its mode, and
   restore a corrupt registry primary from the backup.
-- Until a Sanho release carries TASK-015, Gul runs Sanho observations only
-  on explicit requests (D34). Watch has no Sanho source. Each successful
-  browser Invoke response includes the server's UTC `observed_at`.
-  Staleness of canonical docs uses `fetched_ever` and `data_age_seconds`.
+- On workspace selection or a worktree list refresh, Docs sync reads the
+  Git inventory. Each of the four Sanho reads has a button. Refreshing the
+  current result repeats that read. Failed reads keep the visible result
+  and its UTC `observed_at`. HTTP 400 prompts the operator to refresh the
+  worktree list. D34 limits Sanho observations to explicit requests until
+  TASK-015 ships. Watch has no Sanho source. Polling belongs to E25.
 - Gul runs one process per physical worktree and two overall. The probe and
   reads share the resolved environment, including absolute declared home
   paths, absolute entries from `PATH` and `GIT_OPTIONAL_LOCKS=0`. Git 2.38
@@ -460,13 +466,14 @@ Gaebokchi:
   probe and the explicit `gaebokchi --json` refresh in `/` with the declared
   environment. The refresh contacts providers and runs one at a time across
   the Mac and remote browsers.
-- Authenticated Cockpit Invoke uses `operation: "snapshot"` on entry. It checks
-  the executable and prior verification, then returns `empty` or `ready` without
-  a subprocess. An unavailable executable or observed verification failure
+- On entry, Usage checks Gaebokchi health, then requests the global cache with
+  `operation: "snapshot"`. A busy tool still permits the cache read. The server
+  checks the executable and prior verification before returning `empty` or
+  `ready` without a subprocess. An unavailable executable or failed verification
   returns 503 `unavailable`, and known incompatibility returns 409. A `ready`
-  response includes the registration's in-memory `data.results` and UTC
-  `observed_at`.
-- An explicit Invoke with `operation: ""` checks registration availability
+  response includes the registration's in-memory `data.results` and UTC `observed_at`.
+- The Usage refresh button supersedes any pending cache read and sends an
+  Invoke with `operation: ""`. The request checks registration availability
   and browser exposure before reserving the refresh slot. An active refresh
   returns 429 `busy` to eligible callers. Otherwise, a remote refresh within
   five minutes of the last admitted remote refresh returns 429
@@ -489,8 +496,9 @@ Gaebokchi:
   registered deadline or 200 `cancelled` for interruption. A complete grace
   document supplies new data and a new fetch time, and subsequent snapshot
   reads return them as `ready`. Gul can publish the document after a
-  disconnect while the registration still matches. Without a complete
-  document, the refresh retains the previous data and time when present.
+  disconnect while the registration still matches. The view shows timeout
+  and cancellation separately. It applies any returned rows and their fetch
+  time together. When the response omits both, the prior display stays visible.
 - Decision for the time before EPIC-016: Gul shows the rows without waiting.
   A row with no `period` is labelled as an unreported window and never
   assumed weekly, and no reset time is shown. Hardcoding which provider is
@@ -500,8 +508,14 @@ Gaebokchi:
   proxy declarations. Add any login-session variables the provider needs.
   Both browser ingresses receive the same allowlisted usage fields. Gul
   redacts absolute paths from `account` before escaping the display text.
+  The view shows percentages for numeric `ok` measurements and reports
+  `cleanup_failed` separately from the row's measurement status.
   Stderr is available only in Mac-side diagnostics. Automated tests use fixture
   configuration and fake providers.
+
+Docs sync and Usage each check their own tool health on entry and on request.
+Docs sync checks health again when the workspace changes. Each view remains
+usable when the other tool fails or is missing (R2-25).
 
 ### 4.7a E25-T1: handshake switch
 
@@ -795,9 +809,9 @@ They keep display metadata and discard payloads for unsupported event kinds.
 | --- | --- | --- | --- |
 | R1-23, R5-13 | D34 opens background polling when Sanho's TASK-015 ships. How Gul learns that from the binary, by a version bound or a handshake declaration, is not fixed | E25-T1; Sanho TASK-012 | None |
 | R5-14 | E24-T1 limits reads to authenticated explicit requests within registered worktrees. Sanho v0.2.10 runs `git status` on docs outside its inspection policy, so configured clean or process filters and fsmonitor can still run. `GIT_OPTIONAL_LOCKS=0` suppresses optional index refreshes. Gul leaves Git configuration and filters to Git. The producer item remains open. | Sanho TASK-012 | None |
-| R5-17 | Sanho v0.2.10 drops sibling lookup errors. E24-T1 treats `siblings: []` as “none reported” and retries an actual `registry_lock_timeout` once within the explicit request. The sibling signal and background polling backoff still need qualification. | Sanho TASK-015; E25-T1 | None |
-| R2-23, R5-22 | Mac Settings stores the Gaebokchi runner deadline in milliseconds and defaults it to 60,000. Refresh returns `timeout` after the deadline or `cancelled` after interruption. A complete grace document replaces the data and fetch time, and subsequent snapshot reads return it as `ready`. Without a complete document, refresh keeps any prior data and timestamp. E24-T3 renders those states. | E24-T2 | None |
-| R2-25 | The registered shape coupled a worktree-scoped Sanho reader with a global Gaebokchi query in every Task, so one tool's absence or failure held the other. The renumbering splits the adapters into E24-T1 and E24-T2; the views in E24-T3 must still keep each tool's absence local | E24-T3 | None |
+| R5-17 | Sanho v0.2.10 drops sibling lookup errors. Docs sync labels `siblings: []` "보고된 항목 없음". The adapter retries `registry_lock_timeout` once within the explicit request. The sibling signal and polling backoff remain E25 work. | Sanho TASK-015, E25-T1 | None |
+| R2-23, R5-22 | Mac Settings defaults the Gaebokchi runner deadline to 60,000 ms. Usage displays `timeout` and `cancelled` separately and applies the returned snapshot with its fetch time. When neither is returned, the previous snapshot stays visible. | E24-T2, E24-T3 | None |
+| R2-25 | Docs sync reads Sanho for the selected worktree. Usage reads Gaebokchi globally. Each view uses its own client and health check. Absence, incompatibility or failure in either tool affects only its view. | E24-T3 | None |
 
 ### E19, E30 and E31 (correlation)
 

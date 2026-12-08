@@ -41,6 +41,29 @@ test("createReadClients wires FileService.ListChangedFiles", async () => {
   expect(methods).toEqual(["ListChangedFiles"]);
 });
 
+test("read clients construct independent Sanho and Gaebokchi clients without sending requests", async () => {
+  const transport: Transport = {
+    async unary() {throw Error("unexpected RPC");},
+    async stream() {throw Error("unexpected stream");},
+  };
+  const calls: unknown[] = [];
+  const clients = createReadClients(transport, undefined, async (method, input) => {
+    calls.push({method, input});
+    if (method === "ListWorktrees") return Response.json({workspace: "work", current_worktree_ref: "", worktrees: []});
+    return Response.json({state: "empty"});
+  });
+  expect(calls).toHaveLength(0);
+  expect(createReadClients(transport).docsSync).toBeUndefined();
+  expect(createReadClients(transport).usage).toBeUndefined();
+  const signal = new AbortController().signal;
+  await clients.docsSync!.list("work", signal);
+  await clients.usage!.snapshot(signal);
+  expect(calls).toEqual([
+    {method: "ListWorktrees", input: {tool: "sanho", workspace: "work"}},
+    {method: "Invoke", input: {tool: "gaebokchi", operation: "snapshot"}},
+  ]);
+});
+
 test("refreshConversation reconciles pending prompt ordinals and clears retained outage banners on recovery", async () => {
   const query = new QueryClient();
   const stalePage = create(ListConversationResponseSchema, {

@@ -400,6 +400,21 @@ Each subtest uses its own checkout, host and Gaori environment.
   checkout and checks that its open Watch changes from empty to current
   with zero runs and a later observation time.
 
+### E24-T3 Docs sync and Usage views
+
+The frontend fixtures verify explicit Sanho reads, worktree changes, Usage
+snapshot ordering and interruption, and isolation between the two views. The
+Go tests exercise the embedded bundle and authenticated fixture endpoints.
+Run with prepared dependency caches and external network access blocked.
+
+```sh
+bun run typecheck && bun test frontend
+make generate-frontend && make frontend-check
+GOPROXY=off GOSUMDB=off bash scripts/with-test-go.sh go test -race ./internal/delivery/web
+GOPROXY=off GOSUMDB=off bash scripts/with-test-go.sh go test -race ./internal/delivery/api -run 'TestUsageInvokeWithAuthenticatedSession|TestCockpitListWorktreesReturnsVerifiedLocalIngress'
+bash scripts/check-sot.sh && node scripts/test-sot.mjs && git --no-pager diff --check
+```
+
 ### E24-T2 Gaebokchi v0.1.1 contract
 
 `TestGaebokchiV011Contract` uses `/tmp/init04-isolated-bins/gaebokchi-v0.1.1`
