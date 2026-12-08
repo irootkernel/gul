@@ -13,7 +13,7 @@
     "scripts/check-sot.sh": 0,
     "scripts/test-sot.mjs": 0
   },
-  "live_seconds": 519.659,
+  "live_seconds": 494.526,
   "protected_after": {
     ".config/gaebokchi": {
       "entries": 2,

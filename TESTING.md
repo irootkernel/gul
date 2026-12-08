@@ -1814,12 +1814,12 @@ receipt_dir=$(mktemp -d /tmp/gul-init04-receipt.XXXXXX)
 bash scripts/with-test-go.sh python3 -B test/acceptance/init04/run.py \
   --bins-dir /tmp/init04-isolated-bins \
   --receipt "$receipt_dir/receipt.json" --allow-dirty \
-  --expected-head d9f1859ccc8b1c66f415b7d4d2e96bc5c7b26b6b \
+  --expected-head ecb1abfaddf6f2d397ec07040909b8d704721800 \
   --promote-dir "$PWD/evidence/aquarium/E25-T2"
 
 python3 -B test/acceptance/init04/run.py \
   --verify "evidence/aquarium/E25-T2/external-handoff/$candidate_sha256" \
-  --expected-head d9f1859ccc8b1c66f415b7d4d2e96bc5c7b26b6b
+  --expected-head ecb1abfaddf6f2d397ec07040909b8d704721800
 ```
 
 Set `candidate_sha256` from the successful receipt and omit the `sha256:`

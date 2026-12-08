@@ -81,8 +81,8 @@
     "S4": {
       "cases": {
         "corrupt_registry_backup": {
-          "after_sha256": "sha256:649dad559c1a505baeaf2f33337fe0ab7ab89364ab056cd0e9fa796936488873",
-          "before_sha256": "sha256:649dad559c1a505baeaf2f33337fe0ab7ab89364ab056cd0e9fa796936488873",
+          "after_sha256": "sha256:158e7a4e58a9968cca06c0294028d2b241b678c29460d52e29c37b1bf557c179",
+          "before_sha256": "sha256:158e7a4e58a9968cca06c0294028d2b241b678c29460d52e29c37b1bf557c179",
           "siblings_status": {
             "known": true,
             "reason": "registry_backup"
@@ -105,8 +105,8 @@
           "unchanged": true
         },
         "registry_lock_timeout": {
-          "after_sha256": "sha256:fc7907ef00e2e2977be50f9dd712e3414583ec5a8a7381191065923ef0a594d4",
-          "before_sha256": "sha256:fc7907ef00e2e2977be50f9dd712e3414583ec5a8a7381191065923ef0a594d4",
+          "after_sha256": "sha256:58d0c36dace68c1ede34f6211a76613d539925e5359a71527b803ba68f232187",
+          "before_sha256": "sha256:58d0c36dace68c1ede34f6211a76613d539925e5359a71527b803ba68f232187",
           "siblings_status": {
             "known": false,
             "reason": "registry_lock_timeout"

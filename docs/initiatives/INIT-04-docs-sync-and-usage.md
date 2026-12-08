@@ -126,7 +126,7 @@ Pinned Sanho and Gaebokchi identities, the Gul candidate commit,
 per-scenario results, Sanho home digests before and after scenario 4, and
 redacted logs, kept in Gul.
 
-[Promoted E25-T2 evidence](../../evidence/aquarium/E25-T2/external-handoff/7a9d52ec1b353b1b5f0c7941dd3ef0c0ab4dc97b3b8fa7fdb2deb24bda6e121d/manifest.json)
+[Promoted E25-T2 evidence](../../evidence/aquarium/E25-T2/external-handoff/2a9930ff7394ee0a2f9c122b1823ddac5c1ef0afa97d5da313b62afdd7dee069/manifest.json)
 
 ## 6. Completion criteria
 

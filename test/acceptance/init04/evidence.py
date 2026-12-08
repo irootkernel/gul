@@ -13,7 +13,7 @@ import subprocess
 from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parents[3]
-BASE_HEAD = "d9f1859ccc8b1c66f415b7d4d2e96bc5c7b26b6b"
+BASE_HEAD = "ecb1abfaddf6f2d397ec07040909b8d704721800"
 INIT = ROOT / "docs/initiatives/INIT-04-docs-sync-and-usage.md"
 PROMOTION = ROOT / "evidence/aquarium/E25-T2"
 WORK_UNIT = {"kind": "task", "id": "E25-T2"}
