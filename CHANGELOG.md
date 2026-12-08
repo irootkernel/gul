@@ -5,6 +5,7 @@
 ### Added
 
 - Open Haeryong's Korean Library screens in Gul. Search privately, edit inline plain-text Notes, review and revisit documents, save a reading location, and request job cancellation.
+- Inspect Sanho Docs sync per worktree with `-C` contract handshakes, live visibility-gated polling and sibling registry notices on hardened builds (`v0.2.10` stays explicit-only), and inspect Gaebokchi Usage snapshots with reported usage periods and reset times.
 
 ## v0.1.0 - 2026-11-28
 

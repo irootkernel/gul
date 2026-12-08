@@ -51,6 +51,22 @@ func (s *Subscription) Next() (Frame, error) {
 				return Frame{Type: "resync", Tool: domain.ToolPodway, Source: "podway.status"}, nil
 			}
 		}
+		if epoch := s.sanhoIncompatible; epoch != 0 && s.focus != Hidden {
+			s.sanhoIncompatible = 0
+			if epoch == b.tool(domain.ToolSanho).resyncEpoch {
+				s.seenResyncEpoch[domain.ToolSanho] = epoch
+				b.mu.Unlock()
+				return Frame{Type: "incompatible", Tool: domain.ToolSanho, Source: "sanho.status"}, nil
+			}
+		}
+		if epoch := s.sanhoResync; epoch != 0 && s.focus != Hidden {
+			s.sanhoResync = 0
+			if epoch == b.tool(domain.ToolSanho).resyncEpoch {
+				s.seenResyncEpoch[domain.ToolSanho] = epoch
+				b.mu.Unlock()
+				return Frame{Type: "resync", Tool: domain.ToolSanho, Source: "sanho.status"}, nil
+			}
+		}
 		var item entry
 		var recoverTool domain.ToolID
 		switch {
@@ -214,7 +230,7 @@ func (b *Broker) canPoll(source Source) bool {
 func (s *Subscription) project(item entry) (Frame, bool) {
 	source := item.source
 	remote := s.viewer.Origin == Remote
-	if source.Tool == domain.ToolSanho || !source.permits(s.ctx, s.viewer) || remote && item.local {
+	if !source.permits(s.ctx, s.viewer) || remote && item.local {
 		return Frame{}, false
 	}
 	filter := resourceFilter(source)
@@ -253,6 +269,24 @@ func (s *Subscription) project(item entry) (Frame, bool) {
 		}
 		frame.WorktreeRef = anchors.Ref(source.Resource)
 		frame.State, frame.ObservedAt = value.gaoriState, new(value.observedAt)
+		if value.Read != nil {
+			data, err := contracts.EventReadData(*value.Read, remote)
+			if err != nil {
+				return Frame{}, false
+			}
+			frame.Data = data
+		}
+		return frame, frame.State != ""
+	}
+	if source.Sanho != nil {
+		if (value.sanhoState != "target_missing" || value.Read != nil) && !source.Sanho.Target.WorktreeValid() {
+			return Frame{}, false
+		}
+		frame.WorktreeRef = source.Sanho.Ref
+		frame.State, frame.ObservedAt = value.sanhoState, new(value.observedAt)
+		if value.sanhoFailure != nil {
+			frame.Error = new(*value.sanhoFailure)
+		}
 		if value.Read != nil {
 			data, err := contracts.EventReadData(*value.Read, remote)
 			if err != nil {

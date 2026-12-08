@@ -80,14 +80,14 @@ func TestSettingsHaeryongRemoteAIAndToolRegistry(t *testing.T) {
 	observed := "sha256:" + strings.Repeat("b", 64)
 	settingsHandler := &SettingsHandler{
 		Core: core, Service: &settings.Service{Store: store},
-		ToolHealth: func(_ context.Context, reg domain.ToolRegistration, _ workspace.Attachment, metadata domain.ToolHealth) (domain.ToolHealth, string) {
+		ToolHealth: func(_ context.Context, reg domain.ToolRegistration, _ workspace.Attachment, metadata domain.ToolHealth) settings.ToolHealthObservation {
 			if reg.ID != domain.ToolPodway || metadata != domain.ToolRegistered {
-				return metadata, ""
+				return settings.ToolHealthObservation{Health: metadata}
 			}
 			if reg.Pin.Value != observed {
-				return domain.ToolIncompatible, observed
+				return settings.ToolHealthObservation{Health: domain.ToolIncompatible, ObservedContractManifestDigest: observed}
 			}
-			return domain.ToolCompatible, ""
+			return settings.ToolHealthObservation{Health: domain.ToolCompatible}
 		},
 	}
 	routes, err := NewAuthenticatedRoutes(b, FeatureHandlers{

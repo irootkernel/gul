@@ -89,6 +89,85 @@ func TestProjectSanhoBrowserDTOs(t *testing.T) {
 	}
 }
 
+func TestProjectSanhoSiblingsStatusAndEventReadData(t *testing.T) {
+	reg := ReadRegistration{Tool: domain.ToolSanho, ID: "status", Profile: ProfileSanho, Schemas: []string{sanhoStatusSchema}, Remote: true}
+	for _, tc := range []struct {
+		name, siblingsStatus, wantStatus string
+	}{
+		{"healthy", `{"known":true,"reason":null}`, `{"known":true,"reason":null}`},
+		{"backup", `{"known":true,"reason":"registry_backup"}`, `{"known":true,"reason":"registry_backup"}`},
+		{"unreadable", `{"known":false,"reason":"registry_unreadable"}`, `{"known":false,"reason":"registry_unreadable"}`},
+		{"lock_timeout", `{"known":false,"reason":"registry_lock_timeout"}`, `{"known":false,"reason":"registry_lock_timeout"}`},
+		{"path_redacted", `{"known":false,"reason":"locked /Users/alice/sanho","extra":"PRIVATE"}`, `{"known":false,"reason":"locked [path redacted]"}`},
+		{"email_and_urls_redacted", `{"known":false,"reason":"sync https://secret.invalid/docs.git ssh://host/repo git@github.com:org/repo.git by alice@secret.invalid"}`, `{"known":false,"reason":"sync [url redacted] [url redacted] [url redacted] by [email redacted]"}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			native := `{"workspace_id":"/PRIVATE","canonical":{"head":"h","publication_url":"ssh://PRIVATE"},"siblings":[{"actor_email":"PRIVATE@example.com","workspace_id":"/PRIVATE"}],"siblings_status":` + tc.siblingsStatus + `}`
+			got := readFixture(t, reg, native, new(0))
+			for _, remote := range []bool{false, true} {
+				projected, err := EventReadData(got, remote)
+				if err != nil {
+					t.Fatalf("EventReadData(remote=%t): %v", remote, err)
+				}
+				raw, err := json.Marshal(projected)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if bytes.Contains(raw, []byte("PRIVATE")) || bytes.Contains(raw, []byte("actor_email")) || bytes.Contains(raw, []byte("workspace_id")) {
+					t.Fatalf("remote=%t leaked private field: %s", remote, raw)
+				}
+				var doc map[string]json.RawMessage
+				if err := json.Unmarshal(raw, &doc); err != nil {
+					t.Fatal(err)
+				}
+				if string(doc["siblings_status"]) != tc.wantStatus {
+					t.Fatalf("remote=%t siblings_status = %s, want %s", remote, doc["siblings_status"], tc.wantStatus)
+				}
+			}
+		})
+	}
+}
+
+func TestProjectGaebokchiPeriodAndResetAt(t *testing.T) {
+	reg := ReadRegistration{Tool: domain.ToolGaebokchi, Profile: ProfileGaebokchi, Schemas: []string{usageSchema}, Remote: true}
+	got := readFixture(t, reg, `{"results":[`+
+		`{"target_id":"a","provider":"codex","status":"ok","used_percent":37,"period":"weekly","reset_at":"2026-09-26T08:36:14Z"},`+
+		`{"target_id":"b","provider":"grok","status":"ok","used_percent":12,"reset_at":"2026-09-27T00:00:00Z"},`+
+		`{"target_id":"c","provider":"claude","status":"ok","used_percent":5,"period":"daily","reset_at":null},`+
+		`{"target_id":"d","provider":"codex","status":"ok","used_percent":1,"period":"/Users/private","reset_at":"/tmp/private"}`+
+		`]}`, new(0))
+	for _, remote := range []bool{false, true} {
+		raw, err := ProjectCLIRead(got, remote)
+		if err != nil {
+			t.Fatalf("remote=%t: %v", remote, err)
+		}
+		var doc struct {
+			Results []map[string]any `json:"results"`
+		}
+		if err := json.Unmarshal(raw, &doc); err != nil || len(doc.Results) != 4 {
+			t.Fatalf("remote=%t bad results: %s (%v)", remote, raw, err)
+		}
+		if doc.Results[0]["period"] != "weekly" || doc.Results[0]["reset_at"] != "2026-09-26T08:36:14Z" {
+			t.Fatalf("row 0 lost period/reset_at: %+v", doc.Results[0])
+		}
+		if _, hasPeriod := doc.Results[1]["period"]; hasPeriod || doc.Results[1]["reset_at"] != "2026-09-27T00:00:00Z" {
+			t.Fatalf("row 1 should keep reset_at independently of period: %+v", doc.Results[1])
+		}
+		if doc.Results[2]["period"] != "daily" {
+			t.Fatalf("row 2 lost period: %+v", doc.Results[2])
+		}
+		if _, hasReset := doc.Results[2]["reset_at"]; hasReset {
+			t.Fatalf("row 2 kept null reset_at: %+v", doc.Results[2])
+		}
+		if _, hasPeriod := doc.Results[3]["period"]; hasPeriod {
+			t.Fatalf("row 3 leaked path-bearing period: %+v", doc.Results[3])
+		}
+		if _, hasReset := doc.Results[3]["reset_at"]; hasReset {
+			t.Fatalf("row 3 leaked path-bearing reset_at: %+v", doc.Results[3])
+		}
+	}
+}
+
 func TestProjectGaebokchiAccountIsEscapedText(t *testing.T) {
 	reg := ReadRegistration{Tool: domain.ToolGaebokchi, ID: "", Profile: ProfileGaebokchi,
 		Schemas: []string{usageSchema}, Remote: true}

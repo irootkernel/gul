@@ -400,6 +400,47 @@ Each subtest uses its own checkout, host and Gaori environment.
   checkout and checks that its open Watch changes from empty to current
   with zero runs and a later observation time.
 
+### E25-T1 Sanho EPIC-004 and Gaebokchi EPIC-016 contract switch
+
+Run from the Gul repository root with prepared dependency caches, loopback and
+Unix sockets enabled, and external network access blocked. Every real-binary
+test uses disposable homes and child processes and leaves `/tmp/init04-isolated-bins/`
+untouched.
+
+| Opt-in variable | Binary path | Producer commit | SHA-256 |
+| --- | --- | --- | --- |
+| `GUL_E25_SANHO_BIN` | `/tmp/init04-isolated-bins/sanho-epic004` | `d3dca29881ed547c9a4a81403863d613aa2582e2` | `06cdcb3fce090ed645e5ccd6441f99b24f058357514e76bed4ad43634a348b2c` |
+| `GUL_E24_SANHO_BIN` | `/tmp/init04-isolated-bins/sanho-v0.2.10` | `510ac3fd3c200c6bc3402f80ed1914ec931eabd1` | `98d8a987b82a93e81b34fdc9eb25187d1fe1bf7857ef9e4fd664352280c58a27` |
+| `GUL_E25_SANHO_DEV_BIN` | `/tmp/init04-isolated-bins/sanho-dev` | `d3dca29881ed547c9a4a81403863d613aa2582e2` | `200616675c19e659b9da0e6dea7f285c99d868faab9ff4d2f83f0ddb28052405` |
+| `GUL_E25_GAEBOKCHI_BIN` | `/tmp/init04-isolated-bins/gaebokchi-epic016` | `5b81368c7124c7cdc8535f3e2eec914df79c3de1` | `017ae27b30cfc5b9aaa2b2e9ddd8b84665408706b9001f4c66a75c79a2eb80e1` |
+| `GUL_E24_GAEBOKCHI_BIN` | `/tmp/init04-isolated-bins/gaebokchi-v0.1.1` | `8c06acf2ea8c22afd977fef103a4d582330b9a7c` | `9fb792b52a1de7a5de87546811911546a805f05c900a870d9ca640bac62433ff` |
+
+The pinned command exercises all five K4 binaries with zero skips: `sanho-epic004`
+(`-C`, `polling_enabled: true`, live `Watch` cadence/hidden pause, `siblings_status`
+healthy/`registry_backup`/`registry_unreadable`, byte-for-byte unchanged `SANHO_HOME`),
+`sanho-v0.2.10` (two-step probe fallback, `polling_enabled: false`, explicit-only
+`cwd` reads), `sanho-dev` (409 `incompatible`), `gaebokchi-epic016` (`version --json`
+`read_schemas`/`errors`, `period` and non-null/null `reset_at`, exits `0/1/2/130/143`,
+D36 Grok `not_measured`, 5-minute cooldown, R2-23 deadline grace, stripped
+`DOLGORAE_ACTOR_TOKEN`/`AQUARIUM_CONTEXT`, R2-25 mutual isolation), and
+`gaebokchi-v0.1.1` (409 `incompatible` with zero provider calls).
+
+```sh
+GOPROXY=off GOSUMDB=off \
+  GUL_E25_SANHO_BIN=/tmp/init04-isolated-bins/sanho-epic004 \
+  GUL_E24_SANHO_BIN=/tmp/init04-isolated-bins/sanho-v0.2.10 \
+  GUL_E25_SANHO_DEV_BIN=/tmp/init04-isolated-bins/sanho-dev \
+  GUL_E25_GAEBOKCHI_BIN=/tmp/init04-isolated-bins/gaebokchi-epic016 \
+  GUL_E24_GAEBOKCHI_BIN=/tmp/init04-isolated-bins/gaebokchi-v0.1.1 \
+  bash scripts/with-test-go.sh go test -v -race -count=1 -timeout=10m \
+  ./internal/cockpit/clirunner ./internal/host \
+  -run '^(TestSanhoV0210Contract|TestSanhoEPIC004ContractAndPollSafety|TestSanhoDevIncompatible|TestGaebokchiV011Incompatible|TestGaebokchiEPIC016Contract|TestCockpitSanhoV0210Qualification|TestCockpitSanhoEPIC004Qualification|TestCockpitSanhoDevIncompatible|TestCockpitGaebokchiV011Incompatible|TestCockpitGaebokchiEPIC016Qualification|TestCockpitE24R225)$'
+bash scripts/with-test-go.sh make api-check
+make frontend-check && bun run typecheck && bun test frontend
+bash scripts/with-test-go.sh bash scripts/check-go.sh
+bash scripts/check-sot.sh && node scripts/test-sot.mjs && git --no-pager diff --check
+```
+
 ### E24-T3 Docs sync and Usage views
 
 The frontend fixtures verify explicit Sanho reads, worktree changes, Usage
@@ -416,6 +457,8 @@ bash scripts/check-sot.sh && node scripts/test-sot.mjs && git --no-pager diff --
 ```
 
 ### E24-T4 Sanho and Gaebokchi qualification
+
+> Historical E24 baseline (`ad3985d`): E25-T1 switched Sanho to `version --contract --json` (`-C`) and Gaebokchi to EPIC-016 `version --json` (`read_schemas`/`errors`), superseding `TestGaebokchiV011Contract` and `TestCockpitGaebokchiV011Qualification` with the active K4 five-binary tests in [E25-T1](#e25-t1-sanho-epic-004-and-gaebokchi-epic-016-contract-switch). The commands below preserve the E24-T4 baseline record at `ad3985d`.
 
 Use the existing binaries and dependency cache from the Gul repository root.
 The test environment must permit loopback and Unix sockets and block external
@@ -448,6 +491,8 @@ The assembled E24 gate is the full serial `make test`, including
 `make test-e2e`. The E25-T2 gate uses the delivered Phase 2 binaries.
 
 ### E24-T2 Gaebokchi v0.1.1 contract
+
+> Historical E24 baseline (`ad3985d`): Superseded in E25-T1 by `TestGaebokchiEPIC016Contract` and `TestGaebokchiV011Incompatible`; see [E25-T1](#e25-t1-sanho-epic-004-and-gaebokchi-epic-016-contract-switch) for the active K4 commands.
 
 `TestGaebokchiV011Contract` uses `/tmp/init04-isolated-bins/gaebokchi-v0.1.1`
 from Gaebokchi commit `8c06acf2ea8c22afd977fef103a4d582330b9a7c`, SHA-256

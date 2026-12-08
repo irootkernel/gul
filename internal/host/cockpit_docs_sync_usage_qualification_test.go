@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/rootkernel/gul/internal/cockpit/contracts"
+	"github.com/rootkernel/gul/internal/cockpit/fanin"
 	"github.com/rootkernel/gul/internal/cockpit/router"
 	configstore "github.com/rootkernel/gul/internal/config"
 	"github.com/rootkernel/gul/internal/domain"
@@ -50,7 +51,10 @@ func TestCockpitSanhoV0210Qualification(t *testing.T) {
 	trace.requireCalls(t, "", "")
 
 	for _, browser := range []platformBrowser{f.local, f.remote} {
-		platformRow(t, browser.list(t, "sanho", app), domain.ToolSanho, domain.ToolCompatible)
+		row := platformRow(t, browser.list(t, "sanho", app), domain.ToolSanho, domain.ToolCompatible)
+		if row.GetPollingEnabled() {
+			t.Fatal("Sanho v0.2.10 fallback must report polling_enabled=false")
+		}
 		inventory := e24Worktrees(t, browser, app)
 		if len(inventory.Worktrees) != 5 {
 			t.Fatalf("Sanho fixture inventory has %d worktrees", len(inventory.Worktrees))
@@ -60,7 +64,7 @@ func TestCockpitSanhoV0210Qualification(t *testing.T) {
 		f.clock.advance(15 * time.Minute)
 		stream.close()
 	}
-	trace.requireCalls(t, "/", "version --json")
+	e25RequireSanhoFallbackProbe(t, trace)
 
 	for i, browser := range []platformBrowser{f.local, f.remote} {
 		t.Logf("Sanho ingress %s", []string{"Mac-local", "remote"}[i])
@@ -107,18 +111,18 @@ func TestCockpitSanhoV0210Qualification(t *testing.T) {
 		e24Empty(t, browser.invoke(t, e24SanhoRequest(unmanaged, string(outside.CurrentWorktreeRef), "status"), http.StatusOK))
 	}
 	calls := trace.calls(t)
-	wantByCWD := map[string]int{"/": 1, repo.Unmanaged: 2}
+	wantByCWD := map[string]int{"/": 2, repo.Unmanaged: 2}
 	for _, dir := range repo.Worktrees {
 		wantByCWD[dir] = 8
 	}
 	for _, call := range calls {
 		op := strings.Join(call.argv, " ")
-		if _, ok := wantByCWD[call.cwd]; !ok || call.cwd == "/" && op != "version --json" {
+		if _, ok := wantByCWD[call.cwd]; !ok || call.cwd == "/" && op != "version --json" && op != "version --contract --json" {
 			t.Fatal("Sanho executed outside an approved cwd")
 		}
 		wantByCWD[call.cwd]--
 		switch op {
-		case "version --json", "status --json", "log --max-count 50 --json", "preview --json", "sync --inspect --json":
+		case "version --contract --json", "version --json", "status --json", "log --max-count 50 --json", "preview --json", "sync --inspect --json":
 		default:
 			t.Fatal("Sanho invocation left its read-only argv allowlist")
 		}
@@ -172,8 +176,190 @@ func TestCockpitSanhoV0210Qualification(t *testing.T) {
 	sanho.AssertReadOnlyGit(t, repo)
 }
 
-func TestCockpitGaebokchiV011Qualification(t *testing.T) {
-	gaebokchifixture.RequireBinary(t)
+func TestCockpitSanhoEPIC004Qualification(t *testing.T) {
+	sanho := sanhofixture.OpenEPIC004(t)
+	f := e24Platform(t, sanho.Registration.CLI.Environment["HOME"])
+	repo := sanho.NewRepository(t, filepath.Join(f.root, "Workspace"))
+	app, sub := f.register(t, "app"), f.register(t, "app/sub")
+	unmanaged := f.register(t, "unmanaged")
+	sanho.BeginObservation(t, &repo)
+
+	reg := sanho.Registration.Clone()
+	trace := e24RecordCLI(t, sanho.Root, &reg)
+	reg.WorkspaceIDs = []string{app, sub, unmanaged}
+	e24SetTool(t, f, reg.ID, &reg)
+
+	for _, browser := range []platformBrowser{f.local, f.remote} {
+		row := platformRow(t, browser.list(t, "sanho", app), domain.ToolSanho, domain.ToolCompatible)
+		if !row.GetPollingEnabled() {
+			t.Fatal("sanho-epic004 must report polling_enabled=true")
+		}
+	}
+	trace.requireCalls(t, "/", "version --contract --json")
+
+	// Verify -C <worktree-root> reads from neutral /, privacy redaction, and healthy siblings_status.
+	var mainRef, behindRef string
+	for _, browser := range []platformBrowser{f.local, f.remote} {
+		inventory := e24Worktrees(t, browser, app)
+		if len(inventory.Worktrees) != 5 {
+			t.Fatalf("Sanho EPIC-004 inventory has %d worktrees", len(inventory.Worktrees))
+		}
+		for _, row := range inventory.Worktrees {
+			if row.Branch == nil {
+				t.Fatal("fixture lost worktree branch")
+			}
+			ref := string(row.WorktreeRef)
+			switch *row.Branch {
+			case "main":
+				mainRef = ref
+			case "behind":
+				behindRef = ref
+			}
+			for _, op := range []string{"status", "log", "preview", "sync --inspect"} {
+				body := browser.invoke(t, e24SanhoRequest(app, ref, op), http.StatusOK)
+				e24Private(t, body, "workspace_id", "actor_email", sanhofixture.ActorEmail, f.root, sanho.Root, repo.CanonicalURL)
+				result := e24Observed(t, body, "")
+				doc := podwayJSON[map[string]json.RawMessage](t, result.Data)
+				if op == "status" {
+					if string(doc["siblings_status"]) != `{"known":true,"reason":null}` {
+						t.Fatalf("%s healthy siblings_status = %s", *row.Branch, doc["siblings_status"])
+					}
+				}
+			}
+		}
+	}
+	for _, call := range trace.calls(t) {
+		if call.cwd != "/" {
+			t.Fatalf("sanho-epic004 ran outside neutral /: cwd=%q argv=%q", call.cwd, call.argv)
+		}
+		if len(call.argv) >= 2 && call.argv[0] == "-C" {
+			if !slices.Contains(slices.Collect(maps.Values(repo.Worktrees)), call.argv[1]) {
+				t.Fatalf("sanho-epic004 -C targeted unexpected path: %q", call.argv)
+			}
+		} else if !slices.Equal(call.argv, []string{"version", "--contract", "--json"}) {
+			t.Fatalf("unexpected sanho-epic004 argv: %q", call.argv)
+		}
+		e24Environment(t, call.env, reg.CLI.Environment)
+	}
+
+	// Verify live visibility-gated Watch polling with focused 15s / unfocused 60s / hidden pause.
+	stream := f.remote.openCockpitWatch(t, map[string]any{
+		"tool":          "sanho",
+		"workspace":     app,
+		"worktree_ref":  mainRef,
+		"worktree_refs": []string{mainRef, behindRef},
+		"focus":         "focused",
+	}, 15*time.Second)
+	stream.forbid = []string{"workspace_id", "actor_email", sanhofixture.ActorEmail, sanho.Root, repo.CanonicalURL}
+	seenRefs := map[string]bool{}
+	for len(seenRefs) < 2 {
+		frame := stream.until(t, func(fr fanin.Frame) bool { return fr.Type == "snapshot" && fr.Tool == domain.ToolSanho })
+		if frame.WorktreeRef != "" {
+			seenRefs[string(frame.WorktreeRef)] = true
+		}
+		raw, err := json.Marshal(frame.Data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Contains(raw, []byte(`"siblings_status":{"known":true,"reason":null}`)) {
+			t.Fatalf("Watch snapshot missing healthy siblings_status: %s", raw)
+		}
+	}
+	countReadsFor := func(worktreeRoot string) int {
+		n := 0
+		for _, c := range trace.calls(t) {
+			if len(c.argv) >= 3 && c.argv[0] == "-C" && c.argv[1] == worktreeRoot && c.argv[2] == "status" {
+				n++
+			}
+		}
+		return n
+	}
+	mainBefore, behindBefore := countReadsFor(repo.Worktrees["main"]), countReadsFor(repo.Worktrees["behind"])
+	f.clock.advance(15 * time.Second)
+	platformEventually(t, func() bool { return countReadsFor(repo.Worktrees["main"]) > mainBefore })
+	if countReadsFor(repo.Worktrees["behind"]) != behindBefore {
+		t.Fatal("unfocused worktree polled at 15s focused cadence")
+	}
+	// Pause polling when hidden.
+	f.remote.focus(t, stream, fanin.Hidden)
+	time.Sleep(50 * time.Millisecond)
+	mainHidden, behindHidden := countReadsFor(repo.Worktrees["main"]), countReadsFor(repo.Worktrees["behind"])
+	f.clock.advance(5 * time.Minute)
+	time.Sleep(100 * time.Millisecond)
+	if countReadsFor(repo.Worktrees["main"]) != mainHidden || countReadsFor(repo.Worktrees["behind"]) != behindHidden {
+		t.Fatal("hidden Watch still polled Sanho")
+	}
+	stream.close()
+
+	// Verify siblings_status registry_backup and registry_unreadable end-to-end with byte-for-byte unchanged SANHO_HOME.
+	sanhoHome := reg.CLI.Environment["SANHO_HOME"]
+	statePath := filepath.Join(sanhoHome, "state.json")
+	bakPath := filepath.Join(sanhoHome, "state.json.bak")
+	origState, err := os.ReadFile(statePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(bakPath, origState, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(statePath, []byte("{corrupt"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	beforeBackup := sanhofixture.SnapshotHome(t, sanhoHome)
+	backupBody := f.remote.invoke(t, e24SanhoRequest(app, mainRef, "status"), http.StatusOK)
+	sanhofixture.AssertHomeUnchanged(t, beforeBackup)
+	backupDoc := podwayJSON[map[string]json.RawMessage](t, e24Observed(t, backupBody, "").Data)
+	if string(backupDoc["siblings_status"]) != `{"known":true,"reason":"registry_backup"}` {
+		t.Fatalf("expected registry_backup, got %s", backupDoc["siblings_status"])
+	}
+
+	if err := os.Remove(bakPath); err != nil {
+		t.Fatal(err)
+	}
+	beforeUnreadable := sanhofixture.SnapshotHome(t, sanhoHome)
+	unreadableBody := f.remote.invoke(t, e24SanhoRequest(app, mainRef, "status"), http.StatusOK)
+	sanhofixture.AssertHomeUnchanged(t, beforeUnreadable)
+	unreadableDoc := podwayJSON[map[string]json.RawMessage](t, e24Observed(t, unreadableBody, "").Data)
+	if string(unreadableDoc["siblings_status"]) != `{"known":false,"reason":"registry_unreadable"}` {
+		t.Fatalf("expected registry_unreadable, got %s", unreadableDoc["siblings_status"])
+	}
+	sanho.AssertReadOnlyGit(t, repo)
+}
+
+func TestCockpitSanhoDevIncompatible(t *testing.T) {
+	sanho := sanhofixture.OpenDev(t)
+	f := e24Platform(t, sanho.Registration.CLI.Environment["HOME"])
+	app := f.register(t, ".")
+	reg := sanho.Registration.Clone()
+	reg.WorkspaceIDs = []string{app}
+	e24SetTool(t, f, reg.ID, &reg)
+
+	for _, browser := range []platformBrowser{f.local, f.remote} {
+		row := platformRow(t, browser.list(t, "sanho", app), domain.ToolSanho, domain.ToolIncompatible)
+		if row.GetPollingEnabled() {
+			t.Fatal("incompatible sanho-dev must report polling_enabled=false")
+		}
+		platformStaticError(t, browser.invoke(t, e24SanhoRequest(app, "", "status"), http.StatusConflict), "incompatible", contracts.ActionIncompatible)
+	}
+}
+
+func TestCockpitGaebokchiV011Incompatible(t *testing.T) {
+	usage := gaebokchifixture.New(t, gaebokchifixture.Complete)
+	f := e24Platform(t, usage.Registration.CLI.Environment["HOME"])
+	e24SetTool(t, f, domain.ToolGaebokchi, &usage.Registration)
+
+	for _, browser := range []platformBrowser{f.local, f.remote} {
+		platformRow(t, browser.list(t, "gaebokchi", ""), domain.ToolGaebokchi, domain.ToolIncompatible)
+		platformStaticError(t, browser.invoke(t, e24UsageRequest(""), http.StatusConflict), "incompatible", contracts.ActionIncompatible)
+		platformStaticError(t, browser.invoke(t, e24UsageRequest("snapshot"), http.StatusConflict), "incompatible", contracts.ActionIncompatible)
+	}
+	if calls := usage.Calls(t); len(calls) != 0 {
+		t.Fatalf("incompatible gaebokchi-v0.1.1 invoked providers: %v", calls)
+	}
+}
+
+func TestCockpitGaebokchiEPIC016Qualification(t *testing.T) {
+	gaebokchifixture.RequireEPIC016Binary(t)
 	t.Run("NativeSnapshots", e24UsageNative)
 	t.Run("SIGINT130", e24UsageSignal)
 	t.Run("DeadlineGrace143AndNoDocument", e24UsageDeadlines)
@@ -184,8 +370,8 @@ func TestCockpitGaebokchiV011Qualification(t *testing.T) {
 }
 
 func TestCockpitE24R225(t *testing.T) {
-	sanho := sanhofixture.Open(t)
-	usage := gaebokchifixture.New(t, gaebokchifixture.Complete)
+	sanho := sanhofixture.OpenEPIC004(t)
+	usage := gaebokchifixture.NewEPIC016(t, gaebokchifixture.Complete)
 	f := e24Platform(t, sanho.Registration.CLI.Environment["HOME"])
 	sanho.NewRepository(t, filepath.Join(f.root, "Workspace"))
 	app := f.register(t, "app")
@@ -298,6 +484,10 @@ func e24UsageNative(t *testing.T) {
 		rows := e24UsageRows(t, e24Observed(t, body, "ready"))
 		e24UsageRow(t, rows, "codex", "ok", 37)
 		e24UsageRow(t, rows, "grok", "ok", 33)
+		if rows["codex"].Period == nil || *rows["codex"].Period != "weekly" || rows["codex"].ResetAt == nil || *rows["codex"].ResetAt != "2026-09-26T08:36:14Z" ||
+			rows["grok"].Period == nil || *rows["grok"].Period != "weekly" || rows["grok"].ResetAt == nil || *rows["grok"].ResetAt != "2026-09-26T15:52:30Z" {
+			t.Fatalf("EPIC-016 period/reset_at mismatch: %+v", rows)
+		}
 	}
 	nativeReady := 0
 	for _, call := range trace.calls(t) {
@@ -564,10 +754,10 @@ const e24AmbientCanary = "e24-must-not-reach-a-provider"
 
 func e24UsageFixture(t *testing.T, scenario gaebokchifixture.Scenario, remote bool) (*platformFixture, gaebokchifixture.Fixture, e24Trace) {
 	t.Helper()
-	for _, key := range []string{"DOLGORAE_ACTOR_TOKEN", "OPENAI_API_KEY", "XAI_API_KEY"} {
+	for _, key := range []string{"DOLGORAE_ACTOR_TOKEN", "AQUARIUM_CONTEXT", "OPENAI_API_KEY", "XAI_API_KEY"} {
 		t.Setenv(key, e24AmbientCanary)
 	}
-	usage := gaebokchifixture.New(t, scenario)
+	usage := gaebokchifixture.NewEPIC016(t, scenario)
 	f := e24Platform(t, usage.Registration.CLI.Environment["HOME"])
 	usage.Registration.Remote = remote
 	trace := e24RecordCLI(t, usage.Root, &usage.Registration)
@@ -625,6 +815,8 @@ func e24Environment(t *testing.T, env []string, want map[string]string) {
 type e24UsageValue struct {
 	Provider, Account, Status string
 	Percent                   *float64 `json:"used_percent"`
+	Period                    *string  `json:"period"`
+	ResetAt                   *string  `json:"reset_at"`
 }
 
 func e24UsageRows(t *testing.T, result router.Result) map[string]e24UsageValue {
@@ -634,8 +826,8 @@ func e24UsageRows(t *testing.T, result router.Result) map[string]e24UsageValue {
 	for _, raw := range doc.Results {
 		fields := podwayJSON[map[string]json.RawMessage](t, raw)
 		row := podwayJSON[e24UsageValue](t, raw)
-		if fields["period"] != nil || fields["reset_at"] != nil {
-			t.Fatal("Gul invented a window or reset time for v0.1.1")
+		if bytes.Equal(fields["reset_at"], []byte("null")) {
+			t.Fatal("null reset_at must be omitted from browser DTO")
 		}
 		if row.Status != "ok" && fields["used_percent"] != nil {
 			t.Fatalf("%s row reported a percentage for %s", row.Provider, row.Status)
@@ -860,6 +1052,29 @@ func e24NativeUsage(t *testing.T, trace e24Trace, exit int) e24Call {
 	}
 	t.Fatalf("usage fixture did not record native exit %d", exit)
 	return e24Call{}
+}
+
+func e25RequireSanhoFallbackProbe(t *testing.T, trace e24Trace) {
+	t.Helper()
+	calls := trace.calls(t)
+	if len(calls) != 2 {
+		t.Fatalf("expected two Sanho v0.2.10 fallback probes, saw %d commands", len(calls))
+	}
+	seenContract, seenVersion := false, false
+	for _, c := range calls {
+		if c.cwd != "/" {
+			t.Fatalf("Sanho probe ran outside /: %q", c.cwd)
+		}
+		switch strings.Join(c.argv, " ") {
+		case "version --contract --json":
+			seenContract = c.exit == "1"
+		case "version --json":
+			seenVersion = c.exit == "0"
+		}
+	}
+	if !seenContract || !seenVersion {
+		t.Fatalf("Sanho v0.2.10 fallback probes did not match contract(1)+version(0): %+v", calls)
+	}
 }
 
 func e24Write(t *testing.T, path, body string, mode os.FileMode) {

@@ -397,3 +397,42 @@ func TestHaeryongLegacyConfigMigration(t *testing.T) {
 		t.Fatalf("reopen revision: %d, %v", after.Revision, err)
 	}
 }
+
+func TestLegacySanhoNonStandardHandshakeLoadsWithoutStartupFailure(t *testing.T) {
+	root := configRoot(t)
+	legacy := domain.ToolRegistration{
+		ID:      domain.ToolSanho,
+		Enabled: true,
+		Locator: domain.ToolLocator{Kind: domain.LocatorBinary, Path: "/tmp/fixture/sanho"},
+		Pin:     domain.ToolPin{Kind: domain.PinVersionRange, Min: "v0.2.10"},
+		CLI: &domain.ToolCLI{
+			TargetMode:    domain.TargetCWD,
+			HandshakeArgv: []string{"version", "--custom", "--json"},
+			Environment:   map[string]string{"PATH": "/usr/bin:/bin", "SANHO_HOME": "/tmp/sanho", "GIT_OPTIONAL_LOCKS": "0"},
+		},
+	}
+	rec := initial()
+	rec.Tools = map[domain.ToolID]domain.ToolRegistration{domain.ToolSanho: legacy}
+	raw, err := json.Marshal(rec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "config.json"), raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := Load(root)
+	if err != nil {
+		t.Fatalf("legacy non-standard Sanho handshake crashed config Load: %v", err)
+	}
+	if got := loaded.Tools[domain.ToolSanho].CLI.HandshakeArgv; !reflect.DeepEqual(got, legacy.CLI.HandshakeArgv) {
+		t.Fatalf("handshake_argv = %q, want %q", got, legacy.CLI.HandshakeArgv)
+	}
+	store, err := Open(root, initial())
+	if err != nil {
+		t.Fatalf("legacy non-standard Sanho handshake crashed config Open: %v", err)
+	}
+	persisted, err := store.Get()
+	if err != nil || !reflect.DeepEqual(persisted.Tools[domain.ToolSanho].CLI.HandshakeArgv, legacy.CLI.HandshakeArgv) {
+		t.Fatalf("store Get after Open: %+v, %v", persisted.Tools[domain.ToolSanho], err)
+	}
+}

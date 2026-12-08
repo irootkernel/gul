@@ -58,6 +58,34 @@ func fixturePodwayIdentity(version, digest string) string {
 	return fmt.Sprintf(`{"command":"version","generated_at":"2026-12-07T13:31:02.190Z","request_id":"c4cbbad4-e135-40fa-93e1-9c8ec5bcb3c4","result":{"build_identity":"sha256:4faa324d9f48e4966c3d5974f258deb7157c27c54a4bdd7c4fbbfe4bf20e34b7","contract_manifest_digest":%q,"contract_manifest_schema":"podway.contract-manifest/v2","product":"podway","schema":"podway.version-result/v2","source_commit":null,"target":"aarch64-apple-darwin","version":"%s"},"schema":"podway.output/v4","warnings":[]}`, digest, version)
 }
 
+func fixtureSanhoContract(version string, hardened bool) string {
+	return fmt.Sprintf(`{"name":"sanho","version":%q,"observation_reads_hardened":%t,"read_schemas":[`+
+		`{"command":"status","schema":"sanho.status/v1","target":"worktree","remote":true,"network_flags":["--refresh"],"local_flags":[],"local_effects":["cache","lock"]},`+
+		`{"command":"log","schema":"sanho.log/v1","target":"worktree","remote":true,"network_flags":["--refresh"],"local_flags":["--path","--workspace"],"local_effects":[]},`+
+		`{"command":"preview","schema":"sanho.preview/v1","target":"worktree","remote":true,"network_flags":["--refresh"],"local_flags":[],"local_effects":["cache","lock"]},`+
+		`{"command":"sync --inspect","schema":"sanho.sync-inspect/v1","target":"worktree","remote":true,"network_flags":[],"local_flags":[],"local_effects":["cache"]},`+
+		`{"command":"version","schema":"sanho.version/v1","target":"none","remote":true,"network_flags":[],"local_flags":[],"local_effects":[]},`+
+		`{"command":"state --all","schema":"sanho.state/v1","target":"none","remote":false,"network_flags":[],"local_flags":[],"local_effects":["lock"]},`+
+		`{"command":"show","schema":"sanho.show/v1","target":"worktree","remote":false,"network_flags":["--refresh"],"local_flags":["--path"],"local_effects":[]}`+
+		`],"errors":[`+
+		`{"code":"not_in_workspace","exit_code":1,"action_class":"empty","retryable":false},`+
+		`{"code":"v1_workspace","exit_code":1,"action_class":"target_incompatible","retryable":false},`+
+		`{"code":"registry_lock_timeout","exit_code":1,"action_class":"retry","retryable":true},`+
+		`{"code":"internal","exit_code":2,"action_class":"operator_repair","retryable":false}`+
+		`]}`, version, hardened)
+}
+
+func fixtureGaebokchiHandshake(version string) string {
+	return fmt.Sprintf(`{"name":"gaebokchi","version":%q,"read_schemas":[`+
+		`{"command":"","schema":"gaebokchi.usage-snapshot/v1","remote":true,"class":"read_with_effect","effects":["provider-network"],"target":"none"}`+
+		`],"errors":[`+
+		`{"exit_code":1,"action_class":"operator_repair","retryable":false},`+
+		`{"exit_code":2,"action_class":"operator_repair","retryable":false},`+
+		`{"exit_code":130,"action_class":"empty","retryable":false},`+
+		`{"exit_code":143,"action_class":"empty","retryable":false}`+
+		`]}`, version)
+}
+
 var helperArgv []string
 
 func TestMain(m *testing.M) {
@@ -102,7 +130,8 @@ func TestHelperProcess(t *testing.T) {
 		exitWith(spec.Handshake, 0)
 	}
 
-	if slices.Equal(helperArgv, []string{"version", "--json", "--read-schemas"}) {
+	if slices.Equal(helperArgv, []string{"version", "--json", "--read-schemas"}) ||
+		slices.Equal(helperArgv, []string{"version", "--contract", "--json"}) && spec.Profile.Body != "" {
 		logEvent("handshake")
 		exitWith(spec.Profile.Body, spec.Profile.Exit)
 	}
@@ -229,14 +258,15 @@ func newFixture(t *testing.T, id domain.ToolID, spec fixtureSpec) fixture {
 		cli.HandshakeArgv = []string{"version", "--json", "--identity"}
 		pin = domain.ToolPin{Kind: domain.PinDigest, Value: podwayPin}
 	case domain.ToolSanho:
-		cli.TargetMode = domain.TargetCWD
+		cli.TargetMode, cli.TargetFlag = domain.TargetFlag, "-C"
+		cli.HandshakeArgv = []string{"version", "--contract", "--json"}
 		cli.Environment = map[string]string{"PATH": "/usr/bin:/bin", "GIT_OPTIONAL_LOCKS": "0", "SANHO_HOME": dir}
 		pin = domain.ToolPin{Kind: domain.PinVersionRange, Min: fixtureVersion}
 	case domain.ToolGaebokchi:
 		cli.TargetMode = domain.TargetNone
 		cli.Environment = map[string]string{"PATH": "", "HOME": "", "TMPDIR": ""}
 		cli.DeadlineMillis = 5000
-		pin = domain.ToolPin{Kind: domain.PinExactVersion, Value: fixtureVersion}
+		pin = domain.ToolPin{Kind: domain.PinSchemaRange, Min: "1"}
 	default:
 		t.Fatalf("unknown fixture tool %q", id)
 	}
@@ -246,6 +276,12 @@ func newFixture(t *testing.T, id domain.ToolID, spec fixtureSpec) fixture {
 	spec.HandshakeArgv = cli.EffectiveHandshake()
 	if spec.Handshake == "" && id == domain.ToolPodway {
 		spec.Handshake = fixturePodwayIdentity("v0.2.19", podwayPin)
+	}
+	if spec.Handshake == "" && id == domain.ToolSanho {
+		spec.Handshake = fixtureSanhoContract("v0.2.11", true)
+	}
+	if spec.Handshake == "" && id == domain.ToolGaebokchi {
+		spec.Handshake = fixtureGaebokchiHandshake("v0.1.2")
 	}
 	if spec.Handshake == "" {
 		spec.Handshake = fmt.Sprintf(`{"name":%q,"version":%q,"contract_manifest_digest":%q}`, id, fixtureVersion, podwayPin)

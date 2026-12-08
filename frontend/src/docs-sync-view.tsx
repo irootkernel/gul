@@ -1,16 +1,22 @@
 import {useQuery} from "@tanstack/react-query";
 import {useCallback, useEffect, useRef, useState} from "react";
 import {DocsSyncError, docsLogLimit, type DocsSyncClient, type DocsSyncResult} from "./docs-sync-client";
+import {DocsSyncWatch, docsSyncWorktreePageSize, initialDocsSyncWatch, nextDocsSyncSeq, type DocsSyncPollEntry, type DocsSyncWatchState} from "./docs-sync-watch";
 import {cockpitCopy, docsSyncCopy as copy, manualToolCopy, toolRegistryCopy, workflowsCopy as worktreeCopy} from "./i18n/ko";
-import {object, rows, text, type SanhoRead} from "./platform/library-transport";
+import {object, rows, text, type CockpitFocus, type SanhoRead} from "./platform/library-transport";
 import type {ReadClients} from "./read-clients";
 import {workspacesKey} from "./settings";
 import {readToolState, useToolHealth} from "./tool-health";
 import {UntrustedText} from "./untrusted-text";
 
+const statusRead: SanhoRead = {operation: "status"};
 const reads = [
-  {operation: "status"}, {operation: "log", cli: {Limit: docsLogLimit}}, {operation: "preview"}, {operation: "sync --inspect"},
+  statusRead, {operation: "log", cli: {Limit: docsLogLimit}}, {operation: "preview"}, {operation: "sync --inspect"},
 ] satisfies SanhoRead[];
+
+function documentFocus(): CockpitFocus {
+  return document.visibilityState !== "visible" ? "hidden" : typeof document.hasFocus !== "function" || document.hasFocus() ? "focused" : "visible";
+}
 
 function errorMessage(error: unknown) {
   if (!(error instanceof DocsSyncError)) return copy.errors.failed;
@@ -26,6 +32,11 @@ function errorMessage(error: unknown) {
     case 503: return copy.errors.unavailable;
     default: return copy.errors.failed;
   }
+}
+
+function SiblingsReason({reason}: {reason: string}) {
+  if (Object.hasOwn(copy.siblingsReasons, reason)) return <>{copy.siblingsReasons[reason]}</>;
+  return <UntrustedText text={reason} />;
 }
 
 function Field({label, value}: {label: string; value: unknown}) {
@@ -54,6 +65,10 @@ function Status({data}: {data: Record<string, unknown>}) {
   const preview = object(data.sync_preview);
   const workingCopy = object(data.working_copy);
   const siblings = rows(data.siblings);
+  const siblingsStatus = object(data.siblings_status);
+  const siblingsKnown = siblingsStatus?.known;
+  const siblingsReason = text(siblingsStatus?.reason);
+  const showSiblings = Array.isArray(data.siblings) || siblingsStatus !== undefined;
   return <>
     <dl className="read-observation-fields">
       {data.base === null ? <Field label={copy.base} value={copy.noBase} /> : <Field label={copy.base} value={object(data.base)?.commit} />}
@@ -71,15 +86,24 @@ function Status({data}: {data: Record<string, unknown>}) {
       {workingCopy?.known === true && typeof workingCopy.docs_clean === "boolean" &&
         <Field label={copy.workingCopy} value={workingCopy.docs_clean ? copy.clean : copy.changed} />}
     </dl>
-    {Array.isArray(data.siblings) && <>
+    {showSiblings && <>
       <h3>{copy.siblings}</h3>
-      {siblings.length === 0 ? <p>{copy.noneReported}</p> : <ul className="checks-records">{siblings.map((sibling, i) =>
-        <li key={i}><dl className="read-observation-fields">
-          <Field label={copy.siblingBase} value={sibling.base_commit} />
-          <Field label={copy.siblingMine} value={sibling.vs_mine} />
-          <Field label={copy.siblingHead} value={sibling.vs_head} />
-          <Field label={copy.siblingUpdated} value={sibling.last_updated_at} />
-        </dl></li>)}</ul>}
+      {siblingsKnown === false ? (
+        <p className="read-banner" role="status">
+          {copy.siblingsUnavailable}{siblingsReason && <> · <SiblingsReason reason={siblingsReason} /></>}
+        </p>
+      ) : <>
+        {siblingsReason && <p className="read-banner" role="status">
+          {copy.siblingsNotice}: <SiblingsReason reason={siblingsReason} />
+        </p>}
+        {siblings.length === 0 ? <p>{copy.noneReported}</p> : <ul className="checks-records">{siblings.map((sibling, i) =>
+          <li key={i}><dl className="read-observation-fields">
+            <Field label={copy.siblingBase} value={sibling.base_commit} />
+            <Field label={copy.siblingMine} value={sibling.vs_mine} />
+            <Field label={copy.siblingHead} value={sibling.vs_head} />
+            <Field label={copy.siblingUpdated} value={sibling.last_updated_at} />
+          </dl></li>)}</ul>}
+      </>}
     </>}
   </>;
 }
@@ -160,8 +184,28 @@ export function DocsSyncObservation({read, result}: {read: SanhoRead; result: Do
   </section>;
 }
 
-function WorktreeReads({client, workspace, selected, blocked}: {client: DocsSyncClient; workspace: string; selected: string; blocked: boolean}) {
-  const [observation, setObservation] = useState<{read: SanhoRead; result: DocsSyncResult}>();
+function polledStatusResult(entry: DocsSyncPollEntry | undefined): {result: DocsSyncResult; observedAt?: string | undefined} | undefined {
+  if (!entry || !("type" in entry)) return undefined;
+  if (entry.state === "empty") return {result: {state: "empty"}, observedAt: entry.observed_at};
+  if ((entry.state === "current" || entry.state === "stale") && entry.data && entry.observed_at) {
+    return {result: {state: "current", data: entry.data, observed_at: entry.observed_at}, observedAt: entry.observed_at};
+  }
+  return undefined;
+}
+
+function pollNotice(entry: DocsSyncPollEntry | undefined): string | undefined {
+  if (!entry) return undefined;
+  if (!("type" in entry)) return copy.pollStates.resync;
+  if (entry.state === "current" || entry.state === "empty") return undefined;
+  if (entry.errorCode === "registry_lock_timeout") return copy.errors.registryLock;
+  if (entry.errorCode === "v1_workspace") return copy.errors.v1Workspace;
+  return copy.pollStates[entry.state];
+}
+
+function WorktreeReads({client, workspace, selected, blocked, polled}: {
+  client: DocsSyncClient; workspace: string; selected: string; blocked: boolean; polled?: DocsSyncPollEntry | undefined;
+}) {
+  const [observation, setObservation] = useState<{read: SanhoRead; result: DocsSyncResult; receivedSeq: number}>();
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState(false);
   const active = useRef<AbortController>(undefined);
@@ -176,7 +220,7 @@ function WorktreeReads({client, workspace, selected, blocked}: {client: DocsSync
     setError(undefined);
     try {
       const result = await client.invoke(workspace, selected, read, signal);
-      if (!signal.aborted) setObservation({read, result});
+      if (!signal.aborted) setObservation({read, result, receivedSeq: nextDocsSyncSeq()});
     } catch (error) {
       if (!signal.aborted) setError(errorMessage(error));
     } finally {
@@ -185,15 +229,56 @@ function WorktreeReads({client, workspace, selected, blocked}: {client: DocsSync
     }
   }
 
+  // Live background status frames never clobber an explicit log/preview/sync --inspect view.
+  const polledStatus = polledStatusResult(polled);
+  const displayObservation = (() => {
+    if (observation && observation.read.operation !== "status") return observation;
+    if (!polledStatus) return observation;
+    if (!observation) return {read: statusRead, result: polledStatus.result};
+    if (polledStatus.result.state === "current") {
+      if (observation.result.state === "empty") {
+        if (polled && "type" in polled && polled.state === "current" &&
+          polled.receivedSeq !== undefined && polled.receivedSeq > observation.receivedSeq) {
+          return {read: statusRead, result: polledStatus.result};
+        }
+        return observation;
+      }
+      if (Date.parse(polledStatus.result.observed_at) >= Date.parse(observation.result.observed_at)) {
+        return {read: statusRead, result: polledStatus.result};
+      }
+      return observation;
+    }
+    if (polledStatus.result.state === "empty") {
+      if (observation.result.state === "empty") return {read: statusRead, result: polledStatus.result};
+      if (polledStatus.observedAt && Date.parse(polledStatus.observedAt) >= Date.parse(observation.result.observed_at)) {
+        return {read: statusRead, result: polledStatus.result};
+      }
+    }
+    return observation;
+  })();
+  const showPollBanner = (() => {
+    if (observation && observation.read.operation !== "status") return false;
+    if (!polled) return false;
+    if (!observation) return true;
+    if (polled.receivedSeq !== undefined) {
+      return polled.receivedSeq > observation.receivedSeq;
+    }
+    if (!("type" in polled) || observation.result.state !== "current") return true;
+    return !polled.observed_at || Date.parse(polled.observed_at) >= Date.parse(observation.result.observed_at);
+  })();
+  const banner = showPollBanner ? pollNotice(polled) : undefined;
+
   return <>
     <div className="checks-controls">
       {reads.map(read => <button key={read.operation} type="button" disabled={blocked || pending}
         onClick={() => void load(read)}>{copy.reads[read.operation]}</button>)}
-      {observation && <button type="button" disabled={blocked || pending} onClick={() => void load(observation.read)}>{copy.refresh}</button>}
+      {displayObservation && <button type="button" disabled={blocked || pending}
+        onClick={() => void load(displayObservation.read)}>{copy.refresh}</button>}
     </div>
     {pending && <p role="status">{worktreeCopy.loading}</p>}
     {error && <p className="read-error" role="status">{error}</p>}
-    {observation && <DocsSyncObservation {...observation} />}
+    {banner && <p className="read-banner" role="status">{banner}</p>}
+    {displayObservation && <DocsSyncObservation {...displayObservation} />}
   </>;
 }
 
@@ -202,8 +287,16 @@ type InventoryState = {inventory?: Awaited<ReturnType<DocsSyncClient["list"]>>; 
 function WorkspaceDocsSync({clients, client, workspace}: {clients: ReadClients; client: DocsSyncClient; workspace: string}) {
   const tools = useToolHealth(clients, "sanho", workspace, {manual: true});
   const state = readToolState(tools, "sanho");
+  const sanhoRow = tools.data?.tools.find(row => row.toolId === "sanho");
+  const pollingEnabled = sanhoRow?.pollingEnabled === true &&
+    (state === undefined || state === "busy" || state === "target_incompatible");
   const [view, setView] = useState<InventoryState>({pending: true});
+  const [watchState, setWatchState] = useState<DocsSyncWatchState>(initialDocsSyncWatch);
+  const watchObservations = useRef<ReadonlyMap<string, DocsSyncPollEntry>>(new Map());
+  watchObservations.current = watchState.observations;
   const active = useRef<AbortController>(undefined);
+  const recheckHealth = useRef(tools.refetch);
+  recheckHealth.current = tools.refetch;
   const list = useCallback(async () => {
     if (active.current && !active.current.signal.aborted) return;
     const controller = new AbortController();
@@ -227,8 +320,40 @@ function WorkspaceDocsSync({clients, client, workspace}: {clients: ReadClients; 
     return () => {retired = true; active.current?.abort();};
   }, [list]);
 
+  const rowsList = view.inventory?.rows ?? [];
+  const selectedRef = view.selected ?? "";
+  const selectedIndex = rowsList.findIndex(row => row.ref === selectedRef);
+  const pageOffset = selectedIndex >= 0 ? selectedIndex - selectedIndex % docsSyncWorktreePageSize : 0;
+  const visibleRefsKey = rowsList.slice(pageOffset, pageOffset + docsSyncWorktreePageSize).map(row => row.ref).join(",");
+
+  useEffect(() => {
+    if (!pollingEnabled || !selectedRef || !visibleRefsKey) {
+      watchObservations.current = new Map();
+      setWatchState(initialDocsSyncWatch);
+      return;
+    }
+    const visibleRefs = visibleRefsKey.split(",");
+    const controller = new DocsSyncWatch(client, workspace, selectedRef, visibleRefs, documentFocus(), setWatchState, () => {
+      void recheckHealth.current();
+      void list();
+    }, watchObservations.current);
+    const onFocus = () => controller.focus(documentFocus());
+    window.addEventListener("focus", onFocus);
+    window.addEventListener("blur", onFocus);
+    document.addEventListener("visibilitychange", onFocus);
+    controller.start();
+    return () => {
+      controller.stop();
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("blur", onFocus);
+      document.removeEventListener("visibilitychange", onFocus);
+    };
+  }, [pollingEnabled, client, workspace, selectedRef, visibleRefsKey, list]);
+
   return <>
     {state && <p className="read-banner" role="status">{manualToolCopy[state]}</p>}
+    {!state && watchState.status === "incompatible" && <p className="read-banner" role="status">{copy.pollStates.incompatible}</p>}
+    {!state && watchState.status === "unavailable" && <p className="read-banner" role="status">{copy.pollStates.unavailable}</p>}
     <div className="checks-controls">
       <button type="button" disabled={tools.isFetching} onClick={() => void tools.refetch()}>{toolRegistryCopy.retry}</button>
       <button type="button" disabled={view.pending} onClick={() => void list()}>{copy.refreshWorktrees}</button>
@@ -244,6 +369,7 @@ function WorkspaceDocsSync({clients, client, workspace}: {clients: ReadClients; 
             row.primary ? worktreeCopy.primary : worktreeCopy.unnamed)} /></option>)}
       </select></label>
       <WorktreeReads key={view.selected} client={client} workspace={workspace} selected={view.selected}
+        polled={pollingEnabled ? watchState.observations.get(view.selected) : undefined}
         blocked={view.pending === true || state !== undefined && state !== "busy" && state !== "target_incompatible"} />
     </>}
   </>;

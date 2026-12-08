@@ -19,11 +19,11 @@ import (
 
 var localViewer = Viewer{Origin: Local, PrincipalRef: "owner"}
 
-func TestSanhoExcludedFromEventSourcesAndFrames(t *testing.T) {
+func TestSanhoRequiresWorktreeBoundStatusPollSource(t *testing.T) {
 	for _, mode := range []string{"poll", "sse", "ndjson", "wait"} {
 		source := Source{Key: Key{Tool: domain.ToolSanho, Stream: "status"}, Mode: mode, DataKey: "sanho.status", Remote: true}
 		source.Read = func(context.Context, string) (Observation, error) {
-			t.Fatal("Sanho event source read")
+			t.Fatal("unbound Sanho event source read")
 			return Observation{}, nil
 		}
 		source.Open = func(context.Context, string, func() error, func(Observation)) (string, error) {
@@ -35,13 +35,7 @@ func TestSanhoExcludedFromEventSourcesAndFrames(t *testing.T) {
 			return serviceclient.ChangeMarker{}, nil
 		}
 		if source.valid() {
-			t.Fatalf("accepted Sanho source in mode %s", mode)
-		}
-		for _, origin := range []Origin{Local, Remote} {
-			sub := Subscription{ctx: t.Context(), viewer: Viewer{Origin: origin}}
-			if frame, ok := sub.project(entry{kind: "resync", source: source}); ok {
-				t.Fatalf("Sanho frame reached %s: %+v", origin, frame)
-			}
+			t.Fatalf("accepted unbound Sanho source in mode %s", mode)
 		}
 	}
 }

@@ -59,6 +59,8 @@ type Observation struct {
 	Read                 *contracts.ReadResult
 	Podway               *podwaySnapshot
 	gaoriState           string
+	sanhoState           string
+	sanhoFailure         *contracts.RemoteError
 	observedAt           time.Time
 	Marker               string
 	Pair                 *serviceclient.ChangeMarker
@@ -81,6 +83,7 @@ type Source struct {
 	CLIRead  string
 	Podway   *PodwaySource
 	Gaori    *GaoriSource
+	Sanho    *SanhoSource
 	Terminal func(context.Context, string) (string, []Observation)
 
 	Remote          bool // Includes verified event/read policy and an exact DTO.
@@ -171,24 +174,26 @@ type entry struct {
 }
 
 type Subscription struct {
-	ID              string
-	broker          *Broker
-	viewer          Viewer
-	ctx             context.Context
-	cancel          context.CancelFunc
-	focus           Focus
-	visible         context.Context
-	hide            context.CancelFunc
-	sources         map[Key]Source
-	wake            chan struct{}
-	queue           []entry
-	recover         map[domain.ToolID]bool
-	fresh           []entry
-	baselines       []entry
-	waiting         map[Key]uint64
-	repair          map[Key]bool
-	seenResyncEpoch map[domain.ToolID]uint64
-	podwayResync    uint64 // Reset signal for a selection that no longer resolves.
+	ID                string
+	broker            *Broker
+	viewer            Viewer
+	ctx               context.Context
+	cancel            context.CancelFunc
+	focus             Focus
+	visible           context.Context
+	hide              context.CancelFunc
+	sources           map[Key]Source
+	wake              chan struct{}
+	queue             []entry
+	recover           map[domain.ToolID]bool
+	fresh             []entry
+	baselines         []entry
+	waiting           map[Key]uint64
+	repair            map[Key]bool
+	seenResyncEpoch   map[domain.ToolID]uint64
+	podwayResync      uint64 // Reset signal for a selection that no longer resolves.
+	sanhoResync       uint64 // Reset signal when Sanho loses poll-safe sources during Watch.
+	sanhoIncompatible uint64 // Terminal incompatibility signal when Sanho becomes incompatible during Watch.
 }
 
 func New(resolve Resolver, clock Clock) *Broker {
@@ -284,6 +289,9 @@ func (b *Broker) install(sub *Subscription, sources []Source) {
 		} else if source.Gaori != nil {
 			source.Key.worktree = source.Gaori.Target.Git
 			source.Key.workspace = source.Gaori.Target.WorkspaceID
+		} else if source.Sanho != nil {
+			source.Key.worktree = source.Sanho.Target.Git
+			source.Key.workspace = source.Sanho.Target.WorkspaceID
 		}
 		state := b.tool(source.Tool)
 		if state.generation > source.Generation {
@@ -322,8 +330,8 @@ func (b *Broker) hasOlderSource(source Source) bool {
 }
 
 func (s Source) valid() bool {
-	if !slices.Contains(domain.ToolIDs(), s.Tool) || s.Tool == domain.ToolDolgorae || s.Tool == domain.ToolSanho || s.Stream == "" ||
-		!safeLabel(s.DataKey) || s.Read == nil && s.Podway == nil && s.Gaori == nil {
+	if !slices.Contains(domain.ToolIDs(), s.Tool) || s.Tool == domain.ToolDolgorae || s.Stream == "" ||
+		!safeLabel(s.DataKey) || s.Read == nil && s.Podway == nil && s.Gaori == nil && s.Sanho == nil {
 		return false
 	}
 	if s.Podway != nil {
@@ -334,6 +342,11 @@ func (s Source) valid() bool {
 	if s.Tool == domain.ToolGaori {
 		_, err := anchors.ParseWorktreeRef(s.Resource)
 		return err == nil && s.Gaori != nil && s.Gaori.Read != nil && s.Mode == "poll" && validCLIPoll(s)
+	}
+	if s.Tool == domain.ToolSanho {
+		ref, err := anchors.ParseWorktreeRef(s.Resource)
+		return err == nil && s.Sanho != nil && s.Sanho.Ref == ref && s.Sanho.Read != nil &&
+			s.Mode == "poll" && s.CLIRead == "status" && validCLIPoll(s)
 	}
 	switch s.Mode {
 	case "sse", "ndjson":
@@ -360,6 +373,14 @@ func (s Source) permits(ctx context.Context, viewer Viewer) bool {
 }
 
 func (b *Broker) seed(sub *Subscription, after string) {
+	if after == "" {
+		for key, source := range sub.sources {
+			if key.Tool == domain.ToolSanho && sub.matches(source) {
+				sub.seenResyncEpoch[domain.ToolSanho] = b.tool(domain.ToolSanho).resyncEpoch
+				break
+			}
+		}
+	}
 	if sub.focus == Hidden {
 		return
 	}
@@ -387,13 +408,13 @@ func (b *Broker) seed(sub *Subscription, after string) {
 				for _, item := range state.replay {
 					if item.value.Podway == nil && item.seq > seq && sub.matches(item.source) {
 						pending = append(pending, item)
-						if item.source.Gaori != nil {
+						if item.source.Gaori != nil || item.source.Sanho != nil {
 							replayedGaori[item.source.snapshotKey()] = true
 						}
 					}
 				}
 			}
-			if source.Gaori != nil && cached && snapshot.seq <= seq && !replayedGaori[source.snapshotKey()] {
+			if (source.Gaori != nil || source.Sanho != nil) && cached && snapshot.seq <= seq && !replayedGaori[source.snapshotKey()] {
 				snapshot.seq = 0
 				baselines = append(baselines, snapshot)
 			}
@@ -520,10 +541,11 @@ func (b *Broker) refresh(tool domain.ToolID) {
 		if sub.viewer.Tool != "" && sub.viewer.Tool != tool {
 			continue
 		}
-		var hadPodwaySource bool
+		var hadPodwaySource, hadSanhoSource bool
 		for key, source := range sub.sources {
 			if key.Tool == tool {
 				hadPodwaySource = hadPodwaySource || source.Podway != nil && sub.matches(source)
+				hadSanhoSource = hadSanhoSource || source.Sanho != nil && sub.matches(source)
 				delete(sub.sources, key)
 			}
 		}
@@ -535,6 +557,16 @@ func (b *Broker) refresh(tool domain.ToolID) {
 				return
 			}
 			switch {
+			case err == nil && len(sources) > 0:
+				b.install(sub, sources)
+				sub.enqueueResync(tool, nil)
+				b.reconcile()
+			case hadSanhoSource && errors.Is(err, contracts.ErrIncompatible):
+				sub.sanhoIncompatible = b.tool(tool).resyncEpoch
+				sub.signal()
+			case hadSanhoSource:
+				sub.sanhoResync = b.tool(tool).resyncEpoch
+				sub.signal()
 			case err == nil:
 				b.install(sub, sources)
 				sub.enqueueResync(tool, nil)
@@ -574,7 +606,7 @@ func (s *Subscription) enqueue(item entry) {
 	if s.focus == Hidden || !s.matches(item.source) || s.recover[item.source.Tool] {
 		return
 	}
-	if item.value.Podway != nil || item.source.Gaori != nil && item.kind == "snapshot" {
+	if item.value.Podway != nil || (item.source.Gaori != nil || item.source.Sanho != nil) && item.kind == "snapshot" {
 		s.baselines = slices.DeleteFunc(s.baselines, func(old entry) bool { return old.source.Key == item.source.Key })
 	}
 	count := 0

@@ -16,8 +16,8 @@ const binaryTools: Record<string, {pin: string; mode: string; flag?: string}> = 
   podway: {pin: "digest", mode: "flag", flag: "--worktree"},
   gaori: {pin: "schema-range", mode: "flag", flag: "--repo"},
   mulgae: {pin: "schema-range", mode: "flag", flag: "--project-root"},
-  sanho: {pin: "version-range", mode: "cwd"},
-  gaebokchi: {pin: "exact-version", mode: "none"},
+  sanho: {pin: "version-range", mode: "flag", flag: "-C"},
+  gaebokchi: {pin: "schema-range", mode: "none"},
 };
 
 export function newToolRegistration(toolId: string): ToolRegistration {
@@ -31,10 +31,11 @@ export function newToolRegistration(toolId: string): ToolRegistration {
     } : {};
   return create(ToolRegistrationSchema, {
     toolId, enabled: true, locator: {kind: cli ? "binary" : "root"},
-    pin: {kind, min: toolId === "sanho" ? "v0.2.10" : ""},
+    pin: {kind, min: toolId === "sanho" ? "v0.2.10" : toolId === "gaebokchi" ? "1" : ""},
     ...(cli ? {cli: {
       targetMode: cli.mode, targetFlag: cli.flag ?? "",
-      handshakeArgv: toolId === "podway" ? [...handshakeDefault, "--identity"] : [],
+      handshakeArgv: toolId === "podway" ? [...handshakeDefault, "--identity"] :
+        toolId === "sanho" ? ["version", "--contract", "--json"] : [],
       environment,
       ...(toolId === "gaebokchi" ? {deadlineMillis: 60_000} : {}),
     }} : {}),

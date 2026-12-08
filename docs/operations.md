@@ -38,28 +38,43 @@ registry omits Dolgorae while it is disabled.
 
 ### Register Sanho for Docs sync
 
-For the v0.2.10 profile, register the absolute Sanho executable and the
-lower-bound version pin. Declare `PATH` with Git 2.38 or later, `HOME` or
-an absolute `SANHO_HOME`, and `GIT_OPTIONAL_LOCKS=0`. Gul resolves any
-declared home selectors to absolute paths and discards empty and relative
-entries from `PATH`. The probe and reads use the same resolved environment.
-Some Sanho reads also require Git support for `--no-lazy-fetch` and
-`show-ref --exists`, so the version floor alone does not qualify a worktree.
+Register the absolute Sanho executable and the lower-bound version pin
+(`>= v0.2.10`). Mac Settings defaults to target flag `-C` and probe arguments
+`version --contract --json` for Sanho EPIC-004 (`v0.2.11+`) builds. When a
+binary returns `invalid_arguments` for `--contract`, Gul falls back to
+`version --json` and runs explicit-only reads in `cwd` mode (`v0.2.10`
+fallback). Prerelease/dev builds and malformed contract responses are marked
+`incompatible`. Background polling (`Watch`) opens only when the contract
+advertises `observation_reads_hardened: true`.
+
+Declare `PATH` with Git 2.38 or later, `HOME` or an absolute `SANHO_HOME`, and
+`GIT_OPTIONAL_LOCKS=0`. Gul resolves any declared home selectors to absolute
+paths and discards empty and relative entries from `PATH`. The probe and reads
+use the same resolved environment. Some Sanho reads also require Git support
+for `--no-lazy-fetch` and `show-ref --exists`, so the version floor alone does
+not qualify a worktree.
 
 Register worktrees whose Git configuration you trust. Authenticated requests
-run within the registered scope at the verified worktree root. Sanho
-v0.2.10 `status` can invoke Git clean or process filters and fsmonitor
-configured for that checkout. `GIT_OPTIONAL_LOCKS=0` suppresses optional
-index refreshes. Git still applies the checkout's configuration.
+run within the registered scope at the verified worktree root (`-C <root>` from
+neutral `/` on contract builds, or `cwd: <root>` on `v0.2.10` fallback). On the
+`v0.2.10` fallback profile, Sanho `status` can still invoke Git clean or
+process filters and fsmonitor configured for that checkout; `GIT_OPTIONAL_LOCKS=0`
+suppresses optional index refreshes, and Git still applies the checkout's
+configuration. Hardened `v0.2.11+` builds (`observation_reads_hardened: true`)
+isolate observation reads so Gul can poll `status` safely.
 
 ### Register Gaebokchi for Usage
 
-In Mac Settings, enter the absolute executable path and the exact version
-reported by `gaebokchi version --json`. The probe arguments are fixed. Declare
-`HOME`, `PATH` and `TMPDIR`. For GUI-launched Gul, include absolute provider
-CLI directories in the declared `PATH`. Add proxy and login-session variables
-only if the provider requires them. Gul passes the declared variables to
-Gaebokchi.
+In Mac Settings, enter the absolute executable path and use the default
+`schema-range` pin (`min: 1`, matching `gaebokchi.usage-snapshot/v1`; an exact
+version pin is also accepted when the binary publishes the EPIC-016 contract).
+The probe arguments are fixed (`version --json`) and require `read_schemas[]`
+(`class: "read_with_effect"`, `effects: ["provider-network"]`, `target: "none"`)
+plus static `errors[]` covering exits `1`, `2`, `130`, and `143`; pre-EPIC-016
+`v0.1.1` builds fail closed as `incompatible`. Declare `HOME`, `PATH` and
+`TMPDIR`. For GUI-launched Gul, include absolute provider CLI directories in
+the declared `PATH`. Add proxy and login-session variables only if the provider
+requires them. Gul passes only the declared variables to Gaebokchi.
 
 The runner deadline defaults to 60,000 ms. Estimate it with
 `ceil(N/3) × (T + 2 s)`, where `N` is the number of configured targets and

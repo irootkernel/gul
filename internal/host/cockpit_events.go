@@ -71,8 +71,14 @@ func (r *cockpitRegistry) sources(ctx context.Context, viewer fanin.Viewer, only
 	for _, tool := range domain.ToolIDs() {
 		reg, found := record.Tools[tool]
 		entry := r.registered[tool]
-		if tool == domain.ToolSanho || viewer.Tool != "" && viewer.Tool != tool || only != "" && only != tool || !found || entry == nil || !reg.Enabled || viewer.Origin == fanin.Remote && !reg.Remote ||
+		if viewer.Tool != "" && viewer.Tool != tool || only != "" && only != tool {
+			continue
+		}
+		if !found || entry == nil || !reg.Enabled || viewer.Origin == fanin.Remote && !reg.Remote ||
 			len(reg.WorkspaceIDs) != 0 && !slices.Contains(reg.WorkspaceIDs, viewer.Workspace) {
+			if tool == domain.ToolSanho && (viewer.Tool == domain.ToolSanho || only == domain.ToolSanho) {
+				return nil, serviceclient.ErrUnavailable
+			}
 			continue
 		}
 		var rows []anchors.Worktree
@@ -94,10 +100,22 @@ func (r *cockpitRegistry) sources(ctx context.Context, viewer fanin.Viewer, only
 		}
 		binding, hasService, err := r.binding(reg)
 		if err != nil {
+			if tool == domain.ToolSanho && (viewer.Tool == domain.ToolSanho || only == domain.ToolSanho) {
+				if errors.Is(err, contracts.ErrIncompatible) {
+					return nil, contracts.ErrIncompatible
+				}
+				return nil, serviceclient.ErrUnavailable
+			}
 			continue
 		}
 		service, cli, err := r.verify(ctx, entry, reg, binding, hasService)
 		if err != nil {
+			if tool == domain.ToolSanho && (viewer.Tool == domain.ToolSanho || only == domain.ToolSanho) {
+				if errors.Is(err, contracts.ErrIncompatible) {
+					return nil, contracts.ErrIncompatible
+				}
+				return nil, serviceclient.ErrUnavailable
+			}
 			continue
 		}
 		entry.mu.Lock()
@@ -125,6 +143,7 @@ func (r *cockpitRegistry) sources(ctx context.Context, viewer fanin.Viewer, only
 				verified := entry.generation == generation && entry.service == service && entry.cli == cli
 				entry.mu.Unlock()
 				if !verified {
+					r.refreshReplaced(tool, entry, generation)
 					return false
 				}
 				if service != nil && service.VerifyBinding() != nil || !sameCockpitTarget(file, cockpitTarget(path, hasService)) {
@@ -176,6 +195,21 @@ func (r *cockpitRegistry) sources(ctx context.Context, viewer fanin.Viewer, only
 			for _, row := range rows {
 				target := cliWorktree(attachment.ID, row, anchor)
 				rowSource := gaoriSource(cli, row.Ref, target, source, reg.Remote)
+				sources = append(sources, rowSource)
+			}
+		case cli != nil && tool == domain.ToolSanho:
+			if !cli.PollSafe() {
+				if viewer.Tool == domain.ToolSanho || only == domain.ToolSanho {
+					return nil, fanin.ErrSelection
+				}
+				continue
+			}
+			if viewer.WorktreeRef == "" && len(viewer.WorktreeRefs) == 0 && anchor.Binding.Root != attachment.CanonicalRoot {
+				continue
+			}
+			for _, row := range rows {
+				target := cliWorktree(attachment.ID, row, anchor)
+				rowSource := sanhoSource(cli, row.Ref, target, source, reg.Remote)
 				sources = append(sources, rowSource)
 			}
 		case cli != nil && worktree.Root != "":
@@ -291,7 +325,7 @@ func podwaySource(cli *clirunner.Tool, ref anchors.Ref, target clirunner.Target,
 
 func (r *cockpitRegistry) refreshReplaced(tool domain.ToolID, entry *cockpitRegistration, generation uint64) {
 	entry.mu.Lock()
-	if entry.generation == generation && entry.replacing != generation {
+	if entry.replacing < generation {
 		entry.replacing = generation
 		go r.events.Refresh(tool)
 	}
@@ -432,11 +466,24 @@ func scopedRead(ctx context.Context, target router.Target, policy router.Policy,
 func remoteEvents(tool domain.ToolID) bool {
 	switch tool {
 	case domain.ToolSorage, domain.ToolHaeryong, domain.ToolHaepari,
-		domain.ToolPodway, domain.ToolMulgae, domain.ToolGaori:
+		domain.ToolPodway, domain.ToolMulgae, domain.ToolGaori, domain.ToolSanho:
 		return true
 	default:
 		return false
 	}
+}
+
+func sanhoSource(cli *clirunner.Tool, ref anchors.Ref, target clirunner.Target, source fanin.Source, remote bool) fanin.Source {
+	source.Stream, source.Resource, source.Mode, source.CLIRead, source.DataKey = "status", string(ref), "poll", "status", "sanho.status"
+	source.Remote = remote
+	source.Sanho = &fanin.SanhoSource{Ref: ref, Target: target,
+		Read: func(ctx context.Context, authorize func(context.Context) bool) (contracts.ReadResult, error) {
+			req := clirunner.Request{ReadID: "status", Target: target, Purpose: clirunner.PurposePoll, Authorize: authorize}
+			result, err := cli.Read(ctx, req, clirunner.Snapshot{})
+			return result.Read, err
+		},
+	}
+	return source
 }
 
 func gaoriSource(cli *clirunner.Tool, ref anchors.Ref, target clirunner.Target, source fanin.Source, remote bool) fanin.Source {

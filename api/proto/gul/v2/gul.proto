@@ -1226,12 +1226,14 @@ message SaveToolRequest {
 message ToolRow {
   string tool_id = 1;
   string health = 2;
-  // The following fields are populated only for authenticated desktop requests.
+  // The following fields are populated only for authenticated desktop requests,
+  // except polling_enabled which also informs authenticated remote views.
   ToolRegistration registration = 3;
   bool built_in = 4;
   string api_version = 5;
   string consumer_openapi_commit = 6;
   string observed_contract_manifest_digest = 7;
+  bool polling_enabled = 8;
 }
 message ToolRegistration {
   string tool_id = 1;

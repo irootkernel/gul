@@ -355,7 +355,7 @@ func (b *Broker) emitFrom(ctx context.Context, node *worker, source Source, kind
 	if kind == "snapshot" {
 		marker = cached.value.Marker
 	}
-	empty := value.Read == nil && len(value.Native) == 0 && value.gaoriState == ""
+	empty := value.Read == nil && len(value.Native) == 0 && value.gaoriState == "" && value.sanhoState == ""
 	unchanged := !local && value.Marker != "" && value.Marker == marker
 	if !empty && !unchanged && !local && source.Mode != "wait" {
 		node.marker = value.Marker

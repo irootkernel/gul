@@ -24,7 +24,13 @@ const (
 	BinaryPath   = "/tmp/init04-isolated-bins/gaebokchi-v0.1.1"
 	BinaryCommit = "8c06acf2ea8c22afd977fef103a4d582330b9a7c"
 	BinarySHA256 = "9fb792b52a1de7a5de87546811911546a805f05c900a870d9ca640bac62433ff"
-	DisplayText  = "<script>"
+
+	EPIC016BinaryEnv    = "GUL_E25_GAEBOKCHI_BIN"
+	EPIC016BinaryPath   = "/tmp/init04-isolated-bins/gaebokchi-epic016"
+	EPIC016BinaryCommit = "5b81368c7124c7cdc8535f3e2eec914df79c3de1"
+	EPIC016BinarySHA256 = "017ae27b30cfc5b9aaa2b2e9ddd8b84665408706b9001f4c66a75c79a2eb80e1"
+
+	DisplayText = "<script>"
 )
 
 type Scenario int
@@ -44,39 +50,59 @@ type Fixture struct {
 	binary       string
 }
 
-// RequireBinary verifies the opt-in executable before any fixture uses it.
-func RequireBinary(t *testing.T) string {
+func requirePinnedBinary(t *testing.T, envName, wantPath, wantSHA string) string {
 	t.Helper()
-	binary := os.Getenv(BinaryEnv)
+	binary := os.Getenv(envName)
 	if binary == "" {
-		t.Skip(BinaryEnv + " is unset")
+		t.Skip(envName + " is unset")
 	}
-	if binary != BinaryPath {
-		t.Fatalf("%s must identify %s", BinaryEnv, BinaryPath)
+	if binary != wantPath {
+		t.Fatalf("%s must identify %s", envName, wantPath)
 	}
 	info, err := os.Stat(binary)
 	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0111 == 0 {
-		t.Fatalf("Gaebokchi pin is not executable: %v", err)
+		t.Fatalf("Gaebokchi pin %s is not executable: %v", binary, err)
 	}
 	raw, err := os.ReadFile(binary)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if digest := fmt.Sprintf("%x", sha256.Sum256(raw)); digest != BinarySHA256 {
-		t.Fatalf("Gaebokchi SHA-256 = %s, want %s", digest, BinarySHA256)
+	if digest := fmt.Sprintf("%x", sha256.Sum256(raw)); digest != wantSHA {
+		t.Fatalf("Gaebokchi SHA-256 = %s, want %s", digest, wantSHA)
 	}
 	return binary
 }
 
+// RequireBinary verifies the opt-in v0.1.1 executable before any fixture uses it.
+func RequireBinary(t *testing.T) string {
+	t.Helper()
+	return requirePinnedBinary(t, BinaryEnv, BinaryPath, BinarySHA256)
+}
+
+// RequireEPIC016Binary verifies the opt-in EPIC-016 v0.1.2 executable before any fixture uses it.
+func RequireEPIC016Binary(t *testing.T) string {
+	t.Helper()
+	return requirePinnedBinary(t, EPIC016BinaryEnv, EPIC016BinaryPath, EPIC016BinarySHA256)
+}
+
 func New(t *testing.T, scenario Scenario) Fixture {
 	t.Helper()
-	binary := RequireBinary(t)
+	return newWithBinary(t, RequireBinary(t), domain.ToolPin{Kind: domain.PinExactVersion, Value: "v0.1.1"}, scenario)
+}
+
+func NewEPIC016(t *testing.T, scenario Scenario) Fixture {
+	t.Helper()
+	return newWithBinary(t, RequireEPIC016Binary(t), domain.ToolPin{Kind: domain.PinSchemaRange, Min: "1"}, scenario)
+}
+
+func newWithBinary(t *testing.T, binary string, pin domain.ToolPin, scenario Scenario) Fixture {
+	t.Helper()
 	tmp, err := filepath.EvalSymlinks("/tmp")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("TMPDIR", tmp)
-	root, err := os.MkdirTemp(tmp, "gul-e24-gaebokchi-")
+	root, err := os.MkdirTemp(tmp, "gul-e25-gaebokchi-")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +126,7 @@ func New(t *testing.T, scenario Scenario) Fixture {
 		Registration: domain.ToolRegistration{
 			ID: domain.ToolGaebokchi, Enabled: true, Remote: true,
 			Locator: domain.ToolLocator{Kind: domain.LocatorBinary, Path: binary},
-			Pin:     domain.ToolPin{Kind: domain.PinExactVersion, Value: "v0.1.1"},
+			Pin:     pin,
 			CLI: &domain.ToolCLI{TargetMode: domain.TargetNone, DeadlineMillis: domain.GaebokchiDefaultDeadlineMillis,
 				Environment: map[string]string{"HOME": home, "TMPDIR": scratch, "PATH": path}},
 		},

@@ -55,6 +55,15 @@ var readOnlyPolicies = []readOnlyPolicy{
 			"runs list": "", "runs show": "", "excerpt": "", "runs stats": "", "runs estimate": "",
 		},
 	},
+	{
+		tool: "sanho", goID: "ToolSanho", area: "docs-sync", readTable: "sanhoReadSet", browserReads: "SanhoReads",
+		routes: []string{"ListWorktrees", "Invoke", "Watch", "Focus"},
+		probes: []string{"version --contract --json", "version --json"},
+		flags:  []string{"-C", "--json", "--max-count", "--inspect", "--all"},
+		reads: map[string]string{
+			"status": "", "log": "", "preview": "", "sync --inspect": "", "state --all": "", "version": "",
+		},
+	},
 }
 
 func (p readOnlyPolicy) read(op string) bool {
@@ -160,7 +169,7 @@ func (p readOnlyPolicy) checkGoTable(value ast.Expr, reject func(ast.Node, strin
 	for _, field := range table.Elts {
 		row, ok := field.(*ast.CompositeLit)
 		width, commandIndex := 5, 2
-		if p.tool == "gaori" {
+		if p.tool == "gaori" || p.tool == "sanho" {
 			width, commandIndex = 3, 0
 		}
 		if !ok || len(row.Elts) != width {
@@ -353,6 +362,14 @@ func (p readOnlyPolicy) goViolations(name string, src []byte) ([]string, error) 
 					reject(n, "forbidden Gaori command or flag")
 				}
 			}
+			if p.tool == "sanho" && (scoped && cliPackage || name == cliPolicySource && scoped) {
+				command, _, _ := strings.Cut(path, " ")
+				flag, _, _ := strings.Cut(path, "=")
+				if slices.Contains([]string{"init", "pull", "clean", "migrate", "doctor", "show", "check", "diff", "hook"}, command) ||
+					path == "sync" || slices.Contains([]string{"--refresh", "--workspace", "--path"}, flag) {
+					reject(n, "forbidden Sanho command or flag")
+				}
+			}
 			if strings.HasPrefix(path, "/") && !p.route(path) {
 				// Check a constant concatenation as one route.
 				if len(stack) == 0 || goString(exprNode(stack[len(stack)-1])) == "" {
@@ -371,7 +388,8 @@ func (p readOnlyPolicy) goViolations(name string, src []byte) ([]string, error) 
 			}) {
 				switch goText(v) {
 				case "argv, err := readArgv(policy, req.Params, req.Purpose)",
-					"argv = append(argv, t.reg.CLI.TargetFlag, req.Target.Root)":
+					"argv = append(argv, t.reg.CLI.TargetFlag, req.Target.Root)",
+					`argv = append([]string{"-C", req.Target.Root}, argv...)`:
 				default:
 					reject(v, "unapproved final CLI argv assignment")
 				}
@@ -729,6 +747,51 @@ func TestGaoriReadOnlyFixtures(t *testing.T) {
 			violations, err := policy.goViolations("internal/cockpit/clirunner/gaori.go", raw)
 			if err != nil || len(violations) == 0 {
 				t.Fatalf("unflagged argv %q: %v, %v", arg, violations, err)
+			}
+		})
+	}
+}
+
+func TestSanhoReadOnlyFixtures(t *testing.T) {
+	policy := readOnlyPolicies[2]
+	for _, tc := range []struct {
+		name, path, source string
+		bad                bool
+	}{
+		{"registered read", cliPolicySource, `var op = Request{Tool: domain.ToolSanho, ReadID: "status"}`, false},
+		{"allowed -C prepend", cliPolicySource, `func (t *Tool) prepare() { argv = append([]string{"-C", req.Target.Root}, argv...) }`, false},
+		{"allowed probe", cliPolicySource, `var argv = []string{"version", "--contract", "--json"}`, false},
+		{"allowed fallback probe", cliPolicySource, `var argv = []string{"version", "--json"}`, false},
+		{"router read", "internal/cockpit/router/added.go", `var op = Request{Tool: domain.ToolSanho, Operation: "sync --inspect"}`, false},
+		{"router bare sync", "internal/cockpit/router/added.go", `var op = Request{Tool: domain.ToolSanho, Operation: "sync"}`, true},
+		{"router show", "internal/cockpit/router/added.go", `var op = Request{Tool: domain.ToolSanho, Operation: "show"}`, true},
+		{"browser read", "frontend/src/docs-sync-view.tsx", `client.invoke(target, {operation: "preview"})`, false},
+		{"browser refresh flag", "frontend/src/docs-sync-view.tsx", `client.invoke(target, {operation: "sync"})`, true},
+		{"unapproved flag token", "internal/cockpit/clirunner/sanho.go", `func f() { args.token("--force", &v, false) }`, true},
+		{"unapproved direct exec", "cmd/gul/added.go", `import "os/exec"; var cmd = exec.Command("/opt/bin/sanho", "sync")`, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var violations []string
+			if strings.HasSuffix(tc.path, ".go") {
+				var err error
+				violations, err = policy.goViolations(tc.path, []byte("package fixture\n"+tc.source))
+				if err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				violations = policy.frontendViolations(tc.path, []byte(tc.source))
+			}
+			if (len(violations) > 0) != tc.bad {
+				t.Fatalf("violations=%v want flagged=%t", violations, tc.bad)
+			}
+		})
+	}
+	for _, arg := range []string{"sync", "init", "pull", "clean", "migrate", "doctor", "show", "check", "diff", "hook", "--refresh", "--path", "--workspace"} {
+		t.Run(arg, func(t *testing.T) {
+			raw := fmt.Appendf(nil, "package fixture\nvar argv = []string{%q}", arg)
+			violations, err := policy.goViolations("internal/cockpit/clirunner/sanho.go", raw)
+			if err != nil || len(violations) == 0 {
+				t.Fatalf("unflagged sanho argv %q: %v, %v", arg, violations, err)
 			}
 		})
 	}

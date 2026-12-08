@@ -14,14 +14,19 @@ test("Usage renders only finite ok percentages, reports cleanup separately and r
     expect(measured).toContain(value);
   }
   expect(measured).not.toContain("<b>work");
-  expect(render({status: "ok", used_percent: 17.5, period: "daily"})).toContain("17.5%");
-  expect(render({status: "ok", used_percent: 17.5, period: "daily"})).not.toContain(copy.resetAt);
+  expect(render({status: "ok", used_percent: 17.5, period: "daily", reset_at: null})).toContain("17.5%");
+  expect(render({status: "ok", used_percent: 17.5, period: "daily", reset_at: null})).not.toContain(copy.resetAt);
+  // Non-null reset_at renders even when period is absent; null/absent reset_at stays hidden.
+  const resetOnly = render({status: "ok", used_percent: 12, reset_at: "2026-09-26T08:36:14Z"});
+  expect(resetOnly).toContain(copy.periodUnreported);
+  expect(resetOnly).toContain(copy.resetAt);
+  expect(resetOnly).toContain("2026-09-26T08:36:14Z");
   for (const used_percent of [undefined, "0", Infinity]) {
-    const html = render({status: "ok", used_percent, reset_at: "unreported-reset", cleanup_failed: false});
+    const html = render({status: "ok", used_percent, reset_at: null, cleanup_failed: false});
     expect(html).toContain(copy.periodUnreported);
     expect(html).toContain(copy.measurementMissing);
     expect(html).not.toContain(copy.status.cleanup_failed);
-    expect(html).not.toContain("unreported-reset");
+    expect(html).not.toContain(copy.resetAt);
     expect(html).not.toContain("%");
   }
   for (const [status, label] of Object.entries(copy.status).filter(([status]) => status !== "ok")) {

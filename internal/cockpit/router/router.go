@@ -173,6 +173,7 @@ type Target struct {
 	OwnsPrincipal       func(context.Context, string) (bool, error)
 	ClosePrincipal      func(context.Context, string, string) error
 	ObserveIncompatible func()
+	ObserveSanhoStatus  func(workspace string, worktree anchors.WorktreeBinding, marker string)
 	CurrentRegistration func() bool
 	CurrentWorkspace    func(context.Context, string) bool
 	RemoteAIEnabled     func() bool
@@ -411,6 +412,9 @@ func (r *Router) readCLI(ctx context.Context, target Target, input Input, access
 	}
 	if failure, ok := out.Read.Failure(); ok {
 		if input.Tool == domain.ToolSanho && failure.Code == "not_in_workspace" {
+			if input.Operation == "status" && target.ObserveSanhoStatus != nil {
+				target.ObserveSanhoStatus(workspace.WorkspaceID, workspace.Git, "empty")
+			}
 			return Result{State: "empty"}, nil
 		}
 		status := http.StatusBadGateway
@@ -433,6 +437,9 @@ func (r *Router) readCLI(ctx context.Context, target Target, input Input, access
 	result := Result{Data: data}
 	if input.Tool == domain.ToolSanho {
 		result.ObservedAt = new(out.Snapshot.FetchedAt.UTC())
+		if input.Operation == "status" && target.ObserveSanhoStatus != nil {
+			target.ObserveSanhoStatus(workspace.WorkspaceID, workspace.Git, "current:"+out.Read.Metadata().Revision)
+		}
 	}
 	if archiveBinding.Query == domain.PodwayArchiveQuery {
 		meta := out.Read.Metadata()

@@ -7,13 +7,24 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/rootkernel/gul/internal/cockpit/contracts"
 	"github.com/rootkernel/gul/test/acceptance/gaebokchifixture"
 )
 
-func TestGaebokchiV011Contract(t *testing.T) {
+func TestGaebokchiV011Incompatible(t *testing.T) {
+	f := gaebokchifixture.New(t, gaebokchifixture.Complete)
+	if _, err := New().Register(t.Context(), f.Registration); !errors.Is(err, contracts.ErrIncompatible) {
+		t.Fatalf("pre-EPIC-016 gaebokchi-v0.1.1 must be rejected as incompatible, got %v", err)
+	}
+	if calls := f.Calls(t); len(calls) != 0 {
+		t.Fatalf("incompatible v0.1.1 probe invoked providers: %v", calls)
+	}
+}
+
+func TestGaebokchiEPIC016Contract(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		scenario gaebokchifixture.Scenario
@@ -25,13 +36,15 @@ func TestGaebokchiV011Contract(t *testing.T) {
 		{"deadline with partial results", gaebokchifixture.SlowCodex, 143},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			f := gaebokchifixture.New(t, tc.scenario)
+			t.Setenv("DOLGORAE_ACTOR_TOKEN", "must-not-reach-provider")
+			t.Setenv("AQUARIUM_CONTEXT", "must-not-reach-provider")
+			f := gaebokchifixture.NewEPIC016(t, tc.scenario)
 			if tc.exit == 143 {
 				f.Registration.CLI.DeadlineMillis = 1500
 			}
 			tool, err := New().Register(t.Context(), f.Registration)
 			if err != nil || len(f.Calls(t)) != 0 {
-				t.Fatalf("identity probe: %v, provider calls %v", err, f.Calls(t))
+				t.Fatalf("EPIC-016 handshake: %v, provider calls %v", err, f.Calls(t))
 			}
 			call, err := tool.prepare(userRead("", Target{}))
 			if err != nil {
@@ -55,14 +68,17 @@ func TestGaebokchiV011Contract(t *testing.T) {
 				}
 				return
 			}
+			for name, env := range f.ProviderEnvironments(t) {
+				for _, entry := range env {
+					if strings.HasPrefix(entry, "DOLGORAE_ACTOR_TOKEN=") || strings.HasPrefix(entry, "AQUARIUM_CONTEXT=") {
+						t.Fatalf("provider %s received stripped env %q", name, entry)
+					}
+				}
+			}
 			calls := f.Calls(t)
 			slices.Sort(calls)
 			if !slices.Equal(calls, []string{"codex", "grok"}) {
 				t.Fatalf("provider calls = %v", calls)
-			}
-			var bare map[string]json.RawMessage
-			if err := json.Unmarshal(native.stdout, &bare); err != nil || len(bare) != 1 || bare["results"] == nil {
-				t.Fatalf("native document is not bare results: %q (%v)", native.stdout, err)
 			}
 			dto, err := contracts.ProjectCLIRead(decoded.result, true)
 			if err != nil {
@@ -73,31 +89,34 @@ func TestGaebokchiV011Contract(t *testing.T) {
 					Provider    string
 					Status      string
 					UsedPercent *float64 `json:"used_percent"`
-					Period      *string
-					ResetAt     *string `json:"reset_at"`
+					Period      *string  `json:"period"`
+					ResetAt     *string  `json:"reset_at"`
 				}
 			}
 			if err := json.Unmarshal(dto, &usage); err != nil || len(usage.Results) != 2 {
 				t.Fatalf("usage projection %s: %v", dto, err)
 			}
 			codex, grok := usage.Results[0], usage.Results[1]
-			if codex.Provider != "codex" || grok.Provider != "grok" || codex.Period != nil || grok.Period != nil ||
-				codex.ResetAt != nil || grok.ResetAt != nil {
-				t.Fatalf("unexpected providers or reporting window: %s", dto)
+			if codex.Provider != "codex" || grok.Provider != "grok" {
+				t.Fatalf("unexpected providers: %s", dto)
 			}
 			switch tc.exit {
 			case 0:
 				if codex.Status != "ok" || codex.UsedPercent == nil || *codex.UsedPercent != 37 ||
-					grok.Status != "ok" || grok.UsedPercent == nil || *grok.UsedPercent != 33 {
-					t.Fatalf("complete usage: %s", dto)
+					codex.Period == nil || *codex.Period != "weekly" || codex.ResetAt == nil || *codex.ResetAt != "2026-09-26T08:36:14Z" ||
+					grok.Status != "ok" || grok.UsedPercent == nil || *grok.UsedPercent != 33 ||
+					grok.Period == nil || *grok.Period != "weekly" || grok.ResetAt == nil || *grok.ResetAt != "2026-09-26T15:52:30Z" {
+					t.Fatalf("complete EPIC-016 usage: %s", dto)
 				}
 			case 1:
-				if codex.Status == "ok" || codex.UsedPercent != nil || grok.Status != "not_measured" || grok.UsedPercent != nil {
-					t.Fatalf("incomplete usage: %s", dto)
+				if codex.Status == "ok" || codex.UsedPercent != nil || codex.ResetAt != nil ||
+					grok.Status != "not_measured" || grok.UsedPercent != nil {
+					t.Fatalf("incomplete EPIC-016 usage: %s", dto)
 				}
 			case 143:
-				if decoded.result.KeepSnapshot() || codex.Status != "cancelled" || codex.UsedPercent != nil ||
-					grok.Status != "ok" || grok.UsedPercent == nil || *grok.UsedPercent != 33 {
+				if decoded.result.KeepSnapshot() || codex.Status != "cancelled" || codex.UsedPercent != nil || codex.ResetAt != nil ||
+					grok.Status != "ok" || grok.UsedPercent == nil || *grok.UsedPercent != 33 ||
+					grok.Period == nil || *grok.Period != "weekly" || grok.ResetAt == nil || *grok.ResetAt != "2026-09-26T15:52:30Z" {
 					t.Fatalf("deadline discarded the grace document: %s", dto)
 				}
 			}

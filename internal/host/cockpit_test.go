@@ -35,7 +35,7 @@ func TestGaebokchiSnapshotObservesRegistrationWithoutProbing(t *testing.T) {
 	binary := filepath.Join(root, "gaebokchi")
 	reg := domain.ToolRegistration{ID: domain.ToolGaebokchi, Enabled: true, Remote: true,
 		Locator: domain.ToolLocator{Kind: domain.LocatorBinary, Path: binary},
-		Pin:     domain.ToolPin{Kind: domain.PinExactVersion, Value: "v0.1.1"},
+		Pin:     domain.ToolPin{Kind: domain.PinSchemaRange, Min: "1"},
 		CLI: &domain.ToolCLI{TargetMode: domain.TargetNone, DeadlineMillis: 700,
 			Environment: map[string]string{"HOME": root, "TMPDIR": root, "PATH": root}}}
 	configRoot := filepath.Join(root, "settings")
@@ -84,7 +84,7 @@ read -r mode < "$0.mode"
 printf '%s %s\n' "$PWD" "$*" >> "$0.calls"
 if [ "$*" = "version --json" ]; then
     [ "$mode" != probe-fails ] || kill -TERM "$$"
-    printf '%s\n' '{"name":"gaebokchi","version":"v0.1.1"}'
+    printf '%s\n' '{"name":"gaebokchi","version":"v0.1.2","read_schemas":[{"command":"","schema":"gaebokchi.usage-snapshot/v1","remote":true,"class":"read_with_effect","effects":["provider-network"],"target":"none"}],"errors":[{"exit_code":1,"action_class":"operator_repair","retryable":false},{"exit_code":2,"action_class":"operator_repair","retryable":false},{"exit_code":130,"action_class":"empty","retryable":false},{"exit_code":143,"action_class":"empty","retryable":false}]}'
     exit
 fi
 [ "$*" = "--json" ] || exit 2
@@ -162,7 +162,7 @@ esac
 	if out := invoke("snapshot", 200, ""); out.State != "empty" || out.Data != nil || out.ObservedAt != nil {
 		t.Fatalf("replacement inherited old usage: %+v", out)
 	}
-	reg.Pin.Value = "v0.1.2"
+	reg.Pin = domain.ToolPin{Kind: domain.PinSchemaRange, Min: "2"}
 	save()
 	invoke("", 409, "incompatible")
 	invoke("snapshot", 409, "incompatible")
@@ -322,7 +322,7 @@ func TestCockpitRegistryChecksLoopbackHealthAndPins(t *testing.T) {
 	tools := settings.Service{Store: store}
 	check := func(want domain.ToolHealth) {
 		t.Helper()
-		_, rows, err := tools.ListToolSelection(settings.ToolRow{}, false, reg.ID, "", func(reg domain.ToolRegistration, metadata domain.ToolHealth) (domain.ToolHealth, string) {
+		_, rows, err := tools.ListToolSelection(settings.ToolRow{}, false, reg.ID, "", func(reg domain.ToolRegistration, metadata domain.ToolHealth) settings.ToolHealthObservation {
 			return r.health(t.Context(), reg, workspace.Attachment{}, metadata)
 		})
 		if err != nil || len(rows) != 1 || rows[0].Health != want {

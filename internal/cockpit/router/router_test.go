@@ -482,6 +482,10 @@ func TestSanhoCLIReadScrubsMacInternalFields(t *testing.T) {
 	binary := filepath.Join(root, "sanho")
 	script := `#!/bin/sh
 if [ "$1" = version ]; then
+    if [ "$2" = --contract ]; then
+        printf '%s\n' '{"error":{"code":"invalid_arguments","message":"unknown flag: --contract"}}'
+        exit 1
+    fi
     printf '%s\n' '{"name":"sanho","version":"v0.2.10"}'
 else
     printf '%s\n' '{"project":"gul","workspace_id":"/private/workspace","canonical":{"head":"abc123","publication_url":"git@example.invalid:private/repo"},"siblings":[{"workspace_id":"opaque-id","grant_id":"grant","request_key":"request","mutation_key":"mutation","plan_token":"plan","page_token":"page","notes":["at /private/file","safe note"]}],"paths":["dir /file.md","/Users/example/secret"],"conflicts":["dir /conflict.md","/tmp/conflict"]}'
@@ -582,7 +586,7 @@ func TestGaebokchiSnapshotPreservesRemoteFalseReadPolicy(t *testing.T) {
 	binary := filepath.Join(root, "gaebokchi")
 	const script = `#!/bin/sh
 case "$*" in
-    'version --json') printf '%s\n' '{"name":"gaebokchi","version":"1.0.0","read_schemas":[{"command":"","schema":"gaebokchi.usage-snapshot/v1","remote":false}],"errors":[]}' ;;
+    'version --json') printf '%s\n' '{"name":"gaebokchi","version":"1.0.0","read_schemas":[{"command":"","schema":"gaebokchi.usage-snapshot/v1","remote":false,"class":"read_with_effect","effects":["provider-network"],"target":"none"}],"errors":[{"exit_code":1,"action_class":"operator_repair","retryable":false},{"exit_code":2,"action_class":"operator_repair","retryable":false},{"exit_code":130,"action_class":"empty","retryable":false},{"exit_code":143,"action_class":"empty","retryable":false}]}' ;;
     --json) printf '%s\n' '{"results":[{"target_id":"codex:0","provider":"codex","account":"work","status":"ok"}]}' ;;
     *) exit 2 ;;
 esac
@@ -630,7 +634,7 @@ func TestGaebokchiDeadlinePublishesGraceSnapshot(t *testing.T) {
 	binary := filepath.Join(root, "gaebokchi")
 	const script = `#!/bin/sh
 if [ "$*" = "version --json" ]; then
-    printf '%s\n' '{"name":"gaebokchi","version":"v0.1.1"}'
+    printf '%s\n' '{"name":"gaebokchi","version":"v0.1.2","read_schemas":[{"command":"","schema":"gaebokchi.usage-snapshot/v1","remote":true,"class":"read_with_effect","effects":["provider-network"],"target":"none"}],"errors":[{"exit_code":1,"action_class":"operator_repair","retryable":false},{"exit_code":2,"action_class":"operator_repair","retryable":false},{"exit_code":130,"action_class":"empty","retryable":false},{"exit_code":143,"action_class":"empty","retryable":false}]}'
     exit
 fi
 [ "$*" = "--json" ] || exit 2
@@ -650,7 +654,7 @@ while :; do /bin/sleep 0.1; done
 	}
 	reg := domain.ToolRegistration{ID: domain.ToolGaebokchi, Enabled: true, Remote: true,
 		Locator: domain.ToolLocator{Kind: domain.LocatorBinary, Path: binary},
-		Pin:     domain.ToolPin{Kind: domain.PinExactVersion, Value: "v0.1.1"},
+		Pin:     domain.ToolPin{Kind: domain.PinExactVersion, Value: "v0.1.2"},
 		CLI: &domain.ToolCLI{TargetMode: domain.TargetNone, DeadlineMillis: 1000,
 			Environment: map[string]string{"HOME": root, "TMPDIR": root, "PATH": root}}}
 	tool, err := clirunner.New().Register(t.Context(), reg)
@@ -695,7 +699,7 @@ func TestGaebokchiRefreshCooldownStartsAtAdmission(t *testing.T) {
 	binary := filepath.Join(t.TempDir(), "gaebokchi")
 	script := `#!/bin/sh
 if [ "$1" = version ]; then
-    printf '%s\n' '{"name":"gaebokchi","version":"1.0.0","read_schemas":[{"command":"","schema":"gaebokchi.usage-snapshot/v1","remote":true}],"errors":[]}'
+    printf '%s\n' '{"name":"gaebokchi","version":"1.0.0","read_schemas":[{"command":"","schema":"gaebokchi.usage-snapshot/v1","remote":true,"class":"read_with_effect","effects":["provider-network"],"target":"none"}],"errors":[{"exit_code":1,"action_class":"operator_repair","retryable":false},{"exit_code":2,"action_class":"operator_repair","retryable":false},{"exit_code":130,"action_class":"empty","retryable":false},{"exit_code":143,"action_class":"empty","retryable":false}]}'
     exit
 fi
 if [ ! -f "$0.calls" ]; then

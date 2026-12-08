@@ -267,11 +267,12 @@ func TestSanhoMinimumObservationShapes(t *testing.T) {
 func TestGaebokchiSnapshotFirstAndD36(t *testing.T) {
 	reg := ReadRegistration{Tool: domain.ToolGaebokchi, ID: "", Profile: ProfileGaebokchi, Schemas: []string{usageSchema}}
 	const raw = `{"results":[
-		{"target_id":"g","provider":"grok","status":"ok","used_percent":0,"reset_at":"unreported"},
+		{"target_id":"g","provider":"grok","status":"ok","used_percent":0,"period":"weekly","reset_at":null},
+		{"target_id":"r","provider":"codex","status":"ok","used_percent":12,"reset_at":"2026-09-26T08:36:14Z"},
 		{"target_id":"a","provider":"claude","status":"ok","used_percent":0,"period":"weekly","reset_at":"tomorrow"},
-		{"target_id":"c","provider":"claude","status":"cancelled"},
+		{"target_id":"c","provider":"claude","status":"cancelled","reset_at":"/private/path"},
 		{"target_id":"u","provider":"claude","status":"future","used_percent":99}],"additive":true}`
-	const want = `{"additive":true,"results":[{"provider":"grok","status":"not_measured","target_id":"g"},{"period":"weekly","provider":"claude","reset_at":"tomorrow","status":"ok","target_id":"a","used_percent":0},{"provider":"claude","status":"cancelled","target_id":"c"},{"provider":"claude","status":"unknown_status","target_id":"u"}]}`
+	const want = `{"additive":true,"results":[{"period":"weekly","provider":"grok","status":"not_measured","target_id":"g"},{"provider":"codex","reset_at":"2026-09-26T08:36:14Z","status":"ok","target_id":"r","used_percent":12},{"period":"weekly","provider":"claude","reset_at":"tomorrow","status":"ok","target_id":"a","used_percent":0},{"provider":"claude","status":"cancelled","target_id":"c"},{"provider":"claude","status":"unknown_status","target_id":"u"}]}`
 	for _, exit := range []int{0, 1, 130, 143} {
 		got := readFixture(t, reg, raw, &exit)
 		if string(got.LocalData()) != want || got.KeepSnapshot() {

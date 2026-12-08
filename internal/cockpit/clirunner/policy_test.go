@@ -3,6 +3,7 @@
 package clirunner
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -44,7 +45,8 @@ const mulgaeOtherReads = `{"command":"runs list","schema":"mulgae.runs/v1","remo
 	{"command":"inspect","schema":"mulgae.review-run-inspection/v2","remote":false},
 	{"command":"findings","schema":"mulgae.review-findings/v2","remote":false}`
 const mulgaeStatus = `[{"command":"status","schema":"mulgae.run-status/v1","remote":true},` + mulgaeOtherReads + `]`
-const usageReads = `[{"command":"","schema":"gaebokchi.usage-snapshot/v1","remote":true}]`
+const usageReads = `[{"command":"","schema":"gaebokchi.usage-snapshot/v1","remote":true,"class":"read_with_effect","effects":["provider-network"],"target":"none"}]`
+const usageErrors = `[{"exit_code":1,"action_class":"operator_repair","retryable":false},{"exit_code":2,"action_class":"operator_repair","retryable":false},{"exit_code":130,"action_class":"empty","retryable":false},{"exit_code":143,"action_class":"empty","retryable":false}]`
 
 func TestHandshakeArgvUsesOnlyToolAllowlist(t *testing.T) {
 	standard := []string{"version", "--json"}
@@ -57,7 +59,7 @@ func TestHandshakeArgvUsesOnlyToolAllowlist(t *testing.T) {
 			if id == domain.ToolPodway {
 				approved, foreign = [][]string{identity}, [][]string{standard, contract}
 			}
-			if id == domain.ToolSanho || id == domain.ToolGaebokchi {
+			if id == domain.ToolGaebokchi {
 				approved, foreign = [][]string{standard}, [][]string{identity, contract}
 			}
 			for _, argv := range approved {
@@ -67,10 +69,20 @@ func TestHandshakeArgvUsesOnlyToolAllowlist(t *testing.T) {
 					spec.Handshake = published(id, listReads, "[]")
 				case domain.ToolMulgae:
 					spec.Handshake = published(id, mulgaeStatus, "[]")
+				case domain.ToolSanho:
+					if slices.Equal(argv, standard) {
+						spec.Profile = fixtureReply{Body: `{"error":{"code":"invalid_arguments","message":"unknown flag: --contract"}}`, Exit: 1}
+						spec.Handshake = `{"name":"sanho","version":"v0.2.10"}`
+					}
 				}
 				f := newFixture(t, id, spec)
 				registerFixture(t, testRunner(), f)
-				if events := f.events(t, "handshake"); len(events) != 1 || !slices.Equal(events[0].Argv, argv) || events[0].Dir != "/" {
+				events := f.events(t, "handshake")
+				if id == domain.ToolSanho && slices.Equal(argv, standard) {
+					if len(events) != 2 || !slices.Equal(events[0].Argv, contract) || !slices.Equal(events[1].Argv, standard) || events[0].Dir != "/" || events[1].Dir != "/" {
+						t.Fatalf("Sanho fallback argv %q, events %+v", argv, events)
+					}
+				} else if len(events) != 1 || !slices.Equal(events[0].Argv, argv) || events[0].Dir != "/" {
 					t.Fatalf("approved argv %q, events %+v", argv, events)
 				}
 			}
@@ -139,7 +151,7 @@ func TestDeclaredEnvironmentAndAbsoluteExecutable(t *testing.T) {
 
 func TestGaebokchiStripsReservedEnvironment(t *testing.T) {
 	f := newFixture(t, domain.ToolGaebokchi, fixtureSpec{
-		Handshake: published(domain.ToolGaebokchi, `[{"command":"","schema":"gaebokchi.usage-snapshot/v1","remote":true}]`, "[]"),
+		Handshake: published(domain.ToolGaebokchi, usageReads, usageErrors),
 		Body:      `{"results":[]}`,
 	})
 	t.Setenv("AQUARIUM_CONTEXT", "aq:aquarium:task:PRIVATE")
@@ -187,7 +199,7 @@ func TestSanhoSelectorPassthrough(t *testing.T) {
 	tool := registerFixture(t, r, f)
 	event := f.events(t, "handshake")[0]
 	want := []string{"GIT_OPTIONAL_LOCKS=0", "HOME=" + f.dir, "PATH=/tool-path:/usr/bin", "SANHO_HOME=" + f.dir}
-	if !slices.Equal(event.Env, want) || !slices.Equal(event.Argv, []string{"version", "--json"}) ||
+	if !slices.Equal(event.Env, want) || !slices.Equal(event.Argv, []string{"version", "--contract", "--json"}) ||
 		f.reg.CLI.Environment["SANHO_HOME"] != "" {
 		t.Fatalf("selector/argv: %+v, registration: %+v", event, f.reg.CLI)
 	}
@@ -215,22 +227,62 @@ func TestSanhoSelectorPassthrough(t *testing.T) {
 }
 
 func TestSanhoRejectsNonExplicitReads(t *testing.T) {
-	f := newFixture(t, domain.ToolSanho, fixtureSpec{})
-	tool := registerFixture(t, testRunner(), f)
+	// On v0.2.10 fallback (observation_reads_hardened: false), ALL background reads are rejected.
+	fallback := newFixture(t, domain.ToolSanho, fixtureSpec{
+		HandshakeArgv: []string{"version", "--json"},
+		Profile:       fixtureReply{Body: `{"error":{"code":"invalid_arguments","message":"unknown flag: --contract"}}`, Exit: 1},
+		Handshake:     `{"name":"sanho","version":"v0.2.10"}`,
+	})
+	fallbackTool := registerFixture(t, testRunner(), fallback)
+	if fallbackTool.PollSafe() {
+		t.Fatal("v0.2.10 fallback reported PollSafe() == true")
+	}
 	target := newGitTarget(t)
-	for _, id := range append(slices.Clone(requiredReads[domain.ToolSanho]), "version") {
+	for _, id := range requiredReads[domain.ToolSanho] {
 		for _, purpose := range []Purpose{0, PurposePoll, PurposePrefetch, PurposeMarker, PurposeTerminal, purposeGaoriConfig} {
-			req := Request{ReadID: id, Target: target, Purpose: purpose}
-			if tool.Targetless(id) {
+			req := Request{ReadID: id, Target: target, Purpose: purpose, Authorize: func(context.Context) bool { return true }}
+			if fallbackTool.Targetless(id) {
 				req.Target = Target{}
 			}
-			if _, err := tool.Read(t.Context(), req, Snapshot{}); !errors.Is(err, ErrPurpose) {
-				t.Fatalf("purpose %d for %q: %v", purpose, id, err)
+			if _, err := fallbackTool.Read(t.Context(), req, Snapshot{}); !errors.Is(err, ErrPurpose) {
+				t.Fatalf("v0.2.10 purpose %d for %q: %v", purpose, id, err)
 			}
 		}
 	}
-	if len(f.events(t, "handshake")) != 1 || len(f.events(t, "read")) != 0 {
-		t.Fatal("non-explicit request launched Sanho")
+	if len(fallback.events(t, "read")) != 0 {
+		t.Fatal("non-explicit request launched Sanho v0.2.10")
+	}
+
+	// On delivered contract build with observation_reads_hardened: false, polling stays blocked.
+	unhardened := newFixture(t, domain.ToolSanho, fixtureSpec{Handshake: fixtureSanhoContract("v0.2.11", false)})
+	unhardenedTool := registerFixture(t, testRunner(), unhardened)
+	if unhardenedTool.PollSafe() {
+		t.Fatal("unhardened Sanho contract build reported PollSafe() == true")
+	}
+	if _, err := unhardenedTool.Read(t.Context(), Request{ReadID: "status", Target: target, Purpose: PurposePoll, Authorize: func(context.Context) bool { return true }}, Snapshot{}); !errors.Is(err, ErrPurpose) {
+		t.Fatalf("unhardened Sanho permitted poll: %v", err)
+	}
+
+	// On delivered contract build with observation_reads_hardened: true, ONLY status PurposePoll with Authorize is allowed.
+	hardened := newFixture(t, domain.ToolSanho, fixtureSpec{Body: `{"canonical":{}}`})
+	hardenedTool := registerFixture(t, testRunner(), hardened)
+	if !hardenedTool.PollSafe() {
+		t.Fatal("hardened Sanho build reported PollSafe() == false")
+	}
+	if _, err := hardenedTool.Read(t.Context(), Request{ReadID: "status", Target: target, Purpose: PurposePoll}, Snapshot{}); !errors.Is(err, ErrDemand) {
+		t.Fatalf("hardened Sanho poll without Authorize: %v", err)
+	}
+	for _, id := range []string{"log", "preview", "sync --inspect", "state --all", "version"} {
+		req := Request{ReadID: id, Target: target, Purpose: PurposePoll, Authorize: func(context.Context) bool { return true }}
+		if hardenedTool.Targetless(id) {
+			req.Target = Target{}
+		}
+		if _, err := hardenedTool.Read(t.Context(), req, Snapshot{}); !errors.Is(err, ErrPurpose) {
+			t.Fatalf("hardened Sanho allowed poll on %q: %v", id, err)
+		}
+	}
+	if _, err := hardenedTool.Read(t.Context(), Request{ReadID: "status", Target: target, Purpose: PurposePoll, Authorize: func(context.Context) bool { return true }}, Snapshot{}); err != nil {
+		t.Fatalf("hardened Sanho status poll failed: %v", err)
 	}
 }
 
@@ -316,28 +368,29 @@ func TestSanhoWorktreeCWDAndTargetlessReads(t *testing.T) {
 	gitfileTarget = bindGitTarget(t, gitfileTarget)
 	f := newFixture(t, domain.ToolSanho, fixtureSpec{Body: `{"canonical":{},"entries":[],"blocked":true,"verdict":"blocked","state":"none","checks":[],"projects":[],"workspaces":[]}`})
 	tool := registerFixture(t, r, f)
+	// Delivered contract build uses -C <worktree-root> from neutral /.
 	for _, checkout := range []Target{target, gitfileTarget} {
 		if _, err := tool.Read(t.Context(), userRead("status", checkout), Snapshot{}); err != nil {
 			t.Fatal(err)
 		}
 		events := f.events(t, "read")
-		if event := events[len(events)-1]; event.Dir != checkout.Root || !slices.Equal(event.Argv, []string{"status", "--json"}) {
-			t.Fatalf("Sanho cwd/argv: %+v", event)
+		if event := events[len(events)-1]; event.Dir != "/" || !slices.Equal(event.Argv, []string{"-C", checkout.Root, "status", "--json"}) {
+			t.Fatalf("Sanho -C/argv: %+v", event)
 		}
 	}
 	for _, read := range []struct {
 		id   string
 		argv []string
 	}{
-		{"log", []string{"log", "--max-count", "50", "--json"}},
-		{"preview", []string{"preview", "--json"}},
-		{"sync --inspect", []string{"sync", "--inspect", "--json"}},
+		{"log", []string{"-C", target.Root, "log", "--max-count", "50", "--json"}},
+		{"preview", []string{"-C", target.Root, "preview", "--json"}},
+		{"sync --inspect", []string{"-C", target.Root, "sync", "--inspect", "--json"}},
 	} {
 		if _, err := tool.Read(t.Context(), userRead(read.id, target), Snapshot{}); err != nil {
 			t.Fatal(err)
 		}
 		events := f.events(t, "read")
-		if event := events[len(events)-1]; event.Dir != target.Root || !slices.Equal(event.Argv, read.argv) {
+		if event := events[len(events)-1]; event.Dir != "/" || !slices.Equal(event.Argv, read.argv) {
 			t.Fatalf("Sanho cwd/argv: %+v", event)
 		}
 	}
@@ -364,9 +417,8 @@ func TestSanhoWorktreeCWDAndTargetlessReads(t *testing.T) {
 		}
 	}
 	all := f.events(t, "read")
-	versions := f.events(t, "handshake")
-	if len(versions) != 2 || versions[1].Dir != "/" || len(all) != 6 || all[5].Dir != "/" ||
-		!slices.Equal(all[5].Argv, []string{"state", "--all", "--json"}) {
+	if len(all) != 7 || all[5].Dir != "/" || !slices.Equal(all[5].Argv, []string{"version", "--json"}) ||
+		all[6].Dir != "/" || !slices.Equal(all[6].Argv, []string{"state", "--all", "--json"}) {
 		t.Fatalf("targetless reads: %+v", all)
 	}
 
@@ -543,7 +595,7 @@ func TestInterimTypedReads(t *testing.T) {
 	if _, err := registered.Read(t.Context(), req, Snapshot{}); err != nil {
 		t.Fatal(err)
 	}
-	if got := sanho.events(t, "read")[0].Argv; !reflect.DeepEqual(got, []string{"log", "--max-count", "50", "--json"}) {
+	if got := sanho.events(t, "read")[0].Argv; !reflect.DeepEqual(got, []string{"-C", req.Target.Root, "log", "--max-count", "50", "--json"}) {
 		t.Fatalf("Sanho log args: %q", got)
 	}
 }
@@ -618,7 +670,7 @@ func TestRegisteredPodwayVariantBindings(t *testing.T) {
 				t.Fatal(err)
 			}
 			reg := domain.ToolRegistration{ID: domain.ToolPodway}
-			policies, err := registeredReads(reg, contracts.Handshake{Version: "v0.2.19", ContractManifestDigest: podwayPin, ReadSchemas: reads})
+			policies, err := registeredReads(reg, contracts.Handshake{Version: "v0.2.19", ContractManifestDigest: podwayPin, ReadSchemas: reads}, false)
 			if !tc.valid {
 				if !errors.Is(err, contracts.ErrIncompatible) {
 					t.Fatalf("unexpected registration: %v", err)
@@ -634,7 +686,7 @@ func TestRegisteredPodwayVariantBindings(t *testing.T) {
 
 func TestRequiredReadCompletenessAndRouteCollisions(t *testing.T) {
 	podwayReg := domain.ToolRegistration{ID: domain.ToolPodway}
-	if _, err := registeredReads(podwayReg, contracts.Handshake{}); !errors.Is(err, contracts.ErrIncompatible) {
+	if _, err := registeredReads(podwayReg, contracts.Handshake{}, false); !errors.Is(err, contracts.ErrIncompatible) {
 		t.Fatalf("accepted empty Podway binding policy: %v", err)
 	}
 	for _, id := range []domain.ToolID{domain.ToolGaori, domain.ToolMulgae, domain.ToolGaebokchi} {
@@ -677,28 +729,146 @@ func TestRequiredReadCompletenessAndRouteCollisions(t *testing.T) {
 	alias.Route = new("unrelated.observe")
 	reg := domain.ToolRegistration{ID: domain.ToolPodway}
 	interim := contracts.Handshake{Version: "v0.2.19", ContractManifestDigest: podwayPin, ReadSchemas: append(podway, alias)}
-	if reads, err := registeredReads(reg, interim); err != nil || len(reads) != 12 {
+	if reads, err := registeredReads(reg, interim, false); err != nil || len(reads) != 12 {
 		t.Fatalf("unrecognized Podway binding interfered with the required read: %v", err)
 	}
 	alias.Route, alias.Command = nil, contracts.PodwayObserveID
 	interim.ReadSchemas = append(podway, alias)
-	if reads, err := registeredReads(reg, interim); err != nil || len(reads) != 12 {
+	if reads, err := registeredReads(reg, interim, false); err != nil || len(reads) != 12 {
 		t.Fatalf("Gul's internal observe ID was treated as a native binding: %v", err)
 	}
 	interim.ReadSchemas = append(podway, podway[1])
-	if _, err := registeredReads(reg, interim); !errors.Is(err, contracts.ErrIncompatible) {
+	if _, err := registeredReads(reg, interim, false); !errors.Is(err, contracts.ErrIncompatible) {
 		t.Fatalf("duplicate native pair was accepted: %v", err)
 	}
 }
 
 func TestGaebokchiRootReadAcceptsExplicitRoute(t *testing.T) {
-	reads := `[{"command":"","route":"usage.snapshot","schema":"gaebokchi.usage-snapshot/v1","remote":true}]`
+	reads := `[{"command":"","route":"usage.snapshot","schema":"gaebokchi.usage-snapshot/v1","remote":true,"class":"read_with_effect","effects":["provider-network"],"target":"none"}]`
+	errs := `[{"exit_code":1,"action_class":"operator_repair","retryable":false},{"exit_code":2,"action_class":"operator_repair","retryable":false},{"exit_code":130,"action_class":"empty","retryable":false},{"exit_code":143,"action_class":"empty","retryable":false}]`
 	f := newFixture(t, domain.ToolGaebokchi, fixtureSpec{
-		Handshake: published(domain.ToolGaebokchi, reads, "[]"), Body: `{"results":[]}`,
+		Handshake: published(domain.ToolGaebokchi, reads, errs), Body: `{"results":[]}`,
 	})
 	tool := registerFixture(t, testRunner(), f)
 	got, err := tool.Read(t.Context(), userRead("", Target{}), Snapshot{})
 	if err != nil || got.Snapshot.Data == nil {
 		t.Fatalf("explicit root route: %s, %v", got.Snapshot.Data, err)
+	}
+}
+
+func TestSanhoContractAndV0210FallbackPolicy(t *testing.T) {
+	r := testRunner()
+	target := newGitTarget(t)
+	allowPoll := func(context.Context) bool { return true }
+
+	t.Run("contract hardened enables polling and -C target mode", func(t *testing.T) {
+		f := newFixture(t, domain.ToolSanho, fixtureSpec{
+			Handshake: fixtureSanhoContract("v0.2.11", true),
+			Body:      `{"canonical":{}}`,
+		})
+		tool := registerFixture(t, r, f)
+		if !tool.PollSafe() {
+			t.Fatal("hardened Sanho contract did not enable PollSafe")
+		}
+		if _, err := tool.Read(t.Context(), Request{ReadID: "status", Target: target, Purpose: PurposePoll, Authorize: allowPoll}, Snapshot{}); err != nil {
+			t.Fatalf("hardened Sanho poll failed: %v", err)
+		}
+		if _, err := tool.Read(t.Context(), userRead("show", target), Snapshot{}); !errors.Is(err, ErrRead) {
+			t.Fatalf("show entered Sanho allowlist: %v", err)
+		}
+		ev := f.events(t, "read")[0]
+		if ev.Dir != "/" || !slices.Equal(ev.Argv, []string{"-C", target.Root, "status", "--json"}) {
+			t.Fatalf("hardened Sanho read invocation: %+v", ev)
+		}
+	})
+
+	t.Run("contract with observation_reads_hardened false stays explicit-only", func(t *testing.T) {
+		f := newFixture(t, domain.ToolSanho, fixtureSpec{
+			Handshake: fixtureSanhoContract("v0.2.11", false),
+			Body:      `{"canonical":{}}`,
+		})
+		tool := registerFixture(t, r, f)
+		if tool.PollSafe() {
+			t.Fatal("non-hardened contract enabled PollSafe")
+		}
+		if _, err := tool.Read(t.Context(), Request{ReadID: "status", Target: target, Purpose: PurposePoll, Authorize: allowPoll}, Snapshot{}); !errors.Is(err, ErrPurpose) {
+			t.Fatalf("poll on non-hardened Sanho: %v", err)
+		}
+	})
+
+	t.Run("v0.2.10 fallback uses cwd mode and forbids polling", func(t *testing.T) {
+		f := newFixture(t, domain.ToolSanho, fixtureSpec{
+			HandshakeArgv: []string{"version", "--json"},
+			Handshake:     `{"name":"sanho","version":"v0.2.10"}`,
+			Profile: fixtureReply{
+				Body: `{"error":{"code":"invalid_arguments","message":"invalid arguments: unknown flag: --contract"}}`,
+				Exit: 1,
+			},
+			Body: `{"canonical":{}}`,
+		})
+		tool := registerFixture(t, r, f)
+		if tool.PollSafe() {
+			t.Fatal("v0.2.10 fallback enabled PollSafe")
+		}
+		if _, err := tool.Read(t.Context(), Request{ReadID: "status", Target: target, Purpose: PurposePoll, Authorize: allowPoll}, Snapshot{}); !errors.Is(err, ErrPurpose) {
+			t.Fatalf("poll on v0.2.10 fallback: %v", err)
+		}
+		if _, err := tool.Read(t.Context(), userRead("status", target), Snapshot{}); err != nil {
+			t.Fatalf("explicit read on v0.2.10 fallback failed: %v", err)
+		}
+		ev := f.events(t, "read")[0]
+		if ev.Dir != target.Root || !slices.Equal(ev.Argv, []string{"status", "--json"}) {
+			t.Fatalf("v0.2.10 fallback invocation: %+v", ev)
+		}
+	})
+
+	t.Run("non-invalid_arguments contract failure does not fall back", func(t *testing.T) {
+		f := newFixture(t, domain.ToolSanho, fixtureSpec{
+			HandshakeArgv: []string{"version", "--json"},
+			Handshake:     `{"name":"sanho","version":"v0.2.10"}`,
+			Profile:       fixtureReply{Body: `{"error":{"code":"internal","message":"boom"}}`, Exit: 2},
+		})
+		if _, err := r.Register(t.Context(), f.reg); !errors.Is(err, contracts.ErrIncompatible) {
+			t.Fatalf("unexpected fallback on internal error: %v", err)
+		}
+	})
+
+	for _, tc := range []struct {
+		name, handshake string
+	}{
+		{"dev prerelease", fixtureSanhoContract("v0.2.11-dev.d3dca29", true)},
+		{"empty errors", strings.Replace(fixtureSanhoContract("v0.2.11", true), `"errors":[`, `"errors":[],"ignored":[`, 1)},
+		{"non-bool hardened", strings.Replace(fixtureSanhoContract("v0.2.11", true), `"observation_reads_hardened":true`, `"observation_reads_hardened":"yes"`, 1)},
+		{"invalid action class", strings.Replace(fixtureSanhoContract("v0.2.11", true), `"action_class":"empty"`, `"action_class":"unknown_action"`, 1)},
+	} {
+		t.Run("rejects "+tc.name, func(t *testing.T) {
+			f := newFixture(t, domain.ToolSanho, fixtureSpec{Handshake: tc.handshake})
+			if _, err := r.Register(t.Context(), f.reg); !errors.Is(err, contracts.ErrIncompatible) {
+				t.Fatalf("accepted bad Sanho contract (%s): %v", tc.name, err)
+			}
+		})
+	}
+}
+
+func TestGaebokchiHandshakeFailClosed(t *testing.T) {
+	r := testRunner()
+	valid := fixtureGaebokchiHandshake("v0.1.2")
+	for _, tc := range []struct {
+		name, handshake string
+	}{
+		{"bare v0.1.1", `{"name":"gaebokchi","version":"v0.1.1"}`},
+		{"missing read_with_effect", strings.Replace(valid, `"class":"read_with_effect"`, `"class":"read"`, 1)},
+		{"missing provider-network", strings.Replace(valid, `"effects":["provider-network"]`, `"effects":[]`, 1)},
+		{"wrong target", strings.Replace(valid, `"target":"none"`, `"target":"repo"`, 1)},
+		{"wrong schema", strings.Replace(valid, `"gaebokchi.usage-snapshot/v1"`, `"gaebokchi.other/v1"`, 1)},
+		{"missing exit 143", strings.Replace(valid, `,{"exit_code":143,"action_class":"empty","retryable":false}`, "", 1)},
+		{"invalid action class", strings.Replace(valid, `"action_class":"operator_repair"`, `"action_class":"bad_class"`, 1)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t, domain.ToolGaebokchi, fixtureSpec{Handshake: tc.handshake})
+			if _, err := r.Register(t.Context(), f.reg); !errors.Is(err, contracts.ErrIncompatible) {
+				t.Fatalf("Gaebokchi accepted %s: %v", tc.name, err)
+			}
+		})
 	}
 }

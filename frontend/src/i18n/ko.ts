@@ -532,6 +532,21 @@ export const docsSyncCopy = {
   noConflicts: "충돌 없음", hasConflicts: "충돌 있음",
   siblings: "다른 워크트리", siblingBase: "다른 워크트리 기준 커밋", siblingMine: "이 워크트리와 비교",
   siblingHead: "표준 문서 HEAD와 비교", siblingUpdated: "마지막 업데이트", blocked: "차단됨", verdict: "판정",
+  siblingsUnavailable: "다른 워크트리 상태를 확인할 수 없습니다.",
+  siblingsNotice: "다른 워크트리 상태 참고",
+  siblingsReasons: {
+    registry_backup: "백업 레지스트리에서 읽었습니다.",
+    registry_unreadable: "레지스트리를 읽을 수 없습니다.",
+    registry_lock_timeout: "레지스트리 잠금 대기 시간이 초과되었습니다.",
+  } as Record<string, string>,
+  pollStates: {
+    resync: "문서 상태를 다시 동기화하는 중입니다.",
+    stale: "최근 폴링에 실패해 이전 상태를 표시하고 있습니다.",
+    target_missing: "선택한 워크트리를 찾을 수 없습니다. 워크트리 새로고침을 눌러 주세요.",
+    target_incompatible: "이 워크트리는 이전 Sanho 형식을 사용합니다.",
+    unavailable: "Sanho 백그라운드 폴링을 사용할 수 없습니다.",
+    incompatible: "Sanho 계약이 호환되지 않습니다.",
+  } as Record<string, string>,
   conflicts: "충돌 경로", commit: "문서 커밋", applicationCommit: "애플리케이션 커밋", tip: "애플리케이션 브랜치 끝 커밋",
   logCap: (limit: number) => `로그 조회 상한 ${limit}개에 도달했습니다.`,
   inspect: {

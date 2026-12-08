@@ -53,15 +53,17 @@ func New() *Runner {
 // Tool binds the active registration to its verified handshake. Register
 // again when the active registration or executable changes.
 type Tool struct {
-	runner       *Runner
-	reg          domain.ToolRegistration
-	reads        map[string]readPolicy
-	env          []string // Sanho uses the same resolved environment for its probe and reads.
-	deadline     time.Duration
-	mu           sync.Mutex
-	active       map[targetKey]int
-	observed     map[targetKey]targetObservation
-	readSequence uint64
+	runner        *Runner
+	reg           domain.ToolRegistration
+	reads         map[string]readPolicy
+	env           []string // Sanho uses the same resolved environment for its probe and reads.
+	sanhoContract bool     // Delivered Sanho contract build using -C <worktree-root>.
+	pollHardened  bool     // Sanho observation_reads_hardened: true (TASK-015 / D34).
+	deadline      time.Duration
+	mu            sync.Mutex
+	active        map[targetKey]int
+	observed      map[targetKey]targetObservation
+	readSequence  uint64
 }
 
 type targetKey struct {
@@ -92,9 +94,20 @@ func (r *Runner) Register(ctx context.Context, registration domain.ToolRegistrat
 	if reg.ID == domain.ToolSanho {
 		t.env = env
 	}
-	probe := func(argv []string) ([]byte, error) {
+	probeRaw := func(argv []string) (processOutput, error) {
 		out := t.execute(ctx, invocation{argv: argv, env: env, targetless: true})
 		if err := r.processError(out); err != nil {
+			var overflow *OutputOverflow
+			if errors.As(err, &overflow) {
+				return processOutput{}, contracts.ErrIncompatible
+			}
+			return processOutput{}, err
+		}
+		return out, nil
+	}
+	probe := func(argv []string) ([]byte, error) {
+		out, err := probeRaw(argv)
+		if err != nil {
 			return nil, err
 		}
 		if out.exit != 0 {
@@ -102,13 +115,15 @@ func (r *Runner) Register(ctx context.Context, registration domain.ToolRegistrat
 		}
 		return out.stdout, nil
 	}
-	raw, err := probe(argv)
-	if err != nil {
-		return nil, err
-	}
 	var handshake contracts.Handshake
 	var identity contracts.PodwayIdentity
-	if reg.ID == domain.ToolPodway {
+	var raw []byte
+	switch reg.ID {
+	case domain.ToolPodway:
+		raw, err = probe(argv)
+		if err != nil {
+			return nil, err
+		}
 		identity, err = contracts.ReadPodwayIdentity(raw)
 		if err != nil {
 			return nil, err
@@ -118,21 +133,48 @@ func (r *Runner) Register(ctx context.Context, registration domain.ToolRegistrat
 		if !interim {
 			raw, err = probe([]string{"version", "--json", "--read-schemas"})
 			if err != nil {
-				var overflow *OutputOverflow
-				if errors.As(err, &overflow) {
-					return nil, contracts.ErrIncompatible
-				}
 				return nil, err
 			}
 			handshake, err = contracts.ReadPodwayProfile(raw, identity)
 		}
-	} else {
+	case domain.ToolSanho:
+		var out processOutput
+		out, err = probeRaw([]string{"version", "--contract", "--json"})
+		if err != nil {
+			return nil, err
+		}
+		if out.exit == 0 {
+			handshake, err = contracts.ReadSanhoContractHandshake(out.stdout, reg)
+			if err != nil {
+				return nil, err
+			}
+			t.sanhoContract = true
+			t.pollHardened = handshake.ObservationReadsHardened
+		} else if contracts.IsSanhoUnsupportedContractProbe(out.stdout) {
+			raw, err = probe([]string{"version", "--json"})
+			if err != nil {
+				return nil, err
+			}
+			handshake, err = contracts.ReadSanhoFallbackHandshake(raw, reg)
+			if err != nil {
+				return nil, err
+			}
+			t.sanhoContract = false
+			t.pollHardened = false
+		} else {
+			return nil, contracts.ErrIncompatible
+		}
+	default:
+		raw, err = probe(argv)
+		if err != nil {
+			return nil, err
+		}
 		handshake, err = contracts.ReadHandshake(raw, reg)
 	}
 	if err != nil {
 		return nil, err
 	}
-	t.reads, err = registeredReads(reg, handshake)
+	t.reads, err = registeredReads(reg, handshake, t.sanhoContract)
 	if err != nil {
 		return nil, err
 	}
@@ -369,7 +411,7 @@ func (t *Tool) execute(ctx context.Context, call invocation) processOutput {
 	}
 
 	dir := call.dir
-	if call.targetless {
+	if call.targetless || call.neutralDir {
 		if _, err := os.Lstat(filepath.Join(neutralCLIWorkingDirectory, ".git")); !errors.Is(err, os.ErrNotExist) {
 			return processOutput{err: ErrTarget}
 		}

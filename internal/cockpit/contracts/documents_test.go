@@ -202,9 +202,11 @@ func TestPodwayPanelProfileClosesRootAndRequiresNumericSelectors(t *testing.T) {
 }
 
 const gaebokchiHandshakeFixture = `{"name":"gaebokchi","version":"0.5.9",
-	"read_schemas":[{"command":"","schema":"gaebokchi.usage-snapshot/v1","remote":true}],
+	"read_schemas":[{"command":"","schema":"gaebokchi.usage-snapshot/v1","remote":true,"class":"read_with_effect","effects":["provider-network"],"target":"none"}],
 	"errors":[{"exit_code":1,"action_class":"refresh","retryable":true},
-		{"exit_code":130,"action_class":"unavailable","retryable":false}]}`
+		{"exit_code":2,"action_class":"operator_repair","retryable":false},
+		{"exit_code":130,"action_class":"unavailable","retryable":false},
+		{"exit_code":143,"action_class":"empty","retryable":false}]}`
 
 func gaebokchiRegistration() domain.ToolRegistration {
 	return domain.ToolRegistration{ID: domain.ToolGaebokchi, Enabled: true, Pin: domain.ToolPin{Kind: domain.PinExactVersion, Value: "v0.5.9"}}
@@ -212,15 +214,22 @@ func gaebokchiRegistration() domain.ToolRegistration {
 
 func TestGaebokchiHandshakeAcceptsExitKeyedErrors(t *testing.T) {
 	got, err := ReadHandshake([]byte(gaebokchiHandshakeFixture), gaebokchiRegistration())
-	if err != nil || len(got.Errors) != 2 || got.Errors[0].Code != "" ||
+	if err != nil || len(got.Errors) != 4 || got.Errors[0].Code != "" ||
 		got.Errors[0].ExitCode == nil || *got.Errors[0].ExitCode != 1 || got.Errors[0].ActionClass != ActionRefresh {
 		t.Fatalf("exit-keyed table: %+v %v", got.Errors, err)
+	}
+	schemaReg := domain.ToolRegistration{ID: domain.ToolGaebokchi, Enabled: true, Pin: domain.ToolPin{Kind: domain.PinSchemaRange, Min: "1"}}
+	if _, err := ReadHandshake([]byte(gaebokchiHandshakeFixture), schemaReg); err != nil {
+		t.Fatalf("schema-range Gaebokchi handshake: %v", err)
 	}
 	for _, replacement := range []string{`"code":"different","exit_code":1,`, ""} {
 		raw := strings.Replace(gaebokchiHandshakeFixture, `"exit_code":130,`, replacement, 1)
 		if _, err := ReadHandshake([]byte(raw), gaebokchiRegistration()); !errors.Is(err, ErrIncompatible) {
 			t.Fatalf("accepted duplicate or missing exit code: %v", err)
 		}
+	}
+	if _, err := ReadHandshake([]byte(strings.Replace(gaebokchiHandshakeFixture, `"action_class":"refresh"`, `"action_class":"future_unknown"`, 1)), gaebokchiRegistration()); !errors.Is(err, ErrIncompatible) {
+		t.Fatalf("accepted invalid action_class: %v", err)
 	}
 	raw := strings.Replace(handshakeFixture, `"code":"config_not_found",`, "", 1)
 	if _, err := ReadHandshake([]byte(raw), gaoriRegistration()); !errors.Is(err, ErrIncompatible) {
@@ -258,24 +267,24 @@ func TestInterimHandshakeIdentitiesAndReadSets(t *testing.T) {
 	sanho := domain.ToolRegistration{ID: domain.ToolSanho, Enabled: true, Pin: domain.ToolPin{Kind: domain.PinVersionRange, Min: "v0.2.10"}}
 	for _, version := range []string{"v0.2.10", "0.2.11", "v0.10.0", "10000000000000000000000000.0.0"} {
 		got, err := ReadHandshake([]byte(`{"name":"sanho","version":"`+version+`"}`), sanho)
-		if err != nil || len(got.ReadSchemas) != 6 || *got.ReadSchemas[5].Remote {
+		if err != nil || len(got.ReadSchemas) != 6 || got.ObservationReadsHardened ||
+			got.ReadSchemas[4].Command != "state --all" || *got.ReadSchemas[4].Remote {
 			t.Fatalf("%s: %+v %v", version, got, err)
 		}
 	}
-	for _, version := range []string{"v0.2.9", "vv0.2.10", "v0.02.10", "v0.3.0-dev", "v0.3.0+build", "0.3"} {
+	for _, version := range []string{"v0.2.9", "vv0.2.10", "v0.02.10", "v0.3.0-dev", "v0.2.11-dev.d3dca29", "v0.3.0+build", "0.3"} {
 		if _, err := ReadHandshake([]byte(`{"name":"sanho","version":"`+version+`"}`), sanho); !errors.Is(err, ErrIncompatible) {
 			t.Fatalf("accepted %s: %v", version, err)
 		}
 	}
-	gb := domain.ToolRegistration{ID: domain.ToolGaebokchi, Enabled: true, Pin: domain.ToolPin{Kind: domain.PinExactVersion, Value: "v0.5.9"}}
-	got, err := ReadHandshake([]byte(`{"name":"gaebokchi","version":"0.5.9"}`), gb)
-	if err != nil || got.ReadSchemas[0].Command != "" || got.ReadSchemas[0].Class != "read_with_effect" {
-		t.Fatalf("Gaebokchi: %+v %v", got, err)
+	// Pre-EPIC-016 bare Gaebokchi version --json without read_schemas/errors fails closed.
+	gb := domain.ToolRegistration{ID: domain.ToolGaebokchi, Enabled: true, Pin: domain.ToolPin{Kind: domain.PinExactVersion, Value: "v0.1.1"}}
+	if _, err := ReadHandshake([]byte(`{"name":"gaebokchi","version":"v0.1.1"}`), gb); !errors.Is(err, ErrIncompatible) {
+		t.Fatalf("accepted bare Gaebokchi without read_schemas/errors: %v", err)
 	}
-	for _, version := range []string{"v0.6.0", "vv0.5.9"} {
-		if _, err := ReadHandshake([]byte(`{"name":"gaebokchi","version":"`+version+`"}`), gb); !errors.Is(err, ErrIncompatible) {
-			t.Fatalf("accepted Gaebokchi %s", version)
-		}
+	gbSchema := domain.ToolRegistration{ID: domain.ToolGaebokchi, Enabled: true, Pin: domain.ToolPin{Kind: domain.PinSchemaRange, Min: "1"}}
+	if _, err := ReadHandshake([]byte(`{"name":"gaebokchi","version":"v0.1.1"}`), gbSchema); !errors.Is(err, ErrIncompatible) {
+		t.Fatalf("accepted bare Gaebokchi under schema-range: %v", err)
 	}
 	if _, err := ReadPodwayIdentity([]byte(`{"name":"podway","version":"v0.2.19","contract_manifest_digest":"` + PodwayV0219Digest + `"}`)); !errors.Is(err, ErrIncompatible) {
 		t.Fatal("accepted bare Podway identity")

@@ -72,8 +72,8 @@ func TestHaeryongK2LegacyMigration(t *testing.T) {
 	}
 	registry := newCockpitRegistry(store, nil, principalTools{}, nil, nil)
 	defer registry.close()
-	if got, _ := registry.health(t.Context(), tool, workspace.Attachment{}, domain.ToolRegistered); got != domain.ToolIncompatible {
-		t.Fatalf("legacy pin health = %s", got)
+	if got := registry.health(t.Context(), tool, workspace.Attachment{}, domain.ToolRegistered); got.Health != domain.ToolIncompatible {
+		t.Fatalf("legacy pin health = %s", got.Health)
 	}
 	if _, err := registry.resolve(t.Context(), tool.ID, "", true); !errors.Is(err, contracts.ErrIncompatible) {
 		t.Fatalf("legacy pin resolve = %v", err)

@@ -30,7 +30,7 @@ type SettingsHandler struct {
 	RetryProbe        func(context.Context) error
 	DolgoraeRow       func() settings.ToolRow
 	ToolChanged       func(domain.ToolID)
-	ToolHealth        func(context.Context, domain.ToolRegistration, workspace.Attachment, domain.ToolHealth) (domain.ToolHealth, string)
+	ToolHealth        func(context.Context, domain.ToolRegistration, workspace.Attachment, domain.ToolHealth) settings.ToolHealthObservation
 }
 
 var _ gulv2connect.SettingsServiceHandler = (*SettingsHandler)(nil)
@@ -414,9 +414,9 @@ func (h *SettingsHandler) listTools(ctx context.Context, tool domain.ToolID, tar
 		builtIn = h.DolgoraeRow()
 	}
 	remote := h.Boundary.requestIngress(ctx) == remoteIngress
-	var observe func(domain.ToolRegistration, domain.ToolHealth) (domain.ToolHealth, string)
+	var observe func(domain.ToolRegistration, domain.ToolHealth) settings.ToolHealthObservation
 	if h.ToolHealth != nil {
-		observe = func(reg domain.ToolRegistration, metadata domain.ToolHealth) (domain.ToolHealth, string) {
+		observe = func(reg domain.ToolRegistration, metadata domain.ToolHealth) settings.ToolHealthObservation {
 			return h.ToolHealth(ctx, reg, target, metadata)
 		}
 	}
@@ -430,7 +430,7 @@ func (h *SettingsHandler) listTools(ctx context.Context, tool domain.ToolID, tar
 		out.Revision = revision
 	}
 	for _, row := range rows {
-		message := &pb.ToolRow{ToolId: string(row.ID), Health: string(row.Health)}
+		message := &pb.ToolRow{ToolId: string(row.ID), Health: string(row.Health), PollingEnabled: row.PollingEnabled}
 		if desktop {
 			message.BuiltIn, message.ApiVersion = row.BuiltIn, row.APIVersion
 			if row.ID == domain.ToolDolgorae && row.BuiltIn {

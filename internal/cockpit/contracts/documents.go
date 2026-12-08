@@ -69,11 +69,12 @@ type EventSource struct {
 }
 
 type Handshake struct {
-	Name                   domain.ToolID `json:"name"`
-	Version                string        `json:"version"`
-	ContractManifestDigest string        `json:"contract_manifest_digest,omitempty"`
-	ReadSchemas            []CLIRead     `json:"read_schemas"`
-	Errors                 []ErrorEntry  `json:"errors"`
+	Name                     domain.ToolID `json:"name"`
+	Version                  string        `json:"version"`
+	ContractManifestDigest   string        `json:"contract_manifest_digest,omitempty"`
+	ObservationReadsHardened bool          `json:"observation_reads_hardened,omitempty"`
+	ReadSchemas              []CLIRead     `json:"read_schemas"`
+	Errors                   []ErrorEntry  `json:"errors"`
 }
 
 type CLIRead struct {
@@ -251,7 +252,8 @@ var (
 	}
 	handshakeFields = policyFields{
 		"name": nil, "version": nil, "contract_manifest_digest": nil,
-		"read_schemas": &readFields, "errors": &cliErrFields,
+		"observation_reads_hardened": nil,
+		"read_schemas":               &readFields, "errors": &cliErrFields,
 	}
 )
 
@@ -306,9 +308,98 @@ func ReadDescribe(raw []byte, expected domain.ToolID) (Describe, error) {
 }
 
 func ReadHandshake(raw []byte, reg domain.ToolRegistration) (Handshake, error) {
+	if reg.ID == domain.ToolSanho {
+		doc, err := jsonObject(raw)
+		if err != nil {
+			return Handshake{}, err
+		}
+		_, hasReads := doc["read_schemas"]
+		_, hasErrors := doc["errors"]
+		_, hasHardened := doc["observation_reads_hardened"]
+		if !hasReads && !hasErrors && !hasHardened {
+			return ReadSanhoFallbackHandshake(raw, reg)
+		}
+		return ReadSanhoContractHandshake(raw, reg)
+	}
+	return readPublishedHandshake(raw, reg)
+}
+
+// ReadSanhoContractHandshake validates `sanho version --contract --json` strictly
+// without falling back to the v0.2.10 interim read set.
+func ReadSanhoContractHandshake(raw []byte, reg domain.ToolRegistration) (Handshake, error) {
+	if reg.ID != domain.ToolSanho {
+		return Handshake{}, fmt.Errorf("%w: expected Sanho registration", ErrIncompatible)
+	}
+	handshake, err := readPublishedHandshake(raw, reg)
+	if err != nil {
+		return Handshake{}, err
+	}
+	if len(handshake.ReadSchemas) == 0 || len(handshake.Errors) == 0 {
+		return Handshake{}, fmt.Errorf("%w: incomplete Sanho contract handshake", ErrIncompatible)
+	}
+	for _, entry := range handshake.Errors {
+		if !entry.ActionClass.valid() {
+			return Handshake{}, fmt.Errorf("%w: invalid Sanho static error action_class", ErrIncompatible)
+		}
+	}
+	return handshake, nil
+}
+
+// IsSanhoUnsupportedContractProbe reports whether a non-zero
+// `sanho version --contract --json` stdout matches v0.2.10's invalid_arguments
+// error envelope for the unknown `--contract` flag.
+func IsSanhoUnsupportedContractProbe(raw []byte) bool {
+	doc, err := jsonObject(raw)
+	if err != nil {
+		return false
+	}
+	errObj, ok := doc["error"].(object)
+	return ok && textField(errObj, "code") == "invalid_arguments"
+}
+
+// ReadSanhoFallbackHandshake validates bare `sanho version --json` for v0.2.10
+// fallback registrations (explicit-only reads, cwd target mode).
+func ReadSanhoFallbackHandshake(raw []byte, reg domain.ToolRegistration) (Handshake, error) {
+	if reg.ID != domain.ToolSanho {
+		return Handshake{}, fmt.Errorf("%w: expected Sanho registration", ErrIncompatible)
+	}
 	doc, err := policyDocument(raw, handshakeFields, true)
 	if err != nil {
 		return Handshake{}, err
+	}
+	if _, reads := doc["read_schemas"]; reads {
+		return Handshake{}, fmt.Errorf("%w: unexpected read_schemas in Sanho fallback", ErrIncompatible)
+	}
+	if _, errs := doc["errors"]; errs {
+		return Handshake{}, fmt.Errorf("%w: unexpected errors in Sanho fallback", ErrIncompatible)
+	}
+	if _, hardened := doc["observation_reads_hardened"]; hardened {
+		return Handshake{}, fmt.Errorf("%w: unexpected observation_reads_hardened in Sanho fallback", ErrIncompatible)
+	}
+	var handshake Handshake
+	if err := decodeDocument(doc, &handshake); err != nil {
+		return Handshake{}, err
+	}
+	if handshake.Name != domain.ToolSanho || handshake.Version == "" {
+		return Handshake{}, fmt.Errorf("%w: handshake identity", ErrIncompatible)
+	}
+	if err := checkCLIIdentity(reg, handshake); err != nil {
+		return Handshake{}, err
+	}
+	handshake.ObservationReadsHardened = false
+	handshake.ReadSchemas, handshake.Errors, err = interimHandshake(domain.ToolSanho)
+	return handshake, err
+}
+
+func readPublishedHandshake(raw []byte, reg domain.ToolRegistration) (Handshake, error) {
+	doc, err := policyDocument(raw, handshakeFields, true)
+	if err != nil {
+		return Handshake{}, err
+	}
+	if hardened, present := doc["observation_reads_hardened"]; present {
+		if _, ok := hardened.(bool); !ok {
+			return Handshake{}, fmt.Errorf("%w: observation_reads_hardened must be boolean", ErrIncompatible)
+		}
 	}
 	var handshake Handshake
 	if err := decodeDocument(doc, &handshake); err != nil {
@@ -320,17 +411,7 @@ func ReadHandshake(raw []byte, reg domain.ToolRegistration) (Handshake, error) {
 	if err := checkCLIIdentity(reg, handshake); err != nil {
 		return Handshake{}, err
 	}
-	if reg.ID == domain.ToolSanho {
-		handshake.ReadSchemas, handshake.Errors, err = interimHandshake(reg.ID)
-		return handshake, err
-	}
 	if handshake.ReadSchemas == nil || handshake.Errors == nil {
-		if _, reads := doc["read_schemas"]; !reads {
-			if _, errs := doc["errors"]; !errs {
-				handshake.ReadSchemas, handshake.Errors, err = interimHandshake(reg.ID)
-				return handshake, err
-			}
-		}
 		return Handshake{}, fmt.Errorf("%w: incomplete published handshake", ErrIncompatible)
 	}
 	readEntries, _ := doc["read_schemas"].([]any)
@@ -350,7 +431,30 @@ func ReadHandshake(raw []byte, reg domain.ToolRegistration) (Handshake, error) {
 	if err := validateErrors(handshake.Errors, false, reg.ID == domain.ToolGaebokchi); err != nil {
 		return Handshake{}, err
 	}
+	if reg.ID == domain.ToolGaebokchi {
+		if err := validateGaebokchiErrorExits(handshake.Errors); err != nil {
+			return Handshake{}, err
+		}
+	}
 	return handshake, nil
+}
+
+func validateGaebokchiErrorExits(entries []ErrorEntry) error {
+	present := make(map[int]bool, len(entries))
+	for _, entry := range entries {
+		if !entry.ActionClass.valid() {
+			return fmt.Errorf("%w: invalid Gaebokchi error action_class", ErrIncompatible)
+		}
+		if entry.ExitCode != nil {
+			present[*entry.ExitCode] = true
+		}
+	}
+	for _, code := range []int{1, 2, 130, 143} {
+		if !present[code] {
+			return fmt.Errorf("%w: missing required Gaebokchi error exit %d", ErrIncompatible, code)
+		}
+	}
+	return nil
 }
 
 var (
@@ -509,12 +613,17 @@ func (read CLIRead) DeclaredSchemas(selector, value string) []string {
 
 func checkCLIIdentity(reg domain.ToolRegistration, handshake Handshake) error {
 	switch reg.ID {
-	case domain.ToolSanho, domain.ToolGaebokchi:
-		profile := reg.Pin.Kind == domain.PinExactVersion
-		if reg.ID == domain.ToolSanho {
-			profile = reg.Pin.Kind == domain.PinVersionRange && strings.TrimPrefix(reg.Pin.Min, "v") == "0.2.10" && reg.Pin.Max == ""
+	case domain.ToolSanho:
+		if reg.Pin.Kind == domain.PinVersionRange && strings.TrimPrefix(reg.Pin.Min, "v") == "0.2.10" && reg.Pin.Max == "" &&
+			reg.ObservedHealth(domain.ToolObservation{Identity: handshake.Version}) == domain.ToolCompatible {
+			return nil
 		}
-		if profile && reg.ObservedHealth(domain.ToolObservation{Identity: handshake.Version}) == domain.ToolCompatible {
+	case domain.ToolGaebokchi:
+		if reg.Enabled && reg.Pin.Kind == domain.PinSchemaRange {
+			return nil
+		}
+		if reg.Pin.Kind == domain.PinExactVersion &&
+			reg.ObservedHealth(domain.ToolObservation{Identity: handshake.Version}) == domain.ToolCompatible {
 			return nil
 		}
 	case domain.ToolGaori, domain.ToolMulgae:
@@ -525,33 +634,37 @@ func checkCLIIdentity(reg domain.ToolRegistration, handshake Handshake) error {
 	return fmt.Errorf("%w: CLI registration", ErrIncompatible)
 }
 
-// These identifiers bind Gul's read policies and DTOs. Sanho sends bare JSON.
+// These Rev 1.5.0 identifiers bind Gul's read policies and DTOs. Sanho sends bare JSON.
 const (
-	sanhoStatusSchema  = "sanho.status"
-	sanhoLogSchema     = "sanho.log"
-	sanhoPreviewSchema = "sanho.preview"
-	sanhoInspectSchema = "sanho.sync-inspect"
-	sanhoStateSchema   = "sanho.state"
-	sanhoVersionSchema = "sanho.version"
+	sanhoStatusSchema  = "sanho.status/v1"
+	sanhoLogSchema     = "sanho.log/v1"
+	sanhoPreviewSchema = "sanho.preview/v1"
+	sanhoInspectSchema = "sanho.sync-inspect/v1"
+	sanhoStateSchema   = "sanho.state/v1"
+	sanhoVersionSchema = "sanho.version/v1"
 )
 
+type sanhoReadContract struct {
+	command, schema string
+	remote          bool
+}
+
+var sanhoReadSet = [...]sanhoReadContract{
+	{"status", sanhoStatusSchema, true},
+	{"log", sanhoLogSchema, true},
+	{"preview", sanhoPreviewSchema, true},
+	{"sync --inspect", sanhoInspectSchema, true},
+	{"state --all", sanhoStateSchema, false},
+	{"version", sanhoVersionSchema, true},
+}
+
 func SanhoReadSchema(command string) string {
-	switch command {
-	case "status":
-		return sanhoStatusSchema
-	case "log":
-		return sanhoLogSchema
-	case "preview":
-		return sanhoPreviewSchema
-	case "sync --inspect":
-		return sanhoInspectSchema
-	case "state --all":
-		return sanhoStateSchema
-	case "version":
-		return sanhoVersionSchema
-	default:
-		return ""
+	for _, row := range sanhoReadSet {
+		if row.command == command {
+			return row.schema
+		}
 	}
+	return ""
 }
 
 func interimHandshake(tool domain.ToolID) ([]CLIRead, []ErrorEntry, error) {
@@ -561,19 +674,15 @@ func interimHandshake(tool domain.ToolID) ([]CLIRead, []ErrorEntry, error) {
 	switch tool {
 	case domain.ToolSanho:
 		var reads []CLIRead
-		for _, command := range []string{"status", "log", "preview", "sync --inspect", "version", "state --all"} {
-			targeted := command != "version" && command != "state --all"
-			entry := read(command, SanhoReadSchema(command), targeted)
+		for _, row := range sanhoReadSet {
+			targeted := row.command != "version" && row.command != "state --all"
+			entry := read(row.command, row.schema, row.remote)
 			if !targeted {
 				entry = targetlessRead(entry)
 			}
 			reads = append(reads, entry)
 		}
 		return reads, sanhoErrors(), nil
-	case domain.ToolGaebokchi:
-		usage := read("", usageSchema, true)
-		usage.Class, usage.Effects = "read_with_effect", []string{"provider-network"}
-		return []CLIRead{targetlessRead(usage)}, nil, nil
 	default:
 		return nil, nil, fmt.Errorf("%w: no registered interim handshake", ErrIncompatible)
 	}

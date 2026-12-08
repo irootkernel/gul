@@ -27,6 +27,11 @@ func cadence(source Source, focused bool) (interval, cap time.Duration) {
 			return 10 * time.Second, time.Minute
 		}
 		return 30 * time.Second, time.Minute
+	case domain.ToolSanho:
+		if focused {
+			return 15 * time.Second, 5 * time.Minute
+		}
+		return 60 * time.Second, 5 * time.Minute
 	default:
 		return 10 * time.Second, time.Minute
 	}
@@ -44,7 +49,7 @@ type pollCooldown struct {
 }
 
 func (saved pollCooldown) retainedUntil(key Key) time.Time {
-	if key.Tool == domain.ToolPodway && !saved.lastCompleted.IsZero() {
+	if (key.Tool == domain.ToolPodway || key.Tool == domain.ToolSanho) && !saved.lastCompleted.IsZero() {
 		interval, _ := cadence(Source{Key: key}, false)
 		if unfocused := saved.lastCompleted.Add(interval); unfocused.After(saved.nextAllowedAt) {
 			return unfocused
@@ -56,7 +61,8 @@ func (saved pollCooldown) retainedUntil(key Key) time.Time {
 func (n *worker) pollDue(focused bool) time.Time {
 	if !n.lastCompleted.IsZero() {
 		interval, _ := cadence(n.source, focused)
-		if due := n.lastCompleted.Add(max(interval, n.backoff)); due.After(n.reconnectAt) {
+		due := n.lastCompleted.Add(max(interval, n.backoff))
+		if n.source.Tool == domain.ToolSanho || due.After(n.reconnectAt) {
 			return due
 		}
 	}
@@ -102,6 +108,8 @@ func (b *Broker) runPoll(ctx context.Context, node *worker) error {
 		if source.Podway != nil {
 			binding, focused, changed = b.pollDemand(ctx, source, nil)
 			visible = binding.Podway != nil
+		} else if source.Sanho != nil {
+			visible, focused, changed = b.sanhoDemand(source)
 		} else {
 			visible, focused, changed = b.authorizedDemand(source, false)
 		}
@@ -137,8 +145,16 @@ func (b *Broker) runPoll(ctx context.Context, node *worker) error {
 			if errors.Is(err, clirunner.ErrDemand) {
 				continue
 			}
+		} else if source.Sanho != nil {
+			err = b.pollSanho(ctx, node)
+			if errors.Is(err, clirunner.ErrDemand) {
+				continue
+			}
 		} else {
 			done, err = b.poll(ctx, node)
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
 		}
 		node.lastCompleted, node.reconnectAt = b.clock.Now(), time.Time{}
 		var failure pollFailure

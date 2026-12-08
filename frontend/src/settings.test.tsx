@@ -52,7 +52,13 @@ test("tool registration defaults reflect I4 declarations and preserve environmen
   expect(podway.pin?.kind).toBe("digest");
   expect(newToolRegistration("gaori").cli?.targetFlag).toBe("--repo");
   expect(newToolRegistration("mulgae").cli?.targetFlag).toBe("--project-root");
-  expect(newToolRegistration("sanho").cli?.environment.GIT_OPTIONAL_LOCKS).toBe("0");
+  const sanho = newToolRegistration("sanho");
+  expect(sanho.cli?.targetMode).toBe("flag");
+  expect(sanho.cli?.targetFlag).toBe("-C");
+  expect(sanho.cli?.handshakeArgv).toEqual(["version", "--contract", "--json"]);
+  expect(sanho.pin?.kind).toBe("version-range");
+  expect(sanho.pin?.min).toBe("v0.2.10");
+  expect(sanho.cli?.environment.GIT_OPTIONAL_LOCKS).toBe("0");
   const usage = newToolRegistration("gaebokchi");
   expect(usage.cli?.targetMode).toBe("none");
   expect(usage.cli?.deadlineMillis).toBe(60_000);
@@ -61,6 +67,8 @@ test("tool registration defaults reflect I4 declarations and preserve environmen
     HTTP_PROXY: "", HTTPS_PROXY: "", NO_PROXY: "", ALL_PROXY: "",
     http_proxy: "", https_proxy: "", no_proxy: "", all_proxy: "",
   });
+  expect(usage.pin?.kind).toBe("schema-range");
+  expect(usage.pin?.min).toBe("1");
   expect(usage.pin?.value).toBe("");
   expect(newToolRegistration("haepari").pin?.kind).toBe("protocol-range");
   expect(parseToolEnvironment("PATH\nSANHO_HOME=/tmp/sanho=fixture\nGIT_OPTIONAL_LOCKS=0")).toEqual({

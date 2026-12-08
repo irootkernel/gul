@@ -221,7 +221,7 @@ func EventReadData(result ReadResult, remote bool) (map[string]any, error) {
 	if remote {
 		return projectRemoteData(result)
 	}
-	if result.tool == domain.ToolGaori {
+	if result.tool == domain.ToolGaori || result.tool == domain.ToolSanho {
 		return projectReadData(result)
 	}
 	doc, ok := result.data.(object)
@@ -340,6 +340,11 @@ func projectSanhoStatus(doc object) (object, bool) {
 	ok := projectRows(out, doc, "siblings", func(row object) object {
 		return scalars(row, "base_commit base_tree vs_mine vs_head last_updated_at")
 	})
+	if status, present := doc["siblings_status"].(object); present {
+		projected := scalars(status, "known")
+		sanhoSiblingsReason(projected, status, "reason")
+		out["siblings_status"] = projected
+	}
 	return out, ok
 }
 
@@ -400,6 +405,22 @@ func projectSanhoInspect(doc object) (object, bool) {
 	return out, ok
 }
 
+var sanhoURLToken = regexp.MustCompile(`(?i)\b(?:https?|ssh|file|git)://[^\s<>"'\x60,;)(\[\]{}]+`)
+var sanhoScpToken = regexp.MustCompile(`(?i)\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+:[^\s<>"'\x60,;)(\[\]{}]+`)
+var sanhoEmailToken = regexp.MustCompile(`(?i)\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b`)
+
+func sanhoSiblingsReason(out, doc object, field string) {
+	value, present := doc[field]
+	if text, ok := value.(string); ok && !IsPrivateRef(text) {
+		text = sanhoURLToken.ReplaceAllString(text, "[url redacted]")
+		text = sanhoScpToken.ReplaceAllString(text, "[url redacted]")
+		text = sanhoEmailToken.ReplaceAllString(text, "[email redacted]")
+		out[field] = redactDisplayPaths(text)
+	} else if present && value == nil {
+		out[field] = nil
+	}
+}
+
 func sanhoDisplay(out, doc object, fields ...string) {
 	for _, field := range fields {
 		value, present := doc[field]
@@ -438,7 +459,13 @@ func sanhoPaths(out, doc object, field string) {
 func projectUsage(doc object) (object, bool) {
 	out := object{}
 	ok := projectRows(out, doc, "results", func(row object) object {
-		result := scalars(row, "target_id provider status used_percent cleanup_failed period reset_at")
+		result := scalars(row, "target_id provider status used_percent cleanup_failed")
+		if period := textField(row, "period"); period != "" && !IsPrivateRef(period) && !ContainsAbsolutePath(period) {
+			result["period"] = period
+		}
+		if resetAt := textField(row, "reset_at"); resetAt != "" && !IsPrivateRef(resetAt) && !ContainsAbsolutePath(resetAt) {
+			result["reset_at"] = resetAt
+		}
 		if account, ok := row["account"].(string); ok && !IsPrivateRef(account) {
 			result["account"] = redactDisplayPaths(account)
 		}

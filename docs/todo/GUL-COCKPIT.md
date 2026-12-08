@@ -423,10 +423,11 @@ Sanho:
   `canonical.head` only when `empty` is false, and `behind` and `ahead` only
   when `relation.known` is true. `publication`, `sync_preview` and
   `working_copy` each use their own `known` flag. The view reports an absent
-  base when `base` is null and labels `siblings: []` "보고된 항목 없음".
-  Until Sanho reports lookup failures, `siblings: []` can mean either no
-  siblings or an unreadable registry. Canonical docs staleness uses
-  `fetched_ever` and `data_age_seconds`.
+  base when `base` is null and labels `siblings: []` "보고된 항목 없음" when
+  sibling status is known (or absent on the `v0.2.10` fallback). On `v0.2.10`
+  before Sanho TASK-015, `siblings: []` could mean either no siblings or an
+  unreadable registry; on EPIC-004 (`v0.2.11+`), §4.7a surfaces `siblings_status`
+  explicitly. Canonical docs staleness uses `fetched_ever` and `data_age_seconds`.
 - Reads are not free of effects: they take a registry lock and may write
   derived objects. At v0.2.10, `status`, `state` and any other read that
   opens the registry can also create the Sanho home, change its mode, and
@@ -435,14 +436,15 @@ Sanho:
   Git inventory. Each of the four Sanho reads has a button. Refreshing the
   current result repeats that read. Failed reads keep the visible result
   and its UTC `observed_at`. HTTP 400 prompts the operator to refresh the
-  worktree list. D34 limits Sanho observations to explicit requests until
-  TASK-015 ships. Watch has no Sanho source. Polling belongs to E25.
+  worktree list. On the E24 `v0.2.10` fallback profile, D34 limits Sanho
+  observations to explicit requests and Watch has no Sanho source; EPIC-004
+  background polling is enabled in E25-T1 (§4.7a).
 - Gul runs one process per physical worktree and two overall. The probe and
   reads share the resolved environment, including absolute declared home
   paths, absolute entries from `PATH` and `GIT_OPTIONAL_LOCKS=0`. Git 2.38
   or later is required. Optional locks are disabled to suppress optional
-  index refreshes. Gul excludes `--refresh`, `-C`, `--workspace` and mutation
-  commands from this profile.
+  index refreshes. On the `v0.2.10` fallback profile, Gul excludes `--refresh`,
+  `-C`, `--workspace` and mutation commands (EPIC-004 uses `-C` per §4.7a).
 - Gul hashes `status` without `canonical.data_age_seconds` and keeps the
   reported age in the result. A reported `registry_lock_timeout` receives
   one retry within the explicit request.
@@ -529,13 +531,21 @@ identifies the delivered identities each producer must provide.
 
 ### 4.7a E25-T1: handshake switch
 
-E25-T1 moves the Sanho adapter to `sanho version --contract --json` and its
-`-C` target, and the Gaebokchi adapter to `read_schemas` and `errors` on
-`version --json`, both delivered by the whole Epics K4 names. It opens
-background polling of Sanho's registry-opening reads only on a build that
-carries Sanho's poll-safe reads (D34; how Gul recognizes that build is review
-item R1-23/R5-13), and shows `period` and `reset_at`. E25-T2 is the INIT-04
-acceptance.
+E25-T1 moves the Sanho adapter to `sanho version --contract --json` and `-C`
+worktree targeting (retaining `version --json` + `cwd` explicit-only fallback
+for `v0.2.10` when `--contract` returns `invalid_arguments`, and rejecting
+`-dev`/prerelease/malformed builds), and switches the Gaebokchi adapter to
+`read_schemas` and `errors` on `version --json` (rejecting pre-EPIC-016
+`v0.1.1` as `incompatible`). Background `Watch` polling of Sanho `status`
+opens only when the contract advertises `observation_reads_hardened: true`
+(D34, resolving R1-23/R5-13), surfaces all four `siblings_status` wire shapes
+end-to-end with backoff on `registry_lock_timeout` and
+`siblings_status.known == false` (resolving R5-17), and exposes `ToolRow.polling_enabled`
+so Docs sync starts `DocsSyncWatch` only on hardened builds without clobbering
+explicit `log`/`preview`/`sync --inspect` views. Usage exposes reported
+`period` and non-null `reset_at` independently while keeping the unreported
+window label when `period` is absent and preserving D36 Grok `not_measured`.
+E25-T2 is the INIT-04 acceptance.
 
 ### 4.8 E19, E30 and E31: Correlation and assembled acceptance
 
@@ -675,6 +685,7 @@ The interface specification keeps its own open-items list. Section 10 links the 
 | 2026-12-08 | E24-T1 prepared the Sanho v0.2.10 explicit-request adapter and four browser DTOs. Authenticated Invoke and ListWorktrees share the Git inventory, and Watch opens no Sanho process. The pinned contract check and the R5-14/R5-17 dispositions are recorded in [TESTING.md](../../TESTING.md#e24-t1-sanho-v0210-contract) and §10. |
 | 2026-12-08 | E24-T2 verified the Usage adapter with the isolated Gaebokchi v0.1.1 pin. The real-binary race test passed for exits 0, 1, 2 and a native 143 drained after the deadline. Host and authenticated API race tests passed for cache-only reads, revoked sessions, registration replacement, stream saturation and publication after disconnect. The 12 targeted Go packages passed after scoped reruns. Go formatting, vet and module checks passed, as did the Settings typecheck, 243 frontend tests and rebuilt bundle check. [Reproduction](../../TESTING.md#e24-t2-gaebokchi-v011-contract). |
 | 2026-12-08 | E24-T3 (`8c6044e`) delivered the independent Docs sync and Usage views with manual tool-health probing, validity-flag gating, D34/D28/D36 rendering, R2-25 isolation and 260 passing frontend tests. E24-T4 (`ad3985d`) added reusable isolated fixtures (`test/acceptance/sanhofixture/`, `test/acceptance/gaebokchifixture/`), authenticated Host HTTP qualification against pinned `sanho-v0.2.10` and `gaebokchi-v0.1.1`, bidirectional R2-25 removal/disablement checks and Phase 2 Handoff coordinates. Assembled E24 validation remediated `internal/archtest` and §11/env/remote-policy seams at `aaaffd5`, then passed full serial `make test` (all Go `-race` packages, 260 Bun tests, reproducible bundle and browser E2E), all five pinned real-binary qualification tests (0 skips), and SOT/diff gates. E24 is ready for Master closeout acceptance; Phase 2 opens Sanho `EPIC-004` and Gaebokchi `EPIC-015` closeout/`EPIC-016`. |
+| 2026-12-08 | E25-T1 switched Sanho to `version --contract --json` and `-C` worktree targeting with visibility-gated `Watch` polling gated on `observation_reads_hardened: true` (retaining `v0.2.10` explicit-only fallback and rejecting `-dev`), surfaced all four `siblings_status` shapes with polling backoff, and switched Gaebokchi to EPIC-016 `version --json` `read_schemas`/`errors` (rejecting pre-EPIC-016 `v0.1.1`) with `period` and non-null `reset_at` display. Verified against all five pinned K4 binaries with byte-for-byte unchanged `SANHO_HOME`, regenerated API/frontend artifacts, Go `-race` tests, and Bun frontend tests. [Reproduction](../../TESTING.md#e25-t1-sanho-epic-004-and-gaebokchi-epic-016-contract-switch). |
 
 ## 10. Review items for first Tasks
 
@@ -822,9 +833,9 @@ They keep display metadata and discard payloads for unsupported event kinds.
 
 | Review | Item | Owning Task | Master question |
 | --- | --- | --- | --- |
-| R1-23, R5-13 | D34 opens background polling when Sanho's TASK-015 ships. How Gul learns that from the binary, by a version bound or a handshake declaration, is not fixed | E25-T1; Sanho TASK-012 | None |
-| R5-14 | E24-T1 limits reads to authenticated explicit requests within registered worktrees. Sanho v0.2.10 runs `git status` on docs outside its inspection policy, so configured clean or process filters and fsmonitor can still run. `GIT_OPTIONAL_LOCKS=0` suppresses optional index refreshes. Gul leaves Git configuration and filters to Git. The producer item remains open. | Sanho TASK-012 | None |
-| R5-17 | Sanho v0.2.10 drops sibling lookup errors. Docs sync labels `siblings: []` "보고된 항목 없음". The adapter retries `registry_lock_timeout` once within the explicit request. The sibling signal and polling backoff remain E25 work. | Sanho TASK-015, E25-T1 | None |
+| R1-23, R5-13 | Resolved in E25-T1 and Sanho EPIC-004: `sanho version --contract --json` explicitly declares boolean `observation_reads_hardened`. Gul enables `Watch` polling and `ToolRow.polling_enabled` strictly when `observation_reads_hardened === true`, keeping `v0.2.10` fallback and non-hardened builds explicit-only (D34). | E25-T1; Sanho TASK-012 | None |
+| R5-14 | E24-T1 limits reads to authenticated explicit requests within registered worktrees. Sanho EPIC-004 hardens observation reads under `observation_reads_hardened: true` with `-C <worktree-root>` from neutral `/` and `GIT_OPTIONAL_LOCKS=0`; `v0.2.10` fallback stays explicit-only. | Sanho TASK-012 | None |
+| R5-17 | Resolved in E25-T1 and Sanho TASK-015: Gul surfaces all four `siblings_status` wire shapes (`known` + `reason`, including `registry_backup`, `registry_unreadable`, and `registry_lock_timeout`) end-to-end, suppresses the "no siblings reported" empty copy when `known === false`, and backs off background polling on `registry_lock_timeout` and `siblings_status.known === false`. | Sanho TASK-015, E25-T1 | None |
 | R2-23, R5-22 | Mac Settings defaults the Gaebokchi runner deadline to 60,000 ms. Usage displays `timeout` and `cancelled` separately and applies the returned snapshot with its fetch time. When neither is returned, the previous snapshot stays visible. | E24-T2, E24-T3 | None |
 | R2-25 | E24-T3 gives the worktree-scoped Docs sync and global Usage views independent clients and health checks. [E24-T4](../../TESTING.md#e24-t4-sanho-and-gaebokchi-qualification) exercises removal and disablement of each real tool through the authenticated Host API while the other tool continues working. | E24-T3, E24-T4 | None |
 

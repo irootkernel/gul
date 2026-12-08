@@ -113,7 +113,7 @@ func TestGaoriRequiresEveryRemoteRead(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if _, err := registeredReads(reg, hs); !errors.Is(err, contracts.ErrIncompatible) {
+				if _, err := registeredReads(reg, hs, false); !errors.Is(err, contracts.ErrIncompatible) {
 					t.Fatalf("incomplete remote read set accepted: %v", err)
 				}
 			}

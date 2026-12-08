@@ -51,7 +51,7 @@ func waitForWaiters(t *testing.T, r *Runner, want int) {
 func TestSharedEffectReadSurvivesOneWaiterAndRejectsBackgroundJoin(t *testing.T) {
 	r := testRunner()
 	f := newFixture(t, domain.ToolGaebokchi, fixtureSpec{
-		Handshake: published(domain.ToolGaebokchi, usageReads, "[]"), Mode: "gate", Body: usageBody,
+		Handshake: published(domain.ToolGaebokchi, usageReads, usageErrors), Mode: "gate", Body: usageBody,
 	})
 	tool := registerFixture(t, r, f)
 	req := userRead("", Target{})
@@ -274,7 +274,7 @@ func TestRetryUsesOnlyTypedRetryableReadResult(t *testing.T) {
 
 	r := testRunner()
 	f := newFixture(t, domain.ToolGaebokchi, fixtureSpec{
-		Handshake: published(domain.ToolGaebokchi, usageReads, `[{"exit_code":1,"action_class":"retry","retryable":true}]`), Exit: 1,
+		Handshake: published(domain.ToolGaebokchi, usageReads, `[{"exit_code":1,"action_class":"retry","retryable":true},{"exit_code":2,"action_class":"operator_repair","retryable":false},{"exit_code":130,"action_class":"empty","retryable":false},{"exit_code":143,"action_class":"empty","retryable":false}]`), Exit: 1,
 	})
 	tool := registerFixture(t, r, f)
 	got, err := tool.Read(t.Context(), userRead("", Target{}), priorSnapshot)

@@ -34,7 +34,7 @@ func TestUsageInvokeWithAuthenticatedSession(t *testing.T) {
 			binary, started := filepath.Join(root, "gaebokchi"), filepath.Join(root, "started")
 			const script = `#!/bin/sh
 if [ "$*" = "version --json" ]; then
-    printf '%s\n' '{"name":"gaebokchi","version":"v0.1.1"}'
+    printf '%s\n' '{"name":"gaebokchi","version":"v0.1.2","read_schemas":[{"command":"","schema":"gaebokchi.usage-snapshot/v1","remote":true,"class":"read_with_effect","effects":["provider-network"],"target":"none"}],"errors":[{"exit_code":1,"action_class":"operator_repair","retryable":false},{"exit_code":2,"action_class":"operator_repair","retryable":false},{"exit_code":130,"action_class":"empty","retryable":false},{"exit_code":143,"action_class":"empty","retryable":false}]}'
     exit
 fi
 [ "$*" = "--json" ] || exit 2
@@ -56,7 +56,7 @@ printf '%s\n' '{"results":[{"target_id":"codex:0","provider":"codex","account":"
 			}
 			reg := domain.ToolRegistration{ID: domain.ToolGaebokchi, Enabled: true, Remote: true,
 				Locator: domain.ToolLocator{Kind: domain.LocatorBinary, Path: binary},
-				Pin:     domain.ToolPin{Kind: domain.PinExactVersion, Value: "v0.1.1"},
+				Pin:     domain.ToolPin{Kind: domain.PinSchemaRange, Min: "1"},
 				CLI: &domain.ToolCLI{TargetMode: domain.TargetNone, DeadlineMillis: 60_000,
 					Environment: map[string]string{"HOME": root, "TMPDIR": root, "PATH": root}}}
 			tool, err := clirunner.New().Register(ctx, reg)

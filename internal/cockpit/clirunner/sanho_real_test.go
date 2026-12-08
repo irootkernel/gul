@@ -4,6 +4,9 @@ package clirunner
 
 import (
 	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -106,6 +109,9 @@ exec "$GUL_SANHO_REAL_GIT" "$@"
 	if err != nil {
 		t.Fatal(err)
 	}
+	if tool.PollSafe() {
+		t.Fatal("v0.2.10 fallback must not enable background polling")
+	}
 	target := bindGitTarget(t, Target{WorkspaceID: "app", Root: app})
 	for _, id := range []string{"status", "log", "preview", "sync --inspect", "state --all"} {
 		req := userRead(id, target)
@@ -148,5 +154,172 @@ exec "$GUL_SANHO_REAL_GIT" "$@"
 	if err != nil || !os.SameFile(beforeInfo, afterInfo) || !beforeInfo.ModTime().Equal(afterInfo.ModTime()) {
 		t.Fatalf("fixture index rewritten: %v", err)
 	}
-	t.Log("pinned v0.2.10 identity, five observations, native empty error and Git child/index checks passed")
+	t.Log("pinned v0.2.10 fallback identity, explicit-only gate, five observations, native empty error and Git child/index checks passed")
+}
+
+func TestSanhoEPIC004ContractAndPollSafety(t *testing.T) {
+	f := sanhofixture.OpenEPIC004(t)
+	parent := filepath.Join(f.Root, "workspaces")
+	if err := os.Mkdir(parent, 0700); err != nil {
+		t.Fatal(err)
+	}
+	repo := f.NewRepository(t, parent)
+	f.BeginObservation(t, &repo)
+
+	tool, err := New().Register(t.Context(), f.Registration)
+	if err != nil {
+		t.Fatalf("register sanho-epic004: %v", err)
+	}
+	if !tool.PollSafe() {
+		t.Fatal("sanho-epic004 did not report PollSafe() == true")
+	}
+
+	target := bindGitTarget(t, Target{WorkspaceID: "app", Root: repo.Root})
+	allowPoll := func(context.Context) bool { return true }
+	for _, tc := range []struct {
+		id      string
+		target  Target
+		purpose Purpose
+		remote  bool
+	}{
+		{"status", target, PurposePoll, true},
+		{"status", target, PurposeUserRequest, true},
+		{"log", target, PurposeUserRequest, true},
+		{"preview", target, PurposeUserRequest, true},
+		{"sync --inspect", target, PurposeUserRequest, true},
+		{"version", Target{}, PurposeUserRequest, true},
+		{"state --all", Target{}, PurposeUserRequest, false},
+	} {
+		req := Request{ReadID: tc.id, Target: tc.target, Purpose: tc.purpose, Remote: tc.remote}
+		if tc.purpose == PurposePoll {
+			req.Authorize = allowPoll
+		}
+		res, err := tool.Read(t.Context(), req, Snapshot{})
+		if err != nil || !res.Read.HasData() || res.Read.Metadata().Schema != contracts.SanhoReadSchema(tc.id) {
+			failure, _ := res.Read.Failure()
+			body, stderr := res.LocalDiagnostics()
+			t.Fatalf("%s (%d): %v %+v %s %s", tc.id, tc.purpose, err, failure, body, stderr)
+		}
+		if tc.id == "status" {
+			dto, err := res.ProjectRemote()
+			if err != nil {
+				t.Fatalf("status DTO: %v", err)
+			}
+			var doc struct {
+				SiblingsStatus *struct {
+					Known  bool    `json:"known"`
+					Reason *string `json:"reason"`
+				} `json:"siblings_status"`
+			}
+			if err := json.Unmarshal(dto, &doc); err != nil || doc.SiblingsStatus == nil || !doc.SiblingsStatus.Known || doc.SiblingsStatus.Reason != nil {
+				t.Fatalf("healthy siblings_status mismatch: %s (%v)", dto, err)
+			}
+		}
+	}
+
+	if _, err := tool.Read(t.Context(), userRead("show", target), Snapshot{}); !errors.Is(err, ErrRead) {
+		t.Fatalf("show entered sanho-epic004 allowlist: %v", err)
+	}
+	outside := bindGitTarget(t, Target{WorkspaceID: "unmanaged", Root: repo.Unmanaged})
+	if res, err := tool.Read(t.Context(), userRead("status", outside), Snapshot{}); err != nil {
+		t.Fatal(err)
+	} else if fail, ok := res.Read.Failure(); !ok || fail.Code != "not_in_workspace" || fail.Class != contracts.ActionEmpty {
+		t.Fatalf("unmanaged workspace: %+v", fail)
+	}
+
+	// Verify byte-for-byte unchanged SANHO_HOME under missing dir, 0755 dir mode,
+	// corrupt primary with intact .bak (registry_backup), and corrupt primary without .bak (registry_unreadable).
+	t.Run("SANHO_HOME immutable across poll-safe cases", func(t *testing.T) {
+		// Case 1: missing SANHO_HOME stays ENOENT.
+		missingReg := f.Registration.Clone()
+		missingHome := filepath.Join(f.Root, "missing-sanho-home")
+		missingReg.CLI.Environment["SANHO_HOME"] = missingHome
+		missingTool, err := New().Register(t.Context(), missingReg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		before := sanhofixture.SnapshotHome(t, missingHome)
+		if _, err := missingTool.Read(t.Context(), Request{ReadID: "status", Target: target, Purpose: PurposePoll, Authorize: allowPoll}, Snapshot{}); err != nil {
+			t.Fatal(err)
+		}
+		sanhofixture.AssertHomeUnchanged(t, before)
+
+		// Case 2: 0755 SANHO_HOME keeps exact 0755 permissions without chmod.
+		wideReg := f.Registration.Clone()
+		wideHome := filepath.Join(f.Root, "wide-sanho-home")
+		if err := os.Mkdir(wideHome, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(wideHome, 0755); err != nil {
+			t.Fatal(err)
+		}
+		wideReg.CLI.Environment["SANHO_HOME"] = wideHome
+		wideTool, err := New().Register(t.Context(), wideReg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		before = sanhofixture.SnapshotHome(t, wideHome)
+		if _, err := wideTool.Read(t.Context(), Request{ReadID: "status", Target: target, Purpose: PurposePoll, Authorize: allowPoll}, Snapshot{}); err != nil {
+			t.Fatal(err)
+		}
+		sanhofixture.AssertHomeUnchanged(t, before)
+
+		// Case 3: corrupt state.json + intact .bak -> known:true, reason:"registry_backup", unchanged bytes.
+		sanhoHome := f.Registration.CLI.Environment["SANHO_HOME"]
+		statePath := filepath.Join(sanhoHome, "state.json")
+		bakPath := filepath.Join(sanhoHome, "state.json.bak")
+		origState, err := os.ReadFile(statePath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(bakPath, origState, 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(statePath, []byte("{corrupt"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		before = sanhofixture.SnapshotHome(t, sanhoHome)
+		res, err := tool.Read(t.Context(), Request{ReadID: "status", Target: target, Purpose: PurposePoll, Authorize: allowPoll}, Snapshot{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		sanhofixture.AssertHomeUnchanged(t, before)
+		dto, err := res.ProjectRemote()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Contains(dto, []byte(`"siblings_status":{"known":true,"reason":"registry_backup"}`)) {
+			t.Fatalf("expected registry_backup in %s", dto)
+		}
+
+		// Case 4: corrupt state.json + no .bak -> known:false, reason:"registry_unreadable", unchanged bytes.
+		if err := os.Remove(bakPath); err != nil {
+			t.Fatal(err)
+		}
+		before = sanhofixture.SnapshotHome(t, sanhoHome)
+		res, err = tool.Read(t.Context(), Request{ReadID: "status", Target: target, Purpose: PurposePoll, Authorize: allowPoll}, Snapshot{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		sanhofixture.AssertHomeUnchanged(t, before)
+		if reason, degraded := res.Read.SanhoSiblingsDegraded(); !degraded || reason != "registry_unreadable" {
+			t.Fatalf("expected SanhoSiblingsDegraded registry_unreadable, got (%q, %t)", reason, degraded)
+		}
+		dto, err = res.ProjectRemote()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Contains(dto, []byte(`"siblings_status":{"known":false,"reason":"registry_unreadable"}`)) {
+			t.Fatalf("expected registry_unreadable in %s", dto)
+		}
+	})
+
+	f.AssertReadOnlyGit(t, repo)
+}
+
+func TestSanhoDevIncompatible(t *testing.T) {
+	f := sanhofixture.OpenDev(t)
+	if _, err := New().Register(t.Context(), f.Registration); !errors.Is(err, contracts.ErrIncompatible) {
+		t.Fatalf("sanho-dev must be rejected as incompatible, got %v", err)
+	}
 }

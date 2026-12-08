@@ -22,31 +22,56 @@ const (
 	BinaryPath   = "/tmp/init04-isolated-bins/sanho-v0.2.10"
 	BinaryCommit = "510ac3fd3c200c6bc3402f80ed1914ec931eabd1"
 	BinarySHA256 = "98d8a987b82a93e81b34fdc9eb25187d1fe1bf7857ef9e4fd664352280c58a27"
-	ActorEmail   = "sanho-fixture@gul.invalid"
-	DisplayText  = "<script>"
+
+	EPIC004BinaryEnv    = "GUL_E25_SANHO_BIN"
+	EPIC004BinaryPath   = "/tmp/init04-isolated-bins/sanho-epic004"
+	EPIC004BinaryCommit = "d3dca29881ed547c9a4a81403863d613aa2582e2"
+	EPIC004BinarySHA256 = "06cdcb3fce090ed645e5ccd6441f99b24f058357514e76bed4ad43634a348b2c"
+
+	DevBinaryEnv    = "GUL_E25_SANHO_DEV_BIN"
+	DevBinaryPath   = "/tmp/init04-isolated-bins/sanho-dev"
+	DevBinarySHA256 = "200616675c19e659b9da0e6dea7f285c99d868faab9ff4d2f83f0ddb28052405"
+
+	ActorEmail  = "sanho-fixture@gul.invalid"
+	DisplayText = "<script>"
 )
 
-func RequireBinary(t *testing.T) string {
+func requirePinnedBinary(t *testing.T, envName, wantPath, wantSHA string) string {
 	t.Helper()
-	binary := os.Getenv(BinaryEnv)
+	binary := os.Getenv(envName)
 	if binary == "" {
-		t.Skip(BinaryEnv + " is unset")
+		t.Skip(envName + " is unset")
 	}
-	if binary != BinaryPath {
-		t.Fatalf("%s must identify %s", BinaryEnv, BinaryPath)
+	if binary != wantPath {
+		t.Fatalf("%s must identify %s", envName, wantPath)
 	}
 	info, err := os.Stat(binary)
 	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0111 == 0 {
-		t.Fatalf("Sanho pin is not executable: %v", err)
+		t.Fatalf("Sanho pin %s is not executable: %v", binary, err)
 	}
 	raw, err := os.ReadFile(binary)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if digest := fmt.Sprintf("%x", sha256.Sum256(raw)); digest != BinarySHA256 {
-		t.Fatalf("Sanho SHA-256 = %s, want %s", digest, BinarySHA256)
+	if digest := fmt.Sprintf("%x", sha256.Sum256(raw)); digest != wantSHA {
+		t.Fatalf("Sanho SHA-256 = %s, want %s", digest, wantSHA)
 	}
 	return binary
+}
+
+func RequireBinary(t *testing.T) string {
+	t.Helper()
+	return requirePinnedBinary(t, BinaryEnv, BinaryPath, BinarySHA256)
+}
+
+func RequireEPIC004Binary(t *testing.T) string {
+	t.Helper()
+	return requirePinnedBinary(t, EPIC004BinaryEnv, EPIC004BinaryPath, EPIC004BinarySHA256)
+}
+
+func RequireDevBinary(t *testing.T) string {
+	t.Helper()
+	return requirePinnedBinary(t, DevBinaryEnv, DevBinaryPath, DevBinarySHA256)
 }
 
 type Fixture struct {
@@ -71,10 +96,26 @@ type indexState struct {
 	raw  []byte
 }
 
-// Open creates a disposable home and records every Git invocation by Sanho.
+// Open creates a disposable home and records every Git invocation by Sanho v0.2.10.
 func Open(t *testing.T) Fixture {
 	t.Helper()
-	binary := RequireBinary(t)
+	return openBinary(t, RequireBinary(t), domain.TargetCWD, "", nil)
+}
+
+// OpenEPIC004 creates a disposable home for the EPIC-004 hardened Sanho binary.
+func OpenEPIC004(t *testing.T) Fixture {
+	t.Helper()
+	return openBinary(t, RequireEPIC004Binary(t), domain.TargetFlag, "-C", []string{"version", "--contract", "--json"})
+}
+
+// OpenDev creates a disposable home for the Sanho prerelease/dev binary.
+func OpenDev(t *testing.T) Fixture {
+	t.Helper()
+	return openBinary(t, RequireDevBinary(t), domain.TargetFlag, "-C", []string{"version", "--contract", "--json"})
+}
+
+func openBinary(t *testing.T, binary string, targetMode, targetFlag string, probe []string) Fixture {
+	t.Helper()
 	git, err := exec.LookPath("git")
 	if err != nil || !filepath.IsAbs(git) {
 		t.Fatal("Sanho fixture requires Git on an absolute PATH entry")
@@ -84,7 +125,7 @@ func Open(t *testing.T) Fixture {
 		t.Fatal(err)
 	}
 	t.Setenv("TMPDIR", tmp)
-	root, err := os.MkdirTemp(tmp, "gul-e24-sanho-")
+	root, err := os.MkdirTemp(tmp, "gul-e25-sanho-")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,25 +149,89 @@ func Open(t *testing.T) Fixture {
 			ID: domain.ToolSanho, Enabled: true, Remote: true,
 			Locator: domain.ToolLocator{Kind: domain.LocatorBinary, Path: binary},
 			Pin:     domain.ToolPin{Kind: domain.PinVersionRange, Min: "v0.2.10"},
-			CLI: &domain.ToolCLI{TargetMode: domain.TargetCWD, Environment: map[string]string{
-				"HOME": home, "SANHO_HOME": filepath.Join(root, "sanho-home"), "TMPDIR": scratch,
-				"PATH": bin + ":/usr/bin:/bin", "GIT_OPTIONAL_LOCKS": "0",
-				"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null",
-				"GIT_ALLOW_PROTOCOL": "file", "GIT_TERMINAL_PROMPT": "0",
-				"GIT_AUTHOR_NAME": "Gul fixture", "GIT_AUTHOR_EMAIL": ActorEmail,
-				"GIT_COMMITTER_NAME": "Gul fixture", "GIT_COMMITTER_EMAIL": ActorEmail,
-				"GUL_SANHO_REAL_GIT": git, "GUL_SANHO_GIT_CALLS": calls,
-			}},
+			CLI: &domain.ToolCLI{
+				TargetMode: targetMode, TargetFlag: targetFlag, HandshakeArgv: probe,
+				Environment: map[string]string{
+					"HOME": home, "SANHO_HOME": filepath.Join(root, "sanho-home"), "TMPDIR": scratch,
+					"PATH": bin + ":/usr/bin:/bin", "GIT_OPTIONAL_LOCKS": "0",
+					"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null",
+					"GIT_ALLOW_PROTOCOL": "file", "GIT_TERMINAL_PROMPT": "0",
+					"GIT_AUTHOR_NAME": "Gul fixture", "GIT_AUTHOR_EMAIL": ActorEmail,
+					"GIT_COMMITTER_NAME": "Gul fixture", "GIT_COMMITTER_EMAIL": ActorEmail,
+					"GUL_SANHO_REAL_GIT": git, "GUL_SANHO_GIT_CALLS": calls,
+				},
+			},
 		},
 	}
 }
 
+type HomeSnapshot struct {
+	Root   string
+	Exists bool
+	Mode   os.FileMode
+	Files  map[string][]byte
+	Modes  map[string]os.FileMode
+}
+
+// SnapshotHome records the exact bytes and modes under SANHO_HOME (including ENOENT).
+func SnapshotHome(t *testing.T, dir string) HomeSnapshot {
+	t.Helper()
+	snap := HomeSnapshot{Root: dir, Files: map[string][]byte{}, Modes: map[string]os.FileMode{}}
+	info, err := os.Lstat(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return snap
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap.Exists, snap.Mode = true, info.Mode()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		path := filepath.Join(dir, entry.Name())
+		fi, err := os.Lstat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		snap.Modes[entry.Name()] = fi.Mode()
+		if fi.Mode().IsRegular() {
+			raw, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			snap.Files[entry.Name()] = raw
+		}
+	}
+	return snap
+}
+
+// AssertHomeUnchanged verifies SANHO_HOME stayed byte-for-byte and mode-for-mode identical.
+func AssertHomeUnchanged(t *testing.T, before HomeSnapshot) {
+	t.Helper()
+	after := SnapshotHome(t, before.Root)
+	if before.Exists != after.Exists || before.Mode != after.Mode {
+		t.Fatalf("SANHO_HOME changed existence/mode: before=(exists=%t mode=%v) after=(exists=%t mode=%v)",
+			before.Exists, before.Mode, after.Exists, after.Mode)
+	}
+	if !maps.Equal(before.Modes, after.Modes) {
+		t.Fatalf("SANHO_HOME entries/modes changed: before=%v after=%v", before.Modes, after.Modes)
+	}
+	if len(before.Files) != len(after.Files) {
+		t.Fatalf("SANHO_HOME file count changed: before=%d after=%d", len(before.Files), len(after.Files))
+	}
+	for name, raw := range before.Files {
+		if !bytes.Equal(raw, after.Files[name]) {
+			t.Fatalf("SANHO_HOME file %q changed bytes during observation", name)
+		}
+	}
+}
+
 const gitShim = `#!/bin/sh
-{
-    printf '%s\t%s' "${GIT_OPTIONAL_LOCKS-unset}" "$PWD"
-    for arg do printf '\t%s' "$arg"; done
-    printf '\n'
-} >> "$GUL_SANHO_GIT_CALLS"
+line="${GIT_OPTIONAL_LOCKS-unset}	$PWD"
+for arg do line="$line	$arg"; done
+printf '%s\n' "$line" >> "$GUL_SANHO_GIT_CALLS"
 exec "$GUL_SANHO_REAL_GIT" "$@"
 `
 

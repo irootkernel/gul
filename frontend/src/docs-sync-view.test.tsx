@@ -34,6 +34,44 @@ test("Sanho status only renders reported canonical, relation and local values", 
   expect(cleanPreview).toContain(`<dt>${copy.workingCopy}</dt><dd><span>변경 있음</span></dd>`);
 });
 
+test("Sanho status surfaces all four siblings_status wire shapes and escapes unknown reasons", () => {
+  const healthy = observation({operation: "status"}, {
+    siblings: [], siblings_status: {known: true, reason: null},
+  });
+  expect(healthy).toContain(copy.noneReported);
+  expect(healthy).not.toContain(copy.siblingsUnavailable);
+  expect(healthy).not.toContain(copy.siblingsNotice);
+
+  const backup = observation({operation: "status"}, {
+    siblings: [], siblings_status: {known: true, reason: "registry_backup"},
+  });
+  expect(backup).toContain(copy.siblingsNotice);
+  expect(backup).toContain(copy.siblingsReasons.registry_backup!);
+  expect(backup).toContain(copy.noneReported);
+
+  const unreadable = observation({operation: "status"}, {
+    siblings: [], siblings_status: {known: false, reason: "registry_unreadable"},
+  });
+  expect(unreadable).toContain(copy.siblingsUnavailable);
+  expect(unreadable).toContain(copy.siblingsReasons.registry_unreadable!);
+  expect(unreadable).not.toContain(copy.noneReported);
+
+  const lockTimeout = observation({operation: "status"}, {
+    siblings: [], siblings_status: {known: false, reason: "registry_lock_timeout"},
+  });
+  expect(lockTimeout).toContain(copy.siblingsUnavailable);
+  expect(lockTimeout).toContain(copy.siblingsReasons.registry_lock_timeout!);
+  expect(lockTimeout).not.toContain(copy.noneReported);
+
+  const hostile = observation({operation: "status"}, {
+    siblings: [], siblings_status: {known: false, reason: "<script>alert(1)</script>"},
+  });
+  expect(hostile).toContain(copy.siblingsUnavailable);
+  expect(hostile).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
+  expect(hostile).not.toContain("<script>");
+  expect(hostile).not.toContain(copy.noneReported);
+});
+
 test("Sanho status checks each local validity flag independently", () => {
   const fields = [
     ["publication", {pending: true}, copy.publication], ["sync_preview", {clean: true}, copy.syncPreview],
@@ -223,5 +261,217 @@ test("Docs sync refresh repeats the displayed status after a failed preview", ()
     click(docs.refresh);
     assert.ok((await draw(app)).includes(observed("03")));
     assert.deepEqual(calls, ["status", "preview", "status"]);
+  `);
+});
+
+test("Docs sync opens Watch only when pollingEnabled is true and keeps explicit log view intact", () => {
+  runCockpitView(`
+    const {DocsSyncView} = await import("./frontend/src/docs-sync-view.tsx");
+    const {createDocsSyncClient} = await import("./frontend/src/docs-sync-client.ts");
+    const calls = [], focusCalls = [];
+    const encoder = new TextEncoder();
+    let controller;
+    const clients = {settings: {async listTools() {
+      return {tools: [{toolId: "sanho", health: "compatible", pollingEnabled: true}]};
+    }}};
+    const client = createDocsSyncClient(async (method, input) => {
+      calls.push({method, input});
+      if (method === "ListWorktrees") {
+        return Response.json({workspace: "work", current_worktree_ref: ref("a"), worktrees: [
+          {worktree_ref: ref("a"), primary: true, branch: "main"},
+          {worktree_ref: ref("b"), branch: "feat"},
+        ]});
+      }
+      if (method === "Watch") {
+        const stream = new ReadableStream({
+          start(c) {
+            controller = c;
+            c.enqueue(encoder.encode(JSON.stringify({type: "ready", subscription: "sub-1"}) + "\\n"));
+            c.enqueue(encoder.encode(JSON.stringify({
+              type: "snapshot", tool: "sanho", source: "sanho.status", worktree_ref: ref("a"),
+              state: "current", observed_at: observed("10"), cursor: "b.1",
+              data: {base: {commit: "polled-base-1"}, siblings: [], siblings_status: {known: true, reason: "registry_backup"}},
+            }) + "\\n"));
+          },
+        });
+        return new Response(stream, {status: 200, headers: {"Content-Type": "application/x-ndjson"}});
+      }
+      if (method === "Focus") {
+        focusCalls.push(input);
+        return new Response(null, {status: 204});
+      }
+      if (method === "Invoke" && input.operation === "log") {
+        return Response.json({observed_at: observed("11"), data: {entries: [{commit: "log-1", subject: "explicit-log-entry"}]}});
+      }
+      return Response.json({observed_at: observed("12"), data: {base: {commit: "explicit-status"}}});
+    });
+    const app = react.createElement(DocsSyncView, {client, clients, workspace: "work", onWorkspaceChange() {}});
+    let page = await draw(app);
+    assert.ok(calls.some(c => c.method === "Watch" && c.input.tool === "sanho" && c.input.worktree_ref === ref("a")), JSON.stringify(calls));
+    assert.ok(page.includes("polled-base-1"), page);
+    assert.ok(page.includes(docs.siblingsReasons.registry_backup), page);
+
+    // Clicking log switches to explicit log view; a subsequent background status frame must NOT clobber it!
+    click(docs.reads.log);
+    page = await draw(app);
+    assert.ok(page.includes("explicit-log-entry"), page);
+    controller.enqueue(encoder.encode(JSON.stringify({
+      type: "snapshot", tool: "sanho", source: "sanho.status", worktree_ref: ref("a"),
+      state: "current", observed_at: observed("15"), cursor: "b.2",
+      data: {base: {commit: "polled-base-2"}, siblings: [], siblings_status: {known: false, reason: "registry_unreadable"}},
+    }) + "\\n"));
+    page = await draw(app);
+    assert.ok(page.includes("explicit-log-entry"), page);
+    assert.ok(!page.includes("polled-base-2"), page);
+
+    // Switching back to explicit status, a newer polled empty snapshot supersedes the older explicit status.
+    click(docs.reads.status);
+    page = await draw(app);
+    assert.ok(page.includes("explicit-status") || page.includes("polled-base-2"), page);
+    controller.enqueue(encoder.encode(JSON.stringify({
+      type: "snapshot", tool: "sanho", source: "sanho.status", worktree_ref: ref("a"),
+      state: "empty", observed_at: observed("20"), cursor: "b.3",
+    }) + "\\n"));
+    page = await draw(app);
+    assert.ok(page.includes(docs.empty), page);
+    assert.ok(!page.includes("explicit-status"), page);
+    assert.ok(!page.includes("polled-base-2"), page);
+    controller.close();
+  `);
+});
+
+test("Docs sync clears older poll warning on newer explicit status and shows newer poll warning after explicit status", () => {
+  runCockpitView(`
+    const {DocsSyncView} = await import("./frontend/src/docs-sync-view.tsx");
+    const {createDocsSyncClient} = await import("./frontend/src/docs-sync-client.ts");
+    const encoder = new TextEncoder();
+    let controller;
+    const clients = {settings: {async listTools() {
+      return {tools: [{toolId: "sanho", health: "compatible", pollingEnabled: true}]};
+    }}};
+    const client = createDocsSyncClient(async (method) => {
+      if (method === "ListWorktrees") {
+        return Response.json({workspace: "work", current_worktree_ref: ref("a"), worktrees: [
+          {worktree_ref: ref("a"), primary: true, branch: "main"},
+          {worktree_ref: ref("b"), branch: "feat"},
+        ]});
+      }
+      if (method === "Watch") {
+        const stream = new ReadableStream({
+          start(c) {
+            controller = c;
+            c.enqueue(encoder.encode(JSON.stringify({type: "ready", subscription: "sub-2"}) + "\\n"));
+            c.enqueue(encoder.encode(JSON.stringify({
+              type: "snapshot", tool: "sanho", source: "sanho.status", worktree_ref: ref("a"),
+              state: "stale", observed_at: observed("10"), cursor: "b.1",
+              data: {base: {commit: "stale-base"}},
+              error: {code: "registry_lock_timeout", class: "retry", retryable: true},
+            }) + "\\n"));
+            c.enqueue(encoder.encode(JSON.stringify({
+              type: "snapshot", tool: "sanho", source: "sanho.status", worktree_ref: ref("b"),
+              state: "current", observed_at: observed("11"), cursor: "b.2",
+              data: {base: {commit: "cached-b-base"}},
+            }) + "\\n"));
+          },
+        });
+        return new Response(stream, {status: 200, headers: {"Content-Type": "application/x-ndjson"}});
+      }
+      if (method === "Focus") return new Response(null, {status: 204});
+      return Response.json({observed_at: observed("15"), data: {base: {commit: "fresh-explicit-base"}}});
+    });
+    const app = react.createElement(DocsSyncView, {client, clients, workspace: "work", onWorkspaceChange() {}});
+    let page = await draw(app);
+    assert.ok(page.includes(docs.errors.registryLock), page);
+    assert.ok(page.includes("stale-base"), page);
+
+    // Order 1 (poll-fail -> explicit-ok): explicit status clears the older poll warning banner!
+    click(docs.reads.status);
+    page = await draw(app);
+    assert.ok(page.includes("fresh-explicit-base"), page);
+    assert.ok(!page.includes(docs.errors.registryLock), page);
+
+    // Order 2 (explicit-ok -> poll-fail): a subsequent stale poll failure carrying OLD observed("10")
+    // MUST still surface its warning banner (monotonic arrival sequence)!
+    controller.enqueue(encoder.encode(JSON.stringify({
+      type: "snapshot", tool: "sanho", source: "sanho.status", worktree_ref: ref("a"),
+      state: "stale", observed_at: observed("10"), cursor: "b.3",
+      data: {base: {commit: "stale-base"}},
+      error: {code: "registry_lock_timeout", class: "retry", retryable: true},
+    }) + "\\n"));
+    page = await draw(app);
+    assert.ok(page.includes(docs.errors.registryLock), page);
+    assert.ok(page.includes("fresh-explicit-base"), page);
+    controller.close();
+  `);
+});
+
+test("Docs sync preserves already-polled worktree observations across worktree switches", () => {
+  runCockpitView(`
+    const {DocsSyncView} = await import("./frontend/src/docs-sync-view.tsx");
+    const {createDocsSyncClient} = await import("./frontend/src/docs-sync-client.ts");
+    const encoder = new TextEncoder();
+    let watchOpens = 0;
+    const controllers = [];
+    const clients = {settings: {async listTools() {
+      return {tools: [{toolId: "sanho", health: "compatible", pollingEnabled: true}]};
+    }}};
+    const client = createDocsSyncClient(async (method) => {
+      if (method === "ListWorktrees") {
+        return Response.json({workspace: "work", current_worktree_ref: ref("a"), worktrees: [
+          {worktree_ref: ref("a"), primary: true, branch: "main"},
+          {worktree_ref: ref("b"), branch: "feat"},
+        ]});
+      }
+      if (method === "Watch") {
+        watchOpens++;
+        const openNo = watchOpens;
+        return new Response(new ReadableStream({
+          start(c) {
+            controllers.push(c);
+            c.enqueue(encoder.encode(JSON.stringify({type: "ready", subscription: "sub-" + openNo}) + "\\n"));
+            if (openNo === 1) {
+              c.enqueue(encoder.encode(JSON.stringify({
+                type: "snapshot", tool: "sanho", source: "sanho.status", worktree_ref: ref("a"),
+                state: "current", observed_at: observed("10"), cursor: "b.1",
+                data: {base: {commit: "main-base"}},
+              }) + "\\n"));
+              c.enqueue(encoder.encode(JSON.stringify({
+                type: "snapshot", tool: "sanho", source: "sanho.status", worktree_ref: ref("b"),
+                state: "current", observed_at: observed("10"), cursor: "b.2",
+                data: {base: {commit: "feat-base"}},
+              }) + "\\n"));
+            }
+          },
+        }), {status: 200, headers: {"Content-Type": "application/x-ndjson"}});
+      }
+      if (method === "Focus") return new Response(null, {status: 204});
+      return Response.json({state: "empty"});
+    });
+    const app = react.createElement(DocsSyncView, {client, clients, workspace: "work", onWorkspaceChange() {}});
+    let page = await draw(app);
+    assert.ok(page.includes("main-base"), page);
+
+    // Switch worktree to feat: the already-polled feat-base observation stays visible immediately!
+    select(worktrees.worktrees, ref("b"));
+    page = await draw(app);
+    assert.equal(watchOpens, 2);
+    assert.ok(page.includes("feat-base"), page);
+    assert.ok(!page.includes(docs.pollStates.resync), page);
+
+    // Clicking explicit status returning empty (not_in_workspace) MUST supersede the older polled feat-base!
+    click(docs.reads.status);
+    page = await draw(app);
+    assert.ok(page.includes(docs.empty), page);
+    assert.ok(!page.includes("feat-base"), page);
+
+    // A genuinely newer live polled current snapshot supersedes the explicit empty!
+    controllers[1].enqueue(encoder.encode(JSON.stringify({
+      type: "snapshot", tool: "sanho", source: "sanho.status", worktree_ref: ref("b"),
+      state: "current", observed_at: observed("20"), cursor: "b.3",
+      data: {base: {commit: "feat-restored"}},
+    }) + "\\n"));
+    page = await draw(app);
+    assert.ok(page.includes("feat-restored"), page);
+    for (const c of controllers) { try { c.close(); } catch {} }
   `);
 });

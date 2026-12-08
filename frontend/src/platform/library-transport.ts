@@ -51,7 +51,7 @@ type UsageInvoke = {tool: "gaebokchi"; operation: "snapshot" | ""; workspace?: n
 type CockpitInputs = {
   ListWorktrees: PodwayWorkspace | GaoriWorkspace | SanhoWorkspace;
   Invoke: (PodwayWorkspace & {worktree_ref: string} & CockpitRead) | ChecksInvoke | SanhoInvoke | UsageInvoke;
-  Watch: (PodwayWorkspace | GaoriWorkspace) & {review: ""; worktree_ref: string; worktree_refs: string[]; after?: string; focus: CockpitFocus};
+  Watch: (PodwayWorkspace | GaoriWorkspace | SanhoWorkspace) & {review: ""; worktree_ref: string; worktree_refs: string[]; after?: string; focus: CockpitFocus};
   Focus: {subscription: string; focus: CockpitFocus};
 };
 export type CockpitRequest = <K extends keyof CockpitInputs>(operation: K, input: CockpitInputs[K], signal: AbortSignal) => Promise<Response>;

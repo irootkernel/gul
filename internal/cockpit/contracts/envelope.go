@@ -465,6 +465,27 @@ func (r ReadResult) WithPodwayDAGGraph(raw []byte) (ReadResult, error) {
 	return r, nil
 }
 
+// SanhoSiblingsDegraded reports whether a Sanho status document signaled
+// siblings_status.known == false (TASK-015 / R5-17).
+func (r ReadResult) SanhoSiblingsDegraded() (reason string, degraded bool) {
+	if r.tool != domain.ToolSanho || r.meta.Schema != sanhoStatusSchema || !r.hasData {
+		return "", false
+	}
+	doc, ok := r.data.(object)
+	if !ok {
+		return "", false
+	}
+	status, ok := doc["siblings_status"].(object)
+	if !ok {
+		return "", false
+	}
+	known, ok := status["known"].(bool)
+	if !ok || known {
+		return "", false
+	}
+	return textField(status, "reason"), true
+}
+
 func (r ReadResult) decodeSanho(reg ReadRegistration, doc object) (ReadResult, error) {
 	if _, present := doc["schema"]; present || soleSchema(reg) == "" {
 		return ReadResult{}, ErrIncompatible
@@ -562,8 +583,10 @@ func usageRows(doc object) bool {
 		if row["status"] != "ok" || !measured {
 			delete(row, "used_percent")
 		}
-		if textField(row, "period") == "" {
+		if period := textField(row, "period"); period == "" || ContainsAbsolutePath(period) {
 			delete(row, "period")
+		}
+		if resetAt := textField(row, "reset_at"); resetAt == "" || ContainsAbsolutePath(resetAt) {
 			delete(row, "reset_at")
 		}
 	}

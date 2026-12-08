@@ -131,15 +131,15 @@ E25 are Completed and E25-T2 has passed (D44).
 
 ## 7. Open decisions and risks
 
-- R1-23, R5-13: how Gul learns from the binary that Sanho's poll-safe reads
-  shipped (E25-T1, Sanho TASK-012).
+- R1-23, R5-13: resolved in Sanho EPIC-004 and Gul E25-T1 — `sanho version --contract --json` declares boolean `observation_reads_hardened`, and Gul opens background polling strictly when `observation_reads_hardened === true`.
 - R5-14: E24-T1 restricts Sanho to authenticated explicit reads in registered
   worktrees and disables optional Git locks. Configured clean or process
-  filters and fsmonitor can still run during Sanho v0.2.10 `status`. The
-  producer item remains open in Sanho TASK-012.
-- R5-17: E24-T1 treats an empty siblings array as “none reported” and retries
-  a returned `registry_lock_timeout` once inside the explicit request.
-  Sanho TASK-015 and Gul E25-T1 own the sibling signal and polling backoff.
+  filters and fsmonitor can still run during Sanho v0.2.10 `status`. Hardened
+  EPIC-004 builds (`observation_reads_hardened: true`) isolate observation reads.
+- R5-17: resolved in Sanho TASK-015 and Gul E25-T1 — Gul surfaces all four
+  `siblings_status` wire shapes end-to-end and backs off background polling on
+  `registry_lock_timeout` and `siblings_status.known === false` (while retaining
+  the `v0.2.10` explicit-only fallback).
 - E24-T2 resolves R2-23 and R5-22. Mac Settings defaults the registered
   deadline to 60 seconds. A complete document drained during SIGTERM grace
   replaces the snapshot and fetch time. A deadline without a document returns

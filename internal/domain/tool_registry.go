@@ -250,11 +250,13 @@ func (r ToolRegistration) Validate() error {
 	case ToolMulgae:
 		valid = r.Locator.Kind == LocatorBinary && r.Pin.Kind == PinSchemaRange && r.CLI.valid(TargetFlag, "--project-root")
 	case ToolSanho:
+		validTarget := r.CLI.valid(TargetFlag, "-C") || r.CLI.valid(TargetCWD, "")
 		valid = r.Locator.Kind == LocatorBinary && r.Pin.Kind == PinVersionRange &&
 			strings.TrimPrefix(r.Pin.Min, "v") == "0.2.10" && r.Pin.Max == "" &&
-			r.CLI.valid(TargetCWD, "") && validSanhoEnvironment(r.CLI.Environment)
+			validTarget && validSanhoEnvironment(r.CLI.Environment)
 	case ToolGaebokchi:
-		valid = r.Locator.Kind == LocatorBinary && r.Pin.Kind == PinExactVersion &&
+		validPin := r.Pin.Kind == PinSchemaRange || r.Pin.Kind == PinExactVersion
+		valid = r.Locator.Kind == LocatorBinary && validPin &&
 			r.CLI.valid(TargetNone, "") && r.CLI.DeadlineMillis > 0 && len(r.WorkspaceIDs) == 0 &&
 			validGaebokchiEnvironment(r.CLI.Environment) &&
 			slices.Equal(r.CLI.EffectiveHandshake(), []string{"version", "--json"})

@@ -39,7 +39,7 @@ export function UsageRows({snapshot}: {snapshot: UsageSnapshot}) {
             (typeof percent === "number" && Number.isFinite(percent) ? `${percent}%` : copy.measurementMissing) :
             Object.hasOwn(copy.status, status) ? copy.status[status] : copy.status.unknown_status}</dd>
           <dt>{copy.period}</dt><dd>{period ? <UntrustedText text={period} /> : copy.periodUnreported}</dd>
-          {period && reset && <><dt>{copy.resetAt}</dt><dd><UntrustedText text={reset} /></dd></>}
+          {reset && <><dt>{copy.resetAt}</dt><dd><time dateTime={reset}><UntrustedText text={reset} /></time></dd></>}
         </dl>
         {row.cleanup_failed === true && <p>{copy.status.cleanup_failed}</p>}
       </li>;

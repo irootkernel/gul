@@ -121,7 +121,10 @@ func allowedHandshake(tool domain.ToolID, argv []string) bool {
 	switch tool {
 	case domain.ToolPodway:
 		return slices.Equal(argv, []string{"version", "--json", "--identity"})
-	case domain.ToolSanho, domain.ToolGaebokchi:
+	case domain.ToolSanho:
+		return slices.Equal(argv, []string{"version", "--contract", "--json"}) ||
+			slices.Equal(argv, []string{"version", "--json"})
+	case domain.ToolGaebokchi:
 		return slices.Equal(argv, []string{"version", "--json"})
 	case domain.ToolGaori, domain.ToolMulgae:
 		return slices.Equal(argv, []string{"version", "--json"}) ||
@@ -193,13 +196,13 @@ type readPolicy struct {
 
 var requiredReads = map[domain.ToolID][]string{
 	domain.ToolPodway:    contracts.PodwayReadIDs(),
-	domain.ToolSanho:     {"status", "log", "preview", "sync --inspect", "state --all"},
+	domain.ToolSanho:     {"status", "log", "preview", "sync --inspect", "version", "state --all"},
 	domain.ToolGaebokchi: {""},
 	domain.ToolGaori:     append(contracts.GaoriReadIDs(), contracts.GaoriConfigCheckID),
 	domain.ToolMulgae:    {"runs list", "status", "inspect", "findings"},
 }
 
-func registeredReads(reg domain.ToolRegistration, handshake contracts.Handshake) (map[string]readPolicy, error) {
+func registeredReads(reg domain.ToolRegistration, handshake contracts.Handshake, sanhoContract bool) (map[string]readPolicy, error) {
 	profile := map[domain.ToolID]contracts.EnvelopeProfile{
 		domain.ToolPodway: contracts.ProfilePodway, domain.ToolGaori: contracts.ProfileGaori,
 		domain.ToolMulgae: contracts.ProfileAquarium, domain.ToolSanho: contracts.ProfileSanho,
@@ -247,11 +250,27 @@ func registeredReads(reg domain.ToolRegistration, handshake contracts.Handshake)
 			if schema == "" {
 				continue
 			}
+			targetless := id == "version" || id == "state --all"
+			wantTarget := "worktree"
+			if targetless {
+				wantTarget = domain.TargetNone
+			}
+			if entry.Class != "read" || entry.Remote == nil ||
+				(id == "state --all" && *entry.Remote) ||
+				(!targetless && !*entry.Remote) ||
+				(sanhoContract && (entry.Target == nil || *entry.Target != wantTarget)) ||
+				(!sanhoContract && entry.Target != nil && *entry.Target != wantTarget) {
+				return nil, fmt.Errorf("%w: Sanho read %q policy", contracts.ErrIncompatible, id)
+			}
 		case domain.ToolGaebokchi:
 			if id != "" {
 				continue
 			}
 			schema = "gaebokchi.usage-snapshot/v1"
+			if entry.Class != "read_with_effect" || !slices.Contains(entry.Effects, "provider-network") ||
+				entry.Target == nil || *entry.Target != domain.TargetNone || entry.Remote == nil {
+				return nil, fmt.Errorf("%w: Gaebokchi read policy", contracts.ErrIncompatible)
+			}
 		default:
 			continue
 		}
@@ -259,7 +278,7 @@ func registeredReads(reg domain.ToolRegistration, handshake contracts.Handshake)
 		for _, declared := range entry.DeclaredSchemas(selector, value) {
 			if reg.Pin.Kind == domain.PinSchemaRange {
 				if reg.ObservedHealth(domain.ToolObservation{Identity: declared}) != domain.ToolCompatible ||
-					reg.ID == domain.ToolGaori && declared != schema {
+					(reg.ID == domain.ToolGaori || reg.ID == domain.ToolGaebokchi) && declared != schema {
 					continue
 				}
 			} else if declared != schema {
@@ -272,10 +291,6 @@ func registeredReads(reg domain.ToolRegistration, handshake contracts.Handshake)
 		}
 		if _, exists := reads[id]; exists {
 			return nil, fmt.Errorf("%w: CLI bindings collide on read %q", contracts.ErrIncompatible, id)
-		}
-		// The native usage read always contacts providers.
-		if reg.ID == domain.ToolGaebokchi {
-			entry.Class = "read_with_effect"
 		}
 		reads[id] = readPolicy{entry: entry, registration: contracts.ReadRegistration{
 			Tool: reg.ID, ID: id, Profile: profile, Schemas: schemas, ToolVersion: handshake.Version,
@@ -307,6 +322,7 @@ type invocation struct {
 	target       Target
 	root         rootID
 	targetless   bool
+	neutralDir   bool
 	effect       bool
 	policy       readPolicy
 	archiveLimit int
@@ -314,7 +330,8 @@ type invocation struct {
 }
 
 // PollAllowed is shared by source registration and execution. A Gaori list
-// must also pass the broker's change-marker gate.
+// must also pass the broker's change-marker gate, and Sanho requires a
+// poll-safe handshake (observation_reads_hardened: true).
 func PollAllowed(tool domain.ToolID, id string) bool {
 	switch tool {
 	case domain.ToolPodway:
@@ -323,9 +340,17 @@ func PollAllowed(tool domain.ToolID, id string) bool {
 		return id == "status" || id == "runs list"
 	case domain.ToolGaori:
 		return id == "runs list"
+	case domain.ToolSanho:
+		return id == "status"
 	default:
 		return false
 	}
+}
+
+// PollSafe reports whether this verified binary permits background polling
+// (currently Sanho builds advertising observation_reads_hardened: true).
+func (t *Tool) PollSafe() bool {
+	return t != nil && t.reg.ID == domain.ToolSanho && t.pollHardened
 }
 
 // BackgroundRead verifies the command, selectors and target without starting
@@ -352,7 +377,8 @@ func (t *Tool) Targetless(id string) bool {
 }
 
 func (t *Tool) prepare(req Request) (invocation, error) {
-	if t.reg.ID == domain.ToolSanho && req.Purpose != PurposeUserRequest {
+	if t.reg.ID == domain.ToolSanho && req.Purpose != PurposeUserRequest &&
+		!(req.Purpose == PurposePoll && t.pollHardened && req.ReadID == "status") {
 		return invocation{}, ErrPurpose
 	}
 	if t.reg.ID == domain.ToolGaori && (req.ReadID == contracts.GaoriConfigCheckID) != (req.Purpose == purposeGaoriConfig) {
@@ -385,7 +411,7 @@ func (t *Tool) prepare(req Request) (invocation, error) {
 	}
 
 	targetless := t.Targetless(req.ReadID)
-	if (t.reg.ID == domain.ToolPodway || t.reg.ID == domain.ToolGaori) && (req.Purpose == PurposePoll || req.Purpose == PurposeMarker) && req.Authorize == nil {
+	if (t.reg.ID == domain.ToolPodway || t.reg.ID == domain.ToolGaori || t.reg.ID == domain.ToolSanho) && (req.Purpose == PurposePoll || req.Purpose == PurposeMarker) && req.Authorize == nil {
 		return invocation{}, ErrDemand
 	}
 	root, err := validateTarget(t.reg, req.Target, targetless)
@@ -397,12 +423,22 @@ func (t *Tool) prepare(req Request) (invocation, error) {
 		return invocation{}, err
 	}
 	var dir string
+	var neutralDir bool
 	if !targetless {
-		switch t.reg.CLI.TargetMode {
-		case domain.TargetFlag:
-			argv = append(argv, t.reg.CLI.TargetFlag, req.Target.Root)
-		case domain.TargetCWD:
-			dir = req.Target.Root
+		if t.reg.ID == domain.ToolSanho {
+			if t.sanhoContract {
+				argv = append([]string{"-C", req.Target.Root}, argv...)
+				neutralDir = true
+			} else {
+				dir = req.Target.Root
+			}
+		} else {
+			switch t.reg.CLI.TargetMode {
+			case domain.TargetFlag:
+				argv = append(argv, t.reg.CLI.TargetFlag, req.Target.Root)
+			case domain.TargetCWD:
+				dir = req.Target.Root
+			}
 		}
 	}
 	if carriesFlag(argv, policy.entry.LocalFlags) {
@@ -415,7 +451,7 @@ func (t *Tool) prepare(req Request) (invocation, error) {
 	if effect && (t.reg.ID == domain.ToolGaori || req.Purpose != PurposeUserRequest) {
 		return invocation{}, ErrPurpose
 	}
-	return invocation{argv: argv, dir: dir, target: req.Target, root: root, targetless: targetless, effect: effect,
+	return invocation{argv: argv, dir: dir, target: req.Target, root: root, targetless: targetless, neutralDir: neutralDir, effect: effect,
 		policy: policy, archiveLimit: req.Params.Limit, authorize: req.Authorize}, nil
 }
 

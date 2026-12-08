@@ -1673,6 +1673,39 @@ reconnection. On Invoke, `cursor_invalid` returns HTTP 400 with a refresh
 action. The list can then reload page one using the same worktree and
 filters. Excerpts and estimates each require a button activation.
 
+### 15.2.2 Docs sync and Usage HTTP contracts
+
+Docs sync (`sanho`) and Usage (`gaebokchi`) reuse `/gul.v2.Cockpit/`:
+
+- **Sanho (`Docs sync`)**: Probes `sanho version --contract --json` from `/`
+  and binds Rev 1.5.0 `read_schemas[]` and `errors[]` (`status`, `log`,
+  `preview`, `sync --inspect`, `version`, and Mac-only `state --all`, keeping
+  `show` excluded and `--refresh`/`--path`/`--workspace` forbidden). Delivered
+  EPIC-004 builds run worktree reads with `-C <worktree-root>` from neutral
+  `/` and set `ToolRow.polling_enabled = true` only when
+  `observation_reads_hardened === true`. When `--contract` returns
+  `invalid_arguments`, Gul falls back to `version --json` (`>= v0.2.10`
+  numeric) in `cwd` mode with `polling_enabled = false` (explicit-only; `Watch`
+  for `tool: "sanho"` returns HTTP 400 and wildcard `Watch` starts no Sanho
+  source). On poll-safe builds, `Watch` streams `source: "sanho.status"`
+  snapshots (15 s focused worktree / 60 s other listed worktrees, 1
+  process/worktree & 2 overall, paused when `Focus` is `hidden`, change marker
+  excluding `canonical.data_age_seconds`, backoff on `registry_lock_timeout`
+  and `siblings_status.known == false`). Both local and remote `Invoke` and
+  `Watch` responses pass through the same allowlisted DTO projection including
+  `siblings_status` (`known` + `reason`) while keeping `workspace_id`,
+  `actor_email`, host paths, and remote URLs Mac-side.
+- **Gaebokchi (`Usage`)**: Probes `gaebokchi version --json` from `/` and
+  requires `read_schemas[]` (`gaebokchi.usage-snapshot/v1`, `class:
+  "read_with_effect"`, `effects: ["provider-network"]`, `target: "none"`) and
+  static `errors[]` covering exits `1`, `2`, `130`, and `143` (pre-EPIC-016
+  `v0.1.1` builds fail closed as `incompatible`). `Invoke` supports global
+  cache read `operation: "snapshot"` and explicit refresh `operation: ""`
+  (single-flight, 5-minute remote cooldown, R2-23 SIGTERM grace, stdout
+  document first on exits `0/1/130/143`). Browser DTOs expose reported
+  `period` and non-null `reset_at` (omitting null or path-bearing values),
+  retain D36 Grok `not_measured` labelling, and redact/escape account labels.
+
 ## 15.3 Cockpit target
 
 ADR-0058 adopts the [Aquarium interface set](aquarium-interfaces/README.md).

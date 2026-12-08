@@ -5,7 +5,7 @@
 | Role | Sole authority for task identity, order, status, dependencies, and phase |
 | Revision | 2026-12-02 Registered D50 and E20-T0 for Dolgorae-optional cockpit operation in INIT-02 after Epic E19 and INIT-01 completion (`6c33308`). E18..E33 were registered on 2026-11-29 under D31..D46 |
 | Active Task | None |
-| Next | E25-T1 |
+| Next | E25-T2 |
 | Required provider | Dolgorae v2 daemon over the verified local Unix socket by default (D32); from E20-T0 onward Dolgorae is optional at runtime and can be disabled or set to manual start without blocking other cockpit areas (D50) |
 
 The E14 assembly and E2-T0 published v0.1.3 qualification are historical. Section 6 records the cutover shipped in Gul v0.1.0.
@@ -337,7 +337,7 @@ the roadmap owns membership, order and status.
 | E22 | Completed | [INIT-03](initiatives/INIT-03-workflows-and-checks.md) Preparation: Rev 1.5.0 handshake parsing, read-only Podway observation on isolated `podway v0.2.19`, shared linked-worktree inventory, and the final I4 Gaori adapter and Checks views on reusable contract fixtures (with isolated `gaori v0.1.20` fail-closed checks); promoted from Deferred-Podway | [Cockpit](todo/GUL-COCKPIT.md) |
 | E23 | Completed | [INIT-03](initiatives/INIT-03-workflows-and-checks.md) Integration: Podway `PANEL` handshake switch and keyset archive paging, live Gaori `LIVEM` and `OBSRV` cutover; INIT-03 acceptance | [Cockpit](todo/GUL-COCKPIT.md) |
 | E24 | Completed | [INIT-04](initiatives/INIT-04-docs-sync-and-usage.md) Preparation: read-only Sanho docs sync on v0.2.10 and Gaebokchi usage on current output | [Cockpit](todo/GUL-COCKPIT.md) |
-| E25 | Planned | [INIT-04](initiatives/INIT-04-docs-sync-and-usage.md) Integration: Sanho and Gaebokchi handshakes, Sanho polling, period and reset; INIT-04 acceptance | [Cockpit](todo/GUL-COCKPIT.md) |
+| E25 | In Progress | [INIT-04](initiatives/INIT-04-docs-sync-and-usage.md) Integration: Sanho and Gaebokchi handshakes, Sanho polling, period and reset; INIT-04 acceptance | [Cockpit](todo/GUL-COCKPIT.md) |
 | E26 | Planned | [INIT-05](initiatives/INIT-05-resources-and-reviews.md) Preparation: read-only Haepari resources and Mulgae reviews on current interfaces | [Cockpit](todo/GUL-COCKPIT.md) |
 | E27 | Planned | [INIT-05](initiatives/INIT-05-resources-and-reviews.md) Integration: Haepari observer and Mulgae observation contracts with attribution; INIT-05 acceptance with lock and resource contention | [Cockpit](todo/GUL-COCKPIT.md) |
 | E28 | Planned | [INIT-06](initiatives/INIT-06-handoffs-and-memos.md) Preparation: Handoff and Memo views and recovery on the current Sorage API | [Cockpit](todo/GUL-COCKPIT.md) |
@@ -888,7 +888,7 @@ shows `period` and `reset_at`, and E25-T2 passes.
 
 | Task | Phase | Status | Predecessors | Owned result and verification |
 | --- | --- | --- | --- | --- |
-| E25-T1 | Post-release | Planned | E24-T4; K4: Sanho and Gaebokchi contracts | Switch the Sanho adapter to the `sanho version --contract --json` handshake and its `-C` target, and the Gaebokchi adapter to `read_schemas` and `errors` on `version --json`; start background polling of Sanho registry-opening reads only on a build that carries TASK-015 (D34); show Gaebokchi `period` and `reset_at` when the tool reports them |
+| E25-T1 | Post-release | Completed | E24-T4; K4: Sanho and Gaebokchi contracts | Switch the Sanho adapter to the `sanho version --contract --json` handshake and its `-C` target, and the Gaebokchi adapter to `read_schemas` and `errors` on `version --json`; start background polling of Sanho registry-opening reads only on a build that carries TASK-015 (D34); show Gaebokchi `period` and `reset_at` when the tool reports them |
 | E25-T2 | Post-release | Planned | E25-T1 | INIT-04 acceptance (D42): the INIT-04 scenarios from a remote phone browser against the pinned delivered builds in isolated worktrees and homes, with fake provider programs and no credential or Keychain access; evidence retained in Gul |
 
 ### E26: Prepare Resources and Reviews (INIT-05)
