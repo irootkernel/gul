@@ -174,26 +174,27 @@ type entry struct {
 }
 
 type Subscription struct {
-	ID                string
-	broker            *Broker
-	viewer            Viewer
-	ctx               context.Context
-	cancel            context.CancelFunc
-	focus             Focus
-	visible           context.Context
-	hide              context.CancelFunc
-	sources           map[Key]Source
-	wake              chan struct{}
-	queue             []entry
-	recover           map[domain.ToolID]bool
-	fresh             []entry
-	baselines         []entry
-	waiting           map[Key]uint64
-	repair            map[Key]bool
-	seenResyncEpoch   map[domain.ToolID]uint64
-	podwayResync      uint64 // Reset signal for a selection that no longer resolves.
-	sanhoResync       uint64 // Reset signal when Sanho loses poll-safe sources during Watch.
-	sanhoIncompatible uint64 // Terminal incompatibility signal when Sanho becomes incompatible during Watch.
+	ID                 string
+	broker             *Broker
+	viewer             Viewer
+	ctx                context.Context
+	cancel             context.CancelFunc
+	focus              Focus
+	visible            context.Context
+	hide               context.CancelFunc
+	sources            map[Key]Source
+	wake               chan struct{}
+	queue              []entry
+	recover            map[domain.ToolID]bool
+	fresh              []entry
+	baselines          []entry
+	waiting            map[Key]uint64
+	repair             map[Key]bool
+	seenResyncEpoch    map[domain.ToolID]uint64
+	podwayResync       uint64 // Reset signal for a selection that no longer resolves.
+	sanhoResync        uint64 // Reset signal when Sanho loses poll-safe sources during Watch.
+	sanhoIncompatible  uint64 // Terminal incompatibility signal when Sanho becomes incompatible during Watch.
+	sanhoNoticePending bool   // Tracks undelivered Sanho loss across consecutive or overlapping refreshes.
 }
 
 func New(resolve Resolver, clock Clock) *Broker {
@@ -549,6 +550,9 @@ func (b *Broker) refresh(tool domain.ToolID) {
 				delete(sub.sources, key)
 			}
 		}
+		if hadSanhoSource {
+			sub.sanhoNoticePending = true
+		}
 		b.workers.Go(func() {
 			sources, err := b.resolve(sub.ctx, sub.viewer, tool)
 			b.mu.Lock()
@@ -556,16 +560,24 @@ func (b *Broker) refresh(tool domain.ToolID) {
 			if b.ctx.Err() != nil || sub.ctx.Err() != nil || b.subs[sub.ID] != sub || b.tool(tool).refreshing != refresh {
 				return
 			}
+			sanhoLost := hadSanhoSource || sub.sanhoNoticePending
 			switch {
 			case err == nil && len(sources) > 0:
 				b.install(sub, sources)
+				if tool == domain.ToolSanho {
+					sub.sanhoNoticePending = false
+					sub.sanhoIncompatible = 0
+					sub.sanhoResync = 0
+				}
 				sub.enqueueResync(tool, nil)
 				b.reconcile()
-			case hadSanhoSource && errors.Is(err, contracts.ErrIncompatible):
+			case tool == domain.ToolSanho && sanhoLost && errors.Is(err, contracts.ErrIncompatible):
 				sub.sanhoIncompatible = b.tool(tool).resyncEpoch
+				sub.sanhoResync = 0
 				sub.signal()
-			case hadSanhoSource:
+			case tool == domain.ToolSanho && sanhoLost:
 				sub.sanhoResync = b.tool(tool).resyncEpoch
+				sub.sanhoIncompatible = 0
 				sub.signal()
 			case err == nil:
 				b.install(sub, sources)

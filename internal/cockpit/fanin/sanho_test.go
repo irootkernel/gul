@@ -619,3 +619,126 @@ func TestSanhoCursorlessResyncEpochBehavior(t *testing.T) {
 		})
 	})
 }
+
+func TestSanhoConsecutiveRefreshPreservesNotice(t *testing.T) {
+	t.Run("hidden consecutive incompatible then disablement delivers resync on refocus", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			source := sanhoTestSource(t)
+			source.Sanho.Read = func(context.Context, func(context.Context) bool) (contracts.ReadResult, error) {
+				return decodeSanhoStatus(t, `{"project":"demo","canonical":{"head":"initial","empty":false,"fetched_ever":true,"data_age_seconds":1},"siblings":[],"siblings_status":{"known":true,"reason":null}}`), nil
+			}
+			var mode atomic.Int32 // 0=active, 1=incompatible, 2=disabled/error
+			b := New(func(_ context.Context, _ Viewer, tool domain.ToolID) ([]Source, error) {
+				if tool != "" && tool != domain.ToolSanho {
+					return nil, nil
+				}
+				switch mode.Load() {
+				case 0:
+					return []Source{source}, nil
+				case 1:
+					return nil, contracts.ErrIncompatible
+				default:
+					return nil, ErrSelection
+				}
+			}, nil)
+			defer b.Close()
+
+			viewer := Viewer{
+				Tool: domain.ToolSanho, Origin: Remote, PrincipalRef: "owner", Workspace: "ws",
+				WorktreeRef: source.Sanho.Ref, WorktreeRefs: []anchors.Ref{source.Sanho.Ref},
+			}
+			sub := subscribe(t, b, viewer, Focused, "")
+			defer sub.Close()
+			synctest.Wait()
+
+			f, err := sub.Next()
+			if err != nil || f.Type != "snapshot" || f.State != "current" {
+				t.Fatalf("expected initial snapshot, got %+v err=%v", f, err)
+			}
+
+			// Hide tab, swap to incompatible (v0.2.10), then disable before tab returns.
+			if !b.Focus(sub.ID, viewer, Hidden) {
+				t.Fatal("Focus(Hidden) returned false")
+			}
+			mode.Store(1)
+			b.Refresh(domain.ToolSanho)
+			synctest.Wait()
+			mode.Store(2)
+			b.Refresh(domain.ToolSanho)
+			synctest.Wait()
+
+			if !b.Focus(sub.ID, viewer, Focused) {
+				t.Fatal("Focus(Focused) returned false")
+			}
+			synctest.Wait()
+
+			f2, err := sub.Next()
+			if err != nil {
+				t.Fatalf("Next after refocus: %v", err)
+			}
+			if f2.Type != "resync" || f2.Tool != domain.ToolSanho {
+				t.Fatalf("expected preserved resync after consecutive hidden refreshes, got %+v", f2)
+			}
+		})
+	})
+
+	t.Run("overlapping second refresh during in-flight first resolve delivers notice", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			source := sanhoTestSource(t)
+			source.Sanho.Read = func(context.Context, func(context.Context) bool) (contracts.ReadResult, error) {
+				return decodeSanhoStatus(t, `{"project":"demo","canonical":{"head":"initial","empty":false,"fetched_ever":true,"data_age_seconds":1},"siblings":[],"siblings_status":{"known":true,"reason":null}}`), nil
+			}
+			var resolveCount atomic.Int32
+			firstStarted := make(chan struct{})
+			releaseFirst := make(chan struct{})
+			b := New(func(ctx context.Context, _ Viewer, tool domain.ToolID) ([]Source, error) {
+				if tool != "" && tool != domain.ToolSanho {
+					return nil, nil
+				}
+				n := resolveCount.Add(1)
+				switch n {
+				case 1:
+					return []Source{source}, nil
+				case 2:
+					close(firstStarted)
+					select {
+					case <-releaseFirst:
+					case <-ctx.Done():
+					}
+					return nil, contracts.ErrIncompatible
+				default:
+					return nil, contracts.ErrIncompatible
+				}
+			}, nil)
+			defer b.Close()
+
+			viewer := Viewer{
+				Tool: domain.ToolSanho, Origin: Remote, PrincipalRef: "owner", Workspace: "ws",
+				WorktreeRef: source.Sanho.Ref, WorktreeRefs: []anchors.Ref{source.Sanho.Ref},
+			}
+			sub := subscribe(t, b, viewer, Focused, "")
+			defer sub.Close()
+			synctest.Wait()
+
+			f, err := sub.Next()
+			if err != nil || f.Type != "snapshot" || f.State != "current" {
+				t.Fatalf("expected initial snapshot, got %+v err=%v", f, err)
+			}
+
+			// First Refresh removes source and blocks inside resolve; second Refresh arrives mid-resolve.
+			b.Refresh(domain.ToolSanho)
+			<-firstStarted
+			b.Refresh(domain.ToolSanho)
+			synctest.Wait()
+			close(releaseFirst)
+
+			f2, err := sub.Next()
+			if err != nil {
+				t.Fatalf("Next after overlapping refresh: %v", err)
+			}
+			if f2.Type != "incompatible" || f2.Tool != domain.ToolSanho {
+				t.Fatalf("expected incompatible notice after overlapping refresh, got %+v", f2)
+			}
+		})
+	})
+}

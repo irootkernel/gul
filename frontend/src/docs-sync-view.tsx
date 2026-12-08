@@ -292,6 +292,7 @@ function WorkspaceDocsSync({clients, client, workspace}: {clients: ReadClients; 
     (state === undefined || state === "busy" || state === "target_incompatible");
   const [view, setView] = useState<InventoryState>({pending: true});
   const [watchState, setWatchState] = useState<DocsSyncWatchState>(initialDocsSyncWatch);
+  const [watchRestart, setWatchRestart] = useState(0);
   const watchObservations = useRef<ReadonlyMap<string, DocsSyncPollEntry>>(new Map());
   watchObservations.current = watchState.observations;
   const active = useRef<AbortController>(undefined);
@@ -348,14 +349,14 @@ function WorkspaceDocsSync({clients, client, workspace}: {clients: ReadClients; 
       window.removeEventListener("blur", onFocus);
       document.removeEventListener("visibilitychange", onFocus);
     };
-  }, [pollingEnabled, client, workspace, selectedRef, visibleRefsKey, list]);
+  }, [pollingEnabled, client, workspace, selectedRef, visibleRefsKey, list, watchRestart]);
 
   return <>
     {state && <p className="read-banner" role="status">{manualToolCopy[state]}</p>}
     {!state && watchState.status === "incompatible" && <p className="read-banner" role="status">{copy.pollStates.incompatible}</p>}
     {!state && watchState.status === "unavailable" && <p className="read-banner" role="status">{copy.pollStates.unavailable}</p>}
     <div className="checks-controls">
-      <button type="button" disabled={tools.isFetching} onClick={() => void tools.refetch()}>{toolRegistryCopy.retry}</button>
+      <button type="button" disabled={tools.isFetching} onClick={() => {void tools.refetch(); setWatchRestart(n => n + 1);}}>{toolRegistryCopy.retry}</button>
       <button type="button" disabled={view.pending} onClick={() => void list()}>{copy.refreshWorktrees}</button>
     </div>
     {view.pending && <p role="status">{worktreeCopy.loading}</p>}

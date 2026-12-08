@@ -324,10 +324,11 @@ test("Docs sync opens Watch only when pollingEnabled is true and keeps explicit 
     assert.ok(page.includes("explicit-log-entry"), page);
     assert.ok(!page.includes("polled-base-2"), page);
 
-    // Switching back to explicit status, a newer polled empty snapshot supersedes the older explicit status.
+    // Switching back to explicit status (observed 12) keeps the newer polled-base-2 (observed 15),
+    // and a newer polled empty snapshot (observed 20) supersedes both.
     click(docs.reads.status);
     page = await draw(app);
-    assert.ok(page.includes("explicit-status") || page.includes("polled-base-2"), page);
+    assert.ok(page.includes("polled-base-2") && !page.includes("explicit-status"), page);
     controller.enqueue(encoder.encode(JSON.stringify({
       type: "snapshot", tool: "sanho", source: "sanho.status", worktree_ref: ref("a"),
       state: "empty", observed_at: observed("20"), cursor: "b.3",
@@ -472,6 +473,61 @@ test("Docs sync preserves already-polled worktree observations across worktree s
     }) + "\\n"));
     page = await draw(app);
     assert.ok(page.includes("feat-restored"), page);
+    for (const c of controllers) { try { c.close(); } catch {} }
+  `);
+});
+
+test("Docs sync Retry button restarts a Watch stopped by incompatible while pollingEnabled stays true", () => {
+  runCockpitView(`
+    const {DocsSyncView} = await import("./frontend/src/docs-sync-view.tsx");
+    const {createDocsSyncClient} = await import("./frontend/src/docs-sync-client.ts");
+    const encoder = new TextEncoder();
+    let watchOpens = 0;
+    const controllers = [];
+    const clients = {settings: {async listTools() {
+      return {tools: [{toolId: "sanho", health: "compatible", pollingEnabled: true}]};
+    }}};
+    const client = createDocsSyncClient(async (method) => {
+      if (method === "ListWorktrees") {
+        return Response.json({workspace: "work", current_worktree_ref: ref("a"), worktrees: [
+          {worktree_ref: ref("a"), primary: true, branch: "main"},
+        ]});
+      }
+      if (method === "Watch") {
+        watchOpens++;
+        const openNo = watchOpens;
+        return new Response(new ReadableStream({
+          start(c) {
+            controllers.push(c);
+            c.enqueue(encoder.encode(JSON.stringify({type: "ready", subscription: "sub-" + openNo}) + "\\n"));
+            if (openNo === 1) {
+              c.enqueue(encoder.encode(JSON.stringify({type: "incompatible", tool: "sanho", source: "sanho.status"}) + "\\n"));
+              c.close();
+            } else {
+              c.enqueue(encoder.encode(JSON.stringify({
+                type: "snapshot", tool: "sanho", source: "sanho.status", worktree_ref: ref("a"),
+                state: "current", observed_at: observed("25"), cursor: "b.2",
+                data: {base: {commit: "restarted-after-retry"}},
+              }) + "\\n"));
+            }
+          },
+        }), {status: 200, headers: {"Content-Type": "application/x-ndjson"}});
+      }
+      if (method === "Focus") return new Response(null, {status: 204});
+      return Response.json({state: "empty"});
+    });
+    const app = react.createElement(DocsSyncView, {client, clients, workspace: "work", onWorkspaceChange() {}});
+    let page = await draw(app);
+    assert.equal(watchOpens, 1);
+    assert.ok(page.includes(docs.pollStates.incompatible), page);
+
+    // Clicking Retry while health stays compatible/pollingEnabled=true MUST restart Watch and clear the banner!
+    const {toolRegistryCopy} = await import("./frontend/src/i18n/ko.ts");
+    click(toolRegistryCopy.retry);
+    page = await draw(app);
+    assert.equal(watchOpens, 2);
+    assert.ok(page.includes("restarted-after-retry"), page);
+    assert.ok(!page.includes(docs.pollStates.incompatible), page);
     for (const c of controllers) { try { c.close(); } catch {} }
   `);
 });

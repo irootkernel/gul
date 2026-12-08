@@ -51,21 +51,21 @@ func (s *Subscription) Next() (Frame, error) {
 				return Frame{Type: "resync", Tool: domain.ToolPodway, Source: "podway.status"}, nil
 			}
 		}
-		if epoch := s.sanhoIncompatible; epoch != 0 && s.focus != Hidden {
+		if s.sanhoIncompatible != 0 && s.focus != Hidden {
 			s.sanhoIncompatible = 0
-			if epoch == b.tool(domain.ToolSanho).resyncEpoch {
-				s.seenResyncEpoch[domain.ToolSanho] = epoch
-				b.mu.Unlock()
-				return Frame{Type: "incompatible", Tool: domain.ToolSanho, Source: "sanho.status"}, nil
-			}
-		}
-		if epoch := s.sanhoResync; epoch != 0 && s.focus != Hidden {
 			s.sanhoResync = 0
-			if epoch == b.tool(domain.ToolSanho).resyncEpoch {
-				s.seenResyncEpoch[domain.ToolSanho] = epoch
-				b.mu.Unlock()
-				return Frame{Type: "resync", Tool: domain.ToolSanho, Source: "sanho.status"}, nil
-			}
+			s.sanhoNoticePending = false
+			s.seenResyncEpoch[domain.ToolSanho] = b.tool(domain.ToolSanho).resyncEpoch
+			b.mu.Unlock()
+			return Frame{Type: "incompatible", Tool: domain.ToolSanho, Source: "sanho.status"}, nil
+		}
+		if s.sanhoResync != 0 && s.focus != Hidden {
+			s.sanhoResync = 0
+			s.sanhoIncompatible = 0
+			s.sanhoNoticePending = false
+			s.seenResyncEpoch[domain.ToolSanho] = b.tool(domain.ToolSanho).resyncEpoch
+			b.mu.Unlock()
+			return Frame{Type: "resync", Tool: domain.ToolSanho, Source: "sanho.status"}, nil
 		}
 		var item entry
 		var recoverTool domain.ToolID
