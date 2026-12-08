@@ -415,6 +415,38 @@ GOPROXY=off GOSUMDB=off bash scripts/with-test-go.sh go test -race ./internal/de
 bash scripts/check-sot.sh && node scripts/test-sot.mjs && git --no-pager diff --check
 ```
 
+### E24-T4 Sanho and Gaebokchi qualification
+
+Use the existing binaries and dependency cache from the Gul repository root.
+The test environment must permit loopback and Unix sockets and block external
+network access. The fixtures use disposable homes and child processes. Sanho
+Git transport is file-only. Gaebokchi's provider PATH contains only the fake
+`codex` and `grok` executables.
+
+| Phase 2 Handoff | Reusable fixture and test entry points |
+| --- | --- |
+| Sanho EPIC-004 | [`test/acceptance/sanhofixture/fixture.go`](test/acceptance/sanhofixture/fixture.go) exports `RequireBinary(t)`, `Open(t)` and `Fixture.NewRepository(t, parent)`. The fixture builds the C0 → C1 → C2 history, linked worktrees, a standalone empty cache and a Git shim. Run `TestSanhoV0210Contract` and `TestCockpitSanhoV0210Qualification`. |
+| Gaebokchi EPIC-016 | [`test/acceptance/gaebokchifixture/fixture.go`](test/acceptance/gaebokchifixture/fixture.go) exports `New(t, scenario)`, `Fixture.Registration`, `Fixture.SetScenario(t, scenario)` and `Fixture.Calls(t)`. Its `codexScript` and `grokScript` exchange local JSONL. `BlockedForBusy` and `HangNoOutput` expose the quota gate through `WaitForQuota(t)` and `ReleaseQuota(t)`. Run `TestGaebokchiV011Contract` and `TestCockpitGaebokchiV011Qualification`. |
+| R2-25 | [`internal/host/cockpit_docs_sync_usage_qualification_test.go`](internal/host/cockpit_docs_sync_usage_qualification_test.go) contains both authenticated HTTP tests and `TestCockpitE24R225`. The mutual-isolation test deletes and disables each registration in turn and exercises the remaining tool on the same Host. |
+
+| Opt-in variable | Binary path | Producer commit | SHA-256 |
+| --- | --- | --- | --- |
+| `GUL_E24_SANHO_BIN` | `/tmp/init04-isolated-bins/sanho-v0.2.10` | `510ac3fd3c200c6bc3402f80ed1914ec931eabd1` | `98d8a987b82a93e81b34fdc9eb25187d1fe1bf7857ef9e4fd664352280c58a27` |
+| `GUL_E24_GAEBOKCHI_BIN` | `/tmp/init04-isolated-bins/gaebokchi-v0.1.1` | `8c06acf2ea8c22afd977fef103a4d582330b9a7c` | `9fb792b52a1de7a5de87546811911546a805f05c900a870d9ca640bac62433ff` |
+
+An unset variable skips its pinned cases. A set variable requires the exact
+executable and digest. The pinned command should pass all five named tests
+with zero skips. `SyntheticUnknownStatus` supplies a future status in a
+test-only wire document because the v0.1.1 binary emits a closed status set.
+
+```sh
+GOPROXY=off GOSUMDB=off GUL_E24_SANHO_BIN=/tmp/init04-isolated-bins/sanho-v0.2.10 GUL_E24_GAEBOKCHI_BIN=/tmp/init04-isolated-bins/gaebokchi-v0.1.1 bash scripts/with-test-go.sh go test -v -race -count=1 -timeout=5m ./internal/cockpit/clirunner ./internal/host -run '^(TestSanhoV0210Contract|TestGaebokchiV011Contract|TestCockpitSanhoV0210Qualification|TestCockpitGaebokchiV011Qualification|TestCockpitE24R225)$'
+env -u GUL_E24_SANHO_BIN -u GUL_E24_GAEBOKCHI_BIN GOPROXY=off GOSUMDB=off bash scripts/with-test-go.sh make test-unit && GOPROXY=off GOSUMDB=off bash scripts/with-test-go.sh bash scripts/check-go.sh && make frontend-check && bash scripts/check-sot.sh && node scripts/test-sot.mjs && git --no-pager diff --check
+```
+
+The assembled E24 gate is the full serial `make test`, including
+`make test-e2e`. The E25-T2 gate uses the delivered Phase 2 binaries.
+
 ### E24-T2 Gaebokchi v0.1.1 contract
 
 `TestGaebokchiV011Contract` uses `/tmp/init04-isolated-bins/gaebokchi-v0.1.1`
@@ -429,7 +461,7 @@ temporary directories. It writes the fixture configuration and records
 provider calls. The real-binary test checks zero provider calls on probing,
 exit 0/1/2 and a native 143 with both completed and cancelled rows. The
 fixture Codex and Grok programs exchange the pinned producer's JSONL
-responses locally. E24-T4 can reuse the fixture and these contract checks.
+responses locally. The [E24-T4 HTTP harness](#e24-t4-sanho-and-gaebokchi-qualification) uses the same fixture.
 
 Run in order with prepared dependency caches and external network blocked.
 

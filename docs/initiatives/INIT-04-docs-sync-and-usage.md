@@ -53,9 +53,16 @@ Decisions: D27, D28, D29, D34, D36, D46. External members: none.
 
 ### 5.1 Environment
 
-- Gul: the E25 candidate with isolated data directory and port. E24 has
-  already passed the v0.2.10 and current-output parts of scenarios 1–3 and
-  5–7.
+- Gul: the E25 candidate with isolated data directory and port.
+  E24-T4 passed the Sanho v0.2.10 fallback identity in scenario 1, the
+  status validity and conflict cases in scenario 2, and explicit-only reads
+  in scenario 3. The Gaebokchi v0.1.1 checks passed single-flight and remote
+  cooldown in scenario 5, the native zero convention in scenario 6, and
+  interruption, deadline and snapshot retention in scenario 7. Mutual removal
+  and disablement from §5.4 passed on the same Host.
+  [Reproduce the E24-T4 checks](../../TESTING.md#e24-t4-sanho-and-gaebokchi-qualification).
+  Sanho's poll-safe home digest, the delivered handshakes and physical-device
+  checks belong to E25-T2.
 - Sanho: the delivered EPIC-004 build, pinned by version and handshake
   contract identity, plus v0.2.10 for the fallback check; an isolated
   `SANHO_HOME`, an isolated docs repository and application worktrees in
@@ -138,8 +145,8 @@ E25 are Completed and E25-T2 has passed (D44).
   replaces the snapshot and fetch time. A deadline without a document returns
   `timeout` and retains any prior data and time. The [pinned fixture test](../../TESTING.md#e24-t2-gaebokchi-v011-contract)
   covers the current-output contract for [scenarios 5–7](#52-scenarios).
-  For R2-25, E24-T3 owns tool availability in the views, building on the
-  independent E24-T1 and E24-T2 adapters.
+  E24-T3 owns R2-25 view behavior. The [E24-T4 HTTP test](../../TESTING.md#e24-t4-sanho-and-gaebokchi-qualification)
+  checks both registration removal and disablement with the pinned binaries.
 - Gaebokchi R5-20 (dropping `DOLGORAE_ACTOR_TOKEN`) and R5-23/R1-25 (error
   entries for exits 1, 130 and 143).
 - Specification item 7: Sanho `--refresh` stays excluded.
@@ -158,13 +165,21 @@ E25 are Completed and E25-T2 has passed (D44).
 
 ## 8. Coordination
 
-- At Sanho EPIC-004 start, after E24 is complete: a Handoff to Sanho with
-  INIT-04, scenarios 1–4, Gul's D34 behavior before and after the poll-safe
-  reads, E24's harness on v0.2.10, and the request for the delivered version
-  and handshake identity.
-- At Gaebokchi EPIC-016 start: a Handoff to Gaebokchi with INIT-04,
-  scenarios 5–7, Gul's consumer rules, E24's fixtures and fake provider
-  programs, and the request for the delivered version.
+- At Sanho EPIC-004 start after E24 closes, send INIT-04 scenarios 1–4 and
+  D34's explicit-read baseline. Reuse
+  [`sanhofixture.Open(t)` and `Fixture.NewRepository(t, parent)`](../../test/acceptance/sanhofixture/fixture.go)
+  with the v0.2.10 path, commit, SHA-256 and command in
+  [TESTING.md](../../TESTING.md#e24-t4-sanho-and-gaebokchi-qualification). Request the delivered version and
+  `sanho version --contract --json` handshake identity, including the TASK-015
+  sibling signal and poll-safe read cadence.
+- At Gaebokchi EPIC-016 start after EPIC-015 closes, send INIT-04 scenarios
+  5–7 and Gul's D36 and R2-23 behavior. Reuse
+  [`gaebokchifixture.New(t, scenario)`, `codexScript` and `grokScript`](../../test/acceptance/gaebokchifixture/fixture.go)
+  with the v0.1.1 path, commit, SHA-256 and command in
+  [TESTING.md](../../TESTING.md#e24-t4-sanho-and-gaebokchi-qualification). Request the delivered version and
+  handshake `read_schemas` with the period, reset and interruption contract.
+- Send both Handoffs with [Interface Set v1 Rev 1.5.0](../aquarium-interfaces/README.md)
+  (D51, `6c9ee96`) and the target and required-read rules recorded in §7.
 - Gaebokchi EPIC-015 needs no Handoff; it is not a member.
 
 ## 9. Progress log

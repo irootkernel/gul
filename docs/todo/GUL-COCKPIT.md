@@ -517,6 +517,16 @@ Docs sync and Usage each check their own tool health on entry and on request.
 Docs sync checks health again when the workspace changes. Each view remains
 usable when the other tool fails or is missing (R2-25).
 
+E24-T4 exercises the pinned fallback contracts at the authenticated Host
+boundary. Sanho EPIC-004 can reuse `Open(t)` and
+`Fixture.NewRepository(t, parent)` in `test/acceptance/sanhofixture/fixture.go`.
+Gaebokchi EPIC-016 can reuse `New(t, scenario)`, `codexScript` and `grokScript`
+in `test/acceptance/gaebokchifixture/fixture.go`. The executable paths,
+producer commits, SHA-256 digests and single-line commands are in
+[TESTING.md](../../TESTING.md#e24-t4-sanho-and-gaebokchi-qualification).
+[INIT-04 §8](../initiatives/INIT-04-docs-sync-and-usage.md#8-coordination)
+identifies the delivered identities each producer must provide.
+
 ### 4.7a E25-T1: handshake switch
 
 E25-T1 moves the Sanho adapter to `sanho version --contract --json` and its
@@ -592,6 +602,10 @@ acceptance.
 - Fake tools are test inputs. A pass against a fake establishes no behavior
   of the real tool. Each area's qualification Task runs against the real
   tool in an isolated home, repository or worktree.
+- [E24-T4](../../TESTING.md#e24-t4-sanho-and-gaebokchi-qualification) covers the pinned fallback builds at
+  Mac-local and verified remote HTTP ingress, including mutual removal and
+  disablement under R2-25. Run the pinned and default opt-in commands there.
+  Assembled E24 validation runs the full serial `make test` before closeout.
 - Each Initiative's acceptance Task, the last Task of its integration Epic,
   runs its cross-project scenario against
   pinned real tool builds in isolated homes and keeps the evidence in Gul
@@ -811,7 +825,7 @@ They keep display metadata and discard payloads for unsupported event kinds.
 | R5-14 | E24-T1 limits reads to authenticated explicit requests within registered worktrees. Sanho v0.2.10 runs `git status` on docs outside its inspection policy, so configured clean or process filters and fsmonitor can still run. `GIT_OPTIONAL_LOCKS=0` suppresses optional index refreshes. Gul leaves Git configuration and filters to Git. The producer item remains open. | Sanho TASK-012 | None |
 | R5-17 | Sanho v0.2.10 drops sibling lookup errors. Docs sync labels `siblings: []` "보고된 항목 없음". The adapter retries `registry_lock_timeout` once within the explicit request. The sibling signal and polling backoff remain E25 work. | Sanho TASK-015, E25-T1 | None |
 | R2-23, R5-22 | Mac Settings defaults the Gaebokchi runner deadline to 60,000 ms. Usage displays `timeout` and `cancelled` separately and applies the returned snapshot with its fetch time. When neither is returned, the previous snapshot stays visible. | E24-T2, E24-T3 | None |
-| R2-25 | Docs sync reads Sanho for the selected worktree. Usage reads Gaebokchi globally. Each view uses its own client and health check. Absence, incompatibility or failure in either tool affects only its view. | E24-T3 | None |
+| R2-25 | E24-T3 gives the worktree-scoped Docs sync and global Usage views independent clients and health checks. [E24-T4](../../TESTING.md#e24-t4-sanho-and-gaebokchi-qualification) exercises removal and disablement of each real tool through the authenticated Host API while the other tool continues working. | E24-T3, E24-T4 | None |
 
 ### E19, E30 and E31 (correlation)
 

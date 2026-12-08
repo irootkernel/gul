@@ -13,24 +13,11 @@ import (
 
 	"github.com/rootkernel/gul/internal/cockpit/contracts"
 	"github.com/rootkernel/gul/internal/domain"
+	"github.com/rootkernel/gul/test/acceptance/sanhofixture"
 )
 
 func TestSanhoV0210Contract(t *testing.T) {
-	binary := os.Getenv("GUL_E24_SANHO_BIN")
-	if binary == "" {
-		t.Skip("set GUL_E24_SANHO_BIN to the isolated sanho-v0.2.10 executable")
-	}
-	if !filepath.IsAbs(binary) {
-		t.Fatal("GUL_E24_SANHO_BIN must be absolute")
-	}
-	raw, err := os.ReadFile(binary)
-	if err != nil {
-		t.Fatal(err)
-	}
-	const digest = "sha256:98d8a987b82a93e81b34fdc9eb25187d1fe1bf7857ef9e4fd664352280c58a27"
-	if got := contracts.RawDigest(raw); got != digest {
-		t.Fatalf("Sanho digest %s, want %s", got, digest)
-	}
+	binary := sanhofixture.RequireBinary(t)
 
 	t.Setenv("TMPDIR", "/tmp")
 	root, err := filepath.EvalSymlinks(t.TempDir())

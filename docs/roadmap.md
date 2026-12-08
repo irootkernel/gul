@@ -5,7 +5,7 @@
 | Role | Sole authority for task identity, order, status, dependencies, and phase |
 | Revision | 2026-12-02 Registered D50 and E20-T0 for Dolgorae-optional cockpit operation in INIT-02 after Epic E19 and INIT-01 completion (`6c33308`). E18..E33 were registered on 2026-11-29 under D31..D46 |
 | Active Task | None |
-| Next | E24-T4 |
+| Next | E25-T1 |
 | Required provider | Dolgorae v2 daemon over the verified local Unix socket by default (D32); from E20-T0 onward Dolgorae is optional at runtime and can be disabled or set to manual start without blocking other cockpit areas (D50) |
 
 The E14 assembly and E2-T0 published v0.1.3 qualification are historical. Section 6 records the cutover shipped in Gul v0.1.0.
@@ -875,7 +875,7 @@ shown. Automated tests never touch credentials or the Keychain.
 | E24-T1 | Post-release | Completed | E23-T4 | Sanho adapter: bare documents with the top-level error rule, lower-bound version pin compared in numeric order, registered read set run at the exact worktree root with optional Git locks disabled, registry-opening reads only on an explicit user request until Sanho's TASK-015 ships (D34), a change marker derived without the moving age field |
 | E24-T2 | Post-release | Completed | E24-T1 | Gaebokchi adapter: a parsable document read as a success document on exit 0 or 1 and on an interrupted 130 or 143, declared environment, a registered runner deadline, graceful termination, one in-flight usage query |
 | E24-T3 | Post-release | Completed | E24-T2 | Docs sync view per worktree, refreshed on an explicit request and not polled until Sanho's TASK-015 ships (D34): numbers shown only when their validity flags say known, paths and remote URLs kept on the Mac, untrusted text escaped. Usage view, global: last snapshot held in memory with its fetch time, refresh on explicit action only and at most once every 5 minutes from a remote origin, account label escaped, a Grok row with `ok` and 0% labelled as not a measurement (D36) |
-| E24-T4 | Post-release | Planned | E24-T3 | Qualification: Sanho v0.2.10 on isolated worktrees and an isolated Sanho home; Gaebokchi on fixtures and fake provider programs, with no credential or Keychain access and no usage query used as a health probe |
+| E24-T4 | Post-release | Completed | E24-T3 | Qualification: Sanho v0.2.10 on isolated worktrees and an isolated Sanho home; Gaebokchi on fixtures and fake provider programs, with no credential or Keychain access and no usage query used as a health probe |
 
 ### E25: Integrate the Sanho and Gaebokchi handshakes and accept INIT-04
 
