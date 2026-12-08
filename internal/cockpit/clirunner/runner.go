@@ -56,6 +56,7 @@ type Tool struct {
 	runner       *Runner
 	reg          domain.ToolRegistration
 	reads        map[string]readPolicy
+	env          []string // Sanho uses the same resolved environment for its probe and reads.
 	deadline     time.Duration
 	mu           sync.Mutex
 	active       map[targetKey]int
@@ -88,6 +89,9 @@ func (r *Runner) Register(ctx context.Context, registration domain.ToolRegistrat
 	ctx, cancel := context.WithTimeout(ctx, deadline)
 	defer cancel()
 	env := commandEnvironment(reg.CLI.Environment, r.lookupEnv)
+	if reg.ID == domain.ToolSanho {
+		t.env = env
+	}
 	probe := func(argv []string) ([]byte, error) {
 		out := t.execute(ctx, invocation{argv: argv, env: env, targetless: true})
 		if err := r.processError(out, false); err != nil {
@@ -324,6 +328,9 @@ func (t *Tool) execute(ctx context.Context, call invocation) processOutput {
 	}()
 
 	env := call.env
+	if env == nil {
+		env = t.env
+	}
 	if env == nil {
 		env = commandEnvironment(t.reg.CLI.Environment, t.runner.lookupEnv)
 	}

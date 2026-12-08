@@ -400,6 +400,37 @@ Each subtest uses its own checkout, host and Gaori environment.
   checkout and checks that its open Watch changes from empty to current
   with zero runs and a later observation time.
 
+### E24-T1 Sanho v0.2.10 contract
+
+`TestSanhoV0210Contract` uses the isolated
+`/tmp/init04-isolated-bins/sanho-v0.2.10` executable from Sanho commit
+`510ac3fd3c200c6bc3402f80ed1914ec931eabd1`. It verifies SHA-256
+`98d8a987b82a93e81b34fdc9eb25187d1fe1bf7857ef9e4fd664352280c58a27`
+and checks `version --json` through the registration decoder. The test
+skips when `GUL_E24_SANHO_BIN` is unset.
+
+```sh
+GUL_E24_SANHO_BIN=/tmp/init04-isolated-bins/sanho-v0.2.10 \
+  bash scripts/with-test-go.sh go test -race -count=1 -timeout=5m \
+  ./internal/config ./internal/settings ./internal/domain ./internal/cockpit/... \
+  ./internal/delivery/api ./internal/host ./internal/archtest
+bash scripts/check-go.sh
+env -u GUL_E24_SANHO_BIN bash scripts/with-test-go.sh make test-unit
+bash scripts/check-sot.sh && node scripts/test-sot.mjs && git --no-pager diff --check
+```
+
+The real binary uses a disposable physical test directory with its own
+`HOME`, `SANHO_HOME`, local bare docs origin and app worktrees. The test
+checks the four worktree reads, Mac-internal `state --all` from a neutral
+directory, and the native `not_in_workspace` error. Git children must
+receive `GIT_OPTIONAL_LOCKS=0` and leave the fixture index unchanged. Only
+local file transport is enabled for Git. Go removes the fixture directory
+on test completion.
+
+The task gate passes when the pinned test runs without a skip and all four
+commands pass. The assembled Epic runs the full serial `make test`,
+including browser E2E.
+
 For E23-T4, reuse `checks.StartGatedRun` or invoke
 `test/acceptance/checks/testdata/ready-release.py` with an owned gate directory
 as its argument. The check publishes `ready` atomically with its PID and PGID,

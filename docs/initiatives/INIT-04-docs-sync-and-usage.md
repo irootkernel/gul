@@ -126,8 +126,16 @@ E25 are Completed and E25-T2 has passed (D44).
 
 - R1-23, R5-13: how Gul learns from the binary that Sanho's poll-safe reads
   shipped (E25-T1, Sanho TASK-012).
-- R5-14, R5-17, R2-23, R5-22 (E24-T1, E24-T2), and R2-25, which the split
-  adapters E24-T1 and E24-T2 partly settle and E24-T3 completes.
+- R5-14: E24-T1 restricts Sanho to authenticated explicit reads in registered
+  worktrees and disables optional Git locks. Configured clean or process
+  filters and fsmonitor can still run during Sanho v0.2.10 `status`. The
+  producer item remains open in Sanho TASK-012.
+- R5-17: E24-T1 treats an empty siblings array as “none reported” and retries
+  a returned `registry_lock_timeout` once inside the explicit request.
+  Sanho TASK-015 and Gul E25-T1 own the sibling signal and polling backoff.
+- R2-23 and R5-22 remain with E24-T2. For R2-25, the split adapters E24-T1
+  and E24-T2 keep registration and execution independent. E24-T3 owns
+  tool availability in the views.
 - Gaebokchi R5-20 (dropping `DOLGORAE_ACTOR_TOKEN`) and R5-23/R1-25 (error
   entries for exits 1, 130 and 143).
 - Specification item 7: Sanho `--refresh` stays excluded.

@@ -322,7 +322,7 @@ func (b *Broker) hasOlderSource(source Source) bool {
 }
 
 func (s Source) valid() bool {
-	if !slices.Contains(domain.ToolIDs(), s.Tool) || s.Tool == domain.ToolDolgorae || s.Stream == "" ||
+	if !slices.Contains(domain.ToolIDs(), s.Tool) || s.Tool == domain.ToolDolgorae || s.Tool == domain.ToolSanho || s.Stream == "" ||
 		!safeLabel(s.DataKey) || s.Read == nil && s.Podway == nil && s.Gaori == nil {
 		return false
 	}
@@ -341,7 +341,7 @@ func (s Source) valid() bool {
 	case "wait":
 		return s.Baseline != nil && s.Wait != nil
 	case "poll":
-		return s.Tool != domain.ToolSanho && s.Tool != domain.ToolGaebokchi &&
+		return s.Tool != domain.ToolGaebokchi &&
 			(s.CLIRead == "" || validCLIPoll(s))
 	default:
 		return false

@@ -320,6 +320,10 @@ func ReadHandshake(raw []byte, reg domain.ToolRegistration) (Handshake, error) {
 	if err := checkCLIIdentity(reg, handshake); err != nil {
 		return Handshake{}, err
 	}
+	if reg.ID == domain.ToolSanho {
+		handshake.ReadSchemas, handshake.Errors, err = interimHandshake(reg.ID)
+		return handshake, err
+	}
 	if handshake.ReadSchemas == nil || handshake.Errors == nil {
 		if _, reads := doc["read_schemas"]; !reads {
 			if _, errs := doc["errors"]; !errs {
@@ -521,17 +525,51 @@ func checkCLIIdentity(reg domain.ToolRegistration, handshake Handshake) error {
 	return fmt.Errorf("%w: CLI registration", ErrIncompatible)
 }
 
+// These identifiers bind Gul's read policies and DTOs. Sanho sends bare JSON.
+const (
+	sanhoStatusSchema  = "sanho.status"
+	sanhoLogSchema     = "sanho.log"
+	sanhoPreviewSchema = "sanho.preview"
+	sanhoInspectSchema = "sanho.sync-inspect"
+	sanhoStateSchema   = "sanho.state"
+	sanhoVersionSchema = "sanho.version"
+)
+
+func SanhoReadSchema(command string) string {
+	switch command {
+	case "status":
+		return sanhoStatusSchema
+	case "log":
+		return sanhoLogSchema
+	case "preview":
+		return sanhoPreviewSchema
+	case "sync --inspect":
+		return sanhoInspectSchema
+	case "state --all":
+		return sanhoStateSchema
+	case "version":
+		return sanhoVersionSchema
+	default:
+		return ""
+	}
+}
+
 func interimHandshake(tool domain.ToolID) ([]CLIRead, []ErrorEntry, error) {
 	read := func(command, schema string, remote bool) CLIRead {
 		return CLIRead{Command: command, Schema: schema, Remote: &remote, Class: "read"}
 	}
 	switch tool {
 	case domain.ToolSanho:
-		return []CLIRead{
-			read("status", sanhoStatusSchema, true), read("log", sanhoLogSchema, true),
-			read("preview", "sanho.preview", true), read("sync --inspect", "sanho.sync-inspect", true),
-			targetlessRead(read("version", "sanho.version", false)), targetlessRead(read("state --all", sanhoStateSchema, false)),
-		}, sanhoErrors(), nil
+		var reads []CLIRead
+		for _, command := range []string{"status", "log", "preview", "sync --inspect", "version", "state --all"} {
+			targeted := command != "version" && command != "state --all"
+			entry := read(command, SanhoReadSchema(command), targeted)
+			if !targeted {
+				entry = targetlessRead(entry)
+			}
+			reads = append(reads, entry)
+		}
+		return reads, sanhoErrors(), nil
 	case domain.ToolGaebokchi:
 		usage := read("", usageSchema, true)
 		usage.Class, usage.Effects = "read_with_effect", []string{"provider-network"}

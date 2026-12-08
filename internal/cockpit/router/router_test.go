@@ -467,8 +467,17 @@ func TestSanhoCLIReadScrubsMacInternalFields(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Mkdir(filepath.Join(root, ".git"), 0700); err != nil {
+	if out, err := exec.CommandContext(t.Context(), "/usr/bin/git", "-C", root, "init", "-q").CombinedOutput(); err != nil {
+		t.Fatalf("init worktree fixture: %v: %s", err, out)
+	}
+	dir, err := os.Open(root)
+	if err != nil {
 		t.Fatal(err)
+	}
+	defer dir.Close()
+	row, err := anchors.CurrentWorktree(t.Context(), dir)
+	if err != nil || row.Ref == "" {
+		t.Fatalf("resolve worktree fixture: %v", err)
 	}
 	binary := filepath.Join(root, "sanho")
 	script := `#!/bin/sh
@@ -481,24 +490,47 @@ fi
 	if err := os.WriteFile(binary, []byte(script), 0700); err != nil {
 		t.Fatal(err)
 	}
-	reg := domain.ToolRegistration{ID: domain.ToolSanho, Enabled: true,
+	reg := domain.ToolRegistration{ID: domain.ToolSanho, Enabled: true, Remote: true,
 		Locator: domain.ToolLocator{Kind: domain.LocatorBinary, Path: binary},
 		Pin:     domain.ToolPin{Kind: domain.PinVersionRange, Min: "v0.2.10"},
 		CLI: &domain.ToolCLI{TargetMode: domain.TargetCWD,
-			Environment: map[string]string{"PATH": "", "GIT_OPTIONAL_LOCKS": "0", "SANHO_HOME": root}}}
+			Environment: map[string]string{"PATH": "/usr/bin:/bin", "GIT_OPTIONAL_LOCKS": "0", "SANHO_HOME": root}}}
 	cli, err := clirunner.New().Register(t.Context(), reg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	r := New(func(context.Context, domain.ToolID, string, bool) (Target, error) {
-		return Target{Registration: reg, CLI: cli, Workspace: clirunner.Target{WorkspaceID: "ws", Root: root}}, nil
+		return Target{Registration: reg, CLI: cli, Workspace: clirunner.Target{
+			WorkspaceID: "ws", Root: root, Git: row.Binding, Anchor: row.Binding,
+		}}, nil
 	})
 	input := Input{Request: Request{Tool: reg.ID, Operation: "status", Workspace: "ws"}}
-	for _, origin := range []Ingress{Local, Desktop} {
+	for _, origin := range []Ingress{Local, Desktop, Remote} {
 		got, failure := r.Invoke(t.Context(), access(origin, time.Time{}), input)
-		const want = `{"canonical":{"head":"abc123"},"conflicts":["dir /conflict.md"],"paths":["dir /file.md"],"project":"gul","siblings":[{"notes":["safe note"],"workspace_id":"opaque-id"}]}`
-		if failure != nil || string(got.Data) != want {
+		const want = `{"canonical":{"head":"abc123"},"project":"gul","siblings":[{}]}`
+		if failure != nil || string(got.Data) != want || got.ObservedAt == nil || got.ObservedAt.Location() != time.UTC {
 			t.Fatalf("%s CLI read data=%s failure=%+v", origin, got.Data, failure)
+		}
+	}
+}
+
+func TestSanhoRouterRejectsInternalAndBackgroundReadsBeforeResolving(t *testing.T) {
+	r := New(func(context.Context, domain.ToolID, string, bool) (Target, error) {
+		t.Fatal("Sanho resolved outside a browser observation")
+		return Target{}, nil
+	})
+	for _, origin := range []Ingress{Local, Desktop, Remote} {
+		for _, op := range []string{"version", "state --all"} {
+			input := Input{Request: Request{Tool: domain.ToolSanho, Operation: op, Workspace: "ws"}}
+			if _, failure := r.Invoke(t.Context(), access(origin, time.Time{}), input); failure == nil || failure.Status != http.StatusForbidden {
+				t.Fatalf("%s/%s failure=%+v", origin, op, failure)
+			}
+		}
+		for _, op := range []string{"status", "version"} {
+			input := Input{Request: Request{Tool: domain.ToolSanho, Operation: op, Workspace: "ws"}}
+			if _, failure := r.Read(t.Context(), access(origin, time.Time{}), input); failure == nil || failure.Status != http.StatusForbidden {
+				t.Fatalf("background %s/%s failure=%+v", origin, op, failure)
+			}
 		}
 	}
 }

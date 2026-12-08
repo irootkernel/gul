@@ -29,9 +29,6 @@ const (
 	podwaySchema              = "podway.output/v4"
 	podwayErrorSchema         = "podway.error/v2"
 	usageSchema               = "gaebokchi.usage-snapshot/v1"
-	sanhoStatusSchema         = "sanho.status"
-	sanhoLogSchema            = "sanho.log"
-	sanhoStateSchema          = "sanho.state"
 	podwayStatusV1            = "podway.scoped-compact-status-result/v1"
 	podwayObserveV8           = "podway.observation-result/v8"
 	podwayDAGV1               = "podway.successor-history-dag-result/v1"
@@ -473,16 +470,46 @@ func (r ReadResult) decodeSanho(reg ReadRegistration, doc object) (ReadResult, e
 		return ReadResult{}, ErrIncompatible
 	}
 	r.meta.Schema = soleSchema(reg)
-	if native, ok := doc["error"].(object); ok {
+	if value, present := doc["error"]; present {
+		native, ok := value.(object)
+		if !ok {
+			return ReadResult{}, ErrIncompatible
+		}
 		return r.fail(reg, native), nil
 	}
-	if r.meta.Schema == sanhoStatusSchema {
-		canonical, _ := doc["canonical"].(object)
+	switch r.meta.Schema {
+	case sanhoStatusSchema:
+		canonical, ok := doc["canonical"].(object)
+		if !ok {
+			return ReadResult{}, ErrIncompatible
+		}
 		age, present := canonical["data_age_seconds"]
 		delete(canonical, "data_age_seconds")
 		r.meta.Revision = RawDigest(rawJSON(doc))
 		if present {
 			canonical["data_age_seconds"] = age
+		}
+	case sanhoLogSchema:
+		if _, ok := doc["entries"].([]any); !ok {
+			return ReadResult{}, ErrIncompatible
+		}
+	case sanhoPreviewSchema:
+		_, blocked := doc["blocked"].(bool)
+		_, verdict := doc["verdict"].(string)
+		if !blocked || !verdict {
+			return ReadResult{}, ErrIncompatible
+		}
+	case sanhoInspectSchema:
+		_, state := doc["state"].(string)
+		_, checks := doc["checks"].([]any)
+		if !state || !checks {
+			return ReadResult{}, ErrIncompatible
+		}
+	case sanhoStateSchema:
+		_, projects := doc["projects"].([]any)
+		_, workspaces := doc["workspaces"].([]any)
+		if !projects || !workspaces {
+			return ReadResult{}, ErrIncompatible
 		}
 	}
 	r.data, r.hasData = doc, true

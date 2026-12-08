@@ -402,19 +402,23 @@ the delivered handshakes.
 
 Sanho:
 
-- Pinned by lower bound only, `>= v0.2.10`, compared as numeric
-  major.minor.patch. A prerelease, development or malformed version string is
-  outside the range. The read set is `status --json`,
-  `log --json --max-count <n>` with `n` at most 50, `preview --json` and
-  `sync --inspect --json`, each run with the worktree root as the working
-  directory. Sanho has no target flag yet, and a subdirectory reports
-  `not_in_workspace`, which Gul renders as an empty state.
-- Base and sync state are per worktree, so Gul uses the same worktree
-  discovery as for Podway.
-- A response is an error only when it has a top-level `error` object.
-  `preview` exits 0 even when blocked; Gul reads `blocked` and `verdict`.
-- Gul never passes `--refresh` in the first release. Staleness shows through
-  `fetched_ever` and `data_age_seconds`.
+- Gul probes with `version --json` and admits numeric release versions
+  `>= v0.2.10` without an upper bound. Prerelease, development and malformed
+  versions are incompatible. The four browser reads are `status --json`,
+  `log --max-count <n> --json`, `preview --json` and `sync --inspect --json`.
+  The log limit is 1–50 and defaults to 50. Each read uses the verified
+  physical worktree root as its working directory. The probe and the
+  Mac-internal `version --json` and `state --all --json` reads use `/`.
+- Base and sync state are per worktree. Authenticated callers use the shared
+  Git inventory to select a `worktree_ref`. For an authorized attachment
+  below the Git root, a request with no explicit worktree returns
+  `{"state":"empty"}` before the probe. At a Git root without a Sanho
+  workspace, Gul maps the native `not_in_workspace` error to the same response.
+- Native reads return bare JSON. Gul uses `sanho.*` identifiers internally
+  for decoder and DTO selection. A top-level `error` must be an object and
+  its code is classified by the static table. Completed reads use the
+  document without requiring exit 0. A blocked preview is a successful
+  observation with `blocked: true` and its own `verdict`.
 - Every number is gated on its own flag: `data_age_seconds` on
   `fetched_ever`, `canonical.head` on `empty`, `behind` and `ahead` on
   `relation.known`. `siblings: []` can mean "none" or "registry unreadable"
@@ -423,20 +427,32 @@ Sanho:
   derived objects. At v0.2.10, `status`, `state` and any other read that
   opens the registry can also create the Sanho home, change its mode, and
   restore a corrupt registry primary from the backup.
-- Until a Sanho release carries TASK-015, Gul therefore runs those reads only
-  on an explicit user request and never polls them in the background (D34).
-  The Docs sync view shows when it was last read. Background polling at
-  Sanho's cadence opens once TASK-015 ships.
-- Gul runs one process per worktree and two overall, and sets
-  `GIT_OPTIONAL_LOCKS=0` so a read never touches the user's index.
-- No change marker exists. Gul hashes `status --json` without
-  `canonical.data_age_seconds`.
+- Until a Sanho release carries TASK-015, Gul runs Sanho observations only
+  on explicit requests (D34). Watch has no Sanho source. Each successful
+  browser Invoke response includes the server's UTC `observed_at`.
+  Staleness of canonical docs uses `fetched_ever` and `data_age_seconds`.
+- Gul runs one process per physical worktree and two overall. The probe and
+  reads share the resolved environment, including absolute declared home
+  paths, absolute entries from `PATH` and `GIT_OPTIONAL_LOCKS=0`. Git 2.38
+  or later is required. Optional locks are disabled to suppress optional
+  index refreshes. Gul excludes `--refresh`, `-C`, `--workspace` and mutation
+  commands from this profile.
+- Gul hashes `status` without `canonical.data_age_seconds` and keeps the
+  reported age in the result. A reported `registry_lock_timeout` receives
+  one retry within the explicit request.
 - Sanho records no context refs. Its only join to other tools is `log`
   `entries[].source.application_commit`. Other ids are not join keys:
   `preview` `tip` and `sync --inspect` `head` are application-repository
   commits, and canonical base and target ids belong to the docs repository.
-- `actor_email`, absolute paths and remote URLs stay on the Mac. Subjects,
-  branch names, paths and conflict entries are rendered escaped.
+- Both browser ingresses receive the same four field allowlists. Status
+  retains validity flags, readiness and sibling summaries. Log retains
+  entry subjects and the application join. Preview retains its verdict and
+  conflicts. Sync inspection retains state, note, checks, comparison and
+  continuation. `state --all` stays Mac-internal. The allowlists omit
+  `workspace_id`, `actor_email`, URL fields and native diagnostic details.
+  Path lists drop absolute paths and URLs while preserving relative filenames
+  verbatim. Display text in subjects, log source names and inspection reasons
+  has host paths redacted and is rendered as text.
 
 Gaebokchi:
 
@@ -614,6 +630,7 @@ The interface specification keeps its own open-items list. Section 10 links the 
 | 2026-12-07 | E23-T2 cut over Checks to delivered `gaori-obsrv006` (`v0.2.0`, `1212df7a`): reconciled `--attempt-id` operand ordering, `sha256:<64hex>` `excerpt_sha256` 3-way verification, `excerpt_unverified_legacy` no-body DTO isolation, `attempt_mismatch` HTTP 409 refresh, `conditional_remaining` estimates, single-call `--scope all --include-running --limit 50` Watch polling with server-only `config check` empty-vs-configured marker transitions, R4-19 `failure.file`/path stripping on both browser ingresses, and reusable real-binary helpers (`test/acceptance/checks/real.go`). Unsandboxed Go `-race` runs against isolated `gaori-obsrv006`, `gaori-obsrv005` (`4583d287`), `gaori-v0.1.20` (`6f9b60e1`), and `podway-panel` (`0526c495`) passed across `domain`, `cockpit/...`, `archtest`, and `host` (`TestCockpitGaori*`, `TestCockpitPlatformAcceptance`, `TestCockpitPodwayPanelArchive`, `TestCockpitGaoriPollKeepsWorktreeScope`); `bash scripts/with-test-go.sh make check`, 250 Bun tests, `bash scripts/check-sot.sh`, `node scripts/test-sot.mjs`, and `git diff --check` all passed. |
 | 2026-12-08 | E23-T3 added six real `gaori-obsrv006` (`1212df7a`) qualification scenarios (`RunningToPassed`, `KilledToAbandoned`, `ExcerptIntegrity`, `ScopedRerunCollision`, `FailureFilePrivacy`, `UnconfiguredToConfiguredEmpty`) in `internal/host/cockpit_gaori_qualification_test.go` plus the reusable deterministic ready/release gate helper (`test/acceptance/checks/gate.go`, `testdata/ready-release.py`). Unsandboxed Go `-race -count=3` passed all 18/18 subtest runs (106.87s) with zero `/tmp/gul-gaori-*` leftovers and zero orphan processes; unset `GUL_E23_GAORI_BIN` skipped cleanly, and `TestToolReadOnly`, `bash scripts/with-test-go.sh make check`, `bash scripts/check-sot.sh`, `node scripts/test-sot.mjs`, and `git diff --check` all passed. |
 | 2026-12-08 | E23-T4 passed all 20 isolated live INIT-03 cases (`test/acceptance/init03/`, 579.239s) against the packaged `Gul Candidate.app` (`7661e9ef`) and five pinned K3 binaries. The run covered S1–S8, §5.3 remote read-only and privacy checks and rejection of Gaori `v0.1.20`, `v0.1.21` and an unknown schema major, and §5.4 CLI removal, single-flight `busy` and D50 reverse isolation. Remote Chrome 158 ran at 390×844 without desktop authority. The desktop capture used the `gul_test_probe` WKWebView fallback against the packaged app's `serve` owner. Native AX and a physical handset remain `unverified`. Teardown left no open files, owned processes or scratch paths, and all five protected trees matched their pre-run snapshots. E23 remains In Progress pending assembled Epic validation and Master closeout. See [promoted evidence](../../evidence/aquarium/E23-T4/external-handoff/7661e9ef29a444f0e6ff929d51a7785bca70507eb91c809cbdf747f91e0e6d23/manifest.json). |
+| 2026-12-08 | E24-T1 prepared the Sanho v0.2.10 explicit-request adapter and four browser DTOs. Authenticated Invoke and ListWorktrees share the Git inventory, and Watch opens no Sanho process. The pinned contract check and the R5-14/R5-17 dispositions are recorded in [TESTING.md](../../TESTING.md#e24-t1-sanho-v0210-contract) and §10. |
 
 ## 10. Review items for first Tasks
 
@@ -762,8 +779,8 @@ They keep display metadata and discard payloads for unsupported event kinds.
 | Review | Item | Owning Task | Master question |
 | --- | --- | --- | --- |
 | R1-23, R5-13 | D34 opens background polling when Sanho's TASK-015 ships. How Gul learns that from the binary, by a version bound or a handshake declaration, is not fixed | E25-T1; Sanho TASK-012 | None |
-| R5-14 | Sanho `status` runs `git status` on docs outside the inspection policy, so a clean or process filter or fsmonitor that the user configured can run. Disabling optional locks does not prevent it | E24-T1; Sanho TASK-012 | None |
-| R5-17 | Sanho drops the sibling read error, so `status` never returns `registry_lock_timeout` and the backoff rule cannot trigger | E24-T1, E25-T1; Sanho TASK-015 | None |
+| R5-14 | E24-T1 limits reads to authenticated explicit requests within registered worktrees. Sanho v0.2.10 runs `git status` on docs outside its inspection policy, so configured clean or process filters and fsmonitor can still run. `GIT_OPTIONAL_LOCKS=0` suppresses optional index refreshes. Gul leaves Git configuration and filters to Git. The producer item remains open. | Sanho TASK-012 | None |
+| R5-17 | Sanho v0.2.10 drops sibling lookup errors. E24-T1 treats `siblings: []` as “none reported” and retries an actual `registry_lock_timeout` once within the explicit request. The sibling signal and background polling backoff still need qualification. | Sanho TASK-015; E25-T1 | None |
 | R2-23, R5-22 | The Gaebokchi runner deadline is a registered value. Its default, its source in Settings, and what Gul shows when a query exceeds it are open | E24-T2 | None |
 | R2-25 | The registered shape coupled a worktree-scoped Sanho reader with a global Gaebokchi query in every Task, so one tool's absence or failure held the other. The renumbering splits the adapters into E24-T1 and E24-T2; the views in E24-T3 must still keep each tool's absence local | E24-T3 | None |
 

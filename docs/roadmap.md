@@ -5,7 +5,7 @@
 | Role | Sole authority for task identity, order, status, dependencies, and phase |
 | Revision | 2026-12-02 Registered D50 and E20-T0 for Dolgorae-optional cockpit operation in INIT-02 after Epic E19 and INIT-01 completion (`6c33308`). E18..E33 were registered on 2026-11-29 under D31..D46 |
 | Active Task | None |
-| Next | E24-T1 |
+| Next | E24-T2 |
 | Required provider | Dolgorae v2 daemon over the verified local Unix socket by default (D32); from E20-T0 onward Dolgorae is optional at runtime and can be disabled or set to manual start without blocking other cockpit areas (D50) |
 
 The E14 assembly and E2-T0 published v0.1.3 qualification are historical. Section 6 records the cutover shipped in Gul v0.1.0.
@@ -336,7 +336,7 @@ the roadmap owns membership, order and status.
 | E21 | Completed | [INIT-02](initiatives/INIT-02-library.md) Integration: Haeryong service profile, published screens, remote reading, lifecycle and intake; INIT-02 acceptance | [Cockpit](todo/GUL-COCKPIT.md) |
 | E22 | Completed | [INIT-03](initiatives/INIT-03-workflows-and-checks.md) Preparation: Rev 1.5.0 handshake parsing, read-only Podway observation on isolated `podway v0.2.19`, shared linked-worktree inventory, and the final I4 Gaori adapter and Checks views on reusable contract fixtures (with isolated `gaori v0.1.20` fail-closed checks); promoted from Deferred-Podway | [Cockpit](todo/GUL-COCKPIT.md) |
 | E23 | Completed | [INIT-03](initiatives/INIT-03-workflows-and-checks.md) Integration: Podway `PANEL` handshake switch and keyset archive paging, live Gaori `LIVEM` and `OBSRV` cutover; INIT-03 acceptance | [Cockpit](todo/GUL-COCKPIT.md) |
-| E24 | Planned | [INIT-04](initiatives/INIT-04-docs-sync-and-usage.md) Preparation: read-only Sanho docs sync on v0.2.10 and Gaebokchi usage on current output | [Cockpit](todo/GUL-COCKPIT.md) |
+| E24 | In Progress | [INIT-04](initiatives/INIT-04-docs-sync-and-usage.md) Preparation: read-only Sanho docs sync on v0.2.10 and Gaebokchi usage on current output | [Cockpit](todo/GUL-COCKPIT.md) |
 | E25 | Planned | [INIT-04](initiatives/INIT-04-docs-sync-and-usage.md) Integration: Sanho and Gaebokchi handshakes, Sanho polling, period and reset; INIT-04 acceptance | [Cockpit](todo/GUL-COCKPIT.md) |
 | E26 | Planned | [INIT-05](initiatives/INIT-05-resources-and-reviews.md) Preparation: read-only Haepari resources and Mulgae reviews on current interfaces | [Cockpit](todo/GUL-COCKPIT.md) |
 | E27 | Planned | [INIT-05](initiatives/INIT-05-resources-and-reviews.md) Integration: Haepari observer and Mulgae observation contracts with attribution; INIT-05 acceptance with lock and resource contention | [Cockpit](todo/GUL-COCKPIT.md) |
@@ -872,7 +872,7 @@ shown. Automated tests never touch credentials or the Keychain.
 
 | Task | Phase | Status | Predecessors | Owned result and verification |
 | --- | --- | --- | --- | --- |
-| E24-T1 | Post-release | Planned | E23-T4 | Sanho adapter: bare documents with the top-level error rule, lower-bound version pin compared in numeric order, registered read set run at the exact worktree root with optional Git locks disabled, registry-opening reads only on an explicit user request until Sanho's TASK-015 ships (D34), a change marker derived without the moving age field |
+| E24-T1 | Post-release | Completed | E23-T4 | Sanho adapter: bare documents with the top-level error rule, lower-bound version pin compared in numeric order, registered read set run at the exact worktree root with optional Git locks disabled, registry-opening reads only on an explicit user request until Sanho's TASK-015 ships (D34), a change marker derived without the moving age field |
 | E24-T2 | Post-release | Planned | E24-T1 | Gaebokchi adapter: a parsable document read as a success document on exit 0 or 1 and on an interrupted 130 or 143, declared environment, a registered runner deadline, graceful termination, one in-flight usage query |
 | E24-T3 | Post-release | Planned | E24-T2 | Docs sync view per worktree, refreshed on an explicit request and not polled until Sanho's TASK-015 ships (D34): numbers shown only when their validity flags say known, paths and remote URLs kept on the Mac, untrusted text escaped. Usage view, global: last snapshot held in memory with its fetch time, refresh on explicit action only and at most once every 5 minutes from a remote origin, account label escaped, a Grok row with `ok` and 0% labelled as not a measurement (D36) |
 | E24-T4 | Post-release | Planned | E24-T3 | Qualification: Sanho v0.2.10 on isolated worktrees and an isolated Sanho home; Gaebokchi on fixtures and fake provider programs, with no credential or Keychain access and no usage query used as a health probe |

@@ -68,7 +68,8 @@ func (b *BrowserBoundary) cockpitWatch(events *fanin.Broker) http.HandlerFunc {
 
 		var input cockpitWatchRequest
 		if !cockpitEventRequest(w, r, &input) || !cockpitSelector(input.Workspace) ||
-			!cockpitSelector(input.Review) || len(input.After) > 128 || input.Tool != "" && input.Tool != domain.ToolHaeryong && !router.WorktreeTools(input.Tool) {
+			!cockpitSelector(input.Review) || len(input.After) > 128 || input.Tool == domain.ToolSanho ||
+			input.Tool != "" && input.Tool != domain.ToolHaeryong && !router.WorktreeTools(input.Tool) {
 			http.Error(w, "invalid cockpit watch request", http.StatusBadRequest)
 			return
 		}

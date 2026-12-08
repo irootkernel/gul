@@ -230,7 +230,7 @@ func newFixture(t *testing.T, id domain.ToolID, spec fixtureSpec) fixture {
 		pin = domain.ToolPin{Kind: domain.PinDigest, Value: podwayPin}
 	case domain.ToolSanho:
 		cli.TargetMode = domain.TargetCWD
-		cli.Environment = map[string]string{"PATH": "", "GIT_OPTIONAL_LOCKS": "0", "SANHO_HOME": dir}
+		cli.Environment = map[string]string{"PATH": "/usr/bin:/bin", "GIT_OPTIONAL_LOCKS": "0", "SANHO_HOME": dir}
 		pin = domain.ToolPin{Kind: domain.PinVersionRange, Min: fixtureVersion}
 	case domain.ToolGaebokchi:
 		cli.TargetMode = domain.TargetNone

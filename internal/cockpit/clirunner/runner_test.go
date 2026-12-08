@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -121,25 +120,12 @@ func TestLastWaiterCancelsAndFlightRemainsDuringCleanup(t *testing.T) {
 
 func TestDifferentEffectArgumentsSerializePerTool(t *testing.T) {
 	r := testRunner()
-	var reads []contracts.CLIRead
-	for _, id := range requiredReads[domain.ToolSanho] {
-		read := contracts.CLIRead{Command: id, Schema: nativeReadSchemas[domain.ToolSanho][id], Class: "read", Remote: new(true)}
-		if id == "status" {
-			read.Class, read.Effects = "read_with_effect", []string{"network"}
-		}
-		reads = append(reads, read)
-	}
-	f := newFixture(t, domain.ToolSanho, fixtureSpec{
-		Handshake: published(domain.ToolSanho, string(jsonValue(t, reads)), "[]"), Mode: "gate",
-		Body: `{"project":"gul"}`,
-	})
+	f := newFixture(t, domain.ToolSanho, fixtureSpec{Mode: "gate", Body: `{"canonical":{}}`})
 	tool := registerFixture(t, r, f)
-	first, second := newTarget(t), newTarget(t)
-	for _, target := range []Target{first, second} {
-		if err := os.Mkdir(filepath.Join(target.Root, ".git"), 0700); err != nil {
-			t.Fatal(err)
-		}
-	}
+	status := tool.reads["status"]
+	status.entry.Class = "read_with_effect"
+	tool.reads["status"] = status
+	first, second := newGitTarget(t), newGitTarget(t)
 	a := asyncRead(t, t.Context(), tool, userRead("status", first), Snapshot{})
 	f.waitEvents(t, "read", 1)
 	b := asyncRead(t, t.Context(), tool, userRead("status", second), Snapshot{})
@@ -166,7 +152,7 @@ func TestToolConcurrencyCaps(t *testing.T) {
 		params                ReadParams
 	}{
 		{domain.ToolPodway, 4, "status --compact", "", podwaySuccess, ReadParams{}},
-		{domain.ToolSanho, 2, "status", "", `{"project":"gul"}`, ReadParams{}},
+		{domain.ToolSanho, 2, "status", "", `{"canonical":{}}`, ReadParams{}},
 		{domain.ToolGaori, 1, "runs list", published(domain.ToolGaori, listReads, "[]"), aquariumSuccess(gaoriListSchema), ReadParams{}},
 		{domain.ToolMulgae, 1, "status", published(domain.ToolMulgae, mulgaeStatus, "[]"), aquariumSuccess("mulgae.run-status/v1"), ReadParams{RunID: "run"}},
 		{domain.ToolGaebokchi, 1, "", "", usageBody, ReadParams{}},
@@ -178,16 +164,11 @@ func TestToolConcurrencyCaps(t *testing.T) {
 			req := func() Request {
 				var target Target
 				switch tc.id {
-				case domain.ToolPodway, domain.ToolGaori:
+				case domain.ToolPodway, domain.ToolGaori, domain.ToolSanho:
 					target = newGitTarget(t)
 				case domain.ToolGaebokchi:
 				default:
 					target = newTarget(t)
-				}
-				if tc.id == domain.ToolSanho {
-					if err := os.Mkdir(filepath.Join(target.Root, ".git"), 0700); err != nil {
-						t.Fatal(err)
-					}
 				}
 				request := userRead(tc.read, target)
 				request.Params = tc.params
@@ -198,7 +179,20 @@ func TestToolConcurrencyCaps(t *testing.T) {
 				return request
 			}
 			runs := make([]<-chan readResponse, 0, tc.cap)
-			for range tc.cap {
+			first := req()
+			runs = append(runs, asyncRead(t, t.Context(), tool, first, Snapshot{}))
+			if tc.id == domain.ToolSanho {
+				f.waitEvents(t, "read", 1)
+				ctx, cancel := context.WithTimeout(t.Context(), 60*time.Millisecond)
+				otherAttachment := first
+				otherAttachment.Target.WorkspaceID = "same-checkout"
+				got := awaitRead(t, asyncRead(t, ctx, tool, otherAttachment, Snapshot{}))
+				cancel()
+				if !errors.Is(got.err, ErrTimeout) || len(f.events(t, "read")) != 1 {
+					t.Fatalf("physical worktree allowed a second Sanho process: %v", got.err)
+				}
+			}
+			for i := 1; i < tc.cap; i++ {
 				runs = append(runs, asyncRead(t, t.Context(), tool, req(), Snapshot{}))
 			}
 			f.waitEvents(t, "read", tc.cap)
@@ -219,6 +213,18 @@ func TestToolConcurrencyCaps(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestSanhoRetriesRegistryLockTimeoutOnce(t *testing.T) {
+	const locked = `{"error":{"code":"registry_lock_timeout","message":"native detail"}}`
+	f := newFixture(t, domain.ToolSanho, fixtureSpec{Body: locked, Exit: 1})
+	tool := registerFixture(t, testRunner(), f)
+	result, err := tool.Read(t.Context(), userRead("state --all", Target{}), Snapshot{})
+	failure, failed := result.Read.Failure()
+	if err != nil || !failed || failure.Code != "registry_lock_timeout" ||
+		failure.Class != contracts.ActionRetry || !failure.Retryable || len(f.events(t, "read")) != 2 {
+		t.Fatalf("expected two attempts with the Sanho retry classification: %+v, %v", failure, err)
 	}
 }
 

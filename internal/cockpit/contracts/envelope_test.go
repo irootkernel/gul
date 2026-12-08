@@ -218,12 +218,49 @@ func TestSanhoExitZeroErrorAndStableStatusMarker(t *testing.T) {
 	if failure, ok := got.Failure(); !ok || failure.Class != ActionTargetIncompatible || got.LocalData() != nil {
 		t.Fatalf("exit 0 error=%+v %s", failure, got.LocalData())
 	}
-	first := readFixture(t, reg, `{"canonical":{"head":"first","data_age_seconds":10},"error":"a string"}`, new(0))
-	second := readFixture(t, reg, `{ "error":"a string", "canonical":{"data_age_seconds":90,"head":"first"} }`, new(1))
-	third := readFixture(t, reg, `{"canonical":{"head":"second","data_age_seconds":90},"error":"a string"}`, new(0))
+	for _, value := range []string{`null`, `"a string"`, `[]`, `0`, `true`} {
+		raw := `{"canonical":{},"error":` + value + `}`
+		if _, err := DecodeRead(reg, ReadInput{Body: []byte(raw), ExitCode: new(0)}); !errors.Is(err, ErrIncompatible) {
+			t.Fatalf("error %s accepted: %v", value, err)
+		}
+	}
+	for _, native := range []string{`{}`, `{"code":1}`, `{"code":"future_error"}`} {
+		got := readFixture(t, reg, `{"error":`+native+`}`, new(1))
+		if failure, ok := got.Failure(); !ok || failure != unknownToolError() {
+			t.Fatalf("native error %s: %+v", native, failure)
+		}
+	}
+	first := readFixture(t, reg, `{"canonical":{"head":"first","data_age_seconds":10},"future":[]}`, new(0))
+	second := readFixture(t, reg, `{ "future":[], "canonical":{"data_age_seconds":90,"head":"first"} }`, new(1))
+	third := readFixture(t, reg, `{"canonical":{"head":"second","data_age_seconds":90},"future":[]}`, new(0))
 	if first.Metadata().Revision == "" || first.Metadata().Revision != second.Metadata().Revision ||
 		second.Metadata().Revision == third.Metadata().Revision || !strings.Contains(string(second.LocalData()), `"data_age_seconds":90`) {
 		t.Fatalf("markers or data: %s %s %s %s", first.Metadata().Revision, second.Metadata().Revision, third.Metadata().Revision, second.LocalData())
+	}
+}
+
+func TestSanhoMinimumObservationShapes(t *testing.T) {
+	for _, tc := range []struct {
+		id, valid string
+		invalid   []string
+	}{
+		{"status", `{"canonical":{},"future":1}`, []string{`{}`, `{"canonical":[]}`, `{"schema":"sanho.status","canonical":{}}`}},
+		{"log", `{"entries":[]}`, []string{`{}`, `{"entries":null}`}},
+		{"preview", `{"blocked":true,"verdict":"blocked"}`, []string{`{"verdict":"blocked"}`, `{"blocked":true,"verdict":false}`}},
+		{"sync --inspect", `{"state":"changed","checks":[]}`, []string{`{"state":"changed"}`, `{"state":null,"checks":[]}`}},
+		{"state --all", `{"projects":[],"workspaces":[]}`, []string{`{"workspaces":[]}`, `{"projects":[],"workspaces":{}}`}},
+	} {
+		t.Run(tc.id, func(t *testing.T) {
+			reg := ReadRegistration{Tool: domain.ToolSanho, ID: tc.id, Profile: ProfileSanho, Schemas: []string{SanhoReadSchema(tc.id)}}
+			if got := readFixture(t, reg, tc.valid, new(0)); !got.HasData() {
+				t.Fatal("minimum observation was discarded")
+			}
+			for _, raw := range tc.invalid {
+				if _, err := DecodeRead(reg, ReadInput{Body: []byte(raw), ExitCode: new(0)}); !errors.Is(err, ErrIncompatible) {
+					t.Fatalf("incompatible observation %s: %v", raw, err)
+				}
+			}
+		})
 	}
 }
 

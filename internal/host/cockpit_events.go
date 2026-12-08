@@ -71,7 +71,7 @@ func (r *cockpitRegistry) sources(ctx context.Context, viewer fanin.Viewer, only
 	for _, tool := range domain.ToolIDs() {
 		reg, found := record.Tools[tool]
 		entry := r.registered[tool]
-		if viewer.Tool != "" && viewer.Tool != tool || only != "" && only != tool || !found || entry == nil || !reg.Enabled || viewer.Origin == fanin.Remote && !reg.Remote ||
+		if tool == domain.ToolSanho || viewer.Tool != "" && viewer.Tool != tool || only != "" && only != tool || !found || entry == nil || !reg.Enabled || viewer.Origin == fanin.Remote && !reg.Remote ||
 			len(reg.WorkspaceIDs) != 0 && !slices.Contains(reg.WorkspaceIDs, viewer.Workspace) {
 			continue
 		}

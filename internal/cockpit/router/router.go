@@ -236,6 +236,14 @@ func (r *Router) route(ctx context.Context, access Access, input Input, why purp
 		return Result{}, failure
 	}
 	remote := access.Ingress == Remote
+	if input.Tool == domain.ToolSanho {
+		if why != invoke || input.Operation == "version" || input.Operation == "state --all" {
+			return Result{}, denied()
+		}
+		if input.Workspace == "" || contracts.SanhoReadSchema(input.Operation) == "" || !validCLIReadInput(input) {
+			return Result{}, invalid()
+		}
+	}
 	if input.Tool == domain.ToolGaori {
 		if input.Operation == contracts.GaoriConfigCheckID {
 			return Result{}, denied()
@@ -272,6 +280,9 @@ func (r *Router) route(ctx context.Context, access Access, input Input, why purp
 		target, err = r.worktree(ctx, input.Tool, input.Workspace, ref, remote)
 	}
 	if err != nil {
+		if input.Tool == domain.ToolSanho && errors.Is(err, ErrSanhoSubdirectory) {
+			return Result{State: "empty"}, nil
+		}
 		return Result{}, classify(err)
 	}
 	reg := target.Registration
@@ -312,11 +323,15 @@ func macOnlyCLIRead(tool domain.ToolID, id string) bool {
 		return id == "read-finding" || id == "read-report"
 	case domain.ToolPodway:
 		return id == "history item"
-	case domain.ToolSanho:
-		return id == "state --all"
 	default:
 		return false
 	}
+}
+
+func validCLIReadInput(input Input) bool {
+	return input.Plan == nil && !input.Confirmed && input.Confirmation == "" && !input.Recover &&
+		input.Key == "" && input.Stream == nil && input.Arguments.empty() &&
+		(input.Operation != "" || input.Tool == domain.ToolGaebokchi)
 }
 
 func (r *Router) readCLI(ctx context.Context, target Target, input Input, access Access, identity Identity, why purpose) (Result, *Failure) {
@@ -324,16 +339,12 @@ func (r *Router) readCLI(ctx context.Context, target Target, input Input, access
 	if target.CLI == nil {
 		return Result{}, fail(http.StatusServiceUnavailable, "unavailable", contracts.ActionUnavailable)
 	}
-	if why == download || input.Plan != nil || input.Confirmed || input.Confirmation != "" || input.Recover ||
-		input.Key != "" || input.Stream != nil || !input.Arguments.empty() || input.Operation == "" && input.Tool != domain.ToolGaebokchi {
+	if why == download || !validCLIReadInput(input) {
 		return Result{}, invalid()
 	}
 	params := clirunner.ReadParams{}
 	if input.CLI != nil {
 		params = *input.CLI
-	}
-	if input.Tool == domain.ToolSanho && why == background && input.Operation != "version" {
-		return Result{}, denied()
 	}
 	completed := false
 	if input.Tool == domain.ToolGaebokchi {
@@ -391,6 +402,9 @@ func (r *Router) readCLI(ctx context.Context, target Target, input Input, access
 		return Result{}, classify(err)
 	}
 	if failure, ok := out.Read.Failure(); ok {
+		if input.Tool == domain.ToolSanho && failure.Code == "not_in_workspace" {
+			return Result{State: "empty"}, nil
+		}
 		status := http.StatusBadGateway
 		if input.Tool == domain.ToolGaori {
 			switch {
@@ -410,6 +424,9 @@ func (r *Router) readCLI(ctx context.Context, target Target, input Input, access
 	}
 	completed = data != nil && !out.Read.Cancelled
 	result := Result{Data: data}
+	if input.Tool == domain.ToolSanho {
+		result.ObservedAt = new(out.Snapshot.FetchedAt.UTC())
+	}
 	if archiveBinding.Query == domain.PodwayArchiveQuery {
 		meta := out.Read.Metadata()
 		if meta.Schema == contracts.PodwayArchiveListV3 && string(meta.NextCursor) != "null" {

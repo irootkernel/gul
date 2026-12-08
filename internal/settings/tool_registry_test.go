@@ -47,19 +47,27 @@ func TestToolRegistryMetadataOnlyAndFailureIsolation(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(profile) })
 	haeryong := domain.ToolRegistration{ID: domain.ToolHaeryong, Locator: domain.ToolLocator{Kind: domain.LocatorRoot, Path: profile, Profile: "fixture"}, Pin: pin}
-	for i, reg := range []domain.ToolRegistration{gaori, sorage, haepari, haeryong} {
+	sanho := domain.ToolRegistration{ID: domain.ToolSanho, Enabled: true,
+		Locator: domain.ToolLocator{Kind: domain.LocatorBinary, Path: binary},
+		Pin:     domain.ToolPin{Kind: domain.PinVersionRange, Min: "v0.2.10"},
+		CLI: &domain.ToolCLI{TargetMode: domain.TargetCWD, Environment: map[string]string{
+			"PATH": "relative:.", "HOME": "", "GIT_OPTIONAL_LOCKS": "0",
+		}},
+	}
+	for i, reg := range []domain.ToolRegistration{gaori, sorage, haepari, haeryong, sanho} {
 		if err := s.SaveTool(t.Context(), uint64(i+1), reg, "owner", nil); err != nil {
 			t.Fatal(err)
 		}
 	}
 	builtIn := BuiltInDolgoraeRow(filepath.Join(root, "provider.sock"), "v2", pin.Value, domain.ToolStopped, true)
 	revision, rows, err := s.ListTools(builtIn, false)
-	if err != nil || revision != 5 {
+	if err != nil || revision != 6 {
 		t.Fatal(revision, err)
 	}
 	want := map[domain.ToolID]domain.ToolHealth{
 		domain.ToolDolgorae: domain.ToolStopped, domain.ToolSorage: domain.ToolAbsent,
 		domain.ToolGaori: domain.ToolRegistered, domain.ToolHaepari: domain.ToolAbsent, domain.ToolHaeryong: domain.ToolUnavailable,
+		domain.ToolSanho: domain.ToolRegistered,
 	}
 	for _, row := range rows {
 		expected := want[row.ID]

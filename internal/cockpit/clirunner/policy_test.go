@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -55,6 +56,9 @@ func TestHandshakeArgvUsesOnlyToolAllowlist(t *testing.T) {
 			foreign := [][]string{identity}
 			if id == domain.ToolPodway {
 				approved, foreign = [][]string{identity}, [][]string{standard, contract}
+			}
+			if id == domain.ToolSanho {
+				approved, foreign = [][]string{standard}, [][]string{identity, contract}
 			}
 			for _, argv := range approved {
 				spec := fixtureSpec{HandshakeArgv: argv}
@@ -134,9 +138,11 @@ func TestDeclaredEnvironmentAndAbsoluteExecutable(t *testing.T) {
 }
 
 func TestSanhoSelectorPassthrough(t *testing.T) {
-	f := newFixture(t, domain.ToolSanho, fixtureSpec{HandshakeArgv: []string{"version", "--contract", "--json"}})
+	f := newFixture(t, domain.ToolSanho, fixtureSpec{Body: `{"canonical":{}}`})
 	r := testRunner()
 	f.reg.CLI.Environment["SANHO_HOME"] = ""
+	f.reg.CLI.Environment["HOME"] = ""
+	f.reg.CLI.Environment["PATH"] = ""
 	for _, tc := range []struct {
 		value   string
 		present bool
@@ -151,24 +157,58 @@ func TestSanhoSelectorPassthrough(t *testing.T) {
 	if got := len(f.events(t, "handshake")); got != 0 {
 		t.Fatalf("invalid selectors launched %d handshakes", got)
 	}
+	env := map[string]string{"SANHO_HOME": f.dir, "HOME": f.dir, "PATH": ":relative:/tool-path:.:/usr/bin:"}
 	r.lookupEnv = func(key string) (string, bool) {
-		if key == "SANHO_HOME" {
-			return f.dir, true
-		}
-		if key == "PATH" {
-			return "/tool-path", true
-		}
-		return "", false
+		value, present := env[key]
+		return value, present
 	}
-	registerFixture(t, r, f)
+	tool := registerFixture(t, r, f)
 	event := f.events(t, "handshake")[0]
-	if want := []string{"GIT_OPTIONAL_LOCKS=0", "PATH=/tool-path", "SANHO_HOME=" + f.dir}; !slices.Equal(event.Env, want) ||
-		!slices.Equal(event.Argv, f.reg.CLI.HandshakeArgv) || f.reg.CLI.Environment["SANHO_HOME"] != "" {
+	want := []string{"GIT_OPTIONAL_LOCKS=0", "HOME=" + f.dir, "PATH=/tool-path:/usr/bin", "SANHO_HOME=" + f.dir}
+	if !slices.Equal(event.Env, want) || !slices.Equal(event.Argv, []string{"version", "--json"}) ||
+		f.reg.CLI.Environment["SANHO_HOME"] != "" {
 		t.Fatalf("selector/argv: %+v, registration: %+v", event, f.reg.CLI)
 	}
-	f.reg.CLI.HandshakeArgv = append(f.reg.CLI.HandshakeArgv, "--worktree=/tmp")
+	env["PATH"] = ":relative:."
+	if _, err := tool.Read(t.Context(), userRead("status", newGitTarget(t)), Snapshot{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.events(t, "read")[0].Env; !slices.Equal(got, want) {
+		t.Fatalf("resolved environment changed between probe and read: %q", got)
+	}
+	if _, err := r.Register(t.Context(), f.reg); !errors.Is(err, domain.ErrInvalidTool) {
+		t.Fatalf("PATH without an absolute entry: %v", err)
+	}
+	env["PATH"], env["HOME"] = "/usr/bin", "relative"
+	if _, err := r.Register(t.Context(), f.reg); !errors.Is(err, domain.ErrInvalidTool) {
+		t.Fatalf("relative HOME: %v", err)
+	}
+	if got := len(f.events(t, "handshake")); got != 1 {
+		t.Fatalf("invalid environments launched probes: %d", got)
+	}
+	f.reg.CLI.HandshakeArgv = []string{"version", "--json", "--worktree=/tmp"}
 	if _, err := r.Register(t.Context(), f.reg); !errors.Is(err, domain.ErrInvalidTool) {
 		t.Fatalf("target-bearing handshake: %v", err)
+	}
+}
+
+func TestSanhoRejectsNonExplicitReads(t *testing.T) {
+	f := newFixture(t, domain.ToolSanho, fixtureSpec{})
+	tool := registerFixture(t, testRunner(), f)
+	target := newGitTarget(t)
+	for _, id := range append(slices.Clone(requiredReads[domain.ToolSanho]), "version") {
+		for _, purpose := range []Purpose{0, PurposePoll, PurposePrefetch, PurposeMarker, PurposeTerminal, purposeGaoriConfig} {
+			req := Request{ReadID: id, Target: target, Purpose: purpose}
+			if tool.Targetless(id) {
+				req.Target = Target{}
+			}
+			if _, err := tool.Read(t.Context(), req, Snapshot{}); !errors.Is(err, ErrPurpose) {
+				t.Fatalf("purpose %d for %q: %v", purpose, id, err)
+			}
+		}
+	}
+	if len(f.events(t, "handshake")) != 1 || len(f.events(t, "read")) != 0 {
+		t.Fatal("non-explicit request launched Sanho")
 	}
 }
 
@@ -225,33 +265,57 @@ func TestTargetFlagsScopeAndCanonicalRoots(t *testing.T) {
 	}
 }
 
+func TestSanhoRejectsUnboundWorktreeBeforeSpawning(t *testing.T) {
+	f := newFixture(t, domain.ToolSanho, fixtureSpec{Body: `{"canonical":{}}`})
+	tool := registerFixture(t, testRunner(), f)
+	bound := newGitTarget(t)
+	unbound := Target{WorkspaceID: bound.WorkspaceID, Root: bound.Root}
+	if _, err := tool.Read(t.Context(), userRead("status", unbound), Snapshot{}); !errors.Is(err, ErrTarget) {
+		t.Fatalf("unbound Sanho target: got %v, want ErrTarget", err)
+	}
+	if len(f.events(t, "handshake")) != 1 || len(f.events(t, "read")) != 0 {
+		t.Fatal("unbound target launched Sanho after registration")
+	}
+}
+
 func TestSanhoWorktreeCWDAndTargetlessReads(t *testing.T) {
 	r := testRunner()
-	target := newTarget(t)
+	target := newGitTarget(t)
 	subdir := filepath.Join(target.Root, "sub")
 	if err := os.Mkdir(subdir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	git := filepath.Join(target.Root, ".git")
-	if err := os.Mkdir(git, 0700); err != nil {
-		t.Fatal(err)
+	gitfileTarget := newTarget(t)
+	admin := filepath.Join(scratchDir(t), "git")
+	cmd := exec.CommandContext(t.Context(), "/usr/bin/git", "-C", gitfileTarget.Root, "init", "-q", "--separate-git-dir", admin)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("init Git fixture with gitfile: %v: %s", err, out)
 	}
-	f := newFixture(t, domain.ToolSanho, fixtureSpec{HandshakeArgv: []string{"version", "--contract", "--json"}, Body: `{"project":"gul"}`})
+	gitfileTarget = bindGitTarget(t, gitfileTarget)
+	f := newFixture(t, domain.ToolSanho, fixtureSpec{Body: `{"canonical":{},"entries":[],"blocked":true,"verdict":"blocked","state":"none","checks":[],"projects":[],"workspaces":[]}`})
 	tool := registerFixture(t, r, f)
-	req := userRead("status", target)
-	for range 2 {
-		if _, err := tool.Read(t.Context(), req, Snapshot{}); err != nil {
+	for _, checkout := range []Target{target, gitfileTarget} {
+		if _, err := tool.Read(t.Context(), userRead("status", checkout), Snapshot{}); err != nil {
 			t.Fatal(err)
 		}
-		if len(f.events(t, "read")) == 1 {
-			if err := os.Remove(git); err != nil {
-				t.Fatal(err)
-			}
-			writeTestFile(t, git, []byte("gitdir: /linked/worktrees/gul\n"))
+		events := f.events(t, "read")
+		if event := events[len(events)-1]; event.Dir != checkout.Root || !slices.Equal(event.Argv, []string{"status", "--json"}) {
+			t.Fatalf("Sanho cwd/argv: %+v", event)
 		}
 	}
-	for _, event := range f.events(t, "read") {
-		if event.Dir != target.Root || !slices.Equal(event.Argv, []string{"status", "--json"}) {
+	for _, read := range []struct {
+		id   string
+		argv []string
+	}{
+		{"log", []string{"log", "--max-count", "50", "--json"}},
+		{"preview", []string{"preview", "--json"}},
+		{"sync --inspect", []string{"sync", "--inspect", "--json"}},
+	} {
+		if _, err := tool.Read(t.Context(), userRead(read.id, target), Snapshot{}); err != nil {
+			t.Fatal(err)
+		}
+		events := f.events(t, "read")
+		if event := events[len(events)-1]; event.Dir != target.Root || !slices.Equal(event.Argv, read.argv) {
 			t.Fatalf("Sanho cwd/argv: %+v", event)
 		}
 	}
@@ -259,13 +323,14 @@ func TestSanhoWorktreeCWDAndTargetlessReads(t *testing.T) {
 	if _, err := tool.Read(t.Context(), bad, Snapshot{}); !errors.Is(err, ErrTarget) {
 		t.Fatalf("worktree subdirectory accepted: %v", err)
 	}
-	if err := os.Remove(git); err != nil {
+	gitfile := filepath.Join(gitfileTarget.Root, ".git")
+	if err := os.Remove(gitfile); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(subdir, git); err != nil {
+	if err := os.Symlink(admin, gitfile); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tool.Read(t.Context(), req, Snapshot{}); !errors.Is(err, ErrTarget) {
+	if _, err := tool.Read(t.Context(), userRead("status", gitfileTarget), Snapshot{}); !errors.Is(err, ErrTarget) {
 		t.Fatalf(".git symlink accepted: %v", err)
 	}
 	for _, id := range []string{"version", "state --all"} {
@@ -277,8 +342,9 @@ func TestSanhoWorktreeCWDAndTargetlessReads(t *testing.T) {
 		}
 	}
 	all := f.events(t, "read")
-	if len(all) != 4 || all[2].Dir != "/" || all[3].Dir != "/" ||
-		!slices.Equal(all[3].Argv, []string{"state", "--all", "--json"}) {
+	versions := f.events(t, "handshake")
+	if len(versions) != 2 || versions[1].Dir != "/" || len(all) != 6 || all[5].Dir != "/" ||
+		!slices.Equal(all[5].Argv, []string{"state", "--all", "--json"}) {
 		t.Fatalf("targetless reads: %+v", all)
 	}
 
@@ -446,11 +512,7 @@ func TestInterimTypedReads(t *testing.T) {
 	}
 	sanho := newFixture(t, domain.ToolSanho, fixtureSpec{Body: `{"entries":[]}`})
 	registered := registerFixture(t, r, sanho)
-	target := newTarget(t)
-	if err := os.Mkdir(filepath.Join(target.Root, ".git"), 0700); err != nil {
-		t.Fatal(err)
-	}
-	req = userRead("log", target)
+	req = userRead("log", newGitTarget(t))
 	req.Params.Limit = 51
 	if _, err := registered.Read(t.Context(), req, Snapshot{}); !errors.Is(err, ErrRead) {
 		t.Fatalf("Sanho accepted large log: %v", err)
@@ -553,7 +615,7 @@ func TestRequiredReadCompletenessAndRouteCollisions(t *testing.T) {
 	if _, err := registeredReads(podwayReg, contracts.Handshake{}); !errors.Is(err, contracts.ErrIncompatible) {
 		t.Fatalf("accepted empty Podway binding policy: %v", err)
 	}
-	for _, id := range []domain.ToolID{domain.ToolSanho, domain.ToolGaori, domain.ToolMulgae, domain.ToolGaebokchi} {
+	for _, id := range []domain.ToolID{domain.ToolGaori, domain.ToolMulgae, domain.ToolGaebokchi} {
 		f := newFixture(t, id, fixtureSpec{Handshake: published(id, "[]", "[]")})
 		if _, err := testRunner().Register(t.Context(), f.reg); !errors.Is(err, contracts.ErrIncompatible) {
 			t.Fatalf("%s registered an empty read set: %v", id, err)

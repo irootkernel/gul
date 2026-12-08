@@ -223,11 +223,13 @@ func (r *cockpitRegistry) resolveTarget(ctx context.Context, tool domain.ToolID,
 		target.Workspace = clirunner.Target{WorkspaceID: id, Root: attachment.CanonicalRoot}
 		if router.WorktreeTools(tool) {
 			selected, err := r.worktreeTarget(ctx, attachment, ref)
-			if err == nil {
-				target.Workspace = selected
-			} else {
+			if err != nil {
 				return target, err
 			}
+			if tool == domain.ToolSanho && ref == "" && selected.Root != attachment.CanonicalRoot {
+				return target, router.ErrSanhoSubdirectory
+			}
+			target.Workspace = selected
 		}
 		target.CurrentWorkspace = func(ctx context.Context, subject string) bool {
 			current, err := r.workspaces.VerifyLocalIdentity(ctx, subject, id)

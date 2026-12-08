@@ -214,7 +214,7 @@ func (b *Broker) canPoll(source Source) bool {
 func (s *Subscription) project(item entry) (Frame, bool) {
 	source := item.source
 	remote := s.viewer.Origin == Remote
-	if !source.permits(s.ctx, s.viewer) || remote && item.local {
+	if source.Tool == domain.ToolSanho || !source.permits(s.ctx, s.viewer) || remote && item.local {
 		return Frame{}, false
 	}
 	filter := resourceFilter(source)

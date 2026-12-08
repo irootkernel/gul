@@ -19,41 +19,70 @@ func remoteFixture(t *testing.T, got ReadResult) string {
 }
 
 func TestProjectRemoteDeniesReadEvenWhenDTOExists(t *testing.T) {
-	reg := ReadRegistration{Tool: domain.ToolSanho, ID: "state --all", Profile: ProfileSanho, Schemas: []string{sanhoStateSchema}}
-	got := readFixture(t, reg, `{"home":"/private/sanho","workspaces":[]}`, new(0))
-	if _, registered := remoteProjections[projectionKey{reg.Tool, reg.ID, sanhoStateSchema}]; !registered {
+	reg := ReadRegistration{Tool: domain.ToolSanho, ID: "status", Profile: ProfileSanho, Schemas: []string{sanhoStatusSchema}}
+	got := readFixture(t, reg, `{"canonical":{}}`, new(0))
+	if _, registered := remoteProjections[projectionKey{reg.Tool, reg.ID, sanhoStatusSchema}]; !registered {
 		t.Fatal("fixture does not exercise a registered DTO")
 	}
 	if raw, err := ProjectRemote(got); !errors.Is(err, ErrRemoteProjection) || raw != nil {
 		t.Fatalf("overrode remote:false: %s %v", raw, err)
 	}
 	reg.Remote = true
-	for _, wrong := range []struct{ read, schema string }{{"unregistered", sanhoStateSchema}, {reg.ID, "sanho.state/v2"}} {
+	for _, wrong := range []struct{ read, schema string }{{"unregistered", sanhoStatusSchema}, {reg.ID, "sanho.status/v2"}} {
 		reg.ID, reg.Schemas = wrong.read, []string{wrong.schema}
-		got := readFixture(t, reg, `{"workspaces":[]}`, new(0))
+		got := readFixture(t, reg, `{"canonical":{}}`, new(0))
 		if raw, err := ProjectRemote(got); !errors.Is(err, ErrRemoteProjection) || raw != nil {
 			t.Fatalf("rendered unknown DTO: %s %v", raw, err)
 		}
 	}
 }
 
-func TestProjectSanhoStripsNestedPrivatePathsAndURLs(t *testing.T) {
+func TestSanhoStateIsMacInventoryOnly(t *testing.T) {
+	reg := ReadRegistration{Tool: domain.ToolSanho, ID: "state --all", Profile: ProfileSanho, Schemas: []string{sanhoStateSchema}}
+	const native = `{"home":"/private/sanho","projects":[],"workspaces":[]}`
+	got := readFixture(t, reg, native, new(0))
+	if string(got.LocalData()) != native {
+		t.Fatalf("lost native inventory: %s", got.LocalData())
+	}
+	for _, remote := range []bool{false, true} {
+		if raw, err := ProjectCLIRead(got, remote); !errors.Is(err, ErrRemoteProjection) || raw != nil {
+			t.Fatalf("browser inventory: %s %v", raw, err)
+		}
+	}
+}
+
+func TestProjectSanhoBrowserDTOs(t *testing.T) {
+	const paths = `["doc s/a,b.md","한글\nfile.md","~/literal.md"]`
+	nativePaths := strings.TrimSuffix(paths, "]") + `,"/PRIVATE/path","http://PRIVATE","HTTPS://PRIVATE","ssh://PRIVATE","file:///PRIVATE"]`
 	for _, tc := range []struct{ read, schema, data, want string }{
 		{"status", sanhoStatusSchema,
-			`{"project":"gul","workspace_id":"/PRIVATE","canonical":{"head":"h","publication_url":"ssh://PRIVATE"},"siblings":[{"base_commit":"c","actor_email":"PRIVATE@example.com","workspace_id":"/PRIVATE"}],"future":{"actor_email":"PRIVATE"}}`,
-			`{"canonical":{"head":"h"},"project":"gul","siblings":[{"base_commit":"c"}]}`},
+			`{"project":"gul","base":null,"workspace_id":"/PRIVATE","canonical":{"head":"h","tree":"t","empty":false,"fetched_ever":true,"data_age_seconds":12,"publication_branch":"main","publication_url":"ssh://PRIVATE"},"relation":{"known":true,"behind":4,"ahead":2},"publication":{"known":false,"pending":false},"sync_preview":{"known":true,"clean":false,"conflicts":PATHS},"working_copy":{"known":true,"docs_clean":false},"local_readiness":{"sync":{"ready":false,"blocked_by":["conflicts"]},"pull":{"ready":true,"blocked_by":[]}},"sync_in_progress":true,"siblings":[{"base_commit":"c","base_tree":"t","vs_mine":"unknown","vs_head":"unknown","last_updated_at":"now","actor_email":"PRIVATE@example.com","workspace_id":"/PRIVATE"}]}`,
+			`{"project":"gul","base":null,"canonical":{"head":"h","tree":"t","empty":false,"fetched_ever":true,"data_age_seconds":12,"publication_branch":"main"},"relation":{"known":true,"behind":4,"ahead":2},"publication":{"known":false,"pending":false},"sync_preview":{"known":true,"clean":false,"conflicts":PATHS},"working_copy":{"known":true,"docs_clean":false},"local_readiness":{"sync":{"ready":false,"blocked_by":["conflicts"]},"pull":{"ready":true,"blocked_by":[]}},"sync_in_progress":true,"siblings":[{"base_commit":"c","base_tree":"t","vs_mine":"unknown","vs_head":"unknown","last_updated_at":"now"}]}`},
 		{"log", sanhoLogSchema,
-			`{"branch":"main","entries":[{"commit":"doc","subject":"update","source":{"workspace_id":"/PRIVATE","application_commit":"app","repository":"gul","actor_email":"PRIVATE"}}]}`,
-			`{"branch":"main","entries":[{"commit":"doc","source":{"application_commit":"app","repository":"gul"},"subject":"update"}]}`},
-		{"state --all", sanhoStateSchema,
-			`{"scope":"gul","home":"/PRIVATE","projects":[{"name":"gul","docs_repo_url":"ssh://PRIVATE"}],"workspaces":[{"project":"gul","local_path":"/PRIVATE","actor_email":"PRIVATE","workspace_id":"gul:/PRIVATE"}]}`,
-			`{"projects":[{"name":"gul"}],"scope":"gul","workspaces":[{"project":"gul"}]}`},
+			`{"branch":"main","fetched_ever":true,"data_age_seconds":7,"entries":[{"commit":"doc","tree":"t","committed_at":"now","kind":"publish","subject":"fix /PRIVATE race","application_subjects":["fix /PRIVATE race","token=literal","<b>text</b>"],"source":{"workspace_id":"/PRIVATE","application_commit":"app","repository":"/PRIVATE","branch":"docs /PRIVATE","actor_email":"PRIVATE"}},{"source":null}]}`,
+			`{"branch":"main","fetched_ever":true,"data_age_seconds":7,"entries":[{"commit":"doc","tree":"t","committed_at":"now","kind":"publish","subject":"fix [path redacted] race","application_subjects":["fix [path redacted] race","token=literal","<b>text</b>"],"source":{"application_commit":"app","repository":"[path redacted]","branch":"docs [path redacted]"}},{"source":null}]}`},
+		{"preview", sanhoPreviewSchema,
+			`{"branch":"main","tip":"app","canonical":{"head":"c","empty":false,"fetched_ever":true,"data_age_seconds":9,"publication_url":"ssh://PRIVATE"},"verdict":"blocked","publishes":false,"blocked":true,"conflicts":PATHS}`,
+			`{"branch":"main","tip":"app","canonical":{"head":"c","empty":false,"fetched_ever":true,"data_age_seconds":9},"verdict":"blocked","publishes":false,"blocked":true,"conflicts":PATHS}`},
+		{"sync --inspect", sanhoInspectSchema,
+			`{"state":"changed","head":"app","note":{"previous_base":{"commit":"b","tree":"t","actor_email":"PRIVATE"},"target":{"commit":"c","tree":"u"},"entry_head":"app","entry_docs_tree":"d","merged_tree":"m","conflicts":PATHS},"checks":[{"name":"docs_clean","state":"failed","reason":"fix /PRIVATE race","paths":PATHS}],"comparison":{"expected_tree":"t","actual_tree":"m","allowed_changes":PATHS,"unexpected_changes":PATHS},"continuation":{"ready":false,"reason":"fix /PRIVATE race","paths":PATHS,"recovery_id":"recovery","detail":"PRIVATE"}}`,
+			`{"state":"changed","head":"app","note":{"previous_base":{"commit":"b","tree":"t"},"target":{"commit":"c","tree":"u"},"entry_head":"app","entry_docs_tree":"d","merged_tree":"m","conflicts":PATHS},"checks":[{"name":"docs_clean","state":"failed","reason":"fix [path redacted] race","paths":PATHS}],"comparison":{"expected_tree":"t","actual_tree":"m","allowed_changes":PATHS,"unexpected_changes":PATHS},"continuation":{"ready":false,"reason":"fix [path redacted] race","paths":PATHS,"recovery_id":"recovery"}}`},
+		{"sync --inspect", sanhoInspectSchema,
+			`{"state":"none","head":null,"note":null,"comparison":null,"checks":[],"continuation":{"ready":false,"reason":"no_sync","paths":[],"recovery_id":null,"detail":"PRIVATE"}}`,
+			`{"state":"none","head":null,"note":null,"comparison":null,"checks":[],"continuation":{"ready":false,"reason":"no_sync","paths":[],"recovery_id":null}}`},
 	} {
 		t.Run(tc.read, func(t *testing.T) {
 			reg := ReadRegistration{Tool: domain.ToolSanho, ID: tc.read, Profile: ProfileSanho, Schemas: []string{tc.schema}, Remote: true}
-			got := readFixture(t, reg, tc.data, new(0))
-			if !bytes.Contains(got.LocalData(), []byte("PRIVATE")) || remoteFixture(t, got) != tc.want {
-				t.Fatalf("local=%s remote=%s", got.LocalData(), remoteFixture(t, got))
+			got := readFixture(t, reg, strings.ReplaceAll(tc.data, "PATHS", nativePaths), new(0))
+			want := readFixture(t, reg, strings.ReplaceAll(tc.want, "PATHS", paths), new(0)).LocalData()
+			if !bytes.Contains(got.LocalData(), []byte("PRIVATE")) {
+				t.Fatal("native fixture lost its private canary")
+			}
+			for _, remote := range []bool{false, true} {
+				raw, err := ProjectCLIRead(got, remote)
+				if err != nil || !bytes.Equal(raw, want) {
+					t.Fatalf("remote=%t got %s, want %s, error %v", remote, raw, want, err)
+				}
 			}
 		})
 	}

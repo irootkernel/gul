@@ -36,6 +36,22 @@ Dolgorae has a built-in row. The Mac app shows the active Manager's socket and
 v2 probe status alongside Gul's pinned consumer OpenAPI digest. The remote
 registry omits Dolgorae while it is disabled.
 
+### Register Sanho for Docs sync
+
+For the v0.2.10 profile, register the absolute Sanho executable and the
+lower-bound version pin. Declare `PATH` with Git 2.38 or later, `HOME` or
+an absolute `SANHO_HOME`, and `GIT_OPTIONAL_LOCKS=0`. Gul resolves any
+declared home selectors to absolute paths and discards empty and relative
+entries from `PATH`. The probe and reads use the same resolved environment.
+Some Sanho reads also require Git support for `--no-lazy-fetch` and
+`show-ref --exists`, so the version floor alone does not qualify a worktree.
+
+Register worktrees whose Git configuration you trust. Authenticated requests
+run within the registered scope at the verified worktree root. Sanho
+v0.2.10 `status` can invoke Git clean or process filters and fsmonitor
+configured for that checkout. `GIT_OPTIONAL_LOCKS=0` suppresses optional
+index refreshes. Git still applies the checkout's configuration.
+
 ## Register the Haeryong K2 profile
 
 In Mac desktop Settings, register the profile name and physical profile

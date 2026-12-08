@@ -87,12 +87,32 @@ func validatedRegistration(reg domain.ToolRegistration, lookupEnv func(string) (
 	if !allowedHandshake(reg.ID, argv) {
 		return domain.ToolRegistration{}, nil, domain.ErrInvalidTool
 	}
-	if value, declared := reg.CLI.Environment["SANHO_HOME"]; reg.ID == domain.ToolSanho && declared && value == "" {
-		resolved, present := lookupEnv("SANHO_HOME")
-		if !present || !filepath.IsAbs(resolved) {
+	if reg.ID == domain.ToolSanho {
+		for _, key := range []string{"HOME", "SANHO_HOME"} {
+			value, declared := reg.CLI.Environment[key]
+			if !declared {
+				continue
+			}
+			if value == "" {
+				value, _ = lookupEnv(key)
+			}
+			if !filepath.IsAbs(value) {
+				return domain.ToolRegistration{}, nil, domain.ErrInvalidTool
+			}
+			reg.CLI.Environment[key] = value
+		}
+		path, declared := reg.CLI.Environment["PATH"]
+		if !declared {
 			return domain.ToolRegistration{}, nil, domain.ErrInvalidTool
 		}
-		reg.CLI.Environment["SANHO_HOME"] = resolved
+		if path == "" {
+			path, _ = lookupEnv("PATH")
+		}
+		dirs := slices.DeleteFunc(filepath.SplitList(path), func(dir string) bool { return !filepath.IsAbs(dir) })
+		if len(dirs) == 0 {
+			return domain.ToolRegistration{}, nil, domain.ErrInvalidTool
+		}
+		reg.CLI.Environment["PATH"] = strings.Join(dirs, string(os.PathListSeparator))
 	}
 	validation := reg
 	if reg.ID == domain.ToolGaebokchi && argv[1] == "--contract" {
@@ -109,7 +129,9 @@ func allowedHandshake(tool domain.ToolID, argv []string) bool {
 	switch tool {
 	case domain.ToolPodway:
 		return slices.Equal(argv, []string{"version", "--json", "--identity"})
-	case domain.ToolSanho, domain.ToolGaori, domain.ToolMulgae, domain.ToolGaebokchi:
+	case domain.ToolSanho:
+		return slices.Equal(argv, []string{"version", "--json"})
+	case domain.ToolGaori, domain.ToolMulgae, domain.ToolGaebokchi:
 		return slices.Equal(argv, []string{"version", "--json"}) ||
 			slices.Equal(argv, []string{"version", "--contract", "--json"})
 	default:
@@ -161,7 +183,7 @@ func validateTarget(reg domain.ToolRegistration, target Target, targetless bool)
 			return rootID{}, ErrTarget
 		}
 	}
-	if target.Git != (anchors.WorktreeBinding{}) || reg.ID == domain.ToolPodway || reg.ID == domain.ToolGaori {
+	if target.Git != (anchors.WorktreeBinding{}) || reg.ID == domain.ToolPodway || reg.ID == domain.ToolGaori || reg.ID == domain.ToolSanho {
 		if target.Git.RootID != id || !target.WorktreeValid() {
 			return rootID{}, ErrTarget
 		}
@@ -182,14 +204,6 @@ var requiredReads = map[domain.ToolID][]string{
 	domain.ToolMulgae:    {"runs list", "status", "inspect", "findings"},
 }
 
-var nativeReadSchemas = map[domain.ToolID]map[string]string{
-	domain.ToolSanho: {
-		"status": "sanho.status", "log": "sanho.log", "preview": "sanho.preview",
-		"sync --inspect": "sanho.sync-inspect", "state --all": "sanho.state", "version": "sanho.version",
-	},
-	domain.ToolGaebokchi: {"": "gaebokchi.usage-snapshot/v1"},
-}
-
 func registeredReads(reg domain.ToolRegistration, handshake contracts.Handshake) (map[string]readPolicy, error) {
 	profile := map[domain.ToolID]contracts.EnvelopeProfile{
 		domain.ToolPodway: contracts.ProfilePodway, domain.ToolGaori: contracts.ProfileGaori,
@@ -205,7 +219,7 @@ func registeredReads(reg domain.ToolRegistration, handshake contracts.Handshake)
 		}
 		bindings[binding] = true
 
-		id, schema, remote := binding[1], nativeReadSchemas[reg.ID][binding[1]], true
+		id, schema, remote := binding[1], "", true
 		var selector, value string
 		switch reg.ID {
 		case domain.ToolPodway:
@@ -233,10 +247,18 @@ func registeredReads(reg domain.ToolRegistration, handshake contracts.Handshake)
 			if !slices.Contains([]string{"status", "runs list", "inspect", "findings", "read-finding", "read-report"}, id) {
 				continue
 			}
-		default:
+		case domain.ToolSanho:
+			schema = contracts.SanhoReadSchema(id)
 			if schema == "" {
 				continue
 			}
+		case domain.ToolGaebokchi:
+			if id != "" {
+				continue
+			}
+			schema = "gaebokchi.usage-snapshot/v1"
+		default:
+			continue
 		}
 		var schemas []string
 		for _, declared := range entry.DeclaredSchemas(selector, value) {
@@ -335,6 +357,9 @@ func (t *Tool) Targetless(id string) bool {
 }
 
 func (t *Tool) prepare(req Request) (invocation, error) {
+	if t.reg.ID == domain.ToolSanho && req.Purpose != PurposeUserRequest {
+		return invocation{}, ErrPurpose
+	}
 	if t.reg.ID == domain.ToolGaori && (req.ReadID == contracts.GaoriConfigCheckID) != (req.Purpose == purposeGaoriConfig) {
 		return invocation{}, ErrPurpose
 	}

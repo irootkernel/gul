@@ -2,10 +2,13 @@ package router
 
 import (
 	"context"
+	"errors"
 
 	"github.com/rootkernel/gul/internal/cockpit/anchors"
 	"github.com/rootkernel/gul/internal/domain"
 )
+
+var ErrSanhoSubdirectory = errors.New("Sanho requires an explicit worktree for a workspace subdirectory")
 
 // Worktrees and WorktreeRow are browser DTOs for the shared Git inventory.
 type Worktrees struct {
@@ -25,7 +28,7 @@ type WorktreeRow struct {
 
 // WorktreeTools is the current caller-selectable worktree allowlist.
 func WorktreeTools(tool domain.ToolID) bool {
-	return tool == domain.ToolPodway || tool == domain.ToolGaori
+	return tool == domain.ToolPodway || tool == domain.ToolGaori || tool == domain.ToolSanho
 }
 
 type ResolveWorktree func(context.Context, domain.ToolID, string, anchors.Ref, bool) (Target, error)

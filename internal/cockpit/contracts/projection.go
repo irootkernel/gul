@@ -26,7 +26,8 @@ type readProjection func(object) (object, bool)
 var remoteProjections = map[projectionKey]readProjection{
 	{domain.ToolSanho, "status", sanhoStatusSchema}:              projectSanhoStatus,
 	{domain.ToolSanho, "log", sanhoLogSchema}:                    projectSanhoLog,
-	{domain.ToolSanho, "state --all", sanhoStateSchema}:          projectSanhoState,
+	{domain.ToolSanho, "preview", sanhoPreviewSchema}:            projectSanhoPreview,
+	{domain.ToolSanho, "sync --inspect", sanhoInspectSchema}:     projectSanhoInspect,
 	{domain.ToolGaebokchi, "", usageSchema}:                      projectUsage,
 	{domain.ToolMulgae, "status", "mulgae.run-status/v1"}:        projectMulgaeStatus,
 	{domain.ToolPodway, "status --compact", podwayStatusV1}:      projectPodwayStatus,
@@ -61,7 +62,8 @@ func ProjectRemote(result ReadResult) (json.RawMessage, error) {
 // ProjectCLIRead applies the browser's §11 field ceiling to both origins.
 // LocalData remains available to native callers that need the original data.
 func ProjectCLIRead(result ReadResult, remote bool) (json.RawMessage, error) {
-	if result.tool == domain.ToolPodway && result.id == "archive list" && result.meta.Schema == PodwayArchiveListV3 {
+	if result.tool == domain.ToolSanho ||
+		result.tool == domain.ToolPodway && result.id == "archive list" && result.meta.Schema == PodwayArchiveListV3 {
 		if remote {
 			return ProjectRemote(result)
 		}
@@ -117,15 +119,7 @@ func cleanCLIRead(value any, tool domain.ToolID, field string) (any, bool) {
 		return out, true
 	case []any:
 		out := make([]any, 0, len(node))
-		sanhoPaths := tool == domain.ToolSanho && (field == "paths" || field == "conflicts")
 		for _, child := range node {
-			// Sanho lists whole filenames, including whitespace in components.
-			if name, ok := child.(string); sanhoPaths && ok {
-				if !absolutePathPrefix.MatchString(name) && !IsPrivateRef(name) {
-					out = append(out, name)
-				}
-				continue
-			}
 			if clean, safe := cleanCLIRead(child, tool, ""); safe {
 				out = append(out, clean)
 			}
@@ -153,8 +147,6 @@ func privateCLIField(name string, tool domain.ToolID) bool {
 		return true
 	case "mutationtemplates", "allowedactions", "recovery":
 		return tool == domain.ToolPodway
-	case "actoremail", "docsrepourl":
-		return tool == domain.ToolSanho
 	}
 	return false
 }
@@ -201,7 +193,7 @@ func projectReadData(result ReadResult) (object, error) {
 		}
 	}
 	if !ok {
-		if result.tool == domain.ToolPodway || result.tool == domain.ToolGaori || len(result.remoteFields) == 0 {
+		if result.tool == domain.ToolPodway || result.tool == domain.ToolGaori || result.tool == domain.ToolSanho || len(result.remoteFields) == 0 {
 			return nil, ErrRemoteProjection
 		}
 		return scalars(doc, strings.Join(result.remoteFields, " ")), nil
@@ -328,7 +320,23 @@ func projectSanhoStatus(doc object) (object, bool) {
 	nestedScalars(out, doc, "relation", "known behind ahead")
 	nestedScalars(out, doc, "publication", "known pending")
 	nestedScalars(out, doc, "sync_preview", "known clean")
+	if preview, ok := out["sync_preview"].(object); ok {
+		sanhoPaths(preview, doc["sync_preview"].(object), "conflicts")
+	}
 	nestedScalars(out, doc, "working_copy", "known docs_clean")
+	if readiness, ok := doc["local_readiness"].(object); ok {
+		projected := object{}
+		for _, action := range []string{"sync", "pull"} {
+			if row, ok := readiness[action].(object); ok {
+				detail := scalars(row, "ready")
+				if reasons := sanhoStrings(row["blocked_by"]); reasons != nil {
+					detail["blocked_by"] = reasons
+				}
+				projected[action] = detail
+			}
+		}
+		out["local_readiness"] = projected
+	}
 	ok := projectRows(out, doc, "siblings", func(row object) object {
 		return scalars(row, "base_commit base_tree vs_mine vs_head last_updated_at")
 	})
@@ -338,31 +346,93 @@ func projectSanhoStatus(doc object) (object, bool) {
 func projectSanhoLog(doc object) (object, bool) {
 	out := scalars(doc, "branch fetched_ever data_age_seconds")
 	ok := projectRows(out, doc, "entries", func(row object) object {
-		entry := scalars(row, "commit tree committed_at subject kind")
-		nestedScalars(entry, row, "source", "repository branch application_commit")
-		if subjects, ok := row["application_subjects"].([]any); ok {
-			text := make([]string, 0, len(subjects))
-			for _, item := range subjects {
-				if subject, ok := item.(string); ok {
-					text = append(text, subject)
-				}
+		entry := scalars(row, "commit tree committed_at kind")
+		sanhoDisplay(entry, row, "subject")
+		nestedScalars(entry, row, "source", "application_commit")
+		if source, ok := entry["source"].(object); ok {
+			sanhoDisplay(source, row["source"].(object), "repository", "branch")
+		}
+		if subjects := sanhoStrings(row["application_subjects"]); subjects != nil {
+			for i, subject := range subjects {
+				subjects[i] = redactDisplayPaths(subject)
 			}
-			entry["application_subjects"] = text
+			entry["application_subjects"] = subjects
 		}
 		return entry
 	})
 	return out, ok
 }
 
-func projectSanhoState(doc object) (object, bool) {
-	out := scalars(doc, "scope")
-	projectsOK := projectRows(out, doc, "projects", func(row object) object {
-		return scalars(row, "name head")
+func projectSanhoPreview(doc object) (object, bool) {
+	out := scalars(doc, "branch tip verdict publishes blocked")
+	nestedScalars(out, doc, "canonical", "head empty fetched_ever data_age_seconds")
+	sanhoPaths(out, doc, "conflicts")
+	return out, true
+}
+
+func projectSanhoInspect(doc object) (object, bool) {
+	out := scalars(doc, "state head")
+	nestedScalars(out, doc, "note", "entry_head entry_docs_tree merged_tree")
+	if note, ok := out["note"].(object); ok {
+		native := doc["note"].(object)
+		nestedScalars(note, native, "previous_base", "commit tree")
+		nestedScalars(note, native, "target", "commit tree")
+		sanhoPaths(note, native, "conflicts")
+	}
+	ok := projectRows(out, doc, "checks", func(row object) object {
+		check := scalars(row, "name state")
+		sanhoDisplay(check, row, "reason")
+		sanhoPaths(check, row, "paths")
+		return check
 	})
-	workspacesOK := projectRows(out, doc, "workspaces", func(row object) object {
-		return scalars(row, "project base_commit base_tree last_updated_at")
-	})
-	return out, projectsOK && workspacesOK
+	nestedScalars(out, doc, "comparison", "expected_tree actual_tree")
+	if comparison, ok := out["comparison"].(object); ok {
+		native := doc["comparison"].(object)
+		sanhoPaths(comparison, native, "allowed_changes")
+		sanhoPaths(comparison, native, "unexpected_changes")
+	}
+	if native, ok := doc["continuation"].(object); ok {
+		continuation := scalars(native, "ready recovery_id")
+		sanhoDisplay(continuation, native, "reason")
+		sanhoPaths(continuation, native, "paths")
+		out["continuation"] = continuation
+	}
+	return out, ok
+}
+
+func sanhoDisplay(out, doc object, fields ...string) {
+	for _, field := range fields {
+		value, present := doc[field]
+		if text, ok := value.(string); ok {
+			out[field] = redactDisplayPaths(text)
+		} else if present && value == nil {
+			out[field] = nil
+		}
+	}
+}
+
+func sanhoStrings(value any) []string {
+	raw, ok := value.([]any)
+	if !ok {
+		return nil
+	}
+	out := make([]string, 0, len(raw))
+	for _, item := range raw {
+		if text, ok := item.(string); ok {
+			out = append(out, text)
+		}
+	}
+	return out
+}
+
+var sanhoURLPrefix = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*://`)
+
+func sanhoPaths(out, doc object, field string) {
+	if paths := sanhoStrings(doc[field]); paths != nil {
+		out[field] = slices.DeleteFunc(paths, func(path string) bool {
+			return strings.HasPrefix(path, "/") || sanhoURLPrefix.MatchString(path)
+		})
+	}
 }
 
 func projectUsage(doc object) (object, bool) {
@@ -389,7 +459,6 @@ const pathRoot = `(?:/|[a-z]:[\\/]|\\\\|~/)`
 
 var absolutePath = regexp.MustCompile(`(?i)(^|[\s@=:()<>"'‘’“”\x60\[\],{}]|\x1b\[[0-?]*[ -/]*[@-~])` + pathRoot +
 	`|(?:^|[\s"'‘’“”\x60])(-[a-z])/`)
-var absolutePathPrefix = regexp.MustCompile(`(?i)^` + pathRoot)
 var webURLScheme = regexp.MustCompile(`(?i)(?:^|[^a-z0-9+.-])https?$`)
 var closingTag = regexp.MustCompile(`^/([a-zA-Z][a-zA-Z0-9-]*)>`)
 var pathEnd = regexp.MustCompile(`[\s\x1b<>"'‘’“”\x60\[\],{}();]`)
