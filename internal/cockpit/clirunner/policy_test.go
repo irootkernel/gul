@@ -119,7 +119,7 @@ func TestDeclaredEnvironmentAndAbsoluteExecutable(t *testing.T) {
 			t.Fatalf("%s environment %v, want %v", event.Kind, event.Env, want)
 		}
 	}
-	if env := commandEnvironment(nil, os.LookupEnv); env == nil || len(env) != 0 {
+	if env := commandEnvironment(domain.ToolGaori, nil, os.LookupEnv); env == nil || len(env) != 0 {
 		t.Fatalf("empty environment %#v", env)
 	}
 	before := len(f.events(t, "handshake"))
@@ -134,6 +134,28 @@ func TestDeclaredEnvironmentAndAbsoluteExecutable(t *testing.T) {
 	events := f.events(t, "handshake")
 	if len(events) != before+1 || len(events[before].Env) != 0 {
 		t.Fatalf("empty subprocess environment: %+v", events)
+	}
+}
+
+func TestGaebokchiStripsReservedEnvironment(t *testing.T) {
+	f := newFixture(t, domain.ToolGaebokchi, fixtureSpec{
+		Handshake: published(domain.ToolGaebokchi, `[{"command":"","schema":"gaebokchi.usage-snapshot/v1","remote":true}]`, "[]"),
+		Body:      `{"results":[]}`,
+	})
+	t.Setenv("AQUARIUM_CONTEXT", "aq:aquarium:task:PRIVATE")
+	f.reg.CLI.Environment = map[string]string{
+		"AQUARIUM_CONTEXT": "", "DOLGORAE_ACTOR_TOKEN": "declared-token",
+		"HOME": f.dir, "PATH": "/usr/bin:/bin", "TMPDIR": f.dir,
+	}
+	tool := registerFixture(t, New(), f)
+	if _, err := tool.Read(t.Context(), userRead("", Target{}), Snapshot{}); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"HOME=" + f.dir, "PATH=/usr/bin:/bin", "TMPDIR=" + f.dir}
+	for _, kind := range []string{"handshake", "read"} {
+		if events := f.events(t, kind); len(events) != 1 || !slices.Equal(events[0].Env, want) {
+			t.Fatalf("%s environment events: %+v, want %v", kind, events, want)
+		}
 	}
 }
 

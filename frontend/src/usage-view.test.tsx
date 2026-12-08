@@ -1,6 +1,6 @@
 import {expect, test} from "bun:test";
 import {renderToStaticMarkup} from "react-dom/server";
-import {runCockpitView} from "./cockpit-view-test-fixture";
+import {runCockpitView} from "../browser/cockpit-view-fixture";
 import {usageCopy as copy} from "./i18n/ko";
 import {UsageRows} from "./usage-view";
 

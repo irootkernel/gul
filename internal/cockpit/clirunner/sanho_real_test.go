@@ -55,7 +55,7 @@ exec "$GUL_SANHO_REAL_GIT" "$@"
 		t.Helper()
 		cmd := exec.CommandContext(t.Context(), executable, args...)
 		cmd.Dir = dir
-		cmd.Env = commandEnvironment(env, os.LookupEnv)
+		cmd.Env = commandEnvironment(domain.ToolSanho, env, os.LookupEnv)
 		cmd.Stdin = strings.NewReader(input)
 		out, err := cmd.CombinedOutput()
 		if err != nil {

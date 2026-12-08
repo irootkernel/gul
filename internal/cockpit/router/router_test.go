@@ -577,6 +577,54 @@ func TestGaebokchiRemoteDisabledIsDeniedBeforeBusy(t *testing.T) {
 	}
 }
 
+func TestGaebokchiSnapshotPreservesRemoteFalseReadPolicy(t *testing.T) {
+	root := t.TempDir()
+	binary := filepath.Join(root, "gaebokchi")
+	const script = `#!/bin/sh
+case "$*" in
+    'version --json') printf '%s\n' '{"name":"gaebokchi","version":"1.0.0","read_schemas":[{"command":"","schema":"gaebokchi.usage-snapshot/v1","remote":false}],"errors":[]}' ;;
+    --json) printf '%s\n' '{"results":[{"target_id":"codex:0","provider":"codex","account":"work","status":"ok"}]}' ;;
+    *) exit 2 ;;
+esac
+`
+	if err := os.WriteFile(binary, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	reg := domain.ToolRegistration{ID: domain.ToolGaebokchi, Enabled: true, Remote: true,
+		Locator: domain.ToolLocator{Kind: domain.LocatorBinary, Path: binary},
+		Pin:     domain.ToolPin{Kind: domain.PinExactVersion, Value: "1.0.0"},
+		CLI: &domain.ToolCLI{TargetMode: domain.TargetNone, DeadlineMillis: 3000,
+			Environment: map[string]string{"HOME": root, "TMPDIR": root, "PATH": "/usr/bin:/bin"}}}
+	tool, err := clirunner.New().Register(t.Context(), reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := New(func(context.Context, domain.ToolID, string, bool) (Target, error) {
+		return Target{Registration: reg, CLI: tool}, nil
+	})
+	r.ConfigureUsage(func(context.Context, domain.ToolID, string, bool) (Target, error) {
+		return Target{Registration: reg}, nil
+	}, nil)
+	refresh := Input{Request: Request{Tool: reg.ID}}
+	snapshot := Input{Request: Request{Tool: reg.ID, Operation: "snapshot"}}
+	mac, remote := access(Desktop, time.Time{}), access(Remote, time.Time{})
+	if out, failure := r.Invoke(t.Context(), remote, snapshot); failure != nil || out.State != "empty" {
+		t.Fatalf("empty snapshot: %+v %+v", out, failure)
+	}
+	refreshed, failure := r.Invoke(t.Context(), mac, refresh)
+	if failure != nil || refreshed.ObservedAt == nil || !strings.Contains(string(refreshed.Data), `"account":"work"`) {
+		t.Fatalf("Mac refresh: %+v %+v", refreshed, failure)
+	}
+	if out, failure := r.Invoke(t.Context(), mac, snapshot); failure != nil || out.State != "ready" ||
+		string(out.Data) != string(refreshed.Data) || out.ObservedAt == nil || !out.ObservedAt.Equal(*refreshed.ObservedAt) {
+		t.Fatalf("Mac snapshot: %+v %+v", out, failure)
+	}
+	if out, failure := r.Invoke(t.Context(), remote, snapshot); failure == nil ||
+		failure.Status != http.StatusForbidden || failure.Error.Code != "denied" || out.Data != nil || out.ObservedAt != nil {
+		t.Fatalf("remote snapshot: %+v %+v", out, failure)
+	}
+}
+
 func TestGaebokchiDeadlinePublishesGraceSnapshot(t *testing.T) {
 	root := t.TempDir()
 	binary := filepath.Join(root, "gaebokchi")

@@ -6,7 +6,7 @@ import {checksCopy, cockpitCopy, workflowsCopy} from "./i18n/ko";
 import {createReadClients, type ReadClients} from "./read-clients";
 import {cockpitAreas, formatRoute, readRoute} from "./read-router";
 import {createWorkflowsClient} from "./workflows-client";
-import {runCockpitView} from "./cockpit-view-test-fixture";
+import {runCockpitView} from "../browser/cockpit-view-fixture";
 
 test("the eight cockpit links round-trip and retain the selected Workspace", () => {
   const active = {kind: "cockpit", area: "checks", workspaceId: "workspace-7a"} as const;

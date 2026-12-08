@@ -1,6 +1,6 @@
 import {expect, test} from "bun:test";
 import {renderToStaticMarkup} from "react-dom/server";
-import {runCockpitView} from "./cockpit-view-test-fixture";
+import {runCockpitView} from "../browser/cockpit-view-fixture";
 import {DocsSyncObservation} from "./docs-sync-view";
 import {docsSyncCopy as copy} from "./i18n/ko";
 import type {SanhoRead} from "./platform/library-transport";

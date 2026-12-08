@@ -177,7 +177,8 @@ E25 are Completed and E25-T2 has passed (D44).
   [`gaebokchifixture.New(t, scenario)`, `codexScript` and `grokScript`](../../test/acceptance/gaebokchifixture/fixture.go)
   with the v0.1.1 path, commit, SHA-256 and command in
   [TESTING.md](../../TESTING.md#e24-t4-sanho-and-gaebokchi-qualification). Request the delivered version and
-  handshake `read_schemas` with the period, reset and interruption contract.
+  handshake `read_schemas` and `errors` with the period, reset and interruption
+  contract.
 - Send both Handoffs with [Interface Set v1 Rev 1.5.0](../aquarium-interfaces/README.md)
   (D51, `6c9ee96`) and the target and required-read rules recorded in §7.
 - Gaebokchi EPIC-015 needs no Handoff; it is not a member.

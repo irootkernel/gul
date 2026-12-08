@@ -403,7 +403,7 @@ func projectSanhoInspect(doc object) (object, bool) {
 func sanhoDisplay(out, doc object, fields ...string) {
 	for _, field := range fields {
 		value, present := doc[field]
-		if text, ok := value.(string); ok {
+		if text, ok := value.(string); ok && !IsPrivateRef(text) {
 			out[field] = redactDisplayPaths(text)
 		} else if present && value == nil {
 			out[field] = nil
@@ -418,7 +418,7 @@ func sanhoStrings(value any) []string {
 	}
 	out := make([]string, 0, len(raw))
 	for _, item := range raw {
-		if text, ok := item.(string); ok {
+		if text, ok := item.(string); ok && !IsPrivateRef(text) {
 			out = append(out, text)
 		}
 	}
@@ -439,7 +439,7 @@ func projectUsage(doc object) (object, bool) {
 	out := object{}
 	ok := projectRows(out, doc, "results", func(row object) object {
 		result := scalars(row, "target_id provider status used_percent cleanup_failed period reset_at")
-		if account, ok := row["account"].(string); ok {
+		if account, ok := row["account"].(string); ok && !IsPrivateRef(account) {
 			result["account"] = redactDisplayPaths(account)
 		}
 		return result

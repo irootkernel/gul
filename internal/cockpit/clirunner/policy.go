@@ -131,9 +131,12 @@ func allowedHandshake(tool domain.ToolID, argv []string) bool {
 	}
 }
 
-func commandEnvironment(declared map[string]string, lookupEnv func(string) (string, bool)) []string {
+func commandEnvironment(tool domain.ToolID, declared map[string]string, lookupEnv func(string) (string, bool)) []string {
 	env := make([]string, 0, len(declared))
 	for _, key := range slices.Sorted(maps.Keys(declared)) {
+		if tool == domain.ToolGaebokchi && (key == "DOLGORAE_ACTOR_TOKEN" || key == "AQUARIUM_CONTEXT") {
+			continue
+		}
 		value := declared[key]
 		if value == "" {
 			var present bool

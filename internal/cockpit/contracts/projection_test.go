@@ -53,21 +53,21 @@ func TestSanhoStateIsMacInventoryOnly(t *testing.T) {
 }
 
 func TestProjectSanhoBrowserDTOs(t *testing.T) {
-	const paths = `["doc s/a,b.md","한글\nfile.md","~/literal.md"]`
-	nativePaths := strings.TrimSuffix(paths, "]") + `,"/PRIVATE/path","http://PRIVATE","HTTPS://PRIVATE","ssh://PRIVATE","file:///PRIVATE"]`
+	const paths = `["docs/guide.md","doc s/a,b.md","한글\nfile.md","~/literal.md"]`
+	nativePaths := strings.TrimSuffix(paths, "]") + `,"/PRIVATE/path","http://PRIVATE","HTTPS://PRIVATE","ssh://PRIVATE","file:///PRIVATE","docs/aq:haepari:lock-request:PRIVATE","docs/ghp_PRIVATE.md"]`
 	for _, tc := range []struct{ read, schema, data, want string }{
 		{"status", sanhoStatusSchema,
 			`{"project":"gul","base":null,"workspace_id":"/PRIVATE","canonical":{"head":"h","tree":"t","empty":false,"fetched_ever":true,"data_age_seconds":12,"publication_branch":"main","publication_url":"ssh://PRIVATE"},"relation":{"known":true,"behind":4,"ahead":2},"publication":{"known":false,"pending":false},"sync_preview":{"known":true,"clean":false,"conflicts":PATHS},"working_copy":{"known":true,"docs_clean":false},"local_readiness":{"sync":{"ready":false,"blocked_by":["conflicts"]},"pull":{"ready":true,"blocked_by":[]}},"sync_in_progress":true,"siblings":[{"base_commit":"c","base_tree":"t","vs_mine":"unknown","vs_head":"unknown","last_updated_at":"now","actor_email":"PRIVATE@example.com","workspace_id":"/PRIVATE"}]}`,
 			`{"project":"gul","base":null,"canonical":{"head":"h","tree":"t","empty":false,"fetched_ever":true,"data_age_seconds":12,"publication_branch":"main"},"relation":{"known":true,"behind":4,"ahead":2},"publication":{"known":false,"pending":false},"sync_preview":{"known":true,"clean":false,"conflicts":PATHS},"working_copy":{"known":true,"docs_clean":false},"local_readiness":{"sync":{"ready":false,"blocked_by":["conflicts"]},"pull":{"ready":true,"blocked_by":[]}},"sync_in_progress":true,"siblings":[{"base_commit":"c","base_tree":"t","vs_mine":"unknown","vs_head":"unknown","last_updated_at":"now"}]}`},
 		{"log", sanhoLogSchema,
-			`{"branch":"main","fetched_ever":true,"data_age_seconds":7,"entries":[{"commit":"doc","tree":"t","committed_at":"now","kind":"publish","subject":"fix /PRIVATE race","application_subjects":["fix /PRIVATE race","token=literal","<b>text</b>"],"source":{"workspace_id":"/PRIVATE","application_commit":"app","repository":"/PRIVATE","branch":"docs /PRIVATE","actor_email":"PRIVATE"}},{"source":null}]}`,
-			`{"branch":"main","fetched_ever":true,"data_age_seconds":7,"entries":[{"commit":"doc","tree":"t","committed_at":"now","kind":"publish","subject":"fix [path redacted] race","application_subjects":["fix [path redacted] race","token=literal","<b>text</b>"],"source":{"application_commit":"app","repository":"[path redacted]","branch":"docs [path redacted]"}},{"source":null}]}`},
+			`{"branch":"main","fetched_ever":true,"data_age_seconds":7,"entries":[{"commit":"doc","tree":"t","committed_at":"now","kind":"publish","subject":"fix /PRIVATE race","application_subjects":["fix /PRIVATE race","Update docs/guide.md","token=literal","<b>text</b>","Rotate ghp_PRIVATE","Review aq%3Agaori%3Apage-token%3APRIVATE"],"source":{"workspace_id":"/PRIVATE","application_commit":"app","repository":"/PRIVATE","branch":"docs /PRIVATE","actor_email":"PRIVATE"}},{"subject":"Remove aq:haepari:grant:PRIVATE","source":null},{"subject":"Update docs/guide.md"}]}`,
+			`{"branch":"main","fetched_ever":true,"data_age_seconds":7,"entries":[{"commit":"doc","tree":"t","committed_at":"now","kind":"publish","subject":"fix [path redacted] race","application_subjects":["fix [path redacted] race","Update docs/guide.md","token=literal","<b>text</b>"],"source":{"application_commit":"app","repository":"[path redacted]","branch":"docs [path redacted]"}},{"source":null},{"subject":"Update docs/guide.md"}]}`},
 		{"preview", sanhoPreviewSchema,
 			`{"branch":"main","tip":"app","canonical":{"head":"c","empty":false,"fetched_ever":true,"data_age_seconds":9,"publication_url":"ssh://PRIVATE"},"verdict":"blocked","publishes":false,"blocked":true,"conflicts":PATHS}`,
 			`{"branch":"main","tip":"app","canonical":{"head":"c","empty":false,"fetched_ever":true,"data_age_seconds":9},"verdict":"blocked","publishes":false,"blocked":true,"conflicts":PATHS}`},
 		{"sync --inspect", sanhoInspectSchema,
-			`{"state":"changed","head":"app","note":{"previous_base":{"commit":"b","tree":"t","actor_email":"PRIVATE"},"target":{"commit":"c","tree":"u"},"entry_head":"app","entry_docs_tree":"d","merged_tree":"m","conflicts":PATHS},"checks":[{"name":"docs_clean","state":"failed","reason":"fix /PRIVATE race","paths":PATHS}],"comparison":{"expected_tree":"t","actual_tree":"m","allowed_changes":PATHS,"unexpected_changes":PATHS},"continuation":{"ready":false,"reason":"fix /PRIVATE race","paths":PATHS,"recovery_id":"recovery","detail":"PRIVATE"}}`,
-			`{"state":"changed","head":"app","note":{"previous_base":{"commit":"b","tree":"t"},"target":{"commit":"c","tree":"u"},"entry_head":"app","entry_docs_tree":"d","merged_tree":"m","conflicts":PATHS},"checks":[{"name":"docs_clean","state":"failed","reason":"fix [path redacted] race","paths":PATHS}],"comparison":{"expected_tree":"t","actual_tree":"m","allowed_changes":PATHS,"unexpected_changes":PATHS},"continuation":{"ready":false,"reason":"fix [path redacted] race","paths":PATHS,"recovery_id":"recovery"}}`},
+			`{"state":"changed","head":"app","note":{"previous_base":{"commit":"b","tree":"t","actor_email":"PRIVATE"},"target":{"commit":"c","tree":"u"},"entry_head":"app","entry_docs_tree":"d","merged_tree":"m","conflicts":PATHS},"checks":[{"name":"docs_clean","state":"failed","reason":"fix /PRIVATE race","paths":PATHS},{"reason":"Expired Bearer PRIVATE"}],"comparison":{"expected_tree":"t","actual_tree":"m","allowed_changes":PATHS,"unexpected_changes":PATHS},"continuation":{"ready":false,"reason":"Blocked by aq:sanho:request-key:PRIVATE","paths":PATHS,"recovery_id":"recovery","detail":"PRIVATE"}}`,
+			`{"state":"changed","head":"app","note":{"previous_base":{"commit":"b","tree":"t"},"target":{"commit":"c","tree":"u"},"entry_head":"app","entry_docs_tree":"d","merged_tree":"m","conflicts":PATHS},"checks":[{"name":"docs_clean","state":"failed","reason":"fix [path redacted] race","paths":PATHS},{}],"comparison":{"expected_tree":"t","actual_tree":"m","allowed_changes":PATHS,"unexpected_changes":PATHS},"continuation":{"ready":false,"paths":PATHS,"recovery_id":"recovery"}}`},
 		{"sync --inspect", sanhoInspectSchema,
 			`{"state":"none","head":null,"note":null,"comparison":null,"checks":[],"continuation":{"ready":false,"reason":"no_sync","paths":[],"recovery_id":null,"detail":"PRIVATE"}}`,
 			`{"state":"none","head":null,"note":null,"comparison":null,"checks":[],"continuation":{"ready":false,"reason":"no_sync","paths":[],"recovery_id":null}}`},
@@ -99,7 +99,7 @@ func TestProjectGaebokchiAccountIsEscapedText(t *testing.T) {
 	}
 }
 
-func TestProjectGaebokchiAccountRedactsHostPaths(t *testing.T) {
+func TestProjectGaebokchiAccountFiltersPrivateValues(t *testing.T) {
 	reg := ReadRegistration{Tool: domain.ToolGaebokchi, Profile: ProfileGaebokchi, Schemas: []string{usageSchema}, Remote: true}
 	for _, tc := range []struct{ account, want string }{
 		{"work", "work"},
@@ -107,6 +107,9 @@ func TestProjectGaebokchiAccountRedactsHostPaths(t *testing.T) {
 		{"claude/gpt", "claude/gpt"},
 		{"/Users/alice/secret", "[path redacted]"},
 		{"work (/tmp/private)", "work ([path redacted])"},
+		{"aq:haepari:lock-request:PRIVATE", ""},
+		{"work (ghp_PRIVATE)", ""},
+		{"sk-proj-PRIVATE123456789", ""},
 	} {
 		raw, err := json.Marshal(map[string]any{"results": []map[string]string{{
 			"target_id": "codex:0", "provider": "codex", "status": "ok", "account": tc.account,
@@ -121,10 +124,13 @@ func TestProjectGaebokchiAccountRedactsHostPaths(t *testing.T) {
 				t.Fatal(err)
 			}
 			var dto struct {
-				Results []struct{ Account string }
+				Results []map[string]string
 			}
-			if err := json.Unmarshal(projected, &dto); err != nil || len(dto.Results) != 1 || dto.Results[0].Account != tc.want {
-				t.Fatalf("remote=%t account=%q: DTO %s, want account %q (%v)", remote, tc.account, projected, tc.want, err)
+			if err := json.Unmarshal(projected, &dto); err != nil || len(dto.Results) != 1 {
+				t.Fatalf("remote=%t: invalid usage DTO %s (%v)", remote, projected, err)
+			}
+			if account, present := dto.Results[0]["account"]; account != tc.want || present != (tc.want != "") {
+				t.Fatalf("remote=%t account=%q: DTO %s, want account %q", remote, tc.account, projected, tc.want)
 			}
 		}
 	}

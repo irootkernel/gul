@@ -37,8 +37,15 @@ type ChecksInvoke = GaoriWorkspace & (
   (Extract<ChecksReads, Record<"operation", "runs list" | "runs show" | "excerpt">> & {worktree_ref: string}) |
   (Extract<ChecksReads, Record<"operation", "runs stats" | "runs estimate">> & {worktree_ref?: never})
 );
-export type SanhoRead = {operation: "status" | "preview" | "sync --inspect"; cli?: never} |
-  {operation: "log"; cli: {Limit: number}};
+export type SanhoReads = {
+  "status": never;
+  "preview": never;
+  "sync --inspect": never;
+  "log": {Limit: number};
+};
+export type SanhoRead = {
+  [K in keyof SanhoReads]: [SanhoReads[K]] extends [never] ? {operation: K; cli?: never} : {operation: K; cli: SanhoReads[K]};
+}[keyof SanhoReads];
 type SanhoInvoke = SanhoWorkspace & {worktree_ref: string} & SanhoRead;
 type UsageInvoke = {tool: "gaebokchi"; operation: "snapshot" | ""; workspace?: never; worktree_ref?: never; cli?: never};
 type CockpitInputs = {

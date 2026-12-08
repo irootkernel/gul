@@ -88,7 +88,7 @@ func (r *Runner) Register(ctx context.Context, registration domain.ToolRegistrat
 	t := &Tool{runner: r, reg: reg, deadline: deadline, active: make(map[targetKey]int), observed: make(map[targetKey]targetObservation)}
 	ctx, cancel := context.WithTimeout(ctx, deadline)
 	defer cancel()
-	env := commandEnvironment(reg.CLI.Environment, r.lookupEnv)
+	env := commandEnvironment(reg.ID, reg.CLI.Environment, r.lookupEnv)
 	if reg.ID == domain.ToolSanho {
 		t.env = env
 	}
@@ -351,7 +351,7 @@ func (t *Tool) execute(ctx context.Context, call invocation) processOutput {
 		env = t.env
 	}
 	if env == nil {
-		env = commandEnvironment(t.reg.CLI.Environment, t.runner.lookupEnv)
+		env = commandEnvironment(t.reg.ID, t.reg.CLI.Environment, t.runner.lookupEnv)
 	}
 	key := targetKey{call.target.WorkspaceID, call.root}
 	if call.policy.registration.Tool != "" {

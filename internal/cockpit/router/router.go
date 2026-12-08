@@ -593,8 +593,9 @@ func UsageInvoke(input Input) bool {
 
 type usageSnapshot struct {
 	clirunner.Snapshot
-	registration domain.ToolRegistration
-	current      func() bool
+	registration  domain.ToolRegistration
+	current       func() bool
+	remoteAllowed bool
 }
 
 func (r *Router) usage(ctx context.Context, access Access, identity Identity, operation string) (_ Result, failure *Failure) {
@@ -638,8 +639,11 @@ func (r *Router) usage(ctx context.Context, access Access, identity Identity, op
 	if ctx.Err() != nil || !current() {
 		return Result{}, denied()
 	}
-	previous := r.usageFor(reg)
+	previous, accessible := r.usageFor(reg, remote)
 	if operation == "snapshot" {
+		if !accessible {
+			return Result{}, denied()
+		}
 		if previous.Data == nil {
 			return Result{State: "empty"}, nil
 		}
@@ -680,13 +684,19 @@ func (r *Router) usage(ctx context.Context, access Access, identity Identity, op
 	if failure, ok := out.Read.Failure(); ok {
 		return Result{}, &Failure{Status: http.StatusBadGateway, Error: failure}
 	}
-	data, err := contracts.ProjectCLIRead(out.Read, remote)
+	// Both origins use the same DTO. Keep the projection's verified remote
+	// read policy with the cached data when falling back to a local projection.
+	data, err := out.ProjectRemote()
+	remoteAllowed := err == nil
+	if !remote && !remoteAllowed {
+		data, err = contracts.ProjectCLIRead(out.Read, false)
+	}
 	if err != nil {
 		return Result{}, classify(err)
 	}
 	snapshot := clirunner.Snapshot{Data: data, FetchedAt: out.Snapshot.FetchedAt}
 	r.mu.Lock()
-	r.lastUsage = usageSnapshot{Snapshot: snapshot, registration: reg.Clone(), current: target.CurrentRegistration}
+	r.lastUsage = usageSnapshot{Snapshot: snapshot, registration: reg.Clone(), current: target.CurrentRegistration, remoteAllowed: remoteAllowed}
 	r.mu.Unlock()
 	state := "ready"
 	switch {
@@ -724,7 +734,7 @@ func (r *Router) usageCooldown(ctx context.Context) *Failure {
 	if errors.Is(err, clirunner.ErrRemote) || err == nil && (!target.Registration.Enabled || !target.Registration.Remote) {
 		return denied()
 	}
-	previous := r.usageFor(target.Registration)
+	previous, _ := r.usageFor(target.Registration, true)
 	if err == nil && !previous.FetchedAt.IsZero() {
 		failure.Header = make(http.Header)
 		failure.Header.Set("X-Gul-Usage-Fetched-At", previous.FetchedAt.UTC().Format(time.RFC3339))
@@ -744,14 +754,17 @@ func usageResult(state string, snapshot clirunner.Snapshot) Result {
 	return result
 }
 
-func (r *Router) usageFor(reg domain.ToolRegistration) clirunner.Snapshot {
+func (r *Router) usageFor(reg domain.ToolRegistration, remote bool) (snapshot clirunner.Snapshot, accessible bool) {
 	r.mu.Lock()
-	snapshot := r.lastUsage
+	cached := r.lastUsage
 	r.mu.Unlock()
-	if !reflect.DeepEqual(snapshot.registration, reg) || snapshot.current != nil && !snapshot.current() {
-		return clirunner.Snapshot{}
+	if !reflect.DeepEqual(cached.registration, reg) || cached.current != nil && !cached.current() {
+		return clirunner.Snapshot{}, true
 	}
-	return snapshot.Snapshot
+	if remote && !cached.remoteAllowed {
+		return clirunner.Snapshot{}, false
+	}
+	return cached.Snapshot, true
 }
 
 func (r *Router) reserveRefresh(ctx context.Context, remote bool) (time.Time, func(), *Failure) {
