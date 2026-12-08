@@ -190,8 +190,8 @@ function ToolEditor({row, revision, workspaces, disabled, refresh, save, close}:
     {conflict && <button type="button" disabled={lock} onClick={() => void reviewLatest()}>{copy.reviewLatest}</button>}
     <fieldset disabled={lock} style={{minInlineSize: 0}}>
       <legend>{toolNames[draft.toolId]} {copy.edit}</legend>
-      <label><input type="checkbox" checked={draft.enabled} onChange={e => patch({enabled: e.target.checked})} /> {copy.enabled}</label>
-      <label><input type="checkbox" checked={draft.remote} onChange={e => patch({remote: e.target.checked})} /> {copy.remote}</label>
+      <label className="read-checkbox"><input type="checkbox" checked={draft.enabled} onChange={e => patch({enabled: e.target.checked})} /> {copy.enabled}</label>
+      <label className="read-checkbox"><input type="checkbox" checked={draft.remote} onChange={e => patch({remote: e.target.checked})} /> {copy.remote}</label>
       <label className="read-field">{draft.toolId === "haeryong" ? "Haeryong 프로필 디렉터리" : copy.path}<input required value={locator.path} onChange={e => patch({locator: {...locator, path: e.target.value}})} /></label>
       {draft.toolId === "haeryong" && <label className="read-field">{copy.profile}<input required value={locator.profile} onChange={e => patch({locator: {...locator, profile: e.target.value}})} /></label>}
       <p>{copy.pin} · {copy.pins[pin.kind]}</p>
@@ -205,7 +205,7 @@ function ToolEditor({row, revision, workspaces, disabled, refresh, save, close}:
       {draft.toolId === "haepari" && <label className="read-field">{copy.installation}<input required value={pin.installationId} onChange={e => patch({pin: {...pin, installationId: e.target.value}})} /></label>}
       {global ? <p>{copy.scope} · {copy.global}</p> : <fieldset style={{minInlineSize: 0}}><legend>{copy.scope}</legend>
         <p>{copy.globalHint}</p>
-        {[...attached].map(([id, name]) => <label key={id}><input type="checkbox" checked={draft.workspaceIds.includes(id)}
+        {[...attached].map(([id, name]) => <label key={id} className="read-checkbox"><input type="checkbox" checked={draft.workspaceIds.includes(id)}
           onChange={e => patch({workspaceIds: e.target.checked ? [...draft.workspaceIds, id] : draft.workspaceIds.filter(value => value !== id)})} /> {name}</label>)}
       </fieldset>}
       {cli && <>

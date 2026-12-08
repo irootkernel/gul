@@ -513,7 +513,7 @@ function ReadShell({clients, onSignOut, openNativeLibrary, libraryRequest}: Para
       openLibraryViewerEntry(url,openNativeLibrary);
       return;
     }
-    setSetupDismissed(true); window.history.pushState(null, "", url.pathname + url.search); setRoute(readRoute(window.location));
+    setSetupDismissed(true); window.history.pushState(null, "", url.pathname + url.search); setRoute(readRoute(window.location)); window.scrollTo?.(0, 0);
   }
   const sessionRoute = route.kind === "inbox" || route.kind === "sessions" || route.kind === "session" || route.kind === "new" || route.kind === "roles";
   const showSessionLinks = settings.data?.desktop || settings.data?.health?.code !== SettingsHealthCode.DISABLED;

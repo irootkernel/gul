@@ -187,6 +187,9 @@ test("Mac-only Haeryong AI toggle uses the optional host field", () => {
         <SettingsPanel clients={{} as ReadClients} />
       </QueryClientProvider>);
       expect(html.includes("원격 Haeryong AI 사용 허용")).toBe(desktop);
+      if (desktop) {
+        expect(html.match(/<label class="read-checkbox"><input type="checkbox" role="switch"/g)).toHaveLength(3);
+      }
     }
   } finally {
     if (location) Object.defineProperty(globalThis, "location", location);

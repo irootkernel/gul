@@ -271,6 +271,7 @@ function WorktreeReads({client, workspace, selected, blocked, polled}: {
   return <>
     <div className="checks-controls">
       {reads.map(read => <button key={read.operation} type="button" disabled={blocked || pending}
+        aria-pressed={displayObservation?.read.operation === read.operation}
         onClick={() => void load(read)}>{copy.reads[read.operation]}</button>)}
       {displayObservation && <button type="button" disabled={blocked || pending}
         onClick={() => void load(displayObservation.read)}>{copy.refresh}</button>}
