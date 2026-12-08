@@ -1,0 +1,62 @@
+{
+  "desktop": {
+    "areas": {
+      "DocsSync": [
+        "\ubb38\uc11c \ub3d9\uae30\ud654",
+        "\uc0c1\ud0dc \uc870\ud68c"
+      ],
+      "Settings": [
+        "\uc124\uc815",
+        "\ub3c4\uad6c \ub4f1\ub85d \ubc0f \uc0c1\ud0dc"
+      ],
+      "Usage": [
+        "\uc0ac\uc6a9\ub7c9",
+        "\uc0ac\uc6a9\ub7c9 \uc0c8\ub85c\uace0\uce68"
+      ]
+    },
+    "kind": "Candidate.app AX"
+  },
+  "desktop_browser": {
+    "areas": {
+      "DocsSync": [
+        "\ubb38\uc11c \ub3d9\uae30\ud654",
+        "\uc0c1\ud0dc \uc870\ud68c"
+      ],
+      "Settings": [
+        "\uc124\uc815"
+      ],
+      "Usage": [
+        "\uc0ac\uc6a9\ub7c9",
+        "37%"
+      ]
+    },
+    "kind": "Chrome 158 desktop",
+    "viewport": [
+      1440,
+      900
+    ]
+  },
+  "remote": {
+    "areas": {
+      "DocsSync": [
+        "\ubb38\uc11c \ub3d9\uae30\ud654",
+        "\ucc28\ub2e8\ub428",
+        "sync_required"
+      ],
+      "Settings": [
+        "\uc124\uc815"
+      ],
+      "Usage": [
+        "\uc0ac\uc6a9\ub7c9",
+        "37%",
+        "weekly"
+      ]
+    },
+    "desktop_authority": false,
+    "kind": "Chrome 158 remote",
+    "viewport": [
+      390,
+      844
+    ]
+  }
+}

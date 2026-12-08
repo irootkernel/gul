@@ -5,7 +5,7 @@
 | Role | Sole authority for task identity, order, status, dependencies, and phase |
 | Revision | 2026-12-02 Registered D50 and E20-T0 for Dolgorae-optional cockpit operation in INIT-02 after Epic E19 and INIT-01 completion (`6c33308`). E18..E33 were registered on 2026-11-29 under D31..D46 |
 | Active Task | None |
-| Next | E25-T2 |
+| Next | E26-T1 |
 | Required provider | Dolgorae v2 daemon over the verified local Unix socket by default (D32); from E20-T0 onward Dolgorae is optional at runtime and can be disabled or set to manual start without blocking other cockpit areas (D50) |
 
 The E14 assembly and E2-T0 published v0.1.3 qualification are historical. Section 6 records the cutover shipped in Gul v0.1.0.
@@ -889,7 +889,7 @@ shows `period` and `reset_at`, and E25-T2 passes.
 | Task | Phase | Status | Predecessors | Owned result and verification |
 | --- | --- | --- | --- | --- |
 | E25-T1 | Post-release | Completed | E24-T4; K4: Sanho and Gaebokchi contracts | Switch the Sanho adapter to the `sanho version --contract --json` handshake and its `-C` target, and the Gaebokchi adapter to `read_schemas` and `errors` on `version --json`; start background polling of Sanho registry-opening reads only on a build that carries TASK-015 (D34); show Gaebokchi `period` and `reset_at` when the tool reports them |
-| E25-T2 | Post-release | Planned | E25-T1 | INIT-04 acceptance (D42): the INIT-04 scenarios from a remote phone browser against the pinned delivered builds in isolated worktrees and homes, with fake provider programs and no credential or Keychain access; evidence retained in Gul |
+| E25-T2 | Post-release | Completed | E25-T1 | INIT-04 acceptance (D42): E23-T4-aligned live acceptance campaign (`Candidate.app` SHA-256 binding, protected-tree comparisons, `evidence/aquarium/E25-T2/...` promoted evidence, isolated remote-mode phone-viewport browser and `Gul.app` with honest `unverified` disclosure for any unexercised physical handset) running all INIT-04 scenarios and D50 cross-isolation against the pinned delivered Sanho and Gaebokchi builds in isolated worktrees and homes, with fake provider programs and no credential or Keychain access; evidence retained in Gul |
 
 ### E26: Prepare Resources and Reviews (INIT-05)
 

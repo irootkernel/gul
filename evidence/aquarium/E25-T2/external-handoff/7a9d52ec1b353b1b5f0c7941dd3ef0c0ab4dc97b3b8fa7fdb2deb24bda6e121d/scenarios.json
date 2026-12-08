@@ -1,0 +1,208 @@
+{
+  "physical_handset": "unverified",
+  "producers": {
+    "dolgorae": "fixture",
+    "providers": "fixture",
+    "serve": "fixture"
+  },
+  "results": {
+    "S1": {
+      "dev_code": "incompatible",
+      "dev_reads": 0,
+      "dev_status": 409,
+      "epic004_neutral_cwd": true,
+      "epic004_polling_enabled": true,
+      "epic004_probe": [
+        "version",
+        "--contract",
+        "--json"
+      ],
+      "epic004_show_rejected": true,
+      "epic004_target_flag": "-C",
+      "legacy_cwd_target": true,
+      "legacy_polling_enabled": false,
+      "legacy_probes": [
+        [
+          "version",
+          "--contract",
+          "--json"
+        ],
+        [
+          "version",
+          "--json"
+        ]
+      ],
+      "malformed_code": "incompatible",
+      "malformed_reads": 0,
+      "malformed_status": 409,
+      "status": "passed"
+    },
+    "S2": {
+      "age_only_when_fetched_ever": true,
+      "behind_ahead_only_when_known": true,
+      "blocked_conflict_visible": true,
+      "blocked_verdict": "sync_required",
+      "head_only_when_not_empty": true,
+      "positive_ui_worktrees": [
+        "ahead",
+        "behind",
+        "main"
+      ],
+      "siblings_healthy": true,
+      "status": "passed",
+      "worktrees": [
+        "ahead",
+        "behind",
+        "blocked",
+        "main",
+        "never-fetched",
+        "unknown"
+      ]
+    },
+    "S3": {
+      "epic004_age_only_suppressed": true,
+      "epic004_age_tick_polled": true,
+      "epic004_change_emitted_update": true,
+      "epic004_degraded_backoff_resumed": true,
+      "epic004_degraded_backoff_verified": true,
+      "epic004_focused_interval_ge_13_5s": true,
+      "epic004_hidden_focus_204": true,
+      "epic004_hidden_past_60s_unfocused": true,
+      "epic004_hidden_resumed": true,
+      "epic004_hidden_trigger": "tab_switch_visibility_dispatch",
+      "epic004_hidden_zero_polls": true,
+      "epic004_ui_watch_observed": true,
+      "epic004_unfocused_skipped_15s": true,
+      "legacy_background_reads": 0,
+      "legacy_explicit_utc_rendered": true,
+      "legacy_watch_status": 400,
+      "status": "passed"
+    },
+    "S4": {
+      "cases": {
+        "corrupt_registry_backup": {
+          "after_sha256": "sha256:649dad559c1a505baeaf2f33337fe0ab7ab89364ab056cd0e9fa796936488873",
+          "before_sha256": "sha256:649dad559c1a505baeaf2f33337fe0ab7ab89364ab056cd0e9fa796936488873",
+          "siblings_status": {
+            "known": true,
+            "reason": "registry_backup"
+          },
+          "unchanged": true
+        },
+        "corrupt_registry_unreadable": {
+          "after_sha256": "sha256:58a1623ff5b5eb49b8bba9ccab9545a70f7b970f24c02e90d7ff010ea76c27ae",
+          "before_sha256": "sha256:58a1623ff5b5eb49b8bba9ccab9545a70f7b970f24c02e90d7ff010ea76c27ae",
+          "siblings_status": {
+            "known": false,
+            "reason": "registry_unreadable"
+          },
+          "unchanged": true
+        },
+        "missing_dir": {
+          "after_sha256": "sha256:eb62c2c330dd1836812d44eb27bf15f2dea3d600b3734ee5cbd57401f0117c9a",
+          "before_sha256": "sha256:eb62c2c330dd1836812d44eb27bf15f2dea3d600b3734ee5cbd57401f0117c9a",
+          "exists": false,
+          "unchanged": true
+        },
+        "registry_lock_timeout": {
+          "after_sha256": "sha256:fc7907ef00e2e2977be50f9dd712e3414583ec5a8a7381191065923ef0a594d4",
+          "before_sha256": "sha256:fc7907ef00e2e2977be50f9dd712e3414583ec5a8a7381191065923ef0a594d4",
+          "siblings_status": {
+            "known": false,
+            "reason": "registry_lock_timeout"
+          },
+          "unchanged": true
+        },
+        "wrong_mode": {
+          "after_sha256": "sha256:f6874569109e868b8e01622a769ed15619e1f07649a72cc12a1c2e66a96adf80",
+          "before_sha256": "sha256:f6874569109e868b8e01622a769ed15619e1f07649a72cc12a1c2e66a96adf80",
+          "dir_mode": "0755",
+          "unchanged": true
+        }
+      },
+      "status": "passed"
+    },
+    "S5": {
+      "absent_period_rendered": true,
+      "absent_period_synthetic": true,
+      "cold_provider_calls": 0,
+      "cold_snapshot_empty": true,
+      "cooldown_code": "usage_cooldown",
+      "cooldown_provider_calls": 0,
+      "cooldown_status": 429,
+      "fetched_at_matches_snapshot": true,
+      "legacy_v011_code": "incompatible",
+      "legacy_v011_provider_calls": 0,
+      "legacy_v011_status": 409,
+      "null_reset_at_omitted_dom": true,
+      "null_reset_at_omitted_wire": true,
+      "period_rendered": true,
+      "remote_refresh_status": 200,
+      "reset_at_rendered": true,
+      "status": "passed"
+    },
+    "S6": {
+      "native_grok_ok_zero": true,
+      "rendered_not_measured": true,
+      "status": "passed",
+      "wire_percent_omitted": true,
+      "wire_status": "not_measured"
+    },
+    "S7": {
+      "nodoc_deadline_state": "timeout",
+      "nodoc_prior_observed_at_retained": true,
+      "nodoc_prior_snapshot_retained": true,
+      "nodoc_sigterm_exit": 143,
+      "nodoc_sigterm_prior_observed_at_retained": true,
+      "nodoc_sigterm_prior_retained": true,
+      "nodoc_sigterm_state": "cancelled",
+      "nodoc_sigterm_synthetic": true,
+      "sigint_codex_cancelled": true,
+      "sigint_exit": 130,
+      "sigint_grok_ok": true,
+      "sigterm_codex_cancelled": true,
+      "sigterm_exit": 143,
+      "sigterm_grace_codex_cancelled": true,
+      "sigterm_grace_exit": 143,
+      "sigterm_grace_grok_ok": true,
+      "sigterm_grace_observed_at_advanced": true,
+      "sigterm_grace_state": "timeout",
+      "sigterm_grok_ok": true,
+      "sigterm_ui_rendered": true,
+      "status": "passed"
+    },
+    "absence-busy-d50": {
+      "dolgorae_absent_docs_ok": true,
+      "dolgorae_absent_usage_ok": true,
+      "dolgorae_auto_starts": 0,
+      "dolgorae_disabled_docs_ok": true,
+      "dolgorae_disabled_usage_ok": true,
+      "gaebokchi_disabled_docs_ok": true,
+      "gaebokchi_removed_docs_ok": true,
+      "sanho_disabled_usage_ok": true,
+      "sanho_removed_usage_ok": true,
+      "status": "passed",
+      "subdirectory_not_in_workspace": true,
+      "unmanaged_not_in_workspace": true,
+      "usage_busy_code": "busy",
+      "usage_busy_status": 429,
+      "usage_max_in_flight": 1
+    },
+    "security-privacy": {
+      "ambient_canaries_stripped": true,
+      "gaebokchi_env_strict": true,
+      "git_indexes_unchanged": true,
+      "git_optional_locks_zero": true,
+      "health_probe_only_version_json": true,
+      "mutation_controls": 0,
+      "native_privacy_canaries_present": true,
+      "read_only_source_check": "TestToolReadOnly",
+      "remote_privacy_samples": 59,
+      "sanho_mutating_calls": 0,
+      "sanho_refresh_flags": 0,
+      "status": "passed",
+      "untrusted_escaped_wire": true,
+      "untrusted_inert_dom": true
+    }
+  }
+}

@@ -61,8 +61,7 @@ Decisions: D27, D28, D29, D34, D36, D46. External members: none.
   interruption, deadline and snapshot retention in scenario 7. Mutual removal
   and disablement from §5.4 passed on the same Host.
   [Reproduce the E24-T4 checks](../../TESTING.md#e24-t4-sanho-and-gaebokchi-qualification).
-  Sanho's poll-safe home digest, the delivered handshakes and physical-device
-  checks belong to E25-T2.
+  Sanho's poll-safe home digest and the delivered handshakes belong to E25-T2.
 - Sanho: the delivered EPIC-004 build, pinned by version and handshake
   contract identity, plus v0.2.10 for the fallback check; an isolated
   `SANHO_HOME`, an isolated docs repository and application worktrees in
@@ -70,7 +69,10 @@ Decisions: D27, D28, D29, D34, D36, D46. External members: none.
 - Gaebokchi: the delivered EPIC-016 build, pinned by version and
   `read_schemas`, run against fixture configuration and fake provider
   programs only: no credentials, no Keychain, no network to a provider.
-- A remote phone browser and Gul.app.
+- An isolated remote-mode browser at a phone viewport and Gul.app (as
+  authorized by Master on 2026-12-08 in [§9](#9-progress-log) for headed
+  Chrome remote/desktop execution); physical handset checks remain recorded
+  as `unverified` unless Master separately authorizes a live device run.
 
 ### 5.2 Scenarios
 
@@ -123,6 +125,8 @@ Remove Sanho, then Gaebokchi. Expected: the other view keeps working
 Pinned Sanho and Gaebokchi identities, the Gul candidate commit,
 per-scenario results, Sanho home digests before and after scenario 4, and
 redacted logs, kept in Gul.
+
+[Promoted E25-T2 evidence](../../evidence/aquarium/E25-T2/external-handoff/7a9d52ec1b353b1b5f0c7941dd3ef0c0ab4dc97b3b8fa7fdb2deb24bda6e121d/manifest.json)
 
 ## 6. Completion criteria
 

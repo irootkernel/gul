@@ -1,0 +1,71 @@
+{
+  "chrome_version": "Google Chrome 158.0.8127.108",
+  "cleanup": {
+    "remaining_processes": 0,
+    "remaining_scratch": 0,
+    "remaining_sockets": 0
+  },
+  "commands": {
+    "TestToolReadOnly": 0,
+    "git diff --check": 0,
+    "make app": 0,
+    "make check": 0,
+    "scripts/check-sot.sh": 0,
+    "scripts/test-sot.mjs": 0
+  },
+  "live_seconds": 519.659,
+  "protected_after": {
+    ".config/gaebokchi": {
+      "entries": 2,
+      "exists": true,
+      "metadata_sha256": "sha256:1c4082cbc3c884490f167bc6d9ebb99d9667e048b25aa30324ab95406e512fcb"
+    },
+    ".dolgorae": {
+      "entries": 414,
+      "exists": true,
+      "metadata_sha256": "sha256:be5d69365eabad214975aae3f0f8cdc01830f56d136ba06cf75654e3337ca400"
+    },
+    ".sanho": {
+      "entries": 2215,
+      "exists": true,
+      "metadata_sha256": "sha256:325d58d72b2b8170890c684e522575c7c3016a70085a3f522e36ed471fb8fd0f"
+    },
+    ".sorage": {
+      "entries": 1174,
+      "exists": true,
+      "metadata_sha256": "sha256:fb4b2bf35edbff3f9b1233599229dba4d552ad2e0fdda1f32c578c329d01a02f"
+    },
+    "Gul": {
+      "entries": 7,
+      "exists": true,
+      "metadata_sha256": "sha256:22d9b6120530d05663309420e51f1da0143d92647c056d7905389e21d7556015"
+    }
+  },
+  "protected_before": {
+    ".config/gaebokchi": {
+      "entries": 2,
+      "exists": true,
+      "metadata_sha256": "sha256:1c4082cbc3c884490f167bc6d9ebb99d9667e048b25aa30324ab95406e512fcb"
+    },
+    ".dolgorae": {
+      "entries": 414,
+      "exists": true,
+      "metadata_sha256": "sha256:be5d69365eabad214975aae3f0f8cdc01830f56d136ba06cf75654e3337ca400"
+    },
+    ".sanho": {
+      "entries": 2215,
+      "exists": true,
+      "metadata_sha256": "sha256:325d58d72b2b8170890c684e522575c7c3016a70085a3f522e36ed471fb8fd0f"
+    },
+    ".sorage": {
+      "entries": 1174,
+      "exists": true,
+      "metadata_sha256": "sha256:fb4b2bf35edbff3f9b1233599229dba4d552ad2e0fdda1f32c578c329d01a02f"
+    },
+    "Gul": {
+      "entries": 7,
+      "exists": true,
+      "metadata_sha256": "sha256:22d9b6120530d05663309420e51f1da0143d92647c056d7905389e21d7556015"
+    }
+  }
+}

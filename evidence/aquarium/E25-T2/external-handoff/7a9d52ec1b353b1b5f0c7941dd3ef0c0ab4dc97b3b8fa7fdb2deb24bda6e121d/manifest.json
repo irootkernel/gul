@@ -1,0 +1,43 @@
+{
+  "payloads": [
+    {
+      "media_type": "application/json",
+      "path": "evidence/aquarium/E25-T2/external-handoff/7a9d52ec1b353b1b5f0c7941dd3ef0c0ab4dc97b3b8fa7fdb2deb24bda6e121d/captures.json",
+      "sha256": "sha256:63741507cb5feb9c07a1133fbd83fe6b9a608407fe8a8df2d14800770add6af6"
+    },
+    {
+      "media_type": "application/json",
+      "path": "evidence/aquarium/E25-T2/external-handoff/7a9d52ec1b353b1b5f0c7941dd3ef0c0ab4dc97b3b8fa7fdb2deb24bda6e121d/checks.json",
+      "sha256": "sha256:1da9d0c7ecbbf22291c2cab0d2e33eaa0ac22c61a97a98f2bf921e86f4d4859d"
+    },
+    {
+      "media_type": "application/json",
+      "path": "evidence/aquarium/E25-T2/external-handoff/7a9d52ec1b353b1b5f0c7941dd3ef0c0ab4dc97b3b8fa7fdb2deb24bda6e121d/pins.json",
+      "sha256": "sha256:e5c6f2b7e4531f804d261dc3e5a05055afc29ca750606ffacd0b316cfc244159"
+    },
+    {
+      "media_type": "text/plain",
+      "path": "evidence/aquarium/E25-T2/external-handoff/7a9d52ec1b353b1b5f0c7941dd3ef0c0ab4dc97b3b8fa7fdb2deb24bda6e121d/redacted-logs.txt",
+      "sha256": "sha256:85452f3d65579de32b035db8f5f5212859a066ed6a63590553586fa2c68ee031"
+    },
+    {
+      "media_type": "application/json",
+      "path": "evidence/aquarium/E25-T2/external-handoff/7a9d52ec1b353b1b5f0c7941dd3ef0c0ab4dc97b3b8fa7fdb2deb24bda6e121d/scenarios.json",
+      "sha256": "sha256:949dabc1d7bdd152aa12c3094fe9a1cee7d8f7c5d8d4cd553941395549e36da2"
+    }
+  ],
+  "purpose": "external-handoff",
+  "schema": "aquarium.promoted-evidence/v1",
+  "source": {
+    "tool": "gul-init04-acceptance"
+  },
+  "target": {
+    "capture_kind": "release-app-executable",
+    "content_sha256": "sha256:7a9d52ec1b353b1b5f0c7941dd3ef0c0ab4dc97b3b8fa7fdb2deb24bda6e121d",
+    "git_head": "d9f1859ccc8b1c66f415b7d4d2e96bc5c7b26b6b"
+  },
+  "work_unit": {
+    "id": "E25-T2",
+    "kind": "task"
+  }
+}

@@ -1796,3 +1796,40 @@ Set `candidate_sha256` from the successful receipt and omit the `sha256:`
 prefix. The live watchdog stops the campaign at 600 seconds and starts
 teardown. A passing campaign includes teardown in its measured time.
 App packaging and repository gates have separate time limits.
+
+### E25-T2 INIT-04 acceptance
+
+Run on an interactive macOS arm64 host that can start the packaged desktop
+window, bind loopback and Unix sockets, and launch Chrome 158 directly.
+Use the five Gate K4 binaries in `/tmp/init04-isolated-bins` and grant the
+runner macOS Accessibility access (or allow the `gul_test_probe` WKWebView
+fallback, which records `candidate_ax: "unverified"`). The
+[INIT-04 runner guide](test/acceptance/init04/README.md) lists the fixture,
+redaction, and evidence boundaries.
+
+```sh
+bash scripts/with-test-go.sh python3 -B test/acceptance/init04/run.py --preflight
+
+receipt_dir=$(mktemp -d /tmp/gul-init04-receipt.XXXXXX)
+bash scripts/with-test-go.sh python3 -B test/acceptance/init04/run.py \
+  --bins-dir /tmp/init04-isolated-bins \
+  --receipt "$receipt_dir/receipt.json" --allow-dirty \
+  --expected-head d9f1859ccc8b1c66f415b7d4d2e96bc5c7b26b6b \
+  --promote-dir "$PWD/evidence/aquarium/E25-T2"
+
+python3 -B test/acceptance/init04/run.py \
+  --verify "evidence/aquarium/E25-T2/external-handoff/$candidate_sha256" \
+  --expected-head d9f1859ccc8b1c66f415b7d4d2e96bc5c7b26b6b
+```
+
+Set `candidate_sha256` from the successful receipt and omit the `sha256:`
+prefix. The live campaign executes INIT-04 §5.2–§5.4 primarily through the
+isolated host API and headed Chrome 158 `390x844` (remote Serve path,
+`desktop_authority: false`), plus area rendering checks across packaged
+`Gul Candidate.app` (AX or `gul_test_probe` WKWebView) and headed Chrome 158
+`1440x900` (desktop viewport). It checks byte-for-byte `SANHO_HOME` tree
+invariance across all five poll-safe states, checks before/after snapshots of
+all five protected user directories, and enforces `0/0/0` teardown cleanup
+within the 600-second live campaign timer (enforced by a live watchdog alarm
+and recorded `live_seconds <= 600`). App packaging and repository gates run
+outside the live timer.
