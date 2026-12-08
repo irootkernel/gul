@@ -91,14 +91,6 @@ func (c invocation) execute(ctx context.Context, input Input, planned bool) (Res
 		(len(response.Schemas) == 0 || remote && !contracts.HasRemoteProjection(response)) {
 		return Result{}, incompatible()
 	}
-	completed := false
-	if c.target.Registration.ID == domain.ToolGaebokchi && op.Class == "read_with_effect" {
-		release, failure := c.router.reserveRefresh(remote)
-		if failure != nil {
-			return Result{}, failure
-		}
-		defer func() { release(completed) }()
-	}
 	result, failure := c.dispatch(ctx, op, policy, response, wire)
 	if failure != nil {
 		return Result{}, failure
@@ -117,7 +109,6 @@ func (c invocation) execute(ctx context.Context, input Input, planned bool) (Res
 		result.Status = http.StatusNoContent
 	}
 	result.Key = key
-	completed = failure == nil
 	return result, failure
 }
 

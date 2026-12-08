@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -17,6 +18,7 @@ import (
 	"github.com/rootkernel/gul/internal/cockpit/clirunner"
 	"github.com/rootkernel/gul/internal/cockpit/contracts"
 	"github.com/rootkernel/gul/internal/cockpit/fanin"
+	"github.com/rootkernel/gul/internal/cockpit/router"
 	"github.com/rootkernel/gul/internal/cockpit/serviceclient"
 	settingsconfig "github.com/rootkernel/gul/internal/config"
 	"github.com/rootkernel/gul/internal/domain"
@@ -24,6 +26,148 @@ import (
 	"github.com/rootkernel/gul/internal/storage"
 	"github.com/rootkernel/gul/internal/workspace"
 )
+
+func TestGaebokchiSnapshotObservesRegistrationWithoutProbing(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	binary := filepath.Join(root, "gaebokchi")
+	reg := domain.ToolRegistration{ID: domain.ToolGaebokchi, Enabled: true, Remote: true,
+		Locator: domain.ToolLocator{Kind: domain.LocatorBinary, Path: binary},
+		Pin:     domain.ToolPin{Kind: domain.PinExactVersion, Value: "v0.1.1"},
+		CLI: &domain.ToolCLI{TargetMode: domain.TargetNone, DeadlineMillis: 700,
+			Environment: map[string]string{"HOME": root, "TMPDIR": root, "PATH": root}}}
+	configRoot := filepath.Join(root, "settings")
+	if err := os.Mkdir(configRoot, 0700); err != nil {
+		t.Fatal(err)
+	}
+	store, err := settingsconfig.Open(configRoot, settingsconfig.Record{
+		Port: 1, Tools: map[domain.ToolID]domain.ToolRegistration{reg.ID: reg},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	registry := newCockpitRegistry(store, nil, principalTools{}, nil, nil)
+	t.Cleanup(registry.close)
+	r := router.New(registry.resolve)
+	r.ConfigureUsage(registry.resolveUsageSnapshot, nil)
+	access := router.Access{Ingress: router.Desktop, ShellOrigin: "https://127.0.0.1:1234",
+		Current: func(context.Context) (router.Identity, error) {
+			return router.Identity{SubjectID: "owner", PrincipalRef: "gul:00000000-0000-4000-8000-000000000001"}, nil
+		}}
+	invoke := func(operation string, status int, code string) router.Result {
+		t.Helper()
+		out, failure := r.Invoke(t.Context(), access, router.Input{Request: router.Request{Tool: reg.ID, Operation: operation}})
+		if status == http.StatusOK && failure != nil || status != http.StatusOK &&
+			(failure == nil || failure.Status != status || failure.Error.Code != code) {
+			t.Fatalf("%q state=%q failure=%+v want %d/%s", operation, out.State, failure, status, code)
+		}
+		return out
+	}
+	write := func(path, body string, mode os.FileMode) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(body), mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mode := func(value string) { write(binary+".mode", value+"\n", 0600) }
+	calls := func(want string) {
+		t.Helper()
+		raw, err := os.ReadFile(binary + ".calls")
+		if string(raw) != want || (err != nil && (want != "" || !errors.Is(err, os.ErrNotExist))) {
+			t.Fatalf("processes = %q, want %q (%v)", raw, want, err)
+		}
+	}
+	const script = `#!/bin/sh
+read -r mode < "$0.mode"
+printf '%s %s\n' "$PWD" "$*" >> "$0.calls"
+if [ "$*" = "version --json" ]; then
+    [ "$mode" != probe-fails ] || kill -TERM "$$"
+    printf '%s\n' '{"name":"gaebokchi","version":"v0.1.1"}'
+    exit
+fi
+[ "$*" = "--json" ] || exit 2
+printf '%s\n' "private stderr" >&2
+case "$mode" in
+    fail) exit 1 ;;
+    cancel) exit 130 ;;
+    timeout) trap 'exit 143' TERM; while :; do /bin/sleep 0.1; done ;;
+    *) printf '%s\n' '{"results":[{"target_id":"codex:0","provider":"codex","account":"<b>A&B</b>","status":"ok","used_percent":7,"private":"sensitive"}]}' ;;
+esac
+`
+	invoke("snapshot", 503, "unavailable")
+	write(binary, script, 0600)
+	invoke("snapshot", 503, "unavailable")
+	if err := os.Chmod(binary, 0700); err != nil {
+		t.Fatal(err)
+	}
+	mode("probe-fails")
+	if out := invoke("snapshot", 200, ""); out.State != "empty" || out.Data != nil || out.ObservedAt != nil {
+		t.Fatalf("cold snapshot: %+v", out)
+	}
+	calls("")
+	invoke("", 503, "unavailable")
+	invoke("snapshot", 503, "unavailable")
+	calls("/ version --json\n")
+	mode("ready")
+	first := invoke("", 200, "")
+	if first.State != "ready" || first.ObservedAt == nil || first.ObservedAt.Location() != time.UTC ||
+		!strings.Contains(string(first.Data), `"account":"\u003cb\u003eA\u0026B\u003c/b\u003e"`) ||
+		strings.Contains(string(first.Data), "sensitive") || strings.Contains(string(first.Data), "private stderr") {
+		t.Fatalf("refreshed snapshot: %+v", first)
+	}
+	for _, origin := range []router.Ingress{router.Desktop, router.Remote} {
+		access.Ingress = origin
+		if out := invoke("snapshot", 200, ""); out.State != "ready" || string(out.Data) != string(first.Data) ||
+			out.ObservedAt == nil || !out.ObservedAt.Equal(*first.ObservedAt) {
+			t.Fatalf("%s cached result: %+v", origin, out)
+		}
+	}
+	calls("/ version --json\n/ version --json\n/ --json\n")
+	access.Ingress = router.Desktop
+	mode("fail")
+	invoke("", 502, "USAGE_QUERY_FAILED")
+	for _, state := range []string{"cancelled", "timeout", "ready"} {
+		operation := ""
+		switch state {
+		case "cancelled":
+			mode("cancel")
+		case "timeout":
+			mode(state)
+		case "ready":
+			operation = "snapshot"
+		}
+		out := invoke(operation, 200, "")
+		if out.State != state || string(out.Data) != string(first.Data) || out.ObservedAt == nil || !out.ObservedAt.Equal(*first.ObservedAt) {
+			t.Fatalf("%s failed to retain the snapshot: %+v", state, out)
+		}
+	}
+	save := func() {
+		t.Helper()
+		record, err := store.Get()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := store.Update(record.Revision, func(record *settingsconfig.Record) error {
+			record.Tools[reg.ID] = reg
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		registry.invalidate(reg.ID)
+	}
+	reg.CLI.DeadlineMillis = 800
+	save()
+	if out := invoke("snapshot", 200, ""); out.State != "empty" || out.Data != nil || out.ObservedAt != nil {
+		t.Fatalf("replacement inherited old usage: %+v", out)
+	}
+	reg.Pin.Value = "v0.1.2"
+	save()
+	invoke("", 409, "incompatible")
+	invoke("snapshot", 409, "incompatible")
+	calls("/ version --json\n/ version --json\n/ --json\n/ --json\n/ --json\n/ --json\n/ version --json\n")
+}
 
 func TestCockpitRegistryRetainsIncompatibleRegistrationAcrossExposureChanges(t *testing.T) {
 	root := t.TempDir()

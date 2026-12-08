@@ -166,6 +166,38 @@ func (r *cockpitRegistry) resolve(ctx context.Context, tool domain.ToolID, id st
 	return r.resolveMode(ctx, tool, id, remote, false)
 }
 
+func (r *cockpitRegistry) resolveUsageSnapshot(_ context.Context, tool domain.ToolID, id string, remote bool) (router.Target, error) {
+	entry := r.registered[domain.ToolGaebokchi]
+	epoch := entry.registrationEpoch.Load()
+	reg, err := r.scopedRegistration(tool, id, remote)
+	if err != nil {
+		return router.Target{}, err
+	}
+	info := cockpitTarget(reg.Locator.Path, false)
+	if info == nil || !info.Mode().IsRegular() || info.Mode().Perm()&0111 == 0 {
+		return router.Target{}, serviceclient.ErrUnavailable
+	}
+	current := r.currentUsageRegistration(reg, entry, epoch, info)
+	entry.mu.Lock()
+	defer entry.mu.Unlock()
+	if !current() {
+		return router.Target{}, serviceclient.ErrUnavailable
+	}
+	target := router.Target{Registration: reg, CurrentRegistration: current}
+	if reflect.DeepEqual(entry.configured, reg) && sameCockpitTarget(entry.target, info) && entry.err != nil {
+		return target, entry.err
+	}
+	return target, nil
+}
+
+func (r *cockpitRegistry) currentUsageRegistration(reg domain.ToolRegistration, entry *cockpitRegistration, epoch uint64, info os.FileInfo) func() bool {
+	return func() bool {
+		current, err := r.store.Get()
+		return err == nil && reflect.DeepEqual(current.Tools[reg.ID], reg) &&
+			sameCockpitTarget(info, cockpitTarget(reg.Locator.Path, false)) && entry.registrationEpoch.Load() == epoch
+	}
+}
+
 func (r *cockpitRegistry) resolveLibrary(ctx context.Context, tool domain.ToolID, id string, remote bool) (router.Target, error) {
 	return r.resolveMode(ctx, tool, id, remote, true)
 }
@@ -242,6 +274,11 @@ func (r *cockpitRegistry) resolveTarget(ctx context.Context, tool domain.ToolID,
 	}
 	var service *serviceclient.Client
 	var cli *clirunner.Tool
+	if tool == domain.ToolGaebokchi {
+		epoch := entry.registrationEpoch.Load()
+		info := cockpitTarget(reg.Locator.Path, false)
+		target.CurrentRegistration = r.currentUsageRegistration(reg, entry, epoch, info)
+	}
 	if fresh {
 		service, err = freshLibraryService(ctx, reg, binding)
 	} else {
@@ -253,16 +290,19 @@ func (r *cockpitRegistry) resolveTarget(ctx context.Context, tool domain.ToolID,
 	// A registration update may have raced discovery. Recheck the tool row
 	// before handing old endpoint or exposure policy back to the router.
 	latest, err := r.store.Get()
-	if err != nil || !reflect.DeepEqual(latest.Tools[tool], reg) {
+	if err != nil || !reflect.DeepEqual(latest.Tools[tool], reg) ||
+		target.CurrentRegistration != nil && !target.CurrentRegistration() {
 		if fresh && service != nil {
 			service.CloseIdleConnections()
 		}
 		return target, serviceclient.ErrUnavailable
 	}
 	target.Service, target.Policies, target.CLI = service, binding.Policies, cli
-	target.CurrentRegistration = func() bool {
-		current, err := r.store.Get()
-		return err == nil && reflect.DeepEqual(current.Tools[tool], reg)
+	if target.CurrentRegistration == nil {
+		target.CurrentRegistration = func() bool {
+			current, err := r.store.Get()
+			return err == nil && reflect.DeepEqual(current.Tools[tool], reg)
+		}
 	}
 	target.ObserveIncompatible = func() {
 		entry.mu.Lock()
@@ -322,11 +362,12 @@ func (r *cockpitRegistry) verifyLocked(ctx context.Context, entry *cockpitRegist
 	target := cockpitTarget(path, hasService)
 	sameTarget := entry.targetPath == path && sameCockpitTarget(entry.target, target)
 	sameRegistration := sameTarget && reflect.DeepEqual(entry.configured, reg)
-	if !refreshLoopback && sameRegistration && (entry.service != nil || entry.cli != nil || entry.err != nil) &&
+	cachedFailure := entry.err != nil && (reg.ID != domain.ToolGaebokchi || errors.Is(entry.err, contracts.ErrIncompatible))
+	if !refreshLoopback && sameRegistration && (entry.service != nil || entry.cli != nil || cachedFailure) &&
 		(entry.service == nil || entry.service.VerifyBinding() == nil) {
 		return entry.service, entry.cli, entry.err
 	}
-	if !refreshLoopback && sameTarget && entry.err != nil {
+	if !refreshLoopback && sameTarget && cachedFailure {
 		previous := entry.configured
 		previous.Remote, previous.WorkspaceIDs = reg.Remote, reg.WorkspaceIDs
 		if reflect.DeepEqual(previous, reg) {
@@ -369,7 +410,7 @@ func (r *cockpitRegistry) verifyLocked(ctx context.Context, entry *cockpitRegist
 		return nil, nil, serviceclient.ErrUnavailable
 	}
 	entry.service, entry.cli = service, cli
-	if errors.Is(err, contracts.ErrIncompatible) {
+	if reg.ID == domain.ToolGaebokchi || errors.Is(err, contracts.ErrIncompatible) {
 		entry.err = err
 	}
 	return entry.service, entry.cli, err

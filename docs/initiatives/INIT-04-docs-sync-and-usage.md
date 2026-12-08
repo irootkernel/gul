@@ -133,9 +133,13 @@ E25 are Completed and E25-T2 has passed (D44).
 - R5-17: E24-T1 treats an empty siblings array as “none reported” and retries
   a returned `registry_lock_timeout` once inside the explicit request.
   Sanho TASK-015 and Gul E25-T1 own the sibling signal and polling backoff.
-- R2-23 and R5-22 remain with E24-T2. For R2-25, the split adapters E24-T1
-  and E24-T2 keep registration and execution independent. E24-T3 owns
-  tool availability in the views.
+- E24-T2 resolves R2-23 and R5-22. Mac Settings defaults the registered
+  deadline to 60 seconds. A complete document drained during SIGTERM grace
+  replaces the snapshot and fetch time. A deadline without a document returns
+  `timeout` and retains any prior data and time. The [pinned fixture test](../../TESTING.md#e24-t2-gaebokchi-v011-contract)
+  covers the current-output contract for [scenarios 5–7](#52-scenarios).
+  For R2-25, E24-T3 owns tool availability in the views, building on the
+  independent E24-T1 and E24-T2 adapters.
 - Gaebokchi R5-20 (dropping `DOLGORAE_ACTOR_TOKEN`) and R5-23/R1-25 (error
   entries for exits 1, 130 and 143).
 - Specification item 7: Sanho `--refresh` stays excluded.

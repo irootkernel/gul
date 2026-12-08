@@ -400,6 +400,34 @@ Each subtest uses its own checkout, host and Gaori environment.
   checkout and checks that its open Watch changes from empty to current
   with zero runs and a later observation time.
 
+### E24-T2 Gaebokchi v0.1.1 contract
+
+`TestGaebokchiV011Contract` uses `/tmp/init04-isolated-bins/gaebokchi-v0.1.1`
+from Gaebokchi commit `8c06acf2ea8c22afd977fef103a4d582330b9a7c`, SHA-256
+`9fb792b52a1de7a5de87546811911546a805f05c900a870d9ca640bac62433ff`. It skips
+only when `GUL_E24_GAEBOKCHI_BIN` is unset. A missing or mismatched pin fails
+the test.
+
+The reusable fixture in `test/acceptance/gaebokchifixture/fixture.go` gives
+each test a disposable `HOME`, `TMPDIR` and fake-provider-only `PATH` in physical
+temporary directories. It writes the fixture configuration and records
+provider calls. The real-binary test checks zero provider calls on probing,
+exit 0/1/2 and a native 143 with both completed and cancelled rows. The
+fixture Codex and Grok programs exchange the pinned producer's JSONL
+responses locally. E24-T4 can reuse the fixture and these contract checks.
+
+Run in order with prepared dependency caches and external network blocked.
+
+```sh
+bun run typecheck && bun test frontend && make generate-frontend && make frontend-check
+GUL_E24_GAEBOKCHI_BIN=/tmp/init04-isolated-bins/gaebokchi-v0.1.1 \
+  bash scripts/with-test-go.sh go test -race -count=1 -timeout=5m \
+  ./internal/domain ./internal/config ./internal/settings ./internal/cockpit/... \
+  ./internal/delivery/api ./internal/host ./internal/archtest
+bash scripts/with-test-go.sh bash scripts/check-go.sh
+bash scripts/check-sot.sh && node scripts/test-sot.mjs && git --no-pager diff --check
+```
+
 ### E24-T1 Sanho v0.2.10 contract
 
 `TestSanhoV0210Contract` uses the isolated

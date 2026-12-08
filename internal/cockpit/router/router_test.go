@@ -535,7 +535,115 @@ func TestSanhoRouterRejectsInternalAndBackgroundReadsBeforeResolving(t *testing.
 	}
 }
 
-func TestGaebokchiRefreshOnlyThrottlesSuccessfulRemoteCompletion(t *testing.T) {
+func TestGaebokchiRemoteDisabledIsDeniedBeforeBusy(t *testing.T) {
+	reg := domain.ToolRegistration{ID: domain.ToolGaebokchi, Enabled: true}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	entered := make(chan struct{})
+	r := New(func(ctx context.Context, _ domain.ToolID, _ string, remote bool) (Target, error) {
+		if remote {
+			t.Error("remote-disabled refresh reached the subprocess resolver")
+			return Target{}, clirunner.ErrRemote
+		}
+		close(entered)
+		<-ctx.Done()
+		return Target{}, ctx.Err()
+	})
+	r.ConfigureUsage(func(context.Context, domain.ToolID, string, bool) (Target, error) {
+		return Target{Registration: reg}, nil
+	}, nil)
+	input := Input{Request: Request{Tool: reg.ID}}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		r.Invoke(ctx, access(Desktop, time.Time{}), input)
+	}()
+	defer func() {
+		cancel()
+		<-done
+	}()
+	select {
+	case <-entered:
+	case <-ctx.Done():
+		t.Fatal("Mac refresh did not reserve the slot")
+	}
+	if _, f := r.Invoke(ctx, access(Desktop, time.Time{}), input); f == nil ||
+		f.Status != http.StatusTooManyRequests || f.Error.Code != "busy" {
+		t.Fatalf("active Mac refresh failed to hold the slot: %+v", f)
+	}
+	if _, f := r.Invoke(ctx, access(Remote, time.Time{}), input); f == nil ||
+		f.Status != http.StatusForbidden || f.Error.Code != "denied" {
+		t.Fatalf("remote-disabled refresh should be denied before busy: %+v", f)
+	}
+}
+
+func TestGaebokchiDeadlinePublishesGraceSnapshot(t *testing.T) {
+	root := t.TempDir()
+	binary := filepath.Join(root, "gaebokchi")
+	const script = `#!/bin/sh
+if [ "$*" = "version --json" ]; then
+    printf '%s\n' '{"name":"gaebokchi","version":"v0.1.1"}'
+    exit
+fi
+[ "$*" = "--json" ] || exit 2
+if [ ! -f "$HOME/deadline" ]; then
+    printf '%s\n' '{"results":[{"target_id":"codex:0","provider":"codex","status":"ok","used_percent":3}]}'
+    exit
+fi
+publish() {
+    printf '%s\n' '{"results":[{"target_id":"codex:0","provider":"codex","status":"ok","used_percent":6}]}'
+    exit 143
+}
+trap publish TERM
+while :; do /bin/sleep 0.1; done
+`
+	if err := os.WriteFile(binary, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	reg := domain.ToolRegistration{ID: domain.ToolGaebokchi, Enabled: true, Remote: true,
+		Locator: domain.ToolLocator{Kind: domain.LocatorBinary, Path: binary},
+		Pin:     domain.ToolPin{Kind: domain.PinExactVersion, Value: "v0.1.1"},
+		CLI: &domain.ToolCLI{TargetMode: domain.TargetNone, DeadlineMillis: 1000,
+			Environment: map[string]string{"HOME": root, "TMPDIR": root, "PATH": root}}}
+	tool, err := clirunner.New().Register(t.Context(), reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := New(func(context.Context, domain.ToolID, string, bool) (Target, error) {
+		return Target{Registration: reg, CLI: tool}, nil
+	})
+	r.ConfigureUsage(func(context.Context, domain.ToolID, string, bool) (Target, error) {
+		return Target{Registration: reg}, nil
+	}, nil)
+	mac := access(Desktop, time.Time{})
+	invoke := func(operation string) Result {
+		t.Helper()
+		out, failure := r.Invoke(t.Context(), mac, Input{Request: Request{Tool: reg.ID, Operation: operation}})
+		if failure != nil {
+			t.Fatalf("%q: %+v", operation, failure)
+		}
+		return out
+	}
+	prior := invoke("")
+	if prior.State != "ready" || prior.ObservedAt == nil || !strings.Contains(string(prior.Data), `"used_percent":3`) {
+		t.Fatalf("initial snapshot: %+v", prior)
+	}
+	if err := os.WriteFile(filepath.Join(root, "deadline"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	timedOut := invoke("")
+	if timedOut.State != "timeout" || timedOut.ObservedAt == nil || !timedOut.ObservedAt.After(*prior.ObservedAt) ||
+		!strings.Contains(string(timedOut.Data), `"used_percent":6`) {
+		t.Fatalf("deadline did not return the new grace document: %+v", timedOut)
+	}
+	cached := invoke("snapshot")
+	if cached.State != "ready" || cached.ObservedAt == nil || !cached.ObservedAt.Equal(*timedOut.ObservedAt) ||
+		string(cached.Data) != string(timedOut.Data) {
+		t.Fatalf("deadline grace document did not replace the snapshot: %+v", cached)
+	}
+}
+
+func TestGaebokchiRefreshCooldownStartsAtAdmission(t *testing.T) {
 	binary := filepath.Join(t.TempDir(), "gaebokchi")
 	script := `#!/bin/sh
 if [ "$1" = version ]; then
@@ -561,40 +669,49 @@ printf '%s\n' '{"results":[]}'
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := New(func(context.Context, domain.ToolID, string, bool) (Target, error) {
+	resolve := func(context.Context, domain.ToolID, string, bool) (Target, error) {
 		return Target{CLI: tool, Registration: reg}, nil
-	})
+	}
+	now := time.Date(2026, 12, 8, 0, 0, 0, 0, time.UTC)
+	r := New(resolve)
+	r.ConfigureUsage(resolve, func() time.Time { return now })
 	input := Input{Request: Request{Tool: reg.ID}}
+	snapshot := Input{Request: Request{Tool: reg.ID, Operation: "snapshot"}}
 	remote := access(Remote, time.Time{})
-	if _, f := r.Invoke(t.Context(), remote, input); f == nil || !r.refreshUntil.IsZero() {
+	for _, request := range []Input{input, snapshot} {
+		if _, f := r.Read(t.Context(), remote, request); f == nil || f.Status != http.StatusForbidden {
+			t.Fatalf("background usage admitted: %+v", f)
+		}
+	}
+	if _, f := r.Invoke(t.Context(), remote, input); f == nil || f.Error.Code != "USAGE_QUERY_FAILED" ||
+		!r.refreshUntil.Equal(now.Add(5*time.Minute)) {
 		t.Fatalf("failed remote refresh: failure=%+v until=%v", f, r.refreshUntil)
 	}
-	before := time.Now()
-	if _, f := r.Invoke(t.Context(), remote, input); f != nil {
-		t.Fatalf("retry after failed refresh: %+v", f)
-	}
 	until := r.refreshUntil
-	if until.Before(before.Add(5*time.Minute)) || until.After(time.Now().Add(5*time.Minute)) {
-		t.Fatalf("remote cooldown was not recorded at completion: %v", until)
+	if _, f := r.Invoke(t.Context(), remote, input); f == nil || f.Status != http.StatusTooManyRequests ||
+		f.Error.Code != "usage_cooldown" || f.Error.Class != contracts.ActionUnavailable || f.Error.Retryable || len(f.Header) != 0 {
+		t.Fatalf("cooldown after a failed refresh with no cache: %+v", f)
 	}
-	if _, f := r.Invoke(t.Context(), remote, input); f == nil || f.Status != http.StatusTooManyRequests {
-		t.Fatalf("remote cooldown: %+v", f)
-	}
-	release, failure := r.reserveRefresh(false)
-	if failure != nil {
-		t.Fatalf("local reservation: %+v", failure)
-	}
-	if _, f := r.Invoke(t.Context(), access(Desktop, time.Time{}), input); f == nil || f.Status != http.StatusTooManyRequests {
-		t.Fatalf("single-flight limit: %+v", f)
-	}
-	release(true)
 	for _, origin := range []Ingress{Local, Desktop} {
 		if _, f := r.Invoke(t.Context(), access(origin, time.Time{}), input); f != nil {
 			t.Fatalf("%s refresh during remote cooldown: %+v", origin, f)
 		}
 	}
+	cached, f := r.Invoke(t.Context(), remote, snapshot)
+	if f != nil || cached.State != "ready" || cached.ObservedAt == nil || !r.refreshUntil.Equal(until) {
+		t.Fatalf("Mac refresh changed the cooldown or lost the snapshot: %+v %+v", cached, f)
+	}
+	now = until.Add(-time.Nanosecond)
+	if _, f := r.Invoke(t.Context(), remote, input); f == nil || f.Error.Code != "usage_cooldown" ||
+		f.Header.Get("X-Gul-Usage-Fetched-At") != cached.ObservedAt.Format(time.RFC3339) {
+		t.Fatalf("remote cooldown before the boundary: %+v", f)
+	}
+	now = until
+	if _, f := r.Invoke(t.Context(), remote, input); f != nil {
+		t.Fatalf("remote cooldown after five minutes: %+v", f)
+	}
 	log, err := os.ReadFile(binary + ".calls")
-	if err != nil || string(log) != "xxxx" || !r.refreshUntil.Equal(until) {
+	if err != nil || string(log) != "xxxx" || !r.refreshUntil.Equal(until.Add(5*time.Minute)) {
 		t.Fatalf("subprocess log=%q remote cooldown=%v err=%v", log, r.refreshUntil, err)
 	}
 }

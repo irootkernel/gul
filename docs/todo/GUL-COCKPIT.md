@@ -456,38 +456,52 @@ Sanho:
 
 Gaebokchi:
 
-- `gaebokchi --json` always uses the network and the provider logins, so it
-  is a read with effect. Gul runs it only on an explicit user action, one at
-  a time, and never as a health probe; `version --json` is the health probe.
-- Gaebokchi keeps no cache. Gul holds the last snapshot in memory and shows
-  when it was fetched. A refresh from a remote origin is allowed with the Gul
-  session, at most once every 5 minutes.
-- Exit 1 normally comes with a complete snapshot. Rows carry their own
-  `status`; an unknown status is a failure row without a number, and nothing
-  is retried automatically.
-- Gul checks stdout for a parsable document before it looks at the exit
-  code. An interrupted query (exit 130 or 143) may still print one, in which
-  resolved rows keep their status and unresolved rows are `cancelled`.
-  Without a parsable document Gul keeps the previous snapshot.
+- `version --json` verifies the registered exact version. Gul runs that
+  probe and the explicit `gaebokchi --json` refresh in `/` with the declared
+  environment. The refresh contacts providers and runs one at a time across
+  the Mac and remote browsers.
+- Authenticated Cockpit Invoke uses `operation: "snapshot"` on entry. It checks
+  the executable and prior verification, then returns `empty` or `ready` without
+  a subprocess. An unavailable executable or observed verification failure
+  returns 503 `unavailable`, and known incompatibility returns 409. A `ready`
+  response includes the registration's in-memory `data.results` and UTC
+  `observed_at`.
+- An explicit Invoke with `operation: ""` checks registration availability
+  and browser exposure before reserving the refresh slot. An active refresh
+  returns 429 `busy` to eligible callers. Otherwise, a remote refresh within
+  five minutes of the last admitted remote refresh returns 429
+  `usage_cooldown`. The interval includes
+  failed and interrupted refreshes. The Mac does not advance it. The cooldown
+  response includes `X-Gul-Usage-Fetched-At` when a current snapshot exists.
+- A complete bare stdout document within the byte limit replaces the snapshot
+  on exit 0, 1, 130 or 143. Resolved rows keep their status. Unresolved rows
+  in an interrupt document are `cancelled`. Exit 1 without a document and
+  exit 2 return 502 `USAGE_QUERY_FAILED`. Overflow returns 502 `output_overflow`.
+  Failures preserve the last snapshot. An unrecognized row status becomes
+  `unknown_status` without a number. Gul does not retry the query.
 - A Grok row with `status: ok` and 0% may be Gaebokchi's convention for an
   omitted percentage. Gul labels it "not a measurement" and never shows a
   measured 0% (D36).
-- Gul cannot learn the target count, so the runner deadline for a usage
-  query is a registered value. Gaebokchi's formula is guidance for choosing
-  it.
+- Mac Settings supplies a registered deadline in milliseconds, initially
+  60,000. See the [sizing guidance](../operations.md#register-gaebokchi-for-usage).
+  Gul sends SIGTERM on expiration or cancellation and allows at least three
+  seconds before SIGKILL. The refresh returns 200 `timeout` for the
+  registered deadline or 200 `cancelled` for interruption. A complete grace
+  document supplies new data and a new fetch time, and subsequent snapshot
+  reads return them as `ready`. Gul can publish the document after a
+  disconnect while the registration still matches. Without a complete
+  document, the refresh retains the previous data and time when present.
 - Decision for the time before EPIC-016: Gul shows the rows without waiting.
   A row with no `period` is labelled as an unreported window and never
   assumed weekly, and no reset time is shown. Hardcoding which provider is
   5-hour would be domain logic in Gul. `period` and `reset_at` appear as soon
   as the installed Gaebokchi reports them.
-- The runner must pass the declared environment (`HOME`, `PATH`, `TMPDIR`,
-  proxy variables, the login session), or every row reads `cli_not_found`
-  from a GUI-launched Gul. It stops a query with SIGTERM and a grace period,
-  because SIGKILL can orphan provider programs.
-- `account` is a display label, shown escaped: usually a user-authored
-  alias, and for agy one of Gaebokchi's own pool labels. Usage is global.
-  Automated tests use fixtures and fake provider programs and never touch
-  credentials or the Keychain.
+- Declare `HOME`, `PATH` and `TMPDIR`. The Settings draft includes optional
+  proxy declarations. Add any login-session variables the provider needs.
+  Both browser ingresses receive the same allowlisted usage fields. Gul
+  redacts absolute paths from `account` before escaping the display text.
+  Stderr is available only in Mac-side diagnostics. Automated tests use fixture
+  configuration and fake providers.
 
 ### 4.7a E25-T1: handshake switch
 
@@ -631,6 +645,7 @@ The interface specification keeps its own open-items list. Section 10 links the 
 | 2026-12-08 | E23-T3 added six real `gaori-obsrv006` (`1212df7a`) qualification scenarios (`RunningToPassed`, `KilledToAbandoned`, `ExcerptIntegrity`, `ScopedRerunCollision`, `FailureFilePrivacy`, `UnconfiguredToConfiguredEmpty`) in `internal/host/cockpit_gaori_qualification_test.go` plus the reusable deterministic ready/release gate helper (`test/acceptance/checks/gate.go`, `testdata/ready-release.py`). Unsandboxed Go `-race -count=3` passed all 18/18 subtest runs (106.87s) with zero `/tmp/gul-gaori-*` leftovers and zero orphan processes; unset `GUL_E23_GAORI_BIN` skipped cleanly, and `TestToolReadOnly`, `bash scripts/with-test-go.sh make check`, `bash scripts/check-sot.sh`, `node scripts/test-sot.mjs`, and `git diff --check` all passed. |
 | 2026-12-08 | E23-T4 passed all 20 isolated live INIT-03 cases (`test/acceptance/init03/`, 579.239s) against the packaged `Gul Candidate.app` (`7661e9ef`) and five pinned K3 binaries. The run covered S1–S8, §5.3 remote read-only and privacy checks and rejection of Gaori `v0.1.20`, `v0.1.21` and an unknown schema major, and §5.4 CLI removal, single-flight `busy` and D50 reverse isolation. Remote Chrome 158 ran at 390×844 without desktop authority. The desktop capture used the `gul_test_probe` WKWebView fallback against the packaged app's `serve` owner. Native AX and a physical handset remain `unverified`. Teardown left no open files, owned processes or scratch paths, and all five protected trees matched their pre-run snapshots. E23 remains In Progress pending assembled Epic validation and Master closeout. See [promoted evidence](../../evidence/aquarium/E23-T4/external-handoff/7661e9ef29a444f0e6ff929d51a7785bca70507eb91c809cbdf747f91e0e6d23/manifest.json). |
 | 2026-12-08 | E24-T1 prepared the Sanho v0.2.10 explicit-request adapter and four browser DTOs. Authenticated Invoke and ListWorktrees share the Git inventory, and Watch opens no Sanho process. The pinned contract check and the R5-14/R5-17 dispositions are recorded in [TESTING.md](../../TESTING.md#e24-t1-sanho-v0210-contract) and §10. |
+| 2026-12-08 | E24-T2 verified the Usage adapter with the isolated Gaebokchi v0.1.1 pin. The real-binary race test passed for exits 0, 1, 2 and a native 143 drained after the deadline. Host and authenticated API race tests passed for cache-only reads, revoked sessions, registration replacement, stream saturation and publication after disconnect. The 12 targeted Go packages passed after scoped reruns. Go formatting, vet and module checks passed, as did the Settings typecheck, 243 frontend tests and rebuilt bundle check. [Reproduction](../../TESTING.md#e24-t2-gaebokchi-v011-contract). |
 
 ## 10. Review items for first Tasks
 
@@ -781,7 +796,7 @@ They keep display metadata and discard payloads for unsupported event kinds.
 | R1-23, R5-13 | D34 opens background polling when Sanho's TASK-015 ships. How Gul learns that from the binary, by a version bound or a handshake declaration, is not fixed | E25-T1; Sanho TASK-012 | None |
 | R5-14 | E24-T1 limits reads to authenticated explicit requests within registered worktrees. Sanho v0.2.10 runs `git status` on docs outside its inspection policy, so configured clean or process filters and fsmonitor can still run. `GIT_OPTIONAL_LOCKS=0` suppresses optional index refreshes. Gul leaves Git configuration and filters to Git. The producer item remains open. | Sanho TASK-012 | None |
 | R5-17 | Sanho v0.2.10 drops sibling lookup errors. E24-T1 treats `siblings: []` as “none reported” and retries an actual `registry_lock_timeout` once within the explicit request. The sibling signal and background polling backoff still need qualification. | Sanho TASK-015; E25-T1 | None |
-| R2-23, R5-22 | The Gaebokchi runner deadline is a registered value. Its default, its source in Settings, and what Gul shows when a query exceeds it are open | E24-T2 | None |
+| R2-23, R5-22 | Mac Settings stores the Gaebokchi runner deadline in milliseconds and defaults it to 60,000. Refresh returns `timeout` after the deadline or `cancelled` after interruption. A complete grace document replaces the data and fetch time, and subsequent snapshot reads return it as `ready`. Without a complete document, refresh keeps any prior data and timestamp. E24-T3 renders those states. | E24-T2 | None |
 | R2-25 | The registered shape coupled a worktree-scoped Sanho reader with a global Gaebokchi query in every Task, so one tool's absence or failure held the other. The renumbering splits the adapters into E24-T1 and E24-T2; the views in E24-T3 must still keep each tool's absence local | E24-T3 | None |
 
 ### E19, E30 and E31 (correlation)

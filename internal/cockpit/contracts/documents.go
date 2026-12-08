@@ -573,7 +573,7 @@ func interimHandshake(tool domain.ToolID) ([]CLIRead, []ErrorEntry, error) {
 	case domain.ToolGaebokchi:
 		usage := read("", usageSchema, true)
 		usage.Class, usage.Effects = "read_with_effect", []string{"provider-network"}
-		return []CLIRead{targetlessRead(usage), targetlessRead(read("version", "gaebokchi.version", false))}, nil, nil
+		return []CLIRead{targetlessRead(usage)}, nil, nil
 	default:
 		return nil, nil, fmt.Errorf("%w: no registered interim handshake", ErrIncompatible)
 	}

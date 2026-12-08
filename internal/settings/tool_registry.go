@@ -63,6 +63,10 @@ func (s *Service) ListToolSelection(dolgorae ToolRow, remote bool, tool domain.T
 }
 
 func (s *Service) SaveTool(ctx context.Context, expected uint64, registration domain.ToolRegistration, subject string, workspaces *workspace.Service) error {
+	if registration.ID == domain.ToolGaebokchi && registration.CLI != nil && registration.CLI.DeadlineMillis == 0 {
+		registration = registration.Clone()
+		registration.CLI.DeadlineMillis = domain.GaebokchiDefaultDeadlineMillis
+	}
 	if expected == 0 || registration.Validate() != nil {
 		return config.ErrInvalid
 	}

@@ -52,6 +52,23 @@ v0.2.10 `status` can invoke Git clean or process filters and fsmonitor
 configured for that checkout. `GIT_OPTIONAL_LOCKS=0` suppresses optional
 index refreshes. Git still applies the checkout's configuration.
 
+### Register Gaebokchi for Usage
+
+In Mac Settings, enter the absolute executable path and the exact version
+reported by `gaebokchi version --json`. The probe arguments are fixed. Declare
+`HOME`, `PATH` and `TMPDIR`. For GUI-launched Gul, include absolute provider
+CLI directories in the declared `PATH`. Add proxy and login-session variables
+only if the provider requires them. Gul passes the declared variables to
+Gaebokchi.
+
+The runner deadline defaults to 60,000 ms. Estimate it with
+`ceil(N/3) × (T + 2 s)`, where `N` is the number of configured targets and
+`T` is Gaebokchi's per-target budget. Six targets at the 20-second default
+need an estimated 44 seconds. Sixty seconds leaves margin for that setup.
+Adjust the registered value in Mac Settings for larger or slower setups.
+Gul uses it as the query deadline and then gives the process at least
+three seconds to finish after SIGTERM.
+
 ## Register the Haeryong K2 profile
 
 In Mac desktop Settings, register the profile name and physical profile

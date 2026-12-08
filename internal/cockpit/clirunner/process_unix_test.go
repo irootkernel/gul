@@ -135,22 +135,30 @@ func TestGaebokchiTerminationDrainsNativeExitAndPrioritizesOverflow(t *testing.T
 	for _, tc := range []struct {
 		name, body string
 		exit       int
+		deadline   bool
 		overflow   bool
 	}{
-		{"complete on caller cancellation", usageBody, 143, false},
-		{"partial on caller cancellation", usageBody[:12], 130, false},
-		{"overflow on caller cancellation", usageBody + strings.Repeat(" ", 100_000), 143, true},
+		{"complete on caller cancellation", usageBody, 143, false, false},
+		{"partial on caller cancellation", usageBody[:12], 130, false, false},
+		{"empty on registered deadline", "", 143, true, false},
+		{"complete on registered deadline", usageBody, 1, true, false},
+		{"overflow on caller cancellation", usageBody + strings.Repeat(" ", 100_000), 143, false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := testRunner()
 			f := newFixture(t, domain.ToolGaebokchi, fixtureSpec{Mode: "term", Body: tc.body, Exit: tc.exit})
+			if tc.deadline {
+				f.reg.CLI.DeadlineMillis = 400
+			}
 			tool := registerFixture(t, r, f)
 			r.stdoutLimit = len(usageBody)
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			done := asyncRead(t, ctx, tool, userRead("", Target{}), priorSnapshot)
 			f.waitEvents(t, "read", 1)
-			cancel()
+			if !tc.deadline {
+				cancel()
+			}
 			response := awaitRead(t, done)
 			if len(f.events(t, "term")) != 1 {
 				t.Fatal("Gaebokchi did not receive TERM")
@@ -161,9 +169,13 @@ func TestGaebokchiTerminationDrainsNativeExitAndPrioritizesOverflow(t *testing.T
 					t.Fatalf("overflow lost to cancellation: %v", response.err)
 				}
 				assertPrior(t, response.result)
-			case tc.exit == 130:
-				if response.err != nil || !response.result.Read.KeepSnapshot() {
-					t.Fatalf("partial native result: %+v", response)
+			case tc.body != usageBody:
+				want := ErrCancelled
+				if tc.deadline {
+					want = ErrTimeout
+				}
+				if !errors.Is(response.err, want) {
+					t.Fatalf("incomplete native result: %+v, want %v", response, want)
 				}
 				assertPrior(t, response.result)
 			default:

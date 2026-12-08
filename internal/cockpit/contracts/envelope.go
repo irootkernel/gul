@@ -524,7 +524,7 @@ func (r ReadResult) decodeUsage(reg ReadRegistration, input ReadInput, doc objec
 	if _, present := doc["schema"]; present {
 		return ReadResult{}, fmt.Errorf("%w: Gaebokchi snapshot must be bare", ErrIncompatible)
 	}
-	if parseErr == nil && usageRows(doc) {
+	if UsageDocumentExit(*input.ExitCode) && parseErr == nil && usageRows(doc) {
 		r.data, r.hasData = doc, true
 		return r, nil
 	}

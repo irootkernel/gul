@@ -53,7 +53,15 @@ test("tool registration defaults reflect I4 declarations and preserve environmen
   expect(newToolRegistration("gaori").cli?.targetFlag).toBe("--repo");
   expect(newToolRegistration("mulgae").cli?.targetFlag).toBe("--project-root");
   expect(newToolRegistration("sanho").cli?.environment.GIT_OPTIONAL_LOCKS).toBe("0");
-  expect(newToolRegistration("gaebokchi").cli?.targetMode).toBe("none");
+  const usage = newToolRegistration("gaebokchi");
+  expect(usage.cli?.targetMode).toBe("none");
+  expect(usage.cli?.deadlineMillis).toBe(60_000);
+  expect(usage.cli?.environment).toEqual({
+    HOME: "", PATH: "", TMPDIR: "",
+    HTTP_PROXY: "", HTTPS_PROXY: "", NO_PROXY: "", ALL_PROXY: "",
+    http_proxy: "", https_proxy: "", no_proxy: "", all_proxy: "",
+  });
+  expect(usage.pin?.value).toBe("");
   expect(newToolRegistration("haepari").pin?.kind).toBe("protocol-range");
   expect(parseToolEnvironment("PATH\nSANHO_HOME=/tmp/sanho=fixture\nGIT_OPTIONAL_LOCKS=0")).toEqual({
     PATH: "", SANHO_HOME: "/tmp/sanho=fixture", GIT_OPTIONAL_LOCKS: "0",

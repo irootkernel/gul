@@ -312,7 +312,8 @@ func TestGaebokchiPublishedExitErrorsAndCancellation(t *testing.T) {
 			t.Fatalf("exit %d: %+v cancelled=%v keep=%v", tc.exit, failure, got.Cancelled, got.KeepSnapshot())
 		}
 		got = readFixture(t, reg, `{"results":[]}`, &tc.exit)
-		if _, failed := got.Failure(); failed || got.Cancelled || got.KeepSnapshot() || got.LocalData() == nil {
+		_, failed := got.Failure()
+		if failed != (tc.exit == 2) || got.Cancelled || got.KeepSnapshot() || (got.LocalData() == nil) != (tc.exit == 2) {
 			t.Fatalf("exit %d with snapshot: %+v", tc.exit, got)
 		}
 	}

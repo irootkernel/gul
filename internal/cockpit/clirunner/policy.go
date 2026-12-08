@@ -114,24 +114,16 @@ func validatedRegistration(reg domain.ToolRegistration, lookupEnv func(string) (
 		}
 		reg.CLI.Environment["PATH"] = strings.Join(dirs, string(os.PathListSeparator))
 	}
-	validation := reg
-	if reg.ID == domain.ToolGaebokchi && argv[1] == "--contract" {
-		// The registry validator knows the default probe. Use it to check the
-		// remaining registration fields after checking the alternate probe above.
-		cli := *reg.CLI
-		cli.HandshakeArgv = nil
-		validation.CLI = &cli
-	}
-	return reg, argv, validation.Validate()
+	return reg, argv, reg.Validate()
 }
 
 func allowedHandshake(tool domain.ToolID, argv []string) bool {
 	switch tool {
 	case domain.ToolPodway:
 		return slices.Equal(argv, []string{"version", "--json", "--identity"})
-	case domain.ToolSanho:
+	case domain.ToolSanho, domain.ToolGaebokchi:
 		return slices.Equal(argv, []string{"version", "--json"})
-	case domain.ToolGaori, domain.ToolMulgae, domain.ToolGaebokchi:
+	case domain.ToolGaori, domain.ToolMulgae:
 		return slices.Equal(argv, []string{"version", "--json"}) ||
 			slices.Equal(argv, []string{"version", "--contract", "--json"})
 	default:

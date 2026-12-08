@@ -57,7 +57,7 @@ func TestHandshakeArgvUsesOnlyToolAllowlist(t *testing.T) {
 			if id == domain.ToolPodway {
 				approved, foreign = [][]string{identity}, [][]string{standard, contract}
 			}
-			if id == domain.ToolSanho {
+			if id == domain.ToolSanho || id == domain.ToolGaebokchi {
 				approved, foreign = [][]string{standard}, [][]string{identity, contract}
 			}
 			for _, argv := range approved {

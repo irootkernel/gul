@@ -2,6 +2,7 @@ package contracts
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -95,6 +96,37 @@ func TestProjectGaebokchiAccountIsEscapedText(t *testing.T) {
 	want := `{"results":[{"account":"\u003cb\u003eA\u0026B\u003c/b\u003e","provider":"claude","status":"ok","target_id":"t","used_percent":30}]}`
 	if raw := remoteFixture(t, got); raw != want {
 		t.Fatalf("usage DTO: %s", raw)
+	}
+}
+
+func TestProjectGaebokchiAccountRedactsHostPaths(t *testing.T) {
+	reg := ReadRegistration{Tool: domain.ToolGaebokchi, Profile: ProfileGaebokchi, Schemas: []string{usageSchema}, Remote: true}
+	for _, tc := range []struct{ account, want string }{
+		{"work", "work"},
+		{"personal", "personal"},
+		{"claude/gpt", "claude/gpt"},
+		{"/Users/alice/secret", "[path redacted]"},
+		{"work (/tmp/private)", "work ([path redacted])"},
+	} {
+		raw, err := json.Marshal(map[string]any{"results": []map[string]string{{
+			"target_id": "codex:0", "provider": "codex", "status": "ok", "account": tc.account,
+		}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := readFixture(t, reg, string(raw), new(0))
+		for _, remote := range []bool{false, true} {
+			projected, err := ProjectCLIRead(got, remote)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var dto struct {
+				Results []struct{ Account string }
+			}
+			if err := json.Unmarshal(projected, &dto); err != nil || len(dto.Results) != 1 || dto.Results[0].Account != tc.want {
+				t.Fatalf("remote=%t account=%q: DTO %s, want account %q (%v)", remote, tc.account, projected, tc.want, err)
+			}
+		}
 	}
 }
 

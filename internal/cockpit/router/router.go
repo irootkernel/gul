@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -182,6 +183,8 @@ type Resolver func(ctx context.Context, tool domain.ToolID, workspace string, re
 
 type Router struct {
 	resolve         Resolver
+	usageSnapshot   Resolver
+	now             func() time.Time
 	worktree        ResolveWorktree
 	worktrees       ListWorktrees
 	contexts        map[string]stagedContext
@@ -192,13 +195,23 @@ type Router struct {
 	confirmations   map[string]confirmation
 	refreshUntil    time.Time
 	refreshActive   bool
+	lastUsage       usageSnapshot
 	consoleAttempts map[consoleKey]*consoleAttempt
 	archivePages    *domain.PageTokens
 }
 
 func New(resolve Resolver) *Router {
-	return &Router{resolve: resolve, confirmations: make(map[string]confirmation), contexts: make(map[string]stagedContext),
+	return &Router{resolve: resolve, now: time.Now, confirmations: make(map[string]confirmation), contexts: make(map[string]stagedContext),
 		renderLeases: make(map[renderContextKey]time.Time), archivePages: domain.NewPageTokens()}
+}
+
+// ConfigureUsage is called before serving requests. The snapshot resolver
+// observes the registration without probing the binary.
+func (r *Router) ConfigureUsage(snapshot Resolver, now func() time.Time) {
+	r.usageSnapshot = snapshot
+	if now != nil {
+		r.now = now
+	}
 }
 
 type purpose uint8
@@ -236,6 +249,15 @@ func (r *Router) route(ctx context.Context, access Access, input Input, why purp
 		return Result{}, failure
 	}
 	remote := access.Ingress == Remote
+	if input.Tool == domain.ToolGaebokchi {
+		if why != invoke {
+			return Result{}, denied()
+		}
+		if !UsageInvoke(input) {
+			return Result{}, invalid()
+		}
+		return r.usage(ctx, access, identity, input.Operation)
+	}
 	if input.Tool == domain.ToolSanho {
 		if why != invoke || input.Operation == "version" || input.Operation == "state --all" {
 			return Result{}, denied()
@@ -346,20 +368,6 @@ func (r *Router) readCLI(ctx context.Context, target Target, input Input, access
 	if input.CLI != nil {
 		params = *input.CLI
 	}
-	completed := false
-	if input.Tool == domain.ToolGaebokchi {
-		if why != invoke {
-			return Result{}, denied()
-		}
-		if input.Operation != "" || params != (clirunner.ReadParams{}) || target.Workspace != (clirunner.Target{}) {
-			return Result{}, invalid()
-		}
-		release, failure := r.reserveRefresh(remote)
-		if failure != nil {
-			return Result{}, failure
-		}
-		defer func() { release(completed) }()
-	}
 	mode := clirunner.PurposeUserRequest
 	if why == background {
 		mode = clirunner.PurposePoll
@@ -422,7 +430,6 @@ func (r *Router) readCLI(ctx context.Context, target Target, input Input, access
 	if err != nil {
 		return Result{}, classify(err)
 	}
-	completed = data != nil && !out.Read.Cancelled
 	result := Result{Data: data}
 	if input.Tool == domain.ToolSanho {
 		result.ObservedAt = new(out.Snapshot.FetchedAt.UTC())
@@ -577,19 +584,195 @@ func remotePermitted(tool domain.ToolID, op contracts.Operation, policy Policy) 
 	return false
 }
 
-func (r *Router) reserveRefresh(remote bool) (func(completed bool), *Failure) {
+// UsageInvoke identifies the two global unary requests that use the read budget.
+func UsageInvoke(input Input) bool {
+	return input.Tool == domain.ToolGaebokchi && (input.Operation == "" || input.Operation == "snapshot") &&
+		input.Workspace == "" && input.WorktreeRef == "" && validCLIReadInput(input) &&
+		(input.CLI == nil || *input.CLI == (clirunner.ReadParams{}))
+}
+
+type usageSnapshot struct {
+	clirunner.Snapshot
+	registration domain.ToolRegistration
+	current      func() bool
+}
+
+func (r *Router) usage(ctx context.Context, access Access, identity Identity, operation string) (_ Result, failure *Failure) {
+	remote := access.Ingress == Remote
+	if r.usageSnapshot == nil {
+		return Result{}, usageUnavailable()
+	}
+	target, err := r.usageSnapshot(ctx, domain.ToolGaebokchi, "", remote)
+	if err != nil {
+		rejected := usageResolveFailure(err)
+		// An observed transient probe failure can be retried explicitly when
+		// the snapshot resolver still returns a current executable registration.
+		if operation == "snapshot" || rejected.Status != http.StatusServiceUnavailable || target.Registration.ID == "" {
+			return Result{}, rejected
+		}
+	}
+	if !usageTargetAllowed(target, remote) {
+		return Result{}, denied()
+	}
+	if operation != "snapshot" {
+		at, release, failure := r.reserveRefresh(ctx, remote)
+		if failure != nil {
+			return Result{}, failure
+		}
+		defer release()
+		target, err = r.resolve(ctx, domain.ToolGaebokchi, "", remote)
+		if remote && usageTargetAllowed(target, remote) {
+			r.mu.Lock()
+			r.refreshUntil = at.Add(5 * time.Minute)
+			r.mu.Unlock()
+		}
+		if err != nil {
+			return Result{}, usageResolveFailure(err)
+		}
+	}
+	reg := target.Registration
+	current := func() bool {
+		return usageTargetAllowed(target, remote) &&
+			(target.CurrentRegistration == nil || target.CurrentRegistration())
+	}
+	if ctx.Err() != nil || !current() {
+		return Result{}, denied()
+	}
+	previous := r.usageFor(reg)
+	if operation == "snapshot" {
+		if previous.Data == nil {
+			return Result{State: "empty"}, nil
+		}
+		return usageResult("ready", previous), nil
+	}
+	if target.CLI == nil {
+		return Result{}, usageUnavailable()
+	}
+	if target.ObserveIncompatible != nil {
+		defer func() {
+			if failure != nil && failure.contractMismatch {
+				target.ObserveIncompatible()
+			}
+		}()
+	}
+	out, err := target.CLI.Read(ctx, clirunner.Request{
+		Remote: remote, Purpose: clirunner.PurposeUserRequest,
+		Authorize: func(context.Context) bool {
+			if ctx.Err() != nil {
+				return false
+			}
+			session, failure := access.identity(ctx)
+			return failure == nil && session.SubjectID == identity.SubjectID &&
+				session.PrincipalRef == identity.PrincipalRef && current()
+		},
+	}, clirunner.Snapshot{})
+	if !current() {
+		return Result{}, denied()
+	}
+	switch {
+	case errors.Is(err, clirunner.ErrTimeout):
+		return usageResult("timeout", previous), nil
+	case errors.Is(err, clirunner.ErrCancelled), out.Read.KeepSnapshot():
+		return usageResult("cancelled", previous), nil
+	case err != nil:
+		return Result{}, classify(err)
+	}
+	if failure, ok := out.Read.Failure(); ok {
+		return Result{}, &Failure{Status: http.StatusBadGateway, Error: failure}
+	}
+	data, err := contracts.ProjectCLIRead(out.Read, remote)
+	if err != nil {
+		return Result{}, classify(err)
+	}
+	snapshot := clirunner.Snapshot{Data: data, FetchedAt: out.Snapshot.FetchedAt}
 	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.refreshActive || remote && time.Now().Before(r.refreshUntil) {
-		return nil, fail(http.StatusTooManyRequests, "busy", contracts.ActionRetry)
+	r.lastUsage = usageSnapshot{Snapshot: snapshot, registration: reg.Clone(), current: target.CurrentRegistration}
+	r.mu.Unlock()
+	state := "ready"
+	switch {
+	case errors.Is(out.Interruption, context.DeadlineExceeded):
+		state = "timeout"
+	case errors.Is(out.Interruption, context.Canceled):
+		state = "cancelled"
+	}
+	return usageResult(state, snapshot), nil
+}
+
+func usageTargetAllowed(target Target, remote bool) bool {
+	reg := target.Registration
+	return reg.ID == domain.ToolGaebokchi && reg.Enabled && (!remote || reg.Remote) &&
+		target.Workspace == (clirunner.Target{})
+}
+
+func usageResolveFailure(err error) *Failure {
+	switch {
+	case errors.Is(err, contracts.ErrIncompatible), errors.Is(err, domain.ErrInvalidTool):
+		return incompatible()
+	case errors.Is(err, clirunner.ErrRemote):
+		return denied()
+	default:
+		return usageUnavailable()
+	}
+}
+
+func (r *Router) usageCooldown(ctx context.Context) *Failure {
+	failure := fail(http.StatusTooManyRequests, "usage_cooldown", contracts.ActionUnavailable)
+	if r.usageSnapshot == nil {
+		return failure
+	}
+	target, err := r.usageSnapshot(ctx, domain.ToolGaebokchi, "", true)
+	if errors.Is(err, clirunner.ErrRemote) || err == nil && (!target.Registration.Enabled || !target.Registration.Remote) {
+		return denied()
+	}
+	previous := r.usageFor(target.Registration)
+	if err == nil && !previous.FetchedAt.IsZero() {
+		failure.Header = make(http.Header)
+		failure.Header.Set("X-Gul-Usage-Fetched-At", previous.FetchedAt.UTC().Format(time.RFC3339))
+	}
+	return failure
+}
+
+func usageUnavailable() *Failure {
+	return fail(http.StatusServiceUnavailable, "unavailable", contracts.ActionUnavailable)
+}
+
+func usageResult(state string, snapshot clirunner.Snapshot) Result {
+	result := Result{State: state, Data: slices.Clone(snapshot.Data)}
+	if !snapshot.FetchedAt.IsZero() {
+		result.ObservedAt = new(snapshot.FetchedAt.UTC())
+	}
+	return result
+}
+
+func (r *Router) usageFor(reg domain.ToolRegistration) clirunner.Snapshot {
+	r.mu.Lock()
+	snapshot := r.lastUsage
+	r.mu.Unlock()
+	if !reflect.DeepEqual(snapshot.registration, reg) || snapshot.current != nil && !snapshot.current() {
+		return clirunner.Snapshot{}
+	}
+	return snapshot.Snapshot
+}
+
+func (r *Router) reserveRefresh(ctx context.Context, remote bool) (time.Time, func(), *Failure) {
+	r.mu.Lock()
+	if r.refreshActive {
+		r.mu.Unlock()
+		return time.Time{}, nil, fail(http.StatusTooManyRequests, "busy", contracts.ActionUnavailable)
+	}
+	var at time.Time
+	if remote {
+		at = r.now()
+		if at.Before(r.refreshUntil) {
+			r.mu.Unlock()
+			return time.Time{}, nil, r.usageCooldown(ctx)
+		}
 	}
 	r.refreshActive = true
-	return func(completed bool) {
+	r.mu.Unlock()
+	return at, func() {
 		r.mu.Lock()
 		defer r.mu.Unlock()
 		r.refreshActive = false
-		if remote && completed {
-			r.refreshUntil = time.Now().Add(5 * time.Minute)
-		}
 	}, nil
 }

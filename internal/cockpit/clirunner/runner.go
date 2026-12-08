@@ -94,7 +94,7 @@ func (r *Runner) Register(ctx context.Context, registration domain.ToolRegistrat
 	}
 	probe := func(argv []string) ([]byte, error) {
 		out := t.execute(ctx, invocation{argv: argv, env: env, targetless: true})
-		if err := r.processError(out, false); err != nil {
+		if err := r.processError(out); err != nil {
 			return nil, err
 		}
 		if out.exit != 0 {
@@ -151,9 +151,10 @@ type Snapshot struct {
 }
 
 type Result struct {
-	Snapshot Snapshot             `json:"-"`
-	Read     contracts.ReadResult `json:"-"`
-	stderr   []byte
+	Snapshot     Snapshot             `json:"-"`
+	Read         contracts.ReadResult `json:"-"`
+	Interruption error                `json:"-"` // Cause retained when a grace document was accepted.
+	stderr       []byte
 }
 
 // LocalDiagnostics returns capped stderr even when output could not be decoded.
@@ -168,10 +169,11 @@ func (r Result) ProjectRemote() (json.RawMessage, error) {
 }
 
 type readCompletion struct {
-	result    contracts.ReadResult
-	stderr    []byte
-	fetchedAt time.Time
-	err       error
+	result       contracts.ReadResult
+	stderr       []byte
+	fetchedAt    time.Time
+	interruption error
+	err          error
 }
 
 // Read applies a successful document to the caller's snapshot. Shared runs
@@ -208,22 +210,17 @@ func (t *Tool) Read(ctx context.Context, req Request, previous Snapshot) (Result
 	} else {
 		previous.Data = slices.Clone(previous.Data)
 	}
-	return Result{Snapshot: previous, Read: completed.result, stderr: completed.stderr}, completed.err
+	return Result{Snapshot: previous, Read: completed.result, Interruption: completed.interruption, stderr: completed.stderr}, completed.err
 }
 
 func (t *Tool) read(ctx context.Context, call invocation, retry bool) readCompletion {
 	for attempt := 0; ; attempt++ {
-		out := t.execute(ctx, call)
-		completed := readCompletion{stderr: out.stderr}
-		usageInterrupted := t.reg.ID == domain.ToolGaebokchi && (out.exit == 130 || out.exit == 143)
-		completed.err = t.runner.processError(out, usageInterrupted)
+		completed := t.decodeRead(call, t.execute(ctx, call))
 		if completed.err != nil {
 			return completed
 		}
-		completed.result, completed.err = contracts.DecodeRead(call.policy.registration,
-			contracts.ReadInput{Body: out.stdout, Stderr: out.stderr, ExitCode: &out.exit, PodwayArchiveLimit: call.archiveLimit})
 		failure, failed := completed.result.Failure()
-		if completed.err != nil || !retry || call.effect || attempt == 1 || !failed ||
+		if !retry || call.effect || attempt == 1 || !failed ||
 			failure.Class != contracts.ActionRetry || !failure.Retryable ||
 			t.reg.ID == domain.ToolGaori && failure.Code != "publish_in_progress" {
 			completed.fetchedAt = time.Now()
@@ -234,9 +231,31 @@ func (t *Tool) read(ctx context.Context, call invocation, retry bool) readComple
 		case <-timer.C:
 		case <-ctx.Done():
 			timer.Stop()
-			return readCompletion{stderr: out.stderr, err: interrupted(ctx.Err())}
+			return readCompletion{stderr: completed.stderr, err: interrupted(ctx.Err())}
 		}
 	}
+}
+
+func (t *Tool) decodeRead(call invocation, out processOutput) readCompletion {
+	completed := readCompletion{stderr: out.stderr}
+	cause := out.interruption
+	if t.reg.ID == domain.ToolGaebokchi && contracts.UsageDocumentExit(out.exit) {
+		// A native result can arrive while the process group drains after TERM.
+		out.interruption = nil
+	}
+	completed.err = t.runner.processError(out)
+	if completed.err == nil {
+		completed.result, completed.err = contracts.DecodeRead(call.policy.registration,
+			contracts.ReadInput{Body: out.stdout, Stderr: out.stderr, ExitCode: &out.exit, PodwayArchiveLimit: call.archiveLimit})
+	}
+	if cause != nil && !out.overflow {
+		if completed.result.HasData() {
+			completed.interruption = cause
+		} else {
+			completed.result, completed.err = contracts.ReadResult{}, interrupted(cause)
+		}
+	}
+	return completed
 }
 
 // Assign the order at the first subprocess admission, while the target slot
@@ -301,11 +320,11 @@ func (t *Tool) Health(target Target) domain.ToolHealth {
 	return domain.ToolCompatible
 }
 
-func (r *Runner) processError(out processOutput, usageInterrupted bool) error {
+func (r *Runner) processError(out processOutput) error {
 	switch {
 	case out.overflow:
 		return &OutputOverflow{Limit: r.stdoutLimit}
-	case out.interruption != nil && !usageInterrupted:
+	case out.interruption != nil:
 		return interrupted(out.interruption)
 	case out.err != nil:
 		return out.err

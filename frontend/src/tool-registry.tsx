@@ -24,7 +24,11 @@ export function newToolRegistration(toolId: string): ToolRegistration {
   const cli = binaryTools[toolId];
   const kind = cli?.pin ?? (toolId === "haepari" ? "protocol-range" : "digest");
   const environment = toolId === "sanho" ? {PATH: "", HOME: "", GIT_OPTIONAL_LOCKS: "0"} :
-    toolId === "gaebokchi" ? {HOME: "", PATH: "", TMPDIR: "", HTTP_PROXY: "", HTTPS_PROXY: "", NO_PROXY: "", ALL_PROXY: "", http_proxy: "", https_proxy: "", no_proxy: "", all_proxy: ""} : {};
+    toolId === "gaebokchi" ? {
+      HOME: "", PATH: "", TMPDIR: "",
+      HTTP_PROXY: "", HTTPS_PROXY: "", NO_PROXY: "", ALL_PROXY: "",
+      http_proxy: "", https_proxy: "", no_proxy: "", all_proxy: "",
+    } : {};
   return create(ToolRegistrationSchema, {
     toolId, enabled: true, locator: {kind: cli ? "binary" : "root"},
     pin: {kind, min: toolId === "sanho" ? "v0.2.10" : ""},
@@ -32,6 +36,7 @@ export function newToolRegistration(toolId: string): ToolRegistration {
       targetMode: cli.mode, targetFlag: cli.flag ?? "",
       handshakeArgv: toolId === "podway" ? [...handshakeDefault, "--identity"] : [],
       environment,
+      ...(toolId === "gaebokchi" ? {deadlineMillis: 60_000} : {}),
     }} : {}),
   });
 }
@@ -129,7 +134,8 @@ function ToolEditor({row, revision, workspaces, disabled, refresh, save, close}:
   const pin = draft.pin!;
   const cli = draft.cli;
   const range = pin.kind.endsWith("-range");
-  const global = draft.toolId === "haepari" || draft.toolId === "gaebokchi";
+  const usage = draft.toolId === "gaebokchi";
+  const global = draft.toolId === "haepari" || usage;
   const lock = disabled || busy;
   const attached = new Map(workspaces.map(w => [w.workspaceId, w.displayName || w.workspaceId]));
   for (const id of draft.workspaceIds) {
@@ -191,7 +197,10 @@ function ToolEditor({row, revision, workspaces, disabled, refresh, save, close}:
       {range ? <>
         <label className="read-field">{copy.min}<input required value={pin.min} readOnly={draft.toolId === "sanho"} onChange={e => patch({pin: {...pin, min: e.target.value}})} /></label>
         {draft.toolId !== "sanho" && <label className="read-field">{copy.max}<input value={pin.max} onChange={e => patch({pin: {...pin, max: e.target.value}})} /></label>}
-      </> : <label className="read-field">{copy.identity}<input required value={pin.value} onChange={e => patch({pin: {...pin, value: e.target.value}})} /></label>}
+      </> : <label className="read-field">{copy.identity}
+        {usage && <small><code>version --json</code>에서 확인한 버전을 입력하세요.</small>}
+        <input required value={pin.value} onChange={e => patch({pin: {...pin, value: e.target.value}})} />
+      </label>}
       {draft.toolId === "haepari" && <label className="read-field">{copy.installation}<input required value={pin.installationId} onChange={e => patch({pin: {...pin, installationId: e.target.value}})} /></label>}
       {global ? <p>{copy.scope} · {copy.global}</p> : <fieldset style={{minInlineSize: 0}}><legend>{copy.scope}</legend>
         <p>{copy.globalHint}</p>
@@ -200,7 +209,7 @@ function ToolEditor({row, revision, workspaces, disabled, refresh, save, close}:
       </fieldset>}
       {cli && <>
         <p>{copy.target} · {cli.targetMode} {cli.targetFlag}</p>
-        <label className="read-field">{copy.handshake}<textarea rows={3} placeholder={handshakeDefault.join("\n")} readOnly={draft.toolId === "podway"} value={argv} onChange={e => setArgv(e.target.value)} /></label>
+        <label className="read-field">{copy.handshake}<textarea rows={3} placeholder={handshakeDefault.join("\n")} readOnly={draft.toolId === "podway" || usage} value={usage ? handshakeDefault.join("\n") : argv} onChange={e => setArgv(e.target.value)} /></label>
         <label className="read-field">{copy.environment}<textarea rows={3} value={environment} onChange={e => setEnvironment(e.target.value)} /></label>
         <label className="read-field">{copy.deadline}<input type="number" required={draft.toolId === "gaebokchi"} min="1" max="4294967295" value={cli.deadlineMillis || ""} onChange={e => patch({cli: {...cli, deadlineMillis: Number(e.target.value)}})} /></label>
       </>}

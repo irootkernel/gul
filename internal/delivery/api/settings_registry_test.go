@@ -176,7 +176,7 @@ func TestSettingsHaeryongRemoteAIAndToolRegistry(t *testing.T) {
 		{ToolId: "podway", Enabled: true, Locator: loc("binary", "podway"), Pin: &pb.ToolIdentityPin{Kind: "digest", Value: digest}, WorkspaceIds: []string{"workspace"}, Cli: &pb.ToolCliDeclaration{TargetMode: "flag", TargetFlag: "--worktree", HandshakeArgv: []string{"version", "--json", "--identity"}}},
 		{ToolId: "sanho", Enabled: true, Locator: loc("binary", "sanho"), Pin: &pb.ToolIdentityPin{Kind: "version-range", Min: "v0.2.10"}, Cli: &pb.ToolCliDeclaration{TargetMode: "cwd", Environment: map[string]string{"SANHO_HOME": filepath.Join(root, "sanho-home"), "PATH": "", "GIT_OPTIONAL_LOCKS": "0"}}},
 		{ToolId: "haepari", Enabled: true, Locator: loc("root", "haepari"), Pin: &pb.ToolIdentityPin{Kind: "protocol-range", Min: "2", Max: "3", InstallationId: "installation"}},
-		{ToolId: "gaebokchi", Enabled: true, Locator: loc("binary", "gaebokchi"), Pin: &pb.ToolIdentityPin{Kind: "exact-version", Value: "v0.1.0"}, Cli: &pb.ToolCliDeclaration{TargetMode: "none", DeadlineMillis: 25000, Environment: map[string]string{"HOME": "", "PATH": "", "TMPDIR": "", "HTTPS_PROXY": "", "HTTP_PROXY": "", "NO_PROXY": ""}}},
+		{ToolId: "gaebokchi", Enabled: true, Locator: loc("binary", "gaebokchi"), Pin: &pb.ToolIdentityPin{Kind: "exact-version", Value: "v0.1.0"}, Cli: &pb.ToolCliDeclaration{TargetMode: "none", Environment: map[string]string{"HOME": "", "PATH": "", "TMPDIR": "", "HTTPS_PROXY": "", "HTTP_PROXY": "", "NO_PROXY": ""}}},
 		{ToolId: "gaori", Enabled: true, Locator: loc("binary", "gaori"), Pin: &pb.ToolIdentityPin{Kind: "schema-range", Min: "1", Max: "3"}, Cli: &pb.ToolCliDeclaration{TargetMode: "flag", TargetFlag: "--repo"}},
 		{ToolId: "mulgae", Enabled: true, Locator: loc("binary", "mulgae"), Pin: &pb.ToolIdentityPin{Kind: "schema-range", Min: "1"}, Cli: &pb.ToolCliDeclaration{TargetMode: "flag", TargetFlag: "--project-root"}},
 		{ToolId: "haeryong", Enabled: true, Remote: true, Locator: &pb.ToolLocator{Kind: "root", Path: profile, Profile: "private-profile"}, Pin: &pb.ToolIdentityPin{Kind: "digest", Value: "sha256:" + digest}},
@@ -205,6 +205,9 @@ func TestSettingsHaeryongRemoteAIAndToolRegistry(t *testing.T) {
 		got[row.ToolId] = row
 	}
 	for _, reg := range regs {
+		if reg.ToolId == "gaebokchi" {
+			reg.Cli.DeadlineMillis = 60_000
+		}
 		if !proto.Equal(reg, got[reg.ToolId].Registration) {
 			t.Fatalf("%s registration round trip: got %v, want %v", reg.ToolId, got[reg.ToolId], reg)
 		}

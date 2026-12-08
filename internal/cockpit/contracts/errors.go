@@ -172,6 +172,11 @@ func sanhoErrors() []ErrorEntry {
 	}
 }
 
+// UsageDocumentExit lists the exits on which Gaebokchi publishes results.
+func UsageDocumentExit(exit int) bool {
+	return exit == 0 || exit == 1 || exit == 130 || exit == 143
+}
+
 func gaebokchiExit(exit int, published []ErrorEntry) (failure *RemoteError, cancelled bool) {
 	cancelled = exit == 130 || exit == 143
 	code := "USAGE_QUERY_FAILED"

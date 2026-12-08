@@ -24,6 +24,8 @@ const (
 	ToolGaebokchi ToolID = "gaebokchi"
 )
 
+const GaebokchiDefaultDeadlineMillis = 60_000
+
 func ToolIDs() []ToolID {
 	return []ToolID{ToolDolgorae, ToolSorage, ToolHaeryong, ToolHaepari, ToolPodway, ToolGaori, ToolMulgae, ToolSanho, ToolGaebokchi}
 }

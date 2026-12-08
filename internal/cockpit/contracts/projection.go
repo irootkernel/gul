@@ -62,7 +62,7 @@ func ProjectRemote(result ReadResult) (json.RawMessage, error) {
 // ProjectCLIRead applies the browser's §11 field ceiling to both origins.
 // LocalData remains available to native callers that need the original data.
 func ProjectCLIRead(result ReadResult, remote bool) (json.RawMessage, error) {
-	if result.tool == domain.ToolSanho ||
+	if result.tool == domain.ToolSanho || result.tool == domain.ToolGaebokchi ||
 		result.tool == domain.ToolPodway && result.id == "archive list" && result.meta.Schema == PodwayArchiveListV3 {
 		if remote {
 			return ProjectRemote(result)
@@ -440,7 +440,7 @@ func projectUsage(doc object) (object, bool) {
 	ok := projectRows(out, doc, "results", func(row object) object {
 		result := scalars(row, "target_id provider status used_percent cleanup_failed period reset_at")
 		if account, ok := row["account"].(string); ok {
-			result["account"] = account
+			result["account"] = redactDisplayPaths(account)
 		}
 		return result
 	})
