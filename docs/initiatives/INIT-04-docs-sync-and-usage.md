@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Order | 4 of 8 |
-| Status | Active |
+| Status | Completed |
 | Package | Gul E24 (preparation) → Sanho EPIC-004; Gaebokchi EPIC-016 → Gul E25 (integration and verification) |
 | Acceptance Task | Gul E25-T2 |
 | Index | [Initiatives](README.md) |
@@ -122,9 +122,21 @@ Remove Sanho, then Gaebokchi. Expected: the other view keeps working
 
 ### 5.5 Evidence
 
-Pinned Sanho and Gaebokchi identities, the Gul candidate commit,
-per-scenario results, Sanho home digests before and after scenario 4, and
-redacted logs, kept in Gul.
+A promoted evidence package under `evidence/aquarium/E25-T2/...` following the
+`E23-T4` convention binds `Gul Candidate.app`
+(`2a9930ff7394ee0a2f9c122b1823ddac5c1ef0afa97d5da313b62afdd7dee069`) to
+`git_head` `ecb1abfaddf6f2d397ec07040909b8d704721800` (the E25 assembled
+validation remediation commit over `E25-T1` `d9f1859` and `E25-T2` `a363b15`)
+with zero production files modified through committed evidence re-binding
+(`bce39ef`) and this record-only closeout. The package pins all five Gate K4
+Sanho (`v0.2.11` EPIC-004, `v0.2.10`, `-dev`) and Gaebokchi (`v0.1.2` EPIC-016,
+`v0.1.1`) binaries and contract identities, five protected-directory
+before/after comparisons, all nine scenario groups (§5.2 scenarios 1–7, §5.3
+security/privacy, and §5.4 absence/busy/incompatibility/D50 cross-isolation),
+Scenario 4 `SANHO_HOME` byte-identical before/after SHA-256 digests, native
+`Candidate.app AX` and headed Chrome 158 (`390x844` remote and `1440x900`
+desktop) captures, redacted logs, cleanup `0/0/0`, and honest `unverified`
+disclosure for the physical handset surface.
 
 [Promoted E25-T2 evidence](../../evidence/aquarium/E25-T2/external-handoff/2a9930ff7394ee0a2f9c122b1823ddac5c1ef0afa97d5da313b62afdd7dee069/manifest.json)
 
@@ -195,3 +207,4 @@ E25 are Completed and E25-T2 has passed (D44).
 | 2026-12-08 | Master authorized INIT-04 (`Active`) with sequential linear `main`-branch execution across `gul`, `sanho`, and `gaebokchi` (`Gul E24` → `Sanho EPIC-004` → `Gaebokchi EPIC-015` closeout → `Gaebokchi EPIC-016` → `Gul E25`), isolated clean binary pinning, Sorage Handoffs at Phase 2, and `E25-T2` multi-surface live acceptance (`gul serve` + `Gul Candidate.app` + headed Chrome remote/desktop + isolated pinned K4 binaries, zero live credentials/Keychain, no `git push`/release/install). Opening Phase 1 (`Gul E24`). |
 | 2026-12-08 | Phase 1 (`Gul E24`) completed `E24-T1` (`db11bee`), `E24-T2` (`0eea5f3`), `E24-T3` (`8c6044e`), `E24-T4` (`ad3985d`), and assembled Epic validation (`aaaffd5`): full serial `make test`, all five pinned isolated real-binary qualification tests (`sanho-v0.2.10`, `gaebokchi-v0.1.1`, 0 skips), and SOT/diff gates passed. Reusable Phase 2 Handoff coordinates (`sanhofixture`, `gaebokchifixture`, `cockpit_docs_sync_usage_qualification_test.go`, `TESTING.md#e24-t4-sanho-and-gaebokchi-qualification`) are ready for `Sanho EPIC-004` and `Gaebokchi EPIC-016`. |
 | 2026-12-08 | Completed Phase 2 (`Sanho EPIC-004`, `Gaebokchi EPIC-015` closeout, and `Gaebokchi EPIC-016`) and satisfied Gate K4 on linear `main` (separate release publication remains separately authorized): (1) **Sanho `EPIC-004`** Completed (`d3dca29881ed547c9a4a81403863d613aa2582e2`, `TASK-012`..`016` `0bb2934`..`36edeed` + validation remediation `597bce9`, full `make test` `gaori all` passed 374.1s / 0 failures, Sorage Handoff `bd5ff87b-51cf-4660-af85-f50d1566ef2b` `completed`), isolated clean release build `v0.2.11` (`/tmp/init04-isolated-bins/sanho-epic004`, SHA-256 `06cdcb3fce090ed645e5ccd6441f99b24f058357514e76bed4ad43634a348b2c`, `sanho version --contract --json` advertising `observation_reads_hardened: true`, 7 Rev 1.5.0 `sanho.<document>/v1` `read_schemas[]`, 18 static `errors[]`, `-C` target, `siblings_status`, and byte-identical `version --json` / `version --verbose --json`), alongside isolated `v0.2.10` (`510ac3fd`, SHA-256 `98d8a987b82a93e81b34fdc9eb25187d1fe1bf7857ef9e4fd664352280c58a27`) and `-dev` build `v0.2.11-dev.d3dca29` (`/tmp/init04-isolated-bins/sanho-dev`, SHA-256 `200616675c19e659b9da0e6dea7f285c99d868faab9ff4d2f83f0ddb28052405`); (2) **Gaebokchi `EPIC-015`** non-member predecessor Completed (`2e065c0`, full `make tools-check test` passed); (3) **Gaebokchi `EPIC-016`** Completed (`5b81368c7124c7cdc8535f3e2eec914df79c3de1`, `TASK-046`..`048` `f796690`..`c0af83d`, full `make tools-check test` 16 Ginkgo `--race` suites / 578 specs / 51/51 E2E passed, Sorage Handoff `cbff6ce4-f12d-435d-9474-f155c458565a` `completed`), isolated clean release build `v0.1.2` (`/tmp/init04-isolated-bins/gaebokchi-epic016`, SHA-256 `017ae27b30cfc5b9aaa2b2e9ddd8b84665408706b9001f4c66a75c79a2eb80e1`, `version --json` advertising `read_schemas[]` `gaebokchi.usage-snapshot/v1` with `target: "none"`, `class: "read_with_effect"`, `effects: ["provider-network"]`, 4 static `errors[]` for exits `1`/`2`/`130`/`143`, `period`/`reset_at` rows, and unconditional `AQUARIUM_CONTEXT` + `DOLGORAE_ACTOR_TOKEN` stripping per R5-20), alongside isolated `v0.1.1` (`8c06acf2`, SHA-256 `9fb792b52a1de7a5de87546811911546a805f05c900a870d9ca640bac62433ff`). Gate K4 satisfied; opening Phase 3 (`Gul E25` and `E25-T2` INIT-04 acceptance). |
+| 2026-12-08 | Completed Phase 3 (`Gul E25` and `INIT-04` acceptance): delivered `E25-T1` (`d9f1859`), `E25-T2` (`a363b15`), whole-Epic validation remediation (`ecb1abf`, preserving Sanho Watch notices across consecutive/overlapping refreshes and restarting Watch on Docs sync Retry), and re-bound live acceptance evidence (`bce39ef`, 0 production diffs from `ecb1abf`). Authoritative multi-surface live acceptance (`494.526s`, `9/9` scenario groups passed, `cleanup 0/0/0`, `5/5` protected user directories unchanged, native `Candidate.app AX` + headed Chrome 158 `390x844` remote and `1440x900` desktop passed, `physical_handset: "unverified"`) promoted to [Promoted E25-T2 evidence](../../evidence/aquarium/E25-T2/external-handoff/2a9930ff7394ee0a2f9c122b1823ddac5c1ef0afa97d5da313b62afdd7dee069/manifest.json) (`sha256:733895af3bfcaae9e615e65d0eea19577f4d5a9f7623f32f77b3721002027c6a`). Final assembled Epic validation on `bce39ef` passed full serial `make test` (`13m46s`, 275 Bun tests across 49 files, all Go `-race` packages, reproducible checked bundle, API check, and browser E2E), pinned Gate K4 5-binary Go `-race` suite (`72` PASS, `0` skips), `bash scripts/check-sot.sh && node scripts/test-sot.mjs`, `git --no-pager diff --check`, `test/acceptance/init04/run.py --verify`, and Herdr `claude-opus-5-5 --effort high` whole-Epic review (`APPROVE`, `0` P0/P1/P2). Marking `E25` and `INIT-04` `Completed` (`Active Initiative: None`, `Next: E26-T1`). |
