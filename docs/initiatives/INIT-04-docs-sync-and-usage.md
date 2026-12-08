@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Order | 4 of 8 |
-| Status | Planned |
+| Status | Active |
 | Package | Gul E24 (preparation) → Sanho EPIC-004; Gaebokchi EPIC-016 → Gul E25 (integration and verification) |
 | Acceptance Task | Gul E25-T2 |
 | Index | [Initiatives](README.md) |
@@ -133,6 +133,16 @@ E25 are Completed and E25-T2 has passed (D44).
 - Specification item 7: Sanho `--refresh` stays excluded.
 - Neither Sanho nor Gaebokchi has assigned a release for its Epic; "delivered"
   needs an installable build that Gul can pin.
+- Interface Set v1 Rev 1.5.0 synchronization (D51, `6c9ee96`): Sanho `EPIC-004`
+  and Gaebokchi `EPIC-016` dossiers currently cite Rev 1.0.0 (`a53dd0f35e`).
+  Phase 2 Handoffs carry Rev 1.5.0 forward (`read_schemas[]` optional `target`,
+  `route`, `variants`, fixed neutral `cwd` for `target: "none"`, required-read
+  fail-closed) while Gul retains pre-Rev-1.5.0 target-omission fallbacks until
+  cutover.
+- Non-member predecessor `Gaebokchi EPIC-015` has all member tasks (`TASK-043`..`045`)
+  and dossier retirement `COMPLETE` (`16dd651`) but remains `IN PROGRESS` awaiting
+  final assembled Epic validation and closeout; Phase 2 closes `EPIC-015` before
+  entering `EPIC-016`.
 
 ## 8. Coordination
 
@@ -150,3 +160,4 @@ E25 are Completed and E25-T2 has passed (D44).
 | Date | Entry |
 | --- | --- |
 | 2026-11-29 | Registered under D40–D46 |
+| 2026-12-08 | Master authorized INIT-04 (`Active`) with sequential linear `main`-branch execution across `gul`, `sanho`, and `gaebokchi` (`Gul E24` → `Sanho EPIC-004` → `Gaebokchi EPIC-015` closeout → `Gaebokchi EPIC-016` → `Gul E25`), isolated clean binary pinning, Sorage Handoffs at Phase 2, and `E25-T2` multi-surface live acceptance (`gul serve` + `Gul Candidate.app` + headed Chrome remote/desktop + isolated pinned K4 binaries, zero live credentials/Keychain, no `git push`/release/install). Opening Phase 1 (`Gul E24`). |
