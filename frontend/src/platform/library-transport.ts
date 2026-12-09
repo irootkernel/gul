@@ -47,6 +47,19 @@ export type SanhoRead = {
   [K in keyof SanhoReads]: [SanhoReads[K]] extends [never] ? {operation: K; cli?: never} : {operation: K; cli: SanhoReads[K]};
 }[keyof SanhoReads];
 type SanhoInvoke = SanhoWorkspace & {worktree_ref: string} & SanhoRead;
+type MulgaeReceipt = {RunID: string; PublicationReceipt: string; ProjectBinding?: string};
+type MulgaePages = {Limit?: number; Cursor?: string; RequirementsLimit?: number; RequirementsCursor?: string};
+type MulgaeContent = MulgaeReceipt & ({Offset?: never; ContentSHA256?: string} | {Offset: number; ContentSHA256: string});
+// The closed Mulgae read inputs (architecture §15.2.4): the names of
+// contracts.MulgaeReadIDs() with the clirunner.ReadParams fields each accepts.
+export type MulgaeReads = {
+  "runs list": {Limit?: number; Cursor?: string; ContextRef?: string};
+  "status": {RunID: string};
+  "inspect": MulgaeReceipt & MulgaePages & {Severity?: string};
+  "findings": MulgaeReceipt & MulgaePages & {Severity: string};
+  "read-finding": MulgaeContent & {FindingID: string};
+  "read-report": MulgaeContent & ({Role?: string; Requirement?: never} | {Role?: never; Requirement?: string});
+};
 type UsageInvoke = {tool: "gaebokchi"; operation: "snapshot" | ""; workspace?: never; worktree_ref?: never; cli?: never};
 type CockpitInputs = {
   ListWorktrees: PodwayWorkspace | GaoriWorkspace | SanhoWorkspace;

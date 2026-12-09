@@ -77,7 +77,8 @@ func (s *Service) SaveTool(ctx context.Context, expected uint64, registration do
 		registration = registration.Clone()
 		registration.CLI.DeadlineMillis = domain.GaebokchiDefaultDeadlineMillis
 	}
-	if expected == 0 || registration.Validate() != nil {
+	if expected == 0 || registration.Validate() != nil ||
+		registration.ID == domain.ToolMulgae && !domain.MulgaeSaveValid(registration) {
 		return config.ErrInvalid
 	}
 	if registration.ID == domain.ToolHaeryong {

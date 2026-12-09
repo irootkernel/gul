@@ -253,6 +253,7 @@ func newFixture(t *testing.T, id domain.ToolID, spec fixtureSpec) fixture {
 		cli.TargetMode, cli.TargetFlag = domain.TargetFlag, "--repo"
 	case domain.ToolMulgae:
 		cli.TargetMode, cli.TargetFlag = domain.TargetFlag, "--project-root"
+		cli.Environment = map[string]string{"PATH": "/usr/bin:/bin"}
 	case domain.ToolPodway:
 		cli.TargetMode, cli.TargetFlag = domain.TargetFlag, "--worktree"
 		cli.HandshakeArgv = []string{"version", "--json", "--identity"}
@@ -362,6 +363,9 @@ func published(tool domain.ToolID, reads, entries string) string {
 }
 
 func aquariumSuccess(schema string) string {
+	if schema == "mulgae.run-status/v1" {
+		return fmt.Sprintf(`{"schema":%q,"tool_version":%q,"source":{"revision":"r"},"data":{"run_id":%q,"run_state":"running","omitted_count":2,"private_path":"/secret"}}`, schema, fixtureVersion, fixtureMulgaeRun)
+	}
 	if schema == gaoriListSchema {
 		return fmt.Sprintf(`{"schema":%q,"tool_version":%q,"source":{"revision":"r"},"data":{"runs":[{"native_id":"20261207T142401","private_path":"/secret"}],"skipped_runs":0},"page":{"next_cursor":null}}`, schema, fixtureVersion)
 	}

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"reflect"
 	"slices"
@@ -76,17 +77,19 @@ type Input struct {
 }
 
 type Result struct {
-	Library      *LibraryCapabilities `json:"library,omitempty"`
-	Data         json.RawMessage      `json:"data,omitempty"`
-	Page         *ReadPage            `json:"page,omitempty"`
-	State        string               `json:"state,omitempty"`
-	ObservedAt   *time.Time           `json:"observed_at,omitempty"`
-	Impact       json.RawMessage      `json:"impact,omitempty"`
-	Confirmation string               `json:"confirmation,omitempty"`
-	Key          string               `json:"key,omitempty"`
-	Header       http.Header          `json:"-"`
-	Download     io.ReadCloser        `json:"-"`
-	Status       int                  `json:"-"`
+	Library    *LibraryCapabilities `json:"library,omitempty"`
+	Data       json.RawMessage      `json:"data,omitempty"`
+	Page       *ReadPage            `json:"page,omitempty"`
+	State      string               `json:"state,omitempty"`
+	ObservedAt *time.Time           `json:"observed_at,omitempty"`
+	// LocalIngress tells Mulgae views whether provider content may render here.
+	LocalIngress *bool           `json:"local_ingress,omitempty"`
+	Impact       json.RawMessage `json:"impact,omitempty"`
+	Confirmation string          `json:"confirmation,omitempty"`
+	Key          string          `json:"key,omitempty"`
+	Header       http.Header     `json:"-"`
+	Download     io.ReadCloser   `json:"-"`
+	Status       int             `json:"-"`
 	native       json.RawMessage
 }
 
@@ -117,9 +120,15 @@ func incompatible() *Failure {
 
 func classify(err error) *Failure {
 	var overflow *clirunner.OutputOverflow
+	var cadence *clirunner.CadenceError
 	switch {
 	case errors.As(err, &overflow):
 		return fail(http.StatusBadGateway, "output_overflow", contracts.ActionOperatorRepair)
+	case errors.As(err, &cadence):
+		// Interface Set §6.8: inside the floor with no cached success.
+		failure := fail(http.StatusTooManyRequests, "mulgae_cadence", contracts.ActionUnavailable)
+		failure.Header = http.Header{"Retry-After": {strconv.Itoa(int(math.Ceil(max(cadence.RetryAfter, time.Second).Seconds())))}}
+		return failure
 	case errors.Is(err, contracts.ErrIncompatible):
 		failure := incompatible()
 		failure.contractMismatch = true
@@ -174,6 +183,9 @@ type Target struct {
 	ClosePrincipal      func(context.Context, string, string) error
 	ObserveIncompatible func()
 	ObserveSanhoStatus  func(workspace string, worktree anchors.WorktreeBinding, marker string)
+	// MulgaeRead serves Mulgae reads through the host store, which applies the
+	// cadence floors, the receipt cache and shared flights (§15.2.4).
+	MulgaeRead          func(context.Context, clirunner.Request) (clirunner.Result, error)
 	CurrentRegistration func() bool
 	CurrentWorkspace    func(context.Context, string) bool
 	RemoteAIEnabled     func() bool
@@ -289,6 +301,10 @@ func (r *Router) route(ctx context.Context, access Access, input Input, why purp
 			return Result{}, denied()
 		}
 	}
+	if input.Tool == domain.ToolMulgae && (input.Workspace == "" || input.WorktreeRef != "") {
+		// Mulgae reads one Workspace project root; Gul supplies the root.
+		return Result{}, invalid()
+	}
 	if input.Tool == domain.ToolHaepari && (input.Workspace != "" || input.WorktreeRef != "") {
 		// Haepari observations are installation-wide; no Workspace scope applies.
 		return Result{}, invalid()
@@ -403,7 +419,7 @@ func (r *Router) readCLI(ctx context.Context, target Target, input Input, access
 		}
 	}
 	request := clirunner.Request{ReadID: input.Operation, Params: params, Target: workspace, Remote: remote, Purpose: mode}
-	if why == invoke && WorktreeTools(input.Tool) && target.Workspace.WorkspaceID != "" {
+	if why == invoke && (WorktreeTools(input.Tool) || input.Tool == domain.ToolMulgae) && target.Workspace.WorkspaceID != "" {
 		request.Authorize = func(ctx context.Context) bool {
 			current, failure := access.identity(ctx)
 			return failure == nil && current.SubjectID == identity.SubjectID && current.PrincipalRef == identity.PrincipalRef &&
@@ -411,7 +427,16 @@ func (r *Router) readCLI(ctx context.Context, target Target, input Input, access
 				(target.CurrentWorkspace == nil || target.CurrentWorkspace(ctx, identity.SubjectID))
 		}
 	}
-	out, err := target.CLI.Read(ctx, request, clirunner.Snapshot{})
+	read := func(ctx context.Context, req clirunner.Request) (clirunner.Result, error) {
+		return target.CLI.Read(ctx, req, clirunner.Snapshot{})
+	}
+	if input.Tool == domain.ToolMulgae {
+		if target.MulgaeRead == nil {
+			return Result{}, fail(http.StatusServiceUnavailable, "unavailable", contracts.ActionUnavailable)
+		}
+		read = target.MulgaeRead
+	}
+	out, err := read(ctx, request)
 	if err != nil {
 		return Result{}, classify(err)
 	}
@@ -461,6 +486,14 @@ func (r *Router) readCLI(ctx context.Context, target Target, input Input, access
 			}
 			result.Page = &ReadPage{NextCursor: json.RawMessage(strconv.Quote(cursor))}
 		}
+	}
+	if input.Tool == domain.ToolMulgae {
+		// The native cursor passed the decode-time safety checks.
+		if cursor := out.Read.Metadata().NextCursor; len(cursor) != 0 && slices.Contains([]string{"runs list", "inspect", "findings"}, input.Operation) {
+			result.Page = &ReadPage{NextCursor: cursor}
+		}
+		result.ObservedAt = new(out.Snapshot.FetchedAt.UTC())
+		result.LocalIngress = new(access.Ingress == Local || access.Ingress == Desktop)
 	}
 	if input.Tool == domain.ToolGaori {
 		if input.Operation == "runs list" {

@@ -431,7 +431,7 @@ func TestRemoteCLICeilingRejectsMacOnlyReadsBeforeResolve(t *testing.T) {
 	binary := filepath.Join(t.TempDir(), "mulgae")
 	script := `#!/bin/sh
 printf x >> "$0.calls"
-printf '%s\n' '{"name":"mulgae","version":"1.0.0","read_schemas":[{"command":"runs list","schema":"mulgae.runs/v1","remote":false},{"command":"status","schema":"mulgae.run-status/v1","remote":true},{"command":"inspect","schema":"mulgae.review-run-inspection/v2","remote":false},{"command":"findings","schema":"mulgae.review-findings/v2","remote":false},{"command":"read-finding","schema":"mulgae.finding/v1","remote":true},{"command":"read-report","schema":"mulgae.report/v1","remote":true}],"errors":[]}'
+printf '%s\n' '{"name":"mulgae","version":"1.0.0","read_schemas":[{"command":"runs list","schema":"mulgae.runs-list/v1","remote":true,"class":"read","target":"project"},{"command":"status","schema":"mulgae.run-status/v1","remote":true,"class":"read","target":"project"},{"command":"inspect","schema":"mulgae.review-inspection/v1","remote":true,"class":"read","target":"project"},{"command":"findings","schema":"mulgae.review-findings/v1","remote":true,"class":"read","target":"project"},{"command":"read-finding","schema":"mulgae.finding-content/v1","remote":true,"class":"read","target":"project"},{"command":"read-report","schema":"mulgae.report-content/v1","remote":true,"class":"read","target":"project"}],"errors":[{"code":"run_not_found","exit_code":4,"action_class":"target_missing","retryable":false}]}'
 `
 	if err := os.WriteFile(binary, []byte(script), 0700); err != nil {
 		t.Fatal(err)
@@ -439,7 +439,7 @@ printf '%s\n' '{"name":"mulgae","version":"1.0.0","read_schemas":[{"command":"ru
 	reg := domain.ToolRegistration{ID: domain.ToolMulgae, Enabled: true, Remote: true,
 		Locator: domain.ToolLocator{Kind: domain.LocatorBinary, Path: binary},
 		Pin:     domain.ToolPin{Kind: domain.PinSchemaRange, Min: "1"},
-		CLI:     &domain.ToolCLI{TargetMode: domain.TargetFlag, TargetFlag: "--project-root"}}
+		CLI:     &domain.ToolCLI{TargetMode: domain.TargetFlag, TargetFlag: "--project-root", Environment: map[string]string{"PATH": "/usr/bin:/bin"}}}
 	tool, err := clirunner.New().Register(t.Context(), reg)
 	if err != nil {
 		t.Fatal(err)

@@ -1816,6 +1816,136 @@ lists every provisional point.
   (R4-01) are provisional and change only in the embedded contract, the
   projection and the fixture.
 
+### 15.2.4 Reviews (Mulgae) observation contract
+
+Reviews (`mulgae`) is a read-only I4 CLI observer bound to one Workspace
+project root (D16, D33, D49, D51). The contract Gul binds today is a
+non-normative EPIC-021 draft: the handshake and documents in
+`test/acceptance/reviews/` and the `mulgaeReadSet` table in
+`internal/cockpit/contracts/mulgae.go`. E27-T2 replaces them with the
+delivered EPIC-021/EPIC-022 bytes.
+`test/acceptance/reviews/README.md#phase-2-coordinates` lists every
+provisional point.
+
+- **Admission.** Settings refuses to save a Mulgae row without a declared
+  `PATH` or with a handshake other than `version --json`. A stored row that
+  breaks either rule still loads, but the runner reports it as
+  `incompatible`, so Settings, Invoke and Watch show one state and no other
+  tool is affected. The probe runs from `/`. The handshake must declare
+  exactly the six reads with `class: "read"`, `target: "project"`, the exact
+  schemas, `remote: true` on `runs list`, `status`, `inspect` and `findings`,
+  `remote: false` on `read-finding` and `read-report`, `local_effects` only
+  from `cache` and `lock`, and a non-empty static `errors[]`. Error entries
+  are classified by code, so two codes may share an exit code. The
+  parent-context and lock-grant carriers are stripped from every child
+  environment.
+- **Flags and the canonical argv.** Every read is
+  `<command> <flags in a fixed order> --output aquarium-json --project-root
+  <physical root>`. Gul always sends its defaults, so each distinct native
+  request has one argv: `runs list --limit 20`, `inspect --severity low
+  --limit 100`, and `findings --limit 100` with a required `--severity`.
+  `inspect`, `findings`, `read-finding` and `read-report` require
+  `--expected-publication-receipt`; a continuation (`--offset`) requires
+  `--expected-content-sha256` of the first part; `read-report` takes at most
+  one of `--role` and `--requirement`; `--context-ref` must be a public I5
+  ref. `clirunner.MulgaeKeyArgs` returns that argv without `--output` and
+  `--project-root`; the store and the fixture key on it. The browser type
+  `MulgaeReads` (`frontend/src/platform/library-transport.ts`) keys the six
+  reads with the `clirunner.ReadParams` fields each accepts; Reviews UI
+  callers import it. `PurposeTerminal`
+  admits only `inspect` and `findings`. A request must name a `workspace` and
+  must not name a `worktree_ref`. Every refusal is a 400 with zero calls.
+- **Rejection and decode validation.** Any document with `schema_version` or a
+  `mulgae-command-result.*` schema is `ErrMulgaeCommandResult`: Invoke
+  returns 409 `incompatible` and the registration is marked incompatible. A
+  success document must carry the read's exact schema, `tool_version`,
+  `source.revision` and the read's required members. Failures are
+  `mulgae.error/v1` documents classified through the handshake `errors[]`.
+  A malformed document, an error document with exit 0 or an empty stdout is
+  `incompatible`.
+- **DTOs and redaction.** One projection per read, parameterized by ingress,
+  gives closed DTOs on Invoke and Watch. Fields that hold a `.mulgae/` or
+  `mulgae://` locator (in any case, percent-encoded included) are removed on
+  every ingress, and a finding title that holds one is dropped. Scalars that
+  carry an absolute path or a private ref are dropped. `context_refs` keeps
+  public I5 refs, in order and without duplicates, up to 16, through the
+  filter Haepari shares (`publicContextRefs`).
+  `reasons[].message` is kept only on local and desktop. The status DTO drops
+  the native `publication_receipt` and sets the verified `source.revision`
+  as `publication_receipt` only for a terminal, published, non-diagnostic
+  run. `read-finding` and `read-report` are local only; their content
+  replaces each bearer credential (the keyword and its token), locator,
+  absolute path and private ref with `[redacted]` and keeps the surrounding
+  prose. All text is plain.
+- **Cursors.** A `next_cursor` must be a bounded string token that holds no
+  path and names no private ref. A cursor of the known `<base64url>.<hex>`
+  form must decode as strict base64url to a JSON payload; the payload text
+  and every string in it are checked too, and any other payload is unsafe.
+  A non-string or unsafe cursor makes the document `incompatible`; an unsafe
+  cursor in a request is a 400.
+- **Authorize.** Polls, terminal fetches and Invoke check Workspace
+  `Authorize` immediately before the child starts. A shared flight starts
+  only if one of its live waiters authorizes, and every waiter authorizes
+  again after the flight before it receives the result.
+- **Store, single flight and lock order.** `internal/host/cockpit_mulgae.go`
+  owns one host store keyed by scope (Workspace, attachment root, registration
+  epoch, generation), read ID and canonical argv. `status` has a 10 s floor
+  and `runs list` a 30 s floor, across Watch reconnects and Invoke on every
+  ingress. Inside a floor the caller receives the cached success; a failed
+  attempt, or a receipt-addressed miss that failed, holds its argv for 10 s.
+  A flight whose subprocess started counts against the floor even if every
+  waiter cancels, and it stays joinable so a cancel-and-retry loop cannot
+  start a second child. A live caller that joins such an abandoned flight
+  never receives its cancellation: it looks the key up again and gets the
+  floored result, a 429, or a new flight if no child had started.
+  A changed Workspace attachment is a different key.
+  Reverification, a health change, an explicit invalidation or an
+  incompatible observation purges the store; an in-flight read then fails
+  with a retryable scope change (502).
+  The store mutex is a leaf: it is never held while taking a registry entry
+  lock or calling `Authorize`.
+- **429.** A read inside its floor with no cached success returns
+  `429 mulgae_cadence` with action `unavailable` and `Retry-After` in whole
+  seconds, at least 1.
+- **Receipt cache, prefetch and late viewers.** Receipt-addressed reads are
+  cached per receipt and argv (at most 64 documents and 16 MiB), and only a
+  result whose revision equals the requested receipt is admitted. When a
+  watched run reaches a terminal state with a verified receipt, Gul fetches
+  `inspect` and `findings` once (`--severity low --limit 100`) and emits them
+  as terminal `event` frames on `mulgae.inspect` and `mulgae.findings`.
+  Later viewers, refreshed sources and viewers leaving `hidden` receive the
+  cached results without a new read, projected for their ingress. An Invoke
+  with the same parameters is a cache hit. Content is never polled.
+- **Watch.** `{tool: "mulgae", workspace, review?}` gives `source:
+  "mulgae.runs"` and, with a `review` run ID, `source: "mulgae.status"`.
+  `review` requires `tool: "mulgae"` and a valid `r_<UUIDv7>`; `worktree_ref`
+  and `worktree_refs` are rejected. One review is polled at a time; a Watch
+  on another review receives a data-free `busy` state on `mulgae.status`
+  until the gate admits it. An explicit `tool: "mulgae"` Watch returns 503 or
+  409 when the registration is unavailable or incompatible; a wildcard Watch
+  skips Mulgae. Losing the registration on refresh sends one `unavailable`
+  or `incompatible` frame on `mulgae.runs`. A read that completed before
+  its viewers left still records its poll time, so on reconnect inside the
+  floor the source reads the store once before waiting. A store scope change
+  emits nothing and keeps the source's cadence.
+- **States.** `current` frames carry data. State frames carry only the error
+  code, class and `retryable`. On `status`, an error of class
+  `target_missing` or `target_incompatible` stops the node with that state,
+  and `refresh`, `fix_request` or `denied` stops it as `unavailable`; on
+  `runs list` the same classes back off instead. A missing project root is
+  `target_missing` with backoff. An `unavailable` or `retry` failure keeps the
+  previous data as `stale`, or is `unavailable` without data. The `empty`
+  class is `empty`. `operator_repair` is `unavailable` and backs off up to
+  60 s. A malformed document quarantines the tool as `incompatible`. A
+  per-run failure never invalidates the tool.
+- **`local_ingress` and `observed_at`.** Invoke results carry `local_ingress`
+  (true on local and desktop) and `observed_at`, the UTC time the store
+  fetched the document; Watch frames carry the same `observed_at`.
+- **E27-T2 seams.** The handshake, schema names, documents, `errors[]`, the
+  required-member table, the content DTO names, the listing revision inputs
+  (R4-16), the cursor form and lock attribution are provisional. They change
+  only in `mulgaeReadSet`, the projection and the fixture.
+
 ## 15.3 Cockpit target
 
 ADR-0058 adopts the [Aquarium interface set](aquarium-interfaces/README.md).

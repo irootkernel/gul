@@ -67,6 +67,14 @@ func (s *Subscription) Next() (Frame, error) {
 			b.mu.Unlock()
 			return Frame{Type: "resync", Tool: domain.ToolSanho, Source: "sanho.status"}, nil
 		}
+		if s.mulgaeLost != 0 && s.focus != Hidden {
+			class := s.mulgaeLostState
+			s.mulgaeLost, s.mulgaePending = 0, false
+			s.seenResyncEpoch[domain.ToolMulgae] = b.tool(domain.ToolMulgae).resyncEpoch
+			b.mu.Unlock()
+			return Frame{Type: "snapshot", Tool: domain.ToolMulgae, Source: "mulgae.runs",
+				State: string(class), Error: &contracts.RemoteError{Code: string(class), Class: class}}, nil
+		}
 		if s.haepariLost != 0 && s.focus != Hidden {
 			class := s.haepariLostState
 			s.haepariLost, s.haepariPending = 0, false
@@ -249,13 +257,36 @@ func (b *Broker) canPoll(source Source) bool {
 func (s *Subscription) project(item entry) (Frame, bool) {
 	source := item.source
 	remote := s.viewer.Origin == Remote
-	if !source.permits(s.ctx, s.viewer) || remote && item.local {
+	if !source.permits(s.ctx, s.viewer) {
 		return Frame{}, false
 	}
 	filter := resourceFilter(source)
 	frame := Frame{Type: item.kind, Tool: source.Tool, Source: source.DataKey}
 	if item.seq != 0 {
 		frame.Cursor = s.broker.id + "." + strconv.FormatUint(item.seq, 10)
+	}
+	if source.Mulgae != nil && item.kind != "resync" && item.kind != "incompatible" {
+		// Each ingress projects its own closed DTO, terminal reads included.
+		// A stale entry keeps the last data and its original observed_at.
+		value := item.value
+		if value.dataKey != "" {
+			frame.Source = value.dataKey
+		}
+		frame.State = value.mulgaeState
+		if !value.observedAt.IsZero() {
+			frame.ObservedAt = new(value.observedAt)
+		}
+		if value.mulgaeFailure != nil {
+			frame.Error = new(*value.mulgaeFailure)
+		}
+		if value.Read != nil {
+			data, err := contracts.EventReadData(*value.Read, remote)
+			if err != nil {
+				return Frame{}, false
+			}
+			frame.Data = data
+		}
+		return frame, frame.State != ""
 	}
 	if state := item.value.serviceState; state != "" && item.kind != "resync" && item.kind != "incompatible" {
 		// A data-free service state, such as busy or unavailable.

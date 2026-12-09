@@ -24,6 +24,7 @@ export function newToolRegistration(toolId: string): ToolRegistration {
   const cli = binaryTools[toolId];
   const kind = cli?.pin ?? (toolId === "haepari" ? "protocol-range" : "digest");
   const environment = toolId === "sanho" ? {PATH: "", HOME: "", GIT_OPTIONAL_LOCKS: "0"} :
+    toolId === "mulgae" ? {PATH: ""} :
     toolId === "gaebokchi" ? {
       HOME: "", PATH: "", TMPDIR: "",
       HTTP_PROXY: "", HTTPS_PROXY: "", NO_PROXY: "", ALL_PROXY: "",

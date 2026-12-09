@@ -43,7 +43,7 @@ type CockpitEvent struct {
 // explicitFailure reports a tool failure only to a Watch that names it.
 // A wildcard Watch skips the tool so it cannot fail other tools.
 func explicitFailure(tool domain.ToolID, viewer fanin.Viewer, only domain.ToolID, err error) error {
-	if tool != domain.ToolSanho && tool != domain.ToolHaepari || viewer.Tool != tool && only != tool {
+	if tool != domain.ToolSanho && tool != domain.ToolHaepari && tool != domain.ToolMulgae || viewer.Tool != tool && only != tool {
 		return nil
 	}
 	if errors.Is(err, contracts.ErrIncompatible) {
@@ -53,7 +53,8 @@ func explicitFailure(tool domain.ToolID, viewer fanin.Viewer, only domain.ToolID
 }
 
 func (r *cockpitRegistry) sources(ctx context.Context, viewer fanin.Viewer, only domain.ToolID) ([]fanin.Source, error) {
-	if viewer.Workspace == "" && (viewer.Review != "" || router.WorktreeTools(viewer.Tool)) ||
+	if viewer.Workspace == "" && (viewer.Review != "" || router.WorktreeTools(viewer.Tool) || viewer.Tool == domain.ToolMulgae) ||
+		viewer.Review != "" && !domain.MulgaeRunID(viewer.Review) ||
 		viewer.Job != "" && (viewer.Tool != domain.ToolHaepari || !domain.HaepariID.MatchString(viewer.Job)) {
 		return nil, fanin.ErrSelection
 	}
@@ -131,6 +132,7 @@ func (r *cockpitRegistry) sources(ctx context.Context, viewer fanin.Viewer, only
 		entry.mu.Lock()
 		current := entry.service == service && entry.cli == cli
 		generation, path, file := entry.generation, entry.targetPath, entry.target
+		epoch := entry.registrationEpoch.Load()
 		entry.mu.Unlock()
 		if !current {
 			continue
@@ -222,8 +224,9 @@ func (r *cockpitRegistry) sources(ctx context.Context, viewer fanin.Viewer, only
 				rowSource := sanhoSource(cli, row.Ref, target, source, reg.Remote)
 				sources = append(sources, rowSource)
 			}
-		case cli != nil && worktree.Root != "":
-			sources = append(sources, cliSources(cli, worktree, viewer.Review, source)...)
+		case cli != nil && tool == domain.ToolMulgae && worktree.Root != "":
+			scope := newMulgaeScope(attachment, epoch, generation)
+			sources = append(sources, r.mulgaeSources(cli, scope, worktree, source, viewer.Review)...)
 		}
 	}
 	return sources, nil
@@ -515,75 +518,6 @@ func gaoriSource(cli *clirunner.Tool, ref anchors.Ref, target clirunner.Target, 
 		},
 	}
 	return source
-}
-
-func cliSources(cli *clirunner.Tool, worktree clirunner.Target, review string, base fanin.Source) []fanin.Source {
-	var sources []fanin.Source
-	base.Resource = worktree.WorkspaceID
-	add := func(id, dataKey string, params clirunner.ReadParams) {
-		request := clirunner.Request{ReadID: id, Params: params, Target: worktree, Purpose: clirunner.PurposePoll}
-		validation := request
-		if cli.Targetless(id) {
-			validation.Target = clirunner.Target{}
-		}
-		dto, err := cli.BackgroundRead(validation)
-		if err != nil {
-			return
-		}
-		source := base
-		source.Stream, source.Mode, source.CLIRead, source.DataKey = id, "poll", id, dataKey
-		source.Remote = dto.Remote && contracts.HasRemoteProjection(dto)
-		source.Read = func(ctx context.Context, _ string) (fanin.Observation, error) {
-			return cliObservation(ctx, cli, request)
-		}
-		if source.Tool == domain.ToolMulgae && id == "status" {
-			source.Resource += "\x00" + review
-			source.Terminal = func(ctx context.Context, receipt string) (string, []fanin.Observation) {
-				return mulgaeTerminal(ctx, cli, request, receipt)
-			}
-		}
-		sources = append(sources, source)
-	}
-	switch base.Tool {
-	case domain.ToolMulgae:
-		add("runs list", "mulgae.runs", clirunner.ReadParams{})
-		if review != "" {
-			add("status", "mulgae.status", clirunner.ReadParams{RunID: review})
-		}
-
-	}
-	return sources
-}
-
-func cliObservation(ctx context.Context, cli *clirunner.Tool, request clirunner.Request) (fanin.Observation, error) {
-	if cli.Targetless(request.ReadID) {
-		request.Target = clirunner.Target{}
-	}
-	result, err := cli.Read(ctx, request, clirunner.Snapshot{})
-	if err != nil {
-		return fanin.Observation{}, err
-	}
-	return fanin.FromRead(result.Read)
-}
-
-func mulgaeTerminal(ctx context.Context, cli *clirunner.Tool, request clirunner.Request, receipt string) (string, []fanin.Observation) {
-	request.Purpose = clirunner.PurposeTerminal
-	var out []fanin.Observation
-	for _, command := range []string{"inspect", "findings"} {
-		request.ReadID = command
-		value, err := cliObservation(ctx, cli, request)
-		if err != nil {
-			continue
-		}
-		data, _ := contracts.EventReadData(*value.Read, false)
-		published, _ := data["publication_receipt"].(string)
-		if published == "" || receipt != "" && receipt != published {
-			continue
-		}
-		receipt = published
-		out = append(out, value)
-	}
-	return receipt, out
 }
 
 func (r *cockpitRegistry) watchLibrary(ctx context.Context, access router.Access, principal, workspace string, emit func(string) error) error {

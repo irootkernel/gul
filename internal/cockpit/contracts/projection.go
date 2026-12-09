@@ -31,7 +31,6 @@ var remoteProjections = map[projectionKey]readProjection{
 	{domain.ToolSanho, "preview", sanhoPreviewSchema}:            projectSanhoPreview,
 	{domain.ToolSanho, "sync --inspect", sanhoInspectSchema}:     projectSanhoInspect,
 	{domain.ToolGaebokchi, "", usageSchema}:                      projectUsage,
-	{domain.ToolMulgae, "status", "mulgae.run-status/v1"}:        projectMulgaeStatus,
 	{domain.ToolPodway, "status --compact", podwayStatusV1}:      projectPodwayStatus,
 	{domain.ToolPodway, PodwayObserveID, podwayObserveV8}:        projectPodwayObserve,
 	{domain.ToolPodway, "history dag", podwayDAGV1}:              projectPodwayDAG,
@@ -85,6 +84,13 @@ func ProjectCLIRead(result ReadResult, remote bool) (json.RawMessage, error) {
 			return ProjectRemote(result)
 		}
 		dto, err := projectReadData(result)
+		if err != nil {
+			return nil, err
+		}
+		return rawJSON(dto), nil
+	}
+	if result.tool == domain.ToolMulgae {
+		dto, err := projectMulgae(result, remote)
 		if err != nil {
 			return nil, err
 		}
@@ -185,6 +191,9 @@ func projectRemoteData(result ReadResult) (object, error) {
 	if !result.remote {
 		return nil, ErrRemoteProjection
 	}
+	if result.tool == domain.ToolMulgae {
+		return projectMulgae(result, true)
+	}
 	return projectReadData(result)
 }
 
@@ -211,7 +220,7 @@ func projectReadData(result ReadResult) (object, error) {
 	}
 	if !ok {
 		if result.tool == domain.ToolPodway || result.tool == domain.ToolGaori || result.tool == domain.ToolSanho ||
-			result.tool == domain.ToolHaepari || len(result.remoteFields) == 0 {
+			result.tool == domain.ToolHaepari || result.tool == domain.ToolMulgae || len(result.remoteFields) == 0 {
 			return nil, ErrRemoteProjection
 		}
 		return scalars(doc, strings.Join(result.remoteFields, " ")), nil
@@ -238,6 +247,9 @@ func projectReadData(result ReadResult) (object, error) {
 func EventReadData(result ReadResult, remote bool) (map[string]any, error) {
 	if remote {
 		return projectRemoteData(result)
+	}
+	if result.tool == domain.ToolMulgae {
+		return projectMulgae(result, false)
 	}
 	if result.tool == domain.ToolGaori || result.tool == domain.ToolSanho || result.tool == domain.ToolHaepari {
 		return projectReadData(result)
@@ -273,6 +285,12 @@ func ProjectHaepariEvent(doc map[string]any) (map[string]any, error) {
 }
 
 func HasRemoteProjection(reg ReadRegistration) bool {
+	if reg.Tool == domain.ToolMulgae {
+		return slices.ContainsFunc(reg.Schemas, func(schema string) bool {
+			row := mulgaeRow(reg.ID, schema)
+			return row != nil && row.remote != nil
+		})
+	}
 	if reg.Tool == domain.ToolGaori {
 		return slices.ContainsFunc(reg.Schemas, func(schema string) bool { return gaoriProjection(reg.ID, schema) != nil })
 	}
@@ -488,14 +506,6 @@ func projectUsage(doc object) (object, bool) {
 			result["account"] = redactDisplayPaths(account)
 		}
 		return result
-	})
-	return out, ok
-}
-
-func projectMulgaeStatus(doc object) (object, bool) {
-	out := scalars(doc, "run_id session_id run_state diagnostic_only publication_status coverage_status content_verdict ci_decision redaction_configured omitted_count")
-	ok := projectRows(out, doc, "reasons", func(row object) object {
-		return scalars(row, "code")
 	})
 	return out, ok
 }
@@ -723,7 +733,7 @@ func projectHaepariJob(doc object) (object, bool) {
 		}
 	}
 	for _, source := range []object{doc, receipt} {
-		if refs := haepariContextRefs(source["context_refs"]); refs != nil {
+		if refs := publicContextRefs(source["context_refs"]); refs != nil {
 			out["context_refs"] = refs
 			break
 		}
@@ -738,7 +748,7 @@ func projectHaepariJobs(doc object) (object, bool) {
 
 func projectHaepariLock(doc object) (object, bool) {
 	out := haepariScalars(doc, haepariLockFields)
-	if refs := haepariContextRefs(doc["context_refs"]); refs != nil {
+	if refs := publicContextRefs(doc["context_refs"]); refs != nil {
 		out["context_refs"] = refs
 	}
 	return out, true
@@ -749,11 +759,12 @@ func projectHaepariLocks(doc object) (object, bool) {
 	return out, haepariRows(out, doc, "requests", projectHaepariLock)
 }
 
-// haepariContextRefs keeps producer-stored, caller-computed refs that pass
-// the I5 grammar and carry no handle or path (R1-37). Gul never derives refs
-// from Haepari rows. The result keeps order, drops duplicates and is bounded
-// by D10/D37; an empty result omits the field.
-func haepariContextRefs(value any) []any {
+// publicContextRefs keeps producer-stored, caller-computed refs that pass
+// the I5 grammar and carry no handle or path (R1-37). Haepari and Mulgae
+// projections share it; Gul never derives refs from tool rows. The result
+// keeps order, drops duplicates and is bounded by D10/D37; an empty result
+// omits the field.
+func publicContextRefs(value any) []any {
 	values, ok := value.([]any)
 	if !ok {
 		return nil

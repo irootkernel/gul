@@ -29,7 +29,7 @@ func TestDecodeAquariumAndMulgae(t *testing.T) {
 	reg = ReadRegistration{Tool: domain.ToolMulgae, ID: "status", Profile: ProfileAquarium,
 		ToolVersion: "0.4.0", Schemas: []string{"mulgae.run-status/v1"},
 		Errors: []ErrorEntry{exitEntry("BUSY", 4, ActionRetry)}}
-	const success = `{"schema":"mulgae.run-status/v1","tool_version":"v0.4.0","source":{"revision":"receipt","sequence":9007199254740993,"observed_at":"time","stale":false},"page":{"next_cursor":"opaque"},"generated_at":"now","data":{"omitted_count":2,"future":true}}`
+	const success = `{"schema":"mulgae.run-status/v1","tool_version":"v0.4.0","source":{"revision":"receipt","sequence":9007199254740993,"observed_at":"time","stale":false},"page":{"next_cursor":"opaque"},"generated_at":"now","data":{"run_id":"r_0190f000-0000-7000-8000-00000000000a","run_state":"running","omitted_count":2,"future":true}}`
 	result = readFixture(t, reg, success, new(0))
 	meta = result.Metadata()
 	if meta.ToolVersion != "v0.4.0" || meta.Revision != "receipt" || meta.Sequence == nil || *meta.Sequence != 9007199254740993 ||
@@ -50,6 +50,9 @@ func TestDecodeAquariumAndMulgae(t *testing.T) {
 		strings.Replace(success, "v0.4.0", "vv0.4.0", 1),
 		`{"schema":"mulgae.error/v1","error":{"code":"BUSY","retryable":true}}`,
 		`{"schema":"mulgae-command-result.v27","result":{}}`,
+		`{"schema_version":"mulgae-command-result.v27","result":{}}`,
+		strings.Replace(success, `"run_state":"running",`, "", 1),
+		strings.Replace(success, `"next_cursor":"opaque"`, `"next_cursor":"/Users/canary"`, 1),
 	} {
 		if got, err := DecodeRead(reg, ReadInput{Body: []byte(raw), ExitCode: new(0)}); !errors.Is(err, ErrIncompatible) || got.LocalData() != nil {
 			t.Fatalf("accepted unregistered/invalid Mulgae output: %q %v", got.LocalData(), err)

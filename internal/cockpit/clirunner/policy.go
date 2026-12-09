@@ -68,6 +68,10 @@ type ReadParams struct {
 	Attempt                                          *PodwayAttempt
 	Archived, IncludeRunning                         bool
 	Scope, AttemptID                                 string
+	// Mulgae selectors (architecture §15.2.4).
+	Severity, ContextRef, ProjectBinding, PublicationReceipt string
+	ContentSHA256, Requirement, RequirementsCursor           string
+	RequirementsLimit                                        int
 }
 
 // PodwayAttempt is the closed native scoped-attempt selector.
@@ -83,9 +87,16 @@ func validatedRegistration(reg domain.ToolRegistration, lookupEnv func(string) (
 	if reg.CLI == nil || !reg.Enabled {
 		return domain.ToolRegistration{}, nil, domain.ErrInvalidTool
 	}
+	// Mulgae's handshake and PATH rules are enforced here and at save time,
+	// never in Validate, so a stored legacy row still loads. Reporting their
+	// failure as incompatible gives Settings, Invoke and Watch one state.
+	invalid := error(domain.ErrInvalidTool)
+	if reg.ID == domain.ToolMulgae {
+		invalid = fmt.Errorf("%w: %w", contracts.ErrIncompatible, domain.ErrInvalidTool)
+	}
 	argv := reg.CLI.EffectiveHandshake()
 	if !allowedHandshake(reg.ID, argv) {
-		return domain.ToolRegistration{}, nil, domain.ErrInvalidTool
+		return domain.ToolRegistration{}, nil, invalid
 	}
 	if reg.ID == domain.ToolSanho {
 		for _, key := range []string{"HOME", "SANHO_HOME"} {
@@ -101,20 +112,29 @@ func validatedRegistration(reg domain.ToolRegistration, lookupEnv func(string) (
 			}
 			reg.CLI.Environment[key] = value
 		}
-		path, declared := reg.CLI.Environment["PATH"]
-		if !declared {
-			return domain.ToolRegistration{}, nil, domain.ErrInvalidTool
-		}
-		if path == "" {
-			path, _ = lookupEnv("PATH")
-		}
-		dirs := slices.DeleteFunc(filepath.SplitList(path), func(dir string) bool { return !filepath.IsAbs(dir) })
-		if len(dirs) == 0 {
-			return domain.ToolRegistration{}, nil, domain.ErrInvalidTool
-		}
-		reg.CLI.Environment["PATH"] = strings.Join(dirs, string(os.PathListSeparator))
+	}
+	if (reg.ID == domain.ToolSanho || reg.ID == domain.ToolMulgae) && !normalizeDeclaredPath(reg, lookupEnv) {
+		return domain.ToolRegistration{}, nil, invalid
 	}
 	return reg, argv, reg.Validate()
+}
+
+// normalizeDeclaredPath requires a declared PATH. An empty value takes the host
+// value, and only absolute directories are kept.
+func normalizeDeclaredPath(reg domain.ToolRegistration, lookupEnv func(string) (string, bool)) bool {
+	path, declared := reg.CLI.Environment["PATH"]
+	if !declared {
+		return false
+	}
+	if path == "" {
+		path, _ = lookupEnv("PATH")
+	}
+	dirs := slices.DeleteFunc(filepath.SplitList(path), func(dir string) bool { return !filepath.IsAbs(dir) })
+	if len(dirs) == 0 {
+		return false
+	}
+	reg.CLI.Environment["PATH"] = strings.Join(dirs, string(os.PathListSeparator))
+	return true
 }
 
 func allowedHandshake(tool domain.ToolID, argv []string) bool {
@@ -124,9 +144,9 @@ func allowedHandshake(tool domain.ToolID, argv []string) bool {
 	case domain.ToolSanho:
 		return slices.Equal(argv, []string{"version", "--contract", "--json"}) ||
 			slices.Equal(argv, []string{"version", "--json"})
-	case domain.ToolGaebokchi:
+	case domain.ToolGaebokchi, domain.ToolMulgae:
 		return slices.Equal(argv, []string{"version", "--json"})
-	case domain.ToolGaori, domain.ToolMulgae:
+	case domain.ToolGaori:
 		return slices.Equal(argv, []string{"version", "--json"}) ||
 			slices.Equal(argv, []string{"version", "--contract", "--json"})
 	default:
@@ -212,6 +232,9 @@ func registeredReads(reg domain.ToolRegistration, handshake contracts.Handshake,
 		domain.ToolMulgae: contracts.ProfileAquarium, domain.ToolSanho: contracts.ProfileSanho,
 		domain.ToolGaebokchi: contracts.ProfileGaebokchi,
 	}[reg.ID]
+	if reg.ID == domain.ToolMulgae && len(handshake.Errors) == 0 {
+		return nil, fmt.Errorf("%w: Mulgae declares no static errors", contracts.ErrIncompatible)
+	}
 	reads := make(map[string]readPolicy)
 	bindings := make(map[[2]string]bool)
 	for _, entry := range handshake.ReadSchemas {
@@ -246,8 +269,16 @@ func registeredReads(reg domain.ToolRegistration, handshake contracts.Handshake,
 				return nil, fmt.Errorf("%w: Gaori CLI read %q requires a repository target", contracts.ErrIncompatible, id)
 			}
 		case domain.ToolMulgae:
-			if !slices.Contains([]string{"status", "runs list", "inspect", "findings", "read-finding", "read-report"}, id) {
+			schema = contracts.MulgaeReadBinding(id)
+			if schema == "" {
 				continue
+			}
+			// The four summaries must be remote reads. The two content reads
+			// are always registered local-only, whatever they declare.
+			remote = slices.Contains(requiredReads[domain.ToolMulgae], id)
+			if entry.Class != "read" || entry.Target == nil || *entry.Target != reg.CLITargetKind() || len(entry.Effects) != 0 ||
+				remote && (entry.Remote == nil || !*entry.Remote || len(entry.NetworkFlags) != 0) {
+				return nil, fmt.Errorf("%w: Mulgae read %q policy", contracts.ErrIncompatible, id)
 			}
 		case domain.ToolSanho:
 			schema = contracts.SanhoReadSchema(id)
@@ -282,7 +313,7 @@ func registeredReads(reg domain.ToolRegistration, handshake contracts.Handshake,
 		for _, declared := range entry.DeclaredSchemas(selector, value) {
 			if reg.Pin.Kind == domain.PinSchemaRange {
 				if reg.ObservedHealth(domain.ToolObservation{Identity: declared}) != domain.ToolCompatible ||
-					(reg.ID == domain.ToolGaori || reg.ID == domain.ToolGaebokchi) && declared != schema {
+					(reg.ID == domain.ToolGaori || reg.ID == domain.ToolGaebokchi || reg.ID == domain.ToolMulgae) && declared != schema {
 					continue
 				}
 			} else if declared != schema {
@@ -407,7 +438,8 @@ func (t *Tool) prepare(req Request) (invocation, error) {
 			return invocation{}, ErrPurpose
 		}
 	case PurposeTerminal:
-		if t.reg.ID != domain.ToolMulgae || !slices.Contains([]string{"inspect", "findings", "read-finding", "read-report"}, req.ReadID) || req.Remote {
+		// Content reads are local-only Invokes and are never prefetched.
+		if t.reg.ID != domain.ToolMulgae || req.ReadID != "inspect" && req.ReadID != "findings" || req.Remote {
 			return invocation{}, ErrPurpose
 		}
 	default:
@@ -415,7 +447,9 @@ func (t *Tool) prepare(req Request) (invocation, error) {
 	}
 
 	targetless := t.Targetless(req.ReadID)
-	if (t.reg.ID == domain.ToolPodway || t.reg.ID == domain.ToolGaori || t.reg.ID == domain.ToolSanho) && (req.Purpose == PurposePoll || req.Purpose == PurposeMarker) && req.Authorize == nil {
+	background := (t.reg.ID == domain.ToolPodway || t.reg.ID == domain.ToolGaori || t.reg.ID == domain.ToolSanho) && (req.Purpose == PurposePoll || req.Purpose == PurposeMarker) ||
+		t.reg.ID == domain.ToolMulgae && (req.Purpose == PurposePoll || req.Purpose == PurposeTerminal)
+	if background && req.Authorize == nil {
 		return invocation{}, ErrDemand
 	}
 	root, err := validateTarget(t.reg, req.Target, targetless)
@@ -548,20 +582,7 @@ func readArgv(policy readPolicy, p ReadParams, purpose Purpose) ([]string, error
 			}
 		}
 	case domain.ToolMulgae:
-		if id != "runs list" {
-			args.token("--run", &p.RunID, true)
-		}
-		switch id {
-		case "runs list", "findings":
-			args.number("--limit", &p.Limit, 100, 0)
-			args.token("--cursor", &p.Cursor, false)
-		case "read-finding":
-			args.token("--finding", &p.FindingID, true)
-			args.number("--offset", &p.Offset, 0, 0)
-		case "read-report":
-			args.token("--role", &p.Role, false)
-			args.number("--offset", &p.Offset, 0, 0)
-		}
+		mulgaeArgs(&args, id, &p)
 	}
 	if args.invalid || p != (ReadParams{}) {
 		return nil, ErrRead

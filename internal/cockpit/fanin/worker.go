@@ -24,9 +24,11 @@ type worker struct {
 	waitRetry         time.Duration
 	waitScopes        []string
 	reviewActive      bool
+	terminalReceipt   string // A verified Mulgae publication receipt; guarded by the broker lock.
+	peeked            bool   // The reconnect store lookup ran once.
 	resumeCursor      string
 	snapshotCompleted bool
-	busyNotified      bool // A resource stream over the slot limit reported busy.
+	busyNotified      bool // A resource stream over the slot limit, or a gated review, reported busy.
 	resumeCleared     bool // A stale resource stream cursor was dropped once.
 	waitReported      bool // The current wait outage was reported.
 }
@@ -116,6 +118,13 @@ func (b *Broker) reconcile() {
 		}
 		review := source.Tool == domain.ToolMulgae && source.CLIRead == "status"
 		if review && b.mulgae != nil && b.mulgae != node {
+			// One review is polled at a time. Viewers of the others see busy
+			// until the gate admits them.
+			if demand && !node.running && !node.stopped && !node.busyNotified {
+				node.busyNotified = true
+				b.publish(entry{source: source, kind: "snapshot", era: node.era,
+					value: Observation{mulgaeState: "busy", Marker: "mulgae-state:busy:"}})
+			}
 			demand = false
 		}
 		generation, quarantined := b.tool(key.Tool).incompatible[key]
@@ -134,6 +143,7 @@ func (b *Broker) reconcile() {
 		case demand && !node.running && !node.stopped && (!quarantined || generation != source.Generation):
 			if review {
 				b.mulgae = node
+				node.busyNotified = false
 			}
 			b.start(node, scopes)
 		}
@@ -353,9 +363,6 @@ func (b *Broker) invalidate(tool domain.ToolID, cause *Source, notify bool) {
 	state.resyncEpoch++
 	state.floor, state.replay, state.bytes = b.sequence+1, nil, 0
 	clear(state.snapshots)
-	clear(state.terminal)
-	clear(state.publications)
-	state.published = nil
 	for key, node := range b.nodes {
 		if key.Tool == tool && node.running {
 			node.cancel()
@@ -405,11 +412,11 @@ func observationBytes(value Observation) int {
 	return 0
 }
 
-func (b *Broker) emit(ctx context.Context, node *worker, kind string, value Observation, local bool) {
-	b.emitFrom(ctx, node, node.source, kind, value, local)
+func (b *Broker) emit(ctx context.Context, node *worker, kind string, value Observation, terminal bool) {
+	b.emitFrom(ctx, node, node.source, kind, value, terminal)
 }
 
-func (b *Broker) emitFrom(ctx context.Context, node *worker, source Source, kind string, value Observation, local bool) {
+func (b *Broker) emitFrom(ctx context.Context, node *worker, source Source, kind string, value Observation, terminal bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	state := b.tool(source.Tool)
@@ -422,9 +429,9 @@ func (b *Broker) emitFrom(ctx context.Context, node *worker, source Source, kind
 		marker = cached.value.Marker
 	}
 	empty := value.Read == nil && len(value.Native) == 0 && value.gaoriState == "" && value.sanhoState == "" &&
-		value.serviceState == ""
-	unchanged := !local && value.Marker != "" && value.Marker == marker
-	if !empty && !unchanged && !local && source.Mode != "wait" {
+		value.serviceState == "" && value.mulgaeState == ""
+	unchanged := !terminal && value.Marker != "" && value.Marker == marker
+	if !empty && !unchanged && !terminal && source.Mode != "wait" {
 		node.marker = value.Marker
 	}
 	if source.Mode == "poll" && kind == "snapshot" {
@@ -450,7 +457,7 @@ func (b *Broker) emitFrom(ctx context.Context, node *worker, source Source, kind
 				}
 			}
 		}
-		b.publish(entry{source: source, kind: kind, value: value, era: node.era, local: local})
+		b.publish(entry{source: source, kind: kind, value: value, era: node.era, terminal: terminal})
 	}
 }
 
@@ -634,45 +641,5 @@ func (b *Broker) pause(ctx context.Context, delay time.Duration) bool {
 		return false
 	case <-timer.Done():
 		return true
-	}
-}
-
-func (b *Broker) terminal(ctx context.Context, node *worker, receipt string, transition bool) {
-	source := node.source
-	local, _, _ := b.authorizedDemand(source, true)
-	b.mu.Lock()
-	state := b.tool(source.Tool)
-	if ctx.Err() != nil || node.era != state.resyncEpoch {
-		b.mu.Unlock()
-		return
-	}
-	previous, attempted := state.publications[source.Key]
-	if previous != "" {
-		receipt = previous
-	}
-	values, cached := state.terminal[receipt]
-	fetch := transition && local && !cached && !attempted
-	if fetch {
-		if len(state.published) == replayLimit {
-			oldest := state.published[0]
-			delete(state.terminal, state.publications[oldest])
-			delete(state.publications, oldest)
-			state.published = state.published[1:]
-		}
-		state.published = append(state.published, source.Key)
-		state.publications[source.Key] = ""
-	}
-	b.mu.Unlock()
-	if fetch {
-		receipt, values = source.Terminal(ctx, receipt)
-		b.mu.Lock()
-		if node.era == state.resyncEpoch && receipt != "" {
-			state.publications[source.Key] = receipt
-			state.terminal[receipt] = values
-		}
-		b.mu.Unlock()
-	}
-	for _, value := range values {
-		b.emit(ctx, node, "event", value, true)
 	}
 }

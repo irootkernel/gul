@@ -154,7 +154,7 @@ func TestToolConcurrencyCaps(t *testing.T) {
 		{domain.ToolPodway, 4, "status --compact", "", podwaySuccess, ReadParams{}},
 		{domain.ToolSanho, 2, "status", "", `{"canonical":{}}`, ReadParams{}},
 		{domain.ToolGaori, 1, "runs list", published(domain.ToolGaori, listReads, "[]"), aquariumSuccess(gaoriListSchema), ReadParams{}},
-		{domain.ToolMulgae, 1, "status", published(domain.ToolMulgae, mulgaeStatus, "[]"), aquariumSuccess("mulgae.run-status/v1"), ReadParams{RunID: "run"}},
+		{domain.ToolMulgae, 1, "status", mulgaeHandshake(mulgaeStatus), aquariumSuccess("mulgae.run-status/v1"), ReadParams{RunID: fixtureMulgaeRun}},
 		{domain.ToolGaebokchi, 1, "", "", usageBody, ReadParams{}},
 	} {
 		t.Run(string(tc.id), func(t *testing.T) {

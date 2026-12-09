@@ -217,12 +217,14 @@ fi
 		}
 	}
 	write(binary, `{"name":"mulgae","version":"1.0.0","read_schemas":[
-{"command":"runs list","schema":"mulgae.runs/v1","remote":false},
-{"command":"status","schema":"mulgae.run-status/v1","remote":true},
-{"command":"inspect","schema":"mulgae.review-run-inspection/v2","remote":false},
-{"command":"findings","schema":"mulgae.review-findings/v2","remote":false}],"errors":[]}`)
+{"command":"runs list","schema":"mulgae.runs-list/v1","remote":true,"class":"read","target":"project"},
+{"command":"status","schema":"mulgae.run-status/v1","remote":true,"class":"read","target":"project"},
+{"command":"inspect","schema":"mulgae.review-inspection/v1","remote":true,"class":"read","target":"project"},
+{"command":"findings","schema":"mulgae.review-findings/v1","remote":true,"class":"read","target":"project"}],
+"errors":[{"code":"run_not_found","exit_code":4,"action_class":"target_missing","retryable":false}]}`)
 	reg := domain.ToolRegistration{ID: domain.ToolMulgae, Enabled: true, Locator: domain.ToolLocator{Kind: domain.LocatorBinary, Path: binary},
-		Pin: domain.ToolPin{Kind: domain.PinSchemaRange, Min: "1"}, CLI: &domain.ToolCLI{TargetMode: domain.TargetFlag, TargetFlag: "--project-root"}}
+		Pin: domain.ToolPin{Kind: domain.PinSchemaRange, Min: "1"}, CLI: &domain.ToolCLI{TargetMode: domain.TargetFlag, TargetFlag: "--project-root",
+			Environment: map[string]string{"PATH": "/usr/bin:/bin"}}}
 	registry := newCockpitRegistry(nil, nil, principalTools{}, nil, nil)
 	t.Cleanup(registry.close)
 	entry := registry.registered[reg.ID]

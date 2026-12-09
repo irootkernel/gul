@@ -167,6 +167,10 @@ func DecodeRead(reg ReadRegistration, input ReadInput) (ReadResult, error) {
 	if err != nil {
 		return ReadResult{}, err
 	}
+	// Checked before every other path, so these bytes are never classified.
+	if reg.Tool == domain.ToolMulgae && isMulgaeCommandResult(doc) {
+		return ReadResult{}, ErrMulgaeCommandResult
+	}
 	schema, schemaPresent := doc["schema"]
 	if _, ok := schema.(string); schemaPresent && !ok {
 		return ReadResult{}, fmt.Errorf("%w: response schema is not a string", ErrIncompatible)
@@ -239,6 +243,12 @@ func (r ReadResult) decodeAquarium(reg ReadRegistration, input ReadInput, doc ob
 					return ReadResult{}, fmt.Errorf("%w: invalid Gaori config schema version", ErrIncompatible)
 				}
 			}
+		} else if reg.Tool == domain.ToolMulgae {
+			cursor, err := validateMulgaeDocument(reg.ID, doc["data"], page)
+			if err != nil {
+				return ReadResult{}, err
+			}
+			r.meta.NextCursor = cursor
 		} else {
 			r.meta.NextCursor = cursorField(page, "next_cursor")
 		}

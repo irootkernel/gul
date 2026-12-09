@@ -456,6 +456,88 @@ node scripts/test-validate-product-makefile.mjs
 bash scripts/check-sot.sh && node scripts/test-sot.mjs && git --no-pager diff --check
 ```
 
+### E26-T2 Mulgae observation contract
+
+Run from the Gul repository root with prepared dependency caches, loopback and
+Unix sockets enabled, and external network access blocked. The fixture-only
+checks need no Mulgae binary: `test/acceptance/reviews/` builds a fake
+executable that serves the non-normative EPIC-021 draft from a JSON
+configuration and never writes into the project.
+
+| Opt-in variable | Binary path | Producer commit | SHA-256 |
+| --- | --- | --- | --- |
+| `GUL_E26_MULGAE_BIN` | `/tmp/init05-isolated-bins/mulgae-027e31a/mulgae` | `027e31ac1ee256d3ebfedda0ca6de9a030236e3e` (`v0.1.28-16-g027e31a`, unreleased, prints v27 command results) | `053a3aefa474ac0de0220041451bfbb30dfcee6b661914a7bfb24d36c37370d1` |
+
+`make test-unit` and `make test-serial` unset `GUL_E26_MULGAE_BIN`, so the
+real-binary tests run only from the direct command below. An unset variable
+skips them; a relative path, a non-executable file or a hash mismatch fails
+them.
+
+Isolation rules for the real-binary run:
+
+- The harness copies the pinned binary into a 0700 `/tmp/e26m.*` root,
+  re-hashes the copy and executes only the copy.
+- The environment is built from scratch: `HOME`, `XDG_CONFIG_HOME`,
+  `XDG_DATA_HOME`, `XDG_CACHE_HOME` and `TMPDIR` under the isolated root,
+  `HAEPARI_HOME=<root>/haepari`, `PATH=/usr/bin:/bin`,
+  `GIT_CONFIG_NOSYSTEM=1` and `GIT_CONFIG_GLOBAL=/dev/null`. No other
+  `HAEPARI_*` variable or carrier is present, and every path sits under
+  `/private/tmp/`.
+- Direct runs are limited to `version --json` and the two `--output json`
+  captures. Gul reaches the copy only through test-owned `#!/bin/sh` wrappers
+  that trace each argv.
+- Cleanup runs after the host closes: it waits about 3 s, kills and reports
+  any process that still references the copy or either spelling of the root,
+  checks that the direct-capture project, `HOME` and `HAEPARI_HOME` gained no
+  files, and removes the root. The Gul-side runs spawn the copy with the
+  fixture Workspace as `--project-root` (the translation shim also as its
+  working directory); each test lists that Workspace outside `.git` before
+  its first Mulgae spawn and asserts the same listing after its last read.
+  No test contacts a socket.
+
+For evidence only, record `stat -f '%N %Sp %z %m' ~/.haepari* ~/.mulgae*
+2>/dev/null` before and after the real command. Drift there is unrelated
+system activity (INIT-05 §5.5) and is reported, not asserted. Never read
+LaunchAgent plist contents.
+
+The real command must report zero skips:
+
+```sh
+GOPROXY=off GOSUMDB=off GUL_E26_MULGAE_BIN=/tmp/init05-isolated-bins/mulgae-027e31a/mulgae \
+  bash scripts/with-test-go.sh go test -v -race -count=1 -timeout=10m ./internal/host \
+  -run '^(TestMulgae027e31aIncompatible|TestMulgae027e31aCommandResultRejected)$'
+```
+
+- `TestMulgae027e31aIncompatible` checks that the build answers `version
+  --json` with exactly `{"name":"mulgae","version":"v0.1.29"}`, fails
+  registration as `incompatible`, returns 409 on Invoke `runs list` and
+  `status` and on an explicit Watch, keeps the wildcard Watch serving Sorage,
+  and was executed only with `version --json`.
+- `TestMulgae027e31aCommandResultRejected` captures the build's v27
+  `status` and `inspect` documents and checks that the decoder rejects them.
+  With a wrapper that serves the draft handshake and translates Gul's argv to
+  `--output json`, Invoke `status` returns 409 and the tool becomes
+  `incompatible`; the trace shows Gul's argv ending in `--output aquarium-json
+  --project-root <Workspace>`. Without translation the build exits 2 with
+  empty stdout, which is also 409 `incompatible`.
+
+Fixture-only checks and source-of-truth gates:
+
+```sh
+env -u GUL_E26_HAEPARI_BIN -u GUL_E26_MULGAE_BIN bash scripts/with-test-go.sh env GOTOOLCHAIN=local \
+  go test -race -count=1 ./internal/cockpit/... ./internal/host ./internal/settings ./internal/config \
+  ./internal/delivery/api ./internal/domain ./internal/archtest ./test/acceptance/reviews/... ./test/acceptance/checks/...
+node scripts/test-validate-product-makefile.mjs
+bash scripts/check-sot.sh && node scripts/test-sot.mjs && git --no-pager diff --check
+```
+
+`TestCockpitMulgaeReviews` drives the fixture through Settings, Invoke and
+Watch on the local, desktop and remote ingresses with one fake clock: canary
+sweeps, cadence floors and the 429, receipt reads, terminal frames, late
+viewers, the single-review `busy` gate, `stale` and per-run states, and
+quarantine. `TestCockpitMulgaeLegacyRowsIncompatible` covers stored PATH-less
+and `--contract` rows.
+
 ### E25-T1 Sanho EPIC-004 and Gaebokchi EPIC-016 contract switch
 
 Run from the Gul repository root with prepared dependency caches, loopback and

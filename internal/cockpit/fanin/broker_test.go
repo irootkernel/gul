@@ -471,66 +471,6 @@ func TestGaoriListRequiresChangeAndPodwayBusyBacksOff(t *testing.T) {
 	})
 }
 
-func TestMulgaeSingleStatusPollAndOneShotPublication(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		var first, second, terminal atomic.Int32
-		status := fixtureSource(domain.ToolMulgae, "status", "poll")
-		status.CLIRead = "status"
-		status.Resource = "review-1"
-		status.Read = func(context.Context, string) (Observation, error) {
-			state := "running"
-			if first.Add(1) > 1 {
-				state = "completed"
-			}
-			raw := fmt.Appendf(nil, `{"schema":"mulgae.run-status/v1","tool_version":"v1","source":{"revision":"%s"},"data":{"run_state":"%s","publication_status":"committed"}}`, state, state)
-			zero := 0
-			read, err := contracts.DecodeRead(contracts.ReadRegistration{Tool: domain.ToolMulgae, ID: "status",
-				Profile: contracts.ProfileAquarium, ToolVersion: "v1", Schemas: []string{"mulgae.run-status/v1"}},
-				contracts.ReadInput{Body: raw, ExitCode: &zero})
-			if err != nil {
-				t.Fatal(err)
-			}
-			return FromRead(read)
-		}
-		status.Terminal = func(context.Context, string) (string, []Observation) {
-			terminal.Add(1)
-			return "receipt-one", []Observation{{Native: []byte(`{"result":"published"}`)}}
-		}
-		another := status
-		another.Resource = "review-2"
-		another.Read = func(ctx context.Context, _ string) (Observation, error) {
-			second.Add(1)
-			<-ctx.Done()
-			return Observation{}, ctx.Err()
-		}
-		b := New(func(_ context.Context, v Viewer, _ domain.ToolID) ([]Source, error) {
-			if v.Review == "review-1" {
-				return []Source{status}, nil
-			}
-			return []Source{another}, nil
-		}, nil)
-		defer b.Close()
-		one := subscribe(t, b, Viewer{Origin: Local, PrincipalRef: "owner", Review: "review-1"}, Visible, "")
-		nextFrame(t, one, "snapshot")
-		subscribe(t, b, Viewer{Origin: Local, PrincipalRef: "owner", Review: "review-2"}, Visible, "")
-		time.Sleep(9 * time.Second)
-		synctest.Wait()
-		if firstCalls, secondCalls, published := first.Load(), second.Load(), terminal.Load(); firstCalls != 1 || secondCalls != 0 || published != 0 {
-			t.Fatalf("status polled too soon or in parallel: %d/%d/%d", firstCalls, secondCalls, published)
-		}
-		time.Sleep(time.Second)
-		nextFrame(t, one, "snapshot")
-		nextFrame(t, one, "event")
-		synctest.Wait()
-		b.mu.Lock()
-		_, cached := b.tool(status.Tool).terminal["receipt-one"]
-		b.mu.Unlock()
-		if firstCalls, secondCalls, published := first.Load(), second.Load(), terminal.Load(); firstCalls != 2 || secondCalls != 1 || published != 1 || !cached {
-			t.Fatalf("terminal transition: %d/%d/%d cache %v", firstCalls, secondCalls, published, cached)
-		}
-	})
-}
-
 func TestRegistrationReplacementResyncFencesOldWorker(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		oldReturned := make(chan struct{})

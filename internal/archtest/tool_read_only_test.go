@@ -64,6 +64,17 @@ var readOnlyPolicies = []readOnlyPolicy{
 			"status": "", "log": "", "preview": "", "sync --inspect": "", "state --all": "", "version": "",
 		},
 	},
+	{
+		tool: "mulgae", goID: "ToolMulgae", area: "reviews", readTable: "mulgaeReadSet", browserReads: "MulgaeReads",
+		routes: []string{"ListWorktrees", "Invoke", "Watch", "Focus"},
+		probes: []string{"version --json"},
+		flags: []string{"--run", "--limit", "--cursor", "--context-ref", "--severity", "--expected-project-binding",
+			"--expected-publication-receipt", "--expected-content-sha256", "--requirements-limit", "--requirements-cursor",
+			"--finding", "--offset", "--role", "--requirement"},
+		reads: map[string]string{
+			"runs list": "", "status": "", "inspect": "", "findings": "", "read-finding": "", "read-report": "",
+		},
+	},
 }
 
 func (p readOnlyPolicy) read(op string) bool {
@@ -169,8 +180,11 @@ func (p readOnlyPolicy) checkGoTable(value ast.Expr, reject func(ast.Node, strin
 	for _, field := range table.Elts {
 		row, ok := field.(*ast.CompositeLit)
 		width, commandIndex := 5, 2
-		if p.tool == "gaori" || p.tool == "sanho" {
+		switch p.tool {
+		case "gaori", "sanho":
 			width, commandIndex = 3, 0
+		case "mulgae":
+			width, commandIndex = 4, 0
 		}
 		if !ok || len(row.Elts) != width {
 			reject(field, "invalid CLI read row")
@@ -253,9 +267,13 @@ func (p readOnlyPolicy) goOperationAllowed(name, function, field string, expr as
 
 var rawLogPath = regexp.MustCompile(`(?i)(^|[/\\])(?:\.gaori(?:$|[/\\])|raw[-_.]?logs?(?:$|[./\\]))|\.raw\.log(?:$|[/\\])`)
 
+func gaoriArtifactPath(expr ast.Expr) bool {
+	return artifactPath(expr, rawLogPath, "rawlog", "rawlogpath")
+}
+
 // Inspect literal path segments, concatenations and locals passed into a path
 // builder. This is a guard on direct file opens, not a general dataflow engine.
-func gaoriArtifactPath(expr ast.Expr) bool {
+func artifactPath(expr ast.Expr, pattern *regexp.Regexp, names ...string) bool {
 	seen := make(map[*ast.Object]bool)
 	var walk func(ast.Node) bool
 	found := false
@@ -263,7 +281,7 @@ func gaoriArtifactPath(expr ast.Expr) bool {
 		if found || node == nil {
 			return false
 		}
-		if expr, ok := node.(ast.Expr); ok && rawLogPath.MatchString(goString(expr)) {
+		if expr, ok := node.(ast.Expr); ok && pattern.MatchString(goString(expr)) {
 			found = true
 			return false
 		}
@@ -271,8 +289,7 @@ func gaoriArtifactPath(expr ast.Expr) bool {
 		if !ok {
 			return true
 		}
-		name := strings.ToLower(ident.Name)
-		if name == "rawlog" || name == "rawlogpath" {
+		if slices.Contains(names, strings.ToLower(ident.Name)) {
 			found = true
 			return false
 		}
@@ -350,6 +367,9 @@ func (p readOnlyPolicy) goViolations(name string, src []byte) ([]string, error) 
 				mulgaeReturn = mulgaeReturn || name == cliPolicySource && function == "readArgv" &&
 					child == v.Body && goText(v.Cond) == "tool == domain.ToolMulgae"
 			}
+		}
+		if p.tool == "mulgae" {
+			mulgaeForbidden(name, function, scoped && cliPackage, osAlias, n, reject)
 		}
 		switch v := n.(type) {
 		case *ast.BasicLit, *ast.BinaryExpr:
@@ -579,6 +599,10 @@ func frontendValue(tok string) string {
 }
 
 func readOnlyViolations(root string) ([]string, error) {
+	return policyViolations(root, readOnlyPolicies)
+}
+
+func policyViolations(root string, policies []readOnlyPolicy) ([]string, error) {
 	var out []string
 	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
@@ -607,7 +631,7 @@ func readOnlyViolations(root string) ([]string, error) {
 		if err != nil {
 			return err
 		}
-		for _, policy := range readOnlyPolicies {
+		for _, policy := range policies {
 			if goFile {
 				bad, err := policy.goViolations(name, raw)
 				if err != nil {

@@ -41,10 +41,18 @@ func gaoriTestReads() string {
 	return string(raw)
 }
 
-const mulgaeOtherReads = `{"command":"runs list","schema":"mulgae.runs/v1","remote":false},
-	{"command":"inspect","schema":"mulgae.review-run-inspection/v2","remote":false},
-	{"command":"findings","schema":"mulgae.review-findings/v2","remote":false}`
-const mulgaeStatus = `[{"command":"status","schema":"mulgae.run-status/v1","remote":true},` + mulgaeOtherReads + `]`
+// Non-normative EPIC-021 draft read set (architecture §15.2.4).
+const mulgaeOtherReads = `{"command":"runs list","schema":"mulgae.runs-list/v1","remote":true,"class":"read","target":"project"},
+	{"command":"inspect","schema":"mulgae.review-inspection/v1","remote":true,"class":"read","target":"project"},
+	{"command":"findings","schema":"mulgae.review-findings/v1","remote":true,"class":"read","target":"project"},
+	{"command":"read-finding","schema":"mulgae.finding-content/v1","remote":false,"class":"read","target":"project"},
+	{"command":"read-report","schema":"mulgae.report-content/v1","remote":false,"class":"read","target":"project"}`
+const mulgaeStatus = `[{"command":"status","schema":"mulgae.run-status/v1","remote":true,"class":"read","target":"project"},` + mulgaeOtherReads + `]`
+const mulgaeErrors = `[{"code":"run_not_found","exit_code":4,"action_class":"target_missing","retryable":false},{"code":"interrupted","exit_code":130,"action_class":"retry","retryable":true}]`
+const fixtureMulgaeRun = "r_0190f000-0000-7000-8000-00000000000a"
+
+func mulgaeHandshake(reads string) string { return published(domain.ToolMulgae, reads, mulgaeErrors) }
+
 const usageReads = `[{"command":"","schema":"gaebokchi.usage-snapshot/v1","remote":true,"class":"read_with_effect","effects":["provider-network"],"target":"none"}]`
 const usageErrors = `[{"exit_code":1,"action_class":"operator_repair","retryable":false},{"exit_code":2,"action_class":"operator_repair","retryable":false},{"exit_code":130,"action_class":"empty","retryable":false},{"exit_code":143,"action_class":"empty","retryable":false}]`
 
@@ -59,7 +67,7 @@ func TestHandshakeArgvUsesOnlyToolAllowlist(t *testing.T) {
 			if id == domain.ToolPodway {
 				approved, foreign = [][]string{identity}, [][]string{standard, contract}
 			}
-			if id == domain.ToolGaebokchi {
+			if id == domain.ToolGaebokchi || id == domain.ToolMulgae {
 				approved, foreign = [][]string{standard}, [][]string{identity, contract}
 			}
 			for _, argv := range approved {
@@ -68,7 +76,7 @@ func TestHandshakeArgvUsesOnlyToolAllowlist(t *testing.T) {
 				case domain.ToolGaori:
 					spec.Handshake = published(id, listReads, "[]")
 				case domain.ToolMulgae:
-					spec.Handshake = published(id, mulgaeStatus, "[]")
+					spec.Handshake = mulgaeHandshake(mulgaeStatus)
 				case domain.ToolSanho:
 					if slices.Equal(argv, standard) {
 						spec.Profile = fixtureReply{Body: `{"error":{"code":"invalid_arguments","message":"unknown flag: --contract"}}`, Exit: 1}
@@ -305,9 +313,9 @@ func TestTargetFlagsScopeAndCanonicalRoots(t *testing.T) {
 			userRead("status --compact", newGitTarget(t)), []string{"--contract-generation", "2", "status", "--compact", "--json", "--worktree"}},
 		{domain.ToolGaori, fixtureSpec{Handshake: published(domain.ToolGaori, listReads, "[]"), Body: aquariumSuccess(gaoriListSchema)},
 			userRead("runs list", target), []string{"runs", "list", "--json", "--repo"}},
-		{domain.ToolMulgae, fixtureSpec{Handshake: published(domain.ToolMulgae, mulgaeStatus, "[]"), Body: aquariumSuccess("mulgae.run-status/v1")},
-			Request{ReadID: "status", Target: target, Purpose: PurposeUserRequest, Params: ReadParams{RunID: "run-1"}},
-			[]string{"status", "--run", "run-1", "--output", "aquarium-json", "--project-root"}},
+		{domain.ToolMulgae, fixtureSpec{Handshake: mulgaeHandshake(mulgaeStatus), Body: aquariumSuccess("mulgae.run-status/v1")},
+			Request{ReadID: "status", Target: target, Purpose: PurposeUserRequest, Params: ReadParams{RunID: fixtureMulgaeRun}},
+			[]string{"status", "--run", fixtureMulgaeRun, "--output", "aquarium-json", "--project-root"}},
 	} {
 		t.Run(string(tc.id), func(t *testing.T) {
 			f := newFixture(t, tc.id, tc.spec)
@@ -524,17 +532,16 @@ func TestRemoteEligibilityWithRegisteredDTO(t *testing.T) {
 		name, reads                          string
 		regRemote, remoteAllowed, dtoAllowed bool
 	}{
-		{"handshake false", strings.ReplaceAll(mulgaeStatus, "true", "false"), true, false, false},
 		{"registration false", mulgaeStatus, false, false, false},
 		{"local flag", strings.Replace(mulgaeStatus, `"remote":true`, `"remote":true,"local_flags":["--run"]`, 1), true, false, false},
 		{"both true", mulgaeStatus, true, true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			f := newFixture(t, domain.ToolMulgae, fixtureSpec{Handshake: published(domain.ToolMulgae, tc.reads, "[]"), Body: aquariumSuccess("mulgae.run-status/v1")})
+			f := newFixture(t, domain.ToolMulgae, fixtureSpec{Handshake: mulgaeHandshake(tc.reads), Body: aquariumSuccess("mulgae.run-status/v1")})
 			f.reg.Remote = tc.regRemote
 			tool := registerFixture(t, testRunner(), f)
 			req := userRead("status", newTarget(t))
-			req.Params.RunID, req.Remote = "run-1", true
+			req.Params.RunID, req.Remote = fixtureMulgaeRun, true
 			got, err := tool.Read(t.Context(), req, Snapshot{})
 			if !tc.remoteAllowed {
 				if !errors.Is(err, ErrRemote) || len(f.events(t, "read")) != 0 {
@@ -548,7 +555,7 @@ func TestRemoteEligibilityWithRegisteredDTO(t *testing.T) {
 			}
 			raw, err := got.ProjectRemote()
 			if tc.dtoAllowed {
-				if err != nil || string(raw) != `{"omitted_count":2}` {
+				if err != nil || string(raw) != `{"run_id":"`+fixtureMulgaeRun+`","run_state":"running"}` {
 					t.Fatalf("remote DTO %s %v", raw, err)
 				}
 			} else if !errors.Is(err, contracts.ErrRemoteProjection) {
@@ -691,6 +698,9 @@ func TestRequiredReadCompletenessAndRouteCollisions(t *testing.T) {
 	}
 	for _, id := range []domain.ToolID{domain.ToolGaori, domain.ToolMulgae, domain.ToolGaebokchi} {
 		f := newFixture(t, id, fixtureSpec{Handshake: published(id, "[]", "[]")})
+		if id == domain.ToolMulgae {
+			f = newFixture(t, id, fixtureSpec{Handshake: mulgaeHandshake("[]")})
+		}
 		if _, err := testRunner().Register(t.Context(), f.reg); !errors.Is(err, contracts.ErrIncompatible) {
 			t.Fatalf("%s registered an empty read set: %v", id, err)
 		}

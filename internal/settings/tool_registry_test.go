@@ -115,3 +115,40 @@ func TestToolRegistryMetadataOnlyAndFailureIsolation(t *testing.T) {
 		}
 	}
 }
+
+func TestSaveMulgaeRequiresPathAndVersionProbe(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	store, err := config.Open(root, config.Record{Port: 17423})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := Service{Store: store}
+	reg := domain.ToolRegistration{ID: domain.ToolMulgae, Enabled: true,
+		Locator: domain.ToolLocator{Kind: domain.LocatorBinary, Path: filepath.Join(root, "mulgae")},
+		Pin:     domain.ToolPin{Kind: domain.PinSchemaRange, Min: "1", Max: "2"},
+		CLI: &domain.ToolCLI{TargetMode: domain.TargetFlag, TargetFlag: "--project-root",
+			Environment: map[string]string{"PATH": "", "HAEPARI_HOME": filepath.Join(root, "haepari")}}}
+	for name, change := range map[string]func(*domain.ToolRegistration){
+		"PATH-less":        func(r *domain.ToolRegistration) { delete(r.CLI.Environment, "PATH") },
+		"--contract probe": func(r *domain.ToolRegistration) { r.CLI.HandshakeArgv = []string{"version", "--contract", "--json"} },
+		"carrier":          func(r *domain.ToolRegistration) { r.CLI.Environment["HAEPARI_LOCK_GRANT"] = "" },
+	} {
+		bad := reg.Clone()
+		change(&bad)
+		if err := s.SaveTool(t.Context(), 1, bad, "owner", nil); !errors.Is(err, config.ErrInvalid) {
+			t.Fatalf("%s: SaveTool = %v, want ErrInvalid", name, err)
+		}
+	}
+	if rec, err := store.Get(); err != nil || rec.Revision != 1 || len(rec.Tools) != 0 {
+		t.Fatalf("refused saves changed the store: %+v, %v", rec, err)
+	}
+	if err := s.SaveTool(t.Context(), 1, reg, "owner", nil); err != nil {
+		t.Fatalf("declared PATH with the version --json probe: %v", err)
+	}
+}

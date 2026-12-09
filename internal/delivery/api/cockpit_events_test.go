@@ -254,3 +254,54 @@ func TestCockpitWatchHaepariJobSelector(t *testing.T) {
 		t.Fatalf("viewers %+v", viewers)
 	}
 }
+
+func TestCockpitWatchMulgaeReviewSelector(t *testing.T) {
+	f := newAuthFixture(t, true)
+	now := time.Now()
+	f.boundary.now = func() time.Time { return now }
+	var viewers []fanin.Viewer
+	b := fanin.New(func(_ context.Context, viewer fanin.Viewer, _ domain.ToolID) ([]fanin.Source, error) {
+		viewers = append(viewers, viewer)
+		return nil, serviceclient.ErrUnavailable
+	}, nil)
+	defer b.Close()
+	handler, err := NewAuthenticatedRoutes(f.boundary, FeatureHandlers{CockpitEvents: b})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := f.boundary.Sessions.Issue(t.Context(), "owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const run = "r_0190f000-0000-7000-8000-00000000000a"
+	ref := `"aq:git:worktree:` + strings.Repeat("a", 64) + `"`
+	for _, tc := range []struct {
+		body   string
+		status int
+	}{
+		{`{"tool":"mulgae","workspace":"w","review":"` + run + `"}`, http.StatusServiceUnavailable},
+		{`{"tool":"mulgae","workspace":"w"}`, http.StatusServiceUnavailable},
+		{`{"tool":"mulgae"}`, http.StatusBadRequest},
+		{`{"tool":"mulgae","review":"` + run + `"}`, http.StatusBadRequest},
+		{`{"workspace":"w","review":"` + run + `"}`, http.StatusBadRequest},
+		{`{"tool":"gaori","workspace":"w","review":"` + run + `"}`, http.StatusBadRequest},
+		{`{"tool":"mulgae","workspace":"w","review":"run-1"}`, http.StatusBadRequest},
+		{`{"tool":"mulgae","workspace":"w","review":"R_0190F000-0000-7000-8000-00000000000A"}`, http.StatusBadRequest},
+		{`{"tool":"mulgae","workspace":"w","worktree_ref":` + ref + `}`, http.StatusBadRequest},
+		{`{"tool":"mulgae","workspace":"w","worktree_refs":[` + ref + `]}`, http.StatusBadRequest},
+	} {
+		now = now.Add(time.Minute) // Stay within the product budget.
+		before := len(viewers)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, authenticatedPost(t.Context(), f.server.URL, cockpitWatchPath, tc.body, session))
+		if rec.Code != tc.status {
+			t.Fatalf("%s: status %d, want %d", tc.body, rec.Code, tc.status)
+		}
+		if tc.status == http.StatusBadRequest && len(viewers) != before {
+			t.Fatalf("%s reached the resolver", tc.body)
+		}
+	}
+	if viewers[0].Review != run || viewers[0].Tool != domain.ToolMulgae || viewers[1].Review != "" {
+		t.Fatalf("viewers %+v", viewers)
+	}
+}

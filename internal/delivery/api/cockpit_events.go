@@ -39,13 +39,18 @@ type cockpitWatchRequest struct {
 
 // watchTool lists the tools a Watch may name explicitly.
 func watchTool(tool domain.ToolID) bool {
-	return tool == "" || tool == domain.ToolHaeryong || tool == domain.ToolHaepari || router.WorktreeTools(tool)
+	return tool == "" || tool == domain.ToolHaeryong || tool == domain.ToolHaepari || tool == domain.ToolMulgae || router.WorktreeTools(tool)
 }
 
 // valid applies the selector rules. Haepari observations are
-// installation-wide, and only a Haepari Watch may select one job.
+// installation-wide, and only a Haepari Watch may select one job. A Mulgae
+// Watch reads one Workspace project; only it may select a review run.
 func (input cockpitWatchRequest) valid() bool {
 	if !cockpitSelector(input.Workspace) || !cockpitSelector(input.Review) || len(input.After) > 128 || !watchTool(input.Tool) {
+		return false
+	}
+	if input.Review != "" && (input.Tool != domain.ToolMulgae || !domain.MulgaeRunID(input.Review)) ||
+		input.Tool == domain.ToolMulgae && (input.Workspace == "" || input.WorktreeRef != "" || len(input.WorktreeRefs) != 0) {
 		return false
 	}
 	if input.Job != "" && (input.Tool != domain.ToolHaepari || !cockpitSelector(input.Job) || !domain.HaepariID.MatchString(input.Job)) {

@@ -51,7 +51,10 @@ test("tool registration defaults reflect I4 declarations and preserve environmen
   expect(podway.cli?.handshakeArgv).toEqual(["version", "--json", "--identity"]);
   expect(podway.pin?.kind).toBe("digest");
   expect(newToolRegistration("gaori").cli?.targetFlag).toBe("--repo");
-  expect(newToolRegistration("mulgae").cli?.targetFlag).toBe("--project-root");
+  const mulgae = newToolRegistration("mulgae");
+  expect(mulgae.cli?.targetFlag).toBe("--project-root");
+  expect(mulgae.cli?.handshakeArgv).toEqual([]);
+  expect(mulgae.cli?.environment).toEqual({PATH: ""});
   const sanho = newToolRegistration("sanho");
   expect(sanho.cli?.targetMode).toBe("flag");
   expect(sanho.cli?.targetFlag).toBe("-C");

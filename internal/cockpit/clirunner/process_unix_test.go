@@ -192,7 +192,7 @@ func TestOrphanGroupCleanupHoldsPhysicalRootUntilDrain(t *testing.T) {
 	r.grace = 100 * time.Millisecond
 	f := newFixture(t, domain.ToolGaori, fixtureSpec{Handshake: published(domain.ToolGaori, listReads, "[]"),
 		Mode: "orphan", Body: aquariumSuccess(gaoriListSchema)})
-	g := newFixture(t, domain.ToolMulgae, fixtureSpec{Handshake: published(domain.ToolMulgae, mulgaeStatus, "[]"),
+	g := newFixture(t, domain.ToolMulgae, fixtureSpec{Handshake: mulgaeHandshake(mulgaeStatus),
 		Body: aquariumSuccess("mulgae.run-status/v1")})
 	first, second := registerFixture(t, r, f), registerFixture(t, r, g)
 	target := newGitTarget(t)
@@ -202,7 +202,7 @@ func TestOrphanGroupCleanupHoldsPhysicalRootUntilDrain(t *testing.T) {
 	sameRoot := target
 	sameRoot.WorkspaceID = "other-workspace"
 	req := userRead("status", sameRoot)
-	req.Params.RunID = "run-1"
+	req.Params.RunID = fixtureMulgaeRun
 	next := asyncRead(t, t.Context(), second, req, Snapshot{})
 	f.waitEvents(t, "child-term", 1)
 	if len(g.events(t, "read")) != 0 {
@@ -234,7 +234,7 @@ func TestClosedPipesDoNotReleaseSlotBeforeProcessGroupExits(t *testing.T) {
 		Body:      aquariumSuccess(gaoriListSchema),
 	})
 	g := newFixture(t, domain.ToolMulgae, fixtureSpec{
-		Handshake: published(domain.ToolMulgae, mulgaeStatus, "[]"),
+		Handshake: mulgaeHandshake(mulgaeStatus),
 		Body:      aquariumSuccess("mulgae.run-status/v1"),
 	})
 	first, second := registerFixture(t, r, f), registerFixture(t, r, g)
@@ -262,7 +262,7 @@ func TestClosedPipesDoNotReleaseSlotBeforeProcessGroupExits(t *testing.T) {
 	}
 
 	req := userRead("status", target)
-	req.Params.RunID = "run-1"
+	req.Params.RunID = fixtureMulgaeRun
 	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
 	defer cancel()
 	if _, err := second.Read(ctx, req, Snapshot{}); !errors.Is(err, ErrTimeout) || len(g.events(t, "read")) != 0 {

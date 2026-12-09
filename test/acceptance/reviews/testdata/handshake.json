@@ -1,0 +1,22 @@
+{
+  "name": "mulgae",
+  "version": "v0.2.0",
+  "read_schemas": [
+    {"command": "runs list", "schema": "mulgae.runs-list/v1", "remote": true, "class": "read", "target": "project"},
+    {"command": "status", "schema": "mulgae.run-status/v1", "remote": true, "class": "read", "target": "project"},
+    {"command": "inspect", "schema": "mulgae.review-inspection/v1", "remote": true, "class": "read", "target": "project"},
+    {"command": "findings", "schema": "mulgae.review-findings/v1", "remote": true, "class": "read", "target": "project"},
+    {"command": "read-finding", "schema": "mulgae.finding-content/v1", "remote": false, "class": "read", "target": "project"},
+    {"command": "read-report", "schema": "mulgae.report-content/v1", "remote": false, "class": "read", "target": "project"}
+  ],
+  "errors": [
+    {"code": "usage", "exit_code": 2, "action_class": "fix_request", "retryable": false},
+    {"code": "cursor_invalid", "exit_code": 2, "action_class": "refresh", "retryable": false},
+    {"code": "run_not_found", "exit_code": 4, "action_class": "target_missing", "retryable": false},
+    {"code": "project_binding_mismatch", "exit_code": 5, "action_class": "refresh", "retryable": false},
+    {"code": "publication_receipt_mismatch", "exit_code": 5, "action_class": "refresh", "retryable": false},
+    {"code": "artifact_unavailable", "exit_code": 7, "action_class": "unavailable", "retryable": false},
+    {"code": "security_rejected", "exit_code": 8, "action_class": "fix_request", "retryable": false},
+    {"code": "interrupted", "exit_code": 130, "action_class": "retry", "retryable": true}
+  ]
+}

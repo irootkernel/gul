@@ -53,14 +53,20 @@ type cockpitRegistry struct {
 	cli            *clirunner.Runner
 	registered     map[domain.ToolID]*cockpitRegistration
 	events         *fanin.Broker
+	mulgae         *mulgaeReads
 	inventoryMu    sync.Mutex
 	inventories    map[inventoryKey]cachedInventory
 	inventoryOrder []inventoryKey
 }
 
 func newCockpitRegistry(store *settingsconfig.Store, workspaces *workspace.Service, principals principalTools, services map[domain.ToolID]CockpitService, clock fanin.Clock) *cockpitRegistry {
+	var now func() time.Time
+	if clock != nil {
+		now = clock.Now
+	}
 	r := &cockpitRegistry{store: store, workspaces: workspaces, principals: principals, services: services,
-		cli: clirunner.New(), inventories: make(map[inventoryKey]cachedInventory), registered: make(map[domain.ToolID]*cockpitRegistration)}
+		cli: clirunner.New(), inventories: make(map[inventoryKey]cachedInventory), registered: make(map[domain.ToolID]*cockpitRegistration),
+		mulgae: newMulgaeReads(now)}
 	for _, tool := range domain.ToolIDs() {
 		if tool != domain.ToolDolgorae {
 			r.registered[tool] = new(cockpitRegistration)
@@ -107,6 +113,15 @@ func (r *cockpitRegistry) health(ctx context.Context, reg domain.ToolRegistratio
 		reg.Pin.Value != contracts.HaeryongSchemaPin {
 		return settings.ToolHealthObservation{Health: domain.ToolIncompatible}
 	}
+	var bumped bool
+	if reg.ID == domain.ToolMulgae {
+		// Runs after the unlock below: the store lock is a leaf.
+		defer func() {
+			if bumped {
+				r.mulgae.purge()
+			}
+		}()
+	}
 	entry.mu.Lock()
 	defer entry.mu.Unlock()
 	if metadata != domain.ToolRegistered {
@@ -126,7 +141,9 @@ func (r *cockpitRegistry) health(ctx context.Context, reg domain.ToolRegistratio
 		return settings.ToolHealthObservation{Health: domain.ToolUnavailable}
 	}
 	loopback := hasService && binding.Registration.Endpoint.Transport == serviceclient.LoopbackCredential
+	before := entry.generation
 	service, cli, verifyErr := r.verifyLocked(ctx, entry, reg, binding, hasService, loopback)
+	bumped = entry.generation != before
 	incompatible := errors.Is(verifyErr, contracts.ErrIncompatible) || errors.Is(verifyErr, domain.ErrInvalidTool)
 	if hasService && binding.Registration.Endpoint.Transport == serviceclient.UDS && (service != nil || incompatible) {
 		// An unchanged socket inode can outlive its listener. Use a fresh
@@ -239,6 +256,7 @@ func (r *cockpitRegistry) scopedRegistration(tool domain.ToolID, id string, remo
 
 func (r *cockpitRegistry) resolveTarget(ctx context.Context, tool domain.ToolID, id string, ref anchors.Ref, remote, fresh bool) (router.Target, error) {
 	var target router.Target
+	var attached workspace.Attachment
 	reg, err := r.scopedRegistration(tool, id, remote)
 	if err != nil {
 		return target, err
@@ -260,6 +278,7 @@ func (r *cockpitRegistry) resolveTarget(ctx context.Context, tool domain.ToolID,
 		if err != nil {
 			return target, err
 		}
+		attached = attachment
 		target.Workspace = clirunner.Target{WorkspaceID: id, Root: attachment.CanonicalRoot}
 		if router.WorktreeTools(tool) {
 			selected, err := r.worktreeTarget(ctx, attachment, ref)
@@ -306,6 +325,20 @@ func (r *cockpitRegistry) resolveTarget(ctx context.Context, tool domain.ToolID,
 		return target, serviceclient.ErrUnavailable
 	}
 	target.Service, target.Policies, target.CLI = service, binding.Policies, cli
+	if tool == domain.ToolMulgae && cli != nil && id != "" {
+		entry.mu.Lock()
+		current, generation := entry.cli == cli, entry.generation
+		epoch := entry.registrationEpoch.Load()
+		entry.mu.Unlock()
+		if !current {
+			return target, serviceclient.ErrUnavailable
+		}
+		// Watch builds the same scope, so both ingress paths share floors.
+		scope := newMulgaeScope(attached, epoch, generation)
+		target.MulgaeRead = func(ctx context.Context, req clirunner.Request) (clirunner.Result, error) {
+			return r.mulgae.Read(ctx, scope, req, mulgaeRunner(cli))
+		}
+	}
 	if target.CurrentRegistration == nil {
 		target.CurrentRegistration = func() bool {
 			current, err := r.store.Get()
@@ -314,11 +347,14 @@ func (r *cockpitRegistry) resolveTarget(ctx context.Context, tool domain.ToolID,
 	}
 	target.ObserveIncompatible = func() {
 		entry.mu.Lock()
-		defer entry.mu.Unlock()
 		// An in-flight response belongs only to the client that produced it.
 		if entry.service == service && entry.cli == cli {
 			entry.clear()
 			entry.err = contracts.ErrIncompatible
+		}
+		entry.mu.Unlock()
+		if tool == domain.ToolMulgae {
+			r.mulgae.purge()
 		}
 	}
 	if tool == domain.ToolSanho && r.events != nil {
@@ -358,8 +394,14 @@ func (r *cockpitRegistry) resolveTarget(ctx context.Context, tool domain.ToolID,
 
 func (r *cockpitRegistry) verify(ctx context.Context, entry *cockpitRegistration, reg domain.ToolRegistration, binding CockpitService, hasService bool) (*serviceclient.Client, *clirunner.Tool, error) {
 	entry.mu.Lock()
-	defer entry.mu.Unlock()
-	return r.verifyLocked(ctx, entry, reg, binding, hasService, false)
+	before := entry.generation
+	service, cli, err := r.verifyLocked(ctx, entry, reg, binding, hasService, false)
+	bumped := entry.generation != before
+	entry.mu.Unlock()
+	if bumped && reg.ID == domain.ToolMulgae {
+		r.mulgae.purge()
+	}
+	return service, cli, err
 }
 
 func (r *cockpitRegistry) verifyLocked(ctx context.Context, entry *cockpitRegistration, reg domain.ToolRegistration, binding CockpitService, hasService, refreshLoopback bool) (*serviceclient.Client, *clirunner.Tool, error) {
@@ -464,6 +506,9 @@ func (r *cockpitRegistry) invalidate(tool domain.ToolID) {
 		entry.clear()
 		entry.mu.Unlock()
 		r.events.Refresh(tool)
+		if tool == domain.ToolMulgae {
+			r.mulgae.purge()
+		}
 	}
 }
 

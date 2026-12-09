@@ -464,3 +464,40 @@ func TestStoredHaepariCarrierRegistrationFailsClosed(t *testing.T) {
 		})
 	}
 }
+
+// A Mulgae row saved before E26-T2 may lack PATH or use the `--contract`
+// probe. Settings refuses such a row at save time, but a stored one must still
+// load: only Reviews reports incompatible (REQ-MULGAE-001).
+func TestStoredLegacyMulgaeRowsLoad(t *testing.T) {
+	for name, cli := range map[string]*domain.ToolCLI{
+		"PATH-less":        {TargetMode: domain.TargetFlag, TargetFlag: "--project-root"},
+		"--contract probe": {TargetMode: domain.TargetFlag, TargetFlag: "--project-root", HandshakeArgv: []string{"version", "--contract", "--json"}, Environment: map[string]string{"PATH": ""}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := configRoot(t)
+			legacy := domain.ToolRegistration{ID: domain.ToolMulgae, Enabled: true,
+				Locator: domain.ToolLocator{Kind: domain.LocatorBinary, Path: "/tmp/fixture/mulgae"},
+				Pin:     domain.ToolPin{Kind: domain.PinSchemaRange, Min: "1"}, CLI: cli}
+			if domain.MulgaeSaveValid(legacy) {
+				t.Fatal("fixture row should fail the save-time rule")
+			}
+			rec := initial()
+			rec.Tools = map[domain.ToolID]domain.ToolRegistration{domain.ToolMulgae: legacy}
+			raw, err := json.Marshal(rec)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(root, "config.json"), raw, 0600); err != nil {
+				t.Fatal(err)
+			}
+			store, err := Open(root, initial())
+			if err != nil {
+				t.Fatalf("legacy Mulgae row broke config Open: %v", err)
+			}
+			persisted, err := store.Get()
+			if err != nil || !reflect.DeepEqual(persisted.Tools[domain.ToolMulgae], legacy) {
+				t.Fatalf("store Get after Open: %+v, %v", persisted.Tools[domain.ToolMulgae], err)
+			}
+		})
+	}
+}

@@ -3,7 +3,6 @@ package fanin
 import (
 	"context"
 	"errors"
-	"strings"
 	"time"
 
 	"github.com/rootkernel/gul/internal/cockpit/clirunner"
@@ -122,6 +121,13 @@ func (b *Broker) runPoll(ctx context.Context, node *worker) error {
 		}
 		interval, cap := cadence(source, focused)
 		delay := node.pollDue(focused).Sub(b.clock.Now())
+		if source.Mulgae != nil && !node.peeked && node.backoff == 0 && !node.reconnectAt.IsZero() && delay > 0 {
+			// A reconnect inside the floor shows the stored result once.
+			node.peeked = true
+			if b.peekMulgae(ctx, node) {
+				return nil
+			}
+		}
 		if delay > 0 {
 			timer := b.clock.NewTimer(delay)
 			select {
@@ -150,16 +156,39 @@ func (b *Broker) runPoll(ctx context.Context, node *worker) error {
 			if errors.Is(err, clirunner.ErrDemand) {
 				continue
 			}
+		} else if source.Mulgae != nil {
+			done, err = b.pollMulgae(ctx, node)
+			if errors.Is(err, clirunner.ErrDemand) {
+				// Nothing was spawned. Wait for the demand to change.
+				select {
+				case <-ctx.Done():
+				case <-changed:
+				}
+				continue
+			}
 		} else {
 			done, err = b.poll(ctx, node)
 		}
-		if ctx.Err() != nil {
+		// A Mulgae read that returned before the cancellation completed, and
+		// the host store floored it. Record it so the saved cooldown keeps
+		// the floor and a reconnect peeks the store (architecture §15.2.4).
+		completed := source.Mulgae != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded)
+		if ctx.Err() != nil && !completed {
 			return ctx.Err()
 		}
 		node.lastCompleted, node.reconnectAt = b.clock.Now(), time.Time{}
 		var failure pollFailure
 		_ = errors.As(err, &failure)
+		var floor *clirunner.CadenceError
 		switch {
+		case errors.As(err, &floor):
+			// The host store refused inside its floor; retry when it ends.
+			node.backoff = max(floor.RetryAfter, interval)
+		case errors.Is(err, clirunner.ErrScopeChanged):
+			// The registration or Workspace changed under a shared read; the
+			// refreshed source keeps its cadence instead of backing off.
+		case errors.Is(err, errMulgaeRepair):
+			node.backoff = cap
 		case failure == "WORKSPACE_MAINTENANCE":
 			if node.reason == failure {
 				node.backoff = time.Minute
@@ -178,6 +207,9 @@ func (b *Broker) runPoll(ctx context.Context, node *worker) error {
 		}
 		node.reason = failure
 		node.nextAllowedAt = node.lastCompleted.Add(max(interval, node.backoff))
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		if done || errors.Is(err, contracts.ErrIncompatible) || errors.Is(err, ErrResync) {
 			return err
 		}
@@ -197,23 +229,6 @@ func (b *Broker) poll(ctx context.Context, node *worker) (bool, error) {
 		kind = "event"
 	}
 	b.emit(ctx, node, kind, value, false)
-
-	if source.Tool != domain.ToolMulgae || source.CLIRead != "status" || value.Read == nil {
-		return false, nil
-	}
-	data, _ := contracts.EventReadData(*value.Read, false)
-	state, _ := data["run_state"].(string)
-	switch strings.ToLower(state) {
-	case "queued", "pending", "starting", "running", "in_progress":
-		node.reviewActive = true
-	case "completed", "degraded", "failed", "cancelled":
-		receipt, _ := data["publication_receipt"].(string)
-		publication, _ := data["publication_status"].(string)
-		if source.Terminal != nil && (receipt != "" || publication == "committed") {
-			b.terminal(ctx, node, receipt, node.reviewActive)
-		}
-		return true, nil
-	}
 	return false, nil
 }
 

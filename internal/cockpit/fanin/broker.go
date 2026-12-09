@@ -62,6 +62,9 @@ type Observation struct {
 	gaoriState           string
 	sanhoState           string
 	sanhoFailure         *contracts.RemoteError
+	mulgaeState          string // Watch state of a Mulgae source.
+	mulgaeFailure        *contracts.RemoteError
+	dataKey              string // A terminal Mulgae read sent on its own logical source.
 	serviceState         string // Data-free Watch state of a service source.
 	serviceFailure       *contracts.RemoteError
 	observedAt           time.Time
@@ -85,11 +88,11 @@ type Source struct {
 	Baseline func(context.Context) (serviceclient.ChangeMarker, error)
 	Wait     func(context.Context, serviceclient.ChangeMarker) (serviceclient.ChangeMarker, error)
 
-	CLIRead  string
-	Podway   *PodwaySource
-	Gaori    *GaoriSource
-	Sanho    *SanhoSource
-	Terminal func(context.Context, string) (string, []Observation)
+	CLIRead string
+	Podway  *PodwaySource
+	Gaori   *GaoriSource
+	Sanho   *SanhoSource
+	Mulgae  *MulgaeSource
 
 	// ResourceStream selects the per-resource stream lifecycle: bounded
 	// slots, snapshot resume, per-source replacement and terminal stop.
@@ -170,19 +173,16 @@ type toolState struct {
 	replay       []entry
 	bytes        int
 	snapshots    map[snapshotKey]entry
-	terminal     map[string][]Observation
-	publications map[Key]string
-	published    []Key
 	incompatible map[Key]uint64
 }
 
 type entry struct {
-	source Source
-	kind   string
-	seq    uint64
-	era    uint64
-	value  Observation
-	local  bool
+	source   Source
+	kind     string
+	seq      uint64
+	era      uint64
+	value    Observation
+	terminal bool // A Mulgae terminal read: it never updates the poll marker.
 }
 
 type Subscription struct {
@@ -209,7 +209,10 @@ type Subscription struct {
 	sanhoNoticePending bool   // Tracks undelivered Sanho loss across consecutive or overlapping refreshes.
 	haepariLost        uint64 // Live-loss signal when Haepari sources cannot be resolved during Watch.
 	haepariLostState   contracts.ActionClass
-	haepariPending     bool // Tracks undelivered Haepari loss across overlapping refreshes.
+	haepariPending     bool   // Tracks undelivered Haepari loss across overlapping refreshes.
+	mulgaeLost         uint64 // Live-loss signal when Mulgae sources cannot be resolved during Watch.
+	mulgaeLostState    contracts.ActionClass
+	mulgaePending      bool // Tracks undelivered Mulgae loss across overlapping refreshes.
 }
 
 func New(resolve Resolver, clock Clock) *Broker {
@@ -238,10 +241,7 @@ func (b *Broker) Close() {
 func (b *Broker) tool(id domain.ToolID) *toolState {
 	state := b.tools[id]
 	if state == nil {
-		state = &toolState{
-			snapshots: make(map[snapshotKey]entry), terminal: make(map[string][]Observation),
-			publications: make(map[Key]string), incompatible: make(map[Key]uint64),
-		}
+		state = &toolState{snapshots: make(map[snapshotKey]entry), incompatible: make(map[Key]uint64)}
 		b.tools[id] = state
 	}
 	return state
@@ -291,6 +291,7 @@ func (b *Broker) Subscribe(ctx context.Context, viewer Viewer, focus Focus, afte
 	b.subs[sub.ID] = sub
 	b.seed(sub, after)
 	b.reconcile()
+	b.lateTerminal(sub)
 	context.AfterFunc(ctx, sub.Close)
 	return sub, nil
 }
@@ -347,8 +348,12 @@ func (b *Broker) hasOlderSource(source Source) bool {
 
 func (s Source) valid() bool {
 	if !slices.Contains(domain.ToolIDs(), s.Tool) || s.Tool == domain.ToolDolgorae || s.Stream == "" ||
-		!safeLabel(s.DataKey) || s.Read == nil && s.Podway == nil && s.Gaori == nil && s.Sanho == nil {
+		!safeLabel(s.DataKey) || s.Read == nil && s.Podway == nil && s.Gaori == nil && s.Sanho == nil && s.Mulgae == nil {
 		return false
+	}
+	if s.Tool == domain.ToolMulgae || s.Mulgae != nil {
+		return s.Tool == domain.ToolMulgae && s.Mulgae != nil && s.Mulgae.Read != nil && s.Read == nil &&
+			s.Mode == "poll" && validCLIPoll(s) && (s.Mulgae.Terminal == nil || s.CLIRead == "status")
 	}
 	if s.Podway != nil {
 		ref, err := anchors.ParseWorktreeRef(string(s.Podway.Ref))
@@ -519,6 +524,7 @@ func (b *Broker) Focus(id string, viewer Viewer, focus Focus) bool {
 			}
 		}
 		sub.signal()
+		b.lateTerminal(sub)
 	}
 	b.reconcile()
 	return true
@@ -557,12 +563,13 @@ func (b *Broker) refresh(tool domain.ToolID) {
 		if sub.viewer.Tool != "" && sub.viewer.Tool != tool {
 			continue
 		}
-		var hadPodwaySource, hadSanhoSource, hadHaepariSource bool
+		var hadPodwaySource, hadSanhoSource, hadHaepariSource, hadMulgaeSource bool
 		for key, source := range sub.sources {
 			if key.Tool == tool {
 				hadPodwaySource = hadPodwaySource || source.Podway != nil && sub.matches(source)
 				hadSanhoSource = hadSanhoSource || source.Sanho != nil && sub.matches(source)
 				hadHaepariSource = hadHaepariSource || tool == domain.ToolHaepari && sub.matches(source)
+				hadMulgaeSource = hadMulgaeSource || source.Mulgae != nil && sub.matches(source)
 				delete(sub.sources, key)
 			}
 		}
@@ -571,6 +578,9 @@ func (b *Broker) refresh(tool domain.ToolID) {
 		}
 		if hadHaepariSource {
 			sub.haepariPending = true
+		}
+		if hadMulgaeSource {
+			sub.mulgaePending = true
 		}
 		b.workers.Go(func() {
 			sources, err := b.resolve(sub.ctx, sub.viewer, tool)
@@ -586,6 +596,9 @@ func (b *Broker) refresh(tool domain.ToolID) {
 				if tool == domain.ToolHaepari {
 					sub.haepariLost, sub.haepariPending = 0, false
 				}
+				if tool == domain.ToolMulgae {
+					sub.mulgaeLost, sub.mulgaePending = 0, false
+				}
 				if tool == domain.ToolSanho {
 					sub.sanhoNoticePending = false
 					sub.sanhoIncompatible = 0
@@ -593,6 +606,7 @@ func (b *Broker) refresh(tool domain.ToolID) {
 				}
 				sub.enqueueResync(tool, nil)
 				b.reconcile()
+				b.lateTerminal(sub)
 			case tool == domain.ToolSanho && sanhoLost && errors.Is(err, contracts.ErrIncompatible):
 				sub.sanhoIncompatible = b.tool(tool).resyncEpoch
 				sub.sanhoResync = 0
@@ -613,6 +627,15 @@ func (b *Broker) refresh(tool domain.ToolID) {
 					sub.haepariLostState = contracts.ActionIncompatible
 				}
 				sub.haepariLost = b.tool(tool).resyncEpoch
+				sub.signal()
+			case tool == domain.ToolMulgae && (hadMulgaeSource || sub.mulgaePending) && err != nil:
+				// Report the loss once on the Workspace list source. A later
+				// Subscribe or Refresh reinstalls the sources.
+				sub.mulgaeLostState = contracts.ActionUnavailable
+				if errors.Is(err, contracts.ErrIncompatible) {
+					sub.mulgaeLostState = contracts.ActionIncompatible
+				}
+				sub.mulgaeLost = b.tool(tool).resyncEpoch
 				sub.signal()
 			case hadPodwaySource && errors.Is(err, ErrSelection):
 				sub.podwayResync = b.tool(tool).resyncEpoch

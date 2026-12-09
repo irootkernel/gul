@@ -188,7 +188,7 @@ func TestSettingsHaeryongRemoteAIAndToolRegistry(t *testing.T) {
 		{ToolId: "haepari", Enabled: true, Locator: &pb.ToolLocator{Kind: "root", Path: haepariRoot}, Pin: &pb.ToolIdentityPin{Kind: "protocol-range", Min: "2", Max: "3", InstallationId: "installation"}},
 		{ToolId: "gaebokchi", Enabled: true, Locator: loc("binary", "gaebokchi"), Pin: &pb.ToolIdentityPin{Kind: "exact-version", Value: "v0.1.0"}, Cli: &pb.ToolCliDeclaration{TargetMode: "none", Environment: map[string]string{"HOME": "", "PATH": "", "TMPDIR": "", "HTTPS_PROXY": "", "HTTP_PROXY": "", "NO_PROXY": ""}}},
 		{ToolId: "gaori", Enabled: true, Locator: loc("binary", "gaori"), Pin: &pb.ToolIdentityPin{Kind: "schema-range", Min: "1", Max: "3"}, Cli: &pb.ToolCliDeclaration{TargetMode: "flag", TargetFlag: "--repo"}},
-		{ToolId: "mulgae", Enabled: true, Locator: loc("binary", "mulgae"), Pin: &pb.ToolIdentityPin{Kind: "schema-range", Min: "1"}, Cli: &pb.ToolCliDeclaration{TargetMode: "flag", TargetFlag: "--project-root"}},
+		{ToolId: "mulgae", Enabled: true, Locator: loc("binary", "mulgae"), Pin: &pb.ToolIdentityPin{Kind: "schema-range", Min: "1"}, Cli: &pb.ToolCliDeclaration{TargetMode: "flag", TargetFlag: "--project-root", Environment: map[string]string{"PATH": "", "HAEPARI_HOME": "/tmp/isolated-haepari"}}},
 		{ToolId: "haeryong", Enabled: true, Remote: true, Locator: &pb.ToolLocator{Kind: "root", Path: profile, Profile: "private-profile"}, Pin: &pb.ToolIdentityPin{Kind: "digest", Value: "sha256:" + digest}},
 	}
 	revision := uint64(1)
@@ -274,6 +274,17 @@ func TestSettingsHaeryongRemoteAIAndToolRegistry(t *testing.T) {
 	reserved.ToolId = "dolgorae"
 	if err := save(local, localOrigin, true, revision, reserved, nil); connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Fatal("reserved ID save", err)
+	}
+	// Mulgae save-time rules (REQ-MULGAE-001): a declared PATH and the
+	// `version --json` probe only. Both are refused before the store changes.
+	pathless := proto.CloneOf(regs[6])
+	delete(pathless.Cli.Environment, "PATH")
+	contractProbe := proto.CloneOf(regs[6])
+	contractProbe.Cli.HandshakeArgv = []string{"version", "--contract", "--json"}
+	for name, reg := range map[string]*pb.ToolRegistration{"PATH-less": pathless, "--contract probe": contractProbe} {
+		if err := save(local, localOrigin, true, revision, reg, nil); connect.CodeOf(err) != connect.CodeInvalidArgument {
+			t.Fatalf("Mulgae %s save: %v", name, err)
+		}
 	}
 	foreignScope := proto.CloneOf(regs[1])
 	foreignScope.WorkspaceIds = []string{"unattached"}
