@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Order | 5 of 8 |
-| Status | Planned |
+| Status | Active |
 | Package | Gul E26 (preparation) → Haepari EPIC-011; Mulgae EPIC-021 → Mulgae EPIC-022 → Gul E27 (integration and verification) |
 | Acceptance Task | Gul E27-T5 |
 | Index | [Initiatives](README.md) |
@@ -295,3 +295,4 @@ EPIC-022, and Gul E27 are Completed and E27-T5 has passed (D44).
 | --- | --- |
 | 2026-11-29 | Registered under D40–D46 |
 | 2026-12-09 | Pre-execution design audit, D52 (Rev 1.5.1) adoption and Herdr Opus 5.5 review alignment: aligned E26 to non-normative `EPIC-011`/`EPIC-021` fixtures paired with env- and SHA-256-gated checks against isolated `haepari v0.1.1` (`cc50d76`) and Mulgae `027e31a` (`v0.1.28-16-g027e31a`, Makefile `RELEASE_VERSION` `v0.1.29`, unreleased); recorded D52 (Q7 two-environment separation across all E26/E27 runs including Mulgae `HAEPARI_HOME`, §2.3 R1-40 observer-read mapping, §9 Mulgae `PATH`), Gul's `R4-02` + `RA-2` Handoff proposal, D46 whole-Epic ordering and Haepari `v0.1.2` release boundary, Rev 1.5.1 handoff seams, and E25-T2/E23-T4-aligned E27-T5 acceptance criteria |
+| 2026-12-10 | Master authorized INIT-05 (`Active`) with Herdr-orchestrated whole-Epic execution on linear `main` across `gul`, `haepari` and `mulgae`: `Gul E26` → `Haepari EPIC-011` overlapping `Mulgae EPIC-021` (Master's §3 item 2 overlap choice) → Master-authorized `Haepari v0.1.2` release (tag and push; the system Haepari controller is not upgraded, D33), which resolves the §7 release boundary before `Mulgae EPIC-022` → `Gul E27` (`E27-T5` acceptance). Each Epic ends with the repository's full `make test` on its closeout candidate. Master also authorized Haepari `TASK-051` to borrow the D22 real VM through a UTM usage grant from the system Haepari (lease acquire and release only, reached as `ssh UTM`; no controller upgrade, restart or configuration change), and delegated Epic final acceptance and the Mulgae `R4-02`/`RA-2` disposition (Gul's §7 proposal) to the Initiative coordinator; Sorage Handoffs per §8 are authorized. Every `E26`/`E27` run stays on isolated temporary installations (D52) |
