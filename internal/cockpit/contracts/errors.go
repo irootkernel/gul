@@ -79,6 +79,13 @@ func unknownToolError() RemoteError {
 // ClassifyServiceError classifies a structured rejection against the pinned
 // error table. A gateway response without an error envelope has no tool code.
 func ClassifyServiceError(profile EnvelopeProfile, entries []ErrorEntry, status int, body []byte) (RemoteError, bool) {
+	return ClassifyOperationError(profile, entries, false, status, body)
+}
+
+// ClassifyOperationError is ClassifyServiceError for a known operation. read
+// reports that the manifest declares the operation with class read, which
+// admits the D52/R1-40 observer rule.
+func ClassifyOperationError(profile EnvelopeProfile, entries []ErrorEntry, read bool, status int, body []byte) (RemoteError, bool) {
 	doc, err := jsonObject(body)
 	if err != nil {
 		return RemoteError{}, false
@@ -107,10 +114,11 @@ func ClassifyServiceError(profile EnvelopeProfile, entries []ErrorEntry, status 
 	}
 	return classifyError(profile, entries[i:i+1], errorEvidence{
 		code: code, retryable: boolField(native, "retryable"), retryMode: textField(native, "retry"),
-	}), true
+	}, read), true
 }
 
-func classifyError(profile EnvelopeProfile, entries []ErrorEntry, native errorEvidence) RemoteError {
+// read is true only for an operation the manifest declares with class read.
+func classifyError(profile EnvelopeProfile, entries []ErrorEntry, native errorEvidence, read bool) RemoteError {
 	i := slices.IndexFunc(entries, func(entry ErrorEntry) bool { return entry.Code == native.code })
 	if native.code == "" || i < 0 || !entries[i].ActionClass.valid() || entries[i].Retryable == nil {
 		return unknownToolError()
@@ -125,6 +133,11 @@ func classifyError(profile EnvelopeProfile, entries []ErrorEntry, native errorEv
 			finalRetryable = false
 		}
 	case ProfileHaepari:
+		// D52/R1-40: an observer read has no mutation to reconcile. Its
+		// reconcile retry on an unavailable entry means the store is unavailable.
+		if read && entry.ActionClass == ActionUnavailable && native.retryMode == "reconcile" {
+			return RemoteError{Code: entry.Code, Class: ActionUnavailable}
+		}
 		if (native.retryMode == "reconcile") != (entry.ActionClass == ActionReconcile) {
 			return unknownToolError()
 		}

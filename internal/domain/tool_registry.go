@@ -195,7 +195,7 @@ func (c *ToolCLI) valid(mode, flag string) bool {
 		}
 	}
 	for key, value := range c.Environment {
-		if !envName.MatchString(key) || strings.ContainsAny(value, "\x00\r\n") {
+		if !envName.MatchString(key) || strings.ContainsAny(value, "\x00\r\n") || slices.Contains(HaepariCarrierEnvironment, key) {
 			return false
 		}
 	}

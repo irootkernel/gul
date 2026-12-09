@@ -167,6 +167,16 @@ func TestSettingsHaeryongRemoteAIAndToolRegistry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A short physical /tmp root keeps <root>/control.sock within 103 bytes.
+	haepariRoot, err := os.MkdirTemp("/tmp", "gul-e26-api-registry-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(haepariRoot) })
+	haepariRoot, err = filepath.EvalSymlinks(haepariRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
 	digest := strings.Repeat("a", 64)
 	loc := func(kind, filename string) *pb.ToolLocator {
 		return &pb.ToolLocator{Kind: kind, Path: filepath.Join(root, filename)}
@@ -175,7 +185,7 @@ func TestSettingsHaeryongRemoteAIAndToolRegistry(t *testing.T) {
 		{ToolId: "sorage", Enabled: true, Locator: loc("root", "sorage-home"), Pin: &pb.ToolIdentityPin{Kind: "digest", Value: "sha256:" + digest}},
 		{ToolId: "podway", Enabled: true, Locator: loc("binary", "podway"), Pin: &pb.ToolIdentityPin{Kind: "digest", Value: digest}, WorkspaceIds: []string{"workspace"}, Cli: &pb.ToolCliDeclaration{TargetMode: "flag", TargetFlag: "--worktree", HandshakeArgv: []string{"version", "--json", "--identity"}}},
 		{ToolId: "sanho", Enabled: true, Locator: loc("binary", "sanho"), Pin: &pb.ToolIdentityPin{Kind: "version-range", Min: "v0.2.10"}, Cli: &pb.ToolCliDeclaration{TargetMode: "cwd", Environment: map[string]string{"SANHO_HOME": filepath.Join(root, "sanho-home"), "PATH": "", "GIT_OPTIONAL_LOCKS": "0"}}},
-		{ToolId: "haepari", Enabled: true, Locator: loc("root", "haepari"), Pin: &pb.ToolIdentityPin{Kind: "protocol-range", Min: "2", Max: "3", InstallationId: "installation"}},
+		{ToolId: "haepari", Enabled: true, Locator: &pb.ToolLocator{Kind: "root", Path: haepariRoot}, Pin: &pb.ToolIdentityPin{Kind: "protocol-range", Min: "2", Max: "3", InstallationId: "installation"}},
 		{ToolId: "gaebokchi", Enabled: true, Locator: loc("binary", "gaebokchi"), Pin: &pb.ToolIdentityPin{Kind: "exact-version", Value: "v0.1.0"}, Cli: &pb.ToolCliDeclaration{TargetMode: "none", Environment: map[string]string{"HOME": "", "PATH": "", "TMPDIR": "", "HTTPS_PROXY": "", "HTTP_PROXY": "", "NO_PROXY": ""}}},
 		{ToolId: "gaori", Enabled: true, Locator: loc("binary", "gaori"), Pin: &pb.ToolIdentityPin{Kind: "schema-range", Min: "1", Max: "3"}, Cli: &pb.ToolCliDeclaration{TargetMode: "flag", TargetFlag: "--repo"}},
 		{ToolId: "mulgae", Enabled: true, Locator: loc("binary", "mulgae"), Pin: &pb.ToolIdentityPin{Kind: "schema-range", Min: "1"}, Cli: &pb.ToolCliDeclaration{TargetMode: "flag", TargetFlag: "--project-root"}},
@@ -250,6 +260,15 @@ func TestSettingsHaeryongRemoteAIAndToolRegistry(t *testing.T) {
 				t.Fatalf("save: %v, want %v", err, tc.want)
 			}
 		})
+	}
+	long := proto.CloneOf(regs[3])
+	long.Locator.Path = filepath.Join(haepariRoot, strings.Repeat("r", 104-len(haepariRoot)-len("/")-len("/control.sock")))
+	if err := os.Mkdir(long.Locator.Path, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := save(local, localOrigin, true, revision, long, nil); connect.CodeOf(err) != connect.CodeInvalidArgument ||
+		!strings.Contains(err.Error(), "Haepari control socket path exceeds 103 bytes") {
+		t.Fatal("104-byte Haepari socket save", err)
 	}
 	reserved := proto.CloneOf(regs[0])
 	reserved.ToolId = "dolgorae"

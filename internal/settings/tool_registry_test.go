@@ -37,8 +37,14 @@ func TestToolRegistryMetadataOnlyAndFailureIsolation(t *testing.T) {
 	}
 	pin := domain.ToolPin{Kind: domain.PinDigest, Value: strings.Repeat("b", 64)}
 	sorage := domain.ToolRegistration{ID: domain.ToolSorage, Enabled: true, Locator: domain.ToolLocator{Kind: domain.LocatorRoot, Path: filepath.Join(root, "sorage-home")}, Pin: pin}
+	// A short /tmp root keeps <physical root>/control.sock within 103 bytes.
+	haepariRoot, err := os.MkdirTemp("/tmp", "gul-e26-registry-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(haepariRoot) })
 	haepari := domain.ToolRegistration{
-		ID: domain.ToolHaepari, Enabled: true, Locator: domain.ToolLocator{Kind: domain.LocatorRoot, Path: filepath.Join(root, "missing")},
+		ID: domain.ToolHaepari, Enabled: true, Locator: domain.ToolLocator{Kind: domain.LocatorRoot, Path: haepariRoot},
 		Pin: domain.ToolPin{Kind: domain.PinProtocolRange, Min: "2", InstallationID: "fixture"},
 	}
 	profile, err := os.MkdirTemp("/tmp", "gul-e21-registry-")
@@ -56,6 +62,18 @@ func TestToolRegistryMetadataOnlyAndFailureIsolation(t *testing.T) {
 	}
 	for i, reg := range []domain.ToolRegistration{gaori, sorage, haepari, haeryong, sanho} {
 		if err := s.SaveTool(t.Context(), uint64(i+1), reg, "owner", nil); err != nil {
+			t.Fatal(err)
+		}
+		if reg.ID != domain.ToolHaepari {
+			continue
+		}
+		// The physical root is persisted; removing it later reports absent.
+		physical, err := filepath.EvalSymlinks(haepariRoot)
+		saved, getErr := store.Get()
+		if err != nil || getErr != nil || saved.Tools[domain.ToolHaepari].Locator.Path != physical || physical == haepariRoot {
+			t.Fatalf("persisted Haepari root %q, want %q: %v %v", saved.Tools[domain.ToolHaepari].Locator.Path, physical, err, getErr)
+		}
+		if err := os.RemoveAll(haepariRoot); err != nil {
 			t.Fatal(err)
 		}
 	}

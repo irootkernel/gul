@@ -1,0 +1,282 @@
+{
+ "resources": [
+  {
+   "advisory_grants": 1,
+   "advisory_queued": 1,
+   "mutation": {
+    "mutation_key": "aq:haepari:mutation-key:canary",
+    "plan_token": "canary-plan-token",
+    "page_token": "canary-page-token"
+   },
+   "resource_id": "e26-local",
+   "kind": "local",
+   "configuration_digest": "sha256:canary-digest",
+   "config_revision": 1,
+   "availability_revision": 1,
+   "availability": "available",
+   "reason": "/tmp/canary/abs",
+   "capacity": 2,
+   "occupancy": 1,
+   "lease_generation": 2
+  },
+  {
+   "resource_id": "e26-lock",
+   "kind": "lock",
+   "configuration_digest": "sha256:canary-digest",
+   "config_revision": 1,
+   "availability_revision": 1,
+   "availability": "available",
+   "reason": "aq%3Ahaepari%3Agrant%3Acanary",
+   "capacity": 1,
+   "occupancy": 1,
+   "lease_generation": 1,
+   "idle_since": "2026-12-10T00:00:00Z"
+  }
+ ],
+ "jobs": [
+  {
+   "receipt": {
+    "admission": {
+     "sequence": 1,
+     "request_key": "canary-request-key-job-auto",
+     "submitted_digest": "sha256:canary-digest",
+     "input_digest": "sha256:canary-digest",
+     "object_id": "canary-object",
+     "admitted_at": "2026-12-10T00:00:00Z"
+    },
+    "job_id": "job-auto",
+    "job_revision": 4,
+    "job_state": "finished",
+    "resource_id": "e26-local",
+    "resource_config_revision": 1,
+    "resource_availability_revision": 1,
+    "resource_availability": "available",
+    "slot": 0,
+    "lease_generation": 2,
+    "resource_occupancy": 1,
+    "global_occupancy": 1,
+    "capacity_delta": 0,
+    "event_cursor": 4,
+    "verdict": "passed",
+    "result_status": "available"
+   },
+   "result": {
+    "plan_token": "canary-plan-token",
+    "path": "/tmp/canary/abs"
+   },
+   "suite": "unit",
+   "context_refs": [
+    "aq:git:repo:0e3ffbf31db2e5b45f9fe42abf9ae60d024e48dc0dc1f0ab6b366739b961bf89",
+    "aq:haepari:lock-request:canary",
+    "aq%3Ahaepari%3Agrant%3Acanary",
+    "/tmp/canary/abs",
+    "aq:git:repo:0e3ffbf31db2e5b45f9fe42abf9ae60d024e48dc0dc1f0ab6b366739b961bf89",
+    "aq:git:repo:b35b011f64300b607d14660a473628144341289a4ebf13279f162cc9ccd6ac21"
+   ]
+  },
+  {
+   "receipt": {
+    "admission": {
+     "sequence": 2,
+     "request_key": "canary-request-key-job-manual",
+     "submitted_digest": "sha256:canary-digest",
+     "input_digest": "sha256:canary-digest",
+     "object_id": "canary-object",
+     "admitted_at": "2026-12-10T00:00:00Z"
+    },
+    "job_id": "job-manual",
+    "job_revision": 2,
+    "job_state": "running",
+    "resource_id": "e26-local",
+    "resource_config_revision": 1,
+    "resource_availability_revision": 1,
+    "resource_availability": "available",
+    "slot": 0,
+    "lease_generation": 2,
+    "resource_occupancy": 1,
+    "global_occupancy": 1,
+    "capacity_delta": 0,
+    "event_cursor": 6
+   },
+   "suite": "integration",
+   "context_refs": [
+    "aq:git:repo:1962da3c388e40015034344d8fb0d8180ac848fc5576198ce63438e35edbea11",
+    "aq:git:repo:43712340643a2117eda941a820ffcf422feb6b50e8ff849a214788b4b27bccd9",
+    "aq:git:repo:7eed94421741f7fe255c8f77e411fa6115ba92b4fdf3b48105bd781646544eba",
+    "aq:git:repo:84df69d1b338aca89923364e8d76061b11218136a0d3fee11b7efb2e21719f7c",
+    "aq:git:repo:5dfbd89a6298f7cca9b0772777211dc05dd04d97fffb6323e688d68ce880279d",
+    "aq:git:repo:da6bd2f2bd1a7045321f80d44281c0742b92d287a33a0503b0f1fd4291f5ae85",
+    "aq:git:repo:e1bc24abc175a3c1e11e4d9e6adb8c13239c6a3acef07b81a59df7dd9cb057f9",
+    "aq:git:repo:d4701c8bd43582be5e884e65b3471cd8851cdf59b4737fbea877432ef3e4e852",
+    "aq:git:repo:bd895bdc9d0038f105d78c1099113cf7a6f29db26c74c1e5f5b183f80b8067c2",
+    "aq:git:repo:8efa1be6a0e422d1c957994da217f3c328a8e45b2c1ae5367edc9c3e0853f453",
+    "aq:git:repo:4ff0f402036559170c5d62c136b98b6b50d0191ec5a3ae2b71a28b9a3cd23eab",
+    "aq:git:repo:9b02049957d95cce4550f81ffd738b939071720d0bea20c5890cb563f8f5624d",
+    "aq:git:repo:7559a99a98ada13f25bfa7f22cc260f7d0fd021a1325fbb9438448017e58dd56",
+    "aq:git:repo:71ce9e6166a12f7606e3cc2264d893e01edb7c6fa13e1222d62a46572d54ac3e",
+    "aq:git:repo:ef0fd27a29f03e824681b06f27a829c036b99d8ad7bd7954f074c7661c5d5e2f",
+    "aq:git:repo:27e10abf94ce8e4e5b39fc3a11491616bf2e8216e86599509921846fd59fcd7e",
+    "aq:git:repo:448140c455b041e4a560a1594dae319c227ba51d64d80f23648ddfdd32437751",
+    "aq:git:repo:319e666c0e5be04cb123264576a3c0978d3ce50cd5eb29d001be234287fff673",
+    "aq:git:repo:9644f5517178813793d261a3f8ea4c17aaee01e0168ce7cd17c484311c775108",
+    "aq:git:repo:743c923da409ca756d8005a9bdaddd1c60bde6d36a2bb98a2511fea964625605"
+   ]
+  },
+  {
+   "receipt": {
+    "admission": {
+     "sequence": 3,
+     "request_key": "canary-request-key-job-queued",
+     "submitted_digest": "sha256:canary-digest",
+     "input_digest": "sha256:canary-digest",
+     "object_id": "canary-object",
+     "admitted_at": "2026-12-10T00:00:00Z"
+    },
+    "job_id": "job-queued",
+    "job_revision": 1,
+    "job_state": "queued",
+    "resource_id": "e26-local",
+    "resource_config_revision": 1,
+    "resource_availability_revision": 1,
+    "resource_availability": "available",
+    "slot": 0,
+    "lease_generation": 2,
+    "resource_occupancy": 1,
+    "global_occupancy": 1,
+    "capacity_delta": 0,
+    "event_cursor": 7,
+    "suite": "receipt-placement",
+    "context_refs": [
+     "aq:git:repo:b35b011f64300b607d14660a473628144341289a4ebf13279f162cc9ccd6ac21"
+    ]
+   },
+   "queue_position": 1
+  }
+ ],
+ "locks": [
+  {
+   "installation_id": "canary-installation",
+   "lock_id": "e26-lock",
+   "request_id": "canary-request-id",
+   "request_key": "canary-request-key",
+   "holder": "mulgae:s1:r1",
+   "state": "granted",
+   "sequence": 1,
+   "grant_id": "canary-grant-id",
+   "generation": 2,
+   "slot": 0,
+   "queued_at": "2026-12-10T00:00:00Z",
+   "granted_at": "2026-12-10T00:00:01Z",
+   "liveness_deadline": "2026-12-10T00:01:00Z",
+   "max_hold_deadline": "2026-12-10T01:00:00Z",
+   "liveness_seconds": 60,
+   "max_hold_seconds": 3600
+  },
+  {
+   "installation_id": "canary-installation",
+   "lock_id": "e26-lock",
+   "request_id": "canary-request-id-2",
+   "request_key": "canary-request-key-2",
+   "holder": "<b>x</b>",
+   "state": "queued",
+   "sequence": 2,
+   "slot": 0,
+   "queued_at": "2026-12-10T00:00:02Z",
+   "queue_deadline": "2026-12-10T00:02:02Z",
+   "liveness_seconds": 60,
+   "max_hold_seconds": 3600,
+   "reason": "/tmp/canary/abs",
+   "context_refs": [
+    "aq:git:repo:0e3ffbf31db2e5b45f9fe42abf9ae60d024e48dc0dc1f0ab6b366739b961bf89",
+    "aq:git:repo:b35b011f64300b607d14660a473628144341289a4ebf13279f162cc9ccd6ac21",
+    "aq:haepari:lock-request:canary"
+   ]
+  },
+  {
+   "installation_id": "canary-installation",
+   "lock_id": "e26-lock",
+   "request_id": "canary-request-id-3",
+   "request_key": "canary-request-key-3",
+   "holder": "codex:s2:r9",
+   "state": "queued",
+   "sequence": 3,
+   "slot": 0,
+   "queued_at": "2026-12-10T00:00:03Z",
+   "liveness_seconds": 60,
+   "max_hold_seconds": 3600,
+   "context_refs": [
+    "aq:git:repo:b35b011f64300b607d14660a473628144341289a4ebf13279f162cc9ccd6ac21",
+    "aq:git:repo:/tmp/canary/abs"
+   ]
+  }
+ ],
+ "events": {
+  "job-auto": [
+   {
+    "cursor": 1,
+    "job_id": "job-auto",
+    "kind": "admitted",
+    "payload": {
+     "request_key": "canary-request-key-job-auto"
+    }
+   },
+   {
+    "cursor": 2,
+    "job_id": "job-auto",
+    "kind": "started",
+    "payload": {
+     "grant_id": "canary-grant-id"
+    }
+   },
+   {
+    "cursor": 3,
+    "job_id": "job-auto",
+    "kind": "recovery_intent",
+    "payload": {
+     "mutation_key": "aq:haepari:mutation-key:canary",
+     "plan_token": "canary-plan-token",
+     "page_token": "canary-page-token"
+    }
+   },
+   {
+    "cursor": 4,
+    "job_id": "job-auto",
+    "kind": "finished",
+    "payload": {
+     "verdict": "passed",
+     "cleanup_outcome": "clean",
+     "reason": "done",
+     "grant_id": "canary-grant-id"
+    }
+   }
+  ],
+  "job-manual": [
+   {
+    "cursor": 5,
+    "job_id": "job-manual",
+    "kind": "admitted",
+    "payload": {
+     "request_key": "canary-request-key-job-manual"
+    }
+   },
+   {
+    "cursor": 6,
+    "job_id": "job-manual",
+    "kind": "started",
+    "payload": {
+     "grant_id": "canary-grant-id"
+    }
+   }
+  ],
+  "job-queued": [
+   {
+    "cursor": 7,
+    "job_id": "job-queued",
+    "kind": "admitted",
+    "payload": {
+     "request_key": "canary-request-key-job-queued"
+    }
+   }
+  ]
+ }
+}

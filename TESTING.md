@@ -400,6 +400,62 @@ Each subtest uses its own checkout, host and Gaori environment.
   checkout and checks that its open Watch changes from empty to current
   with zero runs and a later observation time.
 
+### E26-T1 Haepari observer contract
+
+Run from the Gul repository root with prepared dependency caches, loopback and
+Unix sockets enabled, and external network access blocked. The fixture-only
+checks need no Haepari binary: `test/acceptance/resources/` serves the
+non-normative EPIC-011 draft on a `/tmp/e26f.*` socket and removes it on
+cleanup.
+
+| Opt-in variable | Binary path | Producer commit | SHA-256 |
+| --- | --- | --- | --- |
+| `GUL_E26_HAEPARI_BIN` | `/tmp/init05-isolated-bins/haepari-v0.1.1/haepari` | `cc50d76a3fd1632f985f1c5fc375bc92d99c679a` | `68bfb770540a51721d4890501a0caeae8a4b3f219a40cb68f6e097c497e7bd3d` |
+
+`make test-unit` and `make test-serial` unset `GUL_E26_HAEPARI_BIN` and
+`GUL_E26_MULGAE_BIN`, so the real-binary tests run only from the direct command
+below. An unset variable skips them; a relative path, a non-executable file or
+a hash mismatch fails them.
+
+Isolation rules for the real-binary run:
+
+- The harness copies the pinned binary into a 0700 `/tmp/e26hh.*` home,
+  re-hashes the copy and executes only the copy.
+- The controller runs in the foreground as `daemon run --backend local --root
+  /tmp/e26h.*` with an environment built from scratch: `HOME` and `TMPDIR` set
+  to the isolated home, `HAEPARI_HOME` set to the same short root as `--root`,
+  and `PATH=/usr/bin:/bin`. The physical root must sit under `/private/tmp/`
+  and its `control.sock` must fit 103 bytes.
+- Every dial targets the isolated socket. The harness never runs `service`,
+  never contacts the system controller or its socket, and never reads or
+  changes the system LaunchAgent.
+- Cleanup cancels unfinished jobs, stops the controller (SIGTERM, then SIGKILL
+  after 10 s), kills and reports any process that still references the
+  isolated home, root or copied binary, and removes both directories.
+
+For evidence only, record `stat -f '%N %Sp %z %m' ~/.haepari* 2>/dev/null`
+before and after the real command. Drift there is unrelated system activity
+(INIT-05 §5.5) and is reported, not asserted. Never read LaunchAgent plist
+contents.
+
+The real command must report zero skips:
+
+```sh
+GOPROXY=off GOSUMDB=off GUL_E26_HAEPARI_BIN=/tmp/init05-isolated-bins/haepari-v0.1.1/haepari \
+  bash scripts/with-test-go.sh go test -v -race -count=1 -timeout=10m ./internal/host \
+  -run '^(TestHaepariV011Unavailable|TestHaepariV011CaptureProjection)$'
+```
+
+Fixture-only checks and source-of-truth gates:
+
+```sh
+env -u GUL_E26_HAEPARI_BIN -u GUL_E26_MULGAE_BIN bash scripts/with-test-go.sh env GOTOOLCHAIN=local \
+  go test -race -count=1 ./internal/cockpit/... ./internal/host ./internal/settings ./internal/delivery/api \
+  ./internal/domain ./internal/config ./internal/archtest ./cmd/gul ./test/acceptance/resources
+node scripts/test-validate-product-makefile.mjs
+bash scripts/check-sot.sh && node scripts/test-sot.mjs && git --no-pager diff --check
+```
+
 ### E25-T1 Sanho EPIC-004 and Gaebokchi EPIC-016 contract switch
 
 Run from the Gul repository root with prepared dependency caches, loopback and

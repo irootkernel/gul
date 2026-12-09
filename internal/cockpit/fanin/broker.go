@@ -42,6 +42,7 @@ type Viewer struct {
 	Review       string
 	WorktreeRef  anchors.Ref
 	WorktreeRefs []anchors.Ref
+	Job          string // Haepari job selector, validated by the host.
 }
 
 // Key identifies a declared stream and its normalized, host-resolved resource.
@@ -61,10 +62,14 @@ type Observation struct {
 	gaoriState           string
 	sanhoState           string
 	sanhoFailure         *contracts.RemoteError
+	serviceState         string // Data-free Watch state of a service source.
+	serviceFailure       *contracts.RemoteError
 	observedAt           time.Time
 	Marker               string
 	Pair                 *serviceclient.ChangeMarker
 	LibraryPolicyChanged bool
+	Resume               string // Resource stream cursor taken from a snapshot or resync record.
+	Replace              bool   // A per-source replacement snapshot from the stream.
 }
 
 type Source struct {
@@ -85,6 +90,10 @@ type Source struct {
 	Gaori    *GaoriSource
 	Sanho    *SanhoSource
 	Terminal func(context.Context, string) (string, []Observation)
+
+	// ResourceStream selects the per-resource stream lifecycle: bounded
+	// slots, snapshot resume, per-source replacement and terminal stop.
+	ResourceStream bool
 
 	Remote          bool // Includes verified event/read policy and an exact DTO.
 	Allowed         func(context.Context, Viewer) bool
@@ -123,6 +132,8 @@ const (
 	replayBytes   = 4 * 1024 * 1024
 	sourceLimit   = 128 // Per subscriber.
 	cooldownLimit = 256
+
+	resourceStreamLimit = 4 // Running resource streams per tool.
 )
 
 var (
@@ -148,6 +159,7 @@ type Broker struct {
 
 	registrationEpoch uint64
 	cooldowns         map[Key]pollCooldown
+	streamQueue       map[domain.ToolID][]Key // Resource streams in order of first demand.
 }
 
 type toolState struct {
@@ -195,6 +207,9 @@ type Subscription struct {
 	sanhoResync        uint64 // Reset signal when Sanho loses poll-safe sources during Watch.
 	sanhoIncompatible  uint64 // Terminal incompatibility signal when Sanho becomes incompatible during Watch.
 	sanhoNoticePending bool   // Tracks undelivered Sanho loss across consecutive or overlapping refreshes.
+	haepariLost        uint64 // Live-loss signal when Haepari sources cannot be resolved during Watch.
+	haepariLostState   contracts.ActionClass
+	haepariPending     bool // Tracks undelivered Haepari loss across overlapping refreshes.
 }
 
 func New(resolve Resolver, clock Clock) *Broker {
@@ -206,7 +221,7 @@ func New(resolve Resolver, clock Clock) *Broker {
 		ctx: ctx, cancel: cancel, resolve: resolve, clock: clock, id: rand.Text(),
 		changed: make(chan struct{}), subs: make(map[string]*Subscription),
 		nodes: make(map[Key]*worker), tools: make(map[domain.ToolID]*toolState),
-		cooldowns: make(map[Key]pollCooldown),
+		cooldowns: make(map[Key]pollCooldown), streamQueue: make(map[domain.ToolID][]Key),
 	}
 }
 
@@ -542,16 +557,20 @@ func (b *Broker) refresh(tool domain.ToolID) {
 		if sub.viewer.Tool != "" && sub.viewer.Tool != tool {
 			continue
 		}
-		var hadPodwaySource, hadSanhoSource bool
+		var hadPodwaySource, hadSanhoSource, hadHaepariSource bool
 		for key, source := range sub.sources {
 			if key.Tool == tool {
 				hadPodwaySource = hadPodwaySource || source.Podway != nil && sub.matches(source)
 				hadSanhoSource = hadSanhoSource || source.Sanho != nil && sub.matches(source)
+				hadHaepariSource = hadHaepariSource || tool == domain.ToolHaepari && sub.matches(source)
 				delete(sub.sources, key)
 			}
 		}
 		if hadSanhoSource {
 			sub.sanhoNoticePending = true
+		}
+		if hadHaepariSource {
+			sub.haepariPending = true
 		}
 		b.workers.Go(func() {
 			sources, err := b.resolve(sub.ctx, sub.viewer, tool)
@@ -564,6 +583,9 @@ func (b *Broker) refresh(tool domain.ToolID) {
 			switch {
 			case err == nil && len(sources) > 0:
 				b.install(sub, sources)
+				if tool == domain.ToolHaepari {
+					sub.haepariLost, sub.haepariPending = 0, false
+				}
 				if tool == domain.ToolSanho {
 					sub.sanhoNoticePending = false
 					sub.sanhoIncompatible = 0
@@ -583,6 +605,15 @@ func (b *Broker) refresh(tool domain.ToolID) {
 				b.install(sub, sources)
 				sub.enqueueResync(tool, nil)
 				b.reconcile()
+			case tool == domain.ToolHaepari && (hadHaepariSource || sub.haepariPending) && err != nil:
+				// The controller is gone: report it once. A later Subscribe or
+				// Refresh resolves through the registry's reconnect path.
+				sub.haepariLostState = contracts.ActionUnavailable
+				if errors.Is(err, contracts.ErrIncompatible) {
+					sub.haepariLostState = contracts.ActionIncompatible
+				}
+				sub.haepariLost = b.tool(tool).resyncEpoch
+				sub.signal()
 			case hadPodwaySource && errors.Is(err, ErrSelection):
 				sub.podwayResync = b.tool(tool).resyncEpoch
 				sub.signal()

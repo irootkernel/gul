@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/rootkernel/gul/internal/cockpit/contracts"
 	"github.com/rootkernel/gul/internal/cockpit/serviceclient"
@@ -85,6 +86,14 @@ func (c invocation) execute(ctx context.Context, input Input, planned bool) (Res
 	if failure != nil {
 		return Result{}, failure
 	}
+	haepari := c.target.Registration.ID == domain.ToolHaepari
+	var pages domain.PageBinding
+	if haepari {
+		pages = c.haepariPageBinding(op.ID, wire, identity)
+		if failure := c.resolveHaepariCursor(op.ID, wire, pages); failure != nil {
+			return Result{}, failure
+		}
+	}
 	remote := c.access.Ingress == Remote
 	response := c.target.Service.ReadRegistration(op.ID, policy.NativeOperation, policy.ResponseSchemas, policy.RemoteFields, remote)
 	if op.Response != "none" && op.Response != "stream" &&
@@ -94,6 +103,12 @@ func (c invocation) execute(ctx context.Context, input Input, planned bool) (Res
 	result, failure := c.dispatch(ctx, op, policy, response, wire)
 	if failure != nil {
 		return Result{}, failure
+	}
+	if haepari {
+		result.ObservedAt = new(time.Now().UTC())
+		if result.Page, failure = c.issueHaepariPage(op.ID, result.native, pages); failure != nil {
+			return Result{}, failure
+		}
 	}
 	if input.Recover && op.OutcomeLookup != "" {
 		args, err := policy.Outcome(key, result.native)
@@ -232,7 +247,7 @@ func (c invocation) consume(resp *serviceclient.Response, op contracts.Operation
 		return Result{}, nil, invalidToolResponse()
 	}
 	if status < 200 || status >= 300 {
-		failure, ok := c.target.Service.ClassifyError(status, raw)
+		failure, ok := c.target.Service.ClassifyOperationError(op.ID, status, raw)
 		if ok {
 			return Result{}, nil, &Failure{Status: status, Error: failure}
 		}
@@ -271,6 +286,12 @@ func (c invocation) consume(resp *serviceclient.Response, op contracts.Operation
 		}
 	} else if registration.Remote {
 		data, err = contracts.ProjectRemote(decoded)
+		if err != nil {
+			return Result{}, nil, classify(err)
+		}
+	} else if registration.Tool == domain.ToolHaepari {
+		// Haepari DTOs are closed on every ingress, including the Mac.
+		data, err = contracts.ProjectLocal(decoded)
 		if err != nil {
 			return Result{}, nil, classify(err)
 		}

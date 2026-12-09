@@ -436,3 +436,31 @@ func TestLegacySanhoNonStandardHandshakeLoadsWithoutStartupFailure(t *testing.T)
 		t.Fatalf("store Get after Open: %+v, %v", persisted.Tools[domain.ToolSanho], err)
 	}
 }
+
+func TestStoredHaepariCarrierRegistrationFailsClosed(t *testing.T) {
+	mulgae := domain.ToolRegistration{ID: domain.ToolMulgae, Enabled: true,
+		Locator: domain.ToolLocator{Kind: domain.LocatorBinary, Path: "/tmp/fixture/mulgae"},
+		Pin:     domain.ToolPin{Kind: domain.PinSchemaRange, Min: "1"},
+	}
+	for name, environment := range map[string]map[string]string{
+		"declared": {"HAEPARI_HOME": ""}, "parent": {"HAEPARI_PARENT_CONTEXT": ""}, "grant": {"HAEPARI_LOCK_GRANT": "stored-grant"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := configRoot(t)
+			record := initial()
+			mulgae.CLI = &domain.ToolCLI{TargetMode: domain.TargetFlag, TargetFlag: "--project-root", Environment: environment}
+			record.Tools = map[domain.ToolID]domain.ToolRegistration{domain.ToolMulgae: mulgae}
+			body, err := json.Marshal(record)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(root, "config.json"), body, 0600); err != nil {
+				t.Fatal(err)
+			}
+			_, err = Load(root)
+			if name == "declared" && err != nil || name != "declared" && !errors.Is(err, ErrInvalid) {
+				t.Fatalf("load: %v", err)
+			}
+		})
+	}
+}

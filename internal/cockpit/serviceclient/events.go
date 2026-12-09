@@ -124,7 +124,11 @@ func (c *Client) openEvent(ctx context.Context, source contracts.EventSource, in
 		return nil, err
 	}
 	if err := checkStatus(resp); err != nil {
-		resp.Body.Close()
+		defer resp.Body.Close()
+		if c.tool == domain.ToolHaepari && source.Path != "" {
+			// The registration declares one path event; its read is events.
+			return nil, c.classifiedFailure("events", resp, err)
+		}
 		return nil, err
 	}
 	got, _, err := mime.ParseMediaType(resp.Header.Get("Content-Type"))
@@ -452,6 +456,9 @@ func (c *Client) sendWait(ctx context.Context, source contracts.EventSource, inp
 	}
 	defer resp.Body.Close()
 	if err := checkStatus(resp); err != nil {
+		if c.tool == domain.ToolHaepari {
+			return ChangeMarker{}, c.classifiedFailure(source.Operation, resp, err)
+		}
 		return ChangeMarker{}, err
 	}
 	return ReadChangeMarker(resp.Body)

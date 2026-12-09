@@ -8,12 +8,14 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/rootkernel/gul/internal/auth"
 	"github.com/rootkernel/gul/internal/cockpit/fanin"
 	"github.com/rootkernel/gul/internal/cockpit/router"
+	"github.com/rootkernel/gul/internal/cockpit/serviceclient"
 	"github.com/rootkernel/gul/internal/domain"
 	"github.com/rootkernel/gul/internal/storage"
 )
@@ -199,5 +201,56 @@ func TestCockpitListWorktreesReturnsVerifiedLocalIngress(t *testing.T) {
 				t.Fatalf("ListWorktrees: HTTP %d: %s, %v", w.Code, w.Body, err)
 			}
 		})
+	}
+}
+
+func TestCockpitWatchHaepariJobSelector(t *testing.T) {
+	f := newAuthFixture(t, true)
+	now := time.Now()
+	f.boundary.now = func() time.Time { return now }
+	var viewers []fanin.Viewer
+	b := fanin.New(func(_ context.Context, viewer fanin.Viewer, _ domain.ToolID) ([]fanin.Source, error) {
+		viewers = append(viewers, viewer)
+		return nil, serviceclient.ErrUnavailable
+	}, nil)
+	defer b.Close()
+	handler, err := NewAuthenticatedRoutes(f.boundary, FeatureHandlers{CockpitEvents: b})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := f.boundary.Sessions.Issue(t.Context(), "owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref := `"aq:git:worktree:` + strings.Repeat("a", 64) + `"`
+	for _, tc := range []struct {
+		body   string
+		status int
+	}{
+		{`{"tool":"haepari","job":"job-1"}`, http.StatusServiceUnavailable},
+		{`{"tool":"haepari"}`, http.StatusServiceUnavailable},
+		{`{"job":"job-1"}`, http.StatusBadRequest},
+		{`{"tool":"haeryong","job":"job-1"}`, http.StatusBadRequest},
+		{`{"tool":"haepari","job":"-job"}`, http.StatusBadRequest},
+		{`{"tool":"haepari","job":"a/b"}`, http.StatusBadRequest},
+		{`{"tool":"haepari","job":"` + strings.Repeat("j", 129) + `"}`, http.StatusBadRequest},
+		{`{"tool":"haepari","workspace":"w"}`, http.StatusBadRequest},
+		{`{"tool":"haepari","review":"r"}`, http.StatusBadRequest},
+		{`{"tool":"haepari","worktree_ref":` + ref + `}`, http.StatusBadRequest},
+		{`{"tool":"haepari","worktree_refs":[` + ref + `]}`, http.StatusBadRequest},
+	} {
+		now = now.Add(time.Minute) // Stay within the product budget.
+		before := len(viewers)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, authenticatedPost(t.Context(), f.server.URL, cockpitWatchPath, tc.body, session))
+		if rec.Code != tc.status {
+			t.Fatalf("%s: status %d, want %d", tc.body, rec.Code, tc.status)
+		}
+		if tc.status == http.StatusBadRequest && len(viewers) != before {
+			t.Fatalf("%s reached the resolver", tc.body)
+		}
+	}
+	if viewers[0].Job != "job-1" || viewers[0].Tool != domain.ToolHaepari || viewers[1].Job != "" {
+		t.Fatalf("viewers %+v", viewers)
 	}
 }

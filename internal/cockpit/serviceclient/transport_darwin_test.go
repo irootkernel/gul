@@ -40,6 +40,29 @@ func unixFixture(t *testing.T, handler http.Handler) (string, func()) {
 	return path, srv.Close
 }
 
+// haepariUnixFixture serves on <physical root>/control.sock, as Haepari does.
+func haepariUnixFixture(t *testing.T, handler http.Handler) (string, string, func()) {
+	t.Helper()
+	dir, err := os.MkdirTemp("/tmp", "gul-hp-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	dir, err = filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "control.sock")
+	listener, err := net.Listen("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &httptest.Server{Listener: listener, Config: &http.Server{Handler: handler}}
+	srv.Start()
+	t.Cleanup(srv.Close)
+	return dir, path, srv.Close
+}
+
 func TestDarwinUDSVerifiesPeerEvenWithPathPermissions(t *testing.T) {
 	op := operation("read", "GET", "/read", "read")
 	f := fixture(t, domain.ToolSorage, []contracts.Operation{op})
@@ -140,7 +163,8 @@ func TestDarwinHaepariInstallationAndProtocolPins(t *testing.T) {
 					}
 				}
 			}
-			path, _ := unixFixture(t, f.handler(nil))
+			root, path, _ := haepariUnixFixture(t, f.handler(nil))
+			f.reg.Tool.Locator.Path = root
 			f.reg.Endpoint = Endpoint{Transport: UDS, SocketPath: path}
 			health, err := CheckHealth(testContext(t), f.reg)
 			if health != tc.health || !errors.Is(err, tc.want) || f.requests.Load() != tc.calls {

@@ -140,6 +140,10 @@ func commandEnvironment(tool domain.ToolID, declared map[string]string, lookupEn
 		if tool == domain.ToolGaebokchi && (key == "DOLGORAE_ACTOR_TOKEN" || key == "AQUARIUM_CONTEXT") {
 			continue
 		}
+		// Defence in depth: Haepari context carriers never reach a child (I7).
+		if slices.Contains(domain.HaepariCarrierEnvironment, key) {
+			continue
+		}
 		value := declared[key]
 		if value == "" {
 			var present bool

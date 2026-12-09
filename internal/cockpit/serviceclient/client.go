@@ -120,6 +120,22 @@ func Connect(ctx context.Context, reg Registration) (*Client, error) {
 			return nil, errors.Join(contracts.ErrIncompatible, ErrPinChanged)
 		}
 	}
+	if tool == domain.ToolHaepari {
+		if reg.Endpoint.Transport != UDS || reg.Endpoint.Credential != nil || reg.Endpoint.Origin != "" {
+			return nil, ErrCredential
+		}
+		socket, err := HaepariSocketPath(reg.Tool.Locator.Path)
+		if err != nil {
+			return nil, err
+		}
+		if reg.Endpoint.SocketPath != socket {
+			return nil, contracts.ErrIncompatible
+		}
+		// D14: the persisted root must remain the physical installation root.
+		if filepath.Dir(socket) != reg.Tool.Locator.Path {
+			return nil, fmt.Errorf("%w: Haepari root is no longer physical", ErrUnavailable)
+		}
+	}
 	c, err := clientForEndpoint(tool, reg.Endpoint)
 	if err != nil {
 		return nil, err
@@ -155,7 +171,7 @@ func CheckHealth(ctx context.Context, reg Registration) (domain.ToolHealth, erro
 }
 
 func clientForEndpoint(tool domain.ToolID, ep Endpoint) (*Client, error) {
-	if tool == domain.ToolHaeryong && (ep.Transport != UDS || ep.Credential != nil || ep.Origin != "") {
+	if (tool == domain.ToolHaeryong || tool == domain.ToolHaepari) && (ep.Transport != UDS || ep.Credential != nil || ep.Origin != "") {
 		return nil, ErrCredential
 	}
 	var transport *http.Transport
@@ -167,7 +183,7 @@ func clientForEndpoint(tool domain.ToolID, ep Endpoint) (*Client, error) {
 		}
 		c.origin = unixOrigin
 		transport = NewUnixTransport(ep.SocketPath)
-		if tool == domain.ToolHaeryong {
+		if tool == domain.ToolHaeryong || tool == domain.ToolHaepari {
 			var err error
 			c.socket, err = bindSocket(ep.SocketPath, ep.Current)
 			if err != nil {
@@ -366,6 +382,16 @@ func (c *Client) control(ctx context.Context, route string, headers http.Header)
 				err = errors.Join(ErrUpstreamUnauthorized, err)
 			}
 		}
+		if c.tool == domain.ToolHaepari {
+			if body, readErr := readControl(resp.Body); readErr == nil {
+				if classified, ok := contracts.ClassifyHaepariDiscoveryError(resp.StatusCode, body); ok {
+					if classified.Class == contracts.ActionIncompatible {
+						return nil, nil, fmt.Errorf("%w: %s", contracts.ErrIncompatible, classified.Code)
+					}
+					err = fmt.Errorf("%w: %s", err, classified.Code)
+				}
+			}
+		}
 		return nil, nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
 	}
 
@@ -442,7 +468,8 @@ func (c *Client) MatchShape(op contracts.Operation, contentType string, body []b
 
 func (c *Client) ReadRegistration(id, nativeOperation string, schemas, remoteFields []string, remote bool) contracts.ReadRegistration {
 	return contracts.ReadRegistration{Tool: c.tool, ID: id, Profile: c.errorProfile, Operation: nativeOperation,
-		Schemas: schemas, RemoteFields: remoteFields, Remote: remote, Errors: c.operationErrors, ToolVersion: c.version}
+		Schemas: schemas, RemoteFields: remoteFields, Remote: remote, Errors: c.operationErrors, ToolVersion: c.version,
+		Class: c.operations[id].Class}
 }
 
 func (c *Client) ClassifyError(status int, body []byte) (contracts.RemoteError, bool) {

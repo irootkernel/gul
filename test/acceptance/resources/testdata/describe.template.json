@@ -1,0 +1,39 @@
+{
+ "schema": "aquarium.describe/v1",
+ "tool": "haepari",
+ "tool_version": "epic-011-draft",
+ "instance_id": "",
+ "peer_check": "uid",
+ "protocol_version": 0,
+ "manifest": "/aquarium/v1/operations",
+ "api": [
+  {
+   "base": "/v1",
+   "contract": "json-schema-2020-12",
+   "digest": "",
+   "envelope": "haepari.envelope/v1"
+  }
+ ],
+ "events": [
+  {
+   "mode": "wait",
+   "scope": "tool",
+   "operation": "changes.wait"
+  },
+  {
+   "mode": "ndjson",
+   "scope": "resource",
+   "path": "/v1/jobs/{id}/events"
+  }
+ ],
+ "required_headers": [
+  "X-Haepari-Protocol-Min",
+  "X-Haepari-Protocol-Max",
+  "X-Haepari-Protocol"
+ ],
+ "capabilities": [
+  "managed-execution/v1",
+  "controller-observation/v1",
+  "attribution/v1"
+ ]
+}

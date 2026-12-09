@@ -13,6 +13,7 @@ import (
 
 	"github.com/rootkernel/gul/internal/cockpit/contracts"
 	"github.com/rootkernel/gul/internal/cockpit/serviceclient"
+	"github.com/rootkernel/gul/internal/domain"
 )
 
 type ServiceRead struct {
@@ -26,6 +27,12 @@ type ServiceBinding struct {
 	Event            contracts.ReadRegistration
 	Baseline         string // Empty only when a baseline probe is registered.
 	ResumeQuery      string // Pinned NDJSON cursor field, if supported.
+	// StreamQuery is merged only into the stream open. It separates a stream
+	// from its snapshot read when both share one route.
+	StreamQuery url.Values
+	// ResourceStream follows one resource: the snapshot supplies the resume
+	// cursor, a resync record replaces this source only, end stops it.
+	ResourceStream bool
 }
 
 func eligibleRead(client *serviceclient.Client, id string) bool {
@@ -43,6 +50,10 @@ func BindService(source Source, client *serviceclient.Client, index int, input s
 	decl := declarations[index]
 	source.Mode = decl.Mode
 	source.InvalidationOnly = binding.InvalidationOnly
+	source.ResourceStream = binding.ResourceStream
+	if binding.ResourceStream && (decl.Mode != "ndjson" || binding.ResumeQuery == "" || binding.InvalidationOnly) {
+		return Source{}, contracts.ErrIncompatible
+	}
 	if input.Body != nil || binding.Snapshot.Operation != "" && !eligibleRead(client, binding.Snapshot.Operation) ||
 		source.Mode != "poll" && binding.Snapshot.Operation == "" ||
 		binding.Baseline != "" && !eligibleRead(client, binding.Baseline) {
@@ -93,7 +104,11 @@ func BindService(source Source, client *serviceclient.Client, index int, input s
 			}
 			return Observation{Native: []byte("{}")}, nil
 		}
-		return observe(raw, dto, response.StatusCode, decl.Marker, source.Mode == "wait")
+		value, err := observe(raw, dto, response.StatusCode, decl.Marker, source.Mode == "wait")
+		if err == nil && binding.ResourceStream && value.Read != nil {
+			value.Resume = cursorValue(value.Read.Metadata().NextCursor)
+		}
+		return value, err
 	}
 	switch decl.Mode {
 	case "wait":
@@ -172,9 +187,12 @@ func BindService(source Source, client *serviceclient.Client, index int, input s
 	case "ndjson":
 		source.Open = func(ctx context.Context, resume string, opened func() error, emit func(Observation)) (string, error) {
 			req := eventInput
-			if binding.ResumeQuery != "" {
+			if binding.ResumeQuery != "" || len(binding.StreamQuery) != 0 {
 				req.Query = cloneQuery(input.Query)
-				if resume != "" {
+				for name, values := range binding.StreamQuery {
+					req.Query[name] = append([]string(nil), values...)
+				}
+				if binding.ResumeQuery != "" && resume != "" {
 					req.Query.Set(binding.ResumeQuery, resume)
 				}
 			}
@@ -190,6 +208,14 @@ func BindService(source Source, client *serviceclient.Client, index int, input s
 				record, err := stream.Next()
 				if err != nil {
 					return resume, err
+				}
+				if binding.ResourceStream {
+					next, done, err := resourceRecord(record, binding.Event, decl.Marker, resume, emit)
+					if done || err != nil {
+						return next, err
+					}
+					resume = next
+					continue
 				}
 				switch record.Type {
 				case serviceclient.NDJSONResync:
@@ -215,6 +241,47 @@ func BindService(source Source, client *serviceclient.Client, index int, input s
 		}
 	}
 	return source, nil
+}
+
+// resourceRecord handles one record of a resource stream. It returns the
+// next resume cursor and whether the stream has finished.
+func resourceRecord(record serviceclient.NDJSONRecord, reg contracts.ReadRegistration, marker, resume string, emit func(Observation)) (string, bool, error) {
+	switch record.Type {
+	case serviceclient.NDJSONHeartbeat:
+		return resume, false, nil
+	case serviceclient.NDJSONError:
+		// A classified error record ends the stream with its typed failure.
+		if _, err := observe(record.Raw, reg, 200, marker, false); err != nil {
+			return resume, true, err
+		}
+		return resume, true, contracts.ErrIncompatible
+	}
+	value, err := observe(record.Raw, reg, 200, marker, false)
+	if err != nil {
+		return "", true, err
+	}
+	switch record.Type {
+	case serviceclient.NDJSONEnd:
+		// end repeats the last page cursor; its own marker keeps it from being
+		// deduplicated against that page.
+		value.Marker = "end:" + value.Marker
+		emit(value)
+		return resume, true, nil
+	case serviceclient.NDJSONResync:
+		value.Replace = true
+	}
+	cursor := value.Marker
+	if cursor == "" {
+		return "", true, contracts.ErrIncompatible
+	}
+	value.Resume = cursor
+	if value.Replace {
+		// A resync can repeat the cached snapshot cursor; its own marker keeps
+		// the replacement from being deduplicated against that snapshot.
+		value.Marker = "resync:" + cursor
+	}
+	emit(value)
+	return cursor, false, nil
 }
 
 func haeryongPolicyEvent(event serviceclient.SSEEvent) bool {
@@ -254,6 +321,10 @@ func observe(raw []byte, reg contracts.ReadRegistration, status int, marker stri
 		read, err := contracts.DecodeRead(reg, contracts.ReadInput{Body: raw, HTTPStatus: status})
 		if err != nil {
 			return Observation{}, err
+		}
+		if failure, failed := read.Failure(); failed && reg.Tool == domain.ToolHaepari {
+			// Keep the action class for the Watch state (D52/R1-40).
+			return Observation{}, &serviceclient.ToolFailure{Failure: failure}
 		}
 		value, err = FromRead(read)
 		if err != nil {

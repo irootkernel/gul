@@ -56,6 +56,21 @@ func TestCommandDispatchRejectsBadInputWithoutCreatingOwner(t *testing.T) {
 	}
 }
 
+func TestRunCommandClearsHaepariCarriersFirst(t *testing.T) {
+	t.Setenv("HAEPARI_PARENT_CONTEXT", "inherited-parent")
+	t.Setenv("HAEPARI_LOCK_GRANT", "inherited-grant")
+	c := commandConfig(t)
+	args := []string{"serve", "--unknown", "--data-directory", c.DataDirectory, "--dolgorae-executable", c.DolgoraeExecutable}
+	if err := runCommand(t.Context(), args, noDesktop); err == nil {
+		t.Fatal("unknown flag accepted")
+	}
+	for _, name := range []string{"HAEPARI_PARENT_CONTEXT", "HAEPARI_LOCK_GRANT"} {
+		if _, present := os.LookupEnv(name); present {
+			t.Fatalf("%s survived runCommand", name)
+		}
+	}
+}
+
 func TestAttachedDesktopClosePreservesHeadlessOwner(t *testing.T) {
 	c := commandConfig(t)
 	owner := host.New(c)

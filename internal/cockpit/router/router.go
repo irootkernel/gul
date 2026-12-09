@@ -199,11 +199,12 @@ type Router struct {
 	lastUsage       usageSnapshot
 	consoleAttempts map[consoleKey]*consoleAttempt
 	archivePages    *domain.PageTokens
+	haepariPages    *domain.PageTokens // Separate capacity from the Podway archive store.
 }
 
 func New(resolve Resolver) *Router {
 	return &Router{resolve: resolve, now: time.Now, confirmations: make(map[string]confirmation), contexts: make(map[string]stagedContext),
-		renderLeases: make(map[renderContextKey]time.Time), archivePages: domain.NewPageTokens()}
+		renderLeases: make(map[renderContextKey]time.Time), archivePages: domain.NewPageTokens(), haepariPages: domain.NewPageTokens()}
 }
 
 // ConfigureUsage is called before serving requests. The snapshot resolver
@@ -287,6 +288,10 @@ func (r *Router) route(ctx context.Context, access Access, input Input, why purp
 		case "context-create", "get-contexts-id":
 			return Result{}, denied()
 		}
+	}
+	if input.Tool == domain.ToolHaepari && (input.Workspace != "" || input.WorktreeRef != "") {
+		// Haepari observations are installation-wide; no Workspace scope applies.
+		return Result{}, invalid()
 	}
 	if remote && macOnlyCLIRead(input.Tool, input.Operation) {
 		return Result{}, denied()

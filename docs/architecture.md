@@ -1706,6 +1706,116 @@ Docs sync (`sanho`) and Usage (`gaebokchi`) reuse `/gul.v2.Cockpit/`:
   `period` and non-null `reset_at` (omitting null or path-bearing values),
   retain D36 Grok `not_measured` labelling, and redact/escape account labels.
 
+### 15.2.3 Resources (Haepari) observer contract
+
+Resources (`haepari`) is a Mac-local, read-only observer (D16, D33). The
+contract Gul binds today is a non-normative EPIC-011 draft embedded in
+`internal/cockpit/contracts/haepariobserver/` (`operation-manifest.json` and
+`contract.json`, both pinned by SHA-256). E27-T1 replaces it with the delivered
+EPIC-011 bytes. `test/acceptance/resources/README.md#phase-2-coordinates`
+lists every provisional point.
+
+- **Binding.** A registration names an explicit absolute state root and pins
+  `installation_id` with a `protocol-range` pin. Save and connect both resolve
+  the root with `EvalSymlinks`, require `<root>/control.sock` to fit 103 bytes,
+  and persist or compare the physical root; a root that later becomes a
+  symlink is `unavailable`. Gul dials the resolved socket through the verified
+  peer binding and never reads `/v1/hello`. Describe must match the pinned
+  installation, the draft manifest and contract digests, and the protocol
+  range.
+- **Headers.** Every request, Describe included, carries
+  `X-Haepari-Protocol-Min`, `X-Haepari-Protocol-Max` (the inclusive pinned
+  range intersected with protocol 1) and `X-Haepari-Protocol:
+  managed-execution/v1`. Invoke adds the advisory I2 audit headers (D9); they
+  never advance the change marker (R4-14). The parent-context and lock-grant
+  carriers are reserved and never sent. Gul unsets
+  `HAEPARI_PARENT_CONTEXT` and `HAEPARI_LOCK_GRANT` from its own process
+  environment as the first step of `runCommand`, before it starts any child,
+  and `clirunner` strips them again from every child environment.
+- **Request guard.** The client admits only `GET` Describe, the manifest, the
+  six observer reads and `changes.wait`. Logs, artifacts, the job and lock
+  waits, `resource.doctor`, `/v1/operator/projection`, submit and cancel are
+  refused before dispatch.
+- **Invoke operations and arguments.** `resources.list`, `resource.inspect`,
+  `jobs.list`, `inspect`, `events` and `locks.list` are reads on every
+  ingress. Arguments are a closed table: list operations take `limit` (1–100)
+  and `cursor`; `jobs.list` also takes `resource`, `state` and `active=1`;
+  `locks.list` takes `lock` and `state` (`queued` or `granted`); `events`
+  takes the `id` path parameter, a decimal `after` and `limit` (1–1000);
+  `inspect` and `resource.inspect` take only `id`. Headers, bodies,
+  `workspace` and `worktree_ref` are rejected with 400. `changes.wait` is
+  never invocable.
+- **Page tokens.** List cursors are replaced by Gul page tokens from a
+  Haepari-only store. A token binds the ingress, installation, operation,
+  query without `cursor`, account and principal, and expires after 10
+  minutes. A stale, foreign or expired token is 400 `refresh`; a full store is
+  503 `unavailable`; `more: true` without a non-empty string `next_cursor` is
+  `incompatible`. `events` keeps its integer `after` and `next_cursor`.
+- **DTOs.** Every read is projected to a closed allowlist on local, desktop and
+  remote alike, so handles never reach a browser. Resources keep
+  `resource_id kind availability reason capacity occupancy config_revision
+  availability_revision lease_generation advisory_grants advisory_queued
+  idle_since`. A job (`jobs.list` item or `inspect`) keeps the receipt fields
+  `job_id job_revision job_state result_status resource_id slot verdict
+  resource_availability event_cursor`, `admission.{sequence, admitted_at}`,
+  `queue_position`, `suite` and filtered `context_refs`. The DTO places
+  `suite` and `context_refs` at the job item's top level whatever the native
+  placement, so a placement change in EPIC-011 touches only the projection.
+  Locks keep `lock_id holder state sequence generation slot queued_at
+  queue_deadline granted_at liveness_deadline max_hold_deadline
+  liveness_seconds max_hold_seconds ended_at reason forced`, filtered
+  `context_refs` and the page `now`. Scalars that carry an absolute path or a
+  private ref (percent-encoded forms included) are dropped. `context_refs`
+  keeps only I5 refs that are not private and carry no path, in order without
+  duplicates, up to 16 (D10, D37). Gul never computes refs for Haepari and
+  never derives them from row content (R1-37). Event payloads are kept only
+  for `finished` (`verdict cleanup_outcome reason`) and `interrupted` (`from
+  reason`); every other kind keeps `cursor job_id kind`. `holder` and `reason`
+  are untrusted plain text. Successful reads carry `observed_at`.
+- **Watch sources.** `tool: "haepari"` takes no Workspace, review or worktree
+  selector. `source: "haepari.changes"` is one in-flight `changes.wait` per
+  tool for every ingress: its frames carry no data and `state: "current"`, and
+  the client re-reads the three lists through Invoke. An epoch change is a
+  tool resync. A controller fault is reported once per outage as
+  `unavailable` and retried in place after 1 s, 2 s, then every 5 s. The
+  outage ends with one `current` frame on the next successful wait, not on a
+  successful baseline or read, so a wait-only fault cannot alternate states;
+  with no change pending, that frame follows the wait's 25 s timeout. Any
+  other classified wait failure quarantines the source as `incompatible`.
+  Losing the binding on refresh sends one `unavailable` or `incompatible`
+  frame on `haepari.changes`, after which the subscription holds no Haepari
+  source; the client re-subscribes with backoff to recover.
+- **Job streams.** A Watch with `job: "<id>"` adds `source:
+  "haepari.job-events"`. Gul reads the events page without `follow`, then
+  opens `follow=1` with `after` set to the page's `next_cursor`. A `resync`
+  record replaces that source's snapshot only, even at the cursor the follower
+  already holds, and `end` stops the stream. At most four job streams run per
+  tool, started in first-demand order; a waiting stream reports `busy` until
+  it starts. `NOT_FOUND` stops with `target_missing`, `RESULT_UNAVAILABLE`
+  stops with `empty`, a stale `after` drops the resume cursor once and
+  re-reads, and `unavailable` backs off from 250 ms to 5 s. Any other contract
+  failure of one job, classified or not, stops that job with `incompatible`
+  and never resyncs the tool. `busy` and terminal states are replayed to late
+  viewers, including after a Watch rebuild; `unavailable` is not cached.
+- **Job-stream backfill.** Every fresh viewer of a job stream, whether the
+  job is running or ended, receives the stream's current snapshot (or its
+  replacement) and then live records only; records delivered between that
+  snapshot and the viewer's arrival are not replayed. The client therefore
+  backfills with Invoke `events` from the snapshot `next_cursor` and
+  deduplicates records by cursor.
+- **States and errors.** `haepari.changes` reports `current`, `unavailable`
+  and `incompatible`; `haepari.job-events` reports `busy`, `unavailable`,
+  `empty`, `target_missing` and `incompatible`. An explicit `tool: "haepari"`
+  Watch returns 503 or 409 when the registration is unavailable or
+  incompatible; a wildcard Watch skips Haepari instead of failing. A read
+  failure whose error entry is `unavailable` with `retry: "reconcile"` is
+  `unavailable` with `retryable: false` (D52, R1-40).
+- **E27-T1 seams.** The protocol-version placement (R1-30), the wait wire
+  format and epoch re-read (R1-36), error-table scoping (R4-12), the event
+  payload table, the active-filter names and the attribution placement
+  (R4-01) are provisional and change only in the embedded contract, the
+  projection and the fixture.
+
 ## 15.3 Cockpit target
 
 ADR-0058 adopts the [Aquarium interface set](aquarium-interfaces/README.md).

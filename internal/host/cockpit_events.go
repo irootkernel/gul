@@ -6,6 +6,7 @@ import (
 	"errors"
 	"maps"
 	"net/http"
+	"net/url"
 	"reflect"
 	"slices"
 	"strings"
@@ -35,10 +36,25 @@ type CockpitEvent struct {
 	Remote            bool
 	PrincipalFields   []string
 	Inputs            func(context.Context, clirunner.Target) ([]serviceclient.Request, error)
+	// JobScoped binds one Haepari job stream to the Watch job selector.
+	JobScoped bool
+}
+
+// explicitFailure reports a tool failure only to a Watch that names it.
+// A wildcard Watch skips the tool so it cannot fail other tools.
+func explicitFailure(tool domain.ToolID, viewer fanin.Viewer, only domain.ToolID, err error) error {
+	if tool != domain.ToolSanho && tool != domain.ToolHaepari || viewer.Tool != tool && only != tool {
+		return nil
+	}
+	if errors.Is(err, contracts.ErrIncompatible) {
+		return contracts.ErrIncompatible
+	}
+	return serviceclient.ErrUnavailable
 }
 
 func (r *cockpitRegistry) sources(ctx context.Context, viewer fanin.Viewer, only domain.ToolID) ([]fanin.Source, error) {
-	if viewer.Workspace == "" && (viewer.Review != "" || router.WorktreeTools(viewer.Tool)) {
+	if viewer.Workspace == "" && (viewer.Review != "" || router.WorktreeTools(viewer.Tool)) ||
+		viewer.Job != "" && (viewer.Tool != domain.ToolHaepari || !domain.HaepariID.MatchString(viewer.Job)) {
 		return nil, fanin.ErrSelection
 	}
 	var attachment workspace.Attachment
@@ -76,8 +92,8 @@ func (r *cockpitRegistry) sources(ctx context.Context, viewer fanin.Viewer, only
 		}
 		if !found || entry == nil || !reg.Enabled || viewer.Origin == fanin.Remote && !reg.Remote ||
 			len(reg.WorkspaceIDs) != 0 && !slices.Contains(reg.WorkspaceIDs, viewer.Workspace) {
-			if tool == domain.ToolSanho && (viewer.Tool == domain.ToolSanho || only == domain.ToolSanho) {
-				return nil, serviceclient.ErrUnavailable
+			if err := explicitFailure(tool, viewer, only, serviceclient.ErrUnavailable); err != nil {
+				return nil, err
 			}
 			continue
 		}
@@ -100,21 +116,15 @@ func (r *cockpitRegistry) sources(ctx context.Context, viewer fanin.Viewer, only
 		}
 		binding, hasService, err := r.binding(reg)
 		if err != nil {
-			if tool == domain.ToolSanho && (viewer.Tool == domain.ToolSanho || only == domain.ToolSanho) {
-				if errors.Is(err, contracts.ErrIncompatible) {
-					return nil, contracts.ErrIncompatible
-				}
-				return nil, serviceclient.ErrUnavailable
+			if err := explicitFailure(tool, viewer, only, err); err != nil {
+				return nil, err
 			}
 			continue
 		}
 		service, cli, err := r.verify(ctx, entry, reg, binding, hasService)
 		if err != nil {
-			if tool == domain.ToolSanho && (viewer.Tool == domain.ToolSanho || only == domain.ToolSanho) {
-				if errors.Is(err, contracts.ErrIncompatible) {
-					return nil, contracts.ErrIncompatible
-				}
-				return nil, serviceclient.ErrUnavailable
+			if err := explicitFailure(tool, viewer, only, err); err != nil {
+				return nil, err
 			}
 			continue
 		}
@@ -179,7 +189,7 @@ func (r *cockpitRegistry) sources(ctx context.Context, viewer fanin.Viewer, only
 			source.Owns = r.principalOwner(binding.clientTarget(service))
 			sources = append(sources, serviceSources(ctx, router.Target{
 				Registration: reg, Service: service, Policies: binding.Policies, Workspace: worktree,
-			}, binding.Events, source)...)
+			}, binding.Events, source, viewer.Job)...)
 		case cli != nil && tool == domain.ToolPodway:
 			attached := func(ctx context.Context) bool {
 				current, err := r.workspaces.VerifyLocalIdentity(ctx, attachment.SubjectID, attachment.ID)
@@ -349,7 +359,7 @@ func (r *cockpitRegistry) principalOwner(target auth.CleanupTarget) func(context
 	}
 }
 
-func serviceSources(ctx context.Context, target router.Target, bindings map[contracts.EventSource]CockpitEvent, base fanin.Source) []fanin.Source {
+func serviceSources(ctx context.Context, target router.Target, bindings map[contracts.EventSource]CockpitEvent, base fanin.Source, job string) []fanin.Source {
 	var sources []fanin.Source
 	client := target.Service
 	declarations := client.Events()
@@ -365,7 +375,12 @@ func serviceSources(ctx context.Context, target router.Target, bindings map[cont
 			continue
 		}
 		inputs := []serviceclient.Request{{}}
-		if binding.Inputs != nil {
+		if binding.JobScoped {
+			if job == "" {
+				continue
+			}
+			inputs = []serviceclient.Request{{Params: map[string]string{"id": job}}}
+		} else if binding.Inputs != nil {
 			var err error
 			inputs, err = binding.Inputs(ctx, target.Workspace)
 			if err != nil {
@@ -399,6 +414,9 @@ func serviceSources(ctx context.Context, target router.Target, bindings map[cont
 				continue
 			}
 			resolved := fanin.ServiceBinding{Event: event, Baseline: binding.BaselineOperation, ResumeQuery: binding.ResumeQuery, InvalidationOnly: binding.invalidationOnly}
+			if binding.JobScoped {
+				resolved.StreamQuery, resolved.ResourceStream = url.Values{"follow": {"1"}}, true
+			}
 			for _, op := range []string{binding.SnapshotOperation, binding.BaselineOperation} {
 				if op == "" {
 					continue

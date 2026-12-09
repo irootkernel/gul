@@ -72,12 +72,16 @@ func newCockpitRegistry(store *settingsconfig.Store, workspaces *workspace.Servi
 
 func (r *cockpitRegistry) binding(reg domain.ToolRegistration) (CockpitService, bool, error) {
 	binding, found := r.services[reg.ID]
-	if reg.ID != domain.ToolHaeryong {
+	if reg.ID != domain.ToolHaeryong && reg.ID != domain.ToolHaepari {
 		return binding, found, nil
 	}
 	if !found {
 		var err error
-		binding, err = haeryongService(reg)
+		if reg.ID == domain.ToolHaeryong {
+			binding, err = haeryongService(reg)
+		} else {
+			binding, err = haepariService(reg)
+		}
 		if err != nil {
 			return CockpitService{}, false, err
 		}

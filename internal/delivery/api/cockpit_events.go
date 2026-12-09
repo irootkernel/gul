@@ -34,6 +34,25 @@ type cockpitWatchRequest struct {
 	Focus        fanin.Focus   `json:"focus"`
 	WorktreeRef  anchors.Ref   `json:"worktree_ref"`
 	WorktreeRefs []anchors.Ref `json:"worktree_refs"`
+	Job          string        `json:"job"`
+}
+
+// watchTool lists the tools a Watch may name explicitly.
+func watchTool(tool domain.ToolID) bool {
+	return tool == "" || tool == domain.ToolHaeryong || tool == domain.ToolHaepari || router.WorktreeTools(tool)
+}
+
+// valid applies the selector rules. Haepari observations are
+// installation-wide, and only a Haepari Watch may select one job.
+func (input cockpitWatchRequest) valid() bool {
+	if !cockpitSelector(input.Workspace) || !cockpitSelector(input.Review) || len(input.After) > 128 || !watchTool(input.Tool) {
+		return false
+	}
+	if input.Job != "" && (input.Tool != domain.ToolHaepari || !cockpitSelector(input.Job) || !domain.HaepariID.MatchString(input.Job)) {
+		return false
+	}
+	return input.Tool != domain.ToolHaepari ||
+		input.Workspace == "" && input.Review == "" && input.WorktreeRef == "" && len(input.WorktreeRefs) == 0
 }
 
 type cockpitFocusRequest struct {
@@ -67,9 +86,7 @@ func (b *BrowserBoundary) cockpitWatch(events *fanin.Broker) http.HandlerFunc {
 		defer interruptResponseOnCancel(ctx, controller, true)()
 
 		var input cockpitWatchRequest
-		if !cockpitEventRequest(w, r, &input) || !cockpitSelector(input.Workspace) ||
-			!cockpitSelector(input.Review) || len(input.After) > 128 ||
-			input.Tool != "" && input.Tool != domain.ToolHaeryong && !router.WorktreeTools(input.Tool) {
+		if !cockpitEventRequest(w, r, &input) || !input.valid() {
 			http.Error(w, "invalid cockpit watch request", http.StatusBadRequest)
 			return
 		}
@@ -86,7 +103,7 @@ func (b *BrowserBoundary) cockpitWatch(events *fanin.Broker) http.HandlerFunc {
 			return
 		}
 		viewer.Workspace, viewer.Review, viewer.Tool = input.Workspace, input.Review, input.Tool
-		viewer.WorktreeRef, viewer.WorktreeRefs = input.WorktreeRef, input.WorktreeRefs
+		viewer.WorktreeRef, viewer.WorktreeRefs, viewer.Job = input.WorktreeRef, input.WorktreeRefs, input.Job
 		sub, err := events.Subscribe(ctx, viewer, input.Focus, input.After)
 		if err != nil {
 			status := http.StatusServiceUnavailable

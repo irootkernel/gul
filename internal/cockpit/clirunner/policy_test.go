@@ -872,3 +872,17 @@ func TestGaebokchiHandshakeFailClosed(t *testing.T) {
 		})
 	}
 }
+
+func TestCommandEnvironmentStripsHaepariCarriers(t *testing.T) {
+	inherited := map[string]string{"HAEPARI_PARENT_CONTEXT": "inherited-parent", "HAEPARI_LOCK_GRANT": "inherited-grant"}
+	lookup := func(key string) (string, bool) {
+		value, ok := inherited[key]
+		return value, ok
+	}
+	for _, tool := range []domain.ToolID{domain.ToolMulgae, domain.ToolPodway, domain.ToolGaebokchi} {
+		declared := map[string]string{"HAEPARI_PARENT_CONTEXT": "", "HAEPARI_LOCK_GRANT": "declared-grant", "HAEPARI_HOME": "/tmp/h"}
+		if env := commandEnvironment(tool, declared, lookup); !slices.Equal(env, []string{"HAEPARI_HOME=/tmp/h"}) {
+			t.Fatalf("%s environment %v", tool, env)
+		}
+	}
+}

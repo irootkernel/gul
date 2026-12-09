@@ -1,0 +1,159 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:aquarium:haepari:controller-observation:gul-e26-draft",
+  "title": "Haepari controller observation contract (non-normative EPIC-011 draft)",
+  "$comment": "Proposed by Gul E26-T1 for Haepari EPIC-011. Not a normative Haepari contract. E27-T1 replaces this file, the operation manifest and both pins with the delivered EPIC-011 bytes. See test/acceptance/resources/README.md#phase-2-coordinates.",
+  "$defs": {
+    "envelope": {
+      "type": "object",
+      "required": [
+        "schema",
+        "operation",
+        "ok"
+      ],
+      "properties": {
+        "schema": {
+          "const": "haepari.envelope/v1"
+        },
+        "operation": {
+          "type": "string"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "data": {
+          "type": "object"
+        },
+        "error": {
+          "$ref": "#/$defs/error"
+        }
+      }
+    },
+    "error": {
+      "type": "object",
+      "required": [
+        "code",
+        "message",
+        "retry"
+      ],
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "retry": {
+          "enum": [
+            "none",
+            "retry_same_key",
+            "reconcile"
+          ]
+        }
+      }
+    },
+    "observer_record": {
+      "type": "object",
+      "required": [
+        "schema",
+        "type",
+        "job_id",
+        "cursor"
+      ],
+      "properties": {
+        "schema": {
+          "const": "haepari.observer/v1"
+        },
+        "type": {
+          "enum": [
+            "page",
+            "resync",
+            "heartbeat",
+            "end",
+            "error"
+          ]
+        },
+        "job_id": {
+          "type": "string"
+        },
+        "cursor": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "events": {
+          "type": "object"
+        },
+        "error": {
+          "$ref": "#/$defs/error"
+        },
+        "reason": {
+          "type": "string"
+        }
+      }
+    },
+    "change_marker": {
+      "$comment": "Bare wait marker (R1-36). The epoch changes when the controller restarts; the generation advances with committed state changes. Requests carrying Aquarium audit headers never advance the generation (R4-14).",
+      "type": "object",
+      "required": [
+        "epoch",
+        "generation"
+      ],
+      "properties": {
+        "epoch": {
+          "type": "string",
+          "minLength": 1
+        },
+        "generation": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "describe_extension": {
+      "$comment": "Provisional: the Describe body carries protocol_version, mirroring v0.1.1 hello.protocol_version (R1-30, R1-19).",
+      "type": "object",
+      "required": [
+        "protocol_version"
+      ],
+      "properties": {
+        "protocol_version": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "attribution": {
+      "$comment": "Provisional attribution/v1: jobs.list items and inspect bodies carry context_refs and suite as siblings of receipt; each locks.list request row carries context_refs; an empty set is omitted.",
+      "type": "object",
+      "properties": {
+        "context_refs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "maxItems": 16
+        },
+        "suite": {
+          "type": "string"
+        }
+      }
+    },
+    "active_filters": {
+      "$comment": "Provisional: jobs.list accepts active=1 (every non-finished state); locks.list accepts state=queued|granted.",
+      "type": "object",
+      "properties": {
+        "active": {
+          "const": "1"
+        },
+        "state": {
+          "enum": [
+            "queued",
+            "granted"
+          ]
+        }
+      }
+    }
+  }
+}

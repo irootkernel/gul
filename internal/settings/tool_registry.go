@@ -88,6 +88,14 @@ func (s *Service) SaveTool(ctx context.Context, expected uint64, registration do
 		// Persist the same physical profile whose socket length was checked.
 		registration.Locator.Path = filepath.Dir(filepath.Dir(socket))
 	}
+	if registration.ID == domain.ToolHaepari {
+		socket, err := serviceclient.HaepariSocketPath(registration.Locator.Path)
+		if err != nil {
+			return err
+		}
+		// Persist the physical root (D14). Connect requires it to stay physical.
+		registration.Locator.Path = filepath.Dir(socket)
+	}
 	if len(registration.WorkspaceIDs) != 0 {
 		if workspaces == nil {
 			return workspace.ErrSelectionUnavailable

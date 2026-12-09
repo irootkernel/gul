@@ -58,6 +58,7 @@ type ReadRegistration struct {
 	RemoteFields []string // Optional pinned scalar DTO, scoped to this exact operation and schema.
 	ToolVersion  string
 	Errors       []ErrorEntry // Verified published or pin-bound error table.
+	Class        string       // Verified manifest class of the operation, if any.
 }
 
 type ReadInput struct {
@@ -383,7 +384,7 @@ func (r ReadResult) decodePodway(reg ReadRegistration, input ReadInput, doc obje
 		if *input.ExitCode > 0 && bodyExit != nil && *bodyExit == uint64(*input.ExitCode) {
 			for _, entry := range reg.Errors {
 				if entry.Code == code && entry.ExitCode != nil && *entry.ExitCode == *input.ExitCode {
-					failure = classifyError(ProfilePodway, []ErrorEntry{entry}, errorEvidence{code: code})
+					failure = classifyError(ProfilePodway, []ErrorEntry{entry}, errorEvidence{code: code}, false)
 					break
 				}
 			}
@@ -604,7 +605,7 @@ func (r ReadResult) success(doc object, key string) (ReadResult, error) {
 func (r ReadResult) fail(reg ReadRegistration, native object) ReadResult {
 	failure := classifyError(reg.Profile, reg.errorTable(), errorEvidence{
 		code: textField(native, "code"), retryable: boolField(native, "retryable"), retryMode: textField(native, "retry"),
-	})
+	}, reg.Class == "read")
 	r.failure, r.nativeError = &failure, rawJSON(native)
 	return r
 }

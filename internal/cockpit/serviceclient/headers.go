@@ -47,7 +47,9 @@ func reservedHeader(name string) bool {
 		"Refresh", "Location", "Content-Disposition", "Content-Security-Policy",
 		"Content-Security-Policy-Report-Only", "Strict-Transport-Security", "X-Content-Type-Options", "Cache-Control",
 		"Content-Encoding", "Content-Location", "Alt-Svc", "Link", "Www-Authenticate",
-		"Accept-Ch", "Critical-Ch", "Permissions-Policy", "Referrer-Policy":
+		"Accept-Ch", "Critical-Ch", "Permissions-Policy", "Referrer-Policy",
+		// Haepari context carriers are never passed (GUL-COCKPIT §4.6, I7).
+		"X-Haepari-Parent-Context", "X-Haepari-Lock-Grant":
 		return true
 	}
 	for _, prefix := range []string{"Aquarium-", "X-Gul-", "X-Forwarded-", "Sec-", "Access-Control-"} {

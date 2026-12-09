@@ -40,6 +40,7 @@ func run(args []string) error {
 }
 
 func runCommand(ctx context.Context, args []string, openDesktop func(host.Attachment, func()) error) (result error) {
+	host.ClearHaepariCarriers()
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	mode := "desktop"

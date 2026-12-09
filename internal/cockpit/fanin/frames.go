@@ -67,6 +67,14 @@ func (s *Subscription) Next() (Frame, error) {
 			b.mu.Unlock()
 			return Frame{Type: "resync", Tool: domain.ToolSanho, Source: "sanho.status"}, nil
 		}
+		if s.haepariLost != 0 && s.focus != Hidden {
+			class := s.haepariLostState
+			s.haepariLost, s.haepariPending = 0, false
+			s.seenResyncEpoch[domain.ToolHaepari] = b.tool(domain.ToolHaepari).resyncEpoch
+			b.mu.Unlock()
+			return Frame{Type: "snapshot", Tool: domain.ToolHaepari, Source: HaepariChangesDataKey,
+				State: string(class), Error: &contracts.RemoteError{Code: string(class), Class: class}}, nil
+		}
 		var item entry
 		var recoverTool domain.ToolID
 		switch {
@@ -177,6 +185,17 @@ func (s *Subscription) rebuild(tool domain.ToolID) {
 			b.mu.Unlock()
 			continue
 		}
+		if item, ok := b.tool(tool).snapshots[source.snapshotKey()]; ok && source.ResourceStream &&
+			item.value.serviceState != "" && s.matches(item.source) {
+			// A busy or stopped resource stream is not read again: its cached
+			// state is the current one.
+			s.repair[source.Key] = true
+			s.dropBeforeSnapshot(source)
+			item.seq = 0
+			s.fresh = append(s.fresh, item)
+			b.mu.Unlock()
+			continue
+		}
 		if source.Mode == "poll" {
 			if node := b.nodes[source.Key]; node != nil && node.running && b.canPoll(source) {
 				s.repair[source.Key] = true
@@ -238,8 +257,19 @@ func (s *Subscription) project(item entry) (Frame, bool) {
 	if item.seq != 0 {
 		frame.Cursor = s.broker.id + "." + strconv.FormatUint(item.seq, 10)
 	}
+	if state := item.value.serviceState; state != "" && item.kind != "resync" && item.kind != "incompatible" {
+		// A data-free service state, such as busy or unavailable.
+		frame.Type, frame.State = "snapshot", state
+		if failure := item.value.serviceFailure; failure != nil {
+			frame.Error = new(*failure)
+		}
+		return frame, filter.owned(s.ctx, s.viewer)
+	}
 	if item.kind == "resync" || item.kind == "incompatible" || source.InvalidationOnly {
 		frame.LibraryPolicyChanged = item.value.LibraryPolicyChanged
+		if source.Tool == domain.ToolHaepari && source.InvalidationOnly && (item.kind == "snapshot" || item.kind == "event") {
+			frame.State = "current" // Re-read the observed lists.
+		}
 		return frame, filter.owned(s.ctx, s.viewer)
 	}
 

@@ -3,6 +3,7 @@ package contracts
 import (
 	"encoding/json"
 	"errors"
+	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -10,6 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/rootkernel/gul/internal/cockpit/anchors"
 	"github.com/rootkernel/gul/internal/domain"
 )
 
@@ -44,6 +46,11 @@ var remoteProjections = map[projectionKey]readProjection{
 	{domain.ToolPodway, "archive show", podwayArchiveShowV1}:     projectPodwayArchiveShow,
 	{domain.ToolHaepari, "events", haepariSchema}:                projectHaepariBatch,
 	{domain.ToolHaepari, "events", observerSchema}:               projectHaepariRecord,
+	{domain.ToolHaepari, "resources.list", haepariSchema}:        projectHaepariResources,
+	{domain.ToolHaepari, "resource.inspect", haepariSchema}:      projectHaepariResource,
+	{domain.ToolHaepari, "jobs.list", haepariSchema}:             projectHaepariJobs,
+	{domain.ToolHaepari, "inspect", haepariSchema}:               projectHaepariJob,
+	{domain.ToolHaepari, "locks.list", haepariSchema}:            projectHaepariLocks,
 }
 
 // ProjectRemote admits only successful data with a per-read DTO. Failure()
@@ -56,6 +63,16 @@ func ProjectRemote(result ReadResult) (json.RawMessage, error) {
 	}
 	// encoding/json escapes HTML metacharacters. Clients render display text
 	// through text nodes, including after parsing.
+	return rawJSON(dto), nil
+}
+
+// ProjectLocal applies the closed per-read DTO to Mac-local and desktop
+// delivery for tools whose browser projection is closed on every ingress.
+func ProjectLocal(result ReadResult) (json.RawMessage, error) {
+	dto, err := projectReadData(result)
+	if err != nil {
+		return nil, err
+	}
 	return rawJSON(dto), nil
 }
 
@@ -193,7 +210,8 @@ func projectReadData(result ReadResult) (object, error) {
 		}
 	}
 	if !ok {
-		if result.tool == domain.ToolPodway || result.tool == domain.ToolGaori || result.tool == domain.ToolSanho || len(result.remoteFields) == 0 {
+		if result.tool == domain.ToolPodway || result.tool == domain.ToolGaori || result.tool == domain.ToolSanho ||
+			result.tool == domain.ToolHaepari || len(result.remoteFields) == 0 {
 			return nil, ErrRemoteProjection
 		}
 		return scalars(doc, strings.Join(result.remoteFields, " ")), nil
@@ -221,7 +239,7 @@ func EventReadData(result ReadResult, remote bool) (map[string]any, error) {
 	if remote {
 		return projectRemoteData(result)
 	}
-	if result.tool == domain.ToolGaori || result.tool == domain.ToolSanho {
+	if result.tool == domain.ToolGaori || result.tool == domain.ToolSanho || result.tool == domain.ToolHaepari {
 		return projectReadData(result)
 	}
 	doc, ok := result.data.(object)
@@ -618,9 +636,143 @@ func redactDisplayPaths(value string) string {
 func haepariScalars(doc object, names string) object {
 	out := scalars(doc, names)
 	for key, value := range out {
-		if text, ok := value.(string); ok && ContainsAbsolutePath(text) {
+		if text, ok := value.(string); ok && haepariUnsafe(text) {
 			delete(out, key)
 		}
+	}
+	return out
+}
+
+// haepariUnsafe reports an absolute path or a private ref, also in its
+// percent-encoded forms, as the Watch event filter does.
+func haepariUnsafe(text string) bool {
+	decoded := text
+	for range 2 {
+		next, err := url.PathUnescape(decoded)
+		if err != nil || next == decoded {
+			break
+		}
+		decoded = next
+	}
+	return ContainsAbsolutePath(text) || ContainsAbsolutePath(decoded) || IsPrivateRef(text)
+}
+
+// Closed Haepari observer DTOs (architecture §15.2.3). Handles, request
+// keys, digests, installation identities and native list cursors never
+// leave the Mac. The router adds a Gul page token for list cursors.
+const (
+	haepariResourceFields = "resource_id kind availability reason capacity occupancy config_revision availability_revision lease_generation advisory_grants advisory_queued idle_since"
+	haepariReceiptFields  = "job_id job_revision job_state result_status resource_id slot verdict resource_availability event_cursor"
+	haepariLockFields     = "lock_id holder state sequence generation slot queued_at queue_deadline granted_at liveness_deadline max_hold_deadline liveness_seconds max_hold_seconds ended_at reason forced"
+)
+
+// haepariRows projects a list field. A native null list is an empty list.
+func haepariRows(out, doc object, field string, project func(object) (object, bool)) bool {
+	value, present := doc[field]
+	if !present || value == nil {
+		out[field] = []any{}
+		return true
+	}
+	values, ok := value.([]any)
+	if !ok {
+		return false
+	}
+	rows := make([]any, 0, len(values))
+	for _, item := range values {
+		row, ok := item.(object)
+		if !ok {
+			return false
+		}
+		projected, ok := project(row)
+		if !ok {
+			return false
+		}
+		rows = append(rows, projected)
+	}
+	out[field] = rows
+	return true
+}
+
+func projectHaepariResource(doc object) (object, bool) {
+	return haepariScalars(doc, haepariResourceFields), true
+}
+
+func projectHaepariResources(doc object) (object, bool) {
+	out := haepariScalars(doc, "more")
+	return out, haepariRows(out, doc, "resources", projectHaepariResource)
+}
+
+// projectHaepariJob serves both a jobs.list item and an inspect body. The
+// DTO places suite and context_refs beside receipt whatever the native
+// placement, so an EPIC-011 placement change touches only this function.
+func projectHaepariJob(doc object) (object, bool) {
+	receipt, ok := doc["receipt"].(object)
+	if !ok {
+		return nil, false
+	}
+	projected := haepariScalars(receipt, haepariReceiptFields)
+	if admission, ok := receipt["admission"].(object); ok {
+		projected["admission"] = haepariScalars(admission, "sequence admitted_at")
+	}
+	out := haepariScalars(doc, "queue_position")
+	out["receipt"] = projected
+	for _, source := range []object{doc, receipt} {
+		if suite, ok := haepariScalars(source, "suite")["suite"].(string); ok {
+			out["suite"] = suite
+			break
+		}
+	}
+	for _, source := range []object{doc, receipt} {
+		if refs := haepariContextRefs(source["context_refs"]); refs != nil {
+			out["context_refs"] = refs
+			break
+		}
+	}
+	return out, true
+}
+
+func projectHaepariJobs(doc object) (object, bool) {
+	out := haepariScalars(doc, "more")
+	return out, haepariRows(out, doc, "jobs", projectHaepariJob)
+}
+
+func projectHaepariLock(doc object) (object, bool) {
+	out := haepariScalars(doc, haepariLockFields)
+	if refs := haepariContextRefs(doc["context_refs"]); refs != nil {
+		out["context_refs"] = refs
+	}
+	return out, true
+}
+
+func projectHaepariLocks(doc object) (object, bool) {
+	out := haepariScalars(doc, "more now")
+	return out, haepariRows(out, doc, "requests", projectHaepariLock)
+}
+
+// haepariContextRefs keeps producer-stored, caller-computed refs that pass
+// the I5 grammar and carry no handle or path (R1-37). Gul never derives refs
+// from Haepari rows. The result keeps order, drops duplicates and is bounded
+// by D10/D37; an empty result omits the field.
+func haepariContextRefs(value any) []any {
+	values, ok := value.([]any)
+	if !ok {
+		return nil
+	}
+	var out []any
+	seen := make(map[string]bool, anchors.MaxRefs)
+	for _, item := range values {
+		if len(out) == anchors.MaxRefs {
+			break
+		}
+		text, ok := item.(string)
+		if !ok || seen[text] || haepariUnsafe(text) {
+			continue
+		}
+		if _, err := anchors.ParseRef(text); err != nil {
+			continue
+		}
+		seen[text] = true
+		out = append(out, text)
 	}
 	return out
 }
@@ -644,9 +796,15 @@ func projectHaepariRecord(doc object) (object, bool) {
 func projectHaepariBatch(doc object) (object, bool) {
 	out := haepariScalars(doc, "current_cursor next_cursor more")
 	const receipt = "job_id job_revision job_state verdict event_cursor"
-	nestedScalars(out, doc, "snapshot", receipt)
-	nestedScalars(out, doc, "resync", receipt)
-	ok := projectRows(out, doc, "events", projectHaepariEvent)
+	for _, field := range []string{"snapshot", "resync"} {
+		if nested, ok := doc[field].(object); ok {
+			out[field] = haepariScalars(nested, receipt)
+		} else if value, exists := doc[field]; exists && value == nil {
+			out[field] = nil
+		}
+	}
+	// A v0.1.1 resync batch carries "events":null.
+	ok := haepariRows(out, doc, "events", func(row object) (object, bool) { return projectHaepariEvent(row), true })
 	return out, ok
 }
 

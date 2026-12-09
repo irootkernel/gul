@@ -14,7 +14,7 @@ func TestActionClassVocabularyAndFailClosedFallback(t *testing.T) {
 		"unavailable", "target_missing", "target_incompatible", "incompatible", "operator_repair"}
 	for _, class := range classes {
 		entry := exitEntry("KNOWN", 1, class)
-		got := classifyError(ProfileSanho, []ErrorEntry{entry}, errorEvidence{code: "KNOWN"})
+		got := classifyError(ProfileSanho, []ErrorEntry{entry}, errorEvidence{code: "KNOWN"}, false)
 		if got.Code != "KNOWN" || got.Class != class || got.Retryable != (class == ActionRetry) {
 			t.Fatalf("%s: %+v", class, got)
 		}
@@ -23,7 +23,7 @@ func TestActionClassVocabularyAndFailClosedFallback(t *testing.T) {
 		{"", "retry"}, {"known", "retry"}, {"NATIVE_SECRET", "retry"}, {"KNOWN", "retry_v2"}, {"KNOWN", "Retry"},
 	} {
 		entry := exitEntry("KNOWN", 1, ActionClass(tc.action))
-		if got := classifyError(ProfileSanho, []ErrorEntry{entry}, errorEvidence{code: tc.code}); got != unknownToolError() {
+		if got := classifyError(ProfileSanho, []ErrorEntry{entry}, errorEvidence{code: tc.code}, false); got != unknownToolError() {
 			t.Fatalf("%+v: %+v", tc, got)
 		}
 	}
@@ -56,7 +56,7 @@ func TestRetryRequiresRetryClassAndFinalAgreement(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			entry := ErrorEntry{Code: "CODE", ActionClass: tc.class, Retryable: &tc.static}
-			got := classifyError(tc.profile, []ErrorEntry{entry}, errorEvidence{"CODE", tc.native, tc.mode})
+			got := classifyError(tc.profile, []ErrorEntry{entry}, errorEvidence{"CODE", tc.native, tc.mode}, false)
 			if got.Retryable != tc.want || got.Class != tc.class {
 				t.Fatalf("got %+v, want class=%s retry=%v", got, tc.class, tc.want)
 			}
@@ -65,7 +65,7 @@ func TestRetryRequiresRetryClassAndFinalAgreement(t *testing.T) {
 
 	reconcile := []ErrorEntry{exitEntry("UNCERTAIN", 1, ActionReconcile)}
 	for _, mode := range []string{"reconcile", "none", "retry_same_key", "unknown"} {
-		got := classifyError(ProfileHaepari, reconcile, errorEvidence{code: "UNCERTAIN", retryMode: mode})
+		got := classifyError(ProfileHaepari, reconcile, errorEvidence{code: "UNCERTAIN", retryMode: mode}, false)
 		if got.Retryable || (got.Class == ActionReconcile) != (mode == "reconcile") {
 			t.Fatalf("Haepari mode %s: %+v", mode, got)
 		}
@@ -105,7 +105,7 @@ func TestInterimErrorTablesEveryRowAndPublishedOverride(t *testing.T) {
 			t.Fatalf("table length %s: %d", table.profile, len(table.rows))
 		}
 		for i, row := range table.want {
-			got := classifyError(table.profile, table.rows, errorEvidence{code: row.code, retryable: new(true)})
+			got := classifyError(table.profile, table.rows, errorEvidence{code: row.code, retryable: new(true)}, false)
 			if got.Code != row.code || table.rows[i].ExitCode == nil || *table.rows[i].ExitCode != row.exit ||
 				got.Class != row.class || got.Retryable != (row.class == ActionRetry) {
 				t.Fatalf("%s row %+v: %+v", table.profile, row, got)

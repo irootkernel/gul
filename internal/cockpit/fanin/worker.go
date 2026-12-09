@@ -26,6 +26,9 @@ type worker struct {
 	reviewActive      bool
 	resumeCursor      string
 	snapshotCompleted bool
+	busyNotified      bool // A resource stream over the slot limit reported busy.
+	resumeCleared     bool // A stale resource stream cursor was dropped once.
+	waitReported      bool // The current wait outage was reported.
 }
 
 // reconcile runs under the broker lock. A canceled slot stays occupied until
@@ -116,6 +119,15 @@ func (b *Broker) reconcile() {
 			demand = false
 		}
 		generation, quarantined := b.tool(key.Tool).incompatible[key]
+		if source.ResourceStream {
+			if demand && !node.stopped && !slices.Contains(b.streamQueue[key.Tool], key) {
+				b.streamQueue[key.Tool] = append(b.streamQueue[key.Tool], key)
+			}
+			if node.running && !demand {
+				node.cancel()
+			}
+			continue
+		}
 		switch {
 		case node.running && (!demand || !slices.Equal(scopes, node.waitScopes)):
 			node.cancel()
@@ -123,9 +135,59 @@ func (b *Broker) reconcile() {
 			if review {
 				b.mulgae = node
 			}
-			ctx, cancel := context.WithCancel(b.ctx)
-			node.running, node.cancel, node.waitScopes = true, cancel, scopes
-			b.workers.Go(func() { b.run(ctx, node) })
+			b.start(node, scopes)
+		}
+	}
+	b.admitStreams(current)
+}
+
+func (b *Broker) start(node *worker, scopes []string) {
+	ctx, cancel := context.WithCancel(b.ctx)
+	node.running, node.cancel, node.waitScopes = true, cancel, scopes
+	b.workers.Go(func() { b.run(ctx, node) })
+}
+
+// admitStreams starts pending resource streams in order of first demand.
+// Running streams, including canceled ones that have not returned, keep
+// their slots. A stream over the limit reports busy once.
+func (b *Broker) admitStreams(current map[Key]Source) {
+	for tool, queue := range b.streamQueue {
+		state := b.tool(tool)
+		queue = slices.DeleteFunc(queue, func(key Key) bool {
+			source, wanted := current[key]
+			node := b.nodes[key]
+			return !wanted || node == nil || node.stopped || !b.hasView(source)
+		})
+		b.streamQueue[tool] = queue
+		if len(queue) == 0 {
+			delete(b.streamQueue, tool)
+			continue
+		}
+		running := 0
+		for key, node := range b.nodes {
+			if key.Tool == tool && node.running && node.source.ResourceStream {
+				running++
+			}
+		}
+		for _, key := range queue {
+			source, node := current[key], b.nodes[key]
+			generation, quarantined := state.incompatible[key]
+			if node.running || node.era != state.resyncEpoch || !node.sameBinding(source) ||
+				quarantined && generation == source.Generation {
+				continue
+			}
+			if running < resourceStreamLimit {
+				node.busyNotified = false
+				if cached, ok := state.snapshots[source.snapshotKey()]; ok && cached.value.serviceState == "busy" {
+					delete(state.snapshots, source.snapshotKey())
+				}
+				b.start(node, nil)
+				running++
+			} else if !node.busyNotified {
+				node.busyNotified = true
+				b.publish(entry{source: source, kind: "snapshot", era: node.era,
+					value: Observation{serviceState: "busy", Marker: "state:busy"}})
+			}
 		}
 	}
 }
@@ -243,7 +305,11 @@ func (b *Broker) run(ctx context.Context, node *worker) {
 	case "wait":
 		err = b.runWait(ctx, node)
 	case "sse", "ndjson":
-		err = b.runStream(ctx, node)
+		if node.source.ResourceStream {
+			err = b.runResourceStream(ctx, node)
+		} else {
+			err = b.runStream(ctx, node)
+		}
 	case "poll":
 		err = b.runPoll(ctx, node)
 	}
@@ -355,7 +421,8 @@ func (b *Broker) emitFrom(ctx context.Context, node *worker, source Source, kind
 	if kind == "snapshot" {
 		marker = cached.value.Marker
 	}
-	empty := value.Read == nil && len(value.Native) == 0 && value.gaoriState == "" && value.sanhoState == ""
+	empty := value.Read == nil && len(value.Native) == 0 && value.gaoriState == "" && value.sanhoState == "" &&
+		value.serviceState == ""
 	unchanged := !local && value.Marker != "" && value.Marker == marker
 	if !empty && !unchanged && !local && source.Mode != "wait" {
 		node.marker = value.Marker
@@ -375,11 +442,22 @@ func (b *Broker) emitFrom(ctx context.Context, node *worker, source Source, kind
 		}
 	}
 	if !empty && !unchanged {
+		if value.Replace && kind == "snapshot" {
+			// A per-source replacement supersedes only this source's queued records.
+			for _, sub := range b.subs {
+				if sub.matches(source) {
+					sub.dropBeforeSnapshot(source)
+				}
+			}
+		}
 		b.publish(entry{source: source, kind: kind, value: value, era: node.era, local: local})
 	}
 }
 
 func (b *Broker) runWait(ctx context.Context, node *worker) error {
+	if node.source.InvalidationOnly {
+		return b.runInvalidationWait(ctx, node)
+	}
 	err := b.waitCycle(ctx, node)
 	if err == nil || errors.Is(err, ErrResync) || errors.Is(err, contracts.ErrIncompatible) || ctx.Err() != nil {
 		return err
@@ -407,9 +485,13 @@ func (b *Broker) waitCycle(ctx context.Context, node *worker) error {
 	if err != nil {
 		return err
 	}
-	for _, source := range sources {
-		if err := b.waitSnapshot(ctx, node, source, baseline, false); err != nil {
-			return err
+	// While an outage is reported, a successful baseline and read do not end
+	// it: only a successful Wait does, so a wait-only fault cannot flap.
+	if !node.waitReported {
+		for _, source := range sources {
+			if err := b.waitSnapshot(ctx, node, source, baseline, false); err != nil {
+				return err
+			}
 		}
 	}
 	for {
@@ -422,12 +504,14 @@ func (b *Broker) waitCycle(ctx context.Context, node *worker) error {
 			return err
 		}
 		node.waitRetry = 0
+		recovered := node.waitReported
+		node.waitReported = false
 		if err := comparePair(baseline, next); err != nil {
 			return err
 		}
-		if next != baseline {
+		if next != baseline || recovered {
 			for _, source := range sources {
-				if err := b.waitSnapshot(ctx, node, source, next, true); err != nil {
+				if err := b.waitSnapshot(ctx, node, source, next, next != baseline); err != nil {
 					return err
 				}
 			}
