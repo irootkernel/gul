@@ -56,9 +56,14 @@ func mulgaeCurrent(result clirunner.Result, now time.Time) (Observation, error) 
 }
 
 // mulgaeStateValue is a data-free state entry, or a data-carrying stale entry
-// when an earlier success exists. Each outage is reported once.
+// when an earlier success exists. Each outage is reported once. A
+// tool-declared code equal to BindingLost becomes the state, so only a
+// live-loss frame carries it.
 func (b *Broker) mulgaeStateValue(source Source, state string, failure contracts.RemoteError, keep bool) Observation {
 	failure = contracts.RemoteError{Code: failure.Code, Class: failure.Class, Retryable: failure.Retryable}
+	if failure.Code == BindingLost {
+		failure.Code = state
+	}
 	if keep {
 		b.mu.Lock()
 		previous := b.tool(source.Tool).snapshots[source.snapshotKey()].value

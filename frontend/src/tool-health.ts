@@ -54,3 +54,34 @@ export function readToolState(tools: ReturnType<typeof useToolHealth>, toolId: s
     default: return "unavailable";
   }
 }
+
+/**
+ * The raw health of one tool (architecture §15.2.3). A missing row means a
+ * remote origin where the tool is unregistered or not remote-exposed: local
+ * and desktop listings always carry every tool. Only desktop listings carry
+ * registration, so a disabled tool reads as unavailable in a browser.
+ */
+export type ToolHealthState = "loading" | "unavailable" | "remoteHidden" | "disabled" | "unregistered" | "absent" | "busy" | "incompatible" | "usable";
+export const stopHealthStates: readonly ToolHealthState[] = ["unregistered", "disabled", "absent", "incompatible", "remoteHidden"];
+export const transientHealthStates: readonly ToolHealthState[] = ["unavailable", "busy"];
+
+export type ToolHealthQuery = {
+  isPending: boolean; isError: boolean;
+  data?: {tools: readonly {toolId: string; health: string; registration?: {enabled: boolean} | undefined}[]} | undefined;
+};
+
+export function toolHealthState(tools: ToolHealthQuery, toolId: string): ToolHealthState {
+  if (tools.isPending) return "loading";
+  if (tools.isError) return "unavailable";
+  const row = tools.data?.tools.find(tool => tool.toolId === toolId);
+  if (!row) return "remoteHidden";
+  if (row.registration?.enabled === false) return "disabled";
+  switch (row.health) {
+    case "registered": case "compatible": return "usable";
+    case "unregistered": return "unregistered";
+    case "absent": return "absent";
+    case "busy": return "busy";
+    case "incompatible": case "target_incompatible": return "incompatible";
+    default: return "unavailable";
+  }
+}

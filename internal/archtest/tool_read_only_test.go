@@ -18,6 +18,11 @@ import (
 )
 
 const cockpitHTTP = "/gul.v2.Cockpit/"
+
+// cockpitSharedRoutes are tool-independent Cockpit reads. Any file may name
+// them; a tool-scoped request(...) call still uses only the policy's routes.
+var cockpitSharedRoutes = []string{"ListWorkspaceRefs"}
+
 const cliPolicySource = "internal/cockpit/clirunner/policy.go"
 
 type readOnlyPolicy struct {
@@ -85,7 +90,7 @@ func (p readOnlyPolicy) read(op string) bool {
 func (p readOnlyPolicy) route(path string) bool {
 	if _, suffix, found := strings.Cut(path, cockpitHTTP); found {
 		// Download belongs to Library. Tool-scoped calls still check p.routes.
-		return suffix == "Download" || slices.Contains(p.routes, suffix)
+		return suffix == "Download" || slices.Contains(cockpitSharedRoutes, suffix) || slices.Contains(p.routes, suffix)
 	}
 	lower := strings.ToLower(path)
 	return !strings.HasPrefix(lower, "/gul.v2."+p.tool) && !strings.Contains(lower+"/", "/"+p.tool+"/") &&
@@ -569,7 +574,8 @@ func (p readOnlyPolicy) frontendViolations(name string, src []byte) []string {
 					closedType = ""
 				}
 			}
-			if depth == 1 && next == ":" && (closedType == "CockpitInputs" && !slices.Contains(p.routes, value) ||
+			if depth == 1 && next == ":" && (closedType == "CockpitInputs" && !slices.Contains(p.routes, value) &&
+				!slices.Contains(cockpitSharedRoutes, value) ||
 				closedType == p.browserReads && !p.read(value)) {
 				reject("unapproved frontend operation " + value)
 			}
@@ -818,5 +824,41 @@ func TestSanhoReadOnlyFixtures(t *testing.T) {
 				t.Fatalf("unflagged sanho argv %q: %v, %v", arg, violations, err)
 			}
 		})
+	}
+}
+
+// TestCockpitSharedRouteFixtures pins the shared ListWorkspaceRefs route for
+// every CLI-tool policy (E26-T3).
+func TestCockpitSharedRouteFixtures(t *testing.T) {
+	const transport = "frontend/src/platform/library-transport.ts"
+	for _, policy := range readOnlyPolicies {
+		for _, tc := range []struct {
+			name, path, source string
+			bad                bool
+		}{
+			{"Go route constant", "internal/delivery/api/added.go", `const cockpitListWorkspaceRefsPath = "/gul.v2.Cockpit/ListWorkspaceRefs"`, false},
+			{"Go unknown route", "internal/delivery/api/added.go", `const path = "/gul.v2.Cockpit/ListAnything"`, true},
+			{"CockpitInputs key", transport, `type CockpitInputs = {ListWorktrees: A; Invoke: B; Watch: C; Focus: D; ListWorkspaceRefs: Record<string, never>};`, false},
+			{"CockpitInputs unknown key", transport, `type CockpitInputs = {ListWorktrees: A; ListAnything: Record<string, never>};`, true},
+			{"frontend shared path", "frontend/src/workspace-refs.ts", `fetch("/gul.v2.Cockpit/ListWorkspaceRefs")`, false},
+			{"frontend unknown path", "frontend/src/added.ts", `fetch("/gul.v2.Cockpit/ListAnything")`, true},
+			{"scoped shared request", "frontend/src/added.ts", `request("ListWorkspaceRefs", {tool: "` + policy.tool + `"})`, true},
+		} {
+			t.Run(policy.tool+"/"+tc.name, func(t *testing.T) {
+				var violations []string
+				if strings.HasSuffix(tc.path, ".go") {
+					var err error
+					violations, err = policy.goViolations(tc.path, []byte("package fixture\n"+tc.source))
+					if err != nil {
+						t.Fatal(err)
+					}
+				} else {
+					violations = policy.frontendViolations(tc.path, []byte(tc.source))
+				}
+				if (len(violations) > 0) != tc.bad {
+					t.Fatalf("violations=%v want flagged=%t", violations, tc.bad)
+				}
+			})
+		}
 	}
 }

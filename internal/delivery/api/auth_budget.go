@@ -5,18 +5,29 @@ import (
 	"crypto/sha256"
 	"errors"
 	"strings"
+	"sync"
 	"time"
 
 	"connectrpc.com/connect"
 	"github.com/rootkernel/gul/api/generated/go/gul/v2/gulv2connect"
 	"github.com/rootkernel/gul/internal/auth"
+	"github.com/rootkernel/gul/internal/domain"
 )
 
 type sessionBudget struct {
 	last             time.Time
 	reads, mutations float64
 	streams          int
+	observerReads    int // Admitted Haepari and Mulgae reads in flight.
 }
+
+// Observer-read limits. Admitted Haepari and Mulgae reads hold no stream
+// slot; these bound them in flight per auth session and per tool across the
+// process, which caps browser-driven load on the shared controller.
+const (
+	observerReadsPerSession = 2
+	observerReadsPerTool    = 4
+)
 
 func (b *BrowserBoundary) loginAllowed(now time.Time) bool {
 	if b.loginWindow.start.IsZero() || !now.Before(b.loginWindow.start.Add(time.Minute)) {
@@ -35,11 +46,11 @@ func (b *BrowserBoundary) productKey(ctx context.Context) ([32]byte, error) {
 	return sha256.Sum256([]byte(session.PrincipalRef)), nil
 }
 
-// Caller holds the boundary mutex. Inactive budgets expire; active streams keep
-// their reservation until their authenticated handler exits.
+// Caller holds the boundary mutex. Inactive budgets expire; active streams and
+// observer reads keep their reservation until their authenticated handler exits.
 func (b *BrowserBoundary) budget(key [32]byte, now time.Time) (*sessionBudget, error) {
 	for key, window := range b.productWindows {
-		if window.streams == 0 && !now.Before(window.last.Add(time.Minute)) {
+		if window.streams == 0 && window.observerReads == 0 && !now.Before(window.last.Add(time.Minute)) {
 			delete(b.productWindows, key)
 		}
 	}
@@ -115,6 +126,36 @@ func (b *BrowserBoundary) reserveStream(ctx context.Context) (func(), error) {
 	window.streams++
 	b.streamCount++
 	return func() { b.mu.Lock(); defer b.mu.Unlock(); window.streams--; b.streamCount-- }, nil
+}
+
+// reserveObserverRead is reserveStream for an admitted observer read. It
+// refuses at once instead of queueing: the browser's Invoke queue retries a
+// resource_exhausted answer, and no handler goroutine waits here.
+func (b *BrowserBoundary) reserveObserverRead(ctx context.Context, tool domain.ToolID) (func(), error) {
+	key, err := b.productKey(ctx)
+	if err != nil {
+		return nil, err
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	window, err := b.budget(key, b.now())
+	if err != nil {
+		return nil, err
+	}
+	if window.observerReads >= observerReadsPerSession || b.observerReads[tool] >= observerReadsPerTool {
+		return nil, connect.NewError(connect.CodeResourceExhausted, errors.New("observer read limit; retry later"))
+	}
+	if b.observerReads == nil {
+		b.observerReads = make(map[domain.ToolID]int)
+	}
+	window.observerReads++
+	b.observerReads[tool]++
+	return sync.OnceFunc(func() {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		window.observerReads--
+		b.observerReads[tool]--
+	}), nil
 }
 
 type productBudget struct{ boundary *BrowserBoundary }

@@ -538,6 +538,79 @@ viewers, the single-review `busy` gate, `stale` and per-run states, and
 quarantine. `TestCockpitMulgaeLegacyRowsIncompatible` covers stored PATH-less
 and `--contract` rows.
 
+### E26-T3 Resources views
+
+Run from the Gul repository root with prepared dependency caches, loopback and
+Unix sockets enabled, and external network access blocked. No Haepari or
+Mulgae binary is needed: the fixture checks use `test/acceptance/resources/`
+and `test/acceptance/reviews/`.
+
+```sh
+bun run typecheck && bun run test
+make generate-frontend && make frontend-check
+env -u GUL_E26_HAEPARI_BIN -u GUL_E26_MULGAE_BIN GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local \
+  bash scripts/with-test-go.sh go test -race -count=1 ./internal/cockpit/router ./internal/cockpit/fanin \
+  ./internal/delivery/api ./internal/delivery/web ./internal/archtest ./test/acceptance/resources/...
+env -u GUL_E26_HAEPARI_BIN -u GUL_E26_MULGAE_BIN GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local \
+  bash scripts/with-test-go.sh go test -race -count=1 ./internal/host \
+  -run 'TestCockpitWorkspaceRefs|TestWorkspaceRefIndex|TestCockpitResources|TestCockpitHaepari' -v
+bash scripts/with-test-go.sh make check
+bash scripts/check-sot.sh && node scripts/test-sot.mjs && git --no-pager diff --check
+```
+
+- `TestCockpitResourcesWatchFrames` records the normalized Watch frame
+  sequences through the host, fan-in and fixture and compares them with
+  `test/acceptance/resources/testdata/watch-frames.json`. The Bun Watch tests
+  replay the same file. Regenerate it with `go test ./internal/host -run
+  TestCockpitResourcesWatchFrames -update-resources-frames` and review the
+  diff.
+- `TestCockpitResourcesRefEquality` checks on every ingress that the
+  `aq:git:repo` refs in `locks.list` and `jobs.list` are exactly the refs
+  `ListWorkspaceRefs` returns for the attached projects.
+  `TestCockpitResourcesMulgaeSeam` checks the Scenario 6 join input and the
+  Mulgae `binding_lost` frame.
+- `TestWorkspaceRefIndex` drives the discovery flights with an injected,
+  blockable discovery and millisecond timeouts; nothing sleeps for seconds.
+
+**Isolated Gul Candidate campaign.** UI checks run only against an isolated
+Gul Candidate, never the live install. The driver lives in a scratch
+directory and is not committed.
+
+- Scratch root `S` with `HOME=$S/home` and `GIT_CONFIG_NOSYSTEM=1`. The
+  Haepari fixture host serves on a `/tmp/e26f.*` root so `control.sock` fits
+  103 bytes. No real tool binary runs.
+- Build the candidate with `bash scripts/package-app.sh "$S/app" candidate`,
+  and build `test/acceptance/resources/cmd/haepari-fixture` into `$S/bin`.
+  Create repositories A, B and C under `$S/ws`, each with one commit and
+  repository-local configuration.
+- Start the fixture host with `--project-a`, `--project-b`, `--project-c` and
+  `--scenario t3`. It prints one JSON line with the root, socket,
+  installation ID, the three refs and the Scenario 6 holder, then takes one
+  command per stdin line (`advance`, `rotate-epoch`, `fail <op> [CODE]`,
+  `handover`, `empty`, `restore`, `installation <id>`, `describe-status
+  <status> <code>`, `stop`, `serve`, `restart`, `remove-root`,
+  `audit-advances on|off`, `counts`, `quit`).
+- Run the candidate's `serve` with its own `--data-directory "$S/data"`, a
+  free port that no live install uses, and an absent Dolgorae socket. Attach
+  A and B (C stays unregistered), and save Haepari and Mulgae registrations
+  that point at the fixtures.
+- Open `/cockpit/resources` at 1440x900 and 390x844. Check the Scenario 1, 2
+  and 6 rows, the unregistered ref C, plain-text holders, no horizontal
+  scroll, and a canary sweep over DOM text and captured response bodies.
+  Then drive the fixture: hand-over, epoch rotation, a per-section failure,
+  an in-place outage with a visibility return, an installation mismatch, an
+  incompatible Describe, a stop and serve, root removal, the stream limit,
+  65 s of idle (no Invoke), audit advances, a Gul restart and empty lists.
+  Save screenshots and the report in the scratch `evidence/` directory.
+- Teardown stops every process, checks that no process, socket or
+  `/tmp/e26f.*` root remains, and compares read-only metadata snapshots of
+  `~/.haepari*`, `~/.dolgorae`, `~/.sorage` and the live Gul data taken before
+  and after.
+
+Not exercised by the campaign: the job-stream `busy` order (Bun and T1 host
+tests cover it), native accessibility (E27-T5) and the delivered Haepari
+(E27).
+
 ### E25-T1 Sanho EPIC-004 and Gaebokchi EPIC-016 contract switch
 
 Run from the Gul repository root with prepared dependency caches, loopback and

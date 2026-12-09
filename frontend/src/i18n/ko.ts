@@ -597,3 +597,61 @@ export const manualToolCopy = {
   busy: cockpitCopy.state.busy, incompatible: cockpitCopy.state.incompatible, unavailable: cockpitCopy.state.unavailable,
   target_incompatible: "연결된 워크트리가 호환되지 않습니다.",
 };
+
+export const observationCopy = {
+  observedAt: "관측 시각", utc: "UTC", stale: "이전 관측",
+  resyncing: "도구 상태가 바뀌어 다시 동기화하는 중입니다", resynced: "재동기화됨",
+};
+
+export const resourcesCopy = {
+  title: "리소스", refresh: "다시 읽기", allJobs: "전체 작업", activeJobs: "진행 중 작업만", more: "더 보기", close: "닫기",
+  sections: {resources: "리소스", locks: "잠금", jobs: "작업"},
+  connection: {
+    idle: "연결 안 됨", connecting: "연결 중", live: "실시간", outage: "연결 장애", waiting: "다시 연결 대기",
+    incompatibleOpen: "호환되지 않음", incompatibleClosed: "호환되지 않음", busy: "잠시 대기",
+  } as Record<string, string>,
+  state: {
+    loading: "불러오는 중",
+    disabled: "Haepari 등록이 꺼져 있습니다. Mac의 Gul 설정에서 켜 주세요",
+    unregistered: "Haepari가 등록되지 않았습니다. Mac의 Gul 설정에서 등록해 주세요",
+    absent: "Haepari 상태 루트를 찾을 수 없습니다. Mac에서 Haepari가 실행 중인지 확인하세요",
+    remoteHidden: "이 연결에서는 Haepari를 볼 수 없습니다. Mac에서 등록과 원격 노출을 확인하세요",
+    unavailable: "Haepari에 연결할 수 없습니다. Mac의 Gul 설정에서 Haepari 상태 루트와 installation_id를 확인하세요",
+    denied: "이 연결에서는 Haepari 조회가 허용되지 않습니다",
+    incompatible: "호환되지 않는 Haepari입니다",
+    busy: "잠시 후 다시 시도합니다",
+    ready: "관측 중",
+  } as Record<string, string>,
+  empty: {resources: "리소스가 없습니다", jobs: "작업이 없습니다", locks: "잠금 요청이 없습니다"},
+  job: {
+    loading: "작업을 불러오는 중", resultGone: "결과를 더 이상 볼 수 없습니다", targetMissing: "작업을 찾을 수 없습니다",
+    incompatible: "호환되지 않는 작업 응답입니다", streamQueued: "작업 스트림 대기 중", streamEnded: "스트림 종료",
+    events: "이벤트", noEvents: "표시할 이벤트가 없습니다", revision: "작업 리비전", slot: "슬롯", admission: "접수 순번",
+    admittedAt: "접수 시각", verdict: "판정", result: "결과 상태", cleanup: "정리 결과", reason: "사유", from: "이전 상태",
+  },
+  notices: {
+    resyncing: "도구 상태가 바뀌어 다시 동기화하는 중입니다",
+    resynced: "재동기화됨",
+    cursorReset: "목록이 바뀌어 첫 페이지를 다시 읽었습니다",
+    cursorUnavailable: "다음 페이지를 지금 불러올 수 없습니다",
+    pagesClosed: "목록이 갱신되어 추가로 불러온 페이지를 닫았습니다",
+    pageLimit: "표시 한도에 도달했습니다",
+    eventGap: "이벤트 일부를 불러오지 못했습니다",
+    eventsOmitted: "이전 이벤트 생략",
+    eventsResynced: "작업 이벤트가 재동기화되었습니다",
+    jobUnavailable: "작업을 열 수 없음",
+    offList: "목록에 없는 작업",
+  },
+  resource: {
+    availability: "가용성", reason: "사유", occupancy: "사용 중/용량", grants: "권고 할당", queued: "권고 대기", idleSince: "유휴 시작",
+  },
+  lock: {held: "보유", waiting: "대기", ended: "최근 종료", sequence: "순번", queuedAt: "대기 시작", queueDeadline: "대기 기한",
+    grantedAt: "보유 시작", liveness: "생존 기한", maxHold: "최대 보유 기한", seconds: "초", endedAt: "종료 시각", reason: "사유",
+    forced: "강제 종료", generation: "세대"},
+  jobs: {running: "실행 중", queued: "대기", other: "기타 상태", position: "대기 순서", noResource: "리소스 미지정", suite: "스위트",
+    state: "상태", select: "작업 상세 열기"},
+  attribution: {
+    project: "프로젝트", holderId: "보유자 ID", unregisteredProject: "미등록 프로젝트", unresolvedProject: "확인하지 못한 프로젝트",
+    interimJoin: "잠정: Mulgae 실행 기록 기준", unattributed: "출처 미확인", refs: "참조",
+  },
+};

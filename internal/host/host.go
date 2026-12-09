@@ -402,7 +402,8 @@ func (h *Host) Start(ctx context.Context) (err error) {
 		workspaces = features.Workspace.Workspaces
 	}
 	h.cockpitTools = newCockpitRegistry(tools.registry, workspaces, tools, h.config.CockpitServices, h.config.CockpitClock)
-	features.Cockpit = router.NewWithWorktrees(h.cockpitTools.resolve, h.cockpitTools.resolveWorktree, h.cockpitTools.listWorktrees)
+	features.Cockpit = router.NewWithWorktrees(h.cockpitTools.resolve, h.cockpitTools.resolveWorktree, h.cockpitTools.listWorktrees).
+		WithWorkspaceRefs(h.cockpitTools.listWorkspaceRefs)
 	var usageNow func() time.Time
 	if h.config.CockpitClock != nil {
 		usageNow = h.config.CockpitClock.Now

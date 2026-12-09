@@ -21,11 +21,17 @@ func stateObservation(state contracts.ActionClass, failure *contracts.RemoteErro
 	return Observation{serviceState: string(state), serviceFailure: failure, Marker: "state:" + string(state)}
 }
 
-// sanitizedFailure keeps only the classified code and class of a failure.
+// sanitizedFailure keeps only the classified code and class of a failure. A
+// tool-declared code equal to BindingLost becomes the fallback code, so only
+// a live-loss frame carries it.
 func sanitizedFailure(err error, fallback contracts.ActionClass) *contracts.RemoteError {
 	var failure *serviceclient.ToolFailure
 	if errors.As(err, &failure) {
-		return &contracts.RemoteError{Code: failure.Failure.Code, Class: failure.Failure.Class}
+		code := failure.Failure.Code
+		if code == BindingLost {
+			code = string(fallback)
+		}
+		return &contracts.RemoteError{Code: code, Class: failure.Failure.Class}
 	}
 	return &contracts.RemoteError{Code: string(fallback), Class: fallback}
 }

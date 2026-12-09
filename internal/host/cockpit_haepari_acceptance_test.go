@@ -542,7 +542,7 @@ func TestCockpitHaepariRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	loss := feed.until(t, "live loss", haepariChanges("unavailable"))
-	if loss.Error == nil || loss.Error.Class != contracts.ActionUnavailable {
+	if loss.Error == nil || loss.Error.Class != contracts.ActionUnavailable || loss.Error.Code != fanin.BindingLost || loss.Cursor != "" {
 		t.Fatalf("live loss: %+v", loss)
 	}
 	if err := fx.Serve(); err != nil {

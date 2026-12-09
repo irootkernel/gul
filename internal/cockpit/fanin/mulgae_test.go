@@ -603,7 +603,8 @@ func TestMulgaeLiveLossFrame(t *testing.T) {
 				want = contracts.ActionIncompatible
 			}
 			frame := nextFrame(t, sub, "snapshot")
-			if frame.Source != "mulgae.runs" || frame.State != string(want) || frame.Error == nil || frame.Error.Class != want {
+			if frame.Source != "mulgae.runs" || frame.State != string(want) || frame.Error == nil || frame.Error.Class != want ||
+				frame.Error.Code != BindingLost || frame.Cursor != "" {
 				t.Fatalf("live loss %+v", frame)
 			}
 			b.Refresh(domain.ToolMulgae)
@@ -611,6 +612,66 @@ func TestMulgaeLiveLossFrame(t *testing.T) {
 			if got := pending(sub); len(got) != 0 {
 				t.Fatalf("second loss frame %v", got)
 			}
+		})
+	}
+}
+
+// A tool-declared binding_lost code never reaches a poll or stale frame: only
+// the live-loss frame carries it.
+func TestMulgaeStateFramesNeverBindingLost(t *testing.T) {
+	declared := func(t *testing.T, id string, class contracts.ActionClass) clirunner.Result {
+		t.Helper()
+		exit, retry := 20, class == contracts.ActionUnavailable
+		errorsTable := append(faninMulgaeErrors(), contracts.ErrorEntry{Code: BindingLost, ExitCode: &exit, ActionClass: class, Retryable: &retry})
+		body := fmt.Sprintf(`{"schema":"mulgae.error/v1","tool_version":"v0.2.0","error":{"code":%q,"retryable":%t}}`, BindingLost, retry)
+		read, err := contracts.DecodeRead(contracts.ReadRegistration{Tool: domain.ToolMulgae, ID: id, Profile: contracts.ProfileAquarium,
+			ToolVersion: "v0.2.0", Schemas: []string{contracts.MulgaeReadBinding(id)}, Remote: true, Errors: errorsTable},
+			contracts.ReadInput{Body: []byte(body), ExitCode: &exit})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if failure, failed := read.Failure(); !failed || failure.Code != BindingLost {
+			t.Fatalf("declared failure %+v", failure)
+		}
+		return clirunner.Result{Read: read}
+	}
+	for _, tc := range []struct {
+		read  string
+		class contracts.ActionClass
+		state string
+		stale bool
+	}{
+		{"status", contracts.ActionUnavailable, "stale", true},
+		{"runs list", contracts.ActionUnavailable, "unavailable", false},
+		{"runs list", contracts.ActionTargetMissing, "target_missing", false},
+		{"runs list", contracts.ActionEmpty, "empty", false},
+	} {
+		t.Run(tc.read+" "+string(tc.class), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				var calls atomic.Int32
+				source := faninMulgaeSource(tc.read, faninMulgaeRun1)
+				success := faninMulgaeStatus(t, faninMulgaeRun1, "running")
+				source.Mulgae.Read = func(context.Context, func(context.Context) bool) (clirunner.Result, error) {
+					if calls.Add(1) == 1 && tc.stale {
+						return success, nil
+					}
+					return declared(t, tc.read, tc.class), nil
+				}
+				b := fixtureBroker(source)
+				defer b.Close()
+				sub := subscribe(t, b, reviewViewer(Local, faninMulgaeRun1), Focused, "")
+				frame := nextFrame(t, sub, "snapshot")
+				if tc.stale {
+					time.Sleep(clirunner.MulgaeFloor(tc.read))
+					frame = nextFrame(t, sub, "snapshot")
+				}
+				if frame.State != tc.state || frame.Error == nil || frame.Error.Code == BindingLost || frame.Error.Class != tc.class {
+					t.Fatalf("state frame %+v", frame)
+				}
+				if (frame.Data != nil) != tc.stale {
+					t.Fatalf("stale data mismatch %+v", frame)
+				}
+			})
 		})
 	}
 }

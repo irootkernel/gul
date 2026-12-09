@@ -57,6 +57,37 @@ for two projects, a list mixing handle refs and paths, and a list of 20 refs.
 | `Waiting()`, `ResetMaxWaits()`, `MaxWaits()` | In-flight `changes/wait` requests; read the maximum only after a quiescence point. |
 | `Replay(t, installationID, captures)`, `SetCaptures` | Serve the draft Describe, the manifest, the live wait marker and recorded real `/v1` responses with their recorded status. |
 
+## E26-T3 campaign host
+
+[`cmd/haepari-fixture`](cmd/haepari-fixture/main.go) serves the fixture
+outside `go test` for the isolated Gul Candidate campaign in
+[TESTING.md](../../../TESTING.md#e26-t3-resources-views). It is test-only.
+
+- `--project-a`, `--project-b` and `--project-c` name Git repositories; each
+  ref comes from `anchors.Discover`, as Gul computes it (D12).
+  `--installation` overrides `DefaultInstallation`, and `--scenario t3` applies
+  [`ScenarioState`](scenario.go).
+- `ScenarioState` replaces the two seeded repository refs with refs A and B
+  everywhere. It gives `job-manual` the refs `[A, C]` (C is never attached)
+  and `job-queued` the ref `[B]`, and builds the lock queue: seq 1 granted to
+  `mulgae:s1:r1` for A, seq 2 `<b>x</b>` for A and B, seq 3 for B, seq 4 held
+  by `reviews.LockWaitingHolder()` with no refs (the Scenario 6 join), and
+  seq 5 `mulgae:s_bad:r_bad` with no refs (unattributed). `Handover` removes
+  the ended seq 1, grants seq 3 with its grant, finishes `job-manual` and
+  starts `job-queued` (Scenario 3).
+- The host prints one JSON line, `{root, socket, installation_id, refs: {a,
+  b, c}, holder}`, then reads one command per stdin line and answers each with
+  `{"ok": true}` or `{"error": "…"}`: `advance`, `rotate-epoch`, `fail <op>
+  [CODE]`, `fail-open <job> <CODE>`, `drop-stream <job>`, `purge <job>
+  <floor>`, `handover`, `empty`, `restore`, `installation <id>`,
+  `describe-status <status> <code>`, `drop-describe`, `stop`, `serve`,
+  `restart`, `remove-root`, `audit-advances on|off`, `counts` and `quit`.
+  `handover`, `empty` and `restore` also advance the generation.
+- [`testdata/watch-frames.json`](testdata/watch-frames.json) is the golden set
+  of normalized Watch frame sequences that `TestCockpitResourcesWatchFrames`
+  records through the host and fan-in, and that the Bun Watch tests replay.
+  Regenerate it with `-update-resources-frames` and review the diff.
+
 ## Phase 2 coordinates
 
 These are the E26-T1 coordinates handed to Haepari Phase 2 at the start of
@@ -123,7 +154,19 @@ EPIC-011 (INIT-05 §8).
 5. E27-T3: against the delivered build, re-run the R4-14 no-storm check
    (audited Invoke re-reads cause no invalidation) together with its
    `AuditAdvances` negative control. The producer half of R4-14 stays open
-   until then.
+   until then. The re-run also observes the browser's 2 s guard between
+   invalidation batches.
+6. Update the query builders and the closed DTO types in
+   `frontend/src/resources-client.ts` and `frontend/src/resources-model.ts`
+   with the delivered projection.
+7. Update `ScenarioState` and the `--scenario t3` host for the delivered
+   `state.json`, then regenerate `watch-frames.json`.
+8. E27-T2 settles the interim join (the holder grammar and the `session_id`
+   and `run_id` names), or retires `frontend/src/resources-holder-join.ts`
+   once delivered lock attribution lands.
+9. Confirm that the delivered Haepari error table declares no `binding_lost`
+   code. `sanitizedFailure` would map one to the fallback code, so such a
+   declaration is a contract note, not a runtime risk.
 
 ### Limitations
 

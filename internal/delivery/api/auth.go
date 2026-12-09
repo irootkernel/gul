@@ -17,6 +17,7 @@ import (
 	"github.com/rootkernel/gul/api/generated/go/gul/v2/gulv2connect"
 	"github.com/rootkernel/gul/internal/app"
 	"github.com/rootkernel/gul/internal/auth"
+	"github.com/rootkernel/gul/internal/domain"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -120,6 +121,7 @@ type BrowserBoundary struct {
 	loginGate      chan struct{}
 	productWindows map[[32]byte]*sessionBudget
 	streamCount    int
+	observerReads  map[domain.ToolID]int // Per tool, across sessions.
 	setupWindow    requestWindow
 	controlWindow  requestWindow
 }
@@ -283,7 +285,7 @@ func (b *BrowserBoundary) Protect(next http.Handler) http.Handler {
 			upload := r.URL.Path == cockpitInvokePath && len(r.Header.Values(cockpitStreamHeader)) != 0
 			stream := upload
 			switch r.URL.Path {
-			case cockpitListWorktreesPath, cockpitFocusPath:
+			case cockpitListWorktreesPath, cockpitListWorkspaceRefsPath, cockpitFocusPath:
 				// Authenticated unary cockpit reads and controls.
 			case gulv2connect.EventsServiceWatchProcedure, gulv2connect.FileServiceWatchFileChangesProcedure,
 				cockpitDownloadPath, cockpitWatchPath, LibraryWatchPath, LibraryConsoleEventsPath:

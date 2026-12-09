@@ -200,6 +200,7 @@ type Router struct {
 	now             func() time.Time
 	worktree        ResolveWorktree
 	worktrees       ListWorktrees
+	workspaceRefs   ListWorkspaceRefs
 	contexts        map[string]stagedContext
 	renderLeases    map[renderContextKey]time.Time
 	renderBindings  map[renderContextKey]*renderBinding

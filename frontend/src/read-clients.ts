@@ -9,8 +9,11 @@ import {createWorkflowsClient, type WorkflowsClient} from "./workflows-client";
 import {createChecksClient, type ChecksClient} from "./checks-client";
 import {createDocsSyncClient, type DocsSyncClient} from "./docs-sync-client";
 import {createUsageClient, type UsageClient} from "./usage-client";
+import {createCockpitInvokeQueue, type CockpitInvokeQueue} from "./cockpit-invoke-queue";
+import {createResourcesClient, type ResourcesClient} from "./resources-client";
+import {createWorkspaceRefsClient, type WorkspaceRefsClient} from "./workspace-refs";
 
-export interface ReadClients {diagnostics: Client<typeof DiagnosticsService>;push: Client<typeof PushService>;settings: Client<typeof SettingsService>;workspaces: Client<typeof WorkspaceService>;attachments: Pick<Client<typeof AttachmentService>, "stageAttachment" | "discardAttachment">;files: FileClient;operator: Client<typeof OperatorService>;sessions: Client<typeof SessionService>;conversation: Client<typeof ConversationService>;events: Client<typeof EventsService>;stepUp?: AuthClient["stepUp"];workflows?: WorkflowsClient;checks?: ChecksClient;docsSync?: DocsSyncClient;usage?: UsageClient}
+export interface ReadClients {diagnostics: Client<typeof DiagnosticsService>;push: Client<typeof PushService>;settings: Client<typeof SettingsService>;workspaces: Client<typeof WorkspaceService>;attachments: Pick<Client<typeof AttachmentService>, "stageAttachment" | "discardAttachment">;files: FileClient;operator: Client<typeof OperatorService>;sessions: Client<typeof SessionService>;conversation: Client<typeof ConversationService>;events: Client<typeof EventsService>;stepUp?: AuthClient["stepUp"];workflows?: WorkflowsClient;checks?: ChecksClient;docsSync?: DocsSyncClient;usage?: UsageClient;cockpitQueue?: CockpitInvokeQueue;resources?: ResourcesClient;workspaceRefs?: WorkspaceRefsClient}
 export function createReadClients(transport: Transport, stepUp?: AuthClient["stepUp"], cockpit?: CockpitRequest): ReadClients {
   const files = createClient(FileService, transport);
   return {diagnostics: createClient(DiagnosticsService, transport),push: createClient(PushService, transport),settings: createClient(SettingsService, transport), workspaces: createClient(WorkspaceService, transport), attachments: createClient(AttachmentService, transport), files: {
@@ -21,8 +24,14 @@ export function createReadClients(transport: Transport, stepUp?: AuthClient["ste
     refreshFiles: request => files.refreshFiles(request),
     listChangedFiles: request => files.listChangedFiles(request),
   }, operator: createClient(OperatorService, transport), sessions: createClient(SessionService, transport), conversation: createClient(ConversationService, transport), events: createClient(EventsService, transport), ...(stepUp ? {stepUp} : {}),
-    ...(cockpit ? {workflows: createWorkflowsClient(cockpit), checks: createChecksClient(cockpit),
-      docsSync: createDocsSyncClient(cockpit), usage: createUsageClient(cockpit)} : {})};
+    ...(cockpit ? cockpitClients(cockpit) : {})};
+}
+function cockpitClients(cockpit: CockpitRequest) {
+  // One Invoke queue per call, so one per tab (architecture §15.2.3).
+  const cockpitQueue = createCockpitInvokeQueue(cockpit);
+  return {workflows: createWorkflowsClient(cockpit), checks: createChecksClient(cockpit), docsSync: createDocsSyncClient(cockpit),
+    usage: createUsageClient(cockpit), cockpitQueue, resources: createResourcesClient(cockpitQueue, cockpit),
+    workspaceRefs: createWorkspaceRefsClient(cockpit)};
 }
 export function validateSummary(s: SessionSummary): SessionSummary {
   if (!s.sessionId || s.sessionId.length > 256 || !s.workspaceId || !s.name || s.name.length > 256 ||

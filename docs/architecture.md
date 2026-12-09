@@ -1783,8 +1783,12 @@ lists every provisional point.
   with no change pending, that frame follows the wait's 25 s timeout. Any
   other classified wait failure quarantines the source as `incompatible`.
   Losing the binding on refresh sends one `unavailable` or `incompatible`
-  frame on `haepari.changes`, after which the subscription holds no Haepari
-  source; the client re-subscribes with backoff to recover.
+  frame on `haepari.changes` with `error.code: "binding_lost"`
+  (`fanin.BindingLost`, a tool-neutral code), after which the subscription
+  holds no Haepari source; the client re-subscribes with backoff to recover.
+  The code is the only signal that tells a live loss from an in-place outage.
+  `sanitizedFailure` maps a native code equal to `binding_lost` to the
+  fallback code, so outage, job-stream and quarantine frames never carry it.
 - **Job streams.** A Watch with `job: "<id>"` adds `source:
   "haepari.job-events"`. Gul reads the events page without `follow`, then
   opens `follow=1` with `after` set to the page's `next_cursor`. A `resync`
@@ -1810,6 +1814,86 @@ lists every provisional point.
   incompatible; a wildcard Watch skips Haepari instead of failing. A read
   failure whose error entry is `unavailable` with `retry: "reconcile"` is
   `unavailable` with `retryable: false` (D52, R1-40).
+- **Browser budget.** Library reads, the Usage snapshot, admitted Haepari
+  observer reads and admitted Mulgae reads (`router.ObserverReadInvoke`)
+  charge the read bucket and hold no stream slot. An admitted Haepari read
+  names one of the six observer reads with no Workspace, worktree, CLI, plan,
+  key, body, header or stream; it runs under a 10 s deadline. An admitted
+  Mulgae read names a `MulgaeReadIDs()` operation with a Workspace and keeps
+  the runner deadline. Each admitted observer read also holds an
+  observer-read reservation: at most 2 per session and 4 per tool across the
+  process. Overflow returns `429 resource_exhausted` at once, and a window
+  that holds a reservation survives the idle sweep. Every other Invoke
+  charges the mutation bucket and holds a stream slot.
+- **Workspace refs route.** `POST /gul.v2.Cockpit/ListWorkspaceRefs` is
+  tool-independent; Reviews reuses it. The body is exactly `{}`. The answer is
+  `{workspaces: [{workspace, display_name, repo_ref}], unresolved_count,
+  observed_at}` for the caller's own subject only (A14), hidden Workspaces
+  included, in list order. It serves local, desktop and remote ingress and
+  needs neither Dolgorae (D50) nor a tool registration. `repo_ref` is the
+  attachment's `anchors.Discover` `aq:git:repo` ref (D12), so Workspaces that
+  share a repository share a ref. A non-Git root is omitted without being
+  counted. A root that needs reattachment, a discovery error, a timeout, a
+  congested slot, a request deadline and every attachment past the first 64
+  are omitted and counted in `unresolved_count`. No path, root, device or
+  inode leaves the host. Discovery runs in caller-independent flights, one
+  per `subject|ID|CanonicalRoot|FileDevice|FileInode` key, with an 8 s flight
+  deadline and at most 4 discoveries across the process. A slot is released
+  only when the discovery call returns, and the key keeps its in-flight
+  marker until then, so a hung root holds one slot at most and a re-request
+  for it reports `timeout` without a new discovery; a late result is
+  dropped. The request answers within 10 s. A 256-entry cache keeps each
+  flight's own outcome (ref, non-Git, reattach, error or `timeout`) for 60 s;
+  `congested`, caller cancellation and request deadlines are never cached.
+  The cache is separate from the worktree-tool inventory (D50, R2-25). The
+  route returns the refs of all the caller's own attachments to any
+  authenticated ingress: the caller is the same principal, Workspace names
+  are already remote-visible, a ref only confirms a guessed path, and the
+  Scenario 6 and Reviews groupings need the whole mapping. A request-scoped
+  variant that answers only presented refs was not adopted because it cannot
+  supply that grouping without an equivalent disclosure.
+- **Resources view.** The area is global: one Watch per tab with
+  `{tool: "haepari", focus}`, plus `job` while a job is selected, and never
+  `after`. A `resync` before the subscription's first `current` is its
+  baseline and shows nothing; a `resync` after a `current` is a tool resync
+  and shows a banner until the next full re-read. Frames only trigger
+  re-reads: the three lists go through Invoke, plus `inspect` of the selected
+  job. The browser never polls and never calls `changes.wait`. At most one
+  batch runs plus one pending, and invalidation batches start at least 2 s
+  apart through a single trailing timer, the browser half of R4-14. Reads go
+  through one Invoke queue per tab (`cockpit-invoke-queue.ts`): list, then
+  inspect, then backfill, then join, FIFO within a class. It keeps one
+  request in flight while a Watch is open, otherwise two. Gul's own
+  `resource_exhausted` is retried after 250 ms, 500 ms and 1 s; a tool 429
+  passes through. At most 64 entries wait. Page tokens stay in memory and
+  "더 보기" resends the same query with `cursor`, up to 5 appended pages; a
+  re-read closes appended pages with a notice. A job snapshot, replacement or
+  rebuild snapshot starts a backfill of up to 4 `events` pages from its
+  `next_cursor`; a gap row marks where it stopped. A live loss with class
+  `unavailable` reopens after 1 s, 2 s, 5 s, then every 15 s; class
+  `incompatible`, a 409 or a quarantine wait for a refresh, a health fetch or
+  a visibility return. A visibility return during an outage or quarantine
+  reopens fresh instead of sending Focus, because a rebuild re-reads
+  `locks.list` and would report a false `current`. Every tool string renders
+  as plain text. A lock without an `aq:git:repo` ref whose holder parses as a
+  Mulgae run is attributed provisionally by an interim join (Scenario 6): it
+  searches at most 16 Workspaces, only the newest 20 runs in each, reads each
+  Workspace at most once per 30 s, aborts each read at 5 s and retries a pair
+  at most 3 times. A failure leaves the row unattributed and never raises a
+  banner.
+- **T4 handoff.** The queue, `toolHealthState`, `cockpit-observation.tsx`,
+  `workspace-refs.ts` and the observer-read reservation are shared, and
+  Reviews imports them. The Mulgae live-loss frame already carries
+  `binding_lost` (§15.2.4), so Reviews can use the same discriminator. Two
+  side effects of the reservation bear on T4's Reviews read deadline and on
+  the scope of a zero-`resource_exhausted` assertion. First, a Mulgae read
+  keeps its reservation while it waits for the runner, up to the runner
+  deadline (30 s by default); Reviews reads have no 5 s abort like the
+  join's, so a slow Mulgae can push other tabs and sessions to `busy`, after
+  the queue's three retries, for that long. Second, without an open Watch a
+  tab keeps two Invokes in flight, so two tabs of one session can briefly
+  exceed the per-session cap of 2; the excess is retried and may surface as
+  `busy`.
 - **E27-T1 seams.** The protocol-version placement (R1-30), the wait wire
   format and epoch re-read (R1-36), error-table scoping (R4-12), the event
   payload table, the active-filter names and the attribution placement
@@ -1924,7 +2008,10 @@ provisional point.
   until the gate admits it. An explicit `tool: "mulgae"` Watch returns 503 or
   409 when the registration is unavailable or incompatible; a wildcard Watch
   skips Mulgae. Losing the registration on refresh sends one `unavailable`
-  or `incompatible` frame on `mulgae.runs`. A read that completed before
+  or `incompatible` frame on `mulgae.runs` with `error.code:
+  "binding_lost"` (`fanin.BindingLost`, as in §15.2.3). Poll failures and
+  `stale` frames never carry that code: a native code equal to it is replaced
+  by the frame's state name. A read that completed before
   its viewers left still records its poll time, so on reconnect inside the
   floor the source reads the store once before waiting. A store scope change
   emits nothing and keeps the source's cadence.

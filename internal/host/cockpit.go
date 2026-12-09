@@ -57,6 +57,7 @@ type cockpitRegistry struct {
 	inventoryMu    sync.Mutex
 	inventories    map[inventoryKey]cachedInventory
 	inventoryOrder []inventoryKey
+	workspaceRefs  *workspaceRefIndex
 }
 
 func newCockpitRegistry(store *settingsconfig.Store, workspaces *workspace.Service, principals principalTools, services map[domain.ToolID]CockpitService, clock fanin.Clock) *cockpitRegistry {
@@ -73,6 +74,7 @@ func newCockpitRegistry(store *settingsconfig.Store, workspaces *workspace.Servi
 		}
 	}
 	r.events = fanin.New(r.sources, clock)
+	r.workspaceRefs = newWorkspaceRefIndex(r)
 	return r
 }
 

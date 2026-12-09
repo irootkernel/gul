@@ -15,6 +15,12 @@ import (
 	"github.com/rootkernel/gul/internal/domain"
 )
 
+// BindingLost is the error code of a live-loss frame: the subscription holds
+// no source for the tool and must subscribe again. Tool-declared failure codes
+// never carry it (sanitizedFailure, mulgaeStateValue), so it tells a live
+// loss apart from an in-place outage on the same source.
+const BindingLost = "binding_lost"
+
 // Frame contains only browser-safe data. Cursor is a broker position, never
 // an upstream cursor, handle or epoch.
 type Frame struct {
@@ -73,7 +79,7 @@ func (s *Subscription) Next() (Frame, error) {
 			s.seenResyncEpoch[domain.ToolMulgae] = b.tool(domain.ToolMulgae).resyncEpoch
 			b.mu.Unlock()
 			return Frame{Type: "snapshot", Tool: domain.ToolMulgae, Source: "mulgae.runs",
-				State: string(class), Error: &contracts.RemoteError{Code: string(class), Class: class}}, nil
+				State: string(class), Error: &contracts.RemoteError{Code: BindingLost, Class: class}}, nil
 		}
 		if s.haepariLost != 0 && s.focus != Hidden {
 			class := s.haepariLostState
@@ -81,7 +87,7 @@ func (s *Subscription) Next() (Frame, error) {
 			s.seenResyncEpoch[domain.ToolHaepari] = b.tool(domain.ToolHaepari).resyncEpoch
 			b.mu.Unlock()
 			return Frame{Type: "snapshot", Tool: domain.ToolHaepari, Source: HaepariChangesDataKey,
-				State: string(class), Error: &contracts.RemoteError{Code: string(class), Class: class}}, nil
+				State: string(class), Error: &contracts.RemoteError{Code: BindingLost, Class: class}}, nil
 		}
 		var item entry
 		var recoverTool domain.ToolID

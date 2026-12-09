@@ -446,7 +446,8 @@ func TestHaepariInvalidationWaitRetriesInPlace(t *testing.T) {
 		}
 		for _, sub := range subs {
 			got := frames(t, sub)
-			if !slices.Equal(states(got), []string{"snapshot:unavailable"}) || got[0].Source != HaepariChangesDataKey {
+			if !slices.Equal(states(got), []string{"snapshot:unavailable"}) || got[0].Source != HaepariChangesDataKey ||
+				got[0].Error == nil || got[0].Error.Code != "STORAGE_UNAVAILABLE" {
 				t.Fatalf("outage frames %+v", got)
 			}
 		}
@@ -507,8 +508,10 @@ func TestHaepariWaitOnlyFaultDoesNotFlap(t *testing.T) {
 		sub := subscribe(t, b, localViewer, Visible, "")
 		time.Sleep(time.Minute)
 		synctest.Wait()
-		if got := states(frames(t, sub)); !slices.Equal(got, []string{"snapshot:current", "snapshot:unavailable"}) {
-			t.Fatalf("wait-only outage frames %v", got)
+		got := frames(t, sub)
+		if !slices.Equal(states(got), []string{"snapshot:current", "snapshot:unavailable"}) ||
+			got[1].Error == nil || got[1].Error.Code == BindingLost {
+			t.Fatalf("wait-only outage frames %+v", got)
 		}
 		if reads.Load() != 1 {
 			t.Fatalf("%d snapshot reads during a reported outage", reads.Load())
@@ -702,6 +705,76 @@ func TestHaepariClassifiedWaitFailureQuarantines(t *testing.T) {
 	})
 }
 
+// A tool-declared binding_lost code never reaches an outage or job-stream
+// frame: only the live-loss frame carries it.
+func TestHaepariSanitizedFailureNeverBindingLost(t *testing.T) {
+	for _, class := range []contracts.ActionClass{contracts.ActionUnavailable, contracts.ActionIncompatible, contracts.ActionEmpty} {
+		got := sanitizedFailure(toolFailure(BindingLost, class), contracts.ActionUnavailable)
+		if got.Code != string(contracts.ActionUnavailable) || got.Class != class {
+			t.Fatalf("%s: sanitized %+v", class, got)
+		}
+	}
+	if got := sanitizedFailure(toolFailure("STORAGE_UNAVAILABLE", contracts.ActionUnavailable), contracts.ActionUnavailable); got.Code != "STORAGE_UNAVAILABLE" {
+		t.Fatalf("declared code changed: %+v", got)
+	}
+	if got := sanitizedFailure(errors.New("transport"), contracts.ActionIncompatible); got.Code != "incompatible" || got.Class != contracts.ActionIncompatible {
+		t.Fatalf("fallback: %+v", got)
+	}
+
+	t.Run("WaitOutage", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			type marker = serviceclient.ChangeMarker
+			source := Source{Key: Key{Tool: domain.ToolHaepari, Stream: "changes.wait"}, DataKey: HaepariChangesDataKey,
+				Mode: "wait", InvalidationOnly: true, Remote: true}
+			source.Baseline = func(context.Context) (marker, error) { return marker{Epoch: "e", Generation: 1}, nil }
+			source.Read = func(context.Context, string) (Observation, error) { return Observation{Native: []byte("{}")}, nil }
+			source.Wait = func(context.Context, marker) (marker, error) {
+				return marker{}, toolFailure(BindingLost, contracts.ActionUnavailable)
+			}
+			b := fixtureBroker(source)
+			defer b.Close()
+			sub := subscribe(t, b, localViewer, Visible, "")
+			time.Sleep(time.Minute)
+			synctest.Wait()
+			got := frames(t, sub)
+			if !slices.Equal(states(got), []string{"snapshot:current", "snapshot:unavailable"}) ||
+				got[1].Error == nil || got[1].Error.Code != "unavailable" || got[1].Error.Class != contracts.ActionUnavailable {
+				t.Fatalf("outage frames %+v", got)
+			}
+		})
+	})
+
+	t.Run("JobStream", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			type marker = serviceclient.ChangeMarker
+			changes := Source{Key: Key{Tool: domain.ToolHaepari, Stream: "changes.wait"}, DataKey: HaepariChangesDataKey,
+				Mode: "wait", InvalidationOnly: true, Remote: true}
+			changes.Baseline = func(context.Context) (marker, error) { return marker{Epoch: "e", Generation: 1}, nil }
+			changes.Read = func(context.Context, string) (Observation, error) { return Observation{Native: []byte("{}")}, nil }
+			changes.Wait = func(ctx context.Context, _ marker) (marker, error) {
+				<-ctx.Done()
+				return marker{}, ctx.Err()
+			}
+			f := newJobFixture(changes)
+			f.read["j1"] = func(int) (Observation, error) { return Observation{}, toolFailure(BindingLost, contracts.ActionEmpty) }
+			b := f.broker()
+			defer b.Close()
+			sub := subscribe(t, b, jobViewer("j1"), Visible, "")
+			time.Sleep(time.Second)
+			synctest.Wait()
+			var job []Frame
+			for _, frame := range frames(t, sub) {
+				if frame.Source == HaepariJobEventsDataKey {
+					job = append(job, frame)
+				}
+			}
+			if len(job) != 1 || job[0].State != "empty" || job[0].Error == nil || job[0].Error.Code != "empty" {
+				t.Fatalf("job-stream frames %+v", job)
+			}
+		})
+	})
+}
+
 func TestHaepariLiveLossFrame(t *testing.T) {
 	for _, tc := range []struct {
 		err   error
@@ -737,7 +810,8 @@ func TestHaepariLiveLossFrame(t *testing.T) {
 				synctest.Wait()
 				got := frames(t, sub)
 				if len(got) != 1 || got[0].Source != HaepariChangesDataKey || got[0].State != tc.state ||
-					got[0].Error == nil || got[0].Error.Class != contracts.ActionClass(tc.state) {
+					got[0].Error == nil || got[0].Error.Class != contracts.ActionClass(tc.state) ||
+					got[0].Error.Code != BindingLost || got[0].Cursor != "" {
 					t.Fatalf("live loss frames %+v", got)
 				}
 				// A second failing refresh before delivery reports nothing new.

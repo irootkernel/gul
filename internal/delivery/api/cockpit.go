@@ -48,10 +48,13 @@ func (b *BrowserBoundary) cockpit(c *router.Router, download bool) http.Handler 
 			status = http.StatusBadRequest
 		}
 		// Usage uses the read budget and its own registered runner deadline.
+		// Admitted Haepari and Mulgae reads use the read budget and an
+		// observer-read reservation instead of a stream slot.
 		libraryRead := !download && status == 0 && c.LibraryInvoke(input)
 		usageRead := !download && status == 0 && router.UsageInvoke(input)
+		observerRead := !download && status == 0 && router.ObserverReadInvoke(input)
 		var err error
-		if libraryRead || usageRead {
+		if libraryRead || usageRead || observerRead {
 			err = b.chargeProduct(ctx, true)
 		} else {
 			err = b.allowProduct(ctx, r.URL.Path)
@@ -60,11 +63,20 @@ func (b *BrowserBoundary) cockpit(c *router.Router, download bool) http.Handler 
 			_ = connect.NewErrorWriter().Write(w, r, err)
 			return
 		}
-		if libraryRead {
+		if observerRead {
+			release, err := b.reserveObserverRead(ctx, input.Tool)
+			if err != nil {
+				_ = connect.NewErrorWriter().Write(w, r, err)
+				return
+			}
+			defer release()
+		}
+		if libraryRead || observerRead && input.Tool == domain.ToolHaepari {
+			// Mulgae reads keep their registered runner deadline, as Usage does.
 			var cancel context.CancelFunc
 			ctx, cancel = context.WithTimeout(ctx, 10*time.Second)
 			defer cancel()
-		} else if !usageRead {
+		} else if !usageRead && !observerRead {
 			release, err := b.reserveStream(ctx)
 			if err != nil {
 				_ = connect.NewErrorWriter().Write(w, r, err)

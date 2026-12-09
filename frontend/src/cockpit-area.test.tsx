@@ -138,3 +138,22 @@ test("Docs sync and Usage ignore the other client's absence, health and request 
     }
   `);
 });
+
+test("the Resources route mounts its view; Reviews stays unbuilt until T4", () => {
+  const query = new QueryClient();
+  const transport = {unary: async () => {throw Error("unexpected RPC");}, stream: async () => {throw Error("unexpected stream");}};
+  const cockpit = createReadClients(transport, undefined, async () => {throw Error("unexpected cockpit request");});
+  const view = (clients: ReadClients, area: "resources" | "reviews") => renderToStaticMarkup(<QueryClientProvider client={query}>
+    <CockpitAreaView clients={clients} route={{kind: "cockpit", area}} navigate={() => {}} libraryUnavailable={false} onWorkspaceChange={() => {}} />
+  </QueryClientProvider>);
+  const resources = view(cockpit, "resources");
+  expect(resources).toContain('data-resources-state="loading"');
+  expect(resources).not.toContain(cockpitCopy.unbuilt);
+  const bare = view(createReadClients(transport), "resources");
+  expect(bare).toContain('data-cockpit-state="unavailable"');
+  expect(bare).not.toContain("data-resources-state");
+  query.setQueryData(["settings-tools", "mulgae", undefined], {tools: [{toolId: "mulgae", health: "compatible"}]});
+  const reviews = view(cockpit, "reviews");
+  expect(reviews).toContain(cockpitCopy.unbuilt);
+  expect(reviews).not.toContain("data-resources-state");
+});

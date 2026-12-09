@@ -61,10 +61,22 @@ export type MulgaeReads = {
   "read-report": MulgaeContent & ({Role?: string; Requirement?: never} | {Role?: never; Requirement?: string});
 };
 type UsageInvoke = {tool: "gaebokchi"; operation: "snapshot" | ""; workspace?: never; worktree_ref?: never; cli?: never};
-type CockpitInputs = {
+// Haepari observer reads (architecture §15.2.3): one literal read per object,
+// so each object names exactly one admitted operation.
+export type HaepariArguments = {params?: Record<string, string>; query?: Record<string, string>};
+export type HaepariInvoke =
+  | {tool: "haepari"; operation: "resources.list"; arguments: HaepariArguments; workspace?: never; worktree_ref?: never; cli?: never}
+  | {tool: "haepari"; operation: "jobs.list"; arguments: HaepariArguments; workspace?: never; worktree_ref?: never; cli?: never}
+  | {tool: "haepari"; operation: "locks.list"; arguments: HaepariArguments; workspace?: never; worktree_ref?: never; cli?: never}
+  | {tool: "haepari"; operation: "inspect"; arguments: HaepariArguments; workspace?: never; worktree_ref?: never; cli?: never}
+  | {tool: "haepari"; operation: "events"; arguments: HaepariArguments; workspace?: never; worktree_ref?: never; cli?: never};
+export type MulgaeRunsInvoke = {tool: "mulgae"; workspace: string; operation: "runs list"; cli: MulgaeReads["runs list"]; worktree_ref?: never};
+type HaepariWatch = {tool: "haepari"; job?: string; focus: CockpitFocus};
+export type CockpitInputs = {
   ListWorktrees: PodwayWorkspace | GaoriWorkspace | SanhoWorkspace;
-  Invoke: (PodwayWorkspace & {worktree_ref: string} & CockpitRead) | ChecksInvoke | SanhoInvoke | UsageInvoke;
-  Watch: (PodwayWorkspace | GaoriWorkspace | SanhoWorkspace) & {review: ""; worktree_ref: string; worktree_refs: string[]; after?: string; focus: CockpitFocus};
+  ListWorkspaceRefs: Record<string, never>;
+  Invoke: (PodwayWorkspace & {worktree_ref: string} & CockpitRead) | ChecksInvoke | SanhoInvoke | UsageInvoke | HaepariInvoke | MulgaeRunsInvoke;
+  Watch: ((PodwayWorkspace | GaoriWorkspace | SanhoWorkspace) & {review: ""; worktree_ref: string; worktree_refs: string[]; after?: string; focus: CockpitFocus}) | HaepariWatch;
   Focus: {subscription: string; focus: CockpitFocus};
 };
 export type CockpitRequest = <K extends keyof CockpitInputs>(operation: K, input: CockpitInputs[K], signal: AbortSignal) => Promise<Response>;

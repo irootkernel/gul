@@ -1,0 +1,541 @@
+{
+  "schema": "gul.e26-t3.resources-watch-frames/v1",
+  "cases": [
+    {
+      "name": "fresh-subscribe",
+      "streams": [
+        {
+          "name": "fresh",
+          "changes": [
+            {
+              "subscription": "\u003cs\u003e",
+              "type": "ready"
+            },
+            {
+              "tool": "haepari",
+              "type": "resync"
+            },
+            {
+              "source": "haepari.changes",
+              "state": "current",
+              "tool": "haepari",
+              "type": "snapshot"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "fresh-after-restart",
+      "streams": [
+        {
+          "name": "fresh",
+          "changes": [
+            {
+              "subscription": "\u003cs\u003e",
+              "type": "ready"
+            },
+            {
+              "tool": "haepari",
+              "type": "resync"
+            },
+            {
+              "source": "haepari.changes",
+              "state": "current",
+              "tool": "haepari",
+              "type": "snapshot"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "established-rotate-epoch",
+      "streams": [
+        {
+          "name": "established",
+          "changes": [
+            {
+              "subscription": "\u003cs\u003e",
+              "type": "ready"
+            },
+            {
+              "tool": "haepari",
+              "type": "resync"
+            },
+            {
+              "source": "haepari.changes",
+              "state": "current",
+              "tool": "haepari",
+              "type": "snapshot"
+            },
+            {
+              "tool": "haepari",
+              "type": "resync"
+            },
+            {
+              "source": "haepari.changes",
+              "state": "current",
+              "tool": "haepari",
+              "type": "snapshot"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "in-place-outage",
+      "streams": [
+        {
+          "name": "outage",
+          "changes": [
+            {
+              "subscription": "\u003cs\u003e",
+              "type": "ready"
+            },
+            {
+              "tool": "haepari",
+              "type": "resync"
+            },
+            {
+              "source": "haepari.changes",
+              "state": "current",
+              "tool": "haepari",
+              "type": "snapshot"
+            },
+            {
+              "error": {
+                "class": "unavailable",
+                "code": "STORAGE_UNAVAILABLE",
+                "retryable": false
+              },
+              "source": "haepari.changes",
+              "state": "unavailable",
+              "tool": "haepari",
+              "type": "snapshot"
+            },
+            {
+              "source": "haepari.changes",
+              "state": "current",
+              "tool": "haepari",
+              "type": "snapshot"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "hidden-then-visible",
+      "streams": [
+        {
+          "name": "rebuild",
+          "changes": [
+            {
+              "subscription": "\u003cs\u003e",
+              "type": "ready"
+            },
+            {
+              "tool": "haepari",
+              "type": "resync"
+            },
+            {
+              "source": "haepari.changes",
+              "state": "current",
+              "tool": "haepari",
+              "type": "snapshot"
+            },
+            {
+              "cursor_present": false,
+              "source": "haepari.changes",
+              "state": "current",
+              "tool": "haepari",
+              "type": "snapshot"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "visible-during-wait-outage",
+      "streams": [
+        {
+          "name": "open",
+          "changes": [
+            {
+              "subscription": "\u003cs\u003e",
+              "type": "ready"
+            },
+            {
+              "tool": "haepari",
+              "type": "resync"
+            },
+            {
+              "source": "haepari.changes",
+              "state": "current",
+              "tool": "haepari",
+              "type": "snapshot"
+            },
+            {
+              "error": {
+                "class": "unavailable",
+                "code": "STORAGE_UNAVAILABLE",
+                "retryable": false
+              },
+              "source": "haepari.changes",
+              "state": "unavailable",
+              "tool": "haepari",
+              "type": "snapshot"
+            },
+            {
+              "cursor_present": false,
+              "source": "haepari.changes",
+              "state": "current",
+              "tool": "haepari",
+              "type": "snapshot"
+            },
+            {
+              "source": "haepari.changes",
+              "state": "current",
+              "tool": "haepari",
+              "type": "snapshot"
+            }
+          ]
+        },
+        {
+          "name": "fresh-during-outage",
+          "changes": [
+            {
+              "subscription": "\u003cs\u003e",
+              "type": "ready"
+            },
+            {
+              "tool": "haepari",
+              "type": "resync"
+            },
+            {
+              "cursor_present": false,
+              "error": {
+                "class": "unavailable",
+                "code": "STORAGE_UNAVAILABLE",
+                "retryable": false
+              },
+              "source": "haepari.changes",
+              "state": "unavailable",
+              "tool": "haepari",
+              "type": "snapshot"
+            }
+          ]
+        },
+        {
+          "name": "fresh-after-recovery",
+          "changes": [
+            {
+              "subscription": "\u003cs\u003e",
+              "type": "ready"
+            },
+            {
+              "tool": "haepari",
+              "type": "resync"
+            },
+            {
+              "cursor_present": false,
+              "source": "haepari.changes",
+              "state": "current",
+              "tool": "haepari",
+              "type": "snapshot"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "job-subscription",
+      "streams": [
+        {
+          "name": "job",
+          "changes": [
+            {
+              "subscription": "\u003cs\u003e",
+              "type": "ready"
+            },
+            {
+              "tool": "haepari",
+              "type": "resync"
+            },
+            {
+              "source": "haepari.changes",
+              "state": "current",
+              "tool": "haepari",
+              "type": "snapshot"
+            }
+          ],
+          "job": [
+            {
+              "data": {
+                "current_cursor": 6,
+                "events": [
+                  {
+                    "cursor": 5,
+                    "job_id": "job-manual",
+                    "kind": "admitted"
+                  },
+                  {
+                    "cursor": 6,
+                    "job_id": "job-manual",
+                    "kind": "started"
+                  }
+                ],
+                "more": false,
+                "next_cursor": 6,
+                "snapshot": {
+                  "event_cursor": 6,
+                  "job_id": "job-manual",
+                  "job_revision": 2,
+                  "job_state": "running"
+                }
+              },
+              "source": "haepari.job-events",
+              "tool": "haepari",
+              "type": "snapshot"
+            },
+            {
+              "data": {
+                "cursor": 8,
+                "events": {
+                  "current_cursor": 8,
+                  "events": [
+                    {
+                      "cursor": 8,
+                      "job_id": "job-manual",
+                      "kind": "finished",
+                      "payload": {
+                        "cleanup_outcome": "clean",
+                        "reason": "done",
+                        "verdict": "passed"
+                      }
+                    }
+                  ],
+                  "more": false,
+                  "next_cursor": 8,
+                  "snapshot": {
+                    "event_cursor": 6,
+                    "job_id": "job-manual",
+                    "job_revision": 2,
+                    "job_state": "finished",
+                    "verdict": "passed"
+                  }
+                },
+                "job_id": "job-manual",
+                "schema": "haepari.observer/v1",
+                "type": "page"
+              },
+              "source": "haepari.job-events",
+              "tool": "haepari",
+              "type": "event"
+            },
+            {
+              "data": {
+                "cursor": 8,
+                "job_id": "job-manual",
+                "reason": "finished",
+                "schema": "haepari.observer/v1",
+                "type": "end"
+              },
+              "source": "haepari.job-events",
+              "tool": "haepari",
+              "type": "event"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "job-purge-replacement",
+      "streams": [
+        {
+          "name": "job",
+          "changes": [
+            {
+              "subscription": "\u003cs\u003e",
+              "type": "ready"
+            },
+            {
+              "tool": "haepari",
+              "type": "resync"
+            },
+            {
+              "source": "haepari.changes",
+              "state": "current",
+              "tool": "haepari",
+              "type": "snapshot"
+            }
+          ],
+          "job": [
+            {
+              "data": {
+                "current_cursor": 6,
+                "events": [
+                  {
+                    "cursor": 5,
+                    "job_id": "job-manual",
+                    "kind": "admitted"
+                  },
+                  {
+                    "cursor": 6,
+                    "job_id": "job-manual",
+                    "kind": "started"
+                  }
+                ],
+                "more": false,
+                "next_cursor": 6,
+                "snapshot": {
+                  "event_cursor": 6,
+                  "job_id": "job-manual",
+                  "job_revision": 2,
+                  "job_state": "running"
+                }
+              },
+              "source": "haepari.job-events",
+              "tool": "haepari",
+              "type": "snapshot"
+            },
+            {
+              "data": {
+                "cursor": 6,
+                "events": {
+                  "current_cursor": 6,
+                  "events": [],
+                  "more": false,
+                  "next_cursor": 6,
+                  "resync": {
+                    "event_cursor": 6,
+                    "job_id": "job-manual",
+                    "job_revision": 2,
+                    "job_state": "running"
+                  },
+                  "snapshot": {
+                    "event_cursor": 6,
+                    "job_id": "job-manual",
+                    "job_revision": 2,
+                    "job_state": "running"
+                  }
+                },
+                "job_id": "job-manual",
+                "schema": "haepari.observer/v1",
+                "type": "resync"
+              },
+              "source": "haepari.job-events",
+              "tool": "haepari",
+              "type": "snapshot"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "quarantine-after-current",
+      "streams": [
+        {
+          "name": "quarantine",
+          "changes": [
+            {
+              "subscription": "\u003cs\u003e",
+              "type": "ready"
+            },
+            {
+              "tool": "haepari",
+              "type": "resync"
+            },
+            {
+              "source": "haepari.changes",
+              "state": "current",
+              "tool": "haepari",
+              "type": "snapshot"
+            },
+            {
+              "tool": "haepari",
+              "type": "resync"
+            },
+            {
+              "source": "haepari.changes",
+              "tool": "haepari",
+              "type": "incompatible"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "live-loss-unavailable",
+      "streams": [
+        {
+          "name": "loss",
+          "changes": [
+            {
+              "subscription": "\u003cs\u003e",
+              "type": "ready"
+            },
+            {
+              "tool": "haepari",
+              "type": "resync"
+            },
+            {
+              "source": "haepari.changes",
+              "state": "current",
+              "tool": "haepari",
+              "type": "snapshot"
+            },
+            {
+              "cursor_present": false,
+              "error": {
+                "class": "unavailable",
+                "code": "binding_lost",
+                "retryable": false
+              },
+              "source": "haepari.changes",
+              "state": "unavailable",
+              "tool": "haepari",
+              "type": "snapshot"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "live-loss-incompatible",
+      "streams": [
+        {
+          "name": "loss",
+          "changes": [
+            {
+              "subscription": "\u003cs\u003e",
+              "type": "ready"
+            },
+            {
+              "tool": "haepari",
+              "type": "resync"
+            },
+            {
+              "source": "haepari.changes",
+              "state": "current",
+              "tool": "haepari",
+              "type": "snapshot"
+            },
+            {
+              "cursor_present": false,
+              "error": {
+                "class": "incompatible",
+                "code": "binding_lost",
+                "retryable": false
+              },
+              "source": "haepari.changes",
+              "state": "incompatible",
+              "tool": "haepari",
+              "type": "snapshot"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

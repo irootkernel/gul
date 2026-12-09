@@ -9,6 +9,7 @@ import {WorkflowsView} from "./workflows-view";
 import {ChecksView} from "./checks-view";
 import {DocsSyncView} from "./docs-sync-view";
 import {UsageView} from "./usage-view";
+import {ResourcesView} from "./resources-view";
 
 type AreaRoute = Extract<ReadRoute, {kind: "cockpit"}>;
 export type CockpitAreaState = keyof typeof copy.state;
@@ -55,6 +56,9 @@ export function CockpitAreaView({clients, route, navigate, libraryUnavailable, l
   if (route.area === "usage") return clients.usage
     ? <UsageView clients={clients} client={clients.usage} />
     : <section className="read-form-card"><h1>{copy.areas.usage.label}</h1><CockpitAreaState state="unavailable" /></section>;
+  if (route.area === "resources") return clients.resources && clients.cockpitQueue
+    ? <ResourcesView clients={clients} />
+    : <section className="read-form-card"><h1>{copy.areas.resources.label}</h1><CockpitAreaState state="unavailable" /></section>;
   return <ToolArea clients={clients} route={route} />;
 }
 
