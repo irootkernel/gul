@@ -87,8 +87,8 @@ Initiative index records that evaluation.
 | E23 | INIT-03 integration | `PANEL` handshake, Gaori envelope and running marker; INIT-03 acceptance | K3: Podway PANEL, Gaori LIVEM and OBSRV | 4 |
 | E24 | INIT-04 preparation | Sanho on v0.2.10 with on-request reads (D27, D34) and Gaebokchi on current `--json` (D28); views | None | 4 |
 | E25 | INIT-04 integration | Both handshakes, Sanho polling after TASK-015, period and reset; INIT-04 acceptance | K4: Sanho EPIC-004, Gaebokchi EPIC-016 | 2 |
-| E26 | INIT-05 preparation | Haepari on today's socket API and Mulgae on its v27 CLI; Resources and Reviews views | None | 4 |
-| E27 | INIT-05 integration | Haepari observer and Mulgae observation contracts with attribution; INIT-05 acceptance | K5: Haepari EPIC-011, Mulgae EPIC-021 and EPIC-022, Master's installation decision | 5 |
+| E26 | INIT-05 preparation | Haepari observer and Mulgae I4 adapters and views on reusable non-normative contract fixtures (`test/acceptance/{resources,reviews}/`), paired with env- and SHA-256-gated checks against isolated `haepari v0.1.1` (`cc50d76`) and Mulgae `027e31a` (post-`v0.1.28`, unreleased) | None | 4 |
+| E27 | INIT-05 integration | Haepari observer and Mulgae observation contracts with attribution and operator system-Haepari registration docs (D52); INIT-05 acceptance on isolated temporary installations | K5: Haepari EPIC-011, Mulgae EPIC-021 and EPIC-022 (Q7 resolved by D52) | 5 |
 | E28 | INIT-06 preparation | Handoff and Memo views and recovery on the current `/api/v1` | None | 3 |
 | E29 | INIT-06 integration | Sorage service profile and Channel reads; parity gate and INIT-06 acceptance | K6: Sorage EPIC-026 | 3 |
 | E30 | INIT-07 preparation | Correlation graph and cross-link views on delivered and fixture refs | None | 2 |
@@ -363,35 +363,126 @@ for exact Close confirmation before Gul-controlled navigation.
 
 ### 4.5 E26 and E27: Reviews (Mulgae)
 
-- E26 reads the installed v27 CLI; E27 switches to `--output aquarium-json`
-  with `--project-root`. Gul supplies every project root itself.
+- E26 matches E22's Gaori fixture preparation approach: Gul never consumes
+  `mulgae-command-result.*` (`--output json`, interface set §2.3) and builds
+  no throwaway v27 fallback. E26-T2 and E26-T4 build the final `EPIC-021` I4
+  adapter (`--output aquarium-json`, `--project-root`, Rev 1.5.1
+  `read_schemas[]` with `target: "project"`, static `errors[]`, declared
+  `PATH` per D52) and Reviews views against reusable non-normative contract
+  fixtures (`test/acceptance/reviews/`), paired with env- and SHA-256-gated
+  fail-closed `incompatible` and `mulgae-command-result.*`-rejection checks
+  against an isolated clean build of Mulgae commit `027e31a`
+  (`v0.1.28-16-g027e31a`, Makefile `RELEASE_VERSION` `v0.1.29`, unreleased,
+  emits `v27`). E27-T2 cuts over the fixture pins to the delivered
+  `EPIC-021`/`EPIC-022` build.
+- Gul supplies every project root itself and rejects `worktree_ref` on Mulgae
+  routes. The CLI flag policy enforces `--severity` on `findings` using
+  Mulgae's closed inclusive-lower-bound set (`low`, `medium`, `high`,
+  `critical`, `blocker`), `--expected-project-binding`, bounded paging and
+  continuation flags on `runs list`, `inspect`, `read-finding` and
+  `read-report` (at most one of `--role` or `--requirement`), and
+  `--expected-publication-receipt` / `--expected-content-sha256` verification.
+  `PurposeTerminal` excludes `read-finding` and `read-report`.
 - The run list shows `omitted_count` as unreadable runs and labels
   diagnostic-only rows. `ci_decision` is shown as advisory, never as an
-  approval.
-- Remote views show summaries only. Finding detail, role reports, excerpts
-  and `reasons[].message` stay Mac-local and inert. URIs under `.mulgae/` are
-  hidden.
-- Verified content reads are fetched once after the terminal transition and
-  cached by `publication_receipt`. `read-finding` and `read-report` are
-  local-only and are fetched only for a Mac-local view.
-- Mulgae accepts at most 14 explicit review refs, because its Haepari lock
-  attribution adds the project ref and the run ref (D37).
+  approval. `head_oid` is labelled as the admission-time HEAD (R1-39). Status
+  and inspection carry `composite_attempts` (RA-3) and optional
+  `parent_run_id` / `parent_run_ref` (pending `TASK-113`/`RA-1`) and filter
+  private refs out of `context_refs` (R4-03). All Mulgae text renders as plain
+  text only (never through Markdown link rendering).
+- Remote views show summaries only (`runs list`, `status`, `inspect`,
+  `findings` server-side allowlist DTOs). Finding detail, role reports,
+  excerpts and `reasons[].message` are gated on verified Mac-local ingress
+  (`ingress == local || ingress == desktop`, covering both loopback browser and
+  native desktop via the existing `local_ingress` pattern) and rendered inert.
+  Project-relative URIs under `.mulgae/` (`final_artifact_uri`,
+  `role_report_uris`, `detail_uri`, `evidence[].uri`,
+  `requirement_content_uris`) are stripped on both local and remote browser
+  ingresses (beyond §11's non-dereference rule).
+- Verified content reads (`inspect`, `findings`) are fetched Mac-side once
+  after the terminal transition and cached as native bytes in a bounded
+  in-memory cache owned by `internal/host` (`cockpitRegistry`), keyed by
+  `(WorkspaceID, registrationEpoch, generation, readID, canonicalParams,
+  publication_receipt)` (capturing `internal/host/cockpit.go`
+  `registrationEpoch` and `generation` before fetch) and projected per
+  requesting ingress after checking Workspace `Authorize`. `read-finding` and
+  `read-report` are local-only and run only on explicit verified Mac-local
+  (`ingress == local || ingress == desktop`) requests. Mulgae binds Workspace
+  `Authorize` on both polling and Invoke and enforces the 10-second (`status`)
+  and 30-second (`runs list`) cadence floors across both Watch reconnects and
+  explicit Invoke requests: Invoke cooldown is keyed per `(WorkspaceID,
+  registrationEpoch, generation, readID, canonicalParams)` (where
+  `canonicalParams` includes `runID`, `--cursor`, `--limit` and
+  `--context-ref`) across all ingresses (`local`, `desktop`, `remote`) and
+  backed by a separate bounded host-owned recent-snapshot store for `status`
+  and `runs list` (running Workspace `Authorize` before hit, projecting per
+  ingress, and invalidating on `registrationEpoch`/`generation` change). Within
+  the floor, Invoke returns the authorized recent snapshot if cached, or
+  `429 ActionUnavailable` otherwise, verified by both Watch reconnect and Invoke
+  cadence tests.
+- Mulgae accepts at most 14 explicit review refs because its Haepari lock
+  attribution adds the project ref and the run ref (D37). For the open Master
+  question `R4-02` (Mulgae `TASK-117`) and producer design decision `RA-2`
+  (Mulgae `TASK-110`), Gul's Phase 2 Handoff proposes keeping optional
+  `parent_run_id` / `parent_run_ref` outside the 16 `context_refs` slots and,
+  when exporting lock attribution within both the 16-ref cap and the
+  destination carrier limits fixed by Haepari `TASK-046` (§7.5), sending
+  `[project_ref, run_ref]` first, appending deduplicated stored `context_refs`
+  truncated to fit, preserving Mulgae's full stored record, and emitting one
+  truncation diagnostic.
 
 ### 4.6 E26 and E27: Resources (Haepari)
 
-- Gul binds one installation by explicit state root and pinned
-  `installation_id`. E26 uses an isolated installation of today's Haepari;
-  which installation E27 binds is Master's open decision, and K5 waits for
-  it. The change marker, attribution and active filters arrive with
-  Haepari EPIC-011 and are E27-T1's.
-- Gul maps `haepari.envelope/v1`, sends Haepari's protocol headers, follows
-  NDJSON streams and the `wait` change marker, and re-reads everything when
-  the epoch changes.
-- Grant ids, lock request ids, request keys and other handles stay on the
-  Mac side. Blocking and active-probe operations are never polled.
+- Gul binds one installation by explicit absolute state root (validated after
+  `filepath.EvalSymlinks` against macOS's 103-byte `<root>/control.sock`
+  limit at both registration and connection, dialing the resolved path) and
+  pinned `installation_id`. Under decision D52 (Q7 resolved 2026-12-09),
+  production `Gul.app` registers the system-installed Haepari read-only in
+  Settings (D14, no hardcoded path; upgrading or restarting the system Haepari
+  controller stays outside both Haepari `EPIC-011` and Gul (D33) under
+  separate Master authorization), while every `E26` and `E27` run (including
+  real Mulgae runs setting `HAEPARI_HOME` explicitly to the isolated root)
+  uses an isolated temporary Haepari installation exclusively and never
+  connects to, queries, or mutates the shared system installation (read-only
+  metadata snapshots for protected-tree checks remain permitted).
+- E26 builds the final `serviceclient` observer adapter
+  (`/aquarium/v1/describe`, `/aquarium/v1/operations`, `changes/wait`,
+  per-job `ndjson`, attribution, active filters) and Resources views on
+  reusable non-normative `EPIC-011` fixtures (`test/acceptance/resources/`),
+  with no throwaway `/v1/hello` bypass in `serviceclient`. Env- and
+  SHA-256-gated real-binary checks against isolated `haepari v0.1.1`
+  (`cc50d76`) verify both `serviceclient.Connect` failing closed as
+  `unavailable` (`ErrUnavailable`) on missing `/aquarium/v1/describe` and,
+  via a test-only native capture harness against CLI-created jobs and locks,
+  Gul's decoder, handle stripping and NDJSON projection on real `v0.1.1` wire
+  bytes. E27-T1 cuts over the fixture pins to the delivered `EPIC-011` build.
+- Gul maps `haepari.envelope/v1`, validates `PinProtocolRange` (`min <=
+  min(pinMax - 1, maxSupported)`) and translates it to Haepari's inclusive
+  `X-Haepari-Protocol-Min`/`Max` headers plus `X-Haepari-Protocol:
+  managed-execution/v1`, never sends `HAEPARI_PARENT_CONTEXT` or
+  `HAEPARI_LOCK_GRANT`, classifies observer-read errors declaring
+  `action_class: "unavailable"` with native `retry: "reconcile"` as
+  `unavailable` (`retryable: false`, R1-40, D52), follows bounded per-job
+  NDJSON streams and a single in-flight `changes/wait` invalidation covering
+  resources, jobs and locks, and re-reads everything when the epoch changes.
+- Grant ids, lock request ids, request keys, mutation keys, `plan_token`,
+  `page_token` and other handles stay on the Mac server side. Both Invoke and
+  Watch enforce closed server-side allowlist DTOs (`ProjectRemote` for remote
+  origin and `projectReadData` for local/desktop origin, with private-ref and
+  handle stripping applied in both paths) so handles never reach any browser.
+  Blocking and active-probe operations are never polled, enforced by
+  `archtest`. All Haepari text renders as plain text only.
 - An event payload is never shown as a whole: recovery events carry
   `mutation_key`. Gul projects each supported event kind to an allowlist of
-  display fields on the Mac and drops the payload of every other kind.
+  display fields on the Mac for both local and remote views and drops the
+  payload of every other kind.
+- Resources maps `aq:git:repo:<sha256>` attribution refs through
+  `internal/cockpit/anchors` to authenticated registered Workspace display
+  names (showing unregistered refs safely without paths). When a lock row
+  lacks attribution (Scenario 6, R4-01), Gul joins a
+  `mulgae:<session-id>:<run-id>` holder against registered Workspaces'
+  `mulgae runs list` rows where possible and otherwise renders the escaped
+  holder as unattributed.
 
 ### 4.7 E24 and E25: Docs sync and Usage (Sanho, Gaebokchi)
 
@@ -626,8 +717,12 @@ E25-T2 is the INIT-04 acceptance.
 1. **Additional step-up.** Step-up beyond interface §10 and D48 remains open.
    D47 sets five minutes and a test-injectable clock. D48 resolves the remote
    `protected` answer policy. D49 settles requirement ownership in §2.2.
-2. **Haepari installation.** Which installation Gul binds waits for Master's
-   installation review.
+2. **Haepari installation (resolved by D52 on 2026-12-09).** Production
+   `Gul.app` registers the system-installed Haepari read-only in Settings
+   (D14, no hardcoded path; upgrading or restarting the system Haepari
+   controller stays outside both Haepari `EPIC-011` and Gul (D33) under
+   separate Master authorization), while every `E26` and `E27` run uses an
+   isolated temporary Haepari installation exclusively.
 3. **Doksuri.** Haeryong's requirements name it as the owner of general
    knowledge organization. Whether it joins the cockpit is undecided.
 
@@ -636,7 +731,8 @@ Settled on 2026-11-29: Podway observation starts on an exact contract pin
 owns the release-scope rule (D24); Sanho and Gaebokchi are read as installed
 and usage rows show before `period` exists (D27, D28), now in preparation
 Epic E24. The earlier area order is replaced by the Initiative packages
-(D43, D46).
+(D43, D46). Settled on 2026-12-09: Haepari installation boundary, §2.3
+R1-40 observer-read mapping and §9 Mulgae `PATH` (D52, Rev 1.5.1).
 
 The interface specification keeps its own open-items list. Section 10 links the remaining questions to their review items and records the D48 and D49 resolutions.
 
@@ -718,8 +814,8 @@ The owning Task resolves each item or records why it stays open. Appendix A of t
 | R1-12 | The router strips reserved headers in both directions and rejects registrations that claim them as protocol headers. Every tool redirect ends at Gul. Downloads carry Gul's attachment and browser security headers | E18-T7 | None |
 | R1-34 | E18-T3 retains unknown policy key paths for local diagnosis. E18-T7 reports the registration as `incompatible` and blocks dispatch to the tool | E18-T3, E18-T7 | None |
 | R2-06 | D48 checks the current five-minute step-up grant before a protected Dolgorae answer and again before an OCC retry. Non-local requests with missing or expired grants receive `permission_denied`. Verified Mac-local and desktop requests follow the existing policy | E18-T7 | Item 12 resolved |
-| R1-36 | Gul consumer half resolved. The consumer test fixtures cover marker-first reads, strict pairs, timeout deduplication and epoch resync. Producer verification remains open | E18-T8 (consumer), E27-T1 / Haepari TASK-049 (producer) | None |
-| R1-26 | Gul resolved the carrier bounds, ambient diagnostics and prefix export in E18-T9. Dolgorae TASK-138 and TASK-139 are already `COMPLETED` | E18-T9, Dolgorae TASK-138 and TASK-139 | None |
+| R1-36 | Gul consumer half resolved (E18-T8: marker-first reads, strict pairs, timeout deduplication, epoch resync). Producer verification remains open: coordinate `/v1/changes/wait` wire format (bare vs `haepari.envelope/v1` envelope), error classification, bootstrap, timeout and epoch-reset resync across resources, jobs and locks via a single in-flight `wait` call | E18-T8 (consumer), E27-T1 / Haepari TASK-046, TASK-049 (producer) | None |
+| R1-26 | Gul resolved the carrier bounds, ambient diagnostics and prefix export in E18-T9. Dolgorae TASK-138 and TASK-139 are already `COMPLETED`. Haepari's CLI ambient carrier bounds remain open in Phase 2 Handoff (see Haepari table below) | E18-T9, Dolgorae TASK-138 and TASK-139; Haepari TASK-046, TASK-047 open | None |
 | R2-17 | Resolved. E18-T9 introduced Git and roadmap anchors. E19-T1 sends them at creation and consumes stored `context_refs`. Storage allows 16 refs. Dolgorae exports its two own refs and up to 14 external refs. If 10 or more explicit refs plus the five anchors yield more than 14 unique non-Dolgorae refs, the trailing overflow remains stored and is omitted from export. | E18-T9 (helper), E19-T1 (integration) | None |
 
 #### E18-T5 output limit verification
@@ -821,14 +917,18 @@ They keep display metadata and discard payloads for unsupported event kinds.
 | R1-27 | Gul issues an I5 run ref only when the native ID fits the 187-character limit and matches the I5 grammar. Oversize IDs remain usable as operands in the verified checkout. | E22-T5, E23-T2, E30-T1; Gaori CTXRF-001 | None |
 | R4-19 | Both browser ingresses omit `failure.file`, raw spans, stacks, artifact locators and host paths. Excerpt text is path-redacted and JSON-escaped after digest verification. | E22-T5, E23-T2; Gaori OBSRV-001 | None |
 | R2-24, R4-22 | The selected checkout and native run ID bind list and detail. `runs show` sends and verifies the selected `AttemptID` when supplied. Excerpt binds both producer reads with `--attempt-id`. A producer `attempt_mismatch` or Gul evidence conflict yields HTTP 409 and allows an attempt-less detail refresh. | E22-T5, E23-T2, E23-T3; Gaori OBSRV-001 | None |
-| R1-39 | Gul accepts only a full lowercase 40- or 64-character nonzero producer `git_revision` paired with boolean `git_dirty` for Gaori commit joins. The Mulgae `head_oid` still records HEAD at admission for workspace and staged targets. | E22-T5, E23-T2, E26-T2; Gaori OBSRV-001, Mulgae TASK-113 | None |
+| R1-39 | Gul accepts only a full lowercase 40- or 64-character nonzero producer `git_revision` paired with boolean `git_dirty` for Gaori commit joins. The Mulgae `head_oid` records HEAD at admission for workspace and staged targets and is labelled as such in Reviews. | E22-T5, E23-T2, E26-T2, E26-T4, E27-T2; Gaori OBSRV-001, Mulgae TASK-113 | None |
+| R4-02, RA-2 | `R4-02` (open Master question in Mulgae `TASK-117`) and `RA-2` (producer design decision in Mulgae `TASK-110`, Master question: None): Gul's Phase 2 Handoff proposes keeping optional `parent_run_id` / `parent_run_ref` outside the 16 `context_refs` slots and, when exporting Haepari lock attribution within both the 16-ref cap (D37) and destination carrier limits fixed by Haepari `TASK-046` (§7.5), sending `[project_ref, run_ref]` first, truncating deduplicated stored `context_refs` to fit, retaining Mulgae's full stored record, and emitting one truncation diagnostic. | E26-T2, E27-T2; Mulgae TASK-110, TASK-117, TASK-118 | `R4-02`: open in Mulgae TASK-117; `RA-2`: None ([INIT-05 §7](../initiatives/INIT-05-resources-and-reviews.md#7-open-decisions-and-risks)) |
+| R1-32, R4-03, R4-16, R4-23, RA-1, RA-3 | Phase 2 Mulgae Handoff seams: field sensitivity allowlists (R1-32), private-ref exclusion (`TASK-110`, R4-03), `source.revision` opaque equality-compared change marker (R4-16, §6.2), strict `mulgae-command-result.*` vs `--output aquarium-json` separation (R4-23), RA-1 tests (`TASK-112`/`TASK-114`), `composite_attempts` in status/inspect DTOs (RA-3), `TASK-112` lock-waiting diagnostic row and holder stability for Scenario 6, and declared `PATH` environment (D52). | E26-T2, E26-T4, E27-T2; Mulgae TASK-110, TASK-112, TASK-113, TASK-114, TASK-115 | None |
 
 ### E26 and E27 (Haepari)
 
 | Review | Item | Owning Task | Master question |
 | --- | --- | --- | --- |
-| R1-30, R4-13 | The Haepari mapping says to send the protocol headers but names none. Describe is refused without the minimum and maximum protocol values and `managed-execution/v1` | E26-T1, E27-T1; Haepari TASK-046 and TASK-052 | None |
-| R1-40 | Observer reads return `STORAGE_UNAVAILABLE` with native `reconcile`, but an observation has no earlier outcome to look up | E26-T1, E27-T1; Haepari TASK-050 | None |
+| R1-30, R4-13 | Describe is refused without `X-Haepari-Protocol-Min`, `X-Haepari-Protocol-Max` (inclusive integers translated from Gul's half-open `PinProtocolRange`) and `X-Haepari-Protocol: managed-execution/v1`. Coordinate `Describe` `protocol_version` placement and R1-19 pin framing in Phase 2 Handoff. | E26-T1, E27-T1; Haepari TASK-046, TASK-050, TASK-052 | None |
+| R1-40, R4-12 | Observer reads return `STORAGE_UNAVAILABLE` with native `retry: "reconcile"`, which Gul classifies by action class (`action_class: "unavailable"` → `unavailable`, `retryable: false`) under D52 (Rev 1.5.1 §2.3), never as `reconcile` or `UNKNOWN_TOOL_ERROR`. Coordinate error-table scoping (R4-12) and native retry retention with Haepari `TASK-046`/`TASK-050`. | E26-T1, E27-T1, E27-T3; Haepari TASK-046, TASK-050 | None |
+| R1-26 (Haepari half), R1-28 (Haepari half), R4-02 (Haepari) | Haepari producer halves of carrier bounds (see E18 `R1-26` above and correlation `R1-28` below): ambient measurement and 4,095/4,096/4,097-byte checks (`TASK-046`, `TASK-047`), create-operation body vs `Aquarium-Context` header precedence (`TASK-046`), and Haepari's 16-ref bound for Mulgae (`TASK-046`, `TASK-052`). | Haepari TASK-046, TASK-047 (R1-26); TASK-046 (R1-28); TASK-046, TASK-052 (R4-02) | None |
+| R4-01, R4-09, R4-14, R1-37 | Coordinate opt-in legacy lock rows for older Mulgae borrowers (`TASK-046`, `TASK-048`, R4-01), `/v1/operator/projection` exclusion or safe view plus event allowlist (`TASK-046`, `TASK-050`, R4-09), D9 client-header audit without advancing the change marker (`TASK-046`, `TASK-050`, R4-14), and caller-computed project refs (`TASK-046`, R1-37), while enforcing closed server-side allowlist DTOs and event allowlists on both local and remote browser ingresses. | E26-T1, E26-T3, E27-T1; Haepari TASK-046, TASK-048 (R4-01); TASK-046, TASK-050 (R4-09, R4-14); TASK-046 (R1-37) | None (Item 1 / Haepari Q7 resolved by D52 in [INIT-05 §7](../initiatives/INIT-05-resources-and-reviews.md#7-open-decisions-and-risks)) |
 
 ### E24 and E25 (Sanho, Gaebokchi)
 
@@ -845,8 +945,8 @@ They keep display metadata and discard payloads for unsupported event kinds.
 | Review | Item | Owning Task | Master question |
 | --- | --- | --- | --- |
 | R5-11 | The specification names skills as propagators of explicit refs, but no registration owns the skill side | E30-T1 | Item 16: the Aquarium plugin, or a Gul deferred entry until the correlation Epics |
-| R1-28 | Resolved for Gul and Dolgorae. Gul sends only JSON `context_refs`. When a direct caller sends both carriers on creation, Dolgorae caps the raw combined count at 16 before deduplication, stores body refs first and appends unseen header refs. On other routes the header is advisory audit metadata. Haepari's carrier behavior remains in TASK-046. | E19-T1, Dolgorae TASK-137. Haepari TASK-046 remains open | None |
+| R1-28 | Resolved for Gul and Dolgorae. Gul sends only JSON `context_refs`. When a direct caller sends both carriers on creation, Dolgorae caps the raw combined count at 16 before deduplication, stores body refs first and appends unseen header refs. On other routes the header is advisory audit metadata. Haepari's carrier behavior remains open in TASK-046 (see Haepari table above). | E19-T1, Dolgorae TASK-137. Haepari TASK-046 remains open | None |
 | R1-15 | Resolved in Dolgorae ADR-003 §4. The local provider process receives `AQUARIUM_CONTEXT`. Refs are excluded from prompts, model API requests, model-facing MCP results, identity digests and idempotency keys. E19-T2 retains direct provider environment observation. | E19-T1, Dolgorae TASK-139 | Item 17 resolved |
 
 Minor findings fixed at registration and not carried here: R1-33, R1-35,
-R1-37, R1-42, R2-19, R2-27, R5-19 and R5-25.
+R1-42, R2-19, R2-27, R5-19 and R5-25.

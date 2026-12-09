@@ -3,8 +3,8 @@
 | Field | Value |
 | --- | --- |
 | Name | Aquarium interface set v1 |
-| Document revision | 1.5.0 |
-| Status | v1 baseline accepted by Master on 2026-11-29. Revision 1.5.0 (decision D51) adds closed I4 `read_schemas[]` fields `target`, `route` and `variants` for per-command targetability, catalog binding and selector-bound schemas |
+| Document revision | 1.5.1 |
+| Status | v1 baseline accepted by Master on 2026-11-29. Revision 1.5.0 (decision D51) adds closed I4 `read_schemas[]` fields `target`, `route` and `variants`. Revision 1.5.1 (decision D52) resolves Haepari Q7's two-environment boundary (amending D14, D18 and D45), clarifies the §2.3 Haepari observer-read `action_class: "unavailable"` mapping for R1-40, and records `PATH` in §9 for Mulgae |
 | Home | Gul repository (`irootkernel/gul`), `docs/aquarium-interfaces/README.md` (decision D6) |
 | Scope | Interfaces I1–I7 between Gul and Dolgorae, Sorage, Haeryong, Haepari, Podway, Gaori, Mulgae, Sanho and Gaebokchi |
 | Citation | Gul repository (`irootkernel/gul`), `docs/aquarium-interfaces/README.md`, "Aquarium interface set v1", plus the Gul commit the citing tool read |
@@ -155,7 +155,7 @@ adds meaning.
 | Sorage | `sorage.envelope/v1`: `{ok, data, meta: {requestId}}`; errors `{ok: false, error: {code, message, details, recovery}, meta}` | `data` → data; `meta.requestId` → request id; `error.code` → code |
 | Haeryong | v1: `{data, request_id}`; lists use `data.items` and a nullable `data.next_cursor`; errors `{error: {code, message, retryable, details}, request_id}` | As named. `revision` and `etag` are per resource. Contract kind `json-schema-2020-12` |
 | Dolgorae | `native`: bare resources; errors `{error: {code, message, details}}` | The pinned OpenAPI document is the authority for each response shape. It carries no class, remote marking or error table, so it admits no operation by itself (§5.1, D32) |
-| Haepari | `haepari.envelope/v1`: `{schema, operation, ok, data}` or `{…, error: {code, message, retry}}`; paging `more` and `next_cursor` inside `data`; streams are `haepari.observer/v1` NDJSON records | `retry: none` → not retryable; `retry_same_key` → retryable with the identical request; `reconcile` → class `reconcile` (§2.4). Every request carries Haepari's protocol headers |
+| Haepari | `haepari.envelope/v1`: `{schema, operation, ok, data}` or `{…, error: {code, message, retry}}`; paging `more` and `next_cursor` inside `data`; streams are `haepari.observer/v1` NDJSON records | `retry: none` → not retryable; `retry_same_key` → retryable with the identical request; `reconcile` → class `reconcile` (§2.4), except that for observer read operations whose manifest error table declares `action_class: "unavailable"` (R1-40, D52), Gul maps native `retry: "reconcile"` to class `unavailable` (`retryable: false`) by action class rather than failing classification. Every request carries Haepari's protocol headers |
 | Podway | `podway.output/v4`, `podway.error/v2` | `schema` ← `result.schema`; `generated_at` ← same key; `source.revision` ← `<workspace.uuid>:<latest_workspace_sequence>`; `source.sequence` ← `workspace.latest_workspace_sequence`; `data` ← `result`; `page.next_cursor` ← `result.next_page_token`. Errors: `code`, `retryable`, `exit_code` and allowlisted typed detail fields only |
 | Mulgae | `mulgae-command-result.v27` (`--output json`), unchanged for its agent consumers | Not consumed by Gul. Gul reads `--output aquarium-json`, which wraps the same result object as `data` with per-document schemas such as `mulgae.runs-list/v1` and `mulgae.run-status/v1`, and `mulgae.error/v1` on stdout for every failure, usage errors included |
 | Gaori | Aquarium envelope | None needed |
@@ -1239,10 +1239,10 @@ today's Dolgorae executable selection.
 | Dolgorae | Socket of the default instance. Recorded exception (D32, D50): when enabled and set to auto-start (the defaults), Gul keeps executable selection and discovery and starts `dolgorae serve` when the daemon is absent. The Mac desktop shell can toggle `dolgorae_enabled` and `dolgorae_auto_start` live | OpenAPI digest and `api_version` | — | Sessions of other instances, such as a Haeryong-owned daemon, are not shown and their refs stay unresolved. Gul never terminates `dolgorae serve`. When Dolgorae is disabled, stopped or absent, initial setup, Workspace browsing and registration, local Workspace views and all other registered tools keep working, and Dolgorae session RPCs fail closed when disabled. Describe and manifest are Dolgorae's optional EPIC-037; until then Gul's built-in v2 client routes its current operations (§5.1) |
 | Sorage | Sorage home; the socket is found through `<home>/run/daemon.json`, which honours `SORAGE_HOME` | Contract digest from describe | — | `uds`, or `loopback-credential` with a dedicated 0600 client credential |
 | Haeryong | Profile and its runtime directory | Contract digest from describe | — | Several profiles can exist; Gul registers one. Shell origins are registered inside Haeryong (§8.4) |
-| Haepari | Absolute state root; the socket is `<root>/control.sock` | `installation_id` and protocol range | — | No workspace scope. A mismatched `installation_id` means unavailable. Gul never passes `HAEPARI_PARENT_CONTEXT` or `HAEPARI_LOCK_GRANT`. Which installation Gul binds is open (§12) |
+| Haepari | Absolute state root; the socket is `<root>/control.sock` | `installation_id` and protocol range | — | No workspace scope. A mismatched `installation_id` means unavailable. Gul never passes `HAEPARI_PARENT_CONTEXT` or `HAEPARI_LOCK_GRANT`. Under D52 (Q7 resolved 2026-12-09), in production use the operator registers the system-installed Haepari state root and `installation_id` read-only in Settings (D14); development, tests, qualification and acceptance always run against isolated temporary installations (§12) |
 | Podway | Absolute binary path | Exact `contract_manifest_digest` from `version --json --identity`, not a version range. Once `PANEL` ships, Gul probes `--identity` first, keeps the exact-pin interim read set only for a recognized pre-`PANEL` `v0.2.19` digest, and otherwise runs `version --json --read-schemas` and verifies digest parity across identity, handshake and pin (D23, D51) | `worktree` | Targets are worktrees that Gul discovers with Git for each registered Workspace; target mode `flag` (`--worktree`); selector `contract_generation` maps to global flag `--contract-generation <n>` before the subcommand |
 | Gaori | Binary path | Accepted schema range | `repo` | Target mode `flag` (`--repo`); Gul scopes invocations per linked worktree from its worktree inventory and uses a fixed neutral non-repo `cwd` for `target: "none"` reads |
-| Mulgae | Binary path | Accepted schema range | `project` | Target mode `flag` (`--project-root`), the canonical absolute project root. Mulgae has no cross-project index; Gul supplies every root |
+| Mulgae | Binary path | Accepted schema range | `project` | Target mode `flag` (`--project-root`), the canonical absolute project root. Declared environment: `PATH` (D29, D52) for startup discovery and Git execution. Mulgae has no cross-project index; Gul supplies every root |
 | Sanho | Binary path and the `SANHO_HOME` selector | Version `>= v0.2.10`, no upper bound (D27), by the order in §2.5. The version string names no build; the handshake `version --contract --json` adds the contract identity when it ships | `worktree` | Each worktree of a registered Workspace, found by the same Git discovery as Podway. Target mode: `cwd` at the exact worktree root, moving to `flag` (`-C`) when Sanho ships it (fixed neutral `cwd` for `target: "none"` reads). Declared environment: `PATH` with Git 2.38 or later, `HOME` or an absolute `SANHO_HOME`, and `GIT_OPTIONAL_LOCKS=0`. Git 2.38 is a floor, not a qualification of every worktree: some reads also need `--no-lazy-fetch` and `show-ref --exists`, and Sanho reports a typed failure where Git lacks them. No background polling of registry-opening reads before TASK-015 (D34) |
 | Gaebokchi | Absolute binary path | Exact version now; the accepted schema range once its handshake ships | `none` | Global: target mode `none`, no workspace scope, invoked in a fixed neutral `cwd`. Declared environment: `HOME`, `PATH`, `TMPDIR`, the proxy variables and the login session the Keychain needs. A registered runner deadline (§6.8). Gul never reads or writes Gaebokchi's `config.yaml` |
 
@@ -1386,8 +1386,7 @@ Each tool documents the sensitivity of its fields. These rules bind Gul:
 
 ## 12. Open items
 
-1. **Haepari installation.** Which installation Gul registers waits for
-   Master's installation review.
+1. **Haepari installation, resolved (D52).** On 2026-12-09 Master settled the two-environment boundary (Haepari Q7, D52): in production `Gul.app`, the operator registers the system-installed Haepari used across local development (`state root` and pinned `installation_id`) in Settings for read-only observation (D14, no hardcoded path). Upgrading or restarting the system Haepari controller stays outside both Haepari `EPIC-011` and Gul (D33) under separate Master authorization. All development, automated testing, qualification and acceptance runs (every `E26` and `E27` run, including real Mulgae runs setting `HAEPARI_HOME` to the isolated root) use isolated temporary Haepari installations exclusively and never connect to, query, or mutate the shared system installation (read-only metadata snapshots for protected-tree verification remain permitted).
 2. **Step-up.** D47 sets a five-minute validity window using a clock injectable by tests. Additional step-up requirements beyond §10 and D48 remain open.
 3. **Version policy.** The compatibility window Gul promises per tool
    contract is not set.
@@ -1456,7 +1455,7 @@ owner and any decision already made.
 Master's decisions, recorded as made. They are final for v1. D31–D39 were
 made after an independent review of the ten registration commits and are
 applied in this text. D40–D46 organize the delivery of the work into
-Initiatives. D47–D49 settle the step-up window, protected answers and requirement ownership. D50 adds Mac-local runtime opt-out controls for Dolgorae. D51 adds Interface Set v1 Rev 1.5.0 fields, amends D23 for post-`PANEL` operator-adopted digest pinning, and clarifies D49 for two-area preparation Epics.
+Initiatives. D47–D49 settle the step-up window, protected answers and requirement ownership. D50 adds Mac-local runtime opt-out controls for Dolgorae. D51 adds Interface Set v1 Rev 1.5.0 fields, amends D23 for post-`PANEL` operator-adopted digest pinning, and clarifies D49 for two-area preparation Epics. D52 resolves Haepari Q7's two-environment boundary (amending D14, D18 and D45), clarifies the §2.3 Haepari observer-read R1-40 mapping exception, and records `PATH` in §9 for Mulgae.
 
 | ID | Date | Decision |
 | --- | --- | --- |
@@ -1511,6 +1510,7 @@ Initiatives. D47–D49 settle the step-up window, protected answers and requirem
 | D49 | 2026-12-02 | After rebaselining shipped v2, E18-T1 owns the shared bridge, detailed E18/E19 requirements and transfer of the four existing Podway rows to E22-T1..T4. Each E20–E33 Epic's first Task owns its detailed area requirements and contract changes |
 | D50 | 2026-12-02 | Dolgorae runtime opt-out: D32 remains the default when enabled (`dolgorae_enabled=true`, `dolgorae_auto_start=true`), and Gul still never terminates `dolgorae serve`. The Mac desktop shell exposes live-applied `dolgorae_enabled` and `dolgorae_auto_start` host controls. Disabling Dolgorae skips executable discovery, auto-start and health polling and fails closed on Dolgorae session RPCs; Dolgorae absence or disablement never blocks initial setup, Workspace browsing and registration, local Workspace views or any other registered cockpit tool |
 | D51 | 2026-12-05 | Interface Set v1 Rev 1.5.0, D23 post-`PANEL` pin amendment and two-area preparation ownership: adds closed additive I4 `read_schemas[]` fields `target`, `route` and `variants` with `(route, command)` uniqueness, non-empty `variants` (preserving `schemas` + informational `selector` with `declared ∩ registered` intersection for Rev 1.0–1.4 compatibility while forbidding `selector` with single `schema`), normalized string, integer or `null` `selector_value` matching, `declared ∩ registered` schema intersection, fixed neutral non-repo `cwd` for `target: "none"`, and required-read completeness fail-closed checks. Amends D23's closing sentence: once `PANEL` ships, `podway version --json --read-schemas` replaces the hardcoded interim read set (retaining exact-pin interim fallback only for a recognized pre-`PANEL` `v0.2.19` identity via two-step `--identity` probing), while Gul continues to retain an operator-adopted `contract_manifest_digest` pin verified against both `--identity` and `--read-schemas` (updated via Settings UI's operator-confirmed digest-adoption flow under DF-057). Clarifies D49 for two-area preparation Epics such as E22: the first Task of each area owns that area's detailed requirements and contract adoption (`E22-T1` for Workflows/Podway and shared Rev 1.5.0 contracts; `E22-T5` for Checks/Gaori) |
+| D52 | 2026-12-09 | Interface Set v1 Rev 1.5.1, Haepari Q7 two-environment resolution, §2.3 R1-40 observer-read mapping, and §9 Mulgae `PATH`: amends D14, D18 and D45 to close Haepari Q7 (specification item 1). In production `Gul.app`, the operator registers the system-installed Haepari used across local development (`state root` and pinned `installation_id`) in Settings for read-only observation (D14, no hardcoded path); upgrading or restarting the system Haepari controller stays outside both Haepari `EPIC-011` and Gul (D33) under separate Master authorization. All development, automated testing, qualification and acceptance runs (every `E26` and `E27` run, including real Mulgae runs setting `HAEPARI_HOME` to the isolated root) use isolated temporary Haepari installations exclusively and never connect to, query, or mutate the shared system installation (read-only metadata snapshots for protected-tree checks remain permitted). Clarifies §2.3 Haepari mapping for R1-40: when an observer read operation's manifest error table declares `action_class: "unavailable"`, Gul maps native `retry: "reconcile"` to class `unavailable` (`retryable: false`) by action class rather than rejecting classification. Records `PATH` in §9 for Mulgae under existing D29 declared environment passthrough |
 
 D11 stands for explicit refs as well: Podway accepted excluding them from its
 request identity. The area order of Gul's cockpit Epics (replaced by the
@@ -1586,6 +1586,26 @@ operator-adopted `contract_manifest_digest` pin verified against both
 `--identity` and `--read-schemas`. All three new `read_schemas[]` fields
 are strictly additive under §1.3 and keep R1-34 closed policy validation
 intact across `read_schemas[]` and `read_schemas[].variants[]`.
+
+### Revision 1.5.1 (D52, INIT-05)
+
+Clarification revision (patch bump under §1.3 because it closes an existing
+open item and clarifies existing mappings without adding new wire fields or
+breaking conforming v1 implementations). Amends D14, D18 and D45 (§9, §12
+item 1) to close Haepari Q7 with an explicit two-environment separation:
+production `Gul.app` registers the system-installed Haepari read-only in
+Settings (`state root` and pinned `installation_id`, no hardcoded path), while
+all development, testing, qualification and acceptance runs (every `E26` and
+`E27` run, including real Mulgae runs setting `HAEPARI_HOME` to the isolated
+root) use isolated temporary Haepari installations exclusively and never
+connect to, query, or mutate the shared system installation (read-only
+metadata snapshots for protected-tree comparisons remain permitted; upgrading
+or restarting the system controller stays outside Haepari `EPIC-011` and Gul
+under D33, requiring separate Master authorization). Clarifies §2.3 Haepari
+mapping for R1-40 so observer read operations declaring
+`action_class: "unavailable"` in the manifest error table map native
+`retry: "reconcile"` to `unavailable` (`retryable: false`) by action class.
+Records `PATH` in §9 for Mulgae under D29.
 
 ## Appendix B: Changes from the direction draft
 

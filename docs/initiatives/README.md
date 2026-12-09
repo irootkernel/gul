@@ -111,7 +111,7 @@ sequence yet.
 | INIT-02 | E20 decouples the cockpit from mandatory Dolgorae (E20-T0, D50) and builds the shell, viewer-protocol host side and streaming proxy against a fixture renderer before EPIC-014 lands | E21: one tool | Not needed |
 | INIT-03 | E22 carries D23 Podway observation against an isolated `podway v0.2.19` build, shared linked-worktree inventory, and the final I4 Gaori adapter and Checks views against reusable contract fixtures (plus `v0.1.20` fail-closed checks) | E23 integrates Podway and Gaori together | Considered: integrating `PANEL` before Gaori's long OBSRV chain would surface Podway issues earlier. Not adopted, because `PANEL` overlaps LIVEM and OBSRV and an extra Gul Epic would only wait; Master may amend |
 | INIT-04 | E24 carries D27, D28 and D34 on the installed tools | E25 integrates Sanho and Gaebokchi together | Not needed |
-| INIT-05 | E26 builds both adapters and views on today's Haepari socket API and Mulgae v27 CLI | E27 integrates Haepari and both Mulgae Epics together | Not needed: Mulgae EPIC-022 already waits on Haepari EPIC-011 |
+| INIT-05 | E26 builds the final Haepari observer and Mulgae I4 adapters and views on reusable non-normative contract fixtures (`test/acceptance/resources/`, `test/acceptance/reviews/`), paired with env- and SHA-256-gated checks against isolated `haepari v0.1.1` (`cc50d76`, `unavailable` plus test-harness decoder/projection checks) and Mulgae `027e31a` (`v0.1.28-16-g027e31a`, Makefile `RELEASE_VERSION` `v0.1.29`, unreleased; fail-closed `incompatible` checks) | E27 integrates Haepari and both Mulgae Epics together | Not needed: under D46, Mulgae EPIC-022 enters after Haepari EPIC-011 and Mulgae EPIC-021 complete |
 | INIT-06 | E28 builds the Handoff and Memo views and the recovery logic on the current `/api/v1` | E29: one tool | Not needed |
 | INIT-07 | E30 builds the correlation graph and cross-links on the refs already delivered by Dolgorae, Mulgae and Haeryong | E31 integrates three tools together | Not needed |
 | INIT-08 | E32 produces the screen refresh, parity preflights and the Gul release the tool Epics run against | E33 verifies both retirements together | Not needed |
@@ -215,9 +215,9 @@ order. Content, acceptance and review items carried over by phase.
 | E22-T2 | E22-T6 (views); E23-T2 (liveness) |
 | E22-T3 | E23-T3 |
 | E22-T4 | E23-T1 (`PANEL` switch); E23-T4 (acceptance) |
-| E23-T1 | E26-T2 (v27 CLI); E27-T2 (observation contract) |
+| E23-T1 | E26-T2 (I4 fixtures; originally v27 CLI); E27-T2 (observation contract) |
 | E23-T2, E23-T3, E23-T4 | E26-T4, E27-T4, E27-T5 |
-| E24-T1 | E26-T1 (today's socket API); E27-T1 (observer contract) |
+| E24-T1 | E26-T1 (observer fixtures; originally today's socket API); E27-T1 (observer contract) |
 | E24-T2, E24-T3 | E26-T3, E27-T3 |
 | E25-T1 | E24-T1 (Sanho); E24-T2 (Gaebokchi) |
 | E25-T2, E25-T3 | E24-T3, E24-T4 |
@@ -243,6 +243,8 @@ order. Content, acceptance and review items carried over by phase.
    Initiative level only "OBSRV complete" is a gate; the coordinator tracks
    the `irootkernel/aquarium` Epic beside `OBSRV` so `OBSRV` is not left
    waiting unseen.
-4. **Mulgae's plan location.** Mulgae's cockpit plan is on branch
-   `plan/gul-cockpit` at `59f8d81`, not on main. Main has since closed
-   EPIC-020 (`f44da08`); the merge is Mulgae's.
+4. **Mulgae's plan location (resolved).** Mulgae placed its re-audited
+   `EPIC-021` and `EPIC-022` dossiers on `main` at `027e31a`
+   (`v0.1.28-16-g027e31a`, Makefile `RELEASE_VERSION` `v0.1.29`, unreleased)
+   after closing post-`v0.1.28` `EPIC-020` (`f44da08`), and retired branch
+   `plan/gul-cockpit`.
