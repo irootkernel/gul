@@ -1881,19 +1881,12 @@ lists every provisional point.
   Workspace at most once per 30 s, aborts each read at 5 s and retries a pair
   at most 3 times. A failure leaves the row unattributed and never raises a
   banner.
-- **T4 handoff.** The queue, `toolHealthState`, `cockpit-observation.tsx`,
-  `workspace-refs.ts` and the observer-read reservation are shared, and
-  Reviews imports them. The Mulgae live-loss frame already carries
-  `binding_lost` (§15.2.4), so Reviews can use the same discriminator. Two
-  side effects of the reservation bear on T4's Reviews read deadline and on
-  the scope of a zero-`resource_exhausted` assertion. First, a Mulgae read
-  keeps its reservation while it waits for the runner, up to the runner
-  deadline (30 s by default); Reviews reads have no 5 s abort like the
-  join's, so a slow Mulgae can push other tabs and sessions to `busy`, after
-  the queue's three retries, for that long. Second, without an open Watch a
-  tab keeps two Invokes in flight, so two tabs of one session can briefly
-  exceed the per-session cap of 2; the excess is retried and may surface as
-  `busy`.
+- **Shared view seams.** Resources and Reviews share the Invoke queue,
+  `toolHealthState`, `cockpit-observation.tsx`, `workspace-refs.ts` and the
+  observer-read reservation, and both tell a live loss by the
+  `binding_lost` code (§15.2.4). The reservation's two side effects on the
+  views, a slow Mulgae read and two tabs of one session, are stated in
+  §15.2.4 under the Reviews view.
 - **E27-T1 seams.** The protocol-version placement (R1-30), the wait wire
   format and epoch re-read (R1-36), error-table scoping (R4-12), the event
   payload table, the active-filter names and the attribution placement
@@ -1984,8 +1977,11 @@ provisional point.
   floored result, a 429, or a new flight if no child had started.
   A changed Workspace attachment is a different key.
   Reverification, a health change, an explicit invalidation or an
-  incompatible observation purges the store; an in-flight read then fails
-  with a retryable scope change (502).
+  incompatible observation purges the store; an in-flight read whose child
+  had not started then fails with a retryable scope change (502). A read
+  whose child had already started still delivers its result to every
+  waiter that authorizes again, but that result is neither stored nor
+  counted against the floor.
   The store mutex is a leaf: it is never held while taking a registry entry
   lock or calling `Authorize`.
 - **429.** A read inside its floor with no cached success returns
@@ -2087,6 +2083,14 @@ provisional point.
   `WorkspaceIDs` exclude is `outOfScope`. A tab renders one area, so it holds
   at most two of its session's three streams (the shell Events stream and
   one area Watch); a second tab can push a Watch to 429, which shows `busy`.
+  The observer-read reservation has two side effects. A Mulgae read keeps
+  its reservation while it waits for the runner, up to the runner deadline
+  (30 s by default), and Reviews reads have no 5 s abort like the interim
+  join's, so a slow Mulgae can push other tabs and sessions to `busy`, after
+  the queue's three retries, for that long. Without an open Watch a tab
+  keeps two Invokes in flight, in Resources as in Reviews, so two tabs of
+  one session can briefly exceed the per-session cap of 2; the excess is
+  retried and may surface as `busy`.
 - **Assembled isolation.** `TestCockpitE26D50` keeps Resources and Reviews
   working with Dolgorae disabled or offline and keeps Gul's own surfaces
   working with both tools stopped, disabled, unregistered or incompatible.

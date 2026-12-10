@@ -119,7 +119,17 @@ assembled isolation tests, is in
   - mutations, `lock.wait`, logs, artifacts, doctor and the operator
     projection declared `local_only`, and the job `wait` kept as a blocking
     read that Gul never binds (R4-09);
-  - audit headers never advance the change marker (R4-14).
+  - audit headers never advance the change marker (R4-14);
+  - the carrier and ref bounds are producer halves (R1-26 in `TASK-046` and
+    `TASK-047`, R1-28 in `TASK-046`, R4-02 in `TASK-046` and `TASK-052`).
+    Gul sends Haepari no `Aquarium-Context` header, no parent-context or
+    lock-grant carrier and no request body, and calls no create operation,
+    so the 4,095/4,096/4,097-byte carrier checks and the create-body versus
+    header precedence take no Gul input. Gul shows at most 16 public
+    `context_refs` per job and lock row, in producer order without
+    duplicates (D37), and asks Haepari to state its 16-ref bound for Mulgae.
+    The rows are in
+    [GUL-COCKPIT §10](../../../docs/todo/GUL-COCKPIT.md#10-review-items-for-first-tasks).
 - **Test data.** [`testdata/`](testdata/): the Describe template, the canary
   state and [`follow.ndjson`](testdata/follow.ndjson), the records a purged and
   then finished job streams (`resync`, `page`, `end`).

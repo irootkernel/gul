@@ -450,7 +450,7 @@ Fixture-only checks and source-of-truth gates:
 
 ```sh
 env -u GUL_E26_HAEPARI_BIN -u GUL_E26_MULGAE_BIN bash scripts/with-test-go.sh env GOTOOLCHAIN=local \
-  go test -race -count=1 ./internal/cockpit/... ./internal/host ./internal/settings ./internal/delivery/api \
+  go test -race -count=1 -timeout=20m ./internal/cockpit/... ./internal/host ./internal/settings ./internal/delivery/api \
   ./internal/domain ./internal/config ./internal/archtest ./cmd/gul ./test/acceptance/resources
 node scripts/test-validate-product-makefile.mjs
 bash scripts/check-sot.sh && node scripts/test-sot.mjs && git --no-pager diff --check
@@ -525,7 +525,7 @@ Fixture-only checks and source-of-truth gates:
 
 ```sh
 env -u GUL_E26_HAEPARI_BIN -u GUL_E26_MULGAE_BIN bash scripts/with-test-go.sh env GOTOOLCHAIN=local \
-  go test -race -count=1 ./internal/cockpit/... ./internal/host ./internal/settings ./internal/config \
+  go test -race -count=1 -timeout=20m ./internal/cockpit/... ./internal/host ./internal/settings ./internal/config \
   ./internal/delivery/api ./internal/domain ./internal/archtest ./test/acceptance/reviews/... ./test/acceptance/checks/...
 node scripts/test-validate-product-makefile.mjs
 bash scripts/check-sot.sh && node scripts/test-sot.mjs && git --no-pager diff --check

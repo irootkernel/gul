@@ -65,4 +65,3 @@ export function recordingQueue(respond: (input: CockpitInputs["Invoke"]) => Resp
   };
   return {queue, calls};
 }
-
