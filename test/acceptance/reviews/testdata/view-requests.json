@@ -1,0 +1,156 @@
+{
+  "comment": "Every Mulgae Invoke body the Reviews builders emit (E26-T4 PLAN §1.4.2). Bun asserts byte equality with the builders; the Go seam test replays each body. <workspace> is replaced by the caller's Workspace ID.",
+  "workspace_placeholder": "<workspace>",
+  "requests": [
+    {
+      "name": "runs-page-1",
+      "body": {
+        "tool": "mulgae",
+        "workspace": "<workspace>",
+        "operation": "runs list",
+        "cli": {
+          "Limit": 20
+        }
+      }
+    },
+    {
+      "name": "runs-page-2",
+      "body": {
+        "tool": "mulgae",
+        "workspace": "<workspace>",
+        "operation": "runs list",
+        "cli": {
+          "Limit": 20,
+          "Cursor": "eyJvZmZzZXQiOjMsInNjaGVtYV92ZXJzaW9uIjoxLCJzY29wZSI6eyJsaW1pdCI6MjAsInF1ZXJ5X2tpbmQiOiJydW5zIn19.6fd4e9f369df0b19560b25e2cf7d78cce1645a5a8599be39ab24425374d2b1b8"
+        }
+      }
+    },
+    {
+      "name": "status-a",
+      "body": {
+        "tool": "mulgae",
+        "workspace": "<workspace>",
+        "operation": "status",
+        "cli": {
+          "RunID": "r_0190f000-0000-7000-8000-00000000000a"
+        }
+      }
+    },
+    {
+      "name": "status-b",
+      "body": {
+        "tool": "mulgae",
+        "workspace": "<workspace>",
+        "operation": "status",
+        "cli": {
+          "RunID": "r_0190f000-0000-7000-8000-00000000000b"
+        }
+      }
+    },
+    {
+      "name": "inspect-a",
+      "body": {
+        "tool": "mulgae",
+        "workspace": "<workspace>",
+        "operation": "inspect",
+        "cli": {
+          "RunID": "r_0190f000-0000-7000-8000-00000000000a",
+          "PublicationReceipt": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      }
+    },
+    {
+      "name": "inspect-b",
+      "body": {
+        "tool": "mulgae",
+        "workspace": "<workspace>",
+        "operation": "inspect",
+        "cli": {
+          "RunID": "r_0190f000-0000-7000-8000-00000000000b",
+          "PublicationReceipt": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      }
+    },
+    {
+      "name": "findings-b-page-2",
+      "body": {
+        "tool": "mulgae",
+        "workspace": "<workspace>",
+        "operation": "findings",
+        "cli": {
+          "RunID": "r_0190f000-0000-7000-8000-00000000000b",
+          "Severity": "low",
+          "Cursor": "eyJvZmZzZXQiOjMsInNjaGVtYV92ZXJzaW9uIjoxLCJzY29wZSI6eyJsaW1pdCI6MTAwLCJtaW5pbXVtX3NldmVyaXR5IjoibG93IiwicHJvamVjdF9iaW5kaW5nIjoic2hhMjU2OmNjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2MiLCJwdWJsaWNhdGlvbl9yZWNlaXB0Ijoic2hhMjU2OmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmIiLCJxdWVyeV9raW5kIjoiZmluZGluZ3MiLCJydW5faWQiOiJyXzAxOTBmMDAwLTAwMDAtNzAwMC04MDAwLTAwMDAwMDAwMDAwYiJ9fQ.461c3f119baecbe49c92fa3971fd8dbb09108478df3ee31eb6ff856192b703b1",
+          "PublicationReceipt": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      }
+    },
+    {
+      "name": "read-finding-f001",
+      "body": {
+        "tool": "mulgae",
+        "workspace": "<workspace>",
+        "operation": "read-finding",
+        "cli": {
+          "RunID": "r_0190f000-0000-7000-8000-00000000000b",
+          "FindingID": "F001",
+          "PublicationReceipt": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      }
+    },
+    {
+      "name": "read-finding-f001-continuation",
+      "body": {
+        "tool": "mulgae",
+        "workspace": "<workspace>",
+        "operation": "read-finding",
+        "cli": {
+          "RunID": "r_0190f000-0000-7000-8000-00000000000b",
+          "FindingID": "F001",
+          "PublicationReceipt": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "Offset": 64,
+          "ContentSHA256": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+        }
+      }
+    },
+    {
+      "name": "read-finding-f002",
+      "body": {
+        "tool": "mulgae",
+        "workspace": "<workspace>",
+        "operation": "read-finding",
+        "cli": {
+          "RunID": "r_0190f000-0000-7000-8000-00000000000b",
+          "FindingID": "F002",
+          "PublicationReceipt": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      }
+    },
+    {
+      "name": "read-report-role",
+      "body": {
+        "tool": "mulgae",
+        "workspace": "<workspace>",
+        "operation": "read-report",
+        "cli": {
+          "RunID": "r_0190f000-0000-7000-8000-00000000000b",
+          "PublicationReceipt": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "Role": "security"
+        }
+      }
+    },
+    {
+      "name": "read-report-requirement",
+      "body": {
+        "tool": "mulgae",
+        "workspace": "<workspace>",
+        "operation": "read-report",
+        "cli": {
+          "RunID": "r_0190f000-0000-7000-8000-00000000000b",
+          "PublicationReceipt": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "Requirement": "REQ-1"
+        }
+      }
+    }
+  ]
+}

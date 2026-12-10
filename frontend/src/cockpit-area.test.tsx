@@ -1,4 +1,5 @@
 import {expect, test} from "bun:test";
+import {create} from "@bufbuild/protobuf";
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query";
 import {renderToStaticMarkup} from "react-dom/server";
 import {CockpitAreaState, CockpitAreaView, CockpitNav, cockpitAreaState} from "./cockpit-area";
@@ -7,6 +8,10 @@ import {createReadClients, type ReadClients} from "./read-clients";
 import {cockpitAreas, formatRoute, readRoute} from "./read-router";
 import {createWorkflowsClient} from "./workflows-client";
 import {runCockpitView} from "../browser/cockpit-view-fixture";
+import {inspectionB, observed_at, RunB, runsPage, statusB} from "../browser/reviews-fixture";
+import {ListWorkspacesResponseSchema} from "../../api/generated/ts/gul/v2/gul_pb";
+import {ReviewsWatch} from "./reviews-watch";
+import {workspacesKey} from "./settings";
 
 test("the eight cockpit links round-trip and retain the selected Workspace", () => {
   const active = {kind: "cockpit", area: "checks", workspaceId: "workspace-7a"} as const;
@@ -139,7 +144,7 @@ test("Docs sync and Usage ignore the other client's absence, health and request 
   `);
 });
 
-test("the Resources route mounts its view; Reviews stays unbuilt until T4", () => {
+test("the Resources and Reviews routes mount their views; each needs its own clients", () => {
   const query = new QueryClient();
   const transport = {unary: async () => {throw Error("unexpected RPC");}, stream: async () => {throw Error("unexpected stream");}};
   const cockpit = createReadClients(transport, undefined, async () => {throw Error("unexpected cockpit request");});
@@ -152,8 +157,61 @@ test("the Resources route mounts its view; Reviews stays unbuilt until T4", () =
   const bare = view(createReadClients(transport), "resources");
   expect(bare).toContain('data-cockpit-state="unavailable"');
   expect(bare).not.toContain("data-resources-state");
-  query.setQueryData(["settings-tools", "mulgae", undefined], {tools: [{toolId: "mulgae", health: "compatible"}]});
   const reviews = view(cockpit, "reviews");
-  expect(reviews).toContain(cockpitCopy.unbuilt);
+  expect(reviews).toContain('data-reviews-state="loading"');
+  expect(reviews).not.toContain(cockpitCopy.unbuilt);
   expect(reviews).not.toContain("data-resources-state");
+  const bareReviews = view(createReadClients(transport), "reviews");
+  expect(bareReviews).toContain('data-cockpit-state="unavailable"');
+  expect(bareReviews).not.toContain("data-reviews-state");
+});
+
+test("Reviews never reads Haepari: the same markup and no Haepari query or request in any Haepari stop state (R2-25 (ii))", async () => {
+  const requests: {operation: string; tool: unknown}[] = [];
+  const transport = {unary: async () => {throw Error("unexpected RPC");}, stream: async () => {throw Error("unexpected stream");}};
+  const answer = (input: {operation?: string; cli?: {Cursor?: string}}) => {
+    if (input.operation === "runs list") {
+      return Response.json({data: runsPage(), page: {next_cursor: input.cli?.Cursor ? null : "c2"}, observed_at, local_ingress: true});
+    }
+    if (input.operation === "status") return Response.json({data: statusB, observed_at, local_ingress: true});
+    return Response.json({data: inspectionB, page: {next_cursor: null}, observed_at, local_ingress: true});
+  };
+  const clients = createReadClients(transport, undefined, async (operation, input) => {
+    const body = input as {tool?: unknown; operation?: string; cli?: {Cursor?: string}};
+    requests.push({operation, tool: body.tool});
+    if (operation === "Watch") return new Response(new ReadableStream(), {headers: {"Content-Type": "application/x-ndjson"}});
+    if (operation === "Focus") return new Response(null, {status: 204});
+    return answer(body);
+  });
+  const markups = new Set<string>();
+  for (const health of ["unregistered", "absent", "incompatible", "unavailable", "busy"]) {
+    const query = new QueryClient();
+    query.setQueryData(workspacesKey, create(ListWorkspacesResponseSchema, {workspaces: [{workspaceId: "work", displayName: "Work"}]}));
+    for (const key of [["settings-tools", "haepari", undefined], ["manual-settings-tools", "haepari", undefined]]) {
+      query.setQueryData(key, {tools: [{toolId: "haepari", health, registration: {enabled: health !== "unavailable"}}]});
+    }
+    query.setQueryData(["manual-settings-tools", "mulgae", "work"], {tools: [{toolId: "mulgae", health: "compatible"}]});
+    const seeded = query.getQueryCache().getAll().length;
+    markups.add(renderToStaticMarkup(<QueryClientProvider client={query}>
+      <CockpitAreaView clients={clients} route={{kind: "cockpit", area: "reviews", workspaceId: "work"}} navigate={() => {}}
+        libraryUnavailable={false} onWorkspaceChange={() => {}} />
+    </QueryClientProvider>));
+    const created = query.getQueryCache().getAll().slice(seeded).map(entry => JSON.stringify(entry.queryKey));
+    expect(created.filter(key => key.includes("haepari"))).toEqual([]);
+  }
+  expect(markups.size).toBe(1);
+  expect([...markups][0]).toContain('data-reviews-state="loading"');
+  // The Reviews client over the shared queue: a full session reaches only Mulgae.
+  const watch = new ReviewsWatch({client: clients.reviews!, queue: clients.cockpitQueue!, focus: () => "visible", checkHealth: () => {},
+    update: () => {}});
+  watch.setWorkspace("work");
+  watch.setHealth("usable", 1);
+  watch.select(RunB);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  await watch.moreRuns();
+  await watch.moreFindings();
+  watch.dispose();
+  expect(requests.length).toBeGreaterThanOrEqual(5);
+  expect(requests.every(request => request.tool === "mulgae" || request.operation === "Focus")).toBe(true);
+  expect(new Set(requests.map(request => request.operation))).toEqual(new Set(["Watch", "Invoke"]));
 });

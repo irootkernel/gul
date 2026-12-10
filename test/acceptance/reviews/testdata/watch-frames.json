@@ -1,0 +1,2391 @@
+{
+  "schema": "gul.e26-t4.reviews-watch-frames/v1",
+  "cases": [
+    {
+      "name": "fresh-subscribe",
+      "streams": [
+        {
+          "name": "fresh",
+          "runs": [
+            {
+              "subscription": "\u003cs\u003e",
+              "type": "ready"
+            },
+            {
+              "data": {
+                "omitted_count": 2,
+                "project_binding": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "project_ref": "aq:git:repo:\u003cproject\u003e",
+                "runs": [
+                  {
+                    "diagnostic_only": false,
+                    "kind": "review",
+                    "last_seq": 7,
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000a",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                    "run_state": "running",
+                    "run_type": "ordinary",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000a1"
+                  },
+                  {
+                    "context_refs": [
+                      "aq:git:repo:\u003cproject\u003e",
+                      "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                      "aq:sorage:handoff:h01",
+                      "aq:sorage:handoff:h02",
+                      "aq:sorage:handoff:h03",
+                      "aq:sorage:handoff:h04",
+                      "aq:sorage:handoff:h05",
+                      "aq:sorage:handoff:h06",
+                      "aq:sorage:handoff:h07",
+                      "aq:sorage:handoff:h08",
+                      "aq:sorage:handoff:h09",
+                      "aq:sorage:handoff:h10",
+                      "aq:sorage:handoff:h11",
+                      "aq:sorage:handoff:h12",
+                      "aq:sorage:handoff:h13",
+                      "aq:sorage:handoff:h14"
+                    ],
+                    "diagnostic_only": false,
+                    "head_oid": "1111111111111111111111111111111111111111",
+                    "kind": "review",
+                    "parent_run_id": "r_0190f000-0000-7000-8000-00000000000a",
+                    "parent_run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                    "publication_status": "committed",
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000b",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000b",
+                    "run_state": "completed",
+                    "run_type": "composite",
+                    "scope": "workspace",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000b1"
+                  },
+                  {
+                    "diagnostic_only": true,
+                    "kind": "review",
+                    "reasons": [
+                      {
+                        "category": "coordination",
+                        "code": "haepari_lock_waiting",
+                        "retryable": true
+                      }
+                    ],
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000c",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000c",
+                    "run_state": "pending",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000c1"
+                  }
+                ]
+              },
+              "observed_at": "\u003ct\u003e",
+              "source": "mulgae.runs",
+              "state": "current",
+              "tool": "mulgae",
+              "type": "snapshot"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "runs-outage-recovery",
+      "streams": [
+        {
+          "name": "outage",
+          "runs": [
+            {
+              "subscription": "\u003cs\u003e",
+              "type": "ready"
+            },
+            {
+              "data": {
+                "omitted_count": 2,
+                "project_binding": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "project_ref": "aq:git:repo:\u003cproject\u003e",
+                "runs": [
+                  {
+                    "diagnostic_only": false,
+                    "kind": "review",
+                    "last_seq": 7,
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000a",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                    "run_state": "running",
+                    "run_type": "ordinary",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000a1"
+                  },
+                  {
+                    "context_refs": [
+                      "aq:git:repo:\u003cproject\u003e",
+                      "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                      "aq:sorage:handoff:h01",
+                      "aq:sorage:handoff:h02",
+                      "aq:sorage:handoff:h03",
+                      "aq:sorage:handoff:h04",
+                      "aq:sorage:handoff:h05",
+                      "aq:sorage:handoff:h06",
+                      "aq:sorage:handoff:h07",
+                      "aq:sorage:handoff:h08",
+                      "aq:sorage:handoff:h09",
+                      "aq:sorage:handoff:h10",
+                      "aq:sorage:handoff:h11",
+                      "aq:sorage:handoff:h12",
+                      "aq:sorage:handoff:h13",
+                      "aq:sorage:handoff:h14"
+                    ],
+                    "diagnostic_only": false,
+                    "head_oid": "1111111111111111111111111111111111111111",
+                    "kind": "review",
+                    "parent_run_id": "r_0190f000-0000-7000-8000-00000000000a",
+                    "parent_run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                    "publication_status": "committed",
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000b",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000b",
+                    "run_state": "completed",
+                    "run_type": "composite",
+                    "scope": "workspace",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000b1"
+                  },
+                  {
+                    "diagnostic_only": true,
+                    "kind": "review",
+                    "reasons": [
+                      {
+                        "category": "coordination",
+                        "code": "haepari_lock_waiting",
+                        "retryable": true
+                      }
+                    ],
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000c",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000c",
+                    "run_state": "pending",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000c1"
+                  }
+                ]
+              },
+              "observed_at": "\u003ct\u003e",
+              "source": "mulgae.runs",
+              "state": "current",
+              "tool": "mulgae",
+              "type": "snapshot"
+            },
+            {
+              "data": {
+                "omitted_count": 2,
+                "project_binding": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "project_ref": "aq:git:repo:\u003cproject\u003e",
+                "runs": [
+                  {
+                    "diagnostic_only": false,
+                    "kind": "review",
+                    "last_seq": 7,
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000a",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                    "run_state": "running",
+                    "run_type": "ordinary",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000a1"
+                  },
+                  {
+                    "context_refs": [
+                      "aq:git:repo:\u003cproject\u003e",
+                      "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                      "aq:sorage:handoff:h01",
+                      "aq:sorage:handoff:h02",
+                      "aq:sorage:handoff:h03",
+                      "aq:sorage:handoff:h04",
+                      "aq:sorage:handoff:h05",
+                      "aq:sorage:handoff:h06",
+                      "aq:sorage:handoff:h07",
+                      "aq:sorage:handoff:h08",
+                      "aq:sorage:handoff:h09",
+                      "aq:sorage:handoff:h10",
+                      "aq:sorage:handoff:h11",
+                      "aq:sorage:handoff:h12",
+                      "aq:sorage:handoff:h13",
+                      "aq:sorage:handoff:h14"
+                    ],
+                    "diagnostic_only": false,
+                    "head_oid": "1111111111111111111111111111111111111111",
+                    "kind": "review",
+                    "parent_run_id": "r_0190f000-0000-7000-8000-00000000000a",
+                    "parent_run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                    "publication_status": "committed",
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000b",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000b",
+                    "run_state": "completed",
+                    "run_type": "composite",
+                    "scope": "workspace",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000b1"
+                  },
+                  {
+                    "diagnostic_only": true,
+                    "kind": "review",
+                    "reasons": [
+                      {
+                        "category": "coordination",
+                        "code": "haepari_lock_waiting",
+                        "retryable": true
+                      }
+                    ],
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000c",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000c",
+                    "run_state": "pending",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000c1"
+                  }
+                ]
+              },
+              "error": {
+                "class": "unavailable",
+                "code": "artifact_unavailable",
+                "retryable": false
+              },
+              "observed_at": "\u003ct\u003e",
+              "source": "mulgae.runs",
+              "state": "stale",
+              "tool": "mulgae",
+              "type": "snapshot"
+            },
+            {
+              "data": {
+                "omitted_count": 2,
+                "project_binding": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "project_ref": "aq:git:repo:\u003cproject\u003e",
+                "runs": [
+                  {
+                    "diagnostic_only": false,
+                    "kind": "review",
+                    "last_seq": 7,
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000a",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                    "run_state": "running",
+                    "run_type": "ordinary",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000a1"
+                  },
+                  {
+                    "context_refs": [
+                      "aq:git:repo:\u003cproject\u003e",
+                      "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                      "aq:sorage:handoff:h01",
+                      "aq:sorage:handoff:h02",
+                      "aq:sorage:handoff:h03",
+                      "aq:sorage:handoff:h04",
+                      "aq:sorage:handoff:h05",
+                      "aq:sorage:handoff:h06",
+                      "aq:sorage:handoff:h07",
+                      "aq:sorage:handoff:h08",
+                      "aq:sorage:handoff:h09",
+                      "aq:sorage:handoff:h10",
+                      "aq:sorage:handoff:h11",
+                      "aq:sorage:handoff:h12",
+                      "aq:sorage:handoff:h13",
+                      "aq:sorage:handoff:h14"
+                    ],
+                    "diagnostic_only": false,
+                    "head_oid": "1111111111111111111111111111111111111111",
+                    "kind": "review",
+                    "parent_run_id": "r_0190f000-0000-7000-8000-00000000000a",
+                    "parent_run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                    "publication_status": "committed",
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000b",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000b",
+                    "run_state": "completed",
+                    "run_type": "composite",
+                    "scope": "workspace",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000b1"
+                  },
+                  {
+                    "diagnostic_only": true,
+                    "kind": "review",
+                    "reasons": [
+                      {
+                        "category": "coordination",
+                        "code": "haepari_lock_waiting",
+                        "retryable": true
+                      }
+                    ],
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000c",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000c",
+                    "run_state": "pending",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000c1"
+                  }
+                ]
+              },
+              "observed_at": "\u003ct\u003e",
+              "source": "mulgae.runs",
+              "state": "current",
+              "tool": "mulgae",
+              "type": "snapshot"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "runs-empty",
+      "streams": [
+        {
+          "name": "empty",
+          "runs": [
+            {
+              "subscription": "\u003cs\u003e",
+              "type": "ready"
+            },
+            {
+              "data": {
+                "omitted_count": 0,
+                "project_binding": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "runs": []
+              },
+              "observed_at": "\u003ct\u003e",
+              "source": "mulgae.runs",
+              "state": "current",
+              "tool": "mulgae",
+              "type": "snapshot"
+            },
+            {
+              "data": {
+                "omitted_count": 2,
+                "project_binding": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "project_ref": "aq:git:repo:\u003cproject\u003e",
+                "runs": [
+                  {
+                    "diagnostic_only": false,
+                    "kind": "review",
+                    "last_seq": 7,
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000a",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                    "run_state": "running",
+                    "run_type": "ordinary",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000a1"
+                  },
+                  {
+                    "context_refs": [
+                      "aq:git:repo:\u003cproject\u003e",
+                      "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                      "aq:sorage:handoff:h01",
+                      "aq:sorage:handoff:h02",
+                      "aq:sorage:handoff:h03",
+                      "aq:sorage:handoff:h04",
+                      "aq:sorage:handoff:h05",
+                      "aq:sorage:handoff:h06",
+                      "aq:sorage:handoff:h07",
+                      "aq:sorage:handoff:h08",
+                      "aq:sorage:handoff:h09",
+                      "aq:sorage:handoff:h10",
+                      "aq:sorage:handoff:h11",
+                      "aq:sorage:handoff:h12",
+                      "aq:sorage:handoff:h13",
+                      "aq:sorage:handoff:h14"
+                    ],
+                    "diagnostic_only": false,
+                    "head_oid": "1111111111111111111111111111111111111111",
+                    "kind": "review",
+                    "parent_run_id": "r_0190f000-0000-7000-8000-00000000000a",
+                    "parent_run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                    "publication_status": "committed",
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000b",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000b",
+                    "run_state": "completed",
+                    "run_type": "composite",
+                    "scope": "workspace",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000b1"
+                  },
+                  {
+                    "diagnostic_only": true,
+                    "kind": "review",
+                    "reasons": [
+                      {
+                        "category": "coordination",
+                        "code": "haepari_lock_waiting",
+                        "retryable": true
+                      }
+                    ],
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000c",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000c",
+                    "run_state": "pending",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000c1"
+                  }
+                ]
+              },
+              "observed_at": "\u003ct\u003e",
+              "source": "mulgae.runs",
+              "state": "current",
+              "tool": "mulgae",
+              "type": "snapshot"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "runs-quarantine",
+      "streams": [
+        {
+          "name": "quarantine",
+          "runs": [
+            {
+              "subscription": "\u003cs\u003e",
+              "type": "ready"
+            },
+            {
+              "data": {
+                "omitted_count": 2,
+                "project_binding": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "project_ref": "aq:git:repo:\u003cproject\u003e",
+                "runs": [
+                  {
+                    "diagnostic_only": false,
+                    "kind": "review",
+                    "last_seq": 7,
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000a",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                    "run_state": "running",
+                    "run_type": "ordinary",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000a1"
+                  },
+                  {
+                    "context_refs": [
+                      "aq:git:repo:\u003cproject\u003e",
+                      "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                      "aq:sorage:handoff:h01",
+                      "aq:sorage:handoff:h02",
+                      "aq:sorage:handoff:h03",
+                      "aq:sorage:handoff:h04",
+                      "aq:sorage:handoff:h05",
+                      "aq:sorage:handoff:h06",
+                      "aq:sorage:handoff:h07",
+                      "aq:sorage:handoff:h08",
+                      "aq:sorage:handoff:h09",
+                      "aq:sorage:handoff:h10",
+                      "aq:sorage:handoff:h11",
+                      "aq:sorage:handoff:h12",
+                      "aq:sorage:handoff:h13",
+                      "aq:sorage:handoff:h14"
+                    ],
+                    "diagnostic_only": false,
+                    "head_oid": "1111111111111111111111111111111111111111",
+                    "kind": "review",
+                    "parent_run_id": "r_0190f000-0000-7000-8000-00000000000a",
+                    "parent_run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                    "publication_status": "committed",
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000b",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000b",
+                    "run_state": "completed",
+                    "run_type": "composite",
+                    "scope": "workspace",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000b1"
+                  },
+                  {
+                    "diagnostic_only": true,
+                    "kind": "review",
+                    "reasons": [
+                      {
+                        "category": "coordination",
+                        "code": "haepari_lock_waiting",
+                        "retryable": true
+                      }
+                    ],
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000c",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000c",
+                    "run_state": "pending",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000c1"
+                  }
+                ]
+              },
+              "observed_at": "\u003ct\u003e",
+              "source": "mulgae.runs",
+              "state": "current",
+              "tool": "mulgae",
+              "type": "snapshot"
+            },
+            {
+              "tool": "mulgae",
+              "type": "resync"
+            },
+            {
+              "source": "mulgae.runs",
+              "tool": "mulgae",
+              "type": "incompatible"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "status-gate-terminal",
+      "streams": [
+        {
+          "name": "local",
+          "runs": [
+            {
+              "subscription": "\u003cs\u003e",
+              "type": "ready"
+            },
+            {
+              "data": {
+                "omitted_count": 2,
+                "project_binding": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "project_ref": "aq:git:repo:\u003cproject\u003e",
+                "runs": [
+                  {
+                    "diagnostic_only": false,
+                    "kind": "review",
+                    "last_seq": 7,
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000a",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                    "run_state": "running",
+                    "run_type": "ordinary",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000a1"
+                  },
+                  {
+                    "context_refs": [
+                      "aq:git:repo:\u003cproject\u003e",
+                      "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                      "aq:sorage:handoff:h01",
+                      "aq:sorage:handoff:h02",
+                      "aq:sorage:handoff:h03",
+                      "aq:sorage:handoff:h04",
+                      "aq:sorage:handoff:h05",
+                      "aq:sorage:handoff:h06",
+                      "aq:sorage:handoff:h07",
+                      "aq:sorage:handoff:h08",
+                      "aq:sorage:handoff:h09",
+                      "aq:sorage:handoff:h10",
+                      "aq:sorage:handoff:h11",
+                      "aq:sorage:handoff:h12",
+                      "aq:sorage:handoff:h13",
+                      "aq:sorage:handoff:h14"
+                    ],
+                    "diagnostic_only": false,
+                    "head_oid": "1111111111111111111111111111111111111111",
+                    "kind": "review",
+                    "parent_run_id": "r_0190f000-0000-7000-8000-00000000000a",
+                    "parent_run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                    "publication_status": "committed",
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000b",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000b",
+                    "run_state": "completed",
+                    "run_type": "composite",
+                    "scope": "workspace",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000b1"
+                  },
+                  {
+                    "diagnostic_only": true,
+                    "kind": "review",
+                    "reasons": [
+                      {
+                        "category": "coordination",
+                        "code": "haepari_lock_waiting",
+                        "retryable": true
+                      }
+                    ],
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000c",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000c",
+                    "run_state": "pending",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000c1"
+                  }
+                ]
+              },
+              "observed_at": "\u003ct\u003e",
+              "source": "mulgae.runs",
+              "state": "current",
+              "tool": "mulgae",
+              "type": "snapshot"
+            }
+          ],
+          "status": [
+            {
+              "data": {
+                "diagnostic_only": false,
+                "kind": "review",
+                "last_seq": 7,
+                "reasons": [
+                  {
+                    "category": "provider",
+                    "code": "provider_login",
+                    "message": "login canary",
+                    "retryable": false
+                  },
+                  {
+                    "category": "provider",
+                    "code": "provider_path",
+                    "retryable": false
+                  }
+                ],
+                "role_path_completed": 1,
+                "role_path_total": 2,
+                "run_id": "r_0190f000-0000-7000-8000-00000000000a",
+                "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                "run_state": "running",
+                "run_type": "ordinary",
+                "selected_roles": [
+                  "logic",
+                  "security"
+                ],
+                "session_id": "s_0190f000-0000-7000-8000-0000000000a1"
+              },
+              "observed_at": "\u003ct\u003e",
+              "source": "mulgae.status",
+              "state": "current",
+              "tool": "mulgae",
+              "type": "snapshot"
+            },
+            {
+              "data": {
+                "completed_at": "2026-12-10T00:10:00Z",
+                "diagnostic_only": false,
+                "kind": "review",
+                "last_seq": 7,
+                "publication_receipt": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "publication_status": "committed",
+                "reasons": [
+                  {
+                    "category": "provider",
+                    "code": "provider_login",
+                    "message": "login canary",
+                    "retryable": false
+                  },
+                  {
+                    "category": "provider",
+                    "code": "provider_path",
+                    "retryable": false
+                  }
+                ],
+                "role_path_completed": 2,
+                "role_path_total": 2,
+                "run_id": "r_0190f000-0000-7000-8000-00000000000a",
+                "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                "run_state": "completed",
+                "run_type": "ordinary",
+                "selected_roles": [
+                  "logic",
+                  "security"
+                ],
+                "session_id": "s_0190f000-0000-7000-8000-0000000000a1"
+              },
+              "observed_at": "\u003ct\u003e",
+              "source": "mulgae.status",
+              "state": "current",
+              "tool": "mulgae",
+              "type": "snapshot"
+            }
+          ],
+          "terminal": [
+            {
+              "data": {
+                "ci_decision": "pass",
+                "composite_attempts": [
+                  {
+                    "attempt_id": "1",
+                    "availability": "available",
+                    "publication_receipt": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                    "reused": false,
+                    "review_id": "review-b1",
+                    "role": "security",
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000b",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000b1"
+                  }
+                ],
+                "content_verdict": "pass",
+                "context_refs": [
+                  "aq:git:repo:\u003cproject\u003e",
+                  "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                  "aq:sorage:handoff:h01",
+                  "aq:sorage:handoff:h02",
+                  "aq:sorage:handoff:h03",
+                  "aq:sorage:handoff:h04",
+                  "aq:sorage:handoff:h05",
+                  "aq:sorage:handoff:h06",
+                  "aq:sorage:handoff:h07",
+                  "aq:sorage:handoff:h08",
+                  "aq:sorage:handoff:h09",
+                  "aq:sorage:handoff:h10",
+                  "aq:sorage:handoff:h11",
+                  "aq:sorage:handoff:h12",
+                  "aq:sorage:handoff:h13",
+                  "aq:sorage:handoff:h14"
+                ],
+                "coverage_status": "complete",
+                "diagnostic_only": false,
+                "finding_count": 4,
+                "findings": [
+                  {
+                    "confidence": "high",
+                    "id": "F001",
+                    "lifecycle": "open",
+                    "role": "security",
+                    "severity": "high",
+                    "title": "\u003cimg src=x onerror=alert(1)\u003e"
+                  },
+                  {
+                    "id": "F002",
+                    "lifecycle": "open",
+                    "role": "logic",
+                    "severity": "medium"
+                  },
+                  {
+                    "id": "F003",
+                    "lifecycle": "open",
+                    "role": "logic",
+                    "severity": "low"
+                  }
+                ],
+                "head_oid": "1111111111111111111111111111111111111111",
+                "minimum_severity": "low",
+                "parent_run_id": "r_0190f000-0000-7000-8000-00000000000a",
+                "parent_run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                "publication_receipt": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "publication_state": "committed",
+                "requirements": {
+                  "availability": "available",
+                  "evaluated_count": 1,
+                  "items": [
+                    {
+                      "content_byte_length": 64,
+                      "content_sha256": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                      "origin": "objective",
+                      "owner_role": "security",
+                      "reason": "covered",
+                      "requirement_id": "REQ-1",
+                      "verdict": "met"
+                    }
+                  ],
+                  "selected_count": 1
+                },
+                "returned_count": 3,
+                "review_id": "review-a",
+                "role_reports": [
+                  {
+                    "byte_length": 128,
+                    "role": "security",
+                    "sha256": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+                  }
+                ],
+                "run_id": "r_0190f000-0000-7000-8000-00000000000a",
+                "run_state": "completed",
+                "run_type": "composite",
+                "scope": "workspace",
+                "session_id": "s_0190f000-0000-7000-8000-0000000000a1"
+              },
+              "observed_at": "\u003ct\u003e",
+              "source": "mulgae.inspect",
+              "state": "current",
+              "tool": "mulgae",
+              "type": "event"
+            },
+            {
+              "data": {
+                "finding_count": 4,
+                "findings": [
+                  {
+                    "id": "F004",
+                    "lifecycle": "open",
+                    "role": "testing",
+                    "severity": "low",
+                    "title": "Second page"
+                  }
+                ],
+                "minimum_severity": "low",
+                "returned_count": 1
+              },
+              "observed_at": "\u003ct\u003e",
+              "source": "mulgae.findings",
+              "state": "current",
+              "tool": "mulgae",
+              "type": "event"
+            }
+          ]
+        },
+        {
+          "name": "remote",
+          "runs": [
+            {
+              "subscription": "\u003cs\u003e",
+              "type": "ready"
+            },
+            {
+              "data": {
+                "omitted_count": 2,
+                "project_binding": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "project_ref": "aq:git:repo:\u003cproject\u003e",
+                "runs": [
+                  {
+                    "diagnostic_only": false,
+                    "kind": "review",
+                    "last_seq": 7,
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000a",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                    "run_state": "running",
+                    "run_type": "ordinary",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000a1"
+                  },
+                  {
+                    "context_refs": [
+                      "aq:git:repo:\u003cproject\u003e",
+                      "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                      "aq:sorage:handoff:h01",
+                      "aq:sorage:handoff:h02",
+                      "aq:sorage:handoff:h03",
+                      "aq:sorage:handoff:h04",
+                      "aq:sorage:handoff:h05",
+                      "aq:sorage:handoff:h06",
+                      "aq:sorage:handoff:h07",
+                      "aq:sorage:handoff:h08",
+                      "aq:sorage:handoff:h09",
+                      "aq:sorage:handoff:h10",
+                      "aq:sorage:handoff:h11",
+                      "aq:sorage:handoff:h12",
+                      "aq:sorage:handoff:h13",
+                      "aq:sorage:handoff:h14"
+                    ],
+                    "diagnostic_only": false,
+                    "head_oid": "1111111111111111111111111111111111111111",
+                    "kind": "review",
+                    "parent_run_id": "r_0190f000-0000-7000-8000-00000000000a",
+                    "parent_run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                    "publication_status": "committed",
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000b",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000b",
+                    "run_state": "completed",
+                    "run_type": "composite",
+                    "scope": "workspace",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000b1"
+                  },
+                  {
+                    "diagnostic_only": true,
+                    "kind": "review",
+                    "reasons": [
+                      {
+                        "category": "coordination",
+                        "code": "haepari_lock_waiting",
+                        "retryable": true
+                      }
+                    ],
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000c",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000c",
+                    "run_state": "pending",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000c1"
+                  }
+                ]
+              },
+              "observed_at": "\u003ct\u003e",
+              "source": "mulgae.runs",
+              "state": "current",
+              "tool": "mulgae",
+              "type": "snapshot"
+            }
+          ],
+          "status": [
+            {
+              "data": {
+                "diagnostic_only": false,
+                "kind": "review",
+                "last_seq": 7,
+                "reasons": [
+                  {
+                    "category": "provider",
+                    "code": "provider_login",
+                    "retryable": false
+                  },
+                  {
+                    "category": "provider",
+                    "code": "provider_path",
+                    "retryable": false
+                  }
+                ],
+                "role_path_completed": 1,
+                "role_path_total": 2,
+                "run_id": "r_0190f000-0000-7000-8000-00000000000a",
+                "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                "run_state": "running",
+                "run_type": "ordinary",
+                "selected_roles": [
+                  "logic",
+                  "security"
+                ],
+                "session_id": "s_0190f000-0000-7000-8000-0000000000a1"
+              },
+              "observed_at": "\u003ct\u003e",
+              "source": "mulgae.status",
+              "state": "current",
+              "tool": "mulgae",
+              "type": "snapshot"
+            },
+            {
+              "data": {
+                "completed_at": "2026-12-10T00:10:00Z",
+                "diagnostic_only": false,
+                "kind": "review",
+                "last_seq": 7,
+                "publication_receipt": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "publication_status": "committed",
+                "reasons": [
+                  {
+                    "category": "provider",
+                    "code": "provider_login",
+                    "retryable": false
+                  },
+                  {
+                    "category": "provider",
+                    "code": "provider_path",
+                    "retryable": false
+                  }
+                ],
+                "role_path_completed": 2,
+                "role_path_total": 2,
+                "run_id": "r_0190f000-0000-7000-8000-00000000000a",
+                "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                "run_state": "completed",
+                "run_type": "ordinary",
+                "selected_roles": [
+                  "logic",
+                  "security"
+                ],
+                "session_id": "s_0190f000-0000-7000-8000-0000000000a1"
+              },
+              "observed_at": "\u003ct\u003e",
+              "source": "mulgae.status",
+              "state": "current",
+              "tool": "mulgae",
+              "type": "snapshot"
+            }
+          ],
+          "terminal": [
+            {
+              "data": {
+                "ci_decision": "pass",
+                "composite_attempts": [
+                  {
+                    "attempt_id": "1",
+                    "availability": "available",
+                    "publication_receipt": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                    "reused": false,
+                    "review_id": "review-b1",
+                    "role": "security",
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000b",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000b1"
+                  }
+                ],
+                "content_verdict": "pass",
+                "context_refs": [
+                  "aq:git:repo:\u003cproject\u003e",
+                  "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                  "aq:sorage:handoff:h01",
+                  "aq:sorage:handoff:h02",
+                  "aq:sorage:handoff:h03",
+                  "aq:sorage:handoff:h04",
+                  "aq:sorage:handoff:h05",
+                  "aq:sorage:handoff:h06",
+                  "aq:sorage:handoff:h07",
+                  "aq:sorage:handoff:h08",
+                  "aq:sorage:handoff:h09",
+                  "aq:sorage:handoff:h10",
+                  "aq:sorage:handoff:h11",
+                  "aq:sorage:handoff:h12",
+                  "aq:sorage:handoff:h13",
+                  "aq:sorage:handoff:h14"
+                ],
+                "coverage_status": "complete",
+                "diagnostic_only": false,
+                "finding_count": 4,
+                "findings": [
+                  {
+                    "confidence": "high",
+                    "id": "F001",
+                    "lifecycle": "open",
+                    "role": "security",
+                    "severity": "high",
+                    "title": "\u003cimg src=x onerror=alert(1)\u003e"
+                  },
+                  {
+                    "id": "F002",
+                    "lifecycle": "open",
+                    "role": "logic",
+                    "severity": "medium"
+                  },
+                  {
+                    "id": "F003",
+                    "lifecycle": "open",
+                    "role": "logic",
+                    "severity": "low"
+                  }
+                ],
+                "head_oid": "1111111111111111111111111111111111111111",
+                "minimum_severity": "low",
+                "parent_run_id": "r_0190f000-0000-7000-8000-00000000000a",
+                "parent_run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                "publication_receipt": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "publication_state": "committed",
+                "requirements": {
+                  "availability": "available",
+                  "evaluated_count": 1,
+                  "items": [
+                    {
+                      "content_byte_length": 64,
+                      "content_sha256": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                      "origin": "objective",
+                      "owner_role": "security",
+                      "reason": "covered",
+                      "requirement_id": "REQ-1",
+                      "verdict": "met"
+                    }
+                  ],
+                  "selected_count": 1
+                },
+                "returned_count": 3,
+                "review_id": "review-a",
+                "role_reports": [
+                  {
+                    "byte_length": 128,
+                    "role": "security",
+                    "sha256": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+                  }
+                ],
+                "run_id": "r_0190f000-0000-7000-8000-00000000000a",
+                "run_state": "completed",
+                "run_type": "composite",
+                "scope": "workspace",
+                "session_id": "s_0190f000-0000-7000-8000-0000000000a1"
+              },
+              "observed_at": "\u003ct\u003e",
+              "source": "mulgae.inspect",
+              "state": "current",
+              "tool": "mulgae",
+              "type": "event"
+            },
+            {
+              "data": {
+                "finding_count": 4,
+                "findings": [
+                  {
+                    "id": "F004",
+                    "lifecycle": "open",
+                    "role": "testing",
+                    "severity": "low",
+                    "title": "Second page"
+                  }
+                ],
+                "minimum_severity": "low",
+                "returned_count": 1
+              },
+              "observed_at": "\u003ct\u003e",
+              "source": "mulgae.findings",
+              "state": "current",
+              "tool": "mulgae",
+              "type": "event"
+            }
+          ]
+        },
+        {
+          "name": "gated",
+          "runs": [
+            {
+              "subscription": "\u003cs\u003e",
+              "type": "ready"
+            },
+            {
+              "data": {
+                "omitted_count": 2,
+                "project_binding": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "project_ref": "aq:git:repo:\u003cproject\u003e",
+                "runs": [
+                  {
+                    "diagnostic_only": false,
+                    "kind": "review",
+                    "last_seq": 7,
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000a",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                    "run_state": "running",
+                    "run_type": "ordinary",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000a1"
+                  },
+                  {
+                    "context_refs": [
+                      "aq:git:repo:\u003cproject\u003e",
+                      "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                      "aq:sorage:handoff:h01",
+                      "aq:sorage:handoff:h02",
+                      "aq:sorage:handoff:h03",
+                      "aq:sorage:handoff:h04",
+                      "aq:sorage:handoff:h05",
+                      "aq:sorage:handoff:h06",
+                      "aq:sorage:handoff:h07",
+                      "aq:sorage:handoff:h08",
+                      "aq:sorage:handoff:h09",
+                      "aq:sorage:handoff:h10",
+                      "aq:sorage:handoff:h11",
+                      "aq:sorage:handoff:h12",
+                      "aq:sorage:handoff:h13",
+                      "aq:sorage:handoff:h14"
+                    ],
+                    "diagnostic_only": false,
+                    "head_oid": "1111111111111111111111111111111111111111",
+                    "kind": "review",
+                    "parent_run_id": "r_0190f000-0000-7000-8000-00000000000a",
+                    "parent_run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                    "publication_status": "committed",
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000b",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000b",
+                    "run_state": "completed",
+                    "run_type": "composite",
+                    "scope": "workspace",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000b1"
+                  },
+                  {
+                    "diagnostic_only": true,
+                    "kind": "review",
+                    "reasons": [
+                      {
+                        "category": "coordination",
+                        "code": "haepari_lock_waiting",
+                        "retryable": true
+                      }
+                    ],
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000c",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000c",
+                    "run_state": "pending",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000c1"
+                  }
+                ]
+              },
+              "observed_at": "\u003ct\u003e",
+              "source": "mulgae.runs",
+              "state": "current",
+              "tool": "mulgae",
+              "type": "snapshot"
+            }
+          ],
+          "status": [
+            {
+              "source": "mulgae.status",
+              "state": "busy",
+              "tool": "mulgae",
+              "type": "snapshot"
+            },
+            {
+              "data": {
+                "completed_at": "2026-12-10T00:10:00Z",
+                "diagnostic_only": false,
+                "kind": "review",
+                "last_seq": 7,
+                "publication_receipt": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "publication_status": "committed",
+                "reasons": [
+                  {
+                    "category": "provider",
+                    "code": "provider_login",
+                    "message": "login canary",
+                    "retryable": false
+                  },
+                  {
+                    "category": "provider",
+                    "code": "provider_path",
+                    "retryable": false
+                  }
+                ],
+                "role_path_completed": 2,
+                "role_path_total": 2,
+                "run_id": "r_0190f000-0000-7000-8000-00000000000b",
+                "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000b",
+                "run_state": "completed",
+                "run_type": "ordinary",
+                "selected_roles": [
+                  "logic",
+                  "security"
+                ],
+                "session_id": "s_0190f000-0000-7000-8000-0000000000b1"
+              },
+              "observed_at": "\u003ct\u003e",
+              "source": "mulgae.status",
+              "state": "current",
+              "tool": "mulgae",
+              "type": "snapshot"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "late-terminal",
+      "streams": [
+        {
+          "name": "late",
+          "runs": [
+            {
+              "subscription": "\u003cs\u003e",
+              "type": "ready"
+            },
+            {
+              "data": {
+                "omitted_count": 2,
+                "project_binding": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "project_ref": "aq:git:repo:\u003cproject\u003e",
+                "runs": [
+                  {
+                    "diagnostic_only": false,
+                    "kind": "review",
+                    "last_seq": 7,
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000a",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                    "run_state": "running",
+                    "run_type": "ordinary",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000a1"
+                  },
+                  {
+                    "context_refs": [
+                      "aq:git:repo:\u003cproject\u003e",
+                      "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                      "aq:sorage:handoff:h01",
+                      "aq:sorage:handoff:h02",
+                      "aq:sorage:handoff:h03",
+                      "aq:sorage:handoff:h04",
+                      "aq:sorage:handoff:h05",
+                      "aq:sorage:handoff:h06",
+                      "aq:sorage:handoff:h07",
+                      "aq:sorage:handoff:h08",
+                      "aq:sorage:handoff:h09",
+                      "aq:sorage:handoff:h10",
+                      "aq:sorage:handoff:h11",
+                      "aq:sorage:handoff:h12",
+                      "aq:sorage:handoff:h13",
+                      "aq:sorage:handoff:h14"
+                    ],
+                    "diagnostic_only": false,
+                    "head_oid": "1111111111111111111111111111111111111111",
+                    "kind": "review",
+                    "parent_run_id": "r_0190f000-0000-7000-8000-00000000000a",
+                    "parent_run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                    "publication_status": "committed",
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000b",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000b",
+                    "run_state": "completed",
+                    "run_type": "composite",
+                    "scope": "workspace",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000b1"
+                  },
+                  {
+                    "diagnostic_only": true,
+                    "kind": "review",
+                    "reasons": [
+                      {
+                        "category": "coordination",
+                        "code": "haepari_lock_waiting",
+                        "retryable": true
+                      }
+                    ],
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000c",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000c",
+                    "run_state": "pending",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000c1"
+                  }
+                ]
+              },
+              "observed_at": "\u003ct\u003e",
+              "source": "mulgae.runs",
+              "state": "current",
+              "tool": "mulgae",
+              "type": "snapshot"
+            }
+          ],
+          "status": [
+            {
+              "data": {
+                "completed_at": "2026-12-10T00:10:00Z",
+                "diagnostic_only": false,
+                "kind": "review",
+                "last_seq": 7,
+                "publication_receipt": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "publication_status": "committed",
+                "reasons": [
+                  {
+                    "category": "provider",
+                    "code": "provider_login",
+                    "retryable": false
+                  },
+                  {
+                    "category": "provider",
+                    "code": "provider_path",
+                    "retryable": false
+                  }
+                ],
+                "role_path_completed": 2,
+                "role_path_total": 2,
+                "run_id": "r_0190f000-0000-7000-8000-00000000000a",
+                "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                "run_state": "completed",
+                "run_type": "ordinary",
+                "selected_roles": [
+                  "logic",
+                  "security"
+                ],
+                "session_id": "s_0190f000-0000-7000-8000-0000000000a1"
+              },
+              "observed_at": "\u003ct\u003e",
+              "source": "mulgae.status",
+              "state": "current",
+              "tool": "mulgae",
+              "type": "snapshot"
+            }
+          ],
+          "terminal": [
+            {
+              "data": {
+                "ci_decision": "pass",
+                "composite_attempts": [
+                  {
+                    "attempt_id": "1",
+                    "availability": "available",
+                    "publication_receipt": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                    "reused": false,
+                    "review_id": "review-b1",
+                    "role": "security",
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000b",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000b1"
+                  }
+                ],
+                "content_verdict": "pass",
+                "context_refs": [
+                  "aq:git:repo:\u003cproject\u003e",
+                  "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                  "aq:sorage:handoff:h01",
+                  "aq:sorage:handoff:h02",
+                  "aq:sorage:handoff:h03",
+                  "aq:sorage:handoff:h04",
+                  "aq:sorage:handoff:h05",
+                  "aq:sorage:handoff:h06",
+                  "aq:sorage:handoff:h07",
+                  "aq:sorage:handoff:h08",
+                  "aq:sorage:handoff:h09",
+                  "aq:sorage:handoff:h10",
+                  "aq:sorage:handoff:h11",
+                  "aq:sorage:handoff:h12",
+                  "aq:sorage:handoff:h13",
+                  "aq:sorage:handoff:h14"
+                ],
+                "coverage_status": "complete",
+                "diagnostic_only": false,
+                "finding_count": 4,
+                "findings": [
+                  {
+                    "confidence": "high",
+                    "id": "F001",
+                    "lifecycle": "open",
+                    "role": "security",
+                    "severity": "high",
+                    "title": "\u003cimg src=x onerror=alert(1)\u003e"
+                  },
+                  {
+                    "id": "F002",
+                    "lifecycle": "open",
+                    "role": "logic",
+                    "severity": "medium"
+                  },
+                  {
+                    "id": "F003",
+                    "lifecycle": "open",
+                    "role": "logic",
+                    "severity": "low"
+                  }
+                ],
+                "head_oid": "1111111111111111111111111111111111111111",
+                "minimum_severity": "low",
+                "parent_run_id": "r_0190f000-0000-7000-8000-00000000000a",
+                "parent_run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                "publication_receipt": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "publication_state": "committed",
+                "requirements": {
+                  "availability": "available",
+                  "evaluated_count": 1,
+                  "items": [
+                    {
+                      "content_byte_length": 64,
+                      "content_sha256": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                      "origin": "objective",
+                      "owner_role": "security",
+                      "reason": "covered",
+                      "requirement_id": "REQ-1",
+                      "verdict": "met"
+                    }
+                  ],
+                  "selected_count": 1
+                },
+                "returned_count": 3,
+                "review_id": "review-a",
+                "role_reports": [
+                  {
+                    "byte_length": 128,
+                    "role": "security",
+                    "sha256": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+                  }
+                ],
+                "run_id": "r_0190f000-0000-7000-8000-00000000000a",
+                "run_state": "completed",
+                "run_type": "composite",
+                "scope": "workspace",
+                "session_id": "s_0190f000-0000-7000-8000-0000000000a1"
+              },
+              "observed_at": "\u003ct\u003e",
+              "source": "mulgae.inspect",
+              "state": "current",
+              "tool": "mulgae",
+              "type": "event"
+            },
+            {
+              "data": {
+                "finding_count": 4,
+                "findings": [
+                  {
+                    "id": "F004",
+                    "lifecycle": "open",
+                    "role": "testing",
+                    "severity": "low",
+                    "title": "Second page"
+                  }
+                ],
+                "minimum_severity": "low",
+                "returned_count": 1
+              },
+              "observed_at": "\u003ct\u003e",
+              "source": "mulgae.findings",
+              "state": "current",
+              "tool": "mulgae",
+              "type": "event"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "visibility-terminal",
+      "streams": [
+        {
+          "name": "rebuild",
+          "runs": [
+            {
+              "subscription": "\u003cs\u003e",
+              "type": "ready"
+            },
+            {
+              "data": {
+                "omitted_count": 2,
+                "project_binding": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "project_ref": "aq:git:repo:\u003cproject\u003e",
+                "runs": [
+                  {
+                    "diagnostic_only": false,
+                    "kind": "review",
+                    "last_seq": 7,
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000a",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                    "run_state": "running",
+                    "run_type": "ordinary",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000a1"
+                  },
+                  {
+                    "context_refs": [
+                      "aq:git:repo:\u003cproject\u003e",
+                      "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                      "aq:sorage:handoff:h01",
+                      "aq:sorage:handoff:h02",
+                      "aq:sorage:handoff:h03",
+                      "aq:sorage:handoff:h04",
+                      "aq:sorage:handoff:h05",
+                      "aq:sorage:handoff:h06",
+                      "aq:sorage:handoff:h07",
+                      "aq:sorage:handoff:h08",
+                      "aq:sorage:handoff:h09",
+                      "aq:sorage:handoff:h10",
+                      "aq:sorage:handoff:h11",
+                      "aq:sorage:handoff:h12",
+                      "aq:sorage:handoff:h13",
+                      "aq:sorage:handoff:h14"
+                    ],
+                    "diagnostic_only": false,
+                    "head_oid": "1111111111111111111111111111111111111111",
+                    "kind": "review",
+                    "parent_run_id": "r_0190f000-0000-7000-8000-00000000000a",
+                    "parent_run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                    "publication_status": "committed",
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000b",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000b",
+                    "run_state": "completed",
+                    "run_type": "composite",
+                    "scope": "workspace",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000b1"
+                  },
+                  {
+                    "diagnostic_only": true,
+                    "kind": "review",
+                    "reasons": [
+                      {
+                        "category": "coordination",
+                        "code": "haepari_lock_waiting",
+                        "retryable": true
+                      }
+                    ],
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000c",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000c",
+                    "run_state": "pending",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000c1"
+                  }
+                ]
+              },
+              "observed_at": "\u003ct\u003e",
+              "source": "mulgae.runs",
+              "state": "current",
+              "tool": "mulgae",
+              "type": "snapshot"
+            }
+          ],
+          "status": [
+            {
+              "data": {
+                "diagnostic_only": false,
+                "kind": "review",
+                "last_seq": 7,
+                "reasons": [
+                  {
+                    "category": "provider",
+                    "code": "provider_login",
+                    "retryable": false
+                  },
+                  {
+                    "category": "provider",
+                    "code": "provider_path",
+                    "retryable": false
+                  }
+                ],
+                "role_path_completed": 1,
+                "role_path_total": 2,
+                "run_id": "r_0190f000-0000-7000-8000-00000000000a",
+                "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                "run_state": "running",
+                "run_type": "ordinary",
+                "selected_roles": [
+                  "logic",
+                  "security"
+                ],
+                "session_id": "s_0190f000-0000-7000-8000-0000000000a1"
+              },
+              "observed_at": "\u003ct\u003e",
+              "source": "mulgae.status",
+              "state": "current",
+              "tool": "mulgae",
+              "type": "snapshot"
+            },
+            {
+              "data": {
+                "completed_at": "2026-12-10T00:10:00Z",
+                "diagnostic_only": false,
+                "kind": "review",
+                "last_seq": 7,
+                "publication_receipt": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "publication_status": "committed",
+                "reasons": [
+                  {
+                    "category": "provider",
+                    "code": "provider_login",
+                    "retryable": false
+                  },
+                  {
+                    "category": "provider",
+                    "code": "provider_path",
+                    "retryable": false
+                  }
+                ],
+                "role_path_completed": 2,
+                "role_path_total": 2,
+                "run_id": "r_0190f000-0000-7000-8000-00000000000a",
+                "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                "run_state": "completed",
+                "run_type": "ordinary",
+                "selected_roles": [
+                  "logic",
+                  "security"
+                ],
+                "session_id": "s_0190f000-0000-7000-8000-0000000000a1"
+              },
+              "observed_at": "\u003ct\u003e",
+              "source": "mulgae.status",
+              "state": "current",
+              "tool": "mulgae",
+              "type": "snapshot"
+            }
+          ],
+          "terminal": [
+            {
+              "data": {
+                "ci_decision": "pass",
+                "composite_attempts": [
+                  {
+                    "attempt_id": "1",
+                    "availability": "available",
+                    "publication_receipt": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                    "reused": false,
+                    "review_id": "review-b1",
+                    "role": "security",
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000b",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000b1"
+                  }
+                ],
+                "content_verdict": "pass",
+                "context_refs": [
+                  "aq:git:repo:\u003cproject\u003e",
+                  "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                  "aq:sorage:handoff:h01",
+                  "aq:sorage:handoff:h02",
+                  "aq:sorage:handoff:h03",
+                  "aq:sorage:handoff:h04",
+                  "aq:sorage:handoff:h05",
+                  "aq:sorage:handoff:h06",
+                  "aq:sorage:handoff:h07",
+                  "aq:sorage:handoff:h08",
+                  "aq:sorage:handoff:h09",
+                  "aq:sorage:handoff:h10",
+                  "aq:sorage:handoff:h11",
+                  "aq:sorage:handoff:h12",
+                  "aq:sorage:handoff:h13",
+                  "aq:sorage:handoff:h14"
+                ],
+                "coverage_status": "complete",
+                "diagnostic_only": false,
+                "finding_count": 4,
+                "findings": [
+                  {
+                    "confidence": "high",
+                    "id": "F001",
+                    "lifecycle": "open",
+                    "role": "security",
+                    "severity": "high",
+                    "title": "\u003cimg src=x onerror=alert(1)\u003e"
+                  },
+                  {
+                    "id": "F002",
+                    "lifecycle": "open",
+                    "role": "logic",
+                    "severity": "medium"
+                  },
+                  {
+                    "id": "F003",
+                    "lifecycle": "open",
+                    "role": "logic",
+                    "severity": "low"
+                  }
+                ],
+                "head_oid": "1111111111111111111111111111111111111111",
+                "minimum_severity": "low",
+                "parent_run_id": "r_0190f000-0000-7000-8000-00000000000a",
+                "parent_run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                "publication_receipt": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "publication_state": "committed",
+                "requirements": {
+                  "availability": "available",
+                  "evaluated_count": 1,
+                  "items": [
+                    {
+                      "content_byte_length": 64,
+                      "content_sha256": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                      "origin": "objective",
+                      "owner_role": "security",
+                      "reason": "covered",
+                      "requirement_id": "REQ-1",
+                      "verdict": "met"
+                    }
+                  ],
+                  "selected_count": 1
+                },
+                "returned_count": 3,
+                "review_id": "review-a",
+                "role_reports": [
+                  {
+                    "byte_length": 128,
+                    "role": "security",
+                    "sha256": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+                  }
+                ],
+                "run_id": "r_0190f000-0000-7000-8000-00000000000a",
+                "run_state": "completed",
+                "run_type": "composite",
+                "scope": "workspace",
+                "session_id": "s_0190f000-0000-7000-8000-0000000000a1"
+              },
+              "observed_at": "\u003ct\u003e",
+              "source": "mulgae.inspect",
+              "state": "current",
+              "tool": "mulgae",
+              "type": "event"
+            },
+            {
+              "data": {
+                "finding_count": 4,
+                "findings": [
+                  {
+                    "id": "F004",
+                    "lifecycle": "open",
+                    "role": "testing",
+                    "severity": "low",
+                    "title": "Second page"
+                  }
+                ],
+                "minimum_severity": "low",
+                "returned_count": 1
+              },
+              "observed_at": "\u003ct\u003e",
+              "source": "mulgae.findings",
+              "state": "current",
+              "tool": "mulgae",
+              "type": "event"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "per-run-outcomes",
+      "streams": [
+        {
+          "name": "run-missing",
+          "runs": [
+            {
+              "subscription": "\u003cs\u003e",
+              "type": "ready"
+            },
+            {
+              "data": {
+                "omitted_count": 2,
+                "project_binding": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "project_ref": "aq:git:repo:\u003cproject\u003e",
+                "runs": [
+                  {
+                    "diagnostic_only": false,
+                    "kind": "review",
+                    "last_seq": 7,
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000a",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                    "run_state": "running",
+                    "run_type": "ordinary",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000a1"
+                  },
+                  {
+                    "context_refs": [
+                      "aq:git:repo:\u003cproject\u003e",
+                      "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                      "aq:sorage:handoff:h01",
+                      "aq:sorage:handoff:h02",
+                      "aq:sorage:handoff:h03",
+                      "aq:sorage:handoff:h04",
+                      "aq:sorage:handoff:h05",
+                      "aq:sorage:handoff:h06",
+                      "aq:sorage:handoff:h07",
+                      "aq:sorage:handoff:h08",
+                      "aq:sorage:handoff:h09",
+                      "aq:sorage:handoff:h10",
+                      "aq:sorage:handoff:h11",
+                      "aq:sorage:handoff:h12",
+                      "aq:sorage:handoff:h13",
+                      "aq:sorage:handoff:h14"
+                    ],
+                    "diagnostic_only": false,
+                    "head_oid": "1111111111111111111111111111111111111111",
+                    "kind": "review",
+                    "parent_run_id": "r_0190f000-0000-7000-8000-00000000000a",
+                    "parent_run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                    "publication_status": "committed",
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000b",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000b",
+                    "run_state": "completed",
+                    "run_type": "composite",
+                    "scope": "workspace",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000b1"
+                  },
+                  {
+                    "diagnostic_only": true,
+                    "kind": "review",
+                    "reasons": [
+                      {
+                        "category": "coordination",
+                        "code": "haepari_lock_waiting",
+                        "retryable": true
+                      }
+                    ],
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000c",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000c",
+                    "run_state": "pending",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000c1"
+                  }
+                ]
+              },
+              "observed_at": "\u003ct\u003e",
+              "source": "mulgae.runs",
+              "state": "current",
+              "tool": "mulgae",
+              "type": "snapshot"
+            }
+          ],
+          "status": [
+            {
+              "error": {
+                "class": "target_missing",
+                "code": "run_not_found",
+                "retryable": false
+              },
+              "observed_at": "\u003ct\u003e",
+              "source": "mulgae.status",
+              "state": "target_missing",
+              "tool": "mulgae",
+              "type": "snapshot"
+            }
+          ]
+        },
+        {
+          "name": "run-security",
+          "runs": [
+            {
+              "subscription": "\u003cs\u003e",
+              "type": "ready"
+            },
+            {
+              "data": {
+                "omitted_count": 2,
+                "project_binding": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "project_ref": "aq:git:repo:\u003cproject\u003e",
+                "runs": [
+                  {
+                    "diagnostic_only": false,
+                    "kind": "review",
+                    "last_seq": 7,
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000a",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                    "run_state": "running",
+                    "run_type": "ordinary",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000a1"
+                  },
+                  {
+                    "context_refs": [
+                      "aq:git:repo:\u003cproject\u003e",
+                      "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                      "aq:sorage:handoff:h01",
+                      "aq:sorage:handoff:h02",
+                      "aq:sorage:handoff:h03",
+                      "aq:sorage:handoff:h04",
+                      "aq:sorage:handoff:h05",
+                      "aq:sorage:handoff:h06",
+                      "aq:sorage:handoff:h07",
+                      "aq:sorage:handoff:h08",
+                      "aq:sorage:handoff:h09",
+                      "aq:sorage:handoff:h10",
+                      "aq:sorage:handoff:h11",
+                      "aq:sorage:handoff:h12",
+                      "aq:sorage:handoff:h13",
+                      "aq:sorage:handoff:h14"
+                    ],
+                    "diagnostic_only": false,
+                    "head_oid": "1111111111111111111111111111111111111111",
+                    "kind": "review",
+                    "parent_run_id": "r_0190f000-0000-7000-8000-00000000000a",
+                    "parent_run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                    "publication_status": "committed",
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000b",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000b",
+                    "run_state": "completed",
+                    "run_type": "composite",
+                    "scope": "workspace",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000b1"
+                  },
+                  {
+                    "diagnostic_only": true,
+                    "kind": "review",
+                    "reasons": [
+                      {
+                        "category": "coordination",
+                        "code": "haepari_lock_waiting",
+                        "retryable": true
+                      }
+                    ],
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000c",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000c",
+                    "run_state": "pending",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000c1"
+                  }
+                ]
+              },
+              "observed_at": "\u003ct\u003e",
+              "source": "mulgae.runs",
+              "state": "current",
+              "tool": "mulgae",
+              "type": "snapshot"
+            }
+          ],
+          "status": [
+            {
+              "error": {
+                "class": "fix_request",
+                "code": "security_rejected",
+                "retryable": false
+              },
+              "observed_at": "\u003ct\u003e",
+              "source": "mulgae.status",
+              "state": "unavailable",
+              "tool": "mulgae",
+              "type": "snapshot"
+            }
+          ]
+        },
+        {
+          "name": "run-unavailable",
+          "runs": [
+            {
+              "subscription": "\u003cs\u003e",
+              "type": "ready"
+            },
+            {
+              "data": {
+                "omitted_count": 2,
+                "project_binding": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "project_ref": "aq:git:repo:\u003cproject\u003e",
+                "runs": [
+                  {
+                    "diagnostic_only": false,
+                    "kind": "review",
+                    "last_seq": 7,
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000a",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                    "run_state": "running",
+                    "run_type": "ordinary",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000a1"
+                  },
+                  {
+                    "context_refs": [
+                      "aq:git:repo:\u003cproject\u003e",
+                      "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                      "aq:sorage:handoff:h01",
+                      "aq:sorage:handoff:h02",
+                      "aq:sorage:handoff:h03",
+                      "aq:sorage:handoff:h04",
+                      "aq:sorage:handoff:h05",
+                      "aq:sorage:handoff:h06",
+                      "aq:sorage:handoff:h07",
+                      "aq:sorage:handoff:h08",
+                      "aq:sorage:handoff:h09",
+                      "aq:sorage:handoff:h10",
+                      "aq:sorage:handoff:h11",
+                      "aq:sorage:handoff:h12",
+                      "aq:sorage:handoff:h13",
+                      "aq:sorage:handoff:h14"
+                    ],
+                    "diagnostic_only": false,
+                    "head_oid": "1111111111111111111111111111111111111111",
+                    "kind": "review",
+                    "parent_run_id": "r_0190f000-0000-7000-8000-00000000000a",
+                    "parent_run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                    "publication_status": "committed",
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000b",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000b",
+                    "run_state": "completed",
+                    "run_type": "composite",
+                    "scope": "workspace",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000b1"
+                  },
+                  {
+                    "diagnostic_only": true,
+                    "kind": "review",
+                    "reasons": [
+                      {
+                        "category": "coordination",
+                        "code": "haepari_lock_waiting",
+                        "retryable": true
+                      }
+                    ],
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000c",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000c",
+                    "run_state": "pending",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000c1"
+                  }
+                ]
+              },
+              "observed_at": "\u003ct\u003e",
+              "source": "mulgae.runs",
+              "state": "current",
+              "tool": "mulgae",
+              "type": "snapshot"
+            }
+          ],
+          "status": [
+            {
+              "error": {
+                "class": "unavailable",
+                "code": "artifact_unavailable",
+                "retryable": false
+              },
+              "observed_at": "\u003ct\u003e",
+              "source": "mulgae.status",
+              "state": "unavailable",
+              "tool": "mulgae",
+              "type": "snapshot"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "registration-resync",
+      "streams": [
+        {
+          "name": "epoch",
+          "runs": [
+            {
+              "subscription": "\u003cs\u003e",
+              "type": "ready"
+            },
+            {
+              "data": {
+                "omitted_count": 2,
+                "project_binding": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "project_ref": "aq:git:repo:\u003cproject\u003e",
+                "runs": [
+                  {
+                    "diagnostic_only": false,
+                    "kind": "review",
+                    "last_seq": 7,
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000a",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                    "run_state": "running",
+                    "run_type": "ordinary",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000a1"
+                  },
+                  {
+                    "context_refs": [
+                      "aq:git:repo:\u003cproject\u003e",
+                      "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                      "aq:sorage:handoff:h01",
+                      "aq:sorage:handoff:h02",
+                      "aq:sorage:handoff:h03",
+                      "aq:sorage:handoff:h04",
+                      "aq:sorage:handoff:h05",
+                      "aq:sorage:handoff:h06",
+                      "aq:sorage:handoff:h07",
+                      "aq:sorage:handoff:h08",
+                      "aq:sorage:handoff:h09",
+                      "aq:sorage:handoff:h10",
+                      "aq:sorage:handoff:h11",
+                      "aq:sorage:handoff:h12",
+                      "aq:sorage:handoff:h13",
+                      "aq:sorage:handoff:h14"
+                    ],
+                    "diagnostic_only": false,
+                    "head_oid": "1111111111111111111111111111111111111111",
+                    "kind": "review",
+                    "parent_run_id": "r_0190f000-0000-7000-8000-00000000000a",
+                    "parent_run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                    "publication_status": "committed",
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000b",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000b",
+                    "run_state": "completed",
+                    "run_type": "composite",
+                    "scope": "workspace",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000b1"
+                  },
+                  {
+                    "diagnostic_only": true,
+                    "kind": "review",
+                    "reasons": [
+                      {
+                        "category": "coordination",
+                        "code": "haepari_lock_waiting",
+                        "retryable": true
+                      }
+                    ],
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000c",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000c",
+                    "run_state": "pending",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000c1"
+                  }
+                ]
+              },
+              "observed_at": "\u003ct\u003e",
+              "source": "mulgae.runs",
+              "state": "current",
+              "tool": "mulgae",
+              "type": "snapshot"
+            },
+            {
+              "tool": "mulgae",
+              "type": "resync"
+            },
+            {
+              "data": {
+                "omitted_count": 2,
+                "project_binding": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "project_ref": "aq:git:repo:\u003cproject\u003e",
+                "runs": [
+                  {
+                    "diagnostic_only": false,
+                    "kind": "review",
+                    "last_seq": 7,
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000a",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                    "run_state": "running",
+                    "run_type": "ordinary",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000a1"
+                  },
+                  {
+                    "context_refs": [
+                      "aq:git:repo:\u003cproject\u003e",
+                      "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                      "aq:sorage:handoff:h01",
+                      "aq:sorage:handoff:h02",
+                      "aq:sorage:handoff:h03",
+                      "aq:sorage:handoff:h04",
+                      "aq:sorage:handoff:h05",
+                      "aq:sorage:handoff:h06",
+                      "aq:sorage:handoff:h07",
+                      "aq:sorage:handoff:h08",
+                      "aq:sorage:handoff:h09",
+                      "aq:sorage:handoff:h10",
+                      "aq:sorage:handoff:h11",
+                      "aq:sorage:handoff:h12",
+                      "aq:sorage:handoff:h13",
+                      "aq:sorage:handoff:h14"
+                    ],
+                    "diagnostic_only": false,
+                    "head_oid": "1111111111111111111111111111111111111111",
+                    "kind": "review",
+                    "parent_run_id": "r_0190f000-0000-7000-8000-00000000000a",
+                    "parent_run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                    "publication_status": "committed",
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000b",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000b",
+                    "run_state": "completed",
+                    "run_type": "composite",
+                    "scope": "workspace",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000b1"
+                  },
+                  {
+                    "diagnostic_only": true,
+                    "kind": "review",
+                    "reasons": [
+                      {
+                        "category": "coordination",
+                        "code": "haepari_lock_waiting",
+                        "retryable": true
+                      }
+                    ],
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000c",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000c",
+                    "run_state": "pending",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000c1"
+                  }
+                ]
+              },
+              "observed_at": "\u003ct\u003e",
+              "source": "mulgae.runs",
+              "state": "current",
+              "tool": "mulgae",
+              "type": "snapshot"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "live-loss-unavailable",
+      "streams": [
+        {
+          "name": "loss",
+          "runs": [
+            {
+              "subscription": "\u003cs\u003e",
+              "type": "ready"
+            },
+            {
+              "tool": "mulgae",
+              "type": "resync"
+            },
+            {
+              "data": {
+                "omitted_count": 2,
+                "project_binding": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "project_ref": "aq:git:repo:\u003cproject\u003e",
+                "runs": [
+                  {
+                    "diagnostic_only": false,
+                    "kind": "review",
+                    "last_seq": 7,
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000a",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                    "run_state": "running",
+                    "run_type": "ordinary",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000a1"
+                  },
+                  {
+                    "context_refs": [
+                      "aq:git:repo:\u003cproject\u003e",
+                      "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                      "aq:sorage:handoff:h01",
+                      "aq:sorage:handoff:h02",
+                      "aq:sorage:handoff:h03",
+                      "aq:sorage:handoff:h04",
+                      "aq:sorage:handoff:h05",
+                      "aq:sorage:handoff:h06",
+                      "aq:sorage:handoff:h07",
+                      "aq:sorage:handoff:h08",
+                      "aq:sorage:handoff:h09",
+                      "aq:sorage:handoff:h10",
+                      "aq:sorage:handoff:h11",
+                      "aq:sorage:handoff:h12",
+                      "aq:sorage:handoff:h13",
+                      "aq:sorage:handoff:h14"
+                    ],
+                    "diagnostic_only": false,
+                    "head_oid": "1111111111111111111111111111111111111111",
+                    "kind": "review",
+                    "parent_run_id": "r_0190f000-0000-7000-8000-00000000000a",
+                    "parent_run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                    "publication_status": "committed",
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000b",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000b",
+                    "run_state": "completed",
+                    "run_type": "composite",
+                    "scope": "workspace",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000b1"
+                  },
+                  {
+                    "diagnostic_only": true,
+                    "kind": "review",
+                    "reasons": [
+                      {
+                        "category": "coordination",
+                        "code": "haepari_lock_waiting",
+                        "retryable": true
+                      }
+                    ],
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000c",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000c",
+                    "run_state": "pending",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000c1"
+                  }
+                ]
+              },
+              "observed_at": "\u003ct\u003e",
+              "source": "mulgae.runs",
+              "state": "current",
+              "tool": "mulgae",
+              "type": "snapshot"
+            },
+            {
+              "cursor_present": false,
+              "error": {
+                "class": "unavailable",
+                "code": "binding_lost",
+                "retryable": false
+              },
+              "source": "mulgae.runs",
+              "state": "unavailable",
+              "tool": "mulgae",
+              "type": "snapshot"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "live-loss-incompatible",
+      "streams": [
+        {
+          "name": "loss",
+          "runs": [
+            {
+              "subscription": "\u003cs\u003e",
+              "type": "ready"
+            },
+            {
+              "tool": "mulgae",
+              "type": "resync"
+            },
+            {
+              "data": {
+                "omitted_count": 2,
+                "project_binding": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "project_ref": "aq:git:repo:\u003cproject\u003e",
+                "runs": [
+                  {
+                    "diagnostic_only": false,
+                    "kind": "review",
+                    "last_seq": 7,
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000a",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                    "run_state": "running",
+                    "run_type": "ordinary",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000a1"
+                  },
+                  {
+                    "context_refs": [
+                      "aq:git:repo:\u003cproject\u003e",
+                      "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                      "aq:sorage:handoff:h01",
+                      "aq:sorage:handoff:h02",
+                      "aq:sorage:handoff:h03",
+                      "aq:sorage:handoff:h04",
+                      "aq:sorage:handoff:h05",
+                      "aq:sorage:handoff:h06",
+                      "aq:sorage:handoff:h07",
+                      "aq:sorage:handoff:h08",
+                      "aq:sorage:handoff:h09",
+                      "aq:sorage:handoff:h10",
+                      "aq:sorage:handoff:h11",
+                      "aq:sorage:handoff:h12",
+                      "aq:sorage:handoff:h13",
+                      "aq:sorage:handoff:h14"
+                    ],
+                    "diagnostic_only": false,
+                    "head_oid": "1111111111111111111111111111111111111111",
+                    "kind": "review",
+                    "parent_run_id": "r_0190f000-0000-7000-8000-00000000000a",
+                    "parent_run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000a",
+                    "publication_status": "committed",
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000b",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000b",
+                    "run_state": "completed",
+                    "run_type": "composite",
+                    "scope": "workspace",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000b1"
+                  },
+                  {
+                    "diagnostic_only": true,
+                    "kind": "review",
+                    "reasons": [
+                      {
+                        "category": "coordination",
+                        "code": "haepari_lock_waiting",
+                        "retryable": true
+                      }
+                    ],
+                    "run_id": "r_0190f000-0000-7000-8000-00000000000c",
+                    "run_ref": "aq:mulgae:run:r_0190f000-0000-7000-8000-00000000000c",
+                    "run_state": "pending",
+                    "session_id": "s_0190f000-0000-7000-8000-0000000000c1"
+                  }
+                ]
+              },
+              "observed_at": "\u003ct\u003e",
+              "source": "mulgae.runs",
+              "state": "current",
+              "tool": "mulgae",
+              "type": "snapshot"
+            },
+            {
+              "cursor_present": false,
+              "error": {
+                "class": "incompatible",
+                "code": "binding_lost",
+                "retryable": false
+              },
+              "source": "mulgae.runs",
+              "state": "incompatible",
+              "tool": "mulgae",
+              "type": "snapshot"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

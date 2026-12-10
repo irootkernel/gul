@@ -91,7 +91,9 @@ outside `go test` for the isolated Gul Candidate campaign in
 ## Phase 2 coordinates
 
 These are the E26-T1 coordinates handed to Haepari Phase 2 at the start of
-EPIC-011 (INIT-05 §8).
+EPIC-011 (INIT-05 §8). The consolidated table for both producers, with the
+assembled isolation tests, is in
+[TESTING.md](../../../TESTING.md#phase-2-coordinates).
 
 - **Contract files.**
   [`operation-manifest.json`](../../../internal/cockpit/contracts/haepariobserver/operation-manifest.json)
@@ -157,8 +159,10 @@ EPIC-011 (INIT-05 §8).
    until then. The re-run also observes the browser's 2 s guard between
    invalidation batches.
 6. Update the query builders and the closed DTO types in
-   `frontend/src/resources-client.ts` and `frontend/src/resources-model.ts`
-   with the delivered projection.
+   `frontend/src/resources-client.ts`, `frontend/src/resources-model.ts` and
+   the `HaepariInvoke` input types in
+   `frontend/src/platform/library-transport.ts` with the delivered
+   projection.
 7. Update `ScenarioState` and the `--scenario t3` host for the delivered
    `state.json`, then regenerate `watch-frames.json`.
 8. E27-T2 settles the interim join (the holder grammar and the `session_id`

@@ -590,7 +590,7 @@ directory and is not committed.
   `handover`, `empty`, `restore`, `installation <id>`, `describe-status
   <status> <code>`, `stop`, `serve`, `restart`, `remove-root`,
   `audit-advances on|off`, `counts`, `quit`).
-- Run the candidate's `serve` with its own `--data-directory "$S/data"`, a
+- Run the candidate's `serve` with its own `--data-directory "$S/gul"`, a
   free port that no live install uses, and an absent Dolgorae socket. Attach
   A and B (C stays unregistered), and save Haepari and Mulgae registrations
   that point at the fixtures.
@@ -610,6 +610,165 @@ directory and is not committed.
 Not exercised by the campaign: the job-stream `busy` order (Bun and T1 host
 tests cover it), native accessibility (E27-T5) and the delivered Haepari
 (E27).
+
+### E26-T4 Reviews views and assembled E26 qualification
+
+Run from the Gul repository root with prepared dependency caches, loopback and
+Unix sockets enabled, and external network access blocked. No Haepari or
+Mulgae binary is needed: the fixture checks use `test/acceptance/resources/`
+and `test/acceptance/reviews/`.
+
+```sh
+bun run typecheck && bun run test
+make generate-frontend && make frontend-check
+env -u GUL_E26_HAEPARI_BIN -u GUL_E26_MULGAE_BIN GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local \
+  bash scripts/with-test-go.sh go test -race -count=1 ./internal/cockpit/... ./internal/delivery/... \
+  ./internal/archtest ./test/acceptance/...
+env -u GUL_E26_HAEPARI_BIN -u GUL_E26_MULGAE_BIN GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local \
+  bash scripts/with-test-go.sh go test -race -count=1 ./internal/host -v \
+  -run 'TestCockpitE26|TestCockpitReviews|TestCockpitMulgae|TestCockpitResources|TestCockpitHaepari|TestCockpitWorkspaceRefs|TestCockpitE24R225|TestCockpitPodwayD50'
+env -u GUL_E26_HAEPARI_BIN -u GUL_E26_MULGAE_BIN GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local \
+  bash scripts/with-test-go.sh go test -race -count=10 -timeout=30m ./internal/host \
+  -run '^(TestCockpitReviewsWatchFrames|TestCockpitReviewsViewSeams|TestCockpitE26R225)$'
+env -u GUL_E26_HAEPARI_BIN -u GUL_E26_MULGAE_BIN GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local \
+  bash scripts/with-test-go.sh go test -race -count=3 -timeout=30m ./internal/host -run '^TestCockpitE26D50$'
+bash scripts/with-test-go.sh make api-check
+bash scripts/with-test-go.sh make check
+bash scripts/check-sot.sh && node scripts/test-sot.mjs && git --no-pager diff --check
+```
+
+The repeat runs must report zero failures. They take `-timeout=30m` so that
+ten `-race` passes on a loaded machine stay clear of the default 10 m. Compare the summed
+`./internal/host` time of one pass with the 20 m per-package timeout that
+`make test-unit` applies (`Makefile`, `go test -race -timeout=20m ./...`).
+Then run both real-binary commands from
+[E26-T1](#e26-t1-haepari-observer-contract) and
+[E26-T2](#e26-t2-mulgae-observation-contract) unchanged, with zero skips.
+
+- `TestCockpitReviewsWatchFrames` records the normalized Reviews Watch frame
+  sequences on the local, desktop and remote ingresses and compares them with
+  `test/acceptance/reviews/testdata/watch-frames.json`; the Bun
+  `reviews-watch.test.ts` replays the same file. Regenerate it with `go test
+  ./internal/host -run TestCockpitReviewsWatchFrames -update-reviews-frames`
+  and review the diff. Only a live-loss frame records `cursor_present:
+  false`.
+- `TestCockpitReviewsViewSeams` replays every body in
+  `test/acceptance/reviews/testdata/view-requests.json`, the bodies the Bun
+  builders produce byte for byte, on each ingress and checks the native read
+  counts: one native read per distinct argv, none on a later replay.
+- `TestCockpitE26D50` keeps Haepari and Mulgae working with Dolgorae disabled
+  or offline, and keeps Gul's own surfaces (bootstrap, Workspace list,
+  Dolgorae lifecycle, wildcard Watch) working with both tools stopped,
+  disabled, unregistered or incompatible.
+- `TestCockpitE26R225` takes one tool out of use in ten ways (Haepari
+  stopped, disabled, unregistered or remote off; Mulgae at a never-verified
+  missing path, with its verified binary removed, disabled, unregistered,
+  remote off or out of scope) and checks that the other tool's projection,
+  Watch and native read count stay the same, then checks the three-stream
+  session limit. A verified binary that disappears reads `unavailable` only
+  until the next verification attempt, then `absent` (platform health), so
+  the test asserts the first read after removal; E27 reconsiders this.
+- `reviews-source-guard.test.ts` rejects, in non-test `reviews-*` sources,
+  Markdown and highlighting imports, link elements, spread attributes and any
+  attribute value other than a literal, a copy entry, `reviewsAttr(…)`, a
+  handler or a boolean state; a negative fixture proves each rule fires.
+
+**Reviews fixture host.** `test/acceptance/reviews/cmd/reviews-fixture` drives
+a built `mulgae-fixture` outside `go test`. It writes only `<binary>.json` and
+reads `<binary>.calls`.
+
+```sh
+go build -o "$S/bin/mulgae" ./test/acceptance/reviews/cmd/mulgae-fixture
+go build -o "$S/bin/reviews-fixture" ./test/acceptance/reviews/cmd/reviews-fixture
+"$S/bin/reviews-fixture" --binary "$S/bin/mulgae" --project-a "$S/ws/A" --project-b "$S/ws/B" --scenario t4
+```
+
+It installs the t4 scenario for both projects (advisory `ci_decision` and
+`content_verdict` on run (b), and a `read-report` answer for requirement
+`REQ-1`), prints one JSON line `{binary, projects, runs, receipts, holder}`,
+then answers one command per stdin line: `running-a`, `complete-a`, `fail
+<a|b> runs list <code>`, `fail <a|b> status <run> <code>`, `empty <a|b>`,
+`negative <a|b> <kind>`, `restore`, `handshake draft|legacy`, `calls` (counts
+per project, command, read and receipt), `commands` (the distinct command set)
+and `quit`.
+
+**Isolated Gul Candidate campaign.** UI checks run only against an isolated
+Gul Candidate, never the live install. The scratch driver extends the E26-T3
+driver and is not committed; its SHA-256 goes into the report.
+
+- Record the candidate identity first: HEAD, the SHA-256 of `git diff
+  --binary HEAD`, a SHA-256 per untracked file, the bundle manifest digest,
+  the candidate executable, every fixture binary and the driver. If
+  production code changes afterwards, re-run the affected steps and record
+  both identities.
+- `S=$(mktemp -d /tmp/e26c.XXXXXX); S=$(cd "$S" && pwd -P)` gives a 0700
+  `/private/tmp/e26c.*` root. Use `HOME=$S/home`, `GIT_CONFIG_NOSYSTEM=1` and
+  the Gul data directory `$S/gul`. The Haepari fixture keeps its own
+  `/private/tmp/e26f.*` root, which is the explicit `HAEPARI_HOME` of the
+  Mulgae registration. Every declared tool environment value is explicit and
+  absolute.
+- Build the candidate with `bash scripts/package-app.sh "$S/app" candidate`,
+  and build `haepari-fixture`, `mulgae-fixture`, `reviews-fixture` and the
+  init04 `fixture` into `$S/bin`. Repositories A, B and C live under `$S/ws`.
+  Start `haepari-fixture --scenario t3`, `reviews-fixture --scenario t4` and
+  the init04 Dolgorae role, then `serve --data-directory "$S/gul"` on a free
+  port with `--library-port=-1`, `--workspace-root "$S/ws"` and the init04
+  tailnet stub. Attach A and B, save Haepari and Mulgae (remote on), and keep
+  C unregistered.
+- Drive Chrome at 1440x900 on the Mac-local origin and at 390x844 through the
+  remote path. Every page fails a step on a dialog or a
+  `securitypolicyviolation` event. Check Scenario 4 and the selected run on
+  both, content reads only on the Mac, the canary sweep over DOM text,
+  response bodies and captured Watch chunks, and no horizontal scroll.
+- Reviews dynamics: Scenario 5 with unchanged receipt read counts after a
+  reload; the status gate; failure, empty, negative and legacy-handshake
+  states; `absent`, binary removed, `enabled=false`, remote off and
+  `outOfScope`; live loss with the reopen limiter; resync; two-tab stream
+  co-existence; 65 s idle without Invoke; and a `serve` restart. Check the
+  cadence from a 1 Hz `calls` timeline: `status` at most once per 10 s per
+  run and `runs list` at most once per 30 s per project, except the first
+  read after a registration change, a store purge or a `serve` restart.
+- Repeat the E26-T3 Resources steps on the assembled candidate, then the
+  R2-25 steps (each tool removed while the other keeps working) and the D50
+  steps (Dolgorae absent, disabled, and both tools stopped).
+- Budget: no `resource_exhausted` Invoke response per viewer outside the
+  two-tab step, and at most one Invoke per tab between fetch start and
+  response headers.
+- Producer-side read-only evidence: the `reviews-fixture commands` set stays
+  within `version --json`, `runs list`, `status`, `inspect`, `findings`,
+  `read-finding` and `read-report`, and the Haepari fixture `counts` stay
+  within the observer allowlist.
+- Teardown stops every process, checks that no process, socket or
+  `/private/tmp/e26c.*` or `/private/tmp/e26f.*` root remains, and compares
+  read-only metadata snapshots of `~/.haepari*`, `~/.mulgae*`, `~/.dolgorae`,
+  `~/.sorage` and the live Gul data.
+
+Not exercised by the campaign: native accessibility (E27-T5), content under
+the `desktop` ingress (`TestCockpitReviewsViewSeams` and the identical bundle
+cover it), a physical handset, the delivered Haepari and Mulgae builds (E27),
+a real-tool `STORAGE_UNAVAILABLE` fault (E27-T5) and Mulgae lock attribution
+for Scenario 1 (EPIC-022, E27).
+
+#### Phase 2 coordinates
+
+| Item | Haepari EPIC-011 | Mulgae EPIC-021 |
+| --- | --- | --- |
+| Contract fixture package and README | `test/acceptance/resources/` (README `#phase-2-coordinates`) | `test/acceptance/reviews/` (README `#phase-2-coordinates`) |
+| Fake producer and campaign host | `resources.Serve`/`Start`; `cmd/haepari-fixture` | `cmd/mulgae-fixture`; `cmd/reviews-fixture` |
+| Isolated real-binary harness | `resources.StartIsolated`, `Isolated.Seed` (`real.go`) | `reviews.IsolatedEnvironment`, `reviews.Unchanged` (`real.go`) |
+| Pinned isolated build | `haepari v0.1.1`, `cc50d76a3fd1632f985f1c5fc375bc92d99c679a`, SHA-256 `68bfb770540a51721d4890501a0caeae8a4b3f219a40cb68f6e097c497e7bd3d`, `GUL_E26_HAEPARI_BIN` | `027e31ac1ee256d3ebfedda0ca6de9a030236e3e` (`v0.1.28-16-g027e31a`, unreleased), SHA-256 `053a3aefa474ac0de0220041451bfbb30dfcee6b661914a7bfb24d36c37370d1`, `GUL_E26_MULGAE_BIN` |
+| Real-binary command and outcome | [E26-T1](#e26-t1-haepari-observer-contract); `unavailable` (no Describe) | [E26-T2](#e26-t2-mulgae-observation-contract); `incompatible` (no `read_schemas`; v27 rejected) |
+| Gul consumer tests | `TestCockpitHaepari*`, `TestCockpitResources*`, `TestCockpitWorkspaceRefs` | `TestCockpitMulgae*`, `TestCockpitReviews*` |
+| Assembled isolation | `TestCockpitE26D50`, `TestCockpitE26R225` | same |
+| INIT-05 scenarios | §5.2 Scenarios 1–3 and 6 (holder side) | §5.2 Scenarios 1 (attribution), 4, 5 and 6 (row side) |
+| Cadence Gul obeys | No polling of blocking or active-probe operations; change-wait invalidation; browser 2 s guard (R4-14) | `status` at most once per 10 s and `runs list` at most once per 30 s per project; receipt reads once per receipt (Interface Set §6.8) |
+| Open producer seams | Resources README "Provisional proposals": Describe `protocol_version` and R1-19 within R1-30/R4-13; wait format; R4-09; R4-01; R1-26; R1-28; R4-02; R4-14; R1-37 | Reviews README "Consumer requirements" and "Review items": `read_schemas` `target:"project"`; static `errors[]`; R1-32; R4-03; R4-16; R4-23; RA-1; RA-3; TASK-112 row and holder stability; R1-39 (TASK-113); D37; declared `PATH` (D52) |
+| Open producer seam R1-40/R4-12 | Observer-read `STORAGE_UNAVAILABLE` → class `unavailable` (D52) | — |
+| Open producer seam D52 Q7 boundary | Production read-only registration of the system Haepari (D14); every E26/E27 run uses isolated installations; a system controller upgrade or restart is outside EPIC-011 and Gul | — |
+| Gul proposals | — | R4-02 + RA-2 (GUL-COCKPIT §10); the Initiative coordinator decides |
+| Requests | The delivered EPIC-011 identity (commit, tag, digest) and the `installation_id` rules | The delivered EPIC-021/EPIC-022 identity; D46 order; the Haepari `v0.1.2` boundary before EPIC-022 |
+| Gul cutover | Resources README "E27-T1 cutover" | Reviews README "E27-T2 cutover" |
+| Consumer views | Resources; live-loss `binding_lost` | Reviews; live-loss `binding_lost`; advisory and scope-conditional admission-HEAD labels |
 
 ### E25-T1 Sanho EPIC-004 and Gaebokchi EPIC-016 contract switch
 

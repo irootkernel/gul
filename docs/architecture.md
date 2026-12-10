@@ -2028,6 +2028,70 @@ provisional point.
 - **`local_ingress` and `observed_at`.** Invoke results carry `local_ingress`
   (true on local and desktop) and `observed_at`, the UTC time the store
   fetched the document; Watch frames carry the same `observed_at`.
+- **Reviews view.** The area is per Workspace
+  (`/cockpit/reviews?workspace=<id>`); the selected run lives only in
+  component state. Each tab holds one Watch, `{tool: "mulgae", workspace,
+  focus}` plus `review` while a run is selected, never with `after`: every
+  open is fresh, and a Workspace change, a selection, a deselection or
+  "다시 읽기" closes it and opens a new one. A `resync` before the
+  subscription's first runs `current` is its baseline and shows nothing; a
+  later `resync` shows a banner and drops appended pages and content. Only a
+  runs snapshot whose `error.code` is `binding_lost` is a live loss: class
+  `unavailable` closes the stream and reopens after 1 s, 2 s, 5 s, then every
+  15 s, and a sliding limiter allows at most 4 automatic reopens in any 60 s
+  (opens at 1, 3, 8, 23, 61, 76, 91 and 106 s); class `incompatible` closes
+  it until a health fetch or a visibility return reports the tool usable.
+  Every other failure frame keeps the stream. Open refusals map by status:
+  503 waits with the same backoff, 409 is `incompatible`, 429 is `busy` and
+  reopens after 5 s, then 15 s, and 400, 401 and 403 stop. No timer calls
+  Invoke, and no timer fetches health: the area reads it on open and on
+  "다시 읽기", and otherwise at most once per failure episode or visibility
+  return, and no more than once per 10 s.
+  Invoke runs only on a user action or a terminal receipt, through the
+  shared queue (`cockpit-invoke-queue.ts`): `status` on selection and
+  `inspect` once per receipt and selection, both class `inspect`; the first
+  runs "더 보기" after page 1 changed re-reads page 1 (`list`) to learn its
+  cursor, then appends up to 5 pages (`backfill`); findings "더 보기" pages
+  up to 10 times (`backfill`); content reads are `inspect`. A terminal
+  `event` frame on `mulgae.inspect` or `mulgae.findings` is only a trigger
+  for that same `inspect`. A failed or aborted `inspect` keeps its failure
+  on the panel, and "다시 읽기" or the next terminal trigger reads that
+  receipt once more. A runs page that was still loading when page 1 changed
+  is dropped with the `pagesClosed` notice. A selection change, a stop state
+  and leaving the Workspace or the area (each Workspace mounts its own
+  view state) abort the area's queued and in-flight Invokes, before the
+  Watch's queue handle is released. Scenario 5 relies on the receipt cache: a reload
+  after the run turned terminal reads `inspect` from the cache, so the
+  native `inspect` and `findings` counts for the receipt do not grow. Status
+  from Invoke and from the Watch merges by `observed_at`. One
+  `runPanelState` maps a declared `error.class` to the run panel state for
+  Watch frames and Invoke results alike; a per-run failure never changes the
+  area. While another review holds the status gate the panel shows `busy`.
+  The finding and report content controls render only when the last Mulgae
+  Invoke for the Workspace reported `local_ingress: true`, and the state
+  resets on a Workspace change, so the gate fails closed; it is a
+  convenience, because the host refuses remote content reads with 403.
+  Content is split into lines, filtered, then bounded at 256 KiB or 4,000
+  lines; a continuation whose `content_sha256` differs from the first part
+  asks for a refresh. The client hides a `.mulgae/` or `mulgae://` locator
+  matched on an NFKC copy without format characters: a field value becomes
+  "(숨김)" and a free-text token "[숨김]". Every tool string renders as a
+  plain text node. `reviews-source-guard.test.ts` rejects in
+  `reviews-*.ts(x)` any Markdown or highlighting import, link element, spread
+  attribute, and attribute value other than a literal, a copy entry,
+  `reviewsAttr(…)` over a closed table, a handler, or a boolean for
+  `disabled`, `aria-expanded`, `aria-pressed` and `hidden`. CI and content
+  decisions are advisory labels. The run's `head_oid` is labelled as the
+  admission-time HEAD only for scope `workspace` or `stage`; other kinds keep
+  the raw name until TASK-113. A Workspace that the registration's
+  `WorkspaceIDs` exclude is `outOfScope`. A tab renders one area, so it holds
+  at most two of its session's three streams (the shell Events stream and
+  one area Watch); a second tab can push a Watch to 429, which shows `busy`.
+- **Assembled isolation.** `TestCockpitE26D50` keeps Resources and Reviews
+  working with Dolgorae disabled or offline and keeps Gul's own surfaces
+  working with both tools stopped, disabled, unregistered or incompatible.
+  `TestCockpitE26R225` removes one tool at a time in ten ways and checks that
+  the other tool's projection, Watch and native read count do not change.
 - **E27-T2 seams.** The handshake, schema names, documents, `errors[]`, the
   required-member table, the content DTO names, the listing revision inputs
   (R4-16), the cursor form and lock attribution are provisional. They change

@@ -75,6 +75,35 @@ field:
    `artifact_unavailable` on `status`, and receipt and binding mismatches on
    `inspect`.
 
+## E26-T4 campaign host
+
+[`cmd/reviews-fixture`](cmd/reviews-fixture/main.go) drives a built
+`mulgae-fixture` outside `go test` for the isolated Gul Candidate campaign in
+[TESTING.md](../../../TESTING.md#e26-t4-reviews-views-and-assembled-e26-qualification).
+It is test-only, writes only `<binary>.json` and reads only `<binary>.calls`.
+
+- `--binary` names the built fixture, `--project-a` and `--project-b` name
+  two Git roots (resolved with `EvalSymlinks`, as Gul sends them), and
+  `--scenario t4` installs `Scenario(root)` for both with two additions: run
+  (b) carries `ci_decision: "pass"` and `content_verdict: "pass"`, and
+  `read-report` answers requirement `REQ-1`.
+- The host prints one JSON line, `{binary, projects: {a, b}, runs: {a, b, c},
+  receipts: {a, b}, holder}`, then reads one command per stdin line and
+  answers each with `{"ok": true}`, a result or `{"error": "…"}`:
+  `running-a`, `complete-a`, `fail <a|b> runs list <code>`, `fail <a|b>
+  status <run> <code>`, `empty <a|b>`, `negative <a|b> <kind>`, `restore`,
+  `handshake draft|legacy`, `calls`, `commands` and `quit`. Each change is
+  one atomic `WriteConfig`. `calls` counts the record per project, command,
+  read and receipt; `commands` lists the distinct commands.
+- [`testdata/watch-frames.json`](testdata/watch-frames.json) is the golden set
+  of normalized Reviews Watch frame sequences that
+  `TestCockpitReviewsWatchFrames` records through the host and that
+  `frontend/src/reviews-watch.test.ts` replays. Regenerate it with
+  `-update-reviews-frames` and review the diff.
+- [`testdata/view-requests.json`](testdata/view-requests.json) holds the
+  Invoke bodies the Reviews builders send. The Bun builder tests assert byte
+  equality with it, and `TestCockpitReviewsViewSeams` replays it.
+
 ## Phase 2 coordinates
 
 These are the E26-T2 coordinates handed to Mulgae Phase 2 at the start of
@@ -122,6 +151,13 @@ EPIC-021 (INIT-05 §8).
   with background in
   [§4.5](../../../docs/todo/GUL-COCKPIT.md#45-e26-and-e27-reviews-mulgae). The
   Initiative coordinator owns its disposition (INIT-05 §9, 2026-12-10).
+- **Reviews view (E26-T4).** `frontend/src/reviews-*.ts(x)` reads only
+  `mulgae` through Watch and Invoke; the request bodies are
+  [`testdata/view-requests.json`](testdata/view-requests.json). CI and
+  content decisions render as advisory labels, and `head_oid` is labelled as
+  the admission-time HEAD only for scope `workspace` or `stage`. The
+  consolidated table for both producers is in
+  [TESTING.md](../../../TESTING.md#phase-2-coordinates).
 - **Requests.** Gul asks Mulgae for the delivered EPIC-021 and EPIC-022
   version (commit, tag and binary digest to pin). Under D46, EPIC-022 enters
   only after Haepari EPIC-011 and Mulgae EPIC-021 are Completed, and the
@@ -142,6 +178,22 @@ EPIC-021 (INIT-05 §8).
    `TESTING.md`.
 5. Pin the delivered build beside `Mulgae027e31a`, and retire that pin or keep
    it as a historical incompatible check.
+6. Update the Reviews builders and closed DTO types
+   (`frontend/src/reviews-client.ts`, `frontend/src/reviews-model.ts`, and
+   `MulgaeReads` and `MulgaeInvoke` in
+   `frontend/src/platform/library-transport.ts`), then regenerate
+   `testdata/view-requests.json` from the builders.
+7. Regenerate `testdata/watch-frames.json` with `-update-reviews-frames`
+   and review the diff.
+8. Settle what `head_oid` means for each target kind (TASK-113), and keep
+   the admission-HEAD label only for the kinds where it records HEAD at
+   admission.
+9. Decide whether Reviews pages requirements and offers severity filters;
+   today it sends neither `--requirements-cursor` nor a severity other than
+   `low`.
+10. Move the Cf/NFKC normalization that the browser applies before hiding
+    `.mulgae/` and `mulgae://` locators into the server projection, if the
+    delivered fields still carry such locators.
 
 ### Limitations
 
