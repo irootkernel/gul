@@ -21,6 +21,7 @@ const built: Record<string, unknown> = {
   "status-b": reviewsRequests.status(W, RunB),
   "inspect-a": reviewsRequests.inspect(W, RunA, ReceiptA),
   "inspect-b": reviewsRequests.inspect(W, RunB, ReceiptB),
+  "inspect-b-page-2": reviewsRequests.inspect(W, RunB, ReceiptB, FindingsCursor),
   "findings-b-page-2": reviewsRequests.findings(W, RunB, ReceiptB, FindingsCursor),
   "read-finding-f001": reviewsRequests.content(W, RunB, ReceiptB, {kind: "finding", finding: "F001"}),
   "read-finding-f001-continuation": reviewsRequests.content(W, RunB, ReceiptB, {kind: "finding", finding: "F001"}, {offset: 64, sha256: ContentF001}),
@@ -57,10 +58,11 @@ test("each read uses its queue class and passes results through (§1.3)", async 
   await client.runs(W, signal(), RunsCursor);
   expect(await client.status(W, RunA, signal())).toMatchObject({ok: true, next: null});
   expect(await client.inspect(W, RunB, ReceiptB, signal())).toMatchObject({ok: true, next: FindingsCursor});
+  expect(await client.inspect(W, RunB, ReceiptB, signal(), FindingsCursor)).toMatchObject({ok: true, next: FindingsCursor});
   expect(await client.findings(W, RunB, ReceiptB, FindingsCursor, signal())).toMatchObject({ok: true, next: null});
   await client.content(W, RunB, ReceiptB, {kind: "role", role: "security"}, signal());
   expect(calls.map(call => [call.cls, (call.input as {operation: string}).operation])).toEqual([
-    ["list", "runs list"], ["backfill", "runs list"], ["inspect", "status"], ["inspect", "inspect"], ["backfill", "findings"], ["inspect", "read-report"],
+    ["list", "runs list"], ["backfill", "runs list"], ["inspect", "status"], ["inspect", "inspect"], ["backfill", "inspect"], ["backfill", "findings"], ["inspect", "read-report"],
   ]);
 });
 

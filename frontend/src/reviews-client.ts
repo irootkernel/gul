@@ -91,8 +91,9 @@ export const reviewsRequests = {
     ? {tool: "mulgae", workspace, operation: "runs list", cli: {Limit: 20, Cursor: cursor}}
     : {tool: "mulgae", workspace, operation: "runs list", cli: {Limit: 20}},
   status: (workspace: string, run: string): MulgaeInvoke => ({tool: "mulgae", workspace, operation: "status", cli: {RunID: run}}),
-  inspect: (workspace: string, run: string, receipt: string): MulgaeInvoke =>
-    ({tool: "mulgae", workspace, operation: "inspect", cli: {RunID: run, PublicationReceipt: receipt}}),
+  inspect: (workspace: string, run: string, receipt: string, cursor?: string): MulgaeInvoke =>
+    ({tool: "mulgae", workspace, operation: "inspect",
+      cli: cursor ? {RunID: run, Cursor: cursor, PublicationReceipt: receipt} : {RunID: run, PublicationReceipt: receipt}}),
   findings: (workspace: string, run: string, receipt: string, cursor: string): MulgaeInvoke =>
     ({tool: "mulgae", workspace, operation: "findings", cli: {RunID: run, Severity: "low", Cursor: cursor, PublicationReceipt: receipt}}),
   content(workspace: string, run: string, receipt: string, selector: ContentSelector, next?: Continuation): MulgaeInvoke {
@@ -118,8 +119,8 @@ export function createReviewsClient(queue: CockpitInvokeQueue, request: CockpitR
     status(workspace: string, run: string, signal: AbortSignal): Promise<ReadOutcome<RunStatus>> {
       return read("inspect", reviewsRequests.status(workspace, run), parseStatus, signal);
     },
-    inspect(workspace: string, run: string, receipt: string, signal: AbortSignal): Promise<ReadOutcome<Inspection>> {
-      return read("inspect", reviewsRequests.inspect(workspace, run, receipt), parseInspection, signal);
+    inspect(workspace: string, run: string, receipt: string, signal: AbortSignal, cursor?: string): Promise<ReadOutcome<Inspection>> {
+      return read(cursor ? "backfill" : "inspect", reviewsRequests.inspect(workspace, run, receipt, cursor), parseInspection, signal);
     },
     findings(workspace: string, run: string, receipt: string, cursor: string, signal: AbortSignal): Promise<ReadOutcome<FindingsPage>> {
       return read("backfill", reviewsRequests.findings(workspace, run, receipt, cursor), parseFindingsPage, signal);

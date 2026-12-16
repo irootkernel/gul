@@ -41,7 +41,9 @@ function fallback(invoke: Invoke): Response {
         case RunUnavailable: return failure(502, "artifact_unavailable", "unavailable");
         default: return result({...statusA("running"), run_id: cli.RunID});
       }
-    case "inspect": return result(inspection(cli.RunID as string, cli.PublicationReceipt as string), {next: "findings-2"});
+    case "inspect": return cli.Cursor
+      ? result({...inspection(cli.RunID as string, cli.PublicationReceipt as string), findings: findingsPage2.findings}, {next: null})
+      : result(inspection(cli.RunID as string, cli.PublicationReceipt as string), {next: "findings-2"});
     case "findings": return result(findingsPage2, {next: null});
     default: return result(contentDoc(ContentText.slice(0, 64), 0, 64));
   }
@@ -577,16 +579,17 @@ test("runs pagination: probe, append, listChanged, noMore, page limit, pages dro
 
 test("findings pagination deduplicates by id and stops at 10 pages", async () => {
   let page = 0;
-  const h = harness({answer: invoke => invoke.operation === "findings"
-    ? result({findings: [{id: "F003"}, {id: `F1${++page}`}], returned_count: 2, finding_count: 40}, {next: `f-${page}`}) : undefined});
+  const h = harness({answer: invoke => invoke.operation === "inspect" && invoke.cli.Cursor
+    ? result({...inspection(RunB, ReceiptB), findings: [{id: "F003"}, {id: `F1${++page}`}], returned_count: 2, finding_count: 40}, {next: `f-${page}`}) : undefined});
   await h.start(RunB);
   await h.push(ready, runs());
   expect(h.state.panel).toMatchObject({receipt: ReceiptB, findingsPages: 1});
   for (let i = 0; i < 12; i++) await h.watch.moreFindings();
   expect(h.state.panel).toMatchObject({findingsPages: 10, findingsLimit: true, findingsNext: null, findingsNotice: "pageLimit"});
   expect(h.state.panel!.findings.map(finding => finding.id).filter(id => id === "F003")).toHaveLength(1);
-  expect(h.ops().filter(op => op === "findings")).toHaveLength(9);
-  expect(h.invokes.find(invoke => invoke.operation === "findings")!.cli).toEqual({RunID: RunB, Severity: "low", Cursor: "findings-2", PublicationReceipt: ReceiptB});
+  const paged = h.invokes.filter(invoke => invoke.operation === "inspect" && invoke.cli.Cursor !== undefined);
+  expect(paged).toHaveLength(9);
+  expect(paged[0]!.cli).toEqual({RunID: RunB, Cursor: "findings-2", PublicationReceipt: ReceiptB});
 });
 
 test("content reads run only on Mac-local ingress and continue with the first part's digest", async () => {
@@ -701,7 +704,7 @@ test("a scripted session issues exactly the predicted Invokes", async () => {
   await h.advance(0);
   await h.advance(65_000);
   expect(h.invokes.map(invoke => [invoke.cls, invoke.operation])).toEqual([
-    ["inspect", "status"], ["inspect", "inspect"], ["backfill", "findings"], ["inspect", "read-finding"], ["list", "runs list"], ["backfill", "runs list"]]);
+    ["inspect", "status"], ["inspect", "inspect"], ["backfill", "inspect"], ["inspect", "read-finding"], ["list", "runs list"], ["backfill", "runs list"]]);
 });
 
 /**

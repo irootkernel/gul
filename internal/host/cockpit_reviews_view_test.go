@@ -553,7 +553,7 @@ func reviewsViewRequests(t *testing.T, workspace string) []reviewsViewRequest {
 	if err := json.Unmarshal(bytes.ReplaceAll(raw, []byte(`"<workspace>"`), []byte(strconv.Quote(workspace))), &file); err != nil {
 		t.Fatal(err)
 	}
-	if len(file.Requests) != 12 || slices.ContainsFunc(file.Requests, func(r reviewsViewRequest) bool { return r.Body["workspace"] != workspace }) {
+	if len(file.Requests) != 13 || slices.ContainsFunc(file.Requests, func(r reviewsViewRequest) bool { return r.Body["workspace"] != workspace }) {
 		t.Fatalf("view requests %+v", file.Requests)
 	}
 	return file.Requests
@@ -605,7 +605,7 @@ func TestCockpitReviewsViewSeams(t *testing.T) {
 	// cache serve every later ingress and replay. RunA's terminal reads were
 	// prefetched, and runs page 1 shares the Watch's store key.
 	first := map[string]int{
-		"runs-page-1": 0, "runs-page-2": 1, "status-a": 0, "status-b": 1, "inspect-a": 0, "inspect-b": 1, "findings-b-page-2": 1,
+		"runs-page-1": 0, "runs-page-2": 1, "status-a": 0, "status-b": 1, "inspect-a": 0, "inspect-b": 1, "inspect-b-page-2": 1, "findings-b-page-2": 1,
 		"read-finding-f001": 1, "read-finding-f001-continuation": 1, "read-finding-f002": 1, "read-report-role": 1, "read-report-requirement": 1,
 	}
 	for replay := range 2 {

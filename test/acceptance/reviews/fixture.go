@@ -448,6 +448,13 @@ func Scenario(projectRoot string) Project {
 		Key("status", clirunner.ReadParams{RunID: RunSecurity}):    ErrorResponse("security_rejected"),
 		Key("status", clirunner.ReadParams{RunID: RunUnavailable}): ErrorResponse("artifact_unavailable"),
 		Key("inspect", receiptB):                                   {Stdout: Envelope("mulgae.review-inspection/v1", ReceiptB, inspectionData(project, RunB, SessionB), FindingsCursor)},
+		Key("inspect", clirunner.ReadParams{RunID: RunB, PublicationReceipt: ReceiptB, Cursor: FindingsCursor}): func() Response {
+			page2 := inspectionData(project, RunB, SessionB)
+			rows := findingRows(2)
+			page2["findings"] = rows
+			page2["returned_count"] = len(rows)
+			return Response{Stdout: Envelope("mulgae.review-inspection/v1", ReceiptB, page2, nil)}
+		}(),
 		// Run (a) terminal reads, addressed by ReceiptA once it completes.
 		Key("inspect", receiptA):   {Stdout: Envelope("mulgae.review-inspection/v1", ReceiptA, inspectionData(project, RunA, SessionA), nil)},
 		Key("findings", findingsA): {Stdout: Envelope("mulgae.review-findings/v1", ReceiptA, findingsData(2), nil)},

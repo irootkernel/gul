@@ -72,6 +72,19 @@
       }
     },
     {
+      "name": "inspect-b-page-2",
+      "body": {
+        "tool": "mulgae",
+        "workspace": "<workspace>",
+        "operation": "inspect",
+        "cli": {
+          "RunID": "r_0190f000-0000-7000-8000-00000000000b",
+          "Cursor": "eyJvZmZzZXQiOjMsInNjaGVtYV92ZXJzaW9uIjoxLCJzY29wZSI6eyJsaW1pdCI6MTAwLCJtaW5pbXVtX3NldmVyaXR5IjoibG93IiwicHJvamVjdF9iaW5kaW5nIjoic2hhMjU2OmNjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2MiLCJwdWJsaWNhdGlvbl9yZWNlaXB0Ijoic2hhMjU2OmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmIiLCJxdWVyeV9raW5kIjoiZmluZGluZ3MiLCJydW5faWQiOiJyXzAxOTBmMDAwLTAwMDAtNzAwMC04MDAwLTAwMDAwMDAwMDAwYiJ9fQ.461c3f119baecbe49c92fa3971fd8dbb09108478df3ee31eb6ff856192b703b1",
+          "PublicationReceipt": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      }
+    },
+    {
       "name": "findings-b-page-2",
       "body": {
         "tool": "mulgae",

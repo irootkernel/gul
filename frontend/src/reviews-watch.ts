@@ -288,7 +288,9 @@ export class ReviewsWatch {
     if (this.disposed || !panel?.receipt || !panel.findingsNext || panel.findingsPages >= findingsPageLimit || workspace === undefined ||
       this.cadenced()) return;
     const generation = this.generation, signal = this.reads.signal, receipt = panel.receipt, cursor = panel.findingsNext;
-    const outcome = await this.deps.client.findings(workspace, panel.run, receipt, cursor, signal).catch(() => undefined);
+    // Mulgae signs inspect's page.next_cursor with query_kind="inspect", so
+    // continuing findings pages from an inspection must call inspect --cursor.
+    const outcome = await this.deps.client.inspect(workspace, panel.run, receipt, signal, cursor).catch(() => undefined);
     const current = this.state.panel;
     if (!outcome || signal.aborted || generation !== this.generation || current?.receipt !== receipt || current.findingsNext !== cursor) return;
     if (!outcome.ok) {
