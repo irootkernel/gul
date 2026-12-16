@@ -93,11 +93,11 @@ func TestFixtureAnswersByCanonicalArgv(t *testing.T) {
 		{"status", "--run", RunA, "--output", "aquarium-json", "--project-root", dir},
 		{"status", "--run", RunA, "--output", "aquarium-json", "--project-root", "relative"},
 	} {
-		if exit, out := run(args...); exit != 2 || !strings.Contains(out, `"usage"`) {
+		if exit, out := run(args...); exit != 2 || !strings.Contains(out, `"invalid_command_usage"`) {
 			t.Fatalf("%v: %d %s", args, exit, out)
 		}
 	}
-	if exit, out := run("status", "--run", RunC+"x", "--output", "aquarium-json", "--project-root", project); exit != 4 || !strings.Contains(out, "run_not_found") {
+	if exit, out := run("status", "--run", RunC+"x", "--output", "aquarium-json", "--project-root", project); exit != 7 || !strings.Contains(out, "artifact_unavailable") {
 		t.Fatalf("unknown argv: %d %s", exit, out)
 	}
 	calls := Calls(t, binary)
@@ -114,7 +114,7 @@ func TestFixtureAnswersByCanonicalArgv(t *testing.T) {
 		t.Fatalf("fixture wrote into the project: %v", entries)
 	}
 	var handshake contracts.Handshake
-	if err := json.Unmarshal([]byte(HandshakeJSON), &handshake); err != nil || len(handshake.ReadSchemas) != 6 || len(handshake.Errors) != 8 {
+	if err := json.Unmarshal([]byte(HandshakeJSON), &handshake); err != nil || len(handshake.ReadSchemas) != 7 || len(handshake.Errors) != 14 {
 		t.Fatal("handshake testdata")
 	}
 }
@@ -241,7 +241,7 @@ func TestReviewsFixtureCommand(t *testing.T) {
 			t.Fatalf("t4 runs page %s: %v", project, rows)
 		}
 		exit, doc := native(project, "read-report", clirunner.ReadParams{RunID: RunB, Requirement: "REQ-1", PublicationReceipt: ReceiptB})
-		if exit != 0 || data(doc)["requirement"] != "REQ-1" || data(doc)["content_sha256"] != ContentF001 {
+		if exit != 0 || data(doc)["requirement_id"] != "REQ-1" || data(doc)["content_sha256"] != ContentF001 {
 			t.Fatalf("REQ-1 report %s: %d %v", project, exit, doc)
 		}
 	}
@@ -259,8 +259,8 @@ func TestReviewsFixtureCommand(t *testing.T) {
 				t.Fatal("running-a")
 			}
 		}},
-		{"fail a status a run_not_found", func() {
-			if exit, doc := native("a", "status", clirunner.ReadParams{RunID: RunA}); exit == 0 || code(doc) != "run_not_found" || statusA("b") != "running" {
+		{"fail a status a configuration_rejected", func() {
+			if exit, doc := native("a", "status", clirunner.ReadParams{RunID: RunA}); exit == 0 || code(doc) != "configuration_rejected" || statusA("b") != "running" {
 				t.Fatalf("fail status: %d %v", exit, doc)
 			}
 		}},
@@ -294,7 +294,7 @@ func TestReviewsFixtureCommand(t *testing.T) {
 		{"handshake draft", func() {
 			raw, err := os.ReadFile(binary + ".json")
 			var config Config
-			if err != nil || json.Unmarshal(raw, &config) != nil || len(config.Handshake.ReadSchemas) != 6 {
+			if err != nil || json.Unmarshal(raw, &config) != nil || len(config.Handshake.ReadSchemas) != 7 {
 				t.Fatal("handshake draft")
 			}
 		}},

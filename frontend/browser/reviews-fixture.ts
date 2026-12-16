@@ -21,26 +21,29 @@ export const ContentText = "Check /Users/canary/src/x.go and .mulgae/runs/a then
 
 const runRef = (run: string) => "aq:mulgae:run:" + run;
 
-export const rowA = {run_id: RunA, session_id: "s_0190f000-0000-7000-8000-0000000000a1", kind: "review", run_state: "running",
-  run_type: "ordinary", last_seq: 7, diagnostic_only: false, run_ref: runRef(RunA)};
-export const rowB = {run_id: RunB, session_id: "s_0190f000-0000-7000-8000-0000000000b1", kind: "review", run_state: "completed",
-  run_type: "composite", publication_status: "committed", diagnostic_only: false, head_oid: HeadOID, scope: "workspace",
+export const rowA = {run_id: RunA, session_id: "s_0190f000-0000-7000-8000-0000000000a1", kind: "diagnostic_status_read", run_state: "running",
+  run_type: "review", scope: "workspace", head_oid: null, head_state: "not_applicable", last_seq: 7, diagnostic_only: true, run_ref: runRef(RunA)};
+export const rowB = {run_id: RunB, session_id: "s_0190f000-0000-7000-8000-0000000000b1", kind: "status_read", run_state: "completed",
+  run_type: "composite", publication_status: "committed", diagnostic_only: false, head_oid: HeadOID, head_state: "resolved", scope: "stage",
   parent_run_ref: runRef(RunA), parent_run_id: RunA, context_refs: [repo, runRef(RunA), "aq:sorage:handoff:h01"], run_ref: runRef(RunB),
   ci_decision: "pass", content_verdict: "pass"};
-export const rowC = {run_id: RunC, session_id: "s_0190f000-0000-7000-8000-0000000000c1", kind: "review", run_state: "pending",
-  diagnostic_only: true, run_ref: runRef(RunC), reasons: [{code: "haepari_lock_waiting", category: "coordination", retryable: true}]};
-export const runsPage = (runs: unknown[] = [rowA, rowB, rowC], omitted = 2) => ({project_ref: repo, project_binding: digest("c"), omitted_count: omitted, runs});
+export const rowC = {run_id: RunC, session_id: "s_0190f000-0000-7000-8000-0000000000c1", kind: "diagnostic_status_read", run_state: "pending",
+  diagnostic_only: true, scope: "workspace", head_oid: null, head_state: "not_applicable", run_ref: runRef(RunC)};
+export const runsPage = (runs: unknown[] = [rowA, rowB, rowC], omitted = 2, reasons: unknown[] = []) =>
+  ({project_ref: repo, project_binding: digest("c"), omitted_count: omitted, runs, reasons});
 
 /** Status of run (a), as local (with a message) or remote (without) ingress sees it. */
 export function statusA(state: "running" | "completed", local = true) {
-  const reasons = [{code: "provider_login", category: "provider", retryable: false, ...(local ? {message: LocalOnlyCanary} : {})},
-    {code: "provider_path", category: "provider", retryable: false}];
-  return {run_id: RunA, session_id: rowA.session_id, kind: "review", run_state: state, run_type: "ordinary", selected_roles: ["logic", "security"],
-    role_path_total: 2, role_path_completed: state === "completed" ? 2 : 1, last_seq: 7, diagnostic_only: false, run_ref: runRef(RunA), reasons,
+  const reasons = [{code: "provider_login", category: "readiness", retryable: false, ...(local ? {message: LocalOnlyCanary} : {})},
+    {code: "provider_path", category: "readiness", retryable: false}];
+  return {run_id: RunA, session_id: rowA.session_id, kind: state === "completed" ? "status_read" : "diagnostic_status_read",
+    run_state: state, run_type: "review", scope: "workspace", head_oid: null, head_state: "not_applicable", selected_roles: ["logic", "security"],
+    role_path_total: 2, role_path_completed: state === "completed" ? 2 : 1, last_seq: 7,
+    ...(state === "completed" ? {} : {diagnostic_only: true}), run_ref: runRef(RunA), reasons,
     ...(state === "completed" ? {publication_status: "committed", completed_at: "2026-12-10T00:10:00Z", publication_receipt: ReceiptA} : {})};
 }
 
-export const statusB = {...rowB, selected_roles: ["logic", "security"], role_path_total: 2, role_path_completed: 2,
+export const statusB = {...rowB, kind: "status_read", selected_roles: ["logic", "security"], role_path_total: 2, role_path_completed: 2,
   completed_at: "2026-12-10T00:10:00Z", publication_receipt: ReceiptB, reasons: [],
   composite_attempts: [{review_id: "review-b1", attempt_id: "1", availability: "available", role: "security",
     session_id: "s_0190f000-0000-7000-8000-0000000000b1", run_id: RunB, publication_receipt: ReceiptB, reused: false}]};
@@ -52,11 +55,11 @@ export const findingRows = [
 ];
 
 export const inspectionB = {
-  findings: findingRows, returned_count: 3, finding_count: 4, minimum_severity: "low",
-  run_id: RunB, session_id: rowB.session_id, review_id: "review-b", run_state: "completed", run_type: "composite", scope: "workspace",
+  kind: "review_inspected", findings: findingRows, returned_count: 3, finding_count: 4, minimum_severity: "low", reasons: [],
+  run_id: RunB, session_id: rowB.session_id, review_id: "review-b", run_state: "completed", run_type: "composite", scope: "stage",
   publication_state: "committed", ci_decision: "pass", content_verdict: "pass", coverage_status: "complete", diagnostic_only: false,
-  head_oid: HeadOID, parent_run_ref: runRef(RunA), parent_run_id: RunA, context_refs: rowB.context_refs, publication_receipt: ReceiptB,
-  composite_attempts: statusB.composite_attempts,
+  head_oid: HeadOID, head_state: "resolved", parent_run_ref: runRef(RunA), parent_run_id: RunA, context_refs: rowB.context_refs,
+  publication_receipt: ReceiptB, composite_attempts: statusB.composite_attempts,
   role_reports: [{role: "security", byte_length: 128, sha256: ContentF001}],
   requirements: {availability: "available", evaluated_count: 1, selected_count: 1, next_cursor: null,
     items: [{requirement_id: "REQ-1", owner_role: "security", verdict: "met", origin: "objective", reason: "covered",
@@ -64,11 +67,12 @@ export const inspectionB = {
 };
 
 export const findingsPage2 = {findings: [{id: "F004", severity: "low", role: "testing", title: "Second page", lifecycle: "open"}],
-  returned_count: 1, finding_count: 4, minimum_severity: "low"};
+  returned_count: 1, finding_count: 4, minimum_severity: "low", reasons: []};
 
 export function contentDoc(text: string, offset: number, next: number | null, extra: Record<string, unknown> = {}) {
-  return {run_id: RunB, publication_receipt: ReceiptB, offset, byte_length: text.length, content_sha256: ContentF001,
-    truncated: next !== null, ...(next !== null ? {next_offset: next} : {}), content: text, ...extra};
+  return {run_id: RunB, publication_receipt: ReceiptB, media_type: "application/json", encoding: "utf8", offset,
+    total_bytes: Math.max(ContentText.length, offset + text.length), returned_bytes: text.length, next_offset: next,
+    content_sha256: ContentF001, content: text, reasons: [], ...extra};
 }
 
 /** A 200 Invoke Result as the router writes it for Mulgae. */

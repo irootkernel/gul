@@ -11,7 +11,7 @@ import {createReviewsClient} from "./reviews-client";
 import {composeReviewsArea, type ReviewsHealth} from "./reviews-model";
 import {contentLines, contentByteLimit, contentLineLimit, ReviewsWatch, type ReviewsState} from "./reviews-watch";
 
-const RunMissing = "r_0190f000-0000-7000-8000-0000000000e4";
+const RunConfig = "r_0190f000-0000-7000-8000-0000000000e4";
 const RunSecurity = "r_0190f000-0000-7000-8000-0000000000e8";
 const RunUnavailable = "r_0190f000-0000-7000-8000-0000000000e7";
 const encoder = new TextEncoder();
@@ -36,8 +36,8 @@ function fallback(invoke: Invoke): Response {
       switch (cli.RunID) {
         case RunA: return result(statusA("running"));
         case RunB: return result(statusB);
-        case RunMissing: return failure(502, "run_not_found", "target_missing");
-        case RunSecurity: return failure(502, "security_rejected", "fix_request");
+        case RunConfig: return failure(502, "configuration_rejected", "fix_request");
+        case RunSecurity: return failure(502, "security_rejected", "operator_repair");
         case RunUnavailable: return failure(502, "artifact_unavailable", "unavailable");
         default: return result({...statusA("running"), run_id: cli.RunID});
       }
@@ -51,7 +51,7 @@ function fallback(invoke: Invoke): Response {
 function harness({health = "usable" as ReviewsHealth, answer, local = true}: {health?: ReviewsHealth; answer?: Answer; local?: boolean} = {}) {
   const timers = fakeTimers();
   const streams: Stream[] = [];
-  const statuses: number[] = [];
+  const statuses: (number | {status: number; body?: unknown})[] = [];
   const focusSent: [string, CockpitFocus][] = [];
   const invokes: Invoke[] = [];
   const opened: number[] = [];
@@ -87,8 +87,10 @@ function harness({health = "usable" as ReviewsHealth, answer, local = true}: {he
     const stream: Stream = {input, signal, closed: false};
     streams.push(stream);
     opened.push(timers.now());
-    const status = statuses.shift() ?? 200;
-    if (status !== 200) return Response.json({code: "x"}, {status});
+    const next = statuses.shift() ?? 200;
+    const status = typeof next === "number" ? next : next.status;
+    const bodyJson = typeof next === "number" ? {code: "x"} : (next.body ?? {code: "x"});
+    if (status !== 200) return Response.json(bodyJson, {status});
     const body = new ReadableStream<Uint8Array>({start(controller) { stream.controller = controller; }});
     signal.addEventListener("abort", () => { stream.closed = true; });
     return new Response(body, {headers: {"Content-Type": "application/x-ndjson"}});
@@ -172,7 +174,7 @@ const expectations: Record<string, Record<string, Expected>> = {
   "late-terminal": {late: {connection: "live", rows: 3, banners: 0, resynced: false, open: 1, run: RunA, panel: "live", inspects: 1}},
   "visibility-terminal": {rebuild: {connection: "live", rows: 3, banners: 0, resynced: false, open: 1, run: RunA, panel: "live", inspects: 1}},
   "per-run-outcomes": {
-    "run-missing": {connection: "live", rows: 3, banners: 0, resynced: false, open: 1, run: RunMissing, panel: "runMissing", code: "run_not_found", inspects: 0},
+    "run-config": {connection: "live", rows: 3, banners: 0, resynced: false, open: 1, run: RunConfig, panel: "unavailable", code: "configuration_rejected", inspects: 0},
     "run-security": {connection: "live", rows: 3, banners: 0, resynced: false, open: 1, run: RunSecurity, panel: "unavailable", code: "security_rejected", inspects: 0},
     "run-unavailable": {connection: "live", rows: 3, banners: 0, resynced: false, open: 1, run: RunUnavailable, panel: "unavailable", code: "artifact_unavailable", inspects: 0},
   },
@@ -282,18 +284,64 @@ test("reopens follow the backoff and the sliding 4-per-60 s limiter: 1, 3, 8, 23
   expect(h.invokes).toEqual([]);
 });
 
-test("open refusals: 503 waits, 409 closes incompatible, 429 is busy at 5 then 15 s, 400/401/403 stop", async () => {
+test("open refusals: 503 waits, 409 distinguishes reattach_required from incompatible, 429 is busy at 5 then 15 s, 400/401/403 stop", async () => {
   const unavailable = harness();
   unavailable.statuses.push(503);
   await unavailable.start();
   expect(unavailable.state.connection).toBe("waiting");
   expect(unavailable.timers.pending()).toEqual([1000]);
 
+  // E26-FB-008: 409 reattach_required maps to Workspace targetMissing, not Mulgae incompatible.
+  const reattach = harness();
+  reattach.statuses.push({status: 409, body: {code: "reattach_required", class: "target_missing", retryable: false}});
+  await reattach.start();
+  expect(reattach.state).toMatchObject({connection: "idle", target: "targetMissing", incompatible: false, sawFrame: true});
+  expect(reattach.area()).toBe("targetMissing");
+  expect(reattach.timers.pending()).toEqual([]);
+
+  // Delayed runs-list page-2 response after Watch 409 reattach_required must not
+  // repopulate the cleared run list or clear targetMissing.
+  let resolvePage2!: (res: Response) => void;
+  let sawPage2Cursor: string | undefined;
+  const page2Promise = new Promise<Response>(resolve => { resolvePage2 = resolve; });
+  const latePage = harness({
+    answer: invoke => {
+      if (invoke.operation !== "runs list") return undefined;
+      if (invoke.cli.Cursor === RunsCursor) {
+        sawPage2Cursor = invoke.cli.Cursor;
+        return page2Promise;
+      }
+      return result(runsPage(), {next: RunsCursor});
+    },
+  });
+  await latePage.start();
+  await latePage.push(ready, runs(runsPage()));
+  latePage.watch.moreRuns();
+  await settle();
+  expect(sawPage2Cursor).toBe(RunsCursor);
+  expect(latePage.ops()).toEqual(["runs list", "runs list"]);
+  // Stream drops and reopens with 409 reattach_required while page-2 is in flight.
+  latePage.statuses.push({status: 409, body: {code: "reattach_required", class: "target_missing", retryable: false}});
+  await latePage.end();
+  await latePage.advance(1000);
+  expect(latePage.state).toMatchObject({connection: "idle", target: "targetMissing", runs: {rows: [], extra: []}});
+  resolvePage2(result(runsPage([{kind: "status_read", run_id: "r_0190f000-0000-7000-8000-0000000000d1", run_state: "cancelled"}], 0), {next: null}));
+  await settle();
+  expect(latePage.state).toMatchObject({connection: "idle", target: "targetMissing", runs: {rows: [], extra: []}});
+  expect(latePage.area()).toBe("targetMissing");
+
   const incompatible = harness();
-  incompatible.statuses.push(409);
+  incompatible.statuses.push({status: 409, body: {code: "incompatible", class: "incompatible", retryable: false}});
   await incompatible.start();
   expect(incompatible.state.connection).toBe("incompatibleClosed");
+  expect(incompatible.area()).toBe("incompatible");
   expect(incompatible.timers.pending()).toEqual([]);
+
+  const plainConflict = harness();
+  plainConflict.statuses.push(409);
+  await plainConflict.start();
+  expect(plainConflict.state.connection).toBe("incompatibleClosed");
+  expect(plainConflict.area()).toBe("incompatible");
 
   const busy = harness();
   busy.statuses.push(429, 429);

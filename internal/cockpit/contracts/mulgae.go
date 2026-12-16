@@ -1,7 +1,10 @@
 package contracts
 
 import (
+	"bytes"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -26,13 +29,13 @@ type mulgaeRead struct {
 	local, remote mulgaeProjection
 }
 
-// Non-normative EPIC-021 draft contract; E27-T2 replaces these rows with the
-// delivered EPIC-021/022 bytes. A nil remote column keeps the read local.
+// Delivered EPIC-021/022 Mulgae observation read bindings. A nil remote column
+// keeps the read local.
 var mulgaeReadSet = []mulgaeRead{
-	{"runs list", "mulgae.runs-list/v1", projectMulgaeRuns, projectMulgaeRuns},
+	{"runs list", "mulgae.runs-list/v1", mulgaeRunsLocal, mulgaeRunsRemote},
 	{"status", "mulgae.run-status/v1", mulgaeStatusLocal, mulgaeStatusRemote},
-	{"inspect", "mulgae.review-inspection/v1", projectMulgaeInspection, projectMulgaeInspection},
-	{"findings", "mulgae.review-findings/v1", projectMulgaeFindings, projectMulgaeFindings},
+	{"inspect", "mulgae.review-inspection/v1", mulgaeInspectionLocal, mulgaeInspectionRemote},
+	{"findings", "mulgae.review-findings/v1", mulgaeFindingsLocal, mulgaeFindingsRemote},
 	{"read-finding", "mulgae.finding-content/v1", projectMulgaeContent, nil},
 	{"read-report", "mulgae.report-content/v1", projectMulgaeContent, nil},
 }
@@ -91,9 +94,10 @@ type mulgaeField struct {
 type mulgaeFields map[string]mulgaeField
 
 var (
-	mulgaeOID     = regexp.MustCompile(`^(?:[0-9a-f]{40}|[0-9a-f]{64})$`)
-	mulgaeToken   = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.:+-]*$`)
-	mulgaeEncoded = regexp.MustCompile(`^([A-Za-z0-9_-]+)\.[0-9a-f]+$`)
+	mulgaeOID          = regexp.MustCompile(`^(?:[0-9a-f]{40}|[0-9a-f]{64})$`)
+	mulgaeToken        = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.:+-]*$`)
+	mulgaeEncoded      = regexp.MustCompile(`^([A-Za-z0-9_-]+)\.[0-9a-f]+$`)
+	mulgaeIntegerToken = regexp.MustCompile(`^-?(?:0|[1-9][0-9]*)$`)
 )
 
 func mulgaeRunRef(text string) bool {
@@ -104,6 +108,18 @@ func mulgaeRunRef(text string) bool {
 func mulgaeProjectRef(text string) bool {
 	_, err := anchors.ParseRef(text)
 	return err == nil
+}
+
+func mulgaeHeadState(text string) bool {
+	return oneOf(text, "resolved", "unborn", "not_applicable", "unknown")
+}
+
+func mulgaeMediaType(text string) bool {
+	return oneOf(text, "application/json", "text/markdown")
+}
+
+func mulgaeEncoding(text string) bool {
+	return text == "utf8"
 }
 
 // mulgaeSpec merges member sets. Later sets replace earlier members.
@@ -149,6 +165,7 @@ var (
 	// Lineage, admission HEAD and refs, shared by run rows and the inspection.
 	mulgaeLineage = mulgaeSpec(
 		mulgaeTextFields("head_oid base_oid", mulgaeOID.MatchString),
+		mulgaeTextFields("head_state", mulgaeHeadState),
 		mulgaeTextFields("parent_run_ref", mulgaeRunRef),
 		mulgaeTextFields("parent_run_id", domain.MulgaeRunID),
 		mulgaeFields{"context_refs": {kind: mulgaeRefs}},
@@ -161,18 +178,24 @@ var (
 		mulgaeFields{
 			"diagnostic_only": {kind: mulgaeFlag},
 			"selected_roles":  {kind: mulgaeTexts, valid: domain.MulgaeRole},
-			"reasons":         {kind: mulgaeRows, rows: mulgaeReason},
 		},
 	)
-	mulgaeRunsPage = mulgaeSpec(
+	mulgaeRemoteRunsPage = mulgaeSpec(
 		mulgaeTextFields("project_ref", mulgaeProjectRef),
 		mulgaeTextFields("project_binding", domain.MulgaeDigest),
 		mulgaeCountFields("omitted_count"),
-		mulgaeFields{"runs": {kind: mulgaeRows, rows: mulgaeRunRow}},
+		mulgaeFields{
+			"runs":    {kind: mulgaeRows, rows: mulgaeRunRow},
+			"reasons": {kind: mulgaeRows, rows: mulgaeReason},
+		},
 	)
-	mulgaeRemoteStatus = mulgaeSpec(
+	mulgaeLocalRunsPage = mulgaeSpec(mulgaeRemoteRunsPage, mulgaeFields{"reasons": {kind: mulgaeRows, rows: mulgaeLocalReason}})
+	mulgaeRemoteStatus  = mulgaeSpec(
 		mulgaeRunRow, mulgaeTextFields("terminal_cause terminal_phase", nil),
-		mulgaeFields{"composite_attempts": {kind: mulgaeRows, rows: mulgaeAttempt}},
+		mulgaeFields{
+			"composite_attempts": {kind: mulgaeRows, rows: mulgaeAttempt},
+			"reasons":            {kind: mulgaeRows, rows: mulgaeReason},
+		},
 	)
 	mulgaeLocalStatus = mulgaeSpec(mulgaeRemoteStatus, mulgaeFields{"reasons": {kind: mulgaeRows, rows: mulgaeLocalReason}})
 	mulgaeFinding     = mulgaeSpec(
@@ -181,12 +204,16 @@ var (
 		mulgaeTextFields("severity", domain.MulgaeSeverity),
 		mulgaeTextFields("role", domain.MulgaeRole),
 	)
-	mulgaeFindingsPage = mulgaeSpec(
+	mulgaeRemoteFindingsPage = mulgaeSpec(
 		mulgaeCountFields("returned_count finding_count"),
 		mulgaeTextFields("minimum_severity", domain.MulgaeSeverity),
-		mulgaeFields{"findings": {kind: mulgaeRows, rows: mulgaeFinding}},
+		mulgaeFields{
+			"findings": {kind: mulgaeRows, rows: mulgaeFinding},
+			"reasons":  {kind: mulgaeRows, rows: mulgaeReason},
+		},
 	)
-	mulgaeRequirementItem = mulgaeSpec(
+	mulgaeLocalFindingsPage = mulgaeSpec(mulgaeRemoteFindingsPage, mulgaeFields{"reasons": {kind: mulgaeRows, rows: mulgaeLocalReason}})
+	mulgaeRequirementItem   = mulgaeSpec(
 		mulgaeTextFields("verdict origin reason", nil),
 		mulgaeTextFields("requirement_id", domain.MulgaeRequirementID),
 		mulgaeTextFields("owner_role", domain.MulgaeRole),
@@ -203,32 +230,38 @@ var (
 		mulgaeTextFields("role", domain.MulgaeRole), mulgaeCountFields("byte_length"),
 		mulgaeTextFields("sha256", domain.MulgaeDigest),
 	)
-	mulgaeInspection = mulgaeSpec(
-		mulgaeLineage, mulgaeFindingsPage, mulgaeRunIDField, mulgaeSessionIDField,
-		mulgaeTextFields("review_id run_state run_type scope publication_state ci_decision content_verdict coverage_status structured_extraction_status", nil),
+	mulgaeRemoteInspection = mulgaeSpec(
+		mulgaeLineage, mulgaeRemoteFindingsPage, mulgaeRunIDField, mulgaeSessionIDField,
+		mulgaeTextFields("kind review_id run_state run_type scope publication_state publication_status ci_decision content_verdict coverage_status structured_extraction_status terminal_cause terminal_phase started_at updated_at completed_at", nil),
+		mulgaeTextFields("run_ref", mulgaeRunRef),
 		mulgaeTextFields("publication_receipt", domain.MulgaeDigest),
+		mulgaeCountFields("role_path_total role_path_completed role_path_failed last_seq"),
 		mulgaeFields{
 			"diagnostic_only":    {kind: mulgaeFlag},
+			"selected_roles":     {kind: mulgaeTexts, valid: domain.MulgaeRole},
 			"composite_attempts": {kind: mulgaeRows, rows: mulgaeAttempt},
 			"role_reports":       {kind: mulgaeRows, rows: mulgaeRoleReport},
 			"requirements":       {kind: mulgaeObject, rows: mulgaeRequirements},
 		},
 	)
-	mulgaeContent = mulgaeSpec(
+	mulgaeLocalInspection = mulgaeSpec(mulgaeRemoteInspection, mulgaeFields{"reasons": {kind: mulgaeRows, rows: mulgaeLocalReason}})
+	mulgaeContent         = mulgaeSpec(
 		mulgaeRunIDField,
 		mulgaeTextFields("finding_id", domain.MulgaeFindingID),
 		mulgaeTextFields("role", domain.MulgaeRole),
-		mulgaeTextFields("requirement", domain.MulgaeRequirementID),
-		mulgaeCountFields("offset next_offset byte_length"),
+		mulgaeTextFields("requirement_id", domain.MulgaeRequirementID),
+		mulgaeTextFields("media_type", mulgaeMediaType),
+		mulgaeTextFields("encoding", mulgaeEncoding),
+		mulgaeCountFields("offset next_offset total_bytes returned_bytes"),
 		mulgaeTextFields("content_sha256 publication_receipt", domain.MulgaeDigest),
-		mulgaeFields{"truncated": {kind: mulgaeFlag}},
+		mulgaeFields{"reasons": {kind: mulgaeRows, rows: mulgaeLocalReason}},
 	)
 )
 
 // mulgaeShapes is the type schema validated at decode time. Each entry is the
 // widest DTO of its read.
 var mulgaeShapes = map[string]mulgaeFields{
-	"runs list": mulgaeRunsPage, "status": mulgaeLocalStatus, "inspect": mulgaeInspection, "findings": mulgaeFindingsPage,
+	"runs list": mulgaeLocalRunsPage, "status": mulgaeLocalStatus, "inspect": mulgaeLocalInspection, "findings": mulgaeLocalFindingsPage,
 	"read-finding": mulgaeSpec(mulgaeContent, mulgaeTextFields("content", nil)),
 	"read-report":  mulgaeSpec(mulgaeContent, mulgaeTextFields("content", nil)),
 }
@@ -273,8 +306,20 @@ func mulgaeTyped(doc object, fields mulgaeFields) bool {
 	return true
 }
 
-// validateMulgaeDocument checks the draft required members and member types,
-// then both cursors. A violation is a contract mismatch.
+func mulgaeNullableText(doc object, key string) bool {
+	value, present := doc[key]
+	if !present {
+		return false
+	}
+	if value == nil {
+		return true
+	}
+	_, isText := value.(string)
+	return isText
+}
+
+// validateMulgaeDocument checks the delivered required members and member
+// types, then both cursors. A violation is a contract mismatch.
 func validateMulgaeDocument(id string, data any, page object) (json.RawMessage, error) {
 	doc, ok := data.(object)
 	text := func(key string, valid func(string) bool) bool {
@@ -289,17 +334,44 @@ func validateMulgaeDocument(id string, data any, page object) (json.RawMessage, 
 			ok = list("runs") && mulgaeInteger(doc["omitted_count"]) && !slices.ContainsFunc(rows, func(item any) bool {
 				row, isRow := item.(object)
 				run, _ := row["run_id"].(string)
-				_, state := row["run_state"].(string)
-				return !isRow || !domain.MulgaeRunID(run) || !state
+				return !isRow || !domain.MulgaeRunID(run) || !mulgaeNullableText(row, "run_state") ||
+					!oneOf(textField(row, "kind"), "status_read", "diagnostic_status_read")
 			})
 		case "status":
-			ok = text("run_id", domain.MulgaeRunID) && text("run_state", nil)
+			ok = text("run_id", domain.MulgaeRunID) && mulgaeNullableText(doc, "run_state") &&
+				oneOf(textField(doc, "kind"), "status_read", "diagnostic_status_read")
 		case "inspect":
-			ok = text("run_id", domain.MulgaeRunID) && text("run_state", nil) && list("findings")
+			kind := textField(doc, "kind")
+			statusShaped := oneOf(kind, "status_read", "diagnostic_status_read")
+			_, hasFindings := doc["findings"]
+			ok = text("run_id", domain.MulgaeRunID) && mulgaeNullableText(doc, "run_state") &&
+				((statusShaped && !hasFindings) || (kind == "review_inspected" && list("findings")))
 		case "findings":
-			ok = list("findings") && mulgaeInteger(doc["returned_count"])
+			ok = list("findings") && mulgaeInteger(doc["returned_count"]) &&
+				textField(doc, "kind") == "findings_listed"
 		case "read-finding", "read-report":
-			ok = text("content", nil) && mulgaeInteger(doc["byte_length"]) && text("content_sha256", domain.MulgaeDigest)
+			_, hasKind := doc["kind"]
+			next, hasNext := doc["next_offset"]
+			nextOK := hasNext
+			if hasNext && next != nil {
+				n := uintField(doc, "next_offset")
+				nextOK = n != nil && *n >= 1
+			}
+			mediaType := textField(doc, "media_type")
+			mediaOK := mediaType == "application/json"
+			if id == "read-report" {
+				if req, hasReq := doc["requirement_id"]; hasReq {
+					_, hasRole := doc["role"]
+					_, reqText := req.(string)
+					mediaOK = reqText && !hasRole && mediaType == "application/json"
+				} else {
+					mediaOK = mediaType == "text/markdown"
+				}
+			}
+			ok = !hasKind && text("content", nil) && mulgaeInteger(doc["offset"]) &&
+				mulgaeInteger(doc["total_bytes"]) && mulgaeInteger(doc["returned_bytes"]) &&
+				text("content_sha256", domain.MulgaeDigest) && nextOK &&
+				mediaOK && text("encoding", mulgaeEncoding) && list("reasons")
 		default:
 			ok = false
 		}
@@ -432,7 +504,8 @@ func mulgaeScalars(doc object, fields mulgaeFields) object {
 	return out
 }
 
-func projectMulgaeRuns(doc object, _ string) object { return mulgaeScalars(doc, mulgaeRunsPage) }
+func mulgaeRunsLocal(doc object, _ string) object  { return mulgaeScalars(doc, mulgaeLocalRunsPage) }
+func mulgaeRunsRemote(doc object, _ string) object { return mulgaeScalars(doc, mulgaeRemoteRunsPage) }
 
 func mulgaeStatusLocal(doc object, revision string) object {
 	return projectMulgaeStatus(doc, revision, false)
@@ -457,12 +530,20 @@ func projectMulgaeStatus(doc object, revision string, remote bool) object {
 	return out
 }
 
-func projectMulgaeInspection(doc object, _ string) object {
-	return mulgaeScalars(doc, mulgaeInspection)
+func mulgaeInspectionLocal(doc object, _ string) object {
+	return mulgaeScalars(doc, mulgaeLocalInspection)
 }
 
-func projectMulgaeFindings(doc object, _ string) object {
-	return mulgaeScalars(doc, mulgaeFindingsPage)
+func mulgaeInspectionRemote(doc object, _ string) object {
+	return mulgaeScalars(doc, mulgaeRemoteInspection)
+}
+
+func mulgaeFindingsLocal(doc object, _ string) object {
+	return mulgaeScalars(doc, mulgaeLocalFindingsPage)
+}
+
+func mulgaeFindingsRemote(doc object, _ string) object {
+	return mulgaeScalars(doc, mulgaeRemoteFindingsPage)
 }
 
 func projectMulgaeContent(doc object, _ string) object {
@@ -477,13 +558,119 @@ func mulgaeTerminal(state string) bool {
 	return oneOf(state, "completed", "degraded", "failed", "cancelled")
 }
 
+// mulgaeComputedStatusRevision reproduces Mulgae's computed fallback revision
+// for mulgae.run-status/v1: sha256 of canonical JSON
+// ["mulgae.run-status/v1", {"run": run_id}, dataWithoutContextRefsAndRevision].
+func mulgaeComputedStatusRevision(doc object) (string, bool) {
+	runID, ok := doc["run_id"].(string)
+	if !ok || runID == "" {
+		return "", false
+	}
+	input := make(object, len(doc))
+	for name, value := range doc {
+		if name == "context_refs" || name == "revision" {
+			continue
+		}
+		input[name] = value
+	}
+	if _, present := input["next_cursor"]; present {
+		input["next_cursor"] = nil
+	}
+	var out bytes.Buffer
+	if !writeMulgaeCanonicalJSON(&out, []any{"mulgae.run-status/v1", object{"run": runID}, input}) {
+		return "", false
+	}
+	sum := sha256.Sum256(out.Bytes())
+	return "sha256:" + hex.EncodeToString(sum[:]), true
+}
+
+func encodeMulgaeCanonicalString(out *bytes.Buffer, value string) bool {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(value); err != nil {
+		return false
+	}
+	out.Write(bytes.TrimSuffix(buf.Bytes(), []byte("\n")))
+	return true
+}
+
+func writeMulgaeCanonicalJSON(out *bytes.Buffer, value any) bool {
+	switch v := value.(type) {
+	case nil:
+		out.WriteString("null")
+	case bool:
+		if v {
+			out.WriteString("true")
+		} else {
+			out.WriteString("false")
+		}
+	case json.Number:
+		if !mulgaeIntegerToken.MatchString(string(v)) {
+			return false
+		}
+		out.WriteString(string(v))
+	case string:
+		return encodeMulgaeCanonicalString(out, v)
+	case []any:
+		out.WriteByte('[')
+		for i, item := range v {
+			if i > 0 {
+				out.WriteByte(',')
+			}
+			if !writeMulgaeCanonicalJSON(out, item) {
+				return false
+			}
+		}
+		out.WriteByte(']')
+	case object:
+		keys := make([]string, 0, len(v))
+		for key := range v {
+			keys = append(keys, key)
+		}
+		slices.Sort(keys)
+		out.WriteByte('{')
+		for i, key := range keys {
+			if i > 0 {
+				out.WriteByte(',')
+			}
+			if !encodeMulgaeCanonicalString(out, key) {
+				return false
+			}
+			out.WriteByte(':')
+			if !writeMulgaeCanonicalJSON(out, v[key]) {
+				return false
+			}
+		}
+		out.WriteByte('}')
+	default:
+		return false
+	}
+	return true
+}
+
 // mulgaeReceipt returns the verified publication receipt of a terminal,
-// published, non-diagnostic run status, or "". The receipt is the status
-// source.revision, compared for equality only (R4-16).
+// committed, non-diagnostic run status, or "". The receipt is the status
+// source.revision, compared for equality only (R4-16). Delivered status_read
+// documents omit diagnostic_only when non-diagnostic; explicit null or true
+// fails closed. Even a committed status_read falls back to a computed SHA-256
+// observation revision when project binding is unavailable or unstable; that
+// computed digest is never a publication receipt.
 func mulgaeReceipt(doc object, revision string) string {
-	diagnostic := boolField(doc, "diagnostic_only")
-	if !mulgaeTerminal(textField(doc, "run_state")) || diagnostic == nil || *diagnostic ||
-		textField(doc, "publication_status") == "" || !domain.MulgaeDigest(revision) {
+	if textField(doc, "kind") != "status_read" {
+		return ""
+	}
+	if rawDiag, present := doc["diagnostic_only"]; present {
+		flag, ok := rawDiag.(bool)
+		if !ok || flag {
+			return ""
+		}
+	}
+	if !mulgaeTerminal(textField(doc, "run_state")) ||
+		textField(doc, "publication_status") != "committed" || !domain.MulgaeDigest(revision) {
+		return ""
+	}
+	if computed, ok := mulgaeComputedStatusRevision(doc); !ok || revision == computed {
 		return ""
 	}
 	return revision

@@ -29,7 +29,7 @@ func TestDecodeAquariumAndMulgae(t *testing.T) {
 	reg = ReadRegistration{Tool: domain.ToolMulgae, ID: "status", Profile: ProfileAquarium,
 		ToolVersion: "0.4.0", Schemas: []string{"mulgae.run-status/v1"},
 		Errors: []ErrorEntry{exitEntry("BUSY", 4, ActionRetry)}}
-	const success = `{"schema":"mulgae.run-status/v1","tool_version":"v0.4.0","source":{"revision":"receipt","sequence":9007199254740993,"observed_at":"time","stale":false},"page":{"next_cursor":"opaque"},"generated_at":"now","data":{"run_id":"r_0190f000-0000-7000-8000-00000000000a","run_state":"running","omitted_count":2,"future":true}}`
+	const success = `{"schema":"mulgae.run-status/v1","tool_version":"v0.4.0","source":{"revision":"receipt","sequence":9007199254740993,"observed_at":"time","stale":false},"page":{"next_cursor":"opaque"},"generated_at":"now","data":{"kind":"diagnostic_status_read","run_id":"r_0190f000-0000-7000-8000-00000000000a","run_state":"running","omitted_count":2,"future":true}}`
 	result = readFixture(t, reg, success, new(0))
 	meta = result.Metadata()
 	if meta.ToolVersion != "v0.4.0" || meta.Revision != "receipt" || meta.Sequence == nil || *meta.Sequence != 9007199254740993 ||

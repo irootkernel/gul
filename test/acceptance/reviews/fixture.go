@@ -1,6 +1,5 @@
-// Package reviews holds the non-normative EPIC-021 Mulgae observation
-// fixture and the isolated Mulgae 027e31a harness used by E26-T2. See
-// README.md.
+// Package reviews holds the EPIC-021/EPIC-022 Mulgae observation fixture and
+// the isolated Mulgae harness used by acceptance tests. See README.md.
 package reviews
 
 import (
@@ -24,8 +23,8 @@ import (
 	"github.com/rootkernel/gul/internal/domain"
 )
 
-// Version is the draft handshake version.
-const Version = "v0.2.0"
+// Version is the delivered EPIC-022 handshake version.
+const Version = "v0.1.29-0.20261216012435-f7032f490c7c"
 
 // Scenario identifiers. Every UUIDv7 is lowercase with variant 8.
 const (
@@ -36,8 +35,8 @@ const (
 	SessionB = "s_0190f000-0000-7000-8000-0000000000b1"
 	SessionC = "s_0190f000-0000-7000-8000-0000000000c1"
 
-	// RunMissing, RunSecurity and RunUnavailable select error documents.
-	RunMissing     = "r_0190f000-0000-7000-8000-0000000000e4"
+	// RunConfig, RunSecurity and RunUnavailable select error documents.
+	RunConfig      = "r_0190f000-0000-7000-8000-0000000000e4"
 	RunSecurity    = "r_0190f000-0000-7000-8000-0000000000e8"
 	RunUnavailable = "r_0190f000-0000-7000-8000-0000000000e7"
 )
@@ -293,17 +292,21 @@ func ContextRefs(project string) []any {
 
 func statusData(state string) map[string]any {
 	data := map[string]any{
-		"run_id": RunA, "session_id": SessionA, "kind": "review", "run_state": state, "run_type": "ordinary",
+		"run_id": RunA, "session_id": SessionA, "kind": "diagnostic_status_read", "run_state": state, "run_type": "review",
+		"scope": "workspace", "head_oid": nil, "head_state": "not_applicable", "base_oid": nil,
 		"selected_roles": []any{"logic", "security"}, "role_path_total": 2, "role_path_completed": 1, "last_seq": 7,
-		"diagnostic_only": false, "publication_status": nil, "run_ref": runRef(RunA),
+		"diagnostic_only": true, "publication_status": nil, "run_ref": runRef(RunA),
 		"reasons": []any{
-			map[string]any{"code": "provider_login", "category": "provider", "message": LocalOnlyCanary, "retryable": false},
-			map[string]any{"code": "provider_path", "category": "provider", "message": "login canary /Users/canary/x", "retryable": false},
+			map[string]any{"code": "provider_login", "category": "readiness", "message": LocalOnlyCanary, "retryable": false, "artifact_uri": ".mulgae/runs/a/status.json"},
+			map[string]any{"code": "provider_path", "category": "readiness", "message": "login canary /Users/canary/x", "retryable": false, "artifact_uri": nil},
 		},
 		"final_artifact_uri": ".mulgae/runs/a/final.json", "role_report_uris": []any{".mulgae/runs/a/roles/logic.md"},
 		"publication_receipt": NativeReceipt, "provider": "aq:haepari:mutation-key:canary",
 	}
 	if state == "completed" {
+		// Delivered committed status_read omits diagnostic_only.
+		delete(data, "diagnostic_only")
+		data["kind"] = "status_read"
 		data["publication_status"], data["role_path_completed"], data["completed_at"] = "committed", 2, "2026-12-10T00:10:00Z"
 	}
 	return data
@@ -333,18 +336,23 @@ func findingRows(page int) []any {
 
 func findingsData(page int) map[string]any {
 	rows := findingRows(page)
-	return map[string]any{"findings": rows, "returned_count": len(rows), "finding_count": 4, "minimum_severity": "low"}
+	return map[string]any{
+		"kind": "findings_listed", "findings": rows, "returned_count": len(rows), "finding_count": 4, "minimum_severity": "low",
+		"reasons": []any{
+			map[string]any{"code": "provider_login", "category": "readiness", "message": LocalOnlyCanary, "retryable": false, "artifact_uri": ".mulgae/runs/b/findings.json"},
+		},
+	}
 }
 
 func inspectionData(project, run, session string) map[string]any {
 	data := findingsData(1)
 	for key, value := range map[string]any{
-		"run_id": run, "session_id": session, "review_id": "review-" + run[len(run)-1:], "run_state": "completed", "run_type": "composite",
-		"scope": "workspace", "publication_state": "committed", "ci_decision": "pass", "content_verdict": "pass",
-		"coverage_status": "complete", "diagnostic_only": false, "head_oid": HeadOID, "parent_run_ref": runRef(RunA),
+		"kind": "review_inspected", "run_id": run, "session_id": session, "review_id": "review-" + run[len(run)-1:], "run_state": "completed", "run_type": "composite",
+		"scope": "stage", "publication_state": "committed", "ci_decision": "pass", "content_verdict": "pass",
+		"coverage_status": "complete", "diagnostic_only": false, "head_oid": HeadOID, "head_state": "resolved", "parent_run_ref": runRef(RunA),
 		"parent_run_id": RunA, "context_refs": ContextRefs(project), "publication_receipt": ReceiptB,
 		"review_artifact_uri":      ".mulgae/runs/b/review.json",
-		"requirement_content_uris": []any{".mulgae/runs/b/requirements/1.json"},
+		"requirement_content_uris": map[string]any{"REQ-1": ".mulgae/runs/b/requirements/1.json"},
 		"composite_attempts": []any{map[string]any{"review_id": "review-b1", "attempt_id": "1", "availability": "available",
 			"role": "security", "session_id": SessionB, "run_id": RunB, "publication_receipt": ReceiptB, "reused": false}},
 		"role_reports": []any{map[string]any{"role": "security", "byte_length": 128, "sha256": ContentF001,
@@ -361,26 +369,29 @@ func inspectionData(project, run, session string) map[string]any {
 
 func runRows(project string) []any {
 	return []any{
-		map[string]any{"run_id": RunA, "session_id": SessionA, "kind": "review", "run_state": "running", "run_type": "ordinary",
-			"last_seq": 7, "diagnostic_only": false, "publication_status": nil, "run_ref": runRef(RunA),
+		map[string]any{"run_id": RunA, "session_id": SessionA, "kind": "diagnostic_status_read", "run_state": "running", "run_type": "review",
+			"scope": "workspace", "head_oid": nil, "head_state": "not_applicable", "base_oid": nil,
+			"last_seq": 7, "diagnostic_only": true, "publication_status": nil, "run_ref": runRef(RunA),
 			"final_artifact_uri": ".mulgae/runs/a/final.json"},
-		map[string]any{"run_id": RunB, "session_id": SessionB, "kind": "review", "run_state": "completed", "run_type": "composite",
-			"publication_status": "committed", "diagnostic_only": false, "head_oid": HeadOID, "scope": "workspace",
+		map[string]any{"run_id": RunB, "session_id": SessionB, "kind": "status_read", "run_state": "completed", "run_type": "composite",
+			"publication_status": "committed", "diagnostic_only": false, "head_oid": HeadOID, "head_state": "resolved", "scope": "stage",
 			"parent_run_ref": runRef(RunA), "parent_run_id": RunA, "context_refs": ContextRefs(project), "run_ref": runRef(RunB),
 			"composite_attempts": []any{map[string]any{"attempt_id": "1"}}},
-		map[string]any{"run_id": RunC, "session_id": SessionC, "kind": "review", "run_state": "pending", "diagnostic_only": true,
-			"publication_status": nil, "run_ref": runRef(RunC),
-			"reasons": []any{map[string]any{"code": "haepari_lock_waiting", "category": "coordination", "retryable": true}}},
+		map[string]any{"run_id": RunC, "session_id": SessionC, "kind": "diagnostic_status_read", "run_state": "pending", "diagnostic_only": true,
+			"publication_status": nil, "run_ref": runRef(RunC), "scope": "workspace", "head_oid": nil, "head_state": "not_applicable"},
 	}
 }
 
-func content(text string, offset, next int, truncated bool) map[string]any {
-	data := map[string]any{"run_id": RunB, "publication_receipt": ReceiptB, "offset": offset, "byte_length": len(text),
-		"content_sha256": ContentF001, "truncated": truncated, "content": text}
-	if truncated {
-		data["next_offset"] = next
+func content(text string, offset, total int, next *int, mediaType string) map[string]any {
+	var nextValue any
+	if next != nil {
+		nextValue = *next
 	}
-	return data
+	return map[string]any{
+		"run_id": RunB, "publication_receipt": ReceiptB, "media_type": mediaType, "encoding": "utf8",
+		"offset": offset, "total_bytes": total, "returned_bytes": len(text), "next_offset": nextValue,
+		"content_sha256": ContentF001, "content": text, "reasons": []any{},
+	}
 }
 
 // ContentText holds every content canary in surrounding prose.
@@ -395,11 +406,19 @@ func Scenario(projectRoot string) Project {
 	if project != "" {
 		ref = project
 	}
-	page1 := map[string]any{"project_ref": ref, "project_binding": ProjectBinding, "omitted_count": 2, "runs": runRows(project)}
-	page2 := map[string]any{"project_ref": ref, "project_binding": ProjectBinding, "omitted_count": 0,
-		"runs": []any{map[string]any{"run_id": "r_0190f000-0000-7000-8000-0000000000d1", "run_state": "cancelled"}}}
+	page1Rev := digest("1")
+	page2Rev := digest("2")
+	page1 := map[string]any{
+		"project_ref": ref, "project_binding": ProjectBinding, "revision": page1Rev, "next_cursor": RunsCursor, "omitted_count": 2, "runs": runRows(project),
+		"reasons": []any{
+			map[string]any{"code": "unreadable_run_omitted", "category": "artifact", "message": LocalOnlyCanary, "retryable": false, "artifact_uri": ".mulgae/runs/corrupt/status.json"},
+		},
+	}
+	page2 := map[string]any{"project_ref": ref, "project_binding": ProjectBinding, "revision": page2Rev, "next_cursor": nil, "omitted_count": 0,
+		"runs": []any{map[string]any{"kind": "status_read", "run_id": "r_0190f000-0000-7000-8000-0000000000d1", "run_state": "cancelled", "diagnostic_only": false}}, "reasons": []any{}}
 	statusB := statusData("completed")
 	statusB["run_id"], statusB["session_id"], statusB["run_ref"] = RunB, SessionB, runRef(RunB)
+	statusB["run_type"], statusB["scope"], statusB["head_oid"], statusB["head_state"] = "composite", "stage", HeadOID, "resolved"
 	receiptB := clirunner.ReadParams{RunID: RunB, PublicationReceipt: ReceiptB}
 	findings := receiptB
 	findings.Severity = "low"
@@ -417,14 +436,15 @@ func Scenario(projectRoot string) Project {
 	}
 	continuation := finding("F001")
 	continuation.Offset, continuation.ContentSHA256 = 64, ContentF001
+	next64 := 64
 	responses := map[string]Response{
-		Key("runs list", clirunner.ReadParams{}):                   {Stdout: Envelope("mulgae.runs-list/v1", "runs-1", page1, RunsCursor)},
-		Key("runs list", clirunner.ReadParams{Cursor: RunsCursor}): {Stdout: Envelope("mulgae.runs-list/v1", "runs-2", page2, nil)},
+		Key("runs list", clirunner.ReadParams{}):                   {Stdout: Envelope("mulgae.runs-list/v1", page1Rev, page1, RunsCursor)},
+		Key("runs list", clirunner.ReadParams{Cursor: RunsCursor}): {Stdout: Envelope("mulgae.runs-list/v1", page2Rev, page2, nil)},
 		Key("status", clirunner.ReadParams{RunID: RunA}):           StatusA("running"),
 		Key("status", clirunner.ReadParams{RunID: RunB}):           {Stdout: Envelope("mulgae.run-status/v1", ReceiptB, statusB)},
 		Key("status", clirunner.ReadParams{RunID: RunC}): {Stdout: Envelope("mulgae.run-status/v1", digest("9"),
-			map[string]any{"run_id": RunC, "run_state": "failed", "diagnostic_only": true, "publication_status": nil})},
-		Key("status", clirunner.ReadParams{RunID: RunMissing}):     ErrorResponse("run_not_found"),
+			map[string]any{"kind": "diagnostic_status_read", "run_id": RunC, "run_state": "failed", "diagnostic_only": true, "publication_status": nil, "reasons": []any{}})},
+		Key("status", clirunner.ReadParams{RunID: RunConfig}):      ErrorResponse("configuration_rejected"),
 		Key("status", clirunner.ReadParams{RunID: RunSecurity}):    ErrorResponse("security_rejected"),
 		Key("status", clirunner.ReadParams{RunID: RunUnavailable}): ErrorResponse("artifact_unavailable"),
 		Key("inspect", receiptB):                                   {Stdout: Envelope("mulgae.review-inspection/v1", ReceiptB, inspectionData(project, RunB, SessionB), FindingsCursor)},
@@ -434,17 +454,17 @@ func Scenario(projectRoot string) Project {
 		Key("findings", findings):  {Stdout: Envelope("mulgae.review-findings/v1", ReceiptB, findingsData(1), FindingsCursor)},
 		Key("findings", second):    {Stdout: Envelope("mulgae.review-findings/v1", ReceiptB, findingsData(2), nil)},
 		Key("findings", high): {Stdout: Envelope("mulgae.review-findings/v1", ReceiptB,
-			map[string]any{"findings": findingRows(1)[:1], "returned_count": 1, "minimum_severity": "high"}, nil)},
+			map[string]any{"kind": "findings_listed", "findings": findingRows(1)[:1], "returned_count": 1, "minimum_severity": "high", "reasons": []any{}}, nil)},
 		Key("inspect", mismatch):     ErrorResponse("publication_receipt_mismatch"),
 		Key("inspect", wrongBinding): ErrorResponse("project_binding_mismatch"),
 		Key("read-finding", finding("F001")): {Stdout: Envelope("mulgae.finding-content/v1", ReceiptB,
-			mergeContent(content(ContentText[:64], 0, 64, true), "finding_id", "F001"))},
+			mergeContent(content(ContentText[:64], 0, len(ContentText), &next64, "application/json"), "finding_id", "F001"))},
 		Key("read-finding", continuation): {Stdout: Envelope("mulgae.finding-content/v1", ReceiptB,
-			mergeContent(content(ContentText[64:], 64, 0, false), "finding_id", "F001"))},
+			mergeContent(content(ContentText[64:], 64, len(ContentText), nil, "application/json"), "finding_id", "F001"))},
 		Key("read-finding", finding("F002")): {Stdout: Envelope("mulgae.finding-content/v1", ReceiptB,
-			mergeContent(content(ContentText, 0, 0, false), "finding_id", "F002"))},
+			mergeContent(content(ContentText, 0, len(ContentText), nil, "application/json"), "finding_id", "F002"))},
 		Key("read-report", clirunner.ReadParams{RunID: RunB, Role: "security", PublicationReceipt: ReceiptB}): {
-			Stdout: Envelope("mulgae.report-content/v1", ReceiptB, mergeContent(content(ContentText, 0, 0, false), "role", "security"))},
+			Stdout: Envelope("mulgae.report-content/v1", ReceiptB, mergeContent(content(ContentText, 0, len(ContentText), nil, "text/markdown"), "role", "security"))},
 	}
 	return Project{Responses: responses}
 }

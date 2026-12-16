@@ -13,11 +13,13 @@ import (
 	"time"
 
 	"github.com/rootkernel/gul/internal/auth"
+	"github.com/rootkernel/gul/internal/cockpit/contracts"
 	"github.com/rootkernel/gul/internal/cockpit/fanin"
 	"github.com/rootkernel/gul/internal/cockpit/router"
 	"github.com/rootkernel/gul/internal/cockpit/serviceclient"
 	"github.com/rootkernel/gul/internal/domain"
 	"github.com/rootkernel/gul/internal/storage"
+	"github.com/rootkernel/gul/internal/workspace"
 )
 
 type watchRecorder struct {
@@ -303,5 +305,50 @@ func TestCockpitWatchMulgaeReviewSelector(t *testing.T) {
 	}
 	if viewers[0].Review != run || viewers[0].Tool != domain.ToolMulgae || viewers[1].Review != "" {
 		t.Fatalf("viewers %+v", viewers)
+	}
+}
+
+// E26-FB-008: Watch open 409 carries a structured JSON error distinguishing
+// Workspace reattach_required from Mulgae contract incompatibility.
+func TestCockpitWatchConflictDistinguishesReattachFromIncompatible(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		err       error
+		wantCode  string
+		wantClass contracts.ActionClass
+	}{
+		{"reattach_required", workspace.ErrReattachRequired, "reattach_required", contracts.ActionTargetMissing},
+		{"incompatible", contracts.ErrIncompatible, string(domain.ToolIncompatible), contracts.ActionIncompatible},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newAuthFixture(t, true)
+			b := fanin.New(func(context.Context, fanin.Viewer, domain.ToolID) ([]fanin.Source, error) {
+				return nil, tc.err
+			}, nil)
+			defer b.Close()
+			handler, err := NewAuthenticatedRoutes(f.boundary, FeatureHandlers{CockpitEvents: b})
+			if err != nil {
+				t.Fatal(err)
+			}
+			session, err := f.boundary.Sessions.Issue(t.Context(), "owner")
+			if err != nil {
+				t.Fatal(err)
+			}
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, authenticatedPost(t.Context(), f.server.URL, cockpitWatchPath, `{"tool":"mulgae","workspace":"w"}`, session))
+			if rec.Code != http.StatusConflict {
+				t.Fatalf("status %d, want 409: %s", rec.Code, rec.Body)
+			}
+			if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
+				t.Fatalf("Content-Type %q, want application/json", ct)
+			}
+			var got contracts.RemoteError
+			if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+				t.Fatalf("unmarshal 409 body %q: %v", rec.Body, err)
+			}
+			if got.Code != tc.wantCode || got.Class != tc.wantClass || got.Retryable {
+				t.Fatalf("409 body = %+v, want code=%q class=%q retryable=false", got, tc.wantCode, tc.wantClass)
+			}
+		})
 	}
 }

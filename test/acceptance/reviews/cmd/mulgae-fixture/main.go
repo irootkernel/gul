@@ -1,5 +1,5 @@
-// mulgae-fixture serves non-normative, scripted EPIC-021 draft responses for
-// Gul tests. It never writes into the project.
+// mulgae-fixture serves scripted EPIC-021/EPIC-022 Mulgae observation
+// responses for Gul tests. It never writes into the project.
 package main
 
 import (
@@ -57,16 +57,16 @@ func run() int {
 	}
 	rest, root, ok := strip(args)
 	if !ok {
-		return reply(reviews.ErrorResponse("usage"))
+		return reply(reviews.ErrorResponse("invalid_command_usage"))
 	}
 	physical, err := filepath.EvalSymlinks(root)
 	project, found := config.Projects[root]
 	if err != nil || physical != root || !found {
-		return reply(reviews.ErrorResponse("usage"))
+		return reply(reviews.ErrorResponse("invalid_command_usage"))
 	}
 	response, known := project.Responses[strings.Join(rest, "\x00")]
 	if !known {
-		return reply(reviews.ErrorResponse("run_not_found"))
+		return reply(reviews.ErrorResponse("artifact_unavailable"))
 	}
 	return reply(response)
 }

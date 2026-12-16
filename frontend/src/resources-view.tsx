@@ -5,7 +5,7 @@ import {ContextRefList} from "./context-refs";
 import {resourcesCopy as copy} from "./i18n/ko";
 import type {CockpitFocus} from "./platform/library-transport";
 import type {ReadClients} from "./read-clients";
-import {HolderJoin, joinable, type Attribution, type JoinWorkspace} from "./resources-holder-join";
+import {HolderJoin, joinable, owningLockRepoRefs, type Attribution, type JoinWorkspace} from "./resources-holder-join";
 import {
   composeArea, eventRows, groupBy, jobPhase, lockPhase,
   type AreaState, type EventLog, type Job, type LockRequest, type Resource,
@@ -69,9 +69,10 @@ function References({refs}: {refs: readonly string[]}) {
 
 /** Attribution and holder in separate labelled elements (rv1 F10). */
 function Holder({lock, mapping, attribution}: {lock: LockRequest; mapping: WorkspaceRefs | undefined; attribution: Attribution}) {
-  const mapped = lock.context_refs.some(isRepoRef);
+  const owningRepos = owningLockRepoRefs(lock.context_refs);
+  const mapped = owningRepos.length > 0;
   return <div className="resources-holder">
-    {mapped ? <Projects refs={lock.context_refs} mapping={mapping} /> : attribution.kind === "joined"
+    {mapped ? <Projects refs={owningRepos} mapping={mapping} /> : attribution.kind === "joined"
       ? <p className="resources-project" data-resources-attribution="joined">
         {copy.attribution.project}: {attribution.names.map((name, i) => <span key={i}>{i > 0 && ", "}<UntrustedText text={name} /></span>)}
         {" "}<span className="resources-interim">{copy.attribution.interimJoin}</span>

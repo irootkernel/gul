@@ -282,26 +282,30 @@ func (s *mulgaeReads) finish(key mulgaeKey, req clirunner.Request, flight *mulga
 		delete(s.flights, key)
 	}
 	current := s.purges == flight.p0
-	if errors.Is(err, clirunner.ErrDemand) && !current {
-		err = clirunner.ErrScopeChanged
+	if !current {
+		// E26-FB-009: any flight started before a store purge returns
+		// ErrScopeChanged with an empty result, even if its child already
+		// spawned and succeeded.
+		flight.result, flight.err = clirunner.Result{}, clirunner.ErrScopeChanged
+		return
 	}
 	flight.result, flight.err = result, err
 	_, failed := result.Read.Failure()
 	success := err == nil && !failed && result.Read.HasData()
 	now := s.now()
-	if success && current {
+	if success {
 		result = cloneMulgaeResult(result)
 		result.Snapshot.FetchedAt = now.UTC()
 		flight.result = result
 	}
 	receipt := clirunner.MulgaeReceiptRead(key.read)
-	admitted := success && current && receipt && result.Read.Metadata().Revision == req.Params.PublicationReceipt
+	admitted := success && receipt && result.Read.Metadata().Revision == req.Params.PublicationReceipt
 	if admitted {
 		s.admitLocked(key, result)
 	}
 	// A spawned child counts against the floor, even if it was cancelled.
 	// ErrTarget is the check that runs before the child starts.
-	if !flight.spawned || errors.Is(err, clirunner.ErrTarget) || !current || admitted {
+	if !flight.spawned || errors.Is(err, clirunner.ErrTarget) || admitted {
 		return
 	}
 	recent := s.recent[key]

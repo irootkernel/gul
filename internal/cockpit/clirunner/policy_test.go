@@ -41,14 +41,15 @@ func gaoriTestReads() string {
 	return string(raw)
 }
 
-// Non-normative EPIC-021 draft read set (architecture §15.2.4).
-const mulgaeOtherReads = `{"command":"runs list","schema":"mulgae.runs-list/v1","remote":true,"class":"read","target":"project"},
-	{"command":"inspect","schema":"mulgae.review-inspection/v1","remote":true,"class":"read","target":"project"},
-	{"command":"findings","schema":"mulgae.review-findings/v1","remote":true,"class":"read","target":"project"},
-	{"command":"read-finding","schema":"mulgae.finding-content/v1","remote":false,"class":"read","target":"project"},
-	{"command":"read-report","schema":"mulgae.report-content/v1","remote":false,"class":"read","target":"project"}`
-const mulgaeStatus = `[{"command":"status","schema":"mulgae.run-status/v1","remote":true,"class":"read","target":"project"},` + mulgaeOtherReads + `]`
-const mulgaeErrors = `[{"code":"run_not_found","exit_code":4,"action_class":"target_missing","retryable":false},{"code":"interrupted","exit_code":130,"action_class":"retry","retryable":true}]`
+// Delivered EPIC-021/022 Mulgae observation read set (architecture §15.2.4).
+const mulgaeOtherReads = `{"command":"runs list","schema":"mulgae.runs-list/v1","remote":true,"class":"read","target":"project","local_effects":["lock"]},
+	{"command":"inspect","schema":"mulgae.review-inspection/v1","remote":true,"class":"read","target":"project","local_effects":["lock"]},
+	{"command":"findings","schema":"mulgae.review-findings/v1","remote":true,"class":"read","target":"project","local_effects":["lock"]},
+	{"command":"read-finding","schema":"mulgae.finding-content/v1","remote":false,"class":"read","target":"project","local_effects":["lock"]},
+	{"command":"read-report","schema":"mulgae.report-content/v1","remote":false,"class":"read","target":"project","local_effects":["lock"]},
+	{"command":"context","schema":"mulgae.project-context/v1","remote":true,"class":"read","target":"project"}`
+const mulgaeStatus = `[{"command":"status","schema":"mulgae.run-status/v1","remote":true,"class":"read","target":"project","local_effects":["lock"]},` + mulgaeOtherReads + `]`
+const mulgaeErrors = `[{"code":"configuration_rejected","exit_code":2,"action_class":"fix_request","retryable":false},{"code":"request_cancelled","exit_code":9,"action_class":"retry","retryable":true}]`
 const fixtureMulgaeRun = "r_0190f000-0000-7000-8000-00000000000a"
 
 func mulgaeHandshake(reads string) string { return published(domain.ToolMulgae, reads, mulgaeErrors) }
@@ -555,7 +556,7 @@ func TestRemoteEligibilityWithRegisteredDTO(t *testing.T) {
 			}
 			raw, err := got.ProjectRemote()
 			if tc.dtoAllowed {
-				if err != nil || string(raw) != `{"run_id":"`+fixtureMulgaeRun+`","run_state":"running"}` {
+				if err != nil || string(raw) != `{"kind":"diagnostic_status_read","run_id":"`+fixtureMulgaeRun+`","run_state":"running"}` {
 					t.Fatalf("remote DTO %s %v", raw, err)
 				}
 			} else if !errors.Is(err, contracts.ErrRemoteProjection) {

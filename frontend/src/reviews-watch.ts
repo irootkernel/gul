@@ -67,7 +67,8 @@ export type RunPanel = {
 export type ContentState = "loading" | "live" | "refresh" | "unavailable" | "denied" | "resultGone" | "missing";
 export type ContentPanel = {
   selector: ContentSelector; state: ContentState; raw: string; lines: string[]; limited: boolean; sha256?: string | undefined;
-  byteLength?: number | null | undefined; next: number | null; observedAt?: string | undefined;
+  totalBytes?: number | null | undefined; returnedBytes?: number | null | undefined; mediaType?: string | null | undefined;
+  encoding?: string | null | undefined; next: number | null; observedAt?: string | undefined;
 };
 export type ReviewsState = {
   workspace?: string | undefined;
@@ -326,7 +327,8 @@ export class ReviewsWatch {
     this.ingress(outcome);
     const value = outcome.value;
     this.publish({content: {selector, state: "live", raw: value.content, ...contentLines(value.content), sha256: value.content_sha256 ?? undefined,
-      byteLength: value.byte_length, next: value.truncated ? value.next_offset : null, observedAt: outcome.observedAt}});
+      totalBytes: value.total_bytes, returnedBytes: value.returned_bytes, mediaType: value.media_type, encoding: value.encoding,
+      next: value.next_offset, observedAt: outcome.observedAt}});
   }
 
   async continueContent() {
@@ -349,7 +351,8 @@ export class ReviewsWatch {
       return;
     }
     const raw = content.raw + value.content;
-    this.publish({content: {...content, raw, ...contentLines(raw), next: value.truncated ? value.next_offset : null}});
+    this.publish({content: {...content, raw, ...contentLines(raw), totalBytes: value.total_bytes ?? content.totalBytes,
+      returnedBytes: (content.returnedBytes ?? 0) + (value.returned_bytes ?? 0), next: value.next_offset}});
   }
 
   closeContent() {
@@ -519,9 +522,11 @@ export class ReviewsWatch {
     }
     this.ingress(outcome);
     const seen = new Set<string>();
-    const findings = outcome.value.findings.filter(finding => !seen.has(finding.id) && seen.add(finding.id));
-    this.updatePanel({inspection: outcome.value, inspectionAt: outcome.observedAt, inspecting: false, findings, findingsPages: 1,
-      findingsNext: outcome.next, findingsLimit: false, findingsNotice: undefined});
+    const findings = outcome.value.has_findings
+      ? outcome.value.findings.filter(finding => !seen.has(finding.id) && seen.add(finding.id)) : [];
+    this.updatePanel({inspection: outcome.value, inspectionAt: outcome.observedAt, inspecting: false, findings,
+      findingsPages: outcome.value.has_findings ? 1 : 0, findingsNext: outcome.value.has_findings ? outcome.next : null,
+      findingsLimit: false, findingsNotice: undefined});
   }
 
   /** A stop state or unmount: the stream, timers and reads all end (PLAN §1.5.2). */
@@ -612,6 +617,17 @@ export class ReviewsWatch {
     this.healthOnce();
   }
 
+  /** E26-FB-008: Watch 409 reattach_required maps to Workspace reattach, not Mulgae incompatible. */
+  private reattachRequired() {
+    this.newGeneration();
+    this.pagesEpoch++;
+    this.closeStream();
+    this.resyncPending = false;
+    this.publish({connection: "idle", failure: undefined, target: "targetMissing", incompatible: false, resyncing: false, sawFrame: true,
+      runs: emptyRuns, panel: undefined, content: undefined});
+    this.healthOnce();
+  }
+
   private async follow(signal: AbortSignal, workspace: string, review: string | undefined, generation: number, focus: CockpitFocus) {
     let response: Response;
     try {
@@ -625,8 +641,15 @@ export class ReviewsWatch {
       return;
     }
     if (!response.ok || !response.body || response.headers.get("Content-Type")?.split(";")[0] !== "application/x-ndjson") {
-      void response.body?.cancel().catch(() => {});
-      this.refused(response.status);
+      let code = "";
+      if (response.status === 409) {
+        const body = await response.json().catch(() => undefined);
+        code = text(object(body)?.code);
+      } else {
+        void response.body?.cancel().catch(() => {});
+      }
+      if (signal.aborted) return;
+      this.refused(response.status, code);
       return;
     }
     try {
@@ -641,9 +664,12 @@ export class ReviewsWatch {
     if (!signal.aborted && this.stream?.signal === signal) this.lost("waiting");
   }
 
-  private refused(status: number) {
+  private refused(status: number, code = "") {
     switch (status) {
-      case 409: this.incompatible(false); return;
+      case 409:
+        if (code === "reattach_required") this.reattachRequired();
+        else this.incompatible(false);
+        return;
       case 429: this.lost("busy"); return;
       case 400: this.stopWith("unavailable"); return;
       case 401: case 403: this.stopWith("denied"); return;
@@ -696,7 +722,7 @@ export class ReviewsWatch {
       case "current": case "empty": {
         let page;
         try {
-          page = frame.state === "empty" ? {project_ref: null, omitted_count: 0, runs: []} : parseRunsPage(frame.data);
+          page = frame.state === "empty" ? {project_ref: null, omitted_count: 0, runs: [], reasons: []} : parseRunsPage(frame.data);
         } catch (error) {
           if (!(error instanceof ShapeError)) throw error;
           this.publish({incompatible: true});

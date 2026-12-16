@@ -85,7 +85,7 @@ test("Scenario 4: three runs in the returned order, advisory labels, the diagnos
   expect(kinds).toEqual(["running", "completed", "pending"]);
   expect(html).toContain(copy.runStates.running!);
   expect(html).toContain(`${copy.labels.ciDecision}: <span>pass</span>`);
-  expect(html.match(/class="reviews-chip"/gu)).toHaveLength(1);
+  expect(html.match(/class="reviews-chip"/gu)).toHaveLength(2);
   expect(html).toContain(copy.labels.diagnosticOnly);
   expect(html).toContain("Alpha &lt;b&gt;bold&lt;/b&gt;");
   expect(html).toContain(`${copy.notices.omittedBefore}2${copy.notices.omittedAfter}`);
@@ -103,7 +103,8 @@ test("Scenario 4: three runs in the returned order, advisory labels, the diagnos
 
 test("inertness inside the area root: hostile titles render literally and no attribute carries tool data", () => {
   const content: ContentPanel = {selector: {kind: "finding", finding: "F001"}, state: "live", raw: hostile.join("\n"), lines: hostile,
-    limited: false, sha256: ContentF001, byteLength: 90, next: null, observedAt: observed_at};
+    limited: false, sha256: ContentF001, totalBytes: 90, returnedBytes: 90, mediaType: "application/json", encoding: "utf8",
+    next: null, observedAt: observed_at};
   for (const wide of [false, true]) {
     const html = render({wide, state: live({panel: withFindings(panelB()), content})});
     for (const text of ["&lt;img src=x onerror=alert(1)&gt;", "&lt;b&gt;x&lt;/b&gt;", "[x](https://e.test)", "https://e.test"]) {

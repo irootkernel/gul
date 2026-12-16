@@ -79,19 +79,20 @@ func faninMulgaeFailure(t *testing.T, code string) clirunner.Result {
 func faninMulgaeStatus(t *testing.T, run, state string) clirunner.Result {
 	t.Helper()
 	revision := "rev-" + state
+	kind := "diagnostic_status_read"
 	extra := ""
 	if mulgaeTerminalState(state) {
-		revision, extra = faninMulgaeReceipt, `,"diagnostic_only":false,"publication_status":"committed"`
+		revision, kind, extra = faninMulgaeReceipt, "status_read", `,"diagnostic_only":false,"publication_status":"committed"`
 	}
 	return faninMulgaeRead(t, "status", revision, fmt.Sprintf(
-		`{"run_id":%q,"run_state":%q,"reasons":[{"code":"R","message":"PRIVATE local reason"}]%s}`, run, state, extra))
+		`{"kind":%q,"run_id":%q,"run_state":%q,"reasons":[{"code":"R","message":"PRIVATE local reason"}]%s}`, kind, run, state, extra))
 }
 
 func faninMulgaeTerminalReads(t *testing.T, run string) map[string]clirunner.Result {
 	return map[string]clirunner.Result{
 		"inspect": faninMulgaeRead(t, "inspect", faninMulgaeReceipt, fmt.Sprintf(
-			`{"run_id":%q,"run_state":"completed","findings":[],"returned_count":0}`, run)),
-		"findings": faninMulgaeRead(t, "findings", faninMulgaeReceipt, `{"findings":[],"returned_count":0}`),
+			`{"kind":"review_inspected","run_id":%q,"run_state":"completed","findings":[],"returned_count":0}`, run)),
+		"findings": faninMulgaeRead(t, "findings", faninMulgaeReceipt, `{"kind":"findings_listed","findings":[],"returned_count":0}`),
 	}
 }
 

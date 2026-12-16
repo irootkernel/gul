@@ -49,11 +49,23 @@ test("status fields render when present and are omitted when absent", () => {
     copy.sections.inspection, copy.sections.findings, copy.sections.content, copy.labels.compositeAttempts]) {
     expect(running, label).not.toContain(label);
   }
+  expect(running).toContain(copy.labels.headState);
+  expect(running).toContain(copy.headStates.not_applicable!);
   expect(running).toContain(`${copy.labels.rolePath}</dt><dd>1${copy.labels.of}2`);
-  // A head_oid outside a workspace or stage scope keeps the neutral label.
-  const other = render({panel: panel({status: parseStatus({...statusB, scope: "range"}), inspection: undefined, findings: []})});
+  // A head_oid for head/commit/diff uses the target HEAD label; stage uses admission HEAD.
+  const other = render({panel: panel({status: parseStatus({...statusB, scope: "commit"}), inspection: undefined, findings: []})});
   expect(other).toContain(copy.labels.headOid);
   expect(other).not.toContain(copy.labels.admissionHead);
+  // A status-shaped inspect branch renders status fields and omits findings/content sections.
+  const statusInspect = parseInspection({kind: "status_read", run_id: RunA, run_state: null, publication_status: "staged",
+    scope: "workspace", head_oid: null, head_state: "not_applicable", reasons: [{code: "publication_staged", category: "artifact", retryable: false, message: "local note"}]});
+  const siHtml = render({panel: panel({inspection: statusInspect, findings: []})});
+  expect(siHtml).toContain(copy.sections.inspection);
+  expect(siHtml).toContain("staged");
+  expect(siHtml).toContain("publication_staged");
+  expect(siHtml).toContain("local note");
+  expect(siHtml).not.toContain(`<h3>${copy.sections.findings}</h3>`);
+  expect(siHtml).not.toContain(`<h3>${copy.sections.content}</h3>`);
   // A value naming a Mulgae locator is hidden whole.
   const hidden = render({panel: panel({status: parseStatus({...statusB, run_ref: "mulgae://runs/b", terminal_cause: ".mulgae/runs/b"})})});
   expect(hidden).not.toMatch(/mulgae:\/\/|\.mulgae\//u);

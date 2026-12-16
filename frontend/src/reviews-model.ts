@@ -18,19 +18,22 @@ export type RunRow = {
   run_id: string; session_id: string | null; kind: string | null; run_state: string | null; run_type: string | null;
   publication_status: string | null; coverage_status: string | null; content_verdict: string | null; ci_decision: string | null;
   started_at: string | null; updated_at: string | null; completed_at: string | null; scope: string | null;
-  head_oid: string | null; base_oid: string | null; parent_run_ref: string | null; parent_run_id: string | null;
+  head_oid: string | null; head_state: string | null; base_oid: string | null; parent_run_ref: string | null; parent_run_id: string | null;
   context_refs: string[]; role_path_total: number | null; role_path_completed: number | null; role_path_failed: number | null;
-  run_ref: string | null; diagnostic_only: boolean | null; selected_roles: string[]; reasons: Reason[];
+  run_ref: string | null; diagnostic_only: boolean | null; selected_roles: string[];
 };
-export type RunsPage = {project_ref: string | null; omitted_count: number; runs: RunRow[]};
+export type RunsPage = {project_ref: string | null; omitted_count: number; runs: RunRow[]; reasons: Reason[]};
 export type RunStatus = RunRow & {
   terminal_cause: string | null; terminal_phase: string | null; composite_attempts: Attempt[]; publication_receipt: string | null;
+  reasons: Reason[];
 };
 export type Finding = {
   id: string; severity: string | null; confidence: string | null; lifecycle: string | null; provider: string | null;
   title: string | null; role: string | null;
 };
-export type FindingsPage = {returned_count: number | null; finding_count: number | null; minimum_severity: string | null; findings: Finding[]};
+export type FindingsPage = {
+  returned_count: number | null; finding_count: number | null; minimum_severity: string | null; findings: Finding[]; reasons: Reason[];
+};
 export type RequirementItem = {
   requirement_id: string | null; owner_role: string | null; verdict: string | null; origin: string | null; reason: string | null;
   content_sha256: string | null; content_byte_length: number | null;
@@ -40,16 +43,19 @@ export type Requirements = {
 };
 export type RoleReport = {role: string | null; byte_length: number | null; sha256: string | null};
 export type Inspection = FindingsPage & {
-  run_id: string | null; session_id: string | null; review_id: string | null; run_state: string | null; run_type: string | null;
-  scope: string | null; publication_state: string | null; ci_decision: string | null; content_verdict: string | null;
-  coverage_status: string | null; structured_extraction_status: string | null; publication_receipt: string | null;
-  diagnostic_only: boolean | null; head_oid: string | null; base_oid: string | null; parent_run_ref: string | null;
-  parent_run_id: string | null; context_refs: string[]; composite_attempts: Attempt[]; role_reports: RoleReport[];
-  requirements: Requirements | null;
+  kind: string | null; has_findings: boolean; run_id: string | null; run_ref: string | null; session_id: string | null; review_id: string | null;
+  run_state: string | null; run_type: string | null; scope: string | null; publication_state: string | null; publication_status: string | null;
+  ci_decision: string | null; content_verdict: string | null; coverage_status: string | null; structured_extraction_status: string | null;
+  terminal_cause: string | null; terminal_phase: string | null; started_at: string | null; updated_at: string | null; completed_at: string | null;
+  publication_receipt: string | null; diagnostic_only: boolean | null; head_oid: string | null; head_state: string | null; base_oid: string | null;
+  parent_run_ref: string | null; parent_run_id: string | null; context_refs: string[]; selected_roles: string[];
+  role_path_total: number | null; role_path_completed: number | null; role_path_failed: number | null;
+  composite_attempts: Attempt[]; role_reports: RoleReport[]; requirements: Requirements | null;
 };
 export type Content = {
-  finding_id: string | null; role: string | null; requirement: string | null; offset: number | null; next_offset: number | null;
-  byte_length: number | null; content_sha256: string | null; truncated: boolean; content: string;
+  finding_id: string | null; role: string | null; requirement_id: string | null; media_type: string | null; encoding: string | null;
+  offset: number | null; next_offset: number | null; total_bytes: number | null; returned_bytes: number | null;
+  content_sha256: string | null; content: string; reasons: Reason[];
 };
 
 type Doc = Record<string, unknown>;
@@ -108,11 +114,11 @@ function parseRunFields(doc: Doc, run: string | null): RunRow {
     run_state: str(doc, "run_state"), run_type: str(doc, "run_type"), publication_status: str(doc, "publication_status"),
     coverage_status: str(doc, "coverage_status"), content_verdict: str(doc, "content_verdict"), ci_decision: str(doc, "ci_decision"),
     started_at: str(doc, "started_at"), updated_at: str(doc, "updated_at"), completed_at: str(doc, "completed_at"),
-    scope: str(doc, "scope"), head_oid: str(doc, "head_oid"), base_oid: str(doc, "base_oid"),
+    scope: str(doc, "scope"), head_oid: str(doc, "head_oid"), head_state: str(doc, "head_state"), base_oid: str(doc, "base_oid"),
     parent_run_ref: str(doc, "parent_run_ref"), parent_run_id: str(doc, "parent_run_id"), context_refs: texts(doc, "context_refs"),
     role_path_total: int(doc, "role_path_total"), role_path_completed: int(doc, "role_path_completed"),
     role_path_failed: int(doc, "role_path_failed"), run_ref: str(doc, "run_ref"), diagnostic_only: bool(doc, "diagnostic_only"),
-    selected_roles: texts(doc, "selected_roles"), reasons: rows(doc, "reasons", parseReason),
+    selected_roles: texts(doc, "selected_roles"),
   };
 }
 
@@ -122,7 +128,10 @@ export function parseRunsPage(value: unknown): RunsPage {
   const doc = record(value, "runs page");
   const omitted = int(doc, "omitted_count");
   if (omitted === null) throw new ShapeError("omitted_count");
-  return {project_ref: str(doc, "project_ref"), omitted_count: omitted, runs: rows(doc, "runs", row => parseRunFields(row, null))};
+  return {
+    project_ref: str(doc, "project_ref"), omitted_count: omitted, runs: rows(doc, "runs", row => parseRunFields(row, null)),
+    reasons: rows(doc, "reasons", parseReason),
+  };
 }
 
 export function parseStatus(value: unknown): RunStatus {
@@ -130,6 +139,7 @@ export function parseStatus(value: unknown): RunStatus {
   return {
     ...parseRunFields(doc, null), terminal_cause: str(doc, "terminal_cause"), terminal_phase: str(doc, "terminal_phase"),
     composite_attempts: rows(doc, "composite_attempts", parseAttempt), publication_receipt: str(doc, "publication_receipt"),
+    reasons: rows(doc, "reasons", parseReason),
   };
 }
 
@@ -140,8 +150,11 @@ const parseFinding = (doc: Doc): Finding => ({
 
 export function parseFindingsPage(value: unknown): FindingsPage {
   const doc = record(value, "findings");
-  return {returned_count: int(doc, "returned_count"), finding_count: int(doc, "finding_count"),
-    minimum_severity: str(doc, "minimum_severity"), findings: rows(doc, "findings", parseFinding)};
+  return {
+    returned_count: int(doc, "returned_count"), finding_count: int(doc, "finding_count"),
+    minimum_severity: str(doc, "minimum_severity"), findings: rows(doc, "findings", parseFinding),
+    reasons: rows(doc, "reasons", parseReason),
+  };
 }
 
 function parseRequirements(value: unknown): Requirements | null {
@@ -160,14 +173,23 @@ function parseRequirements(value: unknown): Requirements | null {
 
 export function parseInspection(value: unknown): Inspection {
   const doc = record(value, "inspection");
+  const kind = str(doc, "kind");
+  const statusShaped = kind === "status_read" || kind === "diagnostic_status_read";
+  const hasFindings = !statusShaped && Array.isArray(doc.findings);
   return {
-    ...parseFindingsPage(doc), run_id: str(doc, "run_id"), session_id: str(doc, "session_id"), review_id: str(doc, "review_id"),
+    ...parseFindingsPage(doc), kind, has_findings: hasFindings, run_id: str(doc, "run_id"), run_ref: str(doc, "run_ref"),
+    session_id: str(doc, "session_id"), review_id: str(doc, "review_id"),
     run_state: str(doc, "run_state"), run_type: str(doc, "run_type"), scope: str(doc, "scope"),
-    publication_state: str(doc, "publication_state"), ci_decision: str(doc, "ci_decision"), content_verdict: str(doc, "content_verdict"),
+    publication_state: str(doc, "publication_state"), publication_status: str(doc, "publication_status"),
+    ci_decision: str(doc, "ci_decision"), content_verdict: str(doc, "content_verdict"),
     coverage_status: str(doc, "coverage_status"), structured_extraction_status: str(doc, "structured_extraction_status"),
+    terminal_cause: str(doc, "terminal_cause"), terminal_phase: str(doc, "terminal_phase"),
+    started_at: str(doc, "started_at"), updated_at: str(doc, "updated_at"), completed_at: str(doc, "completed_at"),
     publication_receipt: str(doc, "publication_receipt"), diagnostic_only: bool(doc, "diagnostic_only"),
-    head_oid: str(doc, "head_oid"), base_oid: str(doc, "base_oid"), parent_run_ref: str(doc, "parent_run_ref"),
-    parent_run_id: str(doc, "parent_run_id"), context_refs: texts(doc, "context_refs"),
+    head_oid: str(doc, "head_oid"), head_state: str(doc, "head_state"), base_oid: str(doc, "base_oid"),
+    parent_run_ref: str(doc, "parent_run_ref"), parent_run_id: str(doc, "parent_run_id"), context_refs: texts(doc, "context_refs"),
+    selected_roles: texts(doc, "selected_roles"), role_path_total: int(doc, "role_path_total"),
+    role_path_completed: int(doc, "role_path_completed"), role_path_failed: int(doc, "role_path_failed"),
     composite_attempts: rows(doc, "composite_attempts", parseAttempt),
     role_reports: rows(doc, "role_reports", report => ({role: str(report, "role"), byte_length: int(report, "byte_length"),
       sha256: str(report, "sha256")})),
@@ -179,10 +201,13 @@ export function parseContent(value: unknown): Content {
   const doc = record(value, "content");
   const content = doc.content;
   if (typeof content !== "string") throw new ShapeError("content");
+  const nextOffset = int(doc, "next_offset");
+  if (nextOffset === 0) throw new ShapeError("next_offset");
   return {
-    finding_id: str(doc, "finding_id"), role: str(doc, "role"), requirement: str(doc, "requirement"), offset: int(doc, "offset"),
-    next_offset: int(doc, "next_offset"), byte_length: int(doc, "byte_length"), content_sha256: str(doc, "content_sha256"),
-    truncated: bool(doc, "truncated") === true, content,
+    finding_id: str(doc, "finding_id"), role: str(doc, "role"), requirement_id: str(doc, "requirement_id"),
+    media_type: str(doc, "media_type"), encoding: str(doc, "encoding"),
+    offset: int(doc, "offset"), next_offset: nextOffset, total_bytes: int(doc, "total_bytes"), returned_bytes: int(doc, "returned_bytes"),
+    content_sha256: str(doc, "content_sha256"), content, reasons: rows(doc, "reasons", parseReason),
   };
 }
 
@@ -210,13 +235,15 @@ export function runKind(state: string | null): RunKind {
   }
 }
 export const runStateLabel = (state: string | null) => state === null ? null : copy.runStates[state] ?? null;
+export const headStateLabel = (state: string | null) => state === null ? null : copy.headStates[state] ?? null;
 
 /**
- * The head_oid label (GUL-COCKPIT R1-39): an admission HEAD only for the
- * workspace and stage targets; every other kind waits for TASK-113.
+ * The head_oid label (GUL-COCKPIT R1-39, Mulgae EPIC-021): stage (and
+ * workspace if ever populated) carries an admission HEAD as context rather
+ * than a target identity; head/commit/diff identify the reviewed target HEAD.
  */
 export const headLabel = (scope: string | null) =>
-  scope === "workspace" || scope === "stage" ? copy.labels.admissionHead : copy.labels.headOid;
+  scope === "stage" || scope === "workspace" ? copy.labels.admissionHead : copy.labels.headOid;
 
 // Attribute values. Every attribute in reviews-* files is a literal, a copy
 // member or one of these closed values; tool data never reaches an attribute.

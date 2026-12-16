@@ -111,14 +111,16 @@ func (b *BrowserBoundary) cockpitWatch(events *fanin.Broker) http.HandlerFunc {
 		viewer.WorktreeRef, viewer.WorktreeRefs, viewer.Job = input.WorktreeRef, input.WorktreeRefs, input.Job
 		sub, err := events.Subscribe(ctx, viewer, input.Focus, input.After)
 		if err != nil {
-			status := http.StatusServiceUnavailable
 			switch {
-			case errors.Is(err, workspace.ErrReattachRequired), errors.Is(err, contracts.ErrIncompatible):
-				status = http.StatusConflict
+			case errors.Is(err, workspace.ErrReattachRequired):
+				writeCockpitJSON(w, http.StatusConflict, contracts.RemoteError{Code: "reattach_required", Class: contracts.ActionTargetMissing})
+			case errors.Is(err, contracts.ErrIncompatible):
+				writeCockpitJSON(w, http.StatusConflict, contracts.RemoteError{Code: string(domain.ToolIncompatible), Class: contracts.ActionIncompatible})
 			case errors.Is(err, fanin.ErrSelection):
-				status = http.StatusBadRequest
+				http.Error(w, "cockpit watch unavailable", http.StatusBadRequest)
+			default:
+				http.Error(w, "cockpit watch unavailable", http.StatusServiceUnavailable)
 			}
-			http.Error(w, "cockpit watch unavailable", status)
 			return
 		}
 		defer sub.Close()

@@ -5,7 +5,7 @@ import {resourcesCopy, reviewsCopy as copy} from "./i18n/ko";
 import type {ContentSelector} from "./reviews-client";
 import {ReviewsContent} from "./reviews-content";
 import {
-  headLabel, hideTokens, hideValue, reviewsAttr, runKind, runStateLabel,
+  headLabel, headStateLabel, hideTokens, hideValue, reviewsAttr, runKind, runStateLabel,
   type Attempt, type Finding, type Inspection, type Reason, type RunRow, type RunStatus,
 } from "./reviews-model";
 import type {ContentPanel, Notice, RunPanel} from "./reviews-watch";
@@ -95,9 +95,15 @@ function Attempts({attempts}: {attempts: readonly Attempt[]}) {
   </>;
 }
 
-function Lineage({row}: {row: Pick<RunRow, "scope" | "head_oid" | "base_oid" | "parent_run_ref" | "parent_run_id">}) {
+function HeadState({state}: {state: string | null}) {
+  const label = headStateLabel(state);
+  return label === null ? <Value value={state} /> : <>{label}</>;
+}
+
+function Lineage({row}: {row: Pick<RunRow, "scope" | "head_oid" | "head_state" | "base_oid" | "parent_run_ref" | "parent_run_id">}) {
   return <>
     {row.head_oid !== null && <Field label={headLabel(row.scope)}><code className="reviews-oid"><Value value={row.head_oid} /></code></Field>}
+    {row.head_state !== null && <Field label={copy.labels.headState}><HeadState state={row.head_state} /></Field>}
     {row.base_oid !== null && <Field label={copy.labels.baseOid}><code className="reviews-oid"><Value value={row.base_oid} /></code></Field>}
     {(row.parent_run_id !== null || row.parent_run_ref !== null) && <Field label={copy.labels.parent}>
       {row.parent_run_id !== null && <code className="reviews-oid"><Value value={row.parent_run_id} /></code>}
@@ -177,9 +183,13 @@ function InspectionSection({inspection, local, mapping, onRead}: {
     <dl className="reviews-fields">
       {inspection.review_id !== null && <Field label={copy.labels.reviewId}><code className="reviews-oid"><Value value={inspection.review_id} /></code></Field>}
       {inspection.publication_state !== null && <Field label={copy.labels.publicationState}><Value value={inspection.publication_state} /></Field>}
+      {inspection.publication_state === null && inspection.publication_status !== null &&
+        <Field label={copy.labels.publication}><Value value={inspection.publication_status} /></Field>}
       {inspection.structured_extraction_status !== null &&
         <Field label={copy.labels.extraction}><Value value={inspection.structured_extraction_status} /></Field>}
       {inspection.coverage_status !== null && <Field label={copy.labels.coverage}><Value value={inspection.coverage_status} /></Field>}
+      {inspection.terminal_cause !== null && <Field label={copy.labels.terminalCause}><Value value={inspection.terminal_cause} /></Field>}
+      {inspection.terminal_phase !== null && <Field label={copy.labels.terminalPhase}><Value value={inspection.terminal_phase} /></Field>}
       <Lineage row={inspection} />
     </dl>
     {inspection.diagnostic_only === true && <p className="reviews-chip">{copy.labels.diagnosticOnly}</p>}
@@ -216,6 +226,10 @@ function InspectionSection({inspection, local, mapping, onRead}: {
         {local && item.requirement_id !== null &&
           <button type="button" onClick={() => onRead({kind: "requirement", requirement: item.requirement_id!})}>{copy.content.readRequirement}</button>}
       </li>)}</ul>
+    </>}
+    {inspection.reasons.length > 0 && <>
+      <h4>{copy.sections.reasons}</h4>
+      <Reasons reasons={inspection.reasons} local={local} />
     </>}
   </>;
 }
@@ -270,7 +284,7 @@ export function ReviewsRunPanel({panel, content, local, mapping, cadence, onClos
       {inspection && <InspectionSection inspection={inspection} local={local} mapping={mapping} onRead={onRead} />}
       <ObservedAt value={panel.inspectionAt} stale={false} />
     </section>}
-    {inspection && <section className="reviews-section" data-reviews-section-state={reviewsAttr("section", panel.findings.length > 0 ? "live" : "empty")}
+    {inspection && inspection.has_findings && <section className="reviews-section" data-reviews-section-state={reviewsAttr("section", panel.findings.length > 0 ? "live" : "empty")}
       aria-label={copy.sections.findings}>
       <h3>{copy.sections.findings}</h3>
       <p className="reviews-notice">{copy.labels.findingsCount} <Count value={inspection.returned_count} />{copy.labels.of}<Count value={inspection.finding_count} /></p>
@@ -280,7 +294,7 @@ export function ReviewsRunPanel({panel, content, local, mapping, cadence, onClos
         {copy.notices[panel.findingsNotice!]}
       </p>}
     </section>}
-    {inspection && <section className="reviews-section" aria-label={copy.sections.content}>
+    {inspection && inspection.has_findings && <section className="reviews-section" aria-label={copy.sections.content}>
       <h3>{copy.sections.content}</h3>
       {local ? content && <ReviewsContent content={content} onContinue={onContinue} onClose={onCloseContent} />
         : <p className="reviews-notice" data-reviews-local={reviewsAttr("local", "false")}>{copy.content.remoteHint}</p>}

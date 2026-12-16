@@ -30,8 +30,8 @@ export function ReviewsContent({content, onContinue, onClose}: {content: Content
       </div>
       {content.limited && <p className="reviews-notice">{copy.content.displayLimit}</p>}
       <p className="reviews-integrity">
-        {content.byteLength !== null && content.byteLength !== undefined && Number.isSafeInteger(content.byteLength) &&
-          <>{copy.labels.bytes} {String(content.byteLength)} · </>}
+        {content.totalBytes !== null && content.totalBytes !== undefined && Number.isSafeInteger(content.totalBytes) &&
+          <>{copy.labels.bytes} {String(content.totalBytes)} · </>}
         {content.sha256 !== undefined && <>{copy.labels.digest} <code><UntrustedText text={hideValue(content.sha256)} /></code></>}
       </p>
       {content.next !== null && !content.limited && <button type="button" onClick={onContinue}>{copy.content.continue}</button>}

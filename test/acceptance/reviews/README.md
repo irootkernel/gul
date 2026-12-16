@@ -1,9 +1,9 @@
 # Reviews observation fixture
 
-Status: a **non-normative EPIC-021 draft**, built from the Mulgae TASK-110..116
-inputs. Mulgae's delivered EPIC-021 and EPIC-022 contracts replace it in
-E27-T2. Until then this package is the reference Gul consumer tests use for
-the Mulgae observation contract described in
+Status: cut over in E27-T2 to the delivered Mulgae `EPIC-021` / `EPIC-022`
+observation contract (`v0.1.29-0.20261216012435-f7032f490c7c`, 7
+`read_schemas`, 14 static `errors[]`). This package is the reference Gul
+consumer fixture for the Mulgae observation contract described in
 [architecture §15.2.4](../../../docs/architecture.md#1524-reviews-mulgae-observation-contract).
 
 `cmd/mulgae-fixture` is a standalone fake `mulgae` executable. It reads its
@@ -14,10 +14,11 @@ the sorted environment variable names (never their values). It:
 - answers `version --json` with the configured handshake;
 - requires `--output aquarium-json` and a `--project-root` that is a key of
   `Config.Projects`, in the `EvalSymlinks` form Gul sends, and answers
-  anything else with a `mulgae.error/v1` `usage` document and exit 2;
+  anything else with a `mulgae.error/v1` `invalid_command_usage` document and
+  exit 2;
 - answers a read by its canonical argv, `clirunner.MulgaeKeyArgs` of the same
   request (the argv without `--output` and `--project-root`), and an unknown
-  argv with `run_not_found`;
+  argv with `artifact_unavailable` (exit 7);
 - never writes into the project.
 
 ## Use
@@ -42,7 +43,7 @@ records when the order matters.
 
 | Helper | Use |
 | --- | --- |
-| `Handshake()`, `HandshakeJSON` | The draft handshake from [`testdata/handshake.json`](testdata/handshake.json). |
+| `Handshake()`, `HandshakeJSON` | The delivered `EPIC-021`/`EPIC-022` handshake from [`testdata/handshake.json`](testdata/handshake.json) (7 `read_schemas`, 14 `errors[]`). |
 | `Scenario(root)` | The scenario set for one project. `project_ref` is the D12 `aq:git:repo` ref from `anchors.Discover` when `root` is a Git repository, and null otherwise. |
 | `StatusA(state)` | Run (a) `running`, or `completed` with `ReceiptA` as its revision. |
 | `Negative(kind)` | A `runs list` reply Gul must reject: `path-cursor`, `private-cursor`, `number-cursor`, `encoded-text-cursor` (the encoded form with a non-JSON payload), `missing-omitted`, `command-result`, `empty-usage`. |
@@ -55,25 +56,29 @@ records when the order matters.
 The scenarios ([`fixture.go`](fixture.go)) hold a canary in every sensitive
 field:
 
-1. A runs page with `omitted_count: 2` and three rows: (a) a running ordinary
-   review; (b) a committed live composite with `head_oid`, `scope`,
-   `composite_attempts`, parent fields and 18 `context_refs` ending in two
-   private refs; (c) a lock-waiting diagnostic row matching
-   `LockWaitingHolder()`. A second page sits behind an encoded
+1. A runs page with `omitted_count: 2`, document-level `reasons[]` (local-only
+   message plus `.mulgae/` `artifact_uri` stripped on both ingresses), and
+   three rows: (a) a running workspace review (`head_oid: null`, `head_state:
+   "not_applicable"`); (b) a committed live composite stage review with
+   `head_oid`, `head_state: "resolved"`, `composite_attempts`, parent fields
+   and 18 `context_refs` ending in two private refs; (c) a pending diagnostic
+   row matching `LockWaitingHolder()`. A second page sits behind an encoded
    `<base64url>.<hex>` cursor.
 2. Run (a) status with a path-free reason message (local only), a message
-   with a path (dropped everywhere), private locators, a native
-   `publication_receipt` that must not appear, and a private-ref `provider`.
+   with a path (dropped everywhere), `reasons[].artifact_uri` and private
+   locators, a native `publication_receipt` that must not appear, and a
+   private-ref `provider` (committed `status_read` omits `diagnostic_only`).
 3. `inspect` and `findings` for run (b), and for run (a) once it completes,
-   with `.mulgae/` and `mulgae://` locators, a requirement `content_path`, an
-   `<img>` title, locator titles that must be dropped and a second findings
-   page.
-4. `read-finding` and `read-report` content with paths, locators, a
-   private ref and a two-token bearer credential in prose, plus an offset
-   continuation pair.
-5. `run_not_found`, `security_rejected` and a persistent
-   `artifact_unavailable` on `status`, and receipt and binding mismatches on
-   `inspect`.
+   with document-level `reasons[]`, `.mulgae/` and `mulgae://` locators, a
+   requirement `content_path`, an `<img>` title, locator titles that must be
+   dropped and a second findings page.
+4. `read-finding` and `read-report` content with delivered `total_bytes`,
+   `returned_bytes`, `requirement_id`, `media_type`, `encoding`, `next_offset`,
+   `reasons[]`, paths, locators, a private ref and a two-token bearer
+   credential in prose, plus an offset continuation pair.
+5. `configuration_rejected` (`fix_request`), `security_rejected`
+   (`operator_repair`) and a persistent `artifact_unavailable` on `status`,
+   and receipt and binding mismatches on `inspect`.
 
 ## E26-T4 campaign host
 

@@ -22,11 +22,11 @@ var (
 func mulgaeBody(id string) string {
 	data := map[string]string{
 		"runs list":    `{"runs":[],"omitted_count":0}`,
-		"status":       fmt.Sprintf(`{"run_id":%q,"run_state":"running"}`, fixtureMulgaeRun),
-		"inspect":      fmt.Sprintf(`{"run_id":%q,"run_state":"completed","findings":[]}`, fixtureMulgaeRun),
-		"findings":     `{"findings":[],"returned_count":0}`,
-		"read-finding": fmt.Sprintf(`{"content":"x","byte_length":1,"content_sha256":%q}`, fixtureMulgaeDigest),
-		"read-report":  fmt.Sprintf(`{"content":"x","byte_length":1,"content_sha256":%q}`, fixtureMulgaeDigest),
+		"status":       fmt.Sprintf(`{"kind":"diagnostic_status_read","run_id":%q,"run_state":"running"}`, fixtureMulgaeRun),
+		"inspect":      fmt.Sprintf(`{"kind":"review_inspected","run_id":%q,"run_state":"completed","findings":[]}`, fixtureMulgaeRun),
+		"findings":     `{"kind":"findings_listed","findings":[],"returned_count":0}`,
+		"read-finding": fmt.Sprintf(`{"content":"x","offset":0,"total_bytes":1,"returned_bytes":1,"next_offset":null,"media_type":"application/json","encoding":"utf8","content_sha256":%q,"reasons":[]}`, fixtureMulgaeDigest),
+		"read-report":  fmt.Sprintf(`{"content":"x","offset":0,"total_bytes":1,"returned_bytes":1,"next_offset":null,"media_type":"text/markdown","encoding":"utf8","content_sha256":%q,"reasons":[]}`, fixtureMulgaeDigest),
 	}[id]
 	return fmt.Sprintf(`{"schema":%q,"tool_version":%q,"source":{"revision":%q},"data":%s}`,
 		contracts.MulgaeReadBinding(id), fixtureVersion, fixtureMulgaeReceipt, data)
@@ -65,14 +65,22 @@ func TestMulgaeAdmission(t *testing.T) {
 			}
 		})
 	}
-	// local_effects from the closed list are accepted; content reads stay local.
-	cached := strings.Replace(mulgaeStatus, `"class":"read"`, `"class":"read","local_effects":["cache"]`, 1)
+	// local_effects from the closed list (including delivered ["lock"]) and
+	// the extra 7th "context" read are accepted; content reads stay local and
+	// "context" stays outside Gul's read allowlist.
+	cached := strings.Replace(mulgaeStatus, `"local_effects":["lock"]`, `"local_effects":["cache","lock"]`, 1)
 	cached = strings.Replace(cached, `"read-finding","schema":"mulgae.finding-content/v1","remote":false`, `"read-finding","schema":"mulgae.finding-content/v1","remote":true`, 1)
 	_, tool := mulgaeFixture(t, cached, mulgaeBody("status"))
+	if len(tool.reads) != 6 {
+		t.Fatalf("registered %d Mulgae reads, want 6", len(tool.reads))
+	}
 	for id, remote := range map[string]bool{"runs list": true, "status": true, "inspect": true, "findings": true, "read-finding": false, "read-report": false} {
 		if read, ok := tool.reads[id]; !ok || read.registration.Remote != remote || read.registration.Schemas[0] != contracts.MulgaeReadBinding(id) {
 			t.Fatalf("%s registration %+v", id, read.registration)
 		}
+	}
+	if _, err := tool.Read(t.Context(), userRead("context", newTarget(t)), Snapshot{}); !errors.Is(err, ErrRead) {
+		t.Fatalf("context read was not refused: %v", err)
 	}
 }
 

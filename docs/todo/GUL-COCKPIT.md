@@ -373,8 +373,15 @@ for exact Close confirmation before Gul-controlled navigation.
   fail-closed `incompatible` and `mulgae-command-result.*`-rejection checks
   against an isolated clean build of Mulgae commit `027e31a`
   (`v0.1.28-16-g027e31a`, Makefile `RELEASE_VERSION` `v0.1.29`, unreleased,
-  emits `v27`). E27-T2 cuts over the fixture pins to the delivered
-  `EPIC-021`/`EPIC-022` build.
+  emits `v27`). E27-T2 cut over the contract validation, closed DTOs, Reviews
+  UI, and fixture pins to the delivered `EPIC-021`/`EPIC-022` build
+  (`v0.1.29-0.20261216012435-f7032f490c7c`, 7 `read_schemas` with
+  `local_effects: ["lock"]` on the six Gul reads plus unused `context`,
+  14 static `errors[]`), resolved `E26-FB-008` (structured Watch 409
+  `reattach_required` -> Workspace `targetMissing`) and `E26-FB-009`
+  (spawned-flight store-purge -> `ErrScopeChanged`), and verified Haepari
+  lock attribution (`[project_ref, aq:mulgae:run:<run-id>, ...]`) with
+  Scenario 6 interim join fallback when absent.
 - Gul supplies every project root itself and rejects `worktree_ref` on Mulgae
   routes. The CLI flag policy enforces `--severity` on `findings` using
   Mulgae's closed inclusive-lower-bound set (`low`, `medium`, `high`,
@@ -382,23 +389,35 @@ for exact Close confirmation before Gul-controlled navigation.
   continuation flags on `runs list`, `inspect`, `read-finding` and
   `read-report` (at most one of `--role` or `--requirement`), and
   `--expected-publication-receipt` / `--expected-content-sha256` verification.
-  `PurposeTerminal` excludes `read-finding` and `read-report`.
+  `PurposeTerminal` excludes `read-finding` and `read-report`. Status exposes
+  a verified `publication_receipt` from `source.revision` only when
+  `publication_status == "committed"`, terminal `run_state`, and
+  non-diagnostic.
 - The run list shows `omitted_count` as unreadable runs and labels
   diagnostic-only rows. `ci_decision` is shown as advisory, never as an
-  approval. `head_oid` is labelled as the admission-time HEAD (R1-39). Status
-  and inspection carry `composite_attempts` (RA-3) and optional
-  `parent_run_id` / `parent_run_ref` (pending `TASK-113`/`RA-1`) and filter
-  private refs out of `context_refs` (R4-03). All Mulgae text renders as plain
-  text only (never through Markdown link rendering).
+  approval. `head_oid` is labelled as admission-time HEAD context for `stage`
+  and target HEAD for `head`/`commit`/`diff`, with `head_state`
+  (`resolved|unborn|not_applicable|unknown`) rendered alongside (delivered
+  `workspace` runs emit `head_oid: null`, `head_state: "not_applicable"`,
+  R1-39). `run_state` may be `null` on `runs list` rows, `status` and
+  `inspect`, and exit-0 status-shaped `inspect` branches (`status_read`,
+  `diagnostic_status_read`) render without `findings[]`. Status and
+  inspection carry `composite_attempts` (RA-3) and `parent_run_id` /
+  `parent_run_ref` outside `context_refs` and filter private refs out of
+  `context_refs` (R4-03). All Mulgae text renders as plain text only (never
+  through Markdown link rendering).
 - Remote views show summaries only (`runs list`, `status`, `inspect`,
   `findings` server-side allowlist DTOs). Finding detail, role reports,
-  excerpts and `reasons[].message` are gated on verified Mac-local ingress
-  (`ingress == local || ingress == desktop`, covering both loopback browser and
-  native desktop via the existing `local_ingress` pattern) and rendered inert.
-  Project-relative URIs under `.mulgae/` (`final_artifact_uri`,
+  excerpts and document-level `reasons[].message` (across all six reads, with
+  no row-level `reasons` on `runs list`) are gated on verified Mac-local
+  ingress (`ingress == local || ingress == desktop`, covering both loopback
+  browser and native desktop via the existing `local_ingress` pattern) and
+  rendered inert; content continuation uses `next_offset != null` over
+  delivered `total_bytes`, `returned_bytes`, `requirement_id`, `media_type`
+  and `encoding`. Project-relative URIs under `.mulgae/` (`final_artifact_uri`,
   `role_report_uris`, `detail_uri`, `evidence[].uri`,
-  `requirement_content_uris`) are stripped on both local and remote browser
-  ingresses (beyond §11's non-dereference rule).
+  `requirement_content_uris`, `reasons[].artifact_uri`) are stripped on both
+  local and remote browser ingresses (beyond §11's non-dereference rule).
 - Verified content reads (`inspect`, `findings`) are fetched Mac-side once
   after the terminal transition and cached as native bytes in a bounded
   in-memory cache owned by `internal/host` (`cockpitRegistry`), keyed by
@@ -421,15 +440,14 @@ for exact Close confirmation before Gul-controlled navigation.
   `429 ActionUnavailable` otherwise, verified by both Watch reconnect and Invoke
   cadence tests.
 - Mulgae accepts at most 14 explicit review refs because its Haepari lock
-  attribution adds the project ref and the run ref (D37). For the open Master
-  question `R4-02` (Mulgae `TASK-117`) and producer design decision `RA-2`
-  (Mulgae `TASK-110`), Gul's Phase 2 Handoff proposes keeping optional
-  `parent_run_id` / `parent_run_ref` outside the 16 `context_refs` slots and,
-  when exporting lock attribution within both the 16-ref cap and the
-  destination carrier limits fixed by Haepari `TASK-046` (§7.5), sending
-  `[project_ref, run_ref]` first, appending deduplicated stored `context_refs`
-  truncated to fit, preserving Mulgae's full stored record, and emitting one
-  truncation diagnostic.
+  attribution adds `[project_ref, aq:mulgae:run:<run-id>, ...]` within the
+  16-ref cap (D37). Mulgae `EPIC-021`/`EPIC-022` settled `R4-02` and `RA-2`:
+  `parent_run_id` / `parent_run_ref` stay outside the 16 `context_refs` slots,
+  and Haepari lock attribution exports `[project_ref, run_ref]` first with
+  deduplicated stored `context_refs` truncated to fit while preserving
+  Mulgae's stored record. Resources maps `[project_ref, aq:mulgae:run:<run-id>]`
+  directly to registered Workspace display names and retains Scenario 6's
+  interim holder join fallback when `context_refs` are absent.
 
 ### 4.6 E26 and E27: Resources (Haepari)
 
@@ -932,9 +950,9 @@ They keep display metadata and discard payloads for unsupported event kinds.
 | R1-27 | Gul issues an I5 run ref only when the native ID fits the 187-character limit and matches the I5 grammar. Oversize IDs remain usable as operands in the verified checkout. | E22-T5, E23-T2, E30-T1; Gaori CTXRF-001 | None |
 | R4-19 | Both browser ingresses omit `failure.file`, raw spans, stacks, artifact locators and host paths. Excerpt text is path-redacted and JSON-escaped after digest verification. | E22-T5, E23-T2; Gaori OBSRV-001 | None |
 | R2-24, R4-22 | The selected checkout and native run ID bind list and detail. `runs show` sends and verifies the selected `AttemptID` when supplied. Excerpt binds both producer reads with `--attempt-id`. A producer `attempt_mismatch` or Gul evidence conflict yields HTTP 409 and allows an attempt-less detail refresh. | E22-T5, E23-T2, E23-T3; Gaori OBSRV-001 | None |
-| R1-39 | Gul accepts only a full lowercase 40- or 64-character nonzero producer `git_revision` paired with boolean `git_dirty` for Gaori commit joins. The Mulgae `head_oid` records HEAD at admission for workspace and staged targets and is labelled as such in Reviews. Gul half (E26-T2): the run-row and inspection DTOs keep `head_oid` only as a full lowercase object ID and pass it through unchanged; E26-T4 renders the admission-HEAD label for scope `workspace` and `stage` only; other kinds keep the raw `head_oid` name until TASK-113 settles their meaning. The producer half (Mulgae TASK-113) stays open. | E22-T5, E23-T2, E26-T2, E26-T4, E27-T2; Gaori OBSRV-001, Mulgae TASK-113 | None |
-| R4-02, RA-2 | `R4-02` (open Master question in Mulgae `TASK-117`) and `RA-2` (producer design decision in Mulgae `TASK-110`, Master question: None): Gul's Phase 2 Handoff proposes keeping optional `parent_run_id` / `parent_run_ref` outside the 16 `context_refs` slots and, when exporting Haepari lock attribution within both the 16-ref cap (D37) and destination carrier limits fixed by Haepari `TASK-046` (§7.5), sending `[project_ref, run_ref]` first, truncating deduplicated stored `context_refs` to fit, retaining Mulgae's full stored record, and emitting one truncation diagnostic. Gul half (E26-T2): the DTOs keep `parent_run_id` and `parent_run_ref` as separate fields outside `context_refs`, and `context_refs` keeps public refs only, in order and without duplicates, up to 16. The proposal is listed in `test/acceptance/reviews/README.md#phase-2-coordinates`; the Initiative coordinator owns its disposition (INIT-05 §9). | E26-T2, E27-T2; Mulgae TASK-110, TASK-117, TASK-118 | `R4-02`: open in Mulgae TASK-117; `RA-2`: None ([INIT-05 §7](../initiatives/INIT-05-resources-and-reviews.md#7-open-decisions-and-risks)) |
-| R1-32, R4-03, R4-16, R4-23, RA-1, RA-3 | Phase 2 Mulgae Handoff seams: field sensitivity allowlists (R1-32), private-ref exclusion (`TASK-110`, R4-03), `source.revision` opaque equality-compared change marker (R4-16, §6.2), strict `mulgae-command-result.*` vs `--output aquarium-json` separation (R4-23), RA-1 tests (`TASK-112`/`TASK-114`), `composite_attempts` in status/inspect DTOs (RA-3), `TASK-112` lock-waiting diagnostic row and holder stability for Scenario 6, and declared `PATH` environment (D52). Gul half (E26-T2): closed per-read DTOs on every ingress with `reasons[].message` local only and content reads local only (R1-32); private refs and paths dropped from scalars and `context_refs` (R4-03); `source.revision` compared for equality only, and a status `publication_receipt` exposed only as the verified revision of a terminal published run (R4-16); `--output aquarium-json` on every read and any `mulgae-command-result.*` document rejected as `incompatible` (R4-23); `composite_attempts` in the status and inspection DTOs (RA-3); `domain.MulgaeHolder` parsing `mulgae:<session-id>:<run-id>` and a fixture lock-waiting row for Scenario 6; and a declared `PATH` required at save and at runtime. E26-T4 renders `composite_attempts` and the provisional parent fields (`parent_run_id`, `parent_run_ref`) in Reviews. These rest on the EPIC-021 draft; the producer halves, the RA-1 producer tests and the E27-T2 cutover stay open. | E26-T2, E26-T4, E27-T2; Mulgae TASK-110, TASK-112, TASK-113, TASK-114, TASK-115 | None |
+| R1-39 | Settled in Gaori `OBSRV-001`, Mulgae `EPIC-021` (`TASK-113`), and Gul E27-T2: Gul accepts only a full lowercase 40- or 64-character nonzero producer `git_revision` paired with boolean `git_dirty` for Gaori commit joins. Mulgae `head_oid` pairs with `head_state` (`resolved\|unborn\|not_applicable\|unknown`): `workspace` emits `head_oid: null`, `head_state: "not_applicable"`; `stage` emits admission-time HEAD context (`resolved` or `unborn`) labelled as admission HEAD; `head`/`commit`/`diff` emit target HEAD (`resolved`) labelled as target HEAD. | E22-T5, E23-T2, E26-T2, E26-T4, E27-T2; Gaori OBSRV-001, Mulgae TASK-113 | None |
+| R4-02, RA-2 | Settled in Mulgae `EPIC-021`/`EPIC-022` (`TASK-110`, `TASK-117`, `TASK-118`) and Gul E27-T2: `parent_run_id` / `parent_run_ref` stay outside the 16 `context_refs` slots; Mulgae exports `[project_ref, aq:mulgae:run:<run-id>, ...]` within the 16-ref cap (D37) and Haepari carrier bounds; Gul's DTOs keep `parent_run_id`/`parent_run_ref` separate, bound public `context_refs` at 16, and Resources maps `[project_ref, aq:mulgae:run:<run-id>]` directly to Workspace display names with Scenario 6 interim holder join fallback when absent. | E26-T2, E27-T2; Mulgae TASK-110, TASK-117, TASK-118 | None |
+| R1-32, R4-03, R4-16, R4-23, RA-1, RA-3 | Settled in Mulgae `EPIC-021`/`EPIC-022` and Gul E27-T2 (live real-run qualification in E27-T4/E27-T5): closed per-read DTOs on every ingress with document-level `reasons[]` (`reasons[].message` local-only, `reasons[].artifact_uri` stripped on both ingresses) and content reads local-only using delivered `total_bytes`, `returned_bytes`, `requirement_id`, `media_type`, `encoding` and `next_offset != null` continuation (R1-32); private refs and paths dropped from scalars and `context_refs` (R4-03); `source.revision` compared for equality only, and status `publication_receipt` exposed strictly when `publication_status == "committed"`, terminal `run_state` and non-diagnostic (R4-16); `--output aquarium-json` on every read with `mulgae-command-result.*` rejected as `incompatible`, nullable `run_state` and status-shaped exit-0 `inspect` admitted, native failure kinds rejected on exit 0 (R4-23); `composite_attempts` (RA-3) and settled `parent_run_id`/`parent_run_ref` rendered in Reviews; `domain.MulgaeHolder` and Scenario 6 interim join retained alongside `EPIC-022` lock attribution; and declared `PATH` required at save and runtime (D52). | E26-T2, E26-T4, E27-T2, E27-T4; Mulgae TASK-110, TASK-112, TASK-113, TASK-114, TASK-115 | None |
 
 ### E26 and E27 (Haepari)
 

@@ -133,9 +133,10 @@ func scenario(root string) (reviews.Project, error) {
 	project.Responses[page1] = reviews.Response{Stdout: string(raw)}
 	requirement := clirunner.ReadParams{RunID: reviews.RunB, Requirement: "REQ-1", PublicationReceipt: reviews.ReceiptB}
 	project.Responses[reviews.Key("read-report", requirement)] = reviews.Response{Stdout: reviews.Envelope("mulgae.report-content/v1",
-		reviews.ReceiptB, map[string]any{"run_id": reviews.RunB, "publication_receipt": reviews.ReceiptB, "requirement": "REQ-1",
-			"offset": 0, "byte_length": len(reviews.ContentText), "content_sha256": reviews.ContentF001, "truncated": false,
-			"content": reviews.ContentText})}
+		reviews.ReceiptB, map[string]any{"run_id": reviews.RunB, "publication_receipt": reviews.ReceiptB, "requirement_id": "REQ-1",
+			"media_type": "application/json", "encoding": "utf8", "offset": 0, "total_bytes": len(reviews.ContentText),
+			"returned_bytes": len(reviews.ContentText), "next_offset": nil, "content_sha256": reviews.ContentF001,
+			"content": reviews.ContentText, "reasons": []any{}})}
 	return project, nil
 }
 
@@ -226,8 +227,9 @@ func (h *host) command(fields []string) (map[string]any, error) {
 		if err != nil {
 			return nil, err
 		}
-		project.Responses[page1] = reviews.Response{Stdout: reviews.Envelope("mulgae.runs-list/v1", "empty",
-			map[string]any{"omitted_count": 0, "runs": []any{}}, nil)}
+		emptyRev := "sha256:" + strings.Repeat("3", 64)
+		project.Responses[page1] = reviews.Response{Stdout: reviews.Envelope("mulgae.runs-list/v1", emptyRev,
+			map[string]any{"revision": emptyRev, "next_cursor": nil, "omitted_count": 0, "runs": []any{}, "reasons": []any{}}, nil)}
 		return write()
 	case "negative":
 		if len(fields) != 3 {

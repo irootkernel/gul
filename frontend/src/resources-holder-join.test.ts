@@ -1,7 +1,7 @@
 import {expect, test} from "bun:test";
 import {fakeTimers, lockDoc} from "../browser/resources-fixture";
 import {createCockpitInvokeQueue, type CockpitInvokeQueue, type InvokeClass} from "./cockpit-invoke-queue";
-import {HolderJoin, joinable, parseMulgaeHolder, type JoinWorkspace, type ToolsList} from "./resources-holder-join";
+import {HolderJoin, joinable, owningLockRepoRefs, parseMulgaeHolder, type JoinWorkspace, type ToolsList} from "./resources-holder-join";
 import {parseLock, type LockRequest} from "./resources-model";
 import type {WorkspaceRefs} from "./workspace-refs";
 
@@ -54,6 +54,13 @@ test("the holder grammar mirrors domain.MulgaeHolder", () => {
   expect(joinable(lock(1, "ended", holder(1)))).toBe(false);
   expect(joinable(lock(1, "granted", holder(1), [repo("a")]))).toBe(false);
   expect(joinable(lock(1, "granted", holder(1), ["aq:podway:workspace:x"]))).toBe(true);
+  // EPIC-022 Mulgae lock attribution: leading [project_ref, aq:mulgae:run:...] owns the lock,
+  // while a repo ref appearing after aq:mulgae:run:... (non-Git root stored context) is related only.
+  const mulgaeRunRef = `aq:mulgae:run:${run(1)}`;
+  expect(owningLockRepoRefs([repo("a"), mulgaeRunRef, repo("c")])).toEqual([repo("a")]);
+  expect(owningLockRepoRefs([mulgaeRunRef, repo("c")])).toEqual([]);
+  expect(joinable(lock(1, "granted", holder(1), [repo("a"), mulgaeRunRef, repo("c")]))).toBe(false);
+  expect(joinable(lock(1, "granted", holder(1), [mulgaeRunRef, repo("c")]))).toBe(true);
   expect(joinable(lock(1, "granted", "gaori:run"))).toBe(false);
 });
 

@@ -103,6 +103,30 @@ test("projects map by ref; unmapped refs name the query state; holders stay in t
   expect(interim).toContain(`data-resources-attribution="joined"`);
   expect(interim).toContain(copy.attribution.interimJoin);
   expect(interim).toContain("<span><span>Alpha</span></span><span>, <span>Alpha linked</span></span>");
+  // Mulgae EPIC-022 lock attribution carries [project_ref, aq:mulgae:run:<run-id>, ...],
+  // mapping directly to the leading project_ref without the Scenario 6 interim join fallback,
+  // while keeping any trailing repo ref as related context only.
+  const mulgaeRunRef = "aq:mulgae:run:r_0190f000-0000-7000-8000-000000000001";
+  const attributed = render({
+    state: live({sections: {...live().sections, locks: section([parseLock(lockDoc(1, "granted", {holder, context_refs: [repoA, mulgaeRunRef, repoC]}))])}}),
+    attribution: () => joined,
+  });
+  expect(attributed).toContain(`data-resources-ref="mapped"`);
+  expect(attributed).toContain("Alpha &lt;b&gt;bold&lt;/b&gt;");
+  expect(attributed).not.toContain(`data-resources-ref="unregistered"`);
+  expect(attributed).toContain(mulgaeRunRef);
+  expect(attributed).toContain(repoC);
+  expect(attributed).not.toContain(copy.attribution.interimJoin);
+  // Non-Git root Mulgae lock: [aq:mulgae:run:<id>, repoC] has no leading owning project_ref,
+  // so it falls back to Scenario 6 interim join and keeps repoC only in related references.
+  const nonGitMulgae = render({
+    state: live({sections: {...live().sections, locks: section([parseLock(lockDoc(1, "granted", {holder, context_refs: [mulgaeRunRef, repoC]}))])}}),
+    attribution: () => joined,
+  });
+  expect(nonGitMulgae).toContain(`data-resources-attribution="joined"`);
+  expect(nonGitMulgae).toContain(copy.attribution.interimJoin);
+  expect(nonGitMulgae).not.toContain(`data-resources-ref="unregistered"`);
+  expect(nonGitMulgae).toContain(repoC);
   // A holder that mimics Gul's label stays inside the holder element (rv1 F10).
   const mimic = `${copy.attribution.project}: Alpha ${copy.attribution.interimJoin}`;
   const spoof = render({state: live({sections: {...live().sections, locks: section([parseLock(lockDoc(1, "granted", {holder: mimic}))])}})});

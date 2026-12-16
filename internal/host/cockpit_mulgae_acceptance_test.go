@@ -175,7 +175,10 @@ func mulgaeInvokeSweep(t *testing.T, h *mulgaeHarness, ingresses []struct {
 			extra = append(extra, reviews.LocalOnlyCanary)
 		}
 		body, _, raw := mulgaeInvoke(t, ingress.browser, mulgaeRequest(h, "runs list", nil), http.StatusOK)
-		mulgaeClean(t, raw)
+		mulgaeClean(t, raw, extra...)
+		if ingress.local != bytes.Contains(raw, []byte(reviews.LocalOnlyCanary)) {
+			t.Fatalf("%s runs list reasons: %s", ingress.name, raw)
+		}
 		data, _ := body["data"].(map[string]any)
 		runs, _ := data["runs"].([]any)
 		page, _ := body["page"].(map[string]any)
@@ -261,12 +264,12 @@ func mulgaeInvokeSweep(t *testing.T, h *mulgaeHarness, ingresses []struct {
 func mulgaeInvokeFaults(t *testing.T, h *mulgaeHarness) {
 	f := h.f
 	before := h.reads(t)
-	body, _, _ := mulgaeInvoke(t, f.remote, mulgaeRequest(h, "status", &clirunner.ReadParams{RunID: reviews.RunMissing}), http.StatusBadGateway)
-	if mulgaeErrorCode(body) != "run_not_found" || body["class"] != "target_missing" {
-		t.Fatalf("run_not_found: %v", body)
+	body, _, _ := mulgaeInvoke(t, f.remote, mulgaeRequest(h, "status", &clirunner.ReadParams{RunID: reviews.RunConfig}), http.StatusBadGateway)
+	if mulgaeErrorCode(body) != "configuration_rejected" || body["class"] != "fix_request" {
+		t.Fatalf("configuration_rejected: %v", body)
 	}
 	body, _, _ = mulgaeInvoke(t, f.local, mulgaeRequest(h, "status", &clirunner.ReadParams{RunID: reviews.RunSecurity}), http.StatusBadGateway)
-	if mulgaeErrorCode(body) != "security_rejected" || body["class"] != "fix_request" {
+	if mulgaeErrorCode(body) != "security_rejected" || body["class"] != "operator_repair" {
 		t.Fatalf("security_rejected: %v", body)
 	}
 	// A failed attempt is floored: 429 with Retry-After and zero calls.
@@ -405,12 +408,12 @@ func mulgaeWatchSweep(t *testing.T, h *mulgaeHarness, ingresses []struct {
 		}
 	}
 	// A per-run outcome stops only that status node.
-	missing := f.remote.openCockpitWatch(t, map[string]any{"tool": "mulgae", "workspace": h.id, "review": reviews.RunMissing, "focus": "focused"}, 30*time.Second)
-	if frame := missing.until(t, func(frame fanin.Frame) bool { return frame.Source == "mulgae.status" }); frame.State != "target_missing" ||
-		frame.Error == nil || frame.Error.Code != "run_not_found" {
-		t.Fatalf("missing run frame %+v", frame)
+	rejected := f.remote.openCockpitWatch(t, map[string]any{"tool": "mulgae", "workspace": h.id, "review": reviews.RunConfig, "focus": "focused"}, 30*time.Second)
+	if frame := rejected.until(t, func(frame fanin.Frame) bool { return frame.Source == "mulgae.status" }); frame.State != "unavailable" ||
+		frame.Error == nil || frame.Error.Code != "configuration_rejected" {
+		t.Fatalf("rejected run frame %+v", frame)
 	}
-	missing.close()
+	rejected.close()
 	platformRow(t, f.remote.list(t, "mulgae", h.id), domain.ToolMulgae, domain.ToolCompatible)
 
 	// A contract mismatch quarantines the tool and marks it incompatible.

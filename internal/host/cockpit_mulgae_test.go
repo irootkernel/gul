@@ -53,7 +53,7 @@ func storeMulgaeResult(t *testing.T, id, revision, data string) clirunner.Result
 }
 
 func storeStatus(t *testing.T, state string) clirunner.Result {
-	return storeMulgaeResult(t, "status", "rev", fmt.Sprintf(`{"run_id":%q,"run_state":%q}`, storeMulgaeRun, state))
+	return storeMulgaeResult(t, "status", "rev", fmt.Sprintf(`{"kind":"diagnostic_status_read","run_id":%q,"run_state":%q}`, storeMulgaeRun, state))
 }
 
 // storeRunner counts spawns the way the runner does: it calls Authorize
@@ -406,12 +406,53 @@ func TestMulgaeStorePurgeFailsFlightWithScopeChange(t *testing.T) {
 	}
 }
 
+// E26-FB-009: a spawned in-flight Mulgae read whose store is purged while its
+// child runs must fail with ErrScopeChanged and return no decoded payload.
+func TestMulgaeStorePurgeFailsSpawnedFlightWithScopeChange(t *testing.T) {
+	store := newMulgaeReads(nil)
+	spawned := make(chan struct{})
+	release := make(chan struct{})
+	run := func(ctx context.Context, req clirunner.Request) (clirunner.Result, error) {
+		if !req.Authorize(ctx) {
+			return clirunner.Result{}, clirunner.ErrDemand
+		}
+		close(spawned)
+		<-release
+		return storeStatus(t, "running"), nil
+	}
+	req := storeRequest("status", clirunner.ReadParams{RunID: storeMulgaeRun}, allow)
+	type outcome struct {
+		result clirunner.Result
+		err    error
+	}
+	done := make(chan outcome, 1)
+	go func() {
+		result, err := store.Read(t.Context(), storeScope(), req, run)
+		done <- outcome{result, err}
+	}()
+	<-spawned
+	store.purge()
+	close(release)
+	got := <-done
+	if !errors.Is(got.err, clirunner.ErrScopeChanged) {
+		t.Fatalf("spawned waiter after purge: err=%v, want ErrScopeChanged", got.err)
+	}
+	if got.result.Read.HasData() || len(got.result.Snapshot.Data) != 0 {
+		t.Fatalf("spawned waiter after purge returned payload: hasData=%t len=%d", got.result.Read.HasData(), len(got.result.Snapshot.Data))
+	}
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	if len(store.recent) != 0 || len(store.receipts) != 0 {
+		t.Fatal("a purged spawned flight stored a result")
+	}
+}
+
 func TestMulgaeStoreReceiptCache(t *testing.T) {
 	clock := &storeClock{now: time.Unix(1_800_000_000, 0)}
 	store := newMulgaeReads(clock.Now)
 	revision := storeMulgaeReceipt
 	runner := &storeRunner{result: func(req clirunner.Request) (clirunner.Result, error) {
-		return storeMulgaeResult(t, req.ReadID, revision, `{"findings":[],"returned_count":0}`), nil
+		return storeMulgaeResult(t, req.ReadID, revision, `{"kind":"findings_listed","findings":[],"returned_count":0}`), nil
 	}}
 	params := clirunner.ReadParams{RunID: storeMulgaeRun, Severity: "low", Limit: 100, PublicationReceipt: storeMulgaeReceipt}
 	req := storeRequest("findings", params, allow)
@@ -456,7 +497,7 @@ func TestMulgaeStoreBounds(t *testing.T) {
 		if !req.Authorize(ctx) {
 			return clirunner.Result{}, clirunner.ErrDemand
 		}
-		return storeMulgaeResult(t, "findings", req.Params.PublicationReceipt, `{"findings":[],"returned_count":0}`), nil
+		return storeMulgaeResult(t, "findings", req.Params.PublicationReceipt, `{"kind":"findings_listed","findings":[],"returned_count":0}`), nil
 	}
 	for i := range mulgaeRecentKeys + 6 {
 		id := fmt.Sprintf("r_0190f000-0000-7000-8000-%012x", i+1)
@@ -490,7 +531,7 @@ func statusFor(run string, t *testing.T) mulgaeRun {
 		if !req.Authorize(ctx) {
 			return clirunner.Result{}, clirunner.ErrDemand
 		}
-		return storeMulgaeResult(t, "status", "rev", fmt.Sprintf(`{"run_id":%q,"run_state":"running"}`, run)), nil
+		return storeMulgaeResult(t, "status", "rev", fmt.Sprintf(`{"kind":"diagnostic_status_read","run_id":%q,"run_state":"running"}`, run)), nil
 	}
 }
 

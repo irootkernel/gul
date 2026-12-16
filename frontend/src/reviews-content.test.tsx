@@ -14,7 +14,8 @@ const observed_at = "2026-12-10T00:00:05Z";
 const live = (extra: Partial<ContentPanel> = {}): ContentPanel => {
   const {lines, limited} = contentLines(ContentText);
   return {selector: {kind: "finding", finding: "F001"}, state: "live", raw: ContentText, lines, limited, sha256: ContentF001,
-    byteLength: ContentText.length, next: 64, observedAt: observed_at, ...extra};
+    totalBytes: ContentText.length, returnedBytes: ContentText.length, mediaType: "application/json", encoding: "utf8",
+    next: 64, observedAt: observed_at, ...extra};
 };
 const render = (content: ContentPanel) => renderToStaticMarkup(<ReviewsContent content={content} onContinue={() => {}} onClose={() => {}} />);
 

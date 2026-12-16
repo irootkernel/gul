@@ -219,10 +219,10 @@ func TestProjectMulgaeAndPodwayKeepNativePrivateFieldsOnMac(t *testing.T) {
 	reg := ReadRegistration{Tool: domain.ToolMulgae, ID: "status", Profile: ProfileAquarium,
 		Schemas: []string{"mulgae.run-status/v1"}, Remote: true}
 	got := readFixture(t, reg, `{"schema":"mulgae.run-status/v1","tool_version":"v1","source":{"revision":"r"},
- "data":{"run_id":"r_0190f000-0000-7000-8000-00000000000a","run_state":"running","ci_decision":"pass","omitted_count":2,"findings":[{"detail":"PRIVATE finding"}],
+ "data":{"kind":"diagnostic_status_read","run_id":"r_0190f000-0000-7000-8000-00000000000a","run_state":"running","ci_decision":"pass","omitted_count":2,"findings":[{"detail":"PRIVATE finding"}],
  "role_reports":["PRIVATE role"],"excerpt":"PRIVATE excerpt","requirements":[{"content":"PRIVATE requirement"}],
  "reasons":[{"code":"R","message":"PRIVATE reason","future":"PRIVATE"}]}}`, new(0))
-	if raw := remoteFixture(t, got); raw != `{"ci_decision":"pass","reasons":[{"code":"R"}],"run_id":"r_0190f000-0000-7000-8000-00000000000a","run_state":"running"}` ||
+	if raw := remoteFixture(t, got); raw != `{"ci_decision":"pass","kind":"diagnostic_status_read","reasons":[{"code":"R"}],"run_id":"r_0190f000-0000-7000-8000-00000000000a","run_state":"running"}` ||
 		strings.Count(string(got.LocalData()), "PRIVATE") != 6 {
 		t.Fatalf("Mulgae local=%s remote=%s", got.LocalData(), raw)
 	}
@@ -249,10 +249,13 @@ func TestProjectMulgaeAndPodwayKeepNativePrivateFieldsOnMac(t *testing.T) {
 
 func TestMulgaePrivateReadsHaveNoRemoteDTO(t *testing.T) {
 	digest := "sha256:" + strings.Repeat("ab", 32)
-	for read, schema := range map[string]string{"read-finding": "mulgae.finding-content/v1", "read-report": "mulgae.report-content/v1"} {
+	for read, tc := range map[string]struct{ schema, mediaType string }{
+		"read-finding": {"mulgae.finding-content/v1", "application/json"},
+		"read-report":  {"mulgae.report-content/v1", "text/markdown"},
+	} {
 		// Even a read registered remote has no remote column.
-		reg := ReadRegistration{Tool: domain.ToolMulgae, ID: read, Profile: ProfileAquarium, Schemas: []string{schema}, Remote: true}
-		got := readFixture(t, reg, `{"schema":"`+schema+`","tool_version":"v1","source":{"revision":"r"},"data":{"content":"PRIVATE","byte_length":7,"content_sha256":"`+digest+`"}}`, new(0))
+		reg := ReadRegistration{Tool: domain.ToolMulgae, ID: read, Profile: ProfileAquarium, Schemas: []string{tc.schema}, Remote: true}
+		got := readFixture(t, reg, `{"schema":"`+tc.schema+`","tool_version":"v1","source":{"revision":"r"},"data":{"content":"PRIVATE","offset":0,"total_bytes":7,"returned_bytes":7,"next_offset":null,"media_type":"`+tc.mediaType+`","encoding":"utf8","content_sha256":"`+digest+`","reasons":[]}}`, new(0))
 		if raw, err := ProjectRemote(got); !errors.Is(err, ErrRemoteProjection) || raw != nil {
 			t.Fatalf("rendered private %s output: %s %v", read, raw, err)
 		}

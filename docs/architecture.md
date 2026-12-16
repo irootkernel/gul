@@ -1933,24 +1933,26 @@ the released Haepari `v0.1.2` (`EPIC-011`) observer contract embedded in
 ### 15.2.4 Reviews (Mulgae) observation contract
 
 Reviews (`mulgae`) is a read-only I4 CLI observer bound to one Workspace
-project root (D16, D33, D49, D51). The contract Gul binds today is a
-non-normative EPIC-021 draft: the handshake and documents in
-`test/acceptance/reviews/` and the `mulgaeReadSet` table in
-`internal/cockpit/contracts/mulgae.go`. E27-T2 replaces them with the
-delivered EPIC-021/EPIC-022 bytes.
-`test/acceptance/reviews/README.md#phase-2-coordinates` lists every
-provisional point.
+project root (D16, D33, D49, D51). E27-T2 cut Gul over to the delivered
+Mulgae `EPIC-021`/`EPIC-022` contract (`v0.1.29-0.20261216012435-f7032f490c7c`,
+7 `read_schemas`, 14 static `errors[]`): `test/acceptance/reviews/`,
+`internal/cockpit/contracts/mulgae.go`, and `frontend/src/reviews-*.ts(x)`.
 
 - **Admission.** Settings refuses to save a Mulgae row without a declared
   `PATH` or with a handshake other than `version --json`. A stored row that
   breaks either rule still loads, but the runner reports it as
   `incompatible`, so Settings, Invoke and Watch show one state and no other
   tool is affected. The probe runs from `/`. The handshake must declare
-  exactly the six reads with `class: "read"`, `target: "project"`, the exact
-  schemas, `remote: true` on `runs list`, `status`, `inspect` and `findings`,
-  `remote: false` on `read-finding` and `read-report`, `local_effects` only
-  from `cache` and `lock`, and a non-empty static `errors[]`. Error entries
-  are classified by code, so two codes may share an exit code. The
+  the six Gul reads (`runs list`, `status`, `inspect`, `findings`,
+  `read-finding`, `read-report`) with `class: "read"`, `target: "project"`,
+  the exact schemas, `remote: true` on `runs list`, `status`, `inspect` and
+  `findings`, `remote: false` on `read-finding` and `read-report`,
+  `local_effects` only from `cache` and `lock` (delivered builds declare
+  `["lock"]` on all six), and a non-empty static `errors[]` (delivered builds
+  declare 14 codes). Additional non-bound reads such as `context`
+  (`mulgae.project-context/v1`) pass handshake validation and are skipped
+  during read registration so they stay outside Gul's read allowlist. Error
+  entries are classified by code, so codes may share an exit code. The
   parent-context and lock-grant carriers are stripped from every child
   environment.
 - **Flags and the canonical argv.** Every read is
@@ -1973,24 +1975,44 @@ provisional point.
   `mulgae-command-result.*` schema is `ErrMulgaeCommandResult`: Invoke
   returns 409 `incompatible` and the registration is marked incompatible. A
   success document must carry the read's exact schema, `tool_version`,
-  `source.revision` and the read's required members. Failures are
-  `mulgae.error/v1` documents classified through the handshake `errors[]`.
-  A malformed document, an error document with exit 0 or an empty stdout is
-  `incompatible`.
+  `source.revision` and the read's required members: exact exit-0 `kind`
+  allowlists (`runs list` rows and `status`: `status_read` or
+  `diagnostic_status_read`; `inspect`: `review_inspected` with `findings[]`
+  or status-shaped `status_read`/`diagnostic_status_read` without
+  `findings[]`; `findings`: `findings_listed`; content reads: no `kind`),
+  nullable `run_state` (`string` or `null`) on `runs list` rows, `status` and
+  `inspect`, and mandatory content fields on `read-finding`/`read-report`
+  (`content`, `offset`, `total_bytes`, `returned_bytes`, `next_offset` key
+  present as `null` or a positive integer, per-read `media_type`—`application/json`
+  for `read-finding` and requirement reports, `text/markdown` for role/final
+  reports, rejecting simultaneous `requirement_id` and `role`, `encoding: "utf8"`,
+  `content_sha256`, and `reasons[]`). Failures are `mulgae.error/v1` documents
+  classified through the handshake `errors[]`. A malformed document, an error
+  document with exit 0 or an empty stdout is `incompatible`.
 - **DTOs and redaction.** One projection per read, parameterized by ingress,
   gives closed DTOs on Invoke and Watch. Fields that hold a `.mulgae/` or
-  `mulgae://` locator (in any case, percent-encoded included) are removed on
-  every ingress, and a finding title that holds one is dropped. Scalars that
-  carry an absolute path or a private ref are dropped. `context_refs` keeps
-  public I5 refs, in order and without duplicates, up to 16, through the
-  filter Haepari shares (`publicContextRefs`).
-  `reasons[].message` is kept only on local and desktop. The status DTO drops
-  the native `publication_receipt` and sets the verified `source.revision`
-  as `publication_receipt` only for a terminal, published, non-diagnostic
-  run. `read-finding` and `read-report` are local only; their content
-  replaces each bearer credential (the keyword and its token), locator,
-  absolute path and private ref with `[redacted]` and keeps the surrounding
-  prose. All text is plain.
+  `mulgae://` locator (in any case, percent-encoded included) and
+  `reasons[].artifact_uri` are removed on every ingress, and a finding title
+  that holds a locator is dropped. Scalars that carry an absolute path or a
+  private ref are dropped. Lineage carries `head_oid`, `head_state`
+  (`resolved|unborn|not_applicable|unknown`), `base_oid`, `parent_run_id`,
+  `parent_run_ref`, and `context_refs` (public I5 refs, in order and without
+  duplicates, up to 16, through the filter Haepari shares,
+  `publicContextRefs`). Document-level `reasons[]` are projected on all six
+  reads (`runs list` omits row-level `reasons`), with `reasons[].message`
+  kept only on local and desktop. The status DTO drops the native
+  `publication_receipt` and sets the verified `source.revision` as
+  `publication_receipt` only when `kind == "status_read"`, `run_state` is
+  terminal, `publication_status == "committed"`, `diagnostic_only` is omitted
+  or `false` (explicit `null` or `true` fails closed), and `source.revision`
+  does not equal Mulgae's computed fallback SHA-256 observation revision
+  (emitted when project binding is unavailable or unstable). `read-finding`
+  and `read-report` are local only, expose `total_bytes`, `returned_bytes`,
+  `requirement_id`, `media_type`, `encoding`, `offset`, `next_offset`,
+  `content_sha256`, `publication_receipt`, `reasons`, and `content`, and
+  replace each bearer credential (the keyword and its token), locator,
+  absolute path and private ref in `content` with `[redacted]` while keeping
+  the surrounding prose. All text is plain.
 - **Cursors.** A `next_cursor` must be a bounded string token that holds no
   path and names no private ref. A cursor of the known `<base64url>.<hex>`
   form must decode as strict base64url to a JSON payload; the payload text
@@ -2014,11 +2036,11 @@ provisional point.
   floored result, a 429, or a new flight if no child had started.
   A changed Workspace attachment is a different key.
   Reverification, a health change, an explicit invalidation or an
-  incompatible observation purges the store; an in-flight read whose child
-  had not started then fails with a retryable scope change (502). A read
-  whose child had already started still delivers its result to every
-  waiter that authorizes again, but that result is neither stored nor
-  counted against the floor.
+  incompatible observation purges the store; any in-flight read started before
+  the purge fails with a retryable scope change (`clirunner.ErrScopeChanged`,
+  502) and an empty result, even when its child already spawned and succeeded
+  (`E26-FB-009`), and nothing from that flight is stored or counted against
+  the floor.
   The store mutex is a leaf: it is never held while taking a registry entry
   lock or calling `Authorize`.
 - **429.** A read inside its floor with no cached success returns
@@ -2038,9 +2060,12 @@ provisional point.
   `review` requires `tool: "mulgae"` and a valid `r_<UUIDv7>`; `worktree_ref`
   and `worktree_refs` are rejected. One review is polled at a time; a Watch
   on another review receives a data-free `busy` state on `mulgae.status`
-  until the gate admits it. An explicit `tool: "mulgae"` Watch returns 503 or
-  409 when the registration is unavailable or incompatible; a wildcard Watch
-  skips Mulgae. Losing the registration on refresh sends one `unavailable`
+  until the gate admits it. An explicit `tool: "mulgae"` Watch returns 503
+  when unavailable, or a structured JSON 409 distinguishing Workspace
+  reattachment (`{"code":"reattach_required","class":"target_missing","retryable":false}`,
+  `E26-FB-008`) from contract incompatibility
+  (`{"code":"incompatible","class":"incompatible","retryable":false}`); a
+  wildcard Watch skips Mulgae. Losing the registration on refresh sends one `unavailable`
   or `incompatible` frame on `mulgae.runs` with `error.code:
   "binding_lost"` (`fanin.BindingLost`, as in §15.2.3). Poll failures and
   `stale` frames never carry that code: a native code equal to it is replaced
@@ -2075,7 +2100,9 @@ provisional point.
   (opens at 1, 3, 8, 23, 61, 76, 91 and 106 s); class `incompatible` closes
   it until a health fetch or a visibility return reports the tool usable.
   Every other failure frame keeps the stream. Open refusals map by status:
-  503 waits with the same backoff, 409 is `incompatible`, 429 is `busy` and
+  503 waits with the same backoff, 409 inspects the JSON `code` and maps
+  `reattach_required` to Workspace `targetMissing` (`idle`, no backoff) while
+  other 409 bodies close as `incompatible`, 429 is `busy` and
   reopens after 5 s, then 15 s, and 400, 401 and 403 stop. No timer calls
   Invoke, and no timer fetches health: the area reads it on open and on
   "다시 읽기", and otherwise at most once per failure episode or visibility
@@ -2105,8 +2132,12 @@ provisional point.
   resets on a Workspace change, so the gate fails closed; it is a
   convenience, because the host refuses remote content reads with 403.
   Content is split into lines, filtered, then bounded at 256 KiB or 4,000
-  lines; a continuation whose `content_sha256` differs from the first part
-  asks for a refresh. The client hides a `.mulgae/` or `mulgae://` locator
+  lines; multi-chunk continuation is driven strictly by `next_offset !== null`
+  and a continuation whose `content_sha256` differs from the first part
+  asks for a refresh. Status-shaped `inspect` documents (`status_read` /
+  `diagnostic_status_read`) render their status fields and reasons inside the
+  Inspection section without rendering Findings or Content sections. The
+  client hides a `.mulgae/` or `mulgae://` locator
   matched on an NFKC copy without format characters: a field value becomes
   "(숨김)" and a free-text token "[숨김]". Every tool string renders as a
   plain text node. `reviews-source-guard.test.ts` rejects in
@@ -2115,8 +2146,10 @@ provisional point.
   `reviewsAttr(…)` over a closed table, a handler, or a boolean for
   `disabled`, `aria-expanded`, `aria-pressed` and `hidden`. CI and content
   decisions are advisory labels. The run's `head_oid` is labelled as the
-  admission-time HEAD only for scope `workspace` or `stage`; other kinds keep
-  the raw name until TASK-113. A Workspace that the registration's
+  admission-time HEAD for `stage` (and `workspace` if ever populated, while
+  delivered `workspace` runs report `head_oid: null`, `head_state:
+  "not_applicable"`) and as target HEAD for `head`, `commit` and `diff`;
+  `head_state` renders beside it. A Workspace that the registration's
   `WorkspaceIDs` exclude is `outOfScope`. A tab renders one area, so it holds
   at most two of its session's three streams (the shell Events stream and
   one area Watch); a second tab can push a Watch to 429, which shows `busy`.
@@ -2133,10 +2166,15 @@ provisional point.
   working with both tools stopped, disabled, unregistered or incompatible.
   `TestCockpitE26R225` removes one tool at a time in ten ways and checks that
   the other tool's projection, Watch and native read count do not change.
-- **E27-T2 seams.** The handshake, schema names, documents, `errors[]`, the
-  required-member table, the content DTO names, the listing revision inputs
-  (R4-16), the cursor form and lock attribution are provisional. They change
-  only in `mulgaeReadSet`, the projection and the fixture.
+- **Delivered cutover (E27-T2).** The handshake, schema names, documents,
+  14-code `errors[]`, required-member table, content DTO fields
+  (`total_bytes`, `returned_bytes`, `requirement_id`, `media_type`,
+  `encoding`, `next_offset`), `head_state`, document-level `reasons[]`,
+  `publication_status == "committed"` receipt gating, `E26-FB-008`,
+  `E26-FB-009` and Haepari lock attribution (`[project_ref,
+  aq:mulgae:run:<run-id>, ...]`, with Scenario 6 interim join fallback when
+  absent) are cut over to the delivered `EPIC-021`/`EPIC-022` contract.
+  Live isolated-project qualification runs in E27-T4 and E27-T5.
 
 ## 15.3 Cockpit target
 

@@ -2,27 +2,41 @@ import {expect, test} from "bun:test";
 import {ContentText, inspectionB, rowA, rowB, rowC, runsPage, statusA, statusB} from "../browser/reviews-fixture";
 import {reviewsCopy as copy} from "./i18n/ko";
 import {
-  composeReviewsArea, headLabel, hideTokens, hideValue, namesMulgaeLocator, parseContent, parseFindingsPage, parseInspection, parseNext,
+  composeReviewsArea, headLabel, headStateLabel, hideTokens, hideValue, namesMulgaeLocator, parseContent, parseFindingsPage, parseInspection, parseNext,
   parseRunsPage, parseStatus, reviewsAttr, reviewsHealth, ShapeError, type AreaState, type WatchSummary,
 } from "./reviews-model";
 
 const live: WatchSummary = {connection: "live", incompatible: false, sawFrame: true, empty: false};
 
 test("closed DTO parsers keep the projection fields and reject shape violations", () => {
-  const page = parseRunsPage({...runsPage(), unknown_member: {x: 1}});
+  const page = parseRunsPage({...runsPage([rowA, rowB, rowC], 2, [{code: "unreadable_run_omitted", category: "artifact", retryable: false}]),
+    unknown_member: {x: 1}});
   expect(page.omitted_count).toBe(2);
   expect(page.runs.map(row => row.run_id)).toEqual([rowA.run_id, rowB.run_id, rowC.run_id]);
-  expect(page.runs[1]).toMatchObject({scope: "workspace", ci_decision: "pass", head_oid: rowB.head_oid, parent_run_id: rowA.run_id});
-  expect(page.runs[2]!.reasons).toEqual([{code: "haepari_lock_waiting", category: "coordination", retryable: true, message: null}]);
+  expect(page.runs[0]).toMatchObject({scope: "workspace", head_oid: null, head_state: "not_applicable"});
+  expect(page.runs[1]).toMatchObject({scope: "stage", ci_decision: "pass", head_oid: rowB.head_oid, head_state: "resolved", parent_run_id: rowA.run_id});
+  expect(page.reasons).toEqual([{code: "unreadable_run_omitted", category: "artifact", retryable: false, message: null}]);
   expect(page.runs[0]!.ci_decision).toBeNull();
+  // Nullable run_state is accepted on runs list rows, status and inspect.
+  expect(parseRunsPage(runsPage([{run_id: rowA.run_id, run_state: null}])).runs[0]!.run_state).toBeNull();
+  expect(parseStatus({run_id: rowA.run_id, run_state: null, publication_status: "not_published"}).run_state).toBeNull();
   expect(parseStatus(statusA("completed")).publication_receipt).toBe(statusA("completed").publication_receipt as string);
   expect(parseStatus(statusB).composite_attempts[0]).toMatchObject({attempt_id: "1", reused: false});
   const inspection = parseInspection(inspectionB);
+  expect(inspection.has_findings).toBe(true);
+  expect(inspection.head_state).toBe("resolved");
   expect(inspection.requirements).toMatchObject({partial: false, items: [{requirement_id: "REQ-1"}]});
   expect(parseInspection({...inspectionB, requirements: {...inspectionB.requirements, next_cursor: "opaque"}}).requirements!.partial).toBe(true);
   expect(inspection.findings.map(finding => finding.id)).toEqual(["F001", "F002", "F003"]);
-  expect(parseFindingsPage({findings: []})).toEqual({returned_count: null, finding_count: null, minimum_severity: null, findings: []});
-  expect(parseContent({content: "x", truncated: true}).truncated).toBe(true);
+  // Status-shaped inspect branch carries no findings[] array.
+  const statusInspect = parseInspection({kind: "status_read", run_id: rowA.run_id, run_state: null, publication_status: "staged",
+    scope: "workspace", head_oid: null, head_state: "not_applicable", reasons: [{code: "publication_staged", category: "artifact", retryable: false}]});
+  expect(statusInspect).toMatchObject({kind: "status_read", has_findings: false, run_state: null, publication_status: "staged",
+    head_state: "not_applicable", findings: [], reasons: [{code: "publication_staged", category: "artifact", retryable: false, message: null}]});
+  expect(parseFindingsPage({findings: []})).toEqual({returned_count: null, finding_count: null, minimum_severity: null, findings: [], reasons: []});
+  expect(parseContent({content: "x", total_bytes: 10, returned_bytes: 1, next_offset: 1, requirement_id: "REQ-1", media_type: "application/json",
+    encoding: "utf8"})).toMatchObject({total_bytes: 10, returned_bytes: 1, next_offset: 1, requirement_id: "REQ-1", media_type: "application/json",
+    encoding: "utf8", reasons: []});
   const violations: [string, () => unknown][] = [
     ["unsafe integer", () => parseRunsPage({...runsPage(), omitted_count: 2 ** 53})],
     ["negative integer", () => parseRunsPage({...runsPage([{...rowA, role_path_total: -1}])})],
@@ -35,6 +49,7 @@ test("closed DTO parsers keep the projection fields and reject shape violations"
     ["rows", () => parseRunsPage({omitted_count: 0, runs: {}})],
     ["finding id", () => parseFindingsPage({findings: [{severity: "high"}]})],
     ["content", () => parseContent({content: 7})],
+    ["zero next_offset", () => parseContent({content: "x", next_offset: 0})],
     ["document", () => parseStatus(null)],
   ];
   for (const [name, parse] of violations) expect(parse, name).toThrow(ShapeError);
@@ -47,16 +62,21 @@ test("the page token is null or a non-empty string", () => {
   for (const bad of [{next_cursor: 7}, {next_cursor: ""}]) expect(() => parseNext(bad)).toThrow(ShapeError);
 });
 
-test("advisory labels carry no approval word and head_oid labels follow scope", () => {
+test("advisory labels carry no approval word and head_oid/head_state labels follow scope", () => {
   for (const label of [copy.labels.ciDecision, copy.labels.contentVerdict]) {
     expect(label).toContain("참고용");
     for (const word of ["승인됨", "통과", "approved", "✓", "✔"]) expect(label).not.toContain(word);
   }
   expect(copy.labels.ciDecision).toBe("CI 판정 (참고용, 승인 아님)");
-  expect(headLabel("workspace")).toBe("접수 시점 HEAD (검토 대상 식별자 아님)");
-  expect(headLabel("stage")).toBe(copy.labels.admissionHead);
-  for (const scope of ["commit", "diff", null, "unknown"]) expect(headLabel(scope)).toBe("head_oid (대상 종류별 의미는 TASK-113 확정 전)");
-  expect(copy.labels.parent).toContain("TASK-113/RA-1");
+  expect(headLabel("stage")).toBe("접수 시점 HEAD (검토 대상 식별자 아님)");
+  expect(headLabel("workspace")).toBe(copy.labels.admissionHead);
+  for (const scope of ["head", "commit", "diff", null, "unknown"]) expect(headLabel(scope)).toBe(copy.labels.headOid);
+  expect(headStateLabel("resolved")).toBe(copy.headStates.resolved!);
+  expect(headStateLabel("unborn")).toBe(copy.headStates.unborn!);
+  expect(headStateLabel("not_applicable")).toBe(copy.headStates.not_applicable!);
+  expect(headStateLabel("unknown")).toBe(copy.headStates.unknown!);
+  expect(headStateLabel(null)).toBeNull();
+  expect(copy.labels.parent).toBe("이전 실행");
 });
 
 test("the .mulgae/ filter matches every vector on a normalized copy (T4-D5)", () => {

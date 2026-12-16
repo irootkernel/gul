@@ -456,17 +456,30 @@ node scripts/test-validate-product-makefile.mjs
 bash scripts/check-sot.sh && node scripts/test-sot.mjs && git --no-pager diff --check
 ```
 
-### E26-T2 Mulgae observation contract
+### E26-T2 / E27-T2 Mulgae observation contract
 
 Run from the Gul repository root with prepared dependency caches, loopback and
-Unix sockets enabled, and external network access blocked. The fixture-only
-checks need no Mulgae binary: `test/acceptance/reviews/` builds a fake
-executable that serves the non-normative EPIC-021 draft from a JSON
-configuration and never writes into the project.
+Unix sockets enabled, and external network access blocked.
 
-| Opt-in variable | Binary path | Producer commit | SHA-256 |
-| --- | --- | --- | --- |
-| `GUL_E26_MULGAE_BIN` | `/tmp/init05-isolated-bins/mulgae-027e31a/mulgae` | `027e31ac1ee256d3ebfedda0ca6de9a030236e3e` (`v0.1.28-16-g027e31a`, unreleased, prints v27 command results) | `053a3aefa474ac0de0220041451bfbb30dfcee6b661914a7bfb24d36c37370d1` |
+- **E27-T2 delivered fixture cutover (no Mulgae binary required):**
+  `test/acceptance/reviews/` builds a fake executable that serves the delivered
+  Mulgae `EPIC-021`/`EPIC-022` observation contract (`v0.1.29-0.20261216012435-f7032f490c7c`,
+  7 `read_schemas`, 14 static `errors[]`) from a JSON configuration and never
+  writes into the project.
+- **Historical E26-T2 negative compatibility checks (`GUL_E26_MULGAE_BIN`):**
+  the opt-in real-binary tests below pin the unreleased pre-EPIC-021 build
+  (`mulgae-027e31a`) solely to verify fail-closed `incompatible` handling and
+  v27 native command-result rejection.
+- **E27-T4 real-binary qualification:** live verification against the delivered
+  `EPIC-021`/`EPIC-022` binaries below on isolated temporary Mulgae runs (with
+  `HAEPARI_HOME` pointed explicitly at an isolated temporary Haepari home) is
+  owned by E27-T4.
+
+| Pin / variable | Binary path | Producer commit | SHA-256 | Role |
+| --- | --- | --- | --- | --- |
+| `GUL_E26_MULGAE_BIN` (opt-in) | `/tmp/init05-isolated-bins/mulgae-027e31a/mulgae` | `027e31ac1ee256d3ebfedda0ca6de9a030236e3e` (`v0.1.28-16-g027e31a`, unreleased, prints v27 command results) | `053a3aefa474ac0de0220041451bfbb30dfcee6b661914a7bfb24d36c37370d1` | E26-T2 historical negative compatibility check |
+| E27-T2 delivered `EPIC-022` pin (E27-T4 live) | `.producer-packets/init05-bins/mulgae-epic022/mulgae` | `f7032f490c7c` (`v0.1.29-0.20261216012435-f7032f490c7c`, 7 `read_schemas`, 14 `errors[]`) | `b753b681a2b0cb384d55f96877836285ebc919efef08d629211eee9702d956d0` | Delivered `EPIC-021`/`EPIC-022` contract & lock attribution |
+| E27-T2 delivered `EPIC-021`-only pin (E27-T4 Scenario 6) | `.producer-packets/init05-bins/mulgae-epic021/mulgae` | `e29db95` (`EPIC-021` observation without `EPIC-022` lock attribution) | `56f63b4a2ff38741e0ce87f1e43ffa525172d5476465c4f05a884b17ed21adec` | Scenario 6 interim holder-join qualification |
 
 `make test-unit` and `make test-serial` unset `GUL_E26_MULGAE_BIN`, so the
 real-binary tests run only from the direct command below. An unset variable

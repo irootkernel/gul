@@ -267,8 +267,9 @@ func TestCockpitReviewsWatchFrames(t *testing.T) {
 				return []reviewsGoldenStream{w.result()}
 			}},
 			{"runs-empty", func(t *testing.T, h *mulgaeHarness, _ domain.ToolRegistration, deadline time.Time) []reviewsGoldenStream {
-				empty := reviews.Response{Stdout: reviews.Envelope("mulgae.runs-list/v1", "runs-empty",
-					map[string]any{"project_binding": reviews.ProjectBinding, "omitted_count": 0, "runs": []any{}}, nil)}
+				emptyRev := "sha256:" + strings.Repeat("3", 64)
+				empty := reviews.Response{Stdout: reviews.Envelope("mulgae.runs-list/v1", emptyRev,
+					map[string]any{"project_binding": reviews.ProjectBinding, "revision": emptyRev, "next_cursor": nil, "omitted_count": 0, "runs": []any{}, "reasons": []any{}}, nil)}
 				h.respond(t, "runs list", clirunner.ReadParams{}, empty)
 				h.f.clock.advance(30 * time.Second)
 				w := openReviewsWatch(t, h.f.remote, "empty", runsOnly(h), reviewsForbid(false), deadline, h.f.clock)
@@ -379,16 +380,16 @@ func TestCockpitReviewsWatchFrames(t *testing.T) {
 		{
 			{"per-run-outcomes", func(t *testing.T, h *mulgaeHarness, _ domain.ToolRegistration, deadline time.Time) []reviewsGoldenStream {
 				var streams []reviewsGoldenStream
-				missing := openReviewsWatch(t, h.f.remote, "run-missing", review(h, reviews.RunMissing), reviewsForbid(false), deadline, nil)
-				if frame := missing.until(t, "target_missing", reviewsSource("mulgae.status", "")); frame.State != "target_missing" ||
-					frame.Error == nil || frame.Error.Code != "run_not_found" || frame.Error.Class != contracts.ActionTargetMissing {
-					t.Fatalf("missing run %+v", frame)
+				rejected := openReviewsWatch(t, h.f.remote, "run-config", review(h, reviews.RunConfig), reviewsForbid(false), deadline, nil)
+				if frame := rejected.until(t, "fix_request", reviewsSource("mulgae.status", "")); frame.State != "unavailable" ||
+					frame.Error == nil || frame.Error.Code != "configuration_rejected" || frame.Error.Class != contracts.ActionFixRequest {
+					t.Fatalf("rejected run %+v", frame)
 				}
-				missing.saw(t, "runs current", reviewsSource("mulgae.runs", "current"))
-				streams = append(streams, missing.result())
+				rejected.saw(t, "runs current", reviewsSource("mulgae.runs", "current"))
+				streams = append(streams, rejected.result())
 				security := openReviewsWatch(t, h.f.remote, "run-security", review(h, reviews.RunSecurity), reviewsForbid(false), deadline, nil)
-				if frame := security.until(t, "fix_request", reviewsSource("mulgae.status", "")); frame.State != "unavailable" ||
-					frame.Error == nil || frame.Error.Code != "security_rejected" || frame.Error.Class != contracts.ActionFixRequest {
+				if frame := security.until(t, "operator_repair", reviewsSource("mulgae.status", "")); frame.State != "unavailable" ||
+					frame.Error == nil || frame.Error.Code != "security_rejected" || frame.Error.Class != contracts.ActionOperatorRepair {
 					t.Fatalf("security run %+v", frame)
 				}
 				security.saw(t, "runs current", reviewsSource("mulgae.runs", "current"))
@@ -562,8 +563,10 @@ func reviewsViewRequests(t *testing.T, workspace string) []reviewsViewRequest {
 // with Key and Envelope, leaving fixture.go unchanged (TE-F6).
 func reviewsRequirementReport() (clirunner.ReadParams, reviews.Response) {
 	params := clirunner.ReadParams{RunID: reviews.RunB, Requirement: "REQ-1", PublicationReceipt: reviews.ReceiptB}
-	data := map[string]any{"run_id": reviews.RunB, "publication_receipt": reviews.ReceiptB, "requirement": "REQ-1", "offset": 0,
-		"byte_length": len(reviews.ContentText), "content_sha256": reviews.ContentF001, "truncated": false, "content": reviews.ContentText}
+	data := map[string]any{"run_id": reviews.RunB, "publication_receipt": reviews.ReceiptB, "requirement_id": "REQ-1",
+		"media_type": "application/json", "encoding": "utf8", "offset": 0, "total_bytes": len(reviews.ContentText),
+		"returned_bytes": len(reviews.ContentText), "next_offset": nil, "content_sha256": reviews.ContentF001,
+		"content": reviews.ContentText, "reasons": []any{}}
 	return params, reviews.Response{Stdout: reviews.Envelope("mulgae.report-content/v1", reviews.ReceiptB, data)}
 }
 
@@ -637,7 +640,7 @@ func TestCockpitReviewsViewSeams(t *testing.T) {
 				}
 				if request.Name == "read-report-requirement" {
 					data := body["data"].(map[string]any)
-					if data["requirement"] != "REQ-1" || data["content_sha256"] != reviews.ContentF001 ||
+					if data["requirement_id"] != "REQ-1" || data["content_sha256"] != reviews.ContentF001 ||
 						!strings.Contains(data["content"].(string), "[redacted]") {
 						t.Fatalf("requirement report: %s", raw)
 					}

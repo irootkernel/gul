@@ -19,8 +19,22 @@ export function parseMulgaeHolder(holder: string | null): {session: string; run:
   return {session: match[1]!, run: match[2]!};
 }
 
+const isMulgaeRunRef = (ref: string) => ref.startsWith("aq:mulgae:run:");
+
+/**
+ * Owning project repo refs on a lock row. For Mulgae EPIC-022 locks carrying
+ * `aq:mulgae:run:<id>`, only a leading `aq:git:repo:*` immediately before that
+ * run ref (index 0) is the owning project ref; any `aq:git:repo:*` after the
+ * run ref is related context only (e.g., on non-Git roots).
+ */
+export function owningLockRepoRefs(refs: readonly string[]): string[] {
+  const runIndex = refs.findIndex(isMulgaeRunRef);
+  if (runIndex >= 0) return runIndex === 1 && isRepoRef(refs[0]!) ? [refs[0]!] : [];
+  return refs.filter(isRepoRef);
+}
+
 export const joinable = (lock: LockRequest) => (lock.state === "granted" || lock.state === "queued") &&
-  !lock.context_refs.some(isRepoRef) && parseMulgaeHolder(lock.holder) !== undefined;
+  owningLockRepoRefs(lock.context_refs).length === 0 && parseMulgaeHolder(lock.holder) !== undefined;
 
 export const healthTTL = 60_000;
 export const runsTTL = 30_000;

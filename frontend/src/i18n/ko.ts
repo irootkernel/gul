@@ -698,16 +698,20 @@ export const reviewsCopy = {
   runStates: {
     pending: "대기", running: "실행 중", completed: "완료", degraded: "부분 완료", failed: "실패", cancelled: "취소됨",
   } as Record<string, string>,
+  headStates: {
+    resolved: "확정됨", unborn: "최초 커밋 전", not_applicable: "해당 없음", unknown: "알 수 없음",
+  } as Record<string, string>,
   labels: {
     diagnosticOnly: "진단 전용",
     ciDecision: "CI 판정 (참고용, 승인 아님)",
     contentVerdict: "내용 판정 (참고용)",
     admissionHead: "접수 시점 HEAD (검토 대상 식별자 아님)",
-    headOid: "head_oid (대상 종류별 의미는 TASK-113 확정 전)",
+    headOid: "대상 HEAD",
+    headState: "HEAD 상태",
     baseOid: "기준 커밋",
     compositeAttempts: "복합 리뷰 시도",
     reused: "재사용",
-    parent: "상위 실행 (TASK-113/RA-1 확정 전 잠정 필드)",
+    parent: "이전 실행",
     retryable: "재시도 가능",
     runType: "실행 종류",
     kind: "종류",
