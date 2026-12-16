@@ -341,7 +341,16 @@ func (r ReadResult) decodeService(reg ReadRegistration, input ReadInput, doc obj
 		return ReadResult{}, ErrIncompatible
 	}
 	data, _ := doc["data"].(object)
-	r.meta.NextCursor = cursorField(data, "next_cursor")
+	if reg.Profile == ProfileSorage {
+		if data != nil {
+			r.meta.NextCursor = cursorField(data, "nextCursor")
+			if len(r.meta.NextCursor) == 0 {
+				r.meta.NextCursor = cursorField(data, "next_cursor")
+			}
+		}
+	} else {
+		r.meta.NextCursor = cursorField(data, "next_cursor")
+	}
 	switch reg.Profile {
 	case ProfileHaeryong:
 		r.meta.Revision = textField(data, "revision")

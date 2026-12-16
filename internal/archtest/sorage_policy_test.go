@@ -1,0 +1,231 @@
+package archtest
+
+import (
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/rootkernel/gul/internal/cockpit/contracts"
+	"github.com/rootkernel/gul/internal/cockpit/router"
+	"github.com/rootkernel/gul/internal/host"
+)
+
+const (
+	sorageContractSite = "internal/cockpit/contracts/sorage.go"
+	sorageLibrarySite  = "internal/files/library_native.go"
+)
+
+var sorageLibraryFuncs = []string{"protectedNativePath", "scan"}
+
+func sorageLiteralViolation(name, function, value string) string {
+	lower := strings.ToLower(value)
+	switch {
+	case strings.Contains(lower, "state/api-token") || strings.Contains(lower, `state\api-token`) || lower == "api-token":
+		return "references Sorage state/api-token (R2-12)"
+	case strings.Contains(lower, "/api/v1/diagnostics") || lower == "diagnostics.get":
+		return "references Sorage diagnostics route (R3-11)"
+	case strings.Contains(lower, "/handoffs/upload") ||
+		strings.Contains(lower, "/import-path") ||
+		(strings.Contains(lower, "/revise") && name != sorageContractSite):
+		return "references retired/local-only Sorage compose/upload/revise route (D16 / Item 14)"
+	case strings.Contains(lower, "/artifact/reveal") ||
+		strings.Contains(lower, "/vault/move") ||
+		strings.Contains(lower, "/token/rotate"):
+		return "references local-only Sorage route"
+	case strings.Contains(lower, ".sorage") &&
+		(name != sorageLibrarySite || !slices.Contains(sorageLibraryFuncs, function) || value != ".sorage"):
+		return "references Sorage private home directory outside library protective denial"
+	}
+	return ""
+}
+
+func sorageGoViolations(name string, src []byte) ([]string, error) {
+	file, err := parser.ParseFile(token.NewFileSet(), name, src, parser.SkipObjectResolution)
+	if err != nil {
+		return nil, err
+	}
+	execNames := map[string]bool{}
+	for _, spec := range file.Imports {
+		if path, _ := strconv.Unquote(spec.Path.Value); path == "os/exec" {
+			local := "exec"
+			if spec.Name != nil {
+				local = spec.Name.Name
+			}
+			execNames[local] = true
+		}
+	}
+	var out []string
+	reject := func(reason string) { out = append(out, fmt.Sprintf("%s: %s", name, reason)) }
+	inspect := func(function string, node ast.Node) {
+		ast.Inspect(node, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.BasicLit:
+				if value, err := strconv.Unquote(n.Value); n.Kind == token.STRING && err == nil {
+					if reason := sorageLiteralViolation(name, function, value); reason != "" {
+						reject(reason)
+					}
+				}
+			case *ast.CallExpr:
+				call, ok := n.Fun.(*ast.SelectorExpr)
+				if !ok {
+					return true
+				}
+				pkg, named := call.X.(*ast.Ident)
+				if !named || !execNames[pkg.Name] || (call.Sel.Name != "Command" && call.Sel.Name != "CommandContext") {
+					return true
+				}
+				for _, arg := range n.Args {
+					if lit, ok := arg.(*ast.BasicLit); ok && strings.Contains(strings.ToLower(lit.Value), "sorage") {
+						reject("starts a Sorage CLI/daemon process (D33)")
+					}
+				}
+			}
+			return true
+		})
+	}
+	for _, decl := range file.Decls {
+		function := ""
+		if fn, ok := decl.(*ast.FuncDecl); ok {
+			function = fn.Name.Name
+		}
+		inspect(function, decl)
+	}
+	return out, nil
+}
+
+func sorageViolations(root string) ([]string, error) {
+	var out []string
+	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		name, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		name = filepath.ToSlash(name)
+		if entry.IsDir() {
+			if name != "." && (strings.HasPrefix(entry.Name(), ".") || entry.Name() == "node_modules" || entry.Name() == "vendor") ||
+				name != "." && !under(name, "internal") && !under(name, "cmd") {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if filepath.Ext(name) != ".go" || strings.HasSuffix(name, "_test.go") {
+			return nil
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		bad, err := sorageGoViolations(name, raw)
+		out = append(out, bad...)
+		return err
+	})
+	return out, err
+}
+
+func TestSoragePolicyStatic(t *testing.T) {
+	bad, err := sorageViolations("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, issue := range bad {
+		t.Error(issue)
+	}
+}
+
+func TestSoragePoliciesAndEvents(t *testing.T) {
+	manifest, err := contracts.SorageV016Manifest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ops := map[string]contracts.Operation{}
+	for _, op := range manifest.Operations {
+		ops[op.ID] = op
+	}
+	policies := router.SoragePolicies()
+	for id, pol := range policies {
+		op, found := ops[id]
+		if !found {
+			t.Errorf("policy %s missing from Sorage manifest", id)
+			continue
+		}
+		if op.Class == "local_only" || id == "diagnostics.get" {
+			t.Errorf("policy %s binds forbidden/local_only op %+v", id, op)
+		}
+		if strings.HasPrefix(id, "memo.") {
+			if slices.Contains(pol.QueryFields, "asUser") || slices.Contains(pol.BodyFields, "asUser") {
+				t.Errorf("memo policy %s must not declare asUser", id)
+			}
+		}
+		if op.Class == "admin_config" && pol.RemoteClass != "" {
+			t.Errorf("admin_config policy %s must not declare RemoteClass", id)
+		}
+	}
+	for _, forbidden := range []string{
+		"handoff.upload", "handoff.import_path", "handoff.revise.upload", "handoff.revise.path",
+		"handoff.artifact.reveal", "vault.move", "token.rotate", "project.create", "project.bind",
+		"diagnostics.get",
+	} {
+		op, ok := ops[forbidden]
+		if !ok || op.Class != "local_only" {
+			t.Errorf("expected %s to be declared local_only in manifest, got %+v", forbidden, op)
+		}
+		if _, bound := policies[forbidden]; bound {
+			t.Errorf("forbidden/local_only operation %s must not be bound in SoragePolicies", forbidden)
+		}
+	}
+	events := host.SorageEvents()
+	if len(events) != 1 {
+		t.Fatalf("expected 1 Sorage Watch event source, got %d", len(events))
+	}
+	for src := range events {
+		if src.Operation != "handoff.list" || src.Mode != "poll" {
+			t.Errorf("unexpected Sorage Watch source: %+v", src)
+		}
+		if src.Operation == "handoff.content" || src.Operation == "diagnostics.get" {
+			t.Errorf("forbidden Watch poll operation: %+v", src)
+		}
+	}
+}
+
+func TestSoragePolicyFixtures(t *testing.T) {
+	for _, tc := range []struct {
+		name, path, source string
+		bad                bool
+	}{
+		{"cli exec", "internal/host/added.go", `import "os/exec"; var cmd = exec.Command("sorage", "daemon", "start")`, true},
+		{"aliased cli exec", "cmd/gul/added.go", `import run "os/exec"; var cmd = run.CommandContext(ctx, "/usr/local/bin/sorage", "status")`, true},
+		{"unrelated exec", "cmd/gul/added.go", `import "os/exec"; var cmd = exec.Command("git", "status")`, false},
+		{"state api token", "internal/cockpit/serviceclient/added.go", `const p = "state/api-token"`, true},
+		{"diagnostics route", "internal/host/added.go", `const p = "/api/v1/diagnostics"`, true},
+		{"upload route", "internal/host/added.go", `const p = "/api/v1/handoffs/upload"`, true},
+		{"import path route", "internal/host/added.go", `const p = "/api/v1/handoffs/import-path"`, true},
+		{"revise outside contract", "internal/host/added.go", `const p = "/api/v1/handoffs/{id}/revise"`, true},
+		{"revise in contract", sorageContractSite, `const p = "/api/v1/handoffs/{id}/revise"`, false},
+		{"vault move", "internal/host/added.go", `const p = "/api/v1/vault/move"`, true},
+		{"token rotate", "internal/host/added.go", `const p = "/api/v1/token/rotate"`, true},
+		{"artifact reveal", "internal/host/added.go", `const p = "/api/v1/handoffs/{id}/artifact/reveal"`, true},
+		{"library deny entry", sorageLibrarySite, `func (t *NativeImportTree) scan(name string) bool { return name == ".sorage" }`, false},
+		{"private state elsewhere", "internal/host/added.go", `const p = ".sorage/state"`, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			violations, err := sorageGoViolations(tc.path, []byte("package fixture\n"+tc.source))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := len(violations) != 0; got != tc.bad {
+				t.Fatalf("violations=%v, want bad=%t", violations, tc.bad)
+			}
+		})
+	}
+}

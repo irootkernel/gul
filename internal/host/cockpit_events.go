@@ -43,7 +43,7 @@ type CockpitEvent struct {
 // explicitFailure reports a tool failure only to a Watch that names it.
 // A wildcard Watch skips the tool so it cannot fail other tools.
 func explicitFailure(tool domain.ToolID, viewer fanin.Viewer, only domain.ToolID, err error) error {
-	if tool != domain.ToolSanho && tool != domain.ToolHaepari && tool != domain.ToolMulgae || viewer.Tool != tool && only != tool {
+	if tool != domain.ToolSanho && tool != domain.ToolHaepari && tool != domain.ToolMulgae && tool != domain.ToolSorage || viewer.Tool != tool && only != tool {
 		return nil
 	}
 	if errors.Is(err, contracts.ErrIncompatible) {
@@ -137,6 +137,7 @@ func (r *cockpitRegistry) sources(ctx context.Context, viewer fanin.Viewer, only
 		if !current {
 			continue
 		}
+		socketTarget := hasService && binding.TargetPath == ""
 		source := fanin.Source{
 			Key: fanin.Key{Tool: tool}, Generation: generation,
 			Allowed: func(ctx context.Context, viewer fanin.Viewer) bool {
@@ -158,7 +159,7 @@ func (r *cockpitRegistry) sources(ctx context.Context, viewer fanin.Viewer, only
 					r.refreshReplaced(tool, entry, generation)
 					return false
 				}
-				if service != nil && service.VerifyBinding() != nil || !sameCockpitTarget(file, cockpitTarget(path, hasService)) {
+				if service != nil && service.VerifyBinding() != nil || !sameCockpitTarget(file, cockpitTarget(path, socketTarget)) {
 					r.refreshReplaced(tool, entry, generation)
 					return false
 				}

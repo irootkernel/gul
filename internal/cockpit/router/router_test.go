@@ -221,7 +221,9 @@ func fixtureRouter(t *testing.T, opts fixtureOptions, handler http.HandlerFunc) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	return New(func(context.Context, domain.ToolID, string, bool) (Target, error) { return target, nil }), calls
+	r := New(func(context.Context, domain.ToolID, string, bool) (Target, error) { return target, nil })
+	r.allowSyntheticSorage = true
+	return r, calls
 }
 
 func jsonPolicy(class string, fields ...string) Policy {
@@ -247,6 +249,7 @@ func TestIncompatibleRegistrationNeverDispatches(t *testing.T) {
 			t.Fatalf("registration = %v", err)
 		}
 		r := New(func(context.Context, domain.ToolID, string, bool) (Target, error) { return target, err })
+		r.allowSyntheticSorage = true
 		_, failure := r.Invoke(t.Context(), access(Local, time.Time{}), request(op.ID))
 		if failure == nil || failure.Error.Code != "incompatible" || calls.Load() != 0 {
 			t.Fatalf("failure=%+v calls=%d", failure, calls.Load())
@@ -267,10 +270,10 @@ func TestTrustedContextProjectionAndRedirect(t *testing.T) {
 	var leaked atomic.Int32
 	outside := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { leaked.Add(1) }))
 	defer outside.Close()
-	op := operation("item", http.MethodGet, "read")
+	op := operation("handoff.get", http.MethodGet, "read")
 	op.RequestHeaders = []string{"Aquarium-*", "Authorization", "Proxy-Authorization", "Cookie", "Origin", "Forwarded",
 		"X-Forwarded-*", "X-Real-Ip", "Referer", "Sec-*", "Idempotency-Key", "X-Idempotency-Key", "X-Nominated"}
-	policy := jsonPolicy("read", "safe")
+	policy := jsonPolicy("read")
 	policy.QueryFields = []string{"redirect"}
 	step := time.Date(2026, time.December, 2, 12, 11, 10, 123, time.FixedZone("KST", 9*3600))
 	r, calls := fixtureRouter(t, fixtureOptions{operations: []contracts.Operation{op}, policies: map[string]Policy{op.ID: policy}},
@@ -313,7 +316,7 @@ func TestTrustedContextProjectionAndRedirect(t *testing.T) {
 				if r.Header.Get("Aquarium-Step-Up-At") != "" {
 					t.Error("session request sent step-up timestamp")
 				}
-				writeData(w, `{"safe":"yes","local_secret":"/private/host"}`)
+				writeData(w, `{"title":"yes","local_secret":"/private/host"}`)
 			}
 		})
 	input := request(op.ID)
@@ -323,7 +326,7 @@ func TestTrustedContextProjectionAndRedirect(t *testing.T) {
 		"Forwarded": {"forged"}, "X-Forwarded-Host": {"forged"}, "X-Real-Ip": {"forged"}, "Referer": {"forged"},
 		"Sec-Fetch-Site": {"forged"}, "Connection": {"X-Nominated, Aquarium-Origin"}, "X-Nominated": {"forged"}}
 	result, failure := r.Invoke(t.Context(), access(Remote, time.Time{}), input)
-	if failure != nil || string(result.Data) != `{"safe":"yes"}` || result.Download != nil {
+	if failure != nil || string(result.Data) != `{"title":"yes"}` || result.Download != nil {
 		t.Fatalf("projection=%+v failure=%+v", result, failure)
 	}
 	for _, where := range []string{"elsewhere", "same", "malformed", "stale"} {
@@ -769,11 +772,11 @@ printf '%s\n' '{"results":[]}'
 }
 
 func TestPreconditionsAndActorPins(t *testing.T) {
-	op := operation("edit", http.MethodPost, "action")
+	op := operation("handoff.accept", http.MethodPost, "action")
 	op.Body, op.Actor = "json", "either"
 	op.RequestHeaders = []string{"If-Match"}
 	op.Preconditions = []contracts.Precondition{{In: "body", Name: "rev"}, {In: "header", Name: "If-Match"}, {In: "query", Name: "epoch"}}
-	policy := jsonPolicy("action", "ok")
+	policy := jsonPolicy("action")
 	policy.QueryFields, policy.BodyFields = []string{"epoch", "as"}, []string{"rev", "actor", "asUser"}
 	r, calls := fixtureRouter(t, fixtureOptions{operations: []contracts.Operation{op}, policies: map[string]Policy{op.ID: policy}},
 		func(w http.ResponseWriter, r *http.Request) {
@@ -782,7 +785,7 @@ func TestPreconditionsAndActorPins(t *testing.T) {
 				r.URL.Query().Get("epoch") != "7" || r.Header.Get("If-Match") != `"r12"` {
 				t.Errorf("wire body=%s query=%s header=%v", body, r.URL.RawQuery, r.Header)
 			}
-			writeData(w, `{"ok":true}`)
+			writeData(w, `{"handoffId":"h1","reviewState":"accepted","revision":1,"rowVersion":2}`)
 		})
 	for _, tc := range []struct {
 		name  string
@@ -816,7 +819,7 @@ func TestPreconditionsAndActorPins(t *testing.T) {
 }
 
 func TestPurposeCapabilitiesAndRemoteDTO(t *testing.T) {
-	read := operation("read", http.MethodGet, "read")
+	read := operation("handoff.get", http.MethodGet, "read")
 	withEffect := operation("effect", http.MethodGet, "read_with_effect")
 	withEffect.Effects = []string{"read-receipt"}
 	blocking := operation("blocking", http.MethodGet, "read")
@@ -882,16 +885,16 @@ func TestBrowserInvokeAndDownloadRejectBlockingOperations(t *testing.T) {
 }
 
 func TestKeyModesAndRegisteredRecovery(t *testing.T) {
-	optional := operation("optional", http.MethodPost, "action")
+	optional := operation("handoff.deletion_approve", http.MethodPost, "action")
 	optional.Idempotency = "key-optional"
-	required := operation("required", http.MethodPost, "action")
+	required := operation("handoff.accept", http.MethodPost, "action")
 	required.Idempotency = "key-required"
-	natural := operation("natural", http.MethodPut, "action")
+	natural := operation("handoff.pin", http.MethodPut, "action")
 	natural.Idempotency = "natural"
-	replay := operation("replay", http.MethodPost, "action")
-	replay.Idempotency, replay.OutcomeLookup = "key-replay-only", "lookup"
-	lookup := operation("lookup", http.MethodGet, "read")
-	unwired := operation("unwired", http.MethodPost, "action")
+	replay := operation("memo.add", http.MethodPost, "action")
+	replay.Idempotency, replay.OutcomeLookup = "key-replay-only", "memo.get"
+	lookup := operation("memo.get", http.MethodGet, "read")
+	unwired := operation("memo.done", http.MethodPost, "action")
 	unwired.Idempotency = "key-replay-only"
 	const key = "ab000000-0000-4000-8000-000000000001"
 	policies := map[string]Policy{}
@@ -935,7 +938,7 @@ func TestKeyModesAndRegisteredRecovery(t *testing.T) {
 		default:
 			t.Error("unregistered replay encoding ran")
 		}
-		writeData(w, `{"done":true}`)
+		writeData(w, `{"handoffId":"h1","reviewState":"accepted","rowVersion":1,"memo":{"id":"m1","title":"done"},"changed":true,"replayed":false,"title":"done"}`)
 	})
 	a := access(Local, time.Time{})
 	for _, id := range []string{required.ID, replay.ID} {
@@ -974,13 +977,13 @@ func TestKeyModesAndRegisteredRecovery(t *testing.T) {
 }
 
 func TestPlanCommitAndAdminIngress(t *testing.T) {
-	plan := operation("plan", http.MethodPost, "action")
-	commit := operation("commit", http.MethodPost, "admin_config")
+	plan := operation("handoff.get", http.MethodPost, "action")
+	commit := operation("config.update", http.MethodPost, "admin_config")
 	commit.Body = "json"
 	commit.Idempotency = "key-required"
-	commit.Confirm = &contracts.Confirmation{Plan: plan.ID, ImpactField: "impact"}
-	admin := operation("admin", http.MethodPost, "admin_config")
-	policy := jsonPolicy("admin_config", "done")
+	commit.Confirm = &contracts.Confirmation{Plan: plan.ID, ImpactField: "title"}
+	admin := operation("runtime.reload", http.MethodPost, "admin_config")
+	policy := jsonPolicy("admin_config")
 	policy.BodyFields = []string{"plan_id"}
 	policy.BindPlan = func(raw json.RawMessage, proposed Arguments) (Arguments, error) {
 		doc, err := contracts.RequestObject(raw)
@@ -991,10 +994,10 @@ func TestPlanCommitAndAdminIngress(t *testing.T) {
 	}
 	commitKey := make(chan string, 1)
 	r, calls := fixtureRouter(t, fixtureOptions{operations: []contracts.Operation{plan, commit, admin},
-		policies: map[string]Policy{plan.ID: jsonPolicy("action", "impact"), commit.ID: policy, admin.ID: jsonPolicy("admin_config", "done")}},
+		policies: map[string]Policy{plan.ID: jsonPolicy("action"), commit.ID: policy, admin.ID: jsonPolicy("admin_config")}},
 		func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path == plan.Path {
-				writeData(w, `{"plan_id":"p1","impact":"one service restarts"}`)
+				writeData(w, `{"plan_id":"p1","title":"one service restarts"}`)
 				return
 			}
 			if r.Header.Get("Aquarium-Auth-Strength") != "step-up" || r.Header.Get("Aquarium-Origin") != "local" {
@@ -1007,7 +1010,7 @@ func TestPlanCommitAndAdminIngress(t *testing.T) {
 					t.Errorf("commit body=%s", body)
 				}
 			}
-			writeData(w, `{"done":true}`)
+			writeData(w, `{"key":"ui.pageSize","configRevision":1,"applied":[],"restartRequired":[]}`)
 		})
 	input := request(commit.ID)
 	input.Plan = &Arguments{}
@@ -1064,17 +1067,18 @@ func TestPlanCommitAndAdminIngress(t *testing.T) {
 }
 
 func TestPinnedShapesAndStreamingDownload(t *testing.T) {
-	entry := operation("shape-a", http.MethodPost, "action")
+	entry := operation("handoff.pin", http.MethodPost, "action")
+	entry.Path = "/api/shared"
 	entry.Operation, entry.Body, entry.Shape = "shared", "json", &contracts.RequestShape{ContentType: "application/json", Variant: "a"}
 	other := entry
-	other.ID, other.Shape = "shape-b", &contracts.RequestShape{ContentType: "application/json", Variant: "b"}
-	upload := operation("upload", http.MethodPost, "action")
+	other.ID, other.Shape = "handoff.unpin", &contracts.RequestShape{ContentType: "application/json", Variant: "b"}
+	upload := operation("handoff.archive", http.MethodPost, "action")
 	upload.Operation, upload.Body = upload.ID, "stream"
 	upload.Shape = &contracts.RequestShape{ContentType: "multipart/form-data", Variant: "ReviseUpload"}
 	upload.Preconditions = []contracts.Precondition{{In: "header", Name: "If-Match"}}
 	upload.RequestHeaders = []string{"If-Match"}
 	standalone := upload
-	standalone.ID, standalone.Path, standalone.Operation, standalone.Shape = "standalone", "/api/standalone", "", nil
+	standalone.ID, standalone.Path, standalone.Operation, standalone.Shape = "handoff.unarchive", "/api/standalone", "", nil
 	download := operation("download", http.MethodGet, "read")
 	download.Response = "stream"
 	download.Idempotency = "natural"
@@ -1452,5 +1456,34 @@ fi
 	calls, err := os.ReadFile(binary + ".calls")
 	if err != nil || string(calls) != "xx" {
 		t.Fatalf("Podway dispatched unauthorized calls: %q, %v", calls, err)
+	}
+}
+
+func TestSorageForbiddenOperationDeniedBeforeResolve(t *testing.T) {
+	resolves := 0
+	r := New(func(context.Context, domain.ToolID, string, bool) (Target, error) {
+		resolves++
+		return Target{}, nil
+	})
+	for _, op := range []string{
+		"",
+		"diagnostics.get",
+		"handoff.upload",
+		"handoff.import_path",
+		"handoff.revise.upload",
+		"handoff.revise.path",
+		"handoff.artifact.reveal",
+		"vault.move",
+		"token.rotate",
+		"project.create",
+		"project.bind",
+		"unknown.operation",
+	} {
+		if _, f := r.Invoke(t.Context(), access(Desktop, time.Now()), request(op)); f == nil || f.Status != http.StatusForbidden {
+			t.Fatalf("op %q: got failure %+v, want 403 denied", op, f)
+		}
+	}
+	if resolves != 0 {
+		t.Fatalf("forbidden Sorage operations invoked resolver %d times, want 0", resolves)
 	}
 }

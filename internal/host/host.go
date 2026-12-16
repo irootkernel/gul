@@ -85,8 +85,9 @@ type Config struct {
 	PushTransport     http.RoundTripper
 	SessionClock      func() time.Time
 	PrincipalServices PrincipalServiceResolver
-	CockpitServices   map[domain.ToolID]CockpitService
-	CockpitClock      fanin.Clock
+	CockpitServices      map[domain.ToolID]CockpitService
+	CockpitClock         fanin.Clock
+	SorageCredentialPath string
 	// Features supplies handlers after startup. Assemble.Features takes precedence.
 	// Assemble overrides Provider/Lifecycle before startup; neither selects a fake.
 	Features func(*app.Core, *storage.Store) api.FeatureHandlers
@@ -401,7 +402,12 @@ func (h *Host) Start(ctx context.Context) (err error) {
 	if features.Workspace != nil {
 		workspaces = features.Workspace.Workspaces
 	}
+	sorageCredPath := h.config.SorageCredentialPath
+	if sorageCredPath == "" {
+		sorageCredPath = filepath.Join(root, "sorage-client.token")
+	}
 	h.cockpitTools = newCockpitRegistry(tools.registry, workspaces, tools, h.config.CockpitServices, h.config.CockpitClock)
+	h.cockpitTools.sorageCredentialPath = sorageCredPath
 	features.Cockpit = router.NewWithWorktrees(h.cockpitTools.resolve, h.cockpitTools.resolveWorktree, h.cockpitTools.listWorktrees).
 		WithWorkspaceRefs(h.cockpitTools.listWorkspaceRefs)
 	var usageNow func() time.Time

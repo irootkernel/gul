@@ -74,6 +74,7 @@ type Client struct {
 	http            *http.Client
 	oneShot         *http.Client
 	socket          *socketBinding
+	file            *fileBinding
 	origin          string
 	describe        contracts.Describe
 	apiPin          contracts.APIPin
@@ -404,23 +405,31 @@ func (c *Client) CloseIdleConnections() {
 	c.oneShot.CloseIdleConnections()
 }
 
-// BindingIdentity identifies a socket generation for principal journals.
+// BindingIdentity identifies a socket or daemon-record generation for principal journals.
 func (c *Client) BindingIdentity() string {
-	if c.socket == nil {
-		return ""
+	if c.socket != nil {
+		return c.socket.identity()
 	}
-	return c.socket.identity()
+	if c.file != nil {
+		return c.file.identity()
+	}
+	return ""
 }
 
 func (c *Client) VerifyBinding() error {
-	if c.socket == nil {
-		return nil
+	if c.socket != nil {
+		if err := c.socket.verify(); err != nil {
+			c.CloseIdleConnections()
+			return err
+		}
 	}
-	err := c.socket.verify()
-	if err != nil {
-		c.CloseIdleConnections()
+	if c.file != nil {
+		if err := c.file.verify(); err != nil {
+			c.CloseIdleConnections()
+			return err
+		}
 	}
-	return err
+	return nil
 }
 
 func (c *Client) LibraryPolicy(shell, version string, reserved []string, local bool) (contracts.LibraryPolicy, error) {

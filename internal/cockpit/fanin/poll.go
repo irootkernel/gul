@@ -234,7 +234,7 @@ func (b *Broker) poll(ctx context.Context, node *worker) (bool, error) {
 
 func (b *Broker) pollMarker(node *worker) string {
 	source := node.source
-	if source.CLIRead != "" || node.marker == "" {
+	if source.CLIRead != "" || source.SnapshotPoll || node.marker == "" {
 		return ""
 	}
 	b.mu.Lock()

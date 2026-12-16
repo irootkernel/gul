@@ -18,7 +18,7 @@ const expectedRecipes = {
   "test-serial": [
     "@$(MAKE) --no-print-directory test-prepare",
     "@$(MAKE) --no-print-directory check",
-    "@env -u GUL_RUN_NATIVE_WAILS_TEST -u GUL_RUN_INSTALLED_PWA_TEST -u GUL_RUN_V2_CAMPAIGN -u GUL_E2_DOLGORAE_EXECUTABLE -u GUL_E2_DOLGORAE_ARCHIVE -u GUL_E2_DOLGORAE_SOURCE -u GUL_LIVE_DOLGORAE_E2E -u GUL_LIVE_DOLGORAE_BIN -u GUL_E26_HAEPARI_BIN -u GUL_E26_MULGAE_BIN -u GUL_E27_HAEPARI_BIN -u GUL_E27_MULGAE_BIN $(MAKE) --no-print-directory test-unit",
+    "@env -u GUL_RUN_NATIVE_WAILS_TEST -u GUL_RUN_INSTALLED_PWA_TEST -u GUL_RUN_V2_CAMPAIGN -u GUL_E2_DOLGORAE_EXECUTABLE -u GUL_E2_DOLGORAE_ARCHIVE -u GUL_E2_DOLGORAE_SOURCE -u GUL_LIVE_DOLGORAE_E2E -u GUL_LIVE_DOLGORAE_BIN -u GUL_E26_HAEPARI_BIN -u GUL_E26_MULGAE_BIN -u GUL_E27_HAEPARI_BIN -u GUL_E27_MULGAE_BIN -u GUL_E28_SORAGE_BIN $(MAKE) --no-print-directory test-unit",
     "@$(MAKE) --no-print-directory test-e2e",
   ],
   "test-e2e": [
@@ -61,7 +61,7 @@ export function validateProductMakefile(source) {
   if (!testUnit.includes("@./scripts/toolchain-check.sh --backup-only")) throw new Error("test-unit must retain backup prerequisites");
   if (!testUnit.includes("@bun run typecheck")) throw new Error("test-unit must retain frontend typechecking");
   if (!testUnit.includes("@bun run test")) throw new Error("test-unit must use the package-owned frontend test command");
-  if (!testUnit.includes("@env -u GUL_RUN_NATIVE_WAILS_TEST -u GUL_RUN_V2_CAMPAIGN -u GUL_E2_DOLGORAE_EXECUTABLE -u GUL_E2_DOLGORAE_ARCHIVE -u GUL_E2_DOLGORAE_SOURCE -u GUL_LIVE_DOLGORAE_E2E -u GUL_LIVE_DOLGORAE_BIN -u GUL_E26_HAEPARI_BIN -u GUL_E26_MULGAE_BIN -u GUL_E27_HAEPARI_BIN -u GUL_E27_MULGAE_BIN GOTOOLCHAIN=local go test -race -timeout=20m ./...")) throw new Error("test-unit must retain race-enabled product Go tests");
+  if (!testUnit.includes("@env -u GUL_RUN_NATIVE_WAILS_TEST -u GUL_RUN_V2_CAMPAIGN -u GUL_E2_DOLGORAE_EXECUTABLE -u GUL_E2_DOLGORAE_ARCHIVE -u GUL_E2_DOLGORAE_SOURCE -u GUL_LIVE_DOLGORAE_E2E -u GUL_LIVE_DOLGORAE_BIN -u GUL_E26_HAEPARI_BIN -u GUL_E26_MULGAE_BIN -u GUL_E27_HAEPARI_BIN -u GUL_E27_MULGAE_BIN -u GUL_E28_SORAGE_BIN GOTOOLCHAIN=local go test -race -timeout=20m ./...")) throw new Error("test-unit must retain race-enabled product Go tests");
   if (!testUnit.includes("@GOTOOLCHAIN=local go test -race -tags release ./cmd/gul")) throw new Error("test-unit must retain release command selection checks");
   if (!testUnit.includes("@./scripts/test-toolchain-check.sh")) throw new Error("test-unit must retain toolchain command fixtures");
   if (!testUnit.includes("@python3 -B e2e/test_run.py")) throw new Error("test-unit must retain functional dispatch safety");

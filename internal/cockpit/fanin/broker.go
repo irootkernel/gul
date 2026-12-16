@@ -91,8 +91,9 @@ type Source struct {
 	// post-fault wait while an outage is reported (E26-FB-001 / G-17).
 	WaitRecovery func(context.Context, serviceclient.ChangeMarker) (serviceclient.ChangeMarker, error)
 
-	CLIRead string
-	Podway  *PodwaySource
+	CLIRead      string
+	SnapshotPoll bool // Full-snapshot poll source; never sends a delta marker query.
+	Podway       *PodwaySource
 	Gaori   *GaoriSource
 	Sanho   *SanhoSource
 	Mulgae  *MulgaeSource

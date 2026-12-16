@@ -25,6 +25,7 @@ const (
 	// the HTTP body available for the registered content stream.
 	cockpitStreamHeader        = "X-Gul-Cockpit-Request"
 	cockpitControlLimit        = 256 * 1024
+	cockpitMemoControlLimit    = 576 * 1024
 	cockpitStreamMetadataLimit = 8 * 1024
 )
 
@@ -52,7 +53,7 @@ func (b *BrowserBoundary) cockpit(c *router.Router, download bool) http.Handler 
 		// observer-read reservation instead of a stream slot.
 		libraryRead := !download && status == 0 && c.LibraryInvoke(input)
 		usageRead := !download && status == 0 && router.UsageInvoke(input)
-		observerRead := !download && status == 0 && router.ObserverReadInvoke(input)
+		observerRead := !download && status == 0 && (router.ObserverReadInvoke(input) || router.SorageReadInvoke(input))
 		var err error
 		if libraryRead || usageRead || observerRead {
 			err = b.chargeProduct(ctx, true)
@@ -71,7 +72,7 @@ func (b *BrowserBoundary) cockpit(c *router.Router, download bool) http.Handler 
 			}
 			defer release()
 		}
-		if libraryRead || observerRead && input.Tool == domain.ToolHaepari {
+		if libraryRead || observerRead && (input.Tool == domain.ToolHaepari || input.Tool == domain.ToolSorage) {
 			// Mulgae reads keep their registered runner deadline, as Usage does.
 			var cancel context.CancelFunc
 			ctx, cancel = context.WithTimeout(ctx, 10*time.Second)
@@ -232,7 +233,7 @@ func cockpitInput(w http.ResponseWriter, r *http.Request, download bool) (router
 			return input, http.StatusUnsupportedMediaType
 		}
 		defer r.Body.Close()
-		raw, err = io.ReadAll(http.MaxBytesReader(w, r.Body, cockpitControlLimit))
+		raw, err = io.ReadAll(http.MaxBytesReader(w, r.Body, cockpitMemoControlLimit))
 		if err != nil {
 			var tooLarge *http.MaxBytesError
 			if errors.As(err, &tooLarge) {
@@ -244,7 +245,14 @@ func cockpitInput(w http.ResponseWriter, r *http.Request, download bool) (router
 		input.Header.Del("Content-Type")
 	}
 	if !decodeCockpitRequest(raw, &input.Request) {
+		if len(raw) > cockpitControlLimit {
+			return input, http.StatusRequestEntityTooLarge
+		}
 		return input, http.StatusBadRequest
+	}
+	memoWrite := !download && input.Tool == domain.ToolSorage && (input.Operation == "memo.add" || input.Operation == "memo.update")
+	if len(raw) > cockpitControlLimit && !memoWrite {
+		return input, http.StatusRequestEntityTooLarge
 	}
 	return input, 0
 }

@@ -5,7 +5,7 @@
 | Role | Sole authority for task identity, order, status, dependencies, and phase |
 | Revision | 2026-12-02 Registered D50 and E20-T0 for Dolgorae-optional cockpit operation in INIT-02 after Epic E19 and INIT-01 completion (`6c33308`). E18..E33 were registered on 2026-11-29 under D31..D46 |
 | Active Task | None |
-| Next | E28-T1 |
+| Next | E28-T2 |
 | Required provider | Dolgorae v2 daemon over the verified local Unix socket by default (D32); from E20-T0 onward Dolgorae is optional at runtime and can be disabled or set to manual start without blocking other cockpit areas (D50) |
 
 The E14 assembly and E2-T0 published v0.1.3 qualification are historical. Section 6 records the cutover shipped in Gul v0.1.0.
@@ -340,7 +340,7 @@ the roadmap owns membership, order and status.
 | E25 | Completed | [INIT-04](initiatives/INIT-04-docs-sync-and-usage.md) Integration: Sanho and Gaebokchi handshakes, Sanho polling, period and reset; INIT-04 acceptance | [Cockpit](todo/GUL-COCKPIT.md) |
 | E26 | Completed | [INIT-05](initiatives/INIT-05-resources-and-reviews.md) Preparation: read-only Haepari resources and Mulgae reviews on reusable contract fixtures with env- and SHA-256-gated isolated `haepari v0.1.1` and Mulgae `027e31a` checks | [Cockpit](todo/GUL-COCKPIT.md) |
 | E27 | Completed | [INIT-05](initiatives/INIT-05-resources-and-reviews.md) Integration: Haepari observer and Mulgae observation contracts with attribution; INIT-05 acceptance with lock and resource contention | [Cockpit](todo/GUL-COCKPIT.md) |
-| E28 | Planned | [INIT-06](initiatives/INIT-06-handoffs-and-memos.md) Preparation: Handoff and Memo views and recovery on the current Sorage API | [Cockpit](todo/GUL-COCKPIT.md) |
+| E28 | In Progress | [INIT-06](initiatives/INIT-06-handoffs-and-memos.md) Preparation: Handoff and Memo views and recovery on the current Sorage API | [Cockpit](todo/GUL-COCKPIT.md) |
 | E29 | Planned | [INIT-06](initiatives/INIT-06-handoffs-and-memos.md) Integration: Sorage service profile and Channel reads; Sorage parity gate as INIT-06 acceptance | [Cockpit](todo/GUL-COCKPIT.md) |
 | E30 | Planned | [INIT-07](initiatives/INIT-07-cross-tool-correlation.md) Preparation: correlation graph and cross-link views | [Cockpit](todo/GUL-COCKPIT.md) |
 | E31 | Planned | [INIT-07](initiatives/INIT-07-cross-tool-correlation.md) Integration: delivered refs in every area; assembled cockpit and INIT-07 acceptance | [Cockpit](todo/GUL-COCKPIT.md) |
@@ -945,7 +945,7 @@ client. A stopped daemon shows as unavailable; Gul never starts it.
 
 | Task | Phase | Status | Predecessors | Owned result and verification |
 | --- | --- | --- | --- | --- |
-| E28-T1 | Post-release | Planned | E27-T5 | Sorage adapter on the current `/api/v1`: native envelope and error mapping, actor on every call, per-shape entries, visibility-gated polling, list continuation, host paths and diagnostics probes kept out of remote reads and polling |
+| E28-T1 | Post-release | Completed | E27-T5 | Sorage adapter on the current `/api/v1`: native envelope and error mapping, actor on every call, per-shape entries, visibility-gated polling, list continuation, host paths and diagnostics probes kept out of remote reads and polling |
 | E28-T2 | Post-release | Planned | E28-T1 | Handoff views and the first remote action set with observed-version preconditions; body only as an explicit read with effect; step-up for deletion approval, rejection and review-note removal; attachments through the download proxy; no inline HTML |
 | E28-T3 | Post-release | Planned | E28-T2 | Memos: list, detail and the five mutations with keyed replay-only recovery, the unresolved-attempt gate, draft preservation and conflict handling |
 

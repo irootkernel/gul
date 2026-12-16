@@ -1,0 +1,116 @@
+package fanin
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/rootkernel/gul/internal/cockpit/contracts"
+	"github.com/rootkernel/gul/internal/domain"
+)
+
+func TestSorageWatchPreservesAPIPathAndRedactsHostPaths(t *testing.T) {
+	reg := contracts.ReadRegistration{
+		Tool:    domain.ToolSorage,
+		ID:      "handoff.list",
+		Profile: contracts.ProfileSorage,
+		Schemas: []string{string(contracts.ProfileSorage)},
+		Remote:  true,
+	}
+	payload := `{"ok":true,"data":{"handoffs":[` +
+		`{"id":"h-api","title":"Fix /api/v1/memos","reviewState":"awaiting_recipient","rowVersion":1,"revision":1},` +
+		`{"id":"h-leak","title":"Leak /Users/canary/secret/doc.md","reviewState":"awaiting_recipient","rowVersion":1,"revision":1},` +
+		`{"id":"h-mixed","title":"Fix /api/v1/memos at file:///private/tmp/canary/doc.md","reviewState":"awaiting_recipient","rowVersion":1,"revision":1},` +
+		`{"id":"h-quoted","title":"Fix \"/api/v1/memos at /Users/canary/secret.md\"","reviewState":"awaiting_recipient","rowVersion":1,"revision":1},` +
+		`{"id":"h-query","title":"Fix /api/v1/memos?path=/Users/canary/secret.md","reviewState":"awaiting_recipient","rowVersion":1,"revision":1},` +
+		`{"id":"h-md-file","title":"Fix /api/v1/memos at **file://localhost/Users/canary/secret.md**","reviewState":"awaiting_recipient","rowVersion":1,"revision":1},` +
+		`{"id":"h-md-italic","title":"_file:///Users/canary/secret.md_ and ~~/Users/canary/secret.md~~","reviewState":"awaiting_recipient","rowVersion":1,"revision":1},` +
+		`{"id":"h-md-safe","title":"Fix **/api/v1/memos** and https://example.com/api/v1/memos","reviewState":"awaiting_recipient","rowVersion":1,"revision":1}` +
+		`],"nextCursor":null},"meta":{"requestId":"watch-r203"}}`
+	read, err := contracts.DecodeRead(reg, contracts.ReadInput{HTTPStatus: 200, Body: []byte(payload)})
+	if err != nil {
+		t.Fatalf("DecodeRead: %v", err)
+	}
+
+	source := Source{
+		Key:     Key{Tool: domain.ToolSorage, Stream: "handoffs"},
+		DataKey: "sorage.handoffs",
+		Mode:    "poll",
+		Remote:  true,
+	}
+	b := New(nil, nil)
+	defer b.Close()
+
+	for _, origin := range []Origin{Local, Remote} {
+		sub := &Subscription{
+			broker: b,
+			ctx:    t.Context(),
+			viewer: Viewer{Origin: origin, PrincipalRef: "viewer-1"},
+		}
+		frame, ok := sub.project(entry{
+			source: source,
+			kind:   "snapshot",
+			value:  Observation{Read: &read, Native: read.LocalData()},
+		})
+		if !ok {
+			t.Fatalf("origin=%v: project returned ok=false", origin)
+		}
+		raw, err := json.Marshal(frame.Data)
+		if err != nil {
+			t.Fatalf("origin=%v: marshal frame.Data: %v", origin, err)
+		}
+		text := string(raw)
+		if !strings.Contains(text, `"title":"Fix /api/v1/memos"`) {
+			t.Errorf("origin=%v: Watch dropped API-path title: %s", origin, text)
+		}
+		if !strings.Contains(text, `"title":"Leak [path redacted]"`) {
+			t.Errorf("origin=%v: Watch did not redact host path title consistently with Invoke: %s", origin, text)
+		}
+		if !strings.Contains(text, `"title":"Fix /api/v1/memos at [path redacted]"`) {
+			t.Errorf("origin=%v: Watch mixed title mismatch: %s", origin, text)
+		}
+		if !strings.Contains(text, `"title":"Fix \"/api/v1/memos at [path redacted]\""`) {
+			t.Errorf("origin=%v: Watch quoted mixed title mismatch: %s", origin, text)
+		}
+		if !strings.Contains(text, `"title":"Fix /api/v1/memos?path=[path redacted]"`) {
+			t.Errorf("origin=%v: Watch query mixed title mismatch: %s", origin, text)
+		}
+		if !strings.Contains(text, `"title":"Fix /api/v1/memos at **[path redacted]**"`) {
+			t.Errorf("origin=%v: Watch markdown file URI title mismatch: %s", origin, text)
+		}
+		if !strings.Contains(text, `"title":"_[path redacted]_ and ~~[path redacted]~~"`) {
+			t.Errorf("origin=%v: Watch markdown italic/strikethrough title mismatch: %s", origin, text)
+		}
+		if !strings.Contains(text, `"title":"Fix **/api/v1/memos** and https://example.com/api/v1/memos"`) {
+			t.Errorf("origin=%v: Watch markdown safe API/URL title mismatch: %s", origin, text)
+		}
+		for _, leaked := range []string{"/Users/", "/private/tmp/", "file://", "localhost", "canary", "secret"} {
+			if strings.Contains(text, leaked) {
+				t.Errorf("origin=%v: Watch leaked %q in %s", origin, leaked, text)
+			}
+		}
+	}
+
+	// Verify eventFilter.clean directly (e.g. for local raw native events) also
+	// enforces the exact same rule on Sorage prose fields while stripping
+	// absolute paths from non-prose fields.
+	f := resourceFilter(source)
+	cleaned := f.clean(map[string]any{
+		"title":       "Fix **/api/v1/memos**",
+		"description": `Fix "/api/v1/memos at **file://localhost/Users/canary/secret.md**"`,
+		"body":        "Fix /api/v1/memos?path=/Users/canary/secret.md and _file:///Users/canary/secret.md_ and ~~/Users/canary/secret.md~~",
+		"nonProse":    "/api/v1/memos",
+	}).(map[string]any)
+	if cleaned["title"] != "Fix **/api/v1/memos**" {
+		t.Fatalf("clean(title) = %#v, want %q", cleaned["title"], "Fix **/api/v1/memos**")
+	}
+	if cleaned["description"] != `Fix "/api/v1/memos at **[path redacted]**"` {
+		t.Fatalf("clean(description) = %#v, want %q", cleaned["description"], `Fix "/api/v1/memos at **[path redacted]**"`)
+	}
+	if cleaned["body"] != "Fix /api/v1/memos?path=[path redacted] and _[path redacted]_ and ~~[path redacted]~~" {
+		t.Fatalf("clean(body) = %#v, want %q", cleaned["body"], "Fix /api/v1/memos?path=[path redacted] and _[path redacted]_ and ~~[path redacted]~~")
+	}
+	if _, present := cleaned["nonProse"]; present {
+		t.Fatalf("non-prose slash field should still be dropped by eventFilter.safe: %#v", cleaned)
+	}
+}

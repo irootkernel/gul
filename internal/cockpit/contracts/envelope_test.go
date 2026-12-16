@@ -91,10 +91,18 @@ func TestAquariumCLIRejectsErrorEnvelopeOnExitZero(t *testing.T) {
 func TestDecodeNativeServices(t *testing.T) {
 	sorage := ReadRegistration{Tool: domain.ToolSorage, ID: "handoff.list", Profile: ProfileSorage,
 		Schemas: []string{sorageSchema}, Errors: []ErrorEntry{{Code: "NOT_FOUND", ActionClass: ActionTargetMissing, Retryable: new(false)}}}
-	got := readFixture(t, sorage, `{"ok":true,"data":{"items":[],"next_cursor":"next","future":true},"meta":{"requestId":"s1"}}`, nil)
-	if meta := got.Metadata(); meta.RequestID != "s1" || string(meta.NextCursor) != `"next"` ||
+	got := readFixture(t, sorage, `{"ok":true,"data":{"handoffs":[],"nextCursor":"opaque-cursor","future":true},"meta":{"requestId":"s1"}}`, nil)
+	if meta := got.Metadata(); meta.RequestID != "s1" || string(meta.NextCursor) != `"opaque-cursor"` ||
 		!strings.Contains(string(got.LocalData()), `"future":true`) {
 		t.Fatalf("Sorage metadata=%+v data=%s", meta, got.LocalData())
+	}
+	got = readFixture(t, sorage, `{"ok":true,"data":{"items":[],"nextCursor":null},"meta":{"requestId":"s1b"}}`, nil)
+	if meta := got.Metadata(); meta.RequestID != "s1b" || string(meta.NextCursor) != "null" {
+		t.Fatalf("Sorage null nextCursor metadata=%+v", meta)
+	}
+	got = readFixture(t, sorage, `{"ok":true,"data":{"items":[],"next_cursor":"next","future":true},"meta":{"requestId":"s1c"}}`, nil)
+	if meta := got.Metadata(); meta.RequestID != "s1c" || string(meta.NextCursor) != `"next"` {
+		t.Fatalf("Sorage snake fallback metadata=%+v", meta)
 	}
 	got = readFixture(t, sorage, `{"ok":false,"error":{"code":"NOT_FOUND","message":"Mac only"},"meta":{"requestId":"s2"}}`, nil)
 	if failure, ok := got.Failure(); !ok || failure.Class != ActionTargetMissing || got.Metadata().RequestID != "s2" {

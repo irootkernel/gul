@@ -211,8 +211,9 @@ type Router struct {
 	refreshActive   bool
 	lastUsage       usageSnapshot
 	consoleAttempts map[consoleKey]*consoleAttempt
-	archivePages    *domain.PageTokens
-	haepariPages    *domain.PageTokens // Separate capacity from the Podway archive store.
+	archivePages         *domain.PageTokens
+	haepariPages         *domain.PageTokens // Separate capacity from the Podway archive store.
+	allowSyntheticSorage bool
 }
 
 func New(resolve Resolver) *Router {
@@ -309,6 +310,11 @@ func (r *Router) route(ctx context.Context, access Access, input Input, why purp
 	if input.Tool == domain.ToolHaepari && (input.Workspace != "" || input.WorktreeRef != "") {
 		// Haepari observations are installation-wide; no Workspace scope applies.
 		return Result{}, invalid()
+	}
+	if input.Tool == domain.ToolSorage && !r.allowSyntheticSorage {
+		if !sorageAdmittedOperation(input.Operation) {
+			return Result{}, denied()
+		}
 	}
 	if remote && macOnlyCLIRead(input.Tool, input.Operation) {
 		return Result{}, denied()

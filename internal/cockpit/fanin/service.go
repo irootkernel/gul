@@ -51,6 +51,7 @@ func BindService(source Source, client *serviceclient.Client, index int, input s
 	source.Mode = decl.Mode
 	source.InvalidationOnly = binding.InvalidationOnly
 	source.ResourceStream = binding.ResourceStream
+	source.SnapshotPoll = source.Tool == domain.ToolSorage && source.Mode == "poll"
 	if binding.ResourceStream && (decl.Mode != "ndjson" || binding.ResumeQuery == "" || binding.InvalidationOnly) {
 		return Source{}, contracts.ErrIncompatible
 	}
@@ -82,7 +83,13 @@ func BindService(source Source, client *serviceclient.Client, index int, input s
 		var err error
 		dto := binding.Snapshot.DTO
 		if source.Mode == "poll" {
-			response, err = client.Poll(ctx, index, eventInput, marker)
+			pollMarker := marker
+			if source.Tool == domain.ToolSorage {
+				// Sorage snapshot polls never pass nextCursor or a snapshot
+				// digest into ?updatedSince=; deduplication uses the digest.
+				pollMarker = ""
+			}
+			response, err = client.Poll(ctx, index, eventInput, pollMarker)
 			dto = binding.Event
 		} else {
 			response, err = client.Do(ctx, binding.Snapshot.Operation, request(binding.Snapshot.Operation))
@@ -365,13 +372,18 @@ func FromRead(read contracts.ReadResult) (Observation, error) {
 	}
 	meta := read.Metadata()
 	marker := meta.Revision
+	if marker == "" && read.LocalData() != nil && meta.Schema == string(contracts.ProfileSorage) {
+		if encoded, err := json.Marshal(data); err == nil {
+			marker = contracts.RawDigest(encoded)
+		}
+	}
 	if marker == "" {
 		marker = changeField(data, "")
 	}
 	if marker == "" && meta.Sequence != nil {
 		marker = strconv.FormatUint(*meta.Sequence, 10)
 	}
-	if marker == "" && len(meta.NextCursor) > 0 {
+	if marker == "" && len(meta.NextCursor) > 0 && string(meta.NextCursor) != "null" {
 		marker = cursorValue(meta.NextCursor)
 	}
 	return Observation{Read: &read, Marker: marker}, nil

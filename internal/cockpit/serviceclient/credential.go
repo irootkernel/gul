@@ -51,6 +51,7 @@ type CredentialBinding struct {
 	AllowedOperationClasses []string
 	AllowedEventPaths       []string // Exact declared paths or resource templates.
 	VerifyToken             func(token []byte) bool
+	ValidateFD              func(file *os.File, st *unix.Stat_t) error
 }
 
 var ErrCredential = errors.New("tool credential rejected")
@@ -114,7 +115,12 @@ func (b *CredentialBinding) authorization() (string, error) {
 	defer file.Close()
 	var st unix.Stat_t
 	if err := unix.Fstat(fd, &st); err != nil || !validCredentialStat(&st) {
-		return "", fmt.Errorf("%w: credential must be a current-user regular file with mode 0600", ErrCredential)
+		return "", fmt.Errorf("%w: credential must be a current-user regular file with mode 0600 and link count 1", ErrCredential)
+	}
+	if b.ValidateFD != nil {
+		if err := b.ValidateFD(file, &st); err != nil {
+			return "", err
+		}
 	}
 	raw, err := io.ReadAll(io.LimitReader(file, maxCredentialBytes+1))
 	if err != nil || len(raw) > maxCredentialBytes {
@@ -130,5 +136,7 @@ func (b *CredentialBinding) authorization() (string, error) {
 }
 
 func validCredentialStat(st *unix.Stat_t) bool {
-	return st.Uid == uint32(os.Getuid()) && st.Mode&(unix.S_IFMT|0o7777) == unix.S_IFREG|0o600
+	return st.Uid == uint32(os.Getuid()) &&
+		st.Mode&(unix.S_IFMT|0o7777) == unix.S_IFREG|0o600 &&
+		st.Nlink == 1
 }

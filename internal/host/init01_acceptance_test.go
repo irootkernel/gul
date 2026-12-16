@@ -725,7 +725,7 @@ func (c *init01Campaign) stepUp(t *testing.T) {
 	f := c.fixture(t)
 	f.desktop.save(t, f.sorage.registration(true))
 	workspace := f.register(t, ".")
-	destroy := router.Request{Tool: domain.ToolSorage, Operation: "delete", Confirmed: true}
+	destroy := router.Request{Tool: domain.ToolSorage, Operation: "handoff.deletion_approve", Confirmed: true}
 	protected := init01Protected(t, f.local, workspace)
 	check := func(req *pb.ResolveInteractionRequest, allowed bool) {
 		t.Helper()

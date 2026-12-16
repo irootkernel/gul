@@ -385,7 +385,7 @@ func TestCockpitRoutesUseProtectAndProductBudget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const input = `{"tool":"sorage","operation":"fixture"}`
+	const input = `{"tool":"sorage","operation":"handoff.pin"}`
 	for _, tc := range []struct {
 		path  string
 		alter func(*http.Request)
@@ -453,7 +453,7 @@ func TestCockpitDownloadConcurrencyAndExternalRevocation(t *testing.T) {
 	defer cancel()
 	get := func() *httptest.ResponseRecorder {
 		recorder := httptest.NewRecorder()
-		req := authenticatedPost(ctx, f.server.URL, cockpitDownloadPath, `{"tool":"sorage","operation":"download"}`, creds)
+		req := authenticatedPost(ctx, f.server.URL, cockpitDownloadPath, `{"tool":"sorage","operation":"handoff.content"}`, creds)
 		routes.ServeHTTP(recorder, req)
 		return recorder
 	}

@@ -410,29 +410,29 @@ func newPlatformSorage(t *testing.T, socket, root, workspaceRoot string) *platfo
 	var operations []contracts.Operation
 	index := contracts.ManifestContract{Tool: domain.ToolSorage, Base: base, Kind: contractKind}
 	paths := map[string]map[string]any{}
-	for _, op := range []struct{ id, method, class string }{
-		{"snapshot", "GET", "read"}, {"local-snapshot", "GET", "read"},
-		{"action", "POST", "action"}, {"delete", "DELETE", "destructive"}, {"admin", "POST", "admin_config"},
-		{"redirect", "GET", "read"}, {"failure", "GET", "read"}, {"provider-read", "GET", "read"},
+	for _, op := range []struct{ id, route, method, class string }{
+		{"handoff.get", "snapshot", "GET", "read"}, {"memo.get", "local-snapshot", "GET", "read"},
+		{"handoff.pin", "action", "POST", "action"}, {"handoff.deletion_approve", "delete", "DELETE", "destructive"}, {"runtime.reload", "admin", "POST", "admin_config"},
+		{"project.get", "redirect", "GET", "read"}, {"handoff.artifact", "failure", "GET", "read"}, {"memo.list", "provider-read", "GET", "read"},
 	} {
-		path := base + "/" + op.id
+		path := base + "/" + op.route
 		operations = append(operations, contracts.Operation{ID: op.id, Method: op.method, Path: path, Class: op.class,
 			Remote: new(true), Idempotency: "none", Body: "none", Response: "json",
 			RequestHeaders: []string{"Cookie", "Authorization", "X-Gul-CSRF", "Aquarium-Principal-Ref", "Aquarium-Origin", "X-Gul-Carrier", "X-Extension"}})
-		if op.id == "provider-read" {
+		if op.route == "provider-read" {
 			operations[len(operations)-1].Cost = "provider"
 		}
 		paths[path] = map[string]any{strings.ToLower(op.method): map[string]string{"operationId": op.id}}
 		index.Operations = append(index.Operations, contracts.ContractOperation{Method: op.method, Path: path, OperationID: op.id})
-		policies[op.id] = router.Policy{RemoteClass: op.class, ResponseSchemas: []string{schema}, RemoteFields: []string{"title"}}
+		policies[op.id] = router.Policy{RemoteClass: op.class, ResponseSchemas: []string{schema}}
 	}
 	// The provider manifest permits both routes. Gul's reviewed scope only permits the public feed.
-	policies["local-snapshot"] = router.Policy{ResponseSchemas: []string{schema}}
+	policies["memo.get"] = router.Policy{ResponseSchemas: []string{schema}}
 	// Both fixture feeds describe the one workspace this fake serves.
 	workspaceScope := func(_ context.Context, target clirunner.Target, _ router.Arguments) bool {
 		return target.WorkspaceID == "" || target.Root == workspaceRoot
 	}
-	for _, id := range []string{"snapshot", "local-snapshot"} {
+	for _, id := range []string{"handoff.get", "memo.get"} {
 		policy := policies[id]
 		policy.Scope = workspaceScope
 		policies[id] = policy
@@ -465,9 +465,9 @@ func newPlatformSorage(t *testing.T, socket, root, workspaceRoot string) *platfo
 			ManifestContract: index, ManifestContractPin: indexPin,
 		}}, Policies: policies,
 		Events: map[contracts.EventSource]CockpitEvent{
-			stream: {DataKey: "sorage.public", SnapshotOperation: "snapshot", Remote: true, PathReadID: "public-events",
-				PathPolicy: router.Policy{RemoteClass: "read", ResponseSchemas: []string{schema}, RemoteFields: []string{"title"}, Scope: workspaceScope}},
-			localStream: {DataKey: "sorage.local", SnapshotOperation: "local-snapshot", PathReadID: "local-events",
+			stream: {DataKey: "sorage.public", SnapshotOperation: "handoff.get", Remote: true, PathReadID: "handoff.get",
+				PathPolicy: router.Policy{RemoteClass: "read", ResponseSchemas: []string{schema}, Scope: workspaceScope}},
+			localStream: {DataKey: "sorage.local", SnapshotOperation: "memo.get", PathReadID: "memo.get",
 				PathPolicy: router.Policy{ResponseSchemas: []string{schema}, Scope: workspaceScope}},
 		},
 	}
@@ -524,7 +524,7 @@ func newPlatformSorage(t *testing.T, socket, root, workspaceRoot string) *platfo
 				platformPrivate, socket, platformPrivate)
 		case base + "/admin":
 			s.adminChanges.Add(1)
-			_, _ = io.WriteString(w, platformSorageData("admin-state-updated", ""))
+			_, _ = io.WriteString(w, `{"ok":true,"data":{"applied":[],"restartRequired":[]},"meta":{"requestId":"fixture"}}`)
 		case base + "/redirect":
 			s.mu.Lock()
 			location := s.redirect
@@ -532,7 +532,7 @@ func newPlatformSorage(t *testing.T, socket, root, workspaceRoot string) *platfo
 			w.Header().Set("Location", location)
 			w.WriteHeader(http.StatusTemporaryRedirect)
 		default:
-			_, _ = io.WriteString(w, platformSorageData("completed-operation", ""))
+			_, _ = io.WriteString(w, `{"ok":true,"data":{"handoffId":"h1","reviewState":"awaiting_recipient","rowVersion":1,"pinned":true},"meta":{"requestId":"fixture"}}`)
 		}
 	})
 	if socket != "" {
@@ -906,7 +906,7 @@ func platformIncompatibilityWith(t *testing.T, f *platformFixture) {
 	platformRow(t, f.desktop.list(t, "gaori", first), domain.ToolGaori, domain.ToolCompatible)
 
 	f.sorage.snapshot.Store(`{"schema":"sorage.envelope/v999","ok":true,"data":{"title":"unknown-schema-partial"}}`)
-	body = f.remote.invoke(t, router.Request{Tool: domain.ToolSorage, Operation: "snapshot", Workspace: first}, 409)
+	body = f.remote.invoke(t, router.Request{Tool: domain.ToolSorage, Operation: "handoff.get", Workspace: first}, 409)
 	platformStaticError(t, body, "incompatible", contracts.ActionIncompatible)
 	if bytes.Contains(body, []byte("unknown-schema-partial")) {
 		t.Fatal("unknown service schema yielded partial data")
@@ -925,12 +925,15 @@ func platformRouting(t *testing.T) {
 
 func platformRoutingWith(t *testing.T, f *platformFixture) {
 	f.desktop.save(t, f.sorage.registration(true))
-	for _, op := range []struct{ id, method string }{{"snapshot", "GET"}, {"action", "POST"}} {
+	for _, op := range []struct{ id, route, method, want string }{
+		{"handoff.get", "snapshot", "GET", `"title"`},
+		{"handoff.pin", "action", "POST", `"handoffId"`},
+	} {
 		body := f.remote.invoke(t, router.Request{Tool: domain.ToolSorage, Operation: op.id}, 200)
-		if !bytes.Contains(body, []byte(`"title"`)) {
+		if !bytes.Contains(body, []byte(op.want)) {
 			t.Fatal("permitted operation lacked its pinned remote projection")
 		}
-		calls := f.sorage.received("/api/v1/" + op.id)
+		calls := f.sorage.received("/api/v1/" + op.route)
 		if len(calls) != 1 || calls[0].method != op.method {
 			t.Fatalf("allowlisted %s dispatch mismatch", op.id)
 		}
@@ -948,10 +951,10 @@ func platformRoutingWith(t *testing.T, f *platformFixture) {
 			t.Fatal("foreground I2 request identity or authority mismatch")
 		}
 	}
-	for _, id := range []string{"local-snapshot", "provider-read"} {
-		f.remote.invoke(t, router.Request{Tool: domain.ToolSorage, Operation: id}, 403)
-		if len(f.sorage.received("/api/v1/"+id)) != 0 {
-			t.Fatalf("%s escaped Gul's first-release remote scope", id)
+	for _, pair := range [][2]string{{"memo.get", "local-snapshot"}, {"memo.list", "provider-read"}} {
+		f.remote.invoke(t, router.Request{Tool: domain.ToolSorage, Operation: pair[0]}, 403)
+		if len(f.sorage.received("/api/v1/"+pair[1])) != 0 {
+			t.Fatalf("%s escaped Gul's first-release remote scope", pair[0])
 		}
 	}
 }
@@ -961,7 +964,7 @@ func platformStepUp(t *testing.T) {
 	f.desktop.save(t, f.sorage.registration(true))
 	id := f.createDolgorae(t, f.register(t, "."))
 	approval := f.approval(t, id, "protected")
-	destroy := router.Request{Tool: domain.ToolSorage, Operation: "delete", Confirmed: true}
+	destroy := router.Request{Tool: domain.ToolSorage, Operation: "handoff.deletion_approve", Confirmed: true}
 
 	check := func(allowed bool) {
 		t.Helper()
@@ -1001,7 +1004,7 @@ func platformAdminConfig(t *testing.T) {
 
 func platformAdminConfigWith(t *testing.T, f *platformFixture) {
 	f.desktop.save(t, f.sorage.registration(true))
-	input := router.Request{Tool: domain.ToolSorage, Operation: "admin", Confirmed: true}
+	input := router.Request{Tool: domain.ToolSorage, Operation: "runtime.reload", Confirmed: true}
 	f.local.list(t, "sorage", "")
 	f.remote.stepUp(t)
 	f.remote.invoke(t, input, 403)
@@ -1433,7 +1436,7 @@ func TestCockpitWorkspaceScopeWithDolgoraeStopped(t *testing.T) {
 		t.Fatalf("new Workspace after Dolgorae stopped: %+v, %v", got, err)
 	}
 
-	in := router.Request{Tool: domain.ToolSorage, Operation: "snapshot", Workspace: id}
+	in := router.Request{Tool: domain.ToolSorage, Operation: "handoff.get", Workspace: id}
 	f.remote.invoke(t, in, http.StatusOK)
 	stream := f.remote.watch(t, id, "", 10*time.Second)
 	stream.until(t, func(frame fanin.Frame) bool {
@@ -1503,13 +1506,13 @@ func platformRemotePrivacyWith(t *testing.T, f *platformFixture) {
 	f.sorage.mu.Unlock()
 	const credential = "fixture-outbound-credential"
 	carrier := filepath.Join(f.root, "private-carrier")
-	scope := router.Request{Tool: domain.ToolSorage, Operation: "failure", Arguments: router.Arguments{Headers: map[string]string{
+	scope := router.Request{Tool: domain.ToolSorage, Operation: "handoff.artifact", Arguments: router.Arguments{Headers: map[string]string{
 		"Aquarium-Principal-Ref": "forged-principal", "Aquarium-Origin": "local", "Authorization": "Bearer " + credential,
 		"X-Gul-Carrier": carrier, "X-Extension": "permitted-extension",
 	}}}
 	response := f.remote.request(t, platformInvoke, scope, 404, nil)
 	platformStaticError(t, response, "NOT_FOUND", contracts.ActionTargetMissing)
-	reply := f.remote.invoke(t, router.Request{Tool: domain.ToolSorage, Operation: "redirect"}, 502)
+	reply := f.remote.invoke(t, router.Request{Tool: domain.ToolSorage, Operation: "project.get"}, 502)
 	platformStaticError(t, reply, "tool_redirect", contracts.ActionOperatorRepair)
 	if redirected.Load() != 0 {
 		t.Fatal("tool redirected Gul to a different endpoint")

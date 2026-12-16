@@ -56,6 +56,13 @@ var remoteProjections = map[projectionKey]readProjection{
 // exposes the separate, already-sanitized RemoteError. The raw native data
 // and metadata are retained for Mac-side use.
 func ProjectRemote(result ReadResult) (json.RawMessage, error) {
+	if result.tool == domain.ToolSorage {
+		dto, err := projectSorageValue(result, true)
+		if err != nil {
+			return nil, err
+		}
+		return rawJSON(dto), nil
+	}
 	dto, err := projectRemoteData(result)
 	if err != nil {
 		return nil, err
@@ -68,6 +75,13 @@ func ProjectRemote(result ReadResult) (json.RawMessage, error) {
 // ProjectLocal applies the closed per-read DTO to Mac-local and desktop
 // delivery for tools whose browser projection is closed on every ingress.
 func ProjectLocal(result ReadResult) (json.RawMessage, error) {
+	if result.tool == domain.ToolSorage {
+		dto, err := projectSorageValue(result, false)
+		if err != nil {
+			return nil, err
+		}
+		return rawJSON(dto), nil
+	}
 	dto, err := projectReadData(result)
 	if err != nil {
 		return nil, err
@@ -214,13 +228,24 @@ func projectReadData(result ReadResult) (object, error) {
 		ok = project != nil
 	}
 	if !ok {
+		if result.tool == domain.ToolSorage {
+			projected, err := projectSorageValue(result, result.remote)
+			if err != nil {
+				return nil, err
+			}
+			obj, isObj := projected.(object)
+			if !isObj {
+				return nil, ErrRemoteProjection
+			}
+			return obj, nil
+		}
 		if result.tool == domain.ToolHaeryong && result.meta.Schema == HaeryongLibrarySchema {
 			project, ok = haeryongLibraryProjections[result.id]
 		}
 	}
 	if !ok {
 		if result.tool == domain.ToolPodway || result.tool == domain.ToolGaori || result.tool == domain.ToolSanho ||
-			result.tool == domain.ToolHaepari || result.tool == domain.ToolMulgae || len(result.remoteFields) == 0 {
+			result.tool == domain.ToolHaepari || result.tool == domain.ToolMulgae || result.tool == domain.ToolSorage || len(result.remoteFields) == 0 {
 			return nil, ErrRemoteProjection
 		}
 		return scalars(doc, strings.Join(result.remoteFields, " ")), nil
@@ -251,7 +276,7 @@ func EventReadData(result ReadResult, remote bool) (map[string]any, error) {
 	if result.tool == domain.ToolMulgae {
 		return projectMulgae(result, false)
 	}
-	if result.tool == domain.ToolGaori || result.tool == domain.ToolSanho || result.tool == domain.ToolHaepari {
+	if result.tool == domain.ToolGaori || result.tool == domain.ToolSanho || result.tool == domain.ToolHaepari || result.tool == domain.ToolSorage {
 		return projectReadData(result)
 	}
 	doc, ok := result.data.(object)
@@ -296,6 +321,11 @@ func HasRemoteProjection(reg ReadRegistration) bool {
 	}
 	if reg.Tool == domain.ToolHaeryong && slices.Contains(reg.Schemas, HaeryongLibrarySchema) && haeryongLibraryProjections[reg.ID] != nil {
 		return true
+	}
+	if reg.Tool == domain.ToolSorage {
+		return slices.ContainsFunc(reg.Schemas, func(schema string) bool {
+			return hasSorageRemoteProjection(reg.ID, schema)
+		})
 	}
 	return len(reg.Schemas) > 0 && (reg.Tool != domain.ToolPodway && len(reg.RemoteFields) > 0 || slices.ContainsFunc(reg.Schemas, func(schema string) bool {
 		return remoteProjections[projectionKey{reg.Tool, reg.ID, schema}] != nil
@@ -629,9 +659,13 @@ func podwayDisplayPaths(value string) [][2]int {
 }
 
 func redactDisplayPaths(value string) string {
+	return redactSpans(value, podwayDisplayPaths(value))
+}
+
+func redactSpans(value string, spans [][2]int) string {
 	var out strings.Builder
 	last := 0
-	for _, match := range podwayDisplayPaths(value) {
+	for _, match := range spans {
 		out.WriteString(value[last:match[0]])
 		out.WriteString("[path redacted]")
 		last = match[1]
@@ -641,6 +675,338 @@ func redactDisplayPaths(value string) string {
 	}
 	out.WriteString(value[last:])
 	return out.String()
+}
+
+// ContainsHostPath reports whether value contains a real OS host path (Unix
+// system/user root prefix, Windows drive path, UNC path, home-relative path, or
+// file:// URI, including percent-encoded forms) while ignoring ordinary
+// non-host slash strings such as API routes ("/api/v1/memos").
+func ContainsHostPath(value string) bool {
+	return len(hostPathSpans(value)) != 0
+}
+
+// RedactHostPaths replaces real OS host paths in value with "[path redacted]"
+// while preserving ordinary non-host slash strings such as "/api/v1/memos".
+// Both Invoke projections and Watch event filtering share this rule for Sorage
+// user-authored prose fields.
+func RedactHostPaths(value string) string {
+	return redactSpans(value, hostPathSpans(value))
+}
+
+// IsSorageProseField reports whether field is a Sorage user-authored prose
+// display field that preserves non-host slash strings (e.g. "/api/v1/memos")
+// while redacting real OS host paths across both Invoke and Watch.
+func IsSorageProseField(field string) bool {
+	return oneOf(field, "title", "displayName", "projectDisplayName", "description", "body", "bodyPreview")
+}
+
+const hostPathTrimRight = ".:!?*_~^"
+
+func hostPathSpans(value string) [][2]int {
+	decoded := value
+	var offsets []int
+	for range 2 {
+		if !strings.Contains(decoded, "%") {
+			break
+		}
+		var next strings.Builder
+		next.Grow(len(decoded))
+		starts := make([]int, 0, len(decoded)+1)
+		for i := 0; i < len(decoded); {
+			start, b := i, decoded[i]
+			i++
+			if b == '%' && i+1 < len(decoded) {
+				if code, err := strconv.ParseUint(decoded[i:i+2], 16, 8); err == nil {
+					b, i = byte(code), i+2
+				}
+			}
+			if offsets != nil {
+				start = offsets[start]
+			}
+			starts = append(starts, start)
+			next.WriteByte(b)
+		}
+		if next.Len() == len(decoded) {
+			break
+		}
+		decoded, offsets = next.String(), append(starts, len(value))
+	}
+	var filtered [][2]int
+	var openTagPos map[string]int
+	var missingClose map[rune]bool
+	for i := 0; i < len(decoded); i++ {
+		b := decoded[i]
+		if b != '/' && b != '\\' {
+			continue
+		}
+		start, end, prefixEnd, isFileURI, ok := matchHostPathAt(decoded, i)
+		if !ok {
+			continue
+		}
+		if len(filtered) != 0 && start < filtered[len(filtered)-1][1] {
+			continue
+		}
+		if !isFileURI {
+			if start > 0 && decoded[start-1] == ':' && strings.HasPrefix(decoded[start:], "//") &&
+				hasWebURLScheme(decoded[:start-1]) {
+				continue
+			}
+			if !isHostPathSpan(decoded[start:]) {
+				continue
+			}
+			if start > 0 && decoded[start-1] == '<' {
+				tag := closingTag.FindStringSubmatch(decoded[start:])
+				if len(tag) != 0 {
+					if openTagPos == nil {
+						openTagPos = make(map[string]int)
+					}
+					pos, cached := openTagPos[tag[1]]
+					if !cached {
+						pos = strings.Index(decoded, "<"+tag[1]+">")
+						openTagPos[tag[1]] = pos
+					}
+					if pos >= 0 && pos < start-1 {
+						continue
+					}
+				}
+			}
+		}
+		stop := end + findHostPathEnd(decoded[end:])
+		stop = end + len(strings.TrimRight(decoded[end:stop], hostPathTrimRight))
+		if prefixEnd > 0 {
+			open, _ := utf8.DecodeLastRuneInString(decoded[:prefixEnd])
+			close := map[rune]rune{'"': '"', '\'': '\'', '`': '`', '‘': '’', '“': '”'}[open]
+			if close != 0 && !missingClose[close] {
+				if at := strings.IndexRune(decoded[end:], close); at >= 0 {
+					stop = end + at
+				} else {
+					if missingClose == nil {
+						missingClose = make(map[rune]bool)
+					}
+					missingClose[close] = true
+				}
+			}
+		}
+		filtered = append(filtered, [2]int{start, stop})
+		i = stop - 1
+	}
+	if offsets == nil {
+		return filtered
+	}
+	var spans [][2]int
+	for _, path := range filtered {
+		start, end := offsets[path[0]], offsets[path[1]]
+		if len(spans) != 0 && start < spans[len(spans)-1][1] {
+			continue
+		}
+		if path[1] < len(decoded) && value[end] == '%' {
+			r, _ := utf8.DecodeRuneInString(decoded[path[1]:])
+			if unicode.IsSpace(r) {
+				stop := end + findHostPathEnd(value[end:])
+				end = end + len(strings.TrimRight(value[end:stop], hostPathTrimRight))
+			}
+		}
+		spans = append(spans, [2]int{start, end})
+	}
+	return spans
+}
+
+func matchHostPathAt(decoded string, i int) (start, end, prefixEnd int, isFileURI, ok bool) {
+	if decoded[i] == '\\' {
+		if i >= 2 && decoded[i-1] == ':' && isASCIILetter(decoded[i-2]) && isHostPathBoundaryBefore(decoded, i-2) {
+			return i - 2, i + 1, i - 2, false, true
+		}
+		if i+1 < len(decoded) && decoded[i+1] == '\\' && isHostPathBoundaryBefore(decoded, i) {
+			return i, i + 2, i, false, true
+		}
+		return 0, 0, 0, false, false
+	}
+	// decoded[i] == '/'
+	if i >= 5 && i+1 < len(decoded) && decoded[i+1] == '/' &&
+		strings.EqualFold(decoded[i-5:i], "file:") && isHostPathBoundaryBefore(decoded, i-5) {
+		return i - 5, i + 2, i - 5, true, true
+	}
+	if i >= 1 && decoded[i-1] == '~' {
+		tildes := 0
+		for i-1-tildes >= 0 && decoded[i-1-tildes] == '~' {
+			tildes++
+		}
+		if (tildes == 1 && isHostPathBoundaryBefore(decoded, i-1)) || (tildes >= 3 && tildes%2 == 1) {
+			return i - 1, i + 1, i - 1, false, true
+		}
+		return i, i + 1, i, false, true
+	}
+	if i >= 2 && decoded[i-1] == ':' && isASCIILetter(decoded[i-2]) && isHostPathBoundaryBefore(decoded, i-2) {
+		return i - 2, i + 1, i - 2, false, true
+	}
+	if i >= 2 && decoded[i-2] == '-' && isASCIILetter(decoded[i-1]) && isHostPathFlagBoundaryBefore(decoded, i-2) {
+		return i, i + 1, i - 2, false, true
+	}
+	if isHostPathBoundaryBefore(decoded, i) {
+		return i, i + 1, i, false, true
+	}
+	return 0, 0, 0, false, false
+}
+
+func isASCIILetter(b byte) bool {
+	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z')
+}
+
+func isHostPathBoundaryBefore(s string, p int) bool {
+	if p == 0 {
+		return true
+	}
+	b := s[p-1]
+	if b < utf8.RuneSelf {
+		switch b {
+		case ' ', '\t', '\n', '\f', '\r',
+			'@', '=', ':', ';', '?', '&', '(', ')', '#', '<', '>', '"', '\'', '`', '[', ']', ',', '{', '}',
+			'*', '_', '~', '|', '^', '!':
+			return true
+		}
+		return endsWithANSICSI(s[:p])
+	}
+	r, _ := utf8.DecodeLastRuneInString(s[:p])
+	return r == '‘' || r == '’' || r == '“' || r == '”'
+}
+
+func isHostPathFlagBoundaryBefore(s string, p int) bool {
+	if p == 0 {
+		return true
+	}
+	b := s[p-1]
+	if b < utf8.RuneSelf {
+		switch b {
+		case ' ', '\t', '\n', '\f', '\r', '"', '\'', '`', '*', '_', '~', '|', '^':
+			return true
+		}
+		return false
+	}
+	r, _ := utf8.DecodeLastRuneInString(s[:p])
+	return r == '‘' || r == '’' || r == '“' || r == '”'
+}
+
+func endsWithANSICSI(s string) bool {
+	i := len(s) - 1
+	if i < 2 || s[i] < '@' || s[i] > '~' {
+		return false
+	}
+	i--
+	for i >= 2 && s[i] >= ' ' && s[i] <= '/' {
+		i--
+	}
+	for i >= 2 && s[i] >= '0' && s[i] <= '?' {
+		i--
+	}
+	return i >= 1 && s[i] == '[' && s[i-1] == '\x1b'
+}
+
+func findHostPathEnd(s string) int {
+	for i := 0; i < len(s); {
+		b := s[i]
+		if b < utf8.RuneSelf {
+			if isHostPathEndASCII(b) {
+				return i
+			}
+			i++
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(s[i:])
+		if isHostPathEndRune(r) {
+			return i
+		}
+		i += size
+	}
+	return len(s)
+}
+
+func isHostPathEndASCII(b byte) bool {
+	switch b {
+	case ' ', '\t', '\n', '\f', '\r', '\x1b', '<', '>', '"', '\'', '`', '[', ']', ',', '{', '}', '(', ')', ';', '|':
+		return true
+	}
+	return false
+}
+
+func hasWebURLScheme(prefix string) bool {
+	n := len(prefix)
+	var schemeLen int
+	if n >= 5 && strings.EqualFold(prefix[n-5:], "https") {
+		schemeLen = 5
+	} else if n >= 4 && strings.EqualFold(prefix[n-4:], "http") {
+		schemeLen = 4
+	} else {
+		return false
+	}
+	if n == schemeLen {
+		return true
+	}
+	b := prefix[n-schemeLen-1]
+	return !((b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '+' || b == '.' || b == '-')
+}
+
+func isHostPathTrimByte(b byte) bool {
+	switch b {
+	case '.', ':', '!', '?', '*', '_', '~', '^':
+		return true
+	}
+	return false
+}
+
+func isHostPathEndRune(r rune) bool {
+	if r < utf8.RuneSelf {
+		return isHostPathEndASCII(byte(r))
+	}
+	return r == '‘' || r == '’' || r == '“' || r == '”'
+}
+
+func isHostPathSpan(span string) bool {
+	if len(span) == 0 {
+		return false
+	}
+	if len(span) >= 3 && ((span[0] >= 'a' && span[0] <= 'z') || (span[0] >= 'A' && span[0] <= 'Z')) &&
+		span[1] == ':' && (span[2] == '\\' || span[2] == '/') {
+		return true
+	}
+	if strings.HasPrefix(span, `\\`) || strings.HasPrefix(span, "~/") {
+		return true
+	}
+	if span[0] != '/' {
+		return false
+	}
+	i := 0
+	for i < len(span) && span[i] == '/' {
+		i++
+	}
+	segStart := i
+	const maxHostRootLen = 12 // len("applications")
+	for i < len(span) && i-segStart <= maxHostRootLen &&
+		((span[i] >= 'a' && span[i] <= 'z') || (span[i] >= 'A' && span[i] <= 'Z')) {
+		i++
+	}
+	seg := span[segStart:i]
+	if len(seg) < 3 || len(seg) > maxHostRootLen {
+		return false
+	}
+	switch strings.ToLower(seg) {
+	case "users", "volumes", "private", "tmp", "var", "etc", "home",
+		"opt", "library", "system", "applications", "root",
+		"usr", "bin", "sbin", "dev", "proc", "sys", "run",
+		"mnt", "media", "srv", "cores":
+	default:
+		return false
+	}
+	if i == len(span) || span[i] == '/' || span[i] == '\\' {
+		return true
+	}
+	for i < len(span) && isHostPathTrimByte(span[i]) {
+		i++
+	}
+	if i == len(span) {
+		return true
+	}
+	r, _ := utf8.DecodeRuneInString(span[i:])
+	return isHostPathEndRune(r)
 }
 
 func haepariScalars(doc object, names string) object {

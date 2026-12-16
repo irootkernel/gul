@@ -542,17 +542,33 @@ func unescape(value string) string {
 	return value
 }
 
+func (f *eventFilter) hasPrivateValue(value string) bool {
+	decoded := unescape(value)
+	for private := range f.private {
+		if strings.Contains(decoded, private) || strings.Contains(value, private) {
+			return true
+		}
+	}
+	return false
+}
+
 func (f *eventFilter) safe(value string) bool {
 	decoded := unescape(value)
 	if contracts.ContainsAbsolutePath(decoded) || contracts.IsPrivateRef(value) {
 		return false
 	}
-	for private := range f.private {
-		if strings.Contains(decoded, private) || strings.Contains(value, private) {
-			return false
-		}
+	return !f.hasPrivateValue(value)
+}
+
+func (f *eventFilter) safeSorageProse(value string) (string, bool) {
+	if contracts.IsPrivateRef(value) || f.hasPrivateValue(value) {
+		return "", false
 	}
-	return true
+	cleaned := contracts.RedactHostPaths(value)
+	if contracts.ContainsHostPath(cleaned) || f.hasPrivateValue(cleaned) {
+		return "", false
+	}
+	return cleaned, true
 }
 
 func (f *eventFilter) clean(value any) any {
@@ -561,7 +577,15 @@ func (f *eventFilter) clean(value any) any {
 		out := make(map[string]any, len(doc))
 		for key, item := range doc {
 			if !f.privateField(key) && f.safe(key) {
-				if str, ok := item.(string); !ok || f.safe(str) {
+				if str, ok := item.(string); ok {
+					if f.source.Tool == domain.ToolSorage && contracts.IsSorageProseField(key) {
+						if cleaned, safe := f.safeSorageProse(str); safe {
+							out[key] = cleaned
+						}
+					} else if f.safe(str) {
+						out[key] = str
+					}
+				} else {
 					out[key] = f.clean(item)
 				}
 			}

@@ -221,6 +221,16 @@ func (c invocation) consume(resp *serviceclient.Response, op contracts.Operation
 		}
 		fileMetadata = media == "application/json"
 	}
+	if status == http.StatusRequestedRangeNotSatisfiable && c.purpose == download && content == 0 {
+		defer resp.Body.Close()
+		failure := fail(status, "range_not_satisfiable", contracts.ActionFixRequest)
+		value := headers.Get("Content-Range")
+		unit, total, _ := strings.Cut(value, " */")
+		if _, ok := byteNumber(total); strings.EqualFold(unit, "bytes") && ok {
+			failure.Header = http.Header{"Content-Range": {value}}
+		}
+		return Result{}, nil, failure
+	}
 	if status >= 200 && status < 300 && c.purpose == download && !fileMetadata {
 		if content != 0 && resp.ContentLength >= 0 {
 			headers.Set("Content-Length", strconv.FormatInt(resp.ContentLength, 10))
@@ -290,14 +300,40 @@ func (c invocation) consume(resp *serviceclient.Response, op contracts.Operation
 		if err != nil {
 			return Result{}, nil, classify(err)
 		}
-	} else if registration.Tool == domain.ToolHaepari {
-		// Haepari DTOs are closed on every ingress, including the Mac.
+	} else if registration.Tool == domain.ToolHaepari || registration.Tool == domain.ToolSorage {
+		// Haepari and Sorage DTOs are closed on every ingress, including the Mac.
 		data, err = contracts.ProjectLocal(decoded)
 		if err != nil {
 			return Result{}, nil, classify(err)
 		}
 	}
-	return Result{Data: data, native: native, Header: headers}, native, nil
+	result = Result{Data: data, native: native, Header: headers}
+	if registration.Tool == domain.ToolSorage && (op.ID == "handoff.list" || op.ID == "memo.list") {
+		if cursor := projectedSorageNextCursor(data); len(cursor) != 0 {
+			result.Page = &ReadPage{NextCursor: cursor}
+		}
+	}
+	return result, native, nil
+}
+
+func projectedSorageNextCursor(data json.RawMessage) json.RawMessage {
+	var doc map[string]json.RawMessage
+	if err := json.Unmarshal(data, &doc); err != nil {
+		return nil
+	}
+	raw, present := doc["nextCursor"]
+	if !present {
+		return nil
+	}
+	trimmed := strings.TrimSpace(string(raw))
+	if trimmed == "null" {
+		return json.RawMessage("null")
+	}
+	var cursor string
+	if err := json.Unmarshal(raw, &cursor); err != nil {
+		return nil
+	}
+	return json.RawMessage(trimmed)
 }
 
 func invalidToolResponse() *Failure {

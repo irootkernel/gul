@@ -118,6 +118,15 @@ func actorValue(name string) (string, bool) {
 	return "", false
 }
 
+func hasActorBodyField(fields []string) bool {
+	for _, name := range fields {
+		if _, pin := actorValue(name); pin {
+			return true
+		}
+	}
+	return false
+}
+
 func actorArguments(values map[string]string) map[string]string {
 	result := maps.Clone(values)
 	for name := range result {
@@ -177,6 +186,14 @@ func (c invocation) wire(op contracts.Operation, policy Policy, input Input, tru
 	if !ok {
 		return serviceclient.Request{}, invalid()
 	}
+	// Browsers may never supply or forge Idempotency-Mode; Gul sets it via
+	// TrustedHeader exclusively for verified key-replay-only recovery.
+	if c.target.Registration.ID == domain.ToolSorage && len(originalHeaders.Values("Idempotency-Mode")) != 0 {
+		return serviceclient.Request{}, invalid()
+	}
+	if input.Recover && op.Idempotency == "key-replay-only" {
+		trusted.Set("Idempotency-Mode", "replay-only")
+	}
 	headers := originalHeaders.Clone()
 	for name := range headers {
 		if value, pin := actorValue(name); pin {
@@ -223,14 +240,19 @@ func (c invocation) wire(op contracts.Operation, policy Policy, input Input, tru
 			return serviceclient.Request{}, invalid()
 		}
 	case "json", "":
-		if input.Stream != nil || op.Body == "json" && len(args.Body) == 0 {
+		emptyInjected := c.target.Registration.ID == domain.ToolSorage && op.Body == "json" && len(args.Body) == 0 && hasActorBodyField(policy.BodyFields)
+		if input.Stream != nil || op.Body == "json" && len(args.Body) == 0 && !emptyInjected {
 			return serviceclient.Request{}, invalid()
 		}
-		if len(args.Body) != 0 {
+		if len(args.Body) != 0 || emptyInjected {
 			var err error
-			original, err = contracts.RequestObject(args.Body)
-			if err != nil {
-				return serviceclient.Request{}, invalid()
+			if emptyInjected {
+				original = map[string]any{}
+			} else {
+				original, err = contracts.RequestObject(args.Body)
+				if err != nil {
+					return serviceclient.Request{}, invalid()
+				}
 			}
 			body = maps.Clone(original)
 			for name := range body {
@@ -250,7 +272,7 @@ func (c invocation) wire(op contracts.Operation, policy Policy, input Input, tru
 			if policy.ValidateBody != nil && !policy.ValidateBody(body) {
 				return serviceclient.Request{}, invalid()
 			}
-			if !reflect.DeepEqual(original, body) {
+			if emptyInjected || !reflect.DeepEqual(original, body) {
 				wireBody, err = json.Marshal(body)
 				if err != nil {
 					return serviceclient.Request{}, invalid()

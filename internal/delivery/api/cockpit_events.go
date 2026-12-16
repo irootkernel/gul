@@ -39,7 +39,7 @@ type cockpitWatchRequest struct {
 
 // watchTool lists the tools a Watch may name explicitly.
 func watchTool(tool domain.ToolID) bool {
-	return tool == "" || tool == domain.ToolHaeryong || tool == domain.ToolHaepari || tool == domain.ToolMulgae || router.WorktreeTools(tool)
+	return tool == "" || tool == domain.ToolSorage || tool == domain.ToolHaeryong || tool == domain.ToolHaepari || tool == domain.ToolMulgae || router.WorktreeTools(tool)
 }
 
 // valid applies the selector rules. Haepari observations are
@@ -54,6 +54,9 @@ func (input cockpitWatchRequest) valid() bool {
 		return false
 	}
 	if input.Job != "" && (input.Tool != domain.ToolHaepari || !cockpitSelector(input.Job) || !domain.HaepariID.MatchString(input.Job)) {
+		return false
+	}
+	if input.Tool == domain.ToolSorage && (input.Review != "" || input.Job != "" || input.WorktreeRef != "" || len(input.WorktreeRefs) != 0) {
 		return false
 	}
 	return input.Tool != domain.ToolHaepari ||

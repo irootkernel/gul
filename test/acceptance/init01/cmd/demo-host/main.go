@@ -354,22 +354,22 @@ func newTools(root string) (*demoTools, error) {
 	index := contracts.ManifestContract{Tool: domain.ToolSorage, Base: base, Kind: contractKind}
 	var operations []contracts.Operation
 	paths := make(map[string]map[string]any)
-	for _, op := range []struct{ id, method, class string }{
-		{"snapshot", "GET", "read"}, {"local-snapshot", "GET", "read"}, {"failure", "GET", "read"}, {"redirect", "GET", "read"}, {"provider-read", "GET", "read"},
-		{"action", "POST", "action"}, {"delete", "DELETE", "destructive"}, {"admin", "POST", "admin_config"},
+	for _, op := range []struct{ id, route, method, class string }{
+		{"handoff.get", "snapshot", "GET", "read"}, {"memo.get", "local-snapshot", "GET", "read"}, {"handoff.artifact", "failure", "GET", "read"}, {"project.get", "redirect", "GET", "read"}, {"memo.list", "provider-read", "GET", "read"},
+		{"handoff.pin", "action", "POST", "action"}, {"handoff.deletion_approve", "delete", "DELETE", "destructive"}, {"runtime.reload", "admin", "POST", "admin_config"},
 	} {
-		path := base + "/" + op.id
+		path := base + "/" + op.route
 		entry := contracts.Operation{ID: op.id, Method: op.method, Path: path, Class: op.class, Remote: new(true), Idempotency: "none", Body: "none", Response: "json",
 			RequestHeaders: []string{"Cookie", "Authorization", "X-Gul-CSRF", "X-Gul-Carrier", "Aquarium-Origin", "Aquarium-Principal-Ref", "X-Extension"}}
-		if op.id == "provider-read" {
+		if op.route == "provider-read" {
 			entry.Cost = "provider"
 		}
 		operations = append(operations, entry)
 		paths[path] = map[string]any{strings.ToLower(op.method): map[string]string{"operationId": op.id}}
 		index.Operations = append(index.Operations, contracts.ContractOperation{Method: op.method, Path: path, OperationID: op.id})
-		policies[op.id] = router.Policy{RemoteClass: op.class, ResponseSchemas: []string{schema}, RemoteFields: []string{"title"}}
+		policies[op.id] = router.Policy{RemoteClass: op.class, ResponseSchemas: []string{schema}}
 	}
-	policies["local-snapshot"] = router.Policy{ResponseSchemas: []string{schema}}
+	policies["memo.get"] = router.Policy{ResponseSchemas: []string{schema}}
 	contract, err := json.Marshal(map[string]any{"openapi": "3.1.0", "paths": paths})
 	if err != nil {
 		return nil, err
@@ -391,9 +391,9 @@ func newTools(root string) (*demoTools, error) {
 		Tool: reg, Endpoint: serviceclient.Endpoint{Transport: serviceclient.UDS, SocketPath: s.socket}, APIPin: pin,
 		ContractFiles:    contracts.ContractFiles{Format: contracts.ContractSingle, Entrypoint: "api.json", Files: []contracts.ContractFile{{Path: "api.json", Bytes: contract}}},
 		ManifestContract: index, ManifestContractPin: indexPin}}, Policies: policies, Events: map[contracts.EventSource]host.CockpitEvent{
-		stream: {DataKey: "sorage.public", SnapshotOperation: "snapshot", Remote: true, PathReadID: "public-events",
-			PathPolicy: router.Policy{RemoteClass: "read", ResponseSchemas: []string{schema}, RemoteFields: []string{"title"}}},
-		localStream: {DataKey: "sorage.local", SnapshotOperation: "local-snapshot", PathReadID: "local-events", PathPolicy: router.Policy{ResponseSchemas: []string{schema}}},
+		stream: {DataKey: "sorage.public", SnapshotOperation: "handoff.get", Remote: true, PathReadID: "handoff.get",
+			PathPolicy: router.Policy{RemoteClass: "read", ResponseSchemas: []string{schema}}},
+		localStream: {DataKey: "sorage.local", SnapshotOperation: "memo.get", PathReadID: "memo.get", PathPolicy: router.Policy{ResponseSchemas: []string{schema}}},
 	}}
 	s.handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(io.LimitReader(r.Body, 16<<10))
@@ -437,7 +437,7 @@ func newTools(root string) (*demoTools, error) {
 			}
 		case base + "/admin":
 			s.admin.Add(1)
-			_, _ = io.WriteString(w, sorageData("admin-state-updated", ""))
+			_, _ = io.WriteString(w, `{"ok":true,"data":{"applied":[],"restartRequired":[]},"meta":{"requestId":"fixture"}}`)
 		case base + "/failure":
 			w.WriteHeader(404)
 			_, _ = fmt.Fprintf(w, `{"ok":false,"error":{"code":"NOT_FOUND","message":"native-private-canary","details":{"path":%q},"recovery":"native-private-canary"}}`, s.socket)
@@ -445,7 +445,7 @@ func newTools(root string) (*demoTools, error) {
 			w.Header().Set("Location", s.redirect.Load().(string))
 			w.WriteHeader(http.StatusTemporaryRedirect)
 		default:
-			_, _ = io.WriteString(w, sorageData("completed-operation", ""))
+			_, _ = io.WriteString(w, `{"ok":true,"data":{"handoffId":"h1","reviewState":"awaiting_recipient","rowVersion":1,"pinned":true},"meta":{"requestId":"fixture"}}`)
 		}
 	})
 	if err := s.setGaori("healthy"); err != nil {

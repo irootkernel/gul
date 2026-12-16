@@ -42,7 +42,7 @@ func reservedHeader(name string) bool {
 		return true
 	}
 	switch name {
-	case "Cookie", "Set-Cookie", "Idempotency-Key", "X-Idempotency-Key",
+	case "Cookie", "Set-Cookie", "Idempotency-Key", "X-Idempotency-Key", "Idempotency-Mode",
 		"Forwarded", "Via", "X-Real-Ip", "Origin", "Referer", "Clear-Site-Data",
 		"Refresh", "Location", "Content-Disposition", "Content-Security-Policy",
 		"Content-Security-Policy-Report-Only", "Strict-Transport-Security", "X-Content-Type-Options", "Cache-Control",
@@ -65,7 +65,7 @@ func trustedContextHeader(name string) bool {
 	case "Aquarium-Origin", "Aquarium-Shell-Origin", "Aquarium-Principal-Ref",
 		"Aquarium-Auth-Strength", "Aquarium-Step-Up-At", "Aquarium-Actor",
 		"Aquarium-Request-Id", "Aquarium-Client", "Aquarium-Actor-Via",
-		"Aquarium-Passive-Read", "Idempotency-Key":
+		"Aquarium-Passive-Read", "Idempotency-Key", "Idempotency-Mode":
 		return true
 	}
 	return false

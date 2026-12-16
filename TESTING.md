@@ -400,6 +400,61 @@ Each subtest uses its own checkout, host and Gaori environment.
   checkout and checks that its open Watch changes from empty to current
   with zero runs and a later observation time.
 
+### E28-T1 Sorage `/api/v1` adapter and contract
+
+Run from the Gul repository root with prepared dependency caches, loopback
+sockets enabled, and external network access blocked. Default fixture-only runs
+need no Sorage binary: `test/acceptance/handoffs/` serves the non-normative
+Sorage `v0.1.6` `/api/v1` fixture on `127.0.0.1:0` with disposable
+`/tmp/gul-e28-*` homes and Gul-owned mode `0600` credentials, removing all
+temporary directories on cleanup.
+
+| Opt-in variable | Binary path | Producer version | SHA-256 |
+| --- | --- | --- | --- |
+| `GUL_E28_SORAGE_BIN` | `/Users/draccoon/.local/bin/sorage` | `sorage v0.1.6` | `31e2a3ec197b03ce4c3f99779cd271c7482d78e1e0da3169d3ffc074b595b228` |
+
+`make test-unit` and `make test-serial` unset `GUL_E28_SORAGE_BIN` (checked by
+`scripts/validate-product-makefile.mjs` and
+`scripts/test-validate-product-makefile.mjs`), so the real-binary test runs only
+when opted in explicitly. Unset skips cleanly; a relative path, missing file, or
+SHA-256 mismatch fails closed.
+
+Isolation rules for the real-binary run (`TestSorageV016RealWireAdapter`):
+
+- Copies the pinned binary into a `0700` `/tmp/gul-e28-real-*` directory,
+  re-hashes the copy against the pinned SHA-256, and executes only the copy.
+- Sets a clean environment (`HOME`, `TMPDIR`, `SORAGE_HOME` inside the temp
+  directory, `SORAGE_WEB_SUPPRESS_OPEN=1`, `PATH=/usr/bin:/bin`) and initializes
+  Sorage on a free loopback port (`sorage init --non-interactive --port <port>`).
+  Never reads or mutates `~/.sorage`, `~/.dolgorae`, or
+  `~/Library/Application Support/Gul`.
+- Starts the isolated daemon via `sorage web --json`, exchanges `#s=<secret>` at
+  `POST /api/v1/session`, writes the session token to a Gul-owned mode `0600`
+  file outside `<SORAGE_HOME>/state/`, and explicitly verifies that pointing
+  Gul's credential path at `<SORAGE_HOME>/state/api-token` fails closed (`403`).
+- Cleanup runs `sorage daemon stop --json`, verifies the recorded PID exits, and
+  removes `/tmp/gul-e28-real-*`.
+
+Focused fixture, policy, and Makefile checks:
+
+```sh
+env -u GUL_E28_SORAGE_BIN bash scripts/with-test-go.sh go test -race -count=1 \
+  ./internal/cockpit/... ./internal/delivery/api ./internal/domain \
+  ./internal/archtest ./test/acceptance/handoffs/...
+env -u GUL_E28_SORAGE_BIN bash scripts/with-test-go.sh go test -race -count=1 \
+  ./internal/host -run 'TestCockpitSorage|TestSorage|TestCockpitPlatformAcceptance'
+node scripts/test-validate-product-makefile.mjs
+bash scripts/check-sot.sh && node scripts/test-sot.mjs && git --no-pager diff --check
+```
+
+Opt-in real `sorage v0.1.6` wire test (must report zero skips):
+
+```sh
+GUL_E28_SORAGE_BIN=/Users/draccoon/.local/bin/sorage \
+  bash scripts/with-test-go.sh go test -v -race -count=1 -timeout=5m \
+  ./internal/host -run 'TestSorageV016'
+```
+
 ### E26-T1 Haepari observer contract
 
 Run from the Gul repository root with prepared dependency caches, loopback and

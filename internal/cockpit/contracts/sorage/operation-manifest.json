@@ -1,0 +1,932 @@
+{
+  "schema": "aquarium.operation-manifest/v1",
+  "tool": "sorage",
+  "api": "/api/v1",
+  "operations": [
+    {
+      "id": "runtime.identity",
+      "method": "GET",
+      "path": "/api/v1/health",
+      "class": "read",
+      "remote": true,
+      "body": "none",
+      "response": "json"
+    },
+    {
+      "id": "project.list",
+      "method": "GET",
+      "path": "/api/v1/projects",
+      "class": "read",
+      "remote": true,
+      "body": "none",
+      "response": "json"
+    },
+    {
+      "id": "project.get",
+      "method": "GET",
+      "path": "/api/v1/projects/{id}",
+      "class": "read",
+      "remote": true,
+      "body": "none",
+      "response": "json"
+    },
+    {
+      "id": "handoff.list",
+      "method": "GET",
+      "path": "/api/v1/handoffs",
+      "class": "read",
+      "remote": true,
+      "actor": "user",
+      "body": "none",
+      "response": "json"
+    },
+    {
+      "id": "handoff.get",
+      "method": "GET",
+      "path": "/api/v1/handoffs/{id}",
+      "class": "read",
+      "remote": true,
+      "actor": "user",
+      "body": "none",
+      "response": "json"
+    },
+    {
+      "id": "handoff.artifact",
+      "method": "GET",
+      "path": "/api/v1/handoffs/{id}/artifact",
+      "class": "read",
+      "remote": true,
+      "actor": "user",
+      "body": "none",
+      "response": "json"
+    },
+    {
+      "id": "handoff.review_note.get",
+      "method": "GET",
+      "path": "/api/v1/handoffs/{id}/review-note",
+      "class": "read",
+      "remote": true,
+      "actor": "user",
+      "body": "none",
+      "response": "json"
+    },
+    {
+      "id": "handoff.events",
+      "method": "GET",
+      "path": "/api/v1/handoffs/{id}/events",
+      "class": "read",
+      "remote": true,
+      "actor": "user",
+      "body": "none",
+      "response": "json"
+    },
+    {
+      "id": "memo.list",
+      "method": "GET",
+      "path": "/api/v1/memos",
+      "class": "read",
+      "remote": true,
+      "body": "none",
+      "response": "json"
+    },
+    {
+      "id": "memo.get",
+      "method": "GET",
+      "path": "/api/v1/memos/{id}",
+      "class": "read",
+      "remote": true,
+      "body": "none",
+      "response": "json"
+    },
+    {
+      "id": "handoff.content",
+      "method": "GET",
+      "path": "/api/v1/handoffs/{id}/artifact/content",
+      "class": "read_with_effect",
+      "remote": true,
+      "actor": "user",
+      "effects": [
+        "first-fetch",
+        "read-receipt"
+      ],
+      "idempotency": "none",
+      "body": "none",
+      "response": "stream",
+      "request_headers": [
+        "Range",
+        "If-Range"
+      ],
+      "response_headers": [
+        "ETag",
+        "Content-Range",
+        "Accept-Ranges"
+      ]
+    },
+    {
+      "id": "handoff.accept",
+      "method": "POST",
+      "path": "/api/v1/handoffs/{id}/accept",
+      "class": "action",
+      "remote": true,
+      "actor": "user",
+      "idempotency": "none",
+      "preconditions": [
+        {
+          "in": "body",
+          "name": "expectedRevision"
+        },
+        {
+          "in": "body",
+          "name": "expectedRowVersion"
+        }
+      ],
+      "body": "json",
+      "response": "json"
+    },
+    {
+      "id": "handoff.decline",
+      "method": "POST",
+      "path": "/api/v1/handoffs/{id}/decline",
+      "class": "action",
+      "remote": true,
+      "actor": "user",
+      "idempotency": "none",
+      "preconditions": [
+        {
+          "in": "body",
+          "name": "expectedRowVersion"
+        }
+      ],
+      "body": "json",
+      "response": "json"
+    },
+    {
+      "id": "handoff.pin",
+      "method": "POST",
+      "path": "/api/v1/handoffs/{id}/pin",
+      "class": "action",
+      "remote": true,
+      "actor": "user",
+      "idempotency": "natural",
+      "body": "json",
+      "response": "json"
+    },
+    {
+      "id": "handoff.unpin",
+      "method": "POST",
+      "path": "/api/v1/handoffs/{id}/unpin",
+      "class": "action",
+      "remote": true,
+      "actor": "user",
+      "idempotency": "natural",
+      "body": "json",
+      "response": "json"
+    },
+    {
+      "id": "handoff.archive",
+      "method": "POST",
+      "path": "/api/v1/handoffs/{id}/archive",
+      "class": "action",
+      "remote": true,
+      "actor": "user",
+      "idempotency": "natural",
+      "body": "json",
+      "response": "json"
+    },
+    {
+      "id": "handoff.unarchive",
+      "method": "POST",
+      "path": "/api/v1/handoffs/{id}/unarchive",
+      "class": "action",
+      "remote": true,
+      "actor": "user",
+      "idempotency": "natural",
+      "body": "json",
+      "response": "json"
+    },
+    {
+      "id": "handoff.deletion_request",
+      "method": "POST",
+      "path": "/api/v1/handoffs/{id}/deletion-request",
+      "class": "action",
+      "remote": true,
+      "actor": "user",
+      "idempotency": "none",
+      "body": "json",
+      "response": "json"
+    },
+    {
+      "id": "memo.add",
+      "method": "POST",
+      "path": "/api/v1/memos",
+      "class": "action",
+      "remote": true,
+      "actor": "user",
+      "idempotency": "key-replay-only",
+      "body": "json",
+      "response": "json"
+    },
+    {
+      "id": "memo.update",
+      "method": "PATCH",
+      "path": "/api/v1/memos/{id}",
+      "class": "action",
+      "remote": true,
+      "actor": "user",
+      "idempotency": "key-replay-only",
+      "preconditions": [
+        {
+          "in": "body",
+          "name": "expectedRowVersion"
+        }
+      ],
+      "body": "json",
+      "response": "json"
+    },
+    {
+      "id": "memo.done",
+      "method": "POST",
+      "path": "/api/v1/memos/{id}/done",
+      "class": "action",
+      "remote": true,
+      "actor": "user",
+      "idempotency": "key-replay-only",
+      "preconditions": [
+        {
+          "in": "body",
+          "name": "expectedRowVersion"
+        }
+      ],
+      "body": "json",
+      "response": "json"
+    },
+    {
+      "id": "memo.dismiss",
+      "method": "POST",
+      "path": "/api/v1/memos/{id}/dismiss",
+      "class": "action",
+      "remote": true,
+      "actor": "user",
+      "idempotency": "key-replay-only",
+      "preconditions": [
+        {
+          "in": "body",
+          "name": "expectedRowVersion"
+        }
+      ],
+      "body": "json",
+      "response": "json"
+    },
+    {
+      "id": "memo.reopen",
+      "method": "POST",
+      "path": "/api/v1/memos/{id}/reopen",
+      "class": "action",
+      "remote": true,
+      "actor": "user",
+      "idempotency": "key-replay-only",
+      "preconditions": [
+        {
+          "in": "body",
+          "name": "expectedRowVersion"
+        }
+      ],
+      "body": "json",
+      "response": "json"
+    },
+    {
+      "id": "handoff.deletion_approve",
+      "method": "POST",
+      "path": "/api/v1/handoffs/{id}/deletion-approve",
+      "class": "destructive",
+      "remote": true,
+      "actor": "user",
+      "idempotency": "key-optional",
+      "preconditions": [
+        {
+          "in": "body",
+          "name": "expectedRowVersion"
+        }
+      ],
+      "body": "json",
+      "response": "json"
+    },
+    {
+      "id": "handoff.deletion_reject",
+      "method": "POST",
+      "path": "/api/v1/handoffs/{id}/deletion-reject",
+      "class": "destructive",
+      "remote": true,
+      "actor": "user",
+      "idempotency": "none",
+      "body": "json",
+      "response": "json"
+    },
+    {
+      "id": "handoff.review_note.remove",
+      "method": "DELETE",
+      "path": "/api/v1/handoffs/{id}/review-note",
+      "class": "destructive",
+      "remote": true,
+      "actor": "user",
+      "idempotency": "none",
+      "preconditions": [
+        {
+          "in": "body",
+          "name": "expectedRowVersion"
+        }
+      ],
+      "body": "json",
+      "response": "json"
+    },
+    {
+      "id": "config.update",
+      "method": "PUT",
+      "path": "/api/v1/config",
+      "class": "admin_config",
+      "remote": false,
+      "actor": "user",
+      "idempotency": "none",
+      "preconditions": [
+        {
+          "in": "header",
+          "name": "If-Match"
+        }
+      ],
+      "body": "json",
+      "response": "json",
+      "request_headers": [
+        "If-Match"
+      ],
+      "response_headers": [
+        "ETag"
+      ]
+    },
+    {
+      "id": "runtime.reload",
+      "method": "POST",
+      "path": "/api/v1/runtime/reload",
+      "class": "admin_config",
+      "remote": false,
+      "actor": "user",
+      "idempotency": "natural",
+      "body": "none",
+      "response": "json"
+    },
+    {
+      "id": "runtime.restart",
+      "method": "POST",
+      "path": "/api/v1/runtime/restart",
+      "class": "admin_config",
+      "remote": false,
+      "actor": "user",
+      "idempotency": "none",
+      "body": "none",
+      "response": "json"
+    },
+    {
+      "id": "backup.enable",
+      "method": "POST",
+      "path": "/api/v1/backup/enable",
+      "class": "admin_config",
+      "remote": false,
+      "actor": "user",
+      "idempotency": "natural",
+      "body": "json",
+      "response": "json"
+    },
+    {
+      "id": "backup.disable",
+      "method": "POST",
+      "path": "/api/v1/backup/disable",
+      "class": "admin_config",
+      "remote": false,
+      "actor": "user",
+      "idempotency": "natural",
+      "body": "json",
+      "response": "json"
+    },
+    {
+      "id": "backup.enable_push",
+      "method": "POST",
+      "path": "/api/v1/backup/enable-push",
+      "class": "admin_config",
+      "remote": false,
+      "actor": "user",
+      "idempotency": "natural",
+      "body": "json",
+      "response": "json"
+    },
+    {
+      "id": "backup.disable_push",
+      "method": "POST",
+      "path": "/api/v1/backup/disable-push",
+      "class": "admin_config",
+      "remote": false,
+      "actor": "user",
+      "idempotency": "natural",
+      "body": "json",
+      "response": "json"
+    },
+    {
+      "id": "handoff.revise.upload",
+      "operation": "handoff.revise",
+      "method": "POST",
+      "path": "/api/v1/handoffs/{id}/revise",
+      "class": "local_only",
+      "remote": false,
+      "shape": {
+        "content_type": "multipart/form-data"
+      },
+      "body": "stream",
+      "response": "json"
+    },
+    {
+      "id": "handoff.revise.path",
+      "operation": "handoff.revise",
+      "method": "POST",
+      "path": "/api/v1/handoffs/{id}/revise",
+      "class": "local_only",
+      "remote": false,
+      "shape": {
+        "content_type": "application/json",
+        "variant": "path"
+      },
+      "body": "json",
+      "response": "json"
+    },
+    {
+      "id": "handoff.import_path",
+      "method": "POST",
+      "path": "/api/v1/handoffs/import-path",
+      "class": "local_only",
+      "remote": false,
+      "body": "json",
+      "response": "json"
+    },
+    {
+      "id": "handoff.upload",
+      "method": "POST",
+      "path": "/api/v1/handoffs/upload",
+      "class": "local_only",
+      "remote": false,
+      "body": "stream",
+      "response": "json"
+    },
+    {
+      "id": "handoff.artifact.reveal",
+      "method": "POST",
+      "path": "/api/v1/handoffs/{id}/artifact/reveal",
+      "class": "local_only",
+      "remote": false,
+      "body": "none",
+      "response": "json"
+    },
+    {
+      "id": "vault.move",
+      "method": "POST",
+      "path": "/api/v1/vault/move",
+      "class": "local_only",
+      "remote": false,
+      "body": "json",
+      "response": "json"
+    },
+    {
+      "id": "token.rotate",
+      "method": "POST",
+      "path": "/api/v1/token/rotate",
+      "class": "local_only",
+      "remote": false,
+      "body": "none",
+      "response": "json"
+    },
+    {
+      "id": "project.create",
+      "method": "POST",
+      "path": "/api/v1/projects",
+      "class": "local_only",
+      "remote": false,
+      "body": "json",
+      "response": "json"
+    },
+    {
+      "id": "project.bind",
+      "method": "POST",
+      "path": "/api/v1/projects/{id}/bindings",
+      "class": "local_only",
+      "remote": false,
+      "body": "json",
+      "response": "json"
+    },
+    {
+      "id": "diagnostics.get",
+      "method": "GET",
+      "path": "/api/v1/diagnostics",
+      "class": "local_only",
+      "remote": false,
+      "effects": [
+        "active-probe"
+      ],
+      "body": "none",
+      "response": "json"
+    }
+  ],
+  "errors": [
+    {
+      "code": "UNAUTHENTICATED",
+      "http_status": 401,
+      "action_class": "denied",
+      "retryable": false
+    },
+    {
+      "code": "TOKEN_INVALID",
+      "http_status": 401,
+      "action_class": "denied",
+      "retryable": false
+    },
+    {
+      "code": "FORBIDDEN_ACTOR",
+      "http_status": 403,
+      "action_class": "denied",
+      "retryable": false
+    },
+    {
+      "code": "USER_CONTEXT_REQUIRED",
+      "http_status": 403,
+      "action_class": "denied",
+      "retryable": false
+    },
+    {
+      "code": "SOURCE_OUTSIDE_WORKSPACE",
+      "http_status": 403,
+      "action_class": "denied",
+      "retryable": false
+    },
+    {
+      "code": "NOT_FOUND",
+      "http_status": 404,
+      "action_class": "target_missing",
+      "retryable": false
+    },
+    {
+      "code": "PROJECT_NOT_FOUND",
+      "http_status": 404,
+      "action_class": "target_missing",
+      "retryable": false
+    },
+    {
+      "code": "HANDOFF_NOT_FOUND",
+      "http_status": 404,
+      "action_class": "target_missing",
+      "retryable": false
+    },
+    {
+      "code": "MEMO_NOT_FOUND",
+      "http_status": 404,
+      "action_class": "target_missing",
+      "retryable": false
+    },
+    {
+      "code": "METHOD_NOT_ALLOWED",
+      "http_status": 405,
+      "action_class": "fix_request",
+      "retryable": false
+    },
+    {
+      "code": "PROJECT_ARCHIVED",
+      "http_status": 409,
+      "action_class": "refresh",
+      "retryable": false
+    },
+    {
+      "code": "PROJECT_UNBOUND",
+      "http_status": 409,
+      "action_class": "refresh",
+      "retryable": false
+    },
+    {
+      "code": "PROJECT_SLUG_CONFLICT",
+      "http_status": 409,
+      "action_class": "refresh",
+      "retryable": false
+    },
+    {
+      "code": "BINDING_DUPLICATE",
+      "http_status": 409,
+      "action_class": "refresh",
+      "retryable": false
+    },
+    {
+      "code": "AMBIGUOUS_PROJECT",
+      "http_status": 409,
+      "action_class": "fix_request",
+      "retryable": false
+    },
+    {
+      "code": "SENDER_IDENTITY_DOWNGRADE",
+      "http_status": 409,
+      "action_class": "fix_request",
+      "retryable": false
+    },
+    {
+      "code": "ROW_VERSION_CONFLICT",
+      "http_status": 409,
+      "action_class": "refresh",
+      "retryable": false
+    },
+    {
+      "code": "REVISION_CONFLICT",
+      "http_status": 409,
+      "action_class": "refresh",
+      "retryable": false
+    },
+    {
+      "code": "PROCESSING_STATE_CONFLICT",
+      "http_status": 409,
+      "action_class": "refresh",
+      "retryable": false
+    },
+    {
+      "code": "REVIEW_NOTE_PRESENT",
+      "http_status": 409,
+      "action_class": "refresh",
+      "retryable": false
+    },
+    {
+      "code": "NO_REVIEW_NOTE",
+      "http_status": 409,
+      "action_class": "refresh",
+      "retryable": false
+    },
+    {
+      "code": "NO_CHANGE_LIMIT",
+      "http_status": 409,
+      "action_class": "fix_request",
+      "retryable": false
+    },
+    {
+      "code": "HANDOFF_TERMINAL",
+      "http_status": 409,
+      "action_class": "refresh",
+      "retryable": false
+    },
+    {
+      "code": "HANDOFF_NOT_TERMINAL",
+      "http_status": 409,
+      "action_class": "refresh",
+      "retryable": false
+    },
+    {
+      "code": "HANDOFF_DELETED",
+      "http_status": 409,
+      "action_class": "target_missing",
+      "retryable": false
+    },
+    {
+      "code": "HANDOFF_ALREADY_FETCHED",
+      "http_status": 409,
+      "action_class": "refresh",
+      "retryable": false
+    },
+    {
+      "code": "HANDOFF_ARCHIVE_INVALID",
+      "http_status": 409,
+      "action_class": "refresh",
+      "retryable": false
+    },
+    {
+      "code": "HANDOFF_NOT_ARCHIVED",
+      "http_status": 409,
+      "action_class": "refresh",
+      "retryable": false
+    },
+    {
+      "code": "DELETION_ALREADY_REQUESTED",
+      "http_status": 409,
+      "action_class": "refresh",
+      "retryable": false
+    },
+    {
+      "code": "IDEMPOTENCY_CONFLICT",
+      "http_status": 409,
+      "action_class": "fix_request",
+      "retryable": false
+    },
+    {
+      "code": "CONFIG_CONFLICT",
+      "http_status": 409,
+      "action_class": "refresh",
+      "retryable": false
+    },
+    {
+      "code": "MEMO_NOT_OPEN",
+      "http_status": 409,
+      "action_class": "refresh",
+      "retryable": false
+    },
+    {
+      "code": "MEMO_REPLAY_UNAVAILABLE",
+      "http_status": 409,
+      "action_class": "reconcile",
+      "retryable": false
+    },
+    {
+      "code": "HANDOFF_REPLAY_UNAVAILABLE",
+      "http_status": 409,
+      "action_class": "reconcile",
+      "retryable": false
+    },
+    {
+      "code": "ARTIFACT_MATERIALIZING",
+      "http_status": 409,
+      "action_class": "retry",
+      "retryable": true
+    },
+    {
+      "code": "CONTENT_MATERIALIZING",
+      "http_status": 409,
+      "action_class": "retry",
+      "retryable": true
+    },
+    {
+      "code": "ARTIFACT_CORRUPTED",
+      "http_status": 409,
+      "action_class": "operator_repair",
+      "retryable": false
+    },
+    {
+      "code": "CONTENT_CORRUPTED",
+      "http_status": 409,
+      "action_class": "operator_repair",
+      "retryable": false
+    },
+    {
+      "code": "VAULT_INTEGRITY_ERROR",
+      "http_status": 409,
+      "action_class": "operator_repair",
+      "retryable": false
+    },
+    {
+      "code": "VAULT_SCHEMA_UNSUPPORTED",
+      "http_status": 409,
+      "action_class": "incompatible",
+      "retryable": false
+    },
+    {
+      "code": "STORAGE_INTEGRITY_ERROR",
+      "http_status": 409,
+      "action_class": "operator_repair",
+      "retryable": false
+    },
+    {
+      "code": "PORT_IN_USE",
+      "http_status": 409,
+      "action_class": "operator_repair",
+      "retryable": false
+    },
+    {
+      "code": "BACKUP_IN_PROGRESS",
+      "http_status": 409,
+      "action_class": "retry",
+      "retryable": true
+    },
+    {
+      "code": "GIT_BACKUP_CONFLICT",
+      "http_status": 409,
+      "action_class": "operator_repair",
+      "retryable": false
+    },
+    {
+      "code": "GIT_AUTH_REQUIRED",
+      "http_status": 409,
+      "action_class": "operator_repair",
+      "retryable": false
+    },
+    {
+      "code": "RESTORE_TARGET_NOT_EMPTY",
+      "http_status": 409,
+      "action_class": "operator_repair",
+      "retryable": false
+    },
+    {
+      "code": "ARTIFACT_TOO_LARGE",
+      "http_status": 413,
+      "action_class": "fix_request",
+      "retryable": false
+    },
+    {
+      "code": "MEMO_TOO_LARGE",
+      "http_status": 413,
+      "action_class": "fix_request",
+      "retryable": false
+    },
+    {
+      "code": "HOST_NOT_ALLOWED",
+      "http_status": 421,
+      "action_class": "denied",
+      "retryable": false
+    },
+    {
+      "code": "CONFIG_INVALID",
+      "http_status": 422,
+      "action_class": "fix_request",
+      "retryable": false
+    },
+    {
+      "code": "CONFIRMATION_REQUIRED",
+      "http_status": 422,
+      "action_class": "fix_request",
+      "retryable": false
+    },
+    {
+      "code": "PINNED_DELETE_CONFIRMATION",
+      "http_status": 422,
+      "action_class": "fix_request",
+      "retryable": false
+    },
+    {
+      "code": "CURSOR_INVALID",
+      "http_status": 422,
+      "action_class": "refresh",
+      "retryable": false
+    },
+    {
+      "code": "HANDOFF_INVALID_INPUT",
+      "http_status": 422,
+      "action_class": "fix_request",
+      "retryable": false
+    },
+    {
+      "code": "NO_CONTENT_CHANGE",
+      "http_status": 422,
+      "action_class": "fix_request",
+      "retryable": false
+    },
+    {
+      "code": "MEMO_INVALID_INPUT",
+      "http_status": 422,
+      "action_class": "fix_request",
+      "retryable": false
+    },
+    {
+      "code": "UNREGISTERED_RECIPIENT",
+      "http_status": 422,
+      "action_class": "fix_request",
+      "retryable": false
+    },
+    {
+      "code": "VAULT_CONTAINMENT",
+      "http_status": 422,
+      "action_class": "fix_request",
+      "retryable": false
+    },
+    {
+      "code": "STORAGE_SCHEMA_UNSUPPORTED",
+      "http_status": 422,
+      "action_class": "incompatible",
+      "retryable": false
+    },
+    {
+      "code": "STORAGE_MIGRATION_REQUIRED",
+      "http_status": 422,
+      "action_class": "operator_repair",
+      "retryable": false
+    },
+    {
+      "code": "SERVICE_PAUSED",
+      "http_status": 423,
+      "action_class": "retry",
+      "retryable": true
+    },
+    {
+      "code": "INTERNAL_ERROR",
+      "http_status": 500,
+      "action_class": "operator_repair",
+      "retryable": false
+    },
+    {
+      "code": "MEMO_FILE_READ_FAILED",
+      "http_status": 500,
+      "action_class": "operator_repair",
+      "retryable": false
+    },
+    {
+      "code": "NOT_INITIALIZED",
+      "http_status": 503,
+      "action_class": "unavailable",
+      "retryable": false
+    },
+    {
+      "code": "DAEMON_UNAVAILABLE",
+      "http_status": 503,
+      "action_class": "unavailable",
+      "retryable": false
+    },
+    {
+      "code": "STORAGE_INSPECTION_UNAVAILABLE",
+      "http_status": 503,
+      "action_class": "retry",
+      "retryable": true
+    }
+  ]
+}

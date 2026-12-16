@@ -2,6 +2,8 @@ package host
 
 import (
 	"context"
+	"crypto/sha256"
+	"crypto/subtle"
 	"errors"
 	"net"
 	"os"
@@ -28,8 +30,10 @@ import (
 // controls selection and exposure; these policies come from reviewed pins.
 type CockpitService struct {
 	PrincipalService
-	Policies map[string]router.Policy
-	Events   map[contracts.EventSource]CockpitEvent
+	TargetPath string
+	Connect    func(context.Context, domain.ToolRegistration, serviceclient.Endpoint) (*serviceclient.Client, error)
+	Policies   map[string]router.Policy
+	Events     map[contracts.EventSource]CockpitEvent
 }
 
 type cockpitRegistration struct {
@@ -45,19 +49,29 @@ type cockpitRegistration struct {
 	err               error
 }
 
+type sorageInodeKey struct {
+	dev uint64
+	ino uint64
+}
+
 type cockpitRegistry struct {
-	store          *settingsconfig.Store
-	workspaces     *workspace.Service
-	principals     principalTools
-	services       map[domain.ToolID]CockpitService
-	cli            *clirunner.Runner
-	registered     map[domain.ToolID]*cockpitRegistration
-	events         *fanin.Broker
-	mulgae         *mulgaeReads
-	inventoryMu    sync.Mutex
-	inventories    map[inventoryKey]cachedInventory
-	inventoryOrder []inventoryKey
-	workspaceRefs  *workspaceRefIndex
+	store                *settingsconfig.Store
+	workspaces           *workspace.Service
+	principals           principalTools
+	services             map[domain.ToolID]CockpitService
+	sorageCredentialPath string
+	soragePinsMu         sync.Mutex
+	soragePinLocator     string
+	soragePinCredPath    string
+	sorageInodePins      map[sorageInodeKey][sha256.Size]byte
+	cli                  *clirunner.Runner
+	registered           map[domain.ToolID]*cockpitRegistration
+	events               *fanin.Broker
+	mulgae               *mulgaeReads
+	inventoryMu          sync.Mutex
+	inventories          map[inventoryKey]cachedInventory
+	inventoryOrder       []inventoryKey
+	workspaceRefs        *workspaceRefIndex
 }
 
 func newCockpitRegistry(store *settingsconfig.Store, workspaces *workspace.Service, principals principalTools, services map[domain.ToolID]CockpitService, clock fanin.Clock) *cockpitRegistry {
@@ -80,15 +94,20 @@ func newCockpitRegistry(store *settingsconfig.Store, workspaces *workspace.Servi
 
 func (r *cockpitRegistry) binding(reg domain.ToolRegistration) (CockpitService, bool, error) {
 	binding, found := r.services[reg.ID]
-	if reg.ID != domain.ToolHaeryong && reg.ID != domain.ToolHaepari {
+	if reg.ID != domain.ToolHaeryong && reg.ID != domain.ToolHaepari && reg.ID != domain.ToolSorage {
 		return binding, found, nil
 	}
 	if !found {
 		var err error
-		if reg.ID == domain.ToolHaeryong {
+		switch reg.ID {
+		case domain.ToolHaeryong:
 			binding, err = haeryongService(reg)
-		} else {
+		case domain.ToolHaepari:
 			binding, err = haepariService(reg)
+		case domain.ToolSorage:
+			binding, err = sorageService(reg, r.sorageCredentialPath, func(dev, ino uint64, digest [sha256.Size]byte) bool {
+				return r.pinSorageInode(reg.Locator.Path, r.sorageCredentialPath, dev, ino, digest)
+			})
 		}
 		if err != nil {
 			return CockpitService{}, false, err
@@ -408,13 +427,17 @@ func (r *cockpitRegistry) verify(ctx context.Context, entry *cockpitRegistration
 
 func (r *cockpitRegistry) verifyLocked(ctx context.Context, entry *cockpitRegistration, reg domain.ToolRegistration, binding CockpitService, hasService, refreshLoopback bool) (*serviceclient.Client, *clirunner.Tool, error) {
 	path := ""
+	socketTarget := hasService
 	switch {
+	case hasService && binding.TargetPath != "":
+		path = binding.TargetPath
+		socketTarget = false
 	case hasService:
 		path = binding.Registration.Endpoint.SocketPath
 	case reg.CLI != nil:
 		path = reg.Locator.Path
 	}
-	target := cockpitTarget(path, hasService)
+	target := cockpitTarget(path, socketTarget)
 	sameTarget := entry.targetPath == path && sameCockpitTarget(entry.target, target)
 	sameRegistration := sameTarget && reflect.DeepEqual(entry.configured, reg)
 	cachedFailure := entry.err != nil && (reg.ID != domain.ToolGaebokchi || errors.Is(entry.err, contracts.ErrIncompatible))
@@ -439,6 +462,8 @@ func (r *cockpitRegistry) verifyLocked(ctx context.Context, entry *cockpitRegist
 		pinned := binding.Registration
 		if pinned.Tool.ID != reg.ID || pinned.Tool.Locator != reg.Locator || pinned.Tool.Pin != reg.Pin {
 			err = contracts.ErrIncompatible
+		} else if binding.Connect != nil {
+			service, err = binding.Connect(ctx, reg, pinned.Endpoint)
 		} else {
 			pinned.Tool = reg
 			service, err = serviceclient.Connect(ctx, pinned)
@@ -449,7 +474,7 @@ func (r *cockpitRegistry) verifyLocked(ctx context.Context, entry *cockpitRegist
 		err = serviceclient.ErrUnavailable
 	}
 	if refreshLoopback && sameRegistration && service != nil && entry.service != nil &&
-		service.SameDiscovery(entry.service) {
+		entry.service.VerifyBinding() == nil && service.SameDiscovery(entry.service) {
 		// A fresh connection checked reachability, credentials and both pins.
 		// Keep active event sources when discovery is unchanged.
 		service.CloseIdleConnections()
@@ -458,7 +483,7 @@ func (r *cockpitRegistry) verifyLocked(ctx context.Context, entry *cockpitRegist
 	entry.clear()
 	entry.generation++
 	entry.configured, entry.targetPath, entry.target = reg, path, target
-	if !sameCockpitTarget(target, cockpitTarget(path, hasService)) {
+	if !sameCockpitTarget(target, cockpitTarget(path, socketTarget)) {
 		if service != nil {
 			service.CloseIdleConnections()
 		}
@@ -501,8 +526,51 @@ func (h *Host) InvalidateCockpitRegistration(tool domain.ToolID) {
 	h.cockpitTools.invalidate(tool)
 }
 
+func (r *cockpitRegistry) pinSorageInode(locatorPath, credPath string, dev, ino uint64, digest [sha256.Size]byte) bool {
+	r.soragePinsMu.Lock()
+	defer r.soragePinsMu.Unlock()
+	if r.soragePinLocator != locatorPath || r.soragePinCredPath != credPath {
+		r.soragePinLocator = locatorPath
+		r.soragePinCredPath = credPath
+		r.sorageInodePins = make(map[sorageInodeKey][sha256.Size]byte)
+	}
+	key := sorageInodeKey{dev: dev, ino: ino}
+	if pinned, exists := r.sorageInodePins[key]; exists {
+		return subtle.ConstantTimeCompare(pinned[:], digest[:]) == 1
+	}
+	if r.sorageInodePins == nil {
+		r.sorageInodePins = make(map[sorageInodeKey][sha256.Size]byte)
+	}
+	r.sorageInodePins[key] = digest
+	return true
+}
+
+func (r *cockpitRegistry) clearSoragePinsIfLocatorChanged() {
+	if r.store == nil {
+		return
+	}
+	record, err := r.store.Get()
+	if err != nil {
+		return
+	}
+	var currentLocator string
+	if reg, ok := record.Tools[domain.ToolSorage]; ok {
+		currentLocator = reg.Locator.Path
+	}
+	r.soragePinsMu.Lock()
+	defer r.soragePinsMu.Unlock()
+	if r.soragePinLocator != "" && (currentLocator != r.soragePinLocator || r.sorageCredentialPath != r.soragePinCredPath) {
+		r.soragePinLocator = ""
+		r.soragePinCredPath = ""
+		r.sorageInodePins = nil
+	}
+}
+
 func (r *cockpitRegistry) invalidate(tool domain.ToolID) {
 	if entry := r.registered[tool]; entry != nil {
+		if tool == domain.ToolSorage {
+			r.clearSoragePinsIfLocatorChanged()
+		}
 		entry.registrationEpoch.Add(1)
 		entry.mu.Lock()
 		entry.clear()

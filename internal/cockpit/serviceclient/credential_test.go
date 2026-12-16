@@ -31,18 +31,28 @@ func TestUnitStrictLoopbackOrigin(t *testing.T) {
 }
 
 func TestUnitCredentialFDIdentity(t *testing.T) {
-	valid := unix.Stat_t{Mode: unix.S_IFREG | 0o600, Uid: uint32(os.Getuid())}
+	valid := unix.Stat_t{Mode: unix.S_IFREG | 0o600, Uid: uint32(os.Getuid()), Nlink: 1}
 	if !validCredentialStat(&valid) {
-		t.Fatal("exact 0600 same-UID regular file rejected")
+		t.Fatal("exact 0600 same-UID single-link regular file rejected")
 	}
 	wrongOwner := valid
 	wrongOwner.Uid ^= 1
 	if validCredentialStat(&wrongOwner) {
 		t.Fatal("another owner's file accepted")
 	}
+	hardLink := valid
+	hardLink.Nlink = 2
+	if validCredentialStat(&hardLink) {
+		t.Fatal("hard-linked credential file accepted")
+	}
+	unlinked := valid
+	unlinked.Nlink = 0
+	if validCredentialStat(&unlinked) {
+		t.Fatal("zero-link credential file accepted")
+	}
 	for _, stat := range []unix.Stat_t{
-		{Mode: unix.S_IFLNK | 0o600}, {Mode: unix.S_IFREG | 0o640},
-		{Mode: unix.S_IFREG | 0o604}, {Mode: unix.S_IFREG | 0o4600},
+		{Mode: unix.S_IFLNK | 0o600, Nlink: 1}, {Mode: unix.S_IFREG | 0o640, Nlink: 1},
+		{Mode: unix.S_IFREG | 0o604, Nlink: 1}, {Mode: unix.S_IFREG | 0o4600, Nlink: 1},
 	} {
 		stat.Uid = valid.Uid
 		if validCredentialStat(&stat) {

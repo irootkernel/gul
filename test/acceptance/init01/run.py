@@ -848,11 +848,11 @@ def desktop_operations(browser, control):
                     "I4 handshake argv did not survive registration")
     require(int(revision) == int(initial["revision"]) + 2, "desktop registration advanced an unexpected revision")
     require(control.counters()["adminState"] == 0, "fake admin modified state by itself")
-    browser.invoke("sorage", "admin", 403, confirmed=True)
+    browser.invoke("sorage", "runtime.reload", 403, confirmed=True)
     browser.step_up()
-    browser.invoke("sorage", "admin", 403, confirmed=False)
+    browser.invoke("sorage", "runtime.reload", 403, confirmed=False)
     require(len(control.traffic("admin")) == 0, "admin reached the fixture without explicit authorization")
-    browser.invoke("sorage", "admin", confirmed=True)
+    browser.invoke("sorage", "runtime.reload", confirmed=True)
     require(control.counters()["adminState"] == 1, "confirmed Mac-local admin did not cause exactly one state change")
     request = control.traffic("admin")
     require(len(request) == 1 and header(request[0], "Aquarium-Origin") == "local"
@@ -923,11 +923,11 @@ def web_boundary(root, local, remote, desktop, control, ws, revision):
                status=403, extra={"X-Gul-Desktop": desktop.desktop})
     require(desktop.rpc(SETTINGS, "ListTools")["revision"] == revision, "remote registration changed the registry revision")
 
-    for operation, method in (("snapshot", "GET"), ("action", "POST")):
-        before = len(control.traffic(operation))
+    for operation, route, method, want in (("handoff.get", "snapshot", "GET", '"title"'), ("handoff.pin", "action", "POST", '"handoffId"')):
+        before = len(control.traffic(route))
         result = remote.invoke("sorage", operation)
-        calls = control.traffic(operation)
-        require(len(calls) == before + 1 and calls[-1]["method"] == method and "title" in result["raw"],
+        calls = control.traffic(route)
+        require(len(calls) == before + 1 and calls[-1]["method"] == method and want in result["raw"],
                 "remote allowlisted operation failed")
         call = calls[-1]
         for key, value in {"Aquarium-Origin": "remote", "Aquarium-Shell-Origin": remote.origin,
@@ -937,16 +937,16 @@ def web_boundary(root, local, remote, desktop, control, ws, revision):
         require(header(call, "Aquarium-Principal-Ref") and header(call, "Aquarium-Request-Id")
                 and not header(call, "Aquarium-Step-Up-At") and not header(call, "Aquarium-Passive-Read"),
                 "remote I2 request or grant metadata is incorrect")
-    for operation in ("provider-read", "local-snapshot"):
-        before = len(control.traffic(operation))
+    for operation, route in (("memo.list", "provider-read"), ("memo.get", "local-snapshot")):
+        before = len(control.traffic(route))
         remote.invoke("sorage", operation, 403)
-        require(len(control.traffic(operation)) == before, "first-release ceiling sent a forbidden upstream request")
+        require(len(control.traffic(route)) == before, "first-release ceiling sent a forbidden upstream request")
 
     request = protected_request(local, ws)
 
     def check(boundary, item, status):
         deletes = len(control.traffic("delete"))
-        remote.invoke("sorage", "delete", status, confirmed=True)
+        remote.invoke("sorage", "handoff.deletion_approve", status, confirmed=True)
         result = remote.rpc(OPERATOR, "ResolveInteraction", item, status=status)
         if status == 403:
             require(result.get("code") == "permission_denied", "protected answer did not return PermissionDenied")
@@ -957,7 +957,7 @@ def web_boundary(root, local, remote, desktop, control, ws, revision):
 
     check("missing grant", request, 403)
     remote.step_up()
-    remote.invoke("sorage", "admin", 403, confirmed=True)
+    remote.invoke("sorage", "runtime.reload", 403, confirmed=True)
     require(control.counters()["adminState"] == 1, "remote step-up reached the I1 admin operation")
     control.call("clock", milliseconds=299999)
     check("5m-1ms", request, 200)
@@ -976,13 +976,13 @@ def web_boundary(root, local, remote, desktop, control, ws, revision):
 
     credential = "fixture-browser-credential-canary"
     carrier = str(root / "private-carrier-canary")
-    blocked = remote.invoke("sorage", "failure", 404, arguments={"headers": {
+    blocked = remote.invoke("sorage", "handoff.artifact", 404, arguments={"headers": {
         "Authorization": "Bearer " + credential, "Aquarium-Origin": "local",
         "Aquarium-Principal-Ref": "forged-fixture-principal", "X-Gul-Carrier": carrier,
         "X-Extension": "valid-extension",
     }})
     require_static_cockpit_error(blocked, "NOT_FOUND", "target_missing")
-    redirected = remote.invoke("sorage", "redirect", 502)
+    redirected = remote.invoke("sorage", "project.get", 502)
     require_static_cockpit_error(redirected, "tool_redirect", "operator_repair")
     require(control.counters()["redirectHits"] == 0, "off-endpoint redirect was not refused")
     call = control.traffic("failure")[-1]
@@ -1132,7 +1132,7 @@ def dashboard_health(desktop, remote, control, ws, other):
     control.call("gaori", state="healthy")
     control.call("sorage", state="healthy")
     control.call("sorage", state="unknown-schema")
-    reply = remote.invoke("sorage", "snapshot", 409)
+    reply = remote.invoke("sorage", "handoff.get", 409)
     require("unknown-schema-partial" not in reply["raw"], "unknown schema returned partial remote data")
     area(remote, "handoffs-memos", "incompatible")
     control.call("sorage", state="healthy")
