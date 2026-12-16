@@ -251,25 +251,25 @@ with tempfile.TemporaryDirectory(prefix="gul-settings-", dir="/tmp") as temporar
           }
           const menu=page.getByRole('button',{name:'콕핏 메뉴',exact:true});
           if(await menu.isVisible()) await menu.click();
-          await page.getByRole('link',{name:'핸드오프·메모',exact:true}).click();
+          await page.getByRole('link',{name:'점검',exact:true}).click();
           await page.getByText('도구는 연결되었지만 이 영역 화면은 아직 제공되지 않습니다',{exact:true}).waitFor();
-          await page.evaluate(()=>{window.fixtureSetup.settings.observedTools.sorage='unavailable';});
+          await page.evaluate(()=>{window.fixtureSetup.settings.observedTools.gaori='unavailable';});
           await page.getByRole('button',{name:'도구 상태 다시 확인',exact:true}).click();
           await page.getByText('도구를 사용할 수 없습니다',{exact:true}).waitFor();
           await page.evaluate(()=>{
-            window.fixtureSetup.settings.observedTools.sorage='compatible';
+            window.fixtureSetup.settings.observedTools.gaori='compatible';
             window.dispatchEvent(new Event('focus'));
           });
           await page.getByText('도구는 연결되었지만 이 영역 화면은 아직 제공되지 않습니다',{exact:true}).waitFor();
           await page.evaluate(()=>{
             const settings=window.fixtureSetup.settings;
-            settings.observedTools['sorage:workspace']='target_incompatible';
-            history.pushState(null,'','/cockpit/handoffs-memos?workspace=workspace');
+            settings.observedTools['gaori:workspace']='target_incompatible';
+            history.pushState(null,'','/cockpit/checks?workspace=workspace');
             window.dispatchEvent(new PopStateEvent('popstate'));
           });
           await page.getByText('도구가 호환되지 않습니다',{exact:true}).waitFor();
           const selection=await page.evaluate(()=>window.fixtureSetup.settings.toolSelections.at(-1));
-          if(selection.toolId!=='sorage' || selection.workspaceId!=='workspace')
+          if(selection.toolId!=='gaori' || selection.workspaceId!=='workspace')
             throw Error('Area status refreshed outside its selected scope');
         """)
         cli(directory, "goto", url + "new?configured&profiles=pending")
