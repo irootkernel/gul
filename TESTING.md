@@ -456,6 +456,76 @@ node scripts/test-validate-product-makefile.mjs
 bash scripts/check-sot.sh && node scripts/test-sot.mjs && git --no-pager diff --check
 ```
 
+### E27-T3 Haepari v0.1.2 qualification
+
+Run from the Gul repository root with loopback and Unix sockets enabled. The
+qualification test is env- and SHA-256-gated on `GUL_E27_HAEPARI_BIN` (unset in
+`make test-unit` and `make test-serial` so the default suite remains
+self-contained; fails closed on a missing/relative path or SHA-256 mismatch).
+
+| Opt-in variable | Binary | Producer commit | SHA-256 |
+| --- | --- | --- | --- |
+| `GUL_E27_HAEPARI_BIN` | Released `haepari v0.1.2` | `ddea3fcc4b15371af27aa311af45973462beb067` | `cfd557f6182adcc11bba7e1f132b934aa22363c0c3b37f81937d323a68db4cc5` |
+
+Isolation rules (D52): each subtest allocates short `0700`
+`/private/tmp/gul-e27-hp-*` (`HAEPARI_HOME`, `<realpath(root)>/control.sock <=
+103` bytes) and `/private/tmp/gul-e27-hph-*` (`HOME`/`TMPDIR`) directories,
+copies and re-hashes the pinned binary into `<home>/bin/haepari`, prepends that
+directory to `PATH`, sets `HAEPARI_HOME` explicitly, omits `HAEPARI_LOCK_GRANT`,
+`HAEPARI_PARENT_CONTEXT` and `AQUARIUM_CONTEXT`, never touches `~/.haepari*`,
+`~/.local/bin/haepari`, `~/.dolgorae` or `~/.sorage`, and stops/cleans up every
+isolated controller in `t.Cleanup`.
+
+The real-binary command must pass with zero skips:
+
+```sh
+GUL_E27_HAEPARI_BIN=/Volumes/RootKernel/RootKernel/aquarium-tools/.producer-packets/init05-bins/haepari-v0.1.2/haepari \
+  bash scripts/with-test-go.sh go test -v -race -count=1 -timeout=10m ./internal/host \
+  -run 'TestCockpitE27Haepari'
+```
+
+Unset opt-in skips cleanly:
+
+```sh
+env -u GUL_E27_HAEPARI_BIN bash scripts/with-test-go.sh go test -v -count=1 ./internal/host \
+  -run 'TestCockpitE27Haepari'
+```
+
+- `BootstrapReadsAttributionAndHandleStripping`: reads `installation_id` from
+  `haepari locks list --json`, registers the isolated `v0.1.2` controller,
+  submits attributed auto/manual Jobs and acquires attributed `mulgae-review`
+  locks via real `haepari v0.1.2` CLI, and verifies `resources.list`,
+  `resource.inspect`, `jobs.list` (`active=1&attribution=1`), `inspect`
+  (`attribution=1`), `locks.list` (`active=1&attribution=1`), `events`, and
+  per-job Watch across local and remote ingresses preserve `aq:git:repo:*` and
+  `aq:mulgae:run:*`, strip `aq:haepari:lock-request:*`, and expose zero handles
+  (`grant_id`, `request_id`, `request_key`, `mutation_key`, host paths, or
+  `installation_id`).
+- `LiveChangesWaitEpochResyncAndFastRecovery`: verifies live `changes.wait`
+  generation advance on lock state changes, stop/restart at the same root (same
+  `installation_id`, new epoch) with fast recovery and tool-wide `resync` +
+  `current`, and real-wall-clock `E26-FB-001` (`G-17`) `WaitRecovery` (`1s`)
+  in-place outage recovery well under the old `25s` wait timeout.
+- `MismatchedInstallationIDFailsClosedAsUnavailable`: registers the isolated
+  root with a wrong `installation_id` and verifies `unavailable` (distinct from
+  `incompatible` and `absent`).
+- `StorageUnavailableFaultDoubleAndRealK54SQLiteFault`: verifies R1-40
+  `STORAGE_UNAVAILABLE` -> `unavailable` on both the fault double and a separate
+  disposable `v0.1.2` root corrupted per K5-4 (`sqlite3` corrupting
+  `managed_jobs.result_json`) where `jobs.list` and `inspect` return HTTP 503
+  `STORAGE_UNAVAILABLE` (`unavailable`) while `Describe` and `changes.wait` stay
+  HTTP 200.
+- `NoStormAuditReads`: keeps the fixture `AuditAdvances` negative control intact
+  and verifies repeated observer reads through Gul (with D9 client headers) on
+  real `haepari v0.1.2` do not trigger `changes.wait` marker storms (allowing
+  bounded `G-16` startup advances).
+- `G-24` disclosure: per-Job `resync` (`Ledger.PurgeEventsThrough`) remains
+  fixture-only / `unverified` on real `haepari v0.1.2` because no public
+  `v0.1.2` trigger calls `Ledger.PurgeEventsThrough` (covered on fixtures by
+  `TestCockpitHaepariJobStreamFaults` and
+  `TestHaepariPurgedJobIsPerSourceReplacement`). The public path for a purged
+  Job on real `v0.1.2` is `RESULT_UNAVAILABLE`.
+
 ### E26-T2 / E27-T2 Mulgae observation contract
 
 Run from the Gul repository root with prepared dependency caches, loopback and
