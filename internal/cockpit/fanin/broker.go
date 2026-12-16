@@ -94,9 +94,9 @@ type Source struct {
 	CLIRead      string
 	SnapshotPoll bool // Full-snapshot poll source; never sends a delta marker query.
 	Podway       *PodwaySource
-	Gaori   *GaoriSource
-	Sanho   *SanhoSource
-	Mulgae  *MulgaeSource
+	Gaori        *GaoriSource
+	Sanho        *SanhoSource
+	Mulgae       *MulgaeSource
 
 	// ResourceStream selects the per-resource stream lifecycle: bounded
 	// slots, snapshot resume, per-source replacement and terminal stop.

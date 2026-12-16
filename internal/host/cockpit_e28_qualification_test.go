@@ -172,11 +172,11 @@ func e28WaitDolgoraeHealth(t *testing.T, f *platformFixture, want pb.SettingsHea
 }
 
 // TestCockpitE28D50 is the assembled E28 bidirectional Dolgorae D50 isolation test:
-// 1. Handoffs & Memos (handoff.list, memo.list, memo.add + replay-only, handoff.content
-//    download, Sorage Watch) work when Dolgorae is disabled or offline (zero Dolgorae I/O),
-//    and live-disabling then re-enabling Dolgorae restores Dolgorae cleanly without breaking Sorage.
-// 2. Stopping, disabling, unregistering, or pinning an incompatible Sorage leaves Dolgorae,
-//    Library, Workspaces, and wildcard Watch working cleanly.
+//  1. Handoffs & Memos (handoff.list, memo.list, memo.add + replay-only, handoff.content
+//     download, Sorage Watch) work when Dolgorae is disabled or offline (zero Dolgorae I/O),
+//     and live-disabling then re-enabling Dolgorae restores Dolgorae cleanly without breaking Sorage.
+//  2. Stopping, disabling, unregistering, or pinning an incompatible Sorage leaves Dolgorae,
+//     Library, Workspaces, and wildcard Watch working cleanly.
 func TestCockpitE28D50(t *testing.T) {
 	for _, enabled := range []bool{false, true} {
 		t.Run(podwayDolgoraeMode(enabled), func(t *testing.T) {

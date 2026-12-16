@@ -195,22 +195,22 @@ type Target struct {
 type Resolver func(ctx context.Context, tool domain.ToolID, workspace string, remote bool) (Target, error)
 
 type Router struct {
-	resolve         Resolver
-	usageSnapshot   Resolver
-	now             func() time.Time
-	worktree        ResolveWorktree
-	worktrees       ListWorktrees
-	workspaceRefs   ListWorkspaceRefs
-	contexts        map[string]stagedContext
-	renderLeases    map[renderContextKey]time.Time
-	renderBindings  map[renderContextKey]*renderBinding
-	renderOpening   int
-	mu              sync.Mutex
-	confirmations   map[string]confirmation
-	refreshUntil    time.Time
-	refreshActive   bool
-	lastUsage       usageSnapshot
-	consoleAttempts map[consoleKey]*consoleAttempt
+	resolve              Resolver
+	usageSnapshot        Resolver
+	now                  func() time.Time
+	worktree             ResolveWorktree
+	worktrees            ListWorktrees
+	workspaceRefs        ListWorkspaceRefs
+	contexts             map[string]stagedContext
+	renderLeases         map[renderContextKey]time.Time
+	renderBindings       map[renderContextKey]*renderBinding
+	renderOpening        int
+	mu                   sync.Mutex
+	confirmations        map[string]confirmation
+	refreshUntil         time.Time
+	refreshActive        bool
+	lastUsage            usageSnapshot
+	consoleAttempts      map[consoleKey]*consoleAttempt
 	archivePages         *domain.PageTokens
 	haepariPages         *domain.PageTokens // Separate capacity from the Podway archive store.
 	allowSyntheticSorage bool

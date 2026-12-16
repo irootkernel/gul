@@ -82,9 +82,9 @@ type Config struct {
 	Provider             app.ProviderPort
 	Lifecycle            app.LifecyclePort
 	// PushTransport is a trusted typed transport seam; production uses the pinned public HTTPS dialer.
-	PushTransport     http.RoundTripper
-	SessionClock      func() time.Time
-	PrincipalServices PrincipalServiceResolver
+	PushTransport        http.RoundTripper
+	SessionClock         func() time.Time
+	PrincipalServices    PrincipalServiceResolver
 	CockpitServices      map[domain.ToolID]CockpitService
 	CockpitClock         fanin.Clock
 	SorageCredentialPath string

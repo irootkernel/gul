@@ -146,11 +146,11 @@ func TestSorageProjectionsStripCanariesAndForbidRemoteFieldsFallback(t *testing.
 	}
 
 	cases := []struct {
-		id       string
-		data     string
-		want     []string
-		forbid   []string
-		local    bool
+		id     string
+		data   string
+		want   []string
+		forbid []string
+		local  bool
 	}{
 		{
 			id:     "runtime.identity",
