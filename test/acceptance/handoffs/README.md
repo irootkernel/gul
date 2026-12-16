@@ -81,14 +81,15 @@ Phase 2 (`Sorage EPIC-026` -> Gul `E29-T1`) settles these exact seams:
      credential outside `<SORAGE_HOME>/state/` and unconditionally refuses any
      path inside `<SORAGE_HOME>/state/` (including symlink aliases to
      `state/api-token`).
-   - Automatic dedicated-client credential issuance and rotation (replacing
-     session-token bootstrapping) arrives with `Sorage EPIC-026` and is wired
-     in Gul `E29-T1`.
-3. **Sorage Channels & unified event stream**:
+   - Transport selection (UDS or a dedicated loopback credential if required by
+     the probe under Sorage `TASK-177`/`TASK-178`) arrives with `Sorage EPIC-026`
+     and is wired in Gul `E29-T1`.
+3. **Sorage Channels & polling/change markers**:
    - E28-T1 uses visibility-gated `Watch` polling on `handoff.list` (never
      polling `handoff.content` or `/api/v1/diagnostics`).
-   - Phase 2 adds Sorage Channels and native event/wait change feeds under the
-     same Aquarium Interface Set v1 envelope (`sorage.envelope/v1`).
+   - Phase 2 (`Sorage TASK-179`/`TASK-181`/`TASK-182`) adds read-only Sorage
+     Channels (without wait) and per-domain change markers/polling under the
+     Aquarium Interface Set v1 envelope, consumed by Gul `E29-T1`/`E29-T2`.
 4. **Handoff `revise` per-shape manifest entries**:
    - `handoff.revise.upload` (`multipart/form-data`) and `handoff.revise.path`
      (`application/json`, variant `path`) are already declared as distinct

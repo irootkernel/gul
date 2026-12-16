@@ -165,10 +165,12 @@ func TestSorageWatchRefreshFailureEmitsBindingLost(t *testing.T) {
 		defer b.Close()
 
 		sub := subscribe(t, b, Viewer{Tool: domain.ToolSorage, Origin: Local, PrincipalRef: "owner"}, Focused, "")
+		wildcard := subscribe(t, b, Viewer{Origin: Remote, PrincipalRef: "stranger"}, Focused, "")
 		first := nextFrame(t, sub, "snapshot")
 		if first.Tool != domain.ToolSorage || first.Source != "sorage.handoffs" || first.State != "" || first.Error != nil {
 			t.Fatalf("unexpected initial live snapshot: %+v", first)
 		}
+		_ = nextFrame(t, wildcard, "snapshot")
 
 		failResolve.Store(true)
 		b.Refresh(domain.ToolSorage)
@@ -178,6 +180,11 @@ func TestSorageWatchRefreshFailureEmitsBindingLost(t *testing.T) {
 			lost.State != string(contracts.ActionUnavailable) ||
 			lost.Error == nil || lost.Error.Code != BindingLost || lost.Error.Class != contracts.ActionUnavailable {
 			t.Fatalf("refresh loss frame = %+v, want binding_lost unavailable snapshot", lost)
+		}
+		// A wildcard Watch must remain quiet when Sorage loses access or exposure.
+		synctest.Wait()
+		if got := pending(wildcard); len(got) != 0 || wildcard.sorageLost != 0 {
+			t.Fatalf("wildcard Watch received unexpected Sorage loss state: pending=%v sorageLost=%d", got, wildcard.sorageLost)
 		}
 	})
 }

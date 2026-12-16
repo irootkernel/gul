@@ -577,7 +577,7 @@ func (b *Broker) refresh(tool domain.ToolID) {
 				hadSanhoSource = hadSanhoSource || source.Sanho != nil && sub.matches(source)
 				hadHaepariSource = hadHaepariSource || tool == domain.ToolHaepari && sub.matches(source)
 				hadMulgaeSource = hadMulgaeSource || source.Mulgae != nil && sub.matches(source)
-				hadSorageSource = hadSorageSource || tool == domain.ToolSorage && sub.matches(source)
+				hadSorageSource = hadSorageSource || tool == domain.ToolSorage && sub.viewer.Tool == domain.ToolSorage && sub.matches(source)
 				delete(sub.sources, key)
 			}
 		}
@@ -651,7 +651,7 @@ func (b *Broker) refresh(tool domain.ToolID) {
 				}
 				sub.mulgaeLost = b.tool(tool).resyncEpoch
 				sub.signal()
-			case tool == domain.ToolSorage && (hadSorageSource || sub.soragePending) && err != nil:
+			case tool == domain.ToolSorage && sub.viewer.Tool == domain.ToolSorage && (hadSorageSource || sub.soragePending) && err != nil:
 				// Report Sorage daemon loss once on the Handoffs list source so
 				// an open Watch immediately leaves live state.
 				sub.sorageLostState = contracts.ActionUnavailable
