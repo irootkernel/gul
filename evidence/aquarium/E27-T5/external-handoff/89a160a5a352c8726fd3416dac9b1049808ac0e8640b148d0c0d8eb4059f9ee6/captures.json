@@ -1,0 +1,447 @@
+{
+  "desktop": {
+    "areas": {
+      "Resources": [
+        "\ub9ac\uc18c\uc2a4",
+        "\ub2e4\uc2dc \uc77d\uae30"
+      ],
+      "Reviews": [
+        "\ub9ac\ubdf0",
+        "\ub9ac\ubdf0 \uc2e4\ud589"
+      ],
+      "Settings": [
+        "\uc124\uc815",
+        "\ub3c4\uad6c \ub4f1\ub85d \ubc0f \uc0c1\ud0dc"
+      ]
+    },
+    "kind": "Candidate.app AX"
+  },
+  "desktop_browser": {
+    "areas": {
+      "Resources": [
+        "\ub9ac\uc18c\uc2a4",
+        "mulgae-review:project-a>project-b",
+        "e27-local:project-a>project-b"
+      ],
+      "Reviews": [
+        "\ub9ac\ubdf0",
+        "open-panel+findings-page-2+content"
+      ],
+      "Settings": [
+        "\uc124\uc815"
+      ]
+    },
+    "kind": "Chrome desktop",
+    "local_ingress": true,
+    "viewport": [
+      1440,
+      900
+    ]
+  },
+  "remote": {
+    "areas": {
+      "Resources": [
+        "\ub9ac\uc18c\uc2a4",
+        "mulgae-review:project-a>project-b",
+        "e27-local:project-a>project-b"
+      ],
+      "Reviews": [
+        "\ub9ac\ubdf0",
+        "inline-open-panel+advisory+omitted"
+      ],
+      "Settings": [
+        "\uc124\uc815"
+      ]
+    },
+    "desktop_authority": false,
+    "kind": "Chrome remote",
+    "viewport": [
+      390,
+      844
+    ]
+  },
+  "response_samples": {
+    "haepari_events_local": {
+      "event_count": 10,
+      "g19_allowlist_valid": true,
+      "handles_present": false,
+      "observed_kind_fields": {
+        "admitted": [
+          "resource_id",
+          "submitted_digest"
+        ],
+        "phase_intent": [
+          "budget_seconds",
+          "completed",
+          "deadline",
+          "observed_at",
+          "phase",
+          "started_at"
+        ],
+        "phase_observed": [
+          "budget_seconds",
+          "completed",
+          "deadline",
+          "observed_at",
+          "outcome",
+          "phase",
+          "started_at"
+        ],
+        "ready": [
+          "from"
+        ],
+        "reserved": [
+          "lease_generation",
+          "reserved_at",
+          "slot"
+        ],
+        "run_intent": [],
+        "runner_receipt": [
+          "kind"
+        ]
+      }
+    },
+    "haepari_events_remote": {
+      "event_count": 10,
+      "g19_allowlist_valid": true,
+      "handles_present": false,
+      "observed_kind_fields": {
+        "admitted": [
+          "resource_id",
+          "submitted_digest"
+        ],
+        "phase_intent": [
+          "budget_seconds",
+          "completed",
+          "deadline",
+          "observed_at",
+          "phase",
+          "started_at"
+        ],
+        "phase_observed": [
+          "budget_seconds",
+          "completed",
+          "deadline",
+          "observed_at",
+          "outcome",
+          "phase",
+          "started_at"
+        ],
+        "ready": [
+          "from"
+        ],
+        "reserved": [
+          "lease_generation",
+          "reserved_at",
+          "slot"
+        ],
+        "run_intent": [],
+        "runner_receipt": [
+          "kind"
+        ]
+      }
+    },
+    "haepari_jobs_local": {
+      "data_keys": [
+        "jobs",
+        "more"
+      ],
+      "handles_present": false,
+      "job_count": 2,
+      "job_row_keys": [
+        "context_refs",
+        "queue_position",
+        "receipt",
+        "suite"
+      ],
+      "queue_positions": [
+        1
+      ],
+      "states": [
+        "running",
+        "queued"
+      ],
+      "top_level_keys": [
+        "data",
+        "observed_at"
+      ]
+    },
+    "haepari_jobs_remote": {
+      "data_keys": [
+        "jobs",
+        "more"
+      ],
+      "handles_present": false,
+      "job_count": 2,
+      "job_row_keys": [
+        "context_refs",
+        "queue_position",
+        "receipt",
+        "suite"
+      ],
+      "queue_positions": [
+        1
+      ],
+      "states": [
+        "running",
+        "queued"
+      ],
+      "top_level_keys": [
+        "data",
+        "observed_at"
+      ]
+    },
+    "haepari_locks_local": {
+      "data_keys": [
+        "now",
+        "requests"
+      ],
+      "handles_present": false,
+      "request_count": 2,
+      "request_row_keys": [
+        "context_refs",
+        "generation",
+        "granted_at",
+        "holder",
+        "liveness_deadline",
+        "liveness_seconds",
+        "lock_id",
+        "max_hold_deadline",
+        "max_hold_seconds",
+        "queued_at",
+        "sequence",
+        "slot",
+        "state"
+      ],
+      "states": [
+        "granted",
+        "queued"
+      ],
+      "top_level_keys": [
+        "data",
+        "observed_at"
+      ]
+    },
+    "haepari_locks_remote": {
+      "data_keys": [
+        "now",
+        "requests"
+      ],
+      "handles_present": false,
+      "request_count": 2,
+      "request_row_keys": [
+        "context_refs",
+        "generation",
+        "granted_at",
+        "holder",
+        "liveness_deadline",
+        "liveness_seconds",
+        "lock_id",
+        "max_hold_deadline",
+        "max_hold_seconds",
+        "queued_at",
+        "sequence",
+        "slot",
+        "state"
+      ],
+      "states": [
+        "granted",
+        "queued"
+      ],
+      "top_level_keys": [
+        "data",
+        "observed_at"
+      ]
+    },
+    "mulgae_inspect_local": {
+      "data_keys": [
+        "ci_decision",
+        "content_verdict",
+        "context_refs",
+        "coverage_status",
+        "diagnostic_only",
+        "finding_count",
+        "findings",
+        "head_oid",
+        "head_state",
+        "kind",
+        "minimum_severity",
+        "publication_receipt",
+        "publication_state",
+        "reasons",
+        "requirements",
+        "returned_count",
+        "review_id",
+        "role_reports",
+        "run_id",
+        "run_ref",
+        "run_state",
+        "run_type",
+        "scope",
+        "session_id",
+        "structured_extraction_status"
+      ],
+      "finding_count": 105,
+      "has_next_cursor": true,
+      "mulgae_uris_present": false,
+      "returned_count": 100,
+      "top_level_keys": [
+        "data",
+        "local_ingress",
+        "observed_at",
+        "page"
+      ]
+    },
+    "mulgae_inspect_remote": {
+      "data_keys": [
+        "ci_decision",
+        "content_verdict",
+        "context_refs",
+        "coverage_status",
+        "diagnostic_only",
+        "finding_count",
+        "findings",
+        "head_oid",
+        "head_state",
+        "kind",
+        "minimum_severity",
+        "publication_receipt",
+        "publication_state",
+        "reasons",
+        "requirements",
+        "returned_count",
+        "review_id",
+        "role_reports",
+        "run_id",
+        "run_ref",
+        "run_state",
+        "run_type",
+        "scope",
+        "session_id",
+        "structured_extraction_status"
+      ],
+      "finding_count": 105,
+      "has_next_cursor": true,
+      "mulgae_uris_present": false,
+      "returned_count": 100,
+      "top_level_keys": [
+        "data",
+        "local_ingress",
+        "observed_at",
+        "page"
+      ]
+    },
+    "mulgae_runs_local": {
+      "data_keys": [
+        "omitted_count",
+        "project_binding",
+        "project_ref",
+        "reasons",
+        "runs"
+      ],
+      "mulgae_uris_present": false,
+      "omitted_count": 2,
+      "row_count": 2,
+      "top_level_keys": [
+        "data",
+        "local_ingress",
+        "observed_at",
+        "page"
+      ]
+    },
+    "mulgae_runs_remote": {
+      "data_keys": [
+        "omitted_count",
+        "project_binding",
+        "project_ref",
+        "reasons",
+        "runs"
+      ],
+      "mulgae_uris_present": false,
+      "omitted_count": 2,
+      "row_count": 2,
+      "top_level_keys": [
+        "data",
+        "local_ingress",
+        "observed_at",
+        "page"
+      ]
+    },
+    "mulgae_status_diag_local": {
+      "data_keys": [
+        "completed_at",
+        "diagnostic_only",
+        "head_oid",
+        "head_state",
+        "kind",
+        "last_seq",
+        "reasons",
+        "role_path_completed",
+        "role_path_failed",
+        "role_path_total",
+        "run_id",
+        "run_ref",
+        "run_state",
+        "scope",
+        "selected_roles",
+        "session_id",
+        "started_at",
+        "terminal_cause",
+        "updated_at"
+      ],
+      "diagnostic_only": true,
+      "has_publication_receipt": false,
+      "mulgae_uris_present": false,
+      "reasons_message_present": true,
+      "top_level_keys": [
+        "data",
+        "local_ingress",
+        "observed_at"
+      ]
+    },
+    "mulgae_status_diag_remote": {
+      "data_keys": [
+        "completed_at",
+        "diagnostic_only",
+        "head_oid",
+        "head_state",
+        "kind",
+        "last_seq",
+        "reasons",
+        "role_path_completed",
+        "role_path_failed",
+        "role_path_total",
+        "run_id",
+        "run_ref",
+        "run_state",
+        "scope",
+        "selected_roles",
+        "session_id",
+        "started_at",
+        "terminal_cause",
+        "updated_at"
+      ],
+      "diagnostic_only": true,
+      "has_publication_receipt": false,
+      "mulgae_uris_present": false,
+      "reasons_message_present": false,
+      "top_level_keys": [
+        "data",
+        "local_ingress",
+        "observed_at"
+      ]
+    }
+  },
+  "screenshots": {
+    "reviews-1440x900-open-panel.png": {
+      "height": 900,
+      "sha256": "sha256:9c5a49919286fbec2320fbe2331b1d32430785f1cb5728fecdc5ab12cdb8d208",
+      "width": 1440
+    },
+    "reviews-390x844-open-panel.png": {
+      "height": 844,
+      "sha256": "sha256:99fe5e0f3573688a8ac4b4cad23bf0372e3f56ac51d6dae56eaafa2a3864f8e0",
+      "width": 390
+    }
+  }
+}

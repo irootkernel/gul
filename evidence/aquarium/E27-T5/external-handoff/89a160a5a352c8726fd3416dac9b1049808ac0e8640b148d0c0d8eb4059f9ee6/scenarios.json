@@ -1,0 +1,125 @@
+{
+  "physical_handset": "unverified",
+  "producers": {
+    "dolgorae": "fixture",
+    "providers": "fixture",
+    "serve": "fixture"
+  },
+  "results": {
+    "S1": {
+      "desktop_ui_verified": true,
+      "holder_workspace_mapped": "project-a",
+      "local_zero_handles": true,
+      "lock_id": "mulgae-review",
+      "remote_ui_verified": true,
+      "remote_zero_handles": true,
+      "status": "passed",
+      "waiter_workspace_mapped": "project-b"
+    },
+    "S2": {
+      "desktop_ui_verified": true,
+      "haepari_queued_position": 1,
+      "job_events_allowlisted": true,
+      "queue_order_matches_haepari": true,
+      "queued_workspace_mapped": "project-b",
+      "remote_ui_verified": true,
+      "resource_id": "e27-local",
+      "running_workspace_mapped": "project-a",
+      "status": "passed"
+    },
+    "S3": {
+      "handover_b_became_holder": true,
+      "marker_advanced_on_handover": true,
+      "post_restart_resources_query_ok": true,
+      "restart_current_observed": true,
+      "restart_epoch_changed": true,
+      "restart_resync_observed": true,
+      "status": "passed"
+    },
+    "S4": {
+      "aquarium_json_with_project_root": true,
+      "both_projects_opened": true,
+      "ci_decision_advisory_rendered": true,
+      "diagnostic_only_rendered": true,
+      "fb005_desktop_1440_content_open": true,
+      "fb005_desktop_1440_findings_page2_loaded": true,
+      "fb005_desktop_1440_no_overflow": true,
+      "fb005_remote_390_no_overflow": true,
+      "fb005_remote_390_panel_inline": true,
+      "omitted_banner_rendered": true,
+      "omitted_count": 2,
+      "status": "passed"
+    },
+    "S5": {
+      "initial_findings_spawns": 2,
+      "initial_inspect_spawns": 3,
+      "pre_terminal_findings_spawns": 0,
+      "pre_terminal_inspect_spawns": 0,
+      "receipt_verified": true,
+      "reload_extra_findings_spawns": 0,
+      "reload_extra_inspect_spawns": 0,
+      "status": "passed"
+    },
+    "S6": {
+      "epic021_bare_lock_no_context_refs": true,
+      "provisional_join_rendered": true,
+      "status": "passed",
+      "unattributed_holder_rendered": true
+    },
+    "absence-busy-d50": {
+      "d50_dolgorae_disabled_health_code": "SETTINGS_HEALTH_CODE_DISABLED",
+      "d50_dolgorae_disabled_resources_ok": true,
+      "d50_dolgorae_disabled_reviews_ok": true,
+      "d50_dolgorae_disabled_session_rpc_code": "failed_precondition",
+      "d50_dolgorae_disabled_session_rpc_domain_code": "ERROR_CODE_PROVIDER_BLOCKED",
+      "d50_dolgorae_disabled_session_rpc_status": 400,
+      "d50_dolgorae_total_requests_while_disabled": 0,
+      "d50_tools_stopped_dolgorae_ok": true,
+      "d50_tools_stopped_dolgorae_requests_delta": 1,
+      "d50_tools_stopped_workspaces_ok": true,
+      "fb002_mulgae_removed_observed_states": [
+        "absent"
+      ],
+      "fb002_mulgae_removed_resources_ok": true,
+      "haepari_stopped_resources_unavailable": true,
+      "haepari_stopped_reviews_ok": true,
+      "haepari_v011_unavailable": true,
+      "haepari_wrong_installation_id_unavailable": true,
+      "k54_describe_and_wait_healthy": true,
+      "k54_real_storage_unavailable_class": "unavailable",
+      "k54_real_storage_unavailable_code": "STORAGE_UNAVAILABLE",
+      "k54_real_storage_unavailable_status": 503,
+      "mulgae_027e31a_incompatible": true,
+      "mulgae_disabled_resources_ok": true,
+      "status": "passed",
+      "transient_busy_queued_read_only": true
+    },
+    "security-privacy": {
+      "ambient_canaries_stripped": true,
+      "blocking_haepari_ops_rejected": true,
+      "cadence_runs_list_floor_30s_held": true,
+      "cadence_runs_list_pre_expiry_seconds": 28.501,
+      "cadence_runs_list_spawns_after_30s": 2,
+      "cadence_runs_list_spawns_within_30s": 1,
+      "cadence_status_floor_10s_held": true,
+      "cadence_status_pre_expiry_seconds": 9.212,
+      "cadence_status_spawns_after_10s": 2,
+      "cadence_status_spawns_within_10s": 1,
+      "local_content_inert": true,
+      "local_handles_leaked": 0,
+      "local_mulgae_uris_leaked": 0,
+      "mulgae_only_allowed_reads": true,
+      "mutation_controls": 0,
+      "read_only_source_check": "TestToolReadOnly",
+      "reasons_message_local_only": true,
+      "remote_content_spawns": 0,
+      "remote_handles_leaked": 0,
+      "remote_mulgae_uris_leaked": 0,
+      "remote_read_finding_status": 403,
+      "remote_read_report_status": 403,
+      "status": "passed"
+    }
+  },
+  "shared_system_haepari_registration": "unverified",
+  "storage_unavailable_real_fault": "verified"
+}

@@ -1,0 +1,53 @@
+{
+  "payloads": [
+    {
+      "media_type": "application/json",
+      "path": "evidence/aquarium/E27-T5/external-handoff/89a160a5a352c8726fd3416dac9b1049808ac0e8640b148d0c0d8eb4059f9ee6/captures.json",
+      "sha256": "sha256:67cc2db1356587ebaa6782db6cba76d4fca9e509e7991d0c6ac97d15ed883cd5"
+    },
+    {
+      "media_type": "application/json",
+      "path": "evidence/aquarium/E27-T5/external-handoff/89a160a5a352c8726fd3416dac9b1049808ac0e8640b148d0c0d8eb4059f9ee6/checks.json",
+      "sha256": "sha256:1dca9666f750d92d5c796546f16482046bbf4d8a4139fea287039855af0883d5"
+    },
+    {
+      "media_type": "application/json",
+      "path": "evidence/aquarium/E27-T5/external-handoff/89a160a5a352c8726fd3416dac9b1049808ac0e8640b148d0c0d8eb4059f9ee6/pins.json",
+      "sha256": "sha256:a08a6950eae32220a4cc6c44cd1d357dcc63586e50e397a810428cf604f87284"
+    },
+    {
+      "media_type": "text/plain",
+      "path": "evidence/aquarium/E27-T5/external-handoff/89a160a5a352c8726fd3416dac9b1049808ac0e8640b148d0c0d8eb4059f9ee6/redacted-logs.txt",
+      "sha256": "sha256:e55fce300ef6010459ebb0990fcd3845561bb3ac1219e7ba05be0a87cfb9316c"
+    },
+    {
+      "media_type": "image/png",
+      "path": "evidence/aquarium/E27-T5/external-handoff/89a160a5a352c8726fd3416dac9b1049808ac0e8640b148d0c0d8eb4059f9ee6/reviews-1440x900-open-panel.png",
+      "sha256": "sha256:9c5a49919286fbec2320fbe2331b1d32430785f1cb5728fecdc5ab12cdb8d208"
+    },
+    {
+      "media_type": "image/png",
+      "path": "evidence/aquarium/E27-T5/external-handoff/89a160a5a352c8726fd3416dac9b1049808ac0e8640b148d0c0d8eb4059f9ee6/reviews-390x844-open-panel.png",
+      "sha256": "sha256:99fe5e0f3573688a8ac4b4cad23bf0372e3f56ac51d6dae56eaafa2a3864f8e0"
+    },
+    {
+      "media_type": "application/json",
+      "path": "evidence/aquarium/E27-T5/external-handoff/89a160a5a352c8726fd3416dac9b1049808ac0e8640b148d0c0d8eb4059f9ee6/scenarios.json",
+      "sha256": "sha256:126ad1e3f45e49718c5269daa95f60aae02e0fc0b91680c4a3610bce5372d37e"
+    }
+  ],
+  "purpose": "external-handoff",
+  "schema": "aquarium.promoted-evidence/v1",
+  "source": {
+    "tool": "gul-init05-acceptance"
+  },
+  "target": {
+    "capture_kind": "release-app-executable",
+    "content_sha256": "sha256:89a160a5a352c8726fd3416dac9b1049808ac0e8640b148d0c0d8eb4059f9ee6",
+    "git_head": "163ae103c35420143d8c892b9ad39a3de71cd669"
+  },
+  "work_unit": {
+    "id": "E27-T5",
+    "kind": "task"
+  }
+}

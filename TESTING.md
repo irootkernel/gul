@@ -595,6 +595,46 @@ env -u GUL_E27_MULGAE_BIN bash scripts/with-test-go.sh go test -v -count=1 ./int
   and verifies Mulgae Reviews continues serving fresh live reads cleanly on
   both local and remote ingresses (`R2-25`).
 
+### E27-T5 INIT-05 acceptance campaign
+
+Run from the Gul repository root on interactive macOS arm64 with the pinned Go
+toolchain (`bash scripts/with-test-go.sh`), Python 3.11+, `/usr/bin/sqlite3`,
+Chrome, and `playwright-cli`. The runner in `test/acceptance/init05/` verifies
+all five pinned Gate K5 executables in `../.producer-packets/init05-bins/`
+before execution (`haepari-v0.1.2` `cfd557f6…`, `haepari-v0.1.1` `c63794df…`,
+`mulgae-epic022` `b753b681…`, `mulgae-epic021` `56f63b4a…`, and `mulgae-027e31a`
+`fe52c9af…`), builds one release-tagged `Gul Candidate.app`, runs Scenarios 1–6,
+§5.3 security/privacy/cadence checks, and §5.4 R2-25/`E26-FB-002`/D50/incompatibility/real
+K5-4 SQLite `STORAGE_UNAVAILABLE` checks across headed remote Chrome (`390x844`,
+`desktop_authority: false`), desktop Chrome (`1440x900`, `local_ingress: true`),
+and native `Candidate.app AX`, enforces D52/D33 isolation (`sandbox-exec`
+write-denial on `~/.dolgorae`, `~/Library/Application Support/Gul`, `~/.sorage`,
+`~/.haepari*`, and non-test project `.mulgae/` directories; short
+`/private/tmp/e27h*` Haepari roots; explicit `HAEPARI_HOME` on every real Mulgae
+write run), records `0/0/0` post-run cleanup (`E26-FB-004`), and promotes an
+`aquarium.promoted-evidence/v1` package under
+`evidence/aquarium/E27-T5/external-handoff/<candidate_sha256>/` (including both
+`E26-FB-005` open-panel PNG screenshots).
+
+```sh
+bash scripts/with-test-go.sh python3 -B test/acceptance/init05/run.py --preflight
+
+receipt_dir=$(mktemp -d /tmp/gul-init05-receipt.XXXXXX)
+bash scripts/with-test-go.sh python3 -B test/acceptance/init05/run.py \
+  --bins-dir "$PWD/../.producer-packets/init05-bins" \
+  --receipt "$receipt_dir/receipt.json" \
+  --allow-dirty \
+  --expected-head 163ae103c35420143d8c892b9ad39a3de71cd669 \
+  --promote-dir "$PWD/evidence/aquarium/E27-T5"
+
+python3 -B test/acceptance/init05/run.py \
+  --verify evidence/aquarium/E27-T5/external-handoff/89a160a5a352c8726fd3416dac9b1049808ac0e8640b148d0c0d8eb4059f9ee6/manifest.json
+```
+
+See [test/acceptance/init05/README.md](test/acceptance/init05/README.md) for
+fixture details and honest `unverified` disclosures (`physical_handset`,
+`shared_system_haepari_registration`).
+
 ### E26-T2 / E27-T2 Mulgae observation contract
 
 Run from the Gul repository root with prepared dependency caches, loopback and

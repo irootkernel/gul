@@ -1,0 +1,422 @@
+{
+  "app": {
+    "build_tags": [
+      "release"
+    ],
+    "channel": "candidate",
+    "files": {
+      "Gul Candidate.app/Contents/Info.plist": {
+        "mode": "0644",
+        "path": "Gul Candidate.app/Contents/Info.plist",
+        "sha256": "23960846f73663b54ba4be47a9a189f005c17008c8bec4bddbe3acf08be3e268"
+      },
+      "Gul Candidate.app/Contents/MacOS/gul": {
+        "mode": "0755",
+        "path": "Gul Candidate.app/Contents/MacOS/gul",
+        "sha256": "89a160a5a352c8726fd3416dac9b1049808ac0e8640b148d0c0d8eb4059f9ee6"
+      }
+    },
+    "manifest_sha256": "sha256:686ab5907dcc11635c9e95a602c0bbed31dbfc5bff8cac7acbf4411d8b9e65c2"
+  },
+  "argv_trace": {
+    "verified_binary_sha256": {
+      "haepari-v0.1.1": "sha256:c63794dff088d05e6236d45a42a69ba70cd1b461b315b56a1ad36d7a9bd727d1",
+      "haepari-v0.1.2": "sha256:cfd557f6182adcc11bba7e1f132b934aa22363c0c3b37f81937d323a68db4cc5",
+      "mulgae-027e31a": "sha256:fe52c9af7ce1bceddc2b49ec78d8909032c5d6a1e7f3d8eea4a497fc102f0e10",
+      "mulgae-epic021": "sha256:56f63b4a2ff38741e0ce87f1e43ffa525172d5476465c4f05a884b17ed21adec",
+      "mulgae-epic022": "sha256:b753b681a2b0cb384d55f96877836285ebc919efef08d629211eee9702d956d0"
+    }
+  },
+  "candidate_sha256": "sha256:89a160a5a352c8726fd3416dac9b1049808ac0e8640b148d0c0d8eb4059f9ee6",
+  "cli": {
+    "haepari-v0.1.1": {
+      "commit": "cc50d76a3fd1632f985f1c5fc375bc92d99c679a",
+      "name": "haepari",
+      "platform": "darwin/arm64",
+      "sha256": "sha256:c63794dff088d05e6236d45a42a69ba70cd1b461b315b56a1ad36d7a9bd727d1",
+      "version": "0.1.1"
+    },
+    "haepari-v0.1.2": {
+      "commit": "ddea3fcc4b15371af27aa311af45973462beb067",
+      "name": "haepari",
+      "platform": "darwin/arm64",
+      "sha256": "sha256:cfd557f6182adcc11bba7e1f132b934aa22363c0c3b37f81937d323a68db4cc5",
+      "version": "0.1.2"
+    },
+    "mulgae-027e31a": {
+      "commit": "027e31ac1ee256d3ebfedda0ca6de9a030236e3e",
+      "errors": [],
+      "name": "mulgae",
+      "read_schemas": [],
+      "sha256": "sha256:fe52c9af7ce1bceddc2b49ec78d8909032c5d6a1e7f3d8eea4a497fc102f0e10",
+      "version": "v0.1.29"
+    },
+    "mulgae-epic021": {
+      "commit": "e29db95029840852dcfd7504a7f387709369b451",
+      "errors": [
+        {
+          "action_class": "fix_request",
+          "code": "invalid_command_usage",
+          "exit_code": 2,
+          "retryable": false
+        },
+        {
+          "action_class": "fix_request",
+          "code": "cursor_invalid",
+          "exit_code": 2,
+          "retryable": false
+        },
+        {
+          "action_class": "refresh",
+          "code": "cursor_mismatch",
+          "exit_code": 2,
+          "retryable": false
+        },
+        {
+          "action_class": "fix_request",
+          "code": "read_continuation_incomplete",
+          "exit_code": 2,
+          "retryable": false
+        },
+        {
+          "action_class": "refresh",
+          "code": "publication_receipt_mismatch",
+          "exit_code": 2,
+          "retryable": false
+        },
+        {
+          "action_class": "refresh",
+          "code": "content_digest_mismatch",
+          "exit_code": 2,
+          "retryable": false
+        },
+        {
+          "action_class": "refresh",
+          "code": "project_binding_mismatch",
+          "exit_code": 2,
+          "retryable": false
+        },
+        {
+          "action_class": "fix_request",
+          "code": "configuration_rejected",
+          "exit_code": 2,
+          "retryable": false
+        },
+        {
+          "action_class": "unavailable",
+          "code": "artifact_unavailable",
+          "exit_code": 7,
+          "retryable": false
+        },
+        {
+          "action_class": "operator_repair",
+          "code": "retired_provider_artifact",
+          "exit_code": 7,
+          "retryable": false
+        },
+        {
+          "action_class": "operator_repair",
+          "code": "unsafe_source",
+          "exit_code": 8,
+          "retryable": false
+        },
+        {
+          "action_class": "operator_repair",
+          "code": "security_rejected",
+          "exit_code": 8,
+          "retryable": false
+        },
+        {
+          "action_class": "retry",
+          "code": "request_cancelled",
+          "exit_code": 9,
+          "retryable": true
+        },
+        {
+          "action_class": "operator_repair",
+          "code": "internal_failure",
+          "exit_code": 10,
+          "retryable": false
+        }
+      ],
+      "name": "mulgae",
+      "read_schemas": [
+        {
+          "class": "read",
+          "command": "runs list",
+          "local_effects": [
+            "lock"
+          ],
+          "remote": true,
+          "schema": "mulgae.runs-list/v1",
+          "target": "project"
+        },
+        {
+          "class": "read",
+          "command": "status",
+          "local_effects": [
+            "lock"
+          ],
+          "remote": true,
+          "schema": "mulgae.run-status/v1",
+          "target": "project"
+        },
+        {
+          "class": "read",
+          "command": "inspect",
+          "local_effects": [
+            "lock"
+          ],
+          "remote": true,
+          "schema": "mulgae.review-inspection/v1",
+          "target": "project"
+        },
+        {
+          "class": "read",
+          "command": "findings",
+          "local_effects": [
+            "lock"
+          ],
+          "remote": true,
+          "schema": "mulgae.review-findings/v1",
+          "target": "project"
+        },
+        {
+          "class": "read",
+          "command": "read-finding",
+          "local_effects": [
+            "lock"
+          ],
+          "remote": false,
+          "schema": "mulgae.finding-content/v1",
+          "target": "project"
+        },
+        {
+          "class": "read",
+          "command": "read-report",
+          "local_effects": [
+            "lock"
+          ],
+          "remote": false,
+          "schema": "mulgae.report-content/v1",
+          "target": "project"
+        },
+        {
+          "class": "read",
+          "command": "context",
+          "remote": true,
+          "schema": "mulgae.project-context/v1",
+          "target": "project"
+        }
+      ],
+      "sha256": "sha256:56f63b4a2ff38741e0ce87f1e43ffa525172d5476465c4f05a884b17ed21adec",
+      "version": "v0.1.29"
+    },
+    "mulgae-epic022": {
+      "commit": "f7032f490c7ca34f9421efde1ad66be18ef5f466",
+      "errors": [
+        {
+          "action_class": "fix_request",
+          "code": "invalid_command_usage",
+          "exit_code": 2,
+          "retryable": false
+        },
+        {
+          "action_class": "fix_request",
+          "code": "cursor_invalid",
+          "exit_code": 2,
+          "retryable": false
+        },
+        {
+          "action_class": "refresh",
+          "code": "cursor_mismatch",
+          "exit_code": 2,
+          "retryable": false
+        },
+        {
+          "action_class": "fix_request",
+          "code": "read_continuation_incomplete",
+          "exit_code": 2,
+          "retryable": false
+        },
+        {
+          "action_class": "refresh",
+          "code": "publication_receipt_mismatch",
+          "exit_code": 2,
+          "retryable": false
+        },
+        {
+          "action_class": "refresh",
+          "code": "content_digest_mismatch",
+          "exit_code": 2,
+          "retryable": false
+        },
+        {
+          "action_class": "refresh",
+          "code": "project_binding_mismatch",
+          "exit_code": 2,
+          "retryable": false
+        },
+        {
+          "action_class": "fix_request",
+          "code": "configuration_rejected",
+          "exit_code": 2,
+          "retryable": false
+        },
+        {
+          "action_class": "unavailable",
+          "code": "artifact_unavailable",
+          "exit_code": 7,
+          "retryable": false
+        },
+        {
+          "action_class": "operator_repair",
+          "code": "retired_provider_artifact",
+          "exit_code": 7,
+          "retryable": false
+        },
+        {
+          "action_class": "operator_repair",
+          "code": "unsafe_source",
+          "exit_code": 8,
+          "retryable": false
+        },
+        {
+          "action_class": "operator_repair",
+          "code": "security_rejected",
+          "exit_code": 8,
+          "retryable": false
+        },
+        {
+          "action_class": "retry",
+          "code": "request_cancelled",
+          "exit_code": 9,
+          "retryable": true
+        },
+        {
+          "action_class": "operator_repair",
+          "code": "internal_failure",
+          "exit_code": 10,
+          "retryable": false
+        }
+      ],
+      "name": "mulgae",
+      "read_schemas": [
+        {
+          "class": "read",
+          "command": "runs list",
+          "local_effects": [
+            "lock"
+          ],
+          "remote": true,
+          "schema": "mulgae.runs-list/v1",
+          "target": "project"
+        },
+        {
+          "class": "read",
+          "command": "status",
+          "local_effects": [
+            "lock"
+          ],
+          "remote": true,
+          "schema": "mulgae.run-status/v1",
+          "target": "project"
+        },
+        {
+          "class": "read",
+          "command": "inspect",
+          "local_effects": [
+            "lock"
+          ],
+          "remote": true,
+          "schema": "mulgae.review-inspection/v1",
+          "target": "project"
+        },
+        {
+          "class": "read",
+          "command": "findings",
+          "local_effects": [
+            "lock"
+          ],
+          "remote": true,
+          "schema": "mulgae.review-findings/v1",
+          "target": "project"
+        },
+        {
+          "class": "read",
+          "command": "read-finding",
+          "local_effects": [
+            "lock"
+          ],
+          "remote": false,
+          "schema": "mulgae.finding-content/v1",
+          "target": "project"
+        },
+        {
+          "class": "read",
+          "command": "read-report",
+          "local_effects": [
+            "lock"
+          ],
+          "remote": false,
+          "schema": "mulgae.report-content/v1",
+          "target": "project"
+        },
+        {
+          "class": "read",
+          "command": "context",
+          "remote": true,
+          "schema": "mulgae.project-context/v1",
+          "target": "project"
+        }
+      ],
+      "sha256": "sha256:b753b681a2b0cb384d55f96877836285ebc919efef08d629211eee9702d956d0",
+      "version": "v0.1.29-0.20261216012435-f7032f490c7c"
+    }
+  },
+  "direct_registrations": [
+    "haepari-v0.1.2",
+    "mulgae-epic022"
+  ],
+  "fake_grok_sha256": "sha256:216ef81a22eeee7153ab445a65fa75c4163ba53213e0a3f77005b0c431483a4d",
+  "fake_hc_sha256": "sha256:924f169b8cc5e485bc3884449d711642b44d0b50292c8f5f0e37e44e76cd6cec",
+  "fixture_sha256": "sha256:e61afe7358946fea2af005d919abd4ef51a2b68eeaa16a25753c918dbc316e33",
+  "git_head": "163ae103c35420143d8c892b9ad39a3de71cd669",
+  "source": {
+    "dirty": true,
+    "git_head": "163ae103c35420143d8c892b9ad39a3de71cd669",
+    "production_files_changed": 0,
+    "tracked_changes": [],
+    "untracked_files": [
+      {
+        "path": "test/acceptance/init05/README.md",
+        "sha256": "9515c9c5bca9d3c64e0a3e0bae57f3103f0f8886c79fc7d358cdc9b1ec7fb38a"
+      },
+      {
+        "path": "test/acceptance/init05/cmd/fake-grok/main.go",
+        "sha256": "dfd4bb9e2d7cda7e13207cd1241946531752b787dfe746bd59b33d48a8303ea7"
+      },
+      {
+        "path": "test/acceptance/init05/cmd/fake-hc/main.go",
+        "sha256": "794f99b2fd9d9dbbd6bbf09cb3bb7ec54b59657939a7c3a7bb694899dde44893"
+      },
+      {
+        "path": "test/acceptance/init05/cmd/fixture/main.go",
+        "sha256": "4fb43eba6e2b33b25b4e1ae1b3bef1d7d25b8dc322e375f10f892decefdee54c"
+      },
+      {
+        "path": "test/acceptance/init05/evidence.py",
+        "sha256": "35d78e38b41605c6314db380595f2449099bfc502f6a30bc80ba317ac82aa6a6"
+      },
+      {
+        "path": "test/acceptance/init05/run.py",
+        "sha256": "911ae9baebbfa448a1a6257b99e1bfc90728e0b72cf9df0a845164c14bb57872"
+      },
+      {
+        "path": "test/acceptance/init05/scenarios.py",
+        "sha256": "77e71698339478eb56a6bb1c17af688ebba5c2eaff61d26ec5b2e1f8f03b8baa"
+      }
+    ],
+    "working_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  }
+}

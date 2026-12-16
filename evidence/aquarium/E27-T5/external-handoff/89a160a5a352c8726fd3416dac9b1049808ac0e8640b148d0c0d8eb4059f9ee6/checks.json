@@ -1,0 +1,149 @@
+{
+  "chrome_version": "Google Chrome 159.0.8154.107",
+  "cleanup": {
+    "remaining_processes": 0,
+    "remaining_scratch": 0,
+    "remaining_sockets": 0,
+    "suppressed_eperm_count": 0
+  },
+  "commands": {
+    "TestToolReadOnly": 0,
+    "git diff --check": 0,
+    "make app": 0,
+    "make check": 0,
+    "scripts/check-sot.sh": 0,
+    "scripts/test-sot.mjs": 0
+  },
+  "live_seconds": 548.502,
+  "native_ax_trusted": true,
+  "protected_after": {
+    "dolgorae-home": {
+      "entries": 414,
+      "exists": true,
+      "metadata_sha256": "sha256:be5d69365eabad214975aae3f0f8cdc01830f56d136ba06cf75654e3337ca400"
+    },
+    "gul-app-support": {
+      "entries": 7,
+      "exists": true,
+      "metadata_sha256": "sha256:22d9b6120530d05663309420e51f1da0143d92647c056d7905389e21d7556015"
+    },
+    "haepari-default": {
+      "entries": 0,
+      "exists": false,
+      "metadata_sha256": "sha256:37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+    },
+    "project-gul-mulgae": {
+      "entries": 3,
+      "exists": true,
+      "metadata_sha256": "sha256:3dfdee7158fa9a69520aefa80e7caed8b1642ab56417550cf9b841dcb95a917c"
+    },
+    "project-mulgae-mulgae": {
+      "entries": 3,
+      "exists": true,
+      "metadata_sha256": "sha256:9dd277987fa77e52dffb63dc986c0136040df6e8f4edbb733b846668602c688a"
+    },
+    "sorage-home-static": {
+      "entries": 628,
+      "exists": true,
+      "metadata_sha256": "sha256:26604d6e2a38365ea1ea22ffed7d97ff7d001dbd68d0cf8e8a3f62d07932aaa1"
+    }
+  },
+  "protected_before": {
+    "dolgorae-home": {
+      "entries": 414,
+      "exists": true,
+      "metadata_sha256": "sha256:be5d69365eabad214975aae3f0f8cdc01830f56d136ba06cf75654e3337ca400"
+    },
+    "gul-app-support": {
+      "entries": 7,
+      "exists": true,
+      "metadata_sha256": "sha256:22d9b6120530d05663309420e51f1da0143d92647c056d7905389e21d7556015"
+    },
+    "haepari-default": {
+      "entries": 0,
+      "exists": false,
+      "metadata_sha256": "sha256:37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+    },
+    "project-gul-mulgae": {
+      "entries": 3,
+      "exists": true,
+      "metadata_sha256": "sha256:3dfdee7158fa9a69520aefa80e7caed8b1642ab56417550cf9b841dcb95a917c"
+    },
+    "project-mulgae-mulgae": {
+      "entries": 3,
+      "exists": true,
+      "metadata_sha256": "sha256:9dd277987fa77e52dffb63dc986c0136040df6e8f4edbb733b846668602c688a"
+    },
+    "sorage-home-static": {
+      "entries": 628,
+      "exists": true,
+      "metadata_sha256": "sha256:26604d6e2a38365ea1ea22ffed7d97ff7d001dbd68d0cf8e8a3f62d07932aaa1"
+    }
+  },
+  "system_haepari_after": {
+    "haepari-release": {
+      "entries": 39057,
+      "exists": true,
+      "metadata_sha256": "sha256:6c7462627d864b4ffb21427cfbc2f5e4e829dc8f86a6298ff4a1ef2e939edfc5"
+    }
+  },
+  "system_haepari_before": {
+    "haepari-release": {
+      "entries": 39057,
+      "exists": true,
+      "metadata_sha256": "sha256:b803faf14f33df29e9eff25516fc3b6749b28b8094cea179784120be4d8d2c31"
+    }
+  },
+  "system_haepari_isolation": {
+    "explicit_isolated_haepari_home": true,
+    "gul_seatbelt_write_denied_for_haepari_release": true,
+    "metadata_changed_during_run": true,
+    "metadata_diff": {
+      "added_entries": 0,
+      "after_entry_count": 39057,
+      "before_entry_count": 39057,
+      "changed_entries": 2,
+      "changed_field_categories": [
+        "ctime_ns",
+        "mtime_ns"
+      ],
+      "metadata_changed_during_run": true,
+      "mtime_only_changes": 2,
+      "non_mtime_changes": 0,
+      "removed_entries": 0
+    },
+    "nested_mulgae_runs_unsandboxed_with_isolated_haepari_home": true,
+    "traced_artifacts_scanned": 546,
+    "zero_traced_system_haepari_refs": true
+  },
+  "system_sorage_after": {
+    "sorage-home": {
+      "entries": 631,
+      "exists": true,
+      "metadata_sha256": "sha256:3f0ecab71a7121268b175b19e491a7a752321b93ec402df8675c38471bf1cd4a"
+    }
+  },
+  "system_sorage_before": {
+    "sorage-home": {
+      "entries": 631,
+      "exists": true,
+      "metadata_sha256": "sha256:3f0ecab71a7121268b175b19e491a7a752321b93ec402df8675c38471bf1cd4a"
+    }
+  },
+  "system_sorage_isolation": {
+    "gul_seatbelt_write_denied_for_sorage": true,
+    "metadata_changed_during_run": false,
+    "metadata_diff": {
+      "added_entries": 0,
+      "after_entry_count": 631,
+      "before_entry_count": 631,
+      "changed_entries": 0,
+      "changed_field_categories": [],
+      "metadata_changed_during_run": false,
+      "mtime_only_changes": 0,
+      "non_mtime_changes": 0,
+      "removed_entries": 0
+    },
+    "zero_sorage_integration": true
+  }
+}
