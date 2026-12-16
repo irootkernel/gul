@@ -450,7 +450,7 @@ func (h *Isolated) Seed(t testing.TB) Seeded {
 		h.Capture(t, "/v1/resources/e26-local", ""), h.Capture(t, "/v1/jobs", ""), h.Capture(t, "/v1/jobs", "limit=1"),
 		h.Capture(t, "/v1/jobs/"+s.ManualJob, ""), manualEvents)
 	for _, capture := range s.Live {
-		for _, key := range []string{"request_key", "grant_id", "request_id", "next_cursor", "object_id", "submitted_digest", "input_digest"} {
+		for _, key := range []string{"request_key", "grant_id", "request_id", "next_cursor", "object_id", "input_digest"} {
 			var doc any
 			if json.Unmarshal(capture.Body, &doc) == nil {
 				if value := findString(doc, key); value != "" {

@@ -128,6 +128,7 @@ export function parseEventsPage(value: unknown): EventsPage {
 export const parseResources = (data: Record<string, unknown>) => list(data, "resources").map(parseResource);
 export const parseJobs = (data: Record<string, unknown>) => list(data, "jobs").map(parseJob);
 export const parseLocks = (data: Record<string, unknown>) => list(data, "requests").map(parseLock);
+export const parseMore = (data: Record<string, unknown>) => bool(data, "more") === true;
 
 /** The Gul page token: absent, or an object with a non-empty string next_cursor. */
 export function parsePage(value: unknown): string | undefined {

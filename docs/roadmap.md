@@ -5,7 +5,7 @@
 | Role | Sole authority for task identity, order, status, dependencies, and phase |
 | Revision | 2026-12-02 Registered D50 and E20-T0 for Dolgorae-optional cockpit operation in INIT-02 after Epic E19 and INIT-01 completion (`6c33308`). E18..E33 were registered on 2026-11-29 under D31..D46 |
 | Active Task | None |
-| Next | E27-T1 |
+| Next | E27-T2 |
 | Required provider | Dolgorae v2 daemon over the verified local Unix socket by default (D32); from E20-T0 onward Dolgorae is optional at runtime and can be disabled or set to manual start without blocking other cockpit areas (D50) |
 
 The E14 assembly and E2-T0 published v0.1.3 qualification are historical. Section 6 records the cutover shipped in Gul v0.1.0.
@@ -339,7 +339,7 @@ the roadmap owns membership, order and status.
 | E24 | Completed | [INIT-04](initiatives/INIT-04-docs-sync-and-usage.md) Preparation: read-only Sanho docs sync on v0.2.10 and Gaebokchi usage on current output | [Cockpit](todo/GUL-COCKPIT.md) |
 | E25 | Completed | [INIT-04](initiatives/INIT-04-docs-sync-and-usage.md) Integration: Sanho and Gaebokchi handshakes, Sanho polling, period and reset; INIT-04 acceptance | [Cockpit](todo/GUL-COCKPIT.md) |
 | E26 | Completed | [INIT-05](initiatives/INIT-05-resources-and-reviews.md) Preparation: read-only Haepari resources and Mulgae reviews on reusable contract fixtures with env- and SHA-256-gated isolated `haepari v0.1.1` and Mulgae `027e31a` checks | [Cockpit](todo/GUL-COCKPIT.md) |
-| E27 | Planned | [INIT-05](initiatives/INIT-05-resources-and-reviews.md) Integration: Haepari observer and Mulgae observation contracts with attribution; INIT-05 acceptance with lock and resource contention | [Cockpit](todo/GUL-COCKPIT.md) |
+| E27 | In Progress | [INIT-05](initiatives/INIT-05-resources-and-reviews.md) Integration: Haepari observer and Mulgae observation contracts with attribution; INIT-05 acceptance with lock and resource contention | [Cockpit](todo/GUL-COCKPIT.md) |
 | E28 | Planned | [INIT-06](initiatives/INIT-06-handoffs-and-memos.md) Preparation: Handoff and Memo views and recovery on the current Sorage API | [Cockpit](todo/GUL-COCKPIT.md) |
 | E29 | Planned | [INIT-06](initiatives/INIT-06-handoffs-and-memos.md) Integration: Sorage service profile and Channel reads; Sorage parity gate as INIT-06 acceptance | [Cockpit](todo/GUL-COCKPIT.md) |
 | E30 | Planned | [INIT-07](initiatives/INIT-07-cross-tool-correlation.md) Preparation: correlation graph and cross-link views | [Cockpit](todo/GUL-COCKPIT.md) |
@@ -928,7 +928,7 @@ delivered contracts, and E27-T5 passes.
 
 | Task | Phase | Status | Predecessors | Owned result and verification |
 | --- | --- | --- | --- | --- |
-| E27-T1 | Post-release | Planned | E26-T4; K5: Haepari and Mulgae observation contracts | Haepari observer contract cutover and `REQ-HAEPARI-*` update: switch fixture pins to the delivered `EPIC-011` build, finalize `Describe`, manifest, `wait` wire format with epoch re-read, attribution, active filters and event display allowlist, and document operator Settings registration and `installation_id` lookup for the system-installed Haepari in `docs/operations.md` (read-only, D14, D52; noting upgrading or restarting the system Haepari controller stays outside both Haepari `EPIC-011` and Gul (D33) under separate Master authorization while keeping every `E26` and `E27` run strictly on isolated temporary installations) |
+| E27-T1 | Post-release | Completed | E26-T4; K5: Haepari and Mulgae observation contracts | Haepari observer contract cutover and `REQ-HAEPARI-*` update: switch fixture pins to the delivered `EPIC-011` build, finalize `Describe`, manifest, `wait` wire format with epoch re-read, attribution, active filters and event display allowlist, and document operator Settings registration and `installation_id` lookup for the system-installed Haepari in `docs/operations.md` (read-only, D14, D52; noting upgrading or restarting the system Haepari controller stays outside both Haepari `EPIC-011` and Gul (D33) under separate Master authorization while keeping every `E26` and `E27` run strictly on isolated temporary installations) |
 | E27-T2 | Post-release | Planned | E27-T1 | Mulgae observation contract cutover and `REQ-MULGAE-*` update: switch fixture pins to the delivered `EPIC-021`/`EPIC-022` build, finalize `--output aquarium-json`, `--project-root`, `runs list` opaque change marker (`source.revision`), `read_schemas`, context refs and filters, and Haepari lock attribution |
 | E27-T3 | Post-release | Planned | E27-T2 | Haepari qualification against an isolated temporary Haepari installation, including R1-40 `STORAGE_UNAVAILABLE` fault-double verification |
 | E27-T4 | Post-release | Planned | E27-T3 | Mulgae qualification on real Mulgae runs in isolated projects, setting `HAEPARI_HOME` explicitly to the isolated temporary Haepari installation (D52) |

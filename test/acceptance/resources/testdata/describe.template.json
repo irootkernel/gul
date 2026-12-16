@@ -1,7 +1,7 @@
 {
  "schema": "aquarium.describe/v1",
  "tool": "haepari",
- "tool_version": "epic-011-draft",
+ "tool_version": "0.1.2",
  "instance_id": "",
  "peer_check": "uid",
  "protocol_version": 0,
@@ -33,7 +33,17 @@
  ],
  "capabilities": [
   "managed-execution/v1",
+  "durable-observation/v1",
+  "advisory-lock/v1",
+  "managed-recovery/v1",
+  "artifact-delivery/v1",
+  "evidence-retention/v1",
+  "job-evidence-recovery/v1",
+  "persistent-guest-identity/v1",
+  "attribution/v1",
+  "observer-reads/v1",
   "controller-observation/v1",
-  "attribution/v1"
- ]
+  "observer-profile/v1"
+ ],
+ "content_origins": []
 }

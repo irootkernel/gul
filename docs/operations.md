@@ -36,6 +36,38 @@ Dolgorae has a built-in row. The Mac app shows the active Manager's socket and
 v2 probe status alongside Gul's pinned consumer OpenAPI digest. The remote
 registry omits Dolgorae while it is disabled.
 
+### Register Haepari for Resources
+
+In Mac Settings (**설정 → 도구 등록 및 상태**), register the system-installed
+Haepari read-only in global scope (D14, D52): enter the explicit absolute
+state root directory (for example, the physical path of `~/.haepari` when
+registering the system installation), set the `protocol-range` pin (`min: 1`,
+open-ended or bounded to `[1, 2)`), and enter the controller's persisted
+`installation_id`. Gul resolves the state root with `EvalSymlinks`, persists
+the physical path, and requires `<root>/control.sock` to fit within macOS's
+103-byte Unix socket limit both at save and at connect.
+
+Look up `installation_id` directly from the running Haepari controller rather
+than computing it from the directory path: read `data.installation_id` with
+`HAEPARI_HOME="$registered_root" haepari locks list --json`, or read
+`instance_id` from `GET /aquarium/v1/describe` (or `data.installation_id` from
+`GET /v1/hello`) over `<root>/control.sock`. Haepari creates `installation_id`
+once on first start (`local-<16 hex>` derived from the initial root path) and
+persists it across restarts and relocations; after a relocation it no longer
+equals the hash of the current path, so never recompute it from the path.
+Wiping and recreating a store at the same path reuses the same
+`installation_id` (distinguished at runtime only by an epoch change triggering
+full resynchronization). Always pair the pinned `installation_id` with the
+explicit state root, and use Haepari's relocation procedure rather than
+copying a root directory manually.
+
+Gul connects strictly read-only over `<root>/control.sock` and never starts,
+stops, upgrades, or restarts Haepari. Upgrading or restarting the system
+Haepari controller stays outside both Haepari `EPIC-011` and Gul (D33) under
+separate Master authorization. All `E26` and `E27` runs — including manual
+verification — use isolated temporary Haepari installations exclusively and
+never connect to, query, or mutate the system Haepari installation.
+
 ### Register Sanho for Docs sync
 
 Register the absolute Sanho executable and the lower-bound version pin

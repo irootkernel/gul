@@ -144,13 +144,13 @@
     "resource_occupancy": 1,
     "global_occupancy": 1,
     "capacity_delta": 0,
-    "event_cursor": 7,
-    "suite": "receipt-placement",
-    "context_refs": [
-     "aq:git:repo:b35b011f64300b607d14660a473628144341289a4ebf13279f162cc9ccd6ac21"
-    ]
+    "event_cursor": 7
    },
-   "queue_position": 1
+   "queue_position": 1,
+   "suite": "queued-suite",
+   "context_refs": [
+    "aq:git:repo:b35b011f64300b607d14660a473628144341289a4ebf13279f162cc9ccd6ac21"
+   ]
   }
  ],
  "locks": [
@@ -223,7 +223,7 @@
    {
     "cursor": 2,
     "job_id": "job-auto",
-    "kind": "started",
+    "kind": "run_intent",
     "payload": {
      "grant_id": "canary-grant-id"
     }
@@ -262,7 +262,7 @@
    {
     "cursor": 6,
     "job_id": "job-manual",
-    "kind": "started",
+    "kind": "run_intent",
     "payload": {
      "grant_id": "canary-grant-id"
     }

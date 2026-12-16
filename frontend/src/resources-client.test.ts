@@ -31,7 +31,7 @@ test("each read sends its exact body at its queue class and passes the page toke
     {cls: "backfill", input: {tool: "haepari", operation: "jobs.list", arguments: {query: {limit: "100", active: "1", cursor: "opaque-2"}}}},
     {cls: "backfill", input: {tool: "haepari", operation: "jobs.list", arguments: {query: {limit: "100", cursor: "opaque-3"}}}},
     {cls: "list", input: {tool: "haepari", operation: "resources.list", arguments: {query: {limit: "100"}}}},
-    {cls: "list", input: {tool: "haepari", operation: "locks.list", arguments: {query: {limit: "100"}}}},
+    {cls: "list", input: {tool: "haepari", operation: "locks.list", arguments: {query: {limit: "100", active: "1"}}}},
     {cls: "inspect", input: {tool: "haepari", operation: "inspect", arguments: {params: {id: "job-1"}}}},
     {cls: "backfill", input: {tool: "haepari", operation: "events", arguments: {params: {id: "job-1"}, query: {after: "6", limit: "1000"}}}},
   ] as never);
@@ -87,9 +87,9 @@ test("results classify by class, then by status (§1.7)", async () => {
   }
   expect(classifyFailure(503, undefined)).toBe("unavailable");
   const empty = await createResourcesClient(recordingQueue(() => Response.json({state: "empty", observed_at})).queue, noRequest).jobs(true, signal());
-  expect(empty).toEqual({ok: true, value: {rows: []}, observedAt: observed_at});
-  const rows = await createResourcesClient(recordingQueue(() => Response.json({state: "current", data: {requests: [lockDoc(1, "queued")], now: observed_at}, observed_at})).queue, noRequest).locks(signal());
-  expect(rows).toMatchObject({ok: true, value: {now: observed_at, rows: [{sequence: 1}]}});
+  expect(empty).toEqual({ok: true, value: {rows: [], more: false}, observedAt: observed_at});
+  const rows = await createResourcesClient(recordingQueue(() => Response.json({state: "current", data: {requests: [lockDoc(1, "queued")], more: true, now: observed_at}, observed_at})).queue, noRequest).locks(signal());
+  expect(rows).toMatchObject({ok: true, value: {now: observed_at, more: true, rows: [{sequence: 1}]}});
 });
 
 test("an aborted read rejects instead of classifying", async () => {

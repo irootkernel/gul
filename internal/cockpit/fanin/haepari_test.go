@@ -833,3 +833,171 @@ func TestHaepariLiveLossFrame(t *testing.T) {
 		})
 	}
 }
+
+// E26-FB-001 / G-17: the first post-fault wait uses WaitRecovery (1 s) so an
+// idle controller recovers promptly instead of waiting 25 s, while a failing
+// recovery wait keeps waitRetry escalated and never flaps.
+func TestHaepariPostFaultRecoveryUsesShortWait(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		type marker = serviceclient.ChangeMarker
+		const epoch = "00000000000000000000000000000001"
+		var waitDown atomic.Bool
+		var normalWaits, recoveryWaits atomic.Int32
+		waitDown.Store(true)
+		source := Source{Key: Key{Tool: domain.ToolHaepari, Stream: "changes.wait"}, DataKey: HaepariChangesDataKey,
+			Mode: "wait", InvalidationOnly: true, Remote: true}
+		source.Baseline = func(context.Context) (marker, error) { return marker{Epoch: epoch, Generation: 1}, nil }
+		source.Read = func(context.Context, string) (Observation, error) { return Observation{Native: []byte("{}")}, nil }
+		source.Wait = func(ctx context.Context, _ marker) (marker, error) {
+			normalWaits.Add(1)
+			if waitDown.Load() {
+				return marker{}, toolFailure("STORAGE_UNAVAILABLE", contracts.ActionUnavailable)
+			}
+			select {
+			case <-ctx.Done():
+				return marker{}, ctx.Err()
+			case <-time.After(25 * time.Second):
+				return marker{Epoch: epoch, Generation: 1}, nil
+			}
+		}
+		source.WaitRecovery = func(ctx context.Context, _ marker) (marker, error) {
+			recoveryWaits.Add(1)
+			if waitDown.Load() {
+				return marker{}, toolFailure("STORAGE_UNAVAILABLE", contracts.ActionUnavailable)
+			}
+			select {
+			case <-ctx.Done():
+				return marker{}, ctx.Err()
+			case <-time.After(time.Second):
+				return marker{Epoch: epoch, Generation: 1}, nil
+			}
+		}
+		b := fixtureBroker(source)
+		defer b.Close()
+		sub := subscribe(t, b, localViewer, Visible, "")
+		// Initial snapshot succeeds, first normal wait fails -> unavailable,
+		// then WaitRecovery fails under escalated 1s -> 2s -> 5s backoff.
+		time.Sleep(15 * time.Second)
+		synctest.Wait()
+		got := frames(t, sub)
+		if !slices.Equal(states(got), []string{"snapshot:current", "snapshot:unavailable"}) {
+			t.Fatalf("outage frames %v", states(got))
+		}
+		// Backoff stayed escalated (1 + 2 + 5 + 5 = 13 s -> ~4 recovery attempts, not 15).
+		if r := recoveryWaits.Load(); r < 2 || r > 5 {
+			t.Fatalf("recovery waits during 15 s outage = %d", r)
+		}
+		if normalWaits.Load() != 1 {
+			t.Fatalf("normal waits during outage = %d, want 1", normalWaits.Load())
+		}
+		// Controller becomes healthy while idle: recovers within one retry (<=5 s) + 1 s wait,
+		// well below the 25 s normal wait timeout.
+		waitDown.Store(false)
+		time.Sleep(7 * time.Second)
+		synctest.Wait()
+		if got := states(frames(t, sub)); !slices.Equal(got, []string{"snapshot:current"}) {
+			t.Fatalf("short-wait recovery frames %v", got)
+		}
+		recoveredCount := recoveryWaits.Load()
+		// After recovery, subsequent idle waits return to normal 25 s Wait, not WaitRecovery.
+		time.Sleep(5 * time.Second)
+		synctest.Wait()
+		if recoveryWaits.Load() != recoveredCount {
+			t.Fatalf("WaitRecovery called after recovery: %d -> %d", recoveredCount, recoveryWaits.Load())
+		}
+		if normalWaits.Load() < 2 {
+			t.Fatalf("did not return to normal Wait after recovery: %d", normalWaits.Load())
+		}
+	})
+}
+
+// If Wait fails at epoch A and the controller recovers at epoch B (A -> fault ->
+// B -> B), the worker preserves the last healthy epoch A across the outage and
+// emits a tool-wide resync rather than a plain current frame.
+func TestHaepariOutageEpochChangeEmitsResync(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		type marker = serviceclient.ChangeMarker
+		const (
+			epochA = "0000000000000000000000000000000a"
+			epochB = "0000000000000000000000000000000b"
+		)
+		var mu sync.Mutex
+		epoch := epochA
+		faulting := false
+		currentEpoch := func() string {
+			mu.Lock()
+			defer mu.Unlock()
+			return epoch
+		}
+		isFaulting := func() bool {
+			mu.Lock()
+			defer mu.Unlock()
+			return faulting
+		}
+		source := Source{Key: Key{Tool: domain.ToolHaepari, Stream: "changes.wait"}, DataKey: HaepariChangesDataKey,
+			Mode: "wait", InvalidationOnly: true, Remote: true}
+		source.Baseline = func(context.Context) (marker, error) {
+			if isFaulting() {
+				return marker{}, toolFailure("STORAGE_UNAVAILABLE", contracts.ActionUnavailable)
+			}
+			return marker{Epoch: currentEpoch(), Generation: 1}, nil
+		}
+		source.Read = func(context.Context, string) (Observation, error) { return Observation{Native: []byte("{}")}, nil }
+		faultHit := make(chan struct{}, 1)
+		source.Wait = func(ctx context.Context, after marker) (marker, error) {
+			if isFaulting() {
+				select {
+				case faultHit <- struct{}{}:
+				default:
+				}
+				return marker{}, toolFailure("STORAGE_UNAVAILABLE", contracts.ActionUnavailable)
+			}
+			// Fail once on the first wait at epoch A to enter the outage.
+			if after.Epoch == epochA {
+				mu.Lock()
+				faulting = true
+				mu.Unlock()
+				select {
+				case faultHit <- struct{}{}:
+				default:
+				}
+				return marker{}, toolFailure("STORAGE_UNAVAILABLE", contracts.ActionUnavailable)
+			}
+			select {
+			case <-ctx.Done():
+				return marker{}, ctx.Err()
+			case <-time.After(25 * time.Second):
+				return marker{Epoch: currentEpoch(), Generation: 1}, nil
+			}
+		}
+		source.WaitRecovery = func(ctx context.Context, _ marker) (marker, error) {
+			if isFaulting() {
+				return marker{}, toolFailure("STORAGE_UNAVAILABLE", contracts.ActionUnavailable)
+			}
+			select {
+			case <-ctx.Done():
+				return marker{}, ctx.Err()
+			case <-time.After(time.Second):
+				return marker{Epoch: currentEpoch(), Generation: 1}, nil
+			}
+		}
+		b := fixtureBroker(source)
+		defer b.Close()
+		sub := subscribe(t, b, localViewer, Visible, "")
+		<-faultHit
+		synctest.Wait()
+		if got := states(frames(t, sub)); !slices.Equal(got, []string{"snapshot:current", "snapshot:unavailable"}) {
+			t.Fatalf("initial + outage frames %v", got)
+		}
+		// Controller restarts onto epoch B while still idle (B -> B).
+		mu.Lock()
+		epoch = epochB
+		faulting = false
+		mu.Unlock()
+		time.Sleep(5 * time.Second)
+		synctest.Wait()
+		if got := states(frames(t, sub)); !slices.Equal(got, []string{"resync", "snapshot:current"}) {
+			t.Fatalf("recovery across epoch change frames %v, want [resync snapshot:current]", got)
+		}
+	})
+}

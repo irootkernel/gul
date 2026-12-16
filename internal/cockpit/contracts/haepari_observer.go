@@ -9,11 +9,11 @@ import (
 	"github.com/rootkernel/gul/internal/domain"
 )
 
-// The Haepari observer contract is Gul's non-normative EPIC-011 draft.
-// E27-T1 replaces both files and pins with the delivered EPIC-011 bytes.
+// The Haepari observer contract pins the released Haepari v0.1.2 (EPIC-011)
+// observer schema and operation manifest bytes.
 const (
-	HaepariObserverContractPin  = "sha256:c79e8c95c7234aca70c3afdbbde1f0af4037491dd4e512fa74b240317d145bea"
-	HaepariObserverManifestPin  = "sha256:e1686d9ba3ec4bbfc6e4139105650610c0e9660b999b245917446c10e2fc2338"
+	HaepariObserverContractPin  = "sha256:7be9c08bb512b46105698c5b6161510f1b951e8fb6f268ffc45d21f9453dd32e"
+	HaepariObserverManifestPin  = "sha256:de59765f090eae3696db8a2a52d0a987f41eedf80040c460502e1a131a87caa4"
 	HaepariObserverManifestPath = "/aquarium/v1/operations"
 	HaepariObserverProtocol     = "managed-execution/v1"
 )
@@ -70,7 +70,7 @@ func ClassifyHaepariDiscoveryError(status int, raw []byte) (RemoteError, bool) {
 
 func haepariResponseSchema(op Operation) json.RawMessage {
 	if op.ID == HaepariChangesEvent.Operation {
-		return json.RawMessage(`{"$ref":"#/$defs/change_marker"}`)
+		return json.RawMessage(`{"$ref":"#/$defs/changes_wait_response"}`)
 	}
 	return json.RawMessage(`{"$ref":"#/$defs/envelope"}`)
 }
@@ -99,8 +99,8 @@ var loadHaepariObserverContract = sync.OnceValues(func() (ManifestContract, erro
 	return index, nil
 })
 
-// HaepariObserverContract returns an independent copy of the verified draft
-// route index.
+// HaepariObserverContract returns an independent copy of the verified Haepari
+// v0.1.2 observer route index.
 func HaepariObserverContract() (ManifestContract, error) {
 	index, err := loadHaepariObserverContract()
 	if err != nil {
@@ -116,7 +116,7 @@ func HaepariObserverContract() (ManifestContract, error) {
 	return index, nil
 }
 
-// HaepariObserverManifest returns the verified embedded draft manifest.
+// HaepariObserverManifest returns the verified embedded Haepari v0.1.2 manifest.
 func HaepariObserverManifest() (Manifest, error) {
 	if _, err := loadHaepariObserverContract(); err != nil {
 		return Manifest{}, err

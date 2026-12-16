@@ -282,7 +282,7 @@
                   {
                     "cursor": 6,
                     "job_id": "job-manual",
-                    "kind": "started"
+                    "kind": "run_intent"
                   }
                 ],
                 "more": false,
@@ -383,7 +383,7 @@
                   {
                     "cursor": 6,
                     "job_id": "job-manual",
-                    "kind": "started"
+                    "kind": "run_intent"
                   }
                 ],
                 "more": false,

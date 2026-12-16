@@ -143,6 +143,7 @@ export class ResourcesWatch {
   private resyncPending = false;
   private health: ToolHealthState = "loading";
   private healthGeneration: number | undefined;
+  private saturatedSections = new Set<SectionName>();
   private healthChecked = false;
   private disposed = false;
   private batchRunning = false;
@@ -231,10 +232,17 @@ export class ResourcesWatch {
     if (current.next !== section.next) return;
     if (outcome.ok) {
       const pages = current.pages + 1;
-      const limit = pages >= pageLimit && outcome.next !== undefined;
+      const more = outcome.value.more;
+      const saturated = more && !outcome.next;
+      if (saturated) this.saturatedSections.add(name);
+      else this.saturatedSections.delete(name);
+      const limit = !saturated && pages >= pageLimit && outcome.next !== undefined;
+      const notice = saturated ? "cursorUnavailable" : limit ? "pageLimit"
+        : this.state.notice === "cursorUnavailable" && this.saturatedSections.size === 0 ? null : undefined;
       this.setSection(name, {...current, rows: [...current.rows, ...outcome.value.rows] as never, pages, limit,
-        ...(limit || !outcome.next ? {next: undefined} : {next: outcome.next})}, limit ? "pageLimit" : undefined);
+        ...(limit || !outcome.next ? {next: undefined} : {next: outcome.next})}, notice);
     } else if (outcome.failure === "cursorUnavailable") {
+      this.saturatedSections.add(name);
       this.publish({notice: "cursorUnavailable"});
     } else if (outcome.failure === "cursorInvalid") {
       this.publish({notice: "cursorReset"});
@@ -260,8 +268,9 @@ export class ResourcesWatch {
     this.deps.update(this.state);
   }
 
-  private setSection<T>(name: SectionName, section: Section<T>, notice?: Notice) {
-    this.publish({sections: {...this.state.sections, [name]: section}, ...(notice ? {notice} : {})});
+  private setSection<T>(name: SectionName, section: Section<T>, notice?: Notice | null) {
+    this.publish({sections: {...this.state.sections, [name]: section},
+      ...(notice === null ? {notice: undefined} : notice ? {notice} : {})});
   }
 
   private stale() {
@@ -276,7 +285,6 @@ export class ResourcesWatch {
   }
 
   private stopAll() {
-    this.closeStream();
     this.reopen?.();
     this.reopen = undefined;
     this.trailing?.();
@@ -287,6 +295,7 @@ export class ResourcesWatch {
     this.batchPending = undefined;
     this.jobReads?.abort();
     this.backfill?.abort();
+    this.closeStream();
     this.publish({connection: "idle", failure: undefined, resyncing: false});
   }
 
@@ -493,12 +502,17 @@ export class ResourcesWatch {
     }
   }
 
-  private applyList(name: SectionName, outcome: ReadOutcome<ListPage<unknown>>) {
+  private applyList(name: SectionName, outcome: ReadOutcome<ListPage<unknown>>, clearCursorUnavailable = true) {
     const current = this.state.sections[name];
     if (outcome.ok) {
-      const {rows, now} = outcome.value;
+      const {rows, more, now} = outcome.value;
+      const saturated = more && !outcome.next;
+      if (saturated) this.saturatedSections.add(name);
+      else this.saturatedSections.delete(name);
+      const notice = saturated ? "cursorUnavailable"
+        : clearCursorUnavailable && this.state.notice === "cursorUnavailable" && this.saturatedSections.size === 0 ? null : undefined;
       this.setSection(name, {status: rows.length ? "ready" : "empty", rows, observedAt: outcome.observedAt, stale: false, pages: 0,
-        limit: false, ...(outcome.next ? {next: outcome.next} : {}), ...(name === "locks" ? {now} : {})});
+        limit: false, ...(outcome.next ? {next: outcome.next} : {}), ...(name === "locks" ? {now} : {})}, notice);
       return;
     }
     this.setSection(name, failedSection(current as Section<unknown>, sectionFailure(outcome)));
@@ -521,8 +535,12 @@ export class ResourcesWatch {
       const names: SectionName[] = ["resources", "jobs", "locks"];
       const outcomes = await Promise.all(names.map(name => this.list(name, signal)));
       if (signal.aborted) return;
-      outcomes.forEach((outcome, index) => this.applyList(names[index]!, outcome));
-      if (appended) this.publish({notice: "pagesClosed"});
+      outcomes.forEach((outcome, index) => this.applyList(names[index]!, outcome, false));
+      const anySaturated = outcomes.some(outcome => outcome.ok && outcome.value.more && !outcome.next);
+      if (!anySaturated) {
+        if (appended) this.publish({notice: "pagesClosed"});
+        else if (this.state.notice === "cursorUnavailable") this.publish({notice: undefined});
+      }
       if (selected && generation === this.generation) await this.inspect(selected, generation);
       if (signal.aborted) return;
       this.publish({

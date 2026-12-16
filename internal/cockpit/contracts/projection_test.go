@@ -294,10 +294,11 @@ func TestHaepariEventProjectionSharedByMacAndRemote(t *testing.T) {
 			got := readFixture(t, reg, input, nil)
 			mac, remote := string(got.LocalData()), remoteFixture(t, got)
 			if mac != remote || strings.Contains(remote, "PRIVATE") ||
-				strings.Contains(remote, "aq:haepari:lock-request:") || strings.Count(remote, `"payload":`) != 2 {
+				strings.Contains(remote, "aq:haepari:lock-request:") || strings.Contains(remote, `"kind":"future"`) ||
+				strings.Count(remote, `"payload":`) != 2 {
 				t.Fatalf("Mac=%s remote=%s", mac, remote)
 			}
-			for _, want := range []string{`"cursor":3,"job_id":"j","kind":"recovery_intent"`, `"kind":"future"`,
+			for _, want := range []string{`"cursor":3,"job_id":"j","kind":"recovery_intent"`,
 				`"more":true`, `"next_cursor":4`, `"current_cursor":5`, `"resync":{"event_cursor":4,"job_id":"j"}`,
 				`"reason":"\u003cdone\u003e"`, `"payload":{"from":"running"}`} {
 				if !strings.Contains(remote, want) {

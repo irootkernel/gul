@@ -108,7 +108,7 @@ func repoRef(path string) (string, error) {
 }
 
 var operations = []string{"describe", "operations", "resources.list", "resource.inspect", "jobs.list", "inspect", "events",
-	"locks.list", "changes.wait", "submit", "cancel", "lock.wait", "resource.doctor", "operator.projection"}
+	"locks.list", "changes.wait", "submit", "cancel", "lock.wait", "doctor", "operator.projection"}
 
 func command(fx *resources.Fixture, scenario resources.State, fields []string) (map[string]any, error) {
 	ok := map[string]any{"ok": true}

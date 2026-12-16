@@ -29,8 +29,9 @@ type worker struct {
 	resumeCursor      string
 	snapshotCompleted bool
 	busyNotified      bool // A resource stream over the slot limit, or a gated review, reported busy.
-	resumeCleared     bool // A stale resource stream cursor was dropped once.
-	waitReported      bool // The current wait outage was reported.
+	resumeCleared     bool   // A stale resource stream cursor was dropped once.
+	waitReported      bool   // The current wait outage was reported.
+	waitEpoch         string // Last healthy wait epoch, preserved across an in-place outage.
 }
 
 // reconcile runs under the broker lock. A canceled slot stays occupied until
@@ -500,22 +501,39 @@ func (b *Broker) waitCycle(ctx context.Context, node *worker) error {
 				return err
 			}
 		}
+		node.waitEpoch = baseline.Epoch
 	}
 	for {
 		sources = b.waitBindings(ctx, node.source)
 		if len(sources) == 0 {
 			return ctx.Err()
 		}
-		next, err := sources[0].Wait(ctx, baseline)
+		wait := sources[0].Wait
+		if node.waitReported && sources[0].WaitRecovery != nil {
+			wait = sources[0].WaitRecovery
+		}
+		next, err := wait(ctx, baseline)
 		if err != nil {
 			return err
 		}
-		node.waitRetry = 0
-		recovered := node.waitReported
-		node.waitReported = false
 		if err := comparePair(baseline, next); err != nil {
+			if errors.Is(err, ErrResync) {
+				node.waitRetry = 0
+				node.waitReported = false
+				node.waitEpoch = ""
+			}
 			return err
 		}
+		// If the controller restarted onto a new epoch while an outage was
+		// reported (A -> fault -> B -> B), emit a tool-wide resync rather than
+		// a plain current frame.
+		if node.waitEpoch != "" && next.Epoch != node.waitEpoch {
+			node.waitRetry = 0
+			node.waitReported = false
+			node.waitEpoch = ""
+			return ErrResync
+		}
+		recovered := node.waitReported
 		if next != baseline || recovered {
 			for _, source := range sources {
 				if err := b.waitSnapshot(ctx, node, source, next, next != baseline); err != nil {
@@ -524,6 +542,9 @@ func (b *Broker) waitCycle(ctx context.Context, node *worker) error {
 			}
 			baseline = next
 		}
+		node.waitEpoch = next.Epoch
+		node.waitRetry = 0
+		node.waitReported = false
 	}
 }
 

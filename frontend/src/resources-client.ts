@@ -1,7 +1,7 @@
 import {InvokeQueueFull, type CockpitInvokeQueue} from "./cockpit-invoke-queue";
 import {object, text, type CockpitFocus, type CockpitRequest, type HaepariArguments} from "./platform/library-transport";
 import {
-  parseEventsPage, parseJob, parseJobs, parseLocks, parseObservedAt, parsePage, parseResources, ShapeError,
+  parseEventsPage, parseJob, parseJobs, parseLocks, parseMore, parseObservedAt, parsePage, parseResources, ShapeError,
   type EventsPage, type Job, type LockRequest, type Resource,
 } from "./resources-model";
 
@@ -10,7 +10,7 @@ import {
 // with the HTTP status as the fallback.
 export type ReadFailure = "unavailable" | "denied" | "incompatible" | "busy" | "cursorUnavailable" | "cursorInvalid" | "resultGone" | "targetMissing";
 export type ReadOutcome<T> = {ok: true; value: T; observedAt: string; next?: string} | {ok: false; failure: ReadFailure};
-export type ListPage<T> = {rows: T[]; now?: string | null};
+export type ListPage<T> = {rows: T[]; more: boolean; now?: string | null};
 
 const jobID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 export const validJobID = (id: string) => jobID.test(id);
@@ -66,20 +66,20 @@ export function createResourcesClient(queue: CockpitInvokeQueue, request: Cockpi
     resources(signal: AbortSignal, cursor?: string): Promise<ReadOutcome<ListPage<Resource>>> {
       const args: HaepariArguments = {query: listQuery(cursor)};
       return settle(queue.invoke(cursor ? "backfill" : "list", {tool: "haepari", operation: "resources.list", arguments: args}, signal),
-        data => ({rows: parseResources(data)}), signal);
+        data => ({rows: parseResources(data), more: parseMore(data)}), signal);
     },
     jobs(all: boolean, signal: AbortSignal, cursor?: string): Promise<ReadOutcome<ListPage<Job>>> {
       const args: HaepariArguments = {query: listQuery(cursor, all ? {} : {active: "1"})};
       return settle(queue.invoke(cursor ? "backfill" : "list", {tool: "haepari", operation: "jobs.list", arguments: args}, signal),
-        data => ({rows: parseJobs(data)}), signal);
+        data => ({rows: parseJobs(data), more: parseMore(data)}), signal);
     },
     locks(signal: AbortSignal, cursor?: string): Promise<ReadOutcome<ListPage<LockRequest>>> {
-      const args: HaepariArguments = {query: listQuery(cursor)};
+      const args: HaepariArguments = {query: listQuery(cursor, {active: "1"})};
       return settle(queue.invoke(cursor ? "backfill" : "list", {tool: "haepari", operation: "locks.list", arguments: args}, signal),
         data => {
           const now = data.now;
           if (now !== undefined && now !== null && typeof now !== "string") throw new ShapeError("now");
-          return {rows: parseLocks(data), now: now ?? null};
+          return {rows: parseLocks(data), more: parseMore(data), now: now ?? null};
         }, signal);
     },
     inspect(job: string, signal: AbortSignal): Promise<ReadOutcome<Job>> {

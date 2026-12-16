@@ -65,16 +65,11 @@ func ScenarioState(base State, refs ScenarioRefs, waiting string) State {
 	return state
 }
 
-// setJobRefs replaces a job's refs where the row carries them: in the
-// receipt for the receipt-placement row, otherwise at the top level.
+// setJobRefs replaces a job's context_refs beside receipt (official v0.1.2 placement).
 func setJobRefs(job map[string]any, refs ...string) {
 	list := make([]any, len(refs))
 	for i, ref := range refs {
 		list[i] = ref
-	}
-	if receipt, _ := job["receipt"].(map[string]any); receipt["context_refs"] != nil {
-		receipt["context_refs"] = list
-		return
 	}
 	job["context_refs"] = list
 }
@@ -112,7 +107,7 @@ func Handover(state *State) {
 			receipt["job_revision"] = float64(number(receipt["job_revision"]) + 1)
 			delete(job, "queue_position")
 			state.Events["job-queued"] = append(state.Events["job-queued"], map[string]any{"cursor": float64(9), "job_id": "job-queued",
-				"kind": "started", "payload": map[string]any{"grant_id": "canary-grant-id"}})
+				"kind": "run_intent", "payload": map[string]any{"grant_id": "canary-grant-id"}})
 		}
 	}
 }

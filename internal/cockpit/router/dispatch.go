@@ -89,6 +89,7 @@ func (c invocation) execute(ctx context.Context, input Input, planned bool) (Res
 	haepari := c.target.Registration.ID == domain.ToolHaepari
 	var pages domain.PageBinding
 	if haepari {
+		c.gateHaepariObserverReads(op.ID, &wire)
 		pages = c.haepariPageBinding(op.ID, wire, identity)
 		if failure := c.resolveHaepariCursor(op.ID, wire, pages); failure != nil {
 			return Result{}, failure

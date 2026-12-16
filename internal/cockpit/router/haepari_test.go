@@ -4,8 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -56,13 +60,20 @@ func TestHaepariArgumentTable(t *testing.T) {
 		{"resources.list", Arguments{Query: q("cursor", "")}, false},
 		{"resources.list", Arguments{Query: q("resource", "r")}, false},
 		{"resources.list", Arguments{Params: id}, false},
-		{"jobs.list", Arguments{Query: q("resource", "e26-local", "state", "queued", "active", "1", "limit", "5")}, true},
+		{"jobs.list", Arguments{Query: q("resource", "e26-local", "state", "queued", "limit", "5")}, true},
+		{"jobs.list", Arguments{Query: q("resource", "e26-local", "active", "1", "attribution", "1", "limit", "5")}, true},
+		{"jobs.list", Arguments{Query: q("active", "1", "state", "")}, true},
+		{"jobs.list", Arguments{Query: q("state", "")}, true},
+		{"jobs.list", Arguments{Query: q("state", "queued", "active", "1")}, false},
 		{"jobs.list", Arguments{Query: q("state", "Queued")}, false},
 		{"jobs.list", Arguments{Query: q("active", "true")}, false},
+		{"jobs.list", Arguments{Query: q("attribution", "true")}, false},
 		{"jobs.list", Arguments{Query: q("resource", "../x")}, false},
-		{"locks.list", Arguments{Query: q("lock", "e26-lock", "state", "granted")}, true},
+		{"locks.list", Arguments{Query: q("lock", "e26-lock", "active", "1", "attribution", "1")}, true},
+		{"locks.list", Arguments{Query: q("state", "granted")}, false},
 		{"locks.list", Arguments{Query: q("state", "released")}, false},
-		{"locks.list", Arguments{Query: q("active", "1")}, false},
+		{"locks.list", Arguments{Query: q("active", "true")}, false},
+		{"locks.list", Arguments{Query: q("attribution", "0")}, false},
 		{"events", Arguments{Params: id, Query: q("after", "0", "limit", "1000")}, true},
 		{"events", Arguments{Params: id, Query: q("after", "-1")}, false},
 		{"events", Arguments{Params: id, Query: q("after", "+1")}, false},
@@ -71,6 +82,8 @@ func TestHaepariArgumentTable(t *testing.T) {
 		{"events", Arguments{}, false},
 		{"events", Arguments{Params: map[string]string{"id": "a/b"}}, false},
 		{"inspect", Arguments{Params: id}, true},
+		{"inspect", Arguments{Params: id, Query: q("attribution", "1")}, true},
+		{"inspect", Arguments{Params: id, Query: q("attribution", "0")}, false},
 		{"inspect", Arguments{Params: id, Query: q("after", "1")}, false},
 		{"resource.inspect", Arguments{Params: map[string]string{"id": "e26-local"}}, true},
 		{"resource.inspect", Arguments{Params: map[string]string{"name": "e26-local"}}, false},
@@ -185,9 +198,10 @@ func TestHaepariPageStoreCapacityIsIndependent(t *testing.T) {
 	r := New(nil)
 	fill(r.haepariPages, domain.HaepariObserverQuery)
 	c := haepariInvocation(r, Local, "install-a")
-	if _, failure := c.issueHaepariPage("resources.list", more, c.haepariPageBinding("resources.list", serviceclient.Request{}, identity)); failure == nil ||
-		failure.Status != http.StatusServiceUnavailable || failure.Error.Class != contracts.ActionUnavailable {
-		t.Fatalf("full Haepari store: %+v", failure)
+	// E26-FB-007: when the live Haepari page store is full, the page still
+	// succeeds with more:true and omitted next_cursor (page == nil).
+	if page, failure := c.issueHaepariPage("resources.list", more, c.haepariPageBinding("resources.list", serviceclient.Request{}, identity)); failure != nil || page != nil {
+		t.Fatalf("full Haepari store: page=%+v failure=%+v", page, failure)
 	}
 	if _, err := r.archivePages.Issue(archive, domain.PagePosition{ProviderCursor: "p"}, now, now.Add(time.Minute)); err != nil {
 		t.Fatalf("Podway archive store affected: %v", err)
@@ -221,5 +235,118 @@ func TestHaepariRouteRejectsWorkspaceScope(t *testing.T) {
 	}
 	if resolved {
 		t.Fatal("Haepari resolved with a Workspace scope")
+	}
+}
+
+func TestHaepariCapabilityGatingStripsWithoutObserverReads(t *testing.T) {
+	r := New(nil)
+	c := haepariInvocation(r, Local, "install-a")
+	// Without a Service declaring observer-reads/v1, both active and attribution
+	// are stripped before page-token binding.
+	for _, op := range []string{"jobs.list", "locks.list", "inspect"} {
+		wire := serviceclient.Request{Query: url.Values{"active": {"1"}, "attribution": {"1"}, "limit": {"10"}}}
+		c.gateHaepariObserverReads(op, &wire)
+		if wire.Query.Has("active") || wire.Query.Has("attribution") || wire.Query.Get("limit") != "10" {
+			t.Fatalf("%s without capability: %v", op, wire.Query)
+		}
+	}
+}
+
+func TestHaepariInvokeReturnsPageWhenTokenStoreFull(t *testing.T) {
+	dir, err := os.MkdirTemp("/tmp", "gul-hpr-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	_ = os.Chmod(dir, 0o700)
+	root, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	peerCheck := "path-permissions"
+	if runtime.GOOS == "darwin" {
+		peerCheck = "uid"
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/aquarium/v1/describe", func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"schema": "aquarium.describe/v1", "tool": "haepari", "tool_version": "0.1.2",
+			"instance_id": "install-a", "peer_check": peerCheck, "protocol_version": 1,
+			"manifest": "/aquarium/v1/operations",
+			"api": []map[string]string{{"base": "/v1", "contract": "json-schema-2020-12",
+				"digest": contracts.HaepariObserverContractPin, "envelope": "haepari.envelope/v1"}},
+			"events":           []contracts.EventSource{contracts.HaepariChangesEvent, contracts.HaepariJobEventsEvent},
+			"required_headers": []string{"X-Haepari-Protocol-Min", "X-Haepari-Protocol-Max", "X-Haepari-Protocol"},
+			"capabilities":     []string{"managed-execution/v1", "observer-reads/v1", "controller-observation/v1", "observer-profile/v1"},
+			"content_origins":  []string{},
+		})
+	})
+	mux.HandleFunc("/aquarium/v1/operations", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write(contracts.HaepariObserverManifestBytes())
+	})
+	mux.HandleFunc("/v1/resources", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"schema":"haepari.envelope/v1","operation":"resources.list","ok":true,"data":{"resources":[{"resource_id":"r1","kind":"local","availability":"available"}],"more":true,"next_cursor":"native-cursor-1"}}`))
+	})
+	var jobsQueries []url.Values
+	mux.HandleFunc("/v1/jobs", func(w http.ResponseWriter, r *http.Request) {
+		jobsQueries = append(jobsQueries, r.URL.Query())
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"schema":"haepari.envelope/v1","operation":"jobs.list","ok":true,"data":{"jobs":[],"more":false}}`))
+	})
+	ln, err := net.Listen("unix", filepath.Join(root, "control.sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &http.Server{Handler: mux}
+	go func() { _ = srv.Serve(ln) }()
+	t.Cleanup(func() { _ = srv.Close() })
+
+	toolReg := domain.ToolRegistration{
+		ID: domain.ToolHaepari, Enabled: true, Remote: true,
+		Locator: domain.ToolLocator{Kind: domain.LocatorRoot, Path: root},
+		Pin:     domain.ToolPin{Kind: domain.PinProtocolRange, Min: "1", InstallationID: "install-a"},
+	}
+	reg, err := serviceclient.HaepariObserverRegistration(toolReg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, err := serviceclient.Connect(t.Context(), reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(client.CloseIdleConnections)
+
+	r := New(func(context.Context, domain.ToolID, string, bool) (Target, error) {
+		return Target{Registration: toolReg, Service: client, Policies: HaepariObserverPolicies()}, nil
+	})
+	now := time.Now()
+	scope := domain.PageScope{PageBinding: domain.PageBinding{
+		SourceIdentity: "fill", AccountID: "a", SessionID: "s", Query: domain.HaepariObserverQuery, ProjectionVersion: 1,
+	}, SnapshotID: "fill"}
+	for i := range domain.MaximumLivePageTokens {
+		if _, err := r.haepariPages.Issue(scope, domain.PagePosition{ProviderCursor: fmt.Sprint(i)}, now, now.Add(time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	res, failure := r.Invoke(t.Context(), access(Remote, time.Time{}), Input{
+		Request: Request{Tool: domain.ToolHaepari, Operation: "resources.list", Arguments: Arguments{Query: map[string]string{"limit": "1"}}},
+	})
+	if failure != nil || res.Page != nil {
+		t.Fatalf("saturated Invoke: page=%+v failure=%+v", res.Page, failure)
+	}
+	if !strings.Contains(string(res.Data), `"more":true`) || !strings.Contains(string(res.Data), `"resource_id":"r1"`) ||
+		strings.Contains(string(res.Data), "native-cursor") {
+		t.Fatalf("saturated Invoke data = %s", res.Data)
+	}
+	// Empty jobs.list state="" is normalized to omitted state before validation,
+	// page-token binding, and upstream dispatch.
+	if _, failure := r.Invoke(t.Context(), access(Remote, time.Time{}), Input{
+		Request: Request{Tool: domain.ToolHaepari, Operation: "jobs.list", Arguments: Arguments{Query: map[string]string{"active": "1", "state": ""}}},
+	}); failure != nil {
+		t.Fatalf("jobs.list?active=1&state= failed: %+v", failure)
+	}
+	if len(jobsQueries) != 1 || jobsQueries[0].Has("state") || jobsQueries[0].Get("active") != "1" || jobsQueries[0].Get("attribution") != "1" {
+		t.Fatalf("normalized jobs.list query = %v", jobsQueries)
 	}
 }

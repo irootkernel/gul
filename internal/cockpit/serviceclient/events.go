@@ -440,12 +440,19 @@ func (c *Client) sendWait(ctx context.Context, source contracts.EventSource, inp
 		return ChangeMarker{}, err
 	}
 	headers := http.Header{"Accept": {"application/json"}}
-	merged := maps.Clone(input.Query)
-	if merged == nil {
-		merged = make(url.Values)
+	if c.tool == domain.ToolHaepari {
+		if len(input.Query) != 0 {
+			return ChangeMarker{}, fmt.Errorf("%w: Haepari changes.wait accepts only after and timeout", ErrOperation)
+		}
+		input.Query = query
+	} else {
+		merged := maps.Clone(input.Query)
+		if merged == nil {
+			merged = make(url.Values)
+		}
+		maps.Copy(merged, query)
+		input.Query = merged
 	}
-	maps.Copy(merged, query)
-	input.Query = merged
 	if raw != nil {
 		headers.Set("Content-Type", "application/json")
 		input.Body = io.NopCloser(bytes.NewReader(raw))
@@ -460,6 +467,9 @@ func (c *Client) sendWait(ctx context.Context, source contracts.EventSource, inp
 			return ChangeMarker{}, c.classifiedFailure(source.Operation, resp, err)
 		}
 		return ChangeMarker{}, err
+	}
+	if c.tool == domain.ToolHaepari {
+		return readHaepariChangeMarker(resp.Body)
 	}
 	return ReadChangeMarker(resp.Body)
 }

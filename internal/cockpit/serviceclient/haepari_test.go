@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -183,7 +185,7 @@ func TestHaepariToolFailureUnwrapAndCarriersReserved(t *testing.T) {
 	}
 }
 
-// haepariServer serves the embedded draft over a Haepari-shaped socket.
+// haepariServer serves the embedded Haepari v0.1.2 contract over a Haepari-shaped socket.
 type haepariServer struct {
 	mu        sync.Mutex
 	describe  func(http.ResponseWriter, *http.Request) bool
@@ -207,14 +209,23 @@ func (s *haepariServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if s.describe != nil && s.describe(w, r) {
 			return
 		}
+		peerCheck := "path-permissions"
+		if runtime.GOOS == "darwin" {
+			peerCheck = "uid"
+		}
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"schema": "aquarium.describe/v1", "tool": "haepari", "tool_version": "draft", "instance_id": s.installID,
-			"peer_check": "uid", "protocol_version": 1, "manifest": "/aquarium/v1/operations",
+			"schema": "aquarium.describe/v1", "tool": "haepari", "tool_version": "0.1.2", "instance_id": s.installID,
+			"peer_check": peerCheck, "protocol_version": 1, "manifest": "/aquarium/v1/operations",
 			"api": []map[string]string{{"base": "/v1", "contract": "json-schema-2020-12",
 				"digest": contracts.HaepariObserverContractPin, "envelope": "haepari.envelope/v1"}},
 			"events":           []contracts.EventSource{contracts.HaepariChangesEvent, contracts.HaepariJobEventsEvent},
 			"required_headers": []string{"X-Haepari-Protocol-Min", "X-Haepari-Protocol-Max", "X-Haepari-Protocol"},
-			"capabilities":     []string{"managed-execution/v1", "controller-observation/v1", "attribution/v1"},
+			"capabilities": []string{
+				"managed-execution/v1", "durable-observation/v1", "advisory-lock/v1", "managed-recovery/v1",
+				"artifact-delivery/v1", "evidence-retention/v1", "job-evidence-recovery/v1", "persistent-guest-identity/v1",
+				"attribution/v1", "observer-reads/v1", "controller-observation/v1", "observer-profile/v1",
+			},
+			"content_origins": []string{},
 		})
 	case "/aquarium/v1/operations":
 		_, _ = w.Write(contracts.HaepariObserverManifestBytes())
@@ -318,9 +329,14 @@ func TestHaepariWaitAndStreamOpenClassification(t *testing.T) {
 		t.Fatalf("wait 503: %v", err)
 	}
 	server.handlers["/v1/changes/wait"] = envelope(400, "INVALID_REQUEST", "none")
-	_, err = c.WaitWithRequest(testContext(t), waitIndex, Request{}, ChangeMarker{Epoch: "e", Generation: 1}, time.Second)
+	_, err = c.WaitWithRequest(testContext(t), waitIndex, Request{}, ChangeMarker{Epoch: "00000000000000000000000000000001", Generation: 1}, time.Second)
 	if !errors.As(err, &failure) || failure.Failure.Class != contracts.ActionFixRequest || errors.Is(err, ErrUnavailable) {
 		t.Fatalf("wait 400: %v", err)
+	}
+	server.handlers["/v1/changes/wait"] = envelope(409, "RECOVERY_BLOCKED", "none")
+	_, err = c.ProbeWait(testContext(t), waitIndex, Request{})
+	if !errors.As(err, &failure) || failure.Failure.Class != contracts.ActionOperatorRepair || !errors.Is(err, contracts.ErrIncompatible) {
+		t.Fatalf("wait 409 RECOVERY_BLOCKED: %v", err)
 	}
 	server.handlers["/v1/changes/wait"] = func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(502) }
 	if _, err = c.ProbeWait(testContext(t), waitIndex, Request{}); !errors.Is(err, ErrUnavailable) || errors.As(err, &failure) {
@@ -336,6 +352,74 @@ func TestHaepariWaitAndStreamOpenClassification(t *testing.T) {
 		_, err := c.OpenNDJSON(testContext(t), streamIndex, Request{Params: map[string]string{"id": "j1"}})
 		if !errors.As(err, &failure) || failure.Failure.Class != class {
 			t.Errorf("open %s: %v", code, err)
+		}
+	}
+}
+
+func TestHaepariChangesWaitEnvelopeAndQueryGuard(t *testing.T) {
+	const epoch1 = "00000000000000000000000000000001"
+	const epoch2 = "00000000000000000000000000000002"
+	server := &haepariServer{handlers: map[string]http.HandlerFunc{}}
+	c, _ := connectHaepari(t, server)
+	waitIndex := -1
+	for i, source := range c.Events() {
+		if source == contracts.HaepariChangesEvent {
+			waitIndex = i
+		}
+	}
+	if waitIndex < 0 {
+		t.Fatal("missing changes.wait event source")
+	}
+	// Extra query parameters are refused before sending a request (G-13).
+	before := len(server.requests)
+	if _, err := c.ProbeWait(testContext(t), waitIndex, Request{Query: url.Values{"extra": {"1"}}}); !errors.Is(err, ErrOperation) {
+		t.Fatalf("extra query on probe: %v", err)
+	}
+	if _, err := c.WaitWithRequest(testContext(t), waitIndex, Request{Query: url.Values{"after": {"bad"}}},
+		ChangeMarker{Epoch: epoch1, Generation: 1}, time.Second); !errors.Is(err, ErrOperation) {
+		t.Fatalf("extra query on wait: %v", err)
+	}
+	if len(server.requests) != before {
+		t.Fatalf("extra query reached server: %v", server.requests[before:])
+	}
+
+	// Valid enveloped marker preserves uint64 max generation (G-01, G-14, G-15).
+	server.handlers["/v1/changes/wait"] = func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("after") != "none" && r.URL.Query().Get("after") != epoch1+":1" {
+			t.Errorf("unexpected after: %s", r.URL.RawQuery)
+		}
+		if len(r.URL.Query()) != 2 || !r.URL.Query().Has("after") || !r.URL.Query().Has("timeout") {
+			t.Errorf("unexpected wait query keys: %s", r.URL.RawQuery)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"schema":"haepari.envelope/v1","operation":"changes.wait","ok":true,"data":{"epoch":"` + epoch2 + `","generation":18446744073709551615}}`))
+	}
+	probe, err := c.ProbeWait(testContext(t), waitIndex, Request{})
+	if err != nil || probe != (ChangeMarker{Epoch: epoch2, Generation: ^uint64(0)}) {
+		t.Fatalf("probe = %+v, err=%v", probe, err)
+	}
+	got, err := c.WaitWithRequest(testContext(t), waitIndex, Request{}, ChangeMarker{Epoch: epoch1, Generation: 1}, time.Second)
+	if err != nil || !got.EpochChanged || got.ChangeMarker != (ChangeMarker{Epoch: epoch2, Generation: ^uint64(0)}) {
+		t.Fatalf("wait = %+v, err=%v", got, err)
+	}
+
+	// Bare markers, wrong operations, ok:false, non-32-hex epochs, and duplicate keys are rejected.
+	for _, raw := range []string{
+		`{"epoch":"` + epoch1 + `","generation":1}`,
+		`{"schema":"haepari.envelope/v1","operation":"other","ok":true,"data":{"epoch":"` + epoch1 + `","generation":1}}`,
+		`{"schema":"haepari.envelope/v1","operation":"changes.wait","ok":false,"data":{"epoch":"` + epoch1 + `","generation":1}}`,
+		`{"schema":"haepari.envelope/v1","operation":"changes.wait","ok":true,"error":{"code":"X"},"data":{"epoch":"` + epoch1 + `","generation":1}}`,
+		`{"schema":"haepari.envelope/v1","operation":"changes.wait","ok":true,"data":{"epoch":"e1","generation":1}}`,
+		`{"schema":"haepari.envelope/v1","operation":"changes.wait","ok":true,"data":{"epoch":"0000000000000000000000000000000G","generation":1}}`,
+		`{"schema":"haepari.envelope/v1","operation":"changes.wait","ok":true,"ok":true,"data":{"epoch":"` + epoch1 + `","generation":1}}`,
+		`{"schema":"haepari.envelope/v1","operation":"changes.wait","ok":true,"data":{"epoch":"` + epoch1 + `","generation":1,"extra":true}}`,
+	} {
+		server.handlers["/v1/changes/wait"] = func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(raw))
+		}
+		if _, err := c.ProbeWait(testContext(t), waitIndex, Request{}); !errors.Is(err, contracts.ErrIncompatible) {
+			t.Errorf("accepted invalid changes.wait body %s: %v", raw, err)
 		}
 	}
 }

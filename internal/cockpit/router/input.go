@@ -163,8 +163,11 @@ func (c invocation) wire(op contracts.Operation, policy Policy, input Input, tru
 		!read.ValidArguments(args.Params, args.Query) {
 		return serviceclient.Request{}, invalid()
 	}
-	if c.target.Registration.ID == domain.ToolHaepari && !haepariArguments(op.ID, args) {
-		return serviceclient.Request{}, invalid()
+	if c.target.Registration.ID == domain.ToolHaepari {
+		args = normalizeHaepariArguments(op.ID, args)
+		if !haepariArguments(op.ID, args) {
+			return serviceclient.Request{}, invalid()
+		}
 	}
 	content := c.haeryongContent(op)
 	if content != 0 && (args.Headers != nil || len(args.Body) != 0) {

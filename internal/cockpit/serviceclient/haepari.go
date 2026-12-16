@@ -5,14 +5,17 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/rootkernel/gul/internal/cockpit/contracts"
 	"github.com/rootkernel/gul/internal/domain"
@@ -121,7 +124,8 @@ func observeHaepariProtocol(describe []byte, _ http.Header) string {
 	return strconv.FormatUint(version, 10)
 }
 
-// haepariWait encodes the bare R1-36 marker. The zero marker is the probe.
+// haepariWait encodes only the after and timeout parameters (G-13). The zero
+// marker is the probe.
 func haepariWait(after ChangeMarker, timeout time.Duration) (url.Values, []byte, error) {
 	query := url.Values{"after": {"none"}, "timeout": {timeout.String()}}
 	if after.Epoch != "" {
@@ -130,10 +134,93 @@ func haepariWait(after ChangeMarker, timeout time.Duration) (url.Values, []byte,
 	return query, nil, nil
 }
 
+var haepariEpoch = regexp.MustCompile(`^[0-9a-f]{32}$`)
+
+func readHaepariChangeMarker(r io.Reader) (ChangeMarker, error) {
+	body, err := readControl(r)
+	if err != nil {
+		return ChangeMarker{}, err
+	}
+	return decodeHaepariChangeMarker(body)
+}
+
+// decodeHaepariChangeMarker unwraps haepari.envelope/v1 for changes.wait and
+// delegates the data payload to DecodeChangeMarker so uint64 generations keep
+// exact precision without affecting generic bare-marker callers.
+func decodeHaepariChangeMarker(body []byte) (ChangeMarker, error) {
+	invalid := fmt.Errorf("%w: invalid Haepari changes.wait envelope", contracts.ErrIncompatible)
+	if !utf8.Valid(body) || !json.Valid(body) {
+		return ChangeMarker{}, invalid
+	}
+	d := json.NewDecoder(bytes.NewReader(body))
+	first, err := d.Token()
+	if err != nil || first != json.Delim('{') {
+		return ChangeMarker{}, invalid
+	}
+	seen := map[string]bool{}
+	var (
+		schema, operation string
+		okValue           bool
+		dataRaw           json.RawMessage
+	)
+	for d.More() {
+		tok, err := d.Token()
+		if err != nil {
+			return ChangeMarker{}, invalid
+		}
+		key, _ := tok.(string)
+		if seen[key] {
+			return ChangeMarker{}, invalid
+		}
+		seen[key] = true
+		var raw json.RawMessage
+		if err := d.Decode(&raw); err != nil {
+			return ChangeMarker{}, invalid
+		}
+		switch key {
+		case "schema":
+			if json.Unmarshal(raw, &schema) != nil {
+				return ChangeMarker{}, invalid
+			}
+		case "operation":
+			if json.Unmarshal(raw, &operation) != nil {
+				return ChangeMarker{}, invalid
+			}
+		case "ok":
+			if json.Unmarshal(raw, &okValue) != nil {
+				return ChangeMarker{}, invalid
+			}
+		case "data":
+			dataRaw = raw
+		case "error":
+			return ChangeMarker{}, invalid
+		}
+	}
+	end, err := d.Token()
+	if err != nil || end != json.Delim('}') {
+		return ChangeMarker{}, invalid
+	}
+	if _, err := d.Token(); err != io.EOF {
+		return ChangeMarker{}, invalid
+	}
+	if schema != string(contracts.ProfileHaepari) || operation != contracts.HaepariChangesEvent.Operation ||
+		!okValue || len(dataRaw) == 0 {
+		return ChangeMarker{}, invalid
+	}
+	marker, err := DecodeChangeMarker(dataRaw)
+	if err != nil {
+		return ChangeMarker{}, err
+	}
+	if !haepariEpoch.MatchString(marker.Epoch) {
+		return ChangeMarker{}, fmt.Errorf("%w: invalid Haepari change marker epoch", contracts.ErrIncompatible)
+	}
+	return marker, nil
+}
+
 type haepariRoute struct{ segments []string }
 
-// haepariGuardRoutes derives the admitted routes from the verified draft
-// manifest: the observer reads, the declared wait, and discovery.
+// haepariGuardRoutes derives the admitted routes from the verified Haepari
+// v0.1.2 manifest: the observer reads, the declared wait, and discovery.
 var haepariGuardRoutes = sync.OnceValues(func() ([]haepariRoute, error) {
 	manifest, err := contracts.HaepariObserverManifest()
 	if err != nil {

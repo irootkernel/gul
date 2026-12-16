@@ -132,12 +132,19 @@ func BindService(source Source, client *serviceclient.Client, index int, input s
 			return serviceclient.ReadChangeMarker(response.Body)
 		}
 		timeout := min(25*time.Second, client.WaitTimeoutCap(index))
-		source.Wait = func(ctx context.Context, after serviceclient.ChangeMarker) (serviceclient.ChangeMarker, error) {
-			ctx, cancel := context.WithTimeout(ctx, timeout+3*time.Second)
-			defer cancel()
-			result, err := client.WaitWithRequest(ctx, index, eventInput, after, timeout)
-			return result.ChangeMarker, err
+		waitWith := func(limit time.Duration) func(context.Context, serviceclient.ChangeMarker) (serviceclient.ChangeMarker, error) {
+			return func(ctx context.Context, after serviceclient.ChangeMarker) (serviceclient.ChangeMarker, error) {
+				ctx, cancel := context.WithTimeout(ctx, limit+3*time.Second)
+				defer cancel()
+				result, err := client.WaitWithRequest(ctx, index, eventInput, after, limit)
+				return result.ChangeMarker, err
+			}
 		}
+		source.Wait = waitWith(timeout)
+		// E26-FB-001 / G-17: the first post-fault changes.wait uses a short
+		// positive timeout so an idle controller recovers in ~1 s instead of
+		// waiting up to 25 s before emitting current.
+		source.WaitRecovery = waitWith(min(time.Second, timeout))
 	case "sse":
 		source.Open = func(ctx context.Context, resume string, opened func() error, emit func(Observation)) (string, error) {
 			if err := client.VerifyBinding(); err != nil {

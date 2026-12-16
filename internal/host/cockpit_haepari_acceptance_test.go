@@ -226,7 +226,7 @@ func TestCockpitHaepariObserver(t *testing.T) {
 	haepariInvokeContract(t, f, fx)
 	haepariWaitContract(t, f, fx)
 	haepariJobStreamContract(t, f, fx)
-	for _, op := range []string{"logs", "artifacts", "wait", "lock.wait", "resource.doctor", "operator.projection", "submit", "cancel"} {
+	for _, op := range []string{"logs", "artifacts", "wait", "lock.wait", "doctor", "operator.projection", "submit", "cancel"} {
 		if fx.RequestCount(op) != 0 {
 			t.Fatalf("Gul called the excluded %s route", op)
 		}
@@ -255,7 +255,7 @@ func haepariInvokeContract(t *testing.T, f *platformFixture, fx *resources.Fixtu
 			jobs := result.Data["jobs"].([]any)
 			auto, bulk := jobs[0].(map[string]any), jobs[1].(map[string]any)
 			if !slices.Equal(keysOf(auto), []string{"context_refs", "receipt", "suite"}) || len(auto["context_refs"].([]any)) != 2 ||
-				len(bulk["context_refs"].([]any)) != 16 || jobs[2].(map[string]any)["suite"] != "receipt-placement" {
+				len(bulk["context_refs"].([]any)) != 16 || jobs[2].(map[string]any)["suite"] != "queued-suite" {
 				t.Fatalf("job DTOs: %v", jobs)
 			}
 		case "locks.list":
@@ -451,7 +451,7 @@ func TestCockpitHaepariJobStreamFaults(t *testing.T) {
 		floor := int64(6)
 		if advance {
 			fx.Update(func(s *resources.State) {
-				s.Events["job-manual"] = append(s.Events["job-manual"], map[string]any{"cursor": 8, "job_id": "job-manual", "kind": "started"})
+				s.Events["job-manual"] = append(s.Events["job-manual"], map[string]any{"cursor": 8, "job_id": "job-manual", "kind": "run_intent"})
 			})
 			feed.until(t, "page 8", func(frame fanin.Frame) bool { return haepariJob("event")(frame) && frame.Data["cursor"] == float64(8) })
 			floor = 8
@@ -586,5 +586,39 @@ func TestCockpitHaepariExplicitFailure(t *testing.T) {
 	}
 	if strings.Contains(string(raw), fx.Root) {
 		t.Fatal("explicit failure leaked the root")
+	}
+}
+
+func TestCockpitHaepariCapabilityGating(t *testing.T) {
+	// Without observer-reads/v1, Gul strips active=1 and attribution=1 server-side
+	// before page-token binding and upstream dispatch (G-02, G-03, G-26).
+	f, fx := newHaepariPlatform(t, resources.Options{
+		Capabilities: []string{
+			"managed-execution/v1", "durable-observation/v1", "advisory-lock/v1", "managed-recovery/v1",
+			"artifact-delivery/v1", "evidence-retention/v1", "job-evidence-recovery/v1", "persistent-guest-identity/v1",
+			"attribution/v1", "controller-observation/v1", "observer-profile/v1",
+		},
+	})
+	before := len(fx.Calls())
+	jobs := haepariRead(t, f.remote, "jobs.list", router.Arguments{Query: map[string]string{"active": "1", "limit": "1"}})
+	if jobs.Page == nil || jobs.Data["more"] != true {
+		t.Fatalf("jobs page without observer-reads/v1: %+v", jobs)
+	}
+	firstJob := jobs.Data["jobs"].([]any)[0].(map[string]any)
+	if _, has := firstJob["suite"]; has {
+		t.Fatalf("attribution returned without observer-reads/v1: %v", firstJob)
+	}
+	var token string
+	if err := json.Unmarshal(jobs.Page.NextCursor, &token); err != nil || token == "" {
+		t.Fatalf("next cursor: %+v", jobs.Page)
+	}
+	// Follow-up page with the same browser args resolves the bound token cleanly.
+	haepariRead(t, f.remote, "jobs.list", router.Arguments{Query: map[string]string{"active": "1", "limit": "1", "cursor": token}})
+	haepariRead(t, f.remote, "locks.list", router.Arguments{Query: map[string]string{"active": "1"}})
+	haepariRead(t, f.remote, "inspect", router.Arguments{Params: map[string]string{"id": "job-auto"}})
+	for _, call := range fx.Calls()[before:] {
+		if call.Query.Has("active") || call.Query.Has("attribution") {
+			t.Fatalf("sent observer-reads/v1 query without capability: %s?%s", call.Path, call.Query.Encode())
+		}
 	}
 }

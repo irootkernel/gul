@@ -146,12 +146,51 @@ func TestFixtureReadsPagingAndAudit(t *testing.T) {
 		t.Fatal("foreign cursor accepted")
 	}
 	active := body(t, get(t, f, "/v1/jobs?active=1", protocolHeaders))["data"].(map[string]any)["jobs"].([]any)
-	locks := body(t, get(t, f, "/v1/locks?state=granted", protocolHeaders))["data"].(map[string]any)["requests"].([]any)
-	if len(active) != 2 || len(locks) != 1 {
+	locks := body(t, get(t, f, "/v1/locks?active=1", protocolHeaders))["data"].(map[string]any)["requests"].([]any)
+	if len(active) != 2 || len(locks) != 3 {
 		t.Fatalf("filters: %d jobs, %d locks", len(active), len(locks))
+	}
+	// G-02 / G-03: locks.list rejects draft state=, jobs.list rejects active+state,
+	// and attribution fields appear only when attribution=1 is requested.
+	if resp := get(t, f, "/v1/locks?state=granted", protocolHeaders); resp.StatusCode != 400 || errorCode(body(t, resp)) != "INVALID_REQUEST" {
+		t.Fatalf("draft locks state filter accepted: %d", resp.StatusCode)
+	}
+	if resp := get(t, f, "/v1/jobs?active=1&state=queued", protocolHeaders); resp.StatusCode != 400 || errorCode(body(t, resp)) != "INVALID_REQUEST" {
+		t.Fatalf("active+state accepted: %d", resp.StatusCode)
+	}
+	// Empty state= means no filter, matching Haepari observer contract.
+	emptyState := body(t, get(t, f, "/v1/jobs?active=1&state=", protocolHeaders))["data"].(map[string]any)["jobs"].([]any)
+	if len(emptyState) != 2 {
+		t.Fatalf("active=1&state= jobs = %d, want 2", len(emptyState))
+	}
+	// On inspect, unknown query keys are ignored while attribution is strictly validated.
+	if resp := get(t, f, "/v1/jobs/job-auto?unknown=1&attribution=1", protocolHeaders); resp.StatusCode != 200 {
+		t.Fatalf("inspect unknown query rejected: %d", resp.StatusCode)
+	} else if got := body(t, resp)["data"].(map[string]any); got["suite"] != "unit" {
+		t.Fatalf("inspect attribution=1 with unknown key: %v", got)
+	}
+	if resp := get(t, f, "/v1/jobs/job-auto?attribution=0", protocolHeaders); resp.StatusCode != 400 || errorCode(body(t, resp)) != "INVALID_REQUEST" {
+		t.Fatalf("inspect bad attribution accepted: %d", resp.StatusCode)
+	}
+	if _, has := active[0].(map[string]any)["suite"]; has {
+		t.Fatalf("jobs.list returned suite without attribution=1: %v", active[0])
+	}
+	withAttr := body(t, get(t, f, "/v1/jobs?active=1&attribution=1", protocolHeaders))["data"].(map[string]any)["jobs"].([]any)
+	if withAttr[0].(map[string]any)["suite"] != "integration" {
+		t.Fatalf("jobs.list omitted suite with attribution=1: %v", withAttr[0])
+	}
+	// G-09: jobs.list active=1 covers every non-finished state (e.g. awaiting_manual).
+	f.Update(func(s *State) { s.Jobs[1]["receipt"].(map[string]any)["job_state"] = "awaiting_manual" })
+	activeManual := body(t, get(t, f, "/v1/jobs?active=1", protocolHeaders))["data"].(map[string]any)["jobs"].([]any)
+	if len(activeManual) != 2 {
+		t.Fatalf("active=1 missed awaiting_manual: %d", len(activeManual))
 	}
 	if resp := get(t, f, "/v1/jobs/missing-job", protocolHeaders); resp.StatusCode != 404 {
 		t.Fatalf("missing job: %d", resp.StatusCode)
+	}
+	f.Fail("locks.list", "RECOVERY_BLOCKED")
+	if resp := get(t, f, "/v1/locks", protocolHeaders); resp.StatusCode != 409 || errorCode(body(t, resp)) != "RECOVERY_BLOCKED" {
+		t.Fatalf("recovery blocked: %d", resp.StatusCode)
 	}
 	f.Fail("locks.list", "STORAGE_UNAVAILABLE")
 	if resp := get(t, f, "/v1/locks", protocolHeaders); resp.StatusCode != 503 || errorCode(body(t, resp)) != "STORAGE_UNAVAILABLE" {
@@ -176,15 +215,19 @@ func TestFixtureReadsPagingAndAudit(t *testing.T) {
 }
 
 func TestFixtureWait(t *testing.T) {
+	const epoch1 = "00000000000000000000000000000001"
+	const epoch2 = "00000000000000000000000000000002"
 	f := Start(t, Options{})
-	marker := body(t, get(t, f, "/v1/changes/wait?after=none&timeout=0s", protocolHeaders))
-	if marker["epoch"] != "epoch-1" || marker["generation"] != float64(0) || len(marker) != 2 {
-		t.Fatalf("probe: %v", marker)
+	env := body(t, get(t, f, "/v1/changes/wait?after=none&timeout=0s", protocolHeaders))
+	marker, _ := env["data"].(map[string]any)
+	if env["schema"] != envelopeSchema || env["operation"] != "changes.wait" || env["ok"] != true ||
+		marker["epoch"] != epoch1 || marker["generation"] != float64(0) || len(marker) != 2 {
+		t.Fatalf("probe: %v", env)
 	}
 	f.ResetMaxWaits()
 	done := make(chan map[string]any, 1)
 	go func() {
-		req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://haepari/v1/changes/wait?after=epoch-1:0&timeout=10s", nil)
+		req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://haepari/v1/changes/wait?after="+epoch1+":0&timeout=10s", nil)
 		for name, value := range protocolHeaders {
 			req.Header.Set(name, value)
 		}
@@ -203,15 +246,24 @@ func TestFixtureWait(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	f.Advance()
-	if got := <-done; got["generation"] != float64(1) || f.MaxWaits() != 1 {
+	if got := <-done; got["data"].(map[string]any)["generation"] != float64(1) || f.MaxWaits() != 1 {
 		t.Fatalf("wait: %v max=%d", got, f.MaxWaits())
 	}
 	f.RotateEpoch()
-	if got := body(t, get(t, f, "/v1/changes/wait?after=epoch-1:1&timeout=1s", protocolHeaders)); got["epoch"] != "epoch-2" {
+	if got := body(t, get(t, f, "/v1/changes/wait?after="+epoch1+":1&timeout=1s", protocolHeaders)); got["data"].(map[string]any)["epoch"] != epoch2 {
 		t.Fatalf("rotated: %v", got)
+	}
+	if resp := get(t, f, "/v1/changes/wait?after=none", protocolHeaders); resp.StatusCode != 200 {
+		t.Fatalf("omitted timeout rejected: %d", resp.StatusCode)
 	}
 	if resp := get(t, f, "/v1/changes/wait?after=bad&timeout=1s", protocolHeaders); resp.StatusCode != 400 {
 		t.Fatalf("bad marker: %d", resp.StatusCode)
+	}
+	if resp := get(t, f, "/v1/changes/wait?after="+epoch2+":00&timeout=1s", protocolHeaders); resp.StatusCode != 400 {
+		t.Fatalf("leading-zero generation accepted: %d", resp.StatusCode)
+	}
+	if resp := get(t, f, "/v1/changes/wait?after="+epoch2+":99&timeout=1s", protocolHeaders); resp.StatusCode != 400 {
+		t.Fatalf("future generation accepted: %d", resp.StatusCode)
 	}
 }
 

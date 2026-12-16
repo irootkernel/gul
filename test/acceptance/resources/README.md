@@ -1,11 +1,11 @@
 # Resources observer fixture
 
-Status: a **non-normative EPIC-011 draft**. Haepari's delivered EPIC-011
-contract replaces it in E27-T1. Until then this package is the reference Gul
-consumer tests use for the Haepari observer contract described in
+Status: **Haepari `v0.1.2` (`EPIC-011`) observer fixture**, updated in E27-T1
+from E26's non-normative draft to match the released contract pinned in
+`internal/cockpit/contracts/haepariobserver/` and described in
 [architecture §15.2.3](../../../docs/architecture.md#1523-resources-haepari-observer-contract).
 
-`resources.Serve(resources.Options{})` serves the draft on
+`resources.Serve(resources.Options{})` serves the v0.1.2 fixture on
 `<physical /tmp/e26f.*>/control.sock`, an in-process HTTP/1.1 server, and
 returns `(*Fixture, error)` without a test. It is the entry point for a
 process outside `go test`, such as an E26-T3 browser campaign host;
@@ -18,27 +18,34 @@ tool registration. The fixture:
 - answers 400 `PROTOCOL_UNSUPPORTED` when `X-Haepari-Protocol-Min`/`-Max` are
   missing or exclude protocol 1, and when `X-Haepari-Protocol:
   managed-execution/v1` is missing on any path other than `/v1/hello`, as
-  `v0.1.1` does;
+  `v0.1.1` and `v0.1.2` do;
 - serves Describe from [the template](testdata/describe.template.json) with the
-  installation and draft contract digest filled in, and the manifest from the
-  embedded draft;
+  installation, `peer_check` (`uid` on darwin, `path-permissions` elsewhere),
+  12 v0.1.2 capabilities (optionally overridden via `Options.Capabilities`),
+  `content_origins: []`, and pinned v0.1.2 contract digest filled in, and the
+  29-entry manifest from the embedded `operation-manifest.json`;
 - serves the six reads with paging (`limit`, base64 list cursors that embed the
-  installation and operation) and the active filters, the bare
-  `changes/wait` marker (`after=none` answers at once), and `events` pages and
-  `follow=1` streams with `page`, `heartbeat`, `resync`, `end` and `error`
-  records (`HeartbeatInterval` defaults to 50 ms; `v0.1.1` uses 15 s);
+  installation and operation), `active=1` filters on `jobs.list` (every
+  non-finished state; empty `state=` treated as omitted; `active=1` + non-empty
+  `state` rejected) and `locks.list` (`queued`/`granted`), opt-in
+  `attribution=1` on `jobs.list`, `inspect`, and `locks.list`, the enveloped
+  `haepari.envelope/v1` `changes.wait` marker (`after=none` answers at once;
+  32-lowercase-hex epoch, canonical decimal uint64 generation, default 25 s
+  timeout up to 60 s), and `events` pages and `follow=1` streams with `page`,
+  `heartbeat`, `resync`, `end` and `error` records (`HeartbeatInterval`
+  defaults to 50 ms; `v0.1.1` uses 15 s);
 - answers routes Gul must never call (logs, artifacts, the job and lock waits,
-  doctor, operator projection, submit, cancel) with `ForbiddenCanary`, so a
+  `doctor`, operator projection, submit, cancel) with `ForbiddenCanary`, so a
   test can assert they are absent from `Calls()`.
 
-[`testdata/state.json`](testdata/state.json) keeps `v0.1.1` native field names.
-Every handle field holds a canary listed in `resources.Canaries`: grant and
-request ids and keys, the mutation key, plan and page tokens, digests, private
-refs in plain and percent-encoded form, and `/tmp/canary/abs`. Lock holders
-include `mulgae:s1:r1` without attribution (Scenario 6) and the untrusted text
+[`testdata/state.json`](testdata/state.json) keeps `v0.1.2` native field names
+with `suite` and `context_refs` beside `receipt`. Every handle field holds a
+canary listed in `resources.Canaries`: grant and request ids and keys, the
+mutation key, plan and page tokens, digests, private refs in plain and
+percent-encoded form, and `/tmp/canary/abs`. Lock holders include
+`mulgae:s1:r1` without attribution (Scenario 6) and the untrusted text
 `<b>x</b>`. Jobs and locks carry caller-computed `aq:git:repo:<64 hex>` refs
 for two projects, a list mixing handle refs and paths, and a list of 20 refs.
-`suite` appears beside `receipt` and, for one job, inside it.
 
 ## Controls
 
@@ -88,12 +95,15 @@ outside `go test` for the isolated Gul Candidate campaign in
   records through the host and fan-in, and that the Bun Watch tests replay.
   Regenerate it with `-update-resources-frames` and review the diff.
 
-## Phase 2 coordinates
+## Phase 2 coordinates (historical E26 handoff)
 
-These are the E26-T1 coordinates handed to Haepari Phase 2 at the start of
-EPIC-011 (INIT-05 §8). The consolidated table for both producers, with the
-assembled isolation tests, is in
-[TESTING.md](../../../TESTING.md#phase-2-coordinates).
+These were the historical E26-T1 provisional coordinates handed to Haepari
+Phase 2 at the start of EPIC-011 (INIT-05 §8); E27-T1 settled them against
+released Haepari `v0.1.2` (enveloped `haepari.envelope/v1` `changes.wait`,
+`locks.list?active=1`, opt-in `attribution=1` gated on `observer-reads/v1`,
+`doctor`, `RECOVERY_BLOCKED`, and the 54-kind event allowlist). The
+consolidated table for both producers, with the assembled isolation tests, is
+in [TESTING.md](../../../TESTING.md#phase-2-coordinates).
 
 - **Contract files.**
   [`operation-manifest.json`](../../../internal/cockpit/contracts/haepariobserver/operation-manifest.json)

@@ -12,7 +12,7 @@ import (
 	"github.com/rootkernel/gul/internal/domain"
 )
 
-func TestHaepariObserverDraftPinsAndOperations(t *testing.T) {
+func TestHaepariObserverPinsAndOperations(t *testing.T) {
 	index, err := HaepariObserverContract()
 	if err != nil {
 		t.Fatal(err)
@@ -25,20 +25,46 @@ func TestHaepariObserverDraftPinsAndOperations(t *testing.T) {
 		RawDigest(HaepariObserverManifestBytes()) != HaepariObserverManifestPin {
 		t.Fatalf("pins: %s %v", digest, err)
 	}
+	for _, op := range index.Operations {
+		if op.OperationID == HaepariChangesEvent.Operation && string(op.ResponseSchema) != `{"$ref":"#/$defs/changes_wait_response"}` {
+			t.Fatalf("changes.wait response schema = %s", op.ResponseSchema)
+		}
+	}
 	type want struct {
 		class, method string
 		remote, block bool
 		effects       []string
 	}
 	expected := map[string]want{
-		"resources.list": {"read", "GET", true, false, nil}, "resource.inspect": {"read", "GET", true, false, nil},
-		"jobs.list": {"read", "GET", true, false, nil}, "inspect": {"read", "GET", true, false, nil},
-		"events": {"read", "GET", true, false, nil}, "locks.list": {"read", "GET", true, false, nil},
-		"changes.wait": {"read", "GET", true, true, nil}, "wait": {"read", "GET", false, true, nil},
-		"lock.wait": {"local_only", "GET", false, true, nil}, "resource.doctor": {"local_only", "GET", false, false, []string{"active-probe"}},
-		"logs": {"local_only", "GET", false, false, nil}, "artifacts": {"local_only", "GET", false, false, nil},
+		"resources.list":      {"read", "GET", true, false, nil},
+		"resource.inspect":    {"read", "GET", true, false, nil},
+		"jobs.list":           {"read", "GET", true, false, nil},
+		"inspect":             {"read", "GET", true, false, nil},
+		"events":              {"read", "GET", true, false, nil},
+		"locks.list":          {"read", "GET", true, false, nil},
+		"changes.wait":        {"read", "GET", true, true, nil},
+		"hello":               {"local_only", "GET", false, false, nil},
+		"resource.register":   {"local_only", "POST", false, false, nil},
+		"resource.update":     {"local_only", "POST", false, false, nil},
+		"resource.remove":     {"local_only", "POST", false, false, nil},
+		"resource.recover":    {"local_only", "POST", false, false, nil},
+		"resource.pause":      {"local_only", "POST", false, false, nil},
+		"resource.resume":     {"local_only", "POST", false, false, nil},
+		"doctor":              {"local_only", "GET", false, false, []string{"active-probe"}},
 		"operator.projection": {"local_only", "GET", false, false, nil},
-		"submit":              {"local_only", "POST", false, false, nil}, "cancel": {"local_only", "POST", false, false, nil},
+		"logs":                {"local_only", "GET", false, false, nil},
+		"artifacts":           {"local_only", "GET", false, false, nil},
+		"submit":              {"local_only", "POST", false, false, nil},
+		"cancel":              {"local_only", "POST", false, false, nil},
+		"manual.complete":     {"local_only", "POST", false, false, nil},
+		"purge":               {"local_only", "POST", false, false, nil},
+		"job.recover":         {"local_only", "POST", false, false, nil},
+		"wait":                {"local_only", "GET", false, true, nil},
+		"lock.acquire":        {"local_only", "POST", false, false, nil},
+		"lock.wait":           {"local_only", "GET", false, true, nil},
+		"lock.cancel":         {"local_only", "POST", false, false, nil},
+		"lock.renew":          {"local_only", "POST", false, false, nil},
+		"lock.release":        {"local_only", "POST", false, false, nil},
 	}
 	if len(manifest.Operations) != len(expected) {
 		t.Fatalf("operations: %d", len(manifest.Operations))
@@ -62,8 +88,14 @@ func TestHaepariObserverDraftPinsAndOperations(t *testing.T) {
 		}
 		codes[fmt.Sprintf("%s %d", entry.Code, *entry.HTTPStatus)] = entry.ActionClass
 	}
-	if !maps.Equal(codes, map[string]ActionClass{"INVALID_REQUEST 400": ActionFixRequest, "PROTOCOL_UNSUPPORTED 400": ActionIncompatible,
-		"NOT_FOUND 404": ActionTargetMissing, "RESULT_UNAVAILABLE 400": ActionEmpty, "STORAGE_UNAVAILABLE 503": ActionUnavailable}) {
+	if !maps.Equal(codes, map[string]ActionClass{
+		"INVALID_REQUEST 400":      ActionFixRequest,
+		"PROTOCOL_UNSUPPORTED 400": ActionIncompatible,
+		"NOT_FOUND 404":            ActionTargetMissing,
+		"RESULT_UNAVAILABLE 400":   ActionEmpty,
+		"RECOVERY_BLOCKED 409":     ActionOperatorRepair,
+		"STORAGE_UNAVAILABLE 503":  ActionUnavailable,
+	}) {
 		t.Fatalf("error table: %v", codes)
 	}
 }
@@ -97,15 +129,26 @@ func TestHaepariReadReconcileIsUnavailable(t *testing.T) {
 	if got, _ := ClassifyOperationError(ProfileHaepari, retry, true, 503, haepariErrorBody("BUSY", "reconcile")); got != unknownToolError() {
 		t.Fatalf("retry with reconcile: %+v", got)
 	}
-	for code, class := range map[string]ActionClass{"INVALID_REQUEST": ActionFixRequest, "NOT_FOUND": ActionTargetMissing,
-		"RESULT_UNAVAILABLE": ActionEmpty, "PROTOCOL_UNSUPPORTED": ActionIncompatible} {
-		status := 400
-		if code == "NOT_FOUND" {
-			status = 404
-		}
-		got, ok := ClassifyOperationError(ProfileHaepari, manifest.Errors, true, status, haepariErrorBody(code, "none"))
-		if !ok || got.Class != class || got.Retryable {
+	for code, want := range map[string]struct {
+		status int
+		class  ActionClass
+	}{
+		"INVALID_REQUEST":      {400, ActionFixRequest},
+		"NOT_FOUND":            {404, ActionTargetMissing},
+		"RESULT_UNAVAILABLE":   {400, ActionEmpty},
+		"PROTOCOL_UNSUPPORTED": {400, ActionIncompatible},
+		"RECOVERY_BLOCKED":     {409, ActionOperatorRepair},
+	} {
+		got, ok := ClassifyOperationError(ProfileHaepari, manifest.Errors, true, want.status, haepariErrorBody(code, "none"))
+		if !ok || got.Class != want.class || got.Retryable {
 			t.Errorf("%s: %+v", code, got)
+		}
+	}
+	// Unknown and removed draft codes fail closed to operator_repair (retryable: false).
+	for _, code := range []string{"WAIT_TIMEOUT", "binding_lost", "UNSUPPORTED", "RESOURCE_BUSY"} {
+		got, ok := ClassifyOperationError(ProfileHaepari, manifest.Errors, true, 409, haepariErrorBody(code, "none"))
+		if !ok || got != unknownToolError() || got.Class != ActionOperatorRepair || got.Retryable {
+			t.Errorf("unknown %s: %+v ok=%v", code, got, ok)
 		}
 	}
 	// The observer error record carries the same rule through DecodeRead.
@@ -216,9 +259,16 @@ func TestHaepariClosedDTOs(t *testing.T) {
 	if got := rows[1].(map[string]any)["context_refs"].([]any); len(got) != 16 || got[15] != fmt.Sprintf("aq:git:repo:%064x", 15) {
 		t.Fatalf("bounded refs: %v", got)
 	}
-	inspect := projectBoth(t, haepariRead(t, "inspect", `{"receipt":{"job_id":"j1","job_state":"finished","suite":"inner","context_refs":["aq:haepari:lock-request:canary"]},"queue_blocker":{"grant_id":"PRIVATE"}}`))
-	if !slices.Equal(keys(inspect), []string{"receipt", "suite"}) || inspect["suite"] != "inner" {
-		t.Fatalf("inspect placement: %v", inspect)
+	// Official Haepari v0.1.2 placement: suite and context_refs are read only
+	// beside receipt; nested fields inside receipt are excluded on both ingresses.
+	inspectNested := projectBoth(t, haepariRead(t, "inspect", `{"receipt":{"job_id":"j1","job_state":"finished","suite":"nested-only","context_refs":["aq:git:repo:`+strings.Repeat("b", 64)+`"]},"queue_blocker":{"grant_id":"PRIVATE"}}`))
+	if !slices.Equal(keys(inspectNested), []string{"receipt"}) {
+		t.Fatalf("nested receipt attribution leaked: %v", inspectNested)
+	}
+	inspectSibling := projectBoth(t, haepariRead(t, "inspect", `{"receipt":{"job_id":"j1","job_state":"finished","suite":"nested-ignored"},"suite":"sibling","context_refs":["aq:git:repo:`+strings.Repeat("b", 64)+`","aq:haepari:lock-request:canary"]}`))
+	if !slices.Equal(keys(inspectSibling), []string{"context_refs", "receipt", "suite"}) || inspectSibling["suite"] != "sibling" ||
+		len(inspectSibling["context_refs"].([]any)) != 1 {
+		t.Fatalf("sibling attribution: %v", inspectSibling)
 	}
 
 	lock := `{"installation_id":"install-secret","lock_id":"e26-lock","request_id":"PRIVATE","request_key":"PRIVATE","holder":"<b>x</b>",
@@ -279,4 +329,90 @@ func TestHaepariScalarsDropEncodedPrivateRefs(t *testing.T) {
 	if !slices.Equal(keys(map[string]any(got)), []string{"c"}) {
 		t.Fatalf("scalars: %v", got)
 	}
+}
+
+func TestHaepariEventAllowlistCoversAll54Kinds(t *testing.T) {
+	if len(haepariEventScalarFields) != 54 {
+		t.Fatalf("event allowlist kinds = %d, want 54", len(haepariEventScalarFields))
+	}
+	// Spot-check every structural category: scalar-only, PascalCase, nested objects,
+	// string/object arrays, zero-payload kinds, and unlisted/sensitive stripping.
+	cases := []struct {
+		kind, payload, want string
+	}{
+		{"admitted", `{"resource_id":"e26-local","submitted_digest":"sha256:abcd","request_key":"PRIVATE","object_id":"PRIVATE"}`,
+			`{"resource_id":"e26-local","submitted_digest":"sha256:abcd"}`},
+		{"termination_proven", `{"NoOwnedEffect":true,"mutation_key":"PRIVATE"}`,
+			`{"NoOwnedEffect":true}`},
+		{"preparation_stopped", `{"reason":"prep","no_owned_effect":true,"outcome":{"started":true,"workload_outcome":"failed","native_exit_code":1,"native_signal":"","argv":["PRIVATE"]},"artifact_path":"/tmp/PRIVATE"}`,
+			`{"no_owned_effect":true,"outcome":{"native_exit_code":1,"native_signal":"","started":true,"workload_outcome":"failed"},"reason":"prep"}`},
+		{"interrupted", `{"reason":"host","from":"running","resource":{"resource_id":"vm-1","availability":"unavailable","capacity":1,"occupancy":0,"vm_uuid":"PRIVATE"}}`,
+			`{"from":"running","reason":"host","resource":{"availability":"unavailable","capacity":1,"occupancy":0,"resource_id":"vm-1"}}`},
+		{"queue_blocked", `{"reason":"busy","details":{"resource_id":"e26-local","grant_id":"PRIVATE"}}`,
+			`{"details":{"resource_id":"e26-local"},"reason":"busy"}`},
+		{"awaiting_manual", `{"lease_generation":2,"manual_deadline":"2026-12-16T00:00:00Z","required_scenarios":["smoke","/tmp/PRIVATE","aq:haepari:lock-request:PRIVATE"],"observer":"PRIVATE"}`,
+			`{"lease_generation":2,"manual_deadline":"2026-12-16T00:00:00Z","required_scenarios":["smoke"]}`},
+		{"manual_completed", `{"scenarios":[{"id":"s1","status":"passed","observer":"PRIVATE","evidence_refs":["/tmp/PRIVATE"]}],"evidence_references":["PRIVATE"]}`,
+			`{"scenarios":[{"id":"s1","status":"passed"}]}`},
+		{"manual_preparation_stopped", `{"outcome":{"started":false,"workload_outcome":"aborted","native_exit_code":0,"native_signal":"TERM"},"workspace":"/tmp/PRIVATE"}`,
+			`{"outcome":{"native_exit_code":0,"native_signal":"TERM","started":false,"workload_outcome":"aborted"}}`},
+		{"recovery_intent", `{"action":"reconcile","next_state":"finished","automatic":true,"no_owned_effect":true,"mutation_key":"PRIVATE"}`,
+			`{"action":"reconcile","automatic":true,"next_state":"finished","no_owned_effect":true}`},
+		{"vm_ssh_exchange_complete", `{"operation":"collect","complete":true,"duration_ms":12,"exit_code":0,"transport_failed":false,"archive_bytes":10,"runner_bytes":20,"stdout_bytes":30,"stderr_bytes":40,"host_path":"/tmp/PRIVATE"}`,
+			`{"archive_bytes":10,"complete":true,"duration_ms":12,"exit_code":0,"operation":"collect","runner_bytes":20,"stderr_bytes":40,"stdout_bytes":30,"transport_failed":false}`},
+		{"run_intent", `{"mutation_key":"PRIVATE","argv":["PRIVATE"]}`, ""},
+		{"vm_plan", `{"vm_uuid":"PRIVATE","mac":"PRIVATE"}`, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.kind, func(t *testing.T) {
+			read := haepariRead(t, "events", `{"current_cursor":1,"next_cursor":1,"more":false,"events":[{"cursor":1,"job_id":"j1","kind":"`+tc.kind+`","payload":`+tc.payload+`}]}`)
+			local, err := ProjectLocal(read)
+			if err != nil {
+				t.Fatal(err)
+			}
+			remote, err := ProjectRemote(read)
+			if err != nil || string(local) != string(remote) {
+				t.Fatalf("local=%s remote=%s err=%v", local, remote, err)
+			}
+			if strings.Contains(string(local), "PRIVATE") {
+				t.Fatalf("leaked private canary: %s", local)
+			}
+			var doc struct {
+				Events []struct {
+					Payload json.RawMessage `json:"payload"`
+				} `json:"events"`
+			}
+			if err := json.Unmarshal(local, &doc); err != nil || len(doc.Events) != 1 {
+				t.Fatalf("decode %s: %v", local, err)
+			}
+			if got := string(doc.Events[0].Payload); got != tc.want {
+				t.Fatalf("payload = %s, want %s", got, tc.want)
+			}
+		})
+	}
+	// Unlisted event kinds are omitted completely from pages, follow frames, and
+	// resync records while preserving outer page cursor progression.
+	t.Run("unlisted_omitted_preserving_cursors", func(t *testing.T) {
+		batch := `{"current_cursor":4,"next_cursor":3,"more":true,"events":[` +
+			`{"cursor":1,"job_id":"j1","kind":"admitted","payload":{"resource_id":"e26-local"}},` +
+			`{"cursor":2,"job_id":"j1","kind":"unlisted_historical","payload":{"reason":"PRIVATE","verdict":"passed"}},` +
+			`{"cursor":3,"job_id":"j1","kind":"run_intent","payload":{"mutation_key":"PRIVATE"}}]}`
+		pageDoc := projectBoth(t, haepariRead(t, "events", batch))
+		if pageDoc["current_cursor"] != float64(4) || pageDoc["next_cursor"] != float64(3) || pageDoc["more"] != true {
+			t.Fatalf("page cursors: %v", pageDoc)
+		}
+		rows := pageDoc["events"].([]any)
+		if len(rows) != 2 || rows[0].(map[string]any)["kind"] != "admitted" || rows[1].(map[string]any)["kind"] != "run_intent" {
+			t.Fatalf("page rows: %v", rows)
+		}
+		observer := ReadRegistration{Tool: domain.ToolHaepari, ID: "events", Profile: ProfileHaepari,
+			Schemas: []string{observerSchema}, Remote: true, Class: "read"}
+		for _, recType := range []string{"page", "resync"} {
+			rec := projectBoth(t, readFixture(t, observer, `{"schema":"haepari.observer/v1","type":"`+recType+`","job_id":"j1","cursor":3,"offset":0,"events":`+batch+`}`, nil))
+			ev := rec["events"].(map[string]any)
+			if rec["cursor"] != float64(3) || ev["next_cursor"] != float64(3) || ev["current_cursor"] != float64(4) || len(ev["events"].([]any)) != 2 {
+				t.Fatalf("%s record: %v", recType, rec)
+			}
+		}
+	})
 }

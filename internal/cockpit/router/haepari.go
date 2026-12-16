@@ -3,6 +3,7 @@ package router
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -17,18 +18,20 @@ import (
 
 var haepariJobState = regexp.MustCompile(`^[a-z_]{1,32}$`)
 
-// haepariQueries lists the reviewed query fields of each observer read.
-// active and the locks state filter are provisional EPIC-011 names.
+// haepariQueries lists the reviewed query fields of each Haepari v0.1.2
+// observer read. active and attribution are gated server-side on the
+// observer-reads/v1 capability before page-token binding.
 var haepariQueries = map[string][]string{
 	"resources.list": {"limit", "cursor"},
-	"jobs.list":      {"limit", "cursor", "resource", "state", "active"},
-	"locks.list":     {"limit", "cursor", "lock", "state"},
+	"jobs.list":      {"limit", "cursor", "resource", "state", "active", "attribution"},
+	"inspect":        {"attribution"},
+	"locks.list":     {"limit", "cursor", "lock", "active", "attribution"},
 	"events":         {"after", "limit"},
 }
 
-// HaepariObserverPolicies are the reviewed Gul-side bindings of the draft
-// observer reads. changes.wait is bound only for the declared Watch wait;
-// Invoke refuses it as a blocking operation.
+// HaepariObserverPolicies are the reviewed Gul-side bindings of the Haepari
+// v0.1.2 observer reads. changes.wait is bound only for the declared Watch
+// wait; Invoke refuses it as a blocking operation.
 func HaepariObserverPolicies() map[string]Policy {
 	policies := make(map[string]Policy, len(contracts.HaepariObserverReads)+1)
 	for _, id := range contracts.HaepariObserverReads {
@@ -48,9 +51,24 @@ func haepariLimit(value string, maximum int) bool {
 	return err == nil && n >= 1 && n <= maximum && strconv.Itoa(n) == value
 }
 
+// normalizeHaepariArguments normalizes an empty jobs.list state filter
+// (state="") to an omitted state before validation, page-token binding, and
+// upstream dispatch, matching Haepari's observer contract.
+func normalizeHaepariArguments(op string, args Arguments) Arguments {
+	if op == "jobs.list" {
+		if value, exists := args.Query["state"]; exists && value == "" {
+			query := maps.Clone(args.Query)
+			delete(query, "state")
+			args.Query = query
+		}
+	}
+	return args
+}
+
 // haepariArguments validates every Invoke argument of an observer read.
 // Body and header arguments are never accepted.
 func haepariArguments(op string, args Arguments) bool {
+	args = normalizeHaepariArguments(op, args)
 	if len(args.Headers) != 0 || len(args.Body) != 0 {
 		return false
 	}
@@ -90,8 +108,8 @@ func haepariArguments(op string, args Arguments) bool {
 		case "resource", "lock":
 			valid = domain.HaepariID.MatchString(value)
 		case "state":
-			valid = op == "jobs.list" && haepariJobState.MatchString(value) || op == "locks.list" && (value == "queued" || value == "granted")
-		case "active":
+			valid = op == "jobs.list" && haepariJobState.MatchString(value)
+		case "active", "attribution":
 			valid = value == "1"
 		case "after":
 			n, err := strconv.ParseInt(value, 10, 64)
@@ -101,7 +119,34 @@ func haepariArguments(op string, args Arguments) bool {
 			return false
 		}
 	}
+	// Haepari returns 400 INVALID_REQUEST when jobs.list combines active=1 with state.
+	if op == "jobs.list" && args.Query["active"] == "1" && args.Query["state"] != "" {
+		return false
+	}
 	return true
+}
+
+// gateHaepariObserverReads applies server-side observer-reads/v1 capability
+// gating before page-token binding so tokens bind to the actual upstream query
+// (G-02, G-03, G-26). Browsers never see Describe capabilities.
+func (c invocation) gateHaepariObserverReads(op string, wire *serviceclient.Request) {
+	if wire == nil {
+		return
+	}
+	if c.target.Service == nil || !c.target.Service.HasCapability("observer-reads/v1") {
+		if wire.Query != nil {
+			wire.Query.Del("active")
+			wire.Query.Del("attribution")
+		}
+		return
+	}
+	switch op {
+	case "jobs.list", "inspect", "locks.list":
+		if wire.Query == nil {
+			wire.Query = make(url.Values)
+		}
+		wire.Query.Set("attribution", "1")
+	}
 }
 
 // haepariPageBinding binds a Gul page token to the ingress, the pinned
@@ -162,8 +207,8 @@ func (c invocation) issueHaepariPage(op string, native json.RawMessage, binding 
 	now := time.Now()
 	token, err := c.router.haepariPages.Issue(domain.PageScope{PageBinding: binding, SnapshotID: c.target.Registration.Pin.InstallationID},
 		domain.PagePosition{ProviderCursor: cursor}, now, now.Add(10*time.Minute))
-	if err != nil { // domain.ErrPageTokenCapacity
-		return nil, fail(http.StatusServiceUnavailable, "cursor_unavailable", contracts.ActionUnavailable)
+	if err != nil { // domain.ErrPageTokenCapacity: deliver page with more:true and omitted next_cursor (E26-FB-007)
+		return nil, nil
 	}
 	return &ReadPage{NextCursor: json.RawMessage(strconv.Quote(token))}, nil
 }

@@ -1,7 +1,7 @@
 import {expect, test} from "bun:test";
 import {readFileSync} from "node:fs";
 import {join} from "node:path";
-import type {CockpitInvokeQueue, InvokeClass} from "./cockpit-invoke-queue";
+import {createCockpitInvokeQueue, type CockpitInvokeQueue, type InvokeClass} from "./cockpit-invoke-queue";
 import type {CockpitFocus} from "./platform/library-transport";
 import {createResourcesClient} from "./resources-client";
 import {composeArea, eventRows} from "./resources-model";
@@ -705,4 +705,87 @@ test("unmount releases the Watch handle and stops timers", async () => {
   expect(h.released).toBe(1);
   await h.advance(60_000);
   expect(h.streams).toHaveLength(1);
+});
+
+test("E26-FB-003: stopAll aborts queued reads before releasing the Watch slot", async () => {
+  const timers = fakeTimers();
+  const started: string[] = [];
+  const queue = createCockpitInvokeQueue(async (_op, input) => {
+    const operation = (input as {operation: string}).operation;
+    started.push(operation);
+    return new Promise<Response>(() => {});
+  }, {timers});
+  let streamController: ReadableStreamDefaultController<Uint8Array> | undefined;
+  const request = (async (operation: string) => {
+    if (operation === "Focus") return new Response(null, {status: 204});
+    const body = new ReadableStream<Uint8Array>({start(controller) { streamController = controller; }});
+    return new Response(body, {headers: {"Content-Type": "application/x-ndjson"}});
+  }) as unknown as Parameters<typeof createResourcesClient>[1];
+  const watch = new ResourcesWatch({
+    client: createResourcesClient(queue, request), queue, timers, focus: () => "visible",
+    checkHealth: () => {}, update: () => {},
+  });
+  watch.setHealth("usable", 1);
+  await settle();
+  streamController!.enqueue(encoder.encode(JSON.stringify(ready) + "\n"));
+  streamController!.enqueue(encoder.encode(JSON.stringify(resync) + "\n"));
+  streamController!.enqueue(encoder.encode(JSON.stringify(current) + "\n"));
+  await settle();
+  // With one open Watch, 1 list read is in-flight and 2 are queued.
+  expect(started).toHaveLength(1);
+  expect(queue.stats().queued).toBe(2);
+  // Stopping via health transition must abort queued reads BEFORE releasing the watch slot,
+  // so no queued read starts during stopAll.
+  watch.setHealth("disabled", 2);
+  await settle();
+  expect(started).toHaveLength(1);
+  expect(queue.stats().queued).toBe(0);
+  watch.dispose();
+});
+
+test("E26-FB-007: more:true with omitted page surfaces cursorUnavailable, clears on refresh, and beats pageLimit on page 5", async () => {
+  // Page 1 saturated: rows still render and cursorUnavailable notice surfaces;
+  // a later refresh with a valid cursor or more:false clears cursorUnavailable.
+  let saturated = true;
+  const page1 = harness({answer: invoke => invoke.operation === "resources.list"
+    ? Response.json({state: "current", observed_at, data: {resources: [resourceDoc], more: saturated},
+      ...(saturated ? {} : {})}) : undefined});
+  await page1.start();
+  await page1.push(ready, resync, current);
+  expect(page1.state.sections.resources).toMatchObject({status: "ready", rows: [resourceDoc]});
+  expect(page1.state.sections.resources.next).toBeUndefined();
+  expect(page1.state.notice).toBe("cursorUnavailable");
+  // Refreshing a different section (jobs filter toggle) must not clear resources' saturation notice.
+  page1.watch.toggleAll();
+  await page1.advance(0);
+  expect(page1.state.notice).toBe("cursorUnavailable");
+  saturated = false;
+  await page1.advance(3_000);
+  await page1.push(current);
+  expect(page1.state.notice).toBeUndefined();
+  page1.watch.dispose();
+
+  // Saturation on the 5th appended page reports cursorUnavailable rather than pageLimit.
+  let step = 0;
+  const page5 = harness({answer: invoke => {
+    if (invoke.operation !== "jobs.list") return undefined;
+    if (!invoke.args.query?.cursor) {
+      return Response.json({state: "current", observed_at, data: {jobs: [jobDoc("job-0", "running")], more: true}, page: {next_cursor: "p1"}});
+    }
+    step++;
+    if (step < 5) {
+      return Response.json({state: "current", observed_at, data: {jobs: [jobDoc(`job-${step}`, "running")], more: true}, page: {next_cursor: `p${step + 1}`}});
+    }
+    return Response.json({state: "current", observed_at, data: {jobs: [jobDoc("job-5", "running")], more: true}});
+  }});
+  await page5.start();
+  await page5.push(ready, resync, current);
+  expect(page5.state.notice).toBeUndefined();
+  for (let i = 0; i < 5; i++) await page5.watch.more("jobs");
+  expect(page5.state.sections.jobs.rows).toHaveLength(6);
+  expect(page5.state.sections.jobs.pages).toBe(5);
+  expect(page5.state.sections.jobs.limit).toBe(false);
+  expect(page5.state.sections.jobs.next).toBeUndefined();
+  expect(page5.state.notice).toBe("cursorUnavailable");
+  page5.watch.dispose();
 });

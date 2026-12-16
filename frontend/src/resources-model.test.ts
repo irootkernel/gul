@@ -1,7 +1,7 @@
 import {expect, test} from "bun:test";
 import {
   addGap, composeArea, emptyEventLog, eventLimit, eventRows, groupBy, mergeEvents, parseEventsPage, parseJob, parseJobs,
-  parseLock, parseLocks, parsePage, parseResource, parseResources, ShapeError, type JobEvent,
+  parseLock, parseLocks, parseMore, parsePage, parseResource, parseResources, ShapeError, type JobEvent,
 } from "./resources-model";
 import type {ToolHealthState} from "./tool-health";
 import {jobDoc, lockDoc, resourceDoc} from "../browser/resources-fixture";
@@ -51,8 +51,12 @@ test("the closed DTOs parse the full field sets and reject wrong shapes", () => 
     ["event cursor", () => parseEventsPage({events: [{cursor: -1, kind: "started"}]})],
     ["event unsafe cursor", () => parseEventsPage({events: [{cursor: 2 ** 53, kind: "started"}]})],
     ["next cursor", () => parseEventsPage({events: [], next_cursor: "7"})],
+    ["more type", () => parseMore({more: "true"})],
   ];
   for (const [name, parse] of bad) expect(parse, name).toThrow(ShapeError);
+  expect(parseMore({})).toBe(false);
+  expect(parseMore({more: false})).toBe(false);
+  expect(parseMore({more: true})).toBe(true);
   expect(parsePage(undefined)).toBeUndefined();
   expect(parsePage({next_cursor: "opaque"})).toBe("opaque");
 });

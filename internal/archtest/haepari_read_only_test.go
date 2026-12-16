@@ -243,7 +243,7 @@ func TestHaepariPoliciesNeverBlocking(t *testing.T) {
 			}
 		}
 	}
-	for _, id := range []string{"wait", "lock.wait", "resource.doctor", "logs", "artifacts", "operator.projection", "submit", "cancel"} {
+	for _, id := range []string{"wait", "lock.wait", "doctor", "logs", "artifacts", "operator.projection", "submit", "cancel"} {
 		if op := operations[id]; op.ID != id || reg.RequestGuard(op.Method, concrete(op.Path)) == nil {
 			t.Errorf("guard admitted %s", id)
 		}

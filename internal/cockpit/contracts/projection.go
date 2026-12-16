@@ -274,7 +274,7 @@ func ProjectHaepariEvent(doc map[string]any) (map[string]any, error) {
 	case doc["type"] != nil:
 		projected, ok = projectHaepariRecord(doc)
 	case doc["kind"] != nil:
-		return projectHaepariEvent(doc), nil
+		projected, ok = projectHaepariEvent(doc)
 	default:
 		projected, ok = projectHaepariBatch(doc)
 	}
@@ -712,9 +712,9 @@ func projectHaepariResources(doc object) (object, bool) {
 	return out, haepariRows(out, doc, "resources", projectHaepariResource)
 }
 
-// projectHaepariJob serves both a jobs.list item and an inspect body. The
-// DTO places suite and context_refs beside receipt whatever the native
-// placement, so an EPIC-011 placement change touches only this function.
+// projectHaepariJob serves both a jobs.list item and an inspect body. In the
+// released Haepari v0.1.2 contract, suite and context_refs appear only as
+// siblings beside receipt; nested fields inside receipt are never read.
 func projectHaepariJob(doc object) (object, bool) {
 	receipt, ok := doc["receipt"].(object)
 	if !ok {
@@ -726,17 +726,11 @@ func projectHaepariJob(doc object) (object, bool) {
 	}
 	out := haepariScalars(doc, "queue_position")
 	out["receipt"] = projected
-	for _, source := range []object{doc, receipt} {
-		if suite, ok := haepariScalars(source, "suite")["suite"].(string); ok {
-			out["suite"] = suite
-			break
-		}
+	if suite, ok := haepariScalars(doc, "suite")["suite"].(string); ok {
+		out["suite"] = suite
 	}
-	for _, source := range []object{doc, receipt} {
-		if refs := publicContextRefs(source["context_refs"]); refs != nil {
-			out["context_refs"] = refs
-			break
-		}
+	if refs := publicContextRefs(doc["context_refs"]); refs != nil {
+		out["context_refs"] = refs
 	}
 	return out, true
 }
@@ -814,20 +808,161 @@ func projectHaepariBatch(doc object) (object, bool) {
 			out[field] = nil
 		}
 	}
-	// A v0.1.1 resync batch carries "events":null.
-	ok := haepariRows(out, doc, "events", func(row object) (object, bool) { return projectHaepariEvent(row), true })
-	return out, ok
-}
-
-func projectHaepariEvent(doc object) object {
-	out := haepariScalars(doc, "cursor job_id kind")
-	if payload, ok := doc["payload"].(object); ok {
-		switch textField(doc, "kind") {
-		case "finished":
-			out["payload"] = haepariScalars(payload, "verdict cleanup_outcome reason")
-		case "interrupted":
-			out["payload"] = haepariScalars(payload, "from reason")
+	// A v0.1.1 resync batch carries "events":null. Unlisted event kinds are
+	// omitted from the browser events slice while outer cursors stay intact.
+	value, present := doc["events"]
+	if !present || value == nil {
+		out["events"] = []any{}
+		return out, true
+	}
+	values, ok := value.([]any)
+	if !ok {
+		return nil, false
+	}
+	rows := make([]any, 0, len(values))
+	for _, item := range values {
+		row, ok := item.(object)
+		if !ok {
+			return nil, false
+		}
+		if projected, allowed := projectHaepariEvent(row); allowed {
+			rows = append(rows, projected)
 		}
 	}
+	out["events"] = rows
+	return out, true
+}
+
+// haepariEventScalarFields maps the 54 emitted Haepari event kinds to their
+// allowlisted top-level scalar payload fields (observer.md sensitivity table).
+// Zero-payload kinds map to ""; unlisted kinds are denied by omission.
+var haepariEventScalarFields = map[string]string{
+	"admitted":                   "resource_id submitted_digest",
+	"reserved":                   "slot lease_generation reserved_at",
+	"ready":                      "from",
+	"collecting":                 "from",
+	"cleaning":                   "from",
+	"settling":                   "from",
+	"run_intent":                 "",
+	"runner_receipt":             "kind",
+	"workload_observed":          "started workload_outcome native_exit_code native_signal",
+	"execution_deadline":         "termination",
+	"cancel_requested":           "from to deferred",
+	"preparation_stopped":        "reason no_owned_effect",
+	"termination_proven":         "NoOwnedEffect",
+	"finished":                   "verdict cleanup_outcome reason",
+	"interrupted":                "reason from",
+	"queue_blocked":              "reason",
+	"resource_availability":      "availability cause",
+	"awaiting_manual":            "lease_generation manual_deadline",
+	"manual_completed":           "",
+	"manual_aborted":             "reason",
+	"manual_abandonment_intent":  "reason",
+	"manual_preparation_stopped": "",
+	"manual_prepare_intent":      "",
+	"local_workspace":            "",
+	"no_effect_observed":         "",
+	"power_start_refused":        "",
+	"phase_reconciled":           "",
+	"vm_plan":                    "",
+	"vm_prepared":                "",
+	"vm_retained":                "",
+	"vm_transport_binding":       "",
+	"vm_transport_admission":     "",
+	"diagnostic":                 "schema cause",
+	"reconciliation_required":    "reason",
+	"clock_discontinuity":        "observed_at",
+	"live_reconciliation":        "reason from quarantine_revision",
+	"live_availability_restored": "resource_id quarantine_revision",
+	"phase_intent":               "phase budget_seconds started_at deadline observed_at completed outcome evidence_completeness",
+	"phase_observed":             "phase budget_seconds started_at deadline observed_at completed outcome evidence_completeness",
+	"recovery_intent":            "action next_state automatic no_owned_effect",
+	"no_effect_classified":       "failure_kind vm_unavailable availability_revision",
+	"power_effect_intent":        "effect",
+	"power_command_returned":     "effect success",
+	"power_observed":             "state stage no_command",
+	"power_cessation":            "expected_stage target_power victim_power",
+	"purge_intent":               "expected_revision",
+	"purge_completed":            "expected_revision",
+	"evidence_recovery_intent":   "action",
+	"evidence_recovery_observed": "stage complete",
+	"vm_retire_intent":           "deadline",
+	"vm_ssh_exchange_start":      "operation complete duration_ms exit_code transport_failed archive_bytes runner_bytes stdout_bytes stderr_bytes",
+	"vm_ssh_exchange_complete":   "operation complete duration_ms exit_code transport_failed archive_bytes runner_bytes stdout_bytes stderr_bytes",
+	"vm_ssh_measurement_gap":     "reason",
+	"resync_checkpoint":          "purged_through",
+}
+
+func haepariNestedEventScalars(out, payload object, field, names string) {
+	nested, ok := payload[field].(object)
+	if !ok {
+		return
+	}
+	if clean := haepariScalars(nested, names); len(clean) != 0 {
+		out[field] = clean
+	}
+}
+
+func haepariSafeStringSlice(value any) []any {
+	raw, ok := value.([]any)
+	if !ok {
+		return nil
+	}
+	out := make([]any, 0, len(raw))
+	for _, item := range raw {
+		if text, ok := item.(string); ok && !haepariUnsafe(text) {
+			out = append(out, text)
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
 	return out
+}
+
+func projectHaepariEvent(doc object) (object, bool) {
+	kind := textField(doc, "kind")
+	fields, known := haepariEventScalarFields[kind]
+	if !known {
+		return nil, false
+	}
+	out := haepariScalars(doc, "cursor job_id kind")
+	payload, ok := doc["payload"].(object)
+	if !ok {
+		return out, true
+	}
+	projected := object{}
+	if fields != "" {
+		projected = haepariScalars(payload, fields)
+	}
+	switch kind {
+	case "preparation_stopped", "manual_preparation_stopped":
+		haepariNestedEventScalars(projected, payload, "outcome", "started workload_outcome native_exit_code native_signal")
+	case "interrupted":
+		haepariNestedEventScalars(projected, payload, "resource", "resource_id availability capacity occupancy")
+	case "queue_blocked":
+		haepariNestedEventScalars(projected, payload, "details", "resource_id")
+	case "awaiting_manual":
+		if scenarios := haepariSafeStringSlice(payload["required_scenarios"]); scenarios != nil {
+			projected["required_scenarios"] = scenarios
+		}
+	case "manual_completed":
+		if raw, ok := payload["scenarios"].([]any); ok {
+			scenarios := make([]any, 0, len(raw))
+			for _, item := range raw {
+				if row, ok := item.(object); ok {
+					if clean := haepariScalars(row, "id status"); len(clean) != 0 {
+						scenarios = append(scenarios, clean)
+					}
+				}
+			}
+			if len(scenarios) != 0 {
+				projected["scenarios"] = scenarios
+			}
+		}
+	}
+	if len(projected) != 0 {
+		out["payload"] = projected
+	}
+	return out, true
 }

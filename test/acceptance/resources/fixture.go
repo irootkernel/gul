@@ -1,5 +1,5 @@
-// Package resources holds the non-normative EPIC-011 Haepari observer fixture
-// and the isolated haepari v0.1.1 harness used by E26-T1. See README.md.
+// Package resources holds the Haepari v0.1.2 observer fixture and the
+// isolated Haepari harness used by E26/E27 acceptance tests. See README.md.
 package resources
 
 import (
@@ -15,6 +15,8 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -87,6 +89,9 @@ type Options struct {
 	AuditAdvances bool
 	State         *State
 	Replay        []Capture // Serve recorded bodies instead of State.
+	// Capabilities overrides Describe.capabilities when non-nil (e.g. omitting
+	// observer-reads/v1 for v0.1.1 replay tests).
+	Capabilities []string
 }
 
 // Call is one request the fixture received.
@@ -118,6 +123,8 @@ type Fixture struct {
 	mu            sync.Mutex
 	state         State
 	installation  string
+	capabilities  []string
+	epochSeq      uint64
 	epoch         string
 	generation    uint64
 	notify        chan struct{}
@@ -162,7 +169,8 @@ func serveIn(dir string, opts Options) (*Fixture, error) {
 		return nil, err
 	}
 	f := &Fixture{Root: root, Socket: filepath.Join(root, "control.sock"), heartbeat: opts.HeartbeatInterval,
-		installation: opts.InstallationID, epoch: "epoch-1", notify: make(chan struct{}), audit: opts.AuditAdvances,
+		installation: opts.InstallationID, capabilities: slices.Clone(opts.Capabilities),
+		epochSeq: 1, epoch: fmt.Sprintf("%032x", 1), notify: make(chan struct{}), audit: opts.AuditAdvances,
 		failures: map[string]string{}, failOpen: map[string]string{}, purged: map[string]int64{}, dropped: map[string]int{}}
 	if f.heartbeat <= 0 {
 		f.heartbeat = 50 * time.Millisecond
@@ -205,11 +213,20 @@ func Start(t testing.TB, opts Options) *Fixture {
 	return f
 }
 
-// Replay serves the draft Describe and manifest, the live wait marker, and
-// recorded real /v1 responses (§4).
+// Replay serves the v0.1.2 Describe and manifest (without observer-reads/v1 so
+// v0.1.1 capture keys stay unchanged), the live wait marker, and recorded real
+// /v1 responses (§4).
 func Replay(t testing.TB, installationID string, captures []Capture) *Fixture {
 	t.Helper()
-	return Start(t, Options{InstallationID: installationID, Replay: captures})
+	return Start(t, Options{
+		InstallationID: installationID,
+		Replay:         captures,
+		Capabilities: []string{
+			"managed-execution/v1", "durable-observation/v1", "advisory-lock/v1", "managed-recovery/v1",
+			"artifact-delivery/v1", "evidence-retention/v1", "job-evidence-recovery/v1", "persistent-guest-identity/v1",
+			"attribution/v1", "controller-observation/v1", "observer-profile/v1",
+		},
+	})
 }
 
 // Registration returns a Haepari registration bound to this fixture.
@@ -295,12 +312,12 @@ func (f *Fixture) Update(edit func(*State)) {
 
 func (f *Fixture) Advance() { f.Update(func(*State) {}) }
 
-// RotateEpoch models a controller restart with a new ledger epoch.
+// RotateEpoch models a controller restart with a new 32-lowercase-hex ledger epoch (G-14).
 func (f *Fixture) RotateEpoch() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	n, _ := strconv.Atoi(strings.TrimPrefix(f.epoch, "epoch-"))
-	f.epoch, f.generation = fmt.Sprintf("epoch-%d", n+1), 0
+	f.epochSeq++
+	f.epoch, f.generation = fmt.Sprintf("%032x", f.epochSeq), 0
 	f.broadcastLocked()
 }
 
@@ -453,7 +470,7 @@ func Operation(method, path string) string {
 	case len(parts) == 3 && parts[1] == "jobs":
 		return "inspect"
 	case len(parts) == 4 && parts[1] == "resources" && parts[3] == "doctor":
-		return "resource.doctor"
+		return "doctor"
 	case len(parts) == 4 && parts[1] == "jobs":
 		return map[string]string{"events": "events", "logs": "logs", "artifacts": "artifacts", "wait": "wait"}[parts[3]]
 	case len(parts) == 5 && parts[1] == "locks" && parts[2] == "requests" && parts[4] == "wait":
@@ -467,7 +484,7 @@ var codes = map[string]struct {
 	retry  string
 }{
 	"INVALID_REQUEST": {400, "none"}, "PROTOCOL_UNSUPPORTED": {400, "none"}, "NOT_FOUND": {404, "none"},
-	"RESULT_UNAVAILABLE": {400, "none"}, "STORAGE_UNAVAILABLE": {503, "reconcile"},
+	"RESULT_UNAVAILABLE": {400, "none"}, "RECOVERY_BLOCKED": {409, "none"}, "STORAGE_UNAVAILABLE": {503, "reconcile"},
 }
 
 func failure(code string) map[string]any {
@@ -517,7 +534,7 @@ func (f *Fixture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "changes.wait":
 		f.wait(w, r)
 		return
-	case "logs", "artifacts", "wait", "lock.wait", "resource.doctor", "operator.projection", "submit", "cancel":
+	case "logs", "artifacts", "wait", "lock.wait", "doctor", "operator.projection", "submit", "cancel":
 		send(w, http.StatusOK, map[string]any{"schema": envelopeSchema, "operation": op, "ok": true, "data": ForbiddenCanary})
 		return
 	case "":
@@ -558,7 +575,7 @@ func (f *Fixture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func (f *Fixture) describe(w http.ResponseWriter) {
 	f.mu.Lock()
-	drop, failure, installation := f.describeDrop, f.describeError, f.installation
+	drop, failure, installation, capabilities := f.describeDrop, f.describeError, f.installation, slices.Clone(f.capabilities)
 	f.mu.Unlock()
 	if drop {
 		http.Error(w, "404 page not found", http.StatusNotFound)
@@ -578,7 +595,14 @@ func (f *Fixture) describe(w http.ResponseWriter) {
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		panic(err)
 	}
-	doc["instance_id"], doc["protocol_version"] = installation, 1
+	peerCheck := "path-permissions"
+	if runtime.GOOS == "darwin" {
+		peerCheck = "uid"
+	}
+	doc["instance_id"], doc["protocol_version"], doc["peer_check"] = installation, 1, peerCheck
+	if capabilities != nil {
+		doc["capabilities"] = capabilities
+	}
 	doc["api"].([]any)[0].(map[string]any)["digest"] = contracts.HaepariObserverContractPin
 	send(w, http.StatusOK, doc)
 }
@@ -614,18 +638,49 @@ func pageCursor(installation, op string, offset int) string {
 	return base64.RawURLEncoding.EncodeToString(fmt.Appendf(nil, "fixture|%s|%s|%d", installation, op, offset))
 }
 
+func stripJobAttribution(job map[string]any) map[string]any {
+	out := deepCopy(job).(map[string]any)
+	delete(out, "suite")
+	delete(out, "context_refs")
+	if receipt, ok := out["receipt"].(map[string]any); ok {
+		delete(receipt, "suite")
+		delete(receipt, "context_refs")
+	}
+	return out
+}
+
+func stripLockAttribution(lock map[string]any) map[string]any {
+	out := deepCopy(lock).(map[string]any)
+	delete(out, "context_refs")
+	return out
+}
+
 func (f *Fixture) list(w http.ResponseWriter, r *http.Request, op string) bool {
 	query := r.URL.Query()
-	allowed := map[string][]string{"resources.list": {"limit", "cursor"}, "jobs.list": {"limit", "cursor", "resource", "state", "active"},
-		"locks.list": {"limit", "cursor", "lock", "state"}}[op]
+	allowed := map[string][]string{
+		"resources.list": {"limit", "cursor"},
+		"jobs.list":      {"limit", "cursor", "resource", "state", "active", "attribution"},
+		"locks.list":     {"limit", "cursor", "lock", "active", "attribution"},
+	}[op]
 	limit, err := strconv.Atoi(query.Get("limit"))
 	if !query.Has("limit") {
 		limit, err = 100, nil
 	}
-	if !queryOK(query, allowed...) || err != nil || limit < 1 || limit > 100 {
+	if !queryOK(query, allowed...) || err != nil || limit < 1 || limit > 100 ||
+		query.Has("active") && query.Get("active") != "1" ||
+		query.Has("attribution") && query.Get("attribution") != "1" {
 		reject(w, op, "INVALID_REQUEST")
 		return false
 	}
+	// Empty state= on jobs.list means no filter, matching real Haepari.
+	if op == "jobs.list" && query.Has("state") && query.Get("state") == "" {
+		query.Del("state")
+	}
+	if op == "jobs.list" && query.Get("active") == "1" && query.Get("state") != "" {
+		reject(w, op, "INVALID_REQUEST")
+		return false
+	}
+	attribution := query.Get("attribution") == "1"
 	f.mu.Lock()
 	state, installation := cloneState(f.state), f.installation
 	f.mu.Unlock()
@@ -651,21 +706,26 @@ func (f *Fixture) list(w http.ResponseWriter, r *http.Request, op string) bool {
 		for _, job := range state.Jobs {
 			receipt, _ := job["receipt"].(map[string]any)
 			jobState, _ := receipt["job_state"].(string)
+			// G-09: active=1 covers every non-finished state.
 			if query.Has("resource") && receipt["resource_id"] != query.Get("resource") ||
 				query.Has("state") && jobState != query.Get("state") ||
-				query.Has("active") && (query.Get("active") != "1" || jobState != "queued" && jobState != "running") {
+				query.Get("active") == "1" && jobState == "finished" {
 				continue
+			}
+			if !attribution {
+				job = stripJobAttribution(job)
 			}
 			rows = append(rows, job)
 		}
 	case "locks.list":
-		if query.Has("state") && query.Get("state") != "queued" && query.Get("state") != "granted" {
-			reject(w, op, "INVALID_REQUEST")
-			return false
-		}
 		for _, lock := range state.Locks {
-			if query.Has("lock") && lock["lock_id"] != query.Get("lock") || query.Has("state") && lock["state"] != query.Get("state") {
+			lockState, _ := lock["state"].(string)
+			if query.Has("lock") && lock["lock_id"] != query.Get("lock") ||
+				query.Get("active") == "1" && lockState != "queued" && lockState != "granted" {
 				continue
+			}
+			if !attribution {
+				lock = stripLockAttribution(lock)
 			}
 			rows = append(rows, lock)
 		}
@@ -687,10 +747,19 @@ func (f *Fixture) list(w http.ResponseWriter, r *http.Request, op string) bool {
 
 func (f *Fixture) inspect(w http.ResponseWriter, r *http.Request, op string) bool {
 	id := filepath.Base(r.URL.Path)
-	if len(r.URL.Query()) != 0 || !domain.HaepariID.MatchString(id) {
+	query := r.URL.Query()
+	if !domain.HaepariID.MatchString(id) ||
+		op == "resource.inspect" && len(query) != 0 {
 		reject(w, op, "INVALID_REQUEST")
 		return false
 	}
+	if op == "inspect" && query.Has("attribution") {
+		if values := query["attribution"]; len(values) != 1 || values[0] != "1" {
+			reject(w, op, "INVALID_REQUEST")
+			return false
+		}
+	}
+	attribution := query.Get("attribution") == "1"
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if op == "resource.inspect" {
@@ -701,6 +770,9 @@ func (f *Fixture) inspect(w http.ResponseWriter, r *http.Request, op string) boo
 			}
 		}
 	} else if job := f.jobLocked(id); job != nil {
+		if !attribution {
+			job = stripJobAttribution(job)
+		}
 		ok(w, op, job)
 		return true
 	}
@@ -858,18 +930,30 @@ func (f *Fixture) events(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
+var fixtureEpoch = regexp.MustCompile(`^[0-9a-f]{32}$`)
+
 func (f *Fixture) wait(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
-	timeout, err := time.ParseDuration(query.Get("timeout"))
+	timeout := 25 * time.Second
+	var err error
+	if query.Has("timeout") {
+		timeout, err = time.ParseDuration(query.Get("timeout"))
+	}
 	after := query.Get("after")
 	epoch, generation, found := strings.Cut(after, ":")
 	parsed, errGeneration := strconv.ParseUint(generation, 10, 64)
-	if !queryOK(query, "after", "timeout") || err != nil || timeout < 0 || timeout > 30*time.Second ||
-		after != "none" && (!found || epoch == "" || errGeneration != nil) {
+	canonicalGen := errGeneration == nil && strconv.FormatUint(parsed, 10) == generation
+	if !queryOK(query, "after", "timeout") || !query.Has("after") || err != nil || timeout < 0 || timeout > 60*time.Second ||
+		after != "none" && (!found || !fixtureEpoch.MatchString(epoch) || !canonicalGen) {
 		reject(w, "changes.wait", "INVALID_REQUEST")
 		return
 	}
 	f.mu.Lock()
+	if after != "none" && epoch == f.epoch && parsed > f.generation {
+		f.mu.Unlock()
+		reject(w, "changes.wait", "INVALID_REQUEST")
+		return
+	}
 	f.waiting++
 	f.maxWaiting = max(f.maxWaiting, f.waiting)
 	f.mu.Unlock()
@@ -890,7 +974,7 @@ func (f *Fixture) wait(w http.ResponseWriter, r *http.Request) {
 			reject(w, "changes.wait", code)
 			return
 		case after == "none" || epoch != currentEpoch || parsed != current:
-			send(w, http.StatusOK, marker)
+			ok(w, "changes.wait", marker)
 			return
 		}
 		select {
@@ -898,7 +982,7 @@ func (f *Fixture) wait(w http.ResponseWriter, r *http.Request) {
 			return
 		case <-changed:
 		case <-timer.C:
-			send(w, http.StatusOK, marker)
+			ok(w, "changes.wait", marker)
 			return
 		}
 	}

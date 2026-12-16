@@ -46,9 +46,11 @@ func classifiedFailure(err error) (contracts.ActionClass, bool) {
 
 // runInvalidationWait keeps one invalidation wait in place across controller
 // faults. An unavailable controller is reported once per outage and retried
-// after 1 s, 2 s, then every 5 s, without a tool resync. The outage ends with
-// one current frame on the next successful Wait. An epoch change still
-// resyncs. Any other classified failure quarantines the source.
+// after 1 s, 2 s, then every 5 s, without a tool resync. The first post-fault
+// wait uses WaitRecovery (1 s) while keeping waitRetry escalated until a Wait
+// succeeds (E26-FB-001 / G-17). The outage ends with one current frame on the
+// next successful Wait. An epoch change still resyncs. Any other classified
+// failure quarantines the source.
 func (b *Broker) runInvalidationWait(ctx context.Context, node *worker) error {
 	for {
 		err := b.waitCycle(ctx, node)

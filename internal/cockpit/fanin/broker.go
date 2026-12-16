@@ -87,6 +87,9 @@ type Source struct {
 	Open     func(context.Context, string, func() error, func(Observation)) (string, error)
 	Baseline func(context.Context) (serviceclient.ChangeMarker, error)
 	Wait     func(context.Context, serviceclient.ChangeMarker) (serviceclient.ChangeMarker, error)
+	// WaitRecovery is an optional short-timeout wait used for the first
+	// post-fault wait while an outage is reported (E26-FB-001 / G-17).
+	WaitRecovery func(context.Context, serviceclient.ChangeMarker) (serviceclient.ChangeMarker, error)
 
 	CLIRead string
 	Podway  *PodwaySource

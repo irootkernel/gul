@@ -98,6 +98,54 @@ func haepariReceipt(t *testing.T, value any) {
 	}
 }
 
+// haepariEventAllowed mirrors the 54-kind sensitivity table in Haepari
+// docs/contracts/observer.md#sensitivity-classification-and-event-allowlist.
+var haepariEventAllowed = map[string][]string{
+	"admitted":                   strings.Fields("resource_id submitted_digest"),
+	"reserved":                   strings.Fields("slot lease_generation reserved_at"),
+	"ready":                      strings.Fields("from"),
+	"collecting":                 strings.Fields("from"),
+	"cleaning":                   strings.Fields("from"),
+	"settling":                   strings.Fields("from"),
+	"runner_receipt":             strings.Fields("kind"),
+	"workload_observed":          strings.Fields("started workload_outcome native_exit_code native_signal"),
+	"execution_deadline":         strings.Fields("termination"),
+	"cancel_requested":           strings.Fields("from to deferred"),
+	"preparation_stopped":        strings.Fields("reason no_owned_effect outcome"),
+	"termination_proven":         strings.Fields("NoOwnedEffect"),
+	"finished":                   strings.Fields("verdict cleanup_outcome reason"),
+	"interrupted":                strings.Fields("reason from resource"),
+	"queue_blocked":              strings.Fields("reason details"),
+	"resource_availability":      strings.Fields("availability cause"),
+	"awaiting_manual":            strings.Fields("lease_generation required_scenarios manual_deadline"),
+	"manual_completed":           strings.Fields("scenarios"),
+	"manual_aborted":             strings.Fields("reason"),
+	"manual_abandonment_intent":  strings.Fields("reason"),
+	"manual_preparation_stopped": strings.Fields("outcome"),
+	"diagnostic":                 strings.Fields("schema cause"),
+	"reconciliation_required":    strings.Fields("reason"),
+	"clock_discontinuity":        strings.Fields("observed_at"),
+	"live_reconciliation":        strings.Fields("reason from quarantine_revision"),
+	"live_availability_restored": strings.Fields("resource_id quarantine_revision"),
+	"phase_intent":               strings.Fields("phase budget_seconds started_at deadline observed_at completed outcome evidence_completeness"),
+	"phase_observed":             strings.Fields("phase budget_seconds started_at deadline observed_at completed outcome evidence_completeness"),
+	"recovery_intent":            strings.Fields("action next_state automatic no_owned_effect"),
+	"no_effect_classified":       strings.Fields("failure_kind vm_unavailable availability_revision"),
+	"power_effect_intent":        strings.Fields("effect"),
+	"power_command_returned":     strings.Fields("effect success"),
+	"power_observed":             strings.Fields("state stage no_command"),
+	"power_cessation":            strings.Fields("expected_stage target_power victim_power"),
+	"purge_intent":               strings.Fields("expected_revision"),
+	"purge_completed":            strings.Fields("expected_revision"),
+	"evidence_recovery_intent":   strings.Fields("action"),
+	"evidence_recovery_observed": strings.Fields("stage complete"),
+	"vm_retire_intent":           strings.Fields("deadline"),
+	"vm_ssh_exchange_start":      strings.Fields("operation complete duration_ms exit_code transport_failed archive_bytes runner_bytes stdout_bytes stderr_bytes"),
+	"vm_ssh_exchange_complete":   strings.Fields("operation complete duration_ms exit_code transport_failed archive_bytes runner_bytes stdout_bytes stderr_bytes"),
+	"vm_ssh_measurement_gap":     strings.Fields("reason"),
+	"resync_checkpoint":          strings.Fields("purged_through"),
+}
+
 func haepariBatch(t *testing.T, value any) {
 	t.Helper()
 	batch := haepariSubset(t, "batch", value)
@@ -110,9 +158,10 @@ func haepariBatch(t *testing.T, value any) {
 	for _, value := range events {
 		event := haepariSubset(t, "event", value)
 		payload, has := event["payload"].(map[string]any)
-		allowed := map[any][]string{"finished": {"verdict", "cleanup_outcome", "reason"}, "interrupted": {"from", "reason"}}[event["kind"]]
+		kind, _ := event["kind"].(string)
+		allowed := haepariEventAllowed[kind]
 		if has && allowed == nil {
-			t.Fatalf("%v event carries a payload", event["kind"])
+			t.Fatalf("%v event carries a payload: %v", event["kind"], payload)
 		}
 		for key := range payload {
 			if !slices.Contains(allowed, key) {
