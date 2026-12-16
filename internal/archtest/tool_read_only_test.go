@@ -89,7 +89,7 @@ func (p readOnlyPolicy) read(op string) bool {
 
 func (p readOnlyPolicy) route(path string) bool {
 	if _, suffix, found := strings.Cut(path, cockpitHTTP); found {
-		// Download belongs to Library. Tool-scoped calls still check p.routes.
+		// Download belongs to Library and Sorage. Tool-scoped calls still check p.routes.
 		return suffix == "Download" || slices.Contains(cockpitSharedRoutes, suffix) || slices.Contains(p.routes, suffix)
 	}
 	lower := strings.ToLower(path)
@@ -575,7 +575,7 @@ func (p readOnlyPolicy) frontendViolations(name string, src []byte) []string {
 				}
 			}
 			if depth == 1 && next == ":" && (closedType == "CockpitInputs" && !slices.Contains(p.routes, value) &&
-				!slices.Contains(cockpitSharedRoutes, value) ||
+				!slices.Contains(cockpitSharedRoutes, value) && value != "Download" ||
 				closedType == p.browserReads && !p.read(value)) {
 				reject("unapproved frontend operation " + value)
 			}
@@ -838,11 +838,12 @@ func TestCockpitSharedRouteFixtures(t *testing.T) {
 		}{
 			{"Go route constant", "internal/delivery/api/added.go", `const cockpitListWorkspaceRefsPath = "/gul.v2.Cockpit/ListWorkspaceRefs"`, false},
 			{"Go unknown route", "internal/delivery/api/added.go", `const path = "/gul.v2.Cockpit/ListAnything"`, true},
-			{"CockpitInputs key", transport, `type CockpitInputs = {ListWorktrees: A; Invoke: B; Watch: C; Focus: D; ListWorkspaceRefs: Record<string, never>};`, false},
+			{"CockpitInputs key", transport, `type CockpitInputs = {ListWorktrees: A; Invoke: B; Watch: C; Focus: D; ListWorkspaceRefs: Record<string, never>; Download: SorageDownload};`, false},
 			{"CockpitInputs unknown key", transport, `type CockpitInputs = {ListWorktrees: A; ListAnything: Record<string, never>};`, true},
 			{"frontend shared path", "frontend/src/workspace-refs.ts", `fetch("/gul.v2.Cockpit/ListWorkspaceRefs")`, false},
 			{"frontend unknown path", "frontend/src/added.ts", `fetch("/gul.v2.Cockpit/ListAnything")`, true},
 			{"scoped shared request", "frontend/src/added.ts", `request("ListWorkspaceRefs", {tool: "` + policy.tool + `"})`, true},
+			{"scoped download request", "frontend/src/added.ts", `request("Download", {tool: "` + policy.tool + `"})`, true},
 		} {
 			t.Run(policy.tool+"/"+tc.name, func(t *testing.T) {
 				var violations []string

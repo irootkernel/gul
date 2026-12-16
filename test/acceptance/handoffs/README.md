@@ -31,7 +31,7 @@ The fixture mirrors real `sorage v0.1.6` `/api/v1` semantics:
   `Content-Range: bytes */<size>`, and records `FirstFetchedAt`.
 - Enforces `asUser: true` on Handoff mutations and backup admin mutations,
   optimistic concurrency (`expectedRevision`, `expectedRowVersion`), and
-  pinned-delete confirmation (`confirmPinned: true`).
+  pinned-delete confirmation (`confirmPinned: "<handoff-id>"`).
 - Enforces strictly closed Memo query/body schemas (rejecting `asUser` or any
   unknown key with `422 MEMO_INVALID_INPUT`), 512 KiB JSON body limit
   (`413 MEMO_TOO_LARGE`), and `Idempotency-Key` + `Idempotency-Mode:

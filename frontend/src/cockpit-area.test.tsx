@@ -166,6 +166,24 @@ test("the Resources and Reviews routes mount their views; each needs its own cli
   expect(bareReviews).not.toContain("data-reviews-state");
 });
 
+test("the Handoffs·Memos route mounts HandoffsMemosArea with its sub-view tabs and falls back when clients are missing", () => {
+  const query = new QueryClient();
+  const transport = {unary: async () => {throw Error("unexpected RPC");}, stream: async () => {throw Error("unexpected stream");}};
+  const cockpit = createReadClients(transport, undefined, async () => {throw Error("unexpected cockpit request");});
+  const view = (clients: ReadClients) => renderToStaticMarkup(<QueryClientProvider client={query}>
+    <CockpitAreaView clients={clients} route={{kind: "cockpit", area: "handoffs-memos"}} navigate={() => {}} libraryUnavailable={false} onWorkspaceChange={() => {}} />
+  </QueryClientProvider>);
+  const mounted = view(cockpit);
+  expect(mounted).toContain('data-handoffs-memos-area=""');
+  expect(mounted).toContain('data-handoffs-subview-tab="handoffs"');
+  expect(mounted).toContain('data-handoffs-subview-tab="memos"');
+  expect(mounted).toContain('data-handoffs-state="loading"');
+  expect(mounted).not.toContain(cockpitCopy.unbuilt);
+  const bare = view(createReadClients(transport));
+  expect(bare).toContain('data-cockpit-state="unavailable"');
+  expect(bare).not.toContain("data-handoffs-memos-area");
+});
+
 test("Reviews never reads Haepari: the same markup and no Haepari query or request in any Haepari stop state (R2-25 (ii))", async () => {
   const requests: {operation: string; tool: unknown}[] = [];
   const transport = {unary: async () => {throw Error("unexpected RPC");}, stream: async () => {throw Error("unexpected stream");}};

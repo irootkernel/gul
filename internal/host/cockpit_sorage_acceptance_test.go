@@ -452,7 +452,7 @@ func TestCockpitSorageHandoffMutationsAndDestructiveGuards(t *testing.T) {
 		Confirmed: true,
 		Arguments: router.Arguments{
 			Params: map[string]string{"id": "h-002"},
-			Body:   json.RawMessage(`{"expectedRowVersion":3,"confirm":true,"confirmPinned":true}`),
+			Body:   json.RawMessage(`{"expectedRowVersion":3,"confirm":true,"confirmPinned":"h-002"}`),
 		},
 	}, http.StatusForbidden) // Missing step-up.
 
@@ -462,24 +462,30 @@ func TestCockpitSorageHandoffMutationsAndDestructiveGuards(t *testing.T) {
 		Confirmed: false,
 		Arguments: router.Arguments{
 			Params: map[string]string{"id": "h-002"},
-			Body:   json.RawMessage(`{"expectedRowVersion":3,"confirm":true,"confirmPinned":true}`),
+			Body:   json.RawMessage(`{"expectedRowVersion":3,"confirm":true,"confirmPinned":"h-002"}`),
 		},
 	}, http.StatusForbidden) // Missing Confirmed=true.
 
-	// Pinned deletion without confirmPinned -> 422 PINNED_DELETE_CONFIRMATION (fix_request).
-	errRaw = f.remote.invoke(t, router.Request{
-		Tool: domain.ToolSorage, Operation: "handoff.deletion_approve",
-		Confirmed: true,
-		Arguments: router.Arguments{
-			Params: map[string]string{"id": "h-002"},
-			Body:   json.RawMessage(`{"expectedRowVersion":3,"confirm":true}`),
-		},
-	}, http.StatusUnprocessableEntity)
-	sorageClean(t, errRaw)
-	var pinnedErr contracts.RemoteError
-	if err := json.Unmarshal(errRaw, &pinnedErr); err != nil ||
-		pinnedErr.Code != "PINNED_DELETE_CONFIRMATION" || pinnedErr.Class != contracts.ActionFixRequest {
-		t.Fatalf("pinned delete error = %+v (raw=%s, err=%v), want code=PINNED_DELETE_CONFIRMATION class=fix_request", pinnedErr, errRaw, err)
+	// Pinned deletion without confirmPinned, with boolean true, or with wrong ID -> 422 PINNED_DELETE_CONFIRMATION (fix_request).
+	for _, badBody := range []string{
+		`{"expectedRowVersion":3,"confirm":true}`,
+		`{"expectedRowVersion":3,"confirm":true,"confirmPinned":true}`,
+		`{"expectedRowVersion":3,"confirm":true,"confirmPinned":"h-wrong"}`,
+	} {
+		errRaw = f.remote.invoke(t, router.Request{
+			Tool: domain.ToolSorage, Operation: "handoff.deletion_approve",
+			Confirmed: true,
+			Arguments: router.Arguments{
+				Params: map[string]string{"id": "h-002"},
+				Body:   json.RawMessage(badBody),
+			},
+		}, http.StatusUnprocessableEntity)
+		sorageClean(t, errRaw)
+		var pinnedErr contracts.RemoteError
+		if err := json.Unmarshal(errRaw, &pinnedErr); err != nil ||
+			pinnedErr.Code != "PINNED_DELETE_CONFIRMATION" || pinnedErr.Class != contracts.ActionFixRequest {
+			t.Fatalf("pinned delete (%s) error = %+v (raw=%s, err=%v), want code=PINNED_DELETE_CONFIRMATION class=fix_request", badBody, pinnedErr, errRaw, err)
+		}
 	}
 
 	// Destructive review_note.remove on h-001 (rowVersion=6).
@@ -512,7 +518,7 @@ func TestCockpitSorageHandoffMutationsAndDestructiveGuards(t *testing.T) {
 		Confirmed: true,
 		Arguments: router.Arguments{
 			Params: map[string]string{"id": "h-002"},
-			Body:   json.RawMessage(`{"expectedRowVersion":4,"confirm":true,"confirmPinned":true}`),
+			Body:   json.RawMessage(`{"expectedRowVersion":4,"confirm":true,"confirmPinned":"h-002"}`),
 		},
 	}, http.StatusOK)
 	sorageClean(t, raw)

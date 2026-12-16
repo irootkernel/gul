@@ -222,6 +222,13 @@ func (b *Broker) poll(ctx context.Context, node *worker) (bool, error) {
 	marker := b.pollMarker(node)
 	value, err := source.Read(ctx, marker)
 	if err != nil {
+		if source.SnapshotPoll && source.Tool == domain.ToolSorage && ctx.Err() == nil {
+			class := contracts.ActionUnavailable
+			if errors.Is(err, contracts.ErrIncompatible) {
+				class = contracts.ActionIncompatible
+			}
+			b.emit(ctx, node, "snapshot", stateObservation(class, &contracts.RemoteError{Code: BindingLost, Class: class}), false)
+		}
 		return false, err
 	}
 	kind := "snapshot"

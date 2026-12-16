@@ -216,7 +216,10 @@ type Subscription struct {
 	haepariPending     bool   // Tracks undelivered Haepari loss across overlapping refreshes.
 	mulgaeLost         uint64 // Live-loss signal when Mulgae sources cannot be resolved during Watch.
 	mulgaeLostState    contracts.ActionClass
-	mulgaePending      bool // Tracks undelivered Mulgae loss across overlapping refreshes.
+	mulgaePending      bool   // Tracks undelivered Mulgae loss across overlapping refreshes.
+	sorageLost         uint64 // Live-loss signal when Sorage sources cannot be resolved during Watch.
+	sorageLostState    contracts.ActionClass
+	soragePending      bool // Tracks undelivered Sorage loss across overlapping refreshes.
 }
 
 func New(resolve Resolver, clock Clock) *Broker {
@@ -567,13 +570,14 @@ func (b *Broker) refresh(tool domain.ToolID) {
 		if sub.viewer.Tool != "" && sub.viewer.Tool != tool {
 			continue
 		}
-		var hadPodwaySource, hadSanhoSource, hadHaepariSource, hadMulgaeSource bool
+		var hadPodwaySource, hadSanhoSource, hadHaepariSource, hadMulgaeSource, hadSorageSource bool
 		for key, source := range sub.sources {
 			if key.Tool == tool {
 				hadPodwaySource = hadPodwaySource || source.Podway != nil && sub.matches(source)
 				hadSanhoSource = hadSanhoSource || source.Sanho != nil && sub.matches(source)
 				hadHaepariSource = hadHaepariSource || tool == domain.ToolHaepari && sub.matches(source)
 				hadMulgaeSource = hadMulgaeSource || source.Mulgae != nil && sub.matches(source)
+				hadSorageSource = hadSorageSource || tool == domain.ToolSorage && sub.matches(source)
 				delete(sub.sources, key)
 			}
 		}
@@ -585,6 +589,9 @@ func (b *Broker) refresh(tool domain.ToolID) {
 		}
 		if hadMulgaeSource {
 			sub.mulgaePending = true
+		}
+		if hadSorageSource {
+			sub.soragePending = true
 		}
 		b.workers.Go(func() {
 			sources, err := b.resolve(sub.ctx, sub.viewer, tool)
@@ -602,6 +609,9 @@ func (b *Broker) refresh(tool domain.ToolID) {
 				}
 				if tool == domain.ToolMulgae {
 					sub.mulgaeLost, sub.mulgaePending = 0, false
+				}
+				if tool == domain.ToolSorage {
+					sub.sorageLost, sub.soragePending = 0, false
 				}
 				if tool == domain.ToolSanho {
 					sub.sanhoNoticePending = false
@@ -640,6 +650,15 @@ func (b *Broker) refresh(tool domain.ToolID) {
 					sub.mulgaeLostState = contracts.ActionIncompatible
 				}
 				sub.mulgaeLost = b.tool(tool).resyncEpoch
+				sub.signal()
+			case tool == domain.ToolSorage && (hadSorageSource || sub.soragePending) && err != nil:
+				// Report Sorage daemon loss once on the Handoffs list source so
+				// an open Watch immediately leaves live state.
+				sub.sorageLostState = contracts.ActionUnavailable
+				if errors.Is(err, contracts.ErrIncompatible) {
+					sub.sorageLostState = contracts.ActionIncompatible
+				}
+				sub.sorageLost = b.tool(tool).resyncEpoch
 				sub.signal()
 			case hadPodwaySource && errors.Is(err, ErrSelection):
 				sub.podwayResync = b.tool(tool).resyncEpoch

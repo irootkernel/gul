@@ -1143,9 +1143,12 @@ func (f *Fixture) handleHandoffMutation(w http.ResponseWriter, path string, body
 			writeSorageError(w, http.StatusUnprocessableEntity, "HANDOFF_INVALID_INPUT")
 			return
 		}
-		if h.Pinned && doc["confirmPinned"] != true {
-			writeSorageError(w, http.StatusUnprocessableEntity, "PINNED_DELETE_CONFIRMATION")
-			return
+		if h.Pinned {
+			confirmPinned, ok := doc["confirmPinned"].(string)
+			if !ok || confirmPinned != h.ID {
+				writeSorageError(w, http.StatusUnprocessableEntity, "PINNED_DELETE_CONFIRMATION")
+				return
+			}
 		}
 		h.State = "deleted"
 		h.RowVersion++

@@ -1,11 +1,15 @@
 package fanin
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 
 	"github.com/rootkernel/gul/internal/cockpit/contracts"
+	"github.com/rootkernel/gul/internal/cockpit/serviceclient"
 	"github.com/rootkernel/gul/internal/domain"
 )
 
@@ -113,4 +117,119 @@ func TestSorageWatchPreservesAPIPathAndRedactsHostPaths(t *testing.T) {
 	if _, present := cleaned["nonProse"]; present {
 		t.Fatalf("non-prose slash field should still be dropped by eventFilter.safe: %#v", cleaned)
 	}
+}
+
+func sorageSnapshotObservation(t *testing.T, id string) Observation {
+	t.Helper()
+	reg := contracts.ReadRegistration{
+		Tool:    domain.ToolSorage,
+		ID:      "handoff.list",
+		Profile: contracts.ProfileSorage,
+		Schemas: []string{string(contracts.ProfileSorage)},
+		Remote:  true,
+	}
+	payload := `{"ok":true,"data":{"handoffs":[{"id":"` + id + `","title":"Title ` + id + `","reviewState":"awaiting_recipient","rowVersion":1,"revision":1}],"nextCursor":null},"meta":{"requestId":"req-` + id + `"}}`
+	read, err := contracts.DecodeRead(reg, contracts.ReadInput{HTTPStatus: 200, Body: []byte(payload)})
+	if err != nil {
+		t.Fatalf("DecodeRead: %v", err)
+	}
+	obs, err := FromRead(read)
+	if err != nil {
+		t.Fatalf("FromRead: %v", err)
+	}
+	return obs
+}
+
+func TestSorageWatchRefreshFailureEmitsBindingLost(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var failResolve atomic.Bool
+		obs := sorageSnapshotObservation(t, "h-1")
+		b := New(func(_ context.Context, _ Viewer, tool domain.ToolID) ([]Source, error) {
+			if tool != "" && tool != domain.ToolSorage {
+				return nil, nil
+			}
+			if failResolve.Load() {
+				return nil, serviceclient.ErrUnavailable
+			}
+			return []Source{{
+				Key:          Key{Tool: domain.ToolSorage, Stream: "handoffs"},
+				DataKey:      "sorage.handoffs",
+				Mode:         "poll",
+				SnapshotPoll: true,
+				Remote:       true,
+				Read: func(context.Context, string) (Observation, error) {
+					return obs, nil
+				},
+			}}, nil
+		}, nil)
+		defer b.Close()
+
+		sub := subscribe(t, b, Viewer{Tool: domain.ToolSorage, Origin: Local, PrincipalRef: "owner"}, Focused, "")
+		first := nextFrame(t, sub, "snapshot")
+		if first.Tool != domain.ToolSorage || first.Source != "sorage.handoffs" || first.State != "" || first.Error != nil {
+			t.Fatalf("unexpected initial live snapshot: %+v", first)
+		}
+
+		failResolve.Store(true)
+		b.Refresh(domain.ToolSorage)
+
+		lost := nextFrame(t, sub, "snapshot")
+		if lost.Tool != domain.ToolSorage || lost.Source != "sorage.handoffs" ||
+			lost.State != string(contracts.ActionUnavailable) ||
+			lost.Error == nil || lost.Error.Code != BindingLost || lost.Error.Class != contracts.ActionUnavailable {
+			t.Fatalf("refresh loss frame = %+v, want binding_lost unavailable snapshot", lost)
+		}
+	})
+}
+
+func TestSorageWatchPollFailureEmitsUnavailableAndRecovers(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var phase atomic.Int32 // 0 = live, 1 = unavailable, 2 = recovered (same digest)
+		obs := sorageSnapshotObservation(t, "h-live")
+		b := New(func(_ context.Context, _ Viewer, tool domain.ToolID) ([]Source, error) {
+			if tool != "" && tool != domain.ToolSorage {
+				return nil, nil
+			}
+			return []Source{{
+				Key:          Key{Tool: domain.ToolSorage, Stream: "handoffs"},
+				DataKey:      "sorage.handoffs",
+				Mode:         "poll",
+				SnapshotPoll: true,
+				Remote:       true,
+				Read: func(context.Context, string) (Observation, error) {
+					switch phase.Load() {
+					case 1:
+						return Observation{}, serviceclient.ErrUnavailable
+					default:
+						return obs, nil
+					}
+				},
+			}}, nil
+		}, nil)
+		defer b.Close()
+
+		sub := subscribe(t, b, Viewer{Tool: domain.ToolSorage, Origin: Local, PrincipalRef: "owner"}, Focused, "")
+		first := nextFrame(t, sub, "snapshot")
+		if first.Tool != domain.ToolSorage || first.Source != "sorage.handoffs" || first.Error != nil {
+			t.Fatalf("initial frame = %+v, want live snapshot", first)
+		}
+
+		// Daemon stops while binding stays in place -> next poll fails with ErrUnavailable
+		// and immediately emits a binding_lost unavailable snapshot.
+		phase.Store(1)
+		lost := nextFrame(t, sub, "snapshot")
+		if lost.Tool != domain.ToolSorage || lost.Source != "sorage.handoffs" ||
+			lost.State != string(contracts.ActionUnavailable) ||
+			lost.Error == nil || lost.Error.Code != BindingLost || lost.Error.Class != contracts.ActionUnavailable {
+			t.Fatalf("poll loss frame = %+v, want binding_lost unavailable snapshot", lost)
+		}
+
+		// Daemon recovers with the exact same snapshot payload/digest -> must re-emit live snapshot.
+		phase.Store(2)
+		recovered := nextFrame(t, sub, "snapshot")
+		if recovered.Tool != domain.ToolSorage || recovered.Source != "sorage.handoffs" ||
+			recovered.State != "" || recovered.Error != nil || len(recovered.Data) == 0 {
+			t.Fatalf("recovered frame = %+v, want live data snapshot", recovered)
+		}
+	})
 }

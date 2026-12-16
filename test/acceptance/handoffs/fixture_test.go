@@ -136,6 +136,55 @@ func TestFixtureLifecycleControlsAndCanaries(t *testing.T) {
 	}
 }
 
+func TestFixturePinnedDeleteConfirmation(t *testing.T) {
+	fx := handoffs.Start(t, handoffs.Options{})
+	raw, err := os.ReadFile(filepath.Join(fx.Root, "run", "daemon.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rec serviceclient.SorageDaemonRecord
+	if err := json.Unmarshal(raw, &rec); err != nil {
+		t.Fatal(err)
+	}
+	base := "http://127.0.0.1:" + itoa(rec.Port)
+	post := func(path, payload string) (int, string) {
+		t.Helper()
+		req, err := http.NewRequest(http.MethodPost, base+path, strings.NewReader(payload))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer "+fx.Token)
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		return resp.StatusCode, string(b)
+	}
+
+	// h-002 is seeded pinned at rowVersion=2; test omitted, boolean, wrong ID, and matching ID.
+	for _, bad := range []string{
+		`{"asUser":true,"expectedRowVersion":2,"confirm":true}`,
+		`{"asUser":true,"expectedRowVersion":2,"confirm":true,"confirmPinned":true}`,
+		`{"asUser":true,"expectedRowVersion":2,"confirm":true,"confirmPinned":"h-other"}`,
+	} {
+		status, body := post("/api/v1/handoffs/h-002/deletion-approve", bad)
+		if status != http.StatusUnprocessableEntity || !strings.Contains(body, `"PINNED_DELETE_CONFIRMATION"`) {
+			t.Fatalf("bad pinned approve (%s): status=%d body=%s", bad, status, body)
+		}
+	}
+	if status, body := post("/api/v1/handoffs/h-002/deletion-approve", `{"asUser":true,"expectedRowVersion":2,"confirm":true,"confirmPinned":"h-002"}`); status != http.StatusOK {
+		t.Fatalf("matching pinned approve status=%d body=%s", status, body)
+	}
+
+	// Unpinned h-001 succeeds with confirmPinned omitted.
+	if status, body := post("/api/v1/handoffs/h-001/deletion-approve", `{"asUser":true,"expectedRowVersion":1,"confirm":true}`); status != http.StatusOK {
+		t.Fatalf("unpinned approve status=%d body=%s", status, body)
+	}
+}
+
 func itoa(n int) string {
 	if n == 0 {
 		return "0"

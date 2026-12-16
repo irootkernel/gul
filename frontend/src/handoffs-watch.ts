@@ -1,0 +1,834 @@
+import {defaultQueueTimers, type CockpitInvokeQueue, type QueueTimers} from "./cockpit-invoke-queue";
+import {cockpitObservedAt, object, readCockpitLines, text, type CockpitFocus} from "./platform/library-transport";
+import type {HandoffFailureKind, HandoffOutcome, HandoffsClient} from "./handoffs-client";
+import {
+  artifactsDisagree,
+  defaultHandoffFilters,
+  HandoffShapeError,
+  isDefaultHandoffFilters,
+  parseHandoffList,
+  type Handoff,
+  type HandoffArtifact,
+  type HandoffEvent,
+  type HandoffFilters,
+  type HandoffListPage,
+  type HandoffReviewNote,
+  type HandoffsConnection,
+  type SorageProjectRow,
+} from "./handoffs-model";
+import {stopHealthStates, type ToolHealthState} from "./tool-health";
+
+export const sorageBindingLost = "binding_lost";
+export const handoffsWaitingDelays = [1000, 2000, 5000, 15000] as const;
+export const handoffsBusyDelays = [5000, 15000] as const;
+
+export type HandoffsFrame =
+  | {type: "ready"; subscription: string}
+  | {type: "resync"}
+  | {type: "incompatible"}
+  | {type: "snapshot"; page: HandoffListPage; cursor: string; observedAt?: string | undefined}
+  | {type: "state"; state: string; code: string; action: string}
+  | {type: "invalid"};
+
+export async function* readHandoffsFrames(body: ReadableStream<Uint8Array>, signal: AbortSignal): AsyncGenerator<HandoffsFrame> {
+  for await (const line of readCockpitLines(body, signal)) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    const value = object(parsed);
+    if (!value) continue;
+    if (value.type === "ready" && /^[A-Za-z0-9_.-]{1,128}$/.test(text(value.subscription))) {
+      yield {type: "ready", subscription: text(value.subscription)};
+      continue;
+    }
+    if (value.tool !== "sorage") continue;
+    if (value.type === "resync" || value.type === "incompatible") {
+      yield {type: value.type};
+      continue;
+    }
+    if (value.source === "sorage.handoffs" && (value.type === "snapshot" || value.type === "event")) {
+      const err = object(value.error);
+      const state = text(value.state);
+      if (err || (state !== "" && state !== "current")) {
+        yield {type: "state", state, code: text(err?.code), action: text(err?.class)};
+        continue;
+      }
+      if (value.data !== undefined) {
+        try {
+          const page = parseHandoffList(value.data);
+          const observedAt = cockpitObservedAt(value.observed_at) ? value.observed_at : undefined;
+          yield {type: "snapshot", page, cursor: text(value.cursor), ...(observedAt ? {observedAt} : {})};
+        } catch (error) {
+          if (error instanceof HandoffShapeError) {
+            yield {type: "invalid"};
+          } else {
+            throw error;
+          }
+        }
+      }
+    }
+  }
+}
+
+export type HandoffListStatus = "loading" | "ready" | "empty" | "unavailable" | "denied" | "incompatible" | "busy";
+export type HandoffDetailStatus = "loading" | "ready" | "targetMissing" | "unavailable" | "denied" | "incompatible" | "busy";
+export type HandoffReviewNoteStatus = "idle" | "loading" | "ready" | "error";
+
+export type HandoffListState = {
+  status: HandoffListStatus;
+  rows: Handoff[];
+  nextCursor: string | null;
+  pages: number;
+  loadingMore: boolean;
+  stale: boolean;
+  observedAt?: string | undefined;
+};
+
+export type HandoffDetailState = {
+  id: string;
+  status: HandoffDetailStatus;
+  handoff?: Handoff | undefined;
+  artifact?: HandoffArtifact | null | undefined;
+  artifactMismatch?: boolean | undefined;
+  reviewNote?: HandoffReviewNote | null | undefined;
+  reviewNoteStatus: HandoffReviewNoteStatus;
+  reviewNoteError?: HandoffFailureKind | undefined;
+  events: HandoffEvent[];
+  eventsLoaded: boolean;
+  stale: boolean;
+  refreshing: boolean;
+};
+
+export type HandoffsNotice = "cursorReset" | "newUpdates";
+
+export type HandoffsState = {
+  connection: HandoffsConnection;
+  failure?: "denied" | "unavailable" | "incompatible" | "busy" | undefined;
+  sawFrame: boolean;
+  resyncing: boolean;
+  resyncedAt?: string | undefined;
+  projects: SorageProjectRow[];
+  filters: HandoffFilters;
+  list: HandoffListState;
+  notice?: HandoffsNotice | undefined;
+  detail?: HandoffDetailState | undefined;
+};
+
+export const initialHandoffsState: HandoffsState = {
+  connection: "idle",
+  sawFrame: false,
+  resyncing: false,
+  projects: [],
+  filters: defaultHandoffFilters,
+  list: {
+    status: "loading",
+    rows: [],
+    nextCursor: null,
+    pages: 0,
+    loadingMore: false,
+    stale: false,
+  },
+};
+
+export type HandoffsWatchDeps = {
+  client: HandoffsClient;
+  queue: CockpitInvokeQueue;
+  timers?: QueueTimers;
+  focus(): CockpitFocus;
+  checkHealth(): void;
+  update(state: HandoffsState): void;
+};
+
+function listFailureStatus(failure: HandoffFailureKind): Exclude<HandoffListStatus, "loading" | "ready" | "empty"> {
+  switch (failure) {
+    case "denied":
+    case "stepUpRequired":
+      return "denied";
+    case "incompatible":
+      return "incompatible";
+    case "busy":
+      return "busy";
+    default:
+      return "unavailable";
+  }
+}
+
+function detailFailureStatus(failure: HandoffFailureKind): Exclude<HandoffDetailStatus, "loading" | "ready"> {
+  switch (failure) {
+    case "targetMissing":
+      return "targetMissing";
+    case "denied":
+    case "stepUpRequired":
+      return "denied";
+    case "incompatible":
+      return "incompatible";
+    case "busy":
+      return "busy";
+    default:
+      return "unavailable";
+  }
+}
+
+export function handoffRowIsNewer(existing: Handoff, incoming: Handoff): boolean {
+  if (existing.rowVersion > incoming.rowVersion || existing.revision > incoming.revision) {
+    return true;
+  }
+  if (existing.rowVersion !== incoming.rowVersion || existing.revision !== incoming.revision) {
+    return false;
+  }
+  if (existing.firstFetchedAt != null && incoming.firstFetchedAt == null) {
+    return true;
+  }
+  if (existing.read?.revision !== incoming.revision) {
+    return false;
+  }
+  const incomingReadMatchesRev = incoming.read?.revision === incoming.revision;
+  if (existing.read?.status === "read" && !(incomingReadMatchesRev && incoming.read?.status === "read")) {
+    return true;
+  }
+  if (existing.read?.readAt != null && !(incomingReadMatchesRev && incoming.read?.readAt != null)) {
+    return true;
+  }
+  return false;
+}
+
+export class HandoffsWatch {
+  private state: HandoffsState = initialHandoffsState;
+  private readonly timers: QueueTimers;
+  private stream: AbortController | undefined;
+  private release: (() => void) | undefined;
+  private subscription = "";
+  private sentFocus: CockpitFocus | undefined;
+  private reopen: (() => void) | undefined;
+  private attempts = 0;
+  private sawLive = false;
+  private resyncPending = false;
+  private lastSnapshotCursor = "";
+  private health: ToolHealthState = "loading";
+  private healthGeneration: number | undefined;
+  private healthChecked = false;
+  private disposed = false;
+  private projectsReads = new AbortController();
+  private listReads = new AbortController();
+  private listGeneration = 0;
+  private detailReads: AbortController | undefined;
+  private detailGeneration = 0;
+  private projectsLoaded = false;
+  private readonly unresolvedArtifactMismatch = new Set<string>();
+
+  constructor(private readonly deps: HandoffsWatchDeps) {
+    this.timers = deps.timers ?? defaultQueueTimers;
+  }
+
+  get snapshot(): HandoffsState {
+    return this.state;
+  }
+
+  setHealth(health: ToolHealthState, generation: number) {
+    const fresh = generation !== this.healthGeneration;
+    this.healthGeneration = generation;
+    this.health = health;
+    if (stopHealthStates.includes(health) || health === "unavailable") {
+      this.stopAll();
+      return;
+    }
+    if (health === "loading" || !fresh) return;
+    if (this.state.connection === "idle" || this.state.connection === "incompatibleClosed") {
+      this.open();
+      void this.loadProjects();
+      void this.loadList(this.state.filters);
+      if (this.state.detail) {
+        void this.refreshDetail();
+      }
+    }
+  }
+
+  focusChanged() {
+    this.sendFocus();
+  }
+
+  visibility(visible: boolean) {
+    if (this.disposed) return;
+    if (!visible) {
+      this.sendFocus("hidden");
+      return;
+    }
+    switch (this.state.connection) {
+      case "live":
+      case "connecting":
+      case "busy":
+        this.sendFocus();
+        return;
+      case "outage":
+      case "incompatibleOpen":
+        this.open();
+        return;
+      case "waiting":
+        this.open();
+        this.deps.checkHealth();
+        return;
+      default:
+        this.deps.checkHealth();
+    }
+  }
+
+  refresh() {
+    if (this.disposed || !this.usable()) return;
+    void this.loadProjects();
+    void this.loadList(this.state.filters);
+    if (this.state.detail) void this.refreshDetail();
+    if (this.state.connection !== "live" && this.state.connection !== "connecting") {
+      this.open();
+    }
+  }
+
+  refreshList() {
+    if (this.disposed || !this.usable()) return;
+    void this.loadList(this.state.filters);
+  }
+
+  setFilters(next: HandoffFilters) {
+    if (this.disposed) return;
+    this.listGeneration++;
+    this.listReads.abort();
+    this.listReads = new AbortController();
+    this.publish({
+      filters: next,
+      notice: undefined,
+      list: {
+        status: "loading",
+        rows: [],
+        nextCursor: null,
+        pages: 0,
+        loadingMore: false,
+        stale: false,
+        observedAt: undefined,
+      },
+    });
+    if (this.usable()) {
+      void this.loadList(next);
+    }
+  }
+
+  async more() {
+    if (this.disposed || !this.usable()) return;
+    const cursor = this.state.list.nextCursor;
+    if (!cursor || this.state.list.loadingMore) return;
+    const generation = this.listGeneration;
+    const signal = this.listReads.signal;
+    this.publish({list: {...this.state.list, loadingMore: true}});
+    const outcome = await this.deps.client.listHandoffs(this.state.filters, signal, cursor).catch(() => undefined);
+    if (!outcome || signal.aborted || this.disposed || generation !== this.listGeneration) return;
+    if (outcome.ok) {
+      const existing = new Set(this.state.list.rows.map(row => row.id));
+      const appended = outcome.value.handoffs.filter(row => !existing.has(row.id));
+      const rows = [...this.state.list.rows, ...appended];
+      this.publish({
+        list: {
+          ...this.state.list,
+          status: rows.length ? "ready" : "empty",
+          rows,
+          nextCursor: outcome.value.nextCursor,
+          pages: this.state.list.pages + 1,
+          loadingMore: false,
+          stale: this.state.notice === "newUpdates",
+          observedAt: new Date(this.timers.now()).toISOString(),
+        },
+      });
+      return;
+    }
+    if (outcome.failure === "cursorInvalid") {
+      this.publish({
+        notice: "cursorReset",
+        list: {...this.state.list, loadingMore: false},
+      });
+      await this.loadList(this.state.filters);
+      return;
+    }
+    this.publish({
+      list: {
+        ...this.state.list,
+        loadingMore: false,
+        status: listFailureStatus(outcome.failure),
+        stale: true,
+      },
+    });
+  }
+
+  select(id: string | undefined) {
+    if (this.disposed) return;
+    if (id === undefined) {
+      this.detailGeneration++;
+      this.detailReads?.abort();
+      this.detailReads = undefined;
+      this.publish({detail: undefined});
+      return;
+    }
+    if (id === this.state.detail?.id && this.state.detail.status !== "unavailable") {
+      return;
+    }
+    const fromList = this.state.list.rows.find(row => row.id === id);
+    const unresolvedMismatch = this.unresolvedArtifactMismatch.has(id);
+    const usable = this.usable();
+    this.detailGeneration++;
+    this.detailReads?.abort();
+    this.publish({
+      detail: {
+        id,
+        status: usable ? "loading" : "unavailable",
+        ...(fromList ? {handoff: fromList, artifact: fromList.currentArtifact} : {}),
+        artifactMismatch: unresolvedMismatch,
+        reviewNote: undefined,
+        reviewNoteStatus: usable ? "loading" : "idle",
+        reviewNoteError: undefined,
+        events: [],
+        eventsLoaded: false,
+        stale: !usable || unresolvedMismatch,
+        refreshing: usable,
+      },
+    });
+    if (usable) {
+      void this.loadDetail(id, this.detailGeneration);
+    }
+  }
+
+  async refreshDetail(): Promise<Handoff | undefined> {
+    if (this.disposed || !this.usable() || !this.state.detail) return undefined;
+    const id = this.state.detail.id;
+    this.detailGeneration++;
+    this.detailReads?.abort();
+    const noteStatus = this.state.detail.reviewNoteStatus === "ready" ? "ready" : "loading";
+    this.publish({
+      detail: {
+        ...this.state.detail,
+        reviewNoteStatus: noteStatus,
+        reviewNoteError: undefined,
+        refreshing: true,
+      },
+    });
+    return this.loadDetail(id, this.detailGeneration);
+  }
+
+  dispose() {
+    this.disposed = true;
+    this.stopAll();
+  }
+
+  private usable() {
+    return this.health !== "loading" && this.health !== "unavailable" && !stopHealthStates.includes(this.health);
+  }
+
+  private publish(change: Partial<HandoffsState>) {
+    if (this.disposed) return;
+    this.state = {...this.state, ...change};
+    this.deps.update(this.state);
+  }
+
+  private stopAll() {
+    this.reopen?.();
+    this.reopen = undefined;
+    this.projectsReads.abort();
+    this.projectsReads = new AbortController();
+    this.listReads.abort();
+    this.listReads = new AbortController();
+    this.detailReads?.abort();
+    this.detailReads = undefined;
+    this.closeStream();
+    const detail = this.state.detail
+      ? {
+          ...this.state.detail,
+          status: "unavailable" as const,
+          stale: true,
+          refreshing: false,
+          reviewNoteStatus: this.state.detail.reviewNoteStatus === "loading" ? "idle" as const : this.state.detail.reviewNoteStatus,
+        }
+      : undefined;
+    const list = this.state.list.loadingMore || this.state.list.rows.length > 0
+      ? {...this.state.list, loadingMore: false, stale: this.state.list.rows.length > 0}
+      : this.state.list;
+    this.publish({
+      connection: "idle",
+      failure: undefined,
+      resyncing: false,
+      list,
+      ...(detail ? {detail} : {}),
+    });
+  }
+
+  private closeStream() {
+    this.stream?.abort();
+    this.stream = undefined;
+    this.release?.();
+    this.release = undefined;
+    this.subscription = "";
+    this.sentFocus = undefined;
+    this.sawLive = false;
+    this.resyncPending = false;
+  }
+
+  private open() {
+    if (this.disposed) return;
+    this.closeStream();
+    this.reopen?.();
+    this.reopen = undefined;
+    const stream = new AbortController();
+    this.stream = stream;
+    this.release = this.deps.queue.watchOpened();
+    this.publish({connection: "connecting", failure: undefined, resyncing: false});
+    this.sentFocus = this.deps.focus();
+    void this.follow(stream.signal, this.sentFocus);
+  }
+
+  private sendFocus(value: CockpitFocus = this.deps.focus()) {
+    const stream = this.stream;
+    if (!this.subscription || !stream || value === this.sentFocus) return;
+    this.sentFocus = value;
+    void this.deps.client.focus(this.subscription, value, stream.signal).catch(() => {});
+  }
+
+  private healthOnce() {
+    if (this.healthChecked) return;
+    this.healthChecked = true;
+    this.deps.checkHealth();
+  }
+
+  private schedule(delays: readonly number[]) {
+    const delay = delays[Math.min(this.attempts, delays.length - 1)]!;
+    this.attempts++;
+    this.reopen = this.timers.schedule(() => {
+      this.reopen = undefined;
+      this.open();
+    }, delay);
+  }
+
+  private lost(connection: "waiting" | "busy") {
+    this.closeStream();
+    this.publish({
+      connection,
+      resyncing: false,
+      list: this.state.list.rows.length ? {...this.state.list, stale: true} : this.state.list,
+    });
+    if (connection === "waiting") this.healthOnce();
+    this.schedule(connection === "busy" ? handoffsBusyDelays : handoffsWaitingDelays);
+  }
+
+  private incompatible(open: boolean) {
+    if (!open) this.closeStream();
+    this.resyncPending = false;
+    this.publish({
+      connection: open ? "incompatibleOpen" : "incompatibleClosed",
+      failure: "incompatible",
+      resyncing: false,
+      sawFrame: true,
+      list: {status: "incompatible", rows: [], nextCursor: null, pages: 0, loadingMore: false, stale: false},
+    });
+    this.healthOnce();
+  }
+
+  private stopWith(failure: "denied" | "unavailable") {
+    this.closeStream();
+    this.publish({connection: "idle", failure, resyncing: false});
+  }
+
+  private async follow(signal: AbortSignal, focus: CockpitFocus) {
+    let response: Response;
+    try {
+      response = await this.deps.client.watch(focus, signal);
+    } catch {
+      if (!signal.aborted) this.lost("waiting");
+      return;
+    }
+    if (signal.aborted) {
+      void response.body?.cancel().catch(() => {});
+      return;
+    }
+    if (!response.ok || !response.body || response.headers.get("Content-Type")?.split(";")[0] !== "application/x-ndjson") {
+      void response.body?.cancel().catch(() => {});
+      this.refused(response.status);
+      return;
+    }
+    try {
+      for await (const frame of readHandoffsFrames(response.body, signal)) {
+        if (signal.aborted) return;
+        this.onFrame(frame);
+        if (signal.aborted) return;
+      }
+    } catch {
+      // Transport errors end the stream like a close.
+    }
+    if (!signal.aborted && this.stream?.signal === signal) this.lost("waiting");
+  }
+
+  private refused(status: number) {
+    switch (status) {
+      case 409:
+        this.incompatible(false);
+        return;
+      case 429:
+        this.lost("busy");
+        return;
+      case 401:
+      case 400:
+        this.stopWith("unavailable");
+        return;
+      case 403:
+        this.stopWith("denied");
+        return;
+      default:
+        this.lost("waiting");
+    }
+  }
+
+  private onFrame(frame: HandoffsFrame) {
+    switch (frame.type) {
+      case "ready":
+        this.subscription = frame.subscription;
+        this.sendFocus();
+        return;
+      case "resync":
+        if (!this.sawLive) return;
+        this.resyncPending = true;
+        this.publish({resyncing: true});
+        return;
+      case "incompatible":
+      case "invalid":
+        this.incompatible(true);
+        return;
+      case "state":
+        this.onStateFrame(frame);
+        return;
+      case "snapshot":
+        this.onSnapshotFrame(frame);
+    }
+  }
+
+  private onStateFrame(frame: Extract<HandoffsFrame, {type: "state"}>) {
+    if (frame.code === sorageBindingLost) {
+      if (frame.state === "incompatible" || frame.action === "incompatible") this.incompatible(false);
+      else this.lost("waiting");
+      return;
+    }
+    if (frame.state === "incompatible" || frame.action === "incompatible") {
+      this.incompatible(true);
+      return;
+    }
+    if (frame.state === "busy" || frame.action === "busy" || frame.action === "retry") {
+      this.publish({
+        connection: "busy",
+        sawFrame: true,
+        list: this.state.list.rows.length ? {...this.state.list, stale: true} : this.state.list,
+      });
+      return;
+    }
+    this.publish({
+      connection: "outage",
+      sawFrame: true,
+      list: this.state.list.rows.length ? {...this.state.list, stale: true} : this.state.list,
+    });
+    this.healthOnce();
+  }
+
+  private onSnapshotFrame(frame: Extract<HandoffsFrame, {type: "snapshot"}>) {
+    const wasResync = this.resyncPending;
+    const prevCursor = this.lastSnapshotCursor;
+    const cursorChanged = prevCursor !== "" && frame.cursor !== "" && frame.cursor !== prevCursor;
+    this.lastSnapshotCursor = frame.cursor || prevCursor;
+    this.sawLive = true;
+    this.resyncPending = false;
+    this.attempts = 0;
+    this.healthChecked = false;
+
+    const observedAt = frame.observedAt ?? new Date(this.timers.now()).toISOString();
+    const resyncedPatch = wasResync ? {resyncing: false, resyncedAt: observedAt} : {resyncing: false};
+
+    if (isDefaultHandoffFilters(this.state.filters) && this.state.list.pages === 0 && !this.state.list.loadingMore) {
+      this.listGeneration++;
+      this.listReads.abort();
+      this.listReads = new AbortController();
+      const rows = frame.page.handoffs;
+      let detail = this.state.detail;
+      if (detail?.handoff) {
+        const updated = rows.find(row => row.id === detail!.id);
+        if (
+          updated &&
+          (updated.rowVersion !== detail.handoff.rowVersion ||
+            updated.revision !== detail.handoff.revision ||
+            updated.updatedAt !== detail.handoff.updatedAt ||
+            handoffRowIsNewer(updated, detail.handoff))
+        ) {
+          detail = {...detail, stale: true};
+        }
+      }
+      this.publish({
+        connection: "live",
+        failure: undefined,
+        sawFrame: true,
+        ...resyncedPatch,
+        list: {
+          status: rows.length ? "ready" : "empty",
+          rows,
+          nextCursor: frame.page.nextCursor,
+          pages: 0,
+          loadingMore: false,
+          stale: false,
+          observedAt,
+        },
+        ...(detail ? {detail} : {}),
+      });
+      if (!this.projectsLoaded) void this.loadProjects();
+      return;
+    }
+
+    // Non-default filters, paginated list, or pending loadMore: never clobber or auto-refetch loop.
+    const rowsChangedWhileLoadingMore = this.state.list.loadingMore &&
+      this.state.list.rows.length > 0 &&
+      (this.state.list.rows.length !== frame.page.handoffs.length ||
+        this.state.list.rows.some((row, idx) => {
+          const incoming = frame.page.handoffs[idx];
+          return !incoming || incoming.id !== row.id || incoming.rowVersion !== row.rowVersion || incoming.revision !== row.revision;
+        }));
+    const listChanged = cursorChanged || rowsChangedWhileLoadingMore;
+    this.publish({
+      connection: "live",
+      failure: undefined,
+      sawFrame: true,
+      ...resyncedPatch,
+      ...(listChanged ? {
+        notice: "newUpdates" as const,
+        list: {...this.state.list, stale: true},
+      } : {}),
+    });
+  }
+
+  private async loadProjects() {
+    const signal = this.projectsReads.signal;
+    const outcome = await this.deps.client.listProjects(signal).catch(() => undefined);
+    if (!outcome || signal.aborted || this.disposed) return;
+    if (outcome.ok) {
+      this.projectsLoaded = true;
+      this.publish({projects: outcome.value});
+    }
+  }
+
+  private async loadList(filters: HandoffFilters) {
+    this.listGeneration++;
+    const generation = this.listGeneration;
+    this.listReads.abort();
+    this.listReads = new AbortController();
+    const signal = this.listReads.signal;
+    const outcome = await this.deps.client.listHandoffs(filters, signal).catch(() => undefined);
+    if (!outcome || signal.aborted || this.disposed || generation !== this.listGeneration) return;
+    if (outcome.ok) {
+      const rows = outcome.value.handoffs;
+      this.publish({
+        failure: undefined,
+        notice: this.state.notice === "newUpdates" ? undefined : this.state.notice,
+        list: {
+          status: rows.length ? "ready" : "empty",
+          rows,
+          nextCursor: outcome.value.nextCursor,
+          pages: 0,
+          loadingMore: false,
+          stale: false,
+          observedAt: new Date(this.timers.now()).toISOString(),
+        },
+      });
+      return;
+    }
+    const status = listFailureStatus(outcome.failure);
+    this.publish({
+      ...(status === "denied" || status === "incompatible" ? {failure: status} : {}),
+      list: {
+        ...this.state.list,
+        status,
+        loadingMore: false,
+        stale: this.state.list.rows.length > 0,
+      },
+    });
+  }
+
+  private async loadDetail(id: string, generation: number): Promise<Handoff | undefined> {
+    const controller = new AbortController();
+    this.detailReads = controller;
+    const signal = controller.signal;
+    // Strictly metadata reads only: NEVER call handoff.content automatically.
+    const [handoffOut, artifactOut, noteOut, eventsOut] = await Promise.all([
+      this.deps.client.getHandoff(id, signal).catch((): HandoffOutcome<Handoff> => ({ok: false, failure: "unavailable", code: "", status: 0})),
+      this.deps.client.getArtifact(id, signal).catch((): HandoffOutcome<HandoffArtifact | null> => ({ok: false, failure: "unavailable", code: "", status: 0})),
+      this.deps.client.getReviewNote(id, signal).catch((): HandoffOutcome<HandoffReviewNote | null> => ({ok: false, failure: "unavailable", code: "", status: 0})),
+      this.deps.client.getEvents(id, signal).catch((): HandoffOutcome<HandoffEvent[]> => ({ok: false, failure: "unavailable", code: "", status: 0})),
+    ]);
+    if (signal.aborted || this.disposed || generation !== this.detailGeneration || this.state.detail?.id !== id) {
+      return undefined;
+    }
+    if (!handoffOut.ok) {
+      this.publish({
+        detail: {
+          ...this.state.detail,
+          status: detailFailureStatus(handoffOut.failure),
+          artifactMismatch: Boolean(this.state.detail.artifactMismatch) || this.unresolvedArtifactMismatch.has(id),
+          reviewNoteStatus: this.state.detail.reviewNoteStatus === "loading" ? "idle" : this.state.detail.reviewNoteStatus,
+          stale: true,
+          refreshing: false,
+        },
+      });
+      return undefined;
+    }
+    const handoff = handoffOut.value;
+    const currentArtifact = handoff.currentArtifact;
+    const separateArtifact = artifactOut.ok ? artifactOut.value : null;
+    const rawArtifactMismatch = artifactOut.ok && artifactsDisagree(currentArtifact, separateArtifact);
+    if (rawArtifactMismatch) {
+      this.unresolvedArtifactMismatch.add(id);
+    }
+    // Never roll back a newer live Watch list row (or same-revision read receipt) on late detail completion,
+    // and never overwrite list state with an artifact-mismatched detail row.
+    const existingRow = this.state.list.rows.find(row => row.id === handoff.id);
+    const listRowIsNewer = Boolean(existingRow && handoffRowIsNewer(existingRow, handoff));
+    const reconciledArtifact = artifactOut.ok && !rawArtifactMismatch && !listRowIsNewer;
+    if (reconciledArtifact) {
+      this.unresolvedArtifactMismatch.delete(id);
+    }
+    const artifactMismatch = rawArtifactMismatch || this.unresolvedArtifactMismatch.has(id);
+    const artifact: HandoffArtifact | null = artifactMismatch
+      ? currentArtifact
+      : currentArtifact && separateArtifact
+        ? {
+            id: currentArtifact.id ?? separateArtifact.id,
+            sha256: currentArtifact.sha256 ?? separateArtifact.sha256,
+            mimeType: separateArtifact.mimeType ?? currentArtifact.mimeType,
+            sizeBytes: separateArtifact.sizeBytes ?? currentArtifact.sizeBytes,
+            originalName: separateArtifact.originalName ?? currentArtifact.originalName,
+            materialized: separateArtifact.materialized ?? currentArtifact.materialized,
+          }
+        : (currentArtifact ?? separateArtifact);
+    const reviewNote = noteOut.ok ? noteOut.value : undefined;
+    const reviewNoteStatus: HandoffReviewNoteStatus = noteOut.ok ? "ready" : "error";
+    const reviewNoteError = noteOut.ok ? undefined : noteOut.failure;
+    const events = eventsOut.ok ? eventsOut.value : this.state.detail.events;
+    const listRows = listRowIsNewer || artifactMismatch
+      ? this.state.list.rows
+      : this.state.list.rows.map(row => row.id === handoff.id ? handoff : row);
+    this.publish({
+      list: {...this.state.list, rows: listRows},
+      detail: {
+        id,
+        status: "ready",
+        handoff,
+        artifact,
+        artifactMismatch,
+        reviewNote,
+        reviewNoteStatus,
+        reviewNoteError,
+        events,
+        eventsLoaded: eventsOut.ok,
+        stale: listRowIsNewer || artifactMismatch,
+        refreshing: false,
+      },
+    });
+    return handoff;
+  }
+}

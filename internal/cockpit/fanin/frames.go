@@ -89,6 +89,14 @@ func (s *Subscription) Next() (Frame, error) {
 			return Frame{Type: "snapshot", Tool: domain.ToolHaepari, Source: HaepariChangesDataKey,
 				State: string(class), Error: &contracts.RemoteError{Code: BindingLost, Class: class}}, nil
 		}
+		if s.sorageLost != 0 && s.focus != Hidden {
+			class := s.sorageLostState
+			s.sorageLost, s.soragePending = 0, false
+			s.seenResyncEpoch[domain.ToolSorage] = b.tool(domain.ToolSorage).resyncEpoch
+			b.mu.Unlock()
+			return Frame{Type: "snapshot", Tool: domain.ToolSorage, Source: "sorage.handoffs",
+				State: string(class), Error: &contracts.RemoteError{Code: BindingLost, Class: class}}, nil
+		}
 		var item entry
 		var recoverTool domain.ToolID
 		switch {

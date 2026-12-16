@@ -1,0 +1,1309 @@
+import {useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent} from "react";
+import {AuthFailure} from "./auth-client";
+import {ObservedAt, ResyncNotice, Timestamp} from "./cockpit-observation";
+import {handoffsCopy as copy, ko} from "./i18n/ko";
+import {useImeSubmitGuard} from "./ime-submit";
+import type {CockpitFocus} from "./platform/library-transport";
+import type {ReadClients} from "./read-clients";
+import {SafeMarkdown} from "./safe-markdown";
+import {toolHealthState, useToolHealth} from "./tool-health";
+import {UntrustedText} from "./untrusted-text";
+import {artifactIdentityMatches, type HandoffDownloadResult, type HandoffFailureKind, type HandoffOutcome} from "./handoffs-client";
+import {
+  artifactsDisagree,
+  classifyArtifactPreview,
+  composeHandoffsArea,
+  defaultHandoffFilters,
+  formatByteSize,
+  HANDOFF_REVIEW_STATES,
+  isDefaultHandoffFilters,
+  isHandoffDeleted,
+  isHandoffDeletionPending,
+  isHandoffTerminalReview,
+  MAX_INLINE_ARTIFACT_BYTES,
+  safeDownloadFilename,
+  type Handoff,
+  type HandoffArtifact,
+  type HandoffFilters,
+  type HandoffMutationOutcome,
+  type HandoffReviewNote,
+  type HandoffsAreaState,
+  type SorageProjectRow,
+} from "./handoffs-model";
+import {HandoffsWatch, initialHandoffsState, type HandoffDetailState, type HandoffsState} from "./handoffs-watch";
+
+const healthInterval = 10_000;
+const wideQuery = "(min-width: 900px)";
+
+function currentFocus(): CockpitFocus {
+  return document.visibilityState !== "visible" ? "hidden" : document.hasFocus() ? "focused" : "visible";
+}
+
+function subscribeWide(update: () => void) {
+  const media = window.matchMedia(wideQuery);
+  media.addEventListener("change", update);
+  return () => media.removeEventListener("change", update);
+}
+const hasMedia = () => typeof window !== "undefined" && typeof window.matchMedia === "function";
+const wideSnapshot = () => hasMedia() && window.matchMedia(wideQuery).matches;
+const noSubscription = () => () => {};
+
+function projectLabel(projects: readonly SorageProjectRow[], id: string | null, slug: string | null, senderKind?: string | null): string {
+  const match = projects.find(row => (id && row.project.id === id) || (slug && row.project.slug === slug));
+  if (match) return match.project.displayName || match.project.slug;
+  if (slug) return slug;
+  if (id) return id;
+  if (senderKind === "unregistered_workspace" || senderKind === "unregistered") return copy.badges.unregisteredSender;
+  if (senderKind === "user") return copy.badges.userSender;
+  return "—";
+}
+
+function reviewStateLabel(state: string): string {
+  return copy.reviewStates[state] ?? state;
+}
+
+function commentPurposeLabel(purpose: string | null): string {
+  if (!purpose) return "—";
+  return copy.commentPurposes[purpose] ?? purpose;
+}
+
+function canRemoveHandoffReviewNote(
+  handoff: Handoff,
+  reviewNote: HandoffReviewNote | null | undefined,
+): boolean {
+  return !isHandoffTerminalReview(handoff) &&
+    !isHandoffDeleted(handoff) &&
+    (handoff.comment != null || handoff.hasReviewNote || reviewNote != null);
+}
+
+function isDestructiveActionEligible(
+  action: DestructiveActionKind,
+  handoff: Handoff,
+  reviewNote: HandoffReviewNote | null | undefined,
+): boolean {
+  if (isHandoffDeleted(handoff)) return false;
+  switch (action) {
+    case "deletion_approve":
+      return isHandoffDeletionPending(handoff) && isHandoffTerminalReview(handoff);
+    case "deletion_reject":
+      return isHandoffDeletionPending(handoff);
+    case "review_note_remove":
+      return canRemoveHandoffReviewNote(handoff, reviewNote);
+  }
+}
+
+function reviewStateTone(state: string): string {
+  if (state === "accepted") return "handoffs-badge handoffs-badge--accent";
+  if (state === "declined" || state === "deletion_requested" || state === "deleted" || state === "changes_requested") {
+    return "handoffs-badge handoffs-badge--attention";
+  }
+  return "handoffs-badge";
+}
+
+function triggerBlobDownload(bytes: Uint8Array, filename: string) {
+  const copyBytes = new Uint8Array(bytes.byteLength);
+  copyBytes.set(bytes);
+  const blob = new Blob([copyBytes], {type: "application/octet-stream"});
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.rel = "noopener";
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export type InlineBodyState = {
+  key: string;
+  mode: "markdown" | "plain";
+  text: string;
+};
+
+export type DestructiveActionKind = "deletion_approve" | "deletion_reject" | "review_note_remove";
+export type DestructiveConfirmState = {
+  action: DestructiveActionKind;
+  handoffId: string;
+  rowVersion: number;
+};
+export type InlineActionFormKind = "decline";
+
+export type HandoffActionFeedback = {
+  status?: string | undefined;
+  warning?: string | undefined;
+  error?: string | undefined;
+  conflict?: boolean | undefined;
+  stepUp?: "required" | "verified" | undefined;
+};
+
+function actionErrorText(failure: HandoffFailureKind, code = ""): string {
+  switch (failure) {
+    case "conflict": return copy.actions.errors.conflict!;
+    case "stateConflict": return (code && copy.actions.stateErrors[code]) || copy.actions.errors.stateConflict!;
+    case "transferFailed": return copy.detail.transferFailedError;
+    case "pinnedConfirmRequired": return copy.actions.errors.pinnedConfirmRequired!;
+    case "denied": return copy.actions.errors.denied!;
+    case "stepUpRequired": return copy.actions.errors.stepUpUnavailable!;
+    case "targetMissing": return copy.actions.errors.targetMissing!;
+    case "fixRequest": return copy.actions.errors.fixRequest!;
+    case "busy": return copy.actions.errors.busy!;
+    case "incompatible": return copy.actions.errors.incompatible!;
+    case "operatorRepair": return copy.actions.errors.operatorRepair!;
+    default: return copy.actions.errors.unavailable!;
+  }
+}
+
+function reviewNoteErrorText(failure?: HandoffFailureKind): string {
+  if (failure === "busy") return copy.detail.reviewNoteBusy;
+  if (failure === "denied" || failure === "stepUpRequired") return copy.detail.reviewNoteDenied;
+  return copy.detail.reviewNoteError;
+}
+
+export type HandoffsObservationProps = {
+  area: HandoffsAreaState;
+  state: HandoffsState;
+  wide: boolean;
+  onRefresh: () => void;
+  onFilterChange: (next: HandoffFilters) => void;
+  onMore: () => void;
+  onSelect: (id: string | undefined) => void;
+  onRefreshDetail: () => void;
+  bodyState?: InlineBodyState | undefined;
+  bodyBusy: boolean;
+  bodyNotice?: string | undefined;
+  bodyError?: string | undefined;
+  onLoadBody: (handoff: Handoff, artifact: HandoffArtifact | null) => void;
+  onDownloadAttachment: (handoff: Handoff, artifact: HandoffArtifact | null) => void;
+  actionBusy: boolean;
+  actionFeedback: HandoffActionFeedback;
+  openForm?: InlineActionFormKind | undefined;
+  onOpenForm: (form: InlineActionFormKind | undefined) => void;
+  confirmAction?: DestructiveConfirmState | undefined;
+  onConfirmAction: (confirm: DestructiveConfirmState | undefined) => void;
+  canStepUp: boolean;
+  onAccept: (handoff: Handoff) => void;
+  onDecline: (handoff: Handoff, reason: string) => void;
+  onPin: (handoff: Handoff, pinned: boolean) => void;
+  onArchive: (handoff: Handoff, archived: boolean) => void;
+  onDeletionRequest: (handoff: Handoff) => void;
+  onDeletionApprove: (handoff: Handoff, confirmedRowVersion: number, confirmPinned: boolean) => void;
+  onDeletionReject: (handoff: Handoff, confirmedRowVersion: number, reason: string) => void;
+  onRemoveReviewNote: (handoff: Handoff, confirmedRowVersion: number) => void;
+  onStepUp: (password: string) => Promise<void>;
+};
+
+function HandoffFilterBar({filters, projects, onChange}: {
+  filters: HandoffFilters;
+  projects: readonly SorageProjectRow[];
+  onChange: (next: HandoffFilters) => void;
+}) {
+  const stateId = useId();
+  const senderId = useId();
+  const recipientId = useId();
+  const showReset = !isDefaultHandoffFilters(filters);
+
+  return <section className="handoffs-filters" aria-label={copy.filters.label}>
+    <label className="read-field" htmlFor={stateId}>
+      <span>{copy.filters.state}</span>
+      <select id={stateId} value={filters.state} onChange={event => onChange({...filters, state: event.target.value})}>
+        <option value="">{copy.filters.stateAll}</option>
+        {HANDOFF_REVIEW_STATES.map(value => <option key={value} value={value}>{reviewStateLabel(value)}</option>)}
+      </select>
+    </label>
+    <label className="read-field" htmlFor={senderId}>
+      <span>{copy.filters.sender}</span>
+      <select id={senderId} value={filters.sender} onChange={event => onChange({...filters, sender: event.target.value})}>
+        <option value="">{copy.filters.senderAll}</option>
+        {projects.map(row => <option key={row.project.id} value={row.project.slug}>{row.project.displayName || row.project.slug}</option>)}
+      </select>
+    </label>
+    <label className="read-field" htmlFor={recipientId}>
+      <span>{copy.filters.recipient}</span>
+      <select id={recipientId} value={filters.recipient} onChange={event => onChange({...filters, recipient: event.target.value})}>
+        <option value="">{copy.filters.recipientAll}</option>
+        {projects.map(row => <option key={row.project.id} value={row.project.slug}>{row.project.displayName || row.project.slug}</option>)}
+      </select>
+    </label>
+    <div className="handoffs-filters-checks">
+      <label className="read-checkbox">
+        <input type="checkbox" checked={filters.includeArchived} onChange={event => onChange({...filters, includeArchived: event.target.checked})} />
+        <span>{copy.filters.includeArchived}</span>
+      </label>
+      <label className="read-checkbox">
+        <input type="checkbox" checked={filters.includeDeleted} onChange={event => onChange({...filters, includeDeleted: event.target.checked})} />
+        <span>{copy.filters.includeDeleted}</span>
+      </label>
+      {showReset && <button type="button" onClick={() => onChange(defaultHandoffFilters)}>{copy.filters.reset}</button>}
+    </div>
+  </section>;
+}
+
+function HandoffDetailPane({
+  detail,
+  liveRow,
+  projects,
+  wide,
+  onClose,
+  onRefreshDetail,
+  bodyState,
+  bodyBusy,
+  bodyNotice,
+  bodyError,
+  onLoadBody,
+  onDownloadAttachment,
+  actionBusy,
+  actionFeedback,
+  openForm,
+  onOpenForm,
+  confirmAction,
+  onConfirmAction,
+  canStepUp,
+  onAccept,
+  onDecline,
+  onPin,
+  onArchive,
+  onDeletionRequest,
+  onDeletionApprove,
+  onDeletionReject,
+  onRemoveReviewNote,
+  onStepUp,
+}: {
+  detail: HandoffDetailState;
+  liveRow?: Handoff | undefined;
+  projects: readonly SorageProjectRow[];
+  wide: boolean;
+  onClose: () => void;
+  onRefreshDetail: () => void;
+  bodyState?: InlineBodyState | undefined;
+  bodyBusy: boolean;
+  bodyNotice?: string | undefined;
+  bodyError?: string | undefined;
+  onLoadBody: (handoff: Handoff, artifact: HandoffArtifact | null) => void;
+  onDownloadAttachment: (handoff: Handoff, artifact: HandoffArtifact | null) => void;
+  actionBusy: boolean;
+  actionFeedback: HandoffActionFeedback;
+  openForm?: InlineActionFormKind | undefined;
+  onOpenForm: (form: InlineActionFormKind | undefined) => void;
+  confirmAction?: DestructiveConfirmState | undefined;
+  onConfirmAction: (confirm: DestructiveConfirmState | undefined) => void;
+  canStepUp: boolean;
+  onAccept: (handoff: Handoff) => void;
+  onDecline: (handoff: Handoff, reason: string) => void;
+  onPin: (handoff: Handoff, pinned: boolean) => void;
+  onArchive: (handoff: Handoff, archived: boolean) => void;
+  onDeletionRequest: (handoff: Handoff) => void;
+  onDeletionApprove: (handoff: Handoff, confirmedRowVersion: number, confirmPinned: boolean) => void;
+  onDeletionReject: (handoff: Handoff, confirmedRowVersion: number, reason: string) => void;
+  onRemoveReviewNote: (handoff: Handoff, confirmedRowVersion: number) => void;
+  onStepUp: (password: string) => Promise<void>;
+}) {
+  const ime = useImeSubmitGuard();
+  const [declineReason, setDeclineReason] = useState("");
+  const [declineValidationError, setDeclineValidationError] = useState<string>();
+  const [deleteRejectReason, setDeleteRejectReason] = useState("");
+  const [confirmPinnedChecked, setConfirmPinnedChecked] = useState(false);
+  const passwordInput = useRef<HTMLInputElement>(null);
+
+  const handoff = detail.handoff;
+  const artifactMismatch = Boolean(detail.artifactMismatch) ||
+    artifactsDisagree(handoff?.currentArtifact, detail.artifact);
+  const contentActionsBlocked = artifactMismatch || detail.status === "loading" || detail.refreshing;
+  const artifact = artifactMismatch
+    ? (handoff?.currentArtifact ?? null)
+    : (detail.artifact !== undefined ? detail.artifact : handoff?.currentArtifact ?? null);
+  const expectedSha = handoff?.currentArtifact?.sha256 ?? artifact?.sha256 ?? "";
+  const previewMode = classifyArtifactPreview(artifact);
+  const bodyKey = handoff ? `${handoff.id}:${handoff.revision}:${expectedSha}` : "";
+  const activeBody = !artifactMismatch && bodyState && bodyState.key === bodyKey ? bodyState : undefined;
+  const deleted = handoff ? isHandoffDeleted(handoff) : false;
+  const deletionPending = handoff ? isHandoffDeletionPending(handoff) : false;
+  const terminalReview = handoff ? isHandoffTerminalReview(handoff) : false;
+  const hasActiveReviewNote = Boolean(detail.reviewNote) || Boolean(handoff?.hasReviewNote);
+  const canRemoveReviewNote = Boolean(handoff) && canRemoveHandoffReviewNote(handoff!, detail.reviewNote);
+  const activeConfirm = confirmAction &&
+    handoff &&
+    confirmAction.handoffId === handoff.id &&
+    confirmAction.rowVersion === handoff.rowVersion &&
+    (!liveRow || liveRow.rowVersion === confirmAction.rowVersion) &&
+    isDestructiveActionEligible(confirmAction.action, handoff, detail.reviewNote)
+    ? confirmAction
+    : undefined;
+
+  useEffect(() => {
+    setDeclineReason("");
+    setDeclineValidationError(undefined);
+    setDeleteRejectReason("");
+    setConfirmPinnedChecked(false);
+  }, [detail.id, handoff?.rowVersion, openForm, activeConfirm?.action, activeConfirm?.handoffId, activeConfirm?.rowVersion]);
+
+  function submitDecline(event: FormEvent) {
+    event.preventDefault();
+    if (!handoff || actionBusy || ime.blocksSubmit()) return;
+    const trimmed = declineReason.trim();
+    if (!trimmed) {
+      setDeclineValidationError(copy.actions.errors.declineReasonRequired);
+      return;
+    }
+    setDeclineValidationError(undefined);
+    onDecline(handoff, trimmed);
+  }
+
+  async function submitStepUp(event: FormEvent) {
+    event.preventDefault();
+    if (!canStepUp || actionBusy || !passwordInput.current || ime.blocksSubmit()) return;
+    const secret = passwordInput.current.value;
+    passwordInput.current.value = "";
+    if (!secret) return;
+    await onStepUp(secret);
+  }
+
+  return <article className="handoffs-detail-card" data-handoff-detail={detail.id} data-handoff-detail-status={detail.status}>
+    <header className="handoffs-detail-head">
+      <h3>{handoff ? <UntrustedText text={handoff.title || handoff.id} /> : <UntrustedText text={detail.id} />}</h3>
+      <div className="handoffs-actions-bar">
+        <button type="button" disabled={detail.refreshing} onClick={onRefreshDetail}>{copy.refreshLatest}</button>
+        {!wide && <button type="button" onClick={onClose}>{copy.closeDetail}</button>}
+      </div>
+    </header>
+
+    {detail.status === "loading" && !handoff && <p role="status">{copy.detail.loading}</p>}
+    {detail.status === "targetMissing" && <p className="read-banner" role="alert">{copy.detail.targetMissing}</p>}
+    {detail.status === "unavailable" && <p className="read-banner" role="alert">{copy.detail.unavailable}</p>}
+    {detail.status === "denied" && <p className="read-banner" role="alert">{copy.detail.denied}</p>}
+    {detail.status === "incompatible" && <p className="read-banner" role="alert">{copy.detail.incompatible}</p>}
+    {detail.status === "busy" && <p className="read-banner" role="status">{copy.detail.busy}</p>}
+    {detail.stale && <p className="read-banner" role="status" data-handoff-stale="true">{copy.detail.staleNotice}</p>}
+
+    {handoff && <>
+      <section className="handoffs-section" aria-label={copy.detail.metadata}>
+        <h4>{copy.detail.metadata}</h4>
+        <div className="handoffs-badges">
+          <span className={reviewStateTone(handoff.reviewState)} data-handoff-review-state={handoff.reviewState}>
+            {reviewStateLabel(handoff.reviewState)}
+          </span>
+          {handoff.pinned && <span className="handoffs-badge">{copy.badges.pinned}</span>}
+          {handoff.archivedAt && <span className="handoffs-badge">{copy.badges.archived}</span>}
+          {deletionPending && <span className="handoffs-badge handoffs-badge--attention">{copy.badges.pendingDeletion}</span>}
+          {deleted && <span className="handoffs-badge handoffs-badge--attention">{copy.badges.deleted}</span>}
+          {hasActiveReviewNote && <span className="handoffs-badge">{copy.badges.hasReviewNote}</span>}
+          {!hasActiveReviewNote && handoff.comment && <span className="handoffs-badge">{copy.badges.hasComment}</span>}
+        </div>
+        <dl className="handoffs-fields">
+          <dt>{copy.detail.id}</dt><dd className="handoffs-mono"><UntrustedText text={handoff.id} /></dd>
+          <dt>{copy.detail.sender}</dt><dd><UntrustedText text={projectLabel(projects, handoff.senderProjectId, handoff.senderProjectSlug, handoff.senderKind)} /></dd>
+          <dt>{copy.detail.recipient}</dt><dd><UntrustedText text={projectLabel(projects, handoff.recipientProjectId, handoff.recipientProjectSlug)} /></dd>
+          <dt>{copy.detail.revision}</dt><dd data-handoff-revision={String(handoff.revision)}>{handoff.revision}</dd>
+          <dt>{copy.detail.rowVersion}</dt><dd data-handoff-row-version={String(handoff.rowVersion)}>{handoff.rowVersion}</dd>
+          {handoff.nextActors && (handoff.nextActors.reviewNextActor || handoff.nextActors.administrativeNextActor) && <>
+            <dt>{copy.detail.nextActors}</dt>
+            <dd>
+              {handoff.nextActors.reviewNextActor && <span>{copy.detail.reviewActor}: <UntrustedText text={handoff.nextActors.reviewNextActor} /></span>}
+              {handoff.nextActors.reviewNextActor && handoff.nextActors.administrativeNextActor && " · "}
+              {handoff.nextActors.administrativeNextActor && <span>{copy.detail.adminActor}: <UntrustedText text={handoff.nextActors.administrativeNextActor} /></span>}
+            </dd>
+          </>}
+          <dt>{copy.detail.firstFetchedAt}</dt>
+          <dd data-handoff-first-fetched={handoff.firstFetchedAt ?? ""}>
+            {handoff.firstFetchedAt ? <Timestamp value={handoff.firstFetchedAt} /> : copy.detail.unread}
+          </dd>
+          {handoff.read && <>
+            <dt>{copy.detail.readStatus}</dt>
+            <dd>
+              {handoff.read.status ? <UntrustedText text={handoff.read.status} /> : "—"}
+              {handoff.read.readAt && <> (<Timestamp value={handoff.read.readAt} />)</>}
+            </dd>
+          </>}
+          {handoff.processing && <>
+            <dt>{copy.detail.processingStatus}</dt>
+            <dd>{handoff.processing.status ? <UntrustedText text={handoff.processing.status} /> : "—"}</dd>
+          </>}
+          <dt>{copy.detail.createdAt}</dt><dd><Timestamp value={handoff.createdAt} /></dd>
+          <dt>{copy.detail.updatedAt}</dt><dd><Timestamp value={handoff.updatedAt} /></dd>
+          {handoff.archivedAt && <><dt>{copy.detail.archivedAt}</dt><dd><Timestamp value={handoff.archivedAt} /></dd></>}
+          {handoff.deletedAt && <><dt>{copy.detail.deletedAt}</dt><dd><Timestamp value={handoff.deletedAt} /></dd></>}
+        </dl>
+      </section>
+
+      <section className="handoffs-section" aria-label={copy.actions.heading}>
+        <h4>{copy.actions.heading}</h4>
+        {actionFeedback.status && <p role="status" data-handoff-action-status="ok">{actionFeedback.status}</p>}
+        {actionFeedback.warning && <p className="read-banner" role="status"><UntrustedText text={actionFeedback.warning} /></p>}
+        {actionFeedback.conflict && <div className="read-banner" role="alert" data-handoff-conflict="true">
+          <p>{actionFeedback.error || copy.actions.errors.conflict}</p>
+          <button type="button" disabled={detail.refreshing} onClick={onRefreshDetail}>{copy.refreshLatest}</button>
+        </div>}
+        {actionFeedback.error && !actionFeedback.conflict && <p className="read-error" role="alert">{actionFeedback.error}</p>}
+
+        <div className="handoffs-actions-bar">
+          {!deleted && <>
+            <button type="button" className="read-primary-btn" disabled={actionBusy || terminalReview || hasActiveReviewNote} onClick={() => onAccept(handoff)}>
+              {copy.actions.accept}
+            </button>
+            <button type="button" disabled={actionBusy || terminalReview} aria-expanded={openForm === "decline"}
+              onClick={() => onOpenForm(openForm === "decline" ? undefined : "decline")}>
+              {copy.actions.decline}
+            </button>
+          </>}
+          {handoff.pinned
+            ? <button type="button" disabled={actionBusy} onClick={() => onPin(handoff, false)}>{copy.actions.unpin}</button>
+            : <button type="button" disabled={actionBusy} onClick={() => onPin(handoff, true)}>{copy.actions.pin}</button>}
+          {handoff.archivedAt
+            ? <button type="button" disabled={actionBusy} onClick={() => onArchive(handoff, false)}>{copy.actions.unarchive}</button>
+            : <button type="button" disabled={actionBusy || !terminalReview} onClick={() => onArchive(handoff, true)}>{copy.actions.archive}</button>}
+          {!deleted && !deletionPending && <button type="button" disabled={actionBusy}
+            onClick={() => onDeletionRequest(handoff)}>
+            {copy.actions.deletionRequest}
+          </button>}
+          {!deleted && deletionPending && <>
+            <button type="button" disabled={actionBusy || !terminalReview} aria-expanded={activeConfirm?.action === "deletion_approve"}
+              onClick={() => onConfirmAction(activeConfirm?.action === "deletion_approve"
+                ? undefined
+                : {action: "deletion_approve", handoffId: handoff.id, rowVersion: handoff.rowVersion})}>
+              {copy.actions.deletionApprove}
+            </button>
+            <button type="button" disabled={actionBusy} aria-expanded={activeConfirm?.action === "deletion_reject"}
+              onClick={() => onConfirmAction(activeConfirm?.action === "deletion_reject"
+                ? undefined
+                : {action: "deletion_reject", handoffId: handoff.id, rowVersion: handoff.rowVersion})}>
+              {copy.actions.deletionReject}
+            </button>
+          </>}
+          {canRemoveReviewNote && <button type="button" disabled={actionBusy} aria-expanded={activeConfirm?.action === "review_note_remove"}
+            onClick={() => onConfirmAction(activeConfirm?.action === "review_note_remove"
+              ? undefined
+              : {action: "review_note_remove", handoffId: handoff.id, rowVersion: handoff.rowVersion})}>
+            {copy.actions.removeReviewNote}
+          </button>}
+        </div>
+        {!deleted && !terminalReview && hasActiveReviewNote && <p className="handoffs-notice" data-handoff-hint="review-note-blocks-accept">
+          {copy.actions.hints.reviewNoteBlocksAccept}
+        </p>}
+        {!deleted && deletionPending && !terminalReview && <p className="handoffs-notice" data-handoff-hint="deletion-approve-terminal">
+          {copy.actions.hints.deletionApproveRequiresTerminal}
+        </p>}
+
+        {openForm === "decline" && !deleted && <form className="handoffs-action-form" onSubmit={submitDecline} onKeyDown={ime.onKeyDown} onKeyUp={ime.onKeyUp}>
+          <label className="read-field">
+            <span>{copy.actions.declineReasonLabel}</span>
+            <input type="text" value={declineReason} placeholder={copy.actions.declineReasonPlaceholder} required disabled={actionBusy}
+              onCompositionStart={ime.onCompositionStart} onCompositionEnd={ime.onCompositionEnd} onBlur={ime.onInputBlur}
+              onChange={event => {setDeclineReason(event.target.value); setDeclineValidationError(undefined);}} />
+          </label>
+          {declineValidationError && <p className="read-error" role="alert">{declineValidationError}</p>}
+          <div className="handoffs-actions-bar">
+            <button type="submit" disabled={actionBusy || declineReason.trim() === ""} onClick={ime.explicitSubmit} onKeyDown={ime.onSubmitButtonKeyDown}>
+              {actionBusy ? copy.actions.working : copy.actions.declineSubmit}
+            </button>
+            <button type="button" disabled={actionBusy} onClick={() => onOpenForm(undefined)}>{copy.actions.cancel}</button>
+          </div>
+        </form>}
+
+        {activeConfirm && !deleted && <div className="handoffs-confirm-panel" role="region" aria-label={
+          activeConfirm.action === "deletion_approve" ? copy.actions.confirmDeletionApproveTitle
+            : activeConfirm.action === "deletion_reject" ? copy.actions.confirmDeletionRejectTitle
+              : copy.actions.confirmRemoveReviewNoteTitle
+        } data-handoff-confirm={activeConfirm.action} data-handoff-confirm-version={String(activeConfirm.rowVersion)}>
+          <h4>
+            {activeConfirm.action === "deletion_approve" ? copy.actions.confirmDeletionApproveTitle
+              : activeConfirm.action === "deletion_reject" ? copy.actions.confirmDeletionRejectTitle
+                : copy.actions.confirmRemoveReviewNoteTitle}
+          </h4>
+          <p>
+            {activeConfirm.action === "deletion_approve" ? copy.actions.confirmDeletionApproveBody
+              : activeConfirm.action === "deletion_reject" ? copy.actions.confirmDeletionRejectBody
+                : copy.actions.confirmRemoveReviewNoteBody}
+          </p>
+          {activeConfirm.action === "deletion_approve" && handoff.pinned && <label className="read-checkbox">
+            <input type="checkbox" checked={confirmPinnedChecked} disabled={actionBusy}
+              onChange={event => setConfirmPinnedChecked(event.target.checked)} />
+            <span>{copy.actions.confirmPinnedCheckbox}</span>
+          </label>}
+          {activeConfirm.action === "deletion_reject" && <label className="read-field">
+            <span>{copy.actions.deletionRejectReasonLabel}</span>
+            <input type="text" value={deleteRejectReason} disabled={actionBusy}
+              onCompositionStart={ime.onCompositionStart} onCompositionEnd={ime.onCompositionEnd} onBlur={ime.onInputBlur}
+              onKeyDown={ime.onKeyDown} onKeyUp={ime.onKeyUp}
+              onChange={event => setDeleteRejectReason(event.target.value)} />
+          </label>}
+
+          {actionFeedback.stepUp === "required" && canStepUp && <form className="handoffs-stepup-form" aria-label={ko.stepUpConfirm} onSubmit={submitStepUp} onKeyDown={ime.onKeyDown} onKeyUp={ime.onKeyUp}>
+            <p>{copy.actions.stepUpPrompt}</p>
+            <label className="read-field">
+              <span>{ko.password}</span>
+              <input ref={passwordInput} type="password" autoComplete="current-password" required disabled={actionBusy}
+                onCompositionStart={ime.onCompositionStart} onCompositionEnd={ime.onCompositionEnd} onBlur={ime.onInputBlur} />
+            </label>
+            <button type="submit" disabled={actionBusy} onClick={ime.explicitSubmit} onKeyDown={ime.onSubmitButtonKeyDown}>
+              {actionBusy ? ko.stepUpPending : ko.stepUpConfirm}
+            </button>
+          </form>}
+          {actionFeedback.stepUp === "verified" && <p role="status" data-handoff-stepup="verified">{copy.actions.stepUpVerified}</p>}
+
+          <div className="handoffs-actions-bar">
+            <button type="button" className="read-primary-btn"
+              disabled={actionBusy || actionFeedback.stepUp === "required" || (activeConfirm.action === "deletion_approve" && handoff.pinned && !confirmPinnedChecked)}
+              onClick={() => {
+                if (
+                  handoff.id !== activeConfirm.handoffId ||
+                  handoff.rowVersion !== activeConfirm.rowVersion ||
+                  (liveRow && liveRow.rowVersion !== activeConfirm.rowVersion) ||
+                  !isDestructiveActionEligible(activeConfirm.action, handoff, detail.reviewNote)
+                ) {
+                  onConfirmAction(undefined);
+                  return;
+                }
+                if (activeConfirm.action === "deletion_approve") {
+                  onDeletionApprove(handoff, activeConfirm.rowVersion, Boolean(handoff.pinned && confirmPinnedChecked));
+                } else if (activeConfirm.action === "deletion_reject") {
+                  onDeletionReject(handoff, activeConfirm.rowVersion, deleteRejectReason.trim());
+                } else {
+                  onRemoveReviewNote(handoff, activeConfirm.rowVersion);
+                }
+              }}>
+              {actionBusy ? copy.actions.working : copy.actions.confirm}
+            </button>
+            <button type="button" disabled={actionBusy} onClick={() => onConfirmAction(undefined)}>{copy.actions.cancel}</button>
+          </div>
+        </div>}
+      </section>
+
+      <section className="handoffs-section" aria-label={copy.detail.artifact}>
+        <h4>{copy.detail.artifact}</h4>
+        {!artifact ? <p className="handoffs-notice">{copy.detail.noArtifact}</p> : <>
+          <dl className="handoffs-fields">
+            <dt>{copy.detail.fileName}</dt><dd><UntrustedText text={artifact.originalName || "artifact"} /></dd>
+            <dt>{copy.detail.mimeType}</dt><dd className="handoffs-mono"><UntrustedText text={artifact.mimeType || "application/octet-stream"} /></dd>
+            <dt>{copy.detail.size}</dt><dd>{formatByteSize(artifact.sizeBytes)}</dd>
+            {artifact.sha256 && <><dt>{copy.detail.sha256}</dt><dd className="handoffs-mono"><UntrustedText text={artifact.sha256} /></dd></>}
+            {artifact.materialized !== null && <><dt>{copy.detail.materialized}</dt><dd>{artifact.materialized ? copy.detail.materializedYes : copy.detail.materializedNo}</dd></>}
+          </dl>
+          <p className="read-banner" role="note" data-handoff-read-effect="true">{copy.detail.readEffectNotice}</p>
+          {artifactMismatch && <div className="read-banner" role="alert" data-handoff-artifact-mismatch="true">
+            <p>{copy.detail.artifactMismatchNotice}</p>
+            <button type="button" disabled={detail.refreshing} onClick={onRefreshDetail}>{copy.refreshLatest}</button>
+          </div>}
+          {!artifactMismatch && previewMode === "download-only" && <p className="handoffs-notice" data-handoff-download-only="true">
+            {artifact.sizeBytes !== null && artifact.sizeBytes > MAX_INLINE_ARTIFACT_BYTES ? copy.detail.bodyTooLarge : copy.detail.downloadOnlyNotice}
+          </p>}
+          <div className="handoffs-actions-bar">
+            {!artifactMismatch && previewMode !== "download-only" && <button type="button" className="read-primary-btn" disabled={bodyBusy || contentActionsBlocked}
+              onClick={() => { if (!contentActionsBlocked) onLoadBody(handoff, artifact); }}>
+              {bodyBusy ? copy.detail.loadingBody : copy.detail.loadBody}
+            </button>}
+            <button type="button" disabled={bodyBusy || contentActionsBlocked}
+              onClick={() => { if (!contentActionsBlocked) onDownloadAttachment(handoff, artifact); }}>
+              {bodyBusy ? copy.detail.downloadingAttachment : copy.detail.downloadAttachment}
+            </button>
+          </div>
+          {bodyNotice && <p role="status">{bodyNotice}</p>}
+          {bodyError && <p className="read-error" role="alert">{bodyError}</p>}
+          {activeBody && <div className="handoffs-body-box" data-handoff-body-mode={activeBody.mode}>
+            {activeBody.mode === "markdown"
+              ? <SafeMarkdown text={activeBody.text} />
+              : <pre className="handoffs-plain-body"><UntrustedText text={activeBody.text} /></pre>}
+          </div>}
+        </>}
+      </section>
+
+      <section className="handoffs-section" aria-label={copy.detail.reviewNote}>
+        <h4>{copy.detail.reviewNote}</h4>
+        {detail.reviewNoteStatus === "loading" ? <p role="status">{copy.detail.reviewNoteLoading}</p>
+          : detail.reviewNoteStatus === "error" ? <div className="read-banner" role="alert" data-handoff-review-note-error="true">
+            <p>{reviewNoteErrorText(detail.reviewNoteError)}</p>
+            <button type="button" disabled={detail.refreshing} onClick={onRefreshDetail}>{copy.refreshLatest}</button>
+          </div>
+            : detail.reviewNoteStatus === "ready" && detail.reviewNote ? <>
+              <dl className="handoffs-fields">
+                {detail.reviewNote.targetRevision !== null && <><dt>{copy.detail.reviewNoteTargetRev}</dt><dd>{detail.reviewNote.targetRevision}</dd></>}
+                {detail.reviewNote.updatedAt && <><dt>{copy.detail.updatedAt}</dt><dd><Timestamp value={detail.reviewNote.updatedAt} /></dd></>}
+              </dl>
+              <div className="handoffs-body-box" data-handoff-review-note="true">
+                <SafeMarkdown text={detail.reviewNote.body} />
+              </div>
+            </>
+              : detail.reviewNoteStatus === "ready" && detail.reviewNote === null && handoff.comment != null ? <>
+                <p className="handoffs-notice" data-handoff-comment-notice="true">{copy.detail.commentNotice}</p>
+                <dl className="handoffs-fields" data-handoff-comment-meta="true">
+                  {handoff.comment.purpose !== null && <>
+                    <dt>{copy.detail.commentPurpose}</dt>
+                    <dd data-handoff-comment-purpose={handoff.comment.purpose}><UntrustedText text={commentPurposeLabel(handoff.comment.purpose)} /></dd>
+                  </>}
+                  {handoff.comment.active !== null && <>
+                    <dt>{copy.detail.commentActive}</dt>
+                    <dd data-handoff-comment-active={String(handoff.comment.active)}>
+                      {handoff.comment.active ? copy.detail.commentActiveYes : copy.detail.commentActiveNo}
+                    </dd>
+                  </>}
+                  {handoff.comment.targetRevision !== null && <>
+                    <dt>{copy.detail.reviewNoteTargetRev}</dt>
+                    <dd>{handoff.comment.targetRevision}</dd>
+                  </>}
+                  {handoff.comment.updatedAt && <>
+                    <dt>{copy.detail.updatedAt}</dt>
+                    <dd><Timestamp value={handoff.comment.updatedAt} /></dd>
+                  </>}
+                </dl>
+              </>
+                : detail.reviewNoteStatus === "ready" && detail.reviewNote === null && handoff.comment == null ? <p className="handoffs-notice">{copy.detail.noReviewNote}</p>
+                  : <p className="handoffs-notice">{copy.detail.reviewNoteUnavailable}</p>}
+      </section>
+
+      <section className="handoffs-section" aria-label={copy.detail.events}>
+        <h4>{copy.detail.events}</h4>
+        {!detail.eventsLoaded && detail.status === "ready" ? <p className="handoffs-notice">{copy.detail.eventsUnavailable}</p>
+          : detail.events.length === 0 ? <p className="handoffs-notice">{copy.detail.noEvents}</p>
+            : <ol className="handoffs-events">{detail.events.map(event => <li key={event.id}>
+              <div>
+                <strong><UntrustedText text={event.eventType} /></strong>
+                {event.rowVersion !== null && <> <span className="handoffs-badge">v{event.rowVersion}</span></>}
+              </div>
+              <div className="handoffs-row-meta">
+                {(event.actorKind || event.actorId) && <span>
+                  {copy.detail.actor}: <UntrustedText text={[event.actorKind, event.actorId].filter(Boolean).join(" / ")} />
+                </span>}
+                <Timestamp value={event.createdAt} />
+              </div>
+            </li>)}</ol>}
+      </section>
+    </>}
+  </article>;
+}
+
+export function HandoffsObservation(props: HandoffsObservationProps) {
+  const {area, state, wide} = props;
+  const stopped = area === "loading" || area === "disabled" || area === "unregistered" || area === "absent" || area === "remoteHidden" ||
+    area === "denied" || area === "incompatible" || (area === "unavailable" && state.list.rows.length === 0);
+  const showList = wide || !state.detail;
+  const showDetail = wide || Boolean(state.detail);
+  const rowButtonRefs = useRef(new Map<string, HTMLButtonElement>());
+  const restoreFocusId = useRef<string | undefined>(undefined);
+
+  useEffect(() => {
+    if (!showList || !restoreFocusId.current) return;
+    const target = rowButtonRefs.current.get(restoreFocusId.current);
+    restoreFocusId.current = undefined;
+    target?.focus();
+  }, [showList, state.list.rows]);
+
+  return <div className="handoffs-area" data-handoffs-state={area} data-handoffs-layout={wide ? "wide" : "narrow"}>
+    <header className="handoffs-head">
+      <h2>{copy.title}</h2>
+      <button type="button" onClick={props.onRefresh}>{copy.refresh}</button>
+      <span className="handoffs-connection" data-handoffs-connection={state.connection}>{copy.connection[state.connection]}</span>
+    </header>
+
+    <div aria-live="polite" className="handoffs-banner">
+      {area !== "ready" && <p className="read-banner" role="status" data-handoffs-area={area}>{copy.state[area]}</p>}
+      <ResyncNotice resyncing={state.resyncing} resyncedAt={state.resyncedAt} />
+      {state.notice && <p className="handoffs-notice" data-handoffs-notice={state.notice}>{copy.notices[state.notice]}</p>}
+    </div>
+
+    {!stopped && <>
+      <HandoffFilterBar filters={state.filters} projects={state.projects} onChange={props.onFilterChange} />
+      <div className="handoffs-split">
+        {showList && <section className="handoffs-list-pane" aria-label={copy.title} data-handoffs-list-status={state.list.status}>
+          {state.list.status === "loading" && state.list.rows.length === 0 && <p role="status">{copy.state.loading}</p>}
+          {state.list.status === "empty" && <p className="handoffs-notice" data-handoffs-empty="true">{copy.empty}</p>}
+          {(state.list.status === "unavailable" || state.list.status === "denied" || state.list.status === "incompatible" || state.list.status === "busy") &&
+            <p className="read-banner" role="alert">{copy.state[state.list.status]}</p>}
+          {state.list.rows.length > 0 && <ul className="handoffs-list">
+            {state.list.rows.map(row => {
+              const selected = state.detail?.id === row.id;
+              const sender = projectLabel(state.projects, row.senderProjectId, row.senderProjectSlug, row.senderKind);
+              const recipient = projectLabel(state.projects, row.recipientProjectId, row.recipientProjectSlug);
+              return <li key={row.id}>
+                <button type="button" className="handoffs-row-btn" aria-current={selected ? "true" : undefined}
+                  ref={el => {
+                    if (el) rowButtonRefs.current.set(row.id, el);
+                    else rowButtonRefs.current.delete(row.id);
+                  }}
+                  onClick={() => props.onSelect(row.id)}>
+                  <div className="handoffs-row-head">
+                    <span className="handoffs-row-title"><UntrustedText text={row.title || row.id} /></span>
+                    <span className={reviewStateTone(row.reviewState)}>{reviewStateLabel(row.reviewState)}</span>
+                  </div>
+                  <div className="handoffs-row-meta">
+                    <span><UntrustedText text={sender} /> → <UntrustedText text={recipient} /></span>
+                    <span>r{row.revision} · v{row.rowVersion}</span>
+                    <Timestamp value={row.updatedAt} />
+                  </div>
+                  <div className="handoffs-badges">
+                    {row.pinned && <span className="handoffs-badge">{copy.badges.pinned}</span>}
+                    {row.archivedAt && <span className="handoffs-badge">{copy.badges.archived}</span>}
+                    {isHandoffDeletionPending(row) && <span className="handoffs-badge handoffs-badge--attention">{copy.badges.pendingDeletion}</span>}
+                    {isHandoffDeleted(row) && <span className="handoffs-badge handoffs-badge--attention">{copy.badges.deleted}</span>}
+                    {row.hasReviewNote && <span className="handoffs-badge">{copy.badges.hasReviewNote}</span>}
+                  </div>
+                </button>
+              </li>;
+            })}
+          </ul>}
+          {state.list.nextCursor && <button type="button" disabled={state.list.loadingMore} onClick={props.onMore}>
+            {state.list.loadingMore ? copy.loadingMore : copy.more}
+          </button>}
+          <ObservedAt value={state.list.observedAt} stale={state.list.stale || state.connection !== "live"} />
+        </section>}
+
+        {showDetail && <section className="handoffs-detail-pane" aria-label={copy.detail.metadata}>
+          {state.detail
+            ? <HandoffDetailPane
+              detail={state.detail}
+              liveRow={state.list.rows.find(row => row.id === state.detail!.id)}
+              projects={state.projects}
+              wide={wide}
+              onClose={() => {
+                restoreFocusId.current = state.detail?.id;
+                props.onSelect(undefined);
+              }}
+              onRefreshDetail={props.onRefreshDetail}
+              bodyState={props.bodyState}
+              bodyBusy={props.bodyBusy}
+              bodyNotice={props.bodyNotice}
+              bodyError={props.bodyError}
+              onLoadBody={props.onLoadBody}
+              onDownloadAttachment={props.onDownloadAttachment}
+              actionBusy={props.actionBusy}
+              actionFeedback={props.actionFeedback}
+              openForm={props.openForm}
+              onOpenForm={props.onOpenForm}
+              confirmAction={props.confirmAction}
+              onConfirmAction={props.onConfirmAction}
+              canStepUp={props.canStepUp}
+              onAccept={props.onAccept}
+              onDecline={props.onDecline}
+              onPin={props.onPin}
+              onArchive={props.onArchive}
+              onDeletionRequest={props.onDeletionRequest}
+              onDeletionApprove={props.onDeletionApprove}
+              onDeletionReject={props.onDeletionReject}
+              onRemoveReviewNote={props.onRemoveReviewNote}
+              onStepUp={props.onStepUp}
+            />
+            : <p className="handoffs-notice">{copy.selectHint}</p>}
+        </section>}
+      </div>
+    </>}
+  </div>;
+}
+
+export function HandoffsView({clients, saveBlob = triggerBlobDownload}: {
+  clients: ReadClients;
+  saveBlob?: (bytes: Uint8Array, filename: string) => void;
+}) {
+  const client = clients.handoffs!;
+  const queue = clients.cockpitQueue!;
+  const tools = useToolHealth(clients, "sorage", undefined, {manual: true});
+  const health = toolHealthState(tools, "sorage");
+  const [state, setState] = useState<HandoffsState>(initialHandoffsState);
+  const lastHealth = useRef(Number.NEGATIVE_INFINITY);
+  const {refetch} = tools;
+
+  const checkHealth = useCallback((force = false) => {
+    const now = Date.now();
+    if (!force && now - lastHealth.current < healthInterval) return;
+    lastHealth.current = now;
+    void refetch();
+  }, [refetch]);
+
+  const watch = useRef<HandoffsWatch>(undefined);
+  watch.current ??= new HandoffsWatch({
+    client,
+    queue,
+    focus: currentFocus,
+    checkHealth: () => checkHealth(),
+    update: setState,
+  });
+
+  const actionLifetime = useRef<AbortController>(undefined);
+  useEffect(() => {
+    const scope = new AbortController();
+    actionLifetime.current = scope;
+    const current = watch.current!;
+    const onVisibility = () => current.visibility(document.visibilityState === "visible");
+    const onFocus = () => current.focusChanged();
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("focus", onFocus);
+    window.addEventListener("blur", onFocus);
+    return () => {
+      scope.abort();
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("blur", onFocus);
+      current.dispose();
+    };
+  }, []);
+
+  const generation = tools.dataUpdatedAt + tools.errorUpdatedAt;
+  useEffect(() => {
+    watch.current!.setHealth(health, generation);
+  }, [health, generation]);
+
+  const [bodyState, setBodyState] = useState<InlineBodyState>();
+  const [bodyBusy, setBodyBusy] = useState(false);
+  const [bodyNotice, setBodyNotice] = useState<string>();
+  const [bodyError, setBodyError] = useState<string>();
+
+  const [actionBusy, setActionBusy] = useState(false);
+  const [actionFeedback, setActionFeedback] = useState<HandoffActionFeedback>({});
+  const [openForm, setOpenForm] = useState<InlineActionFormKind>();
+  const [confirmAction, setConfirmAction] = useState<DestructiveConfirmState>();
+
+  const selectedId = state.detail?.id;
+  const detailHandoff = state.detail?.handoff;
+  const detailReviewNote = state.detail?.reviewNote;
+  const liveRow = selectedId ? state.list.rows.find(row => row.id === selectedId) : undefined;
+  const selectedIdRef = useRef<string | undefined>(selectedId);
+  const selectionGenRef = useRef(0);
+  if (selectedIdRef.current !== selectedId) {
+    selectedIdRef.current = selectedId;
+    selectionGenRef.current++;
+  }
+  useEffect(() => {
+    setBodyState(undefined);
+    setBodyNotice(undefined);
+    setBodyError(undefined);
+    setActionFeedback({});
+    setOpenForm(undefined);
+    setConfirmAction(undefined);
+  }, [selectedId]);
+
+  useEffect(() => {
+    if (!confirmAction) return;
+    if (
+      !detailHandoff ||
+      detailHandoff.id !== confirmAction.handoffId ||
+      detailHandoff.rowVersion !== confirmAction.rowVersion ||
+      (liveRow && liveRow.rowVersion !== confirmAction.rowVersion) ||
+      !isDestructiveActionEligible(confirmAction.action, detailHandoff, detailReviewNote)
+    ) {
+      setConfirmAction(undefined);
+      setActionFeedback(prev => prev.stepUp ? {} : prev);
+    }
+  }, [confirmAction, detailHandoff, detailReviewNote, liveRow]);
+
+  const handleSelect = useCallback((id: string | undefined) => {
+    if (selectedIdRef.current !== id) {
+      selectedIdRef.current = id;
+      selectionGenRef.current++;
+    }
+    watch.current!.select(id);
+  }, []);
+
+  const wide = useSyncExternalStore(hasMedia() ? subscribeWide : noSubscription, wideSnapshot, () => false);
+  const area = useMemo(
+    () => composeHandoffsArea(health, state.connection, state.failure, state.list.status),
+    [health, state.connection, state.failure, state.list.status],
+  );
+
+  const handleRefresh = useCallback(() => {
+    checkHealth(true);
+    watch.current!.refresh();
+  }, [checkHealth]);
+
+  const handleRefreshDetail = useCallback(() => {
+    setActionFeedback(prev => prev.conflict ? {} : prev);
+    void watch.current!.refreshDetail();
+  }, []);
+
+  const handleLoadBody = useCallback(async (handoff: Handoff, artifact: HandoffArtifact | null) => {
+    const signal = actionLifetime.current?.signal;
+    if (!signal || signal.aborted || bodyBusy) return;
+    const liveDetail = watch.current!.snapshot.detail;
+    if (
+      !liveDetail ||
+      liveDetail.id !== handoff.id ||
+      liveDetail.artifactMismatch ||
+      artifactsDisagree(handoff.currentArtifact, artifact)
+    ) {
+      setBodyError(copy.detail.artifactMismatchNotice);
+      return;
+    }
+    if (liveDetail.status === "loading" || liveDetail.refreshing) {
+      return;
+    }
+    const mode = classifyArtifactPreview(artifact);
+    if (mode === "download-only") {
+      setBodyError(copy.detail.downloadOnlyNotice);
+      return;
+    }
+    const expectedSha = handoff.currentArtifact?.sha256 ?? artifact?.sha256;
+    const gen = selectionGenRef.current;
+    const isCurrent = () => !signal.aborted && gen === selectionGenRef.current && selectedIdRef.current === handoff.id;
+    setBodyBusy(true);
+    setBodyNotice(undefined);
+    setBodyError(undefined);
+    try {
+      let outcome: HandoffOutcome<HandoffDownloadResult>;
+      try {
+        outcome = await client.downloadContent(handoff.id, signal);
+      } catch {
+        return;
+      }
+      if (!outcome.ok) {
+        if (isCurrent()) {
+          setBodyError(actionErrorText(outcome.failure, outcome.code));
+          if (outcome.readMayHaveOccurred) {
+            void watch.current!.refreshDetail();
+          }
+        }
+        return;
+      }
+      if (!artifactIdentityMatches(expectedSha, outcome.value)) {
+        if (isCurrent()) {
+          setBodyError(copy.detail.artifactChangedNotice);
+          void watch.current!.refreshDetail();
+        }
+        return;
+      }
+      if (outcome.value.bytes.byteLength > MAX_INLINE_ARTIFACT_BYTES) {
+        if (isCurrent()) {
+          setBodyError(copy.detail.bodyTooLarge);
+          void watch.current!.refreshDetail();
+        }
+        return;
+      }
+      let decoded: string;
+      try {
+        decoded = new TextDecoder("utf-8", {fatal: true}).decode(outcome.value.bytes);
+      } catch {
+        if (isCurrent()) {
+          setBodyError(copy.detail.bodyDecodeError);
+          void watch.current!.refreshDetail();
+        }
+        return;
+      }
+      if (!isCurrent()) return;
+      const key = `${handoff.id}:${handoff.revision}:${expectedSha!}`;
+      setBodyState({key, mode, text: decoded});
+      const refreshed = await watch.current!.refreshDetail();
+      if (isCurrent()) {
+        setBodyNotice(refreshed ? copy.detail.bodyLoadedNotice : copy.detail.bodyLoadedRefreshPendingNotice);
+      }
+    } finally {
+      if (!signal.aborted) setBodyBusy(false);
+    }
+  }, [bodyBusy, client]);
+
+  const handleDownloadAttachment = useCallback(async (handoff: Handoff, artifact: HandoffArtifact | null) => {
+    const signal = actionLifetime.current?.signal;
+    if (!signal || signal.aborted || bodyBusy) return;
+    const liveDetail = watch.current!.snapshot.detail;
+    if (
+      !liveDetail ||
+      liveDetail.id !== handoff.id ||
+      liveDetail.artifactMismatch ||
+      artifactsDisagree(handoff.currentArtifact, artifact)
+    ) {
+      setBodyError(copy.detail.artifactMismatchNotice);
+      return;
+    }
+    if (liveDetail.status === "loading" || liveDetail.refreshing) {
+      return;
+    }
+    const expectedSha = handoff.currentArtifact?.sha256 ?? artifact?.sha256;
+    const gen = selectionGenRef.current;
+    const isCurrent = () => !signal.aborted && gen === selectionGenRef.current && selectedIdRef.current === handoff.id;
+    setBodyBusy(true);
+    setBodyNotice(undefined);
+    setBodyError(undefined);
+    try {
+      let outcome: HandoffOutcome<HandoffDownloadResult>;
+      try {
+        outcome = await client.downloadContent(handoff.id, signal);
+      } catch {
+        return;
+      }
+      if (!outcome.ok) {
+        if (isCurrent()) {
+          setBodyError(actionErrorText(outcome.failure, outcome.code));
+          if (outcome.readMayHaveOccurred) {
+            void watch.current!.refreshDetail();
+          }
+        }
+        return;
+      }
+      if (!isCurrent()) return;
+      const matched = artifactIdentityMatches(expectedSha, outcome.value);
+      const cdName = outcome.value.contentDisposition
+        ? safeDownloadFilename(null, outcome.value.contentDisposition, "")
+        : "";
+      const filename = matched
+        ? safeDownloadFilename(artifact?.originalName, outcome.value.contentDisposition)
+        : (cdName && cdName !== "artifact" ? cdName : safeDownloadFilename(`handoff-${handoff.id}-artifact`, null));
+      saveBlob(outcome.value.bytes, filename);
+      if (!matched) {
+        setBodyError(copy.detail.downloadChangedNotice);
+        void watch.current!.refreshDetail();
+        return;
+      }
+      const refreshed = await watch.current!.refreshDetail();
+      if (isCurrent()) {
+        setBodyNotice(refreshed ? copy.detail.downloadCompleteNotice : copy.detail.downloadCompleteRefreshPendingNotice);
+      }
+    } finally {
+      if (!signal.aborted) setBodyBusy(false);
+    }
+  }, [bodyBusy, client, saveBlob]);
+
+  const runMutation = useCallback(async (
+    targetId: string,
+    run: (signal: AbortSignal) => Promise<HandoffOutcome<HandoffMutationOutcome>>,
+    successMessage: string,
+    destructive = false,
+  ) => {
+    const signal = actionLifetime.current?.signal;
+    if (!signal || signal.aborted || actionBusy) return;
+    const gen = selectionGenRef.current;
+    const isCurrent = () => !signal.aborted && gen === selectionGenRef.current && selectedIdRef.current === targetId;
+    setActionBusy(true);
+    setActionFeedback(prev => destructive && prev.stepUp === "verified" ? {stepUp: "verified"} : {});
+    try {
+      let outcome: HandoffOutcome<HandoffMutationOutcome>;
+      try {
+        outcome = await run(signal);
+      } catch {
+        return;
+      }
+      if (signal.aborted) return;
+      if (!outcome.ok) {
+        if (!isCurrent()) return;
+        if (outcome.failure === "stepUpRequired") {
+          if (clients.stepUp) {
+            setActionFeedback({stepUp: "required"});
+          } else {
+            setActionFeedback({error: copy.actions.errors.stepUpUnavailable});
+          }
+          return;
+        }
+        if (outcome.failure === "conflict" || outcome.failure === "stateConflict") {
+          setActionFeedback({conflict: true, error: actionErrorText(outcome.failure, outcome.code)});
+          return;
+        }
+        if (outcome.failure === "pinnedConfirmRequired") {
+          setActionFeedback({error: copy.actions.errors.pinnedConfirmRequired});
+          void watch.current!.refreshDetail();
+          return;
+        }
+        setActionFeedback({error: actionErrorText(outcome.failure, outcome.code)});
+        return;
+      }
+      if (isCurrent()) {
+        setOpenForm(undefined);
+        setConfirmAction(undefined);
+        setActionFeedback({
+          status: successMessage,
+          ...(outcome.value.warning ? {warning: outcome.value.warning} : {}),
+        });
+        await watch.current!.refreshDetail();
+      }
+      watch.current!.refreshList();
+    } finally {
+      if (!signal.aborted) setActionBusy(false);
+    }
+  }, [actionBusy, clients.stepUp]);
+
+  const handleStepUp = useCallback(async (password: string) => {
+    const signal = actionLifetime.current?.signal;
+    if (!clients.stepUp || !signal || signal.aborted || actionBusy) return;
+    const gen = selectionGenRef.current;
+    const targetId = selectedIdRef.current;
+    const confirmed = confirmAction;
+    const isCurrent = () => !signal.aborted && gen === selectionGenRef.current && selectedIdRef.current === targetId;
+    setActionBusy(true);
+    setActionFeedback({stepUp: "required"});
+    try {
+      await clients.stepUp(password);
+      if (!isCurrent()) return;
+      const liveSnapshot = watch.current!.snapshot;
+      const liveDetail = liveSnapshot.detail;
+      const liveHandoff = liveDetail?.handoff;
+      const liveListRow = confirmed ? liveSnapshot.list.rows.find(row => row.id === confirmed.handoffId) : undefined;
+      if (
+        !confirmed ||
+        !liveHandoff ||
+        liveHandoff.id !== confirmed.handoffId ||
+        liveHandoff.rowVersion !== confirmed.rowVersion ||
+        (liveListRow && liveListRow.rowVersion !== confirmed.rowVersion) ||
+        !isDestructiveActionEligible(confirmed.action, liveHandoff, liveDetail?.reviewNote)
+      ) {
+        setConfirmAction(undefined);
+        setActionFeedback({});
+        return;
+      }
+      setActionFeedback({stepUp: "verified"});
+    } catch (error) {
+      if (!isCurrent()) return;
+      const msg = error instanceof AuthFailure && error.kind === "credentials"
+        ? ko.badPassword
+        : error instanceof AuthFailure && error.kind === "rate-limit"
+          ? ko.rateLimit
+          : ko.stepUpError;
+      setActionFeedback({stepUp: "required", error: msg});
+    } finally {
+      if (!signal.aborted) setActionBusy(false);
+    }
+  }, [actionBusy, clients.stepUp, confirmAction]);
+
+  const verifyConfirmed = useCallback((
+    action: DestructiveActionKind,
+    handoff: Handoff,
+    confirmedRowVersion: number,
+  ): number | undefined => {
+    const liveSnapshot = watch.current!.snapshot;
+    const liveDetail = liveSnapshot.detail;
+    const liveHandoff = liveDetail?.handoff;
+    const liveListRow = confirmAction ? liveSnapshot.list.rows.find(row => row.id === confirmAction.handoffId) : undefined;
+    if (
+      !confirmAction ||
+      confirmAction.action !== action ||
+      confirmAction.handoffId !== handoff.id ||
+      confirmAction.rowVersion !== confirmedRowVersion ||
+      !liveHandoff ||
+      liveHandoff.id !== confirmAction.handoffId ||
+      liveHandoff.rowVersion !== confirmAction.rowVersion ||
+      (liveListRow && liveListRow.rowVersion !== confirmAction.rowVersion) ||
+      !isDestructiveActionEligible(action, liveHandoff, liveDetail?.reviewNote)
+    ) {
+      setConfirmAction(undefined);
+      setActionFeedback(prev => prev.stepUp ? {} : prev);
+      return undefined;
+    }
+    return confirmAction.rowVersion;
+  }, [confirmAction]);
+
+  return <HandoffsObservation
+    area={area}
+    state={state}
+    wide={wide}
+    onRefresh={handleRefresh}
+    onFilterChange={next => watch.current!.setFilters(next)}
+    onMore={() => void watch.current!.more()}
+    onSelect={handleSelect}
+    onRefreshDetail={handleRefreshDetail}
+    bodyState={bodyState}
+    bodyBusy={bodyBusy}
+    bodyNotice={bodyNotice}
+    bodyError={bodyError}
+    onLoadBody={(handoff, artifact) => void handleLoadBody(handoff, artifact)}
+    onDownloadAttachment={(handoff, artifact) => void handleDownloadAttachment(handoff, artifact)}
+    actionBusy={actionBusy}
+    actionFeedback={actionFeedback}
+    openForm={openForm}
+    onOpenForm={next => {setConfirmAction(undefined); setActionFeedback({}); setOpenForm(next);}}
+    confirmAction={confirmAction}
+    onConfirmAction={next => {setOpenForm(undefined); setActionFeedback({}); setConfirmAction(next);}}
+    canStepUp={Boolean(clients.stepUp)}
+    onAccept={handoff => void runMutation(
+      handoff.id,
+      signal => client.accept(handoff.id, handoff.revision, handoff.rowVersion, signal),
+      copy.actions.success.accept,
+    )}
+    onDecline={(handoff, reason) => void runMutation(
+      handoff.id,
+      signal => client.decline(handoff.id, reason, handoff.rowVersion, signal),
+      copy.actions.success.decline,
+    )}
+    onPin={(handoff, pinned) => void runMutation(
+      handoff.id,
+      signal => pinned ? client.pin(handoff.id, handoff.rowVersion, signal) : client.unpin(handoff.id, handoff.rowVersion, signal),
+      pinned ? copy.actions.success.pin : copy.actions.success.unpin,
+    )}
+    onArchive={(handoff, archived) => void runMutation(
+      handoff.id,
+      signal => archived ? client.archive(handoff.id, handoff.rowVersion, signal) : client.unarchive(handoff.id, handoff.rowVersion, signal),
+      archived ? copy.actions.success.archive : copy.actions.success.unarchive,
+    )}
+    onDeletionRequest={handoff => void runMutation(
+      handoff.id,
+      signal => client.deletionRequest(handoff.id, handoff.rowVersion, signal),
+      copy.actions.success.deletionRequest,
+    )}
+    onDeletionApprove={(handoff, confirmedRowVersion, confirmPinned) => {
+      const version = verifyConfirmed("deletion_approve", handoff, confirmedRowVersion);
+      if (version === undefined) return;
+      void runMutation(
+        handoff.id,
+        signal => client.deletionApprove(handoff.id, version, confirmPinned, signal),
+        copy.actions.success.deletionApprove,
+        true,
+      );
+    }}
+    onDeletionReject={(handoff, confirmedRowVersion, reason) => {
+      const version = verifyConfirmed("deletion_reject", handoff, confirmedRowVersion);
+      if (version === undefined) return;
+      void runMutation(
+        handoff.id,
+        signal => client.deletionReject(handoff.id, version, reason, signal),
+        copy.actions.success.deletionReject,
+        true,
+      );
+    }}
+    onRemoveReviewNote={(handoff, confirmedRowVersion) => {
+      const version = verifyConfirmed("review_note_remove", handoff, confirmedRowVersion);
+      if (version === undefined) return;
+      void runMutation(
+        handoff.id,
+        signal => client.removeReviewNote(handoff.id, version, signal),
+        copy.actions.success.removeReviewNote,
+        true,
+      );
+    }}
+    onStepUp={handleStepUp}
+  />;
+}
+
+export function HandoffsMemosArea({clients, saveBlob}: {
+  clients: ReadClients;
+  saveBlob?: (bytes: Uint8Array, filename: string) => void;
+}) {
+  const [subview, setSubview] = useState<"handoffs" | "memos">("handoffs");
+  const handoffsTabId = useId();
+  const memosTabId = useId();
+  const panelId = useId();
+  const handoffsTabRef = useRef<HTMLButtonElement>(null);
+  const memosTabRef = useRef<HTMLButtonElement>(null);
+
+  function handleTabKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    let next: "handoffs" | "memos" | undefined;
+    if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+      next = subview === "handoffs" ? "memos" : "handoffs";
+    } else if (event.key === "Home") {
+      next = "handoffs";
+    } else if (event.key === "End") {
+      next = "memos";
+    }
+    if (!next) return;
+    event.preventDefault();
+    setSubview(next);
+    (next === "handoffs" ? handoffsTabRef : memosTabRef).current?.focus();
+  }
+
+  return <section className="read-form-card handoffs-memos-shell" data-handoffs-memos-area="">
+    <header>
+      <h1>{copy.areaTitle}</h1>
+    </header>
+    <div role="tablist" aria-label={copy.tabs.label} className="cockpit-subtabs" onKeyDown={handleTabKeyDown}>
+      <button ref={handoffsTabRef} type="button" role="tab" id={handoffsTabId}
+        tabIndex={subview === "handoffs" ? 0 : -1}
+        aria-selected={subview === "handoffs"} aria-controls={panelId}
+        data-handoffs-subview-tab="handoffs" onClick={() => setSubview("handoffs")}>
+        {copy.tabs.handoffs}
+      </button>
+      <button ref={memosTabRef} type="button" role="tab" id={memosTabId}
+        tabIndex={subview === "memos" ? 0 : -1}
+        aria-selected={subview === "memos"} aria-controls={panelId}
+        data-handoffs-subview-tab="memos" onClick={() => setSubview("memos")}>
+        {copy.tabs.memos}
+      </button>
+    </div>
+    <div id={panelId} role="tabpanel" aria-labelledby={subview === "handoffs" ? handoffsTabId : memosTabId} className="cockpit-subpanel">
+      {subview === "handoffs"
+        ? <HandoffsView clients={clients} {...(saveBlob ? {saveBlob} : {})} />
+        : <section className="cockpit-empty-card" data-memos-placeholder="true">
+          <h2>{copy.memosPlaceholder.heading}</h2>
+          <p>{copy.memosPlaceholder.body}</p>
+        </section>}
+    </div>
+  </section>;
+}
