@@ -714,7 +714,7 @@ test("E26-FB-003: stopAll aborts queued reads before releasing the Watch slot", 
     const operation = (input as {operation: string}).operation;
     started.push(operation);
     return new Promise<Response>(() => {});
-  }, {timers});
+  }, timers);
   let streamController: ReadableStreamDefaultController<Uint8Array> | undefined;
   const request = (async (operation: string) => {
     if (operation === "Focus") return new Response(null, {status: 204});

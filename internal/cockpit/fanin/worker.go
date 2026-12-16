@@ -28,7 +28,7 @@ type worker struct {
 	peeked            bool   // The reconnect store lookup ran once.
 	resumeCursor      string
 	snapshotCompleted bool
-	busyNotified      bool // A resource stream over the slot limit, or a gated review, reported busy.
+	busyNotified      bool   // A resource stream over the slot limit, or a gated review, reported busy.
 	resumeCleared     bool   // A stale resource stream cursor was dropped once.
 	waitReported      bool   // The current wait outage was reported.
 	waitEpoch         string // Last healthy wait epoch, preserved across an in-place outage.
