@@ -526,6 +526,75 @@ env -u GUL_E27_HAEPARI_BIN bash scripts/with-test-go.sh go test -v -count=1 ./in
   `TestHaepariPurgedJobIsPerSourceReplacement`). The public path for a purged
   Job on real `v0.1.2` is `RESULT_UNAVAILABLE`.
 
+### E27-T4 Mulgae EPIC-022 qualification
+
+Run from the Gul repository root with loopback and Unix sockets enabled. The
+qualification test is env- and SHA-256-gated on `GUL_E27_MULGAE_BIN` and
+`GUL_E27_HAEPARI_BIN` (both unset in `make test-unit` and `make test-serial` so
+the default suite stays self-contained). It skips cleanly when
+`GUL_E27_MULGAE_BIN` is unset and fails closed on a missing/relative path, a
+SHA-256 mismatch, or a missing/wrong `GUL_E27_HAEPARI_BIN` when
+`GUL_E27_MULGAE_BIN` is set.
+
+| Opt-in variable | Binary | Producer commit | SHA-256 |
+| --- | --- | --- | --- |
+| `GUL_E27_MULGAE_BIN` | Delivered Mulgae `EPIC-022` (`v0.1.29-0.20261216012435-f7032f490c7c`) | `f7032f490c7ca34f9421efde1ad66be18ef5f466` | `b753b681a2b0cb384d55f96877836285ebc919efef08d629211eee9702d956d0` |
+| `GUL_E27_HAEPARI_BIN` | Released `haepari v0.1.2` | `ddea3fcc4b15371af27aa311af45973462beb067` | `cfd557f6182adcc11bba7e1f132b934aa22363c0c3b37f81937d323a68db4cc5` |
+
+Isolation rules (D52): each subtest allocates short `0700`
+`/private/tmp/gul-e27-mg-*` roots (Git project workspaces, `HOME`, `XDG_*`,
+`TMPDIR`, copied & re-hashed `mulgae`) and `/private/tmp/gul-e27-hp-*` roots
+(`HAEPARI_HOME`, `<realpath(root)>/control.sock <= 103` bytes), runs real
+`mulgae review` with `HAEPARI_HOME` set explicitly to the isolated Haepari
+`v0.1.2` root and the isolated Haepari binary directory first on `PATH` using
+deterministic offline fake provider/herdr-core fixtures (no live LLM APIs),
+registers Gul's Mulgae reader with `PATH` only, never touches `~/.haepari*`,
+`~/.local/bin/haepari`, `~/.dolgorae` or `~/.sorage`, and stops/verifies
+process cleanup via owned handles and read-only `ps` leak scans.
+
+The real-binary command must pass with zero skips:
+
+```sh
+GUL_E27_MULGAE_BIN=/Volumes/RootKernel/RootKernel/aquarium-tools/.producer-packets/init05-bins/mulgae-epic022/mulgae \
+GUL_E27_HAEPARI_BIN=/Volumes/RootKernel/RootKernel/aquarium-tools/.producer-packets/init05-bins/haepari-v0.1.2/haepari \
+  bash scripts/with-test-go.sh go test -v -race -count=1 -timeout=10m ./internal/host \
+  -run 'TestCockpitE27Mulgae'
+```
+
+Unset opt-in skips cleanly:
+
+```sh
+env -u GUL_E27_MULGAE_BIN bash scripts/with-test-go.sh go test -v -count=1 ./internal/host \
+  -run 'TestCockpitE27Mulgae'
+```
+
+- `HandshakeRegistrationAndContextRefusal`: registers the copied real
+  `mulgae-epic022` binary directly in Gul Settings (`PATH`-only environment),
+  verifies `compatible` with 6 registered reads across local/desktop/remote,
+  and confirms the advertised 7th `context` read is refused (`clirunner.ErrRead`
+  / HTTP 400).
+- `LiveLockContentionAttributionAndReviewsObservation`: runs real `mulgae
+  review` in two isolated Git workspaces A and B with explicit `--context-ref`
+  against isolated Haepari `v0.1.2`; verifies live `mulgae-review` lock
+  contention (`granted` for A, `queued` for B) with ordered `context_refs`
+  (`[project_ref, aq:mulgae:run:<run>, ...]`) and zero handles leaked on both
+  local and remote ingresses; releases the barrier so both runs commit cleanly,
+  then verifies `runs list`, `status` (genuine committed `publication_receipt`),
+  `inspect` & `findings` (receipt-keyed cache serves reloads with zero extra
+  Mulgae invocations), verified `read-finding`/`read-report` matching
+  `content_sha256` on Mac-local (`local`/`desktop`) and refused (HTTP 403) on
+  remote, and zero `.mulgae/`, `mulgae://`, or host-path leakage.
+- `DiagnosticOnlyUnreadableAndLocalOnlyReasons`: produces a real uncommitted
+  diagnostic-only run alongside planted unreadable/corrupt `.mulgae/` entries
+  and verifies `omitted_count >= 1`, `diagnostic_only: true` with no
+  `publication_receipt`, and `reasons[].message` shown only on Mac-local
+  ingresses (`local`/`desktop`) and stripped on remote.
+- `CadenceFloorAndR225Isolation`: verifies Gul's 30s `runs list` and 10s
+  `status` cadence floors across rapid `Invoke` and `Watch` reconnects against
+  the real Mulgae binary, then stops the isolated Haepari `v0.1.2` controller
+  and verifies Mulgae Reviews continues serving fresh live reads cleanly on
+  both local and remote ingresses (`R2-25`).
+
 ### E26-T2 / E27-T2 Mulgae observation contract
 
 Run from the Gul repository root with prepared dependency caches, loopback and
