@@ -401,3 +401,22 @@
   .handoffs-split { grid-template-columns:minmax(320px,2fr) minmax(0,3fr); }
   .handoffs-detail-pane { max-height:calc(100vh - 180px); overflow:auto; }
 }
+.memos-area { min-width:0; overflow-wrap:anywhere; display:grid; gap:12px; }
+.memos-head { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; }
+.memos-head h2 { margin:0; }
+.memos-recovery-banner { padding:12px; border:1px solid var(--read-attention); border-radius:10px; background:var(--read-bg); display:grid; gap:8px; min-width:0; overflow-wrap:anywhere; }
+.memos-recovery-banner h3, .memos-recovery-banner h4 { margin:0; }
+.memos-recovery-meta { display:flex; flex-wrap:wrap; gap:4px 12px; font-size:.8125rem; color:var(--read-muted); }
+.memos-recovery-json { width:100%; box-sizing:border-box; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:.8125rem; padding:8px; border:1px solid var(--read-line); border-radius:8px; background:var(--read-surface); color:var(--read-text); }
+.memos-notices { display:grid; gap:8px; }
+.memos-notice-item { padding:10px; border:1px solid var(--read-line); border-radius:8px; background:var(--read-surface); display:grid; gap:8px; }
+.memos-notice-item summary { cursor:pointer; font-weight:600; overflow-wrap:anywhere; }
+.memos-filters { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:8px 12px; align-items:end; padding:10px; border:1px solid var(--read-line); border-radius:10px; background:var(--read-bg); }
+.memos-filters-search { display:flex; flex-wrap:wrap; gap:8px; align-items:end; grid-column:1 / -1; }
+.memos-filters-search .read-field { flex:1 1 200px; min-width:0; }
+.memos-preview { margin:0; font-size:.875rem; color:var(--read-muted); white-space:pre-wrap; overflow-wrap:anywhere; }
+.memos-editor { display:grid; gap:10px; min-width:0; }
+.memos-editor input[type="text"], .memos-editor textarea, .memos-editor select { width:100%; max-width:100%; box-sizing:border-box; }
+.memos-editor textarea { min-height:180px; resize:vertical; font-family:inherit; }
+.memos-limits { font-size:.8125rem; color:var(--read-muted); margin:0; display:flex; flex-wrap:wrap; gap:4px 12px; }
+.memos-limits--over { color:var(--read-attention); font-weight:600; }

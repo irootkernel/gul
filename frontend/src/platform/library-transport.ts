@@ -79,25 +79,34 @@ export type MulgaeInvoke =
   | {tool: "mulgae"; workspace: string; operation: "findings"; cli: MulgaeReads["findings"]; worktree_ref?: never; arguments?: never}
   | {tool: "mulgae"; workspace: string; operation: "read-finding"; cli: MulgaeReads["read-finding"]; worktree_ref?: never; arguments?: never}
   | {tool: "mulgae"; workspace: string; operation: "read-report"; cli: MulgaeReads["read-report"]; worktree_ref?: never; arguments?: never};
-// Closed union of admitted Sorage Handoff/Project Invoke operations (E28-T2).
+// Closed union of admitted Sorage Handoff/Memo/Project/Identity Invoke operations (E28-T2/T3).
 // Excludes compose, upload, import-path, revise, reveal, diagnostics, and admin_config.
+// Browsers never send Idempotency-Mode directly; recover: true instructs Gul's router to inject replay-only.
 export type SorageInvoke =
-  | {tool: "sorage"; operation: "project.list"; arguments?: {params?: never; query?: never; headers?: never; body?: never}; confirmed?: never; key?: never; workspace?: never; worktree_ref?: never; cli?: never}
-  | {tool: "sorage"; operation: "handoff.list"; arguments?: {query?: Record<string, string>}; confirmed?: never; key?: never; workspace?: never; worktree_ref?: never; cli?: never}
-  | {tool: "sorage"; operation: "handoff.get"; arguments: {params: {id: string}}; confirmed?: never; key?: never; workspace?: never; worktree_ref?: never; cli?: never}
-  | {tool: "sorage"; operation: "handoff.artifact"; arguments: {params: {id: string}}; confirmed?: never; key?: never; workspace?: never; worktree_ref?: never; cli?: never}
-  | {tool: "sorage"; operation: "handoff.review_note.get"; arguments: {params: {id: string}}; confirmed?: never; key?: never; workspace?: never; worktree_ref?: never; cli?: never}
-  | {tool: "sorage"; operation: "handoff.events"; arguments: {params: {id: string}}; confirmed?: never; key?: never; workspace?: never; worktree_ref?: never; cli?: never}
-  | {tool: "sorage"; operation: "handoff.accept"; arguments: {params: {id: string}; body: {expectedRevision: number; expectedRowVersion: number}}; confirmed?: never; key?: never; workspace?: never; worktree_ref?: never; cli?: never}
-  | {tool: "sorage"; operation: "handoff.decline"; arguments: {params: {id: string}; body: {reason: string; expectedRowVersion: number}}; confirmed?: never; key?: never; workspace?: never; worktree_ref?: never; cli?: never}
-  | {tool: "sorage"; operation: "handoff.pin"; arguments: {params: {id: string}; body: {expectedRowVersion: number}}; confirmed?: never; key?: never; workspace?: never; worktree_ref?: never; cli?: never}
-  | {tool: "sorage"; operation: "handoff.unpin"; arguments: {params: {id: string}; body: {expectedRowVersion: number}}; confirmed?: never; key?: never; workspace?: never; worktree_ref?: never; cli?: never}
-  | {tool: "sorage"; operation: "handoff.archive"; arguments: {params: {id: string}; body: {expectedRowVersion: number}}; confirmed?: never; key?: never; workspace?: never; worktree_ref?: never; cli?: never}
-  | {tool: "sorage"; operation: "handoff.unarchive"; arguments: {params: {id: string}; body: {expectedRowVersion: number}}; confirmed?: never; key?: never; workspace?: never; worktree_ref?: never; cli?: never}
-  | {tool: "sorage"; operation: "handoff.deletion_request"; arguments: {params: {id: string}; body: {expectedRowVersion: number}}; confirmed?: never; key?: never; workspace?: never; worktree_ref?: never; cli?: never}
-  | {tool: "sorage"; operation: "handoff.deletion_approve"; confirmed: true; key: string; arguments: {params: {id: string}; body: {expectedRowVersion: number; confirm: true; confirmPinned?: string}}; workspace?: never; worktree_ref?: never; cli?: never}
-  | {tool: "sorage"; operation: "handoff.deletion_reject"; confirmed: true; arguments: {params: {id: string}; body: {expectedRowVersion: number; reason?: string}}; key?: never; workspace?: never; worktree_ref?: never; cli?: never}
-  | {tool: "sorage"; operation: "handoff.review_note.remove"; confirmed: true; arguments: {params: {id: string}; body: {expectedRowVersion: number; confirm: true}}; key?: never; workspace?: never; worktree_ref?: never; cli?: never};
+  | {tool: "sorage"; operation: "runtime.identity"; arguments?: {params?: never; query?: never; headers?: never; body?: never}; confirmed?: never; key?: never; recover?: never; workspace?: never; worktree_ref?: never; cli?: never}
+  | {tool: "sorage"; operation: "project.list"; arguments?: {params?: never; query?: never; headers?: never; body?: never}; confirmed?: never; key?: never; recover?: never; workspace?: never; worktree_ref?: never; cli?: never}
+  | {tool: "sorage"; operation: "handoff.list"; arguments?: {query?: Record<string, string>}; confirmed?: never; key?: never; recover?: never; workspace?: never; worktree_ref?: never; cli?: never}
+  | {tool: "sorage"; operation: "handoff.get"; arguments: {params: {id: string}}; confirmed?: never; key?: never; recover?: never; workspace?: never; worktree_ref?: never; cli?: never}
+  | {tool: "sorage"; operation: "handoff.artifact"; arguments: {params: {id: string}}; confirmed?: never; key?: never; recover?: never; workspace?: never; worktree_ref?: never; cli?: never}
+  | {tool: "sorage"; operation: "handoff.review_note.get"; arguments: {params: {id: string}}; confirmed?: never; key?: never; recover?: never; workspace?: never; worktree_ref?: never; cli?: never}
+  | {tool: "sorage"; operation: "handoff.events"; arguments: {params: {id: string}}; confirmed?: never; key?: never; recover?: never; workspace?: never; worktree_ref?: never; cli?: never}
+  | {tool: "sorage"; operation: "handoff.accept"; arguments: {params: {id: string}; body: {expectedRevision: number; expectedRowVersion: number}}; confirmed?: never; key?: never; recover?: never; workspace?: never; worktree_ref?: never; cli?: never}
+  | {tool: "sorage"; operation: "handoff.decline"; arguments: {params: {id: string}; body: {reason: string; expectedRowVersion: number}}; confirmed?: never; key?: never; recover?: never; workspace?: never; worktree_ref?: never; cli?: never}
+  | {tool: "sorage"; operation: "handoff.pin"; arguments: {params: {id: string}; body: {expectedRowVersion: number}}; confirmed?: never; key?: never; recover?: never; workspace?: never; worktree_ref?: never; cli?: never}
+  | {tool: "sorage"; operation: "handoff.unpin"; arguments: {params: {id: string}; body: {expectedRowVersion: number}}; confirmed?: never; key?: never; recover?: never; workspace?: never; worktree_ref?: never; cli?: never}
+  | {tool: "sorage"; operation: "handoff.archive"; arguments: {params: {id: string}; body: {expectedRowVersion: number}}; confirmed?: never; key?: never; recover?: never; workspace?: never; worktree_ref?: never; cli?: never}
+  | {tool: "sorage"; operation: "handoff.unarchive"; arguments: {params: {id: string}; body: {expectedRowVersion: number}}; confirmed?: never; key?: never; recover?: never; workspace?: never; worktree_ref?: never; cli?: never}
+  | {tool: "sorage"; operation: "handoff.deletion_request"; arguments: {params: {id: string}; body: {expectedRowVersion: number}}; confirmed?: never; key?: never; recover?: never; workspace?: never; worktree_ref?: never; cli?: never}
+  | {tool: "sorage"; operation: "handoff.deletion_approve"; confirmed: true; key: string; arguments: {params: {id: string}; body: {expectedRowVersion: number; confirm: true; confirmPinned?: string}}; recover?: never; workspace?: never; worktree_ref?: never; cli?: never}
+  | {tool: "sorage"; operation: "handoff.deletion_reject"; confirmed: true; arguments: {params: {id: string}; body: {expectedRowVersion: number; reason?: string}}; key?: never; recover?: never; workspace?: never; worktree_ref?: never; cli?: never}
+  | {tool: "sorage"; operation: "handoff.review_note.remove"; confirmed: true; arguments: {params: {id: string}; body: {expectedRowVersion: number; confirm: true}}; key?: never; recover?: never; workspace?: never; worktree_ref?: never; cli?: never}
+  | {tool: "sorage"; operation: "memo.list"; arguments: {query: Record<string, string>}; confirmed?: never; key?: never; recover?: never; workspace?: never; worktree_ref?: never; cli?: never}
+  | {tool: "sorage"; operation: "memo.get"; arguments: {params: {id: string}; query?: {projectId?: string}}; confirmed?: never; key?: never; recover?: never; workspace?: never; worktree_ref?: never; cli?: never}
+  | {tool: "sorage"; operation: "memo.add"; key: string; recover?: true; arguments: {body: {projectId: string; title: string; body: string}}; confirmed?: never; workspace?: never; worktree_ref?: never; cli?: never}
+  | {tool: "sorage"; operation: "memo.update"; key: string; recover?: true; arguments: {params: {id: string}; body: {expectedRowVersion: number; title?: string; body?: string}}; confirmed?: never; workspace?: never; worktree_ref?: never; cli?: never}
+  | {tool: "sorage"; operation: "memo.done"; key: string; recover?: true; arguments: {params: {id: string}; body: {expectedRowVersion: number}}; confirmed?: never; workspace?: never; worktree_ref?: never; cli?: never}
+  | {tool: "sorage"; operation: "memo.dismiss"; key: string; recover?: true; arguments: {params: {id: string}; body: {expectedRowVersion: number}}; confirmed?: never; workspace?: never; worktree_ref?: never; cli?: never}
+  | {tool: "sorage"; operation: "memo.reopen"; key: string; recover?: true; arguments: {params: {id: string}; body: {expectedRowVersion: number}}; confirmed?: never; workspace?: never; worktree_ref?: never; cli?: never};
 export type SorageWatch = {tool: "sorage"; focus: CockpitFocus};
 export type SorageDownload = {tool: "sorage"; operation: "handoff.content"; arguments: {params: {id: string}; headers?: {Range?: string; "If-Range"?: string}}};
 type HaepariWatch = {tool: "haepari"; job?: string; focus: CockpitFocus};

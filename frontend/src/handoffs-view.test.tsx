@@ -533,8 +533,9 @@ test("interactive flow: sub-view switch + roving tabs, metadata-only open, expli
   runInteractiveHandoffs(`
     const {HandoffsMemosArea} = await import("./frontend/src/handoffs-view.tsx");
     const {createHandoffsClient, sha256Hex} = await import("./frontend/src/handoffs-client.ts");
+    const {createMemosClient} = await import("./frontend/src/memos-client.ts");
     const {createCockpitInvokeQueue} = await import("./frontend/src/cockpit-invoke-queue.ts");
-    const {handoffsCopy, ko} = await import("./frontend/src/i18n/ko.ts");
+    const {handoffsCopy, memosCopy, ko} = await import("./frontend/src/i18n/ko.ts");
 
     const mdBody = "# Safe Title\\n\\n<b>literal</b> [x](https://evil.test)";
     const htmlBody = "<html><body><script>alert(1)</script></body></html>";
@@ -589,8 +590,12 @@ test("interactive flow: sub-view switch + roving tabs, metadata-only open, expli
         });
       }
       switch (input.operation) {
+        case "runtime.identity":
+          return Response.json({data: {installationId: "inst-test-1", version: "0.1.6"}});
         case "project.list":
           return Response.json({data: [{project: {id: "p-a", slug: "alpha", displayName: "Alpha"}, bindingCount: 1, unbound: false}]});
+        case "memo.list":
+          return Response.json({data: {items: [], nextCursor: null}, page: {next_cursor: null}});
         case "handoff.list":
           return Response.json({data: {handoffs: [
             mkHandoff("h-1", false, false, "text/markdown", "doc.md", mdSha, "awaiting_recipient"),
@@ -637,6 +642,7 @@ test("interactive flow: sub-view switch + roving tabs, metadata-only open, expli
     const clients = {
       cockpitQueue: queue,
       handoffs: createHandoffsClient(queue, cockpit),
+      memos: createMemosClient(queue, cockpit),
       settings: {async listTools() { return {tools: [{toolId: "sorage", health: "compatible"}]}; }},
       async stepUp(password) {
         stepUpCalls++;
@@ -658,7 +664,7 @@ test("interactive flow: sub-view switch + roving tabs, metadata-only open, expli
     assert.equal(tablists.length, 1);
     tablists[0].onKeyDown({key: "ArrowRight", preventDefault() {}});
     page = await draw(app);
-    assert.ok(page.includes(handoffsCopy.memosPlaceholder.body));
+    assert.ok(page.includes(memosCopy.boundaryNotice));
     tablists[0].onKeyDown({key: "ArrowLeft", preventDefault() {}});
     page = await draw(app);
     assert.ok(page.includes("Markdown Handoff"));

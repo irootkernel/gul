@@ -179,13 +179,14 @@ func graphViolations(packages []listedPackage) []string {
 
 var browserFetch = regexp.MustCompile(`\bfetch\s*\(`)
 var browserPostMessage = regexp.MustCompile(`\bpostMessage\s*\(`)
+var browserSessionStorage = regexp.MustCompile(`\bsessionStorage\b`)
 
 var browserBans = []*regexp.Regexp{
 	browserFetch, regexp.MustCompile(`\bWebSocket\b`),
 	regexp.MustCompile(`\bXMLHttpRequest\b`), regexp.MustCompile(`\bEventSource\b`),
 	regexp.MustCompile(`\bsendBeacon\s*\(`), browserPostMessage,
 	regexp.MustCompile(`\bimport\s*\(`), regexp.MustCompile(`\blocalStorage\b`),
-	regexp.MustCompile(`\bsessionStorage\b`), regexp.MustCompile(`\binnerHTML\b`),
+	browserSessionStorage, regexp.MustCompile(`\binnerHTML\b`),
 	regexp.MustCompile(`\bdangerouslySetInnerHTML\b`), regexp.MustCompile(`\bindexedDB\b`),
 	regexp.MustCompile(`api/generated/(?:ts|go)/gul/v1`),
 	regexp.MustCompile(`contract/generated`), regexp.MustCompile(`(?i)from ["'][^"']*wails`),
@@ -203,6 +204,11 @@ func browserViolations(name, source string) []string {
 		// The Library has one same-origin transport and one closed native /
 		// viewer channel port. Keep raw network and message APIs there.
 		if name == "frontend/src/platform/library-transport.ts" && (re == browserFetch || re == browserPostMessage) {
+			continue
+		}
+		// REQ-SORAGE-007 / R2-20 confines per-tab Memo recovery and unsaved
+		// draft storage strictly to memos-storage.ts; ban sessionStorage elsewhere.
+		if name == "frontend/src/memos-storage.ts" && re == browserSessionStorage {
 			continue
 		}
 		if re.MatchString(source) {
@@ -466,6 +472,15 @@ func TestBrowserAndHTMLBoundaryFixtures(t *testing.T) {
 		if len(browserViolations("frontend/src/added/nested.jsx", source)) == 0 {
 			t.Error("browser fixture escaped", source)
 		}
+	}
+	if bad := browserViolations("frontend/src/memos-storage.ts", "window.sessionStorage.getItem('k')"); len(bad) != 0 {
+		t.Error("memos-storage sessionStorage fixture refused", bad)
+	}
+	if len(browserViolations("frontend/src/memos-view.tsx", "window.sessionStorage.getItem('k')")) == 0 {
+		t.Error("sessionStorage outside memos-storage escaped")
+	}
+	if len(browserViolations("frontend/src/memos-storage.ts", "window.localStorage.getItem('k')")) == 0 {
+		t.Error("localStorage inside memos-storage escaped")
 	}
 	for _, source := range []string{"new PushManager()", "registration.pushManager.subscribe({})", "Notification.requestPermission()", "navigator.setAppBadge()", "navigator.clearAppBadge()"} {
 		if len(browserViolations("frontend/src/added.ts", source)) == 0 {

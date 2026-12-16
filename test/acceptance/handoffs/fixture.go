@@ -1333,13 +1333,31 @@ func (f *Fixture) checkMemoIdempotencyLocked(w http.ResponseWriter, r *http.Requ
 }
 
 func (f *Fixture) finishMemoMutationLocked(w http.ResponseWriter, key, op, hash string, payload map[string]any) {
+	execPayload := make(map[string]any, len(payload)+2)
+	for k, v := range payload {
+		execPayload[k] = v
+	}
+	if _, ok := execPayload["changed"]; !ok {
+		execPayload["changed"] = true
+	}
+	execPayload["replayed"] = false
 	raw, _ := json.Marshal(map[string]any{
 		"ok":   true,
-		"data": payload,
+		"data": execPayload,
 		"meta": map[string]any{"requestId": nextRequestID()},
 	})
 	if key != "" {
-		f.memoReplays[key] = memoReplayEntry{op: op, payloadHash: hash, response: raw}
+		replayPayload := make(map[string]any, len(execPayload))
+		for k, v := range execPayload {
+			replayPayload[k] = v
+		}
+		replayPayload["replayed"] = true
+		replayRaw, _ := json.Marshal(map[string]any{
+			"ok":   true,
+			"data": replayPayload,
+			"meta": map[string]any{"requestId": nextRequestID()},
+		})
+		f.memoReplays[key] = memoReplayEntry{op: op, payloadHash: hash, response: replayRaw}
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)

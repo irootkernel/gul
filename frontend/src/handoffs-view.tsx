@@ -31,6 +31,8 @@ import {
   type SorageProjectRow,
 } from "./handoffs-model";
 import {HandoffsWatch, initialHandoffsState, type HandoffDetailState, type HandoffsState} from "./handoffs-watch";
+import {MemoRecoveryController} from "./memos-recovery";
+import {MemoRecoveryBanner, MemosView} from "./memos-view";
 
 const healthInterval = 10_000;
 const wideQuery = "(min-width: 900px)";
@@ -1253,11 +1255,16 @@ export function HandoffsView({clients, saveBlob = triggerBlobDownload}: {
   />;
 }
 
-export function HandoffsMemosArea({clients, saveBlob}: {
+export function HandoffsMemosArea({clients, saveBlob, initialSubview = "handoffs", recovery}: {
   clients: ReadClients;
   saveBlob?: (bytes: Uint8Array, filename: string) => void;
+  initialSubview?: "handoffs" | "memos";
+  recovery?: MemoRecoveryController;
 }) {
-  const [subview, setSubview] = useState<"handoffs" | "memos">("handoffs");
+  const [subview, setSubview] = useState<"handoffs" | "memos">(initialSubview);
+  const recoveryRef = useRef<MemoRecoveryController | undefined>(recovery);
+  recoveryRef.current ??= new MemoRecoveryController();
+  const activeRecovery = recovery ?? recoveryRef.current;
   const handoffsTabId = useId();
   const memosTabId = useId();
   const panelId = useId();
@@ -1297,13 +1304,16 @@ export function HandoffsMemosArea({clients, saveBlob}: {
         {copy.tabs.memos}
       </button>
     </div>
+    <MemoRecoveryBanner recovery={activeRecovery} client={clients.memos} showPassiveNotices={subview === "memos"} />
     <div id={panelId} role="tabpanel" aria-labelledby={subview === "handoffs" ? handoffsTabId : memosTabId} className="cockpit-subpanel">
       {subview === "handoffs"
         ? <HandoffsView clients={clients} {...(saveBlob ? {saveBlob} : {})} />
-        : <section className="cockpit-empty-card" data-memos-placeholder="true">
-          <h2>{copy.memosPlaceholder.heading}</h2>
-          <p>{copy.memosPlaceholder.body}</p>
-        </section>}
+        : clients.memos
+          ? <MemosView clients={clients} recovery={activeRecovery} />
+          : <section className="cockpit-empty-card" data-memos-unavailable="true">
+            <h2>{copy.tabs.memos}</h2>
+            <p>{copy.state.unavailable}</p>
+          </section>}
     </div>
   </section>;
 }

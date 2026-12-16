@@ -2268,6 +2268,42 @@ HTTP/1.1 `/api/v1` API (`internal/cockpit/contracts/sorage/`,
   `internal/archtest/sorage_policy_test.go` forbids Sorage CLI `os/exec`
   fallbacks, retired compose/upload/revise routing, `diagnostics` polling, and
   `state/api-token` references in production code.
+- **Handoffs and Memos views and `R2-20` persistence boundary (E28-T2/T3).**
+  `HandoffsMemosArea` (`frontend/src/handoffs-view.tsx`) hosts two independent
+  sub-views (`HandoffsView` and `MemosView`) with zero cross-refresh: Handoffs
+  uses visibility-gated `sorage.handoffs` Watch plus click-only verified
+  `handoff.content` downloads, while Memos (`frontend/src/memos-*.ts(x)`) uses
+  explicit reads only (no Watch/polling) through `CockpitInvokeQueue` and direct
+  (unqueued) `Invoke` calls for the five `key-replay-only` mutations (unversioned
+  `memo.add` plus four `expectedRowVersion`-checked mutations `memo.update`,
+  `memo.done`, `memo.dismiss`, `memo.reopen`). Under `R2-20` (`REQ-SORAGE-007`),
+  Sorage domain data (Memo lists, Memo details/bodies, Project lists) stays
+  strictly memory-only across Gul SQLite and browser web storage. All browser
+  `sessionStorage` access is confined to `frontend/src/memos-storage.ts`
+  (enforced by `internal/archtest/boundaries_test.go`) and ONLY holds three
+  client-side recovery/editing artifacts: (1) `<= 1` active pending-attempt
+  record bound to Sorage `installationId` and a lowercase UUID `key`
+  (`gul.sorage.memo.recovery.v1`), persisted with readback verification
+  **fail-closed after `runtime.identity` and before first mutation dispatch**
+  (storage errors abort before any mutation network request), gating all Memo
+  writes tab-wide across project switches, sub-view switches, and reloads,
+  recovering strictly through `recover: true` (`Idempotency-Mode: replay-only`)
+  with `installationId` verification, redaction-aware receipt matching,
+  late-callback fencing, and fresh `memo.get` refresh before re-enabling detail
+  actions; pinned `sorage v0.1.6` returns `409 MEMO_REPLAY_UNAVAILABLE` (unknown
+  outcome) for missing/expired replay keys, keeping the gate locked until
+  explicit user abandonment (only definitive first-dispatch refusals or a
+  conditional forward-compat confirmed-miss code settle without execution);
+  (2) `<= 32` metadata-only passive abandoned notices (omitting Memo
+  body/payload, NO silent eviction at capacity—explicit inspection/copy/removal
+  required before another abandon); and (3) one unsaved in-progress create draft
+  or sparse edit draft (`gul.sorage.memo.draft.v1`, storing only user-modified
+  field(s) plus `baseRowVersion`, deleted immediately when reverted clean,
+  cleared upon confirmed commit or explicit discard, preserved on `409`
+  conflicts, and requiring explicit reconciliation whenever `baseRowVersion`
+  diverges from refreshed server state). `TestCockpitE28D50` and
+  `TestCockpitE28R225` qualify assembled bidirectional Dolgorae D50 and R2-25
+  isolation.
 
 ## 15.3 Cockpit target
 

@@ -455,6 +455,57 @@ GUL_E28_SORAGE_BIN=/Users/draccoon/.local/bin/sorage \
   ./internal/host -run 'TestSorageV016'
 ```
 
+### E28-T2 Handoff views
+
+Run from the Gul repository root with prepared dependency caches and loopback
+sockets enabled. No Sorage binary is required: Bun component/unit tests cover
+the Handoffs model, client, visibility-gated Watch (`sorage.handoffs`), inert
+text-only Markdown rendering, click-only `handoff.content` SHA-256/`ETag`
+verified downloads, all ten remote actions, version-bound destructive
+confirmation + `stepUp`, and zero-HTML/zero-storage source guards.
+
+```sh
+bun run typecheck && bun test frontend/src/handoffs-*.test.*
+bash scripts/with-test-go.sh make generate-frontend && bash scripts/with-test-go.sh make frontend-check
+env -u GUL_E28_SORAGE_BIN bash scripts/with-test-go.sh go test -race -count=1 \
+  ./internal/cockpit/fanin ./internal/cockpit/router ./internal/archtest ./internal/delivery/web \
+  ./test/acceptance/handoffs/...
+```
+
+### E28-T3 Memos and R2-20 recovery
+
+Run from the Gul repository root with prepared dependency caches and loopback
+sockets enabled. Covers the Memos client, `R2-20` per-tab `sessionStorage`
+persistence/recovery boundary confined to `frontend/src/memos-storage.ts`
+(fail-closed pre-mutation persistence after `runtime.identity`, tab-wide write
+gate across Handoffs↔Memos switches and reloads, strictly `replay-only`
+recovery with `installationId` guard, redaction-aware receipt verification,
+late-callback fencing, and fresh `memo.get` before re-enabling detail actions;
+pinned `sorage v0.1.6` returns `409 MEMO_REPLAY_UNAVAILABLE` for missing/expired
+replay keys keeping the gate locked until explicit abandon, while a synthetic
+`404 IDEMPOTENCY_NOT_FOUND` unit test exercises only the conditional
+forward-compat branch; `<= 32` metadata-only abandoned notices with no silent
+eviction; sparse edit drafts storing only modified field(s) + `baseRowVersion`,
+deleted when clean, reconciled explicitly on version divergence, and cleared on
+confirmed commit; zero `localStorage`/`IndexedDB`/domain-data persistence),
+Memos UI (project-scoped `open` default, `allProjects`, literal case-sensitive
+`query`, `nextCursor`, text-only Markdown, closed read-only until reopen,
+unversioned `memo.add` plus four `expectedRowVersion`-checked mutations
+`memo.update`/`memo.done`/`memo.dismiss`/`memo.reopen`, 512 KiB JSON byte cap
+and Korean IME guard), unfiltered `internal/archtest`, and assembled E28
+isolation (`TestCockpitE28D50`, `TestCockpitE28R225`). Check the submitted
+bundle with `make frontend-check` before regenerating (`make generate-frontend`).
+
+```sh
+bun run typecheck && bun run test
+bash scripts/with-test-go.sh make frontend-check
+env -u GUL_E28_SORAGE_BIN bash scripts/with-test-go.sh go test -race -count=1 \
+  ./internal/archtest ./internal/delivery/web ./test/acceptance/handoffs/...
+env -u GUL_E28_SORAGE_BIN bash scripts/with-test-go.sh go test -race -count=1 \
+  ./internal/host -run 'TestCockpitE28|TestCockpitSorage|TestSorage'
+bash scripts/check-sot.sh && node scripts/test-sot.mjs && git --no-pager diff --check
+```
+
 ### E26-T1 Haepari observer contract
 
 Run from the Gul repository root with prepared dependency caches, loopback and
