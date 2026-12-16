@@ -1434,10 +1434,14 @@ owner and any decision already made.
     `requires: features.ai`. Gul gates remote AI spending through a Mac-local
     Settings toggle that defaults to `false`. Implementation owners are Gul
     E21-T1 and Haeryong TASK-014-01.
-14. **Handoff compose and upload (R2-10, R3-03).** Whether composing and
-    uploading a Handoff moves to Gul, Mac-local or remote, or retires with
-    Sorage's Web UI. A remote compose would extend D16. Owners: Gul E28-T1
-    and Sorage TASK-177.
+14. **Handoff compose and upload (R2-10, R3-03), resolved.** On 2026-12-16
+    Master decided Option A: Handoff compose and upload (`WEB-007`, `WEB-008`,
+    `WEB-019`) do not move to Gul and retire with Sorage's Web UI under an
+    explicit CLI/MCP/agent disposition (`sorage send` / MCP `handoff_send`).
+    D16's first-release remote scope stays unchanged. Recorded in
+    [INIT-06 §7](../initiatives/INIT-06-handoffs-and-memos.md#7-open-decisions-and-risks);
+    Gul E28-T1, Sorage TASK-177 and Gul E29-T3's parity record carry the
+    disposition.
 15. **Requirement ownership (R2-26).** Resolved by D49. E18-T1 rebaselines
     shipped v2 first, then owns the shared bridge, E18/E19 details and the
     four Podway requirement transfers. Each E20–E33 Epic's first Task owns

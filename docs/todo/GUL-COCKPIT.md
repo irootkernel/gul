@@ -924,7 +924,7 @@ They keep display metadata and discard payloads for unsupported event kinds.
 
 | Review | Item | Owning Task | Master question |
 | --- | --- | --- | --- |
-| R2-10, R3-03 | E29-T3 claims parity with the retiring Web UI's journeys, but no E28 or E29 Task builds Handoff compose or upload, and creating a Handoff is outside the first remote set | E28-T1; Sorage TASK-177 | Item 14: whether compose and upload move to Gul, Mac-local or remote, or retire |
+| R2-10, R3-03 | E29-T3 claims parity with the retiring Web UI's journeys, but no E28 or E29 Task builds Handoff compose or upload, and creating a Handoff is outside the first remote set | E28-T1; Sorage TASK-177 | Item 14 resolved (2026-12-16): retire compose/upload with CLI/MCP/agent disposition; D16 unchanged |
 | R1-14 | The manifest has no field that names how a `key-replay-only` recovery is sent. Sorage selects it through its `Idempotency-Mode` header | E29-T1; Sorage TASK-179 | None |
 | R1-41 | The Sorage mapping names no list continuation. Memo lists return `data.items` and `data.nextCursor` | E28-T1, E29-T1; Sorage TASK-179 | None |
 | R3-09 | E21-T2 checks console projections and content-free events. E21-T3 projects regular-file rows and derives attachment filenames from validated logical paths. Download discards K2 path headers, digest headers, cookies and trailers. See the [E21-T3 checks](../../TESTING.md#e21-t3-library-reader-and-attachments). Sorage Project bindings and Vault fields remain in E28-T1 and E29-T1. | E28-T1, E29-T1, E21-T1, E21-T3; Sorage TASK-177, Haeryong TASK-014-01 | None |

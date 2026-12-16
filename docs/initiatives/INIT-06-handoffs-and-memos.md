@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Order | 6 of 8 |
-| Status | Planned |
+| Status | Active |
 | Package | Gul E28 (preparation) → Sorage EPIC-026 → Gul E29 (integration and verification) |
 | Acceptance Task | Gul E29-T3 |
 | Index | [Initiatives](README.md) |
@@ -116,19 +116,24 @@ E29-T3 has passed (D44).
 
 ## 7. Open decisions and risks
 
-- Specification item 14 (R2-10, R3-03): whether Handoff compose and upload
-  move to Gul, Mac-local or remote, or retire. No Gul Task builds them, so
-  parity cannot claim those journeys until Master answers (E28-T1, Sorage
-  TASK-177 and TASK-184).
+- Specification item 14 (R2-10, R3-03), **resolved 2026-12-16**: Master decided
+  Option A — Handoff compose and upload (`WEB-007`, `WEB-008`, `WEB-019`) do not
+  move to Gul and retire with Sorage's Web UI under an explicit CLI/MCP/agent
+  disposition (`sorage send` / MCP `handoff_send`); D16's first-release remote
+  set stays unchanged. E28-T1, Sorage TASK-177 and E29-T3's parity record cite
+  this disposition.
 - Specification item 4: the Sorage transport depends on TASK-177's probe.
 - Dossier items R1-14, R1-41, R3-09, R3-11, R2-20.
-- TASK-176 is outside every Initiative, yet Sorage EPIC-026 enters only after
-  it, so Master's scheduling of TASK-176 has to land before INIT-06's tool
-  phase.
+- TASK-176 (outside every Initiative) is already Completed on Sorage `main` at
+  `1e76730` (`[FIX] Gate JSON path revise imports to the Installation API
+  token`), so Sorage EPIC-026 (`Next eligible Task: TASK-177`) is unblocked once
+  E28 closes.
 - How E28 authenticates to the current `/api/v1` before the socket exists is
   not fixed in either plan; R2-12 requires that no Sorage CLI token serve as
   Gul's credential. E28-T1 settles it from Sorage's current authentication
-  rules or records why it stays open.
+  rules (reusable non-normative contract fixture plus env/SHA-256-gated
+  isolated `sorage v0.1.6` wire checks using an isolated test-harness session
+  token, never the Installation API token) or records why it stays open.
 
 ## 8. Coordination
 
@@ -145,3 +150,4 @@ E29-T3 has passed (D44).
 | Date | Entry |
 | --- | --- |
 | 2026-11-29 | Registered under D40–D46 |
+| 2026-12-16 | Master authorized `INIT-06` (`Active`) with entry criteria verified (`INIT-05` Completed `9988852`, `Sorage EPIC-025` Completed `a514eb4` / `v0.1.6`, `Sorage TASK-176` Completed `1e76730`, Sorage `Next eligible Task: TASK-177`, both repos clean `main` aligned to Aquarium v0.1.24). Master decided: (1) Specification item 14 (`R2-10`/`R3-03`) Option A — Handoff compose and upload retire with an explicit CLI/MCP/agent disposition (`D16` unchanged); (2) Gate K6 is satisfied by a pinned isolated clean-checkout `make package` build of completed `Sorage EPIC-026` under `../.producer-packets/init06-bins/` (official `sorage v0.1.7` release, tag, push and local install stay outside INIT-06 for Master to execute separately; host `sorage v0.1.6` and `~/.sorage` stay untouched); (3) linear local `main` execution (no `git push`) orchestrated via Herdr + Sorage Channel `init-06-co`: `Gul E28` (`/epic-handler` + AGY native `/swarm`) → Phase 2 Sorage Handoff → `Sorage EPIC-026` (`/epic-squad` + Mixed Herdr) → Gate K6 pin → `Gul E29` (`/epic-handler` + AGY native `/swarm`, `E29-T3` live cross-component acceptance) → Parity Record Handoff, with `E28`/`EPIC-026` closeout acceptance and §8 Handoff sends delegated to the Initiative coordinator |
