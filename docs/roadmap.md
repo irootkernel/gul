@@ -339,7 +339,7 @@ the roadmap owns membership, order and status.
 | E24 | Completed | [INIT-04](initiatives/INIT-04-docs-sync-and-usage.md) Preparation: read-only Sanho docs sync on v0.2.10 and Gaebokchi usage on current output | [Cockpit](todo/GUL-COCKPIT.md) |
 | E25 | Completed | [INIT-04](initiatives/INIT-04-docs-sync-and-usage.md) Integration: Sanho and Gaebokchi handshakes, Sanho polling, period and reset; INIT-04 acceptance | [Cockpit](todo/GUL-COCKPIT.md) |
 | E26 | Completed | [INIT-05](initiatives/INIT-05-resources-and-reviews.md) Preparation: read-only Haepari resources and Mulgae reviews on reusable contract fixtures with env- and SHA-256-gated isolated `haepari v0.1.1` and Mulgae `027e31a` checks | [Cockpit](todo/GUL-COCKPIT.md) |
-| E27 | In Progress | [INIT-05](initiatives/INIT-05-resources-and-reviews.md) Integration: Haepari observer and Mulgae observation contracts with attribution; INIT-05 acceptance with lock and resource contention | [Cockpit](todo/GUL-COCKPIT.md) |
+| E27 | Completed | [INIT-05](initiatives/INIT-05-resources-and-reviews.md) Integration: Haepari observer and Mulgae observation contracts with attribution; INIT-05 acceptance with lock and resource contention | [Cockpit](todo/GUL-COCKPIT.md) |
 | E28 | Planned | [INIT-06](initiatives/INIT-06-handoffs-and-memos.md) Preparation: Handoff and Memo views and recovery on the current Sorage API | [Cockpit](todo/GUL-COCKPIT.md) |
 | E29 | Planned | [INIT-06](initiatives/INIT-06-handoffs-and-memos.md) Integration: Sorage service profile and Channel reads; Sorage parity gate as INIT-06 acceptance | [Cockpit](todo/GUL-COCKPIT.md) |
 | E30 | Planned | [INIT-07](initiatives/INIT-07-cross-tool-correlation.md) Preparation: correlation graph and cross-link views | [Cockpit](todo/GUL-COCKPIT.md) |

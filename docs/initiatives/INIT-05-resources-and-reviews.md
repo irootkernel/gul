@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Order | 5 of 8 |
-| Status | Active |
+| Status | Completed |
 | Package | Gul E26 (preparation) → Haepari EPIC-011; Mulgae EPIC-021 → Mulgae EPIC-022 → Gul E27 (integration and verification) |
 | Acceptance Task | Gul E27-T5 |
 | Index | [Initiatives](README.md) |
@@ -173,20 +173,28 @@ Decisions: D14, D16, D22, D33, D37, D46, D49, D50, D51, D52. External members: n
 
 ### 5.5 Evidence
 
-Pinned Haepari and Mulgae identities (commit, version and SHA-256), the
-packaged `Gul Candidate.app` SHA-256 and candidate commit, per-scenario
-results across all exercised surfaces (with honest `unverified` disclosure for
-any unexercised physical handset, for live production registration against the
-shared system Haepari, and for `STORAGE_UNAVAILABLE` if no real-tool fault
-mode exists), response captures showing the absence of handles and `.mulgae/`
-URIs on both local and remote origins, read-only metadata protected-tree
-comparisons covering `~/.dolgorae`, `~/Library/Application Support/Gul`,
-`~/.sorage`, non-test real project `.mulgae/` directories and the system
-Haepari state root (default `~/.haepari`, recording any unrelated concurrent
-system-Haepari mtime noise separately alongside non-connection isolation
-evidence), post-run `0/0/0` cleanup verification, and redacted logs retained
-in Gul as an `aquarium.promoted-evidence/v1` package under
-`evidence/aquarium/E27-T5/...`.
+A promoted `aquarium.promoted-evidence/v1` package under
+`evidence/aquarium/E27-T5/external-handoff/89a160a5a352c8726fd3416dac9b1049808ac0e8640b148d0c0d8eb4059f9ee6/`
+binds the release-tagged `Gul Candidate.app`
+(`sha256:89a160a5a352c8726fd3416dac9b1049808ac0e8640b148d0c0d8eb4059f9ee6`) to
+`git_head` `163ae103c35420143d8c892b9ad39a3de71cd669` (zero production diffs
+through `E27-T5` `8f63bef` and this record-only closeout). The package pins all
+five Gate K5 binaries (`haepari v0.1.2` `cfd557f6…`, `haepari v0.1.1`
+`c63794df…`, `mulgae EPIC-022` `b753b681…`, `mulgae EPIC-021` `56f63b4a…`,
+`mulgae 027e31a` `fe52c9af…`), all eight live scenario groups (§5.2 scenarios
+1–6, §5.3 security/privacy/G-19 allowlist/10s+30s cadence floors, and §5.4
+R2-25/bidirectional D50/incompatibility/real K5-4 `STORAGE_UNAVAILABLE` SQLite
+fault), native `Candidate.app AX` and Chrome `159.0.8154.107` (`1440x900`
+desktop and `390x844` remote) captures including sanitized §5.5 response
+samples and `E26-FB-005` open-panel screenshots, read-only metadata
+protected-tree comparisons (with `~/.haepari-release` isolation enforced via
+explicit isolated `HAEPARI_HOME`, Gul Seatbelt write-deny, zero traced system
+Haepari references across 546 scanned artifacts, and separate bounded stat-field
+diff disclosure), `0/0/0` process-lineage cleanup, redacted logs, and honest
+`unverified` disclosures for `physical_handset` and
+`shared_system_haepari_registration`.
+
+[Promoted E27-T5 evidence](../../evidence/aquarium/E27-T5/external-handoff/89a160a5a352c8726fd3416dac9b1049808ac0e8640b148d0c0d8eb4059f9ee6/manifest.json)
 
 ## 6. Completion criteria
 
@@ -299,3 +307,4 @@ EPIC-022, and Gul E27 are Completed and E27-T5 has passed (D44).
 | 2026-12-10 | Phase 1 (`Gul E26`) completed `E26-T1` (`98d4d42`), `E26-T2` (`32c31d8`), `E26-T3` (`87452e8`) and `E26-T4` (`8732dee`) with assembled Epic validation: the full serial `make test` on the closeout candidate, both pinned isolated real-binary qualification commands (`haepari v0.1.1` `cc50d76`, Mulgae `027e31a`, 0 skips) and the SOT and diff gates passed; isolated Gul Candidate campaigns qualified both views on `1440x900` and `390x844` with bidirectional D50 and R2-25 isolation (`physical_handset` unverified; native AX, delivered builds and the real `STORAGE_UNAVAILABLE` path remain `E27-T5`). The Initiative coordinator accepted E26 under Master's delegation. Reusable Phase 2 Handoff coordinates (`test/acceptance/resources/`, `test/acceptance/reviews/`, `internal/host/cockpit_e26_qualification_test.go`, [TESTING.md](../../TESTING.md#phase-2-coordinates)) are ready for `Haepari EPIC-011` and `Mulgae EPIC-021`; follow-ups are `E26-FB-001`..`E26-FB-010` in [deferred feedback](../deferred-feedback.md). Carryover records: `E26` ran without Podway (Master chose to record only); `E26-T3`'s ~30 s in-place recovery delay is tracked under `E26-FB-001` for `E27-T1`/`E27-T3`; `E26-T2` observed a pre-existing non-`-race` flake in `TestLibraryHostContextStreamingBackpressureAndClose`, recorded out of INIT-05 scope as `E26-FB-010` |
 | 2026-12-15 | Phase 2 (`Haepari EPIC-011` and `Mulgae EPIC-021`) completed under overlapping execution: (a) **Haepari `EPIC-011`** (`TASK-046`..`TASK-052`, closeout `091bf21`, Sorage Handoff `b8d2923b-92e6-44cb-ba2b-2e6c23811c8f` `completed`, full `make test` exit 0 in `1879s`, EE pass, delegated acceptance) delivered `attribution/v1`, `observer-reads/v1`, `controller-observation/v1`, `observer-profile/v1`, schema 14, and consumer handoff `docs/handoffs/v0.1.2-observer-consumers.md` (`G-01..G-27`, `M-01..M-15`, real `STORAGE_UNAVAILABLE` SQLite fault recipe K5-4, `DF-014..DF-018`). For `TASK-051` real-VM loop (D22), Master initially deferred on 2026-12-11 (missing macOS Automation permission) and reversed on 2026-12-14; the coordinator interpreted the UTM grant as Method A (bounded drain-wait/pause/resume of system `macos-main` with trap restoration, zero controller upgrade/restart/config change), running two cycles on 2026-12-14 (cycle 1 `11:18:43Z–11:19:48Z` trap-restored; cycle 2 `11:39:29Z–11:41:48Z` L0–L8 complete) and confirming system Haepari unchanged afterward (`config_revision` 1, LaunchAgent pid 861, binary `e1a4c0a0…`). `INCIDENT-01`: macOS `/private/tmp` cleanup deleted 50 volatile `TASK-046`/`TASK-047` scratch assessment payloads (`LOST.json` in `.producer-packets/haepari-v0.1.2-epic-011/`; Podway digests and commits stand). (b) **Mulgae `EPIC-021`** (`TASK-110`..`TASK-116`, `TASK-120` `4cc4e9f` raising ZCode startup budget 20s→120s after A/B diagnosis, closeout `e29db95`, Sorage Handoff `23640119-ec1b-4dcf-aa6a-365d98ab9a1b` `completed`, `gaori run full` / `make test` exit 0 in `5319.7s` with docs-only `CHANGELOG.md` category fix r4 reused, EE pass, delegated acceptance, clean `-trimpath` `EPIC-021`-only binary SHA-256 `56f63b4a…` for E27-T5 Scenario 6, `DF-031..DF-037`). Coordinator decided `RA-2` under delegation (`parent_run_id`/`parent_run_ref` stays a separate lineage field outside the 16 `context_refs` slots) and waived post-`TASK-120` `make test-grok` rerun for `TASK-119`. Master paused INIT-05 on 2026-12-15 00:45 KST and handed remaining phases to the new AGY Initiative coordinator (`gul-init-05-handoff.md`) |
 | 2026-12-16 | Phase 2 completed and **Gate K5 satisfied**: all three repos received Aquarium v0.1.24 `dev-setup-bundle` alignment (`gul` `79861eb`, `haepari` `a24d965`, `mulgae` `fcfd7d3`). (a) **Haepari `v0.1.2` officially released** (`release-handler` + `release-qa` with DF-015 full-mode `release_package.py` + `relocation_package.py` context-ref Job/Lock relocation and K5-4 real `STORAGE_UNAVAILABLE` check, full `make test` exit 0 in 35m8s, release commit `ddea3fcc4b15371af27aa311af45973462beb067`, tag `v0.1.2` + `main` pushed, GitHub Release published, archive SHA-256 `3fbaec570af75ebe572bcd4ee34e0b745aa539b1a52f634a5df1991c2ca04793`, binary SHA-256 `cfd557f6182adcc11bba7e1f132b934aa22363c0c3b37f81937d323a68db4cc5`, `haepari-observer.schema.json` `7be9c08b…`, `operations.json` `de59765f…`, next-cycle commit `b90788c` local unpushed; system Haepari v0.1.0 pid 861 untouched per D33; `DF-017`/`DF-018` deferred). (b) **Mulgae `EPIC-022`** completed (`epic-handler` with Podway v3 + Herdr Codex `gpt-6.2-astra`/`high` reviews + EE; 2nd Sorage Handoff `39c47b98-b3a3-4a53-abf3-f9f0c2d15578` `completed`; `TASK-117` `5237451`, `TASK-118` `e01d4db`, `TASK-119` `d0c44df`, closeout `f7032f490c7ca34f9421efde1ad66be18ef5f466`, clean `-trimpath` binary SHA-256 `b753b681a2b0cb384d55f96877836285ebc919efef08d629211eee9702d956d0`; `-tags haepari_evidence` real-controller qualification against isolated `v0.1.2`, `v0.1.1`, and `R4-01` `e29db95` borrower passed in 49.24s; `make test-grok` covering EPIC-021 waived rerun + EPIC-022 passed in 13m38s; single-pass `gaori run full` / `make test` run `20261215T235152` passed with exit 0 in `5517.8s`, live ZCode included; UTM guest leg skipped and disclosed; delegated acceptance recorded). Gate K5 pinned in [roadmap](../roadmap.md#23-cockpit-gates-registered-2026-11-29); Gul `E27` (`Next: E27-T1`) unblocked |
+| 2026-12-16 | **Phase 3 (`Gul E27`) and `INIT-05` Completed:** executed under `epic-handler` with Podway v3 (`5363ec2c`), `herdr / codex / gpt-6.2-astra / high` reviews, and persistent Goal Evaluator (`EE`): Gate K5 pin (`15e3505`), `E27-T1` (`1d58ae4`, Haepari `v0.1.2` observer cutover + `E26-FB-001`/`003`/`007` + `docs/operations.md`), `E27-T2` (`5786860`, Mulgae `EPIC-021`/`EPIC-022` cutover + `E26-FB-008`/`009`), `E27-T3` (`e30274c`, isolated official Haepari `v0.1.2` qualification 67.89s, 0 skips, real K5-4 SQLite fault), `E27-T4` (`ca59899`, isolated Mulgae `EPIC-022` + Haepari `v0.1.2` qualification 154.16s, 0 skips), pre-campaign gate parity (`537e7cc`), live-discovered Mulgae `inspect --cursor` pagination fix (`467a542`) and separated `InspectCursor`/`FindingsCursor` fixture regression hardening (`163ae10`), and `E27-T5` (`8f63bef`, live acceptance campaign 548.502s across all 5 K5 binaries, native `Candidate.app AX` + Chrome `1440x900`/`390x844`, real K5-4 `STORAGE_UNAVAILABLE`, `E26-FB-002`/`004`/`005`/`006` closed while `E26-FB-010` stays deferred, promoted [manifest](../../evidence/aquarium/E27-T5/external-handoff/89a160a5a352c8726fd3416dac9b1049808ac0e8640b148d0c0d8eb4059f9ee6/manifest.json) `sha256:7091a95c…`, `0/0/0` cleanup, full serial `make test` exit 0 in 15m16s, `--verify --require-link` + SOT pass). Honest `unverified` bounds: `physical_handset` and `shared_system_haepari_registration` (`~/.haepari-release` pid 861 untouched per D33/D52). Initiative coordinator accepted `E27` and `INIT-05` under Master's delegated authority |
