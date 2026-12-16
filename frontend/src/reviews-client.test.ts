@@ -10,6 +10,7 @@ import {classifyInvoke, createReviewsClient, failureFromClass, reviewsRequests, 
 
 const views = JSON.parse(readFileSync(join(import.meta.dir, "../../test/acceptance/reviews/testdata/view-requests.json"), "utf8")) as ViewRequests;
 const W = views.workspace_placeholder;
+const InspectCursor = (views.requests.find(entry => entry.name === "inspect-b-page-2")!.body.cli as {Cursor: string}).Cursor;
 const FindingsCursor = (views.requests.find(entry => entry.name === "findings-b-page-2")!.body.cli as {Cursor: string}).Cursor;
 const noRequest = (async () => { throw Error("unexpected request"); }) as never;
 const signal = () => new AbortController().signal;
@@ -21,7 +22,7 @@ const built: Record<string, unknown> = {
   "status-b": reviewsRequests.status(W, RunB),
   "inspect-a": reviewsRequests.inspect(W, RunA, ReceiptA),
   "inspect-b": reviewsRequests.inspect(W, RunB, ReceiptB),
-  "inspect-b-page-2": reviewsRequests.inspect(W, RunB, ReceiptB, FindingsCursor),
+  "inspect-b-page-2": reviewsRequests.inspect(W, RunB, ReceiptB, InspectCursor),
   "findings-b-page-2": reviewsRequests.findings(W, RunB, ReceiptB, FindingsCursor),
   "read-finding-f001": reviewsRequests.content(W, RunB, ReceiptB, {kind: "finding", finding: "F001"}),
   "read-finding-f001-continuation": reviewsRequests.content(W, RunB, ReceiptB, {kind: "finding", finding: "F001"}, {offset: 64, sha256: ContentF001}),
@@ -48,7 +49,7 @@ test("each read uses its queue class and passes results through (§1.3)", async 
     switch ((input as {operation: string}).operation) {
       case "runs list": return result(runsPage(), {next: RunsCursor});
       case "status": return result(statusA("running"));
-      case "inspect": return result(inspectionB, {next: FindingsCursor});
+      case "inspect": return result(inspectionB, {next: InspectCursor});
       case "findings": return result({findings: []}, {next: null});
       default: return result({content: "x", content_sha256: ContentF001});
     }
@@ -57,8 +58,8 @@ test("each read uses its queue class and passes results through (§1.3)", async 
   expect(await client.runs(W, signal())).toMatchObject({ok: true, next: RunsCursor, localIngress: true});
   await client.runs(W, signal(), RunsCursor);
   expect(await client.status(W, RunA, signal())).toMatchObject({ok: true, next: null});
-  expect(await client.inspect(W, RunB, ReceiptB, signal())).toMatchObject({ok: true, next: FindingsCursor});
-  expect(await client.inspect(W, RunB, ReceiptB, signal(), FindingsCursor)).toMatchObject({ok: true, next: FindingsCursor});
+  expect(await client.inspect(W, RunB, ReceiptB, signal())).toMatchObject({ok: true, next: InspectCursor});
+  expect(await client.inspect(W, RunB, ReceiptB, signal(), InspectCursor)).toMatchObject({ok: true, next: InspectCursor});
   expect(await client.findings(W, RunB, ReceiptB, FindingsCursor, signal())).toMatchObject({ok: true, next: null});
   await client.content(W, RunB, ReceiptB, {kind: "role", role: "security"}, signal());
   expect(calls.map(call => [call.cls, (call.input as {operation: string}).operation])).toEqual([

@@ -55,7 +55,7 @@ func TestScenarioDocumentsDecode(t *testing.T) {
 	if session, run, ok := domain.MulgaeHolder(LockWaitingHolder()); !ok || session != SessionC || run != RunC {
 		t.Fatalf("holder %q", LockWaitingHolder())
 	}
-	if len(ContextRefs("")) != 18 || !contracts.MulgaeCursorSafe(RunsCursor) || !contracts.MulgaeCursorSafe(FindingsCursor) {
+	if len(ContextRefs("")) != 18 || !contracts.MulgaeCursorSafe(RunsCursor) || !contracts.MulgaeCursorSafe(InspectCursor) || !contracts.MulgaeCursorSafe(FindingsCursor) {
 		t.Fatal("scenario refs or cursors")
 	}
 }

@@ -648,11 +648,25 @@ func TestCockpitReviewsViewSeams(t *testing.T) {
 			}
 		}
 	}
-	// The shared cursors in view-requests.json are the fixture's own.
+	// The shared cursors in view-requests.json are the fixture's own, and
+	// cross-operation cursor reuse must fail with cursor_mismatch.
 	for _, request := range requests {
 		cli, _ := request.Body["cli"].(map[string]any)
-		if cursor, ok := cli["Cursor"]; ok && cursor != reviews.RunsCursor && cursor != reviews.FindingsCursor {
+		if cursor, ok := cli["Cursor"]; ok && cursor != reviews.RunsCursor && cursor != reviews.InspectCursor && cursor != reviews.FindingsCursor {
 			t.Fatalf("%s cursor drifted from the fixture", request.Name)
+		}
+	}
+	for _, mismatch := range []struct {
+		name      string
+		operation string
+		cli       map[string]any
+	}{
+		{"inspect-with-findings-cursor", "inspect", map[string]any{"RunID": reviews.RunB, "PublicationReceipt": reviews.ReceiptB, "Cursor": reviews.FindingsCursor}},
+		{"findings-with-inspect-cursor", "findings", map[string]any{"RunID": reviews.RunB, "PublicationReceipt": reviews.ReceiptB, "Severity": "low", "Cursor": reviews.InspectCursor}},
+	} {
+		body, _ := reviewsInvoke(t, h.f.local, map[string]any{"tool": "mulgae", "workspace": h.id, "operation": mismatch.operation, "cli": mismatch.cli}, http.StatusBadGateway)
+		if body["code"] != "cursor_mismatch" || body["class"] != "refresh" {
+			t.Fatalf("%s: got %+v", mismatch.name, body)
 		}
 	}
 }

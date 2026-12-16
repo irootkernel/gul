@@ -257,7 +257,9 @@ func EncodedCursor(payload any) string {
 
 // Cursors of the second pages.
 var (
-	RunsCursor     = EncodedCursor(map[string]any{"schema_version": 1, "scope": map[string]any{"query_kind": "runs", "limit": 20}, "offset": 3})
+	RunsCursor    = EncodedCursor(map[string]any{"schema_version": 1, "scope": map[string]any{"query_kind": "runs", "limit": 20}, "offset": 3})
+	InspectCursor = EncodedCursor(map[string]any{"schema_version": 1, "scope": map[string]any{"project_binding": ProjectBinding,
+		"publication_receipt": ReceiptB, "run_id": RunB, "query_kind": "inspect", "limit": 100}, "offset": 3})
 	FindingsCursor = EncodedCursor(map[string]any{"schema_version": 1, "scope": map[string]any{"project_binding": ProjectBinding,
 		"publication_receipt": ReceiptB, "run_id": RunB, "query_kind": "findings", "minimum_severity": "low", "limit": 100}, "offset": 3})
 )
@@ -447,19 +449,21 @@ func Scenario(projectRoot string) Project {
 		Key("status", clirunner.ReadParams{RunID: RunConfig}):      ErrorResponse("configuration_rejected"),
 		Key("status", clirunner.ReadParams{RunID: RunSecurity}):    ErrorResponse("security_rejected"),
 		Key("status", clirunner.ReadParams{RunID: RunUnavailable}): ErrorResponse("artifact_unavailable"),
-		Key("inspect", receiptB):                                   {Stdout: Envelope("mulgae.review-inspection/v1", ReceiptB, inspectionData(project, RunB, SessionB), FindingsCursor)},
-		Key("inspect", clirunner.ReadParams{RunID: RunB, PublicationReceipt: ReceiptB, Cursor: FindingsCursor}): func() Response {
+		Key("inspect", receiptB):                                   {Stdout: Envelope("mulgae.review-inspection/v1", ReceiptB, inspectionData(project, RunB, SessionB), InspectCursor)},
+		Key("inspect", clirunner.ReadParams{RunID: RunB, PublicationReceipt: ReceiptB, Cursor: InspectCursor}): func() Response {
 			page2 := inspectionData(project, RunB, SessionB)
 			rows := findingRows(2)
 			page2["findings"] = rows
 			page2["returned_count"] = len(rows)
 			return Response{Stdout: Envelope("mulgae.review-inspection/v1", ReceiptB, page2, nil)}
 		}(),
+		Key("inspect", clirunner.ReadParams{RunID: RunB, PublicationReceipt: ReceiptB, Cursor: FindingsCursor}): ErrorResponse("cursor_mismatch"),
 		// Run (a) terminal reads, addressed by ReceiptA once it completes.
 		Key("inspect", receiptA):   {Stdout: Envelope("mulgae.review-inspection/v1", ReceiptA, inspectionData(project, RunA, SessionA), nil)},
 		Key("findings", findingsA): {Stdout: Envelope("mulgae.review-findings/v1", ReceiptA, findingsData(2), nil)},
 		Key("findings", findings):  {Stdout: Envelope("mulgae.review-findings/v1", ReceiptB, findingsData(1), FindingsCursor)},
 		Key("findings", second):    {Stdout: Envelope("mulgae.review-findings/v1", ReceiptB, findingsData(2), nil)},
+		Key("findings", clirunner.ReadParams{RunID: RunB, PublicationReceipt: ReceiptB, Severity: "low", Cursor: InspectCursor}): ErrorResponse("cursor_mismatch"),
 		Key("findings", high): {Stdout: Envelope("mulgae.review-findings/v1", ReceiptB,
 			map[string]any{"kind": "findings_listed", "findings": findingRows(1)[:1], "returned_count": 1, "minimum_severity": "high", "reasons": []any{}}, nil)},
 		Key("inspect", mismatch):     ErrorResponse("publication_receipt_mismatch"),
