@@ -170,15 +170,22 @@ esac
 }
 
 func TestCockpitRegistryRetainsIncompatibleRegistrationAcrossExposureChanges(t *testing.T) {
-	root := t.TempDir()
+	rawRoot, err := os.MkdirTemp("/tmp", "gul-reg-*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(rawRoot) })
+	root, err := filepath.EvalSymlinks(rawRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
 	reg := domain.ToolRegistration{ID: domain.ToolSorage, Enabled: true, Locator: domain.ToolLocator{Kind: domain.LocatorRoot, Path: root},
 		Pin: domain.ToolPin{Kind: domain.PinDigest, Value: contracts.RawDigest(nil)}}
 	binding := CockpitService{PrincipalService: PrincipalService{Registration: serviceclient.Registration{
 		Tool:             reg,
 		Endpoint:         serviceclient.Endpoint{Transport: serviceclient.UDS, SocketPath: filepath.Join(root, "absent.sock")},
 		APIPin:           contracts.APIPin{Tool: reg.ID, Base: "/api", ContractKind: "openapi-3.1"},
-		ManifestContract: contracts.ManifestContract{Tool: reg.ID, Base: "/api", Kind: "openapi-3.1"},
-		BootstrapHeaders: http.Header{"Cookie": {"blocked"}},
+		ManifestContract: contracts.ManifestContract{Tool: reg.ID, Base: "/mismatch", Kind: "openapi-3.1"},
 	}}}
 	registry := newCockpitRegistry(nil, nil, principalTools{}, nil, nil)
 	t.Cleanup(registry.close)
@@ -188,7 +195,7 @@ func TestCockpitRegistryRetainsIncompatibleRegistrationAcrossExposureChanges(t *
 	}
 	// Without the cached rejection, discovery would attempt the absent
 	// socket and report an unavailable transport.
-	binding.Registration.BootstrapHeaders = nil
+	binding.Registration.ManifestContract.Base = "/api"
 	reg.Remote, reg.WorkspaceIDs = true, []string{"workspace"}
 	if service, cli, err := registry.verify(t.Context(), entry, reg, binding, true); service != nil || cli != nil || !errors.Is(err, contracts.ErrIncompatible) {
 		t.Fatalf("changed exposure service=%v cli=%v err=%v", service, cli, err)

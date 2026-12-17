@@ -1,0 +1,142 @@
+{
+  "chrome_version": "Google Chrome 159.0.8154.107",
+  "cleanup": {
+    "remaining_processes": 0,
+    "remaining_scratch": 0,
+    "remaining_sockets": 0,
+    "suppressed_eperm_count": 0
+  },
+  "commands": {
+    "TestSoragePoliciesAndEvents": 0,
+    "git diff --check": 0,
+    "make app": 0,
+    "make check": 0,
+    "scripts/check-sot.sh": 0,
+    "scripts/test-sot.mjs": 0
+  },
+  "live_seconds": 409.225,
+  "native_ax_trusted": true,
+  "protected_after": {
+    "dolgorae-home": {
+      "entries": 414,
+      "exists": true,
+      "metadata_sha256": "sha256:be5d69365eabad214975aae3f0f8cdc01830f56d136ba06cf75654e3337ca400"
+    },
+    "gul-app-support": {
+      "entries": 7,
+      "exists": true,
+      "metadata_sha256": "sha256:22d9b6120530d05663309420e51f1da0143d92647c056d7905389e21d7556015"
+    },
+    "haepari-default": {
+      "entries": 0,
+      "exists": false,
+      "metadata_sha256": "sha256:37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+    },
+    "project-gul-mulgae": {
+      "entries": 3,
+      "exists": true,
+      "metadata_sha256": "sha256:3dfdee7158fa9a69520aefa80e7caed8b1642ab56417550cf9b841dcb95a917c"
+    },
+    "sorage-home-config": {
+      "entries": 1,
+      "exists": true,
+      "metadata_sha256": "sha256:96bb81f77b093ba71c77cce4f5bd6e28ec1e6c865b4f2bd30ba6ce1a646479fa"
+    }
+  },
+  "protected_before": {
+    "dolgorae-home": {
+      "entries": 414,
+      "exists": true,
+      "metadata_sha256": "sha256:be5d69365eabad214975aae3f0f8cdc01830f56d136ba06cf75654e3337ca400"
+    },
+    "gul-app-support": {
+      "entries": 7,
+      "exists": true,
+      "metadata_sha256": "sha256:22d9b6120530d05663309420e51f1da0143d92647c056d7905389e21d7556015"
+    },
+    "haepari-default": {
+      "entries": 0,
+      "exists": false,
+      "metadata_sha256": "sha256:37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+    },
+    "project-gul-mulgae": {
+      "entries": 3,
+      "exists": true,
+      "metadata_sha256": "sha256:3dfdee7158fa9a69520aefa80e7caed8b1642ab56417550cf9b841dcb95a917c"
+    },
+    "sorage-home-config": {
+      "entries": 1,
+      "exists": true,
+      "metadata_sha256": "sha256:96bb81f77b093ba71c77cce4f5bd6e28ec1e6c865b4f2bd30ba6ce1a646479fa"
+    }
+  },
+  "system_haepari_after": {
+    "haepari-release": {
+      "entries": 40835,
+      "exists": true,
+      "metadata_sha256": "sha256:b73fa7e6bd536b109806f73e6b28d3220b098c1f2cbc341da32e7d7d2cd30a20"
+    }
+  },
+  "system_haepari_before": {
+    "haepari-release": {
+      "entries": 40835,
+      "exists": true,
+      "metadata_sha256": "sha256:207cac5c8903424f8918ba8a31f9130437f9211f43217943a3805a469d105fa6"
+    }
+  },
+  "system_haepari_isolation": {
+    "gul_seatbelt_write_denied_for_haepari_release": true,
+    "metadata_changed_during_run": true,
+    "metadata_diff": {
+      "added_entries": 0,
+      "after_entry_count": 40835,
+      "before_entry_count": 40835,
+      "changed_entries": 2,
+      "changed_field_categories": [
+        "ctime_ns",
+        "mtime_ns"
+      ],
+      "metadata_changed_during_run": true,
+      "mtime_only_changes": 2,
+      "non_mtime_changes": 0,
+      "removed_entries": 0
+    },
+    "seatbelt_canary_write_denied": true,
+    "seatbelt_profile_covers_protected_roots": true,
+    "zero_haepari_integration": true
+  },
+  "system_sorage_after": {
+    "sorage-home": {
+      "entries": 638,
+      "exists": true,
+      "metadata_sha256": "sha256:2a2e7c7c122375f2fe0a2e9733dbb5c743da1f835c0cc96d7e16c4630f098958"
+    }
+  },
+  "system_sorage_before": {
+    "sorage-home": {
+      "entries": 638,
+      "exists": true,
+      "metadata_sha256": "sha256:2a2e7c7c122375f2fe0a2e9733dbb5c743da1f835c0cc96d7e16c4630f098958"
+    }
+  },
+  "system_sorage_isolation": {
+    "explicit_isolated_sorage_home": true,
+    "gul_seatbelt_write_denied_for_sorage": true,
+    "metadata_changed_during_run": false,
+    "metadata_diff": {
+      "added_entries": 0,
+      "after_entry_count": 638,
+      "before_entry_count": 638,
+      "changed_entries": 0,
+      "changed_field_categories": [],
+      "metadata_changed_during_run": false,
+      "mtime_only_changes": 0,
+      "non_mtime_changes": 0,
+      "removed_entries": 0
+    },
+    "seatbelt_canary_write_denied": true,
+    "seatbelt_profile_covers_protected_roots": true,
+    "traced_artifacts_scanned": 439,
+    "zero_traced_system_sorage_refs": true
+  }
+}

@@ -501,6 +501,43 @@ and handled/unhandled messages via the isolated `sorage-epic026` copy under
 bumps, zero `bodyPath`/host-path leaks, zero `Authorization` headers, and
 `Aquarium-Actor: user`.
 
+### E29-T3 INIT-06 Sorage parity gate and acceptance campaign
+
+Run from the Gul repository root on interactive macOS arm64 with the pinned Go
+toolchain (`bash scripts/with-test-go.sh`), Python 3.11+, Chrome, and
+`playwright-cli`. The runner in `test/acceptance/init06/` verifies all five
+pinned Gate K6 artifacts in `../.producer-packets/init06-bins/` before
+execution (`sorage-epic026/sorage` `1ee60019…`, `openapi-v1.json` `3e2aa9ae…`,
+`aquarium-operations.json` `81cd77c5…`, `aquarium-describe.json` `6bdbf818…`,
+and pre-EPIC-026 `sorage-v0.1.6/sorage` `31e2a3ec…`), builds one release-tagged
+`Gul Candidate.app`, runs Scenarios 1–7, §5.3 security/privacy/D16/D33 checks,
+and §5.4 absence/incompatibility/bidirectional D50 checks across headed remote
+Chrome (`390x844`, `desktop_authority: false`), desktop Chrome (`1440x900`,
+`local_ingress: true`), native `Candidate.app AX` (`Settings`, `Handoffs`,
+`Memos`, `Channels`), and Sorage's live retiring Web UI on the same isolated
+`sorage-epic026` daemon, enforces Seatbelt write-denial on `~/.dolgorae`,
+`~/Library/Application Support/Gul`, `~/.sorage`, `~/.haepari`,
+`~/.haepari-release`, and `<repo>/.mulgae` (verified by a preflight write-denial
+canary probe) with short `/private/tmp/e29s*` Sorage roots (`daemon.sock <=
+103B`, `0700`/`0600`) and `state/api-token` `chmod 0000`, records `0/0/0`
+cleanup, and promotes an `aquarium.promoted-evidence/v1` package (including
+`parity-record.json` and `parity-record.md`) under
+`evidence/aquarium/E29-T3/external-handoff/<candidate_sha256>/`.
+
+```sh
+bash scripts/with-test-go.sh python3 -B test/acceptance/init06/run.py --preflight
+
+receipt_dir=$(mktemp -d /tmp/gul-init06-receipt.XXXXXX)
+bash scripts/with-test-go.sh python3 -B test/acceptance/init06/run.py \
+  --bins-dir "$PWD/../.producer-packets/init06-bins" \
+  --receipt "$receipt_dir/receipt.json" \
+  --expected-head "$(git rev-parse HEAD)" \
+  --promote-dir "$PWD/evidence/aquarium/E29-T3"
+
+python3 -B test/acceptance/init06/run.py \
+  --verify evidence/aquarium/E29-T3/external-handoff/adb93230a8fefcc6d8a47cdb7726b616efd9d841f39d8e88c976efff00d6b6da/manifest.json
+```
+
 ### E28-T1 Sorage `/api/v1` adapter and contract (superseded by E29-T1)
 
 Historical E28 Phase 1 record: E28-T1 ran against the interim `sorage v0.1.6`

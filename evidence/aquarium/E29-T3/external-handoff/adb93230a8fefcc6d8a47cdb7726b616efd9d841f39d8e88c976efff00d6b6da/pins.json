@@ -1,0 +1,152 @@
+{
+  "app": {
+    "build_tags": [
+      "release"
+    ],
+    "channel": "candidate",
+    "files": {
+      "Gul Candidate.app/Contents/Info.plist": {
+        "mode": "0644",
+        "path": "Gul Candidate.app/Contents/Info.plist",
+        "sha256": "23960846f73663b54ba4be47a9a189f005c17008c8bec4bddbe3acf08be3e268"
+      },
+      "Gul Candidate.app/Contents/MacOS/gul": {
+        "mode": "0755",
+        "path": "Gul Candidate.app/Contents/MacOS/gul",
+        "sha256": "adb93230a8fefcc6d8a47cdb7726b616efd9d841f39d8e88c976efff00d6b6da"
+      }
+    },
+    "manifest_sha256": "sha256:16e77eef64ad5b33717d429142f4dab2e3281ce4c246b01d24a225d7c5df79d3"
+  },
+  "candidate_sha256": "sha256:adb93230a8fefcc6d8a47cdb7726b616efd9d841f39d8e88c976efff00d6b6da",
+  "direct_registrations": [
+    "sorage-epic026"
+  ],
+  "fixture_sha256": "sha256:d0bcb19f72321d12e5d8efe8daf680c996eae8f9d7157326439e78191752f7f2",
+  "git_head": "bdddc71cc99ce936cb0f79aa33656a5f62333bbb",
+  "k6": {
+    "sorage-epic026": {
+      "candidate_commit": "0b618df81d582d7a250f0e0065b1252dd816d101",
+      "closeout_commit": "e6e8c312eab0a6a1e2418de982a38deeb0e0cb0e",
+      "name": "sorage",
+      "sha256": "sha256:1ee60019e3ecc781985eec30134c861ffb74d916eeed920fba0f1888dc86c2e1",
+      "version": "v0.1.6"
+    },
+    "sorage-epic026-describe": {
+      "capabilities": [
+        "handoffs",
+        "memos",
+        "channels.read"
+      ],
+      "contract_digest": "sha256:3e2aa9ae68f786d6859cb24ce8ea0a64914e5029e5bb82b0696ce6f8f7ff5c3e",
+      "peer_check": "path-permissions",
+      "schema": "aquarium.describe/v1",
+      "sha256": "sha256:6bdbf818ab2cbab7e89a4da9ff87e4b90d65522a7ee90aed686185cf343cafc6"
+    },
+    "sorage-epic026-openapi": {
+      "openapi": "3.1.0",
+      "path_count": 61,
+      "sha256": "sha256:3e2aa9ae68f786d6859cb24ce8ea0a64914e5029e5bb82b0696ce6f8f7ff5c3e"
+    },
+    "sorage-epic026-operations": {
+      "error_count": 76,
+      "operation_count": 74,
+      "remote_count": 39,
+      "schema": "aquarium.operation-manifest/v1",
+      "sha256": "sha256:81cd77c5fb7f7ee951e402bdc811617f009991447720c54148b55df979e84922"
+    },
+    "sorage-v0.1.6": {
+      "name": "sorage",
+      "sha256": "sha256:31e2a3ec197b03ce4c3f99779cd271c7482d78e1e0da3169d3ffc074b595b228",
+      "version": "v0.1.6"
+    }
+  },
+  "source": {
+    "dirty": true,
+    "git_head": "bdddc71cc99ce936cb0f79aa33656a5f62333bbb",
+    "production_files_changed": 0,
+    "tracked_changes": [
+      {
+        "path": "CHANGELOG.md",
+        "sha256": "f4ef2c474f1887070ac22ba469ae948daeeb2512a9e2f418b42320682e4c7c27"
+      },
+      {
+        "path": "TESTING.md",
+        "sha256": "562a18bae1c18514055fad9c8fbdacfda515ad3a6eb5664d92bb8a062f01c69c"
+      },
+      {
+        "path": "docs/todo/GUL-COCKPIT.md",
+        "sha256": "8181e2f629e2489324dcc2fd7d91f9fea7eafb20e34fc4f20d328c2fbbef117e"
+      },
+      {
+        "path": "evidence/aquarium/E29-T3/external-handoff/adb93230a8fefcc6d8a47cdb7726b616efd9d841f39d8e88c976efff00d6b6da/captures.json",
+        "sha256": "0d4a472845cdeebc9477ca9fcadeb82d9064ad919f44e5440f9868844c951e72"
+      },
+      {
+        "path": "evidence/aquarium/E29-T3/external-handoff/adb93230a8fefcc6d8a47cdb7726b616efd9d841f39d8e88c976efff00d6b6da/checks.json",
+        "sha256": "610a3c8e5b5634f948145ce151fdca98a869efebce528d3de82b4ab4af38af31"
+      },
+      {
+        "path": "evidence/aquarium/E29-T3/external-handoff/adb93230a8fefcc6d8a47cdb7726b616efd9d841f39d8e88c976efff00d6b6da/manifest.json",
+        "sha256": "40929ab9405963423ec19c5e21130b0bcdee0bca947e055bf87c0709b5aa0799"
+      },
+      {
+        "path": "evidence/aquarium/E29-T3/external-handoff/adb93230a8fefcc6d8a47cdb7726b616efd9d841f39d8e88c976efff00d6b6da/parity-record.json",
+        "sha256": "b1dd036343020cd9bcf7810ce8d379148fa007042517bfe6a30ef088ffcf5768"
+      },
+      {
+        "path": "evidence/aquarium/E29-T3/external-handoff/adb93230a8fefcc6d8a47cdb7726b616efd9d841f39d8e88c976efff00d6b6da/parity-record.md",
+        "sha256": "20b9b1d2a05f26101280a6f2a291034a97a34e3833e5a244337b247cfc763f85"
+      },
+      {
+        "path": "evidence/aquarium/E29-T3/external-handoff/adb93230a8fefcc6d8a47cdb7726b616efd9d841f39d8e88c976efff00d6b6da/pins.json",
+        "sha256": "5b55c05869bb96ff92e61aaf5f7a9601f1a5dc494d88229064041b4c8ac86881"
+      },
+      {
+        "path": "evidence/aquarium/E29-T3/external-handoff/adb93230a8fefcc6d8a47cdb7726b616efd9d841f39d8e88c976efff00d6b6da/redacted-logs.txt",
+        "sha256": "96d7fa225bb39efc0c0a5ed26d883489f7222100d74a65e017b8397a931ffe42"
+      },
+      {
+        "path": "evidence/aquarium/E29-T3/external-handoff/adb93230a8fefcc6d8a47cdb7726b616efd9d841f39d8e88c976efff00d6b6da/scenarios.json",
+        "sha256": "b3ced6e6ce7c5ec089840dbd2aba5b1ce91258e32c169d531dddbf55e3bb3385"
+      },
+      {
+        "path": "internal/host/cockpit_test.go",
+        "sha256": "8a4f5e5e176e11421af031b38ba25c93fe013e1c2e427a610295ef52fe84cab5"
+      },
+      {
+        "path": "internal/host/remote_test.go",
+        "sha256": "cd7a8456f6d6919cf05de06039af26ad2cb1122d2e978517eeb87c48de252b65"
+      },
+      {
+        "path": "test/acceptance/init06/README.md",
+        "sha256": "04e0dd4fbd03f1aeb600bb6147eeee63c0af83cdfccc4e7673cbb9ea0a56aa99"
+      },
+      {
+        "path": "test/acceptance/init06/cmd/fixture/main.go",
+        "sha256": "f67af6e9e4914c07856f9ff2c983c0c44e9ccebd3a8e6f6828f66dc1701a8719"
+      },
+      {
+        "path": "test/acceptance/init06/evidence.py",
+        "sha256": "15dd0ba60c5fc8de57ab4bcdb951e8d0325d90efc0a4db7805e0fdb89336cd7b"
+      },
+      {
+        "path": "test/acceptance/init06/run.py",
+        "sha256": "80b604dcded52e0daa1be3f6f55c7078122619dd1c8a59aca64000a4d8ed5cba"
+      },
+      {
+        "path": "test/acceptance/init06/scenarios.py",
+        "sha256": "aaf352d6c308627120d4366b4db60da2aaa94c9815e1a118dcd1f8bcf35ee0e6"
+      }
+    ],
+    "untracked_files": [],
+    "working_diff_sha256": "ec26b7089a3dc9e4be140238b206b24dfbf4c12e238a804ae1ba7846785a9784"
+  },
+  "verified_k6_sha256": {
+    "sorage-epic026": "sha256:1ee60019e3ecc781985eec30134c861ffb74d916eeed920fba0f1888dc86c2e1",
+    "sorage-epic026-describe": "sha256:6bdbf818ab2cbab7e89a4da9ff87e4b90d65522a7ee90aed686185cf343cafc6",
+    "sorage-epic026-openapi": "sha256:3e2aa9ae68f786d6859cb24ce8ea0a64914e5029e5bb82b0696ce6f8f7ff5c3e",
+    "sorage-epic026-operations": "sha256:81cd77c5fb7f7ee951e402bdc811617f009991447720c54148b55df979e84922",
+    "sorage-v0.1.6": "sha256:31e2a3ec197b03ce4c3f99779cd271c7482d78e1e0da3169d3ffc074b595b228"
+  }
+}

@@ -1,0 +1,152 @@
+{
+  "desktop": {
+    "areas": {
+      "Channels": [
+        "\ucc44\ub110",
+        "ops-e29"
+      ],
+      "Handoffs": [
+        "\ud578\ub4dc\uc624\ud504",
+        "\ub2e4\uc2dc \uc77d\uae30"
+      ],
+      "Memos": [
+        "\uba54\ubaa8",
+        "\uc0c8 \uba54\ubaa8"
+      ],
+      "Settings": [
+        "\uc124\uc815",
+        "\ub3c4\uad6c \ub4f1\ub85d \ubc0f \uc0c1\ud0dc"
+      ]
+    },
+    "kind": "Candidate.app AX"
+  },
+  "desktop_browser": {
+    "areas": {
+      "Channels": [
+        "\ucc44\ub110"
+      ],
+      "Handoffs": [
+        "\ud578\ub4dc\uc624\ud504"
+      ],
+      "Memos": [
+        "\uba54\ubaa8"
+      ],
+      "Settings": [
+        "\uc124\uc815"
+      ]
+    },
+    "kind": "Chrome desktop",
+    "local_ingress": true,
+    "viewport": [
+      1440,
+      900
+    ]
+  },
+  "remote": {
+    "areas": {
+      "Channels": [
+        "\ucc44\ub110"
+      ],
+      "Handoffs": [
+        "\ud578\ub4dc\uc624\ud504"
+      ],
+      "Memos": [
+        "\uba54\ubaa8"
+      ],
+      "Settings": [
+        "\uc124\uc815"
+      ]
+    },
+    "desktop_authority": false,
+    "kind": "Chrome remote",
+    "viewport": [
+      390,
+      844
+    ]
+  },
+  "response_samples": {
+    "channel_list_remote": {
+      "host_paths_present": false,
+      "page1_count": 1,
+      "page2_count": 1
+    },
+    "channel_messages_local": {
+      "body_path_present": false,
+      "default_seqs": [
+        2,
+        3
+      ],
+      "host_paths_present": false
+    },
+    "channel_messages_remote": {
+      "body_path_present": false,
+      "default_seqs": [
+        2,
+        3
+      ],
+      "host_paths_present": false
+    },
+    "handoff_detail_remote": {
+      "host_paths_present": false,
+      "keys": [
+        "archivedAt",
+        "comment",
+        "consecutiveNoChangeResolutions",
+        "createdAt",
+        "currentArtifact",
+        "deletedAt",
+        "dispatchGroupId",
+        "firstFetchedAt",
+        "hasReviewNote",
+        "id",
+        "nextActors",
+        "pendingDeletionRequest",
+        "pinned",
+        "processing",
+        "read",
+        "recipientProjectId",
+        "recipientProjectSlug",
+        "reviewEngagedAt",
+        "reviewState",
+        "revision",
+        "rowVersion",
+        "senderKind",
+        "senderProjectId",
+        "senderProjectSlug",
+        "supersedesHandoffId",
+        "title",
+        "updatedAt"
+      ]
+    },
+    "handoff_list_remote": {
+      "count": 2,
+      "has_next_cursor": true,
+      "host_paths_present": false
+    },
+    "memo_list_remote": {
+      "count": 1,
+      "has_next_cursor": true,
+      "host_paths_present": false
+    },
+    "projects_remote": {
+      "count": 2,
+      "host_paths_present": false
+    }
+  },
+  "retiring_web_ui": {
+    "nav_count": 10,
+    "routes_probed": [
+      "#/backup",
+      "#/compose",
+      "#/dashboard",
+      "#/deletion-requests",
+      "#/diagnostics",
+      "#/inbox",
+      "#/memos",
+      "#/outbox",
+      "#/projects",
+      "#/settings"
+    ],
+    "session_exchanged": true
+  }
+}

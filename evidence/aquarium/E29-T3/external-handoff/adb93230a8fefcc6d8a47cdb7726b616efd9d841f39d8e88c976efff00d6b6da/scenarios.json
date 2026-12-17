@@ -1,0 +1,149 @@
+{
+  "physical_handset": "unverified",
+  "producers": {
+    "dolgorae": "fixture",
+    "providers": "fixture",
+    "serve": "fixture",
+    "sorage": "pinned-gate-k6"
+  },
+  "results": {
+    "S1": {
+      "all_journeys_mapped_or_disposed": true,
+      "item_14_option_a_disposed": true,
+      "journey_count": 14,
+      "retiring_routes_verified": 10,
+      "retiring_web_ui_live_probed": true,
+      "status": "passed"
+    },
+    "S2": {
+      "desktop_ui_verified": true,
+      "detail_open_body_fetches": 0,
+      "detail_open_first_fetched_at_null": true,
+      "explicit_click_body_fetches": 1,
+      "post_click_first_fetched_at_recorded": true,
+      "remote_ui_verified": true,
+      "sender_withdraw_blocked_after_read": true,
+      "status": "passed"
+    },
+    "S3": {
+      "actions_verified": [
+        "accept",
+        "archive",
+        "decline",
+        "deletion_approve",
+        "deletion_reject",
+        "deletion_request",
+        "pin",
+        "review_note.remove",
+        "unarchive",
+        "unpin"
+      ],
+      "current_version_actions_succeeded": true,
+      "destructive_confirmation_required": true,
+      "destructive_step_up_required": true,
+      "destructive_unconfirmed_rejected_403": [
+        "deletion_approve",
+        "deletion_reject",
+        "review_note.remove"
+      ],
+      "destructive_unstepped_rejected_403": [
+        "deletion_approve",
+        "deletion_reject",
+        "review_note.remove"
+      ],
+      "pinned_delete_confirm_pinned_verified": true,
+      "stale_revision_accept_rejected_409": true,
+      "stale_row_version_rejected_409": true,
+      "stale_version_actions_verified": [
+        "accept",
+        "archive",
+        "decline",
+        "deletion_approve",
+        "deletion_reject",
+        "deletion_request",
+        "pin",
+        "review_note.remove",
+        "unarchive",
+        "unpin"
+      ],
+      "status": "passed"
+    },
+    "S4": {
+      "concurrent_conflict_handled": true,
+      "draft_survived_reload": true,
+      "lost_response_simulated_on_wire": true,
+      "mutations_verified": [
+        "memo.add",
+        "memo.update",
+        "memo.done",
+        "memo.dismiss",
+        "memo.reopen"
+      ],
+      "replay_only_header_observed": true,
+      "replay_same_key_recovered_no_duplicate": true,
+      "session_storage_zero_domain_lists": true,
+      "status": "passed",
+      "unresolved_gate_blocked_other_mutation": true
+    },
+    "S5": {
+      "channel_get_roster_verified": true,
+      "channel_list_paginated_next_cursor": true,
+      "channel_messages_after_continuation": true,
+      "channel_messages_all_true_verified": true,
+      "channel_messages_unhandled_default": true,
+      "desktop_ui_verified": true,
+      "remote_ui_verified": true,
+      "status": "passed",
+      "untrusted_text_escaped_zero_xss": true,
+      "zero_body_path_local_and_remote": true,
+      "zero_write_wait_ack_controls": true
+    },
+    "S6": {
+      "binary_download_disposition_attachment": true,
+      "html_download_disposition_attachment": true,
+      "nosniff_and_no_store_verified": true,
+      "range_206_and_416_verified": true,
+      "sandbox_csp_verified": true,
+      "status": "passed",
+      "upstream_disposition_attachment_query": true,
+      "zero_inline_html_rendered": true
+    },
+    "S7": {
+      "adr0043_requirements_covered": true,
+      "journeys_covered": 14,
+      "parity_record_generated": true,
+      "status": "passed"
+    },
+    "absence-d50": {
+      "d50_dolgorae_disabled_health_code": "SETTINGS_HEALTH_CODE_DISABLED",
+      "d50_dolgorae_disabled_session_rpc_status": 400,
+      "d50_dolgorae_disabled_sorage_ok": true,
+      "d50_dolgorae_total_requests_while_disabled": 0,
+      "d50_sorage_stopped_dolgorae_ok": true,
+      "d50_sorage_stopped_dolgorae_requests_delta": 1,
+      "d50_sorage_stopped_workspaces_ok": true,
+      "gul_did_not_restart_sorage": true,
+      "sorage_restarted_recovered": true,
+      "sorage_stopped_invoke_502": true,
+      "sorage_stopped_unavailable": true,
+      "sorage_v016_fail_closed_unavailable": true,
+      "sorage_v016_invoke_502": true,
+      "status": "passed"
+    },
+    "security-privacy": {
+      "actor_header_on_every_call": true,
+      "admin_config_local_stepped_up_confirmed_200": true,
+      "admin_config_local_unconfirmed_403": true,
+      "admin_config_remote_403": true,
+      "d16_unbound_ops_rejected_403": true,
+      "diagnostics_calls_count": 0,
+      "policy_source_check": "TestSoragePoliciesAndEvents",
+      "state_api_token_chmod_0000_proven": true,
+      "status": "passed",
+      "widened_manifest_rejected_incompatible": true,
+      "wire_calls_audited": 208,
+      "zero_authorization_headers": true,
+      "zero_host_paths_leaked_remote": true
+    }
+  }
+}

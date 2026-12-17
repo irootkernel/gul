@@ -9,6 +9,7 @@ import (
 	"net/http/httputil"
 	"net/netip"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -211,8 +212,17 @@ func TestAuthenticatedRPCThroughAdmittedTailnetOrigin(t *testing.T) {
 			if !builtIn.BuiltIn || builtIn.Health != "stopped" || builtIn.Registration.Locator.Path != c.DolgoraeSocket {
 				t.Fatal("built-in row did not use Manager state", builtIn)
 			}
+			sorageRoot, err := os.MkdirTemp("/tmp", "gul-sorage-*")
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.RemoveAll(sorageRoot) })
+			sorageRoot, err = filepath.EvalSymlinks(sorageRoot)
+			if err != nil {
+				t.Fatal(err)
+			}
 			registration := &gulv2.ToolRegistration{ToolId: "sorage", Enabled: true, Remote: true,
-				Locator: &gulv2.ToolLocator{Kind: "root", Path: c.ProviderHome},
+				Locator: &gulv2.ToolLocator{Kind: "root", Path: sorageRoot},
 				Pin:     &gulv2.ToolIdentityPin{Kind: "digest", Value: strings.Repeat("a", 64)}}
 			for _, tc := range []struct {
 				name, origin, forwarded string
@@ -337,8 +347,17 @@ func TestAdmittedServeProxyCannotUseDesktopAuthority(t *testing.T) {
 	if status := post(proxyClient, proxy.URL, tailnet, gulv2connect.SettingsServiceListToolsProcedure, `{}`); status != http.StatusOK {
 		t.Fatalf("verified Serve did not admit a tool list: %d", status)
 	}
+	sorageRoot, err := os.MkdirTemp("/tmp", "gul-sorage-*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(sorageRoot) })
+	sorageRoot, err = filepath.EvalSymlinks(sorageRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
 	save := fmt.Sprintf(`{"expectedRevision":"1","registration":{"toolId":"sorage","enabled":true,"locator":{"kind":"root","path":%q},"pin":{"kind":"digest","value":%q}}}`,
-		c.ProviderHome, strings.Repeat("a", 64))
+		sorageRoot, strings.Repeat("a", 64))
 	for _, origin := range []string{tailnet, h.Origin()} {
 		if status := post(proxyClient, proxy.URL, origin, gulv2connect.SettingsServiceSaveToolProcedure, save); status != http.StatusForbidden {
 			t.Fatalf("SaveTool through Serve at %s: %d", origin, status)

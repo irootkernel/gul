@@ -7,6 +7,7 @@
 - Open Haeryong's Korean Library screens in Gul. Search privately, edit inline plain-text Notes, review and revisit documents, save a reading location, and request job cancellation.
 - Inspect Sanho Docs sync per worktree with `-C` contract handshakes, live visibility-gated polling and sibling registry notices on hardened builds (`v0.2.10` stays explicit-only), and inspect Gaebokchi Usage snapshots with reported usage periods and reset times.
 - Follow Haepari (`v0.1.2`) resources, jobs and lock queues by project, and Mulgae (`EPIC-021`/`EPIC-022`) review runs, status, inspections and finding summaries, in read-only Resources and Reviews areas on desktop and phone. Review decisions stay advisory, and finding and report text opens only on the Mac.
+- Review and act on Sorage Handoffs, manage Memos with replay-only lost-connection recovery and draft preservation, and inspect read-only Channels on desktop and phone over Sorage's Gate K6 (`EPIC-026`) same-UID Unix domain socket service profile (`handoff.content` stays click-only, attachments download safely via Gul's proxy with zero inline HTML, and Handoff compose/upload remains CLI/MCP/agent-owned under Item 14 Option A).
 
 ## v0.1.0 - 2026-11-28
 
