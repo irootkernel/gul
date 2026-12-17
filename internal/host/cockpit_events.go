@@ -463,7 +463,9 @@ func serviceRead(ctx context.Context, target router.Target, id string, input ser
 	local := declared && reviewed && op.Class == "read" && op.Cost == "" && len(op.Effects) == 0 &&
 		!op.PrincipalBound && op.Body != "stream" && !strings.HasPrefix(op.Path+"/", "/local/v1/") &&
 		(op.Method == http.MethodGet || op.Method == http.MethodHead || op.Method == http.MethodPost) &&
-		(op.Requires == "" || target.Service.HasCapability(op.Requires)) && scopedRead(ctx, target, policy, input)
+		(op.Requires == "" || target.Service.HasCapability(op.Requires)) &&
+		(policy.Requires == "" || target.Service.HasCapability(policy.Requires)) &&
+		scopedRead(ctx, target, policy, input)
 	remote := local && op.Remote != nil && *op.Remote && policy.RemoteClass == "read" && remoteEvents(target.Registration.ID)
 	dto := target.Service.ReadRegistration(id, policy.NativeOperation, policy.ResponseSchemas, policy.RemoteFields, remote)
 	return dto, local, remote

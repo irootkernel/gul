@@ -129,6 +129,7 @@ export type HandoffsNotice = "cursorReset" | "newUpdates";
 export type HandoffsState = {
   connection: HandoffsConnection;
   failure?: "denied" | "unavailable" | "incompatible" | "busy" | undefined;
+  streamFailure?: "denied" | "unavailable" | "incompatible" | "busy" | undefined;
   sawFrame: boolean;
   resyncing: boolean;
   resyncedAt?: string | undefined;
@@ -155,10 +156,26 @@ export const initialHandoffsState: HandoffsState = {
   },
 };
 
+export type SorageWatchSnapshot = {
+  connection: HandoffsConnection;
+  streamFailure?: "denied" | "unavailable" | "incompatible" | "busy" | undefined;
+  sawFrame: boolean;
+  resyncing: boolean;
+  resyncedAt?: string | undefined;
+  lastChanges?: SorageChanges | undefined;
+  lastObservedAt?: string | undefined;
+};
+
+export type SorageWatchEvent =
+  | {type: "changes"; changes: SorageChanges; observedAt: string; wasResync: boolean}
+  | {type: "resync"}
+  | {type: "state"; snapshot: SorageWatchSnapshot};
+
 export type HandoffsWatchDeps = {
   client: HandoffsClient;
   queue: CockpitInvokeQueue;
   timers?: QueueTimers;
+  handoffsActive?: boolean;
   focus(): CockpitFocus;
   checkHealth(): void;
   update(state: HandoffsState): void;
@@ -242,14 +259,89 @@ export class HandoffsWatch {
   private detailReads: AbortController | undefined;
   private detailGeneration = 0;
   private projectsLoaded = false;
+  private handoffsActive: boolean;
+  private handoffsDirtyWhileInactive = false;
+  private listNeedsRecovery = false;
+  private listInFlight = false;
+  private detailNeedsRecovery = false;
+  private lastChanges: SorageChanges | undefined;
+  private lastObservedAt: string | undefined;
   private readonly unresolvedArtifactMismatch = new Set<string>();
+  private readonly stateListeners = new Set<(state: HandoffsState) => void>();
+  private readonly sorageListeners = new Set<(event: SorageWatchEvent) => void>();
 
   constructor(private readonly deps: HandoffsWatchDeps) {
     this.timers = deps.timers ?? defaultQueueTimers;
+    this.handoffsActive = deps.handoffsActive ?? true;
   }
 
   get snapshot(): HandoffsState {
     return this.state;
+  }
+
+  watchSnapshot(): SorageWatchSnapshot {
+    return {
+      connection: this.state.connection,
+      streamFailure: this.state.streamFailure,
+      sawFrame: this.state.sawFrame,
+      resyncing: this.state.resyncing,
+      resyncedAt: this.state.resyncedAt,
+      lastChanges: this.lastChanges,
+      lastObservedAt: this.lastObservedAt,
+    };
+  }
+
+  subscribeState(listener: (state: HandoffsState) => void): () => void {
+    this.stateListeners.add(listener);
+    return () => {
+      this.stateListeners.delete(listener);
+    };
+  }
+
+  subscribeSorage(listener: (event: SorageWatchEvent) => void): () => void {
+    this.sorageListeners.add(listener);
+    return () => {
+      this.sorageListeners.delete(listener);
+    };
+  }
+
+  setHandoffsActive(active: boolean) {
+    if (this.disposed || this.handoffsActive === active) return;
+    this.handoffsActive = active;
+    if (!active || !this.usable()) return;
+    if (!this.projectsLoaded) {
+      void this.loadProjects();
+    }
+    const dirty = this.handoffsDirtyWhileInactive;
+    this.handoffsDirtyWhileInactive = false;
+    const recoverList = this.listNeedsRecovery ||
+      this.state.list.status === "unavailable" ||
+      this.state.list.status === "incompatible" ||
+      this.state.list.status === "busy";
+    this.listNeedsRecovery = false;
+    const recoverDetail = this.detailNeedsRecovery || this.state.detail?.status === "unavailable";
+    this.detailNeedsRecovery = false;
+    const needsInitial = this.state.list.status === "loading" && this.state.list.rows.length === 0 && this.state.list.pages === 0;
+    const defaultView = isDefaultHandoffFilters(this.state.filters) && this.state.list.pages === 0 && !this.state.list.loadingMore;
+    if (needsInitial || recoverList || (dirty && defaultView)) {
+      void this.loadList(this.state.filters);
+    } else if (dirty) {
+      this.publish({
+        notice: "newUpdates",
+        list: {...this.state.list, stale: true},
+        ...(this.state.detail && !recoverDetail ? {detail: {...this.state.detail, stale: true}} : {}),
+      });
+    }
+    if (recoverDetail && this.state.detail) {
+      void this.refreshDetail();
+    }
+  }
+
+  ensureStream() {
+    if (this.disposed || !this.usable()) return;
+    if (this.state.connection !== "live" && this.state.connection !== "connecting") {
+      this.open();
+    }
   }
 
   setHealth(health: ToolHealthState, generation: number) {
@@ -263,10 +355,26 @@ export class HandoffsWatch {
     if (health === "loading" || !fresh) return;
     if (this.state.connection === "idle" || this.state.connection === "incompatibleClosed") {
       this.open();
-      void this.loadProjects();
-      void this.loadList(this.state.filters);
-      if (this.state.detail) {
-        void this.refreshDetail();
+      if (this.handoffsActive) {
+        this.handoffsDirtyWhileInactive = false;
+        this.listNeedsRecovery = false;
+        this.detailNeedsRecovery = false;
+        void this.loadProjects();
+        void this.loadList(this.state.filters);
+        if (this.state.detail) {
+          void this.refreshDetail();
+        }
+      } else {
+        this.handoffsDirtyWhileInactive = true;
+        this.needsBaselineReconcile = true;
+        this.listNeedsRecovery = true;
+        this.detailNeedsRecovery = Boolean(this.state.detail);
+        if (this.state.list.rows.length > 0 || this.state.detail) {
+          this.publish({
+            ...(this.state.list.rows.length > 0 ? {list: {...this.state.list, stale: true}} : {}),
+            ...(this.state.detail ? {detail: {...this.state.detail, stale: true}} : {}),
+          });
+        }
       }
     }
   }
@@ -318,6 +426,8 @@ export class HandoffsWatch {
   setFilters(next: HandoffFilters) {
     if (this.disposed) return;
     this.listGeneration++;
+    this.listNeedsRecovery = false;
+    this.listInFlight = false;
     this.listReads.abort();
     this.listReads = new AbortController();
     this.publish({
@@ -390,6 +500,7 @@ export class HandoffsWatch {
     if (this.disposed) return;
     if (id === undefined) {
       this.detailGeneration++;
+      this.detailNeedsRecovery = false;
       this.detailReads?.abort();
       this.detailReads = undefined;
       this.publish({detail: undefined});
@@ -419,6 +530,7 @@ export class HandoffsWatch {
       },
     });
     if (usable) {
+      this.detailNeedsRecovery = false;
       void this.loadDetail(id, this.detailGeneration);
     }
   }
@@ -427,6 +539,7 @@ export class HandoffsWatch {
     if (this.disposed || !this.usable() || !this.state.detail) return undefined;
     const id = this.state.detail.id;
     this.detailGeneration++;
+    this.detailNeedsRecovery = false;
     this.detailReads?.abort();
     const noteStatus = this.state.detail.reviewNoteStatus === "ready" ? "ready" : "loading";
     this.publish({
@@ -449,10 +562,30 @@ export class HandoffsWatch {
     return this.health !== "loading" && this.health !== "unavailable" && !stopHealthStates.includes(this.health);
   }
 
+  private emitSorage(event: SorageWatchEvent) {
+    if (this.disposed) return;
+    for (const listener of this.sorageListeners) {
+      listener(event);
+    }
+  }
+
   private publish(change: Partial<HandoffsState>) {
     if (this.disposed) return;
+    const prev = this.state;
     this.state = {...this.state, ...change};
     this.deps.update(this.state);
+    for (const listener of this.stateListeners) {
+      listener(this.state);
+    }
+    if (
+      prev.connection !== this.state.connection ||
+      prev.streamFailure !== this.state.streamFailure ||
+      prev.sawFrame !== this.state.sawFrame ||
+      prev.resyncing !== this.state.resyncing ||
+      prev.resyncedAt !== this.state.resyncedAt
+    ) {
+      this.emitSorage({type: "state", snapshot: this.watchSnapshot()});
+    }
   }
 
   private stopAll() {
@@ -466,7 +599,14 @@ export class HandoffsWatch {
     this.detailReads = undefined;
     this.lastHandoffsMarker = "";
     this.lastChangesEpoch = "";
+    this.lastChanges = undefined;
+    this.lastObservedAt = undefined;
+    this.handoffsDirtyWhileInactive = false;
     this.needsBaselineReconcile = false;
+    this.listNeedsRecovery = false;
+    this.listInFlight = false;
+    this.detailNeedsRecovery = false;
+    this.projectsLoaded = false;
     this.closeStream();
     const detail = this.state.detail
       ? {
@@ -483,6 +623,7 @@ export class HandoffsWatch {
     this.publish({
       connection: "idle",
       failure: undefined,
+      streamFailure: undefined,
       resyncing: false,
       list,
       ...(detail ? {detail} : {}),
@@ -508,7 +649,7 @@ export class HandoffsWatch {
     const stream = new AbortController();
     this.stream = stream;
     this.release = this.deps.queue.watchOpened();
-    this.publish({connection: "connecting", failure: undefined, resyncing: false});
+    this.publish({connection: "connecting", failure: undefined, streamFailure: undefined, resyncing: false});
     this.sentFocus = this.deps.focus();
     void this.follow(stream.signal, this.sentFocus);
   }
@@ -539,6 +680,7 @@ export class HandoffsWatch {
     this.closeStream();
     this.publish({
       connection,
+      ...(this.state.streamFailure === "incompatible" ? {streamFailure: undefined} : {}),
       resyncing: false,
       list: this.state.list.rows.length ? {...this.state.list, stale: true} : this.state.list,
     });
@@ -549,9 +691,13 @@ export class HandoffsWatch {
   private incompatible(open: boolean) {
     if (!open) this.closeStream();
     this.resyncPending = false;
+    if (this.state.detail) {
+      this.detailNeedsRecovery = true;
+    }
     this.publish({
       connection: open ? "incompatibleOpen" : "incompatibleClosed",
       failure: "incompatible",
+      streamFailure: "incompatible",
       resyncing: false,
       sawFrame: true,
       list: {status: "incompatible", rows: [], nextCursor: null, pages: 0, loadingMore: false, stale: false},
@@ -561,7 +707,7 @@ export class HandoffsWatch {
 
   private stopWith(failure: "denied" | "unavailable") {
     this.closeStream();
-    this.publish({connection: "idle", failure, resyncing: false});
+    this.publish({connection: "idle", failure, streamFailure: failure, resyncing: false});
   }
 
   private async follow(signal: AbortSignal, focus: CockpitFocus) {
@@ -623,7 +769,11 @@ export class HandoffsWatch {
         if (!this.sawLive) return;
         this.resyncPending = true;
         this.handoffsChangeEpoch++;
+        if (!this.handoffsActive) {
+          this.handoffsDirtyWhileInactive = true;
+        }
         this.publish({resyncing: true});
+        this.emitSorage({type: "resync"});
         return;
       case "incompatible":
       case "invalid":
@@ -650,6 +800,7 @@ export class HandoffsWatch {
     if (frame.state === "busy" || frame.action === "busy" || frame.action === "retry") {
       this.publish({
         connection: "busy",
+        ...(this.state.streamFailure === "incompatible" ? {streamFailure: undefined} : {}),
         sawFrame: true,
         list: this.state.list.rows.length ? {...this.state.list, stale: true} : this.state.list,
       });
@@ -657,6 +808,7 @@ export class HandoffsWatch {
     }
     this.publish({
       connection: "outage",
+      ...(this.state.streamFailure === "incompatible" ? {streamFailure: undefined} : {}),
       sawFrame: true,
       list: this.state.list.rows.length ? {...this.state.list, stale: true} : this.state.list,
     });
@@ -679,21 +831,43 @@ export class HandoffsWatch {
     this.healthChecked = false;
 
     const observedAt = frame.observedAt ?? new Date(this.timers.now()).toISOString();
+    this.lastChanges = frame.changes;
+    this.lastObservedAt = observedAt;
     const resyncedPatch = wasResync ? {resyncing: false, resyncedAt: observedAt} : {resyncing: false};
     const domainChanged = handoffsChanged || epochChanged || wasResync || baselineReconcile;
     if (domainChanged) {
       this.handoffsChangeEpoch++;
     }
+    if (!this.handoffsActive) {
+      if (domainChanged) {
+        this.handoffsDirtyWhileInactive = true;
+      }
+      const defaultView = isDefaultHandoffFilters(this.state.filters) && this.state.list.pages === 0 && !this.state.list.loadingMore;
+      const clearStale = defaultView && !domainChanged && !this.listNeedsRecovery && !this.handoffsDirtyWhileInactive && !this.listInFlight && this.state.list.stale && (this.state.list.status === "ready" || this.state.list.status === "empty");
+      this.publish({
+        connection: "live",
+        failure: undefined,
+        streamFailure: undefined,
+        sawFrame: true,
+        ...resyncedPatch,
+        ...(clearStale ? {list: {...this.state.list, stale: false, observedAt}} : {}),
+      });
+      this.emitSorage({type: "changes", changes: frame.changes, observedAt, wasResync});
+      return;
+    }
     const defaultView = isDefaultHandoffFilters(this.state.filters) && this.state.list.pages === 0 && !this.state.list.loadingMore;
 
     if (defaultView) {
       const needsListRefresh = domainChanged ||
+        this.listNeedsRecovery ||
         this.state.list.status === "unavailable" ||
+        this.state.list.status === "incompatible" ||
         this.state.list.status === "busy";
-      const clearStale = !needsListRefresh && this.state.list.stale && (this.state.list.status === "ready" || this.state.list.status === "empty");
+      const clearStale = !needsListRefresh && !this.listInFlight && this.state.list.stale && (this.state.list.status === "ready" || this.state.list.status === "empty");
       this.publish({
         connection: "live",
         failure: undefined,
+        streamFailure: undefined,
         sawFrame: true,
         ...resyncedPatch,
         ...(clearStale ? {list: {...this.state.list, stale: false, observedAt}} : {}),
@@ -702,6 +876,7 @@ export class HandoffsWatch {
         void this.loadList(this.state.filters, observedAt);
       }
       if (!this.projectsLoaded) void this.loadProjects();
+      this.emitSorage({type: "changes", changes: frame.changes, observedAt, wasResync});
       return;
     }
 
@@ -709,6 +884,7 @@ export class HandoffsWatch {
     this.publish({
       connection: "live",
       failure: undefined,
+      streamFailure: undefined,
       sawFrame: true,
       ...resyncedPatch,
       ...(domainChanged ? {
@@ -717,6 +893,7 @@ export class HandoffsWatch {
       } : {}),
     });
     if (!this.projectsLoaded) void this.loadProjects();
+    this.emitSorage({type: "changes", changes: frame.changes, observedAt, wasResync});
   }
 
   private async loadProjects() {
@@ -732,6 +909,8 @@ export class HandoffsWatch {
   private async loadList(filters: HandoffFilters, observedAt?: string) {
     this.listGeneration++;
     const generation = this.listGeneration;
+    this.listNeedsRecovery = false;
+    this.listInFlight = true;
     if (this.lastHandoffsMarker === "") {
       this.needsBaselineReconcile = true;
     }
@@ -740,6 +919,9 @@ export class HandoffsWatch {
     this.listReads = new AbortController();
     const signal = this.listReads.signal;
     const outcome = await this.deps.client.listHandoffs(filters, signal).catch(() => undefined);
+    if (generation === this.listGeneration) {
+      this.listInFlight = false;
+    }
     if (!outcome || signal.aborted || this.disposed || generation !== this.listGeneration) return;
     if (outcome.ok) {
       const rows = outcome.value.handoffs;

@@ -345,3 +345,43 @@ func TestFixtureServiceClientBearerFreeAndActorHeaders(t *testing.T) {
 		}
 	}
 }
+
+func TestFixtureChannelsEndpointsAndCapabilityOverride(t *testing.T) {
+	fx := handoffs.Start(t, handoffs.Options{})
+	client := udsHTTPClient(fx.SocketPath)
+	base := "http://localhost"
+
+	// GET /api/v1/channels?limit=1 returns page 1 with nextCursor.
+	resp, err := client.Get(base + "/api/v1/channels?limit=1")
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("channels list resp=%v err=%v", resp, err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if !strings.Contains(string(body), `"ops-coord"`) || !strings.Contains(string(body), `"ccur-1"`) {
+		t.Fatalf("unexpected channels list body=%s", body)
+	}
+
+	// GET /api/v1/channels/ops-coord/messages embeds CanaryBodyPath and defaults to unhandled only.
+	resp, err = client.Get(base + "/api/v1/channels/ops-coord/messages")
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("channels messages resp=%v err=%v", resp, err)
+	}
+	body, _ = io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if !bytes.Contains(body, []byte(handoffs.CanaryBodyPath)) || !strings.Contains(string(body), `"bodyPending":true`) || strings.Contains(string(body), `"seq":1`) {
+		t.Fatalf("unexpected default channel messages body=%s", body)
+	}
+
+	// SetCapabilities removes channels.read from /aquarium/v1/describe.
+	fx.SetCapabilities([]string{"handoffs", "memos"})
+	resp, err = client.Get(base + "/aquarium/v1/describe")
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("describe resp=%v err=%v", resp, err)
+	}
+	body, _ = io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if strings.Contains(string(body), "channels.read") {
+		t.Fatalf("expected channels.read omitted from describe, got %s", body)
+	}
+}

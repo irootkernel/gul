@@ -1017,3 +1017,203 @@ test("F-04: delayed filtered handoff.list started before Watch marker bump prese
   expect(h.state.list.stale).toBe(false);
   h.watch.dispose();
 });
+
+test("E29-T2-R2: resyncs handoff.list and recovers open detail when Sorage disconnects and recovers while on Channels tab", async () => {
+  let version = 1;
+  const h = watchHarness(invoke => {
+    if (invoke.operation === "handoff.list") {
+      return Response.json({
+        data: {handoffs: [handoffDoc("h-1", {rowVersion: version, title: `Title v${version}`})], nextCursor: null},
+        page: {next_cursor: null},
+      });
+    }
+    if (invoke.operation === "handoff.get") {
+      return Response.json({data: handoffDoc("h-1", {rowVersion: version, title: `Title v${version}`})});
+    }
+    return undefined;
+  });
+
+  // 1. Handoffs loaded + detail open on Handoffs tab.
+  await h.health("usable");
+  await h.push(
+    {type: "ready", subscription: "sub-r2-1"},
+    {
+      type: "snapshot",
+      tool: "sorage",
+      source: "sorage.changes",
+      cursor: "c-1",
+      observed_at: "2026-12-17T01:00:00Z",
+      data: changesData("h-mk-1"),
+    },
+  );
+  h.watch.select("h-1");
+  await settle();
+  expect(h.state.list.rows[0]?.rowVersion).toBe(1);
+  expect(h.state.list.stale).toBe(false);
+  expect(h.state.detail?.status).toBe("ready");
+  expect(h.state.detail?.handoff?.rowVersion).toBe(1);
+  expect(h.state.detail?.stale).toBe(false);
+
+  // 2. Switch to Channels tab -> Handoffs becomes inactive.
+  h.watch.setHandoffsActive(false);
+
+  // 3. Sorage drops to unavailable while on Channels tab.
+  await h.health("unavailable");
+  expect(h.state.connection).toBe("idle");
+  expect(h.state.list.stale).toBe(true);
+  expect(h.state.detail?.status).toBe("unavailable");
+  expect(h.state.detail?.stale).toBe(true);
+
+  // Mutation lands during outage.
+  version = 2;
+  const listCallsBeforeRecovery = h.invokes.filter(i => i.operation === "handoff.list").length;
+  const getCallsBeforeRecovery = h.invokes.filter(i => i.operation === "handoff.get").length;
+
+  // 4. Sorage recovers to compatible/usable while STILL on Channels tab.
+  await h.health("usable");
+  // Must NOT fetch Handoffs data while inactive on Channels tab.
+  expect(h.invokes.filter(i => i.operation === "handoff.list")).toHaveLength(listCallsBeforeRecovery);
+  expect(h.invokes.filter(i => i.operation === "handoff.get")).toHaveLength(getCallsBeforeRecovery);
+  expect(h.state.list.stale).toBe(true);
+  expect(h.state.detail?.status).toBe("unavailable");
+
+  // 5. Watch receives post-recovery snapshot + subsequent non-handoff domain bump while STILL on Channels.
+  await h.push(
+    {type: "ready", subscription: "sub-r2-2"},
+    {
+      type: "snapshot",
+      tool: "sorage",
+      source: "sorage.changes",
+      cursor: "c-rec-1",
+      observed_at: "2026-12-17T01:05:00Z",
+      data: changesData("h-mk-1", {channels: "c1"}),
+    },
+    {
+      type: "snapshot",
+      tool: "sorage",
+      source: "sorage.changes",
+      cursor: "c-rec-2",
+      observed_at: "2026-12-17T01:06:00Z",
+      data: changesData("h-mk-1", {channels: "c2", memos: "m2"}),
+    },
+  );
+  // Non-handoff changes frame MUST NOT clear stale or fetch Handoffs while still on Channels.
+  expect(h.state.connection).toBe("live");
+  expect(h.state.list.stale).toBe(true);
+  expect(h.state.list.observedAt).not.toBe("2026-12-17T01:06:00Z");
+  expect(h.state.detail?.status).toBe("unavailable");
+  expect(h.invokes.filter(i => i.operation === "handoff.list")).toHaveLength(listCallsBeforeRecovery);
+  expect(h.invokes.filter(i => i.operation === "handoff.get")).toHaveLength(getCallsBeforeRecovery);
+
+  // 6. Switch back to Handoffs tab -> MUST reload handoff.list AND recover open detail cleanly!
+  h.watch.setHandoffsActive(true);
+  await settle();
+  expect(h.invokes.filter(i => i.operation === "handoff.list")).toHaveLength(listCallsBeforeRecovery + 1);
+  expect(h.invokes.filter(i => i.operation === "handoff.get")).toHaveLength(getCallsBeforeRecovery + 1);
+  expect(h.state.list.rows[0]?.rowVersion).toBe(2);
+  expect(h.state.list.rows[0]?.title).toBe("Title v2");
+  expect(h.state.list.stale).toBe(false);
+  expect(h.state.detail?.status).toBe("ready");
+  expect(h.state.detail?.handoff?.rowVersion).toBe(2);
+  expect(h.state.detail?.handoff?.title).toBe("Title v2");
+  expect(h.state.detail?.stale).toBe(false);
+  expect(h.state.detail?.refreshing).toBe(false);
+  expect(h.downloads).toHaveLength(0);
+  h.watch.dispose();
+});
+
+test("E29-T2-R2: clears stale incompatible streamFailure on subsequent non-incompatible busy, outage, and lost stream frames", async () => {
+  const h = watchHarness();
+  await h.health("usable");
+  await h.push({type: "ready", subscription: "sub-incompat"});
+
+  // Open stream emits incompatible -> streamFailure becomes "incompatible".
+  await h.push({type: "incompatible", tool: "sorage"});
+  expect(h.state.connection).toBe("incompatibleOpen");
+  expect(h.state.streamFailure).toBe("incompatible");
+  expect(h.watch.watchSnapshot().streamFailure).toBe("incompatible");
+
+  // Subsequent busy state frame on the stream MUST clear stale incompatible streamFailure.
+  await h.push({
+    type: "snapshot",
+    tool: "sorage",
+    source: "sorage.changes",
+    state: "busy",
+    error: {code: "resource_exhausted", class: "busy"},
+  });
+  expect(h.state.connection).toBe("busy");
+  expect(h.state.streamFailure).toBeUndefined();
+  expect(h.watch.watchSnapshot().streamFailure).toBeUndefined();
+
+  // Another incompatible followed by outage -> clears stale incompatible streamFailure.
+  await h.push({type: "incompatible", tool: "sorage"});
+  expect(h.state.streamFailure).toBe("incompatible");
+  await h.push({
+    type: "snapshot",
+    tool: "sorage",
+    source: "sorage.changes",
+    state: "unavailable",
+    error: {code: "broker_down", class: "unavailable"},
+  });
+  expect(h.state.connection).toBe("outage");
+  expect(h.state.streamFailure).toBeUndefined();
+
+  // Another incompatible followed by stream close (lost -> waiting) -> clears stale incompatible streamFailure.
+  await h.push({type: "incompatible", tool: "sorage"});
+  expect(h.state.streamFailure).toBe("incompatible");
+  await h.end();
+  expect(h.state.connection).toBe("waiting");
+  expect(h.state.streamFailure).toBeUndefined();
+
+  h.watch.dispose();
+});
+
+test("E29-T2-R3 local-settle: clears list.stale when Watch stream drops and reconnects with same marker while inactive on Channels", async () => {
+  const h = watchHarness();
+  await h.health("usable");
+  await h.push(
+    {type: "ready", subscription: "sub-s1"},
+    {
+      type: "snapshot",
+      tool: "sorage",
+      source: "sorage.changes",
+      cursor: "c1",
+      observed_at: "2026-12-17T02:00:00Z",
+      data: changesData("h-mk-same"),
+    },
+  );
+  await settle();
+  expect(h.state.list.status).toBe("ready");
+  expect(h.state.list.stale).toBe(false);
+
+  // Switch to Channels (Handoffs inactive).
+  h.watch.setHandoffsActive(false);
+
+  // Watch stream drops while health stays usable -> marks list stale.
+  await h.end();
+  expect(h.state.list.stale).toBe(true);
+
+  // Advance retry timer to reopen Watch stream and deliver same-marker snapshot.
+  h.timers.advance(2_500);
+  await settle();
+  await h.push(
+    {type: "ready", subscription: "sub-s2"},
+    {
+      type: "snapshot",
+      tool: "sorage",
+      source: "sorage.changes",
+      cursor: "c2",
+      observed_at: "2026-12-17T02:01:00Z",
+      data: changesData("h-mk-same"),
+    },
+  );
+  expect(h.state.connection).toBe("live");
+  expect(h.state.list.stale).toBe(false);
+  expect(h.state.list.observedAt).toBe("2026-12-17T02:01:00Z");
+
+  // Switching back to Handoffs shows live, non-stale list cleanly.
+  h.watch.setHandoffsActive(true);
+  await settle();
+  expect(h.state.list.stale).toBe(false);
+  h.watch.dispose();
+});

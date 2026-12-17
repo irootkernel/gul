@@ -793,12 +793,12 @@ func TestCockpitSorageAdminConfigAndLocalOnlyRefusal(t *testing.T) {
 	}
 
 	// All local_only / excluded / unbound operations (including D16 Item 14
-	// Option A & E29-T2 Channels) must be refused with ZERO upstream calls.
+	// Option A & Channel write/ack ops) must be refused with ZERO upstream calls.
 	fx.ResetCalls()
 	for _, op := range []string{
 		"handoff.upload", "handoff.import_path", "handoff.revise.upload", "handoff.revise.path", "handoff.revise.no_change",
 		"handoff.artifact.reveal", "vault.move", "token.rotate", "project.create", "project.bind",
-		"diagnostics.get", "channel.list", "channel.get", "channel.messages", "unknown.sorage.op",
+		"diagnostics.get", "channel.create", "channel.add", "channel.remove", "channel.post", "channel.ack", "channel.close", "unknown.sorage.op",
 	} {
 		f.desktop.invoke(t, router.Request{
 			Tool: domain.ToolSorage, Operation: op, Confirmed: true,
@@ -1214,4 +1214,281 @@ func TestCockpitSorageWatchPollingAndDaemonStopInvalidation(t *testing.T) {
 		t.Fatal(err)
 	}
 	platformRow(t, f.desktop.list(t, string(domain.ToolSorage), ""), domain.ToolSorage, domain.ToolUnavailable)
+}
+
+func TestCockpitSorageChannelsReadOnlyAndCapabilityGate(t *testing.T) {
+	f, fx := newSoragePlatform(t)
+	platformRow(t, f.desktop.list(t, string(domain.ToolSorage), ""), domain.ToolSorage, domain.ToolCompatible)
+
+	// 1. Verify read-only Channel ops across local, desktop, and remote ingresses:
+	// ZERO bodyPath keys, ZERO Canaries, and honest bodyPending/body:null preservation.
+	channelReqs := []router.Request{
+		{Tool: domain.ToolSorage, Operation: "channel.list", Arguments: router.Arguments{Query: map[string]string{"limit": "1"}}},
+		{Tool: domain.ToolSorage, Operation: "channel.list", Arguments: router.Arguments{Query: map[string]string{"state": "open"}}},
+		{Tool: domain.ToolSorage, Operation: "channel.list", Arguments: router.Arguments{Query: map[string]string{"state": "closed"}}},
+		{Tool: domain.ToolSorage, Operation: "channel.get", Arguments: router.Arguments{Params: map[string]string{"channel": "ops-coord"}}},
+		{Tool: domain.ToolSorage, Operation: "channel.messages", Arguments: router.Arguments{Params: map[string]string{"channel": "ops-coord"}}},
+		{Tool: domain.ToolSorage, Operation: "channel.messages", Arguments: router.Arguments{
+			Params: map[string]string{"channel": "ops-coord"},
+			Query:  map[string]string{"all": "true"},
+		}},
+	}
+	for name, browser := range map[string]platformBrowser{"local": f.local, "desktop": f.desktop, "remote": f.remote} {
+		t.Run(name, func(t *testing.T) {
+			for _, req := range channelReqs {
+				raw := browser.invokeNoPace(t, req, http.StatusOK)
+				sorageClean(t, raw)
+				if bytes.Contains(raw, []byte(`"bodyPath"`)) {
+					t.Fatalf("%s %s leaked bodyPath key: %s", name, req.Operation, raw)
+				}
+			}
+		})
+	}
+
+	// 2. Verify channel.list nextCursor pagination (limit=1 -> string -> page 2 null)
+	// and unsafe cursor stripping.
+	cPage1Raw := f.remote.invokeNoPace(t, router.Request{
+		Tool: domain.ToolSorage, Operation: "channel.list",
+		Arguments: router.Arguments{Query: map[string]string{"limit": "1"}},
+	}, http.StatusOK)
+	sorageClean(t, cPage1Raw)
+	cPage1 := decodeInvokeResult(t, cPage1Raw)
+	if cPage1.Page == nil || string(cPage1.Page.NextCursor) != `"ccur-1"` {
+		t.Fatalf("channel.list page1.Page=%+v raw=%s", cPage1.Page, cPage1Raw)
+	}
+	var cCursor string
+	_ = json.Unmarshal(cPage1.Page.NextCursor, &cCursor)
+	cPage2Raw := f.remote.invokeNoPace(t, router.Request{
+		Tool: domain.ToolSorage, Operation: "channel.list",
+		Arguments: router.Arguments{Query: map[string]string{"limit": "1", "cursor": cCursor}},
+	}, http.StatusOK)
+	sorageClean(t, cPage2Raw)
+	cPage2 := decodeInvokeResult(t, cPage2Raw)
+	if cPage2.Page == nil || string(cPage2.Page.NextCursor) != "null" {
+		t.Fatalf("channel.list page2.Page=%+v raw=%s", cPage2.Page, cPage2Raw)
+	}
+
+	fx.SetNextCursorOverride("channel.list", handoffs.CanaryVaultPath)
+	unsafeCurRaw := f.remote.invokeNoPace(t, router.Request{
+		Tool: domain.ToolSorage, Operation: "channel.list",
+		Arguments: router.Arguments{Query: map[string]string{"limit": "1"}},
+	}, http.StatusOK)
+	fx.SetNextCursorOverride("channel.list", "")
+	sorageClean(t, unsafeCurRaw)
+	if res := decodeInvokeResult(t, unsafeCurRaw); res.Page == nil || string(res.Page.NextCursor) != "null" {
+		t.Fatalf("channel.list unsafe cursor not nulled: %+v raw=%s", res.Page, unsafeCurRaw)
+	}
+
+	// 3. Verify channel.get roster & counts (Page == nil).
+	cGetRaw := f.remote.invokeNoPace(t, router.Request{
+		Tool: domain.ToolSorage, Operation: "channel.get",
+		Arguments: router.Arguments{Params: map[string]string{"channel": "ops-coord"}},
+	}, http.StatusOK)
+	sorageClean(t, cGetRaw)
+	cGetRes := decodeInvokeResult(t, cGetRaw)
+	if cGetRes.Page != nil {
+		t.Fatalf("channel.get must have nil Page, got %+v", cGetRes.Page)
+	}
+	var chDetail struct {
+		Channel struct {
+			Name             string `json:"name"`
+			ParticipantCount int    `json:"participantCount"`
+			MessageCount     int    `json:"messageCount"`
+			UnhandledCount   int    `json:"unhandledCount"`
+			Participants     []struct {
+				Handle    string  `json:"handle"`
+				Role      string  `json:"role"`
+				RemovedAt *string `json:"removedAt"`
+			} `json:"participants"`
+		} `json:"channel"`
+	}
+	if err := json.Unmarshal(cGetRes.Data, &chDetail); err != nil ||
+		chDetail.Channel.Name != "ops-coord" || chDetail.Channel.ParticipantCount != 2 ||
+		chDetail.Channel.MessageCount != 3 || chDetail.Channel.UnhandledCount != 2 ||
+		len(chDetail.Channel.Participants) != 3 || chDetail.Channel.Participants[2].RemovedAt == nil {
+		t.Fatalf("channel.get projected payload mismatch: %s (err=%v)", cGetRes.Data, err)
+	}
+
+	// 4. Verify channel.messages: default all=false (unhandled only), explicit all=true
+	// (with host-path redaction preserving /api/v1/changes), after continuation, kind, from,
+	// bodyPending:true + body:null, and Page == nil (never invents nextCursor).
+	defMsgsRaw := f.remote.invokeNoPace(t, router.Request{
+		Tool: domain.ToolSorage, Operation: "channel.messages",
+		Arguments: router.Arguments{Params: map[string]string{"channel": "ops-coord"}},
+	}, http.StatusOK)
+	sorageClean(t, defMsgsRaw)
+	defMsgsRes := decodeInvokeResult(t, defMsgsRaw)
+	if defMsgsRes.Page != nil {
+		t.Fatalf("channel.messages must have nil Page, got %+v", defMsgsRes.Page)
+	}
+	var msgList struct {
+		Items []struct {
+			Seq         int     `json:"seq"`
+			Kind        string  `json:"kind"`
+			From        string  `json:"from"`
+			Body        *string `json:"body"`
+			BodyPending bool    `json:"bodyPending"`
+			Handled     bool    `json:"handled"`
+			HandleNote  *string `json:"handleNote"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(defMsgsRes.Data, &msgList); err != nil || len(msgList.Items) != 2 ||
+		msgList.Items[0].Seq != 2 || msgList.Items[0].Body != nil || !msgList.Items[0].BodyPending ||
+		msgList.Items[1].Seq != 3 {
+		t.Fatalf("default channel.messages mismatch: %s (err=%v)", defMsgsRes.Data, err)
+	}
+
+	allMsgsRaw := f.remote.invokeNoPace(t, router.Request{
+		Tool: domain.ToolSorage, Operation: "channel.messages",
+		Arguments: router.Arguments{
+			Params: map[string]string{"channel": "ops-coord"},
+			Query:  map[string]string{"all": "true"},
+		},
+	}, http.StatusOK)
+	sorageClean(t, allMsgsRaw)
+	if !strings.Contains(string(allMsgsRaw), `"Finished /api/v1/changes adapter at [path redacted]"`) ||
+		!strings.Contains(string(allMsgsRaw), `"Verified at [path redacted]"`) {
+		t.Fatalf("channel.messages host-path redaction mismatch: %s", allMsgsRaw)
+	}
+
+	afterMsgsRaw := f.remote.invokeNoPace(t, router.Request{
+		Tool: domain.ToolSorage, Operation: "channel.messages",
+		Arguments: router.Arguments{
+			Params: map[string]string{"channel": "ops-coord"},
+			Query:  map[string]string{"after": "2", "limit": "5", "kind": "relay_request", "from": "lead"},
+		},
+	}, http.StatusOK)
+	sorageClean(t, afterMsgsRaw)
+	msgList.Items = nil
+	if err := json.Unmarshal(decodeInvokeResult(t, afterMsgsRaw).Data, &msgList); err != nil ||
+		len(msgList.Items) != 1 || msgList.Items[0].Seq != 3 {
+		t.Fatalf("channel.messages after/kind/from mismatch: %s (err=%v)", afterMsgsRaw, err)
+	}
+
+	// 5. Refuse blocking wait/timeout/interval/asUser queries (400) and all Channel write/ack
+	// ops (403) with ZERO upstream calls.
+	fx.ResetCalls()
+	for _, badQuery := range []map[string]string{
+		{"wait": "true"},
+		{"timeout": "30"},
+		{"interval": "1"},
+		{"asUser": "true"},
+	} {
+		f.remote.invokeNoPace(t, router.Request{
+			Tool: domain.ToolSorage, Operation: "channel.messages",
+			Arguments: router.Arguments{Params: map[string]string{"channel": "ops-coord"}, Query: badQuery},
+		}, http.StatusBadRequest)
+	}
+	for _, writeOp := range []string{"channel.create", "channel.add", "channel.remove", "channel.post", "channel.ack", "channel.close"} {
+		f.remote.invoke(t, router.Request{
+			Tool: domain.ToolSorage, Operation: writeOp,
+		}, http.StatusForbidden)
+	}
+	if len(fx.Calls()) != 0 {
+		t.Fatalf("refused wait/write Channel requests leaked upstream calls: %+v", fx.Calls())
+	}
+
+	// 6. Read-budget non-exhaustion: 12 unpaced channel.list calls succeed.
+	for range 12 {
+		raw := f.remote.invokeNoPace(t, router.Request{Tool: domain.ToolSorage, Operation: "channel.list"}, http.StatusOK)
+		sorageClean(t, raw)
+	}
+	assertSorageUpstreamHeaders(t, fx.Calls(), "/api/v1/channels")
+
+	// 7. Watch sorage.changes reflects domains.channels bump on AddChannelMessage.
+	stream := f.remote.openCockpitWatch(t, map[string]any{"tool": "sorage", "focus": "focused"}, 15*time.Second)
+	defer stream.close()
+	frames := make(chan fanin.Frame, 32)
+	go func() {
+		defer close(frames)
+		for {
+			var raw json.RawMessage
+			if err := stream.decode.Decode(&raw); err != nil {
+				return
+			}
+			var fr fanin.Frame
+			if json.Unmarshal(raw, &fr) == nil {
+				frames <- fr
+			}
+		}
+	}()
+	type chMarkerDoc struct {
+		Domains struct {
+			Channels string `json:"channels"`
+		} `json:"domains"`
+	}
+	decodeChMarker := func(fr fanin.Frame) string {
+		raw, _ := json.Marshal(fr.Data)
+		var doc chMarkerDoc
+		if json.Unmarshal(raw, &doc) != nil {
+			return ""
+		}
+		return doc.Domains.Channels
+	}
+	waitChFrame := func(desc string, match func(fanin.Frame) bool) fanin.Frame {
+		t.Helper()
+		deadline := time.NewTimer(8 * time.Second)
+		defer deadline.Stop()
+		tick := time.NewTicker(50 * time.Millisecond)
+		defer tick.Stop()
+		for {
+			select {
+			case fr, ok := <-frames:
+				if !ok {
+					t.Fatalf("Watch closed before %s", desc)
+				}
+				if match(fr) {
+					return fr
+				}
+			case <-tick.C:
+				f.clock.advance(time.Second)
+			case <-deadline.C:
+				t.Fatalf("timed out waiting for %s", desc)
+			}
+		}
+	}
+	snap := waitChFrame("initial sorage.changes snapshot", func(fr fanin.Frame) bool {
+		return fr.Tool == domain.ToolSorage && fr.Source == SorageChangesDataKey && decodeChMarker(fr) != ""
+	})
+	initialChMarker := decodeChMarker(snap)
+	newBody := "Watch channels bump"
+	if !fx.AddChannelMessage("ops-coord", handoffs.ChannelMessageRecord{
+		Kind: "report", From: "worker-1", Body: &newBody, CreatedAt: "2026-12-16T10:20:00Z",
+	}) {
+		t.Fatal("AddChannelMessage failed")
+	}
+	waitChFrame("domains.channels bump", func(fr fanin.Frame) bool {
+		if fr.Tool != domain.ToolSorage || fr.Source != SorageChangesDataKey {
+			return false
+		}
+		mk := decodeChMarker(fr)
+		return mk != "" && mk != initialChMarker
+	})
+
+	// 8. Missing channels.read capability in describe.capabilities fails closed (403)
+	// with ZERO upstream channel calls while handoff.list & memo.list still succeed.
+	fx.SetCapabilities([]string{"handoffs", "memos"})
+	if err := fx.Restart(); err != nil {
+		t.Fatal(err)
+	}
+	platformRow(t, f.desktop.list(t, string(domain.ToolSorage), ""), domain.ToolSorage, domain.ToolCompatible)
+	fx.ResetCalls()
+	for _, req := range []router.Request{
+		{Tool: domain.ToolSorage, Operation: "channel.list"},
+		{Tool: domain.ToolSorage, Operation: "channel.get", Arguments: router.Arguments{Params: map[string]string{"channel": "ops-coord"}}},
+		{Tool: domain.ToolSorage, Operation: "channel.messages", Arguments: router.Arguments{Params: map[string]string{"channel": "ops-coord"}}},
+	} {
+		f.remote.invokeNoPace(t, req, http.StatusForbidden)
+		f.local.invokeNoPace(t, req, http.StatusForbidden)
+	}
+	for _, c := range fx.Calls() {
+		if strings.HasPrefix(c.Path, "/api/v1/channels") {
+			t.Fatalf("capability-absent Channel request leaked upstream call: %+v", c)
+		}
+	}
+	f.remote.invokeNoPace(t, router.Request{Tool: domain.ToolSorage, Operation: "handoff.list"}, http.StatusOK)
+	f.remote.invokeNoPace(t, router.Request{
+		Tool: domain.ToolSorage, Operation: "memo.list",
+		Arguments: router.Arguments{Query: map[string]string{"allProjects": "true"}},
+	}, http.StatusOK)
 }

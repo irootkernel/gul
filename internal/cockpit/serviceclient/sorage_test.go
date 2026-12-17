@@ -247,8 +247,17 @@ func TestSorageK6UDSConnectPollAndGuards(t *testing.T) {
 		t.Fatalf("changes poll calls=%d query=%q, want 1 and empty query", fx.changesCalls.Load(), fx.lastChangesQ.Load())
 	}
 
-	// Request guard rejects local_only, retired Item 14 revise, and deferred
-	// E29-T2 channel routes, and direct client.Do refuses them before dispatch.
+	// Request guard permits the 3 read-only Channel GET routes while rejecting
+	// local_only, retired Item 14 revise, and all Channel write/ack methods.
+	for _, allowed := range []struct{ method, path string }{
+		{http.MethodGet, "/api/v1/channels"},
+		{http.MethodGet, "/api/v1/channels/general"},
+		{http.MethodGet, "/api/v1/channels/general/messages"},
+	} {
+		if err := sorageRequestGuard(allowed.method, allowed.path); err != nil {
+			t.Errorf("sorageRequestGuard(%s %s) = %v, want nil", allowed.method, allowed.path, err)
+		}
+	}
 	for _, blocked := range []struct{ method, path string }{
 		{http.MethodGet, "/api/v1/diagnostics"},
 		{http.MethodPost, "/api/v1/handoffs/upload"},
@@ -257,9 +266,12 @@ func TestSorageK6UDSConnectPollAndGuards(t *testing.T) {
 		{http.MethodPost, "/api/v1/handoffs/h-1/artifact/reveal"},
 		{http.MethodPost, "/api/v1/vault/move"},
 		{http.MethodPost, "/api/v1/token/rotate"},
-		{http.MethodGet, "/api/v1/channels"},
-		{http.MethodGet, "/api/v1/channels/general"},
-		{http.MethodGet, "/api/v1/channels/general/messages"},
+		{http.MethodPost, "/api/v1/channels"},
+		{http.MethodPost, "/api/v1/channels/general/participants"},
+		{http.MethodDelete, "/api/v1/channels/general/participants/worker"},
+		{http.MethodPost, "/api/v1/channels/general/messages"},
+		{http.MethodPost, "/api/v1/channels/general/messages/1/ack"},
+		{http.MethodPost, "/api/v1/channels/general/close"},
 	} {
 		if err := sorageRequestGuard(blocked.method, blocked.path); !errors.Is(err, ErrOperation) {
 			t.Errorf("sorageRequestGuard(%s %s) = %v, want ErrOperation", blocked.method, blocked.path, err)
@@ -270,9 +282,9 @@ func TestSorageK6UDSConnectPollAndGuards(t *testing.T) {
 		params map[string]string
 	}{
 		{"handoff.revise.no_change", map[string]string{"id": "h-1"}},
-		{"channel.list", nil},
-		{"channel.get", map[string]string{"channel": "general"}},
-		{"channel.messages", map[string]string{"channel": "general"}},
+		{"channel.create", nil},
+		{"channel.post", map[string]string{"channel": "general"}},
+		{"channel.ack", map[string]string{"channel": "general"}},
 	} {
 		if resp, err := client.Do(testContext(t), blockedOp.id, Request{Params: blockedOp.params}); !errors.Is(err, ErrOperation) {
 			if resp != nil {

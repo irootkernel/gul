@@ -308,7 +308,7 @@ func (c invocation) consume(resp *serviceclient.Response, op contracts.Operation
 		}
 	}
 	result = Result{Data: data, native: native, Header: headers}
-	if registration.Tool == domain.ToolSorage && (op.ID == "handoff.list" || op.ID == "memo.list") {
+	if registration.Tool == domain.ToolSorage && (op.ID == "handoff.list" || op.ID == "memo.list" || op.ID == "channel.list") {
 		if cursor := projectedSorageNextCursor(data); len(cursor) != 0 {
 			result.Page = &ReadPage{NextCursor: cursor}
 		}

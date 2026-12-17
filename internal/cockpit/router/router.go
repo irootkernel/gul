@@ -152,6 +152,7 @@ func classify(err error) *Failure {
 // operation ID. RemoteClass names the independently approved §10 class.
 type Policy struct {
 	RemoteClass  string
+	Requires     string
 	QueryFields  []string
 	BodyFields   []string
 	ValidateBody func(map[string]any) bool
@@ -547,7 +548,8 @@ func (c invocation) operation(id string) (contracts.Operation, Policy, *Failure)
 		library && !c.checkLibraryOperation(op, policy, read) {
 		return op, policy, denied()
 	}
-	if op.Requires != "" && !c.target.Service.HasCapability(op.Requires) {
+	if (op.Requires != "" && !c.target.Service.HasCapability(op.Requires)) ||
+		(policy.Requires != "" && !c.target.Service.HasCapability(policy.Requires)) {
 		return op, policy, denied()
 	}
 	switch c.haeryongContent(op) {

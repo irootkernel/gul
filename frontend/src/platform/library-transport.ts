@@ -79,8 +79,8 @@ export type MulgaeInvoke =
   | {tool: "mulgae"; workspace: string; operation: "findings"; cli: MulgaeReads["findings"]; worktree_ref?: never; arguments?: never}
   | {tool: "mulgae"; workspace: string; operation: "read-finding"; cli: MulgaeReads["read-finding"]; worktree_ref?: never; arguments?: never}
   | {tool: "mulgae"; workspace: string; operation: "read-report"; cli: MulgaeReads["read-report"]; worktree_ref?: never; arguments?: never};
-// Closed union of admitted Sorage Handoff/Memo/Project/Identity Invoke operations (E28-T2/T3).
-// Excludes compose, upload, import-path, revise, reveal, diagnostics, and admin_config.
+// Closed union of admitted Sorage Handoff/Memo/Channel/Project/Identity Invoke operations (E28-T2/T3, E29-T2).
+// Excludes compose, upload, import-path, revise, reveal, diagnostics, Channel writes/wait/ack, and admin_config.
 // Browsers never send Idempotency-Mode directly; recover: true instructs Gul's router to inject replay-only.
 export type SorageInvoke =
   | {tool: "sorage"; operation: "runtime.identity"; arguments?: {params?: never; query?: never; headers?: never; body?: never}; confirmed?: never; key?: never; recover?: never; workspace?: never; worktree_ref?: never; cli?: never}
@@ -106,7 +106,10 @@ export type SorageInvoke =
   | {tool: "sorage"; operation: "memo.update"; key: string; recover?: true; arguments: {params: {id: string}; body: {expectedRowVersion: number; title?: string; body?: string}}; confirmed?: never; workspace?: never; worktree_ref?: never; cli?: never}
   | {tool: "sorage"; operation: "memo.done"; key: string; recover?: true; arguments: {params: {id: string}; body: {expectedRowVersion: number}}; confirmed?: never; workspace?: never; worktree_ref?: never; cli?: never}
   | {tool: "sorage"; operation: "memo.dismiss"; key: string; recover?: true; arguments: {params: {id: string}; body: {expectedRowVersion: number}}; confirmed?: never; workspace?: never; worktree_ref?: never; cli?: never}
-  | {tool: "sorage"; operation: "memo.reopen"; key: string; recover?: true; arguments: {params: {id: string}; body: {expectedRowVersion: number}}; confirmed?: never; workspace?: never; worktree_ref?: never; cli?: never};
+  | {tool: "sorage"; operation: "memo.reopen"; key: string; recover?: true; arguments: {params: {id: string}; body: {expectedRowVersion: number}}; confirmed?: never; workspace?: never; worktree_ref?: never; cli?: never}
+  | {tool: "sorage"; operation: "channel.list"; arguments?: {query?: Record<string, string>}; confirmed?: never; key?: never; recover?: never; workspace?: never; worktree_ref?: never; cli?: never}
+  | {tool: "sorage"; operation: "channel.get"; arguments: {params: {channel: string}}; confirmed?: never; key?: never; recover?: never; workspace?: never; worktree_ref?: never; cli?: never}
+  | {tool: "sorage"; operation: "channel.messages"; arguments: {params: {channel: string}; query?: Record<string, string>}; confirmed?: never; key?: never; recover?: never; workspace?: never; worktree_ref?: never; cli?: never};
 export type SorageWatch = {tool: "sorage"; focus: CockpitFocus};
 export type SorageDownload = {tool: "sorage"; operation: "handoff.content"; arguments: {params: {id: string}; headers?: {Range?: string; "If-Range"?: string}}};
 type HaepariWatch = {tool: "haepari"; job?: string; focus: CockpitFocus};

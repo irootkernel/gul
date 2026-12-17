@@ -260,6 +260,24 @@ func TestSorageProjectionsStripCanariesAndForbidRemoteFieldsFallback(t *testing.
 			forbid: []string{"CANARY", "senderPathSnapshot"},
 		},
 		{
+			id:     "channel.list",
+			data:   `{"items":[{"id":"c-1","name":"ops /Users/CANARY/ch","title":"Ops /api/v1/channels at /Users/CANARY/doc","state":"open","main":"lead@/Users/CANARY","createdAt":"2026-12-16T10:00:00Z","closedAt":null,"vaultPath":"/Users/CANARY/vault"}],"nextCursor":"ccur-1"}`,
+			want:   []string{`"id":"c-1"`, `"name":"ops [path redacted]"`, `"title":"Ops /api/v1/channels at [path redacted]"`, `"main":"lead@[path redacted]"`, `"state":"open"`, `"nextCursor":"ccur-1"`},
+			forbid: []string{"CANARY", "vaultPath"},
+		},
+		{
+			id:     "channel.get",
+			data:   `{"channel":{"id":"c-1","name":"ops","title":"Ops Channel","state":"open","main":"lead","participantCount":2,"messageCount":3,"unhandledCount":1,"participants":[{"handle":"lead","role":"main","addedAt":"2026-12-16T10:00:00Z","removedAt":null,"workspacePath":"/Users/CANARY/ws"},{"handle":"worker@/Users/CANARY/dir","role":"worker","addedAt":"2026-12-16T10:01:00Z","removedAt":null}],"createdAt":"2026-12-16T10:00:00Z","closedAt":null,"vaultPath":"/Users/CANARY/vault"}}`,
+			want:   []string{`"id":"c-1"`, `"participantCount":2`, `"messageCount":3`, `"unhandledCount":1`, `"handle":"worker@[path redacted]"`, `"role":"worker"`},
+			forbid: []string{"CANARY", "vaultPath", "workspacePath"},
+		},
+		{
+			id:     "channel.messages",
+			data:   `{"items":[{"seq":1,"kind":"report","from":"worker@/Users/CANARY/a","to":"lead@/Users/CANARY/b","ref":"ref:/Users/CANARY/c","body":"Report /api/v1/channels from /Users/CANARY/src/a.go","bodyPath":"/Users/CANARY/.sorage/vault/channels/1.md","bodyPending":false,"handled":true,"handledAt":"2026-12-16T10:05:00Z","handleNote":"Checked /Users/CANARY/note","createdAt":"2026-12-16T10:02:00Z"},{"seq":2,"kind":"question","from":"worker","to":null,"ref":null,"body":null,"bodyPath":"/Users/CANARY/.sorage/vault/channels/2.md","bodyPending":true,"handled":false,"handledAt":null,"handleNote":null,"createdAt":"2026-12-16T10:06:00Z"}]}`,
+			want:   []string{`"seq":1`, `"kind":"report"`, `"from":"worker@[path redacted]"`, `"to":"lead@[path redacted]"`, `"ref":"ref:[path redacted]"`, `"body":"Report /api/v1/channels from [path redacted]"`, `"handleNote":"Checked [path redacted]"`, `"seq":2`, `"body":null`, `"bodyPending":true`, `"handled":false`},
+			forbid: []string{"CANARY", "bodyPath"},
+		},
+		{
 			id:     "config.update",
 			data:   `{"key":"ui.pageSize","value":50,"configRevision":2,"etag":"sha256:abc","configFile":"/Users/CANARY/config.yaml"}`,
 			want:   []string{`"key":"ui.pageSize"`, `"configRevision":2`},
@@ -280,6 +298,16 @@ func TestSorageProjectionsStripCanariesAndForbidRemoteFieldsFallback(t *testing.
 				}
 				raw, err = ProjectLocal(got)
 			} else {
+				// Verify BOTH local and remote projections strip canaries (e.g. bodyPath on local ingress too).
+				localRaw, localErr := ProjectLocal(got)
+				if localErr != nil {
+					t.Fatalf("project local %s: %v", tc.id, localErr)
+				}
+				for _, f := range tc.forbid {
+					if strings.Contains(string(localRaw), f) {
+						t.Errorf("%s local projection leaked %q in %s", tc.id, f, localRaw)
+					}
+				}
 				raw, err = ProjectRemote(got)
 			}
 			if err != nil {
@@ -300,7 +328,7 @@ func TestSorageProjectionsStripCanariesAndForbidRemoteFieldsFallback(t *testing.
 }
 
 func TestSorageAdmittedOperationAllowlist(t *testing.T) {
-	for _, allowed := range []string{"runtime.identity", "runtime.changes", "project.list", "handoff.list", "handoff.content", "memo.add", "runtime.reload"} {
+	for _, allowed := range []string{"runtime.identity", "runtime.changes", "project.list", "handoff.list", "handoff.content", "memo.add", "runtime.reload", "channel.list", "channel.get", "channel.messages"} {
 		if !SorageAdmittedOperation(allowed) {
 			t.Errorf("SorageAdmittedOperation(%q) = false, want true", allowed)
 		}
@@ -309,7 +337,7 @@ func TestSorageAdmittedOperationAllowlist(t *testing.T) {
 		"", "unknown.op", "diagnostics.get", "handoff.upload", "handoff.import_path",
 		"handoff.revise.upload", "handoff.revise.path", "handoff.revise.no_change",
 		"handoff.artifact.reveal", "vault.move", "token.rotate", "project.create", "project.bind",
-		"channel.list", "channel.get", "channel.messages",
+		"channel.create", "channel.add", "channel.remove", "channel.post", "channel.ack", "channel.close",
 	} {
 		if SorageAdmittedOperation(denied) {
 			t.Errorf("SorageAdmittedOperation(%q) = true, want false", denied)
@@ -362,6 +390,12 @@ func TestSorageProjectionPreservesUserTextAndNullsUnsafeCursor(t *testing.T) {
 			data:   `{"handoffs":[],"nextCursor":"aq:sorage:credential:CANARY"}`,
 			want:   []string{`"nextCursor":null`},
 			forbid: []string{"CANARY", "aq:sorage:credential:"},
+		},
+		{
+			id:     "channel.list",
+			data:   `{"items":[{"id":"c1","name":"ops","title":"Ops /api/v1/channels","state":"open","main":"lead","createdAt":"2026-12-16T10:00:00Z","closedAt":null}],"nextCursor":"/Users/CANARY/cursor"}`,
+			want:   []string{`"title":"Ops /api/v1/channels"`, `"nextCursor":null`},
+			forbid: []string{"CANARY"},
 		},
 	} {
 		t.Run(tc.id, func(t *testing.T) {

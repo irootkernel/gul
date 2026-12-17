@@ -468,6 +468,39 @@ GUL_E29_SORAGE_V016_BIN=/Volumes/RootKernel/RootKernel/aquarium-tools/.producer-
   ./internal/host -run 'TestSorageEPIC026|TestSorageV016'
 ```
 
+### E29-T2 Read-only Sorage Channels
+
+E29-T2 admits strictly read-only Sorage Channels (`channel.list`,
+`channel.get`, `channel.messages` under `REQ-SORAGE-008`) gated explicitly on
+`describe.capabilities` containing `"channels.read"`, strips `bodyPath`
+(`mac_only`) on both local and remote ingresses, and adds the read-only
+**"채널"** (`channels`) sub-view inside `"handoffs-memos"` sharing the single
+`sorage.changes` Watch stream per tab (`domains.channels` invalidation +
+`resync`, zero second Watch stream, zero write/wait/ack controls).
+
+Focused verification commands:
+
+```sh
+bash scripts/with-test-go.sh make generate-frontend && bash scripts/with-test-go.sh make frontend-check
+bun run typecheck && bun test
+env -u GUL_E29_SORAGE_BIN -u GUL_E29_SORAGE_V016_BIN bash scripts/with-test-go.sh go test -race -count=1 \
+  ./internal/cockpit/... ./internal/delivery/web ./internal/archtest ./test/acceptance/handoffs
+env -u GUL_E29_SORAGE_BIN -u GUL_E29_SORAGE_V016_BIN bash scripts/with-test-go.sh go test -race -count=1 \
+  ./internal/host -run 'TestCockpitSorage|TestSorage|TestCockpitE28'
+GUL_E29_SORAGE_BIN=/Volumes/RootKernel/RootKernel/aquarium-tools/.producer-packets/init06-bins/sorage-epic026/sorage \
+GUL_E29_SORAGE_V016_BIN=/Volumes/RootKernel/RootKernel/aquarium-tools/.producer-packets/init06-bins/sorage-v0.1.6/sorage \
+  bash scripts/with-test-go.sh go test -race -count=1 -v ./internal/host -run 'TestSorageEPIC026|TestSorageV016'
+bash scripts/check-sot.sh && node scripts/test-sot.mjs && git diff --check
+```
+
+`TestSorageEPIC026RealUDSAdapter` seeds open and closed Channels, participants,
+and handled/unhandled messages via the isolated `sorage-epic026` copy under
+`/private/tmp/e29-*` and verifies live UDS `channel.list` (`state`,
+`nextCursor`), `channel.get`, `channel.messages` (`all=false` default,
+`all=true`, `after`, `limit`, `kind`, `from`), `domains.channels` Watch marker
+bumps, zero `bodyPath`/host-path leaks, zero `Authorization` headers, and
+`Aquarium-Actor: user`.
+
 ### E28-T1 Sorage `/api/v1` adapter and contract (superseded by E29-T1)
 
 Historical E28 Phase 1 record: E28-T1 ran against the interim `sorage v0.1.6`

@@ -177,6 +177,7 @@ test("the Handoffs·Memos route mounts HandoffsMemosArea with its sub-view tabs 
   expect(mounted).toContain('data-handoffs-memos-area=""');
   expect(mounted).toContain('data-handoffs-subview-tab="handoffs"');
   expect(mounted).toContain('data-handoffs-subview-tab="memos"');
+  expect(mounted).toContain('data-handoffs-subview-tab="channels"');
   expect(mounted).toContain('data-handoffs-state="loading"');
   expect(mounted).not.toContain(cockpitCopy.unbuilt);
   const bare = view(createReadClients(transport));

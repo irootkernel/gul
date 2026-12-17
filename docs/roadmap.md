@@ -5,7 +5,7 @@
 | Role | Sole authority for task identity, order, status, dependencies, and phase |
 | Revision | 2026-12-02 Registered D50 and E20-T0 for Dolgorae-optional cockpit operation in INIT-02 after Epic E19 and INIT-01 completion (`6c33308`). E18..E33 were registered on 2026-11-29 under D31..D46 |
 | Active Task | None |
-| Next | E29-T2 |
+| Next | E29-T3 |
 | Required provider | Dolgorae v2 daemon over the verified local Unix socket by default (D32); from E20-T0 onward Dolgorae is optional at runtime and can be disabled or set to manual start without blocking other cockpit areas (D50) |
 
 The E14 assembly and E2-T0 published v0.1.3 qualification are historical. Section 6 records the cutover shipped in Gul v0.1.0.
@@ -960,7 +960,7 @@ work, and E29-T3 delivers the parity record.
 | Task | Phase | Status | Predecessors | Owned result and verification |
 | --- | --- | --- | --- | --- |
 | E29-T1 | Post-release | Completed | E28-T3; K6: Sorage service profile | Switch the Sorage adapter to the delivered service profile: socket or dedicated client credential, client context, describe, manifest with error table, poll mode with change markers, discovery through the daemon runtime file, attachment disposition |
-| E29-T2 | Post-release | Planned | E29-T1 | Channel reads, read-only |
+| E29-T2 | Post-release | Completed | E29-T1 | Channel reads, read-only |
 | E29-T3 | Post-release | Planned | E29-T2 | Sorage parity gate and INIT-06 acceptance (D42): Handoff and Memo parity qualified against the retiring Web UI's journeys on a real isolated Sorage home with the pinned delivered EPIC-026 build, through the INIT-06 scenarios, and the parity record handed to Sorage for Master's parity record that opens Sorage EPIC-027 |
 
 ### E30: Prepare cross-tool correlation (INIT-07)

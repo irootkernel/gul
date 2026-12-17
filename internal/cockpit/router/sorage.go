@@ -7,7 +7,7 @@ import (
 	"github.com/rootkernel/gul/internal/domain"
 )
 
-// SorageReadInvoke reports whether an Invoke targets one of the eleven admitted
+// SorageReadInvoke reports whether an Invoke targets one of the fourteen admitted
 // read-only Sorage /api/v1 operations eligible for the browser read budget.
 // read_with_effect (handoff.content) and all mutations are excluded.
 func SorageReadInvoke(input Input) bool {
@@ -31,8 +31,10 @@ func sorageAdmittedOperation(id string) bool {
 // SoragePolicies returns the reviewed Gul-side router policies for Sorage
 // Gate K6 /api/v1. Handoff routes inject asUser=true; Memo routes keep strictly
 // closed query/body schemas without asUser and support key-replay-only
-// recovery; local_only routes and unbound operations (including Channel reads
-// reserved for E29-T2 and handoff.revise.*) remain unbound.
+// recovery; Channel reads (channel.list, channel.get, channel.messages) are
+// strictly read-only, gated on the channels.read capability, and forbid wait/
+// timeout/interval and all Channel writes; local_only routes and unbound
+// operations (including handoff.revise.*) remain unbound.
 func SoragePolicies() map[string]Policy {
 	schemas := []string{string(contracts.ProfileSorage)}
 	memoReplay := func(_ string, args Arguments) (Arguments, error) { return args, nil }
@@ -87,6 +89,23 @@ func SoragePolicies() map[string]Policy {
 		"memo.get": {
 			RemoteClass:     "read",
 			QueryFields:     []string{"projectId"},
+			ResponseSchemas: schemas,
+		},
+		"channel.list": {
+			RemoteClass:     "read",
+			Requires:        "channels.read",
+			QueryFields:     []string{"state", "limit", "cursor"},
+			ResponseSchemas: schemas,
+		},
+		"channel.get": {
+			RemoteClass:     "read",
+			Requires:        "channels.read",
+			ResponseSchemas: schemas,
+		},
+		"channel.messages": {
+			RemoteClass:     "read",
+			Requires:        "channels.read",
+			QueryFields:     []string{"all", "after", "from", "kind", "limit"},
 			ResponseSchemas: schemas,
 		},
 

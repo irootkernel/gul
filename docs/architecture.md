@@ -2219,28 +2219,37 @@ with live `/aquarium/v1/describe` and `/aquarium/v1/operations` discovery.
   against OpenAPI 3.1 mutual-exclusion constraints (`not.required` /
   `not.anyOf` in `contracts/manifest.go` covering `handoff.revise.path` vs
   `handoff.revise.no_change`). Gul enforces the D16 remote ceiling independent
-  of manifest flags: 11 remote `read` operations (`runtime.identity`,
+  of manifest flags: 14 remote `read` operations (`runtime.identity`,
   `runtime.changes`, `project.list`, `project.get`, `handoff.list`,
   `handoff.get`, `handoff.artifact`, `handoff.review_note.get`,
-  `handoff.events`, `memo.list`, `memo.get`), 1 remote `read_with_effect`
-  download (`handoff.content`), 7 remote Handoff `action` operations, 5 remote
-  Memo `action` operations (`key-replay-only`), 3 remote `destructive` Handoff
-  operations (step-up + confirmation), and 7 Mac-local `admin_config`
-  operations (`remote: false`, step-up + confirmation). Item 14 Option A
-  retired operations (`handoff.upload`, `handoff.import_path`,
+  `handoff.events`, `memo.list`, `memo.get`, plus E29-T2 read-only
+  `channel.list`, `channel.get`, `channel.messages` gated explicitly on
+  `HasCapability("channels.read")` via `Policy.Requires`), 1 remote
+  `read_with_effect` download (`handoff.content`), 7 remote Handoff `action`
+  operations, 5 remote Memo `action` operations (`key-replay-only`), 3 remote
+  `destructive` Handoff operations (step-up + confirmation), and 7 Mac-local
+  `admin_config` operations (`remote: false`, step-up + confirmation). Item 14
+  Option A retired operations (`handoff.upload`, `handoff.import_path`,
   `handoff.revise.upload`, `handoff.revise.path`, `handoff.revise.no_change`,
-  `diagnostics.get`, etc.) and E29-T2 Channel reads (`channel.*`) remain
-  unbound and refused with zero upstream calls. `ToolSorage` is excluded from
-  flat `RemoteFields` fallback; `sorage_projection.go` applies closed recursive
-  allowlists on every ingress (including `runtime.changes` `{epoch, marker,
-  domains: {handoffs, memos, channels}}`), stripping host paths, internal
-  handles, and native error text. `router/router.go` checks
-  `contracts.SorageAdmittedOperation` before resolving, and `router/dispatch.go`
-  extracts camelCase `data.nextCursor` (`string` or explicit `null`, stripping
-  unsafe values) into `Result.Page.NextCursor` exclusively for `handoff.list`
-  and `memo.list`.
+  `diagnostics.get`, etc.) remain unbound, and Channel write/ack IDs
+  (`channel.create`, `channel.add`, `channel.remove`, `channel.post`,
+  `channel.ack`, `channel.close` — absent from the K6 service profile) along
+  with `wait`/`timeout`/`interval` queries are refused with zero upstream calls. `ToolSorage` is excluded
+  from flat `RemoteFields` fallback; `sorage_projection.go` applies closed
+  recursive allowlists on every ingress (including `runtime.changes` `{epoch,
+  marker, domains: {handoffs, memos, channels}}` and read-only Channels,
+  unconditionally stripping `bodyPath` on both local and remote ingresses,
+  preserving `body` / `bodyPending`, and redacting embedded host paths on
+  `name`/`title`/`main`/`handle`/`from`/`to`/`ref`/`body`/`handleNote`),
+  stripping host paths, internal handles, and native error text.
+  `router/router.go` checks `contracts.SorageAdmittedOperation` before
+  resolving, and `router/dispatch.go` extracts camelCase `data.nextCursor`
+  (`string` or explicit `null`, stripping unsafe values) into
+  `Result.Page.NextCursor` exclusively for `handoff.list`, `memo.list`, and
+  `channel.list` (`channel.messages` uses integer `after` sequence continuation
+  with `Page == nil`).
 - **Router headers, K6 preconditions, download proxy, and budgets.**
-  `delivery/api/cockpit.go` routes the 11 admitted Sorage reads onto the
+  `delivery/api/cockpit.go` routes the 14 admitted Sorage reads onto the
   browser read budget and raises the JSON control body cap to `576 KiB`
   exclusively for `memo.add` / `memo.update` (keeping other cockpit controls at
   `256 KiB`). `Aquarium-Passive-Read: 1` is sent strictly on background
@@ -2267,15 +2276,24 @@ with live `/aquarium/v1/describe` and `/aquarium/v1/operations` discovery.
   `SorageEvents()` polls only `runtime.changes`, forbids Sorage CLI `os/exec`
   fallbacks, retired compose/upload/revise routing, `diagnostics` polling, and
   `state/api-token` references in production code.
-- **Handoffs and Memos views and `R2-20` persistence boundary (E28-T2/T3,
-  E29-T1).** `HandoffsMemosArea` (`frontend/src/handoffs-view.tsx`) hosts two
-  independent sub-views (`HandoffsView` and `MemosView`) with zero
-  cross-refresh: `HandoffsWatch` (`frontend/src/handoffs-watch.ts`) subscribes
-  to `sorage.changes` (`domains.handoffs`), `resync`, and `binding_lost` to
-  trigger domain-scoped `handoff.list` Invoke refreshes while preserving
-  non-clobbering `newUpdates` notices on filtered/paginated views, and
-  `handoffs-view.tsx` rechecks the confirmed `rowVersion` inside `handleStepUp`
-  rejection handling (`E28-FB-002`). Memos (`frontend/src/memos-*.ts(x)`) uses
+- **Handoffs, Memos, and read-only Channels views and `R2-20` persistence
+  boundary (E28-T2/T3, E29-T1/T2).** `HandoffsMemosArea`
+  (`frontend/src/handoffs-view.tsx`) hosts three sub-views (`HandoffsView`,
+  `MemosView`, and E29-T2 read-only `ChannelsView` in
+  `frontend/src/channels-{model,client,view}.ts(x)`): `SorageWatchedArea` shares
+  one single `HandoffsWatch` (`sorage.changes`) stream per tab across Handoffs
+  (`domains.handoffs`) and Channels (`domains.channels`) with zero second Watch
+  stream per tab, while Memos remains Watch-free. `HandoffsWatch`
+  (`frontend/src/handoffs-watch.ts`) subscribes to `sorage.changes`, `resync`,
+  and `binding_lost` to trigger domain-scoped `handoff.list` and `channel.list`
+  Invoke refreshes while preserving non-clobbering `newUpdates` notices on
+  filtered/paginated views, and `ChannelsView` renders read-only Channel
+  metadata, participant rosters, `all=false`/`all=true` + `kind` + `from`
+  filters, integer `after` sequence continuation, escaped/text-only bodies,
+  honest `bodyPending`/`body: null` states, zero write/wait/ack controls, and
+  zero browser storage (`REQ-SORAGE-008`). `handoffs-view.tsx` rechecks the
+  confirmed `rowVersion` inside `handleStepUp` rejection handling (`E28-FB-002`).
+  Memos (`frontend/src/memos-*.ts(x)`) uses
   explicit reads only (no Watch/polling) through `CockpitInvokeQueue` and direct
   (unqueued) `Invoke` calls for the five `key-replay-only` mutations (unversioned
   `memo.add` plus four `expectedRowVersion`-checked mutations `memo.update`,

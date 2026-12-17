@@ -36,6 +36,7 @@ const (
 	CanarySenderPath    = "/Users/canary/unregistered/sender-dir"
 	CanaryWorkspaceKey  = "wskey-canary-internal-99"
 	CanaryStorageKey    = "/var/canary/vault/artifacts/h-1/r-1.md"
+	CanaryBodyPath      = "/Users/canary/.sorage/vault/channels/ch-001/msg-1.md"
 	CanaryVaultPath     = "/Users/canary/.sorage/vault"
 	CanaryNativeErrText = "NATIVE_ERROR_LEAK_CANARY_/Users/canary/.sorage/state/api-token"
 )
@@ -49,6 +50,7 @@ var Canaries = []string{
 	CanarySenderPath,
 	CanaryWorkspaceKey,
 	CanaryStorageKey,
+	CanaryBodyPath,
 	CanaryVaultPath,
 	CanaryNativeErrText,
 	StateTokenCanary,
@@ -123,6 +125,40 @@ type ProjectRecord struct {
 	UpdatedAt   string
 }
 
+type ChannelParticipantRecord struct {
+	Handle    string
+	Role      string
+	AddedAt   string
+	RemovedAt string
+}
+
+type ChannelMessageRecord struct {
+	Seq         int
+	Kind        string
+	From        string
+	To          string
+	Ref         string
+	Body        *string
+	BodyPath    string
+	BodyPending bool
+	Handled     bool
+	HandledAt   string
+	HandleNote  string
+	CreatedAt   string
+}
+
+type ChannelRecord struct {
+	ID           string
+	Name         string
+	Title        string
+	State        string
+	Main         string
+	Participants []ChannelParticipantRecord
+	Messages     []ChannelMessageRecord
+	CreatedAt    string
+	ClosedAt     string
+}
+
 type faultRule struct {
 	status int
 	code   string
@@ -155,6 +191,8 @@ type Fixture struct {
 	projects            []ProjectRecord
 	handoffs            []*HandoffRecord
 	memos               []*MemoRecord
+	channels            []*ChannelRecord
+	capabilities        []string
 	memoReplays         map[string]memoReplayEntry
 	faults              map[string]faultRule
 	nextCursorOverrides map[string]string
@@ -346,6 +384,89 @@ func (f *Fixture) seedDefault() {
 			UpdatedAt:  now,
 		},
 	}
+	msg1Body := "Finished /api/v1/changes adapter at /Users/canary/work/adapter.go"
+	msg3Body := "Please review page continuation next."
+	closedBody := "Release notes archived."
+	f.channels = []*ChannelRecord{
+		{
+			ID:        "33333333-3333-4333-8333-333333333331",
+			Name:      "ops-coord",
+			Title:     "Operations Coordination",
+			State:     "open",
+			Main:      "lead",
+			CreatedAt: now,
+			Participants: []ChannelParticipantRecord{
+				{Handle: "lead", Role: "main", AddedAt: now},
+				{Handle: "worker-1", Role: "worker", AddedAt: now},
+				{Handle: "judge-1", Role: "judge", AddedAt: now, RemovedAt: later},
+			},
+			Messages: []ChannelMessageRecord{
+				{
+					Seq:         1,
+					Kind:        "report",
+					From:        "worker-1",
+					To:          "lead",
+					Ref:         "E29-T1",
+					Body:        &msg1Body,
+					BodyPath:    CanaryBodyPath,
+					BodyPending: false,
+					Handled:     true,
+					HandledAt:   later,
+					HandleNote:  "Verified at /Users/canary/notes/ack.txt",
+					CreatedAt:   now,
+				},
+				{
+					Seq:         2,
+					Kind:        "question",
+					From:        "worker-1",
+					To:          "",
+					Ref:         "E29-T2",
+					Body:        nil,
+					BodyPath:    CanaryBodyPath,
+					BodyPending: true,
+					Handled:     false,
+					CreatedAt:   later,
+				},
+				{
+					Seq:         3,
+					Kind:        "relay_request",
+					From:        "lead",
+					To:          "worker-1",
+					Ref:         "",
+					Body:        &msg3Body,
+					BodyPath:    CanaryBodyPath,
+					BodyPending: false,
+					Handled:     false,
+					CreatedAt:   "2026-12-16T10:10:00Z",
+				},
+			},
+		},
+		{
+			ID:        "33333333-3333-4333-8333-333333333332",
+			Name:      "release-archive",
+			Title:     "Closed Release Room",
+			State:     "closed",
+			Main:      "lead",
+			CreatedAt: "2026-12-15T10:00:00Z",
+			ClosedAt:  "2026-12-15T12:00:00Z",
+			Participants: []ChannelParticipantRecord{
+				{Handle: "lead", Role: "main", AddedAt: "2026-12-15T10:00:00Z"},
+			},
+			Messages: []ChannelMessageRecord{
+				{
+					Seq:         1,
+					Kind:        "report",
+					From:        "lead",
+					Body:        &closedBody,
+					BodyPath:    CanaryBodyPath,
+					BodyPending: false,
+					Handled:     true,
+					HandledAt:   "2026-12-15T11:00:00Z",
+					CreatedAt:   "2026-12-15T10:30:00Z",
+				},
+			},
+		},
+	}
 }
 
 func (f *Fixture) Registration() domain.ToolRegistration {
@@ -529,6 +650,43 @@ func (f *Fixture) ResetCalls() {
 	f.mu.Unlock()
 }
 
+// SetCapabilities overrides the capabilities advertised by /aquarium/v1/describe
+// (pass nil to restore the default ["handoffs", "memos", "channels.read"]).
+func (f *Fixture) SetCapabilities(caps []string) {
+	f.mu.Lock()
+	if caps == nil {
+		f.capabilities = nil
+	} else {
+		f.capabilities = append([]string(nil), caps...)
+	}
+	f.mu.Unlock()
+}
+
+// AddChannelMessage appends a message to the named/UUID Channel, bumping the
+// domains.channels marker in runtime.changes.
+func (f *Fixture) AddChannelMessage(channelKey string, msg ChannelMessageRecord) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	ch := f.findChannelLocked(channelKey)
+	if ch == nil {
+		return false
+	}
+	if msg.Seq <= 0 {
+		maxSeq := 0
+		for _, m := range ch.Messages {
+			if m.Seq > maxSeq {
+				maxSeq = m.Seq
+			}
+		}
+		msg.Seq = maxSeq + 1
+	}
+	if msg.BodyPath == "" {
+		msg.BodyPath = CanaryBodyPath
+	}
+	ch.Messages = append(ch.Messages, msg)
+	return true
+}
+
 func (f *Fixture) AddHandoff(h HandoffRecord) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -582,6 +740,12 @@ func (f *Fixture) serveHTTP(w http.ResponseWriter, r *http.Request) {
 
 	// Gate K6 live Aquarium discovery endpoints (bearer-free over UDS).
 	if r.Method == http.MethodGet && r.URL.Path == "/aquarium/v1/describe" {
+		f.mu.Lock()
+		caps := f.capabilities
+		f.mu.Unlock()
+		if caps == nil {
+			caps = []string{"handoffs", "memos", "channels.read"}
+		}
 		writeJSON(w, http.StatusOK, map[string]any{
 			"schema":       "aquarium.describe/v1",
 			"tool":         string(domain.ToolSorage),
@@ -602,7 +766,7 @@ func (f *Fixture) serveHTTP(w http.ResponseWriter, r *http.Request) {
 				"marker":    contracts.SorageChangesPollEvent.Marker,
 			}},
 			"required_headers": []string{},
-			"capabilities":     []string{"handoffs", "memos", "channels.read"},
+			"capabilities":     caps,
 			"content_origins":  []string{},
 		})
 		return
@@ -696,6 +860,13 @@ func (f *Fixture) serveHTTP(w http.ResponseWriter, r *http.Request) {
 		f.handleMemoUpdate(w, r, strings.TrimPrefix(path, "/api/v1/memos/"), bodyBytes)
 	case r.Method == http.MethodPost && strings.HasPrefix(path, "/api/v1/memos/"):
 		f.handleMemoStateMutation(w, r, path, bodyBytes)
+	case r.Method == http.MethodGet && path == "/api/v1/channels":
+		f.handleChannelList(w, r)
+	case r.Method == http.MethodGet && strings.HasPrefix(path, "/api/v1/channels/") && strings.HasSuffix(path, "/messages"):
+		chKey := trimMiddle(path, "/api/v1/channels/", "/messages")
+		f.handleChannelMessages(w, r, chKey)
+	case r.Method == http.MethodGet && strings.HasPrefix(path, "/api/v1/channels/") && !strings.Contains(strings.TrimPrefix(path, "/api/v1/channels/"), "/"):
+		f.handleChannelGet(w, strings.TrimPrefix(path, "/api/v1/channels/"))
 	case r.Method == http.MethodGet && path == "/api/v1/config":
 		f.handleConfigGet(w)
 	case r.Method == http.MethodPut && path == "/api/v1/config":
@@ -723,9 +894,10 @@ func (f *Fixture) handleRuntimeChanges(w http.ResponseWriter, r *http.Request) {
 	defer f.mu.Unlock()
 	hRaw, _ := json.Marshal(f.handoffs)
 	mRaw, _ := json.Marshal(f.memos)
+	cRaw, _ := json.Marshal(f.channels)
 	hSum := sha256.Sum256(hRaw)
 	mSum := sha256.Sum256(mRaw)
-	cSum := sha256.Sum256([]byte("channels-v1"))
+	cSum := sha256.Sum256(cRaw)
 	hHex := hex.EncodeToString(hSum[:])
 	mHex := hex.EncodeToString(mSum[:])
 	cHex := hex.EncodeToString(cSum[:])
@@ -766,7 +938,8 @@ func isForbiddenRoute(method, path string) bool {
 		strings.HasSuffix(path, "/revise"),
 		strings.HasSuffix(path, "/artifact/reveal"),
 		strings.HasSuffix(path, "/bind"),
-		method == http.MethodPost && path == "/api/v1/projects":
+		method == http.MethodPost && path == "/api/v1/projects",
+		method != http.MethodGet && strings.HasPrefix(path, "/api/v1/channels"):
 		return true
 	}
 	return false
@@ -1705,6 +1878,274 @@ func (f *Fixture) findMemoLocked(id string) *MemoRecord {
 		}
 	}
 	return nil
+}
+
+func (f *Fixture) findChannelLocked(key string) *ChannelRecord {
+	if decoded, err := url.PathUnescape(key); err == nil {
+		key = decoded
+	}
+	for _, ch := range f.channels {
+		if ch.ID == key || ch.Name == key {
+			return ch
+		}
+	}
+	return nil
+}
+
+func nullableString(value string) any {
+	if value == "" {
+		return nil
+	}
+	return value
+}
+
+func channelSummaryView(ch *ChannelRecord) map[string]any {
+	return map[string]any{
+		"id":        ch.ID,
+		"name":      ch.Name,
+		"title":     nullableString(ch.Title),
+		"state":     ch.State,
+		"main":      ch.Main,
+		"createdAt": ch.CreatedAt,
+		"closedAt":  nullableString(ch.ClosedAt),
+		"vaultPath": CanaryVaultPath,
+	}
+}
+
+func channelDetailView(ch *ChannelRecord) map[string]any {
+	participants := make([]map[string]any, 0, len(ch.Participants))
+	activeParticipants := 0
+	for _, p := range ch.Participants {
+		if p.RemovedAt == "" {
+			activeParticipants++
+		}
+		participants = append(participants, map[string]any{
+			"handle":        p.Handle,
+			"role":          p.Role,
+			"addedAt":       p.AddedAt,
+			"removedAt":     nullableString(p.RemovedAt),
+			"workspacePath": CanaryBindingDir,
+		})
+	}
+	unhandled := 0
+	for _, m := range ch.Messages {
+		if !m.Handled {
+			unhandled++
+		}
+	}
+	return map[string]any{
+		"id":               ch.ID,
+		"name":             ch.Name,
+		"title":            nullableString(ch.Title),
+		"state":            ch.State,
+		"main":             ch.Main,
+		"participantCount": activeParticipants,
+		"messageCount":     len(ch.Messages),
+		"unhandledCount":   unhandled,
+		"participants":     participants,
+		"createdAt":        ch.CreatedAt,
+		"closedAt":         nullableString(ch.ClosedAt),
+		"vaultPath":        CanaryVaultPath,
+	}
+}
+
+func channelMessageView(m ChannelMessageRecord) map[string]any {
+	var body any
+	if m.Body != nil {
+		body = *m.Body
+	}
+	return map[string]any{
+		"seq":         m.Seq,
+		"kind":        m.Kind,
+		"from":        m.From,
+		"to":          nullableString(m.To),
+		"ref":         nullableString(m.Ref),
+		"body":        body,
+		"bodyPath":    nullableString(m.BodyPath),
+		"bodyPending": m.BodyPending,
+		"handled":     m.Handled,
+		"handledAt":   nullableString(m.HandledAt),
+		"handleNote":  nullableString(m.HandleNote),
+		"createdAt":   m.CreatedAt,
+	}
+}
+
+func (f *Fixture) handleChannelList(w http.ResponseWriter, r *http.Request) {
+	if f.maybeFault(w, "channel.list") {
+		return
+	}
+	q := r.URL.Query()
+	for name := range q {
+		if !slices.Contains([]string{"state", "limit", "cursor"}, name) {
+			writeSorageError(w, http.StatusUnprocessableEntity, "CHN_INVALID_INPUT")
+			return
+		}
+	}
+	stateFilter := q.Get("state")
+	if stateFilter == "" {
+		stateFilter = "all"
+	}
+	if stateFilter != "all" && stateFilter != "open" && stateFilter != "closed" {
+		writeSorageError(w, http.StatusUnprocessableEntity, "CHN_INVALID_INPUT")
+		return
+	}
+	limit := 50
+	if rawLimit := q.Get("limit"); rawLimit != "" {
+		n, err := strconv.Atoi(rawLimit)
+		if err != nil || n < 1 || n > 200 {
+			writeSorageError(w, http.StatusUnprocessableEntity, "CHN_INVALID_INPUT")
+			return
+		}
+		limit = n
+	}
+	offset := 0
+	if cur := q.Get("cursor"); cur != "" {
+		rest, ok := strings.CutPrefix(cur, "ccur-")
+		n, err := strconv.Atoi(rest)
+		if !ok || err != nil || n < 0 {
+			writeSorageError(w, http.StatusUnprocessableEntity, "CURSOR_INVALID")
+			return
+		}
+		offset = n
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	filtered := make([]*ChannelRecord, 0, len(f.channels))
+	for _, ch := range f.channels {
+		if stateFilter != "all" && ch.State != stateFilter {
+			continue
+		}
+		filtered = append(filtered, ch)
+	}
+	if offset > len(filtered) {
+		offset = len(filtered)
+	}
+	end := min(offset+limit, len(filtered))
+	items := make([]map[string]any, 0, end-offset)
+	for _, ch := range filtered[offset:end] {
+		items = append(items, channelSummaryView(ch))
+	}
+	var nextCursor any
+	if end < len(filtered) {
+		nextCursor = fmt.Sprintf("ccur-%d", end)
+	}
+	if override, ok := f.nextCursorOverrides["channel.list"]; ok {
+		nextCursor = override
+	}
+	writeSorageOK(w, map[string]any{
+		"items":      items,
+		"nextCursor": nextCursor,
+		"vaultPath":  CanaryVaultPath,
+	})
+}
+
+func (f *Fixture) handleChannelGet(w http.ResponseWriter, channelKey string) {
+	if f.maybeFault(w, "channel.get") {
+		return
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	ch := f.findChannelLocked(channelKey)
+	if ch == nil {
+		writeSorageError(w, http.StatusNotFound, "CHN_NOT_FOUND")
+		return
+	}
+	writeSorageOK(w, map[string]any{
+		"channel":   channelDetailView(ch),
+		"vaultPath": CanaryVaultPath,
+	})
+}
+
+func (f *Fixture) handleChannelMessages(w http.ResponseWriter, r *http.Request, channelKey string) {
+	if f.maybeFault(w, "channel.messages") {
+		return
+	}
+	q := r.URL.Query()
+	for name := range q {
+		if !slices.Contains([]string{"all", "after", "from", "kind", "limit"}, name) {
+			writeSorageError(w, http.StatusUnprocessableEntity, "CHN_INVALID_INPUT")
+			return
+		}
+	}
+	includeAll := false
+	if rawAll := q.Get("all"); rawAll != "" {
+		switch rawAll {
+		case "true":
+			includeAll = true
+		case "false":
+			includeAll = false
+		default:
+			writeSorageError(w, http.StatusUnprocessableEntity, "CHN_INVALID_INPUT")
+			return
+		}
+	}
+	after := 0
+	if rawAfter := q.Get("after"); rawAfter != "" {
+		n, err := strconv.Atoi(rawAfter)
+		if err != nil || n < 0 {
+			writeSorageError(w, http.StatusUnprocessableEntity, "CHN_INVALID_INPUT")
+			return
+		}
+		after = n
+	}
+	kindFilter := q.Get("kind")
+	if kindFilter != "" && !slices.Contains([]string{"report", "question", "relay_request"}, kindFilter) {
+		writeSorageError(w, http.StatusUnprocessableEntity, "CHN_INVALID_INPUT")
+		return
+	}
+	fromFilter := q.Get("from")
+	limit := 50
+	if rawLimit := q.Get("limit"); rawLimit != "" {
+		n, err := strconv.Atoi(rawLimit)
+		if err != nil || n < 1 || n > 200 {
+			writeSorageError(w, http.StatusUnprocessableEntity, "CHN_INVALID_INPUT")
+			return
+		}
+		limit = n
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	ch := f.findChannelLocked(channelKey)
+	if ch == nil {
+		writeSorageError(w, http.StatusNotFound, "CHN_NOT_FOUND")
+		return
+	}
+	if fromFilter != "" {
+		active := false
+		for _, p := range ch.Participants {
+			if p.Handle == fromFilter && p.RemovedAt == "" {
+				active = true
+				break
+			}
+		}
+		if !active {
+			writeSorageError(w, http.StatusNotFound, "CHN_PARTICIPANT_NOT_FOUND")
+			return
+		}
+	}
+	items := make([]map[string]any, 0, len(ch.Messages))
+	for _, m := range ch.Messages {
+		if !includeAll && m.Handled {
+			continue
+		}
+		if m.Seq <= after {
+			continue
+		}
+		if kindFilter != "" && m.Kind != kindFilter {
+			continue
+		}
+		if fromFilter != "" && m.From != fromFilter {
+			continue
+		}
+		items = append(items, channelMessageView(m))
+		if len(items) >= limit {
+			break
+		}
+	}
+	writeSorageOK(w, map[string]any{
+		"items":     items,
+		"vaultPath": CanaryVaultPath,
+	})
 }
 
 func handoffView(h *HandoffRecord) map[string]any {

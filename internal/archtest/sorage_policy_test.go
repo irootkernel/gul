@@ -40,6 +40,9 @@ func sorageLiteralViolation(name, function, value string) string {
 		strings.Contains(lower, "/vault/move") ||
 		strings.Contains(lower, "/token/rotate"):
 		return "references local-only Sorage route"
+	case lower == "channel.create" || lower == "channel.add" || lower == "channel.remove" ||
+		lower == "channel.post" || lower == "channel.ack" || lower == "channel.close":
+		return "references forbidden Channel write/ack operation (REQ-SORAGE-008)"
 	case strings.Contains(lower, ".sorage") &&
 		(name != sorageLibrarySite || !slices.Contains(sorageLibraryFuncs, function) || value != ".sorage"):
 		return "references Sorage private home directory outside library protective denial"
@@ -167,6 +170,24 @@ func TestSoragePoliciesAndEvents(t *testing.T) {
 				t.Errorf("memo policy %s must not declare asUser", id)
 			}
 		}
+		if strings.HasPrefix(id, "channel.") {
+			if op.Class != "read" || pol.RemoteClass != "read" {
+				t.Errorf("channel policy %s must be read-only with RemoteClass=read, got op=%+v pol=%+v", id, op, pol)
+			}
+			if pol.Requires != "channels.read" {
+				t.Errorf("channel policy %s must require channels.read capability, got %q", id, pol.Requires)
+			}
+			for _, badField := range []string{"asUser", "wait", "timeout", "interval"} {
+				if slices.Contains(pol.QueryFields, badField) || slices.Contains(pol.BodyFields, badField) {
+					t.Errorf("channel policy %s must not admit %q query/body field", id, badField)
+				}
+			}
+		}
+		for _, badQuery := range []string{"wait", "timeout", "interval"} {
+			if slices.Contains(pol.QueryFields, badQuery) {
+				t.Errorf("policy %s must not admit blocking wait query field %q", id, badQuery)
+			}
+		}
 		if op.Class == "admin_config" && pol.RemoteClass != "" {
 			t.Errorf("admin_config policy %s must not declare RemoteClass", id)
 		}
@@ -184,10 +205,10 @@ func TestSoragePoliciesAndEvents(t *testing.T) {
 			t.Errorf("forbidden/local_only operation %s must not be bound in SoragePolicies", forbidden)
 		}
 	}
-	// Item 14 Option A + E29-T2 deferred ops must remain unbound under D16 ceiling
+	// Item 14 Option A retired op must remain unbound under D16 ceiling
 	// and excluded from the static admitted allowlist / transport request guard.
 	for _, unbound := range []string{
-		"handoff.revise.no_change", "channel.list", "channel.get", "channel.messages",
+		"handoff.revise.no_change",
 	} {
 		if _, ok := ops[unbound]; !ok {
 			t.Errorf("expected %s to exist in K6 manifest", unbound)
@@ -197,6 +218,36 @@ func TestSoragePoliciesAndEvents(t *testing.T) {
 		}
 		if contracts.SorageAdmittedOperation(unbound) {
 			t.Errorf("deferred/retired operation %s must not be admitted in SorageAdmittedOperation", unbound)
+		}
+	}
+	// REQ-SORAGE-008: Admit ONLY the three read-only Channel operations;
+	// ZERO Channel write/wait/ack operations may ever be admitted.
+	for _, chRead := range []string{"channel.list", "channel.get", "channel.messages"} {
+		if _, ok := ops[chRead]; !ok {
+			t.Errorf("expected %s to exist in K6 manifest", chRead)
+		}
+		if _, bound := policies[chRead]; !bound {
+			t.Errorf("admitted Channel read %s missing from SoragePolicies", chRead)
+		}
+		if !slices.Contains(contracts.SorageReadIDs, chRead) {
+			t.Errorf("admitted Channel read %s missing from SorageReadIDs", chRead)
+		}
+		if !contracts.SorageAdmittedOperation(chRead) {
+			t.Errorf("admitted Channel read %s missing from SorageAdmittedOperation", chRead)
+		}
+	}
+	for _, chWrite := range []string{
+		"channel.create", "channel.add", "channel.remove",
+		"channel.post", "channel.ack", "channel.close",
+	} {
+		if _, bound := policies[chWrite]; bound {
+			t.Errorf("forbidden Channel write/ack operation %s must not be bound in SoragePolicies", chWrite)
+		}
+		if slices.Contains(contracts.SorageReadIDs, chWrite) {
+			t.Errorf("forbidden Channel write/ack operation %s must not be in SorageReadIDs", chWrite)
+		}
+		if contracts.SorageAdmittedOperation(chWrite) {
+			t.Errorf("forbidden Channel write/ack operation %s must not be admitted in SorageAdmittedOperation", chWrite)
 		}
 	}
 	for id := range policies {
@@ -217,7 +268,7 @@ func TestSoragePoliciesAndEvents(t *testing.T) {
 		if src.Operation != "runtime.changes" || src.Mode != "poll" || src.Marker != "data.marker" {
 			t.Errorf("unexpected Sorage Watch source: %+v", src)
 		}
-		if src.Operation == "handoff.content" || src.Operation == "diagnostics.get" {
+		if src.Operation == "handoff.content" || src.Operation == "diagnostics.get" || strings.HasPrefix(src.Operation, "channel.") {
 			t.Errorf("forbidden Watch poll operation: %+v", src)
 		}
 	}
@@ -242,6 +293,9 @@ func TestSoragePolicyFixtures(t *testing.T) {
 		{"artifact reveal", "internal/host/added.go", `const p = "/api/v1/handoffs/{id}/artifact/reveal"`, true},
 		{"library deny entry", sorageLibrarySite, `func (t *NativeImportTree) scan(name string) bool { return name == ".sorage" }`, false},
 		{"private state elsewhere", "internal/host/added.go", `const p = ".sorage/state"`, true},
+		{"channel write post", "internal/host/added.go", `const op = "channel.post"`, true},
+		{"channel write ack", "internal/host/added.go", `const op = "channel.ack"`, true},
+		{"channel read allowed", "internal/host/added.go", `const op = "channel.messages"`, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			violations, err := sorageGoViolations(tc.path, []byte("package fixture\n"+tc.source))

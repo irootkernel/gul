@@ -1,9 +1,9 @@
 # Handoffs & Memos Sorage Fixture
 
 Status: **Non-normative Sorage Gate K6 (`EPIC-026`) UDS contract fixture** for
-Gul INIT-06 Phase 2 (`E29-T1`), matching the OpenAPI 3.1 contract and 74-op
-manifest pinned in `internal/cockpit/contracts/sorage/` and described in
-[architecture §15.2.5](../../../docs/architecture.md#1525-handoffs-and-memos-sorage-apiv1-contract).
+Gul INIT-06 Phase 2 (`E29-T1`/`E29-T2`), matching the OpenAPI 3.1 contract and
+74-op manifest pinned in `internal/cockpit/contracts/sorage/` and described in
+[architecture §15.2.5](../../../docs/architecture.md#1525-handoffs-and-memos-sorage-gate-k6-uds-contract).
 
 `handoffs.Serve(handoffs.Options{})` starts an in-process HTTP/1.1 Unix domain
 socket server at `<Root>/run/daemon.sock` (directory mode `0700`, socket mode
@@ -35,8 +35,13 @@ The fixture mirrors real `sorage-epic026` Gate K6 UDS `/aquarium/v1/*` and
   {handoffs, memos, channels}}` and bumping domain markers on mutations.
 - Serves array payloads on `GET /api/v1/projects` and
   `GET /api/v1/handoffs/{id}/events`, nullable `data: null` on
-  `GET /api/v1/handoffs/{id}/review-note`, and camelCase `data.nextCursor`
-  (`string | null`) on `GET /api/v1/handoffs` and `GET /api/v1/memos`.
+  `GET /api/v1/handoffs/{id}/review-note`, camelCase `data.nextCursor`
+  (`string | null`) on `GET /api/v1/handoffs`, `GET /api/v1/memos`, and
+  `GET /api/v1/channels`, and read-only Channel detail/messages on
+  `GET /api/v1/channels/{channel}` and
+  `GET /api/v1/channels/{channel}/messages` (`all`, `after`, `from`, `kind`,
+  `limit`, with `bodyPending: true`, `body: null`, and `CanaryBodyPath` on
+  `bodyPath`).
 - Serves `GET /api/v1/handoffs/{id}/artifact/content` with `?disposition=attachment`,
   `ETag`, `Accept-Ranges: bytes`, `206 Partial Content`, empty-body `416` +
   `Content-Range: bytes */<size>`, and records `FirstFetchedAt`.
@@ -53,14 +58,15 @@ The fixture mirrors real `sorage-epic026` Gate K6 UDS `/aquarium/v1/*` and
   (`handoffs.Canaries`) in Project `bindings[].directory`,
   `bindings[].installationId`, unregistered `sender.workspacePath` /
   `senderPathSnapshot`, `senderWorkspaceKey`, `currentArtifact.storageKey`,
-  `vaultPath`, backup `localRepoPath`, and error `message`/`details`/`recovery`
-  so `R3-09` sweeps prove closed server-side DTOs strip every byte.
+  Channel message `bodyPath` (`CanaryBodyPath`), `vaultPath`, backup
+  `localRepoPath`, and error `message`/`details`/`recovery` so `R3-09` sweeps
+  prove closed server-side DTOs strip every byte.
 - Answers `local_only` / excluded routes (`/api/v1/diagnostics`,
   `/api/v1/handoffs/upload`, `/api/v1/handoffs/import-path`,
   `/api/v1/handoffs/{id}/revise`, `/api/v1/handoffs/{id}/artifact/reveal`,
   `/api/v1/vault/move`, `/api/v1/token/rotate`, `POST /api/v1/projects`,
-  `POST /api/v1/projects/{id}/bind`) with `403` + `ForbiddenCanary` and records
-  every call for zero-call assertions.
+  `POST /api/v1/projects/{id}/bind`, and non-`GET` `/api/v1/channels*`) with
+  `403` + `ForbiddenCanary` and records every call for zero-call assertions.
 
 ## Controls
 
@@ -71,6 +77,8 @@ The fixture mirrors real `sorage-epic026` Gate K6 UDS `/aquarium/v1/*` and
 | `Restart()` | Rebinds `<Root>/run/daemon.sock` (`0600`) and atomically replaces `daemon.json`. |
 | `Fail(op, status, code)` | Returns a Sorage error envelope (carrying `CanaryNativeErrText`) for `op`; `code == ""` clears the fault. |
 | `AddHandoff(HandoffRecord)` / `UpdateHandoff(id, fn)` | Mutates seeded Handoffs and bumps `domains.handoffs` to drive `sorage.changes` Watch updates and conflict scenarios. |
+| `AddChannelMessage(channel, ChannelMessageRecord)` | Appends a message to a seeded Channel and bumps `domains.channels` in `runtime.changes`. |
+| `SetCapabilities(caps)` | Overrides `/aquarium/v1/describe` `capabilities` (e.g. omitting `"channels.read"` to verify fail-closed capability gating). |
 | `RotateEpoch(epoch)` | Rotates `runtime.changes` `epoch` to trigger `fanin.ErrResync` and Watch `resync` frames. |
 | `SetInstallation(id)` | Changes the `installationId` returned by `/aquarium/v1/describe` and `/api/v1/health` (for identity mismatch checks). |
 | `ConfigETag()` | Returns the current `ETag` for `PUT /api/v1/config` `If-Match` preconditions. |

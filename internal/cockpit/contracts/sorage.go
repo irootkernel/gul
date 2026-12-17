@@ -28,9 +28,9 @@ var (
 	sorageManifest string
 )
 
-// SorageReadIDs lists the eleven admitted read-only Sorage /api/v1 operations
-// eligible for the browser read budget (excludes read_with_effect handoff.content,
-// Channel reads reserved for E29-T2, and all mutations).
+// SorageReadIDs lists the fourteen admitted read-only Sorage /api/v1 operations
+// eligible for the browser read budget (excludes read_with_effect handoff.content
+// and all mutations).
 var SorageReadIDs = []string{
 	"runtime.identity",
 	"runtime.changes",
@@ -43,6 +43,9 @@ var SorageReadIDs = []string{
 	"handoff.events",
 	"memo.list",
 	"memo.get",
+	"channel.list",
+	"channel.get",
+	"channel.messages",
 }
 
 // SorageChangesPollEvent is the visibility-gated Watch poll source for Sorage
@@ -286,11 +289,11 @@ func SorageManifest() (Manifest, error) {
 	return manifest, err
 }
 
-// SorageAdmittedOperationIDs lists the 34 Sorage Gate K6 operations admitted
-// by Gul in E29-T1 (excluding local_only operations, retired Item 14
-// handoff.revise.* routes, E29-T2 channel.* reads, and all other unbound routes).
+// SorageAdmittedOperationIDs lists the 37 Sorage Gate K6 operations admitted
+// by Gul in E29 (excluding local_only operations, retired Item 14
+// handoff.revise.* routes, Channel writes/wait/ack, and all other unbound routes).
 var SorageAdmittedOperationIDs = []string{
-	// Admitted reads (11)
+	// Admitted reads (14)
 	"runtime.identity",
 	"runtime.changes",
 	"project.list",
@@ -302,6 +305,9 @@ var SorageAdmittedOperationIDs = []string{
 	"handoff.events",
 	"memo.list",
 	"memo.get",
+	"channel.list",
+	"channel.get",
+	"channel.messages",
 	// read_with_effect download (1)
 	"handoff.content",
 	// Handoff actions (7)
@@ -352,7 +358,7 @@ var sorageAdmittedOps = sync.OnceValue(func() map[string]struct{} {
 
 // SorageAdmittedOperation reports whether id is a statically admitted Sorage
 // K6 operation (excluding local_only, retired Item 14 handoff.revise.*,
-// deferred E29-T2 channel.*, and all other unbound operation IDs).
+// Channel writes/wait/ack, and all other unbound operation IDs).
 func SorageAdmittedOperation(id string) bool {
 	_, ok := sorageAdmittedOps()[id]
 	return ok

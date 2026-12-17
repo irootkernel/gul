@@ -29,6 +29,9 @@ var sorageRemoteProjections = map[string]sorageValueProjection{
 	"handoff.events":             projectSorageHandoffEvents,
 	"memo.list":                  sorageObject(projectSorageMemoList),
 	"memo.get":                   sorageObject(projectSorageMemoDetail),
+	"channel.list":               sorageObject(projectSorageChannelList),
+	"channel.get":                sorageObject(projectSorageChannelDetail),
+	"channel.messages":           sorageObject(projectSorageChannelMessages),
 	"handoff.accept":             sorageObject(projectSorageTerminalOutcome),
 	"handoff.decline":            sorageObject(projectSorageTerminalOutcome),
 	"handoff.pin":                sorageObject(projectSorageRetentionOutcome),
@@ -528,4 +531,123 @@ func projectSorageBackupConfig(doc object) (object, bool) {
 		projected["push"] = sorageScalars(push, "enabled remote branch")
 	}
 	return object{"gitBackup": projected}, true
+}
+
+func projectSorageChannelSummary(doc object) (object, bool) {
+	out := sorageScalars(doc, "id state createdAt closedAt")
+	sorageText(out, doc, false, "name", "title", "main")
+	return out, true
+}
+
+func projectSorageChannelList(doc object) (object, bool) {
+	out := object{}
+	if next, present := doc["nextCursor"]; present {
+		switch v := next.(type) {
+		case nil:
+			out["nextCursor"] = nil
+		case string:
+			if !haepariUnsafe(v) {
+				out["nextCursor"] = v
+			} else {
+				out["nextCursor"] = nil
+			}
+		default:
+			return nil, false
+		}
+	}
+	rawItems, present := doc["items"]
+	if !present || rawItems == nil {
+		out["items"] = []any{}
+		return out, true
+	}
+	rows, ok := rawItems.([]any)
+	if !ok {
+		return nil, false
+	}
+	projected := make([]any, 0, len(rows))
+	for _, item := range rows {
+		row, ok := item.(object)
+		if !ok {
+			return nil, false
+		}
+		ch, ok := projectSorageChannelSummary(row)
+		if !ok {
+			return nil, false
+		}
+		projected = append(projected, ch)
+	}
+	out["items"] = projected
+	return out, true
+}
+
+func projectSorageChannelParticipant(doc object) (object, bool) {
+	out := sorageScalars(doc, "role addedAt removedAt")
+	sorageText(out, doc, false, "handle")
+	return out, true
+}
+
+func projectSorageChannelDetail(doc object) (object, bool) {
+	chDoc, ok := doc["channel"].(object)
+	if !ok {
+		return nil, false
+	}
+	ch := sorageScalars(chDoc, "id state participantCount messageCount unhandledCount createdAt closedAt")
+	sorageText(ch, chDoc, false, "name", "title", "main")
+	rawParticipants, present := chDoc["participants"]
+	if !present || rawParticipants == nil {
+		ch["participants"] = []any{}
+	} else {
+		rows, ok := rawParticipants.([]any)
+		if !ok {
+			return nil, false
+		}
+		participants := make([]any, 0, len(rows))
+		for _, item := range rows {
+			pDoc, ok := item.(object)
+			if !ok {
+				return nil, false
+			}
+			p, ok := projectSorageChannelParticipant(pDoc)
+			if !ok {
+				return nil, false
+			}
+			participants = append(participants, p)
+		}
+		ch["participants"] = participants
+	}
+	return object{"channel": ch}, true
+}
+
+func projectSorageChannelMessage(doc object) (object, bool) {
+	// Deliberately omits bodyPath (mac_only) on BOTH local and remote ingresses (R3-09).
+	out := sorageScalars(doc, "seq kind bodyPending handled handledAt createdAt")
+	sorageText(out, doc, false, "from", "to", "ref", "body", "handleNote")
+	return out, true
+}
+
+func projectSorageChannelMessages(doc object) (object, bool) {
+	out := object{}
+	rawItems, present := doc["items"]
+	if !present || rawItems == nil {
+		out["items"] = []any{}
+		return out, true
+	}
+	rows, ok := rawItems.([]any)
+	if !ok {
+		return nil, false
+	}
+	projected := make([]any, 0, len(rows))
+	for _, item := range rows {
+		row, ok := item.(object)
+		if !ok {
+			return nil, false
+		}
+		msg, ok := projectSorageChannelMessage(row)
+		if !ok {
+			return nil, false
+		}
+		projected = append(projected, msg)
+	}
+	out["items"] = projected
+	return out, true
 }

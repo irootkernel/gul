@@ -6,7 +6,7 @@ import {useImeSubmitGuard} from "./ime-submit";
 import type {CockpitFocus} from "./platform/library-transport";
 import type {ReadClients} from "./read-clients";
 import {SafeMarkdown} from "./safe-markdown";
-import {toolHealthState, useToolHealth} from "./tool-health";
+import {toolHealthState, useToolHealth, type ToolHealthState} from "./tool-health";
 import {UntrustedText} from "./untrusted-text";
 import {artifactIdentityMatches, type HandoffDownloadResult, type HandoffFailureKind, type HandoffOutcome} from "./handoffs-client";
 import {
@@ -33,6 +33,7 @@ import {
 import {HandoffsWatch, initialHandoffsState, type HandoffDetailState, type HandoffsState} from "./handoffs-watch";
 import {MemoRecoveryController} from "./memos-recovery";
 import {MemoRecoveryBanner, MemosView} from "./memos-view";
+import {ChannelsView} from "./channels-view";
 
 const healthInterval = 10_000;
 const wideQuery = "(min-width: 900px)";
@@ -789,39 +790,61 @@ export function HandoffsObservation(props: HandoffsObservationProps) {
   </div>;
 }
 
-export function HandoffsView({clients, saveBlob = triggerBlobDownload}: {
+export function HandoffsView({
+  clients,
+  saveBlob = triggerBlobDownload,
+  sharedWatch,
+  sharedHealth,
+  sharedCheckHealth,
+}: {
   clients: ReadClients;
   saveBlob?: (bytes: Uint8Array, filename: string) => void;
+  sharedWatch?: HandoffsWatch | undefined;
+  sharedHealth?: ToolHealthState | undefined;
+  sharedCheckHealth?: ((force?: boolean) => void) | undefined;
 }) {
   const client = clients.handoffs!;
   const queue = clients.cockpitQueue!;
   const tools = useToolHealth(clients, "sorage", undefined, {manual: true});
-  const health = toolHealthState(tools, "sorage");
-  const [state, setState] = useState<HandoffsState>(initialHandoffsState);
+  const health = sharedHealth ?? toolHealthState(tools, "sorage");
+  const [state, setState] = useState<HandoffsState>(sharedWatch?.snapshot ?? initialHandoffsState);
   const lastHealth = useRef(Number.NEGATIVE_INFINITY);
   const {refetch} = tools;
 
-  const checkHealth = useCallback((force = false) => {
+  const ownCheckHealth = useCallback((force = false) => {
     const now = Date.now();
     if (!force && now - lastHealth.current < healthInterval) return;
     lastHealth.current = now;
     void refetch();
   }, [refetch]);
+  const checkHealth = sharedCheckHealth ?? ownCheckHealth;
 
+  const ownWatch = useRef<HandoffsWatch>(undefined);
+  if (!sharedWatch) {
+    ownWatch.current ??= new HandoffsWatch({
+      client,
+      queue,
+      focus: currentFocus,
+      checkHealth: () => checkHealth(),
+      update: setState,
+    });
+  }
   const watch = useRef<HandoffsWatch>(undefined);
-  watch.current ??= new HandoffsWatch({
-    client,
-    queue,
-    focus: currentFocus,
-    checkHealth: () => checkHealth(),
-    update: setState,
-  });
+  watch.current = sharedWatch ?? ownWatch.current!;
 
   const actionLifetime = useRef<AbortController>(undefined);
   useEffect(() => {
     const scope = new AbortController();
     actionLifetime.current = scope;
-    const current = watch.current!;
+    if (sharedWatch) {
+      setState(sharedWatch.snapshot);
+      const unsubscribe = sharedWatch.subscribeState(setState);
+      return () => {
+        scope.abort();
+        unsubscribe();
+      };
+    }
+    const current = ownWatch.current!;
     const onVisibility = () => current.visibility(document.visibilityState === "visible");
     const onFocus = () => current.focusChanged();
     document.addEventListener("visibilitychange", onVisibility);
@@ -834,12 +857,13 @@ export function HandoffsView({clients, saveBlob = triggerBlobDownload}: {
       window.removeEventListener("blur", onFocus);
       current.dispose();
     };
-  }, []);
+  }, [sharedWatch]);
 
   const generation = tools.dataUpdatedAt + tools.errorUpdatedAt;
   useEffect(() => {
-    watch.current!.setHealth(health, generation);
-  }, [health, generation]);
+    if (sharedWatch) return;
+    ownWatch.current!.setHealth(health, generation);
+  }, [health, generation, sharedWatch]);
 
   const [bodyState, setBodyState] = useState<InlineBodyState>();
   const [bodyBusy, setBodyBusy] = useState(false);
@@ -1263,36 +1287,130 @@ export function HandoffsView({clients, saveBlob = triggerBlobDownload}: {
   />;
 }
 
+export type HandoffsMemosSubview = "handoffs" | "memos" | "channels";
+
+const SUBVIEW_ORDER: readonly HandoffsMemosSubview[] = ["handoffs", "memos", "channels"];
+
+function SorageWatchedArea({
+  subview,
+  clients,
+  saveBlob,
+}: {
+  subview: "handoffs" | "channels";
+  clients: ReadClients;
+  saveBlob?: ((bytes: Uint8Array, filename: string) => void) | undefined;
+}) {
+  const tools = useToolHealth(clients, "sorage", undefined, {manual: true});
+  const health = toolHealthState(tools, "sorage");
+  const lastHealth = useRef(Number.NEGATIVE_INFINITY);
+  const {refetch} = tools;
+
+  const checkHealth = useCallback((force = false) => {
+    const now = Date.now();
+    if (!force && now - lastHealth.current < healthInterval) return;
+    lastHealth.current = now;
+    void refetch();
+  }, [refetch]);
+
+  const watchRef = useRef<HandoffsWatch>(undefined);
+  watchRef.current ??= new HandoffsWatch({
+    client: clients.handoffs!,
+    queue: clients.cockpitQueue!,
+    handoffsActive: subview === "handoffs",
+    focus: currentFocus,
+    checkHealth: () => checkHealth(),
+    update: () => {},
+  });
+
+  useEffect(() => {
+    const current = watchRef.current!;
+    const onVisibility = () => current.visibility(document.visibilityState === "visible");
+    const onFocus = () => current.focusChanged();
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("focus", onFocus);
+    window.addEventListener("blur", onFocus);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("blur", onFocus);
+      current.dispose();
+    };
+  }, []);
+
+  const generation = tools.dataUpdatedAt + tools.errorUpdatedAt;
+  useEffect(() => {
+    watchRef.current!.setHealth(health, generation);
+  }, [health, generation]);
+
+  useEffect(() => {
+    watchRef.current!.setHandoffsActive(subview === "handoffs");
+  }, [subview]);
+
+  if (subview === "handoffs") {
+    return <HandoffsView
+      clients={clients}
+      sharedWatch={watchRef.current}
+      sharedHealth={health}
+      sharedCheckHealth={checkHealth}
+      {...(saveBlob ? {saveBlob} : {})}
+    />;
+  }
+  if (!clients.channels) {
+    return <section className="cockpit-empty-card" data-channels-unavailable="true">
+      <h2>{copy.tabs.channels}</h2>
+      <p>{copy.state.unavailable}</p>
+    </section>;
+  }
+  return <ChannelsView
+    clients={clients}
+    sharedWatch={watchRef.current}
+    sharedHealth={health}
+    sharedCheckHealth={checkHealth}
+  />;
+}
+
 export function HandoffsMemosArea({clients, saveBlob, initialSubview = "handoffs", recovery}: {
   clients: ReadClients;
   saveBlob?: (bytes: Uint8Array, filename: string) => void;
-  initialSubview?: "handoffs" | "memos";
+  initialSubview?: HandoffsMemosSubview;
   recovery?: MemoRecoveryController;
 }) {
-  const [subview, setSubview] = useState<"handoffs" | "memos">(initialSubview);
+  const [subview, setSubview] = useState<HandoffsMemosSubview>(initialSubview);
   const recoveryRef = useRef<MemoRecoveryController | undefined>(recovery);
   recoveryRef.current ??= new MemoRecoveryController();
   const activeRecovery = recovery ?? recoveryRef.current;
   const handoffsTabId = useId();
   const memosTabId = useId();
+  const channelsTabId = useId();
   const panelId = useId();
   const handoffsTabRef = useRef<HTMLButtonElement>(null);
   const memosTabRef = useRef<HTMLButtonElement>(null);
+  const channelsTabRef = useRef<HTMLButtonElement>(null);
+
+  function focusTab(target: HandoffsMemosSubview) {
+    const ref = target === "handoffs" ? handoffsTabRef : target === "memos" ? memosTabRef : channelsTabRef;
+    ref.current?.focus();
+  }
 
   function handleTabKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    let next: "handoffs" | "memos" | undefined;
-    if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
-      next = subview === "handoffs" ? "memos" : "handoffs";
+    const idx = SUBVIEW_ORDER.indexOf(subview);
+    let next: HandoffsMemosSubview | undefined;
+    if (event.key === "ArrowRight") {
+      next = SUBVIEW_ORDER[(idx + 1) % SUBVIEW_ORDER.length];
+    } else if (event.key === "ArrowLeft") {
+      next = SUBVIEW_ORDER[(idx + SUBVIEW_ORDER.length - 1) % SUBVIEW_ORDER.length];
     } else if (event.key === "Home") {
       next = "handoffs";
     } else if (event.key === "End") {
-      next = "memos";
+      next = "channels";
     }
     if (!next) return;
     event.preventDefault();
     setSubview(next);
-    (next === "handoffs" ? handoffsTabRef : memosTabRef).current?.focus();
+    focusTab(next);
   }
+
+  const activeTabId = subview === "handoffs" ? handoffsTabId : subview === "memos" ? memosTabId : channelsTabId;
 
   return <section className="read-form-card handoffs-memos-shell" data-handoffs-memos-area="">
     <header>
@@ -1311,17 +1429,23 @@ export function HandoffsMemosArea({clients, saveBlob, initialSubview = "handoffs
         data-handoffs-subview-tab="memos" onClick={() => setSubview("memos")}>
         {copy.tabs.memos}
       </button>
+      <button ref={channelsTabRef} type="button" role="tab" id={channelsTabId}
+        tabIndex={subview === "channels" ? 0 : -1}
+        aria-selected={subview === "channels"} aria-controls={panelId}
+        data-handoffs-subview-tab="channels" onClick={() => setSubview("channels")}>
+        {copy.tabs.channels}
+      </button>
     </div>
     <MemoRecoveryBanner recovery={activeRecovery} client={clients.memos} showPassiveNotices={subview === "memos"} />
-    <div id={panelId} role="tabpanel" aria-labelledby={subview === "handoffs" ? handoffsTabId : memosTabId} className="cockpit-subpanel">
-      {subview === "handoffs"
-        ? <HandoffsView clients={clients} {...(saveBlob ? {saveBlob} : {})} />
-        : clients.memos
+    <div id={panelId} role="tabpanel" aria-labelledby={activeTabId} className="cockpit-subpanel">
+      {subview === "memos"
+        ? clients.memos
           ? <MemosView clients={clients} recovery={activeRecovery} />
           : <section className="cockpit-empty-card" data-memos-unavailable="true">
             <h2>{copy.tabs.memos}</h2>
             <p>{copy.state.unavailable}</p>
-          </section>}
+          </section>
+        : <SorageWatchedArea subview={subview} clients={clients} saveBlob={saveBlob} />}
     </div>
   </section>;
 }

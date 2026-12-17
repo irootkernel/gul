@@ -239,6 +239,18 @@ func TestSorageEPIC026RealUDSAdapter(t *testing.T) {
 	runIsolatedSorage(t, binCopy, senderDir, sorageEnv, "send", "--to", "beta", "--title", "Real K6 Handoff 1", "--body", "# Hello from Sorage EPIC-026\n\nArtifact body bytes.\n", "--json")
 	runIsolatedSorage(t, binCopy, senderDir, sorageEnv, "send", "--to", "beta", "--title", "Real K6 Handoff 2", "--body", "Second artifact body.\n", "--json")
 
+	// Seed two real Channels (open + closed), participants, messages (handled & unhandled)
+	// before starting the daemon so E29-T2 live UDS Channel reads & pagination can be verified.
+	runIsolatedSorage(t, binCopy, workRoot, sorageEnv, "channel", "create", "ops-e29", "--title", "Real E29 Channel", "--main", "lead", "--json")
+	runIsolatedSorage(t, binCopy, workRoot, sorageEnv, "channel", "add", "ops-e29", "worker-1", "--role", "worker", "--json")
+	runIsolatedSorage(t, binCopy, workRoot, sorageEnv, "channel", "add", "ops-e29", "judge-1", "--role", "judge", "--json")
+	runIsolatedSorage(t, binCopy, workRoot, sorageEnv, "channel", "post", "ops-e29", "--from", "worker-1", "--kind", "report", "--ref", "E29-T1", "--body", "Handled report message", "--json")
+	runIsolatedSorage(t, binCopy, workRoot, sorageEnv, "channel", "ack", "ops-e29", "1", "--note", "Acked seq 1", "--json")
+	runIsolatedSorage(t, binCopy, workRoot, sorageEnv, "channel", "post", "ops-e29", "--from", "worker-1", "--kind", "question", "--ref", "E29-T2", "--body", "Unhandled question message", "--json")
+	runIsolatedSorage(t, binCopy, workRoot, sorageEnv, "channel", "post", "ops-e29", "--from", "judge-1", "--kind", "relay_request", "--to", "worker-1", "--body", "Unhandled relay message", "--json")
+	runIsolatedSorage(t, binCopy, workRoot, sorageEnv, "channel", "create", "archive-e29", "--title", "Closed E29 Channel", "--main", "lead", "--json")
+	runIsolatedSorage(t, binCopy, workRoot, sorageEnv, "channel", "close", "archive-e29", "--json")
+
 	// Start daemon over UDS without reading any token or opening a browser.
 	runIsolatedSorage(t, binCopy, workRoot, sorageEnv, "daemon", "start", "--json")
 
@@ -655,6 +667,127 @@ func TestSorageEPIC026RealUDSAdapter(t *testing.T) {
 		mrv = memoResp.Data.Memo.RowVersion
 	}
 
+	// 7b. Verify E29-T2 read-only Channels over live real sorage-epic026 UDS:
+	// channel.list (state + nextCursor), channel.get (roster + counts),
+	// channel.messages (all=false default, all=true, after, limit, kind, from),
+	// zero bodyPath/host-path leaks on local & remote, and domains.channels Watch bump.
+	{
+		chPage1Raw := f.remote.invokeNoPace(t, router.Request{
+			Tool: domain.ToolSorage, Operation: "channel.list",
+			Arguments: router.Arguments{Query: map[string]string{"limit": "1"}},
+		}, http.StatusOK)
+		if bytes.Contains(chPage1Raw, []byte(sorageHome)) || bytes.Contains(chPage1Raw, []byte(workRoot)) || bytes.Contains(chPage1Raw, []byte(`"bodyPath"`)) {
+			t.Fatalf("real channel.list leaked path: %s", chPage1Raw)
+		}
+		chPage1 := decodeInvokeResult(t, chPage1Raw)
+		var chCur string
+		if chPage1.Page == nil || json.Unmarshal(chPage1.Page.NextCursor, &chCur) != nil || chCur == "" {
+			t.Fatalf("real channel.list page 1 missing nextCursor: page=%+v raw=%s", chPage1.Page, chPage1Raw)
+		}
+		chPage2Raw := f.remote.invokeNoPace(t, router.Request{
+			Tool: domain.ToolSorage, Operation: "channel.list",
+			Arguments: router.Arguments{Query: map[string]string{"limit": "1", "cursor": chCur}},
+		}, http.StatusOK)
+		chPage2 := decodeInvokeResult(t, chPage2Raw)
+		if chPage2.Page == nil || string(chPage2.Page.NextCursor) != "null" {
+			t.Fatalf("real channel.list page 2 expected null nextCursor: page=%+v raw=%s", chPage2.Page, chPage2Raw)
+		}
+		openOnlyRaw := f.remote.invokeNoPace(t, router.Request{
+			Tool: domain.ToolSorage, Operation: "channel.list",
+			Arguments: router.Arguments{Query: map[string]string{"state": "open"}},
+		}, http.StatusOK)
+		if !strings.Contains(string(openOnlyRaw), `"ops-e29"`) || strings.Contains(string(openOnlyRaw), `"archive-e29"`) {
+			t.Fatalf("real channel.list state=open mismatch: %s", openOnlyRaw)
+		}
+
+		chGetRaw := f.remote.invokeNoPace(t, router.Request{
+			Tool: domain.ToolSorage, Operation: "channel.get",
+			Arguments: router.Arguments{Params: map[string]string{"channel": "ops-e29"}},
+		}, http.StatusOK)
+		if bytes.Contains(chGetRaw, []byte(sorageHome)) || bytes.Contains(chGetRaw, []byte(workRoot)) {
+			t.Fatalf("real channel.get leaked path: %s", chGetRaw)
+		}
+		if res := decodeInvokeResult(t, chGetRaw); res.Page != nil {
+			t.Fatalf("real channel.get must have nil Page, got %+v", res.Page)
+		}
+		if !strings.Contains(string(chGetRaw), `"worker-1"`) || !strings.Contains(string(chGetRaw), `"messageCount":3`) || !strings.Contains(string(chGetRaw), `"unhandledCount":2`) {
+			t.Fatalf("real channel.get unexpected payload: %s", chGetRaw)
+		}
+
+		// Default all=false: unhandled only (seq 2 & 3, NOT seq 1), zero bodyPath on BOTH local & remote!
+		for _, br := range []platformBrowser{f.local, f.remote} {
+			defRaw := br.invokeNoPace(t, router.Request{
+				Tool: domain.ToolSorage, Operation: "channel.messages",
+				Arguments: router.Arguments{Params: map[string]string{"channel": "ops-e29"}},
+			}, http.StatusOK)
+			if bytes.Contains(defRaw, []byte(`"bodyPath"`)) || bytes.Contains(defRaw, []byte(sorageHome)) || bytes.Contains(defRaw, []byte(workRoot)) {
+				t.Fatalf("real channel.messages leaked bodyPath or host path: %s", defRaw)
+			}
+			if res := decodeInvokeResult(t, defRaw); res.Page != nil {
+				t.Fatalf("real channel.messages must have nil Page, got %+v", res.Page)
+			}
+			if strings.Contains(string(defRaw), `"Handled report message"`) || !strings.Contains(string(defRaw), `"Unhandled question message"`) {
+				t.Fatalf("real channel.messages default all=false mismatch: %s", defRaw)
+			}
+		}
+
+		// Explicit all=true includes handled seq 1 + handleNote.
+		allRaw := f.remote.invokeNoPace(t, router.Request{
+			Tool: domain.ToolSorage, Operation: "channel.messages",
+			Arguments: router.Arguments{
+				Params: map[string]string{"channel": "ops-e29"},
+				Query:  map[string]string{"all": "true"},
+			},
+		}, http.StatusOK)
+		if !strings.Contains(string(allRaw), `"Handled report message"`) || !strings.Contains(string(allRaw), `"Acked seq 1"`) || bytes.Contains(allRaw, []byte(`"bodyPath"`)) {
+			t.Fatalf("real channel.messages all=true mismatch: %s", allRaw)
+		}
+
+		// after + limit + kind + from filters.
+		afterRaw := f.remote.invokeNoPace(t, router.Request{
+			Tool: domain.ToolSorage, Operation: "channel.messages",
+			Arguments: router.Arguments{
+				Params: map[string]string{"channel": "ops-e29"},
+				Query:  map[string]string{"all": "true", "after": "2", "limit": "1"},
+			},
+		}, http.StatusOK)
+		if !strings.Contains(string(afterRaw), `"Unhandled relay message"`) || strings.Contains(string(afterRaw), `"Unhandled question message"`) {
+			t.Fatalf("real channel.messages after=2 limit=1 mismatch: %s", afterRaw)
+		}
+		kindFromRaw := f.remote.invokeNoPace(t, router.Request{
+			Tool: domain.ToolSorage, Operation: "channel.messages",
+			Arguments: router.Arguments{
+				Params: map[string]string{"channel": "ops-e29"},
+				Query:  map[string]string{"all": "true", "kind": "question", "from": "worker-1"},
+			},
+		}, http.StatusOK)
+		if !strings.Contains(string(kindFromRaw), `"Unhandled question message"`) || strings.Contains(string(kindFromRaw), `"Handled report message"`) {
+			t.Fatalf("real channel.messages kind/from mismatch: %s", kindFromRaw)
+		}
+
+		// Blocking wait query & Channel write ops fail closed locally.
+		f.remote.invokeNoPace(t, router.Request{
+			Tool: domain.ToolSorage, Operation: "channel.messages",
+			Arguments: router.Arguments{Params: map[string]string{"channel": "ops-e29"}, Query: map[string]string{"wait": "true"}},
+		}, http.StatusBadRequest)
+		f.remote.invoke(t, router.Request{
+			Tool: domain.ToolSorage, Operation: "channel.post",
+		}, http.StatusForbidden)
+
+		// Post a live message via isolated CLI -> verify domains.channels marker bumps in live Watch!
+		beforeChMarker := chDoc.Data.Domains.Channels
+		unlockStateToken()
+		runIsolatedSorage(t, binCopy, workRoot, sorageEnv, "channel", "post", "ops-e29", "--from", "worker-1", "--kind", "report", "--body", "Live Watch domains.channels bump", "--json")
+		lockStateToken()
+		waitWatch("real sorage.changes domains.channels bump", func(fr fanin.Frame) bool {
+			if fr.Tool != domain.ToolSorage || fr.Source != SorageChangesDataKey || len(fr.Data) == 0 {
+				return false
+			}
+			wc, ok := decodeWatchChanges(fr)
+			return ok && wc.Domains.Channels != "" && wc.Domains.Channels != beforeChMarker
+		})
+	}
+
 	// 8. Verify Mac-local admin_config (runtime.reload & config.update with If-Match + expectedRevision)
 	// and confirm remote admin_config is denied.
 	f.remote.stepUp(t)
@@ -786,8 +919,17 @@ func TestSorageEPIC026RealUDSAdapter(t *testing.T) {
 		pf.desktop.save(t, sorageRegistrationPB(proxyHome))
 		platformRow(t, pf.desktop.list(t, string(domain.ToolSorage), ""), domain.ToolSorage, domain.ToolCompatible)
 
-		// Exercise Invoke, Watch, and Download through the wire recorder to real sorage-epic026.
+		// Exercise Invoke (incl. Channel reads), Watch, and Download through the wire recorder to real sorage-epic026.
 		pf.remote.invokeNoPace(t, router.Request{Tool: domain.ToolSorage, Operation: "handoff.list"}, http.StatusOK)
+		pf.remote.invokeNoPace(t, router.Request{Tool: domain.ToolSorage, Operation: "channel.list"}, http.StatusOK)
+		pf.remote.invokeNoPace(t, router.Request{
+			Tool: domain.ToolSorage, Operation: "channel.get",
+			Arguments: router.Arguments{Params: map[string]string{"channel": "ops-e29"}},
+		}, http.StatusOK)
+		pf.remote.invokeNoPace(t, router.Request{
+			Tool: domain.ToolSorage, Operation: "channel.messages",
+			Arguments: router.Arguments{Params: map[string]string{"channel": "ops-e29"}},
+		}, http.StatusOK)
 		pf.remote.downloadResp(t, router.Request{
 			Tool: domain.ToolSorage, Operation: "handoff.content",
 			Arguments: router.Arguments{Params: map[string]string{"id": handoffID}},
@@ -839,6 +981,9 @@ func TestSorageEPIC026RealUDSAdapter(t *testing.T) {
 			"/api/v1/changes",
 			"/api/v1/handoffs",
 			"/api/v1/handoffs/" + handoffID + "/artifact/content",
+			"/api/v1/channels",
+			"/api/v1/channels/ops-e29",
+			"/api/v1/channels/ops-e29/messages",
 		} {
 			if !seenPaths[wantPath] {
 				t.Fatalf("real sorage wire recorder missed %s; saw %v", wantPath, seenPaths)
