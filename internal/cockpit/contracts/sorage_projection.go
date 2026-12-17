@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// Closed recursive DTO projections for Sorage v0.1.6 /api/v1 (R3-09, R1-32).
+// Closed recursive DTO projections for Sorage Gate K6 /api/v1 (R3-09, R1-32).
 // Host paths (Project bindings[].directory / physicalPath, unregistered
 // senderPathSnapshot / senderPath / senderWorkspaceKey, artifact storageKey /
 // localPath, Vault/config/log host paths) and native error text are stripped on
@@ -19,6 +19,7 @@ type sorageValueProjection func(any) (any, bool)
 // through the same closed allowlists.
 var sorageRemoteProjections = map[string]sorageValueProjection{
 	"runtime.identity":           sorageObject(projectSorageIdentity),
+	"runtime.changes":            sorageObject(projectSorageRuntimeChanges),
 	"project.list":               projectSorageProjectList,
 	"project.get":                sorageObject(projectSorageProjectDetail),
 	"handoff.list":               sorageObject(projectSorageHandoffList),
@@ -152,6 +153,28 @@ func sorageStringSlice(value any) ([]any, bool) {
 
 func projectSorageIdentity(doc object) (object, bool) {
 	return sorageScalars(doc, "installationId version"), true
+}
+
+func projectSorageRuntimeChanges(doc object) (object, bool) {
+	out := sorageScalars(doc, "epoch marker")
+	if epoch, ok := out["epoch"].(string); !ok || strings.TrimSpace(epoch) == "" {
+		return nil, false
+	}
+	if marker, ok := out["marker"].(string); !ok || strings.TrimSpace(marker) == "" {
+		return nil, false
+	}
+	domDoc, ok := doc["domains"].(object)
+	if !ok {
+		return nil, false
+	}
+	domains := sorageScalars(domDoc, "handoffs memos channels")
+	for _, key := range []string{"handoffs", "memos", "channels"} {
+		if v, ok := domains[key].(string); !ok || strings.TrimSpace(v) == "" {
+			return nil, false
+		}
+	}
+	out["domains"] = domains
+	return out, true
 }
 
 func projectSorageProject(doc object) (object, bool) {

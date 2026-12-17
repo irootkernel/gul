@@ -149,8 +149,26 @@ function watchHarness(answer?: (invoke: RecordedInvoke) => Response | Promise<Re
   return h;
 }
 
-test("opens one Sorage Watch per tab, forwards Focus transitions, updates default list from snapshots, and never polls content/diagnostics", async () => {
-  const h = watchHarness();
+function changesData(handoffs: string, opts: {epoch?: string; marker?: string; memos?: string; channels?: string} = {}) {
+  return {
+    epoch: opts.epoch ?? "ep-1",
+    marker: opts.marker ?? `mk-${handoffs}-${opts.memos ?? "m1"}-${opts.channels ?? "c1"}`,
+    domains: {
+      handoffs,
+      memos: opts.memos ?? "m1",
+      channels: opts.channels ?? "c1",
+    },
+  };
+}
+
+test("opens one Sorage Watch per tab, forwards Focus transitions, refreshes default list on domains.handoffs change, ignores non-handoff domain changes, and never polls content/diagnostics", async () => {
+  let listRows = [handoffDoc("h-1"), handoffDoc("h-2")];
+  const h = watchHarness(invoke => {
+    if (invoke.operation === "handoff.list") {
+      return Response.json({data: {handoffs: listRows, nextCursor: null}, page: {next_cursor: null}});
+    }
+    return undefined;
+  });
   await h.health("usable");
   expect(h.watches).toBe(1);
   expect(h.streams).toHaveLength(1);
@@ -174,16 +192,30 @@ test("opens one Sorage Watch per tab, forwards Focus transitions, updates defaul
   await settle();
   expect(h.focusSent).toEqual([["sub-1", "hidden"], ["sub-1", "visible"], ["sub-1", "focused"]]);
 
+  const listCountBeforeChanges = h.invokes.filter(i => i.operation === "handoff.list").length;
   await h.push({
     type: "snapshot",
     tool: "sorage",
-    source: "sorage.handoffs",
+    source: "sorage.changes",
     cursor: "snap-1",
-    data: {handoffs: [handoffDoc("h-1"), handoffDoc("h-2")], nextCursor: null},
+    data: changesData("h-mk-1"),
   });
   expect(h.state.connection).toBe("live");
   expect(h.state.list.rows.map(r => r.id)).toEqual(["h-1", "h-2"]);
   expect(h.state.list.nextCursor).toBeNull();
+  // First Watch baseline reconciles once when initial list started before a baseline marker existed.
+  const listCountAfterBaseline = h.invokes.filter(i => i.operation === "handoff.list").length;
+  expect(listCountAfterBaseline).toBe(listCountBeforeChanges + 1);
+
+  // Non-handoffs domain change (memos/channels) must NOT trigger a handoff.list Invoke or loop!
+  await h.push({
+    type: "snapshot",
+    tool: "sorage",
+    source: "sorage.changes",
+    cursor: "snap-1b",
+    data: changesData("h-mk-1", {memos: "m2", channels: "c2"}),
+  });
+  expect(h.invokes.filter(i => i.operation === "handoff.list").length).toBe(listCountAfterBaseline);
 
   // Selecting a Handoff fetches ONLY metadata reads, never handoff.content or diagnostics.get.
   h.watch.select("h-1");
@@ -197,22 +229,42 @@ test("opens one Sorage Watch per tab, forwards Focus transitions, updates defaul
   expect(ops).not.toContain("handoff.content");
   expect(ops).not.toContain("diagnostics.get");
 
-  // A newer Watch snapshot with bumped rowVersion marks selected detail stale without auto-fetching content.
+  // A domains.handoffs change refreshes default list and marks selected detail stale when rowVersion bumped.
+  listRows = [handoffDoc("h-1", {rowVersion: 2}), handoffDoc("h-2")];
   await h.push({
-    type: "event",
+    type: "snapshot",
     tool: "sorage",
-    source: "sorage.handoffs",
+    source: "sorage.changes",
     cursor: "snap-2",
-    data: {handoffs: [handoffDoc("h-1", {rowVersion: 2}), handoffDoc("h-2")], nextCursor: null},
+    data: changesData("h-mk-2", {memos: "m2", channels: "c2"}),
   });
+  expect(h.invokes.filter(i => i.operation === "handoff.list").length).toBe(listCountAfterBaseline + 1);
+  expect(h.state.list.rows[0]?.rowVersion).toBe(2);
   expect(h.state.detail?.stale).toBe(true);
   expect(h.downloads).toHaveLength(0);
+
+  // Epoch rotation / resync frame refreshes list and records resyncedAt.
+  listRows = [handoffDoc("h-1", {rowVersion: 3}), handoffDoc("h-2")];
+  await h.push(
+    {type: "resync", tool: "sorage", source: "sorage.changes"},
+    {
+      type: "snapshot",
+      tool: "sorage",
+      source: "sorage.changes",
+      cursor: "snap-3",
+      observed_at: "2026-12-17T01:00:00Z",
+      data: changesData("h-mk-3", {epoch: "ep-2"}),
+    },
+  );
+  expect(h.state.resyncing).toBe(false);
+  expect(h.state.resyncedAt).toBe("2026-12-17T01:00:00Z");
+  expect(h.state.list.rows[0]?.rowVersion).toBe(3);
 
   h.watch.dispose();
   expect(h.released).toBe(1);
 });
 
-test("Watch snapshots do not clobber filtered or paginated lists and do not loop refetches", async () => {
+test("Watch changes do not clobber filtered or paginated lists and do not loop refetches", async () => {
   const h = watchHarness(invoke => {
     if (invoke.operation === "handoff.list") {
       const q = invoke.args?.query as Record<string, string> | undefined;
@@ -222,14 +274,15 @@ test("Watch snapshots do not clobber filtered or paginated lists and do not loop
       if (q?.cursor === "cur-2") {
         return Response.json({data: {handoffs: [handoffDoc("h-page-2")], nextCursor: null}, page: {next_cursor: null}});
       }
+      return Response.json({data: {handoffs: [handoffDoc("h-1")], nextCursor: "cur-2"}, page: {next_cursor: "cur-2"}});
     }
     return undefined;
   });
 
   await h.health("usable");
   await h.push({type: "ready", subscription: "sub-2"}, {
-    type: "snapshot", tool: "sorage", source: "sorage.handoffs", cursor: "c-1",
-    data: {handoffs: [handoffDoc("h-1")], nextCursor: "cur-2"},
+    type: "snapshot", tool: "sorage", source: "sorage.changes", cursor: "c-1",
+    data: changesData("h-mk-1"),
   });
 
   // Paginate to page 2
@@ -238,10 +291,18 @@ test("Watch snapshots do not clobber filtered or paginated lists and do not loop
   expect(h.state.list.rows.map(r => r.id)).toEqual(["h-1", "h-page-2"]);
   const invokesBefore = h.invokes.length;
 
-  // Live Watch update must NOT clobber paginated rows or trigger hidden refetch!
+  // Non-handoff domain update must NOT trigger newUpdates or refetch.
   await h.push({
-    type: "event", tool: "sorage", source: "sorage.handoffs", cursor: "c-2",
-    data: {handoffs: [handoffDoc("h-99")], nextCursor: null},
+    type: "snapshot", tool: "sorage", source: "sorage.changes", cursor: "c-1b",
+    data: changesData("h-mk-1", {memos: "m2"}),
+  });
+  expect(h.state.notice).toBeUndefined();
+  expect(h.invokes.length).toBe(invokesBefore);
+
+  // Live domains.handoffs change must NOT clobber paginated rows or trigger hidden refetch!
+  await h.push({
+    type: "snapshot", tool: "sorage", source: "sorage.changes", cursor: "c-2",
+    data: changesData("h-mk-2", {memos: "m2"}),
   });
   expect(h.state.list.rows.map(r => r.id)).toEqual(["h-1", "h-page-2"]);
   expect(h.state.notice).toBe("newUpdates");
@@ -255,8 +316,8 @@ test("Watch snapshots do not clobber filtered or paginated lists and do not loop
   const invokesAfterFilter = h.invokes.length;
 
   await h.push({
-    type: "event", tool: "sorage", source: "sorage.handoffs", cursor: "c-3",
-    data: {handoffs: [handoffDoc("h-other")], nextCursor: null},
+    type: "snapshot", tool: "sorage", source: "sorage.changes", cursor: "c-3",
+    data: changesData("h-mk-3", {memos: "m2"}),
   });
   expect(h.state.list.rows.map(r => r.id)).toEqual(["h-alpha-1"]);
   expect(h.state.notice).toBe("newUpdates");
@@ -265,30 +326,31 @@ test("Watch snapshots do not clobber filtered or paginated lists and do not loop
   h.watch.dispose();
 });
 
-test("preserves pending first continuation when changed Watch snapshot arrives before page 2 resolves", async () => {
+test("preserves pending first continuation when changed Watch frame arrives before page 2 resolves", async () => {
   const page2 = Promise.withResolvers<Response>();
   const h = watchHarness(invoke => {
     if (invoke.operation === "handoff.list") {
       const q = invoke.args?.query as Record<string, string> | undefined;
       if (q?.cursor === "cur-2") return page2.promise;
+      return Response.json({data: {handoffs: [handoffDoc("h-1")], nextCursor: "cur-2"}, page: {next_cursor: "cur-2"}});
     }
     return undefined;
   });
 
   await h.health("usable");
   await h.push({type: "ready", subscription: "sub-more"}, {
-    type: "snapshot", tool: "sorage", source: "sorage.handoffs", cursor: "c-1",
-    data: {handoffs: [handoffDoc("h-1")], nextCursor: "cur-2"},
+    type: "snapshot", tool: "sorage", source: "sorage.changes", cursor: "c-1",
+    data: changesData("h-mk-1"),
   });
 
   const pendingMore = h.watch.more();
   await settle();
   expect(h.state.list.loadingMore).toBe(true);
 
-  // Changed Watch snapshot arrives BEFORE page 2 resolves!
+  // Changed domains.handoffs Watch frame arrives BEFORE page 2 resolves!
   await h.push({
-    type: "snapshot", tool: "sorage", source: "sorage.handoffs", cursor: "c-2",
-    data: {handoffs: [handoffDoc("h-changed")], nextCursor: "cur-9"},
+    type: "snapshot", tool: "sorage", source: "sorage.changes", cursor: "c-2",
+    data: changesData("h-mk-2"),
   });
   expect(h.state.notice).toBe("newUpdates");
   expect(h.state.list.loadingMore).toBe(true);
@@ -447,14 +509,14 @@ test("handles unavailable, busy, incompatible, binding_lost, bounded backoff, an
   await h.advance(handoffsBusyDelays[1]);
   expect(h.streams).toHaveLength(3);
   await h.push({type: "ready", subscription: "sub-3"}, {
-    type: "snapshot", tool: "sorage", source: "sorage.handoffs", cursor: "c-live",
-    data: {handoffs: [handoffDoc("h-1")], nextCursor: null},
+    type: "snapshot", tool: "sorage", source: "sorage.changes", cursor: "c-live",
+    data: changesData("h-live"),
   });
   expect(h.state.connection).toBe("live");
 
   // binding_lost -> drops stream & enters waiting backoff.
   await h.push({
-    type: "snapshot", tool: "sorage", source: "sorage.handoffs", state: "unavailable",
+    type: "snapshot", tool: "sorage", source: "sorage.changes", state: "unavailable",
     error: {code: sorageBindingLost, class: "unavailable"},
   });
   expect(h.state.connection).toBe("waiting");
@@ -535,7 +597,10 @@ test("preserves newer live Watch list row and detail.stale when delayed detail e
   let serverVersion = 1;
   const h = watchHarness(invoke => {
     if (invoke.operation === "handoff.list") {
-      return Response.json({data: {handoffs: [handoffDoc("h-1", {rowVersion: 1, pinned: false})], nextCursor: null}, page: {next_cursor: null}});
+      return Response.json({
+        data: {handoffs: [handoffDoc("h-1", {rowVersion: serverVersion, pinned: serverVersion >= 2, updatedAt: serverVersion >= 2 ? "2026-12-16T10:02:00Z" : "2026-12-16T10:01:00Z"})], nextCursor: null},
+        page: {next_cursor: null},
+      });
     }
     if (invoke.operation === "handoff.get") {
       return Response.json({data: handoffDoc("h-1", {rowVersion: serverVersion, pinned: serverVersion >= 2})});
@@ -554,10 +619,10 @@ test("preserves newer live Watch list row and detail.stale when delayed detail e
   await h.push({type: "ready", subscription: "sub-late"}, {
     type: "snapshot",
     tool: "sorage",
-    source: "sorage.handoffs",
+    source: "sorage.changes",
     cursor: "c-v1",
     observed_at: "2026-12-16T10:01:00Z",
-    data: {handoffs: [handoffDoc("h-1", {rowVersion: 1, pinned: false})], nextCursor: null},
+    data: changesData("h-v1"),
   });
 
   // Select unpinned v1: handoff.get returns v1 while handoff.events stays pending.
@@ -565,15 +630,15 @@ test("preserves newer live Watch list row and detail.stale when delayed detail e
   await settle();
   expect(h.state.detail?.refreshing).toBe(true);
 
-  // Live Watch delivers pinned v2 snapshot while v1 detail batch is still in flight.
+  // Live Watch delivers domains.handoffs change while v1 detail batch is still in flight -> refreshes list to v2!
   serverVersion = 2;
   await h.push({
-    type: "event",
+    type: "snapshot",
     tool: "sorage",
-    source: "sorage.handoffs",
+    source: "sorage.changes",
     cursor: "c-v2",
     observed_at: "2026-12-16T10:02:00Z",
-    data: {handoffs: [handoffDoc("h-1", {rowVersion: 2, pinned: true, updatedAt: "2026-12-16T10:02:00Z"})], nextCursor: null},
+    data: changesData("h-v2"),
   });
   expect(h.state.list.rows[0]?.rowVersion).toBe(2);
   expect(h.state.list.rows[0]?.pinned).toBe(true);
@@ -729,9 +794,10 @@ test("T2-R3-02: preserves same-revision settled firstFetchedAt/read receipt on l
   expect(handoffRowIsNewer(r1Unread, r1Read)).toBe(false);
   expect(handoffRowIsNewer(r1Read, r2Unread)).toBe(false);
 
+  let listMode: "r1-unread" | "r1-read" | "r2-unread" = "r1-unread";
   const h = watchHarness(invoke => {
     if (invoke.operation === "handoff.list") {
-      return Response.json({data: {handoffs: [makeRow("r1-unread")], nextCursor: null}, page: {next_cursor: null}});
+      return Response.json({data: {handoffs: [makeRow(listMode)], nextCursor: null}, page: {next_cursor: null}});
     }
     if (invoke.operation === "handoff.get") {
       return Response.json({data: makeRow(detailMode)});
@@ -750,10 +816,10 @@ test("T2-R3-02: preserves same-revision settled firstFetchedAt/read receipt on l
   await h.push({type: "ready", subscription: "sub-receipt"}, {
     type: "snapshot",
     tool: "sorage",
-    source: "sorage.handoffs",
+    source: "sorage.changes",
     cursor: "c-1",
     observed_at: "2026-12-16T10:05:00Z",
-    data: {handoffs: [makeRow("r1-unread")], nextCursor: null},
+    data: changesData("h-r1-unread"),
   });
 
   // Select h-1: handoff.get returns r1/v1 unconfirmed while handoff.events is held.
@@ -761,14 +827,15 @@ test("T2-R3-02: preserves same-revision settled firstFetchedAt/read receipt on l
   await settle();
   expect(h.state.detail?.refreshing).toBe(true);
 
-  // Watch delivers same-ID r1/v1 with settled read receipt + firstFetchedAt.
+  // Watch delivers domains.handoffs change -> refreshes list to settled read receipt + firstFetchedAt.
+  listMode = "r1-read";
   await h.push({
-    type: "event",
+    type: "snapshot",
     tool: "sorage",
-    source: "sorage.handoffs",
+    source: "sorage.changes",
     cursor: "c-2",
     observed_at: "2026-12-16T10:06:00Z",
-    data: {handoffs: [makeRow("r1-read")], nextCursor: null},
+    data: changesData("h-r1-read"),
   });
   expect(h.state.list.rows[0]?.read?.status).toBe("read");
   expect(h.state.list.rows[0]?.firstFetchedAt).toBe("2026-12-16T10:06:00Z");
@@ -796,5 +863,157 @@ test("T2-R3-02: preserves same-revision settled firstFetchedAt/read receipt on l
   expect(h.state.detail?.handoff?.read?.status).toBe("unconfirmed");
   expect(h.state.detail?.stale).toBe(false);
   expect(h.downloads).toHaveLength(0);
+  h.watch.dispose();
+});
+
+test("F-03: reconciles v1 initial list -> mutation -> first v2 Watch snapshot race without looping (default and filtered)", async () => {
+  let version = 1;
+  const h = watchHarness(invoke => {
+    if (invoke.operation === "handoff.list") {
+      return Response.json({
+        data: {handoffs: [handoffDoc("h-1", {rowVersion: version, title: `Version ${version}`})], nextCursor: null},
+        page: {next_cursor: null},
+      });
+    }
+    return undefined;
+  });
+
+  // Initial list completes with v1 before any Watch sorage.changes snapshot arrives.
+  await h.health("usable");
+  expect(h.state.list.rows[0]?.rowVersion).toBe(1);
+  expect(h.invokes.filter(i => i.operation === "handoff.list")).toHaveLength(1);
+
+  // Mutation lands between v1 initial list and the first Watch baseline snapshot (v2).
+  version = 2;
+  await h.push(
+    {type: "ready", subscription: "sub-race"},
+    {
+      type: "snapshot",
+      tool: "sorage",
+      source: "sorage.changes",
+      cursor: "c-v2",
+      data: changesData("h-mk-v2"),
+    },
+  );
+  // Must reconcile ONCE and display v2 without looping.
+  expect(h.state.list.rows[0]?.rowVersion).toBe(2);
+  expect(h.state.list.rows[0]?.title).toBe("Version 2");
+  expect(h.state.list.stale).toBe(false);
+  expect(h.invokes.filter(i => i.operation === "handoff.list")).toHaveLength(2);
+
+  // Repeating the same handoffs marker must NOT re-trigger another list read.
+  await h.push({
+    type: "snapshot",
+    tool: "sorage",
+    source: "sorage.changes",
+    cursor: "c-v2-memos",
+    data: changesData("h-mk-v2", {memos: "m2"}),
+  });
+  expect(h.invokes.filter(i => i.operation === "handoff.list")).toHaveLength(2);
+  h.watch.dispose();
+
+  // Filtered case: user filters before first Watch baseline arrives -> sets newUpdates + stale without clobbering.
+  let fVersion = 1;
+  const hf = watchHarness(invoke => {
+    if (invoke.operation === "handoff.list") {
+      return Response.json({
+        data: {handoffs: [handoffDoc("h-alpha", {rowVersion: fVersion})], nextCursor: null},
+        page: {next_cursor: null},
+      });
+    }
+    return undefined;
+  });
+  await hf.health("usable");
+  hf.watch.setFilters({...defaultHandoffFilters, sender: "alpha"});
+  await settle();
+  expect(hf.state.list.rows[0]?.rowVersion).toBe(1);
+  const filteredCallsBefore = hf.invokes.filter(i => i.operation === "handoff.list").length;
+
+  fVersion = 2;
+  await hf.push(
+    {type: "ready", subscription: "sub-race-filtered"},
+    {
+      type: "snapshot",
+      tool: "sorage",
+      source: "sorage.changes",
+      cursor: "c-v2-f",
+      data: changesData("h-mk-v2"),
+    },
+  );
+  expect(hf.state.notice).toBe("newUpdates");
+  expect(hf.state.list.stale).toBe(true);
+  expect(hf.state.list.rows[0]?.rowVersion).toBe(1);
+  expect(hf.invokes.filter(i => i.operation === "handoff.list")).toHaveLength(filteredCallsBefore);
+  hf.watch.dispose();
+});
+
+test("F-04: delayed filtered handoff.list started before Watch marker bump preserves newUpdates and stale", async () => {
+  const delayedFiltered = Promise.withResolvers<Response>();
+  let holdFiltered = true;
+  let filteredVersion = 1;
+  const h = watchHarness(invoke => {
+    if (invoke.operation === "handoff.list") {
+      const q = invoke.args?.query as Record<string, string> | undefined;
+      if (q?.sender === "alpha") {
+        if (holdFiltered) {
+          holdFiltered = false;
+          return delayedFiltered.promise;
+        }
+        return Response.json({
+          data: {handoffs: [handoffDoc("h-alpha", {rowVersion: filteredVersion})], nextCursor: null},
+          page: {next_cursor: null},
+        });
+      }
+      return Response.json({data: {handoffs: [handoffDoc("h-1")], nextCursor: null}, page: {next_cursor: null}});
+    }
+    return undefined;
+  });
+
+  await h.health("usable");
+  await h.push(
+    {type: "ready", subscription: "sub-f04"},
+    {
+      type: "snapshot",
+      tool: "sorage",
+      source: "sorage.changes",
+      cursor: "c-1",
+      data: changesData("h-mk-1"),
+    },
+  );
+
+  // Start filtered list read (stays in flight).
+  h.watch.setFilters({...defaultHandoffFilters, sender: "alpha"});
+  await settle();
+  expect(h.state.list.status).toBe("loading");
+
+  // Watch delivers a domains.handoffs marker bump while the filtered request is in flight!
+  filteredVersion = 2;
+  await h.push({
+    type: "snapshot",
+    tool: "sorage",
+    source: "sorage.changes",
+    cursor: "c-2",
+    data: changesData("h-mk-2"),
+  });
+  expect(h.state.notice).toBe("newUpdates");
+  expect(h.state.list.stale).toBe(true);
+
+  // Delayed pre-bump filtered response (v1) settles -> MUST preserve newUpdates and stale!
+  delayedFiltered.resolve(Response.json({
+    data: {handoffs: [handoffDoc("h-alpha", {rowVersion: 1})], nextCursor: null},
+    page: {next_cursor: null},
+  }));
+  await settle();
+  expect(h.state.list.status).toBe("ready");
+  expect(h.state.list.rows[0]?.rowVersion).toBe(1);
+  expect(h.state.notice).toBe("newUpdates");
+  expect(h.state.list.stale).toBe(true);
+
+  // Explicit refresh started AFTER the marker bump fetches v2 and clears newUpdates + stale.
+  h.watch.refreshList();
+  await settle();
+  expect(h.state.list.rows[0]?.rowVersion).toBe(2);
+  expect(h.state.notice).toBeUndefined();
+  expect(h.state.list.stale).toBe(false);
   h.watch.dispose();
 });

@@ -194,7 +194,7 @@ func TestLoopbackDiscoveryHeadersAndRedirect(t *testing.T) {
 	}
 	b := loopbackFixture(t, f, func(w http.ResponseWriter, r *http.Request) {
 		if !strings.HasPrefix(r.Host, "127.0.0.1:") ||
-			r.URL.EscapedPath() != "/content/a%2Fb%3F%23%25" {
+			r.URL.EscapedPath() != "/api/v1/content/a%2Fb%3F%23%25" {
 			t.Errorf("request target = %s %s", r.Host, r.URL.EscapedPath())
 		}
 		if r.Header.Get("Range") != "bytes=0-4" || r.Header.Get("X-Tool-Item") != "1" ||
@@ -508,13 +508,25 @@ func TestLoopbackCancelUnblocksUploadRead(t *testing.T) {
 
 func TestUnitUnavailableWithoutSocket(t *testing.T) {
 	ep := Endpoint{Transport: UDS, SocketPath: filepath.Join(t.TempDir(), "absent.sock")}
-	c, err := clientForEndpoint(domain.ToolSorage, ep)
+	c, err := clientForEndpoint(domain.ToolGaori, ep)
 	if err != nil {
 		t.Fatal(err)
 	}
 	_, _, err = c.control(testContext(t), describePath, nil)
 	if !errors.Is(err, ErrUnavailable) || !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("missing socket: %v", err)
+	}
+	shortDir, err := os.MkdirTemp("/tmp", "gul-absent-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(shortDir) })
+	shortDir, err = filepath.EvalSymlinks(shortDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := clientForEndpoint(domain.ToolSorage, Endpoint{Transport: UDS, SocketPath: filepath.Join(shortDir, "absent.sock")}); !errors.Is(err, ErrUnavailable) || !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("bound Sorage missing socket: %v", err)
 	}
 	ep.Origin = "http://127.0.0.1:3001"
 	if _, err := clientForEndpoint(domain.ToolSorage, ep); !errors.Is(err, ErrUnavailable) {
@@ -579,10 +591,11 @@ func TestUnitDiscoveryRejectsUnlinkedManifestContract(t *testing.T) {
 				t.Fatalf("manifest and supplied index must agree independently: %v", err)
 			}
 			ep := Endpoint{Transport: UDS, SocketPath: filepath.Join(t.TempDir(), "tool.sock")}
-			c, err := clientForEndpoint(f.reg.Tool.ID, ep)
+			c, err := clientForEndpoint(domain.ToolGaori, ep)
 			if err != nil {
 				t.Fatal(err)
 			}
+			c.tool = f.reg.Tool.ID
 			c.http.Transport = fixtureTransport{f.handler(nil)}
 			err = c.discover(testContext(t), f.reg)
 			if !errors.Is(err, contracts.ErrIncompatible) || f.requests.Load() != 2 {
@@ -616,7 +629,7 @@ func TestUnitBoundDiscoveryAndDispatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.http.Transport = fixtureTransport{f.handler(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet || r.URL.EscapedPath() != "/records/a%2Fb" {
+		if r.Method != http.MethodGet || r.URL.EscapedPath() != "/api/v1/records/a%2Fb" {
 			t.Errorf("wrong manifest operation: %s", requestURI(r))
 		}
 		w.WriteHeader(http.StatusNoContent)

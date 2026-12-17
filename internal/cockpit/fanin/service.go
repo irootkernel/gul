@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/rootkernel/gul/internal/cockpit/contracts"
@@ -63,6 +65,9 @@ func BindService(source Source, client *serviceclient.Client, index int, input s
 	header := http.Header{}
 	header.Set("Aquarium-Client", "gul/0.2.0")
 	header.Set("Aquarium-Actor-Via", "gul")
+	if source.Tool == domain.ToolSorage {
+		header.Set("Aquarium-Actor", "user")
+	}
 	header.Set("Aquarium-Passive-Read", "1")
 	input.Header, input.TrustedHeader = nil, header
 	input.Params, input.Query = maps.Clone(input.Params), cloneQuery(input.Query)
@@ -75,6 +80,8 @@ func BindService(source Source, client *serviceclient.Client, index int, input s
 		return copy
 	}
 	eventInput := request(decl.Operation)
+	var sorageEpochMu sync.Mutex
+	var sorageLastEpoch string
 
 	source.Read = func(ctx context.Context, marker string) (Observation, error) {
 		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
@@ -85,8 +92,8 @@ func BindService(source Source, client *serviceclient.Client, index int, input s
 		if source.Mode == "poll" {
 			pollMarker := marker
 			if source.Tool == domain.ToolSorage {
-				// Sorage snapshot polls never pass nextCursor or a snapshot
-				// digest into ?updatedSince=; deduplication uses the digest.
+				// Sorage runtime.changes polls take zero query parameters;
+				// deduplication uses data.marker and epoch rotation emits ErrResync.
 				pollMarker = ""
 			}
 			response, err = client.Poll(ctx, index, eventInput, pollMarker)
@@ -112,6 +119,23 @@ func BindService(source Source, client *serviceclient.Client, index int, input s
 			return Observation{Native: []byte("{}")}, nil
 		}
 		value, err := observe(raw, dto, response.StatusCode, decl.Marker, source.Mode == "wait")
+		if err == nil && source.Tool == domain.ToolSorage && source.Mode == "poll" && value.Read != nil {
+			if data, dataErr := contracts.EventReadData(*value.Read, false); dataErr == nil {
+				if epoch, _ := data["epoch"].(string); epoch != "" {
+					sorageEpochMu.Lock()
+					rotated := sorageLastEpoch != "" && sorageLastEpoch != epoch
+					if rotated {
+						sorageLastEpoch = ""
+					} else {
+						sorageLastEpoch = epoch
+					}
+					sorageEpochMu.Unlock()
+					if rotated {
+						return Observation{}, ErrResync
+					}
+				}
+			}
+		}
 		if err == nil && binding.ResourceStream && value.Read != nil {
 			value.Resume = cursorValue(value.Read.Metadata().NextCursor)
 		}
@@ -348,6 +372,11 @@ func observe(raw []byte, reg contracts.ReadRegistration, status int, marker stri
 	} else if status < 200 || status >= 300 {
 		return Observation{}, serviceclient.ErrUnavailable
 	}
+	if marker != "" && strings.Contains(marker, ".") {
+		if extracted := nestedScalar(doc, marker); extracted != "" {
+			value.Marker = extracted
+		}
+	}
 	if value.Marker == "" {
 		value.Marker = changeField(doc, marker)
 	}
@@ -372,6 +401,11 @@ func FromRead(read contracts.ReadResult) (Observation, error) {
 	}
 	meta := read.Metadata()
 	marker := meta.Revision
+	if marker == "" && meta.Schema == string(contracts.ProfileSorage) {
+		if m, ok := data["marker"].(string); ok && m != "" {
+			marker = m
+		}
+	}
 	if marker == "" && read.LocalData() != nil && meta.Schema == string(contracts.ProfileSorage) {
 		if encoded, err := json.Marshal(data); err == nil {
 			marker = contracts.RawDigest(encoded)
@@ -397,7 +431,37 @@ func cursorValue(raw json.RawMessage) string {
 	return string(raw)
 }
 
+func nestedScalar(doc map[string]any, dotted string) string {
+	parts := strings.Split(dotted, ".")
+	cur := doc
+	for i, part := range parts {
+		if part == "" {
+			return ""
+		}
+		if i == len(parts)-1 {
+			switch value := cur[part].(type) {
+			case string:
+				return value
+			case json.Number:
+				return string(value)
+			}
+			return ""
+		}
+		child, ok := cur[part].(map[string]any)
+		if !ok {
+			return ""
+		}
+		cur = child
+	}
+	return ""
+}
+
 func changeField(doc map[string]any, marker string) string {
+	if strings.Contains(marker, ".") {
+		if value := nestedScalar(doc, marker); value != "" {
+			return value
+		}
+	}
 	for _, key := range []string{marker, "revision", "cursor", "current_cursor", "event_cursor", "job_revision", "next_cursor"} {
 		if key == "" {
 			continue

@@ -47,7 +47,9 @@ func (h *SettingsHandler) desktop(ctx context.Context) bool {
 }
 
 func settingsError(err error) error {
-	if errors.Is(err, serviceclient.ErrSocketPathLength) || errors.Is(err, serviceclient.ErrHaepariSocketPathLength) {
+	if errors.Is(err, serviceclient.ErrSocketPathLength) ||
+		errors.Is(err, serviceclient.ErrHaepariSocketPathLength) ||
+		errors.Is(err, serviceclient.ErrSorageSocketPathLength) {
 		return connect.NewError(connect.CodeInvalidArgument, err)
 	}
 	if errors.Is(err, config.ErrConflict) {

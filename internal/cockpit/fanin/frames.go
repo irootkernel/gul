@@ -21,6 +21,10 @@ import (
 // loss apart from an in-place outage on the same source.
 const BindingLost = "binding_lost"
 
+// SorageChangesDataKey is the Watch source key for Sorage's per-domain change
+// marker poll (runtime.changes).
+const SorageChangesDataKey = "sorage.changes"
+
 // Frame contains only browser-safe data. Cursor is a broker position, never
 // an upstream cursor, handle or epoch.
 type Frame struct {
@@ -94,7 +98,7 @@ func (s *Subscription) Next() (Frame, error) {
 			s.sorageLost, s.soragePending = 0, false
 			s.seenResyncEpoch[domain.ToolSorage] = b.tool(domain.ToolSorage).resyncEpoch
 			b.mu.Unlock()
-			return Frame{Type: "snapshot", Tool: domain.ToolSorage, Source: "sorage.handoffs",
+			return Frame{Type: "snapshot", Tool: domain.ToolSorage, Source: SorageChangesDataKey,
 				State: string(class), Error: &contracts.RemoteError{Code: BindingLost, Class: class}}, nil
 		}
 		var item entry

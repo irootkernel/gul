@@ -28,23 +28,47 @@ func sorageRegistrationPB(root string) *pb.ToolRegistration {
 		Enabled: true,
 		Remote:  true,
 		Locator: &pb.ToolLocator{Kind: string(domain.LocatorRoot), Path: root},
-		Pin:     &pb.ToolIdentityPin{Kind: string(domain.PinDigest), Value: contracts.SorageV016ContractPin},
+		Pin:     &pb.ToolIdentityPin{Kind: string(domain.PinDigest), Value: contracts.SorageContractPin},
 	}
 }
 
-func newSoragePlatform(t *testing.T, credOverride string) (*platformFixture, *handoffs.Fixture) {
+func newSoragePlatform(t *testing.T) (*platformFixture, *handoffs.Fixture) {
 	t.Helper()
 	fx := handoffs.Start(t, handoffs.Options{})
-	credPath := fx.CredPath
-	if credOverride != "" {
-		credPath = credOverride
-	}
+	fx.ForbidStateTokenRead(t)
 	f := platformConfigured(t, config(t), platformSockets(t), "", func(c *Config) {
 		c.CockpitServices = nil
-		c.SorageCredentialPath = credPath
 	})
 	f.desktop.save(t, sorageRegistrationPB(fx.Root))
 	return f, fx
+}
+
+func assertSorageUpstreamHeaders(t *testing.T, calls []handoffs.Call, wantPaths ...string) {
+	t.Helper()
+	if len(calls) == 0 {
+		t.Fatal("expected at least one recorded Sorage upstream call")
+	}
+	seen := make(map[string]bool, len(calls))
+	for _, c := range calls {
+		seen[c.Path] = true
+		if auth := c.Headers.Get("Authorization"); auth != "" {
+			t.Fatalf("unexpected Authorization header over UDS on %s %s: %q", c.Method, c.Path, auth)
+		}
+		if actor := c.Headers.Get("Aquarium-Actor"); actor != "user" {
+			t.Fatalf("Aquarium-Actor on %s %s = %q, want user (headers=%v)", c.Method, c.Path, actor, c.Headers)
+		}
+		if via := c.Headers.Get("Aquarium-Actor-Via"); via != "gul" {
+			t.Fatalf("Aquarium-Actor-Via on %s %s = %q, want gul (headers=%v)", c.Method, c.Path, via, c.Headers)
+		}
+		if client := c.Headers.Get("Aquarium-Client"); client == "" {
+			t.Fatalf("missing Aquarium-Client on %s %s (headers=%v)", c.Method, c.Path, c.Headers)
+		}
+	}
+	for _, want := range wantPaths {
+		if !seen[want] {
+			t.Fatalf("expected recorded upstream call for %s; saw %v", want, seen)
+		}
+	}
 }
 
 func sorageClean(t *testing.T, raw []byte) {
@@ -98,13 +122,14 @@ func decodeInvokeResult(t *testing.T, raw []byte) router.Result {
 }
 
 func TestCockpitSorageReadsPaginationAndCanaries(t *testing.T) {
-	f, fx := newSoragePlatform(t, "")
+	f, fx := newSoragePlatform(t)
 	platformRow(t, f.desktop.list(t, string(domain.ToolSorage), ""), domain.ToolSorage, domain.ToolCompatible)
 
 	// Verify reads across all three ingresses (local, desktop, remote) and sweep
 	// every single byte for R3-09 canaries.
 	readCases := []router.Request{
 		{Tool: domain.ToolSorage, Operation: "runtime.identity"},
+		{Tool: domain.ToolSorage, Operation: "runtime.changes"},
 		{Tool: domain.ToolSorage, Operation: "project.list"},
 		{Tool: domain.ToolSorage, Operation: "project.get", Arguments: router.Arguments{Params: map[string]string{"id": "alpha"}}},
 		{Tool: domain.ToolSorage, Operation: "handoff.list", Arguments: router.Arguments{Query: map[string]string{"limit": "2"}}},
@@ -324,10 +349,22 @@ func TestCockpitSorageReadsPaginationAndCanaries(t *testing.T) {
 		t.Fatalf("expected target_missing action class: %s", errRaw)
 	}
 	fx.Fail("handoff.get", 0, "")
+
+	// Verify zero Authorization headers and mandatory Aquarium-Actor: user across
+	// discovery and every Invoke call over UDS.
+	assertSorageUpstreamHeaders(t, fx.Calls(),
+		"/aquarium/v1/describe",
+		contracts.SorageManifestPath,
+		"/api/v1/health",
+		"/api/v1/changes",
+		"/api/v1/projects",
+		"/api/v1/handoffs",
+		"/api/v1/memos",
+	)
 }
 
 func TestCockpitSorageDownloadProxyAndReadWithEffect(t *testing.T) {
-	f, fx := newSoragePlatform(t, "")
+	f, fx := newSoragePlatform(t)
 
 	// handoff.content MUST be rejected on Cockpit/Invoke (read_with_effect stream).
 	f.remote.invoke(t, router.Request{
@@ -338,7 +375,26 @@ func TestCockpitSorageDownloadProxyAndReadWithEffect(t *testing.T) {
 		t.Fatal("denied Invoke triggered first-fetch side effect")
 	}
 
-	// Full download via Cockpit/Download carries safe attachment headers & ETag.
+	// Non-attachment disposition queries (including explicit empty string "") are
+	// rejected with HTTP 400 before calling Sorage (zero first-fetch side effects).
+	for _, badDisp := range []string{"inline", ""} {
+		fx.ResetCalls()
+		f.remote.downloadResp(t, router.Request{
+			Tool: domain.ToolSorage, Operation: "handoff.content",
+			Arguments: router.Arguments{
+				Params: map[string]string{"id": "h-001"},
+				Query:  map[string]string{"disposition": badDisp},
+			},
+		}, http.StatusBadRequest)
+		if len(fx.Calls()) != 0 || fx.FirstFetchedAt("h-001") != "" {
+			t.Fatalf("disposition=%q leaked upstream call: calls=%+v firstFetchedAt=%q", badDisp, fx.Calls(), fx.FirstFetchedAt("h-001"))
+		}
+	}
+
+	// Full download via Cockpit/Download injects ?disposition=attachment server-side,
+	// omits Aquarium-Passive-Read, sends Aquarium-Actor: user without Authorization,
+	// and carries safe attachment headers & ETag.
+	fx.ResetCalls()
 	resp, body := f.remote.downloadResp(t, router.Request{
 		Tool: domain.ToolSorage, Operation: "handoff.content",
 		Arguments: router.Arguments{Params: map[string]string{"id": "h-001"}},
@@ -346,6 +402,10 @@ func TestCockpitSorageDownloadProxyAndReadWithEffect(t *testing.T) {
 	if !strings.Contains(string(body), "Handoff 1 Artifact") {
 		t.Fatalf("unexpected download body: %q", body)
 	}
+	if calls := fx.Calls(); len(calls) != 1 || calls[0].QueryValues().Get("disposition") != "attachment" || calls[0].Headers.Get("Aquarium-Passive-Read") != "" {
+		t.Fatalf("handoff.content upstream call=%+v, want disposition=attachment and no Aquarium-Passive-Read", calls)
+	}
+	assertSorageUpstreamHeaders(t, fx.Calls(), "/api/v1/handoffs/h-001/artifact/content")
 	if fx.FirstFetchedAt("h-001") == "" {
 		t.Fatal("expected first-fetch side effect on download")
 	}
@@ -391,20 +451,44 @@ func TestCockpitSorageDownloadProxyAndReadWithEffect(t *testing.T) {
 }
 
 func TestCockpitSorageHandoffMutationsAndDestructiveGuards(t *testing.T) {
-	f, _ := newSoragePlatform(t, "")
+	f, _ := newSoragePlatform(t)
 
-	// Empty-body Handoff pin/unpin/archive/unarchive must inject asUser: true and
-	// return clean projected DTOs without leaking any canaries.
-	for _, op := range []string{"handoff.pin", "handoff.unpin", "handoff.archive", "handoff.unarchive"} {
+	// Gate K6 mandates expectedRowVersion on pin/unpin/archive/unarchive/deletion_request/deletion_reject:
+	// omitting expectedRowVersion fails closed locally at the router (400) against the K6 schema.
+	f.remote.invoke(t, router.Request{
+		Tool: domain.ToolSorage, Operation: "handoff.pin",
+		Arguments: router.Arguments{Params: map[string]string{"id": "h-001"}},
+	}, http.StatusBadRequest)
+
+	// Handoff pin/unpin/archive/unarchive inject asUser: true, honor expectedRowVersion,
+	// and return clean projected DTOs without leaking any canaries.
+	for i, op := range []string{"handoff.pin", "handoff.unpin", "handoff.archive", "handoff.unarchive"} {
+		rv := 1 + i
 		raw := f.remote.invoke(t, router.Request{
 			Tool: domain.ToolSorage, Operation: op,
-			Arguments: router.Arguments{Params: map[string]string{"id": "h-001"}},
+			Arguments: router.Arguments{
+				Params: map[string]string{"id": "h-001"},
+				Body:   json.RawMessage(`{"expectedRowVersion":` + string(rune('0'+rv)) + `}`),
+			},
 		}, http.StatusOK)
 		sorageClean(t, raw)
 	}
 
-	// Optimistic concurrency precondition mismatch -> 409 conflict with safe error class.
+	// E28-FB-001: deletion_approve on non-terminal h-001 (still pending at rowVersion=5)
+	// fails closed with 409 HANDOFF_NOT_TERMINAL even with step-up + Confirmed.
+	f.remote.stepUp(t)
 	errRaw := f.remote.invoke(t, router.Request{
+		Tool: domain.ToolSorage, Operation: "handoff.deletion_approve",
+		Confirmed: true,
+		Arguments: router.Arguments{
+			Params: map[string]string{"id": "h-001"},
+			Body:   json.RawMessage(`{"expectedRowVersion":5,"confirm":true}`),
+		},
+	}, http.StatusConflict)
+	sorageClean(t, errRaw)
+
+	// Optimistic concurrency precondition mismatch -> 409 conflict with safe error class.
+	errRaw = f.remote.invoke(t, router.Request{
 		Tool: domain.ToolSorage, Operation: "handoff.accept",
 		Arguments: router.Arguments{
 			Params: map[string]string{"id": "h-001"},
@@ -447,7 +531,8 @@ func TestCockpitSorageHandoffMutationsAndDestructiveGuards(t *testing.T) {
 	sorageClean(t, raw)
 
 	// Destructive operations require BOTH step-up AND Confirmed=true.
-	f.remote.invoke(t, router.Request{
+	// Use f.local (which has not stepped up yet) to prove missing step-up fails with 403.
+	f.local.invoke(t, router.Request{
 		Tool: domain.ToolSorage, Operation: "handoff.deletion_approve",
 		Confirmed: true,
 		Arguments: router.Arguments{
@@ -456,7 +541,6 @@ func TestCockpitSorageHandoffMutationsAndDestructiveGuards(t *testing.T) {
 		},
 	}, http.StatusForbidden) // Missing step-up.
 
-	f.remote.stepUp(t)
 	f.remote.invoke(t, router.Request{
 		Tool: domain.ToolSorage, Operation: "handoff.deletion_approve",
 		Confirmed: false,
@@ -525,7 +609,7 @@ func TestCockpitSorageHandoffMutationsAndDestructiveGuards(t *testing.T) {
 }
 
 func TestCockpitSorageMemosReplayAndBodyCaps(t *testing.T) {
-	f, fx := newSoragePlatform(t, "")
+	f, fx := newSoragePlatform(t)
 	const projID = "11111111-1111-4111-8111-111111111111"
 
 	// Browser cannot forge Idempotency-Mode header.
@@ -645,7 +729,7 @@ func TestCockpitSorageMemosReplayAndBodyCaps(t *testing.T) {
 }
 
 func TestCockpitSorageAdminConfigAndLocalOnlyRefusal(t *testing.T) {
-	f, fx := newSoragePlatform(t, "")
+	f, fx := newSoragePlatform(t)
 	f.remote.stepUp(t)
 	f.desktop.stepUp(t)
 	f.local.stepUp(t)
@@ -656,14 +740,32 @@ func TestCockpitSorageAdminConfigAndLocalOnlyRefusal(t *testing.T) {
 		Confirmed: true,
 	}, http.StatusForbidden)
 
+	// Gate K6 config.update requires BOTH If-Match and expectedRevision
+	// (omitting either fails closed locally at the router with 400 against K6 preconditions).
+	f.desktop.invoke(t, router.Request{
+		Tool: domain.ToolSorage, Operation: "config.update",
+		Confirmed: true,
+		Arguments: router.Arguments{
+			Headers: map[string]string{"If-Match": fx.ConfigETag()},
+			Body:    json.RawMessage(`{"key":"ui.pageSize","value":"50"}`),
+		},
+	}, http.StatusBadRequest)
+	f.desktop.invoke(t, router.Request{
+		Tool: domain.ToolSorage, Operation: "config.update",
+		Confirmed: true,
+		Arguments: router.Arguments{
+			Body: json.RawMessage(`{"key":"ui.pageSize","value":"50","expectedRevision":3}`),
+		},
+	}, http.StatusBadRequest)
+
 	// admin_config succeeds on Mac-local and desktop with step-up + Confirmed,
 	// and strips vaultPath canaries.
 	raw := f.desktop.invoke(t, router.Request{
 		Tool: domain.ToolSorage, Operation: "config.update",
 		Confirmed: true,
 		Arguments: router.Arguments{
-			Headers: map[string]string{"If-Match": `"3"`},
-			Body:    json.RawMessage(`{"key":"ui.pageSize","value":50}`),
+			Headers: map[string]string{"If-Match": fx.ConfigETag()},
+			Body:    json.RawMessage(`{"key":"ui.pageSize","value":"50","expectedRevision":3}`),
 		},
 	}, http.StatusOK)
 	sorageClean(t, raw)
@@ -690,12 +792,13 @@ func TestCockpitSorageAdminConfigAndLocalOnlyRefusal(t *testing.T) {
 		}
 	}
 
-	// All local_only / excluded operations must be refused with ZERO upstream calls.
+	// All local_only / excluded / unbound operations (including D16 Item 14
+	// Option A & E29-T2 Channels) must be refused with ZERO upstream calls.
 	fx.ResetCalls()
 	for _, op := range []string{
-		"handoff.upload", "handoff.import_path", "handoff.revise.upload", "handoff.revise.path",
+		"handoff.upload", "handoff.import_path", "handoff.revise.upload", "handoff.revise.path", "handoff.revise.no_change",
 		"handoff.artifact.reveal", "vault.move", "token.rotate", "project.create", "project.bind",
-		"diagnostics.get", "unknown.sorage.op",
+		"diagnostics.get", "channel.list", "channel.get", "channel.messages", "unknown.sorage.op",
 	} {
 		f.desktop.invoke(t, router.Request{
 			Tool: domain.ToolSorage, Operation: op, Confirmed: true,
@@ -707,7 +810,7 @@ func TestCockpitSorageAdminConfigAndLocalOnlyRefusal(t *testing.T) {
 }
 
 func TestCockpitSorageForbiddenOpsZeroCallsColdAndPostRestart(t *testing.T) {
-	f, fx := newSoragePlatform(t, "")
+	f, fx := newSoragePlatform(t)
 	f.desktop.stepUp(t)
 	fx.ResetCalls()
 
@@ -750,198 +853,73 @@ func TestCockpitSorageForbiddenOpsZeroCallsColdAndPostRestart(t *testing.T) {
 	}
 }
 
-func TestCockpitSorageCredentialRotationRefreshesClient(t *testing.T) {
-	f, fx := newSoragePlatform(t, "")
+func TestCockpitSorageUDSBearerFreeAndPermissionsFailClosed(t *testing.T) {
+	f, fx := newSoragePlatform(t)
 	platformRow(t, f.desktop.list(t, string(domain.ToolSorage), ""), domain.ToolSorage, domain.ToolCompatible)
 	raw := f.remote.invokeNoPace(t, router.Request{Tool: domain.ToolSorage, Operation: "project.list"}, http.StatusOK)
 	sorageClean(t, raw)
-
-	// EE-02 / R2-01: Atomic rename rotation to a new inode refreshes cleanly
-	// while run/daemon.json stays untouched.
-	beforeInfo, err := os.Lstat(fx.CredPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	const rotatedToken = "sorage-e28-rotated-session-token-v2"
-	if err := fx.RotateToken(rotatedToken); err != nil {
-		t.Fatal(err)
-	}
-	afterInfo, err := os.Lstat(fx.CredPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if os.SameFile(beforeInfo, afterInfo) {
-		t.Fatal("RotateToken did not produce a new inode")
-	}
-	platformRow(t, f.desktop.list(t, string(domain.ToolSorage), ""), domain.ToolSorage, domain.ToolCompatible)
-	raw = f.remote.invokeNoPace(t, router.Request{Tool: domain.ToolSorage, Operation: "project.list"}, http.StatusOK)
-	sorageClean(t, raw)
-	if bytes.Contains(raw, []byte(rotatedToken)) {
-		t.Fatalf("rotated token leaked into browser response: %s", raw)
-	}
-}
-
-func TestCockpitSorageInPlaceSameInodeOverwriteRefusedAcrossReconnect(t *testing.T) {
-	f, fx := newSoragePlatform(t, "")
-	platformRow(t, f.desktop.list(t, string(domain.ToolSorage), ""), domain.ToolSorage, domain.ToolCompatible)
-	raw := f.remote.invokeNoPace(t, router.Request{Tool: domain.ToolSorage, Operation: "project.list"}, http.StatusOK)
-	sorageClean(t, raw)
-
-	origInfo, err := os.Lstat(fx.CredPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	origBytes, err := os.ReadFile(fx.CredPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	origTrimmed := strings.TrimSpace(string(origBytes))
-	tampered := origTrimmed[:len(origTrimmed)-1] + "Z"
-	if tampered == origTrimmed {
-		tampered = origTrimmed[:len(origTrimmed)-1] + "Y"
+	_, dlBody := f.remote.downloadResp(t, router.Request{
+		Tool: domain.ToolSorage, Operation: "handoff.content",
+		Arguments: router.Arguments{Params: map[string]string{"id": "h-001"}},
+	}, http.StatusOK)
+	if len(dlBody) == 0 {
+		t.Fatal("expected non-empty download body with state/api-token mode 0000")
 	}
 
-	// Overwrite the credential file in place on the SAME inode (preserving exact
-	// length and mtime).
-	if err := os.WriteFile(fx.CredPath, []byte(tampered+"\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chtimes(fx.CredPath, origInfo.ModTime(), origInfo.ModTime()); err != nil {
-		t.Fatal(err)
-	}
-	tamperedInfo, err := os.Lstat(fx.CredPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !os.SameFile(origInfo, tamperedInfo) {
-		t.Fatal("test setup error: in-place overwrite unexpectedly changed inode")
-	}
+	// Confirm zero Authorization headers and Aquarium-Actor: user on every UDS
+	// request (discovery, Invoke, Download) while state/api-token is chmod 0000.
+	assertSorageUpstreamHeaders(t, fx.Calls(),
+		"/aquarium/v1/describe",
+		contracts.SorageManifestPath,
+		"/api/v1/projects",
+		"/api/v1/handoffs/h-001/artifact/content",
+	)
 
-	// R2-01: Initial Invoke must fail closed (403) with 0 upstream calls, and
-	// subsequent health(), reconnects, and Invokes must NOT auto-retrust the
-	// tampered same-inode token.
-	fx.ResetCalls()
-	f.remote.invokeNoPace(t, router.Request{Tool: domain.ToolSorage, Operation: "project.list"}, http.StatusForbidden)
-	platformRow(t, f.desktop.list(t, string(domain.ToolSorage), ""), domain.ToolSorage, domain.ToolUnavailable)
-	f.remote.invokeNoPace(t, router.Request{Tool: domain.ToolSorage, Operation: "project.list"}, http.StatusForbidden)
-	f.host.InvalidateCockpitRegistration(domain.ToolSorage)
-	platformRow(t, f.desktop.list(t, string(domain.ToolSorage), ""), domain.ToolSorage, domain.ToolUnavailable)
-	f.remote.invokeNoPace(t, router.Request{Tool: domain.ToolSorage, Operation: "project.list"}, http.StatusForbidden)
-	if len(fx.Calls()) != 0 {
-		t.Fatalf("R2-01 violation: same-inode tampered token triggered upstream calls: %+v", fx.Calls())
-	}
-
-	// Even a second in-place overwrite with a new length & mtime on the same
-	// inode must remain rejected with 0 upstream calls.
-	if err := os.WriteFile(fx.CredPath, []byte("different-length-tampered-token\n"), 0o600); err != nil {
+	// Loosening <SORAGE_HOME>/run/daemon.sock from 0600 to 0644 fails closed with 0 upstream calls.
+	if err := os.Chmod(fx.SocketPath, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	platformRow(t, f.desktop.list(t, string(domain.ToolSorage), ""), domain.ToolSorage, domain.ToolUnavailable)
-	f.remote.invokeNoPace(t, router.Request{Tool: domain.ToolSorage, Operation: "project.list"}, http.StatusForbidden)
-	if len(fx.Calls()) != 0 {
-		t.Fatalf("R2-01 violation: second same-inode overwrite triggered upstream calls: %+v", fx.Calls())
-	}
-
-	// Intentional atomic rename rotation to a NEW inode must recover cleanly.
-	const freshToken = "sorage-e28-fresh-atomic-rotation-token"
-	if err := fx.RotateToken(freshToken); err != nil {
-		t.Fatal(err)
-	}
-	rotatedInfo, err := os.Lstat(fx.CredPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if os.SameFile(origInfo, rotatedInfo) {
-		t.Fatal("RotateToken did not allocate a new inode")
-	}
-	platformRow(t, f.desktop.list(t, string(domain.ToolSorage), ""), domain.ToolSorage, domain.ToolCompatible)
-	raw = f.remote.invokeNoPace(t, router.Request{Tool: domain.ToolSorage, Operation: "project.list"}, http.StatusOK)
-	sorageClean(t, raw)
-}
-
-func TestCockpitSorageTransientConfigReadErrorPreservesInodePins(t *testing.T) {
-	fx := handoffs.Start(t, handoffs.Options{})
-	cfg := config(t)
-	f := platformConfigured(t, cfg, platformSockets(t), "", func(c *Config) {
-		c.CockpitServices = nil
-		c.SorageCredentialPath = fx.CredPath
-	})
-	f.desktop.save(t, sorageRegistrationPB(fx.Root))
-
-	// Establish initial connection and pin the credential inode.
-	platformRow(t, f.desktop.list(t, string(domain.ToolSorage), ""), domain.ToolSorage, domain.ToolCompatible)
-	raw := f.remote.invokeNoPace(t, router.Request{Tool: domain.ToolSorage, Operation: "project.list"}, http.StatusOK)
-	sorageClean(t, raw)
-
-	// Simulate a transient store.Get() failure (config.json temporarily
-	// non-0600, rejected by openPrivate) during InvalidateCockpitRegistration.
-	configPath := filepath.Join(cfg.DataDirectory, "config.json")
-	if err := os.Chmod(configPath, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(configPath, 0o600) })
-	if _, err := f.host.cockpitTools.store.Get(); err == nil {
-		t.Fatal("test setup error: expected store.Get() error while config.json is 0644")
-	}
-	f.host.InvalidateCockpitRegistration(domain.ToolSorage)
-
-	// Recover store.Get().
-	if err := os.Chmod(configPath, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.host.cockpitTools.store.Get(); err != nil {
-		t.Fatalf("store.Get() did not recover after restoring 0600: %v", err)
-	}
-
-	// Overwrite the credential file in place on the SAME inode (preserving exact
-	// length and mtime). Because R3-02 preserved sorageInodePins across the
-	// transient store.Get() failure, reconnect must STILL refuse the overwritten
-	// same-inode token with 0 upstream calls.
-	origInfo, err := os.Lstat(fx.CredPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	origBytes, err := os.ReadFile(fx.CredPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	origTrimmed := strings.TrimSpace(string(origBytes))
-	tampered := origTrimmed[:len(origTrimmed)-1] + "Z"
-	if tampered == origTrimmed {
-		tampered = origTrimmed[:len(origTrimmed)-1] + "Y"
-	}
-	if err := os.WriteFile(fx.CredPath, []byte(tampered+"\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chtimes(fx.CredPath, origInfo.ModTime(), origInfo.ModTime()); err != nil {
-		t.Fatal(err)
-	}
-	tamperedInfo, err := os.Lstat(fx.CredPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !os.SameFile(origInfo, tamperedInfo) {
-		t.Fatal("test setup error: in-place overwrite unexpectedly changed inode")
-	}
-
+	t.Cleanup(func() { _ = os.Chmod(fx.SocketPath, 0o600) })
 	fx.ResetCalls()
 	platformRow(t, f.desktop.list(t, string(domain.ToolSorage), ""), domain.ToolSorage, domain.ToolUnavailable)
-	f.remote.invokeNoPace(t, router.Request{Tool: domain.ToolSorage, Operation: "project.list"}, http.StatusForbidden)
+	f.remote.invokeNoPace(t, router.Request{Tool: domain.ToolSorage, Operation: "project.list"}, http.StatusBadGateway)
 	if len(fx.Calls()) != 0 {
-		t.Fatalf("R3-02 violation: same-inode overwrite after transient store.Get() error triggered upstream calls: %+v", fx.Calls())
+		t.Fatalf("0644 daemon.sock leaked upstream calls: %+v", fx.Calls())
 	}
 
-	// Confirm intentional atomic rotation to a new inode still recovers cleanly.
-	if err := fx.RotateToken("sorage-e28-r302-rotated-token"); err != nil {
+	// Restoring 0600 recovers cleanly.
+	if err := os.Chmod(fx.SocketPath, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	platformRow(t, f.desktop.list(t, string(domain.ToolSorage), ""), domain.ToolSorage, domain.ToolCompatible)
 	raw = f.remote.invokeNoPace(t, router.Request{Tool: domain.ToolSorage, Operation: "project.list"}, http.StatusOK)
 	sorageClean(t, raw)
+
+	// Loosening <SORAGE_HOME>/run from 0700 to 0755 also fails closed with 0 upstream calls.
+	runDir := filepath.Join(fx.Root, "run")
+	if err := os.Chmod(runDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(runDir, 0o700) })
+	fx.ResetCalls()
+	platformRow(t, f.desktop.list(t, string(domain.ToolSorage), ""), domain.ToolSorage, domain.ToolUnavailable)
+	f.remote.invokeNoPace(t, router.Request{Tool: domain.ToolSorage, Operation: "project.list"}, http.StatusBadGateway)
+	if len(fx.Calls()) != 0 {
+		t.Fatalf("0755 run dir leaked upstream calls: %+v", fx.Calls())
+	}
+	if err := os.Chmod(runDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	platformRow(t, f.desktop.list(t, string(domain.ToolSorage), ""), domain.ToolSorage, domain.ToolCompatible)
+
+	// daemon.json installationId != describe.instance_id fails closed on reconnect.
+	fx.SetInstallation("inst-mismatched-identity")
+	f.host.InvalidateCockpitRegistration(domain.ToolSorage)
+	platformRow(t, f.desktop.list(t, string(domain.ToolSorage), ""), domain.ToolSorage, domain.ToolUnavailable)
 }
 
 func TestCockpitSorageWatchPollingAndDaemonStopInvalidation(t *testing.T) {
-	f, fx := newSoragePlatform(t, "")
+	f, fx := newSoragePlatform(t)
 	fx.ResetCalls()
 
 	stream := f.remote.openCockpitWatch(t, map[string]any{
@@ -991,47 +969,79 @@ func TestCockpitSorageWatchPollingAndDaemonStopInvalidation(t *testing.T) {
 		}
 	}
 
-	// Wait for initial live snapshot of sorage.handoffs.
-	snap := waitFor("initial sorage.handoffs snapshot", func(fr fanin.Frame) bool {
-		return fr.Tool == domain.ToolSorage && fr.Source == SorageHandoffsDataKey && fr.Type == "snapshot" && fr.State == "" && len(fr.Data) > 0
-	})
-	if len(snap.Data) == 0 {
-		t.Fatal("expected non-empty sorage.handoffs snapshot data")
+	type changesPayload struct {
+		Epoch   string `json:"epoch"`
+		Marker  string `json:"marker"`
+		Domains struct {
+			Handoffs string `json:"handoffs"`
+			Memos    string `json:"memos"`
+			Channels string `json:"channels"`
+		} `json:"domains"`
+	}
+	decodeChanges := func(fr fanin.Frame) changesPayload {
+		t.Helper()
+		raw, err := json.Marshal(fr.Data)
+		if err != nil {
+			t.Fatalf("marshal sorage.changes data=%+v err=%v", fr.Data, err)
+		}
+		var out changesPayload
+		if err := json.Unmarshal(raw, &out); err != nil {
+			t.Fatalf("decode sorage.changes data=%s err=%v", raw, err)
+		}
+		return out
+	}
+	tryDecodeChanges := func(fr fanin.Frame) (changesPayload, bool) {
+		raw, err := json.Marshal(fr.Data)
+		if err != nil {
+			return changesPayload{}, false
+		}
+		var out changesPayload
+		if err := json.Unmarshal(raw, &out); err != nil {
+			return changesPayload{}, false
+		}
+		return out, true
 	}
 
-	countHandoffPolls := func() int {
+	// Wait for initial live snapshot of sorage.changes.
+	snap := waitFor("initial sorage.changes snapshot", func(fr fanin.Frame) bool {
+		return fr.Tool == domain.ToolSorage && fr.Source == SorageChangesDataKey && fr.Type == "snapshot" && fr.State == "" && len(fr.Data) > 0
+	})
+	initial := decodeChanges(snap)
+	if initial.Epoch == "" || initial.Marker == "" || initial.Domains.Handoffs == "" {
+		t.Fatalf("expected non-empty sorage.changes snapshot fields, got %+v", initial)
+	}
+
+	countChangesPolls := func() int {
 		n := 0
 		for _, c := range fx.Calls() {
-			if c.Method == http.MethodGet && c.Path == "/api/v1/handoffs" {
+			if c.Method == http.MethodGet && c.Path == "/api/v1/changes" {
 				n++
 			}
 		}
 		return n
 	}
 
-	// F-08(a): Unchanged poll ticks advance upstream poll count without emitting
-	// duplicate Watch frames and never send ?updatedSince=.
-	pollsBefore := countHandoffPolls()
+	// Unchanged poll ticks advance upstream poll count without emitting
+	// duplicate Watch frames and send zero query parameters.
+	pollsBefore := countChangesPolls()
 	deadline := time.Now().Add(5 * time.Second)
-	for countHandoffPolls() < pollsBefore+2 {
+	for countChangesPolls() < pollsBefore+2 {
 		if time.Now().After(deadline) {
-			t.Fatalf("timed out waiting for unchanged poll ticks (before=%d now=%d)", pollsBefore, countHandoffPolls())
+			t.Fatalf("timed out waiting for unchanged poll ticks (before=%d now=%d)", pollsBefore, countChangesPolls())
 		}
 		f.clock.advance(10 * time.Second)
 		time.Sleep(30 * time.Millisecond)
 	}
 	select {
 	case dup := <-frames:
-		if dup.Tool == domain.ToolSorage && dup.Source == SorageHandoffsDataKey && (dup.Type == "snapshot" || dup.Type == "event") {
+		if dup.Tool == domain.ToolSorage && dup.Source == SorageChangesDataKey && (dup.Type == "snapshot" || dup.Type == "event") {
 			t.Fatalf("unchanged poll tick emitted duplicate frame: %+v", dup)
 		}
 	case <-time.After(100 * time.Millisecond):
 	}
 
-	// F-08(b): Adding new Handoffs emits a live update frame on the next poll
-	// tick. Exercise R2-03 parity across BOTH Invoke and Watch:
-	// - "Fix /api/v1/memos" is preserved intact in BOTH Invoke and Watch.
-	// - "Leak /Users/canary/secret/doc.md" is redacted in BOTH Invoke and Watch.
+	// Adding new Handoffs bumps domains.handoffs on Watch sorage.changes and
+	// preserves R2-03/R3-03 redaction parity on handoff.list Invoke.
 	fx.AddHandoff(handoffs.HandoffRecord{
 		ID:              "h-004-api-path",
 		Title:           "Fix /api/v1/memos",
@@ -1096,67 +1106,84 @@ func TestCockpitSorageWatchPollingAndDaemonStopInvalidation(t *testing.T) {
 		ArtifactBody:    []byte("live body 4\n"),
 		ArtifactETag:    `"etag-h-007-r1"`,
 	})
-	live := waitFor("live sorage.handoffs update after AddHandoff", func(fr fanin.Frame) bool {
-		if fr.Tool != domain.ToolSorage || fr.Source != SorageHandoffsDataKey || (fr.Type != "snapshot" && fr.Type != "event") || fr.Cursor == snap.Cursor {
+	live := waitFor("live sorage.changes update after AddHandoff", func(fr fanin.Frame) bool {
+		if fr.Tool != domain.ToolSorage || fr.Source != SorageChangesDataKey || (fr.Type != "snapshot" && fr.Type != "event") || fr.Cursor == snap.Cursor {
 			return false
 		}
-		raw, _ := json.Marshal(fr.Data)
-		s := string(raw)
-		return strings.Contains(s, "h-004-api-path") &&
-			strings.Contains(s, "h-005-host-leak") &&
-			strings.Contains(s, "h-006-r303-quoted") &&
-			strings.Contains(s, "h-007-r303-query")
+		ch, ok := tryDecodeChanges(fr)
+		return ok && ch.Domains.Handoffs != initial.Domains.Handoffs
 	})
 	if live.Cursor == "" || live.Cursor == snap.Cursor {
 		t.Fatalf("expected new cursor on live update frame: initial=%q live=%+v", snap.Cursor, live)
 	}
-	liveWatchRaw, _ := json.Marshal(live.Data)
 	invokeListRaw := f.remote.invokeNoPace(t, router.Request{
 		Tool: domain.ToolSorage, Operation: "handoff.list",
 		Arguments: router.Arguments{Query: map[string]string{"limit": "20"}},
 	}, http.StatusOK)
 	sorageClean(t, invokeListRaw)
-	for name, payload := range map[string]string{
-		"Watch":  string(liveWatchRaw),
-		"Invoke": string(invokeListRaw),
-	} {
-		if !strings.Contains(payload, `"title":"Fix /api/v1/memos"`) {
-			t.Fatalf("R2-03 %s dropped/mangled API-path title: %s", name, payload)
-		}
-		if !strings.Contains(payload, `"title":"Leak [path redacted]"`) {
-			t.Fatalf("R2-03 %s did not redact host-path title: %s", name, payload)
-		}
-		if !strings.Contains(payload, `"title":"Fix \"/api/v1/memos at [path redacted]\""`) {
-			t.Fatalf("R3-03 %s did not redact quoted mixed title: %s", name, payload)
-		}
-		if !strings.Contains(payload, `"title":"Fix /api/v1/memos?path=[path redacted]"`) {
-			t.Fatalf("R3-03 %s did not redact query mixed title: %s", name, payload)
-		}
-		if strings.Contains(payload, "/Users/canary") || strings.Contains(payload, "canary/secret") || strings.Contains(payload, "secret.md") {
-			t.Fatalf("R2-03/R3-03 %s leaked host path canary: %s", name, payload)
-		}
+	payload := string(invokeListRaw)
+	if !strings.Contains(payload, `"title":"Fix /api/v1/memos"`) {
+		t.Fatalf("R2-03 Invoke dropped/mangled API-path title: %s", payload)
+	}
+	if !strings.Contains(payload, `"title":"Leak [path redacted]"`) {
+		t.Fatalf("R2-03 Invoke did not redact host-path title: %s", payload)
+	}
+	if !strings.Contains(payload, `"title":"Fix \"/api/v1/memos at [path redacted]\""`) {
+		t.Fatalf("R3-03 Invoke did not redact quoted mixed title: %s", payload)
+	}
+	if !strings.Contains(payload, `"title":"Fix /api/v1/memos?path=[path redacted]"`) {
+		t.Fatalf("R3-03 Invoke did not redact query mixed title: %s", payload)
+	}
+	if strings.Contains(payload, "/Users/canary") || strings.Contains(payload, "canary/secret") || strings.Contains(payload, "secret.md") {
+		t.Fatalf("R2-03/R3-03 Invoke leaked host path canary: %s", payload)
 	}
 
-	// F-08(c): Transitioning Watch focus to Hidden pauses polling.
+	// Rotating runtime.changes epoch emits a resync frame followed by a fresh snapshot.
+	fx.RotateEpoch("inst-epoch-rotated")
+	waitFor("resync on epoch rotation", func(fr fanin.Frame) bool {
+		return fr.Tool == domain.ToolSorage && fr.Source == SorageChangesDataKey && fr.Type == "resync"
+	})
+	postResync := waitFor("post-resync sorage.changes snapshot", func(fr fanin.Frame) bool {
+		if fr.Tool != domain.ToolSorage || fr.Source != SorageChangesDataKey || fr.Type != "snapshot" || len(fr.Data) == 0 {
+			return false
+		}
+		ch, ok := tryDecodeChanges(fr)
+		return ok && ch.Epoch == "inst-epoch-rotated"
+	})
+	if decodeChanges(postResync).Epoch != "inst-epoch-rotated" {
+		t.Fatalf("unexpected post-resync snapshot: %+v", postResync)
+	}
+
+	// Transitioning Watch focus to Hidden pauses polling.
 	f.remote.focus(t, stream, fanin.Hidden)
 	time.Sleep(80 * time.Millisecond)
-	pollsAtHidden := countHandoffPolls()
+	pollsAtHidden := countChangesPolls()
 	for range 3 {
 		f.clock.advance(15 * time.Second)
 		time.Sleep(40 * time.Millisecond)
 	}
-	if afterHidden := countHandoffPolls(); afterHidden != pollsAtHidden {
+	if afterHidden := countChangesPolls(); afterHidden != pollsAtHidden {
 		t.Fatalf("Hidden focus did not pause Sorage polling: before=%d after=%d", pollsAtHidden, afterHidden)
 	}
 
-	// Verify Watch never sent invalid updatedSince (like "null") and never polled
-	// handoff.content or /api/v1/diagnostics (R3-11).
+	// Verify Watch polled ONLY /api/v1/changes with zero query params, sent
+	// Aquarium-Passive-Read: 1, sent Aquarium-Actor: user on Watch/Invoke,
+	// never sent Authorization, and never polled handoff.content or diagnostics (R3-11).
+	assertSorageUpstreamHeaders(t, fx.Calls(),
+		"/api/v1/changes",
+		"/api/v1/handoffs",
+	)
 	for _, c := range fx.Calls() {
 		if strings.Contains(c.Path, "/diagnostics") || strings.Contains(c.Path, "/artifact/content") {
 			t.Fatalf("Watch polled forbidden route: %+v", c)
 		}
-		if since := c.QueryValues().Get("updatedSince"); since != "" {
-			t.Fatalf("Watch sent updatedSince=%q on snapshot poll", since)
+		if c.Path == "/api/v1/changes" {
+			if c.Query != "" {
+				t.Fatalf("Watch sent query %q to /api/v1/changes, want empty query", c.Query)
+			}
+			if c.Headers.Get("Aquarium-Passive-Read") != "1" {
+				t.Fatalf("Watch /api/v1/changes missing Aquarium-Passive-Read: 1: %+v", c.Headers)
+			}
 		}
 	}
 
@@ -1168,53 +1195,23 @@ func TestCockpitSorageWatchPollingAndDaemonStopInvalidation(t *testing.T) {
 	platformRow(t, f.desktop.list(t, string(domain.ToolSorage), ""), domain.ToolSorage, domain.ToolUnavailable)
 	f.remote.invokeNoPace(t, router.Request{Tool: domain.ToolSorage, Operation: "project.list"}, http.StatusBadGateway)
 
-	// Restart Sorage on a fresh loopback port -> Gul reconnects automatically!
+	// Restart Sorage UDS listener -> Gul reconnects automatically!
+	fx.ResetCalls()
 	if err := fx.Restart(); err != nil {
 		t.Fatal(err)
 	}
 	platformRow(t, f.desktop.list(t, string(domain.ToolSorage), ""), domain.ToolSorage, domain.ToolCompatible)
 	raw := f.remote.invokeNoPace(t, router.Request{Tool: domain.ToolSorage, Operation: "project.list"}, http.StatusOK)
 	sorageClean(t, raw)
+	assertSorageUpstreamHeaders(t, fx.Calls(),
+		"/aquarium/v1/describe",
+		contracts.SorageManifestPath,
+		"/api/v1/projects",
+	)
 
 	// Stale daemon.json (daemon crashed without deleting daemon.json) -> unavailable.
 	if err := fx.StopKeepStaleDaemonJSON(); err != nil {
 		t.Fatal(err)
 	}
 	platformRow(t, f.desktop.list(t, string(domain.ToolSorage), ""), domain.ToolSorage, domain.ToolUnavailable)
-}
-
-func TestCockpitSorageRejectsStateAPITokenCredential(t *testing.T) {
-	t.Run("direct state/api-token", func(t *testing.T) {
-		fx := handoffs.Start(t, handoffs.Options{})
-		f := platformConfigured(t, config(t), platformSockets(t), "", func(c *Config) {
-			c.CockpitServices = nil
-			c.SorageCredentialPath = fx.StateTokenPath
-		})
-		f.desktop.save(t, sorageRegistrationPB(fx.Root))
-		fx.ResetCalls()
-		// Must refuse with 403 denied without calling Sorage.
-		f.desktop.invokeNoPace(t, router.Request{Tool: domain.ToolSorage, Operation: "project.list"}, http.StatusForbidden)
-		if len(fx.Calls()) != 0 {
-			t.Fatalf("direct state/api-token made upstream calls: %+v", fx.Calls())
-		}
-	})
-
-	t.Run("symlink to state/api-token", func(t *testing.T) {
-		fx := handoffs.Start(t, handoffs.Options{})
-		linkDir := t.TempDir()
-		linkPath := filepath.Join(linkDir, "sorage-client.token")
-		if err := os.Symlink(fx.StateTokenPath, linkPath); err != nil {
-			t.Fatal(err)
-		}
-		f := platformConfigured(t, config(t), platformSockets(t), "", func(c *Config) {
-			c.CockpitServices = nil
-			c.SorageCredentialPath = linkPath
-		})
-		f.desktop.save(t, sorageRegistrationPB(fx.Root))
-		fx.ResetCalls()
-		f.desktop.invokeNoPace(t, router.Request{Tool: domain.ToolSorage, Operation: "project.list"}, http.StatusForbidden)
-		if len(fx.Calls()) != 0 {
-			t.Fatalf("symlink to state/api-token made upstream calls: %+v", fx.Calls())
-		}
-	})
 }

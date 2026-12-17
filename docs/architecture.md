@@ -2176,103 +2176,106 @@ Mulgae `EPIC-021`/`EPIC-022` contract (`v0.1.29-0.20261216012435-f7032f490c7c`,
   absent) are cut over to the delivered `EPIC-021`/`EPIC-022` contract.
   Live isolated-project qualification runs in E27-T4 and E27-T5.
 
-### 15.2.5 Handoffs and Memos (Sorage `/api/v1` contract)
+### 15.2.5 Handoffs and Memos (Sorage Gate K6 UDS contract)
 
-E28-T1 connects Gul to the shipped Sorage `v0.1.6` daemon over its loopback
-HTTP/1.1 `/api/v1` API (`internal/cockpit/contracts/sorage/`,
+E29-T1 switches Gul's Sorage adapter (`internal/cockpit/contracts/sorage/`,
 `internal/cockpit/contracts/sorage.go`, `sorage_projection.go`,
 `internal/cockpit/serviceclient/sorage.go`, `internal/cockpit/router/sorage.go`,
-`internal/host/cockpit_sorage.go`) ahead of Phase 2 `Sorage EPIC-026` / Gul
-`E29-T1` live `/aquarium/v1/describe` + `/operations` discovery.
+`internal/host/cockpit_sorage.go`) from the retired E28 loopback interim client
+to the delivered Gate K6 (`Sorage EPIC-026`) Unix domain socket service profile
+with live `/aquarium/v1/describe` and `/aquarium/v1/operations` discovery.
 
 - **Discovery, liveness, and binding (`D33`).** Sorage is registered by its
-  explicit `<SORAGE_HOME>` root (`LocatorRoot`) and pinned `PinDigest`
-  (`SorageV016ContractPin`). `serviceclient.ConnectSorageV1` reads
-  `<SORAGE_HOME>/run/daemon.json` (`O_NOFOLLOW`), enforces literal `127.0.0.1`
-  loopback and port `1..65535`, probes `GET /api/v1/health` **without** any
-  `Authorization` header using `Host: 127.0.0.1:<port>` (matching Sorage's
-  loopback Host allowlist), and verifies `installationId` parity and non-empty
-  `version` before constructing the authenticated `CredentialBinding` client.
-  Both `run/daemon.json` and the canonical credential file stat/inode are bound
-  in `VerifyBinding()` and `host/cockpit.go` `TargetPath`, so stopping,
-  restarting, or rotating the credential file invalidates cached clients
-  immediately and reports `unavailable` (or reconnects on refresh) without Gul
-  starting, stopping, or falling back to the Sorage CLI.
-- **Credential isolation (`R2-12`).** Gul reads Sorage's bearer token from a
-  Gul-owned mode `0600` (`O_NOFOLLOW`, same UID, `Nlink == 1`) file
-  (`Config.SorageCredentialPath`, default `<DataDirectory>/sorage-client.token`).
-  Because `sorage v0.1.6` issues syntactically identical opaque bearer tokens
-  for `session` and `api-token` with no token-kind introspection endpoint and
-  Gul must never read `<SORAGE_HOME>/state/api-token` (§11), E28 enforces
-  file-path, symlink, parent-symlink+`..`, APFS case-alias (`unix.F_GETPATH` on
-  Darwin), hard-link (`st.Nlink == 1`), and metadata-only `os.SameFile` FD/ancestor
-  isolation outside `<SORAGE_HOME>/state/` — opening only the validated
-  canonical path — plus constant-time SHA-256 token-digest pinning in
-  `VerifyToken` and host-level `(dev, ino) -> sha256` pinning on
-  `cockpitRegistry` (cleared only when tool registration locator/path changes,
-  never on reconnect). In-place same-inode token overwrites fail closed with
-  `serviceclient.ErrCredential` (`403 denied` / `unavailable`, zero upstream
-  calls) even across automatic reconnects and `health()`, while intentional
-  atomic rename rotation to a new inode records the new `(dev, ino)` digest
-  and refreshes cleanly. Cryptographic/UDS dedicated-client credential issuance
-  origin and token-kind separation remain open until `Sorage EPIC-026` / Gul
-  `E29-T1` (`INIT-06` §7).
-- **Operation set, closed DTOs, and pagination (`R3-09`, `R1-41`).** The
-  embedded `operation-manifest.json` declares 10 remote `read` operations
-  (`runtime.identity`, `project.list`, `project.get`, `handoff.list`,
+  explicit `<SORAGE_HOME>` root (`LocatorRoot`) and pinned OpenAPI 3.1
+  `PinDigest` (`contracts.SorageContractPin`,
+  `sha256:3e2aa9ae68f786d6859cb24ce8ea0a64914e5029e5bb82b0696ce6f8f7ff5c3e`).
+  `SaveTool` (`internal/settings/tool_registry.go`) and
+  `serviceclient.SorageSocketPath` resolve the physical root with `EvalSymlinks`
+  and enforce `<physical>/run/daemon.sock <= 103` bytes (macOS `sun_path`
+  limit). `serviceclient.Connect` reads `<physical>/run/daemon.json`
+  (`O_NOFOLLOW`, regular file, same UID, non-empty `installationId`/`version`,
+  `pid > 0`, canonical `socketPath == <physical>/run/daemon.sock`), verifies
+  `0700` on `<physical>/run` and `0600` on `daemon.sock` (`peer_check:
+  "path-permissions"`) plus Darwin `LOCAL_PEERCRED` peer-UID check, and runs
+  live `/aquarium/v1/describe` and `/aquarium/v1/operations` discovery over UDS
+  (`Host: localhost`, resolving API-relative manifest paths against base
+  `/api/v1`). Discovery verifies `daemon.json` `installationId ==
+  describe.instance_id` and exact embedded OpenAPI 3.1 + 74-op manifest SHA-256
+  pins without hardcoding `tool_version`. Both the UDS socket binding
+  (`bindSocket`) and `daemon.json`/permission binding (`bindSorageDaemonFile`)
+  are checked in `VerifyBinding()`, and `host/cockpit.go` runs fresh UDS
+  `health()` dials, so stopped, crashed (stale `daemon.json`), or permission-
+  tampered daemons transition immediately to `unavailable`, pre-EPIC-026
+  `sorage v0.1.6` fails closed with zero loopback or CLI fallback, and daemon
+  restarts reconnect cleanly without Gul starting or stopping Sorage.
+- **Bearer-free UDS transport (`R2-12` settled).** E29-T1 retires
+  `ConnectSorageV1`, `Config.SorageCredentialPath`, and E28's interim bearer
+  token files (`sorageInodePins`). Gul connects strictly over Sorage's
+  same-UID UDS `client` context with zero `Authorization` headers and zero
+  reads of `<SORAGE_HOME>/state/api-token` (§11).
+- **Operation set, disjoint shapes, closed DTOs, and pagination (`R3-09`,
+  `R1-41`).** The embedded K6 `openapi-v1.json` and `aquarium-operations.json`
+  declare 74 operations (39 `remote: true`, 76 static error codes) validated
+  against OpenAPI 3.1 mutual-exclusion constraints (`not.required` /
+  `not.anyOf` in `contracts/manifest.go` covering `handoff.revise.path` vs
+  `handoff.revise.no_change`). Gul enforces the D16 remote ceiling independent
+  of manifest flags: 11 remote `read` operations (`runtime.identity`,
+  `runtime.changes`, `project.list`, `project.get`, `handoff.list`,
   `handoff.get`, `handoff.artifact`, `handoff.review_note.get`,
   `handoff.events`, `memo.list`, `memo.get`), 1 remote `read_with_effect`
   download (`handoff.content`), 7 remote Handoff `action` operations, 5 remote
   Memo `action` operations (`key-replay-only`), 3 remote `destructive` Handoff
-  operations (step-up + confirmation), 7 Mac-local `admin_config` operations
-  (`remote: false`, step-up + confirmation), 10 unbound `local_only` /
-  per-shape entries (`handoff.revise.upload`, `handoff.revise.path`,
-  `handoff.upload`, `handoff.import_path`, `handoff.artifact.reveal`,
-  `vault.move`, `token.rotate`, `project.create`, `project.bind`,
-  `diagnostics.get`), and the 65-code static error table. `ToolSorage` is
-  excluded from flat `RemoteFields` fallback; `sorage_projection.go` applies
-  closed recursive allowlists on every ingress (stripping Project
-  `bindings[].directory`/`physicalPath`/`installationId`, unregistered
-  `senderPathSnapshot`/`senderWorkspaceKey`/`sender.workspacePath`, artifact
-  `storageKey`/`localPath`, Vault/config/backup host paths, and native error
-  text). `router/router.go` validates Sorage operation IDs against Gul's static
-  allowlist (`contracts.SorageAdmittedOperation`) before resolving, denying
-  forbidden or unregistered operations with zero upstream HTTP calls even on
-  cold start or immediately after daemon restart. `router/dispatch.go` derives
-  `Result.Page.NextCursor` exclusively for `handoff.list` and `memo.list` from
-  the already-projected `data.nextCursor` JSON (`string` or explicit `null`,
-  stripping unsafe cursor values to `null` and leaving `Result.Page == nil` on
-  all other Sorage operations).
-- **Router headers, download proxy, and budgets.** `delivery/api/cockpit.go`
-  routes the 10 admitted Sorage reads onto the browser read budget and raises
-  the JSON control body cap to `576 KiB` exclusively for `memo.add` /
-  `memo.update` (matching Sorage's `512 KiB` Memo body cap plus wrapper
-  headroom while keeping unrelated cockpit controls at `256 KiB`).
-  `handoff.content` is served strictly on `Cockpit/Download` with
+  operations (step-up + confirmation), and 7 Mac-local `admin_config`
+  operations (`remote: false`, step-up + confirmation). Item 14 Option A
+  retired operations (`handoff.upload`, `handoff.import_path`,
+  `handoff.revise.upload`, `handoff.revise.path`, `handoff.revise.no_change`,
+  `diagnostics.get`, etc.) and E29-T2 Channel reads (`channel.*`) remain
+  unbound and refused with zero upstream calls. `ToolSorage` is excluded from
+  flat `RemoteFields` fallback; `sorage_projection.go` applies closed recursive
+  allowlists on every ingress (including `runtime.changes` `{epoch, marker,
+  domains: {handoffs, memos, channels}}`), stripping host paths, internal
+  handles, and native error text. `router/router.go` checks
+  `contracts.SorageAdmittedOperation` before resolving, and `router/dispatch.go`
+  extracts camelCase `data.nextCursor` (`string` or explicit `null`, stripping
+  unsafe values) into `Result.Page.NextCursor` exclusively for `handoff.list`
+  and `memo.list`.
+- **Router headers, K6 preconditions, download proxy, and budgets.**
+  `delivery/api/cockpit.go` routes the 11 admitted Sorage reads onto the
+  browser read budget and raises the JSON control body cap to `576 KiB`
+  exclusively for `memo.add` / `memo.update` (keeping other cockpit controls at
+  `256 KiB`). `Aquarium-Passive-Read: 1` is sent strictly on background
+  `GET`/`HEAD` `read` calls (never `handoff.content` or mutations).
+  `handoff.content` is served strictly on `Cockpit/Download` with server-
+  injected `?disposition=attachment` (non-attachment values rejected with 400),
   `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`,
-  `Cache-Control: no-store`, sandbox CSP, `ETag`, `Range`/`206`; Sorage's
-  empty-body HTTP `416` is translated by Gul's download proxy into Gul's JSON
-  `range_not_satisfiable` error response with safe `Content-Range: bytes */<size>`
-  header. `router/input.go` injects
-  `asUser: true` into Handoff JSON bodies even when the browser omits a body
-  (`pin`, `unpin`, `archive`, `unarchive`), while keeping Memo schemas strictly
-  closed without `asUser`. `Idempotency-Mode` is reserved in
-  `serviceclient/headers.go` (browsers cannot forge it) and emitted as
-  `Idempotency-Mode: replay-only` only when `Recover == true` on
-  `key-replay-only` operations.
-- **Visibility-gated Watch (`R3-11`) and policy guards.** `host/cockpit_sorage.go`
-  binds `sorage.handoffs` (`tool: "sorage"`) as a snapshot poll on
-  `handoff.list` (`SnapshotPoll: true`), deduplicating via canonical snapshot
-  digest so `fanin` never sends `"null"`, cursors, or digests into
-  `?updatedSince=` and never polls `handoff.content` or `/api/v1/diagnostics`.
-  `internal/archtest/sorage_policy_test.go` forbids Sorage CLI `os/exec`
+  `Cache-Control: no-store`, sandbox CSP, `ETag`, `Range`/`206`, and `416`
+  translation with `Content-Range: bytes */<size>`. `router/input.go` injects
+  `asUser: true` into Handoff JSON bodies while honoring K6 mandatory
+  `expectedRowVersion` (`pin`, `unpin`, `archive`, `unarchive`,
+  `deletion_request`, `deletion_reject`) and `If-Match` + `expectedRevision`
+  (`config.update`), and keeping Memo schemas strictly closed without `asUser`.
+  `Idempotency-Mode` stays reserved and is emitted as `replay-only` only when
+  `Recover == true` on `key-replay-only` operations.
+- **Visibility-gated `runtime.changes` Watch (`R3-11`) and policy guards.**
+  `host/cockpit_sorage.go` binds `sorage.changes` (`tool: "sorage"`) to
+  `contracts.SorageChangesPollEvent` (`runtime.changes`, `GET /api/v1/changes`,
+  zero query parameters, marker `data.marker`, `Aquarium-Passive-Read: 1`).
+  `fanin` extracts dotted `data.marker`, triggers `fanin.ErrResync` on
+  `data.epoch` rotation (emitting a `resync` frame followed immediately by a
+  fresh snapshot), and tags live loss with `binding_lost` on source
+  `sorage.changes`. `internal/archtest/sorage_policy_test.go` enforces that
+  `SorageEvents()` polls only `runtime.changes`, forbids Sorage CLI `os/exec`
   fallbacks, retired compose/upload/revise routing, `diagnostics` polling, and
   `state/api-token` references in production code.
-- **Handoffs and Memos views and `R2-20` persistence boundary (E28-T2/T3).**
-  `HandoffsMemosArea` (`frontend/src/handoffs-view.tsx`) hosts two independent
-  sub-views (`HandoffsView` and `MemosView`) with zero cross-refresh: Handoffs
-  uses visibility-gated `sorage.handoffs` Watch plus click-only verified
-  `handoff.content` downloads, while Memos (`frontend/src/memos-*.ts(x)`) uses
+- **Handoffs and Memos views and `R2-20` persistence boundary (E28-T2/T3,
+  E29-T1).** `HandoffsMemosArea` (`frontend/src/handoffs-view.tsx`) hosts two
+  independent sub-views (`HandoffsView` and `MemosView`) with zero
+  cross-refresh: `HandoffsWatch` (`frontend/src/handoffs-watch.ts`) subscribes
+  to `sorage.changes` (`domains.handoffs`), `resync`, and `binding_lost` to
+  trigger domain-scoped `handoff.list` Invoke refreshes while preserving
+  non-clobbering `newUpdates` notices on filtered/paginated views, and
+  `handoffs-view.tsx` rechecks the confirmed `rowVersion` inside `handleStepUp`
+  rejection handling (`E28-FB-002`). Memos (`frontend/src/memos-*.ts(x)`) uses
   explicit reads only (no Watch/polling) through `CockpitInvokeQueue` and direct
   (unqueued) `Invoke` calls for the five `key-replay-only` mutations (unversioned
   `memo.add` plus four `expectedRowVersion`-checked mutations `memo.update`,
@@ -2290,9 +2293,9 @@ HTTP/1.1 `/api/v1` API (`internal/cockpit/contracts/sorage/`,
   recovering strictly through `recover: true` (`Idempotency-Mode: replay-only`)
   with `installationId` verification, redaction-aware receipt matching,
   late-callback fencing, and fresh `memo.get` refresh before re-enabling detail
-  actions; pinned `sorage v0.1.6` returns `409 MEMO_REPLAY_UNAVAILABLE` (unknown
-  outcome) for missing/expired replay keys, keeping the gate locked until
-  explicit user abandonment (only definitive first-dispatch refusals or a
+  actions; missing/expired replay keys return `409 MEMO_REPLAY_UNAVAILABLE`
+  (unknown outcome), keeping the gate locked until explicit user abandonment
+  (only definitive first-dispatch refusals or a
   conditional forward-compat confirmed-miss code settle without execution);
   (2) `<= 32` metadata-only passive abandoned notices (omitting Memo
   body/payload, NO silent eviction at capacity—explicit inspection/copy/removal

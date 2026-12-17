@@ -97,6 +97,14 @@ func (s *Service) SaveTool(ctx context.Context, expected uint64, registration do
 		// Persist the physical root (D14). Connect requires it to stay physical.
 		registration.Locator.Path = filepath.Dir(socket)
 	}
+	if registration.ID == domain.ToolSorage {
+		socket, err := serviceclient.SorageSocketPath(registration.Locator.Path)
+		if err != nil {
+			return err
+		}
+		// Persist the physical root whose run/daemon.sock length was checked.
+		registration.Locator.Path = filepath.Dir(filepath.Dir(socket))
+	}
 	if len(registration.WorkspaceIDs) != 0 {
 		if workspaces == nil {
 			return workspace.ErrSelectionUnavailable

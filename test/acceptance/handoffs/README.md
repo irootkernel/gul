@@ -1,37 +1,50 @@
 # Handoffs & Memos Sorage Fixture
 
-Status: **Non-normative Sorage `v0.1.6` `/api/v1` contract fixture** for Gul
-INIT-06 Phase 1 (`E28-T1`), matching the interim contract and manifest pinned
-in `internal/cockpit/contracts/sorage/` and described in
+Status: **Non-normative Sorage Gate K6 (`EPIC-026`) UDS contract fixture** for
+Gul INIT-06 Phase 2 (`E29-T1`), matching the OpenAPI 3.1 contract and 74-op
+manifest pinned in `internal/cockpit/contracts/sorage/` and described in
 [architecture §15.2.5](../../../docs/architecture.md#1525-handoffs-and-memos-sorage-apiv1-contract).
 
-`handoffs.Serve(handoffs.Options{})` starts an in-process HTTP/1.1 loopback
-server on `127.0.0.1:0`, writes `<Root>/run/daemon.json` (`pid`, `host`, `port`,
-`startedAt`, `version`, `installationId`), creates a Gul-owned mode `0600`
-session credential file at `Fixture.CredPath` outside `<Root>/state/`, and also
-writes `<Root>/state/api-token` (`Fixture.StateTokenPath`) with a canary secret
-so `R2-12` credential-guard tests can prove Gul never opens or reads Sorage's
-CLI root token. `handoffs.Start(t, opts)` wraps `Serve` and registers cleanup.
+`handoffs.Serve(handoffs.Options{})` starts an in-process HTTP/1.1 Unix domain
+socket server at `<Root>/run/daemon.sock` (directory mode `0700`, socket mode
+`0600`), writes `<Root>/run/daemon.json` (`pid`, `host`, `port`, `socketPath`,
+`startedAt`, `version`, `installationId`), and also writes
+`<Root>/state/api-token` (`Fixture.StateTokenPath`) with a canary secret;
+acceptance and real-binary tests `chmod 0000` `state/api-token` (via
+`ForbidStateTokenRead` in the fixture suite and directly in the real-binary
+suite) and inspect every recorded upstream request (discovery, Watch, Invoke,
+and Download) to prove Gul never reads Sorage's CLI root token, sends zero
+`Authorization` headers, and sends `Aquarium-Actor: user` over UDS.
+`handoffs.Start(t, opts)` wraps `Serve` and registers cleanup.
 
 ## Wire fidelity & canaries
 
-The fixture mirrors real `sorage v0.1.6` `/api/v1` semantics:
+The fixture mirrors real `sorage-epic026` Gate K6 UDS `/aquarium/v1/*` and
+`/api/v1/*` semantics:
 
-- Enforces the loopback `Host` allowlist (`127.0.0.1:<port>`,
-  `localhost:<port>`, `[::1]:<port>`) before auth and requires
-  `Authorization: Bearer <token>` on every route except `/api/v1/health`.
+- Serves live `/aquarium/v1/describe` (`aquarium.describe/v1`,
+  `peer_check: "path-permissions"`, OpenAPI 3.1 digest
+  `contracts.SorageContractPin`) and `/aquarium/v1/operations` (74 operations,
+  digest `contracts.SorageManifestPin`) without requiring any `Authorization`
+  header.
+- Enforces portless `Host: localhost` on UDS requests (matching I1 §3.1),
+  returning `421 HOST_NOT_ALLOWED` with `meta.requestId` on any other `Host`
+  value.
+- Serves `GET /api/v1/changes` (`runtime.changes`, zero query parameters,
+  `Aquarium-Passive-Read: 1` permitted) returning `{epoch, marker, domains:
+  {handoffs, memos, channels}}` and bumping domain markers on mutations.
 - Serves array payloads on `GET /api/v1/projects` and
   `GET /api/v1/handoffs/{id}/events`, nullable `data: null` on
   `GET /api/v1/handoffs/{id}/review-note`, and camelCase `data.nextCursor`
   (`string | null`) on `GET /api/v1/handoffs` and `GET /api/v1/memos`.
-- Rejects invalid `updatedSince` values (including `"null"` or opaque digests)
-  with `422 HANDOFF_INVALID_INPUT`, catching polling cursor regressions.
-- Serves `GET /api/v1/handoffs/{id}/artifact/content` with `ETag`,
-  `Accept-Ranges: bytes`, `206 Partial Content`, empty-body `416` +
+- Serves `GET /api/v1/handoffs/{id}/artifact/content` with `?disposition=attachment`,
+  `ETag`, `Accept-Ranges: bytes`, `206 Partial Content`, empty-body `416` +
   `Content-Range: bytes */<size>`, and records `FirstFetchedAt`.
 - Enforces `asUser: true` on Handoff mutations and backup admin mutations,
-  optimistic concurrency (`expectedRevision`, `expectedRowVersion`), and
-  pinned-delete confirmation (`confirmPinned: "<handoff-id>"`).
+  mandatory `expectedRowVersion` across Handoff review/state/pin/archive/deletion
+  mutations, terminal-review + `pendingDeletionRequest` deletion lifecycle
+  (`E28-FB-001`), pinned-delete confirmation (`confirmPinned: "<handoff-id>"`),
+  and `If-Match` + `expectedRevision` on `PUT /api/v1/config`.
 - Enforces strictly closed Memo query/body schemas (rejecting `asUser` or any
   unknown key with `422 MEMO_INVALID_INPUT`), 512 KiB JSON body limit
   (`413 MEMO_TOO_LARGE`), and `Idempotency-Key` + `Idempotency-Mode:
@@ -53,45 +66,13 @@ The fixture mirrors real `sorage v0.1.6` `/api/v1` semantics:
 
 | Control | Effect |
 | --- | --- |
-| `Stop()` | Stops the HTTP server and removes `<Root>/run/daemon.json` (like `sorage daemon stop`). |
-| `StopKeepStaleDaemonJSON()` | Stops the HTTP server while leaving a stale `daemon.json` on disk (tests connection refusal -> `unavailable`). |
-| `Restart()` | Starts a new listener on a fresh loopback port and atomically replaces `daemon.json`. |
+| `Stop()` | Stops the UDS HTTP server and removes `<Root>/run/daemon.json` and `<Root>/run/daemon.sock` (like `sorage daemon stop`). |
+| `StopKeepStaleDaemonJSON()` | Stops the UDS HTTP server while leaving a stale `daemon.json` (and closed socket path) on disk (tests connection refusal -> `unavailable`). |
+| `Restart()` | Rebinds `<Root>/run/daemon.sock` (`0600`) and atomically replaces `daemon.json`. |
 | `Fail(op, status, code)` | Returns a Sorage error envelope (carrying `CanaryNativeErrText`) for `op`; `code == ""` clears the fault. |
-| `AddHandoff(HandoffRecord)` / `UpdateHandoff(id, fn)` | Mutates seeded Handoffs to drive `Watch` poll updates and conflict scenarios. |
-| `SetInstallation(id)` | Changes the `installationId` returned by `/api/v1/health` (for identity mismatch checks). |
-| `EnablePhase2Preview(bool)` | Enables optional `/aquarium/v1/describe` and `/aquarium/v1/operations` preview responses. |
+| `AddHandoff(HandoffRecord)` / `UpdateHandoff(id, fn)` | Mutates seeded Handoffs and bumps `domains.handoffs` to drive `sorage.changes` Watch updates and conflict scenarios. |
+| `RotateEpoch(epoch)` | Rotates `runtime.changes` `epoch` to trigger `fanin.ErrResync` and Watch `resync` frames. |
+| `SetInstallation(id)` | Changes the `installationId` returned by `/aquarium/v1/describe` and `/api/v1/health` (for identity mismatch checks). |
+| `ConfigETag()` | Returns the current `ETag` for `PUT /api/v1/config` `If-Match` preconditions. |
 | `Calls()` / `ResetCalls()` | Inspects or resets recorded upstream HTTP requests (method, path, query, headers, body). |
 | `FirstFetchedAt(id)` | Reports whether `GET /api/v1/handoffs/{id}/artifact/content` triggered the first-fetch side effect. |
-
-## Phase 2 coordinates (Sorage `EPIC-026` / Gul `E29-T1`)
-
-E28-T1 ships the interim Sorage `v0.1.6` `/api/v1` adapter with embedded
-contract/manifest pins and manual/session Gul-owned mode `0600` credentials.
-Phase 2 (`Sorage EPIC-026` -> Gul `E29-T1`) settles these exact seams:
-
-1. **Contract & Manifest files**:
-   - [`internal/cockpit/contracts/sorage/contract.json`](../../../internal/cockpit/contracts/sorage/contract.json) (`SorageV016ContractPin`)
-   - [`internal/cockpit/contracts/sorage/operation-manifest.json`](../../../internal/cockpit/contracts/sorage/operation-manifest.json) (`SorageV016ManifestPin`)
-   - In Phase 2, Sorage serves live `/aquarium/v1/describe` and
-     `/aquarium/v1/operations` (previewed by `Options.Phase2Preview`), and
-     Gul's `sorageService` switches from `serviceclient.ConnectSorageV1` to
-     live `serviceclient.Connect` discovery.
-2. **Dedicated Gul-client credential issuance (`R2-12`)**:
-   - E28-T1 validates and reads a Gul-owned mode `0600` (`O_NOFOLLOW`)
-     credential outside `<SORAGE_HOME>/state/` and unconditionally refuses any
-     path inside `<SORAGE_HOME>/state/` (including symlink aliases to
-     `state/api-token`).
-   - Transport selection (UDS or a dedicated loopback credential if required by
-     the probe under Sorage `TASK-177`/`TASK-178`) arrives with `Sorage EPIC-026`
-     and is wired in Gul `E29-T1`.
-3. **Sorage Channels & polling/change markers**:
-   - E28-T1 uses visibility-gated `Watch` polling on `handoff.list` (never
-     polling `handoff.content` or `/api/v1/diagnostics`).
-   - Phase 2 (`Sorage TASK-179`/`TASK-181`/`TASK-182`) adds read-only Sorage
-     Channels (without wait) and per-domain change markers/polling under the
-     Aquarium Interface Set v1 envelope, consumed by Gul `E29-T1`/`E29-T2`.
-4. **Handoff `revise` per-shape manifest entries**:
-   - `handoff.revise.upload` (`multipart/form-data`) and `handoff.revise.path`
-     (`application/json`, variant `path`) are already declared as distinct
-     `local_only` manifest entries sharing `POST /api/v1/handoffs/{id}/revise`
-     so per-shape manifest validation is exercised end-to-end before Phase 2.

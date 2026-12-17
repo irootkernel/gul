@@ -12,32 +12,45 @@ import (
 	"github.com/rootkernel/gul/internal/domain"
 )
 
-func TestSorageV016ContractAndManifestPins(t *testing.T) {
-	pin := SorageV016APIPin()
-	digest, err := ContractDigest(SorageV016Files())
-	if err != nil || digest != SorageV016ContractPin || pin.ContractDigest != SorageV016ContractPin {
-		t.Fatalf("contract digest=%q err=%v want %q", digest, err, SorageV016ContractPin)
+func TestSorageK6ContractAndManifestPins(t *testing.T) {
+	pin := SorageAPIPin()
+	digest, err := ContractDigest(SorageFiles())
+	if err != nil || digest != SorageContractPin || pin.ContractDigest != SorageContractPin {
+		t.Fatalf("contract digest=%q err=%v want %q", digest, err, SorageContractPin)
 	}
-	manifestDigest := RawDigest(SorageV016ManifestBytes())
-	if manifestDigest != SorageV016ManifestPin || pin.ManifestDigest != SorageV016ManifestPin {
-		t.Fatalf("manifest digest=%q want %q", manifestDigest, SorageV016ManifestPin)
+	if pin.ContractKind != SorageKind || pin.Base != SorageBase || pin.Envelope != string(ProfileSorage) {
+		t.Fatalf("unexpected pin = %+v", pin)
 	}
-	contract, err := SorageV016Contract()
+	manifestDigest := RawDigest(SorageManifestBytes())
+	if manifestDigest != SorageManifestPin || pin.ManifestDigest != SorageManifestPin {
+		t.Fatalf("manifest digest=%q want %q", manifestDigest, SorageManifestPin)
+	}
+	contract, err := SorageContract()
 	if err != nil {
-		t.Fatalf("SorageV016Contract: %v", err)
+		t.Fatalf("SorageContract: %v", err)
 	}
-	manifest, err := SorageV016Manifest()
+	manifest, err := SorageManifest()
 	if err != nil {
-		t.Fatalf("SorageV016Manifest: %v", err)
+		t.Fatalf("SorageManifest: %v", err)
 	}
-	if _, err := ReadManifest(SorageV016ManifestBytes(), contract); err != nil {
+	if len(manifest.Operations) != 74 || len(manifest.Errors) != 76 {
+		t.Fatalf("operations=%d errors=%d, want 74 and 76", len(manifest.Operations), len(manifest.Errors))
+	}
+	if _, err := ReadManifest(SorageManifestBytes(), contract); err != nil {
 		t.Fatalf("ReadManifest: %v", err)
 	}
 	ops := map[string]Operation{}
+	remoteCount := 0
 	for _, op := range manifest.Operations {
 		ops[op.ID] = op
+		if op.Remote != nil && *op.Remote {
+			remoteCount++
+		}
 	}
-	// Verify per-shape matching on POST /api/v1/handoffs/{id}/revise.
+	if remoteCount != 39 {
+		t.Fatalf("remote operations = %d, want 39", remoteCount)
+	}
+	// Verify per-shape matching on POST /handoffs/{id}/revise (all 3 K6 shapes).
 	reviseUpload, ok := ops["handoff.revise.upload"]
 	if !ok || reviseUpload.Class != "local_only" || *reviseUpload.Remote {
 		t.Fatalf("handoff.revise.upload = %+v", reviseUpload)
@@ -51,17 +64,47 @@ func TestSorageV016ContractAndManifestPins(t *testing.T) {
 		t.Fatalf("handoff.revise.path = %+v", revisePath)
 	}
 	if !MatchRequestShape(contract, revisePath, "application/json", []byte(`{"path":"/tmp/x"}`)) ||
-		MatchRequestShape(contract, revisePath, "application/json", []byte(`{"noChange":true}`)) {
+		MatchRequestShape(contract, revisePath, "application/json", []byte(`{"noChange":true,"reason":"ok"}`)) ||
+		MatchRequestShape(contract, revisePath, "application/json", []byte(`{"path":"/tmp/x","noChange":true}`)) ||
+		MatchRequestShape(contract, revisePath, "application/json", []byte(`{"path":"/tmp/x","reason":"conflict"}`)) {
 		t.Fatal("handoff.revise.path shape match mismatch")
 	}
-	// Every remote-admitted JSON operation must have a closed remote projection.
-	for _, op := range manifest.Operations {
-		if op.Remote != nil && *op.Remote && op.Response == "json" {
-			reg := ReadRegistration{Tool: domain.ToolSorage, ID: op.ID, Profile: ProfileSorage, Schemas: []string{sorageSchema}, Remote: true}
-			if !HasRemoteProjection(reg) {
-				t.Errorf("remote JSON operation %q lacks closed projection", op.ID)
-			}
+	reviseNoChange, ok := ops["handoff.revise.no_change"]
+	if !ok || reviseNoChange.Class != "action" || *reviseNoChange.Remote {
+		t.Fatalf("handoff.revise.no_change = %+v", reviseNoChange)
+	}
+	if !MatchRequestShape(contract, reviseNoChange, "application/json", []byte(`{"noChange":true,"reason":"already current"}`)) ||
+		MatchRequestShape(contract, reviseNoChange, "application/json", []byte(`{"noChange":false,"reason":"bad"}`)) ||
+		MatchRequestShape(contract, reviseNoChange, "application/json", []byte(`{"noChange":true,"reason":"bad","path":"/tmp/x"}`)) ||
+		MatchRequestShape(contract, reviseNoChange, "application/json", []byte(`{"noChange":true,"reason":"bad","allowExternalSource":true}`)) {
+		t.Fatal("handoff.revise.no_change shape match mismatch")
+	}
+	// Verify memo.add / memo.update JSON and multipart shapes bind cleanly.
+	for _, id := range []string{"memo.add", "memo.update"} {
+		op := ops[id]
+		if !MatchRequestShape(contract, op, "application/json", []byte(`{"projectId":"11111111-1111-4111-8111-111111111111","title":"t","expectedRowVersion":1}`)) ||
+			MatchRequestShape(contract, op, "multipart/form-data; boundary=abc", nil) {
+			t.Fatalf("%s JSON shape mismatch", id)
 		}
+		mp := ops[id+".multipart"]
+		if !MatchRequestShape(contract, mp, "multipart/form-data; boundary=abc", nil) ||
+			MatchRequestShape(contract, mp, "application/json", []byte(`{}`)) {
+			t.Fatalf("%s multipart shape mismatch", id)
+		}
+	}
+	// Every Gul-projected remote JSON operation must be remote:true in the manifest;
+	// local_only and admin_config operations must remain remote:false.
+	for id := range sorageRemoteProjections {
+		op, exists := ops[id]
+		if !exists || op.Remote == nil || !*op.Remote || op.Response != "json" {
+			t.Errorf("remote projection %q does not match remote JSON manifest op: %+v", id, op)
+		}
+		reg := ReadRegistration{Tool: domain.ToolSorage, ID: id, Profile: ProfileSorage, Schemas: []string{sorageSchema}, Remote: true}
+		if !HasRemoteProjection(reg) {
+			t.Errorf("remote JSON operation %q lacks closed projection", id)
+		}
+	}
+	for _, op := range manifest.Operations {
 		if op.Class == "local_only" && (op.Remote == nil || *op.Remote) {
 			t.Errorf("local_only operation %q must have remote:false", op.ID)
 		}
@@ -71,6 +114,9 @@ func TestSorageV016ContractAndManifestPins(t *testing.T) {
 	}
 	if op := ops["diagnostics.get"]; op.Class != "local_only" || *op.Remote {
 		t.Fatalf("diagnostics.get must be local_only remote:false, got %+v", op)
+	}
+	if op := ops["runtime.changes"]; op.Class != "read" || op.Path != "/changes" || !*op.Remote || op.Response != "json" {
+		t.Fatalf("runtime.changes = %+v", op)
 	}
 	if op := ops["handoff.content"]; op.Class != "read_with_effect" || op.Response != "stream" || op.Idempotency != "none" || !*op.Remote {
 		t.Fatalf("handoff.content = %+v", op)
@@ -101,7 +147,8 @@ func TestSorageErrorClassificationStripsNativeText(t *testing.T) {
 		{"CONFIG_CONFLICT", http.StatusConflict, ActionRefresh, false},
 		{"MEMO_NOT_OPEN", http.StatusConflict, ActionRefresh, false},
 		{"MEMO_REPLAY_UNAVAILABLE", http.StatusConflict, ActionReconcile, false},
-		{"CONTENT_MATERIALIZING", http.StatusConflict, ActionRetry, true},
+		{"ARTIFACT_MATERIALIZING", http.StatusConflict, ActionRetry, true},
+		{"CONTENT_MATERIALIZING", http.StatusConflict, ActionReconcile, false},
 		{"CONTENT_CORRUPTED", http.StatusConflict, ActionOperatorRepair, false},
 		{"PINNED_DELETE_CONFIRMATION", http.StatusUnprocessableEntity, ActionFixRequest, false},
 		{"CURSOR_INVALID", http.StatusUnprocessableEntity, ActionRefresh, false},
@@ -157,6 +204,12 @@ func TestSorageProjectionsStripCanariesAndForbidRemoteFieldsFallback(t *testing.
 			data:   `{"installationId":"inst-1","version":"0.1.6","vaultPath":"/Users/CANARY/vault"}`,
 			want:   []string{`"installationId":"inst-1"`, `"version":"0.1.6"`},
 			forbid: []string{"CANARY", "vaultPath"},
+		},
+		{
+			id:     "runtime.changes",
+			data:   `{"epoch":"1a2b3c4d-0000-4000-8000-000000000179","marker":"aaaa","domains":{"handoffs":"1111","memos":"2222","channels":"3333","extra":"/Users/CANARY"},"vaultPath":"/Users/CANARY"}`,
+			want:   []string{`"epoch":"1a2b3c4d-0000-4000-8000-000000000179"`, `"marker":"aaaa"`, `"handoffs":"1111"`, `"memos":"2222"`, `"channels":"3333"`},
+			forbid: []string{"CANARY", "vaultPath", "extra"},
 		},
 		{
 			id:     "project.list",
@@ -247,15 +300,16 @@ func TestSorageProjectionsStripCanariesAndForbidRemoteFieldsFallback(t *testing.
 }
 
 func TestSorageAdmittedOperationAllowlist(t *testing.T) {
-	for _, allowed := range []string{"runtime.identity", "project.list", "handoff.list", "handoff.content", "memo.add", "runtime.reload"} {
+	for _, allowed := range []string{"runtime.identity", "runtime.changes", "project.list", "handoff.list", "handoff.content", "memo.add", "runtime.reload"} {
 		if !SorageAdmittedOperation(allowed) {
 			t.Errorf("SorageAdmittedOperation(%q) = false, want true", allowed)
 		}
 	}
 	for _, denied := range []string{
 		"", "unknown.op", "diagnostics.get", "handoff.upload", "handoff.import_path",
-		"handoff.revise.upload", "handoff.revise.path", "handoff.artifact.reveal",
-		"vault.move", "token.rotate", "project.create", "project.bind",
+		"handoff.revise.upload", "handoff.revise.path", "handoff.revise.no_change",
+		"handoff.artifact.reveal", "vault.move", "token.rotate", "project.create", "project.bind",
+		"channel.list", "channel.get", "channel.messages",
 	} {
 		if SorageAdmittedOperation(denied) {
 			t.Errorf("SorageAdmittedOperation(%q) = true, want false", denied)

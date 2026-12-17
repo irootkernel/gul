@@ -6,12 +6,10 @@ import {
   defaultHandoffFilters,
   HandoffShapeError,
   isDefaultHandoffFilters,
-  parseHandoffList,
   type Handoff,
   type HandoffArtifact,
   type HandoffEvent,
   type HandoffFilters,
-  type HandoffListPage,
   type HandoffReviewNote,
   type HandoffsConnection,
   type SorageProjectRow,
@@ -22,13 +20,37 @@ export const sorageBindingLost = "binding_lost";
 export const handoffsWaitingDelays = [1000, 2000, 5000, 15000] as const;
 export const handoffsBusyDelays = [5000, 15000] as const;
 
+export type SorageChanges = {
+  epoch: string;
+  marker: string;
+  domains: {
+    handoffs: string;
+    memos: string;
+    channels: string;
+  };
+};
+
 export type HandoffsFrame =
   | {type: "ready"; subscription: string}
   | {type: "resync"}
   | {type: "incompatible"}
-  | {type: "snapshot"; page: HandoffListPage; cursor: string; observedAt?: string | undefined}
+  | {type: "changes"; changes: SorageChanges; cursor: string; observedAt?: string | undefined}
   | {type: "state"; state: string; code: string; action: string}
   | {type: "invalid"};
+
+function parseSorageChanges(raw: unknown): SorageChanges {
+  const doc = object(raw);
+  const domains = object(doc?.domains);
+  const epoch = text(doc?.epoch);
+  const marker = text(doc?.marker);
+  const handoffs = text(domains?.handoffs);
+  const memos = text(domains?.memos);
+  const channels = text(domains?.channels);
+  if (!epoch || !marker || !handoffs || !memos || !channels) {
+    throw new HandoffShapeError("invalid sorage.changes payload");
+  }
+  return {epoch, marker, domains: {handoffs, memos, channels}};
+}
 
 export async function* readHandoffsFrames(body: ReadableStream<Uint8Array>, signal: AbortSignal): AsyncGenerator<HandoffsFrame> {
   for await (const line of readCockpitLines(body, signal)) {
@@ -49,7 +71,7 @@ export async function* readHandoffsFrames(body: ReadableStream<Uint8Array>, sign
       yield {type: value.type};
       continue;
     }
-    if (value.source === "sorage.handoffs" && (value.type === "snapshot" || value.type === "event")) {
+    if (value.source === "sorage.changes" && (value.type === "snapshot" || value.type === "event")) {
       const err = object(value.error);
       const state = text(value.state);
       if (err || (state !== "" && state !== "current")) {
@@ -58,9 +80,9 @@ export async function* readHandoffsFrames(body: ReadableStream<Uint8Array>, sign
       }
       if (value.data !== undefined) {
         try {
-          const page = parseHandoffList(value.data);
+          const changes = parseSorageChanges(value.data);
           const observedAt = cockpitObservedAt(value.observed_at) ? value.observed_at : undefined;
-          yield {type: "snapshot", page, cursor: text(value.cursor), ...(observedAt ? {observedAt} : {})};
+          yield {type: "changes", changes, cursor: text(value.cursor), ...(observedAt ? {observedAt} : {})};
         } catch (error) {
           if (error instanceof HandoffShapeError) {
             yield {type: "invalid"};
@@ -206,7 +228,10 @@ export class HandoffsWatch {
   private attempts = 0;
   private sawLive = false;
   private resyncPending = false;
-  private lastSnapshotCursor = "";
+  private lastHandoffsMarker = "";
+  private lastChangesEpoch = "";
+  private handoffsChangeEpoch = 0;
+  private needsBaselineReconcile = false;
   private health: ToolHealthState = "loading";
   private healthGeneration: number | undefined;
   private healthChecked = false;
@@ -318,6 +343,7 @@ export class HandoffsWatch {
     const cursor = this.state.list.nextCursor;
     if (!cursor || this.state.list.loadingMore) return;
     const generation = this.listGeneration;
+    const startEpoch = this.handoffsChangeEpoch;
     const signal = this.listReads.signal;
     this.publish({list: {...this.state.list, loadingMore: true}});
     const outcome = await this.deps.client.listHandoffs(this.state.filters, signal, cursor).catch(() => undefined);
@@ -326,7 +352,9 @@ export class HandoffsWatch {
       const existing = new Set(this.state.list.rows.map(row => row.id));
       const appended = outcome.value.handoffs.filter(row => !existing.has(row.id));
       const rows = [...this.state.list.rows, ...appended];
+      const stale = this.state.notice === "newUpdates" || this.handoffsChangeEpoch !== startEpoch;
       this.publish({
+        ...(stale ? {notice: "newUpdates" as const} : {}),
         list: {
           ...this.state.list,
           status: rows.length ? "ready" : "empty",
@@ -334,7 +362,7 @@ export class HandoffsWatch {
           nextCursor: outcome.value.nextCursor,
           pages: this.state.list.pages + 1,
           loadingMore: false,
-          stale: this.state.notice === "newUpdates",
+          stale,
           observedAt: new Date(this.timers.now()).toISOString(),
         },
       });
@@ -436,6 +464,9 @@ export class HandoffsWatch {
     this.listReads = new AbortController();
     this.detailReads?.abort();
     this.detailReads = undefined;
+    this.lastHandoffsMarker = "";
+    this.lastChangesEpoch = "";
+    this.needsBaselineReconcile = false;
     this.closeStream();
     const detail = this.state.detail
       ? {
@@ -591,6 +622,7 @@ export class HandoffsWatch {
       case "resync":
         if (!this.sawLive) return;
         this.resyncPending = true;
+        this.handoffsChangeEpoch++;
         this.publish({resyncing: true});
         return;
       case "incompatible":
@@ -600,8 +632,8 @@ export class HandoffsWatch {
       case "state":
         this.onStateFrame(frame);
         return;
-      case "snapshot":
-        this.onSnapshotFrame(frame);
+      case "changes":
+        this.onChangesFrame(frame);
     }
   }
 
@@ -631,11 +663,16 @@ export class HandoffsWatch {
     this.healthOnce();
   }
 
-  private onSnapshotFrame(frame: Extract<HandoffsFrame, {type: "snapshot"}>) {
+  private onChangesFrame(frame: Extract<HandoffsFrame, {type: "changes"}>) {
     const wasResync = this.resyncPending;
-    const prevCursor = this.lastSnapshotCursor;
-    const cursorChanged = prevCursor !== "" && frame.cursor !== "" && frame.cursor !== prevCursor;
-    this.lastSnapshotCursor = frame.cursor || prevCursor;
+    const prevHandoffs = this.lastHandoffsMarker;
+    const prevEpoch = this.lastChangesEpoch;
+    const baselineReconcile = prevHandoffs === "" && this.needsBaselineReconcile;
+    const handoffsChanged = prevHandoffs !== "" && frame.changes.domains.handoffs !== prevHandoffs;
+    const epochChanged = prevEpoch !== "" && frame.changes.epoch !== prevEpoch;
+    this.lastHandoffsMarker = frame.changes.domains.handoffs;
+    this.lastChangesEpoch = frame.changes.epoch;
+    this.needsBaselineReconcile = false;
     this.sawLive = true;
     this.resyncPending = false;
     this.attempts = 0;
@@ -643,12 +680,70 @@ export class HandoffsWatch {
 
     const observedAt = frame.observedAt ?? new Date(this.timers.now()).toISOString();
     const resyncedPatch = wasResync ? {resyncing: false, resyncedAt: observedAt} : {resyncing: false};
+    const domainChanged = handoffsChanged || epochChanged || wasResync || baselineReconcile;
+    if (domainChanged) {
+      this.handoffsChangeEpoch++;
+    }
+    const defaultView = isDefaultHandoffFilters(this.state.filters) && this.state.list.pages === 0 && !this.state.list.loadingMore;
 
-    if (isDefaultHandoffFilters(this.state.filters) && this.state.list.pages === 0 && !this.state.list.loadingMore) {
-      this.listGeneration++;
-      this.listReads.abort();
-      this.listReads = new AbortController();
-      const rows = frame.page.handoffs;
+    if (defaultView) {
+      const needsListRefresh = domainChanged ||
+        this.state.list.status === "unavailable" ||
+        this.state.list.status === "busy";
+      const clearStale = !needsListRefresh && this.state.list.stale && (this.state.list.status === "ready" || this.state.list.status === "empty");
+      this.publish({
+        connection: "live",
+        failure: undefined,
+        sawFrame: true,
+        ...resyncedPatch,
+        ...(clearStale ? {list: {...this.state.list, stale: false, observedAt}} : {}),
+      });
+      if (needsListRefresh) {
+        void this.loadList(this.state.filters, observedAt);
+      }
+      if (!this.projectsLoaded) void this.loadProjects();
+      return;
+    }
+
+    // Non-default filters, paginated list, or pending loadMore: never clobber or auto-refetch loop.
+    this.publish({
+      connection: "live",
+      failure: undefined,
+      sawFrame: true,
+      ...resyncedPatch,
+      ...(domainChanged ? {
+        notice: "newUpdates" as const,
+        list: {...this.state.list, stale: true},
+      } : {}),
+    });
+    if (!this.projectsLoaded) void this.loadProjects();
+  }
+
+  private async loadProjects() {
+    const signal = this.projectsReads.signal;
+    const outcome = await this.deps.client.listProjects(signal).catch(() => undefined);
+    if (!outcome || signal.aborted || this.disposed) return;
+    if (outcome.ok) {
+      this.projectsLoaded = true;
+      this.publish({projects: outcome.value});
+    }
+  }
+
+  private async loadList(filters: HandoffFilters, observedAt?: string) {
+    this.listGeneration++;
+    const generation = this.listGeneration;
+    if (this.lastHandoffsMarker === "") {
+      this.needsBaselineReconcile = true;
+    }
+    const startEpoch = this.handoffsChangeEpoch;
+    this.listReads.abort();
+    this.listReads = new AbortController();
+    const signal = this.listReads.signal;
+    const outcome = await this.deps.client.listHandoffs(filters, signal).catch(() => undefined);
+    if (!outcome || signal.aborted || this.disposed || generation !== this.listGeneration) return;
+    if (outcome.ok) {
+      const rows = outcome.value.handoffs;
+      const superseded = this.handoffsChangeEpoch !== startEpoch;
       let detail = this.state.detail;
       if (detail?.handoff) {
         const updated = rows.find(row => row.id === detail!.id);
@@ -663,78 +758,20 @@ export class HandoffsWatch {
         }
       }
       this.publish({
-        connection: "live",
         failure: undefined,
-        sawFrame: true,
-        ...resyncedPatch,
-        list: {
-          status: rows.length ? "ready" : "empty",
-          rows,
-          nextCursor: frame.page.nextCursor,
-          pages: 0,
-          loadingMore: false,
-          stale: false,
-          observedAt,
-        },
-        ...(detail ? {detail} : {}),
-      });
-      if (!this.projectsLoaded) void this.loadProjects();
-      return;
-    }
-
-    // Non-default filters, paginated list, or pending loadMore: never clobber or auto-refetch loop.
-    const rowsChangedWhileLoadingMore = this.state.list.loadingMore &&
-      this.state.list.rows.length > 0 &&
-      (this.state.list.rows.length !== frame.page.handoffs.length ||
-        this.state.list.rows.some((row, idx) => {
-          const incoming = frame.page.handoffs[idx];
-          return !incoming || incoming.id !== row.id || incoming.rowVersion !== row.rowVersion || incoming.revision !== row.revision;
-        }));
-    const listChanged = cursorChanged || rowsChangedWhileLoadingMore;
-    this.publish({
-      connection: "live",
-      failure: undefined,
-      sawFrame: true,
-      ...resyncedPatch,
-      ...(listChanged ? {
-        notice: "newUpdates" as const,
-        list: {...this.state.list, stale: true},
-      } : {}),
-    });
-  }
-
-  private async loadProjects() {
-    const signal = this.projectsReads.signal;
-    const outcome = await this.deps.client.listProjects(signal).catch(() => undefined);
-    if (!outcome || signal.aborted || this.disposed) return;
-    if (outcome.ok) {
-      this.projectsLoaded = true;
-      this.publish({projects: outcome.value});
-    }
-  }
-
-  private async loadList(filters: HandoffFilters) {
-    this.listGeneration++;
-    const generation = this.listGeneration;
-    this.listReads.abort();
-    this.listReads = new AbortController();
-    const signal = this.listReads.signal;
-    const outcome = await this.deps.client.listHandoffs(filters, signal).catch(() => undefined);
-    if (!outcome || signal.aborted || this.disposed || generation !== this.listGeneration) return;
-    if (outcome.ok) {
-      const rows = outcome.value.handoffs;
-      this.publish({
-        failure: undefined,
-        notice: this.state.notice === "newUpdates" ? undefined : this.state.notice,
+        notice: superseded
+          ? "newUpdates"
+          : (this.state.notice === "newUpdates" ? undefined : this.state.notice),
         list: {
           status: rows.length ? "ready" : "empty",
           rows,
           nextCursor: outcome.value.nextCursor,
           pages: 0,
           loadingMore: false,
-          stale: false,
-          observedAt: new Date(this.timers.now()).toISOString(),
+          stale: superseded,
+          observedAt: observedAt ?? new Date(this.timers.now()).toISOString(),
         },
+        ...(detail ? {detail} : {}),
       });
       return;
     }

@@ -177,6 +177,12 @@ func (b *Broker) runPoll(ctx context.Context, node *worker) error {
 			return ctx.Err()
 		}
 		node.lastCompleted, node.reconnectAt = b.clock.Now(), time.Time{}
+		if errors.Is(err, ErrResync) {
+			node.backoff = 0
+			node.reason = ""
+			node.nextAllowedAt = time.Time{}
+			return err
+		}
 		var failure pollFailure
 		_ = errors.As(err, &failure)
 		var floor *clirunner.CadenceError
@@ -222,7 +228,7 @@ func (b *Broker) poll(ctx context.Context, node *worker) (bool, error) {
 	marker := b.pollMarker(node)
 	value, err := source.Read(ctx, marker)
 	if err != nil {
-		if source.SnapshotPoll && source.Tool == domain.ToolSorage && ctx.Err() == nil {
+		if source.SnapshotPoll && source.Tool == domain.ToolSorage && ctx.Err() == nil && !errors.Is(err, ErrResync) {
 			class := contracts.ActionUnavailable
 			if errors.Is(err, contracts.ErrIncompatible) {
 				class = contracts.ActionIncompatible

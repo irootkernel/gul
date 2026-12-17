@@ -144,7 +144,7 @@ func TestSoragePolicyStatic(t *testing.T) {
 }
 
 func TestSoragePoliciesAndEvents(t *testing.T) {
-	manifest, err := contracts.SorageV016Manifest()
+	manifest, err := contracts.SorageManifest()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,12 +184,37 @@ func TestSoragePoliciesAndEvents(t *testing.T) {
 			t.Errorf("forbidden/local_only operation %s must not be bound in SoragePolicies", forbidden)
 		}
 	}
+	// Item 14 Option A + E29-T2 deferred ops must remain unbound under D16 ceiling
+	// and excluded from the static admitted allowlist / transport request guard.
+	for _, unbound := range []string{
+		"handoff.revise.no_change", "channel.list", "channel.get", "channel.messages",
+	} {
+		if _, ok := ops[unbound]; !ok {
+			t.Errorf("expected %s to exist in K6 manifest", unbound)
+		}
+		if _, bound := policies[unbound]; bound {
+			t.Errorf("deferred/retired operation %s must remain unbound in SoragePolicies", unbound)
+		}
+		if contracts.SorageAdmittedOperation(unbound) {
+			t.Errorf("deferred/retired operation %s must not be admitted in SorageAdmittedOperation", unbound)
+		}
+	}
+	for id := range policies {
+		if !contracts.SorageAdmittedOperation(id) {
+			t.Errorf("bound policy %s missing from contracts.SorageAdmittedOperation", id)
+		}
+	}
+	for _, id := range contracts.SorageAdmittedOperationIDs {
+		if _, bound := policies[id]; !bound {
+			t.Errorf("admitted operation %s missing from router.SoragePolicies", id)
+		}
+	}
 	events := host.SorageEvents()
 	if len(events) != 1 {
 		t.Fatalf("expected 1 Sorage Watch event source, got %d", len(events))
 	}
 	for src := range events {
-		if src.Operation != "handoff.list" || src.Mode != "poll" {
+		if src.Operation != "runtime.changes" || src.Mode != "poll" || src.Marker != "data.marker" {
 			t.Errorf("unexpected Sorage Watch source: %+v", src)
 		}
 		if src.Operation == "handoff.content" || src.Operation == "diagnostics.get" {

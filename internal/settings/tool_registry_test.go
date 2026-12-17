@@ -36,7 +36,13 @@ func TestToolRegistryMetadataOnlyAndFailureIsolation(t *testing.T) {
 		CLI: &domain.ToolCLI{TargetMode: domain.TargetFlag, TargetFlag: "--repo"},
 	}
 	pin := domain.ToolPin{Kind: domain.PinDigest, Value: strings.Repeat("b", 64)}
-	sorage := domain.ToolRegistration{ID: domain.ToolSorage, Enabled: true, Locator: domain.ToolLocator{Kind: domain.LocatorRoot, Path: filepath.Join(root, "sorage-home")}, Pin: pin}
+	// A short /tmp root keeps <physical root>/run/daemon.sock within 103 bytes.
+	sorageRoot, err := os.MkdirTemp("/tmp", "gul-e29-registry-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(sorageRoot) })
+	sorage := domain.ToolRegistration{ID: domain.ToolSorage, Enabled: true, Locator: domain.ToolLocator{Kind: domain.LocatorRoot, Path: sorageRoot}, Pin: pin}
 	// A short /tmp root keeps <physical root>/control.sock within 103 bytes.
 	haepariRoot, err := os.MkdirTemp("/tmp", "gul-e26-registry-")
 	if err != nil {
@@ -63,6 +69,17 @@ func TestToolRegistryMetadataOnlyAndFailureIsolation(t *testing.T) {
 	for i, reg := range []domain.ToolRegistration{gaori, sorage, haepari, haeryong, sanho} {
 		if err := s.SaveTool(t.Context(), uint64(i+1), reg, "owner", nil); err != nil {
 			t.Fatal(err)
+		}
+		if reg.ID == domain.ToolSorage {
+			physical, err := filepath.EvalSymlinks(sorageRoot)
+			saved, getErr := store.Get()
+			if err != nil || getErr != nil || saved.Tools[domain.ToolSorage].Locator.Path != physical || physical == sorageRoot {
+				t.Fatalf("persisted Sorage root %q, want %q: %v %v", saved.Tools[domain.ToolSorage].Locator.Path, physical, err, getErr)
+			}
+			if err := os.RemoveAll(sorageRoot); err != nil {
+				t.Fatal(err)
+			}
+			continue
 		}
 		if reg.ID != domain.ToolHaepari {
 			continue

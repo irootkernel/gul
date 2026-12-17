@@ -3,6 +3,7 @@ package fanin
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"github.com/rootkernel/gul/internal/cockpit/contracts"
 	"github.com/rootkernel/gul/internal/cockpit/serviceclient"
 	"github.com/rootkernel/gul/internal/domain"
+	"github.com/rootkernel/gul/test/acceptance/handoffs"
 )
 
 func TestSorageWatchPreservesAPIPathAndRedactsHostPaths(t *testing.T) {
@@ -119,16 +121,16 @@ func TestSorageWatchPreservesAPIPathAndRedactsHostPaths(t *testing.T) {
 	}
 }
 
-func sorageSnapshotObservation(t *testing.T, id string) Observation {
+func sorageChangesObservation(t *testing.T, epoch, marker, handoffs string) Observation {
 	t.Helper()
 	reg := contracts.ReadRegistration{
 		Tool:    domain.ToolSorage,
-		ID:      "handoff.list",
+		ID:      "runtime.changes",
 		Profile: contracts.ProfileSorage,
 		Schemas: []string{string(contracts.ProfileSorage)},
 		Remote:  true,
 	}
-	payload := `{"ok":true,"data":{"handoffs":[{"id":"` + id + `","title":"Title ` + id + `","reviewState":"awaiting_recipient","rowVersion":1,"revision":1}],"nextCursor":null},"meta":{"requestId":"req-` + id + `"}}`
+	payload := `{"ok":true,"data":{"epoch":"` + epoch + `","marker":"` + marker + `","domains":{"handoffs":"` + handoffs + `","memos":"m-1","channels":"c-1"}},"meta":{"requestId":"req-changes"}}`
 	read, err := contracts.DecodeRead(reg, contracts.ReadInput{HTTPStatus: 200, Body: []byte(payload)})
 	if err != nil {
 		t.Fatalf("DecodeRead: %v", err)
@@ -143,7 +145,7 @@ func sorageSnapshotObservation(t *testing.T, id string) Observation {
 func TestSorageWatchRefreshFailureEmitsBindingLost(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var failResolve atomic.Bool
-		obs := sorageSnapshotObservation(t, "h-1")
+		obs := sorageChangesObservation(t, "ep-1", "mk-1", "h-1")
 		b := New(func(_ context.Context, _ Viewer, tool domain.ToolID) ([]Source, error) {
 			if tool != "" && tool != domain.ToolSorage {
 				return nil, nil
@@ -152,8 +154,8 @@ func TestSorageWatchRefreshFailureEmitsBindingLost(t *testing.T) {
 				return nil, serviceclient.ErrUnavailable
 			}
 			return []Source{{
-				Key:          Key{Tool: domain.ToolSorage, Stream: "handoffs"},
-				DataKey:      "sorage.handoffs",
+				Key:          Key{Tool: domain.ToolSorage, Stream: "changes"},
+				DataKey:      SorageChangesDataKey,
 				Mode:         "poll",
 				SnapshotPoll: true,
 				Remote:       true,
@@ -167,7 +169,7 @@ func TestSorageWatchRefreshFailureEmitsBindingLost(t *testing.T) {
 		sub := subscribe(t, b, Viewer{Tool: domain.ToolSorage, Origin: Local, PrincipalRef: "owner"}, Focused, "")
 		wildcard := subscribe(t, b, Viewer{Origin: Remote, PrincipalRef: "stranger"}, Focused, "")
 		first := nextFrame(t, sub, "snapshot")
-		if first.Tool != domain.ToolSorage || first.Source != "sorage.handoffs" || first.State != "" || first.Error != nil {
+		if first.Tool != domain.ToolSorage || first.Source != SorageChangesDataKey || first.State != "" || first.Error != nil {
 			t.Fatalf("unexpected initial live snapshot: %+v", first)
 		}
 		_ = nextFrame(t, wildcard, "snapshot")
@@ -176,7 +178,7 @@ func TestSorageWatchRefreshFailureEmitsBindingLost(t *testing.T) {
 		b.Refresh(domain.ToolSorage)
 
 		lost := nextFrame(t, sub, "snapshot")
-		if lost.Tool != domain.ToolSorage || lost.Source != "sorage.handoffs" ||
+		if lost.Tool != domain.ToolSorage || lost.Source != SorageChangesDataKey ||
 			lost.State != string(contracts.ActionUnavailable) ||
 			lost.Error == nil || lost.Error.Code != BindingLost || lost.Error.Class != contracts.ActionUnavailable {
 			t.Fatalf("refresh loss frame = %+v, want binding_lost unavailable snapshot", lost)
@@ -191,15 +193,15 @@ func TestSorageWatchRefreshFailureEmitsBindingLost(t *testing.T) {
 
 func TestSorageWatchPollFailureEmitsUnavailableAndRecovers(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		var phase atomic.Int32 // 0 = live, 1 = unavailable, 2 = recovered (same digest)
-		obs := sorageSnapshotObservation(t, "h-live")
+		var phase atomic.Int32 // 0 = live, 1 = unavailable, 2 = recovered (same marker)
+		obs := sorageChangesObservation(t, "ep-1", "mk-live", "h-live")
 		b := New(func(_ context.Context, _ Viewer, tool domain.ToolID) ([]Source, error) {
 			if tool != "" && tool != domain.ToolSorage {
 				return nil, nil
 			}
 			return []Source{{
-				Key:          Key{Tool: domain.ToolSorage, Stream: "handoffs"},
-				DataKey:      "sorage.handoffs",
+				Key:          Key{Tool: domain.ToolSorage, Stream: "changes"},
+				DataKey:      SorageChangesDataKey,
 				Mode:         "poll",
 				SnapshotPoll: true,
 				Remote:       true,
@@ -217,7 +219,7 @@ func TestSorageWatchPollFailureEmitsUnavailableAndRecovers(t *testing.T) {
 
 		sub := subscribe(t, b, Viewer{Tool: domain.ToolSorage, Origin: Local, PrincipalRef: "owner"}, Focused, "")
 		first := nextFrame(t, sub, "snapshot")
-		if first.Tool != domain.ToolSorage || first.Source != "sorage.handoffs" || first.Error != nil {
+		if first.Tool != domain.ToolSorage || first.Source != SorageChangesDataKey || first.Error != nil {
 			t.Fatalf("initial frame = %+v, want live snapshot", first)
 		}
 
@@ -225,18 +227,140 @@ func TestSorageWatchPollFailureEmitsUnavailableAndRecovers(t *testing.T) {
 		// and immediately emits a binding_lost unavailable snapshot.
 		phase.Store(1)
 		lost := nextFrame(t, sub, "snapshot")
-		if lost.Tool != domain.ToolSorage || lost.Source != "sorage.handoffs" ||
+		if lost.Tool != domain.ToolSorage || lost.Source != SorageChangesDataKey ||
 			lost.State != string(contracts.ActionUnavailable) ||
 			lost.Error == nil || lost.Error.Code != BindingLost || lost.Error.Class != contracts.ActionUnavailable {
 			t.Fatalf("poll loss frame = %+v, want binding_lost unavailable snapshot", lost)
 		}
 
-		// Daemon recovers with the exact same snapshot payload/digest -> must re-emit live snapshot.
+		// Daemon recovers with the exact same snapshot payload/marker -> must re-emit live snapshot.
 		phase.Store(2)
 		recovered := nextFrame(t, sub, "snapshot")
-		if recovered.Tool != domain.ToolSorage || recovered.Source != "sorage.handoffs" ||
+		if recovered.Tool != domain.ToolSorage || recovered.Source != SorageChangesDataKey ||
 			recovered.State != "" || recovered.Error != nil || len(recovered.Data) == 0 {
 			t.Fatalf("recovered frame = %+v, want live data snapshot", recovered)
 		}
 	})
+}
+
+func TestSorageWatchDottedMarkerAndEpochRotationResync(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		reg := contracts.ReadRegistration{
+			Tool:    domain.ToolSorage,
+			ID:      "runtime.changes",
+			Profile: contracts.ProfileSorage,
+			Schemas: []string{string(contracts.ProfileSorage)},
+			Remote:  true,
+		}
+		raw1 := []byte(`{"ok":true,"data":{"epoch":"ep-1","marker":"mk-1","domains":{"handoffs":"h-1","memos":"m-1","channels":"c-1"}},"meta":{"requestId":"r1"}}`)
+		obs1, err := observe(raw1, reg, 200, "data.marker", false)
+		if err != nil || obs1.Marker != "mk-1" {
+			t.Fatalf("dotted marker observe = %+v err=%v, want marker mk-1", obs1, err)
+		}
+		raw2 := []byte(`{"ok":true,"data":{"epoch":"ep-2","marker":"mk-2","domains":{"handoffs":"h-2","memos":"m-1","channels":"c-1"}},"meta":{"requestId":"r2"}}`)
+		obs2, err := observe(raw2, reg, 200, "data.marker", false)
+		if err != nil || obs2.Marker != "mk-2" {
+			t.Fatalf("dotted marker observe2 = %+v err=%v", obs2, err)
+		}
+		var rotated atomic.Bool
+		var emittedResync atomic.Bool
+		b := New(func(_ context.Context, _ Viewer, tool domain.ToolID) ([]Source, error) {
+			if tool != "" && tool != domain.ToolSorage {
+				return nil, nil
+			}
+			return []Source{{
+				Key:          Key{Tool: domain.ToolSorage, Stream: "changes"},
+				DataKey:      SorageChangesDataKey,
+				Mode:         "poll",
+				SnapshotPoll: true,
+				Remote:       true,
+				Read: func(context.Context, string) (Observation, error) {
+					if rotated.Load() {
+						if emittedResync.CompareAndSwap(false, true) {
+							return Observation{}, ErrResync
+						}
+						return obs2, nil
+					}
+					return obs1, nil
+				},
+			}}, nil
+		}, nil)
+		defer b.Close()
+
+		sub := subscribe(t, b, Viewer{Tool: domain.ToolSorage, Origin: Remote, PrincipalRef: "owner"}, Focused, "")
+		first := nextFrame(t, sub, "snapshot")
+		if first.Source != SorageChangesDataKey || first.Data["epoch"] != "ep-1" || first.Data["marker"] != "mk-1" {
+			t.Fatalf("initial changes frame = %+v", first)
+		}
+		rotated.Store(true)
+		resync := nextFrame(t, sub, "resync")
+		if resync.Tool != domain.ToolSorage || resync.Source != SorageChangesDataKey {
+			t.Fatalf("resync frame = %+v, want sorage.changes resync", resync)
+		}
+		after := nextFrame(t, sub, "snapshot")
+		if after.Source != SorageChangesDataKey || after.Data["epoch"] != "ep-2" || after.Data["marker"] != "mk-2" {
+			t.Fatalf("post-resync frame = %+v, want ep-2/mk-2", after)
+		}
+	})
+}
+
+func TestSorageBindServiceSendsActorAndPassiveReadHeaders(t *testing.T) {
+	fx := handoffs.Start(t, handoffs.Options{})
+	fx.ForbidStateTokenRead(t)
+	reg, err := serviceclient.SorageRegistration(fx.Registration())
+	if err != nil {
+		t.Fatalf("SorageRegistration: %v", err)
+	}
+	client, err := serviceclient.Connect(t.Context(), reg)
+	if err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	t.Cleanup(client.CloseIdleConnections)
+
+	src, err := BindService(
+		Source{Key: Key{Tool: domain.ToolSorage, Stream: "changes"}, DataKey: SorageChangesDataKey, Remote: true},
+		client,
+		0,
+		serviceclient.Request{},
+		ServiceBinding{
+			Event: client.ReadRegistration("runtime.changes", "runtime.changes", []string{string(contracts.ProfileSorage)}, nil, true),
+		},
+	)
+	if err != nil {
+		t.Fatalf("BindService: %v", err)
+	}
+	obs, err := src.Read(t.Context(), "ignored-marker")
+	if err != nil || obs.Marker == "" {
+		t.Fatalf("src.Read = %+v err=%v", obs, err)
+	}
+
+	var sawDescribe, sawOperations, sawChanges bool
+	for _, call := range fx.Calls() {
+		if call.Headers.Get("Authorization") != "" {
+			t.Errorf("unexpected Authorization header on %s %s", call.Method, call.Path)
+		}
+		if call.Headers.Get("Aquarium-Actor") != "user" {
+			t.Errorf("missing Aquarium-Actor: user on %s %s: %+v", call.Method, call.Path, call.Headers)
+		}
+		if call.Headers.Get("Aquarium-Actor-Via") != "gul" {
+			t.Errorf("missing Aquarium-Actor-Via: gul on %s %s: %+v", call.Method, call.Path, call.Headers)
+		}
+		if call.Headers.Get("Aquarium-Client") == "" {
+			t.Errorf("missing Aquarium-Client on %s %s: %+v", call.Method, call.Path, call.Headers)
+		}
+		switch call.Path {
+		case "/aquarium/v1/describe":
+			sawDescribe = true
+		case contracts.SorageManifestPath:
+			sawOperations = true
+		case "/api/v1/changes":
+			sawChanges = true
+			if call.Method != http.MethodGet || call.Query != "" || call.Headers.Get("Aquarium-Passive-Read") != "1" {
+				t.Errorf("unexpected /api/v1/changes poll call: %+v", call)
+			}
+		}
+	}
+	if !sawDescribe || !sawOperations || !sawChanges {
+		t.Fatalf("expected describe=%t operations=%t changes=%t", sawDescribe, sawOperations, sawChanges)
+	}
 }

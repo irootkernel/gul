@@ -1451,6 +1451,8 @@ test("interactive T2-R3-03: Watch-only rowVersion bump v2 -> v4 invalidates open
       currentArtifact: {id: "art-1", mimeType: "text/markdown", sizeBytes: 12, sha256: "a".repeat(64), originalName: "a.md", materialized: true},
     });
 
+    let listVersion = 2;
+    let listHasNote = true;
     const cockpit = async (method, input) => {
       calls.push({method, input});
       if (method === "Watch") return new Response(watchStream, {headers: {"Content-Type": "application/x-ndjson"}});
@@ -1459,7 +1461,7 @@ test("interactive T2-R3-03: Watch-only rowVersion bump v2 -> v4 invalidates open
         case "project.list":
           return Response.json({data: []});
         case "handoff.list":
-          return Response.json({data: {handoffs: [makeDoc(2, true)], nextCursor: null}, page: {next_cursor: null}});
+          return Response.json({data: {handoffs: [makeDoc(listVersion, listHasNote)], nextCursor: null}, page: {next_cursor: null}});
         case "handoff.get":
           return Response.json({data: makeDoc(2, true)});
         case "handoff.artifact":
@@ -1489,10 +1491,10 @@ test("interactive T2-R3-03: Watch-only rowVersion bump v2 -> v4 invalidates open
     pushWatch({
       type: "snapshot",
       tool: "sorage",
-      source: "sorage.handoffs",
+      source: "sorage.changes",
       cursor: "c-v2",
       observed_at: "2026-12-16T10:05:00Z",
-      data: {handoffs: [makeDoc(2, true)], nextCursor: null},
+      data: {epoch: "ep-1", marker: "mk-v2", domains: {handoffs: "h-v2", memos: "m-1", channels: "c-1"}},
     });
     page = await draw(app);
 
@@ -1506,14 +1508,16 @@ test("interactive T2-R3-03: Watch-only rowVersion bump v2 -> v4 invalidates open
     assert.equal(buttons.has(handoffsCopy.actions.confirm), true);
     const staleConfirmOnClick = buttons.get(handoffsCopy.actions.confirm).onClick;
 
-    // 2. Deliver Watch-only v4 snapshot (no Refresh clicked!) -> stale notice shown, open prompt MUST close immediately, stale handler MUST NOT dispatch!
+    // 2. Deliver Watch-only domains.handoffs bump to v4 (no Refresh clicked!) -> stale notice shown, open prompt MUST close immediately, stale handler MUST NOT dispatch!
+    listVersion = 4;
+    listHasNote = false;
     pushWatch({
-      type: "event",
+      type: "snapshot",
       tool: "sorage",
-      source: "sorage.handoffs",
+      source: "sorage.changes",
       cursor: "c-v4",
       observed_at: "2026-12-16T10:12:00Z",
-      data: {handoffs: [makeDoc(4, false)], nextCursor: null},
+      data: {epoch: "ep-1", marker: "mk-v4", domains: {handoffs: "h-v4", memos: "m-1", channels: "c-1"}},
     });
     page = await draw(app);
     assert.ok(page.includes(handoffsCopy.detail.staleNotice));
@@ -1521,6 +1525,129 @@ test("interactive T2-R3-03: Watch-only rowVersion bump v2 -> v4 invalidates open
     staleConfirmOnClick();
     await draw(app);
     assert.equal(calls.filter(c => c.input?.operation === "handoff.review_note.remove").length, 0);
+    watchController.close();
+    await draw(null);
+  `);
+});
+
+test("E28-FB-002: rejected step-up after mid-flight Watch rowVersion invalidation does not publish stale password-retry feedback", () => {
+  runInteractiveHandoffs(`
+    const {HandoffsView} = await import("./frontend/src/handoffs-view.tsx");
+    const {createHandoffsClient} = await import("./frontend/src/handoffs-client.ts");
+    const {createCockpitInvokeQueue} = await import("./frontend/src/cockpit-invoke-queue.ts");
+    const {handoffsCopy, ko} = await import("./frontend/src/i18n/ko.ts");
+    const {AuthFailure} = await import("./frontend/src/auth-client.ts");
+    const makeDoc = (rowVersion) => ({
+      id: "h-fb002",
+      title: "Step-Up Invalidation Target",
+      reviewState: "accepted",
+      rowVersion,
+      revision: 1,
+      pinned: false,
+      senderKind: "project",
+      senderProjectId: "p-a",
+      senderProjectSlug: "alpha",
+      recipientProjectId: "p-b",
+      recipientProjectSlug: "beta",
+      pendingDeletionRequest: true,
+      hasReviewNote: false,
+      currentArtifact: {id: "art-1", mimeType: "text/markdown", sizeBytes: 12, sha256: "a".repeat(64), originalName: "a.md", materialized: true},
+      createdAt: "2026-12-16T10:00:00Z",
+      updatedAt: "2026-12-16T10:05:00Z",
+    });
+
+    let watchController;
+    const watchStream = new ReadableStream({
+      start(controller) { watchController = controller; },
+    });
+    const encoder = new TextEncoder();
+    const pushWatch = (frame) => watchController.enqueue(encoder.encode(JSON.stringify(frame) + "\\n"));
+
+    let listVersion = 2;
+    let rejectStepUp;
+    const cockpit = async (method, input) => {
+      if (method === "Watch") return new Response(watchStream, {headers: {"Content-Type": "application/x-ndjson"}});
+      if (method === "Focus") return new Response(null, {status: 204});
+      switch (input.operation) {
+        case "project.list":
+          return Response.json({data: []});
+        case "handoff.list":
+          return Response.json({data: {handoffs: [makeDoc(listVersion)], nextCursor: null}, page: {next_cursor: null}});
+        case "handoff.get":
+          return Response.json({data: makeDoc(2)});
+        case "handoff.artifact":
+          return Response.json({data: {artifact: makeDoc(2).currentArtifact}});
+        case "handoff.review_note.get":
+          return Response.json({data: null});
+        case "handoff.events":
+          return Response.json({data: []});
+        case "handoff.deletion_approve":
+          return Response.json({code: "denied", class: "denied"}, {status: 403});
+        default:
+          throw Error("unexpected op " + input.operation);
+      }
+    };
+
+    const queue = createCockpitInvokeQueue(cockpit);
+    const clients = {
+      cockpitQueue: queue,
+      handoffs: createHandoffsClient(queue, cockpit),
+      settings: {async listTools() { return {tools: [{toolId: "sorage", health: "compatible"}]}; }},
+      stepUp() {
+        return new Promise((_resolve, reject) => { rejectStepUp = reject; });
+      },
+    };
+
+    const app = react.createElement(HandoffsView, {clients});
+    let page = await draw(app);
+    pushWatch({type: "ready", subscription: "sub-fb002"});
+    pushWatch({
+      type: "snapshot",
+      tool: "sorage",
+      source: "sorage.changes",
+      cursor: "c-v2",
+      data: {epoch: "ep-1", marker: "mk-v2", domains: {handoffs: "h-v2", memos: "m-1", channels: "c-1"}},
+    });
+    page = await draw(app);
+
+    // 1. Select handoff, open deletion_approve prompt, submit once to trigger 403 step-up prompt.
+    const rowBtn = [...buttons.entries()].find(([label]) => label.includes("Step-Up Invalidation Target"));
+    assert.ok(rowBtn);
+    rowBtn[1].onClick();
+    page = await draw(app);
+    click(handoffsCopy.actions.deletionApprove);
+    page = await draw(app);
+    click(handoffsCopy.actions.confirm);
+    page = await draw(app);
+    assert.ok(page.includes(handoffsCopy.actions.stepUpPrompt));
+
+    // 2. Submit password into the step-up form while in-flight.
+    assert.equal(passwordRefs.length, 1);
+    passwordRefs[0].current = {value: "wrong-password"};
+    const stepUpForm = forms.get(ko.stepUpConfirm);
+    assert.ok(stepUpForm);
+    const pendingSubmit = stepUpForm.onSubmit({preventDefault() {}});
+    await draw(app);
+    assert.ok(typeof rejectStepUp === "function");
+
+    // 3. Mid-flight Watch invalidates rowVersion 2 -> 5 before step-up rejects.
+    listVersion = 5;
+    pushWatch({
+      type: "snapshot",
+      tool: "sorage",
+      source: "sorage.changes",
+      cursor: "c-v5",
+      data: {epoch: "ep-1", marker: "mk-v5", domains: {handoffs: "h-v5", memos: "m-1", channels: "c-1"}},
+    });
+    page = await draw(app);
+    assert.equal(buttons.has(handoffsCopy.actions.confirm), false);
+
+    // 4. Reject step-up with bad password -> MUST NOT publish stale password-retry feedback!
+    rejectStepUp(new AuthFailure("credentials"));
+    await pendingSubmit;
+    page = await draw(app);
+    assert.equal(page.includes(ko.badPassword), false);
+    assert.equal(page.includes(handoffsCopy.actions.stepUpPrompt), false);
     watchController.close();
     await draw(null);
   `);

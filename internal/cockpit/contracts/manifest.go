@@ -266,6 +266,11 @@ func MatchRequestShape(contract ManifestContract, op Operation, contentType stri
 					return false
 				}
 			}
+			for _, forbidden := range shape.forbidden {
+				if allFieldsPresent(doc, forbidden) {
+					return false
+				}
+			}
 			return true
 		}
 	}
@@ -308,9 +313,9 @@ func checkRequestShapes(group []Operation, operation ContractOperation, kind str
 		media[key] = request
 	}
 	type boundVariant struct {
-		name        string
-		constraints map[string][]string
-		stream      bool
+		name   string
+		shape  variantShape
+		stream bool
 	}
 	bound := map[string][]boundVariant{}
 	for _, entry := range group {
@@ -343,11 +348,11 @@ func checkRequestShapes(group []Operation, operation ContractOperation, kind str
 		}
 		stream := entry.Body == "stream"
 		for _, other := range bound[mediaType] {
-			if stream || other.stream || variant == "" || other.name == "" || variant == other.name || !disjoint(shape.constraints, other.constraints) {
+			if stream || other.stream || variant == "" || other.name == "" || variant == other.name || !disjoint(shape, other.shape) {
 				return false
 			}
 		}
-		bound[mediaType] = append(bound[mediaType], boundVariant{variant, shape.constraints, stream})
+		bound[mediaType] = append(bound[mediaType], boundVariant{variant, shape, stream})
 	}
 	return true
 }
@@ -355,6 +360,7 @@ func checkRequestShapes(group []Operation, operation ContractOperation, kind str
 type variantShape struct {
 	required    []string
 	constraints map[string][]string
+	forbidden   [][]string
 }
 
 func requestVariant(raw json.RawMessage, root any) (variantShape, bool) {
@@ -441,7 +447,115 @@ func requestVariant(raw json.RawMessage, root any) (variantShape, bool) {
 			shape.constraints[name] = keys
 		}
 	}
+	if notRaw, exists := schema["not"]; exists {
+		notObj, ok := notRaw.(object)
+		if !ok {
+			return variantShape{}, false
+		}
+		notObj = deref(notObj)
+		if notObj == nil {
+			return variantShape{}, false
+		}
+		groups, ok := extractForbiddenRequired(notObj, deref)
+		if !ok {
+			return variantShape{}, false
+		}
+		shape.forbidden = groups
+	}
 	return shape, true
+}
+
+func isAnnotationKey(key string) bool {
+	return key == "title" || key == "description" || key == "$comment"
+}
+
+func extractRequiredOnly(node object) ([]string, bool, bool) {
+	reqRaw, hasReq := node["required"]
+	if !hasReq {
+		return nil, false, true
+	}
+	for k := range node {
+		if k != "required" && !isAnnotationKey(k) {
+			return nil, false, true
+		}
+	}
+	items, ok := reqRaw.([]any)
+	if !ok || len(items) == 0 {
+		return nil, true, false
+	}
+	names := make([]string, 0, len(items))
+	for _, item := range items {
+		name, ok := item.(string)
+		if !ok || name == "" {
+			return nil, true, false
+		}
+		names = append(names, name)
+	}
+	return names, true, true
+}
+
+func extractForbiddenRequired(notObj object, deref func(object) object) ([][]string, bool) {
+	if keys, matched, valid := extractRequiredOnly(notObj); matched {
+		if !valid {
+			return nil, false
+		}
+		return [][]string{keys}, true
+	}
+	anyRaw, hasAny := notObj["anyOf"]
+	if !hasAny {
+		return nil, true
+	}
+	for k := range notObj {
+		if k != "anyOf" && !isAnnotationKey(k) {
+			return nil, true
+		}
+	}
+	branches, ok := anyRaw.([]any)
+	if !ok {
+		return nil, false
+	}
+	var groups [][]string
+	for _, item := range branches {
+		branch, ok := item.(object)
+		if !ok {
+			return nil, false
+		}
+		branch = deref(branch)
+		if branch == nil {
+			return nil, false
+		}
+		if keys, matched, valid := extractRequiredOnly(branch); matched {
+			if !valid {
+				return nil, false
+			}
+			groups = append(groups, keys)
+		}
+	}
+	return groups, true
+}
+
+func allFieldsPresent(doc map[string]any, fields []string) bool {
+	if len(fields) == 0 {
+		return false
+	}
+	for _, field := range fields {
+		if _, present := doc[field]; !present {
+			return false
+		}
+	}
+	return true
+}
+
+func allInSlice(haystack, needles []string) bool {
+	if len(needles) == 0 {
+		return false
+	}
+	for _, needle := range needles {
+		if !slices.Contains(haystack, needle) {
+			return false
+		}
+	}
+	return true
 }
 
 func scalarKey(value any) (string, bool) {
@@ -472,10 +586,20 @@ func scalarKey(value any) (string, bool) {
 	return "", false
 }
 
-func disjoint(a, b map[string][]string) bool {
-	for field, left := range a {
-		right := b[field]
+func disjoint(a, b variantShape) bool {
+	for field, left := range a.constraints {
+		right := b.constraints[field]
 		if len(right) != 0 && !slices.ContainsFunc(left, func(value string) bool { return slices.Contains(right, value) }) {
+			return true
+		}
+	}
+	for _, group := range a.forbidden {
+		if allInSlice(b.required, group) {
+			return true
+		}
+	}
+	for _, group := range b.forbidden {
+		if allInSlice(a.required, group) {
 			return true
 		}
 	}

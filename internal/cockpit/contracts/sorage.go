@@ -4,34 +4,36 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
-	"net/http"
+	"slices"
+	"strings"
 	"sync"
 
 	"github.com/rootkernel/gul/internal/domain"
 )
 
-// The Sorage v0.1.6 contract pins the embedded /api/v1 schema and operation
-// manifest bytes for the interim E28 adapter (replaced by live Describe +
-// manifest discovery in E29-T1 / Sorage EPIC-026).
+// The Sorage Gate K6 contract pins the embedded OpenAPI 3.1 contract and
+// operation manifest bytes delivered by Sorage EPIC-026.
 const (
-	SorageV016ContractPin = "sha256:f9c0b9549c417042f67b59ce7303466a38a4d71114d633e68a50d37a2219cfb4"
-	SorageV016ManifestPin = "sha256:5c4cda7a3087e61b4f4544c9a85e6708c3abe6bffabbc69925d34c332ccbaa86"
-	SorageV016Base        = "/api/v1"
-	SorageV016Kind        = "json-schema-2020-12"
+	SorageContractPin  = "sha256:3e2aa9ae68f786d6859cb24ce8ea0a64914e5029e5bb82b0696ce6f8f7ff5c3e"
+	SorageManifestPin  = "sha256:81cd77c5fb7f7ee951e402bdc811617f009991447720c54148b55df979e84922"
+	SorageBase         = "/api/v1"
+	SorageKind         = "openapi-3.1"
+	SorageManifestPath = "/aquarium/v1/operations"
 )
 
 var (
-	//go:embed sorage/contract.json
-	sorageV016Contract string
-	//go:embed sorage/operation-manifest.json
-	sorageV016Manifest string
+	//go:embed sorage/openapi-v1.json
+	sorageOpenAPI string
+	//go:embed sorage/aquarium-operations.json
+	sorageManifest string
 )
 
-// SorageReadIDs lists the ten admitted read-only Sorage /api/v1 operations
-// eligible for the browser read budget (excludes read_with_effect handoff.content
-// and all mutations).
+// SorageReadIDs lists the eleven admitted read-only Sorage /api/v1 operations
+// eligible for the browser read budget (excludes read_with_effect handoff.content,
+// Channel reads reserved for E29-T2, and all mutations).
 var SorageReadIDs = []string{
 	"runtime.identity",
+	"runtime.changes",
 	"project.list",
 	"project.get",
 	"handoff.list",
@@ -43,42 +45,42 @@ var SorageReadIDs = []string{
 	"memo.get",
 }
 
-// SorageHandoffsPollEvent is the visibility-gated Watch poll source for Sorage
-// Handoffs (Aquarium Interface Set §4.2, E28-T1).
-var SorageHandoffsPollEvent = EventSource{
+// SorageChangesPollEvent is the visibility-gated Watch poll source for Sorage
+// per-domain change markers (Gate K6 / E29-T1).
+var SorageChangesPollEvent = EventSource{
 	Mode:      "poll",
 	Scope:     "tool",
-	Operation: "handoff.list",
-	Marker:    "updatedSince",
+	Operation: "runtime.changes",
+	Marker:    "data.marker",
 }
 
-func SorageV016APIPin() APIPin {
+func SorageAPIPin() APIPin {
 	return APIPin{
 		Tool:           domain.ToolSorage,
-		Base:           SorageV016Base,
-		ContractKind:   SorageV016Kind,
+		Base:           SorageBase,
+		ContractKind:   SorageKind,
 		Envelope:       string(ProfileSorage),
-		ContractDigest: SorageV016ContractPin,
-		ManifestDigest: SorageV016ManifestPin,
+		ContractDigest: SorageContractPin,
+		ManifestDigest: SorageManifestPin,
 	}
 }
 
-func SorageV016Files() ContractFiles {
+func SorageFiles() ContractFiles {
 	return ContractFiles{
 		Format:     ContractSingle,
-		Entrypoint: "contract.json",
-		Files:      []ContractFile{{Path: "contract.json", Bytes: []byte(sorageV016Contract)}},
+		Entrypoint: "openapi-v1.json",
+		Files:      []ContractFile{{Path: "openapi-v1.json", Bytes: []byte(sorageOpenAPI)}},
 	}
 }
 
-func SorageV016ManifestBytes() []byte { return []byte(sorageV016Manifest) }
+func SorageManifestBytes() []byte { return []byte(sorageManifest) }
 
-var readSorageV016Manifest = sync.OnceValues(func() (Manifest, error) {
-	if RawDigest([]byte(sorageV016Manifest)) != SorageV016ManifestPin {
+var readSorageManifest = sync.OnceValues(func() (Manifest, error) {
+	if RawDigest([]byte(sorageManifest)) != SorageManifestPin {
 		return Manifest{}, ErrIncompatible
 	}
 	var manifest Manifest
-	err := json.Unmarshal([]byte(sorageV016Manifest), &manifest)
+	err := json.Unmarshal([]byte(sorageManifest), &manifest)
 	return manifest, err
 })
 
@@ -86,84 +88,171 @@ var readSorageV016Manifest = sync.OnceValues(func() (Manifest, error) {
 // static error table. Native message, details and recovery never cross the
 // remote boundary.
 func ClassifySorageError(status int, raw []byte) (RemoteError, bool) {
-	manifest, err := readSorageV016Manifest()
+	manifest, err := readSorageManifest()
 	if err != nil {
 		return RemoteError{}, false
 	}
 	return ClassifyServiceError(ProfileSorage, manifest.Errors, status, raw)
 }
 
-var loadSorageV016Contract = sync.OnceValues(func() (ManifestContract, error) {
-	pin := SorageV016APIPin()
-	digest, err := ContractDigest(SorageV016Files())
-	if err != nil || digest != pin.ContractDigest {
-		return ManifestContract{}, fmt.Errorf("%w: embedded Sorage v0.1.6 contract pin", ErrIncompatible)
+type openAPIDocument struct {
+	Paths map[string]map[string]json.RawMessage `json:"paths"`
+}
+
+type openAPIOperation struct {
+	OperationID string              `json:"operationId"`
+	RequestBody *openAPIRequestBody `json:"requestBody"`
+	Responses   map[string]struct {
+		Content map[string]json.RawMessage `json:"content"`
+	} `json:"responses"`
+}
+
+type openAPIRequestBody struct {
+	Content map[string]struct {
+		Schema json.RawMessage `json:"schema"`
+	} `json:"content"`
+}
+
+func schemaVariantName(raw json.RawMessage) string {
+	var refDoc struct {
+		Ref string `json:"$ref"`
 	}
-	manifest, err := readSorageV016Manifest()
+	if json.Unmarshal(raw, &refDoc) != nil {
+		return ""
+	}
+	name, ok := strings.CutPrefix(refDoc.Ref, "#/components/schemas/")
+	if !ok || name == "" || strings.Contains(name, "/") {
+		return ""
+	}
+	return name
+}
+
+func openAPIRequestMedia(rawSchema json.RawMessage) RequestMedia {
+	rm := RequestMedia{Schema: append(json.RawMessage(nil), rawSchema...)}
+	if name := schemaVariantName(rawSchema); name != "" {
+		rm.Variants = map[string]json.RawMessage{
+			name: append(json.RawMessage(nil), rawSchema...),
+		}
+		return rm
+	}
+	var union struct {
+		OneOf []json.RawMessage `json:"oneOf"`
+	}
+	if json.Unmarshal(rawSchema, &union) == nil && len(union.OneOf) > 0 {
+		variants := make(map[string]json.RawMessage, len(union.OneOf))
+		for _, item := range union.OneOf {
+			if name := schemaVariantName(item); name != "" {
+				variants[name] = append(json.RawMessage(nil), item...)
+			}
+		}
+		if len(variants) > 0 {
+			rm.Variants = variants
+		}
+	}
+	return rm
+}
+
+func openAPIResponseKind(op openAPIOperation) string {
+	var hasJSON, hasStream bool
+	for code, resp := range op.Responses {
+		if !strings.HasPrefix(code, "2") {
+			continue
+		}
+		for mediaType := range resp.Content {
+			switch normalizedMedia(mediaType) {
+			case "application/octet-stream":
+				hasStream = true
+			case "application/json":
+				hasJSON = true
+			}
+		}
+	}
+	switch {
+	case hasStream:
+		return "stream"
+	case hasJSON:
+		return "json"
+	default:
+		return ""
+	}
+}
+
+var openAPIHTTPMethods = []string{"get", "put", "post", "delete", "options", "head", "patch", "trace"}
+
+var loadSorageContract = sync.OnceValues(func() (ManifestContract, error) {
+	pin := SorageAPIPin()
+	digest, err := ContractDigest(SorageFiles())
+	if err != nil || digest != pin.ContractDigest {
+		return ManifestContract{}, fmt.Errorf("%w: embedded Sorage OpenAPI contract pin", ErrIncompatible)
+	}
+	manifest, err := readSorageManifest()
 	if err != nil {
 		return ManifestContract{}, err
+	}
+	if len(manifest.Operations) != 74 || len(manifest.Errors) != 76 {
+		return ManifestContract{}, fmt.Errorf("%w: unexpected Sorage manifest size", ErrIncompatible)
+	}
+	var doc openAPIDocument
+	if err := json.Unmarshal([]byte(sorageOpenAPI), &doc); err != nil {
+		return ManifestContract{}, fmt.Errorf("%w: parse Sorage OpenAPI document", ErrIncompatible)
 	}
 	index := ManifestContract{
 		Tool:     pin.Tool,
 		Base:     pin.Base,
 		Kind:     pin.ContractKind,
-		Document: json.RawMessage(sorageV016Contract),
+		Document: json.RawMessage(sorageOpenAPI),
 	}
-	seenRoute := map[string]bool{}
-	for _, op := range manifest.Operations {
-		if op.Method == "" {
-			continue
-		}
-		key := op.Method + " " + op.Path
-		if seenRoute[key] {
-			continue
-		}
-		seenRoute[key] = true
-		if op.Method == http.MethodPost && op.Path == "/api/v1/handoffs/{id}/revise" {
-			index.Operations = append(index.Operations, ContractOperation{
-				Method:      op.Method,
-				Path:        op.Path,
-				OperationID: "handoff.revise",
-				Response:    "json",
-				Requests: map[string]RequestMedia{
-					"multipart/form-data": {
-						Schema: json.RawMessage(`{"$ref":"#/$defs/revise_upload_request"}`),
-					},
-					"application/json": {
-						Variants: map[string]json.RawMessage{
-							"path": json.RawMessage(`{"$ref":"#/$defs/revise_path_request"}`),
-						},
-					},
-				},
-			})
-			continue
-		}
-		var responseSchema json.RawMessage
-		if op.Response == "json" {
-			responseSchema = json.RawMessage(`{"$ref":"#/$defs/envelope"}`)
-		}
-		index.Operations = append(index.Operations, ContractOperation{
-			Method:         op.Method,
-			Path:           op.Path,
-			OperationID:    op.ID,
-			Response:       op.Response,
-			ResponseSchema: responseSchema,
-		})
+	paths := make([]string, 0, len(doc.Paths))
+	for p := range doc.Paths {
+		paths = append(paths, p)
 	}
-	if _, err := ReadManifest([]byte(sorageV016Manifest), index); err != nil {
+	slices.Sort(paths)
+	for _, p := range paths {
+		item := doc.Paths[p]
+		for _, m := range openAPIHTTPMethods {
+			rawOp, exists := item[m]
+			if !exists {
+				continue
+			}
+			var oa openAPIOperation
+			if err := json.Unmarshal(rawOp, &oa); err != nil || oa.OperationID == "" {
+				return ManifestContract{}, fmt.Errorf("%w: invalid Sorage OpenAPI operation %s %s", ErrIncompatible, m, p)
+			}
+			op := ContractOperation{
+				Method:      strings.ToUpper(m),
+				Path:        p,
+				OperationID: oa.OperationID,
+				Response:    openAPIResponseKind(oa),
+			}
+			if oa.RequestBody != nil && len(oa.RequestBody.Content) > 0 {
+				reqs := make(map[string]RequestMedia, len(oa.RequestBody.Content))
+				for mediaType, mediaObj := range oa.RequestBody.Content {
+					if len(mediaObj.Schema) == 0 {
+						continue
+					}
+					reqs[mediaType] = openAPIRequestMedia(mediaObj.Schema)
+				}
+				if len(reqs) > 0 {
+					op.Requests = reqs
+				}
+			}
+			index.Operations = append(index.Operations, op)
+		}
+	}
+	if _, err := ReadManifest([]byte(sorageManifest), index); err != nil {
 		return ManifestContract{}, err
 	}
 	return index, nil
 })
 
-// SorageV016Contract returns an independent copy of the verified Sorage v0.1.6
-// route index.
-func SorageV016Contract() (ManifestContract, error) {
-	index, err := loadSorageV016Contract()
+// SorageContract returns an independent copy of the verified Sorage K6
+// OpenAPI 3.1 route index.
+func SorageContract() (ManifestContract, error) {
+	index, err := loadSorageContract()
 	if err != nil {
 		return ManifestContract{}, err
 	}
-	index.Document = json.RawMessage(sorageV016Contract)
+	index.Document = json.RawMessage(sorageOpenAPI)
 	original := index.Operations
 	index.Operations = make([]ContractOperation, len(original))
 	for i, op := range original {
@@ -187,24 +276,74 @@ func SorageV016Contract() (ManifestContract, error) {
 	return index, nil
 }
 
-// SorageV016Manifest returns the verified embedded Sorage v0.1.6 manifest.
-func SorageV016Manifest() (Manifest, error) {
-	if _, err := loadSorageV016Contract(); err != nil {
+// SorageManifest returns the verified embedded Sorage K6 manifest.
+func SorageManifest() (Manifest, error) {
+	if _, err := loadSorageContract(); err != nil {
 		return Manifest{}, err
 	}
 	var manifest Manifest
-	err := json.Unmarshal([]byte(sorageV016Manifest), &manifest)
+	err := json.Unmarshal([]byte(sorageManifest), &manifest)
 	return manifest, err
 }
 
+// SorageAdmittedOperationIDs lists the 34 Sorage Gate K6 operations admitted
+// by Gul in E29-T1 (excluding local_only operations, retired Item 14
+// handoff.revise.* routes, E29-T2 channel.* reads, and all other unbound routes).
+var SorageAdmittedOperationIDs = []string{
+	// Admitted reads (11)
+	"runtime.identity",
+	"runtime.changes",
+	"project.list",
+	"project.get",
+	"handoff.list",
+	"handoff.get",
+	"handoff.artifact",
+	"handoff.review_note.get",
+	"handoff.events",
+	"memo.list",
+	"memo.get",
+	// read_with_effect download (1)
+	"handoff.content",
+	// Handoff actions (7)
+	"handoff.accept",
+	"handoff.decline",
+	"handoff.pin",
+	"handoff.unpin",
+	"handoff.archive",
+	"handoff.unarchive",
+	"handoff.deletion_request",
+	// Memo actions (5)
+	"memo.add",
+	"memo.update",
+	"memo.done",
+	"memo.dismiss",
+	"memo.reopen",
+	// Destructive Handoff mutations (3)
+	"handoff.deletion_approve",
+	"handoff.deletion_reject",
+	"handoff.review_note.remove",
+	// Admin config (7)
+	"config.update",
+	"runtime.reload",
+	"runtime.restart",
+	"backup.enable",
+	"backup.disable",
+	"backup.enable_push",
+	"backup.disable_push",
+}
+
 var sorageAdmittedOps = sync.OnceValue(func() map[string]struct{} {
-	manifest, err := SorageV016Manifest()
+	manifest, err := SorageManifest()
 	if err != nil {
 		return nil
 	}
-	ops := make(map[string]struct{}, len(manifest.Operations))
+	allow := make(map[string]struct{}, len(SorageAdmittedOperationIDs))
+	for _, id := range SorageAdmittedOperationIDs {
+		allow[id] = struct{}{}
+	}
+	ops := make(map[string]struct{}, len(SorageAdmittedOperationIDs))
 	for _, op := range manifest.Operations {
-		if op.Class != "local_only" && op.Method != "" {
+		if _, ok := allow[op.ID]; ok && op.Class != "local_only" && op.Method != "" {
 			ops[op.ID] = struct{}{}
 		}
 	}
@@ -212,7 +351,8 @@ var sorageAdmittedOps = sync.OnceValue(func() map[string]struct{} {
 })
 
 // SorageAdmittedOperation reports whether id is a statically admitted Sorage
-// v0.1.6 operation (excluding local_only and unregistered operation IDs).
+// K6 operation (excluding local_only, retired Item 14 handoff.revise.*,
+// deferred E29-T2 channel.*, and all other unbound operation IDs).
 func SorageAdmittedOperation(id string) bool {
 	_, ok := sorageAdmittedOps()[id]
 	return ok

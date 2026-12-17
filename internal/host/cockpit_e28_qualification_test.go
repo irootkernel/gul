@@ -32,7 +32,7 @@ func sorageDomainReg(root string) domain.ToolRegistration {
 		Enabled: true,
 		Remote:  true,
 		Locator: domain.ToolLocator{Kind: domain.LocatorRoot, Path: root},
-		Pin:     domain.ToolPin{Kind: domain.PinDigest, Value: contracts.SorageV016ContractPin},
+		Pin:     domain.ToolPin{Kind: domain.PinDigest, Value: contracts.SorageContractPin},
 	}
 }
 
@@ -44,7 +44,7 @@ func e28SetTool(t *testing.T, f *platformFixture, id domain.ToolID, reg *domain.
 
 func e28SorageCurrent(frame fanin.Frame) bool {
 	return frame.Tool == domain.ToolSorage &&
-		frame.Source == SorageHandoffsDataKey &&
+		frame.Source == SorageChangesDataKey &&
 		frame.Type == "snapshot" &&
 		(frame.State == "" || frame.State == "current") &&
 		len(frame.Data) > 0
@@ -185,7 +185,6 @@ func TestCockpitE28D50(t *testing.T) {
 			socket := filepath.Join(sockets, "e28-offline.sock")
 			f := platformConfigured(t, config(t), sockets, socket, func(c *Config) {
 				c.CockpitServices = nil
-				c.SorageCredentialPath = fx.CredPath
 				c.SettingsEffective.DolgoraeEnabled = &enabled
 				c.SettingsEffective.DolgoraeAutoStart = new(false)
 			})
@@ -223,7 +222,6 @@ func TestCockpitE28D50(t *testing.T) {
 		fx := handoffs.Start(t, handoffs.Options{})
 		f := platformConfigured(t, config(t), platformSockets(t), "", func(c *Config) {
 			c.CockpitServices = nil
-			c.SorageCredentialPath = fx.CredPath
 		})
 		wsID := f.register(t, ".")
 		reg := sorageDomainReg(fx.Root)
@@ -313,7 +311,6 @@ func TestCockpitE28D50(t *testing.T) {
 				t.Cleanup(func() { _ = producer.Close() })
 				f := platformConfigured(t, config(t), sockets, "", func(c *Config) {
 					c.LibraryPort = -1
-					c.SorageCredentialPath = fx.CredPath
 					c.SettingsEffective.Tools = map[domain.ToolID]domain.ToolRegistration{domain.ToolHaeryong: libReg.Tool}
 					c.CockpitServices = map[domain.ToolID]CockpitService{domain.ToolHaeryong: platformLibraryBinding(libReg)}
 				})
@@ -363,7 +360,6 @@ func TestCockpitE28R225(t *testing.T) {
 
 	f := platformConfigured(t, config(t), platformSockets(t), "", func(c *Config) {
 		c.CockpitServices = nil
-		c.SorageCredentialPath = sorageFx.CredPath
 	})
 	wsID := f.register(t, ".")
 	e28SetTool(t, f, domain.ToolSorage, &sorageReg)

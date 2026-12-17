@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -55,6 +56,8 @@ type Registration struct {
 	// RequestGuard can narrow outgoing methods and paths, including discovery
 	// and streaming. Production registrations use the verified manifest.
 	RequestGuard func(method, path string) error
+
+	sorageProfile bool
 }
 
 // ManifestContractDigest pins an operation index together with the digest of
@@ -92,6 +95,7 @@ type Client struct {
 	wait            map[contracts.EventSource]WaitEncoding
 	waitPolicies    map[contracts.EventSource]WaitPolicy
 	requestGuard    func(method, path string) error
+	sorageProfile   bool
 }
 
 // Connect verifies the endpoint and contract before exposing any operation.
@@ -137,13 +141,53 @@ func Connect(ctx context.Context, reg Registration) (*Client, error) {
 			return nil, fmt.Errorf("%w: Haepari root is no longer physical", ErrUnavailable)
 		}
 	}
+	var sorageDaemonRec *SorageDaemonRecord
+	var sorageDaemonInfo os.FileInfo
+	var sorageDaemonPath string
+	sorageK6 := reg.sorageProfile || (tool == domain.ToolSorage && pin.ContractDigest == contracts.SorageContractPin)
+	if sorageK6 {
+		if reg.Endpoint.Transport != UDS || reg.Endpoint.Credential != nil || reg.Endpoint.Origin != "" {
+			return nil, ErrCredential
+		}
+		socket, err := SorageSocketPath(reg.Tool.Locator.Path)
+		if err != nil {
+			return nil, err
+		}
+		if reg.Endpoint.SocketPath != socket {
+			return nil, contracts.ErrIncompatible
+		}
+		if filepath.Dir(filepath.Dir(socket)) != reg.Tool.Locator.Path {
+			return nil, fmt.Errorf("%w: Sorage root is no longer physical", ErrUnavailable)
+		}
+		if reg.Tool.Pin.Value != pin.ContractDigest {
+			return nil, errors.Join(contracts.ErrIncompatible, ErrPinChanged)
+		}
+		if err := verifySoragePathPermissions(socket); err != nil {
+			return nil, err
+		}
+		sorageDaemonPath = SorageDaemonRecordPath(reg.Tool.Locator.Path)
+		rec, dInfo, err := readSorageDaemonRecord(sorageDaemonPath, socket)
+		if err != nil {
+			return nil, err
+		}
+		sorageDaemonRec, sorageDaemonInfo = &rec, dInfo
+	}
 	c, err := clientForEndpoint(tool, reg.Endpoint)
 	if err != nil {
 		return nil, err
 	}
+	if sorageK6 {
+		binding, err := bindSorageDaemonFile(sorageDaemonPath, sorageDaemonInfo, reg.Endpoint.SocketPath, reg.Endpoint.Current)
+		if err != nil {
+			c.CloseIdleConnections()
+			return nil, err
+		}
+		c.file = binding
+	}
 	c.requestGuard = reg.RequestGuard
+	c.sorageProfile = sorageK6
 
-	err = c.discover(ctx, reg)
+	err = c.discoverWithDaemon(ctx, reg, sorageDaemonRec)
 	if err != nil {
 		c.CloseIdleConnections()
 		return nil, err
@@ -184,7 +228,7 @@ func clientForEndpoint(tool domain.ToolID, ep Endpoint) (*Client, error) {
 		}
 		c.origin = unixOrigin
 		transport = NewUnixTransport(ep.SocketPath)
-		if tool == domain.ToolHaeryong || tool == domain.ToolHaepari {
+		if tool == domain.ToolHaeryong || tool == domain.ToolHaepari || tool == domain.ToolSorage {
 			var err error
 			c.socket, err = bindSocket(ep.SocketPath, ep.Current)
 			if err != nil {
@@ -233,6 +277,10 @@ func clientForEndpoint(tool domain.ToolID, ep Endpoint) (*Client, error) {
 }
 
 func (c *Client) discover(ctx context.Context, reg Registration) error {
+	return c.discoverWithDaemon(ctx, reg, nil)
+}
+
+func (c *Client) discoverWithDaemon(ctx context.Context, reg Registration, sorageDaemon *SorageDaemonRecord) error {
 	bootstrap := make(http.Header)
 	if err := validateProtocolHeaders(reg.BootstrapHeaders); err != nil {
 		return err
@@ -259,6 +307,22 @@ func (c *Client) discover(ctx context.Context, reg Registration) error {
 		if desc.InstanceID == "" || desc.Manifest != contracts.HaeryongManifestPath || api < 0 ||
 			pin.Base != "/api/v1" || pin.ContractKind != "json-schema-2020-12" || pin.Envelope != string(contracts.ProfileHaeryong) {
 			return contracts.ErrIncompatible
+		}
+		if desc.API[api].Digest != pin.ContractDigest {
+			return errors.Join(contracts.ErrIncompatible, ErrPinChanged)
+		}
+	}
+	if sorageDaemon != nil {
+		pin := reg.APIPin
+		api := slices.IndexFunc(desc.API, func(declared contracts.API) bool {
+			return declared.Base == pin.Base && declared.Contract == pin.ContractKind && declared.Envelope == pin.Envelope
+		})
+		if desc.Manifest != contracts.SorageManifestPath || api < 0 ||
+			(desc.PeerCheck != "path-permissions" && desc.PeerCheck != "uid") {
+			return contracts.ErrIncompatible
+		}
+		if desc.InstanceID == "" || desc.InstanceID != sorageDaemon.InstallationID {
+			return errors.Join(ErrUnavailable, ErrInstanceChanged)
 		}
 		if desc.API[api].Digest != pin.ContractDigest {
 			return errors.Join(contracts.ErrIncompatible, ErrPinChanged)
@@ -328,6 +392,9 @@ func (c *Client) discover(ctx context.Context, reg Registration) error {
 			if err := validateRouteTemplate(op.Path); err != nil {
 				return err
 			}
+			if err := validateRouteTemplate(resolveAPIPath(reg.APIPin.Base, op.Path)); err != nil {
+				return err
+			}
 			c.operations[op.ID] = op
 		}
 	}
@@ -345,6 +412,9 @@ func (c *Client) discover(ctx context.Context, reg Registration) error {
 			!slices.Equal(desc.Events, []contracts.EventSource{HaeryongLibraryEvents}) {
 			return contracts.ErrIncompatible
 		}
+	}
+	if sorageDaemon != nil && !slices.Contains(desc.Events, contracts.SorageChangesPollEvent) {
+		return contracts.ErrIncompatible
 	}
 	if err := c.bindEvents(desc.Events, reg.WaitEncodings); err != nil {
 		return err
@@ -386,6 +456,16 @@ func (c *Client) control(ctx context.Context, route string, headers http.Header)
 		if c.tool == domain.ToolHaepari {
 			if body, readErr := readControl(resp.Body); readErr == nil {
 				if classified, ok := contracts.ClassifyHaepariDiscoveryError(resp.StatusCode, body); ok {
+					if classified.Class == contracts.ActionIncompatible {
+						return nil, nil, fmt.Errorf("%w: %s", contracts.ErrIncompatible, classified.Code)
+					}
+					err = fmt.Errorf("%w: %s", err, classified.Code)
+				}
+			}
+		}
+		if c.tool == domain.ToolSorage {
+			if body, readErr := readControl(resp.Body); readErr == nil {
+				if classified, ok := contracts.ClassifySorageError(resp.StatusCode, body); ok {
 					if classified.Class == contracts.ActionIncompatible {
 						return nil, nil, fmt.Errorf("%w: %s", contracts.ErrIncompatible, classified.Code)
 					}
@@ -440,7 +520,7 @@ func (c *Client) LibraryPolicy(shell, version string, reserved []string, local b
 func (c *Client) OperationAt(method, path string) (contracts.Operation, bool) {
 	var id string
 	for _, op := range c.operations {
-		if op.Method == method && op.Path == path {
+		if op.Method == method && (op.Path == path || c.apiPath(op.Path) == path) {
 			if id != "" {
 				return contracts.Operation{}, false
 			}
@@ -448,6 +528,21 @@ func (c *Client) OperationAt(method, path string) (contracts.Operation, bool) {
 		}
 	}
 	return c.Operation(id)
+}
+
+func (c *Client) apiPath(opPath string) string {
+	return resolveAPIPath(c.apiPin.Base, opPath)
+}
+
+func resolveAPIPath(base, opPath string) string {
+	base = strings.TrimRight(base, "/")
+	if base == "" || opPath == "" || opPath == base || strings.HasPrefix(opPath, base+"/") {
+		return opPath
+	}
+	if opPath == "/" {
+		return base
+	}
+	return base + opPath
 }
 
 // Operation returns a copy of a route from the verified manifest.
@@ -561,7 +656,7 @@ func (c *Client) call(ctx context.Context, op contracts.Operation, input Request
 	if c.tool == domain.ToolHaeryong && op.ID == "delete-annotations-id" && op.Method == http.MethodDelete && op.Path == "/api/v1/annotations/{id}" && input.Body != nil {
 		return nil, fmt.Errorf("%w: K2 annotation DELETE requires a bodyless request", ErrOperation)
 	}
-	path, err := routePath(op.Path, input.Params)
+	path, err := routePath(c.apiPath(op.Path), input.Params)
 	if err != nil {
 		return nil, err
 	}
@@ -598,6 +693,17 @@ func (c *Client) send(ctx context.Context, method, path string, query url.Values
 	req.Header = headers.Clone()
 	for name, values := range c.required {
 		req.Header[name] = slices.Clone(values)
+	}
+	if c.sorageProfile {
+		// I2 / D9: every Sorage UDS call (discovery, Watch, Invoke, Download)
+		// identifies Gul acting for the user actor.
+		req.Header.Set("Aquarium-Actor", "user")
+		if req.Header.Get("Aquarium-Actor-Via") == "" {
+			req.Header.Set("Aquarium-Actor-Via", "gul")
+		}
+		if req.Header.Get("Aquarium-Client") == "" {
+			req.Header.Set("Aquarium-Client", "gul/0.2.0")
+		}
 	}
 	if c.credential != nil {
 		token, err := c.credential.authorization()

@@ -141,7 +141,7 @@ func platformConfigured(t *testing.T, c Config, sockets, liveSocket string, conf
 		f.dolgorae = mockdolgorae.New(workspaceRoot)
 		f.dolgoraeServer = platformServeUnix(t, c.DolgoraeSocket, f.dolgorae.Handler())
 	}
-	f.sorage = newPlatformSorage(t, filepath.Join(sockets, "s.sock"), filepath.Join(f.root, "sorage"), workspaceRoot)
+	f.sorage = newPlatformSorage(t, filepath.Join(sockets, "s.sock"), filepath.Join(sockets, "sorage"), workspaceRoot)
 	f.gaori = newPlatformGaori(t, filepath.Join(f.root, "gaori"))
 
 	c.TailnetHost = "gul.tail123.ts.net:443"
@@ -1563,8 +1563,13 @@ func platformEventPrivacy(t *testing.T) {
 
 func platformEventPrivacyWith(t *testing.T, f *platformFixture) {
 	f.desktop.save(t, f.sorage.registration(true))
+	platformRow(t, f.desktop.list(t, "sorage", ""), domain.ToolSorage, domain.ToolCompatible)
+	entry := f.host.cockpitTools.registered[domain.ToolSorage]
+	entry.mu.Lock()
+	generation := entry.service.BindingIdentity()
+	entry.mu.Unlock()
 	repo := f.host.store.Auth()
-	target := f.sorage.binding.PrincipalService.target("fixture-sorage", "")
+	target := f.sorage.binding.PrincipalService.target("fixture-sorage", generation)
 	job, err := repo.BeginPrincipalOpen(t.Context(), f.remote.session.Session.PrincipalRef, target, auth.CleanupPrincipalEnd, time.Now(), time.Time{})
 	if err != nil {
 		t.Fatal(err)

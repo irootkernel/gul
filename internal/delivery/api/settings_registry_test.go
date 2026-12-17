@@ -177,12 +177,21 @@ func TestSettingsHaeryongRemoteAIAndToolRegistry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	sorageRoot, err := os.MkdirTemp("/tmp", "gul-e29-api-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(sorageRoot) })
+	sorageRoot, err = filepath.EvalSymlinks(sorageRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
 	digest := strings.Repeat("a", 64)
 	loc := func(kind, filename string) *pb.ToolLocator {
 		return &pb.ToolLocator{Kind: kind, Path: filepath.Join(root, filename)}
 	}
 	regs := []*pb.ToolRegistration{
-		{ToolId: "sorage", Enabled: true, Locator: loc("root", "sorage-home"), Pin: &pb.ToolIdentityPin{Kind: "digest", Value: "sha256:" + digest}},
+		{ToolId: "sorage", Enabled: true, Locator: &pb.ToolLocator{Kind: "root", Path: sorageRoot}, Pin: &pb.ToolIdentityPin{Kind: "digest", Value: "sha256:" + digest}},
 		{ToolId: "podway", Enabled: true, Locator: loc("binary", "podway"), Pin: &pb.ToolIdentityPin{Kind: "digest", Value: digest}, WorkspaceIds: []string{"workspace"}, Cli: &pb.ToolCliDeclaration{TargetMode: "flag", TargetFlag: "--worktree", HandshakeArgv: []string{"version", "--json", "--identity"}}},
 		{ToolId: "sanho", Enabled: true, Locator: loc("binary", "sanho"), Pin: &pb.ToolIdentityPin{Kind: "version-range", Min: "v0.2.10"}, Cli: &pb.ToolCliDeclaration{TargetMode: "cwd", Environment: map[string]string{"SANHO_HOME": filepath.Join(root, "sanho-home"), "PATH": "", "GIT_OPTIONAL_LOCKS": "0"}}},
 		{ToolId: "haepari", Enabled: true, Locator: &pb.ToolLocator{Kind: "root", Path: haepariRoot}, Pin: &pb.ToolIdentityPin{Kind: "protocol-range", Min: "2", Max: "3", InstallationId: "installation"}},
@@ -227,7 +236,7 @@ func TestSettingsHaeryongRemoteAIAndToolRegistry(t *testing.T) {
 		row.ConsumerOpenapiCommit != "2e5235a3b9d2d51cb463bee6bbe2ca145b219622" {
 		t.Fatal("invalid built-in row", row)
 	}
-	if got["haeryong"].Health != "registered" || got["sorage"].Health != "absent" || got["podway"].Health != "absent" {
+	if got["haeryong"].Health != "registered" || got["sorage"].Health != "registered" || got["podway"].Health != "absent" {
 		t.Fatal("tools did not report independent metadata status", all.Msg)
 	}
 	save := func(client gulv2connect.SettingsServiceClient, origin string, desktop bool, rev uint64, reg *pb.ToolRegistration, modify func(http.Header)) error {

@@ -400,74 +400,94 @@ Each subtest uses its own checkout, host and Gaori environment.
   checkout and checks that its open Watch changes from empty to current
   with zero runs and a later observation time.
 
-### E28-T1 Sorage `/api/v1` adapter and contract
+### E29-T1 Sorage Gate K6 UDS adapter and contract
 
-Run from the Gul repository root with prepared dependency caches, loopback
-sockets enabled, and external network access blocked. Default fixture-only runs
-need no Sorage binary: `test/acceptance/handoffs/` serves the non-normative
-Sorage `v0.1.6` `/api/v1` fixture on `127.0.0.1:0` with disposable
-`/tmp/gul-e28-*` homes and Gul-owned mode `0600` credentials, removing all
+Run from the Gul repository root with prepared dependency caches, loopback and
+Unix domain sockets enabled, and external network access blocked. Default
+fixture-only runs need no Sorage binary: `test/acceptance/handoffs/` serves the
+non-normative Sorage Gate K6 UDS fixture on `<Root>/run/daemon.sock` (`0700`
+directory, `0600` socket) with live `/aquarium/v1/describe`,
+`/aquarium/v1/operations`, `/api/v1/changes`, `?disposition=attachment`, K6
+preconditions, and `E28-FB-001` deletion lifecycle guards, removing all
 temporary directories on cleanup.
 
 | Opt-in variable | Binary path | Producer version | SHA-256 |
 | --- | --- | --- | --- |
-| `GUL_E28_SORAGE_BIN` | `/Users/draccoon/.local/bin/sorage` | `sorage v0.1.6` | `31e2a3ec197b03ce4c3f99779cd271c7482d78e1e0da3169d3ffc074b595b228` |
+| `GUL_E29_SORAGE_BIN` | `/Volumes/RootKernel/RootKernel/aquarium-tools/.producer-packets/init06-bins/sorage-epic026/sorage` | `sorage-epic026` (Gate K6, runtime `0.1.6`) | `1ee60019e3ecc781985eec30134c861ffb74d916eeed920fba0f1888dc86c2e1` |
+| `GUL_E29_SORAGE_V016_BIN` | `/Volumes/RootKernel/RootKernel/aquarium-tools/.producer-packets/init06-bins/sorage-v0.1.6/sorage` | `sorage v0.1.6` (pre-EPIC-026 fail-closed check) | `31e2a3ec197b03ce4c3f99779cd271c7482d78e1e0da3169d3ffc074b595b228` |
 
-`make test-unit` and `make test-serial` unset `GUL_E28_SORAGE_BIN` (checked by
-`scripts/validate-product-makefile.mjs` and
-`scripts/test-validate-product-makefile.mjs`), so the real-binary test runs only
-when opted in explicitly. Unset skips cleanly; a relative path, missing file, or
-SHA-256 mismatch fails closed.
+`make test-unit` and `make test-serial` unset both `GUL_E29_SORAGE_BIN` and
+`GUL_E29_SORAGE_V016_BIN` (checked by `scripts/validate-product-makefile.mjs`
+and `scripts/test-validate-product-makefile.mjs`), so real-binary tests run
+only when opted in explicitly. Unset skips cleanly; a relative path, missing
+file, or SHA-256 mismatch fails closed.
 
-Isolation rules for the real-binary run (`TestSorageV016RealWireAdapter`):
+Isolation rules for the real-binary runs (`TestSorageEPIC026RealUDSAdapter` and
+`TestSorageV016RealFailClosed`):
 
-- Copies the pinned binary into a `0700` `/tmp/gul-e28-real-*` directory,
-  re-hashes the copy against the pinned SHA-256, and executes only the copy.
+- Copies each pinned binary into a short `0700` `/private/tmp/e29-*` directory
+  (keeping `<SORAGE_HOME>/run/daemon.sock <= 103` bytes), re-hashes the copy
+  against the pinned SHA-256, and executes only the copy.
 - Sets a clean environment (`HOME`, `TMPDIR`, `SORAGE_HOME` inside the temp
   directory, `SORAGE_WEB_SUPPRESS_OPEN=1`, `PATH=/usr/bin:/bin`) and initializes
-  Sorage on a free loopback port (`sorage init --non-interactive --port <port>`).
+  Sorage on a free loopback port (`sorage init --non-interactive --port <port> --json`).
   Never reads or mutates `~/.sorage`, `~/.dolgorae`, or
   `~/Library/Application Support/Gul`.
-- Starts the isolated daemon via `sorage web --json`, exchanges `#s=<secret>` at
-  `POST /api/v1/session`, writes the session token to a Gul-owned mode `0600`
-  file outside `<SORAGE_HOME>/state/`, and explicitly verifies that pointing
-  Gul's credential path at `<SORAGE_HOME>/state/api-token` fails closed (`403`).
+- Starts the isolated daemon via `sorage daemon start --json`, connects Gul
+  solely over bearer-free UDS `<SORAGE_HOME>/run/daemon.sock` (zero token
+  files, zero `Authorization` headers), exercises live Describe/Manifest,
+  `runtime.changes` Watch polling, Handoffs/Memos CRUD + pagination +
+  `Idempotency-Mode: replay-only`, `?disposition=attachment` downloads,
+  Mac-local `admin_config` (`runtime.reload`, `config.update` with `If-Match` +
+  `expectedRevision`), and daemon stop -> `unavailable` + restart recovery;
+  `TestSorageV016RealFailClosed` verifies pre-EPIC-026 `sorage v0.1.6` fails
+  closed (`unavailable`, HTTP `502`, zero fallback).
 - Cleanup runs `sorage daemon stop --json`, verifies the recorded PID exits, and
-  removes `/tmp/gul-e28-real-*`.
+  removes the `/private/tmp/e29-*` directory.
 
-Focused fixture, policy, and Makefile checks:
+Focused fixture, policy, frontend, and Makefile checks:
 
 ```sh
-env -u GUL_E28_SORAGE_BIN bash scripts/with-test-go.sh go test -race -count=1 \
-  ./internal/cockpit/... ./internal/delivery/api ./internal/domain \
-  ./internal/archtest ./test/acceptance/handoffs/...
-env -u GUL_E28_SORAGE_BIN bash scripts/with-test-go.sh go test -race -count=1 \
-  ./internal/host -run 'TestCockpitSorage|TestSorage|TestCockpitPlatformAcceptance'
+env -u GUL_E29_SORAGE_BIN -u GUL_E29_SORAGE_V016_BIN bash scripts/with-test-go.sh go test -race -count=1 \
+  ./internal/cockpit/... ./internal/settings ./internal/delivery/api ./internal/delivery/web \
+  ./internal/archtest ./test/acceptance/handoffs
+env -u GUL_E29_SORAGE_BIN -u GUL_E29_SORAGE_V016_BIN bash scripts/with-test-go.sh go test -race -count=1 \
+  ./internal/host -run 'TestCockpitSorage|TestSorage|TestCockpitE28|TestCockpitPlatformAcceptance'
+bun run typecheck && bun test && bash scripts/with-test-go.sh make frontend-check
 node scripts/test-validate-product-makefile.mjs
 bash scripts/check-sot.sh && node scripts/test-sot.mjs && git --no-pager diff --check
 ```
 
-Opt-in real `sorage v0.1.6` wire test (must report zero skips):
+Opt-in real Gate K6 `sorage-epic026` + pre-EPIC-026 `sorage v0.1.6` tests (must
+report zero skips):
 
 ```sh
-GUL_E28_SORAGE_BIN=/Users/draccoon/.local/bin/sorage \
+GUL_E29_SORAGE_BIN=/Volumes/RootKernel/RootKernel/aquarium-tools/.producer-packets/init06-bins/sorage-epic026/sorage \
+GUL_E29_SORAGE_V016_BIN=/Volumes/RootKernel/RootKernel/aquarium-tools/.producer-packets/init06-bins/sorage-v0.1.6/sorage \
   bash scripts/with-test-go.sh go test -v -race -count=1 -timeout=5m \
-  ./internal/host -run 'TestSorageV016'
+  ./internal/host -run 'TestSorageEPIC026|TestSorageV016'
 ```
+
+### E28-T1 Sorage `/api/v1` adapter and contract (superseded by E29-T1)
+
+Historical E28 Phase 1 record: E28-T1 ran against the interim `sorage v0.1.6`
+loopback adapter (`GUL_E28_SORAGE_BIN`, retired and superseded in E29-T1 by
+`GUL_E29_SORAGE_BIN` and `GUL_E29_SORAGE_V016_BIN` above).
 
 ### E28-T2 Handoff views
 
 Run from the Gul repository root with prepared dependency caches and loopback
-sockets enabled. No Sorage binary is required: Bun component/unit tests cover
-the Handoffs model, client, visibility-gated Watch (`sorage.handoffs`), inert
-text-only Markdown rendering, click-only `handoff.content` SHA-256/`ETag`
-verified downloads, all ten remote actions, version-bound destructive
-confirmation + `stepUp`, and zero-HTML/zero-storage source guards.
+and Unix domain sockets enabled. No Sorage binary is required: Bun
+component/unit tests cover the Handoffs model, client, visibility-gated Watch
+(`sorage.changes` via `runtime.changes` domain markers), inert text-only
+Markdown rendering, click-only `handoff.content` SHA-256/`ETag` verified
+downloads, all ten remote actions, version-bound destructive confirmation +
+`stepUp` (including `E28-FB-002`), and zero-HTML/zero-storage source guards.
 
 ```sh
 bun run typecheck && bun test frontend/src/handoffs-*.test.*
 bash scripts/with-test-go.sh make generate-frontend && bash scripts/with-test-go.sh make frontend-check
-env -u GUL_E28_SORAGE_BIN bash scripts/with-test-go.sh go test -race -count=1 \
+env -u GUL_E29_SORAGE_BIN -u GUL_E29_SORAGE_V016_BIN bash scripts/with-test-go.sh go test -race -count=1 \
   ./internal/cockpit/fanin ./internal/cockpit/router ./internal/archtest ./internal/delivery/web \
   ./test/acceptance/handoffs/...
 ```
@@ -475,22 +495,23 @@ env -u GUL_E28_SORAGE_BIN bash scripts/with-test-go.sh go test -race -count=1 \
 ### E28-T3 Memos and R2-20 recovery
 
 Run from the Gul repository root with prepared dependency caches and loopback
-sockets enabled. Covers the Memos client, `R2-20` per-tab `sessionStorage`
-persistence/recovery boundary confined to `frontend/src/memos-storage.ts`
+and Unix domain sockets enabled. Covers the Memos client, `R2-20` per-tab
+`sessionStorage` persistence/recovery boundary confined to
+`frontend/src/memos-storage.ts`
 (fail-closed pre-mutation persistence after `runtime.identity`, tab-wide write
 gate across Handoffs↔Memos switches and reloads, strictly `replay-only`
 recovery with `installationId` guard, redaction-aware receipt verification,
 late-callback fencing, and fresh `memo.get` before re-enabling detail actions;
-pinned `sorage v0.1.6` returns `409 MEMO_REPLAY_UNAVAILABLE` for missing/expired
-replay keys keeping the gate locked until explicit abandon, while a synthetic
-`404 IDEMPOTENCY_NOT_FOUND` unit test exercises only the conditional
-forward-compat branch; `<= 32` metadata-only abandoned notices with no silent
-eviction; sparse edit drafts storing only modified field(s) + `baseRowVersion`,
-deleted when clean, reconciled explicitly on version divergence, and cleared on
-confirmed commit; zero `localStorage`/`IndexedDB`/domain-data persistence),
-Memos UI (project-scoped `open` default, `allProjects`, literal case-sensitive
-`query`, `nextCursor`, text-only Markdown, closed read-only until reopen,
-unversioned `memo.add` plus four `expectedRowVersion`-checked mutations
+missing/expired replay keys return `409 MEMO_REPLAY_UNAVAILABLE` keeping the
+gate locked until explicit abandon, while a synthetic `404 IDEMPOTENCY_NOT_FOUND`
+unit test exercises only the conditional forward-compat branch; `<= 32`
+metadata-only abandoned notices with no silent eviction; sparse edit drafts
+storing only modified field(s) + `baseRowVersion`, deleted when clean,
+reconciled explicitly on version divergence, and cleared on confirmed commit;
+zero `localStorage`/`IndexedDB`/domain-data persistence), Memos UI
+(project-scoped `open` default, `allProjects`, literal case-sensitive `query`,
+`nextCursor`, text-only Markdown, closed read-only until reopen, unversioned
+`memo.add` plus four `expectedRowVersion`-checked mutations
 `memo.update`/`memo.done`/`memo.dismiss`/`memo.reopen`, 512 KiB JSON byte cap
 and Korean IME guard), unfiltered `internal/archtest`, and assembled E28
 isolation (`TestCockpitE28D50`, `TestCockpitE28R225`). Check the submitted
@@ -499,9 +520,9 @@ bundle with `make frontend-check` before regenerating (`make generate-frontend`)
 ```sh
 bun run typecheck && bun run test
 bash scripts/with-test-go.sh make frontend-check
-env -u GUL_E28_SORAGE_BIN bash scripts/with-test-go.sh go test -race -count=1 \
+env -u GUL_E29_SORAGE_BIN -u GUL_E29_SORAGE_V016_BIN bash scripts/with-test-go.sh go test -race -count=1 \
   ./internal/archtest ./internal/delivery/web ./test/acceptance/handoffs/...
-env -u GUL_E28_SORAGE_BIN bash scripts/with-test-go.sh go test -race -count=1 \
+env -u GUL_E29_SORAGE_BIN -u GUL_E29_SORAGE_V016_BIN bash scripts/with-test-go.sh go test -race -count=1 \
   ./internal/host -run 'TestCockpitE28|TestCockpitSorage|TestSorage'
 bash scripts/check-sot.sh && node scripts/test-sot.mjs && git --no-pager diff --check
 ```

@@ -212,6 +212,12 @@ func (c invocation) wire(op contracts.Operation, policy Policy, input Input, tru
 			query.Set(name, value)
 		}
 	}
+	if c.target.Registration.ID == domain.ToolSorage && op.ID == "handoff.content" {
+		if disp, ok := args.Query["disposition"]; ok && disp != "attachment" {
+			return serviceclient.Request{}, invalid()
+		}
+		query.Set("disposition", "attachment")
+	}
 	if content != 0 {
 		if !content.validQuery(query) {
 			return serviceclient.Request{}, invalid()

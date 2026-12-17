@@ -1112,23 +1112,26 @@ export function HandoffsView({clients, saveBlob = triggerBlobDownload}: {
     const targetId = selectedIdRef.current;
     const confirmed = confirmAction;
     const isCurrent = () => !signal.aborted && gen === selectionGenRef.current && selectedIdRef.current === targetId;
+    const isConfirmedCurrent = () => {
+      const liveSnapshot = watch.current!.snapshot;
+      const liveDetail = liveSnapshot.detail;
+      const liveHandoff = liveDetail?.handoff;
+      const liveListRow = confirmed ? liveSnapshot.list.rows.find(row => row.id === confirmed.handoffId) : undefined;
+      return Boolean(
+        confirmed &&
+        liveHandoff &&
+        liveHandoff.id === confirmed.handoffId &&
+        liveHandoff.rowVersion === confirmed.rowVersion &&
+        (!liveListRow || liveListRow.rowVersion === confirmed.rowVersion) &&
+        isDestructiveActionEligible(confirmed.action, liveHandoff, liveDetail?.reviewNote),
+      );
+    };
     setActionBusy(true);
     setActionFeedback({stepUp: "required"});
     try {
       await clients.stepUp(password);
       if (!isCurrent()) return;
-      const liveSnapshot = watch.current!.snapshot;
-      const liveDetail = liveSnapshot.detail;
-      const liveHandoff = liveDetail?.handoff;
-      const liveListRow = confirmed ? liveSnapshot.list.rows.find(row => row.id === confirmed.handoffId) : undefined;
-      if (
-        !confirmed ||
-        !liveHandoff ||
-        liveHandoff.id !== confirmed.handoffId ||
-        liveHandoff.rowVersion !== confirmed.rowVersion ||
-        (liveListRow && liveListRow.rowVersion !== confirmed.rowVersion) ||
-        !isDestructiveActionEligible(confirmed.action, liveHandoff, liveDetail?.reviewNote)
-      ) {
+      if (!isConfirmedCurrent()) {
         setConfirmAction(undefined);
         setActionFeedback({});
         return;
@@ -1136,6 +1139,11 @@ export function HandoffsView({clients, saveBlob = triggerBlobDownload}: {
       setActionFeedback({stepUp: "verified"});
     } catch (error) {
       if (!isCurrent()) return;
+      if (!isConfirmedCurrent()) {
+        setConfirmAction(undefined);
+        setActionFeedback({});
+        return;
+      }
       const msg = error instanceof AuthFailure && error.kind === "credentials"
         ? ko.badPassword
         : error instanceof AuthFailure && error.kind === "rate-limit"

@@ -26,9 +26,8 @@ import (
 )
 
 const (
-	DefaultInstallation = "inst-sorage-e28-fixture"
+	DefaultInstallation = "1a2b3c4d-0000-4000-8000-000000000179"
 	DefaultVersion      = "0.1.6"
-	DefaultSessionToken = "sorage-e28-fixture-session-token"
 	StateTokenCanary    = "sorage-state-api-token-canary-secret"
 	ForbiddenCanary     = "SORAGE_FORBIDDEN_ROUTE_CANARY"
 
@@ -53,14 +52,12 @@ var Canaries = []string{
 	CanaryVaultPath,
 	CanaryNativeErrText,
 	StateTokenCanary,
-	DefaultSessionToken,
 	ForbiddenCanary,
 }
 
 type Options struct {
 	InstallationID string
 	Version        string
-	Phase2Preview  bool
 }
 
 type Call struct {
@@ -72,27 +69,28 @@ type Call struct {
 }
 
 type HandoffRecord struct {
-	ID              string
-	Title           string
-	Summary         string
-	State           string
-	RowVersion      int
-	Revision        int
-	Pinned          bool
-	Archived        bool
-	SenderProjectID string
-	SenderSlug      string
-	SenderName      string
-	SenderPath      string
-	RecipientID     string
-	RecipientSlug   string
-	RecipientName   string
-	CreatedAt       string
-	UpdatedAt       string
-	ArtifactBody    []byte
-	ArtifactETag    string
-	ReviewNote      *ReviewNoteRecord
-	FirstFetchedAt  string
+	ID                     string
+	Title                  string
+	Summary                string
+	State                  string
+	RowVersion             int
+	Revision               int
+	Pinned                 bool
+	Archived               bool
+	SenderProjectID        string
+	SenderSlug             string
+	SenderName             string
+	SenderPath             string
+	RecipientID            string
+	RecipientSlug          string
+	RecipientName          string
+	CreatedAt              string
+	UpdatedAt              string
+	ArtifactBody           []byte
+	ArtifactETag           string
+	ReviewNote             *ReviewNoteRecord
+	FirstFetchedAt         string
+	PendingDeletionRequest bool
 }
 
 type ReviewNoteRecord struct {
@@ -136,23 +134,19 @@ type memoReplayEntry struct {
 	response    []byte
 }
 
-// Fixture is a non-normative in-process Sorage v0.1.6 /api/v1 contract fixture
-// for Gul E28 acceptance and Phase 2 Sorage EPIC-026 cutover tests.
+// Fixture is a non-normative in-process Sorage Gate K6 UDS contract fixture
+// for Gul E29 acceptance and regression tests.
 type Fixture struct {
 	Root           string
-	CredDir        string
-	CredPath       string
+	SocketPath     string
 	StateTokenPath string
-	Token          string
 
 	mu             sync.Mutex
 	installationID string
+	epoch          string
 	version        string
-	phase2Preview  bool
-	listener       net.Listener
+	listener       *net.UnixListener
 	server         *http.Server
-	hostAddr       string
-	port           int
 	pid            int
 	startedAt      time.Time
 	configRevision int
@@ -178,35 +172,34 @@ func Start(t *testing.T, opts Options) *Fixture {
 }
 
 func Serve(opts Options) (*Fixture, error) {
-	root, err := os.MkdirTemp("/tmp", "gul-e28-fx-*")
+	root, err := os.MkdirTemp("/tmp", "e29-fx-*")
 	if err != nil {
 		return nil, err
 	}
-	credDir, err := os.MkdirTemp("/tmp", "gul-e28-cred-*")
+	if err := os.Chmod(root, 0o700); err != nil {
+		_ = os.RemoveAll(root)
+		return nil, err
+	}
+	root, err = filepath.EvalSymlinks(root)
 	if err != nil {
 		_ = os.RemoveAll(root)
 		return nil, err
 	}
 	if err := os.MkdirAll(filepath.Join(root, "run"), 0o700); err != nil {
 		_ = os.RemoveAll(root)
-		_ = os.RemoveAll(credDir)
+		return nil, err
+	}
+	if err := os.Chmod(filepath.Join(root, "run"), 0o700); err != nil {
+		_ = os.RemoveAll(root)
 		return nil, err
 	}
 	if err := os.MkdirAll(filepath.Join(root, "state"), 0o700); err != nil {
 		_ = os.RemoveAll(root)
-		_ = os.RemoveAll(credDir)
 		return nil, err
 	}
 	stateTokenPath := filepath.Join(root, "state", "api-token")
 	if err := os.WriteFile(stateTokenPath, []byte(StateTokenCanary+"\n"), 0o600); err != nil {
 		_ = os.RemoveAll(root)
-		_ = os.RemoveAll(credDir)
-		return nil, err
-	}
-	credPath := filepath.Join(credDir, "sorage-client.token")
-	if err := os.WriteFile(credPath, []byte(DefaultSessionToken+"\n"), 0o600); err != nil {
-		_ = os.RemoveAll(root)
-		_ = os.RemoveAll(credDir)
 		return nil, err
 	}
 	inst := opts.InstallationID
@@ -219,13 +212,11 @@ func Serve(opts Options) (*Fixture, error) {
 	}
 	fx := &Fixture{
 		Root:           root,
-		CredDir:        credDir,
-		CredPath:       credPath,
+		SocketPath:     filepath.Join(root, "run", "daemon.sock"),
 		StateTokenPath: stateTokenPath,
-		Token:          DefaultSessionToken,
 		installationID: inst,
+		epoch:          inst,
 		version:        ver,
-		phase2Preview:  opts.Phase2Preview,
 		pid:            os.Getpid(),
 		configRevision: 3,
 		gitBackup: map[string]any{
@@ -363,28 +354,30 @@ func (f *Fixture) Registration() domain.ToolRegistration {
 		Enabled: true,
 		Remote:  true,
 		Locator: domain.ToolLocator{Kind: domain.LocatorRoot, Path: f.Root},
-		Pin:     domain.ToolPin{Kind: domain.PinDigest, Value: contracts.SorageV016ContractPin},
+		Pin:     domain.ToolPin{Kind: domain.PinDigest, Value: contracts.SorageContractPin},
 	}
 }
 
 func (f *Fixture) startListener() error {
-	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	_ = os.Remove(f.SocketPath)
+	rawLn, err := net.Listen("unix", f.SocketPath)
 	if err != nil {
 		return err
 	}
-	addr := ln.Addr().(*net.TCPAddr)
+	ln := rawLn.(*net.UnixListener)
+	if err := os.Chmod(f.SocketPath, 0o600); err != nil {
+		_ = ln.Close()
+		return err
+	}
 	srv := &http.Server{Handler: http.HandlerFunc(f.serveHTTP)}
 	f.mu.Lock()
 	f.listener = ln
 	f.server = srv
-	f.port = addr.Port
-	f.hostAddr = fmt.Sprintf("127.0.0.1:%d", addr.Port)
 	f.startedAt = time.Now().UTC()
 	f.pid++
 	record := map[string]any{
 		"pid":            f.pid,
-		"host":           "127.0.0.1",
-		"port":           f.port,
+		"socketPath":     f.SocketPath,
 		"startedAt":      f.startedAt.Format(time.RFC3339Nano),
 		"version":        f.version,
 		"installationId": f.installationID,
@@ -409,17 +402,22 @@ func (f *Fixture) startListener() error {
 	return nil
 }
 
-// Stop closes the loopback HTTP server and removes run/daemon.json, matching
-// `sorage daemon stop`.
+// Stop closes the UDS HTTP server and removes run/daemon.json and run/daemon.sock,
+// matching `sorage daemon stop`.
 func (f *Fixture) Stop() error {
-	err := f.StopKeepStaleDaemonJSON()
+	err := f.stopServer(true)
 	_ = os.Remove(filepath.Join(f.Root, "run", "daemon.json"))
+	_ = os.Remove(f.SocketPath)
 	return err
 }
 
-// StopKeepStaleDaemonJSON closes the HTTP server while leaving daemon.json on
-// disk to simulate a crashed daemon.
+// StopKeepStaleDaemonJSON closes the HTTP server while leaving daemon.json and
+// daemon.sock on disk to simulate a crashed daemon.
 func (f *Fixture) StopKeepStaleDaemonJSON() error {
+	return f.stopServer(false)
+}
+
+func (f *Fixture) stopServer(unlink bool) error {
 	f.mu.Lock()
 	srv := f.server
 	ln := f.listener
@@ -427,6 +425,9 @@ func (f *Fixture) StopKeepStaleDaemonJSON() error {
 	f.listener = nil
 	f.mu.Unlock()
 	var err error
+	if ln != nil {
+		ln.SetUnlinkOnClose(unlink)
+	}
 	if srv != nil {
 		err = srv.Close()
 	}
@@ -436,16 +437,31 @@ func (f *Fixture) StopKeepStaleDaemonJSON() error {
 	return err
 }
 
-// Restart stops the current listener and starts a new one on a fresh port with
-// a rewritten daemon.json (new inode + port + pid).
+// Restart stops the current listener and starts a new UDS listener with a fresh
+// daemon.sock inode and rewritten daemon.json.
 func (f *Fixture) Restart() error {
 	_ = f.Stop()
 	return f.startListener()
 }
 
+// ForbidStateTokenRead chmods <Root>/state/api-token to 0000 for the duration
+// of the test (restoring 0600 in t.Cleanup) and verifies that direct reads fail
+// with permission denied, proving Gul never opens or reads Sorage's root token.
+func (f *Fixture) ForbidStateTokenRead(t *testing.T) {
+	t.Helper()
+	if err := os.Chmod(f.StateTokenPath, 0o000); err != nil {
+		t.Fatalf("chmod 0000 %s: %v", f.StateTokenPath, err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(f.StateTokenPath, 0o600) })
+	if _, err := os.ReadFile(f.StateTokenPath); !errors.Is(err, os.ErrPermission) {
+		t.Fatalf("expected permission error reading chmod-0000 %s, got %v", f.StateTokenPath, err)
+	}
+}
+
 func (f *Fixture) Close() error {
+	_ = os.Chmod(f.StateTokenPath, 0o600)
 	err := f.Stop()
-	err = errors.Join(err, os.RemoveAll(f.Root), os.RemoveAll(f.CredDir))
+	err = errors.Join(err, os.RemoveAll(f.Root))
 	return err
 }
 
@@ -465,10 +481,23 @@ func (f *Fixture) SetInstallation(id string) {
 	f.mu.Unlock()
 }
 
-func (f *Fixture) EnablePhase2Preview(enabled bool) {
+// RotateEpoch updates the runtime.changes epoch UUID to exercise fanin resync.
+func (f *Fixture) RotateEpoch(epoch string) {
 	f.mu.Lock()
-	f.phase2Preview = enabled
+	f.epoch = epoch
 	f.mu.Unlock()
+}
+
+// ConfigETag returns the current configuration ETag for If-Match tests.
+func (f *Fixture) ConfigETag() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.configETagLocked()
+}
+
+func (f *Fixture) configETagLocked() string {
+	sum := sha256.Sum256([]byte(fmt.Sprintf("config-rev-%d", f.configRevision)))
+	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
 // SetNextCursorOverride injects a synthetic nextCursor value for handoff.list
@@ -481,23 +510,6 @@ func (f *Fixture) SetNextCursorOverride(op, cursor string) {
 		return
 	}
 	f.nextCursorOverrides[op] = cursor
-}
-
-// RotateToken updates the fixture's accepted bearer token and atomically
-// replaces CredPath (mode 0600) while leaving run/daemon.json untouched.
-func (f *Fixture) RotateToken(newToken string) error {
-	tmpPath := f.CredPath + ".rot"
-	if err := os.WriteFile(tmpPath, []byte(newToken+"\n"), 0o600); err != nil {
-		return err
-	}
-	if err := os.Rename(tmpPath, f.CredPath); err != nil {
-		_ = os.Remove(tmpPath)
-		return err
-	}
-	f.mu.Lock()
-	f.Token = newToken
-	f.mu.Unlock()
-	return nil
 }
 
 func (f *Fixture) Calls() []Call {
@@ -550,12 +562,9 @@ func (f *Fixture) FirstFetchedAt(id string) string {
 func (f *Fixture) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	bodyBytes, _ := io.ReadAll(r.Body)
 	f.mu.Lock()
-	expectedHost := f.hostAddr
 	inst := f.installationID
 	ver := f.version
 	startedAt := f.startedAt
-	phase2 := f.phase2Preview
-	expectedToken := f.Token
 	f.calls = append(f.calls, Call{
 		Method:  r.Method,
 		Path:    r.URL.Path,
@@ -565,47 +574,57 @@ func (f *Fixture) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	})
 	f.mu.Unlock()
 
-	// Sorage §17.2 Host allowlist check before auth (HTTP 421 per §15).
-	if r.Host != expectedHost && r.Host != fmt.Sprintf("localhost:%d", f.port) && r.Host != fmt.Sprintf("[::1]:%d", f.port) {
+	// Gate K6 UDS Host check (HTTP 421 HOST_NOT_ALLOWED otherwise).
+	if r.Host != "localhost" {
 		writeSorageError(w, http.StatusMisdirectedRequest, "HOST_NOT_ALLOWED")
 		return
 	}
 
-	// Optional Phase 2 Sorage EPIC-026 preview endpoints conforming to aquarium.describe/v1.
-	if phase2 && r.Method == http.MethodGet && r.URL.Path == "/aquarium/v1/describe" {
+	// Gate K6 live Aquarium discovery endpoints (bearer-free over UDS).
+	if r.Method == http.MethodGet && r.URL.Path == "/aquarium/v1/describe" {
 		writeJSON(w, http.StatusOK, map[string]any{
 			"schema":       "aquarium.describe/v1",
 			"tool":         string(domain.ToolSorage),
 			"tool_version": ver,
 			"instance_id":  inst,
-			"peer_check":   "uid",
+			"peer_check":   "path-permissions",
 			"api": []map[string]any{{
-				"base":     contracts.SorageV016Base,
-				"contract": contracts.SorageV016Kind,
-				"digest":   contracts.SorageV016ContractPin,
+				"base":     contracts.SorageBase,
+				"contract": contracts.SorageKind,
+				"digest":   contracts.SorageContractPin,
 				"envelope": string(contracts.ProfileSorage),
 			}},
-			"manifest": "/aquarium/v1/operations",
+			"manifest": contracts.SorageManifestPath,
 			"events": []map[string]any{{
-				"mode":      contracts.SorageHandoffsPollEvent.Mode,
-				"scope":     contracts.SorageHandoffsPollEvent.Scope,
-				"operation": contracts.SorageHandoffsPollEvent.Operation,
-				"marker":    contracts.SorageHandoffsPollEvent.Marker,
+				"mode":      contracts.SorageChangesPollEvent.Mode,
+				"scope":     contracts.SorageChangesPollEvent.Scope,
+				"operation": contracts.SorageChangesPollEvent.Operation,
+				"marker":    contracts.SorageChangesPollEvent.Marker,
 			}},
 			"required_headers": []string{},
-			"capabilities":     []string{},
+			"capabilities":     []string{"handoffs", "memos", "channels.read"},
 			"content_origins":  []string{},
 		})
 		return
 	}
-	if phase2 && r.Method == http.MethodGet && r.URL.Path == "/aquarium/v1/operations" {
+	if r.Method == http.MethodGet && r.URL.Path == contracts.SorageManifestPath {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write(contracts.SorageV016ManifestBytes())
+		_, _ = w.Write(contracts.SorageManifestBytes())
 		return
 	}
 
-	// Unauthenticated health probe.
+	// D9 passive-read guard: Aquarium-Passive-Read: 1 is forbidden on mutations
+	// and on read_with_effect handoff.content.
+	if r.Header.Get("Aquarium-Passive-Read") == "1" {
+		if (r.Method != http.MethodGet && r.Method != http.MethodHead) ||
+			strings.HasSuffix(r.URL.Path, "/artifact/content") {
+			writeSorageError(w, http.StatusUnprocessableEntity, "CONFIG_INVALID")
+			return
+		}
+	}
+
+	// Health probe.
 	if r.Method == http.MethodGet && r.URL.Path == "/api/v1/health" {
 		if f.maybeFault(w, "runtime.identity") {
 			return
@@ -620,9 +639,9 @@ func (f *Fixture) serveHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Authenticate Bearer token for all remaining /api/v1 routes.
-	if r.Header.Get("Authorization") != "Bearer "+expectedToken {
-		writeSorageError(w, http.StatusUnauthorized, "TOKEN_INVALID")
+	// Deterministic zero-write per-domain change markers (runtime.changes).
+	if r.Method == http.MethodGet && r.URL.Path == "/api/v1/changes" {
+		f.handleRuntimeChanges(w, r)
 		return
 	}
 
@@ -677,6 +696,8 @@ func (f *Fixture) serveHTTP(w http.ResponseWriter, r *http.Request) {
 		f.handleMemoUpdate(w, r, strings.TrimPrefix(path, "/api/v1/memos/"), bodyBytes)
 	case r.Method == http.MethodPost && strings.HasPrefix(path, "/api/v1/memos/"):
 		f.handleMemoStateMutation(w, r, path, bodyBytes)
+	case r.Method == http.MethodGet && path == "/api/v1/config":
+		f.handleConfigGet(w)
 	case r.Method == http.MethodPut && path == "/api/v1/config":
 		f.handleConfigUpdate(w, r, bodyBytes)
 	case r.Method == http.MethodPost && path == "/api/v1/runtime/reload":
@@ -688,6 +709,51 @@ func (f *Fixture) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		writeSorageError(w, http.StatusNotFound, "NOT_FOUND")
 	}
+}
+
+func (f *Fixture) handleRuntimeChanges(w http.ResponseWriter, r *http.Request) {
+	if f.maybeFault(w, "runtime.changes") {
+		return
+	}
+	if len(r.URL.RawQuery) > 0 {
+		writeSorageError(w, http.StatusUnprocessableEntity, "CONFIG_INVALID")
+		return
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	hRaw, _ := json.Marshal(f.handoffs)
+	mRaw, _ := json.Marshal(f.memos)
+	hSum := sha256.Sum256(hRaw)
+	mSum := sha256.Sum256(mRaw)
+	cSum := sha256.Sum256([]byte("channels-v1"))
+	hHex := hex.EncodeToString(hSum[:])
+	mHex := hex.EncodeToString(mSum[:])
+	cHex := hex.EncodeToString(cSum[:])
+	allSum := sha256.Sum256([]byte(f.epoch + ":" + hHex + ":" + mHex + ":" + cHex))
+	writeSorageOK(w, map[string]any{
+		"epoch":  f.epoch,
+		"marker": hex.EncodeToString(allSum[:]),
+		"domains": map[string]any{
+			"handoffs": hHex,
+			"memos":    mHex,
+			"channels": cHex,
+		},
+		"vaultPath": CanaryVaultPath,
+	})
+}
+
+func (f *Fixture) handleConfigGet(w http.ResponseWriter) {
+	f.mu.Lock()
+	rev := f.configRevision
+	etag := f.configETagLocked()
+	f.mu.Unlock()
+	w.Header().Set("ETag", etag)
+	writeSorageOK(w, map[string]any{
+		"config": map[string]any{
+			"configRevision": rev,
+		},
+		"vaultPath": CanaryVaultPath,
+	})
 }
 
 func isForbiddenRoute(method, path string) bool {
@@ -877,6 +943,11 @@ func (f *Fixture) handleHandoffContent(w http.ResponseWriter, r *http.Request, i
 	if f.maybeFault(w, "handoff.content") {
 		return
 	}
+	disp := r.URL.Query().Get("disposition")
+	if disp != "" && disp != "attachment" {
+		writeSorageError(w, http.StatusUnprocessableEntity, "CONFIG_INVALID")
+		return
+	}
 	f.mu.Lock()
 	h := f.findHandoffLocked(id)
 	if h == nil {
@@ -892,6 +963,9 @@ func (f *Fixture) handleHandoffContent(w http.ResponseWriter, r *http.Request, i
 	f.mu.Unlock()
 
 	w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
+	if disp == "attachment" {
+		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s.md"`, id))
+	}
 	w.Header().Set("ETag", etag)
 	w.Header().Set("Accept-Ranges", "bytes")
 	size := len(content)
@@ -1086,7 +1160,12 @@ func (f *Fixture) handleHandoffMutation(w http.ResponseWriter, path string, body
 		writeSorageError(w, http.StatusNotFound, "HANDOFF_NOT_FOUND")
 		return
 	}
-	if exp, has := intField(doc, "expectedRowVersion"); has && exp != h.RowVersion {
+	exp, hasExp := intField(doc, "expectedRowVersion")
+	if !hasExp {
+		writeSorageError(w, http.StatusUnprocessableEntity, "HANDOFF_INVALID_INPUT")
+		return
+	}
+	if exp != h.RowVersion {
 		writeSorageError(w, http.StatusConflict, "ROW_VERSION_CONFLICT")
 		return
 	}
@@ -1101,19 +1180,11 @@ func (f *Fixture) handleHandoffMutation(w http.ResponseWriter, path string, body
 			writeSorageError(w, http.StatusConflict, "REVISION_CONFLICT")
 			return
 		}
-		if _, ok := intField(doc, "expectedRowVersion"); !ok {
-			writeSorageError(w, http.StatusUnprocessableEntity, "HANDOFF_INVALID_INPUT")
-			return
-		}
 		h.State = "accepted"
 		h.RowVersion++
 	case "decline":
 		reason, _ := doc["reason"].(string)
 		if strings.TrimSpace(reason) == "" {
-			writeSorageError(w, http.StatusUnprocessableEntity, "HANDOFF_INVALID_INPUT")
-			return
-		}
-		if _, ok := intField(doc, "expectedRowVersion"); !ok {
 			writeSorageError(w, http.StatusUnprocessableEntity, "HANDOFF_INVALID_INPUT")
 			return
 		}
@@ -1132,15 +1203,27 @@ func (f *Fixture) handleHandoffMutation(w http.ResponseWriter, path string, body
 		h.Archived = false
 		h.RowVersion++
 	case "deletion-request":
-		if _, ok := intField(doc, "expectedRowVersion"); !ok {
+		if h.State == "deleted" {
+			writeSorageError(w, http.StatusConflict, "HANDOFF_DELETED")
+			return
+		}
+		if h.PendingDeletionRequest {
+			writeSorageError(w, http.StatusConflict, "DELETION_ALREADY_REQUESTED")
+			return
+		}
+		h.PendingDeletionRequest = true
+		h.RowVersion++
+	case "deletion-approve":
+		if doc["confirm"] != true {
 			writeSorageError(w, http.StatusUnprocessableEntity, "HANDOFF_INVALID_INPUT")
 			return
 		}
-		h.State = "deletion_requested"
-		h.RowVersion++
-	case "deletion-approve":
-		if _, ok := intField(doc, "expectedRowVersion"); !ok || doc["confirm"] != true {
-			writeSorageError(w, http.StatusUnprocessableEntity, "HANDOFF_INVALID_INPUT")
+		if h.State == "deleted" {
+			writeSorageError(w, http.StatusConflict, "HANDOFF_DELETED")
+			return
+		}
+		if h.State != "accepted" && h.State != "declined" {
+			writeSorageError(w, http.StatusConflict, "HANDOFF_NOT_TERMINAL")
 			return
 		}
 		if h.Pinned {
@@ -1151,13 +1234,14 @@ func (f *Fixture) handleHandoffMutation(w http.ResponseWriter, path string, body
 			}
 		}
 		h.State = "deleted"
+		h.PendingDeletionRequest = false
 		h.RowVersion++
 	case "deletion-reject":
-		if _, ok := intField(doc, "expectedRowVersion"); !ok {
-			writeSorageError(w, http.StatusUnprocessableEntity, "HANDOFF_INVALID_INPUT")
+		if h.State == "deleted" {
+			writeSorageError(w, http.StatusConflict, "HANDOFF_DELETED")
 			return
 		}
-		h.State = "pending"
+		h.PendingDeletionRequest = false
 		h.RowVersion++
 	}
 	h.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
@@ -1176,14 +1260,15 @@ func (f *Fixture) handleHandoffMutation(w http.ResponseWriter, path string, body
 		writeSorageOK(w, out)
 	default:
 		writeSorageOK(w, map[string]any{
-			"handoffId":   h.ID,
-			"reviewState": h.State,
-			"rowVersion":  h.RowVersion,
-			"pinned":      h.Pinned,
-			"archived":    h.Archived,
-			"deleted":     h.State == "deleted",
-			"replayed":    false,
-			"vaultPath":   CanaryVaultPath,
+			"handoffId":              h.ID,
+			"reviewState":            h.State,
+			"rowVersion":             h.RowVersion,
+			"pinned":                 h.Pinned,
+			"archived":               h.Archived,
+			"deleted":                h.State == "deleted",
+			"pendingDeletionRequest": h.PendingDeletionRequest,
+			"replayed":               false,
+			"vaultPath":              CanaryVaultPath,
 		})
 	}
 }
@@ -1498,16 +1583,29 @@ func (f *Fixture) handleConfigUpdate(w http.ResponseWriter, r *http.Request, bod
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	ifMatch := strings.Trim(r.Header.Get("If-Match"), `"`)
-	if ifMatch != "" && ifMatch != strconv.Itoa(f.configRevision) {
+	ifMatch := strings.TrimSpace(r.Header.Get("If-Match"))
+	expRev, hasRev := intField(doc, "expectedRevision")
+	if ifMatch == "" || !hasRev {
+		writeSorageError(w, http.StatusUnprocessableEntity, "CONFIG_INVALID")
+		return
+	}
+	if strings.Trim(ifMatch, `"`) != f.configETagLocked() && strings.Trim(ifMatch, `"`) != strconv.Itoa(f.configRevision) {
+		writeSorageError(w, http.StatusConflict, "CONFIG_CONFLICT")
+		return
+	}
+	if expRev != f.configRevision {
 		writeSorageError(w, http.StatusConflict, "CONFIG_CONFLICT")
 		return
 	}
 	f.configRevision++
+	newETag := f.configETagLocked()
 	key, _ := doc["key"].(string)
+	w.Header().Set("ETag", newETag)
 	writeSorageOK(w, map[string]any{
 		"key":             key,
+		"value":           doc["value"],
 		"configRevision":  f.configRevision,
+		"etag":            newETag,
 		"applied":         []string{key},
 		"restartRequired": []string{},
 		"vaultPath":       CanaryVaultPath,
@@ -1615,23 +1713,24 @@ func handoffView(h *HandoffRecord) map[string]any {
 		senderKind = "unregistered"
 	}
 	return map[string]any{
-		"id":                   h.ID,
-		"title":                h.Title,
-		"reviewState":          h.State,
-		"rowVersion":           h.RowVersion,
-		"revision":             h.Revision,
-		"pinned":               h.Pinned,
-		"senderKind":           senderKind,
-		"senderProjectId":      h.SenderProjectID,
-		"senderProjectSlug":    h.SenderSlug,
-		"senderPathSnapshot":   h.SenderPath,
-		"senderWorkspaceKey":   CanaryWorkspaceKey,
-		"recipientProjectId":   h.RecipientID,
-		"recipientProjectSlug": h.RecipientSlug,
-		"currentArtifact":      artifactView(h),
-		"createdAt":            h.CreatedAt,
-		"updatedAt":            h.UpdatedAt,
-		"hasReviewNote":        h.ReviewNote != nil,
+		"id":                     h.ID,
+		"title":                  h.Title,
+		"reviewState":            h.State,
+		"rowVersion":             h.RowVersion,
+		"revision":               h.Revision,
+		"pinned":                 h.Pinned,
+		"senderKind":             senderKind,
+		"senderProjectId":        h.SenderProjectID,
+		"senderProjectSlug":      h.SenderSlug,
+		"senderPathSnapshot":     h.SenderPath,
+		"senderWorkspaceKey":     CanaryWorkspaceKey,
+		"recipientProjectId":     h.RecipientID,
+		"recipientProjectSlug":   h.RecipientSlug,
+		"currentArtifact":        artifactView(h),
+		"createdAt":              h.CreatedAt,
+		"updatedAt":              h.UpdatedAt,
+		"pendingDeletionRequest": h.PendingDeletionRequest,
+		"hasReviewNote":          h.ReviewNote != nil,
 	}
 }
 

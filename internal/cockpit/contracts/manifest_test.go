@@ -210,3 +210,73 @@ func TestManifestShapeRejectsNestedSchemaIDs(t *testing.T) {
 		})
 	}
 }
+
+func TestManifestDisjointNotRequiredAndAnyOf(t *testing.T) {
+	t.Run("not required makes variants disjoint and enforces forbidden keys", func(t *testing.T) {
+		index := manifestContract()
+		variants := index.Operations[2].Requests["application/json"].Variants
+		variants["ByPath"] = json.RawMessage(`{"type":"object","required":["path"],"not":{"required":["noChange"]}}`)
+		variants["Inline"] = json.RawMessage(`{"type":"object","required":["noChange","reason"],"not":{"required":["path"]}}`)
+		manifest, err := ReadManifest([]byte(manifestFixture), index)
+		if err != nil {
+			t.Fatalf("ReadManifest rejected not-required disjoint variants: %v", err)
+		}
+		inline := manifest.Operations[2]
+		byPath := manifest.Operations[3]
+		if !MatchRequestShape(index, byPath, "application/json", []byte(`{"path":"/a"}`)) {
+			t.Fatal("valid ByPath rejected")
+		}
+		if MatchRequestShape(index, byPath, "application/json", []byte(`{"path":"/a","noChange":true}`)) {
+			t.Fatal("ByPath accepted forbidden key noChange")
+		}
+		if !MatchRequestShape(index, inline, "application/json", []byte(`{"noChange":true,"reason":"ok"}`)) {
+			t.Fatal("valid Inline rejected")
+		}
+		if MatchRequestShape(index, inline, "application/json", []byte(`{"noChange":true,"reason":"ok","path":"/a"}`)) {
+			t.Fatal("Inline accepted forbidden key path")
+		}
+	})
+
+	t.Run("not anyOf required makes variants disjoint and enforces all forbidden keys", func(t *testing.T) {
+		index := manifestContract()
+		variants := index.Operations[2].Requests["application/json"].Variants
+		variants["ByPath"] = json.RawMessage(`{"type":"object","required":["path"],"not":{"anyOf":[{"required":["noChange"]},{"required":["reason"]}]}}`)
+		variants["Inline"] = json.RawMessage(`{"type":"object","required":["noChange","reason"],"properties":{"noChange":{"const":true}},"not":{"anyOf":[{"required":["path"]},{"required":["allowExternalSource"]}]}}`)
+		manifest, err := ReadManifest([]byte(manifestFixture), index)
+		if err != nil {
+			t.Fatalf("ReadManifest rejected not-anyOf disjoint variants: %v", err)
+		}
+		inline := manifest.Operations[2]
+		byPath := manifest.Operations[3]
+		if MatchRequestShape(index, byPath, "application/json", []byte(`{"path":"/a","reason":"nope"}`)) {
+			t.Fatal("ByPath accepted forbidden key reason")
+		}
+		if MatchRequestShape(index, inline, "application/json", []byte(`{"noChange":true,"reason":"ok","allowExternalSource":true}`)) {
+			t.Fatal("Inline accepted forbidden key allowExternalSource")
+		}
+	})
+
+	t.Run("not required with multi-key group requires full subset for disjointness", func(t *testing.T) {
+		index := manifestContract()
+		variants := index.Operations[2].Requests["application/json"].Variants
+		// Forbidding {"a","b"} together does NOT make a variant requiring only {"a"} disjoint.
+		variants["ByPath"] = json.RawMessage(`{"type":"object","required":["path"],"not":{"required":["a","b"]}}`)
+		variants["Inline"] = json.RawMessage(`{"type":"object","required":["a"]}`)
+		if _, err := ReadManifest([]byte(manifestFixture), index); !errors.Is(err, ErrIncompatible) {
+			t.Fatalf("accepted overlapping multi-key not-required variants: %v", err)
+		}
+		// Once Inline requires both "a" and "b", the two variants are strictly disjoint.
+		variants["Inline"] = json.RawMessage(`{"type":"object","required":["a","b"]}`)
+		manifest, err := ReadManifest([]byte(manifestFixture), index)
+		if err != nil {
+			t.Fatalf("ReadManifest rejected provably disjoint multi-key not-required variants: %v", err)
+		}
+		byPath := manifest.Operations[3]
+		if !MatchRequestShape(index, byPath, "application/json", []byte(`{"path":"/x","a":1}`)) {
+			t.Fatal("ByPath rejected when only one of forbidden pair {a,b} present")
+		}
+		if MatchRequestShape(index, byPath, "application/json", []byte(`{"path":"/x","a":1,"b":2}`)) {
+			t.Fatal("ByPath accepted when full forbidden pair {a,b} present")
+		}
+	})
+}

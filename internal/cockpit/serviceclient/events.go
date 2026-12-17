@@ -35,7 +35,7 @@ func (c *Client) bindEvents(sources []contracts.EventSource, encodings map[contr
 				source.Mode == "wait" && !op.Blocking {
 				return fmt.Errorf("%w: event source must bind to an eligible read", contracts.ErrIncompatible)
 			}
-			route = op.Path
+			route = c.apiPath(op.Path)
 		}
 		if err := validateRouteTemplate(route); err != nil {
 			return err
@@ -72,10 +72,14 @@ func (c *Client) event(index int, mode string) (contracts.EventSource, error) {
 		route := source.Path
 		if source.Operation != "" {
 			op := c.operations[source.Operation]
-			route = op.Path
+			route = c.apiPath(op.Path)
 			if !c.credential.permitsOperation(op) {
 				return contracts.EventSource{}, fmt.Errorf("%w: event operation outside credential scope", ErrCredential)
 			}
+			if !slices.Contains(c.credential.AllowedEventPaths, route) && !slices.Contains(c.credential.AllowedEventPaths, op.Path) {
+				return contracts.EventSource{}, fmt.Errorf("%w: event path outside credential scope", ErrCredential)
+			}
+			return source, nil
 		}
 		if !slices.Contains(c.credential.AllowedEventPaths, route) {
 			return contracts.EventSource{}, fmt.Errorf("%w: event path outside credential scope", ErrCredential)
@@ -334,6 +338,8 @@ func eventScanError(s *bufio.Scanner) error {
 }
 
 // Poll makes one request to the declared read with its change-marker query field.
+// Dotted JSON response markers (e.g. Sorage's data.marker on runtime.changes)
+// are never forwarded as HTTP query parameters.
 func (c *Client) Poll(ctx context.Context, index int, input Request, marker string) (*Response, error) {
 	source, err := c.event(index, "poll")
 	if err != nil {
@@ -341,9 +347,11 @@ func (c *Client) Poll(ctx context.Context, index int, input Request, marker stri
 	}
 	query := make(url.Values, len(input.Query)+1)
 	maps.Copy(query, input.Query)
-	query.Del(source.Marker)
-	if marker != "" {
-		query.Set(source.Marker, marker)
+	if !(c.tool == domain.ToolSorage && source.Operation == contracts.SorageChangesPollEvent.Operation) && !strings.Contains(source.Marker, ".") {
+		query.Del(source.Marker)
+		if marker != "" {
+			query.Set(source.Marker, marker)
+		}
 	}
 	input.Query = query
 	return c.Do(ctx, source.Operation, input)

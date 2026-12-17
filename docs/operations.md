@@ -68,6 +68,30 @@ separate Master authorization. All `E26` and `E27` runs — including manual
 verification — use isolated temporary Haepari installations exclusively and
 never connect to, query, or mutate the system Haepari installation.
 
+### Register Sorage for Handoffs and Memos
+
+In Mac Settings (**설정 → 도구 등록 및 상태**), register Sorage by its explicit
+absolute state root (`<SORAGE_HOME>`, for example the physical path of
+`~/.sorage`) and the pinned Gate K6 OpenAPI 3.1 contract digest
+(`sha256:3e2aa9ae68f786d6859cb24ce8ea0a64914e5029e5bb82b0696ce6f8f7ff5c3e`,
+pre-filled by Mac Settings). Gul resolves the root with `EvalSymlinks`, persists
+the physical path, and requires `<physical>/run/daemon.sock` to fit within
+macOS's 103-byte Unix socket limit both at save (`SaveTool`) and at connect. If
+your chosen root exceeds that limit, register a shorter physical `SORAGE_HOME`
+path.
+
+Gul connects strictly over `<physical>/run/daemon.sock` (bearer-free same-UID
+`client` context, verifying `0700` on `<physical>/run`, `0600` on `daemon.sock`,
+Darwin `LOCAL_PEERCRED`, and `daemon.json` `installationId == describe.instance_id`),
+reads zero bearer token files, and never opens `<SORAGE_HOME>/state/api-token`.
+Pre-EPIC-026 `sorage v0.1.6` daemons (which lack `run/daemon.sock`,
+`daemon.json` `socketPath`, and `/aquarium/v1/describe`) fail closed as
+`unavailable` with zero loopback or CLI fallback. Gul never starts or stops the
+Sorage daemon (D33); start or restart Sorage outside Gul, and Gul reconnects
+automatically when `run/daemon.json` and `run/daemon.sock` are live. All
+automated E29 runs use isolated temporary `SORAGE_HOME` directories under
+`/private/tmp` and never touch `~/.sorage`.
+
 ### Register Sanho for Docs sync
 
 Register the absolute Sanho executable and the lower-bound version pin

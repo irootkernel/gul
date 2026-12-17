@@ -2,8 +2,6 @@ package host
 
 import (
 	"context"
-	"crypto/sha256"
-	"crypto/subtle"
 	"errors"
 	"net"
 	"os"
@@ -49,29 +47,19 @@ type cockpitRegistration struct {
 	err               error
 }
 
-type sorageInodeKey struct {
-	dev uint64
-	ino uint64
-}
-
 type cockpitRegistry struct {
-	store                *settingsconfig.Store
-	workspaces           *workspace.Service
-	principals           principalTools
-	services             map[domain.ToolID]CockpitService
-	sorageCredentialPath string
-	soragePinsMu         sync.Mutex
-	soragePinLocator     string
-	soragePinCredPath    string
-	sorageInodePins      map[sorageInodeKey][sha256.Size]byte
-	cli                  *clirunner.Runner
-	registered           map[domain.ToolID]*cockpitRegistration
-	events               *fanin.Broker
-	mulgae               *mulgaeReads
-	inventoryMu          sync.Mutex
-	inventories          map[inventoryKey]cachedInventory
-	inventoryOrder       []inventoryKey
-	workspaceRefs        *workspaceRefIndex
+	store          *settingsconfig.Store
+	workspaces     *workspace.Service
+	principals     principalTools
+	services       map[domain.ToolID]CockpitService
+	cli            *clirunner.Runner
+	registered     map[domain.ToolID]*cockpitRegistration
+	events         *fanin.Broker
+	mulgae         *mulgaeReads
+	inventoryMu    sync.Mutex
+	inventories    map[inventoryKey]cachedInventory
+	inventoryOrder []inventoryKey
+	workspaceRefs  *workspaceRefIndex
 }
 
 func newCockpitRegistry(store *settingsconfig.Store, workspaces *workspace.Service, principals principalTools, services map[domain.ToolID]CockpitService, clock fanin.Clock) *cockpitRegistry {
@@ -105,9 +93,7 @@ func (r *cockpitRegistry) binding(reg domain.ToolRegistration) (CockpitService, 
 		case domain.ToolHaepari:
 			binding, err = haepariService(reg)
 		case domain.ToolSorage:
-			binding, err = sorageService(reg, r.sorageCredentialPath, func(dev, ino uint64, digest [sha256.Size]byte) bool {
-				return r.pinSorageInode(reg.Locator.Path, r.sorageCredentialPath, dev, ino, digest)
-			})
+			binding, err = sorageService(reg)
 		}
 		if err != nil {
 			return CockpitService{}, false, err
@@ -132,6 +118,10 @@ func (r *cockpitRegistry) health(ctx context.Context, reg domain.ToolRegistratio
 	}
 	if reg.ID == domain.ToolHaeryong && reg.Enabled && r.services[reg.ID].Registration.Tool.ID == "" &&
 		reg.Pin.Value != contracts.HaeryongSchemaPin {
+		return settings.ToolHealthObservation{Health: domain.ToolIncompatible}
+	}
+	if reg.ID == domain.ToolSorage && reg.Enabled && r.services[reg.ID].Registration.Tool.ID == "" &&
+		reg.Pin.Value != contracts.SorageContractPin {
 		return settings.ToolHealthObservation{Health: domain.ToolIncompatible}
 	}
 	var bumped bool
@@ -526,51 +516,8 @@ func (h *Host) InvalidateCockpitRegistration(tool domain.ToolID) {
 	h.cockpitTools.invalidate(tool)
 }
 
-func (r *cockpitRegistry) pinSorageInode(locatorPath, credPath string, dev, ino uint64, digest [sha256.Size]byte) bool {
-	r.soragePinsMu.Lock()
-	defer r.soragePinsMu.Unlock()
-	if r.soragePinLocator != locatorPath || r.soragePinCredPath != credPath {
-		r.soragePinLocator = locatorPath
-		r.soragePinCredPath = credPath
-		r.sorageInodePins = make(map[sorageInodeKey][sha256.Size]byte)
-	}
-	key := sorageInodeKey{dev: dev, ino: ino}
-	if pinned, exists := r.sorageInodePins[key]; exists {
-		return subtle.ConstantTimeCompare(pinned[:], digest[:]) == 1
-	}
-	if r.sorageInodePins == nil {
-		r.sorageInodePins = make(map[sorageInodeKey][sha256.Size]byte)
-	}
-	r.sorageInodePins[key] = digest
-	return true
-}
-
-func (r *cockpitRegistry) clearSoragePinsIfLocatorChanged() {
-	if r.store == nil {
-		return
-	}
-	record, err := r.store.Get()
-	if err != nil {
-		return
-	}
-	var currentLocator string
-	if reg, ok := record.Tools[domain.ToolSorage]; ok {
-		currentLocator = reg.Locator.Path
-	}
-	r.soragePinsMu.Lock()
-	defer r.soragePinsMu.Unlock()
-	if r.soragePinLocator != "" && (currentLocator != r.soragePinLocator || r.sorageCredentialPath != r.soragePinCredPath) {
-		r.soragePinLocator = ""
-		r.soragePinCredPath = ""
-		r.sorageInodePins = nil
-	}
-}
-
 func (r *cockpitRegistry) invalidate(tool domain.ToolID) {
 	if entry := r.registered[tool]; entry != nil {
-		if tool == domain.ToolSorage {
-			r.clearSoragePinsIfLocatorChanged()
-		}
 		entry.registrationEpoch.Add(1)
 		entry.mu.Lock()
 		entry.clear()

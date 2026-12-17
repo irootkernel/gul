@@ -171,7 +171,7 @@ func TestLoopbackPollAndWait(t *testing.T) {
 	}
 	b := loopbackFixture(t, f, func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.EscapedPath() {
-		case "/items":
+		case "/api/v1/items":
 			if r.Method != "GET" || r.URL.Query().Get("updatedSince") != "rev:7/+" || r.URL.Query().Get("scope") != "shown" {
 				t.Errorf("poll request %s", requestURI(r))
 			}
@@ -184,7 +184,7 @@ func TestLoopbackPollAndWait(t *testing.T) {
 				t.Errorf("query wait request %s", requestURI(r))
 			}
 			_, _ = io.WriteString(w, `{"epoch":"epoch-2","generation":0}`)
-		case "/wait-json":
+		case "/api/v1/wait-json":
 			var doc struct {
 				After   ChangeMarker `json:"after"`
 				Timeout int64        `json:"timeout_ms"`

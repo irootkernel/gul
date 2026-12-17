@@ -20,6 +20,8 @@ const binaryTools: Record<string, {pin: string; mode: string; flag?: string}> = 
   gaebokchi: {pin: "schema-range", mode: "none"},
 };
 
+const sorageK6ContractPin = "sha256:3e2aa9ae68f786d6859cb24ce8ea0a64914e5029e5bb82b0696ce6f8f7ff5c3e";
+
 export function newToolRegistration(toolId: string): ToolRegistration {
   const cli = binaryTools[toolId];
   const kind = cli?.pin ?? (toolId === "haepari" ? "protocol-range" : "digest");
@@ -32,7 +34,11 @@ export function newToolRegistration(toolId: string): ToolRegistration {
     } : {};
   return create(ToolRegistrationSchema, {
     toolId, enabled: true, locator: {kind: cli ? "binary" : "root"},
-    pin: {kind, min: toolId === "sanho" ? "v0.2.10" : toolId === "gaebokchi" ? "1" : ""},
+    pin: {
+      kind,
+      value: toolId === "sorage" ? sorageK6ContractPin : "",
+      min: toolId === "sanho" ? "v0.2.10" : toolId === "gaebokchi" ? "1" : "",
+    },
     ...(cli ? {cli: {
       targetMode: cli.mode, targetFlag: cli.flag ?? "",
       handshakeArgv: toolId === "podway" ? [...handshakeDefault, "--identity"] :
@@ -163,6 +169,10 @@ function ToolEditor({row, revision, workspaces, disabled, refresh, save, close}:
         setError(copy.conflict);
       } else if (rejection.code === Code.InvalidArgument && rejection.rawMessage === "Haeryong cockpit socket path exceeds 103 bytes") {
         setError("프로필의 실제 cockpit/api.sock 경로가 103바이트를 넘습니다. 더 짧은 프로필 경로를 선택해 주세요.");
+      } else if (rejection.code === Code.InvalidArgument && rejection.rawMessage === "Haepari control socket path exceeds 103 bytes") {
+        setError("Haepari 루트의 실제 control.sock 경로가 103바이트를 넘습니다. 더 짧은 루트 경로를 선택해 주세요.");
+      } else if (rejection.code === Code.InvalidArgument && rejection.rawMessage === "Sorage daemon socket path exceeds 103 bytes") {
+        setError("Sorage 루트의 실제 run/daemon.sock 경로가 103바이트를 넘습니다. 더 짧은 Sorage 루트 경로를 선택해 주세요.");
       } else {
         setError(copy.saveFailed);
       }
