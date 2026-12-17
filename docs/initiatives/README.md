@@ -3,11 +3,11 @@
 | Field | Value |
 | --- | --- |
 | Role | Index, model, rules and registry of the cockpit Initiatives (D40) |
-| Status | Registered on 2026-11-29 under D40–D46. INIT-01 Completed on 2026-12-02 after E19-T2 acceptance on K1 (`2e5235a3`, [E19-T2 evidence](../../evidence/aquarium/E19-T2/external-handoff/c4752d5b85675c5732dfdb5b2a173a47c3e31e6f3ee1e02721d102a04b810cc2/manifest.json)); INIT-02 Completed on 2026-12-04 after E21-T5 acceptance on K2 (`4504bfa9`, [E21-T5 evidence](../../evidence/aquarium/E21-T5/external-handoff/9c3a9ebcf6bd3d1cf182fd03f357f0357e7a7035b9d1308d6d4b28d308c37613/manifest.json)); INIT-03 Completed on 2026-12-08 after E23-T4 acceptance on K3 (`5ebdd13`, [E23-T4 evidence](../../evidence/aquarium/E23-T4/external-handoff/7661e9ef29a444f0e6ff929d51a7785bca70507eb91c809cbdf747f91e0e6d23/manifest.json)); INIT-04 Completed on 2026-12-08 after E25-T2 acceptance on K4 (`bce39ef`, [E25-T2 evidence](../../evidence/aquarium/E25-T2/external-handoff/2a9930ff7394ee0a2f9c122b1823ddac5c1ef0afa97d5da313b62afdd7dee069/manifest.json)); INIT-05 Completed on 2026-12-16 after E27-T5 acceptance on K5 (`8f63bef`, [E27-T5 evidence](../../evidence/aquarium/E27-T5/external-handoff/89a160a5a352c8726fd3416dac9b1049808ac0e8640b148d0c0d8eb4059f9ee6/manifest.json)); INIT-06 Completed on 2026-12-17 after E29-T3 acceptance on K6 (`394c175`, [E29-T3 evidence](../../evidence/aquarium/E29-T3/external-handoff/adb93230a8fefcc6d8a47cdb7726b616efd9d841f39d8e88c976efff00d6b6da/manifest.json)) |
+| Status | Registered on 2026-11-29 under D40–D46; amended on 2026-12-18 under D53–D55 to register standalone Gul Epic `E34` (`E34-T1`..`E34-T5`, Gate K10) between INIT-06 and INIT-07 outside Initiatives and amend INIT-08 for Gul Single-UI Ownership. INIT-01 Completed on 2026-12-02 after E19-T2 acceptance on K1 (`2e5235a3`, [E19-T2 evidence](../../evidence/aquarium/E19-T2/external-handoff/c4752d5b85675c5732dfdb5b2a173a47c3e31e6f3ee1e02721d102a04b810cc2/manifest.json)); INIT-02 Completed on 2026-12-04 after E21-T5 acceptance on K2 (`4504bfa9`, [E21-T5 evidence](../../evidence/aquarium/E21-T5/external-handoff/9c3a9ebcf6bd3d1cf182fd03f357f0357e7a7035b9d1308d6d4b28d308c37613/manifest.json)); INIT-03 Completed on 2026-12-08 after E23-T4 acceptance on K3 (`5ebdd13`, [E23-T4 evidence](../../evidence/aquarium/E23-T4/external-handoff/7661e9ef29a444f0e6ff929d51a7785bca70507eb91c809cbdf747f91e0e6d23/manifest.json)); INIT-04 Completed on 2026-12-08 after E25-T2 acceptance on K4 (`bce39ef`, [E25-T2 evidence](../../evidence/aquarium/E25-T2/external-handoff/2a9930ff7394ee0a2f9c122b1823ddac5c1ef0afa97d5da313b62afdd7dee069/manifest.json)); INIT-05 Completed on 2026-12-16 after E27-T5 acceptance on K5 (`8f63bef`, [E27-T5 evidence](../../evidence/aquarium/E27-T5/external-handoff/89a160a5a352c8726fd3416dac9b1049808ac0e8640b148d0c0d8eb4059f9ee6/manifest.json)); INIT-06 Completed on 2026-12-17 after E29-T3 acceptance on K6 (`394c175`, [E29-T3 evidence](../../evidence/aquarium/E29-T3/external-handoff/adb93230a8fefcc6d8a47cdb7726b616efd9d841f39d8e88c976efff00d6b6da/manifest.json)) |
 | Authority | This directory owns Initiative membership, order, entry and completion criteria, acceptance scenarios and coordination. Each repository's roadmap owns its Epic and Task identity, status and lifecycle; Gul's [roadmap](../roadmap.md) owns the Gul Epics and their acceptance Tasks |
-| Interfaces | [Aquarium interface set v1](../aquarium-interfaces/README.md); decisions in its Appendix A |
-| Dossier | [Cockpit](../todo/GUL-COCKPIT.md) |
-| Active Initiative | None (INIT-06 Completed on 2026-12-17; next registry item INIT-07 awaits separate Master authorization) |
+| Interfaces | [Aquarium interface set v1](../aquarium-interfaces/README.md) (Rev 1.6.0, I6 v2, D53–D55); decisions in its Appendix A |
+| Dossier | [Cockpit](../todo/GUL-COCKPIT.md); [Overhaul](../todo/GUL-OVERHAUL.md) (standalone `E34`) |
+| Active Initiative | None (INIT-06 Completed on 2026-12-17; standalone Gul Epic `E34` runs between INIT-06 and INIT-07 under D53 before INIT-07 activates) |
 
 An Initiative is the level above Epics. It groups whole Epics, in Gul and in
 the tool repositories, that together deliver one user-visible capability of
@@ -58,8 +58,12 @@ they keep their own Epics, Tasks and gates (D41).
    worktrees and profiles, never on real user state, and its evidence stays
    in Gul. Fakes and fixtures support preparation work; they never satisfy
    an acceptance Task.
-6. **Order (D43).** Gul's cockpit Epics are numbered in execution order:
-   E18 → E19 → … → E33.
+6. **Order (D43, amended by D53).** Gul's Initiative-owned cockpit Epics
+   E18..E33 retain their permanent IDs and eight-Initiative order (`INIT-01`..
+   `INIT-08`). Under D53, standalone Gul Epic `E34` (outside Initiatives, rule
+   8) executes between Completed `INIT-06` (`E29`) and Planned `INIT-07`
+   (`E30`), so roadmap execution order is
+   `E18 → … → E29 → E34 → E30 → E31 → E32 → E33`.
 7. **Linear Initiatives (D44).**
    - One Initiative is active at a time, and Initiatives run in registry
      order.
@@ -69,10 +73,16 @@ they keep their own Epics, Tasks and gates (D41).
    - While an Initiative's tool Epics run, Gul has no active cockpit Epic.
    - A repository with no member Epic in the active Initiative may do other,
      unrelated work at Master's direction.
-8. **Outside every Initiative (D45).** Sorage TASK-176 (the revise
-   JSON-`path` API-004 correction) may be scheduled by Master at any time;
-   it must be complete before Sorage EPIC-026 enters. Dolgorae EPIC-037
-   (optional) belongs to no Initiative.
+8. **Outside every Initiative (D45, amended by D53).** Sorage TASK-176 (the
+   revise JSON-`path` API-004 correction) may be scheduled by Master at any
+   time; it must be complete before Sorage EPIC-026 enters. Dolgorae EPIC-037
+   (optional) belongs to no Initiative. Haeryong `EPIC-017` (Completed
+   `ff385c1`) and `EPIC-018` (running independently offline in Haeryong) and
+   Gul standalone Epic **`E34`** (`E34-T1`..`E34-T5`, [Overhaul](../todo/GUL-OVERHAUL.md),
+   consuming Haeryong `EPIC-017`/`EPIC-018` at Gate K10 inside `E34-T4`) belong
+   to no Initiative: `E34` executes between Completed `INIT-06` and Planned
+   `INIT-07` while no Initiative is active, so it creates no D44 conflict and
+   leaves `INIT-01`..`INIT-08` intact.
 9. **Safety.** No Initiative step mutates the real `~/.dolgorae`,
    `~/Library/Application Support/Gul`, `~/.sorage`, `~/.haepari`, a
    Haeryong profile, or any worktree's `.podway/runtime`, `.gaori/` or
@@ -113,8 +123,8 @@ sequence yet.
 | INIT-04 | E24 carries D27, D28 and D34 on the installed tools | E25 integrates Sanho and Gaebokchi together | Not needed |
 | INIT-05 | E26 builds the final Haepari observer and Mulgae I4 adapters and views on reusable non-normative contract fixtures (`test/acceptance/resources/`, `test/acceptance/reviews/`), paired with env- and SHA-256-gated checks against isolated `haepari v0.1.1` (`cc50d76`, `unavailable` plus test-harness decoder/projection checks) and Mulgae `027e31a` (`v0.1.28-16-g027e31a`, Makefile `RELEASE_VERSION` `v0.1.29`, unreleased; fail-closed `incompatible` checks) | E27 integrates Haepari and both Mulgae Epics together | Not needed: under D46, Mulgae EPIC-022 enters after Haepari EPIC-011 and Mulgae EPIC-021 complete |
 | INIT-06 | E28 builds the Handoff and Memo views and the recovery logic on the current `/api/v1` | E29: one tool | Not needed |
-| INIT-07 | E30 builds the correlation graph and cross-links on the refs already delivered by Dolgorae, Mulgae and Haeryong | E31 integrates three tools together | Not needed |
-| INIT-08 | E32 produces the screen refresh, parity preflights and the Gul release the tool Epics run against | E33 verifies both retirements together | Not needed |
+| INIT-07 | E30 builds the correlation graph and cross-links directly on top of the unified design system delivered by standalone Gul Epic `E34` (preventing UI rework) | E31 integrates three tools together | Not needed |
+| INIT-08 | E32 builds the Gul-native `EPIC-012` Wiki Manager UI (no consumable screen package, D53), runs parity preflights, and cuts the Gul release the tool Epics run against | E33 verifies both retirements together | Not needed |
 
 ## 5. Cross-repository linear timeline
 
@@ -136,9 +146,12 @@ Master chooses (rule 4). Non-member predecessors are in brackets.
 6. INIT-06: Gul E28 → [Sorage EPIC-025] → Sorage EPIC-026 → Gul E29.
    Sorage's own roadmap also holds EPIC-026 for its standalone TASK-176; that
    is Sorage's internal dependency, not an Initiative gate.
-7. INIT-07: Gul E30 → Podway XREFS; Gaori CTXRF; Sorage EPIC-028 → Gul E31.
-8. INIT-08: [Haeryong EPIC-012] → Gul E32 → Haeryong EPIC-015; Sorage
-   EPIC-027 → Gul E33.
+7. [Outside Initiatives (D45, D53)] Gul standalone Epic `E34`
+   (`E34-T1`..`E34-T5`, with `E34-T4` gated on K10: Haeryong `EPIC-017`
+   Completed `ff385c1` + `EPIC-018` Completed).
+8. INIT-07: Gul E30 → Podway XREFS; Gaori CTXRF; Sorage EPIC-028 → Gul E31.
+9. INIT-08: [Haeryong EPIC-012, backend API/CLI/schema/manifest only (D53)] →
+   Gul E32 → Haeryong EPIC-015; Sorage EPIC-027 → Gul E33.
 
 ## 6. Relationship to repository roadmaps
 
@@ -148,7 +161,7 @@ Master chooses (rule 4). Non-member predecessors are in brackets.
 - Gul's roadmap registers every Gul Epic and acceptance Task and orders them
   by Initiative. Gul's whole-Epic rule still applies: an Epic never starts
   while another Gul Epic is unfinished.
-- A cockpit gate (K0–K9, Gul roadmap Section 2.3) names whole tool Epics and
+- A cockpit gate (K0–K10, Gul roadmap Section 2.3) names whole tool Epics and
   is satisfied by their delivered contracts and builds.
 - When a tool roadmap and an Initiative file disagree, the tool roadmap wins
   for that tool's lifecycle; the coordinator records the disagreement in the

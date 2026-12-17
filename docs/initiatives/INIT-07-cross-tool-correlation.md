@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Order | 7 of 8 |
+| Order | 7 of 8 (enters after standalone Gul Epic `E34` under D53) |
 | Status | Planned |
 | Package | Gul E30 (preparation) → Podway XREFS; Gaori CTXRF; Sorage EPIC-028 → Gul E31 (integration and verification) |
 | Acceptance Task | Gul E31-T2 |
@@ -31,12 +31,17 @@
 | Gul | E31 Integrate delivered refs: E31-T1 delivered refs in every area; E31-T2 assembled and INIT-07 acceptance | Integration and verification | Consumer, acceptance | Gul plan registration (amended for D40–D46) |
 
 Already complete from earlier Initiatives and used here: Dolgorae EPIC-036
-(INIT-01), Haeryong EPIC-014 (INIT-02) and Mulgae EPIC-021 (INIT-05).
+(INIT-01), Mulgae EPIC-021 (INIT-05), and Haeryong correlation-ref recording
+(originally introduced in EPIC-014 / INIT-02 and executed in E31 against the
+pinned Gate K10 EPIC-017/EPIC-018 Haeryong build after standalone Gul Epic E34
+replaces the K2 schema pin).
 
 ## 3. Order and gates
 
-1. Gul E30. Entry: INIT-06 Completed. No new tool Epic is needed: it uses
-   refs already delivered and fixtures.
+1. Gul E30. Entry: INIT-06 Completed and standalone Gul Epic `E34` (`E34-T5`)
+   Completed, so cross-link views build directly on Gul's unified design system
+   (D53). No new tool Epic is needed: it uses refs already delivered and
+   fixtures.
 2. Tool Epics, which may overlap if Master chooses: Podway XREFS (after
    Podway PANEL, INIT-03); Gaori CTXRF (after LIVEM and OBSRV, INIT-03);
    Sorage EPIC-028 (after EPIC-026, INIT-06; independent of EPIC-027).
@@ -48,7 +53,7 @@ Decisions: D10–D13, D25, D35, D37, D46. External members: none.
 
 ## 4. Entry criteria
 
-- INIT-06 is Completed.
+- INIT-06 is Completed and standalone Gul Epic `E34` (`E34-T5`) is Completed (D53).
 - Master authorizes INIT-07.
 
 ## 5. Acceptance (E31-T2)
@@ -59,7 +64,8 @@ Decisions: D10–D13, D25, D35, D37, D46. External members: none.
   already passed scenarios 4–5 and the Dolgorae–Mulgae part of scenarios 1–2.
 - Pinned delivered builds, each in an isolated home, repository or worktree:
   Dolgorae (EPIC-036), Podway (XREFS), Gaori (CTXRF), Mulgae (EPIC-021),
-  Sorage (EPIC-028) and Haeryong (EPIC-014).
+  Sorage (EPIC-028), and Haeryong (Gate K10 `EPIC-017`/`EPIC-018` build pinned
+  by `E34`, preserving `EPIC-014` correlation-ref recording).
 - One fixture repository with one worktree in which a Dolgorae session runs a
   Task through a Podway workflow, a Gaori check and a Mulgae review, each
   started by its own tool with the refs it receives. Providers are scripted;
@@ -134,3 +140,4 @@ Gul E31 are Completed and E31-T2 has passed (D44).
 | Date | Entry |
 | --- | --- |
 | 2026-11-29 | Registered under D40–D46 |
+| 2026-12-18 | Amended under D53: retains Order 7 of 8, enters after standalone Gul Epic `E34` (`E34-T5`) so `E30` cross-link views build on the unified design system and `E31-T2` uses the Gate K10 Haeryong build pinned by `E34` |

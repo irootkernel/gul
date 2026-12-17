@@ -3,8 +3,8 @@
 | Field | Value |
 | --- | --- |
 | Name | Aquarium interface set v1 |
-| Document revision | 1.5.1 |
-| Status | v1 baseline accepted by Master on 2026-11-29. Revision 1.5.0 (decision D51) adds closed I4 `read_schemas[]` fields `target`, `route` and `variants`. Revision 1.5.1 (decision D52) resolves Haepari Q7's two-environment boundary (amending D14, D18 and D45), clarifies the §2.3 Haepari observer-read `action_class: "unavailable"` mapping for R1-40, and records `PATH` in §9 for Mulgae |
+| Document revision | 1.6.0 |
+| Status | v1 baseline accepted by Master on 2026-11-29. Revision 1.5.0 (decision D51) adds closed I4 `read_schemas[]` fields `target`, `route` and `variants`. Revision 1.5.1 (decision D52) resolves Haepari Q7's two-environment boundary (amending D14, D18 and D45), clarifies the §2.3 Haepari observer-read `action_class: "unavailable"` mapping for R1-40, and records `PATH` in §9 for Mulgae. Revision 1.6.0 (decisions D53–D55, 2026-12-18) establishes Gul Single-UI Ownership and Single External Gateway (standalone Gul Epic `E34`, `E34-T1`..`E34-T5`, outside Initiatives under D45/D53, amending D43/D45/D49 and closing R2-05/R3-05), introduces **I6 v2** under §1.3 (Master decision D54, breaking K2 I6 v1 and gated on K10 cutover in `E34-T4`) for Gul's single-gateway Opaque-Sandbox reverse proxy (`/r/`, `/rd/`, `/__haeryong/loader.js`) with strict `Aquarium-Origin` and response-header hygiene while preserving I1–I5 and I7 at v1 for all other tools, and promotes Haeryong Draft reads, attachment downloads, `/rd/` preview, publish, and dedicated `POST /api/v1/drafts/{id}/reject` into the §10 remote scope |
 | Home | Gul repository (`irootkernel/gul`), `docs/aquarium-interfaces/README.md` (decision D6) |
 | Scope | Interfaces I1–I7 between Gul and Dolgorae, Sorage, Haeryong, Haepari, Podway, Gaori, Mulgae, Sanho and Gaebokchi |
 | Citation | Gul repository (`irootkernel/gul`), `docs/aquarium-interfaces/README.md`, "Aquarium interface set v1", plus the Gul commit the citing tool read |
@@ -56,7 +56,7 @@ document.
 | I3 | Operation manifest | I1 tools | Gul router |
 | I4 | CLI observation profile | Podway, Gaori, Mulgae, Sanho, Gaebokchi | Gul |
 | I5 | Correlation context and refs | Dolgorae and skills (propagate); every tool except Sanho and Gaebokchi (record, §7.7) | Gul |
-| I6 | Untrusted content delivery | Haeryong renderer | Gul shell |
+| I6 | Untrusted content delivery (`v1` for K2 / `v2` post-K10 under D54) | Haeryong renderer | Gul shell |
 | I7 | Tool registration | Gul (Mac-local configuration) | Gul |
 
 Dolgorae is reached only through its socket; its `--json` CLI is outside this
@@ -68,7 +68,12 @@ follow D27 and D28, and the I4 amendments they asked for are D29.
 - "v1" is the compatibility identity that tools cite. The document revision
   follows `major.minor.patch`. A clarification raises `patch`. An additive
   rule or field raises `minor`. A change that breaks a conforming v1
-  implementation needs "v2" and Master's decision.
+  implementation needs "v2" and Master's decision. Where a breaking change is
+  confined to one interface with a dedicated producer-consumer pair (I6 under
+  Master decision D54), that interface advances its own major version
+  (**I6 v2**, gated on the K2→K10 cutover) while I1–I5 and I7 remain `v1` for
+  all conforming tools; a K2 I6 v1 build is incompatible with I6 v2 and never
+  negotiates silent fallback.
 - A tool cites the set name and the Gul commit it read. Gul cites the tool's
   contract by digest, exact identity or version range (§9).
 - Readers tolerate additive data fields and non-policy fields at the root of
@@ -365,7 +370,10 @@ GET /aquarium/v1/describe
   publishes it here (Haepari).
 - `capabilities` are the tool's feature flags. Manifest entries refer to them
   through `requires` (§5.2).
-- `content_origins` is used only by I6 (§8.3).
+- `content_origins` is a legacy I6 v1 (`INIT-02` K2) field retained in the
+  `aquarium.describe/v1` schema as an empty array (`[]`) for v1 compatibility;
+  I6 v2 (§8.3, D54) ignores dynamic renderer origin bindings and routes
+  rendering exclusively through Gul's single-gateway reverse proxy.
 - The profile is additive and inert. A tool that is never registered in Gul
   behaves exactly as before, and the routes take no decision for the tool.
 
@@ -452,9 +460,18 @@ Idempotency-Key: 0c51b7e2-8d4f-4a6b-b1c9-7e2f3a4d5c6b
   bridge, and such requests keep working unchanged.
 - Gul alone enforces origin and step-up rules. A tool is not required to
   refuse by `Aquarium-Origin` or `Aquarium-Auth-Strength`, and tool-side
-  enforcement is optional per tool.
+  enforcement is optional per tool. Under D54, Haeryong MAY reject repeated or
+  malformed `Aquarium-Origin` headers on non-discovery cockpit routes with
+  `400 INVALID_REQUEST` and generically deny every `op.Remote == false`
+  operation when `Aquarium-Origin: remote` is present with `403 FORBIDDEN`.
 - A tool MAY refuse a request whose headers are malformed or contradict the
   operation, with its own invalid-request error.
+- Gul MUST strip any client-supplied `Aquarium-*` headers on inbound external
+  requests across both UDS API routes and I6 reverse-proxy routes, and MUST
+  emit `Aquarium-Origin` (`local` or `remote`) at most once (exactly once for
+  forwarded user requests). Gul daemon-internal maintenance calls such as
+  `POST /api/v1/render-delivery/principal-end` MUST be sent without
+  `Aquarium-Origin: remote` (D54).
 - Gul never exposes these headers to a browser.
 
 ### 4.2 Headers and bounds
@@ -1131,17 +1148,52 @@ Before a tool records refs, the only shared join keys are the project and the
 commit: Gaori `git_revision`, Mulgae `head_oid`, Haeryong `exact_revision`
 and Sanho's `entries[].source.application_commit`. Podway exposes no commit.
 
-## 8. I6 — Untrusted content delivery
+## 8. I6 — Untrusted content delivery (`I6 v2`, D54)
 
-Haeryong keeps the renderer, because isolating content is the content
-owner's job. Gul's shell is the trusted parent.
+Haeryong owns the untrusted document artifacts and render-session leases; Gul
+owns the single external HTTPS gateway and trusted parent shell (D53, D54).
+Under D53, all Aquarium tools run Mac-local only (`network.remote_enabled:
+false` for Haeryong in steady-state Gul operation), and **only Gul exposes an
+external port** (Tailscale Serve).
+
+> **I6 v1 → I6 v2 cutover rule (D54, §1.3):** Interface Set revisions 1.0–1.5.1
+> defined **I6 v1** (`INIT-02` K2 baseline): per-version multi-origin
+> `content_origins` / `origin_bindings.remote`, one-use `/__haeryong/handoff`
+> form-POST, and `allow-same-origin` iframes. Master decision D54 advances I6
+> to **I6 v2** (breaking I6 v1; gated on the K2→K10 cutover in `E34-T4`) with
+> single-gateway opaque-sandbox proxying aligned to Haeryong `EPIC-017`
+> (`ADR-006`) and `EPIC-018` (Gate K10). I1–I5 and I7 remain `v1` unchanged for
+> all other tools.
 
 ### 8.1 Invariants
 
-- Every renderer origin is distinct from every Gul origin.
-- Rendered content never reaches Gul cookies, storage or APIs.
+- Rendered content executes exclusively inside a dual-isolated opaque (`null`)
+  origin sandbox, never sharing DOM, cookies, storage or credentials with any
+  Gul shell origin.
+- Gul's streaming reverse proxy for `/r/{session_token}/...`,
+  `/rd/{session_token}/...`, and `/__haeryong/loader.js` verifies the live UDS
+  peer UID and current Haeryong registration binding on every request, strips
+  all Gul cookies and authentication/control headers (`Cookie`, `Authorization`,
+  `Aquarium-*`, `X-Gul-*`, `X-Forwarded-*`) before forwarding to Haeryong over
+  UDS, reconstructs trusted server-owned `Aquarium-Shell-Origin`, and emits
+  `Aquarium-Origin` (`local` or `remote`) exactly once (D54).
+- Every proxied renderer response enforces a strict response-header allowlist
+  (e.g., `Content-Type`, `Content-Length`, `ETag`, `Last-Modified`,
+  `Accept-Ranges`, `Content-Range`, `Vary`), unconditionally strips/blocks
+  browser-control and credential-setting headers (`Set-Cookie`, `Location`,
+  `Refresh`, `Clear-Site-Data`, `Link`, `Alt-Svc`, `Access-Control-*`,
+  `Content-Security-Policy-Report-Only`), disables upstream redirect following
+  (never forwarding arbitrary upstream `3xx` `Location` redirects on Gul's
+  origin), and sets dual HTTP isolation headers owned by Gul:
+  `Content-Security-Policy: sandbox allow-scripts allow-forms allow-popups;
+  frame-ancestors 'self'`, `Cache-Control: no-store`, and
+  `X-Content-Type-Options: nosniff`.
+- Direct top-level document navigations to proxied renderer routes
+  (`Sec-Fetch-Dest: document`) are deflected by Gul so rendered content never
+  renders as a top-level Gul page.
 - No owner credential or Gul credential enters a frame, a URL or a message.
-- An origin is reserved per version and never reassigned to another version.
+  Capability tokens are stripped from all logical URLs, saved positions and
+  diagnostic logs.
 - Host controls stay outside the frame.
 - No general-purpose message bridge exists. The only channel is the viewer
   protocol's per-page channel (§8.2).
@@ -1150,58 +1202,85 @@ owner's job. Gul's shell is the trusted parent.
 
 ### 8.2 Viewer protocol
 
-Gul's shell implements Haeryong's viewer protocol; Haeryong's
+Gul's shell implements Haeryong's viewer protocol v3 (`ADR-006`); Haeryong's
 `docs/contracts/viewer-protocol.md` is the authority. The shell provides:
 
-- the sandboxed frame;
-- the one-use form-POST handoff to the renderer origin;
-- one sender-bound `MessageChannel` per rendered page for reader context:
-  selection, regions, navigation, and context transfer for Notes and Ask;
-- lease renewal and close for each render session;
-- invalidation on trash, purge and policy events.
+- the opaque sandboxed frame `<iframe sandbox="allow-scripts allow-forms
+  allow-popups">` (strictly omitting `allow-same-origin`,
+  `allow-popups-to-escape-sandbox`, and `allow-top-navigation-by-user-activation`)
+  loading published versions at `/r/{session_token}/...` and drafts at
+  `/rd/{session_token}/...` through Gul's single-gateway HTTPS proxy, with
+  `/__haeryong/loader.js` (`haeryong-loader-v3`);
+- one sender-bound `MessageChannel` per rendered page where the parent enforces
+  inbound `event.origin === "null" && event.source === iframe.contentWindow`,
+  binds `data-haeryong-session` + SHA-256 `session_proof` + one-time nonce +
+  generation, supports `N1` nested relative iframe hydration (`stack-diagram`),
+  and handles trusted-parent logical new-tab opening (`target="_blank"` /
+  `Ctrl/Cmd+Click`) with capability tokens stripped from logical URLs;
+- `RenderSessionLease` renewal, close, and 5-case `Idempotency-Key` recovery
+  (hash-only receipts never re-emit raw `session_token`): on an ambiguous/409
+  open, (a) when `session_id` is recoverable via producer outcome lookup
+  (`GET /api/v1/operations/{operation_id}`) or Gul's local principal journal,
+  Gul closes/deletes that exact `session_id` and reopens with a fresh key; (b)
+  when `session_id` remains permanently unrecoverable, Gul never synthesizes a
+  sessionless Close and instead follows the Gate K10 producer contract
+  (verified safe fresh-key reopen or bounded lease-expiry / principal-scoped
+  reconciliation);
+- invalidation on trash, purge, draft replace/authority loss, and policy events.
 
-Opening a render session is class `action` and `principal_bound`. The first
-open of a version reserves its origin permanently, so Gul never prefetches
-it. A top-level navigation inside the renderer is redirected to a Gul route.
+Opening a published or draft render session is class `action` and
+`principal_bound`. Gul opens a render session only on an explicit user view
+navigation, never in background prefetches.
 
-### 8.3 Content origins
+### 8.3 Content origins and single-gateway proxy routes
 
-- The renderer origin set is dynamic: the local pool, mapping upstreams and
-  remote mapping origins. Haeryong publishes it as `content_origins` in its
-  describe document.
-- The Library viewer document allows the published loopback HTTP renderer
-  origins for Gul.app and the published non-loopback HTTPS renderer origins
-  for Tailnet. Gul uses the selected set for `frame-src` and `form-action`.
-  Other documents and assets retain `form-action 'none'`.
-- The set can change while Haeryong runs. Haeryong documents how a change is
-  signalled. Without a signal, Gul re-reads the describe document before each
-  render-session open.
+- Legacy I6 v1 per-version `content_origins`, `origin_bindings.remote`,
+  `renderer_mappings`, `renderer_tailnet_first_required`,
+  `renderer_remote_unmapped`, `renderer_bind_conflict`, and `/__haeryong/handoff`
+  form-POST are retired under D54.
+- Published versions (`/r/{session_token}/...`), draft previews
+  (`/rd/{session_token}/...`), and `/__haeryong/loader.js` are served through
+  Gul's own HTTPS origin reverse proxy over Haeryong's local UDS, requiring
+  zero external Haeryong ports and zero per-version origin mappings.
 
 ### 8.4 Shell origins
 
-- Gul sends `Aquarium-Shell-Origin` on every call that opens or serves
-  rendered content. Haeryong uses it for the handoff check, the redirect
-  target and the delivery construction, and accepts only registered values.
+- Gul sends `Aquarium-Shell-Origin` on calls that open or serve rendered
+  content. Haeryong validates it against its registered shell-origin list.
 - The owner registers Gul's shell origins inside Haeryong through a local
   configuration plan. Gul cannot register itself as a parent.
-- Gul.app uses `http://127.0.0.1:17425` for the Library viewer. The Tailnet
-  viewer uses the configured Tailscale Serve HTTPS origin, with the port
-  included when it differs from 443. The owner registers the applicable
-  parent origins in Haeryong. Gul rejects renderer origins and handoff targets
-  that resolve to any Gul shell origin after normalization.
-- The desktop Library listener accepts a short-lived grant issued through
-  the pinned HTTPS desktop session. A separate nonpersistent WKWebView attaches
-  it to the Library main-frame document requests and keeps it in that frame's
-  memory for the dedicated Library API. The grant resolves to the original
-  live Gul session and loses authority when that session ends.
+- Remote Tailnet viewing uses Gul's configured Tailscale Serve HTTPS origin
+  (with the port included when it differs from 443).
+- For macOS desktop (`Gul.app`), prior K2 builds used a separate loopback HTTP
+  listener (`http://127.0.0.1:17425`, nonpersistent `WKWebView`, and
+  `X-Gul-Library-Grant`) solely to avoid mixed-content restrictions against
+  Haeryong's former plain-HTTP loopback renderers. Under D54, `E34-T4` runs a
+  macOS `WKWebView` spike verifying self-signed loopback HTTPS
+  (`https://127.0.0.1:<port>`) with `<iframe sandbox="allow-scripts allow-forms
+  allow-popups">` (`origin === "null"`) and `N1` nested relative iframe
+  hydration, resolving into one of two explicitly defined branches:
+  - **Branch A (Primary — Unified HTTPS shell):** Parent and proxied renderer
+    share `https://127.0.0.1:<port>` (`frame-ancestors 'self'`, parent CSP
+    `frame-src 'self'`), and Gul retires `libraryPort` (`17425`),
+    `DesktopLibrary` ingress, `X-Gul-Library-Grant`, and the separate-window
+    `WKWebView` navigation bounce.
+  - **Branch B (Fallback — Local-only `17425` listener retained if WebKit
+    blocks self-signed HTTPS opaque sandbox):** Gul mounts the opaque-sandbox
+    proxy routes (`/r/`, `/rd/`, `/__haeryong/loader.js`) on the
+    `http://127.0.0.1:17425` listener itself so parent and proxied renderer
+    share the `17425` origin (`frame-ancestors 'self'`, parent CSP
+    `frame-src 'self'`), keeps `X-Gul-Library-Grant` strictly excluded from
+    proxied subframes and upstream requests, and updates `library_darwin.m`
+    subframe navigation policy to admit only `/r/`·`/rd/`·`/__haeryong/loader.js`
+    subframes while continuing to block non-renderer Gul shell subframes.
 
-### 8.5 Remote reading
+### 8.5 Remote reading and Draft preview
 
-- First release: a version with a remote renderer mapping renders with Gul's
-  shell as the parent. A version without one is not rendered remotely; the
-  tool reports the feature as not ready and Gul offers the attachment
-  download.
-- A Gul-published sandbox origin family is not part of v1 (§12).
+- Under D54 and D55, every published version (`/r/{session_token}/...`) and
+  eligible draft (`/rd/{session_token}/...`) renders both locally and remotely
+  through Gul's single exposed Tailscale Serve HTTPS port, with zero per-version
+  remote mapping prerequisites. Attachment download remains available as an
+  explicit user action and fallback for non-HTML artifacts.
 
 ## 9. I7 — Tool registration
 
@@ -1317,15 +1396,15 @@ Comment, processing and review writes are recipient-agent reports and are not
 remote in the first release. No other Sorage operation is remote in the first
 release, whatever its manifest marks.
 
-Haeryong:
+Haeryong (amended by D55):
 
 | Scope | Operations |
 | --- | --- |
-| Remote from the start | Reads, Review, Revisit, Notes, reading positions, render sessions, job cancel |
-| Later | Imports and uploads, draft publish, finding decisions |
-| Conditional | AI-spending operations, only when `ai.enabled` is true and Master allows it |
+| Remote allowed | Reads (including Draft list/detail/files/history/linked-job reads projected through §11 field allowlists), Review, Revisit, Notes, reading positions, Published render sessions (`/r/`), Published file attachment downloads (`library-file`), Draft candidate file attachment downloads (`get-drafts-id-file`, `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`, zero inline HTML), Draft render sessions (`/rd/`, open/renew/close), `POST /api/v1/drafts/{id}/publish`, `POST /api/v1/drafts/{id}/reject` (`If-Match` + `Idempotency-Key`, closed `{}` body), job cancel |
+| Later | Finding decisions (and `EPIC-012` Wiki Manager operations once delivered and admitted) |
+| Conditional | AI-spending operations, only when `ai.enabled` is true and Master allows it (Mac-local remote-AI toggle defaulting `false`) |
 | Step-up in Gul | Trash, purge, note delete |
-| Mac-local only | All `admin_config` |
+| Mac-local only (`remote: false`) | Candidate replace (`PATCH /api/v1/drafts/{id}`), `uploads*`, `imports`, all `admin_config` (`configuration/plans`, `/commit`, `shell_origins`), `providers`, `session revoke` |
 | `local_only` | Everything under `/local/v1`, and commands that take a host path |
 
 ## 11. Sensitivity
@@ -1392,11 +1471,16 @@ Each tool documents the sensitivity of its fields. These rules bind Gul:
    contract is not set.
 4. **Sorage transport.** `uds` depends on Sorage's feasibility probe;
    otherwise `loopback-credential`.
-5. **Shell origins.** Gul E20-T2 selects `http://127.0.0.1:17425` for Gul.app
-   and the configured Tailscale Serve HTTPS origin for Tailnet (§8.4). The
-   interface header remains compatible with v1.
-6. **Gul-published sandbox origins.** Deferred, to be decided together with
-   wildcard origins.
+5. **Shell origins.** Gul E20-T2 selected `http://127.0.0.1:17425` for Gul.app
+   and the configured Tailscale Serve HTTPS origin for Tailnet (§8.4). Under
+   D54, `E34-T4` evaluates unifying desktop rendering onto Gul's main HTTPS
+   origin (`https://127.0.0.1:<port>`) via a `WKWebView` opaque-sandbox spike
+   (Branch A vs Branch B, §8.4).
+6. **Gul-published sandbox origins, superseded (D54).** Replaced by Gul's
+   single-gateway opaque-sandbox reverse proxy (`/r/`, `/rd/`,
+   `/__haeryong/loader.js`) on Gul's own HTTPS origin with dual `sandbox`
+   isolation (`origin === "null"`), requiring no wildcard origins or extra
+   ports.
 7. **Sanho `--refresh`.** Excluded in the first release. A refresh from the
    Mac-local origin may be revisited once Gul can declare the SSH agent
    variable.
@@ -1411,19 +1495,21 @@ Each tool documents the sensitivity of its fields. These rules bind Gul:
 The independent review left these questions to Master. Each item records its
 owner and any decision already made.
 
-10. **Renderer cookie scope (review R1-01).** On 2026-12-03 Master accepted
-    the residual risk that a browser may send the host-only Gul session
-    cookie to a renderer port on the same Tailnet hostname. Gul E20-T2
-    enforces exact `Origin` and authenticated HTTPS requests require
-    `Sec-Fetch-Site: same-origin`, `Sec-Fetch-Mode: cors` or `same-origin`,
-    and `Sec-Fetch-Dest: empty`. Gul rejects `Sec-Fetch-User`. The renderer
-    receives no Gul credentials through frame content, URLs or the viewer
-    channel. Haeryong TASK-014-03 owns renderer-side qualification.
-11. **Haeryong screen source (R2-05, R3-05).** Haeryong's TASK-015-03 hands
-    its screen source to a receiving Gul revision. Whether a Gul Task after
-    E21 receives it, or it stays a deferred obligation, is open. Owners: Gul
-    E32-T1, in Initiative INIT-08 (D45), records the answer before Haeryong
-    TASK-015-03 starts.
+10. **Renderer cookie scope (review R1-01), superseded for post-K10 delivery (D54).**
+    On 2026-12-03 Master accepted the K2 residual risk that a browser may send
+    the host-only Gul session cookie to a separate renderer port on the same
+    Tailnet hostname (defended in E20-T2 with strict `Origin` and `Sec-Fetch-*`
+    checks). Under D54 (Gate K10, `E34-T4`), separate renderer ports are
+    retired: Gul proxies `/r/`, `/rd/`, and `/__haeryong/loader.js` on its own
+    HTTPS origin, strips `Cookie` and all auth/control headers upstream,
+    enforces `CSP: sandbox allow-scripts allow-forms allow-popups;
+    frame-ancestors 'self'`, and isolates the frame at opaque origin `"null"`.
+11. **Haeryong screen source (R2-05, R3-05), closed (D53).** On 2026-12-18
+    Master settled Single-UI Ownership in Gul (D53): Gul owns all Aquarium tool
+    UIs natively and retires `vendor/haeryong-k2` / `frontend/consumable` in
+    `E34-T5`. Haeryong `EPIC-015` screen-source handover (`TASK-015-03`) is no
+    longer required, and `EPIC-012` delivers backend API/CLI/schema/manifest
+    surfaces only while Gul `E32-T1` builds the native Wiki Manager UI.
 12. **Protected interactions (R2-06).** Resolved by D48. Gul checks valid
     step-up before dispatching a Dolgorae `protected` interaction answer from
     `remote` and blocks dispatch if step-up is missing or expired. Mac-local
@@ -1459,7 +1545,7 @@ owner and any decision already made.
 Master's decisions, recorded as made. They are final for v1. D31–D39 were
 made after an independent review of the ten registration commits and are
 applied in this text. D40–D46 organize the delivery of the work into
-Initiatives. D47–D49 settle the step-up window, protected answers and requirement ownership. D50 adds Mac-local runtime opt-out controls for Dolgorae. D51 adds Interface Set v1 Rev 1.5.0 fields, amends D23 for post-`PANEL` operator-adopted digest pinning, and clarifies D49 for two-area preparation Epics. D52 resolves Haepari Q7's two-environment boundary (amending D14, D18 and D45), clarifies the §2.3 Haepari observer-read R1-40 mapping exception, and records `PATH` in §9 for Mulgae.
+Initiatives. D47–D49 settle the step-up window, protected answers and requirement ownership. D50 adds Mac-local runtime opt-out controls for Dolgorae. D51 adds Interface Set v1 Rev 1.5.0 fields, amends D23 for post-`PANEL` operator-adopted digest pinning, and clarifies D49 for two-area preparation Epics. D52 resolves Haepari Q7's two-environment boundary (amending D14, D18 and D45), clarifies the §2.3 Haepari observer-read R1-40 mapping exception, and records `PATH` in §9 for Mulgae. D53–D55 (Revision 1.6.0, 2026-12-18) establish Gul Single-UI Ownership, Single External Gateway, standalone Gul Epic `E34` (`E34-T1`..`E34-T5`, outside Initiatives ahead of `INIT-07`), I6 v2 single-gateway Opaque-Sandbox delivery and `Aquarium-Origin` hygiene, and §10 remote Haeryong Draft reads/download/preview/publish/reject promotion.
 
 | ID | Date | Decision |
 | --- | --- | --- |
@@ -1515,6 +1601,9 @@ Initiatives. D47–D49 settle the step-up window, protected answers and requirem
 | D50 | 2026-12-02 | Dolgorae runtime opt-out: D32 remains the default when enabled (`dolgorae_enabled=true`, `dolgorae_auto_start=true`), and Gul still never terminates `dolgorae serve`. The Mac desktop shell exposes live-applied `dolgorae_enabled` and `dolgorae_auto_start` host controls. Disabling Dolgorae skips executable discovery, auto-start and health polling and fails closed on Dolgorae session RPCs; Dolgorae absence or disablement never blocks initial setup, Workspace browsing and registration, local Workspace views or any other registered cockpit tool |
 | D51 | 2026-12-05 | Interface Set v1 Rev 1.5.0, D23 post-`PANEL` pin amendment and two-area preparation ownership: adds closed additive I4 `read_schemas[]` fields `target`, `route` and `variants` with `(route, command)` uniqueness, non-empty `variants` (preserving `schemas` + informational `selector` with `declared ∩ registered` intersection for Rev 1.0–1.4 compatibility while forbidding `selector` with single `schema`), normalized string, integer or `null` `selector_value` matching, `declared ∩ registered` schema intersection, fixed neutral non-repo `cwd` for `target: "none"`, and required-read completeness fail-closed checks. Amends D23's closing sentence: once `PANEL` ships, `podway version --json --read-schemas` replaces the hardcoded interim read set (retaining exact-pin interim fallback only for a recognized pre-`PANEL` `v0.2.19` identity via two-step `--identity` probing), while Gul continues to retain an operator-adopted `contract_manifest_digest` pin verified against both `--identity` and `--read-schemas` (updated via Settings UI's operator-confirmed digest-adoption flow under DF-057). Clarifies D49 for two-area preparation Epics such as E22: the first Task of each area owns that area's detailed requirements and contract adoption (`E22-T1` for Workflows/Podway and shared Rev 1.5.0 contracts; `E22-T5` for Checks/Gaori) |
 | D52 | 2026-12-09 | Interface Set v1 Rev 1.5.1, Haepari Q7 two-environment resolution, §2.3 R1-40 observer-read mapping, and §9 Mulgae `PATH`: amends D14, D18 and D45 to close Haepari Q7 (specification item 1). In production `Gul.app`, the operator registers the system-installed Haepari used across local development (`state root` and pinned `installation_id`) in Settings for read-only observation (D14, no hardcoded path); upgrading or restarting the system Haepari controller stays outside both Haepari `EPIC-011` and Gul (D33) under separate Master authorization. All development, automated testing, qualification and acceptance runs (every `E26` and `E27` run, including real Mulgae runs setting `HAEPARI_HOME` to the isolated root) use isolated temporary Haepari installations exclusively and never connect to, query, or mutate the shared system installation (read-only metadata snapshots for protected-tree checks remain permitted). Clarifies §2.3 Haepari mapping for R1-40: when an observer read operation's manifest error table declares `action_class: "unavailable"`, Gul maps native `retry: "reconcile"` to class `unavailable` (`retryable: false`) by action class rather than rejecting classification. Records `PATH` in §9 for Mulgae under existing D29 declared environment passthrough |
+| D53 | 2026-12-18 | Gul Single-UI Ownership, Single External Gateway, standalone Gul Epic `E34` (`E34-T1`..`E34-T5`), D45/D49 amendments, and `INIT-08` update: Gul owns its unified design system and all 9 Aquarium tool UIs natively (including Haeryong Library, Published Reader, Local/Remote Draft Reader, and upcoming `EPIC-012` Wiki Manager), retiring `vendor/haeryong-k2` / `frontend/consumable` and closing specification item 11 (`R2-05`/`R3-05`, zero `EPIC-015` screen-source handover). Only Gul exposes an external port (Tailscale Serve); Haeryong and all sibling tools run Mac-local only (`network.remote_enabled: false`). Amends D43 and D45 while preserving the eight-Initiative registry (`INIT-01`..`INIT-08`) and all existing permanent IDs (`E18`..`E33`): registers one standalone Gul Epic **`E34`** (`E34-T1`..`E34-T5`, outside every Initiative under D45) between Completed `INIT-06` (`E29`) and Planned `INIT-07` (`E30`), while Haeryong executes `EPIC-017` (Completed `ff385c1`) and `EPIC-018` independently offline outside Initiatives (zero D44 conflict because no Initiative is active). Within `E34`, `K10`-independent Tasks `E34-T1`..`E34-T3` may execute ahead of Gate K10; `E34-T4` requires whole-Epic Gate K10 (`Haeryong EPIC-017` + `EPIC-018` Completed) before entry, and no other Gul Epic may interleave while `E34` is open. Extends D49 requirement/ADR/architecture ownership to `E34` (`E34-T1` for external access/diagnostics/errors and `E34` baseline; `E34-T2` for design system; `E34-T4` for Gate K10 I6 v2 contract and `REQ-COCKPIT-014`/`015` updates). Amends `INIT-08` (`E32-T1` and Gate `K8`) so `EPIC-012` delivers backend API/CLI/schema/manifest only and `E32-T1` builds Gul's native Wiki Manager UI |
+| D54 | 2026-12-18 | **I6 v2** (§1.3 breaking I6 cutover gated on K10, while I1–I5 and I7 stay `v1`): single-gateway Opaque-Sandbox rendering, `Aquarium-Origin` & proxy response hygiene, and `libraryPort` (`17425`) Branch A/B disposition. Replaces I6 v1 per-version multi-origin `content_origins` / `origin_bindings.remote` / `/__haeryong/handoff` form-POST with Gul's HTTPS streaming reverse proxy (`/r/{token}/...`, `/rd/{token}/...`, `/__haeryong/loader.js`), verifying live UDS peer UID and registration binding, stripping `Cookie`/`Authorization`/`Aquarium-*`/`X-Gul-*`/`X-Forwarded-*` upstream, reconstructing trusted `Aquarium-Shell-Origin`, emitting `Aquarium-Origin` once (`principal-end` omits `Aquarium-Origin: remote`), enforcing a strict response-header allowlist (blocking `Set-Cookie`/`Location`/`Refresh`/redirects) plus `CSP: sandbox allow-scripts allow-forms allow-popups; frame-ancestors 'self'`, `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `Sec-Fetch-Dest: document` top-level deflection, and `ViewerChannel` v3 (`event.origin === "null"`, `session_proof`, nonce/generation, `N1` nested relative iframes, trusted-parent logical new-tab with stripped capability tokens, 5-case lease recovery separating recoverable vs permanently unrecoverable `session_id`). Admits Haeryong's optional strict `Aquarium-Origin` validation (`400`) and generic `!op.Remote` refusal (`403`) under §4.1. Directs `E34-T4` to resolve the macOS `WKWebView` spike into Branch A (unified `https://127.0.0.1:<port>`, retiring `17425`/`X-Gul-Library-Grant`) or Branch B (mounting `/r/`, `/rd/`, `/__haeryong/loader.js` directly on `http://127.0.0.1:17425` with same-origin `frame-ancestors 'self'`, grant-stripped subframes, and updated `library_darwin.m` subframe policy) |
+| D55 | 2026-12-18 | §10 Haeryong Remote Draft policy promotion: admits Draft reads (list/detail/files/history/linked jobs via §11 allowlist DTOs), Draft candidate file attachment downloads (`get-drafts-id-file`, `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`, zero inline HTML), Draft render sessions (`/rd/{token}/...` open/renew/close), `POST /api/v1/drafts/{id}/publish`, and dedicated `POST /api/v1/drafts/{id}/reject` (`class: "action"`, `remote: true`, `If-Match` + `Idempotency-Key`, closed `{}` body) on `remote` origin under D16/§10. Keeps candidate replace (`PATCH /api/v1/drafts/{id}`), `uploads*`, `imports`, all `admin_config` (`configuration/plans`, `/commit`, `shell_origins`), `providers`, and `session revoke` strictly Mac-local (`remote: false`) |
 
 D11 stands for explicit refs as well: Podway accepted excluding them from its
 request identity. The area order of Gul's cockpit Epics (replaced by the
@@ -1611,6 +1700,43 @@ mapping for R1-40 so observer read operations declaring
 `retry: "reconcile"` to `unavailable` (`retryable: false`) by action class.
 Records `PATH` in §9 for Mulgae under D29.
 
+### Revision 1.6.0 (D53–D55, standalone Gul Epic `E34`)
+
+Master decisions D53–D55 (2026-12-18) align the interface set with Haeryong
+`EPIC-017` (`ADR-006`) and `EPIC-018` (Gate K10) while keeping I1–I5 and I7
+unchanged and v1-compatible for all eight other tools:
+
+- **D53 (Single-UI Ownership, Single External Gateway & Standalone `E34`):**
+  Gul owns its unified design system and all nine Aquarium tool UIs natively,
+  retiring `vendor/haeryong-k2` / `frontend/consumable` and closing §12 item 11
+  (`R2-05`/`R3-05`). Only Gul exposes an external Tailscale Serve port; all
+  sibling tools run Mac-local only (`network.remote_enabled: false`). Registers
+  standalone Gul Epic `E34` (`E34-T1`..`E34-T5`, outside Initiatives under D45)
+  between Completed `INIT-06` and Planned `INIT-07`, preserving `INIT-01`..
+  `INIT-08` intact and amending `INIT-08` (`E32-T1`, Gate K8) for Gul-native
+  `EPIC-012` Wiki Manager UI.
+- **D54 (I6 v2 Opaque-Sandbox Reverse Proxy & `Aquarium-Origin` Hygiene):**
+  Advances I6 to **I6 v2** under §1.3 (breaking K2 I6 v1; gated on Gate K10 in
+  `E34-T4`) with Gul's HTTPS streaming reverse proxy (`/r/{token}/...`,
+  `/rd/{token}/...`, `/__haeryong/loader.js`), live UDS peer-UID/binding
+  verification, upstream stripping of cookies/auth/`Aquarium-*` headers,
+  trusted `Aquarium-Shell-Origin` reconstruction, single `Aquarium-Origin`
+  emission (`principal-end` omitting `Aquarium-Origin: remote`), strict
+  response-header allowlist blocking `Set-Cookie`/`Location`/`Refresh`/
+  redirects, dual opaque-sandbox isolation (`origin === "null"`), top-level
+  `Sec-Fetch-Dest: document` deflection, `ViewerChannel` v3 (`session_proof`,
+  nonce/generation, `N1` nested relative iframes, logical new tabs, 5-case
+  lease recovery), optional Haeryong `400`/`403` enforcement under §4.1, and
+  the `E34-T4` `WKWebView` Branch A/B disposition for `libraryPort` (`17425`).
+- **D55 (§10 Remote Draft Promotion):** Admits Draft reads (list/detail/files/
+  history/linked jobs via §11 allowlist DTOs), Draft candidate file attachment
+  downloads (`get-drafts-id-file`, `Content-Disposition: attachment`,
+  `X-Content-Type-Options: nosniff`), Draft render sessions (`/rd/`),
+  `POST /api/v1/drafts/{id}/publish`, and `POST /api/v1/drafts/{id}/reject`
+  (`If-Match` + `Idempotency-Key`, closed `{}` body) on `remote` origin, while
+  keeping `PATCH /api/v1/drafts/{id}`, `uploads*`, `imports`, `admin_config`,
+  `providers`, and `session revoke` strictly Mac-local (`remote: false`).
+
 ## Appendix B: Changes from the direction draft
 
 Each row names a change folded into this document and where it landed.
@@ -1659,7 +1785,8 @@ Each row names a change folded into this document and where it landed.
 | Mulgae | Lineage returned by the owning tool | §7.7 |
 | Haeryong | Refs outside the payload digest; `git_commit` as a list; deep links are not refs | §7.7 |
 | All tools | Native ref forms | §7.8 |
-| Haeryong | Viewer protocol; `content_origins`; shell-origin registration; fixed loopback origin; render-session open is an action; remote reading | §8 |
+| Haeryong | I6 v1 (K2, retired post-K10 by I6 v2 under D54): viewer protocol v1; `content_origins`; shell-origin registration; fixed loopback origin; render-session open is an action; per-version remote reading | §8 (v1 historical) |
+| Haeryong, D53–D55 | I6 v2 (post-K10, Rev 1.6.0): single-gateway HTTPS opaque-sandbox reverse proxy (`/r/`, `/rd/`, `/__haeryong/loader.js`); strict request/response header allowlists and no upstream redirect following; `ViewerChannel` v3 (`origin === "null"`, `session_proof`, `N1` nested iframes, 5-case lease recovery); Branch A/B `17425` disposition; `Aquarium-Origin` hygiene; §10 remote Draft reads, attachment download, `/rd/`, publish, and `POST .../reject` | §1.3, §4.1, §8, §10, §12 |
 | Sorage, Mulgae | No tool HTML on Gul's origin; provider text inert | §3.5, §8.1, §11 |
 | Dolgorae, Haepari, Haeryong, Podway, Mulgae, Sorage, D14 | Per-tool registration fields; one instance per tool | §9 |
 | Sanho, D27, D29 | Bare-document mapping and error table; working-directory target; handshake argv; `network_flags` and `local_effects`; narrowed side-effect rule; validity flags; cadence and `GIT_OPTIONAL_LOCKS=0`; lower-bound pin; no refs; application-commit join key | §2.3, §2.4, §6.1, §6.3, §6.4, §6.8, §7.7, §7.8, §9 |

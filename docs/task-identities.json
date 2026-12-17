@@ -164,6 +164,11 @@
     { "id": "E32-T1", "roadmapPresence": "required" },
     { "id": "E32-T2", "roadmapPresence": "required" },
     { "id": "E32-T3", "roadmapPresence": "required" },
-    { "id": "E33-T1", "roadmapPresence": "required" }
+    { "id": "E33-T1", "roadmapPresence": "required" },
+    { "id": "E34-T1", "roadmapPresence": "required" },
+    { "id": "E34-T2", "roadmapPresence": "required" },
+    { "id": "E34-T3", "roadmapPresence": "required" },
+    { "id": "E34-T4", "roadmapPresence": "required" },
+    { "id": "E34-T5", "roadmapPresence": "required" }
   ]
 }

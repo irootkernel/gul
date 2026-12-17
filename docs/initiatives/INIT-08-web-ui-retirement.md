@@ -7,7 +7,7 @@
 | Package | Gul E32 (preparation, ending with the Gul release) → Haeryong EPIC-015; Sorage EPIC-027 → Gul E33 (integration and verification) |
 | Acceptance Task | Gul E33-T1 |
 | Index | [Initiatives](README.md) |
-| Dossier | [Cockpit](../todo/GUL-COCKPIT.md), Section 4.9 |
+| Dossier | [Cockpit](../todo/GUL-COCKPIT.md), Section 4.9 (consumable screen-package refresh and `R2-05`/`R3-05` handover clauses superseded by D53 and this file) |
 
 ## 1. Capability
 
@@ -23,8 +23,8 @@
 
 | Repository | Epic | Phase | Role | Registered by |
 | --- | --- | --- | --- | --- |
-| Gul | E32 Prepare the web UI retirement and the Gul release: E32-T1 Haeryong screen package refresh with the EPIC-012 surfaces, and the R2-05/R3-05 answer; E32-T2 parity preflights for Haeryong and Sorage; E32-T3 the Gul release through `$aquarium:release-handler` | Preparation | Consumer | Gul plan registration (amended for D40–D46) |
-| Haeryong | EPIC-015 retirement: TASK-015-05 assembled cockpit profile with a real Gul shell (its first Task, run against the E32 release); TASK-015-01 browser-driven verification moved off the trusted UI; TASK-015-02 trusted UI serving, Browser Connect pairing and browser-only configuration removed; TASK-015-03 Companion retired and screens handed to Gul; TASK-015-04 headless release qualified through a real Gul release | Tool | Producer | haeryong `c55db15` |
+| Gul | E32 Prepare the web UI retirement and the Gul release: E32-T1 Gul-native `EPIC-012` Wiki Manager UI wired into the `E34-T5` reserved slot over Haeryong's backend API/CLI/schema/manifest (no consumable screen build; R2-05/R3-05 closed by D53); E32-T2 parity preflights for Haeryong and Sorage (and non-contiguous `Release scope:` validator support); E32-T3 the Gul release through `$aquarium:release-handler` | Preparation | Consumer | Gul plan registration (amended for D40–D46, D53) |
+| Haeryong | EPIC-015 retirement: TASK-015-05 assembled cockpit profile with a real Gul shell (its first Task, run against the E32 release); TASK-015-01 browser-driven verification moved off the trusted UI; TASK-015-02 trusted UI serving, Browser Connect pairing and browser-only configuration removed; TASK-015-03 Companion retired (screen-source handover retired under D53); TASK-015-04 headless release qualified through a real Gul release | Tool | Producer | haeryong `c55db15` (amended for D53) |
 | Sorage | EPIC-027 Web UI retirement (intended v0.2.0): TASK-184 parity evidence, ADR-0043 and client obligations; TASK-185 `sorage web` removed; TASK-186 source and build removed; TASK-187 journeys re-homed; TASK-188 v0.2.0 qualification and upgrade drill | Tool | Producer | sorage `491fffc` |
 | Gul | E33 Accept Gul-only use: E33-T1 INIT-08 acceptance | Integration and verification | Consumer, acceptance | Gul plan registration (amended for D40–D46) |
 
@@ -49,24 +49,34 @@ Decisions: D15, D18, D21, D39, D45, D46. External members: none.
 - INIT-07 is Completed.
 - Master authorizes INIT-08, and separately authorizes the Gul release of
   E32-T3 through its release workflow.
-- Haeryong EPIC-012 is Completed, with a consumable screen build that
-  includes its surfaces.
+- Haeryong EPIC-012 is Completed, delivering its backend API, CLI,
+  configuration, schema, and `operation-manifest.json` surfaces (zero Haeryong
+  web UI screens required under D53).
 
 ## 5. Acceptance
 
 ### 5.1 E32 exit: refresh, preflights and the release
 
-- E32-T1 mounts the delivered Haeryong screen build that includes the EPIC-012
-  surfaces, pinned by version and digest, and records Master's answer to
-  R2-05/R3-05 (specification item 11): whether a Gul Task receives
-  Haeryong's screen source at TASK-015-03, or it stays a deferred obligation.
+- E32-T1 implements Gul's native `EPIC-012` Wiki Manager UI (provider status,
+  gate outcomes/evidence, owner approvals, persona/note management, and manager
+  proposals) into the navigation/view slots reserved by `E34-T5`,
+  pinned to Haeryong `EPIC-012`'s delivered schema/manifest digests. Remote
+  exposure is bounded strictly to operations admitted into Interface Set §10 by
+  Master decision upon `EPIC-012` delivery, marked `remote: true` in Haeryong's
+  manifest, and permitted by the tool registration's remote toggle; `providers`
+  and non-admitted actions remain Mac-local only (`remote: false`).
+  Specification item 11 (`R2-05`/`R3-05`, screen-source handover) is closed as
+  retired by D53.
 - E32-T2 runs the parity preflight Haeryong's EPIC-015 defines against the
-  release candidate: Library, search and Reader; Review and Notes; import and
-  download; Drafts and Maintenance; the EPIC-012 wiki-manager surfaces;
-  Settings; Lifecycle. Each is Pass, Fail or Indeterminate, with evidence. It
-  repeats the INIT-06 Handoff and Memo journeys for Sorage. The records go to
-  both tools; a Fail or Indeterminate keeps Haeryong's TASK-015-01 from
-  starting under Haeryong's own rule.
+  release candidate: Library, search and Reader; Review, Revisit and Notes;
+  import and download; Drafts and Maintenance; the EPIC-012 wiki-manager
+  surfaces; Settings; Lifecycle. Each is Pass, Fail or Indeterminate, with
+  evidence. It repeats the INIT-06 Handoff and Memo journeys for Sorage. It
+  also extends `scripts/check-sot.mjs` and `scripts/test-sot.mjs` so Roadmap §8
+  `Release scope:` can express non-contiguous completed Epic sets (e.g.,
+  `E0..E31, E34`) before `E32-T3` cuts the release. The records go to both
+  tools; a Fail or Indeterminate keeps Haeryong's TASK-015-01 from starting
+  under Haeryong's own rule.
 - E32-T3 produces the Gul release through `$aquarium:release-handler`, with
   local directory import and file download covered (TASK-015-03 waits for
   them), and records its identity for both tools.
@@ -78,21 +88,32 @@ Decisions: D15, D18, D21, D39, D45, D46. External members: none.
 - Sorage v0.2.0 (the delivered EPIC-027 build), pinned, with an isolated home
   migrated from a v0.1.7 home.
 - Haeryong's delivered EPIC-015 build without its web UI or Companion,
-  pinned, with an isolated profile migrated from the EPIC-014 build.
+  pinned, with an isolated profile migrated from the Gate K10 (`EPIC-018`)
+  profile baseline (preserving historical K2 `EPIC-014` schema rev 31
+  continuity).
 - A remote phone browser and Gul.app. No real `~/.sorage` or Haeryong
   profile.
 
 ### 5.3 E33-T1 scenarios
 
 1. **Upgrades.** Upgrade the isolated Sorage home from v0.1.7 to v0.2.0 and
-   the Haeryong profile from the EPIC-014 build to the EPIC-015 build.
-   Expected: Gul re-reads identities, shows both compatible, and every
-   INIT-06 and INIT-02 journey still passes.
+   the Haeryong profile from the Gate K10 (`EPIC-018`) build to the EPIC-015
+   build. Expected: Gul re-reads identities, shows both compatible, and every
+   INIT-06, non-superseded INIT-02, and `E34-T5` ([Overhaul](../todo/GUL-OVERHAUL.md)
+   §3) journey still passes.
 2. **Sorage only through Gul.** Run every INIT-06 scenario. Expected: pass,
    with the former Web UI routes absent (`sorage web` gone).
-3. **Haeryong only through Gul.** Run every INIT-02 scenario and the
-   EPIC-012 wiki-manager journeys, local and remote. Expected: pass, with the
-   trusted UI routes, Browser Connect pairing and the Companion absent.
+3. **Haeryong only through Gul.** Run all non-superseded INIT-02 Library
+   journeys (search, references, Review, Revisit, Notes, reading position,
+   Lifecycle, local intake, Dolgorae-optional), the `E34-T5` ([Overhaul](../todo/GUL-OVERHAUL.md)
+   §3.2) single-gateway opaque-sandbox rendering and Local/Remote Draft Reader
+   journeys (superseding INIT-02 S2–S4 per-version mapping and separate-origin
+   checks under D54/D55), and the `EPIC-012` Wiki Manager journeys: locally for
+   all supported surfaces and remotely strictly for operations admitted under
+   §10, marked `remote: true` in Haeryong's manifest, and enabled by Gul's
+   remote toggle (with non-admitted operations such as `providers` failing
+   closed `403` remotely). Expected: pass, with the trusted UI routes, Browser
+   Connect pairing, and Companion absent.
 4. **Local intake without the Companion.** Import a directory and download a
    file in Gul.app. Expected: pass through Gul's native dialogs.
 5. **Removed surfaces stay removed.** Request each removed web route and the
@@ -100,8 +121,15 @@ Decisions: D15, D18, D21, D39, D45, D46. External members: none.
 
 ### 5.4 Negative, security and privacy checks at the remote boundary
 
-All INIT-02 and INIT-06 remote-boundary checks repeat on the upgraded builds.
-No interim owner bearer remains usable after pairing is removed.
+All INIT-06 remote-boundary checks, all non-superseded INIT-02 remote-boundary
+checks (host-path suppression, escaped untrusted text, zero credential/secret
+leakage), and all `E34-T5` ([Overhaul](../todo/GUL-OVERHAUL.md) §3.3) I6 v2
+single-gateway opaque-sandbox proxy and remote Draft/Wiki-Manager boundary
+checks (superseding INIT-02 §5.3 separate-renderer-origin and
+shared-Tailnet-port cookie checks under D54) repeat on the upgraded builds.
+Remote calls to Mac-local `EPIC-012` operations (including `providers`) and
+Draft `PATCH`/uploads/imports/`admin_config` fail closed (`403`). No interim
+owner bearer remains usable after pairing is removed.
 
 ### 5.5 Absence, busy and incompatibility states
 
@@ -121,29 +149,32 @@ Initiatives are complete.
 
 ## 7. Open decisions and risks
 
-- **R2-05/R3-05, specification item 11 (deferred Master question).** Who
-  receives Haeryong's screen source at TASK-015-03: a Gul Task after E21, or a
-  deferred obligation. Recorded here by D45; E32-T1 records the answer.
+- **R2-05/R3-05, specification item 11 (closed by D53).** Retired on
+  2026-12-18: Gul owns all Aquarium tool UIs natively (standalone Gul Epic
+  `E34`, `E34-T5` retires `vendor/haeryong-k2` / `frontend/consumable`), so no
+  screen source handover occurs at `TASK-015-03`.
 - **Release authority.** E32-T3 needs Master's release authorization, and
   E18-T1's release-scope rule (D24) must say which Tasks that release counts.
 - **Coordination note: Haeryong's plan.** It still records TASK-015-05 as
   paired with the earlier Gul E21-T6 against an E21 build (D39). Under D45
   the gate runs inside EPIC-015 against the E32 release. Gul does not change
   it (D41); the coordinator has Haeryong correct it in its own amend.
-- **Refreshed screen build.** Haeryong publishes no screen build after
-  TASK-015-03. Whether EPIC-012 delivers a consumable screen build with its
-  surfaces is not established in Haeryong's plan; K8 needs one.
+- **EPIC-012 API-only delivery (settled by D53).** Haeryong `EPIC-012` delivers
+  backend API, CLI, configuration, schema, and `operation-manifest.json`
+  surfaces only (no consumable screen build); Gul `E32-T1` owns the native
+  Wiki Manager UI.
 - **Handoff compose (specification item 14)** decides whether Sorage's
   retirement removes or re-homes those journeys (Sorage TASK-184, TASK-187).
 
 ## 8. Coordination
 
-- At E32 start: a notice to Haeryong that K8 is satisfied and which screen
-  build Gul mounts, at Master's direction.
+- At E32 start: a notice to Haeryong that K8 is satisfied and which
+  `EPIC-012` schema/manifest digests Gul's native Wiki Manager UI pins, at
+  Master's direction.
 - At Haeryong EPIC-015 start, after E32 is complete: a Handoff to Haeryong
   with INIT-08, D45's rule that TASK-015-05 runs inside EPIC-015 against the
-  E32 release, the release identity, the E32-T2 preflight record, and
-  Master's answer to item 11 if given.
+  E32 release, the release identity, the E32-T2 preflight record, and D53's
+  closure of item 11 (`R2-05`/`R3-05`, zero screen-source handover).
 - At Sorage EPIC-027 start: a Handoff to Sorage with INIT-08, the INIT-06
   parity record and the E32-T2 Sorage preflight, the release identity,
   scenarios 2 and 1, and the request for the delivered v0.2.0 identity.
@@ -153,3 +184,4 @@ Initiatives are complete.
 | Date | Entry |
 | --- | --- |
 | 2026-11-29 | Registered under D40–D46 |
+| 2026-12-18 | Amended under D53–D55: retains Order 8 of 8; retired consumable screen package mount and `R2-05/R3-05` screen-source handover; updated Gate K8, `E32-T1`–`E32-T2`, and `E33-T1` to Gul-native `EPIC-012` Wiki Manager UI over Haeryong backend API/CLI/schema/manifest and `E34-T5` I6 v2 single-gateway acceptance checks |

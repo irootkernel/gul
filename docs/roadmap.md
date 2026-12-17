@@ -3,9 +3,9 @@
 | Field | Value |
 | --- | --- |
 | Role | Sole authority for task identity, order, status, dependencies, and phase |
-| Revision | 2026-12-02 Registered D50 and E20-T0 for Dolgorae-optional cockpit operation in INIT-02 after Epic E19 and INIT-01 completion (`6c33308`). E18..E33 were registered on 2026-11-29 under D31..D46 |
+| Revision | 2026-12-18 Registered D53–D55, Interface Set v1.6.0 (I6 v2), and standalone Gul Epic `E34` (`E34-T1`..`E34-T5`, Gate K10 at `E34-T4`) outside Initiatives ahead of INIT-07 after INIT-06 completion (`a12fc60`/`f4f2bd4`), and amended INIT-08 (`E32-T1`, Gate K8) for Gul Single-UI Ownership. Earlier: 2026-12-02 D50/E20-T0 (`6c33308`); 2026-11-29 E18..E33 under D31..D46 |
 | Active Task | None |
-| Next | E30-T1 |
+| Next | E34-T1 |
 | Required provider | Dolgorae v2 daemon over the verified local Unix socket by default (D32); from E20-T0 onward Dolgorae is optional at runtime and can be disabled or set to manual start without blocking other cockpit areas (D50) |
 
 The E14 assembly and E2-T0 published v0.1.3 qualification are historical. Section 6 records the cutover shipped in Gul v0.1.0.
@@ -78,7 +78,7 @@ and assembled actual-provider acceptance; earlier Tasks must not defer correctne
 
 Execute one complete Epic at a time in Section 3 order. The required sequence is:
 
-`E0 (Completed) -> E12 -> E1 -> E13 -> E3 -> E4 -> E5 -> E6 -> E7 -> E8 -> E14 -> E2 -> E15 -> E17 -> E16 -> E18 -> E19 -> E20 -> E21 -> E22 -> E23 -> E24 -> E25 -> E26 -> E27 -> E28 -> E29 -> E30 -> E31 -> E32 -> E33`
+`E0 (Completed) -> E12 -> E1 -> E13 -> E3 -> E4 -> E5 -> E6 -> E7 -> E8 -> E14 -> E2 -> E15 -> E17 -> E16 -> E18 -> E19 -> E20 -> E21 -> E22 -> E23 -> E24 -> E25 -> E26 -> E27 -> E28 -> E29 -> E34 -> E30 -> E31 -> E32 -> E33`
 
 Epic numbers are permanent identities, not priority numbers. Section 4 groups
 all first-release member Tasks by Epic in that same order. Within an Epic, use
@@ -93,12 +93,16 @@ Epic, unfinished member predecessors determine order rather than blocking entry.
 An unavailable external gate leaves the Epic Planned and the active slot empty.
 This planning amendment is not permission to execute or commit any member Task.
 
-The cockpit Epics E18..E33 are numbered in execution order and grouped by
-the [cockpit Initiatives](initiatives/README.md) (D43, D46). Each Initiative
-is one package of whole Epics: an optional Gul preparation Epic, the tool
-Epics it names, and a closing Gul integration and verification Epic whose
-last Task is the Initiative acceptance (D42). One Initiative is active at a
-time, and Initiatives run in order (D44):
+The Initiative-owned cockpit Epics E18..E33 are grouped by the eight
+[cockpit Initiatives](initiatives/README.md) (D43, D46). Each Initiative is one
+package of whole Epics: optional Gul preparation Epics, the tool Epics it names,
+and a closing Gul integration and verification Epic whose last Task is the
+Initiative acceptance (D42). One Initiative is active at a time, and Initiatives
+run in order (D44). Standalone Gul Epic `E34` (`E34-T1`..`E34-T5`,
+[Overhaul](todo/GUL-OVERHAUL.md)) stays outside every Initiative under D45 and
+D53, executing between Completed `INIT-06` (`E29`) and Planned `INIT-07` (`E30`)
+while `Active Initiative: None` (so Haeryong's independent offline `EPIC-018`
+causes zero D44 conflict):
 
 | Initiative | Gul preparation Epic | Tool Epics between them | Gul integration and verification Epic | Acceptance Task |
 | --- | --- | --- | --- | --- |
@@ -111,17 +115,19 @@ time, and Initiatives run in order (D44):
 | [INIT-07 Cross-tool correlation](initiatives/INIT-07-cross-tool-correlation.md) | E30 | Podway XREFS; Gaori CTXRF; Sorage EPIC-028 | E31 | E31-T2 |
 | [INIT-08 Web UI retirement](initiatives/INIT-08-web-ui-retirement.md) | E32 | Haeryong EPIC-015; Sorage EPIC-027 | E33 | E33-T1 |
 
-Gates name whole Epics only (D46): a Gul integration Epic enters when the
-tool Epics before it in its Initiative are Completed in their own roadmaps,
-with the delivered builds Gul pins (Section 2.3). Task-level dependencies
-inside a tool repository stay that repository's business. While the tool
-Epics of the active Initiative run, Gul has no active cockpit Epic and the
-active Task slot stays empty. The no-interleaving rule is unchanged: an Epic
-never starts while another is unfinished. The Initiative files record each
-Initiative's tool members, entry criteria, acceptance scenarios and
-Handoffs; they never own a Task's status, which stays here. Changing the
-package or the Initiative order needs a recorded amendment of the Initiative
-index and of this sequence together.
+Gates name whole Epics only (D46): a Gul integration Epic (or gated standalone
+Task `E34-T4`) enters when the whole tool Epics it depends on are Completed in
+their own roadmaps, with the delivered builds Gul pins (Section 2.3).
+Task-level dependencies inside a tool repository stay that repository's
+business. While the tool Epics of an active Initiative run, Gul has no active
+cockpit Epic and the active Task slot stays empty. Inside standalone `E34`,
+`K10`-independent Tasks `E34-T1`..`E34-T3` may execute before Gate `K10` closes,
+`E34-T4` requires Gate `K10` satisfied before entry, and the no-interleaving
+rule is unchanged: no other Gul Epic may start while `E34` is unfinished. The
+Initiative files record each Initiative's tool members, entry criteria,
+acceptance scenarios and Handoffs; they never own a Task's status, which stays
+here. Changing the package or the Initiative order needs a recorded amendment
+of the Initiative index and of this sequence together.
 
 ### 1.2 Permanent identity registry and Active Task pointer
 
@@ -262,7 +268,7 @@ Phases:
 - Post-release: E2, E15, E17 and E16 retain this label relative to released v0.1.3.
   The rebuild uses unpublished v0.1.4/Gul candidates through Gates A..D;
   the label neither requires v0.1.4 publication first nor grants live approval.
-  The cockpit Epics E18..E33 also use this label; they follow released Gul v0.1.0.
+  The cockpit Epics E18..E34 also use this label; they follow released Gul v0.1.0.
 - Deferred: write continuation and separate Gorae integration. Read-only Podway
   observation belongs to E22.
 
@@ -270,8 +276,9 @@ Phases:
 
 Master accepted the direction that makes Gul the single Aquarium cockpit and
 the [Aquarium interface set v1](aquarium-interfaces/README.md), whose
-Appendix A records decisions D1..D50. Every cockpit gate names whole tool
-Epics being Completed in their owning roadmaps, never a Task (D46). A
+Appendix A records decisions D1..D55 (with D53–D55 establishing Rev 1.6.0, I6
+v2, and Gate K10). Every cockpit gate (K0..K10) names whole tool Epics being
+Completed in their owning roadmaps, never a Task (D46). A
 preparation Epic has no tool gate: it enters when the previous Initiative is
 Completed, and it reads the tools as installed today, as D23, D27 and D28
 allow. Tool Epic names are those proposed in the tools' Phase 1 replies;
@@ -289,8 +296,9 @@ checkout. The evidence column lists what Gul consumes from each delivery.
 | K5: Haepari and Mulgae observation contracts | Satisfied. Haepari `EPIC-011` Completed (`091bf21`, Sorage Handoff `b8d2923b-92e6-44cb-ba2b-2e6c23811c8f` `completed`) and officially released as **`v0.1.2`** (commit `ddea3fcc4b15371af27aa311af45973462beb067`, tag `v0.1.2`, GitHub Release published; official archive SHA-256 `3fbaec570af75ebe572bcd4ee34e0b745aa539b1a52f634a5df1991c2ca04793`, binary SHA-256 `cfd557f6182adcc11bba7e1f132b934aa22363c0c3b37f81937d323a68db4cc5`, contract `haepari-observer.schema.json` SHA-256 `7be9c08bb512b46105698c5b6161510f1b951e8fb6f268ffc45d21f9453dd32e`, manifest `operations.json` SHA-256 `de59765f090eae3696db8a2a52d0a987f41eedf80040c460502e1a131a87caa4`; isolated `v0.1.1` `cc50d76` SHA-256 `c63794dff088d05e6236d45a42a69ba70cd1b461b315b56a1ad36d7a9bd727d1` retained for pre-`EPIC-011` `unavailable` checks). Mulgae `EPIC-021` Completed (`e29db95029840852dcfd7504a7f387709369b451`, Sorage Handoff `23640119-ec1b-4dcf-aa6a-365d98ab9a1b` `completed`; isolated clean `-trimpath` `EPIC-021`-only binary SHA-256 `56f63b4a2ff38741e0ce87f1e43ffa525172d5476465c4f05a884b17ed21adec`, 7 `read_schemas`, 14 static `errors[]`, retained for E27-T5 Scenario 6). Mulgae `EPIC-022` Completed (`f7032f490c7ca34f9421efde1ad66be18ef5f466`, Sorage Handoff `39c47b98-b3a3-4a53-abf3-f9f0c2d15578` `completed`; isolated clean `-trimpath` `v0.1.29-0.20261216012435-f7032f490c7c` binary SHA-256 `b753b681a2b0cb384d55f96877836285ebc919efef08d629211eee9702d956d0`, 7 `read_schemas`, 14 static `errors[]`, capability-gated Haepari lock attribution; alongside isolated pre-`EPIC-021` `027e31a` SHA-256 `fe52c9af7ce1bceddc2b49ec78d8909032c5d6a1e7f3d8eea4a497fc102f0e10` for `incompatible` checks). (Haepari Q7 resolved by D52 on 2026-12-09: production registers the system-installed Haepari read-only in Settings under D14; every `E26` and `E27` run uses isolated temporary installations exclusively; upgrading or restarting the system Haepari controller stays outside both Haepari `EPIC-011` and Gul (D33) under separate Master authorization.) See INIT-05 §9 | E27 |
 | K6: Sorage service profile | Satisfied. Sorage `EPIC-026` Completed (`TASK-177` `f6a7af4` .. `TASK-183` `0b618df81d582d7a250f0e0065b1252dd816d101`, docs-only closeout `e6e8c312eab0a6a1e2418de982a38deeb0e0cb0e`, Sorage Handoff `cc390dc3-a0a5-4910-81be-fff863a47d94` `completed`; official `v0.1.7` release/tag/install stays separate per Master's 2026-12-16 decision). Isolated clean-HEAD `make package` binary `sorage-epic026/sorage` (`sorage v0.1.6`, `darwin/arm64`, signed SHA-256 `1ee60019e3ecc781985eec30134c861ffb74d916eeed920fba0f1888dc86c2e1`, `codesign --verify --strict` OK): `uds` transport (`<SORAGE_HOME>/run/daemon.sock`, `0700`/`0600`, `peer_check: "path-permissions"`, additive `socketPath` in `daemon.json`, portless `Host: localhost`, bearer-free `client` context), `GET /aquarium/v1/describe` (golden `sha256:6bdbf818ab2cbab7e89a4da9ff87e4b90d65522a7ee90aed686185cf343cafc6`), `GET /aquarium/v1/operations` (`sha256:81cd77c5fb7f7ee951e402bdc811617f009991447720c54148b55df979e84922`, 74 ops, 39 `remote: true`, static 76-code `errors[]`), OpenAPI 3.1 `docs/specs/schemas/openapi-v1.json` (`sha256:3e2aa9ae68f786d6859cb24ce8ea0a64914e5029e5bb82b0696ce6f8f7ff5c3e`), zero-write Channel reads (`channels.read`), `?disposition=attachment`, and zero-write `GET /api/v1/changes` per-domain change marker; alongside isolated pre-`EPIC-026` `sorage-v0.1.6/sorage` (`sha256:31e2a3ec197b03ce4c3f99779cd271c7482d78e1e0da3169d3ffc074b595b228`) for pre-service-profile checks. See INIT-06 §9 | E29 |
 | K7: Correlation context | The minimum chain (D35): Dolgorae EPIC-036 and Mulgae EPIC-021, Completed in earlier Initiatives, and Podway `XREFS` and Gaori `CTXRF`; with Sorage EPIC-028, the third INIT-07 tool Epic | E31 |
-| K8: Haeryong wiki manager | Haeryong EPIC-012, with a consumable screen build that includes its surfaces | E32 |
+| K8: Haeryong wiki manager | Haeryong EPIC-012 backend API, CLI, configuration, schema, and `operation-manifest.json` surfaces (zero Haeryong web UI screens; Gul owns native Wiki Manager UI under D53) | E32 |
 | K9: Retired web UIs | Haeryong EPIC-015 and Sorage EPIC-027 (v0.2.0), both run against the Gul release that E32-T3 produced | E33 |
+| K10: Haeryong single-port opaque-sandbox and remote draft contract | Haeryong EPIC-017 Completed (`ff385c134b8043204b7fc3328c55bf789717b000`, `ADR-006`) and Haeryong EPIC-018 Completed (`TASK-018-01`..`TASK-018-02`), supplying final SHA-256 digests for `schema.json`, `operation-manifest.json`, and `response-sensitivity.json`, `use-haeryong` `1.4.1`, and pinned isolated release/test binaries (D53–D55) | E34-T4 |
 
 Sorage's Web UI retirement (EPIC-027) waits on Master's record that Gul
 ships Handoff and Memo parity, which E29-T3's parity record and E32-T2's
@@ -342,9 +350,10 @@ the roadmap owns membership, order and status.
 | E27 | Completed | [INIT-05](initiatives/INIT-05-resources-and-reviews.md) Integration: Haepari observer and Mulgae observation contracts with attribution; INIT-05 acceptance with lock and resource contention | [Cockpit](todo/GUL-COCKPIT.md) |
 | E28 | Completed | [INIT-06](initiatives/INIT-06-handoffs-and-memos.md) Preparation: Handoff and Memo views and recovery on the current Sorage API | [Cockpit](todo/GUL-COCKPIT.md) |
 | E29 | Completed | [INIT-06](initiatives/INIT-06-handoffs-and-memos.md) Integration: Sorage service profile and Channel reads; Sorage parity gate as INIT-06 acceptance | [Cockpit](todo/GUL-COCKPIT.md) |
+| E34 | Planned | Standalone Gul overhaul (outside Initiatives, D45/D53): configurable Port/Tailscale ON-OFF, `gul diagnose --json`, `http.rejected` logs & `<ErrorCard>` (`E29-FB-001`), Master-approved unified design system & 8-tool UI overhaul (`E29-FB-002`), Gate K10 `WKWebView` Branch A/B spike, single-gateway `/r/`·`/rd/`·`/__haeryong/loader.js` opaque-sandbox proxy, remote Draft routing & `ViewerChannel` v3, `vendor/haeryong-k2` retirement, Gul-native Library/Published/Draft Readers, `EPIC-012` Wiki Manager slot, and `E34-T5` acceptance | [Overhaul](todo/GUL-OVERHAUL.md) |
 | E30 | Planned | [INIT-07](initiatives/INIT-07-cross-tool-correlation.md) Preparation: correlation graph and cross-link views | [Cockpit](todo/GUL-COCKPIT.md) |
 | E31 | Planned | [INIT-07](initiatives/INIT-07-cross-tool-correlation.md) Integration: delivered refs in every area; assembled cockpit and INIT-07 acceptance | [Cockpit](todo/GUL-COCKPIT.md) |
-| E32 | Planned | [INIT-08](initiatives/INIT-08-web-ui-retirement.md) Preparation: Haeryong screen package refresh, parity preflights and the Gul release | [Cockpit](todo/GUL-COCKPIT.md) |
+| E32 | Planned | [INIT-08](initiatives/INIT-08-web-ui-retirement.md) Preparation: Gul-native `EPIC-012` Wiki Manager UI (D53), parity preflights and the Gul release | [Cockpit](todo/GUL-COCKPIT.md) |
 | E33 | Planned | [INIT-08](initiatives/INIT-08-web-ui-retirement.md) Integration: INIT-08 acceptance of Gul-only use after the Sorage and Haeryong web UIs retire | [Cockpit](todo/GUL-COCKPIT.md) |
 | Deferred-Gorae | Deferred | Separate future managed provider, not Dolgorae orchestration | None |
 | Deferred-Handoff | Deferred | Atomic writer handoff; no implicit current scope | None |
@@ -708,9 +717,12 @@ negative aggregate. This sequencing exception supplied no completion by itself.
 | E16-T15 | Post-release | Completed | E16-T14 | Inherit E9-T2 on v2: credential/path/secret/diagnostic/multi-client checks; safe activity, protected answers, Push/storage/carrier canaries and exact candidate admission (M7.5 security) |
 | E16-T16 | Post-release | Completed | E16-T15 | Final amended S1..S10 and macOS Wails/headless qualification, injected-time regression, 30-minute actual-runtime three-client fault campaign, final-pair v12/v13 restore, bounded real-account work and Close, and [Phase 4 member evidence](../evidence/aquarium/E16-T16/external-handoff/8904e66c1fb8178022d9970b0527b0e31f39b4eddffc2f829946cba0e50bcf2f/manifest.json) (M7.5). The approved amendment defines the exercised scope. |
 
-### Cockpit Epics E18..E33
+### Cockpit Epics E18..E34
 
-Each cockpit Initiative is one package of whole Epics (D46). It may start
+Each cockpit Initiative (covering E18..E33) is one package of whole Epics (D46).
+Standalone Gul Epic `E34` runs outside Initiatives under D45 and D53 between
+Completed `INIT-06` (`E29`) and Planned `INIT-07` (`E30`), while
+`Active Initiative: None`. Each Initiative may start
 with a Gul preparation Epic, runs the tool Epics it names, and always ends
 with a Gul integration and verification Epic whose last Task is the
 Initiative acceptance (D42). Every cockpit Initiative here has a preparation
@@ -963,19 +975,41 @@ work, and E29-T3 delivers the parity record.
 | E29-T2 | Post-release | Completed | E29-T1 | Channel reads, read-only |
 | E29-T3 | Post-release | Completed | E29-T2 | Sorage parity gate and INIT-06 acceptance (D42): Handoff and Memo parity qualified against the retiring Web UI's journeys on a real isolated Sorage home with the pinned delivered EPIC-026 build, through the INIT-06 scenarios, and the parity record handed to Sorage for Master's parity record that opens Sorage EPIC-027 |
 
+### E34: Single-gateway, diagnostics, and unified UI overhaul (standalone, D53)
+
+Detailed SOT: [Overhaul](todo/GUL-OVERHAUL.md), Sections 1–3. Scope: standalone
+Gul Epic outside Initiatives (D45, D53) between Completed `INIT-06` (`E29`) and
+Planned `INIT-07` (`E30`). Entry: `E29` Completed (`E34-T1`..`E34-T3` require
+no Haeryong `EPIC-018` gate; `E34-T4` requires Gate K10 `Haeryong EPIC-017` +
+`EPIC-018` Completed with final digests/binaries). Completion: Port/Tailscale
+ON-OFF, `gul diagnose --json`, `http.rejected` host logs & `<ErrorCard>`,
+Master-approved unified 9-tool design system & 8-tool UI migration
+(`E29-FB-001` & `E29-FB-002` absorbed), single-gateway `/r/`·`/rd/`·`/__haeryong/loader.js`
+opaque-sandbox proxy & `ViewerChannel` v3, `vendor/haeryong-k2` retirement,
+Gul-native Library/Published/Draft Readers + `EPIC-012` Wiki Manager slot, and
+`E34-T5` acceptance pass.
+
+| Task | Phase | Status | Predecessors | Owned result and verification |
+| --- | --- | --- | --- | --- |
+| E34-T1 | Post-release | Planned | E29-T3 | Configurable Port editing, clean Tailscale ON/OFF toggle (`tailnetHost: ""`), saved vs effective vs live Serve state separation (including pending-restart and LaunchAgent flag-override precedence), structured field-level Settings validation errors, `gul diagnose --json` (5-state separation and stale-Serve / wrong-upstream detection even when `tailnet_host` is empty), `E29-FB-001` (`haeryong.go`/`transport.go`/`settings.go`/`tool-registry.tsx` structured socket-length codes preserving sentinel IDs and Korean guidance), outermost HTTP `request_id` minted ahead of each active listener's actual ingress (`protectIngress` on HTTPS and `libraryHandler` on HTTP `17425` while active; reused by `library_console.go`) with scrubbed `http.rejected` host logs (`401/403/404/409/410/429/503`), shared `<ErrorCard>` (`role="alert"`, iframe vs API separation, §2.4/§11 remote safe-reason discipline, transient `401` sign-in correlation banner) rolled out across all views with 1:1 log correlation tests, and initial `E34` requirements/ADR updates (D49, D53) |
+| E34-T2 | Post-release | Planned | E34-T1 | Master-approved interactive desktop (`1440x900`, `1280x900`), tablet (`834x1194`), and mobile (`390x844`) light/dark visual prototype for the whole Gul product, followed by single-app navigation shell, `@layer` CSS and canonical breakpoint consolidation, shared primitives (`<PageHeader>`, `<SplitPane>`, `<WorkspacePicker>`, `<WorktreePicker>`, `<SubTabs>`, `<EmptyCard>`, `<Timestamp>`, `useWideLayout`, `useDocumentFocus`), keyboard navigation/focus-return management, and design-system requirements/ADR updates (D49, D53) |
+| E34-T3 | Post-release | Planned | E34-T2 | Full 8 non-Haeryong tool areas migrated onto the unified shell and primitives: Settings sub-tab reorganization + `ToolRegistry` readability, Dolgorae (Inbox/Sessions/Roles/Workspaces), Workflows (Podway), Checks (Gaori), Docs Sync (Sanho), Usage (Gaebokchi), Resources (Haepari), Reviews (Mulgae), and Handoffs & Memos (Sorage) with deduplicated hooks and `E29-FB-002` UX polish absorbed, verified across desktop (`1440x900`, `1280x900`), tablet (`834x1194`), and mobile (`390x844`) light/dark (0px horizontal overflow + keyboard accessibility) |
+| E34-T4 | Post-release | Planned | E34-T3; K10: Haeryong single-port opaque-sandbox and remote draft contract | Pin Haeryong `EPIC-018` final `schema.json`/`operation-manifest.json`/`response-sensitivity.json` digests (removing hardcoded `202`/`40` counts); resolve macOS `WKWebView` spike into Branch A (unified HTTPS, retiring `17425`/`X-Gul-Library-Grant`) or Branch B (same-origin `17425` proxy + grant-stripped subframes + updated `library_darwin.m` policy, verifying real `WKWebView` handshake & `N1` hydration); remove legacy `renderer_mappings`/`origin_bindings.remote`/`/__haeryong/handoff`; implement Gul single-gateway HTTPS streaming reverse proxy (`/r/{token}/...`, `/rd/{token}/...`, `/__haeryong/loader.js`) with live UDS peer-UID/binding checks, request stripping + trusted `Aquarium-Shell-Origin` + single `Aquarium-Origin`, strict response-header allowlist (blocking `Set-Cookie`/`Location`/`Refresh`/redirects), `CSP: sandbox ...; frame-ancestors 'self'`, `Sec-Fetch-Dest: document` deflection, and `principal-end` regression coverage; wire closed Draft read allowlist + §11 DTOs + `get-drafts-id-file` attachment stream + remote Draft render/publish/`POST .../reject` vs Mac-local `PATCH`/uploads/`admin_config`/`providers`/`session revoke` (D54, D55); upgrade `LibraryViewerChannel` v3 (`origin === "null"`, `session_proof`, nonce/generation, `N1` nested iframes, logical new tabs, 5-case lease recovery separating recoverable vs permanently unrecoverable `session_id`); update `REQ-COCKPIT-014` and supersede `REQ-COCKPIT-015` (D49, D53) |
+| E34-T5 | Post-release | Planned | E34-T4 | Retire `vendor/haeryong-k2/`, migrate `library-transport.ts` types, remove `verifyHaeryongConsumable()` from `frontend/scripts/build.mjs`, delete `check-haeryong-consumable.mjs`, delete or replace `check-haeryong-consumable.test.mjs` (mandatory `make test` Bun path) and `haeryong_consumable_test.go` with retirement guards, remove `screens.css` dual chrome; deliver Gul-native Unified Library (`발행됨`/`미발행`/`전체`, dual-cursor merge, `DraftView.title`/`default_page`, `Revisit` parity, mobile cards), instant Published Reader (Files/Context/Review/**Revisit**/Notes/Lifecycle drawers, passive `"개정 초안 보기"` banner), reserved `EPIC-012` Wiki Manager slot, and Full-Page Local & Remote Draft Reader (`/cockpit/library/drafts/{draft_id}`, instant `/rd/` preview, explicit state screens, multi-page sync, stale-candidate isolation, Publish `versionDetail` resolution + `409`/`412`/lost-response/restart guards, Reject `POST .../reject`, collapsible `초안 정보·작업` drawer with local & remote `get-drafts-id-file` download and Mac-local `PATCH`/uploads/imports); run `E34-T5` acceptance ([Overhaul](todo/GUL-OVERHAUL.md) §3: `make test`, `make test-library-shell`, pinned Gate K10 Haeryong + reused Gate K1/K3/K4/K5/K6 8-tool builds, single-port Tailscale desktop/tablet/mobile light/dark + keyboard QA, Branch-aware `http.rejected` 1:1 correlation, promoted evidence under `evidence/aquarium/E34-T5/`) |
+
 ### E30: Prepare cross-tool correlation (INIT-07)
 
 Detailed SOT: [Cockpit](todo/GUL-COCKPIT.md), Section 4.8. Initiative:
 [INIT-07 Cross-tool correlation](initiatives/INIT-07-cross-tool-correlation.md),
-preparation Epic. Entry: E29 Completed. Completion: the correlation graph
+preparation Epic. Entry: E34 Completed (D53). Completion: the correlation graph
 and cross-link views pass on the refs already delivered by Dolgorae
-(EPIC-036), Mulgae (EPIC-021) and Haeryong (EPIC-014), and on fixtures of
+(EPIC-036), Mulgae (EPIC-021) and Haeryong (EPIC-014/EPIC-018), and on fixtures of
 the Podway, Gaori and Sorage native ref forms. A missing or unresolvable ref
 is no link, never an error.
 
 | Task | Phase | Status | Predecessors | Owned result and verification |
 | --- | --- | --- | --- | --- |
-| E30-T1 | Post-release | Planned | E29-T3 | In-memory correlation graph keyed by tool scope over the refs of every completed area: the delivered Dolgorae, Mulgae and Haeryong refs, and fixtures of the Podway, Gaori and Sorage native ref forms; refs that contain handles kept on the Mac side |
+| E30-T1 | Post-release | Planned | E34-T5 | In-memory correlation graph keyed by tool scope over the refs of every completed area: the delivered Dolgorae, Mulgae and Haeryong refs, and fixtures of the Podway, Gaori and Sorage native ref forms; refs that contain handles kept on the Mac side |
 | E30-T2 | Post-release | Planned | E30-T1 | Cross-link views: links in both directions for every completed area, keyed by tool scope, live for the delivered refs and on fixtures for the others; lineage shown only as the owning tool returns it |
 
 ### E31: Integrate delivered refs and accept the cockpit (INIT-07)
@@ -989,26 +1023,31 @@ areas, and the assembled scenario passes.
 | Task | Phase | Status | Predecessors | Owned result and verification |
 | --- | --- | --- | --- | --- |
 | E31-T1 | Post-release | Planned | E30-T2; K7: Correlation context | Consume the delivered refs of Podway, Gaori and Sorage beside those of Dolgorae, Mulgae and Haeryong in every completed area, with the cross-links of E30 on live data |
-| E31-T2 | Post-release | Planned | E31-T1 | Assembled acceptance and INIT-07 acceptance (D42): one piece of work followed from a Dolgorae session through its Task, workflow, check and review across Dolgorae, Podway, Gaori and Mulgae, the minimum chain that K7 fixes (D35), against pinned real builds in isolated homes. Sorage and Haeryong join the scenario through their delivered ref recording |
+| E31-T2 | Post-release | Planned | E31-T1 | Assembled acceptance and INIT-07 acceptance (D42): one piece of work followed from a Dolgorae session through its Task, workflow, check and review across Dolgorae, Podway, Gaori and Mulgae, the minimum chain that K7 fixes (D35), against pinned real builds in isolated homes. Sorage and Haeryong (using the Gate K10 `EPIC-017`/`EPIC-018` build pinned by `E34`, preserving `EPIC-014` ref recording) join the scenario through their delivered ref recording |
 
 ### E32: Prepare the web UI retirement and the Gul release (INIT-08)
 
-Detailed SOT: [Cockpit](todo/GUL-COCKPIT.md), Section 4.9. Initiative:
+Detailed SOT: [Cockpit](todo/GUL-COCKPIT.md), Section 4.9 (consumable
+screen-package refresh and `R2-05`/`R3-05` handover clauses superseded by D53
+and [INIT-08](initiatives/INIT-08-web-ui-retirement.md)). Initiative:
 [INIT-08 Web UI retirement](initiatives/INIT-08-web-ui-retirement.md),
 preparation Epic. Entry: E31 Completed and gate K8 (Haeryong EPIC-012
-complete). Completion: the refreshed Haeryong screen package, Gul's parity
-preflights for Sorage and Haeryong, and the Gul release that Haeryong
-EPIC-015 and Sorage EPIC-027 run against.
+backend API/CLI/schema/manifest complete, D53). Completion: Gul's native
+`EPIC-012` Wiki Manager UI, Gul's parity preflights for Sorage and Haeryong,
+non-contiguous `Release scope:` validator support, and the Gul release that
+Haeryong EPIC-015 and Sorage EPIC-027 run against.
 
 | Task | Phase | Status | Predecessors | Owned result and verification |
 | --- | --- | --- | --- | --- |
-| E32-T1 | Post-release | Planned | E31-T2; K8: Haeryong wiki manager | Refresh the mounted Haeryong screen package to the delivered build that includes the EPIC-012 surfaces; record the answer to the deferred Master question R2-05/R3-05, who receives Haeryong's screen source at TASK-015-03 |
-| E32-T2 | Post-release | Planned | E32-T1 | Gul parity preflights: for Haeryong, the preflight its EPIC-015 requires before TASK-015-01 (Library, search and Reader, Review and Notes, import and download, Drafts and Maintenance, the EPIC-012 wiki-manager surfaces, Settings and Lifecycle), each Pass, Fail or Indeterminate; for Sorage, the Handoff and Memo journeys against the release candidate; records handed to both |
-| E32-T3 | Post-release | Planned | E32-T2 | The Gul release that Haeryong EPIC-015 and Sorage EPIC-027 run against, produced through `$aquarium:release-handler` under its own authorization; its identity recorded for both tools. At release preparation, update Roadmap §8 `Release scope:` to the exact completed Epics included in that release. E32-T3 itself and post-release E33 are not prerequisites for choosing that scope |
+| E32-T1 | Post-release | Planned | E31-T2; K8: Haeryong wiki manager | Implement Gul's native `EPIC-012` Wiki Manager UI (provider status, gate outcomes/evidence, owner approvals, persona/note management, and manager proposals) in the slots reserved by `E34-T5`, pinned to Haeryong `EPIC-012`'s delivered schema and `operation-manifest.json` digests (zero consumable screen package; specification item 11 `R2-05`/`R3-05` closed as retired under D53; remote actions strictly bounded to §10-admitted `remote: true` operations, keeping `providers` and non-admitted actions Mac-local) |
+| E32-T2 | Post-release | Planned | E32-T1 | Gul parity preflights: for Haeryong, the preflight its EPIC-015 requires before TASK-015-01 (Library, search and Reader, Review, Revisit and Notes, import and download, Drafts and Maintenance, the EPIC-012 wiki-manager surfaces, Settings and Lifecycle), each Pass, Fail or Indeterminate; for Sorage, the Handoff and Memo journeys against the release candidate; records handed to both; plus extend `scripts/check-sot.mjs` and `scripts/test-sot.mjs` so Roadmap §8 `Release scope:` supports non-contiguous completed Epic sets (e.g., `E0..E31, E34`) ahead of `E32-T3` |
+| E32-T3 | Post-release | Planned | E32-T2 | The Gul release that Haeryong EPIC-015 and Sorage EPIC-027 run against, produced through `$aquarium:release-handler` under its own authorization; its identity recorded for both tools. At release preparation, update Roadmap §8 `Release scope:` (using the non-contiguous scope grammar delivered in `E32-T2`) to the exact completed Epics included in that release. E32-T3 itself and post-release E33 are not prerequisites for choosing that scope |
 
 ### E33: Accept Gul-only use after the web UI retirement (INIT-08)
 
-Detailed SOT: [Cockpit](todo/GUL-COCKPIT.md), Section 4.9. Initiative:
+Detailed SOT: [Cockpit](todo/GUL-COCKPIT.md), Section 4.9 (delivery/rendering
+and screen-handover clauses superseded by D53–D55 and
+[INIT-08](initiatives/INIT-08-web-ui-retirement.md)). Initiative:
 [INIT-08](initiatives/INIT-08-web-ui-retirement.md), integration and
 verification Epic. Entry: E32 Completed and gate K9 (Haeryong EPIC-015 and
 Sorage EPIC-027 complete). Completion: Sorage and Haeryong are used only
@@ -1017,7 +1056,7 @@ authority.
 
 | Task | Phase | Status | Predecessors | Owned result and verification |
 | --- | --- | --- | --- | --- |
-| E33-T1 | Post-release | Planned | E32-T3; K9: Retired web UIs | INIT-08 acceptance (D42): a Gul-only walkthrough of every Sorage and Haeryong journey on Sorage v0.2.0 and a Haeryong build without its web UI or Companion, local and remote, including upgrades from the preceding builds in isolated homes and profiles; the removed web routes stay absent and no journey needs them; evidence retained in Gul |
+| E33-T1 | Post-release | Planned | E32-T3; K9: Retired web UIs | INIT-08 acceptance (D42): a Gul-only walkthrough of every Sorage journey, all non-superseded INIT-02 Library journeys, [Overhaul](todo/GUL-OVERHAUL.md) §3 single-gateway opaque-sandbox & Local/Remote Draft Reader journeys (superseding INIT-02 S2–S4 and separate-origin checks under D54/D55), and `EPIC-012` Wiki Manager journeys (remote strictly bounded to §10-admitted `remote: true` operations, with `providers` failing closed remotely) on Sorage v0.2.0 and a Haeryong build without its web UI or Companion, including upgrades from v0.1.7 / Gate K10 (`EPIC-018`) in isolated homes and profiles; the removed web routes stay absent and no journey needs them; evidence retained in Gul |
 
 ## 5. Task acceptance details
 
@@ -1260,9 +1299,13 @@ verification; Gate D includes Dolgorae core/provider and Aquarium/Podway release
 obligations as well as Gul. Production cutover needs E16 closeout, Gate D,
 the verified compatible pair and Master's installation/backup approval.
 
-E32-T3 updates the declaration during release preparation to select the exact
-completed Epics included in that release. Set it from the release contents
-at that point. E33 verifies the tool retirements after release.
+E32-T2 extends `scripts/check-sot.mjs` and `scripts/test-sot.mjs` so this
+declaration supports non-contiguous completed Epic sets (e.g.,
+`E0..E31, E34`), because standalone `E34` executes ahead of
+`INIT-07` (`E30`..`E31`) and `INIT-08` (`E32`..`E33`) under D53. E32-T3 updates
+the declaration during release preparation to select the exact completed Epics
+included in that release. Set it from the release contents at that point. E33
+verifies the tool retirements after release.
 
 E15-T21 retains the v1 dependency-lock SHA-256
 `223d2a72d7bd281dba0abdc8b1e966d792492546c3be63a67e593c94eed0c05a`.
